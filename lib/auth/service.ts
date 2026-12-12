@@ -78,6 +78,12 @@ export type VerifyResult =
   | { ok: false; error: "invalid" | "wrong" | "expired" | "locked"; left?: number }
   | { ok: false; error: "rate_limited"; retryAfterSec: number };
 
+/** S1г: итог входа почтой, подтверждённой поставщиком (Google). token — как у VerifyResult (null — та же сессия). */
+export type VerifiedSignIn =
+  | { ok: true; accountId: string; isNew: boolean; token: string | null; sessionId: string; expiresAt: string; claim?: ClaimOutcome }
+  | { ok: false; error: "invalid_email" }
+  | { ok: false; error: "rate_limited"; retryAfterSec: number };
+
 /** Сессия в списке «Мои сессии» (S1в, #978): без токена, IP и полного User-Agent — только метка устройства и даты. */
 export interface SessionInfo {
   id: string;
@@ -313,6 +319,65 @@ export class AuthService {
       familyId: row.family_id,
       ...(claim ? { claim } : {}),
     };
+  }
+
+  /**
+   * S1г: вход почтой, которую уже подтвердил внешний поставщик (Google, id_token проверен, email_verified = true) — тот же
+   * аккаунт, что у входа кодом (HMAC почты), иначе новый. Сессия — как у кода (30 дней скользящая, предел 180), но БЕЗ «кода
+   * ещё раз»: reauth_at пусто — опасные действия (удаление, экспорт, ссылки, участники, смена почты) по-прежнему требуют
+   * свежий код на почту. Ящик поставщик не подтверждает: пометка «почта не принимает письма» и объединение книг после
+   * переезда (А6-2) не снимаются — их снимает только код. Тот же браузер уже вошёл этим аккаунтом — сессия та же.
+   * Вход — в журнал доступа (access_log, `login_google`, без почты: id аккаунта и хэш IP). familyId — привязка книги (claim,
+   * правило Р8 то же, что у кода).
+   */
+  async signInVerifiedEmail(i: {
+    email: string;
+    provider: "google";
+    ip: string;
+    device: string | null;
+    currentToken?: string | null;
+    familyId?: string | null;
+  }): Promise<VerifiedSignIn> {
+    const email = normalizeEmail(i.email ?? "");
+    if (!isEmail(email)) return { ok: false, error: "invalid_email" };
+    const now = this.now();
+    const at = now.toISOString();
+    const ih = ipHash(this.pepper, i.ip || "unknown");
+    const lim = await this.limited("verify_ip", ih, now);
+    if (!lim.ok) return { ok: false, error: "rate_limited", retryAfterSec: lim.retryAfterSec };
+    await this.d.store.addRate("verify_ip", ih, at);
+
+    const eh = emailHmac(this.pepper, email);
+    const { account, created } = await this.d.store.createAccount(eh, encryptField(this.d.keys.key, email, emailAad(eh)), at);
+    await this.d.store.touchLogin(account.id, at, { mailbox: false });
+
+    let token: string | null = null;
+    let sessionId: string;
+    let expiresAt: string;
+    const current = i.currentToken ? await this.sessionRow(i.currentToken, now) : null;
+    if (current && current.account_id === account.id) {
+      sessionId = current.id; // тот же аккаунт: сессию не трогаем и «код ещё раз» не освежаем
+      expiresAt = current.expires_at;
+    } else {
+      if (current) await this.d.store.revokeSession(current.id, at);
+      token = newSecret();
+      const t = sessionTimes(now.getTime());
+      expiresAt = new Date(t.expiresAt).toISOString();
+      sessionId = await this.d.store.insertSession({
+        account_id: account.id,
+        token_hash: sessionHash(this.pepper, token),
+        device: i.device,
+        created_at: at,
+        reauth_at: null,
+        expires_at: expiresAt,
+        max_expires_at: new Date(t.maxExpiresAt).toISOString(),
+      });
+    }
+    await this.d.store.logLogin({ accountId: account.id, method: i.provider, ipHash: ih, at });
+
+    let claim: ClaimOutcome | undefined;
+    if (i.familyId) claim = await this.claim(i.familyId, account.id, email, eh, now);
+    return { ok: true, accountId: account.id, isNew: created, token, sessionId, expiresAt, ...(claim ? { claim } : {}) };
   }
 
   private async sessionRow(token: string, now: Date) {

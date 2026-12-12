@@ -37,6 +37,7 @@ export const TRANSLATED = [
   "app/(auth)/login/continue/page.tsx",
   "app/(auth)/login/continue/ContinueLogin.tsx",
   "app/(auth)/_ui/EmailCodeForm.tsx",
+  "app/(auth)/_ui/GoogleButton.tsx",
   // запись
   "app/(family)/record/[token]/page.tsx",
   "app/(family)/record/[token]/RecordChooser.tsx",

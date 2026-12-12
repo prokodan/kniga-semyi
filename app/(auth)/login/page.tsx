@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { safeNext } from "@/lib/auth/core";
-import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
+import { accountsOn, authService, currentAccount, googleOn } from "@/lib/auth/server";
 import { getT } from "@/lib/i18n/server";
 import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { EmailCodeForm } from "../_ui/EmailCodeForm";
+import { GoogleButton } from "../_ui/GoogleButton";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -12,13 +13,22 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: `${t("login.meta.title")} · ${t("brand")}`, robots: { index: false, follow: false }, referrer: "no-referrer" };
 }
 
+/** S1г: почему вход через Google не прошёл (/api/auth/google/* → /login?google=<вид>). Без подробностей и без почты. */
+const GOOGLE_NOTE = new Set(["cancelled", "expired", "unverified", "failed", "unavailable", "rate_limited", "no_family"] as const);
+type GoogleNote = typeof GOOGLE_NOTE extends Set<infer T> ? T : never;
+
 // S1б (флаг accounts_v1): вход по коду на почту — одно поле «Почта» → шесть цифр. Вход = регистрация.
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+// S1г: «Войти через Google» — только если заданы GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET (googleOn).
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; google?: string }> }) {
   if (!accountsOn()) notFound();
-  const next = safeNext((await searchParams).next);
+  const sp = await searchParams;
+  const next = safeNext(sp.next);
   if (await currentAccount()) redirect(next);
   const ready = authService().ok;
+  const google = ready && googleOn();
   const { t } = await getT();
+  const note: GoogleNote | null = sp.google ? (GOOGLE_NOTE.has(sp.google as GoogleNote) ? (sp.google as GoogleNote) : "failed") : null;
+  const googleNote = note ? t(`google.note.${note}`) : null;
   return (
     <main className="mx-auto flex max-w-md flex-col gap-6 px-5 py-10">
       <header className="flex flex-col gap-2">
@@ -29,8 +39,21 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <h1 className="font-serif text-3xl leading-tight">{t("login.title")}</h1>
         <p className="text-ink-soft">{t("login.lead")}</p>
       </header>
+      {googleNote && (
+        <p role="status" className="rounded-card border border-line bg-paper-deep p-4 text-ink" data-testid="auth-google-note">
+          {googleNote}
+        </p>
+      )}
       {ready ? (
-        <EmailCodeForm purpose="login" next={next} />
+        <>
+          <EmailCodeForm purpose="login" next={next} />
+          {google && (
+            <div className="flex flex-col gap-3" data-testid="auth-google-block">
+              <p className="text-center text-sm text-muted">{t("google.or")}</p>
+              <GoogleButton next={next} label={t("google.signIn")} />
+            </div>
+          )}
+        </>
       ) : (
         <p className="rounded-card border border-line bg-paper-deep p-4 text-ink" data-testid="auth-unavailable">
           {t("login.unavailable")}

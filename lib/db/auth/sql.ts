@@ -122,7 +122,12 @@ export class SqlAuthStore implements AuthStore {
     return { account: existing, created: false };
   }
 
-  async touchLogin(id: string, at: string) {
+  async touchLogin(id: string, at: string, o: { mailbox?: boolean } = {}) {
+    // S1г: вход через Google ящик не подтверждает — только last_login_at (пометку «не принимает письма» и объединение не трогаем)
+    if (o.mailbox === false) {
+      await tagged("accounts", () => this.db.updateTable("accounts").set({ last_login_at: at }).where("id", "=", id).execute());
+      return;
+    }
     await tagged("accounts", () => this.db.updateTable("accounts").set({ last_login_at: at, email_bounced_at: null }).where("id", "=", id).execute());
     // А6-2 (#1114 п. 2): верный код этого аккаунта — подтверждение объединения: книги, пришедшие переездом, становятся видны
     if (this.o.mergeGate) {
@@ -132,6 +137,16 @@ export class SqlAuthStore implements AuthStore {
     }
   }
 
+
+  async logLogin(i: { accountId: string; method: "google"; ipHash: string; at: string }) {
+    // S1г: вход через Google — в журнал доступа (как claim: actor — id аккаунта, без почты; семьи у входа нет)
+    await tagged("access_log", () =>
+      this.db
+        .insertInto("access_log")
+        .values({ at: i.at, actor_kind: "family", actor_id: i.accountId, family_id: null, action: `login_${i.method}`, ip_hash: i.ipHash })
+        .execute(),
+    );
+  }
 
   async setEmailBounced(emailHmac: string, at: string | null) {
     await tagged("accounts", () => {

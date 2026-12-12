@@ -7,10 +7,12 @@ import { authStore, authStoreFor } from "@/lib/db/auth";
 import { flag } from "@/lib/flags";
 import { getMailer, mailMode } from "@/lib/mail";
 import { kickLifecycle } from "@/lib/mail/lifecycle/kick";
-import { appEnv, dataRegion } from "@/lib/hosting";
-import { regionInfo } from "@/lib/regions/registry";
+import { appEnv, dataRegion, parseOrigin, siteUrl } from "@/lib/hosting";
+import { regionHostsInfo } from "@/lib/regions/hosts";
+import { REGIONS, regionInfo } from "@/lib/regions/registry";
 import { CHALLENGE_TTL_MS, SESSION_MAX_MS, deviceLabel, safeNext } from "./core";
 import { authEnv, LOGIN_COOKIE, regionAuthKeys, SESSION_COOKIE } from "./config";
+import { GOOGLE_FLOW_COOKIE, GOOGLE_FLOW_PATH, GOOGLE_FLOW_TTL_MS, GoogleKeys, googleRedirectUri, parseGoogleEnv, type GoogleConfig } from "./google";
 import { can, type FamilyActor, type Need, type Verdict } from "./roles";
 import { AuthService, type CurrentSession } from "./service";
 
@@ -47,10 +49,66 @@ export function authServiceFor(region: string): AuthService | null {
   return store ? new AuthService({ store, mailer: getMailer(), keys, afterOwnerClaimed: kickLifecycle }) : null;
 }
 
-/** Раздел auth для /api/health — без значений. */
-export function authHealth(): { flag: boolean; configured: boolean; mail: string; missing?: string[] } {
+/** Раздел auth для /api/health — без значений. google — заданы ли GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET (S1г). */
+export function authHealth(): { flag: boolean; configured: boolean; mail: string; google: boolean; missing?: string[] } {
   const a = authService();
-  return { flag: accountsOn(), configured: a.ok, mail: mailMode(), ...(a.ok ? {} : { missing: a.missing }) };
+  return { flag: accountsOn(), configured: a.ok, mail: mailMode(), google: Boolean(googleConfig()), ...(a.ok ? {} : { missing: a.missing }) };
+}
+
+// ── S1г: вход через Google ──
+
+/** GOOGLE_CLIENT_ID + GOOGLE_CLIENT_SECRET или null. */
+export function googleConfig(): GoogleConfig | null {
+  return parseGoogleEnv({ GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET });
+}
+
+/** Показывать ли «Войти через Google»: флаг accounts_v1, вход настроен (перец, ключ, база) и заданы оба GOOGLE_*. */
+export function googleOn(): boolean {
+  return accountsOn() && Boolean(googleConfig()) && authService().ok;
+}
+
+/** Origin запроса за прокси (x-forwarded-proto / -host). */
+export function requestOrigin(h: Pick<Headers, "get">): string | null {
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  if (!host) return null;
+  const name = host.split(",")[0]!.trim();
+  // за прокси (Vercel, контейнер) схема — в x-forwarded-proto; без него — https, кроме localhost (npm run dev / e2e)
+  const proto = (h.get("x-forwarded-proto") ?? "").split(",")[0]!.trim() || (/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(name) ? "http" : "https");
+  return `${proto}://${name}`;
+}
+
+/**
+ * redirect_uri Google для этого запроса: origin — APP_ORIGIN, адрес сайта (siteUrl: прод, превью = staging) или хост
+ * региона (REGION_HOSTS); вне Production — ещё localhost. Иначе null (вход через Google отсюда не начинаем).
+ */
+export function googleRedirectFor(h: Pick<Headers, "get">): string | null {
+  const allowed = [parseOrigin(process.env.APP_ORIGIN), siteUrl(), ...regionHostsInfo(process.env, REGIONS).hosts.values()];
+  return googleRedirectUri(requestOrigin(h), allowed, appEnv() !== "production");
+}
+
+const g = globalThis as { __googleKeys?: GoogleKeys };
+/** Ключи Google (JWKS) — один кэш на процесс. */
+export function googleKeys(): GoogleKeys {
+  return (g.__googleKeys ??= new GoogleKeys((url, init) => fetch(url, init)));
+}
+
+/** Cookie хода входа через Google: HttpOnly, Secure (HTTPS), SameSite=Lax (возврат с Google — переход верхнего уровня). */
+export async function setGoogleFlow(sealed: string): Promise<void> {
+  (await cookies()).set(GOOGLE_FLOW_COOKIE, sealed, {
+    httpOnly: true,
+    secure: await secureCookie(),
+    sameSite: "lax",
+    path: GOOGLE_FLOW_PATH,
+    maxAge: Math.floor(GOOGLE_FLOW_TTL_MS / 1000),
+  });
+}
+
+export async function readGoogleFlow(): Promise<string | null> {
+  return (await cookies()).get(GOOGLE_FLOW_COOKIE)?.value ?? null;
+}
+
+export async function clearGoogleFlow(): Promise<void> {
+  (await cookies()).set(GOOGLE_FLOW_COOKIE, "", { path: GOOGLE_FLOW_PATH, maxAge: 0 });
 }
 
 /** Показывать ли код на экране (адаптер dev; в Production — никогда). */

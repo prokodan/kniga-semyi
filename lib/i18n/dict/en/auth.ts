@@ -24,4 +24,15 @@ export const auth: Record<keyof typeof RU, string> = {
   "code.err.send": "We couldn't send the code. Please try again.",
   "code.err.sendShort": "We couldn't send the code.",
   "code.err.wrong": "That code didn't work.",
+  // S1г: Google sign-in
+  "google.or": "or",
+  "google.signIn": "Sign in with Google",
+  "google.confirm": "Confirm with Google",
+  "google.note.cancelled": "Google sign-in was cancelled. You can sign in with an email code instead.",
+  "google.note.expired": "Google sign-in took too long or the page was reopened. Please try again.",
+  "google.note.unverified": "Google hasn't verified this email address. Please sign in with an email code — we'll send you six digits.",
+  "google.note.failed": "We couldn't sign you in with Google. Please try again or sign in with an email code.",
+  "google.note.unavailable": "Google sign-in isn't working right now. Please sign in with an email code.",
+  "google.note.rate_limited": "Too many sign-in attempts. Please try again in a few minutes.",
+  "google.note.no_family": "That book link didn't work. Please open the book again using the link from your message.",
 };

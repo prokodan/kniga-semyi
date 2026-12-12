@@ -46,4 +46,7 @@ export const account: Record<keyof typeof RU, string> = {
   "account.reminders.doneOn": "Done: reminders are on.",
   "account.reminders.enable": "Turn reminders on",
   "account.reminders.disable": "Turn reminders off",
+  "account.claim.has_owner": "You're signed in, but this book already has an owner — ask them to invite you.",
+  "account.claim.reserved": "You're signed in, but only the email given when the book was created, or the person who paid for it, can become its owner.",
+  "account.claim.no_family": "You're signed in, but we couldn't find the book. Please open it using the link from your message.",
 };

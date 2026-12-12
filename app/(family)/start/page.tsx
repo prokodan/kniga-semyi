@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { regionsRouting } from "@/lib/db";
 import { hosts, startRegionUrl } from "@/lib/regions/redirect";
-import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
+import { accountsOn, authService, currentAccount, googleOn } from "@/lib/auth/server";
 import { env } from "@/lib/env";
 import { isFamilyRegion, regionFromCountry } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
@@ -97,6 +97,8 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const account = accountsOn() && authService().ok;
   // Ф1: уже вошли — шаг почты не нужен, книга сразу привяжется к аккаунту (POST /api/families)
   const signedIn = account ? Boolean(await currentAccount()) : false;
+  // S1г: «Войти через Google» — только при заданных GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET
+  const google = account && !signedIn && googleOn();
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
       <header className="flex flex-col gap-2">
@@ -113,7 +115,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
           </p>
         )}
       </header>
-      <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} signedIn={signedIn} payer={payer} />
+      <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} signedIn={signedIn} google={google} payer={payer} />
       <PolicyFooter from={from} label={t("policy.link")} />
     </main>
   );

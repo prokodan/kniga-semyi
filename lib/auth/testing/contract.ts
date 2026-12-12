@@ -15,6 +15,8 @@ export interface Harness {
   claimLogs(familyId: string): Promise<number>;
   /** Т10 (#1099): записи журнала доступа семьи про приглашения и участников (без claim) — по порядку записи. */
   memberLogs(familyId: string): Promise<{ actor: string; action: string; resource: string | null }[]>;
+  /** S1г: записи журнала доступа о входе не кодом (login_google) этого аккаунта — по порядку. */
+  loginLogs(accountId: string): Promise<{ action: string; family: string | null; ipHash: string | null }[]>;
   /** Все строки всех таблиц входа одной строкой — проверка «нет почты и кода открытым текстом». */
   dump(): Promise<string>;
 }
@@ -174,6 +176,74 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
       const b = await login("second@x.kz", { currentToken: a.token });
       expect(b.token).not.toBeNull();
       expect(await svc.getSession(a.token)).toBeNull();
+    });
+
+    // ── S1г: вход через Google (почта подтверждена Google, id_token проверен в lib/auth/google) ──
+    const google = (email: string, o: { currentToken?: string | null; familyId?: string | null; ip?: string } = {}) =>
+      svc.signInVerifiedEmail({ email, provider: "google", ip: o.ip ?? ip, device: "Android · Chrome", currentToken: o.currentToken, familyId: o.familyId });
+
+    it("S1г: Google — тот же аккаунт, что по коду (HMAC почты); новая почта — новый аккаунт; сессия без «кода ещё раз»; вход в журнале", async () => {
+      const a = await login("anna.kim@gmail.com");
+      tick(2 * 60_000);
+      const g = await google("Anna.Kim@Gmail.com ");
+      expect(g).toMatchObject({ ok: true, accountId: a.accountId, isNew: false });
+      if (!g.ok) throw new Error();
+      expect(g.token).toMatch(/^[0-9a-f]{64}$/);
+      expect(g.token).not.toBe(a.token);
+      // Google-вход не равен свежему коду: опасные действия — только кодом на почту
+      expect(await svc.getSession(g.token)).toMatchObject({ accountId: a.accountId, fresh: false });
+      const logs = await h.loginLogs(a.accountId);
+      expect(logs).toEqual([{ action: "login_google", family: null, ipHash: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+      expect(JSON.stringify(logs)).not.toContain("anna");
+
+      const n = await google("new.person@gmail.com");
+      expect(n).toMatchObject({ ok: true, isNew: true });
+      if (!n.ok) throw new Error();
+      tick(2 * 60_000);
+      const c = await login("new.person@gmail.com");
+      expect(c).toMatchObject({ isNew: false, accountId: n.accountId });
+      expect(await h.dump()).not.toContain("new.person");
+    });
+
+    it("S1г: Google в браузере, где уже вошли тем же аккаунтом, — сессия та же и свежесть не меняется; другим аккаунтом — прежняя отозвана", async () => {
+      const a = await login("same@g.kz");
+      tick(30 * 60_000);
+      const again = await google("same@g.kz", { currentToken: a.token });
+      expect(again).toMatchObject({ ok: true, token: null, sessionId: a.sessionId });
+      expect((await svc.getSession(a.token))?.fresh).toBe(false);
+      const other = await google("other@g.kz", { currentToken: a.token });
+      expect(other).toMatchObject({ ok: true });
+      expect(await svc.getSession(a.token)).toBeNull();
+    });
+
+    it("S1г: Google ящик не подтверждает — «почта не принимает письма» остаётся (снимает только код)", async () => {
+      const a = await login("bounced@g.kz");
+      const hm = emailHmac(keys.pepper, "bounced@g.kz");
+      await h.store.setEmailBounced(hm, new Date(t).toISOString());
+      tick(2 * 60_000);
+      expect(await google("bounced@g.kz")).toMatchObject({ ok: true, accountId: a.accountId });
+      expect(await svc.emailBouncedAt(a.accountId)).toBeTruthy();
+      tick(2 * 60_000);
+      await login("bounced@g.kz");
+      expect(await svc.emailBouncedAt(a.accountId)).toBeNull();
+    });
+
+    it("S1г: привязка книги через Google — то же правило Р8, что у кода; в журнале claim", async () => {
+      const reserved = await h.addFamily({ contact: "anna@mail.ru", created_at: new Date(t).toISOString() });
+      expect(await google("someone@gmail.com", { familyId: reserved })).toMatchObject({ ok: true, claim: "reserved" });
+      const free = await h.addFamily();
+      const r = await google("owner@gmail.com", { familyId: free });
+      expect(r).toMatchObject({ ok: true, claim: "claimed" });
+      if (!r.ok) throw new Error();
+      expect(await svc.role(free, r.accountId)).toBe("owner");
+      expect(await h.claimLogs(free)).toBe(1);
+      expect(await google("second@gmail.com", { familyId: free })).toMatchObject({ ok: true, claim: "has_owner" });
+    });
+
+    it("S1г: не почта — invalid_email; лимит IP — как у проверки кода (30 в час)", async () => {
+      expect(await google("не почта")).toEqual({ ok: false, error: "invalid_email" });
+      for (let i = 0; i < 30; i++) expect((await google(`u${i}@g.kz`, { ip: "10.9.9.9" })).ok).toBe(true);
+      expect(await google("u31@g.kz", { ip: "10.9.9.9" })).toMatchObject({ ok: false, error: "rate_limited" });
     });
 
     it("привязка (Р8): первый вошедший — владелец; второй — «есть владелец»; в журнале claim", async () => {

@@ -21,7 +21,10 @@ export async function generateMetadata(): Promise<Metadata> {
 // Т9 (#1081): «Открыть книгу» — личная ссылка участника (family_tokens вида member: права — роль в книге, убрали из книги —
 // ссылка отозвана; выводится из id строки и перца, открытым текстом не хранится). #1079: «Создать ещё книгу» внизу списка —
 // /start?from=<личная ссылка книги, где вы владелец>: вторая книга −20 % по существующим правилам (payments_v2, связь плательщика).
-type Search = Promise<{ joined?: string; reminders?: string }>;
+type Search = Promise<{ joined?: string; reminders?: string; claim?: string }>;
+
+/** S1г: вход через Google прошёл, а книга (кнопка на /start) не привязалась — почему (правило Р8, как у кода). */
+const CLAIM_NOTICE = { has_owner: "account.claim.has_owner", reserved: "account.claim.reserved", no_family: "account.claim.no_family" } as const;
 
 /** А6-2: статус книги другого региона — только то, что отдаёт регион (без содержимого). */
 const REMOTE_STATUS = {
@@ -73,6 +76,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
           <b>{t("account.bounced.title")}</b>
           <span className="text-ink-soft underline underline-offset-4">{t("account.bounced.text")}</span>
         </Link>
+      )}
+
+      {sp.claim && sp.claim in CLAIM_NOTICE && (
+        <p role="status" className="rounded-card border border-line bg-paper-deep p-4 text-ink" data-testid="account-claim-notice">
+          {t(CLAIM_NOTICE[sp.claim as keyof typeof CLAIM_NOTICE])}
+        </p>
       )}
 
       {(sp.joined === "1" || sp.joined === "viewer") && (
