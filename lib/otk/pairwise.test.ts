@@ -3,7 +3,7 @@ import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
 import { JudgeUnratedError } from "@/lib/book/assemble/chapter";
 import type { ChapterSource, SourceStory } from "@/lib/book/assemble/source";
-import { seededConflicts, insertsCheck, isEvent, linkNewFacts, linksCheck, bookInput, judgeBook } from "./book";
+import { seededConflicts, insertsCheck, isEvent, linkEchoesChapter, linkNewFacts, linkSoundsLikeHost, linksCheck, bookInput, judgeBook } from "./book";
 import { DEFAULT_ROUTES } from "@/lib/ai/config";
 import { promptPath } from "@/lib/ai/prompts";
 import { combineOrders, judgePairwise, PAIRWISE_STEP, nameSides, pairwiseInput, pairwiseLine, pairwiseShowsChapter, storiesText, toSide } from "./pairwise";
@@ -107,6 +107,24 @@ describe("ОТК: уровень книги", () => {
     ]);
     expect(c).toMatchObject({ total: 3, made: 2 });
     expect(c.violations).toEqual(["youth: Ташкент"]);
+    expect(c).toMatchObject({ echo: [], host: [] });
+  });
+
+  it("Q3 (#1162): связка повторяет начало главы / говорит голосом ведущего — своя сверка, в отчёт только разделы", () => {
+    const sources = "Жили мы в колхозе. А восьмой класс я уже в Уштобе заканчивала, ходили туда пешком.";
+    const chapterText = "А восьмой класс я уже в Уштобе заканчивала, ходили туда пешком.\n\nПосле восьмого класса я поступила в педучилище.";
+    expect(linkEchoesChapter("Так мы и жили в колхозе, а восьмой класс я уже в Уштобе заканчивала.", chapterText)).toBe(true);
+    expect(linkEchoesChapter("В Уштобе я уже восьмой класс заканчивала.", chapterText)).toBe(true);
+    expect(linkEchoesChapter("Так мы и жили в колхозе.", chapterText)).toBe(false);
+    expect(linkSoundsLikeHost("А дальше у меня про наш дом, кукси и чальтоги.")).toBe(true);
+    expect(linkSoundsLikeHost("Теперь про школу.")).toBe(true);
+    expect(linkSoundsLikeHost("Так мы и жили в колхозе, а потом была моя школа.")).toBe(false);
+    const c = linksCheck([
+      { block: "youth", link: "Так мы и жили в колхозе, а восьмой класс я уже в Уштобе заканчивала.", sources, chapterText },
+      { block: "traditions", link: "А дальше у меня про наш дом, кукси и чальтоги.", sources },
+      { block: "work", link: "Так мы и жили в колхозе.", sources, chapterText },
+    ]);
+    expect(c).toMatchObject({ made: 3, echo: ["youth"], host: ["traditions"] });
   });
 
   it("посев противоречий: год события сдвинут в другой главе — сверка находит", () => {
