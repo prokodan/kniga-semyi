@@ -3,6 +3,8 @@ import { giveConsent, isAgreed } from "@/lib/consent";
 import { getFamilyStore } from "@/lib/db/access";
 import { env } from "@/lib/env";
 import { parseRegion } from "@/lib/family-region";
+import { orgByRef } from "@/lib/community/orgs";
+import { linkFamilyToOrg } from "@/lib/community/server";
 import { flag } from "@/lib/flags";
 import { isInviteTicket, type InviteFormFlag } from "@/lib/flags/invite";
 import { parseStartChoices, StartChoiceError } from "@/lib/interview/start-choices";
@@ -101,8 +103,12 @@ export async function POST(req: Request) {
     }
 
     // флаг family_region: страна рассказчика с /start; без флага поле игнорируется, region не пишем (колонки может ещё не быть)
-    const region = flag("family_region") ? parseRegion(get("region")) : null;
-    if (region === "invalid") return ok({ error: "bad_request", message: "Выберите страну из списка" }, 400);
+    // Л3 (#1185, флаг accounts_v1): книга по ссылке-приглашению центра (org — код центра, /start?center=akcc) — страна центра,
+    // если человек не выбрал другую (поле страны есть только с family_region); неизвестный код или флаг выключен — как без него
+    const org = flag("accounts_v1") ? orgByRef(get("org")) : null;
+    const picked = flag("family_region") ? parseRegion(get("region")) : null;
+    if (picked === "invalid") return ok({ error: "bad_request", message: "Выберите страну из списка" }, 400);
+    const region = picked ?? (org ? org.country : null);
     // А2ж (#1071, regions_v1 + хост региона): книга страны другого региона здесь не создаётся — первичный сбор идёт сразу
     // в регионе (ADR 0001 §3.2). Обычно до этого не доходит: шаг 0 /start уже увёл на хост региона.
     const there = region ? await startRegionUrl(region, new URLSearchParams()) : null;
@@ -140,6 +146,8 @@ export async function POST(req: Request) {
       const payerView = await runInRegion(null, () => requireFamily(payer, "pay")).catch(() => null);
       if (payerView) await linkPayer(family.id, payerView.family.id).catch(() => false);
     }
+    // Л3: связь с центром — для счётчика в кабинете центра и кода общины в оплате; сбой книгу не мешает создать
+    if (org) await linkFamilyToOrg(family.id, org.ref);
     // Ф1 (staging 11.12, флаг accounts_v1): книгу создаёт вошедший пользователь — он владелец сразу, без почты и второго кода.
     // Сбой привязки книгу не мешает создать: на странице книги останется «Сделать меня владельцем».
     let owner: string | null = null;

@@ -12,6 +12,8 @@ import { geoCountry } from "@/lib/hosting";
 import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
 import { paymentsV2 } from "@/lib/payments/server";
 import { startDefaultPacks } from "@/lib/interview/start-choices";
+import { orgByRef } from "@/lib/community/orgs";
+import { OrgInviteNote } from "@/components/community/OrgNote";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { getT } from "@/lib/i18n/server";
 import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
@@ -64,17 +66,21 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const secret = env.teamInviteSecret();
   const invited = isTeamInvite(one("invite"), secret);
   const on = (name: InviteFormFlag) => invited || flag(name);
-  const packParams = [q.pack].flat().filter((v): v is string => typeof v === "string");
+  // Л3 (#1185, флаг accounts_v1): ссылка-приглашение центра ?center=akcc — книга привяжется к центру (POST /api/families → org),
+  // пакет и языки центра отмечены заранее (АКНЦ — корё-сарам: рассказ ru + корё мар, книга RU | KR), страна — страна центра.
+  // Неизвестный код или флаг выключен — обычная /start.
+  const org = flag("accounts_v1") ? orgByRef(one("center")) : null;
+  const packParams = [...[q.pack].flat(), ...(org ? [org.pack] : [])].filter((v): v is string => typeof v === "string");
   const initialPacks = [...new Set(packParams.flatMap((p) => startDefaultPacks(p.trim())))];
   const initialSpoken = one("spoken") ?? null;
   const initialBook = one("langs") ?? null;
   const ko = initialPacks.includes("koryo");
   const from = startBackPath(q);
   const choices = { kkOn: on("lang_kk"), spokenKkOn: on("spoken_kk"), langChangeOn: on("lang_change"), initialPacks, initialSpoken, initialBook };
-  const region = flag("family_region") ? { initial: regionFromCountry(geoCountry(await headers())) } : null;
+  const region = flag("family_region") ? { initial: org ? org.country : regionFromCountry(geoCountry(await headers())) } : null;
   // #1071: шаг 0 — страна до всего остального; другой регион с хостом — туда (до создания аккаунта и книги)
   if (region && regionsRouting() && hosts().size > 0) {
-    const country = one("country")?.toUpperCase();
+    const country = (one("country") ?? org?.country)?.toUpperCase(); // Л3: по ссылке центра страна известна — шаг страны не нужен
     const keep = Object.entries(q).flatMap(([k, v]) => (k === "country" ? [] : [v].flat().filter((x): x is string => typeof x === "string").map((x) => [k, x] as [string, string])));
     if (!isFamilyRegion(country)) {
       return (
@@ -109,13 +115,14 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
         <h1 className="font-serif text-3xl leading-tight">{t("start.title")}</h1>
         <p className="text-ink-soft">{t("start.lead")}</p>
         {invited && <p className="text-sm text-muted">{t("start.invited")}</p>}
+        {org && <OrgInviteNote org={org} />}
         {second && (
           <p className="rounded-card border border-gold bg-paper-deep px-4 py-3 text-ink-soft">
             {t(v2 ? "start.secondBookV2" : "start.secondBook", { pct: SECOND_BOOK_PCT })}
           </p>
         )}
       </header>
-      <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} signedIn={signedIn} google={google} payer={payer} />
+      <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} signedIn={signedIn} google={google} payer={payer} org={org?.ref} />
       <PolicyFooter from={from} label={t("policy.link")} />
     </main>
   );

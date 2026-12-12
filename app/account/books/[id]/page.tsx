@@ -30,6 +30,7 @@ import {
   revokeInviteAction,
   scheduleDeletionAction,
 } from "./actions";
+import { ReportProblem } from "@/components/feedback/ReportProblem";
 import { InviteForm } from "./_ui/InviteForm";
 import { OwnerLinkForm } from "./_ui/OwnerLinkForm";
 
@@ -107,6 +108,8 @@ export default async function BookCabinetPage({ params, searchParams }: { params
       ) : (
         <CabinetSections id={id} rights={rights} fresh={actor.fresh} d={d} />
       )}
+      {/* Л3 (#1185): «Сообщить о проблеме» — книга по участию аккаунта (id), без ссылки семьи */}
+      <ReportProblem page="cabinet" familyId={id} inline />
     </main>
   );
 }

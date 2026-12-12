@@ -70,7 +70,7 @@ export interface Passport {
   book: {
     /** «Читается как книга»: средняя по книгам; null — не оценивали */
     readable: { n: number; avg: number; thread: number; transitions: number; repeats: number; voice: number } | null;
-    links: { total: number; made: number; violations: string[]; aiFailed?: number; /** Q3 (#1162); нет — прогон до Q3 */ echo?: string[]; host?: string[] };
+    links: { total: number; made: number; violations: string[]; aiFailed?: number; /** Q3 (#1162); нет — прогон до Q3 */ echo?: string[]; host?: string[]; /** Q4 (#1174); нет — прогон до Q4 */ agree?: string[] };
     conflicts: { found: number; seeded: number; seededFound: number; missed: string[] };
     inserts: { behest: number; behestVerbatim: number; words: number; wordsInText: number; missingWords: number };
   } | null;
@@ -184,7 +184,7 @@ export function passport(results: readonly OtkPersonaResult[], o: { calibration?
     book: books.length
       ? {
           readable: read.length ? { n: read.length, avg: mean(read.map((x) => x.avg)), thread: mean(read.map((x) => x.thread)), transitions: mean(read.map((x) => x.transitions)), repeats: mean(read.map((x) => x.repeats)), voice: mean(read.map((x) => x.voice)) } : null,
-          links: { total: sum(books.map((b) => b.links.total)), made: sum(books.map((b) => b.links.made)), violations: books.flatMap((b) => b.links.violations), aiFailed: sum(books.map((b) => b.links.aiFailed ?? 0)), ...(books.some((b) => b.links.echo || b.links.host) ? { echo: books.flatMap((b) => b.links.echo ?? []), host: books.flatMap((b) => b.links.host ?? []) } : {}) },
+          links: { total: sum(books.map((b) => b.links.total)), made: sum(books.map((b) => b.links.made)), violations: books.flatMap((b) => b.links.violations), aiFailed: sum(books.map((b) => b.links.aiFailed ?? 0)), ...(books.some((b) => b.links.echo || b.links.host) ? { echo: books.flatMap((b) => b.links.echo ?? []), host: books.flatMap((b) => b.links.host ?? []) } : {}), ...(books.some((b) => b.links.agree) ? { agree: books.flatMap((b) => b.links.agree ?? []) } : {}) },
           conflicts: { found: sum(books.map((b) => b.conflicts.found)), seeded: sum(books.map((b) => b.conflicts.seeded)), seededFound: sum(books.map((b) => b.conflicts.seededFound)), missed: books.flatMap((b) => b.conflicts.missed) },
           inserts: {
             behest: sum(books.map((b) => b.inserts.behest)),
@@ -271,7 +271,7 @@ export const METRICS: Record<EvalMetric, (p: Passport) => MetricValue> = {
   rubric_coherence: (p) => (p.rubric ? { value: p.rubric.avg, text: `${f2(p.rubric.avg)} · швы ${f2(p.rubric.seams)} · ход ${f2(p.rubric.flow)} · порядок ${f2(p.rubric.order)} · противоречия ${f2(p.rubric.consistency)} · повторы ${f2(p.rubric.repeats)}` } : { value: null, text: "не оценивали" }),
   shown_share: (p) => ({ value: p.chapters ? p.shown.share : null, text: p.byLang.map((l) => `${langLabel(l)} ${pct(l.share)} (${l.chapter} из ${l.total})`).join(" · ") || "—" }),
   book_readable: (p) => (p.book?.readable ? { value: p.book.readable.avg, text: `${f2(p.book.readable.avg)} · ход ${f2(p.book.readable.thread)} · переходы ${f2(p.book.readable.transitions)} · повторы ${f2(p.book.readable.repeats)} · голос ${f2(p.book.readable.voice)}` } : { value: null, text: "не оценивали" }),
-  link_violations: (p) => (p.book ? { value: p.book.links.violations.length, text: `${p.book.links.violations.length} · связок показано ${p.book.links.made} из ${p.book.links.total}${p.book.links.aiFailed ? ` (сбой ИИ — ${p.book.links.aiFailed})` : ""}${p.book.links.violations.length ? ` · ${p.book.links.violations.slice(0, 2).join("; ")}` : ""}${p.book.links.echo ? ` · повтор начала главы ${p.book.links.echo.length}, голос ведущего ${p.book.links.host?.length ?? 0}` : ""}` } : { value: null, text: "уровень книги не считали" }),
+  link_violations: (p) => (p.book ? { value: p.book.links.violations.length, text: `${p.book.links.violations.length} · связок показано ${p.book.links.made} из ${p.book.links.total}${p.book.links.aiFailed ? ` (сбой ИИ — ${p.book.links.aiFailed})` : ""}${p.book.links.violations.length ? ` · ${p.book.links.violations.slice(0, 2).join("; ")}` : ""}${p.book.links.echo ? ` · повтор начала главы ${p.book.links.echo.length}, голос ведущего ${p.book.links.host?.length ?? 0}` : ""}${p.book.links.agree ? `, не согласовано ${p.book.links.agree.length}` : ""}` } : { value: null, text: "уровень книги не считали" }),
   conflicts_recall: (p) =>
     p.book ? { value: p.book.conflicts.seeded ? p.book.conflicts.seededFound / p.book.conflicts.seeded : null, text: `посев: найдено ${p.book.conflicts.seededFound} из ${p.book.conflicts.seeded}${p.book.conflicts.missed.length ? ` (не найдено: ${p.book.conflicts.missed.slice(0, 3).join("; ")})` : ""} · в книгах найдено ${p.book.conflicts.found}` } : { value: null, text: "уровень книги не считали" },
   inserts_verbatim: (p) => {

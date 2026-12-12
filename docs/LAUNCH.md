@@ -181,6 +181,7 @@ Websites → `<домен>` → **DNS → Records → Add record**. Значен
 | `ADMIN_PIN` | `staff_v1` — запасной вход, пока нет суперадмина | уже есть | нет |
 | `GOOGLE_CLIENT_ID` | `accounts_v1` — «Войти через Google» (по желанию; без пары — кнопки нет) | §4а п. 3: Client ID | да |
 | `GOOGLE_CLIENT_SECRET` | `accounts_v1` — «Войти через Google» | §4а п. 3: Client secret → менеджер паролей | да |
+| `COMMUNITY_CODES` | `payments_v2` — код общины −15 %; Л3: с ним код АКНЦ сам подставляется семьям по ссылке центра | `akcc:АКНЦ` (без него в Production кодов нет совсем) | да |
 | `FLAGS_ON` | все флаги | **на шаге 6**, не раньше (§6) | — |
 
 Не задавать в Production: `MAIL_MODE` (там всегда `log`), `ADMIN_PIN_FALLBACK` (пока в `/admin/staff` нет суперадмина),
@@ -200,7 +201,9 @@ Websites → `<домен>` → **DNS → Records → Add record**. Значен
    - `files_enc.mode: "read_only"` (ключи заданы, флаг ещё выключен), `files_enc.missing: []`;
    - `https://kniga-semyi.vercel.app/` → открывается `https://<домен>/`.
 4. **FLAGS_ON** (Production) = `accounts_v1,payments_v2,staff_v1,jobs_v2,jobs_heavy,landing_v3,files_enc` (+ `,kiosk_show_v2`, если
-   чат К1 слит: флаг есть в `lib/flags/registry.ts`). Если в `/api/health` → `flags_on` уже были флаги — сохранить их в списке.
+   чат К1 слит: флаг есть в `lib/flags/registry.ts`). На время теста семей АКНЦ (Л3, #1185) — ещё `,test_banner` (баннер «Тестовый
+   запуск» на книге; после теста убрать из списка → Redeploy). Ссылка для семей — `https://<домен>/start?center=akcc` (её же
+   показывает `/center` → «Ссылка-приглашение для семей»); «Сообщить о проблеме» и ссылка центра идут с `accounts_v1`. Если в `/api/health` → `flags_on` уже были флаги — сохранить их в списке.
    → **Redeploy** → **Ready**.
 5. **Тик очереди (`jobs_v2`) — сразу, как новая выкладка Current** (docs/JOBS.md §5 шаг 4). Supabase прод → **SQL Editor**:
    ```sql

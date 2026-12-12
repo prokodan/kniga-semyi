@@ -4,7 +4,7 @@ import { readyChapters } from "../chapters";
 import { isVerbatim, legacyBehest } from "./behest";
 import { conflictText, factConflicts } from "./conflicts";
 import { bookLevel, chaptersSignature, chaptersUpdated } from "./index";
-import { checkLink, linkHash, linkInput, linkText, NO_LINK, nextChapter, previousChapter } from "./link";
+import { checkLink, linkDisagreement, linkHash, linkInput, linkText, NO_LINK, nextChapter, previousChapter } from "./link";
 import { makeLink } from "./link-run";
 import { activeReview, canShowAnyway, canShowAsStories, isShownChapter, planReview } from "./review";
 import { familyWords, findWord, readerMeaning } from "./words";
@@ -148,6 +148,39 @@ describe("связка между главами (§3.7)", () => {
     // ни одна новая проверка не дублирует прежнюю причину
     expect(checkLink("Теперь про мою школу.", q).reasons.filter((r) => /голосом ведущего/.test(r))).toHaveLength(1);
     expect(checkLink("В школу я пошла в пятьдесят шестом.", q).reasons.filter((r) => /повторяет/.test(r))).toHaveLength(1);
+  });
+
+  it("Q4 (#1174, флаг assembler_q1): сказуемое при «я» / «мы» согласовано — лицо, число, род по полу рассказчика", () => {
+    // ошибки: глагол из чужой фразы при «я», число при «мы», род не по полу — и через частицы и предлоги
+    expect(linkDisagreement("Так я во дворе и растёт.", "m")).toEqual({ pair: "я … растёт", kind: "лицо" });
+    expect(linkDisagreement("Я с мамой растёт.", "f")).toMatchObject({ kind: "лицо" });
+    expect(linkDisagreement("Мы растут вместе.", "m")).toMatchObject({ kind: "лицо" });
+    expect(linkDisagreement("Так мы с Рустамом и строил.", "m")).toMatchObject({ kind: "число" });
+    expect(linkDisagreement("Так я в колхозе и вырос.", "f")).toEqual({ pair: "я … вырос", kind: "род" });
+    expect(linkDisagreement("Я тогда жила в Ташкенте.", "m")).toMatchObject({ kind: "род" });
+    expect(linkDisagreement("Я сама всё сделал.", "f")).toMatchObject({ kind: "род" });
+    // верно — не трогаем: предложные обороты, существительные с «глагольным» окончанием, «я с братом», «я и Рустам», другое подлежащее
+    for (const [s, g] of [
+      ["Я тоже футбол любила.", "f"],
+      ["Я лет пять там жила.", "f"],
+      ["Я в наш институт поступила.", "f"],
+      ["Я в институт поступил.", "m"],
+      ["Я помню как отец работает.", "m"],
+      ["Я с братом росли в колхозе.", "m"],
+      ["Я и Рустам строили шалаши.", "m"],
+      ["Так мы и жили, а рис растёт.", "m"],
+      ["Мы всей семьёй переехали.", "f"],
+      ["Я сама всё сделала.", "f"],
+      ["Так я на стройке и остался.", "m"],
+      ["Я из Уштобе.", "f"],
+    ] as const) expect(linkDisagreement(s, g), s).toBeNull();
+    // род не знаем — род не проверяем (прежнее правило про пол — своё)
+    expect(linkDisagreement("Так я в колхозе и вырос.", null)).toBeNull();
+    // в checkLink — только с флагом; род, уже названный прежней проверкой, не дублируем
+    const q = { ...ctx, q1: true };
+    expect(checkLink("Так я на краю города и растёт.", q).reasons.join(" ")).toMatch(/не согласована \(лицо\): «я … растёт»/);
+    expect(checkLink("Так я на краю города и растёт.", ctx).reasons.join(" ")).not.toMatch(/не согласована/);
+    expect(checkLink("Так я и вырос на краю города.", q).reasons.filter((r) => / роде|\(род\)/.test(r))).toHaveLength(1);
   });
 
   it("ключ связки: меняется с любой из двух сборок; порядок глав", () => {

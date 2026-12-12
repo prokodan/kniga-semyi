@@ -97,6 +97,8 @@ function slide(p: Passport, all?: Passport): QualityReport["slide"] {
     { label: "Выдуманных фактов в связках", value: p.book ? String(p.book.links.violations.length) : "—" },
     // Q3 (#1162): «связка повторяет начало главы / голос ведущего» — разделы, без текстов; «—» — прогон до Q3
     { label: "Связок: повтор начала главы · голос ведущего", value: p.book?.links.echo ? `${p.book.links.echo.length} · ${p.book.links.host?.length ?? 0}` : "—" },
+    // Q4 (#1174): «согласование в связке» («я … растёт») — разделы и вид ошибки, без текстов; «—» — прогон до Q4
+    { label: "Связок не согласовано (лицо · число · род)", value: p.book?.links.agree ? `${p.book.links.agree.length}${p.book.links.agree.length ? ` (${p.book.links.agree.slice(0, 3).join("; ")})` : ""}` : "—" },
     ...langTiles,
   ];
 }
@@ -230,7 +232,7 @@ function htmlOf(verdict: Verdict, gs: GateStatus, gate: SetReport, reports: read
     { n: p.voice ? pct(p.voice.share) : "—", l: `голос рассказчика (порог ${pct(OTK_THRESHOLDS.voiceMin)})` },
     { n: String(p.lostInAssembly.length), l: "потеряно при сборке" },
     { n: `${p.names.flagged}`, l: `абзацев-перечней имён из ${p.names.paragraphs}` },
-    { n: p.book ? `${p.book.links.made} / ${p.book.links.total}` : "—", l: `связок между главами · с новыми фактами ${p.book?.links.violations.length ?? "—"}${p.book?.links.echo ? ` · повтор начала главы ${p.book.links.echo.length} · голос ведущего ${p.book.links.host?.length ?? 0}` : ""}` },
+    { n: p.book ? `${p.book.links.made} / ${p.book.links.total}` : "—", l: `связок между главами · с новыми фактами ${p.book?.links.violations.length ?? "—"}${p.book?.links.echo ? ` · повтор начала главы ${p.book.links.echo.length} · голос ведущего ${p.book.links.host?.length ?? 0}` : ""}${p.book?.links.agree ? ` · не согласовано ${p.book.links.agree.length}` : ""}` },
     { n: p.book?.readable ? f2(p.book.readable.avg) : "—", l: "читается как книга, 1–5 (диагностика)" },
     { n: p.rubric ? f2(p.rubric.avg) : "—", l: "связность глав, 1–5 (диагностика)" },
   ];

@@ -491,7 +491,7 @@ export async function runOtkPersona(o: OtkRunOptions): Promise<OtkPersonaResult>
         { src: cur.src, chapterText: cur.composed!.text, previousBlock: prev.block, previousText: prev.composed!.text },
         { sources, chapterText: cur.composed!.text, titles: [chapterTitle(cur.block), chapterTitle(prev.block)], gender: cur.src.gender, ...(cur.src.q1 ? { q1: true } : {}) },
       );
-      links.push({ block: cur.block, link: made.link, sources, chapterText: cur.composed!.text });
+      links.push({ block: cur.block, link: made.link, sources, chapterText: cur.composed!.text, gender: cur.src.gender });
     } catch (e) {
       if (!softError(e)) throw e;
       errors.push(`связка «${chapterTitle(cur.block)}»: ${e.message.slice(0, 200)}`);

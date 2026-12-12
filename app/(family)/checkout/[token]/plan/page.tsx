@@ -19,6 +19,8 @@ import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { OwnerPaysPage } from "../../../_ui/OwnerPays";
 import { TaleBuy } from "../../../extras/[token]/TaleBuy";
 import { getT } from "@/lib/i18n/server";
+import { orgCodeForFamily } from "@/lib/community/server";
+import { OrgCodeNote } from "@/components/community/OrgNote";
 import type { T } from "@/lib/i18n/translate";
 
 export const dynamic = "force-dynamic";
@@ -47,12 +49,14 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
 
   const { locale, t } = await getT();
   const p = serverPayments();
-  const [book, owned, paidBooks, langPrice, tale] = await Promise.all([
+  // Л3 (#1185, флаг accounts_v1): книга по ссылке-приглашению центра — строка «код центра −15 % подставится при оплате»
+  const [book, owned, paidBooks, langPrice, tale, orgCode] = await Promise.all([
     loadPriceBook(p.store),
     ownedBooks(family.id),
     paidBooksCount(family.id),
     langChange ? langPriceKzt() : Promise.resolve(0),
     tale2 ? getTaleView(family.id, "tale2").catch((e: unknown) => (console.warn(`[plan] сказка: ${e instanceof Error ? e.message : e}`), null)) : Promise.resolve(null),
+    orgCodeForFamily(family.id),
   ]);
   const tariff = { token, plans: plansFrom(book), book, owned, paidBooks };
   const digital = digitalRows(tariff, locale);
@@ -78,6 +82,7 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
       <p role="note" className={cardCls("deep", "md", "text-sm text-ink-soft", "border-gold/50")}>
         {t("plan.demo")}
       </p>
+      {orgCode ? <OrgCodeNote title={orgCode.title} /> : null}
 
       <ShopSection id="tariff" title={t("plan.digital")} rows={digital} t={t} />
       <ShopSection id="print" title={t("plan.print")} rows={print} t={t} />

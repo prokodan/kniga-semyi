@@ -13,6 +13,7 @@ import { EXTRA_OPTIONS, formatKzt, PLANS, planOfOrder, SOON_EXTRAS } from "@/lib
 import { flagFor } from "@/lib/source-flag";
 import { loadPriceBook, ownedBooks, paidBooksCount, paidBookView, paymentsV2, plansFrom, serverPayments, soonFrom } from "@/lib/payments/server";
 import { toFamilyRegion } from "@/lib/regions/redirect";
+import { orgCodeForFamily } from "@/lib/community/server";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · выбор книги", robots: { index: false, follow: false } };
@@ -44,6 +45,8 @@ export default async function CheckoutPage({
   const offer = v2 ? await checkoutOfferV2(view.family.id, { kk: flagFor("lang_kk", { familyId: view.family.id, labs: view.family.labs, source: view.family.source }) }) : null;
   // #556: с хорошим голосом нажатие «Продолжить запись» заранее разблокирует звук для первого вопроса
   const legacyPaid = v2 ? null : await getDemoOrderStore().latestPaid(view.family.id);
+  // Л3 (#1185, флаг accounts_v1): книга по ссылке-приглашению центра — код общины центра (−15 %) подставлен в поле
+  const orgCode = offer ? await orgCodeForFamily(view.family.id) : null;
   const paid = offer
     ? offer.paid && { title: offer.paid.title, amountKzt: offer.paid.amountKzt }
     : legacyPaid && { title: planOfOrder(legacyPaid)?.fullTitle ?? "книга", amountKzt: legacyPaid.amount_kzt };
@@ -101,6 +104,7 @@ export default async function CheckoutPage({
           soon={offer.soon}
           v2={{ priceBook: offer.priceBook, paidBooks: offer.paidBooks, owned: offer.owned, ownedBooks: offer.ownedBooks, gift: offer.gift }}
           {...(initialPlan ? { initialPlan } : {})}
+          {...(orgCode ? { initialCommunity: orgCode } : {})}
           {...(recordHref ? { recordHref, voice: true } : {})}
         />
       ) : (

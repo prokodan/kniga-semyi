@@ -463,6 +463,16 @@ export interface FamilyWordVoice {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface Feedback {
+  id: Generated<string>;
+  family_short: string | null;
+  page: string;
+  kind: string;
+  message: Generated<string>;
+  device: Generated<string>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface Jobs {
   id: Generated<string>;
   kind: string;
@@ -535,6 +545,12 @@ export interface Orders {
   print_stage_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   number_region: string | null;
   refunded_kzt: Generated<number>;
+}
+
+export interface OrgFamilies {
+  family_id: string;
+  org_ref: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
 export interface OrgPrices {
@@ -984,11 +1000,13 @@ export interface DB {
   family_spellings: FamilySpellings;
   family_tokens: FamilyTokens;
   family_word_voice: FamilyWordVoice;
+  feedback: Feedback;
   jobs: Jobs;
   kiosk_volunteers: KioskVolunteers;
   mail_lifecycle: MailLifecycle;
   mail_log: MailLog;
   orders: Orders;
+  org_families: OrgFamilies;
   org_prices: OrgPrices;
   payer_index: PayerIndex;
   payment_events: PaymentEvents;
