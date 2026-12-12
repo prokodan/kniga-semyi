@@ -324,7 +324,9 @@ describe("#1067: вход на глобальном хосте не выдаёт
     expect(openHandoff(AUTH_PEPPER, t, "eu", 1_000)).toBeNull();
     expect(openHandoff(AUTH_PEPPER, t, "kz1", 2_000)).toBeNull();
     expect(openHandoff(`${AUTH_PEPPER}x`, t, "kz1", 1_000)).toBeNull();
-    expect(openHandoff(AUTH_PEPPER, `${t.slice(0, -2)}AA`, "kz1", 1_000)).toBeNull();
+    // Т14 (как #1183): портим символ в середине — хвост base64url без «=» может не менять байты (плавающий тест)
+    const mid = t.length >> 1;
+    expect(openHandoff(AUTH_PEPPER, `${t.slice(0, mid)}${t[mid] === "A" ? "B" : "A"}${t.slice(mid + 1)}`, "kz1", 1_000)).toBeNull();
     expect(t).not.toContain(tok);
   });
 });

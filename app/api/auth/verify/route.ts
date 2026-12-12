@@ -6,8 +6,23 @@
 // А2з (#1095): так же — claim и reauth (п. 3; claim книги этого хоста аккаунтом другого региона не привязывается — книга и
 // аккаунт в разных базах: claim: "other_region"); билет мягко привязан к сети IP и user-agent (п. 4); общий лимит IP
 // глобального хоста (п. 5).
+// Т14 (#1171): после входа через Google с почтой не на Google (cookie подтверждения ks_google_confirm) верный код на ЭТУ почту
+// запоминает Google-аккаунт — дальше он входит без кода. Другая почта в форме — подтверждения нет, cookie не трогаем.
 import { headers } from "next/headers";
-import { authServiceFor, clearLoginChallenge, clientIp, deviceFrom, readLoginChallenge, sessionToken, setSessionCookie } from "@/lib/auth/server";
+import { authEnv } from "@/lib/auth/config";
+import { normalizeEmail } from "@/lib/auth/core";
+import { openConfirm } from "@/lib/auth/google";
+import {
+  authServiceFor,
+  clearGoogleConfirm,
+  clearLoginChallenge,
+  clientIp,
+  deviceFrom,
+  readGoogleConfirm,
+  readLoginChallenge,
+  sessionToken,
+  setSessionCookie,
+} from "@/lib/auth/server";
 import { globalHostLimitOn, loginRegion } from "@/lib/regions/redirect";
 import { indexAccount } from "@/lib/db/region-index";
 import { dataRegion } from "@/lib/hosting";
@@ -59,12 +74,21 @@ export async function POST(req: Request) {
               : "Код устарел — отправим новый?";
       return json({ error: r.error, ...(r.left !== undefined ? { left: r.left } : {}), message }, 401);
     }
+    // Т14 (#1171): ящик подтверждён кодом — запомнить Google-аккаунт, с которым пришли (та же почта, cookie ещё жива)
+    const env = authEnv();
+    const confirm = env.ok ? openConfirm(env.keys.pepper, await readGoogleConfirm(), Date.now()) : null;
+    if (confirm && normalizeEmail(confirm.email) === normalizeEmail(str(b.email))) {
+      await service.confirmGoogle(r.accountId, confirm.subHash);
+      await clearGoogleConfirm();
+    }
     if (other && r.token) {
       // #1067: вход прошёл в базе региона аккаунта — cookie ставит его хост; билет — во фрагменте адреса (на сервер не уходит)
       await clearLoginChallenge();
       const ticket = service.handoffTicket(r.token, other.region, service.handoffBinding(clientIp(h), h.get("user-agent")));
-      const claim = r.purpose === "claim" ? { claim: "other_region" as const, message: CLAIM_MESSAGE.other_region } : {};
-      return json({ ok: true, isNew: r.isNew, redirect: `${other.origin}/login/continue#${ticket}`, ...claim });
+      const otherRegion = r.purpose === "claim" || confirm?.claim === "other_region";
+      const claim = otherRegion ? { claim: "other_region" as const, message: CLAIM_MESSAGE.other_region } : {};
+      // #1172: причина видна и на хосте региона (/login/continue → «Мои книги» с объяснением)
+      return json({ ok: true, isNew: r.isNew, redirect: `${other.origin}/login/continue${otherRegion ? "?claim=other_region" : ""}#${ticket}`, ...claim });
     }
     if (r.token) await setSessionCookie(r.token);
     await clearLoginChallenge();

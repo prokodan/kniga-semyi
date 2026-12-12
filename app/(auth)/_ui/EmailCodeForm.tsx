@@ -19,6 +19,8 @@ export function EmailCodeForm({
   initialEmail = "",
   autoSend = false,
   skip,
+  startAtCode = false,
+  initialDevCode = null,
 }: {
   purpose: Purpose;
   /** claim: токен ссылки книги */
@@ -30,17 +32,21 @@ export function EmailCodeForm({
   autoSend?: boolean;
   /** «Позже»: куда и как подписать */
   skip?: { href: string; label: string };
+  /** Т14 (#1171): код уже отправлен сервером (вход через Google, почта не на Google) — сразу шаг кода */
+  startAtCode?: boolean;
+  /** Т14: код на экране — только адаптер dev вне Production (сервер решил сам) */
+  initialDevCode?: string | null;
 }) {
   const router = useRouter();
   const { t } = useT();
-  const [stage, setStage] = useState<"email" | "code" | "done">("email");
+  const [stage, setStage] = useState<"email" | "code" | "done">(startAtCode && initialEmail ? "code" : "email");
   const [email, setEmail] = useState(initialEmail);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [devCode, setDevCode] = useState<string | null>(null);
-  const [wait, setWait] = useState(0);
+  const [devCode, setDevCode] = useState<string | null>(startAtCode ? initialDevCode : null);
+  const [wait, setWait] = useState(startAtCode && initialEmail ? 60 : 0);
   const sent = useRef(false);
 
   useEffect(() => {

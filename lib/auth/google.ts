@@ -140,6 +140,58 @@ export function openFlow(pepper: string, sealed: string | null | undefined, now:
   }
 }
 
+// ── Т14 (#1171): «подтвердите почту один раз» ──
+
+/** Cookie подтверждения: Google вошёл, ящик не на Google — ждём верный код на эту почту (/login → /api/auth/verify). */
+export const GOOGLE_CONFIRM_COOKIE = "ks_google_confirm";
+/** Как у кода на почту: пока живёт код, живёт и подтверждение. */
+export const GOOGLE_CONFIRM_TTL_MS = 15 * 60_000;
+
+/**
+ * Что лежит в запечатанной cookie подтверждения (AES-256-GCM, ключ из AUTH_PEPPER): почта (для формы кода — та же, что у
+ * Google; в адрес и логи не идёт), HMAC Google-аккаунта (открытого sub нет), куда вести после входа, итог привязки книги,
+ * если её не будет (other_region), и код на экран — только там, где код и так показывается (адаптер dev, не Production).
+ */
+export interface GoogleConfirm {
+  email: string;
+  subHash: string;
+  next: string;
+  claim: "other_region" | null;
+  devCode: string | null;
+  exp: number;
+}
+
+const CONFIRM_AAD = Buffer.from("auth-google-confirm/v1");
+const confirmKey = (pepper: string) => createHmac("sha256", pepper).update("auth-google-confirm/v1").digest();
+
+export function sealConfirm(pepper: string, c: GoogleConfirm): string {
+  const iv = randomBytes(12);
+  const ci = createCipheriv("aes-256-gcm", confirmKey(pepper), iv);
+  ci.setAAD(CONFIRM_AAD);
+  const json = JSON.stringify({ m: c.email, h: c.subHash, x: c.next, c: c.claim, d: c.devCode, e: c.exp });
+  const body = Buffer.concat([ci.update(json, "utf8"), ci.final()]);
+  return b64url(Buffer.concat([iv, body, ci.getAuthTag()]));
+}
+
+/** Открыть cookie подтверждения. Подделка, другой перец, срок вышел — null. */
+export function openConfirm(pepper: string, sealed: string | null | undefined, now: number): GoogleConfirm | null {
+  try {
+    if (!sealed || !/^[A-Za-z0-9_-]{40,4096}$/.test(sealed)) return null;
+    const raw = Buffer.from(sealed, "base64url");
+    if (raw.length < 12 + 16 + 2) return null;
+    const d = createDecipheriv("aes-256-gcm", confirmKey(pepper), raw.subarray(0, 12));
+    d.setAAD(CONFIRM_AAD);
+    d.setAuthTag(raw.subarray(raw.length - 16));
+    const v = JSON.parse(Buffer.concat([d.update(raw.subarray(12, raw.length - 16)), d.final()]).toString("utf8")) as Record<string, unknown>;
+    const str = (x: unknown) => (typeof x === "string" && x ? x : null);
+    const [email, subHash, next] = [str(v.m), str(v.h), str(v.x)];
+    if (!email || !subHash || !/^[0-9a-f]{64}$/.test(subHash) || !next || typeof v.e !== "number" || v.e <= now) return null;
+    return { email, subHash, next, claim: v.c === "other_region" ? "other_region" : null, devCode: str(v.d), exp: v.e };
+  } catch {
+    return null;
+  }
+}
+
 /** Сравнение секретов за постоянное время (state, nonce). */
 export function sameValue(a: string | null | undefined, b: string | null | undefined): boolean {
   if (typeof a !== "string" || typeof b !== "string") return false;
@@ -276,6 +328,22 @@ export interface GoogleIdentity {
   /** Нормализованная почта (lib/auth/core normalizeEmail). Только в память запроса — в логи и базу не идёт. */
   email: string;
   sub: string;
+  /** Т14 (#1171): домен Google Workspace (claim hd) — есть только у аккаунтов организации; иначе null. */
+  hd: string | null;
+}
+
+/** Т14 (#1171): почтовые домены, где ящик — сам Google-аккаунт. */
+export const GOOGLE_MAIL_DOMAINS = ["gmail.com", "googlemail.com"] as const;
+
+/**
+ * Т14 (#1171, решение Данила 12.12): Google — хозяин этой почты, его email_verified значит «ящик принадлежит этому
+ * Google-аккаунту сейчас»: @gmail.com / @googlemail.com или аккаунт Google Workspace (claim hd — так советует сам Google:
+ * developers.google.com/identity/gsi/web/guides/verify-google-id-token). Для остальных почт email_verified — «проверено
+ * когда-то» (ящик мог сменить хозяина) — при первом входе через Google нужен код на почту.
+ */
+export function googleOwnsEmail(id: Pick<GoogleIdentity, "email" | "hd">): boolean {
+  const domain = id.email.split("@")[1] ?? "";
+  return (GOOGLE_MAIL_DOMAINS as readonly string[]).includes(domain) || Boolean(id.hd);
 }
 
 function part(s: string): Record<string, unknown> | null {
@@ -327,7 +395,8 @@ export function verifyIdTokenWithKey(
   if (!email || !isEmail(email)) return { ok: false, error: "no_email" };
   if (c.email_verified !== true && c.email_verified !== "true") return { ok: false, error: "email_unverified" };
   if (typeof c.sub !== "string" || !c.sub) return { ok: false, error: "malformed" };
-  return { ok: true, identity: { email, sub: c.sub } };
+  const hd = typeof c.hd === "string" && c.hd.trim() ? c.hd.trim().toLowerCase() : null;
+  return { ok: true, identity: { email, sub: c.sub, hd } };
 }
 
 /** Проверить id_token ключами Google (kid → JWKS с кэшем). */

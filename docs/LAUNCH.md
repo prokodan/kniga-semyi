@@ -148,6 +148,12 @@ Websites → `<домен>` → **DNS → Records → Add record**. Значен
 5. **Проверка:** `https://<домен>/api/health` → `auth.google: true`; с телефона `/login` → «Войти через Google» → выбрать аккаунт →
    «Мои книги». Ошибка `redirect_uri_mismatch` у Google — адрес в п. 3 не совпал буква в букву (схема, домен, путь).
    Откат — удалить обе переменные → Redeploy (кнопка пропадёт, аккаунты и сессии остаются).
+6. **Знак G на кнопке (Т14, #1169).** Кнопка уже по правилам бренда Google (белая, обводка, «Войти через Google»), но знак G — только
+   официальный файл, рисовать его нельзя. https://developers.google.com/identity/branding-guidelines → **Download** (набор
+   «Sign in with Google» assets) → из архива взять знак G (SVG или PNG, «standard color», на белом) → положить в репозиторий как
+   `public/brand/google-g.svg` (или `.png`) → в `app/(auth)/_ui/GoogleButton.tsx` поставить путь в `GOOGLE_G_SRC`
+   (`"/brand/google-g.svg"`) → PR. Знак встанет на `/login` и `/start` слева от текста, 20 px.
+7. **Почта не на Gmail (Т14, #1171):** первый вход через Google с такой почтой просит один раз код на почту — это нормально, не ошибка.
 
 ## 5. Переменные Production (Vercel → Settings → Environment Variables)
 

@@ -24,7 +24,13 @@ export async function generateMetadata(): Promise<Metadata> {
 type Search = Promise<{ joined?: string; reminders?: string; claim?: string }>;
 
 /** S1г: вход через Google прошёл, а книга (кнопка на /start) не привязалась — почему (правило Р8, как у кода). */
-const CLAIM_NOTICE = { has_owner: "account.claim.has_owner", reserved: "account.claim.reserved", no_family: "account.claim.no_family" } as const;
+// Т14 (#1172): other_region — книга в другом регионе, чем аккаунт (вход через Google / код на хосте региона)
+const CLAIM_NOTICE = {
+  has_owner: "account.claim.has_owner",
+  reserved: "account.claim.reserved",
+  no_family: "account.claim.no_family",
+  other_region: "account.claim.other_region",
+} as const;
 
 /** А6-2: статус книги другого региона — только то, что отдаёт регион (без содержимого). */
 const REMOTE_STATUS = {

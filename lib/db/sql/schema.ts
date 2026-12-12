@@ -37,6 +37,8 @@ export interface Accounts {
   deleted_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   email_bounced_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   mail_reminders_off_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  /** Т14 (#1171): HMAC Google-аккаунта (sub), который один раз подтвердил ящик кодом; почта не на Google — дальше вход без кода. */
+  google_sub_hmac: ColumnType<string | null, string | null | undefined, string | null>;
 }
 
 export interface AiCache {

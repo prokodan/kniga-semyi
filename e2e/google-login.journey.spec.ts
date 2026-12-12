@@ -15,7 +15,18 @@ test("S1г: кнопка Google на /login и /start — только при з
   await expect(page.getByTestId("start-email")).toBeVisible();
   if (withGoogle()) {
     await page.goto("/login");
-    await expect(page.getByTestId("auth-google")).toBeVisible();
+    const btn = page.getByTestId("auth-google");
+    await expect(btn).toBeVisible();
+    // Т14 (#1169): по правилам бренда — «Войти через Google», белая заливка, обводка #747775, текст #1F1F1F, ≥ 48 px
+    await expect(btn).toHaveText("Войти через Google");
+    await expect(btn).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(btn).toHaveCSS("border-top-color", "rgb(116, 119, 117)");
+    await expect(btn).toHaveCSS("color", "rgb(31, 31, 31)");
+    expect((await btn.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    // Т14 (#1171): «подтвердите почту» без cookie подтверждения (устарела, открыли заново) — «попробуйте ещё раз», не форма кода
+    await page.goto("/login?google=confirm");
+    await expect(page.getByTestId("auth-google-note")).toContainText("Попробуйте ещё раз");
+    await expect(page.getByTestId("auth-email")).toBeVisible();
     await page.goto("/start");
     await expect(page.getByTestId("start-google")).toBeVisible();
   } else {

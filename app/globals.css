@@ -20,6 +20,10 @@
   --color-success: #3f7d4e;
   --color-warning: #b7791f;
   --color-danger: #b42318;
+  /* Т14 (#1169): только кнопка «Войти через Google» — цвета светлой темы из правил бренда Google (заливка, обводка, текст) */
+  --color-google-fill: #ffffff;
+  --color-google-stroke: #747775;
+  --color-google-text: #1f1f1f;
 
   --font-sans: "Inter", "Noto Sans", "Noto Sans KR", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-serif: "Noto Serif", "Noto Serif KR", "PT Serif", Georgia, serif;

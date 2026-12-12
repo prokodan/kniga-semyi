@@ -12,7 +12,7 @@ import { regionHostsInfo } from "@/lib/regions/hosts";
 import { REGIONS, regionInfo } from "@/lib/regions/registry";
 import { CHALLENGE_TTL_MS, SESSION_MAX_MS, deviceLabel, safeNext } from "./core";
 import { authEnv, LOGIN_COOKIE, regionAuthKeys, SESSION_COOKIE } from "./config";
-import { GOOGLE_FLOW_COOKIE, GOOGLE_FLOW_PATH, GOOGLE_FLOW_TTL_MS, GoogleKeys, googleRedirectUri, parseGoogleEnv, type GoogleConfig } from "./google";
+import { GOOGLE_CONFIRM_COOKIE, GOOGLE_CONFIRM_TTL_MS, GOOGLE_FLOW_COOKIE, GOOGLE_FLOW_PATH, GOOGLE_FLOW_TTL_MS, GoogleKeys, googleRedirectUri, parseGoogleEnv, type GoogleConfig } from "./google";
 import { can, type FamilyActor, type Need, type Verdict } from "./roles";
 import { AuthService, type CurrentSession } from "./service";
 
@@ -109,6 +109,28 @@ export async function readGoogleFlow(): Promise<string | null> {
 
 export async function clearGoogleFlow(): Promise<void> {
   (await cookies()).set(GOOGLE_FLOW_COOKIE, "", { path: GOOGLE_FLOW_PATH, maxAge: 0 });
+}
+
+/**
+ * Т14 (#1171): cookie «подтвердите почту один раз» после входа через Google (почта не на Google). Path=/ — её читают
+ * страница /login (форма кода) и /api/auth/verify (запомнить Google-аккаунт после верного кода). HttpOnly, 15 мин.
+ */
+export async function setGoogleConfirm(sealed: string): Promise<void> {
+  (await cookies()).set(GOOGLE_CONFIRM_COOKIE, sealed, {
+    httpOnly: true,
+    secure: await secureCookie(),
+    sameSite: "lax",
+    path: "/",
+    maxAge: Math.floor(GOOGLE_CONFIRM_TTL_MS / 1000),
+  });
+}
+
+export async function readGoogleConfirm(): Promise<string | null> {
+  return (await cookies()).get(GOOGLE_CONFIRM_COOKIE)?.value ?? null;
+}
+
+export async function clearGoogleConfirm(): Promise<void> {
+  (await cookies()).set(GOOGLE_CONFIRM_COOKIE, "", { path: "/", maxAge: 0 });
 }
 
 /** Показывать ли код на экране (адаптер dev; в Production — никогда). */

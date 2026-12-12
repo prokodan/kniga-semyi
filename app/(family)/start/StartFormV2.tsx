@@ -17,7 +17,7 @@ import { applyEarlyPacks } from "./draft";
 import { GenderChoice, field, genderOf, label, shrinkPhoto, type StartPrefill } from "./shared";
 import { useStartDraft } from "./useStartDraft";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
-import { GoogleButton, googleButtonClass, startGoogle } from "@/app/(auth)/_ui/GoogleButton";
+import { GoogleButton, GoogleLabel, googleButtonClass, startGoogle } from "@/app/(auth)/_ui/GoogleButton";
 import { useT } from "@/lib/i18n/client";
 import { phrase } from "@/lib/i18n/phrases";
 
@@ -448,7 +448,7 @@ export function StartFormV2({
                 className={googleButtonClass}
                 data-testid="start-google"
               >
-                {t("google.signIn")}
+                <GoogleLabel text={t("google.signIn")} />
               </button>
             )}
           </div>

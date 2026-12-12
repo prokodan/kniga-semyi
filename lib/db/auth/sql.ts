@@ -148,6 +148,17 @@ export class SqlAuthStore implements AuthStore {
     );
   }
 
+  async googleSubject(accountId: string) {
+    const row = await tagged("accounts", () =>
+      this.db.selectFrom("accounts").select("google_sub_hmac").where("id", "=", accountId).where("deleted_at", "is", null).executeTakeFirst(),
+    );
+    return row?.google_sub_hmac ?? null;
+  }
+
+  async setGoogleSubject(accountId: string, subHmac: string | null) {
+    await tagged("accounts", () => this.db.updateTable("accounts").set({ google_sub_hmac: subHmac }).where("id", "=", accountId).execute());
+  }
+
   async setEmailBounced(emailHmac: string, at: string | null) {
     await tagged("accounts", () => {
       let q = this.db.updateTable("accounts").set({ email_bounced_at: at }).where("email_hmac", "=", emailHmac);
@@ -270,7 +281,7 @@ export class SqlAuthStore implements AuthStore {
         if (Number(used.numUpdatedRows) !== 1) return "gone" as const;
         const acc = await tx
           .updateTable("accounts")
-          .set({ email_hmac: o.newHmac, email_enc: o.newEnc, email_bounced_at: null })
+          .set({ email_hmac: o.newHmac, email_enc: o.newEnc, email_bounced_at: null, google_sub_hmac: null }) // Т14: новый ящик — Google заново
           .where("id", "=", o.accountId)
           .where("deleted_at", "is", null)
           .executeTakeFirst();

@@ -328,6 +328,8 @@ test.describe("архив v2 — поведение", () => {
     await expect(r).toHaveAttribute("data-phase", "read");
     await page.getByRole("button", { name: "Следующая страница" }).click();
     await expect(r).toHaveAttribute("data-index", "1");
+    // Т14: затухание идёт и после смены номера страницы — «назад» жмём, когда читалка свободна (иначе нажатие теряется)
+    await expect(r).toHaveAttribute("data-phase", "read");
     await page.getByRole("button", { name: /Назад к полкам/ }).click();
     await expect(r).toHaveCount(0);
     expect(await page.evaluate(() => Boolean((window as unknown as { __leaf?: boolean }).__leaf)), "лист не поворачивался").toBe(false);

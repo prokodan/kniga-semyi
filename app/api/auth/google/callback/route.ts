@@ -6,17 +6,22 @@
 // Регионы — как у входа кодом (#1067, docs/REGIONS.md §4а): аккаунт другого региона с хостом — сессия в базе его региона,
 // 303 на `<хост региона>/login/continue#<билет>` (cookie ставит хост региона); регион недоступен — «не работает».
 // claim (кнопка на /start после создания книги): привязка по правилу Р8; не вышло — /account?claim=<итог>.
+// Т14 (#1171, решение Данила 12.12): без кода — только если Google хозяин почты (@gmail.com / @googlemail.com, Workspace —
+// claim hd) или этот Google-аккаунт уже подтвердил ящик кодом. Иначе — код на почту (как у формы кода) и cookie
+// подтверждения → /login?google=confirm (форма сразу на шаге кода); верный код запоминает Google-аккаунт (/api/auth/verify).
+// Т14 (#1172): книга не привязалась, потому что аккаунт в другом регионе, — /login/continue?claim=other_region (причина на экране).
 // Ошибки — 303 на /login?google=<вид>. В лог — только вид ошибки, без почты, кода и токенов.
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { authEnv } from "@/lib/auth/config";
-import { exchangeCode, openFlow, sameValue, verifyIdToken, type GoogleFlow } from "@/lib/auth/google";
+import { exchangeCode, GOOGLE_CONFIRM_TTL_MS, googleOwnsEmail, openFlow, sameValue, sealConfirm, verifyIdToken, type GoogleFlow } from "@/lib/auth/google";
 import {
   accountsOn,
   authService,
   authServiceFor,
   clearGoogleFlow,
   clientIp,
+  devCodeAllowed,
   deviceFrom,
   googleConfig,
   googleKeys,
@@ -24,6 +29,8 @@ import {
   readGoogleFlow,
   requestOrigin,
   sessionToken,
+  setGoogleConfirm,
+  setLoginChallenge,
   setSessionCookie,
 } from "@/lib/auth/server";
 import { indexAccount } from "@/lib/db/region-index";
@@ -99,17 +106,50 @@ export async function GET(req: Request) {
     const r = await service.signInVerifiedEmail({
       email,
       provider: "google",
+      trust: googleOwnsEmail(v.identity) ? "provider" : { subject: v.identity.sub },
       ip: clientIp(h),
       device: deviceFrom(h),
       currentToken: other ? null : await sessionToken(), // сессия этого хоста к региону аккаунта не относится
       familyId: !other && flow.purpose === "claim" ? flow.familyId : null, // книга и аккаунт в разных базах не связываются
     });
+    if (!r.ok && r.error === "confirm_email") {
+      // Т14 (#1171): один раз код на почту. Книгу (claim) привязывает сам код — тем же правилом Р8; отказ до письма
+      // (есть владелец, адрес зарезервирован) — обычный код входа, причина — на «Мои книги» после входа
+      const ip = clientIp(h);
+      let next = flow.next;
+      let req = !other && flow.purpose === "claim" && flow.familyId ? await service.requestCode({ email, purpose: "claim", ip, familyId: flow.familyId }) : null;
+      if (req && !req.ok && (req.error === "has_owner" || req.error === "reserved" || req.error === "no_family")) {
+        next = `/account?claim=${req.error}`;
+        req = null;
+      }
+      req ??= await service.requestCode({ email, purpose: "login", ip });
+      if (!req.ok) {
+        if (req.error === "mail_failed") console.warn(`[auth] google: код подтверждения не ушёл (${req.kind})`);
+        return back(req.error === "rate_limited" ? "rate_limited" : "failed", flow);
+      }
+      await setLoginChallenge(req.challenge);
+      await setGoogleConfirm(
+        sealConfirm(env.keys.pepper, {
+          email,
+          subHash: r.subHash,
+          next,
+          claim: other && flow.purpose === "claim" ? "other_region" : null,
+          devCode: req.shown && devCodeAllowed() ? req.shown : null,
+          exp: Date.now() + GOOGLE_CONFIRM_TTL_MS,
+        }),
+      );
+      const u = new URL("/login", base);
+      u.searchParams.set("google", "confirm");
+      return go(u);
+    }
     if (!r.ok) return back(r.error === "rate_limited" ? "rate_limited" : "failed", flow);
 
     if (other) {
       if (!r.token) return back("failed", flow);
       const ticket = service.handoffTicket(r.token, other.region, service.handoffBinding(clientIp(h), h.get("user-agent")));
-      return go(`${other.origin}/login/continue#${ticket}`);
+      // #1172: книга этого хоста с аккаунтом другого региона не связывается (как claim: other_region у кода) — скажем почему
+      const why = flow.purpose === "claim" ? "?claim=other_region" : "";
+      return go(`${other.origin}/login/continue${why}#${ticket}`);
     }
     if (r.token) await setSessionCookie(r.token);
     // А2г-2 (#982, флаг regions_v1): новый аккаунт — в account_index (HMAC почты → регион этой выкладки); сбой вход не ломает

@@ -179,8 +179,63 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
     });
 
     // ── S1г: вход через Google (почта подтверждена Google, id_token проверен в lib/auth/google) ──
-    const google = (email: string, o: { currentToken?: string | null; familyId?: string | null; ip?: string } = {}) =>
-      svc.signInVerifiedEmail({ email, provider: "google", ip: o.ip ?? ip, device: "Android · Chrome", currentToken: o.currentToken, familyId: o.familyId });
+    // trust "provider" — Google хозяин почты (Gmail / Workspace, lib/auth/google googleOwnsEmail); Т14 — { subject } ниже
+    const google = (email: string, o: { currentToken?: string | null; familyId?: string | null; ip?: string; subject?: string } = {}) =>
+      svc.signInVerifiedEmail({
+        email,
+        provider: "google",
+        trust: o.subject ? { subject: o.subject } : "provider",
+        ip: o.ip ?? ip,
+        device: "Android · Chrome",
+        currentToken: o.currentToken,
+        familyId: o.familyId,
+      });
+
+    it("Т14 (#1171): почта не на Google — без подтверждения кодом не входит: аккаунта и сессии нет, в журнале пусто", async () => {
+      const r = await google("anna@mail.ru", { subject: "g-sub-1" });
+      expect(r).toEqual({ ok: false, error: "confirm_email", subHash: svc.googleSubjectHash("g-sub-1") });
+      if (r.ok || r.error !== "confirm_email") throw new Error();
+      expect(r.subHash).toMatch(/^[0-9a-f]{64}$/);
+      expect(await h.store.accountByHmac(emailHmac(keys.pepper, "anna@mail.ru"))).toBeNull();
+      // аккаунт по коду есть, но этот Google-аккаунт ящик не подтверждал — тоже код
+      const a = await login("anna@mail.ru");
+      tick(2 * 60_000);
+      expect(await google("anna@mail.ru", { subject: "g-sub-1" })).toMatchObject({ ok: false, error: "confirm_email" });
+      expect(await h.loginLogs(a.accountId)).toEqual([]);
+      expect(await h.dump()).not.toContain("g-sub-1");
+    });
+
+    it("Т14 (#1171): верный код после Google запоминает Google-аккаунт — дальше без кода; другой Google-аккаунт — снова код", async () => {
+      const first = await google("Anna@Mail.ru ", { subject: "g-sub-1" });
+      if (first.ok || first.error !== "confirm_email") throw new Error("ждали confirm_email");
+      const a = await login("anna@mail.ru"); // код на почту (форма /login после Google)
+      await svc.confirmGoogle(a.accountId, first.subHash);
+      tick(2 * 60_000);
+      const g = await google("anna@mail.ru", { subject: "g-sub-1" });
+      expect(g).toMatchObject({ ok: true, accountId: a.accountId, isNew: false });
+      if (!g.ok) throw new Error();
+      expect(await svc.getSession(g.token!)).toMatchObject({ fresh: false }); // как и прежде: Google ≠ свежий код
+      expect(await google("anna@mail.ru", { subject: "g-sub-2" })).toMatchObject({ ok: false, error: "confirm_email" });
+      // не HMAC — ничего не запоминается
+      await svc.confirmGoogle(a.accountId, "g-sub-2");
+      expect(await google("anna@mail.ru", { subject: "g-sub-2" })).toMatchObject({ ok: false, error: "confirm_email" });
+      expect(await h.dump()).not.toContain("g-sub-1");
+    });
+
+    it("Т14 (#1171): смена почты гасит подтверждение Google — новый ящик подтверждается заново", async () => {
+      const first = await google("was@mail.ru", { subject: "g-sub-9" });
+      if (first.ok || first.error !== "confirm_email") throw new Error("ждали confirm_email");
+      const a = await login("was@mail.ru");
+      await svc.confirmGoogle(a.accountId, first.subHash);
+      expect(await h.store.googleSubject(a.accountId)).toBe(first.subHash);
+      const me = (await svc.getSession(a.token))!;
+      expect(await svc.requestEmailChange({ session: me, newEmail: "now@mail.ru", ip })).toMatchObject({ ok: true });
+      const r = await svc.confirmEmailChange({ session: me, oldCode: mail.lastChangeCode("was@mail.ru")!, newCode: mail.lastChangeCode("now@mail.ru")!, ip });
+      expect(r).toMatchObject({ ok: true });
+      expect(await h.store.googleSubject(a.accountId)).toBeNull();
+      tick(2 * 60_000);
+      expect(await google("now@mail.ru", { subject: "g-sub-9" })).toMatchObject({ ok: false, error: "confirm_email" });
+    });
 
     it("S1г: Google — тот же аккаунт, что по коду (HMAC почты); новая почта — новый аккаунт; сессия без «кода ещё раз»; вход в журнале", async () => {
       const a = await login("anna.kim@gmail.com");

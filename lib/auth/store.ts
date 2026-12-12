@@ -131,6 +131,13 @@ export interface AuthStore {
   /** S1г: вход не кодом (Google) — строка access_log `login_<method>` (actor — id аккаунта, семьи нет, хэш IP; без почты). */
   logLogin(i: { accountId: string; method: "google"; ipHash: string; at: string }): Promise<void>;
   /**
+   * Т14 (#1171): HMAC Google-аккаунта, который подтвердил ящик этого аккаунта кодом (почта не на Google); нет — null.
+   * Смена почты (finishEmailChange) отметку гасит.
+   */
+  googleSubject(accountId: string): Promise<string | null>;
+  /** Т14 (#1171): запомнить (или погасить — null) Google-аккаунт, подтвердивший ящик кодом. */
+  setGoogleSubject(accountId: string, subHmac: string | null): Promise<void>;
+  /**
    * Т7а (#1036): почта с этим HMAC не принимает письма (at — пометить, если ещё не помечена) или снова принимает (null — снять).
    * Аккаунта с такой почтой нет — ничего.
    */
@@ -286,6 +293,14 @@ export class MemoryAuthStore implements AuthStore {
   async logLogin(i: { accountId: string; method: "google"; ipHash: string; at: string }) {
     this.accessLog.push({ family_id: null, actor_id: i.accountId, action: `login_${i.method}`, ip_hash: i.ipHash, at: i.at });
   }
+  googleSubjects = new Map<string, string>();
+  async googleSubject(accountId: string) {
+    return this.googleSubjects.get(accountId) ?? null;
+  }
+  async setGoogleSubject(accountId: string, subHmac: string | null) {
+    if (subHmac === null) this.googleSubjects.delete(accountId);
+    else if (this.accounts.some((a) => a.id === accountId)) this.googleSubjects.set(accountId, subHmac);
+  }
   async setEmailBounced(emailHmac: string, at: string | null) {
     const a = this.accounts.find((x) => x.email_hmac === emailHmac);
     if (!a) return;
@@ -368,6 +383,7 @@ export class MemoryAuthStore implements AuthStore {
     a.email_hmac = o.newHmac;
     a.email_enc = o.newEnc;
     a.email_bounced_at = null;
+    this.googleSubjects.delete(o.accountId); // Т14: новый ящик — Google подтверждает заново
     await this.revokeAll(o.accountId, o.at, o.exceptSessionId);
     return "ok" as const;
   }
