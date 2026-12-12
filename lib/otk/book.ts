@@ -1,6 +1,7 @@
 // ОТК, уровень книги (docs/v2/QUALITY_OTK.md §5; BOOK_ASSEMBLER §3.7–3.8, #548): оценщик ВСЕЙ книги.
 //   • читается ли как одна книга — рубрика 1–5 отдельной моделью (шаг judge, prompts/judge-book.md);
-//   • связки между главами без новых фактов — кодом, СВОЕЙ проверкой (не той, что пропускала связку при сборке);
+//   • связки между главами без новых фактов и согласованы с рассказчиком («я … растёт», #1174) — кодом, СВОЕЙ проверкой
+//     (не той, что пропускала связку при сборке);
 //   • противоречия найдены — посев: год события сдвигаем в другой главе и смотрим, поймала ли сверка;
 //   • вставки дословны — фразы «Наказа внукам» стоят в рассказах знак в знак, слова вставки стоят в тексте книги.
 // Чистые функции (кроме judgeBook) без базы: их зовут eval (eval/otk/run.ts) и «Паспорт книги» в /admin/chapters.
@@ -47,6 +48,8 @@ export interface LinkToCheck {
   sources: string;
   /** Q3 (#1162): текст главы, перед которой стоит связка — для проверки «повторяет начало главы»; нет — не проверяем */
   chapterText?: string;
+  /** Q4 (#1174): пол рассказчика — для проверки рода при «я»; нет — род не проверяем (лицо и число — всегда) */
+  gender?: "f" | "m" | null;
 }
 
 /**
@@ -68,18 +71,51 @@ export function linkEchoesChapter(link: string, chapterText: string): boolean {
 export const linkSoundsLikeHost = (link: string) =>
   /(?<![\p{L}])(?:теперь|дальше|далее)\s+(?:[\p{L}]+\s+){0,2}(?:про|о|об|обо)\s|(?<![\p{L}])(?:расскажу|перейд[её]м|поговорим)(?![\p{L}])|^что\s+касается\s/iu.test(fold(link));
 
+/** Слова с окончанием 3-го лица, которые не глаголы. */
+const NOT_VERB_3 = new Set(["лет", "нет", "совет", "ответ", "свет", "цвет", "быт", "вид", "институт", "минут", "маршрут"]);
+
+/**
+ * Q4 (#1174): согласование в связке — своя сверка, не linkDisagreement сборщика. Часть фразы (до запятой, тире, «а»,
+ * «но», «что», «как») от «я» / «мы» до конца: при «я» — глагол 3-го лица («я … растёт», «я … идут») без единого глагола
+ * первого лица или прошедшего времени рядом; при «мы» — глагол 3-го лица или прошедшее время единственного числа
+ * («мы … растёт», «мы … жил») без формы «мы» рядом; род — прошедшее время при «я» не по полу рассказчика. Возвращает
+ * «лицо» / «число» / «род» или null.
+ */
+export function linkDisagrees(link: string, gender?: "f" | "m" | null): "лицо" | "число" | "род" | null {
+  for (const part of fold(link).split(/[,;:—–.!?…()]|\s(?:а|но|что|как|где|когда|пока|если)\s/u)) {
+    const ws = part.match(/[\p{L}]+/gu) ?? [];
+    const at = ws.findIndex((w) => w === "я" || w === "мы");
+    if (at < 0) continue;
+    const after = ws.slice(at + 1).filter((w) => w.length >= 3 && !NOT_VERB_3.has(w));
+    const third = after.some((w) => /(?:[еи]т|[ую]т)(?:ся)?$/.test(w));
+    const pastM = after.some((w) => /[аеиоуыя]л(?:ся)?$|^(?:вы|под)?рос$/.test(w));
+    const pastF = after.some((w) => /л(?:а|ась)$/.test(w));
+    const pastPl = after.some((w) => /л(?:и|ись)$/.test(w));
+    if (ws[at] === "я") {
+      const own = pastM || pastF || after.some((w) => /[ую](?:сь)?$/.test(w));
+      if (third && !own) return "лицо";
+      if (gender === "f" && pastM && !pastF) return "род";
+      if (gender === "m" && pastF && !pastM) return "род";
+    } else if ((third || pastM || pastF) && !pastPl && !after.some((w) => /[еи]м(?:ся)?$/.test(w))) return "число";
+  }
+  return null;
+}
+
 export function linksCheck(links: readonly LinkToCheck[]): OtkBook["links"] {
   const violations: string[] = [];
   const echo: string[] = [];
   const host: string[] = [];
+  const agree: string[] = [];
   for (const l of links) {
     if (!l.link) continue;
     const extra = linkNewFacts(l.link, l.sources);
     if (extra.length) violations.push(`${l.block}: ${extra.slice(0, 5).join(", ")}`);
     if (l.chapterText !== undefined && linkEchoesChapter(l.link, l.chapterText)) echo.push(l.block);
     if (linkSoundsLikeHost(l.link)) host.push(l.block);
+    const bad = linkDisagrees(l.link, l.gender);
+    if (bad) agree.push(`${l.block}: ${bad}`);
   }
-  return { total: links.length, made: links.filter((l) => l.link).length, violations, echo, host };
+  return { total: links.length, made: links.filter((l) => l.link).length, violations, echo, host, agree };
 }
 
 // ---------------- противоречия: посев ----------------
