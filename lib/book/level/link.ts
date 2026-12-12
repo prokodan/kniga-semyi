@@ -107,6 +107,90 @@ export interface LinkContext {
   /** Названия двух разделов: их слова («детство», «юность») в связке допустимы */
   titles: readonly string[];
   gender: "f" | "m" | null;
+  /**
+   * Чат Q3 (#1162, флаг assembler_q1): строже — связка не повторяет начало главы (и пересказом), не говорит голосом
+   * ведущего («А дальше у меня про…»), а имя или место в ней стоит только в том сочетании, в каком его сказал рассказчик.
+   * Нет поля — проверка прежняя.
+   */
+  q1?: boolean;
+}
+
+// ---------------- Q3 (#1162, флаг assembler_q1) ----------------
+
+const slice5 = (w: string) => fold(w).slice(0, 5);
+/** Значимое слово связки: от четырёх букв, не служебное слово перехода. */
+const significant = (w: string) => fold(w).length >= 4 && !LINK_WORDS.has(slice5(w));
+/** Слова фразы как основы: и по пяти буквам, и короткой основой (stem5) — «жили» ~ «жила», «Уштобе» ~ «Уштобе». */
+const stemsOf = (s: string) => {
+  const ws = s.match(/[\p{L}]+/gu) ?? [];
+  return new Set([...ws.map(slice5), ...ws.map(stem5)]);
+};
+const inStems = (w: string, set: ReadonlySet<string>) => set.has(slice5(w)) || set.has(stem5(w));
+
+/** Сколько первых фраз главы связка не должна повторять: она стоит прямо перед ними. */
+export const LINK_ECHO_SENTENCES = 2;
+
+/**
+ * Связка повторяет начало главы (#1162): с одной из первых фраз главы у неё общий кусок от четырёх слов подряд (из них
+ * ≥ 2 значимых) или почти все её значимые слова (≥ 3 и ≥ 60 %) — из этой фразы, в любом порядке. Возвращает фразу главы
+ * или null. Без ИИ; зовут checkLink (с флагом) и ОТК уровня книги.
+ */
+export function linkEchoesStart(link: string, chapterText: string): string | null {
+  const firstParagraph = chapterText.split(/\n{2,}/).map((p) => p.trim()).find((p) => p && !/^#{1,6}\s/.test(p)) ?? "";
+  const start = splitSentences(firstParagraph.replace(/\n/g, " ")).slice(0, LINK_ECHO_SENTENCES);
+  const linkWords = link.match(/[\p{L}]+/gu) ?? [];
+  const linkSig = [...new Set(linkWords.filter(significant).map(slice5))];
+  for (const sentence of start) {
+    const seq = (sentence.match(/[\p{L}]+/gu) ?? []).map(slice5).join(" ");
+    for (let i = 0; i + 4 <= linkWords.length; i++) {
+      const run = linkWords.slice(i, i + 4);
+      if (run.filter(significant).length >= 2 && ` ${seq} `.includes(` ${run.map(slice5).join(" ")} `)) return sentence;
+    }
+    const have = stemsOf(sentence);
+    const shared = linkSig.filter((w) => have.has(w) || have.has(w.slice(0, Math.max(3, w.length - 1))));
+    if (shared.length >= 3 && shared.length / linkSig.length >= 0.6) return sentence;
+  }
+  return null;
+}
+
+/**
+ * Голос ведущего, шире правила главы (ANNOUNCE_ANY в checks.ts): «А дальше у меня про…», «Дальше про…», «Теперь я
+ * расскажу о…», «У нас дальше про…». Фраза, которую рассказчик сказал сам дословно, — не в счёт.
+ */
+const HOST_VOICE = [
+  /(?<!\p{L})(?:дальше|далее|теперь|следом)\s+(?:(?:у\s+(?:меня|нас)|я|мы)\s+)?(?:(?:будет|будут|пойд[её]т(?:\s+речь)?|расскаж\p{L}*|скажу|вспомн\p{L}*)\s+)?(?:про|о|об|обо)(?!\p{L})/iu,
+  /(?<!\p{L})(?:расскажу|вспомню|скажу|поговорю)\s+(?:\p{L}+\s+)?(?:про|о|об|обо)(?!\p{L})/iu,
+  /(?<!\p{L})у\s+(?:меня|нас)\s+(?:(?:будет|дальше|теперь)\s+)?про(?!\p{L})/iu,
+];
+export function linkHostVoice(link: string, sources: string): string | null {
+  const said = plain(sources);
+  return splitSentences(link).find((s) => HOST_VOICE.some((re) => re.test(s)) && !said.includes(plain(s))) ?? null;
+}
+
+/**
+ * Только факты (#1162): «С Виктором мы жили в Талдыкоргане» собрана из сказанных слов, но рассказчик говорил «познакомились
+ * в Талдыкоргане». Часть фразы связки (до запятой, тире, «а», «и», «но»), где есть имя или место и ещё хотя бы одно значимое
+ * слово, должна целиком стоять в одной фразе рассказчика. Возвращает такие части, которых у рассказчика нет.
+ */
+export function linkUnsaidCombos(link: string, sources: string, titles: readonly string[] = []): string[] {
+  const srcSentences = splitSentences(sources).map(stemsOf);
+  const titleStems = new Set(titles.flatMap((t) => tokens(t)).map((t) => t.slice(0, 5)));
+  const srcNames = new Set<string>();
+  for (const s of splitSentences(sources)) (s.match(/[\p{L}]+/gu) ?? []).forEach((w, i) => i > 0 && /^\p{Lu}/u.test(w) && w.length >= 2 && srcNames.add(slice5(w)));
+  const out: string[] = [];
+  for (const sentence of splitSentences(link)) {
+    const words = sentence.match(/[\p{L}]+/gu) ?? [];
+    const first = words[0];
+    for (const clause of sentence.split(/[,;:—–]|\s(?:а|и|но)\s/iu)) {
+      const ws = clause.match(/[\p{L}]+/gu) ?? [];
+      const isName = (w: string) => (/^\p{Lu}/u.test(w) && w !== first) || (/^\p{Lu}/u.test(w) && srcNames.has(slice5(w)));
+      if (!ws.some(isName)) continue;
+      const need = ws.filter((w) => (isName(w) || significant(w)) && !titleStems.has(slice5(w)));
+      if (need.length < 2) continue;
+      if (!srcSentences.some((have) => need.every((w) => inStems(w, have)))) out.push(clause.trim());
+    }
+  }
+  return out;
 }
 
 export interface LinkCheck {
@@ -184,6 +268,16 @@ export function checkLink(raw: string, ctx: LinkContext): LinkCheck {
   // не повтор: связка не должна быть фразой, которая уже стоит в этой главе
   const key = plain(link);
   if (key.length >= 12 && plain(ctx.chapterText).includes(key)) reasons.push("связка дословно повторяет фразу этой главы");
+
+  // Q3 (#1162, флаг assembler_q1): повтор начала главы пересказом, голос ведущего шире, факты — только сочетаниями рассказчика
+  if (ctx.q1) {
+    const echo = linkEchoesStart(link, ctx.chapterText);
+    if (echo && !reasons.some((r) => r.includes("повторяет фразу"))) reasons.push(`связка повторяет начало главы («${echo.slice(0, 70)}») — она стоит прямо перед этой фразой; свяжи прошлую главу с этой, не пересказывая её начало`);
+    const host = linkHostVoice(link, ctx.sources);
+    if (host && !reasons.some((r) => r.includes("голосом ведущего"))) reasons.push(`связка звучит голосом ведущего («${host.slice(0, 60)}») — не объявляй, о чём дальше; скажи словами самого рассказчика о его жизни`);
+    const combos = linkUnsaidCombos(link, ctx.sources, ctx.titles);
+    if (combos.length) reasons.push(`в связке сочетание, которого нет в рассказах: «${combos[0]!.slice(0, 70)}» — кто, где и что делал — только вместе, как сказал рассказчик`);
+  }
 
   const ok = reasons.length === 0;
   return { ok, link: ok ? link : "", reasons, retryNote: ok ? null : reasons.map((r) => `• ${r}`).join("\n").slice(0, 1200) };
