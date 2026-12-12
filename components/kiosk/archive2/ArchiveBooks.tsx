@@ -154,12 +154,16 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
         const from = el.getBoundingClientRect();
         setAbout(false);
         if (reduced) {
-          put({ book: i, index: 0, leaf: null, phase: "read" });
+          // Т14: «read» — только когда читалка свободна. Раньше фаза была «read» уже во время затухания (busy), и нажатие «›»
+          // в эти 80–280 мс молча терялось — и у человека, и в e2e (плавающий reduced motion на iPad).
+          put({ book: i, index: 0, leaf: null, phase: "opening" });
           await ctl.frame();
           await Promise.all([
             ctl.animate(chromeRef.current, [{ opacity: 0 }, { opacity: 1 }], { duration: ms(FADE_MS), easing: "ease-out" }),
             ctl.animate(wrapRef.current, [{ opacity: 0 }, { opacity: 1 }], { duration: ms(FADE_MS), easing: "ease-out" }),
           ]);
+          const now = openRef.current;
+          if (now?.phase === "opening") put({ ...now, phase: "read" });
           return;
         }
         put({ book: i, index: 0, leaf: { kind: "cover", angle: 0 }, phase: "lift" });
@@ -202,6 +206,7 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
         // обложка могла уехать за экран (поворот, полки перестроились): страница под читалкой не видна — прокручиваем к ней
         coverOf(id)?.scrollIntoView({ block: "center", inline: "nearest" });
         if (reduced) {
+          put({ ...o, leaf: null, phase: "closing" });
           await Promise.all([
             ctl.animate(chromeRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: ms(FADE_MS), easing: "ease-in" }),
             ctl.animate(wrapRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: ms(FADE_MS), easing: "ease-in" }),
@@ -246,10 +251,15 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
         if (to < 0 || to >= unitsRef.current.length) return;
         const base: Open = { ...o, index: from };
         if (reduced) {
+          // Т14: на время затухания — фаза «turn» (кнопки выключены), «read» и новый номер — вместе, когда читалка свободна
+          put({ ...base, leaf: null, phase: "turn" });
           await ctl.animate(pagesRef.current, [{ opacity: 1 }, { opacity: 0 }], { duration: ms(FADE_MS / 2), easing: "ease-in" });
-          put({ ...base, index: to });
+          if (openRef.current?.phase !== "turn") return; // поворот экрана посреди листания уже поставил нужную страницу
+          put({ ...base, index: to, leaf: null, phase: "turn" });
           await ctl.frame();
           await ctl.animate(pagesRef.current, [{ opacity: 0 }, { opacity: 1 }], { duration: ms(FADE_MS / 2), easing: "ease-out" });
+          const now = openRef.current;
+          if (now?.phase === "turn") put({ ...now, phase: "read" });
           return;
         }
         put({ ...base, leaf: { kind: "turn", to }, phase: "turn" });
@@ -464,7 +474,7 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
               single={layout.single}
               pw={layout.pw}
               ph={layout.ph}
-              hideLeft={open.phase === "lift" || open.phase === "opening" || open.phase === "closing"}
+              hideLeft={!reduced && (open.phase === "lift" || open.phase === "opening" || open.phase === "closing")}
               pagesRef={pagesRef}
               leafRef={leafRef}
             />

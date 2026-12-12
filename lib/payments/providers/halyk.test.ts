@@ -139,7 +139,12 @@ describe("страница оплаты и возврат с неё", () => {
     const { halyk } = setup({ now: () => t });
     const { redirectUrl } = await halyk.create(INPUT);
     const r = new URL(redirectUrl!).searchParams.get("r")!;
-    expect(await halyk.formPage(`${r.slice(0, -2)}xx`, SITE)).toBeNull();
+    // #1183: портим символ в середине (тег GCM) и гарантированно меняем его. Прежняя подделка `…xx` в конце иногда не меняла
+    // байты: хвост base64url без «=» несёт лишние биты, которые декодер отбрасывает (или хвост уже был «xx») — ссылка открывалась.
+    const mid = r.length >> 1;
+    const forged = `${r.slice(0, mid)}${r[mid] === "A" ? "B" : "A"}${r.slice(mid + 1)}`;
+    expect(forged).not.toBe(r);
+    expect(await halyk.formPage(forged, SITE)).toBeNull();
     expect(await halyk.formPage(sealRef("другой ключ", { o: ORDER }), SITE)).toBeNull();
     t = new Date(t.getTime() + 25 * 60 * 60 * 1000);
     expect(await halyk.formPage(r, SITE)).toBeNull();

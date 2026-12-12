@@ -35,4 +35,5 @@ export const auth: Record<keyof typeof RU, string> = {
   "google.note.unavailable": "Google sign-in isn't working right now. Please sign in with an email code.",
   "google.note.rate_limited": "Too many sign-in attempts. Please try again in a few minutes.",
   "google.note.no_family": "That book link didn't work. Please open the book again using the link from your message.",
+  "google.note.confirm": "Google has confirmed your account. One last step: confirm your email once — we've sent six digits to it. After that you'll sign in with Google without a code.",
 };

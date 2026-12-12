@@ -21,6 +21,7 @@ import {
   codeHmac,
   emailHmac,
   emailInText,
+  googleSubHmac,
   INVITE_MAX_ATTEMPTS,
   INVITE_TTL_MS,
   cleanInviteCode,
@@ -82,7 +83,19 @@ export type VerifyResult =
 export type VerifiedSignIn =
   | { ok: true; accountId: string; isNew: boolean; token: string | null; sessionId: string; expiresAt: string; claim?: ClaimOutcome }
   | { ok: false; error: "invalid_email" }
+  /**
+   * Т14 (#1171): почта не на Google, и этот Google-аккаунт ещё не подтверждал ящик кодом — сессии нет, аккаунт не создан.
+   * Дальше: код на почту (requestCode), после верного кода — confirmGoogle(accountId, subHash).
+   */
+  | { ok: false; error: "confirm_email"; subHash: string }
   | { ok: false; error: "rate_limited"; retryAfterSec: number };
+
+/**
+ * Т14 (#1171, решение Данила 12.12): насколько верить почте от поставщика.
+ *  • "provider" — поставщик хозяин почты (Google: @gmail.com / @googlemail.com, аккаунт Workspace с claim hd) — вход без кода;
+ *  • { subject } — почта не на Google: без кода, только если ЭТОТ Google-аккаунт (sub) уже подтвердил ящик кодом.
+ */
+export type VerifiedTrust = "provider" | { subject: string };
 
 /** Сессия в списке «Мои сессии» (S1в, #978): без токена, IP и полного User-Agent — только метка устройства и даты. */
 export interface SessionInfo {
@@ -333,6 +346,7 @@ export class AuthService {
   async signInVerifiedEmail(i: {
     email: string;
     provider: "google";
+    trust: VerifiedTrust;
     ip: string;
     device: string | null;
     currentToken?: string | null;
@@ -348,6 +362,14 @@ export class AuthService {
     await this.d.store.addRate("verify_ip", ih, at);
 
     const eh = emailHmac(this.pepper, email);
+    if (i.trust !== "provider") {
+      // Т14 (#1171): ящик не на Google — email_verified значит «проверено когда-то». Без кода — только Google-аккаунт,
+      // который уже подтвердил этот ящик кодом; иначе — код на почту (аккаунт не создаём, сессии нет)
+      const subHash = this.googleSubjectHash(i.trust.subject);
+      const known = await this.d.store.accountByHmac(eh);
+      const confirmed = known ? await this.d.store.googleSubject(known.id) : null;
+      if (!known || !confirmed || !sameSecret(confirmed, subHash)) return { ok: false, error: "confirm_email", subHash };
+    }
     const { account, created } = await this.d.store.createAccount(eh, encryptField(this.d.keys.key, email, emailAad(eh)), at);
     await this.d.store.touchLogin(account.id, at, { mailbox: false });
 
@@ -378,6 +400,20 @@ export class AuthService {
     let claim: ClaimOutcome | undefined;
     if (i.familyId) claim = await this.claim(i.familyId, account.id, email, eh, now);
     return { ok: true, accountId: account.id, isNew: created, token, sessionId, expiresAt, ...(claim ? { claim } : {}) };
+  }
+
+  /** Т14 (#1171): HMAC Google-аккаунта (sub) — в cookie подтверждения и в базу идёт только он. */
+  googleSubjectHash(subject: string): string {
+    return googleSubHmac(this.pepper, subject);
+  }
+
+  /**
+   * Т14 (#1171): ящик подтверждён верным кодом сразу после входа через Google — запомнить, какой Google-аккаунт его
+   * подтвердил (дальше он входит без кода). subHash — из googleSubjectHash; не HMAC — ничего.
+   */
+  async confirmGoogle(accountId: string, subHash: string): Promise<void> {
+    if (!/^[0-9a-f]{64}$/.test(subHash)) return;
+    await this.d.store.setGoogleSubject(accountId, subHash);
   }
 
   private async sessionRow(token: string, now: Date) {

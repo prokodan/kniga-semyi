@@ -4,19 +4,23 @@ import { createSign, generateKeyPairSync, type KeyObject } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   GOOGLE_CALLBACK_PATH,
+  GOOGLE_CONFIRM_TTL_MS,
   GOOGLE_FLOW_TTL_MS,
   GOOGLE_JWKS_URL,
   GOOGLE_TOKEN_URL,
   GoogleKeys,
   authorizeUrl,
   exchangeCode,
+  googleOwnsEmail,
   googleRedirectUri,
   jwksTtlMs,
+  openConfirm,
   openFlow,
   parseGoogleEnv,
   pkceChallenge,
   randomToken,
   sameValue,
+  sealConfirm,
   sealFlow,
   verifyIdToken,
   verifyIdTokenWithKey,
@@ -72,7 +76,14 @@ function jwksFetch(sets: Jwk[][], calls: string[] = []): FetchFn {
 describe("id_token Google: подпись и поля", () => {
   it("верный токен → почта (нормализованная) и sub", () => {
     const r = verifyIdTokenWithKey(sign(good()), A.jwk, opts);
-    expect(r).toEqual({ ok: true, identity: { email: "anna.kim@gmail.com", sub: "10769150350006150715113082367" } });
+    expect(r).toEqual({ ok: true, identity: { email: "anna.kim@gmail.com", sub: "10769150350006150715113082367", hd: null } });
+  });
+
+  it("Т14 (#1171): claim hd (Google Workspace) — в identity, домен в нижнем регистре; пустой hd — как нет", () => {
+    const ws = verifyIdTokenWithKey(sign(good({ email: "a.kim@school.kz", hd: "School.KZ" })), A.jwk, opts);
+    expect(ws).toMatchObject({ ok: true, identity: { email: "a.kim@school.kz", hd: "school.kz" } });
+    const empty = verifyIdTokenWithKey(sign(good({ email: "a.kim@mail.ru", hd: " " })), A.jwk, opts);
+    expect(empty).toMatchObject({ ok: true, identity: { hd: null } });
   });
 
   it("iss без схемы (accounts.google.com) тоже Google", () => {
@@ -294,5 +305,60 @@ describe("окружение GOOGLE_*", () => {
     expect(parseGoogleEnv({ GOOGLE_CLIENT_ID: CLIENT })).toBeNull();
     expect(parseGoogleEnv({ GOOGLE_CLIENT_SECRET: "s" })).toBeNull();
     expect(parseGoogleEnv({ GOOGLE_CLIENT_ID: " ", GOOGLE_CLIENT_SECRET: "s" })).toBeNull();
+  });
+});
+
+describe("Т14 (#1171): кому Google-вход без кода", () => {
+  it("Gmail и Googlemail, Workspace (hd) — Google хозяин почты; прочие почты — нет", () => {
+    expect(googleOwnsEmail({ email: "anna.kim@gmail.com", hd: null })).toBe(true);
+    expect(googleOwnsEmail({ email: "anna.kim@googlemail.com", hd: null })).toBe(true);
+    expect(googleOwnsEmail({ email: "teacher@school.kz", hd: "school.kz" })).toBe(true);
+    expect(googleOwnsEmail({ email: "anna@mail.ru", hd: null })).toBe(false);
+    expect(googleOwnsEmail({ email: "anna@yandex.kz", hd: null })).toBe(false);
+    // похожие домены — не Gmail
+    expect(googleOwnsEmail({ email: "anna@gmail.com.evil.kz", hd: null })).toBe(false);
+    expect(googleOwnsEmail({ email: "anna@notgmail.com", hd: null })).toBe(false);
+  });
+
+  const pepper = "test-auth-pepper-0123456789abcdef";
+  const confirm = {
+    email: "anna@mail.ru",
+    subHash: "a".repeat(64),
+    next: "/account",
+    claim: null,
+    devCode: null,
+    exp: NOW + GOOGLE_CONFIRM_TTL_MS,
+  };
+
+  it("cookie подтверждения: открывается тем же перцем до срока; почты и HMAC открытым текстом нет", () => {
+    const sealed = sealConfirm(pepper, confirm);
+    expect(openConfirm(pepper, sealed, NOW)).toEqual(confirm);
+    expect(sealed).not.toContain("mail.ru");
+    expect(Buffer.from(sealed, "base64url").toString("latin1")).not.toContain("anna");
+    const other = { ...confirm, claim: "other_region" as const, devCode: "123456" };
+    expect(openConfirm(pepper, sealConfirm(pepper, other), NOW)).toEqual(other);
+  });
+
+  it("cookie подтверждения: срок вышел, другой перец, подмена байта, cookie хода входа вместо неё — null", () => {
+    const sealed = sealConfirm(pepper, confirm);
+    expect(openConfirm(pepper, sealed, confirm.exp)).toBeNull();
+    expect(openConfirm("other-pepper-0123456789abcdef0123", sealed, NOW)).toBeNull();
+    const raw = Buffer.from(sealed, "base64url");
+    raw[20] = raw[20]! ^ 1;
+    expect(openConfirm(pepper, raw.toString("base64url"), NOW)).toBeNull();
+    // свой ключ и AAD: cookie хода входа не подходит как подтверждение
+    const flow = sealFlow(pepper, {
+      state: "s".repeat(43),
+      nonce: "n".repeat(43),
+      verifier: "v".repeat(43),
+      redirectUri: "https://k.example/api/auth/google/callback",
+      purpose: "login",
+      familyId: null,
+      next: "/account",
+      exp: NOW + GOOGLE_FLOW_TTL_MS,
+    });
+    expect(openConfirm(pepper, flow, NOW)).toBeNull();
+    expect(openConfirm(pepper, sealConfirm(pepper, { ...confirm, subHash: "не hmac" }), NOW)).toBeNull();
+    expect(openConfirm(pepper, null, NOW)).toBeNull();
   });
 });

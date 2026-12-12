@@ -1,10 +1,17 @@
 // S1г (флаг accounts_v1; показывать, только если googleOn() — заданы GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET): «Войти через
 // Google». Обычная форма POST /api/auth/google/start — работает и без JS; ручка отвечает 303 на Google. claim — привязать
 // книгу (/start после создания): токен ссылки уходит в теле формы (не в адрес), в cookie и к Google попадает только id книги.
-// Кнопка ≥ 48 px, вторичная (главный путь — код на почту). Логотип Google — по правилам Google, после проверки экрана
-// согласия (docs/LAUNCH.md, шаг «Вход через Google»).
+// Т14 (#1169): по правилам бренда Google (developers.google.com/identity/branding-guidelines, светлая тема): белая заливка,
+// обводка 1 px #747775, текст #1F1F1F (токены google-* в app/globals.css), отступы 12 px до знака, 10 px после, 12 px после
+// текста; размер можно масштабировать с сохранением пропорций — у нас ≥ 48 px. Текст — «Войти через Google» (перевод разрешён
+// правилами). Знак G — только официальный файл из набора Google, не рисуем сами: положить его в public/brand/ и указать путь
+// в GOOGLE_G_SRC (#1169, шаг Данила в docs/LAUNCH.md §4а). Пока путь не задан — кнопка без знака, остальное по правилам.
 
-const button = "min-h-12 w-full rounded-button border border-line bg-paper px-6 py-3 text-elder font-semibold text-ink active:bg-paper-deep";
+/** Официальный знак G из набора Google (цветной, на белом, размер не меняем — 20 px); null — файла ещё нет. */
+export const GOOGLE_G_SRC: string | null = null;
+
+const button =
+  "inline-flex min-h-12 w-full items-center justify-center rounded-button border border-google-stroke bg-google-fill pr-3 pl-3 text-lg font-medium text-google-text active:bg-paper-deep";
 
 export const GOOGLE_START = "/api/auth/google/start";
 
@@ -29,7 +36,7 @@ export function GoogleButton({
       <input type="hidden" name="next" value={next} />
       {token && <input type="hidden" name="token" value={token} />}
       <button type="submit" className={button} data-testid={testId}>
-        {label}
+        <GoogleLabel text={label} />
       </button>
     </form>
   );
@@ -58,3 +65,15 @@ export function startGoogle(next: string): void {
 }
 
 export const googleButtonClass = button;
+
+/** Содержимое кнопки: знак G (если файл есть) + текст. Отступы — по правилам бренда: 10 px между знаком и текстом. */
+export function GoogleLabel({ text }: { text: string }) {
+  return (
+    <>
+      {GOOGLE_G_SRC && (
+        <img src={GOOGLE_G_SRC} alt="" aria-hidden="true" width={20} height={20} className="mr-[10px] h-5 w-5 shrink-0" data-google-g />
+      )}
+      <span className="truncate">{text}</span>
+    </>
+  );
+}

@@ -49,4 +49,5 @@ export const account: Record<keyof typeof RU, string> = {
   "account.claim.has_owner": "You're signed in, but this book already has an owner — ask them to invite you.",
   "account.claim.reserved": "You're signed in, but only the email given when the book was created, or the person who paid for it, can become its owner.",
   "account.claim.no_family": "You're signed in, but we couldn't find the book. Please open it using the link from your message.",
+  "account.claim.other_region": "You're signed in. The book is stored in a different region from your account, so it can't be linked yet. Write to us and we'll help.",
 };
