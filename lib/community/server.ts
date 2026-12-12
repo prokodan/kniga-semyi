@@ -9,7 +9,7 @@ import { createTelegram, escapeHtml } from "@/lib/bot/telegram";
 import { botStore } from "@/lib/db/bot";
 import { communityDiscount } from "@/lib/payments/server";
 import { envLabel } from "@/lib/privacy/server";
-import { siteUrl } from "@/lib/hosting";
+import { appEnvRaw, siteUrl } from "@/lib/hosting";
 import { trackNow } from "@/lib/analytics/track";
 import { feedbackBotText, familyShort, type FeedbackInput } from "./feedback";
 import { orgByRef, orgCommunityCode, orgInviteUrl, type Org } from "./orgs";
@@ -50,7 +50,7 @@ export async function orgOfFamily(familyId: string): Promise<Org | null> {
 export async function orgCodeForFamily(familyId: string): Promise<{ ref: string; code: string; title: string } | null> {
   const org = await orgOfFamily(familyId);
   if (!org) return null;
-  const raw = process.env.COMMUNITY_CODES ?? (process.env.VERCEL_ENV === "production" ? "" : "akcc:АКНЦ");
+  const raw = process.env.COMMUNITY_CODES ?? (appEnvRaw() === "production" ? "" : "akcc:АКНЦ");
   const code = orgCommunityCode(raw, org);
   const ok = code ? communityDiscount(code) : null;
   return code && ok ? { ref: ok.ref, code, title: org.title } : null;

@@ -4,6 +4,7 @@ import "server-only";
 // (обратная связь тогда уходит только в бот, счётчик центра не показывается).
 import { MemoryCommunityStore, type CommunityStore } from "@/lib/community/store";
 import { sqlFor } from "@/lib/db/sql";
+import { appEnvRaw } from "@/lib/hosting";
 import { SqlCommunityStore } from "./sql";
 
 export { SqlCommunityStore };
@@ -13,6 +14,6 @@ const g = globalThis as { __communityMemory?: MemoryCommunityStore };
 export function communityStore(): CommunityStore | null {
   const db = sqlFor("community");
   if (db) return new SqlCommunityStore(db);
-  if (process.env.VERCEL_ENV === "production") return null;
+  if (appEnvRaw() === "production") return null;
   return (g.__communityMemory ??= new MemoryCommunityStore());
 }
