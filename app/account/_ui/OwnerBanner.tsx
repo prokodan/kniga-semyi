@@ -3,6 +3,7 @@
 //   • владелец появился меньше 14 дней назад — «У книги появился владелец: d•••@g•••.com. Это не вы? Напишите нам»;
 //   • иначе — ничего. Флаг выключен или вход не настроен — ничего (гостевой путь без флага не меняется).
 // Сбой базы не ломает страницу книги: полоски просто нет.
+import { getT } from "@/lib/i18n/server";
 import Link from "next/link";
 import { ownerNoticeVisible } from "@/lib/auth/roles";
 import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
@@ -30,13 +31,14 @@ async function bannerState(familyId: string): Promise<BannerState> {
 export async function OwnerBanner({ familyId, token }: { familyId: string; token: string }) {
   const s = await bannerState(familyId);
   if (!s) return null;
+  const { t } = await getT();
   if (s.kind === "claim") {
     return (
       <div className="mx-auto flex max-w-xl flex-col gap-2 px-5 pt-4" data-testid="owner-banner-claim">
         <div className="flex flex-col gap-3 rounded-card border border-gold bg-paper-deep p-4">
-          <p className="text-ink">Сохраните книгу в аккаунт — тогда она не потеряется, даже если сообщение со ссылкой удалится.</p>
+          <p className="text-ink">{t("banner.claim")}</p>
           <Link href={`/account/claim/${token}`} className="min-h-12 rounded-button bg-seal px-5 py-3 text-center font-semibold text-paper">
-            Сделать меня владельцем
+            {t("banner.claim.cta")}
           </Link>
         </div>
       </div>
@@ -45,7 +47,7 @@ export async function OwnerBanner({ familyId, token }: { familyId: string; token
   return (
     <div className="mx-auto max-w-xl px-5 pt-4" data-testid="owner-banner-notice">
       <p className="rounded-card border border-line bg-paper-deep p-4 text-ink-soft">
-        У книги появился владелец{s.masked ? `: ${s.masked}` : ""}. Это не вы? Напишите нам — разберёмся.
+        {t("banner.notice", { masked: s.masked ? `: ${s.masked}` : "" })}
       </p>
     </div>
   );

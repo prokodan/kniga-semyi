@@ -128,5 +128,11 @@ const BOOK_SHORT: Record<string, string> = { "ru,ko": "русский и кор�
 
 /** Строка-итог блока «Языки и традиции»: «Рассказ: по-русски · Книга: русский и казахский». */
 export function startSummary(spoken: string, book: string): string {
-  return `Рассказ: ${SPOKEN_SHORT[spoken] ?? spoken} · Книга: ${BOOK_SHORT[book] ?? book}`;
+  const p = startSummaryParts(spoken, book);
+  return `Рассказ: ${p.spoken} · Книга: ${p.book}`;
+}
+
+/** I1 (флаг i18n_v1): части строки-итога по-русски — экран переводит их сам и собирает строку на языке интерфейса. */
+export function startSummaryParts(spoken: string, book: string): { spoken: string; book: string } {
+  return { spoken: SPOKEN_SHORT[spoken] ?? spoken, book: BOOK_SHORT[book] ?? book };
 }

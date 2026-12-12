@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getT } from "@/lib/i18n/server";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { requestOrigin } from "@/lib/book/chapter";
@@ -13,7 +14,10 @@ import { BookHubPage } from "./BookHubPage";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Книга семьи", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("book.meta.title"), robots: { index: false, follow: false } };
+}
 
 // Главная семьи по ссылке /f/<token> — хаб книжного модуля (U1, #770). Чат 2C-7 (#922): прежней страницы без хаба
 // (главы-разделы сплошным текстом, блок «Решения» на странице) больше нет — у всех хаб, глава — своей страницей.

@@ -4,13 +4,20 @@ import { siteOffers } from "@/components/site/offers";
 import { pageMeta } from "@/components/site/seo";
 import { buttonCls, MAIN } from "@/components/ui";
 import Link from "next/link";
+import { OG_LOCALE } from "@/lib/i18n/meta";
+import { getT } from "@/lib/i18n/server";
 
 // S2е (флаг landing_v3): цены — из каталога и прайса (lib/payments), один компонент OfferCard. Это витрина: оплата — на /start и в книге.
-export const metadata: Metadata = pageMeta({
-  title: "Цены",
-  description: "Сколько стоит «Книга семьи»: цифровая книга, печатное издание, дополнения. Цены в тенге.",
-  path: "/pricing",
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const { locale, t } = await getT();
+  return pageMeta({
+    title: t("pricing.meta.title"),
+    description: t("pricing.meta.description"),
+    path: "/pricing",
+    brand: t("brand"),
+    ogLocale: OG_LOCALE[locale],
+  });
+}
 
 function Group({ title, note, items }: { title: string; note?: string; items: OfferView[] }) {
   if (items.length === 0) return null;
@@ -28,25 +35,25 @@ function Group({ title, note, items }: { title: string; note?: string; items: Of
 }
 
 export default async function PricingPage() {
-  const offers = await siteOffers();
+  const [offers, { t }] = await Promise.all([siteOffers(), getT()]);
   return (
     <>
       <header className="flex flex-col gap-3">
-        <h1 className="font-serif text-4xl leading-tight">Цены</h1>
-        <p className="text-elder text-ink-soft">Платите только за ту книгу, которую хотите сохранить. Цены указаны в тенге.</p>
+        <h1 className="font-serif text-4xl leading-tight">{t("pricing.title")}</h1>
+        <p className="text-elder text-ink-soft">{t("pricing.lead")}</p>
       </header>
-      <Group title="Цифровая книга" note="Книга в PDF и QR-коды с живым голосом к главам." items={offers.digital} />
-      <Group title="Печатная книга" note="Настоящая книга в руки — с цифровой версией." items={offers.print} />
-      <Group title="Дополнения" items={offers.extras} />
-      <Group title="Скоро" note="Эти возможности ещё готовятся: цену видно заранее, купить пока нельзя." items={offers.soon} />
+      <Group title={t("pricing.digital")} note={t("pricing.digitalNote")} items={offers.digital} />
+      <Group title={t("pricing.print")} note={t("pricing.printNote")} items={offers.print} />
+      <Group title={t("pricing.extras")} items={offers.extras} />
+      <Group title={t("pricing.soon")} note={t("pricing.soonNote")} items={offers.soon} />
       {offers.secondBookPct !== null && (
-        <p className="text-ink-soft">Вторая книга для семьи — со скидкой {offers.secondBookPct}%.</p>
+        <p className="text-ink-soft">{t("pricing.secondBook", { pct: offers.secondBookPct })}</p>
       )}
       <section className="flex flex-col gap-3 pb-4">
         <Link href="/start" className={buttonCls("primary", "lg", `${MAIN} w-full sm:w-fit`)}>
-          Создать книгу семьи
+          {t("home.cta")}
         </Link>
-        <p className="text-sm text-muted">Начать книгу можно без регистрации.</p>
+        <p className="text-sm text-muted">{t("pricing.noSignup")}</p>
       </section>
     </>
   );

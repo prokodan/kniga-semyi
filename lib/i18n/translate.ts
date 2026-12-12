@@ -1,0 +1,51 @@
+// I1 (#1166): перевод по ключу — общий для сервера и клиента (без server-only). Нет строки в словаре языка → русская.
+// Подстановки — {имя}: t("start.created", { name }) . Числа с формами — tp("x", n): ключи x.one / x.few / x.many / x.other
+// по Intl.PluralRules языка (у ru — one / few / many, у en — one / other).
+import { en } from "./dict/en";
+import { kk } from "./dict/kk";
+import { ko } from "./dict/ko";
+import { ru, type Key } from "./dict/ru";
+import type { Locale } from "./locales";
+
+export type { Key } from "./dict/ru";
+export type Vars = Record<string, string | number>;
+
+const DICTS: Record<Locale, Partial<Record<Key, string>>> = { ru, en, kk, ko };
+
+/** Ключи с формами числа: «x» для x.one / x.few / x.many / x.other. */
+type PluralOf<K> = K extends `${infer B}.other` ? B : never;
+export type PluralKey = PluralOf<Key>;
+
+function fill(s: string, vars?: Vars): string {
+  if (!vars) return s;
+  return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+}
+
+/** Есть ли у языка свой перевод ключа (без запасного русского) — для тестов и отчёта о покрытии. */
+export function hasOwn(locale: Locale, key: Key): boolean {
+  return typeof DICTS[locale][key] === "string";
+}
+
+export function translate(locale: Locale, key: Key, vars?: Vars): string {
+  return fill(DICTS[locale][key] ?? ru[key], vars);
+}
+
+export function translatePlural(locale: Locale, base: PluralKey, n: number, vars?: Vars): string {
+  // язык без своих форм этого ключа говорит по-русски — и формы берём по-русски
+  const lang: Locale = hasOwn(locale, `${base}.other` as Key) ? locale : "ru";
+  const cat = new Intl.PluralRules(lang).select(n);
+  const dict = DICTS[lang];
+  const s = dict[`${base}.${cat}` as Key] ?? dict[`${base}.other` as Key] ?? ru[`${base}.other` as Key];
+  return fill(s, { n, ...vars });
+}
+
+export type T = (key: Key, vars?: Vars) => string;
+export type TP = (base: PluralKey, n: number, vars?: Vars) => string;
+
+export function makeT(locale: Locale): T {
+  return (key, vars) => translate(locale, key, vars);
+}
+
+export function makeTp(locale: Locale): TP {
+  return (base, n, vars) => translatePlural(locale, base, n, vars);
+}

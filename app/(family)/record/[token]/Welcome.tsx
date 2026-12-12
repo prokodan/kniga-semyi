@@ -8,6 +8,7 @@
 //  - Элемент аудио — общий с вопросами интервью (speak.ts): его разблокировал жест «Записать первый рассказ», два голоса
 //    разом невозможны.
 // Правила состояний — lib/welcome/rules.ts.
+import { useT } from "@/lib/i18n/client";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppHeader } from "@/components/ui/AppHeader";
@@ -47,6 +48,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function Welcome({ token, title, paragraphs, autoplay }: { token: string; title: string; paragraphs: string[]; autoplay: boolean }) {
   const router = useRouter();
+  const { t } = useT();
   const [audio, setAudio] = useState<WelcomeAudio>("wait");
   const [leaving, setLeaving] = useState(false);
   const state = useRef<WelcomeAudio>("wait");
@@ -144,7 +146,7 @@ export function Welcome({ token, title, paragraphs, autoplay }: { token: string;
         if ((e.target as HTMLElement).closest("a[href]")) player.current?.pause();
       }}
     >
-      <AppHeader back={{ href: `/f/${token}`, label: "← К книге" }} />
+      <AppHeader back={{ href: `/f/${token}`, label: t("nav.backToBook") }} />
       <h1 className="font-serif text-3xl leading-tight text-ink">{title}</h1>
       <div className="flex flex-col gap-4 text-elder text-ink">
         {paragraphs.map((p) => (
@@ -163,7 +165,7 @@ export function Welcome({ token, title, paragraphs, autoplay }: { token: string;
           className={buttonCls("secondary", "lg", `w-full ${btn ? "" : "invisible"}`)}
           aria-pressed={btn ? btn === "pause" : undefined}
         >
-          {btn === "pause" ? "❚❚ Пауза" : "▶ Послушать"}
+          {btn === "pause" ? t("welcome.pause") : t("welcome.play")}
         </button>
         <button type="button" onClick={go} disabled={leaving} className={buttonCls("primary", "lg", `w-full text-xl ${MAIN}`)}>
           {WELCOME_GO_LABEL}

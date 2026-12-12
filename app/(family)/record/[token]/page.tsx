@@ -10,6 +10,7 @@ import { after } from "next/server";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 import { markWelcome, welcomeState } from "@/lib/welcome/server";
+import { getT } from "@/lib/i18n/server";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { RecordChooser } from "./RecordChooser";
 import { RecordFlow, type RecordTarget } from "./RecordFlow";
@@ -19,7 +20,10 @@ import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Запись рассказа · Книга семьи", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: `${t("record.meta.title")} · ${t("brand")}`, robots: { index: false, follow: false } };
+}
 
 // Экран записи по вопросам.
 // #577: согласие любого вида (галочка или голосовое); нет — запасной экран /consent/<токен>?next=record.
@@ -40,15 +44,15 @@ export default async function RecordPage({
   if (!view || !view.storyteller) return <LinkNotFound token={token} />;
   // Т10 (#1099, флаг accounts_v1): читатель книгу читает и слушает — записи у него нет (сервер и так отвечает 403 на запись)
   if (!(await canWriteHere(token, view.family.id))) {
+    const { t } = await getT();
     return (
       <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-5 px-6 py-12" data-testid="reader-no-record">
-        <h1 className="font-serif text-3xl">Вы читатель этой книги</h1>
+        <h1 className="font-serif text-3xl">{t("record.reader.title")}</h1>
         <p className="text-elder text-ink-soft">
-          Читатель смотрит и слушает книгу, а записывать рассказы и править главы могут рассказчик и соавторы. Если хотите записывать
-          вместе, попросите владельца книги пригласить вас соавтором.
+          {t("record.reader.text")}
         </p>
         <Link href={`/f/${token}`} className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 font-semibold text-paper">
-          К книге
+          {t("nav.toBook")}
         </Link>
       </main>
     );

@@ -4,47 +4,14 @@
 import Link from "next/link";
 import { cardCls, buttonCls, MAIN } from "@/components/ui";
 import { formatKzt } from "@/lib/payments/plans";
+import { getT } from "@/lib/i18n/server";
+import type { T } from "@/lib/i18n/translate";
 import { Faq, faqJsonLd, type FaqItem } from "./Faq";
 
-export const FAQ: readonly FaqItem[] = [
-  {
-    q: "Нужно ли регистрироваться?",
-    a: "Нет. Вы создаёте книгу, и в конце получаете ссылку для всей семьи. По ссылке можно записывать, читать и слушать.",
-  },
-  {
-    q: "Что, если старшему трудно с телефоном?",
-    a: "Записывать можно вместе: вы открываете ссылку на своём телефоне, а старший просто рассказывает, как в обычном разговоре. Вопросы-подсказки помогут начать.",
-  },
-  {
-    q: "Сколько времени это занимает?",
-    a: "Историю можно записать за один разговор. Из каждой мы собираем главу, а вся книга вырастает постепенно — в удобные для семьи дни.",
-  },
-  {
-    q: "На каких языках будет книга?",
-    a: "Рассказывать можно на своём языке. Книгу мы собираем на тех языках, на которых внукам удобнее читать, — вы выбираете их при создании.",
-  },
-  {
-    q: "Кто увидит записи?",
-    a: "Записи открываются только по ссылке вашей семьи. Голос одной главы можно отдельно показать по QR-коду из книги — он открывает только эту главу. Подробности — в политике конфиденциальности.",
-  },
-  {
-    q: "Можно ли получить настоящую книгу?",
-    a: "Да, кроме файла PDF книгу можно заказать в печати — в обычном и подарочном исполнении. Цены — на странице «Цены».",
-  },
-];
-
-const STEPS = [
-  { n: "1", title: "Создайте книгу", text: "Назовите, о ком она, и выберите языки. Регистрация не нужна: вы получите ссылку для всей семьи." },
-  { n: "2", title: "Запишите голос", text: "Старший рассказывает, как в обычном разговоре, а вопросы помогают не потеряться. Записывать можно с телефона, по одной истории." },
-  { n: "3", title: "Получите книгу", text: "Рассказы превращаются в главы, а рядом с каждой — QR-код: наведите камеру, и вы услышите живой голос." },
-];
-
-const WHO = [
-  "Бабушка и дедушка рассказывают, а внуки живут в другом городе или стране.",
-  "В семье говорят на двух языках — например, у корё-сарам или в семьях, где дома звучит родной язык.",
-  "Подарок к юбилею, который останется в семье надолго.",
-  "Рассказы, которые вы давно собираетесь записать, пока есть возможность услышать их лично.",
-];
+/** Вопросы и ответы главной на языке интерфейса (I1): те же 6 пар, что и раньше. */
+export function faqItems(t: T): FaqItem[] {
+  return ([1, 2, 3, 4, 5, 6] as const).map((n) => ({ q: t(`home.faq.${n}.q`), a: t(`home.faq.${n}.a`) }));
+}
 
 interface Props {
   /** Ссылка «Послушать пример» (публичная страница голоса демо-книги) — нет ссылки, нет кнопки */
@@ -53,28 +20,32 @@ interface Props {
   fromKzt: number | null;
 }
 
-export function Landing({ demoListen, fromKzt }: Props) {
+export async function Landing({ demoListen, fromKzt }: Props) {
+  const { t } = await getT();
+  const faq = faqItems(t);
+  const steps = ([1, 2, 3] as const).map((n) => ({ n: String(n), title: t(`home.how.${n}.title`), text: t(`home.how.${n}.text`) }));
+  const who = ([1, 2, 3, 4] as const).map((n) => t(`home.who.${n}`));
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: faqJsonLd(FAQ) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: faqJsonLd(faq) }} />
       <section className="flex flex-col gap-5 pt-4">
-        <h1 className="font-serif text-4xl leading-tight sm:text-5xl">Книга семьи</h1>
-        <p className="font-serif text-2xl leading-snug text-ink">Голос близких — в книге, которую можно читать и слушать.</p>
+        <h1 className="font-serif text-4xl leading-tight sm:text-5xl">{t("brand")}</h1>
+        <p className="font-serif text-2xl leading-snug text-ink">{t("home.tagline")}</p>
         <p className="text-elder text-ink-soft">
-          Запишите голос бабушки или дедушки — мы превратим рассказы в главы и соберём книгу для внуков на языках вашей семьи.
+          {t("home.lead")}
         </p>
         <Link href="/start" className={buttonCls("primary", "lg", `${MAIN} w-full sm:w-fit`)}>
-          Создать книгу семьи
+          {t("home.cta")}
         </Link>
-        <p className="text-sm text-muted">Без регистрации: в конце вы получите ссылку для всей семьи.</p>
+        <p className="text-sm text-muted">{t("home.noSignup")}</p>
       </section>
 
       <section aria-labelledby="how" className="flex flex-col gap-4">
         <h2 id="how" className="font-serif text-3xl">
-          Как это работает
+          {t("home.how.title")}
         </h2>
         <ol className="flex flex-col gap-3">
-          {STEPS.map((s) => (
+          {steps.map((s) => (
             <li key={s.n} className={cardCls("paper", "md", "site-rise flex gap-4")}>
               <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-full bg-seal font-serif text-xl text-paper">
                 {s.n}
@@ -90,30 +61,29 @@ export function Landing({ demoListen, fromKzt }: Props) {
 
       <section aria-labelledby="voice" className={cardCls("deep", "lg", "site-rise flex flex-col gap-3")}>
         <h2 id="voice" className="font-serif text-3xl">
-          Услышьте голос
+          {t("home.voice.title")}
         </h2>
         <p className="text-ink-soft">
-          Рядом с каждой главой в книге — QR-код. Он ведёт на страницу, где можно послушать, как историю рассказывает сам человек. Без входа и без
-          приложения: достаточно камеры телефона.
+          {t("home.voice.text")}
         </p>
         {demoListen ? (
           <>
             <Link href={demoListen} className={buttonCls("secondary", "lg", "w-full sm:w-fit")} data-testid="demo-listen">
-              Послушать пример из демо-книги
+              {t("home.voice.listen")}
             </Link>
-            <p className="text-sm text-muted">Это демонстрационная книга: рассказ записан для примера.</p>
+            <p className="text-sm text-muted">{t("home.voice.demoNote")}</p>
           </>
         ) : (
-          <p className="text-sm text-muted">Пример голоса из демо-книги скоро появится здесь.</p>
+          <p className="text-sm text-muted">{t("home.voice.soon")}</p>
         )}
       </section>
 
       <section aria-labelledby="who" className="flex flex-col gap-4">
         <h2 id="who" className="font-serif text-3xl">
-          Кому это подойдёт
+          {t("home.who.title")}
         </h2>
         <ul className="flex flex-col gap-2">
-          {WHO.map((w) => (
+          {who.map((w) => (
             <li key={w} className="site-rise flex gap-3 text-ink-soft">
               <span aria-hidden="true" className="mt-3 size-2 shrink-0 rounded-full bg-jade" />
               <span>{w}</span>
@@ -124,29 +94,28 @@ export function Landing({ demoListen, fromKzt }: Props) {
 
       <section aria-labelledby="price" className={cardCls("paper", "lg", "site-rise flex flex-col gap-3")}>
         <h2 id="price" className="font-serif text-3xl">
-          Сколько это стоит
+          {t("home.price.title")}
         </h2>
         <p className="text-ink-soft">
-          {fromKzt ? `Цифровая книга — от ${formatKzt(fromKzt)}.` : "Цифровая книга и печатное издание."} Печатную книгу можно заказать отдельно.
-          Все цены и состав — на отдельной странице.
+          {fromKzt ? t("home.price.from", { price: formatKzt(fromKzt) }) : t("home.price.noFrom")} {t("home.price.rest")}
         </p>
         <Link href="/pricing" className={buttonCls("secondary", "md", "w-full sm:w-fit")}>
-          Смотреть цены
+          {t("home.price.link")}
         </Link>
       </section>
 
       <section aria-labelledby="faq" className="flex flex-col gap-4">
         <h2 id="faq" className="font-serif text-3xl">
-          Вопросы и ответы
+          {t("home.faq.title")}
         </h2>
-        <Faq items={FAQ} />
+        <Faq items={faq} />
       </section>
 
       <section className="site-rise flex flex-col gap-4 pb-4">
-        <h2 className="font-serif text-3xl">Начните с первой истории</h2>
-        <p className="text-ink-soft">Достаточно одного рассказа, чтобы услышать, как это будет звучать в вашей книге.</p>
+        <h2 className="font-serif text-3xl">{t("home.final.title")}</h2>
+        <p className="text-ink-soft">{t("home.final.text")}</p>
         <Link href="/start" className={buttonCls("primary", "lg", "w-full sm:w-fit")}>
-          Начать книгу
+          {t("home.final.cta")}
         </Link>
       </section>
     </>

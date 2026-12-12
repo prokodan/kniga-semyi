@@ -26,11 +26,14 @@ interface PageMetaInput {
   path: string;
   /** Черновик — не индексировать (юридические заглушки до вычитки юристом) */
   noindex?: boolean;
+  /** I1 (флаг i18n_v1): название сайта на языке интерфейса и локаль Open Graph («en_US»); по умолчанию — по-русски */
+  brand?: string;
+  ogLocale?: string;
 }
 
 /** Метаданные страницы: title, description, canonical и Open Graph (картинка — og-kniga-semyi.png). */
-export function pageMeta({ title, description, path, noindex }: PageMetaInput): Metadata {
-  const full = path === "/" ? `${SITE_NAME}: ${title}` : `${title} · ${SITE_NAME}`;
+export function pageMeta({ title, description, path, noindex, brand = SITE_NAME, ogLocale = "ru_RU" }: PageMetaInput): Metadata {
+  const full = path === "/" ? `${brand}: ${title}` : `${title} · ${brand}`;
   return {
     metadataBase: new URL(siteOrigin()),
     title: full,
@@ -39,8 +42,8 @@ export function pageMeta({ title, description, path, noindex }: PageMetaInput): 
     ...(noindex ? { robots: { index: false, follow: false } } : {}),
     openGraph: {
       type: "website",
-      siteName: SITE_NAME,
-      locale: "ru_RU",
+      siteName: brand,
+      locale: ogLocale,
       title: full,
       description,
       url: path,

@@ -1,6 +1,7 @@
 "use client";
 // Общие части формы /start: ужатие фото, классы полей, выбор пола рассказчика. Форму собирает StartFormV2.
 import { useState } from "react";
+import { useT } from "@/lib/i18n/client";
 
 const MAX_SIDE = 1280;
 
@@ -55,6 +56,7 @@ export function GenderChoice({
   value?: "f" | "m" | "";
   onChange?: (v: "f" | "m") => void;
 }) {
+  const { t } = useT();
   const [inner, setInner] = useState<"f" | "m" | "">(initial ?? "");
   const value = outer ?? inner;
   const setValue = (v: "f" | "m") => (onChange ? onChange(v) : setInner(v));
@@ -75,13 +77,13 @@ export function GenderChoice({
   );
   return (
     <fieldset className="flex flex-col gap-1.5">
-      <legend className="mb-1.5 text-ink-soft">Укажите пол рассказчика</legend>
+      <legend className="mb-1.5 text-ink-soft">{t("start.gender.legend")}</legend>
       <div className="flex gap-3">
-        {opt("f", "Женщина")}
-        {opt("m", "Мужчина")}
+        {opt("f", t("start.gender.f"))}
+        {opt("m", t("start.gender.m"))}
       </div>
       <p className="text-sm text-muted">
-        Чтобы в книге было «её голосом» или «его голосом».
+        {t("start.gender.hint")}
       </p>
     </fieldset>
   );
