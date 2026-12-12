@@ -7,6 +7,8 @@ import { CenterShell } from "@/components/center/Shell";
 import { isCenterAdmin, isCenterConfigured, loadCenter, type CenterData } from "@/app/api/center/_lib/http";
 import { loadModuleViews } from "@/lib/book/view/audience";
 import { viewsTotals } from "@/lib/book/view/summary";
+import { InviteCard } from "@/components/center/InviteCard";
+import { orgInviteSummary } from "@/lib/community/server";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Кабинет АКНЦ · Книга семьи", robots: { index: false, follow: false } };
@@ -41,12 +43,15 @@ export default async function CenterPage({ searchParams }: { searchParams: Searc
   } catch (e) {
     console.error("[center]", e instanceof Error ? e.message : e);
   }
+  // Л3 (#1185, флаг accounts_v1): ссылка-приглашение для семей и сколько книг создано по ней (только число)
+  const invite = await orgInviteSummary("akcc");
 
   return (
     <CenterShell title="Кабинет центра" tab="home" hideDemo={hideDemo}>
       {!data ? <Notice tone="err">Не удалось прочитать данные. Обновите страницу через минуту.</Notice> : null}
       {data?.source === "memory" ? <Notice tone="info">База не настроена — показана память сервера (локальный режим).</Notice> : null}
       {data ? <CountersGrid c={data.counters} /> : null}
+      {invite ? <InviteCard url={invite.url} total={invite.total} today={invite.today} /> : null}
       {v2 ? (
         <section className="rounded-card border border-line bg-paper p-4" aria-label="Книга 2.0" data-v2-totals>
           <h2 className="font-serif text-xl">Книга 2.0</h2>

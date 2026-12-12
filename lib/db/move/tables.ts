@@ -80,6 +80,8 @@ export const MOVE_TABLES: readonly MoveTable[] = [
   // связь с книгой другой семьи (−20 %, #1114 п. 4): строка копируется, только если плательщик уже в приёмнике; иначе связь
   // живёт в глобальном индексе плательщиков (payer_index, HMAC группы) — переезд не блокируется
   { name: "family_payers", key: ["family_id"], select: { kind: "family", column: "family_id" }, onlyIfPresent: { column: "payer_family_id", table: "families" } },
+  // Л3 (#1185): книга создана по ссылке-приглашению центра — связь переезжает с семьёй
+  { name: "org_families", key: ["family_id"], select: { kind: "family", column: "family_id" } },
   { name: "orders", key: ["id"], select: { kind: "family", column: "family_id" } },
   { name: "entitlements", key: ["id"], select: { kind: "family", column: "family_id" } },
   { name: "payment_events", key: ["id"], select: { kind: "via", column: "order_id", parent: "orders" }, dropId: true },

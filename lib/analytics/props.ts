@@ -4,7 +4,8 @@
 /** Виды событий product_events. Новое — сюда же и в docs/DECISIONS.md («метрики бота и события»). */
 // S3d (#995): order_paid — заказ оплачен (SKU, сумма, режим demo / live; без id заказа и имён) — lib/payments/after-paid.ts
 // S4 (#1167): mail_sent — письмо «по пути семьи» ушло (props: t — код письма), mail_opened — кабинет открыт по ссылке из письма (t — код)
-export const EVENT_KINDS = ["paywall_shown", "book_recorded", "pdf_opened", "upload", "story_ready", "order_paid", "mail_sent", "mail_opened"] as const;
+// Л3 (#1185): feedback_sent — «Сообщить о проблеме» (props: page — book | record | cabinet, kind — вид проблемы; без текста)
+export const EVENT_KINDS = ["paywall_shown", "book_recorded", "pdf_opened", "upload", "story_ready", "order_paid", "mail_sent", "mail_opened", "feedback_sent"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 
 export type Platform = "iphone" | "android" | "other";

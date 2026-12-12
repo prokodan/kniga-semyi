@@ -75,6 +75,7 @@ export function StartFormV2({
   signedIn = false,
   google = false,
   payer,
+  org,
 }: {
   prefill?: StartPrefill;
   /** блок «Языки и традиции»: что включено и что отмечено заранее */
@@ -92,7 +93,9 @@ export function StartFormV2({
   /** S1г: «Войти через Google» рядом с почтой и после создания книги — только при заданных GOOGLE_* (googleOn) */
   google?: boolean;
   /** #997 (payments_v2): ссылка семьи-плательщика («Записать книгу для ещё одного родственника») — уходит в POST /api/families как `payer` */
-  payer?: string;
+  payer?: string | undefined;
+  /** Л3 (#1185, флаг accounts_v1): код центра из ссылки-приглашения (/start?center=akcc) — уходит в POST /api/families как `org` */
+  org?: string | undefined;
 }) {
   const router = useRouter();
   const { locale, t } = useT();
@@ -298,6 +301,7 @@ export function StartFormV2({
     <form ref={formRef} onSubmit={(e) => void onSubmit(e)} onChange={draft.save} className="flex flex-col gap-6" data-start="v2">
       {invite && <input type="hidden" name="invite" value={invite} />}
       {payer && <input type="hidden" name="payer" value={payer} />}
+      {org && <input type="hidden" name="org" value={org} />}
 
       <fieldset className={block}>
         <Legend n={n.who}>{t("start.block.who")}</Legend>
