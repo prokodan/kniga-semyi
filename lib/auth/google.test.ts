@@ -11,6 +11,7 @@ import {
   GoogleKeys,
   authorizeUrl,
   exchangeCode,
+  googleEndpoints,
   googleOwnsEmail,
   googleRedirectUri,
   jwksTtlMs,
@@ -305,6 +306,41 @@ describe("окружение GOOGLE_*", () => {
     expect(parseGoogleEnv({ GOOGLE_CLIENT_ID: CLIENT })).toBeNull();
     expect(parseGoogleEnv({ GOOGLE_CLIENT_SECRET: "s" })).toBeNull();
     expect(parseGoogleEnv({ GOOGLE_CLIENT_ID: " ", GOOGLE_CLIENT_SECRET: "s" })).toBeNull();
+  });
+});
+
+describe("Т15 (#1170): адреса token и JWKS — только Google, мок — лишь локальный и вне Production", () => {
+  const google = { tokenUrl: GOOGLE_TOKEN_URL, jwksUrl: GOOGLE_JWKS_URL, mock: false };
+  it("по умолчанию — Google", () => {
+    expect(googleEndpoints({ production: false })).toEqual(google);
+    expect(googleEndpoints({ mockOrigin: "  ", production: false })).toEqual(google);
+  });
+  it("локальный мок вне Production — token и jwks на нём", () => {
+    for (const o of ["http://127.0.0.1:3002", "http://localhost:3002", "http://[::1]:3002/"]) {
+      const e = googleEndpoints({ mockOrigin: o, production: false });
+      expect(e.mock).toBe(true);
+      expect(e.tokenUrl).toMatch(/^http:\/\/(127\.0\.0\.1|localhost|\[::1\]):3002\/token$/);
+      expect(e.jwksUrl).toMatch(/:3002\/jwks$/);
+    }
+  });
+  it("в Production переменная игнорируется — всегда Google", () => {
+    expect(googleEndpoints({ mockOrigin: "http://127.0.0.1:3002", production: true })).toEqual(google);
+  });
+  it("чужой хост, https, путь, пароль и мусор — Google (токен не уйдёт на чужой адрес)", () => {
+    for (const o of ["http://evil.example", "https://127.0.0.1:3002", "http://127.0.0.1.evil.example", "http://127.0.0.1:3002/x", "http://u:p@127.0.0.1:3002", "http://127.0.0.1:3002/?a=1", "ftp://127.0.0.1", "не адрес"]) {
+      expect(googleEndpoints({ mockOrigin: o, production: false }), o).toEqual(google);
+    }
+  });
+  it("exchangeCode ходит на заданный tokenUrl, без него — на Google", async () => {
+    const urls: string[] = [];
+    const fetchFn: FetchFn = async (url) => {
+      urls.push(url);
+      return Response.json({ id_token: "h.p.s" });
+    };
+    const i = { clientId: CLIENT, clientSecret: "s", code: "c", verifier: "v", redirectUri: "http://localhost:3000/api/auth/google/callback" };
+    await exchangeCode(fetchFn, { ...i, tokenUrl: "http://127.0.0.1:3002/token" });
+    await exchangeCode(fetchFn, i);
+    expect(urls).toEqual(["http://127.0.0.1:3002/token", GOOGLE_TOKEN_URL]);
   });
 });
 

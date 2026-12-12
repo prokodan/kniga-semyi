@@ -55,6 +55,9 @@ export const E2E_ENV = {
   VOICE_MOCK_LIVE_DELAY_MS: "6000",
 } as const;
 
+/** Т15 (#1170): порт мок-провайдера OIDC — рядом с портами сайтов (E2E_PORT, +1 — второй сайт). */
+export const E2E_OIDC_MOCK_PORT = Number(process.env.E2E_OIDC_PORT ?? Number(process.env.E2E_PORT ?? 3000) + 2);
+
 /**
  * S1г: вход через Google — выдуманный OAuth-клиент, только основному сайту e2e (на втором сайте, saas-supabase-js, GOOGLE_*
  * нет — там кнопки быть не должно). До Google тесты не доходят: адрес accounts.google.com перехватывает Playwright.
@@ -62,4 +65,7 @@ export const E2E_ENV = {
 export const E2E_GOOGLE_ENV = {
   GOOGLE_CLIENT_ID: "e2e-client.apps.googleusercontent.com",
   GOOGLE_CLIENT_SECRET: "e2e-google-secret-not-a-secret",
+  // Т15 (#1170): token endpoint и JWKS — на локальном мок-провайдере (e2e/oidc-mock.ts), который поднимает спек
+  // google-login.journey.spec.ts. Только e2e: в Production переменная игнорируется (lib/auth/google.ts → googleEndpoints).
+  GOOGLE_OIDC_MOCK_ORIGIN: `http://127.0.0.1:${E2E_OIDC_MOCK_PORT}`,
 } as const;

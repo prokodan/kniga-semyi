@@ -23,6 +23,9 @@ export type MailTemplate =
   | "lc_roots_ready"
   | "lc_book_ready";
 
+/** Т15 (#1179): письма с отпиской — только напоминания; служебные (код, чек, удаление, архив) и вехи заголовков отписки не имеют. */
+export const REMINDER_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["lc_inactive", "lc_roots_ready"]);
+
 /** Шаблоны с одноразовым кодом: в очередь повторов не попадают (код живёт 10 минут, человек запросит новый сам). */
 export const CODE_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["login_code", "email_change_code", "invite"]);
 
@@ -76,6 +79,8 @@ export interface MailParams {
 export interface Rendered {
   subject: string;
   text: string;
+  /** Т15 (#1179): подписанная ссылка отписки — только у напоминаний; транспорт ставит по ней List-Unsubscribe. */
+  unsubscribeUrl?: string;
 }
 
 export interface SendResult {
@@ -326,6 +331,7 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
   if (template === "lc_inactive") {
     const p = params as MailParams["lc_inactive"];
     return {
+      unsubscribeUrl: p.unsubscribeUrl,
       subject: "Давно не записывали — вернёмся к книге?",
       text: [
         "Здравствуйте!",
@@ -346,6 +352,7 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
   if (template === "lc_roots_ready") {
     const p = params as MailParams["lc_roots_ready"];
     return {
+      unsubscribeUrl: p.unsubscribeUrl,
       subject: "Корни готовы — дальше по тарифу",
       text: [
         "Здравствуйте!",

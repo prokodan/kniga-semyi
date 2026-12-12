@@ -11,8 +11,8 @@
 //    письмо пометку снимает; пока пометка стоит, письма без кода на этот адрес не шлём (в журнале — skipped / bounced).
 import { randomUUID } from "node:crypto";
 import { safeCode, type MailLogStore, type MailStatus } from "./log";
-import { CODE_TEMPLATES, hashTag, MailError, render, type MailParams, type MailTemplate, type Mailer, type Rendered, type SendResult } from "./port";
-import { addressDomain, type Delivery, type Transport } from "./transport";
+import { CODE_TEMPLATES, hashTag, REMINDER_TEMPLATES, MailError, render, type MailParams, type MailTemplate, type Mailer, type Rendered, type SendResult } from "./port";
+import { addressDomain, listUnsubscribeFor, type Delivery, type Transport } from "./transport";
 
 export interface DeliverDeps {
   transport: Transport;
@@ -64,6 +64,7 @@ export async function deliverLogged(
     text: rendered.text,
     messageId,
     date: now,
+    unsubscribe: REMINDER_TEMPLATES.has(template) ? listUnsubscribeFor(rendered.unsubscribeUrl, d.replyTo, d.sender.address) : null,
   });
   let status: MailStatus;
   if (delivery.ok) status = "sent";
