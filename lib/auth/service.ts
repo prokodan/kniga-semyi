@@ -161,6 +161,8 @@ export interface AuthServiceDeps {
   now?: () => Date;
   /** HMAC почты плательщика книги (S1а: orders). Нет источника — null, правило Р8 идёт дальше по списку. */
   payerHmac?: (familyId: string) => Promise<string | null>;
+  /** S4 (#1167): книга стала книгой аккаунта — подтолкнуть письмо «Книга создана». Ошибка не отменяет привязку. */
+  afterOwnerClaimed?: (familyId: string) => void;
 }
 
 export class AuthService {
@@ -691,6 +693,11 @@ export class AuthService {
     if (r === "taken") return "has_owner";
     // Уведомление владельцу (адаптер log / dev: в лог — только домен). Сбой письма не отменяет привязку.
     await this.d.mailer.send("owner_claimed", email, { masked: maskEmail(email) }).catch(() => undefined);
+    try {
+      this.d.afterOwnerClaimed?.(familyId);
+    } catch {
+      /* письмо «по пути семьи» не должно ломать привязку */
+    }
     return "claimed";
   }
 

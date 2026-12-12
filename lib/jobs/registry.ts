@@ -338,6 +338,33 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       },
     },
     {
+      name: "mail.lifecycle",
+      description:
+        "S4 (#1167, флаг mail_lifecycle): письма владельцу книги по пути семьи — «Книга создана», «Первая глава готова», «Давно не записывали», " +
+        "«Корни готовы — дальше по тарифу», «Книга собрана — PDF готов» (раз в час; по событию — одна книга после привязки владельца). " +
+        "Идемпотентно по (аккаунт, книга, тип) — таблица mail_lifecycle; напоминания уважают отписку; без почты в Production ничего не отправляет",
+      schedule: "37 * * * *",
+      catchUpMs: 50 * 60_000,
+      timeoutMs: 45_000, // ≤ бюджета тика /api/cron/tick (52 с), иначе задание не захватывается никогда (S3b)
+      maxAttempts: 1,
+      enabled: () => flag("mail_lifecycle") && flag("accounts_v1"),
+      async run(p, ctx) {
+        const { mailDriver } = await import("@/lib/mail");
+        const { appEnv } = await import("@/lib/hosting");
+        // Production без настоящей почты (MAIL_DRIVER=console) только пишет в лог: письма «ушли» бы в никуда, а отметки сгорели бы
+        if (appEnv() === "production" && mailDriver() === "console") return { note: { skipped: "driver" } };
+        const { lifecycleDeps } = await import("@/lib/mail/lifecycle/server");
+        const { runLifecycle } = await import("@/lib/mail/lifecycle/run");
+        const d = lifecycleDeps(ctx.origin);
+        if (!d) return { note: { skipped: "env" } };
+        const family = typeof p.family === "string" && /^[0-9a-f-]{36}$/.test(p.family) ? p.family : undefined;
+        const r = await runLifecycle(d, { maxSend: 30, readLimit: 2000, deadline: ctx.deadline - 8_000, ...(family ? { familyId: family } : {}) });
+        const sent = Object.values(r.sent).reduce((a, b) => a + b, 0);
+        if (sent || r.failed || r.retryLater) console.log(`[jobs] письма по пути семьи: отправлено ${sent}, отказ ${r.failed}, позже ${r.retryLater}${r.cutOff ? ", не всё — остальное в следующий запуск" : ""}`);
+        return { note: { books: r.books, sent, skipped: r.skipped, failed: r.failed, retryLater: r.retryLater, cutOff: r.cutOff } };
+      },
+    },
+    {
       name: "bot.alerts",
       description: "Тревоги бота (здоровье, очередь, ИИ, лимиты, раннер) — бывший /api/cron/alerts из kick",
       schedule: "*/5 * * * *",

@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { authStore, authStoreFor } from "@/lib/db/auth";
 import { flag } from "@/lib/flags";
 import { getMailer, mailMode } from "@/lib/mail";
+import { kickLifecycle } from "@/lib/mail/lifecycle/kick";
 import { appEnv, dataRegion, parseOrigin, siteUrl } from "@/lib/hosting";
 import { regionHostsInfo } from "@/lib/regions/hosts";
 import { REGIONS, regionInfo } from "@/lib/regions/registry";
@@ -28,7 +29,7 @@ export function authService(): { ok: true; service: AuthService } | { ok: false;
   if (!e.ok) return { ok: false, reason: "env", missing: e.missing };
   const store = authStore();
   if (!store) return { ok: false, reason: "store", missing: ["DATABASE_URL"] };
-  return { ok: true, service: new AuthService({ store, mailer: getMailer(), keys: e.keys }) };
+  return { ok: true, service: new AuthService({ store, mailer: getMailer(), keys: e.keys, afterOwnerClaimed: kickLifecycle }) };
 }
 
 /**
@@ -45,7 +46,7 @@ export function authServiceFor(region: string): AuthService | null {
   } catch {
     return null; // RegionUnavailableError: регион не активен / не настроен
   }
-  return store ? new AuthService({ store, mailer: getMailer(), keys }) : null;
+  return store ? new AuthService({ store, mailer: getMailer(), keys, afterOwnerClaimed: kickLifecycle }) : null;
 }
 
 /** Раздел auth для /api/health — без значений. google — заданы ли GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET (S1г). */
