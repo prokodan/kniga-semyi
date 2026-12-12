@@ -65,7 +65,9 @@ export async function POST(req: Request) {
     // Расшифровку (и дальше по цепочке) запускает сервер — не ждём, пока телефон вызовет /process.
     if (token) continueInBackground(req, story.id, token);
     // #347: запись, которую iPhone < 17 не сыграет (webm / ogg / Opus) → копия AAC сразу, а не ночью
-    playableCopyInBackground(story.id, body.path.replace(/^\/+/, "").replace(/^audio\//, ""));
+    // А4-4 (#1043): зашифрованная запись (files_enc) — копию делает сам сайт (задание audio.compat), все части длинной записи
+    const strip = (x: string) => x.replace(/^\/+/, "").replace(/^audio\//, "");
+    playableCopyInBackground(story.id, strip(body.path), { ...(parts ? { parts: parts.map((x) => strip(x.path)) } : {}), origin: new URL(req.url).origin });
     track("upload", view.family.id, { platform: platformOf(req.headers.get("user-agent")), sec: story.duration_sec ?? 0, followup: Boolean(parent) }); // P1b, bot_v2
     return ok({ storyId: story.id, status: story.status }, 201);
   } catch (e) {

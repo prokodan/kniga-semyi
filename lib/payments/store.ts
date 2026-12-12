@@ -8,11 +8,17 @@
 import { randomUUID } from "node:crypto";
 import type { QuoteLine } from "./pricing";
 
-export type OrderStatus = "created" | "pending" | "paid" | "failed" | "cancelled" | "expired" | "refunded";
+export type OrderStatus = "created" | "pending" | "paid" | "failed" | "cancelled" | "expired" | "refunded" | "partially_refunded";
 export type OrderMode = "demo" | "live";
 export type EntitlementSource = "order" | "gift" | "org" | "demo" | "migration";
 /** S3d (#1015): что сделал оператор с оплаченной печатью. null — ещё ничего (статус печати «оплачено»). */
 export type PrintStage = "sent_to_print" | "shipped";
+/**
+ * Т12 (#1126): оплата действует — «оплачен» и «возвращён частично» (права остаются). Всюду, где раньше было status === "paid"
+ * в смысле «семья заплатила и не получила деньги обратно целиком», — этот набор; полный возврат (refunded) его покидает.
+ */
+export const PAID_STATUSES: readonly OrderStatus[] = ["paid", "partially_refunded"];
+export const isPaidStatus = (s: OrderStatus): boolean => s === "paid" || s === "partially_refunded";
 /** Открытые заказы: на (семья, товар) — не больше одного (orders.open_key, #1013). */
 export const OPEN_STATUSES: readonly OrderStatus[] = ["created", "pending"];
 
@@ -31,6 +37,8 @@ export interface OrderRow {
   status: OrderStatus;
   items: OrderItem[];
   amount_kzt: number;
+  /** Т12 (#1126): сумма завершённых возвратов (refunds.status = done); 0 — не возвращали, = amount_kzt — возвращён целиком */
+  refunded_kzt: number;
   discount_kzt: number;
   currency: string;
   price_version: string;
@@ -51,6 +59,26 @@ export interface OrderRow {
   refund_requested_at: string | null;
   refund_request_reason: string | null;
 }
+
+/** Т12 (#1126): сколько по заказу остаётся оплаченным (после частичных возвратов) — основа зачёта и «вторая книга». */
+export const netPaidKzt = (o: Pick<OrderRow, "amount_kzt" | "refunded_kzt">): number => Math.max(0, o.amount_kzt - (o.refunded_kzt ?? 0));
+
+/** Т12 (#1126): строка возврата. requested — начат, сумма зарезервирована; done — деньги ушли; failed — провайдер отказал. */
+export type RefundStatus = "requested" | "done" | "failed";
+export interface RefundRow {
+  id: string;
+  order_id: string;
+  amount_kzt: number;
+  /** Код причины (REFUND_REASONS админки; «provider» — возврат, о котором сообщил банк) — без свободного текста */
+  reason_code: string;
+  status: RefundStatus;
+  provider_refund_id: string | null;
+  /** Кто: «actor_kind:actor_id», как в access_log */
+  requested_by: string;
+  created_at: string;
+  done_at: string | null;
+}
+export type NewRefund = Pick<RefundRow, "order_id" | "amount_kzt" | "reason_code" | "requested_by"> & Partial<Pick<RefundRow, "status" | "provider_refund_id">>;
 
 /** А6-2 (#1114 п. 3): номер заказа для людей — с префиксом региона, если он есть («KZ1-42»), иначе как раньше («42»). */
 export function orderNumberLabel(o: Pick<OrderRow, "number" | "number_region">): string {
@@ -111,6 +139,7 @@ export interface StatusPatch {
   provider_ref?: string | null;
   paid_at?: string | null;
   refunded_at?: string | null;
+  refunded_kzt?: number;
   /** S3d: лишняя оплата — заявка на возврат «duplicate» (оператор видит её в «Заявках из кабинета») */
   refund_requested_at?: string | null;
   refund_request_reason?: string | null;
@@ -164,6 +193,22 @@ export interface PaymentsStore {
   serialize?<T>(key: string, fn: (store: PaymentsStore) => Promise<T>): Promise<T>;
   /** Возврат → снять права заказа (Kysely — одна транзакция). null — статус не из from. */
   markRefunded(id: string, from: readonly OrderStatus[], patch: StatusPatch, reason: string): Promise<OrderRow | null>;
+  /** Т12 (#1126): возвраты заказа, старые первыми. */
+  refundsOf(orderId: string): Promise<RefundRow[]>;
+  /**
+   * Т12 (#1126): начать возврат — строка requested (сумма «зарезервирована» до ответа провайдера). Уже есть открытый (requested)
+   * возврат того же заказа на ту же сумму и причину — он же и created = false: оборванный вызов доводится тем же ключом
+   * провайдера (id строки), а не вторым возвратом. Проверку «сумма ≤ остатка» делает сервис (под serialize, если есть).
+   */
+  openRefund(r: NewRefund): Promise<{ refund: RefundRow; created: boolean }>;
+  /**
+   * Т12 (#1126): возврат прошёл (status done) → пересчёт заказа по сумме всех done-возвратов: refunded_kzt; статус
+   * partially_refunded (права остаются) или refunded (= сумма заказа, права сняты, refunded_at). Идемпотентно и «самолечится»:
+   * повтор на уже завершённом возврате только пересчитывает заказ. null — заказ не в paid / partially_refunded.
+   */
+  settleRefund(refundId: string, providerRefundId: string, at: string, reason: string): Promise<OrderRow | null>;
+  /** Т12 (#1126): провайдер отказал — requested → failed (сумма освобождается). */
+  failRefund(refundId: string, at: string): Promise<void>;
   /** Уведомление провайдера: true — новое, false — уже было (provider, event_id). */
   recordEvent(e: PaymentEventRow): Promise<boolean>;
   /** Выдать права; повтор (order_id, sku) — без изменений. */
@@ -226,6 +271,7 @@ export class MemoryPaymentsStore implements PaymentsStore {
   orders: OrderRow[] = [];
   events: (PaymentEventRow & { received_at: string })[] = [];
   entitlements: EntitlementRow[] = [];
+  refunds: RefundRow[] = [];
   legacy: (LegacyOrder & { is_demo?: boolean })[] = [];
   /** #997: связи «семья → плательщик» (в базе — family_payers) */
   payerLinks = new Map<string, string>();
@@ -275,6 +321,7 @@ export class MemoryPaymentsStore implements PaymentsStore {
       updated_at: t,
       paid_at: null,
       refunded_at: null,
+      refunded_kzt: 0,
       open_key: null,
       print_stage: null,
       print_stage_at: null,
@@ -303,7 +350,7 @@ export class MemoryPaymentsStore implements PaymentsStore {
 
   async setPrintStage(id: string, from: readonly (PrintStage | null)[], to: PrintStage, at: string) {
     const o = this.orders.find((x) => x.id === id);
-    if (!o || o.status !== "paid" || !from.includes(o.print_stage ?? null)) return null;
+    if (!o || !isPaidStatus(o.status) || !from.includes(o.print_stage ?? null)) return null;
     Object.assign(o, { print_stage: to, print_stage_at: at, updated_at: now() });
     return structuredClone(o);
   }
@@ -311,7 +358,7 @@ export class MemoryPaymentsStore implements PaymentsStore {
   async printQueue(limit: number) {
     return structuredClone(
       this.orders
-        .filter((o) => o.status === "paid" && o.print_stage !== "shipped" && o.items.some((l) => l.sku.startsWith("book.print.")))
+        .filter((o) => isPaidStatus(o.status) && o.print_stage !== "shipped" && o.items.some((l) => l.sku.startsWith("book.print.")))
         .sort((a, b) => ((a.paid_at ?? a.created_at) < (b.paid_at ?? b.created_at) ? -1 : 1))
         .slice(0, limit),
     );
@@ -352,6 +399,39 @@ export class MemoryPaymentsStore implements PaymentsStore {
     const cur = await this.getOrder(id);
     if (cur?.status === "refunded") await this.revokeOrder(id, patch.refunded_at ?? now(), reason);
     return row;
+  }
+
+  async refundsOf(orderId: string) {
+    return structuredClone(this.refunds.filter((r) => r.order_id === orderId));
+  }
+
+  async openRefund(r: NewRefund) {
+    const open = this.refunds.find((x) => x.order_id === r.order_id && x.status === "requested" && x.amount_kzt === r.amount_kzt && x.reason_code === r.reason_code);
+    if (open) return { refund: structuredClone(open), created: false };
+    const row: RefundRow = { id: randomUUID(), status: "requested", provider_refund_id: null, created_at: now(), done_at: null, ...structuredClone(r) };
+    this.refunds.push(row);
+    return { refund: structuredClone(row), created: true };
+  }
+
+  async settleRefund(refundId: string, providerRefundId: string, at: string, reason: string) {
+    const r = this.refunds.find((x) => x.id === refundId);
+    if (!r) return null;
+    if (r.status === "requested") Object.assign(r, { status: "done", provider_refund_id: providerRefundId, done_at: at });
+    const o = this.orders.find((x) => x.id === r.order_id);
+    if (!o || !(isPaidStatus(o.status))) return null;
+    const sum = this.refunds.filter((x) => x.order_id === o.id && x.status === "done").reduce((a, x) => a + x.amount_kzt, 0);
+    const full = sum >= o.amount_kzt;
+    Object.assign(o, { refunded_kzt: Math.max(o.refunded_kzt, Math.min(sum, o.amount_kzt)), status: full ? "refunded" : sum > 0 ? "partially_refunded" : o.status, updated_at: now() });
+    if (full) {
+      o.refunded_at = at;
+      await this.revokeOrder(o.id, at, reason);
+    }
+    return structuredClone(o);
+  }
+
+  async failRefund(refundId: string, at: string) {
+    const r = this.refunds.find((x) => x.id === refundId);
+    if (r?.status === "requested") Object.assign(r, { status: "failed", done_at: at });
   }
 
   async recordEvent(e: PaymentEventRow) {
@@ -411,7 +491,7 @@ export class MemoryPaymentsStore implements PaymentsStore {
   async paidWithoutRights(since: string, limit: number) {
     return structuredClone(
       this.orders
-        .filter((o) => o.status === "paid" && o.refund_request_reason !== "duplicate" && (o.paid_at ?? o.created_at) >= since && !this.entitlements.some((e) => e.order_id === o.id))
+        .filter((o) => isPaidStatus(o.status) && o.refund_request_reason !== "duplicate" && (o.paid_at ?? o.created_at) >= since && !this.entitlements.some((e) => e.order_id === o.id))
         .sort((a, b) => ((a.paid_at ?? a.created_at) < (b.paid_at ?? b.created_at) ? -1 : 1))
         .slice(0, limit),
     );
@@ -430,9 +510,10 @@ export class MemoryPaymentsStore implements PaymentsStore {
     const out: PaidTotals = { live: { orders: 0, kzt: 0 }, demo: { orders: 0, kzt: 0 } };
     for (const o of this.orders) {
       const t = o.paid_at ?? o.created_at;
-      if (o.status !== "paid" || t < from || t >= to) continue;
+      if (!isPaidStatus(o.status) || t < from || t >= to) continue;
       out[o.mode].orders++;
-      out[o.mode].kzt += o.amount_kzt;
+      out[o.mode].kzt += netPaidKzt(o); // Т12: частичный возврат уменьшает выручку окна
+
     }
     return out;
   }
@@ -452,7 +533,7 @@ export class MemoryPaymentsStore implements PaymentsStore {
 
   async paidBookLines(from: string, to: string, limit: number, mode?: OrderMode) {
     return this.orders
-      .filter((o) => o.status === "paid" && (!mode || o.mode === mode) && (o.paid_at ?? o.created_at) >= from && (o.paid_at ?? o.created_at) < to)
+      .filter((o) => isPaidStatus(o.status) && (!mode || o.mode === mode) && (o.paid_at ?? o.created_at) >= from && (o.paid_at ?? o.created_at) < to)
       .flatMap((o) => o.items.filter((l) => l.sku.startsWith("book.")).map((l) => ({ sku: l.sku, totalKzt: l.totalKzt, creditKzt: l.creditKzt ?? 0 })))
       .slice(0, limit);
   }

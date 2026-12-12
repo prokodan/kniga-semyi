@@ -139,7 +139,12 @@ describe("страница оплаты и возврат с неё", () => {
     const { halyk } = setup({ now: () => t });
     const { redirectUrl } = await halyk.create(INPUT);
     const r = new URL(redirectUrl!).searchParams.get("r")!;
-    expect(await halyk.formPage(`${r.slice(0, -2)}xx`, SITE)).toBeNull();
+    // #1183: портим символ в середине (тег GCM) и гарантированно меняем его. Прежняя подделка `…xx` в конце иногда не меняла
+    // байты: хвост base64url без «=» несёт лишние биты, которые декодер отбрасывает (или хвост уже был «xx») — ссылка открывалась.
+    const mid = r.length >> 1;
+    const forged = `${r.slice(0, mid)}${r[mid] === "A" ? "B" : "A"}${r.slice(mid + 1)}`;
+    expect(forged).not.toBe(r);
+    expect(await halyk.formPage(forged, SITE)).toBeNull();
     expect(await halyk.formPage(sealRef("другой ключ", { o: ORDER }), SITE)).toBeNull();
     t = new Date(t.getTime() + 25 * 60 * 60 * 1000);
     expect(await halyk.formPage(r, SITE)).toBeNull();
@@ -218,6 +223,21 @@ describe("статус и возврат", () => {
     const n = mock.refunds.length;
     expect((await halyk.refund({ providerRef, amountKzt: 14_900, reason: "family_request" })).status).toBe("done");
     expect(mock.refunds.length).toBe(n);
+  });
+  it("Т12 (#1126): ключ повтора — два частичных возврата на одну сумму получают разные externalID, повтор того же вызова — тот же и банк его не проводит", async () => {
+    const { mock, halyk } = setup();
+    const { providerRef } = await halyk.create(INPUT);
+    mock.pay(providerRef);
+    const a1 = await halyk.refund({ providerRef, amountKzt: 2_000, reason: "family_request", idempotencyKey: "row-1" });
+    const b = await halyk.refund({ providerRef, amountKzt: 2_000, reason: "family_request", idempotencyKey: "row-2" });
+    expect(mock.refunds.map((r) => r.amount)).toEqual(["2000", "2000"]);
+    expect(mock.refunds[0]!.externalID).not.toBe(mock.refunds[1]!.externalID);
+    expect(a1.providerRefundId).not.toBe(b.providerRefundId);
+    // оборванный вызов повторили тем же ключом: тот же id возврата, у банка один возврат
+    const again = await halyk.refund({ providerRef, amountKzt: 2_000, reason: "family_request", idempotencyKey: "row-1" });
+    expect(again.providerRefundId).toBe(a1.providerRefundId);
+    expect(mock.refunds).toHaveLength(2);
+    expect(halyk.supports).toMatchObject({ refund: true, minPartialRefundKzt: 10 });
   });
   it("полный возврат — без параметров; меньше 10 ₸ и больше платежа — ошибка; неоплаченный — ошибка", async () => {
     const { mock, halyk } = setup();

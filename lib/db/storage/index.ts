@@ -5,14 +5,14 @@
 // (по умолчанию us-east-1), S3_BUCKET_PREFIX, S3_FORCE_PATH_STYLE (по умолчанию true; false — «виртуальный хост»),
 // S3_PUBLIC_BASE_URL (база ссылок бакета voice-public). Бакеты — те же шесть (`BUCKETS`), создаёт их оператор.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { filesEncState, withFileEncryption } from "./files-enc";
+import { filesEncGuard, withFileEncryption } from "./files-enc";
 import { S3ObjectStore, type S3Config } from "./s3";
 import { SupabaseObjectStore } from "./supabase";
 import type { ObjectStore } from "./types";
 
 export * from "./types";
 export { EncryptedObjectStore, isEncryptedStore, isFamilyObject, familyOfPath, FAMILY_BUCKETS, PATH_SCOPED_BUCKETS, MEDIA_LINK_MAX_TTL_SEC } from "./encrypted";
-export { filesEncActive, filesEncState, withFileEncryption, type FilesEncState } from "./files-enc";
+export { filesEncActive, filesEncGuard, filesEncState, withFileEncryption, type FilesEncState } from "./files-enc";
 export { MemoryObjectStore } from "./memory";
 export { S3ObjectStore, type S3Config } from "./s3";
 export { SupabaseObjectStore } from "./supabase";
@@ -59,7 +59,7 @@ export function getObjectStoreOrNull(db?: SupabaseClient | null): ObjectStore | 
     if (!cfg) return null;
     return withFileEncryption((s3 ??= new S3ObjectStore(cfg)));
   }
-  return db ? withFileEncryption(new SupabaseObjectStore(db, { stream: filesEncState().configured })) : null;
+  return db ? withFileEncryption(new SupabaseObjectStore(db, { stream: filesEncGuard() })) : null;
 }
 
 /** Хранилище или исключение — для мест, где без файлов работать нельзя. */

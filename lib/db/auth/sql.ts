@@ -122,7 +122,12 @@ export class SqlAuthStore implements AuthStore {
     return { account: existing, created: false };
   }
 
-  async touchLogin(id: string, at: string) {
+  async touchLogin(id: string, at: string, o: { mailbox?: boolean } = {}) {
+    // S1г: вход через Google ящик не подтверждает — только last_login_at (пометку «не принимает письма» и объединение не трогаем)
+    if (o.mailbox === false) {
+      await tagged("accounts", () => this.db.updateTable("accounts").set({ last_login_at: at }).where("id", "=", id).execute());
+      return;
+    }
     await tagged("accounts", () => this.db.updateTable("accounts").set({ last_login_at: at, email_bounced_at: null }).where("id", "=", id).execute());
     // А6-2 (#1114 п. 2): верный код этого аккаунта — подтверждение объединения: книги, пришедшие переездом, становятся видны
     if (this.o.mergeGate) {
@@ -132,6 +137,27 @@ export class SqlAuthStore implements AuthStore {
     }
   }
 
+
+  async logLogin(i: { accountId: string; method: "google"; ipHash: string; at: string }) {
+    // S1г: вход через Google — в журнал доступа (как claim: actor — id аккаунта, без почты; семьи у входа нет)
+    await tagged("access_log", () =>
+      this.db
+        .insertInto("access_log")
+        .values({ at: i.at, actor_kind: "family", actor_id: i.accountId, family_id: null, action: `login_${i.method}`, ip_hash: i.ipHash })
+        .execute(),
+    );
+  }
+
+  async googleSubject(accountId: string) {
+    const row = await tagged("accounts", () =>
+      this.db.selectFrom("accounts").select("google_sub_hmac").where("id", "=", accountId).where("deleted_at", "is", null).executeTakeFirst(),
+    );
+    return row?.google_sub_hmac ?? null;
+  }
+
+  async setGoogleSubject(accountId: string, subHmac: string | null) {
+    await tagged("accounts", () => this.db.updateTable("accounts").set({ google_sub_hmac: subHmac }).where("id", "=", accountId).execute());
+  }
 
   async setEmailBounced(emailHmac: string, at: string | null) {
     await tagged("accounts", () => {
@@ -255,7 +281,7 @@ export class SqlAuthStore implements AuthStore {
         if (Number(used.numUpdatedRows) !== 1) return "gone" as const;
         const acc = await tx
           .updateTable("accounts")
-          .set({ email_hmac: o.newHmac, email_enc: o.newEnc, email_bounced_at: null })
+          .set({ email_hmac: o.newHmac, email_enc: o.newEnc, email_bounced_at: null, google_sub_hmac: null }) // Т14: новый ящик — Google заново
           .where("id", "=", o.accountId)
           .where("deleted_at", "is", null)
           .executeTakeFirst();

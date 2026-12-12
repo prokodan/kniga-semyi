@@ -81,6 +81,11 @@ export interface ChapterSource {
   entities: Pick<FamilyEntity, "kind" | "name_ru" | "description">[];
   /** Год рождения рассказчика из анкеты (storytellers.birth_year) — граница «до рождения» в «Корнях» (#525); нет — год рассказа о рождении */
   birthYear?: number | null;
+  /**
+   * Чат Q1 (флаг assembler_q1, #1083 #1085): правки главы кодом — повтор соседнего абзаца, ответ на следующий вопрос своим
+   * абзацем, короткие ответы одним абзацем (lib/book/assemble/q1.ts). Нет поля — сборка и хэш источников прежние.
+   */
+  q1?: boolean;
 }
 
 export const chapterTitle = (block: LifeBlock) => BLOCKS.find((b) => b.id === block)?.ru ?? block;
@@ -588,6 +593,8 @@ export function sourceHash(src: ChapterSource): string {
     stableStringify({
       v: ASSEMBLE_VERSION,
       ...(hasShortList(src) ? { lists: "phrase" } : {}),
+      // Q1: с флагом глава пересобирается (правки кодом другие); без флага хэш прежний
+      ...(src.q1 ? { q1: 1 } : {}),
       block: src.block,
       gender: src.gender,
       name: src.storytellerName,

@@ -4,6 +4,7 @@ import { env, isSupabaseConfigured, usageEnv } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { fireLibraryBatch, getLibraryJob, jobView, runLibraryBatch } from "@/lib/voice/library-job";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -65,6 +66,7 @@ export async function POST(req: Request) {
     return json({ ok: true, env: usageEnv(), mode: getAiMode(), more: r.more, busy: r.busy, backoff_ms: r.backoffMs, batch: r.batch, job: await jobView(j), ms: Date.now() - started });
   } catch (e) {
     console.error("[voice-library]", (e as Error).message);
+    reportServerError(e, "voice-library", { route: "/api/voice/library" });
     return json({ error: "internal", message: (e as Error).message.slice(0, 200) }, 500);
   }
 }

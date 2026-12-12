@@ -13,6 +13,8 @@
 | `factory.ts`, `index.ts` | выбор: нет / негодный DSN → заглушка; иначе адаптер |
 | `client.ts`, `app/_ui/ClientErrorReporter.tsx` | браузер: `window.onerror`, `unhandledrejection`, границы `error.tsx` / `global-error.tsx` |
 | `app/api/observability/client/route.ts` | приём отчётов браузера и пересылка в Sentry |
+| `server.ts`, `/instrumentation.ts` | (Т12, #1132) серверные ошибки: `onRequestError` и `reportServerError` в `catch` ручек `app/api/**` — тот же `scrub` |
+| `app/_ui/ClientFamily.tsx` | (Т12, #1131) страницы записи, главы, раздела и книги сообщают отчётчику браузера 8 знаков id семьи |
 
 Путь ошибки браузера: страница → `scrub` (обезличить) → `POST /api/observability/client` → `normalizeReport` (обезличить **заново**,
 браузеру не верим) → Sentry. Браузер **не** ходит в Sentry напрямую: DSN остаётся на сервере, Sentry не видит IP и User-Agent посетителей.
@@ -48,9 +50,16 @@
 3. Проверка: в Sentry → Issues после первой ошибки; событие должно содержать только поля из таблицы выше. Если в нём есть хоть один токен,
    имя или текст — немедленно убрать `SENTRY_DSN` и написать в issue.
 
+## Серверные ошибки (Т12, #1132)
+
+- `instrumentation.ts` → `onRequestError`: необработанные ошибки страниц, ручек и действий. Из запроса берётся только путь (маршрут — узор Next
+  `/record/[token]`, иначе путь запроса → `routePattern` превращает токен в `:token`); заголовки, cookie, query и тело **не передаются** — параметров для них нет.
+- `reportServerError(e, "<ручка>", { route?, familyId? })` — рядом с `console.error` в `catch` ручек (`app/api/**`); ярлык в событии — `server:<ручка>`.
+- Тот же фильтр (`scrub.ts`), что у браузера: класс ошибки, текст ≤ 160 знаков только ASCII без ссылок, почт, токенов, id и кавычек с данными, кадры стека, узор пути,
+  8 знаков id семьи. Защита квоты: одна и та же ошибка — не чаще раза в минуту, ≤ 30 отчётов в минуту на процесс. Не бросает; без `SENTRY_DSN` — пустые вызовы.
+- Проверки: `lib/observability/server.test.ts` (токены, почты, тексты рассказов и полный uuid не доходят до конверта Sentry).
+
 ## Не сделано (отдельные задачи)
 
-- id семьи в браузерных отчётах: страницы семьи должны вызвать `setClientFamily(<uuid>)` (в отчёт уйдут 8 знаков); `Referrer-Policy: no-referrer`
-  на маршрутах с токеном не даёт вывести семью из заголовка. Затрагивает зоны Z1 / Z3 — отдельный PR.
-- Серверные ошибки (`onRequestError` в `instrumentation.ts`, `captureError` в ручках) — порт готов, подключения нет.
-- Карты исходников.
+- Карты исходников: нужен `SENTRY_AUTH_TOKEN` на сборке (секрет заводит Данил) — отдельная задача.
+- Действия `use server` вне `app/api/**` ловит `onRequestError` (routeType `action`); ручные `reportServerError` там не расставлены.

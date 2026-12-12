@@ -10,6 +10,7 @@ import { parseOtkResult, PAIRWISE_AXES, PAIRWISE_AXIS_RU, type OtkPersonaResult 
 import { ACTION_RU, BOOK_VERSION_RU, LEVEL_RU, METHOD_RU, OTK_THRESHOLDS, PERSONA_SET_RU, type PersonaSetId } from "@/lib/otk/spec";
 import { FALLBACK_CALIBRATION, VERDICT_ICON, VERDICT_RU, type Calibration, type Verdict } from "@/lib/otk/stats";
 import { polishMarkdown } from "./polish";
+import { q1Markdown } from "./q1";
 
 export interface QualityReportOptions {
   /** Калибровка шума судьи (eval/otk/calibration.json); нет — запасной допуск, в отчёте пометка «не откалибровано» */
@@ -94,6 +95,10 @@ function slide(p: Passport, all?: Passport): QualityReport["slide"] {
     { label: "Голос рассказчика", value: p.voice ? pct(p.voice.share) : "—" },
     { label: "Фактов потеряно при сборке", value: String(p.lostInAssembly.length) },
     { label: "Выдуманных фактов в связках", value: p.book ? String(p.book.links.violations.length) : "—" },
+    // Q3 (#1162): «связка повторяет начало главы / голос ведущего» — разделы, без текстов; «—» — прогон до Q3
+    { label: "Связок: повтор начала главы · голос ведущего", value: p.book?.links.echo ? `${p.book.links.echo.length} · ${p.book.links.host?.length ?? 0}` : "—" },
+    // Q4 (#1174): «согласование в связке» («я … растёт») — разделы и вид ошибки, без текстов; «—» — прогон до Q4
+    { label: "Связок не согласовано (лицо · число · род)", value: p.book?.links.agree ? `${p.book.links.agree.length}${p.book.links.agree.length ? ` (${p.book.links.agree.slice(0, 3).join("; ")})` : ""}` : "—" },
     ...langTiles,
   ];
 }
@@ -153,6 +158,9 @@ function markdownOf(verdict: Verdict, gs: GateStatus, gate: SetReport, reports: 
   // чат D (#850): литературная запись — только когда она была в прогоне (иначе комментарий как раньше)
   const polish = polishMarkdown(results);
   if (polish) L.push(polish);
+  // чат Q1 (#1083 #1084 #1085): повторы соседнего абзаца, «лесенка» коротких абзацев, раздел по субъекту
+  const q1 = q1Markdown(results);
+  if (q1) L.push(q1);
   const live = results.reduce((n, r) => n + r.calls.live, 0);
   const cached = results.reduce((n, r) => n + r.calls.cached, 0);
   const usd = results.map((r) => r.calls.usd).filter((x): x is number => x !== null);
@@ -224,7 +232,7 @@ function htmlOf(verdict: Verdict, gs: GateStatus, gate: SetReport, reports: read
     { n: p.voice ? pct(p.voice.share) : "—", l: `голос рассказчика (порог ${pct(OTK_THRESHOLDS.voiceMin)})` },
     { n: String(p.lostInAssembly.length), l: "потеряно при сборке" },
     { n: `${p.names.flagged}`, l: `абзацев-перечней имён из ${p.names.paragraphs}` },
-    { n: p.book ? `${p.book.links.made} / ${p.book.links.total}` : "—", l: `связок между главами · с новыми фактами ${p.book?.links.violations.length ?? "—"}` },
+    { n: p.book ? `${p.book.links.made} / ${p.book.links.total}` : "—", l: `связок между главами · с новыми фактами ${p.book?.links.violations.length ?? "—"}${p.book?.links.echo ? ` · повтор начала главы ${p.book.links.echo.length} · голос ведущего ${p.book.links.host?.length ?? 0}` : ""}${p.book?.links.agree ? ` · не согласовано ${p.book.links.agree.length}` : ""}` },
     { n: p.book?.readable ? f2(p.book.readable.avg) : "—", l: "читается как книга, 1–5 (диагностика)" },
     { n: p.rubric ? f2(p.rubric.avg) : "—", l: "связность глав, 1–5 (диагностика)" },
   ];

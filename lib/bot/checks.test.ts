@@ -192,3 +192,47 @@ describe("#1048: dead у book.pdf и family.export", () => {
     expect(planAlerts(onlyExport, p.next, new Date(NOW.getTime() + 60_000)).resolved.map((x) => x.key)).toEqual(["jobs_dead:book.pdf"]);
   });
 });
+
+describe("#1128: недосланные записи глобального индекса", () => {
+  const health = (index_retry: unknown) => ({ ok: true, http: 200, json: { status: "ok", regions: { index_retry } } });
+  const keys = (r: unknown) => evaluateAlerts(input({ health: health(r) })).map((x) => x.key);
+
+  it("очередь пуста, нет поля или данных — молчим", () => {
+    expect(keys({ pending: 0, oldest_min: null, dead_day: 0 })).toEqual([]);
+    expect(keys(null)).toEqual([]);
+    expect(evaluateAlerts(input({ health: { ok: true, http: 200, json: { status: "ok" } } }))).toEqual([]);
+    expect(evaluateAlerts(input({ health: null }))).toEqual([]);
+  });
+
+  it("недослано, но меньше часа — ещё не тревога; час и больше — тревога", () => {
+    expect(keys({ pending: 3, oldest_min: ALERTS.indexRetryMin - 1, dead_day: 0 })).toEqual([]);
+    const a = evaluateAlerts(input({ health: health({ pending: 3, oldest_min: ALERTS.indexRetryMin, dead_day: 0 }) }));
+    expect(a.map((x) => x.key)).toEqual(["index_retry"]);
+    expect(a[0]!.critical).toBe(false);
+    expect(a[0]!.text).toContain("<b>3</b>");
+  });
+
+  it("досылка сдалась (dead за сутки) — критичная тревога сразу, не дожидаясь часа", () => {
+    const a = evaluateAlerts(input({ health: health({ pending: 0, oldest_min: null, dead_day: 2 }) }));
+    expect(a.map((x) => [x.key, x.critical])).toEqual([["index_retry_dead", true]]);
+    expect(keys({ pending: 1, oldest_min: 200, dead_day: 1 })).toEqual(["index_retry_dead", "index_retry"]);
+  });
+
+  it("в тексте только числа: ни семей, ни HMAC, ни регионов", () => {
+    const a = evaluateAlerts(input({ health: health({ pending: 1, oldest_min: 75, dead_day: 1, family: "abc", hmac: "ff".repeat(32) }) }));
+    for (const x of a) expect(x.text).not.toMatch(/abc|ffff/);
+  });
+
+  it("мусор вместо чисел не ломает проверку", () => {
+    expect(keys({ pending: "x", oldest_min: "y", dead_day: null })).toEqual([]);
+    expect(keys("плохо")).toEqual([]);
+  });
+
+  it("«прошло», когда очередь опустела", () => {
+    const on = evaluateAlerts(input({ health: health({ pending: 2, oldest_min: 80, dead_day: 0 }) }));
+    const p = planAlerts(on, {}, NOW);
+    expect(p.fire.map((x) => x.key)).toEqual(["index_retry"]);
+    const off = evaluateAlerts(input({ health: health({ pending: 0, oldest_min: null, dead_day: 0 }) }));
+    expect(planAlerts(off, p.next, new Date(NOW.getTime() + 60_000)).resolved.map((x) => x.key)).toEqual(["index_retry"]);
+  });
+});

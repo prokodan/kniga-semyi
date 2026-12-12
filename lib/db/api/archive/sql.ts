@@ -2,7 +2,7 @@ import "server-only";
 // А3б: витрины «Архив» на Kysely. Тот же контракт, что SupabaseArchiveSource (api.test.ts). Колонки — явные списки;
 // stories.duration_sec — numeric (строка) → Number (§3). Тексты глав (story_texts) читает вызывающий через lib/book (область № 5).
 import type { DbOrTx } from "../../sql/core";
-import type { ArchiveSource, CenterBookRow, CenterFamilyRow, CenterStoryRow, CenterStorytellerRow, ShowFamilyRow, ShowStorytellerRow, ShowStoryRow } from "./core";
+import type { ArchiveSource, CenterBookRow, Show2FamilyRow, CenterFamilyRow, CenterStoryRow, CenterStorytellerRow, ShowFamilyRow, ShowStorytellerRow, ShowStoryRow } from "./core";
 
 async function step<T>(what: string, run: () => Promise<T>): Promise<T> {
   try {
@@ -26,6 +26,24 @@ export class SqlArchiveSource implements ArchiveSource {
         .execute(),
     );
     return rows as ShowFamilyRow[];
+  }
+
+  async show2Families(demoIds: readonly string[]) {
+    const demo = [...demoIds];
+    const rows = await step("показ 2.0", () =>
+      this.db
+        .selectFrom("families")
+        .select(["id", "name", "is_demo", "created_at", "source", "archive_consent"])
+        .where((eb) =>
+          eb.or([
+            eb.and([eb("source", "=", "kiosk"), eb("archive_consent", "=", true)]),
+            ...(demo.length ? [eb.and([eb("is_demo", "=", true), eb("id", "in", demo)])] : []),
+          ]),
+        )
+        .limit(500)
+        .execute(),
+    );
+    return rows as Show2FamilyRow[];
   }
 
   async showContent(ids: string[]) {

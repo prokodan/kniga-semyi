@@ -8,20 +8,35 @@ import { pingDb } from "@/lib/db/ping";
 import { sqlHealth, type SqlHealth } from "@/lib/db/sql/health";
 import { tokenHealth, type TokenHealth } from "@/lib/db/tokens";
 import { env, getAiMode, isAiUsageSinkEnabled } from "@/lib/env";
-import { flagsOn } from "@/lib/flags";
+import { FLAGS, flagsOn } from "@/lib/flags";
+import { launchReadiness } from "@/lib/launch";
 import { mailDriver, mailMode } from "@/lib/mail";
 import { pseudoSalt } from "@/lib/privacy/pseudo";
 import * as hosting from "@/lib/hosting";
+import { indexRetryStats } from "@/lib/db/region-index";
 import { regionsHealth } from "@/lib/regions/server";
 import { filesEncState } from "@/lib/db/storage";
+import { keystoreIsolation, type KeystoreIsolation } from "@/lib/db/keys/isolation";
 
 import { isStageMode } from "@/lib/stage";
 import { jsonResponse } from "@/lib/http/json";
 
-/** А4-1: on — новые файлы шифруются; read_only — ключи заданы, флаг выключен (шифртекст читается); off — не настроено. */
-function filesEncHealth() {
+/**
+ * А4-1: on — новые файлы шифруются; read_only — ключи заданы, флаг выключен (шифртекст читается); off — не настроено.
+ * А4-3 (#1044): keystore — изолирован ли он полностью (ADR 0002 §2.1: роль со входом, KEYSTORE_DATABASE_URL, роль приложения
+ * без доступа): `isolated: yes | no` и какие шаги сделаны (null — не удалось проверить). Без адресов и имён ролей; кэш 60 с.
+ */
+async function filesEncHealth(fresh: boolean) {
   const st = filesEncState();
-  return { mode: st.configured ? (st.flag ? "on" : "read_only") : "off", flag: st.flag, missing: st.missing };
+  let keystore: KeystoreIsolation | { error: string } | null = null;
+  if (st.configured) {
+    try {
+      keystore = await keystoreIsolation(process.env, { fresh });
+    } catch {
+      keystore = { error: "check_failed" };
+    }
+  }
+  return { mode: st.configured ? (st.flag ? "on" : "read_only") : "off", flag: st.flag, missing: st.missing, keystore };
 }
 
 export const dynamic = "force-dynamic";
@@ -77,6 +92,9 @@ export async function GET(req: Request) {
     sqlState = { error: "fetch_failed" };
   }
 
+  // Т12 (#1128): сколько записей глобального индекса не дослано (задание region_index.write) — только числа; тревога бота — lib/bot/alerts.ts
+  const indexRetry = db && dbStatus === "ok" ? await indexRetryStats() : null;
+
   const ok = dbStatus !== "error";
   // #211: окружение и куда смотрит база — чтобы с телефона отличить прод от превью (staging).
   const vercelEnv = env.vercelEnv();
@@ -124,9 +142,16 @@ export async function GET(req: Request) {
       commit: hosting.commit(),
       region: hosting.region(),
       // А2г: регион данных этой выкладки и реестр (id, статус, окружение задано / нет) — без имён и значений переменных
-      regions: regionsHealth(),
+      regions: { ...regionsHealth(), index_retry: indexRetry },
       // А4-1: шифрование файлов семьи — флаг, настроено ли, имена недостающих переменных (без значений)
-      files_enc: filesEncHealth(),
+      files_enc: await filesEncHealth(new URL(req.url).searchParams.get("deep") === "1"),
+      // Л1 (docs/LAUNCH.md): готовность к запуску на домене — каждому флагу из FLAGS_ON (кроме языков v2+, они у всех)
+      // какие переменные и флаги нужны и заданы ли; только имена и булевы. ready + summary «готов к запуску: да / нет, не хватает: …»
+      launch: launchReadiness({
+        env: process.env,
+        flagsOn: flagsOn().filter((n) => !FLAGS[n].v2plus),
+        mailDriver: mailDriver(),
+      }),
       latency_ms: Date.now() - started,
     },
     { status: ok ? 200 : 503, headers: { "cache-control": "no-store" } },

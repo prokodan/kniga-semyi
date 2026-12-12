@@ -9,6 +9,7 @@ import { applyIndexWrite, checkIndexSignature, INDEX_SIGNATURE_HEADER, INDEX_TIM
 import { dataRegion } from "@/lib/hosting";
 import { jsonResponse } from "@/lib/http/json";
 import { DEFAULT_DATA_REGION, isRegionId } from "@/lib/regions";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,7 @@ export async function POST(req: Request) {
     return json({ ok: true });
   } catch (e) {
     console.error("[regions] запись индекса из региона:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+    reportServerError(e, "regions-index", { route: "/api/regions/index" });
     return json({ error: "internal" }, 500);
   }
 }

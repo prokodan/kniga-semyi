@@ -18,7 +18,8 @@ const bytesOf = async (body: unknown): Promise<Uint8Array> =>
  * Внутренности `_getRequestUrl` / `fetch` / `headers` — как у storage-js: GET объекта с Range, «нет файла» — 400 Object not found.
  */
 export function fakeSupabaseStorage(o: { log?: string[] } = {}): SupabaseClient {
-  const files = new Map<string, { bytes: Uint8Array; type: string; at: string }>(); // «бакет\0путь»
+  const files = new Map<string, { bytes: Uint8Array; type: string; at: string; etag?: string }>(); // «бакет\0путь»
+  let gen = 0; // А4-4 (#1138): eTag в metadata листинга меняется при каждой записи, как у Supabase
   const key = (b: string, p: string) => `${b}\u0000${p}`;
   const from = (b: string) => ({
     _getRequestUrl: (route: string, path: string) => `https://sb.test/storage/v1/${route}/${b}/${path}`,
@@ -36,7 +37,7 @@ export function fakeSupabaseStorage(o: { log?: string[] } = {}): SupabaseClient 
     async upload(path: string, body: unknown, o2?: { contentType?: string; upsert?: boolean }) {
       o.log?.push(`upload:${body instanceof ReadableStream ? "stream" : "bytes"}`);
       if (!o2?.upsert && files.has(key(b, path))) return { data: null, error: { message: "The resource already exists", statusCode: "409" } };
-      files.set(key(b, path), { bytes: await bytesOf(body), type: o2?.contentType ?? "application/octet-stream", at: new Date().toISOString() });
+      files.set(key(b, path), { bytes: await bytesOf(body), type: o2?.contentType ?? "application/octet-stream", at: new Date().toISOString(), etag: `sb${++gen}` });
       return { data: { path }, error: null };
     },
     async download(path: string) {
@@ -57,7 +58,7 @@ export function fakeSupabaseStorage(o: { log?: string[] } = {}): SupabaseClient 
         const rest = p.slice(prefix.length);
         const i = rest.indexOf("/");
         if (i >= 0) seen.set(`d${rest.slice(0, i)}`, { name: rest.slice(0, i), id: null, updated_at: null, metadata: null });
-        else if (rest && (!o?.search || rest.includes(o.search))) seen.set(`f${rest}`, { name: rest, id: `id-${p}`, updated_at: f.at, created_at: f.at, metadata: { size: f.bytes.length, mimetype: f.type } });
+        else if (rest && (!o?.search || rest.includes(o.search))) seen.set(`f${rest}`, { name: rest, id: `id-${p}`, updated_at: f.at, created_at: f.at, metadata: { size: f.bytes.length, mimetype: f.type, ...(f.etag ? { eTag: f.etag } : {}) } });
       }
       const all = [...seen.values()].sort((x, y) => (String(x.name) < String(y.name) ? -1 : 1));
       return { data: all.slice(o?.offset ?? 0, (o?.offset ?? 0) + (o?.limit ?? 100)), error: null };
@@ -109,7 +110,13 @@ const body = (req: IncomingMessage) =>
 export async function startS3Stub(
   o: { minPartBytes?: number } = {},
 ): Promise<{ endpoint: string; close: () => Promise<void>; requests: string[]; objects: Map<string, { bytes: Buffer; type: string }> }> {
-  const objects = new Map<string, { bytes: Buffer; type: string; cache?: string; at: Date }>(); // «бакет/ключ»
+  const objects = new Map<string, { bytes: Buffer; type: string; cache?: string; at: Date; etag?: string }>(); // «бакет/ключ»
+  let gen = 0; // А4-4 (#1138): etag меняется при каждой записи; If-Match у PutObject / CompleteMultipartUpload — 412, если не совпал
+  const etagOf = (k: string) => `"${objects.get(k)?.etag ?? "x"}"`;
+  const ifMatchFails = (req: import("node:http").IncomingMessage, k: string) => {
+    const want = req.headers["if-match"];
+    return typeof want === "string" && (!objects.has(k) || etagOf(k) !== want);
+  };
   const uploads = new Map<string, { type: string; parts: Map<number, Buffer> }>(); // multipart: UploadId → части
   const requests: string[] = [];
   const xml = (res: import("node:http").ServerResponse, status: number, text: string) => {
@@ -157,7 +164,8 @@ export async function startS3Stub(
       if (o.minPartBytes && nums.slice(0, -1).some((n) => (up.parts.get(n)?.length ?? 0) < o.minPartBytes!)) {
         return xml(res, 400, "<Error><Code>EntityTooSmall</Code><Message>Your proposed upload is smaller than the minimum allowed size</Message></Error>");
       }
-      objects.set(`${bucket}/${key}`, { bytes: Buffer.concat(nums.map((n) => up.parts.get(n)!)), type: up.type, at: new Date() });
+      if (ifMatchFails(req, `${bucket}/${key}`)) return xml(res, 412, "<Error><Code>PreconditionFailed</Code><Message>At least one of the pre-conditions you specified did not hold</Message></Error>");
+      objects.set(`${bucket}/${key}`, { bytes: Buffer.concat(nums.map((n) => up.parts.get(n)!)), type: up.type, at: new Date(), etag: `e${++gen}` });
       uploads.delete(id);
       return xml(res, 200, `<CompleteMultipartUploadResult><Bucket>${bucket}</Bucket><Key>${esc(key)}</Key><ETag>"x"</ETag></CompleteMultipartUploadResult>`);
     }
@@ -195,12 +203,13 @@ export async function startS3Stub(
       if (typeof copy === "string") {
         const src = objects.get(decodeURIComponent(copy).replace(/^\/+/, ""));
         if (!src) return noKey(res);
-        objects.set(`${bucket}/${key}`, { ...src, at: new Date() });
+        objects.set(`${bucket}/${key}`, { ...src, at: new Date(), etag: `e${++gen}` });
         return xml(res, 200, `<CopyObjectResult><ETag>"x"</ETag></CopyObjectResult>`);
       }
       if (req.headers["if-none-match"] === "*" && objects.has(`${bucket}/${key}`)) return xml(res, 412, "<Error><Code>PreconditionFailed</Code><Message>exists</Message></Error>");
-      objects.set(`${bucket}/${key}`, { bytes: data, type: String(req.headers["content-type"] ?? "application/octet-stream"), cache: req.headers["cache-control"] as string | undefined, at: new Date() });
-      return void res.writeHead(200, { etag: '"x"' }).end();
+      if (ifMatchFails(req, `${bucket}/${key}`)) return xml(res, 412, "<Error><Code>PreconditionFailed</Code><Message>At least one of the pre-conditions you specified did not hold</Message></Error>");
+      objects.set(`${bucket}/${key}`, { bytes: data, type: String(req.headers["content-type"] ?? "application/octet-stream"), cache: req.headers["cache-control"] as string | undefined, at: new Date(), etag: `e${++gen}` });
+      return void res.writeHead(200, { etag: etagOf(`${bucket}/${key}`) }).end();
     }
     if ((req.method === "GET" || req.method === "HEAD") && key) {
       const o = objects.get(`${bucket}/${key}`);
@@ -208,7 +217,7 @@ export async function startS3Stub(
       const m = /^bytes=(\d+)-(\d+)$/.exec(String(req.headers.range ?? ""));
       const part = m ? o.bytes.subarray(Number(m[1]), Number(m[2]) + 1) : o.bytes;
       const disp = url.searchParams.get("response-content-disposition");
-      res.writeHead(m ? 206 : 200, { "content-type": o.type, "content-length": part.length, etag: '"x"', "last-modified": o.at.toUTCString(), ...(disp ? { "content-disposition": disp } : {}) });
+      res.writeHead(m ? 206 : 200, { "content-type": o.type, "content-length": part.length, etag: etagOf(`${bucket}/${key}`), "last-modified": o.at.toUTCString(), ...(disp ? { "content-disposition": disp } : {}) });
       return void res.end(req.method === "HEAD" ? undefined : part);
     }
     xml(res, 400, "<Error><Code>InvalidRequest</Code></Error>");

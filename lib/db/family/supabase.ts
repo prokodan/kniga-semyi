@@ -183,6 +183,21 @@ export async function supabaseAppendAccessLog(db: SupabaseClient, row: Record<st
   }
 }
 
+/** Т12 (А5-2, шум журнала): есть ли строка `read` этого сотрудника по этой семье и разделу с момента since. */
+export async function supabaseRecentRead(db: SupabaseClient, k: { actor_id: string; family_id: string; resource: string }, since: string): Promise<boolean> {
+  const { data, error } = await db
+    .from("access_log")
+    .select("id")
+    .eq("family_id", k.family_id)
+    .gte("at", since)
+    .eq("action", "read")
+    .eq("actor_id", k.actor_id)
+    .eq("resource", k.resource)
+    .limit(1);
+  if (error) throw new Error("access_log");
+  return (data ?? []).length > 0;
+}
+
 /** А5-2 (#1120): действие и семья строк журнала с момента since (для суточной сводки бота; без ролей, причин и сотрудников). */
 export async function supabaseAccessRowsSince(db: SupabaseClient, since: string, limit: number): Promise<{ action: string; family_id: string | null }[]> {
   const { data, error } = await db.from("access_log").select("action, family_id").gte("at", since).order("at", { ascending: false }).limit(limit);

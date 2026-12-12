@@ -13,8 +13,9 @@ import { dropUnclear } from "@/lib/pipeline/asr";
 import { dropQuestionEcho, keepKinship, timeInWords } from "@/lib/pipeline/edit-v2";
 import { exactYearsRu, yearsAsSaid } from "@/lib/pipeline/years";
 import { ANCESTOR_CHAIN, chainLadder, isLadderBlock, isShortList, joinShortList, ladderStep, listLadder } from "./ladder";
+import { dropAdjacent, mergeShort, SHORT_STORY_WORDS, splitGlued } from "./q1";
 import { fold, hasAlias, nameFinder, namesMetric, splitParagraphs, splitSentences, tokens, voiceMetric, type VoiceMetric } from "./metrics";
-import { HOME_WORDS, WEAK_STEMS, familyVocabulary, familyWordsIn, homeNamings, isKinWord, looseNames, orderStories, peopleOf, personFinder, shortIds, spineItemOf, type ChapterSource, type SourceStory } from "./source";
+import { HOME_WORDS, WEAK_STEMS, familyVocabulary, storyYear, familyWordsIn, homeNamings, isKinWord, looseNames, orderStories, peopleOf, personFinder, shortIds, spineItemOf, type ChapterSource, type SourceStory } from "./source";
 
 export { ladderStep };
 
@@ -668,6 +669,13 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
   if (years) fixed.push(`год записан как в историях (словами): ${years}`);
   if (ladderWords) fixed.push(`слова порядка убраны из лесенки («потом», «дальше»): ${ladderWords}`);
 
+  // Q1 (#1083, флаг assembler_q1): ответ на следующий вопрос, приклеенный моделью к хвосту прошлого рассказа, — своим абзацем
+  if (src.q1) {
+    const g = splitGlued(paragraphs, ordered.map((s) => ({ id: s.id, text: s.text })));
+    paragraphs = g.paragraphs;
+    if (g.split) fixed.push(`ответ на следующий вопрос отделён от прошлого рассказа абзацем: ${g.split}`);
+  }
+
   // 3а. находка Данила 04.12: короткий перечень родных, разложенный столбиком (рассказ хранит его строками с правки
   // #616, или так вернула модель), — снова фразой: «Нас четверо: Валя, старшая, я, Коля, Люба.» Столбик — только для
   // длинного перечня имён (LIST_LADDER_PEOPLE) и для цепочки предков (её joinShortList не трогает).
@@ -785,6 +793,32 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">): Composed
   const namings = shortenRepeatedNamings(paragraphs, homeNamings(src));
   paragraphs = namings.paragraphs;
   if (namings.shortened) fixed.push(`повтор полного называния («әже Бибігүл» → «әже»): ${namings.shortened}`);
+
+  // Q1 (#1083 #1085, флаг assembler_q1): повтор соседнего абзаца выпадает; короткие ответы подряд — одним абзацем
+  if (src.q1) {
+    const d = dropAdjacent(paragraphs, leansOnPrevious);
+    paragraphs = d.paragraphs;
+    if (d.dropped.length) fixed.push(`повтор соседнего абзаца убран: ${d.dropped.map((x) => `«${x}»`).join(", ")}`.slice(0, 300));
+    const long = wordCount(paragraphs.map((p) => p.text).join(" ")) > CAPTION_MIN_WORDS;
+    const itemOf = (p: ChapterParagraph) => spineItemOf(byId.get(p.stories[0] ?? "")?.questionId ?? null, src.block)?.id ?? null;
+    const shortStory = (id: string) => wordCount(byId.get(id)?.text ?? "") < SHORT_STORY_WORDS;
+    // одна тема: не «Трудные времена» (там каждый пункт — своё время: война, 1937, девяностые) и не разные годы — у разных
+    // времён граница рассказов остаётся (eval Q1: судья предпочёл рассказы, где сведены декабрь 1986-го и девяностые)
+    const yearOf = (p: ChapterParagraph) => p.stories.map((id) => byId.get(id)).map((s) => (s ? storyYear(s) : null)).find((y) => y !== null) ?? null;
+    const oneTime = (x: ChapterParagraph, y: ChapterParagraph) => {
+      const [a, b] = [yearOf(x), yearOf(y)];
+      return a === null || b === null || a === b;
+    };
+    const m = mergeShort(paragraphs, (p) => p.stories.every(shortStory), (x, y) => src.block !== "hardship" && oneTime(x, y) && (!long || itemOf(x) === itemOf(y)));
+    paragraphs = m.paragraphs;
+    if (m.merged) fixed.push(`короткие ответы сведены в один абзац: ${m.merged}`);
+    // сведённые ответы стали соседями — повтор между ними проверяем ещё раз
+    if (m.merged) {
+      const again = dropAdjacent(paragraphs, leansOnPrevious);
+      paragraphs = again.paragraphs;
+      if (again.dropped.length) fixed.push(`повтор в сведённых коротких ответах убран: ${again.dropped.map((x) => `«${x}»`).join(", ")}`.slice(0, 300));
+    }
+  }
 
   // 4. «Перечень имён»: абзац с ≥ 3 новыми людьми делим по предложениям
   const ancestors = (p: ChapterParagraph) => /жеті ата|жети ата|колен/i.test(spineItemOf(byId.get(p.stories[0] ?? "")?.questionId ?? null, src.block)?.title ?? "");

@@ -1,11 +1,18 @@
 import type { NextConfig } from "next";
+import { canonicalHostRedirects } from "./lib/hosting";
 import { securityHeaders } from "./lib/security-headers";
+
+/** А4-4: бинарник ffmpeg-static (необязательная зависимость: не скачался — копии для iPhone не делаются, остальное работает). */
+const FFMPEG = "./node_modules/ffmpeg-static/ffmpeg";
 
 const nextConfig: NextConfig = {
   // А2а (ADR 0001 §2.5): один и тот же код — на Vercel и в контейнере. Контейнер собирается из .next/standalone (Dockerfile).
   // На Vercel (там задана VERCEL) вывод не меняем: сборку и упаковку функций ведёт сам Vercel.
   ...(process.env.VERCEL ? {} : { output: "standalone" as const }),
   headers: securityHeaders,
+  // Л1: страницы с *.vercel.app → домен (APP_ORIGIN), только Production и только если APP_ORIGIN задан; /api/* не трогаем.
+  // Читается при сборке — смена APP_ORIGIN вступает в силу после Redeploy (docs/LAUNCH.md).
+  redirects: async () => canonicalHostRedirects(process.env),
   // Промпты читаются с диска в серверных функциях — включаем их в бандл Vercel.
   outputFileTracingIncludes: {
     // #577: документы content/legal/*.md (политика и согласие) читаются с диска — страницы /legal/* и запись согласия.
@@ -16,6 +23,13 @@ const nextConfig: NextConfig = {
     "/api/books/**": ["./public/fonts/**/*"],
     // #466: шрифты сказок (public/fonts/tale) и NotoSerifKR.syllables.txt — PDF сказки
     "/api/extras/tale/pdf": ["./public/fonts/**/*"],
+    // А4-4 (#1043): ffmpeg (пакет ffmpeg-static, ≈ 76 МБ) — копия зашифрованной записи для iPhone < 17 в функции: задание
+    // audio.compat (тик); без очереди и для старых записей — /api/ops/audio-compat (её зовёт загрузка записи и workflow).
+    // Только в этих двух функциях (≈ +76 МБ к каждой; предел функции Vercel — 250 МБ); путь в функции —
+    // node_modules/ffmpeg-static/ffmpeg (lib/media/ffmpeg.ts).
+    // Ключ сверяется как подстрока маршрута — у этих двух других маршрутов с таким началом нет.
+    "/api/cron/tick": [FFMPEG],
+    "/api/ops/audio-compat": [FFMPEG],
   },
 };
 

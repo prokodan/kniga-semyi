@@ -85,6 +85,11 @@ export const SQL_AREAS = {
    * сама функция закрыта флагом staff_v1.
    */
   staff: { prod: true, chat: "А5-1" },
+  /**
+   * Л3 (12.12): книги по приглашению центра (org_families) и «Сообщить о проблеме» (feedback) — lib/db/community. Без ПД
+   * (в feedback вместо семьи — 8 знаков id книги). Новая область без прежнего пути — сразу prod: true; закрыта флагом accounts_v1.
+   */
+  community: { prod: true, chat: "Л3" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

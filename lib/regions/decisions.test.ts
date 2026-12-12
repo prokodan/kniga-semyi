@@ -356,7 +356,8 @@ describe("#1095 п. 3: claim и reauth для аккаунта другого р
     expect(await count(pgKz, "public.auth_codes where email_hmac = $1 and purpose = 'claim' and family_id is null", [eh])).toBe(1);
     const ok = await request(() => verifyPOST(post("/api/auth/verify", { email, code: sent.devCode })));
     const body = (await ok.json()) as { redirect?: string; claim?: string };
-    expect(body.redirect?.startsWith(`${KZ_HOST}/login/continue#`)).toBe(true);
+    // Т14 (#1172): причина едет и на хост региона — /login/continue?claim=other_region → «Мои книги» с объяснением
+    expect(body.redirect?.startsWith(`${KZ_HOST}/login/continue?claim=other_region#`)).toBe(true);
     expect(body.claim).toBe("other_region");
     expect(await count(pgEu, "public.family_members where family_id = $1", [family.id])).toBe(0);
     expect(await count(pgKz, "public.family_members")).toBe(0);

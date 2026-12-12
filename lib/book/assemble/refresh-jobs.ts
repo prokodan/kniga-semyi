@@ -113,6 +113,11 @@ export function chapterJobs(): JobDef[] {
               await markDirty(db, res.also, "link").catch(() => undefined);
               then.push(refreshSpec(res.also));
             }
+            // #1151 (флаг assembler_q1): раздел-получатель переноса — отметка и заход сразу, а не по таймеру (5–10 мин)
+            for (const w of res.wake ?? []) {
+              await markDirty(db, w, "ready").catch(() => undefined);
+              then.push(refreshSpec(w));
+            }
             return res;
           },
         });

@@ -1,0 +1,103 @@
+// S1г (флаг accounts_v1): «Войти через Google» видна только при заданных GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET.
+// Идёт в проектах saas (основной сайт: GOOGLE_* заданы — E2E_GOOGLE_ENV) и saas-supabase-js (второй сайт: GOOGLE_* нет).
+// До настоящего Google не ходим: адрес Google берём из Location ответа ручки старта; подпись id_token, JWKS, просрочка, чужой aud,
+// email_verified=false — в lib/auth/google.test.ts, вход тем же аккаунтом — в контракте порта (lib/auth/testing/contract.ts).
+import { expect, test } from "@playwright/test";
+import { E2E_GOOGLE_ENV } from "./env";
+
+const withGoogle = () => test.info().project.name === "saas";
+
+test("S1г: кнопка Google на /login и /start — только при заданных GOOGLE_*", async ({ page }) => {
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Вход" })).toBeVisible();
+  await expect(page.getByTestId("auth-email")).toBeVisible(); // вход кодом на почту есть всегда
+  await page.goto("/start");
+  await expect(page.getByTestId("start-email")).toBeVisible();
+  if (withGoogle()) {
+    await page.goto("/login");
+    const btn = page.getByTestId("auth-google");
+    await expect(btn).toBeVisible();
+    // Т14 (#1169): по правилам бренда — «Войти через Google», белая заливка, обводка #747775, текст #1F1F1F, ≥ 48 px
+    await expect(btn).toHaveText("Войти через Google");
+    await expect(btn).toHaveCSS("background-color", "rgb(255, 255, 255)");
+    await expect(btn).toHaveCSS("border-top-color", "rgb(116, 119, 117)");
+    await expect(btn).toHaveCSS("color", "rgb(31, 31, 31)");
+    expect((await btn.boundingBox())!.height).toBeGreaterThanOrEqual(48);
+    // Т14 (#1171): «подтвердите почту» без cookie подтверждения (устарела, открыли заново) — «попробуйте ещё раз», не форма кода
+    await page.goto("/login?google=confirm");
+    await expect(page.getByTestId("auth-google-note")).toContainText("Попробуйте ещё раз");
+    await expect(page.getByTestId("auth-email")).toBeVisible();
+    await page.goto("/start");
+    await expect(page.getByTestId("start-google")).toBeVisible();
+  } else {
+    await page.goto("/login");
+    await expect(page.getByTestId("auth-google")).toHaveCount(0);
+    await page.goto("/start");
+    await expect(page.getByTestId("start-google")).toHaveCount(0);
+  }
+});
+
+/**
+ * Нажатие кнопки = POST формы на /api/auth/google/start. Ответ — 303 на accounts.google.com; переход на Google page.route не
+ * перехватывает (обработчик видит только первый адрес цепочки редиректов), поэтому форму отправляем запросом страницы
+ * (cookie общие с браузером) без следования редиректу и смотрим адрес Google в заголовке Location.
+ */
+async function startGoogle(page: import("@playwright/test").Page, origin: string): Promise<URL> {
+  const res = await page.request.post("/api/auth/google/start", {
+    form: { purpose: "login", next: "/account" },
+    headers: { origin },
+    maxRedirects: 0,
+  });
+  expect(res.status()).toBe(303);
+  return new URL(res.headers()["location"]!);
+}
+
+test("S1г: «Войти через Google» → Google (code + PKCE S256, state, nonce, свой redirect_uri); чужой state и отмена — назад на /login", async ({ page, baseURL }) => {
+  test.skip(!withGoogle(), "на сайте без GOOGLE_* кнопки нет — проверено выше");
+  const origin = new URL(baseURL!).origin;
+  await page.goto("/login");
+  // кнопка — обычная форма POST на ручку старта (работает и без JS)
+  const form = page.locator("form", { has: page.getByTestId("auth-google") });
+  await expect(form).toHaveAttribute("action", "/api/auth/google/start");
+  await expect(form).toHaveAttribute("method", "post");
+
+  const google = await startGoogle(page, origin);
+  const q = Object.fromEntries(google.searchParams);
+  expect(google.origin + google.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+  expect(q).toMatchObject({
+    client_id: E2E_GOOGLE_ENV.GOOGLE_CLIENT_ID,
+    redirect_uri: `${origin}/api/auth/google/callback`,
+    response_type: "code",
+    scope: "openid email",
+    code_challenge_method: "S256",
+  });
+  expect(q.state).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(q.nonce).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(q.code_challenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(q).not.toHaveProperty("client_secret");
+
+  // cookie хода входа — HttpOnly, только для ручек /api/auth/google
+  const flow = (await page.context().cookies()).find((c) => c.name === "ks_google");
+  expect(flow?.httpOnly).toBe(true);
+  expect(flow?.path).toBe("/api/auth/google");
+  expect(flow?.sameSite).toBe("Lax");
+
+  // чужой Origin (CSRF) — старт не начинается
+  const csrf = await page.request.post("/api/auth/google/start", { form: { purpose: "login" }, headers: { origin: "https://evil.example" }, maxRedirects: 0 });
+  expect(csrf.status()).toBe(403);
+
+  // чужой state (подложенный адрес возврата) — не входим, cookie хода входа гасится
+  await page.goto(`/api/auth/google/callback?code=e2e-code&state=${"x".repeat(43)}`);
+  await expect(page).toHaveURL(/\/login\?google=expired/);
+  await expect(page.getByTestId("auth-google-note")).toContainText("Попробуйте ещё раз");
+  expect((await page.context().cookies()).find((c) => c.name === "ks_session")).toBeUndefined();
+  // повтор с верным state уже не пройдёт: cookie одноразовая
+  await page.goto(`/api/auth/google/callback?code=e2e-code&state=${q.state}`);
+  await expect(page).toHaveURL(/\/login\?google=expired/);
+
+  // человек нажал «Отмена» на Google
+  const again = await startGoogle(page, origin);
+  await page.goto(`/api/auth/google/callback?error=access_denied&state=${again.searchParams.get("state")}`);
+  await expect(page).toHaveURL(/\/login\?google=cancelled/);
+  await expect(page.getByTestId("auth-google-note")).toContainText("Вход через Google отменён");
+});

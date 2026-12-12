@@ -2,7 +2,7 @@
 // (воркер — процесс того же образа) и каркаса А3в (пул / Kysely): им достаточно отдать сюда query(text, params) —
 // интерфейс совпадает с PGlite и node-postgres. Сейчас на Vercel без прямого подключения работает lib/db/jobs.ts
 // (PostgREST, сравнение-и-замена) — правила те же, тесты сверяют обе реализации (lib/jobs/jobs-sql.test.ts).
-import type { EnqueueRow, Job, JobStats, JobStore } from "./types";
+import type { EnqueueRow, Job, JobStats, JobStore, KindStats } from "./types";
 
 export interface Sql {
   query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<{ rows: T[] }>;
@@ -108,6 +108,18 @@ export function sqlJobStore(db: Sql): JobStore {
       );
       const at = rows[0]?.at;
       return at ? ms(at) : null;
+    },
+    async kindStats(kind, now): Promise<KindStats> {
+      const { rows } = await db.query<{ pending: number | string; oldest: string | Date | null; dead_day: number | string }>(
+        `select count(*) filter (where status in ('queued', 'running')) as pending,
+                min(created_at) filter (where status in ('queued', 'running')) as oldest,
+                count(*) filter (where status = 'dead' and finished_at >= $2) as dead_day
+         from public.jobs where kind = $1`,
+        [kind, iso(now - 24 * 3600_000)],
+      );
+      const r = rows[0];
+      const oldest = r?.oldest ? ms(r.oldest) : null;
+      return { pending: Number(r?.pending ?? 0), oldestPendingMin: oldest === null ? null : Math.max(0, Math.floor((now - oldest) / 60_000)), deadDay: Number(r?.dead_day ?? 0) };
     },
     async stats(now): Promise<JobStats> {
       const day = iso(now - 24 * 3600_000);

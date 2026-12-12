@@ -8,6 +8,7 @@ import { isProbeClip, PROBE_TAKES } from "@/lib/voice/compare";
 import { currentSpec } from "@/lib/voice/synth";
 import { VERTEX_SCHEMAS, vertexEnv, vertexToken, vertexTts, type VertexCall, type VertexSchema } from "@/lib/ai/providers/vertex";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -143,6 +144,7 @@ async function cleanup() {
     return json({ ok: true, env: usageEnv(), mode: "compare-cleanup", removed: rows.length, files: pub.length + priv.length, setting: settingRows });
   } catch (e) {
     console.error("[vertex-probe] compare-cleanup:", (e as Error).message);
+    reportServerError(e, "voice-vertex-probe", { route: "/api/voice/vertex-probe" });
     return json({ ok: false, env: usageEnv(), stage: "compare-cleanup", message: (e as Error).message.slice(0, 300) }, 500);
   }
 }

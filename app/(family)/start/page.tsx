@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { regionsRouting } from "@/lib/db";
 import { hosts, startRegionUrl } from "@/lib/regions/redirect";
-import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
+import { accountsOn, authService, currentAccount, googleOn } from "@/lib/auth/server";
 import { env } from "@/lib/env";
 import { isFamilyRegion, regionFromCountry } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
@@ -12,12 +12,19 @@ import { geoCountry } from "@/lib/hosting";
 import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
 import { paymentsV2 } from "@/lib/payments/server";
 import { startDefaultPacks } from "@/lib/interview/start-choices";
+import { orgByRef } from "@/lib/community/orgs";
+import { OrgInviteNote } from "@/components/community/OrgNote";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
+import { getT } from "@/lib/i18n/server";
+import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { startBackPath } from "./draft";
 import { StartFormV2 } from "./StartFormV2";
 import { CountryStep } from "./CountryStep";
 
-export const metadata: Metadata = { title: "Создать книгу · Книга семьи" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: `${t("start.meta.title")} · ${t("brand")}` };
+}
 
 // Старт семьи: название книги, рассказчик (имя, годы, фото), дата вручения. ≤ 2 минут с телефона.
 // #233: «Кто ваша семья?», язык рассказа, языки книги. #300: «По-казахски» — только с флагом spoken_kk.
@@ -37,6 +44,7 @@ export const metadata: Metadata = { title: "Создать книгу · Кни�
 // почты и аккаунта; страна другого региона с хостом — 307 на /start хоста региона (?country=…&hop=1), форма — уже там.
 export default async function StartPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const q = await searchParams;
+  const { t } = await getT();
   const one = (k: string) => {
     const v = q[k];
     return (Array.isArray(v) ? v[0] : v)?.trim().slice(0, 120) || undefined;
@@ -58,28 +66,32 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const secret = env.teamInviteSecret();
   const invited = isTeamInvite(one("invite"), secret);
   const on = (name: InviteFormFlag) => invited || flag(name);
-  const packParams = [q.pack].flat().filter((v): v is string => typeof v === "string");
+  // Л3 (#1185, флаг accounts_v1): ссылка-приглашение центра ?center=akcc — книга привяжется к центру (POST /api/families → org),
+  // пакет и языки центра отмечены заранее (АКНЦ — корё-сарам: рассказ ru + корё мар, книга RU | KR), страна — страна центра.
+  // Неизвестный код или флаг выключен — обычная /start.
+  const org = flag("accounts_v1") ? orgByRef(one("center")) : null;
+  const packParams = [...[q.pack].flat(), ...(org ? [org.pack] : [])].filter((v): v is string => typeof v === "string");
   const initialPacks = [...new Set(packParams.flatMap((p) => startDefaultPacks(p.trim())))];
   const initialSpoken = one("spoken") ?? null;
   const initialBook = one("langs") ?? null;
   const ko = initialPacks.includes("koryo");
   const from = startBackPath(q);
   const choices = { kkOn: on("lang_kk"), spokenKkOn: on("spoken_kk"), langChangeOn: on("lang_change"), initialPacks, initialSpoken, initialBook };
-  const region = flag("family_region") ? { initial: regionFromCountry(geoCountry(await headers())) } : null;
+  const region = flag("family_region") ? { initial: org ? org.country : regionFromCountry(geoCountry(await headers())) } : null;
   // #1071: шаг 0 — страна до всего остального; другой регион с хостом — туда (до создания аккаунта и книги)
   if (region && regionsRouting() && hosts().size > 0) {
-    const country = one("country")?.toUpperCase();
+    const country = (one("country") ?? org?.country)?.toUpperCase(); // Л3: по ссылке центра страна известна — шаг страны не нужен
     const keep = Object.entries(q).flatMap(([k, v]) => (k === "country" ? [] : [v].flat().filter((x): x is string => typeof x === "string").map((x) => [k, x] as [string, string])));
     if (!isFamilyRegion(country)) {
       return (
         <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
           <header className="flex flex-col gap-2">
-            <p className="text-sm tracking-widest text-muted uppercase">Книга семьи</p>
-            <h1 className="font-serif text-3xl leading-tight">Создадим книгу</h1>
-            <p className="text-ink-soft">Сначала — где живёт тот, чьи рассказы будем записывать. Потом пара строк о нём.</p>
+            <p className="text-sm tracking-widest text-muted uppercase">{t("brand")}</p>
+            <h1 className="font-serif text-3xl leading-tight">{t("start.title")}</h1>
+            <p className="text-ink-soft">{t("start.countryLead")}</p>
           </header>
           <CountryStep initial={region.initial} keep={keep} />
-          <PolicyFooter from={startBackPath(q)} />
+          <PolicyFooter from={startBackPath(q)} label={t("policy.link")} />
         </main>
       );
     }
@@ -91,23 +103,27 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const account = accountsOn() && authService().ok;
   // Ф1: уже вошли — шаг почты не нужен, книга сразу привяжется к аккаунту (POST /api/families)
   const signedIn = account ? Boolean(await currentAccount()) : false;
+  // S1г: «Войти через Google» — только при заданных GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET
+  const google = account && !signedIn && googleOn();
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
       <header className="flex flex-col gap-2">
-        <p className="text-sm tracking-widest text-muted uppercase">{ko ? "Книга семьи · 우리 이야기" : "Книга семьи"}</p>
-        <h1 className="font-serif text-3xl leading-tight">Создадим книгу</h1>
-        <p className="text-ink-soft">
-          Пара строк о том, чьи рассказы будем записывать. Регистрация не нужна — в конце вы получите ссылку для всей семьи.
-        </p>
-        {invited && <p className="text-sm text-muted">По приглашению команды: в книге будут новые возможности.</p>}
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm tracking-widest text-muted uppercase">{ko ? `${t("brand")} · 우리 이야기` : t("brand")}</p>
+          <LocaleSwitcher />
+        </div>
+        <h1 className="font-serif text-3xl leading-tight">{t("start.title")}</h1>
+        <p className="text-ink-soft">{t("start.lead")}</p>
+        {invited && <p className="text-sm text-muted">{t("start.invited")}</p>}
+        {org && <OrgInviteNote org={org} />}
         {second && (
           <p className="rounded-card border border-gold bg-paper-deep px-4 py-3 text-ink-soft">
-            {`Вторая книга в семье — со скидкой ${SECOND_BOOK_PCT} % (после оплаты первой)${v2 ? ": цена посчитается при оплате" : ""}.`}
+            {t(v2 ? "start.secondBookV2" : "start.secondBook", { pct: SECOND_BOOK_PCT })}
           </p>
         )}
       </header>
-      <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} signedIn={signedIn} payer={payer} />
-      <PolicyFooter from={from} />
+      <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} signedIn={signedIn} google={google} payer={payer} org={org?.ref} />
+      <PolicyFooter from={from} label={t("policy.link")} />
     </main>
   );
 }

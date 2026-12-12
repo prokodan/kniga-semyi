@@ -3,8 +3,10 @@
 // на 15 минут. Без server action внутри (они приходят пропсами) — компонент рисуется в тесте-стороже
 // (_ui/FamilyCard.test.ts): фикстура с именем и токеном → в HTML их нет, кроме демо и раскрытых.
 // А1б: «Перевыпустить ссылку» (./ReissueForm) — у любой семьи, включая демо; новая ссылка показывается один раз.
+import { Fragment } from "react";
 import { Badge, fmtUsd, inputCls } from "@/components/admin/ui";
 import { flagValues, FLAG_NAMES, FLAGS, isLabOff } from "@/lib/flags";
+import { formatKzt } from "@/lib/payments/plans";
 import { REASON_CODES, REASON_RU, REVEAL_MINUTES } from "@/lib/privacy/config";
 import { gapsLabel, priceLabel, type AdminFamily, type FamilyPrice } from "../_lib/families";
 import { REFUND_REASONS, REFUND_REASON_RU } from "../_lib/refund";
@@ -101,7 +103,41 @@ function RefundForm({ p, returnTo, refundAction }: { p: FamilyPrice; returnTo: s
           ))}
         </select>
         <button type="submit" className="min-h-12 rounded-button border border-danger px-4 text-danger">
-          Вернуть и снять права
+          {p.order.remainingKzt < p.amountKzt ? `Вернуть остаток ${formatKzt(p.order.remainingKzt)} и снять права` : "Вернуть и снять права"}
+        </button>
+      </form>
+    </details>
+  );
+}
+
+/** Т12 (#1126, флаг payments_v2): «Вернуть часть» — сумма ≤ остатка и причина; права остаются, пока остаток не возвращён целиком. */
+function PartialRefundForm({ p, returnTo, refundAction }: { p: FamilyPrice; returnTo: string; refundAction?: Action }) {
+  if (!refundAction || !p.order?.refundable || p.order.remainingKzt < 2) return null;
+  return (
+    <details className="disclosure text-sm" data-partial-refund={p.order.number}>
+      <summary className="press min-h-12 cursor-pointer py-3 text-ink-soft">Вернуть часть заказа № {p.order.number}</summary>
+      <form action={refundAction} className="disclosure-body flex flex-wrap items-center gap-2 rounded-card bg-paper-deep p-3">
+        <input type="hidden" name="return" value={returnTo} />
+        <input type="hidden" name="order" value={p.order.id} />
+        <p className="w-full text-ink-soft">
+          Можно вернуть до {formatKzt(p.order.remainingKzt - 1)}: права на книгу и допы остаются. Весь остаток — кнопкой «Вернуть» выше (права снимутся).
+        </p>
+        <label className="flex items-center gap-2">
+          <span className="text-ink-soft">Сумма, ₸</span>
+          <input name="amount" type="number" inputMode="numeric" min={1} max={p.order.remainingKzt - 1} step={1} required className={inputCls} />
+        </label>
+        <select name="reason" required defaultValue="" className={inputCls}>
+          <option value="" disabled>
+            причина возврата
+          </option>
+          {REFUND_REASONS.map((r) => (
+            <option key={r} value={r}>
+              {REFUND_REASON_RU[r]}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className="min-h-12 rounded-button border border-line px-4 text-ink">
+          Вернуть часть
         </button>
       </form>
     </details>
@@ -355,6 +391,7 @@ export function FamilyCard({
         )}
       </p>
       {f.price ? <RefundForm p={f.price} returnTo={returnTo} refundAction={refundAction} /> : null}
+      {f.price ? <PartialRefundForm p={f.price} returnTo={returnTo} refundAction={refundAction} /> : null}
       {f.addons.length > 0 ? (
         <p className="text-sm">
           <span className="text-muted">Отдельные покупки: </span>
@@ -367,7 +404,10 @@ export function FamilyCard({
         </p>
       ) : null}
       {f.addons.map((a, i) => (
-        <RefundForm key={`r${i}`} p={a} returnTo={returnTo} refundAction={refundAction} />
+        <Fragment key={i}>
+          <RefundForm p={a} returnTo={returnTo} refundAction={refundAction} />
+          <PartialRefundForm p={a} returnTo={returnTo} refundAction={refundAction} />
+        </Fragment>
       ))}
       {f.links ? (
         <div className="flex flex-wrap gap-2">

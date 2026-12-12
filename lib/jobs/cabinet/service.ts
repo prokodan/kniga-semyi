@@ -389,7 +389,7 @@ export async function requestRefund(
 ): Promise<{ number: number }> {
   // S3d (#1015): печать, переданную в типографию, вернуть нельзя (Р13) — тёплый текст вместо общего отказа
   const order = (await d.store.ordersOf(i.familyId)).find((o) => o.id === i.orderId);
-  if (order?.status === "paid" && order.print_stage) throw new CabinetError("in_print", IN_PRINT_REFUND_RU);
+  if ((order?.status === "paid" || order?.status === "partially_refunded") && order.print_stage) throw new CabinetError("in_print", IN_PRINT_REFUND_RU);
   const number = await d.store.requestRefund(i.familyId, i.orderId, i.reason);
   if (number === null) throw new CabinetError("not_refundable", "Этот заказ нельзя вернуть: он не оплачен, уже возвращён или заявка уже отправлена.");
   await d.store.appendLog({

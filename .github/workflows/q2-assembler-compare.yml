@@ -1,0 +1,68 @@
+name: q2-assembler-compare
+
+# Чат Q2 (#1142): сравнение «до / после» включения флага assembler_q1 на ТЕСТОВЫХ семьях staging по метрикам ОТК —
+# scripts/q2-assembler-compare.ts. Только staging: входа target нет, секреты — STAGING_*, а сам скрипт перед записью читает
+# /api/health сайта (env должен быть preview). В лог и Summary — только числа и короткие id семей: ни текстов, ни имён.
+# Только вручную. families: list — показать семьи staging; fixture | id,id — план (dry run); apply — пересобрать и сравнить.
+# Пересборка платная (ИИ staging, свой бюджет): предел разделов max_chapters. labs у выбранных семей остаются включёнными.
+on:
+  workflow_dispatch:
+    inputs:
+      families:
+        description: "list — семьи staging с числами; fixture — фикстура Ким / Ли; или короткие id (≥ 8 символов) через запятую"
+        required: true
+        default: "list"
+      apply:
+        description: "Пересобрать и сравнить (иначе — только план: «до» по уже собранному)"
+        type: boolean
+        default: false
+      baseline:
+        description: "«До» — пересборка с выключенным флагом на текущем коде и промптах (иначе «до» = как собрано раньше)"
+        type: boolean
+        default: true
+      max_chapters:
+        description: "Apply не начнётся, если разделов с рассказами больше"
+        default: "12"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: q2-assembler-compare
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest # z6/t1: секреты базы — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
+    timeout-minutes: 90
+    env:
+      STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+      STG_SITE: ${{ secrets.STAGING_URL }}
+      STG_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
+      GH_CRON_SECRET: ${{ secrets.CRON_SECRET }}
+      Q2_FAMILIES: ${{ inputs.families }}
+      Q2_APPLY: ${{ inputs.apply && '1' || '0' }}
+      Q2_BASELINE: ${{ inputs.baseline && '1' || '0' }}
+      Q2_MAX_CHAPTERS: ${{ inputs.max_chapters }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: База и сайт staging
+        run: |
+          if [ -z "$STG_SB_URL" ] || [ -z "$STG_SB_KEY" ] || [ -z "$STG_SITE" ]; then echo "::error::Нет секретов STAGING_SUPABASE_URL / STAGING_SUPABASE_SERVICE_ROLE_KEY / STAGING_URL"; exit 1; fi
+          { echo "NEXT_PUBLIC_SUPABASE_URL=$STG_SB_URL"; echo "SUPABASE_SERVICE_ROLE_KEY=$STG_SB_KEY"; echo "PROD_URL=$STG_SITE"; } >> "$GITHUB_ENV"
+          secret=""
+          if [ -n "$STG_DB_URL" ]; then
+            # тот же секрет, что у таймера pg_cron базы staging (Vault), иначе GitHub Secret
+            command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+            secret=$(psql "$STG_DB_URL" -tA -v ON_ERROR_STOP=1 -c "select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret' limit 1" 2>/dev/null || true)
+          fi
+          [ -n "$secret" ] || secret="$GH_CRON_SECRET"
+          if [ -n "$secret" ]; then echo "::add-mask::$secret"; echo "CRON_SECRET=$secret" >> "$GITHUB_ENV"; fi
+          echo "### q2-assembler-compare: staging" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsx scripts/q2-assembler-compare.ts

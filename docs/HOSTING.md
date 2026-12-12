@@ -34,7 +34,7 @@ curl -s localhost:3000/api/health                                     # {"status
 | Переменная | Что делает | Вместо (Vercel) | Если нет |
 | --- | --- | --- | --- |
 | `APP_ENV` | `production` \| `preview` \| `development` — прод, staging, локально | `VERCEL_ENV` | `development` |
-| `APP_ORIGIN` | публичный адрес этого сайта (QR книги, ссылки в админке и киоске) | `VERCEL_BRANCH_URL` / `VERCEL_URL` на превью, иначе `PROD_URL` | `PROD_URL` |
+| `APP_ORIGIN` | **единый адрес сайта** (Л1): QR книги, письма, canonical / sitemap, ссылки в админке и киоске; на Vercel-проде — домен и редирект `*.vercel.app` → домен (`docs/LAUNCH.md`) | на превью Vercel — всегда `VERCEL_BRANCH_URL` / `VERCEL_URL` (даже при заданном `APP_ORIGIN`), иначе `PROD_URL` | `PROD_URL` |
 | `APP_COMMIT` | коммит выкладки; в `/api/health` — первые 7 знаков | `VERCEL_GIT_COMMIT_SHA` | `local` (образ: `--build-arg GIT_SHA`) |
 | `REGION` | регион хоста (`kz1`, `eu1` …); в `/api/health` → `region` | `VERCEL_REGION` | `local` |
 | `GEO_COUNTRY_HEADER` | имя заголовка со страной клиента, который ставит ваш прокси / балансировщик | `x-vercel-ip-country` | запасные имена (ниже) |
@@ -79,7 +79,7 @@ curl -s localhost:3000/api/health                                     # {"status
 ## Как устроено в коде
 
 - `next.config.ts`: `output: "standalone"`, когда нет `VERCEL` — сборка на Vercel не меняется.
-- `lib/hosting/index.ts`: `appEnv()`, `appEnvRaw()`, `siteUrl()`, `commit()`, `region()`, `isVercel()`, `geoCountry(headers)`.
+- `lib/hosting/index.ts`: `appEnv()`, `appEnvRaw()`, `siteUrl()` (+ `siteUrlSource()`, `parseOrigin()`, `canonicalHostRedirects()` — Л1), `commit()`, `region()`, `isVercel()`, `geoCountry(headers)`.
   `lib/env.ts` (`env.vercelEnv()`, `env.prodUrl()`), `/api/health`, `/start`, `lib/demo`, `lib/privacy`, `lib/bot/config` читают окружение
   только через него.
 - Что не переносилось: `scripts/vercel-ignore.mjs` (шаг сборки Vercel), workflow `smoke`, `staging-sync`, ссылки на `*.vercel.app` в

@@ -9,6 +9,7 @@ import { authEnv } from "@/lib/auth/config";
 import { flag } from "@/lib/flags";
 import { heavyStepBudgetMs } from "@/lib/hosting";
 import { heavyOn } from "./client";
+import { filesEncState } from "@/lib/db/storage/files-enc";
 import { MAIL_JOB, MAIL_JOB_ATTEMPTS, MAIL_JOB_BACKOFF } from "@/lib/mail/retry";
 import { DEFAULT_KEEP_DONE_MS, JobRegistry, KEEP_DEAD_MS } from "./queue";
 import type { JobDef, JobStore } from "./types";
@@ -18,6 +19,11 @@ const EXPORT_MAX_ATTEMPTS = 3;
 
 /** Сказка: план → повтор плана → текст → повтор текста и запас (как MAX_CHAIN в /api/cron/tale) */
 const TALE_MAX_CHAIN = 8;
+
+/** А4-3: ключи семей хоть где-то настроены (FAMILY_KEK и база keystore) — иначе страховке ротации DEK нечего делать. */
+function keysConfigured(): boolean {
+  return filesEncState().configured;
+}
 
 export function jobDefs(store: () => JobStore): JobDef[] {
   const defs: JobDef[] = [
@@ -216,6 +222,86 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       },
     },
     {
+      name: "audio.compat",
+      description:
+        "А4-4 (#1043): копия зашифрованной записи для iPhone < iOS 17 (`*.aac.m4a`) — расшифровка ключом семьи → ffmpeg (AAC) → " +
+        "шифрование → рядом с записью; ставит загрузка записи (files_enc), только для записей, которым копия нужна",
+      timeoutMs: heavyStepBudgetMs(), // ≤ бюджета тика (S3b); 20 минут записи — ≈ 15 с на одном ядре, не успели — продолжение then
+      maxAttempts: 3,
+      backoff: { baseMs: 2 * 60_000, capMs: 30 * 60_000 },
+      async run(p, ctx) {
+        const { compatNote, compatPaths, compatSpec, isCompatPayload } = await import("@/lib/media/compat");
+        if (!isCompatPayload(p)) return { note: { skipped: "payload" } };
+        const { objectStoreFor } = await import("@/lib/db/storage/server");
+        const { isEncryptedStore } = await import("@/lib/db/storage/encrypted");
+        const store = objectStoreFor(p.region ?? null);
+        if (!isEncryptedStore(store) || !store.active) return { note: { skipped: "files_enc" } };
+        const r = await compatPaths(store, p.paths, { apply: true, deadline: ctx.deadline, now: ctx.now });
+        const note = compatNote(r);
+        console.log(`[jobs] копия для iPhone ${p.family.slice(0, 8)}: записей ${r.files}, сделано ${r.made}, уже ${r.exists}, ошибок ${r.failed}${r.next ? ", продолжение" : ""}`);
+        if (r.codes.no_ffmpeg) return { note: { ...note, skipped: "no_ffmpeg" } }; // на этом хосте ffmpeg нет — повтор не поможет
+        if (r.failed) throw new Error(`audio.compat: ${Object.keys(r.codes).join(",") || "failed"}`); // повтор с отступом; сделанные копии повтор пропустит
+        if (!r.next) return { note };
+        // не успели до конца шага: остальные записи истории — следующим заданием (key освобождается до продолжения)
+        return { note, then: [compatSpec({ ...p, paths: p.paths.slice(p.paths.indexOf(r.next)) })] };
+      },
+    },
+    {
+      name: "keys.dek_rotate",
+      description:
+        "А4-3 (#1045): ротация DEK семьи — перешифровать её файлы действующей версией ключа (порциями, курсор), после окна 2 ч 15 мин " +
+        "финальный проход и удаление старых версий ключа из keystore",
+      timeoutMs: heavyStepBudgetMs(), // перезапись файлов до 64 МБ через память; ≤ бюджета тика (S3b)
+      maxAttempts: 5,
+      backoff: { baseMs: 10 * 60_000, capMs: 2 * 3600_000 },
+      async run(p, ctx) {
+        const { isDekRotatePayload, runDekRotate } = await import("./keys");
+        if (!isDekRotatePayload(p)) return { note: { skipped: "payload" } };
+        const region = p.region ?? "eu";
+        const { keystoreFor } = await import("@/lib/db/keys/server");
+        const ks = keystoreFor(region);
+        if (!ks) return { note: { skipped: "keys" } };
+        const { objectStoreFor } = await import("@/lib/db/storage/server");
+        const { isEncryptedStore } = await import("@/lib/db/storage/encrypted");
+        const store = objectStoreFor(region);
+        if (!isEncryptedStore(store)) return { note: { skipped: "files_enc" } };
+        const r = await runDekRotate({ store, keyStore: ks.store, keys: ks.keys }, p, ctx);
+        const n = r.note ?? {};
+        console.log(`[jobs] ротация ключа ${p.family.slice(0, 8)} (${p.phase}): файлов ${n.files ?? 0}, переписано ${n.rewritten ?? 0}, занято ${n.busy ?? 0}, ошибок ${n.failed ?? 0}${n.dropped !== undefined ? `, старых версий удалено ${n.dropped}` : ""}`);
+        return r;
+      },
+    },
+    {
+      name: "keys.dek_rotate_sweep",
+      description: "А4-3 (#1045): страховка ротации DEK — семьи с несколькими версиями ключа получают задание keys.dek_rotate (дубль не встаёт)",
+      schedule: "47 * * * *",
+      catchUpMs: 50 * 60_000,
+      timeoutMs: 20_000,
+      maxAttempts: 1,
+      enabled: () => keysConfigured(),
+      async run(_p, ctx) {
+        const { sweepDekRotations } = await import("./keys");
+        const { keystoreFor } = await import("@/lib/db/keys/server");
+        const { REGION_IDS } = await import("@/lib/regions/registry");
+        let rotating = 0;
+        let queued = 0;
+        for (const region of REGION_IDS) {
+          let ks: ReturnType<typeof keystoreFor> = null;
+          try {
+            ks = keystoreFor(region);
+          } catch {
+            ks = null;
+          }
+          if (!ks) continue;
+          const r = await sweepDekRotations(ks.store, region, { now: ctx.now(), enqueue: (s) => ctx.enqueue(s) });
+          rotating += r.rotating;
+          queued += r.queued;
+        }
+        if (rotating) console.log(`[jobs] ротация ключей: семей в ротации ${rotating}, поставлено ${queued}`);
+        return { note: { rotating, queued } };
+      },
+    },
+    {
       name: "auth.cleanup",
       description:
         "S1в (#975): чистка входа — auth_codes и auth_rate старше суток, заявки на смену почты старше суток, auth_sessions истёкшие и отозванные > 30 сут назад, mail_log старше 90 сут; порциями по 500, идемпотентно",
@@ -249,6 +335,33 @@ export function jobDefs(store: () => JobStore): JobDef[] {
         const e = authEnv();
         if (!d || !e.ok) return { note: { skipped: d ? "env" : "driver" } };
         return runMailJob(d, e.keys.key, p, { attempt: ctx.attempt, maxAttempts: MAIL_JOB_ATTEMPTS });
+      },
+    },
+    {
+      name: "mail.lifecycle",
+      description:
+        "S4 (#1167, флаг mail_lifecycle): письма владельцу книги по пути семьи — «Книга создана», «Первая глава готова», «Давно не записывали», " +
+        "«Корни готовы — дальше по тарифу», «Книга собрана — PDF готов» (раз в час; по событию — одна книга после привязки владельца). " +
+        "Идемпотентно по (аккаунт, книга, тип) — таблица mail_lifecycle; напоминания уважают отписку; без почты в Production ничего не отправляет",
+      schedule: "37 * * * *",
+      catchUpMs: 50 * 60_000,
+      timeoutMs: 45_000, // ≤ бюджета тика /api/cron/tick (52 с), иначе задание не захватывается никогда (S3b)
+      maxAttempts: 1,
+      enabled: () => flag("mail_lifecycle") && flag("accounts_v1"),
+      async run(p, ctx) {
+        const { mailDriver } = await import("@/lib/mail");
+        const { appEnv } = await import("@/lib/hosting");
+        // Production без настоящей почты (MAIL_DRIVER=console) только пишет в лог: письма «ушли» бы в никуда, а отметки сгорели бы
+        if (appEnv() === "production" && mailDriver() === "console") return { note: { skipped: "driver" } };
+        const { lifecycleDeps } = await import("@/lib/mail/lifecycle/server");
+        const { runLifecycle } = await import("@/lib/mail/lifecycle/run");
+        const d = lifecycleDeps(ctx.origin);
+        if (!d) return { note: { skipped: "env" } };
+        const family = typeof p.family === "string" && /^[0-9a-f-]{36}$/.test(p.family) ? p.family : undefined;
+        const r = await runLifecycle(d, { maxSend: 30, readLimit: 2000, deadline: ctx.deadline - 8_000, ...(family ? { familyId: family } : {}) });
+        const sent = Object.values(r.sent).reduce((a, b) => a + b, 0);
+        if (sent || r.failed || r.retryLater) console.log(`[jobs] письма по пути семьи: отправлено ${sent}, отказ ${r.failed}, позже ${r.retryLater}${r.cutOff ? ", не всё — остальное в следующий запуск" : ""}`);
+        return { note: { books: r.books, sent, skipped: r.skipped, failed: r.failed, retryLater: r.retryLater, cutOff: r.cutOff } };
       },
     },
     {

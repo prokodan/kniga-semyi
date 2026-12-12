@@ -3,7 +3,7 @@
 // сравнением-и-заменой, затем upsert прав с ignoreDuplicates; повтор вызова доводит оборванный шаг.
 // Ошибки — «<таблица>: <текст>», без данных семьи.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { linesOf, OPEN_STATUSES } from "@/lib/payments/store";
+import { linesOf, OPEN_STATUSES, PAID_STATUSES } from "@/lib/payments/store";
 import type {
   EntitlementRow,
   LegacyOrder,
@@ -14,14 +14,17 @@ import type {
   OrderStatus,
   PaidTotals,
   PaymentEventRow,
+  NewRefund,
   PaymentsStore,
   PriceRow,
+  RefundRow,
   PrintStage,
   StatusPatch,
 } from "@/lib/payments/store";
 
 const ORDER_COLS =
-  "id, number, family_id, account_id, org_ref, mode, status, items, amount_kzt, discount_kzt, currency, price_version, discount_rule, provider, provider_ref, idempotency_key, created_at, updated_at, paid_at, refunded_at, open_key, print_stage, print_stage_at, refund_requested_at, refund_request_reason";
+  "id, number, family_id, account_id, org_ref, mode, status, items, amount_kzt, discount_kzt, currency, price_version, discount_rule, provider, provider_ref, idempotency_key, created_at, updated_at, paid_at, refunded_at, refunded_kzt, open_key, print_stage, print_stage_at, refund_requested_at, refund_request_reason";
+const REFUND_COLS = "id, order_id, amount_kzt, reason_code, status, provider_refund_id, requested_by, created_at, done_at";
 const ENT_COLS = "id, family_id, sku, source, order_id, granted_at, ends_at, revoked_at, revoke_reason";
 
 function fail(table: string, e: { message: string }): never {
@@ -118,7 +121,7 @@ export class SupabasePaymentsStore implements PaymentsStore {
       .from("orders")
       .update({ print_stage: to, print_stage_at: at, updated_at: new Date().toISOString() })
       .eq("id", id)
-      .eq("status", "paid")
+      .in("status", [...PAID_STATUSES])
       .or(cond)
       .select(ORDER_COLS);
     if (error) fail("orders", error);
@@ -130,7 +133,7 @@ export class SupabasePaymentsStore implements PaymentsStore {
     const { data, error } = await this.db
       .from("orders")
       .select(ORDER_COLS)
-      .eq("status", "paid")
+      .in("status", [...PAID_STATUSES])
       .or("print_stage.is.null,print_stage.neq.shipped")
       .order("paid_at", { ascending: true })
       .limit(1000);
@@ -191,6 +194,68 @@ export class SupabasePaymentsStore implements PaymentsStore {
     const cur = row ?? (await this.getOrder(id));
     if (cur?.status === "refunded") await this.revokeOrder(id, patch.refunded_at ?? new Date().toISOString(), reason);
     return row;
+  }
+
+  async refundsOf(orderId: string) {
+    const { data, error } = await this.db.from("refunds").select(REFUND_COLS).eq("order_id", orderId).order("created_at", { ascending: true }).limit(200);
+    if (error) fail("refunds", error);
+    return (data ?? []) as RefundRow[];
+  }
+
+  async openRefund(r: NewRefund) {
+    // PostgREST без транзакций: «тот же открытый возврат» ищем до вставки; два параллельных вызова сводит проверка остатка
+    // в сервисе (резерв суммы) и ключ провайдера (id строки) — провайдер не проведёт один возврат дважды
+    const { data: open, error: e1 } = await this.db
+      .from("refunds")
+      .select(REFUND_COLS)
+      .eq("order_id", r.order_id)
+      .eq("status", "requested")
+      .eq("amount_kzt", r.amount_kzt)
+      .eq("reason_code", r.reason_code)
+      .limit(1);
+    if (e1) fail("refunds", e1);
+    if (open && open.length > 0) return { refund: open[0] as RefundRow, created: false };
+    const { data, error } = await this.db.from("refunds").insert({ ...r, status: r.status ?? "requested" }).select(REFUND_COLS);
+    if (error) fail("refunds", error);
+    return { refund: (data as RefundRow[])[0]!, created: true };
+  }
+
+  async settleRefund(refundId: string, providerRefundId: string, at: string, reason: string) {
+    const { data: ref, error: e0 } = await this.db.from("refunds").select("order_id").eq("id", refundId).maybeSingle();
+    if (e0) fail("refunds", e0);
+    const orderId = (ref as { order_id: string } | null)?.order_id;
+    if (!orderId) return null;
+    const { error: e1 } = await this.db.from("refunds").update({ status: "done", provider_refund_id: providerRefundId, done_at: at }).eq("id", refundId).eq("status", "requested");
+    if (e1) fail("refunds", e1);
+    // пересчёт по сумме всех done — идемпотентен; обновление только «вверх» (refunded_kzt ≤ новой суммы), чтобы запоздавший
+    // параллельный вызов не откатил счётчик назад
+    const { data: done, error: e2 } = await this.db.from("refunds").select("amount_kzt").eq("order_id", orderId).eq("status", "done").limit(500);
+    if (e2) fail("refunds", e2);
+    const order = await this.getOrder(orderId);
+    if (!order || (order.status !== "paid" && order.status !== "partially_refunded")) return null;
+    const total = Math.min(((done ?? []) as { amount_kzt: number }[]).reduce((a, x) => a + (Number(x.amount_kzt) || 0), 0), order.amount_kzt);
+    const full = total >= order.amount_kzt;
+    const { data, error } = await this.db
+      .from("orders")
+      .update({
+        refunded_kzt: Math.max(order.refunded_kzt, total),
+        status: full ? "refunded" : total > 0 ? "partially_refunded" : order.status,
+        ...(full ? { refunded_at: at } : {}),
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", orderId)
+      .in("status", [...PAID_STATUSES])
+      .lte("refunded_kzt", Math.max(order.refunded_kzt, total))
+      .select(ORDER_COLS);
+    if (error) fail("orders", error);
+    const row = data && data.length > 0 ? asOrder(data[0]) : await this.getOrder(orderId);
+    if (row?.status === "refunded") await this.revokeOrder(orderId, at, reason);
+    return row;
+  }
+
+  async failRefund(refundId: string, at: string) {
+    const { error } = await this.db.from("refunds").update({ status: "failed", done_at: at }).eq("id", refundId).eq("status", "requested");
+    if (error) fail("refunds", error);
   }
 
   async recordEvent(e: PaymentEventRow) {
@@ -288,7 +353,7 @@ export class SupabasePaymentsStore implements PaymentsStore {
     const { data, error } = await this.db
       .from("orders")
       .select(ORDER_COLS)
-      .eq("status", "paid")
+      .in("status", [...PAID_STATUSES])
       .gte("paid_at", since)
       .or("refund_request_reason.is.null,refund_request_reason.neq.duplicate")
       .order("paid_at", { ascending: true })
@@ -346,17 +411,17 @@ export class SupabasePaymentsStore implements PaymentsStore {
     for (let at = 0; ; at += page) {
       const { data, error } = await this.db
         .from("orders")
-        .select("mode, amount_kzt")
-        .eq("status", "paid")
+        .select("mode, amount_kzt, refunded_kzt")
+        .in("status", [...PAID_STATUSES])
         .gte("paid_at", from)
         .lt("paid_at", to)
         .order("paid_at", { ascending: true })
         .range(at, at + page - 1);
       if (error) fail("orders", error);
-      for (const r of (data ?? []) as { mode: string; amount_kzt: number }[]) {
+      for (const r of (data ?? []) as { mode: string; amount_kzt: number; refunded_kzt: number }[]) {
         if (r.mode !== "live" && r.mode !== "demo") continue;
         out[r.mode].orders++;
-        out[r.mode].kzt += Number(r.amount_kzt) || 0;
+        out[r.mode].kzt += (Number(r.amount_kzt) || 0) - (Number(r.refunded_kzt) || 0); // Т12: частичный возврат уменьшает выручку
       }
       if ((data ?? []).length < page) break;
     }
@@ -381,7 +446,7 @@ export class SupabasePaymentsStore implements PaymentsStore {
   }
 
   async paidBookLines(from: string, to: string, limit: number, mode?: OrderMode) {
-    let q = this.db.from("orders").select("items").eq("status", "paid").gte("paid_at", from).lt("paid_at", to);
+    let q = this.db.from("orders").select("items").in("status", [...PAID_STATUSES]).gte("paid_at", from).lt("paid_at", to);
     if (mode) q = q.eq("mode", mode);
     const { data, error } = await q.order("paid_at", { ascending: true }).limit(limit);
     if (error) fail("orders", error);

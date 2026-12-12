@@ -154,6 +154,7 @@ async function loadOrdersV2(): Promise<{ ordersV2?: OrderV2Pick[] }> {
         status: o.status,
         items: o.items,
         amount_kzt: o.amount_kzt,
+        refunded_kzt: o.refunded_kzt,
         discount_kzt: o.discount_kzt,
         discount_rule: o.discount_rule,
         created_at: o.created_at,

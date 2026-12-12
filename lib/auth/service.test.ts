@@ -18,6 +18,9 @@ authServiceContract("память", async () => {
     async memberLogs(familyId) {
       return store.accessLog.filter((r) => r.family_id === familyId && r.action !== "claim").map((r) => ({ actor: r.actor_id, action: r.action, resource: r.resource ?? null }));
     },
+    async loginLogs(accountId) {
+      return store.accessLog.filter((r) => r.actor_id === accountId && r.action.startsWith("login_")).map((r) => ({ action: r.action, family: r.family_id, ipHash: r.ip_hash ?? null }));
+    },
     async dump() {
       return JSON.stringify({ r: store.rates, c: store.codes, a: store.accounts, s: store.sessions, m: store.members, e: store.changes, i: store.invites });
     },

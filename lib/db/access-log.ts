@@ -3,8 +3,8 @@ import "server-only";
 // приложения нет update / delete. Без Supabase (локально) — память процесса. Семья для раскрытия — только id и is_demo.
 import { getFamilyStore, type MemoryFamilyStore } from "./access";
 import { familyBackend } from "./family";
-import { sqlAccessRowsSince, sqlAppendAccessLog, sqlFamilyDemoFlag } from "./family/sql";
-import { supabaseAccessRowsSince, supabaseAppendAccessLog, supabaseFamilyDemoFlag } from "./family/supabase";
+import { sqlAccessRowsSince, sqlAppendAccessLog, sqlFamilyDemoFlag, sqlRecentRead } from "./family/sql";
+import { supabaseAccessRowsSince, supabaseAppendAccessLog, supabaseFamilyDemoFlag, supabaseRecentRead } from "./family/supabase";
 
 export type AccessLogRow = {
   actor_kind: "family" | "org" | "operator" | "superadmin" | "system";
@@ -32,6 +32,16 @@ export async function appendAccessLog(row: AccessLogRow): Promise<void> {
     return;
   }
   return b.kind === "sql" ? sqlAppendAccessLog(b.sql, row) : supabaseAppendAccessLog(b.db, row);
+}
+
+/**
+ * Т12 (А5-2): уже есть строка `read` этого сотрудника по этой семье и разделу с момента since (ISO)? Нужна, чтобы журнал не
+ * заполнялся при каждой перезагрузке страницы (lib/privacy/reads). Ошибка базы — исключение: вызывающий пишет строку как обычно.
+ */
+export async function recentRead(k: { actor_id: string; family_id: string; resource: string }, since: string): Promise<boolean> {
+  const b = familyBackend();
+  if (!b) return memoryAccessLog().some((r) => r.action === "read" && r.actor_id === k.actor_id && r.family_id === k.family_id && r.resource === k.resource && r.at >= since);
+  return b.kind === "sql" ? sqlRecentRead(b.sql, k, since) : supabaseRecentRead(b.db, k, since);
 }
 
 /** Есть ли семья и демо ли она (имя и токен не читаем). */

@@ -4,6 +4,7 @@
 // после показа экран просит у сервера перевод самой формулировки (POST /api/sessions/:id/line — шаг translate, ответ
 // кэшируется) и заменяет строку, когда он готов. Не готов, не прошёл проверку, нет сети — остаётся «≈».
 // Общий код экрана записи семьи и киоска АКНЦ.
+import { useT } from "@/lib/i18n/client";
 import { useEffect, useState } from "react";
 import { postJson } from "@/components/recorder";
 
@@ -72,6 +73,7 @@ export function lineText(question: LineQuestion, lang: LineLang, line: Lines | n
 
 /** Строки под вопросом: корейская (книга с корейским) и казахская (рассказчик говорит по-казахски). */
 export function QuestionLines(props: { question: LineQuestion; line: Lines | null; langs: readonly LineLang[]; className?: string }) {
+  const { t: tr } = useT();
   return (
     <>
       {props.langs.map((lang) => {
@@ -79,7 +81,7 @@ export function QuestionLines(props: { question: LineQuestion; line: Lines | nul
         if (!t) return null;
         return (
           <p key={lang} className={props.className ?? "text-ink-soft"} lang={lang} data-question-line={lang} data-gist={t.gist ? "1" : undefined}>
-            {t.gist && <span title="Перевод по смыслу">≈ </span>}
+            {t.gist && <span title={tr("record.gist")}>≈ </span>}
             {t.text}
           </p>
         );

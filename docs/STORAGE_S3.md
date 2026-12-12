@@ -11,7 +11,8 @@
 - весь контракт `ObjectStore` (`contract.ts`) без шифрования и **с шифрованием файлов семьи** (`EncryptedObjectStore` над настоящим S3; бакет набора —
   `books`, иначе обёртка файлы не шифрует), `putStream` multipart частями 5 МиБ (поток 17 МиБ), Range через границы частей и блоков, `upsert: false`;
 - подписанные ссылки по настоящему HTTP: GET, GET с именем файла (`Content-Disposition`), Range → 206, PUT «из браузера»;
-- серверная склейка `compose` (UploadPartCopy) на файлах больше порога части 5 МиБ: итог = конкатенация (sha256), Range через швы, источники целы; с шифрованием — `false`;
+- серверная склейка `compose` (UploadPartCopy) на файлах больше порога части 5 МиБ: итог = конкатенация (sha256), Range через швы, источники целы; с шифрованием —
+  сборный файл KSEF 2 без расшифровки (А4-3, #1060): итог читается как конкатенация открытых, Range через шов;
 - публичная ссылка `voice-public` (только при `S3_TEST_PUBLIC_BASE`).
 
 **CI:** шаг «MinIO → контракт ObjectStore на S3 (#956)» в job `e2e` (`.github/workflows/ci.yml`): MinIO в docker на порту 19000, разовые ключи, `npm run test:s3`;
@@ -42,5 +43,5 @@ Workflow `.github/workflows/storage-s3-check.yml` (только вручную, 
 
 ## Серверная склейка `compose` (#1049)
 
-`ObjectStore.compose(bucket, источники, цель, { tail })` → `true` (склеило хранилище, источники не читались заново) или `false` (не умеет: Supabase Storage; файлы
-семьи при включённом `files_enc`). Используется в `lib/jobs/cabinet/export-chunked.ts` (за флагом `jobs_heavy`). Подробности и ограничения — `docs/JOBS.md` §8.
+`ObjectStore.compose(bucket, источники, цель, { tail })` → `true` (склеило хранилище, источники не читались заново) или `false` (не умеет: Supabase Storage; при
+`files_enc` — источник открытый, сборный или чужой семьи). Файлы семьи при `files_enc` склеиваются без расшифровки — сборный файл формата 2 (ADR 0002 §3, #1060). Используется в `lib/jobs/cabinet/export-chunked.ts` (за флагом `jobs_heavy`). Подробности и ограничения — `docs/JOBS.md` §8.

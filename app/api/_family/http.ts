@@ -5,6 +5,7 @@ import type { FamilyAction } from "@/lib/authz";
 import { AuthzError, authzStatus, requireFamilyActor } from "@/lib/authz/server";
 import { jsonResponse } from "@/lib/http/json";
 import { FamilyMovingError } from "@/lib/regions/move/lock";
+import { reportServerError } from "@/lib/observability/server";
 
 const STATUS: Record<AccessError["code"], number> = {
   bad_request: 400,
@@ -48,5 +49,6 @@ export function errorResponse(e: unknown) {
   if (e instanceof AuthzError) return ok({ error: e.verdict, message: e.message }, authzStatus(e));
   if (e instanceof z.ZodError) return ok({ error: "bad_request", message: "Проверьте, пожалуйста, поля формы", issues: e.issues }, 400);
   console.error("[family]", e instanceof Error ? e.message : e);
+  reportServerError(e, "family");
   return ok({ error: "internal", message: "Что-то пошло не так. Попробуйте ещё раз через минуту." }, 500);
 }

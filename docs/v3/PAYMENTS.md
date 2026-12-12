@@ -59,7 +59,8 @@ create table public.payment_events (                     -- каждое уве�
 create table public.refunds (
   id uuid primary key default gen_random_uuid(),
   order_id uuid not null references public.orders(id),
-  amount_kzt int not null, reason_code text not null,    -- family_request | defect | duplicate | fraud
+  amount_kzt int not null check (amount_kzt > 0),        -- сколько возвращаем в этой строке (частичных строк у заказа может быть несколько)
+  reason_code text not null,                             -- family_request | defect | duplicate | fraud | provider
   status text not null check (status in ('requested','done','failed')),
   provider_refund_id text, requested_by text not null,   -- actor_kind:actor_id, как в access_log
   created_at timestamptz not null default now(), done_at timestamptz
@@ -106,7 +107,7 @@ export interface PaymentProvider {
   parseWebhook(i: { headers: Headers; rawBody: string }): Promise<ProviderEvent | null>;
   ack(event: ProviderEvent, ok: boolean): Response;        // ответ в формате провайдера
   status(providerPaymentId: string): Promise<{ status: "pending" | "paid" | "failed" | "refunded"; amountKzt: number }>;
-  refund(i: { providerPaymentId: string; amountKzt: number; reason: string }): Promise<{ providerRefundId: string; status: "done" | "requested" }>;
+  refund(i: { providerPaymentId: string; amountKzt: number; reason: string; idempotencyKey?: string }): Promise<{ providerRefundId: string; status: "done" | "requested" }>;
   charge?(i: { cardToken: string; orderId: string; amountKzt: number; description: string }): Promise<{ providerPaymentId: string; status: "pending" | "paid" | "failed" }>;
 }
 export interface ProviderEvent { eventId: string; kind: "paid" | "failed" | "refunded"; providerPaymentId: string; orderId: string | null; amountKzt: number; cardToken?: string; receipt?: { fiscalSign: string; ofdUrl: string } }
@@ -178,6 +179,15 @@ created → pending → paid → partially_refunded → refunded
 | Как | оператор делает возврат в кабинете провайдера и отмечает в админке по № заказа: `refunds`, статус заказа, `entitlements.revoked_at` | `provider.refund` из админки, чек возврата и письмо `refund` автоматически |
 | Правило (Р13, юрист) | 14 дней полностью, если книга не собрана; печать — до передачи в типографию; брак печати — перепечатка или возврат | — |
 | Журнал | `access_log` (`operator`, `refund`), тревога в бот при возврате | — |
+
+**Частичный возврат (Т12, #1126, флаг `payments_v2`).** `orders.refunded_kzt` — сколько уже возвращено (≤ `amount_kzt`, CHECK `orders_refunded_within_amount`); у заказа несколько строк `refunds`.
+Сумма возврата ≤ остатка (`amount_kzt − refunded_kzt`), целая, ≥ `supports.minPartialRefundKzt` провайдера (halyk — 10 ₸; demo — 1 ₸); причина обязательна.
+Статус `partially_refunded` — деньги частично возвращены; **права остаются, пока остаток > 0** (покомпозиционного отзыва прав нет: что осталось оплаченным — остаётся оплаченным),
+возврат всего остатка → `refunded` и снятие прав (`entitlements.revoked_at`). Зачёт при печати и «вторая книга» считаются от остатка пропорционально.
+Строка `refunds` создаётся **до** вызова провайдера (`requested`), её id — ключ повтора у провайдера (`idempotencyKey`; у halyk — `externalID`):
+сбой провайдера оставляет `requested`, повтор той же суммы идёт тем же ключом и не списывает дважды; открытые `requested` моложе 30 минут удерживают остаток от параллельного второго возврата.
+Уведомление банка о возврате меньше остатка права не снимает; сумма ≥ остатка или не указана — полный возврат. Идемпотентность вебхука — по `provider_refund_id`.
+Админка «Операции»: рядом с «Вернуть» — форма «Вернуть часть» (сумма, причина) и «Вернуть остаток X и снять права»; каждый возврат — запись в `access_log` (`operator`, `refund`) и письмо `refund`.
 
 Закон о защите прав потребителей (№ 274-IV) описывает 14 дней для непродовольственного товара надлежащего качества; как это ложится на цифровую услугу,
 изготовленную по записи семьи, — вопрос юристу.

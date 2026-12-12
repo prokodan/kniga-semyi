@@ -163,6 +163,27 @@ describe("SqlArchiveSource", () => {
     const center = await src.centerContent([a.family.id]);
     expect(typeof center.stories[0]!.duration_sec).toBe("number");
   });
+
+  it("К1 «Показ 2.0»: киоск с согласием и демо из списка; без согласия, чужие и «демо» не из списка — нет", async () => {
+    await db.deleteFrom("families").execute();
+    const kiosk = new SqlKioskStore(db, new SqlFamilyStore(db));
+    const fam = new SqlFamilyStore(db);
+    const withConsent = await kiosk.createElder(elder("А"));
+    const noConsent = await kiosk.createElder(elder("Б"));
+    await kiosk.setArchiveConsent(withConsent.family.id, true);
+    const mk = () => fam.createFamily({ name: "Т", gift_date: null, contact: null, storyteller: { name: "Он", name_ko: null, birth_year: null, birth_place: null }, photo: null });
+    const foreign = await mk();
+    const demo = await mk();
+    const fakeDemo = await mk();
+    await db.updateTable("families").set({ is_demo: true }).where("id", "in", [demo.family.id, fakeDemo.family.id]).execute();
+    // семья, а не киоск, с галочкой архива — не центр (orgOfSource), в показ не идёт
+    await db.updateTable("families").set({ archive_consent: true }).where("id", "=", foreign.family.id).execute();
+    const src = new SqlArchiveSource(db);
+    const ids = (await src.show2Families([demo.family.id])).map((f) => f.id).sort();
+    expect(ids).toEqual([withConsent.family.id, demo.family.id].sort());
+    for (const no of [noConsent.family.id, foreign.family.id, fakeDemo.family.id]) expect(ids).not.toContain(no);
+    expect((await src.show2Families([])).map((f) => f.id)).toEqual([withConsent.family.id]);
+  });
 });
 
 // ---------------------------------------------------------------- языки

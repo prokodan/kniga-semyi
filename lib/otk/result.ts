@@ -150,6 +150,12 @@ export const otkChapter = z.object({
       after: z.string().optional(),
     })
     .optional(),
+  /**
+   * Чат Q1 (#1083 #1084 #1085): то, что видит читатель главы, — повторы соседнего абзаца (фразы), серии из ≥ 3 коротких
+   * абзацев подряд, рассказы о родственнике в разделе о самом рассказчике (пункты «Работа и дело» / «Юность»). Только у
+   * собранного текста главы; нет поля — не мерили (прогон до Q1).
+   */
+  q1: z.object({ repeats: z.array(z.string()).default([]), shortRuns: z.number().int().nonnegative().default(0), kinInSelf: z.array(z.string()).default([]) }).optional(),
 });
 export type OtkChapter = z.infer<typeof otkChapter>;
 
@@ -162,7 +168,9 @@ export const otkBook = z.object({
     .default(null),
   /** Связки: сколько пар соседних глав, сколько связок показано, какие из показанных нарушают «без новых фактов» */
   /** aiFailed (#576) — связок, не сделанных из-за сбоя ИИ («неверный формат»): не «связка не прошла проверку» */
-  links: z.object({ total: z.number(), made: z.number(), violations: z.array(z.string()).default([]), aiFailed: z.number().optional() }),
+  /** Q3 (#1162): echo — показанные связки, которые повторяют начало своей главы; host — голосом ведущего («А дальше у меня про…»). Нет поля — прогон до Q3 */
+  /** Q4 (#1174): agree — «раздел: лицо | число | род» — связка не согласована с рассказчиком («я … растёт»). Нет поля — прогон до Q4 */
+  links: z.object({ total: z.number(), made: z.number(), violations: z.array(z.string()).default([]), aiFailed: z.number().optional(), echo: z.array(z.string()).optional(), host: z.array(z.string()).optional(), agree: z.array(z.string()).optional() }),
   /** Противоречия: найдено в книге; посев (год события сдвинут в другой главе) — сколько посеяно и найдено */
   conflicts: z.object({ found: z.number(), seeded: z.number(), seededFound: z.number(), /** посеянные события, которые сверка не нашла */ missed: z.array(z.string()).default([]) }),
   /** Вставки: фраз «Наказа» всего / дословных; слов вставки всего / стоящих в тексте; слов без значения */

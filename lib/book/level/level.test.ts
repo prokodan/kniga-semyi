@@ -4,7 +4,7 @@ import { readyChapters } from "../chapters";
 import { isVerbatim, legacyBehest } from "./behest";
 import { conflictText, factConflicts } from "./conflicts";
 import { bookLevel, chaptersSignature, chaptersUpdated } from "./index";
-import { checkLink, linkHash, linkInput, linkText, NO_LINK, nextChapter, previousChapter } from "./link";
+import { checkLink, linkDisagreement, linkHash, linkInput, linkText, NO_LINK, nextChapter, previousChapter } from "./link";
 import { makeLink } from "./link-run";
 import { activeReview, canShowAnyway, canShowAsStories, isShownChapter, planReview } from "./review";
 import { familyWords, findWord, readerMeaning } from "./words";
@@ -130,6 +130,57 @@ describe("связка между главами (§3.7)", () => {
     expect(checkLink("А помните мою школу?", ctx).ok).toBe(false);
     // eval 3a: латинская «e» в русском слове
     expect(checkLink("Так мы и жили на краe города, а потом началась моя школа.", ctx).reasons.join(" ")).toMatch(/латинские буквы/);
+  });
+
+  it("Q3 (#1162, флаг assembler_q1): строже — повтор начала главы, голос ведущего, выдуманное сочетание; хорошее проходит", () => {
+    const q = { ...ctx, q1: true };
+    expect(checkLink("Так мы и жили на краю города, а потом началась моя школа.", q)).toMatchObject({ ok: true });
+    expect(checkLink("А детство моё прошло там же, в Үштөбе.", q).ok).toBe(true);
+    // повтор начала главы пересказом (дословный ловился и раньше)
+    expect(checkLink("Пошла я в школу в пятьдесят шестом.", q).reasons.join(" ")).toMatch(/повторяет начало главы/);
+    expect(checkLink("Пошла я в школу в пятьдесят шестом.", ctx).reasons.join(" ")).not.toMatch(/повторяет начало главы/);
+    // голос ведущего: «дальше … про»
+    expect(checkLink("А дальше у меня про мою школу.", q).reasons.join(" ")).toMatch(/голосом ведущего/);
+    expect(checkLink("А дальше у меня про мою школу.", ctx).ok).toBe(true);
+    // имя рядом с тем, чего рассказчик с ним не говорил
+    expect(checkLink("С әже Бибігүл мы жили на краю города.", { ...q, sources: ctx.sources.replace("Әже Бибігүл с нами жила.", "Әже Бибігүл к нам приезжала.") }).reasons.join(" ")).toMatch(/сочетание/);
+    expect(checkLink("Әже Бибігүл с нами жила, а потом началась моя школа.", q).ok).toBe(true);
+    // ни одна новая проверка не дублирует прежнюю причину
+    expect(checkLink("Теперь про мою школу.", q).reasons.filter((r) => /голосом ведущего/.test(r))).toHaveLength(1);
+    expect(checkLink("В школу я пошла в пятьдесят шестом.", q).reasons.filter((r) => /повторяет/.test(r))).toHaveLength(1);
+  });
+
+  it("Q4 (#1174, флаг assembler_q1): сказуемое при «я» / «мы» согласовано — лицо, число, род по полу рассказчика", () => {
+    // ошибки: глагол из чужой фразы при «я», число при «мы», род не по полу — и через частицы и предлоги
+    expect(linkDisagreement("Так я во дворе и растёт.", "m")).toEqual({ pair: "я … растёт", kind: "лицо" });
+    expect(linkDisagreement("Я с мамой растёт.", "f")).toMatchObject({ kind: "лицо" });
+    expect(linkDisagreement("Мы растут вместе.", "m")).toMatchObject({ kind: "лицо" });
+    expect(linkDisagreement("Так мы с Рустамом и строил.", "m")).toMatchObject({ kind: "число" });
+    expect(linkDisagreement("Так я в колхозе и вырос.", "f")).toEqual({ pair: "я … вырос", kind: "род" });
+    expect(linkDisagreement("Я тогда жила в Ташкенте.", "m")).toMatchObject({ kind: "род" });
+    expect(linkDisagreement("Я сама всё сделал.", "f")).toMatchObject({ kind: "род" });
+    // верно — не трогаем: предложные обороты, существительные с «глагольным» окончанием, «я с братом», «я и Рустам», другое подлежащее
+    for (const [s, g] of [
+      ["Я тоже футбол любила.", "f"],
+      ["Я лет пять там жила.", "f"],
+      ["Я в наш институт поступила.", "f"],
+      ["Я в институт поступил.", "m"],
+      ["Я помню как отец работает.", "m"],
+      ["Я с братом росли в колхозе.", "m"],
+      ["Я и Рустам строили шалаши.", "m"],
+      ["Так мы и жили, а рис растёт.", "m"],
+      ["Мы всей семьёй переехали.", "f"],
+      ["Я сама всё сделала.", "f"],
+      ["Так я на стройке и остался.", "m"],
+      ["Я из Уштобе.", "f"],
+    ] as const) expect(linkDisagreement(s, g), s).toBeNull();
+    // род не знаем — род не проверяем (прежнее правило про пол — своё)
+    expect(linkDisagreement("Так я в колхозе и вырос.", null)).toBeNull();
+    // в checkLink — только с флагом; род, уже названный прежней проверкой, не дублируем
+    const q = { ...ctx, q1: true };
+    expect(checkLink("Так я на краю города и растёт.", q).reasons.join(" ")).toMatch(/не согласована \(лицо\): «я … растёт»/);
+    expect(checkLink("Так я на краю города и растёт.", ctx).reasons.join(" ")).not.toMatch(/не согласована/);
+    expect(checkLink("Так я и вырос на краю города.", q).reasons.filter((r) => / роде|\(род\)/.test(r))).toHaveLength(1);
   });
 
   it("ключ связки: меняется с любой из двух сборок; порядок глав", () => {

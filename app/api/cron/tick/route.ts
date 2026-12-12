@@ -7,6 +7,7 @@ import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { jsonResponse } from "@/lib/http/json";
 import { regionsRouting } from "@/lib/db";
 import { jobRoute } from "@/lib/regions/background";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -55,6 +56,7 @@ async function handle(req: Request) {
     return json({ ok: true, done, ...rest });
   } catch (e) {
     console.error("[tick]", (e as Error).message.slice(0, 200));
+    reportServerError(e, "cron-tick", { route: "/api/cron/tick" });
     return json({ error: "internal" }, 500);
   }
 }

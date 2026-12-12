@@ -2,6 +2,7 @@
 // прогресс и «Продолжить запись», оглавление со статусами, плитки (components/book/BookHub). Текстов глав здесь нет —
 // глава открывается своей страницей. Модель — loadBookView(familyId, { audience: "family" }). Чат 2C-7 (#922): прежней
 // страницы без хаба больше нет.
+import { getT } from "@/lib/i18n/server";
 import Link from "next/link";
 import { after } from "next/server";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
@@ -68,18 +69,19 @@ export async function BookHubPage({
   }
   const st = view.storyteller;
   const { progress } = view;
+  const { locale, t } = await getT();
 
   const top = (
     <>
       {readOnly && (
         <p className={cardCls("deep", "md", "text-ink")} data-testid="reader-note">
-          Вы читатель этой книги: можно читать главы и слушать рассказы. Записывать и править книгу могут рассказчик и соавторы.
+          {t("book.reader")}
         </p>
       )}
       {isNew && !readOnly && (
         <section id="invite" className={`flex scroll-mt-4 flex-col gap-3 ${cardCls("paper", "md", "", "border-jade/40")}`}>
-          <h2 className="font-serif text-2xl">Книга создана ✓</h2>
-          <p className="text-ink-soft">Это ваша ссылка на книгу — сохраните её и отправьте родным. По ней можно вернуться в любой момент, без пароля.</p>
+          <h2 className="font-serif text-2xl">{t("book.created")}</h2>
+          <p className="text-ink-soft">{t("book.created.text")}</p>
           <ShareLink token={token} title={family.name} />
         </section>
       )}
@@ -100,18 +102,18 @@ export async function BookHubPage({
       <section>
         <BlockProgress covered={progress.covered} />
         <p className="mt-3 text-sm text-muted">
-          {progress.bookCount ? `Готово для книги: ${progress.bookCount}` : `Записано рассказов: ${progress.stories}`}
-          {family.gift_date ? ` · подарить к ${new Date(family.gift_date).toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}` : ""}
+          {progress.bookCount ? t("book.readyCount", { n: progress.bookCount }) : t("book.storiesCount", { n: progress.stories })}
+          {family.gift_date ? t("book.giftBy", { date: new Date(family.gift_date).toLocaleDateString(locale === "ru" ? "ru-RU" : locale, { day: "numeric", month: "long" }) }) : ""}
         </p>
       </section>
       {readOnly ? null : storyteller && welcome ? (
         <WelcomeLink href={`/record/${token}`} data-testid="continue-record" className={cta}>
-          Записать первый рассказ
+          {t("book.recordFirst")}
         </WelcomeLink>
       ) : storyteller ? (
         <Link href={`/record/${token}`} data-testid="continue-record" className={cta}>
           {/* 1B: после вехи — «Дополнить рассказ» (экран выбора главы из 1A) */}
-          {view.loop?.complete ? "Дополнить рассказ" : progress.stories > 0 ? "Продолжить запись" : "Записать первый рассказ"}
+          {view.loop?.complete ? t("book.addStory") : progress.stories > 0 ? t("record.continue") : t("book.recordFirst")}
         </Link>
       ) : null}
       {/* #894: пропущенное можно записать в любой момент — по главе или по вопросу */}
@@ -129,10 +131,10 @@ export async function BookHubPage({
       {gift ? (
         <Link href={`/extras/${token}/little-story`} className={`press flex min-h-14 items-center justify-between gap-3 ${cardCls("paper", "md", "", "border-jade/40")}`}>
           <span className="flex flex-col">
-            <span className="font-semibold">Подарок: история для самых маленьких</span>
-            <span className="text-sm text-ink-soft">{gift.complete ? "Книга записана целиком — подарок ждёт вас" : `Откроется, когда книга будет записана целиком: ${completionLeftText(gift)}`}</span>
+            <span className="font-semibold">{t("book.gift.title")}</span>
+            <span className="text-sm text-ink-soft">{gift.complete ? t("book.gift.ready") : t("book.gift.later", { left: completionLeftText(gift) })}</span>
           </span>
-          <span className="text-seal">{gift.complete ? "открыть →" : "→"}</span>
+          <span className="text-seal">{gift.complete ? t("book.gift.open") : "→"}</span>
         </Link>
       ) : null}
       {readOnly ? null : langChange ? (
@@ -152,23 +154,23 @@ export async function BookHubPage({
           className={`press flex min-h-14 items-center justify-between gap-3 ${cardCls("paper", "md", "", "border-gold")}`}
         >
           <span className="flex flex-col">
-            <span className="font-semibold">Записать книгу для ещё одного родственника</span>
-            <span className="text-sm text-ink-soft">Вторая книга — со скидкой {SECOND_BOOK_PCT} %</span>
+            <span className="font-semibold">{t("book.second.title")}</span>
+            <span className="text-sm text-ink-soft">{t("book.second.note", { pct: SECOND_BOOK_PCT })}</span>
           </span>
           <span className="text-seal">→</span>
         </Link>
       )}
       {!isNew && !readOnly && (
         <section id="invite" className="flex scroll-mt-4 flex-col gap-3 border-t border-line pt-5">
-          <p className="text-ink-soft">Пригласить родных записывать вместе:</p>
+          <p className="text-ink-soft">{t("book.invite")}</p>
           <ShareLink token={token} title={family.name} />
         </section>
       )}
-      <PolicyFooter from={`/f/${token}`} />
+      <PolicyFooter from={`/f/${token}`} label={t("policy.link")} />
     </>
   );
 
-  return <BookHub view={view} caps={caps} top={top} bottom={bottom} />;
+  return <BookHub view={view} caps={caps} top={top} bottom={bottom} locale={locale} />;
 }
 
 /** Фото рассказчика: с древа (#414), иначе со /start. */

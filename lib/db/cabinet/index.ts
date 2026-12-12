@@ -7,6 +7,7 @@ import { familyRegion } from "@/lib/db/region-scope";
 import { isSqlConfigured, sqlFor, type Db } from "@/lib/db/sql";
 import { SqlFamilyDeleteRows } from "../family-delete/sql";
 import { familyKeysOrNull } from "../keys/server";
+import { SqlLifecycleStore } from "../sql/lifecycle";
 import { SqlCabinetStore } from "./sql";
 
 export * from "./sql";
@@ -20,6 +21,12 @@ function cabinetDb(): Db | null {
 export function cabinetStore(): SqlCabinetStore | null {
   const db = cabinetDb();
   return db ? new SqlCabinetStore(db) : null;
+}
+
+/** S4 (флаг mail_lifecycle): письма «по пути семьи» и отписка от напоминаний — та же база кабинета. */
+export function lifecycleStore(): SqlLifecycleStore | null {
+  const db = cabinetDb();
+  return db ? new SqlLifecycleStore(db) : null;
 }
 
 /** Строки ядра удаления семьи (lib/db/family-delete) на Kysely — для задания families.deletion_due. */

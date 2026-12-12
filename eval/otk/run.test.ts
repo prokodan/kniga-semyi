@@ -148,7 +148,7 @@ describe("ОТК с флагом multi_topic (#689, #677 E)", () => {
   it("с флагом: интервью размечает ответ, кусок уходит в свою главу или остаётся на месте с причиной; результат проходит схему", async () => {
     const m = marking();
     const pieces: MultiTopicPieces[] = [];
-    const r = await runOtkPersona({ persona: loadPersona("pak"), member: memberOf("pak"), ai: m.ai, aiMode: "mock", rubric: false, bookJudge: false, multiTopic: true, onPieces: (x) => void pieces.push(x) });
+    const r = await runOtkPersona({ persona: loadPersona("pak"), member: memberOf("pak"), ai: m.ai, aiMode: "mock", rubric: false, bookJudge: false, multiTopic: true, q1: false, onPieces: (x) => void pieces.push(x) });
     expect(() => parseOtkResult(JSON.parse(JSON.stringify(r)))).not.toThrow();
     expect(m.seen.some((x) => x.spineAll)).toBe(true);
     expect(m.marked()).not.toBeNull();
@@ -165,7 +165,7 @@ describe("ОТК с флагом multi_topic (#689, #677 E)", () => {
   it("с флагом, кусок найден в тексте после редактора: уходит в раздел своего пункта, в исходной главе его нет", async () => {
     const m = marking({ echoEdit: true });
     const pieces: MultiTopicPieces[] = [];
-    const r = await runOtkPersona({ persona: loadPersona("pak"), member: memberOf("pak"), ai: m.ai, aiMode: "mock", rubric: false, bookJudge: false, multiTopic: true, onPieces: (x) => void pieces.push(x) });
+    const r = await runOtkPersona({ persona: loadPersona("pak"), member: memberOf("pak"), ai: m.ai, aiMode: "mock", rubric: false, bookJudge: false, multiTopic: true, q1: false, onPieces: (x) => void pieces.push(x) });
     expect(() => parseOtkResult(JSON.parse(JSON.stringify(r)))).not.toThrow();
     const mark = m.marked()!;
     expect(pieces[0]!.kept).toEqual([]);
@@ -190,9 +190,9 @@ describe("ОТК с флагом multi_topic (#689, #677 E)", () => {
   }, 60_000);
 
   it("личность из таблиц: интервью нет — флаг ничего не меняет", async () => {
-    const a = await runOtkPersona({ persona: loadPersona("saule"), member: memberOf("saule"), ai: ai(), aiMode: "mock", rubric: false, bookJudge: false, now: () => 0 });
+    const a = await runOtkPersona({ persona: loadPersona("saule"), member: memberOf("saule"), ai: ai(), aiMode: "mock", rubric: false, bookJudge: false, q1: false, now: () => 0 });
     const pieces: MultiTopicPieces[] = [];
-    const b = await runOtkPersona({ persona: loadPersona("saule"), member: memberOf("saule"), ai: ai(), aiMode: "mock", rubric: false, bookJudge: false, multiTopic: true, onPieces: (x) => void pieces.push(x), now: () => 0 });
+    const b = await runOtkPersona({ persona: loadPersona("saule"), member: memberOf("saule"), ai: ai(), aiMode: "mock", rubric: false, bookJudge: false, multiTopic: true, q1: false, onPieces: (x) => void pieces.push(x), now: () => 0 });
     expect(pieces).toEqual([]);
     expect(b.chapters).toEqual(a.chapters);
   }, 60_000);
@@ -215,4 +215,24 @@ describe("F2: ОТК «абзац-перечень имён» (#782, #785)", () 
     // пять и больше названных по имени фразой — перечень
     expect(readerNames(ch("На свадьбе были Марат, Роза, Тимур, Айгуль и Болат."), people)).toEqual({ paragraphs: 1, flagged: 1 });
   });
+});
+
+describe("чат Q1 (флаг assembler_q1, #1083 #1084 #1085): вымышленная Вера", () => {
+  it("с флагом рассказ о работе отца уходит из «Работы и дела» в «Корни»; метрики Q1 в результате и в отчёте", async () => {
+    // «редактор» возвращает слова рассказчицы как есть (заглушка edit отдаёт один и тот же готовый текст)
+    const router = ai();
+    const echo = { run: (async (step: string, input: never, opts?: never) => {
+      const res = await router.run(step as never, input, opts);
+      return step === "edit" ? ({ ...(res as object), text_ru: (input as unknown as { transcript: string }).transcript, facts: [] } as never) : res;
+    }) as typeof router.run };
+    const run = (q1: boolean) => runOtkPersona({ persona: loadPersona("vera"), member: memberOf("vera"), ai: echo, aiMode: "mock", rubric: false, bookJudge: false, pairwise: false, q1, now: () => 0 });
+    const [off, on] = [await run(false), await run(true)];
+    const stories = (r: Awaited<ReturnType<typeof run>>, b: string) => r.chapters.find((c) => c.block === b)?.stories ?? 0;
+    expect([stories(off, "work"), stories(off, "roots")]).toEqual([3, 2]);
+    expect([stories(on, "work"), stories(on, "roots")]).toEqual([2, 3]);
+    expect(() => parseOtkResult(JSON.parse(JSON.stringify(on)))).not.toThrow();
+    const work = on.chapters.find((c) => c.block === "work")!;
+    if (work.q1) expect(work.q1.kinInSelf).toEqual([]);
+    expect(buildQualityReport([on]).markdown).toContain("Сборщик Q1");
+  }, 60_000);
 });

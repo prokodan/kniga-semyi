@@ -1,5 +1,6 @@
 import { getBot, getBotConfig, notifySchema, safeEqual } from "@/lib/bot";
 import { jsonResponse } from "@/lib/http/json";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 
@@ -30,6 +31,7 @@ export async function POST(req: Request) {
     return jsonResponse({ ok: true, ...result });
   } catch (e) {
     console.error("[telegram] notify", e instanceof Error ? e.message : "error");
+    reportServerError(e, "telegram-notify", { route: "/api/telegram/notify" });
     return jsonResponse({ ok: false, reason: "не удалось отправить" }, { status: 502 });
   }
 }

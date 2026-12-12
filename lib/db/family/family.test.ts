@@ -10,7 +10,7 @@ import { type Db } from "@/lib/db/sql/core";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
 import { hashToken, newToken } from "@/lib/db/token-core";
 import { MemoryTokenRows, TokenService, TokenTableMissing, type TokenRows } from "@/lib/db/token-service";
-import { SqlFamilyStore, sqlAccessRowsSince, sqlAppendAccessLog, sqlFamilyDemoFlag, sqlFamilyRef } from "./sql";
+import { SqlFamilyStore, sqlAccessRowsSince, sqlAppendAccessLog, sqlFamilyDemoFlag, sqlFamilyRef, sqlRecentRead } from "./sql";
 import { SqlTokenRows } from "./tokens-sql";
 import type { FamilyStore, NewFamily } from "./types";
 
@@ -225,6 +225,22 @@ describe("SqlFamilyStore: особенности пути SQL", () => {
     ]);
     expect(JSON.stringify(rows)).not.toContain("staff-secret");
     expect(rows.length).toBeLessThanOrEqual(100);
+  });
+
+  it("Т12: sqlRecentRead — строка read именно этого сотрудника, семьи и раздела за окно; чужие и старые — нет", async () => {
+    const { family } = await new SqlFamilyStore(db).createFamily(input());
+    const other = (await new SqlFamilyStore(db).createFamily(input())).family;
+    const row = { actor_kind: "superadmin", actor_id: "staff-a", family_id: family.id, resource: "page:chapters", reason_code: null, ticket: null, ip_hash: null };
+    await sqlAppendAccessLog(db, { ...row, action: "read", at: "2026-12-11T10:00:00Z" });
+    const k = { actor_id: "staff-a", family_id: family.id, resource: "page:chapters" };
+    expect(await sqlRecentRead(db, k, "2026-12-11T09:50:00Z")).toBe(true);
+    expect(await sqlRecentRead(db, k, "2026-12-11T10:00:01Z")).toBe(false); // строка старше окна
+    expect(await sqlRecentRead(db, { ...k, actor_id: "staff-b" }, "2026-12-11T09:00:00Z")).toBe(false);
+    expect(await sqlRecentRead(db, { ...k, family_id: other.id }, "2026-12-11T09:00:00Z")).toBe(false);
+    expect(await sqlRecentRead(db, { ...k, resource: "page:tales" }, "2026-12-11T09:00:00Z")).toBe(false);
+    // другое действие того же сотрудника (открытие доступа) чтением не считается
+    await sqlAppendAccessLog(db, { ...row, resource: "page:tales", action: "grant_open", at: "2026-12-11T10:00:00Z" });
+    expect(await sqlRecentRead(db, { ...k, resource: "page:tales" }, "2026-12-11T09:00:00Z")).toBe(false);
   });
 });
 

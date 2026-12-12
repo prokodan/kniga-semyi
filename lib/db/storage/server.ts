@@ -4,7 +4,7 @@ import "server-only";
 import { DEFAULT_DATA_REGION, regionEnvSource, regionInfo } from "@/lib/regions";
 import { getDbFor, getDbOrNull, routedRegion } from "../index";
 import { familyRegion } from "../region-scope";
-import { filesEncState, getObjectStore, getObjectStoreOrNull, s3ConfigFromEnv, storageDriver, S3ObjectStore, SupabaseObjectStore, withFileEncryption } from "./index";
+import { filesEncGuard, getObjectStore, getObjectStoreOrNull, s3ConfigFromEnv, storageDriver, S3ObjectStore, SupabaseObjectStore, withFileEncryption } from "./index";
 import type { ObjectStore } from "./types";
 
 const euStore = (): ObjectStore => getObjectStore(getDbOrNull());
@@ -43,5 +43,5 @@ export function objectStoreFor(dataRegion: string | null | undefined): ObjectSto
     if (!s) regionS3.set(id, (s = new S3ObjectStore(cfg)));
     return withFileEncryption(s, { region: id });
   }
-  return withFileEncryption(new SupabaseObjectStore(db, { stream: filesEncState().configured }), { region: id });
+  return withFileEncryption(new SupabaseObjectStore(db, { stream: filesEncGuard() }), { region: id });
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { getT } from "@/lib/i18n/server";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { requestOrigin } from "@/lib/book/chapter";
@@ -8,12 +9,16 @@ import { getFamilyByToken } from "@/lib/db/access";
 import { healFamily } from "@/lib/pipeline/heal";
 import { prepareWelcomeVoice, welcomeState } from "@/lib/welcome/server";
 import { OwnerBanner } from "@/app/account/_ui/OwnerBanner";
+import { ReportProblem, TestBanner } from "@/components/feedback/ReportProblem";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { BookHubPage } from "./BookHubPage";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Книга семьи", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("book.meta.title"), robots: { index: false, follow: false } };
+}
 
 // Главная семьи по ссылке /f/<token> — хаб книжного модуля (U1, #770). Чат 2C-7 (#922): прежней страницы без хаба
 // (главы-разделы сплошным текстом, блок «Решения» на странице) больше нет — у всех хаб, глава — своей страницей.
@@ -37,10 +42,13 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   if (welcome) after(() => prepareWelcomeVoice(view).catch(() => undefined));
 
   // S1б (флаг accounts_v1): «Сохраните книгу в аккаунт» / «У книги появился владелец»; без флага — null
+  // Л3 (#1185): баннер «Тестовый запуск» (флаг test_banner) и «Сообщить о проблеме» внизу (флаг accounts_v1); выключены — null
   return (
     <>
+      <TestBanner familyId={view.family.id} labs={view.family.labs} />
       <OwnerBanner familyId={view.family.id} token={token} />
       <BookHubPage token={token} family={view} isNew={Boolean(isNew)} welcome={welcome} readOnly={readOnly} />
+      <ReportProblem page="book" token={token} />
     </>
   );
 }

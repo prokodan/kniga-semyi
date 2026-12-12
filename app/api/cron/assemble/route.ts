@@ -15,6 +15,7 @@ import { jsonResponse } from "@/lib/http/json";
 import { keyPayload, refreshRunKey, refreshSpec, REFRESH_JOB_ATTEMPTS } from "@/lib/book/assemble/refresh-core";
 import { toRow } from "@/lib/jobs/queue";
 import { foreignFamilyRegion, logElsewhere, regionQueue } from "@/lib/regions/background";
+import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -99,6 +100,7 @@ async function handle(req: Request) {
     return json({ ok: true, dry_run: dry, due: due.map(short), ms: Date.now() - started });
   } catch (e) {
     console.error("[assemble]", (e as Error).message);
+    reportServerError(e, "cron-assemble", { route: "/api/cron/assemble" });
     return json({ error: "internal", message: (e as Error).message.slice(0, 200) }, 500);
   }
 }
@@ -172,6 +174,20 @@ async function refreshUnit(db: SupabaseClient, origin: string, secret: string, k
           after(async () => {
             await markDirty(db, next, "link").catch(() => undefined);
             await fireRefresh(origin, secret, next);
+          });
+        } catch {
+          // вне запроса Next — подхватит таймер
+        }
+      }
+      // #1151 (флаг assembler_q1): раздел-получатель переноса — отметка и заход сразу, а не по таймеру (5–10 мин)
+      if (res.wake?.length) {
+        const wake = res.wake;
+        try {
+          after(async () => {
+            for (const w of wake) {
+              await markDirty(db, w, "ready").catch(() => undefined);
+              await fireRefresh(origin, secret, w);
+            }
           });
         } catch {
           // вне запроса Next — подхватит таймер

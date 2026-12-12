@@ -6,7 +6,7 @@
 // Без `import "server-only"`: клиент передаётся параметром; тесты гоняют модуль без Next.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fromRaw } from "@/lib/jobs/sql-store";
-import type { EnqueueRow, Job, JobStats, JobStore } from "@/lib/jobs/types";
+import type { EnqueueRow, Job, JobStats, JobStore, KindStats } from "@/lib/jobs/types";
 
 const COLS = "id, kind, key, payload, status, available_at, attempts, max_attempts, locked_by, created_at";
 const LIVE = ["queued", "running"];
@@ -91,6 +91,19 @@ export function restJobStore(db: SupabaseClient): JobStore {
       fail("next", error);
       const at = ((data ?? []) as { available_at: string }[])[0]?.available_at;
       return at ? Date.parse(at) : null;
+    },
+    async kindStats(kind, now): Promise<KindStats> {
+      const day = iso(now - 24 * 3600_000);
+      const [pending, oldest, dead] = await Promise.all([
+        db.from("jobs").select("id", { count: "exact", head: true }).eq("kind", kind).in("status", LIVE),
+        db.from("jobs").select("created_at").eq("kind", kind).in("status", LIVE).order("created_at", { ascending: true }).limit(1),
+        db.from("jobs").select("id", { count: "exact", head: true }).eq("kind", kind).eq("status", "dead").gte("finished_at", day),
+      ]);
+      fail("kindStats pending", pending.error);
+      fail("kindStats oldest", oldest.error);
+      fail("kindStats dead", dead.error);
+      const o = ((oldest.data ?? []) as { created_at: string }[])[0]?.created_at;
+      return { pending: pending.count ?? 0, oldestPendingMin: o ? Math.max(0, Math.floor((now - Date.parse(o)) / 60_000)) : null, deadDay: dead.count ?? 0 };
     },
     async stats(now): Promise<JobStats> {
       const day = iso(now - 24 * 3600_000);

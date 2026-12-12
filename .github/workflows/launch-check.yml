@@ -1,0 +1,110 @@
+name: launch-check
+
+# Л1 (docs/LAUNCH.md §7): проверка «после запуска» SaaS на домене. Только чтение: GET-запросы к сайту, ни записи в базу,
+# ни писем (вход по коду не запрашивается), ни секретов — workflow их не получает. Только вручную.
+# Что проверяет (prod): адрес сайта — домен, а не *.vercel.app; /api/health через домен: env=production, launch.ready=true,
+# files_enc.mode=on, mail.driver=smtp; главная и /pricing открываются на домене (200 без редиректа); старый адрес
+# *.vercel.app отдаёт редирект на домен (страница) и не редиректит /api/health (cron и вебхуки ходят напрямую).
+# staging — те же проверки здоровья и страниц на превью (env=preview), без домена и редиректа.
+# Отчёт → Summary: только коды ответов и булевы, без тела ответа.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Где: prod — боевой сайт на домене, staging — превью ветки staging"
+        type: choice
+        options: [prod, staging]
+        default: prod
+      site:
+        description: "Адрес сайта (https://домен). Пусто — секрет PROD_URL (prod) / STAGING_URL (staging)"
+        default: ""
+      old_url:
+        description: "Прежний адрес *.vercel.app — проверить редирект на домен (prod). Пусто — не проверять"
+        default: "https://kniga-semyi.vercel.app"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: launch-check-${{ inputs.target || 'prod' }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      TARGET: ${{ inputs.target || 'prod' }}
+      SITE_IN: ${{ inputs.site }}
+      OLD_URL: ${{ inputs.old_url }}
+      PROD_SITE: ${{ secrets.PROD_URL }}
+      STG_SITE: ${{ secrets.STAGING_URL }}
+    steps:
+      - name: Проверки
+        run: |
+          set -uo pipefail
+          site="${SITE_IN:-}"
+          if [ -z "$site" ]; then if [ "$TARGET" = prod ]; then site="$PROD_SITE"; else site="$STG_SITE"; fi; fi
+          site="${site%/}"
+          if [ -z "$site" ]; then echo "::error::Нет адреса сайта для $TARGET (вход site или секрет PROD_URL / STAGING_URL)"; exit 1; fi
+          host=$(printf '%s' "$site" | sed -E 's#^https?://##; s#/.*$##')
+          fails=0; rows=""
+          row() { local v="${3//|//}"; rows="${rows}| $1 | $2 | $v |"$'\n'; if [ "$2" != "✅" ]; then fails=$((fails + 1)); fi; }
+          ok() { if [ "$1" = true ]; then echo "✅"; else echo "❌"; fi; }
+
+          if [ "$TARGET" = prod ]; then
+            case "$host" in *.vercel.app) row "адрес сайта — домен" "❌" "$host — это *.vercel.app; задайте вход site или PROD_URL = домен" ;; *) row "адрес сайта — домен" "✅" "$host" ;; esac
+          fi
+
+          code=$(curl -sS -o health.json -w '%{http_code}' --max-time 30 "$site/api/health" || echo 000)
+          [ "$code" = 200 ] && r="✅" || r="❌"; row "/api/health через $host" "$r" "HTTP $code"
+          if jq -e . health.json > /dev/null 2>&1; then
+            envv=$(jq -r '.env // "-"' health.json)
+            want=production; [ "$TARGET" = staging ] && want=preview
+            row "env = $want" "$(ok "$([ "$envv" = "$want" ] && echo true || echo false)")" "$envv"
+            ready=$(jq -r '.launch.ready // false' health.json)
+            miss=$(jq -r '(.launch.missing // []) | join(", ")' health.json)
+            row "launch.ready (готов к запуску)" "$(ok "$ready")" "${miss:-—}"
+            fe=$(jq -r '.files_enc.mode // "-"' health.json)
+            row "files_enc.mode = on" "$(ok "$([ "$fe" = on ] && echo true || echo false)")" "$fe"
+            md=$(jq -r '.mail.driver // "-"' health.json)
+            row "mail.driver = smtp (письмо не отправляем)" "$(ok "$([ "$md" = smtp ] && echo true || echo false)")" "$md"
+            src=$(jq -r '.launch.site.source // "-"' health.json)
+            if [ "$TARGET" = prod ]; then
+              row "адрес сайта в коде — APP_ORIGIN" "$(ok "$([ "$src" = APP_ORIGIN ] && echo true || echo false)")" "$src"
+              pu=$(jq -r '.launch.site.prod_url_is_site // false' health.json)
+              row "PROD_URL (Vercel Env) = APP_ORIGIN" "$(ok "$pu")" "$pu"
+            fi
+            warn=$(jq -r '(.launch.warnings // []) | join(", ")' health.json)
+            if [ -n "$warn" ]; then echo "::warning::launch.warnings: $warn"; fi
+          else
+            row "/api/health — JSON" "❌" "не JSON"
+          fi
+          rm -f health.json
+
+          for p in / /pricing; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$site$p" || echo 000)
+            [ "$code" = 200 ] && r="✅" || r="❌"; row "страница $p на $host" "$r" "HTTP $code (без перехода по редиректам)"
+          done
+
+          if [ "$TARGET" = prod ] && [ -n "${OLD_URL:-}" ]; then
+            old="${OLD_URL%/}"
+            hdr=$(curl -sS -o /dev/null -D - --max-time 30 "$old/pricing?from=launch-check" || true)
+            code=$(printf '%s' "$hdr" | awk 'toupper($1) ~ /^HTTP/ {c=$2} END {print c}')
+            loc=$(printf '%s' "$hdr" | awk 'tolower($1)=="location:" {print $2}' | tr -d '\r' | tail -1)
+            case "$code" in 301|302|307|308) case "$loc" in "$site"/pricing*) r="✅" ;; *) r="❌" ;; esac ;; *) r="❌" ;; esac
+            row "старый адрес → домен (страница)" "$r" "HTTP ${code:-000} → ${loc:-—}"
+            code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 30 "$old/api/health" || echo 000)
+            [ "$code" = 200 ] && r="✅" || r="❌"; row "старый адрес: /api/health без редиректа" "$r" "HTTP $code"
+          fi
+
+          {
+            echo "### launch-check · **$TARGET** · $host"
+            echo
+            echo "| проверка | итог | что видно |"
+            echo "|---|---|---|"
+            printf '%s' "$rows"
+            echo
+            if [ "$fails" = 0 ]; then echo "Готово: все проверки зелёные."; else echo "Не прошло проверок: **$fails** — см. docs/LAUNCH.md §7 и §8 (откат)."; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$fails" != 0 ]; then echo "::error::launch-check: не прошло $fails"; exit 1; fi

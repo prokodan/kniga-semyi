@@ -48,13 +48,24 @@ export interface WebhookInput {
 export interface PaymentProvider {
   readonly name: string;
   readonly mode: "demo" | "live";
-  readonly supports: { refund: boolean; recurring: boolean; fiscal: boolean };
+  readonly supports: {
+    refund: boolean;
+    recurring: boolean;
+    fiscal: boolean;
+    /** Т12 (#1126): наименьшая сумма ЧАСТИЧНОГО возврата, ₸ (у банка — 10); нет — любая целая сумма ≥ 1 */
+    minPartialRefundKzt?: number;
+  };
   create(i: CreatePaymentInput): Promise<CreatePaymentResult>;
   /** Проверяет подпись. null — не наше или подпись неверна (ручка отвечает 400). */
   parseWebhook(i: WebhookInput): Promise<ProviderEvent | null>;
   /** Статус платежа у провайдера (сверка зависших pending, задание payments.reconcile). null — провайдер не знает: ждём. */
   status(providerRef: string): Promise<"pending" | "paid" | "failed" | "refunded" | null>;
-  refund(i: { providerRef: string; amountKzt: number; reason: string }): Promise<{ providerRefundId: string; status: "done" | "requested" }>;
+  /**
+   * Возврат суммы amountKzt (≤ остатка; меньше суммы платежа — частичный). Т12 (#1126): idempotencyKey — id строки refunds:
+   * тот же ключ → тот же возврат у провайдера (банк не проведёт его дважды при повторе вызова); два частичных возврата на одну
+   * и ту же сумму получают разные ключи.
+   */
+  refund(i: { providerRef: string; amountKzt: number; reason: string; idempotencyKey?: string }): Promise<{ providerRefundId: string; status: "done" | "requested" }>;
 }
 
 /**
@@ -64,7 +75,9 @@ export interface PaymentProvider {
 export const TRANSITIONS: Readonly<Record<string, readonly string[]>> = {
   created: ["pending", "paid", "failed", "cancelled", "expired"],
   pending: ["paid", "failed", "cancelled", "expired"],
-  paid: ["refunded"],
+  paid: ["partially_refunded", "refunded"],
+  // Т12 (#1126): частичный возврат — права остаются; ещё один частичный не меняет статус (store.settleRefund), остаток до нуля — refunded
+  partially_refunded: ["partially_refunded", "refunded"],
   failed: ["paid"],
   cancelled: ["paid"],
   expired: ["paid"],

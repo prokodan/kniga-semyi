@@ -4,7 +4,7 @@
 // только эта таблица, select / insert / update / delete. service_role к keystore без прав, как и было.
 import type { Kysely } from "kysely";
 import { asRole, type DbOrTx, type Tx } from "../sql/core";
-import type { KeyRow, KeyStore } from "./index";
+import type { KeyRow, KeyStore, KeyVersionInfo, RotatingFamily } from "./index";
 
 interface FamilyKeysTable {
   family_id: string;
@@ -35,6 +35,16 @@ const toRow = (r: { family_id: string; key_version: number; wrapped_dek: unknown
 });
 
 const COLS = ["family_id", "key_version", "wrapped_dek", "kek_id"] as const;
+
+/** timestamptz: pg отдаёт Date или строку (по парсерам) — в миллисекунды. */
+function ms(v: unknown): number | null {
+  if (v instanceof Date) return v.getTime();
+  if (typeof v === "string" || typeof v === "number") {
+    const t = new Date(v).getTime();
+    return Number.isFinite(t) ? t : null;
+  }
+  return null;
+}
 
 export class SqlKeyStore implements KeyStore {
   constructor(private readonly base: DbOrTx) {}
@@ -105,6 +115,42 @@ export class SqlKeyStore implements KeyStore {
       }
       const rows = await q.orderBy("family_id").orderBy("key_version").limit(limit).execute();
       return rows.map(toRow);
+    });
+  }
+
+  // ── А4-3 (#1045): ротация DEK ──
+
+  versions(familyId: string): Promise<KeyVersionInfo[]> {
+    return this.run(async (db) => {
+      const rows = await db.selectFrom(T).select(["key_version", "kek_id", "created_at"]).where("family_id", "=", familyId).orderBy("key_version").execute();
+      return rows.map((r) => ({ keyVersion: Number(r.key_version), kekId: r.kek_id, createdAt: ms(r.created_at) }));
+    });
+  }
+
+  deleteBelow(familyId: string, keyVersion: number) {
+    return this.run(async (db) => {
+      const r = await db.deleteFrom(T).where("family_id", "=", familyId).where("key_version", "<", keyVersion).executeTakeFirst();
+      return Number(r.numDeletedRows ?? 0);
+    });
+  }
+
+  rotating(after: string | null, limit: number): Promise<RotatingFamily[]> {
+    return this.run(async (db) => {
+      let q = db
+        .selectFrom(T)
+        .select(["family_id"])
+        .select((eb) => [eb.fn.countAll<string>().as("n"), eb.fn.max("key_version").as("cur")])
+        .groupBy("family_id")
+        .having((eb) => eb.fn.countAll(), ">", 1);
+      if (after) q = q.where("family_id", ">", after);
+      const rows = await q.orderBy("family_id").limit(limit).execute();
+      const out: RotatingFamily[] = [];
+      for (const r of rows) {
+        const cur = Number(r.cur);
+        const at = await db.selectFrom(T).select(["created_at"]).where("family_id", "=", r.family_id).where("key_version", "=", cur).executeTakeFirst();
+        out.push({ familyId: r.family_id, versions: Number(r.n), current: cur, currentAt: ms(at?.created_at) });
+      }
+      return out;
     });
   }
 

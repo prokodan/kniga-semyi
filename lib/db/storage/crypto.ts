@@ -15,10 +15,22 @@
 //   = шифртекст (≤ 64 КБ) ‖ тег 16 байт. Последний блок всегда есть (пустой файл — один пустой последний блок);
 //   признак в AAD ловит обрезку файла, заголовок в AAD — подмену семьи / версии ключа, номер в nonce — перестановку блоков.
 // Блоки дают Range без расшифровки всего файла (плеер на iPhone) и потоковую запись / чтение без файла целиком в памяти.
+//
+// А4-3 (#1060): версия формата 2 — «сборный файл» (склейка зашифрованных без расшифровки):
+//   заголовок 48 байт (тот же, версия = 2; nonce — только для оглавления) ‖ сегменты ‖ оглавление ‖ хвост 8 байт.
+//   Сегмент — целый файл версии 1 байт в байт (свой заголовок, свой nonce, свои блоки и признак «последний»).
+//   Оглавление — AES-256-GCM(ключ файлов версии из заголовка, nonce заголовка, AAD = заголовок ‖ «KSIX») от списка сегментов:
+//   размер шифртекста, открытый размер, nonce и версия ключа каждого. Хвост — длина оглавления (u32 BE) ‖ «KSIX».
+//   Склейка = новый заголовок + источники как есть (S3 копирует их сам, UploadPartCopy) + оглавление: ни один блок не
+//   расшифровывается и не шифруется заново, nonce не переиспользуется (у каждого сегмента свой, у оглавления — свой).
+//   Порядок, состав и обрезку сегментов ловит оглавление; содержимое сегмента — его собственные блоки. Пишется только склейкой
+//   (compose); обычная запись — версия 1, старые файлы читаются как раньше.
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 
 export const MAGIC = Uint8Array.from([0x4b, 0x53, 0x45, 0x46]); // "KSEF"
 export const FORMAT_VERSION = 1;
+/** А4-3: сборный файл (сегменты + оглавление). */
+export const FORMAT_COMPOSED = 2;
 export const HEADER_BYTES = 48;
 export const BLOCK_BYTES = 64 * 1024;
 export const TAG_BYTES = 16;
@@ -40,6 +52,8 @@ export interface FileHeader {
   blockBytes: number;
   nonce: Uint8Array;
   familyId: string;
+  /** Версия формата: 1 (по умолчанию) — блоки; 2 — сборный файл (сегменты + оглавление). */
+  format?: 1 | 2;
 }
 
 /** Новый заголовок файла: случайный базовый nonce. */
@@ -52,7 +66,7 @@ export function encodeHeader(h: FileHeader): Uint8Array {
   if (h.nonce.length !== 12) throw new FileCryptoError("nonce не 12 байт");
   const b = Buffer.alloc(HEADER_BYTES);
   b.set(MAGIC, 0);
-  b[4] = FORMAT_VERSION;
+  b[4] = h.format ?? FORMAT_VERSION;
   b.writeUInt16BE(HEADER_BYTES, 6);
   b.writeUInt32BE(h.keyVersion, 8);
   b.writeUInt32BE(h.blockBytes, 12);
@@ -69,14 +83,124 @@ export function isEncryptedHead(head: Uint8Array): boolean {
 export function decodeHeader(bytes: Uint8Array): FileHeader {
   if (bytes.length < HEADER_BYTES || !isEncryptedHead(bytes)) throw new FileCryptoError("нет заголовка шифрования");
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, HEADER_BYTES);
-  if (b[4] !== FORMAT_VERSION) throw new FileCryptoError(`неизвестная версия формата: ${b[4]}`);
+  const format = b[4];
+  if (format !== FORMAT_VERSION && format !== FORMAT_COMPOSED) throw new FileCryptoError(`неизвестная версия формата: ${format}`);
   if (b.readUInt16BE(6) !== HEADER_BYTES) throw new FileCryptoError("неверная длина заголовка");
   const blockBytes = b.readUInt32BE(12);
   if (blockBytes !== BLOCK_BYTES) throw new FileCryptoError("неверный размер блока");
   const hex = b.subarray(28, 44).toString("hex");
   const familyId = `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-  return { keyVersion: b.readUInt32BE(8), blockBytes, nonce: new Uint8Array(b.subarray(16, 28)), familyId };
+  return { keyVersion: b.readUInt32BE(8), blockBytes, nonce: new Uint8Array(b.subarray(16, 28)), familyId, format };
 }
+
+// ── А4-3 (#1060): сборный файл (версия 2) ──
+
+export const INDEX_MAGIC = Uint8Array.from([0x4b, 0x53, 0x49, 0x58]); // "KSIX"
+/** Хвост: длина оглавления (u32 BE) ‖ «KSIX». */
+export const TRAILER_BYTES = 8;
+/** Запись оглавления: шифртекст сегмента (u64) ‖ открытый размер (u64) ‖ nonce (12) ‖ версия ключа (u32). */
+export const INDEX_ENTRY_BYTES = 32;
+/** Сегментов в одном сборном файле — не больше (оглавление ≤ 32 КБ: читается одним запросом с хвоста). */
+export const MAX_SEGMENTS = 1000;
+
+/** Сегмент сборного файла — целый файл версии 1. */
+export interface Segment {
+  /** Байт в хранилище (с его заголовком 48 байт). */
+  encSize: number;
+  plainSize: number;
+  nonce: Uint8Array;
+  keyVersion: number;
+}
+
+/** Сегмент с местом в файле: смещение шифртекста и открытого текста. */
+export interface PlacedSegment extends Segment {
+  encStart: number;
+  plainStart: number;
+}
+
+/** Заголовок сборного файла: семья и версия ключа (ключ оглавления), свой случайный nonce. */
+export function newComposedHeader(familyId: string, keyVersion: number): FileHeader {
+  return { ...newHeader(familyId, keyVersion), format: FORMAT_COMPOSED };
+}
+
+/** Заголовок версии 1 сегмента (семья — из заголовка сборного файла: сегмент чужой семьи не откроется её ключом). */
+export function segmentHeader(composed: FileHeader, s: Segment): FileHeader {
+  return { keyVersion: s.keyVersion, blockBytes: composed.blockBytes, nonce: s.nonce, familyId: composed.familyId };
+}
+
+const indexAad = (header: Uint8Array) => Buffer.concat([header, INDEX_MAGIC]);
+
+/** Оглавление ‖ хвост — дописывается после сегментов. Ключ — ключ файлов версии `h.keyVersion`. */
+export function sealIndex(key: Uint8Array, h: FileHeader, segments: readonly Segment[]): Uint8Array {
+  if (h.format !== FORMAT_COMPOSED) throw new FileCryptoError("оглавление — только у сборного файла");
+  if (segments.length > MAX_SEGMENTS) throw new FileCryptoError("слишком много сегментов");
+  const plain = Buffer.alloc(4 + segments.length * INDEX_ENTRY_BYTES);
+  plain.writeUInt32BE(segments.length, 0);
+  segments.forEach((s, i) => {
+    if (s.nonce.length !== 12) throw new FileCryptoError("nonce сегмента не 12 байт");
+    if (encryptedSize(s.plainSize, h.blockBytes) !== s.encSize) throw new FileCryptoError("размер сегмента не сходится");
+    const o = 4 + i * INDEX_ENTRY_BYTES;
+    plain.writeBigUInt64BE(BigInt(s.encSize), o);
+    plain.writeBigUInt64BE(BigInt(s.plainSize), o + 8);
+    plain.set(s.nonce, o + 16);
+    plain.writeUInt32BE(s.keyVersion, o + 28);
+  });
+  const header = encodeHeader(h);
+  const c = createCipheriv("aes-256-gcm", key, Buffer.from(h.nonce));
+  c.setAAD(indexAad(header));
+  const sealed = Buffer.concat([c.update(plain), c.final(), c.getAuthTag()]);
+  const trailer = Buffer.alloc(TRAILER_BYTES);
+  trailer.writeUInt32BE(sealed.length, 0);
+  trailer.set(INDEX_MAGIC, 4);
+  return new Uint8Array(Buffer.concat([sealed, trailer]));
+}
+
+/** Длина оглавления по хвосту (последние 8 байт файла). */
+export function indexLength(trailer: Uint8Array): number {
+  if (trailer.length !== TRAILER_BYTES || !INDEX_MAGIC.every((v, i) => trailer[4 + i] === v)) throw new FileCryptoError("сборный файл: нет оглавления");
+  const n = Buffer.from(trailer.buffer, trailer.byteOffset, TRAILER_BYTES).readUInt32BE(0);
+  if (n < 4 + TAG_BYTES || n > 4 + MAX_SEGMENTS * INDEX_ENTRY_BYTES + TAG_BYTES) throw new FileCryptoError("сборный файл: неверная длина оглавления");
+  return n;
+}
+
+/**
+ * Открыть оглавление (`sealed` — без хвоста) и разложить сегменты по файлу размера `encSize`. Подмена заголовка, порча
+ * оглавления, лишние / недостающие байты между сегментами — ошибка.
+ */
+export function openIndex(key: Uint8Array, h: FileHeader, sealed: Uint8Array, encSize: number): PlacedSegment[] {
+  let plain: Buffer;
+  try {
+    const d = createDecipheriv("aes-256-gcm", key, Buffer.from(h.nonce));
+    d.setAAD(indexAad(encodeHeader(h)));
+    d.setAuthTag(sealed.subarray(sealed.length - TAG_BYTES));
+    plain = Buffer.concat([d.update(sealed.subarray(0, sealed.length - TAG_BYTES)), d.final()]);
+  } catch {
+    throw new FileCryptoError("файл не расшифровывается: чужой ключ, порча или обрезка");
+  }
+  const n = plain.readUInt32BE(0);
+  if (plain.length !== 4 + n * INDEX_ENTRY_BYTES) throw new FileCryptoError("сборный файл: оглавление повреждено");
+  const out: PlacedSegment[] = [];
+  let encStart = HEADER_BYTES;
+  let plainStart = 0;
+  for (let i = 0; i < n; i++) {
+    const o = 4 + i * INDEX_ENTRY_BYTES;
+    const s: Segment = {
+      encSize: Number(plain.readBigUInt64BE(o)),
+      plainSize: Number(plain.readBigUInt64BE(o + 8)),
+      nonce: new Uint8Array(plain.subarray(o + 16, o + 28)),
+      keyVersion: plain.readUInt32BE(o + 28),
+    };
+    if (encryptedSize(s.plainSize, h.blockBytes) !== s.encSize) throw new FileCryptoError("сборный файл: оглавление повреждено");
+    out.push({ ...s, encStart, plainStart });
+    encStart += s.encSize;
+    plainStart += s.plainSize;
+  }
+  if (encStart + sealed.length + TRAILER_BYTES !== encSize) throw new FileCryptoError("сборный файл обрезан или дополнен");
+  return out;
+}
+
+/** Открытый размер сборного файла. */
+export const composedPlainSize = (segments: readonly PlacedSegment[]) => segments.reduce((n, s) => n + s.plainSize, 0);
 
 function blockNonce(base: Uint8Array, index: number): Buffer {
   const n = Buffer.from(base);

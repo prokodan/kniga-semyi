@@ -23,10 +23,13 @@ export function CheckoutForm({
   voice = false,
   v2,
   initialPlan,
+  initialCommunity,
 }: {
   token: string;
   /** Ф2: тариф, выбранный на экране «Тариф и покупки» (/checkout/<токен>?plan=…); нет или не продаётся — по умолчанию */
   initialPlan?: string;
+  /** Л3 (#1185): книга по ссылке-приглашению центра — код общины центра подставлен заранее (сервер при оплате сверит его сам) */
+  initialCommunity?: { ref: string; code: string; title: string };
   plans: Plan[];
   extras: ExtraOption[];
   soon?: SoonExtra[];
@@ -49,9 +52,9 @@ export function CheckoutForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [paidNow, setPaidNow] = useState(false);
-  const [code, setCode] = useState("");
-  const [community, setCommunity] = useState<{ ref: string; code: string } | null>(null);
-  const [codeMsg, setCodeMsg] = useState<string | null>(null);
+  const [code, setCode] = useState(initialCommunity?.code ?? "");
+  const [community, setCommunity] = useState<{ ref: string; code: string } | null>(initialCommunity ? { ref: initialCommunity.ref, code: initialCommunity.code } : null);
+  const [codeMsg, setCodeMsg] = useState<string | null>(initialCommunity ? `Код ${initialCommunity.title} подставлен: −${COMMUNITY_PCT} %` : null);
   const [codeBusy, setCodeBusy] = useState(false);
   const sending = useRef(false);
   // S1а: ключ идемпотентности заказа — один на открытие страницы (двойной тап и повтор запроса → тот же заказ)

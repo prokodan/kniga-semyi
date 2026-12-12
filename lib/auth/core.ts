@@ -94,6 +94,8 @@ export const changeCodeHmac = (pepper: string, changeId: string, side: "old" | "
 export const inviteCodeHmac = (pepper: string, emailH: string, code: string) => mac(pepper, `invite:${emailH}:${code}`);
 export const sessionHash = (pepper: string, token: string) => mac(pepper, `session:${token}`);
 export const ipHash = (pepper: string, ip: string) => mac(pepper, `ip:${ip}`);
+/** Т14 (#1171): Google-аккаунт (sub из id_token), подтвердивший ящик кодом. Открытый sub в базу и cookie не идёт. */
+export const googleSubHmac = (pepper: string, sub: string) => mac(pepper, `google-sub:${sub}`);
 
 /** Перец из окружения: пусто или короче PEPPER_MIN_LENGTH — null. */
 export function parsePepper(raw: string | undefined | null): string | null {

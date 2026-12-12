@@ -4,6 +4,7 @@
 // Крупно, кнопки ≥ 48 px, мобильный первым. Код из письма; на тестовом сайте (адаптер dev) — подсказка с кодом на экране.
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "@/lib/i18n/client";
 
 type Purpose = "login" | "claim" | "reauth";
 
@@ -18,6 +19,8 @@ export function EmailCodeForm({
   initialEmail = "",
   autoSend = false,
   skip,
+  startAtCode = false,
+  initialDevCode = null,
 }: {
   purpose: Purpose;
   /** claim: токен ссылки книги */
@@ -29,16 +32,21 @@ export function EmailCodeForm({
   autoSend?: boolean;
   /** «Позже»: куда и как подписать */
   skip?: { href: string; label: string };
+  /** Т14 (#1171): код уже отправлен сервером (вход через Google, почта не на Google) — сразу шаг кода */
+  startAtCode?: boolean;
+  /** Т14: код на экране — только адаптер dev вне Production (сервер решил сам) */
+  initialDevCode?: string | null;
 }) {
   const router = useRouter();
-  const [stage, setStage] = useState<"email" | "code" | "done">("email");
+  const { t } = useT();
+  const [stage, setStage] = useState<"email" | "code" | "done">(startAtCode && initialEmail ? "code" : "email");
   const [email, setEmail] = useState(initialEmail);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [devCode, setDevCode] = useState<string | null>(null);
-  const [wait, setWait] = useState(0);
+  const [devCode, setDevCode] = useState<string | null>(startAtCode ? initialDevCode : null);
+  const [wait, setWait] = useState(startAtCode && initialEmail ? 60 : 0);
   const sent = useRef(false);
 
   useEffect(() => {
@@ -64,13 +72,13 @@ export function EmailCodeForm({
         retryAfterSec?: number;
       };
       if (res.status === 429 && stage === "code") setWait(data.retryAfterSec ?? 60);
-      if (!res.ok) throw new Error(data.message ?? "Не получилось отправить код. Попробуйте ещё раз.");
+      if (!res.ok) throw new Error(data.message ?? t("code.err.send"));
       setStage("code");
       setCode("");
       setWait(data.resendAfterSec ?? 60);
       setDevCode(data.devCode ?? null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не получилось отправить код.");
+      setError(e instanceof Error ? e.message : t("code.err.sendShort"));
     } finally {
       setBusy(false);
     }
@@ -96,7 +104,7 @@ export function EmailCodeForm({
         body: JSON.stringify({ email, code }),
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string; claim?: string; redirect?: string };
-      if (!res.ok) throw new Error(data.message ?? "Код не подошёл.");
+      if (!res.ok) throw new Error(data.message ?? t("code.err.wrong"));
       // А2ж (#1067): аккаунт живёт в другом регионе — вход продолжается на его хосте (адрес собран сервером из хостов регионов)
       if (data.redirect) {
         window.location.assign(data.redirect);
@@ -111,7 +119,7 @@ export function EmailCodeForm({
       router.push(next);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Код не подошёл.");
+      setError(err instanceof Error ? err.message : t("code.err.wrong"));
       setBusy(false);
     }
   }
@@ -121,7 +129,7 @@ export function EmailCodeForm({
       <div className="flex flex-col gap-4" data-testid="auth-done">
         {note && <p className="rounded-card border border-line bg-paper-deep p-4 text-ink">{note}</p>}
         <button type="button" className={primary} onClick={() => router.push(next)}>
-          Дальше
+          {t("code.next")}
         </button>
       </div>
     );
@@ -137,7 +145,7 @@ export function EmailCodeForm({
         }}
       >
         <label className="flex flex-col gap-2 text-ink">
-          Ваша почта
+          {t("code.email")}
           <input
             type="email"
             name="email"
@@ -153,7 +161,7 @@ export function EmailCodeForm({
         </label>
         {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
         <button type="submit" disabled={busy || !email.trim()} className={primary} data-testid="auth-send">
-          {busy ? "Отправляем…" : "Получить код"}
+          {busy ? t("code.sending") : t("code.send")}
         </button>
         {skip && (
           <a href={skip.href} className={link}>
@@ -167,15 +175,15 @@ export function EmailCodeForm({
   return (
     <form className="flex flex-col gap-4" onSubmit={(e) => void verify(e)}>
       <p className="text-ink-soft">
-        Мы отправили шесть цифр на вашу почту. Письмо может идти минуту-две — загляните и в «Спам».
+        {t("code.sent")}
       </p>
       {devCode && (
         <p className="rounded-card border border-gold bg-paper-deep p-4 text-ink" data-testid="dev-code">
-          Тестовый сайт — письма не уходят. Ваш код: <strong className="tracking-widest">{devCode}</strong>
+          {t("code.dev")} <strong className="tracking-widest">{devCode}</strong>
         </p>
       )}
       <label className="flex flex-col gap-2 text-ink">
-        Код из письма
+        {t("code.label")}
         <input
           name="code"
           required
@@ -192,11 +200,11 @@ export function EmailCodeForm({
       </label>
       {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
       <button type="submit" disabled={busy || code.replace(/\D/g, "").length !== 6} className={primary} data-testid="auth-verify">
-        {busy ? "Проверяем…" : purpose === "reauth" ? "Подтвердить" : "Войти"}
+        {busy ? t("code.checking") : purpose === "reauth" ? t("code.confirm") : t("login.signIn")}
       </button>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button type="button" className={link} disabled={busy || wait > 0} onClick={() => void send()}>
-          {wait > 0 ? `Отправить ещё раз через ${wait} с` : "Отправить код ещё раз"}
+          {wait > 0 ? t("code.resendIn", { s: wait }) : t("code.resend")}
         </button>
         <button
           type="button"
@@ -207,7 +215,7 @@ export function EmailCodeForm({
             setDevCode(null);
           }}
         >
-          Другая почта
+          {t("code.otherEmail")}
         </button>
       </div>
       {skip && (

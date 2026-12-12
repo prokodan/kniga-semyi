@@ -6,12 +6,14 @@ import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
 import { TOKEN_ROUTES } from "@/lib/security-headers";
 import { demoListenPath } from "./demo-voice";
-import { FAQ } from "./Landing";
+import { makeT } from "@/lib/i18n/translate";
+import { faqItems } from "./Landing";
 import { faqJsonLd } from "./Faq";
 import { fromPrice, siteOffers } from "./offers";
 import { absoluteUrl, pageMeta, SITEMAP_PATHS } from "./seo";
 
 vi.mock("server-only", () => ({}));
+const FAQ = faqItems(makeT("ru"));
 afterEach(() => vi.unstubAllEnvs());
 
 describe("адрес и метаданные", () => {
@@ -95,7 +97,13 @@ describe("голос демо-книги", () => {
 });
 
 describe("тексты главной", () => {
-  const src = [readFileSync(path.join(__dirname, "Landing.tsx"), "utf8"), readFileSync(path.join(__dirname, "SiteShell.tsx"), "utf8")].join("\n")
+  // I1: тексты главной — в словаре lib/i18n/dict/ru/site.ts (и en/site.ts), компоненты берут их по ключу
+  const src = [
+    readFileSync(path.join(__dirname, "Landing.tsx"), "utf8"),
+    readFileSync(path.join(__dirname, "SiteShell.tsx"), "utf8"),
+    readFileSync(path.join(__dirname, "../../lib/i18n/dict/ru/site.ts"), "utf8"),
+    readFileSync(path.join(__dirname, "../../lib/i18n/dict/en/site.ts"), "utf8"),
+  ].join("\n")
     .replace(/^\s*\/\/.*$/gm, ""); // комментарии разработчика — не тексты для людей
   it("нейтральный бренд: без корейской привязки, без АКНЦ и без конкурсов", () => {
     expect(src).not.toMatch(/корейск|한국|우리|Startup|Nunchi|АКНЦ|Нунчи/i);

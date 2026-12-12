@@ -36,6 +36,8 @@ export interface Accounts {
   last_login_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   deleted_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   email_bounced_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  mail_reminders_off_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  google_sub_hmac: string | null;
 }
 
 export interface AiCache {
@@ -461,6 +463,16 @@ export interface FamilyWordVoice {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface Feedback {
+  id: Generated<string>;
+  family_short: string | null;
+  page: string;
+  kind: string;
+  message: Generated<string>;
+  device: Generated<string>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface Jobs {
   id: Generated<string>;
   kind: string;
@@ -483,6 +495,14 @@ export interface KioskVolunteers {
   name: string;
   active: Generated<boolean>;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface MailLifecycle {
+  account_id: string;
+  family_id: string;
+  type: string;
+  sent_at: ColumnType<string, string | Date | undefined, string | Date>;
+  times: Generated<number>;
 }
 
 export interface MailLog {
@@ -524,6 +544,13 @@ export interface Orders {
   print_stage: string | null;
   print_stage_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   number_region: string | null;
+  refunded_kzt: Generated<number>;
+}
+
+export interface OrgFamilies {
+  family_id: string;
+  org_ref: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
 export interface OrgPrices {
@@ -707,6 +734,18 @@ export interface QualityTexts {
   source: Generated<string>;
   seed_key: string | null;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface Refunds {
+  id: Generated<string>;
+  order_id: string;
+  amount_kzt: number;
+  reason_code: string;
+  status: Generated<string>;
+  provider_refund_id: string | null;
+  requested_by: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  done_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface RegionDefaults {
@@ -961,10 +1000,13 @@ export interface DB {
   family_spellings: FamilySpellings;
   family_tokens: FamilyTokens;
   family_word_voice: FamilyWordVoice;
+  feedback: Feedback;
   jobs: Jobs;
   kiosk_volunteers: KioskVolunteers;
+  mail_lifecycle: MailLifecycle;
   mail_log: MailLog;
   orders: Orders;
+  org_families: OrgFamilies;
   org_prices: OrgPrices;
   payer_index: PayerIndex;
   payment_events: PaymentEvents;
@@ -979,6 +1021,7 @@ export interface DB {
   quality_proposals: QualityProposals;
   quality_runs: QualityRuns;
   quality_texts: QualityTexts;
+  refunds: Refunds;
   region_defaults: RegionDefaults;
   review_feedback: ReviewFeedback;
   review_items: ReviewItems;

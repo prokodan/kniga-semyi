@@ -107,6 +107,187 @@ export interface LinkContext {
   /** Названия двух разделов: их слова («детство», «юность») в связке допустимы */
   titles: readonly string[];
   gender: "f" | "m" | null;
+  /**
+   * Чат Q3 (#1162, флаг assembler_q1): строже — связка не повторяет начало главы (и пересказом), не говорит голосом
+   * ведущего («А дальше у меня про…»), а имя или место в ней стоит только в том сочетании, в каком его сказал рассказчик.
+   * Чат Q4 (#1174, тот же флаг): сказуемое при «я» / «мы» согласовано — первое лицо, число, род по полу рассказчика.
+   * Нет поля — проверка прежняя.
+   */
+  q1?: boolean;
+}
+
+// ---------------- Q3 (#1162, флаг assembler_q1) ----------------
+
+const slice5 = (w: string) => fold(w).slice(0, 5);
+/** Значимое слово связки: от четырёх букв, не служебное слово перехода. */
+const significant = (w: string) => fold(w).length >= 4 && !LINK_WORDS.has(slice5(w));
+/** Слова фразы как основы: и по пяти буквам, и короткой основой (stem5) — «жили» ~ «жила», «Уштобе» ~ «Уштобе». */
+const stemsOf = (s: string) => {
+  const ws = s.match(/[\p{L}]+/gu) ?? [];
+  return new Set([...ws.map(slice5), ...ws.map(stem5)]);
+};
+const inStems = (w: string, set: ReadonlySet<string>) => set.has(slice5(w)) || set.has(stem5(w));
+
+/** Сколько первых фраз главы связка не должна повторять: она стоит прямо перед ними. */
+export const LINK_ECHO_SENTENCES = 2;
+
+/**
+ * Связка повторяет начало главы (#1162): с одной из первых фраз главы у неё общий кусок от четырёх слов подряд (из них
+ * ≥ 2 значимых) или почти все её значимые слова (≥ 3 и ≥ 60 %) — из этой фразы, в любом порядке. Возвращает фразу главы
+ * или null. Без ИИ; зовут checkLink (с флагом) и ОТК уровня книги.
+ */
+export function linkEchoesStart(link: string, chapterText: string): string | null {
+  const firstParagraph = chapterText.split(/\n{2,}/).map((p) => p.trim()).find((p) => p && !/^#{1,6}\s/.test(p)) ?? "";
+  const start = splitSentences(firstParagraph.replace(/\n/g, " ")).slice(0, LINK_ECHO_SENTENCES);
+  const linkWords = link.match(/[\p{L}]+/gu) ?? [];
+  const linkSig = [...new Set(linkWords.filter(significant).map(slice5))];
+  for (const sentence of start) {
+    const seq = (sentence.match(/[\p{L}]+/gu) ?? []).map(slice5).join(" ");
+    for (let i = 0; i + 4 <= linkWords.length; i++) {
+      const run = linkWords.slice(i, i + 4);
+      if (run.filter(significant).length >= 2 && ` ${seq} `.includes(` ${run.map(slice5).join(" ")} `)) return sentence;
+    }
+    const have = stemsOf(sentence);
+    const shared = linkSig.filter((w) => have.has(w) || have.has(w.slice(0, Math.max(3, w.length - 1))));
+    if (shared.length >= 3 && shared.length / linkSig.length >= 0.6) return sentence;
+  }
+  return null;
+}
+
+/**
+ * Голос ведущего, шире правила главы (ANNOUNCE_ANY в checks.ts): «А дальше у меня про…», «Дальше про…», «Теперь я
+ * расскажу о…», «У нас дальше про…». Фраза, которую рассказчик сказал сам дословно, — не в счёт.
+ */
+const HOST_VOICE = [
+  /(?<!\p{L})(?:дальше|далее|теперь|следом)\s+(?:(?:у\s+(?:меня|нас)|я|мы)\s+)?(?:(?:будет|будут|пойд[её]т(?:\s+речь)?|расскаж\p{L}*|скажу|вспомн\p{L}*)\s+)?(?:про|о|об|обо)(?!\p{L})/iu,
+  /(?<!\p{L})(?:расскажу|вспомню|скажу|поговорю)\s+(?:\p{L}+\s+)?(?:про|о|об|обо)(?!\p{L})/iu,
+  /(?<!\p{L})у\s+(?:меня|нас)\s+(?:(?:будет|дальше|теперь)\s+)?про(?!\p{L})/iu,
+];
+export function linkHostVoice(link: string, sources: string): string | null {
+  const said = plain(sources);
+  return splitSentences(link).find((s) => HOST_VOICE.some((re) => re.test(s)) && !said.includes(plain(s))) ?? null;
+}
+
+/**
+ * Только факты (#1162): «С Виктором мы жили в Талдыкоргане» собрана из сказанных слов, но рассказчик говорил «познакомились
+ * в Талдыкоргане». Часть фразы связки (до запятой, тире, «а», «и», «но»), где есть имя или место и ещё хотя бы одно значимое
+ * слово, должна целиком стоять в одной фразе рассказчика. Возвращает такие части, которых у рассказчика нет.
+ */
+export function linkUnsaidCombos(link: string, sources: string, titles: readonly string[] = []): string[] {
+  const srcSentences = splitSentences(sources).map(stemsOf);
+  const titleStems = new Set(titles.flatMap((t) => tokens(t)).map((t) => t.slice(0, 5)));
+  const srcNames = new Set<string>();
+  for (const s of splitSentences(sources)) (s.match(/[\p{L}]+/gu) ?? []).forEach((w, i) => i > 0 && /^\p{Lu}/u.test(w) && w.length >= 2 && srcNames.add(slice5(w)));
+  const out: string[] = [];
+  for (const sentence of splitSentences(link)) {
+    const words = sentence.match(/[\p{L}]+/gu) ?? [];
+    const first = words[0];
+    for (const clause of sentence.split(/[,;:—–]|\s(?:а|и|но)\s/iu)) {
+      const ws = clause.match(/[\p{L}]+/gu) ?? [];
+      const isName = (w: string) => (/^\p{Lu}/u.test(w) && w !== first) || (/^\p{Lu}/u.test(w) && srcNames.has(slice5(w)));
+      if (!ws.some(isName)) continue;
+      const need = ws.filter((w) => (isName(w) || significant(w)) && !titleStems.has(slice5(w)));
+      if (need.length < 2) continue;
+      if (!srcSentences.some((have) => need.every((w) => inStems(w, have)))) out.push(clause.trim());
+    }
+  }
+  return out;
+}
+
+// ---------------- Q4 (#1174, флаг assembler_q1): согласование ----------------
+
+/** Предлоги: слово (или два — «в нашем колхозе») после них — дополнение, а не глагол при «я» / «мы». */
+const AGREE_PREP = new Set("в во на с со к ко у о об обо от до из изо за под подо над надо по при про без для через перед между после около возле среди".split(" "));
+/** Частицы и наречия между подлежащим и глаголом («так я там и вырос»): пропускаем. */
+const AGREE_LIGHT = new Set(
+  "и же ж ведь уже еще тоже также так там тут здесь туда потом тогда все не ни только лишь даже вот всегда никогда часто долго снова опять давно сразу вскоре рано поздно вместе ли бы наконец почти сам сама сами".split(" "),
+);
+/** Здесь кончается сказуемое «я» / «мы»: союзы и слова начала другой части, другое подлежащее. */
+const AGREE_STOP = new Set(
+  "а но или что чтобы как где когда куда откуда пока если кто чем будто словно хотя зато да потому который которая которое которые которого которой я ты он она оно мы вы они".split(" "),
+);
+/** Слова с «глагольным» окончанием, которые не глаголы (по форме спутать легко). */
+const AGREE_NOT_VERB = new Set(
+  "лет нет совет ответ свет цвет счет отчет учет быт вид кит институт маршрут минут салют уют приют футбол стол пол зал вокзал журнал канал аул стул пенал материал школа сила глава дела села стола тепла пчела скала игла стрела земли мысли пыли".split(" "),
+);
+const PAST_M_IRREGULAR = new Set("рос вырос подрос мог смог помог умер привык лег".split(" "));
+const ADJ_LIKE = /(?:ой|ей|ом|ем|ых|их|ую|юю|ого|его|ому|ему|ий|ый|ая|яя|ое|ее|ши|ша|ше)$/;
+
+type Form = "pres1sg" | "pres1pl" | "pres2" | "pres3sg" | "pres3pl" | "pastM" | "pastF" | "pastPl";
+/** Форма глагола по окончанию (слово уже сложено fold: ё → е); null — не похоже на глагол. */
+function verbForm(w: string): Form | null {
+  if (w.length < 3 || AGREE_NOT_VERB.has(w)) return null;
+  if (PAST_M_IRREGULAR.has(w) || /[аеиоуыя]л(?:ся)?$/.test(w)) return "pastM";
+  if (/л(?:а|ась)$/.test(w)) return "pastF";
+  if (/л(?:и|ись)$/.test(w)) return "pastPl";
+  if (/[еи]шь(?:ся)?$/.test(w)) return "pres2";
+  if (/[еи]т(?:ся)?$/.test(w)) return "pres3sg";
+  if (/[ую]т(?:ся)?$|[ая]тся$/.test(w)) return "pres3pl";
+  if (/[еи]м(?:ся)?$/.test(w)) return "pres1pl";
+  if (/[ую](?:сь)?$/.test(w)) return "pres1sg";
+  return null;
+}
+
+export interface LinkDisagreement {
+  /** «я … растёт» — как в связке */
+  pair: string;
+  kind: "лицо" | "число" | "род";
+}
+
+/**
+ * Согласование в связке (#1174): рассказчик говорит о себе, поэтому при «я» глагол — первого лица единственного числа
+ * (или прошедшего времени в его роде: f — «выросла», m — «вырос»), при «мы» — множественного. Модель берёт глагол из
+ * чужой фразы («ну, строитель растёт» — сказал отец) и ставит при «я»: «Так я во дворе и растёт». Все слова сказаны,
+ * поэтому проверка слов это пропускает. Смотрим сказуемое «я» / «мы» до конца части (запятая, союз, другое подлежащее):
+ * частицы и предложные обороты пропускаем; ошибка — есть форма не того лица, числа или рода и нет ни одной верной.
+ * «Я с братом росли» — разговорное «мы с братом», не ошибка; «я и Рустам» — подлежащее двоих, не проверяем. Без ИИ.
+ */
+export function linkDisagreement(link: string, gender: "f" | "m" | null): LinkDisagreement | null {
+  for (const chunk of link.split(/[,;:—–.!?…()]+/)) {
+    const raw = chunk.match(/[\p{L}]+/gu) ?? [];
+    const ws = raw.map(fold);
+    for (let i = 0; i < ws.length; i++) {
+      const subj = ws[i];
+      if (subj !== "я" && subj !== "мы") continue;
+      // «я и Рустам …» — подлежащее двоих: не проверяем
+      if (subj === "я" && ws[i + 1] === "и" && ws[i + 2] && !verbForm(ws[i + 2]!) && !AGREE_LIGHT.has(ws[i + 2]!) && !AGREE_PREP.has(ws[i + 2]!)) continue;
+      const found: { w: string; raw: string; form: Form | null }[] = [];
+      let withSomeone = false;
+      for (let j = i + 1; j < ws.length && j <= i + 8; j++) {
+        const w = ws[j]!;
+        if (AGREE_STOP.has(w)) break;
+        if (AGREE_PREP.has(w)) {
+          if (w === "с" || w === "со") withSomeone = true;
+          // дополнение: одно слово, два — если первое похоже на прилагательное («в нашем колхозе»), а второе не глагол
+          j += 1;
+          if (ws[j + 1] && (ADJ_LIKE.test(ws[j] ?? "") || /^(?:наш|мой|свой|этот|тот)$/.test(ws[j] ?? "")) && !verbForm(ws[j + 1]!)) j += 1;
+          continue;
+        }
+        if (w === "сам" || w === "сама") {
+          found.push({ w, raw: raw[j]!, form: w === "сам" ? "pastM" : "pastF" });
+          continue;
+        }
+        if (AGREE_LIGHT.has(w)) continue;
+        // имя или место с заглавной — не глагол
+        found.push({ w, raw: raw[j]!, form: /^\p{Lu}/u.test(raw[j]!) ? null : verbForm(w) });
+      }
+      // «сам» / «сама» — только как ошибка рода («я сама … сделал» — глагол всё равно не в том роде); лицо и число по ним не судим
+      const has = (fs: readonly Form[], withSelf = false) => found.find((f) => f.form && fs.includes(f.form) && (withSelf || (f.w !== "сам" && f.w !== "сама")));
+      const at = (f: { raw: string }) => `${raw[i]} … ${f.raw}`;
+      if (subj === "я") {
+        const wrong = has(withSomeone ? ["pres2", "pres3sg", "pres3pl"] : ["pres2", "pres3sg", "pres3pl", "pastPl"]);
+        if (wrong && !has(["pres1sg", "pastM", "pastF"])) return { pair: at(wrong), kind: wrong.form === "pastPl" || wrong.form === "pres3pl" ? "число" : "лицо" };
+        if (gender) {
+          const other = has([gender === "f" ? "pastM" : "pastF"], true);
+          if (other && !has([gender === "f" ? "pastF" : "pastM"])) return { pair: at(other), kind: "род" };
+        }
+      } else {
+        const wrong = has(["pres2", "pres3sg", "pres3pl", "pastM", "pastF"]);
+        if (wrong && !has(["pres1pl", "pastPl"])) return { pair: at(wrong), kind: wrong.form === "pres3pl" || wrong.form === "pres2" ? "лицо" : "число" };
+      }
+    }
+  }
+  return null;
 }
 
 export interface LinkCheck {
@@ -184,6 +365,22 @@ export function checkLink(raw: string, ctx: LinkContext): LinkCheck {
   // не повтор: связка не должна быть фразой, которая уже стоит в этой главе
   const key = plain(link);
   if (key.length >= 12 && plain(ctx.chapterText).includes(key)) reasons.push("связка дословно повторяет фразу этой главы");
+
+  // Q3 (#1162, флаг assembler_q1): повтор начала главы пересказом, голос ведущего шире, факты — только сочетаниями рассказчика
+  if (ctx.q1) {
+    const echo = linkEchoesStart(link, ctx.chapterText);
+    if (echo && !reasons.some((r) => r.includes("повторяет фразу"))) reasons.push(`связка повторяет начало главы («${echo.slice(0, 70)}») — она стоит прямо перед этой фразой; свяжи прошлую главу с этой, не пересказывая её начало`);
+    const host = linkHostVoice(link, ctx.sources);
+    if (host && !reasons.some((r) => r.includes("голосом ведущего"))) reasons.push(`связка звучит голосом ведущего («${host.slice(0, 60)}») — не объявляй, о чём дальше; скажи словами самого рассказчика о его жизни`);
+    const combos = linkUnsaidCombos(link, ctx.sources, ctx.titles);
+    if (combos.length) reasons.push(`в связке сочетание, которого нет в рассказах: «${combos[0]!.slice(0, 70)}» — кто, где и что делал — только вместе, как сказал рассказчик`);
+    // Q4 (#1174): «я … растёт» — лицо, число и род сказуемого при «я» / «мы»; род, уже названный прежней проверкой, не дублируем
+    const bad = linkDisagreement(link, ctx.gender);
+    if (bad && !(bad.kind === "род" && reasons.some((r) => r.includes(" роде")))) {
+      const how = ctx.gender === "f" ? "«я выросла», «я расту», «мы росли»" : ctx.gender === "m" ? "«я вырос», «я расту», «мы росли»" : "«я расту», «мы росли»";
+      reasons.push(`связка не согласована (${bad.kind}): «${bad.pair.slice(0, 60)}» — рассказчик говорит о себе: ${how}; чужой глагол («растёт», «жила») не ставь при «я» / «мы»`);
+    }
+  }
 
   const ok = reasons.length === 0;
   return { ok, link: ok ? link : "", reasons, retryNote: ok ? null : reasons.map((r) => `• ${r}`).join("\n").slice(0, 1200) };

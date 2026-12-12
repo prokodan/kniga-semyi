@@ -5,6 +5,7 @@ import "server-only";
 // cookie админки не открывает кабинет центра.
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { reportServerError } from "@/lib/observability/server";
 import { kioskDayStart } from "@/app/api/kiosk/_lib/pin";
 import { CENTER_ORG, type OrgAction } from "@/lib/authz";
 import { allowed } from "@/lib/authz/server";
@@ -36,6 +37,7 @@ export function centerError(e: unknown) {
   if (e instanceof CenterError) return ok({ error: e.code, message: e.message }, e.code === "not_found" ? 404 : 400);
   if (e instanceof z.ZodError) return ok({ error: "bad_request", message: "Проверьте, пожалуйста, поля", issues: e.issues }, 400);
   console.error("[center]", e instanceof Error ? e.message : e);
+  reportServerError(e, "center");
   return ok({ error: "internal", message: "Не удалось прочитать данные. Попробуйте ещё раз." }, 500);
 }
 

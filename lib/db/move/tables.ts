@@ -74,13 +74,19 @@ export const MOVE_TABLES: readonly MoveTable[] = [
   { name: "family_word_voice", key: ["id"], select: { kind: "family", column: "family_id" } },
   // А6-2: участник, объединённый с аккаунтом приёмника, — merge_pending_at (роль действует после подтверждения кодом)
   { name: "family_members", key: ["family_id", "account_id"], select: { kind: "family", column: "family_id" }, hashExclude: ["merge_pending_at"] },
+  // S4 (#1167): отметки «письмо отправлено» (идемпотентность писем по пути семьи) переезжают с семьёй — иначе в новом регионе письмо уйдёт второй раз
+  { name: "mail_lifecycle", key: ["account_id", "family_id", "type"], select: { kind: "family", column: "family_id" } },
   { name: "family_invites", key: ["id"], select: { kind: "family", column: "family_id" }, hashExclude: ["email_enc"] },
   // связь с книгой другой семьи (−20 %, #1114 п. 4): строка копируется, только если плательщик уже в приёмнике; иначе связь
   // живёт в глобальном индексе плательщиков (payer_index, HMAC группы) — переезд не блокируется
   { name: "family_payers", key: ["family_id"], select: { kind: "family", column: "family_id" }, onlyIfPresent: { column: "payer_family_id", table: "families" } },
+  // Л3 (#1185): книга создана по ссылке-приглашению центра — связь переезжает с семьёй
+  { name: "org_families", key: ["family_id"], select: { kind: "family", column: "family_id" } },
   { name: "orders", key: ["id"], select: { kind: "family", column: "family_id" } },
   { name: "entitlements", key: ["id"], select: { kind: "family", column: "family_id" } },
   { name: "payment_events", key: ["id"], select: { kind: "via", column: "order_id", parent: "orders" }, dropId: true },
+  // Т12 (#1126): возвраты заказа — копируются вместе с заказом (id строки неизменен: provider_refund_id уникален по заказу)
+  { name: "refunds", key: ["id"], select: { kind: "via", column: "order_id", parent: "orders" } },
   { name: "ai_usage", key: ["id"], select: { kind: "family", column: "family_id" }, dropId: true },
   { name: "access_log", key: ["id"], select: { kind: "family", column: "family_id" }, dropId: true },
   { name: "product_events", key: ["id"], select: { kind: "family", column: "family_id" }, dropId: true },
@@ -112,6 +118,7 @@ export const ACCOUNT_REFS: readonly { table: string; column: string }[] = [
   { table: "family_invites", column: "invited_by" },
   { table: "family_invites", column: "accepted_by" },
   { table: "orders", column: "account_id" },
+  { table: "mail_lifecycle", column: "account_id" },
 ];
 
 /** Пачка строк за один запрос (таблицы без single / dropId). */

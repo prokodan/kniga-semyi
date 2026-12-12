@@ -11,6 +11,7 @@
 //   5. один факт своими словами дважды («көке шофёром» и «көке на полуторке») — оставить один.
 import { announcerSentences, startsWithoutSubject } from "@/lib/book/assemble/checks";
 import { namesMetric, splitSentences, tokens } from "@/lib/book/assemble/metrics";
+import { adjacentRepeats, shortRuns } from "@/lib/book/assemble/q1";
 import type { LifeBlock } from "@/lib/types";
 
 export interface CaseChapter {
@@ -216,6 +217,44 @@ export const TAIL_CASES: AssemblerCase[] = [
       if (lost.length) return { ok: false, detail: `потеряны люди: ${lost.join(", ")}` };
       return { ok: true, detail: `новых людей в абзаце — не больше ${m.maxNew}` };
     },
+  },
+  // Чат Q1 (#1083 #1084 #1085, флаг assembler_q1): вымышленная Вера (eval/personas/vera.md) — форма находок staging 11.12
+  {
+    id: "1083-repeat",
+    note: "ответ на уточнение почти дословно пересказывает соседний абзац (школа за рекой, пять километров пешком)",
+    persona: "vera",
+    block: "youth",
+    check: ({ text }) => {
+      const r = adjacentRepeats(paragraphsOf(text));
+      return r.length ? { ok: false, detail: `повтор соседнего абзаца: «${short(r[0]!.sentence)}»` } : { ok: true, detail: "повторов соседнего абзаца нет" };
+    },
+  },
+  {
+    id: "1083-glued",
+    note: "ответ на следующий вопрос (учительница) склеен с хвостом ответа о школе в один абзац",
+    persona: "vera",
+    block: "youth",
+    check: ({ text }) => {
+      const p = paragraphsOf(text).find((x) => /портфел/i.test(x.text) && /анна сергеевна/i.test(x.text));
+      return p ? { ok: false, detail: `школа и учительница одним абзацем: «${short(p.text)}»` } : { ok: true, detail: "учительница — своим абзацем" };
+    },
+  },
+  {
+    id: "1085-short",
+    note: "пять коротких ответов «Детства» — по абзацу на ответ («лесенка» коротких абзацев)",
+    persona: "vera",
+    block: "childhood",
+    check: ({ text }) => {
+      const n = shortRuns(paragraphsOf(text));
+      return n ? { ok: false, detail: `серий из ≥ 3 коротких абзацев: ${n}` } : { ok: true, detail: "коротких абзацев подряд меньше трёх" };
+    },
+  },
+  {
+    id: "1084-subject",
+    note: "рассказ о работе отца (крепильщик на шахте) — в «Работе и деле» рассказчицы, а не в «Корнях»",
+    persona: "vera",
+    block: "work",
+    check: ({ text }) => (/крепильщик|крепь/i.test(text) ? { ok: false, detail: "в «Работе и деле» — рассказ о работе отца" } : { ok: true, detail: "в «Работе и деле» — только своя работа" }),
   },
 ];
 

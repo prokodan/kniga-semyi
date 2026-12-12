@@ -192,6 +192,34 @@ export function checkedBeforeHydration(elements: Iterable<CheckFieldLike>): Earl
   return out;
 }
 
+/** Выпадающий список, как его видит selectedBeforeHydration (HTMLSelectElement — без DOM-типов в тестах). */
+export interface SelectFieldLike {
+  tagName: string;
+  name: string;
+  value: string;
+  options: ArrayLike<{ value: string; selected: boolean; defaultSelected: boolean }>;
+}
+
+/**
+ * #1063: то же, что typedBeforeHydration, для выпадающих списков (регион «Где живёт рассказчик?»). Значение, выбранное до гидрации,
+ * React в DOM оставляет, но onChange не зовёт — состояние формы серверное, и первый ререндер возвращал бы список к серверному
+ * варианту. Признак «выбрано до гидрации» — выбранный сейчас пункт не тот, что отмечен с сервера (defaultSelected). Только <select>
+ * с именем и одним выбором; списки множественного выбора и пустое значение не берём.
+ */
+export function selectedBeforeHydration(elements: Iterable<SelectFieldLike>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const el of elements) {
+    if (!el.name || el.tagName.toUpperCase() !== "SELECT") continue;
+    const opts = Array.from(el.options);
+    const chosen = opts.find((o) => o.selected);
+    if (!chosen || chosen.defaultSelected || chosen.value === "") continue;
+    // пункт, отмеченный с сервера, есть, а выбран другой — человек сменил; сервер ничего не отметил — браузер берёт первый, это не выбор
+    if (!opts.some((o) => o.defaultSelected) && opts[0] === chosen) continue;
+    out[el.name] = el.value;
+  }
+  return out;
+}
+
 /**
  * #833: «Кто ваша семья» после отметок до гидрации. current — отмеченные слои, пришедшие с сервера. «Просто общие вопросы» —
  * не слой: отмечена одна — слои пусты; отмечена вместе со слоем — слой сильнее (как в форме: общий ответ взаимоисключающ со слоями,
