@@ -5,7 +5,7 @@ import { sql } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chooseSqlPath, SQL_AREAS } from "./areas";
 import { poolConfig, poolerMode } from "./config";
-import { json, withTx, type Db } from "./core";
+import { asRole, json, withTx, type Db, type DbOrTx } from "./core";
 import { timestamptzToIso, toSafeNumber } from "./parsers";
 import { migratedPglite, pgliteDb, type PglitePool } from "./testing/pglite";
 
@@ -97,6 +97,19 @@ describe("withTx", () => {
     expect((await settings()).map((r) => r.chat_id)).toEqual([1, 2]);
   });
 
+  it("В2: asRole во внешней транзакции снимает роль через set local (не reset): дальше во внешней — прежний пользователь, после commit — роль none", async () => {
+    const who = async (x: DbOrTx) =>
+      (await sql<{ u: string; s: string }>`select current_user as u, session_user as s`.execute(x)).rows[0]!;
+    await withTx(db, async (tx) => {
+      const inside = await asRole(tx, "keystore_app", async (t) => (await who(t)).u);
+      expect(inside).toBe("keystore_app");
+      const after = await who(tx);
+      expect(after.u).toBe(after.s);
+    });
+    const r = await sql<{ role: string }>`select current_setting('role') as role`.execute(db);
+    expect(r.rows[0]?.role).toBe("none");
+  });
+
   it("уровень изоляции передаётся в BEGIN", async () => {
     const level = await withTx(
       db,
@@ -170,10 +183,16 @@ describe("выбор пути области", () => {
     expect(chooseSqlPath("bot", { configured: true, flagOn: false })).toBe(SQL_AREAS.bot.prod ? "sql" : "supabase");
   });
 
-  // В1: служебные области без данных семей — в проде на Kysely; области с данными семей — пока за флагом (часть 2).
-  it("В1: служебные области prod: true, области с данными семей — prod: false", () => {
-    for (const a of ["bot", "botops", "analytics", "tails", "quality", "ai", "admin"] as const) expect(SQL_AREAS[a].prod, a).toBe(true);
-    for (const a of ["family", "book", "pipeline", "interview", "voice", "tale", "tree", "decisions", "entities", "api", "payments"] as const)
-      expect(SQL_AREAS[a].prod, a).toBe(false);
+  // В2: все области в проде на Kysely. Исключение — область, которую ещё не проверили на staging (новая область начинает с prod: false):
+  // её имя и причина — сюда, иначе тест падает. Случайный prod: false у включённой области тоже ломает тест.
+  const NOT_IN_PROD: Readonly<Record<string, string>> = {};
+  it("В2: все области prod: true, кроме перечисленных исключений (с причиной)", () => {
+    for (const [a, v] of Object.entries(SQL_AREAS)) expect(v.prod, `${a}: prod — ${NOT_IN_PROD[a] ?? "должна быть в проде"}`).toBe(!(a in NOT_IN_PROD));
+    for (const a of Object.keys(NOT_IN_PROD)) expect(a in SQL_AREAS, `исключение ${a} — нет такой области`).toBe(true);
+  });
+
+  it("В2: области с данными семей — в проде (prod: true)", () => {
+    for (const a of ["family", "book", "pipeline", "interview", "voice", "tale", "tree", "decisions", "entities", "api", "payments", "auth", "cabinet", "keys"] as const)
+      expect(SQL_AREAS[a].prod, a).toBe(true);
   });
 });

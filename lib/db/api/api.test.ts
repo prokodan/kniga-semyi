@@ -265,8 +265,10 @@ describe("apiBackend(): выбор адаптера", () => {
     expect(await pick({ VERCEL_ENV: "preview", FLAGS_ON: "*", ...SB })).toBe("SupabaseCenterSource");
     expect(await pick({})).toBeNull();
   });
-  it("Production и FLAGS_ON=none — supabase-js, даже с DATABASE_URL", async () => {
-    expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_, ...SB })).toBe("SupabaseCenterSource");
-    expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_, ...SB })).toBe("SupabaseCenterSource");
+  it("В2: Production и FLAGS_ON=none (api: prod true) + DATABASE_URL → Kysely; без DATABASE_URL → supabase-js", async () => {
+    expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_, ...SB })).toBe("SqlCenterSource");
+    expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_, ...SB })).toBe("SqlCenterSource");
+    expect(await pick({ VERCEL_ENV: "production", ...SB })).toBe("SupabaseCenterSource");
+    expect(await pick({ FLAGS_ON: "none", ...SB })).toBe("SupabaseCenterSource");
   });
 });

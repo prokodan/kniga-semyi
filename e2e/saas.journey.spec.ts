@@ -120,13 +120,12 @@ test("путь платящей семьи: книга → интервью → 
   const title = `Книга семьи S3b ${run}`;
   let token = "";
 
-  await test.step(`/api/health: области за флагом идут ${sqlOn ? "Kysely" : "supabase-js"}`, async () => {
+  // В2: у всех областей prod: true — и с repo_sql (saas), и без него, как в Production (saas-supabase-js), семейные области идут Kysely.
+  await test.step(`/api/health: ${sqlOn ? "с repo_sql" : "без repo_sql (как в проде)"} — семейные области на Kysely`, async () => {
     const h = (await (await page.request.get("/api/health")).json()) as { flags_on: string[]; sql: { configured: boolean; areas: Record<string, string> } };
     expect(h.flags_on.includes("repo_sql")).toBe(sqlOn);
     expect(h.sql.configured).toBe(true);
-    expect(h.sql.areas.family).toBe(sqlOn ? "sql" : "supabase");
-    expect(h.sql.areas.payments).toBe(sqlOn ? "sql" : "supabase");
-    expect(h.sql.areas.auth).toBe("sql"); // prod: true — всегда Kysely
+    for (const a of ["family", "payments", "book", "pipeline", "interview", "auth"]) expect(h.sql.areas[a], a).toBe("sql"); // prod: true — всегда Kysely
   });
 
   await test.step("/start с почтой и согласием → код → владелец книги", async () => {

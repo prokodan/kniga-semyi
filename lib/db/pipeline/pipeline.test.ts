@@ -803,11 +803,14 @@ describe("pipelineRepoOrNull() / pipelineOpsOrNull(): выбор адаптер�
     expect(await pick({ VERCEL_ENV: "preview", FLAGS_ON: "*" })).toEqual({ repo: null, ops: null });
   });
 
-  it("Production (область pipeline: prod false) и e2e «как в проде» — supabase-js, даже с DATABASE_URL", async () => {
-    const want = { repo: "SupabasePipelineRepo", ops: "SupabasePipelineOps" };
-    expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_, ...SB })).toEqual(want);
-    expect(await pick({ VERCEL_ENV: "production", FLAGS_ON: "bot_v2", DATABASE_URL: URL_, ...SB })).toEqual(want);
-    expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_, ...SB })).toEqual(want);
+  it("В2: Production (pipeline: prod true) + DATABASE_URL → Kysely без repo_sql; без DATABASE_URL (e2e «как в проде») → supabase-js", async () => {
+    const sqlWant = { repo: "SqlPipelineRepo", ops: "SqlPipelineOps" };
+    const sbWant = { repo: "SupabasePipelineRepo", ops: "SupabasePipelineOps" };
+    expect(await pick({ VERCEL_ENV: "production", DATABASE_URL: URL_, ...SB })).toEqual(sqlWant);
+    expect(await pick({ VERCEL_ENV: "production", FLAGS_ON: "bot_v2", DATABASE_URL: URL_, ...SB })).toEqual(sqlWant);
+    expect(await pick({ FLAGS_ON: "none", DATABASE_URL: URL_, ...SB })).toEqual(sqlWant);
+    expect(await pick({ VERCEL_ENV: "production", ...SB })).toEqual(sbWant);
+    expect(await pick({ FLAGS_ON: "none", ...SB })).toEqual(sbWant);
   });
 
   it("pipelineOps() без базы — исключение, как у getDb()", async () => {

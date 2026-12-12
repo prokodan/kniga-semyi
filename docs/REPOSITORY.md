@@ -147,7 +147,9 @@ Settings → Database → SSL Configuration), иначе без проверки
 
 Каждая строка — по шаблону §5; `prod: true` — отдельным маленьким PR после staging.
 
-**В проде (В1, 11.12):** `bot`, `botops`, `analytics`, `tails`, `quality`, `ai`, `admin` — `prod: true` (служебные; staging проверен Данилом). Области с данными семей — часть 2. Откат области — `prod: false` в `lib/db/sql/areas.ts`.
+**В проде (В1, 11.12):** `bot`, `botops`, `analytics`, `tails`, `quality`, `ai`, `admin` — `prod: true` (служебные; staging проверен Данилом). Откат области — `prod: false` в `lib/db/sql/areas.ts`.
+
+**В проде (В2, после «staging ок»):** области с данными семей — `family`, `api`, `interview`, `pipeline`, `payments`, `book`, `tree`, `entities`, `decisions`, `tale`, `voice` — `prod: true` одним PR (так их и проверяли на staging: `FLAGS_ON=*` включает все разом; половинчатого состояния staging не видел). Теперь у **всех** областей `prod: true`; сторож `lib/db/sql/sql.test.ts` падает на `prod: false` у области, которой нет в списке исключений `NOT_IN_PROD` (новая область начинает с `prod: false` — вписать туда с причиной). Флаг `repo_sql` в Production больше ничего не включает; убрать его — после PR «убрать supabase-путь» у всех областей (§6). Сторож `lib/db/sql/guard.test.ts` проверяет сырой SQL на состояние сессии (§2 п. 6): `asRole` снимал роль `reset role` (SET уровня сессии) — теперь `set local role none`.
 
 ## 8. Ограничения и что проверить
 

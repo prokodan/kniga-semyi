@@ -9,7 +9,8 @@ import { E2E_ENV, E2E_FLAGS_ON_SQL_OFF, E2E_GOOGLE_ENV, E2E_PROD_MODE } from "./
 
 const PORT = Number(process.env.E2E_PORT ?? 3000);
 const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
-// S3b: второй сайт для прогона SaaS-сценария без repo_sql (области `prod: false` — supabase-js, как в Production сегодня).
+// S3b: второй сайт для прогона SaaS-сценария без repo_sql, как в Production (В2: у всех областей `prod: true` — тоже Kysely; supabase-js
+// остаётся только без DATABASE_URL — путь отката, его держат тесты lib/db).
 const SQL_OFF_PORT = PORT + 1;
 const sqlOffURL = `http://localhost:${SQL_OFF_PORT}`;
 
@@ -73,7 +74,7 @@ const flagsOnProjects: Project[] = [
   },
   // S3b: сквозной путь платящей семьи SaaS v3 (e2e/saas.journey.spec.ts) — демо не нужно, идёт сразу. Два прогона одного
   // сценария: iPhone (WebKit) на основном сайте (FLAGS_ON=* → repo_sql: области за флагом — Kysely) с проверкой ключевых
-  // экранов на телефоне и Desktop Chrome на втором сайте без repo_sql (supabase-js). Свой адрес x-forwarded-for у каждого —
+  // экранов на телефоне и Desktop Chrome на втором сайте без repo_sql (как в проде; В2 — тоже Kysely). Свой адрес x-forwarded-for у каждого —
   // лимит «20 кодов на IP в час» входа по почте общий у всех спеков (сайт за localhost видит один IP «unknown»).
   {
     name: "saas",

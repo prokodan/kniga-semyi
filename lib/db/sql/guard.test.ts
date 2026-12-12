@@ -45,6 +45,42 @@ describe("слой запросов: где можно драйвер и сыр�
     expect(bad, "сырой SQL в области — вынесите помощник в lib/db/sql (docs/REPOSITORY.md §2)").toEqual([]);
   });
 
+  // В2: пулер Supavisor в transaction mode (docs/REPOSITORY.md §2 п. 6, §4) — соединение выдаётся на транзакцию, состояние сессии
+  // перетекает к чужим запросам. Сырой SQL живёт только в lib/db/sql/** (проверка выше), поэтому смотрим шаблоны sql`…` там.
+  it("в сыром SQL нет состояния сессии: SET / RESET без LOCAL, set_config(…, false), advisory-замок сессии, LISTEN / NOTIFY, PREPARE, временные таблицы", () => {
+    const SESSION: [RegExp, string][] = [
+      [/\breset\s+\w+/i, "reset (это SET уровня сессии) — set local … none / default"],
+      [/(^|;)\s*set\s+(?!local\b)(session\s+|role\b|time\s+zone\b|search_path\b|statement_timeout\b|\w+\s*(=|\bto\b))/i, "SET без LOCAL"],
+      [/set_config\s*\([^)]*,\s*false\s*\)/i, "set_config(…, false) — только true (до конца транзакции)"],
+      [/pg_(try_)?advisory_(un)?lock(_shared)?\s*\(/i, "advisory-замок сессии — pg_advisory_xact_lock"],
+      [/\b(listen|unlisten|notify)\s+\w+/i, "LISTEN / NOTIFY"],
+      [/\b(prepare\s+\w+\s+as|deallocate)\b/i, "именованный prepared statement"],
+      [/\bcreate\s+(temp|temporary)\s+table\b/i, "временная таблица"],
+    ];
+    const bad: string[] = [];
+    for (const f of ALL.filter((x) => x.startsWith("lib/db/sql/"))) {
+      const src = readFileSync(path.join(ROOT, f), "utf8");
+      for (const m of src.matchAll(/\bsql(?:<[^`>]*>)?`([^`]*)`/g)) {
+        const text = m[1]!.replace(/\$\{[^}]*\}/g, "$x");
+        for (const [re, why] of SESSION) if (re.test(text)) bad.push(`${f}: ${why}: ${text.trim().slice(0, 80)}`);
+      }
+    }
+    expect(bad, "состояние сессии под пулером transaction mode запрещено (docs/REPOSITORY.md §2 п. 6)").toEqual([]);
+  });
+
+  it("сторож состояния сессии ловит запрещённое и пропускает разрешённое", () => {
+    const sessionLike = /(^|;)\s*set\s+(?!local\b)(session\s+|role\b|time\s+zone\b|search_path\b|statement_timeout\b|\w+\s*(=|\bto\b))/i;
+    expect(sessionLike.test("set role keystore_app")).toBe(true);
+    expect(sessionLike.test("set time zone 'UTC'")).toBe(true);
+    expect(sessionLike.test("set statement_timeout = 1000")).toBe(true);
+    expect(sessionLike.test("set local role keystore_app")).toBe(false);
+    expect(sessionLike.test("set local time zone 'UTC'")).toBe(false);
+    expect(sessionLike.test("update public.families set write_locked_at = $x where id = $x")).toBe(false);
+    expect(/\breset\s+\w+/i.test("reset role")).toBe(true);
+    expect(/pg_(try_)?advisory_(un)?lock(_shared)?\s*\(/i.test("select pg_advisory_xact_lock(1)")).toBe(false);
+    expect(/pg_(try_)?advisory_(un)?lock(_shared)?\s*\(/i.test("select pg_advisory_lock(1)")).toBe(true);
+  });
+
   it("области берут Db через sqlFor(), а не getSql(): иначе путь не зависит от флага repo_sql", () => {
     const bad = ALL.filter((f) => !f.startsWith("lib/db/sql/")).filter((f) => /\bgetSql\(/.test(readFileSync(path.join(ROOT, f), "utf8")));
     expect(bad).toEqual([]);
