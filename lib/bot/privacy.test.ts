@@ -248,6 +248,20 @@ function makeBot(v2: boolean, over: Partial<{ gh: GithubApi }> = {}) {
     flags: () => ({ on: ["bot_v2"], source: "FLAGS_ON", env: "production" }),
     fetchHealth: async () => ({ ok: false, http: 500, json: { status: "error", db: "error", db_error: `${NAME} ${TOKEN}` } }),
     fetchUrlHealth: async () => null,
+    // Т16: воронка теста АКНЦ — только числа, с группами 1–2 (должны выйти «<3»)
+    akcc: {
+      enabled: () => true,
+      funnel: async () => ({
+        books: { total: 7, today: 2 },
+        consent: 6,
+        firstRecord: 2,
+        roots: 1,
+        chapters: 4,
+        voice: { answers: 2, minutes: 9.5 },
+        feedbackDay: { book: 1, record: 0, cabinet: 5 },
+        stuck: { noFirstRecord: 2, processing: 1 },
+      }),
+    },
   });
 }
 
@@ -285,7 +299,7 @@ describe("тест-сторож приватности (P1a)", () => {
       await b.handleNotify({ event: "digest" });
       // все команды — в группе и в личке
       const product = [...Object.keys(PRODUCT_COMMANDS), "/funnel day", "/funnel 30", "/unit day", "/unit week", "/unit quarter", "/unit year", "/unit мусор"];
-      const commands = ["/start", "/menu", "/help", "/status", "/costs", "/flags", "/work", ...product, "/take 5", "/prompt 5", "/release 5", "/iam prokodan"];
+      const commands = ["/start", "/menu", "/help", "/akcc", "/status", "/costs", "/flags", "/work", ...product, "/take 5", "/prompt 5", "/release 5", "/iam prokodan"];
       for (const c of commands) {
         await b.handleUpdate(cmd(c));
         await b.handleUpdate(cmd(c, 1, "private"));
@@ -313,8 +327,15 @@ describe("тест-сторож приватности (P1a)", () => {
       expect(tg.out.length).toBeGreaterThan(20);
       assertClean(tg.out.map((o) => o.html + JSON.stringify(o.opts?.keyboard ?? [])));
       assertTelegramHtml(tg.out.map((o) => o.html));
+      // Т16: /akcc — в обоих режимах; группы 1–2 («<3»), минуты голоса при 2 ответах скрыты; в сводке — строка воронки (v2)
+      const akcc = tg.out.map((o) => o.html).filter((h) => h.includes("Тест семей АКНЦ"));
+      expect(akcc.length).toBeGreaterThan(0);
+      expect(akcc[0]).toContain("Книг по ссылке центра: <b>7</b> · за сутки <b>&lt;3</b>");
+      expect(akcc[0]).toContain("минут: <b>—</b>");
+      expect(akcc[0]).not.toContain("9,5");
       if (v2) {
         const all = tg.out.map((o) => o.html).join("\n");
+        expect(all).toContain("🧭 Тест АКНЦ: книг <b>7</b>");
         expect(all).toContain("Статус сервиса");
         expect(all).toContain("Тревога");
         expect(all).toContain("📈 Продукт · вчера");

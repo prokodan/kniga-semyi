@@ -11,6 +11,7 @@ import { analyticsRepo } from "@/lib/db/analytics";
 import { accessRowsSince } from "@/lib/db/access-log";
 import { getVoiceStore } from "@/lib/voice/store";
 import { botOpsData, botStore } from "@/lib/db/bot";
+import { communityStore } from "@/lib/db/community";
 import { MemoryBotStore, type BotStore } from "./store";
 import { createTelegram } from "./telegram";
 import type { HealthResult } from "./texts";
@@ -65,6 +66,8 @@ export function getBot() {
       v2: () => flag("bot_v2"),
       // А5-2 (staff_v1, #1120): суточная сводка доступов к данным семей — только числа; флаг выключен — сводка как была
       accessRows: (since) => (flag("staff_v1") ? accessRowsSince(since) : Promise.resolve(null)),
+      // Т16: воронка теста АКНЦ — числа по книгам центра (Kysely, область community); строка в сводке — пока включён test_banner
+      akcc: { enabled: () => flag("test_banner"), funnel: async () => (await communityStore()?.orgFunnel("akcc", new Date())) ?? null },
       flags: () => ({ on: flagsOn(), source: currentEnvFlags().source, env: cfg.vercelEnv ?? "development" }),
     }),
   };
