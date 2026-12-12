@@ -2,8 +2,10 @@
 // А2ж (#1067): забрать билет из фрагмента адреса, сразу убрать его из адреса и истории, отдать своей ручке входа.
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { useT } from "@/lib/i18n/client";
 
 export function ContinueLogin() {
+  const { t } = useT();
   const [state, setState] = useState<"wait" | "fail">("wait");
   const [message, setMessage] = useState<string | null>(null);
   const done = useRef(false);
@@ -27,12 +29,12 @@ export function ContinueLogin() {
     })();
   }, []);
 
-  if (state === "wait") return <p className="text-ink-soft" data-testid="login-continue">Входим в ваш аккаунт…</p>;
+  if (state === "wait") return <p className="text-ink-soft" data-testid="login-continue">{t("login.continue.wait")}</p>;
   return (
     <div className="flex flex-col gap-4" data-testid="login-continue-fail">
-      <p className="text-ink">{message ?? "Ссылка входа устарела. Войдите ещё раз — пришлём новый код."}</p>
+      <p className="text-ink">{message ?? t("login.continue.expired")}</p>
       <Link href="/login" className="inline-flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-3 font-semibold text-paper">
-        Войти
+        {t("login.signIn")}
       </Link>
     </div>
   );

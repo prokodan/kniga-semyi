@@ -45,16 +45,41 @@ export interface LinkToCheck {
   link: string | null;
   /** Слова рассказчика в двух главах и тексты обеих глав */
   sources: string;
+  /** Q3 (#1162): текст главы, перед которой стоит связка — для проверки «повторяет начало главы»; нет — не проверяем */
+  chapterText?: string;
 }
+
+/**
+ * Q3 (#1162): связка повторяет начало своей главы — с первой фразой главы у неё общий кусок от четырёх слов подряд или
+ * почти вся связка (≥ 60 % слов от четырёх букв, их ≥ 3) — слова первой фразы. Своя сверка, не checkLink сборщика.
+ */
+export function linkEchoesChapter(link: string, chapterText: string): boolean {
+  const firstSentence = splitSentences(chapterText.split(/\n{2,}/).map((p) => p.trim()).find((p) => p && !/^#{1,6}\s/.test(p)) ?? "")[0] ?? "";
+  if (!firstSentence) return false;
+  const a = tokens(link).map((t) => t.slice(0, 5));
+  const b = ` ${tokens(firstSentence).map((t) => t.slice(0, 5)).join(" ")} `;
+  for (let i = 0; i + 4 <= a.length; i++) if (b.includes(` ${a.slice(i, i + 4).join(" ")} `)) return true;
+  const long = [...new Set(a.filter((t) => t.length >= 4))];
+  const shared = long.filter((t) => b.includes(` ${t}`));
+  return shared.length >= 3 && shared.length / long.length >= 0.6;
+}
+
+/** Q3 (#1162): связка объявляет тему голосом ведущего: «Теперь про…», «А дальше у меня про…», «Расскажу о…». */
+export const linkSoundsLikeHost = (link: string) =>
+  /(?<![\p{L}])(?:теперь|дальше|далее)\s+(?:[\p{L}]+\s+){0,2}(?:про|о|об|обо)\s|(?<![\p{L}])(?:расскажу|перейд[её]м|поговорим)(?![\p{L}])|^что\s+касается\s/iu.test(fold(link));
 
 export function linksCheck(links: readonly LinkToCheck[]): OtkBook["links"] {
   const violations: string[] = [];
+  const echo: string[] = [];
+  const host: string[] = [];
   for (const l of links) {
     if (!l.link) continue;
     const extra = linkNewFacts(l.link, l.sources);
     if (extra.length) violations.push(`${l.block}: ${extra.slice(0, 5).join(", ")}`);
+    if (l.chapterText !== undefined && linkEchoesChapter(l.link, l.chapterText)) echo.push(l.block);
+    if (linkSoundsLikeHost(l.link)) host.push(l.block);
   }
-  return { total: links.length, made: links.filter((l) => l.link).length, violations };
+  return { total: links.length, made: links.filter((l) => l.link).length, violations, echo, host };
 }
 
 // ---------------- противоречия: посев ----------------

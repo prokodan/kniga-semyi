@@ -10,7 +10,7 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { ConsentCheck, ConsentHint } from "@/components/legal/ConsentCheck";
 import { REGION_OPTIONS, isFamilyRegion } from "@/lib/family-region";
-import { GENERAL_CHOICE, START_DEFAULT_PACKS, bookChoicesFor, defaultsFor, packChoices, spokenChoices, startSummary, type Choice } from "@/lib/interview/start-choices";
+import { GENERAL_CHOICE, START_DEFAULT_PACKS, bookChoicesFor, defaultsFor, packChoices, spokenChoices, startSummaryParts, type Choice } from "@/lib/interview/start-choices";
 import { suggestBookTitle } from "@/lib/interview/start-title";
 import { LANG_LOCK_WARNING } from "@/lib/payments/langs";
 import { applyEarlyPacks } from "./draft";
@@ -18,6 +18,8 @@ import { GenderChoice, field, genderOf, label, shrinkPhoto, type StartPrefill } 
 import { useStartDraft } from "./useStartDraft";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { GoogleButton, googleButtonClass, startGoogle } from "@/app/(auth)/_ui/GoogleButton";
+import { useT } from "@/lib/i18n/client";
+import { phrase } from "@/lib/i18n/phrases";
 
 const box = "flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink";
 const mark = "size-5 shrink-0 accent-seal";
@@ -39,6 +41,7 @@ function Legend({ n, children }: { n: number; children: React.ReactNode }) {
 
 /** Радиогруппа; один вариант — без выбора (скрытое поле, он виден в строке-итоге). */
 function Radios({ name, title, options, value, onChange }: { name: string; title: string; options: Choice[]; value: string; onChange: (v: string) => void }) {
+  const { locale } = useT();
   if (options.length <= 1) return <input type="hidden" name={name} value={value} />;
   return (
     <div className="flex flex-col gap-2" role="radiogroup" aria-label={title}>
@@ -46,7 +49,7 @@ function Radios({ name, title, options, value, onChange }: { name: string; title
       {options.map((c) => (
         <label key={c.id} className={box}>
           <input type="radio" name={name} value={c.id} checked={value === c.id} onChange={() => onChange(c.id)} className={mark} />
-          <span>{c.label}</span>
+          <span>{phrase(locale, c.label)}</span>
         </label>
       ))}
     </div>
@@ -92,6 +95,7 @@ export function StartFormV2({
   payer?: string;
 }) {
   const router = useRouter();
+  const { locale, t } = useT();
   // Ф1: вошли — поле почты и код не показываем (account = false для формы), книга привяжется к аккаунту на сервере
   const account = accountProp && !signedIn;
   const [busy, setBusy] = useState(false);
@@ -136,7 +140,8 @@ export function StartFormV2({
   // ── блок 3: книга — название подсказываем из имени, пока семья не написала своё
   const [title, setTitle] = useState(prefill.name ?? "");
   const [titleTouched, setTitleTouched] = useState(Boolean(prefill.name));
-  const suggestion = suggestBookTitle(who);
+  // I1: подсказка по русской грамматике фамилий — только на русском; на другом языке интерфейса — «<имя> — книга семьи» на нём
+  const suggestion = locale === "ru" ? suggestBookTitle(who) : who.trim() ? t("start.title.fromName", { name: who.replace(/\s+/g, " ").trim().slice(0, 80) }) : "";
   const titleValue = titleTouched ? title : suggestion;
 
   const n = { who: 1, langs: 2, book: 3 };
@@ -226,7 +231,7 @@ export function StartFormV2({
       } else {
         setPhoto(null);
         draft.keepPhoto(null);
-        setPhotoNote("Это фото не получилось открыть. Можно выбрать другое или добавить позже.");
+        setPhotoNote(t("start.photo.error"));
       }
     }
   }
@@ -237,12 +242,12 @@ export function StartFormV2({
     const form = new FormData(e.currentTarget);
     const name = titleValue.trim() || suggestion;
     if (!name) {
-      setError("Как назовём книгу? Напишите название в блоке «Книга».");
+      setError(t("start.err.noTitle"));
       return;
     }
     const ownerEmail = account && !later ? email.trim() : "";
     if (account && !later && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(ownerEmail)) {
-      setError("Напишите вашу почту — или нажмите «Позже».");
+      setError(t("start.err.email"));
       return;
     }
     setBusy(true);
@@ -255,13 +260,13 @@ export function StartFormV2({
       const data = (await res.json().catch(() => ({}))) as { url?: string; token?: string; message?: string; error?: string; redirect?: string };
       // А2ж (#1071): книга страны другого региона — на сайте региона (шаг 0 обычно уводит раньше)
       if (res.status === 409 && data.error === "other_region" && data.redirect) return window.location.assign(data.redirect);
-      if (!res.ok || !data.url) throw new Error(data.message ?? "Не получилось создать книгу. Попробуйте ещё раз.");
+      if (!res.ok || !data.url) throw new Error(data.message ?? t("start.err.create"));
       draft.clear();
       // S1б: с почтой — сразу код (ввёл — владелец); без почты — к книге, как раньше
       if (ownerEmail && data.token) return setCreated({ url: data.url, token: data.token });
       router.push(`${data.url}?new=1`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Не получилось создать книгу. Попробуйте ещё раз.");
+      setError(err instanceof Error ? err.message : t("start.err.create"));
       setBusy(false);
     }
   }
@@ -269,20 +274,20 @@ export function StartFormV2({
   if (created) {
     return (
       <section className={block} data-testid="start-owner-code">
-        <p className="font-serif text-xl text-ink">Книга создана! Осталось подтвердить почту</p>
-        <p className="text-ink-soft">Введите код из письма — книга сохранится в ваш аккаунт, и вы станете её владельцем.</p>
+        <p className="font-serif text-xl text-ink">{t("start.created.title")}</p>
+        <p className="text-ink-soft">{t("start.created.text")}</p>
         <EmailCodeForm
           purpose="claim"
           token={created.token}
           initialEmail={email.trim()}
           autoSend
           next={`${created.url}?new=1`}
-          skip={{ href: `${created.url}?new=1`, label: "Подтвердить позже — открыть книгу" }}
+          skip={{ href: `${created.url}?new=1`, label: t("start.created.skip") }}
         />
         {google && (
           <div className="flex flex-col gap-3">
-            <p className="text-center text-sm text-muted">или</p>
-            <GoogleButton purpose="claim" token={created.token} next={`${created.url}?new=1`} label="Подтвердить через Google" testId="start-owner-google" />
+            <p className="text-center text-sm text-muted">{t("google.or")}</p>
+            <GoogleButton purpose="claim" token={created.token} next={`${created.url}?new=1`} label={t("google.confirm")} testId="start-owner-google" />
           </div>
         )}
       </section>
@@ -295,9 +300,9 @@ export function StartFormV2({
       {payer && <input type="hidden" name="payer" value={payer} />}
 
       <fieldset className={block}>
-        <Legend n={n.who}>Кто будет рассказывать</Legend>
+        <Legend n={n.who}>{t("start.block.who")}</Legend>
         <label className={label}>
-          Имя, как зовут в семье
+          {t("start.name")}
           <input
             name="storytellerName"
             value={who}
@@ -305,51 +310,51 @@ export function StartFormV2({
             required
             maxLength={120}
             className={field}
-            placeholder="Как вы его или её называете"
+            placeholder={t("start.name.ph")}
             autoComplete="off"
           />
         </label>
         <GenderChoice value={gender} onChange={setGender} />
         <div className="flex flex-col gap-4">
           <label className={label}>
-            Год рождения
-            <input {...bind("birthYear")} inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} className={field} placeholder="Например, 1950" />
+            {t("start.birthYear")}
+            <input {...bind("birthYear")} inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} className={field} placeholder={t("start.birthYear.ph")} />
           </label>
           <label className={label}>
-            Где родились
-            <input {...bind("birthPlace")} maxLength={160} className={field} placeholder="Город или село" />
+            {t("start.birthPlace")}
+            <input {...bind("birthPlace")} maxLength={160} className={field} placeholder={t("start.birthPlace.ph")} />
           </label>
         </div>
         {regionField && (
           <label className={label}>
-            Где живёт рассказчик?
+            {t("start.country.label")}
             <select name="region" value={region} onChange={(e) => setRegion(e.target.value)} className={`${field} min-h-12`} data-testid="start-region">
               {REGION_OPTIONS.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.label}
+                  {phrase(locale, o.label)}
                 </option>
               ))}
             </select>
-            <span className="text-sm text-muted">Мы подсказали страну по вашему подключению — проверьте, пожалуйста, и поправьте, если нужно.</span>
+            <span className="text-sm text-muted">{t("start.region.hint")}</span>
           </label>
         )}
         {showKo && (
           <label className={label}>
-            Имя по-корейски <span className="text-sm text-muted">(если есть, можно пропустить)</span>
-            <input {...bind("storytellerNameKo")} maxLength={120} className={field} placeholder="Хангылем, если знаете" lang="ko" />
+            {t("start.nameKo")} <span className="text-sm text-muted">{t("start.nameKo.optional")}</span>
+            <input {...bind("storytellerNameKo")} maxLength={120} className={field} placeholder={t("start.nameKo.ph")} lang="ko" />
           </label>
         )}
         <div className="flex items-center gap-4">
           {photo ? (
             // eslint-disable-next-line @next/next/no-img-element -- локальное превью blob:, next/image не нужен
-            <img src={photo.preview} alt="Фото рассказчика" className="size-20 rounded-card object-cover" />
+            <img src={photo.preview} alt={t("start.photo.alt")} className="size-20 rounded-card object-cover" />
           ) : (
             <div aria-hidden className="flex size-20 items-center justify-center rounded-card border border-dashed border-line text-3xl text-muted">
               ☺
             </div>
           )}
           <label className="flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-button border border-line bg-paper px-4 py-3 text-center">
-            {photo ? "Другое фото" : "Добавить фото"}
+            {photo ? t("start.photo.other") : t("start.photo.add")}
             <input name="photoFile" type="file" accept="image/*" className="hidden" onChange={(e) => void onPhoto(e)} />
           </label>
         </div>
@@ -357,43 +362,43 @@ export function StartFormV2({
       </fieldset>
 
       <fieldset className={block}>
-        <Legend n={n.langs}>Языки и традиции</Legend>
-        <div className="flex flex-col gap-2" role="group" aria-label="Кто ваша семья">
+        <Legend n={n.langs}>{t("start.block.langs")}</Legend>
+        <div className="flex flex-col gap-2" role="group" aria-label={t("start.family")}>
           <p className="text-ink-soft">
-            Кто ваша семья <span className="text-sm text-muted">— подстроим вопросы, можно несколько</span>
+            {t("start.family")} <span className="text-sm text-muted">{t("start.family.hint")}</span>
           </p>
           {packChoices().map((c) => (
             <label key={c.id} className={box}>
               <input type="checkbox" name="packs" value={c.id} checked={packs.includes(c.id)} onChange={() => toggle(c.id)} className={mark} />
-              <span>{c.label}</span>
+              <span>{phrase(locale, c.label)}</span>
             </label>
           ))}
           <label className={box}>
             <input type="checkbox" name="packs" value="general" checked={general} onChange={toggleGeneral} className={mark} />
             <span>
-              {GENERAL_CHOICE.label}
-              <span className="block text-sm text-muted">{GENERAL_CHOICE.hint}</span>
+              {phrase(locale, GENERAL_CHOICE.label)}
+              <span className="block text-sm text-muted">{phrase(locale, GENERAL_CHOICE.hint)}</span>
             </span>
           </label>
         </div>
 
         <p className="rounded-card border border-line bg-paper px-4 py-3 text-ink" aria-live="polite" data-testid="start-summary">
-          {startSummary(spokenValue, bookValue)}
+          {(({ spoken: s, book: b }) => t("start.summary", { spoken: phrase(locale, s), book: phrase(locale, b) }))(startSummaryParts(spokenValue, bookValue))}
         </p>
 
-        <Radios name="spoken" title="На каком языке рассказывает?" options={spokenOpts} value={spokenValue} onChange={setSpoken} />
-        <Radios name="book" title="На каких языках книга?" options={bookOpts} value={bookValue} onChange={setBook} />
+        <Radios name="spoken" title={t("start.spoken.title")} options={spokenOpts} value={spokenValue} onChange={setSpoken} />
+        <Radios name="book" title={t("start.book.title")} options={bookOpts} value={bookValue} onChange={setBook} />
         {choices.langChangeOn && (
           <p className="text-sm text-ink-soft">
-            <strong>Важно.</strong> {LANG_LOCK_WARNING}
+            <strong>{t("start.important")}</strong> {phrase(locale, LANG_LOCK_WARNING)}
           </p>
         )}
       </fieldset>
 
       <fieldset className={block}>
-        <Legend n={n.book}>Книга</Legend>
+        <Legend n={n.book}>{t("start.block.book")}</Legend>
         <label className={label}>
-          Как назовём книгу?
+          {t("start.title.label")}
           <input
             name="name"
             value={titleValue}
@@ -403,19 +408,19 @@ export function StartFormV2({
             }}
             maxLength={120}
             className={field}
-            placeholder={suggestion || "Например: Книга нашей семьи"}
+            placeholder={suggestion || t("start.title.ph")}
             autoComplete="off"
           />
-          {!titleTouched && suggestion && <span className="text-sm text-muted">Подсказали по имени — можно изменить.</span>}
+          {!titleTouched && suggestion && <span className="text-sm text-muted">{t("start.title.suggested")}</span>}
         </label>
         <label className={label}>
-          Когда хотите подарить книгу? <span className="text-sm text-muted">(можно пропустить)</span>
+          {t("start.gift")} <span className="text-sm text-muted">{t("start.optional")}</span>
           <input {...bind("giftDate")} type="date" className={`${field} min-h-12`} />
         </label>
         {account && !later && (
           <div className="flex flex-col gap-2">
             <label className={label}>
-              Ваша почта
+              {t("start.email")}
               <input
                 type="email"
                 inputMode="email"
@@ -427,10 +432,10 @@ export function StartFormV2({
                 placeholder="name@mail.ru"
                 data-testid="start-email"
               />
-              <span className="text-sm text-muted">Пришлём код — книга сохранится в ваш аккаунт и не потеряется. Без рассылок.</span>
+              <span className="text-sm text-muted">{t("start.email.hint")}</span>
             </label>
             <button type="button" onClick={() => setLater(true)} className="min-h-12 self-start px-2 py-3 text-ink-soft underline underline-offset-4" data-testid="start-email-later">
-              Позже
+              {t("start.email.later")}
             </button>
             {google && (
               // S1г: войти через Google до создания книги — черновик формы сохранён, после входа книга сразу станет вашей
@@ -443,21 +448,21 @@ export function StartFormV2({
                 className={googleButtonClass}
                 data-testid="start-google"
               >
-                Войти через Google
+                {t("google.signIn")}
               </button>
             )}
           </div>
         )}
         {signedIn && (
           <p className="text-sm text-ink-soft" data-testid="start-signed-in">
-            Вы вошли в аккаунт — книга сразу сохранится в «Мои книги», почта и код не нужны.
+            {t("start.signedIn")}
           </p>
         )}
         {account && later && (
           <p className="text-sm text-ink-soft" data-testid="start-email-skipped">
-            Почту можно указать потом: на странице книги будет кнопка «Сделать меня владельцем».{" "}
+            {t("start.email.skipped")}{" "}
             <button type="button" onClick={() => setLater(false)} className="underline underline-offset-4">
-              Указать сейчас
+              {t("start.email.now")}
             </button>
           </p>
         )}
@@ -467,6 +472,8 @@ export function StartFormV2({
 
       {/* #577: галочка согласия; без неё «Создать книгу» недоступна */}
       <ConsentCheck checked={agreed} onChange={setAgreed} from={from} gender={gender} />
+      {/* I1: текст согласия — юридический, пока только по-русски; на другом языке — пометка об этом */}
+      {locale !== "ru" && t("start.consent.ruOnly") && <p className="px-1 text-sm text-muted">{t("start.consent.ruOnly")}</p>}
 
       <button
         type="submit"
@@ -474,7 +481,7 @@ export function StartFormV2({
         aria-describedby={!agreed ? "consent-hint" : undefined}
         className="min-h-12 rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60"
       >
-        {busy ? "Создаём книгу…" : "Создать книгу"}
+        {busy ? t("start.submitting") : t("start.submit")}
       </button>
       {!agreed && <ConsentHint id="consent-hint" />}
     </form>

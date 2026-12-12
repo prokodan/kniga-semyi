@@ -1,12 +1,14 @@
 "use client";
 // #414 п. 1–2: фото рассказчика на странице семьи. С флагом family_tree — то же фото, что у человека на древе (добавили
 // на древе — видно и здесь), а фото / заглушка нажимаются: тот же выбор фото, что на листе древа. Без флага — как было.
+import { useT } from "@/lib/i18n/client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { storytellerPhotoAction } from "./tree/actions";
 import { squarePhoto } from "@/components/book/squarePhoto";
 
 export function StorytellerPhoto({ token, name, photo, editable }: { token: string; name: string; photo: string | null; editable: boolean }) {
+  const { t } = useT();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -29,7 +31,7 @@ export function StorytellerPhoto({ token, name, photo, editable }: { token: stri
       try {
         blob = await squarePhoto(file);
       } catch {
-        setNote("Это фото не открылось. Выберите другое (JPEG или PNG).");
+        setNote(t("photo.err.open"));
         return;
       }
       const fd = new FormData();
@@ -38,7 +40,7 @@ export function StorytellerPhoto({ token, name, photo, editable }: { token: stri
       if (r.ok) router.refresh();
       else setNote(r.message);
     } catch {
-      setNote("Нет связи. Проверьте интернет и попробуйте ещё раз.");
+      setNote(t("photo.err.net"));
     } finally {
       setBusy(false);
     }
@@ -67,14 +69,14 @@ export function StorytellerPhoto({ token, name, photo, editable }: { token: stri
         onClick={choose}
         disabled={busy}
         className={`relative block rounded-card ${busy ? "opacity-50" : ""}`}
-        aria-label={photo ? "Другое фото рассказчика" : "Добавить фото рассказчика"}
+        aria-label={photo ? t("photo.change") : t("photo.add")}
       >
         {img}
         <span aria-hidden className="absolute -right-1 -bottom-1 flex size-8 items-center justify-center rounded-full border border-line bg-paper text-base shadow-card">
           📷
         </span>
       </button>
-      {busy && <span className="text-xs text-muted">Сохраняем…</span>}
+      {busy && <span className="text-xs text-muted">{t("photo.saving")}</span>}
       {note && <span className="max-w-24 text-center text-xs text-danger">{note}</span>}
     </div>
   );

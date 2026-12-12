@@ -984,6 +984,8 @@ async function linkUnit(
           chapterText: ru.text ?? "",
           titles: [chapterTitle(key.block), chapterTitle(prev.block)],
           gender: loaded.src.gender,
+          // Q3 (#1162, флаг assembler_q1): строже — повтор начала главы, голос ведущего, только сочетания рассказчика
+          ...(loaded.src.q1 ? { q1: true } : {}),
         },
         opts,
       );

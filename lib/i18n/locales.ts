@@ -1,0 +1,51 @@
+// I1 (#1166, флаг i18n_v1): языки интерфейса — отдельная настройка (DECISIONS 27.11), не язык рассказа и не языки книги.
+// Языки — по одному: ru (по умолчанию), en, kk, ko (DECISIONS 28.11). Чистые функции — без server-only, проверяются тестами.
+
+export const LOCALES = ["ru", "en", "kk", "ko"] as const;
+export type Locale = (typeof LOCALES)[number];
+
+export const DEFAULT_LOCALE: Locale = "ru";
+
+/** Cookie с выбором пользователя (переключатель в шапке и в /account). */
+export const LOCALE_COOKIE = "ui_locale";
+/** Год: выбор языка — надолго, это не сессия. */
+export const LOCALE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
+
+/** Название языка на нём самом — так его узнаёт тот, кто на нём читает. */
+export const LOCALE_NAMES: Record<Locale, string> = {
+  ru: "Русский",
+  en: "English",
+  kk: "Қазақша",
+  ko: "한국어",
+};
+
+export function isLocale(v: unknown): v is Locale {
+  return typeof v === "string" && (LOCALES as readonly string[]).includes(v);
+}
+
+/**
+ * Языки из заголовка Accept-Language по убыванию веса: «en-US,en;q=0.9,ru;q=0.8» → en, ru.
+ * Регион отбрасываем (kk-KZ → kk); q=0 — «не надо»; незнакомые языки пропускаем.
+ */
+export function acceptedLocales(header: string | null | undefined): Locale[] {
+  if (!header) return [];
+  const items = header
+    .split(",")
+    .map((part, i) => {
+      const [tag = "", ...params] = part.trim().split(";");
+      const q = params.map((p) => p.trim()).find((p) => p.startsWith("q="));
+      const weight = q ? Number(q.slice(2)) : 1;
+      return { lang: tag.trim().toLowerCase().split("-")[0] ?? "", weight: Number.isFinite(weight) ? weight : 0, i };
+    })
+    .filter((x) => x.weight > 0)
+    .sort((a, b) => b.weight - a.weight || a.i - b.i);
+  const out: Locale[] = [];
+  for (const { lang } of items) if (isLocale(lang) && !out.includes(lang)) out.push(lang);
+  return out;
+}
+
+/** Выбор языка интерфейса: cookie пользователя → Accept-Language браузера → ru. */
+export function pickLocale(cookie: string | null | undefined, acceptLanguage: string | null | undefined): Locale {
+  if (isLocale(cookie)) return cookie;
+  return acceptedLocales(acceptLanguage)[0] ?? DEFAULT_LOCALE;
+}

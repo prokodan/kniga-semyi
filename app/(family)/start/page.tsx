@@ -13,11 +13,16 @@ import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
 import { paymentsV2 } from "@/lib/payments/server";
 import { startDefaultPacks } from "@/lib/interview/start-choices";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
+import { getT } from "@/lib/i18n/server";
+import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { startBackPath } from "./draft";
 import { StartFormV2 } from "./StartFormV2";
 import { CountryStep } from "./CountryStep";
 
-export const metadata: Metadata = { title: "Создать книгу · Книга семьи" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: `${t("start.meta.title")} · ${t("brand")}` };
+}
 
 // Старт семьи: название книги, рассказчик (имя, годы, фото), дата вручения. ≤ 2 минут с телефона.
 // #233: «Кто ваша семья?», язык рассказа, языки книги. #300: «По-казахски» — только с флагом spoken_kk.
@@ -37,6 +42,7 @@ export const metadata: Metadata = { title: "Создать книгу · Кни�
 // почты и аккаунта; страна другого региона с хостом — 307 на /start хоста региона (?country=…&hop=1), форма — уже там.
 export default async function StartPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const q = await searchParams;
+  const { t } = await getT();
   const one = (k: string) => {
     const v = q[k];
     return (Array.isArray(v) ? v[0] : v)?.trim().slice(0, 120) || undefined;
@@ -74,12 +80,12 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
       return (
         <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
           <header className="flex flex-col gap-2">
-            <p className="text-sm tracking-widest text-muted uppercase">Книга семьи</p>
-            <h1 className="font-serif text-3xl leading-tight">Создадим книгу</h1>
-            <p className="text-ink-soft">Сначала — где живёт тот, чьи рассказы будем записывать. Потом пара строк о нём.</p>
+            <p className="text-sm tracking-widest text-muted uppercase">{t("brand")}</p>
+            <h1 className="font-serif text-3xl leading-tight">{t("start.title")}</h1>
+            <p className="text-ink-soft">{t("start.countryLead")}</p>
           </header>
           <CountryStep initial={region.initial} keep={keep} />
-          <PolicyFooter from={startBackPath(q)} />
+          <PolicyFooter from={startBackPath(q)} label={t("policy.link")} />
         </main>
       );
     }
@@ -96,20 +102,21 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
       <header className="flex flex-col gap-2">
-        <p className="text-sm tracking-widest text-muted uppercase">{ko ? "Книга семьи · 우리 이야기" : "Книга семьи"}</p>
-        <h1 className="font-serif text-3xl leading-tight">Создадим книгу</h1>
-        <p className="text-ink-soft">
-          Пара строк о том, чьи рассказы будем записывать. Регистрация не нужна — в конце вы получите ссылку для всей семьи.
-        </p>
-        {invited && <p className="text-sm text-muted">По приглашению команды: в книге будут новые возможности.</p>}
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm tracking-widest text-muted uppercase">{ko ? `${t("brand")} · 우리 이야기` : t("brand")}</p>
+          <LocaleSwitcher />
+        </div>
+        <h1 className="font-serif text-3xl leading-tight">{t("start.title")}</h1>
+        <p className="text-ink-soft">{t("start.lead")}</p>
+        {invited && <p className="text-sm text-muted">{t("start.invited")}</p>}
         {second && (
           <p className="rounded-card border border-gold bg-paper-deep px-4 py-3 text-ink-soft">
-            {`Вторая книга в семье — со скидкой ${SECOND_BOOK_PCT} % (после оплаты первой)${v2 ? ": цена посчитается при оплате" : ""}.`}
+            {t(v2 ? "start.secondBookV2" : "start.secondBook", { pct: SECOND_BOOK_PCT })}
           </p>
         )}
       </header>
       <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} signedIn={signedIn} google={google} payer={payer} />
-      <PolicyFooter from={from} />
+      <PolicyFooter from={from} label={t("policy.link")} />
     </main>
   );
 }

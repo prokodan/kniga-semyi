@@ -1,10 +1,12 @@
 "use client";
 // S1б: «Выйти» — отозвать сессию этого браузера.
+import { useT } from "@/lib/i18n/client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 export function LogoutButton() {
   const router = useRouter();
+  const { t } = useT();
   const [busy, setBusy] = useState(false);
   return (
     <button
@@ -19,7 +21,7 @@ export function LogoutButton() {
         router.refresh();
       }}
     >
-      {busy ? "Выходим…" : "Выйти"}
+      {busy ? t("account.loggingOut") : t("account.logout")}
     </button>
   );
 }

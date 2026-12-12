@@ -12,14 +12,15 @@ export function GoogleButton({
   next,
   purpose = "login",
   token,
-  label = "Войти через Google",
+  label,
   testId = "auth-google",
 }: {
   next: string;
   purpose?: "login" | "claim";
   /** claim: токен ссылки книги */
   token?: string;
-  label?: string;
+  /** текст из словаря (I1): t("google.signIn") / t("google.confirm") */
+  label: string;
   testId?: string;
 }) {
   return (

@@ -1,0 +1,150 @@
+// I1 (#1166, флаг i18n_v1): языки интерфейса — выбор языка, словари и сторож «голых» русских строк в переведённых экранах.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it } from "vitest";
+import { en } from "./dict/en";
+import { PHRASES_EN } from "./dict/en/phrases";
+import { kk } from "./dict/kk";
+import { ko } from "./dict/ko";
+import { ru, type Key } from "./dict/ru";
+import { acceptedLocales, pickLocale } from "./locales";
+import { phrase } from "./phrases";
+import { makeT, makeTp, translate } from "./translate";
+
+const ROOT = path.resolve(__dirname, "../..");
+const CYR = /[А-Яа-яЁё]/;
+
+/**
+ * Экраны, переведённые на ключи (публичная часть и путь семьи). Новая русская строка здесь — только через словарь
+ * lib/i18n/dict/ru/<раздел>.ts и en/<раздел>.ts. Строка, которая должна остаться по-русски (данные для phrase(), разбор
+ * русского текста), помечается в конце `// i18n-ok: <почему>`. Комментарии и console.* — не тексты для людей.
+ */
+export const TRANSLATED = [
+  // главная, /pricing, шапка сайта
+  "app/page.tsx",
+  "app/(site)/pricing/page.tsx",
+  "components/site/Landing.tsx",
+  "components/site/SiteShell.tsx",
+  "components/site/OfferCard.tsx",
+  "components/ui/LocaleSwitcher.tsx",
+  // /start
+  "app/(family)/start/page.tsx",
+  "app/(family)/start/StartFormV2.tsx",
+  "app/(family)/start/shared.tsx",
+  "app/(family)/start/CountryStep.tsx",
+  // /login и форма кода
+  "app/(auth)/login/page.tsx",
+  "app/(auth)/login/continue/page.tsx",
+  "app/(auth)/login/continue/ContinueLogin.tsx",
+  "app/(auth)/_ui/EmailCodeForm.tsx",
+  "app/(auth)/_ui/GoogleButton.tsx",
+  // запись
+  "app/(family)/record/[token]/page.tsx",
+  "app/(family)/record/[token]/RecordChooser.tsx",
+  "app/(family)/record/[token]/RecordFlow.tsx",
+  "app/(family)/record/[token]/Welcome.tsx",
+  "app/(family)/record/[token]/question-line.tsx",
+  "components/recorder/Recorder.tsx",
+  "components/recorder/MicHint.tsx",
+  "app/(family)/_ui/ListenLabel.tsx",
+  "app/(family)/_ui/WaitSkip.tsx",
+  // страница книги
+  "app/(family)/f/[token]/page.tsx",
+  "app/(family)/f/[token]/BookHubPage.tsx",
+  "app/(family)/f/[token]/StorytellerPhoto.tsx",
+  "components/book/BookHub.tsx",
+  "app/(family)/_ui/BlockProgress.tsx",
+  "app/(family)/_ui/ShareLink.tsx",
+  // «Тариф и покупки»
+  "app/(family)/checkout/[token]/plan/page.tsx",
+  "app/(family)/extras/[token]/TaleBuy.tsx",
+  "app/(family)/_ui/OwnerPays.tsx",
+  "lib/payments/shop.ts",
+  // кабинет
+  "app/account/page.tsx",
+  "app/account/_ui/OwnerBanner.tsx",
+  "app/account/_ui/LogoutButton.tsx",
+] as const;
+
+/** Строки кода с кириллицей вне комментариев, console.* и помеченных `i18n-ok`. */
+export function bareRussian(src: string): { line: number; text: string }[] {
+  const noBlocks = src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "));
+  return noBlocks
+    .split("\n")
+    .map((text, i) => ({ line: i + 1, text }))
+    .filter(({ text }) => !text.includes("i18n-ok") && !text.includes("console."))
+    .map(({ line, text }) => ({ line, text: text.replace(/^\s*\/\/.*$/, "").replace(/\s\/\/\s.*$/, "") }))
+    .filter(({ text }) => CYR.test(text));
+}
+
+describe("сторож: нет «голых» русских строк в переведённых экранах", () => {
+  it.each(TRANSLATED)("%s", (file) => {
+    const found = bareRussian(readFileSync(path.join(ROOT, file), "utf8"));
+    expect(found.map((f) => `${file}:${f.line}: ${f.text.trim()}`)).toEqual([]);
+  });
+  it("сам сторож видит русскую строку и пропускает комментарии", () => {
+    const src = ['// комментарий', 'const a = "Привет";', "/* блок\n по-русски */", "x(); // хвост по-русски", 'log("ok"); // i18n-ok: данные'].join("\n");
+    expect(bareRussian(src)).toEqual([{ line: 2, text: 'const a = "Привет";' }]);
+  });
+});
+
+describe("выбор языка: cookie → Accept-Language → ru", () => {
+  it("cookie важнее браузера", () => {
+    expect(pickLocale("kk", "en-US,en;q=0.9")).toBe("kk");
+  });
+  it("неизвестная cookie — как без неё", () => {
+    expect(pickLocale("de", "en-US")).toBe("en");
+    expect(pickLocale(undefined, "ko-KR,ko;q=0.9,en;q=0.5")).toBe("ko");
+  });
+  it("Accept-Language по весу, регион отброшен, q=0 и чужие языки пропущены", () => {
+    expect(acceptedLocales("de-DE,ru;q=0.5,en;q=0.8")).toEqual(["en", "ru"]);
+    expect(acceptedLocales("en;q=0,kk-KZ")).toEqual(["kk"]);
+    expect(acceptedLocales("")).toEqual([]);
+  });
+  it("ничего подходящего — ru", () => {
+    expect(pickLocale(null, "de-DE,fr;q=0.8")).toBe("ru");
+    expect(pickLocale(null, null)).toBe("ru");
+  });
+});
+
+const KEYS = Object.keys(ru) as Key[];
+const vars = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
+
+describe("словари", () => {
+  it("en — полный, без кириллицы и не копия русского", () => {
+    for (const k of KEYS) {
+      expect(typeof en[k], k).toBe("string");
+      expect(CYR.test(en[k]), `${k}: ${en[k]}`).toBe(false);
+    }
+    const same = KEYS.filter((k) => ru[k] && en[k] === ru[k]);
+    expect(same).toEqual([]);
+  });
+  it("подстановки {…} — те же, что в ru (en, kk, ko)", () => {
+    for (const k of KEYS) {
+      expect(vars(en[k]), `en ${k}`).toEqual(vars(ru[k]));
+      if (kk[k] !== undefined) expect(vars(kk[k]!), `kk ${k}`).toEqual(vars(ru[k]));
+      if (ko[k] !== undefined) expect(vars(ko[k]!), `ko ${k}`).toEqual(vars(ru[k]));
+    }
+  });
+  it("kk и ko — каркас: нет строки — по-русски", () => {
+    expect(translate("kk", "start.submit")).toBe(ru["start.submit"]);
+    expect(translate("ko", "home.cta")).toBe(ru["home.cta"]);
+    expect(translate("ko", "locale.label")).toBe(ko["locale.label"]);
+  });
+  it("подстановка и формы числа", () => {
+    expect(makeT("en")("pricing.secondBook", { pct: 20 })).toBe("A second book for the same family — 20% off.");
+    const ruTp = makeTp("ru");
+    expect([1, 2, 5, 11, 21].map((n) => ruTp("book.tile.voices", n))).toEqual(["1 запись", "2 записи", "5 записей", "11 записей", "21 запись"]);
+    expect(makeTp("en")("book.tile.voices", 1)).toBe("1 recording");
+    expect(makeTp("en")("book.tile.voices", 3)).toBe("3 recordings");
+    // язык без своих форм — формы русские
+    expect(makeTp("kk")("book.tile.voices", 3)).toBe("3 записи");
+  });
+  it("фразы из данных: en без кириллицы; ru и неизвестная фраза — как есть", () => {
+    for (const [k, v] of Object.entries(PHRASES_EN)) expect(CYR.test(v), `${k}: ${v}`).toBe(false);
+    expect(phrase("en", "Казахстан")).toBe("Kazakhstan");
+    expect(phrase("ru", "Казахстан")).toBe("Казахстан");
+    expect(phrase("en", "Новая строка каталога")).toBe("Новая строка каталога");
+    expect(phrase("en", null)).toBeNull();
+  });
+});

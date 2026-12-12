@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { ru } from "@/lib/i18n/dict/ru";
 import { describe, expect, it } from "vitest";
 import { addressOf, RECORD_DONE_LABEL, RECORD_START_LABEL, welcomeText, welcomeTitle } from "./text";
 
@@ -51,9 +52,12 @@ describe("текст приветствия", () => {
   });
 
   it("подписи кнопок — настоящие подписи экрана записи", () => {
+    // I1 (#1166): подписи рекордера — в словаре интерфейса (ru), рекордер берёт их по ключу
     const src = readFileSync("components/recorder/Recorder.tsx", "utf8");
-    expect(src).toContain(`startLabel = "${RECORD_START_LABEL}"`);
-    expect(src).toMatch(new RegExp(`>\\s*${RECORD_DONE_LABEL}\\s*<`));
+    expect(src).toContain(`t("rec.start")`);
+    expect(src).toContain(`t("rec.done")`);
+    expect(ru["rec.start"]).toBe(RECORD_START_LABEL);
+    expect(ru["rec.done"]).toBe(RECORD_DONE_LABEL);
     expect(welcomeText(null).spoken).toContain(`нажмите красную кнопку «${RECORD_START_LABEL}». Закончили — «${RECORD_DONE_LABEL}».`);
   });
 });
