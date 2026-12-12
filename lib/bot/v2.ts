@@ -266,7 +266,7 @@ export const PRODUCT_COMMANDS: Record<string, string> = {
 };
 
 export function helpText(v2: boolean): string {
-  const base = ["<b>📖 Команды пульта</b>", "/menu — пульт кнопками", "/help — эта подсказка", "/iam login — привязать GitHub"];
+  const base = ["<b>📖 Команды пульта</b>", "/menu — пульт кнопками", "/help — эта подсказка", "/iam login — привязать GitHub", "/akcc — 🧭 воронка теста семей АКНЦ (только числа)"];
   if (!v2) return [...base, "", "Остальное — кнопками в /menu."].join("\n");
   return [
     ...base,
@@ -300,6 +300,8 @@ export type DigestV2Input = {
   product?: string[] | null;
   /** #913: счётчик закрытий предохранителя очереди пересборки; в сводке — только если закрывал за последние сутки */
   refreshClosed?: RefreshClosed | null;
+  /** Т16: строка воронки теста АКНЦ (lib/bot/akcc.ts) — только пока включён test_banner; нет — без строки. */
+  akcc?: string | null;
 };
 
 const SOURCES = ["family", "kiosk", "center"] as const;
@@ -317,6 +319,7 @@ export function productBlock(by: Record<string, number> | null): string[] {
 export function buildDigestV2(d: DigestV2Input): string {
   const blocks: string[][] = [];
   blocks.push(d.product ?? productBlock(d.families));
+  if (d.akcc) blocks.push([d.akcc]);
   if (d.alerts.length) blocks.push(["<b>🚨 Тревоги</b>", ...d.alerts.map((a) => a.text)]);
 
   const money: string[] = [];

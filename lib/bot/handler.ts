@@ -8,6 +8,8 @@ import { alertMessage, evaluateAlerts, nextTrendSamples, planAlerts, refreshClos
 import { almatyDayStart, almatyMonthStart } from "./alerts";
 import type { BotConfig } from "./config";
 import { accessBlock, summarizeAccess, withAccessBlock, type AccessRow } from "./access";
+import { akccLine, akccText } from "./akcc";
+import type { OrgFunnel } from "@/lib/community/store";
 import { buildDigest } from "./digest";
 import { GithubReadOnlyError, type GithubApi } from "./github";
 import { BACK, BALANCE, DIGEST, HEALTH, HELP, HELP_BACK, menu, prefsKeyboard, ROLE } from "./keyboards";
@@ -79,6 +81,12 @@ export type BotDeps = {
    * сутки» в сводке. Нет зависимости (флаг выключен) или null (журнал не ответил) — сводка без блока. В сводку идут только числа.
    */
   accessRows?: (since: string) => Promise<readonly AccessRow[] | null>;
+  /**
+   * Т16: воронка теста центра АКНЦ. funnel — числа по книгам центра (lib/community/store.ts, null — нет данных); enabled — флаг
+   * test_banner: пока он включён, в сводке 09:00 есть строка воронки. Команда /akcc флага не требует (внутренний инструмент).
+   * Нет зависимости (тесты, локально) — команда отвечает «нет данных», строки в сводке нет.
+   */
+  akcc?: { enabled: () => boolean; funnel: () => Promise<OrgFunnel | null> };
 };
 
 type Ctx = {
@@ -276,6 +284,18 @@ export function createBot(deps: BotDeps) {
     return funnelText(await product(w), period, w);
   }
 
+  // ---------- Т16: воронка теста центра ----------
+
+  async function akccFunnel(): Promise<OrgFunnel | null> {
+    return deps.akcc ? deps.akcc.funnel().catch(() => null) : null;
+  }
+
+  /** Строка воронки АКНЦ для сводки 09:00: только пока идёт тест (test_banner); флаг выключен или нет зависимости — null. */
+  async function akccDigestLine(): Promise<string | null> {
+    if (!deps.akcc?.enabled()) return null;
+    return akccLine(await akccFunnel());
+  }
+
   async function unitView(arg: string): Promise<string> {
     const period = parseUnitPeriod(arg);
     if (!period) return "Не понял период. Так: <code>/unit day</code> · <code>week</code> · <code>month</code> · <code>quarter</code> · <code>year</code>.";
@@ -325,6 +345,8 @@ export function createBot(deps: BotDeps) {
         return tg.send(ctx.chatId, MENU_TEXT, { keyboard: menu(v2()) });
       case "/help":
         return tg.send(ctx.chatId, helpText(v2()));
+      case "/akcc": // Т16: без флага — внутренний инструмент, как /menu; роль нужна (выше)
+        return tg.send(ctx.chatId, akccText(await akccFunnel()));
     }
     if (!v2()) return; // чужие команды в группе не комментируем; команды пульта сервиса — только с bot_v2
     switch (cmd) {
@@ -503,7 +525,7 @@ export function createBot(deps: BotDeps) {
     const n = now();
     const since = new Date(n.getTime() - 86_400_000).toISOString();
     const health = deps.fetchHealth ? await deps.fetchHealth().catch(() => null) : undefined;
-    const [{ alerts, parts }, runs, work, families, balance, productLines, refreshClosed] = await Promise.all([
+    const [{ alerts, parts }, runs, work, families, balance, productLines, refreshClosed, akcc] = await Promise.all([
       collectAlerts(health),
       gh.listMainRuns(since).catch(() => null),
       loadWork(6).catch(() => [] as WorkItem[]),
@@ -513,9 +535,10 @@ export function createBot(deps: BotDeps) {
         .catch(() => null),
       digestProduct(),
       deps.ops?.refreshClosed ? deps.ops.refreshClosed().catch(() => null) : Promise.resolve(null),
+      akccDigestLine(),
     ]);
     // Сводка про «утро»: тревога «сводка не ушла» в самой сводке бессмысленна.
-    return buildDigestV2({ now: n, families, alerts: alerts.filter((a) => a.key !== "digest" && a.key !== "refresh_closed"), stats: parts.stats, balance, runs, work, product: productLines, refreshClosed });
+    return buildDigestV2({ now: n, families, alerts: alerts.filter((a) => a.key !== "digest" && a.key !== "refresh_closed"), stats: parts.stats, balance, runs, work, product: productLines, refreshClosed, akcc });
   }
 
   /** P1b: блок «📈 Продукт» сводки — вчера по Алматы, строка воронки за 7 дней, «застряли», тревога себестоимости. */
