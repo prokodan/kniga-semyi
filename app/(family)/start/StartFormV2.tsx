@@ -17,6 +17,7 @@ import { applyEarlyPacks } from "./draft";
 import { GenderChoice, field, genderOf, label, shrinkPhoto, type StartPrefill } from "./shared";
 import { useStartDraft } from "./useStartDraft";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
+import { GoogleButton, googleButtonClass, startGoogle } from "@/app/(auth)/_ui/GoogleButton";
 
 const box = "flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink";
 const mark = "size-5 shrink-0 accent-seal";
@@ -69,6 +70,7 @@ export function StartFormV2({
   from = "/start",
   account: accountProp = false,
   signedIn = false,
+  google = false,
   payer,
 }: {
   prefill?: StartPrefill;
@@ -84,6 +86,8 @@ export function StartFormV2({
   account?: boolean;
   /** Ф1: уже вошли в аккаунт — без почты и кода, книга привяжется к аккаунту на сервере */
   signedIn?: boolean;
+  /** S1г: «Войти через Google» рядом с почтой и после создания книги — только при заданных GOOGLE_* (googleOn) */
+  google?: boolean;
   /** #997 (payments_v2): ссылка семьи-плательщика («Записать книгу для ещё одного родственника») — уходит в POST /api/families как `payer` */
   payer?: string;
 }) {
@@ -275,6 +279,12 @@ export function StartFormV2({
           next={`${created.url}?new=1`}
           skip={{ href: `${created.url}?new=1`, label: "Подтвердить позже — открыть книгу" }}
         />
+        {google && (
+          <div className="flex flex-col gap-3">
+            <p className="text-center text-sm text-muted">или</p>
+            <GoogleButton purpose="claim" token={created.token} next={`${created.url}?new=1`} label="Подтвердить через Google" testId="start-owner-google" />
+          </div>
+        )}
       </section>
     );
   }
@@ -422,6 +432,20 @@ export function StartFormV2({
             <button type="button" onClick={() => setLater(true)} className="min-h-12 self-start px-2 py-3 text-ink-soft underline underline-offset-4" data-testid="start-email-later">
               Позже
             </button>
+            {google && (
+              // S1г: войти через Google до создания книги — черновик формы сохранён, после входа книга сразу станет вашей
+              <button
+                type="button"
+                onClick={() => {
+                  draft.save();
+                  startGoogle(from);
+                }}
+                className={googleButtonClass}
+                data-testid="start-google"
+              >
+                Войти через Google
+              </button>
+            )}
           </div>
         )}
         {signedIn && (

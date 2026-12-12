@@ -54,3 +54,12 @@ export const E2E_ENV = {
   VOICE_MOCK_SLOW_MARK: "[медленный голос]",
   VOICE_MOCK_LIVE_DELAY_MS: "6000",
 } as const;
+
+/**
+ * S1г: вход через Google — выдуманный OAuth-клиент, только основному сайту e2e (на втором сайте, saas-supabase-js, GOOGLE_*
+ * нет — там кнопки быть не должно). До Google тесты не доходят: адрес accounts.google.com перехватывает Playwright.
+ */
+export const E2E_GOOGLE_ENV = {
+  GOOGLE_CLIENT_ID: "e2e-client.apps.googleusercontent.com",
+  GOOGLE_CLIENT_SECRET: "e2e-google-secret-not-a-secret",
+} as const;

@@ -14,7 +14,14 @@ export const metadata: Metadata = { title: "Кабинет · Книга сем�
 // Т9 (#1081): «Открыть книгу» — личная ссылка участника (family_tokens вида member: права — роль в книге, убрали из книги —
 // ссылка отозвана; выводится из id строки и перца, открытым текстом не хранится). #1079: «Создать ещё книгу» внизу списка —
 // /start?from=<личная ссылка книги, где вы владелец>: вторая книга −20 % по существующим правилам (payments_v2, связь плательщика).
-type Search = Promise<{ joined?: string }>;
+type Search = Promise<{ joined?: string; claim?: string }>;
+
+/** S1г: вход через Google прошёл, а книга (кнопка на /start) не привязалась — почему (правило Р8, как у кода). */
+const CLAIM_NOTICE: Record<string, string> = {
+  has_owner: "Вы вошли, но у этой книги уже есть владелец — попросите его пригласить вас.",
+  reserved: "Вы вошли, но владельцем этой книги может стать только адрес, указанный при её создании, или тот, кто её оплатил.",
+  no_family: "Вы вошли, но книга не найдена. Откройте её по ссылке из сообщения.",
+};
 
 /** А6-2: статус книги другого региона — только то, что отдаёт регион (без содержимого). */
 const REMOTE_STATUS: Record<RemoteBook["status"], string> = {
@@ -60,6 +67,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
           <b>Почта не принимает наши письма</b>
           <span className="text-ink-soft underline underline-offset-4">Смените адрес в «Безопасности», чтобы получать уведомления о книге</span>
         </Link>
+      )}
+
+      {sp.claim && CLAIM_NOTICE[sp.claim] && (
+        <p role="status" className="rounded-card border border-line bg-paper-deep p-4 text-ink" data-testid="account-claim-notice">
+          {CLAIM_NOTICE[sp.claim]}
+        </p>
       )}
 
       {(sp.joined === "1" || sp.joined === "viewer") && (

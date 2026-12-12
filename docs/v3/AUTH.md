@@ -20,6 +20,29 @@
 Окружение: `AUTH_PEPPER` (≥ 32 знаков), `ACCOUNT_KEY` (32 байта: 64 hex или base64), `DATABASE_URL` (пулер, `docs/REPOSITORY.md` §4), `MAIL_MODE` (`dev` | `log`; по умолчанию `dev` вне Production, в Production всегда `log`).
 Тесты: `lib/auth/*.test.ts`, сценарии порта на памяти и на Kysely + PGlite (`lib/auth/testing/contract.ts`, `lib/db/auth/store.test.ts`), `lib/mail/mail.test.ts`, e2e `e2e/accounts.family.spec.ts`.
 
+### 0г. Вход через Google (чат S1г, 12.12, флаг `accounts_v1`; решение 28.11 — почта и Google, без SMS)
+
+Кнопка «Войти через Google» — на `/login` и `/start` (у поля почты и после создания книги — «Подтвердить через Google»), только если
+заданы `GOOGLE_CLIENT_ID` и `GOOGLE_CLIENT_SECRET` (`googleOn()`); `/api/health` → `auth.google`. Настройка — `docs/LAUNCH.md` §4а.
+Поставщик — не отдельный адаптер (§2, «внешний поставщик»), а второй способ подтвердить почту в том же `AuthService`.
+
+| Что | Где | Как |
+| --- | --- | --- |
+| OAuth 2.0 / OIDC, Authorization Code + PKCE (S256) | `lib/auth/google.ts` (чистый), ручки `POST /api/auth/google/start` → `GET /api/auth/google/callback` | без зависимостей: `fetch` + `node:crypto`; scope `openid email`, `prompt=select_account` |
+| state, nonce, code_verifier | запечатанная cookie `ks_google` (AES-256-GCM, ключ из `AUTH_PEPPER`), 10 мин, `HttpOnly`, `SameSite=Lax`, path `/api/auth/google`; гасится при возврате | state — за постоянное время; токена ссылки книги в cookie нет (только id книги для claim) |
+| redirect_uri | `<origin>/api/auth/google/callback`, origin — `APP_ORIGIN`, адрес сайта (`siteUrl`: прод, превью = staging) или хост `REGION_HOSTS`; вне Production — ещё localhost | другой Host / `x-forwarded-host` — вход не начинается; при возврате redirect_uri запроса = записанному |
+| id_token | JWKS Google (кэш по `Cache-Control`, неизвестный kid — перечитать не чаще раза в минуту); RS256, `iss` Google, `aud` = client_id (и `azp`), `exp` (+60 с), `iat`, `nonce`, `email_verified = true` | ответ Google в лог не пишем; в лог — только вид ошибки (`[auth] google: id_token expired`) |
+| Аккаунт | `AuthService.signInVerifiedEmail` | почта → `email_hmac` → **тот же аккаунт, что у кода**; нет — новый (+ `account_index`, как у кода) |
+| Сессия | как у кода (`ks_session`, 30 / 180 дней), **`reauth_at` пусто** | Google-вход ≠ свежий код: опасные действия (`requireFamilyDanger` / `requireMemberAction`, смена почты) — только кодом на почту |
+| Ящик | `touchLogin(…, { mailbox: false })` | «почта не принимает письма» (Т7а) и объединение книг после переезда (А6-2) снимает только код — Google ящик не подтверждает |
+| Журнал | `access_log`: `actor_kind = family`, `actor_id` = id аккаунта, `action = login_google`, `family_id` пусто, хэш IP | без почты; в базе региона аккаунта |
+| Регионы (#1067) | как у кода: аккаунт другого региона с хостом → сессия в базе региона, 303 на `<хост>/login/continue#<билет>`; регион недоступен — «не работает» | claim книги этого хоста аккаунтом другого региона не делается (как `claim: other_region` у кода) |
+| claim | `/start` после создания книги: форма с токеном ссылки → `requireFamilyActor(token, "read")` → id книги в cookie | правило Р8 то же; не вышло — `/account?claim=has_owner | reserved | no_family` |
+
+Почему Google-вход не равен «коду ещё раз»: Google подтверждает, что почта когда-то была проверена, но не что человек сейчас владеет
+ящиком (адрес не на Gmail мог смениться владельцем) и не что именно он сейчас за устройством (сессия Google может быть давней).
+Опасное (§4) остаётся за свежим кодом в ящик — ровно то, что защищает книгу при украденной сессии Google.
+
 ## 1. Что есть сейчас
 
 | Факт | Где |
@@ -63,7 +86,7 @@ export interface IssuedSession extends Session { token: string }            // �
 | --- | --- |
 | `OwnAuth` (`lib/auth/own.ts`) — свои таблицы, код на почту | прод, staging |
 | `MemoryAuth` (`lib/auth/memory.ts`) | тесты, локально без базы; e2e читает код из `MemoryMailer` |
-| внешний поставщик (Google OIDC и т. п.) | не сейчас (Р9); добавляется адаптером, ручки не меняются |
+| внешний поставщик (Google OIDC и т. п.) | Google — сделан (S1г, §0г): не адаптер, а второй способ подтвердить почту в `AuthService` (`signInVerifiedEmail`) |
 
 Supabase Auth не используется: аккаунты были бы привязаны к одному проекту Supabase и одному региону (ADR 0001).
 

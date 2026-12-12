@@ -5,7 +5,7 @@
 // Нужен сайт с ЛОКАЛЬНОЙ базой Supabase (supabase start): тесты сбрасывают демо и создают семьи. На облачную базу
 // не запускаемся — см. assertLocalDb. В CI всё это делает job e2e в .github/workflows/ci.yml.
 import { defineConfig, devices, type Project } from "@playwright/test";
-import { E2E_ENV, E2E_FLAGS_ON_SQL_OFF, E2E_PROD_MODE } from "./e2e/env";
+import { E2E_ENV, E2E_FLAGS_ON_SQL_OFF, E2E_GOOGLE_ENV, E2E_PROD_MODE } from "./e2e/env";
 
 const PORT = Number(process.env.E2E_PORT ?? 3000);
 const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
@@ -78,7 +78,7 @@ const flagsOnProjects: Project[] = [
   {
     name: "saas",
     use: { ...devices["iPhone 13"], extraHTTPHeaders: { "x-forwarded-for": "198.51.100.31" } },
-    testMatch: /saas\.journey\.spec\.ts/,
+    testMatch: /(saas|google-login)\.journey\.spec\.ts/,
   },
   {
     name: "saas-supabase-js",
@@ -88,7 +88,7 @@ const flagsOnProjects: Project[] = [
       extraHTTPHeaders: { "x-forwarded-for": "198.51.100.32" },
       launchOptions: process.env.E2E_CHROME ? { executablePath: process.env.E2E_CHROME } : {},
     },
-    testMatch: /saas\.journey\.spec\.ts/,
+    testMatch: /(saas|google-login)\.journey\.spec\.ts/,
   },
   // 4. «Сбросить фикстуру» и /admin/ai — последними: сброс пересоздаёт демо, на котором идут тесты выше (#327: и pixel).
   // Т8 (#934): ждёт только те проекты, что выбраны в --project (иначе Playwright тянул бы за admin все шесть и CI-набор
@@ -155,7 +155,8 @@ export default defineConfig({
       url: `${baseURL}/api/health`,
       reuseExistingServer: !ci,
       timeout: 120_000,
-      env: { ...E2E_ENV, NEXT_TELEMETRY_DISABLED: "1" },
+      // S1г: «Войти через Google» — только на основном сайте (на втором сайте GOOGLE_* нет: кнопки нет, e2e/google-login.journey.spec.ts)
+      env: { ...E2E_ENV, ...E2E_GOOGLE_ENV, NEXT_TELEMETRY_DISABLED: "1" },
       stdout: "pipe",
     },
     // S3b: та же сборка, те же флаги без repo_sql — для проекта saas-supabase-js.

@@ -113,6 +113,42 @@ Websites → `<домен>` → **DNS → Records → Add record**. Значен
 Откат §4: Vercel → `MAIL_DRIVER=console` (или удалить) → Redeploy. Коды входа в Production на экран не выводятся, поэтому вместе с
 почтой выключить и `accounts_v1` / `staff_v1` (§8). Ключ — Resend → API Keys → **Revoke**.
 
+## 4а. Google — «Войти через Google» (чат S1г, по желанию)
+
+Решение 28.11: вход — почта и Google, без SMS. Кнопка появляется на `/login` и `/start` **только когда заданы обе переменные**
+`GOOGLE_CLIENT_ID` и `GOOGLE_CLIENT_SECRET` (и включён `accounts_v1`); не задали — всё как раньше, вход кодом на почту.
+Почта из Google (`email_verified = true`) входит в **тот же аккаунт**, что и код на эту почту. Опасные действия (удаление, экспорт,
+ссылки, участники, смена почты) после входа через Google всё равно просят **свежий код на почту**.
+
+1. **Проект.** https://console.cloud.google.com → сверху выбор проекта → **New project** → имя `kniga-semyi` → **Create** → выбрать его.
+2. **Экран согласия.** ☰ → **APIs & Services → OAuth consent screen** (в новой консоли — **Google Auth Platform → Branding**) → **Get started**:
+   - **App name:** `Книга семьи`; **User support email:** ваша почта (или `help@<домен>`, если она в Google-аккаунте);
+   - **Audience: External** → **Contact information:** ваша почта → согласиться с правилами → **Create**;
+   - **Branding:** **App domain → Application home page** `https://<домен>`, **Privacy policy** `https://<домен>/legal/privacy`,
+     **Terms of service** `https://<домен>/legal/offer` (если адреса документов другие — взять с сайта, раздел «Документы»);
+     **Authorized domains → Add domain** `<домен>` (без `https://`) → **Save**;
+   - **Data Access → Add or remove scopes:** отметить только `openid` и `.../auth/userinfo.email` → **Update → Save**
+     (это «несекретные» scope — проверка приложения Google для них не нужна);
+   - **Audience → Publish app → Confirm** (статус **In production**). В статусе **Testing** войти смогут только адреса из
+     **Test users** — для staging этого хватит, для семей — нет.
+3. **OAuth client.** **APIs & Services → Credentials → + Create credentials → OAuth client ID** (или **Google Auth Platform → Clients → + Create client**):
+   - **Application type: Web application**, **Name:** `kniga-semyi web`;
+   - **Authorized JavaScript origins** — не нужны (вход идёт через сервер), оставить пустым;
+   - **Authorized redirect URIs → + Add URI** — по строке на каждый адрес сайта, **точно так** (без `/` на конце):
+     - `https://<домен>/api/auth/google/callback` — прод;
+     - `https://<адрес staging>/api/auth/google/callback` — staging: тот же адрес, что секрет `STAGING_URL`
+       (`https://kniga-semyi-git-staging-kniga-semyi-team.vercel.app`);
+     - позже, с `regions_v1`: `https://kz.<домен>/api/auth/google/callback` (каждый хост из `REGION_HOSTS`);
+   - **Create** → окно с **Client ID** и **Client secret** → оба сразу в менеджер паролей («Google OAuth prod»).
+     Секрет показывается один раз; потеряли — **Clients → клиент → Add secret**, старый удалить.
+4. **Vercel → Environment Variables:** `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` — **Production** (и отдельно **Preview**, если
+   нужен вход через Google на staging: тот же клиент подходит, redirect URI staging уже добавлен) → **Redeploy**.
+   Сайт сам выбирает redirect URI по адресу, с которого открыли `/login`, и пускает только адреса из `APP_ORIGIN`, адреса сайта
+   (превью = staging) и `REGION_HOSTS`; другой адрес — «Вход через Google сейчас не работает».
+5. **Проверка:** `https://<домен>/api/health` → `auth.google: true`; с телефона `/login` → «Войти через Google» → выбрать аккаунт →
+   «Мои книги». Ошибка `redirect_uri_mismatch` у Google — адрес в п. 3 не совпал буква в букву (схема, домен, путь).
+   Откат — удалить обе переменные → Redeploy (кнопка пропадёт, аккаунты и сессии остаются).
+
 ## 5. Переменные Production (Vercel → Settings → Environment Variables)
 
 Каждую — **Add New → Key / Value → Environments: только Production** (Preview и Development снять) → **Save**. Секрет генерируем
@@ -137,6 +173,8 @@ Websites → `<домен>` → **DNS → Records → Add record**. Значен
 | `DEMO_PAY_SECRET` | `payments_v2` (необязательно: без него — `CRON_SECRET`) | `openssl rand -hex 32` | да |
 | `PAY_PROVIDER` | `payments_v2` | `demo` (или не задавать — по умолчанию demo) | — |
 | `ADMIN_PIN` | `staff_v1` — запасной вход, пока нет суперадмина | уже есть | нет |
+| `GOOGLE_CLIENT_ID` | `accounts_v1` — «Войти через Google» (по желанию; без пары — кнопки нет) | §4а п. 3: Client ID | да |
+| `GOOGLE_CLIENT_SECRET` | `accounts_v1` — «Войти через Google» | §4а п. 3: Client secret → менеджер паролей | да |
 | `FLAGS_ON` | все флаги | **на шаге 6**, не раньше (§6) | — |
 
 Не задавать в Production: `MAIL_MODE` (там всегда `log`), `ADMIN_PIN_FALLBACK` (пока в `/admin/staff` нет суперадмина),
