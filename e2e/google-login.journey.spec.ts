@@ -2,8 +2,11 @@
 // Идёт в проектах saas (основной сайт: GOOGLE_* заданы — E2E_GOOGLE_ENV) и saas-supabase-js (второй сайт: GOOGLE_* нет).
 // До настоящего Google не ходим: адрес Google берём из Location ответа ручки старта; подпись id_token, JWKS, просрочка, чужой aud,
 // email_verified=false — в lib/auth/google.test.ts, вход тем же аккаунтом — в контракте порта (lib/auth/testing/contract.ts).
-import { expect, test } from "@playwright/test";
-import { E2E_GOOGLE_ENV } from "./env";
+// Т15 (#1170): полный путь «Google → callback → кабинет» — на мок-провайдере OIDC (e2e/oidc-mock.ts: token endpoint + JWKS на
+// 127.0.0.1, адрес — GOOGLE_OIDC_MOCK_ORIGIN, только e2e): Gmail без кода, почта не на Gmail — код один раз, второй вход без кода.
+import { expect, test, type Page } from "@playwright/test";
+import { E2E_GOOGLE_ENV, E2E_OIDC_MOCK_PORT } from "./env";
+import { startOidcMock, type OidcClaims, type OidcMock } from "./oidc-mock";
 
 const withGoogle = () => test.info().project.name === "saas";
 
@@ -100,4 +103,135 @@ test("S1г: «Войти через Google» → Google (code + PKCE S256, state
   await page.goto(`/api/auth/google/callback?error=access_denied&state=${again.searchParams.get("state")}`);
   await expect(page).toHaveURL(/\/login\?google=cancelled/);
   await expect(page.getByTestId("auth-google-note")).toContainText("Вход через Google отменён");
+});
+
+// ── Т15 (#1170): полный путь на мок-провайдере OIDC ──
+
+const run = Date.now().toString(36);
+
+test.describe("Т15 (#1170): «Google → кабинет» на моке OIDC", () => {
+  test.describe.configure({ mode: "serial" });
+  // свой адрес для лимита «20 кодов на IP в час»: общий у всех спеков проекта saas
+  test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.33" } });
+  let mock: OidcMock | null = null;
+
+  test.beforeAll(async () => {
+    if (!withGoogle() || process.env.E2E_BASE_URL) return; // чужой сайт не знает адреса мока
+    mock = await startOidcMock({ port: E2E_OIDC_MOCK_PORT, clientSecret: E2E_GOOGLE_ENV.GOOGLE_CLIENT_SECRET });
+  });
+  test.afterAll(async () => {
+    await mock?.close();
+  });
+  test.beforeEach(() => {
+    test.skip(!withGoogle(), "на сайте без GOOGLE_* кнопки нет");
+    test.skip(Boolean(process.env.E2E_BASE_URL), "мок-провайдер доступен только своему сайту e2e");
+  });
+
+  /** «Войти через Google» целиком: старт → мок выдаёт код под этот запрос → возврат на callback (как после выбора аккаунта на Google). */
+  async function signInWithGoogle(page: Page, origin: string, claims: OidcClaims): Promise<void> {
+    const authorize = await startGoogle(page, origin);
+    const code = mock!.issueCode(authorize, claims);
+    await page.goto(`/api/auth/google/callback?code=${encodeURIComponent(code)}&state=${authorize.searchParams.get("state")}`);
+  }
+
+  /** Экран кода: код из подсказки тестового сайта (MAIL_MODE=dev). */
+  async function enterDevCode(page: Page) {
+    const hint = page.getByTestId("dev-code");
+    await expect(hint).toBeVisible();
+    const code = ((await hint.locator("strong").textContent()) ?? "").trim();
+    expect(code).toMatch(/^\d{6}$/);
+    await page.getByTestId("auth-code").fill(code);
+    await page.getByTestId("auth-verify").click();
+  }
+
+  async function expectCabinet(page: Page, email: string) {
+    await expect(page).toHaveURL(/\/account$/);
+    await expect(page.getByRole("heading", { name: "Мои книги" })).toBeVisible();
+    const c = (await page.context().cookies()).find((x) => x.name === "ks_session");
+    expect(c?.httpOnly).toBe(true);
+    // почта целиком на странице и в адресе не показывается (приватность №1)
+    expect(await page.content()).not.toContain(email);
+    expect(page.url()).not.toContain(encodeURIComponent(email));
+  }
+
+  async function logout(page: Page) {
+    await page.getByTestId("account-logout").click();
+    await expect(page).toHaveURL(/\/login/);
+    expect((await page.context().cookies()).find((x) => x.name === "ks_session")).toBeUndefined();
+  }
+
+  test("Gmail: Google хозяин почты — в кабинет без кода; второй вход тоже без кода", async ({ page, baseURL }) => {
+    const origin = new URL(baseURL!).origin;
+    const me = `e2e-gmail-${run}@gmail.com`;
+    const claims = { email: me, sub: `sub-gmail-${run}` };
+    await signInWithGoogle(page, origin, claims);
+    await expectCabinet(page, me);
+    // мок принял обмен: тот же client_secret, redirect_uri и code_verifier, что проверяет настоящий Google (PKCE S256)
+    expect(mock!.exchanges.at(-1)).toMatchObject({ ok: true, why: null });
+    await expect(page.getByTestId("dev-code")).toHaveCount(0);
+    await logout(page);
+
+    await signInWithGoogle(page, origin, claims);
+    await expectCabinet(page, me);
+    await expect(page.getByTestId("dev-code")).toHaveCount(0);
+  });
+
+  test("почта не на Gmail: первый вход — код на почту один раз, второй вход тем же Google-аккаунтом — без кода", async ({ page, baseURL }) => {
+    const origin = new URL(baseURL!).origin;
+    const me = `e2e-other-${run}@e2e.test`;
+    const claims = { email: me, sub: `sub-other-${run}` };
+
+    // первый вход: Google подтвердил ящик «когда-то» — нужен код; аккаунта и сессии ещё нет
+    await signInWithGoogle(page, origin, claims);
+    await expect(page).toHaveURL(/\/login\?google=confirm/);
+    await expect(page.getByTestId("auth-google-note")).toBeVisible();
+    const cookies = await page.context().cookies();
+    expect(cookies.find((x) => x.name === "ks_session")).toBeUndefined();
+    expect(cookies.find((x) => x.name === "ks_google_confirm")?.httpOnly).toBe(true);
+    expect(page.url()).not.toContain(encodeURIComponent(me));
+    await enterDevCode(page);
+    await expectCabinet(page, me);
+    await logout(page);
+
+    // второй вход тем же Google-аккаунтом — сразу в кабинет, без кода
+    await signInWithGoogle(page, origin, claims);
+    await expectCabinet(page, me);
+    await expect(page.getByTestId("dev-code")).toHaveCount(0);
+    await logout(page);
+
+    // другой Google-аккаунт с той же почтой — снова код (запоминается именно Google-аккаунт, а не почта)
+    await signInWithGoogle(page, origin, { email: me, sub: `sub-other-2-${run}` });
+    await expect(page).toHaveURL(/\/login\?google=confirm/);
+    await expect(page.getByTestId("dev-code")).toBeVisible();
+    expect((await page.context().cookies()).find((x) => x.name === "ks_session")).toBeUndefined();
+  });
+
+  test("Google Workspace (claim hd): почта не на Gmail, но Google хозяин ящика — без кода", async ({ page, baseURL }) => {
+    const me = `e2e-ws-${run}@e2e.test`;
+    await signInWithGoogle(page, new URL(baseURL!).origin, { email: me, sub: `sub-ws-${run}`, hd: "e2e.test" });
+    await expectCabinet(page, me);
+    await expect(page.getByTestId("dev-code")).toHaveCount(0);
+  });
+
+  test("чужой или негодный id_token не пускает: почта не подтверждена, чужой nonce, чужой aud, неизвестный код", async ({ page, baseURL }) => {
+    const origin = new URL(baseURL!).origin;
+    const base = { email: `e2e-bad-${run}@gmail.com`, sub: `sub-bad-${run}` };
+    const cases: [string, OidcClaims, RegExp][] = [
+      ["email_verified=false", { ...base, emailVerified: false }, /\/login\?google=unverified/],
+      ["чужой nonce", { ...base, nonce: "n".repeat(43) }, /\/login\?google=failed/],
+      ["чужой aud", { ...base, aud: "other-client.apps.googleusercontent.com" }, /\/login\?google=failed/],
+      ["просроченный id_token", { ...base, expiresInSec: -600 }, /\/login\?google=failed/],
+    ];
+    for (const [name, claims, url] of cases) {
+      await signInWithGoogle(page, origin, claims);
+      await expect(page, name).toHaveURL(url);
+      expect((await page.context().cookies()).find((x) => x.name === "ks_session"), name).toBeUndefined();
+    }
+    // код, которого мок не выдавал, и повторное предъявление выданного: token endpoint отказывает, вход не проходит
+    const authorize = await startGoogle(page, origin);
+    await page.goto(`/api/auth/google/callback?code=bogus&state=${authorize.searchParams.get("state")}`);
+    await expect(page).toHaveURL(/\/login\?google=failed/);
+    expect(mock!.exchanges.at(-1)).toMatchObject({ ok: false, why: "code" });
+    expect((await page.context().cookies()).find((x) => x.name === "ks_session")).toBeUndefined();
+  });
 });

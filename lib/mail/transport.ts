@@ -16,6 +16,18 @@ export interface Envelope {
   /** Message-ID без скобок: «<случайное>@домен отправителя». */
   messageId: string;
   date: Date;
+  /**
+   * Т15 (#1179): отписка по RFC 2369 / RFC 8058 — только у напоминаний (lc_inactive, lc_roots_ready). SMTP ставит заголовки
+   * `List-Unsubscribe: <mailto:…>, <https://…>` и `List-Unsubscribe-Post: List-Unsubscribe=One-Click`; провайдер по HTTP API
+   * кладёт то же в свой параметр заголовков (docs/MAIL.md §5). null / нет — служебное письмо или веха: заголовков нет.
+   */
+  unsubscribe?: ListUnsubscribe | null;
+}
+
+/** Отписка одним касанием: https — адрес, куда почтовый клиент шлёт POST; mailto — запасной путь («ответьте письмом»), может быть null. */
+export interface ListUnsubscribe {
+  https: string;
+  mailto: string | null;
 }
 
 /**
@@ -65,3 +77,20 @@ export function parseSender(raw: string | undefined | null): { address: string; 
 
 /** Домен адреса («kniga.kz») — для Message-ID и приветствия SMTP. */
 export const addressDomain = (address: string): string => address.slice(address.lastIndexOf("@") + 1).toLowerCase();
+
+/**
+ * Т15 (#1179): заголовки отписки из ссылки письма. https — только https-адрес без пробелов и скобок (RFC 8058 требует HTTPS; кривой
+ * адрес — заголовка нет, письмо уходит как раньше). mailto — на ящик ответов (MAIL_REPLY_TO — он живой и читаемый), без него — на ящик
+ * отправителя. Адрес ящика — не адрес получателя.
+ */
+export function listUnsubscribeFor(url: string | undefined | null, replyTo: string | null, fromAddress: string): ListUnsubscribe | null {
+  const u = url?.trim();
+  if (!u || u.length > 500 || !/^https:\/\/[^\s<>"\\\u0000-\u001f\u007f]+$/.test(u)) return null;
+  try {
+    if (new URL(u).protocol !== "https:") return null;
+  } catch {
+    return null;
+  }
+  const box = safeAddress(replyTo ?? "") ?? safeAddress(fromAddress);
+  return { https: u, mailto: box ? `mailto:${box}?subject=unsubscribe` : null };
+}

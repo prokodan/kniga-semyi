@@ -24,6 +24,7 @@ import {
   devCodeAllowed,
   deviceFrom,
   googleConfig,
+  googleEndpoints,
   googleKeys,
   googleRedirectFor,
   readGoogleFlow,
@@ -84,6 +85,7 @@ export async function GET(req: Request) {
       code,
       verifier: flow.verifier,
       redirectUri: flow.redirectUri,
+      tokenUrl: googleEndpoints().tokenUrl, // Т15 (#1170): Google; в e2e — мок-сервер (GOOGLE_OIDC_MOCK_ORIGIN, не Production)
     });
     if (!ex.ok) {
       console.warn(`[auth] google: ${ex.error}`);

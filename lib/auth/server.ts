@@ -12,7 +12,7 @@ import { regionHostsInfo } from "@/lib/regions/hosts";
 import { REGIONS, regionInfo } from "@/lib/regions/registry";
 import { CHALLENGE_TTL_MS, SESSION_MAX_MS, deviceLabel, safeNext } from "./core";
 import { authEnv, LOGIN_COOKIE, regionAuthKeys, SESSION_COOKIE } from "./config";
-import { GOOGLE_CONFIRM_COOKIE, GOOGLE_CONFIRM_TTL_MS, GOOGLE_FLOW_COOKIE, GOOGLE_FLOW_PATH, GOOGLE_FLOW_TTL_MS, GoogleKeys, googleRedirectUri, openConfirm, parseGoogleEnv, type GoogleConfig, type GoogleConfirm } from "./google";
+import { googleEndpoints as googleEndpointsFor, GOOGLE_MOCK_ORIGIN_ENV, GOOGLE_CONFIRM_COOKIE, GOOGLE_CONFIRM_TTL_MS, GOOGLE_FLOW_COOKIE, GOOGLE_FLOW_PATH, GOOGLE_FLOW_TTL_MS, GoogleKeys, googleRedirectUri, openConfirm, parseGoogleEnv, type GoogleConfig, type GoogleConfirm } from "./google";
 import { can, type FamilyActor, type Need, type Verdict } from "./roles";
 import { AuthService, type CurrentSession } from "./service";
 
@@ -87,9 +87,15 @@ export function googleRedirectFor(h: Pick<Headers, "get">): string | null {
 }
 
 const g = globalThis as { __googleKeys?: GoogleKeys };
+
+/** Т15 (#1170): адреса token endpoint и JWKS — Google; в e2e (не Production) — мок-сервер из GOOGLE_OIDC_MOCK_ORIGIN. */
+export function googleEndpoints(): { tokenUrl: string; jwksUrl: string; mock: boolean } {
+  return googleEndpointsFor({ mockOrigin: process.env[GOOGLE_MOCK_ORIGIN_ENV], production: appEnv() === "production" });
+}
+
 /** Ключи Google (JWKS) — один кэш на процесс. */
 export function googleKeys(): GoogleKeys {
-  return (g.__googleKeys ??= new GoogleKeys((url, init) => fetch(url, init)));
+  return (g.__googleKeys ??= new GoogleKeys((url, init) => fetch(url, init), Date.now, googleEndpoints().jwksUrl));
 }
 
 /** Cookie хода входа через Google: HttpOnly, Secure (HTTPS), SameSite=Lax (возврат с Google — переход верхнего уровня). */

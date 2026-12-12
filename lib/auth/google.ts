@@ -31,6 +31,27 @@ export const JWKS_DEFAULT_TTL_MS = 3600_000;
 export const JWKS_MAX_TTL_MS = 24 * 3600_000;
 /** Неизвестный kid (Google сменил ключи) — перечитать JWKS, но не чаще раза в минуту. */
 export const JWKS_REFETCH_MIN_MS = 60_000;
+/**
+ * Т15 (#1170): адреса token endpoint и JWKS. По умолчанию — Google. Только для e2e: GOOGLE_OIDC_MOCK_ORIGIN — адрес локального
+ * мок-сервера (e2e/oidc-mock.ts), тогда обмен кода и ключи берутся с него, а адрес входа для браузера остаётся Google.
+ * Работает ТОЛЬКО вне Production и ТОЛЬКО для http://localhost | 127.0.0.1 | [::1] без пути и пароля; иначе — настоящий Google
+ * (в Production переменная игнорируется, даже если её задали по ошибке).
+ */
+export const GOOGLE_MOCK_ORIGIN_ENV = "GOOGLE_OIDC_MOCK_ORIGIN";
+export function googleEndpoints(src: { mockOrigin?: string | null; production: boolean }): { tokenUrl: string; jwksUrl: string; mock: boolean } {
+  const real = { tokenUrl: GOOGLE_TOKEN_URL, jwksUrl: GOOGLE_JWKS_URL, mock: false };
+  const raw = src.mockOrigin?.trim();
+  if (src.production || !raw) return real;
+  try {
+    const u = new URL(raw);
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname);
+    if (u.protocol !== "http:" || !local || u.username || u.password || u.pathname !== "/" || u.search || u.hash) return real;
+    return { tokenUrl: `${u.origin}/token`, jwksUrl: `${u.origin}/jwks`, mock: true };
+  } catch {
+    return real;
+  }
+}
+
 /** Сеть к Google: дольше 10 с не ждём. */
 export const GOOGLE_HTTP_TIMEOUT_MS = 10_000;
 
@@ -225,11 +246,11 @@ export type ExchangeResult = { ok: true; idToken: string } | { ok: false; error:
 /** POST token endpoint: code + code_verifier + client_secret. Ответ Google в лог не пишем (в нём токены). */
 export async function exchangeCode(
   fetchFn: FetchFn,
-  i: { clientId: string; clientSecret: string; code: string; verifier: string; redirectUri: string },
+  i: { clientId: string; clientSecret: string; code: string; verifier: string; redirectUri: string; tokenUrl?: string },
 ): Promise<ExchangeResult> {
   let res: Response;
   try {
-    res = await fetchFn(GOOGLE_TOKEN_URL, {
+    res = await fetchFn(i.tokenUrl ?? GOOGLE_TOKEN_URL, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
       body: new URLSearchParams({

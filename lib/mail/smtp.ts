@@ -88,6 +88,21 @@ export function mailDate(d: Date): string {
   return `${DAYS[d.getUTCDay()]}, ${p(d.getUTCDate())} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())} +0000`;
 }
 
+/**
+ * Т15 (#1179): `List-Unsubscribe: <mailto:…>, <https://…>` + `List-Unsubscribe-Post: List-Unsubscribe=One-Click` (RFC 2369, RFC 8058) —
+ * только у напоминаний. Длинный заголовок переносится после запятой (строка ≤ 78 знаков по возможности, продолжение — с пробела).
+ */
+function unsubscribeHeaders(m: Envelope): string[] {
+  const u = m.unsubscribe;
+  if (!u) return [];
+  const https = header(u.https);
+  if (/[<>\s]/.test(https) || !https.startsWith("https://")) throw new Error("unsubscribe");
+  const mailto = u.mailto ? header(u.mailto) : null;
+  if (mailto && (/[<>\s]/.test(mailto) || !mailto.startsWith("mailto:"))) throw new Error("unsubscribe");
+  const parts = [...(mailto ? [`<${mailto}>`] : []), `<${https}>`];
+  return [`List-Unsubscribe: ${parts.join(`,${CRLF} `)}`, "List-Unsubscribe-Post: List-Unsubscribe=One-Click"];
+}
+
 /** Всё письмо для DATA: заголовки + тело (base64 по 76 знаков), строки через CRLF, без завершающей «.». */
 export function buildMessage(m: Envelope): string {
   const from = safeAddress(m.fromAddress);
@@ -107,6 +122,7 @@ export function buildMessage(m: Envelope): string {
     "Content-Transfer-Encoding: base64",
     "Auto-Submitted: auto-generated",
     "X-Auto-Response-Suppress: All",
+    ...unsubscribeHeaders(m),
     "",
     ...(Buffer.from(m.text.replace(/\r?\n/g, CRLF), "utf8").toString("base64").match(/.{1,76}/g) ?? []),
   ];
