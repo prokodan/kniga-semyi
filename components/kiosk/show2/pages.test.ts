@@ -1,27 +1,60 @@
 // К1 «Показ 2.0»: глава → развороты, время на главу, порядок книг.
 import { describe, expect, it } from "vitest";
-import { bookUnits, chapterMs, chapterUnits, FIRST_PAGE_CHARS, MAX_SPREADS, nextIndex, PAGE_CHARS, paginate, shuffled, splitLike, spreads } from "./pages";
+import { bookUnits, chapterMs, chapterUnits, headLines, linesOf, MAX_SPREADS, nextIndex, PAGE_LINES, paginate, shuffled, splitLike, spreads, wrap } from "./pages";
 import type { ShowBookChapter } from "./types";
 
 const para = (n: number, word = "слово") => Array.from({ length: n }, () => word).join(" ") + ".";
 const ch = (ru: string, second: string | null): ShowBookChapter => ({ id: "c", section: "Корни", section2: "뿌리", title: "Дом", title2: "집", quote: null, quote2: null, ru, second });
 
-describe("paginate", () => {
+describe("paginate — по строкам (К2)", () => {
+  const sentence = "Весной вся семья выходила сажать рис, отец уходил затемно, а мама пекла хлеб.";
+  const long = (n: number) => Array.from({ length: n }, () => sentence).join(" ");
+  const norm = (t: string) => t.replace(/\s+/g, " ").trim();
+
   it("короткий текст — одна страница", () => {
     expect(paginate("Короткий текст.")).toEqual(["Короткий текст."]);
   });
-  it("страницы не длиннее бюджета, первая короче, текст не теряется", () => {
-    const text = Array.from({ length: 12 }, () => para(30)).join("\n\n");
-    const pages = paginate(text);
+
+  it("страницы не длиннее страницы, первая — без строк шапки, текст не теряется", () => {
+    const text = [1, 6, 2, 9, 1, 4, 7, 3].map(long).join("\n\n");
+    const pages = paginate(text, PAGE_LINES - 6, PAGE_LINES);
     expect(pages.length).toBeGreaterThan(2);
-    expect(pages[0]!.length).toBeLessThanOrEqual(FIRST_PAGE_CHARS + 2);
-    for (const p of pages.slice(1)) expect(p.length).toBeLessThanOrEqual(PAGE_CHARS + 2);
-    expect(pages.join(" ").replace(/\s+/g, " ")).toBe(text.replace(/\s+/g, " "));
+    expect(linesOf(pages[0]!)).toBeLessThanOrEqual(PAGE_LINES - 6);
+    for (const p of pages) expect(linesOf(p)).toBeLessThanOrEqual(PAGE_LINES);
+    expect(norm(pages.join(" "))).toBe(norm(text));
   });
+
+  it("страница, после которой глава продолжается, заполнена (абзац делится, а не уезжает целиком)", () => {
+    // как на скриншоте: короткий абзац, за ним длинный — раньше первая страница кончалась на 4 строках
+    const text = [long(1), long(9), long(2), long(8)].join("\n\n");
+    const pages = paginate(text, PAGE_LINES - 6, PAGE_LINES);
+    pages.slice(0, -1).forEach((p, i) => expect(linesOf(p), `страница ${i + 1}`).toBeGreaterThanOrEqual((i ? PAGE_LINES : PAGE_LINES - 6) - 2));
+  });
+
+  it("одна строка абзаца не остаётся одна внизу и не переносится одна наверх", () => {
+    const text = [long(1), long(9), long(2), long(8), long(3)].join("\n\n");
+    const pages = paginate(text, PAGE_LINES - 6, PAGE_LINES);
+    // хвост абзаца на новой странице — не меньше двух строк
+    for (const p of pages.slice(1)) expect(wrap(p.split("\n\n")[0]!).length).toBeGreaterThanOrEqual(2);
+  });
+
   it("длинное предложение без точек режется по словам", () => {
-    const pages = paginate(para(400));
+    const pages = paginate(Array.from({ length: 400 }, () => "слово").join(" ") + ".");
     expect(pages.length).toBeGreaterThan(3);
-    expect(pages.every((p) => p.length <= PAGE_CHARS + 2)).toBe(true);
+    for (const p of pages) expect(linesOf(p)).toBeLessThanOrEqual(PAGE_LINES);
+  });
+
+  it("шапка: однострочные название и эпиграф ≈ 5 строк, длинные — больше", () => {
+    expect(headLines("Дом у арыка", "Дом был тёплый")).toBeGreaterThanOrEqual(4);
+    expect(headLines("Дом у арыка", "Дом был тёплый")).toBeLessThanOrEqual(6);
+    expect(headLines("Очень длинное название главы про всё на свете", "Я думаю: раз смеётся, значит, можно, и так мы и жили потом много лет")).toBeGreaterThan(headLines("Дом", null));
+  });
+
+  it("второй язык помещается на свою страницу (казахский длиннее русского)", () => {
+    const ru = [long(2), long(7), long(3), long(6)].join("\n\n");
+    const kz = [long(3), long(9), long(4), long(8)].join("\n\n");
+    const sp = spreads({ id: "c", section: "Корни", section2: null, title: "Дом", title2: null, quote: null, quote2: null, ru, second: kz }, 99);
+    sp.forEach((x, i) => expect(linesOf(x.right.text), `разворот ${i + 1}`).toBeLessThanOrEqual(PAGE_LINES - (i ? 0 : headLines("Дом", null))));
   });
 });
 
