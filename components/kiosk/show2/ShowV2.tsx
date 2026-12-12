@@ -341,7 +341,7 @@ export function ShowV2({ books, tempo = 1, first = null, exitHref }: { books: Sh
                 single={false}
                 pw={pw}
                 ph={ph}
-                hideLeft={stage.phase === "zoom" || stage.phase === "open"}
+                hideLeft={stage.phase === "zoom" || stage.phase === "open" || (stage.phase === "close" && motion !== "reduced")}
                 pagesRef={pagesRef}
                 leafRef={leafRef}
               />

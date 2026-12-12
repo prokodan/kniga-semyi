@@ -417,7 +417,7 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
               single={layout.single}
               pw={layout.pw}
               ph={layout.ph}
-              hideLeft={open.phase === "lift" || open.phase === "opening"}
+              hideLeft={open.phase === "lift" || open.phase === "opening" || open.phase === "closing"}
               pagesRef={pagesRef}
               leafRef={leafRef}
             />
