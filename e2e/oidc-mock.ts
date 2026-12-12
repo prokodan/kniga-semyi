@@ -6,9 +6,12 @@
 // Что проверяет мок (как настоящий провайдер): код выдан тестом и одноразовый; client_id, client_secret и redirect_uri те же, что в
 // запросе авторизации; code_verifier подходит к code_challenge (PKCE S256). id_token подписан RS256 ключом из /jwks (ключ — на запуск),
 // nonce, aud, iss, exp — по claim-ам, которые задал тест. Сервер слушает только 127.0.0.1.
-import { createHash, createSign, generateKeyPairSync, randomBytes } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, createSign, generateKeyPairSync, randomBytes, type KeyObject } from "node:crypto";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
 
 export interface OidcClaims {
   email: string;
@@ -50,9 +53,34 @@ export interface OidcMock {
 
 const b64url = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 
+/**
+ * Ключ подписи id_token — один на машину и прогон: сайт кэширует JWKS (до часа), а Playwright при повторе теста поднимает
+ * новый воркер, и мок стартует заново. Новый ключ при каждом старте дал бы «unknown_kid» из кэша сайта. Ключ одноразовый,
+ * тестовый: лежит во временной папке (E2E_OIDC_KEY_FILE — другое место), в репозиторий не попадает.
+ */
+function signingKey(): KeyObject {
+  const file = process.env.E2E_OIDC_KEY_FILE || path.join(tmpdir(), "kniga-e2e-oidc-key.pem");
+  if (existsSync(file)) {
+    try {
+      return createPrivateKey(readFileSync(file, "utf8"));
+    } catch {
+      // повреждён — выпустим новый
+    }
+  }
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  try {
+    writeFileSync(file, privateKey.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
+    chmodSync(file, 0o600);
+  } catch {
+    // нельзя записать — ключ на этот запуск
+  }
+  return privateKey;
+}
+
 export async function startOidcMock(o: { port: number; clientSecret: string }): Promise<OidcMock> {
-  const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
-  const jwk = { ...publicKey.export({ format: "jwk" }), kid: `e2e-oidc-${randomBytes(4).toString("hex")}`, alg: "RS256", use: "sig" };
+  const privateKey = signingKey();
+  const pub = createPublicKey(privateKey).export({ format: "jwk" });
+  const jwk = { ...pub, kid: `e2e-oidc-${createHash("sha256").update(String(pub.n)).digest("hex").slice(0, 8)}`, alg: "RS256", use: "sig" };
   const codes = new Map<string, Issued>();
   const exchanges: OidcExchange[] = [];
 

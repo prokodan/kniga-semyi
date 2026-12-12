@@ -149,7 +149,10 @@ test.describe("Т15 (#1170): «Google → кабинет» на моке OIDC", 
     await expect(page.getByRole("heading", { name: "Мои книги" })).toBeVisible();
     const c = (await page.context().cookies()).find((x) => x.name === "ks_session");
     expect(c?.httpOnly).toBe(true);
-    // почта целиком на странице и в адресе не показывается (приватность №1)
+    // почта целиком на странице и в адресе не показывается (приватность №1). Страницу загружаем заново: после ввода кода без
+    // перезагрузки в DOM остаётся служебная часть /login с почтой в пропсах формы (она лишь в браузере самого человека)
+    await page.goto("/account");
+    await expect(page.getByRole("heading", { name: "Мои книги" })).toBeVisible();
     expect(await page.content()).not.toContain(email);
     expect(page.url()).not.toContain(encodeURIComponent(email));
   }

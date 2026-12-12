@@ -72,4 +72,15 @@ describe("мок OIDC для e2e (token endpoint + JWKS)", () => {
       expect(await verifyIdToken(ex.idToken, keys, o), error).toEqual({ ok: false, error });
     }
   });
+
+  it("перезапуск мока (новый воркер Playwright при повторе теста) не меняет ключ: сайт держит JWKS в кэше", async () => {
+    const jwks = async (m: OidcMock) => ((await (await fetch(`${m.origin}/jwks`)).json()) as { keys: { kid: string; n: string }[] }).keys[0]!;
+    const first = await jwks(mock);
+    const second = await startOidcMock({ port: 0, clientSecret: SECRET });
+    try {
+      expect(await jwks(second)).toEqual(first);
+    } finally {
+      await second.close();
+    }
+  });
 });
