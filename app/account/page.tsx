@@ -5,6 +5,9 @@ import { ROLE_LABEL } from "@/lib/auth/roles";
 import { accountsOn, requireAccount } from "@/lib/auth/server";
 import { memberLinkToken } from "@/lib/db/access";
 import { otherRegionBooks, type RemoteBook } from "@/lib/regions/peer-server";
+import { flag } from "@/lib/flags";
+import { lifecycleStore } from "@/lib/db/cabinet";
+import { setRemindersAction } from "./actions";
 import { LogoutButton } from "./_ui/LogoutButton";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +17,7 @@ export const metadata: Metadata = { title: "Кабинет · Книга сем�
 // Т9 (#1081): «Открыть книгу» — личная ссылка участника (family_tokens вида member: права — роль в книге, убрали из книги —
 // ссылка отозвана; выводится из id строки и перца, открытым текстом не хранится). #1079: «Создать ещё книгу» внизу списка —
 // /start?from=<личная ссылка книги, где вы владелец>: вторая книга −20 % по существующим правилам (payments_v2, связь плательщика).
-type Search = Promise<{ joined?: string }>;
+type Search = Promise<{ joined?: string; reminders?: string }>;
 
 /** А6-2: статус книги другого региона — только то, что отдаёт регион (без содержимого). */
 const REMOTE_STATUS: Record<RemoteBook["status"], string> = {
@@ -38,6 +41,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
       .catch((): RemoteBook[] => []),
   ]);
   const links = await Promise.all(books.map((b) => memberLinkToken(b.family_id, me.accountId).catch(() => null)));
+  // S4 (#1167, флаг mail_lifecycle): отписка от напоминаний о книге
+  const remindersShown = flag("mail_lifecycle");
+  const remindersOff = remindersShown ? await (lifecycleStore()?.remindersOff(me.accountId) ?? Promise.resolve(false)).catch(() => false) : false;
   // #1079: скидка на ещё одну книгу — от книги, где вы владелец (плательщик); список — новыми сверху
   const ownIdx = books.findIndex((b) => b.role === "owner");
   const moreHref = ownIdx >= 0 && links[ownIdx] ? `/start?from=${links[ownIdx]}` : "/start";
@@ -144,6 +150,32 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
               </li>
             ))}
           </ul>
+        </section>
+      )}
+
+      {remindersShown && (
+        <section className="flex flex-col gap-3 rounded-card border border-line bg-paper p-5" data-testid="account-reminders">
+          <h2 className="font-serif text-xl text-ink">Напоминания о книге</h2>
+          <p className="text-ink-soft">
+            Иногда мы напоминаем вернуться к книге: когда давно не было новых рассказов и когда готова глава «Корни». Сейчас напоминания{" "}
+            <b>{remindersOff ? "отключены" : "включены"}</b>. Коды входа, чеки и письма об удалении книги приходят всегда.
+          </p>
+          {sp.reminders === "err" && (
+            <p role="alert" className="text-danger" data-testid="account-reminders-err">
+              Не получилось сохранить. Попробуйте ещё раз через минуту.
+            </p>
+          )}
+          {(sp.reminders === "off" || sp.reminders === "on") && (
+            <p role="status" className="text-ink" data-testid="account-reminders-ok">
+              {sp.reminders === "off" ? "Готово: напоминания отключены." : "Готово: напоминания включены."}
+            </p>
+          )}
+          <form action={setRemindersAction}>
+            <input type="hidden" name="off" value={remindersOff ? "0" : "1"} />
+            <button type="submit" className="min-h-12 w-full rounded-button border border-line bg-paper px-6 py-3 text-ink" data-testid="account-reminders-toggle">
+              {remindersOff ? "Включить напоминания" : "Отключить напоминания"}
+            </button>
+          </form>
         </section>
       )}
 

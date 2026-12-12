@@ -61,6 +61,7 @@ const PUBLIC: Record<string, string> = {
   "app/api/auth/sessions/[id]/route.ts": "S1в: выйти на одном устройстве — только сессия своего аккаунта (вход по cookie, Origin)",
   "app/api/auth/email-change/route.ts": "S1в: смена почты, шаг 1 — вход по cookie, два кода (прежний и новый адрес), лимиты почты и IP",
   "app/api/auth/email-change/confirm/route.ts": "S1в: смена почты, шаг 2 — вход по cookie, заявка привязана к сессии, 5 попыток",
+  "app/api/mail/unsubscribe/route.ts": "S4 (#1167): «Отписаться от напоминаний» из письма — ссылка подписана HMAC (AUTH_PEPPER) и подходит только к своему аккаунту; меняет лишь флаг напоминаний, в ответе ни адреса, ни id",
   "app/api/center/login/route.ts": "вход по CENTER_PIN (лимит перебора)",
   "app/api/center/logout/route.ts": "выход",
   "app/api/kiosk/login/route.ts": "вход по KIOSK_PIN (лимит перебора)",
