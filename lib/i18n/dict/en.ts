@@ -3,5 +3,7 @@ import type { Key } from "./ru";
 import { common } from "./en/common";
 import { site } from "./en/site";
 import { start } from "./en/start";
+import { auth } from "./en/auth";
+import { record } from "./en/record";
 
-export const en: Record<Key, string> = { ...common, ...site, ...start };
+export const en: Record<Key, string> = { ...common, ...site, ...start, ...auth, ...record };

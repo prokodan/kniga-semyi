@@ -2,6 +2,7 @@
 // #413 (флаг interview_ux): Safari на iPhone спрашивает разрешение на микрофон при каждом визите, если у сайта стоит
 // «Спрашивать». Это настройка браузера — подсказываем, где её поменять. Только iPhone / iPad (WebKit), только пока
 // разрешение не «granted», скрыть — «Понятно» (запоминаем на этом устройстве).
+import { useT } from "@/lib/i18n/client";
 import { useEffect, useState } from "react";
 import { isAppleWebKit } from "./mime";
 import { buttonCls } from "@/components/ui/Button";
@@ -9,9 +10,8 @@ import { cardCls } from "@/components/ui/Card";
 
 const KEY = "ks:mic-hint-hidden";
 
-export const MIC_HINT = "Чтобы телефон не спрашивал про микрофон каждый раз: нажмите «аА» в адресной строке → «Настройки веб-сайта» → «Микрофон» → «Разрешить».";
-
 export function MicHint() {
+  const { t } = useT();
   const [show, setShow] = useState(false);
 
   useEffect(() => {
@@ -38,8 +38,8 @@ export function MicHint() {
 
   if (!show) return null;
   return (
-    <div className={cardCls("deep", "sm", "flex flex-col gap-2 text-sm text-ink-soft")} role="note" aria-label="Подсказка про микрофон">
-      <p>🎙 {MIC_HINT}</p>
+    <div className={cardCls("deep", "sm", "flex flex-col gap-2 text-sm text-ink-soft")} role="note" aria-label={t("mic.aria")}>
+      <p>🎙 {t("mic.hint")}</p>
       <button
         type="button"
         onClick={() => {
@@ -52,7 +52,7 @@ export function MicHint() {
         }}
         className={buttonCls("secondary", "md", "self-start")}
       >
-        Понятно
+        {t("mic.ok")}
       </button>
     </div>
   );

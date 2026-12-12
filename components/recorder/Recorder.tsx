@@ -1,5 +1,6 @@
 "use client";
 // Кнопка записи с таймером, паузой, прослушиванием и запасным путём «загрузить файл».
+import { useT } from "@/lib/i18n/client";
 import { useEffect, useRef, useState } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
@@ -38,6 +39,7 @@ export interface RecorderProps {
 
 /** #677 D: прослушать запись из нескольких частей подряд — один плеер, части сменяются сами. */
 function PartsPlayer({ parts }: { parts: TakePart[] }) {
+  const { t } = useT();
   const [i, setI] = useState(0);
   const auto = useRef(false);
   const audio = useRef<HTMLAudioElement>(null);
@@ -63,14 +65,14 @@ function PartsPlayer({ parts }: { parts: TakePart[] }) {
       />
       <div className="flex items-center justify-between gap-3 text-sm text-muted">
         <span aria-live="polite">
-          Часть {n + 1} из {parts.length}
+          {t("rec.part", { n: n + 1, total: parts.length })}
         </span>
         <span className="flex gap-2">
           <button type="button" disabled={n === 0} onClick={() => setI(n - 1)} className={buttonCls("secondary", "md", "py-2 text-ink-soft disabled:opacity-40")}>
-            ← Назад
+            {t("rec.prev")}
           </button>
           <button type="button" disabled={n + 1 >= parts.length} onClick={() => setI(n + 1)} className={buttonCls("secondary", "md", "py-2 text-ink-soft disabled:opacity-40")}>
-            Дальше →
+            {t("rec.nextPart")}
           </button>
         </span>
       </div>
@@ -101,13 +103,16 @@ export function Recorder({
   partSec,
   onPart,
   onSend,
-  sendLabel = "Отправить",
-  startLabel = "Начать запись",
+  sendLabel: sendLabelProp,
+  startLabel: startLabelProp,
   allowFile = true,
   draftKey,
   draftMeta,
   onTakeChange,
 }: RecorderProps) {
+  const { t } = useT();
+  const sendLabel = sendLabelProp ?? t("rec.send");
+  const startLabel = startLabelProp ?? t("rec.start");
   const r = useRecorder({ maxSec, draftKey, draftMeta, partSec, onPart });
   const ready = r.state === "stopped" ? r.take : null;
   const onTakeRef = useRef(onTakeChange);
@@ -131,7 +136,7 @@ export function Recorder({
       await onSend(r.take, setProgress);
       r.reset();
     } catch (e) {
-      setSendError(e instanceof Error ? e.message : "Не получилось отправить. Попробуйте ещё раз.");
+      setSendError(e instanceof Error ? e.message : t("rec.err.send"));
     } finally {
       setSending(false);
     }
@@ -143,11 +148,11 @@ export function Recorder({
     if (!file) return;
     const type = file.type || (/\.m4a$/i.test(file.name) ? "audio/mp4" : "");
     if (!type.startsWith("audio/") && !type.startsWith("video/")) {
-      r.setError("Это не похоже на аудиозапись. Выберите файл из диктофона (m4a, mp3, ogg, wav).");
+      r.setError(t("rec.err.notAudio"));
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      r.setError("Файл больше 50 МБ. Выберите запись покороче.");
+      r.setError(t("rec.err.tooBig"));
       return;
     }
     const url = URL.createObjectURL(file);
@@ -172,7 +177,7 @@ export function Recorder({
           className={buttonCls("primary", "lg", `gap-3 py-5 text-elder ${MAIN}`)}
         >
           <span aria-hidden className="inline-block size-4 rounded-full bg-paper" />
-          {r.state === "requesting" ? "Включаем микрофон…" : startLabel}
+          {r.state === "requesting" ? t("rec.micOn") : startLabel}
         </button>
       )}
 
@@ -203,15 +208,15 @@ export function Recorder({
           {long && recording && left > 30 ? (
             <p className="grid text-center text-sm text-muted">
               <span className={`${FADE} ${extended ? "opacity-0" : "opacity-100"}`} aria-hidden={extended}>
-                Идёт запись — говорите спокойно, не торопитесь
+                {t("rec.recording")}
               </span>
               <span className={`${FADE} text-ink-soft ${extended ? "opacity-100" : "opacity-0"}`} aria-hidden={!extended} data-testid="rec-continue">
-                Можете продолжать рассказ — до {Math.round(maxSec / 60)} минут
+                {t("rec.keepGoing", { min: Math.round(maxSec / 60) })}
               </span>
             </p>
           ) : (
             <p className="text-sm text-muted">
-              {recording ? (left <= 30 ? `Осталось ${Math.ceil(left)} секунд` : "Идёт запись — говорите спокойно, не торопитесь") : "Пауза"}
+              {recording ? (left <= 30 ? t("rec.left", { s: Math.ceil(left) }) : t("rec.recording")) : t("rec.paused")}
             </p>
           )}
           <Wave paused={!recording} />
@@ -220,15 +225,15 @@ export function Recorder({
             <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="currentColor" className="shrink-0">
               <rect x="6" y="6" width="12" height="12" rx="2" />
             </svg>
-            Готово
+            {t("rec.done")}
           </button>
           {recording ? (
             <button type="button" onClick={r.pause} className={buttonCls("secondary", "md", "w-full text-lg")}>
-              Пауза
+              {t("rec.pause")}
             </button>
           ) : (
             <button type="button" onClick={r.resume} className={buttonCls("secondary", "md", "w-full text-lg")}>
-              Продолжить
+              {t("rec.resume")}
             </button>
           )}
         </div>
@@ -237,8 +242,8 @@ export function Recorder({
       {r.state === "stopped" && r.take && (
         <div className={cardCls("paper", "md", "flex flex-col gap-3")}>
           <p className="text-ink-soft">
-            {r.take.source === "file" ? "Файл выбран" : "Запись готова"}
-            {r.take.durationSec > 0 ? ` · ${formatTime(r.take.durationSec)}` : ""}. Прослушайте перед отправкой:
+            {r.take.source === "file" ? t("rec.fileChosen") : t("rec.takeReady")}
+            {r.take.durationSec > 0 ? ` · ${formatTime(r.take.durationSec)}` : ""}. {t("rec.listenFirst")}
           </p>
           {r.take.parts ? <PartsPlayer parts={r.take.parts} /> : <audio controls src={r.take.url} className="w-full" preload="metadata" />}
           {sending && (
@@ -252,10 +257,10 @@ export function Recorder({
             disabled={sending}
             className={buttonCls("primary", "lg", `py-4 text-elder ${MAIN}`)}
           >
-            {sending ? `Отправляем… ${Math.round(progress * 100)}%` : sendLabel}
+            {sending ? t("rec.sending", { p: Math.round(progress * 100) }) : sendLabel}
           </button>
           <button type="button" onClick={r.reset} disabled={sending} className={buttonCls("secondary", "md", "text-ink-soft")}>
-            Записать заново
+            {t("rec.again")}
           </button>
         </div>
       )}
@@ -266,7 +271,7 @@ export function Recorder({
       {allowFile && !recording && !paused && !sending && (
         <>
           <button type="button" onClick={() => fileInput.current?.click()} className={buttonCls("quiet", "md", "underline")}>
-            или загрузить запись из диктофона
+            {t("rec.upload")}
           </button>
           <input ref={fileInput} type="file" accept="audio/*,.m4a,.mp3,.ogg,.opus,.wav,.aac" className="hidden" onChange={(e) => void onFile(e)} />
         </>

@@ -2,7 +2,9 @@
 import { common } from "./ru/common";
 import { site } from "./ru/site";
 import { start } from "./ru/start";
+import { auth } from "./ru/auth";
+import { record } from "./ru/record";
 
-export const ru = { ...common, ...site, ...start } as const;
+export const ru = { ...common, ...site, ...start, ...auth, ...record } as const;
 
 export type Key = keyof typeof ru;

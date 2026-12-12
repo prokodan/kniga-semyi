@@ -2,10 +2,12 @@
 
 // #630 (б): «Дальше, не ждать» на экране ожидания — запись (RecordFlow) и киоск (KioskSession). Первые ≈ 10 с вместо
 // кнопки — индикатор. Компонент живёт, пока открыт экран ожидания: новый ответ — новый отсчёт.
+import { useT } from "@/lib/i18n/client";
 import { useEffect, useState } from "react";
 import { scheduleSkip } from "./wait-skip";
 
 export function WaitSkip(props: { onSkip: () => void; className: string; size?: "elder" | "kiosk" }) {
+  const { t } = useT();
   const [shown, setShown] = useState(false);
   useEffect(() => scheduleSkip(() => setShown(true)), []);
 
@@ -21,7 +23,7 @@ export function WaitSkip(props: { onSkip: () => void; className: string; size?: 
   }
   return (
     <button type="button" onClick={props.onSkip} className={props.className}>
-      Дальше, не ждать
+      {t("record.waitSkip")}
     </button>
   );
 }
