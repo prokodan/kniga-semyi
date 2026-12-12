@@ -76,4 +76,11 @@ export const PHRASES_EN: Readonly<Record<string, string>> = {
   "Узбекистан": "Uzbekistan",
   "Республика Корея": "Republic of Korea",
   "Другая страна": "Another country",
+  // языки книги (lib/pipeline/langs.ts LANG_UI, lib/payments/langs.ts)
+  "русский": "Russian",
+  "корейский": "Korean",
+  "казахский": "Kazakh",
+  "Добавить корейский": "Add Korean",
+  "Добавить казахский": "Add Kazakh",
+  "Добавить русский": "Add Russian",
 };

@@ -8,6 +8,9 @@ import { skuOfPlan, type PriceBook } from "./catalog";
 import type { AddLangOffer } from "./langs";
 import { formatKzt, type Plan } from "./plans";
 import { quote } from "./pricing";
+import type { Locale } from "@/lib/i18n/locales";
+import { phrase } from "@/lib/i18n/phrases";
+import { makeT, makeTp } from "@/lib/i18n/translate";
 
 export type ShopState = "owned" | "buy" | "closed";
 
@@ -45,11 +48,13 @@ function priced(i: TariffInput, sku: string): { total: number; credit: number; r
 }
 
 /** Цифровая книга: ваш тариф, повышение с доплатой или выбор тарифа. Печать уже есть — цифровая версия входит в неё. */
-export function digitalRows(i: TariffInput): ShopRow[] {
+export function digitalRows(i: TariffInput, locale: Locale = "ru"): ShopRow[] {
+  const t = makeT(locale);
+  const q = (title: string) => t("shop.quoted", { title: phrase(locale, title) });
   const digital = i.plans.filter((p) => p.product === "digital");
   const print = i.owned.find((b) => isPrintSku(b.sku) && b.book === null);
   if (print) {
-    return [{ id: "digital", title: "Цифровая книга", note: "Входит в печатную книгу — PDF и QR с голосом у вас уже есть", state: "owned", cta: null, href: null, priceKzt: null, creditKzt: 0 }];
+    return [{ id: "digital", title: t("plan.digital"), note: t("shop.digital.inPrint"), state: "owned", cta: null, href: null, priceKzt: null, creditKzt: 0 }];
   }
   return digital.flatMap((p): ShopRow[] => {
     const sku = skuOfPlan(p.id);
@@ -57,30 +62,32 @@ export function digitalRows(i: TariffInput): ShopRow[] {
     const rel = bookRelation(i.owned, sku);
     if (rel.kind === "owned") {
       // ниже купленного тарифа не предлагаем; купленный — «ваш тариф»
-      return rel.sku === sku ? [{ id: p.id, title: `«${p.title}»`, note: "Ваш тариф", state: "owned", cta: null, href: null, priceKzt: null, creditKzt: 0 }] : [];
+      return rel.sku === sku ? [{ id: p.id, title: q(p.title), note: t("shop.yourPlan"), state: "owned", cta: null, href: null, priceKzt: null, creditKzt: 0 }] : [];
     }
     const { total, credit, rule } = priced(i, sku);
     if (rel.kind === "upgrade") {
       return [
         {
           id: p.id,
-          title: `«${p.title}»`,
-          note: `${p.note}. Уже оплаченное засчитаем — доплатите только разницу`,
+          title: q(p.title),
+          note: t("shop.upgrade.note", { note: phrase(locale, p.note) }),
           state: "buy",
-          cta: `Перейти на тариф «${p.title}» · доплата ${formatKzt(total)}`,
+          cta: t("shop.upgrade.cta", { title: phrase(locale, p.title), price: formatKzt(total) }),
           href: checkoutHref(i.token, p.id),
           priceKzt: total,
           creditKzt: credit,
         },
       ];
     }
-    const second = rule === "second_book" ? " · со скидкой на вторую книгу" : "";
-    return [{ id: p.id, title: `«${p.title}»`, note: p.note, state: "buy", cta: `Выбрать «${p.title}» · ${formatKzt(total)}${second}`, href: checkoutHref(i.token, p.id), priceKzt: total, creditKzt: credit }];
+    const second = rule === "second_book" ? t("shop.secondBook") : "";
+    return [{ id: p.id, title: q(p.title), note: phrase(locale, p.note), state: "buy", cta: t("shop.choose.cta", { title: phrase(locale, p.title), price: formatKzt(total), second }), href: checkoutHref(i.token, p.id), priceKzt: total, creditKzt: credit }];
   });
 }
 
 /** Печатная книга: заказ с зачётом уплаченного за цифру; уже заказана — «заказана». */
-export function printRows(i: TariffInput): ShopRow[] {
+export function printRows(i: TariffInput, locale: Locale = "ru"): ShopRow[] {
+  const t = makeT(locale);
+  const q = (title: string) => t("shop.quoted", { title: phrase(locale, title) });
   return i.plans
     .filter((p) => p.product === "print")
     .flatMap((p): ShopRow[] => {
@@ -88,11 +95,11 @@ export function printRows(i: TariffInput): ShopRow[] {
       if (!sku) return [];
       const rel = bookRelation(i.owned, sku);
       if (rel.kind === "owned") {
-        return isPrintSku(rel.sku) && rel.sku === sku ? [{ id: p.id, title: `«${p.title}»`, note: "Печатная книга заказана", state: "owned", cta: null, href: null, priceKzt: null, creditKzt: 0 }] : [];
+        return isPrintSku(rel.sku) && rel.sku === sku ? [{ id: p.id, title: q(p.title), note: t("shop.print.ordered"), state: "owned", cta: null, href: null, priceKzt: null, creditKzt: 0 }] : [];
       }
       const { total, credit } = priced(i, sku);
-      const note = credit > 0 ? `${p.note}. Зачтём ${formatKzt(credit)}, уже оплаченные за цифровую книгу` : p.note;
-      return [{ id: p.id, title: `«${p.title}»`, note, state: "buy", cta: `Заказать печать «${p.title}» · ${formatKzt(total)}`, href: checkoutHref(i.token, p.id), priceKzt: total, creditKzt: credit }];
+      const note = credit > 0 ? t("shop.print.credit", { note: phrase(locale, p.note), credit: formatKzt(credit) }) : phrase(locale, p.note);
+      return [{ id: p.id, title: q(p.title), note, state: "buy", cta: t("shop.print.cta", { title: phrase(locale, p.title), price: formatKzt(total) }), href: checkoutHref(i.token, p.id), priceKzt: total, creditKzt: credit }];
     });
 }
 
@@ -111,20 +118,21 @@ export interface LangsInput {
 }
 
 /** Языки: что уже в книге и что можно добавить. До первой главы язык меняют на странице книги бесплатно. */
-export function langRows(i: LangsInput): ShopRow[] {
-  const have: ShopRow = { id: "langs-current", title: i.current.join(", "), note: "Языки вашей книги", state: "owned", cta: null, href: null, priceKzt: null, creditKzt: 0 };
+export function langRows(i: LangsInput, locale: Locale = "ru"): ShopRow[] {
+  const t = makeT(locale);
+  const have: ShopRow = { id: "langs-current", title: i.current.map((l) => phrase(locale, l)).join(", "), note: t("shop.langs.current"), state: "owned", cta: null, href: null, priceKzt: null, creditKzt: 0 };
   if (!i.locked) {
-    return [have, { id: "langs-change", title: "Сменить язык книги", note: "До первой главы язык книги меняется бесплатно — на странице книги", state: "buy", cta: "Выбрать языки книги", href: `/f/${encodeURIComponent(i.token)}#book-langs`, priceKzt: null, creditKzt: 0 }];
+    return [have, { id: "langs-change", title: t("shop.langs.change"), note: t("shop.langs.changeNote"), state: "buy", cta: t("shop.langs.changeCta"), href: `/f/${encodeURIComponent(i.token)}#book-langs`, priceKzt: null, creditKzt: 0 }];
   }
   return [
     have,
     ...i.offers.map(
       (o): ShopRow => ({
         id: `lang-${o.lang}`,
-        title: o.label,
-        note: "Все главы переведём — и готовые, и будущие",
+        title: phrase(locale, o.label),
+        note: t("shop.langs.addNote"),
         state: "buy",
-        cta: `${o.label} · ${formatKzt(o.priceKzt)}`,
+        cta: `${phrase(locale, o.label)} · ${formatKzt(o.priceKzt)}`,
         href: `/checkout/${encodeURIComponent(i.token)}/lang?add=${o.lang}`,
         priceKzt: o.priceKzt,
         creditKzt: 0,
@@ -133,15 +141,6 @@ export function langRows(i: LangsInput): ShopRow[] {
   ];
 }
 
-/** «после 1 истории», «после 12 историй», «после 21 истории» */
-function storiesGen(n: number): string {
-  return `${n} ${n % 10 === 1 && n % 100 !== 11 ? "истории" : "историй"}`;
-}
-
-/** «2 раздела», «5 разделов» — для подписи порога */
-function sectionsGen(n: number): string {
-  return `${n} ${n % 10 === 1 && n % 100 !== 11 ? "раздела" : "разделов"}`;
-}
 
 export interface TaleInput {
   token: string;
@@ -152,17 +151,19 @@ export interface TaleInput {
 }
 
 /** «Сказка»: оформлена — открыть; порог пройден — оформить; закрыта — «откроется после N историй, осталось K». */
-export function taleRow(i: TaleInput): ShopRow {
-  const base = { id: "tale2", title: "Сказка", creditKzt: 0 };
-  if (i.open) return { ...base, note: "Сказка оформлена", state: "owned", cta: "Открыть сказку", href: `/extras/${encodeURIComponent(i.token)}/tale2`, priceKzt: null };
+export function taleRow(i: TaleInput, locale: Locale = "ru"): ShopRow {
+  const tr = makeT(locale);
+  const tp = makeTp(locale);
+  const base = { id: "tale2", title: tr("shop.tale"), creditKzt: 0 };
+  if (i.open) return { ...base, note: tr("shop.tale.open"), state: "owned", cta: tr("shop.tale.openCta"), href: `/extras/${encodeURIComponent(i.token)}/tale2`, priceKzt: null };
   const t = i.threshold;
   if (t && !t.open) {
     const left = Math.max(0, t.needStories - t.stories);
     const note =
       left > 0
-        ? `Откроется после ${storiesGen(t.needStories)}, осталось ${left}`
-        : `Откроется, когда истории будут из ${sectionsGen(t.needSections)} книги (сейчас — из ${t.sections})`;
+        ? tr("shop.tale.afterStories", { stories: tp("shop.tale.stories", t.needStories), left })
+        : tr("shop.tale.afterSections", { sections: tp("shop.tale.sections", t.needSections), now: t.sections });
     return { ...base, note, state: "closed", cta: null, href: null, priceKzt: i.priceKzt };
   }
-  return { ...base, note: "Детям от 4–5 лет: свои герои-зверята, а в сюжете угадывается путь рассказчика", state: "buy", cta: `Оформить сказку · ${formatKzt(i.priceKzt)}`, href: null, priceKzt: i.priceKzt };
+  return { ...base, note: tr("shop.tale.note"), state: "buy", cta: tr("shop.tale.cta", { price: formatKzt(i.priceKzt) }), href: null, priceKzt: i.priceKzt };
 }

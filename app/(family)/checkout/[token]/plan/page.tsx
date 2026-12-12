@@ -18,9 +18,14 @@ import { getTaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { OwnerPaysPage } from "../../../_ui/OwnerPays";
 import { TaleBuy } from "../../../extras/[token]/TaleBuy";
+import { getT } from "@/lib/i18n/server";
+import type { T } from "@/lib/i18n/translate";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Тариф и покупки · Книга семьи", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: `${t("plan.meta.title")} · ${t("brand")}`, robots: { index: false, follow: false } };
+}
 
 // Ф2 (флаг payments_v2): «Тариф и покупки» — один экран с книги: тариф и повышение тарифа, печать (с зачётом уплаченного
 // за цифру), языки книги, «Сказка» (закрыта — «откроется после N историй, осталось K»). Цены — из каталога (prices) тем же
@@ -40,6 +45,7 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
   const langChange = flagFor("lang_kk", ctx) && flagFor("lang_change", ctx);
   const tale2 = flagFor("tales_v2", ctx);
 
+  const { locale, t } = await getT();
   const p = serverPayments();
   const [book, owned, paidBooks, langPrice, tale] = await Promise.all([
     loadPriceBook(p.store),
@@ -49,47 +55,47 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
     tale2 ? getTaleView(family.id, "tale2").catch((e: unknown) => (console.warn(`[plan] сказка: ${e instanceof Error ? e.message : e}`), null)) : Promise.resolve(null),
   ]);
   const tariff = { token, plans: plansFrom(book), book, owned, paidBooks };
-  const digital = digitalRows(tariff);
-  const print = printRows(tariff);
+  const digital = digitalRows(tariff, locale);
+  const print = printRows(tariff, locale);
   const langs = effectiveBookLangs(family, true);
-  const langNames = langs.map((l) => (l === "ru" ? "русский" : LANG_UI[l].name));
-  const langList = langChange ? langRows({ token, current: langNames, locked: langsLocked(view.stories), offers: addLangOffers(langs, langPrice) }) : [];
+  const langNames = langs.map((l) => (l === "ru" ? "русский" : LANG_UI[l].name)); // i18n-ok: названия по-русски, экран переводит их через phrase()
+  const langList = langChange ? langRows({ token, current: langNames, locked: langsLocked(view.stories), offers: addLangOffers(langs, langPrice) }, locale) : [];
   const taleItem = tale2
-    ? taleRow({ token, priceKzt: tale?.access?.priceKzt ?? book.amounts["extra.tale2"] ?? TALE2_EXTRA_KZT, open: Boolean(tale?.access?.open), threshold: tale?.threshold ?? null })
+    ? taleRow({ token, priceKzt: tale?.access?.priceKzt ?? book.amounts["extra.tale2"] ?? TALE2_EXTRA_KZT, open: Boolean(tale?.access?.open), threshold: tale?.threshold ?? null }, locale)
     : null;
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
       <nav className="flex min-h-12 items-center border-b border-line">
         <Link href={`/f/${token}`} className="min-h-12 py-3 text-ink-soft">
-          ← К книге
+          {t("nav.backToBook")}
         </Link>
       </nav>
       <header className="flex flex-col gap-2">
-        <h1 className="font-serif text-3xl leading-tight">Тариф и покупки</h1>
-        <p className="text-ink-soft">{hasBook(owned) ? "Всё, что уже есть у вашей книги, и что можно добавить." : "Выберите, какой будет ваша книга, — остальное можно добавить потом."}</p>
+        <h1 className="font-serif text-3xl leading-tight">{t("plan.title")}</h1>
+        <p className="text-ink-soft">{hasBook(owned) ? t("plan.leadOwned") : t("plan.leadNew")}</p>
       </header>
       <p role="note" className={cardCls("deep", "md", "text-sm text-ink-soft", "border-gold/50")}>
-        Это демонстрация оплаты: деньги не списываются, данные карты не нужны.
+        {t("plan.demo")}
       </p>
 
-      <ShopSection id="tariff" title="Цифровая книга" rows={digital} />
-      <ShopSection id="print" title="Печатная книга" rows={print} />
-      {langList.length ? <ShopSection id="langs" title="Языки книги" rows={langList} /> : null}
+      <ShopSection id="tariff" title={t("plan.digital")} rows={digital} t={t} />
+      <ShopSection id="print" title={t("plan.print")} rows={print} t={t} />
+      {langList.length ? <ShopSection id="langs" title={t("plan.langs")} rows={langList} t={t} /> : null}
       {taleItem ? (
-        <ShopSection id="tale" title="Сказка для внуков" rows={[taleItem]}>
+        <ShopSection id="tale" title={t("plan.tale")} rows={[taleItem]} t={t}>
           {taleItem.state === "buy" ? <TaleBuy token={token} price={taleItem.priceKzt ?? 0} doneHref={`/extras/${token}?tale=ok`} label={taleItem.cta ?? undefined} /> : null}
         </ShopSection>
       ) : null}
 
       <Link href={`/extras/${token}`} data-testid="shop-extras" className={buttonCls("secondary", "md", "w-full")}>
-        Ваши дополнения →
+        {t("plan.extras")}
       </Link>
     </main>
   );
 }
 
-function ShopSection({ id, title, rows, children }: { id: string; title: string; rows: readonly ShopRow[]; children?: ReactNode }) {
+function ShopSection({ id, title, rows, children, t }: { id: string; title: string; rows: readonly ShopRow[]; children?: ReactNode; t: T }) {
   if (!rows.length) return null;
   return (
     <section id={id} aria-labelledby={`${id}-title`} data-testid={`shop-${id}`} className="flex scroll-mt-4 flex-col gap-3">
@@ -108,7 +114,7 @@ function ShopSection({ id, title, rows, children }: { id: string; title: string;
             <div className="flex items-baseline justify-between gap-3">
               <p className="font-semibold">{r.title}</p>
               {r.state === "owned" ? (
-                <span className="whitespace-nowrap text-sm text-jade">есть ✓</span>
+                <span className="whitespace-nowrap text-sm text-jade">{t("plan.owned")}</span>
               ) : r.state === "closed" && r.priceKzt ? (
                 <span className="whitespace-nowrap text-sm text-muted">{formatKzt(r.priceKzt)}</span>
               ) : null}
