@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { safeNext } from "@/lib/auth/core";
 import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
 import { getT } from "@/lib/i18n/server";
+import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { EmailCodeForm } from "../_ui/EmailCodeForm";
 
 export const dynamic = "force-dynamic";
@@ -21,7 +22,10 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   return (
     <main className="mx-auto flex max-w-md flex-col gap-6 px-5 py-10">
       <header className="flex flex-col gap-2">
-        <p className="text-sm tracking-widest text-muted uppercase">{t("brand")}</p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm tracking-widest text-muted uppercase">{t("brand")}</p>
+          <LocaleSwitcher />
+        </div>
         <h1 className="font-serif text-3xl leading-tight">{t("login.title")}</h1>
         <p className="text-ink-soft">{t("login.lead")}</p>
       </header>

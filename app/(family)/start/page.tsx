@@ -14,6 +14,7 @@ import { paymentsV2 } from "@/lib/payments/server";
 import { startDefaultPacks } from "@/lib/interview/start-choices";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { getT } from "@/lib/i18n/server";
+import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { startBackPath } from "./draft";
 import { StartFormV2 } from "./StartFormV2";
 import { CountryStep } from "./CountryStep";
@@ -99,7 +100,10 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
       <header className="flex flex-col gap-2">
-        <p className="text-sm tracking-widest text-muted uppercase">{ko ? `${t("brand")} · 우리 이야기` : t("brand")}</p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm tracking-widest text-muted uppercase">{ko ? `${t("brand")} · 우리 이야기` : t("brand")}</p>
+          <LocaleSwitcher />
+        </div>
         <h1 className="font-serif text-3xl leading-tight">{t("start.title")}</h1>
         <p className="text-ink-soft">{t("start.lead")}</p>
         {invited && <p className="text-sm text-muted">{t("start.invited")}</p>}
