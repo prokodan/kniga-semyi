@@ -13,7 +13,8 @@ export type Vars = Record<string, string | number>;
 const DICTS: Record<Locale, Partial<Record<Key, string>>> = { ru, en, kk, ko };
 
 /** Ключи с формами числа: «x» для x.one / x.few / x.many / x.other. */
-export type PluralKey = Key extends `${infer B}.other` ? B : never;
+type PluralOf<K> = K extends `${infer B}.other` ? B : never;
+export type PluralKey = PluralOf<Key>;
 
 function fill(s: string, vars?: Vars): string {
   if (!vars) return s;

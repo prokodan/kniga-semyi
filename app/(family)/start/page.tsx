@@ -84,7 +84,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
             <p className="text-ink-soft">{t("start.countryLead")}</p>
           </header>
           <CountryStep initial={region.initial} keep={keep} />
-          <PolicyFooter from={startBackPath(q)} />
+          <PolicyFooter from={startBackPath(q)} label={t("policy.link")} />
         </main>
       );
     }
@@ -110,7 +110,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
         )}
       </header>
       <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} signedIn={signedIn} payer={payer} />
-      <PolicyFooter from={from} />
+      <PolicyFooter from={from} label={t("policy.link")} />
     </main>
   );
 }

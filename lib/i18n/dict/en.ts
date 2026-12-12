@@ -5,5 +5,6 @@ import { site } from "./en/site";
 import { start } from "./en/start";
 import { auth } from "./en/auth";
 import { record } from "./en/record";
+import { book } from "./en/book";
 
-export const en: Record<Key, string> = { ...common, ...site, ...start, ...auth, ...record };
+export const en: Record<Key, string> = { ...common, ...site, ...start, ...auth, ...record, ...book };

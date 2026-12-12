@@ -1,6 +1,8 @@
 // U1 (#770, флаг book_nav): короткий хаб книги — оглавление и плитки. Текстов глав на хабе нет: глава открывается своей
 // страницей (/f/<токен>/chapter/<раздел>). Шапку аудитории (фото, прогресс, «Продолжить запись») страница передаёт
 // слотом top — у семьи, центра и киоска она разная; оглавление и плитки — общие. В базу компонент не ходит.
+import type { Locale } from "@/lib/i18n/locales";
+import { makeT, makeTp } from "@/lib/i18n/translate";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { decisionsCountText } from "@/lib/decisions/items";
@@ -43,44 +45,39 @@ interface Tile {
   accent?: boolean;
 }
 
-function plural(n: number, one: string, few: string, many: string): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-  return many;
-}
-
 /** Плитки хаба — по модели и capabilities: нет ссылки или не положено аудитории — плитки нет. */
-export function hubTiles(view: BookView, caps: BookCapabilities): Tile[] {
+export function hubTiles(view: BookView, caps: BookCapabilities, locale: Locale = "ru"): Tile[] {
+  const t = makeT(locale);
+  const tp = makeTp(locale);
   const h = view.hrefs;
   const tiles: Tile[] = [];
   if (view.decisions && caps.canDecide && h.decisions) {
     const n = view.decisions.count;
-    tiles.push({ key: "decisions", title: "Решения", note: n > 0 ? decisionsCountText(n) : "вопросов нет", href: h.decisions, accent: n > 0 });
+    tiles.push({ key: "decisions", title: t("book.tile.decisions"), note: n > 0 ? decisionsCountText(n) : t("book.tile.decisions.none"), href: h.decisions, accent: n > 0 });
   }
-  if (h.names) tiles.push({ key: "names", title: "Словарь", note: "люди, места, слова", href: h.names });
-  if (h.tree) tiles.push({ key: "tree", title: "Древо", note: "кто кому кем приходится", href: h.tree });
+  if (h.names) tiles.push({ key: "names", title: t("book.tile.names"), note: t("book.tile.names.note"), href: h.names });
+  if (h.tree) tiles.push({ key: "tree", title: t("book.tile.tree"), note: t("book.tile.tree.note"), href: h.tree });
   // чат U (флаг name_spelling): PDF собран до правки имён — отметка на плитке
-  if (h.book && caps.showTokens) tiles.push({ key: "book", title: "Книга PDF", note: view.namesChanged ? NAMES_CHANGED_NOTE : "собрать и скачать", href: h.book, ...(view.namesChanged ? { accent: true } : {}) });
+  if (h.book && caps.showTokens) tiles.push({ key: "book", title: t("book.tile.pdf"), note: view.namesChanged ? NAMES_CHANGED_NOTE : t("book.tile.pdf.note"), href: h.book, ...(view.namesChanged ? { accent: true } : {}) });
   const voice = caps.showVoices ? view.sections.find((s) => s.listenHref)?.listenHref : null;
-  if (voice) tiles.push({ key: "voices", title: "Голоса", note: `${view.voices} ${plural(view.voices, "запись", "записи", "записей")}`, href: voice });
-  if (caps.adminActions && h.tales) tiles.push({ key: "tales", title: "Сказки и истории", note: "малышам и постарше", href: h.tales });
+  if (voice) tiles.push({ key: "voices", title: t("book.tile.voices"), note: tp("book.tile.voices", view.voices), href: voice });
+  if (caps.adminActions && h.tales) tiles.push({ key: "tales", title: t("book.tile.tales"), note: t("book.tile.tales.note"), href: h.tales });
   // Ф2 (флаг payments_v2): «Тариф и покупки» — один экран с книги вместо «Допов»
-  if (caps.adminActions && h.purchases) tiles.push({ key: "extras", title: "Тариф и покупки", note: "книга, печать, языки, сказка", href: h.purchases });
-  else if (caps.adminActions && h.extras) tiles.push({ key: "extras", title: "Допы", note: "печать, подарки", href: h.extras });
-  if (caps.adminActions && caps.showTokens) tiles.push({ key: "invite", title: "Пригласить родных", note: "записывать вместе", href: "#invite" });
+  if (caps.adminActions && h.purchases) tiles.push({ key: "extras", title: t("book.tile.purchases"), note: t("book.tile.purchases.note"), href: h.purchases });
+  else if (caps.adminActions && h.extras) tiles.push({ key: "extras", title: t("book.tile.extras"), note: t("book.tile.extras.note"), href: h.extras });
+  if (caps.adminActions && caps.showTokens) tiles.push({ key: "invite", title: t("book.tile.invite"), note: t("book.tile.invite.note"), href: "#invite" });
   return tiles;
 }
 
-export function BookHub({ view, caps, top, bottom }: { view: BookView; caps: BookCapabilities; top?: ReactNode; bottom?: ReactNode }) {
-  const tiles = hubTiles(view, caps);
+export function BookHub({ view, caps, top, bottom, locale = "ru" }: { view: BookView; caps: BookCapabilities; top?: ReactNode; bottom?: ReactNode; locale?: Locale }) {
+  const t = makeT(locale);
+  const tiles = hubTiles(view, caps, locale);
   const scrollKey = `book-hub:${view.familyId}`;
   return (
     <main data-testid="book-hub" className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-6">
       <ScrollMemory storageKey={scrollKey} />
       <header className="flex flex-col gap-1">
-        <p className="text-xs tracking-widest text-muted uppercase">{view.ko ? "Книга семьи · 우리 이야기" : "Книга семьи"}</p>
+        <p className="text-xs tracking-widest text-muted uppercase">{view.ko ? `${t("brand")} · 우리 이야기` : t("brand")}</p>
         <h1 className="font-serif text-3xl leading-tight font-semibold">{view.familyName}</h1>
         {/* 1B (флаг record_loop): веха «Книга записана» и сводка статусов глав; до вехи и без флага — как раньше */}
         {view.loop?.milestone ? (
@@ -98,7 +95,7 @@ export function BookHub({ view, caps, top, bottom }: { view: BookView; caps: Boo
 
       <nav aria-labelledby="toc-title" className="flex flex-col gap-3">
         <h2 id="toc-title" className="text-xs font-medium tracking-widest text-muted uppercase">
-          Оглавление
+          {t("book.toc")}
         </h2>
         <ol data-testid="toc" className={groupListCls}>
           {view.sections.map((s) => {
@@ -144,18 +141,18 @@ export function BookHub({ view, caps, top, bottom }: { view: BookView; caps: Boo
       </nav>
 
       {tiles.length > 0 && (
-        <section aria-label="Разделы книги" className="grid grid-cols-2 gap-3">
-          {tiles.map((t) => (
+        <section aria-label={t("book.sections.aria")} className="grid grid-cols-2 gap-3">
+          {tiles.map((tile) => (
             <Link
-              key={t.key}
-              href={t.href}
-              id={`tile-${t.key}`}
-              data-testid={`tile-${t.key}`}
-              data-scroll-save={t.href.startsWith("#") ? undefined : true}
-              className={`press flex min-h-22 scroll-mt-4 flex-col justify-between gap-2 rounded-card border bg-paper p-4 active:bg-paper-deep ${t.accent ? "border-seal/50" : "border-line"}`}
+              key={tile.key}
+              href={tile.href}
+              id={`tile-${tile.key}`}
+              data-testid={`tile-${tile.key}`}
+              data-scroll-save={tile.href.startsWith("#") ? undefined : true}
+              className={`press flex min-h-22 scroll-mt-4 flex-col justify-between gap-2 rounded-card border bg-paper p-4 active:bg-paper-deep ${tile.accent ? "border-seal/50" : "border-line"}`}
             >
-              <span className="font-semibold text-ink">{t.title}</span>
-              {t.note ? <span className={`text-sm ${t.accent ? "text-seal" : "text-ink-soft"}`}>{t.note}</span> : null}
+              <span className="font-semibold text-ink">{tile.title}</span>
+              {tile.note ? <span className={`text-sm ${tile.accent ? "text-seal" : "text-ink-soft"}`}>{tile.note}</span> : null}
             </Link>
           ))}
         </section>
