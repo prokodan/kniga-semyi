@@ -257,6 +257,16 @@ const DEFS = {
     issue: 1145,
     scope: "global",
   },
+  i18n_v1: {
+    description:
+      "Языки интерфейса (I1, решения 27.11 и 28.11): переключатель ru · en · kk · ko в шапке сайта и в /account, выбор языка — " +
+      "cookie ui_locale → Accept-Language браузера → ru; главная, /pricing, /start, /login, запись, книга, «Тариф и покупки» и " +
+      "кабинет — по словарям lib/i18n (en полный, kk и ko пока каркас — где нет перевода, по-русски). Язык рассказа и языки " +
+      "книги не меняет. Админка, киоск и центр — по-русски. Выключен — всё по-русски, как было. Решается окружением (FLAGS_ON).",
+    owner: "Данил",
+    issue: 1166,
+    scope: "global",
+  },
 } as const satisfies Record<string, FlagInfo>;
 
 export type FlagName = keyof typeof DEFS;
