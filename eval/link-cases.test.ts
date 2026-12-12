@@ -1,4 +1,5 @@
-// Чат Q3 (#1162, флаг assembler_q1): кейсы связки — плохие (повтор начала главы, голос ведущего, выдуманный факт)
+// Чат Q3 (#1162, флаг assembler_q1): кейсы связки — плохие (повтор начала главы, голос ведущего, выдуманный факт;
+// Q4, #1174 — несогласованные «я … растёт», «мы … растёт», род не по полу рассказчика)
 // отклоняются с флагом; хорошие проходят и с флагом, и без; без флага проверка прежняя.
 import { describe, expect, it } from "vitest";
 import { LINK_CASES, caseChapter, runLinkCases } from "./link-cases";
@@ -17,6 +18,6 @@ describe("кейсы связки между главами (#1162, вымышл
 
   it("без флага — проверка прежняя: хорошие связки проходят", () => {
     const r = runLinkCases({ q1: false });
-    for (const id of ["ok-ten", "ok-ogai"]) expect(r.find((x) => x.id === id)).toMatchObject({ ok: true });
+    for (const id of ["ok-ten", "ok-ogai", "ok-1174-ogai", "ok-1174-ten"]) expect(r.find((x) => x.id === id)).toMatchObject({ ok: true });
   });
 });
