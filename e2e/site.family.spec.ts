@@ -19,13 +19,20 @@ async function tapTargetsOk(page: Page) {
 
 test("главная: что это, три шага, цены, вопросы; кнопки ведут на /start и /login", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Книга семьи" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Как это работает" })).toBeVisible();
+  // Д2a: с design_v3 (обычный e2e — все флаги) — главная v3, свои заголовки; кнопки и ссылки те же (e2e/home-v3.family.spec.ts)
+  const v3 = (await page.locator("html").getAttribute("data-design")) === "v3";
+  if (v3) {
+    await expect(page.getByRole("heading", { level: 1, name: /Голос старших/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Из голоса — в главу, из главы — в книгу" })).toBeVisible();
+  } else {
+    await expect(page.getByRole("heading", { level: 1, name: "Книга семьи" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Как это работает" })).toBeVisible();
+  }
   await expect(page.getByRole("link", { name: "Создать книгу семьи" })).toHaveAttribute("href", "/start");
   await expect(page.getByRole("banner").getByRole("link", { name: "Создать книгу" })).toHaveAttribute("href", "/start");
   await expect(page.getByRole("link", { name: "Войти" })).toHaveAttribute("href", "/login");
   await expect(page.getByText(/корейск|우리/)).toHaveCount(0);
-  await expect(page.getByText("корё-сарам")).toBeVisible();
+  if (!v3) await expect(page.getByText("корё-сарам")).toBeVisible();
   await expect(page.getByRole("link", { name: "Смотреть цены" })).toHaveAttribute("href", "/pricing");
   // вопрос раскрывается без JS-обработчиков (details)
   await page.getByText("Нужно ли регистрироваться?").click();

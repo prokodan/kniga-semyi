@@ -32,16 +32,31 @@ interface Props {
   /** «Войти» — показываем, только если экран передал адрес (флаг accounts_v1) */
   loginHref?: string | null;
   loginLabel?: Key;
+  /** Д2a: подписи и data-testid ссылок шапки — экран, у которого уже были такие ссылки, передаёт свои прежние (опись
+   *  e2e/ui-inventory сверяет действия по доступному имени, а при data-testid — только по нему) */
+  homeLabel?: Key;
+  startLabel?: Key;
+  /** null — без data-testid */
+  startTestId?: string | null;
   tone?: Tone;
 }
 
-export function SiteHeaderV3({ nav, startHref = "/start", loginHref = null, loginLabel = "site.login", tone = "dark" }: Props) {
+export function SiteHeaderV3({
+  nav,
+  startHref = "/start",
+  loginHref = null,
+  loginLabel = "site.login",
+  homeLabel = "v3.home",
+  startLabel = "v3.start",
+  startTestId = "v3-start",
+  tone = "dark",
+}: Props) {
   const { t } = useT();
   const light = tone === "dark" ? "-light" : "";
   return (
     <header data-testid="site-header-v3" className={BG[tone]}>
       <div className="mx-auto flex max-w-v3 items-center justify-between gap-4 px-4 py-3 sm:px-8">
-        <Link href="/" aria-label={t("v3.home")} className="flex min-h-12 shrink-0 items-center gap-2">
+        <Link href="/" aria-label={t(homeLabel)} className="flex min-h-12 shrink-0 items-center gap-2">
           <Image src={`/brand/kniga-semyi-emblem${light}.svg`} alt="" width={34} height={34} unoptimized className="size-8" />
           <Image
             src={`/brand/kniga-semyi-wordmark${light}.svg`}
@@ -66,8 +81,8 @@ export function SiteHeaderV3({ nav, startHref = "/start", loginHref = null, logi
               {t(loginLabel)}
             </Link>
           )}
-          <Link href={startHref} data-testid="v3-start" className={buttonCls("primary", "md", tone)}>
-            {t("v3.start")}
+          <Link href={startHref} data-testid={startTestId ?? undefined} className={buttonCls("primary", "md", tone)}>
+            {t(startLabel)}
           </Link>
         </div>
       </div>

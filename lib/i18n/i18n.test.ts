@@ -26,6 +26,9 @@ export const TRANSLATED = [
   "components/site/Landing.tsx",
   "components/site/SiteShell.tsx",
   "components/site/OfferCard.tsx",
+  // Д2a: главная v3 (образцы на ru / kk — в home-v3.ts, помечены i18n-ok)
+  "components/site/v3/HomeV3.tsx",
+  "components/site/v3/home-v3.ts",
   "components/ui/LocaleSwitcher.tsx",
   // Д1a (#1196): базовые компоненты дизайна v3 — тексты только из словаря (lib/i18n/dict/*/v3.ts)
   "components/ui/v3/Button.tsx",
