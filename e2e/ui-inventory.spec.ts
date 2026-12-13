@@ -6,6 +6,7 @@
 // после регистрации design_v3 проверка сама идёт с новым дизайном. Эталон снимается без него (e2e/env.ts).
 // Обновить эталон (только руками, причину — в PR): npm run ui:inventory:update
 //
+// Д3c: добавлены экраны после оплаты (checkout-done, extras-paid, checkout-paid).
 // Приватность №1: в эталоне нет токенов, id, названий книг, имён и текстов — см. normalizeHref / collect.
 // Семья здесь своя и вымышленная: общую демо-семью меняют другие спеки, эталон от них зависеть не должен.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -294,6 +295,20 @@ test("опись действий: ни одна кнопка и ссылка н
     await snapshot(actual, anon, "center-pin");
     await centerLogin(anon);
     await snapshot(actual, anon, "center");
+  });
+
+  // Д3c: экраны после оплаты (пробел Д1б). Последним шагом — оплата меняет книгу, а экраны выше снимаются без неё.
+  await test.step("после оплаты (демо): из записи, «Дополнения», снова выбор книги", async () => {
+    await page.goto(`/checkout/${token}?from=record`);
+    await page.getByTestId("checkout-pay").click();
+    await expect(page.getByRole("heading", { name: "Спасибо! Книга заказана (демо) ✓" })).toBeVisible();
+    await snapshot(actual, page, "checkout-done");
+    await page.goto(`/extras/${token}?paid=1`);
+    await expect(page.getByRole("heading", { name: "Спасибо! Книга заказана" })).toBeVisible();
+    await snapshot(actual, page, "extras-paid");
+    await page.goto(`/checkout/${token}`);
+    await expect(page.getByText(/Оплачено \(демо\) ✓/)).toBeVisible();
+    await snapshot(actual, page, "checkout-paid");
   });
 
   await owner.close();
