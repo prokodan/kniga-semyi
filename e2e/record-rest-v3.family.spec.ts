@@ -12,8 +12,6 @@ const DIR = "e2e-screens/record-rest-v3";
 const PHONE = { width: 390, height: 844 } as const;
 const SIZES = [PHONE, { width: 768, height: 1024 }] as const;
 const WALNUT_DEEP = "rgb(33, 27, 24)";
-/** агенту без доступа к артефактам — снимки iPhone 390 base64 в лог (только ветка этой задачи) */
-const LOG = (process.env.GITHUB_HEAD_REF ?? "").startsWith("z1/record-rest");
 
 function db(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -43,8 +41,9 @@ async function shot(page: Page, name: string) {
   const w = page.viewportSize()?.width ?? 0;
   const project = test.info().project.name;
   mkdirSync(DIR, { recursive: true });
-  const jpg = await page.screenshot({ path: `${DIR}/${project}-${w}-${name}.jpg`, type: "jpeg", quality: 50, fullPage: true });
-  if (LOG && project === "iphone" && w === PHONE.width) console.log(`REST3-JPG ${name} ${jpg.toString("base64")} END`);
+  const jpg = await page.screenshot({ path: `${DIR}/${project}-${w}-${name}.jpg`, type: "jpeg", quality: 40, fullPage: true });
+  // как в record-v3: base64 в лог — для агентов без доступа к артефактам (только iPhone 390 — одного набора хватает)
+  if (project === "iphone" && w === PHONE.width) console.log(`REST3-JPG ${name} ${jpg.toString("base64")}`);
 }
 
 /** Замеры внутри <main>: низкие кнопки, мелкий текст, контраст, прокрутка вбок. */
@@ -147,15 +146,15 @@ test("приветствие v3: тёмный экран, текст не под
 test("выбор главы v3: пропущенное и книга записана; сказки v3 — 390 / 768", async ({ page }) => {
   test.setTimeout(180_000);
   const { familyId, storytellerId, token } = await seedFamily(2);
-  const story = (question_id: string, patch: Record<string, unknown>) => ({ family_id: familyId, storyteller_id: storytellerId, block: question_id.split("-")[0], question_id, ...patch });
   const d = db();
   await must(
-    "истории",
-    d.from("stories").insert([
-      story("roots-01", { transcript: "Родился я в Уштобе.", text_ru: "Родился я в Уштобе.", title: "Уштобе", status: "ready", duration_sec: 30 }),
-      story("roots-02", { transcript: "Не хочу об этом.", status: "skipped" }),
-    ]),
+    "история",
+    d.from("stories").insert({ family_id: familyId, storyteller_id: storytellerId, block: "roots", question_id: "roots-01", transcript: "Родился я в Уштобе.", text_ru: "Родился я в Уштобе.", title: "Уштобе", status: "ready", duration_sec: 30 }),
   );
+  // «Пропустить» на экране записи — это sessions.state.skipped_question_ids: отсюда экран берёт пропущенное и веху книги
+  const skip = (ids: string[]) =>
+    must("сессия с пропусками", d.from("sessions").insert({ family_id: familyId, storyteller_id: storytellerId, state: { skipped_question_ids: ids } }));
+  await skip(["roots-02", "roots-03"]);
 
   await page.setViewportSize(PHONE);
   await page.goto(`/record/${token}?skipped=1`);
@@ -181,9 +180,8 @@ test("выбор главы v3: пропущенное и книга запис�
     }
   });
 
-  // книга записана целиком: остальные обязательные темы осознанно пропущены (как в tales.family.spec)
-  const must_ = spineFor(["general"]).filter((i) => i.level === "must" && !i.newQuestion);
-  await must("книга целиком", d.from("stories").insert(must_.map((i) => ({ family_id: familyId, storyteller_id: storytellerId, block: i.block, question_id: i.questions[0]!, transcript: "Не хочу об этом.", status: "skipped" }))));
+  // книга записана целиком: остальные обязательные темы осознанно пропущены
+  await skip(spineFor(["general"]).filter((i) => i.level === "must" && !i.newQuestion).map((i) => i.questions[0]!));
 
   await test.step("книга записана: выбор любой главы", async () => {
     await page.goto(`/record/${token}`);
