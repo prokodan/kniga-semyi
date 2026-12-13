@@ -77,6 +77,23 @@ export const site: Record<keyof typeof RU, string> = {
   "pricing.soonNote": "These are still being prepared: you can see the price in advance, but they cannot be bought yet.",
   "pricing.secondBook": "A second book for the same family — {pct}% off.",
   "pricing.noSignup": "You can start a book without signing up.",
+  "pricing.v3.title": "Pay once — the book stays with you forever",
+  "pricing.v3.lead": "The first chapter, “Roots”, is free: no payment and no card. If you like it, choose your book.",
+  "pricing.v3.leadCredit": "What you have already paid counts if you move to a higher plan.",
+  "pricing.v3.choose": "Choose",
+  "pricing.v3.chooseNamed": "Choose “{name}”",
+  "pricing.v3.printTopUp":
+    "Already bought the digital book? What you paid counts: after “{name}” at full price, the top-up for print is {price}.",
+  "pricing.v3.extras": "More",
+  "pricing.v3.discounts": "Discounts",
+  "pricing.v3.community": "A code from your center or community — {pct}% off.",
+  "pricing.v3.noStack": "Discounts do not add up — the larger one applies.",
+  "pricing.v3.faq": "Frequently asked questions",
+  "pricing.v3.faq.free.q": "What is free?",
+  "pricing.v3.faq.free.a":
+    "The whole “Roots” chapter: recording, chapter and voice, plus the translation if the book is in two languages. Payment is needed to move on to the next chapters.",
+  "pricing.v3.faq.upgrade.q": "Can I move to a higher plan?",
+  "pricing.v3.faq.upgrade.a": "Yes. What you have already paid counts — you only pay the difference.",
   "offer.gift": "Our gift",
   "offer.soonBadge": "Coming soon — not on sale yet",
 };

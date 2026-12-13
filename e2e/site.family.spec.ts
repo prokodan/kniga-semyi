@@ -60,17 +60,37 @@ test("вход от АКНЦ (?pack=koryo) остаётся прежним пе�
   await expect(page.getByRole("heading", { name: "Как это работает" })).toHaveCount(0);
 });
 
-test("цены: тарифы из каталога, «скоро» помечено, кнопка ведёт на /start", async ({ page }) => {
+// Д2б (флаг design_v3, в этом прогоне включён): /pricing в дизайне v3. «Скоро» на странице v3 нет (макет).
+test("цены v3: тарифы из каталога, кнопки выбора ведут на /start; 390 / 768 / 1440 — без прокрутки вбок, цены в одну строку", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/pricing");
-  await expect(page.getByRole("heading", { level: 1, name: "Цены" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Платите один раз — книга остаётся навсегда" })).toBeVisible();
   for (const id of ["digital-1", "digital-2", "digital-3", "print-1", "print-2"]) {
     await expect(page.locator(`[data-offer="${id}"]`)).toBeVisible();
   }
-  await expect(page.getByText("Скоро — пока не продаётся").first()).toBeVisible();
+  for (const name of ["Короткая", "Стандарт", "Полная"]) {
+    await expect(page.getByRole("link", { name: `Выбрать «${name}»` })).toHaveAttribute("href", "/start");
+  }
   await expect(page.getByRole("link", { name: "Создать книгу семьи" })).toHaveAttribute("href", "/start");
-  await noHScroll(page);
-  await tapTargetsOk(page);
-  await page.screenshot({ path: `e2e-screens/site/${test.info().project.name}-pricing.jpg`, type: "jpeg", quality: 60, fullPage: true });
+  await page.getByText("Что бесплатно?").click();
+  await expect(page.getByText("Глава «Корни» целиком")).toBeVisible();
+
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await noHScroll(page);
+    await tapTargetsOk(page);
+    const wrapped = await page.getByTestId("pricing-price").evaluateAll((els) =>
+      els
+        .filter((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1;
+        })
+        .map((el) => el.textContent),
+    );
+    expect(wrapped, `${width}: цены перенеслись`).toEqual([]);
+    await page.screenshot({ path: `e2e-screens/site/${test.info().project.name}-pricing-${width}.jpg`, type: "jpeg", quality: 60, fullPage: true });
+  }
 });
 
 // Д2c (флаг design_v3, в обычном e2e включён): новая /centers. Прежняя страница (без флага) — components/site/centers/centers.test.ts.

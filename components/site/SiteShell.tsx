@@ -8,13 +8,13 @@ import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { getT } from "@/lib/i18n/server";
 import type { Key } from "@/lib/i18n/translate";
 
-const NAV: readonly { href: string; label: Key }[] = [
+export const NAV: readonly { href: string; label: Key }[] = [
   { href: "/pricing", label: "site.nav.pricing" },
   { href: "/centers", label: "site.nav.centers" },
   { href: "/contacts", label: "site.nav.contacts" },
 ];
 
-const FOOTER: readonly { href: string; label: Key }[] = [
+export const FOOTER: readonly { href: string; label: Key }[] = [
   { href: "/legal/offer", label: "site.footer.offer" },
   { href: "/legal/refund", label: "site.footer.refund" },
   { href: "/legal/privacy", label: "site.footer.privacy" },
