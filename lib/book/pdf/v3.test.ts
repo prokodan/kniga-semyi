@@ -166,7 +166,7 @@ for (const [name, make, lang] of [
       const chapterPages = pages.filter((p) => !tree(p) && p !== pages[0]);
       const cyr = chapterPages.flatMap((p) => p.chars.filter((x) => /[А-яЁёӘәІіҢңҒғҮүҰұҚқӨөҺһ]/.test(x.c)));
       expect(cyr.length).toBeGreaterThan(1000);
-      expect(cyr.filter((x) => !/CormorantPDF/.test(x.font)).map((x) => `${x.c}:${x.font}`)).toEqual([]);
+      expect(cyr.filter((x) => !/Cormorant/i.test(x.font)).map((x) => `${x.c}:${x.font}`)).toEqual([]);
       if (lang === "ko") {
         const hangul = chapterPages.flatMap((p) => p.chars.filter((x) => /[가-힣]/.test(x.c)));
         expect(hangul.length).toBeGreaterThan(500);

@@ -21,17 +21,20 @@ export const COLOR_V3 = {
 export const PAGE_V3 = PAGE;
 
 export const TYPE_V3 = {
-  /** Основной текст глав — Cormorant 600, 12 pt (у Cormorant низкие строчные: 12 pt ≈ 10,5 pt Noto Serif книги сейчас) */
-  body: 12,
-  leading: 1.5,
+  /**
+   * Основной текст глав — Cormorant 13 pt, как у Д4d (#1233): у Cormorant очко 0,386 em против 0,536 у Noto Serif, поэтому
+   * 13 pt Cormorant (очко 5,0 pt) ≈ 10,5 pt Noto Serif книги сейчас (5,6 pt) — чуть мельче на глаз, но не мельче 10 pt.
+   */
+  body: 13,
+  leading: 1.45,
   /** Корейский — Noto Serif KR, как сейчас (10 pt → 10,5) */
   bodyKo: 10.5,
   leadingKo: 1.75,
   /** Цитата главы — Cormorant курсив 500 */
-  quote: 14,
+  quote: 15,
   /** Номер главы крупно (макет: печать / нефрит) */
-  number: 54,
-  title: 22,
+  number: 56,
+  title: 24,
   titleKo: 17,
   /** Служебное: колонтитул, номер страницы, надзаголовок — прописные вразрядку, тоже не мельче 10 pt */
   head: 10,
