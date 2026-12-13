@@ -1,0 +1,325 @@
+// Д1c (решение Данила 13.12): реестр языков — один источник правды. Языки интерфейса = языки книги = языки рассказа и вопросов,
+// и новый язык добавляется по одному шаблону во всех шести слоях (docs/LANGUAGES.md «Как добавить язык»).
+//
+// Шаг 0 — только реестр: поведение не меняется. Старые списки (BookLang, SpokenLang, BOOK_LANGS, LOCALES, LOCALE_NAMES,
+// пакет второго языка книги на /start) теперь выводятся отсюда, значения — те же (тест languages.test.ts «реестр = старые enum»).
+// Чистый модуль без server-only и без импортов значений: его читают lib/types (только тип), lib/ai/types, lib/i18n, /start.
+//
+// Два разных вопроса к слою:
+//   status — насколько слой готов для людей: off — нет (или только каркас), beta — есть в коде, но за флагом или без
+//            вычитки носителем, on — у всех и проверено. Это то, что покажет будущая таблица «есть / скоро / готовим».
+//   listed — язык уже стоит в списке кода этого слоя (enum, переключатель): из `listed` выводятся старые типы и списки.
+//            Бывает listed + off: kk и ko в переключателе интерфейса — каркас словаря, на деле всё по-русски.
+import type { FlagName } from "@/lib/flags/registry";
+
+/** Шесть слоёв языка (docs/LANGUAGES.md §1). */
+export const LAYERS = ["ui", "spoken", "questions", "book", "pdfFonts", "culture"] as const;
+export type Layer = (typeof LAYERS)[number];
+
+export const STATUSES = ["off", "beta", "on"] as const;
+export type LayerStatus = (typeof STATUSES)[number];
+
+/** Письменность (ISO 15924). */
+export type Script = "Cyrl" | "Latn" | "Kore";
+
+export interface LayerDef {
+  status: LayerStatus;
+  /** Язык уже в списке кода слоя (enum / переключатель / выбор на /start). Из этого поля выводятся старые типы. */
+  listed?: true;
+  /** Флаг из lib/flags/registry, за которым слой (сейчас). */
+  flag?: FlagName;
+  /** Артефакты слоя в репозитории — пути от корня (тест проверяет, что они есть). */
+  files: readonly string[];
+  /** Культурный пакет content/packs/<pack> — только у слоя culture. */
+  pack?: string;
+  /** Issues с работой по слою. */
+  issues?: readonly number[];
+  /** Почему такой статус и чего не хватает — одной-двумя фразами. */
+  note?: string;
+}
+
+export interface LanguageDef {
+  /** Название на самом языке — так его узнаёт тот, кто на нём читает (подпись переключателя). */
+  native: string;
+  /** Название по-русски, строчными: «казахский». */
+  ru: string;
+  script: Script;
+  layers: { readonly [L in Layer]: LayerDef };
+}
+
+/**
+ * Реестр. Порядок ключей = порядок языков везде, где порядок виден (переключатель интерфейса: ru · en · kk · ko).
+ * Статусы — честно по коду на 13.12; меняются вместе с кодом слоя (PR «включить …»), матрица docs/LANGUAGES.md — тоже (тест).
+ */
+export const LANGUAGES = {
+  ru: {
+    native: "Русский",
+    ru: "русский",
+    script: "Cyrl",
+    layers: {
+      ui: { status: "on", listed: true, files: ["lib/i18n/dict/ru.ts", "lib/i18n/dict/ru"], note: "источник ключей словарей" },
+      spoken: { status: "on", listed: true, files: ["prompts/transcribe.md", "prompts/transcribe_book.md"] },
+      questions: {
+        status: "on",
+        files: ["content/packs/general/questions.ts", "content/questions/bank.ts", "prompts/tts.md", "lib/voice/library-texts.ts"],
+        note: "тексты банка и озвучка вопросов",
+      },
+      book: {
+        status: "on",
+        listed: true,
+        files: ["prompts/assemble.md", "prompts/edit.v2.md", "lib/book/assemble/checks.ts"],
+        note: "язык оригинала главы; prompts/translate.ru.md (kk → ru) есть, в конвейер не подключён",
+      },
+      pdfFonts: { status: "on", files: ["public/fonts/NotoSerif-Regular.ttf", "public/fonts/tale/Kurale-Regular.ttf"] },
+      culture: { status: "on", pack: "general", files: ["content/packs/general/questions.ts"], note: "костяк для любой семьи" },
+    },
+  },
+  en: {
+    native: "English",
+    ru: "английский",
+    script: "Latn",
+    layers: {
+      ui: {
+        status: "beta",
+        listed: true,
+        flag: "i18n_v1",
+        files: ["lib/i18n/dict/en.ts", "lib/i18n/dict/en"],
+        issues: [1177],
+        note: "словарь полный для публичной части и пути семьи; флаг решается окружением, в проде выключен",
+      },
+      spoken: { status: "off", files: [], issues: [1202] },
+      questions: { status: "off", files: [], issues: [1202], note: "в банке нет текстов en" },
+      book: { status: "off", files: [], issues: [1202], note: "нет prompts/translate.en.md и проверки перевода" },
+      pdfFonts: { status: "on", files: ["public/fonts/NotoSerif-Regular.ttf"], note: "латиница есть в шрифтах книги" },
+      culture: { status: "off", files: [] },
+    },
+  },
+  kk: {
+    native: "Қазақша",
+    ru: "казахский",
+    script: "Cyrl",
+    layers: {
+      ui: {
+        status: "off",
+        listed: true,
+        flag: "i18n_v1",
+        files: ["lib/i18n/dict/kk.ts"],
+        issues: [1176, 1200],
+        note: "каркас: в переключателе есть, в словаре одна строка — остальное по-русски",
+      },
+      spoken: {
+        status: "beta",
+        listed: true,
+        flag: "spoken_kk",
+        files: ["prompts/transcribe.kk.md", "prompts/transcribe.mixed.md"],
+        issues: [238],
+        note: "ru+kk и kk на /start; расшифровка kk не проверена на живых записях; у киоска и центра закрыто (lib/source-rules.ts)",
+      },
+      questions: {
+        status: "beta",
+        files: ["content/packs/general/questions.ts", "content/packs/kz/pack.ts", "lib/interview/question-line.ts"],
+        issues: [234, 281, 1200],
+        note: "тексты kk есть (строка под вопросом при рассказе по-казахски), не вычитаны; вопросы звучат по-русски",
+      },
+      book: {
+        status: "beta",
+        listed: true,
+        flag: "lang_kk",
+        files: [
+          "prompts/translate.kk.md",
+          "prompts/assemble.kk.md",
+          "eval/back_translate.kk.md",
+          "content/packs/kz/glossary.ts",
+          "eval/kk-check.ts",
+        ],
+        issues: [232],
+        note: "RU + KZ у всех семей (флаг v2plus), перевод не вычитан носителем",
+      },
+      pdfFonts: {
+        status: "on",
+        files: ["public/fonts/NotoSerif-Regular.ttf", "public/fonts/tale/Kurale-Regular.ttf"],
+        note: "Ә Ғ Қ Ң Ө Ұ Ү Һ І есть в шрифтах книги и сказки",
+      },
+      culture: {
+        status: "beta",
+        pack: "kz",
+        files: ["content/packs/kz/pack.ts", "content/packs/kz/glossary.ts"],
+        issues: [281],
+        note: "слой kz — черновик (draft) до вычитки Влада",
+      },
+    },
+  },
+  ko: {
+    native: "한국어",
+    ru: "корейский",
+    script: "Kore",
+    layers: {
+      ui: {
+        status: "off",
+        listed: true,
+        flag: "i18n_v1",
+        files: ["lib/i18n/dict/ko.ts"],
+        issues: [1176, 1201],
+        note: "каркас: в переключателе есть, в словаре одна строка — остальное по-русски",
+      },
+      spoken: { status: "off", files: [], issues: [1201], note: "рассказ по-корейски не предлагается; корё мар — отдельный язык koryo" },
+      questions: {
+        status: "beta",
+        files: ["content/packs/general/questions.ts", "content/packs/koryo/pack.ts", "lib/interview/question-line.ts", "content/questions/ko-review.md"],
+        note: "тексты ko есть — второй строкой под вопросом у семей с корейским в книге; голоса нет, вопрос звучит по-русски",
+      },
+      book: {
+        status: "on",
+        listed: true,
+        files: ["prompts/translate.ko.md", "eval/back_translate.md", "content/packs/koryo/glossary.ts", "docs/glossary.md", "eval/kr-check.ts"],
+        note: "RU + KR — продукт с MLP; носителя в команде нет, норма — docs/glossary.md",
+      },
+      pdfFonts: {
+        status: "on",
+        files: ["public/fonts/NotoSerifKR-Regular.ttf", "public/fonts/NotoSerifKR.syllables.txt", "public/fonts/tale/GowunBatang-Regular.ttf"],
+        note: "NotoSerifKR — 2 350 слогов (нарезка)",
+      },
+      culture: { status: "on", pack: "koryo", files: ["content/packs/koryo/pack.ts", "content/packs/koryo/glossary.ts"] },
+    },
+  },
+  koryo: {
+    native: "Корё мар",
+    ru: "корё мар",
+    script: "Cyrl",
+    layers: {
+      ui: { status: "off", files: [] },
+      spoken: {
+        status: "on",
+        listed: true,
+        files: ["prompts/transcribe.md", "content/packs/koryo/glossary.ts"],
+        note: "только вместе с ru (ru + корё мар — умолчание базы); слова корё мар — подсказки расшифровке",
+      },
+      questions: { status: "off", files: [], note: "вопросы на корё мар не пишем: рассказчику их задают по-русски" },
+      book: { status: "off", files: [], note: "не язык книги: слова корё мар живут внутри ru / ko по глоссарию" },
+      pdfFonts: { status: "off", files: [], note: "не нужен: нет книги на корё мар" },
+      culture: { status: "on", pack: "koryo", files: ["content/packs/koryo/pack.ts", "content/packs/koryo/glossary.ts"] },
+    },
+  },
+  uk: {
+    native: "Українська",
+    ru: "украинский",
+    script: "Cyrl",
+    layers: {
+      ui: { status: "off", files: [], issues: [1203] },
+      spoken: {
+        status: "off",
+        files: [],
+        issues: [1203],
+        note: "украинские слова в смешанной речи русского рассказа — подсказки слоя ua (spoken_mixed), не язык рассказа",
+      },
+      questions: { status: "off", files: [], issues: [1203] },
+      book: { status: "off", files: [], issues: [1203] },
+      pdfFonts: { status: "off", files: [], issues: [1203], note: "Ґ Є І Ї в NotoSerif есть, в PDF не проверено" },
+      culture: { status: "off", pack: "ua", files: ["content/packs/ua/pack.ts"], issues: [281], note: "слой ua — каркас (draft, контент Влада)" },
+    },
+  },
+} as const satisfies Readonly<Record<string, LanguageDef>>;
+
+type Registry = typeof LANGUAGES;
+/** Код языка реестра. */
+export type LangCode = keyof Registry;
+
+/** Языки, которые стоят в списке кода слоя (`listed`). Из этого типа выводятся BookLang, SpokenLang, Locale. */
+export type ListedLang<L extends Layer> = {
+  [C in LangCode]: Registry[C]["layers"][L] extends { readonly listed: true } ? C : never;
+}[LangCode];
+
+export const LANG_CODES = Object.keys(LANGUAGES) as LangCode[];
+
+const DEFS: Readonly<Record<LangCode, LanguageDef>> = LANGUAGES;
+
+export function isLangCode(v: unknown): v is LangCode {
+  return typeof v === "string" && Object.prototype.hasOwnProperty.call(LANGUAGES, v);
+}
+
+export function language(code: LangCode): LanguageDef {
+  return DEFS[code];
+}
+
+/** Слой языка. */
+export function layerOf(code: LangCode, layer: Layer): LayerDef {
+  return DEFS[code].layers[layer];
+}
+
+/** Статус слоя языка; незнакомый код — off. */
+export function layerStatus(code: string, layer: Layer): LayerStatus {
+  return isLangCode(code) ? DEFS[code].layers[layer].status : "off";
+}
+
+/**
+ * Языки в списке кода слоя, в порядке реестра — непустой кортеж для z.enum. Это значения старых enum
+ * (BOOK_LANGS, LOCALES…): менять их — только вместе с поведением слоя.
+ */
+export function listedLanguages<L extends Layer>(layer: L): readonly [ListedLang<L>, ...ListedLang<L>[]] {
+  const out = LANG_CODES.filter((c) => DEFS[c].layers[layer].listed) as ListedLang<L>[];
+  if (!out.length) throw new Error(`languages: в слое ${layer} нет ни одного языка`);
+  return out as unknown as readonly [ListedLang<L>, ...ListedLang<L>[]];
+}
+
+/**
+ * Языки слоя по статусу, в порядке реестра. Без `status` — всё, что не off (есть или скоро).
+ * Для таблицы на сайте: `languagesFor("book", "on")` — «есть», `"beta"` — «скоро», `"off"` — «готовим».
+ */
+export function languagesFor(layer: Layer, status?: LayerStatus | readonly LayerStatus[]): LangCode[] {
+  const want: readonly LayerStatus[] = status === undefined ? ["beta", "on"] : typeof status === "string" ? [status] : status;
+  return LANG_CODES.filter((c) => want.includes(DEFS[c].layers[layer].status));
+}
+
+const RANK: Record<LayerStatus, number> = { off: 0, beta: 1, on: 2 };
+
+function atLeast(code: string, layer: Layer, min: Exclude<LayerStatus, "off">): boolean {
+  return RANK[layerStatus(code, layer)] >= RANK[min];
+}
+
+/** Можно ли рассказывать на языке (слой spoken не off; `min: "on"` — только проверенное). Незнакомый код — false. */
+export function canTell(code: string, min: Exclude<LayerStatus, "off"> = "beta"): boolean {
+  return atLeast(code, "spoken", min);
+}
+
+/** Можно ли получить книгу на языке (слой book не off; `min: "on"` — только проверенное). Незнакомый код — false. */
+export function canBook(code: string, min: Exclude<LayerStatus, "off"> = "beta"): boolean {
+  return atLeast(code, "book", min);
+}
+
+/** Языки интерфейса — те, что в переключателе (= LOCALES; kk и ko пока каркас со статусом off). */
+export function uiLocales(): readonly [ListedLang<"ui">, ...ListedLang<"ui">[]] {
+  return listedLanguages("ui");
+}
+
+/** Культурный пакет языка (content/packs/<id>); null — у языка своего пакета нет. */
+export function culturePackOf(code: string): string | null {
+  return isLangCode(code) ? (DEFS[code].layers.culture.pack ?? null) : null;
+}
+
+// ── Матрица для docs/LANGUAGES.md (тест сверяет блок в документе с реестром) ─────────────────────────────────
+
+const MARK: Record<LayerStatus, string> = { on: "✅ on", beta: "🧪 beta", off: "— off" };
+
+export const LAYER_TITLES: Readonly<Record<Layer, string>> = {
+  ui: "Интерфейс",
+  spoken: "Рассказ",
+  questions: "Вопросы",
+  book: "Книга",
+  pdfFonts: "Шрифты PDF",
+  culture: "Культура",
+};
+
+/** Таблица «язык × слой» в Markdown — блок между маркерами в docs/LANGUAGES.md. */
+export function languageMatrixMarkdown(): string {
+  const head = `| Язык | ${LAYERS.map((l) => `${LAYER_TITLES[l]} \`${l}\``).join(" | ")} |`;
+  const sep = `| --- | ${LAYERS.map(() => "---").join(" | ")} |`;
+  const rows = LANG_CODES.map((c) => {
+    const d = DEFS[c];
+    const cells = LAYERS.map((l) => {
+      const x = d.layers[l];
+      return x.flag ? `${MARK[x.status]} · \`${x.flag}\`` : MARK[x.status];
+    });
+    return `| \`${c}\` ${d.native} | ${cells.join(" | ")} |`;
+  });
+  return [head, sep, ...rows].join("\n");
+}

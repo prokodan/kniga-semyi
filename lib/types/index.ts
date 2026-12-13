@@ -1,5 +1,6 @@
 // Контракты домена. Владелец — Z6. Меняется только вместе с миграцией в supabase/migrations.
 // Поля в snake_case, как в базе, чтобы строки Supabase типизировались без маппинга.
+import type { ListedLang } from "@/lib/i18n/languages";
 
 export type Uuid = string;
 export type IsoDate = string; // YYYY-MM-DD
@@ -24,11 +25,11 @@ export type BookStatus = "draft" | "building" | "ready" | "failed";
 export type SessionMode = "family" | "kiosk";
 export type DemoOrderStatus = "created" | "paid_demo" | "cancelled";
 
-// ── Языки (#230, docs/v2/LANGUAGES.md §1) ────────────────
-/** Язык текста главы / книги (ISO 639-1). */
-export type BookLang = "ru" | "ko" | "kk";
-/** Язык рассказа: koryo — корё мар (диалект, вместе с ru — как сейчас), kk — казахский. */
-export type SpokenLang = "ru" | "kk" | "koryo";
+// ── Языки (#230, docs/v2/LANGUAGES.md §1; реестр — lib/i18n/languages.ts, Д1c) ────────────────
+/** Язык текста главы / книги (ISO 639-1): слой book реестра языков, сейчас "ru" | "ko" | "kk". */
+export type BookLang = ListedLang<"book">;
+/** Язык рассказа: слой spoken реестра, сейчас "ru" | "kk" | "koryo" (koryo — корё мар, вместе с ru — как сейчас). */
+export type SpokenLang = ListedLang<"spoken">;
 /** Значения по умолчанию = сегодняшний продукт (как в миграции 20261127180000). */
 export const DEFAULT_BOOK_LANGS: readonly BookLang[] = ["ru", "ko"];
 export const DEFAULT_SPOKEN_LANGS: readonly SpokenLang[] = ["ru", "koryo"];
