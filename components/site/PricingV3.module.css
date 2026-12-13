@@ -1,0 +1,24 @@
+/* Д2б (флаг design_v3): появление блоков при прокрутке — только transform и opacity, только где браузер умеет view().
+   Без поддержки или при prefers-reduced-motion блоки просто видны. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .rise {
+      animation-name: rise;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(2rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

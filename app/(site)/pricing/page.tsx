@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import { OfferCard, type OfferView } from "@/components/site/OfferCard";
+import { loginOn } from "@/components/site/gate";
 import { siteOffers } from "@/components/site/offers";
+import { PricingV3 } from "@/components/site/PricingV3";
 import { pageMeta } from "@/components/site/seo";
+import { SiteShellV3 } from "@/components/site/SiteShellV3";
 import { buttonCls, MAIN } from "@/components/ui";
 import Link from "next/link";
+import { flag } from "@/lib/flags";
 import { OG_LOCALE } from "@/lib/i18n/meta";
 import { getT } from "@/lib/i18n/server";
 
@@ -36,6 +40,14 @@ function Group({ title, note, items }: { title: string; note?: string; items: Of
 
 export default async function PricingPage() {
   const [offers, { t }] = await Promise.all([siteOffers(), getT()]);
+  // Д2б (флаг design_v3): новый вид; без флага — разметка ниже, как была
+  if (flag("design_v3")) {
+    return (
+      <SiteShellV3 showLogin={loginOn()} current="/pricing">
+        <PricingV3 offers={offers} />
+      </SiteShellV3>
+    );
+  }
   return (
     <>
       <header className="flex flex-col gap-3">

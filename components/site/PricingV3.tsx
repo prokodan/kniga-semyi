@@ -1,0 +1,136 @@
+// Д2б (флаг design_v3): /pricing в дизайне v3 — docs/design/v3/source/Pricing.html. Названия, цены, допы, доплата и скидки —
+// только из siteOffers() (каталог и прайс lib/payments); зачёт и скидки показываем, только когда они действуют в оплате
+// (payments_v2). Это витрина: все кнопки выбора ведут на /start, как прежняя кнопка страницы.
+import Image from "next/image";
+import { ButtonLink, Card, SectionHeading } from "@/components/ui/v3";
+import { phrase } from "@/lib/i18n/phrases";
+import { getT } from "@/lib/i18n/server";
+import { DEFAULT_PLAN_ID, formatKzt } from "@/lib/payments/plans";
+import type { OfferView } from "./OfferCard";
+import type { SiteOffers } from "./offers";
+import styles from "./PricingV3.module.css";
+
+const SECTION = "mx-auto max-w-v3 px-4 pt-14 sm:px-8 md:pt-20";
+const GRID = "mt-6 grid grid-cols-[repeat(auto-fit,minmax(min(100%,16.25rem),1fr))] gap-4";
+const PRICE = "font-display font-semibold whitespace-nowrap";
+
+export async function PricingV3({ offers }: { offers: SiteOffers }) {
+  const { locale, t } = await getT();
+  const say = (s: string) => phrase(locale, s);
+  const price = (o: OfferView) => (o.priceKzt > 0 ? `${formatKzt(o.priceKzt)}${phrase(locale, o.per) ?? ""}` : t("offer.gift"));
+  // payments_v2: повышение тарифа и печать после цифры — доплатой; без него этого не обещаем
+  const credit = offers.printTopUp;
+  const discounts = offers.secondBookPct !== null || offers.communityPct !== null;
+  const faq = [
+    { q: t("pricing.v3.faq.free.q"), a: t("pricing.v3.faq.free.a") },
+    ...(credit ? [{ q: t("pricing.v3.faq.upgrade.q"), a: t("pricing.v3.faq.upgrade.a") }] : []),
+    { q: t("home.faq.4.q"), a: t("home.faq.4.a") },
+  ];
+
+  return (
+    <div className="pb-14 text-walnut md:pb-20">
+      <div className="bg-walnut-deep">
+        <div className="mx-auto max-w-v3 px-4 pt-10 pb-14 sm:px-8 md:pt-20 md:pb-24">
+          <SectionHeading level="h1" tone="dark" eyebrow={t("pricing.meta.title")} title={t("pricing.v3.title")} className="max-w-5xl!" />
+          <p className="mt-5 max-w-2xl text-lead text-on-dark">
+            {credit ? `${t("pricing.v3.lead")} ${t("pricing.v3.leadCredit")}` : t("pricing.v3.lead")}
+          </p>
+        </div>
+      </div>
+
+      {offers.digital.length > 0 && (
+        <section aria-label={t("pricing.digital")} className={SECTION}>
+          <SectionHeading title={t("pricing.digital")} lead={t("pricing.digitalNote")} />
+          <ul className={GRID}>
+            {offers.digital.map((o) => {
+              const main = o.id === DEFAULT_PLAN_ID;
+              const name = t("pricing.v3.chooseNamed", { name: say(o.title) });
+              return (
+                <Card as="li" key={o.id} tone={main ? "dark" : "light"} pad="lg" className={`flex flex-col gap-4 ${styles.rise}`} data-offer={o.id}>
+                  <h3 className="font-display text-3xl font-bold">{say(o.title)}</h3>
+                  <p data-testid="pricing-price" className={`text-5xl leading-none ${PRICE}`}>{price(o)}</p>
+                  <p className={`grow text-base ${main ? "text-on-dark" : "text-ink-soft"}`}>{say(o.note)}</p>
+                  <ButtonLink href="/start" variant={main ? "primary" : "secondary"} tone={main ? "dark" : "light"} aria-label={name} className="w-full">
+                    {main ? name : t("pricing.v3.choose")}
+                  </ButtonLink>
+                </Card>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+
+      {offers.print.length > 0 && (
+        <section aria-label={t("pricing.print")} className={`${SECTION} flex flex-wrap items-stretch gap-6 md:gap-12`}>
+          <div className={`relative min-h-90 min-w-0 flex-[1_1_21.25rem] overflow-hidden rounded-card-v3 bg-linen ${styles.rise}`}>
+            <Image src="/brand/book-copper.jpg" alt={t("pricing.print")} fill sizes="(max-width: 56rem) 100vw, 35rem" className="object-cover object-top" />
+          </div>
+          <div className="flex min-w-0 flex-[1_1_28.75rem] flex-col gap-4">
+            <SectionHeading title={t("pricing.print")} lead={t("pricing.printNote")} />
+            <ul className="flex flex-col gap-4">
+              {offers.print.map((o) => (
+                <li key={o.id} data-offer={o.id} className={`flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-line pt-4 ${styles.rise}`}>
+                  <div className="min-w-0 flex-[1_1_12rem]">
+                    <h3 className="font-display text-2xl font-bold">{say(o.title)}</h3>
+                    <p className="text-base text-ink-soft">{say(o.note)}</p>
+                  </div>
+                  <p data-testid="pricing-price" className={`text-4xl ${PRICE}`}>{price(o)}</p>
+                </li>
+              ))}
+            </ul>
+            {credit && (
+              <p data-testid="pricing-print-credit" className={`rounded-card-v3 bg-linen px-5 py-4 text-base ${styles.rise}`}>
+                {t("pricing.v3.printTopUp", { name: say(credit.fromTitle), price: formatKzt(credit.priceKzt) })}
+              </p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {(offers.extras.length > 0 || discounts) && (
+        <section aria-label={t("pricing.v3.extras")} className={SECTION}>
+          <SectionHeading title={t("pricing.v3.extras")} />
+          <ul className={GRID}>
+            {offers.extras.map((o) => (
+              <Card as="li" key={o.id} className={`flex flex-col gap-2 ${styles.rise}`} data-offer={o.id}>
+                <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <h3 className="font-display text-2xl font-bold">{say(o.title)}</h3>
+                  <p data-testid="pricing-price" className="font-semibold whitespace-nowrap">
+                    {price(o)}
+                  </p>
+                </div>
+                <p className="text-base text-ink-soft">{say(o.note)}</p>
+              </Card>
+            ))}
+            {discounts && (
+              <Card as="li" className={`flex flex-col gap-2 ${styles.rise}`} data-testid="pricing-discounts">
+                <h3 className="font-display text-2xl font-bold">{t("pricing.v3.discounts")}</h3>
+                {offers.secondBookPct !== null && <p className="text-base text-ink-soft">{t("pricing.secondBook", { pct: offers.secondBookPct })}</p>}
+                {offers.communityPct !== null && <p className="text-base text-ink-soft">{t("pricing.v3.community", { pct: offers.communityPct })}</p>}
+                <p className="text-sm text-muted">{t("pricing.v3.noStack")}</p>
+              </Card>
+            )}
+          </ul>
+        </section>
+      )}
+
+      <section aria-label={t("pricing.v3.faq")} className="mx-auto max-w-3xl px-4 pt-16 sm:px-8 md:pt-24">
+        <SectionHeading title={t("pricing.v3.faq")} />
+        <div className="mt-4 divide-y divide-line border-y border-line">
+          {faq.map((it) => (
+            <details key={it.q}>
+              <summary className="min-h-14 cursor-pointer py-4 text-body-v3 font-semibold">{it.q}</summary>
+              <p className="pb-4 text-base text-ink-soft">{it.a}</p>
+            </details>
+          ))}
+        </div>
+        <div className="mt-10 flex flex-col items-center gap-3 text-center">
+          <ButtonLink href="/start" size="lg" className="w-full sm:w-fit">
+            {t("home.cta")}
+          </ButtonLink>
+          <p className="text-sm text-muted">{t("pricing.noSignup")}</p>
+        </div>
+      </section>
+    </div>
+  );
+}

@@ -4,7 +4,7 @@ import "server-only";
 //   payments_v2 выключен → цены, которые сейчас берёт экран оплаты (PLANS, EXTRA_OPTIONS, SOON_EXTRAS из lib/payments/plans),
 //   чтобы сайт не обещал цену, которой в оплате нет.
 import { paymentsStore } from "@/lib/db/payments";
-import { findSku, sellable, SKUS, SECOND_BOOK_PCT } from "@/lib/payments/catalog";
+import { COMMUNITY_PCT, findSku, sellable, SKUS, SECOND_BOOK_PCT } from "@/lib/payments/catalog";
 import { LANG_EXTRA_KZT } from "@/lib/payments";
 import { EXTRA_OPTIONS, PLANS, SOON_EXTRAS } from "@/lib/payments/plans";
 import { loadPriceBook, paymentsV2, plansFrom, soonFrom } from "@/lib/payments/server";
@@ -17,6 +17,16 @@ export interface SiteOffers {
   soon: OfferView[];
   /** Скидка на вторую книгу, % — только когда она действует в оплате (payments_v2) */
   secondBookPct: number | null;
+  /** Скидка по коду центра или общины, % — тоже только при payments_v2 */
+  communityPct: number | null;
+  /** Зачёт в оплате (payments_v2): доплата за печатную «Стандарт», если цифровая «Стандарт» оплачена по полной цене */
+  printTopUp: { fromTitle: string; priceKzt: number } | null;
+}
+
+function printTopUp(digital: OfferView[], print: OfferView[]): SiteOffers["printTopUp"] {
+  const from = digital.find((o) => o.id === "digital-2");
+  const to = print.find((o) => o.id === "print-1");
+  return from && to && to.priceKzt > from.priceKzt ? { fromTitle: from.title, priceKzt: to.priceKzt - from.priceKzt } : null;
 }
 
 const view = (p: { id: string; title: string; note: string; priceKzt: number }, extra: Partial<OfferView> = {}): OfferView => ({
@@ -38,17 +48,23 @@ export async function siteOffers(): Promise<SiteOffers> {
       ],
       soon: SOON_EXTRAS.map((e) => view(e, { soon: true, ...(e.per ? { per: e.per } : {}) })),
       secondBookPct: null,
+      communityPct: null,
+      printTopUp: null,
     };
   }
   const book = await loadPriceBook(paymentsStore());
   const plans = plansFrom(book);
   const extras = SKUS.filter((s) => s.kind === "extra" && sellable(book, s.id)).map((s) => view({ id: s.id, title: s.title, note: s.note, priceKzt: book.amounts[s.id]! }));
+  const digital = plans.filter((p) => p.product === "digital").map((p) => view(p));
+  const print = plans.filter((p) => p.product === "print").map((p) => view(p));
   return {
-    digital: plans.filter((p) => p.product === "digital").map((p) => view(p)),
-    print: plans.filter((p) => p.product === "print").map((p) => view(p)),
+    digital,
+    print,
     extras,
     soon: soonFrom(book).map((e) => view(e, { soon: true, ...(e.per ? { per: e.per } : {}) })),
     secondBookPct: findSku("book.digital.standard") ? SECOND_BOOK_PCT : null,
+    communityPct: COMMUNITY_PCT,
+    printTopUp: printTopUp(digital, print),
   };
 }
 
