@@ -2,6 +2,8 @@
 // Общие части формы /start: ужатие фото, классы полей, выбор пола рассказчика. Форму собирает StartFormV2.
 import { useState } from "react";
 import { useT } from "@/lib/i18n/client";
+import { useEntryV3 } from "@/app/_ui/EntryV3";
+import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 
 const MAX_SIDE = 1280;
 
@@ -57,12 +59,17 @@ export function GenderChoice({
   onChange?: (v: "f" | "m") => void;
 }) {
   const { t } = useT();
+  const v3 = useEntryV3(); // Д2d (флаг design_v3): вид v3, выбор тот же
   const [inner, setInner] = useState<"f" | "m" | "">(initial ?? "");
   const value = outer ?? inner;
   const setValue = (v: "f" | "m") => (onChange ? onChange(v) : setInner(v));
   const opt = (v: "f" | "m", text: string) => (
     <label
-      className={`flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-button border px-4 py-3 text-lg ${value === v ? "border-ink bg-paper font-semibold text-ink" : "border-line bg-paper text-ink-soft"}`}
+      className={
+        v3
+          ? `flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-button border-v3 px-4 py-3 text-lg ${value === v ? "border-copper bg-paper font-semibold text-walnut" : "border-line bg-paper text-ink-soft"}`
+          : `flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-button border px-4 py-3 text-lg ${value === v ? "border-ink bg-paper font-semibold text-ink" : "border-line bg-paper text-ink-soft"}`
+      }
     >
       <input
         type="radio"
@@ -82,7 +89,7 @@ export function GenderChoice({
         {opt("f", t("start.gender.f"))}
         {opt("m", t("start.gender.m"))}
       </div>
-      <p className="text-sm text-muted">
+      <p className={v3 ? ENTRY_V3.hint : "text-sm text-muted"}>
         {t("start.gender.hint")}
       </p>
     </fieldset>

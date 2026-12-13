@@ -6,6 +6,9 @@ import { getT } from "@/lib/i18n/server";
 import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { EmailCodeForm } from "../_ui/EmailCodeForm";
 import { GoogleButton } from "../_ui/GoogleButton";
+import { flag } from "@/lib/flags";
+import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
+import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -17,6 +20,14 @@ export async function generateMetadata(): Promise<Metadata> {
 // Т14 (#1171): confirm — Google вошёл, почта не на Google: один раз код на почту (форма сразу на шаге кода)
 const GOOGLE_NOTE = new Set(["cancelled", "expired", "unverified", "failed", "unavailable", "rate_limited", "no_family", "confirm"] as const);
 type GoogleNote = typeof GOOGLE_NOTE extends Set<infer T> ? T : never;
+
+// Д2d (флаг design_v3): классы — прежние или v3 (app/_ui/entry-v3.ts); почта → код, Google, тексты и data-testid те же
+const LEGACY = {
+  note: "rounded-card border border-line bg-paper-deep p-4 text-ink",
+  or: "text-center text-sm text-muted",
+  hint: "text-sm text-muted",
+};
+const V3: typeof LEGACY = { note: ENTRY_V3.note, or: `text-center ${ENTRY_V3.hint}`, hint: ENTRY_V3.hint };
 
 // S1б (флаг accounts_v1): вход по коду на почту — одно поле «Почта» → шесть цифр. Вход = регистрация.
 // S1г: «Войти через Google» — только если заданы GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET (googleOn).
@@ -33,6 +44,45 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const raw = sp.google === "confirm" && !confirm ? "expired" : sp.google;
   const note: GoogleNote | null = raw ? (GOOGLE_NOTE.has(raw as GoogleNote) ? (raw as GoogleNote) : "failed") : null;
   const googleNote = note ? t(`google.note.${note}`) : null;
+  const v3 = flag("design_v3");
+  const c = v3 ? V3 : LEGACY;
+  const codeForm = confirm ? (
+    <EmailCodeForm purpose="login" next={safeNext(confirm.next)} initialEmail={confirm.email} startAtCode initialDevCode={confirm.devCode} />
+  ) : (
+    <EmailCodeForm purpose="login" next={next} />
+  );
+  const body = (
+    <>
+      {googleNote && (
+        <p role="status" className={c.note} data-testid="auth-google-note">
+          {googleNote}
+        </p>
+      )}
+      {ready ? (
+        <>
+          {v3 ? <div className={ENTRY_V3.block}>{codeForm}</div> : codeForm}
+          {google && (
+            <div className="flex flex-col gap-3" data-testid="auth-google-block">
+              <p className={c.or}>{t("google.or")}</p>
+              <GoogleButton next={next} label={t("google.signIn")} />
+            </div>
+          )}
+        </>
+      ) : (
+        <p className={c.note} data-testid="auth-unavailable">
+          {t("login.unavailable")}
+        </p>
+      )}
+      <p className={c.hint}>{t("login.linkNote")}</p>
+    </>
+  );
+  if (v3) {
+    return (
+      <EntryShellV3 eyebrow={t("brand")} title={t("login.title")} lead={t("login.lead")}>
+        {body}
+      </EntryShellV3>
+    );
+  }
   return (
     <main className="mx-auto flex max-w-md flex-col gap-6 px-5 py-10">
       <header className="flex flex-col gap-2">
@@ -43,31 +93,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <h1 className="font-serif text-3xl leading-tight">{t("login.title")}</h1>
         <p className="text-ink-soft">{t("login.lead")}</p>
       </header>
-      {googleNote && (
-        <p role="status" className="rounded-card border border-line bg-paper-deep p-4 text-ink" data-testid="auth-google-note">
-          {googleNote}
-        </p>
-      )}
-      {ready ? (
-        <>
-          {confirm ? (
-            <EmailCodeForm purpose="login" next={safeNext(confirm.next)} initialEmail={confirm.email} startAtCode initialDevCode={confirm.devCode} />
-          ) : (
-            <EmailCodeForm purpose="login" next={next} />
-          )}
-          {google && (
-            <div className="flex flex-col gap-3" data-testid="auth-google-block">
-              <p className="text-center text-sm text-muted">{t("google.or")}</p>
-              <GoogleButton next={next} label={t("google.signIn")} />
-            </div>
-          )}
-        </>
-      ) : (
-        <p className="rounded-card border border-line bg-paper-deep p-4 text-ink" data-testid="auth-unavailable">
-          {t("login.unavailable")}
-        </p>
-      )}
-      <p className="text-sm text-muted">{t("login.linkNote")}</p>
+      {body}
     </main>
   );
 }

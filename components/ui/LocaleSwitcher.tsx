@@ -10,7 +10,8 @@ import { LOCALE_NAMES, LOCALES } from "@/lib/i18n/locales";
 // Д1a (#1196): tone="dark" — для тёмной шапки v3 (SiteHeaderV3); по умолчанию — прежний вид, классы те же.
 const TONE = {
   light: { label: "text-ink-soft", select: "min-h-12 rounded-button border border-line bg-paper px-3 text-base text-ink" },
-  dark: { label: "text-on-dark", select: "min-h-12 rounded-button border border-ink-soft bg-walnut-deep px-3 text-base text-on-dark" },
+  // Д2d: appearance-none — иначе iPhone Safari рисует свой светлый фон, и светлый текст на нём не читается; стрелка — своя
+  dark: { label: "text-on-dark", select: "min-h-12 appearance-none rounded-button border border-ink-soft bg-walnut-deep pr-9 pl-4 text-base text-on-dark" },
 } as const;
 
 export function LocaleSwitcher({
@@ -51,6 +52,11 @@ export function LocaleSwitcher({
           </option>
         ))}
       </select>
+      {tone === "dark" && (
+        <span aria-hidden className="pointer-events-none -ml-8 w-4 text-on-dark">
+          ▾
+        </span>
+      )}
     </label>
   );
 }

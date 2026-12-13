@@ -20,15 +20,93 @@ import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { GoogleButton, GoogleLabel, googleButtonClass, startGoogle } from "@/app/(auth)/_ui/GoogleButton";
 import { useT } from "@/lib/i18n/client";
 import { phrase } from "@/lib/i18n/phrases";
+import { useEntryV3 } from "@/app/_ui/EntryV3";
+import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 
 const box = "flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink";
 const mark = "size-5 shrink-0 accent-seal";
 const block = "flex flex-col gap-4 rounded-card bg-paper-deep p-4";
 
-function Legend({ n, children }: { n: number; children: React.ReactNode }) {
+// Д2d (флаг design_v3): классы формы — прежние (LEGACY, без флага) или v3 (app/_ui/entry-v3.ts). Поля, шаги, порядок и
+// data-testid одни и те же — меняется только вид.
+const LEGACY = {
+  box,
+  mark,
+  block,
+  legend: "flex items-center gap-2 px-1 font-serif text-xl text-ink",
+  num: "inline-flex size-8 items-center justify-center rounded-full bg-seal font-sans text-base font-semibold text-paper",
+  field,
+  label,
+  hint: "text-sm text-muted",
+  hintBlock: "block text-sm text-muted",
+  small: "text-sm text-ink-soft",
+  photo: "size-20 rounded-card object-cover",
+  photoEmpty: "flex size-20 items-center justify-center rounded-card border border-dashed border-line text-3xl text-muted",
+  photoBtn: "flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-button border border-line bg-paper px-4 py-3 text-center",
+  warn: "text-sm text-warning",
+  summary: "rounded-card border border-line bg-paper px-4 py-3 text-ink",
+  later: "min-h-12 self-start px-2 py-3 text-ink-soft underline underline-offset-4",
+  error: "rounded-card border border-danger/40 bg-paper p-4 text-danger",
+  ruOnly: "px-1 text-sm text-muted",
+  submit: "min-h-12 rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60",
+  createdTitle: "font-serif text-xl text-ink",
+  or: "text-center text-sm text-muted",
+  inlineBtn: "underline underline-offset-4",
+};
+const V3: typeof LEGACY = {
+  box: ENTRY_V3.option,
+  mark: ENTRY_V3.mark,
+  block: "flex flex-col gap-4 rounded-card-v3 bg-linen p-5 sm:p-6",
+  legend: "flex items-center gap-3 px-1 font-display text-2xl font-bold text-walnut",
+  num: "inline-flex size-9 items-center justify-center rounded-full bg-seal font-sans text-base font-semibold text-paper", // номера — печатью (§1)
+  field: ENTRY_V3.field,
+  label: "flex flex-col gap-1.5 text-ink-soft",
+  hint: ENTRY_V3.hint,
+  hintBlock: `block ${ENTRY_V3.hint}`,
+  small: "text-body-v3 text-ink-soft",
+  photo: "size-20 rounded-card-v3 object-cover",
+  photoEmpty: "flex size-20 items-center justify-center rounded-card-v3 border border-dashed border-line bg-paper text-3xl text-muted",
+  photoBtn: `${ENTRY_V3.secondary} flex-1 cursor-pointer`,
+  warn: "text-body-v3 text-warning",
+  summary: "rounded-2xl border border-line bg-paper px-4 py-3 text-walnut",
+  later: ENTRY_V3.link + " self-start",
+  error: ENTRY_V3.error,
+  ruOnly: `px-1 ${ENTRY_V3.hint}`,
+  submit: ENTRY_V3.primary,
+  createdTitle: ENTRY_V3.h3,
+  or: `text-center ${ENTRY_V3.hint}`,
+  inlineBtn: "inline-flex min-h-12 items-center underline underline-offset-4",
+};
+type Cls = typeof LEGACY;
+
+/** Шаг формы: без флага — прежний fieldset; в v3 заголовок шага над карточкой (iPhone Safari рисует <legend> поверх верхнего
+ *  края fieldset, и float этого не отменяет), поля — в карточке на льне. Имя группы для экранного диктора то же. */
+function Step({ n, k, title, children }: { n: number; k: Cls; title: string; children: React.ReactNode }) {
+  const legend = (
+    <Legend n={n} k={k}>
+      {title}
+    </Legend>
+  );
+  if (k === LEGACY) {
+    return (
+      <fieldset className={k.block}>
+        {legend}
+        {children}
+      </fieldset>
+    );
+  }
   return (
-    <legend className="flex items-center gap-2 px-1 font-serif text-xl text-ink">
-      <span aria-hidden className="inline-flex size-8 items-center justify-center rounded-full bg-seal font-sans text-base font-semibold text-paper">
+    <fieldset className="flex min-w-0 flex-col gap-3">
+      {legend}
+      <div className={k.block}>{children}</div>
+    </fieldset>
+  );
+}
+
+function Legend({ n, k, children }: { n: number; k: Cls; children: React.ReactNode }) {
+  return (
+    <legend className={k.legend}>
+      <span aria-hidden className={k.num}>
         {n}
       </span>
       <span>
@@ -40,15 +118,15 @@ function Legend({ n, children }: { n: number; children: React.ReactNode }) {
 }
 
 /** Радиогруппа; один вариант — без выбора (скрытое поле, он виден в строке-итоге). */
-function Radios({ name, title, options, value, onChange }: { name: string; title: string; options: Choice[]; value: string; onChange: (v: string) => void }) {
+function Radios({ name, title, options, value, onChange, k }: { name: string; title: string; options: Choice[]; value: string; onChange: (v: string) => void; k: Cls }) {
   const { locale } = useT();
   if (options.length <= 1) return <input type="hidden" name={name} value={value} />;
   return (
     <div className="flex flex-col gap-2" role="radiogroup" aria-label={title}>
       <p className="text-ink-soft">{title}</p>
       {options.map((c) => (
-        <label key={c.id} className={box}>
-          <input type="radio" name={name} value={c.id} checked={value === c.id} onChange={() => onChange(c.id)} className={mark} />
+        <label key={c.id} className={k.box}>
+          <input type="radio" name={name} value={c.id} checked={value === c.id} onChange={() => onChange(c.id)} className={k.mark} />
           <span>{phrase(locale, c.label)}</span>
         </label>
       ))}
@@ -99,6 +177,7 @@ export function StartFormV2({
 }) {
   const router = useRouter();
   const { locale, t } = useT();
+  const k = useEntryV3() ? V3 : LEGACY;
   // Ф1: вошли — поле почты и код не показываем (account = false для формы), книга привяжется к аккаунту на сервере
   const account = accountProp && !signedIn;
   const [busy, setBusy] = useState(false);
@@ -276,8 +355,8 @@ export function StartFormV2({
 
   if (created) {
     return (
-      <section className={block} data-testid="start-owner-code">
-        <p className="font-serif text-xl text-ink">{t("start.created.title")}</p>
+      <section className={k.block} data-testid="start-owner-code">
+        <p className={k.createdTitle}>{t("start.created.title")}</p>
         <p className="text-ink-soft">{t("start.created.text")}</p>
         <EmailCodeForm
           purpose="claim"
@@ -289,7 +368,7 @@ export function StartFormV2({
         />
         {google && (
           <div className="flex flex-col gap-3">
-            <p className="text-center text-sm text-muted">{t("google.or")}</p>
+            <p className={k.or}>{t("google.or")}</p>
             <GoogleButton purpose="claim" token={created.token} next={`${created.url}?new=1`} label={t("google.confirm")} testId="start-owner-google" />
           </div>
         )}
@@ -303,9 +382,8 @@ export function StartFormV2({
       {payer && <input type="hidden" name="payer" value={payer} />}
       {org && <input type="hidden" name="org" value={org} />}
 
-      <fieldset className={block}>
-        <Legend n={n.who}>{t("start.block.who")}</Legend>
-        <label className={label}>
+      <Step n={n.who} k={k} title={t("start.block.who")}>
+        <label className={k.label}>
           {t("start.name")}
           <input
             name="storytellerName"
@@ -313,95 +391,93 @@ export function StartFormV2({
             onChange={(e) => setWho(e.target.value)}
             required
             maxLength={120}
-            className={field}
+            className={k.field}
             placeholder={t("start.name.ph")}
             autoComplete="off"
           />
         </label>
         <GenderChoice value={gender} onChange={setGender} />
         <div className="flex flex-col gap-4">
-          <label className={label}>
+          <label className={k.label}>
             {t("start.birthYear")}
-            <input {...bind("birthYear")} inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} className={field} placeholder={t("start.birthYear.ph")} />
+            <input {...bind("birthYear")} inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} className={k.field} placeholder={t("start.birthYear.ph")} />
           </label>
-          <label className={label}>
+          <label className={k.label}>
             {t("start.birthPlace")}
-            <input {...bind("birthPlace")} maxLength={160} className={field} placeholder={t("start.birthPlace.ph")} />
+            <input {...bind("birthPlace")} maxLength={160} className={k.field} placeholder={t("start.birthPlace.ph")} />
           </label>
         </div>
         {regionField && (
-          <label className={label}>
+          <label className={k.label}>
             {t("start.country.label")}
-            <select name="region" value={region} onChange={(e) => setRegion(e.target.value)} className={`${field} min-h-12`} data-testid="start-region">
+            <select name="region" value={region} onChange={(e) => setRegion(e.target.value)} className={`${k.field} min-h-12`} data-testid="start-region">
               {REGION_OPTIONS.map((o) => (
                 <option key={o.id} value={o.id}>
                   {phrase(locale, o.label)}
                 </option>
               ))}
             </select>
-            <span className="text-sm text-muted">{t("start.region.hint")}</span>
+            <span className={k.hint}>{t("start.region.hint")}</span>
           </label>
         )}
         {showKo && (
-          <label className={label}>
-            {t("start.nameKo")} <span className="text-sm text-muted">{t("start.nameKo.optional")}</span>
-            <input {...bind("storytellerNameKo")} maxLength={120} className={field} placeholder={t("start.nameKo.ph")} lang="ko" />
+          <label className={k.label}>
+            {t("start.nameKo")} <span className={k.hint}>{t("start.nameKo.optional")}</span>
+            <input {...bind("storytellerNameKo")} maxLength={120} className={k.field} placeholder={t("start.nameKo.ph")} lang="ko" />
           </label>
         )}
         <div className="flex items-center gap-4">
           {photo ? (
             // eslint-disable-next-line @next/next/no-img-element -- локальное превью blob:, next/image не нужен
-            <img src={photo.preview} alt={t("start.photo.alt")} className="size-20 rounded-card object-cover" />
+            <img src={photo.preview} alt={t("start.photo.alt")} className={k.photo} />
           ) : (
-            <div aria-hidden className="flex size-20 items-center justify-center rounded-card border border-dashed border-line text-3xl text-muted">
+            <div aria-hidden className={k.photoEmpty}>
               ☺
             </div>
           )}
-          <label className="flex min-h-12 flex-1 cursor-pointer items-center justify-center rounded-button border border-line bg-paper px-4 py-3 text-center">
+          <label className={k.photoBtn}>
             {photo ? t("start.photo.other") : t("start.photo.add")}
             <input name="photoFile" type="file" accept="image/*" className="hidden" onChange={(e) => void onPhoto(e)} />
           </label>
         </div>
-        {photoNote && <p className="text-sm text-warning">{photoNote}</p>}
-      </fieldset>
+        {photoNote && <p className={k.warn}>{photoNote}</p>}
+      </Step>
 
-      <fieldset className={block}>
-        <Legend n={n.langs}>{t("start.block.langs")}</Legend>
+      <Step n={n.langs} k={k} title={t("start.block.langs")}>
         <div className="flex flex-col gap-2" role="group" aria-label={t("start.family")}>
           <p className="text-ink-soft">
-            {t("start.family")} <span className="text-sm text-muted">{t("start.family.hint")}</span>
+            {t("start.family")} <span className={k.hint}>{t("start.family.hint")}</span>
           </p>
           {packChoices().map((c) => (
-            <label key={c.id} className={box}>
-              <input type="checkbox" name="packs" value={c.id} checked={packs.includes(c.id)} onChange={() => toggle(c.id)} className={mark} />
+            <label key={c.id} className={k.box}>
+              <input type="checkbox" name="packs" value={c.id} checked={packs.includes(c.id)} onChange={() => toggle(c.id)} className={k.mark} />
               <span>{phrase(locale, c.label)}</span>
             </label>
           ))}
-          <label className={box}>
-            <input type="checkbox" name="packs" value="general" checked={general} onChange={toggleGeneral} className={mark} />
+          <label className={k.box}>
+            <input type="checkbox" name="packs" value="general" checked={general} onChange={toggleGeneral} className={k.mark} />
             <span>
               {phrase(locale, GENERAL_CHOICE.label)}
-              <span className="block text-sm text-muted">{phrase(locale, GENERAL_CHOICE.hint)}</span>
+              <span className={k.hintBlock}>{phrase(locale, GENERAL_CHOICE.hint)}</span>
             </span>
           </label>
         </div>
 
-        <p className="rounded-card border border-line bg-paper px-4 py-3 text-ink" aria-live="polite" data-testid="start-summary">
+        <p className={k.summary} aria-live="polite" data-testid="start-summary">
           {(({ spoken: s, book: b }) => t("start.summary", { spoken: phrase(locale, s), book: phrase(locale, b) }))(startSummaryParts(spokenValue, bookValue))}
         </p>
 
-        <Radios name="spoken" title={t("start.spoken.title")} options={spokenOpts} value={spokenValue} onChange={setSpoken} />
-        <Radios name="book" title={t("start.book.title")} options={bookOpts} value={bookValue} onChange={setBook} />
+        <Radios name="spoken" title={t("start.spoken.title")} options={spokenOpts} value={spokenValue} onChange={setSpoken} k={k} />
+        <Radios name="book" title={t("start.book.title")} options={bookOpts} value={bookValue} onChange={setBook} k={k} />
         {choices.langChangeOn && (
-          <p className="text-sm text-ink-soft">
+          <p className={k.small}>
             <strong>{t("start.important")}</strong> {phrase(locale, LANG_LOCK_WARNING)}
           </p>
         )}
-      </fieldset>
+      </Step>
 
-      <fieldset className={block}>
-        <Legend n={n.book}>{t("start.block.book")}</Legend>
-        <label className={label}>
+      <Step n={n.book} k={k} title={t("start.block.book")}>
+        <label className={k.label}>
           {t("start.title.label")}
           <input
             name="name"
@@ -411,19 +487,19 @@ export function StartFormV2({
               setTitle(e.target.value);
             }}
             maxLength={120}
-            className={field}
+            className={k.field}
             placeholder={suggestion || t("start.title.ph")}
             autoComplete="off"
           />
-          {!titleTouched && suggestion && <span className="text-sm text-muted">{t("start.title.suggested")}</span>}
+          {!titleTouched && suggestion && <span className={k.hint}>{t("start.title.suggested")}</span>}
         </label>
-        <label className={label}>
-          {t("start.gift")} <span className="text-sm text-muted">{t("start.optional")}</span>
-          <input {...bind("giftDate")} type="date" className={`${field} min-h-12`} />
+        <label className={k.label}>
+          {t("start.gift")} <span className={k.hint}>{t("start.optional")}</span>
+          <input {...bind("giftDate")} type="date" className={`${k.field} min-h-12`} />
         </label>
         {account && !later && (
           <div className="flex flex-col gap-2">
-            <label className={label}>
+            <label className={k.label}>
               {t("start.email")}
               <input
                 type="email"
@@ -432,13 +508,13 @@ export function StartFormV2({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 maxLength={254}
-                className={field}
+                className={k.field}
                 placeholder="name@mail.ru"
                 data-testid="start-email"
               />
-              <span className="text-sm text-muted">{t("start.email.hint")}</span>
+              <span className={k.hint}>{t("start.email.hint")}</span>
             </label>
-            <button type="button" onClick={() => setLater(true)} className="min-h-12 self-start px-2 py-3 text-ink-soft underline underline-offset-4" data-testid="start-email-later">
+            <button type="button" onClick={() => setLater(true)} className={k.later} data-testid="start-email-later">
               {t("start.email.later")}
             </button>
             {google && (
@@ -458,32 +534,32 @@ export function StartFormV2({
           </div>
         )}
         {signedIn && (
-          <p className="text-sm text-ink-soft" data-testid="start-signed-in">
+          <p className={k.small} data-testid="start-signed-in">
             {t("start.signedIn")}
           </p>
         )}
         {account && later && (
-          <p className="text-sm text-ink-soft" data-testid="start-email-skipped">
+          <p className={k.small} data-testid="start-email-skipped">
             {t("start.email.skipped")}{" "}
-            <button type="button" onClick={() => setLater(false)} className="underline underline-offset-4">
+            <button type="button" onClick={() => setLater(false)} className={k.inlineBtn}>
               {t("start.email.now")}
             </button>
           </p>
         )}
-      </fieldset>
+      </Step>
 
-      {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
+      {error && <p className={k.error}>{error}</p>}
 
       {/* #577: галочка согласия; без неё «Создать книгу» недоступна */}
       <ConsentCheck checked={agreed} onChange={setAgreed} from={from} gender={gender} />
       {/* I1: текст согласия — юридический, пока только по-русски; на другом языке — пометка об этом */}
-      {locale !== "ru" && t("start.consent.ruOnly") && <p className="px-1 text-sm text-muted">{t("start.consent.ruOnly")}</p>}
+      {locale !== "ru" && t("start.consent.ruOnly") && <p className={k.ruOnly}>{t("start.consent.ruOnly")}</p>}
 
       <button
         type="submit"
         disabled={busy || !agreed}
         aria-describedby={!agreed ? "consent-hint" : undefined}
-        className="min-h-12 rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60"
+        className={k.submit}
       >
         {busy ? t("start.submitting") : t("start.submit")}
       </button>

@@ -4,9 +4,12 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
+import { useEntryV3 } from "@/app/_ui/EntryV3";
+import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 
 export function ContinueLogin() {
   const { t } = useT();
+  const v3 = useEntryV3(); // Д2d (флаг design_v3): вид v3, действие то же
   const [state, setState] = useState<"wait" | "fail">("wait");
   const [message, setMessage] = useState<string | null>(null);
   const done = useRef(false);
@@ -35,7 +38,7 @@ export function ContinueLogin() {
   return (
     <div className="flex flex-col gap-4" data-testid="login-continue-fail">
       <p className="text-ink">{message ?? t("login.continue.expired")}</p>
-      <Link href="/login" className="inline-flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-3 font-semibold text-paper">
+      <Link href="/login" className={v3 ? ENTRY_V3.primary : "inline-flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-3 font-semibold text-paper"}>
         {t("login.signIn")}
       </Link>
     </div>

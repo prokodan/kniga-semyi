@@ -5,12 +5,36 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
+import { useEntryV3 } from "@/app/_ui/EntryV3";
+import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 
 type Purpose = "login" | "claim" | "reauth";
 
 const field = "min-h-12 w-full rounded-button border border-line bg-paper px-4 py-3 text-elder text-ink";
 const primary = "min-h-12 w-full rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60";
 const link = "min-h-12 px-2 py-3 text-ink-soft underline underline-offset-4";
+
+// Д2d (флаг design_v3): на экранах входа v3 (внутри EntryShellV3) — классы v3; шаги и кнопки те же
+const LEGACY = {
+  field,
+  primary,
+  link,
+  label: "flex flex-col gap-2 text-ink",
+  note: "rounded-card border border-line bg-paper-deep p-4 text-ink",
+  error: "rounded-card border border-danger/40 bg-paper p-4 text-danger",
+  sent: "text-ink-soft",
+  dev: "rounded-card border border-gold bg-paper-deep p-4 text-ink",
+};
+const V3: typeof LEGACY = {
+  field: "min-h-12 w-full rounded-2xl border border-line bg-paper px-4 py-3 text-elder text-walnut placeholder:text-muted focus:border-copper focus:outline-none",
+  primary: ENTRY_V3.primary,
+  link: ENTRY_V3.link,
+  label: ENTRY_V3.label,
+  note: ENTRY_V3.note,
+  error: ENTRY_V3.error,
+  sent: ENTRY_V3.soft,
+  dev: ENTRY_V3.noteGold,
+};
 
 export function EmailCodeForm({
   purpose,
@@ -39,6 +63,7 @@ export function EmailCodeForm({
 }) {
   const router = useRouter();
   const { t } = useT();
+  const k = useEntryV3() ? V3 : LEGACY;
   const [stage, setStage] = useState<"email" | "code" | "done">(startAtCode && initialEmail ? "code" : "email");
   const [email, setEmail] = useState(initialEmail);
   const [code, setCode] = useState("");
@@ -127,8 +152,8 @@ export function EmailCodeForm({
   if (stage === "done") {
     return (
       <div className="flex flex-col gap-4" data-testid="auth-done">
-        {note && <p className="rounded-card border border-line bg-paper-deep p-4 text-ink">{note}</p>}
-        <button type="button" className={primary} onClick={() => router.push(next)}>
+        {note && <p className={k.note}>{note}</p>}
+        <button type="button" className={k.primary} onClick={() => router.push(next)}>
           {t("code.next")}
         </button>
       </div>
@@ -144,7 +169,7 @@ export function EmailCodeForm({
           void send();
         }}
       >
-        <label className="flex flex-col gap-2 text-ink">
+        <label className={k.label}>
           {t("code.email")}
           <input
             type="email"
@@ -154,17 +179,17 @@ export function EmailCodeForm({
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className={field}
+            className={k.field}
             placeholder="name@mail.ru"
             data-testid="auth-email"
           />
         </label>
-        {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
-        <button type="submit" disabled={busy || !email.trim()} className={primary} data-testid="auth-send">
+        {error && <p className={k.error}>{error}</p>}
+        <button type="submit" disabled={busy || !email.trim()} className={k.primary} data-testid="auth-send">
           {busy ? t("code.sending") : t("code.send")}
         </button>
         {skip && (
-          <a href={skip.href} className={link}>
+          <a href={skip.href} className={k.link}>
             {skip.label}
           </a>
         )}
@@ -174,15 +199,15 @@ export function EmailCodeForm({
 
   return (
     <form className="flex flex-col gap-4" onSubmit={(e) => void verify(e)}>
-      <p className="text-ink-soft">
+      <p className={k.sent}>
         {t("code.sent")}
       </p>
       {devCode && (
-        <p className="rounded-card border border-gold bg-paper-deep p-4 text-ink" data-testid="dev-code">
+        <p className={k.dev} data-testid="dev-code">
           {t("code.dev")} <strong className="tracking-widest">{devCode}</strong>
         </p>
       )}
-      <label className="flex flex-col gap-2 text-ink">
+      <label className={k.label}>
         {t("code.label")}
         <input
           name="code"
@@ -193,22 +218,22 @@ export function EmailCodeForm({
           maxLength={7}
           value={code}
           onChange={(e) => setCode(e.target.value)}
-          className={`${field} text-center text-2xl tracking-[0.4em]`}
+          className={`${k.field} text-center text-2xl tracking-[0.4em]`}
           placeholder="••••••"
           data-testid="auth-code"
         />
       </label>
-      {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
-      <button type="submit" disabled={busy || code.replace(/\D/g, "").length !== 6} className={primary} data-testid="auth-verify">
+      {error && <p className={k.error}>{error}</p>}
+      <button type="submit" disabled={busy || code.replace(/\D/g, "").length !== 6} className={k.primary} data-testid="auth-verify">
         {busy ? t("code.checking") : purpose === "reauth" ? t("code.confirm") : t("login.signIn")}
       </button>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <button type="button" className={link} disabled={busy || wait > 0} onClick={() => void send()}>
+        <button type="button" className={k.link} disabled={busy || wait > 0} onClick={() => void send()}>
           {wait > 0 ? t("code.resendIn", { s: wait }) : t("code.resend")}
         </button>
         <button
           type="button"
-          className={link}
+          className={k.link}
           onClick={() => {
             setStage("email");
             setError(null);
@@ -219,7 +244,7 @@ export function EmailCodeForm({
         </button>
       </div>
       {skip && (
-        <a href={skip.href} className={link}>
+        <a href={skip.href} className={k.link}>
           {skip.label}
         </a>
       )}
