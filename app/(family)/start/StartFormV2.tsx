@@ -56,9 +56,9 @@ const LEGACY = {
 const V3: typeof LEGACY = {
   box: ENTRY_V3.option,
   mark: ENTRY_V3.mark,
-  // без рамки: <legend> рисуется поверх рамки fieldset и разрывал бы её
   block: "flex flex-col gap-4 rounded-card-v3 bg-linen p-5 sm:p-6",
-  legend: "flex items-center gap-3 px-1 font-display text-2xl font-bold text-walnut",
+  // float-left: <legend> не «висит» на верхнем крае fieldset, а стоит внутри карточки (имя группы для экранного диктора — то же)
+  legend: "float-left flex w-full items-center gap-3 px-1 font-display text-2xl font-bold text-walnut",
   num: "inline-flex size-9 items-center justify-center rounded-full bg-seal font-sans text-base font-semibold text-paper", // номера — печатью (§1)
   field: ENTRY_V3.field,
   label: "flex flex-col gap-1.5 text-ink-soft",
