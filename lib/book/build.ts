@@ -504,6 +504,8 @@ export async function composeInput(
       ...(literary ? { literary } : {}),
       // Ф2 (флаг accounts_v1): выноска истории по правилу вёрстки (lib/book/layout.ts)
       ...(flagFor("accounts_v1", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? { pullQuotes: true } : {}),
+      // Д4b (флаг design_v3): PDF в стиле v3; выключен — поля нет, книга и хэш состава как раньше
+      ...(flagFor("design_v3", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? { design: "v3" as const } : {}),
     };
   return { input, assembled };
 }
