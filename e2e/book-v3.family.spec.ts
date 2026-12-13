@@ -19,8 +19,8 @@ const WIDTHS = [
 const COPPER = "rgb(156, 85, 48)";
 const WALNUT_DEEP = "rgb(33, 27, 24)";
 const DIR = "e2e-screens/book-v3";
-/** Агенту без доступа к артефактам CI — снимки iPhone base64 в лог (только ветки z3/book*), как в chapter-section. */
-const LOG = /^z3\/book/.test(process.env.GITHUB_HEAD_REF ?? "");
+/** ВРЕМЕННО (Д3b): снимки iPhone base64 в лог CI — агенту без доступа к артефактам; убрать перед слиянием. */
+const LOG = Boolean(process.env.CI);
 
 function keys() {
   const pixel = test.info().project.name === "pixel";
@@ -157,7 +157,8 @@ test.describe("Д3b: книга и глава v3", () => {
         await shot(page, "section-kk");
       });
 
-      await test.step(`${size.width}: рассказ — разворот RU | KZ, правка имён и дат на месте`, async () => {
+      // у рассказа семьи нет казахского текста (story_texts) — разворот одной страницей; вкладки RU | KZ проверяет chapter-kk
+      await test.step(`${size.width}: рассказ — разворот, правка имён и дат на месте`, async () => {
         await page.goto(`/chapter/${S.mama}?token=${TOKEN}`);
         await looksV3(page, '[data-testid="chapter-page-ru"] h2'); // у рассказа нет h1 (как было) — заголовок страницы разворота
         await expect(page.getByTestId("back-to-section")).toHaveText("← Глава «Корни»");
@@ -165,7 +166,6 @@ test.describe("Д3b: книга и глава v3", () => {
         await expect(ruPage).toBeVisible();
         expect(await ruPage.locator("p").last().evaluate((p) => parseFloat(getComputedStyle(p).fontSize))).toBeGreaterThanOrEqual(20);
         await expect(page.getByRole("link", { name: "✎ Исправить имена и даты" })).toBeVisible();
-        if (size.width < 768) await expect(page.getByRole("tab", { name: "Қазақша" })).toBeVisible();
         await shot(page, "story");
       });
 
