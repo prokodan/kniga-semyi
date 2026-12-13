@@ -320,8 +320,6 @@
     "testid:feedback-open",
     "testid:tile-book",
     "testid:tile-decisions",
-    "testid:tile-extras",
-    "testid:tile-invite",
     "testid:tile-names",
     "testid:tile-tales",
     "testid:tile-tree"
@@ -333,8 +331,6 @@
     "testid:feedback-open",
     "testid:tile-book",
     "testid:tile-decisions",
-    "testid:tile-extras",
-    "testid:tile-invite",
     "testid:tile-names",
     "testid:tile-tales",
     "testid:tile-tree"

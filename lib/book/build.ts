@@ -15,6 +15,7 @@ import { loadChapterRows } from "./chapters-db";
 import { familySpeller, spellChapterRow, spellStory, spellStoryText } from "@/lib/spelling";
 import { bookLevel, chaptersSignature, chaptersUpdated, type BookLevel } from "./level";
 import { storedBehestOf } from "./level/behest";
+import { familyWords, type FamilyWord } from "./level/words";
 import { loadProfile } from "./level/profile-db";
 import { recipeCards, type RecipeCard } from "./level/recipe";
 import { loadDecisions } from "@/lib/decisions/store";
@@ -242,6 +243,24 @@ async function loadEntities(familyId: string): Promise<Pick<FamilyEntity, "kind"
   const repo = bookRepoOrNull();
   if (!repo) return [];
   return repo.bookEntities(familyId);
+}
+
+/**
+ * Д3b (флаг design_v3): «Слова нашей семьи» одной главы — для страницы раздела v3 (подчёркнутое слово → пояснение). Те же
+ * правила, что у вставки книги (lib/book/level/words.ts): только слова, которые реально звучат в этих текстах, значения — из
+ * словаря семьи и глоссария её культурных пакетов, ИИ ничего не придумывает. Нет базы, нет слов или сбой — пусто (глава без
+ * подчёркиваний, как раньше).
+ */
+export async function chapterFamilyWords(family: Pick<Family, "id" | "culture_packs">, texts: readonly string[]): Promise<FamilyWord[]> {
+  if (!texts.some((t) => t.trim())) return [];
+  try {
+    const entities = await loadEntities(family.id);
+    const packs = family.culture_packs?.length ? family.culture_packs : [...DEFAULT_CULTURE_PACKS];
+    return familyWords({ texts, packs, entities }).words;
+  } catch (e) {
+    console.warn(`[book] ${family.id.slice(0, 8)}: слова семьи главы — ${e instanceof Error ? e.message : e}`);
+    return [];
+  }
 }
 
 export interface BookLevelView extends BookLevel {

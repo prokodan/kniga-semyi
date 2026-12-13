@@ -7,6 +7,8 @@ import Link from "next/link";
 import { after } from "next/server";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { BookHub } from "@/components/book/BookHub";
+import { BookHubV3 } from "@/components/book/v3/BookHubV3";
+import { BOOK_V3 } from "@/components/book/v3/classes";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { requestOrigin } from "@/lib/book/chapter";
@@ -32,12 +34,48 @@ import { StorytellerPhoto } from "./StorytellerPhoto";
 // D2: главное действие хаба — primary (печать + тень), ≥ 56 px
 const cta = `button ${buttonCls("primary", "lg", `w-full ${MAIN}`)}`;
 
+// Д3b (флаг design_v3): классы шапки и низа хаба — прежние (без флага, строки те же, что были) или v3 (components/book/v3/classes.ts).
+// Содержимое, ссылки, порядок и data-testid одни и те же; меняется только вид.
+const LEGACY = {
+  cta,
+  readerNote: cardCls("deep", "md", "text-ink"),
+  created: `flex scroll-mt-4 flex-col gap-3 ${cardCls("paper", "md", "", "border-jade/40")}`,
+  createdTitle: "font-serif text-2xl",
+  soft: "text-ink-soft",
+  name: "font-serif text-2xl",
+  nameKo: "text-ink-soft",
+  meta: "text-sm text-muted",
+  count: "mt-3 text-sm text-muted",
+  skipped: buttonCls("secondary", "md", "w-full"),
+  gift: `press flex min-h-14 items-center justify-between gap-3 ${cardCls("paper", "md", "", "border-jade/40")}`,
+  second: `press flex min-h-14 items-center justify-between gap-3 ${cardCls("paper", "md", "", "border-gold")}`,
+  cardNote: "text-sm text-ink-soft",
+  invite: "flex scroll-mt-4 flex-col gap-3 border-t border-line pt-5",
+};
+const V3: typeof LEGACY = {
+  cta: BOOK_V3.primary,
+  readerNote: BOOK_V3.inset,
+  created: "flex scroll-mt-4 flex-col gap-3 rounded-card-v3 border border-jade/50 bg-paper p-6 text-walnut",
+  createdTitle: BOOK_V3.h2,
+  soft: BOOK_V3.soft,
+  name: BOOK_V3.h2,
+  nameKo: BOOK_V3.second,
+  meta: BOOK_V3.hint,
+  count: `mt-3 ${BOOK_V3.hint}`,
+  skipped: BOOK_V3.secondary,
+  gift: `${BOOK_V3.linkCard} border-jade/50`,
+  second: `${BOOK_V3.linkCard} border-gold`,
+  cardNote: BOOK_V3.soft,
+  invite: "flex scroll-mt-4 flex-col gap-3 border-t border-line pt-6",
+};
+
 export async function BookHubPage({
   token,
   family: fv,
   isNew,
   welcome = false,
   readOnly = false,
+  v3 = false,
 }: {
   token: string;
   family: FamilyView;
@@ -46,7 +84,10 @@ export async function BookHubPage({
   welcome?: boolean;
   /** Т10 (#1099, флаг accounts_v1): «читатель» — видит и слушает книгу; записи, правок, покупок и приглашений нет. */
   readOnly?: boolean;
+  /** Д3b (флаг design_v3): вид v3 — components/book/v3/BookHubV3.tsx и классы V3 */
+  v3?: boolean;
 }) {
+  const c = v3 ? V3 : LEGACY;
   const { family, storyteller } = fv;
   const ctx = { familyId: family.id, labs: family.labs, source: family.source };
   const caps = capabilitiesFor("family");
@@ -74,14 +115,14 @@ export async function BookHubPage({
   const top = (
     <>
       {readOnly && (
-        <p className={cardCls("deep", "md", "text-ink")} data-testid="reader-note">
+        <p className={c.readerNote} data-testid="reader-note">
           {t("book.reader")}
         </p>
       )}
       {isNew && !readOnly && (
-        <section id="invite" className={`flex scroll-mt-4 flex-col gap-3 ${cardCls("paper", "md", "", "border-jade/40")}`}>
-          <h2 className="font-serif text-2xl">{t("book.created")}</h2>
-          <p className="text-ink-soft">{t("book.created.text")}</p>
+        <section id="invite" className={c.created}>
+          <h2 className={c.createdTitle}>{t("book.created")}</h2>
+          <p className={c.soft}>{t("book.created.text")}</p>
           <ShareLink token={token} title={family.name} />
         </section>
       )}
@@ -89,29 +130,29 @@ export async function BookHubPage({
         <section className="flex items-center gap-4">
           <StorytellerPhoto token={token} name={st.name} photo={photo} editable={!readOnly} />
           <div className="flex flex-col">
-            <p className="font-serif text-2xl">{st.name}</p>
+            <p className={c.name}>{st.name}</p>
             {view.ko && st.nameKo && (
-              <p className="text-ink-soft" lang="ko">
+              <p className={c.nameKo} lang="ko">
                 {st.nameKo}
               </p>
             )}
-            <p className="text-sm text-muted">{[st.years, st.birthPlace].filter(Boolean).join(" · ")}</p>
+            <p className={c.meta}>{[st.years, st.birthPlace].filter(Boolean).join(" · ")}</p>
           </div>
         </section>
       ) : null}
       <section>
         <BlockProgress covered={progress.covered} />
-        <p className="mt-3 text-sm text-muted">
+        <p className={c.count}>
           {progress.bookCount ? t("book.readyCount", { n: progress.bookCount }) : t("book.storiesCount", { n: progress.stories })}
           {family.gift_date ? t("book.giftBy", { date: new Date(family.gift_date).toLocaleDateString(locale === "ru" ? "ru-RU" : locale, { day: "numeric", month: "long" }) }) : ""}
         </p>
       </section>
       {readOnly ? null : storyteller && welcome ? (
-        <WelcomeLink href={`/record/${token}`} data-testid="continue-record" className={cta}>
+        <WelcomeLink href={`/record/${token}`} data-testid="continue-record" className={c.cta}>
           {t("book.recordFirst")}
         </WelcomeLink>
       ) : storyteller ? (
-        <Link href={`/record/${token}`} data-testid="continue-record" className={cta}>
+        <Link href={`/record/${token}`} data-testid="continue-record" className={c.cta}>
           {/* 1B: после вехи — «Дополнить рассказ» (экран выбора главы из 1A) */}
           {view.loop?.complete ? t("book.addStory") : progress.stories > 0 ? t("record.continue") : t("book.recordFirst")}
         </Link>
@@ -119,7 +160,7 @@ export async function BookHubPage({
       {/* #894: пропущенное можно записать в любой момент — по главе или по вопросу */}
       {/* 1B: после вехи, если есть пропущенные главы, — «Записать пропущенную главу» (тот же список ?skipped=1) */}
       {!readOnly && storyteller && view.loop && view.loop.skippedQuestions.length > 0 ? (
-        <Link href={`/record/${token}?skipped=1`} data-testid="answer-skipped" className={buttonCls("secondary", "md", "w-full")}>
+        <Link href={`/record/${token}?skipped=1`} data-testid="answer-skipped" className={c.skipped}>
           {skippedButtonText(view.loop)}
         </Link>
       ) : null}
@@ -129,10 +170,10 @@ export async function BookHubPage({
   const bottom = (
     <>
       {gift ? (
-        <Link href={`/extras/${token}/little-story`} className={`press flex min-h-14 items-center justify-between gap-3 ${cardCls("paper", "md", "", "border-jade/40")}`}>
+        <Link href={`/extras/${token}/little-story`} className={c.gift}>
           <span className="flex flex-col">
             <span className="font-semibold">{t("book.gift.title")}</span>
-            <span className="text-sm text-ink-soft">{gift.complete ? t("book.gift.ready") : t("book.gift.later", { left: completionLeftText(gift) })}</span>
+            <span className={c.cardNote}>{gift.complete ? t("book.gift.ready") : t("book.gift.later", { left: completionLeftText(gift) })}</span>
           </span>
           <span className="text-seal">{gift.complete ? t("book.gift.open") : "→"}</span>
         </Link>
@@ -151,18 +192,18 @@ export async function BookHubPage({
         <Link
           href={`/start?from=${encodeURIComponent(token)}`}
           data-testid="second-book"
-          className={`press flex min-h-14 items-center justify-between gap-3 ${cardCls("paper", "md", "", "border-gold")}`}
+          className={c.second}
         >
           <span className="flex flex-col">
             <span className="font-semibold">{t("book.second.title")}</span>
-            <span className="text-sm text-ink-soft">{t("book.second.note", { pct: SECOND_BOOK_PCT })}</span>
+            <span className={c.cardNote}>{t("book.second.note", { pct: SECOND_BOOK_PCT })}</span>
           </span>
           <span className="text-seal">→</span>
         </Link>
       )}
       {!isNew && !readOnly && (
-        <section id="invite" className="flex scroll-mt-4 flex-col gap-3 border-t border-line pt-5">
-          <p className="text-ink-soft">{t("book.invite")}</p>
+        <section id="invite" className={c.invite}>
+          <p className={c.soft}>{t("book.invite")}</p>
           <ShareLink token={token} title={family.name} />
         </section>
       )}
@@ -170,7 +211,12 @@ export async function BookHubPage({
     </>
   );
 
-  return <BookHub view={view} caps={caps} top={top} bottom={bottom} locale={locale} />;
+  // #1206 (багфикс, без флага): читатель — без плиток «Пригласить родных» и покупок (components/book/hub-tiles.ts)
+  return v3 ? (
+    <BookHubV3 view={view} caps={caps} top={top} bottom={bottom} locale={locale} reader={readOnly} />
+  ) : (
+    <BookHub view={view} caps={caps} top={top} bottom={bottom} locale={locale} reader={readOnly} />
+  );
 }
 
 /** Фото рассказчика: с древа (#414), иначе со /start. */

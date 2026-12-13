@@ -19,6 +19,14 @@ import { LinkNotFound } from "../../../../_ui/LinkNotFound";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
+import { BookShellV3 } from "@/components/book/v3/BookShellV3";
+import { SectionPageV3 } from "@/components/book/v3/SectionPageV3";
+import type { ChapterWordV3 } from "@/components/book/v3/ChapterTextV3";
+import { chapterFamilyWords } from "@/lib/book/build";
+import type { ChapterText } from "@/lib/book/chapters";
+import { piecesBody } from "@/lib/book/layout";
+import { meaningIn } from "@/lib/book/level/words";
+import type { Family } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Глава · Книга семьи", robots: { index: false, follow: false } };
@@ -44,10 +52,31 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
       pollBackoff: flag("poll_backoff", { familyId: fv.family.id, labs: fv.family.labs ?? null }),
     };
   }
+  // Д3b (флаг design_v3): глава в виде v3 — шапка семьи, языки сверху, Cormorant, «Слова нашей семьи», плеер голоса внизу
+  if (flag("design_v3")) {
+    const words = section.chapter ? await sectionWords(fv.family, section.chapter.texts) : [];
+    return (
+      <BookShellV3>
+        <ClientFamily id={shortFamilyId(fv.family.id)} />
+        <SectionPageV3 view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} words={words} />
+      </BookShellV3>
+    );
+  }
   return (
     <>
       <ClientFamily id={shortFamilyId(fv.family.id)} />
       <SectionPage view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} />
     </>
   );
+}
+
+/**
+ * Д3b: «Слова нашей семьи» главы — по русскому тексту (как вставка книги), значение — на каждом языке главы (нет своего —
+ * русское). Сбой — пусто: глава без подчёркиваний.
+ */
+async function sectionWords(family: Pick<Family, "id" | "culture_packs">, texts: readonly ChapterText[]): Promise<ChapterWordV3[]> {
+  const ru = texts.find((t) => t.lang === "ru") ?? texts[0];
+  if (!ru) return [];
+  const found = await chapterFamilyWords(family, [piecesBody(ru.pieces)]);
+  return found.map((w) => ({ word: w.word, meanings: Object.fromEntries(texts.map((t) => [t.lang, meaningIn(w, t.lang)])) }));
 }

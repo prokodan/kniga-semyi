@@ -2,17 +2,16 @@
 // страницей (/f/<токен>/chapter/<раздел>). Шапку аудитории (фото, прогресс, «Продолжить запись») страница передаёт
 // слотом top — у семьи, центра и киоска она разная; оглавление и плитки — общие. В базу компонент не ходит.
 import type { Locale } from "@/lib/i18n/locales";
-import { makeT, makeTp } from "@/lib/i18n/translate";
+import { makeT } from "@/lib/i18n/translate";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { decisionsCountText } from "@/lib/decisions/items";
 import { sectionStatusLabel } from "@/lib/book/view/build";
-import { NAMES_CHANGED_NOTE } from "@/lib/spelling/apply";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { ChapterRecordStatus } from "@/lib/book/view/record-status";
 import type { BookView, SectionStatus, SectionView } from "@/lib/book/view/types";
 import { Chevron } from "@/components/ui/Disclosure";
 import { groupListCls, groupRowCls } from "@/components/ui/GroupList";
+import { hubTiles } from "./hub-tiles";
 import { ScrollMemory } from "./ScrollMemory";
 
 // D2: статус главы — курсивом Noto Serif, без рамки-чипа (из направления B); цвет — по статусу.
@@ -33,45 +32,29 @@ const RECORD_CLS: Readonly<Record<ChapterRecordStatus | "started", string>> = {
   not_started: "text-muted",
 };
 
-function tocCls(s: Pick<SectionView, "status" | "skipped" | "record">): string {
+/** Цвет статуса главы в оглавлении — общий у хаба прежнего вида и v3 (только токены). */
+export function tocCls(s: Pick<SectionView, "status" | "skipped" | "record">): string {
   return s.record ? RECORD_CLS[s.record.status] : s.skipped ? "text-ink-soft" : STATUS_CLS[s.status];
 }
 
-interface Tile {
-  key: string;
-  title: string;
-  note: string | null;
-  href: string;
-  accent?: boolean;
-}
-
-/** Плитки хаба — по модели и capabilities: нет ссылки или не положено аудитории — плитки нет. */
-export function hubTiles(view: BookView, caps: BookCapabilities, locale: Locale = "ru"): Tile[] {
+export function BookHub({
+  view,
+  caps,
+  top,
+  bottom,
+  locale = "ru",
+  reader = false,
+}: {
+  view: BookView;
+  caps: BookCapabilities;
+  top?: ReactNode;
+  bottom?: ReactNode;
+  locale?: Locale;
+  /** #1206: открыл читатель — без «Пригласить родных» и покупок (components/book/hub-tiles.ts) */
+  reader?: boolean;
+}) {
   const t = makeT(locale);
-  const tp = makeTp(locale);
-  const h = view.hrefs;
-  const tiles: Tile[] = [];
-  if (view.decisions && caps.canDecide && h.decisions) {
-    const n = view.decisions.count;
-    tiles.push({ key: "decisions", title: t("book.tile.decisions"), note: n > 0 ? decisionsCountText(n) : t("book.tile.decisions.none"), href: h.decisions, accent: n > 0 });
-  }
-  if (h.names) tiles.push({ key: "names", title: t("book.tile.names"), note: t("book.tile.names.note"), href: h.names });
-  if (h.tree) tiles.push({ key: "tree", title: t("book.tile.tree"), note: t("book.tile.tree.note"), href: h.tree });
-  // чат U (флаг name_spelling): PDF собран до правки имён — отметка на плитке
-  if (h.book && caps.showTokens) tiles.push({ key: "book", title: t("book.tile.pdf"), note: view.namesChanged ? NAMES_CHANGED_NOTE : t("book.tile.pdf.note"), href: h.book, ...(view.namesChanged ? { accent: true } : {}) });
-  const voice = caps.showVoices ? view.sections.find((s) => s.listenHref)?.listenHref : null;
-  if (voice) tiles.push({ key: "voices", title: t("book.tile.voices"), note: tp("book.tile.voices", view.voices), href: voice });
-  if (caps.adminActions && h.tales) tiles.push({ key: "tales", title: t("book.tile.tales"), note: t("book.tile.tales.note"), href: h.tales });
-  // Ф2 (флаг payments_v2): «Тариф и покупки» — один экран с книги вместо «Допов»
-  if (caps.adminActions && h.purchases) tiles.push({ key: "extras", title: t("book.tile.purchases"), note: t("book.tile.purchases.note"), href: h.purchases });
-  else if (caps.adminActions && h.extras) tiles.push({ key: "extras", title: t("book.tile.extras"), note: t("book.tile.extras.note"), href: h.extras });
-  if (caps.adminActions && caps.showTokens) tiles.push({ key: "invite", title: t("book.tile.invite"), note: t("book.tile.invite.note"), href: "#invite" });
-  return tiles;
-}
-
-export function BookHub({ view, caps, top, bottom, locale = "ru" }: { view: BookView; caps: BookCapabilities; top?: ReactNode; bottom?: ReactNode; locale?: Locale }) {
-  const t = makeT(locale);
-  const tiles = hubTiles(view, caps, locale);
+  const tiles = hubTiles(view, caps, locale, { reader });
   const scrollKey = `book-hub:${view.familyId}`;
   return (
     <main data-testid="book-hub" className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-6">

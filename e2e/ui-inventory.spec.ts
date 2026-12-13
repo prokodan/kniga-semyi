@@ -260,6 +260,10 @@ test("опись действий: ни одна кнопка и ссылка н
     await reader.getByTestId("account-book-open").click();
     await expect(reader).toHaveURL(/\/f\/[0-9a-f]{64}$/);
     await expect(reader.getByTestId("book-hub")).toBeVisible();
+    // #1206: у читателя нет плиток «Пригласить родных» (вела на #invite, которого у него нет) и покупок (нет права pay)
+    await expect(reader.getByTestId("tile-invite")).toHaveCount(0);
+    await expect(reader.getByTestId("tile-extras")).toHaveCount(0);
+    await expect(reader.getByTestId("tile-book")).toBeVisible();
     await snapshot(actual, reader, "book-reader");
     await readerContext.close();
   });

@@ -11,6 +11,7 @@ import { KZ_GLOSSARY } from "@/content/packs/kz/glossary";
 import type { BookLang, FamilyEntity } from "@/lib/types";
 import { fold } from "../assemble/metrics";
 import { HOME_WORDS } from "../assemble/source";
+import { isForm, low, wordsOf } from "./word-forms";
 
 export interface FamilyWord {
   /** Слово, как оно стоит в словаре (не в падеже из текста): «әже», «бесбармак», «аппади» */
@@ -35,8 +36,8 @@ export interface FamilyWords {
   missing: string[];
 }
 
-/** Заголовок вставки на языках книги (ko / kk — на вычитку носителю, как остальные подписи книги). */
-export const WORDS_TITLE: Readonly<Record<BookLang, string>> = { ru: "Слова нашей семьи", ko: "우리 가족의 말", kk: "Біздің отбасының сөздері" };
+/** Заголовок вставки на языках книги — в ./word-forms (его читает и клиентская глава v3). */
+export { WORDS_TITLE } from "./word-forms";
 
 // ---------------- значение для читателя ----------------
 
@@ -84,35 +85,7 @@ export function wordLine(w: Pick<FamilyWord, "equivalents" | "meanings">, l: Exc
 
 // ---------------- поиск слова в тексте ----------------
 
-const low = (s: string) => s.toLowerCase().replace(/ё/g, "е");
-/**
- * Составное название через дефис, где обе части с заглавной («Алма-Ата», «Кзыл-Орда», «Усть-Каменогорск»), — одно
- * слово: иначе «Ата» из «Алма-Аты» находилась как «ата — дедушка». «корё-сарам», «Күләш-апа» — не трогаем.
- */
-const joinPlaceNames = (s: string) => s.replace(/(\p{Lu}[\p{Ll}]*)-(?=\p{Lu})/gu, "$1");
-const wordsOf = (s: string) => low(joinPlaceNames(s)).match(/[\p{L}]+/gu) ?? [];
-/** Окончания короткого слова (до трёх букв): казахские аффиксы («апам», «атама», «әжеге») и русский падеж. */
-const SHORT_TAILS = new Set(["", "м", "ма", "ме", "мыз", "міз", "ға", "ге", "қа", "ке", "ны", "ні", "дан", "ден", "сы", "сі", "лар", "лер", "й", "ю"]);
-const VOWEL_END = /[аеиоуыэюяіәөүұ]$/u;
-const RU_VOWELS = "аеуыиоюя";
-
-/** Слово текста — форма слова словаря: «апам», «апе» ↔ «апа»; «бесбармака» ↔ «бесбармак»; «атаку» ≠ «ата». */
-function isForm(token: string, word: string): boolean {
-  if (token === word) return true;
-  if (word.length <= 4) {
-    if (token.startsWith(word) && SHORT_TAILS.has(token.slice(word.length))) return true;
-    // русский падеж — только у слов из трёх букв: последняя гласная меняется («апа» → «апе», «апу», «апы»), «апой».
-    // У слов из четырёх букв так нельзя: «мамо» (укр.) не должно находиться в русском «мама», «маму».
-    if (word.length <= 3 && VOWEL_END.test(word)) {
-      const stem = word.slice(0, -1);
-      const tail = token.slice(stem.length);
-      return token.startsWith(stem) && (tail === "ой" || tail === "ою" || (tail.length === 1 && RU_VOWELS.includes(tail)));
-    }
-    return false;
-  }
-  const stem = VOWEL_END.test(word) ? word.slice(0, -1) : word;
-  return token.startsWith(stem) && token.length <= stem.length + 4;
-}
+// Сравнение форм (low, wordsOf, isForm) — в ./word-forms: его же читает разметка главы v3 в браузере.
 
 /** Где слово (одно или несколько слов подряд) первый раз стоит в тексте: номер слова или −1. */
 export function findWord(textWords: readonly string[], term: string): number {
@@ -121,6 +94,8 @@ export function findWord(textWords: readonly string[], term: string): number {
   for (let i = 0; i + parts.length <= textWords.length; i++) if (parts.every((p, j) => isForm(textWords[i + j]!, p))) return i;
   return -1;
 }
+
+export { markFamilyWords, type WordSegment } from "./word-forms";
 
 // ---------------- словарь ----------------
 
