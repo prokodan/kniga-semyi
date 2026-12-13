@@ -19,8 +19,6 @@ const WIDTHS = [
 const COPPER = "rgb(156, 85, 48)";
 const WALNUT_DEEP = "rgb(33, 27, 24)";
 const DIR = "e2e-screens/book-v3";
-/** ВРЕМЕННО (Д3b): снимки iPhone base64 в лог CI — агенту без доступа к артефактам; убрать перед слиянием. */
-const LOG = Boolean(process.env.CI);
 
 function keys() {
   const pixel = test.info().project.name === "pixel";
@@ -80,10 +78,6 @@ async function shot(page: Page, name: string) {
   const w = page.viewportSize()?.width ?? 0;
   const file = `${DIR}/${test.info().project.name}-${w}-${name}.jpg`;
   await page.screenshot({ path: file, type: "jpeg", quality: 60, fullPage: true });
-  if (LOG && test.info().project.name === "iphone" && test.info().retry === 0) {
-    const jpg = await page.screenshot({ type: "jpeg", quality: 45, scale: "css" });
-    console.log(`SCREEN3B ${w}-${name} ${jpg.toString("base64")} END`);
-  }
 }
 
 /** Общее у всех экранов книги v3: шапка семьи, Cormorant в заголовке, без прокрутки вбок, кнопки и поля ≥ 48 px. */
