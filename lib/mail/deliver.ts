@@ -22,7 +22,9 @@ export interface DeliverDeps {
   /** HMAC адреса для журнала; null — нет перца, журнал не пишем. */
   toHmac(to: string): string | null;
   /** Поставить письмо в очередь повторов; false — очереди нет (jobs_v2 выключен) или не встало. Адрес и код — не в открытом виде. */
-  retryLater?(template: MailTemplate, to: string, params: unknown): Promise<boolean>;
+  retryLater?(template: MailTemplate, to: string, params: unknown, lang?: Rendered["lang"]): Promise<boolean>;
+  /** Дизайн v3 (флаг design_v3): чем собирать письмо вместо render(); lang — язык из задания повтора. */
+  render?<T extends MailTemplate>(template: T, params: MailParams[T], lang?: Rendered["lang"]): Rendered | Promise<Rendered>;
   /** Т7а (#1036): пометка «почта не принимает письма» по HMAC адреса; нет — пометок не ведём. */
   bounces?: BounceMarks;
   /** Строка в лог сервера (по умолчанию console.info). Без адреса. */
@@ -62,6 +64,7 @@ export async function deliverLogged(
     to,
     subject: rendered.subject,
     text: rendered.text,
+    ...(rendered.html ? { html: rendered.html } : {}),
     messageId,
     date: now,
     unsubscribe: REMINDER_TEMPLATES.has(template) ? listUnsubscribeFor(rendered.unsubscribeUrl, d.replyTo, d.sender.address) : null,
@@ -94,7 +97,7 @@ export class TransportMailer implements Mailer {
   constructor(private d: DeliverDeps) {}
 
   async send<T extends MailTemplate>(template: T, to: string, params: MailParams[T]): Promise<SendResult> {
-    const rendered = render(template, params);
+    const rendered = await (this.d.render ?? render)(template, params);
     // Т7а (#1036): почта не принимает письма — шлём только коды (вход, смена почты: без них человек не сменит адрес)
     if (!CODE_TEMPLATES.has(template) && this.d.bounces) {
       const hmac = this.d.toHmac(to);
@@ -108,7 +111,7 @@ export class TransportMailer implements Mailer {
     const { delivery } = await deliverLogged(this.d, template, to, rendered, {
       attempt: 1,
       canRetry: async () => {
-        queued = queueable ? await this.d.retryLater!(template, to, params).catch(() => false) : false;
+        queued = queueable ? await this.d.retryLater!(template, to, params, rendered.lang).catch(() => false) : false;
         return queued;
       },
     });

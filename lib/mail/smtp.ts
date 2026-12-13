@@ -110,6 +110,10 @@ export function buildMessage(m: Envelope): string {
   const replyTo = m.replyTo ? safeAddress(m.replyTo) : null;
   if (!from || !to || (m.replyTo && !replyTo)) throw new Error("address");
   const name = encodeWords(m.fromName.replace(/["\\]/g, ""));
+  const b64 = (s: string) => Buffer.from(s.replace(/\r?\n/g, CRLF), "utf8").toString("base64").match(/.{1,76}/g) ?? [];
+  // v3: multipart/alternative, текст первым (RFC 2046 §5.1.4). В base64 нет «_» и «=_», граница с телом не совпадёт.
+  const boundary = `=_ks_${header(m.messageId).replace(/[^A-Za-z0-9]/g, "").slice(0, 40)}`;
+  const part = (type: string, body: string) => [`--${boundary}`, `Content-Type: ${type}; charset=utf-8`, "Content-Transfer-Encoding: base64", "", ...b64(body)];
   const lines = [
     `Date: ${mailDate(m.date)}`,
     `From: ${/^[\x20-\x7e]*$/.test(m.fromName) ? `"${header(m.fromName.replace(/["\\]/g, ""))}"` : name} <${from}>`,
@@ -118,13 +122,14 @@ export function buildMessage(m: Envelope): string {
     `Subject: ${encodeWords(m.subject)}`,
     `Message-ID: <${header(m.messageId)}>`,
     "MIME-Version: 1.0",
-    "Content-Type: text/plain; charset=utf-8",
-    "Content-Transfer-Encoding: base64",
+    ...(m.html
+      ? [`Content-Type: multipart/alternative; boundary="${boundary}"`]
+      : ["Content-Type: text/plain; charset=utf-8", "Content-Transfer-Encoding: base64"]),
     "Auto-Submitted: auto-generated",
     "X-Auto-Response-Suppress: All",
     ...unsubscribeHeaders(m),
     "",
-    ...(Buffer.from(m.text.replace(/\r?\n/g, CRLF), "utf8").toString("base64").match(/.{1,76}/g) ?? []),
+    ...(m.html ? [...part("text/plain", m.text), ...part("text/html", m.html), `--${boundary}--`] : b64(m.text)),
   ];
   return lines.join(CRLF) + CRLF;
 }
