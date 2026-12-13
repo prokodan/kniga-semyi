@@ -15,6 +15,9 @@ import { toFamilyRegion } from "@/lib/regions/redirect";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
+import { flag } from "@/lib/flags";
+import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { SHOP_V3 } from "@/components/ui/v3/shop";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · допы", robots: { index: false, follow: false } };
@@ -52,6 +55,8 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
   const t2Threshold = t2?.threshold ?? null;
   const sp = await searchParams;
   const justBought = t2Open && sp.tale === "ok";
+  // Д3c (флаг design_v3): те же действия и порядок — карточками v3
+  const v3 = flag("design_v3");
 
   // Ф2 (флаг payments_v2): «Дополнения» — только купленное и открытое; купить — на экране «Тариф и покупки»
   if (v2) {
@@ -66,71 +71,86 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
         little={Boolean(little?.access?.open)}
         langs={extraBookLangs(view.family).map((l) => LANG_UI[l].name)}
         ownerPays={ownerPays}
+        v3={v3}
       />
     );
   }
 
-  return (
-    <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
-      <p className="text-sm tracking-widest text-muted uppercase">Книга семьи · 우리 이야기</p>
-
+  const k = v3 ? EXTRAS_V3 : EXTRAS;
+  const soonCards = soon.map((s) => (
+    <article key={s.id} className={k.soon}>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className={v3 ? SHOP_V3.h3 : "font-serif text-xl"}>{s.title}</p>
+        <span className="whitespace-nowrap text-ink-soft">
+          {formatKzt(s.priceKzt)}
+          {s.per ?? ""}
+          {s.alt ? ` · ${formatKzt(s.alt.priceKzt)}${s.alt.per}` : ""}
+        </span>
+      </div>
+      <p className="text-sm text-muted" lang="ko">
+        {s.titleKo}
+      </p>
+      <p className="text-ink-soft">{s.note}</p>
+      <span className="self-start rounded-button bg-paper-deep px-3 py-1 text-sm text-muted">скоро</span>
+    </article>
+  ));
+  const heading = order ? "Спасибо! Книга заказана" : "Допы к книге";
+  const body = (
+    <>
       {justBought ? (
-        <section role="status" data-testid="tale-bought" className="flex flex-col gap-3 rounded-2xl border border-jade bg-paper p-4">
-          <p className="text-ink">
+        <section role="status" data-testid="tale-bought" className={k.bought}>
+          <p className={k.text}>
             <b className="font-semibold">Сказка оформлена (демо).</b> Её можно написать прямо сейчас.
           </p>
-          <Link href={`/extras/${token}/tale2`} className={cta}>
+          <Link href={`/extras/${token}/tale2`} className={k.cta}>
             К сказке →
           </Link>
         </section>
       ) : null}
 
       {order ? (
-        <section className="flex flex-col gap-2 rounded-card border border-jade/40 bg-paper p-5">
+        <section className={k.paid}>
           <p className="text-sm tracking-widest text-jade uppercase">Оплачено (демо) · 결제 완료 (데모)</p>
-          <h1 className="font-serif text-3xl leading-tight">Спасибо! Книга заказана</h1>
-          <p className="text-ink-soft">
+          {v3 ? null : <h1 className="font-serif text-3xl leading-tight">{heading}</h1>}
+          <p className={v3 ? k.title : "text-ink-soft"}>
             {order.title} · {formatKzt(order.amountKzt)}
           </p>
           <p className="text-sm text-muted">Это демонстрация: деньги не списывались, данные карты не запрашивались.</p>
         </section>
       ) : (
-        <section className="flex flex-col gap-3 rounded-card bg-paper-deep p-5">
-          <h1 className="font-serif text-3xl leading-tight">Допы к книге</h1>
+        <section className={k.choose}>
+          {v3 ? null : <h1 className="font-serif text-3xl leading-tight">{heading}</h1>}
           <p className="text-ink-soft">Сначала выберите книгу — после оплаты (демо) здесь откроются допы.</p>
-          <Link
-            href={`/checkout/${token}`}
-            className="button flex items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark"
-          >
+          <Link href={`/checkout/${token}`} className={k.chooseCta}>
             Выбрать книгу
           </Link>
         </section>
       )}
 
       <section className="flex flex-col gap-3">
-        <h2 className="font-serif text-2xl">Допы</h2>
+        <h2 className={k.h2}>Допы</h2>
 
-        <article className={card}>
+        <article className={k.card}>
           <div className="flex items-baseline justify-between gap-3">
-            <p className="font-serif text-2xl">История для самых маленьких</p>
+            <p className={k.title}>История для самых маленьких</p>
             <span className="whitespace-nowrap text-jade">подарок</span>
           </div>
           <p className="text-ink-soft">Наш подарок, когда книга записана целиком: настоящая история простыми словами, 4 страницы с картинками.</p>
-          <Link href={`/extras/${token}/little-story`} className={cta}>
+          <Link href={`/extras/${token}/little-story`} className={k.cta}>
             Открыть подарок
           </Link>
         </article>
         {tale2 ? (
-          <article id="tale" className={`${card} scroll-mt-4`}>
+          <article id="tale" className={`${k.card} scroll-mt-4`}>
             <div className="flex items-baseline justify-between gap-3">
-              <p className="font-serif text-2xl">Сказка</p>
+              <p className={k.title}>Сказка</p>
               <span className="whitespace-nowrap text-jade">{t2Open ? "оформлено" : formatKzt(tale2Price)}</span>
             </div>
             <p className="text-ink-soft">
               Детям от 4–5 лет: свои герои-зверята и свой мир, а в сюжете угадывается путь рассказчика. 10 страниц, обложка и мораль.
             </p>
             {t2Open ? (
-              <Link href={`/extras/${token}/tale2`} className={cta}>
+              <Link href={`/extras/${token}/tale2`} className={k.cta}>
                 Открыть сказку
               </Link>
             ) : (
@@ -138,17 +158,14 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
                 {ownerPays ? (
                   <OwnerPaysNote token={token} masked={ownerPays.masked} next={`/extras/${token}`} />
                 ) : t2 && t2Threshold?.open !== false ? (
-                  <TaleBuy token={token} price={t2.access?.priceKzt ?? tale2Price} doneHref={`/extras/${token}?tale=ok`} />
+                  <TaleBuy v3={v3} token={token} price={t2.access?.priceKzt ?? tale2Price} doneHref={`/extras/${token}?tale=ok`} />
                 ) : null}
                 {t2Threshold && !t2Threshold.open ? (
                   <p className="text-ink-soft">
                     Оформить можно, когда в книге будет {t2Threshold.needStories} историй из {t2Threshold.needSections} разделов (сейчас — {t2Threshold.stories}).
                   </p>
                 ) : null}
-                <Link
-                  href={`/extras/${token}/tale2`}
-                  className="button flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink"
-                >
+                <Link href={`/extras/${token}/tale2`} className={k.more}>
                   Подробнее о сказке
                 </Link>
               </>
@@ -156,34 +173,67 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
           </article>
         ) : null}
 
-        {soon.map((s) => (
-          <article key={s.id} className="flex flex-col gap-1 rounded-card border border-line bg-paper p-5">
-            <div className="flex items-baseline justify-between gap-3">
-              <p className="font-serif text-xl">{s.title}</p>
-              <span className="whitespace-nowrap text-ink-soft">
-                {formatKzt(s.priceKzt)}
-                {s.per ?? ""}
-                {s.alt ? ` · ${formatKzt(s.alt.priceKzt)}${s.alt.per}` : ""}
-              </span>
-            </div>
-            <p className="text-sm text-muted" lang="ko">
-              {s.titleKo}
-            </p>
-            <p className="text-ink-soft">{s.note}</p>
-            <span className="self-start rounded-button bg-paper-deep px-3 py-1 text-sm text-muted">скоро</span>
-          </article>
-        ))}
+        {v3 ? <div className={SHOP_V3.grid}>{soonCards}</div> : soonCards}
       </section>
 
-      <Link href={`/f/${token}/tales`} className="button flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink">
+      <Link href={`/f/${token}/tales`} className={k.back}>
         ← Сказки и истории
       </Link>
-      <Link href={`/f/${token}`} className="button flex items-center justify-center rounded-button border border-line px-6 py-3 text-ink">
+      <Link href={`/f/${token}`} className={k.book}>
         ← К книге семьи
       </Link>
+    </>
+  );
+
+  if (v3) {
+    return (
+      <FamilyScreen eyebrow="Книга семьи · 우리 이야기" title={heading}>
+        {body}
+      </FamilyScreen>
+    );
+  }
+
+  return (
+    <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
+      <p className="text-sm tracking-widest text-muted uppercase">Книга семьи · 우리 이야기</p>
+
+      {body}
     </main>
   );
 }
+
+// Классы /extras без payments_v2: прежние (без флага design_v3) и v3 (Д3c)
+const EXTRAS = {
+  bought: "flex flex-col gap-3 rounded-2xl border border-jade bg-paper p-4",
+  text: "text-ink",
+  cta,
+  paid: "flex flex-col gap-2 rounded-card border border-jade/40 bg-paper p-5",
+  choose: "flex flex-col gap-3 rounded-card bg-paper-deep p-5",
+  chooseCta: "button flex items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark",
+  h2: "font-serif text-2xl",
+  card,
+  title: "font-serif text-2xl",
+  more: "button flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink",
+  soon: "flex flex-col gap-1 rounded-card border border-line bg-paper p-5",
+  back: "button flex min-h-12 items-center justify-center rounded-button border border-line px-6 py-3 text-ink",
+  book: "button flex items-center justify-center rounded-button border border-line px-6 py-3 text-ink",
+};
+
+const EXTRAS_V3: typeof EXTRAS = {
+  bought: SHOP_V3.cardOwned,
+  text: "text-walnut",
+  cta: SHOP_V3.primary,
+  paid: SHOP_V3.cardOwned,
+  choose: SHOP_V3.card,
+  chooseCta: SHOP_V3.primary,
+  h2: SHOP_V3.h2,
+  card: SHOP_V3.card,
+  title: SHOP_V3.h3,
+  more: SHOP_V3.secondary,
+  soon: SHOP_V3.card,
+  back: SHOP_V3.secondary,
+  book: SHOP_V3.secondary,
+};
 
 /**
  * Ф2 (флаг payments_v2): «Дополнения» — только то, что у книги уже есть: оплаченная книга, оформленная «Сказка»,
@@ -198,7 +248,10 @@ function Additions({
   little,
   langs,
   ownerPays,
+  v3,
 }: {
+  /** Д3c: флаг design_v3 */
+  v3: boolean;
   token: string;
   order: { title: string; amountKzt: number } | null;
   tale: boolean;
@@ -211,32 +264,27 @@ function Additions({
   ownerPays: { masked: string | null } | null;
 }) {
   const empty = !order && !tale && !little && langs.length === 0;
-  const item = cardCls("paper", "md", "flex flex-col gap-3", "border-jade/40");
-  return (
-    <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
-      <nav className="flex min-h-12 items-center border-b border-line">
-        <Link href={`/f/${token}`} className="min-h-12 py-3 text-ink-soft">
-          ← К книге
-        </Link>
-      </nav>
-      <header className="flex flex-col gap-2">
-        <h1 className="font-serif text-3xl leading-tight">Дополнения</h1>
-        <p className="text-ink-soft">Здесь всё, что уже есть у вашей книги: купленное и подарки.</p>
-      </header>
+  const item = v3 ? SHOP_V3.cardOwned : cardCls("paper", "md", "flex flex-col gap-3", "border-jade/40");
+  const name = v3 ? SHOP_V3.h3 : "font-serif text-xl";
+  const main = v3 ? SHOP_V3.primary : buttonCls("primary", "md", `w-full ${MAIN}`);
+  const quiet = v3 ? SHOP_V3.secondary : buttonCls("secondary", "md", "w-full");
+  const lead = "Здесь всё, что уже есть у вашей книги: купленное и подарки.";
+  const body = (
+    <>
 
       {justBought ? (
-        <section role="status" data-testid="tale-bought" className={cardCls("paper", "md", "flex flex-col gap-3", "border-jade")}>
-          <p className="text-ink">
+        <section role="status" data-testid="tale-bought" className={v3 ? SHOP_V3.cardOwned : cardCls("paper", "md", "flex flex-col gap-3", "border-jade")}>
+          <p className={v3 ? "text-walnut" : "text-ink"}>
             <b className="font-semibold">Сказка оформлена (демо).</b> Её можно написать прямо сейчас.
           </p>
-          <Link href={`/extras/${token}/tale2`} className={buttonCls("primary", "md", `w-full ${MAIN}`)}>
+          <Link href={`/extras/${token}/tale2`} className={main}>
             К сказке →
           </Link>
         </section>
       ) : null}
 
       {empty ? (
-        <p data-testid="additions-empty" className={cardCls("deep", "md", "text-ink-soft")}>
+        <p data-testid="additions-empty" className={v3 ? SHOP_V3.note : cardCls("deep", "md", "text-ink-soft")}>
           Пока здесь пусто. Когда вы выберете книгу или что-то добавите к ней, всё появится здесь.
         </p>
       ) : (
@@ -244,7 +292,7 @@ function Additions({
           {order ? (
             <li data-testid="addition" data-item="book" className={item}>
               <p className="text-sm tracking-widest text-jade uppercase">Оплачено (демо) · 결제 완료 (데모)</p>
-              <h2 className="font-serif text-2xl leading-tight">{justPaid ? "Спасибо! Книга заказана" : "Ваша книга"}</h2>
+              <h2 className={v3 ? SHOP_V3.h2 : "font-serif text-2xl leading-tight"}>{justPaid ? "Спасибо! Книга заказана" : "Ваша книга"}</h2>
               <p className="text-ink-soft">
                 {order.title} · {formatKzt(order.amountKzt)}
               </p>
@@ -254,10 +302,10 @@ function Additions({
           {tale ? (
             <li id="tale" data-testid="addition" data-item="tale2" className={`${item} scroll-mt-4`}>
               <div className="flex items-baseline justify-between gap-3">
-                <p className="font-serif text-xl">Сказка</p>
+                <p className={name}>Сказка</p>
                 <span className="whitespace-nowrap text-jade">оформлено</span>
               </div>
-              <Link href={`/extras/${token}/tale2`} className={buttonCls(justBought ? "secondary" : "primary", "md", justBought ? "w-full" : `w-full ${MAIN}`)}>
+              <Link href={`/extras/${token}/tale2`} className={justBought ? quiet : main}>
                 Открыть сказку
               </Link>
             </li>
@@ -265,17 +313,17 @@ function Additions({
           {little ? (
             <li data-testid="addition" data-item="little" className={item}>
               <div className="flex items-baseline justify-between gap-3">
-                <p className="font-serif text-xl">История для самых маленьких</p>
+                <p className={name}>История для самых маленьких</p>
                 <span className="whitespace-nowrap text-jade">подарок</span>
               </div>
-              <Link href={`/extras/${token}/little-story`} className={buttonCls("secondary", "md", "w-full")}>
+              <Link href={`/extras/${token}/little-story`} className={quiet}>
                 Открыть подарок
               </Link>
             </li>
           ) : null}
           {langs.map((l) => (
             <li key={l} data-testid="addition" data-item={`lang-${l}`} className={item}>
-              <p className="font-serif text-xl">Язык книги: {l}</p>
+              <p className={name}>Язык книги: {l}</p>
               <p className="text-sm text-ink-soft">Все главы переводятся и на этот язык.</p>
             </li>
           ))}
@@ -285,13 +333,40 @@ function Additions({
       {ownerPays ? (
         <OwnerPaysNote token={token} masked={ownerPays.masked} next={`/checkout/${token}/plan`} />
       ) : (
-        <Link href={`/checkout/${token}/plan`} data-testid="additions-shop" className={buttonCls(empty ? "primary" : "secondary", "md", "w-full")}>
+        <Link
+          href={`/checkout/${token}/plan`}
+          data-testid="additions-shop"
+          className={v3 ? (empty ? SHOP_V3.primary : SHOP_V3.secondary) : buttonCls(empty ? "primary" : "secondary", "md", "w-full")}
+        >
           Тариф и покупки
         </Link>
       )}
-      <Link href={`/f/${token}/tales`} className={buttonCls("secondary", "md", "w-full")}>
+      <Link href={`/f/${token}/tales`} className={quiet}>
         ← Сказки и истории
       </Link>
+    </>
+  );
+
+  if (v3) {
+    return (
+      <FamilyScreen title="Дополнения" lead={lead} back={{ href: `/f/${token}`, label: "← К книге" }}>
+        {body}
+      </FamilyScreen>
+    );
+  }
+
+  return (
+    <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
+      <nav className="flex min-h-12 items-center border-b border-line">
+        <Link href={`/f/${token}`} className="min-h-12 py-3 text-ink-soft">
+          ← К книге
+        </Link>
+      </nav>
+      <header className="flex flex-col gap-2">
+        <h1 className="font-serif text-3xl leading-tight">Дополнения</h1>
+        <p className="text-ink-soft">{lead}</p>
+      </header>
+      {body}
     </main>
   );
 }

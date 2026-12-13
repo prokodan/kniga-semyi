@@ -3,8 +3,25 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
+import { SHOP_V3 } from "@/components/ui/v3/shop";
 
-export function PayDemo({ token, orderId, status, doneHref, failHref }: { token: string; orderId: string; status: string; doneHref: string; failHref: string }) {
+export function PayDemo({
+  token,
+  orderId,
+  status,
+  doneHref,
+  failHref,
+  v3 = false,
+}: {
+  token: string;
+  orderId: string;
+  status: string;
+  doneHref: string;
+  failHref: string;
+  /** Д3c: флаг design_v3 — кнопки v3, действия те же */
+  v3?: boolean;
+}) {
+  const primary = v3 ? SHOP_V3.primary : buttonCls("primary", "lg", `button w-full ${MAIN}`);
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,17 +47,17 @@ export function PayDemo({ token, orderId, status, doneHref, failHref }: { token:
 
   if (closed) {
     return (
-      <a href={status === "paid" ? doneHref : failHref} className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}>
+      <a href={status === "paid" ? doneHref : failHref} className={primary}>
         {status === "paid" ? "Заказ оплачен — вернуться" : "Заказ закрыт — вернуться"}
       </a>
     );
   }
   return (
     <div className="flex flex-col gap-3">
-      <button data-testid="pay-demo-confirm" type="button" disabled={busy} onClick={() => void act("pay")} className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}>
+      <button data-testid="pay-demo-confirm" type="button" disabled={busy} onClick={() => void act("pay")} className={primary}>
         {busy ? "Проводим…" : "Оплатить (демо)"}
       </button>
-      <button data-testid="pay-demo-cancel" type="button" disabled={busy} onClick={() => void act("cancel")} className={buttonCls("secondary", "md", "w-full")}>
+      <button data-testid="pay-demo-cancel" type="button" disabled={busy} onClick={() => void act("cancel")} className={v3 ? SHOP_V3.secondary : buttonCls("secondary", "md", "w-full")}>
         Отменить
       </button>
       {error && (

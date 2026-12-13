@@ -6,8 +6,23 @@ import { useT } from "@/lib/i18n/client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatKzt } from "@/lib/payments/plans";
+import { SHOP_V3 } from "@/components/ui/v3/shop";
 
-export function TaleBuy({ token, price, doneHref, label }: { token: string; price: number; doneHref: string; /** Ф2: подпись кнопки на экране «Тариф и покупки» */ label?: string }) {
+export function TaleBuy({
+  token,
+  price,
+  doneHref,
+  label,
+  v3 = false,
+}: {
+  token: string;
+  price: number;
+  doneHref: string;
+  /** Ф2: подпись кнопки на экране «Тариф и покупки» */
+  label?: string;
+  /** Д3c: флаг design_v3 — медная кнопка; покупка та же */
+  v3?: boolean;
+}) {
   const router = useRouter();
   const { t } = useT();
   const [busy, setBusy] = useState(false);
@@ -40,7 +55,7 @@ export function TaleBuy({ token, price, doneHref, label }: { token: string; pric
         type="button"
         onClick={() => void buy()}
         disabled={busy}
-        className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60"
+        className={v3 ? SHOP_V3.primary : "button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60"}
       >
         {busy ? t("tale.buying") : (label ?? t("tale.buy", { price: formatKzt(price) }))}
       </button>

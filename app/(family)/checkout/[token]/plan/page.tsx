@@ -22,6 +22,11 @@ import { getT } from "@/lib/i18n/server";
 import { orgCodeForFamily } from "@/lib/community/server";
 import { OrgCodeNote } from "@/components/community/OrgNote";
 import type { T } from "@/lib/i18n/translate";
+import { DEFAULT_PLAN_ID } from "@/lib/payments/plans";
+import { buttonCls as buttonV3 } from "@/components/ui/v3/Button";
+import { flag } from "@/lib/flags";
+import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { SHOP_V3 } from "@/components/ui/v3/shop";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -68,6 +73,43 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
     ? taleRow({ token, priceKzt: tale?.access?.priceKzt ?? book.amounts["extra.tale2"] ?? TALE2_EXTRA_KZT, open: Boolean(tale?.access?.open), threshold: tale?.threshold ?? null }, locale)
     : null;
 
+  // Д3c (флаг design_v3): те же разделы и кнопки — карточками /pricing v3
+  const v3 = flag("design_v3");
+  const Section = v3 ? ShopSectionV3 : ShopSection;
+  const lead = hasBook(owned) ? t("plan.leadOwned") : t("plan.leadNew");
+
+  const body = (
+    <>
+      <p role="note" className={v3 ? SHOP_V3.note : cardCls("deep", "md", "text-sm text-ink-soft", "border-gold/50")}>
+        {t("plan.demo")}
+      </p>
+      {orgCode ? <OrgCodeNote title={orgCode.title} /> : null}
+
+      <Section id="tariff" title={t("plan.digital")} rows={digital} t={t} />
+      <Section id="print" title={t("plan.print")} rows={print} t={t} />
+      {langList.length ? <Section id="langs" title={t("plan.langs")} rows={langList} t={t} /> : null}
+      {taleItem ? (
+        <Section id="tale" title={t("plan.tale")} rows={[taleItem]} t={t}>
+          {taleItem.state === "buy" ? (
+            <TaleBuy v3={v3} token={token} price={taleItem.priceKzt ?? 0} doneHref={`/extras/${token}?tale=ok`} label={taleItem.cta ?? undefined} />
+          ) : null}
+        </Section>
+      ) : null}
+
+      <Link href={`/extras/${token}`} data-testid="shop-extras" className={v3 ? SHOP_V3.secondary : buttonCls("secondary", "md", "w-full")}>
+        {t("plan.extras")}
+      </Link>
+    </>
+  );
+
+  if (v3) {
+    return (
+      <FamilyScreen title={t("plan.title")} lead={lead} back={{ href: `/f/${token}`, label: t("nav.backToBook") }} locale>
+        {body}
+      </FamilyScreen>
+    );
+  }
+
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
       <nav className="flex min-h-12 items-center border-b border-line">
@@ -77,25 +119,9 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
       </nav>
       <header className="flex flex-col gap-2">
         <h1 className="font-serif text-3xl leading-tight">{t("plan.title")}</h1>
-        <p className="text-ink-soft">{hasBook(owned) ? t("plan.leadOwned") : t("plan.leadNew")}</p>
+        <p className="text-ink-soft">{lead}</p>
       </header>
-      <p role="note" className={cardCls("deep", "md", "text-sm text-ink-soft", "border-gold/50")}>
-        {t("plan.demo")}
-      </p>
-      {orgCode ? <OrgCodeNote title={orgCode.title} /> : null}
-
-      <ShopSection id="tariff" title={t("plan.digital")} rows={digital} t={t} />
-      <ShopSection id="print" title={t("plan.print")} rows={print} t={t} />
-      {langList.length ? <ShopSection id="langs" title={t("plan.langs")} rows={langList} t={t} /> : null}
-      {taleItem ? (
-        <ShopSection id="tale" title={t("plan.tale")} rows={[taleItem]} t={t}>
-          {taleItem.state === "buy" ? <TaleBuy token={token} price={taleItem.priceKzt ?? 0} doneHref={`/extras/${token}?tale=ok`} label={taleItem.cta ?? undefined} /> : null}
-        </ShopSection>
-      ) : null}
-
-      <Link href={`/extras/${token}`} data-testid="shop-extras" className={buttonCls("secondary", "md", "w-full")}>
-        {t("plan.extras")}
-      </Link>
+      {body}
     </main>
   );
 }
@@ -132,6 +158,60 @@ function ShopSection({ id, title, rows, children, t }: { id: string; title: stri
             ) : null}
           </li>
         ))}
+      </ul>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * Д3c (флаг design_v3): те же строки карточками, как на /pricing v3: цифра — тремя в ряд, средний тариф тёмный. Крупная
+ * цена — только полная (без зачёта): доплату называет сама кнопка, чтобы «2 000 ₸» не читалось ценой тарифа.
+ */
+function ShopSectionV3({ id, title, rows, children, t }: { id: string; title: string; rows: readonly ShopRow[]; children?: ReactNode; t: T }) {
+  if (!rows.length) return null;
+  const grid = rows.length === 1 ? "grid gap-4" : id === "tariff" ? "grid gap-4 md:grid-cols-3" : SHOP_V3.grid;
+  return (
+    <section id={id} aria-labelledby={`${id}-title`} data-testid={`shop-${id}`} className="flex scroll-mt-4 flex-col gap-4">
+      <h2 id={`${id}-title`} className={SHOP_V3.h2}>
+        {title}
+      </h2>
+      <ul className={grid}>
+        {rows.map((r) => {
+          const dark = r.id === DEFAULT_PLAN_ID && r.state === "buy";
+          const bigPrice = (id === "tariff" || id === "print") && r.state === "buy" && !r.creditKzt && r.priceKzt;
+          return (
+            <li
+              key={r.id}
+              data-testid="shop-row"
+              data-row={r.id}
+              data-state={r.state}
+              className={`flex flex-col gap-3 rounded-card-v3 border p-6 ${
+                dark ? "border-walnut bg-walnut text-paper" : r.state === "owned" ? "border-jade/40 bg-paper" : "border-line bg-paper"
+              }`}
+            >
+              <div className="flex items-baseline justify-between gap-3">
+                <p className="font-display text-2xl font-bold">{r.title}</p>
+                {r.state === "owned" ? (
+                  <span className="text-base font-semibold whitespace-nowrap text-jade">{t("plan.owned")}</span>
+                ) : r.state === "closed" && r.priceKzt ? (
+                  <span className="text-base whitespace-nowrap text-muted">{formatKzt(r.priceKzt)}</span>
+                ) : null}
+              </div>
+              {bigPrice ? <p className={`text-4xl leading-none ${SHOP_V3.price}`}>{formatKzt(bigPrice)}</p> : null}
+              {r.note ? <p className={`grow text-base ${dark ? "text-on-dark" : "text-ink-soft"}`}>{r.note}</p> : null}
+              {r.href && r.cta ? (
+                <Link
+                  href={r.href}
+                  data-testid="shop-cta"
+                  className={buttonV3(dark ? "primary" : "secondary", "md", dark ? "dark" : "light", "w-full")}
+                >
+                  {r.cta}
+                </Link>
+              ) : null}
+            </li>
+          );
+        })}
       </ul>
       {children}
     </section>

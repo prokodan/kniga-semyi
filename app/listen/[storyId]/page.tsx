@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { chapterAudioParts, lifeYears, loadChapter, photoSignedUrl } from "@/lib/book/chapter";
@@ -10,6 +10,10 @@ import { cardCls } from "@/components/ui/Card";
 import { Quote } from "@/components/chapter/Quote";
 import { VoicePlayer } from "@/components/chapter/VoicePlayer";
 import { listenLangs } from "./langs";
+import { flag } from "@/lib/flags";
+import { ListenAlt, ListenEmpty, ListenFooter, ListenHeading, ListenPerson, ListenQuote, ListenQuotes, ListenScreen } from "@/components/ui/v3/ListenParts";
+import { ListenPlayer } from "@/components/ui/v3/ListenPlayer";
+import { LISTEN_THEME_COLOR, ListenPageStyle } from "../_v3/ListenPageStyle";
 
 export const dynamic = "force-dynamic";
 
@@ -63,6 +67,11 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   };
 }
 
+// Д3c (флаг design_v3): строка браузера iPhone — в цвет тёмной страницы; без флага — как у всего сайта
+export function generateViewport(): Viewport {
+  return flag("design_v3") ? { themeColor: LISTEN_THEME_COLOR } : {};
+}
+
 export default async function ListenPage({ params, searchParams }: Props) {
   const [{ storyId }, { s }] = await Promise.all([params, searchParams]);
   const data = await load(storyId, s);
@@ -73,6 +82,37 @@ export default async function ListenPage({ params, searchParams }: Props) {
   const [parts, photo] = await Promise.all([chapterAudioParts(story), photoSignedUrl(storyteller?.photo_url ?? null, 12 * 60 * 60)]);
   const name = storyteller?.name ?? "Рассказчик";
   const meta = [lifeYears(storyteller), storyteller?.birth_place].filter(Boolean).join(" · ");
+
+  // Д3c (флаг design_v3): тёмный экран; то же содержимое и порядок. Без флага — разметка ниже, как была
+  if (flag("design_v3")) {
+    return (
+      <ListenScreen tagline={ui?.tagline ?? null} lang={second}>
+        <ListenPageStyle />
+        <ListenPerson photo={photo} name={name} nameKo={alts.some((a) => a.lang === "ko") ? (storyteller?.name_ko ?? null) : null} meta={meta} />
+        {(story.title || alts.some((a) => a.title)) && (
+          <ListenHeading title={story.title ? `«${story.title}»` : null}>
+            {alts.map((a) =>
+              a.title ? (
+                <ListenAlt key={a.lang} lang={a.lang}>
+                  {a.title}
+                </ListenAlt>
+              ) : null,
+            )}
+          </ListenHeading>
+        )}
+        {parts.length ? <ListenPlayer parts={parts} /> : <ListenEmpty>Запись скоро появится здесь.</ListenEmpty>}
+        {(story.quote || alts.some((a) => a.quote)) && (
+          <ListenQuotes>
+            <ListenQuote text={story.quote} lang="ru" />
+            {alts.map((a) => (
+              <ListenQuote key={a.lang} text={a.quote ?? null} lang={a.lang} />
+            ))}
+          </ListenQuotes>
+        )}
+        <ListenFooter second={ui?.listenFooter ?? null} lang={second} />
+      </ListenScreen>
+    );
+  }
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center gap-7 px-6 pt-10 pb-12 text-center">
