@@ -48,3 +48,15 @@ export function localProgress(
     followups: { asked: 0, max: 3 },
   };
 }
+
+/**
+ * Д3a (флаг design_v3): полоса вопросов текущей темы на экране записи v3 — по одному отрезку на вопрос темы:
+ * до текущего — «done», текущий — «current», дальше — «future». Нет данных о теме — null (экран показывает полосу разделов).
+ */
+export function questionSteps(p: InterviewProgressView | null | undefined): ("done" | "current" | "future")[] | null {
+  const b = p?.block;
+  if (!b || !(b.total > 0)) return null;
+  const total = Math.min(Math.floor(b.total), 40); // тема — не больше 40 вопросов; отрезки не мельче пальца
+  const pos = Math.min(Math.max(Math.floor(b.position), 1), total);
+  return Array.from({ length: total }, (_, i) => (i + 1 < pos ? "done" : i + 1 === pos ? "current" : "future"));
+}

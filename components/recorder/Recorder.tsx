@@ -9,6 +9,8 @@ import { timerView } from "./long";
 import { formatTime } from "./mime";
 import { fileDuration } from "./upload";
 import { useRecorder, type RecorderOptions, type Take, type TakePart } from "./useRecorder";
+import { REC_V3 } from "./record-v3";
+import styles from "./RecorderV3.module.css";
 
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
@@ -35,10 +37,15 @@ export interface RecorderProps {
   draftMeta?: DraftMeta;
   /** Готовый неотправленный дубль появился / пропал */
   onTakeChange?: (take: Take | null) => void;
+  /**
+   * Д3a (флаг design_v3): вид v3 — большая круглая медная кнопка, пульс и волна, крупный статус и время на тёмном экране.
+   * Логика, кнопки, их порядок, тексты и data-testid те же. Не задан — прежняя разметка.
+   */
+  v3?: boolean;
 }
 
 /** #677 D: прослушать запись из нескольких частей подряд — один плеер, части сменяются сами. */
-function PartsPlayer({ parts }: { parts: TakePart[] }) {
+function PartsPlayer({ parts, v3 = false }: { parts: TakePart[]; v3?: boolean }) {
   const { t } = useT();
   const [i, setI] = useState(0);
   const auto = useRef(false);
@@ -49,6 +56,30 @@ function PartsPlayer({ parts }: { parts: TakePart[] }) {
     auto.current = false;
     void audio.current?.play().catch(() => undefined);
   }, [n]);
+  const onEnded = () => {
+    if (n + 1 >= parts.length) return;
+    auto.current = true;
+    setI(n + 1);
+  };
+  // Д3a (флаг design_v3): тот же плеер частей на тёмном экране — подписи 18 px, кнопки ≥ 56 px
+  if (v3) {
+    return (
+      <div className="flex flex-col gap-3">
+        <audio ref={audio} controls src={parts[n]!.url} className="w-full" preload="metadata" onEnded={onEnded} />
+        <div className="flex flex-wrap items-center justify-between gap-3 text-lg text-on-dark">
+          <span aria-live="polite">{t("rec.part", { n: n + 1, total: parts.length })}</span>
+          <span className="flex gap-2">
+            <button type="button" disabled={n === 0} onClick={() => setI(n - 1)} className={REC_V3.quiet}>
+              {t("rec.prev")}
+            </button>
+            <button type="button" disabled={n + 1 >= parts.length} onClick={() => setI(n + 1)} className={REC_V3.quiet}>
+              {t("rec.nextPart")}
+            </button>
+          </span>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-2">
       <audio
@@ -94,6 +125,20 @@ function Wave({ paused }: { paused: boolean }) {
   );
 }
 
+// Д3a (флаг design_v3): волна v3 — 12 полос (макет Product.html), только пока идёт запись; на паузе и при
+// prefers-reduced-motion стоит (RecorderV3.module.css). Декоративная, как и прежняя: звук не анализирует — микрофон не трогаем.
+const WAVE_V3 = [0, -0.3, -0.6, -0.9, -0.2, -0.5, -0.8, -0.1, -0.4, -0.7, -1, -0.15];
+
+function WaveV3({ paused }: { paused: boolean }) {
+  return (
+    <div aria-hidden className={styles.wave} data-paused={paused ? "true" : "false"} data-testid="rec-wave-v3">
+      {WAVE_V3.map((d, i) => (
+        <span key={i} className={styles.bar} style={{ animationDelay: `${d}s` }} />
+      ))}
+    </div>
+  );
+}
+
 // Плавная смена подписи: обе строки лежат в одной ячейке, меняется прозрачность (prefers-reduced-motion — сразу).
 const FADE = "col-start-1 row-start-1 transition-opacity duration-700 ease-out motion-reduce:transition-none";
 
@@ -109,6 +154,7 @@ export function Recorder({
   draftKey,
   draftMeta,
   onTakeChange,
+  v3 = false,
 }: RecorderProps) {
   const { t } = useT();
   const sendLabel = sendLabelProp ?? t("rec.send");
@@ -166,6 +212,115 @@ export function Recorder({
   // #677 D: до мягкого предела — «/ 5:00», после — «/ 20:00», другой цвет таймера и подсказка
   const long = softSec != null && softSec < maxSec;
   const { extended } = timerView(r.elapsed, { maxSec, softSec });
+
+  // Д3a (флаг design_v3): вид v3. Те же состояния (готов / микрофон включается / идёт запись / пауза / запись готова /
+  // отправка / ошибка), те же кнопки в том же порядке, тексты и data-testid; меняется только вид. Без флага — разметка ниже.
+  if (v3) {
+    return (
+      <div className="flex flex-col gap-4" data-testid="recorder-v3" data-state={r.state}>
+        {(r.state === "idle" || r.state === "error" || r.state === "requesting") && (
+          <button data-testid="record-start" type="button" onClick={() => void r.start()} disabled={r.state === "requesting"} className={REC_V3.round}>
+            <span aria-hidden className={REC_V3.circle} data-rec-circle>
+              <span className="size-8 rounded-full bg-paper" />
+            </span>
+            <span>{r.state === "requesting" ? t("rec.micOn") : startLabel}</span>
+          </button>
+        )}
+
+        {(recording || paused) && (
+          <div className="flex flex-col items-center gap-4">
+            <div className="flex items-baseline gap-3" aria-live="polite">
+              <span aria-hidden className={`inline-block size-4 self-center rounded-full ${recording ? "bg-copper-light motion-safe:animate-pulse" : "bg-on-dark-muted"}`} />
+              <span
+                data-testid="rec-timer"
+                data-extended={extended ? "true" : "false"}
+                className={`${REC_V3.timer} transition-colors duration-1000 ease-out motion-reduce:transition-none ${extended ? "text-copper-light" : "text-paper"}`}
+              >
+                {formatTime(r.elapsed)}
+              </span>
+              {long ? (
+                <span className="grid text-lg text-on-dark-muted" data-testid="rec-limit">
+                  <span className={`${FADE} ${extended ? "opacity-0" : "opacity-100"}`} aria-hidden={extended}>
+                    / {formatTime(softSec)}
+                  </span>
+                  <span className={`${FADE} ${extended ? "opacity-100" : "opacity-0"}`} aria-hidden={!extended}>
+                    / {formatTime(maxSec)}
+                  </span>
+                </span>
+              ) : (
+                <span className="text-lg text-on-dark-muted">/ {formatTime(maxSec)}</span>
+              )}
+            </div>
+            {long && recording && left > 30 ? (
+              <p className={`grid ${REC_V3.status}`}>
+                <span className={`${FADE} ${extended ? "opacity-0" : "opacity-100"}`} aria-hidden={extended}>
+                  {t("rec.recording")}
+                </span>
+                <span className={`${FADE} text-paper ${extended ? "opacity-100" : "opacity-0"}`} aria-hidden={!extended} data-testid="rec-continue">
+                  {t("rec.keepGoing", { min: Math.round(maxSec / 60) })}
+                </span>
+              </p>
+            ) : (
+              <p className={REC_V3.status}>{recording ? (left <= 30 ? t("rec.left", { s: Math.ceil(left) }) : t("rec.recording")) : t("rec.paused")}</p>
+            )}
+            <WaveV3 paused={!recording} />
+            {/* главное действие — «Готово» большой круглой кнопкой с пульсом; «Пауза» / «Продолжить» — второй уровень */}
+            <button data-testid="record-done" type="button" onClick={r.stop} className={REC_V3.round}>
+              <span aria-hidden className={REC_V3.circleBox}>
+                <span className={styles.ring} data-on={recording ? "true" : "false"} />
+                <span className={REC_V3.circle} data-rec-circle>
+                  <span className="size-9 rounded-lg bg-paper" />
+                </span>
+              </span>
+              <span>{t("rec.done")}</span>
+            </button>
+            {recording ? (
+              <button data-testid="record-pause" type="button" onClick={r.pause} className={REC_V3.secondary}>
+                {t("rec.pause")}
+              </button>
+            ) : (
+              <button data-testid="record-resume" type="button" onClick={r.resume} className={REC_V3.secondary}>
+                {t("rec.resume")}
+              </button>
+            )}
+          </div>
+        )}
+
+        {r.state === "stopped" && r.take && (
+          <div className={REC_V3.card}>
+            <p className={REC_V3.text}>
+              {r.take.source === "file" ? t("rec.fileChosen") : t("rec.takeReady")}
+              {r.take.durationSec > 0 ? ` · ${formatTime(r.take.durationSec)}` : ""}. {t("rec.listenFirst")}
+            </p>
+            {r.take.parts ? <PartsPlayer parts={r.take.parts} v3 /> : <audio controls src={r.take.url} className="w-full" preload="metadata" />}
+            {sending && (
+              <div className="h-2 w-full overflow-hidden rounded-full bg-line-dark" role="progressbar" aria-valuenow={Math.round(progress * 100)}>
+                <div className="h-full bg-copper-light transition-all motion-reduce:transition-none" style={{ width: `${Math.round(progress * 100)}%` }} />
+              </div>
+            )}
+            <button data-testid="record-send" type="button" onClick={() => void send()} disabled={sending} className={REC_V3.primary}>
+              {sending ? t("rec.sending", { p: Math.round(progress * 100) }) : sendLabel}
+            </button>
+            <button data-testid="record-again" type="button" onClick={r.reset} disabled={sending} className={REC_V3.secondary}>
+              {t("rec.again")}
+            </button>
+          </div>
+        )}
+
+        {r.notice && <p className={REC_V3.warn}>{r.notice}</p>}
+        {(r.error || sendError) && <p className={REC_V3.error}>{sendError ?? r.error}</p>}
+
+        {allowFile && !recording && !paused && !sending && (
+          <>
+            <button data-testid="record-upload" type="button" onClick={() => fileInput.current?.click()} className={`${REC_V3.quiet} underline`}>
+              {t("rec.upload")}
+            </button>
+            <input ref={fileInput} type="file" accept="audio/*,.m4a,.mp3,.ogg,.opus,.wav,.aac" className="hidden" onChange={(e) => void onFile(e)} />
+          </>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-4">

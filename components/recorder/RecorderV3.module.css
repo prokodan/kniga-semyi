@@ -1,0 +1,69 @@
+/*
+ * Д3a (флаг design_v3): движение кнопки записи v3 (docs/design/v3/README.md §5, макет source/Product.html — левый телефон).
+ * Анимируются только transform и opacity. Все анимации — внутри prefers-reduced-motion: no-preference: при «уменьшить
+ * движение» пульса нет, волна стоит. Цвета — только токены v3 (переменные --v3-* под data-design="v3"); новых цветов нет.
+ */
+
+/* Пульс вокруг круглой кнопки, пока идёт запись */
+.ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: var(--v3-copper);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Волна записи: 12 полос по всей ширине; на паузе — приглушённые и стоят */
+.wave {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 3rem;
+}
+
+.bar {
+  flex: 1 1 0;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--v3-copper-light);
+  transform-origin: center;
+  transform: scaleY(0.45);
+}
+
+.wave[data-paused="true"] .bar {
+  background: var(--v3-line-dark);
+  transform: scaleY(0.25);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ring[data-on="true"] {
+    animation: ring 1.8s ease-out infinite;
+  }
+
+  .wave[data-paused="false"] .bar {
+    animation: bar 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes ring {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+@keyframes bar {
+  0%,
+  100% {
+    transform: scaleY(0.3);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}

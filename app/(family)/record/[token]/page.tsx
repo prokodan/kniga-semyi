@@ -19,6 +19,7 @@ import { Welcome } from "./Welcome";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
+import { flag } from "@/lib/flags";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -79,10 +80,14 @@ export default async function RecordPage({
     if (loop && (loop.complete || (sp.skipped === "1" && loop.skippedQuestions.length > 0))) return <RecordChooser token={token} name={st.name} loop={loop} />;
   }
 
+  // Д3a (флаг design_v3): экран записи v3 — RecordFlow рисует тёмный экран с шапкой семьи сам; «Сообщить о проблеме» — ниже,
+  // на светлой полосе (форма в прежних светлых токенах). Без флага — разметка как была.
+  const v3 = flag("design_v3");
   return (
     <>
       <ClientFamily id={shortFamilyId(view.family.id)} />
       <RecordFlow
+      v3={v3}
       token={token}
       {...(target ? { target } : {})}
       familyId={view.family.id}
@@ -94,7 +99,13 @@ export default async function RecordPage({
       showKk={flagFor("spoken_kk", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source }) && (st.spoken_langs ?? []).includes("kk")}
       />
       {/* Л3 (#1185, флаг accounts_v1): «Сообщить о проблеме» под записью; киоску не показываем — там волонтёр рядом */}
-      {view.family.source === "kiosk" ? null : <ReportProblem page="record" token={token} />}
+      {view.family.source === "kiosk" ? null : v3 ? (
+        <div className="bg-paper pt-6" data-testid="record-v3-feedback">
+          <ReportProblem page="record" token={token} />
+        </div>
+      ) : (
+        <ReportProblem page="record" token={token} />
+      )}
     </>
   );
 }

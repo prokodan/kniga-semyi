@@ -7,10 +7,11 @@ import { useEffect, useState } from "react";
 import { isAppleWebKit } from "./mime";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { REC_V3 } from "./record-v3";
 
 const KEY = "ks:mic-hint-hidden";
 
-export function MicHint() {
+export function MicHint({ v3 = false }: { v3?: boolean } = {}) {
   const { t } = useT();
   const [show, setShow] = useState(false);
 
@@ -37,6 +38,25 @@ export function MicHint() {
   }, []);
 
   if (!show) return null;
+  const hide = () => {
+    try {
+      localStorage.setItem(KEY, "1");
+    } catch {
+      /* не запомним — не страшно */
+    }
+    setShow(false);
+  };
+  // Д3a (флаг design_v3): та же подсказка на тёмном экране записи — текст 18 px, кнопка ≥ 56 px; без флага — разметка ниже
+  if (v3) {
+    return (
+      <div className={REC_V3.hint} role="note" aria-label={t("mic.aria")}>
+        <p>🎙 {t("mic.hint")}</p>
+        <button type="button" onClick={hide} className={REC_V3.secondarySelf}>
+          {t("mic.ok")}
+        </button>
+      </div>
+    );
+  }
   return (
     <div className={cardCls("deep", "sm", "flex flex-col gap-2 text-sm text-ink-soft")} role="note" aria-label={t("mic.aria")}>
       <p>🎙 {t("mic.hint")}</p>

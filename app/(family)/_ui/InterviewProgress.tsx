@@ -1,6 +1,6 @@
 import { BLOCKS } from "@/content/questions/blocks";
 import type { LifeBlock } from "@/lib/types";
-import { blockState, progressLine, type InterviewProgressView } from "./progress-line";
+import { blockState, progressLine, questionSteps, type InterviewProgressView } from "./progress-line";
 
 const ORDER = BLOCKS.map((b) => b.id);
 
@@ -13,15 +13,19 @@ export function InterviewProgress({
   kind,
   large = false,
   showLine = true,
+  v3 = false,
 }: {
   current: { block: LifeBlock; title: string } | null;
   progress?: InterviewProgressView | null;
   kind: "question" | "followup";
   large?: boolean;
   showLine?: boolean;
+  /** Д3a (флаг design_v3): тёмный экран записи — полоса вопросов темы; без флага — прежняя разметка ниже */
+  v3?: boolean;
 }) {
   const done = progress?.doneBlocks ?? [];
   const line = current && showLine ? progressLine(progress, kind, current.title) : null;
+  if (v3) return <InterviewProgressV3 current={current} progress={progress} done={done} line={line} />;
   return (
     <div className="flex flex-col gap-2">
       <ol className="flex gap-1" aria-label="Разделы книги">
@@ -48,6 +52,67 @@ export function InterviewProgress({
       </ol>
       {line && (
         <p className={large ? "text-elder text-ink" : "text-base text-ink"} aria-live="polite">
+          {line}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// Д3a (флаг design_v3): прогресс на тёмном экране записи v3 (макет docs/design/v3/source/Product.html, левый телефон).
+// Во время вопроса — полоса вопросов текущей темы (пройденные — copper-light, текущий — светлее фона, впереди — line-dark)
+// и прежняя строка «Вопрос 2 из 5 в разделе „Детство“ · уточнение 1 из 3» (18 px). Нет данных о теме и на экране «Спасибо» —
+// прежняя полоса разделов «Разделы книги» (те же aria-label и ✓), крупнее и в цветах v3.
+function InterviewProgressV3({
+  current,
+  progress,
+  done,
+  line,
+}: {
+  current: { block: LifeBlock; title: string } | null;
+  progress?: InterviewProgressView | null;
+  done: readonly LifeBlock[];
+  line: string | null;
+}) {
+  const steps = current ? questionSteps(progress) : null;
+  return (
+    <div className="flex flex-col gap-3" data-testid="record-progress-v3">
+      {steps ? (
+        <div aria-hidden className="flex gap-1.5" data-testid="record-question-steps">
+          {steps.map((st, i) => (
+            <span
+              key={i}
+              data-step={st}
+              className={`h-1.5 flex-1 rounded-full ${st === "done" ? "bg-copper-light" : st === "current" ? "bg-on-dark-muted" : "bg-line-dark"}`}
+            />
+          ))}
+        </div>
+      ) : (
+        <ol className="flex gap-1.5" aria-label="Разделы книги">
+          {BLOCKS.map((b) => {
+            const st = blockState(b.id, ORDER, current?.block ?? null, done);
+            const cls =
+              st === "current"
+                ? "bg-copper text-on-copper font-semibold"
+                : st === "done"
+                  ? "bg-walnut-soft text-copper-light"
+                  : "border border-line-dark text-on-dark-muted";
+            return (
+              <li
+                key={b.id}
+                title={b.ru}
+                aria-current={st === "current" ? "step" : undefined}
+                aria-label={`${b.ru}: ${st === "current" ? "сейчас" : st === "done" ? "пройден" : "впереди"}`}
+                className={`flex h-8 flex-1 items-center justify-center rounded-full text-lg ${cls}`}
+              >
+                {st === "done" ? "✓" : st === "current" ? ORDER.indexOf(b.id) + 1 : ""}
+              </li>
+            );
+          })}
+        </ol>
+      )}
+      {line && (
+        <p className="text-lg text-on-dark" aria-live="polite">
           {line}
         </p>
       )}
