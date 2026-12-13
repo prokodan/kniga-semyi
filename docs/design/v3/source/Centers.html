@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Для центров и общин — Книга семьи</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500&family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0;background:#211b18;font-variant-numeric:lining-nums}
+a{color:inherit}
+@keyframes rise{from{opacity:0;transform:translateY(32px)}to{opacity:1;transform:none}}
+@keyframes pull{0%,18%,100%{transform:translateY(0)}26%,70%{transform:translateY(-34px)}}
+@keyframes glow{0%,100%{opacity:.3}50%{opacity:.7}}
+@supports (animation-timeline:view()){.rv{animation:rise linear both;animation-timeline:view();animation-range:entry 5% entry 90%}}
+.nav-links{display:flex}
+@media (max-width:820px){.nav-links{display:none}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #fbf7f0; background: #211b18; overflow: hidden">
+
+<header style="max-width: 1240px; margin: 0 auto; padding: 18px clamp(16px, 4vw, 40px); display: flex; align-items: center; gap: 20px; justify-content: space-between">
+<a href="Home.dc.html" style="display: flex; align-items: center; gap: 10px; text-decoration: none">
+<img src="/_blob/ac70b21481d4fd66751b9ed9eda033c3" alt="" style="width: 34px; height: 34px">
+<img src="/_blob/786473ac62f6d7c32e2ecd404f3db37c" alt="Книга семьи" style="width: clamp(118px, 14vw, 150px); height: auto">
+</a>
+<nav class="nav-links" aria-label="Разделы" style="gap: 28px; font-size: 15px; color: #d8cbbb">
+<a href="Home.dc.html#how" style="text-decoration: none">Как это работает</a>
+<a href="Home.dc.html#langs" style="text-decoration: none">Языки и культуры</a>
+<a href="Centers.dc.html" style="text-decoration: none; color: #fbf7f0; border-bottom: 1.5px solid #d9a67e; padding-bottom: 3px">Для центров</a>
+<a href="Pricing.dc.html" style="text-decoration: none">Цены</a>
+</nav>
+<div style="display: flex; align-items: center; gap: 8px">
+<button type="button" aria-label="Язык интерфейса" style="background: none; border: 1px solid #4a403a; color: #d8cbbb; border-radius: 999px; padding: 11px 14px; font: 500 14px Inter, sans-serif">RU</button>
+<a href="#contact" style="background: #9c5530; color: #fff; text-decoration: none; font-weight: 600; font-size: 15px; padding: 12px 18px; border-radius: 999px">Обсудить</a>
+</div>
+</header>
+
+<section style="position: relative; max-width: 1240px; margin: 0 auto; padding: clamp(32px, 6vw, 80px) clamp(16px, 4vw, 40px) clamp(56px, 8vw, 110px); display: flex; flex-wrap: wrap; gap: clamp(32px, 5vw, 64px); align-items: center">
+<div aria-hidden="true" style="position: absolute; left: -15%; top: -10%; width: 60%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgb(184 138 62 / .25), transparent 62%); animation: glow 9s ease-in-out infinite"></div>
+<div style="position: relative; flex: 1 1 440px; min-width: 0">
+<div style="font-size: 13px; letter-spacing: .16em; color: #d9a67e; font-weight: 600">ДЛЯ НАЦИОНАЛЬНЫХ ЦЕНТРОВ И ОБЩИН</div>
+<h1 style="font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clamp(42px, 6vw, 82px); line-height: .98; margin: 18px 0 22px">Живой архив голосов <span style="font-style: italic; font-weight: 500; color: #e3b48c">вашей общины</span></h1>
+<p style="font-size: clamp(17px, 1.6vw, 20px); line-height: 1.6; color: #d8cbbb; margin: 0 0 30px; max-width: 34em">Старшие записывают истории дома или прямо в центре. Семьи получают книги, а центр с согласия семей собирает архив, который можно показать на полке в фойе.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<a href="#contact" style="background: #9c5530; color: #fff; text-decoration: none; font-weight: 600; font-size: 17px; padding: 16px 26px; border-radius: 999px">Обсудить подключение</a>
+<a href="#how" style="border: 1.5px solid #5a4f47; color: #fbf7f0; text-decoration: none; font-weight: 600; font-size: 17px; padding: 15px 24px; border-radius: 999px">Как это устроено</a>
+</div>
+<p style="font-size: 14px; color: #a99a8c; margin: 24px 0 0">Первый партнёр — Алматинский корейский национальный центр (АКНЦ).</p>
+</div>
+<div class="rv" style="position: relative; flex: 1 1 440px; min-width: 0">
+<div style="background: #2b2420; border: 1px solid #3d342e; border-radius: 26px; padding: clamp(20px, 3vw, 32px); box-shadow: 0 30px 80px rgb(0 0 0 / .35)">
+<div style="display: flex; justify-content: space-between; align-items: center; font-size: 13px; color: #a99a8c"><span>Киоск в фойе · полка</span><span>архив с согласия семей</span></div>
+<div aria-hidden="true" style="display: flex; gap: 8px; align-items: flex-end; height: 200px; margin-top: 24px; padding: 0 6px; border-bottom: 10px solid #5a4f47">
+<span style="flex: 1; height: 82%; background: #b8402f; border-radius: 4px 4px 0 0"></span>
+<span style="flex: 1; height: 70%; background: #4f7a6a; border-radius: 4px 4px 0 0; animation: pull 7s ease-in-out infinite"></span>
+<span style="flex: 1; height: 90%; background: #e3d8c8; border-radius: 4px 4px 0 0"></span>
+<span style="flex: 1; height: 76%; background: #9c5530; border-radius: 4px 4px 0 0"></span>
+<span style="flex: 1; height: 86%; background: #b88a3e; border-radius: 4px 4px 0 0; animation: pull 7s ease-in-out 3.5s infinite"></span>
+<span style="flex: 1; height: 72%; background: #3a312b; border: 1px solid #5a4f47; border-radius: 4px 4px 0 0"></span>
+<span style="flex: 1; height: 94%; background: #8f2f22; border-radius: 4px 4px 0 0"></span>
+<span style="flex: 1; height: 80%; background: #f2eadc; border-radius: 4px 4px 0 0"></span>
+</div>
+<p style="font-family: 'Cormorant Garamond', serif; font-size: clamp(22px, 2.2vw, 28px); line-height: 1.3; margin: 22px 0 0">Посетитель касается корешка — книга раскрывается разворотом на двух языках и звучит голосом рассказчика.</p>
+</div>
+</div>
+</section>
+
+<section id="how" style="background: #f2eadc; color: #2b2420; padding: clamp(64px, 9vw, 120px) clamp(16px, 4vw, 40px)">
+<div style="max-width: 1240px; margin: 0 auto">
+<h2 class="rv" style="font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clamp(36px, 4.6vw, 60px); line-height: 1.02; margin: 0 0 36px; max-width: 14em">Что получает центр</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px">
+<div class="rv" style="background: #fbf7f0; border: 1px solid #e3d8c8; border-radius: 22px; padding: 28px"><div style="font-family: 'Cormorant Garamond', serif; font-size: 28px; font-weight: 700">Кабинет центра</div><p style="font-size: 16px; line-height: 1.6; color: #4a403a; margin: 10px 0 0">Сколько семей пришло по вашей ссылке, сколько книг в работе и готово. Без доступа к чужим текстам.</p></div>
+<div class="rv" style="background: #fbf7f0; border: 1px solid #e3d8c8; border-radius: 22px; padding: 28px"><div style="font-family: 'Cormorant Garamond', serif; font-size: 28px; font-weight: 700">Ссылка и код для семей</div><p style="font-size: 16px; line-height: 1.6; color: #4a403a; margin: 10px 0 0">Своя ссылка и QR на стойке. Семьи вашей общины получают скидку 15&nbsp;%.</p></div>
+<div class="rv" style="background: #fbf7f0; border: 1px solid #e3d8c8; border-radius: 22px; padding: 28px"><div style="font-family: 'Cormorant Garamond', serif; font-size: 28px; font-weight: 700">Киоск-полка</div><p style="font-size: 16px; line-height: 1.6; color: #4a403a; margin: 10px 0 0">Планшет в фойе: запись истории на месте и показ книг архива — крупно, для старших.</p></div>
+<div class="rv" style="background: #fbf7f0; border: 1px solid #e3d8c8; border-radius: 22px; padding: 28px"><div style="font-family: 'Cormorant Garamond', serif; font-size: 28px; font-weight: 700">Архив только с согласия</div><p style="font-size: 16px; line-height: 1.6; color: #4a403a; margin: 10px 0 0">В архив центра попадают лишь книги семей, которые отдельно на это согласились.</p></div>
+</div>
+</div>
+</section>
+
+<section style="max-width: 1240px; margin: 0 auto; padding: clamp(64px, 9vw, 120px) clamp(16px, 4vw, 40px)">
+<h2 class="rv" style="font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clamp(36px, 4.6vw, 60px); line-height: 1.02; margin: 0 0 36px">Запуск за три шага</h2>
+<ol style="list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px">
+<li class="rv" style="border-top: 2px solid #d9a67e; padding-top: 20px"><div style="font-family: 'Cormorant Garamond', serif; font-size: 56px; font-weight: 600; color: #d9a67e; line-height: 1">01</div><div style="font-size: 20px; font-weight: 600; margin: 12px 0 6px">Договариваемся</div><p style="font-size: 16px; line-height: 1.6; color: #d8cbbb; margin: 0">Языки и традиции вашей общины, скидка, печать для центра — по отдельной цене.</p></li>
+<li class="rv" style="border-top: 2px solid #d9a67e; padding-top: 20px"><div style="font-family: 'Cormorant Garamond', serif; font-size: 56px; font-weight: 600; color: #d9a67e; line-height: 1">02</div><div style="font-size: 20px; font-weight: 600; margin: 12px 0 6px">Зовём семьи</div><p style="font-size: 16px; line-height: 1.6; color: #d8cbbb; margin: 0">Ссылка в чатах общины, QR на стойке, встреча-презентация для старших.</p></li>
+<li class="rv" style="border-top: 2px solid #d9a67e; padding-top: 20px"><div style="font-family: 'Cormorant Garamond', serif; font-size: 56px; font-weight: 600; color: #d9a67e; line-height: 1">03</div><div style="font-size: 20px; font-weight: 600; margin: 12px 0 6px">Ставим полку</div><p style="font-size: 16px; line-height: 1.6; color: #d8cbbb; margin: 0">Киоск в фойе показывает книги архива и записывает новые истории.</p></li>
+</ol>
+</section>
+
+<section id="contact" style="background: #2b2420; padding: clamp(64px, 9vw, 120px) clamp(16px, 4vw, 40px); text-align: center">
+<h2 class="rv" style="font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: clamp(38px, 5vw, 68px); line-height: 1; margin: 0 auto 18px; max-width: 14em">Соберём голоса вашей общины вместе</h2>
+<p style="font-size: 18px; color: #d8cbbb; margin: 0 0 28px">Напишите — покажем киоск и кабинет на примере АКНЦ.</p>
+<a href="mailto:help@memoroots.com" style="display: inline-block; background: #9c5530; color: #fff; text-decoration: none; font-weight: 600; font-size: 18px; padding: 17px 30px; border-radius: 999px">help@memoroots.com</a>
+</section>
+
+<footer style="padding: 40px clamp(16px, 4vw, 40px); color: #a99a8c">
+<div style="max-width: 1240px; margin: 0 auto; display: flex; flex-wrap: wrap; gap: 20px; justify-content: space-between; align-items: center; font-size: 14px">
+<img src="/_blob/fb9fc562980c58e79dd77fe9d3fa99a6" alt="memoroots" style="width: 180px; height: auto">
+<span style="display: flex; flex-wrap: wrap; gap: 18px"><a href="Home.dc.html">Главная</a><a href="Pricing.dc.html">Цены</a><a href="#">Оферта</a><a href="#">Конфиденциальность</a></span>
+</div>
+</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2460}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
