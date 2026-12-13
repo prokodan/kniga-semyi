@@ -19,13 +19,20 @@ async function tapTargetsOk(page: Page) {
 
 test("главная: что это, три шага, цены, вопросы; кнопки ведут на /start и /login", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1, name: "Книга семьи" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Как это работает" })).toBeVisible();
+  // Д2a: с design_v3 (обычный e2e — все флаги) — главная v3, свои заголовки; кнопки и ссылки те же (e2e/home-v3.family.spec.ts)
+  const v3 = (await page.locator("html").getAttribute("data-design")) === "v3";
+  if (v3) {
+    await expect(page.getByRole("heading", { level: 1, name: /Голос старших/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Из голоса — в главу, из главы — в книгу" })).toBeVisible();
+  } else {
+    await expect(page.getByRole("heading", { level: 1, name: "Книга семьи" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Как это работает" })).toBeVisible();
+  }
   await expect(page.getByRole("link", { name: "Создать книгу семьи" })).toHaveAttribute("href", "/start");
   await expect(page.getByRole("banner").getByRole("link", { name: "Создать книгу" })).toHaveAttribute("href", "/start");
   await expect(page.getByRole("link", { name: "Войти" })).toHaveAttribute("href", "/login");
   await expect(page.getByText(/корейск|우리/)).toHaveCount(0);
-  await expect(page.getByText("корё-сарам")).toBeVisible();
+  if (!v3) await expect(page.getByText("корё-сарам")).toBeVisible();
   await expect(page.getByRole("link", { name: "Смотреть цены" })).toHaveAttribute("href", "/pricing");
   // вопрос раскрывается без JS-обработчиков (details)
   await page.getByText("Нужно ли регистрироваться?").click();
@@ -86,12 +93,33 @@ test("цены v3: тарифы из каталога, кнопки выбора
   }
 });
 
-test("центры и контакты: без цен центров; реквизиты — пометка «ждут»", async ({ page }) => {
+// Д2c (флаг design_v3, в обычном e2e включён): новая /centers. Прежняя страница (без флага) — components/site/centers/centers.test.ts.
+test("центры (design_v3): разделы, призыв, без цен центров; 390 / 768 / 1440", async ({ page }) => {
   await page.goto("/centers");
-  await expect(page.getByRole("heading", { level: 1, name: "Центрам и организациям" })).toBeVisible();
-  for (const h of ["Киоск", "Кабинет центра", "Архив"]) await expect(page.getByRole("heading", { name: h })).toBeVisible();
-  await expect(page.getByText(/27\s?900|АКНЦ/)).toHaveCount(0);
-  await noHScroll(page);
+  await expect(page.getByRole("heading", { level: 1, name: "Живой архив голосов вашей общины" })).toBeVisible();
+  for (const h of ["Что получает центр", "Кабинет центра", "Ссылка и код для семей", "Киоск-полка", "Архив только с согласия", "Запуск за три шага"]) {
+    await expect(page.getByRole("heading", { name: h })).toBeVisible();
+  }
+  await expect(page.getByText(/скидка 15\s%/)).toBeVisible();
+  await expect(page.getByText(/27\s?900/)).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "help@memoroots.com" })).toHaveAttribute("href", "mailto:help@memoroots.com");
+  await expect(page.getByRole("link", { name: "Связаться с нами" })).toHaveAttribute("href", "/contacts");
+  await expect(page.getByRole("link", { name: "Обсудить подключение" })).toHaveAttribute("href", "#contact");
+  // без анимаций: блоки видны сразу (и на снимке всей страницы), книги на полке стоят
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const animated = await page.getByTestId("centers-v3").evaluate((root) =>
+    [...root.querySelectorAll("*")].filter((el) => getComputedStyle(el).animationName !== "none" && el.tagName !== "MAIN").length,
+  );
+  expect(animated).toBe(0);
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await noHScroll(page);
+    await tapTargetsOk(page);
+    await page.screenshot({ path: `e2e-screens/site/${test.info().project.name}-centers-${width}.jpg`, type: "jpeg", quality: 60, fullPage: true });
+  }
+});
+
+test("контакты: реквизиты — пометка «ждут»", async ({ page }) => {
   await page.goto("/contacts");
   await expect(page.locator("[data-placeholder='operator']")).toContainText("ОПЕРАТОР");
   await noHScroll(page);

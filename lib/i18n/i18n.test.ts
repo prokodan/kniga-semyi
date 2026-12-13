@@ -26,6 +26,9 @@ export const TRANSLATED = [
   "components/site/Landing.tsx",
   "components/site/SiteShell.tsx",
   "components/site/OfferCard.tsx",
+  // Д2a: главная v3 (образцы на ru / kk — в home-v3.ts, помечены i18n-ok)
+  "components/site/v3/HomeV3.tsx",
+  "components/site/v3/home-v3.ts",
   // Д2б (флаг design_v3): /pricing v3 и каркас v3
   "components/site/PricingV3.tsx",
   "components/site/SiteShellV3.tsx",

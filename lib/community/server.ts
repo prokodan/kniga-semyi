@@ -50,10 +50,22 @@ export async function orgOfFamily(familyId: string): Promise<Org | null> {
 export async function orgCodeForFamily(familyId: string): Promise<{ ref: string; code: string; title: string } | null> {
   const org = await orgOfFamily(familyId);
   if (!org) return null;
+  const found = activeOrgCode(org);
+  return found ? { ref: found.ref, code: found.code, title: org.title } : null;
+}
+
+/** Действующий код общины центра (COMMUNITY_CODES, вне Production по умолчанию «akcc:АКНЦ») и его скидка из каталога. */
+function activeOrgCode(org: Org): { ref: string; code: string; pct: number } | null {
   const raw = process.env.COMMUNITY_CODES ?? (appEnvRaw() === "production" ? "" : "akcc:АКНЦ");
   const code = orgCommunityCode(raw, org);
   const ok = code ? communityDiscount(code) : null;
-  return code && ok ? { ref: ok.ref, code, title: org.title } : null;
+  return code && ok ? { ref: ok.ref, code, pct: ok.pct } : null;
+}
+
+/** Д2c, /centers: процент скидки по коду центра; кода нет — null (скидку на странице не обещаем). Сам код не отдаём. */
+export function orgDiscountPct(ref: string): number | null {
+  const org = orgByRef(ref);
+  return org ? (activeOrgCode(org)?.pct ?? null) : null;
 }
 
 /** Кабинет центра: ссылка-приглашение и сколько книг создано по ней (всего и за сутки). Нет базы — счётчик null. */

@@ -1,0 +1,97 @@
+// Д2a (#1196, #1197, флаг design_v3; обычный e2e — все флаги): главная v3 на 390 / 768 / 1440 — ничего не шире экрана,
+// текст на телефоне ≥ 17 px (кроме надзаголовков 13 px и чипов языка — так в спецификации §2, §4), кнопки ≥ 48 px,
+// «Языки и культуры» = реестр языков, цена — одна строка из каталога со ссылкой на /pricing, при prefers-reduced-motion
+// ничего не движется. Снимки — e2e-screens/site/home-v3-<проект>-<ширина>.jpg (артефакт CI).
+import { expect, test, type Page } from "@playwright/test";
+import { langRows } from "../components/site/v3/home-v3";
+
+const WIDTHS = [390, 768, 1440] as const;
+
+async function layout(page: Page) {
+  return page.evaluate(() => {
+    const over = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    // что вылезает за край (кроме декоративного — aria-hidden)
+    const wide = [...document.querySelectorAll<HTMLElement>("[data-testid=home-v3] *")]
+      .filter((e) => !e.closest("[aria-hidden=true]"))
+      .filter((e) => {
+        const r = e.getBoundingClientRect();
+        return r.width > 0 && (r.right > window.innerWidth + 1 || r.left < -1);
+      })
+      .slice(0, 5)
+      .map((e) => `${e.tagName.toLowerCase()} «${(e.textContent ?? "").trim().slice(0, 30)}»`);
+    // текст меньше 17 px (надзаголовки — прописные, чипы — data-status: мелкие по спецификации)
+    const small = [...document.querySelectorAll<HTMLElement>("main p, main li, main h3, main summary, main a, main span, main blockquote")]
+      .filter((e) => !e.closest("[aria-hidden=true], [data-status]"))
+      .filter((e) => [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? "").trim()))
+      .map((e) => ({ e, cs: getComputedStyle(e) }))
+      .filter(({ cs }) => parseFloat(cs.fontSize) < 16.5 && cs.textTransform !== "uppercase")
+      .map(({ e, cs }) => `${cs.fontSize} «${(e.textContent ?? "").trim().slice(0, 30)}»`);
+    // кнопки и ссылки-кнопки ≥ 48 px (ссылки в тексте ответов не в счёт)
+    const low = [...document.querySelectorAll<HTMLElement>("[data-testid=home-v3] a, [data-testid=home-v3] summary, [data-testid=home-v3] select")]
+      .filter((e) => e.getBoundingClientRect().height > 0)
+      .filter((e) => e.getBoundingClientRect().height < 47.5)
+      .map((e) => `${Math.round(e.getBoundingClientRect().height)} «${(e.textContent ?? "").trim().slice(0, 30)}»`);
+    return { over, wide, small, low };
+  });
+}
+
+for (const width of WIDTHS) {
+  test(`главная v3 @${width}: не шире экрана, текст ≥ 17 px на телефоне, кнопки ≥ 48 px`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/");
+    await expect(page.getByTestId("home-v3")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const r = await layout(page);
+    expect(r.over, "горизонтальная прокрутка").toBeLessThanOrEqual(0);
+    expect(r.wide, "шире экрана").toEqual([]);
+    if (width === 390) expect(r.small, "текст меньше 17 px").toEqual([]);
+    expect(r.low, "ниже 48 px").toEqual([]);
+    await page.screenshot({ path: `e2e-screens/site/home-v3-${test.info().project.name}-${width}.jpg`, type: "jpeg", quality: 60, fullPage: true });
+  });
+}
+
+test("главная v3: разделы, «Языки и культуры» — из реестра, цена — одна строка из каталога", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-design", "v3");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("передают дальше");
+  for (const id of ["how", "languages"]) await expect(page.locator(`section#${id}`)).toBeVisible();
+
+  // языки: строки и чипы — как в реестре (langRows читает lib/i18n/languages.ts)
+  const rows = langRows();
+  const list = page.locator("section#languages [data-lang]");
+  await expect(list).toHaveCount(rows.length);
+  for (const row of rows) {
+    const chips = page.locator(`section#languages [data-lang="${row.code}"] [data-status]`);
+    await expect(chips).toHaveCount(row.chips.length);
+    for (const [i, c] of row.chips.entries()) await expect(chips.nth(i)).toHaveAttribute("data-status", c.status);
+  }
+
+  // цена: одна строка «Первая глава — бесплатно, книга от … ₸» и ссылка на /pricing
+  const price = page.getByTestId("home-v3-price");
+  await expect(price).toHaveText(/^Первая глава — бесплатно(, книга от [\d\s ]+₸)?$/);
+  // цифра цены на главной — одна (только в этой строке)
+  expect(await page.locator("main").evaluate((m) => (m.textContent ?? "").split("₸").length - 1)).toBeLessThanOrEqual(1);
+  await expect(page.getByRole("link", { name: "Смотреть цены" })).toHaveAttribute("href", "/pricing");
+
+  // прежние кнопки и ссылки на месте (полная сверка — e2e/ui-inventory)
+  await expect(page.getByRole("link", { name: "Создать книгу семьи" })).toHaveAttribute("href", "/start");
+  await expect(page.getByRole("link", { name: "Начать книгу" })).toHaveAttribute("href", "/start");
+  await expect(page.getByRole("banner").getByRole("link", { name: "Создать книгу" })).toHaveAttribute("href", "/start");
+  await expect(page.getByRole("link", { name: "Книга семьи", exact: true })).toHaveAttribute("href", "/");
+
+  // вопросы — как раньше: раскрываются без JS, и JSON-LD для поиска на месте
+  await page.getByText("Нужно ли регистрироваться?").click();
+  await expect(page.getByText("Вы создаёте книгу, и в конце получаете ссылку")).toBeVisible();
+  await expect(page.locator('script[type="application/ld+json"]')).toHaveCount(1);
+});
+
+test("главная v3: при prefers-reduced-motion ничего не движется, без него — волна и цикл идут", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  await expect(page.getByTestId("home-v3")).toBeVisible();
+  expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBeGreaterThan(10);
+});

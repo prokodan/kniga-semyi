@@ -1,0 +1,437 @@
+/*
+ * Д2a (#1196, флаг design_v3): движение главной v3 (docs/design/v3/README.md §5, макет source/Home.html).
+ * Анимируются только transform / opacity / filter. Все анимации — внутри prefers-reduced-motion: no-preference:
+ * при «уменьшить движение» ничего не движется, а видно спокойное состояние (первая цитата, разворот книги с QR, все три шага).
+ * Цвета — только токены v3 (переменные --v3-* под data-design="v3"); новых цветов нет. Геометрия, которой нет в утилитах
+ * Tailwind (обложка поверх фото, сцены на «сцене»), — тоже здесь.
+ */
+
+/* ── Первый экран: тёплое свечение, живая волна, цитата на трёх языках по кругу (12 с) ── */
+.glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 55% at 82% 28%, color-mix(in srgb, var(--v3-copper) 24%, transparent), transparent 70%),
+    radial-gradient(45% 40% at 8% 90%, color-mix(in srgb, var(--v3-copper-light) 10%, transparent), transparent 70%);
+  opacity: 0.6;
+}
+
+.wave {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bar {
+  flex: 1 1 0;
+  height: 100%;
+  border-radius: 3px;
+  transform-origin: center;
+  transform: scaleY(0.55);
+}
+
+/* три цитаты в одной клетке сетки: высота — по самой длинной, ничего не вылезает */
+.quotes {
+  display: grid;
+}
+
+.quote {
+  grid-area: 1 / 1;
+  opacity: 0;
+}
+
+.quote:first-child {
+  opacity: 1;
+}
+
+/* ── «Как это работает»: сцена 9 с — волна → слова из размытия → разворот RU | 한국어 → QR ── */
+.stage {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+}
+
+.scene {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 8%;
+  opacity: 0;
+}
+
+.sceneWave {
+  height: 34%;
+}
+
+.words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.3em;
+}
+
+.spreadScene {
+  position: absolute;
+  inset: 7% 8%;
+  display: flex;
+  transform-origin: left center;
+  opacity: 1;
+}
+
+.page {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7% 6%;
+  position: relative;
+}
+
+.pageLeft {
+  border-radius: 6px 0 0 6px;
+}
+
+.pageRight {
+  border-radius: 0 6px 6px 0;
+}
+
+.pageKicker {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.pageTitle {
+  font-size: clamp(15px, 2vw, 26px);
+  line-height: 1.15;
+}
+
+.pageText {
+  font-size: clamp(10px, 1.2vw, 15px);
+  line-height: 1.5;
+}
+
+.qr {
+  position: absolute;
+  right: 10%;
+  bottom: 9%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+}
+
+.qr svg {
+  width: clamp(28px, 4vw, 42px);
+  height: auto;
+}
+
+.step {
+  position: relative;
+  padding: 6px 0 6px 20px;
+}
+
+/* подсветка шага — полоса слева, появляется прозрачностью */
+.stepMark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  opacity: 1;
+}
+
+/* ── «Что внутри книги»: обложка поверх фото (book-blank.jpg 896×1344, книга — 15 %…85 % по ширине, 16 %…84 % по высоте) ── */
+.photo {
+  position: relative;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+}
+
+.cover {
+  position: absolute;
+  left: 15%;
+  right: 15%;
+  top: 16%;
+  bottom: 16%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 18%;
+  gap: 10px;
+  text-align: center;
+}
+
+.coverEmblem {
+  width: 22%;
+  height: auto;
+  opacity: 0.9;
+}
+
+.coverTitle {
+  font-size: clamp(20px, 2.4vw, 30px);
+  line-height: 1.15;
+  padding: 0 8%;
+}
+
+.coverSub {
+  font-size: clamp(14px, 1.3vw, 16px);
+}
+
+@keyframes bar {
+  0%,
+  100% {
+    transform: scaleY(0.25);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+@keyframes glow {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+@keyframes quote {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  4%,
+  29% {
+    opacity: 1;
+    transform: none;
+  }
+  33%,
+  100% {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes scene1 {
+  0%,
+  30% {
+    opacity: 1;
+  }
+  36%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes scene2 {
+  0%,
+  30% {
+    opacity: 0;
+  }
+  36%,
+  62% {
+    opacity: 1;
+  }
+  68%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes spread {
+  0%,
+  62% {
+    opacity: 0;
+    transform: perspective(900px) rotateY(-55deg) scale(0.92);
+  }
+  72%,
+  95% {
+    opacity: 1;
+    transform: perspective(900px) rotateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes word {
+  0%,
+  33% {
+    opacity: 0;
+    transform: translateY(26px);
+    filter: blur(6px);
+  }
+  40%,
+  100% {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+@keyframes qr {
+  0%,
+  74% {
+    opacity: 0;
+    transform: scale(0.4) rotate(-8deg);
+  }
+  80%,
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* шаги 1-2-3 подсвечиваются вместе со сценами: голос 0–33 %, глава 36–63 %, книга 68–100 % */
+@keyframes step1 {
+  0%,
+  33% {
+    opacity: 1;
+  }
+  36%,
+  100% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes step2 {
+  0%,
+  33%,
+  66%,
+  100% {
+    opacity: 0.5;
+  }
+  36%,
+  63% {
+    opacity: 1;
+  }
+}
+
+@keyframes step3 {
+  0%,
+  65% {
+    opacity: 0.5;
+  }
+  68%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes mark1 {
+  0%,
+  33% {
+    opacity: 1;
+  }
+  36%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes mark2 {
+  0%,
+  33%,
+  66%,
+  100% {
+    opacity: 0;
+  }
+  36%,
+  63% {
+    opacity: 1;
+  }
+}
+
+@keyframes mark3 {
+  0%,
+  65% {
+    opacity: 0;
+  }
+  68%,
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(40px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .glow {
+    animation: glow 8s ease-in-out infinite;
+  }
+
+  .bar {
+    animation: bar 1.3s ease-in-out infinite;
+  }
+
+  /* отрицательные задержки: все три цитаты идут с первой секунды, без вспышки начального состояния */
+  .quote {
+    animation: quote 12s ease-in-out infinite;
+  }
+  .quote:nth-child(2) {
+    animation-delay: -8s;
+  }
+  .quote:nth-child(3) {
+    animation-delay: -4s;
+  }
+
+  .scene1 {
+    animation: scene1 9s infinite;
+  }
+  .scene2 {
+    animation: scene2 9s infinite;
+  }
+  .spreadScene {
+    animation: spread 9s infinite;
+  }
+  .word {
+    animation: word 9s infinite;
+  }
+  .qr {
+    animation: qr 9s infinite;
+  }
+
+  .step:nth-child(1) {
+    animation: step1 9s infinite;
+  }
+  .step:nth-child(2) {
+    animation: step2 9s infinite;
+  }
+  .step:nth-child(3) {
+    animation: step3 9s infinite;
+  }
+  .step:nth-child(1) .stepMark {
+    animation: mark1 9s infinite;
+  }
+  .step:nth-child(2) .stepMark {
+    animation: mark2 9s infinite;
+  }
+  .step:nth-child(3) .stepMark {
+    animation: mark3 9s infinite;
+  }
+
+  /* появление блоков при прокрутке — только где браузер умеет; иначе блоки просто видны */
+  @supports (animation-timeline: view()) {
+    .reveal {
+      animation: rise linear both;
+      animation-timeline: view();
+      animation-range: entry 5% entry 60%;
+    }
+  }
+}
