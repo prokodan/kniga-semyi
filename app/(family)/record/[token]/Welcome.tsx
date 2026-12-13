@@ -157,6 +157,7 @@ export function Welcome({ token, title, paragraphs, autoplay }: { token: string;
       <div data-welcome-actions className="sticky bottom-0 -mx-5 mt-auto flex flex-col gap-3 border-t border-line bg-paper px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
         {/* место кнопки звука занято всегда (невидима, пока нет звука): появилась — экран не сдвигается */}
         <button
+          data-testid="welcome-listen"
           type="button"
           onClick={toggle}
           disabled={!btn}

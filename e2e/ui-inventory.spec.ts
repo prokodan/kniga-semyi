@@ -264,13 +264,27 @@ test("опись действий: ни одна кнопка и ссылка н
     await readerContext.close();
   });
 
-  await test.step("киоск: вход и очередь дня", async () => {
+  await test.step("киоск: вход, свой старейшина, очередь дня", async () => {
     await anon.goto("/kiosk");
     await expect(anon.getByLabel("PIN волонтёра")).toBeVisible();
     await snapshot(actual, anon, "kiosk-pin");
     await anon.getByLabel("PIN волонтёра").fill(E2E_ENV.KIOSK_PIN);
     await anon.getByRole("button", { name: "Войти" }).click();
     await expect(anon.getByRole("heading", { name: "Очередь дня" })).toBeVisible();
+    // свой старейшина за сегодня: без него в очереди пусто или чужие записи — эталон зависел бы от соседних спеков
+    await anon.goto("/kiosk/new");
+    await anon.getByLabel("Как зовут старейшину").fill(`${TELLER} ${run}`);
+    await anon.getByLabel("Год рождения").fill("1938");
+    await anon.getByLabel("Где родились").fill("Ташкент");
+    const newVolunteer = anon.getByRole("button", { name: "+ Я новый волонтёр" });
+    if (await newVolunteer.isVisible()) await newVolunteer.click();
+    await anon.getByPlaceholder("Ваше имя").fill("Волонтёр Опись");
+    await anon.getByRole("button", { name: "Дальше — согласие и запись" }).click();
+    await anon.waitForURL(/\/kiosk\/session\//);
+    await expect(anon.getByTestId("kiosk-consent-next")).toBeVisible();
+    await snapshot(actual, anon, "kiosk-consent");
+    await anon.goto("/kiosk/queue");
+    await expect(anon.locator('a[href^="/kiosk/session/"]').first()).toBeVisible();
     await snapshot(actual, anon, "kiosk");
   });
 
@@ -293,12 +307,12 @@ test("опись действий: ни одна кнопка и ссылка н
   }
 
   const baseline: Inventory = existsSync(BASELINE) ? (JSON.parse(readFileSync(BASELINE, "utf8")) as Inventory) : {};
-  if (Object.keys(baseline).length === 0) {
-    console.log(`UI_INVENTORY_ACTUAL=${JSON.stringify(actual)}`);
-    throw new Error(`Эталона ${BASELINE} нет — снимите его: npm run ui:inventory:update`);
-  }
+  // экран есть в спеке, но не в эталоне — он не защищён: красный, фактический набор печатаем (в нём нет токенов и имён)
+  const unknown = Object.keys(actual).filter((screen) => !baseline[screen]);
+  if (unknown.length > 0) console.log(`UI_INVENTORY_ACTUAL=${JSON.stringify(actual)}`);
   const missing = Object.entries(baseline).flatMap(([screen, actions]) =>
     actions.filter((a) => !actual[screen]?.includes(a)).map((a) => `пропало: ${screen} — ${a}`),
   );
   expect(missing, `\n${missing.join("\n")}\n(так задумано — решение Данила и npm run ui:inventory:update с причиной в PR)`).toEqual([]);
+  expect(unknown, "нет в эталоне — снимите: npm run ui:inventory:update").toEqual([]);
 });

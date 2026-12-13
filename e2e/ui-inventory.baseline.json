@@ -1,0 +1,386 @@
+{
+  "home@390": [
+    "link «Возврат» → /legal/refund",
+    "link «Войти» → /login",
+    "link «Книга семьи» → /",
+    "link «Контакты» → /contacts",
+    "link «Начать книгу» → /start",
+    "link «Оферта» → /legal/offer",
+    "link «Политика конфиденциальности» → /legal/privacy",
+    "link «Смотреть цены» → /pricing",
+    "link «Создать книгу семьи» → /start",
+    "link «Создать книгу» → /start",
+    "link «Центрам» → /centers",
+    "link «Цены» → /pricing"
+  ],
+  "home@1280": [
+    "link «Возврат» → /legal/refund",
+    "link «Войти» → /login",
+    "link «Книга семьи» → /",
+    "link «Контакты» → /contacts",
+    "link «Начать книгу» → /start",
+    "link «Оферта» → /legal/offer",
+    "link «Политика конфиденциальности» → /legal/privacy",
+    "link «Смотреть цены» → /pricing",
+    "link «Создать книгу семьи» → /start",
+    "link «Создать книгу» → /start",
+    "link «Центрам» → /centers",
+    "link «Цены» → /pricing"
+  ],
+  "pricing@390": [
+    "link «Возврат» → /legal/refund",
+    "link «Войти» → /login",
+    "link «Книга семьи» → /",
+    "link «Контакты» → /contacts",
+    "link «Оферта» → /legal/offer",
+    "link «Политика конфиденциальности» → /legal/privacy",
+    "link «Создать книгу семьи» → /start",
+    "link «Создать книгу» → /start",
+    "link «Центрам» → /centers",
+    "link «Цены» → /pricing"
+  ],
+  "pricing@1280": [
+    "link «Возврат» → /legal/refund",
+    "link «Войти» → /login",
+    "link «Книга семьи» → /",
+    "link «Контакты» → /contacts",
+    "link «Оферта» → /legal/offer",
+    "link «Политика конфиденциальности» → /legal/privacy",
+    "link «Создать книгу семьи» → /start",
+    "link «Создать книгу» → /start",
+    "link «Центрам» → /centers",
+    "link «Цены» → /pricing"
+  ],
+  "centers@390": [
+    "link «Возврат» → /legal/refund",
+    "link «Войти» → /login",
+    "link «Книга семьи» → /",
+    "link «Контакты» → /contacts",
+    "link «Оферта» → /legal/offer",
+    "link «Политика конфиденциальности» → /legal/privacy",
+    "link «Связаться с нами» → /contacts",
+    "link «Создать книгу» → /start",
+    "link «Центрам» → /centers",
+    "link «Цены» → /pricing"
+  ],
+  "centers@1280": [
+    "link «Возврат» → /legal/refund",
+    "link «Войти» → /login",
+    "link «Книга семьи» → /",
+    "link «Контакты» → /contacts",
+    "link «Оферта» → /legal/offer",
+    "link «Политика конфиденциальности» → /legal/privacy",
+    "link «Связаться с нами» → /contacts",
+    "link «Создать книгу» → /start",
+    "link «Центрам» → /centers",
+    "link «Цены» → /pricing"
+  ],
+  "start@390": [
+    "button «Создать книгу»",
+    "link «Политика конфиденциальности» → /legal/privacy?from=/start",
+    "link «Политикой конфиденциальности» → /legal/privacy?from=/start",
+    "link «обработкой данных» → /legal/consent?from=/start",
+    "testid:start-email-later",
+    "testid:start-google"
+  ],
+  "start@1280": [
+    "button «Создать книгу»",
+    "link «Политика конфиденциальности» → /legal/privacy?from=/start",
+    "link «Политикой конфиденциальности» → /legal/privacy?from=/start",
+    "link «обработкой данных» → /legal/consent?from=/start",
+    "testid:start-email-later",
+    "testid:start-google"
+  ],
+  "login@390": [
+    "testid:auth-google",
+    "testid:auth-send"
+  ],
+  "login@1280": [
+    "testid:auth-google",
+    "testid:auth-send"
+  ],
+  "record-welcome@390": [
+    "link «← К книге» → /f/:token",
+    "testid:welcome-go",
+    "testid:welcome-listen"
+  ],
+  "record-welcome@1280": [
+    "link «← К книге» → /f/:token",
+    "testid:welcome-go",
+    "testid:welcome-listen"
+  ],
+  "record@390": [
+    "link «← К книге» → /f/:token",
+    "testid:feedback-open",
+    "testid:record-later",
+    "testid:record-listen",
+    "testid:record-skip",
+    "testid:record-start",
+    "testid:record-upload"
+  ],
+  "record@1280": [
+    "link «← К книге» → /f/:token",
+    "testid:feedback-open",
+    "testid:record-later",
+    "testid:record-listen",
+    "testid:record-skip",
+    "testid:record-start",
+    "testid:record-upload"
+  ],
+  "record-review@390": [
+    "link «← К книге» → /f/:token",
+    "testid:feedback-open",
+    "testid:record-again",
+    "testid:record-later",
+    "testid:record-listen",
+    "testid:record-send",
+    "testid:record-skip",
+    "testid:record-upload"
+  ],
+  "record-review@1280": [
+    "link «← К книге» → /f/:token",
+    "testid:feedback-open",
+    "testid:record-again",
+    "testid:record-later",
+    "testid:record-listen",
+    "testid:record-send",
+    "testid:record-skip",
+    "testid:record-upload"
+  ],
+  "section@390": [
+    "link «← Оглавление» → /f/:token#toc-roots",
+    "link → /chapter/:id?token=:token",
+    "testid:back-to-toc"
+  ],
+  "section@1280": [
+    "link «← Оглавление» → /f/:token#toc-roots",
+    "link → /chapter/:id?token=:token",
+    "testid:back-to-toc"
+  ],
+  "book-owner@390": [
+    "button «Добавить фото рассказчика»",
+    "button «Отправить семье»",
+    "button «Скопировать»",
+    "link «Добавить казахский N ₸» → /checkout/:token/lang?add=kk",
+    "link «Добавить корейский N ₸» → /checkout/:token/lang?add=ko",
+    "link «Подарок: история для самых маленьких Откроется, когда книга будет записана целик» → /extras/:token/little-story",
+    "link «Политика конфиденциальности» → /legal/privacy?from=/f/:token",
+    "link → /f/:token/chapter/roots",
+    "testid:continue-record",
+    "testid:feedback-open",
+    "testid:tile-book",
+    "testid:tile-decisions",
+    "testid:tile-extras",
+    "testid:tile-invite",
+    "testid:tile-names",
+    "testid:tile-tales",
+    "testid:tile-tree"
+  ],
+  "book-owner@1280": [
+    "button «Добавить фото рассказчика»",
+    "button «Отправить семье»",
+    "button «Скопировать»",
+    "link «Добавить казахский N ₸» → /checkout/:token/lang?add=kk",
+    "link «Добавить корейский N ₸» → /checkout/:token/lang?add=ko",
+    "link «Подарок: история для самых маленьких Откроется, когда книга будет записана целик» → /extras/:token/little-story",
+    "link «Политика конфиденциальности» → /legal/privacy?from=/f/:token",
+    "link → /f/:token/chapter/roots",
+    "testid:continue-record",
+    "testid:feedback-open",
+    "testid:tile-book",
+    "testid:tile-decisions",
+    "testid:tile-extras",
+    "testid:tile-invite",
+    "testid:tile-names",
+    "testid:tile-tales",
+    "testid:tile-tree"
+  ],
+  "chapter@390": [
+    "button «Другие способы»",
+    "button «Отправить семье»",
+    "link «Скачать QR для слайда» → data:…",
+    "link «Словарь имён: одно имя — сразу во всех главах →» → /f/:token/names",
+    "link → /draft/:id?token=:token",
+    "link → /listen/:id?s=…",
+    "testid:back-to-section"
+  ],
+  "chapter@1280": [
+    "button «Другие способы»",
+    "button «Отправить семье»",
+    "link «Скачать QR для слайда» → data:…",
+    "link «Словарь имён: одно имя — сразу во всех главах →» → /f/:token/names",
+    "link → /draft/:id?token=:token",
+    "link → /listen/:id?s=…",
+    "testid:back-to-section"
+  ],
+  "listen@390": [
+    "button «Слушать голос»"
+  ],
+  "listen@1280": [
+    "button «Слушать голос»"
+  ],
+  "checkout@390": [
+    "button «Применить»",
+    "link «← Тариф и покупки» → /checkout/:token/plan",
+    "testid:checkout-pay"
+  ],
+  "checkout@1280": [
+    "button «Применить»",
+    "link «← Тариф и покупки» → /checkout/:token/plan",
+    "testid:checkout-pay"
+  ],
+  "checkout-plan@390": [
+    "link «← К книге» → /f/:token",
+    "testid:shop-cta[digital-1]",
+    "testid:shop-cta[digital-2]",
+    "testid:shop-cta[digital-3]",
+    "testid:shop-cta[lang-kk]",
+    "testid:shop-cta[lang-ko]",
+    "testid:shop-cta[print-1]",
+    "testid:shop-cta[print-2]",
+    "testid:shop-extras"
+  ],
+  "checkout-plan@1280": [
+    "link «← К книге» → /f/:token",
+    "testid:shop-cta[digital-1]",
+    "testid:shop-cta[digital-2]",
+    "testid:shop-cta[digital-3]",
+    "testid:shop-cta[lang-kk]",
+    "testid:shop-cta[lang-ko]",
+    "testid:shop-cta[print-1]",
+    "testid:shop-cta[print-2]",
+    "testid:shop-extras"
+  ],
+  "extras@390": [
+    "link «← К книге» → /f/:token",
+    "link «← Сказки и истории» → /f/:token/tales",
+    "testid:additions-shop"
+  ],
+  "extras@1280": [
+    "link «← К книге» → /f/:token",
+    "link «← Сказки и истории» → /f/:token/tales",
+    "testid:additions-shop"
+  ],
+  "account@390": [
+    "testid:account-book-open",
+    "testid:account-book-settings",
+    "testid:account-invite-code",
+    "testid:account-logout",
+    "testid:account-new-book",
+    "testid:account-reminders-toggle",
+    "testid:account-security"
+  ],
+  "account@1280": [
+    "testid:account-book-open",
+    "testid:account-book-settings",
+    "testid:account-invite-code",
+    "testid:account-logout",
+    "testid:account-new-book",
+    "testid:account-reminders-toggle",
+    "testid:account-security"
+  ],
+  "account-book@390": [
+    "link «← Мои книги» → /account",
+    "testid:deletion-request",
+    "testid:export-request",
+    "testid:feedback-open",
+    "testid:invite-send",
+    "testid:owner-link-reissue"
+  ],
+  "account-book@1280": [
+    "link «← Мои книги» → /account",
+    "testid:deletion-request",
+    "testid:export-request",
+    "testid:feedback-open",
+    "testid:invite-send",
+    "testid:owner-link-reissue"
+  ],
+  "account-book-invited@390": [
+    "link «← Мои книги» → /account",
+    "testid:deletion-request",
+    "testid:export-request",
+    "testid:feedback-open",
+    "testid:invite-revoke",
+    "testid:invite-send",
+    "testid:owner-link-reissue"
+  ],
+  "account-book-invited@1280": [
+    "link «← Мои книги» → /account",
+    "testid:deletion-request",
+    "testid:export-request",
+    "testid:feedback-open",
+    "testid:invite-revoke",
+    "testid:invite-send",
+    "testid:owner-link-reissue"
+  ],
+  "book-reader@390": [
+    "link «Подарок: история для самых маленьких Откроется, когда книга будет записана целик» → /extras/:token/little-story",
+    "link «Политика конфиденциальности» → /legal/privacy?from=/f/:token",
+    "link → /f/:token/chapter/roots",
+    "testid:feedback-open",
+    "testid:tile-book",
+    "testid:tile-decisions",
+    "testid:tile-extras",
+    "testid:tile-invite",
+    "testid:tile-names",
+    "testid:tile-tales",
+    "testid:tile-tree"
+  ],
+  "book-reader@1280": [
+    "link «Подарок: история для самых маленьких Откроется, когда книга будет записана целик» → /extras/:token/little-story",
+    "link «Политика конфиденциальности» → /legal/privacy?from=/f/:token",
+    "link → /f/:token/chapter/roots",
+    "testid:feedback-open",
+    "testid:tile-book",
+    "testid:tile-decisions",
+    "testid:tile-extras",
+    "testid:tile-invite",
+    "testid:tile-names",
+    "testid:tile-tales",
+    "testid:tile-tree"
+  ],
+  "kiosk-pin@390": [
+    "button «Войти»"
+  ],
+  "kiosk-pin@1280": [
+    "button «Войти»"
+  ],
+  "kiosk@390": [
+    "link «+ Новый старейшина» → /kiosk/new",
+    "link «Архив» → /kiosk/archive",
+    "link «Очередь дня» → /kiosk/queue",
+    "link → /kiosk/session/:id",
+    "testid:kiosk-logout"
+  ],
+  "kiosk@1280": [
+    "link «+ Новый старейшина» → /kiosk/new",
+    "link «Архив» → /kiosk/archive",
+    "link «Очередь дня» → /kiosk/queue",
+    "link → /kiosk/session/:id",
+    "testid:kiosk-logout"
+  ],
+  "center-pin@390": [
+    "button «Войти»"
+  ],
+  "center-pin@1280": [
+    "button «Войти»"
+  ],
+  "center@390": [
+    "link «Архив АКНЦ» → /center/archive",
+    "link «Волонтёры» → /center/volunteers",
+    "link «Сводка» → /center",
+    "link «Семьи» → /center/families",
+    "link «☐ скрыть демо» → /center?demo=hide",
+    "testid:center-invite-copy",
+    "testid:center-logout"
+  ],
+  "center@1280": [
+    "link «Архив АКНЦ» → /center/archive",
+    "link «Волонтёры» → /center/volunteers",
+    "link «Сводка» → /center",
+    "link «Семьи» → /center/families",
+    "link «☐ скрыть демо» → /center?demo=hide",
+    "testid:center-invite-copy",
+    "testid:center-logout"
+  ]
+}
