@@ -81,6 +81,10 @@ export interface Rendered {
   text: string;
   /** Т15 (#1179): подписанная ссылка отписки — только у напоминаний; транспорт ставит по ней List-Unsubscribe. */
   unsubscribeUrl?: string;
+  /** Дизайн v3 (флаг design_v3, lib/mail/v3): HTML-версия письма; нет — письмо только текстом, как раньше. */
+  html?: string;
+  /** Язык письма v3 — сохраняется в задании повтора, где запроса пользователя уже нет. */
+  lang?: "ru" | "en";
 }
 
 export interface SendResult {

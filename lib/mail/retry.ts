@@ -17,6 +17,8 @@ interface Sealed {
   template: MailTemplate;
   to: string;
   params: unknown;
+  /** Язык письма v3 на момент первой попытки. */
+  lang?: "ru" | "en";
 }
 
 export function sealMail(key: Buffer, m: Sealed): string {
@@ -32,7 +34,8 @@ export function unsealMail(key: Buffer, sealed: unknown): Sealed | null {
     const m = JSON.parse(plain) as Partial<Sealed>;
     if (typeof m.template !== "string" || !RETRYABLE.has(m.template) || CODE_TEMPLATES.has(m.template as MailTemplate)) return null;
     if (typeof m.to !== "string" || !m.to.includes("@") || !m.params || typeof m.params !== "object") return null;
-    return { template: m.template as MailTemplate, to: m.to, params: m.params };
+    const lang = m.lang === "ru" || m.lang === "en" ? m.lang : undefined;
+    return { template: m.template as MailTemplate, to: m.to, params: m.params, ...(lang ? { lang } : {}) };
   } catch {
     return null;
   }
@@ -59,7 +62,7 @@ export async function runMailJob(
 ): Promise<{ note: Record<string, unknown> }> {
   const m = unsealMail(key, payload.sealed);
   if (!m) return { note: { skipped: "payload" } };
-  const rendered = render(m.template, m.params as MailParams[typeof m.template]);
+  const rendered = await (d.render ?? render)(m.template, m.params as MailParams[typeof m.template], m.lang);
   // номер попытки в журнале: первая была в ручке, задание — со второй
   const { delivery, status } = await deliverLogged(d, m.template, m.to, rendered, { attempt: o.attempt + 1, canRetry: async () => o.attempt < o.maxAttempts });
   if (delivery.ok) return { note: { sent: 1 } };
