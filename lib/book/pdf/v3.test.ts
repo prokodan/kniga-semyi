@@ -151,6 +151,7 @@ for (const [name, make, lang] of [
       expect(pages[0]!.text).toContain("КНИГАСЕМЬИ");
       expect(pages[0]!.text).toContain(squeeze(lang === "ko" ? "우리 가족 이야기" : "Отбасы кітабы"));
       expect(pages[0]!.text).toContain("КимЧерСу");
+      expect(pages[0]!.text).not.toContain("КнигасемьиКим"); // «Книга семьи Ким» уже сказано строкой «Семья Ким»
 
       // всё, что было в книге, осталось: оглавление, древо, главы, «Слова внукам», «Слова нашей семьи», «Наказ внукам»
       const all = pages.map((p) => p.text).join("\n");
@@ -166,9 +167,10 @@ for (const [name, make, lang] of [
       const qr = pages.filter((p) => p.text.includes("Наведитекамерутелефонанакод")).length;
       expect(qr).toBe(model.units.length + model.legacy.chapters.length + (model.legacy.section ? 1 : 0) + (model.inserts.behest ? 1 : 0));
 
-      // номер главы крупно: «1» главы-раздела — кеглем TYPE_V3.number, на странице первого и второго языка
+      // номер главы крупно (кегль TYPE_V3.number) — у каждой главы на странице первого и второго языка: глава-раздел «1»,
+      // истории — номер своего раздела из оглавления
       const big = pages.filter((p) => p.chars.some((x) => x.size >= TYPE_V3.number - 0.5 && /\d/.test(x.c)));
-      expect(big.length).toBeGreaterThanOrEqual(2);
+      expect(big.length).toBe(model.units.length * 2);
 
       // шрифты: кириллица глав — Cormorant, хангыль — Noto Serif KR
       const tree = (p: PageInfo) => /ДРЕВОСЕМЬИ/.test(p.text);

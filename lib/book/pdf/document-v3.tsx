@@ -223,7 +223,7 @@ function Cover({ book, size = "A5" }: { book: BookModel } & Sized) {
   const meta = [book.years, st.birth_place].filter(Boolean).join(" · ");
   const family = coverFamilyLine(book.title, st.name);
   // своё название книги («Бабушкины рассказы») — строкой под фамилией; «Книга семьи Ким» уже сказано строкой «Семья Ким»
-  const ownTitle = family && !/^(книга\s+семьи|семья)\b/i.test(book.title.trim()) ? book.title : null;
+  const ownTitle = family && !/^(книга\s+семьи|семья)(?=[\s:—–-]|$)/i.test(book.title.trim()) ? book.title : null;
   const photo = Boolean(book.photo);
   return (
     <Page size={size} style={{ backgroundColor: C.linen, color: C.walnut, fontFamily: FAMILY_V3, paddingTop: 48, paddingBottom: 34, paddingHorizontal: 44 }}>
@@ -279,8 +279,11 @@ function GroupLabel({ children }: { children: ReactNode }) {
   return <Text style={{ ...s.kicker, marginBottom: 3 }}>{children}</Text>;
 }
 
+/** Раздел оглавления после глав: надпись не отрывается от своих строк (раздел короткий — целиком на одной странице) */
 const SectionBox = ({ children }: { children: ReactNode }) => (
-  <View style={{ marginTop: 6, borderTopWidth: 0.5, borderTopColor: C.line, paddingTop: 10 }}>{children}</View>
+  <View style={{ marginTop: 6, borderTopWidth: 0.5, borderTopColor: C.line, paddingTop: 10 }} wrap={false}>
+    {children}
+  </View>
 );
 
 function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
@@ -292,7 +295,7 @@ function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
       {ko && <Text style={{ ...s.h1second, fontFamily: FAMILY_V3_KO }}>차례</Text>}
       <View style={s.rule} />
       {book.groups.map((g) => (
-        <View key={g.ru} style={{ marginBottom: 8 }}>
+        <View key={g.ru} style={{ marginBottom: 8 }} wrap={false}>
           <GroupLabel>
             {g.number && !g.section ? `Глава ${g.number} · ` : null}
             {g.ru}
@@ -975,12 +978,16 @@ function Colophon({ book }: { book: BookModel }) {
 // ---------------- книга ----------------
 
 /**
- * Номера глав крупно. Главы-разделы — свой номер (sec.number, как «Глава 1» сейчас). Книга историями (без глав-разделов) —
- * истории по порядку 1, 2, 3…; рядом с главами-разделами отдельная история номера не получает (иначе номера бы повторялись).
+ * Номера глав крупно. Главы-разделы — свой номер (sec.number, как «Глава 1» сейчас). Истории — номер своего раздела из
+ * оглавления («ГЛАВА 2 · ДЕТСТВО», #515: он есть в книге с главами-разделами), а в книге историями (номеров в оглавлении нет) —
+ * по порядку 1, 2, 3…
  */
 function storyNumbers(book: BookModel): Map<string, number> {
   const out = new Map<string, number>();
-  if (book.sections.length) return out;
+  if (book.sections.length) {
+    for (const g of book.groups) if (g.number) for (const ch of g.chapters) out.set(ch.id, g.number);
+    return out;
+  }
   let n = 0;
   for (const u of book.units) if (u.kind === "story") out.set(u.chapter.id, ++n);
   return out;
