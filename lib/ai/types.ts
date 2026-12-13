@@ -1,6 +1,7 @@
 // Контракт ИИ: шаги, входы и выходы. Владелец — Z6 (меняет только Z6, Z2 предлагает в PR).
 // Каждый шаг вызывается через роутер: ai.run(step, input). Модели напрямую не вызываем.
 import { z } from "zod";
+import { listedLanguages } from "@/lib/i18n/languages";
 import { LIFE_BLOCKS, type BookLang } from "@/lib/types";
 
 export const AI_STEPS = [
@@ -58,8 +59,8 @@ export const AI_STEPS = [
 ] as const;
 export type AiStep = (typeof AI_STEPS)[number];
 
-/** #230: языки текстов главы (= BookLang в lib/types). */
-export const BOOK_LANGS = ["ru", "ko", "kk"] as const satisfies readonly BookLang[];
+/** #230: языки текстов главы (= BookLang в lib/types) — слой book реестра lib/i18n/languages.ts (Д1c). */
+export const BOOK_LANGS = listedLanguages("book") satisfies readonly BookLang[];
 /** Пары перевода, для которых есть промпт (prompts/translate.<to>.md). #231 (L1): ru → kk и kk → ru — за флагом lang_kk. */
 export const TRANSLATE_PAIRS: readonly (readonly [BookLang, BookLang])[] = [
   ["ru", "ko"],
@@ -374,7 +375,7 @@ export const inputSchemas = {
      * #300 (флаг spoken_kk): язык рассказа (storytellers.spoken_langs), только если в нём есть kk → промпт
      * prompts/transcribe.kk.md. Не задан — вход, промпт и ключ кэша как до #300 (ru + корё мар).
      */
-    spokenLangs: z.array(z.enum(["ru", "kk", "koryo"])).min(1).optional(),
+    spokenLangs: z.array(z.enum(listedLanguages("spoken"))).min(1).optional(), // Д1c: = SpokenLang, слой spoken реестра
     /**
      * asr_v2 (флаг asr_v2): о чём спрашивали и конец прошлого ответа — чтобы различить похожие слова (совхоз / «Софрос»,
      * товарняк / «Торнике», году / веке). Есть — к промпту дописывается prompts/transcribe.context.md. Не задан — вход,

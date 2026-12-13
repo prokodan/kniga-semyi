@@ -2,6 +2,7 @@
 // «На каких языках книга?» и разбор ответа формы. Чистые функции без server-only: их зовут и страница /start
 // (варианты пропсом в форму), и POST /api/families (проверка), и тесты.
 import { CULTURE_PACKS, normalizePacks } from "@/content/packs";
+import { culturePackOf, listedLanguages } from "@/lib/i18n/languages";
 import { BOOK_LANG_CHOICES } from "@/lib/pipeline/langs";
 import type { BookLang, SpokenLang } from "@/lib/types";
 
@@ -102,8 +103,18 @@ export function parseStartChoices(
 // Блок «2. Языки и традиции»: «Кто ваша семья», язык рассказа и языки книги — одним блоком, без лишних вариантов
 // (только уместные выбранной семье), со строкой-итогом «Рассказ: … · Книга: …».
 
-/** Второй язык книги уместен, когда выбран его пакет: корейский — корё-сарам, казахский — казахская. */
-const BOOK_LANG_PACK: Record<string, string> = { ko: "koryo", kk: "kz" };
+/**
+ * Второй язык книги уместен, когда выбран его пакет: корейский — корё-сарам, казахский — казахская.
+ * Д1c: пакет — слой culture реестра lib/i18n/languages.ts (сейчас { ko: "koryo", kk: "kz" }, тест).
+ */
+export const BOOK_LANG_PACK: Readonly<Record<string, string>> = Object.fromEntries(
+  listedLanguages("book")
+    .filter((l) => l !== "ru")
+    .flatMap((l) => {
+      const pack = culturePackOf(l);
+      return pack ? [[l, pack] as const] : [];
+    }),
+);
 
 /**
  * Языки книги для выбранных пакетов: «Только русский» всегда, пара с языком — только при её пакете.

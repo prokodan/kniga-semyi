@@ -1,8 +1,10 @@
 // I1 (#1166, флаг i18n_v1): языки интерфейса — отдельная настройка (DECISIONS 27.11), не язык рассказа и не языки книги.
 // Языки — по одному: ru (по умолчанию), en, kk, ko (DECISIONS 28.11). Чистые функции — без server-only, проверяются тестами.
+import { LANGUAGES, uiLocales, type ListedLang } from "./languages";
 
-export const LOCALES = ["ru", "en", "kk", "ko"] as const;
-export type Locale = (typeof LOCALES)[number];
+/** Д1c: языки переключателя — слой ui реестра lib/i18n/languages.ts (сейчас ru · en · kk · ko; kk и ko — каркас). */
+export const LOCALES = uiLocales();
+export type Locale = ListedLang<"ui">;
 
 export const DEFAULT_LOCALE: Locale = "ru";
 
@@ -12,12 +14,7 @@ export const LOCALE_COOKIE = "ui_locale";
 export const LOCALE_COOKIE_MAX_AGE = 60 * 60 * 24 * 365;
 
 /** Название языка на нём самом — так его узнаёт тот, кто на нём читает. */
-export const LOCALE_NAMES: Record<Locale, string> = {
-  ru: "Русский",
-  en: "English",
-  kk: "Қазақша",
-  ko: "한국어",
-};
+export const LOCALE_NAMES = Object.fromEntries(LOCALES.map((l) => [l, LANGUAGES[l].native])) as Record<Locale, string>;
 
 export function isLocale(v: unknown): v is Locale {
   return typeof v === "string" && (LOCALES as readonly string[]).includes(v);
