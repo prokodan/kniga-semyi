@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Киоск АКНЦ — полка</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,500&family=Inter:wght@400;500;600&display=swap">
+<style>
+body{margin:0;font-variant-numeric:lining-nums}
+@keyframes pull{0%,15%,100%{transform:translateY(0)}25%,65%{transform:translateY(-40px)}}
+@keyframes glow{0%,100%{opacity:.3}50%{opacity:.75}}
+</style>
+</helmet>
+<div style="position: relative; width: 1180px; height: 820px; box-sizing: border-box; background: #211b18; color: #fbf7f0; font-family: Inter, sans-serif; padding: 36px 48px; display: flex; flex-direction: column; overflow: hidden">
+<div aria-hidden="true" style="position: absolute; left: 30%; top: -30%; width: 60%; aspect-ratio: 1; border-radius: 50%; background: radial-gradient(circle, rgb(184 138 62 / .22), transparent 62%); animation: glow 10s ease-in-out infinite"></div>
+<div style="position: relative; display: flex; justify-content: space-between; align-items: center">
+<div style="display: flex; align-items: center; gap: 16px"><img src="/_blob/fb9fc562980c58e79dd77fe9d3fa99a6" alt="memoroots" style="width: 170px; height: auto"><span style="font-size: 18px; color: #a99a8c">· Архив голосов АКНЦ</span></div>
+<div role="group" aria-label="Язык" style="display: flex; gap: 8px">
+<button type="button" style="min-width: 64px; height: 56px; border-radius: 999px; border: 0; background: #fbf7f0; color: #2b2420; font: 600 18px Inter, sans-serif">RU</button>
+<button type="button" style="min-width: 64px; height: 56px; border-radius: 999px; border: 1px solid #4a403a; background: none; color: #d8cbbb; font: 600 18px Inter, sans-serif">KZ</button>
+<button type="button" style="min-width: 64px; height: 56px; border-radius: 999px; border: 1px solid #4a403a; background: none; color: #d8cbbb; font: 600 18px Inter, sans-serif">KO</button>
+</div>
+</div>
+<div style="position: relative; margin-top: 40px">
+<h1 style="font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 64px; line-height: 1; margin: 0">Истории нашей общины</h1>
+<p style="font-size: 22px; color: #d8cbbb; margin: 14px 0 0">Коснитесь книги — она откроется и заговорит голосом рассказчика.</p>
+</div>
+<div style="position: relative; flex: 1; display: flex; gap: 36px; align-items: flex-end; margin-top: 24px">
+<div style="flex: 1; display: flex; gap: 10px; align-items: flex-end; height: 330px; padding: 0 12px; border-bottom: 14px solid #5a4f47">
+<button type="button" style="flex: 1; height: 86%; border: 0; border-radius: 6px 6px 0 0; background: #b8402f; color: #fbf7f0; font: 600 20px 'Cormorant Garamond', serif; writing-mode: vertical-rl">Семья П.</button>
+<button type="button" style="flex: 1; height: 74%; border: 0; border-radius: 6px 6px 0 0; background: #4f7a6a; color: #fbf7f0; font: 600 20px 'Cormorant Garamond', serif; writing-mode: vertical-rl; animation: pull 8s ease-in-out infinite">Семья К.</button>
+<button type="button" style="flex: 1; height: 94%; border: 0; border-radius: 6px 6px 0 0; background: #e3d8c8; color: #2b2420; font: 600 20px 'Cormorant Garamond', serif; writing-mode: vertical-rl">Семья Т.</button>
+<button type="button" style="flex: 1; height: 80%; border: 0; border-radius: 6px 6px 0 0; background: #9c5530; color: #fbf7f0; font: 600 20px 'Cormorant Garamond', serif; writing-mode: vertical-rl">Семья Л.</button>
+<button type="button" style="flex: 1; height: 90%; border: 0; border-radius: 6px 6px 0 0; background: #b88a3e; color: #2b2420; font: 600 20px 'Cormorant Garamond', serif; writing-mode: vertical-rl; animation: pull 8s ease-in-out 4s infinite">Семья О.</button>
+<button type="button" style="flex: 1; height: 76%; border: 1px solid #5a4f47; border-radius: 6px 6px 0 0; background: #3a312b; color: #fbf7f0; font: 600 20px 'Cormorant Garamond', serif; writing-mode: vertical-rl">Семья Х.</button>
+<button type="button" style="flex: 1; height: 98%; border: 0; border-radius: 6px 6px 0 0; background: #8f2f22; color: #fbf7f0; font: 600 20px 'Cormorant Garamond', serif; writing-mode: vertical-rl">Семья Ц.</button>
+<button type="button" style="flex: 1; height: 84%; border: 0; border-radius: 6px 6px 0 0; background: #f2eadc; color: #2b2420; font: 600 20px 'Cormorant Garamond', serif; writing-mode: vertical-rl">Семья Ю.</button>
+</div>
+<div style="width: 300px; flex: none; background: #2b2420; border: 1px solid #3d342e; border-radius: 26px; padding: 26px; display: flex; flex-direction: column; gap: 16px">
+<img src="/_blob/ac70b21481d4fd66751b9ed9eda033c3" alt="" style="width: 56px; height: 56px">
+<div style="font-family: 'Cormorant Garamond', serif; font-weight: 700; font-size: 32px; line-height: 1.05">Расскажите свою историю</div>
+<p style="font-size: 18px; line-height: 1.5; color: #d8cbbb; margin: 0">Ответьте на несколько вопросов у полки — и начнётся ваша книга.</p>
+<button type="button" style="height: 72px; border: 0; border-radius: 999px; background: #9c5530; color: #fff; font: 600 22px Inter, sans-serif">Начать запись</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":820}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
