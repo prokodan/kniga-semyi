@@ -96,15 +96,16 @@ test.describe("киоск v3: архив, читалка, «Показ 2.0»", (
       const box = (await b.boundingBox())!;
       expect(box.x + box.width).toBeLessThanOrEqual(panel.x + 1);
     }
-    // прежние кнопки архива — на месте и в прежнем порядке
+    // прежние кнопки архива — на месте и в прежнем порядке (по строкам: сверху вниз, слева направо)
     const names = ["▶ Показ", "📖 Показ 2.0", "Списком"];
-    const xs: number[] = [];
+    const at: number[] = [];
     for (const name of names) {
       const l = page.getByRole("link", { name, exact: true });
       await expect(l).toBeVisible();
-      xs.push((await l.boundingBox())!.x);
+      const b = (await l.boundingBox())!;
+      at.push(Math.round(b.y) * 10_000 + b.x);
     }
-    expect([...xs].sort((a, b) => a - b)).toEqual(xs);
+    expect([...at].sort((a, b) => a - b)).toEqual(at);
     await screen(page, "archive");
 
     await page.goto("/kiosk/archive?tempo=0.1");

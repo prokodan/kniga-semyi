@@ -542,7 +542,7 @@ export function KioskSession(props: KioskSessionProps) {
             <section className={`flex min-h-0 flex-col justify-center lg:col-start-2 lg:row-span-2 lg:row-start-1 ${KV3_RECORDER}`}>
               <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel="Сохранить рассказ" allowFile={false} v3 />
             </section>
-            <div className="grid grid-cols-1 gap-3 self-end sm:grid-cols-3 lg:col-start-1 lg:row-start-2 lg:self-auto">
+            <div className="flex flex-col gap-3 self-end sm:flex-row sm:flex-wrap lg:col-start-1 lg:row-start-2 lg:self-auto [&>button]:whitespace-nowrap sm:[&>button]:flex-auto">
               {canSpeak() && (
                 <button
                   data-testid="kiosk-listen"

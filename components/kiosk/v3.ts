@@ -15,9 +15,9 @@ export const KV3 = {
   main: "mx-auto flex w-full max-w-6xl flex-col gap-6 px-5 py-6 sm:px-10 sm:py-8",
   /** архив полками: те же поля, что у прежнего (px-4 / sm:px-8) — от них считается ширина полок */
   mainWide: "mx-auto flex w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-8 sm:py-8",
-  /** шапка страницы: заголовок слева, действия справа (на узком — столбиком) */
+  /** шапка страницы: заголовок строкой, под ним вкладки и действия (переносятся, порядок тот же) */
   header: "flex min-h-18 flex-wrap items-center gap-4 border-b border-line-dark pb-5",
-  titleBox: "flex min-w-0 flex-1 basis-full flex-col gap-2 lg:basis-72",
+  titleBox: "flex min-w-0 flex-1 basis-full flex-col gap-2",
   // ── текст
   h1: "font-display text-5xl leading-none font-bold text-paper sm:text-6xl",
   h1Sm: "font-display text-4xl leading-tight font-bold break-words text-paper sm:text-5xl",
