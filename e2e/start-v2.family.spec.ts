@@ -14,8 +14,13 @@ async function shot(page: Page, name: string) {
 test("главная: нейтральная на общей ссылке, корейская — от АКНЦ", async ({ page }) => {
   await page.setViewportSize(SIZE);
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Книга семьи" })).toBeVisible();
-  await expect(page.getByText("на языках вашей семьи")).toBeVisible();
+  // Д2a: с design_v3 — главная v3 (свой первый экран); нейтральность и кнопка «Создать книгу семьи» — те же
+  if ((await page.locator("html").getAttribute("data-design")) === "v3") {
+    await expect(page.getByTestId("home-v3")).toBeVisible();
+  } else {
+    await expect(page.getByRole("heading", { name: "Книга семьи" })).toBeVisible();
+    await expect(page.getByText("на языках вашей семьи")).toBeVisible();
+  }
   await expect(page.getByText("Startup-Nunchi")).toHaveCount(0);
   await expect(page.getByText("우리 이야기")).toHaveCount(0);
   await expect(page.getByText(/корейск/)).toHaveCount(0);
