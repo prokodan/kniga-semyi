@@ -333,7 +333,7 @@ export function CheckoutForm({
           <span className="text-ink-soft">Итого</span>
           <span className="font-serif text-2xl">{formatKzt(total)}</span>
         </p>
-        <button
+        <button data-testid="checkout-pay"
           type="button"
           onClick={pay}
           disabled={busy || !plan}

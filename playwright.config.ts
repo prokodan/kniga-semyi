@@ -91,6 +91,14 @@ const flagsOnProjects: Project[] = [
     },
     testMatch: /(saas|google-login)\.journey\.spec\.ts/,
   },
+  // Д1б: опись кнопок и ссылок на 390 и 1280 (ширины задаёт сам спек) против e2e/ui-inventory.baseline.json. Идёт до
+  // admin: сброс фикстуры и staff меняют экраны киоска и центра.
+  {
+    name: "ui-inventory",
+    use: { ...devices["Desktop Chrome"], launchOptions: process.env.E2E_CHROME ? { executablePath: process.env.E2E_CHROME } : {} },
+    testMatch: /ui-inventory\.spec\.ts/,
+    dependencies: ["setup"],
+  },
   // 4. «Сбросить фикстуру» и /admin/ai — последними: сброс пересоздаёт демо, на котором идут тесты выше (#327: и pixel).
   // Т8 (#934): ждёт только те проекты, что выбраны в --project (иначе Playwright тянул бы за admin все шесть и CI-набор
   // «ядро» не сокращался); без --project — как раньше, все шесть.
@@ -98,7 +106,7 @@ const flagsOnProjects: Project[] = [
     name: "admin",
     use: { ...devices["iPhone 13"] },
     testMatch: /(^|[\\/])admin\.spec\.ts/,
-    dependencies: ["iphone", "iphone-voice", "pixel", "ipad", "screens", "tablet-ipad", "tablet-android"].filter(
+    dependencies: ["iphone", "iphone-voice", "pixel", "ipad", "screens", "tablet-ipad", "tablet-android", "ui-inventory"].filter(
       (p) => cliProjects().length === 0 || cliProjects().includes(p),
     ),
   },

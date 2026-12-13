@@ -167,7 +167,7 @@ export function Welcome({ token, title, paragraphs, autoplay }: { token: string;
         >
           {btn === "pause" ? t("welcome.pause") : t("welcome.play")}
         </button>
-        <button type="button" onClick={go} disabled={leaving} className={buttonCls("primary", "lg", `w-full text-xl ${MAIN}`)}>
+        <button data-testid="welcome-go" type="button" onClick={go} disabled={leaving} className={buttonCls("primary", "lg", `w-full text-xl ${MAIN}`)}>
           {WELCOME_GO_LABEL}
         </button>
       </div>

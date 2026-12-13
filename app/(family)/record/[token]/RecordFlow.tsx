@@ -636,7 +636,7 @@ export function RecordFlow(props: {
           <Link href={chapter.unit.href} className={`button ${buttonCls("primary", "lg", MAIN)}`}>
             {chapter.unit.label}
           </Link>
-          <button type="button" onClick={chapter.then} className={buttonCls("secondary")}>
+          <button data-testid="chapter-next" type="button" onClick={chapter.then} className={buttonCls("secondary")}>
             {chapter.last ? tr("record.next") : tr("record.nextQuestion")}
           </button>
         </section>
@@ -693,7 +693,7 @@ export function RecordFlow(props: {
             {/* #553: вопрос звучит формулировкой — сначала «≈» и вопрос банка, потом перевод самой формулировки */}
             {current.kind === "question" && <QuestionLines question={current.question} line={line} langs={lineLangs} />}
             {canSpeak() && (
-              <button
+              <button data-testid="record-listen"
                 type="button"
                 onClick={listen}
                 disabled={recording}
@@ -724,10 +724,10 @@ export function RecordFlow(props: {
             <div className={cardCls("paper", "md", "mt-2 flex flex-col gap-3", "border-warning/40")} role="alertdialog" aria-label={tr("record.notSent")}>
               <p className="text-ink">{confirmSkip === "later" ? tr("record.confirm.later") : tr("record.confirm.skip")}</p>
               <div className="grid grid-cols-2 gap-3">
-                <button type="button" onClick={() => setConfirmSkip(null)} className={buttonCls("primary")}>
+                <button data-testid="record-skip-cancel" type="button" onClick={() => setConfirmSkip(null)} className={buttonCls("primary")}>
                   {tr("record.confirm.no")}
                 </button>
-                <button type="button" onClick={() => void skip(confirmSkip, true)} className={buttonCls("secondary", "md", "text-ink-soft")}>
+                <button data-testid="record-skip-confirm" type="button" onClick={() => void skip(confirmSkip, true)} className={buttonCls("secondary", "md", "text-ink-soft")}>
                   {tr("record.confirm.yes")}
                 </button>
               </div>
@@ -736,7 +736,7 @@ export function RecordFlow(props: {
             <div className="grid grid-cols-2 gap-3">
               {/* D2: «Пропустить» и «Вернуться позже» — тихие кнопки (текстом), второй план после записи */}
               {/* #65: во время записи пропустить нельзя — иначе запись сбрасывалась */}
-              <button
+              <button data-testid="record-skip"
                 type="button"
                 onClick={() => void skip("skip")}
                 disabled={recording}
@@ -744,7 +744,7 @@ export function RecordFlow(props: {
               >
                 {tr("record.skip")}
               </button>
-              <button
+              <button data-testid="record-later"
                 type="button"
                 onClick={() => void skip("later")}
                 disabled={recording}

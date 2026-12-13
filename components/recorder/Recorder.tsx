@@ -170,7 +170,7 @@ export function Recorder({
   return (
     <div className="flex flex-col gap-4">
       {(r.state === "idle" || r.state === "error" || r.state === "requesting") && (
-        <button
+        <button data-testid="record-start"
           type="button"
           onClick={() => void r.start()}
           disabled={r.state === "requesting"}
@@ -221,18 +221,18 @@ export function Recorder({
           )}
           <Wave paused={!recording} />
           {/* D2: главное действие — «Готово» печатью во всю ширину; «Пауза» / «Продолжить» — второй уровень */}
-          <button type="button" onClick={r.stop} className={buttonCls("primary", "lg", `w-full text-xl ${MAIN}`)}>
+          <button data-testid="record-done" type="button" onClick={r.stop} className={buttonCls("primary", "lg", `w-full text-xl ${MAIN}`)}>
             <svg aria-hidden width="18" height="18" viewBox="0 0 24 24" fill="currentColor" className="shrink-0">
               <rect x="6" y="6" width="12" height="12" rx="2" />
             </svg>
             {t("rec.done")}
           </button>
           {recording ? (
-            <button type="button" onClick={r.pause} className={buttonCls("secondary", "md", "w-full text-lg")}>
+            <button data-testid="record-pause" type="button" onClick={r.pause} className={buttonCls("secondary", "md", "w-full text-lg")}>
               {t("rec.pause")}
             </button>
           ) : (
-            <button type="button" onClick={r.resume} className={buttonCls("secondary", "md", "w-full text-lg")}>
+            <button data-testid="record-resume" type="button" onClick={r.resume} className={buttonCls("secondary", "md", "w-full text-lg")}>
               {t("rec.resume")}
             </button>
           )}
@@ -251,7 +251,7 @@ export function Recorder({
               <div className="h-full bg-jade transition-all" style={{ width: `${Math.round(progress * 100)}%` }} />
             </div>
           )}
-          <button
+          <button data-testid="record-send"
             type="button"
             onClick={() => void send()}
             disabled={sending}
@@ -259,7 +259,7 @@ export function Recorder({
           >
             {sending ? t("rec.sending", { p: Math.round(progress * 100) }) : sendLabel}
           </button>
-          <button type="button" onClick={r.reset} disabled={sending} className={buttonCls("secondary", "md", "text-ink-soft")}>
+          <button data-testid="record-again" type="button" onClick={r.reset} disabled={sending} className={buttonCls("secondary", "md", "text-ink-soft")}>
             {t("rec.again")}
           </button>
         </div>
@@ -270,7 +270,7 @@ export function Recorder({
 
       {allowFile && !recording && !paused && !sending && (
         <>
-          <button type="button" onClick={() => fileInput.current?.click()} className={buttonCls("quiet", "md", "underline")}>
+          <button data-testid="record-upload" type="button" onClick={() => fileInput.current?.click()} className={buttonCls("quiet", "md", "underline")}>
             {t("rec.upload")}
           </button>
           <input ref={fileInput} type="file" accept="audio/*,.m4a,.mp3,.ogg,.opus,.wav,.aac" className="hidden" onChange={(e) => void onFile(e)} />

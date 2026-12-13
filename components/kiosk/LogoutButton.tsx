@@ -7,7 +7,7 @@ export function LogoutButton() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
-    <button
+    <button data-testid="kiosk-logout"
       type="button"
       className={kGhost}
       disabled={busy}

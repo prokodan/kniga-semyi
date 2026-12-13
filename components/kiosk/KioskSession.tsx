@@ -439,7 +439,7 @@ export function KioskSession(props: KioskSessionProps) {
         }
         right={
           phase !== "finished" ? (
-            <button type="button" onClick={finish} className={kGhost}>
+            <button data-testid="kiosk-finish" type="button" onClick={finish} className={kGhost}>
               Завершить
             </button>
           ) : (
@@ -474,7 +474,7 @@ export function KioskSession(props: KioskSessionProps) {
             </div>
           </section>
           <section className="flex min-h-0 flex-col justify-center gap-6">
-            <button type="button" onClick={() => void agreeConsent()} disabled={!agreed || agreeBusy} className={kPrimary}>
+            <button data-testid="kiosk-consent-next" type="button" onClick={() => void agreeConsent()} disabled={!agreed || agreeBusy} className={kPrimary}>
               {agreeBusy ? "Сохраняем…" : "Дальше — к вопросам"}
             </button>
             {!agreed && <p className="text-center text-ink-soft">Поставьте галочку согласия — тогда можно начать запись.</p>}

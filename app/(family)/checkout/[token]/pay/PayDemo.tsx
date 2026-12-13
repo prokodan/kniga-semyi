@@ -37,10 +37,10 @@ export function PayDemo({ token, orderId, status, doneHref, failHref }: { token:
   }
   return (
     <div className="flex flex-col gap-3">
-      <button type="button" disabled={busy} onClick={() => void act("pay")} className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}>
+      <button data-testid="pay-demo-confirm" type="button" disabled={busy} onClick={() => void act("pay")} className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}>
         {busy ? "Проводим…" : "Оплатить (демо)"}
       </button>
-      <button type="button" disabled={busy} onClick={() => void act("cancel")} className={buttonCls("secondary", "md", "w-full")}>
+      <button data-testid="pay-demo-cancel" type="button" disabled={busy} onClick={() => void act("cancel")} className={buttonCls("secondary", "md", "w-full")}>
         Отменить
       </button>
       {error && (
