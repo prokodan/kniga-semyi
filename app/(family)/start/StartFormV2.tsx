@@ -57,8 +57,7 @@ const V3: typeof LEGACY = {
   box: ENTRY_V3.option,
   mark: ENTRY_V3.mark,
   block: "flex flex-col gap-4 rounded-card-v3 bg-linen p-5 sm:p-6",
-  // float-left: <legend> не «висит» на верхнем крае fieldset, а стоит внутри карточки (имя группы для экранного диктора — то же)
-  legend: "float-left flex w-full items-center gap-3 px-1 font-display text-2xl font-bold text-walnut",
+  legend: "flex items-center gap-3 px-1 font-display text-2xl font-bold text-walnut",
   num: "inline-flex size-9 items-center justify-center rounded-full bg-seal font-sans text-base font-semibold text-paper", // номера — печатью (§1)
   field: ENTRY_V3.field,
   label: "flex flex-col gap-1.5 text-ink-soft",
@@ -79,6 +78,30 @@ const V3: typeof LEGACY = {
   inlineBtn: "inline-flex min-h-12 items-center underline underline-offset-4",
 };
 type Cls = typeof LEGACY;
+
+/** Шаг формы: без флага — прежний fieldset; в v3 заголовок шага над карточкой (iPhone Safari рисует <legend> поверх верхнего
+ *  края fieldset, и float этого не отменяет), поля — в карточке на льне. Имя группы для экранного диктора то же. */
+function Step({ n, k, title, children }: { n: number; k: Cls; title: string; children: React.ReactNode }) {
+  const legend = (
+    <Legend n={n} k={k}>
+      {title}
+    </Legend>
+  );
+  if (k === LEGACY) {
+    return (
+      <fieldset className={k.block}>
+        {legend}
+        {children}
+      </fieldset>
+    );
+  }
+  return (
+    <fieldset className="flex min-w-0 flex-col gap-3">
+      {legend}
+      <div className={k.block}>{children}</div>
+    </fieldset>
+  );
+}
 
 function Legend({ n, k, children }: { n: number; k: Cls; children: React.ReactNode }) {
   return (
@@ -359,8 +382,7 @@ export function StartFormV2({
       {payer && <input type="hidden" name="payer" value={payer} />}
       {org && <input type="hidden" name="org" value={org} />}
 
-      <fieldset className={k.block}>
-        <Legend n={n.who} k={k}>{t("start.block.who")}</Legend>
+      <Step n={n.who} k={k} title={t("start.block.who")}>
         <label className={k.label}>
           {t("start.name")}
           <input
@@ -419,10 +441,9 @@ export function StartFormV2({
           </label>
         </div>
         {photoNote && <p className={k.warn}>{photoNote}</p>}
-      </fieldset>
+      </Step>
 
-      <fieldset className={k.block}>
-        <Legend n={n.langs} k={k}>{t("start.block.langs")}</Legend>
+      <Step n={n.langs} k={k} title={t("start.block.langs")}>
         <div className="flex flex-col gap-2" role="group" aria-label={t("start.family")}>
           <p className="text-ink-soft">
             {t("start.family")} <span className={k.hint}>{t("start.family.hint")}</span>
@@ -453,10 +474,9 @@ export function StartFormV2({
             <strong>{t("start.important")}</strong> {phrase(locale, LANG_LOCK_WARNING)}
           </p>
         )}
-      </fieldset>
+      </Step>
 
-      <fieldset className={k.block}>
-        <Legend n={n.book} k={k}>{t("start.block.book")}</Legend>
+      <Step n={n.book} k={k} title={t("start.block.book")}>
         <label className={k.label}>
           {t("start.title.label")}
           <input
@@ -526,7 +546,7 @@ export function StartFormV2({
             </button>
           </p>
         )}
-      </fieldset>
+      </Step>
 
       {error && <p className={k.error}>{error}</p>}
 
