@@ -821,7 +821,8 @@ function recipePieces(pieces: readonly ChapterPiece[], cards: readonly RecipeCar
 function Divider({ title, second, secondFont, note }: { title: string; second?: string | null; secondFont?: string[]; note: string }) {
   return (
     <View style={{ alignItems: "center", paddingTop: 110 }}>
-      <Mark mark={EMBLEM} width={44} color={C.seal} />
+      {/* печать — квадратом, как сейчас: эмблема контурами — только на обложке (каждая копия контуров — +4 КБ к файлу) */}
+      <View style={{ width: 36, height: 36, backgroundColor: C.seal, borderRadius: 3 }} />
       <Text style={{ fontSize: 26, fontWeight: 700, textAlign: "center", lineHeight: 1.25, marginTop: 20 }}>{title}</Text>
       {second && <Text style={{ fontFamily: secondFont ?? FAMILY_V3_KO, fontSize: 14, color: C.inkSoft, marginTop: 6, lineHeight: 1.4, textAlign: "center" }}>{second}</Text>}
       <View style={{ ...s.rule, marginVertical: 18 }} />
@@ -963,12 +964,10 @@ function Colophon({ book }: { book: BookModel }) {
       <Text style={{ ...s.small, marginTop: 14 }}>
         {book.title} · собрано {date} · «Книга семьи», Алматы
       </Text>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginTop: 12 }}>
-        <Mark mark={MEMOROOTS} width={70} color={C.walnut} />
-        <Text style={{ ...s.small, color: C.inkSoft }}>
-          {COLOPHON_V3.site} · {COLOPHON_V3.help}
-        </Text>
-      </View>
+      {/* memoroots — словом (знак контурами — на обложке) */}
+      <Text style={{ ...s.small, color: C.inkSoft, marginTop: 10 }}>
+        <Text style={{ fontWeight: 700, color: C.walnut }}>{COLOPHON_V3.brand}</Text> · {COLOPHON_V3.site} · {COLOPHON_V3.help}
+      </Text>
     </View>
   );
 }

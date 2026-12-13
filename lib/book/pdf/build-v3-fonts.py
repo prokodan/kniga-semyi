@@ -13,7 +13,7 @@
     700 (заголовки), курсив 500 (цитаты);
   - цифры по умолчанию — лининговые (lnum вшит в cmap): иначе «01» выглядит как «oi» (docs/design/v3/README.md §2);
   - подмножество: латиница, кириллица с казахскими буквами, типографские знаки, ₸ ₽ € №;
-  - без хинтинга (для печати он не нужен).
+  - без хинтинга (для печати он не нужен) и без locl (см. build);
 В PDF react-pdf всё равно встраивает только использованные глифы.
 """
 import os
@@ -81,7 +81,9 @@ def build(src, wght, out_name, family, style_name):
     font = instantiateVariableFont(font, {"wght": wght}, updateFontNames=False)
     changed = lining_digits(font)
     opts = SubsetOptions()
-    opts.layout_features = ["kern", "liga", "ccmp", "locl", "mark", "mkmk"]
+    # без locl: react-pdf (fontkit) применяет его без учёта языка — «й» становилась болгарской формой без юникода
+    # (в PDF не находилась поиском и не копировалась). Русскому и казахскому locl не нужен.
+    opts.layout_features = ["kern", "liga", "ccmp", "mark", "mkmk"]
     opts.name_IDs = ["*"]
     opts.notdef_outline = True
     opts.glyph_names = False
