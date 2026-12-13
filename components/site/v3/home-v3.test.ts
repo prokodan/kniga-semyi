@@ -12,6 +12,9 @@ const read = (f: string) => readFileSync(join(__dirname, f), "utf8");
 const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 const TSX = strip(read("HomeV3.tsx"));
 const CSS = strip(read("HomeV3.module.css"));
+// шапка и подвал общие для всего сайта (#1219) — прежние ссылки главной живут там
+const HEADER = strip(read("../../ui/v3/SiteHeaderV3.tsx"));
+const FOOTER = strip(read("../../ui/v3/SiteFooterV3.tsx"));
 const GLOBALS = readFileSync(join(ROOT, "app/globals.css"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
 const STATUS = { on: "ready", beta: "soon", off: "preparing" } as const;
@@ -83,9 +86,11 @@ describe("образцы и прежние действия главной", () 
   });
   it("кнопки и ссылки прежней главной — те же подписи и адреса (опись e2e/ui-inventory)", () => {
     for (const k of ['t("home.cta")', 't("home.final.cta")', 't("home.price.link")', 't("home.voice.listen")', 'data-testid="demo-listen"']) expect(TSX).toContain(k);
-    expect(TSX).toMatch(/homeLabel="brand" startLabel="site\.create"/);
+    expect(TSX).toMatch(/<SiteHeaderV3 loginHref=\{loginHref\} \/>/);
+    expect(TSX).toContain("<SiteFooterV3 />");
+    for (const k of ['"brand"', 't("site.create")', 't("site.login")']) expect(HEADER).toContain(k);
     for (const k of ["site.nav.pricing", "site.nav.centers", "site.nav.contacts", "site.footer.offer", "site.footer.refund", "site.footer.privacy"])
-      expect(TSX).toContain(`label: "${k}"`);
+      expect(FOOTER).toContain(`label: "${k}"`);
   });
 });
 
