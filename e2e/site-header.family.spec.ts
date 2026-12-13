@@ -52,7 +52,7 @@ for (const [name, path] of PAGES) {
       await page.setViewportSize({ width, height: 900 });
       await expect(header.getByTestId("site-menu-button")).toBeHidden();
       for (const [label, href] of SECTIONS) await expect(header.getByRole("link", { name: label })).toHaveAttribute("href", href);
-      await expect(header.getByRole("link", { name: "Создать книгу" })).toHaveAttribute("href", "/start");
+      await expect(header.getByRole("link", { name: "Начать" })).toHaveAttribute("href", "/start"); // #1228: «Начать» на всех ширинах
       expect(await overflow(page), `${width}`).toBeLessThanOrEqual(0);
       await shot(page, `${name}-${width}`);
     }

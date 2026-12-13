@@ -11,7 +11,7 @@ import { RECIPE_LABELS, RECIPE_TITLE, recipeAnchor, type RecipeCard, type Recipe
 import type { BookLang } from "@/lib/types";
 import type { ChapterPiece } from "../chapters";
 import { chapterVoiceCaption, voiceCaption, type NarratorGender } from "../narrator";
-import { FAMILY_KO, FAMILY_RU } from "./fonts";
+import { FAMILY_KO, FAMILY_RU, FAMILY_TEXT_V3 } from "./fonts";
 import { COLOR, PAGE, TYPE } from "./theme";
 
 /** Номера страниц глав: заполняется на первом проходе, используется в оглавлении на втором. */
@@ -41,6 +41,8 @@ export type BookSize = "A5" | "A4";
 const SHEET_H: Record<BookSize, number> = { A5: 595.28, A4: 841.89 };
 /** Формат листа идёт пропсом `size` от BookDocument до каждой страницы (контекст React здесь недоступен: файл грузится и в серверных компонентах). */
 type Sized = { size?: BookSize };
+/** Д4d: design_v3 — идёт пропсом так же, как `size`, до абзацев глав. */
+type Typed = { v3?: boolean };
 
 const s = StyleSheet.create({
   page: {
@@ -84,7 +86,14 @@ const s = StyleSheet.create({
   rule: { width: 36, height: 1.5, backgroundColor: COLOR.gold, marginVertical: 14 },
   para: { marginBottom: 7, textAlign: "justify" },
   paraKo: { marginBottom: 7 },
+  /** Д4d (design_v3): основной текст — Cormorant 500. Очко у него меньше, чем у Noto Serif, поэтому кегль крупнее. */
+  textV3: { fontFamily: FAMILY_TEXT_V3, fontWeight: 500, fontSize: 13, lineHeight: 1.3 },
 });
+
+/** Д4d: стиль основного текста для русского и казахского при design_v3; корейский и книга без флага — без изменений. */
+const textV3 = (on: boolean | undefined, ko: boolean) => (on && !ko ? s.textV3 : {});
+/** Цитата и эпиграф — крупнее основного текста, как и без флага. */
+const quoteV3 = (on: boolean | undefined, ko: boolean, size = 15) => (on && !ko ? { ...s.textV3, fontSize: size, lineHeight: 1.35 } : {});
 
 /**
  * #231: шрифт второго языка. Корейский — Noto Serif KR (+ кириллица запасным, #97); казахский — тот же Noto Serif,
@@ -592,7 +601,8 @@ function Chapter({
   collect,
   recipes,
   size,
-}: Sized & {
+  v3,
+}: Sized & Typed & {
   ch: BookChapter;
   legacy: boolean;
   title: string;
@@ -635,7 +645,7 @@ function Chapter({
         {/* #415: на русской странице — только русская цитата; цитата второго языка — на его странице ниже */}
         {ch.quote && (
           <View style={{ borderLeftWidth: 2, borderLeftColor: COLOR.seal, paddingLeft: 10, marginBottom: 12 }} wrap={false}>
-            <Text style={{ fontStyle: "italic", fontSize: legacy ? 14 : 12.5, lineHeight: 1.45 }}>«{ch.quote}»</Text>
+            <Text style={{ fontStyle: "italic", fontSize: legacy ? 14 : 12.5, lineHeight: 1.45, ...quoteV3(v3, false, legacy ? 16 : 15) }}>«{ch.quote}»</Text>
           </View>
         )}
 
@@ -644,10 +654,10 @@ function Chapter({
         {paraRu.map((p, i) =>
           at.has(i) ? (
             <WithRecipe key={i} cards={at.get(i)!} lang="ru">
-              <Text style={s.para}>{p}</Text>
+              <Text style={{ ...s.para, ...textV3(v3, false) }}>{p}</Text>
             </WithRecipe>
           ) : (
-            <Text key={i} style={s.para}>
+            <Text key={i} style={{ ...s.para, ...textV3(v3, false) }}>
               {p}
             </Text>
           ),
@@ -664,14 +674,14 @@ function Chapter({
           <View style={s.rule} />
           {ch.quoteKo && (
             <View style={{ borderLeftWidth: 2, borderLeftColor: COLOR.seal, paddingLeft: 10, marginBottom: 12 }} wrap={false}>
-              <Text style={{ fontFamily: font, fontSize: ko ? (legacy ? 12 : 11) : legacy ? 14 : 12.5, lineHeight: ko ? 1.6 : 1.45 }}>
+              <Text style={{ fontFamily: font, fontSize: ko ? (legacy ? 12 : 11) : legacy ? 14 : 12.5, lineHeight: ko ? 1.6 : 1.45, ...quoteV3(v3, ko, legacy ? 16 : 15) }}>
                 {ko ? <>“{ch.quoteKo}”</> : <>«{ch.quoteKo}»</>}
               </Text>
             </View>
           )}
           <View style={ko ? s.ko : { fontFamily: FAMILY_RU }}>
             {paraKo.map((p, i) => (
-              <Text key={i} style={ko ? s.paraKo : s.para}>
+              <Text key={i} style={{ ...(ko ? s.paraKo : s.para), ...textV3(v3, ko) }}>
                 {p}
               </Text>
             ))}
@@ -760,13 +770,13 @@ function RecipeTranslations({ cards, lang }: { cards: readonly RecipeCard[]; lan
 // ---------------- #464: глава-раздел сборщика (флаг book_assembler) ----------------
 
 /** Абзацы главы: подзаголовок пункта костяка не отрывается от своего абзаца, «лесенка» предков — строками, целиком. */
-function Pieces({ pieces, font, ko, recipes }: { pieces: readonly ChapterPiece[]; font: string[]; ko: boolean; /** #452: рецепты по номеру куска, за которым стоят */ recipes?: ReadonlyMap<number, RecipeCard[]> }) {
+function Pieces({ pieces, font, ko, recipes, v3 }: Typed & { pieces: readonly ChapterPiece[]; font: string[]; ko: boolean; /** #452: рецепты по номеру куска, за которым стоят */ recipes?: ReadonlyMap<number, RecipeCard[]> }) {
   return (
     <View style={ko ? s.ko : { fontFamily: font }}>
       {pieces.map((p, i) =>
         p.kind === "para" && recipes?.has(i) ? (
           <WithRecipe key={i} cards={recipes.get(i)!} lang="ru">
-            <Text style={ko ? s.paraKo : s.para}>{p.text}</Text>
+            <Text style={{ ...(ko ? s.paraKo : s.para), ...textV3(v3, ko) }}>{p.text}</Text>
           </WithRecipe>
         ) :
         p.kind === "caption" ? (
@@ -776,13 +786,13 @@ function Pieces({ pieces, font, ko, recipes }: { pieces: readonly ChapterPiece[]
         ) : p.kind === "ladder" ? (
           <View key={i} wrap={false} style={{ borderLeftWidth: 1.5, borderLeftColor: COLOR.gold, paddingLeft: 10, marginTop: 2, marginBottom: 9 }}>
             {p.lines.map((line, j) => (
-              <Text key={j} style={{ marginBottom: 2 }}>
+              <Text key={j} style={{ marginBottom: 2, ...textV3(v3, ko) }}>
                 {line}
               </Text>
             ))}
           </View>
         ) : (
-          <Text key={i} style={ko ? s.paraKo : s.para}>
+          <Text key={i} style={{ ...(ko ? s.paraKo : s.para), ...textV3(v3, ko) }}>
             {p.text}
           </Text>
         ),
@@ -791,14 +801,14 @@ function Pieces({ pieces, font, ko, recipes }: { pieces: readonly ChapterPiece[]
   );
 }
 
-function Epigraph({ body, font, ko }: { body: SectionBody; font: string[]; ko: boolean }) {
+function Epigraph({ body, font, ko, v3 }: Typed & { body: SectionBody; font: string[]; ko: boolean }) {
   if (!body.epigraph) return null;
   return (
     <View style={{ borderLeftWidth: 2, borderLeftColor: COLOR.seal, paddingLeft: 10, marginBottom: 12 }} wrap={false}>
       {ko ? (
         <Text style={{ fontFamily: font, fontSize: 11, lineHeight: 1.6 }}>“{body.epigraph}”</Text>
       ) : (
-        <Text style={{ fontFamily: font, fontStyle: "italic", fontSize: 12.5, lineHeight: 1.45 }}>«{body.epigraph}»</Text>
+        <Text style={{ fontFamily: font, fontStyle: "italic", fontSize: 12.5, lineHeight: 1.45, ...quoteV3(v3, false) }}>«{body.epigraph}»</Text>
       )}
     </View>
   );
@@ -817,7 +827,8 @@ function SectionChapterPage({
   collect,
   recipes,
   size,
-}: Sized & {
+  v3,
+}: Sized & Typed & {
   sec: SectionChapter;
   title: string;
   gender: NarratorGender;
@@ -842,9 +853,9 @@ function SectionChapterPage({
         <Text style={s.h1}>{sec.ru.title ?? sec.blockRu}</Text>
         {sec.second?.title && <Text style={{ ...s.h1ko, fontFamily: font }}>{sec.second.title}</Text>}
         <View style={s.rule} />
-        <Epigraph body={sec.ru} font={FAMILY_RU} ko={false} />
+        <Epigraph v3={v3} body={sec.ru} font={FAMILY_RU} ko={false} />
         <VoiceBox url={sec.voiceUrl} gender={gender} ko={ko} caption={chapterVoiceCaption(gender)} />
-        <Pieces pieces={sec.ru.pieces} font={FAMILY_RU} ko={false} recipes={at} />
+        <Pieces v3={v3} pieces={sec.ru.pieces} font={FAMILY_RU} ko={false} recipes={at} />
       </View>
 
       {hasSecond && second && (
@@ -857,8 +868,8 @@ function SectionChapterPage({
             <>
               <Text style={{ ...s.h1ko, fontFamily: font, fontSize: 17, color: COLOR.ink, fontWeight: 700, marginTop: 6 }}>{sec.second.title ?? sec.ru.title ?? sec.blockRu}</Text>
               <View style={s.rule} />
-              <Epigraph body={sec.second} font={font} ko={ko} />
-              <Pieces pieces={sec.second.pieces} font={font} ko={ko} />
+              <Epigraph v3={v3} body={sec.second} font={font} ko={ko} />
+              <Pieces v3={v3} pieces={sec.second.pieces} font={font} ko={ko} />
               {/* #452: перевод рецепта — на странице второго языка */}
               <RecipeTranslations cards={cards} lang={second} />
             </>
@@ -871,7 +882,7 @@ function SectionChapterPage({
                 {i === 0 && <View style={s.rule} />}
                 <View style={ko ? s.ko : { fontFamily: FAMILY_RU, marginTop: i ? 5 : 0 }}>
                   {paragraphs(st.text).map((p, j) => (
-                    <Text key={j} style={ko ? s.paraKo : s.para}>
+                    <Text key={j} style={{ ...(ko ? s.paraKo : s.para), ...textV3(v3, ko) }}>
                       {p}
                     </Text>
                   ))}
@@ -1023,7 +1034,7 @@ function ExtraDivider({ part }: { part: ExtraPart }) {
 }
 
 /** #340: глава в части на докупленном языке — заголовок, цитата, текст (без QR: он в основной главе). */
-function ExtraChapterPage({ ch, lang, title, ko, collect, size }: { ch: ExtraChapter; lang: SecondLang; title: string; ko: boolean; collect?: BookDocumentProps["collect"] } & Sized) {
+function ExtraChapterPage({ ch, lang, title, ko, collect, size, v3 }: { ch: ExtraChapter; lang: SecondLang; title: string; ko: boolean; collect?: BookDocumentProps["collect"] } & Sized & Typed) {
   const font = secondFont(lang);
   const isKo = lang === "ko";
   return (
@@ -1037,15 +1048,15 @@ function ExtraChapterPage({ ch, lang, title, ko, collect, size }: { ch: ExtraCha
         <View style={s.rule} />
         {ch.quote && (
           <View style={{ borderLeftWidth: 2, borderLeftColor: COLOR.seal, paddingLeft: 10, marginBottom: 12 }} wrap={false}>
-            <Text style={{ fontFamily: font, fontSize: isKo ? 11 : 12.5, lineHeight: isKo ? 1.6 : 1.45 }}>{isKo ? <>“{ch.quote}”</> : <>«{ch.quote}»</>}</Text>
+            <Text style={{ fontFamily: font, fontSize: isKo ? 11 : 12.5, lineHeight: isKo ? 1.6 : 1.45, ...quoteV3(v3, isKo) }}>{isKo ? <>“{ch.quote}”</> : <>«{ch.quote}»</>}</Text>
           </View>
         )}
         {ch.pieces ? (
-          <Pieces pieces={ch.pieces} font={font} ko={isKo} />
+          <Pieces v3={v3} pieces={ch.pieces} font={font} ko={isKo} />
         ) : (
           <View style={isKo ? s.ko : { fontFamily: FAMILY_RU }}>
             {paragraphs(ch.text).map((p, i) => (
-              <Text key={i} style={isKo ? s.paraKo : s.para}>
+              <Text key={i} style={{ ...(isKo ? s.paraKo : s.para), ...textV3(v3, isKo) }}>
                 {p}
               </Text>
             ))}
@@ -1096,6 +1107,7 @@ function Colophon({ book }: { book: BookModel }) {
 
 export function BookDocument({ book, pages = {}, collect, size = "A5" }: BookDocumentProps) {
   const gender = book.gender;
+  const v3 = book.textFont === "v3";
   const ko = book.second === "ko";
   const second = book.second;
   // #452: рецепты по историям; нет рецептов — undefined, главы печатаются как раньше
@@ -1125,9 +1137,9 @@ export function BookDocument({ book, pages = {}, collect, size = "A5" }: BookDoc
       {/* #464: глава-раздел сборщика — одной главой; истории без готовой главы — как раньше */}
       {book.units.map((u) =>
         u.kind === "section" ? (
-          <SectionChapterPage size={size} key={u.section.key} sec={u.section} title={book.title} gender={gender} second={second} collect={collect} recipes={ofSection(u.section)} />
+          <SectionChapterPage v3={v3} size={size} key={u.section.key} sec={u.section} title={book.title} gender={gender} second={second} collect={collect} recipes={ofSection(u.section)} />
         ) : (
-          <Chapter size={size} key={u.chapter.id} ch={u.chapter} legacy={false} title={book.title} gender={gender} second={second} collect={collect} recipes={ofStory(u.chapter.id)} />
+          <Chapter v3={v3} size={size} key={u.chapter.id} ch={u.chapter} legacy={false} title={book.title} gender={gender} second={second} collect={collect} recipes={ofStory(u.chapter.id)} />
         ),
       )}
       {(book.legacy.chapters.length > 0 || book.legacy.section) && (
@@ -1135,9 +1147,9 @@ export function BookDocument({ book, pages = {}, collect, size = "A5" }: BookDoc
           <LegacyDivider book={book} />
         </BookPage>
       )}
-      {book.legacy.section && <SectionChapterPage size={size} sec={book.legacy.section} title={book.title} gender={gender} second={second} collect={collect} recipes={ofSection(book.legacy.section)} />}
+      {book.legacy.section && <SectionChapterPage v3={v3} size={size} sec={book.legacy.section} title={book.title} gender={gender} second={second} collect={collect} recipes={ofSection(book.legacy.section)} />}
       {book.legacy.chapters.map((ch) => (
-        <Chapter size={size} key={ch.id} ch={ch} legacy title={book.title} gender={gender} second={second} collect={collect} recipes={ofStory(ch.id)} />
+        <Chapter v3={v3} size={size} key={ch.id} ch={ch} legacy title={book.title} gender={gender} second={second} collect={collect} recipes={ofStory(ch.id)} />
       ))}
       {/* волна 3a: «Слова нашей семьи» — после глав; нет вставки — книга как раньше */}
       <WordsPage size={size} book={book} collect={collect} />
@@ -1146,7 +1158,7 @@ export function BookDocument({ book, pages = {}, collect, size = "A5" }: BookDoc
         <BookPage size={size} key={`extra-${part.lang}`} title={book.title} collect={collect} ko={ko}>
           <ExtraDivider part={part} />
         </BookPage>,
-        ...part.chapters.map((ch) => <ExtraChapterPage size={size} key={`${part.lang}-${ch.id}`} ch={ch} lang={part.lang} title={book.title} ko={ko} collect={collect} />),
+        ...part.chapters.map((ch) => <ExtraChapterPage v3={v3} size={size} key={`${part.lang}-${ch.id}`} ch={ch} lang={part.lang} title={book.title} ko={ko} collect={collect} />),
       ])}
       {/* волна 3a: «Наказ внукам» — в конце книги, последним словом рассказчика перед выходными данными */}
       <BehestPage size={size} book={book} collect={collect} />

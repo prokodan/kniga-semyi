@@ -9,7 +9,7 @@
 //   status — насколько слой готов для людей: off — нет (или только каркас), beta — есть в коде, но за флагом или без
 //            вычитки носителем, on — у всех и проверено. Это то, что покажет будущая таблица «есть / скоро / готовим».
 //   listed — язык уже стоит в списке кода этого слоя (enum, переключатель): из `listed` выводятся старые типы и списки.
-//            Бывает listed + off: kk и ko в переключателе интерфейса — каркас словаря, на деле всё по-русски.
+//            Бывает listed + off: kk и ko в переключателе интерфейса — каркас словаря, на деле всё по-русски (при design_v3 скрыты).
 import type { FlagName } from "@/lib/flags/registry";
 
 /** Шесть слоёв языка (docs/LANGUAGES.md §1). */
@@ -286,7 +286,7 @@ export function canBook(code: string, min: Exclude<LayerStatus, "off"> = "beta")
   return atLeast(code, "book", min);
 }
 
-/** Языки интерфейса — те, что в переключателе (= LOCALES; kk и ko пока каркас со статусом off). */
+/** Языки интерфейса (= LOCALES; kk и ko пока каркас со статусом off — при design_v3 переключатель их не предлагает). */
 export function uiLocales(): readonly [ListedLang<"ui">, ...ListedLang<"ui">[]] {
   return listedLanguages("ui");
 }

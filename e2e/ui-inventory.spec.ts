@@ -7,17 +7,28 @@
 // Обновить эталон (только руками, причину — в PR): npm run ui:inventory:update
 //
 // Д3c: добавлены экраны после оплаты (checkout-done, extras-paid, checkout-paid).
+// Д4d: добавлена админка (admin-login и после входа по PIN — admin, admin-families, admin-staff, admin-mail-preview). На
+// страницах с данными берём только каркас (scope) — без строк семей и сотрудников и без ссылок фикстуры (в них токены).
+// Д4d (#1228): при design_v3 кнопка шапки сайта с 821 px — «Начать» вместо «Создать книгу», адрес тот же (RENAMED_V3).
 // Приватность №1: в эталоне нет токенов, id, названий книг, имён и текстов — см. normalizeHref / collect.
 // Семья здесь своя и вымышленная: общую демо-семью меняют другие спеки, эталон от них зависеть не должен.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { audioFile, centerLogin, E2E_ENV, firstStoryLink, reloadUntil, SAVED_ANY, SAVED_WAIT, skipWelcome } from "./support";
+import { adminLogin, audioFile, centerLogin, E2E_ENV, firstStoryLink, reloadUntil, SAVED_ANY, SAVED_WAIT, skipWelcome } from "./support";
 
 const BASELINE = "e2e/ui-inventory.baseline.json";
 const UPDATE = process.env.UI_INVENTORY_UPDATE === "1";
 const WIDTHS = [390, 1280] as const;
 
 type Inventory = Record<string, string[]>;
+
+/** Переименования по решению (только при design_v3): действие эталона → чем оно стало на этом экране. */
+const HEADER_START = { "link «Создать книгу» → /start": "link «Начать» → /start" };
+const RENAMED_V3: Record<string, Record<string, string>> = {
+  "home@1280": HEADER_START,
+  "pricing@1280": HEADER_START,
+  "centers@1280": HEADER_START,
+};
 
 const run = Date.now().toString(36);
 const BOOK = `Книга семьи UI ${run}`;
@@ -27,9 +38,9 @@ const TELLER = "Бабушка Опись";
  * Действия видимой части страницы. Ключ — data-testid (для повторов в списках — с data-row / data-item), иначе
  * «роль «доступное имя» → адрес». У ссылок на содержимое (главы, книги, сессии) имя не берём: это тексты и имена людей.
  */
-async function collect(page: Page): Promise<string[]> {
+async function collect(page: Page, scope?: string): Promise<string[]> {
   return page.evaluate(
-    ({ secrets }) => {
+    ({ secrets, scope }) => {
       const normalizeHref = (raw: string): string => {
         if (/^(mailto|tel):/i.test(raw)) return `${raw.split(":")[0]}:…`;
         if (raw.startsWith("blob:") || raw.startsWith("data:")) return `${raw.split(":")[0]}:…`;
@@ -88,6 +99,7 @@ async function collect(page: Page): Promise<string[]> {
       const keys = new Set<string>();
       for (const el of document.querySelectorAll("button, a[href], input[type=submit], [role=button], [role=link]")) {
         if (el.closest("nextjs-portal")) continue;
+        if (scope && !el.closest(scope)) continue;
         if (!el.checkVisibility({ visibilityProperty: true })) continue;
         const testid = el.getAttribute("data-testid");
         if (testid) {
@@ -105,6 +117,7 @@ async function collect(page: Page): Promise<string[]> {
       return [...keys].sort();
     },
     {
+      scope,
       secrets: [
         [BOOK, "‹книга›"],
         [TELLER, "‹рассказчик›"],
@@ -114,12 +127,12 @@ async function collect(page: Page): Promise<string[]> {
 }
 
 /** Набор действий, когда экран «успокоился»: два одинаковых снимка подряд (клиентские кнопки появляются после гидрации). */
-async function stableCollect(page: Page): Promise<string[]> {
+async function stableCollect(page: Page, scope?: string): Promise<string[]> {
   await page.waitForLoadState("load");
   let previous = "";
   let current: string[] = [];
   await expect(async () => {
-    current = await collect(page);
+    current = await collect(page, scope);
     const next = JSON.stringify(current);
     const same = next === previous;
     previous = next;
@@ -128,10 +141,10 @@ async function stableCollect(page: Page): Promise<string[]> {
   return current;
 }
 
-async function snapshot(inventory: Inventory, page: Page, screen: string) {
+async function snapshot(inventory: Inventory, page: Page, screen: string, scope?: string) {
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
-    const actions = await stableCollect(page);
+    const actions = await stableCollect(page, scope);
     expect(actions.length, `${screen}@${width}: на экране нет ни одного действия — он не открылся?`).toBeGreaterThan(0);
     inventory[`${screen}@${width}`] = actions;
   }
@@ -168,6 +181,10 @@ test("опись действий: ни одна кнопка и ссылка н
       await snapshot(actual, anon, screen);
     }
   });
+
+  // включён ли design_v3 на этом сайте — по самой странице (RENAMED_V3 действует только с ним)
+  await anon.goto("/");
+  const design = (await anon.locator("html").getAttribute("data-design")) === "v3";
 
   let token = "";
   await test.step("своя книга с владельцем", async () => {
@@ -315,6 +332,31 @@ test("опись действий: ни одна кнопка и ссылка н
     await snapshot(actual, page, "checkout-paid");
   });
 
+  // Д4d: админка — вход и главные страницы. PIN — запасной вход сотрудника: видит всё меню и не заводит строк в staff
+  // (соседним спекам это не мешает). Разметка админки с design_v3 и без него одна — меняются только токены.
+  await test.step("админка: вход по PIN, пульт, семьи, сотрудники, письма", async () => {
+    // свой браузер: у anon уже есть вход киоска и центра
+    const adminContext = await context(browser, 54);
+    const admin = await adminContext.newPage();
+    await admin.goto("/admin");
+    await expect(admin.getByLabel("PIN администратора")).toBeVisible();
+    await snapshot(actual, admin, "admin-login");
+    await adminLogin(admin, "/admin");
+    await expect(admin.getByTestId("admin-ops")).toBeVisible();
+    // ссылки фикстуры (токены, названия глав) в опись не берём: только шапка, меню и кнопки форм
+    await snapshot(actual, admin, "admin", "main > header, main form, [data-testid^=admin-]");
+    await admin.goto("/admin/families");
+    await expect(admin.getByRole("navigation", { name: "Источник семьи" })).toBeVisible();
+    await snapshot(actual, admin, "admin-families", "main > header, main > nav[aria-label='Источник семьи']");
+    await admin.goto("/admin/staff");
+    await expect(admin.getByRole("heading", { name: "Сотрудники и роли" })).toBeVisible();
+    await snapshot(actual, admin, "admin-staff", "main > header, main form:has(input[name=email])");
+    await admin.goto("/admin/mail-preview");
+    await expect(admin.getByRole("heading", { name: "Письма", level: 1 })).toBeVisible();
+    await snapshot(actual, admin, "admin-mail-preview", "main > a, main > nav");
+    await adminContext.close();
+  });
+
   await owner.close();
   await guest.close();
 
@@ -329,8 +371,12 @@ test("опись действий: ни одна кнопка и ссылка н
   // экран есть в спеке, но не в эталоне — он не защищён: красный, фактический набор печатаем (в нём нет токенов и имён)
   const unknown = Object.keys(actual).filter((screen) => !baseline[screen]);
   if (unknown.length > 0) console.log(`UI_INVENTORY_ACTUAL=${JSON.stringify(actual)}`);
+  const present = (screen: string, a: string) => {
+    const renamed = design ? RENAMED_V3[screen]?.[a] : undefined;
+    return Boolean(actual[screen]?.includes(a) || (renamed && actual[screen]?.includes(renamed)));
+  };
   const missing = Object.entries(baseline).flatMap(([screen, actions]) =>
-    actions.filter((a) => !actual[screen]?.includes(a)).map((a) => `пропало: ${screen} — ${a}`),
+    actions.filter((a) => !present(screen, a)).map((a) => `пропало: ${screen} — ${a}`),
   );
   expect(missing, `\n${missing.join("\n")}\n(так задумано — решение Данила и npm run ui:inventory:update с причиной в PR)`).toEqual([]);
   expect(unknown, "нет в эталоне — снимите: npm run ui:inventory:update").toEqual([]);

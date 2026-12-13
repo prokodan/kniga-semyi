@@ -2,7 +2,7 @@
 // design_v3 и без него (app/_ui/RootHtml.test.ts): без флага она та же, что до v3; с флагом — только data-design="v3".
 import type { ReactNode } from "react";
 import { I18nProvider } from "@/lib/i18n/client";
-import type { Locale } from "@/lib/i18n/locales";
+import { READY_LOCALES, type Locale } from "@/lib/i18n/locales";
 import { ClientErrorReporter } from "./ClientErrorReporter";
 import { designAttrs } from "./design";
 
@@ -21,7 +21,8 @@ export function RootHtml({ locale, i18n, reportErrors, v3, children }: Props) {
   return (
     <html lang={locale} {...designAttrs(v3)}>
       <body className="min-h-dvh">
-        <I18nProvider locale={locale} enabled={i18n}>
+        {/* Д4d: при design_v3 в переключателе только готовые языки интерфейса (реестр) */}
+        <I18nProvider locale={locale} enabled={i18n} choices={v3 ? READY_LOCALES : undefined}>
           {children}
         </I18nProvider>
         {/* Т11: ловушки ошибок браузера — только если на сервере задан SENTRY_DSN; иначе компонент ничего не делает */}

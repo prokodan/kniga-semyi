@@ -30,7 +30,7 @@ function doc(props: Parameters<typeof BookDocument>[0]): ReactElement<DocumentPr
 export async function renderBook(input: BookInput, opts: { fontsDir?: string; /** #452: формат листа; не задан — A5, как всегда */ size?: BookSize } = {}): Promise<RenderedBook> {
   const started = Date.now();
   registerBookFonts(opts.fontsDir);
-  await primeBookFonts(); // #641: «І» не теряет юникод после книги с «Ы»
+  await primeBookFonts(input.textFont === "v3"); // #641: «І» не теряет юникод после книги с «Ы»
   const book = composeBook(input);
   if (book.chapters.length === 0 && book.sections.length === 0) throw new Error("В книге пока нет готовых глав");
 

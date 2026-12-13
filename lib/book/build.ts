@@ -23,6 +23,7 @@ import type { BookInserts } from "./pdf/model";
 import { DEMO_BOOK } from "./pdf/demo";
 import { countAddedSections, countAddedSince, countSections, piecesOnlySections } from "./added";
 import { isBookChapter, type BookInput, type BookTree, type Elder, type SectionInput } from "./pdf/model";
+import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { loadTree } from "@/lib/tree";
 import { treeForBook } from "@/lib/tree/book";
@@ -504,6 +505,8 @@ export async function composeInput(
       ...(literary ? { literary } : {}),
       // Ф2 (флаг accounts_v1): выноска истории по правилу вёрстки (lib/book/layout.ts)
       ...(flagFor("accounts_v1", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? { pullQuotes: true } : {}),
+      // Д4d: design_v3 — основной текст Cormorant 500; меняется хэш входа, и PDF пересобирается
+      ...(flag("design_v3") ? { textFont: "v3" as const } : {}),
     };
   return { input, assembled };
 }
@@ -600,7 +603,8 @@ export function demoBookPdf(origin: string): Promise<Buffer> {
   const base = (env.prodUrl() ?? origin).replace(/\/+$/, "");
   let p = demoCache.get(base);
   if (!p) {
-    p = renderBook({ ...DEMO_BOOK, builtAt: new Date(), voiceUrl: () => `${base}/start` }).then((r) => r.pdf);
+    // Д4d: кэш на процесс, а флаг от запроса к запросу в деплое не меняется
+    p = renderBook({ ...DEMO_BOOK, builtAt: new Date(), voiceUrl: () => `${base}/start`, ...(flag("design_v3") ? { textFont: "v3" as const } : {}) }).then((r) => r.pdf);
     p.catch(() => demoCache.delete(base));
     demoCache.set(base, p);
   }

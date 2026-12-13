@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTransition } from "react";
 import { setLocaleAction } from "@/lib/i18n/actions";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { LOCALE_NAMES, LOCALES } from "@/lib/i18n/locales";
+import { DEFAULT_LOCALE, LOCALE_NAMES } from "@/lib/i18n/locales";
 
 // Д1a (#1196): tone="dark" — для тёмной шапки v3 (SiteHeaderV3); по умолчанию — прежний вид, классы те же.
 const TONE = {
@@ -25,7 +25,7 @@ export function LocaleSwitcher({
   /** Д1a: фон шапки v3 — тёмный */
   tone?: keyof typeof TONE;
 }) {
-  const { locale, enabled } = useLocale();
+  const { locale, enabled, choices } = useLocale();
   const { t } = useT();
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -35,7 +35,8 @@ export function LocaleSwitcher({
       <span className={wide ? "text-ink" : "sr-only"}>{t("locale.label")}</span>
       <select
         data-testid="locale-switcher"
-        value={locale}
+        // Д4d: cookie или браузер мог выбрать скрытый каркас (kk, ko) — на деле всё по-русски, это и показываем
+        value={choices.includes(locale) ? locale : DEFAULT_LOCALE}
         disabled={pending}
         onChange={(e) => {
           const next = e.target.value;
@@ -46,7 +47,7 @@ export function LocaleSwitcher({
         }}
         className={TONE[tone].select}
       >
-        {LOCALES.map((l) => (
+        {choices.map((l) => (
           <option key={l} value={l} lang={l}>
             {LOCALE_NAMES[l]}
           </option>

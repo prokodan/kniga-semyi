@@ -76,6 +76,8 @@ export interface BookInput {
    * цитата, повторяющая первое предложение, не печатается. Не задано — как раньше (байт в байт).
    */
   pullQuotes?: boolean;
+  /** Д4d (флаг design_v3): шрифт основного текста — Cormorant Garamond 500. Не задано — Noto Serif, как раньше. */
+  textFont?: "v3";
 }
 
 /** Волна 3a: вставки уровня книги (lib/book/level). */
@@ -297,6 +299,8 @@ export interface BookModel {
   inserts: { words: FamilyWord[]; behest: { phrases: string[]; voiceUrl: string; translations?: Partial<Record<SecondLang, string>>[] } | null; recipes?: RecipeCard[] };
   /** Чат D (#850): строка под названием книги; нет — обложка как раньше */
   literary?: string;
+  /** Д4d: шрифт основного текста v3; нет — как раньше */
+  textFont?: "v3";
 }
 
 /**
@@ -496,6 +500,7 @@ export function composeBook(input: BookInput): BookModel {
       ...(recipesIn(input, all).length ? { recipes: recipesIn(input, all) } : {}),
     },
     ...(input.literary?.trim() ? { literary: input.literary.trim() } : {}),
+    ...(input.textFont ? { textFont: input.textFont } : {}),
   };
 }
 

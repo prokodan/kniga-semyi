@@ -54,10 +54,10 @@ export const BOOK_V3 = {
   tabOff: "text-ink-soft",
 
   // ── глава
-  /** текст главы: Cormorant 22 px (text-elder), строка 1.6 */
-  body: "flex flex-col gap-4 font-display text-elder text-walnut",
+  /** текст главы: Cormorant 500, 22 px (text-elder), строка 1.6 */
+  body: "flex flex-col gap-4 font-display text-elder font-medium text-walnut",
   /** корейский — Noto Serif KR: Cormorant корейских знаков не знает (тот же размер, шире строка) */
-  bodyKo: "flex flex-col gap-4 font-display text-elder leading-[1.9] text-walnut break-keep",
+  bodyKo: "flex flex-col gap-4 font-display text-elder font-medium leading-[1.9] text-walnut break-keep",
   caption: "mt-2 font-display text-2xl leading-snug font-bold text-walnut",
   quote: "border-l-4 border-seal py-1 pl-5 font-display text-2xl leading-snug font-semibold text-walnut italic",
   ladder: "flex flex-col gap-1 border-l-2 border-gold py-1 pl-4",
