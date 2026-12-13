@@ -1,5 +1,19 @@
 // Неверная или обрезанная подпись QR — тёплая 404 без подробностей (не раскрываем, есть ли история).
+import { flag } from "@/lib/flags";
+import { ListenHeading, ListenScreen, ListenEmpty } from "@/components/ui/v3/ListenParts";
+import { ListenPageStyle } from "../_v3/ListenPageStyle";
+
 export default function ListenNotFound() {
+  // Д3c (флаг design_v3): тот же тёмный экран, что и у записи
+  if (flag("design_v3")) {
+    return (
+      <ListenScreen tagline="우리 이야기" lang="ko">
+        <ListenPageStyle />
+        <ListenHeading level="h1" title="Запись не найдена" />
+        <ListenEmpty>Похоже, QR-код отсканировался не целиком. Наведите камеру ещё раз — спокойно, на пару секунд.</ListenEmpty>
+      </ListenScreen>
+    );
+  }
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-6 text-center">
       <p className="text-xs tracking-[0.25em] text-muted uppercase">

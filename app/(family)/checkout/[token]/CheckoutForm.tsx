@@ -1,17 +1,58 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ContinueRecording } from "./ContinueRecording";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { DEFAULT_PLAN_ID, formatKzt, PRODUCT_TITLES, type ExtraOption, type Plan, type SoonExtra } from "@/lib/payments/plans";
 import { COMMUNITY_PCT, skuOfPlan, type PriceBook } from "@/lib/payments/catalog";
 import type { OwnedBook } from "@/lib/payments/books";
 import { quote } from "@/lib/payments/pricing";
 
 const GROUPS = (["digital", "print"] as const).map((product) => ({ product, ...PRODUCT_TITLES[product] }));
+
+// Д3c (флаг design_v3): прежние классы — здесь, вид v3 — components/ui/v3/shop.ts. Без флага разметка та же, что была.
+const LEGACY = {
+  paid: cardCls("paper", "md", "flex flex-col gap-3", "border-jade/40"),
+  paidTitle: "font-serif text-2xl",
+  primary: buttonCls("primary", "lg", `button w-full ${MAIN}`),
+  secondary: buttonCls("secondary", "md", "w-full"),
+  legend: "mb-2 font-serif text-2xl",
+  legendKo: "text-base text-muted",
+  extra: cardCls("paper", "md", "press flex min-h-14 cursor-pointer items-start gap-3"),
+  checkbox: "mt-1 size-5 accent-seal",
+  item: cardCls("paper", "md", "flex flex-col gap-1"),
+  codeLabel: "font-semibold",
+  input: "min-h-12 min-w-0 flex-1 rounded-button border border-line bg-paper px-4 text-ink",
+  apply: buttonCls("secondary", "md"),
+  h2: "font-serif text-2xl",
+  soonList: "flex flex-col gap-2",
+  bar: "sticky bottom-0 -mx-5 flex flex-col gap-2 border-t border-line bg-paper px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]",
+  total: "font-serif text-2xl",
+};
+
+const V3: typeof LEGACY = {
+  paid: SHOP_V3.cardOwned,
+  paidTitle: SHOP_V3.h3,
+  primary: SHOP_V3.primary,
+  secondary: SHOP_V3.secondary,
+  legend: `mb-3 ${SHOP_V3.h2}`,
+  legendKo: "text-base text-muted",
+  extra: "press flex min-h-14 cursor-pointer items-start gap-3 rounded-card-v3 border border-line bg-paper p-6",
+  checkbox: "mt-1 size-6 shrink-0 accent-copper",
+  item: SHOP_V3.card,
+  codeLabel: SHOP_V3.h3,
+  input: SHOP_V3.input,
+  apply: SHOP_V3.secondaryInline,
+  h2: SHOP_V3.h2,
+  soonList: SHOP_V3.grid,
+  bar: "sticky bottom-0 -mx-5 flex flex-col gap-2 border-t border-line bg-paper px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:px-8",
+  total: `text-3xl ${SHOP_V3.price}`,
+};
 
 // Выбор варианта и допов + кнопка «Оплатить (демо)». Повторное нажатие заблокировано, сервер тоже не плодит дубли.
 export function CheckoutForm({
@@ -24,7 +65,10 @@ export function CheckoutForm({
   v2,
   initialPlan,
   initialCommunity,
+  v3 = false,
 }: {
+  /** Д3c: флаг design_v3 — вид v3; поля, кнопки и поток оплаты те же */
+  v3?: boolean;
   token: string;
   /** Ф2: тариф, выбранный на экране «Тариф и покупки» (/checkout/<токен>?plan=…); нет или не продаётся — по умолчанию */
   initialPlan?: string;
@@ -43,6 +87,7 @@ export function CheckoutForm({
    */
   v2?: { priceBook: PriceBook; paidBooks: number; owned?: string[]; ownedBooks?: OwnedBook[]; gift?: { title: string; note: string } };
 }) {
+  const c = v3 ? V3 : LEGACY;
   const router = useRouter();
   const [planId, setPlanId] = useState(
     initialPlan && plans.some((p) => p.id === initialPlan) ? initialPlan : plans.some((p) => p.id === DEFAULT_PLAN_ID) ? DEFAULT_PLAN_ID : (plans[0]?.id ?? ""),
@@ -160,17 +205,17 @@ export function CheckoutForm({
 
   if (paidNow && recordHref) {
     return (
-      <section ref={paidRef} className={cardCls("paper", "md", "flex flex-col gap-3", "border-jade/40")} aria-labelledby="paid-title" role="status">
-        <h2 id="paid-title" className="font-serif text-2xl">
+      <section ref={paidRef} className={c.paid} aria-labelledby="paid-title" role="status">
+        <h2 id="paid-title" className={c.paidTitle}>
           Спасибо! Книга заказана (демо) ✓
         </h2>
         <p className="text-ink-soft">Продолжим разговор с того места, где остановились.</p>
         <ContinueRecording
           href={recordHref}
           voice={voice}
-          className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}
+          className={c.primary}
         />
-        <Link href={`/extras/${token}?paid=1`} className={buttonCls("secondary", "md", "w-full")}>
+        <Link href={`/extras/${token}?paid=1`} className={c.secondary}>
           {v2 ? "К дополнениям →" : "К допам →"}
         </Link>
       </section>
@@ -179,59 +224,58 @@ export function CheckoutForm({
 
   return (
     <div className="flex flex-col gap-6">
-      {GROUPS.map((g) => (
-        <fieldset key={g.product} className="flex flex-col gap-3">
-          <legend className="mb-2 font-serif text-2xl">
-            {g.title} <span className="text-base text-muted" lang="ko">{g.titleKo}</span>
-          </legend>
-          {plans
-            .filter((p) => p.product === g.product)
-            .map((p) => {
-              const active = p.id === planId;
-              return (
-                <label
-                  key={p.id}
-                  className={`press flex min-h-14 cursor-pointer items-start gap-3 rounded-card border p-4 ${
-                    active ? "border-seal bg-paper-deep" : "border-line bg-paper"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="plan"
-                    value={p.id}
-                    checked={active}
-                    onChange={() => {
-                      setPlanId(p.id);
-                      idemKey.current = null;
-                    }}
-                    className="mt-1 size-5 accent-seal"
-                  />
-                  <span className="flex flex-1 flex-col gap-1">
-                    <span className="flex items-baseline justify-between gap-3">
-                      <span className="font-semibold">{p.title}</span>
-                      <span className="font-serif text-xl whitespace-nowrap">{formatKzt(p.priceKzt)}</span>
+      {GROUPS.map((g) => {
+        const list = plans.filter((p) => p.product === g.product);
+        const choose = (id: string) => {
+          setPlanId(id);
+          idemKey.current = null;
+        };
+        return (
+          <fieldset key={g.product} className="flex flex-col gap-3">
+            <legend className={c.legend}>
+              {g.title} <span className={c.legendKo} lang="ko">{g.titleKo}</span>
+            </legend>
+            {v3 ? (
+              <PlanCardsV3 product={g.product} plans={list} planId={planId} onChoose={choose} />
+            ) : (
+              list.map((p) => {
+                const active = p.id === planId;
+                return (
+                  <label
+                    key={p.id}
+                    className={`press flex min-h-14 cursor-pointer items-start gap-3 rounded-card border p-4 ${
+                      active ? "border-seal bg-paper-deep" : "border-line bg-paper"
+                    }`}
+                  >
+                    <input type="radio" name="plan" value={p.id} checked={active} onChange={() => choose(p.id)} className="mt-1 size-5 accent-seal" />
+                    <span className="flex flex-1 flex-col gap-1">
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span className="font-semibold">{p.title}</span>
+                        <span className="font-serif text-xl whitespace-nowrap">{formatKzt(p.priceKzt)}</span>
+                      </span>
+                      <span className="text-sm text-muted" lang="ko">
+                        {p.titleKo}
+                      </span>
+                      <span className="text-sm text-ink-soft">{p.note}</span>
                     </span>
-                    <span className="text-sm text-muted" lang="ko">
-                      {p.titleKo}
-                    </span>
-                    <span className="text-sm text-ink-soft">{p.note}</span>
-                  </span>
-                </label>
-              );
-            })}
-        </fieldset>
-      ))}
+                  </label>
+                );
+              })
+            )}
+          </fieldset>
+        );
+      })}
 
       {extras.length > 0 && (
         <fieldset className="flex flex-col gap-3">
-          <legend className="mb-2 font-serif text-2xl">Допы</legend>
+          <legend className={c.legend}>Допы</legend>
           {extras.map((e) => (
-            <label key={e.id} className={cardCls("paper", "md", "press flex min-h-14 cursor-pointer items-start gap-3")}>
+            <label key={e.id} className={c.extra}>
               <input
                 type="checkbox"
                 checked={chosen.includes(e.id)}
                 onChange={(ev) => setChosen((c) => (ev.target.checked ? [...c, e.id] : c.filter((x) => x !== e.id)))}
-                className="mt-1 size-5 accent-seal"
+                className={c.checkbox}
               />
               <span className="flex flex-1 flex-col gap-1">
                 <span className="flex items-baseline justify-between gap-3">
@@ -249,7 +293,7 @@ export function CheckoutForm({
       )}
 
       {v2?.gift && (
-        <section className={cardCls("paper", "md", "flex flex-col gap-1")} aria-label="Подарок">
+        <section className={c.item} aria-label="Подарок">
           <span className="flex items-baseline justify-between gap-3">
             <span className="font-semibold">{v2.gift.title}</span>
             <span className="whitespace-nowrap text-jade">в подарок</span>
@@ -260,7 +304,7 @@ export function CheckoutForm({
 
       {v2 && (
         <div className="flex flex-col gap-2">
-          <label id="code-title" htmlFor="community-code" className="font-semibold">
+          <label id="code-title" htmlFor="community-code" className={c.codeLabel}>
             Код общины <span className="text-sm font-normal text-muted">(если есть)</span>
           </label>
           <div className="flex gap-2">
@@ -275,9 +319,9 @@ export function CheckoutForm({
                 setCodeMsg(null);
                 idemKey.current = null;
               }}
-              className="min-h-12 min-w-0 flex-1 rounded-button border border-line bg-paper px-4 text-ink"
+              className={c.input}
             />
-            <button type="button" onClick={() => void applyCode()} disabled={codeBusy || !code.trim()} className={buttonCls("secondary", "md")}>
+            <button type="button" onClick={() => void applyCode()} disabled={codeBusy || !code.trim()} className={c.apply}>
               {codeBusy ? "Проверяем…" : "Применить"}
             </button>
           </div>
@@ -291,12 +335,12 @@ export function CheckoutForm({
 
       {soon.length > 0 && (
         <section aria-labelledby="soon-title" className="flex flex-col gap-3">
-          <h2 id="soon-title" className="font-serif text-2xl">
+          <h2 id="soon-title" className={c.h2}>
             Скоро <span className="text-base text-muted" lang="ko">곧 출시</span>
           </h2>
-          <ul className="flex flex-col gap-2">
+          <ul className={c.soonList}>
             {soon.map((s) => (
-              <li key={s.id} className={cardCls("paper", "md", "flex flex-col gap-1")}>
+              <li key={s.id} className={c.item}>
                 <span className="flex items-baseline justify-between gap-3">
                   <span className="font-semibold">{s.title}</span>
                   <span className="whitespace-nowrap text-ink-soft">
@@ -316,7 +360,7 @@ export function CheckoutForm({
         </section>
       )}
 
-      <div className="sticky bottom-0 -mx-5 flex flex-col gap-2 border-t border-line bg-paper px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      <div className={c.bar}>
         {credit > 0 && (
           <p className="flex items-baseline justify-between text-sm">
             <span className="text-ink-soft">{creditLabel}</span>
@@ -331,13 +375,13 @@ export function CheckoutForm({
         )}
         <p className="flex items-baseline justify-between">
           <span className="text-ink-soft">Итого</span>
-          <span className="font-serif text-2xl">{formatKzt(total)}</span>
+          <span className={c.total}>{formatKzt(total)}</span>
         </p>
         <button data-testid="checkout-pay"
           type="button"
           onClick={pay}
           disabled={busy || !plan}
-          className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}
+          className={c.primary}
         >
           {busy ? "Оформляем…" : "Оплатить (демо)"}
         </button>
@@ -347,6 +391,65 @@ export function CheckoutForm({
             {error}
           </p>
         )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Д3c (флаг design_v3): тарифы карточками, как на /pricing v3: цифра — тремя в ряд, печать — фото книги и строки.
+ * Выбранная карточка тёмная. Те же радиокнопки в том же порядке.
+ */
+function PlanCardsV3({ product, plans, planId, onChoose }: { product: Plan["product"]; plans: Plan[]; planId: string; onChoose: (id: string) => void }) {
+  const radio = (p: Plan) => (
+    <input type="radio" name="plan" value={p.id} checked={p.id === planId} onChange={() => onChoose(p.id)} className={SHOP_V3.radio(p.id === planId)} />
+  );
+  if (product === "digital") {
+    return (
+      <div className="grid gap-4 md:grid-cols-3">
+        {plans.map((p) => {
+          const active = p.id === planId;
+          return (
+            <label key={p.id} className={`${SHOP_V3.choice(active)} flex-col gap-3 p-6`}>
+              <span className="flex items-center justify-between gap-3">
+                <span className="font-display text-3xl font-bold">{p.title}</span>
+                {radio(p)}
+              </span>
+              <span className={`text-4xl ${SHOP_V3.price}`}>{formatKzt(p.priceKzt)}</span>
+              <span className={`grow text-base ${SHOP_V3.choiceSoft(active)}`}>{p.note}</span>
+              <span className={`text-sm ${SHOP_V3.choiceSoft(active)}`} lang="ko">
+                {p.titleKo}
+              </span>
+            </label>
+          );
+        })}
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-4 md:flex-row md:gap-6">
+      <div className="relative hidden min-h-72 flex-1 overflow-hidden rounded-card-v3 bg-linen md:block">
+        <Image src="/brand/book-copper.jpg" alt="" fill sizes="26rem" className="object-cover object-top" />
+      </div>
+      <div className="flex flex-1 flex-col justify-center gap-3">
+        {plans.map((p) => {
+          const active = p.id === planId;
+          return (
+            <label key={p.id} className={`${SHOP_V3.choice(active)} items-start gap-3 p-5`}>
+              {radio(p)}
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="font-display text-2xl font-bold">{p.title}</span>
+                  <span className={`text-3xl ${SHOP_V3.price}`}>{formatKzt(p.priceKzt)}</span>
+                </span>
+                <span className={`text-base ${SHOP_V3.choiceSoft(active)}`}>{p.note}</span>
+                <span className={`text-sm ${SHOP_V3.choiceSoft(active)}`} lang="ko">
+                  {p.titleKo}
+                </span>
+              </span>
+            </label>
+          );
+        })}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
 import { BLOCKS } from "@/content/questions/blocks";
@@ -10,6 +10,10 @@ import { LANG_UI, secondLang, uiLangs } from "@/lib/pipeline/langs";
 import { bookLangs } from "@/lib/book/texts";
 import { Quote } from "@/components/chapter/Quote";
 import { ChapterVoices } from "@/components/chapter/ChapterVoices";
+import { flag } from "@/lib/flags";
+import { ListenChapter } from "@/components/ui/v3/ListenChapter";
+import { ListenAlt, ListenFooter, ListenHeading, ListenPerson, ListenQuote, ListenQuotes, ListenScreen } from "@/components/ui/v3/ListenParts";
+import { LISTEN_THEME_COLOR, ListenPageStyle } from "../../../_v3/ListenPageStyle";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +41,11 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   return { title: `${title} · Книга семьи`, description, robots: { index: false, follow: false }, openGraph: { title, description, type: "music.playlist", siteName: "Книга семьи" } };
 }
 
+// Д3c (флаг design_v3): строка браузера iPhone — в цвет тёмной страницы
+export function generateViewport(): Viewport {
+  return flag("design_v3") ? { themeColor: LISTEN_THEME_COLOR } : {};
+}
+
 export default async function ChapterListenPage({ params, searchParams }: Props) {
   const [{ storytellerId, block }, { s }] = await Promise.all([params, searchParams]);
   const data = await load(storytellerId, block, s);
@@ -53,6 +62,40 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
   const meta = [lifeYears(storyteller), storyteller.birth_place].filter(Boolean).join(" · ");
   const items = voices.map((v) => ({ storyId: v.storyId, title: v.title, caption: v.caption, captionSecond: v.captionSecond, href: listenPath(v.storyId), seconds: v.seconds, parts: v.parts, ...(v.source ? { source: v.source } : {}) }));
   const ru = chapter?.texts.ru ?? null;
+
+  // Д3c (флаг design_v3): тёмный экран; то же содержимое и порядок. Без флага — разметка ниже, как была
+  if (flag("design_v3")) {
+    return (
+      <ListenScreen tagline={ui?.tagline ?? null} lang={second}>
+        <ListenPageStyle />
+        <ListenPerson photo={photo} name={name} nameKo={second === "ko" ? (storyteller.name_ko ?? null) : null} meta={meta} />
+        <ListenHeading
+          kicker="Глава"
+          title={
+            <>
+              «{b?.ru ?? "Рассказы"}»
+              {second === "ko" && b?.ko ? <span lang="ko"> · {b.ko}</span> : null}
+            </>
+          }
+        >
+          {ru?.title && <ListenAlt>{ru.title}</ListenAlt>}
+        </ListenHeading>
+        <ListenChapter
+          items={items}
+          artist={name}
+          album={`Книга семьи · ${b?.ru ?? "Рассказы"}`}
+          between={
+            ru?.epigraph ? (
+              <ListenQuotes>
+                <ListenQuote text={ru.epigraph} lang="ru" />
+              </ListenQuotes>
+            ) : null
+          }
+        />
+        <ListenFooter second={ui?.listenFooter ?? null} lang={second} />
+      </ListenScreen>
+    );
+  }
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col items-center gap-7 px-6 pt-10 pb-12 text-center">

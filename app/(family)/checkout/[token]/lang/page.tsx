@@ -14,6 +14,9 @@ import { OwnerPaysPage } from "../../../_ui/OwnerPays";
 import { AddLangForm } from "./AddLangForm";
 import { cardCls } from "@/components/ui/Card";
 import { toFamilyRegion } from "@/lib/regions/redirect";
+import { flag } from "@/lib/flags";
+import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { SHOP_V3 } from "@/components/ui/v3/shop";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Добавить язык · Книга семьи", robots: { index: false, follow: false } };
@@ -39,28 +42,44 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
   const price = await langPriceKzt();
   const langs = withAddedLang(current, lang);
 
+  // Д3c (флаг design_v3): те же тексты, согласие и кнопка в виде v3
+  const v3 = flag("design_v3");
+  const body = (
+    <>
+      <p className="text-ink-soft">
+        Все главы книги переведём на {name} — и готовые, и будущие. Остальные языки книги остаются как есть.
+      </p>
+      <p className={v3 ? "flex items-baseline justify-between gap-3 rounded-card-v3 border border-line bg-paper p-6" : cardCls("deep", "md", "flex items-baseline justify-between gap-3 text-lg")}>
+        <span>Ещё один язык книги</span>
+        <span className={v3 ? `text-3xl ${SHOP_V3.price}` : "font-semibold whitespace-nowrap"}>{formatKzt(price)}</span>
+      </p>
+      <p className={v3 ? SHOP_V3.note : cardCls("paper", "md", "text-ink-soft")}>
+        <strong className={v3 ? "text-walnut" : "text-ink"}>Это демонстрация оплаты.</strong> Деньги не списываются, данные карты не нужны.
+      </p>
+      <p className="text-ink-soft">С новым языком меняется текст согласия — прочитайте его вместе с {storyteller?.name ?? "рассказчиком"} и отметьте галочку:</p>
+      <blockquote className={v3 ? "rounded-card-v3 border-l-4 border-seal bg-linen p-5 text-elder text-walnut" : "rounded-card border-l-4 border-seal bg-paper-deep p-5 text-elder text-ink"}>
+        {consentText(storyteller?.name ?? "рассказчик", langs)}
+      </blockquote>
+      <AddLangForm v3={v3} token={token} lang={lang} name={name} price={formatKzt(price)} />
+      <Link href={`/f/${token}`} className={v3 ? SHOP_V3.back : "text-center text-ink-soft underline underline-offset-4"}>
+        Вернуться к книге
+      </Link>
+    </>
+  );
+
+  if (v3) {
+    return (
+      <FamilyScreen eyebrow="Языки книги · ещё один язык" title={`Добавить ${name}`}>
+        {body}
+      </FamilyScreen>
+    );
+  }
+
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
       <p className="text-sm tracking-widest text-muted uppercase">Языки книги · ещё один язык</p>
       <h1 className="font-serif text-3xl leading-tight">Добавить {name}</h1>
-      <p className="text-ink-soft">
-        Все главы книги переведём на {name} — и готовые, и будущие. Остальные языки книги остаются как есть.
-      </p>
-      <p className={cardCls("deep", "md", "flex items-baseline justify-between gap-3 text-lg")}>
-        <span>Ещё один язык книги</span>
-        <span className="font-semibold whitespace-nowrap">{formatKzt(price)}</span>
-      </p>
-      <p className={cardCls("paper", "md", "text-ink-soft")}>
-        <strong className="text-ink">Это демонстрация оплаты.</strong> Деньги не списываются, данные карты не нужны.
-      </p>
-      <p className="text-ink-soft">С новым языком меняется текст согласия — прочитайте его вместе с {storyteller?.name ?? "рассказчиком"} и отметьте галочку:</p>
-      <blockquote className="rounded-card border-l-4 border-seal bg-paper-deep p-5 text-elder text-ink">
-        {consentText(storyteller?.name ?? "рассказчик", langs)}
-      </blockquote>
-      <AddLangForm token={token} lang={lang} name={name} price={formatKzt(price)} />
-      <Link href={`/f/${token}`} className="text-center text-ink-soft underline underline-offset-4">
-        Вернуться к книге
-      </Link>
+      {body}
     </main>
   );
 }

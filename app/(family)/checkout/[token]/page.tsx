@@ -14,6 +14,9 @@ import { flagFor } from "@/lib/source-flag";
 import { loadPriceBook, ownedBooks, paidBooksCount, paidBookView, paymentsV2, plansFrom, serverPayments, soonFrom } from "@/lib/payments/server";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { orgCodeForFamily } from "@/lib/community/server";
+import { flag } from "@/lib/flags";
+import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { SHOP_V3 } from "@/components/ui/v3/shop";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · выбор книги", robots: { index: false, follow: false } };
@@ -51,44 +54,37 @@ export default async function CheckoutPage({
     ? offer.paid && { title: offer.paid.title, amountKzt: offer.paid.amountKzt }
     : legacyPaid && { title: planOfOrder(legacyPaid)?.fullTitle ?? "книга", amountKzt: legacyPaid.amount_kzt };
 
-  return (
-    <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
-      {offer && !recordHref ? (
-        <nav className="flex min-h-12 items-center border-b border-line">
-          <Link href={`/checkout/${token}/plan`} className="min-h-12 py-3 text-ink-soft">
-            ← Тариф и покупки
-          </Link>
-        </nav>
-      ) : null}
-      <p className="text-sm tracking-widest text-muted uppercase">Книга семьи · 우리 이야기</p>
-      <div className="flex flex-col gap-2">
-        <h1 className="font-serif text-3xl leading-tight">Какой будет ваша книга?</h1>
-        <p className="text-ink-soft">{view.family.name}</p>
-      </div>
+  // Д3c (флаг design_v3): тот же поток, те же блоки — в виде /pricing v3
+  const v3 = flag("design_v3");
+  const back = offer && !recordHref ? { href: `/checkout/${token}/plan`, label: "← Тариф и покупки" } : null;
 
-      <p role="note" className={cardCls("deep", "md", "text-ink-soft", "border-gold/50")}>
-        <strong className="text-ink">Это демонстрация оплаты.</strong> Деньги не списываются, данные карты не нужны — после
+  const body = (
+    <>
+      <p role="note" className={v3 ? SHOP_V3.note : cardCls("deep", "md", "text-ink-soft", "border-gold/50")}>
+        <strong className={v3 ? "text-walnut" : "text-ink"}>Это демонстрация оплаты.</strong> Деньги не списываются, данные карты не нужны — после
         нажатия заказ сразу будет отмечен «оплачено (демо)».
       </p>
 
       {paid && (
-        <section className={cardCls("paper", "md", "flex flex-col gap-3", "border-jade/40")}>
-          <p className="font-serif text-xl">
+        <section className={v3 ? SHOP_V3.cardOwned : cardCls("paper", "md", "flex flex-col gap-3", "border-jade/40")}>
+          <p className={v3 ? SHOP_V3.h3 : "font-serif text-xl"}>
             Оплачено (демо) ✓ · {paid.title} · {formatKzt(paid.amountKzt)}
           </p>
           {recordHref && (
             <ContinueRecording
               href={recordHref}
               voice
-              className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}
+              className={v3 ? SHOP_V3.primary : buttonCls("primary", "lg", `button w-full ${MAIN}`)}
             />
           )}
           <Link
             href={`/extras/${token}`}
             className={
-              recordHref
-                ? buttonCls("secondary", "md", "w-full")
-                : buttonCls("secondary", "lg", "button w-full", "border-jade/60")
+              v3
+                ? SHOP_V3.secondary
+                : recordHref
+                  ? buttonCls("secondary", "md", "w-full")
+                  : buttonCls("secondary", "lg", "button w-full", "border-jade/60")
             }
           >
             {offer ? "К дополнениям →" : "К допам →"}
@@ -98,6 +94,7 @@ export default async function CheckoutPage({
 
       {offer ? (
         <CheckoutForm
+          v3={v3}
           token={token}
           plans={offer.plans}
           extras={[]}
@@ -108,10 +105,37 @@ export default async function CheckoutPage({
           {...(recordHref ? { recordHref, voice: true } : {})}
         />
       ) : (
-        <CheckoutForm token={token} plans={PLANS} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} {...(recordHref ? { recordHref, voice: true } : {})} />
+        <CheckoutForm v3={v3} token={token} plans={PLANS} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} {...(recordHref ? { recordHref, voice: true } : {})} />
       )}
 
       {/* S3a: цена центра (B2B) — только org_prices по договору, на странице семьи не показывается */}
+    </>
+  );
+
+  if (v3) {
+    return (
+      <FamilyScreen eyebrow="Книга семьи · 우리 이야기" title="Какой будет ваша книга?" lead={view.family.name} {...(back ? { back } : {})}>
+        {body}
+      </FamilyScreen>
+    );
+  }
+
+  return (
+    <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
+      {back ? (
+        <nav className="flex min-h-12 items-center border-b border-line">
+          <Link href={back.href} className="min-h-12 py-3 text-ink-soft">
+            {back.label}
+          </Link>
+        </nav>
+      ) : null}
+      <p className="text-sm tracking-widest text-muted uppercase">Книга семьи · 우리 이야기</p>
+      <div className="flex flex-col gap-2">
+        <h1 className="font-serif text-3xl leading-tight">Какой будет ваша книга?</h1>
+        <p className="text-ink-soft">{view.family.name}</p>
+      </div>
+
+      {body}
     </main>
   );
 }

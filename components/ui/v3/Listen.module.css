@@ -1,0 +1,339 @@
+/*
+ * Д3c (флаг design_v3): /listen по QR из книги — первое, что видит внук. Обычный CSS, а не утилиты Tailwind: Tailwind v4
+ * складывает всё в @layer, который старые iPhone (iOS < 15.4) пропускают целиком, — а эту страницу открывают с любого
+ * телефона. Поэтому же без gap, inset и aspect-ratio. Цвета — переменные v3 из app/globals.css; запасное значение после
+ * запятой — то же самое (на старом iPhone переменные из @layer не объявлены; сверяет listen-v3.test.ts).
+ * Интерфейс — системным шрифтом (Inter не скачивается), Cormorant — только заголовки и отрывок.
+ */
+.screen {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 32rem;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 2rem;
+  padding-bottom: calc(2rem + env(safe-area-inset-bottom));
+  background: var(--v3-walnut-deep, #211b18);
+  color: var(--v3-on-dark, #d8cbbb);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  text-align: center;
+}
+.screen p,
+.screen h1,
+.screen h2,
+.screen h3,
+.screen ol,
+.screen blockquote {
+  margin: 0;
+  padding: 0;
+}
+.screen button {
+  font-family: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.screen button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.eyebrow {
+  margin-top: 0.5rem !important;
+  color: var(--v3-copper-light, #d9a67e);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.person {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 1.25rem;
+}
+.photo {
+  width: 5.5rem;
+  height: 5.5rem;
+  border: 3px solid var(--v3-line-dark, #3d342e);
+  border-radius: 50%;
+  object-fit: cover;
+}
+.initial {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 2.25rem;
+  color: var(--v3-on-dark-muted, #a99a8c);
+}
+.name,
+.title,
+.quote,
+.now,
+.rowTitle {
+  font-family: var(--v3-font-display, "Cormorant v3", Georgia, serif);
+}
+.name {
+  margin-top: 0.5rem !important;
+  color: var(--color-paper, #fbf7f0);
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.sub {
+  color: var(--v3-on-dark-muted, #a99a8c);
+  font-size: 1rem;
+}
+
+.heading {
+  margin-top: 1.25rem;
+}
+.title {
+  color: var(--color-paper, #fbf7f0);
+  font-size: 2.25rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.alt {
+  margin-top: 0.25rem !important;
+  color: var(--v3-on-dark, #d8cbbb);
+  font-size: 1.25rem;
+  word-break: keep-all;
+}
+
+.player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  margin-top: 1.5rem;
+}
+.player > * + * {
+  margin-top: 0.75rem;
+}
+.screen .play {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 6rem;
+  height: 6rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--v3-copper, #9c5530);
+  color: var(--v3-on-copper, #ffffff);
+}
+.screen .play:active {
+  transform: scale(0.96);
+}
+.play svg {
+  display: block;
+}
+.track {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  color: var(--v3-on-dark-muted, #a99a8c);
+  font-size: 0.9375rem;
+  font-variant-numeric: tabular-nums;
+}
+.time {
+  flex: 0 0 2.75rem;
+}
+.range {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 3rem;
+  margin: 0 0.5rem;
+  accent-color: var(--v3-copper-light, #d9a67e);
+}
+.note {
+  color: var(--v3-on-dark, #d8cbbb);
+}
+.card {
+  width: 100%;
+  margin-top: 1.5rem !important;
+  padding: 1rem 1.25rem !important;
+  border: 1px solid var(--v3-line-dark, #3d342e);
+  border-radius: 1.25rem;
+  box-sizing: border-box;
+}
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0 0.5rem;
+  color: var(--v3-copper-pale, #e3b48c);
+  text-decoration: underline;
+}
+
+/* Запасной вход: виден, только если скрипты страницы так и не заработали (старый телефон, обрыв связи). */
+.late {
+  max-height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  -webkit-animation: late 0s linear 6s forwards;
+  animation: late 0s linear 6s forwards;
+}
+@-webkit-keyframes late {
+  to {
+    max-height: 60rem;
+    visibility: visible;
+  }
+}
+@keyframes late {
+  to {
+    max-height: 60rem;
+    visibility: visible;
+  }
+}
+
+.quotes {
+  width: 100%;
+  margin-top: 1.75rem;
+  text-align: left;
+}
+.quotes > * + * {
+  margin-top: 1rem;
+}
+.quote {
+  padding: 0.125rem 0 0.125rem 1.125rem !important;
+  border-left: 3px solid var(--v3-copper-light, #d9a67e);
+  color: var(--color-paper, #fbf7f0);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.quote[lang="ko"] {
+  font-size: 1.25rem;
+  word-break: keep-all;
+}
+
+.footer {
+  margin-top: auto;
+  padding-top: 2rem;
+  color: var(--v3-on-dark-muted, #a99a8c);
+  font-size: 0.9375rem;
+}
+
+/* ——— глава: несколько рассказов ——— */
+.nowBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 5rem;
+}
+.now {
+  color: var(--color-paper, #fbf7f0);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.progress {
+  display: block;
+  width: 100%;
+  height: 0.375rem;
+}
+.progressBack {
+  fill: var(--v3-line-dark, #3d342e);
+}
+.progressFill {
+  fill: var(--v3-copper-light, #d9a67e);
+}
+.steps {
+  display: flex;
+  width: 100%;
+}
+.screen .step {
+  flex: 1 1 0;
+  min-height: 3.5rem;
+  border: 1.5px solid var(--v3-on-dark-muted, #a99a8c);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-paper, #fbf7f0);
+  font-weight: 600;
+}
+.step + .step {
+  margin-left: 0.75rem;
+}
+.list {
+  width: 100%;
+  margin-top: 1.75rem;
+  text-align: left;
+}
+.screen .list ol {
+  list-style: none;
+}
+.row {
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  margin-top: 0.5rem;
+  border: 1px solid var(--v3-line-dark, #3d342e);
+  border-radius: 1.25rem;
+}
+.rowOn {
+  border-color: var(--v3-copper-light, #d9a67e);
+  background: var(--v3-walnut-soft, #3a312b);
+}
+.screen .rowMain {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 3.5rem;
+  padding: 0.75rem 1rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.rowText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.rowTitle {
+  color: var(--color-paper, #fbf7f0);
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.rowCaption {
+  color: var(--v3-copper-light, #d9a67e);
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.rowSmall {
+  color: var(--v3-on-dark-muted, #a99a8c);
+  font-size: 0.875rem;
+}
+.rowTime {
+  flex-shrink: 0;
+  margin-left: 0.75rem;
+  font-size: 0.9375rem;
+}
+.open {
+  display: flex;
+  flex: 0 0 3.5rem;
+  align-items: center;
+  justify-content: center;
+  border-left: 1px solid var(--v3-line-dark, #3d342e);
+  color: var(--v3-on-dark, #d8cbbb);
+}
