@@ -1,14 +1,7 @@
-import type { Metadata } from "next";
+// S2е (флаг landing_v3): страница для центров без design_v3 — разметка прежняя, перенесена из app/(site)/centers/page.tsx.
+// Без цен центров (они — по договору, org_prices) и без названий центров.
 import Link from "next/link";
-import { pageMeta } from "@/components/site/seo";
 import { buttonCls, cardCls } from "@/components/ui";
-
-// S2е (флаг landing_v3): страница для центров и организаций. Без цен центров (они — по договору, org_prices) и без названий центров.
-export const metadata: Metadata = pageMeta({
-  title: "Центрам и организациям",
-  description: "«Книга семьи» для культурных центров, общин и музеев: киоск на планшете, кабинет и архив историй.",
-  path: "/centers",
-});
 
 const BLOCKS = [
   {
@@ -25,7 +18,7 @@ const BLOCKS = [
   },
 ] as const;
 
-export default function CentersPage() {
+export function CentersClassic() {
   return (
     <>
       <header className="flex flex-col gap-3">
