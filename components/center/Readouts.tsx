@@ -3,14 +3,16 @@ import { Badge } from "@/components/admin/ui";
 import type { ReactNode } from "react";
 import { BOOK_LABEL, BOOK_STATUSES, type CenterCounters, type CenterFamily, type Counter, type FamilyBookStatus } from "@/app/api/center/_lib/stats";
 import { buttonCls } from "@/components/ui/Button";
+import { CV3 } from "./v3";
 
 const fmt = (n: number) => n.toLocaleString("ru-RU", { maximumFractionDigits: 1 });
 
-function Tile({ label, value, today, unit }: { label: string; value: number; today?: number; unit?: string }) {
+// Д4a (флаг design_v3): v3 — те же данные; карточки v3, числа Cormorant (цифры прописные), плитки на льне.
+function Tile({ label, value, today, unit, v3 = false }: { label: string; value: number; today?: number; unit?: string; v3?: boolean }) {
   return (
-    <div className="flex flex-col gap-1 rounded-card border border-line bg-paper p-3">
+    <div className={v3 ? CV3.tile : "flex flex-col gap-1 rounded-card border border-line bg-paper p-3"}>
       <span className="text-sm text-muted">{label}</span>
-      <span className="font-serif text-3xl leading-none">
+      <span className={v3 ? "font-display text-4xl leading-none font-bold text-walnut" : "font-serif text-3xl leading-none"}>
         {fmt(value)}
         {unit ? <span className="ml-1 text-base text-ink-soft">{unit}</span> : null}
       </span>
@@ -29,26 +31,28 @@ export const BOOK_TONE: Record<FamilyBookStatus, "ok" | "near" | "over" | "off" 
   failed: "over",
 };
 
-export function CountersGrid({ c }: { c: CenterCounters }) {
+export function CountersGrid({ c, v3 = false }: { c: CenterCounters; v3?: boolean }) {
+  const card = v3 ? CV3.card : "rounded-card border border-line bg-paper p-4";
+  const h2 = v3 ? CV3.h2 : "font-serif text-xl";
   return (
     <div className="flex flex-col gap-4">
-      <section className="rounded-card border border-line bg-paper p-4">
-        <h2 className="font-serif text-xl">Голос общины</h2>
+      <section className={card}>
+        <h2 className={h2}>Голос общины</h2>
         <p className="mt-1 text-sm text-muted">Записи через киоск центра · всего и за сегодня (с полуночи по Алматы)</p>
         <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-          <Tile label="Минут голоса сохранено" {...t(c.minutes)} unit="мин" />
-          <Tile label="Старейшин записано" {...t(c.elders)} />
-          <Tile label="Историй" {...t(c.stories)} />
-          <Tile label="Глав готово" {...t(c.readyStories)} />
-          <Tile label="Семей через киоск" {...t(c.families)} />
+          <Tile label="Минут голоса сохранено" {...t(c.minutes)} unit="мин" v3={v3} />
+          <Tile label="Старейшин записано" {...t(c.elders)} v3={v3} />
+          <Tile label="Историй" {...t(c.stories)} v3={v3} />
+          <Tile label="Глав готово" {...t(c.readyStories)} v3={v3} />
+          <Tile label="Семей через киоск" {...t(c.families)} v3={v3} />
         </div>
         <p className="mt-3 text-sm text-ink-soft">
           {/* #587: есть согласия галочкой — подпись шире; без них текст прежний */}
           {c.checkConsented ? <>Согласие (голосом или галочкой): {c.consented}</> : <>Голосовое согласие: {c.consented}</>} из {c.elders.total} · в архив АКНЦ согласились {c.archive} {c.archive === 1 ? "семья" : "семей"}
         </p>
       </section>
-      <section className="rounded-card border border-line bg-paper p-4">
-        <h2 className="font-serif text-xl">Книги</h2>
+      <section className={card}>
+        <h2 className={h2}>Книги</h2>
         <p className="mt-1 text-sm text-muted">Статус последней книги каждой семьи · собрано сегодня: {c.booksBuiltToday}</p>
         <ul className="mt-3 flex flex-wrap gap-2">
           {BOOK_STATUSES.map((s) => (
@@ -68,12 +72,12 @@ const date = (iso: string) =>
   new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
 /** U5: семья на книжном модуле — строка книги из модели (components/book BookSummaryLine) слотом; v1 — без неё, как раньше. */
-export function FamilyCard({ f, bookHref, book }: { f: CenterFamily; bookHref?: string; book?: ReactNode }) {
+export function FamilyCard({ f, bookHref, book, v3 = false }: { f: CenterFamily; bookHref?: string; book?: ReactNode; v3?: boolean }) {
   const s = f.stories;
   return (
-    <li className="flex flex-col gap-2 rounded-card border border-line bg-paper p-3">
+    <li className={v3 ? CV3.card : "flex flex-col gap-2 rounded-card border border-line bg-paper p-3"}>
       <div className="flex flex-wrap items-center gap-2">
-        <p className="min-w-0 flex-1 truncate font-medium">{f.name}</p>
+        <p className={v3 ? "min-w-0 flex-1 truncate font-display text-2xl font-bold text-walnut" : "min-w-0 flex-1 truncate font-medium"}>{f.name}</p>
         <Badge tone={BOOK_TONE[f.book]}>книга: {BOOK_LABEL[f.book]}</Badge>
       </div>
       <p className="flex flex-wrap gap-x-3 text-sm text-ink-soft">
@@ -110,10 +114,10 @@ export function FamilyCard({ f, bookHref, book }: { f: CenterFamily; bookHref?: 
       {book ?? null}
       {bookHref ? (
         <div className="flex flex-wrap gap-2">
-          <a data-testid="center-family-book" href={bookHref} className={buttonCls("primary")}>
+          <a data-testid="center-family-book" href={bookHref} className={v3 ? CV3.btn : buttonCls("primary")}>
             Открыть книгу
           </a>
-          <a data-testid="center-family-chapters" href={`/center/archive#f-${f.id}`} className={buttonCls("secondary")}>
+          <a data-testid="center-family-chapters" href={`/center/archive#f-${f.id}`} className={v3 ? CV3.ghost : buttonCls("secondary")}>
             Главы и голос →
           </a>
         </div>

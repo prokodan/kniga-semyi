@@ -353,6 +353,44 @@
     "testid:kiosk-consent-next",
     "testid:kiosk-finish"
   ],
+  "kiosk-record@390": [
+    "testid:kiosk-finish",
+    "testid:kiosk-later",
+    "testid:kiosk-listen",
+    "testid:kiosk-skip",
+    "testid:record-start"
+  ],
+  "kiosk-record@1280": [
+    "testid:kiosk-finish",
+    "testid:kiosk-later",
+    "testid:kiosk-listen",
+    "testid:kiosk-skip",
+    "testid:record-start"
+  ],
+  "kiosk-finished@390": [
+    "testid:kiosk-family-qr",
+    "testid:kiosk-more",
+    "testid:kiosk-next-elder",
+    "testid:kiosk-queue"
+  ],
+  "kiosk-finished@1280": [
+    "testid:kiosk-family-qr",
+    "testid:kiosk-more",
+    "testid:kiosk-next-elder",
+    "testid:kiosk-queue"
+  ],
+  "kiosk-new@390": [
+    "button «+ Я новый волонтёр»",
+    "button «Дальше — согласие и запись»",
+    "link «← Очередь дня» → /kiosk/queue",
+    "testid:kiosk-volunteer"
+  ],
+  "kiosk-new@1280": [
+    "button «+ Я новый волонтёр»",
+    "button «Дальше — согласие и запись»",
+    "link «← Очередь дня» → /kiosk/queue",
+    "testid:kiosk-volunteer"
+  ],
   "kiosk@390": [
     "link «+ Новый старейшина» → /kiosk/new",
     "link «Архив» → /kiosk/archive",
@@ -366,6 +404,81 @@
     "link «Очередь дня» → /kiosk/queue",
     "link → /kiosk/session/:id",
     "testid:kiosk-logout"
+  ],
+  "kiosk-archive@390": [
+    "link «Архив» → /kiosk/archive",
+    "link «Очередь дня» → /kiosk/queue",
+    "link «Списком» → /kiosk/archive?classic=1",
+    "link «▶ Показ» → /kiosk/archive/show",
+    "link «📖 Показ N.N» → /kiosk/archive/show2",
+    "testid:kiosk-shelf-book"
+  ],
+  "kiosk-archive@1280": [
+    "link «Архив» → /kiosk/archive",
+    "link «Очередь дня» → /kiosk/queue",
+    "link «Списком» → /kiosk/archive?classic=1",
+    "link «▶ Показ» → /kiosk/archive/show",
+    "link «📖 Показ N.N» → /kiosk/archive/show2",
+    "testid:kiosk-shelf-book"
+  ],
+  "kiosk-archive-book@390": [
+    "button «О рассказчике»",
+    "button «Предыдущая страница»",
+    "button «Следующая страница»",
+    "button «‹ Назад к полкам»",
+    "link «Архив» → /kiosk/archive",
+    "link «Очередь дня» → /kiosk/queue",
+    "link «Списком» → /kiosk/archive?classic=1",
+    "link «▶ Показ» → /kiosk/archive/show",
+    "link «📖 Показ N.N» → /kiosk/archive/show2",
+    "testid:kiosk-shelf-book"
+  ],
+  "kiosk-archive-book@1280": [
+    "button «О рассказчике»",
+    "button «Предыдущая страница»",
+    "button «Следующая страница»",
+    "button «‹ Назад к полкам»",
+    "link «Архив» → /kiosk/archive",
+    "link «Очередь дня» → /kiosk/queue",
+    "link «Списком» → /kiosk/archive?classic=1",
+    "link «▶ Показ» → /kiosk/archive/show",
+    "link «📖 Показ N.N» → /kiosk/archive/show2",
+    "testid:kiosk-shelf-book"
+  ],
+  "kiosk-archive-list@390": [
+    "link «Архив» → /kiosk/archive",
+    "link «Очередь дня» → /kiosk/queue",
+    "link «Полками» → /kiosk/archive",
+    "link «▶ Показ» → /kiosk/archive/show",
+    "link «📖 Показ N.N» → /kiosk/archive/show2",
+    "testid:kiosk-archive-chapter"
+  ],
+  "kiosk-archive-list@1280": [
+    "link «Архив» → /kiosk/archive",
+    "link «Очередь дня» → /kiosk/queue",
+    "link «Полками» → /kiosk/archive",
+    "link «▶ Показ» → /kiosk/archive/show",
+    "link «📖 Показ N.N» → /kiosk/archive/show2",
+    "testid:kiosk-archive-chapter"
+  ],
+  "kiosk-show@390": [
+    "button «Предыдущая глава»",
+    "button «Следующая глава»",
+    "button «⏸ Пауза»",
+    "link «✕ Выйти» → /kiosk/archive"
+  ],
+  "kiosk-show@1280": [
+    "button «Предыдущая глава»",
+    "button «Следующая глава»",
+    "button «⏸ Пауза»",
+    "button «⛶ Весь экран»",
+    "link «✕ Выйти» → /kiosk/archive"
+  ],
+  "kiosk-show2@390": [
+    "button «✕ Выйти»"
+  ],
+  "kiosk-show2@1280": [
+    "button «✕ Выйти»"
   ],
   "center-pin@390": [
     "button «Войти»"
@@ -390,6 +503,90 @@
     "link «☐ скрыть демо» → /center?demo=hide",
     "testid:center-invite-copy",
     "testid:center-logout"
+  ],
+  "center-families@390": [
+    "link «Архив АКНЦ» → /center/archive",
+    "link «Архив АКНЦ» → /center/families?view=archive",
+    "link «Волонтёры» → /center/volunteers",
+    "link «Все семьи киоска» → /center/families",
+    "link «Сводка» → /center",
+    "link «Семьи» → /center/families",
+    "link «☐ скрыть демо» → /center/families?demo=hide",
+    "testid:center-family-book",
+    "testid:center-family-chapters",
+    "testid:center-logout"
+  ],
+  "center-families@1280": [
+    "link «Архив АКНЦ» → /center/archive",
+    "link «Архив АКНЦ» → /center/families?view=archive",
+    "link «Волонтёры» → /center/volunteers",
+    "link «Все семьи киоска» → /center/families",
+    "link «Сводка» → /center",
+    "link «Семьи» → /center/families",
+    "link «☐ скрыть демо» → /center/families?demo=hide",
+    "testid:center-family-book",
+    "testid:center-family-chapters",
+    "testid:center-logout"
+  ],
+  "center-families-archive@390": [
+    "link «Архив АКНЦ» → /center/archive",
+    "link «Архив АКНЦ» → /center/families?view=archive",
+    "link «Волонтёры» → /center/volunteers",
+    "link «Все семьи киоска» → /center/families",
+    "link «Сводка» → /center",
+    "link «Семьи» → /center/families",
+    "link «☐ скрыть демо» → /center/families?demo=hide",
+    "testid:center-family-book",
+    "testid:center-family-chapters",
+    "testid:center-logout"
+  ],
+  "center-families-archive@1280": [
+    "link «Архив АКНЦ» → /center/archive",
+    "link «Архив АКНЦ» → /center/families?view=archive",
+    "link «Волонтёры» → /center/volunteers",
+    "link «Все семьи киоска» → /center/families",
+    "link «Сводка» → /center",
+    "link «Семьи» → /center/families",
+    "link «☐ скрыть демо» → /center/families?demo=hide",
+    "testid:center-family-book",
+    "testid:center-family-chapters",
+    "testid:center-logout"
+  ],
+  "center-archive@390": [
+    "link «Архив АКНЦ» → /center/archive",
+    "link «Волонтёры» → /center/volunteers",
+    "link «Сводка» → /center",
+    "link «Семьи» → /center/families",
+    "link «☐ скрыть демо» → /center/archive?demo=hide",
+    "link → /book/:token",
+    "testid:center-logout"
+  ],
+  "center-archive@1280": [
+    "link «Архив АКНЦ» → /center/archive",
+    "link «Волонтёры» → /center/volunteers",
+    "link «Сводка» → /center",
+    "link «Семьи» → /center/families",
+    "link «☐ скрыть демо» → /center/archive?demo=hide",
+    "link → /book/:token",
+    "testid:center-logout"
+  ],
+  "center-volunteers@390": [
+    "button «Добавить»",
+    "link «Архив АКНЦ» → /center/archive",
+    "link «Волонтёры» → /center/volunteers",
+    "link «Сводка» → /center",
+    "link «Семьи» → /center/families",
+    "testid:center-logout",
+    "testid:center-volunteer-toggle"
+  ],
+  "center-volunteers@1280": [
+    "button «Добавить»",
+    "link «Архив АКНЦ» → /center/archive",
+    "link «Волонтёры» → /center/volunteers",
+    "link «Сводка» → /center",
+    "link «Семьи» → /center/families",
+    "testid:center-logout",
+    "testid:center-volunteer-toggle"
   ],
   "checkout-done@390": [
     "link «К дополнениям →» → /extras/:token?paid=1",

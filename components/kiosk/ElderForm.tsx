@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { kField, kGhost, kLabel, kPrimary } from "./ui";
+import { KV3 } from "./v3";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 
@@ -29,20 +30,22 @@ async function shrinkPhoto(file: File): Promise<Blob> {
   }
 }
 
-/** #728: «Пол рассказчика» — одно нажатие, по желанию */
-function GenderField() {
+/** #728: «Пол рассказчика» — одно нажатие, по желанию. Д4a: v3 — выбранный светлым на тёмном. */
+function GenderField({ v3 = false }: { v3?: boolean }) {
   const [value, setValue] = useState<"f" | "m" | "">("");
+  const cls = (on: boolean) =>
+    v3
+      ? `${KV3.choice} ${on ? KV3.choiceOn : KV3.choiceOff}`
+      : `flex min-h-16 flex-1 cursor-pointer items-center justify-center rounded-button border px-4 text-elder ${on ? "border-ink bg-paper font-semibold text-ink" : "border-line bg-paper text-ink-soft"}`;
   const opt = (v: "f" | "m", text: string) => (
-    <label
-      className={`flex min-h-16 flex-1 cursor-pointer items-center justify-center rounded-button border px-4 text-elder ${value === v ? "border-ink bg-paper font-semibold text-ink" : "border-line bg-paper text-ink-soft"}`}
-    >
+    <label className={cls(value === v)}>
       <input type="radio" name="storytellerGender" value={v} checked={value === v} onChange={() => setValue(v)} className="sr-only" />
       {value === v ? `✓ ${text}` : text}
     </label>
   );
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className="mb-2 text-ink-soft">Пол рассказчика</legend>
+      <legend className={v3 ? "mb-2 text-elder text-on-dark" : "mb-2 text-ink-soft"}>Пол рассказчика</legend>
       <div className="flex gap-3">
         {opt("f", "Женщина")}
         {opt("m", "Мужчина")}
@@ -54,9 +57,12 @@ function GenderField() {
 export function ElderForm({
   volunteers,
   currentVolunteerId,
+  v3 = false,
 }: {
   volunteers: { id: string; name: string }[];
   currentVolunteerId: string | null;
+  /** Д4a (флаг design_v3): тёмный киоск — те же поля, кнопки и порядок, другой вид */
+  v3?: boolean;
 }) {
   const router = useRouter();
   const [volunteerId, setVolunteerId] = useState<string | null>(
@@ -108,34 +114,39 @@ export function ElderForm({
     }
   }
 
+  // Д4a: классы — по виду (v3 или прежний); разметка без флага та же
+  const field = v3 ? KV3.field : kField;
+  const label = v3 ? KV3.label : kLabel;
+  const primary = v3 ? KV3.primary : kPrimary;
+  const ghost = v3 ? KV3.secondary : kGhost;
   return (
     <form onSubmit={(e) => void onSubmit(e)} className="grid gap-6 lg:grid-cols-[1fr_22rem]">
       <div className="flex flex-col gap-5">
-        <label className={kLabel}>
+        <label className={label}>
           Как зовут старейшину
-          <input name="name" required maxLength={120} className={kField} placeholder="Ким Мария Петровна" autoComplete="off" />
+          <input name="name" required maxLength={120} className={field} placeholder="Ким Мария Петровна" autoComplete="off" />
         </label>
         <div className="grid grid-cols-2 gap-4">
-          <label className={kLabel}>
+          <label className={label}>
             Год рождения
-            <input name="birthYear" inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} className={kField} placeholder="1941" />
+            <input name="birthYear" inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} className={field} placeholder="1941" />
           </label>
-          <label className={kLabel}>
+          <label className={label}>
             Где родились
-            <input name="birthPlace" maxLength={160} className={kField} placeholder="Уштобе" />
+            <input name="birthPlace" maxLength={160} className={field} placeholder="Уштобе" />
           </label>
         </div>
         {/* #728: поле пола рассказчика (чат 2C-7: у всех) */}
-        <GenderField />
-        <label className={kLabel}>
+        <GenderField v3={v3} />
+        <label className={label}>
           <span>
-            Имя по-корейски <span className="text-muted">(если есть)</span>
+            Имя по-корейски <span className={v3 ? "text-on-dark-muted" : "text-muted"}>(если есть)</span>
           </span>
-          <input name="nameKo" maxLength={120} className={kField} placeholder="김마리아" lang="ko" />
+          <input name="nameKo" maxLength={120} className={field} placeholder="김마리아" lang="ko" />
         </label>
 
-        <fieldset className={cardCls("deep", "md", "flex flex-col gap-3")}>
-          <legend className="px-1 text-elder text-ink">Кто ведёт запись</legend>
+        <fieldset className={v3 ? KV3.card : cardCls("deep", "md", "flex flex-col gap-3")}>
+          <legend className={v3 ? "px-1 text-elder text-paper" : "px-1 text-elder text-ink"}>Кто ведёт запись</legend>
           {!newVolunteer && (
             <div className="flex flex-wrap gap-3">
               {volunteers.map((v) => (
@@ -145,22 +156,22 @@ export function ElderForm({
                   type="button"
                   aria-pressed={volunteerId === v.id}
                   onClick={() => setVolunteerId(v.id)}
-                  className={volunteerId === v.id ? kPrimary : kGhost}
+                  className={volunteerId === v.id ? primary : ghost}
                 >
                   {volunteerId === v.id ? "✓ " : ""}
                   {v.name}
                 </button>
               ))}
-              <button type="button" onClick={() => setNewVolunteer(true)} className={kGhost}>
+              <button type="button" onClick={() => setNewVolunteer(true)} className={ghost}>
                 + Я новый волонтёр
               </button>
             </div>
           )}
           {newVolunteer && (
             <div className="flex flex-col gap-3">
-              <input name="volunteerName" required minLength={2} maxLength={80} className={kField} placeholder="Ваше имя" autoComplete="off" />
+              <input name="volunteerName" required minLength={2} maxLength={80} className={field} placeholder="Ваше имя" autoComplete="off" />
               {volunteers.length > 0 && (
-                <button type="button" onClick={() => setNewVolunteer(false)} className={buttonCls("quiet", "kiosk", "self-start underline")}>
+                <button type="button" onClick={() => setNewVolunteer(false)} className={v3 ? `${KV3.quiet} self-start underline` : buttonCls("quiet", "kiosk", "self-start underline")}>
                   Выбрать из списка
                 </button>
               )}
@@ -170,26 +181,32 @@ export function ElderForm({
       </div>
 
       <div className="flex flex-col gap-4">
-        <div className="mx-auto flex aspect-square w-full max-w-60 items-center lg:max-w-none justify-center overflow-hidden rounded-card border border-dashed border-line bg-paper-deep">
+        <div
+          className={
+            v3
+              ? "mx-auto flex aspect-square w-full max-w-60 items-center justify-center overflow-hidden rounded-card-v3 border border-dashed border-line-dark bg-walnut-soft lg:max-w-none"
+              : "mx-auto flex aspect-square w-full max-w-60 items-center lg:max-w-none justify-center overflow-hidden rounded-card border border-dashed border-line bg-paper-deep"
+          }
+        >
           {photo ? (
             // eslint-disable-next-line @next/next/no-img-element -- локальное превью blob:, next/image не нужен
             <img src={photo.preview} alt="Фото старейшины" className="size-full object-cover" />
           ) : (
-            <span aria-hidden className="text-7xl text-muted">
+            <span aria-hidden className={v3 ? "text-7xl text-on-dark-muted" : "text-7xl text-muted"}>
               ☺
             </span>
           )}
         </div>
-        <label className={`${kGhost} cursor-pointer`}>
+        <label className={`${ghost} cursor-pointer`}>
           📷 {photo ? "Переснять" : "Сфотографировать"}
           <input name="photoFile" type="file" accept="image/*" capture="user" className="hidden" onChange={(e) => void onPhoto(e)} />
         </label>
-        {photoNote && <p className="text-warning">{photoNote}</p>}
-        <p className="text-sm text-muted">Фото попадёт на обложку книги. Можно без фото.</p>
+        {photoNote && <p className={v3 ? "text-elder text-copper-light" : "text-warning"}>{photoNote}</p>}
+        <p className={v3 ? KV3.soft : "text-sm text-muted"}>Фото попадёт на обложку книги. Можно без фото.</p>
       </div>
 
-      {error && <p className={cardCls("paper", "md", "text-elder text-danger lg:col-span-2", "border-danger/40")}>{error}</p>}
-      <button type="submit" disabled={busy} className={`${kPrimary} lg:col-span-2`}>
+      {error && <p className={v3 ? `${KV3.error} lg:col-span-2` : cardCls("paper", "md", "text-elder text-danger lg:col-span-2", "border-danger/40")}>{error}</p>}
+      <button type="submit" disabled={busy} className={`${primary} lg:col-span-2`}>
         {busy ? "Сохраняем…" : "Дальше — согласие и запись"}
       </button>
     </form>

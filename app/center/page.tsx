@@ -9,13 +9,17 @@ import { loadModuleViews } from "@/lib/book/view/audience";
 import { viewsTotals } from "@/lib/book/view/summary";
 import { InviteCard } from "@/components/center/InviteCard";
 import { orgInviteSummary } from "@/lib/community/server";
+import { CV3 } from "@/components/center/v3";
+import { flag } from "@/lib/flags";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Кабинет АКНЦ · Книга семьи", robots: { index: false, follow: false } };
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
+// Д4a (флаг design_v3): вид v3 (каркас — CenterShell, карточки и кнопки — v3); данные и действия те же.
 export default async function CenterPage({ searchParams }: { searchParams: Search }) {
+  const v3 = flag("design_v3");
   if (!isCenterConfigured()) {
     return (
       <CenterShell title="Кабинет центра" signedIn={false}>
@@ -26,8 +30,8 @@ export default async function CenterPage({ searchParams }: { searchParams: Searc
   if (!(await isCenterAdmin())) {
     return (
       <CenterShell title="Кабинет центра" signedIn={false}>
-        <p className="text-ink-soft">Сколько старейшин записано, сколько минут голоса сохранено и какие книги готовы.</p>
-        <PinForm />
+        <p className={v3 ? "text-lg text-ink-soft" : "text-ink-soft"}>Сколько старейшин записано, сколько минут голоса сохранено и какие книги готовы.</p>
+        <PinForm v3={v3} />
       </CenterShell>
     );
   }
@@ -50,11 +54,11 @@ export default async function CenterPage({ searchParams }: { searchParams: Searc
     <CenterShell title="Кабинет центра" tab="home" hideDemo={hideDemo}>
       {!data ? <Notice tone="err">Не удалось прочитать данные. Обновите страницу через минуту.</Notice> : null}
       {data?.source === "memory" ? <Notice tone="info">База не настроена — показана память сервера (локальный режим).</Notice> : null}
-      {data ? <CountersGrid c={data.counters} /> : null}
-      {invite ? <InviteCard url={invite.url} total={invite.total} today={invite.today} /> : null}
+      {data ? <CountersGrid c={data.counters} v3={v3} /> : null}
+      {invite ? <InviteCard url={invite.url} total={invite.total} today={invite.today} v3={v3} /> : null}
       {v2 ? (
-        <section className="rounded-card border border-line bg-paper p-4" aria-label="Книга 2.0" data-v2-totals>
-          <h2 className="font-serif text-xl">Книга 2.0</h2>
+        <section className={v3 ? CV3.card : "rounded-card border border-line bg-paper p-4"} aria-label="Книга 2.0" data-v2-totals>
+          <h2 className={v3 ? CV3.h2 : "font-serif text-xl"}>Книга 2.0</h2>
           <p className="mt-1 text-sm text-muted">Семьи киоска, у которых главы собираются из рассказов в связный текст</p>
           <p className="mt-3 text-ink-soft">
             Семей: {v2.families} · связных глав готово: {v2.chapter}

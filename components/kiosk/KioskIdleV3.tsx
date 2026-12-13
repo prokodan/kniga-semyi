@@ -1,0 +1,67 @@
+"use client";
+// Д4a (флаг design_v3): заставка простоя киоска — memoroots на тёмном и медленная анимация (только transform / opacity,
+// при «уменьшить движение» — без неё). Через IDLE_MS (idle.ts) без касаний на входе, в очереди дня и в архиве экран закрывается
+// заставкой: со стороны зала не видно имён очереди и не «висит» брошенный экран. Касание (или клавиша) — заставка уходит,
+// экран под ней тот же: ничего не сбрасывается и не нажимается (касание достаётся заставке — «щелчок насквозь» не проходит).
+// Во время записи, на карточке старейшины и в показах заставки нет: там человек занят, а показ сам листает книги.
+import Image from "next/image";
+import { usePathname } from "next/navigation";
+import { useEffect, useState } from "react";
+import { idleAllowed, idleMs } from "./idle";
+import styles from "./KioskV3.module.css";
+
+const ACTIVITY = ["pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const;
+
+export function KioskIdleV3() {
+  const path = usePathname() ?? "";
+  const allowed = idleAllowed(path);
+  const [idle, setIdle] = useState(false);
+
+  useEffect(() => {
+    if (!allowed) return;
+    const ms = idleMs(window.location.search);
+    let timer = 0;
+    const arm = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setIdle(true), ms);
+    };
+    arm();
+    for (const e of ACTIVITY) window.addEventListener(e, arm, { capture: true, passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      for (const e of ACTIVITY) window.removeEventListener(e, arm, { capture: true });
+    };
+  }, [allowed, path]);
+
+  // клавиатура (планшет с клавиатурой, проверка) — тоже выход
+  useEffect(() => {
+    if (!idle) return;
+    const wake = () => setIdle(false);
+    window.addEventListener("keydown", wake);
+    return () => window.removeEventListener("keydown", wake);
+  }, [idle]);
+
+  if (!idle || !allowed) return null;
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      aria-label="Заставка. Коснитесь экрана, чтобы продолжить"
+      data-testid="kiosk-idle"
+      onClick={() => setIdle(false)}
+      onKeyDown={() => setIdle(false)}
+      className="fixed inset-0 z-[70] flex cursor-pointer touch-none flex-col items-center justify-center gap-10 overflow-hidden bg-walnut-deep px-8 text-center select-none"
+    >
+      <div aria-hidden className={styles.idleGlow} />
+      <div className={styles.float} data-idle-float>
+        <Image src="/brand/memoroots-wordmark-light.svg" alt="memoroots" width={4809} height={924} unoptimized className="h-auto w-[min(72vw,560px)]" />
+      </div>
+      <p className={`${styles.hint} text-kiosk text-on-dark`}>
+        Книга семьи · Архив АКНЦ
+        <span className="mt-3 block text-elder text-on-dark-muted">
+          Коснитесь экрана, чтобы продолжить · <span lang="ko">화면을 눌러 주세요</span>
+        </span>
+      </p>
+    </div>
+  );
+}

@@ -9,6 +9,8 @@
 //   • текст вопроса ≥ 28 px.
 // Снимки каждого экрана — docs/screens/kiosk-tablet/<вьюпорт>/ (CI выкладывает их артефактом kiosk-tablet-screens).
 // Проверки мягкие (expect.soft): за один прогон видно ВСЕ нарушения, а не только первое.
+// Д4a (флаг design_v3, в обычном e2e включён): на экранах киоска ещё текст ≥ 22 px (кроме страниц книги — кегль от её
+// размера) и тёмный фон v3; кабинет центра — прежние проверки.
 // Локально без WebKit: E2E_TABLET_ALL=1 npx playwright test --project=tablet-android e2e/kiosk-tablet.spec.ts
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
@@ -17,6 +19,9 @@ import { centerLogin, E2E_ENV, fakeMicrophone } from "./support";
 const SHOTS = "docs/screens/kiosk-tablet";
 const MIN_TAP = 64;
 const MIN_QUESTION_PX = 28;
+/** Д4a: киоск v3 — текст не мельче 22 px */
+const V3 = E2E_ENV.FLAGS_ON.split(",").includes("design_v3");
+const MIN_TEXT_V3 = 22;
 
 const VIEWPORTS = [
   { name: "ipad-820x1180", project: "tablet-ipad", width: 820, height: 1180 },
@@ -33,8 +38,8 @@ interface AuditOptions {
 }
 
 /** Всё, что проверяется внутри страницы. Возвращает список нарушений (пусто — ок). */
-async function inPage(page: Page, o: { minTap: number; minQuestionPx: number; question: boolean }): Promise<string[]> {
-  return page.evaluate(({ minTap, minQuestionPx, question }) => {
+async function inPage(page: Page, o: { minTap: number; minQuestionPx: number; question: boolean; minText: number }): Promise<string[]> {
+  return page.evaluate(({ minTap, minQuestionPx, question, minText }) => {
     const issues: string[] = [];
     const W = window.innerWidth;
     const round = (n: number) => Math.round(n);
@@ -141,6 +146,16 @@ async function inPage(page: Page, o: { minTap: number; minQuestionPx: number; qu
       if (!h1) issues.push("нет заголовка вопроса (h1)");
       else if (px < minQuestionPx) issues.push(`текст вопроса ${px} px < ${minQuestionPx} px`);
     }
+
+    // 7. Д4a (design_v3): текст киоска ≥ minText px — всё, что несёт свой текст, кроме книги (обложки и страницы) и QR
+    if (minText > 0) {
+      for (const el of document.querySelectorAll<HTMLElement>("body *")) {
+        if (!shown(el) || decor(el) || el.closest("[data-cover], [data-page], [data-pages], [data-book], [data-reader-book], svg, [data-testid=kiosk-family-qr]")) continue;
+        if (![...el.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? "").trim().length > 0)) continue;
+        const px = parseFloat(getComputedStyle(el).fontSize);
+        if (px < minText - 0.5) issues.push(`текст ${px} px < ${minText} px: ${label(el)}`);
+      }
+    }
     return issues;
   }, o);
 }
@@ -171,7 +186,8 @@ for (const vp of VIEWPORTS) {
       await page.waitForTimeout(250);
       mkdirSync(`${SHOTS}/${vp.name}`, { recursive: true });
       await page.screenshot({ path: `${SHOTS}/${vp.name}/${screenName}.jpg`, type: "jpeg", quality: 50, fullPage: true });
-      const issues = await inPage(page, { minTap: MIN_TAP, minQuestionPx: MIN_QUESTION_PX, question: Boolean(o.question) });
+      const kiosk = new URL(page.url()).pathname.startsWith("/kiosk");
+      const issues = await inPage(page, { minTap: MIN_TAP, minQuestionPx: MIN_QUESTION_PX, question: Boolean(o.question), minText: V3 && kiosk ? MIN_TEXT_V3 : 0 });
       for (const name of o.inView ?? []) issues.push(...(await inView(page, name)));
       console.log(`AUDIT ${vp.name} · ${screenName}: ${issues.length ? `${issues.length} нарушений` : "ок"}${issues.map((i) => `\n    - ${i}`).join("")}`);
       expect.soft(issues, `${vp.name} · ${screenName}`).toEqual([]);
@@ -191,7 +207,11 @@ for (const vp of VIEWPORTS) {
         await expect(page.getByRole("heading", { name: "Очередь дня" })).toBeVisible();
       });
 
-      await test.step("очередь дня", async () => screen(page, "02-queue"));
+      await test.step("очередь дня", async () => {
+        // Д4a: при design_v3 — тёмный орех v3
+        if (V3) await expect(page.locator("[data-kiosk-v3]")).toHaveCSS("background-color", "rgb(33, 27, 24)");
+        await screen(page, "02-queue");
+      });
 
       await test.step("архив и «▶ Показ»", async () => {
         await page.getByRole("link", { name: "Архив", exact: true }).click();

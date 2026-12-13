@@ -1,6 +1,7 @@
 import { ArchiveShow, type Slide } from "@/components/kiosk/ArchiveShow";
 import { loadShow } from "@/app/api/kiosk/_lib/archive";
 import { requireKiosk } from "@/app/api/kiosk/_lib/session";
+import { flag } from "@/lib/flags";
 
 export const dynamic = "force-dynamic";
 
@@ -17,5 +18,5 @@ export default async function KioskArchiveShowPage({ searchParams }: { searchPar
     })),
   );
   const start = Math.max(0, slides.findIndex((s) => s.id === from));
-  return <ArchiveShow slides={slides} start={start} />;
+  return <ArchiveShow slides={slides} start={start} v3={flag("design_v3")} />;
 }

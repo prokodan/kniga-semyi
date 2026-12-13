@@ -8,6 +8,16 @@ const GAP = 12;
 /** Строка номера страниц под кнопками (режим «под книгой») */
 export const LABEL = 26;
 
+/** Размеры управления книгой: «‹» «›» (ctrl), кнопки верхней полосы (tap), строка номера страниц (label). */
+export interface Sizes {
+  ctrl: number;
+  tap: number;
+  label: number;
+}
+export const SIZES: Sizes = { ctrl: CTRL, tap: 48, label: LABEL };
+/** Д4a (флаг design_v3): киоск v3 — все кнопки ≥ 64 px, номер страниц 22 px (строка 36). */
+export const SIZES_V3: Sizes = { ctrl: 64, tap: 64, label: 36 };
+
 export interface Fit {
   pw: number;
   ph: number;
@@ -19,8 +29,8 @@ function fit(w: number, h: number, pages: 1 | 2): Fit {
 }
 
 /** «Показ 2.0»: разворот почти во всю высоту; по бокам — место под «‹» «›». */
-export function showPageSize(w: number, h: number): Fit {
-  return fit(Math.min(w * 0.94, w - 2 * (CTRL + 2 * GAP)), h * 0.86, 2);
+export function showPageSize(w: number, h: number, s: Sizes = SIZES): Fit {
+  return fit(Math.min(w * 0.94, w - 2 * (s.ctrl + 2 * GAP)), h * 0.86, 2);
 }
 
 export interface ReaderLayout extends Fit {
@@ -33,14 +43,14 @@ export interface ReaderLayout extends Fit {
 }
 
 /** Читалка архива: верхняя полоса, книга, контроллер — без наложений. */
-export function readerLayout(w: number, h: number): ReaderLayout {
-  const bar = 48 + 2 * GAP;
+export function readerLayout(w: number, h: number, s: Sizes = SIZES): ReaderLayout {
+  const bar = s.tap + 2 * GAP;
   const single = w < 640 && h > w * 1.15;
   const pages = single ? 1 : 2;
   const room = h - bar - GAP;
-  const sides = fit(w - 2 * (CTRL + 2 * GAP), room - GAP, pages);
+  const sides = fit(w - 2 * (s.ctrl + 2 * GAP), room - GAP, pages);
   // под книгой — кнопки и строка «Стр. 3–4 из 12» под ними (LABEL)
-  const below = fit(w - 2 * GAP, room - CTRL - 2 * GAP - LABEL, pages);
+  const below = fit(w - 2 * GAP, room - s.ctrl - 2 * GAP - s.label, pages);
   const ctrl = sides.pw >= below.pw ? "sides" : "below";
   return { ...(ctrl === "sides" ? sides : below), single, ctrl, bar };
 }

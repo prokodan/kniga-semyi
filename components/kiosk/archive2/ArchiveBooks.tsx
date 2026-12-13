@@ -6,9 +6,12 @@
 // карточка только с тем, что и так есть в книге (имя, год и место рождения, сколько глав, языки).
 // Книги — те же, что у «Показа 2.0» (loadShow2: демо по списку и книги центра с archive_consent; сторож show2Kind).
 // Движение — transform/opacity (Web Animations API), prefers-reduced-motion — без поворота страниц, затуханием.
+// Д4a (флаг design_v3): вид v3 — тёмный орех вокруг книги, кнопки ≥ 64 px (geometry SIZES_V3), подписи ≥ 22 px (на телефоне
+// уже — 18 px, чтобы «Назад к полкам» и «О рассказчике» встали в строку), «О рассказчике» — светлой карточкой. aside — ширина
+// панели «Расскажите свою историю» справа от полок (от 1024 px): полки считаются без неё. Логика и порядок кнопок те же.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { BookSpread, SECOND_LANG, toneOf, type Leaf } from "@/components/kiosk/books/Book";
-import { browseShelf, CTRL, LABEL, readerLayout } from "@/components/kiosk/books/geometry";
+import { browseShelf, readerLayout, SIZES, SIZES_V3 } from "@/components/kiosk/books/geometry";
 import { Ctl, EASE, EASE_OUT, flipFrom, fontsReady, IDENTITY, STOP } from "@/components/kiosk/books/motion";
 import { Shelves, toRows } from "@/components/kiosk/books/Shelves";
 import { bookUnits } from "@/components/kiosk/show2/pages";
@@ -38,10 +41,58 @@ interface Drag {
   p: number;
 }
 
-const btn =
-  "press inline-flex min-h-12 items-center justify-center gap-2 rounded-button border border-line bg-paper px-4 text-base font-medium text-ink active:bg-paper-deep";
+/** Классы читалки: прежние и v3 (Д4a). Строки LEGACY — те же, что были. */
+const LEGACY = {
+  btn: "press inline-flex min-h-12 items-center justify-center gap-2 rounded-button border border-line bg-paper px-4 text-base font-medium text-ink active:bg-paper-deep",
+  chrome: "absolute inset-0 bg-paper-deep",
+  name: "truncate font-serif text-lg text-ink max-sm:hidden",
+  pos: "truncate text-sm text-muted",
+  posBelow: "pointer-events-none absolute inset-x-0 text-center text-sm whitespace-nowrap text-muted",
+  ctrl: "press absolute flex items-center justify-center rounded-full border border-line bg-paper font-serif text-4xl leading-none text-ink-soft shadow-sm disabled:opacity-30",
+  shade: "absolute inset-0 z-10 flex items-center justify-center bg-ink/30 p-4",
+  about: "flex w-full max-w-md flex-col gap-4 rounded-card border border-line bg-paper p-6 text-ink shadow-card",
+  aboutLabel: "text-sm text-muted",
+  aboutName: "font-serif text-3xl break-words",
+  aboutKo: "font-serif text-xl text-ink-soft",
+  dl: "grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-base",
+  close: "press inline-flex min-h-12 items-center justify-center gap-2 rounded-button border border-line bg-paper px-4 text-base font-medium text-ink active:bg-paper-deep",
+  empty: "rounded-card border border-line bg-paper-deep p-8 text-center text-ink-soft",
+};
+const V3: typeof LEGACY = {
+  btn: "press inline-flex min-h-16 items-center justify-center gap-2 rounded-button border-v3 border-on-dark-muted/60 px-4 text-lg font-semibold text-paper active:bg-walnut-soft sm:px-6 sm:text-elder",
+  chrome: "absolute inset-0 bg-walnut-deep",
+  name: "truncate font-display text-2xl font-bold text-paper max-sm:hidden",
+  pos: "truncate text-elder text-on-dark-muted",
+  posBelow: "pointer-events-none absolute inset-x-0 text-center text-elder whitespace-nowrap text-on-dark-muted",
+  ctrl: "press absolute flex items-center justify-center rounded-full border border-line-dark bg-walnut-soft font-display text-5xl leading-none text-paper shadow-sm disabled:opacity-30",
+  shade: "absolute inset-0 z-10 flex items-center justify-center bg-walnut-deep/70 p-4",
+  about: "flex w-full max-w-md flex-col gap-4 rounded-card-v3 border border-line bg-paper p-6 text-walnut shadow-card",
+  aboutLabel: "text-elder text-muted",
+  aboutName: "font-display text-4xl font-bold break-words",
+  aboutKo: "font-display text-2xl text-ink-soft",
+  dl: "grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-elder",
+  close: "press inline-flex min-h-16 items-center justify-center gap-2 rounded-button border-v3 border-walnut px-8 text-elder font-semibold text-walnut active:bg-linen",
+  empty: "rounded-card-v3 border border-line-dark p-8 text-center text-elder text-on-dark",
+};
 
-export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: number }) {
+export function ArchiveBooks({
+  books,
+  tempo = 1,
+  v3 = false,
+  aside = 0,
+  maxWidth = 0,
+}: {
+  books: ShowBook[];
+  tempo?: number;
+  /** Д4a (флаг design_v3): вид v3 */
+  v3?: boolean;
+  /** Д4a: ширина панели справа от полок вместе с промежутком (от 1024 px); 0 — панели нет */
+  aside?: number;
+  /** Д4a: наибольшая ширина страницы (max-w), чтобы полки не заходили под панель на широком экране */
+  maxWidth?: number;
+}) {
+  const c = v3 ? V3 : LEGACY;
+  const S = v3 ? SIZES_V3 : SIZES;
   const [view, setView] = useState<{ w: number; h: number } | null>(null);
   const [reduced, setReduced] = useState(false);
   const [open, setOpen] = useState<Open | null>(null);
@@ -93,7 +144,7 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
     };
   }, []);
 
-  const layout = useMemo(() => (view ? readerLayout(view.w, view.h) : null), [view]);
+  const layout = useMemo(() => (view ? readerLayout(view.w, view.h, S) : null), [view, S]);
   const single = layout?.single ?? false;
   const cur = open ? books[open.book] : undefined;
   const units = useMemo(() => (cur ? bookUnits(cur.chapters, single) : []), [cur, single]);
@@ -357,13 +408,15 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
 
   if (books.length === 0) {
     return (
-      <p className="rounded-card border border-line bg-paper-deep p-8 text-center text-ink-soft">
+      <p className={c.empty}>
         В архиве пока нет книг. Они появятся здесь, когда семья отметит «в архив АКНЦ» и главы соберутся.
       </p>
     );
   }
 
-  const shelf = view ? browseShelf(view.w, view.h) : null;
+  // Д4a: панель справа от полок (от 1024 px) — полки считаются по ширине страницы без панели
+  const shelfW = view && aside > 0 && view.w >= 1024 ? Math.min(view.w, maxWidth || view.w) - aside : (view?.w ?? 0);
+  const shelf = view ? browseShelf(shelfW, view.h) : null;
   const rows = shelf ? toRows(books, shelf.perRow) : [];
 
   // где книга и кнопки (без наложений: geometry.readerLayout)
@@ -374,27 +427,26 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
     if (layout.ctrl === "sides") {
       const top = layout.bar + Math.max(0, (room - layout.ph) / 2);
       const left = (view.w - width) / 2;
-      const cy = top + layout.ph / 2 - CTRL / 2;
-      geo = { left, top, width, prev: { left: left - GAP * 2 - CTRL, top: cy }, next: { left: left + width + GAP * 2, top: cy } };
+      const cy = top + layout.ph / 2 - S.ctrl / 2;
+      geo = { left, top, width, prev: { left: left - GAP * 2 - S.ctrl, top: cy }, next: { left: left + width + GAP * 2, top: cy } };
     } else {
-      const total = layout.ph + GAP * 2 + CTRL + LABEL;
+      const total = layout.ph + GAP * 2 + S.ctrl + S.label;
       const top = layout.bar + Math.max(0, (room - total) / 2);
       const left = (view.w - width) / 2;
       const cy = top + layout.ph + GAP * 2;
-      geo = { left, top, width, prev: { left: view.w / 2 - CTRL - GAP * 2, top: cy }, next: { left: view.w / 2 + GAP * 2, top: cy } };
+      geo = { left, top, width, prev: { left: view.w / 2 - S.ctrl - GAP * 2, top: cy }, next: { left: view.w / 2 + GAP * 2, top: cy } };
     }
   }
 
   const second = cur?.lang2 ? SECOND_LANG[cur.lang2] : null;
   const at = open ? units[Math.min(open.index, units.length - 1)] : undefined;
   const pageLabel = at ? (at.r ? `Стр. ${at.l.num}–${at.r.num} из ${units.length * 2}` : `Стр. ${at.l.num} из ${units[units.length - 1]?.l.num ?? 1}`) : "";
-  const ctrlCls =
-    "press absolute flex items-center justify-center rounded-full border border-line bg-paper font-serif text-4xl leading-none text-ink-soft shadow-sm disabled:opacity-30";
+  const ctrlCls = c.ctrl;
 
   return (
     <>
       <div data-archive2 data-ready={view ? "1" : "0"} className={`transition-opacity duration-300 ${view ? "opacity-100" : "opacity-0"}`}>
-        {shelf && <Shelves rows={rows} layout={shelf} lifted={lifted} onOpen={(i, el) => void openBook(i, el)} className="flex flex-col gap-8 pb-8" />}
+        {shelf && <Shelves rows={rows} layout={shelf} lifted={lifted} onOpen={(i, el) => void openBook(i, el)} className="flex flex-col gap-8 pb-8" v3={v3} />}
       </div>
 
       {open && cur && layout && geo && (
@@ -409,25 +461,25 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
           data-single={layout.single ? "1" : "0"}
           className="fixed inset-0 z-50 overflow-hidden select-none"
         >
-          <div ref={chromeRef} className="absolute inset-0 bg-paper-deep" style={{ opacity: open.phase === "lift" ? 0 : undefined }}>
+          <div ref={chromeRef} className={c.chrome} style={{ opacity: open.phase === "lift" ? 0 : undefined }}>
             <div className="absolute inset-x-0 top-0 flex items-center gap-3 px-3" style={{ height: layout.bar }}>
-              <button type="button" onClick={() => void closeBook()} className={btn} data-reader-back>
+              <button type="button" onClick={() => void closeBook()} className={c.btn} data-reader-back>
                 ‹ Назад к полкам
               </button>
               <div className="min-w-0 flex-1 text-center">
-                <p className="truncate font-serif text-lg text-ink max-sm:hidden">{cur.name}</p>
+                <p className={c.name}>{cur.name}</p>
                 {layout.ctrl === "sides" && (
-                  <p className="truncate text-sm text-muted" data-reader-pos>
+                  <p className={c.pos} data-reader-pos>
                     {pageLabel}
                   </p>
                 )}
               </div>
-              <button type="button" onClick={() => setAbout((v) => !v)} className={btn} aria-expanded={about} data-reader-about>
+              <button type="button" onClick={() => setAbout((v) => !v)} className={c.btn} aria-expanded={about} data-reader-about>
                 О рассказчике
               </button>
             </div>
             {layout.ctrl === "below" && (
-              <p className="pointer-events-none absolute inset-x-0 text-center text-sm whitespace-nowrap text-muted" style={{ top: geo.prev.top + CTRL + 6 }}>
+              <p className={c.posBelow} style={{ top: geo.prev.top + S.ctrl + 6 }}>
                 <span data-reader-pos>{pageLabel}</span>
               </p>
             )}
@@ -438,7 +490,7 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
               disabled={open.index <= 0 || open.phase !== "read"}
               onClick={() => void turn(-1)}
               className={ctrlCls}
-              style={{ ...geo.prev, width: CTRL, height: CTRL }}
+              style={{ ...geo.prev, width: S.ctrl, height: S.ctrl }}
             >
               ‹
             </button>
@@ -449,7 +501,7 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
               disabled={open.index >= units.length - 1 || open.phase !== "read"}
               onClick={() => void turn(1)}
               className={ctrlCls}
-              style={{ ...geo.next, width: CTRL, height: CTRL }}
+              style={{ ...geo.next, width: S.ctrl, height: S.ctrl }}
             >
               ›
             </button>
@@ -481,24 +533,24 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
           </div>
 
           {about && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center bg-ink/30 p-4" onClick={() => setAbout(false)}>
+            <div className={c.shade} onClick={() => setAbout(false)}>
               <section
                 role="dialog"
                 aria-label="О рассказчике"
                 data-about
                 onClick={(e) => e.stopPropagation()}
-                className="flex w-full max-w-md flex-col gap-4 rounded-card border border-line bg-paper p-6 text-ink shadow-card"
+                className={c.about}
               >
                 <header>
-                  <p className="text-sm text-muted">О рассказчике</p>
-                  <h2 className="font-serif text-3xl break-words">{cur.name}</h2>
+                  <p className={c.aboutLabel}>О рассказчике</p>
+                  <h2 className={c.aboutName}>{cur.name}</h2>
                   {cur.nameKo && (
-                    <p className="font-serif text-xl text-ink-soft" lang="ko">
+                    <p className={c.aboutKo} lang="ko">
                       {cur.nameKo}
                     </p>
                   )}
                 </header>
-                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-base">
+                <dl className={c.dl}>
                   {cur.meta && (
                     <>
                       <dt className="text-muted">Год и место</dt>
@@ -524,7 +576,7 @@ export function ArchiveBooks({ books, tempo = 1 }: { books: ShowBook[]; tempo?: 
                     </>
                   )}
                 </dl>
-                <button type="button" onClick={() => setAbout(false)} className={`${btn} self-end`}>
+                <button type="button" onClick={() => setAbout(false)} className={`${c.close} self-end`}>
                   Закрыть
                 </button>
               </section>

@@ -14,6 +14,8 @@ import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import { sectionCounts, sectionCountsText } from "@/lib/book/view/summary";
 import type { BookView } from "@/lib/book/view/types";
 import { buttonCls } from "@/components/ui/Button";
+import { CV3 } from "@/components/center/v3";
+import { flag } from "@/lib/flags";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Архив АКНЦ · кабинет", robots: { index: false, follow: false } };
@@ -30,20 +32,43 @@ const BOOK: Record<ArchiveFamily["book"]["status"], string> = {
 
 const pill = "press flex min-h-12 items-center justify-center rounded-button px-5 font-semibold";
 
-function FamilyArchive({ f, v2 }: { f: ArchiveFamily; v2?: BookView }) {
+/** Д4a (флаг design_v3): классы карточки архива — прежние и v3. Строки LEGACY — те же, что были. */
+const LEGACY = {
+  article: "flex flex-col gap-4 rounded-card border border-line bg-paper p-5",
+  eyebrow: "text-sm tracking-widest text-seal uppercase",
+  name: "font-serif text-3xl leading-tight",
+  chapter: "flex flex-col gap-2 rounded-card border border-line bg-paper p-4",
+  chapterTitle: "font-serif text-xl leading-snug",
+  primary: buttonCls("primary"),
+  secondary: buttonCls("secondary"),
+  voice: `${pill} bg-jade text-paper`,
+};
+const V3: typeof LEGACY = {
+  article: "flex flex-col gap-4 rounded-card-v3 border border-line bg-paper p-6",
+  eyebrow: CV3.eyebrow,
+  name: "font-display text-4xl leading-tight font-bold text-walnut",
+  chapter: "flex flex-col gap-2 rounded-card-v3 border border-line bg-linen p-4",
+  chapterTitle: "font-display text-2xl leading-snug font-bold text-walnut",
+  primary: CV3.btn,
+  secondary: CV3.ghost,
+  voice: `${pill} bg-jade text-paper`,
+};
+
+function FamilyArchive({ f, v2, v3 = false }: { f: ArchiveFamily; v2?: BookView; v3?: boolean }) {
   const st = f.storyteller;
   const years = st?.birthYear ? `${st.birthYear} г. р.` : null;
+  const cls = v3 ? V3 : LEGACY;
   return (
     <article
       id={`f-${f.id}`}
-      className="flex flex-col gap-4 rounded-card border border-line bg-paper p-5"
+      className={cls.article}
     >
       <header className="flex flex-col gap-1">
-        <p className="text-sm tracking-widest text-seal uppercase">
+        <p className={cls.eyebrow}>
           Архив АКНЦ · <span lang="ko">기록 보관소</span>
           {f.isDemo ? <span className="ml-2 text-warning normal-case">пример</span> : null}
         </p>
-        <h2 className="font-serif text-3xl leading-tight">{st?.name ?? f.name}</h2>
+        <h2 className={cls.name}>{st?.name ?? f.name}</h2>
         {st?.nameKo ? (
           <p className="text-lg text-ink-soft" lang="ko">
             {st.nameKo}
@@ -53,7 +78,7 @@ function FamilyArchive({ f, v2 }: { f: ArchiveFamily; v2?: BookView }) {
       </header>
 
       <div className="flex flex-wrap items-center gap-3">
-        <a href={f.bookHref} className={buttonCls("primary")}>
+        <a href={f.bookHref} className={cls.primary}>
           Открыть книгу
         </a>
         <span className="text-sm text-muted">
@@ -70,11 +95,11 @@ function FamilyArchive({ f, v2 }: { f: ArchiveFamily; v2?: BookView }) {
       ) : (
         <ol className="grid gap-3">
           {f.chapters.map((c, i) => (
-            <li key={c.id} className="flex flex-col gap-2 rounded-card border border-line bg-paper p-4">
+            <li key={c.id} className={cls.chapter}>
               <p className="text-xs tracking-widest text-muted uppercase">
                 {c.section} <span lang="ko">· {c.sectionKo}</span>
               </p>
-              <p className="font-serif text-xl leading-snug">
+              <p className={cls.chapterTitle}>
                 {i + 1}. {c.title}
               </p>
               {c.titleKo ? (
@@ -84,11 +109,11 @@ function FamilyArchive({ f, v2 }: { f: ArchiveFamily; v2?: BookView }) {
               ) : null}
               {c.quote ? <p className="font-serif text-ink-soft italic">«{c.quote}»</p> : null}
               <div className="mt-auto flex flex-wrap gap-2 pt-1">
-                <a href={c.chapterHref} className={buttonCls("secondary")}>
+                <a href={c.chapterHref} className={cls.secondary}>
                   Глава RU · KR
                 </a>
                 {c.voiceHref ? (
-                  <a href={c.voiceHref} className={`${pill} bg-jade text-paper`}>
+                  <a href={c.voiceHref} className={cls.voice}>
                     ▶ Голос{c.minutes ? ` · ${String(c.minutes).replace(".", ",")} мин` : ""}
                   </a>
                 ) : (
@@ -105,6 +130,8 @@ function FamilyArchive({ f, v2 }: { f: ArchiveFamily; v2?: BookView }) {
 
 export default async function CenterArchivePage({ searchParams }: { searchParams: Search }) {
   await requireCenter("org_archive");
+  // Д4a (флаг design_v3): вид v3 — карточки v3, имена Cormorant; данные, ссылки и порядок те же
+  const v3 = flag("design_v3");
   const hideDemo = (await searchParams).demo === "hide";
 
   let list: ArchiveFamily[] | null = null;
@@ -130,11 +157,11 @@ export default async function CenterArchivePage({ searchParams }: { searchParams
       </p>
       {!list ? <Notice tone="err">Не удалось прочитать архив. Обновите страницу через минуту.</Notice> : null}
       {list && list.length === 0 ? (
-        <p className="rounded-card bg-paper-deep p-5 text-center text-ink-soft">
+        <p className={v3 ? CV3.empty : "rounded-card bg-paper-deep p-5 text-center text-ink-soft"}>
           Пока никто не дал согласия на хранение записей в архиве АКНЦ.
         </p>
       ) : null}
-      {list?.map((f) => <FamilyArchive key={f.id} f={f} v2={v2.get(f.id)} />)}
+      {list?.map((f) => <FamilyArchive key={f.id} f={f} v2={v2.get(f.id)} v3={v3} />)}
     </CenterShell>
   );
 }
