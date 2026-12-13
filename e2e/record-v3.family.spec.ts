@@ -157,7 +157,7 @@ test("запись v3: тёмный экран, вопрос крупно, кр�
     const done = page.getByRole("button", { name: "Готово" });
     await expect(done).toBeVisible();
     await expect(page.getByTestId("rec-timer")).toBeVisible();
-    await expect(page.getByTestId("rec-timer")).toHaveCSS("font-family", /Cormorant v3/);
+    await expect(page.getByTestId("rec-timer")).toHaveCSS("font-family", /Inter v3/); // не Cormorant: «0:01» читалось как «0:0I»
     await expect(page.getByTestId("rec-wave-v3")).toHaveAttribute("data-paused", "false");
     await expect(page.getByRole("button", { name: "Пропустить" })).toBeDisabled();
     await expect(page.getByText("Идёт запись — чтобы перейти к другому вопросу, сначала нажмите «Готово».")).toBeVisible();
