@@ -63,6 +63,7 @@ test("шапка: раздел-якорь из меню ведёт на глав
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   test.skip((await page.getByTestId("site-header-v3").count()) === 0, "design_v3 выключен — шапка прежняя");
+  await page.waitForLoadState("networkidle"); // закрытие меню — обработчик после гидрации
   await openSiteMenu(page);
   await page.getByTestId("site-header-v3").getByRole("link", { name: "Языки и культуры" }).click();
   await expect(page).toHaveURL(/\/#langs$/);
