@@ -1,0 +1,318 @@
+// Д1б: опись кнопок и ссылок — «ни одна кнопка и ссылка не пропадает» (docs/design/v3/README.md §0, правило 2).
+// Для каждого экрана на ширинах 390 и 1280 собирается набор действий; всё из эталона e2e/ui-inventory.baseline.json
+// должно остаться на месте. Новые действия можно, пропавшие — красный тест «пропало: …».
+//
+// design_v3: переключается как все флаги — через FLAGS_ON (lib/flags). Обычный e2e включает все флаги реестра, значит
+// после регистрации design_v3 проверка сама идёт с новым дизайном. Эталон снимается без него (e2e/env.ts).
+// Обновить эталон (только руками, причину — в PR): npm run ui:inventory:update
+//
+// Приватность №1: в эталоне нет токенов, id, названий книг, имён и текстов — см. normalizeHref / collect.
+// Семья здесь своя и вымышленная: общую демо-семью меняют другие спеки, эталон от них зависеть не должен.
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { audioFile, centerLogin, E2E_ENV, firstStoryLink, reloadUntil, SAVED_ANY, SAVED_WAIT, skipWelcome } from "./support";
+
+const BASELINE = "e2e/ui-inventory.baseline.json";
+const UPDATE = process.env.UI_INVENTORY_UPDATE === "1";
+const WIDTHS = [390, 1280] as const;
+
+type Inventory = Record<string, string[]>;
+
+const run = Date.now().toString(36);
+const BOOK = `Книга семьи UI ${run}`;
+const TELLER = "Бабушка Опись";
+
+/**
+ * Действия видимой части страницы. Ключ — data-testid (для повторов в списках — с data-row / data-item), иначе
+ * «роль «доступное имя» → адрес». У ссылок на содержимое (главы, книги, сессии) имя не берём: это тексты и имена людей.
+ */
+async function collect(page: Page): Promise<string[]> {
+  return page.evaluate(
+    ({ secrets }) => {
+      const normalizeHref = (raw: string): string => {
+        if (/^(mailto|tel):/i.test(raw)) return `${raw.split(":")[0]}:…`;
+        if (raw.startsWith("blob:") || raw.startsWith("data:")) return `${raw.split(":")[0]}:…`;
+        const u = new URL(raw, location.href);
+        const clean = (s: string) =>
+          s
+            .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ":id")
+            .replace(/[0-9a-f]{32,}/gi, ":token")
+            .replace(/\/\d+(?=\/|$)/g, "/:n");
+        // значения параметров: короткие служебные (plan=digital-2, view=archive) оставляем, остальное — «…»
+        const query = [...u.searchParams.entries()]
+          .map(([k, v]) => {
+            const value = clean(v);
+            // s — подпись страницы голоса: не пишем никогда
+            const safe = k !== "s" && (/^([a-z0-9_-]{0,20}|:token|:id)$/.test(value) || value.startsWith("/"));
+            return `${k}=${safe ? value : "…"}`;
+          })
+          .sort()
+          .join("&");
+        const host = u.origin === location.origin ? "" : u.origin;
+        return `${host}${clean(u.pathname)}${query ? `?${query}` : ""}${u.hash}`;
+      };
+
+      const text = (node: Node): string => {
+        if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? "";
+        if (!(node instanceof Element)) return "";
+        if (node.getAttribute("aria-hidden") === "true") return "";
+        if (node instanceof HTMLImageElement) return ` ${node.alt} `;
+        return ` ${[...node.childNodes].map(text).join("")} `;
+      };
+
+      const name = (el: Element): string => {
+        const labelledBy = el.getAttribute("aria-labelledby");
+        const raw =
+          el.getAttribute("aria-label") ||
+          (labelledBy
+            ? labelledBy
+                .split(/\s+/)
+                .map((id) => document.getElementById(id)?.textContent ?? "")
+                .join(" ")
+            : "") ||
+          (el instanceof HTMLInputElement ? el.value : text(el)) ||
+          el.getAttribute("title") ||
+          "";
+        let out = raw.replace(/\s+/g, " ").trim();
+        for (const [value, label] of secrets) out = out.split(value).join(label);
+        return out
+          .replace(/\S*@\S+/g, "‹почта›")
+          .replace(/\d+(?:[\s ]\d{3})*/g, "N")
+          .slice(0, 80);
+      };
+
+      // свёрнутые блоки (чек, возврат) раскрываем — действия внутри тоже в описи
+      for (const d of document.querySelectorAll("details")) d.open = true;
+
+      const keys = new Set<string>();
+      for (const el of document.querySelectorAll("button, a[href], input[type=submit], [role=button], [role=link]")) {
+        if (el.closest("nextjs-portal")) continue;
+        if (!el.checkVisibility({ visibilityProperty: true })) continue;
+        const testid = el.getAttribute("data-testid");
+        if (testid) {
+          const row = el.closest("[data-row], [data-item]");
+          const sub = row?.getAttribute("data-row") ?? row?.getAttribute("data-item");
+          keys.add(`testid:${testid}${sub ? `[${sub}]` : ""}`);
+          continue;
+        }
+        const href = el.getAttribute("href");
+        const role = el.getAttribute("role") ?? (el.tagName === "A" ? "link" : "button");
+        const to = href === null ? "" : normalizeHref(href);
+        const content = /^\/(chapter|book|listen|draft)\/|^\/kiosk\/session\/|^\/center\/tree\/|\/chapter\/[a-z]+$/.test(to);
+        keys.add(`${role}${content ? "" : ` «${name(el)}»`}${href === null ? "" : ` → ${to}`}`);
+      }
+      return [...keys].sort();
+    },
+    {
+      secrets: [
+        [BOOK, "‹книга›"],
+        [TELLER, "‹рассказчик›"],
+      ] as [string, string][],
+    },
+  );
+}
+
+/** Набор действий, когда экран «успокоился»: два одинаковых снимка подряд (клиентские кнопки появляются после гидрации). */
+async function stableCollect(page: Page): Promise<string[]> {
+  await page.waitForLoadState("load");
+  let previous = "";
+  let current: string[] = [];
+  await expect(async () => {
+    current = await collect(page);
+    const next = JSON.stringify(current);
+    const same = next === previous;
+    previous = next;
+    expect(same, "экран ещё меняется").toBe(true);
+  }).toPass({ timeout: 30_000, intervals: [700] });
+  return current;
+}
+
+async function snapshot(inventory: Inventory, page: Page, screen: string) {
+  for (const width of WIDTHS) {
+    await page.setViewportSize({ width, height: 900 });
+    const actions = await stableCollect(page);
+    expect(actions.length, `${screen}@${width}: на экране нет ни одного действия — он не открылся?`).toBeGreaterThan(0);
+    inventory[`${screen}@${width}`] = actions;
+  }
+}
+
+/** Свой x-forwarded-for — лимит «кодов на IP в час» входа по почте общий у всех спеков. */
+const context = (browser: Browser, ip: number): Promise<BrowserContext> =>
+  browser.newContext({ extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${ip}` } });
+
+async function enterDevCode(page: Page) {
+  const hint = page.getByTestId("dev-code");
+  await expect(hint).toBeVisible();
+  await page.getByTestId("auth-code").fill(((await hint.locator("strong").textContent()) ?? "").trim());
+  await page.getByTestId("auth-verify").click();
+}
+
+test("опись действий: ни одна кнопка и ссылка не пропала", async ({ browser }) => {
+  test.setTimeout(6 * 60_000);
+  const actual: Inventory = {};
+  const owner = await context(browser, 51);
+  const guest = await context(browser, 52);
+  const page = await owner.newPage();
+  const anon = await guest.newPage();
+
+  await test.step("публичные экраны", async () => {
+    for (const [screen, path] of [
+      ["home", "/"],
+      ["pricing", "/pricing"],
+      ["centers", "/centers"],
+      ["start", "/start"],
+      ["login", "/login"],
+    ] as const) {
+      await anon.goto(path);
+      await snapshot(actual, anon, screen);
+    }
+  });
+
+  let token = "";
+  await test.step("своя книга с владельцем", async () => {
+    await page.goto("/start");
+    await page.getByLabel("Имя, как зовут в семье").fill(TELLER);
+    await page.getByLabel("Как назовём книгу?").fill(BOOK);
+    await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
+    await page.getByTestId("start-email").fill(`ui-owner-${run}@e2e.test`);
+    await page.getByRole("button", { name: "Создать книгу" }).click();
+    await expect(page.getByTestId("start-owner-code")).toBeVisible();
+    await enterDevCode(page);
+    await expect(page).toHaveURL(/\/f\/[0-9a-f]+\?new=1/);
+    token = new URL(page.url()).pathname.split("/").pop()!;
+  });
+
+  await test.step("рассказчик: приветствие и запись", async () => {
+    await anon.goto(`/record/${token}`);
+    await expect(anon.getByTestId("welcome-go")).toBeVisible();
+    await snapshot(actual, anon, "record-welcome");
+    await skipWelcome(anon, token);
+    await anon.reload();
+    await expect(anon.getByTestId("record-start")).toBeVisible();
+    await snapshot(actual, anon, "record");
+    await anon.locator('input[type="file"]').setInputFiles(audioFile("opis.wav", 8));
+    await expect(anon.getByTestId("record-send")).toBeVisible();
+    await snapshot(actual, anon, "record-review");
+    await anon.getByTestId("record-send").click();
+    await expect(anon.getByText(SAVED_ANY)).toBeVisible(SAVED_WAIT);
+  });
+
+  await test.step("владелец: книга, раздел, глава, голос", async () => {
+    await page.goto(`/f/${token}/chapter/roots`);
+    const story = firstStoryLink(page);
+    await reloadUntil(page, () => expect(story).toContainText("читать →", { timeout: 2000 }));
+    await snapshot(actual, page, "section");
+    await page.goto(`/f/${token}`);
+    await expect(page.getByTestId("book-hub")).toBeVisible();
+    await snapshot(actual, page, "book-owner");
+    await page.goto(`/f/${token}/chapter/roots`);
+    await firstStoryLink(page).click();
+    await expect(page).toHaveURL(/\/chapter\/[0-9a-f-]{36}/);
+    const listen = page.getByRole("link", { name: "Открыть страницу голоса" });
+    await expect(listen).toBeVisible();
+    await snapshot(actual, page, "chapter");
+    await anon.goto((await listen.getAttribute("href"))!);
+    await expect(anon.locator("audio")).toHaveCount(1);
+    await snapshot(actual, anon, "listen");
+  });
+
+  await test.step("оплата и дополнения", async () => {
+    for (const [screen, path] of [
+      ["checkout", `/checkout/${token}`],
+      ["checkout-plan", `/checkout/${token}/plan`],
+      ["extras", `/extras/${token}`],
+    ] as const) {
+      await page.goto(path);
+      await snapshot(actual, page, screen);
+    }
+  });
+
+  let cabinet = "";
+  await test.step("кабинет владельца", async () => {
+    await page.goto("/account");
+    await expect(page.getByTestId("account-books")).toBeVisible();
+    await snapshot(actual, page, "account");
+    await page.getByTestId("account-book-settings").click();
+    await expect(page.getByTestId("book-cabinet")).toBeVisible();
+    cabinet = page.url().split(/[?#]/)[0]!;
+    await snapshot(actual, page, "account-book");
+  });
+
+  await test.step("читатель: приглашение → личная ссылка → книга", async () => {
+    const email = `ui-reader-${run}@e2e.test`;
+    await page.getByTestId("invite-role-viewer").check();
+    await page.getByTestId("invite-email").fill(email);
+    await page.getByTestId("invite-send").click();
+    await expect(page.getByTestId("invite-ok")).toBeVisible();
+    const code = ((await page.getByTestId("dev-invite-code").locator("strong").textContent()) ?? "").trim();
+    await page.goto(cabinet);
+    await snapshot(actual, page, "account-book-invited");
+
+    const readerContext = await context(browser, 53);
+    const reader = await readerContext.newPage();
+    await reader.goto("/account/invite");
+    await reader.getByTestId("auth-email").fill(email);
+    await reader.getByTestId("auth-send").click();
+    await enterDevCode(reader);
+    await reader.getByTestId("invite-code").fill(code);
+    await reader.getByTestId("invite-accept").click();
+    await expect(reader).toHaveURL(/\/account\?joined=viewer$/);
+    await reader.getByTestId("account-book-open").click();
+    await expect(reader).toHaveURL(/\/f\/[0-9a-f]{64}$/);
+    await expect(reader.getByTestId("book-hub")).toBeVisible();
+    await snapshot(actual, reader, "book-reader");
+    await readerContext.close();
+  });
+
+  await test.step("киоск: вход, свой старейшина, очередь дня", async () => {
+    await anon.goto("/kiosk");
+    await expect(anon.getByLabel("PIN волонтёра")).toBeVisible();
+    await snapshot(actual, anon, "kiosk-pin");
+    await anon.getByLabel("PIN волонтёра").fill(E2E_ENV.KIOSK_PIN);
+    await anon.getByRole("button", { name: "Войти" }).click();
+    await expect(anon.getByRole("heading", { name: "Очередь дня" })).toBeVisible();
+    // свой старейшина за сегодня: без него в очереди пусто или чужие записи — эталон зависел бы от соседних спеков
+    await anon.goto("/kiosk/new");
+    await anon.getByLabel("Как зовут старейшину").fill(`${TELLER} ${run}`);
+    await anon.getByLabel("Год рождения").fill("1938");
+    await anon.getByLabel("Где родились").fill("Ташкент");
+    const newVolunteer = anon.getByRole("button", { name: "+ Я новый волонтёр" });
+    if (await newVolunteer.isVisible()) await newVolunteer.click();
+    await anon.getByPlaceholder("Ваше имя").fill("Волонтёр Опись");
+    await anon.getByRole("button", { name: "Дальше — согласие и запись" }).click();
+    await anon.waitForURL(/\/kiosk\/session\//);
+    await expect(anon.getByTestId("kiosk-consent-next")).toBeVisible();
+    await snapshot(actual, anon, "kiosk-consent");
+    await anon.goto("/kiosk/queue");
+    await expect(anon.locator('a[href^="/kiosk/session/"]').first()).toBeVisible();
+    await snapshot(actual, anon, "kiosk");
+  });
+
+  await test.step("кабинет центра: вход и главная", async () => {
+    await anon.goto("/center");
+    await expect(anon.getByLabel("PIN центра")).toBeVisible();
+    await snapshot(actual, anon, "center-pin");
+    await centerLogin(anon);
+    await snapshot(actual, anon, "center");
+  });
+
+  await owner.close();
+  await guest.close();
+
+  const json = `${JSON.stringify(actual, null, 2)}\n`;
+  await test.info().attach("ui-inventory.actual.json", { body: json, contentType: "application/json" });
+  if (UPDATE) {
+    writeFileSync(BASELINE, json);
+    return;
+  }
+
+  const baseline: Inventory = existsSync(BASELINE) ? (JSON.parse(readFileSync(BASELINE, "utf8")) as Inventory) : {};
+  // экран есть в спеке, но не в эталоне — он не защищён: красный, фактический набор печатаем (в нём нет токенов и имён)
+  const unknown = Object.keys(actual).filter((screen) => !baseline[screen]);
+  if (unknown.length > 0) console.log(`UI_INVENTORY_ACTUAL=${JSON.stringify(actual)}`);
+  const missing = Object.entries(baseline).flatMap(([screen, actions]) =>
+    actions.filter((a) => !actual[screen]?.includes(a)).map((a) => `пропало: ${screen} — ${a}`),
+  );
+  expect(missing, `\n${missing.join("\n")}\n(так задумано — решение Данила и npm run ui:inventory:update с причиной в PR)`).toEqual([]);
+  expect(unknown, "нет в эталоне — снимите: npm run ui:inventory:update").toEqual([]);
+});

@@ -26,7 +26,7 @@ export function InviteCard({ url, total, today }: { url: string; total: number |
       <p className="rounded-card border border-line bg-paper-deep px-4 py-3 font-mono text-sm break-all" data-testid="center-invite-url">
         {url}
       </p>
-      <button type="button" onClick={copy} className={buttonCls("secondary", "md", "w-full")}>
+      <button data-testid="center-invite-copy" type="button" onClick={copy} className={buttonCls("secondary", "md", "w-full")}>
         {copied ? "Скопировано ✓" : "Скопировать ссылку"}
       </button>
       <p className="text-ink-soft" data-testid="center-invite-count">

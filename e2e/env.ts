@@ -18,7 +18,8 @@ export const E2E_PROD_MODE = process.env.E2E_MODE === "prod";
  * Обычный прогон — все флаги реестра. Чат 2C-7 (#922): флагов v2+ (book_nav, welcome_intro …) и отката `v1` больше нет —
  * у каждой семьи хаб книги /f и приветствие рассказчика перед первым вопросом, как в проде.
  */
-export const E2E_FLAGS_ON = FLAG_NAMES.join(",");
+// Д1б: эталон описи кнопок (npm run ui:inventory:update) снимается без design_v3 — с ним набор сверяется, а не пишется.
+export const E2E_FLAGS_ON = FLAG_NAMES.filter((n) => !(process.env.UI_INVENTORY_UPDATE === "1" && (n as string) === "design_v3")).join(",");
 
 /**
  * S3b: те же флаги без `repo_sql` — второй сайт e2e (проект saas-supabase-js): области `prod: false` идут прежним путём

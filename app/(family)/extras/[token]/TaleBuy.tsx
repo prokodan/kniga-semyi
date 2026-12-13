@@ -36,7 +36,7 @@ export function TaleBuy({ token, price, doneHref, label }: { token: string; pric
 
   return (
     <div className="flex flex-col gap-2">
-      <button
+      <button data-testid="tale-buy"
         type="button"
         onClick={() => void buy()}
         disabled={busy}

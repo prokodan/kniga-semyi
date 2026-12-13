@@ -56,7 +56,7 @@ export function AddLangForm({ token, lang, name, price }: { token: string; lang:
         <span>Согласен</span>
       </label>
       {error && <p className={cardCls("paper", "md", "text-danger", "border-danger/40")}>{error}</p>}
-      <button
+      <button data-testid="lang-pay"
         type="button"
         onClick={() => void pay()}
         disabled={!agree || busy}

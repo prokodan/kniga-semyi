@@ -46,7 +46,7 @@ export function LogoutAllButton() {
         >
           {busy ? "Выходим…" : "Да, выйти везде"}
         </button>
-        <button type="button" disabled={busy} className="min-h-12 flex-1 rounded-button border border-line bg-paper px-6 py-3 text-ink" onClick={() => setAsk(false)}>
+        <button data-testid="logout-all-cancel" type="button" disabled={busy} className="min-h-12 flex-1 rounded-button border border-line bg-paper px-6 py-3 text-ink" onClick={() => setAsk(false)}>
           Отмена
         </button>
       </div>
