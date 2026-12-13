@@ -345,6 +345,18 @@
   "kiosk-pin@1280": [
     "button «Войти»"
   ],
+  "kiosk-consent@390": [
+    "link «Политикой конфиденциальности» → /legal/privacy?from=/kiosk/session/:id",
+    "link «обработкой данных» → /legal/consent?from=/kiosk/session/:id",
+    "testid:kiosk-consent-next",
+    "testid:kiosk-finish"
+  ],
+  "kiosk-consent@1280": [
+    "link «Политикой конфиденциальности» → /legal/privacy?from=/kiosk/session/:id",
+    "link «обработкой данных» → /legal/consent?from=/kiosk/session/:id",
+    "testid:kiosk-consent-next",
+    "testid:kiosk-finish"
+  ],
   "kiosk@390": [
     "link «+ Новый старейшина» → /kiosk/new",
     "link «Архив» → /kiosk/archive",
