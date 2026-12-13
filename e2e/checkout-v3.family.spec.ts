@@ -1,9 +1,10 @@
 // Д3c (флаг design_v3 — в обычном e2e включены все флаги): оплата, «Тариф и покупки», допы и /listen в v3 — на 390 / 768 /
 // 1440 (проект iphone — WebKit, iPhone Safari). Кнопки ≥ 48 px, кнопка голоса ≥ 72 px, без прокрутки вбок, текст на телефоне
 // ≥ 17 px. Сами действия (оплата, зачёт, коды, сказка, запись) проверяют прежние спеки и опись e2e/ui-inventory — здесь только
-// смотрим, ничего не покупая: семья фикстуры общая. Снимки — e2e-screens/checkout-v3/ (артефакт CI kiosk-screens).
+// смотрим, ничего не покупая: семья фикстуры общая. Для /listen — своя книга с записью (у демо-историй голоса нет). Снимки — e2e-screens/checkout-v3/ (артефакт CI kiosk-screens).
 import { expect, test, type Page } from "@playwright/test";
-import { FIXTURE_FAMILY, FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
+import { FIXTURE_FAMILY } from "@/fixtures/sample/family";
+import { agreeConsent, audioFile, firstStoryLink, reloadUntil, SAVED_ANY, SAVED_WAIT, skipWelcome, startFormReady } from "./support";
 
 const T = FIXTURE_FAMILY.access_token;
 const WIDTHS = [
@@ -58,8 +59,27 @@ test("покупки v3: выбор книги, «Тариф и покупки»
 });
 
 test("/listen v3: тёмный экран, кнопка голоса ≥ 72 px, без шрифта интерфейса — 390 / 768 / 1440", async ({ page }) => {
-  await page.goto(`/chapter/${FIXTURE_STORY_SEEDS.at(-1)!.id}?token=${T}`);
+  test.setTimeout(3 * 60_000);
+  await page.goto("/start");
   test.skip((await page.locator("html").getAttribute("data-design")) !== "v3", "design_v3 выключен — страница прежняя");
+  await startFormReady(page);
+  await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Вера");
+  await page.getByLabel("Как назовём книгу?").fill(`Книга семьи v3 ${test.info().project.name} ${Date.now().toString(36)}`);
+  await agreeConsent(page);
+  await page.getByRole("button", { name: "Создать книгу" }).click();
+  await expect(page.getByRole("heading", { name: "Книга создана ✓" })).toBeVisible();
+  const token = new URL(page.url()).pathname.split("/").pop()!;
+
+  await skipWelcome(page, token);
+  await page.goto(`/record/${token}`);
+  await page.locator('input[type="file"]').setInputFiles(audioFile("golos.wav", 8));
+  await page.getByRole("button", { name: "Отправить рассказ" }).click();
+  await expect(page.getByText(SAVED_ANY)).toBeVisible(SAVED_WAIT);
+
+  await page.goto(`/f/${token}/chapter/roots`);
+  const story = firstStoryLink(page);
+  await reloadUntil(page, () => expect(story).toContainText("читать →", { timeout: 2000 }));
+  await story.click();
   const href = (await page.getByRole("link", { name: "Открыть страницу голоса" }).getAttribute("href"))!;
 
   const fonts: string[] = [];
