@@ -16,7 +16,10 @@ const DIR = "e2e-screens/record-v3";
 
 async function shot(page: Page, name: string) {
   const w = page.viewportSize()?.width ?? 0;
-  await page.screenshot({ path: `${DIR}/${test.info().project.name}-${w}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: true });
+  const project = test.info().project.name;
+  const jpg = await page.screenshot({ path: `${DIR}/${project}-${w}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: true });
+  // как в d2-screens: base64 в лог — для агентов без доступа к артефактам (только iPhone 390 — одного набора хватает)
+  if (project === "iphone" && w === PHONE.width) console.log(`RECV3-JPG ${name} ${jpg.toString("base64")}`);
 }
 
 /** Вид v3: тёмный экран, шапка семьи, вопрос Cormorant, кнопки ≥ 56 px, текст ≥ 18 px, контраст ≥ 4,5, без прокрутки вбок. */
