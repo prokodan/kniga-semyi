@@ -17,9 +17,13 @@ const stamp = () => `${test.info().project.name}-${Date.now().toString(36)}`;
 // свой адрес x-forwarded-for: лимит «кодов на IP в час» общий у всех спеков (сайт за localhost видит один IP)
 const IP = () => `198.51.100.${test.info().project.name === "pixel" ? 52 : 51}`;
 
+// ВРЕМЕННО (Д2d, до слияния): снимки iPhone base64 в лог — артефакты CI агенту недоступны
+const DUMP = true;
 async function shot(page: Page, name: string) {
   const w = page.viewportSize()?.width ?? 0;
-  await page.screenshot({ path: `${DIR}/${test.info().project.name}-${w}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: true });
+  const path = `${DIR}/${test.info().project.name}-${w}-${name}.jpg`;
+  const jpg = await page.screenshot({ path, type: "jpeg", quality: 60, fullPage: true });
+  if (DUMP && test.info().project.name === "iphone") console.log(`SCREEN ${path}\n${jpg.toString("base64")}\nEND`);
 }
 
 /** Вид v3 экрана входа: каркас, шапка без разделов, медная кнопка, ≥ 48 px, ≥ 17 px на телефоне, без прокрутки вбок. */
