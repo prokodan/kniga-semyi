@@ -7,14 +7,30 @@ import { setLocaleAction } from "@/lib/i18n/actions";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { LOCALE_NAMES, LOCALES } from "@/lib/i18n/locales";
 
-export function LocaleSwitcher({ className = "", wide = false }: { className?: string; /** во всю ширину — в /account */ wide?: boolean }) {
+// Д1a (#1196): tone="dark" — для тёмной шапки v3 (SiteHeaderV3); по умолчанию — прежний вид, классы те же.
+const TONE = {
+  light: { label: "text-ink-soft", select: "min-h-12 rounded-button border border-line bg-paper px-3 text-base text-ink" },
+  dark: { label: "text-on-dark", select: "min-h-12 rounded-button border border-ink-soft bg-walnut-deep px-3 text-base text-on-dark" },
+} as const;
+
+export function LocaleSwitcher({
+  className = "",
+  wide = false,
+  tone = "light",
+}: {
+  className?: string;
+  /** во всю ширину — в /account */
+  wide?: boolean;
+  /** Д1a: фон шапки v3 — тёмный */
+  tone?: keyof typeof TONE;
+}) {
   const { locale, enabled } = useLocale();
   const { t } = useT();
   const router = useRouter();
   const [pending, start] = useTransition();
   if (!enabled) return null;
   return (
-    <label className={`flex min-h-12 items-center gap-2 text-ink-soft ${wide ? "w-full justify-between" : ""} ${className}`}>
+    <label className={`flex min-h-12 items-center gap-2 ${TONE[tone].label} ${wide ? "w-full justify-between" : ""} ${className}`}>
       <span className={wide ? "text-ink" : "sr-only"}>{t("locale.label")}</span>
       <select
         data-testid="locale-switcher"
@@ -27,7 +43,7 @@ export function LocaleSwitcher({ className = "", wide = false }: { className?: s
             router.refresh();
           });
         }}
-        className="min-h-12 rounded-button border border-line bg-paper px-3 text-base text-ink"
+        className={TONE[tone].select}
       >
         {LOCALES.map((l) => (
           <option key={l} value={l} lang={l}>

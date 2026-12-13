@@ -27,6 +27,14 @@ export const TRANSLATED = [
   "components/site/SiteShell.tsx",
   "components/site/OfferCard.tsx",
   "components/ui/LocaleSwitcher.tsx",
+  // Д1a (#1196): базовые компоненты дизайна v3 — тексты только из словаря (lib/i18n/dict/*/v3.ts)
+  "components/ui/v3/Button.tsx",
+  "components/ui/v3/Card.tsx",
+  "components/ui/v3/Eyebrow.tsx",
+  "components/ui/v3/SectionHeading.tsx",
+  "components/ui/v3/SiteHeaderV3.tsx",
+  "components/ui/v3/SiteFooterV3.tsx",
+  "components/ui/v3/LangStatusChip.tsx",
   // /start
   "app/(family)/start/page.tsx",
   "app/(family)/start/StartFormV2.tsx",

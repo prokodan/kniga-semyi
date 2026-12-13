@@ -1,14 +1,18 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { I18nProvider } from "@/lib/i18n/client";
+import { flag } from "@/lib/flags";
 import { getT, i18nOn } from "@/lib/i18n/server";
 import { getObservability } from "@/lib/observability";
-import { ClientErrorReporter } from "./_ui/ClientErrorReporter";
+import { designMetadata } from "./_ui/design";
+import { RootHtml } from "./_ui/RootHtml";
+
+// Д1a (#1196): дизайн v3 — флаг окружения (FLAGS_ON); без флага ни атрибута, ни иконок — всё как было.
+const designV3 = (): boolean => flag("design_v3");
 
 // Ф1: системные страницы и заголовок по умолчанию — по-русски. I1 (флаг i18n_v1): на языке интерфейса.
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("meta.title"), description: t("meta.description") };
+  return { title: t("meta.title"), description: t("meta.description"), ...designMetadata(designV3()) };
 }
 
 export const viewport: Viewport = {
@@ -20,14 +24,8 @@ export const viewport: Viewport = {
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const { locale } = await getT();
   return (
-    <html lang={locale}>
-      <body className="min-h-dvh">
-        <I18nProvider locale={locale} enabled={i18nOn()}>
-          {children}
-        </I18nProvider>
-        {/* Т11: ловушки ошибок браузера — только если на сервере задан SENTRY_DSN; иначе компонент ничего не делает */}
-        <ClientErrorReporter enabled={getObservability().enabled} />
-      </body>
-    </html>
+    <RootHtml locale={locale} i18n={i18nOn()} reportErrors={getObservability().enabled} v3={designV3()}>
+      {children}
+    </RootHtml>
   );
 }
