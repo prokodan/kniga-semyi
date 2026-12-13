@@ -17,6 +17,8 @@ import { OrgInviteNote } from "@/components/community/OrgNote";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { getT } from "@/lib/i18n/server";
 import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
+import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
+import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { startBackPath } from "./draft";
 import { StartFormV2 } from "./StartFormV2";
 import { CountryStep } from "./CountryStep";
@@ -42,6 +44,7 @@ export async function generateMetadata(): Promise<Metadata> {
 // Шапка «우리 이야기» — только при входе от АКНЦ (?pack=koryo), на общей ссылке — нет (это текст, без флага).
 // А2ж (#1071, ADR 0001 §3.2; regions_v1 + хосты регионов): первый шаг — «Где живёт рассказчик?» (CountryStep) до имени,
 // почты и аккаунта; страна другого региона с хостом — 307 на /start хоста региона (?country=…&hop=1), форма — уже там.
+// Д2d (флаг design_v3): вид v3 — каркас EntryShellV3 (тёмный первый блок + светлые формы); шаги, поля, кнопки и их порядок те же.
 export default async function StartPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const q = await searchParams;
   const { t } = await getT();
@@ -83,6 +86,14 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
     const country = (one("country") ?? org?.country)?.toUpperCase(); // Л3: по ссылке центра страна известна — шаг страны не нужен
     const keep = Object.entries(q).flatMap(([k, v]) => (k === "country" ? [] : [v].flat().filter((x): x is string => typeof x === "string").map((x) => [k, x] as [string, string])));
     if (!isFamilyRegion(country)) {
+      if (flag("design_v3")) {
+        return (
+          <EntryShellV3 eyebrow={t("brand")} title={t("start.title")} lead={t("start.countryLead")}>
+            <CountryStep initial={region.initial} keep={keep} v3 />
+            <PolicyFooter from={startBackPath(q)} label={t("policy.link")} />
+          </EntryShellV3>
+        );
+      }
       return (
         <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
           <header className="flex flex-col gap-2">
@@ -105,6 +116,24 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const signedIn = account ? Boolean(await currentAccount()) : false;
   // S1г: «Войти через Google» — только при заданных GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET
   const google = account && !signedIn && googleOn();
+  const form = (
+    <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} signedIn={signedIn} google={google} payer={payer} org={org?.ref} />
+  );
+  if (flag("design_v3")) {
+    return (
+      <EntryShellV3
+        eyebrow={ko ? `${t("brand")} · 우리 이야기` : t("brand")}
+        title={t("start.title")}
+        lead={t("start.lead")}
+        hero={invited && <p className={ENTRY_V3.heroHint}>{t("start.invited")}</p>}
+      >
+        {org && <OrgInviteNote org={org} />}
+        {second && <p className={ENTRY_V3.noteGold}>{t(v2 ? "start.secondBookV2" : "start.secondBook", { pct: SECOND_BOOK_PCT })}</p>}
+        {form}
+        <PolicyFooter from={from} label={t("policy.link")} />
+      </EntryShellV3>
+    );
+  }
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
       <header className="flex flex-col gap-2">
@@ -122,7 +151,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
           </p>
         )}
       </header>
-      <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} signedIn={signedIn} google={google} payer={payer} org={org?.ref} />
+      {form}
       <PolicyFooter from={from} label={t("policy.link")} />
     </main>
   );
