@@ -95,7 +95,7 @@ test("приветствие: автозапуск в первый заход, �
     await page.getByRole("link", { name: "Записать первый рассказ" }).click();
     await expect(hello(page)).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText("Я буду задавать вопросы о вашей жизни", { exact: false })).toBeVisible();
-    await expect(page.getByText("нажмите красную кнопку «Начать запись». Закончили — «Готово».", { exact: false })).toBeVisible();
+    await expect(page.getByText("нажмите большую кнопку «Начать запись». Закончили — «Готово».", { exact: false })).toBeVisible();
     await expect(page.getByText("Начнём?", { exact: false })).toBeVisible();
     // кнопки видны без прокрутки: панель закреплена внизу экрана
     await expect(go(page)).toBeInViewport();

@@ -9,15 +9,100 @@ import { AppHeader } from "@/components/ui/AppHeader";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { Chevron } from "@/components/ui/Disclosure";
 import { groupListCls, groupRowCls } from "@/components/ui/GroupList";
+import { REC_V3 } from "@/components/recorder/record-v3";
+import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
 import { SKIPPED_LABEL } from "@/lib/book/view/build";
 import type { RecordLoopView } from "@/lib/book/view/types";
 
 const row = `press ${groupRowCls("md")} active:bg-paper-deep`;
 
-export async function RecordChooser({ token, name, loop }: { token: string; name: string; loop: RecordLoopView }) {
+export async function RecordChooser({ token, name, loop, v3 = false }: { token: string; name: string; loop: RecordLoopView; v3?: boolean }) {
   const t = encodeURIComponent(token);
   const { t: tr } = await getT();
   const skippedBy = BLOCKS.map((b) => ({ ...b, questions: loop.skippedQuestions.filter((q) => q.block === b.id) })).filter((b) => b.questions.length > 0);
+  // #1222 (флаг design_v3): тот же экран в виде v3 — те же ссылки, порядок и data-testid. Без флага — разметка ниже.
+  if (v3) {
+    const chevron = (
+      <span className={REC_V3.chevron}>
+        <Chevron />
+      </span>
+    );
+    return (
+      <RecordShellV3 data-testid="record-chooser">
+        <Link href={`/f/${t}`} className={REC_V3.back}>
+          {tr("nav.backToBook")}
+        </Link>
+        <header className="flex flex-col gap-3">
+          <h1 className={REC_V3.h1}>{loop.complete ? tr("record.chooser.done") : tr("record.chooser.skipped")}</h1>
+          <p className={REC_V3.text}>
+            {loop.complete ? tr("record.chooser.doneText", { name }) : tr("record.chooser.skippedText", { left: loop.leftText })}
+          </p>
+        </header>
+
+        {skippedBy.length > 0 && (
+          <section aria-labelledby="skipped-title" className="flex flex-col gap-3">
+            <h2 id="skipped-title" className={REC_V3.blockTitle}>
+              {tr("record.chooser.answerSkipped")}
+            </h2>
+            {skippedBy.map((b) => (
+              <ul key={b.id} className={REC_V3.list} data-testid={`skipped-${b.id}`}>
+                <li>
+                  <Link href={`/record/${t}?block=${b.id}&skipped=1`} className={REC_V3.row} data-testid={`skipped-block-${b.id}`}>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="font-semibold">{b.ru}</span>
+                      <span className="text-on-dark-muted">
+                        {b.questions.length > 1 ? tr("record.chooser.answerAll", { n: b.questions.length }) : tr("record.chooser.answerOne")}
+                      </span>
+                    </span>
+                    {chevron}
+                  </Link>
+                </li>
+                {b.questions.length > 1 &&
+                  b.questions.map((q) => (
+                    <li key={q.id}>
+                      <Link href={`/record/${t}?q=${encodeURIComponent(q.id)}`} className={REC_V3.row} data-testid={`skipped-q-${q.id}`}>
+                        <span className="min-w-0 flex-1">{q.ru}</span>
+                        {chevron}
+                      </Link>
+                    </li>
+                  ))}
+              </ul>
+            ))}
+          </section>
+        )}
+
+        {loop.complete && (
+          <section aria-labelledby="more-title" className="flex flex-col gap-3">
+            <h2 id="more-title" className={REC_V3.blockTitle}>
+              {tr("record.chooser.add")}
+            </h2>
+            <ul className={REC_V3.list} data-testid="add-chapters">
+              {BLOCKS.map((b) => (
+                <li key={b.id}>
+                  <Link href={`/record/${t}?block=${b.id}`} className={REC_V3.row} data-testid={`add-${b.id}`}>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span>{b.ru}</span>
+                      {loop.skippedBlocks.includes(b.id) ? <span className="text-on-dark-muted italic">{SKIPPED_LABEL}</span> : null}
+                    </span>
+                    {chevron}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {!loop.complete && (
+          <Link href={`/record/${t}?resume=1`} className={REC_V3.primary}>
+            {tr("record.continue")}
+          </Link>
+        )}
+        <Link href={`/f/${t}`} className={REC_V3.secondary}>
+          {tr("nav.toBook")}
+        </Link>
+      </RecordShellV3>
+    );
+  }
   return (
     <main data-testid="record-chooser" className="mx-auto flex min-h-dvh max-w-xl flex-col gap-6 px-5 py-6">
       <AppHeader back={{ href: `/f/${t}`, label: tr("nav.backToBook") }} />
