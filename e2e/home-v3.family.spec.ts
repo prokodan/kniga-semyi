@@ -4,15 +4,18 @@
 // ничего не движется. Снимки — e2e-screens/site/home-v3-<проект>-<ширина>.jpg (артефакт CI).
 import { expect, test, type Page } from "@playwright/test";
 import { langRows } from "../components/site/v3/home-v3";
+import { openSiteMenu } from "./support";
 
 const WIDTHS = [390, 768, 1440] as const;
 
 async function layout(page: Page) {
   return page.evaluate(() => {
     const over = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    // закрытое меню шапки не показано, но прямоугольники у его ссылок есть — открытое проверяет site-header.family.spec.ts
+    const inClosedMenu = (e: Element) => e.closest("[data-testid=site-menu]:not([open]) > :not(summary)") !== null;
     // что вылезает за край (кроме декоративного — aria-hidden)
     const wide = [...document.querySelectorAll<HTMLElement>("[data-testid=home-v3] *")]
-      .filter((e) => !e.closest("[aria-hidden=true]"))
+      .filter((e) => !e.closest("[aria-hidden=true]") && !inClosedMenu(e))
       .filter((e) => {
         const r = e.getBoundingClientRect();
         return r.width > 0 && (r.right > window.innerWidth + 1 || r.left < -1);
@@ -28,7 +31,7 @@ async function layout(page: Page) {
       .map(({ e, cs }) => `${cs.fontSize} «${(e.textContent ?? "").trim().slice(0, 30)}»`);
     // кнопки и ссылки-кнопки ≥ 48 px (ссылки в тексте ответов не в счёт)
     const low = [...document.querySelectorAll<HTMLElement>("[data-testid=home-v3] a, [data-testid=home-v3] summary, [data-testid=home-v3] select")]
-      .filter((e) => e.getBoundingClientRect().height > 0)
+      .filter((e) => e.getBoundingClientRect().height > 0 && !inClosedMenu(e))
       .filter((e) => e.getBoundingClientRect().height < 47.5)
       .map((e) => `${Math.round(e.getBoundingClientRect().height)} «${(e.textContent ?? "").trim().slice(0, 30)}»`);
     return { over, wide, small, low };
@@ -55,14 +58,14 @@ test("главная v3: разделы, «Языки и культуры» — 
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-design", "v3");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("передают дальше");
-  for (const id of ["how", "languages"]) await expect(page.locator(`section#${id}`)).toBeVisible();
+  for (const id of ["how", "langs"]) await expect(page.locator(`section#${id}`)).toBeVisible();
 
   // языки: строки и чипы — как в реестре (langRows читает lib/i18n/languages.ts)
   const rows = langRows();
-  const list = page.locator("section#languages [data-lang]");
+  const list = page.locator("section#langs [data-lang]");
   await expect(list).toHaveCount(rows.length);
   for (const row of rows) {
-    const chips = page.locator(`section#languages [data-lang="${row.code}"] [data-status]`);
+    const chips = page.locator(`section#langs [data-lang="${row.code}"] [data-status]`);
     await expect(chips).toHaveCount(row.chips.length);
     for (const [i, c] of row.chips.entries()) await expect(chips.nth(i)).toHaveAttribute("data-status", c.status);
   }
@@ -77,6 +80,7 @@ test("главная v3: разделы, «Языки и культуры» — 
   // прежние кнопки и ссылки на месте (полная сверка — e2e/ui-inventory)
   await expect(page.getByRole("link", { name: "Создать книгу семьи" })).toHaveAttribute("href", "/start");
   await expect(page.getByRole("link", { name: "Начать книгу" })).toHaveAttribute("href", "/start");
+  await openSiteMenu(page);
   await expect(page.getByRole("banner").getByRole("link", { name: "Создать книгу" })).toHaveAttribute("href", "/start");
   await expect(page.getByRole("link", { name: "Книга семьи", exact: true })).toHaveAttribute("href", "/");
 

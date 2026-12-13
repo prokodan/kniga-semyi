@@ -2,7 +2,7 @@
 // /start по-английски проходит до страницы книги; переключатель в шапке сайта меняет язык и запоминает его (cookie ui_locale).
 // Текст согласия — юридический и пока только по-русски (agreeConsent ищет его по-русски), рядом — пометка по-английски.
 import { expect, test } from "@playwright/test";
-import { agreeConsent, startFormReady } from "./support";
+import { agreeConsent, openSiteMenu, startFormReady } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
 
@@ -51,7 +51,8 @@ test("переключатель в шапке: русский по умолча
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "ru");
   await expect(page.getByRole("link", { name: "Создать книгу семьи" }).first()).toBeVisible();
-  const sw = page.getByTestId("locale-switcher");
+  await openSiteMenu(page); // design_v3 на телефоне: переключатель — в меню шапки
+  const sw = page.getByTestId("locale-switcher").filter({ visible: true });
   expect((await sw.boundingBox())!.height).toBeGreaterThanOrEqual(47.5);
   await sw.selectOption("en");
   await expect(page.getByRole("link", { name: "Create a family book" }).first()).toBeVisible();
@@ -60,6 +61,7 @@ test("переключатель в шапке: русский по умолча
 
   await page.goto("/pricing");
   await expect(page.getByRole("heading", { name: "Pay once — the book stays with you forever", level: 1 })).toBeVisible();
-  await page.getByTestId("locale-switcher").selectOption("ru");
+  await openSiteMenu(page);
+  await page.getByTestId("locale-switcher").filter({ visible: true }).selectOption("ru");
   await expect(page.getByRole("heading", { name: "Платите один раз — книга остаётся навсегда", level: 1 })).toBeVisible();
 });

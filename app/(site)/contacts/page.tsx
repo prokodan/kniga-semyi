@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { pageMeta } from "@/components/site/seo";
 import { cardCls } from "@/components/ui";
+import { SUPPORT_EMAIL } from "@/lib/mail/layout";
 
-// S2е (флаг landing_v3): реквизиты оператора и почта поддержки — требование эквайера. Пока это плейсхолдеры:
-// реквизиты (Р1) и ящик на домене — у Данила (SPEC §5.1, п. 4 и 6). Подставить — в этом файле, одним PR.
+// S2е (флаг landing_v3): реквизиты оператора и почта поддержки — требование эквайера. Почта поддержки работает (#1211);
+// реквизиты (Р1) пока плейсхолдер — у Данила (SPEC §5.1, п. 4). Подставить — в этом файле, одним PR.
 export const metadata: Metadata = pageMeta({
   title: "Контакты",
   description: "Как связаться с «Книгой семьи» и реквизиты оператора.",
@@ -19,9 +20,9 @@ export default function ContactsPage() {
       </header>
       <section className={cardCls("paper", "lg", "flex flex-col gap-2")} aria-label="Поддержка">
         <h2 className="font-serif text-2xl">Поддержка</h2>
-        <p className="text-ink-soft" data-placeholder="support-email">
-          [Почта поддержки — появится после подключения домена]
-        </p>
+        <a href={`mailto:${SUPPORT_EMAIL}`} className="inline-flex min-h-12 w-fit items-center text-ink underline underline-offset-4">
+          {SUPPORT_EMAIL}
+        </a>
       </section>
       <section className={cardCls("paper", "lg", "flex flex-col gap-2")} aria-label="Реквизиты оператора">
         <h2 className="font-serif text-2xl">Оператор сервиса</h2>

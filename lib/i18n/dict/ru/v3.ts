@@ -2,6 +2,9 @@
 export const v3 = {
   "v3.start": "Начать",
   "v3.home": "Книга семьи — на главную",
+  "v3.menu": "Меню",
+  "v3.nav.centers": "Для центров",
+  "v3.centers.discuss": "Обсудить",
   "v3.footer.product": "Книга семьи — продукт memoroots",
   "v3.lang.story": "Рассказ",
   "v3.lang.book": "Книга",

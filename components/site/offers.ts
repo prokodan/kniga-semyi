@@ -15,6 +15,8 @@ export interface SiteOffers {
   print: OfferView[];
   extras: OfferView[];
   soon: OfferView[];
+  /** Подарки из каталога (не продаются): показывает только /pricing v3 (#1208) */
+  gifts: OfferView[];
   /** Скидка на вторую книгу, % — только когда она действует в оплате (payments_v2) */
   secondBookPct: number | null;
   /** Скидка по коду центра или общины, % — тоже только при payments_v2 */
@@ -37,6 +39,9 @@ const view = (p: { id: string; title: string; note: string; priceKzt: number }, 
   ...extra,
 });
 
+/** Подарок есть в продукте при любом прайсе: название и текст — из каталога, цена 0 («В подарок»). */
+const gifts = (): OfferView[] => SKUS.filter((s) => s.kind === "extra" && s.status === "gift").map((s) => view({ id: s.id, title: s.title, note: s.note, priceKzt: 0 }));
+
 export async function siteOffers(): Promise<SiteOffers> {
   if (!paymentsV2()) {
     return {
@@ -47,6 +52,7 @@ export async function siteOffers(): Promise<SiteOffers> {
         view({ id: "lang", title: "Язык книги", note: "Ещё один язык книги", priceKzt: LANG_EXTRA_KZT }),
       ],
       soon: SOON_EXTRAS.map((e) => view(e, { soon: true, ...(e.per ? { per: e.per } : {}) })),
+      gifts: gifts(),
       secondBookPct: null,
       communityPct: null,
       printTopUp: null,
@@ -62,6 +68,7 @@ export async function siteOffers(): Promise<SiteOffers> {
     print,
     extras,
     soon: soonFrom(book).map((e) => view(e, { soon: true, ...(e.per ? { per: e.per } : {}) })),
+    gifts: gifts(),
     secondBookPct: findSku("book.digital.standard") ? SECOND_BOOK_PCT : null,
     communityPct: COMMUNITY_PCT,
     printTopUp: printTopUp(digital, print),

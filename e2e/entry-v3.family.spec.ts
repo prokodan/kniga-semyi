@@ -63,6 +63,11 @@ test("вход v3: /start и /login на 390 / 768 / 1440 — шапка сем�
       await expect(page.getByRole("group", { name: g }), `шаг ${i + 1}`).toBeVisible();
     }
     await expect(page.getByTestId("consent-check")).toBeVisible();
+    // #1218: общие компоненты — тоже v3 (радиус карточки 20 px, медь, ink-soft у ссылки на политику)
+    await expect(page.getByTestId("consent-check").locator("label")).toHaveCSS("border-top-left-radius", "20px");
+    await expect(page.getByTestId("consent-check").locator("input")).toHaveCSS("accent-color", COPPER);
+    await expect(page.getByTestId("consent-check").getByRole("link").first()).toHaveCSS("color", COPPER);
+    await expect(page.locator("footer a[href^='/legal/privacy']")).toHaveCSS("color", "rgb(74, 64, 58)");
     await page.getByLabel("Имя, как зовут в семье").fill("Анна Ким");
     await agreeConsent(page);
     await looksV3(page, page.getByRole("button", { name: "Создать книгу" }));
@@ -72,6 +77,11 @@ test("вход v3: /start и /login на 390 / 768 / 1440 — шапка сем�
     await looksV3(page, page.getByTestId("auth-send"));
     await shot(page, "login");
   }
+
+  // плашка приглашения центра (/start?center=akcc) — на льне
+  await page.goto("/start?center=akcc");
+  await expect(page.getByTestId("org-invite")).toHaveCSS("background-color", "rgb(242, 234, 220)");
+  await expect(page.getByTestId("org-invite")).toHaveCSS("border-top-left-radius", "20px");
 
   // шаг кода на телефоне
   await page.setViewportSize(WIDTHS[0]);
@@ -106,6 +116,12 @@ test("вход v3: /account, кабинет книги и «Безопаснос
   await agreeConsent(page);
   await page.getByRole("button", { name: "Создать книгу" }).click();
   await expect(page).toHaveURL(/\/f\//);
+
+  // #1218: «Сообщить о проблеме» — вид v3 и на странице книги (она ещё в прежнем каркасе), действия те же
+  const report = page.getByTestId("feedback-open");
+  await expect(report).toHaveCSS("border-top-color", "rgb(43, 36, 32)");
+  await report.click();
+  await expect(page.getByTestId("feedback-send")).toHaveCSS("background-color", COPPER);
 
   for (const size of WIDTHS) {
     await page.setViewportSize(size);

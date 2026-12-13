@@ -97,6 +97,13 @@ export async function fakeMicrophone(page: Page) {
   }, wav(1).toString("base64"));
 }
 
+/** Шапка сайта v3 (#1219): на узком экране язык, «Войти» и разделы — в меню. Нет кнопки меню (широко или прежняя шапка) — ничего. */
+export async function openSiteMenu(page: Page) {
+  const button = page.getByTestId("site-menu-button");
+  if (!(await button.isVisible())) return;
+  if ((await page.getByTestId("site-menu").getAttribute("open")) === null) await button.click();
+}
+
 /** «Записать» через заглушку: старт → подождать → «Готово». */
 export async function recordWithMic(page: Page, startLabel: string, ms: number) {
   await page.getByRole("button", { name: startLabel }).click();
