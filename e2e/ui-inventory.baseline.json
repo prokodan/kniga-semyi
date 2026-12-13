@@ -420,5 +420,99 @@
     "link «К дополнениям →» → /extras/:token",
     "link «← Тариф и покупки» → /checkout/:token/plan",
     "testid:checkout-pay"
+  ],
+  "admin-login@390": [
+    "button «Войти»",
+    "testid:admin-staff-login"
+  ],
+  "admin-login@1280": [
+    "button «Войти»",
+    "testid:admin-staff-login"
+  ],
+  "admin@390": [
+    "button «Выйти»",
+    "button «Загрузить голос»",
+    "button «Сбросить фикстуру»",
+    "link «Главы сборщика: проверки и пробелы →» → /admin/chapters",
+    "link «Голос вопросов: голос, дубли, произношение →» → /admin/voice",
+    "link «Доступ к семье (break-glass) →» → /admin/access",
+    "link «Журнал доступа: данные семьи с причиной →» → /admin/families#access",
+    "link «Заявки из кабинета: возвраты и удаление →» → /admin/families#requests",
+    "link «ИИ: расход и провайдеры →» → /admin/ai",
+    "link «Качество: банк проверок, прогоны →» → /admin/quality",
+    "link «Носители: ссылки на проверку перевода →» → /admin/reviews",
+    "link «Оплаты: заказы и суммы →» → /admin/families#orders",
+    "link «Печать: заказы и статусы →» → /admin/families#print",
+    "link «Письма: как они выглядят →» → /admin/mail-preview",
+    "link «Провайдеры: ИИ, оплата, почта →» → /admin/providers",
+    "link «Регион по умолчанию по стране →» → /admin/regions#defaults",
+    "link «Регионы данных: семьи по регионам, регион по стране →» → /admin/regions",
+    "link «Семьи: главы, книги, цена →» → /admin/families",
+    "link «Сказки N.N: план и проверка →» → /admin/tales",
+    "link «Сообщения о проблемах: от семей →» → /admin/feedback",
+    "link «Сотрудники и роли →» → /admin/staff",
+    "link «Удаление книги по обращению →» → /admin/families#requests"
+  ],
+  "admin@1280": [
+    "button «Выйти»",
+    "button «Загрузить голос»",
+    "button «Сбросить фикстуру»",
+    "link «Главы сборщика: проверки и пробелы →» → /admin/chapters",
+    "link «Голос вопросов: голос, дубли, произношение →» → /admin/voice",
+    "link «Доступ к семье (break-glass) →» → /admin/access",
+    "link «Журнал доступа: данные семьи с причиной →» → /admin/families#access",
+    "link «Заявки из кабинета: возвраты и удаление →» → /admin/families#requests",
+    "link «ИИ: расход и провайдеры →» → /admin/ai",
+    "link «Качество: банк проверок, прогоны →» → /admin/quality",
+    "link «Носители: ссылки на проверку перевода →» → /admin/reviews",
+    "link «Оплаты: заказы и суммы →» → /admin/families#orders",
+    "link «Печать: заказы и статусы →» → /admin/families#print",
+    "link «Письма: как они выглядят →» → /admin/mail-preview",
+    "link «Провайдеры: ИИ, оплата, почта →» → /admin/providers",
+    "link «Регион по умолчанию по стране →» → /admin/regions#defaults",
+    "link «Регионы данных: семьи по регионам, регион по стране →» → /admin/regions",
+    "link «Семьи: главы, книги, цена →» → /admin/families",
+    "link «Сказки N.N: план и проверка →» → /admin/tales",
+    "link «Сообщения о проблемах: от семей →» → /admin/feedback",
+    "link «Сотрудники и роли →» → /admin/staff",
+    "link «Удаление книги по обращению →» → /admin/families#requests"
+  ],
+  "admin-families@390": [
+    "link «Все» → /admin/families",
+    "link «ИИ» → /admin/ai",
+    "link «Киоск АКНЦ» → /admin/families?source=kiosk",
+    "link «Пульт» → /admin",
+    "link «Сами (/start)» → /admin/families?source=family",
+    "link «☐ скрыть демо» → /admin/families?demo=hide"
+  ],
+  "admin-families@1280": [
+    "link «Все» → /admin/families",
+    "link «ИИ» → /admin/ai",
+    "link «Киоск АКНЦ» → /admin/families?source=kiosk",
+    "link «Пульт» → /admin",
+    "link «Сами (/start)» → /admin/families?source=family",
+    "link «☐ скрыть демо» → /admin/families?demo=hide"
+  ],
+  "admin-staff@390": [
+    "button «Сохранить»",
+    "link «← Пульт» → /admin"
+  ],
+  "admin-staff@1280": [
+    "button «Сохранить»",
+    "link «← Пульт» → /admin"
+  ],
+  "admin-mail-preview@390": [
+    "link «English» → /admin/mail-preview?lang=en&theme=light",
+    "link «Русский» → /admin/mail-preview?lang=ru&theme=light",
+    "link «Светлая» → /admin/mail-preview?lang=ru&theme=light",
+    "link «Тёмная» → /admin/mail-preview?lang=ru&theme=dark",
+    "link «← Админка» → /admin"
+  ],
+  "admin-mail-preview@1280": [
+    "link «English» → /admin/mail-preview?lang=en&theme=light",
+    "link «Русский» → /admin/mail-preview?lang=ru&theme=light",
+    "link «Светлая» → /admin/mail-preview?lang=ru&theme=light",
+    "link «Тёмная» → /admin/mail-preview?lang=ru&theme=dark",
+    "link «← Админка» → /admin"
   ]
 }
