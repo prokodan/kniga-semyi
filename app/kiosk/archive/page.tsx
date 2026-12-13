@@ -110,6 +110,7 @@ export default async function KioskArchivePage({ searchParams }: { searchParams:
                 {f.chapters.map((c) => (
                   <li key={c.id}>
                     <Link
+                      data-testid="kiosk-archive-chapter"
                       href={`/kiosk/archive/show?from=${encodeURIComponent(c.id)}`}
                       className="press flex min-h-14 flex-col justify-center px-4 py-2 active:bg-paper-deep"
                     >

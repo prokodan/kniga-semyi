@@ -110,10 +110,10 @@ export function FamilyCard({ f, bookHref, book }: { f: CenterFamily; bookHref?: 
       {book ?? null}
       {bookHref ? (
         <div className="flex flex-wrap gap-2">
-          <a href={bookHref} className={buttonCls("primary")}>
+          <a data-testid="center-family-book" href={bookHref} className={buttonCls("primary")}>
             Открыть книгу
           </a>
-          <a href={`/center/archive#f-${f.id}`} className={buttonCls("secondary")}>
+          <a data-testid="center-family-chapters" href={`/center/archive#f-${f.id}`} className={buttonCls("secondary")}>
             Главы и голос →
           </a>
         </div>

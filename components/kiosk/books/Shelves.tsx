@@ -54,6 +54,7 @@ export function Shelves({
                   type="button"
                   data-shelf-book={book.id}
                   data-kind={book.kind}
+                  data-testid="kiosk-shelf-book"
                   aria-label={`Открыть книгу: ${book.name}`}
                   onClick={(e) => onOpen(index, e.currentTarget)}
                   className="press block shrink-0 rounded-r-lg p-0 text-left focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-seal"

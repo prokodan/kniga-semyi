@@ -443,7 +443,7 @@ export function KioskSession(props: KioskSessionProps) {
               Завершить
             </button>
           ) : (
-            <Link href="/kiosk/queue" className={kGhost}>
+            <Link data-testid="kiosk-queue" href="/kiosk/queue" className={kGhost}>
               Очередь дня
             </Link>
           )
@@ -495,7 +495,7 @@ export function KioskSession(props: KioskSessionProps) {
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 text-center">
           <p className="text-kiosk text-ink-soft">Не получилось получить следующий вопрос. Рассказы сохранены.</p>
           <p className="text-elder text-muted">Проверьте интернет и попробуйте ещё раз.</p>
-          <button type="button" onClick={retry} className={kPrimary}>
+          <button data-testid="kiosk-retry" type="button" onClick={retry} className={kPrimary}>
             Попробовать ещё раз
           </button>
         </div>
@@ -537,6 +537,7 @@ export function KioskSession(props: KioskSessionProps) {
           <div className="grid grid-cols-1 gap-3 self-end sm:grid-cols-3 lg:col-start-1 lg:row-start-2 lg:self-auto">
             {canSpeak() && (
               <button
+                data-testid="kiosk-listen"
                 type="button"
                 onClick={listen}
                 disabled={recording}
@@ -545,10 +546,10 @@ export function KioskSession(props: KioskSessionProps) {
                 <ListenLabel speech={speech} text={questionText} blocked="▶ Прослушать" idle="🔊 Озвучить" />
               </button>
             )}
-            <button type="button" onClick={() => void skip("skip")} className={kQuiet}>
+            <button data-testid="kiosk-skip" type="button" onClick={() => void skip("skip")} className={kQuiet}>
               Пропустить
             </button>
-            <button type="button" onClick={() => void skip("later")} className={kQuiet}>
+            <button data-testid="kiosk-later" type="button" onClick={() => void skip("later")} className={kQuiet}>
               Вернуться позже
             </button>
           </div>
@@ -565,10 +566,11 @@ export function KioskSession(props: KioskSessionProps) {
               дописывать рассказы из дома.
             </p>
             <div className="flex flex-col gap-4 sm:flex-row">
-              <Link href="/kiosk/new" className={kPrimary}>
+              <Link data-testid="kiosk-next-elder" href="/kiosk/new" className={kPrimary}>
                 Следующий старейшина
               </Link>
               <button
+                data-testid="kiosk-more"
                 type="button"
                 onClick={() => {
                   started.current = false;
@@ -581,6 +583,7 @@ export function KioskSession(props: KioskSessionProps) {
             </div>
           </section>
           <a
+            data-testid="kiosk-family-qr"
             href={props.familyUrl}
             target="_blank"
             rel="noreferrer"

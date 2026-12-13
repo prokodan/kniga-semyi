@@ -141,6 +141,7 @@ export function ElderForm({
               {volunteers.map((v) => (
                 <button
                   key={v.id}
+                  data-testid="kiosk-volunteer"
                   type="button"
                   aria-pressed={volunteerId === v.id}
                   onClick={() => setVolunteerId(v.id)}

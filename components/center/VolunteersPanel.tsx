@@ -73,6 +73,7 @@ export function VolunteersPanel({ volunteers }: { volunteers: VolunteerItem[] })
                 </p>
               </div>
               <button
+                data-testid="center-volunteer-toggle"
                 type="button"
                 className={btnGhostCls}
                 disabled={busy !== null}
