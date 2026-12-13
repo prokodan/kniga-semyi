@@ -74,7 +74,8 @@ test("интервью «дедушки» от /start до «Слов внука
 
     const text = (await h1.textContent())!.trim();
     const followup = await page.getByText(/· уточнение/).isVisible();
-    const block = ((await page.locator("section:has(h1) > p.text-sm").first().textContent()) ?? "").split("·")[0]!.trim();
+    // Д3a (флаг design_v3): в v3 строка раздела — p[data-block-title] (крупнее, без text-sm)
+    const block = ((await page.locator("section:has(h1) > p.text-sm, section:has(h1) > p[data-block-title]").first().textContent()) ?? "").split("·")[0]!.trim();
     const koLine = page.locator('h1 + p[lang="ko"]');
     // #553: вопрос звучит формулировкой («…с вашей женой?») — под ним сначала «≈» и вопрос банка, потом перевод самой
     // формулировки (заглушка перевода помечает его «모의 번역»). Ждём замену и снимаем экран RU + KR.

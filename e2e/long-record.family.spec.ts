@@ -13,6 +13,18 @@ import { fastMicrophone, tokenColor } from "./long-record.mic";
 const SIZE = { width: 390, height: 844 } as const;
 const FIXTURE = (JSON.parse(readFileSync("fixtures/ai/transcribe.json", "utf8")) as { text: string }).text.trim();
 
+/** Д3a: цвета v3 объявлены через @theme inline — переменной --color-<имя> нет; значение — в --v3-<имя> под data-design="v3". */
+function v3TokenColor(page: Page, token: string): Promise<string> {
+  return page.evaluate((name) => {
+    const probe = document.createElement("span");
+    probe.style.color = `var(--v3-${name})`;
+    document.body.append(probe);
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  }, token);
+}
+
 async function shot(page: Page, name: string) {
   await page.screenshot({ path: `e2e-screens/long-record/${test.info().project.name}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: true });
 }
@@ -41,6 +53,10 @@ test("длинная запись: после 5:00 запись продолжа
   const limit = page.getByTestId("rec-limit").locator("span");
   const hint = page.getByTestId("rec-continue");
   let question = "";
+  // Д3a (флаг design_v3): на тёмном экране записи v3 таймер светлый (paper), после 5:00 — copper-light; без флага — ink → jade
+  const v3 = (await page.locator("html").getAttribute("data-design")) === "v3";
+  const before = v3 ? "paper" : "ink";
+  const after = () => (v3 ? v3TokenColor(page, "copper-light") : tokenColor(page, "jade"));
 
   await test.step("до 5:00 — обычная запись с пределом 5:00", async () => {
     await expect(page.getByRole("button", { name: "Начать запись" })).toBeVisible({ timeout: 30_000 });
@@ -51,7 +67,7 @@ test("длинная запись: после 5:00 запись продолжа
     await expect(limit.nth(0)).toHaveText("/ 5:00");
     await expect(limit.nth(0)).toHaveCSS("opacity", "1");
     await expect(hint).toHaveCSS("opacity", "0");
-    await expect(timer).toHaveCSS("color", await tokenColor(page, "ink"));
+    await expect(timer).toHaveCSS("color", await tokenColor(page, before));
     await shot(page, "01-before-5-00");
   });
 
@@ -64,7 +80,7 @@ test("длинная запись: после 5:00 запись продолжа
     await expect(limit.nth(1)).toHaveText("/ 20:00");
     await expect(limit.nth(1)).toHaveCSS("opacity", "1");
     await expect(limit.nth(0)).toHaveCSS("opacity", "0");
-    await expect(timer).toHaveCSS("color", await tokenColor(page, "jade")); // токен из app/globals.css
+    await expect(timer).toHaveCSS("color", await after()); // токен из app/globals.css
     const res = await firstPart;
     expect(res.status()).toBe(202);
     const sent = res.request().postDataJSON() as { index: number; durationSec: number; path: string };

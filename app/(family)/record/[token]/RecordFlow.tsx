@@ -14,6 +14,9 @@ import { BLOCKS } from "@/content/questions/blocks";
 import { clearDraft, postJson, Recorder, UploadError, useLongRecord, type DraftMeta, type Take } from "@/components/recorder";
 import { dropMic } from "@/components/recorder/mic";
 import { MicHint } from "@/components/recorder/MicHint";
+import { REC_V3 } from "@/components/recorder/record-v3";
+import { buttonCls as v3Button } from "@/components/ui/v3/Button";
+import { SiteHeaderV3 } from "@/components/ui/v3/SiteHeaderV3";
 import type { LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "../../_ui/InterviewProgress";
 import { localProgress, type InterviewProgressView } from "../../_ui/progress-line";
@@ -151,6 +154,8 @@ export function RecordFlow(props: {
   showKo?: boolean;
   /** #553: казахская строка под вопросом — рассказчик говорит по-казахски (флаг spoken_kk) */
   showKk?: boolean;
+  /** Д3a (флаг design_v3): вид v3 — тёмный экран, крупный вопрос, круглая кнопка записи внизу. Не задан — прежняя разметка. */
+  v3?: boolean;
 }) {
   // 2C-2: поведение флагов v2+ — без условия: «Посмотреть главу» после законченной главы-раздела и подсказка про микрофон
   // (#414, interview_ux), хороший голос вопроса (#572, question_voice) и экран под голос (U2, voice_sync), запись до
@@ -589,6 +594,167 @@ export function RecordFlow(props: {
   function listen() {
     if (!current || recording) return;
     speak([current.bridge, current.prompt].filter(Boolean).join(" "), { bridge: current.bridge });
+  }
+
+  // Д3a (флаг design_v3): экран записи v3 (макет docs/design/v3/source/Product.html, левый телефон): шапка семьи → «← К книге»
+  // и прогресс по вопросам темы → крупный вопрос → внизу, в зоне большого пальца, запись. Состояния, кнопки, их порядок,
+  // тексты и data-testid — те же, что в прежней разметке ниже (её не трогаем: без флага HTML тот же). Меняете поведение
+  // экрана — меняйте обе ветки, пока v3 не станет единственной.
+  if (props.v3) {
+    return (
+      <div className={REC_V3.page} data-testid="record-v3">
+        {/* без переключателя языка: экран рассказчика — без лишних действий во время записи (его не было и раньше) */}
+        <SiteHeaderV3 variant="family" tone="dark" locale={false} />
+        <main className={REC_V3.main}>
+          <div className={REC_V3.top}>
+            <Link href={`/f/${token}`} className={REC_V3.back}>
+              {tr("nav.backToBook")}
+            </Link>
+            <InterviewProgress
+              v3
+              current={current && phase !== "finished" ? { block: current.question.block, title: current.question.blockTitle.ru } : null}
+              progress={current?.progress ?? (phase === "finished" ? doneAtEnd : null)}
+              kind={current?.kind ?? "question"}
+              showLine={phase === "ask"}
+            />
+          </div>
+
+          {saved && phase !== "loading" && <p className={REC_V3.saved}>{saved}</p>}
+          {message && <p className={REC_V3.info}>{message}</p>}
+          {error && <p className={REC_V3.error}>{error}</p>}
+
+          {phase === "loading" && <p className={REC_V3.soft}>{tr("record.loading")}</p>}
+
+          {phase === "waiting" && (
+            <div className={REC_V3.card}>
+              <p className={REC_V3.text}>{tr("record.thinking")}</p>
+              {listening && (
+                <p data-voice-listening className={`text-center ${REC_V3.soft}`} aria-live="polite">
+                  {tr("record.listening")}
+                </p>
+              )}
+              <WaitSkip
+                onSkip={() => {
+                  dontWait.current = true;
+                }}
+                className={REC_V3.secondary}
+              />
+            </div>
+          )}
+
+          {phase === "chapter" && chapter && (
+            <section className={REC_V3.card} aria-labelledby="chapter-done">
+              <h2 id="chapter-done" className={REC_V3.h2}>
+                {chapter.unit.lead}
+              </h2>
+              <p className={REC_V3.text}>{chapter.unit.note ?? tr("record.chapter.note")}</p>
+              <Link href={chapter.unit.href} className={REC_V3.primary}>
+                {chapter.unit.label}
+              </Link>
+              <button data-testid="chapter-next" type="button" onClick={chapter.then} className={REC_V3.secondary}>
+                {chapter.last ? tr("record.next") : tr("record.nextQuestion")}
+              </button>
+            </section>
+          )}
+
+          {phase === "paywall" && (
+            <section className={REC_V3.card} aria-labelledby="paywall-title">
+              <h2 id="paywall-title" className={REC_V3.h2}>
+                {tr("record.paywall.title")}
+              </h2>
+              <p className={REC_V3.text}>{paywall}</p>
+              <Link href={`/checkout/${token}?from=record`} className={REC_V3.primary}>
+                {tr("record.chooseBook")}
+              </Link>
+              <Link href={`/f/${token}`} className={REC_V3.secondary}>
+                {tr("record.paywall.see")}
+              </Link>
+              <p className={REC_V3.soft}>{tr("record.paywall.note")}</p>
+            </section>
+          )}
+
+          {phase === "finished" && (
+            <div className="flex flex-col gap-4">
+              <p className={REC_V3.thanks}>{tr("record.thanks", { name: storyteller.name })}</p>
+              <Link href={`/f/${token}`} className={REC_V3.primary}>
+                {tr("nav.toBook")}
+              </Link>
+            </div>
+          )}
+
+          {phase === "ask" && current && (
+            <>
+              {current.offer && current.kind === "question" && (
+                <aside className={REC_V3.card} aria-label={tr("record.offer.aria")}>
+                  <p className={REC_V3.text}>{current.offer}</p>
+                  <Link href={`/checkout/${token}?from=record`} className={REC_V3.secondary}>
+                    {tr("record.chooseBook")}
+                  </Link>
+                </aside>
+              )}
+              <section className={REC_V3.question}>
+                <p className={REC_V3.blockTitle} data-block-title>
+                  {current.question.blockTitle.ru}
+                  {showKo && current.question.blockTitle.ko && <span lang="ko"> · {current.question.blockTitle.ko}</span>}
+                </p>
+                {current.bridge && <p className={REC_V3.bridge}>{current.bridge}</p>}
+                {current.pause && <p className={REC_V3.note}>{tr("record.pause")}</p>}
+                <h1 className={REC_V3.h1}>{current.prompt}</h1>
+                {current.kind === "question" && <QuestionLines question={current.question} line={line} langs={lineLangs} className={REC_V3.line} />}
+                {canSpeak() && (
+                  <button
+                    data-testid="record-listen"
+                    type="button"
+                    onClick={listen}
+                    disabled={recording}
+                    title={recording ? tr("record.speakBlocked") : undefined}
+                    className={speechBlocked ? REC_V3.primary : v3Button("secondary", "lg", "dark", "self-start")}
+                  >
+                    <ListenLabel v3 speech={speech} text={questionText} blocked={tr("record.listenBlocked")} idle={tr("record.listenIdle")} />
+                  </button>
+                )}
+                {canSpeak() && speechBlocked && <p className={`-mt-1 ${REC_V3.soft}`}>{tr("record.tapToHear")}</p>}
+              </section>
+
+              <div className={REC_V3.bottom}>
+                {pending?.restored && !sameQuestion(pending.restored, current) && typeof pending.restored.prompt === "string" && (
+                  <p className={REC_V3.info}>{tr("record.restored", { prompt: pending.restored.prompt })}</p>
+                )}
+
+                <MicHint v3 />
+
+                <Recorder v3 key={take} {...long.recorder} onSend={onSend} sendLabel={tr("record.sendStory")} draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} />
+
+                {confirmSkip ? (
+                  <div className={REC_V3.confirm} role="alertdialog" aria-label={tr("record.notSent")}>
+                    <p className={REC_V3.text}>{confirmSkip === "later" ? tr("record.confirm.later") : tr("record.confirm.skip")}</p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <button data-testid="record-skip-cancel" type="button" onClick={() => setConfirmSkip(null)} className={REC_V3.primary}>
+                        {tr("record.confirm.no")}
+                      </button>
+                      <button data-testid="record-skip-confirm" type="button" onClick={() => void skip(confirmSkip, true)} className={REC_V3.secondary}>
+                        {tr("record.confirm.yes")}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-2 gap-3">
+                    {/* «Пропустить» и «Вернуться позже» — тихие кнопки (текстом), второй план после записи; во время записи недоступны */}
+                    <button data-testid="record-skip" type="button" onClick={() => void skip("skip")} disabled={recording} className={REC_V3.quiet}>
+                      {tr("record.skip")}
+                    </button>
+                    <button data-testid="record-later" type="button" onClick={() => void skip("later")} disabled={recording} className={REC_V3.quiet}>
+                      {tr("record.later")}
+                    </button>
+                    {recording && <p className={`col-span-2 ${REC_V3.soft}`}>{tr("record.recordingNote")}</p>}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </main>
+      </div>
+    );
   }
 
   return (
