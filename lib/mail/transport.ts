@@ -2,7 +2,7 @@
 // Шаблоны, журнал и повторы — выше (deliver.ts); здесь только доставка одного письма: SMTP (smtp.ts) или HTTP API провайдера (http.ts).
 // Новый провайдер по HTTP API — один файл с функцией, которая возвращает Transport (см. docs/MAIL.md, «Как подключить провайдера»).
 
-/** Готовое к отправке письмо. Текст без HTML: коды и ссылки читаются в любом клиенте, сканеры почты нечего «тратить». */
+/** Готовое к отправке письмо. Текст есть всегда; HTML — только у писем v3 (флаг design_v3). Ссылок входа в письмах с кодом нет. */
 export interface Envelope {
   /** Адрес отправителя (MAIL_FROM), только ящик: «no-reply@домен». */
   fromAddress: string;
@@ -13,6 +13,8 @@ export interface Envelope {
   to: string;
   subject: string;
   text: string;
+  /** Дизайн v3: HTML-версия — вместе с текстом (multipart/alternative). HTTP-провайдер передаёт её своим параметром. */
+  html?: string;
   /** Message-ID без скобок: «<случайное>@домен отправителя». */
   messageId: string;
   date: Date;

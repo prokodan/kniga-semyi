@@ -8,7 +8,7 @@ import "server-only";
 import { authEnv } from "@/lib/auth/config";
 import { emailHmac } from "@/lib/auth/core";
 import { authStore, mailLogStore } from "@/lib/db/auth";
-import { appEnv } from "@/lib/hosting";
+import { appEnv, siteUrl } from "@/lib/hosting";
 import { platformStore } from "@/lib/db/staff";
 import { flag } from "@/lib/flags";
 import { jobsOn, enqueueJob } from "@/lib/jobs/client";
@@ -16,7 +16,8 @@ import { randomUUID } from "node:crypto";
 import { TransportMailer, type DeliverDeps } from "./deliver";
 import { MAIL_JOB, MAIL_JOB_ATTEMPTS } from "./retry";
 import { sealMail } from "./retry";
-import { DevMailer, LogMailer, type Mailer, type MailTemplate } from "./port";
+import { mailLang, renderV3 } from "./v3/content";
+import { DevMailer, LogMailer, type Mailer, type MailParams, type MailTemplate, type Rendered } from "./port";
 import { parseSmtpUrl, SmtpTransport, type SmtpConfig } from "./smtp";
 import { addressDomain, parseSender, safeAddress, type Transport } from "./transport";
 
@@ -107,14 +108,32 @@ export function mailDriver(): MailDriver {
   return setup().driver === "console" ? "console" : "smtp";
 }
 
+/**
+ * Язык письма v3 — язык интерфейса запроса, из которого письмо уходит (getLocale: без i18n_v1 всегда ru).
+ * Вне запроса (фоновые задания) cookies нет — ru.
+ */
+async function requestMailLang(): Promise<"ru" | "en"> {
+  if (!flag("i18n_v1")) return "ru";
+  try {
+    const { getLocale } = await import("@/lib/i18n/server");
+    return mailLang(await getLocale());
+  } catch {
+    return "ru";
+  }
+}
+
+async function renderDesigned<T extends MailTemplate>(template: T, params: MailParams[T], lang?: Rendered["lang"]): Promise<Rendered> {
+  return renderV3(template, params, { origin: siteUrl() ?? null, lang: lang ?? (await requestMailLang()) });
+}
+
 /** Повтор письма из очереди: в jobs — шифртекст (lib/mail/retry.ts). false — jobs_v2 выключен, нет ключа или не встало. */
-async function retryLater(template: MailTemplate, to: string, params: unknown): Promise<boolean> {
+async function retryLater(template: MailTemplate, to: string, params: unknown, lang?: Rendered["lang"]): Promise<boolean> {
   const e = authEnv();
   if (!e.ok || !jobsOn()) return false;
   const r = await enqueueJob({
     kind: MAIL_JOB,
     key: `mail:${randomUUID()}`,
-    payload: { sealed: sealMail(e.keys.key, { template, to, params }) },
+    payload: { sealed: sealMail(e.keys.key, { template, to, params, ...(lang ? { lang } : {}) }) },
     maxAttempts: MAIL_JOB_ATTEMPTS,
     runAt: Date.now() + 2 * 60_000, // не сразу: тот же сервер, что только что отказал
   });
@@ -138,6 +157,7 @@ export function deliverDeps(choice?: string | null): DeliverDeps | null {
       ? { mark: (h, at) => accounts.setEmailBounced(h, at), clear: (h) => accounts.setEmailBounced(h, null), isBounced: (h) => accounts.emailBounced(h) }
       : undefined,
     retryLater,
+    ...(flag("design_v3") ? { render: renderDesigned } : {}),
   };
 }
 
