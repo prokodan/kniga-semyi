@@ -25,6 +25,9 @@ import { loadKkChapter } from "./kk";
 import { SpreadKk } from "./SpreadKk";
 import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
+import { BookShellV3 } from "@/components/book/v3/BookShellV3";
+import { BOOK_V3 } from "@/components/book/v3/classes";
+import { SpreadV3 } from "@/components/book/v3/SpreadV3";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Глава · Книга семьи", robots: { index: false, follow: false } };
@@ -80,6 +83,93 @@ export default async function ChapterPage({
   // #442: правка имени в /draft попала и в словарь — плашка «В словаре имён тоже поправили…»
   const namesNote = namesNoteFromQuery(sp.names);
   const sectionBack = { href: `/f/${encodeURIComponent(token)}/chapter/${block?.id ?? "other"}`, label: block ? `Глава «${block.ru}»` : "Другие рассказы" };
+
+  // Д3b (флаг design_v3): рассказ в виде v3 — шапка семьи, разворот на льне, Cormorant; те же действия, адреса и data-testid
+  // («← Глава», QR и страница голоса, «Отправить семье», «✎ Исправить имена и даты», «Словарь имён»). Без флага — как было.
+  if (flag("design_v3")) {
+    const ruPage = { block: block?.ru ?? null, title: story.title, quote: shownQuote(story.quote, story.text_ru), text: story.text_ru };
+    const second = kkSpread
+      ? kkSpread.page
+        ? { lang: "kk" as const, page: { block: null, ...kkSpread.page, quote: shownQuote(kkSpread.page.quote, kkSpread.page.text) } }
+        : null
+      : ko
+        ? { lang: "ko" as const, page: { block: block?.ko ?? null, title: story.title_ko, quote: shownQuote(story.quote_ko, story.text_ko), text: story.text_ko } }
+        : null;
+    return (
+      <BookShellV3>
+        <main className={BOOK_V3.mainWide}>
+          <ClientFamily id={shortFamilyId(family.id)} />
+          <nav className={BOOK_V3.topbar}>
+            <Link href={sectionBack.href} data-testid="back-to-section" className={BOOK_V3.back}>
+              ← {sectionBack.label}
+            </Link>
+            <p className={`hidden sm:block ${BOOK_V3.eyebrow}`}>
+              Книга семьи{ko ? <> · <span lang="ko">우리 이야기</span></> : null}
+            </p>
+          </nav>
+
+          <header className="flex items-center gap-5">
+            {photo ? (
+              // eslint-disable-next-line @next/next/no-img-element -- подписанная ссылка Storage на час
+              <img src={photo} alt={name} className="size-24 rounded-card-v3 border border-line object-cover md:size-32" />
+            ) : (
+              <div aria-hidden className="flex size-24 items-center justify-center rounded-card-v3 border border-line bg-linen font-display text-5xl font-bold text-seal md:size-32">
+                {name.slice(0, 1)}
+              </div>
+            )}
+            <div className="flex flex-col gap-1">
+              <p className={BOOK_V3.h2}>{name}</p>
+              {ko && storyteller?.name_ko && (
+                <p className={BOOK_V3.second} lang="ko">
+                  {storyteller.name_ko}
+                </p>
+              )}
+              {meta && <p className={BOOK_V3.hint}>{meta}</p>}
+            </div>
+          </header>
+
+          {namesNote ? <NamesNote text={namesNote} token={token} /> : null}
+
+          <AdditionBanner story={story} token={token} place="chapter" />
+
+          {ready ? (
+            <>
+              <SpreadV3 ru={ruPage} second={second} />
+
+              {extra.includes("kk") && kk?.page && <ExtraLang lang="kk" page={{ block: null, ...kk.page, quote: shownQuote(kk.page.quote, kk.page.text) }} />}
+              {extra.includes("ko") && story.text_ko && (
+                <ExtraLang lang="ko" page={{ block: null, title: story.title_ko, quote: shownQuote(story.quote_ko, story.text_ko), text: story.text_ko }} />
+              )}
+
+              <div className="grid gap-6 md:grid-cols-[1fr_minmax(0,22rem)] md:items-center">
+                <QrCode url={voice} fileName={`qr-${story.id.slice(0, 8)}.svg`} langs={langs} />
+                <ShareButton
+                  url={voice}
+                  title={story.title ?? family.name}
+                  text={`Послушайте, как ${name} рассказывает${story.title ? ` «${story.title}»` : ""}:`}
+                />
+              </div>
+
+              <Link href={`/draft/${story.id}?token=${encodeURIComponent(token)}`} className={BOOK_V3.secondaryAuto}>
+                ✎ Исправить имена и даты
+              </Link>
+              <Link href={`/f/${token}/names`} className={`-mt-4 ${BOOK_V3.link}`}>
+                Словарь имён: одно имя — сразу во всех главах →
+              </Link>
+            </>
+          ) : (
+            <StoryWaiting
+              storyId={story.id}
+              token={token}
+              langs={langs}
+              pollBackoff={flag("poll_backoff", { familyId: family.id, labs: family.labs ?? null })}
+              initial={{ status: story.status, done: false, message: statusMessage(story.status, langs), error: story.error, updatedAt: story.updated_at }}
+            />
+          )}
+        </main>
+      </BookShellV3>
+    );
+  }
 
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-8 px-4 py-6 md:px-8 md:py-10">
