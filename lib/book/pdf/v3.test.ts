@@ -18,6 +18,11 @@ import { COLOR_V3, TYPE_V3 } from "./theme-v3";
 import { v3RuKk, v3RuKo, V3_VOICE } from "./v3.fixture";
 
 const OUT = process.env.PDF_V3_OUT;
+/**
+ * Для агентов без доступа к артефактам CI (как снимки киоска в ветках z5/kiosk-*): в ветках z3/pdf-* job `ci` печатает страницы
+ * PNG (масштаб 1) в лог строками «PDFV3PAGE <книга> <стр.> <base64>».
+ */
+const LOG_PAGES = /^z3\/pdf/.test(process.env.GITHUB_HEAD_REF ?? "");
 const NOW = new Date("2026-11-28T00:00:00Z");
 /** Эталон демо-книги RU + KR из lib/book/pdf/rukr-golden.test.ts (код main) */
 const GOLDEN_DEMO = "fae84e03f9e99c3e944db5f53cac5dce99feade7575ff1956a3fa96e75ca8315";
@@ -45,7 +50,7 @@ interface PageInfo {
   chars: { c: string; font: string; size: number }[];
 }
 
-function readPages(pdf: Uint8Array, snap?: string): PageInfo[] {
+function readPages(pdf: Uint8Array, snap?: string, logName?: string): PageInfo[] {
   const doc = mupdf.Document.openDocument(pdf, "application/pdf");
   const out: PageInfo[] = [];
   if (snap) mkdirSync(snap, { recursive: true });
@@ -59,6 +64,10 @@ function readPages(pdf: Uint8Array, snap?: string): PageInfo[] {
       },
     });
     out.push({ text: squeeze(st.asText()), chars });
+    if (LOG_PAGES && logName) {
+      const png = page.toPixmap(mupdf.Matrix.scale(1, 1), mupdf.ColorSpace.DeviceRGB, false, true).asPNG();
+      console.info(`PDFV3PAGE ${logName} ${i + 1} ${Buffer.from(png).toString("base64")}`);
+    }
     if (snap) {
       const png = page.toPixmap(mupdf.Matrix.scale(1.6, 1.6), mupdf.ColorSpace.DeviceRGB, false, true).asPNG();
       writeFileSync(path.join(snap, `p${String(i + 1).padStart(2, "0")}.png`), png);
@@ -127,7 +136,7 @@ for (const [name, make, lang] of [
       const old = await render(make());
       const v3 = await render(make("v3"));
       expect(v3.missingKorean).toEqual([]);
-      const pages = readPages(v3.pdf, OUT ? path.join(OUT, name) : undefined);
+      const pages = readPages(v3.pdf, OUT ? path.join(OUT, name) : undefined, name);
       if (OUT) {
         writeFileSync(path.join(OUT, `${name}.pdf`), v3.pdf);
         writeFileSync(path.join(OUT, `${name}-old.pdf`), old.pdf);
