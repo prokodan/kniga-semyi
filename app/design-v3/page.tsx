@@ -53,9 +53,9 @@ const SECTION: Readonly<Record<"dark" | "paper" | "linen", string>> = {
   linen: "bg-linen text-walnut",
 };
 
-function Section({ bg, label, children }: { bg: keyof typeof SECTION; label: string; children: ReactNode }) {
+function Section({ id, bg, label, children }: { id: string; bg: keyof typeof SECTION; label: string; children: ReactNode }) {
   return (
-    <section aria-label={label} data-testid={`design-v3-${bg}`} className={SECTION[bg]}>
+    <section aria-label={label} data-testid={`design-v3-${id}`} className={SECTION[bg]}>
       <div className="mx-auto flex max-w-v3 flex-col gap-8 px-4 py-16 sm:px-8">{children}</div>
     </section>
   );
@@ -114,7 +114,7 @@ export default function DesignV3Page() {
     <div data-testid="design-v3">
       <SiteHeaderV3 nav={NAV} loginHref={login} />
       <main>
-        <Section bg="dark" label="Тёмный фон">
+        <Section id="dark" bg="dark" label="Тёмный фон">
           <SectionHeading
             level="h1"
             tone="dark"
@@ -129,7 +129,7 @@ export default function DesignV3Page() {
           <Samples tone="dark" />
         </Section>
 
-        <Section bg="paper" label="Светлый фон">
+        <Section id="paper" bg="paper" label="Светлый фон">
           <SectionHeading
             tone="light"
             eyebrow="Светлый фон · paper"
@@ -143,7 +143,7 @@ export default function DesignV3Page() {
           <Samples tone="light" />
         </Section>
 
-        <Section bg="linen" label="Лён">
+        <Section id="linen" bg="linen" label="Лён">
           <SectionHeading tone="light" eyebrow="Светлый раздел · linen" title="Цифры 0123456789 — прописные" />
           <div className="grid gap-4 sm:grid-cols-3">
             <Card>
@@ -167,7 +167,7 @@ export default function DesignV3Page() {
           </div>
         </Section>
 
-        <Section bg="paper" label="Шапка и подвал на светлом">
+        <Section id="chrome-light" bg="paper" label="Шапка и подвал на светлом">
           <Eyebrow>Шапка и подвал — светлый вариант</Eyebrow>
           <div className="overflow-hidden rounded-card-v3 border border-line">
             <SiteHeaderV3 nav={NAV} loginHref={login} tone="light" />

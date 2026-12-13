@@ -15,7 +15,7 @@ test("/design-v3: компоненты на тёмном и светлом, ме
   const res = await page.goto("/design-v3");
   expect(res?.status()).toBe(200);
   await expect(page.getByTestId("design-v3")).toBeVisible();
-  for (const s of ["dark", "paper", "linen"]) await expect(page.getByTestId(`design-v3-${s}`)).toBeVisible();
+  for (const s of ["dark", "paper", "linen", "chrome-light"]) await expect(page.getByTestId(`design-v3-${s}`)).toBeVisible();
 
   const start = page.getByTestId("v3-start").first();
   await expect(start).toHaveAttribute("href", "/start");
