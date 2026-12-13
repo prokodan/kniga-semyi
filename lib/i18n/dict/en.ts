@@ -8,5 +8,6 @@ import { record } from "./en/record";
 import { book } from "./en/book";
 import { plan } from "./en/plan";
 import { account } from "./en/account";
+import { v3 } from "./en/v3";
 
-export const en: Record<Key, string> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account };
+export const en: Record<Key, string> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3 };

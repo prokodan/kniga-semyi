@@ -286,6 +286,17 @@ const DEFS = {
     owner: "Данил",
     issue: 1185,
   },
+  design_v3: {
+    description:
+      "Дизайн v3 «Голос в доме» (Д1a, #1196, docs/design/v3/README.md): корневой layout ставит <html data-design=\"v3\"> — " +
+      "включаются токены v3 (орех, лён, медь), свои шрифты (Inter — текст, Cormorant Garamond — заголовки v3), favicon и " +
+      "manifest из public/brand, внутренняя страница-образец /design-v3. Экраны переводятся на v3 волнами Д2–Д4 — кнопки, " +
+      "маршруты и data-testid те же. Выключен — сайт, семья, киоск, письма и PDF как сейчас, /design-v3 — 404. Решается " +
+      "окружением (FLAGS_ON).",
+    owner: "Данил",
+    issue: 1196,
+    scope: "global",
+  },
 } as const satisfies Record<string, FlagInfo>;
 
 export type FlagName = keyof typeof DEFS;

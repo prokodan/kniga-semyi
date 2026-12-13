@@ -43,6 +43,79 @@
   --shadow-card: 0 1px 2px rgb(43 36 32 / 0.06), 0 8px 24px rgb(43 36 32 / 0.06);
 }
 
+/*
+ * ——— Д1a (#1196, флаг design_v3): дизайн v3 «Голос в доме» — docs/design/v3/README.md §1–2. Владелец — Z6. ———
+ * Цвета и шрифт заголовков v3 существуют только под атрибутом data-design="v3": его ставит корневой layout при флаге
+ * (app/_ui/RootHtml.tsx). Утилиты bg-copper, text-on-dark, font-display… ссылаются на переменные --v3-* (@theme inline),
+ * а их значения заданы ниже только в [data-design="v3"]. Без флага переменных нет — сайт выглядит как раньше.
+ * Старые токены выше не меняются. walnut = ink, linen = paper-deep по значению; paper, line, seal, gold, jade — прежние.
+ */
+@theme inline {
+  --color-walnut-deep: var(--v3-walnut-deep); /* фон тёмных разделов, шапка, киоск */
+  --color-walnut: var(--v3-walnut); /* текст на светлом, тёмные карточки */
+  --color-walnut-soft: var(--v3-walnut-soft); /* карточки на тёмном */
+  --color-line-dark: var(--v3-line-dark); /* границы на тёмном */
+  --color-linen: var(--v3-linen); /* светлые разделы */
+  --color-copper: var(--v3-copper); /* все основные кнопки */
+  --color-copper-light: var(--v3-copper-light); /* надзаголовки и акценты — только на тёмном */
+  --color-copper-pale: var(--v3-copper-pale); /* курсив заголовка — только на тёмном */
+  --color-on-copper: var(--v3-on-copper); /* текст основной кнопки (контраст 5,6:1) */
+  --color-on-dark: var(--v3-on-dark); /* основной текст на тёмном */
+  --color-on-dark-muted: var(--v3-on-dark-muted); /* мелкий текст на тёмном */
+  --font-display: var(--v3-font-display); /* заголовки v3 — Cormorant Garamond */
+}
+
+/* Размеры v3 — без цвета, сами по себе ничего не меняют (используются только компонентами components/ui/v3). */
+@theme {
+  --text-display-1: clamp(2.625rem, 6.4vw, 5.5rem); /* H1: 42 → 88 px */
+  --text-display-1--line-height: 0.98;
+  --text-display-1--letter-spacing: -0.01em;
+  --text-display-2: clamp(2.25rem, 4.6vw, 3.75rem); /* H2: 36 → 60 px */
+  --text-display-2--line-height: 1.02;
+  --text-eyebrow: 0.8125rem; /* надзаголовок 13 px */
+  --text-eyebrow--line-height: 1.4;
+  --text-eyebrow--letter-spacing: 0.16em;
+  --text-lead: 1.125rem; /* вводный абзац раздела 18 px */
+  --text-lead--line-height: 1.6;
+  --text-body-v3: 1.0625rem; /* текст на телефоне ≥ 17 px */
+  --text-body-v3--line-height: 1.6;
+  --radius-card-v3: 1.25rem; /* карточка v3 — 20 px */
+  --container-v3: 77.5rem; /* ширина макета — 1240 px */
+  --breakpoint-nav: 51.3125rem; /* шапка v3: разделы видны с 821 px, на ≤ 820 px — скрыты */
+}
+
+/* Обводка вторичной кнопки и чипа v3 — 1,5 px */
+@utility border-v3 {
+  border-width: 1.5px;
+}
+
+/* Свои шрифты v3 (OFL, google/fonts; подмножество: латиница + кириллица с казахскими буквами + знаки ₸ №).
+   Имена «… v3» — чтобы файлы не скачивались и не подменяли шрифт без флага: их зовут только переменные под data-design="v3". */
+@font-face {
+  font-family: "Cormorant v3";
+  src: url("/fonts/v3/CormorantGaramond-600-700.woff2") format("woff2");
+  font-weight: 600 700;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-017F, U+0300-0301, U+0400-04FF, U+2000-206F, U+20AC, U+20B8, U+20BD, U+2116, U+2122, U+2190-2199, U+2212, U+221E;
+}
+@font-face {
+  font-family: "Cormorant v3";
+  src: url("/fonts/v3/CormorantGaramond-Italic-500.woff2") format("woff2");
+  font-weight: 500;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0000-017F, U+0300-0301, U+0400-04FF, U+2000-206F, U+20AC, U+20B8, U+20BD, U+2116, U+2122, U+2190-2199, U+2212, U+221E;
+}
+@font-face {
+  font-family: "Inter v3";
+  src: url("/fonts/v3/Inter-400-600.woff2") format("woff2");
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+  unicode-range: U+0000-017F, U+0300-0301, U+0400-04FF, U+2000-206F, U+20AC, U+20B8, U+20BD, U+2116, U+2122, U+2190-2199, U+2212, U+221E;
+}
+
 :root {
   color-scheme: light;
 }
@@ -74,6 +147,27 @@ body {
 
 /* В слое base: классы Tailwind на элементе (utilities) сильнее этих правил. */
 @layer base {
+  /* Д1a (#1196): значения v3 — только под атрибутом (корневой layout при флаге design_v3). Атрибут на <html> включает v3
+     всей странице; на обёртке (div data-design="v3") — только её содержимому. */
+  [data-design="v3"] {
+    --v3-walnut-deep: #211b18;
+    --v3-walnut: #2b2420;
+    --v3-walnut-soft: #3a312b;
+    --v3-line-dark: #3d342e;
+    --v3-linen: #f2eadc;
+    --v3-copper: #9c5530;
+    --v3-copper-light: #d9a67e;
+    --v3-copper-pale: #e3b48c;
+    --v3-on-copper: #ffffff;
+    --v3-on-dark: #d8cbbb;
+    --v3-on-dark-muted: #a99a8c;
+    --v3-font-display: "Cormorant v3", "Noto Serif KR", Georgia, serif;
+    /* Интерфейс — Inter со своего сервера (прежний стек — запасной) */
+    --font-sans: "Inter v3", "Inter", "Noto Sans", "Noto Sans KR", system-ui, -apple-system, "Segoe UI", sans-serif;
+    /* Cormorant по умолчанию рисует старостильные цифры («01» как «oi») — в v3 везде прописные */
+    font-variant-numeric: lining-nums;
+  }
+
   /* Минимальный размер зоны нажатия — 48px (пожилые пользователи, планшет). #886: в слое base, а не вне слоёв — иначе правило
      сильнее любого класса Tailwind на <button> и min-h-* (lg = 56 px, киоск = 64 px) приходилось писать с «!». Классы с меньшей
      высотой на кнопках теперь работают — не писать min-h-* меньше 12 на кнопках (сторож — app/globals.test.ts). */
