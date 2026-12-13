@@ -5,7 +5,7 @@ export const PHRASES_EN: Readonly<Record<string, string>> = {
   "Стандарт": "Standard",
   "Полная": "Complete",
   "Подарочная": "Gift edition",
-  "PDF на русском и корейском, QR с голосом к каждой главе": "PDF in Russian and Korean, a QR code with the voice for every chapter",
+  "PDF на двух языках книги, QR с голосом к каждой главе": "PDF in the book’s two languages, a QR code with the voice for every chapter",
   "Вся жизнь по карте: детство, юность, семья, традиции": "A whole life, following the map: childhood, youth, family, traditions",
   "Самая полная книга: больше глав, рассказчиков и фото": "The fullest book: more chapters, storytellers and photos",
   "Настоящая книга в руки + цифровая версия": "A real book to hold + the digital version",

@@ -33,7 +33,7 @@ export const PRODUCT_TITLES: Record<ProductKind, { title: string; short: string;
 // Названия уровней — как на слайде питча.
 const LABELS: Record<ProductKind, { title: string; titleKo: string; note: string }[]> = {
   digital: [
-    { title: "Короткая", titleKo: "짧은 책", note: "PDF на русском и корейском, QR с голосом к каждой главе" },
+    { title: "Короткая", titleKo: "짧은 책", note: "PDF на двух языках книги, QR с голосом к каждой главе" },
     { title: "Стандарт", titleKo: "표준", note: "Вся жизнь по карте: детство, юность, семья, традиции" },
     { title: "Полная", titleKo: "완전판", note: "Самая полная книга: больше глав, рассказчиков и фото" },
   ],

@@ -1,20 +1,12 @@
 // Д2c (флаг design_v3): /centers по макету docs/design/v3/source/Centers.html. Тексты, зависящие от продукта, — copy.ts.
-// Все действия прежней страницы на месте (шапка, «Связаться с нами», документы в подвале).
+// Все действия прежней страницы на месте (общая шапка сайта, «Связаться с нами», разделы и документы в подвале).
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Accent, buttonCls, Card, SectionHeading, SiteFooterV3 } from "@/components/ui/v3";
+import { Accent, buttonCls, Card, SectionHeading, SiteFooterV3, SiteHeaderV3 } from "@/components/ui/v3";
 import { SUPPORT_EMAIL } from "@/lib/mail/layout";
 import { centerCopy, type CenterFacts } from "./copy";
-import { CentersHeader } from "./CentersHeader";
 import styles from "./centers.module.css";
 import { Shelf } from "./Shelf";
-
-const FOOTER = [
-  { href: "/pricing", label: "site.nav.pricing" },
-  { href: "/legal/offer", label: "site.footer.offer" },
-  { href: "/legal/refund", label: "site.footer.refund" },
-  { href: "/legal/privacy", label: "site.footer.privacy" },
-] as const;
 
 const WRAP = "mx-auto max-w-v3 px-4 py-16 sm:px-8 lg:py-28";
 
@@ -26,7 +18,7 @@ export function CentersV3({ facts, showLogin }: { facts: CenterFacts; showLogin:
   const copy = centerCopy(facts);
   return (
     <div data-testid="centers-v3" className="bg-walnut-deep text-paper">
-      <CentersHeader showLogin={showLogin} />
+      <SiteHeaderV3 loginHref={showLogin ? "/login" : null} current="/centers" extra={{ href: "#contact", label: "v3.centers.discuss" }} />
       <main className="overflow-hidden">
         <section className="relative mx-auto flex max-w-v3 flex-col gap-10 px-4 pt-8 pb-14 sm:px-8 lg:flex-row lg:items-center lg:gap-16 lg:pt-16 lg:pb-28">
           <div aria-hidden="true" className={`pointer-events-none absolute -top-10 -left-24 aspect-square w-3/5 rounded-full ${styles.glow}`} />
@@ -112,7 +104,7 @@ export function CentersV3({ facts, showLogin }: { facts: CenterFacts; showLogin:
           </div>
         </section>
       </main>
-      <SiteFooterV3 links={FOOTER} />
+      <SiteFooterV3 />
       <p className="mx-auto max-w-v3 px-4 pb-8 text-sm text-on-dark-muted sm:px-8">Документы пока в черновиках — ждут юриста.</p>
     </div>
   );

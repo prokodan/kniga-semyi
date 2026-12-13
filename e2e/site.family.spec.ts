@@ -2,6 +2,7 @@
 // Проверяем: нет горизонтальной прокрутки на телефоне, кнопки ≥ 48 px, «Создать книгу» → /start, «Войти» → /login (accounts_v1 включён),
 // нет корейской привязки в главном сообщении, цены читаются из каталога, юридические страницы помечены «ждёт юриста» и не индексируются.
 import { expect, test, type Page } from "@playwright/test";
+import { openSiteMenu } from "./support";
 
 async function noHScroll(page: Page) {
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -29,6 +30,7 @@ test("главная: что это, три шага, цены, вопросы; 
     await expect(page.getByRole("heading", { name: "Как это работает" })).toBeVisible();
   }
   await expect(page.getByRole("link", { name: "Создать книгу семьи" })).toHaveAttribute("href", "/start");
+  await openSiteMenu(page); // design_v3 на телефоне: «Создать книгу» и «Войти» — в меню
   await expect(page.getByRole("banner").getByRole("link", { name: "Создать книгу" })).toHaveAttribute("href", "/start");
   await expect(page.getByRole("link", { name: "Войти" })).toHaveAttribute("href", "/login");
   await expect(page.getByText(/корейск|우리/)).toHaveCount(0);
@@ -119,8 +121,9 @@ test("центры (design_v3): разделы, призыв, без цен це
   }
 });
 
-test("контакты: реквизиты — пометка «ждут»", async ({ page }) => {
+test("контакты: почта поддержки и реквизиты — пометка «ждут»", async ({ page }) => {
   await page.goto("/contacts");
+  await expect(page.getByRole("link", { name: "help@memoroots.com" })).toHaveAttribute("href", "mailto:help@memoroots.com");
   await expect(page.locator("[data-placeholder='operator']")).toContainText("ОПЕРАТОР");
   await noHScroll(page);
 });

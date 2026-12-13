@@ -10,7 +10,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Accent, ButtonLink, cardCls, Eyebrow, LangStatusChip, SectionHeading, SiteFooterV3, SiteHeaderV3, type NavItem } from "@/components/ui/v3";
+import { Accent, ButtonLink, cardCls, Eyebrow, LangStatusChip, SectionHeading, SiteFooterV3, SiteHeaderV3 } from "@/components/ui/v3";
 import { formatKzt } from "@/lib/payments/plans";
 import { getT } from "@/lib/i18n/server";
 import type { Key } from "@/lib/i18n/translate";
@@ -18,24 +18,6 @@ import { faqJsonLd } from "../Faq";
 import { faqItems } from "../Landing";
 import { HERO_QUOTES, HOW_SAMPLE, langRows, spokenNames } from "./home-v3";
 import s from "./HomeV3.module.css";
-
-// Шапка: разделы главной и прежние ссылки сайта. На ≤ 820 px разделы шапки скрыты — «Цены» и «Центрам» остаются в подвале.
-const NAV: readonly NavItem[] = [
-  { href: "#how", label: "v3home.nav.how" },
-  { href: "#languages", label: "v3home.nav.languages" },
-  { href: "/centers", label: "site.nav.centers" },
-  { href: "/pricing", label: "site.nav.pricing" },
-];
-
-// Подвал: те же ссылки, что у прежнего сайта (разделы + документы), — подписи прежние.
-const FOOTER: readonly NavItem[] = [
-  { href: "/pricing", label: "site.nav.pricing" },
-  { href: "/centers", label: "site.nav.centers" },
-  { href: "/contacts", label: "site.nav.contacts" },
-  { href: "/legal/offer", label: "site.footer.offer" },
-  { href: "/legal/refund", label: "site.footer.refund" },
-  { href: "/legal/privacy", label: "site.footer.privacy" },
-];
 
 const STEPS = [1, 2, 3] as const;
 const CULTURE = [1, 2, 3, 4] as const;
@@ -110,7 +92,7 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted }: 
   return (
     <div data-testid="home-v3" className="bg-walnut-deep text-paper">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: faqJsonLd(faq) }} />
-      <SiteHeaderV3 nav={NAV} loginHref={loginHref} homeLabel="brand" startLabel="site.create" startTestId={null} />
+      <SiteHeaderV3 loginHref={loginHref} />
 
       <main>
         {/* ── Первый экран ── */}
@@ -256,7 +238,7 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted }: 
         </section>
 
         {/* ── Языки и культуры: строки и статусы — только из реестра языков ── */}
-        <section id="languages" aria-labelledby="languages-title" className={`scroll-mt-4 bg-linen text-walnut ${SECTION_Y}`}>
+        <section id="langs" aria-labelledby="languages-title" className={`scroll-mt-4 bg-linen text-walnut ${SECTION_Y}`}>
           <div className={`${WRAP} flex flex-col gap-10`}>
             <SectionHeading
               id="languages-title"
@@ -386,7 +368,7 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted }: 
         </section>
       </main>
 
-      <SiteFooterV3 links={FOOTER} tone="dark" />
+      <SiteFooterV3 />
     </div>
   );
 }

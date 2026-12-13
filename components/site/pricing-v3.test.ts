@@ -33,6 +33,13 @@ describe("/pricing v3", () => {
     expect(html).toContain("pricing-discounts");
   });
 
+  it.each(["landing_v3,design_v3", "landing_v3,design_v3,payments_v2"])("подарок из каталога виден с пометкой «В подарок» (%s)", async (flags) => {
+    const html = await render(flags);
+    expect(html).toContain('data-offer="extra.little_story"');
+    expect(html).toContain("История для самых маленьких");
+    expect(html).toContain("В подарок");
+  });
+
   it("без payments_v2 — цены прежнего экрана оплаты, без обещаний зачёта и скидок", async () => {
     const html = await render("landing_v3,design_v3");
     expect(html).toContain(formatKzt(24_900));

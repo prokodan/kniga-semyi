@@ -42,7 +42,7 @@ export const PLAN_SKU = {
 export type PlanId = keyof typeof PLAN_SKU;
 
 export const SKUS: readonly Sku[] = [
-  { id: "book.digital.short", kind: "book", status: "sellable", title: "Короткая", titleKo: "짧은 책", note: "PDF на русском и корейском, QR с голосом к каждой главе" },
+  { id: "book.digital.short", kind: "book", status: "sellable", title: "Короткая", titleKo: "짧은 책", note: "PDF на двух языках книги, QR с голосом к каждой главе" },
   { id: "book.digital.standard", kind: "book", status: "sellable", title: "Стандарт", titleKo: "표준", note: "Вся жизнь по карте: детство, юность, семья, традиции" },
   { id: "book.digital.full", kind: "book", status: "sellable", title: "Полная", titleKo: "완전판", note: "Самая полная книга: больше глав, рассказчиков и фото" },
   { id: "book.print.standard", kind: "print", status: "sellable", title: "Стандарт", titleKo: "표준", note: "Настоящая книга в руки + цифровая версия" },

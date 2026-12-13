@@ -4,6 +4,7 @@
 // ничего не движется. Снимки — e2e-screens/site/home-v3-<проект>-<ширина>.jpg (артефакт CI).
 import { expect, test, type Page } from "@playwright/test";
 import { langRows } from "../components/site/v3/home-v3";
+import { openSiteMenu } from "./support";
 
 const WIDTHS = [390, 768, 1440] as const;
 
@@ -55,14 +56,14 @@ test("главная v3: разделы, «Языки и культуры» — 
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-design", "v3");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("передают дальше");
-  for (const id of ["how", "languages"]) await expect(page.locator(`section#${id}`)).toBeVisible();
+  for (const id of ["how", "langs"]) await expect(page.locator(`section#${id}`)).toBeVisible();
 
   // языки: строки и чипы — как в реестре (langRows читает lib/i18n/languages.ts)
   const rows = langRows();
-  const list = page.locator("section#languages [data-lang]");
+  const list = page.locator("section#langs [data-lang]");
   await expect(list).toHaveCount(rows.length);
   for (const row of rows) {
-    const chips = page.locator(`section#languages [data-lang="${row.code}"] [data-status]`);
+    const chips = page.locator(`section#langs [data-lang="${row.code}"] [data-status]`);
     await expect(chips).toHaveCount(row.chips.length);
     for (const [i, c] of row.chips.entries()) await expect(chips.nth(i)).toHaveAttribute("data-status", c.status);
   }
@@ -77,6 +78,7 @@ test("главная v3: разделы, «Языки и культуры» — 
   // прежние кнопки и ссылки на месте (полная сверка — e2e/ui-inventory)
   await expect(page.getByRole("link", { name: "Создать книгу семьи" })).toHaveAttribute("href", "/start");
   await expect(page.getByRole("link", { name: "Начать книгу" })).toHaveAttribute("href", "/start");
+  await openSiteMenu(page);
   await expect(page.getByRole("banner").getByRole("link", { name: "Создать книгу" })).toHaveAttribute("href", "/start");
   await expect(page.getByRole("link", { name: "Книга семьи", exact: true })).toHaveAttribute("href", "/");
 

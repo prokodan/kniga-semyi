@@ -17,7 +17,7 @@ test("/design-v3: компоненты на тёмном и светлом, ме
   await expect(page.getByTestId("design-v3")).toBeVisible();
   for (const s of ["dark", "paper", "linen", "chrome-light"]) await expect(page.getByTestId(`design-v3-${s}`)).toBeVisible();
 
-  const start = page.getByTestId("v3-start").first();
+  const start = page.getByTestId("v3-start").filter({ visible: true }).first();
   await expect(start).toHaveAttribute("href", "/start");
   // токены v3 действуют только под data-design="v3": медь #9c5530 и белый текст
   await expect(start).toHaveCSS("background-color", "rgb(156, 85, 48)");
@@ -44,6 +44,7 @@ test("/design-v3: компоненты на тёмном и светлом, ме
   // кнопки и ссылки-кнопки ≥ 48 px
   const heights = await page
     .locator('[data-testid="design-v3"] button, [data-testid="v3-start"]')
+    .filter({ visible: true })
     .evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().height)));
   expect(heights.length).toBeGreaterThan(5);
   for (const hgt of heights) expect(hgt).toBeGreaterThanOrEqual(48);

@@ -87,11 +87,11 @@ export async function PricingV3({ offers }: { offers: SiteOffers }) {
         </section>
       )}
 
-      {(offers.extras.length > 0 || discounts) && (
+      {(offers.extras.length > 0 || offers.gifts.length > 0 || discounts) && (
         <section aria-label={t("pricing.v3.extras")} className={SECTION}>
           <SectionHeading title={t("pricing.v3.extras")} />
           <ul className={GRID}>
-            {offers.extras.map((o) => (
+            {[...offers.extras, ...offers.gifts].map((o) => (
               <Card as="li" key={o.id} className={`flex flex-col gap-2 ${styles.rise}`} data-offer={o.id}>
                 <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <h3 className="font-display text-2xl font-bold">{say(o.title)}</h3>

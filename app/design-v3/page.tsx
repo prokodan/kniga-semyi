@@ -17,7 +17,6 @@ import {
   type CardTone,
   type LangPart,
   type LangStatus,
-  type NavItem,
   type Tone,
 } from "@/components/ui/v3";
 import { flag } from "@/lib/flags";
@@ -26,19 +25,6 @@ import { flag } from "@/lib/flags";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = { title: "Дизайн v3 · образец · Книга семьи", robots: { index: false, follow: false } };
-
-// Только существующие маршруты сайта (правило §0.3) — те же, что в шапке и подвале нынешнего сайта (components/site/SiteShell.tsx)
-const NAV: readonly NavItem[] = [
-  { href: "/pricing", label: "site.nav.pricing" },
-  { href: "/centers", label: "site.nav.centers" },
-  { href: "/contacts", label: "site.nav.contacts" },
-];
-const FOOTER: readonly NavItem[] = [
-  ...NAV,
-  { href: "/legal/offer", label: "site.footer.offer" },
-  { href: "/legal/refund", label: "site.footer.refund" },
-  { href: "/legal/privacy", label: "site.footer.privacy" },
-];
 
 // Образец чипов: все сочетания «что × статус». На экранах статусы — из реестра языков (#1197), не руками.
 const CHIPS: readonly [LangPart, LangStatus][] = [
@@ -112,7 +98,7 @@ export default function DesignV3Page() {
   const login = loginOn() ? "/login" : null;
   return (
     <div data-testid="design-v3">
-      <SiteHeaderV3 nav={NAV} loginHref={login} />
+      <SiteHeaderV3 loginHref={login} startTestId="v3-start" />
       <main>
         <Section id="dark" bg="dark" label="Тёмный фон">
           <SectionHeading
@@ -170,12 +156,12 @@ export default function DesignV3Page() {
         <Section id="chrome-light" bg="paper" label="Шапка и подвал на светлом">
           <Eyebrow>Шапка и подвал — светлый вариант</Eyebrow>
           <div className="overflow-hidden rounded-card-v3 border border-line">
-            <SiteHeaderV3 nav={NAV} loginHref={login} tone="light" />
-            <SiteFooterV3 links={FOOTER} tone="light" />
+            <SiteHeaderV3 loginHref={login} startTestId="v3-start" tone="light" />
+            <SiteFooterV3 tone="light" />
           </div>
         </Section>
       </main>
-      <SiteFooterV3 links={FOOTER} />
+      <SiteFooterV3 />
     </div>
   );
 }

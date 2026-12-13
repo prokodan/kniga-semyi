@@ -31,7 +31,8 @@ function recall(from: string): boolean {
   }
 }
 
-const link = `${inlineTap} text-seal underline underline-offset-4`;
+// Д3d (#1218): вид v3 — только под data-design="v3" (корневой layout при флаге design_v3): без флага эти классы не действуют.
+const link = `${inlineTap} text-seal underline underline-offset-4 in-data-[design=v3]:text-copper`;
 
 /** gender — пол рассказчика (флаг storyteller_gender): текст галочки по роду; не указан — «согласен (согласна)». */
 export function ConsentCheck({
@@ -65,14 +66,14 @@ export function ConsentCheck({
   }, [from, checked]);
   return (
     <div className="flex flex-col gap-4" data-testid="consent-check">
-      <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink">
+      <label className="flex min-h-12 cursor-pointer items-start gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink in-data-[design=v3]:rounded-card-v3 in-data-[design=v3]:text-walnut in-data-[design=v3]:has-[:checked]:border-copper">
         <input
           type="checkbox"
           name="consent"
           value="1"
           checked={checked}
           onChange={(e) => onChange(e.target.checked)}
-          className="mt-1 size-6 shrink-0 accent-seal"
+          className="mt-1 size-6 shrink-0 accent-seal in-data-[design=v3]:accent-copper"
         />
         <span>{consentCheckbox(gender)}</span>
       </label>
