@@ -603,7 +603,8 @@ export function RecordFlow(props: {
   if (props.v3) {
     return (
       <div className={REC_V3.page} data-testid="record-v3">
-        <SiteHeaderV3 variant="family" tone="dark" />
+        {/* без переключателя языка: экран рассказчика — без лишних действий во время записи (его не было и раньше) */}
+        <SiteHeaderV3 variant="family" tone="dark" locale={false} />
         <main className={REC_V3.main}>
           <div className={REC_V3.top}>
             <Link href={`/f/${token}`} className={REC_V3.back}>
