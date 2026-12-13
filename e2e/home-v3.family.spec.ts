@@ -11,9 +11,11 @@ const WIDTHS = [390, 768, 1440] as const;
 async function layout(page: Page) {
   return page.evaluate(() => {
     const over = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    // закрытое меню шапки не показано, но прямоугольники у его ссылок есть — открытое проверяет site-header.family.spec.ts
+    const inClosedMenu = (e: Element) => e.closest("[data-testid=site-menu]:not([open]) > :not(summary)") !== null;
     // что вылезает за край (кроме декоративного — aria-hidden)
     const wide = [...document.querySelectorAll<HTMLElement>("[data-testid=home-v3] *")]
-      .filter((e) => !e.closest("[aria-hidden=true]"))
+      .filter((e) => !e.closest("[aria-hidden=true]") && !inClosedMenu(e))
       .filter((e) => {
         const r = e.getBoundingClientRect();
         return r.width > 0 && (r.right > window.innerWidth + 1 || r.left < -1);
@@ -29,7 +31,7 @@ async function layout(page: Page) {
       .map(({ e, cs }) => `${cs.fontSize} «${(e.textContent ?? "").trim().slice(0, 30)}»`);
     // кнопки и ссылки-кнопки ≥ 48 px (ссылки в тексте ответов не в счёт)
     const low = [...document.querySelectorAll<HTMLElement>("[data-testid=home-v3] a, [data-testid=home-v3] summary, [data-testid=home-v3] select")]
-      .filter((e) => e.getBoundingClientRect().height > 0)
+      .filter((e) => e.getBoundingClientRect().height > 0 && !inClosedMenu(e))
       .filter((e) => e.getBoundingClientRect().height < 47.5)
       .map((e) => `${Math.round(e.getBoundingClientRect().height)} «${(e.textContent ?? "").trim().slice(0, 30)}»`);
     return { over, wide, small, low };
