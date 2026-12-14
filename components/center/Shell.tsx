@@ -6,7 +6,7 @@ import { centerHref } from "./ui";
 import { CV3 } from "./v3";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
-import { flag } from "@/lib/flags";
+import { designV3 } from "@/lib/flags/preview";
 
 /**
  * #876: на планшете (от 768 px) кнопки, вкладки и ссылки-кнопки кабинета — не ниже 64 px, как в киоске; на телефоне
@@ -26,7 +26,7 @@ const TABS: { tab: Tab; href: string; label: string }[] = [
 // Каркас кабинета АКНЦ: заголовок, вкладки, фильтр демо-семей (сохраняется между вкладками).
 // Д4a (флаг design_v3): вид v3 — тёмная полоса с memoroots, светлая страница, заголовок Cormorant, вкладки-«таблетки».
 // Те же вкладки, ссылки, «Выйти», фильтр демо и их порядок; флаг каркас читает сам — его ставят все страницы кабинета.
-export function CenterShell({
+export async function CenterShell({
   title,
   tab,
   hideDemo = false,
@@ -41,7 +41,7 @@ export function CenterShell({
   demoToggle?: boolean;
   children: ReactNode;
 }) {
-  if (flag("design_v3")) {
+  if (await designV3()) {
     return (
       <div className={CV3.page} data-center-v3>
         <div className={CV3.band}>

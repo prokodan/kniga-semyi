@@ -5,7 +5,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SectionPage, type SectionFast } from "@/components/book/SectionPage";
-import { designV3For, flag } from "@/lib/flags";
+import { flag } from "@/lib/flags";
 import { loadFastView } from "@/lib/book/assemble/refresh";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { canWriteHere } from "@/lib/authz/server";
@@ -27,6 +27,7 @@ import type { ChapterText } from "@/lib/book/chapters";
 import { piecesBody } from "@/lib/book/layout";
 import { meaningIn } from "@/lib/book/level/words";
 import type { Family } from "@/lib/types";
+import { designV3For } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Глава · Книга семьи", robots: { index: false, follow: false } };
@@ -53,7 +54,7 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
     };
   }
   // Д3b (флаг design_v3): глава в виде v3 — шапка семьи, языки сверху, Cormorant, «Слова нашей семьи», плеер голоса внизу
-  if (designV3For(fv.family)) {
+  if (await designV3For(fv.family)) {
     const words = section.chapter ? await sectionWords(fv.family, section.chapter.texts) : [];
     return (
       <BookShellV3>

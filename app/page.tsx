@@ -9,10 +9,10 @@ import { SiteShell } from "@/components/site/SiteShell";
 import { homeBookFromKzt } from "@/components/site/v3/home-price";
 import { HomeV3 } from "@/components/site/v3/HomeV3";
 import { filesEncActive } from "@/lib/db/storage/files-enc";
-import { flag } from "@/lib/flags";
 import { AKNC_START_LINK } from "@/lib/interview/start-choices";
 import { OG_LOCALE } from "@/lib/i18n/meta";
 import { getT } from "@/lib/i18n/server";
+import { designV3 } from "@/lib/flags/preview";
 
 // Главная: вход в «Старт семьи» (I1). Решение Данила 01.12: бренд нейтральный — «우리 이야기» и корейский только
 // при входе от АКНЦ (`/?pack=koryo` → дальше `/start?pack=koryo`); общая ссылка — без корейской привязки.
@@ -40,7 +40,7 @@ export default async function Home({ searchParams }: { searchParams: Q }) {
   const q = await searchParams;
   const aknc = isAknc(q);
   const { t } = await getT();
-  if (!aknc && siteOn() && flag("design_v3")) {
+  if (!aknc && siteOn() && (await designV3())) {
     return (
       <HomeV3
         demoListen={demoListenPath()}

@@ -10,6 +10,7 @@ import { SiteShell } from "@/components/site/SiteShell";
 import { orgDiscountPct } from "@/lib/community/server";
 import { flag } from "@/lib/flags";
 import { paymentsV2 } from "@/lib/payments/server";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 
@@ -19,9 +20,9 @@ export const metadata: Metadata = pageMeta({
   path: "/centers",
 });
 
-export default function CentersPage() {
+export default async function CentersPage() {
   requireSite();
-  if (!flag("design_v3")) {
+  if (!(await designV3())) {
     return (
       <SiteShell showLogin={loginOn()}>
         <CentersClassic />

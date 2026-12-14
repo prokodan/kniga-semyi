@@ -11,7 +11,7 @@ import { groupListCls } from "@/components/ui/GroupList";
 import { cardCls as cardV3 } from "@/components/ui/v3/Card";
 import { KioskBrandV3 } from "@/components/kiosk/BrandV3";
 import { DOT, KV3, type Tone } from "@/components/kiosk/v3";
-import { flag } from "@/lib/flags";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 
@@ -62,7 +62,7 @@ export default async function KioskQueuePage() {
   const today = new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long", weekday: "long", timeZone: "Asia/Almaty" });
 
   // Д4a (флаг design_v3): тёмный экран v3 — те же вкладки, кнопки и порядок, строки очереди карточками на орехе
-  if (flag("design_v3")) {
+  if (await designV3()) {
     return (
       <main className={KV3.main}>
         <QueueAutoRefresh />

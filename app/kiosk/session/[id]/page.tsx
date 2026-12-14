@@ -8,8 +8,8 @@ import { blockProgress } from "@/lib/db/access";
 import { qrSvg } from "@/lib/book/qr";
 import { env } from "@/lib/env";
 import { recordingAllowed } from "@/lib/consent";
-import { flag } from "@/lib/flags";
 import { KV3 } from "@/components/kiosk/v3";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +29,7 @@ export default async function KioskSessionPage({ params }: { params: Promise<{ i
   const store = getKioskStore();
   const view = await store.getElder(id);
   if (!view || !view.storyteller) {
-    if (flag("design_v3")) {
+    if (await designV3()) {
       return (
         <main className="mx-auto flex min-h-dvh max-w-3xl flex-col items-center justify-center gap-6 px-8 text-center">
           <p className={KV3.h1Sm}>Карточка не найдена</p>
@@ -68,7 +68,7 @@ export default async function KioskSessionPage({ params }: { params: Promise<{ i
       answeredQuestionIds={[...new Set(mine.map((s) => s.question_id).filter((q): q is string => Boolean(q)))]}
       familyUrl={familyUrl}
       familyQrSvg={svg}
-      v3={flag("design_v3")}
+      v3={await designV3()}
     />
   );
 }

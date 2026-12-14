@@ -6,6 +6,7 @@ import { communityOn } from "@/lib/community/server";
 import type { FeedbackPage } from "@/lib/community/store";
 import { flag } from "@/lib/flags";
 import { ReportProblemForm } from "./ReportProblemForm";
+import { designV3 } from "@/lib/flags/preview";
 
 export function ReportProblem({ page, token, familyId, inline = false }: { page: FeedbackPage; token?: string; familyId?: string; inline?: boolean }) {
   if (!communityOn()) return null;
@@ -18,11 +19,11 @@ export function ReportProblem({ page, token, familyId, inline = false }: { page:
   );
 }
 
-export function TestBanner({ familyId, labs }: { familyId: string; labs?: string[] | undefined }) {
+export async function TestBanner({ familyId, labs }: { familyId: string; labs?: string[] | undefined }) {
   if (!flag("test_banner", { familyId, labs: labs ?? [] })) return null;
   const feedback = communityOn();
   // Д5b (#1218, флаг design_v3): на хабе v3 — карточка v3 на льне, поля вровень с книгой; текст и data-testid те же
-  const v3 = flag("design_v3");
+  const v3 = await designV3();
   return (
     <div className={v3 ? "mx-auto w-full max-w-xl px-5 pt-6 sm:px-8" : "mx-auto w-full max-w-xl px-5 pt-4"}>
       <p

@@ -13,8 +13,8 @@ import { ReportProblem, TestBanner } from "@/components/feedback/ReportProblem";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { BookHubPage } from "./BookHubPage";
 import { BookShellV3 } from "@/components/book/v3/BookShellV3";
-import { designV3For } from "@/lib/flags";
 import { toFamilyRegion } from "@/lib/regions/redirect";
+import { designV3For } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -46,7 +46,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
   // S1б (флаг accounts_v1): «Сохраните книгу в аккаунт» / «У книги появился владелец»; без флага — null
   // Л3 (#1185): баннер «Тестовый запуск» (флаг test_banner) и «Сообщить о проблеме» внизу (флаг accounts_v1); выключены — null
   // Д3b (флаг design_v3): каркас v3 (шапка семьи) и вид хаба v3; баннеры, «Сообщить о проблеме» и все действия — те же
-  const v3 = designV3For(view.family);
+  const v3 = await designV3For(view.family);
   const page = (
     <>
       <TestBanner familyId={view.family.id} labs={view.family.labs} />

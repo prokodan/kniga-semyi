@@ -3,9 +3,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { accountsOn, requireAccount } from "@/lib/auth/server";
 import { acceptInviteAction } from "./actions";
-import { flag } from "@/lib/flags";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Приглашение · Книга семьи", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -37,7 +37,7 @@ export default async function InvitePage({ searchParams }: { searchParams: Promi
   if (!accountsOn()) notFound();
   const me = await requireAccount("/account/invite");
   const [masked, sp] = await Promise.all([me.service.maskedEmail(me.accountId), searchParams]);
-  const v3 = flag("design_v3");
+  const v3 = await designV3();
   const c = v3 ? V3 : LEGACY;
   const lead = `Введите код из письма-приглашения. Он подходит только к почте, на которую пришёл${masked ? ` — сейчас вы вошли как ${masked}` : ""}.`;
   const body = (

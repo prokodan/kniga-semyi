@@ -7,7 +7,7 @@ import { storytellerPhotoPath } from "@/lib/book/photo";
 import { listenUrl } from "@/lib/book/qr";
 import { familyBookLangsById } from "@/lib/pipeline/book-langs";
 import { statusMessage } from "@/lib/pipeline/engine";
-import { designV3For, flag } from "@/lib/flags";
+import { flag } from "@/lib/flags";
 import { pullQuote } from "@/lib/book/layout";
 import { AdditionBanner } from "@/components/chapter/AdditionBanner";
 import { QrCode } from "@/components/chapter/QrCode";
@@ -28,6 +28,7 @@ import { ClientFamily } from "@/app/_ui/ClientFamily";
 import { BookShellV3 } from "@/components/book/v3/BookShellV3";
 import { BOOK_V3 } from "@/components/book/v3/classes";
 import { SpreadV3 } from "@/components/book/v3/SpreadV3";
+import { designV3For } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Глава · Книга семьи", robots: { index: false, follow: false } };
@@ -86,7 +87,7 @@ export default async function ChapterPage({
 
   // Д3b (флаг design_v3): рассказ в виде v3 — шапка семьи, разворот на льне, Cormorant; те же действия, адреса и data-testid
   // («← Глава», QR и страница голоса, «Отправить семье», «✎ Исправить имена и даты», «Словарь имён»). Без флага — как было.
-  if (designV3For(family)) {
+  if (await designV3For(family)) {
     const ruPage = { block: block?.ru ?? null, title: story.title, quote: shownQuote(story.quote, story.text_ru), text: story.text_ru };
     const second = kkSpread
       ? kkSpread.page

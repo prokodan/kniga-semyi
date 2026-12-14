@@ -10,7 +10,7 @@ import { viewsTotals } from "@/lib/book/view/summary";
 import { InviteCard } from "@/components/center/InviteCard";
 import { orgInviteSummary } from "@/lib/community/server";
 import { CV3 } from "@/components/center/v3";
-import { flag } from "@/lib/flags";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Кабинет АКНЦ · Книга семьи", robots: { index: false, follow: false } };
@@ -19,7 +19,7 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 
 // Д4a (флаг design_v3): вид v3 (каркас — CenterShell, карточки и кнопки — v3); данные и действия те же.
 export default async function CenterPage({ searchParams }: { searchParams: Search }) {
-  const v3 = flag("design_v3");
+  const v3 = await designV3();
   if (!isCenterConfigured()) {
     return (
       <CenterShell title="Кабинет центра" signedIn={false}>

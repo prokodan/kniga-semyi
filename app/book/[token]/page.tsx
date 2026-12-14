@@ -24,7 +24,7 @@ import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
 import { BookShellV3 } from "@/components/book/v3/BookShellV3";
 import { BOOK_V3 } from "@/components/book/v3/classes";
-import { designV3For } from "@/lib/flags";
+import { designV3For } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга · Книга семьи", robots: { index: false, follow: false } };
@@ -90,7 +90,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   const lastName = book.has_pdf ? await lastSpellingAt({ familyId: family.id, labs: family.labs }) : null;
   const namesChanged = Boolean(lastName && (!book.built_at || Date.parse(lastName) > Date.parse(book.built_at)));
   const added = addedNote(book.added_since_build, book.added_stories_since_build);
-  const v3 = designV3For(family);
+  const v3 = await designV3For(family);
   const c = v3 ? V3 : LEGACY;
 
   const page = (

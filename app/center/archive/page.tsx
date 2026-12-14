@@ -15,7 +15,7 @@ import { sectionCounts, sectionCountsText } from "@/lib/book/view/summary";
 import type { BookView } from "@/lib/book/view/types";
 import { buttonCls } from "@/components/ui/Button";
 import { CV3 } from "@/components/center/v3";
-import { flag } from "@/lib/flags";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Архив АКНЦ · кабинет", robots: { index: false, follow: false } };
@@ -131,7 +131,7 @@ function FamilyArchive({ f, v2, v3 = false }: { f: ArchiveFamily; v2?: BookView;
 export default async function CenterArchivePage({ searchParams }: { searchParams: Search }) {
   await requireCenter("org_archive");
   // Д4a (флаг design_v3): вид v3 — карточки v3, имена Cormorant; данные, ссылки и порядок те же
-  const v3 = flag("design_v3");
+  const v3 = await designV3();
   const hideDemo = (await searchParams).demo === "hide";
 
   let list: ArchiveFamily[] | null = null;

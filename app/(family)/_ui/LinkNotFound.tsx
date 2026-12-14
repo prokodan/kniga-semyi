@@ -3,7 +3,7 @@ import { BookDeleting } from "@/app/account/_ui/BookDeleting";
 import { buttonCls } from "@/components/ui/v3/Button";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { familyDeletionByToken, familyLinkRevoked } from "@/lib/db/access";
-import { flag } from "@/lib/flags";
+import { designV3 } from "@/lib/flags/preview";
 
 // Неверная или устаревшая ссылка семьи — тёплая страница вместо 500.
 // А1б: ссылку перевыпустили (старая отозвана) — говорим «ссылка устарела» и как получить новую, без «создать книгу».
@@ -14,7 +14,7 @@ export async function LinkNotFound({ token }: { token?: string } = {}) {
   if (token && (await familyLinkRevoked(token))) return <LinkRevoked />;
   const deleting = token ? await familyDeletionByToken(token).catch(() => null) : null;
   if (deleting) return <BookDeleting familyId={deleting.familyId} scheduledAt={deleting.scheduledAt} />;
-  if (flag("design_v3"))
+  if (await designV3())
     return (
       <FamilyScreen
         width="narrow"
@@ -43,8 +43,8 @@ export async function LinkNotFound({ token }: { token?: string } = {}) {
 }
 
 /** Старая ссылка после «Перевыпустить ссылку»: книга цела, у семьи уже новая ссылка. */
-export function LinkRevoked() {
-  if (flag("design_v3"))
+export async function LinkRevoked() {
+  if (await designV3())
     return (
       <div data-link="revoked">
         <FamilyScreen

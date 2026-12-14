@@ -6,7 +6,12 @@ import type { VercelEnv } from "@/lib/env";
 export interface FlagCtx {
   familyId?: string | null;
   labs?: readonly string[] | null;
+  /** Д6c: предпросмотр из подписанной cookie сотрудника (lib/flags/preview.ts). Учитываются только PREVIEW_FLAGS. */
+  preview?: readonly string[] | null;
 }
+
+/** Д6c: что можно включить себе предпросмотром до включения всем. Остальное из cookie игнорируется. */
+export const PREVIEW_FLAGS: readonly FlagName[] = ["design_v3"];
 
 /** Что включено окружением (без семьи). `all` — `FLAGS_ON=*` или «по умолчанию все». */
 export interface EnvFlags {
@@ -62,11 +67,13 @@ export function isLabOff(labs: readonly string[] | null | undefined, name: FlagN
 }
 
 /**
- * Включён ли флаг: всем (`everyone`) → выключен семье (`"!имя"` в labs) → `v2plus` (включён всем по умолчанию, в любом
+ * Включён ли флаг: всем (`everyone`) → предпросмотр сотрудника (`ctx.preview`) → выключен семье (`"!имя"` в labs) → `v2plus` (включён всем по умолчанию, в любом
  * окружении) → окружение (`FLAGS_ON` / по умолчанию) → семья (`labs`).
  */
 export function isOn(name: FlagName, e: EnvFlags, ctx?: FlagCtx): boolean {
   if (FLAGS[name].everyone) return true;
+  // Д6c: предпросмотр только включает и только белый список; сильнее `"!имя"` семьи — это браузер самого сотрудника
+  if (PREVIEW_FLAGS.includes(name) && ctx?.preview?.includes(name)) return true;
   if (isLabOff(ctx?.labs, name)) return false;
   if (FLAGS[name].v2plus) return true;
   if (e.all || e.names.has(name)) return true;

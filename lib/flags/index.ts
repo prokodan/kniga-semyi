@@ -23,14 +23,6 @@ export function flag(name: FlagName, ctx?: FlagCtx): boolean {
   return isOn(name, currentEnvFlags(), ctx);
 }
 
-/**
- * design_v3 на экране семьи по ссылке: окружение или `families.labs`. Каркас такого экрана сам ставит data-design="v3"
- * (без флага в окружении на <html> его нет). Экраны без семьи, /listen и письма решает только окружение.
- */
-export function designV3For(family: { id: string; labs?: readonly string[] | null }): boolean {
-  return flag("design_v3", { familyId: family.id, labs: family.labs });
-}
-
 /** Все флаги для семьи — пропсом в клиентский компонент. */
 export function flagValues(ctx?: FlagCtx): Record<FlagName, boolean> {
   return valuesFor(currentEnvFlags(), ctx);

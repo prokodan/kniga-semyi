@@ -7,10 +7,10 @@
 // те же. Без флага разметка прежняя (классы LEGACY).
 import { getT } from "@/lib/i18n/server";
 import { buttonCls } from "@/components/ui/v3/Button";
-import { flag } from "@/lib/flags";
 import Link from "next/link";
 import { ownerNoticeVisible } from "@/lib/auth/roles";
 import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
+import { designV3 } from "@/lib/flags/preview";
 
 type BannerState = { kind: "claim" } | { kind: "notice"; masked: string | null } | null;
 
@@ -57,7 +57,7 @@ export async function OwnerBanner({ familyId, token }: { familyId: string; token
   const s = await bannerState(familyId);
   if (!s) return null;
   const { t } = await getT();
-  const c = flag("design_v3") ? V3 : LEGACY;
+  const c = await designV3() ? V3 : LEGACY;
   if (s.kind === "claim") {
     return (
       <div className={c.claimWrap} data-testid="owner-banner-claim">

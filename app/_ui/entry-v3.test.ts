@@ -70,6 +70,6 @@ describe("экраны входа берут каркас v3 только при
   it.each(SCREENS)("%s", (file) => {
     const src = readFileSync(join(ROOT, file), "utf8");
     expect(src).toContain("<EntryShellV3");
-    expect(src).toContain('flag("design_v3")');
+    expect(src).toContain("await designV3()");
   });
 });

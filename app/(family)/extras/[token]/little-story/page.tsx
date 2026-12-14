@@ -8,7 +8,7 @@ import { getTaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
-import { designV3For } from "@/lib/flags";
+import { designV3For } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · история для самых маленьких", robots: { index: false, follow: false } };
@@ -29,7 +29,7 @@ export default async function LittleStoryPage({ params }: { params: Promise<{ to
     "Наш подарок вашей семье за книгу, записанную целиком: настоящая история из книги простыми словами — 4 страницы с картинками, чтобы читать вслух малышам от 2–3 лет.";
 
   // #1227 (флаг design_v3): шапка и кнопки v3; книжка и действия — те же. Без флага — разметка ниже, как была
-  if (designV3For(view.family)) {
+  if (await designV3For(view.family)) {
     return (
       <FamilyScreen
         width="narrow"

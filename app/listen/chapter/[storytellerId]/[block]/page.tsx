@@ -10,10 +10,10 @@ import { LANG_UI, secondLang, uiLangs } from "@/lib/pipeline/langs";
 import { bookLangs } from "@/lib/book/texts";
 import { Quote } from "@/components/chapter/Quote";
 import { ChapterVoices } from "@/components/chapter/ChapterVoices";
-import { flag } from "@/lib/flags";
 import { ListenChapter } from "@/components/ui/v3/ListenChapter";
 import { ListenAlt, ListenFooter, ListenHeading, ListenPerson, ListenQuote, ListenQuotes, ListenScreen } from "@/components/ui/v3/ListenParts";
 import { LISTEN_THEME_COLOR, ListenPageStyle } from "../../../_v3/ListenPageStyle";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 
@@ -42,8 +42,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 }
 
 // Д3c (флаг design_v3): строка браузера iPhone — в цвет тёмной страницы
-export function generateViewport(): Viewport {
-  return flag("design_v3") ? { themeColor: LISTEN_THEME_COLOR } : {};
+export async function generateViewport(): Promise<Viewport> {
+  return (await designV3()) ? { themeColor: LISTEN_THEME_COLOR } : {};
 }
 
 export default async function ChapterListenPage({ params, searchParams }: Props) {
@@ -64,7 +64,7 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
   const ru = chapter?.texts.ru ?? null;
 
   // Д3c (флаг design_v3): тёмный экран; то же содержимое и порядок. Без флага — разметка ниже, как была
-  if (flag("design_v3")) {
+  if (await designV3()) {
     return (
       <ListenScreen tagline={ui?.tagline ?? null} lang={second}>
         <ListenPageStyle />

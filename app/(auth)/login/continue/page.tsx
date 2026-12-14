@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { accountsOn } from "@/lib/auth/server";
 import { getT } from "@/lib/i18n/server";
 import { ContinueLogin } from "./ContinueLogin";
-import { flag } from "@/lib/flags";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -18,7 +18,7 @@ export default async function ContinueLoginPage() {
   if (!accountsOn()) notFound();
   const { t } = await getT();
   // Д2d (флаг design_v3): вид v3 — тот же переход, каркас EntryShellV3
-  if (flag("design_v3")) {
+  if (await designV3()) {
     return (
       <EntryShellV3 eyebrow={t("brand")} title={t("login.title")}>
         <ContinueLogin />
