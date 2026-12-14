@@ -73,6 +73,16 @@ export function EmailCodeForm({
   const [devCode, setDevCode] = useState<string | null>(startAtCode ? initialDevCode : null);
   const [wait, setWait] = useState(startAtCode && initialEmail ? 60 : 0);
   const sent = useRef(false);
+  const emailField = useRef<HTMLInputElement>(null);
+  const codeField = useRef<HTMLInputElement>(null);
+
+  // Набранное до гидрации: React 19 оставляет текст в поле, но onChange не зовёт — без этого кнопка остаётся выключенной
+  useEffect(() => {
+    const typedEmail = emailField.current?.value;
+    if (typedEmail) setEmail(typedEmail);
+    const typedCode = codeField.current?.value;
+    if (typedCode) setCode(typedCode);
+  }, []);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -172,6 +182,7 @@ export function EmailCodeForm({
         <label className={k.label}>
           {t("code.email")}
           <input
+            ref={emailField}
             type="email"
             name="email"
             required
@@ -210,6 +221,7 @@ export function EmailCodeForm({
       <label className={k.label}>
         {t("code.label")}
         <input
+          ref={codeField}
           name="code"
           required
           inputMode="numeric"
