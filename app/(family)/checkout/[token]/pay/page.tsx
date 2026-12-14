@@ -7,7 +7,7 @@ import { paymentsV2, serverPayments } from "@/lib/payments/server";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { PayDemo } from "./PayDemo";
 import { toFamilyRegion } from "@/lib/regions/redirect";
-import { flag } from "@/lib/flags";
+import { designV3For } from "@/lib/flags";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 
@@ -36,7 +36,7 @@ export default async function DemoPayPage({
   const done = from === "record" ? `/checkout/${t}?from=record` : `/extras/${t}?paid=1`;
 
   // Д3c (флаг design_v3): тот же экран «провайдера» в виде v3
-  const v3 = flag("design_v3");
+  const v3 = designV3For(view.family);
   const body = (
     <>
       <section className={v3 ? SHOP_V3.card : cardCls("paper", "md", "flex flex-col gap-2")}>

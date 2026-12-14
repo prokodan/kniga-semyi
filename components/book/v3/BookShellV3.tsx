@@ -9,7 +9,7 @@ import { BOOK_V3 } from "./classes";
 
 export function BookShellV3({ children }: { children: ReactNode }) {
   return (
-    <div className={BOOK_V3.page} data-testid="book-v3">
+    <div className={BOOK_V3.page} data-testid="book-v3" data-design="v3">
       <SiteHeaderV3 variant="family" tone="dark" locale={false} />
       {children}
     </div>

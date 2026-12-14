@@ -14,7 +14,7 @@ import { flagFor } from "@/lib/source-flag";
 import { loadPriceBook, ownedBooks, paidBooksCount, paidBookView, paymentsV2, plansFrom, serverPayments, soonFrom } from "@/lib/payments/server";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { orgCodeForFamily } from "@/lib/community/server";
-import { flag } from "@/lib/flags";
+import { designV3For } from "@/lib/flags";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 
@@ -55,7 +55,7 @@ export default async function CheckoutPage({
     : legacyPaid && { title: planOfOrder(legacyPaid)?.fullTitle ?? "книга", amountKzt: legacyPaid.amount_kzt };
 
   // Д3c (флаг design_v3): тот же поток, те же блоки — в виде /pricing v3
-  const v3 = flag("design_v3");
+  const v3 = designV3For(view.family);
   const back = offer && !recordHref ? { href: `/checkout/${token}/plan`, label: "← Тариф и покупки" } : null;
 
   const body = (

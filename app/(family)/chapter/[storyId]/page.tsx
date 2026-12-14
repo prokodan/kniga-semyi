@@ -7,7 +7,7 @@ import { storytellerPhotoPath } from "@/lib/book/photo";
 import { listenUrl } from "@/lib/book/qr";
 import { familyBookLangsById } from "@/lib/pipeline/book-langs";
 import { statusMessage } from "@/lib/pipeline/engine";
-import { flag } from "@/lib/flags";
+import { designV3For, flag } from "@/lib/flags";
 import { pullQuote } from "@/lib/book/layout";
 import { AdditionBanner } from "@/components/chapter/AdditionBanner";
 import { QrCode } from "@/components/chapter/QrCode";
@@ -86,7 +86,7 @@ export default async function ChapterPage({
 
   // Д3b (флаг design_v3): рассказ в виде v3 — шапка семьи, разворот на льне, Cormorant; те же действия, адреса и data-testid
   // («← Глава», QR и страница голоса, «Отправить семье», «✎ Исправить имена и даты», «Словарь имён»). Без флага — как было.
-  if (flag("design_v3")) {
+  if (designV3For(family)) {
     const ruPage = { block: block?.ru ?? null, title: story.title, quote: shownQuote(story.quote, story.text_ru), text: story.text_ru };
     const second = kkSpread
       ? kkSpread.page

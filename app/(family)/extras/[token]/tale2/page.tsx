@@ -10,7 +10,7 @@ import { getTaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
-import { flag } from "@/lib/flags";
+import { designV3For } from "@/lib/flags";
 import { paymentsV2 } from "@/lib/payments/server";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +30,7 @@ export default async function Tale2Page({ params }: { params: Promise<{ token: s
   // D1: покупка — только в допах («Оформить в допах →»), «назад» — к «Сказкам и историям»
   const tale = await getTaleView(view.family.id, "tale2");
   const ko = uiHasKorean(familyBookLangs(view.family));
-  const v3 = flag("design_v3");
+  const v3 = designV3For(view.family);
   const kicker = tale.access?.open ? "Оформлено · детям от 4–5 лет" : "Отдельная покупка · детям от 4–5 лет";
   const lead =
     "Настоящая сказка для детей от 4–5 лет: свои герои-зверята и свой мир, а в сюжете угадывается путь рассказчика. 10 страниц с картинками на всю страницу, обложка и мораль. Сказка пишется после оформления.";
