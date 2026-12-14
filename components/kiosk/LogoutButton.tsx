@@ -2,14 +2,16 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { kGhost } from "./ui";
+import { KV3 } from "./v3";
 
-export function LogoutButton() {
+/** Д4a (флаг design_v3): v3 — та же кнопка, вид вторичной кнопки на тёмном. */
+export function LogoutButton({ v3 = false }: { v3?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
     <button data-testid="kiosk-logout"
       type="button"
-      className={kGhost}
+      className={v3 ? KV3.secondary : kGhost}
       disabled={busy}
       onClick={async () => {
         setBusy(true);

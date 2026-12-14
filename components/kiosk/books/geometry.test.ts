@@ -1,7 +1,7 @@
 // К2: размеры книг киоска — на пяти экранах проверки (iPad портрет/альбом, телефон портрет/альбом, ноутбук) книга
 // помещается, кнопки «‹» «›» ≥ 48 px и не заходят на книгу, полки архива — без горизонтальной прокрутки.
 import { describe, expect, it } from "vitest";
-import { browseShelf, CTRL, LABEL, PAGE_RATIO, readerLayout, showPageSize, showShelf } from "./geometry";
+import { browseShelf, CTRL, LABEL, PAGE_RATIO, readerLayout, showPageSize, showShelf, SIZES, SIZES_V3 } from "./geometry";
 import { flipFrom } from "./motion";
 
 const SCREENS = [
@@ -60,6 +60,40 @@ describe("полки", () => {
       expect(2 * pw + 2 * (CTRL + 12)).toBeLessThanOrEqual(w);
       expect(showShelf(w, h).perRow).toBeGreaterThanOrEqual(1);
     }
+  });
+});
+
+// Д4a (флаг design_v3): киоск v3 — кнопки 64 px; книга и кнопки всё так же помещаются и не накладываются
+describe("размеры v3 (кнопки ≥ 64 px)", () => {
+  it("прежние размеры по умолчанию не изменились", () => {
+    expect(SIZES).toEqual({ ctrl: CTRL, tap: 48, label: LABEL });
+    for (const [w, h] of SCREENS) {
+      expect(readerLayout(w, h, SIZES)).toEqual(readerLayout(w, h));
+      expect(showPageSize(w, h, SIZES)).toEqual(showPageSize(w, h));
+    }
+  });
+
+  it.each(SCREENS)("%i×%i: читалка и показ с кнопками 64 px", (w, h) => {
+    const s = SIZES_V3;
+    expect(Math.min(s.ctrl, s.tap)).toBeGreaterThanOrEqual(64);
+    const l = readerLayout(w, h, s);
+    const width = (l.single ? 1 : 2) * l.pw;
+    expect(l.bar).toBe(s.tap + 24);
+    expect(width).toBeLessThanOrEqual(w);
+    if (l.ctrl === "sides") {
+      expect(width + 2 * (s.ctrl + 12)).toBeLessThanOrEqual(w);
+      expect(l.bar + l.ph).toBeLessThanOrEqual(h);
+    } else {
+      expect(l.bar + l.ph + s.ctrl + 24 + s.label).toBeLessThanOrEqual(h);
+    }
+    const { pw } = showPageSize(w, h, s);
+    expect(2 * pw + 2 * (s.ctrl + 12)).toBeLessThanOrEqual(w);
+  });
+
+  it("iPad: раскладка та же, что с прежними кнопками", () => {
+    expect(readerLayout(1180, 820, SIZES_V3).ctrl).toBe("sides");
+    expect(readerLayout(820, 1180, SIZES_V3).ctrl).toBe("below");
+    expect(readerLayout(390, 844, SIZES_V3).single).toBe(true);
   });
 });
 

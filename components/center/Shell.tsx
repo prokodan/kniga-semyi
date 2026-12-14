@@ -1,9 +1,12 @@
+import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { LogoutButton } from "./LogoutButton";
 import { centerHref } from "./ui";
+import { CV3 } from "./v3";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
+import { flag } from "@/lib/flags";
 
 /**
  * #876: на планшете (от 768 px) кнопки, вкладки и ссылки-кнопки кабинета — не ниже 64 px, как в киоске; на телефоне
@@ -21,6 +24,8 @@ const TABS: { tab: Tab; href: string; label: string }[] = [
 ];
 
 // Каркас кабинета АКНЦ: заголовок, вкладки, фильтр демо-семей (сохраняется между вкладками).
+// Д4a (флаг design_v3): вид v3 — тёмная полоса с memoroots, светлая страница, заголовок Cormorant, вкладки-«таблетки».
+// Те же вкладки, ссылки, «Выйти», фильтр демо и их порядок; флаг каркас читает сам — его ставят все страницы кабинета.
 export function CenterShell({
   title,
   tab,
@@ -36,6 +41,49 @@ export function CenterShell({
   demoToggle?: boolean;
   children: ReactNode;
 }) {
+  if (flag("design_v3")) {
+    return (
+      <div className={CV3.page} data-center-v3>
+        <div className={CV3.band}>
+          <div className={CV3.bandInner}>
+            <Image src="/brand/memoroots-wordmark-light.svg" alt="memoroots" width={4809} height={924} unoptimized className="h-auto w-36" />
+            <span className="text-on-dark-muted">· Кабинет АКНЦ</span>
+          </div>
+        </div>
+        <main className={`${CV3.main} ${TABLET_TAP}`}>
+          <header className={CV3.header}>
+            <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
+              <p className={CV3.eyebrow}>
+                АКНЦ · <span lang="ko">알마티 고려인 센터</span>
+              </p>
+              <h1 className={CV3.h1}>{title}</h1>
+            </div>
+            {signedIn ? <LogoutButton v3 /> : null}
+          </header>
+          {signedIn && tab ? (
+            <nav className={CV3.tabs} aria-label="Разделы кабинета">
+              {TABS.map((t) => (
+                <Link
+                  key={t.tab}
+                  href={centerHref(t.href, hideDemo)}
+                  aria-current={t.tab === tab ? "page" : undefined}
+                  className={`${CV3.tab} ${t.tab === tab ? CV3.tabOn : CV3.tabOff}`}
+                >
+                  {t.label}
+                </Link>
+              ))}
+              {demoToggle ? (
+                <Link href={centerHref(TABS.find((t) => t.tab === tab)!.href, !hideDemo)} className={`${CV3.ghost} ml-auto`}>
+                  {hideDemo ? "☑ демо скрыты" : "☐ скрыть демо"}
+                </Link>
+              ) : null}
+            </nav>
+          ) : null}
+          {children}
+        </main>
+      </div>
+    );
+  }
   return (
     <main className={`mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6 ${TABLET_TAP}`}>
       <AppHeader eyebrow="АКНЦ · 알마티 고려인 센터" title={<h1 className="font-serif text-2xl">{title}</h1>} right={signedIn ? <LogoutButton /> : null} />

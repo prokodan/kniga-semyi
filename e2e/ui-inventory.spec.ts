@@ -7,6 +7,8 @@
 // Обновить эталон (только руками, причину — в PR): npm run ui:inventory:update
 //
 // Д3c: добавлены экраны после оплаты (checkout-done, extras-paid, checkout-paid).
+// Д4a: киоск дальше согласия (вопрос с записью, «Спасибо», новый старейшина, архив полками и списком, читалка, «▶ Показ»,
+// «Показ 2.0») и кабинет центра после входа (семьи, архив, волонтёры) — пробел Д1б. Списки — по data-testid (имена людей не пишем).
 // Приватность №1: в эталоне нет токенов, id, названий книг, имён и текстов — см. normalizeHref / collect.
 // Семья здесь своя и вымышленная: общую демо-семью меняют другие спеки, эталон от них зависеть не должен.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -149,7 +151,7 @@ async function enterDevCode(page: Page) {
 }
 
 test("опись действий: ни одна кнопка и ссылка не пропала", async ({ browser }) => {
-  test.setTimeout(6 * 60_000);
+  test.setTimeout(9 * 60_000);
   const actual: Inventory = {};
   const owner = await context(browser, 51);
   const guest = await context(browser, 52);
@@ -288,9 +290,49 @@ test("опись действий: ни одна кнопка и ссылка н
     await anon.waitForURL(/\/kiosk\/session\//);
     await expect(anon.getByTestId("kiosk-consent-next")).toBeVisible();
     await snapshot(actual, anon, "kiosk-consent");
+    // Д4a: дальше согласия — вопрос (запись не начинаем: кнопки те же) и «Спасибо»
+    await anon.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
+    await anon.getByTestId("kiosk-consent-next").click();
+    await expect(anon.getByTestId("record-start")).toBeVisible({ timeout: 30_000 });
+    await snapshot(actual, anon, "kiosk-record");
+    await anon.getByTestId("kiosk-finish").click();
+    await expect(anon.getByTestId("kiosk-next-elder")).toBeVisible();
+    await snapshot(actual, anon, "kiosk-finished");
+    // волонтёр «Опись» уже есть — форма в виде «выбрать из списка»
+    await anon.goto("/kiosk/new");
+    await expect(anon.getByRole("heading", { name: "Новый старейшина" })).toBeVisible();
+    await snapshot(actual, anon, "kiosk-new");
     await anon.goto("/kiosk/queue");
     await expect(anon.locator('a[href^="/kiosk/session/"]').first()).toBeVisible();
     await snapshot(actual, anon, "kiosk");
+  });
+
+  // Д4a: архив киоска (полки, список, читалка) и оба показа. Книги — демо фикстуры (setup), без имён в описи.
+  await test.step("киоск: архив, читалка, показы", async () => {
+    await anon.goto("/kiosk/archive");
+    await expect(anon.getByRole("heading", { name: "Архив", exact: true })).toBeVisible();
+    await expect(anon.locator("[data-archive2]")).toHaveAttribute("data-ready", "1");
+    await snapshot(actual, anon, "kiosk-archive");
+    for (const width of WIDTHS) {
+      await anon.setViewportSize({ width, height: 900 });
+      await anon.goto("/kiosk/archive?tempo=0.1");
+      await anon.getByTestId("kiosk-shelf-book").first().click();
+      await expect(anon.locator("[data-reader]")).toHaveAttribute("data-phase", "read", { timeout: 15_000 });
+      actual[`kiosk-archive-book@${width}`] = await stableCollect(anon);
+    }
+    await anon.goto("/kiosk/archive?classic=1");
+    await expect(anon.getByRole("heading", { name: "Архив", exact: true })).toBeVisible();
+    await snapshot(actual, anon, "kiosk-archive-list");
+    await anon.goto("/kiosk/archive/show");
+    await expect(anon.getByText(/^1 из \d+$/)).toBeVisible();
+    await snapshot(actual, anon, "kiosk-show");
+    // «Показ 2.0» листает сам: опись — когда книга раскрыта (кнопки «‹» «›» есть только при чтении)
+    for (const width of WIDTHS) {
+      await anon.setViewportSize({ width, height: 900 });
+      await anon.goto("/kiosk/archive/show2");
+      await expect(anon.locator("[data-show2]")).toHaveAttribute("data-phase", "read", { timeout: 60_000 });
+      actual[`kiosk-show2@${width}`] = await stableCollect(anon);
+    }
   });
 
   await test.step("кабинет центра: вход и главная", async () => {
@@ -299,6 +341,16 @@ test("опись действий: ни одна кнопка и ссылка н
     await snapshot(actual, anon, "center-pin");
     await centerLogin(anon);
     await snapshot(actual, anon, "center");
+    // Д4a: кабинет после входа (пробел Д1б)
+    for (const [screen, path] of [
+      ["center-families", "/center/families"],
+      ["center-families-archive", "/center/families?view=archive"],
+      ["center-archive", "/center/archive"],
+      ["center-volunteers", "/center/volunteers"],
+    ] as const) {
+      await anon.goto(path);
+      await snapshot(actual, anon, screen);
+    }
   });
 
   // Д3c: экраны после оплаты (пробел Д1б). Последним шагом — оплата меняет книгу, а экраны выше снимаются без неё.

@@ -4,6 +4,7 @@ import { Notice } from "@/components/admin/ui";
 import { CenterShell } from "@/components/center/Shell";
 import { VolunteersPanel } from "@/components/center/VolunteersPanel";
 import { loadCenter, requireCenter, type CenterData } from "@/app/api/center/_lib/http";
+import { flag } from "@/lib/flags";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Волонтёры · кабинет АКНЦ", robots: { index: false, follow: false } };
@@ -22,7 +23,7 @@ export default async function CenterVolunteersPage({ searchParams }: { searchPar
   return (
     <CenterShell title="Волонтёры киоска" tab="volunteers" hideDemo={hideDemo} demoToggle={false}>
       <p className="text-sm text-ink-soft">Отключённый волонтёр пропадает из выбора на планшете, его записи остаются.</p>
-      {data ? <VolunteersPanel volunteers={data.volunteers} /> : <Notice tone="err">Не удалось прочитать данные.</Notice>}
+      {data ? <VolunteersPanel volunteers={data.volunteers} v3={flag("design_v3")} /> : <Notice tone="err">Не удалось прочитать данные.</Notice>}
     </CenterShell>
   );
 }

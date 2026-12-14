@@ -17,5 +17,5 @@ export default async function KioskShowV2Page({ searchParams }: { searchParams: 
   const books = await loadShow2();
   // ?book= — только из отобранных сторожем; чужой id в страницу не попадает даже эхом
   const first = book && books.some((b) => b.id === book) ? book : null;
-  return <ShowV2 books={books} tempo={Number.isFinite(t) && t > 0 ? Math.min(1, Math.max(0.02, t)) : 1} first={first} exitHref="/kiosk/archive" />;
+  return <ShowV2 books={books} tempo={Number.isFinite(t) && t > 0 ? Math.min(1, Math.max(0.02, t)) : 1} first={first} exitHref="/kiosk/archive" v3={flag("design_v3")} />;
 }
