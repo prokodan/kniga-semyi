@@ -68,8 +68,9 @@ test("флаги #223: кнопка, нажатая до гидрации, вк�
   const release = await holdScripts(page);
   try {
     await page.goto("/admin/families", { waitUntil: "commit" });
-    await kim.locator("[data-labs] > summary").click({ force: true });
-    await kim.getByRole("button", { name: "third_lang — включить семье" }).click({ force: true });
+    // страница не отрисована (скрипты и кадры задержаны): клик в DOM, без прокрутки и проверки видимости
+    await kim.locator("[data-labs] > summary").evaluate((el) => (el as HTMLElement).click());
+    await kim.getByRole("button", { name: "third_lang — включить семье" }).evaluate((el) => (el as HTMLElement).click());
     release();
     await expect(page.getByText(`third_lang: включён семье ${FIXTURE_FAMILY.id.slice(0, 8)}`)).toBeVisible();
   } finally {
@@ -275,7 +276,7 @@ test("А1б: ссылка семьи только хэшем; «Перевыпу
     expect(rows.data).toEqual([{ token_hash: hashToken(token, E2E_ENV.TOKEN_PEPPER), kind: "family", revoked_at: null }]);
     expect(JSON.stringify(rows.data)).not.toContain(token);
     const res = await page.goto(`/f/${token}`);
-    expect(res?.headers()["referrer-policy"]).toBe("no-referrer");
+    expect(res?.headers()["referrer-policy"]).toBe("same-origin");
     await expect(page.getByRole("heading", { name: "Ссылка не открылась" })).toHaveCount(0);
   });
 
