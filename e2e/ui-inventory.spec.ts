@@ -145,14 +145,15 @@ async function stableCollect(page: Page, scope?: string): Promise<string[]> {
 }
 
 async function snapshot(inventory: Inventory, page: Page, screen: string, scope?: string) {
+  // Д5b: при UI_AUDIT — сначала снимок и замеры вёрстки на 390 / 768 / 1440 (e2e/ui-audit.ts; до описи: она раскрывает
+  // все <details>, и меню и вопросы попали бы на снимок открытыми); без него — ничего
+  await auditScreen(page, screen);
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     const actions = await stableCollect(page, scope);
     expect(actions.length, `${screen}@${width}: на экране нет ни одного действия — он не открылся?`).toBeGreaterThan(0);
     inventory[`${screen}@${width}`] = actions;
   }
-  // Д5b: при UI_AUDIT — ещё снимок и замеры вёрстки на 390 / 768 / 1440 (e2e/ui-audit.ts); без него — ничего
-  await auditScreen(page, screen);
 }
 
 /** Свой x-forwarded-for — лимит «кодов на IP в час» входа по почте общий у всех спеков. */

@@ -202,6 +202,9 @@ export async function auditScreen(page: Page, screen: string, prepare?: () => Pr
   if (!AUDIT) return;
   mkdirSync(DIR, { recursive: true });
   const before = page.viewportSize();
+  // появление блоков по прокрутке (animation-timeline: view()) на снимке во всю высоту оставило бы ниже первого экрана пустые
+  // места — снимаем без анимаций, как при «уменьшить движение» (§5: тогда содержимое просто видно)
+  await page.emulateMedia({ reducedMotion: "reduce" });
   for (const width of AUDIT_WIDTHS) {
     const height = width <= 430 ? 844 : width <= 800 ? 1024 : 900;
     await page.setViewportSize({ width, height });
@@ -218,6 +221,7 @@ export async function auditScreen(page: Page, screen: string, prepare?: () => Pr
     const jpg = await page.screenshot({ path: `${DIR}/${screen}-${width}.jpg`, type: "jpeg", quality: width > 800 ? 40 : 50, fullPage: true, ...(clip ? { clip } : {}) });
     if (LOG_JPG) console.log(`UIA-JPG ${screen}-${width} ${jpg.toString("base64")}`);
   }
+  await page.emulateMedia({ reducedMotion: null });
   if (before) await page.setViewportSize(before);
 }
 
