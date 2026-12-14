@@ -4,6 +4,7 @@ import { cardCls } from "@/components/ui/Card";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { diffDraft, DRAFT_LIMITS, DraftSchema, draftChanged, findSpan, quoteMatch, syncQuoteFromText, syncTextFromQuote, type DraftFields, type DraftSaveResult } from "./draft";
 
 // Форма правки главы: заголовок, цитата, текст RU. Сохранение — по кнопке и с подтверждением,
@@ -77,17 +78,21 @@ export function DraftEditor({
 
   const linked = linkQuote && Boolean(form.quote.trim()) && findSpan(form.text_ru, form.quote) !== null;
 
-  function set<K extends keyof DraftFields>(key: K) {
-    return (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      const v = e.target.value;
-      setForm((f) => {
-        if (linkQuote && key === "text_ru") return { ...f, text_ru: v, quote: syncQuoteFromText(f.text_ru, v, f.quote) };
-        if (linkQuote && key === "quote") return { ...f, quote: v, text_ru: syncTextFromQuote(f.quote, v, f.text_ru) };
-        return { ...f, [key]: v };
-      });
-      if (phase !== "saving") setPhase("edit");
-    };
+  function update(key: keyof DraftFields, v: string) {
+    setForm((f) => {
+      if (linkQuote && key === "text_ru") return { ...f, text_ru: v, quote: syncQuoteFromText(f.text_ru, v, f.quote) };
+      if (linkQuote && key === "quote") return { ...f, quote: v, text_ru: syncTextFromQuote(f.quote, v, f.text_ru) };
+      return { ...f, [key]: v };
+    });
+    if (phase !== "saving") setPhase("edit");
   }
+  function set<K extends keyof DraftFields>(key: K) {
+    return (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => update(key, e.target.value);
+  }
+  // #1243: заголовок, цитата и текст, исправленные до гидрации, — в состояние (кнопка «Сохранить» включается по «изменено»)
+  const early = useEarlyFields((name, value) => {
+    if (name === "title" || name === "quote" || name === "text_ru") update(name, value);
+  });
 
   async function save() {
     setPhase("saving");
@@ -119,6 +124,7 @@ export function DraftEditor({
 
   return (
     <form
+      ref={early}
       className="flex flex-col gap-5"
       onSubmit={(e) => {
         e.preventDefault();
@@ -127,12 +133,13 @@ export function DraftEditor({
     >
       <label className={label}>
         Заголовок главы
-        <input value={form.title} onChange={set("title")} maxLength={DRAFT_LIMITS.title} disabled={saving} className={field} autoComplete="off" />
+        <input name="title" value={form.title} onChange={set("title")} maxLength={DRAFT_LIMITS.title} disabled={saving} className={field} autoComplete="off" />
       </label>
 
       <label className={label}>
         Цитата — главная фраза рассказчика
         <textarea
+          name="quote"
           value={form.quote}
           onChange={set("quote")}
           maxLength={DRAFT_LIMITS.quote}
@@ -152,6 +159,7 @@ export function DraftEditor({
       <label className={label}>
         Текст главы
         <textarea
+          name="text_ru"
           value={form.text_ru}
           onChange={set("text_ru")}
           maxLength={DRAFT_LIMITS.text_ru}

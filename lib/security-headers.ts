@@ -2,7 +2,8 @@
 /**
  * А1б (ADR 0002 §6): токен семьи — в пути и в ?token= — не должен уходить в Referer на чужие сайты (шрифты, Telegram,
  * платёжные страницы). Везде — strict-origin-when-cross-origin (наружу только домен); на страницах с токеном и в киоске,
- * центре, админке, где ссылки с токеном показываются, — no-referrer (не отдаём даже свой путь).
+ * центре, админке, где ссылки с токеном показываются, — same-origin: наружу Referer не уходит вовсе, а своему сайту отдаётся
+ * Origin на POST. С no-referrer браузер шлёт `Origin: null`, и Next отбрасывает серверное действие, нажатое до гидрации (#1250).
  */
 export const TOKEN_ROUTES = [
   "/f/:path*",
@@ -34,7 +35,7 @@ export async function securityHeaders() {
   return [
     { source: "/:path*", headers: [{ key: "Referrer-Policy", value: "strict-origin-when-cross-origin" }] },
     // последнее совпадение с тем же заголовком побеждает (документация Next headers())
-    ...TOKEN_ROUTES.map((source) => ({ source, headers: [{ key: "Referrer-Policy", value: "no-referrer" }] })),
+    ...TOKEN_ROUTES.map((source) => ({ source, headers: [{ key: "Referrer-Policy", value: "same-origin" }] })),
     // #992: поисковик не должен держать в выдаче страницы с токеном, даже если ссылку кто-то выложил (robots.txt — лишь просьба
     // не ходить, а ссылка на закрытую страницу всё равно может попасть в выдачу; noindex — запрет показывать)
     ...NOINDEX_ROUTES.map((source) => ({ source, headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] })),

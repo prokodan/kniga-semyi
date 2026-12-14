@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { ContinueRecording } from "./ContinueRecording";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
@@ -101,6 +102,12 @@ export function CheckoutForm({
   const [community, setCommunity] = useState<{ ref: string; code: string } | null>(initialCommunity ? { ref: initialCommunity.ref, code: initialCommunity.code } : null);
   const [codeMsg, setCodeMsg] = useState<string | null>(initialCommunity ? `Код ${initialCommunity.title} подставлен: −${COMMUNITY_PCT} %` : null);
   const [codeBusy, setCodeBusy] = useState(false);
+  // #1243: код общины набран до гидрации — в состояние (кнопка «Применить» включается по нему); как и в onChange, прежний принятый код сбрасывается
+  const earlyCode = useEarlyFields((_, value) => {
+    setCode(value);
+    setCommunity(null);
+    setCodeMsg(null);
+  });
   const sending = useRef(false);
   // S1а: ключ идемпотентности заказа — один на открытие страницы (двойной тап и повтор запроса → тот же заказ)
   const idemKey = useRef<string | null>(null);
@@ -310,6 +317,7 @@ export function CheckoutForm({
           <div className="flex gap-2">
             <input
               id="community-code"
+              ref={earlyCode}
               type="text"
               autoComplete="off"
               value={code}

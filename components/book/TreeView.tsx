@@ -9,6 +9,7 @@
 import Link from "next/link";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PLACE_ROLES, type PlaceRole } from "@/lib/tree/edit";
@@ -1074,11 +1075,14 @@ function PersonSheet({
 function AddPerson({ nodes, busy, onSubmit }: { nodes: TreeNode[]; busy: boolean; onSubmit: (op: TreeOp) => Promise<boolean> }) {
   const empty = { name: "", nameKo: "", birthYear: "", deathYear: "", role: "" as PlaceRole | "", other: "" };
   const [form, setForm] = useState(empty);
+  // #1243: имя, годы, «кем приходится» и «для кого», выбранные до гидрации, — в состояние (кнопка «Добавить» включается по нему)
+  const early = useEarlyFields((name, value) => setForm((f) => (name in f ? { ...f, [name]: value } : f)));
   if (nodes.length === 0) return null;
   return (
     <section className="flex flex-col gap-3 border-t border-line pt-6">
       <h2 className="font-serif text-2xl">Добавить человека</h2>
       <form
+        ref={early}
         className="flex flex-col gap-3"
         onSubmit={async (e) => {
           e.preventDefault();
@@ -1087,9 +1091,9 @@ function AddPerson({ nodes, busy, onSubmit }: { nodes: TreeNode[]; busy: boolean
           if (ok) setForm(empty);
         }}
       >
-        <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={80} className={field} placeholder="Имя, например: Ли Мария" autoComplete="off" disabled={busy} aria-label="Имя" />
+        <input name="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={80} className={field} placeholder="Имя, например: Ли Мария" autoComplete="off" disabled={busy} aria-label="Имя" />
         <div className="grid grid-cols-2 gap-3">
-          <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as PlaceRole | "" })} className={field} disabled={busy} aria-label="Кем приходится">
+          <select name="role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as PlaceRole | "" })} className={field} disabled={busy} aria-label="Кем приходится">
             <option value="">кем приходится</option>
             {PLACE_ROLES.map((r) => (
               <option key={r.role} value={r.role}>
@@ -1097,7 +1101,7 @@ function AddPerson({ nodes, busy, onSubmit }: { nodes: TreeNode[]; busy: boolean
               </option>
             ))}
           </select>
-          <select value={form.other} onChange={(e) => setForm({ ...form, other: e.target.value })} className={field} disabled={busy} aria-label="Для кого">
+          <select name="other" value={form.other} onChange={(e) => setForm({ ...form, other: e.target.value })} className={field} disabled={busy} aria-label="Для кого">
             <option value="">для кого</option>
             {nodes.map((o) => (
               <option key={o.id} value={o.id}>
@@ -1107,8 +1111,8 @@ function AddPerson({ nodes, busy, onSubmit }: { nodes: TreeNode[]; busy: boolean
           </select>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <input value={form.birthYear} onChange={(e) => setForm({ ...form, birthYear: e.target.value })} inputMode="numeric" maxLength={4} className={field} placeholder="Год рождения" disabled={busy} aria-label="Год рождения" />
-          <input value={form.deathYear} onChange={(e) => setForm({ ...form, deathYear: e.target.value })} inputMode="numeric" maxLength={4} className={field} placeholder="Год смерти" disabled={busy} aria-label="Год смерти" />
+          <input name="birthYear" value={form.birthYear} onChange={(e) => setForm({ ...form, birthYear: e.target.value })} inputMode="numeric" maxLength={4} className={field} placeholder="Год рождения" disabled={busy} aria-label="Год рождения" />
+          <input name="deathYear" value={form.deathYear} onChange={(e) => setForm({ ...form, deathYear: e.target.value })} inputMode="numeric" maxLength={4} className={field} placeholder="Год смерти" disabled={busy} aria-label="Год смерти" />
         </div>
         <button type="submit" className={`${primary} self-start`} disabled={busy || !form.name.trim() || !form.role || !form.other}>
           {busy ? "Добавляем…" : "Добавить"}

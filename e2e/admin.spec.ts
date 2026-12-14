@@ -3,7 +3,7 @@
 import { expect, test } from "@playwright/test";
 import { FIXTURE_FAMILY, FIXTURE_KIOSK_FAMILY, FIXTURE_STORY_SEEDS, FIXTURE_STORYTELLER } from "@/fixtures/sample/family";
 import { createClient } from "@supabase/supabase-js";
-import { adminLogin, E2E_ENV, reloadUntil } from "./support";
+import { adminLogin, E2E_ENV, holdScripts, reloadUntil } from "./support";
 
 test("пульт питча: «Сбросить фикстуру»", async ({ page }) => {
   await adminLogin(page, "/admin");
@@ -58,6 +58,28 @@ test("флаги #223: third_lang в /api/health, список флагов и �
   await kim.getByRole("button", { name: "✓ third_lang — выключить семье" }).click();
   await expect(page.getByText(`third_lang: выключен семье ${FIXTURE_FAMILY.id.slice(0, 8)}`)).toBeVisible();
   await expect(kim).not.toContainText("labs:");
+});
+
+// #1250: нажатое до гидрации (медленный телефон, скрипты не загружены) серверное действие должно отработать нативным POST.
+// Раньше Referrer-Policy: no-referrer давал `Origin: null`, и Next отбрасывал действие — сообщения не было (редкий сбой теста выше).
+test("флаги #223: кнопка, нажатая до гидрации, включает флаг семье (#1250)", async ({ page }) => {
+  await adminLogin(page, "/admin");
+  const kim = page.locator(`[data-family="${FIXTURE_FAMILY.id}"]`);
+  const release = await holdScripts(page);
+  try {
+    await page.goto("/admin/families", { waitUntil: "commit" });
+    // страница не отрисована (скрипты и кадры задержаны): клик в DOM, без прокрутки и проверки видимости
+    await kim.locator("[data-labs] > summary").evaluate((el) => (el as HTMLElement).click());
+    await kim.getByRole("button", { name: "third_lang — включить семье" }).evaluate((el) => (el as HTMLElement).click());
+    release();
+    await expect(page.getByText(`third_lang: включён семье ${FIXTURE_FAMILY.id.slice(0, 8)}`)).toBeVisible();
+  } finally {
+    release();
+    // вернуть как было
+    const off = kim.getByRole("button", { name: "✓ third_lang — выключить семье" });
+    if (await off.isVisible().catch(() => false)) await off.click();
+    await expect(kim).not.toContainText("labs:");
+  }
 });
 
 test("носители #232: ссылка в /admin/reviews → правка и оценка с телефона → отозвать", async ({ page }) => {
@@ -254,7 +276,7 @@ test("А1б: ссылка семьи только хэшем; «Перевыпу
     expect(rows.data).toEqual([{ token_hash: hashToken(token, E2E_ENV.TOKEN_PEPPER), kind: "family", revoked_at: null }]);
     expect(JSON.stringify(rows.data)).not.toContain(token);
     const res = await page.goto(`/f/${token}`);
-    expect(res?.headers()["referrer-policy"]).toBe("no-referrer");
+    expect(res?.headers()["referrer-policy"]).toBe("same-origin");
     await expect(page.getByRole("heading", { name: "Ссылка не открылась" })).toHaveCount(0);
   });
 

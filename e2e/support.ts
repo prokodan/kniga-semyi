@@ -1,5 +1,5 @@
 // Помощники e2e (I13): тестовые аудио, заглушка микрофона, вход по PIN.
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { E2E_ENV } from "./env";
 
 export { E2E_ENV };
@@ -337,6 +337,23 @@ export async function holdScripts(page: Page): Promise<() => void> {
     await route.fallback();
   });
   return () => open();
+}
+
+/**
+ * #1243: форма с кнопкой, которая включается по состоянию поля. Открыть страницу при задержанных скриптах, набрать (`type`),
+ * проверить, что кнопка выключена (серверная разметка), отпустить скрипты — после гидрации кнопка должна включиться.
+ */
+export async function typedEarly(page: Page, url: string, button: Locator, type: () => Promise<void>) {
+  const release = await holdScripts(page);
+  try {
+    await page.goto(url, { waitUntil: "commit" });
+    await type();
+    await expect(button).toBeDisabled(); // JS задержан — это серверная разметка
+    release();
+    await expect(button).toBeEnabled();
+  } finally {
+    release();
+  }
 }
 
 /**

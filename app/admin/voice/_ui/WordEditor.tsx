@@ -1,11 +1,14 @@
 "use client";
 // #572: слово семьи — «▶ послушать» форму произношения тем же голосом и поправить руками (source manual).
 import { useRef, useState } from "react";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { btnGhostCls, inputCls } from "@/components/admin/ui";
 import { listenWordAction, saveWordAction } from "../actions";
 
 export function WordEditor({ family, word, say: initial, source }: { family: string; word: string; say: string; source: string }) {
   const [say, setSay] = useState(initial);
+  // #1243: форма, исправленная до гидрации, — в состояние (кнопка «Сохранить» включается, когда она отличается от сохранённой)
+  const early = useEarlyFields((_, value) => setSay(value));
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -42,7 +45,7 @@ export function WordEditor({ family, word, say: initial, source }: { family: str
         <span className="text-xs text-muted">{source === "manual" ? "поправлено руками" : source === "ai" ? "ударение ИИ" : source === "rule" ? "по правилу букв" : "ещё не заполнено"}</span>
       </div>
       <div className="flex flex-wrap gap-2">
-        <input className={`${inputCls} max-w-xs flex-1`} value={say} onChange={(e) => setSay(e.target.value)} aria-label={`Как произносить: ${word}`} />
+        <input ref={early} className={`${inputCls} max-w-xs flex-1`} value={say} onChange={(e) => setSay(e.target.value)} aria-label={`Как произносить: ${word}`} />
         <button type="button" className={btnGhostCls} disabled={busy} onClick={listen}>
           ▶ послушать
         </button>

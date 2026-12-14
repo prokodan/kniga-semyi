@@ -2,10 +2,13 @@
 // #306: галочка «Согласен» под новым текстом согласия → PATCH /api/families/<токен>/langs { langs, agree: true }.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 
 export function LangConsentForm({ token, langs }: { token: string; langs: string }) {
   const router = useRouter();
   const [agree, setAgree] = useState(false);
+  // #1243: галочка, поставленная до гидрации, — в состояние (кнопка включается по ней)
+  const early = useEarlyFields((_, value) => setAgree(value === "true"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,7 +35,7 @@ export function LangConsentForm({ token, langs }: { token: string; langs: string
   return (
     <div className="flex flex-col gap-3">
       <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink">
-        <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="size-5 shrink-0 accent-seal" />
+        <input ref={early} type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="size-5 shrink-0 accent-seal" />
         <span>Согласен</span>
       </label>
       {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}

@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { btnCls, btnGhostCls, centerSend, inputCls } from "./ui";
 import { CV3 } from "./v3";
 
@@ -19,6 +20,8 @@ export function VolunteersPanel({ volunteers, v3 = false }: { volunteers: Volunt
   const ghost = v3 ? CV3.ghost : btnGhostCls;
   const router = useRouter();
   const [name, setName] = useState("");
+  // #1243: имя набрано до гидрации — в состояние (кнопка «Добавить» включается по нему)
+  const early = useEarlyFields((_, value) => setName(value));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -50,7 +53,7 @@ export function VolunteersPanel({ volunteers, v3 = false }: { volunteers: Volunt
       >
         <label className="flex flex-1 flex-col gap-1">
           <span className="text-ink-soft">Новый волонтёр</span>
-          <input className={v3 ? CV3.input : inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Имя и фамилия" maxLength={80} />
+          <input ref={early} className={v3 ? CV3.input : inputCls} value={name} onChange={(e) => setName(e.target.value)} placeholder="Имя и фамилия" maxLength={80} />
         </label>
         <button type="submit" className={btn} disabled={busy !== null || name.trim().length < 2}>
           {busy === "add" ? "Добавляем…" : "Добавить"}
