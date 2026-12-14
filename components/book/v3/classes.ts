@@ -11,7 +11,7 @@ import { eyebrowCls } from "@/components/ui/v3/Eyebrow";
 export const BOOK_V3 = {
   // ── каркас
   page: "min-h-dvh bg-paper text-walnut",
-  main: "mx-auto flex w-full max-w-xl flex-col gap-6 px-5 py-8 sm:px-8 sm:py-10",
+  main: "mx-auto flex w-full max-w-xl flex-col gap-6 px-5 py-8 sm:px-8 sm:py-12",
   /** рассказ /chapter/<id>: разворот RU | второй язык на планшете — шире */
   mainWide: "mx-auto flex w-full max-w-5xl flex-col gap-8 px-5 py-8 md:px-8 md:py-10",
   /** верхняя строка экрана: «← назад» и (в главе) переключатель языка */

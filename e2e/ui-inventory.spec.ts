@@ -341,11 +341,7 @@ test("опись действий: ни одна кнопка и ссылка н
       await expect(anon.locator("[data-reader]")).toHaveAttribute("data-phase", "read", { timeout: 15_000 });
       actual[`kiosk-archive-book@${width}`] = await stableCollect(anon);
     }
-    await auditScreen(anon, "kiosk-archive-book", async () => {
-      await anon.goto("/kiosk/archive?tempo=0.1");
-      await anon.getByTestId("kiosk-shelf-book").first().click();
-      await expect(anon.locator("[data-reader]")).toHaveAttribute("data-phase", "read", { timeout: 15_000 });
-    });
+    await auditScreen(anon, "kiosk-archive-book"); // читалка открыта — снимки при смене ширины
     await anon.goto("/kiosk/archive?classic=1");
     await expect(anon.getByRole("heading", { name: "Архив", exact: true })).toBeVisible();
     await snapshot(actual, anon, "kiosk-archive-list");
@@ -359,10 +355,7 @@ test("опись действий: ни одна кнопка и ссылка н
       await expect(anon.locator("[data-show2]")).toHaveAttribute("data-phase", "read", { timeout: 60_000 });
       actual[`kiosk-show2@${width}`] = await stableCollect(anon);
     }
-    await auditScreen(anon, "kiosk-show2", async () => {
-      await anon.goto("/kiosk/archive/show2");
-      await expect(anon.locator("[data-show2]")).toHaveAttribute("data-phase", "read", { timeout: 60_000 });
-    });
+    await auditScreen(anon, "kiosk-show2"); // книга раскрыта — снимки при смене ширины
   });
 
   await test.step("кабинет центра: вход и главная", async () => {

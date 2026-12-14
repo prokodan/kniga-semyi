@@ -168,21 +168,13 @@ body {
     font-variant-numeric: lining-nums;
     /* Д5b: мост прежних токенов к v3 — общие компоненты, которые экраны v3 берут как есть (QR главы, «Отправить семье»,
        допы, кабинет центра…), получают вид v3 без второй разметки: заголовки font-serif — Cormorant, карточки rounded-card —
-       радиус 20 (§4), текст text-base — 17 px (§2: на телефоне ≥ 17). Без флага переменных нет — всё как раньше. */
+       радиус 20 (§4). Без флага переменных нет — всё как раньше. */
     --font-serif: var(--v3-font-display);
     --radius-card: 1.25rem;
-    --text-base: 1.0625rem;
   }
   /* Д5b: заголовки прежним font-serif в v3 — жирные, как заголовки v3 (у Cormorant нет 400: иначе выходит тонкий 500) */
   [data-design="v3"] :is(h1, h2, h3).font-serif {
     font-weight: 700;
-  }
-  /* Д5b: §2 «текст на телефоне ≥ 17 px» — прежний text-sm (14 px) на телефоне в v3 тоже 17 px; подписи-чипы text-xs не трогаем */
-  @media (max-width: 30rem) {
-    [data-design="v3"] {
-      --text-sm: 1.0625rem;
-      --text-sm--line-height: 1.5;
-    }
   }
 
   /* Д4d: админка при design_v3 — только токены, разметка и логика прежние. data-area ставит app/admin/layout.tsx:
@@ -298,6 +290,10 @@ body {
 }
 [data-design="v3"] :is(a, button).border-seal {
   border-color: var(--v3-copper);
+}
+/* Д5b: «в работе», «нет согласия», «пример» цветом warning на бумаге — 3,4:1 (меньше 4,5): в v3 — тёмная печать, как надзаголовок */
+[data-design="v3"] .text-warning {
+  color: var(--color-seal-dark);
 }
 
 /* Д4d: основная кнопка админки при design_v3 — медь. Вне слоёв: сильнее классов bg-seal / active:bg-seal-dark из buttonCls. */

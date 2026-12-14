@@ -61,7 +61,8 @@ export function Bar({ value, tone, mark, label }: { value: number; tone: Tone; m
 
 export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
-    <span className={`inline-flex items-center gap-1 rounded-button border border-line bg-paper px-2 py-0.5 text-xs font-medium ${toneText[tone]}`}>
+    // Д5b (флаг design_v3): текст — орехом, цвет несёт точка (как чип «есть» v3, §4): жёлтый и зелёный текст на бумаге < 4,5:1
+    <span className={`inline-flex items-center gap-1 rounded-button border border-line bg-paper px-2 py-0.5 text-xs font-medium ${toneText[tone]} in-data-[design=v3]:text-walnut`}>
       <span className={`inline-block size-2 rounded-full ${toneBg[tone]}`} aria-hidden />
       {children}
     </span>

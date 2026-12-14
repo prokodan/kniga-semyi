@@ -95,7 +95,7 @@
 }
 .sub {
   color: var(--v3-on-dark-muted, #a99a8c);
-  font-size: 1rem;
+  font-size: 1.0625rem; /* Д5b: на телефоне ≥ 17 px (§2) */
 }
 
 .heading {
@@ -227,7 +227,7 @@
   margin-top: auto;
   padding-top: 2rem;
   color: var(--v3-on-dark-muted, #a99a8c);
-  font-size: 0.9375rem;
+  font-size: 1.0625rem; /* Д5b: на телефоне ≥ 17 px (§2) */
 }
 
 /* ——— глава: несколько рассказов ——— */
@@ -322,7 +322,7 @@
 }
 .rowSmall {
   color: var(--v3-on-dark-muted, #a99a8c);
-  font-size: 0.875rem;
+  font-size: 1.0625rem; /* Д5b: на телефоне ≥ 17 px (§2) */
 }
 .rowTime {
   flex-shrink: 0;
