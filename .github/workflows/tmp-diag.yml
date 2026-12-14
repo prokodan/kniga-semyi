@@ -1,0 +1,28 @@
+name: tmp-diag
+on:
+  push:
+    branches: [z6/e2e-speed]
+    paths: [e2e/tmp-diag.spec.ts, .github/workflows/tmp-diag.yml]
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      AI_MODE: mock
+      CI: "true"
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: |
+          v=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)
+          docker run --rm --init --ipc=host --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" -e CI \
+            "mcr.microsoft.com/playwright:v$v-noble" npx playwright test -c pw.diag.config.ts --repeat-each=100 --workers=2
