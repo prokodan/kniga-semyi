@@ -25,7 +25,7 @@ test("diag pre-hydration: нажато до гидрации — действи�
     await expect(page.getByText(`third_lang: включён семье ${ID8}`)).toBeVisible({ timeout: 15_000 });
   } catch (e) {
     const txt = (await page.locator("body").innerText().catch(() => "")).split("\n").filter((l) => /third_lang|ошибк|недоступ|Не удалось|ok=|err/i.test(l)).slice(0, 8).join(" | ");
-    console.log(`DIAG PRE-HYDRATION FAIL labs_in_db=${await labsInDb()} url=${page.url()} txt=${txt.slice(0, 500)} open=${await kim.locator("[data-labs]").getAttribute("open").catch(() => "?")}`);
+    console.log(`DIAG PRE-HYDRATION FAIL labs_in_db=${await labsInDb()} url=${page.url()} txt=${txt.slice(0, 500)} open=${await page.locator(`[data-family="${FIXTURE_FAMILY.id}"] [data-labs]`).getAttribute("open").catch(() => "?")}`);
     throw e;
   } finally {
     release();
