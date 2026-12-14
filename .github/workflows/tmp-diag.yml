@@ -42,10 +42,6 @@ jobs:
             docker run --rm --init --ipc=host --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
               -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
               -e CI -e AI_MODE -e NEXT_TELEMETRY_DISABLED -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY -e ADMIN_PIN -e KIOSK_PIN -e LISTEN_SECRET \
-              "mcr.microsoft.com/playwright:v$v-noble" npx playwright test start-early-input.family --project=iphone --no-deps --retries=0 --workers=2 --repeat-each=40 --reporter=list --trace=off || true
+              "mcr.microsoft.com/playwright:v$v-noble" npx playwright test start-early-input.family --project=iphone --no-deps --retries=0 --workers=2 --repeat-each=60 --reporter=list --trace=off || true
           }
-          cp e2e/start-early-input.ts /tmp/after.ts
-          git fetch -q --depth=1 origin main && git show FETCH_HEAD:e2e/start-early-input.ts > e2e/start-early-input.ts
-          echo "=== BEFORE"; run
-          cp /tmp/after.ts e2e/start-early-input.ts
           echo "=== AFTER"; run
