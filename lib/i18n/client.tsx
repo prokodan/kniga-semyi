@@ -2,18 +2,25 @@
 // I1 (#1166): язык интерфейса в клиентских компонентах — из корневого layout (I18nProvider), без запроса к серверу.
 // Без провайдера (тесты, флаг выключен) — ru.
 import { createContext, useContext, useMemo, type ReactNode } from "react";
-import { DEFAULT_LOCALE, type Locale } from "./locales";
+import { DEFAULT_LOCALE, LOCALES, type Locale } from "./locales";
 import { makeT, makeTp, type T, type TP } from "./translate";
 
-const Ctx = createContext<{ locale: Locale; enabled: boolean }>({ locale: DEFAULT_LOCALE, enabled: false });
+interface LocaleState {
+  locale: Locale;
+  enabled: boolean;
+  /** Языки переключателя */
+  choices: readonly Locale[];
+}
 
-export function I18nProvider({ locale, enabled, children }: { locale: Locale; enabled: boolean; children: ReactNode }) {
-  const value = useMemo(() => ({ locale, enabled }), [locale, enabled]);
+const Ctx = createContext<LocaleState>({ locale: DEFAULT_LOCALE, enabled: false, choices: LOCALES });
+
+export function I18nProvider({ locale, enabled, choices = LOCALES, children }: { locale: Locale; enabled: boolean; choices?: readonly Locale[]; children: ReactNode }) {
+  const value = useMemo(() => ({ locale, enabled, choices }), [locale, enabled, choices]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
-/** Язык и включён ли выбор языка (флаг i18n_v1) — переключателю. */
-export function useLocale(): { locale: Locale; enabled: boolean } {
+/** Язык, включён ли выбор языка (флаг i18n_v1) и из чего выбирать — переключателю. */
+export function useLocale(): LocaleState {
   return useContext(Ctx);
 }
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Шрифты PDF книги v3 (Д4b, флаг design_v3): Cormorant Garamond → public/fonts/v3/pdf/*.ttf.
+"""Шрифты PDF книги v3 (Д4b, флаг design_v3): Cormorant Garamond → public/fonts/v3/pdf/*.ttf и (Д4d) v3/CormorantGaramond-500.ttf.
 
 Запуск (нужен fonttools: pip install fonttools):
     python3 lib/book/pdf/build-v3-fonts.py <папка ofl/cormorantgaramond из google/fonts>
@@ -9,8 +9,8 @@
 
 Зачем отдельные TTF: @react-pdf/renderer берёт статичный TTF на начертание и не умеет font-feature-settings, а у переменного
 шрифта печатает только начертание по умолчанию. Здесь:
-  - статичные начертания: 600 (основной текст глав — Cormorant 500 в public/fonts пока нет, задача Д4b: «иначе 600»),
-    700 (заголовки), курсив 500 (цитаты);
+  - статичные начертания: 500 (основной текст глав, Д4d), 600 (запасное, если файла 500 нет), 700 (заголовки),
+    курсив 500 (цитаты);
   - цифры по умолчанию — лининговые (lnum вшит в cmap): иначе «01» выглядит как «oi» (docs/design/v3/README.md §2);
   - подмножество: латиница, кириллица с казахскими буквами, типографские знаки, ₸ ₽ € №;
   - без хинтинга (для печати он не нужен) и без locl (см. build);
@@ -122,6 +122,8 @@ if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     upright = os.path.join(src, "CormorantGaramond[wght].ttf")
     italic = os.path.join(src, "CormorantGaramond-Italic[wght].ttf")
+    # Д4d: основной текст глав — 500; лежит уровнем выше, его и берёт fonts-v3.ts (BODY_500)
+    build(upright, 500, os.path.join("..", "CormorantGaramond-500.ttf"), "Cormorant PDF", "Medium")
     build(upright, 600, "CormorantGaramond-SemiBold.ttf", "Cormorant PDF", "SemiBold")
     build(upright, 700, "CormorantGaramond-Bold.ttf", "Cormorant PDF", "Bold")
     build(italic, 500, "CormorantGaramond-MediumItalic.ttf", "Cormorant PDF", "Medium Italic")

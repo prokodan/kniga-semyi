@@ -1,12 +1,18 @@
 // I1 (#1166, флаг i18n_v1): языки интерфейса — отдельная настройка (DECISIONS 27.11), не язык рассказа и не языки книги.
 // Языки — по одному: ru (по умолчанию), en, kk, ko (DECISIONS 28.11). Чистые функции — без server-only, проверяются тестами.
-import { LANGUAGES, uiLocales, type ListedLang } from "./languages";
+import { LANGUAGES, layerStatus, uiLocales, type ListedLang } from "./languages";
 
 /** Д1c: языки переключателя — слой ui реестра lib/i18n/languages.ts (сейчас ru · en · kk · ko; kk и ko — каркас). */
 export const LOCALES = uiLocales();
 export type Locale = ListedLang<"ui">;
 
 export const DEFAULT_LOCALE: Locale = "ru";
+
+/**
+ * Д4d (флаг design_v3): что предлагает переключатель — только языки, у которых интерфейс есть (ui ≥ beta в реестре).
+ * Каркасы (kk, ko) скрыты: остаются допустимыми значениями cookie, но выбрать их нельзя.
+ */
+export const READY_LOCALES: readonly Locale[] = LOCALES.filter((l) => layerStatus(l, "ui") !== "off");
 
 /** Cookie с выбором пользователя (переключатель в шапке и в /account). */
 export const LOCALE_COOKIE = "ui_locale";

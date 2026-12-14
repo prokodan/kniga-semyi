@@ -23,6 +23,7 @@ import type { BookInserts } from "./pdf/model";
 import { DEMO_BOOK } from "./pdf/demo";
 import { countAddedSections, countAddedSince, countSections, piecesOnlySections } from "./added";
 import { isBookChapter, type BookInput, type BookTree, type Elder, type SectionInput } from "./pdf/model";
+import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { loadTree } from "@/lib/tree";
 import { treeForBook } from "@/lib/tree/book";
@@ -602,7 +603,8 @@ export function demoBookPdf(origin: string): Promise<Buffer> {
   const base = (env.prodUrl() ?? origin).replace(/\/+$/, "");
   let p = demoCache.get(base);
   if (!p) {
-    p = renderBook({ ...DEMO_BOOK, builtAt: new Date(), voiceUrl: () => `${base}/start` }).then((r) => r.pdf);
+    // Д4d: образец книги на сайте — в том же виде, что и книги семей (design_v3). Кэш на процесс, флаг в деплое не меняется.
+    p = renderBook({ ...DEMO_BOOK, builtAt: new Date(), voiceUrl: () => `${base}/start`, ...(flag("design_v3") ? { design: "v3" as const } : {}) }).then((r) => r.pdf);
     p.catch(() => demoCache.delete(base));
     demoCache.set(base, p);
   }
