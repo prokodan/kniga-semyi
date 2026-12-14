@@ -3,7 +3,9 @@
 import { createElement, type ReactElement } from "react";
 import { renderToBuffer, type DocumentProps } from "@react-pdf/renderer";
 import { BookDocument, type BookSize, type PageCollector, type PageMap } from "./document";
+import { BookDocumentV3 } from "./document-v3";
 import { missingKorean, primeBookFonts, registerBookFonts } from "./fonts";
+import { primeV3Fonts, registerV3Fonts } from "./fonts-v3";
 import { composeBook, piecesText, type BookInput, type BookModel } from "./model";
 
 export interface RenderedBook {
@@ -23,14 +25,19 @@ export interface RenderedBook {
   ms: number;
 }
 
-function doc(props: Parameters<typeof BookDocument>[0]): ReactElement<DocumentProps> {
-  return createElement(BookDocument, props) as unknown as ReactElement<DocumentProps>;
+function doc(props: Parameters<typeof BookDocument>[0], design?: BookInput["design"]): ReactElement<DocumentProps> {
+  // Д4b: вид v3 — только при флаге design_v3 (input.design); без него — прежний документ, байт в байт
+  return createElement(design === "v3" ? BookDocumentV3 : BookDocument, props) as unknown as ReactElement<DocumentProps>;
 }
 
 export async function renderBook(input: BookInput, opts: { fontsDir?: string; /** #452: формат листа; не задан — A5, как всегда */ size?: BookSize } = {}): Promise<RenderedBook> {
   const started = Date.now();
   registerBookFonts(opts.fontsDir);
   await primeBookFonts(); // #641: «І» не теряет юникод после книги с «Ы»
+  if (input.design === "v3") {
+    registerV3Fonts(opts.fontsDir);
+    await primeV3Fonts();
+  }
   const book = composeBook(input);
   if (book.chapters.length === 0 && book.sections.length === 0) throw new Error("В книге пока нет готовых глав");
 
@@ -45,8 +52,8 @@ export async function renderBook(input: BookInput, opts: { fontsDir?: string; /*
     },
   };
   const size = opts.size ? { size: opts.size } : {};
-  await renderToBuffer(doc({ book, collect, ...size }));
-  const pdf = await renderToBuffer(doc({ book, pages, ...size }));
+  await renderToBuffer(doc({ book, collect, ...size }, input.design));
+  const pdf = await renderToBuffer(doc({ book, pages, ...size }, input.design));
 
   // Хангыль ищем во всех текстах: после #97 он печатается и внутри русского («고맙습니다»).
   const koText =
