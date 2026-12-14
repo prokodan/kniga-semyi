@@ -1,6 +1,6 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { kField, kioskPost, kPrimary } from "./ui";
 import { KV3 } from "./v3";
 import { cardCls } from "@/components/ui/Card";
@@ -12,6 +12,13 @@ export function PinForm({ v3 = false }: { v3?: boolean }) {
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+
+  // PIN набрали до гидрации: React 19 оставляет цифры в поле, но onChange не зовёт — без этого «Войти» остаётся выключенной
+  useEffect(() => {
+    const typed = field.current?.value;
+    if (typed) setPin(typed);
+  }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -36,6 +43,7 @@ export function PinForm({ v3 = false }: { v3?: boolean }) {
           PIN волонтёра
           <input
             className={`${KV3.field} text-center font-display text-4xl tracking-[0.4em]`}
+            ref={field}
             type="password"
             inputMode="numeric"
             autoComplete="off"
@@ -63,6 +71,7 @@ export function PinForm({ v3 = false }: { v3?: boolean }) {
         PIN волонтёра
         <input
           className={`${kField} text-center font-serif text-4xl tracking-[0.4em]`}
+          ref={field}
           type="password"
           inputMode="numeric"
           autoComplete="off"

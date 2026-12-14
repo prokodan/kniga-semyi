@@ -12,7 +12,17 @@ description: >-
   e2e/support|env|fixture.setup, package*.json, next.config.ts, supabase/migrations/**) и при любой неясности (нет списка файлов,
   ≥ 300 файлов). Метки читаются через API в момент запуска: «Re-run job» после добавления метки её подхватывает
   (в payload события метки устаревают). Покрытие не теряется: ночной e2e на main гоняет всё.
+  Д5a (#1241): в CI набор делится на три параллельных шарда (вход shard) — из выбранных проектов остаются проекты шарда.
+  Новый проект Playwright надо добавить и в ALL, и в один шард: за этим следит scripts/e2e-shards.test.ts.
+inputs:
+  shard:
+    description: "family | android-saas | kiosk; пусто — все выбранные проекты"
+    required: false
+    default: ""
 outputs:
+  screens_log:
+    description: "true — на PR стоит метка e2e-screens-log (печатать снимки в лог)"
+    value: ${{ steps.s.outputs.screens_log }}
   scope:
     description: "full | core[+voice][+pixel][+kiosk]"
     value: ${{ steps.s.outputs.scope }}
@@ -29,10 +39,11 @@ runs:
         EVENT: ${{ github.event_name }}
         PR: ${{ github.event.pull_request.number }}
         REPO: ${{ github.repository }}
+        SHARD: ${{ inputs.shard }}
       run: |
         set -uo pipefail
         ALL="iphone iphone-voice pixel ipad screens tablet-ipad tablet-android admin admin-perf staff saas saas-supabase-js ui-inventory"
-        full=0; reason=""
+        full=0; reason=""; screens_log=false
         want_pixel=0; want_kiosk=0; want_voice=0
         if [ "$EVENT" != "pull_request" ] || [ -z "$PR" ]; then
           full=1; reason="не PR ($EVENT)"
@@ -42,6 +53,7 @@ runs:
           n=$(printf '%s\n' "$files" | grep -c . || true)
           if [ -z "$files" ] || [ "$n" -ge 300 ]; then full=1; reason="нет списка файлов или ≥ 300 файлов"; fi
           if [ "$labels" = "?" ] || printf '%s\n' "$labels" | grep -qx 'e2e-full'; then full=1; reason="метка e2e-full (или метки недоступны)"; fi
+          if printf '%s\n' "$labels" | grep -qx 'e2e-screens-log'; then screens_log=true; fi
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case "$f" in
@@ -64,7 +76,20 @@ runs:
           if [ "$want_pixel" = 1 ]; then set -- "$@" pixel; scope="$scope+pixel"; fi
           if [ "$want_kiosk" = 1 ]; then set -- "$@" ipad screens tablet-ipad tablet-android; scope="$scope+kiosk"; fi
         fi
+        case "$SHARD" in
+          "") keep="$ALL" ;;
+          # admin идёт после iphone: /admin/tales смотрит на сказки, которые написал tales.family.spec
+          family) keep="iphone iphone-voice admin admin-perf staff" ;;
+          android-saas) keep="pixel saas saas-supabase-js" ;;
+          kiosk) keep="ipad screens tablet-ipad tablet-android ui-inventory" ;;
+          *) echo "::error::неизвестный шард «$SHARD»"; exit 1 ;;
+        esac
+        mine=""; for p in "$@"; do case " $keep " in *" $p "*) mine="$mine $p" ;; esac; done
+        set -- $mine
+        # пустой список = «playwright test» без --project, то есть всё: лучше упасть
+        [ "$#" -gt 0 ] || { echo "::error::в шарде «$SHARD» нет проектов (набор $scope)"; exit 1; }
         args=""; for p in "$@"; do args="$args --project=$p"; done
         echo "scope=$scope" >> "$GITHUB_OUTPUT"
         echo "args=${args# }" >> "$GITHUB_OUTPUT"
+        echo "screens_log=$screens_log" >> "$GITHUB_OUTPUT"
         echo "::notice::e2e: набор «$scope»${reason:+ ($reason)} — проекты: $*"

@@ -32,7 +32,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.ref }}
+  # ручные прогоны не вытесняют друг друга из очереди (Д5a: серия повторов e2e на одной ветке)
+  group: ci-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -137,14 +138,20 @@ jobs:
   # I13: главные пути в браузере на локальной базе Supabase (Docker на раннере) в AI_MODE=mock.
   # Отдельный job параллельно с ci — PR ждёт дольше не больше чем на пару минут. Профили: iPhone + iPad (WebKit),
   # #327: и Android — pixel (Chromium, Pixel 7): *.family.spec.ts на движке Chrome.
-  e2e:
-    name: e2e
+  # Д5a (#1241): один job упирался в 20 минут. Три шарда по проектам Playwright, у каждого своя сборка, база и сайт; какие
+  # проекты в каком шарде — action e2e-scope (вход shard). Обязательная проверка для слияния — job `e2e` ниже, он собирает итог.
+  e2e-shard:
+    name: e2e-shard (${{ matrix.shard }})
     # Т10 (#1102): параллельно с ci, без needs (Т8 ставил needs: ci). Красный ci отменяет прогон — job cancel-on-red-ci.
     # ⚠ Репозиторий станет приватным → минуты платные: вернуть `needs: ci` и условие (needs.ci.result == 'success' или schedule) или раннер kniga-heavy.
     # на push в main не гоняем (дублирует прогон PR) — страховка: ночной прогон по schedule
     if: ${{ github.event_name != 'push' }}
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.HEAVY_RUNNER || 'ubuntu-latest') }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false # упавший шард не отменяет соседей: весь список падений виден за один прогон
+      matrix:
+        shard: [family, android-saas, kiosk]
     env:
       AI_MODE: mock
       CI: "true"
@@ -156,11 +163,18 @@ jobs:
       E2E_WORKERS: ${{ vars.E2E_WORKERS || '2' }} # Т8: воркеров Playwright; на своём раннере 4+ vCPU задайте переменную репозитория E2E_WORKERS=4
     steps:
       - uses: actions/checkout@v7
+      # Порты локального Supabase (54320…54329) лежат в диапазоне временных портов Linux: исходящее соединение (npm ci, docker
+      # pull) может занять 54322 раньше базы — «bind: address already in use» (Д5a). Резервируем их до любой сети.
+      - name: Порты Supabase не отдавать исходящим соединениям
+        if: runner.environment == 'github-hosted'
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: ./.github/actions/docs-only
       # Т8: какие проекты Playwright гнать (ядро — всегда; pixel и киоск — по путям PR / метке e2e-full; push, ночь, ручной — всё)
       - uses: ./.github/actions/e2e-scope
         id: scope
         if: env.DOCS_ONLY != 'true'
+        with:
+          shard: ${{ matrix.shard }}
       - uses: ./.github/actions/supabase-cli
         if: env.DOCS_ONLY != 'true'
       # Поднимаем базу фоном, пока ставятся зависимости и идёт сборка; миграции применяются при старте.
@@ -216,7 +230,7 @@ jobs:
       # красить все PR), а вот красный контракт на поднятом MinIO — ошибка. Порт не 9000 (на своём раннере может быть
       # занят), ключи разовые на прогон. Бакеты kniga-contract и books тест создаёт сам.
       - name: MinIO → контракт ObjectStore на S3 (#956)
-        if: env.DOCS_ONLY != 'true'
+        if: env.DOCS_ONLY != 'true' && matrix.shard == 'kiosk' # одного раза на прогон достаточно
         run: |
           tag="RELEASE.2025-04-22T22-12-26Z"
           img=""
@@ -264,30 +278,31 @@ jobs:
             -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
             -e CI -e GITHUB_ACTIONS -e GITHUB_WORKSPACE -e AI_MODE -e NEXT_TELEMETRY_DISABLED -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY -e ADMIN_PIN -e KIOSK_PIN -e LISTEN_SECRET -e E2E_WORKERS \
             "$PW_IMAGE" npx playwright test $E2E_ARGS
-      # #200: скриншоты киоска на 430×932 / 390×844 / 820×1180 — для PR (артефакт kiosk-screens, 7 дней).
+      # #200: скриншоты киоска на 430×932 / 390×844 / 820×1180 — для PR (артефакты kiosk-screens-<шард>, 7 дней).
       - name: Скриншоты киоска
         if: env.DOCS_ONLY != 'true' && (always() && hashFiles('e2e-screens/**') != '')
         uses: actions/upload-artifact@v6
         with:
-          name: kiosk-screens
+          name: kiosk-screens-${{ matrix.shard }}
           path: e2e-screens/
           retention-days: 7
       # #876: снимки киоска и кабинета на планшетах (iPad 820×1180 / 1180×820 — WebKit, Android 800×1280 / 1280×800 — Chromium)
       # лежат в docs/screens/kiosk-tablet/ — их тест обновляет сам; артефакт — чтобы забрать свежие в PR.
       - name: Скриншоты киоска на планшетах
-        if: env.DOCS_ONLY != 'true' && (always() && hashFiles('docs/screens/kiosk-tablet/**') != '')
+        if: env.DOCS_ONLY != 'true' && matrix.shard == 'kiosk' && (always() && hashFiles('docs/screens/kiosk-tablet/**') != '')
         uses: actions/upload-artifact@v6
         with:
           name: kiosk-tablet-screens
           path: docs/screens/kiosk-tablet/
           retention-days: 7
-      - name: Скриншоты планшетов в лог (ветки z5/kiosk-*)
-        if: env.DOCS_ONLY != 'true' && (always() && startsWith(github.head_ref, 'z5/kiosk') && hashFiles('docs/screens/kiosk-tablet/**') != '')
+      # Для агентов без доступа к артефактам: те же снимки base64 в лог (SCREEN <путь> … END). Д5a: это минуты job, поэтому
+      # только по метке PR `e2e-screens-log` или при падении в ветках z5/kiosk-*.
+      - name: Скриншоты планшетов в лог (падение в z5/kiosk-* или метка)
+        if: env.DOCS_ONLY != 'true' && matrix.shard == 'kiosk' && (steps.scope.outputs.screens_log == 'true' || (failure() && startsWith(github.head_ref, 'z5/kiosk'))) && !cancelled()
         run: |
           find docs/screens/kiosk-tablet -name '*.jpg' | sort | while read -r f; do echo "SCREEN $f"; base64 -w 0 "$f"; echo; echo "END"; done
-      # Для агентов без доступа к артефактам: в ветках z5/kiosk-* те же снимки base64 в лог (SCREEN <путь> … END).
-      - name: Скриншоты киоска в лог (ветки z5/kiosk-*)
-        if: env.DOCS_ONLY != 'true' && (always() && startsWith(github.head_ref, 'z5/kiosk') && hashFiles('e2e-screens/**') != '')
+      - name: Скриншоты киоска в лог (падение в z5/kiosk-* или метка)
+        if: env.DOCS_ONLY != 'true' && (steps.scope.outputs.screens_log == 'true' || (failure() && startsWith(github.head_ref, 'z5/kiosk'))) && !cancelled() && hashFiles('e2e-screens/**') != ''
         run: |
           find e2e-screens -name '*.jpg' | sort | while read -r f; do echo "SCREEN $f"; base64 -w 0 "$f"; echo; echo "END"; done
       # #819: и при «flaky» (упало, прошло со 2-й попытки): job зелёный, а трейс упавшей попытки нужен для разбора
@@ -295,7 +310,7 @@ jobs:
         if: env.DOCS_ONLY != 'true' && (failure() || (always() && hashFiles('test-results/**/trace.zip') != ''))
         uses: actions/upload-artifact@v6
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
@@ -304,7 +319,25 @@ jobs:
       - name: Остановить Supabase (свой раннер)
         if: always() && runner.environment == 'self-hosted' && env.DOCS_ONLY != 'true'
         run: supabase stop --no-backup > /dev/null 2>&1 || true
+
+  # Обязательная проверка правил слияния (ruleset main: ci, e2e, e2e-prod, flag-line). Зелёная только когда зелёные все шарды.
+  # always(): иначе при упавшем или отменённом шарде job был бы Skipped, а пропущенную проверку GitHub засчитывает как пройденную.
+  e2e:
+    name: e2e
+    needs: e2e-shard
+    if: ${{ always() && github.event_name != 'push' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.LIGHT_RUNNER || 'ubuntu-latest') }}
+    timeout-minutes: 5
+    steps:
+      - name: Итог шардов
+        env:
+          RESULT: ${{ needs.e2e-shard.result }}
+        run: |
+          echo "шарды e2e: $RESULT"
+          [ "$RESULT" = "success" ] || { echo "::error::e2e не зелёный ($RESULT) — см. jobs e2e-shard"; exit 1; }
       # ночной прогон на main: тревога, если упал (на PR и push эти шаги не нужны)
+      - uses: actions/checkout@v7
+        if: failure() && github.event_name == 'schedule'
       - name: Telegram — ночной e2e упал на main
         if: failure() && github.event_name == 'schedule'
         uses: ./.github/actions/telegram
@@ -339,6 +372,11 @@ jobs:
       E2E_MODE: prod
     steps:
       - uses: actions/checkout@v7
+      # Порты локального Supabase (54320…54329) лежат в диапазоне временных портов Linux: исходящее соединение (npm ci, docker
+      # pull) может занять 54322 раньше базы — «bind: address already in use» (Д5a). Резервируем их до любой сети.
+      - name: Порты Supabase не отдавать исходящим соединениям
+        if: runner.environment == 'github-hosted'
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: ./.github/actions/docs-only
       - uses: ./.github/actions/supabase-cli
         if: env.DOCS_ONLY != 'true'
