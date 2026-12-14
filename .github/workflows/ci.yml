@@ -32,7 +32,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  # ручные прогоны не вытесняют друг друга из очереди (Д5а: серия повторов e2e на одной ветке)
+  # ручные прогоны не вытесняют друг друга из очереди (Д5a: серия повторов e2e на одной ветке)
   group: ci-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -138,7 +138,7 @@ jobs:
   # I13: главные пути в браузере на локальной базе Supabase (Docker на раннере) в AI_MODE=mock.
   # Отдельный job параллельно с ci — PR ждёт дольше не больше чем на пару минут. Профили: iPhone + iPad (WebKit),
   # #327: и Android — pixel (Chromium, Pixel 7): *.family.spec.ts на движке Chrome.
-  # Д5а (#1241): один job упирался в 20 минут. Три шарда по проектам Playwright, у каждого своя сборка, база и сайт; какие
+  # Д5a (#1241): один job упирался в 20 минут. Три шарда по проектам Playwright, у каждого своя сборка, база и сайт; какие
   # проекты в каком шарде — action e2e-scope (вход shard). Обязательная проверка для слияния — job `e2e` ниже, он собирает итог.
   e2e-shard:
     name: e2e-shard (${{ matrix.shard }})
@@ -295,7 +295,7 @@ jobs:
           name: kiosk-tablet-screens
           path: docs/screens/kiosk-tablet/
           retention-days: 7
-      # Для агентов без доступа к артефактам: те же снимки base64 в лог (SCREEN <путь> … END). Д5а: это минуты job, поэтому
+      # Для агентов без доступа к артефактам: те же снимки base64 в лог (SCREEN <путь> … END). Д5a: это минуты job, поэтому
       # только по метке PR `e2e-screens-log` или при падении в ветках z5/kiosk-*.
       - name: Скриншоты планшетов в лог (падение в z5/kiosk-* или метка)
         if: env.DOCS_ONLY != 'true' && matrix.shard == 'kiosk' && (steps.scope.outputs.screens_log == 'true' || (failure() && startsWith(github.head_ref, 'z5/kiosk'))) && !cancelled()

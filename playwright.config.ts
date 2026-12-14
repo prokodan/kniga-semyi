@@ -106,7 +106,7 @@ const flagsOnProjects: Project[] = [
     name: "admin",
     use: { ...devices["iPhone 13"] },
     testMatch: /(^|[\\/])admin\.spec\.ts/,
-    // Д5а: setup — явно, чтобы --project=admin без соседних проектов тоже получал демо-фикстуру
+    // Д5a: setup — явно, чтобы --project=admin без соседних проектов тоже получал демо-фикстуру
     dependencies: ["setup", "iphone", "iphone-voice", "pixel", "ipad", "screens", "tablet-ipad", "tablet-android", "ui-inventory"].filter(
       (p) => p === "setup" || cliProjects().length === 0 || cliProjects().includes(p),
     ),

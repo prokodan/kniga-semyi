@@ -1,4 +1,4 @@
-// Д5а (#1241): e2e в CI идёт тремя шардами (ci.yml → action e2e-scope). Проверяем настоящий скрипт action: вместе шарды
+// Д5a (#1241): e2e в CI идёт тремя шардами (ci.yml → action e2e-scope). Проверяем настоящий скрипт action: вместе шарды
 // дают все проекты Playwright, без повторов и без пустых наборов — иначе проект молча выпал бы из CI.
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
