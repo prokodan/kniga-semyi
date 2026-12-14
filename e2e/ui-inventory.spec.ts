@@ -10,6 +10,7 @@
 // Д4d: добавлена админка (admin-login и после входа по PIN — admin, admin-families, admin-staff, admin-mail-preview). На
 // страницах с данными берём только каркас (scope) — без строк семей и сотрудников и без ссылок фикстуры (в них токены).
 // Д4d (#1228): при design_v3 кнопка шапки сайта с 821 px — «Начать» вместо «Создать книгу», адрес тот же (RENAMED_V3).
+// Д8b: блок «Рецепт семьи» — приглашение (recipe-start) и первый вопрос (recipe-question), флаг family_recipe_v2.
 // Д4a: киоск дальше согласия (вопрос с записью, «Спасибо», новый старейшина, архив полками и списком, читалка, «▶ Показ»,
 // «Показ 2.0») и кабинет центра после входа (семьи, архив, волонтёры) — пробел Д1б. Списки — по data-testid (имена людей не пишем).
 // Приватность №1: в эталоне нет токенов, id, названий книг, имён и текстов — см. normalizeHref / collect.
@@ -219,6 +220,17 @@ test("опись действий: ни одна кнопка и ссылка н
     await snapshot(actual, anon, "record-review");
     await anon.getByTestId("record-send").click();
     await expect(anon.getByText(SAVED_ANY)).toBeVisible(SAVED_WAIT);
+  });
+
+  // Д8b (флаг family_recipe_v2): блок «Рецепт семьи» — приглашение и первый вопрос (флаг выключен — экрана нет, пропускаем)
+  await test.step("рассказчик: рецепт семьи", async () => {
+    const res = await anon.goto(`/record/${token}/recipe`);
+    if (res?.status() === 404) return;
+    await expect(anon.getByTestId("recipe-begin")).toBeVisible({ timeout: 30_000 });
+    await snapshot(actual, anon, "recipe-start");
+    await anon.getByTestId("recipe-begin").click();
+    await expect(anon.getByTestId("recipe-question")).toBeVisible({ timeout: 30_000 });
+    await snapshot(actual, anon, "recipe-question");
   });
 
   await test.step("владелец: книга, раздел, глава, голос", async () => {

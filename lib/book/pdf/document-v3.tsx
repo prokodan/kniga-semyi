@@ -14,7 +14,7 @@ import type { BookChapter, BookModel, BookTree, BookTreePerson, BookTreeRow, Ext
 import { INSERT_KEY, paragraphs } from "./model";
 import { BEHEST_TITLE } from "../level/behest";
 import { WORDS_TITLE, wordLine } from "../level/words";
-import { RECIPE_LABELS, RECIPE_TITLE, recipeAnchor, type RecipeCard, type RecipeTr } from "../level/recipe";
+import { RECIPE_LABELS, RECIPE_TITLE, RECIPES_TITLE, recipeAnchor, type RecipeCard, type RecipeTr } from "../level/recipe";
 import type { BookLang } from "@/lib/types";
 import type { ChapterPiece } from "../chapters";
 import { chapterVoiceCaption, voiceCaption, type NarratorGender } from "../narrator";
@@ -353,6 +353,12 @@ function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
           <TocRow title={BEHEST_TITLE} page={pages[INSERT_KEY.behest]} />
         </SectionBox>
       )}
+      {/* Д8b (флаг family_recipe_v2): «Рецепты нашей семьи» — после «Наказа», перед выходными данными */}
+      {book.inserts.familyRecipes?.length ? (
+        <SectionBox>
+          <TocRow title={RECIPES_TITLE.ru} page={pages[INSERT_KEY.recipes]} />
+        </SectionBox>
+      ) : null}
     </View>
   );
 }
@@ -870,6 +876,34 @@ function BehestPage({ book, collect, size }: { book: BookModel; collect?: Collec
   );
 }
 
+/** Д8b (флаг family_recipe_v2): «Рецепты нашей семьи» — страница на рецепт: карточка, годный перевод, QR голоса рецепта. */
+function FamilyRecipePages({ book, collect, size }: { book: BookModel; collect?: Collect } & Sized) {
+  const list = book.inserts.familyRecipes ?? [];
+  if (!list.length) return null;
+  const ko = book.second === "ko";
+  const second = book.second;
+  const caption = book.gender === "f" ? "Послушайте этот рецепт её голосом" : book.gender === "m" ? "Послушайте этот рецепт его голосом" : "Послушайте этот рецепт голосом рассказчика";
+  return (
+    <>
+      {list.map((r, i) => (
+        <BookPage size={size} key={r.storyId} head={pageHead(RECIPES_TITLE.ru)} collect={collect}>
+          {i === 0 && <PageMark id={INSERT_KEY.recipes} collect={collect} />}
+          <View>
+            <Text style={s.kicker}>{book.storyteller.name}</Text>
+            <Text style={{ ...s.h1, marginTop: 4 }}>{RECIPES_TITLE.ru}</Text>
+            {second ? <Text style={{ ...s.h1second, fontFamily: fontOf(second) }}>{RECIPES_TITLE[second]}</Text> : null}
+            <View style={s.rule} />
+            {/* QR — сразу под заголовком: всегда на первой странице рецепта (карточка с переводом может уйти дальше) */}
+            <VoiceBox url={r.voiceUrl} gender={book.gender} ko={ko} caption={caption} />
+            <RecipeBox recipe={r} lang="ru" />
+            {second && r.tr[second] ? <RecipeBox recipe={r.tr[second]!} lang={second} /> : null}
+          </View>
+        </BookPage>
+      ))}
+    </>
+  );
+}
+
 function WordsPage({ book, collect, size }: { book: BookModel; collect?: Collect } & Sized) {
   const words = book.inserts.words;
   if (!words.length) return null;
@@ -1067,6 +1101,8 @@ export function BookDocumentV3({ book, pages = {}, collect, size = "A5" }: BookD
         ...part.chapters.map((ch) => <ExtraChapterPage size={size} key={`${part.lang}-${ch.id}`} ch={ch} lang={part.lang} collect={collect} />),
       ])}
       <BehestPage size={size} book={book} collect={collect} />
+      {/* Д8b (флаг family_recipe_v2): «Рецепты нашей семьи» — после «Наказа внукам», перед выходными данными */}
+      <FamilyRecipePages size={size} book={book} collect={collect} />
       <BookPage size={size} head={pageHead("Выходные данные")} collect={collect}>
         <Colophon book={book} />
       </BookPage>

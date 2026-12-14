@@ -7,7 +7,7 @@ import { trackBookRecorded } from "@/lib/analytics/track";
 // Центр и киоск зовут то же самое с audience "center" / "kiosk" (чат U5) — без токена в ссылках у киоска.
 import { getBookLevel, getBookView } from "@/lib/book/build";
 import { bookCountText } from "@/lib/book/added";
-import { recipesToTranslate } from "@/lib/book/level/recipe";
+import { RECIPES_TITLE, recipesToTranslate } from "@/lib/book/level/recipe";
 import { loadChapterRows } from "@/lib/book/chapters-db";
 import { storedPieces } from "@/lib/book/pieces";
 import { chapterListenPath } from "@/lib/book/qr";
@@ -182,13 +182,24 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const ux = flagFor("accounts_v1", ctx);
   const built = { ...buildBookView({ ...input, ...(ux ? { ux } : {}), ...(loop ? { skippedBlocks: loop.skippedBlocks, ...(loop.chapters ? { records: loop.chapters } : {}) } : {}) }), ...(loop ? { loop } : {}) };
   // чат U: PDF собран до правки имён — отметка на плитке «Книга PDF»
-  const draft = book?.has_pdf && caps.showTokens && (await namesAfter(ctx, book.built_at)) ? { ...built, namesChanged: true } : built;
+  const named = book?.has_pdf && caps.showTokens && (await namesAfter(ctx, book.built_at)) ? { ...built, namesChanged: true } : built;
+  // Д8b (флаг family_recipe_v2): пункт оглавления «Рецепты нашей семьи» — есть рецепт с карточкой (у семьи, по ссылке)
+  const voiced = level?.voiceRecipeCards.length ?? 0;
+  const draft = voiced && caps.showTokens ? { ...named, familyRecipes: { title: RECIPES_TITLE.ru, note: recipesNote(voiced), href: `/f/${encodeURIComponent(token)}/recipes`, count: voiced } } : named;
   if (!level || !caps.canDecide) return draft;
   // «Решения» нумеруют главы так же, как оглавление: среди разделов, где что-то есть
   const blocks = draft.sections.filter((s) => s.status !== "none").map((s) => s.block);
   const stored = await loadDecisions(family.id).catch(() => []);
   // чат C: «Проверьте слово» — сомнительные места расшифровки
   const words = await loadWordChecks(family.id, stored).catch(() => []);
-  const decisions = decisionsView({ token, level, rows, storytellerId: storyteller?.id, blocks, stored, words });
-  return { ...draft, decisions, pendingRecipes: recipesToTranslate(level.recipes, stored, langs.slice(0, 2)).length };
+  // Д8b: рецепты блока — в «Решениях» («Не печатать») и в переводе вместе с прежними
+  const all = { ...level, recipes: [...level.recipes, ...level.voiceRecipes] };
+  const decisions = decisionsView({ token, level: all, rows, storytellerId: storyteller?.id, blocks, stored, words });
+  return { ...draft, decisions, pendingRecipes: recipesToTranslate(all.recipes, stored, langs.slice(0, 2)).length };
+}
+
+/** Д8b: «1 рецепт» / «2 рецепта» — подпись пункта оглавления. */
+export function recipesNote(n: number): string {
+  const word = n % 10 === 1 && n % 100 !== 11 ? "рецепт" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "рецепта" : "рецептов";
+  return `${n} ${word} · после «Наказа внукам»`;
 }

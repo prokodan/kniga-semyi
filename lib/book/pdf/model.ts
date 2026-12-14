@@ -97,10 +97,19 @@ export interface BookInserts {
    * в главе о блюде, сразу за абзацем о нём (перевод — на странице второго языка); истории рецепта в книге нет — карточки нет.
    */
   recipes?: readonly RecipeCard[];
+  /**
+   * Д8b (флаг family_recipe_v2): «Рецепты нашей семьи» — рецепты, записанные отдельным блоком: раздел после «Наказа
+   * внукам», перед выходными данными; страница на рецепт — карточка, её годный перевод на второй язык книги и QR голоса
+   * рецепта (voiceUrl). Нет — раздела нет (книга как раньше, байт в байт).
+   */
+  familyRecipes?: readonly FamilyRecipePage[];
 }
 
+/** Д8b: страница раздела «Рецепты нашей семьи» — карточка с переводами и ссылка QR на голос рецепта. */
+export type FamilyRecipePage = RecipeCard & { voiceUrl: string };
+
 /** Ключи вставок в карте страниц оглавления. */
-export const INSERT_KEY = { words: "insert:words", behest: "insert:behest" } as const;
+export const INSERT_KEY = { words: "insert:words", behest: "insert:behest", recipes: "insert:recipes" } as const;
 
 /** #464: готовая глава раздела и ссылка одного QR главы (страница голосов главы). */
 export interface SectionInput {
@@ -299,7 +308,7 @@ export interface BookModel {
   /** #340: части на докупленных языках (пусто — книга как раньше) */
   extras: ExtraPart[];
   /** Волна 3a: вставки уровня книги; words пуст и behest null — вставок нет */
-  inserts: { words: FamilyWord[]; behest: { phrases: string[]; voiceUrl: string; translations?: Partial<Record<SecondLang, string>>[] } | null; recipes?: RecipeCard[] };
+  inserts: { words: FamilyWord[]; behest: { phrases: string[]; voiceUrl: string; translations?: Partial<Record<SecondLang, string>>[] } | null; recipes?: RecipeCard[]; familyRecipes?: FamilyRecipePage[] };
   /** Чат D (#850): строка под названием книги; нет — обложка как раньше */
   literary?: string;
 }
@@ -499,6 +508,10 @@ export function composeBook(input: BookInput): BookModel {
         : null,
       // #452: рецепты — только те, чья история есть в книге; нет ни одного — ключа нет (модель как раньше)
       ...(recipesIn(input, all).length ? { recipes: recipesIn(input, all) } : {}),
+      // Д8b: «Рецепты нашей семьи» — нет ни одного — ключа нет (модель как раньше)
+      ...(input.inserts?.familyRecipes?.length
+        ? { familyRecipes: input.inserts.familyRecipes.map((r) => ({ ...r, ingredients: [...r.ingredients], steps: [...r.steps], tr: { ...r.tr } })) }
+        : {}),
     },
     ...(input.literary?.trim() ? { literary: input.literary.trim() } : {}),
   };

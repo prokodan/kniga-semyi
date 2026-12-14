@@ -141,6 +141,9 @@ export const DEFAULT_ROUTES: Record<AiStep, Route> = {
   // фактам» — задача сильнее склейки. Судья фактов — шаг judge (gpt-5.4-mini первым) без модели, которая редактировала
   // (avoidModels). 50 с — один вызов в своём заходе (лимит функции 60 с). Имена моделей — живые (как у touch).
   polish: route("polish", [{ provider: "gemini", model: "gemini-3.6-flash" }, OPENAI_TEXT], 50_000),
+  // Д8b (флаг family_recipe_v2): карточка «Рецепта семьи» из ответов блока — дешёвая модель, как у сборщика (Flash-Lite
+  // первым, Flash — резерв, потом платный резерв). Один вызов на рецепт, ответ в ai_cache по хэшу входа; 20 с на попытку.
+  recipe_extract: route("recipe_extract", [FLASH_LITE, FLASH, OPENAI_TEXT], 20_000),
 };
 
 export const DEFAULT_PROVIDERS: Record<AiProviderName, ProviderSettings> = {

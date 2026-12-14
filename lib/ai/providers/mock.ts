@@ -7,6 +7,8 @@ import translateKkFixture from "@/fixtures/ai/translate.kk.json";
 import translateRuFixture from "@/fixtures/ai/translate.ru.json";
 import taleFixture from "@/fixtures/ai/tale.json";
 import taleV2Fixture from "@/fixtures/ai/tale_v2.json";
+import recipeFixture from "@/fixtures/ai/recipe_extract.json";
+import { recipeOf, recipeOutsideWords } from "@/lib/book/level/recipe";
 import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
 import { speechIssues } from "@/lib/quality/bank-check";
 import type { AiOutput, AiProvider, AiStep, ProviderCall } from "../types";
@@ -254,6 +256,17 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
         epigraph: i.stories.find((s) => s.quote.trim())?.quote ?? "",
         subtitle: i.stories[0]?.title ?? "",
       };
+    }
+    case "recipe_extract": {
+      // Д8b (флаг family_recipe_v2): заглушка раскладывает рецепт кодом (recipeOf — шаги дословно, продукты словами
+      // рассказчика); не вышло — готовая карточка fixtures/ai/recipe_extract.json, если все её слова есть в ответах
+      // (расшифровка-заглушка e2e); иначе — пустая карточка с низкой уверенностью (карточки не будет).
+      const i = input as ProviderCall<"recipe_extract">["input"];
+      const text = i.answers.map((a) => a.text).join("\n\n");
+      const r = recipeOf({ id: "mock", block: "traditions", title: null, text });
+      if (r) return { dish: r.dish, cook: r.cook, ingredients: r.ingredients, steps: r.steps, confidence: 0.9 };
+      if (!recipeOutsideWords(recipeFixture, text).length) return recipeFixture;
+      return { dish: null, cook: null, ingredients: [], steps: [], confidence: 0.2 };
     }
     case "polish": {
       // чат D (флаг chapter_polish): заглушка «редактирует» без ИИ — убирает «А» / «Ну» / «Значит» в начале фраз; факты,

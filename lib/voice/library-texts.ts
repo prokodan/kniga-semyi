@@ -9,6 +9,7 @@ import { blockResume, blockTransition } from "@/lib/interview/policy";
 import { CONFIRM_TAIL } from "@/lib/interview/names";
 import { GENDER_TEXTS, nameAskText, RECIPE_FOLLOWUP } from "@/lib/interview/spine";
 import { LIFE_BLOCKS } from "@/lib/types";
+import { RECIPE_CLARIFY, RECIPE_PHRASES, RECIPE_QUESTIONS } from "@/content/questions/recipe";
 import { normalizeText, textKey } from "./text";
 
 export type LibraryKind = "question" | "bridge" | "reask" | "gentle" | "filler" | "ack" | "neutral";
@@ -170,6 +171,10 @@ export function libraryTexts(): LibraryText[] {
     add(GAP_PHRASES.detail(b.ru), "bridge", `gap:detail:${b.id}`);
   }
   for (const b of LIFE_BLOCKS) add(blockResume(b), "bridge", `resume:${b}`);
+  // Д8b (флаг family_recipe_v2): блок «Рецепт семьи» — приглашение, вопросы, уточнения и мостики (одинаковы для всех семей)
+  for (const [name, line] of Object.entries(RECIPE_PHRASES)) add(line.ru, "bridge", `recipe:${name}`);
+  for (const q of Object.values(RECIPE_QUESTIONS)) add(q.text.ru, "question", `recipe-${q.item}`);
+  for (const [name, line] of Object.entries(RECIPE_CLARIFY)) add(line.ru, "reask", `recipe:${name}`);
   cached = [...out.values()];
   return cached;
 }

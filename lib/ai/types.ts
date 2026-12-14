@@ -56,6 +56,10 @@ export const AI_STEPS = [
   // исходной главы, свободно по форме: порядок, повторы, «а / ну / значит», абзацы по темам (prompts/polish.md). Ответ
   // проверяет код (lib/book/assemble/polish.ts) и судья фактов — шаг judge с полем `polish` (prompts/judge-polish.md).
   "polish",
+  // Д8b (#1263, флаг family_recipe_v2): блок «Рецепт семьи» — ответы рассказчика (3–4 вопроса) раскладываются в карточку
+  // FamilyRecipe: блюдо, кто готовил, продукты, шаги — только слова рассказчика. Ответ проверяет код (recipeOutsideWords:
+  // слово не из рассказа → карточки нет) и порог уверенности. Дешёвая модель, как у сборщика; промпт — prompts/recipe.extract.md.
+  "recipe_extract",
 ] as const;
 export type AiStep = (typeof AI_STEPS)[number];
 
@@ -531,6 +535,23 @@ export const inputSchemas = {
     spellings: z.array(z.string().max(120)).max(80).optional(),
     /** Замечание проверок (код и судья фактов) к прошлой попытке — один повтор, свой ключ кэша */
     retry_note: z.string().min(1).max(1500).optional(),
+  }),
+  /**
+   * Д8b (флаг family_recipe_v2): ответы блока «Рецепт семьи» по вопросам — как сказаны (расшифровка). lang — язык рассказа
+   * (ru по умолчанию; kk — ответы по-казахски, карточка — казахскими словами рассказчика).
+   */
+  recipe_extract: z.object({
+    answers: z
+      .array(
+        z.object({
+          item: z.enum(["dish", "need", "steps", "when"]),
+          question: z.string().max(400),
+          text: z.string().max(12_000),
+        }),
+      )
+      .min(1)
+      .max(12),
+    lang: z.enum(["ru", "kk"]).optional(),
   }),
   completeness: z.object({
     /**
@@ -1070,6 +1091,14 @@ export const outputSchemas = {
   judge_pairwise: judgeOutput,
   // Чат D: литературная запись — глава целиком в той же разметке, что во входе (абзацы, «## » подзаголовки, лесенка)
   polish: z.object({ text: z.preprocess((v) => (typeof v === "string" ? v.trim() : v), z.string().min(1)) }),
+  // Д8b: карточка рецепта + уверенность модели (0…1). Пустые строки и не-строки в списках выбрасываем; лишнее режет код.
+  recipe_extract: z.object({
+    dish: z.preprocess((v) => (typeof v === "string" && v.trim() ? v.trim() : null), z.string().max(120).nullable()),
+    cook: z.preprocess((v) => (typeof v === "string" && v.trim() ? v.trim() : null), z.string().max(120).nullable()),
+    ingredients: z.preprocess((v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).map((x: string) => x.trim()) : []), z.array(z.string().max(200)).max(40)),
+    steps: z.preprocess((v) => (Array.isArray(v) ? v.filter((x) => typeof x === "string" && x.trim()).map((x: string) => x.trim()) : []), z.array(z.string().max(600)).max(40)),
+    confidence: z.preprocess((v) => (typeof v === "string" ? Number(v) : v), z.number().min(0).max(1)).catch(0),
+  }),
   // #711: разметка длинного ответа. Уровень (full / partial) модель не решает: она приводит доказательства — какие части
   // `need` пункта прозвучали и какими словами ответа (`found`), а уровень считает движок (lib/interview/multi.ts →
   // normalizeTouch): full — только когда у каждой части «по фактам» есть слова из ответа. Так пункт нельзя закрыть

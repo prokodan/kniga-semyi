@@ -43,6 +43,7 @@ import { finishedChapter, type ChapterUnit } from "./chapter-unit";
 import { SAVED_SHORT, followupBridge, rootQuestion, savedFull } from "./followup-line";
 import { createLeaveOnce } from "./leave-once";
 import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
+import { RecipeInvite } from "./RecipeInvite";
 
 interface QuestionView {
   id: string;
@@ -156,6 +157,8 @@ export function RecordFlow(props: {
   showKk?: boolean;
   /** Д3a (флаг design_v3): вид v3 — тёмный экран, крупный вопрос, круглая кнопка записи внизу. Не задан — прежняя разметка. */
   v3?: boolean;
+  /** Д8b (флаг family_recipe_v2): после «Спасибо» — приглашение записать рецепт семьи. Не задано — как раньше. */
+  recipeInvite?: boolean;
 }) {
   // 2C-2: поведение флагов v2+ — без условия: «Посмотреть главу» после законченной главы-раздела и подсказка про микрофон
   // (#414, interview_ux), хороший голос вопроса (#572, question_voice) и экран под голос (U2, voice_sync), запись до
@@ -676,6 +679,7 @@ export function RecordFlow(props: {
           {phase === "finished" && (
             <div className="flex flex-col gap-4">
               <p className={REC_V3.thanks}>{tr("record.thanks", { name: storyteller.name })}</p>
+              {props.recipeInvite && <RecipeInvite token={token} v3 />}
               <Link href={`/f/${token}`} className={REC_V3.primary}>
                 {tr("nav.toBook")}
               </Link>
@@ -827,6 +831,7 @@ export function RecordFlow(props: {
       {phase === "finished" && (
         <div className="flex flex-col gap-4">
           <p className="font-serif text-2xl">{tr("record.thanks", { name: storyteller.name })}</p>
+          {props.recipeInvite && <RecipeInvite token={token} />}
           <Link href={`/f/${token}`} className={`button ${buttonCls("primary", "lg", MAIN)}`}>
             {tr("nav.toBook")}
           </Link>

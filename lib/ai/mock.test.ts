@@ -5,6 +5,7 @@ import { outputSchemas, AI_STEPS, inputSchemas, type AiStep } from "./types";
 const sampleInputs: Record<AiStep, unknown> = {
   transcribe: { audioBase64: "AAAA", mimeType: "audio/webm", durationSec: 30 },
   align: { audioBase64: "AAAA", mimeType: "audio/webm", durationSec: 30 },
+  recipe_extract: { answers: [{ item: "steps", question: "Как готовили?", text: "Тесто месили крутое. Муку и воду мешали." }] },
   transcribe_book: { audioBase64: "AAAA", mimeType: "audio/webm", durationSec: 30, question: "Как вы попали в Уштобе?", prev: ["Родился я в Посьете."] },
   edit: { transcript: "текст", storytellerName: "Ким", questionText: "Где вы родились?", block: "childhood" },
   translate: { text_ru: "текст", title: "т", quote: "ц" },

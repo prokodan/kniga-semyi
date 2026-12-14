@@ -1,0 +1,47 @@
+// Д8b (#1263, флаг family_recipe_v2): /record/<токен>/recipe — блок «Рецепт семьи»: 3–4 вопроса голосом о блюде семьи
+// (блюдо и кто готовил, что нужно, как готовили, когда), уточнение — только по недостающему, отказ — как везде, до трёх
+// рецептов. Карточку раскладывает ИИ словами рассказчика (lib/book/level/recipe-extract.ts); в книге — раздел
+// «Рецепты нашей семьи» после «Наказа внукам». Права — как у записи: ссылка с правом записи и согласие рассказчика.
+import type { Metadata } from "next";
+import { notFound, redirect } from "next/navigation";
+import { canWriteHere } from "@/lib/authz/server";
+import { recordingAllowed } from "@/lib/consent";
+import { getFamilyByToken } from "@/lib/db/access";
+import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { flagFor } from "@/lib/source-flag";
+import { designV3For } from "@/lib/flags/preview";
+import { toFamilyRegion } from "@/lib/regions/redirect";
+import { shortFamilyId } from "@/lib/observability/scrub";
+import { ClientFamily } from "@/app/_ui/ClientFamily";
+import { LinkNotFound } from "../../../_ui/LinkNotFound";
+import { RecipeFlow } from "./RecipeFlow";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Рецепт семьи · Книга семьи", robots: { index: false, follow: false } };
+
+export default async function RecipePage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ start?: string }> }) {
+  const [{ token }, sp] = await Promise.all([params, searchParams]);
+  await toFamilyRegion(token, `/record/${token}/recipe`);
+  const view = await getFamilyByToken(token);
+  if (!view || !view.storyteller) return <LinkNotFound token={token} />;
+  const ctx = { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source };
+  if (!flagFor("family_recipe_v2", ctx) || view.family.source === "kiosk") notFound();
+  // читатель книги не записывает — его место на странице книги
+  if (!(await canWriteHere(token, view.family.id))) redirect(`/f/${token}`);
+  const st = view.storyteller;
+  if (!(await recordingAllowed(view, st))) redirect(`/consent/${token}?next=record`);
+  const v3 = await designV3For(view.family);
+  return (
+    <>
+      <ClientFamily id={shortFamilyId(view.family.id)} />
+      <RecipeFlow
+        token={token}
+        storyteller={{ id: st.id, name: st.name }}
+        v3={v3}
+        showKo={familyBookLangs(view.family).includes("ko")}
+        showKk={flagFor("spoken_kk", ctx) && (st.spoken_langs ?? []).includes("kk")}
+        autoStart={sp.start === "1"}
+      />
+    </>
+  );
+}
