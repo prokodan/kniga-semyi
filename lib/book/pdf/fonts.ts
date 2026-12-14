@@ -7,8 +7,6 @@ import { Font } from "@react-pdf/renderer";
 
 export const FONT_RU = "BookSerif";
 export const FONT_KO = "BookSerifKR";
-/** Д4d (флаг design_v3): основной текст книги — Cormorant Garamond 500 (public/fonts/v3, цифры прописные — в самом файле). */
-export const FONT_TEXT_V3 = "BookText";
 
 /**
  * Семейства со сменой шрифта по письменности (#97). react-pdf для каждого символа берёт первый шрифт
@@ -18,8 +16,6 @@ export const FONT_TEXT_V3 = "BookText";
  */
 export const FAMILY_RU: string[] = [FONT_RU, FONT_KO];
 export const FAMILY_KO: string[] = [FONT_KO, FONT_RU];
-/** Чего нет в Cormorant (хангыль, редкие знаки), берётся из Noto. */
-export const FAMILY_TEXT_V3: string[] = [FONT_TEXT_V3, FONT_RU, FONT_KO];
 
 /** Папка шрифтов: на Vercel public/fonts попадает в функцию через outputFileTracingIncludes (next.config.ts). */
 export function fontsDir(): string {
@@ -47,13 +43,6 @@ export function registerBookFonts(dir = fontsDir()): void {
       // Курсива у корейского нет: хангыль внутри русской цитаты (курсив) берёт прямое начертание.
       { src: f("NotoSerifKR-Regular.ttf"), fontWeight: 400, fontStyle: "italic" },
       { src: f("NotoSerifKR-Bold.ttf"), fontWeight: 700 },
-    ],
-  });
-  Font.register({
-    family: FONT_TEXT_V3,
-    fonts: [
-      { src: f("v3/CormorantGaramond-500.ttf"), fontWeight: 500 },
-      { src: f("v3/CormorantGaramond-Italic-500.ttf"), fontWeight: 500, fontStyle: "italic" },
     ],
   });
   // Без переносов: русские переносы react-pdf делает по-английски, а корейский переносится по слогам сам.
@@ -99,9 +88,9 @@ export async function primeFamilies(families: readonly string[]): Promise<void> 
   }
 }
 
-/** Шрифты книги загружены, глифы готовы (#641). v3 — ещё и шрифт основного текста (без флага не читаем). */
-export async function primeBookFonts(v3 = false): Promise<void> {
-  await primeFamilies(v3 ? [FONT_RU, FONT_KO, FONT_TEXT_V3] : [FONT_RU, FONT_KO]);
+/** Шрифты книги загружены, глифы готовы (#641). */
+export async function primeBookFonts(): Promise<void> {
+  await primeFamilies([FONT_RU, FONT_KO]);
 }
 
 let syllables: Set<string> | null = null;

@@ -38,7 +38,8 @@ https://claude.ai/artifact/Bwot6SX3GzAFMEZzEPubm1 . Если холст не о�
 - Интерфейс и основной текст сайта — **Inter** 400/500/600.
 - Файлы — `public/fonts/v3/`: на сайте семейства **«Cormorant v3»** (переменный woff2 500–700 и italic 500) и **«Inter v3»** (400–600),
   `@font-face` в `app/globals.css`; суффикс «v3» — чтобы без флага они не скачивались и не подменяли установленные шрифты. Для PDF —
-  `CormorantGaramond-500.ttf` и `…-Italic-500.ttf` (в PDF прописные цифры зашиты в сам файл: react-pdf не включает `lnum`).
+  статичные TTF: основной текст `CormorantGaramond-500.ttf`, остальные начертания — `pdf/` (собирает `lib/book/pdf/build-v3-fonts.py`;
+  прописные цифры зашиты в сам файл: react-pdf не включает `lnum`; фичи `locl` нет — иначе «й» печатается болгарской формой).
 - Корейский — **Noto Serif KR** (уже в `public/fonts`).
 - Самохостинг (без Google Fonts в проде), OFL, подмножества: латиница + кириллица (+ казахские), для KR — уже есть `NotoSerifKR.syllables.txt`.
 - Кегли: H1 `clamp(42px, 6.4vw, 88px)`, H2 `clamp(36px, 4.6vw, 60px)`, текст на телефоне ≥ 17 px; киоск ≥ 22 px.

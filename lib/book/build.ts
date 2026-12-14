@@ -505,8 +505,8 @@ export async function composeInput(
       ...(literary ? { literary } : {}),
       // Ф2 (флаг accounts_v1): выноска истории по правилу вёрстки (lib/book/layout.ts)
       ...(flagFor("accounts_v1", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? { pullQuotes: true } : {}),
-      // Д4d: design_v3 — основной текст Cormorant 500; меняется хэш входа, и PDF пересобирается
-      ...(flag("design_v3") ? { textFont: "v3" as const } : {}),
+      // Д4b (флаг design_v3): PDF в стиле v3; выключен — поля нет, книга и хэш состава как раньше
+      ...(flagFor("design_v3", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? { design: "v3" as const } : {}),
     };
   return { input, assembled };
 }
@@ -603,8 +603,8 @@ export function demoBookPdf(origin: string): Promise<Buffer> {
   const base = (env.prodUrl() ?? origin).replace(/\/+$/, "");
   let p = demoCache.get(base);
   if (!p) {
-    // Д4d: кэш на процесс, а флаг от запроса к запросу в деплое не меняется
-    p = renderBook({ ...DEMO_BOOK, builtAt: new Date(), voiceUrl: () => `${base}/start`, ...(flag("design_v3") ? { textFont: "v3" as const } : {}) }).then((r) => r.pdf);
+    // Д4d: образец книги на сайте — в том же виде, что и книги семей (design_v3). Кэш на процесс, флаг в деплое не меняется.
+    p = renderBook({ ...DEMO_BOOK, builtAt: new Date(), voiceUrl: () => `${base}/start`, ...(flag("design_v3") ? { design: "v3" as const } : {}) }).then((r) => r.pdf);
     p.catch(() => demoCache.delete(base));
     demoCache.set(base, p);
   }
