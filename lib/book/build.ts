@@ -300,7 +300,7 @@ export async function getBookLevel(familyId: string): Promise<BookLevelView | nu
       packs: src.family.culture_packs?.length ? src.family.culture_packs : [...DEFAULT_CULTURE_PACKS],
       entities,
       behestStored: storedBehestOf(rows, src.storyteller.id),
-      recipes: true,
+      recipes: flag("family_recipe", { familyId: src.family.id, labs: src.family.labs }),
       profile: await loadProfile(familyId, src.storyteller),
     });
     return { ...level, behestVoicePath: behestVoice(level, src.storyteller.id), recipeCards: await loadRecipeCards(src, level) };
@@ -463,7 +463,7 @@ export async function composeInput(
           packs: src.family.culture_packs?.length ? src.family.culture_packs : [...DEFAULT_CULTURE_PACKS],
           entities: await loadEntities(familyId),
           behestStored: storedBehestOf(rows, st.id),
-          recipes: true,
+          recipes: flag("family_recipe", { familyId: src.family.id, labs: src.family.labs }),
         });
         // #452: «Рецепт семьи» — рядом с главой о блюде; семья сняла рецепт в «Решениях» или рецепта нет — карточки нет
         const recipes = await loadRecipeCards(src, level);
