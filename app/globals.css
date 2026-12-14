@@ -306,6 +306,36 @@ body {
     font-size: 1.0625rem;
     line-height: 1.55;
   }
+  /* Д6a (#1246): то же — вход (EntryShellV3: /start, /login, /account) и подвал сайта (SiteFooterV3): общие компоненты внутри
+     набраны text-xs / text-sm / text-base. Точечно по каркасам, а не сдвигом токенов — тот же размер, что у каркасов выше. */
+  [data-design="v3"] :is([data-testid="entry-v3"], [data-testid="site-footer-v3"]) :is(.text-xs, .text-sm, .text-base) {
+    font-size: 1.0625rem;
+    line-height: 1.55;
+  }
+  /* Д6a (#1246): кабинет центра (Shell, data-center-v3) и админка — служебные плотные экраны (карточки, статусы, таблицы): не мельче
+     15 px (порог для служебных экранов — по задаче Д6a). Остальной текст кабинета — 17 px кнопок и 24+ px заголовков — как был. */
+  [data-design="v3"] :is([data-center-v3], [data-area="admin"]) :is(.text-xs, .text-sm) {
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+}
+
+/* Д6a (#1249): абзац «Создавая книгу, вы соглашаетесь с …» (ConsentCheck, p.consent-note) в v3. Прежнее: строки по 48 px (leading-12)
+   и ссылки inline-block min-h-12 — абзац рваный. Строчные ссылки с зоной 48 px по высоте не получить без накрытия зон соседних
+   строк (и прямоугольник перенесённой ссылки — объединение двух строк: тест киоска и аудит ловят это как «наезд»). Поэтому абзац —
+   ряды: на широком экране одной строкой, на телефоне ссылки сами переносятся рядами по 48 px («с» / «Политикой …» и / «обработкой
+   данных».). Тексты, ссылки и их имена те же. */
+[data-design="v3"] .consent-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.3em;
+  line-height: 1.55;
+}
+[data-design="v3"] .consent-note a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
 }
 
 /* Д4d: основная кнопка админки при design_v3 — медь. Вне слоёв: сильнее классов bg-seal / active:bg-seal-dark из buttonCls. */

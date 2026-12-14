@@ -3,7 +3,8 @@
 // ничего не делает, опись e2e/ui-inventory идёт как раньше.
 //
 // Что меряем (docs/design/v3/README.md §1–§4): прокрутка вбок, действия за краем экрана, наезды действий друг на друга,
-// текст < 17 px на телефоне (надзаголовок 13 px с разрядкой — по макету, не считаем), контраст < 4,5 (крупный — < 3),
+// текст < 17 px на телефоне (надзаголовок 13 px с разрядкой — по макету, не считаем; кабинет центра и админка — служебные
+// плотные экраны, порог 15 px: Д6a, #1246), контраст < 4,5 (крупный — < 3),
 // прежние шрифты (Noto Serif / PT Serif вместо Cormorant) и цвета (кнопки и ссылки цвета seal), обрезанные кнопки,
 // кнопки ниже 48 px, большие пустые места. Итог — строка «UI-AUDIT <json>» в лог и e2e-screens/ui-audit/report.json;
 // снимок — e2e-screens/ui-audit/<экран>-<ширина>.jpg и (для агентов без доступа к артефактам) строка «UIA-JPG …» в лог.
@@ -27,6 +28,9 @@ export async function measure(page: Page): Promise<Finding[]> {
     const out: { kind: string; where: string; detail: string }[] = [];
     const W = window.innerWidth;
     const phone = W <= 430;
+    // Д6a (#1246): кабинет центра (Shell, data-center-v3) и админка — плотные служебные экраны: не мельче 15 px, остальное — 17 px
+    const dense = !!document.querySelector("[data-center-v3], [data-area='admin']");
+    const minPhone = dense ? 14.5 : 16.5;
     const sel = (el: Element): string => {
       const parts: string[] = [];
       let e: Element | null = el;
@@ -147,7 +151,7 @@ export async function measure(page: Page): Promise<Finding[]> {
       const size = parseFloat(s.fontSize);
       const weight = Number(s.fontWeight) || 400;
       const spaced = parseFloat(s.letterSpacing) >= 0.1 * size; // надзаголовок 13 px, .16em — по макету
-      if (phone && size < 16.5 && !spaced) note("small-text", sel(el), `${size}px`);
+      if (phone && size < minPhone && !spaced) note("small-text", sel(el), `${size}px`);
       const first = s.fontFamily.split(",")[0]!.replace(/["']/g, "").trim();
       if (/^(Noto Serif|PT Serif|Georgia)$/.test(first)) note("old-font", sel(el), first);
       const fg = parse(s.color);

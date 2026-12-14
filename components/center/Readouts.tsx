@@ -16,7 +16,17 @@ function Tile({ label, value, today, unit, v3 = false }: { label: string; value:
         {fmt(value)}
         {unit ? <span className="ml-1 text-base text-ink-soft">{unit}</span> : null}
       </span>
-      {today !== undefined ? <span className={`text-sm ${today > 0 ? "text-success" : "text-muted"}`}>сегодня +{fmt(today)}</span> : null}
+      {today !== undefined ? (
+        v3 && today > 0 ? (
+          // Д6a (#1248): success на льне — 4,1:1 (< 4,5). Как «есть» в LangStatusChip (§4): текст орехом, зелёное — точкой.
+          <span className="inline-flex items-center gap-2 text-sm text-walnut">
+            <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-success" />
+            сегодня +{fmt(today)}
+          </span>
+        ) : (
+          <span className={`text-sm ${today > 0 ? "text-success" : "text-muted"}`}>сегодня +{fmt(today)}</span>
+        )
+      ) : null}
     </div>
   );
 }
