@@ -3,7 +3,7 @@
 import { expect, test } from "@playwright/test";
 import { FIXTURE_FAMILY, FIXTURE_KIOSK_FAMILY, FIXTURE_STORY_SEEDS, FIXTURE_STORYTELLER } from "@/fixtures/sample/family";
 import { createClient } from "@supabase/supabase-js";
-import { adminLogin, E2E_ENV, reloadUntil } from "./support";
+import { adminLogin, E2E_ENV, holdScripts, reloadUntil } from "./support";
 
 test("пульт питча: «Сбросить фикстуру»", async ({ page }) => {
   await adminLogin(page, "/admin");
@@ -58,6 +58,27 @@ test("флаги #223: third_lang в /api/health, список флагов и �
   await kim.getByRole("button", { name: "✓ third_lang — выключить семье" }).click();
   await expect(page.getByText(`third_lang: выключен семье ${FIXTURE_FAMILY.id.slice(0, 8)}`)).toBeVisible();
   await expect(kim).not.toContainText("labs:");
+});
+
+// #1250: нажатое до гидрации (медленный телефон, скрипты не загружены) серверное действие должно отработать нативным POST.
+// Раньше Referrer-Policy: no-referrer давал `Origin: null`, и Next отбрасывал действие — сообщения не было (редкий сбой теста выше).
+test("флаги #223: кнопка, нажатая до гидрации, включает флаг семье (#1250)", async ({ page }) => {
+  await adminLogin(page, "/admin");
+  const kim = page.locator(`[data-family="${FIXTURE_FAMILY.id}"]`);
+  const release = await holdScripts(page);
+  try {
+    await page.goto("/admin/families", { waitUntil: "commit" });
+    await kim.locator("[data-labs] > summary").click({ force: true });
+    await kim.getByRole("button", { name: "third_lang — включить семье" }).click({ force: true });
+    release();
+    await expect(page.getByText(`third_lang: включён семье ${FIXTURE_FAMILY.id.slice(0, 8)}`)).toBeVisible();
+  } finally {
+    release();
+    // вернуть как было
+    const off = kim.getByRole("button", { name: "✓ third_lang — выключить семье" });
+    if (await off.isVisible().catch(() => false)) await off.click();
+    await expect(kim).not.toContainText("labs:");
+  }
 });
 
 test("носители #232: ссылка в /admin/reviews → правка и оценка с телефона → отозвать", async ({ page }) => {

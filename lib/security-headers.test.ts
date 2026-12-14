@@ -16,9 +16,9 @@ async function headerFor(path: string, name: string): Promise<string | undefined
 const policyFor = (path: string) => headerFor(path, "Referrer-Policy");
 
 describe("Referrer-Policy", () => {
-  it("страницы семьи, ручки и кабинеты со ссылками — no-referrer", async () => {
+  it("страницы семьи, ручки и кабинеты со ссылками — same-origin (наружу Referer не уходит; Origin на свой POST — #1250)", async () => {
     for (const p of ["/f/abc", "/record/abc", "/book/abc", "/checkout/abc", "/extras/abc/tale", "/consent/abc", "/chapter/1", "/draft/1", "/api/books/1/pdf", "/kiosk/session/1", "/center/archive", "/admin/families"]) {
-      expect(await policyFor(p), p).toBe("no-referrer");
+      expect(await policyFor(p), p).toBe("same-origin");
     }
   });
 
