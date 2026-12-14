@@ -32,7 +32,7 @@ describe("шарды e2e", () => {
   const all = config.projects!.map((p) => p.name!).filter((n) => n !== "setup"); // setup приходит зависимостью
 
   it("вместе дают все проекты Playwright, каждый ровно один раз", () => {
-    const union = shards.flatMap(projects);
+    const union = shards.flatMap((s) => projects(s));
     expect([...union].sort()).toEqual([...all].sort());
   });
 
