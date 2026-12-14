@@ -3,7 +3,11 @@
 //   • владелец появился меньше 14 дней назад — «У книги появился владелец: d•••@g•••.com. Это не вы? Напишите нам»;
 //   • иначе — ничего. Флаг выключен или вход не настроен — ничего (гостевой путь без флага не меняется).
 // Сбой базы не ломает страницу книги: полоски просто нет.
+// Д5b (#1218, флаг design_v3): на хабе v3 — карточка v3 (радиус 20, лён) и основная кнопка медью; тексты, ссылка и data-testid
+// те же. Без флага разметка прежняя (классы LEGACY).
 import { getT } from "@/lib/i18n/server";
+import { buttonCls } from "@/components/ui/v3/Button";
+import { flag } from "@/lib/flags";
 import Link from "next/link";
 import { ownerNoticeVisible } from "@/lib/auth/roles";
 import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
@@ -28,16 +32,38 @@ async function bannerState(familyId: string): Promise<BannerState> {
   }
 }
 
+type BannerCls = Record<"claimWrap" | "noticeWrap" | "claim" | "claimText" | "claimCta" | "notice", string>;
+
+const LEGACY: BannerCls = {
+  claimWrap: "mx-auto flex max-w-xl flex-col gap-2 px-5 pt-4",
+  noticeWrap: "mx-auto max-w-xl px-5 pt-4",
+  claim: "flex flex-col gap-3 rounded-card border border-gold bg-paper-deep p-4",
+  claimText: "text-ink",
+  claimCta: "min-h-12 rounded-button bg-seal px-5 py-3 text-center font-semibold text-paper",
+  notice: "rounded-card border border-line bg-paper-deep p-4 text-ink-soft",
+};
+
+const V3: BannerCls = {
+  // поля — как у хаба v3 (BOOK_V3.main: px-5, с sm — px-8), чтобы полоска стояла вровень с книгой
+  claimWrap: "mx-auto flex w-full max-w-xl flex-col gap-2 px-5 pt-6 sm:px-8",
+  noticeWrap: "mx-auto w-full max-w-xl px-5 pt-6 sm:px-8",
+  claim: "flex flex-col gap-4 rounded-card-v3 border border-gold/70 bg-linen p-5",
+  claimText: "text-body-v3 text-walnut",
+  claimCta: buttonCls("primary", "md", "light", "w-full"),
+  notice: "rounded-card-v3 border border-line bg-linen p-5 text-body-v3 text-walnut",
+};
+
 export async function OwnerBanner({ familyId, token }: { familyId: string; token: string }) {
   const s = await bannerState(familyId);
   if (!s) return null;
   const { t } = await getT();
+  const c = flag("design_v3") ? V3 : LEGACY;
   if (s.kind === "claim") {
     return (
-      <div className="mx-auto flex max-w-xl flex-col gap-2 px-5 pt-4" data-testid="owner-banner-claim">
-        <div className="flex flex-col gap-3 rounded-card border border-gold bg-paper-deep p-4">
-          <p className="text-ink">{t("banner.claim")}</p>
-          <Link href={`/account/claim/${token}`} className="min-h-12 rounded-button bg-seal px-5 py-3 text-center font-semibold text-paper">
+      <div className={c.claimWrap} data-testid="owner-banner-claim">
+        <div className={c.claim}>
+          <p className={c.claimText}>{t("banner.claim")}</p>
+          <Link href={`/account/claim/${token}`} className={c.claimCta}>
             {t("banner.claim.cta")}
           </Link>
         </div>
@@ -45,8 +71,8 @@ export async function OwnerBanner({ familyId, token }: { familyId: string; token
     );
   }
   return (
-    <div className="mx-auto max-w-xl px-5 pt-4" data-testid="owner-banner-notice">
-      <p className="rounded-card border border-line bg-paper-deep p-4 text-ink-soft">
+    <div className={c.noticeWrap} data-testid="owner-banner-notice">
+      <p className={c.notice}>
         {t("banner.notice", { masked: s.masked ? `: ${s.masked}` : "" })}
       </p>
     </div>

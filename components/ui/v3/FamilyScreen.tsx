@@ -25,7 +25,8 @@ export function FamilyScreen({ title, eyebrow, lead, back, locale = false, width
     <div className="min-h-dvh bg-paper text-body-v3 text-walnut" data-testid="family-v3" data-design="v3">
       <SiteHeaderV3 variant="family" tone="dark" locale={locale} />
       <div className="bg-walnut-deep text-paper" data-testid="family-v3-hero">
-        <div className={`mx-auto flex ${max} flex-col gap-3 px-5 pt-3 pb-8 sm:px-8 sm:pt-10 sm:pb-12`}>
+        {/* Д5b: отступы первого блока и светлой части — как у экранов входа (ENTRY_V3: hero pb-10 / sm:pb-16, main sm:py-12) */}
+        <div className={`mx-auto flex ${max} flex-col gap-3 px-5 pt-3 pb-10 sm:px-8 sm:pt-10 sm:pb-16`}>
           {back && (
             <Link href={back.href} className="flex min-h-12 items-center self-start text-on-dark underline underline-offset-4">
               {back.label}
@@ -36,7 +37,7 @@ export function FamilyScreen({ title, eyebrow, lead, back, locale = false, width
           {lead && <p className="text-lead text-on-dark">{lead}</p>}
         </div>
       </div>
-      <main className={`mx-auto flex ${max} flex-col gap-8 px-5 py-8 sm:px-8 sm:py-10`}>{children}</main>
+      <main className={`mx-auto flex ${max} flex-col gap-8 px-5 py-8 sm:px-8 sm:py-12`}>{children}</main>
     </div>
   );
 }

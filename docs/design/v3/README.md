@@ -75,6 +75,11 @@ ded4…=memoroots-mark, 210c…=memoroots-mark-light, a640…=memoroots-icon, 86
 - Статус языка: чип «есть / скоро / готовим» — данные из реестра языков, не руками. «Есть» на светлом пишется цветом `walnut` с
   **jade-точкой**, а не jade-текстом: на льне контраст jade — 4,06:1, меньше 4,5.
 - Админка: только токены (фон `linen`, заголовки Cormorant, основные кнопки `copper`), разметка прежняя.
+- Прежние общие компоненты на экранах v3 (Д5b): `app/globals.css` под `data-design="v3"` переводит их токены — `font-serif` → Cormorant,
+  `rounded-card` → 20, кнопки и ссылки `bg-seal` / `text-seal` / `border-seal` → медь, `text-warning` → тёмная печать; на телефоне в
+  `BookShellV3` и `FamilyScreen` `text-sm` / `text-base` → 17 px. Новый код пишет классы v3 сразу.
+- Проверка вида: `UI_AUDIT=1` с описью `e2e/ui-inventory` — снимки и замеры всех экранов на 390 / 768 / 1440 (`e2e/ui-audit.ts`).
+  Снимки готовых экранов — `screens/live/`.
 
 ## 5. Движение
 

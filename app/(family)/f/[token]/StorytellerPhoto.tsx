@@ -17,7 +17,11 @@ export function StorytellerPhoto({ token, name, photo, editable }: { token: stri
     // eslint-disable-next-line @next/next/no-img-element -- подписанная ссылка Storage на час
     <img src={photo} alt={name} className="size-20 rounded-card object-cover" />
   ) : (
-    <div aria-hidden className="flex size-20 items-center justify-center rounded-card bg-paper font-serif text-3xl text-muted">
+    // Д5b (флаг design_v3): заглушка как в главе v3 — плашка на льне с рамкой, буква печатью (на бумаге её было не видно)
+    <div
+      aria-hidden
+      className="flex size-20 items-center justify-center rounded-card bg-paper font-serif text-3xl text-muted in-data-[design=v3]:border in-data-[design=v3]:border-line in-data-[design=v3]:bg-linen in-data-[design=v3]:text-seal"
+    >
       {name.slice(0, 1)}
     </div>
   );

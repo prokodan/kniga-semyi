@@ -11,7 +11,7 @@ export type ButtonSize = "md" | "lg" | "kiosk";
 const BASE = "press inline-flex items-center justify-center gap-2 rounded-button text-center font-semibold disabled:opacity-50";
 
 const SIZE: Readonly<Record<ButtonSize, string>> = {
-  md: "min-h-12 px-5 py-2 text-base",
+  md: "min-h-12 px-5 py-2 text-body-v3", // Д5b: 17 px — текст на телефоне ≥ 17 (§2), и у кнопок тоже
   lg: "min-h-14 px-7 py-3 text-lg",
   kiosk: "min-h-16 px-8 py-3 text-elder leading-snug",
 };

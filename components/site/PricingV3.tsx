@@ -116,11 +116,17 @@ export async function PricingV3({ offers }: { offers: SiteOffers }) {
 
       <section aria-label={t("pricing.v3.faq")} className="mx-auto max-w-3xl px-4 pt-16 sm:px-8 md:pt-24">
         <SectionHeading title={t("pricing.v3.faq")} />
-        <div className="mt-4 divide-y divide-line border-y border-line">
+        {/* Д5b: вопросы — как на главной v3 (карточка, «+» вместо треугольника браузера), только на светлом */}
+        <div className="mt-4 flex flex-col divide-y divide-line rounded-card-v3 border border-line bg-paper">
           {faq.map((it) => (
-            <details key={it.q}>
-              <summary className="min-h-14 cursor-pointer py-4 text-body-v3 font-semibold">{it.q}</summary>
-              <p className="pb-4 text-base text-ink-soft">{it.a}</p>
+            <details key={it.q} className="group px-5 sm:px-6">
+              <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 text-body-v3 font-semibold text-walnut [&::-webkit-details-marker]:hidden">
+                {it.q}
+                <span aria-hidden="true" className="inline-block text-copper group-open:rotate-45 motion-safe:transition-transform">
+                  +
+                </span>
+              </summary>
+              <p className="pb-5 text-body-v3 text-ink-soft">{it.a}</p>
             </details>
           ))}
         </div>

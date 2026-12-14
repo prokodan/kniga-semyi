@@ -17,6 +17,7 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { adminLogin, audioFile, centerLogin, E2E_ENV, firstStoryLink, reloadUntil, SAVED_ANY, SAVED_WAIT, skipWelcome } from "./support";
+import { AUDIT, auditScreen, writeAuditReport } from "./ui-audit";
 
 const BASELINE = "e2e/ui-inventory.baseline.json";
 const UPDATE = process.env.UI_INVENTORY_UPDATE === "1";
@@ -144,6 +145,9 @@ async function stableCollect(page: Page, scope?: string): Promise<string[]> {
 }
 
 async function snapshot(inventory: Inventory, page: Page, screen: string, scope?: string) {
+  // Д5b: при UI_AUDIT — сначала снимок и замеры вёрстки на 390 / 768 / 1440 (e2e/ui-audit.ts; до описи: она раскрывает
+  // все <details>, и меню и вопросы попали бы на снимок открытыми); без него — ничего
+  await auditScreen(page, screen);
   for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: 900 });
     const actions = await stableCollect(page, scope);
@@ -164,7 +168,7 @@ async function enterDevCode(page: Page) {
 }
 
 test("опись действий: ни одна кнопка и ссылка не пропала", async ({ browser }) => {
-  test.setTimeout(9 * 60_000);
+  test.setTimeout((AUDIT ? 25 : 9) * 60_000);
   const actual: Inventory = {};
   const owner = await context(browser, 51);
   const guest = await context(browser, 52);
@@ -337,6 +341,7 @@ test("опись действий: ни одна кнопка и ссылка н
       await expect(anon.locator("[data-reader]")).toHaveAttribute("data-phase", "read", { timeout: 15_000 });
       actual[`kiosk-archive-book@${width}`] = await stableCollect(anon);
     }
+    await auditScreen(anon, "kiosk-archive-book"); // читалка открыта — снимки при смене ширины
     await anon.goto("/kiosk/archive?classic=1");
     await expect(anon.getByRole("heading", { name: "Архив", exact: true })).toBeVisible();
     await snapshot(actual, anon, "kiosk-archive-list");
@@ -350,6 +355,7 @@ test("опись действий: ни одна кнопка и ссылка н
       await expect(anon.locator("[data-show2]")).toHaveAttribute("data-phase", "read", { timeout: 60_000 });
       actual[`kiosk-show2@${width}`] = await stableCollect(anon);
     }
+    await auditScreen(anon, "kiosk-show2"); // книга раскрыта — снимки при смене ширины
   });
 
   await test.step("кабинет центра: вход и главная", async () => {
@@ -409,8 +415,47 @@ test("опись действий: ни одна кнопка и ссылка н
     await adminContext.close();
   });
 
+  // Д5b: только при UI_AUDIT — экраны, которых нет в описи: книга по ссылке у гостя (полоска «У книги появился владелец»),
+  // книга без владельца («Сохраните книгу в аккаунт»), неверная ссылка, «Книга удаляется» (#1218). В опись не идут.
+  if (AUDIT)
+    await test.step("аудит: полоски владельца, неверная ссылка, «Книга удаляется»", async () => {
+      await anon.goto(`/f/${token}`);
+      await expect(anon.getByTestId("book-hub")).toBeVisible();
+      await auditScreen(anon, "book-guest");
+      await anon.goto(`/f/${"0".repeat(64)}`);
+      await auditScreen(anon, "link-not-found");
+
+      const second = await context(browser, 55);
+      const p2 = await second.newPage();
+      await p2.goto("/start");
+      await p2.getByLabel("Имя, как зовут в семье").fill(TELLER);
+      await p2.getByLabel("Как назовём книгу?").fill(`${BOOK} 2`);
+      await p2.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
+      await p2.getByTestId("start-email-later").click();
+      await p2.getByRole("button", { name: "Создать книгу" }).click();
+      await expect(p2.getByTestId("owner-banner-claim")).toBeVisible();
+      await auditScreen(p2, "book-claim");
+      const token2 = new URL(p2.url()).pathname.split("/").pop()!;
+      // книга с владельцем → удаление (код свежий) → ссылка семьи — «Книга удаляется» → отмена
+      await p2.getByTestId("owner-banner-claim").getByRole("link").click();
+      await p2.getByTestId("auth-email").fill(`ui-owner2-${run}@e2e.test`);
+      await p2.getByTestId("auth-send").click();
+      await enterDevCode(p2);
+      await expect(p2).toHaveURL(/\/account$/);
+      await p2.getByTestId("account-book-settings").click();
+      await p2.getByTestId("deletion-confirm").check();
+      await p2.getByTestId("deletion-request").click();
+      await expect(p2.getByTestId("deletion-scheduled")).toBeVisible();
+      await anon.goto(`/f/${token2}`);
+      await expect(anon.getByRole("heading", { name: "Книга удаляется" })).toBeVisible();
+      await auditScreen(anon, "book-deleting");
+      await p2.getByTestId("deletion-cancel").click();
+      await second.close();
+    });
+
   await owner.close();
   await guest.close();
+  writeAuditReport();
 
   const json = `${JSON.stringify(actual, null, 2)}\n`;
   await test.info().attach("ui-inventory.actual.json", { body: json, contentType: "application/json" });
