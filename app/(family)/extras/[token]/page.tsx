@@ -15,7 +15,7 @@ import { toFamilyRegion } from "@/lib/regions/redirect";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
-import { flag } from "@/lib/flags";
+import { designV3For } from "@/lib/flags";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 
@@ -56,7 +56,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
   const sp = await searchParams;
   const justBought = t2Open && sp.tale === "ok";
   // Д3c (флаг design_v3): те же действия и порядок — карточками v3
-  const v3 = flag("design_v3");
+  const v3 = designV3For(view.family);
 
   // Ф2 (флаг payments_v2): «Дополнения» — только купленное и открытое; купить — на экране «Тариф и покупки»
   if (v2) {

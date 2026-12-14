@@ -5,7 +5,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SectionPage, type SectionFast } from "@/components/book/SectionPage";
-import { flag } from "@/lib/flags";
+import { designV3For, flag } from "@/lib/flags";
 import { loadFastView } from "@/lib/book/assemble/refresh";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { canWriteHere } from "@/lib/authz/server";
@@ -53,7 +53,7 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
     };
   }
   // Д3b (флаг design_v3): глава в виде v3 — шапка семьи, языки сверху, Cormorant, «Слова нашей семьи», плеер голоса внизу
-  if (flag("design_v3")) {
+  if (designV3For(fv.family)) {
     const words = section.chapter ? await sectionWords(fv.family, section.chapter.texts) : [];
     return (
       <BookShellV3>

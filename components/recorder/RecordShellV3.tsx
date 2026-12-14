@@ -12,7 +12,7 @@ type Props = ComponentProps<"main"> & {
 
 export function RecordShellV3({ className = REC_V3.main, onScreenClickCapture, children, ...main }: Props) {
   return (
-    <div className={REC_V3.page} data-testid="record-screen-v3" onClickCapture={onScreenClickCapture}>
+    <div className={REC_V3.page} data-testid="record-screen-v3" data-design="v3" onClickCapture={onScreenClickCapture}>
       <SiteHeaderV3 variant="family" tone="dark" locale={false} />
       <main className={className} {...main}>
         {children}

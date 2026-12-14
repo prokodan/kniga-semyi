@@ -19,7 +19,7 @@ import { Welcome } from "./Welcome";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
-import { flag } from "@/lib/flags";
+import { designV3For } from "@/lib/flags";
 import { REC_V3 } from "@/components/recorder/record-v3";
 import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
 
@@ -47,7 +47,7 @@ export default async function RecordPage({
   const view = await getFamilyByToken(token);
   if (!view || !view.storyteller) return <LinkNotFound token={token} />;
   // Д3a, #1222 (флаг design_v3): все экраны этого адреса — тёмные v3. Без флага — разметка как была.
-  const v3 = flag("design_v3");
+  const v3 = designV3For(view.family);
   // Т10 (#1099, флаг accounts_v1): читатель книгу читает и слушает — записи у него нет (сервер и так отвечает 403 на запись)
   if (!(await canWriteHere(token, view.family.id))) {
     const { t } = await getT();
@@ -114,7 +114,7 @@ export default async function RecordPage({
       />
       {/* Л3 (#1185, флаг accounts_v1): «Сообщить о проблеме» под записью; киоску не показываем — там волонтёр рядом */}
       {view.family.source === "kiosk" ? null : v3 ? (
-        <div className="bg-paper pt-6" data-testid="record-v3-feedback">
+        <div className="bg-paper pt-6" data-testid="record-v3-feedback" data-design="v3">
           <ReportProblem page="record" token={token} />
         </div>
       ) : (

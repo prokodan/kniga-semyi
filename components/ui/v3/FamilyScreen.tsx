@@ -22,7 +22,7 @@ interface Props {
 export function FamilyScreen({ title, eyebrow, lead, back, locale = false, width = "wide", children }: Props) {
   const max = width === "narrow" ? "max-w-xl" : "max-w-4xl";
   return (
-    <div className="min-h-dvh bg-paper text-body-v3 text-walnut" data-testid="family-v3">
+    <div className="min-h-dvh bg-paper text-body-v3 text-walnut" data-testid="family-v3" data-design="v3">
       <SiteHeaderV3 variant="family" tone="dark" locale={locale} />
       <div className="bg-walnut-deep text-paper" data-testid="family-v3-hero">
         <div className={`mx-auto flex ${max} flex-col gap-3 px-5 pt-3 pb-8 sm:px-8 sm:pt-10 sm:pb-12`}>

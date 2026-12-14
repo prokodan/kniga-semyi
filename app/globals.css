@@ -162,6 +162,8 @@ body {
     --v3-on-dark: #d8cbbb;
     --v3-on-dark-muted: #a99a8c;
     --v3-font-display: "Cormorant v3", "Noto Serif KR", Georgia, serif;
+    /* На обёртке (выкатка по families.labs) шрифт body уже вычислен — задаём заново */
+    font-family: var(--font-sans);
     /* Интерфейс — Inter со своего сервера (прежний стек — запасной) */
     --font-sans: "Inter v3", "Inter", "Noto Sans", "Noto Sans KR", system-ui, -apple-system, "Segoe UI", sans-serif;
     /* Cormorant по умолчанию рисует старостильные цифры («01» как «oi») — в v3 везде прописные */

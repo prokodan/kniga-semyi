@@ -34,9 +34,10 @@ function blockOf(src: string, header: string): string {
 const V3_BLOCK = blockOf(CSS, '[data-design="v3"]');
 
 describe("флаг design_v3", () => {
-  it("в реестре; в Production без FLAGS_ON выключен, на превью включён; решается окружением", () => {
+  it("в реестре; в Production без FLAGS_ON выключен, на превью включён; всем — окружением, семье — labs", () => {
     expect(FLAGS.design_v3.issue).toBe(1196);
-    expect(FLAGS.design_v3.scope).toBe("global");
+    expect(FLAGS.design_v3.scope).toBeUndefined(); // Д5c: в /admin/families есть кнопка «включить семье»
+    expect(isOn("design_v3", envFlags("production", undefined), { labs: ["design_v3"] })).toBe(true);
     expect(FLAGS.design_v3.everyone).toBeUndefined();
     expect(isOn("design_v3", envFlags("production", undefined))).toBe(false);
     expect(isOn("design_v3", envFlags("production", "none"))).toBe(false);
