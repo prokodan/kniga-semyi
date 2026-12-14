@@ -2,11 +2,14 @@
 // #465: «Отклонить» во вкладке «Изменения» — с подтверждением «Отклонить PR #N?» (первый носитель: по ошибке отклонили
 // #421 вместо #403). Номер PR уходит в форму полем confirm — сервер сверяет его с предложением.
 import { useState } from "react";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
 
 export function RejectForm({ id, pr, action }: { id: string; pr: number | null; action: (fd: FormData) => Promise<void> }) {
   const [choice, setChoice] = useState<"dismiss" | "reopen" | null>(null);
   const [reason, setReason] = useState("");
+  // #1243: причина, набранная до гидрации, — в состояние (кнопки «Скрыть» и «Вернуть» включаются по ней)
+  const early = useEarlyFields((_, value) => setReason(value));
   const name = pr ? `PR #${pr}` : `предложение ${id.slice(0, 8)}`;
   return (
     <form action={action} className="flex flex-col gap-2" data-testid="reject-form">
@@ -15,6 +18,7 @@ export function RejectForm({ id, pr, action }: { id: string; pr: number | null; 
       <label className="flex flex-col gap-1 text-sm">
         Причина отклонения {name} (уйдёт комментарием в PR и в историю)
         <textarea
+          ref={early}
           name="reason"
           required
           minLength={3}

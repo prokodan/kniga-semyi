@@ -14,6 +14,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { ConfirmButton } from "@/components/decisions/ConfirmButton";
 import { CONFIRMED_LABEL, ENTITY_CONFIRM_LABEL } from "@/lib/decisions/shared";
 import type { FamilyEntity, FamilyEntityKind } from "@/lib/types";
@@ -334,6 +335,8 @@ function AddForm({ api, onDone, ko, kk }: { api: string; onDone: (r: Awaited<Ret
   const empty = { kind: "person" as FamilyEntityKind, name_ru: "", name_ko: "", name_kk: "", description: "" };
   const [form, setForm] = useState(empty);
   const [busy, setBusy] = useState(false);
+  // #1243: имя и описание, набранные до гидрации, — в состояние (кнопка «Добавить» включается по имени)
+  const early = useEarlyFields((name, value) => setForm((f) => (name in f ? { ...f, [name]: value } : f)));
   const kkField = kk && KK_KINDS.includes(form.kind);
   const add = async () => {
     setBusy(true);
@@ -343,7 +346,7 @@ function AddForm({ api, onDone, ko, kk }: { api: string; onDone: (r: Awaited<Ret
     if (onDone(r)) setForm(empty);
   };
   return (
-    <section className="flex flex-col gap-3 border-t border-line pt-6">
+    <section ref={early} className="flex flex-col gap-3 border-t border-line pt-6">
       <h2 className="font-serif text-2xl">Добавить в словарь</h2>
       <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Что добавляем">
         {KINDS.map((k) => (
@@ -359,14 +362,14 @@ function AddForm({ api, onDone, ko, kk }: { api: string; onDone: (r: Awaited<Ret
           </button>
         ))}
       </div>
-      <input value={form.name_ru} onChange={(e) => setForm({ ...form, name_ru: e.target.value })} maxLength={80} className={field} placeholder={KIND_HINTS[form.kind].name} autoComplete="off" disabled={busy} />
+      <input name="name_ru" value={form.name_ru} onChange={(e) => setForm({ ...form, name_ru: e.target.value })} maxLength={80} className={field} placeholder={KIND_HINTS[form.kind].name} autoComplete="off" disabled={busy} />
       {ko && (
-        <input value={form.name_ko} onChange={(e) => setForm({ ...form, name_ko: e.target.value })} maxLength={80} className={field} placeholder="По-корейски (если знаете)" lang="ko" autoComplete="off" disabled={busy} />
+        <input name="name_ko" value={form.name_ko} onChange={(e) => setForm({ ...form, name_ko: e.target.value })} maxLength={80} className={field} placeholder="По-корейски (если знаете)" lang="ko" autoComplete="off" disabled={busy} />
       )}
       {kkField && (
-        <input value={form.name_kk} onChange={(e) => setForm({ ...form, name_kk: e.target.value })} maxLength={80} className={field} placeholder="По-казахски (если знаете)" lang="kk" autoComplete="off" disabled={busy} />
+        <input name="name_kk" value={form.name_kk} onChange={(e) => setForm({ ...form, name_kk: e.target.value })} maxLength={80} className={field} placeholder="По-казахски (если знаете)" lang="kk" autoComplete="off" disabled={busy} />
       )}
-      <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={200} className={field} placeholder={KIND_HINTS[form.kind].about} autoComplete="off" disabled={busy} />
+      <input name="description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={200} className={field} placeholder={KIND_HINTS[form.kind].about} autoComplete="off" disabled={busy} />
       <button type="button" onClick={() => void add()} disabled={busy || !form.name_ru.trim()} className={`${primary} self-start`}>
         {busy ? "Добавляем…" : "Добавить"}
       </button>

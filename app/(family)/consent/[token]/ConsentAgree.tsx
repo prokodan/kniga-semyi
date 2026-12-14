@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { ConsentCheck, ConsentHint } from "@/components/legal/ConsentCheck";
 import { postJson } from "@/components/recorder";
 
@@ -21,6 +22,8 @@ export function ConsentAgree({
 }) {
   const router = useRouter();
   const [agreed, setAgreed] = useState(false);
+  // #1243: галочка, поставленная до гидрации, — в состояние (кнопка «Продолжить» включается по ней)
+  const early = useEarlyFields((_, value) => setAgreed(value === "true"));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const href = next === "record" ? `/record/${token}` : `/f/${token}`;
@@ -39,7 +42,7 @@ export function ConsentAgree({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={early} className="flex flex-col gap-4">
       <ConsentCheck checked={agreed} onChange={setAgreed} from={`/consent/${token}`} screen gender={gender} />
       {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
       <button

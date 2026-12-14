@@ -4,6 +4,7 @@
 // Крупно, кнопки ≥ 48 px, мобильный первым. Код из письма; на тестовом сайте (адаптер dev) — подсказка с кодом на экране.
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { useT } from "@/lib/i18n/client";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
@@ -73,16 +74,9 @@ export function EmailCodeForm({
   const [devCode, setDevCode] = useState<string | null>(startAtCode ? initialDevCode : null);
   const [wait, setWait] = useState(startAtCode && initialEmail ? 60 : 0);
   const sent = useRef(false);
-  const emailField = useRef<HTMLInputElement>(null);
-  const codeField = useRef<HTMLInputElement>(null);
 
-  // Набранное до гидрации: React 19 оставляет текст в поле, но onChange не зовёт — без этого кнопка остаётся выключенной
-  useEffect(() => {
-    const typedEmail = emailField.current?.value;
-    if (typedEmail) setEmail(typedEmail);
-    const typedCode = codeField.current?.value;
-    if (typedCode) setCode(typedCode);
-  }, []);
+  // Набранное до гидрации: React 19 оставляет текст в поле, но onChange не зовёт — без этого кнопка остаётся выключенной (#1243: общий хук)
+  const early = useEarlyFields((name, value) => (name === "code" ? setCode(value) : setEmail(value)));
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -182,7 +176,7 @@ export function EmailCodeForm({
         <label className={k.label}>
           {t("code.email")}
           <input
-            ref={emailField}
+            ref={early}
             type="email"
             name="email"
             required
@@ -221,7 +215,7 @@ export function EmailCodeForm({
       <label className={k.label}>
         {t("code.label")}
         <input
-          ref={codeField}
+          ref={early}
           name="code"
           required
           inputMode="numeric"

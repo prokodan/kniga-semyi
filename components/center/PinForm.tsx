@@ -1,6 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { btnCls, centerSend, inputCls } from "./ui";
 import { CV3 } from "./v3";
 
@@ -11,13 +12,8 @@ export function PinForm({ v3 = false }: { v3?: boolean }) {
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const field = useRef<HTMLInputElement>(null);
-
-  // PIN набрали до гидрации: React 19 оставляет цифры в поле, но onChange не зовёт — без этого «Войти» остаётся выключенной
-  useEffect(() => {
-    const typed = field.current?.value;
-    if (typed) setPin(typed);
-  }, []);
+  // PIN набрали до гидрации: React 19 оставляет цифры в поле, но onChange не зовёт — без этого «Войти» остаётся выключенной (#1243: общий хук)
+  const early = useEarlyFields((_, value) => setPin(value));
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -41,7 +37,7 @@ export function PinForm({ v3 = false }: { v3?: boolean }) {
         <span className="text-ink-soft">PIN центра</span>
         <input
           className={`${v3 ? CV3.input : inputCls} text-center tracking-[0.3em]`}
-          ref={field}
+          ref={early}
           type="password"
           inputMode="numeric"
           autoComplete="current-password"
