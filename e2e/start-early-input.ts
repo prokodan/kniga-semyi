@@ -30,9 +30,13 @@ export async function typedBeforeHydration(page: Page, { book, storyteller, cons
   const region = page.getByTestId("start-region");
   const hasRegion = (await region.count()) > 0;
   if (hasRegion) await region.selectOption("RU");
-  await kazakh.check();
-  await page.getByText("Женщина", { exact: true }).click();
-  if (consent) await consentBox.check();
+  // #1220: force — пока скрипты задержаны, WebKit может не нарисовать ни одного кадра (нет first paint), а check() и click()
+  // ждут «стабильности» элемента по двум кадрам requestAnimationFrame и висят до таймаута, не нажав. Замер в CI: 100 из 100
+  // без кадров за 3 с; с force отметка ставится. Ждать гидрацию тут нельзя — тест как раз про нажатие до неё.
+  await expect(kazakh).toBeVisible();
+  await kazakh.check({ force: true });
+  await page.getByText("Женщина", { exact: true }).click({ force: true });
+  if (consent) await consentBox.check({ force: true });
   await expect(page.locator("form[data-ready]")).toHaveCount(0); // всё набрано и отмечено до гидрации
 
   release();
