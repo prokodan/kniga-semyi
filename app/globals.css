@@ -296,6 +296,16 @@ body {
   color: var(--color-seal-dark);
 }
 
+/* Д5b: §2 «текст на телефоне ≥ 17 px» на экранах книги и покупок v3 (каркасы BookShellV3 и FamilyScreen): прежние общие
+   компоненты внутри них (прогресс, допы, языки книги, тарифы) набраны text-sm / text-base — на телефоне в v3 они 17 px.
+   Только внутри этих каркасов: общий сдвиг токенов --text-sm / --text-base ломал e2e /start на iPhone (WebKit) — #1246. */
+@media (max-width: 30rem) {
+  [data-design="v3"] :is([data-testid="book-v3"], [data-testid="family-v3"]) :is(.text-sm, .text-base) {
+    font-size: 1.0625rem;
+    line-height: 1.55;
+  }
+}
+
 /* Д4d: основная кнопка админки при design_v3 — медь. Вне слоёв: сильнее классов bg-seal / active:bg-seal-dark из buttonCls. */
 [data-design="v3"] [data-area="admin"] .press.bg-seal {
   background-color: var(--v3-copper);

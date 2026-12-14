@@ -209,6 +209,14 @@ export async function auditScreen(page: Page, screen: string, prepare?: () => Pr
     const height = width <= 430 ? 844 : width <= 800 ? 1024 : 900;
     await page.setViewportSize({ width, height });
     if (prepare) await prepare();
+    // картинки next/image грузятся лениво — прокрутить до низа, иначе на снимке во всю высоту на их месте пусто
+    await page.evaluate(async () => {
+      for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight) {
+        scrollTo(0, y);
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      scrollTo(0, 0);
+    });
     await page.waitForTimeout(400); // анимации появления (≤ 240 мс) и шрифты
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const design = await page.locator("html").getAttribute("data-design");
@@ -218,7 +226,7 @@ export async function auditScreen(page: Page, screen: string, prepare?: () => Pr
     // очень длинная страница (админка) — только верхние 9000 px: больше Chrome не кодирует в JPEG
     const full = await page.evaluate(() => document.documentElement.scrollHeight);
     const clip = full > 9000 ? { x: 0, y: 0, width, height: 9000 } : undefined;
-    const jpg = await page.screenshot({ path: `${DIR}/${screen}-${width}.jpg`, type: "jpeg", quality: width > 800 ? 40 : 50, fullPage: true, ...(clip ? { clip } : {}) });
+    const jpg = await page.screenshot({ path: `${DIR}/${screen}-${width}.jpg`, type: "jpeg", quality: width > 800 ? 55 : 65, fullPage: true, ...(clip ? { clip } : {}) });
     if (LOG_JPG) console.log(`UIA-JPG ${screen}-${width} ${jpg.toString("base64")}`);
   }
   await page.emulateMedia({ reducedMotion: null });

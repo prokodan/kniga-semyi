@@ -341,7 +341,7 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted }: 
             <div className="flex max-w-3xl flex-col divide-y divide-line-dark rounded-card-v3 border border-line-dark">
               {faq.map((f) => (
                 <details key={f.q} className="group px-5 sm:px-6">
-                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 py-3 text-body-v3 font-semibold text-paper">
+                  <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 py-3 text-body-v3 font-semibold text-paper [&::-webkit-details-marker]:hidden">
                     {f.q}
                     <span aria-hidden="true" className="inline-block text-copper-light group-open:rotate-45 motion-safe:transition-transform">
                       +

@@ -74,12 +74,13 @@ export const BOOK_V3 = {
 
   // ── оглавление хаба
   toc: "flex flex-col divide-y divide-line overflow-hidden rounded-card-v3 border border-line bg-paper",
-  tocRow: "flex min-h-16 scroll-mt-4 items-center gap-4 px-4 py-3",
-  tocNumber: "w-8 shrink-0 text-right font-display text-3xl leading-none font-semibold text-seal",
+  // Д5b: на телефоне — плотнее (gap-3, номер w-7, статус 17 px): иначе «Юность и учёба» рядом с «ещё не начато» переносилось
+  tocRow: "flex min-h-16 scroll-mt-4 items-center gap-3 px-4 py-3 sm:gap-4",
+  tocNumber: "w-7 shrink-0 text-right font-display text-3xl leading-none font-semibold text-seal sm:w-8",
   tocTitle: "text-lead text-walnut",
   tocTitleNone: "text-lead text-muted",
   tocSecond: "font-display text-lg text-jade",
-  tocStatus: "shrink-0 font-display text-lg whitespace-nowrap italic",
+  tocStatus: "shrink-0 font-display text-body-v3 whitespace-nowrap italic sm:text-lg",
   tile: "press flex min-h-24 scroll-mt-4 flex-col justify-between gap-2 rounded-card-v3 border bg-paper p-4 active:bg-linen",
 } as const;
 
