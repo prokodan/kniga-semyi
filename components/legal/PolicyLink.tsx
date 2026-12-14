@@ -3,7 +3,7 @@
 export function PolicyFooter({ from, label = "Политика конфиденциальности" }: { from: string; /** I1: подпись на языке интерфейса */ label?: string }) {
   return (
     <footer className="mt-4 border-t border-line pt-4 text-center text-sm text-muted">
-      <a href={legalHref("privacy", from)} target="_blank" rel="noopener" className="inline-flex min-h-12 items-center underline underline-offset-4 in-data-[design=v3]:text-base in-data-[design=v3]:text-ink-soft">
+      <a href={legalHref("privacy", from)} target="_blank" rel="noopener" className="inline-flex min-h-12 items-center underline underline-offset-4 in-data-[design=v3]:text-body-v3 in-data-[design=v3]:text-ink-soft">
         {label}
       </a>
     </footer>

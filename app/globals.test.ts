@@ -99,11 +99,13 @@ describe("globals.css: текст v3 на телефоне (#1246)", () => {
 });
 
 describe("абзац согласия v3 (#1249)", () => {
-  it("ссылки строчные: inline, высота зоны — padding-block, не min-height", () => {
-    const rule = css.match(/\[data-design="v3"\] \.consent-note a\s*\{[^}]*\}/)?.[0] ?? "";
-    expect(rule).toContain("display: inline");
-    expect(rule).toMatch(/padding-block:\s*0\.9em/);
-    expect(rule).toContain("min-height: 0");
+  it("ряды, а не строчные ссылки с накрытием зон: flex-wrap и ссылки min-height 3rem (48 px)", () => {
+    const para = css.match(/\[data-design="v3"\] \.consent-note\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(para).toContain("display: flex");
+    expect(para).toContain("flex-wrap: wrap");
+    const link = css.match(/\[data-design="v3"\] \.consent-note a\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(link).toContain("min-height: 3rem");
+    expect(link).not.toMatch(/padding-block/); // зона через padding накрывала бы соседние строки (тест киоска, аудит)
   });
   it("абзац ConsentCheck несёт класс consent-note, галочка и логика на месте", () => {
     const src = readFileSync(join(ROOT, "components/legal/ConsentCheck.tsx"), "utf8");
