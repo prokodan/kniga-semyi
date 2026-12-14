@@ -163,6 +163,11 @@ jobs:
       E2E_WORKERS: ${{ vars.E2E_WORKERS || '2' }} # Т8: воркеров Playwright; на своём раннере 4+ vCPU задайте переменную репозитория E2E_WORKERS=4
     steps:
       - uses: actions/checkout@v7
+      # Порты локального Supabase (54320…54329) лежат в диапазоне временных портов Linux: исходящее соединение (npm ci, docker
+      # pull) может занять 54322 раньше базы — «bind: address already in use» (Д5a). Резервируем их до любой сети.
+      - name: Порты Supabase не отдавать исходящим соединениям
+        if: runner.environment == 'github-hosted'
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: ./.github/actions/docs-only
       # Т8: какие проекты Playwright гнать (ядро — всегда; pixel и киоск — по путям PR / метке e2e-full; push, ночь, ручной — всё)
       - uses: ./.github/actions/e2e-scope
@@ -367,6 +372,11 @@ jobs:
       E2E_MODE: prod
     steps:
       - uses: actions/checkout@v7
+      # Порты локального Supabase (54320…54329) лежат в диапазоне временных портов Linux: исходящее соединение (npm ci, docker
+      # pull) может занять 54322 раньше базы — «bind: address already in use» (Д5a). Резервируем их до любой сети.
+      - name: Порты Supabase не отдавать исходящим соединениям
+        if: runner.environment == 'github-hosted'
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
       - uses: ./.github/actions/docs-only
       - uses: ./.github/actions/supabase-cli
         if: env.DOCS_ONLY != 'true'
