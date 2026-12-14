@@ -58,6 +58,6 @@ describe("текст приветствия", () => {
     expect(src).toContain(`t("rec.done")`);
     expect(ru["rec.start"]).toBe(RECORD_START_LABEL);
     expect(ru["rec.done"]).toBe(RECORD_DONE_LABEL);
-    expect(welcomeText(null).spoken).toContain(`нажмите красную кнопку «${RECORD_START_LABEL}». Закончили — «${RECORD_DONE_LABEL}».`);
+    expect(welcomeText(null).spoken).toContain(`нажмите большую кнопку «${RECORD_START_LABEL}». Закончили — «${RECORD_DONE_LABEL}».`);
   });
 });

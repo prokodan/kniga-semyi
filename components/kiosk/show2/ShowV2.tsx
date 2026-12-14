@@ -11,10 +11,13 @@
 // Движение — только transform и opacity через Web Animations API, без библиотек. prefers-reduced-motion → без полёта и
 // поворота страниц: полка и развороты сменяются затуханием. Часами без перезагрузки: один «режиссёр» на async-цикле;
 // все таймеры, кадры и анимации — в Ctl и гасятся при выходе. Сеть не нужна: всё пришло с сервера одной страницей.
+//
+// Д4a (флаг design_v3): вид v3 — тёмный орех вокруг полки и книги, заголовок Cormorant, «‹» «›» и «✕ Выйти» ≥ 64 px
+// (geometry SIZES_V3), подписи ≥ 22 px. Режиссёр, фазы, касание-выход и порядок — те же.
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { BookSpread, toneOf, type Leaf } from "@/components/kiosk/books/Book";
-import { CTRL, showPageSize, showShelf } from "@/components/kiosk/books/geometry";
+import { showPageSize, showShelf, SIZES, SIZES_V3 } from "@/components/kiosk/books/geometry";
 import { Ctl, EASE, flipFrom, fontsReady, IDENTITY, STOP } from "@/components/kiosk/books/motion";
 import { Shelves, toRows } from "@/components/kiosk/books/Shelves";
 import { chapterMs, chapterUnits, nextIndex, shuffled } from "./pages";
@@ -39,7 +42,46 @@ const CLOSE_MS = 1_300;
 const FADE_MS = 700;
 const LOG_MAX = 40;
 
-export function ShowV2({ books, tempo = 1, first = null, exitHref }: { books: ShowBook[]; tempo?: number; first?: string | null; exitHref: string }) {
+/** Классы витрины: прежние и v3 (Д4a). Строки LEGACY — те же, что были. */
+const LEGACY = {
+  root: "fixed inset-0 touch-none overflow-hidden bg-paper-deep select-none",
+  emptyTitle: "font-serif text-4xl",
+  emptyText: "text-elder text-ink-soft",
+  shelves: "absolute inset-0 flex flex-col justify-center gap-[4dvh] bg-paper-deep px-8 pb-[6dvh]",
+  title: "font-serif text-4xl text-ink",
+  sub: "text-elder text-ink-soft",
+  ctrl: "absolute top-1/2 flex -translate-y-1/2 items-center justify-center rounded-full border border-line bg-paper/80 font-serif text-4xl leading-none text-ink-soft shadow-sm transition-opacity disabled:opacity-30",
+  hint: "pointer-events-none absolute inset-x-0 bottom-3 text-center text-base text-muted",
+  exit: "absolute top-3 right-3 min-h-12 min-w-12 rounded-full bg-paper/80 px-4 text-ink-soft",
+};
+const V3: typeof LEGACY = {
+  root: "fixed inset-0 touch-none overflow-hidden bg-walnut-deep select-none",
+  emptyTitle: "font-display text-5xl font-bold text-paper",
+  emptyText: "text-elder text-on-dark",
+  shelves: "absolute inset-0 flex flex-col justify-center gap-[4dvh] bg-walnut-deep px-8 pb-[6dvh]",
+  title: "font-display text-5xl font-bold text-paper",
+  sub: "text-elder text-on-dark",
+  ctrl: "absolute top-1/2 flex -translate-y-1/2 items-center justify-center rounded-full border border-line-dark bg-walnut-soft/90 font-display text-5xl leading-none text-paper shadow-sm transition-opacity disabled:opacity-30",
+  hint: "pointer-events-none absolute inset-x-0 bottom-3 text-center text-elder text-on-dark-muted",
+  exit: "absolute top-3 right-3 inline-flex min-h-16 min-w-16 items-center justify-center rounded-full border-v3 border-on-dark-muted/60 bg-walnut-deep/80 px-6 text-elder font-semibold text-paper",
+};
+
+export function ShowV2({
+  books,
+  tempo = 1,
+  first = null,
+  exitHref,
+  v3 = false,
+}: {
+  books: ShowBook[];
+  tempo?: number;
+  first?: string | null;
+  exitHref: string;
+  /** Д4a (флаг design_v3): вид v3 */
+  v3?: boolean;
+}) {
+  const c = v3 ? V3 : LEGACY;
+  const S = v3 ? SIZES_V3 : SIZES;
   const router = useRouter();
   const rootRef = useRef<HTMLDivElement>(null);
   const shelfRef = useRef<HTMLDivElement>(null);
@@ -282,7 +324,7 @@ export function ShowV2({ books, tempo = 1, first = null, exitHref }: { books: Sh
   const cur = stage.book >= 0 ? books[stage.book] : undefined;
   const ch = cur?.chapters[stage.chapter];
   const units = useMemo(() => (ch ? chapterUnits(ch, stage.chapter) : []), [ch, stage.chapter]);
-  const { pw, ph } = showPageSize(view.w, view.h);
+  const { pw, ph } = showPageSize(view.w, view.h, S);
 
   // полка: до двух рядов; книг больше — показываем окно вокруг выбранной
   const shelf = showShelf(view.w, view.h);
@@ -294,7 +336,7 @@ export function ShowV2({ books, tempo = 1, first = null, exitHref }: { books: Sh
   const reading = stage.phase === "read" || stage.phase === "flip" || stage.phase === "fade";
   const spread = Math.min(stage.spread, Math.max(0, units.length - 1));
   const stop = (e: PointerEvent) => e.stopPropagation();
-  const ctrl = "absolute top-1/2 flex -translate-y-1/2 items-center justify-center rounded-full border border-line bg-paper/80 font-serif text-4xl leading-none text-ink-soft shadow-sm transition-opacity disabled:opacity-30";
+  const ctrl = c.ctrl;
 
   return (
     <div
@@ -306,20 +348,20 @@ export function ShowV2({ books, tempo = 1, first = null, exitHref }: { books: Sh
       data-spread={spread}
       data-spreads={units.length}
       onPointerDown={exit}
-      className="fixed inset-0 touch-none overflow-hidden bg-paper-deep select-none"
+      className={c.root}
       role="presentation"
     >
       {books.length === 0 ? (
         <div className="flex h-full flex-col items-center justify-center gap-6 px-6 text-center">
-          <p className="font-serif text-4xl">В показе пока нет книг</p>
-          <p className="text-elder text-ink-soft">Они появятся, когда семья отметит «в архив АКНЦ» и главы соберутся.</p>
+          <p className={c.emptyTitle}>В показе пока нет книг</p>
+          <p className={c.emptyText}>Они появятся, когда семья отметит «в архив АКНЦ» и главы соберутся.</p>
         </div>
       ) : (
         <>
-          <Shelves rows={rows} layout={shelf} shelfRef={shelfRef} className="absolute inset-0 flex flex-col justify-center gap-[4dvh] bg-paper-deep px-8 pb-[6dvh]">
+          <Shelves rows={rows} layout={shelf} shelfRef={shelfRef} className={c.shelves} v3={v3}>
             <header className="text-center">
-              <p className="font-serif text-4xl text-ink">Книги семей</p>
-              <p className="text-elder text-ink-soft">
+              <p className={c.title}>Книги семей</p>
+              <p className={c.sub}>
                 Архив АКНЦ · <span lang="ko">고려인 가족 이야기</span>
               </p>
             </header>
@@ -358,7 +400,7 @@ export function ShowV2({ books, tempo = 1, first = null, exitHref }: { books: Sh
                 onPointerDown={stop}
                 onClick={() => turn(-1)}
                 className={`${ctrl} left-3`}
-                style={{ width: CTRL, height: CTRL }}
+                style={{ width: S.ctrl, height: S.ctrl }}
               >
                 ‹
               </button>
@@ -370,19 +412,19 @@ export function ShowV2({ books, tempo = 1, first = null, exitHref }: { books: Sh
                 onPointerDown={stop}
                 onClick={() => turn(1)}
                 className={`${ctrl} right-3`}
-                style={{ width: CTRL, height: CTRL }}
+                style={{ width: S.ctrl, height: S.ctrl }}
               >
                 ›
               </button>
             </>
           )}
 
-          <p className="pointer-events-none absolute inset-x-0 bottom-3 text-center text-base text-muted">
+          <p className={c.hint}>
             Коснитесь экрана, чтобы выйти · <span lang="ko">화면을 누르면 나갑니다</span>
           </p>
         </>
       )}
-      <button type="button" onClick={exit} className="absolute top-3 right-3 min-h-12 min-w-12 rounded-full bg-paper/80 px-4 text-ink-soft">
+      <button type="button" onClick={exit} className={c.exit}>
         ✕ Выйти
       </button>
     </div>

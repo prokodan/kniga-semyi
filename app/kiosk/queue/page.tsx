@@ -8,6 +8,10 @@ import { currentVolunteerId, requireKiosk } from "@/app/api/kiosk/_lib/session";
 import { getKioskStore, type QueueItem } from "@/app/api/kiosk/_lib/store";
 import { cardCls } from "@/components/ui/Card";
 import { groupListCls } from "@/components/ui/GroupList";
+import { cardCls as cardV3 } from "@/components/ui/v3/Card";
+import { KioskBrandV3 } from "@/components/kiosk/BrandV3";
+import { DOT, KV3, type Tone } from "@/components/kiosk/v3";
+import { flag } from "@/lib/flags";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +30,29 @@ function StoriesBadge({ s }: { s: QueueItem["stories"] }) {
   );
 }
 
+/** Д4a: статус точкой (цвет — у точки, текст на тёмном читается) */
+function Dot({ tone, children }: { tone: Tone; children: React.ReactNode }) {
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span aria-hidden className={`${KV3.dot} ${DOT[tone]}`} />
+      {children}
+    </span>
+  );
+}
+
+function StoriesBadgeV3({ s }: { s: QueueItem["stories"] }) {
+  if (s.total === 0) return <span className="text-on-dark-muted">рассказов пока нет{s.skipped > 0 ? ` · пропущено ${s.skipped}` : ""}</span>;
+  return (
+    <span className="flex flex-wrap gap-x-5 gap-y-1">
+      <span>рассказов: {s.total}</span>
+      {s.ready > 0 && <Dot tone="ok">✓ готово {s.ready}</Dot>}
+      {s.working > 0 && <Dot tone="work">⏳ в работе {s.working}</Dot>}
+      {s.failed > 0 && <Dot tone="bad">⚠ ошибка {s.failed}</Dot>}
+      {s.skipped > 0 && <span className="text-on-dark-muted">пропущено {s.skipped}</span>}
+    </span>
+  );
+}
+
 // /kiosk/queue — очередь дня: старейшины за сегодня (Алматы), статусы историй. Обновляется сама.
 export default async function KioskQueuePage() {
   await requireKiosk();
@@ -33,6 +60,67 @@ export default async function KioskQueuePage() {
   const [items, volunteerId] = await Promise.all([store.queue(kioskDayStart()), currentVolunteerId()]);
   const volunteer = volunteerId ? await store.getVolunteer(volunteerId) : null;
   const today = new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long", weekday: "long", timeZone: "Asia/Almaty" });
+
+  // Д4a (флаг design_v3): тёмный экран v3 — те же вкладки, кнопки и порядок, строки очереди карточками на орехе
+  if (flag("design_v3")) {
+    return (
+      <main className={KV3.main}>
+        <QueueAutoRefresh />
+        <KioskBrandV3 sub="Книга семьи · АКНЦ" />
+        <header className={KV3.header}>
+          <div className={KV3.titleBox}>
+            <h1 className={KV3.h1}>Очередь дня</h1>
+            <p className={KV3.soft}>
+              {today}
+              {volunteer ? ` · волонтёр: ${volunteer.name}` : ""}
+            </p>
+          </div>
+          <KioskTabs current="/kiosk/queue" v3 />
+          <Link href="/kiosk/new" className={`${KV3.primary} w-full sm:w-auto`}>
+            + Новый старейшина
+          </Link>
+          <LogoutButton v3 />
+        </header>
+
+        {items.length === 0 ? (
+          <p className={KV3.empty}>Сегодня пока никого. Нажмите «Новый старейшина» — запись занимает около 15 минут.</p>
+        ) : (
+          <ul className="flex flex-col gap-4">
+            {items.map((it) => (
+              <li key={it.familyId} className={cardV3("dark", "md", "flex flex-wrap items-center gap-4 sm:flex-nowrap sm:gap-6")}>
+                {it.photoUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- подписанная ссылка Storage на час
+                  <img src={it.photoUrl} alt="" className="size-20 shrink-0 rounded-card-v3 object-cover sm:size-24" />
+                ) : (
+                  <div aria-hidden className="flex size-20 shrink-0 items-center justify-center rounded-card-v3 border border-dashed border-line-dark text-4xl text-on-dark-muted sm:size-24">
+                    ☺
+                  </div>
+                )}
+                <div className="flex min-w-0 flex-1 flex-col gap-2">
+                  <p className="font-display text-3xl leading-tight font-bold break-words text-paper">
+                    {it.name}
+                    {it.birthYear ? <span className="font-normal text-on-dark-muted"> · {it.birthYear}</span> : null}
+                  </p>
+                  <p className="flex flex-wrap gap-x-5 gap-y-1 text-elder text-on-dark-muted">
+                    <span>{time(it.lastAt)}</span>
+                    <Dot tone={it.consent ? "ok" : "work"}>{it.consent ? "✓ согласие" : "нет согласия"}</Dot>
+                    <span>{it.archive ? "✓ в архив АКНЦ" : "без архива"}</span>
+                    {it.volunteer && <span>волонтёр: {it.volunteer}</span>}
+                  </p>
+                  <div className="text-elder text-on-dark">
+                    <StoriesBadgeV3 s={it.stories} />
+                  </div>
+                </div>
+                <Link href={`/kiosk/session/${it.familyId}`} className={`${KV3.secondary} w-full sm:w-auto`}>
+                  {it.stories.total + it.stories.skipped > 0 ? "Продолжить" : "Начать"}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
+    );
+  }
 
   return (
     <main className="mx-auto flex max-w-6xl flex-col gap-6 px-5 py-6 sm:px-8">

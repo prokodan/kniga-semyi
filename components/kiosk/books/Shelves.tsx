@@ -28,6 +28,7 @@ export function Shelves({
   shelfRef,
   className = "",
   children,
+  v3 = false,
 }: {
   rows: readonly (readonly ShelfItem[])[];
   layout: ShelfLayout;
@@ -38,6 +39,8 @@ export function Shelves({
   shelfRef?: Ref<HTMLDivElement>;
   className?: string;
   children?: ReactNode;
+  /** Д4a (флаг design_v3): доска полки на тёмном орехе — толще и тёмная (макет: тёплое дерево под корешками) */
+  v3?: boolean;
 }) {
   const { coverW, coverH, gap } = layout;
   return (
@@ -54,6 +57,7 @@ export function Shelves({
                   type="button"
                   data-shelf-book={book.id}
                   data-kind={book.kind}
+                  data-testid="kiosk-shelf-book"
                   aria-label={`Открыть книгу: ${book.name}`}
                   onClick={(e) => onOpen(index, e.currentTarget)}
                   className="press block shrink-0 rounded-r-lg p-0 text-left focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-seal"
@@ -68,7 +72,7 @@ export function Shelves({
               );
             })}
           </div>
-          <div aria-hidden className="h-4 w-full max-w-6xl rounded-sm bg-gold/60" style={BOARD} />
+          <div aria-hidden className={v3 ? "h-3.5 w-full max-w-6xl rounded-sm bg-on-dark-muted/30" : "h-4 w-full max-w-6xl rounded-sm bg-gold/60"} style={BOARD} />
         </div>
       ))}
     </div>

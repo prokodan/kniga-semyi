@@ -2,9 +2,11 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { btnCls, centerSend, inputCls } from "./ui";
+import { CV3 } from "./v3";
 
 // Вход в кабинет АКНЦ по PIN центра (CENTER_PIN, А1е — не ADMIN_PIN). Проверка — на сервере (/api/center/login).
-export function PinForm() {
+// Д4a (флаг design_v3): v3 — те же поле, ошибка и кнопка, вид карточки v3.
+export function PinForm({ v3 = false }: { v3?: boolean }) {
   const router = useRouter();
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,11 +29,11 @@ export function PinForm() {
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-3 rounded-card border border-line bg-paper p-5">
+    <form onSubmit={(e) => void submit(e)} className={v3 ? `${CV3.card} max-w-md` : "flex flex-col gap-3 rounded-card border border-line bg-paper p-5"}>
       <label className="flex flex-col gap-1">
         <span className="text-ink-soft">PIN центра</span>
         <input
-          className={`${inputCls} text-center tracking-[0.3em]`}
+          className={`${v3 ? CV3.input : inputCls} text-center tracking-[0.3em]`}
           type="password"
           inputMode="numeric"
           autoComplete="current-password"
@@ -42,11 +44,11 @@ export function PinForm() {
         />
       </label>
       {error && (
-        <p role="alert" className="rounded-card border border-danger bg-paper px-4 py-3 text-sm text-danger">
+        <p role="alert" className={v3 ? CV3.error : "rounded-card border border-danger bg-paper px-4 py-3 text-sm text-danger"}>
           {error}
         </p>
       )}
-      <button type="submit" className={btnCls} disabled={busy || !pin}>
+      <button type="submit" className={v3 ? CV3.btn : btnCls} disabled={busy || !pin}>
         {busy ? "Проверяем…" : "Войти"}
       </button>
     </form>

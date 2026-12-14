@@ -4,8 +4,10 @@
 // сколько книг создано по ней. Только число — без имён и ссылок книг.
 import { useState } from "react";
 import { buttonCls } from "@/components/ui/Button";
+import { CV3 } from "./v3";
 
-export function InviteCard({ url, total, today }: { url: string; total: number | null; today: number | null }) {
+// Д4a (флаг design_v3): v3 — та же карточка и кнопка, вид v3 (Cormorant, медная кнопка, адрес на льне).
+export function InviteCard({ url, total, today, v3 = false }: { url: string; total: number | null; today: number | null; v3?: boolean }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
     try {
@@ -17,16 +19,19 @@ export function InviteCard({ url, total, today }: { url: string; total: number |
     }
   }
   return (
-    <section className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4" aria-label="Ссылка-приглашение для семей" data-testid="center-invite">
-      <h2 className="font-serif text-xl">Ссылка-приглашение для семей</h2>
+    <section className={v3 ? CV3.card : "flex flex-col gap-3 rounded-card border border-line bg-paper p-4"} aria-label="Ссылка-приглашение для семей" data-testid="center-invite">
+      <h2 className={v3 ? CV3.h2 : "font-serif text-xl"}>Ссылка-приглашение для семей</h2>
       <p className="text-sm text-muted">
         Отправьте её семьям, которые записались: книга сразу будет в кабинете центра, вопросы и языки для корё-сарам выбраны, скидка
         АКНЦ −15 % подставится при оплате.
       </p>
-      <p className="rounded-card border border-line bg-paper-deep px-4 py-3 font-mono text-sm break-all" data-testid="center-invite-url">
+      <p
+        className={v3 ? "rounded-card-v3 border border-line bg-linen px-4 py-3 font-mono text-sm break-all" : "rounded-card border border-line bg-paper-deep px-4 py-3 font-mono text-sm break-all"}
+        data-testid="center-invite-url"
+      >
         {url}
       </p>
-      <button data-testid="center-invite-copy" type="button" onClick={copy} className={buttonCls("secondary", "md", "w-full")}>
+      <button data-testid="center-invite-copy" type="button" onClick={copy} className={v3 ? CV3.btn : buttonCls("secondary", "md", "w-full")}>
         {copied ? "Скопировано ✓" : "Скопировать ссылку"}
       </button>
       <p className="text-ink-soft" data-testid="center-invite-count">

@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatKzt } from "@/lib/payments/plans";
 import { TALE_COVER_PAGE, TALE_MIN_STORIES, type TaleKind, type TaleLang, type TalePageView, type TaleText, type TaleView } from "@/lib/tale/types";
+import { taleLook } from "./tale-look";
 import { dedication, GiftLocked, TaleFontFaces, taleFontFamily, TaleFor, TaleLangs, TaleLocked, Tale2Advice, TaleRewrite } from "./TaleBase";
 
 type Props = {
@@ -18,11 +19,9 @@ type Props = {
   buyHref?: string;
   /** Ф2 (флаг payments_v2): покупка — на экране «Тариф и покупки»: «Оформить сказку →» вместо «Оформить в допах →» */
   shop?: boolean;
+  /** #1227 (флаг design_v3): вид v3 — те же действия и порядок */
+  v3?: boolean;
 };
-
-const btn = "button flex items-center justify-center rounded-button px-6 py-4 text-elder font-semibold";
-const primary = `${btn} bg-seal text-paper active:bg-seal-dark disabled:opacity-60`;
-const secondary = "button flex items-center justify-center rounded-button border border-line px-5 py-3 text-ink disabled:opacity-60";
 
 class CallError extends Error {
   constructor(
@@ -63,7 +62,8 @@ const BRAND: Record<TaleLang, string> = { ru: "Сказка · 동화", ko: "동
 const MORAL: Record<TaleLang, string> = { ru: "Чему учит эта сказка", kk: "Бұл ертегі неге үйретеді", ko: "이 이야기가 들려주는 것" };
 const THE_END: Record<TaleLang, string> = { ru: "Конец", kk: "Соңы", ko: "끝" };
 
-export function TaleBook({ token, initial, buyHref, shop = false }: Props) {
+export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: Props) {
+  const s = taleLook(v3);
   const kind: TaleKind = initial.kind ?? "little";
   const [tale, setTale] = useState<TaleView>(initial);
   const [childName, setChildName] = useState(initial.childName ?? "");
@@ -255,7 +255,7 @@ export function TaleBook({ token, initial, buyHref, shop = false }: Props) {
   if (tale.status !== "ready") {
     const writing = tale.status === "writing";
     return (
-      <section className="flex flex-col gap-4 rounded-card bg-paper-deep p-5 shadow-card">
+      <section className={s.state}>
         {access ? null : tale2 ? (
           <p className="text-ink-soft">
             Настоящая сказка для детей от 4–5 лет: свои герои и свой мир, а в сюжете угадывается жизненный путь рассказчика
@@ -269,51 +269,51 @@ export function TaleBook({ token, initial, buyHref, shop = false }: Props) {
         )}
         {writing ? (
           <div className="flex flex-col gap-2" aria-live="polite">
-            <p className="font-serif text-2xl">{tale.stage === "plot" ? "Придумываем сюжет…" : "Сказка пишется…"}</p>
-            <p className="text-muted">
+            <p className={s.writingTitle}>{tale.stage === "plot" ? "Придумываем сюжет…" : "Сказка пишется…"}</p>
+            <p className={s.muted}>
               {tale.stage === "plot" ? "Сначала сюжет, потом текст — около минуты" : "Это займёт около минуты"}
               {elapsed ? ` · ${elapsed} с` : ""}. Потом нарисуем картинки.
             </p>
             <div className="h-2 overflow-hidden rounded-button bg-line">
-              <div className="h-full w-1/3 animate-pulse rounded-button bg-seal" />
+              <div className={s.writingBar} />
             </div>
           </div>
         ) : locked ? (
-          <TaleLocked token={token} threshold={locked} complete={access?.book.complete ?? false} />
+          <TaleLocked token={token} threshold={locked} complete={access?.book.complete ?? false} v3={v3} />
         ) : giftLocked ? (
-          <GiftLocked book={giftLocked.book} />
+          <GiftLocked book={giftLocked.book} v3={v3} />
         ) : toBuy && buyHref ? (
           <>
-            {!toBuy.book.complete ? <Tale2Advice token={token} leftText={toBuy.book.leftText} /> : null}
-            <Link href={buyHref} className={`${primary} min-h-12 gap-2`}>
+            {!toBuy.book.complete ? <Tale2Advice token={token} leftText={toBuy.book.leftText} v3={v3} /> : null}
+            <Link href={buyHref} className={s.buyLink}>
               {shop ? "Оформить сказку →" : "Оформить в допах →"}
             </Link>
-            <p className="text-sm text-muted">
+            <p className={s.note}>
               {shop ? "Сказку оформляют на экране «Тариф и покупки»" : "Сказку оформляют в допах к книге"} — {formatKzt(toBuy.priceKzt ?? 0)}, демо-оплата. Потом
               вернётесь сюда и напишете её — около минуты.
             </p>
           </>
         ) : toBuy ? (
           <>
-            {!toBuy.book.complete ? <Tale2Advice token={token} leftText={toBuy.book.leftText} /> : null}
-            {base ? <TaleFor base={base} excluded={excluded} onToggle={toggle} finale={finale} onFinale={setFinale} disabled={busy} /> : null}
-            <button type="button" onClick={() => void buyAndWrite()} disabled={busy} className={primary}>
+            {!toBuy.book.complete ? <Tale2Advice token={token} leftText={toBuy.book.leftText} v3={v3} /> : null}
+            {base ? <TaleFor base={base} excluded={excluded} onToggle={toggle} finale={finale} onFinale={setFinale} disabled={busy} v3={v3} /> : null}
+            <button type="button" onClick={() => void buyAndWrite()} disabled={busy} className={s.primary}>
               {busy ? "Оформляем…" : `Оформить · ${formatKzt(toBuy.priceKzt ?? 0)}`}
             </button>
-            <p className="text-sm text-muted">Сразу после оформления напишем сказку — около минуты, потом картинки. Демо-оплата: деньги не списываются.</p>
+            <p className={s.note}>Сразу после оформления напишем сказку — около минуты, потом картинки. Демо-оплата: деньги не списываются.</p>
           </>
         ) : notEnough ? (
           <>
             <p className="text-elder">
               Для сказки нужно хотя бы {TALE_MIN_STORIES} готовые главы, сейчас — {tale.storiesReady}.
             </p>
-            <Link href={`/f/${token}`} className={primary}>
+            <Link href={`/f/${token}`} className={s.primary}>
               Записать ещё историю
             </Link>
           </>
         ) : (
           <>
-            {base ? <TaleFor base={base} excluded={excluded} onToggle={toggle} finale={finale} onFinale={setFinale} disabled={busy} /> : null}
+            {base ? <TaleFor base={base} excluded={excluded} onToggle={toggle} finale={finale} onFinale={setFinale} disabled={busy} v3={v3} /> : null}
             {base?.grandchildren.length ? null : (
             <label className="flex flex-col gap-2">
               <span className="text-ink-soft">Для кого сказка? Имя внука или внучки (можно пропустить)</span>
@@ -322,11 +322,11 @@ export function TaleBook({ token, initial, buyHref, shop = false }: Props) {
                 onChange={(e) => setChildName(e.target.value)}
                 maxLength={40}
                 placeholder="Например, Алиса"
-                className="min-h-12 rounded-button border border-line bg-paper px-5 text-elder text-ink"
+                className={s.input}
               />
             </label>
             )}
-            <button type="button" onClick={() => void write(tale.status === "failed" || Boolean(error))} disabled={busy} className={primary}>
+            <button type="button" onClick={() => void write(tale.status === "failed" || Boolean(error))} disabled={busy} className={s.primary}>
               {tale.status === "failed" || error ? "Попробовать ещё раз" : "Написать сказку"}
             </button>
           </>
@@ -347,7 +347,7 @@ export function TaleBook({ token, initial, buyHref, shop = false }: Props) {
   // (художник был занят) или картинка, которой нет; новые картинки целиком — «Написать заново»
   const redraw = (i: number, p: TalePageView) =>
     access && p.image && !p.fallback ? null : (
-      <button type="button" onClick={() => void draw(i, true)} disabled={drawing.has(i)} className={secondary}>
+      <button type="button" onClick={() => void draw(i, true)} disabled={drawing.has(i)} className={s.pageButton}>
         {drawing.has(i) ? "Рисуем…" : p.fallback ? "Нарисовать свою" : p.image ? "Перерисовать" : "Нарисовать"}
       </button>
     );
@@ -357,7 +357,7 @@ export function TaleBook({ token, initial, buyHref, shop = false }: Props) {
     <section className="flex flex-col gap-4">
       {base?.fonts[0] ? <TaleFontFaces set={base.fonts[0]} /> : null}
       {drawn < pictures ? (
-        <div className="flex flex-col gap-2 rounded-card bg-paper-deep p-4" aria-live="polite">
+        <div className={s.drawing} aria-live="polite">
           <p className="text-ink-soft">
             Рисуем картинки: {drawn} из {pictures}
             {working && elapsed ? ` · ${elapsed} с` : ""}
@@ -374,7 +374,7 @@ export function TaleBook({ token, initial, buyHref, shop = false }: Props) {
           const el = e.currentTarget;
           setCurrent(Math.round(el.scrollLeft / Math.max(el.clientWidth, 1)));
         }}
-        className="flex snap-x snap-mandatory overflow-x-auto rounded-card bg-paper shadow-card [scrollbar-width:none]"
+        className={s.book}
       >
         {portrait ? (
           // #475: обложка — иллюстрация на всю страницу + название сказочным шрифтом
@@ -409,7 +409,7 @@ export function TaleBook({ token, initial, buyHref, shop = false }: Props) {
         ) : (
           <article className="flex w-full shrink-0 snap-center flex-col items-center justify-center gap-4 px-6 py-12 text-center">
             <p className="text-sm tracking-widest text-muted uppercase">Сказка · 동화</p>
-            <h2 className="font-serif text-4xl leading-tight text-ink" lang={lang}>
+            <h2 className={s.bookTitle} lang={lang}>
               {shown?.title ?? tale.title}
             </h2>
             {tale.storytellerName ? <p className="text-elder text-ink-soft">по рассказам — {tale.storytellerName}</p> : null}
@@ -489,24 +489,24 @@ export function TaleBook({ token, initial, buyHref, shop = false }: Props) {
       </div>
 
       <div className="flex items-center justify-between gap-3">
-        <button type="button" onClick={() => go(current - 1)} disabled={current <= 0} className={secondary} aria-label="Предыдущая страница">
+        <button type="button" onClick={() => go(current - 1)} disabled={current <= 0} className={s.pageButton} aria-label="Предыдущая страница">
           ←
         </button>
         <div className="flex gap-2" aria-hidden>
           {Array.from({ length: total }, (_, i) => (
-            <span key={i} className={`h-2.5 w-2.5 rounded-button ${i === current ? "bg-seal" : "bg-line"}`} />
+            <span key={i} className={s.dot(i === current)} />
           ))}
         </div>
-        <button type="button" onClick={() => go(current + 1)} disabled={current >= total - 1} className={secondary} aria-label="Следующая страница">
+        <button type="button" onClick={() => go(current + 1)} disabled={current >= total - 1} className={s.pageButton} aria-label="Следующая страница">
           →
         </button>
       </div>
 
       {error ? (
-        <div role="alert" className="flex flex-col gap-3 rounded-card border border-danger/40 bg-paper p-4">
+        <div role="alert" className={s.alert}>
           <p className="text-danger">{error}</p>
           {final ? null : (
-            <button type="button" onClick={() => void write(true)} disabled={working} className={primary}>
+            <button type="button" onClick={() => void write(true)} disabled={working} className={s.primary}>
               Попробовать ещё раз
             </button>
           )}
@@ -514,30 +514,30 @@ export function TaleBook({ token, initial, buyHref, shop = false }: Props) {
       ) : null}
       {base ? (
         <>
-          <TaleLangs token={token} kind={kind} base={base} lang={lang} onPick={(l) => void pickLang(l)} busy={translating} />
+          <TaleLangs token={token} kind={kind} base={base} lang={lang} onPick={(l) => void pickLang(l)} busy={translating} v3={v3} />
           {langError ? (
             <p role="alert" className="text-danger">
               {langError}
             </p>
           ) : null}
           {final ? null : (
-            <div className="flex flex-col gap-3 rounded-card border border-line p-4">
-              <TaleFor base={base} excluded={excluded} onToggle={toggle} finale={finale} onFinale={setFinale} disabled={working} />
-              <p className="text-sm text-muted">Поменяли внуков или финал — это попадёт в сказку, если написать её заново.</p>
+            <div className={s.frame}>
+              <TaleFor base={base} excluded={excluded} onToggle={toggle} finale={finale} onFinale={setFinale} disabled={working} v3={v3} />
+              <p className={s.note}>Поменяли внуков или финал — это попадёт в сказку, если написать её заново.</p>
             </div>
           )}
         </>
       ) : null}
       {/* чат U (флаг name_spelling): в древе добавили / убрали внука — та же единственная перегенерация ниже */}
       {tale.grandchildrenChanged && !final ? (
-        <p className="rounded-card bg-paper-deep p-4 text-ink" data-testid="grandchildren-changed">
+        <p className={s.changed} data-testid="grandchildren-changed">
           Состав внуков изменился — написать сказку заново?
         </p>
       ) : null}
       {access && access.rewritesLeft !== null ? (
-        <TaleRewrite left={access.rewritesLeft} disabled={working} onRewrite={() => void write(true)} />
+        <TaleRewrite left={access.rewritesLeft} disabled={working} onRewrite={() => void write(true)} v3={v3} />
       ) : (
-        <button type="button" onClick={() => void write(true)} disabled={working} className={secondary}>
+        <button type="button" onClick={() => void write(true)} disabled={working} className={s.pageButton}>
           Написать сказку заново
         </button>
       )}

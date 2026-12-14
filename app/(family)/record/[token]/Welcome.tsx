@@ -9,10 +9,13 @@
 //    разом невозможны.
 // Правила состояний — lib/welcome/rules.ts.
 import { useT } from "@/lib/i18n/client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { buttonCls, MAIN } from "@/components/ui/Button";
+import { REC_V3 } from "@/components/recorder/record-v3";
+import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
 import {
   marksAutoplayed,
   WELCOME_AUDIO_DEADLINE_MS,
@@ -46,7 +49,20 @@ async function call(token: string, action: Action, extra: Record<string, unknown
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export function Welcome({ token, title, paragraphs, autoplay }: { token: string; title: string; paragraphs: string[]; autoplay: boolean }) {
+export function Welcome({
+  token,
+  title,
+  paragraphs,
+  autoplay,
+  v3 = false,
+}: {
+  token: string;
+  title: string;
+  paragraphs: string[];
+  autoplay: boolean;
+  /** #1222 (флаг design_v3): тёмный экран, как у записи */
+  v3?: boolean;
+}) {
   const router = useRouter();
   const { t } = useT();
   const [audio, setAudio] = useState<WelcomeAudio>("wait");
@@ -137,6 +153,49 @@ export function Welcome({ token, title, paragraphs, autoplay }: { token: string;
   }
 
   const btn = welcomeButton(audio);
+  // #1222 (флаг design_v3): тот же экран в виде v3 — те же тексты, кнопки, порядок и data-testid. Без флага — разметка ниже.
+  if (v3) {
+    return (
+      <RecordShellV3
+        className={REC_V3.mainSticky}
+        data-welcome={audio}
+        // и логотип в шапке, и «← К книге» — звук молчит сразу по нажатию
+        onScreenClickCapture={(e) => {
+          if ((e.target as HTMLElement).closest("a[href]")) player.current?.pause();
+        }}
+      >
+        <Link href={`/f/${token}`} className={REC_V3.back}>
+          {t("nav.backToBook")}
+        </Link>
+        <h1 className={REC_V3.h1}>{title}</h1>
+        <div className="flex flex-col gap-4">
+          {paragraphs.map((p) => (
+            <p key={p} className={REC_V3.text}>
+              {p}
+            </p>
+          ))}
+        </div>
+        <div data-welcome-actions className={REC_V3.actions}>
+          {/* место кнопки звука занято всегда — как в прежнем виде */}
+          <button
+            data-testid="welcome-listen"
+            type="button"
+            onClick={toggle}
+            disabled={!btn}
+            aria-hidden={!btn || undefined}
+            tabIndex={btn ? undefined : -1}
+            className={`${REC_V3.secondary} ${btn ? "" : "invisible"}`}
+            aria-pressed={btn ? btn === "pause" : undefined}
+          >
+            {btn === "pause" ? t("welcome.pause") : t("welcome.play")}
+          </button>
+          <button data-testid="welcome-go" type="button" onClick={go} disabled={leaving} className={REC_V3.primary}>
+            {WELCOME_GO_LABEL}
+          </button>
+        </div>
+      </RecordShellV3>
+    );
+  }
   return (
     <main
       className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 px-5 pt-6"

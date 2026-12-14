@@ -2,10 +2,12 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { kField, kioskPost, kPrimary } from "./ui";
+import { KV3 } from "./v3";
 import { cardCls } from "@/components/ui/Card";
 
 // Вход волонтёра по PIN. Проверка — на сервере (/api/kiosk/login), неверный PIN — без подсказок.
-export function PinForm() {
+// Д4a (флаг design_v3): v3 — те же поле, ошибка и кнопка, вид тёмного киоска (поле на орехе, медная кнопка).
+export function PinForm({ v3 = false }: { v3?: boolean }) {
   const router = useRouter();
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
@@ -25,6 +27,34 @@ export function PinForm() {
       setPin("");
       setBusy(false);
     }
+  }
+
+  if (v3) {
+    return (
+      <form onSubmit={(e) => void submit(e)} className="flex w-full flex-col gap-5">
+        <label className={KV3.label}>
+          PIN волонтёра
+          <input
+            className={`${KV3.field} text-center font-display text-4xl tracking-[0.4em]`}
+            type="password"
+            inputMode="numeric"
+            autoComplete="off"
+            value={pin}
+            onChange={(e) => setPin(e.target.value)}
+            autoFocus
+            required
+          />
+        </label>
+        {error && (
+          <p role="alert" className={`${KV3.error} text-center`}>
+            {error}
+          </p>
+        )}
+        <button type="submit" className={KV3.primary} disabled={busy || !pin}>
+          {busy ? "Проверяем…" : "Войти"}
+        </button>
+      </form>
+    );
   }
 
   return (

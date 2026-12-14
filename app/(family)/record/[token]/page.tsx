@@ -20,6 +20,8 @@ import { toFamilyRegion } from "@/lib/regions/redirect";
 import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
 import { flag } from "@/lib/flags";
+import { REC_V3 } from "@/components/recorder/record-v3";
+import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -44,9 +46,22 @@ export default async function RecordPage({
   const sp = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view || !view.storyteller) return <LinkNotFound token={token} />;
+  // Д3a, #1222 (флаг design_v3): все экраны этого адреса — тёмные v3. Без флага — разметка как была.
+  const v3 = flag("design_v3");
   // Т10 (#1099, флаг accounts_v1): читатель книгу читает и слушает — записи у него нет (сервер и так отвечает 403 на запись)
   if (!(await canWriteHere(token, view.family.id))) {
     const { t } = await getT();
+    if (v3) {
+      return (
+        <RecordShellV3 data-testid="reader-no-record" className={`${REC_V3.main} justify-center`}>
+          <h1 className={REC_V3.h1}>{t("record.reader.title")}</h1>
+          <p className={REC_V3.text}>{t("record.reader.text")}</p>
+          <Link href={`/f/${token}`} className={REC_V3.primary}>
+            {t("nav.toBook")}
+          </Link>
+        </RecordShellV3>
+      );
+    }
     return (
       <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-5 px-6 py-12" data-testid="reader-no-record">
         <h1 className="font-serif text-3xl">{t("record.reader.title")}</h1>
@@ -64,7 +79,7 @@ export default async function RecordPage({
   const welcome = welcomeState(view);
   if (welcome.show) {
     if (sp.welcome !== "done") {
-      return <Welcome token={token} title={welcome.text.title} paragraphs={welcome.text.paragraphs} autoplay={welcome.autoplay} />;
+      return <Welcome token={token} title={welcome.text.title} paragraphs={welcome.text.paragraphs} autoplay={welcome.autoplay} v3={v3} />;
     }
     // «К первому вопросу» нажали, а запись с телефона не дошла — повторяем на сервере
     const familyId = view.family.id;
@@ -77,12 +92,11 @@ export default async function RecordPage({
   const target = recordTarget(sp);
   if (!target && sp.resume !== "1") {
     const loop = await recordLoopView(view).catch(() => null);
-    if (loop && (loop.complete || (sp.skipped === "1" && loop.skippedQuestions.length > 0))) return <RecordChooser token={token} name={st.name} loop={loop} />;
+    if (loop && (loop.complete || (sp.skipped === "1" && loop.skippedQuestions.length > 0))) return <RecordChooser token={token} name={st.name} loop={loop} v3={v3} />;
   }
 
   // Д3a (флаг design_v3): экран записи v3 — RecordFlow рисует тёмный экран с шапкой семьи сам; «Сообщить о проблеме» — ниже,
   // на светлой полосе (форма в прежних светлых токенах). Без флага — разметка как была.
-  const v3 = flag("design_v3");
   return (
     <>
       <ClientFamily id={shortFamilyId(view.family.id)} />

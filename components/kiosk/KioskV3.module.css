@@ -1,0 +1,88 @@
+/*
+ * Д4a (флаг design_v3): движение киоска v3 (docs/design/v3/README.md §5, макет source/Kiosk.html): тёплое свечение над
+ * полкой и заставка простоя. Анимируются только transform и opacity. Все анимации — внутри
+ * prefers-reduced-motion: no-preference: при «уменьшить движение» всё стоит. Цвета — только токены (var(--color-*));
+ * новых цветов нет.
+ */
+
+/* Свечение: мягкое золото сверху (в макете — над заголовком), медленно «дышит» */
+.glow {
+  position: absolute;
+  left: 30%;
+  top: -30%;
+  width: 60vmax;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-gold) 22%, transparent), transparent 62%);
+  opacity: 0.5;
+}
+
+/* Заставка: свечение по центру, знак memoroots медленно «плывёт», подпись «дышит» */
+.idleGlow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 90vmax;
+  aspect-ratio: 1;
+  margin: -45vmax 0 0 -45vmax;
+  border-radius: 9999px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--color-gold) 18%, transparent), transparent 60%);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.float {
+  position: relative;
+}
+
+.hint {
+  position: relative;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .glow {
+    animation: glow 10s ease-in-out infinite;
+  }
+
+  .idleGlow {
+    animation: glow 12s ease-in-out infinite;
+  }
+
+  .float {
+    animation: float 16s ease-in-out infinite;
+  }
+
+  .hint {
+    animation: breathe 6s ease-in-out infinite;
+  }
+}
+
+@keyframes glow {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 0.75;
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translate3d(0, -2.5vh, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(0, 2.5vh, 0) scale(1.04);
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+}

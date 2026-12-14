@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { ShowChapter } from "@/app/api/kiosk/_lib/archive";
 import { kGhost } from "./ui";
+import { KV3 } from "./v3";
 import { cardCls } from "@/components/ui/Card";
+import { cardCls as cardV3 } from "@/components/ui/v3/Card";
 
 export type Slide = ShowChapter & { storyteller: string; storytellerKo: string | null; meta: string };
 
@@ -13,7 +15,42 @@ const SLIDE_MS = 25_000;
 // #886: высоту (≥ 64 px) задаёт размер kiosk; свои классы высоты здесь перебивали бы её (сторож — app/globals.test.ts)
 const ctl = `${kGhost} px-4 text-base sm:text-elder`;
 
-export function ArchiveShow({ slides, start }: { slides: Slide[]; start: number }) {
+/** Классы показа: прежние и v3 (Д4a, флаг design_v3 — тёмный орех, Cormorant, кнопки ≥ 64 px). Строки LEGACY — те же, что были. */
+const LEGACY = {
+  main: "flex h-dvh flex-col overflow-hidden bg-paper",
+  emptyTitle: "font-serif text-4xl",
+  back: kGhost,
+  head: "text-muted",
+  teller: "font-serif text-2xl break-words text-ink-soft sm:text-3xl",
+  meta: "text-muted",
+  title: "font-serif text-4xl leading-tight break-words sm:text-5xl",
+  titleKo: "-mt-2 font-serif text-2xl break-words text-ink-soft sm:text-3xl",
+  quote: cardCls("deep", "lg", "text-kiosk break-words"),
+  quoteKo: "mt-2 block text-elder text-ink-soft",
+  ko: "break-words whitespace-pre-line text-ink-soft",
+  nav: "flex shrink-0 flex-wrap items-center gap-2 border-t border-line bg-paper-deep px-3 py-2 sm:gap-3 sm:px-6",
+  ctl,
+  count: "min-w-12 flex-1 text-center text-muted",
+};
+const V3: typeof LEGACY = {
+  main: "flex h-dvh flex-col overflow-hidden bg-walnut-deep",
+  emptyTitle: "font-display text-5xl font-bold text-paper",
+  back: KV3.secondary,
+  head: "text-elder text-on-dark-muted",
+  teller: "font-display text-3xl font-bold break-words text-on-dark sm:text-4xl",
+  meta: "text-elder text-on-dark-muted",
+  title: "font-display text-5xl leading-tight font-bold break-words text-paper sm:text-6xl",
+  titleKo: "-mt-2 font-display text-3xl break-words text-on-dark sm:text-4xl",
+  quote: cardV3("dark", "lg", "font-display text-kiosk break-words text-paper italic"),
+  quoteKo: "mt-2 block text-elder text-on-dark not-italic",
+  ko: "break-words whitespace-pre-line text-on-dark",
+  nav: "flex shrink-0 flex-wrap items-center gap-2 border-t border-line-dark bg-walnut px-3 py-2 sm:gap-3 sm:px-6",
+  ctl: `${KV3.secondary} px-4 text-lg sm:px-6 sm:text-elder`,
+  count: "min-w-12 flex-1 text-center text-elder text-on-dark-muted",
+};
+
+export function ArchiveShow({ slides, start, v3 = false }: { slides: Slide[]; start: number; v3?: boolean }) {
+  const c = v3 ? V3 : LEGACY;
   const [i, setI] = useState(Math.min(start, Math.max(0, slides.length - 1)));
   const [playing, setPlaying] = useState(true);
   const [tick, setTick] = useState(0); // ручное листание — таймер заново
@@ -56,37 +93,37 @@ export function ArchiveShow({ slides, start }: { slides: Slide[]; start: number 
 
   const s = slides[i];
   return (
-    <main className="flex h-dvh flex-col overflow-hidden bg-paper">
+    <main className={c.main}>
       {!s ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6 text-center">
-          <p className="font-serif text-4xl">В архиве пока нет глав</p>
-          <Link href="/kiosk/archive" className={kGhost}>
+          <p className={c.emptyTitle}>В архиве пока нет глав</p>
+          <Link href="/kiosk/archive" className={c.back}>
             ← Архив
           </Link>
         </div>
       ) : (
         <article key={s.id} aria-live="polite" className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-4 overflow-y-auto px-5 pt-6 pb-4 sm:px-10 sm:pt-10">
-          <p className="text-muted">
+          <p className={c.head}>
             АКНЦ · <span lang="ko">알마티 고려인 센터</span> · {s.section} · <span lang="ko">{s.sectionKo}</span>
           </p>
           <div>
-            <p className="font-serif text-2xl break-words text-ink-soft sm:text-3xl">
+            <p className={c.teller}>
               {s.storyteller}
               {s.storytellerKo && <span lang="ko"> · {s.storytellerKo}</span>}
             </p>
-            {s.meta && <p className="text-muted">{s.meta}</p>}
+            {s.meta && <p className={c.meta}>{s.meta}</p>}
           </div>
-          <h1 className="font-serif text-4xl leading-tight break-words sm:text-5xl">{s.title}</h1>
+          <h1 className={c.title}>{s.title}</h1>
           {s.titleKo && (
-            <p className="-mt-2 font-serif text-2xl break-words text-ink-soft sm:text-3xl" lang="ko">
+            <p className={c.titleKo} lang="ko">
               {s.titleKo}
             </p>
           )}
           {s.quote && (
-            <blockquote className={cardCls("deep", "lg", "text-kiosk break-words")}>
+            <blockquote className={c.quote}>
               «{s.quote}»
               {s.quoteKo && (
-                <span className="mt-2 block text-elder text-ink-soft" lang="ko">
+                <span className={c.quoteKo} lang="ko">
                   “{s.quoteKo}”
                 </span>
               )}
@@ -95,7 +132,7 @@ export function ArchiveShow({ slides, start }: { slides: Slide[]; start: number 
           <div className="grid gap-6 text-elder lg:grid-cols-2">
             <div className="break-words whitespace-pre-line">{s.textRu}</div>
             {s.textKo && (
-              <div className="break-words whitespace-pre-line text-ink-soft" lang="ko">
+              <div className={c.ko} lang="ko">
                 {s.textKo}
               </div>
             )}
@@ -103,24 +140,24 @@ export function ArchiveShow({ slides, start }: { slides: Slide[]; start: number 
         </article>
       )}
 
-      <nav aria-label="Управление показом" className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line bg-paper-deep px-3 py-2 sm:gap-3 sm:px-6">
-        <button type="button" onClick={() => go(-1)} className={ctl} disabled={total < 2} aria-label="Предыдущая глава">
+      <nav aria-label="Управление показом" className={c.nav}>
+        <button type="button" onClick={() => go(-1)} className={c.ctl} disabled={total < 2} aria-label="Предыдущая глава">
           ←
         </button>
-        <button type="button" onClick={() => setPlaying((p) => !p)} className={ctl} disabled={total < 2}>
+        <button type="button" onClick={() => setPlaying((p) => !p)} className={c.ctl} disabled={total < 2}>
           {playing ? "⏸ Пауза" : "▶ Дальше сам"}
         </button>
-        <button type="button" onClick={() => go(1)} className={ctl} disabled={total < 2} aria-label="Следующая глава">
+        <button type="button" onClick={() => go(1)} className={c.ctl} disabled={total < 2} aria-label="Следующая глава">
           →
         </button>
-        <span className="min-w-12 flex-1 text-center text-muted">{total ? `${i + 1} из ${total}` : ""}</span>
+        <span className={c.count}>{total ? `${i + 1} из ${total}` : ""}</span>
         {/* iPhone Safari не умеет «весь экран» для страницы — на телефоне кнопки нет */}
         <span className="hidden sm:contents">
-          <button type="button" onClick={fullscreen} className={ctl}>
+          <button type="button" onClick={fullscreen} className={c.ctl}>
             ⛶ Весь экран
           </button>
         </span>
-        <Link href="/kiosk/archive" className={ctl}>
+        <Link href="/kiosk/archive" className={c.ctl}>
           ✕ Выйти
         </Link>
       </nav>

@@ -13,6 +13,8 @@ import { loadArchive } from "@/app/api/center/_lib/archive";
 import { BookSummaryLine } from "@/components/book/BookShelf";
 import { loadModuleViews } from "@/lib/book/view/audience";
 import type { BookView } from "@/lib/book/view/types";
+import { CV3 } from "@/components/center/v3";
+import { flag } from "@/lib/flags";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Семьи · кабинет АКНЦ", robots: { index: false, follow: false } };
@@ -26,6 +28,8 @@ const VIEWS: { view: FamilyView; label: string }[] = [
 
 export default async function CenterFamiliesPage({ searchParams }: { searchParams: Search }) {
   await requireCenter();
+  // Д4a (флаг design_v3): вид v3 — фильтр «таблетками», семьи карточками v3; данные и действия те же
+  const v3 = flag("design_v3");
   const sp = await searchParams;
   const hideDemo = sp.demo === "hide";
   const view = (VIEWS.find((v) => v.view === sp.view)?.view ?? "all") as FamilyView;
@@ -51,15 +55,17 @@ export default async function CenterFamiliesPage({ searchParams }: { searchParam
 
   return (
     <CenterShell title="Семьи и истории" tab="families" hideDemo={hideDemo}>
-      <nav className="flex gap-2 overflow-x-auto text-sm" aria-label="Фильтр семей">
+      <nav className={v3 ? "flex gap-2 overflow-x-auto" : "flex gap-2 overflow-x-auto text-sm"} aria-label="Фильтр семей">
         {VIEWS.map((v) => (
           <Link
             key={v.view}
             href={centerHref("/center/families", hideDemo, v.view === "all" ? {} : { view: v.view })}
             aria-current={v.view === view ? "page" : undefined}
-            className={`press flex min-h-12 shrink-0 items-center rounded-button border px-4 ${
-              v.view === view ? "border-seal bg-seal text-paper" : "border-line bg-paper text-ink"
-            }`}
+            className={
+              v3
+                ? `${CV3.tab} shrink-0 ${v.view === view ? CV3.tabOn : CV3.tabOff}`
+                : `press flex min-h-12 shrink-0 items-center rounded-button border px-4 ${v.view === view ? "border-seal bg-seal text-paper" : "border-line bg-paper text-ink"}`
+            }
           >
             {v.label}
           </Link>
@@ -70,16 +76,16 @@ export default async function CenterFamiliesPage({ searchParams }: { searchParam
       ) : null}
       {!data ? <Notice tone="err">Не удалось прочитать данные. Обновите страницу через минуту.</Notice> : null}
       {data && list.length === 0 ? (
-        <p className="rounded-card bg-paper-deep p-5 text-center text-ink-soft">
+        <p className={v3 ? CV3.empty : "rounded-card bg-paper-deep p-5 text-center text-ink-soft"}>
           {view === "archive" ? "Пока никто не дал согласия на архив." : "Через киоск центра пока никто не записывался."}
         </p>
       ) : null}
       {list.length > 0 ? (
         <>
           <p className="text-sm text-muted">Семей: {list.length}</p>
-          <ul className="flex flex-col gap-2">
+          <ul className={v3 ? "flex flex-col gap-3" : "flex flex-col gap-2"}>
             {list.map((f) => (
-              <FamilyCard key={f.id} f={f} bookHref={f.archive ? books.get(f.id) : undefined} book={v2.has(f.id) ? <BookSummaryLine view={v2.get(f.id)!} /> : undefined} />
+              <FamilyCard key={f.id} f={f} bookHref={f.archive ? books.get(f.id) : undefined} book={v2.has(f.id) ? <BookSummaryLine view={v2.get(f.id)!} /> : undefined} v3={v3} />
             ))}
           </ul>
         </>
