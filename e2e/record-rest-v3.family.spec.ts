@@ -147,10 +147,10 @@ test("выбор главы v3: пропущенное и книга запис�
   test.setTimeout(180_000);
   const { familyId, storytellerId, token } = await seedFamily(2);
   const d = db();
-  await must(
-    "история",
-    d.from("stories").insert({ family_id: familyId, storyteller_id: storytellerId, block: "roots", question_id: "roots-01", transcript: "Родился я в Уштобе.", text_ru: "Родился я в Уштобе.", title: "Уштобе", status: "ready", duration_sec: 30 }),
-  );
+  // две готовые истории: меньше двух — вместо кнопки «Написать сказку» просьба записать ещё
+  const story = (question_id: string, title: string, text: string) =>
+    ({ family_id: familyId, storyteller_id: storytellerId, block: "roots", question_id, transcript: text, text_ru: text, title, status: "ready", duration_sec: 30 });
+  await must("истории", d.from("stories").insert([story("roots-01", "Уштобе", "Родился я в Уштобе."), story("roots-04", "Дом у арыка", "Дом наш стоял у арыка.")]));
   // «Пропустить» на экране записи — это sessions.state.skipped_question_ids: отсюда экран берёт пропущенное и веху книги
   const skip = (ids: string[]) =>
     must("сессия с пропусками", d.from("sessions").insert({ family_id: familyId, storyteller_id: storytellerId, state: { skipped_question_ids: ids } }));
