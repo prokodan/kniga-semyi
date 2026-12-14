@@ -102,6 +102,8 @@ export function promptPath(step: AiStep, root = process.cwd(), variant?: string)
   // чат D (#850): судья фактов литературной записи идёт шагом judge_pairwise (маршрут gpt-5.4 → gpt-5.4-mini), промпт свой
   if (step === "judge_pairwise") return path.join(root, "prompts", variant === "polish" ? "judge-polish.md" : "judge-pairwise.md");
   if (step === "judge" && variant && PRODUCT_JUDGE_VARIANTS.includes(variant)) return path.join(root, "prompts", `judge-${variant}.md`);
+  // Д8b (флаг family_recipe_v2): имя шага — с подчёркиванием (ai_routes, ai_usage), файл промпта — prompts/recipe.extract.md
+  if (step === "recipe_extract") return path.join(root, "prompts", "recipe.extract.md");
   const dir = EVAL_PROMPT_STEPS.includes(step) ? "eval" : "prompts";
   const v = step === "translate" ? (variant ?? DEFAULT_TRANSLATE_TO) : variant;
   if (v && /^[a-z][a-z0-9]{1,11}$/.test(v)) {

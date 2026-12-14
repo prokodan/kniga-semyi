@@ -711,5 +711,29 @@
     "link «Светлая» → /admin/mail-preview?lang=ru&theme=light",
     "link «Тёмная» → /admin/mail-preview?lang=ru&theme=dark",
     "link «← Админка» → /admin"
+  ],
+  "recipe-start@390": [
+    "link «Не сейчас» → /f/:token",
+    "link «← К книге» → /f/:token",
+    "testid:recipe-begin"
+  ],
+  "recipe-question@390": [
+    "link «← К книге» → /f/:token",
+    "testid:recipe-listen",
+    "testid:recipe-skip",
+    "testid:record-start",
+    "testid:record-upload"
+  ],
+  "recipe-start@1280": [
+    "link «Не сейчас» → /f/:token",
+    "link «← К книге» → /f/:token",
+    "testid:recipe-begin"
+  ],
+  "recipe-question@1280": [
+    "link «← К книге» → /f/:token",
+    "testid:recipe-listen",
+    "testid:recipe-skip",
+    "testid:record-start",
+    "testid:record-upload"
   ]
 }

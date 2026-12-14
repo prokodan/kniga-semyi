@@ -121,6 +121,23 @@ export function BookHub({
             );
           })}
         </ol>
+        {/* Д8b (флаг family_recipe_v2): «Рецепты нашей семьи» — свой пункт оглавления после глав */}
+        {view.familyRecipes ? (
+          <ol className={groupListCls}>
+            <li data-section="recipes">
+              <Link href={view.familyRecipes.href} data-testid="toc-recipes" className={`press ${groupRowCls("md", "scroll-mt-4")} active:bg-paper-deep`}>
+                <span aria-hidden className="w-6 shrink-0 text-right font-serif text-lg text-seal">
+                  ·
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-ink">{view.familyRecipes.title}</span>
+                  <span className="text-sm text-muted">{view.familyRecipes.note}</span>
+                </span>
+                <Chevron />
+              </Link>
+            </li>
+          </ol>
+        ) : null}
       </nav>
 
       {tiles.length > 0 && (

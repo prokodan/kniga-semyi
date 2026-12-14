@@ -14,6 +14,7 @@ import { getT } from "@/lib/i18n/server";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { ReportProblem } from "@/components/feedback/ReportProblem";
 import { RecordChooser } from "./RecordChooser";
+import { recipeState } from "@/lib/interview/recipe-server";
 import { RecordFlow, type RecordTarget } from "./RecordFlow";
 import { Welcome } from "./Welcome";
 import { toFamilyRegion } from "@/lib/regions/redirect";
@@ -90,9 +91,17 @@ export default async function RecordPage({
   // первого «пустого» вопроса; ?skipped=1 — список пропущенного и до конца книги. Выбор (?block, ?q) — запись с него;
   // ?resume=1 — продолжить открытую сессию (после выбора экран сам меняет адрес на него: перезагрузка не начинает заново).
   const target = recordTarget(sp);
+  // Д8b (флаг family_recipe_v2): книга записана — приглашение «Запишите рецепт семьи?» (выбор и экран «Спасибо»)
+  // — пока рецептов меньше трёх или один не дописан; сбой чтения — без приглашения
+  const recipeOn =
+    flagFor("family_recipe_v2", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source }) &&
+    view.family.source !== "kiosk" &&
+    (await recipeState(view.family.id, view.stories, st.id)
+      .then((r) => Boolean(r.ask || r.canMore))
+      .catch(() => false));
   if (!target && sp.resume !== "1") {
     const loop = await recordLoopView(view).catch(() => null);
-    if (loop && (loop.complete || (sp.skipped === "1" && loop.skippedQuestions.length > 0))) return <RecordChooser token={token} name={st.name} loop={loop} v3={v3} />;
+    if (loop && (loop.complete || (sp.skipped === "1" && loop.skippedQuestions.length > 0))) return <RecordChooser token={token} name={st.name} loop={loop} v3={v3} recipe={recipeOn && loop.complete} />;
   }
 
   // Д3a (флаг design_v3): экран записи v3 — RecordFlow рисует тёмный экран с шапкой семьи сам; «Сообщить о проблеме» — ниже,
@@ -111,6 +120,7 @@ export default async function RecordPage({
       showKo={familyBookLangs(view.family).includes("ko")}
       // #553: казахская строка под вопросом — рассказчик говорит по-казахски (флаг spoken_kk; киоск и центр — правило источника)
       showKk={flagFor("spoken_kk", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source }) && (st.spoken_langs ?? []).includes("kk")}
+      {...(recipeOn ? { recipeInvite: true } : {})}
       />
       {/* Л3 (#1185, флаг accounts_v1): «Сообщить о проблеме» под записью; киоску не показываем — там волонтёр рядом */}
       {view.family.source === "kiosk" ? null : v3 ? (

@@ -6,6 +6,7 @@
 //     разметки (прежняя страница рассказов текстом не читала — у раздела из одних кусков оставалась одна ссылка);
 //   • номер главы — chapterNumber среди разделов, где что-то есть (как в книге); у «пока нет» номера нет.
 // Разделы — все восемь карты жизни по порядку костяка, затем «Другие рассказы» (рассказы без раздела), если они есть.
+import { isRecipeAnswer } from "@/content/questions/recipe";
 import { BLOCKS } from "@/content/questions/blocks";
 import { sentencesOf, textOnly } from "@/lib/book/assemble/fragments";
 import { chapterNumber, readyChapters, storiesInChapterOrder, type ReadyChapter } from "@/lib/book/chapters";
@@ -108,7 +109,8 @@ export function buildBookView(o: BuildBookViewInput): BookView {
   const st = o.storyteller;
   // Д7a: запись-отказ («не хочу отвечать», status skipped) главой не становится — в раздел не попадает: иначе раздел,
   // где пропущены все вопросы, получал номер «Глава N» и вечное «глава собирается…» (в PDF его нет — isBookChapter).
-  const own = o.stories.filter((s) => s.status !== "skipped" && !s.parent_story_id && (!st || s.storyteller_id === st.id));
+  // Д8b: ответы блока «Рецепт семьи» — не рассказы книги (у них свой раздел «Рецепты нашей семьи»)
+  const own = o.stories.filter((s) => s.status !== "skipped" && !s.parent_story_id && !isRecipeAnswer(s.question_id) && (!st || s.storyteller_id === st.id));
   const assembled: Map<LifeBlock, ReadyChapter> = st ? readyChapters(o.rows as BookChapter[], st.id) : new Map();
   const assembling = new Set(o.rows.filter((r) => st && r.lang === "ru" && r.storyteller_id === st.id && (r.status === "assembling" || r.status === "checking")).map((r) => r.block));
   const pieces = st && o.rows.length > 0;

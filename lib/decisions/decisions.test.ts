@@ -80,7 +80,9 @@ describe("«Решения»: что видит семья", () => {
   });
 
   it("у каждого вида вопроса свои ответы", () => {
-    expect([...DECISION_KINDS]).toEqual(["conflict", "profile", "unclear", "recipe", "chapter", "asr"]);
+    expect([...DECISION_KINDS]).toEqual(["conflict", "profile", "unclear", "recipe", "chapter", "asr", "recipe_v2"]);
+    // Д8b: recipe_v2 — данные блока «Рецепт семьи», семья его не решает
+    expect(CHOICES_BY_KIND.recipe_v2).toEqual([]);
     expect(CHOICES_BY_KIND.conflict).toEqual(["keep", "reopen"]);
     expect(CHOICES_BY_KIND.recipe).toEqual(["show", "hide"]);
     expect(CHOICES_BY_KIND.chapter).toEqual(["stories", "chapter", "reset"]);

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { LinkNotFound } from "@/app/(family)/_ui/LinkNotFound";
 import { BOOK_MIN_CHAPTERS, getBookLevel, getBookView } from "@/lib/book/build";
 import { BEHEST_TITLE } from "@/lib/book/level/behest";
+import { RECIPES_TITLE } from "@/lib/book/level/recipe";
 import { conflictText } from "@/lib/book/level/conflicts";
 import { WORDS_TITLE, wordLine } from "@/lib/book/level/words";
 import { lifeYears } from "@/lib/book/chapter";
@@ -292,6 +293,23 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
               Послушать эти слова
             </a>
           )}
+        </section>
+      )}
+
+      {/* Д8b (флаг family_recipe_v2): «Рецепты нашей семьи» — в книге после «Наказа внукам», страница на рецепт с QR голоса */}
+      {level && level.voiceRecipeCards.length > 0 && (
+        <section aria-labelledby="book-recipes" data-testid="book-recipes" className={c.card}>
+          <div className="flex flex-col gap-1">
+            <h2 id="book-recipes" className={c.h2}>
+              {RECIPES_TITLE.ru}
+            </h2>
+            <p className="text-ink-soft">
+              {level.voiceRecipeCards.map((r) => r.dish ?? "Рецепт").join(" · ")} — в книге после «Наказа внукам», страница на рецепт и QR-код с голосом.
+            </p>
+          </div>
+          <Link href={`/f/${token}/recipes`} className={buttonCls("secondary", "md", "button self-start")}>
+            Открыть рецепты
+          </Link>
         </section>
       )}
     </main>

@@ -140,6 +140,11 @@ export interface BookView {
   decisions: DecisionsView | null;
   /** Карточки «Рецепта семьи» с переводами (для показа в книге, а не решения) */
   recipes: RecipeCard[];
+  /**
+   * Д8b (флаг family_recipe_v2): пункт оглавления «Рецепты нашей семьи» — после глав (в книге раздел идёт после «Наказа
+   * внукам»); title / note — готовые строки, href — страница рецептов семьи. Нет рецептов с карточкой — поля нет.
+   */
+  familyRecipes?: { title: string; note: string; href: string; count: number };
   /** Записей с голосом — для плитки «Голоса» */
   voices: number;
   hrefs: BookHrefs;

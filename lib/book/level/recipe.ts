@@ -30,6 +30,8 @@ export const RECIPE_VERSION = 1;
 
 /** Заголовок вставки на языках книги (ko / kk — на вычитку носителю, как остальные подписи книги). */
 export const RECIPE_TITLE: Readonly<Record<BookLang, string>> = { ru: "Рецепт нашей семьи", ko: "우리 집 요리법", kk: "Біздің отбасының рецепті" };
+/** Д8b: заголовок раздела «Рецепты нашей семьи» (рецепты блока) на языках книги — ko / kk на вычитку носителю. */
+export const RECIPES_TITLE: Readonly<Record<BookLang, string>> = { ru: "Рецепты нашей семьи", ko: "우리 집 요리법", kk: "Біздің отбасының рецепттері" };
 /** Подписи карточки на языках книги. */
 export const RECIPE_LABELS: Readonly<Record<BookLang, { cook: string; need: string; steps: string; said: string }>> = {
   ru: { cook: "Кто готовил", need: "Что нужно", steps: "Как готовили", said: "Словами рассказчика, как в рассказе" },
@@ -450,4 +452,59 @@ export function recipeAnchor(paragraphs: readonly string[], recipe: Pick<FamilyR
     }
   }
   return flat.length - 1;
+}
+
+// ---------------- Д8b (флаг family_recipe_v2): рецепт, записанный отдельным блоком ----------------
+
+/** Рецепт блока «Рецепт семьи» — шагов и продуктов больше, чем у вставки в главу: у него своя страница. */
+export const RECIPE_V2_MAX_STEPS = 10;
+export const RECIPE_V2_MAX_INGREDIENTS = 15;
+
+const AMOUNT =
+  /\d|стакан|ложк|ложечк|горст|щепот|щепоть|кило|\bкг\b|грамм|литр|пачк|банк|ведр|кастрюл|чашк|пиал|на глаз|столько|половин|штук|пару\b|пара\b|несколько|немного|чуть|по вкусу|сколько|один|одна|одну|два|две|три|четыре|пять|десят|уыс|шөкім|кесе|қасық/iu;
+const OCCASION =
+  /праздник|наурыз|нового?\s+года|новый год|новогод|рождеств|пасх|свадьб|юбиле|день рождени|дни рождени|именин|помин|хансик|ханщик|ханшик|чусок|чхусок|пэкиль|тольчанчи|сабантуй|айт|ораз|курбан|мереке|дәстүр|той\b|традиц|воскресень|выходн|суббот|пятниц|зим|летом|осен|весн|кажд|всегда|гост|обычн|по случаю|когда/iu;
+const SELF_COOK = /(?:^|[^\p{L}])(?:я|сама|сам|мы)(?=[^\p{L}]|$)/iu;
+
+/**
+ * Что есть в ответе блока (для уточнения по недостающему минимуму): продукты, количество «как сказано», блюдо, кто
+ * готовил, предложения-шаги, праздник / случай. Кодом, без ИИ; только русский — ответы по-казахски не разбираем.
+ */
+export function recipeSignals(text: string): { foods: number; amount: boolean; dish: boolean; cook: boolean; steps: number; occasion: boolean } {
+  const sentences = sentencesOf(text ?? "");
+  const foods = new Set(sentences.flatMap((s) => s.foods.map((h) => h.term.base))).size;
+  const anyKin = (text.match(/[\p{L}]+/gu) ?? []).some((w) => isKinLike(w));
+  const made = sentences.some((s) => s.words.some((w) => MADE.test(w) || isCooking(w)));
+  return {
+    foods,
+    amount: AMOUNT.test(text),
+    dish: sentences.some((s) => s.dishes.length > 0),
+    cook: Boolean(cookOf(sentences)) || anyKin || (made && SELF_COOK.test(text)),
+    steps: sentences.filter((s) => s.cooking && !/[?]/.test(s.text)).length,
+    occasion: OCCASION.test(text),
+  };
+}
+
+/**
+ * Слова карточки, которых НЕТ в рассказе (пусто — карточка чиста), — проверка рецепта блока «Рецепт семьи»: каждое слово
+ * блюда, «кто готовил», продукта и шага стоит в ответах рассказчика. Шаг может быть сокращён (слова выпущены), но нового
+ * слова в нём нет; слово сверяем в той же форме или в другой форме того же слова (продукт в начальной форме: «муки» →
+ * «мука»). Числа и знаки не слова — не проверяем. Отдельно от выбора: смотрит только на карточку и на текст.
+ */
+export function recipeOutsideWords(recipe: Pick<FamilyRecipe, "dish" | "cook" | "ingredients" | "steps">, storyText: string): string[] {
+  const story = new Set(wordsOf(storyText));
+  const lists = [...FOOD_WORDS, ...DISH_WORDS];
+  const known = (w: string): boolean => {
+    if (story.has(w)) return true;
+    // форма слова списка: «мука» на карточке, «муки» в рассказе
+    if (lists.some((t) => t.parts.length === 1 && t.parts[0]!.has(w) && [...t.parts[0]!].some((f) => story.has(f)))) return true;
+    // другая форма того же слова: окончания существительного (рассказчик сказал «лука» — на карточке «лук»)
+    return nounForms(w).some((f) => story.has(f));
+  };
+  const out: string[] = [];
+  for (const phrase of [recipe.dish, recipe.cook, ...recipe.ingredients, ...recipe.steps]) {
+    if (!phrase?.trim()) continue;
+    if (wordsOf(phrase).some((w) => !known(w))) out.push(phrase);
+  }
+  return out;
 }

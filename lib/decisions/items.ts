@@ -175,13 +175,17 @@ export function decisionsView(o: DecisionsInput): DecisionsView {
 
   const recipes: DecisionItem[] = o.level.recipes.map((r) => {
     const hidden = choiceOf("recipe", r.storyId) === "hide";
+    // Д8b (флаг family_recipe_v2): рецепт, записанный блоком «Рецепт семьи», — свой раздел после «Наказа внукам»
+    const voice = "voiceStoryId" in r;
     return {
       ref: { type: "recipe", id: r.storyId },
       title: r.dish ? `Рецепт семьи: ${r.dish}` : "Рецепт семьи",
       text: hidden
         ? "Вы решили не печатать этот рецепт в книге."
-        : "Рецепт собран из рассказа — словами рассказчика, мы ничего не добавляли. В книге он встанет рядом с главой, где о нём рассказано.",
-      links: [storyLink(o.token, r.storyId, r.storyTitle ? `Рассказ «${r.storyTitle}»` : "Открыть рассказ")],
+        : voice
+          ? "Рецепт разложен по шагам из ответов рассказчика — его словами, мы ничего не добавляли. В книге он будет в разделе «Рецепты нашей семьи», после «Наказа внукам»."
+          : "Рецепт собран из рассказа — словами рассказчика, мы ничего не добавляли. В книге он встанет рядом с главой, где о нём рассказано.",
+      links: [voice ? { href: `/f/${encodeURIComponent(o.token)}/recipes`, label: "Рецепты нашей семьи" } : storyLink(o.token, r.storyId, r.storyTitle ? `Рассказ «${r.storyTitle}»` : "Открыть рассказ")],
       actions: [hidden ? { choice: "show", label: "Печатать в книге" } : { choice: "hide", label: "Не печатать в книге" }],
       done: hidden ? "Не печатаем" : null,
       recipe: r,

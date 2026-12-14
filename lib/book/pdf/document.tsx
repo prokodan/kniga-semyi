@@ -7,7 +7,7 @@ import type { BookChapter, BookModel, BookTree, BookTreePerson, BookTreeRow, Ext
 import { INSERT_KEY, paragraphs } from "./model";
 import { BEHEST_TITLE } from "../level/behest";
 import { WORDS_TITLE, wordLine } from "../level/words";
-import { RECIPE_LABELS, RECIPE_TITLE, recipeAnchor, type RecipeCard, type RecipeTr } from "../level/recipe";
+import { RECIPE_LABELS, RECIPE_TITLE, RECIPES_TITLE, recipeAnchor, type RecipeCard, type RecipeTr } from "../level/recipe";
 import type { BookLang } from "@/lib/types";
 import type { ChapterPiece } from "../chapters";
 import { chapterVoiceCaption, voiceCaption, type NarratorGender } from "../narrator";
@@ -350,6 +350,12 @@ function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
           <TocInsertLine title={BEHEST_TITLE} page={pages[INSERT_KEY.behest]} />
         </View>
       )}
+      {/* Д8b (флаг family_recipe_v2): «Рецепты нашей семьи» — после «Наказа», перед выходными данными */}
+      {book.inserts.familyRecipes?.length ? (
+        <View style={{ marginTop: 6, borderTopWidth: 0.5, borderTopColor: COLOR.line, paddingTop: 10 }}>
+          <TocInsertLine title={RECIPES_TITLE.ru} page={pages[INSERT_KEY.recipes]} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -957,6 +963,37 @@ function BehestPage({ book, collect, size }: { book: BookModel; collect?: BookDo
 }
 
 /**
+ * Д8b (флаг family_recipe_v2): «Рецепты нашей семьи» — рецепты, записанные отдельным блоком: страница на рецепт —
+ * QR на голос рецепта, карточка словами рассказчика и её годный перевод на второй язык книги (нет — только по-русски).
+ */
+function FamilyRecipePages({ book, collect, size }: { book: BookModel; collect?: BookDocumentProps["collect"] } & Sized) {
+  const list = book.inserts.familyRecipes ?? [];
+  if (!list.length) return null;
+  const ko = book.second === "ko";
+  const second = book.second;
+  const caption = book.gender === "f" ? "Послушайте этот рецепт её голосом" : book.gender === "m" ? "Послушайте этот рецепт его голосом" : "Послушайте этот рецепт голосом рассказчика";
+  return (
+    <>
+      {list.map((r, i) => (
+        <BookPage size={size} key={r.storyId} title={book.title} collect={collect} ko={ko}>
+          {i === 0 && <PageMark id={INSERT_KEY.recipes} collect={collect} />}
+          <View>
+            <Text style={s.kicker}>{book.storyteller.name}</Text>
+            <Text style={s.h1}>{RECIPES_TITLE.ru}</Text>
+            {second ? <Text style={second === "ko" ? s.h1ko : { ...s.h1ko, fontFamily: secondFont(second) }}>{RECIPES_TITLE[second]}</Text> : null}
+            <View style={s.rule} />
+            {/* QR — сразу под заголовком: всегда на первой странице рецепта (карточка с переводом может уйти дальше) */}
+            <VoiceBox url={r.voiceUrl} gender={book.gender} ko={ko} caption={caption} />
+            <RecipeBox recipe={r} lang="ru" />
+            {second && r.tr[second] ? <RecipeBox recipe={r.tr[second]!} lang={second} /> : null}
+          </View>
+        </BookPage>
+      ))}
+    </>
+  );
+}
+
+/**
  * «Слова нашей семьи»: слова, которые в главах стоят без пояснений, — со значением из словаря семьи или глоссария
  * культурного пакета (lib/book/level/words.ts). Заголовок — на каждом языке книги; корейский эквивалент слова — если
  * в книге есть корейский и он есть в глоссарии.
@@ -1150,6 +1187,8 @@ export function BookDocument({ book, pages = {}, collect, size = "A5" }: BookDoc
       ])}
       {/* волна 3a: «Наказ внукам» — в конце книги, последним словом рассказчика перед выходными данными */}
       <BehestPage size={size} book={book} collect={collect} />
+      {/* Д8b (флаг family_recipe_v2): «Рецепты нашей семьи» — после «Наказа внукам», перед выходными данными */}
+      <FamilyRecipePages size={size} book={book} collect={collect} />
       <BookPage size={size} title={book.title} collect={collect} ko={ko}>
         <Colophon book={book} />
       </BookPage>

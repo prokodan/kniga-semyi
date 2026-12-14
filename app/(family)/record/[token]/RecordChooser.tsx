@@ -13,10 +13,11 @@ import { REC_V3 } from "@/components/recorder/record-v3";
 import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
 import { SKIPPED_LABEL } from "@/lib/book/view/build";
 import type { RecordLoopView } from "@/lib/book/view/types";
+import { RecipeInvite } from "./RecipeInvite";
 
 const row = `press ${groupRowCls("md")} active:bg-paper-deep`;
 
-export async function RecordChooser({ token, name, loop, v3 = false }: { token: string; name: string; loop: RecordLoopView; v3?: boolean }) {
+export async function RecordChooser({ token, name, loop, v3 = false, recipe = false }: { token: string; name: string; loop: RecordLoopView; v3?: boolean; /** Д8b (флаг family_recipe_v2): приглашение записать рецепт семьи */ recipe?: boolean }) {
   const t = encodeURIComponent(token);
   const { t: tr } = await getT();
   const skippedBy = BLOCKS.map((b) => ({ ...b, questions: loop.skippedQuestions.filter((q) => q.block === b.id) })).filter((b) => b.questions.length > 0);
@@ -38,6 +39,7 @@ export async function RecordChooser({ token, name, loop, v3 = false }: { token: 
             {loop.complete ? tr("record.chooser.doneText", { name }) : tr("record.chooser.skippedText", { left: loop.leftText })}
           </p>
         </header>
+        {recipe && <RecipeInvite token={token} v3 />}
 
         {skippedBy.length > 0 && (
           <section aria-labelledby="skipped-title" className="flex flex-col gap-3">
@@ -114,6 +116,7 @@ export async function RecordChooser({ token, name, loop, v3 = false }: { token: 
             : tr("record.chooser.skippedText", { left: loop.leftText })}
         </p>
       </header>
+      {recipe && <RecipeInvite token={token} />}
 
       {skippedBy.length > 0 && (
         <section aria-labelledby="skipped-title" className="flex flex-col gap-3">

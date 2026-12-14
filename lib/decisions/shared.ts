@@ -8,8 +8,9 @@ import type { FamilyEntityKind } from "@/lib/types";
 /**
  * Виды вопросов блока «Решения» (family_decisions.kind; chapter хранится в book_chapters.review).
  * asr (чат C, флаг asr_review) — «Проверьте слово»: сомнительное место расшифровки; payload — выбранное слово.
+ * recipe_v2 (Д8b, флаг family_recipe_v2) — данные блока «Рецепт семьи» (key = <рассказчик>:<n>), не вопрос семье.
  */
-export const DECISION_KINDS = ["conflict", "profile", "unclear", "recipe", "chapter", "asr"] as const;
+export const DECISION_KINDS = ["conflict", "profile", "unclear", "recipe", "chapter", "asr", "recipe_v2"] as const;
 export type DecisionKind = (typeof DECISION_KINDS)[number];
 
 /** Что решает семья. Новый вид решения — новый вариант union. */
@@ -34,6 +35,9 @@ export const CHOICES_BY_KIND: Readonly<Record<DecisionKind, readonly DecisionCho
   chapter: ["stories", "chapter", "reset"],
   // чат C (флаг asr_review): «Проверьте слово» — только своим действием (lib/decisions/words-db.ts), не decideByFamily
   asr: ["word"],
+  // Д8b (флаг family_recipe_v2): служебная строка блока «Рецепт семьи» (начат, пропущенные вопросы, карточка после ИИ) —
+  // семья её не решает; «Не печатать» записанного рецепта — kind = recipe, как у прежнего
+  recipe_v2: [],
 };
 
 export const isDecisionKind = (s: string): s is DecisionKind => (DECISION_KINDS as readonly string[]).includes(s);

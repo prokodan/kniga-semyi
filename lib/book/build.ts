@@ -18,6 +18,7 @@ import { storedBehestOf } from "./level/behest";
 import { familyWords, type FamilyWord } from "./level/words";
 import { loadProfile } from "./level/profile-db";
 import { recipeCards, type RecipeCard } from "./level/recipe";
+import { voiceRecipes, type VoiceRecipe } from "@/lib/interview/recipe-server";
 import { loadDecisions } from "@/lib/decisions/store";
 import type { BookInserts } from "./pdf/model";
 import { DEMO_BOOK } from "./pdf/demo";
@@ -269,6 +270,42 @@ export interface BookLevelView extends BookLevel {
   behestVoicePath: string | null;
   /** #452: рецепты, которые идут в книгу (семья не сняла их в «Решениях»), с годными переводами на языки книги */
   recipeCards: RecipeCard[];
+  /** Д8b (флаг family_recipe_v2): рецепты блока «Рецепт семьи» с карточкой — все (для «Решений» и перевода) */
+  voiceRecipes: VoiceRecipe[];
+  /** Д8b: рецепты блока, которые идут в книгу (раздел «Рецепты нашей семьи»), с годными переводами */
+  voiceRecipeCards: VoiceRecipeCard[];
+}
+
+/** Д8b: карточка рецепта блока «Рецепт семьи» в книге — номер рецепта и чей голос по QR. */
+export interface VoiceRecipeCard extends RecipeCard {
+  n: number;
+  voiceStoryId: string;
+}
+
+const ctxOf = (src: BookSource) => ({ familyId: src.family.id, labs: src.family.labs, source: src.family.source });
+
+/** Д8b: рецепты блока «Рецепт семьи» (флаг family_recipe_v2) — сохранённые карточки; `run` — разложить новые (ИИ). */
+export async function loadVoiceRecipes(src: BookSource, opts: { run?: boolean } = {}): Promise<VoiceRecipe[]> {
+  if (!src.storyteller || !flagFor("family_recipe_v2", ctxOf(src))) return [];
+  try {
+    // ответы блока — только расшифровка (в readyBookStories их нет): сводка историй семьи, расшифровки дочитает блок
+    const view = await getFamilyStore().getFamilyById(src.family.id);
+    return await voiceRecipes(src.family.id, view?.stories ?? [], src.storyteller.id, opts);
+  } catch (e) {
+    console.warn(`[book] ${src.family.id.slice(0, 8)}: рецепты блока — ${e instanceof Error ? e.message : e}`);
+    return [];
+  }
+}
+
+/** Д8b: карточки блока, которые печатаем (семья не сняла в «Решениях»), с переводами на языки книги. */
+async function loadVoiceRecipeCards(src: BookSource, list: readonly VoiceRecipe[]): Promise<VoiceRecipeCard[]> {
+  if (!list.length) return [];
+  const langs = effectiveBookLangs(src.family, flagFor("lang_kk", ctxOf(src)));
+  const cards = recipeCards(list, await loadDecisions(src.family.id).catch(() => []), langs);
+  return cards.map((c) => {
+    const r = list.find((x) => x.storyId === c.storyId)!;
+    return { ...c, n: r.n, voiceStoryId: r.voiceStoryId };
+  });
 }
 
 /** #452: карточки рецептов книги — решения семьи и переводы из family_decisions; сбой чтения — рецепты без переводов. */
@@ -303,7 +340,14 @@ export async function getBookLevel(familyId: string): Promise<BookLevelView | nu
       recipes: flag("family_recipe", { familyId: src.family.id, labs: src.family.labs }),
       profile: await loadProfile(familyId, src.storyteller),
     });
-    return { ...level, behestVoicePath: behestVoice(level, src.storyteller.id), recipeCards: await loadRecipeCards(src, level) };
+    const voice = await loadVoiceRecipes(src);
+    return {
+      ...level,
+      behestVoicePath: behestVoice(level, src.storyteller.id),
+      recipeCards: await loadRecipeCards(src, level),
+      voiceRecipes: voice,
+      voiceRecipeCards: await loadVoiceRecipeCards(src, voice),
+    };
   } catch (e) {
     console.warn(`[book] ${familyId.slice(0, 8)}: уровень книги не собрался — ${e instanceof Error ? e.message : e}`);
     return null;
@@ -467,6 +511,8 @@ export async function composeInput(
         });
         // #452: «Рецепт семьи» — рядом с главой о блюде; семья сняла рецепт в «Решениях» или рецепта нет — карточки нет
         const recipes = await loadRecipeCards(src, level);
+        // Д8b (флаг family_recipe_v2): «Рецепты нашей семьи» — после «Наказа внукам», страница на рецепт, QR — голос рецепта
+        const own = await loadVoiceRecipeCards(src, await loadVoiceRecipes(src));
         const voice = behestVoice(level, st.id);
         const lines = level.behestLines;
         // #548: переводы фраз на языки книги — только если хотя бы одна фраза переведена (иначе модель как раньше)
@@ -475,6 +521,7 @@ export async function composeInput(
           words: level.words.words,
           behest: voice && lines.length ? { phrases: lines.map((p) => p.text), voiceUrl: `${origin.replace(/\/+$/, "")}${voice}`, ...(translated ? { translations: lines.map((l) => ({ ...l.tr })) } : {}) } : null,
           ...(recipes.length ? { recipes } : {}),
+          ...(own.length ? { familyRecipes: own.map((r) => ({ ...r, voiceUrl: listenUrl(origin, r.voiceStoryId) })) } : {}),
         };
       } catch (e) {
         console.warn(`[book] ${familyId}: вставки не собрались — ${e instanceof Error ? e.message : e}`);
