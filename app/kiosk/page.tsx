@@ -5,7 +5,7 @@ import { KioskBrandV3 } from "@/components/kiosk/BrandV3";
 import { KV3 } from "@/components/kiosk/v3";
 import { isKiosk, isKioskConfigured } from "@/app/api/kiosk/_lib/session";
 import { cardCls } from "@/components/ui/Card";
-import { flag } from "@/lib/flags";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 // Д4a (флаг design_v3): тёмный экран v3 — memoroots, эмблема «Книга семьи», поле PIN на карточке; та же форма и проверка.
 export default async function KioskPinPage() {
   if (await isKiosk()) redirect("/kiosk/queue");
-  if (flag("design_v3")) {
+  if (await designV3()) {
     return (
       <main className={`${KV3.main} min-h-dvh`}>
         <KioskBrandV3 sub="Киоск АКНЦ" />

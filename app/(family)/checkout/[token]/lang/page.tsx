@@ -14,9 +14,9 @@ import { OwnerPaysPage } from "../../../_ui/OwnerPays";
 import { AddLangForm } from "./AddLangForm";
 import { cardCls } from "@/components/ui/Card";
 import { toFamilyRegion } from "@/lib/regions/redirect";
-import { designV3For } from "@/lib/flags";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
+import { designV3For } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Добавить язык · Книга семьи", robots: { index: false, follow: false } };
@@ -43,7 +43,7 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
   const langs = withAddedLang(current, lang);
 
   // Д3c (флаг design_v3): те же тексты, согласие и кнопка в виде v3
-  const v3 = designV3For(family);
+  const v3 = await designV3For(family);
   const body = (
     <>
       <p className="text-ink-soft">

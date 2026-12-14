@@ -24,9 +24,9 @@ import { OrgCodeNote } from "@/components/community/OrgNote";
 import type { T } from "@/lib/i18n/translate";
 import { DEFAULT_PLAN_ID } from "@/lib/payments/plans";
 import { buttonCls as buttonV3 } from "@/components/ui/v3/Button";
-import { designV3For } from "@/lib/flags";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
+import { designV3For } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -74,7 +74,7 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
     : null;
 
   // Д3c (флаг design_v3): те же разделы и кнопки — карточками /pricing v3
-  const v3 = designV3For(family);
+  const v3 = await designV3For(family);
   const Section = v3 ? ShopSectionV3 : ShopSection;
   const lead = hasBook(owned) ? t("plan.leadOwned") : t("plan.leadNew");
 

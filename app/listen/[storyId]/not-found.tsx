@@ -1,11 +1,11 @@
 // Неверная или обрезанная подпись QR — тёплая 404 без подробностей (не раскрываем, есть ли история).
-import { flag } from "@/lib/flags";
 import { ListenHeading, ListenScreen, ListenEmpty } from "@/components/ui/v3/ListenParts";
 import { ListenPageStyle } from "../_v3/ListenPageStyle";
+import { designV3 } from "@/lib/flags/preview";
 
-export default function ListenNotFound() {
+export default async function ListenNotFound() {
   // Д3c (флаг design_v3): тот же тёмный экран, что и у записи
-  if (flag("design_v3")) {
+  if (await designV3()) {
     return (
       <ListenScreen tagline="우리 이야기" lang="ko">
         <ListenPageStyle />

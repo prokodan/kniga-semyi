@@ -13,6 +13,7 @@ import { CentersV3 } from "./CentersV3";
 import { centerCopy, type CenterFacts } from "./copy";
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 afterEach(() => vi.unstubAllEnvs());
 
 type El = ReactElement<{ children?: El; facts?: CenterFacts }>;
@@ -22,22 +23,22 @@ const all = (f: CenterFacts) => {
 };
 
 describe("какая страница", () => {
-  it("без design_v3 — SiteShell и прежнее содержимое", () => {
+  it("без design_v3 — SiteShell и прежнее содержимое", async () => {
     vi.stubEnv("FLAGS_ON", "landing_v3");
-    const el = CentersPage() as El;
+    const el = (await CentersPage()) as El;
     expect(el.type).toBe(SiteShell);
     expect(el.props.children?.type).toBe(CentersClassic);
   });
-  it("с design_v3 — новая; выключенные функции не обещаны", () => {
+  it("с design_v3 — новая; выключенные функции не обещаны", async () => {
     vi.stubEnv("FLAGS_ON", "landing_v3,design_v3");
-    const el = CentersPage() as El;
+    const el = (await CentersPage()) as El;
     expect(el.type).toBe(CentersV3);
     expect(el.props.facts).toEqual({ invite: false, discountPct: null, shelf: false });
   });
-  it("с флагами функций и кодом центра — ссылка, скидка из каталога, полка", () => {
+  it("с флагами функций и кодом центра — ссылка, скидка из каталога, полка", async () => {
     vi.stubEnv("FLAGS_ON", "landing_v3,design_v3,accounts_v1,payments_v2,kiosk_archive_v2");
     vi.stubEnv("COMMUNITY_CODES", "akcc:КОД");
-    expect((CentersPage() as El).props.facts).toEqual({ invite: true, discountPct: COMMUNITY_PCT, shelf: true });
+    expect(((await CentersPage()) as El).props.facts).toEqual({ invite: true, discountPct: COMMUNITY_PCT, shelf: true });
   });
 });
 

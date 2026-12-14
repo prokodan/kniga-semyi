@@ -6,9 +6,9 @@ import { deviceRu, sessionLine } from "../_lib/sessions";
 import { ChangeEmailForm } from "./_ui/ChangeEmailForm";
 import { LogoutAllButton } from "./_ui/LogoutAllButton";
 import { SessionButton } from "./_ui/SessionButton";
-import { flag } from "@/lib/flags";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Безопасность · Книга семьи", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -54,7 +54,7 @@ export default async function SecurityPage() {
     me.service.emailBouncedAt(me.accountId).catch(() => null),
   ]);
   const now = new Date();
-  const v3 = flag("design_v3");
+  const v3 = await designV3();
   const c = v3 ? V3 : LEGACY;
   const body = (
     <>

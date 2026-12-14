@@ -7,9 +7,9 @@ import { pageMeta } from "@/components/site/seo";
 import { SiteShellV3 } from "@/components/site/SiteShellV3";
 import { buttonCls, MAIN } from "@/components/ui";
 import Link from "next/link";
-import { flag } from "@/lib/flags";
 import { OG_LOCALE } from "@/lib/i18n/meta";
 import { getT } from "@/lib/i18n/server";
+import { designV3 } from "@/lib/flags/preview";
 
 // S2е (флаг landing_v3): цены — из каталога и прайса (lib/payments), один компонент OfferCard. Это витрина: оплата — на /start и в книге.
 export async function generateMetadata(): Promise<Metadata> {
@@ -41,7 +41,7 @@ function Group({ title, note, items }: { title: string; note?: string; items: Of
 export default async function PricingPage() {
   const [offers, { t }] = await Promise.all([siteOffers(), getT()]);
   // Д2б (флаг design_v3): новый вид; без флага — разметка ниже, как была
-  if (flag("design_v3")) {
+  if (await designV3()) {
     return (
       <SiteShellV3 showLogin={loginOn()} current="/pricing">
         <PricingV3 offers={offers} />

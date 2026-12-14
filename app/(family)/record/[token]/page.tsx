@@ -19,9 +19,9 @@ import { Welcome } from "./Welcome";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
-import { designV3For } from "@/lib/flags";
 import { REC_V3 } from "@/components/recorder/record-v3";
 import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
+import { designV3For } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -47,7 +47,7 @@ export default async function RecordPage({
   const view = await getFamilyByToken(token);
   if (!view || !view.storyteller) return <LinkNotFound token={token} />;
   // Д3a, #1222 (флаг design_v3): все экраны этого адреса — тёмные v3. Без флага — разметка как была.
-  const v3 = designV3For(view.family);
+  const v3 = await designV3For(view.family);
   // Т10 (#1099, флаг accounts_v1): читатель книгу читает и слушает — записи у него нет (сервер и так отвечает 403 на запись)
   if (!(await canWriteHere(token, view.family.id))) {
     const { t } = await getT();

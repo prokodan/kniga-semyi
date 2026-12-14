@@ -4,9 +4,9 @@ import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
 import { getFamilyByToken } from "@/lib/db/access";
 import { toFamilyRegion } from "@/lib/regions/redirect";
-import { flag } from "@/lib/flags";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Сохранить книгу · Книга семьи", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -25,7 +25,7 @@ export default async function ClaimPage({ params }: { params: Promise<{ token: s
   const mine = Boolean(me && notice?.hasOwner && (await me.service.role(view.family.id, me.accountId)) === "owner");
   const back = `/f/${token}`;
   // Д2d (флаг design_v3): вид v3 — каркас EntryShellV3; ветки, форма и data-testid те же
-  const v3 = flag("design_v3");
+  const v3 = await designV3();
   const note = v3 ? ENTRY_V3.note : "rounded-card border border-line bg-paper-deep p-4 text-ink";
   const backCls = v3 ? `self-start ${ENTRY_V3.link}` : "min-h-12 py-3 text-ink-soft underline underline-offset-4";
   const form = <EmailCodeForm purpose="claim" token={token} next="/account" skip={{ href: back, label: "Вернуться к книге" }} />;

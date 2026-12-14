@@ -5,13 +5,13 @@
 import Link from "next/link";
 import { buttonCls } from "@/components/ui/v3/Button";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
-import { flag } from "@/lib/flags";
 import { deleteOnFor } from "@/lib/jobs/cabinet/service";
 import { dayRu } from "../_lib/labels";
+import { designV3 } from "@/lib/flags/preview";
 
-export function BookDeleting({ familyId, scheduledAt }: { familyId: string; scheduledAt: string }) {
+export async function BookDeleting({ familyId, scheduledAt }: { familyId: string; scheduledAt: string }) {
   const login = `/login?next=${encodeURIComponent(`/account/books/${familyId}`)}`;
-  if (flag("design_v3"))
+  if (await designV3())
     return (
       <div data-link="deleting">
         <FamilyScreen

@@ -6,9 +6,9 @@ import { getT } from "@/lib/i18n/server";
 import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { EmailCodeForm } from "../_ui/EmailCodeForm";
 import { GoogleButton } from "../_ui/GoogleButton";
-import { flag } from "@/lib/flags";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -44,7 +44,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const raw = sp.google === "confirm" && !confirm ? "expired" : sp.google;
   const note: GoogleNote | null = raw ? (GOOGLE_NOTE.has(raw as GoogleNote) ? (raw as GoogleNote) : "failed") : null;
   const googleNote = note ? t(`google.note.${note}`) : null;
-  const v3 = flag("design_v3");
+  const v3 = await designV3();
   const c = v3 ? V3 : LEGACY;
   const codeForm = confirm ? (
     <EmailCodeForm purpose="login" next={safeNext(confirm.next)} initialEmail={confirm.email} startAtCode initialDevCode={confirm.devCode} />

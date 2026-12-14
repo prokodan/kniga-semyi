@@ -14,7 +14,7 @@ import { BookSummaryLine } from "@/components/book/BookShelf";
 import { loadModuleViews } from "@/lib/book/view/audience";
 import type { BookView } from "@/lib/book/view/types";
 import { CV3 } from "@/components/center/v3";
-import { flag } from "@/lib/flags";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Семьи · кабинет АКНЦ", robots: { index: false, follow: false } };
@@ -29,7 +29,7 @@ const VIEWS: { view: FamilyView; label: string }[] = [
 export default async function CenterFamiliesPage({ searchParams }: { searchParams: Search }) {
   await requireCenter();
   // Д4a (флаг design_v3): вид v3 — фильтр «таблетками», семьи карточками v3; данные и действия те же
-  const v3 = flag("design_v3");
+  const v3 = await designV3();
   const sp = await searchParams;
   const hideDemo = sp.demo === "hide";
   const view = (VIEWS.find((v) => v.view === sp.view)?.view ?? "all") as FamilyView;

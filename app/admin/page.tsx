@@ -20,6 +20,9 @@ import { PROD_DEMO } from "@/lib/demo";
 import { seedFixtureBlocked } from "@/lib/fixture";
 import { env, getVercelEnv } from "@/lib/env";
 import { flag } from "@/lib/flags";
+import { currentPreview } from "@/lib/flags/preview";
+import { PREVIEW_DAYS, previewSecret } from "@/lib/flags/preview-cookie";
+import { turnPreviewOff, turnPreviewOn } from "@/app/_ui/preview-actions";
 import { playableCopyInBackground } from "@/lib/pipeline/audio-copy-run";
 import { isStageMode, STAGE_TIMEOUT_MS } from "@/lib/stage";
 import { FIXTURE_VOICE_KEYS, fixtureLinks, seedFixture } from "@/scripts/seed-fixture";
@@ -225,6 +228,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
     loadError = e instanceof Error ? e.message : String(e);
   }
   const stage = isStageMode();
+  const preview = await currentPreview();
   // Ф2 (флаг accounts_v1): меню «Операции» / «Лаборатория»; «Лаборатория» — по праву lab и по умолчанию вне Production
   const split = flag("accounts_v1");
   // А5-1 (staff_v1): «Лаборатория» — по праву lab и в Production (ADMIN_LAB=off прячет); без staff_v1 — как в Ф2
@@ -352,6 +356,21 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
           </Section>
         </>
       )}
+
+      <Section
+        title={`Смотреть сайт в v3: ${preview ? "включено" : "выключено"}`}
+        hint={`Новый дизайн увидите только вы и только в этом браузере, ${PREVIEW_DAYS} дней. Письма, PDF семей и другие устройства не меняются. Выключить можно здесь или кнопкой на плашке.`}
+      >
+        {previewSecret() ? (
+          <form action={preview ? turnPreviewOff : turnPreviewOn}>
+            <button className={`${preview ? btnGhostCls : btnCls} w-full`} type="submit" data-testid="admin-preview-toggle">
+              {preview ? "Выключить предпросмотр" : "Смотреть сайт в v3"}
+            </button>
+          </form>
+        ) : (
+          <Notice tone="info">Не настроено: нет серверного секрета для подписи (AUTH_PEPPER или ключ базы).</Notice>
+        )}
+      </Section>
 
       <Section
         title={`Режим сцены: ${stage ? "включён" : "выключен"}`}

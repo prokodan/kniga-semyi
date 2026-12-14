@@ -13,6 +13,7 @@ import { groupListCls } from "@/components/ui/GroupList";
 import { cardCls as cardV3 } from "@/components/ui/v3/Card";
 import { KioskBrandV3 } from "@/components/kiosk/BrandV3";
 import { KV3 } from "@/components/kiosk/v3";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 
@@ -169,7 +170,7 @@ export default async function KioskArchivePage({ searchParams }: { searchParams:
   await requireKiosk("org_archive");
   const { classic, tempo } = await searchParams;
   const v2 = flag("kiosk_archive_v2");
-  if (flag("design_v3")) {
+  if (await designV3()) {
     const t = Number(tempo);
     return ArchiveV3({ v2, classic: classic === "1", tempo: Number.isFinite(t) && t > 0 ? Math.min(1, Math.max(0.02, t)) : 1 });
   }

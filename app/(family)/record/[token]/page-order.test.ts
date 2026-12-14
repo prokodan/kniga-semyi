@@ -4,6 +4,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+// Д6c: страница читает cookie предпросмотра — здесь её нет
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 
 const REDIRECT = "NEXT_REDIRECT:";
 const redirect = vi.fn((url: string) => {

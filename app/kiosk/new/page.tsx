@@ -3,9 +3,9 @@ import { ElderForm } from "@/components/kiosk/ElderForm";
 import { kGhost } from "@/components/kiosk/ui";
 import { KioskBrandV3 } from "@/components/kiosk/BrandV3";
 import { KV3 } from "@/components/kiosk/v3";
-import { flag } from "@/lib/flags";
 import { currentVolunteerId, requireKiosk } from "@/app/api/kiosk/_lib/session";
 import { getKioskStore } from "@/app/api/kiosk/_lib/store";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +14,7 @@ export default async function KioskNewPage() {
   await requireKiosk();
   const [volunteers, current] = await Promise.all([getKioskStore().listVolunteers(), currentVolunteerId()]);
   // Д4a (флаг design_v3): тёмный экран v3 — та же форма и порядок полей, «← Очередь дня» на месте
-  if (flag("design_v3")) {
+  if (await designV3()) {
     return (
       <main className={KV3.main}>
         <KioskBrandV3 sub="Книга семьи · АКНЦ" />

@@ -22,6 +22,7 @@ import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { startBackPath } from "./draft";
 import { StartFormV2 } from "./StartFormV2";
 import { CountryStep } from "./CountryStep";
+import { designV3 } from "@/lib/flags/preview";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
@@ -86,7 +87,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
     const country = (one("country") ?? org?.country)?.toUpperCase(); // Л3: по ссылке центра страна известна — шаг страны не нужен
     const keep = Object.entries(q).flatMap(([k, v]) => (k === "country" ? [] : [v].flat().filter((x): x is string => typeof x === "string").map((x) => [k, x] as [string, string])));
     if (!isFamilyRegion(country)) {
-      if (flag("design_v3")) {
+      if (await designV3()) {
         return (
           <EntryShellV3 eyebrow={t("brand")} title={t("start.title")} lead={t("start.countryLead")}>
             <CountryStep initial={region.initial} keep={keep} v3 />
@@ -119,7 +120,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const form = (
     <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} signedIn={signedIn} google={google} payer={payer} org={org?.ref} />
   );
-  if (flag("design_v3")) {
+  if (await designV3()) {
     return (
       <EntryShellV3
         eyebrow={ko ? `${t("brand")} · 우리 이야기` : t("brand")}

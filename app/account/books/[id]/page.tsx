@@ -35,6 +35,7 @@ import { InviteForm } from "./_ui/InviteForm";
 import { OwnerLinkForm } from "./_ui/OwnerLinkForm";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Кабинет книги · Книга семьи", robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -118,7 +119,7 @@ const V3: typeof LEGACY = {
   label: ENTRY_V3.label,
 };
 /** Классы экрана: флаг design_v3 решается окружением — читаем в каждом серверном компоненте страницы. */
-const cls = (): typeof LEGACY => (flag("design_v3") ? V3 : LEGACY);
+const cls = async (): Promise<typeof LEGACY> => ((await designV3()) ? V3 : LEGACY);
 
 // S2d (флаг accounts_v1): кабинет одной книги — оплата (заказы, демо-чеки, заявка на возврат), экспорт архива, удаление с
 // отменой 7 дней, журнал доступа сотрудников. Видят участники книги; действия и журнал — владелец (экспорт и удаление — со
@@ -145,7 +146,7 @@ export default async function BookCabinetPage({ params, searchParams }: { params
   const rights = { owner, exportOk: may("export"), linkOk: may("manage_links"), membersOk: may("manage_members") };
   const people = await me.service.participants(id, me.accountId).catch(() => null);
   const d = cabinetDeps();
-  const c = cls();
+  const c = await cls();
 
   const body = (
     <>
@@ -218,8 +219,8 @@ type People = { members: Participant[]; invites: PendingInvite[] };
  * Т9 (#1080) · Т10 (#1099): участники книги — владелец / соавтор / читатель / рассказчик; пригласить соавтором или читателем,
  * отменить приглашение, снять доступ (соавтора и читателя — только владелец; выйти из книги может сам участник).
  */
-function Members({ id, people, membersOk, fresh, owner }: { id: string; people: People; membersOk: boolean; fresh: boolean; owner: boolean }) {
-  const c = cls();
+async function Members({ id, people, membersOk, fresh, owner }: { id: string; people: People; membersOk: boolean; fresh: boolean; owner: boolean }) {
+  const c = await cls();
   return (
     <section id="members" className={c.card} aria-labelledby="members-h" data-testid="cabinet-members">
       <h2 id="members-h" className={c.h2}>
@@ -305,7 +306,7 @@ function Members({ id, people, membersOk, fresh, owner }: { id: string; people: 
 
 async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: Rights; fresh: boolean; d: NonNullable<ReturnType<typeof cabinetDeps>> }) {
   const { owner } = rights;
-  const c = cls();
+  const c = await cls();
   const [orders, deletion, exportState, link, log] = await Promise.all([
     d.store.ordersOf(id),
     d.store.deletionState(id),
@@ -498,12 +499,12 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
   );
 }
 
-function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner: boolean }) {
+async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner: boolean }) {
   const demo = o.mode === "demo";
   // S3d (#1015): статус печатной книги; после передачи в типографию возврат за печать не принимаем (Р13)
   const print = printStatusOf(o);
   const printLocked = print === "sent_to_print" || print === "shipped";
-  const c = cls();
+  const c = await cls();
   return (
     <li className={c.order} data-testid="order" data-order={o.number}>
       <p className="flex flex-wrap items-baseline justify-between gap-2">

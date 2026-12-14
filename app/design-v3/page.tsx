@@ -19,7 +19,7 @@ import {
   type LangStatus,
   type Tone,
 } from "@/components/ui/v3";
-import { flag } from "@/lib/flags";
+import { designV3 } from "@/lib/flags/preview";
 
 // Флаг — окружением, поэтому страница не кэшируется на этапе сборки
 export const dynamic = "force-dynamic";
@@ -93,8 +93,8 @@ function Samples({ tone }: { tone: Tone }) {
   );
 }
 
-export default function DesignV3Page() {
-  if (!flag("design_v3")) notFound();
+export default async function DesignV3Page() {
+  if (!(await designV3())) notFound();
   const login = loginOn() ? "/login" : null;
   return (
     <div data-testid="design-v3">
