@@ -16,7 +16,7 @@ description: >-
   Новый проект Playwright надо добавить и в ALL, и в один шард: за этим следит scripts/e2e-shards.test.ts.
 inputs:
   shard:
-    description: "family | android-saas | kiosk-admin; пусто — все выбранные проекты"
+    description: "family | android-saas | kiosk; пусто — все выбранные проекты"
     required: false
     default: ""
 outputs:
@@ -78,9 +78,10 @@ runs:
         fi
         case "$SHARD" in
           "") keep="$ALL" ;;
-          family) keep="iphone iphone-voice" ;;
-          android-saas) keep="pixel saas saas-supabase-js ui-inventory" ;;
-          kiosk-admin) keep="ipad screens tablet-ipad tablet-android admin admin-perf staff" ;;
+          # admin идёт после iphone: /admin/tales смотрит на сказки, которые написал tales.family.spec
+          family) keep="iphone iphone-voice admin admin-perf staff" ;;
+          android-saas) keep="pixel saas saas-supabase-js" ;;
+          kiosk) keep="ipad screens tablet-ipad tablet-android ui-inventory" ;;
           *) echo "::error::неизвестный шард «$SHARD»"; exit 1 ;;
         esac
         mine=""; for p in "$@"; do case " $keep " in *" $p "*) mine="$mine $p" ;; esac; done

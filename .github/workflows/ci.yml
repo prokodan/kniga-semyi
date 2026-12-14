@@ -151,7 +151,7 @@ jobs:
     strategy:
       fail-fast: false # упавший шард не отменяет соседей: весь список падений виден за один прогон
       matrix:
-        shard: [family, android-saas, kiosk-admin]
+        shard: [family, android-saas, kiosk]
     env:
       AI_MODE: mock
       CI: "true"
@@ -225,7 +225,7 @@ jobs:
       # красить все PR), а вот красный контракт на поднятом MinIO — ошибка. Порт не 9000 (на своём раннере может быть
       # занят), ключи разовые на прогон. Бакеты kniga-contract и books тест создаёт сам.
       - name: MinIO → контракт ObjectStore на S3 (#956)
-        if: env.DOCS_ONLY != 'true' && matrix.shard == 'kiosk-admin' # одного раза на прогон достаточно
+        if: env.DOCS_ONLY != 'true' && matrix.shard == 'kiosk' # одного раза на прогон достаточно
         run: |
           tag="RELEASE.2025-04-22T22-12-26Z"
           img=""
@@ -284,7 +284,7 @@ jobs:
       # #876: снимки киоска и кабинета на планшетах (iPad 820×1180 / 1180×820 — WebKit, Android 800×1280 / 1280×800 — Chromium)
       # лежат в docs/screens/kiosk-tablet/ — их тест обновляет сам; артефакт — чтобы забрать свежие в PR.
       - name: Скриншоты киоска на планшетах
-        if: env.DOCS_ONLY != 'true' && matrix.shard == 'kiosk-admin' && (always() && hashFiles('docs/screens/kiosk-tablet/**') != '')
+        if: env.DOCS_ONLY != 'true' && matrix.shard == 'kiosk' && (always() && hashFiles('docs/screens/kiosk-tablet/**') != '')
         uses: actions/upload-artifact@v6
         with:
           name: kiosk-tablet-screens
@@ -293,7 +293,7 @@ jobs:
       # Для агентов без доступа к артефактам: те же снимки base64 в лог (SCREEN <путь> … END). Д5а: это минуты job, поэтому
       # только по метке PR `e2e-screens-log` или при падении в ветках z5/kiosk-*.
       - name: Скриншоты планшетов в лог (падение в z5/kiosk-* или метка)
-        if: env.DOCS_ONLY != 'true' && matrix.shard == 'kiosk-admin' && (steps.scope.outputs.screens_log == 'true' || (failure() && startsWith(github.head_ref, 'z5/kiosk'))) && !cancelled()
+        if: env.DOCS_ONLY != 'true' && matrix.shard == 'kiosk' && (steps.scope.outputs.screens_log == 'true' || (failure() && startsWith(github.head_ref, 'z5/kiosk'))) && !cancelled()
         run: |
           find docs/screens/kiosk-tablet -name '*.jpg' | sort | while read -r f; do echo "SCREEN $f"; base64 -w 0 "$f"; echo; echo "END"; done
       - name: Скриншоты киоска в лог (падение в z5/kiosk-* или метка)
