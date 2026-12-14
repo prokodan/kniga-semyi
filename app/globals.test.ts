@@ -74,3 +74,41 @@ describe("классы min-h-* на кнопках (#886)", () => {
     expect(bad).toEqual([]);
   });
 });
+
+// Д6a (#1246, #1249): кегли v3 на телефоне — точечно по каркасам, а не сдвигом общих токенов.
+describe("globals.css: текст v3 на телефоне (#1246)", () => {
+  const phone = blockOf(css, "@media (max-width: 30rem)");
+
+  it("общего сдвига --text-sm / --text-base нет: он ронял e2e /start на iPhone (WebKit)", () => {
+    expect(css).not.toMatch(/--text-(sm|base|xs)\s*:/);
+  });
+  it("вход и подвал сайта — 17 px, включая text-xs", () => {
+    const rule = phone.match(/\[data-testid="entry-v3"\][^{]*\{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain('[data-testid="site-footer-v3"]');
+    expect(rule).toMatch(/\.text-xs,\s*\.text-sm,\s*\.text-base/);
+    expect(rule).toContain("font-size: 1.0625rem");
+  });
+  it("кабинет центра и админка — 15 px (плотные служебные экраны), не 17", () => {
+    const rule = phone.match(/\[data-center-v3\][^{]*\{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain('[data-area="admin"]');
+    expect(rule).toContain("font-size: 0.9375rem");
+  });
+  it("правила v3 стоят вне слоёв, иначе классы Tailwind на элементе их перебьют", () => {
+    expect(blockOf(css, "@layer base")).not.toContain("entry-v3");
+  });
+});
+
+describe("абзац согласия v3 (#1249)", () => {
+  it("ссылки строчные: inline, высота зоны — padding-block, не min-height", () => {
+    const rule = css.match(/\[data-design="v3"\] \.consent-note a\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(rule).toContain("display: inline");
+    expect(rule).toMatch(/padding-block:\s*0\.9em/);
+    expect(rule).toContain("min-height: 0");
+  });
+  it("абзац ConsentCheck несёт класс consent-note, галочка и логика на месте", () => {
+    const src = readFileSync(join(ROOT, "components/legal/ConsentCheck.tsx"), "utf8");
+    expect(src).toMatch(/<p className="consent-note /);
+    expect(src).toContain('type="checkbox"');
+    expect(src).toContain("onChange(e.target.checked)");
+  });
+});

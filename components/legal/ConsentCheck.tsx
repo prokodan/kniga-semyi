@@ -77,7 +77,8 @@ export function ConsentCheck({
         />
         <span>{consentCheckbox(gender)}</span>
       </label>
-      <p className="px-1 leading-12 text-ink-soft">
+      {/* Д6a (#1249): consent-note — стили v3 в globals.css (строчные ссылки, ровный интервал); без design_v3 класс ничего не меняет */}
+      <p className="consent-note px-1 leading-12 text-ink-soft">
         {screen ? CONSENT_UI.screenBefore : CONSENT_UI.noteBefore}{" "}
         <a href={legalHref("privacy", from)} target="_blank" rel="noopener" className={link}>
           {CONSENT_UI.noteLink}
