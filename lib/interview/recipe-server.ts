@@ -68,7 +68,15 @@ export async function recipeRows(stories: readonly StoryRef[], storytellerId: st
   const db = interviewRepo();
   const store = db ? null : getFamilyStore();
   const full = db ? await Promise.all(ids.map((id) => db.getStory(id))) : ids.map((id) => (store instanceof MemoryFamilyStore ? (store.stories.get(id) ?? null) : null));
-  return full.filter((s): s is Story => Boolean(s)).map((s) => ({ id: s.id, question_id: s.question_id, transcript: s.transcript, status: s.status, created_at: s.created_at }));
+  // created_at: база через Kysely отдаёт Date, supabase-js и память — строку; порядок ответов — по ISO-строке
+  return full
+    .filter((s): s is Story => Boolean(s))
+    .map((s) => ({ id: s.id, question_id: s.question_id, transcript: s.transcript, status: s.status, created_at: isoOf(s.created_at as unknown) }));
+}
+
+function isoOf(v: unknown): string {
+  const d = v instanceof Date ? v : new Date(typeof v === "string" || typeof v === "number" ? v : NaN);
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString();
 }
 
 /** Состояние блока для экрана записи. */

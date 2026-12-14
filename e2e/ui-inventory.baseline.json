@@ -719,7 +719,6 @@
   ],
   "recipe-question@390": [
     "link «← К книге» → /f/:token",
-    "testid:recipe-listen",
     "testid:recipe-skip",
     "testid:record-start",
     "testid:record-upload"
@@ -731,7 +730,6 @@
   ],
   "recipe-question@1280": [
     "link «← К книге» → /f/:token",
-    "testid:recipe-listen",
     "testid:recipe-skip",
     "testid:record-start",
     "testid:record-upload"

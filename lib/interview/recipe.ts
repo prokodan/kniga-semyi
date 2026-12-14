@@ -110,7 +110,7 @@ export function recipeFlow(rows: readonly RecipeAnswerRow[], marks: Readonly<Rec
   const recipes: RecipeProgress[] = [];
   let ask: RecipeAsk | null = null;
   for (const n of ns) {
-    const list = (byN.get(n) ?? []).sort((a, b) => (a.row.created_at ?? "").localeCompare(b.row.created_at ?? ""));
+    const list = (byN.get(n) ?? []).sort((a, b) => String(a.row.created_at ?? "").localeCompare(String(b.row.created_at ?? "")));
     const skipped = new Set(marks[n]?.skipped ?? []);
     const items: RecipeItemState[] = RECIPE_ITEMS.map((item) => {
       const main = list.filter((x) => x.item === item && !x.more);

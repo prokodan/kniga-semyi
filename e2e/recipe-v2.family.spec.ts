@@ -58,11 +58,13 @@ test("«Рецепт семьи»: приглашение → вопросы г�
   await test.step("вопросы по очереди: блюдо → что нужно → как готовили → когда; уточнение — по недостающему", async () => {
     const question = page.getByTestId("recipe-question");
     const done = page.getByTestId("recipe-done");
-    const current = async (): Promise<string> => {
-      if (await done.isVisible()) return "done";
-      if (!(await question.count())) return "wait";
-      return `${await question.getAttribute("data-item")}${(await question.getAttribute("data-more")) !== null ? "+" : ""}`;
-    };
+    // одним чтением DOM: вопрос может исчезнуть между двумя запросами локатора (после последнего ответа — навсегда)
+    const current = (): Promise<string> =>
+      page.evaluate(() => {
+        if (document.querySelector('[data-testid="recipe-done"]')) return "done";
+        const q = document.querySelector('[data-testid="recipe-question"]');
+        return q ? `${q.getAttribute("data-item")}${q.hasAttribute("data-more") ? "+" : ""}` : "wait";
+      });
     const seen: string[] = [];
     for (let n = 0; n < 9; n++) {
       await expect(question.or(done).first()).toBeVisible({ timeout: 90_000 });
