@@ -22,7 +22,7 @@ export type ScreenAudit = { screen: string; width: number; height: number; desig
 const report: ScreenAudit[] = [];
 
 /** Замеры одной ширины: всё внутри страницы, наружу — только селекторы и числа. */
-async function measure(page: Page): Promise<Finding[]> {
+export async function measure(page: Page): Promise<Finding[]> {
   return page.evaluate(() => {
     const out: { kind: string; where: string; detail: string }[] = [];
     const W = window.innerWidth;
@@ -163,6 +163,17 @@ async function measure(page: Page): Promise<Finding[]> {
       }
     }
 
+    // 3б. карточки с прежним радиусом 16 px (в v3 — 20, §4): рамка или фон, крупнее плашки
+    for (const el of document.querySelectorAll("body *")) {
+      const s = getComputedStyle(el);
+      if (s.borderTopLeftRadius !== "16px") continue;
+      if (!visible(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width * r.height < 6000 || r.height < 60) continue;
+      const framed = parseFloat(s.borderTopWidth) > 0 || (parse(s.backgroundColor)?.[3] ?? 0) > 0;
+      if (framed) note("old-radius", sel(el), "радиус 16 px (в v3 — 20)");
+    }
+
     // 4. пустые места: просвет без содержимого выше 60 % окна
     const marks: [number, number][] = [];
     for (const el of document.querySelectorAll("body *")) {
@@ -201,7 +212,10 @@ export async function auditScreen(page: Page, screen: string, prepare?: () => Pr
     const findings = await measure(page).catch((e: unknown) => [{ kind: "error", where: "measure", detail: String(e).slice(0, 200) }]);
     report.push({ screen, width, height, design, findings });
     console.log(`UI-AUDIT ${JSON.stringify({ screen, width, design, findings })}`);
-    const jpg = await page.screenshot({ path: `${DIR}/${screen}-${width}.jpg`, type: "jpeg", quality: width > 800 ? 40 : 50, fullPage: true });
+    // очень длинная страница (админка) — только верхние 9000 px: больше Chrome не кодирует в JPEG
+    const full = await page.evaluate(() => document.documentElement.scrollHeight);
+    const clip = full > 9000 ? { x: 0, y: 0, width, height: 9000 } : undefined;
+    const jpg = await page.screenshot({ path: `${DIR}/${screen}-${width}.jpg`, type: "jpeg", quality: width > 800 ? 40 : 50, fullPage: true, ...(clip ? { clip } : {}) });
     if (LOG_JPG) console.log(`UIA-JPG ${screen}-${width} ${jpg.toString("base64")}`);
   }
   if (before) await page.setViewportSize(before);
