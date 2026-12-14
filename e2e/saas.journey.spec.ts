@@ -482,6 +482,11 @@ test("путь платящей семьи: книга → интервью → 
     await expect(r.getByTestId("continue-record")).toHaveCount(0);
     await r.goto(`/record/${rdLink}`);
     await expect(r.getByTestId("reader-no-record")).toBeVisible();
+    // #1222 (флаг design_v3): читатель — на тёмном экране v3, кнопка к книге ≥ 56 px
+    if ((await r.locator("html").getAttribute("data-design")) === "v3") {
+      await expect(r.getByTestId("record-screen-v3")).toHaveCSS("background-color", "rgb(33, 27, 24)");
+      expect((await r.getByTestId("reader-no-record").getByRole("link").boundingBox())!.height).toBeGreaterThanOrEqual(55.5);
+    }
     // сервер то же говорит без экрана: запись — «нельзя», оплата — «войдите как владелец»
     const origin = new URL(r.url()).origin;
     const rec = await r.request.post("/api/stories/parts", { headers: { "x-family-token": rdLink, origin }, data: {} });

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { TaleBackLinks, TaleHeading } from "@/components/tale/TaleBase";
+import { TaleBackLinks, TaleFontFaces, TaleHeading, TaleLead } from "@/components/tale/TaleBase";
 import { TaleBook } from "@/components/tale/TaleBook";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
@@ -9,6 +9,8 @@ import { uiHasKorean } from "@/lib/pipeline/langs";
 import { getTaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { toFamilyRegion } from "@/lib/regions/redirect";
+import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { flag } from "@/lib/flags";
 import { paymentsV2 } from "@/lib/payments/server";
 
 export const dynamic = "force-dynamic";
@@ -28,19 +30,37 @@ export default async function Tale2Page({ params }: { params: Promise<{ token: s
   // D1: покупка — только в допах («Оформить в допах →»), «назад» — к «Сказкам и историям»
   const tale = await getTaleView(view.family.id, "tale2");
   const ko = uiHasKorean(familyBookLangs(view.family));
+  const v3 = flag("design_v3");
+  const kicker = tale.access?.open ? "Оформлено · детям от 4–5 лет" : "Отдельная покупка · детям от 4–5 лет";
+  const lead =
+    "Настоящая сказка для детей от 4–5 лет: свои герои-зверята и свой мир, а в сюжете угадывается путь рассказчика. 10 страниц с картинками на всю страницу, обложка и мораль. Сказка пишется после оформления.";
+  // Ф2 (флаг payments_v2): покупка — на экране «Тариф и покупки»
+  const book = (
+    <TaleBook key="tale2" token={token} initial={tale} v3={v3} {...(paymentsV2() ? { buyHref: `/checkout/${token}/plan#tale`, shop: true } : { buyHref: `/extras/${token}#tale` })} />
+  );
+
+  // #1227 (флаг design_v3): шапка и кнопки v3; книжка и действия — те же. Без флага — разметка ниже, как была
+  if (v3) {
+    return (
+      <FamilyScreen width="narrow" eyebrow={kicker} title="Сказка" lead={<TaleLead set="tale2" ko={ko ? "동화" : null} lead={lead} />}>
+        <TaleFontFaces set="tale2" />
+        {book}
+        <TaleBackLinks token={token} v3 />
+      </FamilyScreen>
+    );
+  }
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
       <TaleHeading
         set="tale2"
-        kicker={tale.access?.open ? "Оформлено · детям от 4–5 лет" : "Отдельная покупка · детям от 4–5 лет"}
+        kicker={kicker}
         title="Сказка"
         ko={ko ? "동화" : null}
-        lead="Настоящая сказка для детей от 4–5 лет: свои герои-зверята и свой мир, а в сюжете угадывается путь рассказчика. 10 страниц с картинками на всю страницу, обложка и мораль. Сказка пишется после оформления."
+        lead={lead}
       />
 
-      {/* Ф2 (флаг payments_v2): покупка — на экране «Тариф и покупки» */}
-      <TaleBook key="tale2" token={token} initial={tale} {...(paymentsV2() ? { buyHref: `/checkout/${token}/plan#tale`, shop: true } : { buyHref: `/extras/${token}#tale` })} />
+      {book}
 
       <TaleBackLinks token={token} />
     </main>

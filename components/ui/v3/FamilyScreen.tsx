@@ -14,15 +14,18 @@ interface Props {
   back?: { href: string; label: string };
   /** переключатель языка в шапке — только там, где тексты экрана переведены */
   locale?: boolean;
+  /** #1227: "narrow" — узкая колонка (книжка сказки читается как на телефоне и на широком экране) */
+  width?: "wide" | "narrow";
   children: ReactNode;
 }
 
-export function FamilyScreen({ title, eyebrow, lead, back, locale = false, children }: Props) {
+export function FamilyScreen({ title, eyebrow, lead, back, locale = false, width = "wide", children }: Props) {
+  const max = width === "narrow" ? "max-w-xl" : "max-w-4xl";
   return (
     <div className="min-h-dvh bg-paper text-body-v3 text-walnut" data-testid="family-v3">
       <SiteHeaderV3 variant="family" tone="dark" locale={locale} />
       <div className="bg-walnut-deep text-paper" data-testid="family-v3-hero">
-        <div className="mx-auto flex max-w-4xl flex-col gap-3 px-5 pt-3 pb-8 sm:px-8 sm:pt-10 sm:pb-12">
+        <div className={`mx-auto flex ${max} flex-col gap-3 px-5 pt-3 pb-8 sm:px-8 sm:pt-10 sm:pb-12`}>
           {back && (
             <Link href={back.href} className="flex min-h-12 items-center self-start text-on-dark underline underline-offset-4">
               {back.label}
@@ -33,7 +36,7 @@ export function FamilyScreen({ title, eyebrow, lead, back, locale = false, child
           {lead && <p className="text-lead text-on-dark">{lead}</p>}
         </div>
       </div>
-      <main className="mx-auto flex max-w-4xl flex-col gap-8 px-5 py-8 sm:px-8 sm:py-10">{children}</main>
+      <main className={`mx-auto flex ${max} flex-col gap-8 px-5 py-8 sm:px-8 sm:py-10`}>{children}</main>
     </div>
   );
 }

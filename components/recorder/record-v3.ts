@@ -58,4 +58,13 @@ export const REC_V3 = {
   /** статус записи и время; время — Inter (как в макете): у Cormorant «1» похожа на «I» («0:0I»), пожилому человеку не прочесть */
   status: `${TEXT} text-center text-on-dark`,
   timer: "font-sans text-5xl leading-none font-semibold tabular-nums",
+  // ── #1222: приветствие, выбор главы, читатель (тот же тёмный экран)
+  /** приветствие: без нижнего отступа у <main> — кнопки закреплены внизу экрана своей панелью */
+  mainSticky: "mx-auto flex w-full max-w-xl flex-1 flex-col gap-5 px-5 pt-2 sm:px-8 sm:pt-6",
+  actions:
+    "sticky bottom-0 -mx-5 mt-auto flex flex-col gap-3 border-t border-line-dark bg-walnut-deep px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:px-8",
+  /** список глав и пропущенных вопросов: одна карточка, строки ≥ 56 px */
+  list: cardCls("dark", "none", "flex flex-col divide-y divide-line-dark overflow-hidden"),
+  row: "press flex min-h-14 items-center gap-3 px-4 py-3 text-lg text-paper active:bg-line-dark",
+  chevron: "flex shrink-0 [&>svg]:text-on-dark-muted",
 } as const;
