@@ -106,7 +106,9 @@ export function lifeYearsText(st: Pick<Storyteller, "birth_year" | "death_year">
 
 export function buildBookView(o: BuildBookViewInput): BookView {
   const st = o.storyteller;
-  const own = o.stories.filter((s) => !s.parent_story_id && (!st || s.storyteller_id === st.id));
+  // Д7a: запись-отказ («не хочу отвечать», status skipped) главой не становится — в раздел не попадает: иначе раздел,
+  // где пропущены все вопросы, получал номер «Глава N» и вечное «глава собирается…» (в PDF его нет — isBookChapter).
+  const own = o.stories.filter((s) => s.status !== "skipped" && !s.parent_story_id && (!st || s.storyteller_id === st.id));
   const assembled: Map<LifeBlock, ReadyChapter> = st ? readyChapters(o.rows as BookChapter[], st.id) : new Map();
   const assembling = new Set(o.rows.filter((r) => st && r.lang === "ru" && r.storyteller_id === st.id && (r.status === "assembling" || r.status === "checking")).map((r) => r.block));
   const pieces = st && o.rows.length > 0;

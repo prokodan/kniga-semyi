@@ -15,8 +15,13 @@ export interface Choice {
 /** Слои — в порядке реестра пакетов; «Просто общие вопросы» = general без слоёв. */
 export const GENERAL_CHOICE: Choice = { id: "general", label: "Просто общие вопросы", hint: "без национальных тем" };
 
+/** Пакет можно выбрать на /start: каркасы (`hidden`, Д7a) не предлагаем — они остаются в реестре для семей, где уже выбраны. */
+export const isStartPack = (id: string): boolean => Object.prototype.hasOwnProperty.call(CULTURE_PACKS, id) && !CULTURE_PACKS[id]!.hidden;
+
 export function packChoices(): Choice[] {
-  return Object.values(CULTURE_PACKS).map((p) => ({ id: p.id, label: p.title }));
+  return Object.values(CULTURE_PACKS)
+    .filter((p) => !p.hidden)
+    .map((p) => ({ id: p.id, label: p.title }));
 }
 
 export const SPOKEN_CHOICES = [
@@ -66,7 +71,7 @@ export const AKNC_START_LINK = "/start?pack=koryo";
 
 /** Отмечено заранее на /start: `?pack=<слой>` из реестра пакетов (АКНЦ — koryo) или ничего (общая ссылка). */
 export function startDefaultPacks(entryPack: string | null | undefined): string[] {
-  return entryPack && entryPack !== "general" && Object.prototype.hasOwnProperty.call(CULTURE_PACKS, entryPack) ? [entryPack] : [];
+  return entryPack && entryPack !== "general" && isStartPack(entryPack) ? [entryPack] : [];
 }
 
 export class StartChoiceError extends Error {}
@@ -81,7 +86,8 @@ export function parseStartChoices(
   kkOn: boolean,
   spokenKkOn = false,
 ): { culture_packs: string[]; spoken_langs: SpokenLang[]; book_langs: BookLang[] } {
-  const known = new Set(["general", ...Object.keys(CULTURE_PACKS)]);
+  // Д7a: пакеты-каркасы (`hidden`) форма не шлёт — новой семье их не выдаём; у существующих семей они продолжают работать
+  const known = new Set(["general", ...Object.keys(CULTURE_PACKS).filter(isStartPack)]);
   const bad = input.packs.find((p) => !known.has(p));
   if (bad) throw new StartChoiceError("Такого варианта «Кто ваша семья?» нет — обновите страницу");
   const culture_packs = normalizePacks(input.packs);

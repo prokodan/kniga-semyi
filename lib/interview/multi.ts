@@ -14,7 +14,7 @@ import { spineFor } from "@/content/questions/spine";
 import type { LifeBlock, Question, StoryTouched } from "@/lib/types";
 import { isHeavyItem } from "./gaps";
 import { GLOSSARY_KORYO, GLOSSARY_PLACES, GLOSSARY_SURNAMES } from "./names";
-import { addUnique, detectSignal, griefPause, isClosed, removeValue, saysDeath, wordCount, type SessionState } from "./policy";
+import { addUnique, detectSignal, griefPause, isClosed, kkTopicRefusal, removeValue, saysDeath, wordCount, type SessionState } from "./policy";
 import { NAME_ITEMS, NAME_NEED, NO_CHILDREN_ALSO_SKIP, askable, baseQuestionId, cueOf, isNameNeed, noFollowups, primaryItem, type Ask, type FamilyItem, type SpineCtx, type SpineState } from "./spine";
 
 /** Решение Данила 03.12 (#677 B2): экскурсий не больше 1 на основной ответ, 3 на главу, 6 на сессию. */
@@ -526,7 +526,7 @@ export function refusalZones(answer: string, test: (text: string) => boolean = t
     if (!test(sentence)) return;
     zones.push(flat(sentence));
     // «Давайте дальше.» — не отказ от темы, а просьба идти дальше: предыдущее предложение не трогаем
-    if (wordCount(sentence) <= 6 && i > 0 && ((test !== saysNo && griefPause(sentence)) || /не\s+(хочу|буду|стану|надо)|не\s+спрашивайте/i.test(sentence))) zones.push(flat(sentences[i - 1]!));
+    if (wordCount(sentence) <= 6 && i > 0 && ((test !== saysNo && griefPause(sentence)) || /не\s+(хочу|буду|стану|надо)|не\s+спрашивайте/i.test(sentence) || kkTopicRefusal(sentence))) zones.push(flat(sentences[i - 1]!));
   });
   return zones.filter(Boolean);
 }

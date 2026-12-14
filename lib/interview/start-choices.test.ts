@@ -1,10 +1,26 @@
 // #233: стартовая анкета — варианты и разбор ответа формы.
 import { describe, expect, it } from "vitest";
-import { bookChoices, bookChoicesFor, defaultsFor, packChoices, parseStartChoices, spokenChoices, StartChoiceError, startSummary } from "./start-choices";
+import { CULTURE_PACKS, normalizePacks, resolveBank } from "@/content/packs";
+import { bookChoices, bookChoicesFor, defaultsFor, packChoices, parseStartChoices, spokenChoices, StartChoiceError, startDefaultPacks, startSummary } from "./start-choices";
 
 describe("анкета /start (#233)", () => {
-  it("варианты «Кто ваша семья?» — все слои реестра по порядку", () => {
-    expect(packChoices().map((c) => c.id)).toEqual(["koryo", "kz", "ua"]);
+  it("варианты «Кто ваша семья?» — слои реестра по порядку, без каркасов (hidden: ua — Д7a, #281)", () => {
+    expect(packChoices().map((c) => c.id)).toEqual(["koryo", "kz"]);
+  });
+
+  it("Д7a: украинский каркас скрыт с /start, но остаётся в реестре — у семей с выбранным ua пакет работает", () => {
+    expect(CULTURE_PACKS.ua!.hidden).toBe(true);
+    // казахский (вопросы рабочие, ждут вычитки) и корё-сарам — видны
+    expect(CULTURE_PACKS.kz!.hidden).toBeUndefined();
+    expect(CULTURE_PACKS.koryo!.hidden).toBeUndefined();
+    // новой семье ua не выдаём: ни `?pack=ua`, ни ручкой POST /api/families
+    expect(startDefaultPacks("ua")).toEqual([]);
+    expect(startDefaultPacks("kz")).toEqual(["kz"]);
+    expect(() => parseStartChoices({ packs: ["ua"], spoken: "ru", book: "ru" }, true)).toThrow(StartChoiceError);
+    expect(() => parseStartChoices({ packs: ["kz", "ua"], spoken: "ru,kk", book: "ru,kk" }, true)).toThrow(StartChoiceError);
+    // семья, у которой ua уже выбран: пакет в каноническом виде остаётся, банк собирается с вопросами слоя
+    expect(normalizePacks(["general", "kz", "ua"])).toEqual(["general", "kz", "ua"]);
+    expect(resolveBank(["general", "ua"], "ru").map((q) => q.ru).join("\n")).toMatch(/украинск/i);
   });
 
   it("язык рассказа: корё мар — только с корё-сарам, казахский — только с казахской", () => {
@@ -43,8 +59,8 @@ describe("анкета /start (#233)", () => {
   });
 
   it("несколько слоёв в порядке выбора, «просто общие» = general, пусто = general", () => {
-    expect(parseStartChoices({ packs: ["kz", "ua"], spoken: "ru,kk", book: "ru,kk" }, true)).toEqual({
-      culture_packs: ["general", "kz", "ua"],
+    expect(parseStartChoices({ packs: ["kz", "koryo"], spoken: "ru,kk", book: "ru,kk" }, true)).toEqual({
+      culture_packs: ["general", "kz", "koryo"],
       spoken_langs: ["ru", "kk"],
       book_langs: ["ru", "kk"],
     });

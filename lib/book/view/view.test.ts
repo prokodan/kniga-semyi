@@ -226,6 +226,27 @@ describe("#894 (флаг record_loop): «Пропущено рассказчик
   });
 });
 
+describe("Д7a: раздел, где пропущены все вопросы (записи-отказы status skipped)", () => {
+  const SKIP = "44444444-0000-4000-8000-000000000001";
+  it("запись-отказ в разделе не делает его главой: «пока нет», без номера и «глава собирается…»; номера остальных не сдвигаются", () => {
+    const skipped = story(SKIP, "hardship", "", 6, { status: "skipped" });
+    const base = buildBookView(input());
+    const v = buildBookView(input({ stories: [...input().stories, skipped], skippedBlocks: ["hardship"] }));
+    const hardship = sectionByKey(v, "hardship")!;
+    expect(hardship).toMatchObject({ status: "none", skipped: true, number: null, stories: [] });
+    expect(v.sections.map((x) => [x.key, x.status, x.number])).toEqual(base.sections.map((x) => [x.key, x.status, x.number]));
+    // пропущенное не считается «записано»
+    expect(v.progress.covered).toEqual(base.progress.covered);
+    expect(v.progress.stories).toBe(base.progress.stories);
+  });
+  it("в разделе есть и пропущенный, и обычный рассказ — в книге только обычный", () => {
+    const skipped = story(SKIP, "roots", "", 6, { status: "skipped" });
+    const v = buildBookView(input({ stories: [...input().stories, skipped] }));
+    expect(sectionByKey(v, "roots")!.stories.map((x) => x.id)).not.toContain(SKIP);
+    expect(sectionByKey(v, "roots")!.stories).toHaveLength(2);
+  });
+});
+
 describe("Ф2 (флаг accounts_v1): «есть начало · N историй»", () => {
   const records = (["roots", "childhood", "youth", "work", "love", "hardship", "traditions", "legacy"] as const).map((block) => ({
     block,

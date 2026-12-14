@@ -40,6 +40,18 @@ const KK = text("kk", "Тамырымыз сонда", "Тамырымыз со�
 
 const section = (block: SectionInput["block"], texts: SectionInput["texts"], storyOrder: string[]): SectionInput => ({ block, texts, storyOrder, voiceUrl: chapterUrl(block) });
 
+describe("Д7a: раздел, где пропущены все вопросы, в PDF не печатается", () => {
+  it("запись-отказ (status skipped) главой не становится: ни раздела, ни истории, ни её слов; номера глав те же", () => {
+    const refusal = { ...roots!, id: "55555555-0000-4000-8000-000000000001", block: "hardship" as const, status: "skipped" as const, title: null, text_ru: "Бұл туралы айтқым келмейді.", text_ko: null, parent_story_id: null };
+    const base = composeBook({ ...DEMO_BOOK, voiceUrl, builtAt });
+    const book = composeBook({ ...DEMO_BOOK, stories: [...DEMO_BOOK.stories, refusal], voiceUrl, builtAt, sections: [section("hardship", { ru: RU }, [refusal.id])] });
+    expect(book.sections).toEqual([]);
+    expect(book.chapters.map((c) => c.id)).toEqual(base.chapters.map((c) => c.id));
+    expect(book.chapters.map((c) => c.id)).not.toContain(refusal.id);
+    expect(JSON.stringify(book)).not.toContain("айтқым келмейді");
+  });
+});
+
 describe("модель: глава-раздел (#464)", () => {
   it("без sections / с пустым — модель книги та же: истории, как раньше", () => {
     const base = composeBook({ ...DEMO_BOOK, voiceUrl, builtAt });
