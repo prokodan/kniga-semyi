@@ -32,3 +32,40 @@ describe("POST /api/voice/vertex-probe?mode=compare-cleanup", () => {
     expect(body.mode).toBeUndefined();
   });
 });
+
+// Д7b: mode=sample — озвучка своих строк рабочим голосом; на Production нет, строк не больше пяти, ничего не пишет.
+const sample = (body: unknown, secret = "s3cret") =>
+  POST(new Request("https://site.test/api/voice/vertex-probe?mode=sample", { method: "POST", headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" }, body: JSON.stringify(body) }));
+
+describe("POST /api/voice/vertex-probe?mode=sample", () => {
+  const preview = () => {
+    vi.stubEnv("CRON_SECRET", "s3cret");
+    vi.stubEnv("VERCEL_ENV", "preview");
+  };
+
+  it("Production — 403, без секрета — 401", async () => {
+    vi.stubEnv("CRON_SECRET", "s3cret");
+    vi.stubEnv("VERCEL_ENV", "production");
+    expect((await sample({ texts: ["а"] })).status).toBe(403);
+    vi.stubEnv("VERCEL_ENV", "preview");
+    expect((await sample({ texts: ["а"] }, "wrong")).status).toBe(401);
+  });
+
+  it("лимит — 5 строк за вызов; пустой список, длинная строка и чужой язык — 400", async () => {
+    preview();
+    const six = await sample({ texts: ["1", "2", "3", "4", "5", "6"] });
+    expect(six.status).toBe(400);
+    expect(await six.json()).toMatchObject({ error: "too_many" });
+    expect((await sample({ texts: [] })).status).toBe(400);
+    expect((await sample({ texts: ["x".repeat(401)] })).status).toBe(400);
+    expect((await sample({ texts: ["а"], lang: "xx" })).status).toBe(400);
+  });
+
+  it("без ключей ИИ (mock) — 409, Vertex не зовём", async () => {
+    preview();
+    vi.stubEnv("AI_MODE", "mock");
+    const res = await sample({ texts: ["Сәлем"] });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "mock" });
+  });
+});

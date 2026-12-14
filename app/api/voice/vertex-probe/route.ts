@@ -5,8 +5,10 @@ import { objectStore, objectStoreOrNull } from "@/lib/db/storage/server";
 import { env, getVercelEnv, usageEnv } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { isProbeClip, PROBE_TAKES } from "@/lib/voice/compare";
-import { currentSpec } from "@/lib/voice/synth";
-import { VERTEX_SCHEMAS, vertexEnv, vertexToken, vertexTts, type VertexCall, type VertexSchema } from "@/lib/ai/providers/vertex";
+import { getVoiceChoice, currentSpec } from "@/lib/voice/synth";
+import { processVoice } from "@/lib/voice/audio";
+import { getAiMode, getAiStore } from "@/lib/ai";
+import { schemaFor, VERTEX_SCHEMAS, vertexEnv, vertexToken, vertexTts, type VertexCall, type VertexSchema } from "@/lib/ai/providers/vertex";
 import { jsonResponse } from "@/lib/http/json";
 import { reportServerError } from "@/lib/observability/server";
 
@@ -35,6 +37,9 @@ const pct = (v: number[], p: number) => (v.length ? [...v].sort((a, b) => a - b)
 //   POST ?mode=compare-cleanup — уборка пробы чата V (#762: остаёмся на v38): удалить пробные дубли (строки voice_clips
 //        с номером дубля 900–902 и пометкой варианта, их MP3 и оригиналы) и настройку `compare`. Только вне Production
 //        (на проде — 403; пробных дублей там и не было). Ничего не синтезирует, Vertex не зовёт; повтор — «удалено 0».
+//   POST ?mode=sample — Д7b: озвучить до 5 произвольных строк (тело JSON: {texts: string[], lang?: "kk"}) рабочим голосом библиотеки
+//        (модель, голос, стиль из voice_settings, тот же регион и вид запроса, та же обработка в MP3, что у библиотеки) и вернуть
+//        MP3 в base64. Только вне Production (на проде — 403). Ничего не пишет: ни базы, ни Storage, ни библиотеки; тексты не логирует.
 export async function POST(req: Request) {
   const secret = env.cronSecret();
   if (!secret) return json({ error: "not_configured", message: "CRON_SECRET не задан" }, 503);
@@ -42,6 +47,7 @@ export async function POST(req: Request) {
   const started = Date.now();
   const url = new URL(req.url);
   if (url.searchParams.get("mode") === "compare-cleanup") return cleanup();
+  if (url.searchParams.get("mode") === "sample") return sample(req, started);
   const { creds, project } = vertexEnv();
   const present = { credentials: Boolean(process.env.GOOGLE_VERTEX_CREDENTIALS?.trim()), parsed: Boolean(creds), project: Boolean(project) };
   if (!creds || !project) {
@@ -149,3 +155,50 @@ async function cleanup() {
   }
 }
 
+
+
+export const SAMPLE_MAX = 5;
+const SAMPLE_LANGS = ["kk", "ru", "ko", "en"] as const;
+const SAMPLE_CHARS = 400;
+
+/** Д7b: озвучка произвольных строк рабочим голосом. Ничего не сохраняет; тексты — ни в ответ, ни в лог. */
+async function sample(req: Request, started: number) {
+  if (getVercelEnv() === "production") return json({ error: "forbidden", message: "Проба озвучки — только на staging" }, 403);
+  const body = (await req.json().catch(() => ({}))) as { texts?: unknown; lang?: unknown };
+  const texts = Array.isArray(body.texts) ? body.texts.map((t) => (typeof t === "string" ? t.trim() : "")).filter(Boolean) : [];
+  const lang = body.lang === undefined || body.lang === "" ? "kk" : String(body.lang);
+  if (!texts.length) return json({ ok: false, error: "no_texts", message: "texts пуст" }, 400);
+  if (texts.length > SAMPLE_MAX) return json({ ok: false, error: "too_many", message: `не больше ${SAMPLE_MAX} строк за вызов` }, 400);
+  if (texts.some((t) => t.length > SAMPLE_CHARS)) return json({ ok: false, error: "too_long", message: `строка длиннее ${SAMPLE_CHARS} знаков` }, 400);
+  if (!(SAMPLE_LANGS as readonly string[]).includes(lang)) return json({ ok: false, error: "bad_lang", message: `lang: ${SAMPLE_LANGS.join(" | ")}` }, 400);
+  if (getAiMode() === "mock") return json({ ok: false, error: "mock", message: "AI_MODE=mock: настоящий голос не звучит, проба не имеет смысла" }, 409);
+
+  const { creds, project, location } = vertexEnv();
+  if (!creds || !project) return json({ ok: false, env: usageEnv(), stage: "env", message: "Нет GOOGLE_VERTEX_CREDENTIALS или GOOGLE_VERTEX_PROJECT в окружении этой выкладки" });
+  try {
+    const choice = await getVoiceChoice(); // тот же выбор, что у библиотеки (voice_settings), без записи
+    const route = (await getAiStore().getRoute("tts")).providers.filter((e) => e.model === choice.model).map((e) => e.provider);
+    if (!route.includes("vertex")) {
+      return json({ ok: false, env: usageEnv(), stage: "route", model: choice.model, route, message: "Рабочая модель в маршруте tts идёт не через vertex — проба повторяет только vertex" });
+    }
+    const token = await vertexToken(creds);
+    const schema = schemaFor(choice.model);
+    const items = await Promise.all(
+      texts.map(async (text, i) => {
+        const { wav, ...c } = await vertexTts({ project, token, model: choice.model, location, schema, text, voice: choice.voice, style: choice.style, timeoutMs: Math.max(5_000, BUDGET_MS - (Date.now() - started) - 2_000) });
+        if (!c.ok || !wav) return { n: i + 1, ok: false, status: c.status, error: c.error, ms: c.ms, seconds: null, bytes: null, mp3: null };
+        try {
+          const p = await processVoice(wav); // та же чистка, громкость и MP3, что у клипов библиотеки
+          return { n: i + 1, ok: true, status: c.status, error: null, ms: c.ms, seconds: p.stats.durationSec, bytes: p.bytes.length, mp3: p.bytes.toString("base64") };
+        } catch (e) {
+          return { n: i + 1, ok: false, status: c.status, error: `обработка: ${(e as Error).message.slice(0, 200)}`, ms: c.ms, seconds: c.seconds, bytes: null, mp3: null };
+        }
+      }),
+    );
+    console.log(`[vertex-probe] sample: строк ${texts.length}, удачно ${items.filter((i) => i.ok).length}, lang ${lang}`);
+    return json({ ok: true, env: usageEnv(), mode: "sample", lang, provider: "vertex", model: choice.model, voice: choice.voice, location, schema, route, items, ms: Date.now() - started });
+  } catch (e) {
+    console.error("[vertex-probe] sample:", (e as Error).message.slice(0, 200));
+    return json({ ok: false, env: usageEnv(), stage: "sample", message: (e as Error).message.slice(0, 300) }, 500);
+  }
+}
