@@ -8,6 +8,10 @@ name: voice-vertex-probe
 #            есть ли суточный потолок в 100 запросов (≈ $0,15 на прогон).
 #   compare-cleanup — уборка пробы чата V (#762, остаёмся на v38): удалить пробные дубли 4–6 пяти фраз на staging (строки,
 #            MP3, оригиналы) и настройку пробы. Только staging; ничего не синтезирует; повтор — «удалено 0».
+#   sample — Д7b: озвучить до 5 своих строк (через «||») рабочим голосом библиотеки (модель, голос, стиль, регион, обработка в MP3 —
+#            как у клипов) и положить MP3 в артефакт `voice-sample` (01.mp3, 02.mp3, …); в summary — модель, голос, длительность,
+#            код ошибки Google, если модель не взяла язык. Только staging; в базу, Storage и библиотеку ничего не пишется;
+#            3–5 вызовов ≈ копейки. Акцент и ошибки языка на слух проверяет человек — по MP3.
 # Сама проба в продукте ничего не меняет. Рабочая озвучка идёт через Vertex с 03.12 (провайдер vertex роутера ИИ,
 # lib/ai/providers/vertex.ts); проба осталась для диагностики: ключ, регион, лимиты.
 on:
@@ -19,9 +23,9 @@ on:
         options: [staging, prod]
         default: staging
       mode:
-        description: "matrix — какой запрос работает (+ образец); burst — пачки вызовов подряд; compare-cleanup — убрать пробные дубли чата V (только staging)"
+        description: "matrix — какой запрос работает (+ образец); burst — пачки вызовов подряд; compare-cleanup — убрать пробные дубли чата V (только staging); sample — озвучить свои строки (только staging, артефакт voice-sample)"
         type: choice
-        options: [matrix, burst, compare-cleanup]
+        options: [matrix, burst, compare-cleanup, sample]
         default: matrix
       model:
         description: "burst: модель"
@@ -35,6 +39,14 @@ on:
         description: "burst: вид запроса (из результата matrix): v38 | v38-named | legacy"
         type: string
         default: "v38"
+      texts:
+        description: "sample: до 5 строк через «||»"
+        type: string
+        default: ""
+      lang:
+        description: "sample: язык строк (kk | ru | ko | en)"
+        type: string
+        default: "kk"
       batches:
         description: "burst: сколько пачек по 10 вызовов (12 = 120 вызовов — больше суточного лимита AI Studio)"
         type: string
@@ -59,6 +71,8 @@ jobs:
       LOCATION: ${{ inputs.location }}
       SCHEMA: ${{ inputs.schema }}
       BATCHES: ${{ inputs.batches }}
+      TEXTS: ${{ inputs.texts }}
+      LANG_IN: ${{ inputs.lang }}
     steps:
       - name: Сайт и секрет
         env:
@@ -85,7 +99,30 @@ jobs:
             echo "## voice-vertex-probe · $TARGET · $MODE"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$MODE" = "compare-cleanup" ]; then
+          if [ "$MODE" = "sample" ]; then
+            [ "$TARGET" = "staging" ] || { echo "::error::проба озвучки — только staging"; exit 1; }
+            body=$(jq -cn --arg t "$TEXTS" --arg l "$LANG_IN" '{texts: ($t | split("||") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))), lang: $l}')
+            [ "$(echo "$body" | jq '.texts | length')" -ge 1 ] || { echo "::error::texts пуст"; exit 1; }
+            out=$(curl -sS --max-time 75 -X POST -H "Authorization: Bearer $CRON_SECRET" -H "content-type: application/json" -d "$body" "$SITE/api/voice/vertex-probe?mode=sample")
+            echo "$out" | jq -c 'del(.items[]?.mp3)' || { echo "::error::ручка ответила не JSON: ${out:0:200}"; exit 1; }
+            if [ "$(echo "$out" | jq -r '.ok')" != "true" ]; then
+              echo "🔴 $(echo "$out" | jq -r '.message // .error // "нет результата"') (этап: $(echo "$out" | jq -r '.stage // "—"'))" >> "$GITHUB_STEP_SUMMARY"
+              echo "::error::проба озвучки не прошла"; exit 1
+            fi
+            mkdir -p samples
+            echo "$out" | jq -r '.items[] | select(.ok) | "\(.n) \(.mp3)"' | while read -r n b64; do printf '%s' "$b64" | base64 -d > "samples/$(printf '%02d' "$n").mp3"; done
+            {
+              echo "Модель: **$(echo "$out" | jq -r '.model')** · голос: **$(echo "$out" | jq -r '.voice')** · провайдер: $(echo "$out" | jq -r '.provider') · регион: $(echo "$out" | jq -r '.location') · вид запроса: $(echo "$out" | jq -r '.schema') · язык строк: $(echo "$out" | jq -r '.lang') · база: $(echo "$out" | jq -r '.env')"
+              echo
+              echo "| № | Результат | Длительность | Синтез | Размер | Ошибка провайдера |"
+              echo "| --- | --- | --- | --- | --- | --- |"
+              echo "$out" | jq -r '.items[] | "| \(.n) | \(if .ok then "🟢 samples/\(if .n < 10 then "0" else "" end)\(.n).mp3" else "🔴" end) | \(if .seconds then "\(.seconds) с" else "—" end) | \(.ms / 100 | round / 10) с | \(if .bytes then "\(.bytes / 1024 | round) КБ" else "—" end) | \(if .ok then "—" else "HTTP \(.status): \(.error // "—" | .[0:160] | gsub("\\|"; "/"))" end) |"'
+              echo
+              echo "Файлы — в артефакте **voice-sample** (внизу страницы прогона). Модель сама определяет язык по тексту; акцент и ошибки языка проверяются на слух."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "$out" | jq -e '[.items[] | select(.ok)] | length > 0' > /dev/null || { echo "🔴 ни одна строка не озвучена — код ошибки выше (если HTTP 400 про язык — модель не берёт этот язык)" >> "$GITHUB_STEP_SUMMARY"; echo "::error::ни одна строка не озвучена"; exit 1; }
+            echo "$out" | jq -e '[.items[] | select(.ok | not)] | length == 0' > /dev/null || echo "::warning::часть строк не озвучена — см. таблицу"
+          elif [ "$MODE" = "compare-cleanup" ]; then
             [ "$TARGET" = "staging" ] || { echo "::error::пробные дубли были только на staging"; exit 1; }
             out=$(call "mode=compare-cleanup")
             echo "$out" | jq -c . || { echo "::error::ручка ответила не JSON: ${out:0:200}"; exit 1; }
@@ -136,3 +173,11 @@ jobs:
               echo "Суточный лимит ключа AI Studio (Tier 1) — 100 запросов: если здесь прошло больше 100 без 429 — на Vertex этого потолка нет."
             } >> "$GITHUB_STEP_SUMMARY"
           fi
+      - name: Артефакт voice-sample
+        if: ${{ inputs.mode == 'sample' && hashFiles('samples/*.mp3') != '' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: voice-sample
+          path: samples/*.mp3
+          retention-days: 7
+          if-no-files-found: error
