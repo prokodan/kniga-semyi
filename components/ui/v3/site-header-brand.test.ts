@@ -1,5 +1,5 @@
 // #1275 (Л2f): подпись у логотипа в шапке v3 — из словаря (brand), а не картинкой с русскими буквами. ru — прежний знак.
-import { createElement } from "react";
+import { createElement, type ComponentProps, type FC } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { I18nProvider } from "@/lib/i18n/client";
@@ -7,9 +7,12 @@ import { LOCALES, type Locale } from "@/lib/i18n/locales";
 import { makeT } from "@/lib/i18n/translate";
 import { SiteHeaderV3 } from "./SiteHeaderV3";
 
+// children передаём аргументом createElement (правило react/no-children-prop), поэтому тип провайдера — без children
+const Provider = I18nProvider as unknown as FC<Omit<ComponentProps<typeof I18nProvider>, "children">>;
+
 function header(locale: Locale, variant: "site" | "family"): string {
   return renderToStaticMarkup(
-    createElement(I18nProvider, { locale, enabled: true, choices: LOCALES, live: false }, createElement(SiteHeaderV3, { variant, locale: false })),
+    createElement(Provider, { locale, enabled: true, choices: LOCALES, live: false }, createElement(SiteHeaderV3, { variant, locale: false })),
   );
 }
 
