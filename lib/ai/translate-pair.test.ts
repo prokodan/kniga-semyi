@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { promptPath, promptVariant } from "./prompts";
+import { promptAddenda, promptPath, promptVariant } from "./prompts";
 import { inputSchemas, isTranslatePair, neutralTranslation, outputSchemas, translateInput } from "./types";
 
 const input = { text_ru: "Глава", title: "Название", quote: "Цитата" };
@@ -19,8 +19,11 @@ describe("translate(from, to) (#230)", () => {
     expect(isTranslatePair("kk", "ru")).toBe(true);
     expect(translateInput("ru", "kk", input)).toEqual({ ...input, from: "ru", to: "kk" });
     expect(inputSchemas.translate.parse(translateInput("kk", "ru", input))).toMatchObject({ from: "kk", to: "ru" });
-    expect(isTranslatePair("kk", "ko")).toBe(false);
-    expect(() => translateInput("kk", "ko", input)).toThrow(/kk → ko/);
+    // Л2b-1: любой язык книги на любой (kk → ko напрямую); один и тот же язык — не перевод
+    expect(isTranslatePair("kk", "ko")).toBe(true);
+    expect(translateInput("kk", "en", input)).toEqual({ ...input, from: "kk", to: "en" });
+    expect(isTranslatePair("kk", "kk")).toBe(false);
+    expect(() => translateInput("uk", "uk", input)).toThrow(/uk → uk/);
     expect(() => inputSchemas.translate.parse({ ...input, to: "xx" })).toThrow();
   });
 
@@ -59,5 +62,25 @@ describe("translate(from, to) (#230)", () => {
     writeFileSync(path.join(root, "prompts", "translate.ko.md"), "new");
     expect(path.basename(promptPath("translate", root))).toBe("translate.ko.md");
     expect(path.basename(promptPath("edit", root))).toBe("edit.md");
+  });
+});
+
+describe("Л2b-1: translate(from, to) — с любого языка книги на любой", () => {
+  it("промпт — правила языка назначения; пара не из «родных» — дополнение translate.pair.md", () => {
+    expect(path.basename(promptPath("translate", undefined, "en"))).toBe("translate.en.md");
+    expect(path.basename(promptPath("translate", undefined, "uk"))).toBe("translate.uk.md");
+    expect(promptAddenda("translate", { ...input, from: "kk", to: "en", chapter: true })).toEqual(["pair", "chapter"]);
+    expect(promptAddenda("translate", { ...input, from: "uk", to: "ko", retry_note: "x" })).toEqual(["pair", "retry"]);
+    // пары до Л2b-1 — без дополнения: промпт, версия и ключ ai_cache прежние
+    expect(promptAddenda("translate", translateInput("ru", "ko", { ...input, chapter: true as const }))).toEqual(["chapter"]);
+    expect(promptAddenda("translate", translateInput("ru", "kk", input))).toEqual([]);
+    expect(promptAddenda("translate", translateInput("kk", "ru", input))).toEqual([]);
+    for (const f of ["translate.en.md", "translate.uk.md", "translate.pair.md"]) expect(readFileSync(path.join(process.cwd(), "prompts", f), "utf8")).toMatch(/text_ru|from/);
+  });
+
+  it("сборка главы: lang любого языка, кроме ru; дополнение — только если есть prompts/assemble.<lang>.md", () => {
+    expect(promptAddenda("assemble", { lang: "kk" })).toEqual(["kk"]);
+    expect(promptAddenda("assemble", {})).toEqual([]);
+    expect(promptAddenda("assemble", { lang: "zz" })).toEqual([]);
   });
 });

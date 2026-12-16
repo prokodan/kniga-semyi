@@ -318,6 +318,16 @@ export class MemoryBookRepo implements BookRepo {
     this.t.book_chapters.push({ id: randomUUID(), family_id: key.familyId, storyteller_id: key.storytellerId, block: key.block, ...CHAPTER_DEFAULTS, lang, created_at: at, updated_at: at, ...clone(set) });
   }
 
+  async chapterManual(key: ChapterKey) {
+    return Object.fromEntries(this.chaptersOf(key).map((r) => [r.lang as string, clone(r.manual ?? [])]));
+  }
+
+  async saveChapterManual(key: ChapterKey, lang: BookLang, manual: unknown[]) {
+    const have = this.chaptersOf(key).find((r) => r.lang === lang);
+    if (!have) throw new Error("book_chapters: строки главы нет");
+    have.manual = clone(manual);
+  }
+
   async deleteChapters(ids: readonly string[]) {
     this.t.book_chapters = this.t.book_chapters.filter((r) => !ids.includes(r.id as string));
   }

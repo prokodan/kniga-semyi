@@ -65,12 +65,25 @@ export type AiStep = (typeof AI_STEPS)[number];
 
 /** #230: языки текстов главы (= BookLang в lib/types) — слой book реестра lib/i18n/languages.ts (Д1c). */
 export const BOOK_LANGS = listedLanguages("book") satisfies readonly BookLang[];
-/** Пары перевода, для которых есть промпт (prompts/translate.<to>.md). #231 (L1): ru → kk и kk → ru — за флагом lang_kk. */
-export const TRANSLATE_PAIRS: readonly (readonly [BookLang, BookLang])[] = [
+/**
+ * Пары, для которых промпт языка написан под этот оригинал (prompts/translate.<to>.md как есть). #231 (L1): ru → kk и
+ * kk → ru — за флагом lang_kk. Вход этих пар, промпт и ключ ai_cache — как до Л2b-1.
+ */
+export const NATIVE_TRANSLATE_PAIRS: readonly (readonly [BookLang, BookLang])[] = [
   ["ru", "ko"],
   ["ru", "kk"],
   ["kk", "ru"],
 ];
+/**
+ * Л2b-1 (#1307, флаг book_any_lang): перевод с любого языка книги на любой — один путь translate(from, to). Промпт —
+ * правила языка назначения prompts/translate.<to>.md; для пар не из NATIVE_TRANSLATE_PAIRS к нему дописывается
+ * prompts/translate.pair.md («с какого / на какой»: from и to во входе). Пара из одного языка — не перевод.
+ */
+export const TRANSLATE_PAIRS: readonly (readonly [BookLang, BookLang])[] = BOOK_LANGS.flatMap((f) => BOOK_LANGS.filter((t) => t !== f).map((t) => [f, t] as const));
+
+export function isNativeTranslatePair(from: BookLang, to: BookLang): boolean {
+  return NATIVE_TRANSLATE_PAIRS.some(([f, t]) => f === from && t === to);
+}
 export const DEFAULT_TRANSLATE_PAIR = { from: "ru", to: "ko" } as const satisfies { from: BookLang; to: BookLang };
 
 export function isTranslatePair(from: BookLang, to: BookLang): boolean {
@@ -515,8 +528,10 @@ export const inputSchemas = {
      * #495 (флаг book_assembler): язык оригинала главы. kk — истории на казахском (рассказ по-казахски): к промпту
      * дописывается prompts/assemble.kk.md — глава остаётся казахской, связки — казахские. Не задан — русская глава: вход,
      * промпт и ключ ai_cache как раньше.
+     * Л2b-1 (#1307, флаг book_any_lang): любой язык рассказа, кроме ru — en, uk, ko (глава на языке рассказа по лестнице
+     * lang_stages); дописывается prompts/assemble.<lang>.md, если он есть (правила языков — Л2b-2). kk — как было.
      */
-    lang: z.enum(["kk"]).optional(),
+    lang: z.enum(BOOK_LANGS).exclude(["ru"]).optional(),
   }),
   /**
    * Чат D (флаг chapter_polish): литературная запись главы. text — глава так, как её читает читатель (readerText:

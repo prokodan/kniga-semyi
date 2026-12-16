@@ -19,6 +19,23 @@ export type Layer = (typeof LAYERS)[number];
 export const STATUSES = ["off", "beta", "on"] as const;
 export type LayerStatus = (typeof STATUSES)[number];
 
+/**
+ * Л2b-1 (#1307, решение Данила 16.12): лестница языка для сборки главы на языке рассказа. off — только через русский;
+ * eval — версия на языке рассказа только в eval (вымышленные персонажи); review — её смотрят носители (песочница, is_demo);
+ * pilot — живые семьи с флагом book_native_lang в labs; on — все семьи с book_any_lang. Ниже on (на pilot — семья без
+ * флага) язык собирается через русский, как сейчас.
+ */
+export const LANG_STAGES = ["off", "eval", "review", "pilot", "on"] as const;
+export type LangStage = (typeof LANG_STAGES)[number];
+
+/** Л2b-1: ступень языка в коде — умолчание (строки app_settings.lang_stages нет) и потолок (выше админка не поднимет). */
+export interface NativeStageDef {
+  default: LangStage;
+  ceiling: LangStage;
+  /** Почему потолок такой — одной фразой */
+  note?: string;
+}
+
 /** Письменность (ISO 15924). */
 export type Script = "Cyrl" | "Latn" | "Kore";
 
@@ -36,6 +53,8 @@ export interface LayerDef {
   issues?: readonly number[];
   /** Почему такой статус и чего не хватает — одной-двумя фразами. */
   note?: string;
+  /** Только слой book, язык не ru: лестница сборки главы на языке рассказа (Л2b-1) — умолчание и потолок. */
+  native?: NativeStageDef;
 }
 
 export interface LanguageDef {
@@ -68,7 +87,7 @@ export const LANGUAGES = {
         status: "on",
         listed: true,
         files: ["prompts/assemble.md", "prompts/edit.v2.md", "lib/book/assemble/checks.ts"],
-        note: "язык оригинала главы; prompts/translate.ru.md (kk → ru) есть, в конвейер не подключён",
+        note: "язык-посредник «через русский»; prompts/translate.ru.md — перевод на русский с языка оригинала главы (#495, Л2b-1)",
       },
       pdfFonts: { status: "on", files: ["public/fonts/NotoSerif-Regular.ttf", "public/fonts/tale/Kurale-Regular.ttf"] },
       culture: { status: "on", pack: "general", files: ["content/packs/general/questions.ts"], note: "костяк для любой семьи" },
@@ -89,7 +108,15 @@ export const LANGUAGES = {
       },
       spoken: { status: "off", files: [], issues: [1202] },
       questions: { status: "off", files: [], issues: [1202], note: "в банке нет текстов en" },
-      book: { status: "off", files: [], issues: [1202], note: "нет prompts/translate.en.md и проверки перевода" },
+      book: {
+        status: "beta",
+        listed: true,
+        flag: "book_any_lang",
+        files: ["prompts/translate.en.md", "prompts/translate.pair.md"],
+        issues: [1202, 1307],
+        note: "Л2b-1: перевод с языка оригинала (translate.en.md); глава на английском рассказе — по лестнице lang_stages (потолок review до промптов сборки Л2b-2)",
+        native: { default: "off", ceiling: "review", note: "нет prompts/assemble.en.md и проверок главы (Л2b-2)" },
+      },
       pdfFonts: { status: "on", files: ["public/fonts/NotoSerif-Regular.ttf"], note: "латиница есть в шрифтах книги" },
       culture: { status: "off", files: [] },
     },
@@ -134,6 +161,7 @@ export const LANGUAGES = {
         ],
         issues: [232],
         note: "RU + KZ у всех семей (флаг v2plus), перевод не вычитан носителем",
+        native: { default: "on", ceiling: "on", note: "#495: казахский рассказ уже собирается на казахском" },
       },
       pdfFonts: {
         status: "on",
@@ -173,6 +201,7 @@ export const LANGUAGES = {
         listed: true,
         files: ["prompts/translate.ko.md", "eval/back_translate.md", "content/packs/koryo/glossary.ts", "docs/glossary.md", "eval/kr-check.ts"],
         note: "RU + KR — продукт с MLP; носителя в команде нет, норма — docs/glossary.md",
+        native: { default: "off", ceiling: "review", note: "рассказ по-корейски не предлагается (слой spoken off); правила сборки — Л2b-2" },
       },
       pdfFonts: {
         status: "on",
@@ -220,7 +249,15 @@ export const LANGUAGES = {
         note: "украинские слова в смешанной речи русского рассказа — подсказки слоя ua (spoken_mixed), не язык рассказа",
       },
       questions: { status: "off", files: [], issues: [1203] },
-      book: { status: "off", files: [], issues: [1203] },
+      book: {
+        status: "beta",
+        listed: true,
+        flag: "book_any_lang",
+        files: ["prompts/translate.uk.md", "prompts/translate.pair.md"],
+        issues: [1203, 1307],
+        note: "Л2b-1: перевод с языка оригинала (translate.uk.md), не вычитан носителем; глава на украинском рассказе — по лестнице lang_stages",
+        native: { default: "off", ceiling: "review", note: "нет prompts/assemble.uk.md и проверок главы (Л2b-2)" },
+      },
       pdfFonts: { status: "off", files: [], issues: [1203], note: "Ґ Є І Ї в NotoSerif есть, в PDF не проверено" },
       culture: { status: "off", pack: "ua", files: ["content/packs/ua/pack.ts"], issues: [281], note: "слой ua — каркас (draft, контент Влада)" },
     },
@@ -296,6 +333,15 @@ export function canBook(code: string, min: Exclude<LayerStatus, "off"> = "beta")
 /** Языки интерфейса (= LOCALES: ru · en · kk · ko · uk; Л1b — у всех полный словарь, ui ≥ beta, за флагом i18n_v1). */
 export function uiLocales(): readonly [ListedLang<"ui">, ...ListedLang<"ui">[]] {
   return listedLanguages("ui");
+}
+
+/**
+ * Л2b-1: ступень языка в коде (умолчание и потолок лестницы). ru — язык «через», всегда on; язык без слоя book — off/off.
+ */
+export function nativeStageDef(code: string): NativeStageDef {
+  if (code === "ru") return { default: "on", ceiling: "on" };
+  if (!isLangCode(code)) return { default: "off", ceiling: "off" };
+  return DEFS[code].layers.book.native ?? { default: "off", ceiling: "off" };
 }
 
 /** Культурный пакет языка (content/packs/<id>); null — у языка своего пакета нет. */

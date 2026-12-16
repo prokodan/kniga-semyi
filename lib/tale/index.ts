@@ -85,6 +85,7 @@ import {
   type TaleFontSet,
   type TaleKind,
   type TaleText,
+  type TaleLang,
   type TaleThreshold,
   type TaleView,
 } from "./types";
@@ -272,10 +273,11 @@ const fail = (what: string) => (e: unknown): never => {
 const EXTRA_TYPE: Record<TaleKind, string> = { little: "tale", tale2: "tale2" };
 
 /** Языки сказки: русский оригинал + языки книги, на которые есть перевод с русского (картинки общие). */
-export function taleLangs(src: TaleSource): BookLang[] {
+export function taleLangs(src: TaleSource): TaleLang[] {
   const fam = src.family;
   const langs = effectiveBookLangs(fam, flagFor("lang_kk", flagCtx(src)));
-  const out: BookLang[] = ["ru", ...langs.filter((l) => l !== "ru" && isTranslatePair("ru", l))];
+  // Л2b-1: у сказки свои языки (ru, ko, kk) — en / uk книги сказку не переводят, пока у неё нет своих промптов
+  const out: TaleLang[] = ["ru", ...langs.filter((l): l is TaleLang => (l === "ko" || l === "kk") && isTranslatePair("ru", l))];
   return out.filter((l, i, a) => a.indexOf(l) === i);
 }
 
@@ -1115,7 +1117,7 @@ export async function translateTale(familyId: string, lang: BookLang, kind: Tale
   if (!extra || !data || extra.status !== "ready" || !data.title) throw new TaleError("not_ready", "Сначала сказке нужен текст");
   const moral = data.moral?.trim() || null;
   if (lang === "ru") return { title: data.title, pages: data.pages.map((p) => p.text), ...(moral ? { moral } : {}) };
-  if (!taleLangs(src).includes(lang)) throw new TaleError("bad_lang", "Такого языка нет в книге семьи");
+  if (!(taleLangs(src) as readonly BookLang[]).includes(lang)) throw new TaleError("bad_lang", "Такого языка нет в книге семьи");
   const have = data.texts?.[lang];
   if (have && have.pages.length === data.pages.length && Boolean(have.moral) === Boolean(moral)) return have;
 

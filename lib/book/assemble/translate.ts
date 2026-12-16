@@ -59,8 +59,8 @@ export interface ChapterTranslation {
 export interface TranslateChapterInput {
   /** Язык перевода. ru — только вместе с `from: "kk"` (#495) */
   lang: BookLang;
-  /** #495: язык оригинала главы; не задан — ru (как всегда) */
-  from?: "ru" | "kk";
+  /** #495: язык оригинала главы; не задан — ru (как всегда). Л2b-1: любой язык книги — translate(from, to) */
+  from?: BookLang;
   /**
    * #494: замечание обратного перевода к прошлому переводу этой главы (backNote) — идёт в retry_note первого вызова
    * (свой ключ кэша). Не задано — вход как раньше.
@@ -254,6 +254,8 @@ export async function translateChapter(ai: Ai, input: TranslateChapterInput, opt
 async function translateChapterOnce(ai: Ai, input: TranslateChapterInput, opts?: RunOpts): Promise<ChapterTranslation> {
   const from = input.from ?? "ru";
   if (from === input.lang) throw new Error(`Перевод главы ${from} → ${input.lang} не нужен`);
+  // пары до Л2b-1 (ru → ko, ru → kk, kk → ru) — байт в байт как были; остальные — общий путь translate(from, to)
+  const legacy = (from === "ru" && (input.lang === "ko" || input.lang === "kk")) || (from === "kk" && input.lang === "ru");
   const ruText = readerText(input.chapter);
   const ru = { text: ruText, title: input.chapter.subtitle, quote: input.chapter.epigraph };
   const ruAll = `${ru.title}\n${ru.text}\n${ru.quote}`;
@@ -277,7 +279,9 @@ async function translateChapterOnce(ai: Ai, input: TranslateChapterInput, opts?:
     const flags: TranslationFlag[] = [];
     let note: string | null = null;
     let nameErrors: DictNameIssue[] = [];
-    if (input.lang === "ko") {
+    // Л2b-1: правила ko / kk без ИИ знают русский оригинал (родство, годы словами, русские слова) — только у ru → ko / kk;
+    // остальные пары (kk → ru, kk → en, uk → ko…) — общие проверки: годы оригинала, эпиграф, структура абзацев
+    if (input.lang === "ko" && from === "ru") {
       const sp = applySpellings(out, required);
       out = sp.out;
       fixed.push(...sp.fixed.map((f) => `имя ${f.from} → ${f.to}`));
@@ -313,18 +317,26 @@ async function translateChapterOnce(ai: Ai, input: TranslateChapterInput, opts?:
       nameErrors = dn.open;
       const nameNote = dictNameNote(dn.open);
       if (nameNote) note = [note, nameNote].filter(Boolean).join(" ").slice(0, 600);
-    } else if (input.lang === "kk") {
+    } else if (input.lang === "kk" && from === "ru") {
       const k = finishKk(out, ru.text, input.required);
       out = k.out;
       fixed.push(...k.fixed.map((f) => `${f.kind}: ${f.from} → ${f.to}`));
       note = kkLeftCount(k.left) ? kkRetryNote(k.left) : null;
       nameErrors = kkNameErrors(ruAll, `${out.title_ko}\n${out.text_ko}\n${out.quote_ko}`, input.required);
     } else {
-      // #495: kk → ru. Годы оригинала цифрами — те же в переводе
+      // #495: kk → ru. Годы оригинала цифрами — те же в переводе. Л2b-1: так же любая пара не ru → ko / kk
       const have = fourDigitYears(`${out.title_ko}\n${out.text_ko}`);
       const lost = [...fourDigitYears(ruAll)].filter((y) => !have.has(y));
+      if (!legacy) {
+        // эпиграф — фраза текста дословно (как у корейского #567); не нашёлся — без эпиграфа на этом языке
+        const q = fixQuote(out.text_ko, out.quote_ko);
+        if (q !== out.quote_ko) {
+          fixed.push(q ? `эпиграф → фраза текста «${q.slice(0, 40)}»` : "эпиграф не нашёлся в тексте — без эпиграфа");
+          out = { ...out, quote_ko: q };
+        }
+      }
       if (lost.length) {
-        flags.push({ rule: "year", severity: "major", detail: `в русском переводе нет годов оригинала: ${lost.slice(0, 6).join(", ")}` });
+        flags.push({ rule: "year", severity: "major", detail: `${input.lang === "ru" ? "в русском переводе" : `в переводе (${input.lang})`} нет годов оригинала: ${lost.slice(0, 6).join(", ")}` });
         note = `В прошлой попытке перевода пропали годы оригинала: ${lost.slice(0, 6).join(", ")}. Переведи заново целиком, каждый год — теми же цифрами.`;
       }
     }
@@ -341,15 +353,15 @@ async function translateChapterOnce(ai: Ai, input: TranslateChapterInput, opts?:
         .filter(Boolean)
         .join(" ")
         .slice(0, 600);
-    // те же правила без ИИ, что у истории: kr-check / kk-check на главу (без строк подзаголовков)
-    if (input.lang === "ko") {
+    // те же правила без ИИ, что у истории: kr-check / kk-check на главу (без строк подзаголовков) — у ru → ko / kk
+    if (input.lang === "ko" && from === "ru") {
       const seen = new Set(flags.map((f) => f.detail));
       for (const f of checkItem({ id: input.block, kind: "chapter", label: input.block, block: input.block, text_ru: ru.text.replace(/^## .*$/gm, ""), text_ko: split.text, quote_ko: out.quote_ko }, koryoGlossary())) {
         // год уже проверен защитой #468 (там же исправление); остальное — как у истории
         if (f.rule === "year" && flags.some((x) => x.rule === "guard:year")) continue;
         if (!seen.has(f.issue)) flags.push({ rule: f.rule, severity: f.severity, detail: `${f.issue}${f.ko ? ` («${f.ko.slice(0, 40)}»)` : ""}` });
       }
-    } else if (input.lang === "kk") {
+    } else if (input.lang === "kk" && from === "ru") {
       // решение 02.12 (#567): год в переводе — в той же форме, что в оригинале (цифры — где цифры, слова — где слова)
       for (const f of checkKk({ id: input.block, label: input.block, text_ru: ru.text.replace(/^## .*$/gm, ""), text_kk: split.text, title_kk: out.title_ko, quote_kk: out.quote_ko }, undefined, { yearsAsSaid: true }))
         flags.push({ rule: f.rule, severity: f.severity, detail: `${f.issue}${f.kk ? ` («${f.kk.slice(0, 40)}»)` : ""}` });
@@ -452,7 +464,7 @@ async function translateChapterOnce(ai: Ai, input: TranslateChapterInput, opts?:
   let best = finish(await ai.run("translate", translateInput(from, input.lang, first), opts));
   const tried = [best];
   let attempts = 1;
-  if (best.note && (majors(best) > 0 || best.nameErrors.length > 0 || input.lang === "kk")) {
+  if (best.note && (majors(best) > 0 || best.nameErrors.length > 0 || (input.lang === "kk" && from === "ru"))) {
     // один повтор с замечанием (свой ключ кэша); повтор хуже первой попытки не берём
     try {
       const again = finish(await ai.run("translate", translateInput(from, input.lang, { ...base, retry_note: best.note.slice(0, 600) }), opts));

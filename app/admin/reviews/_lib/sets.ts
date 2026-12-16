@@ -45,7 +45,8 @@ function demoItems(pair: ReviewPair): ItemSeed[] {
 
 function bankItems(pair: ReviewPair): ItemSeed[] {
   const { from, to } = pairLangs(pair);
-  if (from !== "ru") return [];
+  // Л2b-1: en / uk среди языков книги — у банка вопросов их текстов нет (набор «банк» — только ko и kk)
+  if (from !== "ru" || (to !== "ko" && to !== "kk")) return [];
   // ko — банк корё-сарам (general + koryo, как у семей сегодня); kk — общий костяк (+ слой kz, когда появится)
   const layers = to === "ko" ? [CULTURE_PACKS.koryo] : [CULTURE_PACKS.kz];
   const qs = applyPacks(

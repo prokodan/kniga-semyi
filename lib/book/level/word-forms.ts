@@ -4,7 +4,7 @@
 import type { BookLang } from "@/lib/types";
 
 /** Заголовок вставки на языках книги (ko / kk — на вычитку носителю, как остальные подписи книги). */
-export const WORDS_TITLE: Readonly<Record<BookLang, string>> = { ru: "Слова нашей семьи", ko: "우리 가족의 말", kk: "Біздің отбасының сөздері" };
+export const WORDS_TITLE: Readonly<Record<BookLang, string>> = { ru: "Слова нашей семьи", ko: "우리 가족의 말", kk: "Біздің отбасының сөздері", en: "Our family words", uk: "Слова нашої родини" };
 
 // ---------------- сравнение форм ----------------
 

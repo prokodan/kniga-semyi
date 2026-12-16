@@ -38,7 +38,8 @@ import { judgePairwise, pairwiseLine, pairwiseShowsChapter } from "@/lib/otk/pai
 import type { PairwiseResult } from "@/lib/otk/result";
 import { requiredSpellingsKk, namesForTranslateKk } from "@/lib/pipeline/kk";
 import { namesForTranslate } from "@/lib/pipeline/entities";
-import { extraBookLangs } from "@/lib/pipeline/langs";
+import { ALL_BOOK_LANGS, effectiveBookLangs, extraBookLangs } from "@/lib/pipeline/langs";
+import { platformStore } from "@/lib/db/staff";
 import { requiredSpellings } from "@/lib/pipeline/names";
 import { audioPartsOf } from "@/lib/pipeline/parts";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type BookChapter, type BookLang, type FamilyEntity, type LifeBlock, type Story } from "@/lib/types";
@@ -47,7 +48,9 @@ import { backNote, backTranslateChapter, backWeight, readBack, storedBack, type 
 import { TRANSLATION_POLICY } from "./translate-policy";
 import { JudgeUnratedError, assembleOnce, readerText, type OriginSource } from "./chapter";
 import type { ChapterChecks, CheckIssue, Composed } from "./checks";
-import { chapterOrigin, originalText, type ChapterOrigin } from "./origin";
+import { chapterOrigin, detectOrigin, originalText, type ChapterOrigin } from "./origin";
+import { effectiveOrigin, readStages, stageOf } from "./native-stage";
+import { manualKey, originWithManual, readManual, type ManualEdit } from "./manual";
 import { BUCKETS } from "@/lib/db";
 import { bookRepoFor, type BookRepo } from "@/lib/db/book";
 import { getBytes, getObjectStore } from "@/lib/db/storage";
@@ -128,6 +131,9 @@ export function unratedLabel(row: Pick<BookChapter, "status" | "scores">, now = 
 export function chapterLangs(fam: { id: string; source: FamilySource; labs?: string[] | null; book_langs?: readonly string[] | null }): BookLang[] {
   const base = bookLangs(fam);
   const ctx = { familyId: fam.id, labs: fam.labs ?? [], source: fam.source };
+  // Л2b-1 (флаг book_any_lang): языки книги — любые разрешённые 1–2 + докупленные (third_lang для них не нужен: докупка и
+  // есть право на язык); язык, которого семье сейчас нельзя, — книга как сейчас (effectiveBookLangs)
+  if (flagFor("book_any_lang", ctx)) return effectiveBookLangs(fam, { kk: flagFor("lang_kk", ctx), any: true });
   if (!flag("third_lang", ctx) || !flagFor("lang_kk", ctx) || !flagFor("lang_change", ctx)) return base;
   return [...base, ...extraBookLangs(fam, base)];
 }
@@ -156,6 +162,8 @@ interface Loaded {
   src: OriginSource;
   /** #495: язык оригинала главы — язык её «главной» строки book_chapters (сборка); ru — как всегда */
   origin: ChapterOrigin;
+  /** Л2b-1: флаг book_any_lang у семьи — каждый язык книги переводится с оригинала напрямую */
+  anyLang?: boolean;
   langs: BookLang[];
   entities: FamilyEntity[];
   /** В разделе есть история, которая ещё в конвейере */
@@ -204,13 +212,26 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
   const textsAll = readyAll.map((raw) => withStoryTexts(raw, texts)).filter((s) => s.text_ru?.trim());
   const withTexts = textsAll.filter((s) => s.block === key.block);
   const answersOf = (s: Story) => [s.transcript ?? "", ...(s.followups ?? []).map((f) => f.answer)].map((a) => (a ?? "").trim()).filter(Boolean);
-  // #495: рассказ раздела в основном казахский — глава собирается из оригинала (слов рассказчика), а не из русской версии
-  const origin = chapterOrigin(withTexts.map((s) => ({ answers: answersOf(s) })));
+  // #495: рассказ раздела в основном казахский — глава собирается из оригинала (слов рассказчика), а не из русской версии.
+  // Л2b-1 (флаг book_any_lang): язык рассказа — любой (spoken_langs + доля слов, detectOrigin); собирать ли на нём главу
+  // живой семье — лестница lang_stages (native-stage.ts): ниже on (pilot — без book_native_lang у семьи) — через русский
+  const fctx = { familyId: fam.id, labs: fam.labs ?? [], source: fam.source };
+  const anyLang = flagFor("book_any_lang", fctx);
+  const stages = anyLang ? await readStages(platformStore()) : {};
+  const nativeCtx = { any: anyLang, pilot: anyLang && flagFor("book_native_lang", fctx), mode: "live" as const };
+  const spoken = (st as { spoken_langs?: readonly string[] | null }).spoken_langs ?? null;
+  const originOfStories = (xs: readonly Story[]): ChapterOrigin => {
+    const said = xs.map((x) => ({ answers: answersOf(x) }));
+    if (!anyLang) return chapterOrigin(said);
+    const detected = detectOrigin(said, { spokenLangs: spoken, known: ALL_BOOK_LANGS });
+    return effectiveOrigin(detected, stageOf(detected, stages), nativeCtx);
+  };
+  const origin = originOfStories(withTexts);
   const toSource = (s: Story, origin: ChapterOrigin): SourceStory => {
     const answers = answersOf(s);
     const own = originalText({ answers, textRu: s.text_ru!.trim() }, origin);
-    // заголовок и яркая фраза истории — русские (их писал редактор): в казахскую главу их не берём
-    const kkStory = origin === "kk" && own.lang === "kk" && own.text !== s.text_ru!.trim();
+    // заголовок и яркая фраза истории — русские (их писал редактор): в главу на языке рассказа их не берём
+    const kkStory = origin !== "ru" && own.lang === origin && own.text !== s.text_ru!.trim();
     // #552: вопрос — как он прозвучал в интервью (stories.question_text: с вплетённым именем, уточнение вместо вопроса
     // заново — #485); поля нет (старые строки, без флага интервью) — вопрос банка, вход сборки и ключ кэша прежние
     const bankQuestion = s.question_id ? (bank.get(s.question_id) ?? "") : "";
@@ -236,7 +257,7 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
   };
   const byBlock = new Map<string, Story[]>();
   for (const s of textsAll) byBlock.set(s.block!, [...(byBlock.get(s.block!) ?? []), s]);
-  const origins = new Map([...byBlock].map(([b, xs]) => [b, b === key.block ? origin : chapterOrigin(xs.map((x) => ({ answers: answersOf(x) })))]));
+  const origins = new Map([...byBlock].map(([b, xs]) => [b, b === key.block ? origin : originOfStories(xs)]));
   const originOf = (b: LifeBlock) => origins.get(b) ?? "ru";
   // разметка рассказа и его уточнений: ответ на экскурсию — уточнение к той же истории со своей разметкой (#677 B.2)
   const touchedOf = (id: string) => {
@@ -253,8 +274,9 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
   const self = teller.entity_id ? entities.find((e) => e.id === teller.entity_id) : undefined;
   const gender = narratorGender({ storyteller: teller.gender ?? null, entity: self?.gender ?? null, answers: stories.map((s) => s.text), name: teller.name });
   return {
-    src: { block: key.block, storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin === "kk" ? { lang: "kk" as const } : {}), ...(q1 ? { q1 } : {}) },
+    src: { block: key.block, storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin !== "ru" ? { lang: origin } : {}), ...(q1 ? { q1 } : {}) },
     origin,
+    ...(anyLang ? { anyLang: true } : {}),
     langs: chapterLangs(fam),
     entities,
     active: all.some((s) => ACTIVE.includes(s.status)),
@@ -277,6 +299,33 @@ async function skippedOf(repo: BookRepo, storytellerId: string): Promise<string[
 const rowsOf = (repo: BookRepo, key: ChapterKey) => repo.blockChapters(key);
 
 const upsert = (repo: BookRepo, key: ChapterKey, lang: BookLang, patch: Partial<BookChapter>) => repo.upsertChapter(key, lang, patch);
+
+/**
+ * На какие языки переводится глава. #495: рассказ по-казахски — только русская глава (kk → ru), рассказ по-русски — все
+ * языки книги. Л2b-1 (book_any_lang): каждый язык книги, кроме языка оригинала, — один перевод с оригинала; русский —
+ * только если он среди языков книги (моно kk — русского нет нигде).
+ */
+export function translationTargetsOf(loaded: Pick<Loaded, "origin" | "langs" | "anyLang">): BookLang[] {
+  if (loaded.anyLang) return loaded.langs.filter((l) => l !== loaded.origin);
+  return loaded.origin === "ru" ? loaded.langs.filter((l) => l !== "ru") : ["ru"];
+}
+
+/** Л2b-1: оригинал главы с ручными правками семьи — его и переводим (абзацев столько же; иначе — как у сборщика). */
+function withOriginEdits<C extends Pick<Composed, "paragraphs">>(chapter: C, main: Pick<BookChapter, "text">, edits: readonly ManualEdit[]): C {
+  if (!edits.length) return chapter;
+  const paras = originWithManual(main, edits);
+  if (paras.length !== chapter.paragraphs.length) return chapter;
+  return { ...chapter, paragraphs: chapter.paragraphs.map((p, i) => ({ ...p, text: paras[i]!, ladder: paras[i]!.includes("\n") })) };
+}
+
+/** #494: обратный перевод главы другой моделью — только ru → ko и ru → kk (промпты eval/back_translate*.md). */
+export function backWanted(from: BookLang, to: BookLang): boolean {
+  return from === "ru" && (to === "ko" || to === "kk");
+}
+
+/** Словарь семьи для перевода с русского: ko — name_ko, kk — name_kk; у остальных языков своих написаний нет. */
+const namesFor = (lang: BookLang, entities: FamilyEntity[]) => (lang === "ko" ? namesForTranslate(entities) : lang === "kk" ? namesForTranslateKk(entities) : []);
+const requiredFor = (lang: BookLang, entities: FamilyEntity[]) => (lang === "ko" ? requiredSpellings(entities) : lang === "kk" ? requiredSpellingsKk(entities) : []);
 
 const issuesOf = (checks: ChapterChecks): CheckIssue[] => checks.issues.slice(0, 40);
 
@@ -514,11 +563,17 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       if (waiting) return await backUnit(repo, baseAi, key, ru, waiting, hash, opts);
       // #495: рассказ по-казахски — русская глава переводом казахской (kk → ru); на остальных языках книги остаются
       // переводы историй. Рассказ по-русски — перевод на каждый язык книги, как было.
-      const targets: BookLang[] = base === "ru" ? loaded.langs.filter((l) => l !== "ru") : ["ru"];
+      // Л2b-1 (book_any_lang): каждый язык книги, кроме оригинала, — один перевод с оригинала (kk → en, uk → ko…)
+      const targets: BookLang[] = translationTargetsOf(loaded);
+      // Л2b-1: ручные правки оригинала — переводятся вместе с главой; правка изменилась (manualKey) — переводы заново
+      // (ручные абзацы самих переводов не трогаем: их накладывает показ, manual.ts)
+      const originEdits = loaded.anyLang ? readManual((await repo.chapterManual(key))[base]) : [];
+      const mk = manualKey(originEdits);
       const todo = targets.filter((l) => {
         const row = rows.find((r) => r.lang === l);
+        const manualChanged = loaded.anyLang && row && ((row.scores ?? {}) as { manualKey?: unknown }).manualKey !== (mk || undefined);
         // #567: повтор по замечанию обратного перевода считает свои раунды (TRANSLATION_POLICY.paragraphAttempts), не attempts
-        return !row || row.source_hash !== hash || (row.status === "translating" && (row.attempts < MAX_TRANSLATE_ATTEMPTS || Boolean(backRetryOf(row))));
+        return !row || row.source_hash !== hash || manualChanged || (row.status === "translating" && (row.attempts < MAX_TRANSLATE_ATTEMPTS || Boolean(backRetryOf(row))));
       });
       const lang = todo[0];
       // 5–6. уровень книги (волна 3a, §3.7): связка с предыдущей главой, её перевод, связка следующей главы; 8 — «Наказ» (#548)
@@ -537,18 +592,18 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       // не знает: раунд получал из кэша ответ прошлого раунда и шёл вхолостую. Такой раунд зовём мимо кэша (again.repeat).
       const again = prev ? backRetryOf(prev) : null;
       await upsert(repo, key, lang, { source_hash: hash, status: "translating", attempts: (prev?.attempts ?? 0) + 1, story_order: ru.story_order, ...(again ? { scores: prev!.scores } : {}) });
-      const fromKk = base === "kk";
+      const fromKk = base !== "ru";
       const avoid = again && TRANSLATION_POLICY.escalateModel ? again.avoid : [];
       const retryOpts = { ...opts, ...(avoid.length ? { avoidModels: avoid } : {}), ...(again?.repeat ? { noCache: true } : {}) };
       const t = await translateChapter(
         rec.ai,
         {
           lang,
-          ...(fromKk ? { from: "kk" as const } : {}),
+          ...(fromKk ? { from: base } : {}),
           block: key.block,
-          chapter: composedFromRow(ru),
-          names: fromKk ? [] : lang === "ko" ? namesForTranslate(loaded.entities) : namesForTranslateKk(loaded.entities),
-          required: fromKk ? [] : lang === "ko" ? requiredSpellings(loaded.entities) : requiredSpellingsKk(loaded.entities),
+          chapter: withOriginEdits(composedFromRow(ru), ru, originEdits),
+          names: fromKk ? [] : namesFor(lang, loaded.entities),
+          required: fromKk ? [] : requiredFor(lang, loaded.entities),
           ...(again
             ? {
                 hint: again.note,
@@ -567,7 +622,8 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       }
       // #494: перевод на корейский / казахский прошёл правила — дальше обратный перевод (статус checking, глава ещё не
       // показывается); русский перевод казахской главы обратным переводом не проверяем — сразу ready
-      const status = !t.ok ? "failed" : lang === "ru" ? "ready" : "checking";
+      // Л2b-1: обратный перевод есть только у ru → ko / kk; остальные пары (kk → ru, kk → en, ru → uk…) — сразу ready
+      const status = !t.ok ? "failed" : backWanted(base, lang) ? "checking" : "ready";
       await upsert(repo, key, lang, {
         source_hash: hash,
         title: t.title || null,
@@ -584,7 +640,8 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
         scores: {
           attempts: t.attempts,
           models: { translate: rec.models.translate },
-          ...(fromKk ? { from: "kk" } : {}),
+          ...(fromKk ? { from: base } : {}),
+          ...(mk ? { manualKey: mk } : {}),
           ...(again ? { backRounds: again.rounds + 1, backBest: again.best, backNoteUsed: again.note, translateAvoid: [...new Set([...avoid, plainModel(rec.models.translate)].filter(realModel))] } : {}),
           ...(t.retranslated ? { retranslated: t.retranslated } : {}),
         },
@@ -808,7 +865,7 @@ async function behestUnit(repo: BookRepo, ai: Ai, key: ChapterKey, loaded: Loade
   if (key.block !== "legacy") return null;
   try {
     const origin = loaded.origin;
-    const targets: BookLang[] = origin === "ru" ? loaded.langs.filter((l) => l !== "ru") : ["ru"];
+    const targets: BookLang[] = translationTargetsOf(loaded);
     if (!targets.length) return null;
     // порядок — как в книге: порядок главы, потом остальные истории раздела по времени записи
     const order = main.story_order ?? [];
@@ -825,15 +882,15 @@ async function behestUnit(repo: BookRepo, ai: Ai, key: ChapterKey, loaded: Loade
     }
     const lang = targets.find((l) => !current.langs.includes(l));
     if (!lang) return null;
-    const fromKk = origin === "kk";
+    const fromKk = origin !== "ru";
     const t = await translateBehest(
       ai,
       {
         phrases: current.phrases.map((p) => p.text),
         from: origin,
         lang,
-        names: fromKk ? [] : lang === "ko" ? namesForTranslate(loaded.entities) : namesForTranslateKk(loaded.entities),
-        required: fromKk ? [] : lang === "ko" ? requiredSpellings(loaded.entities) : requiredSpellingsKk(loaded.entities),
+        names: fromKk ? [] : namesFor(lang, loaded.entities),
+        required: fromKk ? [] : requiredFor(lang, loaded.entities),
       },
       opts,
     );
@@ -1018,8 +1075,8 @@ async function linkUnit(
           lang,
           block: key.block,
           chapter: { paragraphs: [{ text: link, ladder: false, stories: [] }], captions: [], epigraph: "", subtitle: "" },
-          names: lang === "ko" ? namesForTranslate(loaded.entities) : namesForTranslateKk(loaded.entities),
-          required: lang === "ko" ? requiredSpellings(loaded.entities) : requiredSpellingsKk(loaded.entities),
+          names: namesFor(lang, loaded.entities),
+          required: requiredFor(lang, loaded.entities),
         },
         opts,
       );

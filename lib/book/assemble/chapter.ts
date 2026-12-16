@@ -68,7 +68,8 @@ export async function runAssemble(ai: Ai, input: AiInput<"assemble">, opts?: Run
 
 export async function assembleOnce(ai: Ai, src: OriginSource, retryNote?: string | null, opts?: RunOpts): Promise<Omit<Assembled, "attempts">> {
   const input = assembleInput(src, retryNote ?? undefined);
-  const out = await runAssemble(ai, src.lang === "kk" ? { ...input, lang: "kk" as const } : input, opts);
+  // Л2b-1: глава на любом языке рассказа — поле lang (kk — как было; en / uk / ko — дополнение prompts/assemble.<lang>.md, Л2b-2)
+  const out = await runAssemble(ai, src.lang && src.lang !== "ru" ? { ...input, lang: src.lang } : input, opts);
   const composed = compose(src, out);
   return { composed, checks: checkChapter(src, composed) };
 }

@@ -22,7 +22,8 @@ type Row = Pick<BookChapter, "status" | "lang" | "text" | "checks" | "source_has
  */
 export function isMainRow(row: Pick<Row, "lang" | "scores">): boolean {
   const s = (row.scores ?? {}) as { origin?: unknown; from?: unknown };
-  if (row.lang === "ru") return s.from !== "kk";
+  // Л2b-1: русская строка — перевод, если в scores.from язык оригинала (kk, en, uk…); иначе — главная, как всегда
+  if (row.lang === "ru") return typeof s.from !== "string" || s.from === "ru";
   return s.origin === row.lang;
 }
 
