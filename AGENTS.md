@@ -13,7 +13,7 @@
 3. Ветка `zN/кратко-о-задаче` (N — номер зоны), например `z2/router-pipeline`. У чата есть код `<волна><буква>` (1A, 1B, 2C-1, А1а…;
    параллельные треки — `P<n>`): его назначают «мозги» в промпте, он идёт **в начале заголовка PR в квадратных скобках** —
    «[2C-1] Старт и регион: удалить v1» (решение 07.12 в `docs/DECISIONS.md`); без имён семей в заголовке.
-4. Перед PR: `npm run check` (типы, линтер, тесты, миграции в PGlite).
+4. Перед PR в чате достаточно `npm run check:changed` (типы + vitest --changed + db:check, если менялись миграции); полный `npm run check` (линтер, все тесты, debt-check) идёт в CI до слияния.
 5. PR по шаблону: что сделано, как проверить, что осталось. `Closes #N`.
 6. В том же PR напиши **свою запись `docs/status/<код чата>.md`** (формат — `docs/status/README.md`). **`docs/STATUS.md` не правь:** его собирает
    `scripts/status-build.mjs` из записей (ночной workflow `status-build` или вручную; #1103, решение 11.12) — так параллельные PR больше не конфликтуют.
@@ -99,7 +99,7 @@ scripts/             служебные скрипты; debt-check + debt-baseli
 ## Команды
 ```
 npm run dev          # локально, http://localhost:3000 (без ключей — mock)
-npm run check        # typecheck + lint + test + db:check + debt-check (счётчики долга) — обязательно перед PR
+npm run check        # typecheck + lint + test + db:check + debt-check (счётчики долга) — полный прогон (CI; в чате — check:changed)
 npm run build        # сборка как на Vercel
 npm run db:check     # прогнать миграции в PGlite
 ```

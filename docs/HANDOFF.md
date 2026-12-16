@@ -159,6 +159,7 @@ result of running the command defined in the "Ignored Build Step" setting»**, �
   ```
   gh api repos/prokodan/kniga-semyi/actions/jobs/<id>/logs | grep -E "FAIL|Error:|✘|##\[error\]" | head -20
   ```
+- **`ci` — итог трёх задач (Л2f, #1300):** `ci-tests (1/2)` и `(2/2)` (`vitest --shard`), `ci-static` (типы, линтер, миграции в PGlite, debt-check), `ci-build` (сборка); цель — ≤ 4 мин. Обязательная проверка — `ci`: зелёная, когда зелёные все три, логов у него нет — смотреть job упавшей задачи (её `id` — в том же списке check-runs). Красный `ci` по-прежнему отменяет `e2e` / `e2e-prod`. В чате перед PR достаточно `npm run check:changed` (типы + `vitest --changed` + `db:check` при правке миграций); полный набор — в CI до слияния.
 - **e2e — три шарда (Д5a, #1241):** `e2e-shard (family)` — iPhone, затем админка и staff · `(android-saas)` — pixel и `saas.journey` ×2 ·
   `(kiosk)` — киоск на планшетах и телефонах, опись кнопок, контракт S3 на MinIO. Обязательная проверка — `e2e`: зелёная только
   когда зелёные все шарды (при отменённом или упавшем шарде она красная). Упало — логи job нужного шарда; артефакты —

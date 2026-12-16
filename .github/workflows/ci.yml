@@ -22,6 +22,7 @@ name: ci
 #   потративший часть e2e, ничего не стоит. ⚠ ПРИ ПЕРЕХОДЕ РЕПОЗИТОРИЯ В ПРИВАТНЫЙ минуты станут платными: вернуть `needs: ci`
 #   в jobs e2e и e2e-prod (и условие `needs.ci.result == 'success'` в e2e) ИЛИ поднять свой раннер kniga-heavy (HEAVY_RUNNER,
 #   docs/RUNNER.md). Решение и условие возврата — docs/DECISIONS.md 11.12, docs/HANDOFF.md §3.
+# Л2f (#1300): job ci разбит на ci-tests (2 части vitest --shard) · ci-static · ci-build, `ci` — их итог (имя обязательной проверки не менялось).
 on:
   pull_request:
   push:
@@ -60,9 +61,45 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
 
-  ci:
-    name: ci
+  # Л2f (#1300): ci — три параллельные задачи (было одна ≈ 5,7 мин: тесты 191 с + сборка 50 с + типы и линтер ≈ 65 с) и итог `ci`.
+  # Ни одна проверка не убрана; к прежним добавлен debt-check (раньше его гонял только `npm run check` в чате).
+  #   ci-tests (1/2), (2/2) — vitest --shard · ci-static — типы, линтер, миграции (PGlite), debt-check · ci-build — next build.
+  # Обязательная проверка слияния — `ci` (ruleset main), он зелёный только когда зелёные все три; красный `ci` по-прежнему
+  # запускает cancel-on-red-ci и уведомления. Новый тяжёлый шаг — в подходящую задачу, а не в `ci`.
+  ci-tests:
+    name: ci-tests (${{ matrix.part }})
     # ночной прогон — только e2e
+    if: github.event_name != 'schedule'
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.LIGHT_RUNNER || 'ubuntu-latest') }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false # обе части дотягиваются: весь список упавших тестов виден за один прогон
+      matrix:
+        part: ["1/2", "2/2"]
+    env:
+      AI_MODE: mock
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/docs-only
+      - uses: actions/setup-node@v7
+        if: env.DOCS_ONLY != 'true' || matrix.part == '1/2'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: env.DOCS_ONLY != 'true' || matrix.part == '1/2'
+      - name: Тесты (часть ${{ matrix.part }})
+        if: env.DOCS_ONLY != 'true'
+        run: npx vitest run --shard=${{ matrix.part }}
+      # Только docs/** и *.md (и только в PR) → облегчённый ci: из docs/ читает только glossary.test.ts, остальные два — чистые функции про пути docs/.
+      # Появился тест, читающий docs/ или корневой *.md, — добавьте его в этот список (на push в main идёт полный набор).
+      - name: Тесты, читающие docs/ (облегчённый ci)
+        if: env.DOCS_ONLY == 'true' && matrix.part == '1/2'
+        run: npx vitest run content/packs/koryo/glossary.test.ts lib/flags/line.test.ts scripts/vercel-ignore.test.ts
+
+  ci-static:
+    name: ci-static
     if: github.event_name != 'schedule'
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.LIGHT_RUNNER || 'ubuntu-latest') }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
     timeout-minutes: 15
@@ -77,31 +114,66 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Только docs/** и *.md (и только в PR) → облегчённый ci: линтер + тесты, читающие docs/; остальное пропущено.
       - name: Типы
         if: env.DOCS_ONLY != 'true'
         run: npm run typecheck
       - name: Линтер
         run: npm run lint
-      - name: Тесты
-        if: env.DOCS_ONLY != 'true'
-        run: npm run test
-      # Полный набор — ≈ 1,5–2 мин; из него docs/ читает только glossary.test.ts, остальные два — чистые функции про пути docs/.
-      # Появился тест, читающий docs/ или корневой *.md, — добавьте его в этот список (на push в main идёт полный npm run test).
-      - name: Тесты, читающие docs/ (облегчённый ci)
-        if: env.DOCS_ONLY == 'true'
-        run: npx vitest run content/packs/koryo/glossary.test.ts lib/flags/line.test.ts scripts/vercel-ignore.test.ts
       - name: Миграции (PGlite)
         if: env.DOCS_ONLY != 'true'
         run: npm run db:check
+      - name: Долг переносимости (debt-check)
+        if: env.DOCS_ONLY != 'true'
+        run: node scripts/debt-check.mjs
+
+  ci-build:
+    name: ci-build
+    if: github.event_name != 'schedule'
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.LIGHT_RUNNER || 'ubuntu-latest') }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
+    timeout-minutes: 15
+    env:
+      AI_MODE: mock
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/docs-only
+      - uses: actions/setup-node@v7
+        if: env.DOCS_ONLY != 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: env.DOCS_ONLY != 'true'
       - name: Сборка
         if: env.DOCS_ONLY != 'true'
         run: npm run build
 
+  # Итог трёх задач — обязательная проверка `ci`. always(): иначе упавшая или отменённая задача оставила бы его Skipped,
+  # а пропущенную проверку GitHub засчитывает как пройденную. Отменённая / пропущенная задача = не зелёный.
+  ci:
+    name: ci
+    needs: [ci-tests, ci-static, ci-build]
+    if: ${{ always() && github.event_name != 'schedule' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.LIGHT_RUNNER || 'ubuntu-latest') }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
+    timeout-minutes: 5
+    steps:
+      - name: Итог проверок
+        env:
+          TESTS: ${{ needs.ci-tests.result }}
+          STATIC: ${{ needs.ci-static.result }}
+          BUILD: ${{ needs.ci-build.result }}
+        run: |
+          echo "ci-tests: $TESTS · ci-static: $STATIC · ci-build: $BUILD"
+          for r in "$TESTS" "$STATIC" "$BUILD"; do
+            [ "$r" = "success" ] || { echo "::error::ci не зелёный — см. jobs ci-tests, ci-static, ci-build"; exit 1; }
+          done
+      # Для локального action telegram нужен checkout (как в job e2e)
+      - uses: actions/checkout@v7
+        if: failure() && contains(needs.*.result, 'failure')
       # Сначала событие в бота (I16): он учитывает настройки уведомлений. Не ответил 200 — шлём напрямую, как раньше.
       - name: Бот — CI упал
         id: bot
-        if: failure() && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+        if: failure() && contains(needs.*.result, 'failure') && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
         env:
           NOTIFY_URL: ${{ secrets.PROD_URL }}
           NOTIFY_SECRET: ${{ secrets.BOT_NOTIFY_SECRET }}
@@ -121,14 +193,14 @@ jobs:
           echo "sent=$sent" >> "$GITHUB_OUTPUT"
 
       - name: Telegram — CI упал на main
-        if: failure() && github.event_name == 'push' && steps.bot.outputs.sent != 'true'
+        if: failure() && contains(needs.*.result, 'failure') && github.event_name == 'push' && steps.bot.outputs.sent != 'true'
         uses: ./.github/actions/telegram
         with:
           token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
           text: "🔴 CI упал на main: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
       - name: Telegram — CI упал в PR
-        if: failure() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.bot.outputs.sent != 'true'
+        if: failure() && contains(needs.*.result, 'failure') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.bot.outputs.sent != 'true'
         uses: ./.github/actions/telegram
         with:
           token: ${{ secrets.TELEGRAM_BOT_TOKEN }}

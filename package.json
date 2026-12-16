@@ -20,6 +20,7 @@
     "i18n:coverage": "node scripts/i18n-coverage.mjs",
     "flags:gen": "node scripts/flags-gen.mjs",
     "check": "npm run typecheck && npm run lint && npm run test && npm run db:check && node scripts/debt-check.mjs",
+    "check:changed": "node scripts/check-changed.mjs",
     "issues:create": "bash scripts/create-issues.sh",
     "db:check": "node scripts/check-migrations.mjs",
     "db:types": "tsx scripts/db-types.ts",

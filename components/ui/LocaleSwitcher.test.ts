@@ -53,7 +53,7 @@ describe("LocaleSwitcher: лист «Язык сайта» (lang_live)", () => {
 
   it("подписи и язык кнопки — на языке интерфейса; язык не из списка показывается как русский", () => {
     expect(render("en", READY_LOCALES, true)).toContain("Site language: English");
-    expect(render("kk", ["ru", "en"], true)).toContain("Язык сайта: Русский");
+    expect(render("kk", ["ru", "en"], true)).toContain("Сайт тілі: Русский"); // Л2f: kk переведён (#1298); языка нет в списке — название «Русский»
   });
 
   it("флаг выключен — выпадающий список, как раньше", () => {
