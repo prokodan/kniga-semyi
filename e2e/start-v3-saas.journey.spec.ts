@@ -68,10 +68,19 @@ test("Л1c: общая ссылка — карточка, листы, контр
   await page.getByTestId("start-row-book-change").click();
   const book = page.getByTestId("sheet-book");
   await expect(book).toHaveAttribute("data-open", "true");
-  await expect(page.getByTestId("sheet-roots-ru,kk")).toHaveText("Корни · Тамырлар");
-  await expect(page.getByTestId("sheet-roots-ru,ko")).toHaveText("Корни · 뿌리");
-  await expect(page.getByTestId("sheet-book-later")).toHaveText(/Ещё язык можно добавить позже — 4\s900\s₸/);
-  await book.getByRole("radio", { name: /^Русский и казахский/ }).check();
+  // Л2c (флаг book_any_lang — в e2e включён): лист «Книга для внуков» — касания 1 / 2 вместо трёх вариантов
+  // (свой сценарий — e2e/book-any-lang.family.spec.ts); без флага — прежние радио
+  if (await book.getByTestId("sheet-book-any").count()) {
+    await expect(book.getByTestId("book-lang-ru")).toHaveAttribute("data-order", "1");
+    await expect(page.getByTestId("sheet-book-later")).toHaveText(/Ещё язык позже — 4\s900\s₸/);
+    await book.getByTestId("book-lang-kk").click();
+    await expect(book.getByTestId("book-preview-title")).toHaveText("Корни | Тамырлар");
+  } else {
+    await expect(page.getByTestId("sheet-roots-ru,kk")).toHaveText("Корни · Тамырлар");
+    await expect(page.getByTestId("sheet-roots-ru,ko")).toHaveText("Корни · 뿌리");
+    await expect(page.getByTestId("sheet-book-later")).toHaveText(/Ещё язык можно добавить позже — 4\s900\s₸/);
+    await book.getByRole("radio", { name: /^Русский и казахский/ }).check();
+  }
   await shot(page, "390-sheet-book");
   await page.keyboard.press("Escape"); // Esc тоже закрывает
   await expect(book).toHaveAttribute("data-open", "false");

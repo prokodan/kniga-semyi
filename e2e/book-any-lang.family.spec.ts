@@ -16,14 +16,14 @@ const DIR = "e2e-screens/book-any";
 function keys() {
   const pixel = test.info().project.name === "pixel";
   const id = (n: number) => `00000000-0000-4000-8000-${(0x12c000 + (pixel ? 0x100 : 0) + n).toString(16).padStart(12, "0")}`;
-  return { FAMILY: id(1), TELLER: id(2), TOKEN: (pixel ? "12cb" : "12ca").repeat(16) };
+  return { FAMILY: id(1), TELLER: id(2), STORY: id(11), TOKEN: (pixel ? "12cb" : "12ca").repeat(16) };
 }
 
 const KK = ["Мен қырық сегізінші жылы Талдықорған түбіндегі ауылда тудым.", "Апам бәрінен бұрын тұратын.", "Көкем шопан болып істеді."].join("\n\n");
 const EN = ["I was born in forty-eight in a village near Taldykorgan.", "Mother got up before everyone.", "Father worked as a shepherd."].join("\n\n");
 
 async function seed() {
-  const { FAMILY, TELLER, TOKEN } = keys();
+  const { FAMILY, TELLER, STORY, TOKEN } = keys();
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   test.skip(!url || !key, "нужна локальная база e2e (supabase start)");
@@ -35,7 +35,12 @@ async function seed() {
   await must("удалить семью", db.from("families").delete().eq("id", FAMILY));
   await must("семья", db.from("families").insert({ id: FAMILY, name: `Книга kk en E2E · ${test.info().project.name}`, access_token: TOKEN, book_langs: ["kk", "en"], culture_packs: ["general", "kz"] }));
   await must("рассказчица", db.from("storytellers").insert({ id: TELLER, family_id: FAMILY, name: "Сәуле Ахметқызы", gender: "f", consent_at: "2026-12-16T10:00:00+05:00" }));
-  const chapter = { family_id: FAMILY, storyteller_id: TELLER, source_hash: "e2e-l2c", checks: [], gaps: [], attempts: 1, error: null, block: "roots", status: "ready", story_order: [], captions: [] };
+  // книга показывается, когда у рассказчицы есть свой рассказ (страница семьи читает главы только тогда)
+  await must(
+    "рассказ",
+    db.from("stories").insert({ id: STORY, family_id: FAMILY, storyteller_id: TELLER, block: "roots", question_id: "roots-01", transcript: "Ауылда тудым.", text_ru: "Я родилась в ауле под Талдықорғаном.", title: "Ауыл", status: "ready", duration_sec: 60 }),
+  );
+  const chapter = { family_id: FAMILY, storyteller_id: TELLER, source_hash: "e2e-l2c", checks: [], gaps: [], attempts: 1, error: null, block: "roots", status: "ready", story_order: [STORY], captions: [] };
   await must(
     "главы",
     db.from("book_chapters").insert([

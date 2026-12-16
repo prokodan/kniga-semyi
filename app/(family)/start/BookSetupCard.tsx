@@ -80,7 +80,8 @@ export function BookSetupCard(p: BookSetupProps) {
   const parts = startSummaryParts(p.spoken, p.book);
   const spokenText = phrase(locale, parts.spoken);
   // Л2c: книга на любом языке — языки на них самих: «Қазақша | English»
-  const bookText = p.anyLangs ? p.book.split(",").map((l) => langOwnName(l as BookLang)).join(" | ") : phrase(locale, parts.book);
+  // прежние варианты (ru,ko / ru,kk / ru) — прежней фразой («русский и казахский»)
+  const bookText = p.anyLangs && parts.book === p.book ? p.book.split(",").map((l) => langOwnName(l as BookLang)).join(" | ") : phrase(locale, parts.book);
   const packsText = p.packs.length ? phrase(locale, traditionsShort(p.packs)) : t("start.v3.packs.none");
   const sample = sampleFor(p.spoken);
 
