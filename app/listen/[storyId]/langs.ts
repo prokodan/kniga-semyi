@@ -7,7 +7,8 @@ import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
 import { type FamilySource, type SourceCtx } from "@/lib/source-rules";
 import { familyBookLangsById } from "@/lib/pipeline/book-langs";
-import { shownBookLangs } from "@/lib/pipeline/langs";
+import { effectiveBookLangs, shownBookLangs } from "@/lib/pipeline/langs";
+import { anyView, bookDisplay } from "@/lib/book/display";
 import type { BookLang } from "@/lib/types";
 
 export async function listenLangs(familyId: string): Promise<BookLang[]> {
@@ -28,5 +29,23 @@ async function familyCtx(familyId: string): Promise<SourceCtx> {
     return { familyId, labs: f?.labs ?? null, source: f?.source ?? "family" };
   } catch {
     return { familyId, labs: null, source: "family" }; // без labs — только окружение
+  }
+}
+
+/**
+ * Л2c (#1336, флаг book_any_lang): языки книги на любом языке — от реестра, основной первым. null — флаг выключен или пара
+ * прежняя (ru,ko / ru,kk / ru): страница голоса идёт прежним путём (listenLangs), байт в байт.
+ */
+export async function listenAnyLangs(familyId: string): Promise<BookLang[] | null> {
+  try {
+    const ctx = await familyCtx(familyId);
+    if (!flagFor("book_any_lang", ctx)) return null;
+    const repo = bookRepoOrNull();
+    const f = repo ? await repo.bookFamily(familyId) : ((getFamilyStore() as Partial<MemoryFamilyStore>).families?.get(familyId) ?? null);
+    if (!f) return null;
+    const langs = effectiveBookLangs(f, { kk: flagFor("lang_kk", ctx), any: true });
+    return anyView(bookDisplay(langs, true)) ? langs : null;
+  } catch {
+    return null;
   }
 }

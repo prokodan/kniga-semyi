@@ -157,6 +157,65 @@ export function readyChapters(rows: readonly ChapterRow[], storytellerId: string
   return out;
 }
 
+/** Л2c: готовая глава книги на любом языке — текст основного языка книги есть всегда, остальные — готовые переводы. */
+export interface AnyReadyChapter {
+  block: LifeBlock;
+  storytellerId: string;
+  storyOrder: string[];
+  /** Основной язык книги (book_langs[0]) — его текст есть всегда */
+  main: BookLang;
+  texts: Partial<Record<BookLang, ChapterText>>;
+  /** Строки главы по языку (для ручных правок показа) */
+  rows: Partial<Record<BookLang, ChapterRow>>;
+}
+
+/**
+ * Л2c (флаг book_any_lang, контракт Л2b-1): готовые главы для книги на любых языках. Главная строка — isMainRow (язык
+ * оригинала: русская сборка или сборка на языке рассказа); тексты — только языков книги `langs`: строка русского языка
+ * у книги без русского — служебная (сборка «через русский»), её не показываем. Раздел — главой, только когда готов текст
+ * основного языка книги (оригинал или перевод той же сборки), — как прежде «книга читается по-русски» для русского.
+ * Те же правила, что у readyChapters: связка — только у русских сборок, перевод — той же сборки и не задержанный.
+ * `edit` — наложить ручные правки семьи на строку (показ; Л2b-1 manual) до разбора на куски.
+ */
+export function readyChaptersAny(
+  rows: readonly ChapterRow[],
+  storytellerId: string | null | undefined,
+  langs: readonly BookLang[],
+  edit?: (row: ChapterRow, mains: readonly ChapterRow[]) => ChapterRow,
+): Map<LifeBlock, AnyReadyChapter> {
+  const out = new Map<LifeBlock, AnyReadyChapter>();
+  const main = langs[0];
+  if (!storytellerId || !main) return out;
+  const mine = rows.filter((r) => r.storyteller_id === storytellerId);
+  const mains = mine.filter((r) => isMainRow(r));
+  for (const origin of mains) {
+    if (!isShownChapter(origin)) continue;
+    const prev = origin.lang === "ru" && linkable(origin.block) ? previousChapter(origin.block, mains, ORDER) : null;
+    const link = origin.link?.trim() && prev && isShownChapter(prev) && origin.link_hash === linkHash(prev.source_hash, origin.source_hash, prev.block) ? origin.link : null;
+    const texts: Partial<Record<BookLang, ChapterText>> = {};
+    const byLang: Partial<Record<BookLang, ChapterRow>> = {};
+    const shown = (r: ChapterRow) => (edit ? edit(r, mains) : r);
+    if (langs.includes(origin.lang)) {
+      const t = textOf(shown(origin), link);
+      if (!t) continue;
+      texts[origin.lang] = t;
+      byLang[origin.lang] = origin;
+    }
+    for (const tr of mine) {
+      if (tr === origin || isMainRow(tr) || !langs.includes(tr.lang) || tr.status !== "ready" || tr.block !== origin.block || tr.source_hash !== origin.source_hash) continue;
+      if (translationHeld(tr)) continue;
+      const t = textOf(shown(tr), link && tr.link?.trim() && tr.link_hash === origin.link_hash ? tr.link : null);
+      if (t) {
+        texts[tr.lang] = t;
+        byLang[tr.lang] = tr;
+      }
+    }
+    if (!texts[main]) continue;
+    out.set(origin.block, { block: origin.block, storytellerId, storyOrder: [...(origin.story_order ?? [])], main, texts, rows: byLang });
+  }
+  return out;
+}
+
 /** Номер главы-раздела: по порядку карты жизни среди разделов, которые есть в книге («Глава 1. Корни»). */
 export function chapterNumber(block: LifeBlock, present: readonly (LifeBlock | null)[]): number {
   const order = BLOCKS.map((b) => b.id).filter((b) => present.includes(b));

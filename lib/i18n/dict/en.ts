@@ -12,5 +12,6 @@ import { v3 } from "./en/v3";
 import { homeV3 } from "./en/home-v3";
 import { langLive } from "./en/lang-live";
 import { bookStatus } from "./en/book-status";
+import { bookAny } from "./en/book-any";
 
-export const en: Record<Key, string> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus };
+export const en: Record<Key, string> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny };

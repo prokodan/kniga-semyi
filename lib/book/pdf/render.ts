@@ -6,7 +6,9 @@ import { BookDocument, type BookSize, type PageCollector, type PageMap } from ".
 import { BookDocumentV3 } from "./document-v3";
 import { missingKorean, primeBookFonts, registerBookFonts } from "./fonts";
 import { primeV3Fonts, registerV3Fonts } from "./fonts-v3";
-import { composeBook, piecesText, type BookInput, type BookModel } from "./model";
+import { composeBook, isBookChapter, piecesText, type BookInput, type BookModel } from "./model";
+import { composeAnyBook, type AnyBookModel } from "./any";
+import { BookDocumentAny } from "./document-any";
 
 export interface RenderedBook {
   pdf: Buffer;
@@ -38,6 +40,8 @@ export async function renderBook(input: BookInput, opts: { fontsDir?: string; /*
     registerV3Fonts(opts.fontsDir);
     await primeV3Fonts();
   }
+  // Л2c (флаг book_any_lang): книга на любом языке — свой документ; прежние пары сюда не попадают (input.any не задан)
+  if (input.any) return renderAnyBook({ ...input, any: input.any }, opts.size ?? "A5", started, opts.fontsDir);
   const book = composeBook(input);
   if (book.chapters.length === 0 && book.sections.length === 0) throw new Error("В книге пока нет готовых глав");
 
@@ -81,6 +85,35 @@ export async function renderBook(input: BookInput, opts: { fontsDir?: string; /*
     sections: new Set([...book.sections.map((x) => x.block as string), ...book.chapters.map((c) => c.block ?? `story:${c.id}`)]).size,
     stories: book.chapters.length + book.sections.reduce((n, x) => n + x.storyIds.length, 0),
     missingKorean: missingKorean(koText, opts.fontsDir),
+    ms: Date.now() - started,
+  };
+}
+
+/** Л2c: книга на любых 1–2 языках — два прохода, как у прежней (номера страниц в содержании). */
+async function renderAnyBook(input: BookInput & { any: NonNullable<BookInput["any"]> }, size: BookSize, started: number, fontsDir?: string): Promise<RenderedBook> {
+  const book: AnyBookModel = composeAnyBook(input);
+  if (book.chapters.length === 0) throw new Error("В книге пока нет готовых глав");
+  const pages: PageMap = {};
+  let total = 0;
+  const collect: PageCollector = {
+    mark: (id, n) => {
+      pages[id] = Math.min(pages[id] ?? n, n);
+    },
+    page: (n, t) => {
+      total = Math.max(total, t ?? n);
+    },
+  };
+  const el = (p: Parameters<typeof BookDocumentAny>[0]) => createElement(BookDocumentAny, p) as unknown as ReactElement<DocumentProps>;
+  await renderToBuffer(el({ book, collect, size }));
+  const pdf = await renderToBuffer(el({ book, pages, size }));
+  const text = book.chapters.flatMap((c) => c.bodies.map((b) => `${b.heading} ${b.title ?? ""} ${b.epigraph ?? ""} ${piecesText(b.pieces)}`)).join(" ");
+  return {
+    pdf,
+    pageCount: total || countPages(pdf),
+    chapters: book.chapters.length,
+    sections: book.chapters.length,
+    stories: input.stories.filter(isBookChapter).length,
+    missingKorean: missingKorean(`${text} ${book.storyteller.name_ko ?? ""}`, fontsDir),
     ms: Date.now() - started,
   };
 }

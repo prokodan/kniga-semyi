@@ -10,7 +10,10 @@ import { isEncryptedStore } from "@/lib/db/storage";
 import { objectStoreOrNull } from "@/lib/db/storage/server";
 import { photoSignedUrl } from "./chapter";
 import { chapterListenPath, chapterListenUrl, listenPath, listenUrl } from "./qr";
-import { readyChapters } from "./chapters";
+import { readyChapters, readyChaptersAny } from "./chapters";
+import { anyView, bookDisplay } from "./display";
+import { withManual } from "./manual-show";
+import type { AnyBookInput } from "./pdf/any";
 import { loadChapterRows } from "./chapters-db";
 import { familySpeller, spellChapterRow, spellStory, spellStoryText } from "@/lib/spelling";
 import { bookLevel, chaptersSignature, chaptersUpdated, type BookLevel } from "./level";
@@ -427,6 +430,37 @@ function bookTitle(familyName: string): string {
 
 type Spell = Awaited<ReturnType<typeof familySpeller>>;
 
+/**
+ * Л2c (#1336, флаг book_any_lang): вход PDF книги на любом языке — языки показа (основной первым) и готовые главы на них
+ * (readyChaptersAny, с ручными правками семьи). Флаг выключен или пара прежняя (ru,ko / ru,kk / ru) — пусто: PDF как раньше.
+ */
+async function anyBookInput(src: BookSource, storytellerId: string, origin: string, spell: Spell): Promise<{ any: AnyBookInput } | Record<string, never>> {
+  const ctx = { familyId: src.family.id, labs: src.family.labs, source: src.family.source };
+  if (!flagFor("book_any_lang", ctx)) return {};
+  const display = bookDisplay(effectiveBookLangs(src.family, { kk: flagFor("lang_kk", ctx), any: true }), true);
+  if (!anyView(display)) return {};
+  const raw = await loadChapterRows(src.family.id);
+  // чат U: правки имён семьи — в тексты глав, как у прежней книги
+  const rows = spell.active ? raw.map((r) => spellChapterRow(r, spell)) : raw;
+  const repo = bookRepoOrNull();
+  const blocks = [...new Set(rows.filter((r) => r.storyteller_id === storytellerId).map((r) => r.block))];
+  const manual = new Map<string, Partial<Record<string, unknown>>>();
+  if (repo)
+    await Promise.all(
+      blocks.map(async (block) => {
+        const m = await repo.chapterManual({ familyId: src.family.id, storytellerId, block }).catch(() => ({}));
+        manual.set(block, m);
+      }),
+    );
+  const ready = readyChaptersAny(rows, storytellerId, display.langs, (row, mains) => withManual(manual.get(row.block) ?? {}, row, mains));
+  return {
+    any: {
+      langs: display.langs,
+      sections: [...ready.values()].map((c) => ({ block: c.block, texts: c.texts, storyOrder: c.storyOrder, voiceUrl: chapterListenUrl(origin, storytellerId, c.block) })),
+    },
+  };
+}
+
 /** Правки имён семьи (чат U, флаг name_spelling) — в тексты PDF; без флага — как есть. */
 export async function spelled(raw: BookSource): Promise<{ src: BookSource; spell: Spell }> {
   const spell = await familySpeller({ familyId: raw.family.id, labs: raw.family.labs });
@@ -554,6 +588,8 @@ export async function composeInput(
       ...(flagFor("accounts_v1", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? { pullQuotes: true } : {}),
       // Д4b (флаг design_v3): PDF в стиле v3; выключен — поля нет, книга и хэш состава как раньше
       ...(flagFor("design_v3", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? { design: "v3" as const } : {}),
+      // Л2c (флаг book_any_lang): книга на любых 1–2 языках, которую прежняя модель не умеет, — своим документом
+      ...(st ? await anyBookInput(src, st.id, origin, spell) : {}),
     };
   return { input, assembled };
 }

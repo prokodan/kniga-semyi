@@ -2,15 +2,17 @@ import type { LifeBlock } from "@/lib/types";
 
 // Карта жизни: 8 блоков. Порядок = порядок в книге и в прогрессе «3 из 8».
 // Названия могут уточниться в V0 (Влад), ключи — контракт, их не меняем.
-export const BLOCKS: { id: LifeBlock; ru: string; ko: string }[] = [
-  { id: "roots", ru: "Корни", ko: "뿌리" },
-  { id: "childhood", ru: "Детство", ko: "어린 시절" },
-  { id: "youth", ru: "Юность и учёба", ko: "청춘과 배움" },
-  { id: "work", ru: "Работа и дело", ko: "일과 보람" },
-  { id: "love", ru: "Любовь и семья", ko: "사랑과 가족" },
-  { id: "hardship", ru: "Трудные времена", ko: "힘든 시절" },
-  { id: "traditions", ru: "Традиции и кухня", ko: "전통과 음식" },
-  { id: "legacy", ru: "Слова внукам", ko: "손주에게 남기는 말" },
+// Л2c (#1336, флаг book_any_lang): названия глав на kk / en / uk — книга на любом языке называет главы на своём языке
+// (lib/book/display.ts → blockTitle). Тексты kk / en / uk написал Claude — контент Влада, на вычитку носителям; ru / ko прежние.
+export const BLOCKS: { id: LifeBlock; ru: string; ko: string; kk: string; en: string; uk: string }[] = [
+  { id: "roots", ru: "Корни", ko: "뿌리", kk: "Тамырлар", en: "Roots", uk: "Коріння" },
+  { id: "childhood", ru: "Детство", ko: "어린 시절", kk: "Балалық шақ", en: "Childhood", uk: "Дитинство" },
+  { id: "youth", ru: "Юность и учёба", ko: "청춘과 배움", kk: "Жастық және оқу", en: "Youth and Learning", uk: "Юність і навчання" },
+  { id: "work", ru: "Работа и дело", ko: "일과 보람", kk: "Еңбек пен кәсіп", en: "Work and Calling", uk: "Робота і справа" },
+  { id: "love", ru: "Любовь и семья", ko: "사랑과 가족", kk: "Махаббат пен отбасы", en: "Love and Family", uk: "Кохання і родина" },
+  { id: "hardship", ru: "Трудные времена", ko: "힘든 시절", kk: "Қиын кезеңдер", en: "Hard Times", uk: "Важкі часи" },
+  { id: "traditions", ru: "Традиции и кухня", ko: "전통과 음식", kk: "Салт-дәстүр мен ас", en: "Traditions and Food", uk: "Традиції та кухня" },
+  { id: "legacy", ru: "Слова внукам", ko: "손주에게 남기는 말", kk: "Немерелерге сөз", en: "Words to the Grandchildren", uk: "Слова онукам" },
 ];
 
 /** Минимум полноты по умолчанию — если у вопроса не задан свой (V0 задаёт свой для каждого). */

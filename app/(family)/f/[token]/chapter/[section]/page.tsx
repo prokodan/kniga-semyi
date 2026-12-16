@@ -2,7 +2,14 @@
 // «Послушать главу») и исходные рассказы ниже, или раздел рассказами; куски из других рассказов — текстом. Внизу
 // «← Оглавление» (к прежнему месту прокрутки) и «Следующая глава →».
 // Чат T: глава раздела собирается или обновляется — «Собираем главу…» с этапами, опрос раз в 5 с.
-import { getLocale } from "@/lib/i18n/server";
+import { getLocale, getT } from "@/lib/i18n/server";
+import { BLOCKS } from "@/content/questions/blocks";
+import { flagFor } from "@/lib/source-flag";
+import { langOwnName } from "@/lib/book/display";
+import { STATUS_LABEL } from "@/lib/book/view/build";
+import type { SectionView } from "@/lib/book/view/types";
+import type { SectionAnyText } from "@/components/book/SectionPage";
+import { ChapterEdit } from "./ChapterEdit";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SectionPage, type SectionFast } from "@/components/book/SectionPage";
@@ -39,9 +46,14 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
   const fv = await getFamilyByToken(token);
   if (!fv) return <LinkNotFound token={token} />;
   const canWrite = await canWriteHere(token, fv.family.id); // А5-2 (#1108, флаг accounts_v1): читатель — без «поправить» и «Продолжить запись»
-  const view = await loadBookView(fv.family.id, { audience: "family", family: fv, locale: await getLocale() });
+  // Л2c (флаг book_any_lang, #1322): ручные правки главы этого раздела; право правки — абзацы для «Поправить»
+  const block = BLOCKS.find((b) => b.id === key)?.id;
+  const anyLang = flagFor("book_any_lang", { familyId: fv.family.id, labs: fv.family.labs ?? null, source: fv.family.source });
+  const view = await loadBookView(fv.family.id, { audience: "family", family: fv, locale: await getLocale(), ...(anyLang && block ? { section: { block, edit: canWrite } } : {}) });
   const section = view ? sectionByKey(view, key) : null;
   if (!view || !section) notFound();
+  const any = anyLang ? await anyText(section) : null;
+  const extra = anyLang && section.block && section.edit?.length ? <ChapterEdit token={token} block={section.block} langs={section.edit} /> : null;
   // чат T: глава собирается / обновляется — карточка с этапами и опросом статуса
   let fast: SectionFast | null = null;
   const db = getDbOrNullFor(familyRegion());
@@ -60,16 +72,31 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
     return (
       <BookShellV3>
         <ClientFamily id={shortFamilyId(fv.family.id)} />
-        <SectionPageV3 view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} words={words} />
+        <SectionPageV3 view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} words={words} any={any} extra={extra} />
       </BookShellV3>
     );
   }
   return (
     <>
       <ClientFamily id={shortFamilyId(fv.family.id)} />
-      <SectionPage view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} />
+      <SectionPage view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} any={any} extra={extra} />
     </>
   );
+}
+
+/**
+ * Л2c: подписи вокруг главы на языке интерфейса (а не по паре книги): «Глава N», «перевод главы ещё проверяем», флажок
+ * правки. Статус сборки («рассказами», «собирается») — пока только по-русски (#1304), на других языках его не пишем.
+ */
+async function anyText(s: SectionView): Promise<SectionAnyText> {
+  const { locale, t } = await getT();
+  const head = s.number ? t("bookAny.chapterN", { n: s.number }) : t("bookAny.section");
+  const status = s.status !== "chapter" && locale === "ru" ? STATUS_LABEL[s.status] : null;
+  return {
+    eyebrow: [head, status].filter(Boolean).join(" · "),
+    byStories: Object.fromEntries((s.chapter?.byStories ?? []).map((l) => [l, t("bookAny.byStories", { lang: langOwnName(l) })])),
+    check: t("bookAny.check"),
+  };
 }
 
 /**

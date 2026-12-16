@@ -8,6 +8,9 @@
 // Компактно: карточка ≤ трети экрана на 390 px; смена значения строки — плавная (crossfade), prefers-reduced-motion — без.
 import { useEffect, useState } from "react";
 import { LangSheet } from "@/components/lang/LangSheet";
+import { BookLangsSheet } from "@/components/lang/BookLangsSheet";
+import { langOwnName } from "@/lib/book/display";
+import type { BookLang } from "@/lib/types";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import {
   bookChoicesV3,
@@ -42,6 +45,8 @@ export interface BookSetupProps {
   suggestKz: boolean;
   /** цена «Ещё язык можно добавить позже», уже форматированная */
   addLangPrice: string;
+  /** Л2c (флаг book_any_lang): лист «Книга для внуков» — любые 1–2 языка из реестра; нет — прежние варианты */
+  anyLangs?: BookLang[];
 }
 
 /** Плавная смена значения: новый текст проявляется (@starting-style), при reduced-motion — сразу. */
@@ -74,7 +79,8 @@ export function BookSetupCard(p: BookSetupProps) {
   const sampleFor = (spoken: string): string | undefined => (p.voice as Partial<Record<string, string>>)[questionVoiceLang(spoken)];
   const parts = startSummaryParts(p.spoken, p.book);
   const spokenText = phrase(locale, parts.spoken);
-  const bookText = phrase(locale, parts.book);
+  // Л2c: книга на любом языке — языки на них самих: «Қазақша | English»
+  const bookText = p.anyLangs ? p.book.split(",").map((l) => langOwnName(l as BookLang)).join(" | ") : phrase(locale, parts.book);
   const packsText = p.packs.length ? phrase(locale, traditionsShort(p.packs)) : t("start.v3.packs.none");
   const sample = sampleFor(p.spoken);
 
@@ -210,41 +216,47 @@ export function BookSetupCard(p: BookSetupProps) {
         </div>
       </LangSheet>
 
-      <LangSheet
-        open={sheet === "book"}
-        onClose={() => setSheet(null)}
-        title={t("start.v3.sheet.book")}
-        lead={t("start.v3.sheet.bookLead")}
-        doneLabel={t("start.v3.sheet.done")}
-        closeLabel={t("start.v3.sheet.close")}
-        testId="sheet-book"
-      >
-        <div className="flex flex-col gap-2" role="radiogroup" aria-label={t("start.v3.sheet.book")}>
-          {bookChoicesV3(p.kkOn).map((c) =>
-            radio(
-              "sheet-book",
-              c.id,
-              p.book === c.id,
-              () => p.onBook(c.id),
-              <>
-                <span>{phrase(locale, c.label)}</span>
-                <span className="font-display text-lg text-ink-soft" aria-label={t("start.v3.roots")} data-testid={`sheet-roots-${c.id}`}>
-                  {c.id.split(",").map((l, i) => (
-                    <span key={l} lang={l}>
-                      {i > 0 && <span aria-hidden> · </span>}
-                      {ROOTS_TITLE[l] ?? ""}
-                    </span>
-                  ))}
-                </span>
-              </>,
-              `sheet-book-${c.id}`,
-            ),
-          )}
-        </div>
-        <p className="text-body-v3 text-ink-soft" data-testid="sheet-book-later">
-          {t("start.v3.addLater", { price: p.addLangPrice })}
-        </p>
-      </LangSheet>
+      {p.anyLangs ? (
+        <LangSheet open={sheet === "book"} onClose={() => setSheet(null)} title={t("bookAny.sheet.title")} doneLabel={t("start.v3.sheet.done")} closeLabel={t("start.v3.sheet.close")} testId="sheet-book">
+          <BookLangsSheet langs={p.anyLangs} value={p.book} onChange={p.onBook} price={p.addLangPrice} />
+        </LangSheet>
+      ) : (
+        <LangSheet
+          open={sheet === "book"}
+          onClose={() => setSheet(null)}
+          title={t("start.v3.sheet.book")}
+          lead={t("start.v3.sheet.bookLead")}
+          doneLabel={t("start.v3.sheet.done")}
+          closeLabel={t("start.v3.sheet.close")}
+          testId="sheet-book"
+        >
+          <div className="flex flex-col gap-2" role="radiogroup" aria-label={t("start.v3.sheet.book")}>
+            {bookChoicesV3(p.kkOn).map((c) =>
+              radio(
+                "sheet-book",
+                c.id,
+                p.book === c.id,
+                () => p.onBook(c.id),
+                <>
+                  <span>{phrase(locale, c.label)}</span>
+                  <span className="font-display text-lg text-ink-soft" aria-label={t("start.v3.roots")} data-testid={`sheet-roots-${c.id}`}>
+                    {c.id.split(",").map((l, i) => (
+                      <span key={l} lang={l}>
+                        {i > 0 && <span aria-hidden> · </span>}
+                        {ROOTS_TITLE[l] ?? ""}
+                      </span>
+                    ))}
+                  </span>
+                </>,
+                `sheet-book-${c.id}`,
+              ),
+            )}
+          </div>
+          <p className="text-body-v3 text-ink-soft" data-testid="sheet-book-later">
+            {t("start.v3.addLater", { price: p.addLangPrice })}
+          </p>
+        </LangSheet>
+      )}
 
       <LangSheet
         open={sheet === "packs"}

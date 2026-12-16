@@ -4,6 +4,8 @@
 // ссылки — hrefs модели (у киоска ссылок с токеном семьи нет вовсе).
 // Без server-only: типы нужны и клиентским компонентам.
 import type { ChapterText } from "@/lib/book/chapters";
+import type { BookDisplay } from "@/lib/book/display";
+import type { ShownParagraph } from "@/lib/book/assemble/manual";
 import type { NarratorGender } from "@/lib/book/narrator";
 import type { DecisionsView } from "@/lib/decisions/items";
 import type { RecipeCard } from "@/lib/book/level/recipe";
@@ -52,8 +54,17 @@ export interface FragmentView {
 export interface SectionChapter {
   /** Готовые тексты по порядку языков книги: RU первым, затем второй язык (и третий, если докуплен) */
   texts: ChapterText[];
-  /** Языки книги, на которых перевода главы целиком нет — там читают рассказы (#494) */
-  byStories: ("ko" | "kk")[];
+  /** Языки книги, на которых перевода главы целиком нет — там читают рассказы (#494); Л2c — любой язык книги */
+  byStories: BookLang[];
+}
+
+/**
+ * Л2c (флаг book_any_lang, #1322): абзацы главы на одном языке для правки семьёй — с её ручными правками; check — оригинал
+ * изменился после правки («ваша правка сохранена — проверьте»).
+ */
+export interface SectionEditLang {
+  lang: BookLang;
+  paras: ShownParagraph[];
 }
 
 export interface SectionView {
@@ -63,7 +74,10 @@ export interface SectionView {
   key: string;
   /** «Глава N» — номер среди разделов, где что-то есть; у «пока нет» — null */
   number: number | null;
+  /** Название раздела: по-русски; Л2c (book_any_lang, новая пара) — на основном языке книги (titleLang) */
   ru: string;
+  /** Л2c: язык названия `ru`, если он не русский */
+  titleLang?: BookLang;
   /** Название на втором языке книги (корейский — по карте жизни; иначе — подзаголовок переведённой главы); нет — null */
   second: string | null;
   secondLang: BookLang | null;
@@ -84,6 +98,10 @@ export interface SectionView {
   /** Записаны после сборки главы — войдут при пересборке */
   later: StoryRef[];
   fragments: FragmentView[];
+  /** Л2c (#1322): правка абзацев главы семьёй — только у страницы раздела семьи с правом правки и флагом book_any_lang */
+  edit?: SectionEditLang[];
+  /** Л2c: в главе есть правка семьи, после которой оригинал изменился — флажок «ваша правка сохранена — проверьте» */
+  manualCheck?: true;
   /** «Послушать главу»: страница голосов главы; null — голосов нет или аудитории они не показываются */
   listenHref: string | null;
   /** Сколько рассказов звучит в главе: свои рассказы, а у главы из одних кусков — рассказы-источники кусков */
@@ -132,6 +150,8 @@ export interface BookView {
   langs: BookLang[];
   /** Корейские подписи (книга с корейским) */
   ko: boolean;
+  /** Л2c (флаг book_any_lang, новая пара): модель показа — основной язык, второй, страница или разворот */
+  display?: BookDisplay;
   storyteller: BookStoryteller | null;
   progress: BookProgress;
   /** Разделы по порядку карты жизни (костяка книги): все восемь и «Другие рассказы», если есть */

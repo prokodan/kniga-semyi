@@ -9,7 +9,8 @@
 import { isRecipeAnswer } from "@/content/questions/recipe";
 import { BLOCKS } from "@/content/questions/blocks";
 import { sentencesOf, textOnly } from "@/lib/book/assemble/fragments";
-import { chapterNumber, readyChapters, storiesInChapterOrder, type ReadyChapter } from "@/lib/book/chapters";
+import { chapterNumber, readyChapters, readyChaptersAny, storiesInChapterOrder, type ChapterText, type ReadyChapter } from "@/lib/book/chapters";
+import { anyView, blockTitle, spreadLangs, type BookDisplay } from "@/lib/book/display";
 import type { RecipeCard } from "@/lib/book/level/recipe";
 import { isMainRow, isShownChapter } from "@/lib/book/level/review";
 import { narratorGender } from "@/lib/book/narrator";
@@ -56,6 +57,14 @@ export interface BuildBookViewInput {
   locale?: Locale;
   /** Ф2 (флаг accounts_v1): «есть начало · N историй» вместо «ещё не начато» и карточки историй в главе */
   ux?: boolean;
+  /**
+   * Л2c (флаг book_any_lang): модель показа книги на любом языке (lib/book/display.ts). Задана и пара новая (anyView) —
+   * названия разделов на языках книги, глава на основном и втором языке, служебная русская строка не показывается.
+   * Не задана или пара прежняя (ru,ko / ru,kk / ru) — модель как раньше (байт в байт).
+   */
+  display?: BookDisplay;
+  /** Л2c: наложить ручные правки семьи на строку главы перед показом (lib/book/assemble/manual.ts) */
+  manualEdit?: (row: BookChapter, mains: readonly BookChapter[]) => BookChapter;
 }
 
 /** «1 история», «3 истории», «5 историй». */
@@ -82,6 +91,8 @@ export function sectionRecord(record: SectionRecord | null, status: SectionStatu
   if (!record) return null;
   return { status: "started", label: startedLabel(storyCount) };
 }
+
+type Langs = BookLang[];
 
 const STATE = (s: string): StoryState => (s === "ready" ? "ready" : s === "failed" ? "failed" : "pending");
 
@@ -114,8 +125,18 @@ export function buildBookView(o: BuildBookViewInput): BookView {
   // где пропущены все вопросы, получал номер «Глава N» и вечное «глава собирается…» (в PDF его нет — isBookChapter).
   // Д8b: ответы блока «Рецепт семьи» — не рассказы книги (у них свой раздел «Рецепты нашей семьи»)
   const own = o.stories.filter((s) => s.status !== "skipped" && !s.parent_story_id && !isRecipeAnswer(s.question_id) && (!st || s.storyteller_id === st.id));
-  const assembled: Map<LifeBlock, ReadyChapter> = st ? readyChapters(o.rows as BookChapter[], st.id) : new Map();
-  const assembling = new Set(o.rows.filter((r) => st && r.lang === "ru" && r.storyteller_id === st.id && (r.status === "assembling" || r.status === "checking")).map((r) => r.block));
+  const any = o.display && anyView(o.display) ? o.display : null;
+  // Л2c: книга на любом языке — тексты только языков книги, раздел главой, когда готов текст основного языка
+  const anyShown: Langs = any ? spreadLangs(any) : [];
+  const assembled: Map<LifeBlock, Pick<ReadyChapter, "storyOrder"> & { texts: Partial<Record<BookLang, ChapterText>> }> = !st
+    ? new Map()
+    : any || (o.display?.any && o.manualEdit)
+      ? readyChaptersAny(o.rows as BookChapter[], st.id, (any ?? o.display!).langs, o.manualEdit)
+      : readyChapters(o.rows as BookChapter[], st.id);
+  // Л2c: у книги на любом языке глава собирается и на языке рассказа — «собирается» по любой главной строке раздела
+  const assembling = new Set(
+    o.rows.filter((r) => st && (any ? isMainRow(r) || r.lang === "ru" : r.lang === "ru") && r.storyteller_id === st.id && (r.status === "assembling" || r.status === "checking")).map((r) => r.block),
+  );
   const pieces = st && o.rows.length > 0;
   const orphans = pieces ? orphanPieces(o.rows, st!.id, own) : new Map<LifeBlock, ForeignPiece[]>();
 
@@ -143,7 +164,8 @@ export function buildBookView(o: BuildBookViewInput): BookView {
 
   const sections: SectionView[] = keys.map((block) => {
     const meta = blockMeta(block);
-    const ru = meta?.ru ?? "Другие рассказы";
+    // Л2c: «ru» — название раздела на основном языке книги (у прежних пар — русское, как было)
+    const ru = any ? blockTitle(block, any.main) : (meta?.ru ?? "Другие рассказы");
     const items = byBlock.get(block) ?? [];
     const ready = block ? assembled.get(block) : undefined;
     const number = block && hasContent(block) ? chapterNumber(block, present) : null;
@@ -155,8 +177,9 @@ export function buildBookView(o: BuildBookViewInput): BookView {
       key: block ?? "other",
       number,
       ru,
-      second: o.ko && meta ? meta.ko : null,
-      secondLang: o.ko && meta ? ("ko" as const) : null,
+      ...(any
+        ? { second: any.second ? blockTitle(block, any.second) : null, secondLang: any.second, titleLang: any.main }
+        : { second: o.ko && meta ? meta.ko : null, secondLang: o.ko && meta ? ("ko" as const) : null }),
       ...(record ? { record } : {}),
     };
     if (ready && block && st) {
@@ -171,10 +194,12 @@ export function buildBookView(o: BuildBookViewInput): BookView {
         ...base,
         ...(started && started !== record ? { record: started } : {}),
         status: "chapter" as SectionStatus,
-        chapter: {
-          texts: o.langs.flatMap((l) => (ready.texts[l] ? [ready.texts[l]!] : [])),
-          byStories: o.langs.filter((l): l is "ko" | "kk" => (l === "ko" || l === "kk") && !ready.texts[l]),
-        },
+        chapter: any
+          ? { texts: anyShown.flatMap((l) => (ready.texts[l] ? [ready.texts[l]!] : [])), byStories: anyShown.filter((l) => !ready.texts[l]) }
+          : {
+              texts: o.langs.flatMap((l) => (ready.texts[l] ? [ready.texts[l]!] : [])),
+              byStories: o.langs.filter((l): l is "ko" | "kk" => (l === "ko" || l === "kk") && !ready.texts[l]),
+            },
         stories: inChapter.map((s) => ref(s, ru)),
         later: later.map((s) => ref(s, ru)),
         fragments: foreign,
@@ -202,8 +227,9 @@ export function buildBookView(o: BuildBookViewInput): BookView {
   return {
     familyId: o.familyId,
     familyName: o.familyName,
-    langs: [...o.langs],
-    ko: o.ko,
+    langs: any ? [...any.langs] : [...o.langs],
+    ko: any ? false : o.ko,
+    ...(any ? { display: any } : {}),
     storyteller: st
       ? {
           id: st.id,

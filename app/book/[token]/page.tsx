@@ -10,7 +10,9 @@ import { lifeYears } from "@/lib/book/chapter";
 import { getFamilyByToken } from "@/lib/db/access";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { addedNote, bookCountText } from "@/lib/book/added";
-import { bookLangsPhrase, langUi, uiHasKorean } from "@/lib/pipeline/langs";
+import { bookLangsPhrase, effectiveBookLangs, langUi, uiHasKorean } from "@/lib/pipeline/langs";
+import { flagFor } from "@/lib/source-flag";
+import { anyView, bookDisplay, langOwnName, spreadLangs } from "@/lib/book/display";
 import { heavyOn } from "@/lib/jobs/client";
 import { BookActions } from "./BookActions";
 import { BackLink } from "@/components/ui/AppHeader";
@@ -80,7 +82,13 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   // #299: подписи по языкам книги — RU + KR как было, RU + KZ / только RU без корейского
   const langs = familyBookLangs(family);
   const ui = langUi(langs);
-  const ko = uiHasKorean(langs); // #411: подписи — по базовой паре, докупленный корейский их не меняет
+  // Л2c (флаг book_any_lang, новая пара): подписи интерфейса — по языку интерфейса, без «우리 이야기»; под обложкой — языки
+  // книги «основной | второй» на них самих. Без флага и у ru,ko / ru,kk — как было (#411).
+  const anyCtx = { familyId: family.id, labs: family.labs ?? null, source: family.source };
+  const anyShow = flagFor("book_any_lang", anyCtx) ? bookDisplay(effectiveBookLangs(family, { kk: flagFor("lang_kk", anyCtx), any: true }), true) : null;
+  const any = anyShow && anyView(anyShow) ? anyShow : null;
+  const ko = any ? false : uiHasKorean(langs); // #411: подписи — по базовой паре, докупленный корейский их не меняет
+  const nameKo = any ? spreadLangs(any).includes("ko") : ko;
   const pair = langs.slice(0, 2); // волна 3a: заголовок вставки «Слова нашей семьи» — тоже по базовой паре
   // #452: противоречия, о которых семья в «Решениях» ответила «оставить как есть», здесь больше не показываем
   const kept = level?.conflicts.length ? new Set((await loadDecisions(family.id)).filter((d) => d.kind === "conflict" && d.choice === "keep").map((d) => d.key)) : new Set<string>();
@@ -115,13 +123,23 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
       <section className={c.cover}>
         <div aria-hidden className={c.coverRule} />
         <h1 className={c.coverName}>{storyteller?.name ?? family.name}</h1>
-        {ko && storyteller?.name_ko && (
+        {nameKo && storyteller?.name_ko && (
           <p className={c.coverKo} lang="ko">
             {storyteller.name_ko}
           </p>
         )}
         {meta && <p className={c.coverMeta}>{meta}</p>}
         <p className={c.coverTitle}>{book.title ?? family.name}</p>
+        {any ? (
+          <p className={c.coverMeta} data-testid="book-langs" data-mode={any.mode}>
+            {spreadLangs(any).map((l, i) => (
+              <span key={l} lang={l}>
+                {i > 0 ? " | " : ""}
+                {langOwnName(l)}
+              </span>
+            ))}
+          </p>
+        ) : null}
       </section>
 
       <section className={c.status}>
