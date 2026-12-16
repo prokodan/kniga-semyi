@@ -487,6 +487,13 @@ export function renderLangPaths(r: LangPathsReport): string {
     out.push(`| ${c.persona} · ${c.title} | ${cell(c.native)} | ${cell(c.viaRu)} | ${judge} | ${c.alt ? cell(c.alt) : "—"} |`);
   }
   out.push("", "</details>");
+  // начало каждой главы на языке рассказа — посмотреть глазами (носителю): стиль речи, связки, слова рассказчика
+  const shown = r.chapters.filter((c) => c.native.text.trim());
+  if (shown.length && !r.mock) {
+    out.push("", "<details><summary>Главы на языке рассказа: начало (вымышленные персонажи)</summary>", "");
+    for (const c of shown) out.push(`- **${c.persona} · ${c.title}** (${STATUS_RU[c.native.status]}): ${c.native.text.replace(/\s+/g, " ").trim().slice(0, 260)}…`);
+    out.push("", "</details>");
+  }
   return out.join("\n");
 }
 

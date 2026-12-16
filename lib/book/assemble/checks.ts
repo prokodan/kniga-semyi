@@ -18,7 +18,7 @@ import type { AiOutput } from "@/lib/ai/types";
 import { dropUnclear } from "@/lib/pipeline/asr";
 import { dropQuestionEcho, keepKinship, timeInWords } from "@/lib/pipeline/edit-v2";
 import { exactYearsRu, yearsAsSaid } from "@/lib/pipeline/years";
-import { digitYears, FACT_SPLIT, kinSwaps, numeralDiff, rulesOf, UNCLEAR_ANY, type ChapterLang } from "./lang-rules";
+import { digitYears, FACT_SPLIT, kinSwaps, koPoliteSentences, numeralDiff, rulesOf, UNCLEAR_ANY, type ChapterLang } from "./lang-rules";
 import { ANCESTOR_CHAIN, chainLadder, isLadderBlock, isShortList, joinShortList, ladderStep, listLadder } from "./ladder";
 import { dropAdjacent, mergeShort, SHORT_STORY_WORDS, splitGlued } from "./q1";
 import { fold, hasAlias, nameFinder, namesMetric, splitParagraphs, splitSentences, tokens, voiceMetric, type VoiceMetric } from "./metrics";
@@ -1184,6 +1184,13 @@ export function checkChapter(src: ChapterSource, c: Composed, lang: ChapterLang 
   const paren = (s: string) => (s.match(/\(/g) ?? []).length;
   if (paren(c.text) > paren(sourceText)) fail("clean", "в главе появились пояснения в скобках, которых нет в историях");
   if (/^#{1,6}\s/m.test(c.text)) fail("clean", "в тексте главы остались заголовки");
+  // Л2b-2: корейская глава — повествование 한다체 (решение 25.11). Рассказчик говорит в 해요체 / 합쇼체; если модель оставила
+  // его окончания больше чем в пятой части фраз (и не в одной-двух), глава уходит на повтор с замечанием.
+  if (lang === "ko") {
+    const polite = koPoliteSentences(c.paragraphs.filter((p) => !p.ladder).map((p) => p.text).join("\n"));
+    const total = c.paragraphs.filter((p) => !p.ladder).flatMap((p) => splitSentences(p.text)).length;
+    if (polite.length >= 3 && polite.length > total * 0.2) fail("clean", `стиль речи: ${polite.length} из ${total} фраз кончаются на 해요체 / 습니다체 («${polite[0]!.slice(0, 40)}») — повествование пиши в 한다체 (했다, 살았다), меняя только окончание сказуемого`);
+  }
 
   const fails = issues.filter((i) => i.severity === "fail");
   return {

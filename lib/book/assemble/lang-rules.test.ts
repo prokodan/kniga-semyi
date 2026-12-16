@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { AiOutput } from "@/lib/ai/types";
 import { checkChapter, compose, lostFacts } from "./checks";
-import { CHAPTER_LANGS, LANG_RULES, digitYears, kinSwaps, koStem, numeralDiff, rulesOf, type RuleLang } from "./lang-rules";
+import { CHAPTER_LANGS, LANG_RULES, digitYears, kinSwaps, koPoliteSentences, koStem, numeralDiff, rulesOf, type RuleLang } from "./lang-rules";
 import { voiceMetric } from "./metrics";
 import type { ChapterSource, SourceStory } from "./source";
 
@@ -108,6 +108,17 @@ describe("Л2b-2: корейский — стиль 한다체 не считае�
   it("основа в пять букв (как у русского) те же предложения дословными не считает — поэтому у ko своя основа", () => {
     const answers = KO.flatMap((s) => s.answers);
     expect(voiceMetric(chapter.join("\n\n"), answers, koStem).share).toBeGreaterThan(voiceMetric(chapter.join("\n\n"), answers).share);
+  });
+
+  it("глава осталась в 해요체 — «стиль речи» красный; прямая речь в кавычках и 해라체 к внукам — не в счёт", () => {
+    const src = source(KO);
+    const polite = compose(src, answer(KO.map((s) => s.text)), "ko");
+    expect(fails(checkChapter(src, polite, "ko")).join("\n")).toMatch(/clean: стиль речи: 7 из 7 фраз кончаются на 해요체/);
+    expect(koPoliteSentences("어머니는 \"울지 마세요.\" 하고 말씀하셨다. 얘들아, 서로 아끼며 살아라. 나는 학교에 갔다.")).toEqual([]);
+    expect(koPoliteSentences("나는 부산에서 태어났습니다. 집은 산비탈에 있었다.")).toEqual(["나는 부산에서 태어났습니다."]);
+    // у других языков проверки нет
+    const en = source(EN);
+    expect(fails(checkChapter(en, compose(en, answer(EN.map((s) => s.text)), "en"), "en"))).toEqual([]);
   });
 
   it("выдуманная фраза — слова не из историй", () => {

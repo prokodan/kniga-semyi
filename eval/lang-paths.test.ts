@@ -20,14 +20,22 @@ import {
 
 type Run = AiRouter["run"];
 
-/** Заглушка ИИ: сборка — рассказы слово в слово; редактор и перевод — пометки «RU:» / «BACK:»; судья — по подсказке. */
+/** Корейский рассказ в 해요체 / 합쇼체 → 한다체, как велит prompts/assemble.ko.md: меняется только окончание сказуемого. */
+const koPlain = (text: string) =>
+  text
+    // слог с конечным ㅆ (прошедшее время: 갔, 잤, 있, 셨…) + вежливое окончание → «다»
+    .replace(/([가-힣])(?:어요|습니다)/g, (m, syl: string) => ((syl.charCodeAt(0) - 0xac00) % 28 === 20 ? `${syl}다` : m))
+    .replace(/(?:이에요|입니다)/g, "이다")
+    .replace(/예요/g, "다");
+
+/** Заглушка ИИ: сборка — рассказы слово в слово (корейские — в 한다체); редактор и перевод — пометки; судья — по подсказке. */
 function fakeAi(o: { assemble?: (i: AiInput<"assemble">) => AiOutput<"assemble">; judge?: (a: string, b: string) => "A" | "B" | "tie" } = {}): { ai: Pick<AiRouter, "run">; calls: AiStep[] } {
   const calls: AiStep[] = [];
   const run = (async (step: AiStep, input: unknown) => {
     calls.push(step);
     if (step === "assemble") {
       const i = input as AiInput<"assemble">;
-      return o.assemble?.(i) ?? { parts: i.stories.map((s) => ({ stories: [s.id], text: s.text, ladder: false })), epigraph: "", subtitle: "" };
+      return o.assemble?.(i) ?? { parts: i.stories.map((s) => ({ stories: [s.id], text: i.lang === "ko" ? koPlain(s.text) : s.text, ladder: false })), epigraph: "", subtitle: "" };
     }
     if (step === "edit") {
       const i = input as AiInput<"edit">;
@@ -85,7 +93,7 @@ describe("два пути", () => {
 
   it("на языке рассказа: во вход сборки идёт lang; через русский: редактор → русская сборка без lang → перевод обратно", async () => {
     const seen: (string | undefined)[] = [];
-    const { ai, calls } = fakeAi({ assemble: (i) => (seen.push(i.lang), { parts: i.stories.map((s) => ({ stories: [s.id], text: s.text, ladder: false })), epigraph: "", subtitle: "" }) });
+    const { ai, calls } = fakeAi({ assemble: (i) => (seen.push(i.lang), { parts: i.stories.map((s) => ({ stories: [s.id], text: i.lang === "ko" ? koPlain(s.text) : s.text, ladder: false })), epigraph: "", subtitle: "" }) });
     const r = await runLangPaths({ main: ai, judge: ai, models }, { personas: ["sunja-ko"] });
     expect(seen).toEqual(["ko", undefined, "ko", undefined]);
     expect(calls.filter((c) => c === "edit")).toHaveLength(6);
@@ -127,6 +135,15 @@ describe("два пути", () => {
     expect(r.chapters.find((c) => c.block === "childhood")!.alt).toBeNull();
     expect(r.langs[0]).toMatchObject({ factsRed: false, model: { advice: "alt", name: "flash", mainLost: 1, altTried: 1, altFixed: 1 }, gate: "pass" });
     expect(renderLangPaths(r)).toMatch(/🟢 0 потерь у flash \(у flash-lite — 1\)/);
+  });
+
+  it("ko: модель оставила окончания рассказчика (해요체) — глава отклонена проверкой стиля, а не принята молча", async () => {
+    const keep = (i: AiInput<"assemble">) => ({ parts: i.stories.map((s) => ({ stories: [s.id], text: s.text, ladder: false })), epigraph: "", subtitle: "" });
+    const { ai } = fakeAi({ assemble: keep });
+    const r = await runLangPaths({ main: ai, models }, { personas: ["sunja-ko"] });
+    expect(r.chapters.map((c) => c.native.status)).toEqual(["rejected", "rejected"]);
+    expect(r.chapters[0]!.native.reason).toMatch(/стиль речи/);
+    expect(r.langs[0]).toMatchObject({ native: { assembled: 0, rejected: 2 } });
   });
 
   it("время вышло — оставшиеся главы в skipped, отчёт об этом говорит", async () => {
