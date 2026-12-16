@@ -53,7 +53,6 @@ export const PHRASES_EN: Readonly<Record<string, string>> = {
   "По-русски": "In Russian",
   "По-русски, с казахскими словами": "In Russian, with some Kazakh words",
   "По-казахски": "In Kazakh",
-  "вопросы пока звучат по-русски": "questions are in Russian for now",
   "по-русски, иногда на корё мар": "in Russian, sometimes in Koryo-mar",
   "по-русски": "in Russian",
   "по-русски, с казахскими словами": "in Russian, with some Kazakh words",

@@ -16,7 +16,7 @@ import { cardCls } from "@/components/ui/Card";
 import { SiteHeaderV3 } from "@/components/ui/v3/SiteHeaderV3";
 import { RECIPE_PHRASES, type RecipeItem, type RecipeLine } from "@/content/questions/recipe";
 import type { FamilyRecipe } from "@/lib/book/level/recipe";
-import { canSpeak, speak, stopSpeaking, useQuestionVoice, useSpeechBlocked } from "../../../_ui/speak";
+import { canSpeak, setBrowserFallback, speak, stopSpeaking, useQuestionVoice, useSpeechBlocked } from "../../../_ui/speak";
 
 interface Ask {
   n: number;
@@ -53,6 +53,7 @@ export function RecipeFlow({
   v3 = false,
   showKo = false,
   showKk = false,
+  kkVoice,
   autoStart = false,
 }: {
   token: string;
@@ -60,6 +61,8 @@ export function RecipeFlow({
   v3?: boolean;
   showKo?: boolean;
   showKk?: boolean;
+  /** Д9: казахский голос блока («По-казахски», готовые клипы): русская фраза → казахская */
+  kkVoice?: Record<string, string>;
   /** Пришли с приглашения («Записать рецепт»): сразу первый вопрос следующего рецепта, без второго «Записать?» */
   autoStart?: boolean;
 }) {
@@ -89,8 +92,14 @@ export function RecipeFlow({
 
   const ask = state?.ask ?? null;
   const prompt = ask?.text.ru ?? "";
+  // Д9: «По-казахски» — мостик и вопрос звучат по-казахски, если клип готов
+  const voiced = kkVoice?.[prompt] ?? prompt;
+  const bridge = state?.bridge ? (kkVoice?.[state.bridge] ?? state.bridge) : null;
   useEffect(() => {
-    if (prompt) speak([state?.bridge, prompt].filter(Boolean).join(" "), { auto: true, bridge: state?.bridge ?? null });
+    if (!prompt) return;
+    const said = [bridge, voiced].filter(Boolean).join(" ");
+    if (voiced !== prompt) setBrowserFallback(said, [state?.bridge, prompt].filter(Boolean).join(" ")); // нет сети — по-русски
+    speak(said, { auto: true, bridge });
   }, [prompt, state?.bridge]);
 
   const act = useCallback(
@@ -137,7 +146,7 @@ export function RecipeFlow({
     }
   }
 
-  const listen = () => prompt && speak([state?.bridge, prompt].filter(Boolean).join(" "), { bridge: state?.bridge ?? null });
+  const listen = () => prompt && speak([bridge, voiced].filter(Boolean).join(" "), { bridge });
   const last = state?.recipes.filter((r) => r.done).at(-1) ?? null;
   const step = ask ? ORDER.indexOf(ask.item) + 1 : 0;
 

@@ -22,7 +22,7 @@ import { errorText } from "@/lib/ai/error-code";
 import { TTS_TOKENS_PER_SEC } from "@/lib/ai/providers/gemini";
 import { voiceReads } from "@/lib/db/voice";
 import { AUDIO_VERSION } from "./audio";
-import { ruRule } from "./pronounce";
+import { librarySynthText } from "./library-texts";
 import { specKey, takeNumbers, TAKES } from "./settings";
 import { getVoiceStore, type ClipRow, type LibraryRow, type VoiceStore } from "./store";
 import {
@@ -409,7 +409,7 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
       }
       if (i >= depth || exhausted(attempts, hashes[i]!)) continue;
       if (c?.status === "pending" && t0 - Date.parse(c.updated_at ?? "") < STALE_PENDING_MS) continue; // синтезирует другой
-      jobs.push({ req: { kind: "library", text: it.text, synthText: ruRule(it.text), spec: snap.spec, take: takeNumbers(round)[i]!, deadline: hardStop }, hash: hashes[i]! });
+      jobs.push({ req: { kind: "library", text: it.text, synthText: librarySynthText(it.text), spec: snap.spec, take: takeNumbers(round)[i]!, deadline: hardStop }, hash: hashes[i]! });
     }
   }
   await store.upsertLibrary(newRows);

@@ -15,6 +15,7 @@ import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { RecipeFlow } from "./RecipeFlow";
+import { kkRecipeVoice, tellsInKkOnly } from "@/lib/voice/kk";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Рецепт семьи · Книга семьи", robots: { index: false, follow: false } };
@@ -31,6 +32,8 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
   const st = view.storyteller;
   if (!(await recordingAllowed(view, st))) redirect(`/consent/${token}?next=record`);
   const v3 = await designV3For(view.family);
+  const showKk = flagFor("spoken_kk", ctx) && (st.spoken_langs ?? []).includes("kk");
+  const kkVoice = showKk && tellsInKkOnly(st.spoken_langs) ? await kkRecipeVoice().catch(() => undefined) : undefined;
   return (
     <>
       <ClientFamily id={shortFamilyId(view.family.id)} />
@@ -39,7 +42,8 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
         storyteller={{ id: st.id, name: st.name }}
         v3={v3}
         showKo={familyBookLangs(view.family).includes("ko")}
-        showKk={flagFor("spoken_kk", ctx) && (st.spoken_langs ?? []).includes("kk")}
+        showKk={showKk}
+        {...(kkVoice ? { kkVoice } : {})}
         autoStart={sp.start === "1"}
       />
     </>

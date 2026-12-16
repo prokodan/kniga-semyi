@@ -6,7 +6,7 @@ import "server-only";
 import { ai, getAiMode, getAiStore } from "@/lib/ai";
 import { errorText } from "@/lib/ai/error-code";
 import { AUDIO_VERSION, processVoice } from "./audio";
-import { libraryKeySet, libraryTexts, type LibraryText } from "./library-texts";
+import { isKkLibraryText, libraryKeySet, librarySynthText, libraryTexts, type LibraryText } from "./library-texts";
 import { acceptSay, pronounceText, ruRule, wordKey, wordsInText, type WordSay } from "./pronounce";
 import { filesEncActive, familyOfPath } from "@/lib/db/storage";
 import { CANDIDATES, clipHash, familyClipHash, parseChoice, SAMPLE_QUESTIONS, specKey, takeNumbers, type Candidate, type VoiceChoice, type VoiceSpec } from "./settings";
@@ -364,7 +364,7 @@ async function libraryRows(spec: VoiceSpec, store: VoiceStore, fresh = false): P
 
 /** Хэши дублей фразы библиотеки в раунде. Текст для синтеза — по правилу букв (как у живого синтеза без слов семьи). */
 export function libraryTakeHashes(text: string, spec: VoiceSpec, round: number): string[] {
-  return takeNumbers(round).map((t) => clipHash(ruRule(text), spec, t));
+  return takeNumbers(round).map((t) => clipHash(librarySynthText(text), spec, t));
 }
 
 /** Какой дубль играет продукт: выбранный, иначе первый. */
@@ -421,7 +421,7 @@ export async function planSpeech(
         if (clip?.status === "ready") return { kind: "library", text: s.text, clip: await upgradeClip(clip, store), failed: false };
       }
       // живой синтез (или дубль библиотеки ещё не готов — тот же текст первым дублем)
-      const synthText = pronounceText(s.text, says);
+      const synthText = isKkLibraryText(s.text) ? s.text : pronounceText(s.text, says);
       const req: ClipRequest = { kind: "live", text: s.text, synthText, spec, take: liveTake, familyId: opts.familyId ?? null };
       const r = await ensureClip(req, waitMs, store);
       if (r.background) background.push(r.background);
@@ -546,7 +546,7 @@ export async function generateLibraryBatch(
       newRows.push(row);
     }
     takeNumbers(row.round).forEach((take, i) => {
-      if (clips.get(row!.takes[i]!)?.status !== "ready") jobs.push({ kind: "library", text: t.text, synthText: ruRule(t.text), spec, take });
+      if (clips.get(row!.takes[i]!)?.status !== "ready") jobs.push({ kind: "library", text: t.text, synthText: librarySynthText(t.text), spec, take });
     });
   }
   await store.upsertLibrary(newRows);

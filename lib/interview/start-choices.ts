@@ -28,8 +28,8 @@ export const SPOKEN_CHOICES = [
   { id: "ru,koryo", langs: ["ru", "koryo"], label: "По-русски, иногда на корё мар", pack: "koryo" },
   { id: "ru", langs: ["ru"], label: "По-русски" },
   { id: "ru,kk", langs: ["ru", "kk"], label: "По-русски, с казахскими словами", pack: "kz" },
-  // #300: только с флагом spoken_kk (spokenChoices); озвучка и показ вопроса по-казахски — #234, пока вопросы звучат по-русски
-  { id: "kk", langs: ["kk"], label: "По-казахски", hint: "вопросы пока звучат по-русски", pack: "kz" },
+  // #300: только с флагом spoken_kk (spokenChoices); вопросы звучат и показываются по-казахски (#234), пока нет готового клипа — по-русски
+  { id: "kk", langs: ["kk"], label: "По-казахски", pack: "kz" },
 ] as const satisfies readonly { id: string; langs: readonly SpokenLang[]; label: string; hint?: string; pack?: string }[];
 
 /** «По-казахски» (рассказ целиком на kk) — только с флагом spoken_kk (#300): расшифровка kk не проверена на живых записях (#238). */
@@ -43,7 +43,6 @@ export function spokenChoices(packs: readonly string[], spokenKkOn = false): Cho
   return SPOKEN_CHOICES.filter((c) => (!("pack" in c) || packs.includes(c.pack)) && (spokenKkOn || c.id !== SPOKEN_KK_ONLY)).map((c) => ({
     id: c.id,
     label: c.label,
-    ...("hint" in c ? { hint: c.hint } : {}),
   }));
 }
 

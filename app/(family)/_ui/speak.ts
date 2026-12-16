@@ -1167,6 +1167,12 @@ function speakSync(p: Prepared, text: string, opts: { auto?: boolean; onEnd?: ()
 
 // ---------------- голос браузера ----------------
 
+/** Д9: что читать голосом браузера вместо текста: казахский русским голосом не читаем */
+const browserFallbacks = new Map<string, string>();
+export function setBrowserFallback(text: string, fallback: string): void {
+  browserFallbacks.set(text, fallback);
+}
+
 /** Голос браузера (ru-RU). Без проверок повторов — их делает speak(); fallback хорошего голоса зовёт напрямую. */
 function speakBrowser(spoken: string, opts: { auto?: boolean; onEnd?: () => void; display?: string }): void {
   const text = opts.display ?? spoken; // на экране и в состоянии кнопки — весь вопрос; вслух — что ещё не прозвучало
@@ -1179,7 +1185,7 @@ function speakBrowser(spoken: string, opts: { auto?: boolean; onEnd?: () => void
   clearTimer();
   synth.cancel();
   stopAudio();
-  const u = new SpeechSynthesisUtterance(spoken);
+  const u = new SpeechSynthesisUtterance(browserFallbacks.get(text) ?? spoken);
   u.lang = "ru-RU";
   u.rate = 0.9; // чуть медленнее — для старших
   const voice = ruVoice();

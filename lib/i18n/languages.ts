@@ -116,10 +116,10 @@ export const LANGUAGES = {
         note: "ru+kk и kk на /start; расшифровка kk не проверена на живых записях; у киоска и центра закрыто (lib/source-rules.ts)",
       },
       questions: {
-        status: "beta",
-        files: ["content/packs/general/questions.ts", "content/packs/kz/pack.ts", "lib/interview/question-line.ts"],
+        status: "on",
+        files: ["content/packs/general/questions.ts", "content/packs/kz/pack.ts", "lib/interview/question-line.ts", "lib/voice/kk.ts"],
         issues: [234, 281, 1200],
-        note: "тексты kk вычитаны носителем 15.12 (кроме roots-05 — повторно); вопросы пока звучат по-русски",
+        note: "тексты kk вычитаны носителем 15.12 (кроме roots-05 — повторно); «По-казахски» — kk-клипы библиотеки, без клипа — русский",
       },
       book: {
         status: "beta",
