@@ -142,13 +142,15 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
             <GateLine title="пилот" g={gate.pilot} />
           </ul>
           <p className="mt-2 text-xs text-muted">
-            До слияния Л2b-1 ступень только запоминается (конвейер её не читает) — #1313. Пилот — только агрегаты; меньше 5 семей — «мало данных».
+            Ступень читает сборка главы (Л2b-1): на «пилоте» — семьи с book_native_lang в labs, на «для всех» — все с book_any_lang. Потолок в коде:{" "}
+            <b>{STAGE_RU[gate.ceiling]}</b>
+            {gate.ceilingNote ? ` — ${gate.ceilingNote}` : ""}. Пилот — только агрегаты; меньше 5 семей — «мало данных».
           </p>
           <div className="mt-3 flex flex-col gap-3 sm:flex-row">
             {gate.next && gate.next !== "on" ? (
               <StageForm g={gate} back={backTo} to={gate.next} label={`Следующая ступень: ${STAGE_RU[gate.next]}${gate.ready ? "" : " (ворота не зелёные)"}`} testId="stage-next" />
             ) : null}
-            {gate.stage === "pilot" ? <StageForm g={gate} back={backTo} to="on" label="Включить для всех" testId="stage-on" /> : null}
+            {gate.stage === "pilot" && gate.next === "on" ? <StageForm g={gate} back={backTo} to="on" label="Включить для всех" testId="stage-on" /> : null}
             {prevStage(gate.stage) ? <StageForm g={gate} back={backTo} to={prevStage(gate.stage)!} label="Откатить" testId="stage-back" ghost /> : null}
           </div>
         </Section>

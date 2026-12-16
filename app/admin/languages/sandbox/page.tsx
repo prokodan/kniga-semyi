@@ -1,6 +1,6 @@
 // /admin/languages/sandbox — Л2e (#1306, флаг review_v2): «Песочница сборки». Вымышленный персонаж (или демо is_demo — после
 // Л2b-1) + язык → две главы рядом (на языке рассказа и через русский) с метриками → «Отправить носителям на сравнение».
-// Живые семьи — никогда (тест в n2.test.ts). До слияния Л2b-1 главы — демо-заглушка (#1313).
+// Живые семьи — никогда (тест в n2.test.ts). До персонажей eval Л2b-2 на языках главы — демо-заглушка (#1313).
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Notice, Section, btnGhostCls, inputCls } from "@/components/admin/ui";
@@ -33,7 +33,7 @@ export default async function SandboxPage({ searchParams }: { searchParams: Sear
 
   return (
     <Shell title="Песочница сборки" sub="Одна глава двумя путями — рядом, с метриками. Только вымышленные персонажи и демо." msg={one(sp.msg)} tone={one(sp.tone)}>
-      <Notice tone="info">Живые семьи здесь не появляются никогда. Главы ниже — демо-заглушка до слияния Л2b-1 (#1313): сборку двумя путями подключим после.</Notice>
+      <Notice tone="info">Живые семьи здесь не появляются никогда. Главы ниже — демо-заглушка: сборка двумя путями (Л2b-1) ждёт персонажей eval на языках из Л2b-2 (#1313).</Notice>
       <form className="flex flex-col gap-2 sm:flex-row" method="get">
         <select name="persona" defaultValue={persona} className={inputCls} aria-label="Персонаж">
           {FICTION_PERSONAS.map((p) => (
@@ -42,7 +42,7 @@ export default async function SandboxPage({ searchParams }: { searchParams: Sear
             </option>
           ))}
           <option value="" disabled>
-            Демо-семья (is_demo) — после Л2b-1
+            Демо-семья (is_demo) — после Л2b-2
           </option>
         </select>
         <select name="lang" defaultValue={lang} className={inputCls} aria-label="Язык">

@@ -1,6 +1,6 @@
 import "server-only";
 // Л2e (#1306, флаг review_v2): данные экрана «Языки» — матрица, страница слоя, ворота. Источники: задания носителям v2 (Л1e)
-// и Н2 (review_links), находки (quality_findings), ступени (заглушка Л2b-1), отчёт eval (Л2b-2), пилот и сигналы (заглушки).
+// и Н2 (review_links), находки (quality_findings), ступени (Л2b-1, lang_stages), отчёт eval (Л2b-2), пилот и сигналы (заглушки).
 // Всё обезличено: семьи не читаем; задания — только каталог и вымышленные тексты.
 import { linkStatus } from "@/app/admin/reviews/_lib/core";
 import type { CheckBundle } from "@/app/admin/quality/checks/_lib/repo";
@@ -14,6 +14,7 @@ import {
   GATED,
   LANGS,
   LAYERS,
+  STAGES,
   cellOf,
   evalGate,
   layerApplies,
@@ -29,7 +30,7 @@ import {
   type Stage,
 } from "./model";
 import { loadLangReport, pilotStats } from "./sources";
-import { getStages } from "./stages";
+import { getStages, stageCeiling } from "./stages";
 
 /** Какие задания питают слой. */
 const V2_LAYER: Readonly<Record<ReviewTaskType, Layer[]>> = { phrases: ["phrases", "voice"], ui: ["ui"], book: ["book"] };
@@ -115,18 +116,30 @@ export interface GateCard {
   ok: boolean;
   /** Все условия следующей ступени зелёные (для подписи кнопки) */
   ready: boolean;
+  /** Потолок реестра (lib/i18n/languages.ts): выше админка не поднимет */
+  ceiling: Stage;
+  ceilingNote: string | null;
 }
 
 /** Ворота: на eval нужен отчёт без 🔴; на носителей — + сравнения; на пилот и «для всех» — + пилот. */
-export function gateCard(lang: ReviewTaskLang, stage: Stage, report: LangReport | null, cmp: CompareTally, pilot: PilotStats | null): GateCard {
+export function gateCard(
+  lang: ReviewTaskLang,
+  stage: Stage,
+  report: LangReport | null,
+  cmp: CompareTally,
+  pilot: PilotStats | null,
+  cap: { ceiling: Stage; note: string | null } = { ceiling: "on", note: null },
+): GateCard {
   const e = evalGate(report?.langs[lang]);
   const r = reviewersGate({ wins: cmp.story, total: cmp.total });
   const p = pilotGate(pilot);
-  const next = nextStage(stage);
+  const n = nextStage(stage);
+  // выше потолка реестра следующей ступени нет (кнопку не показываем, а пишем почему)
+  const next = n && STAGES.indexOf(n) <= STAGES.indexOf(cap.ceiling) ? n : null;
   const need: Gate[] = next === "eval" ? [] : next === "review" ? [e] : next === "pilot" ? [e, r] : next === "on" ? [e, r, p] : [];
   // «выключен → eval» — почин Данила, а не ожидание: в «Ждут решения» и «можно: …» не попадает
   const ready = next !== null && need.every((g) => g.state === "ok");
-  return { lang, stage, next, eval: e, reviewers: r, pilot: p, ok: ready && stage !== "off", ready };
+  return { lang, stage, next, eval: e, reviewers: r, pilot: p, ok: ready && stage !== "off", ready, ceiling: cap.ceiling, ceilingNote: cap.note };
 }
 
 export interface Overview {
@@ -153,7 +166,7 @@ export async function overview(): Promise<Overview> {
   const tasks = taskLines(v2, n2);
   const gates: GateCard[] = [];
   for (const lang of LANGS)
-    if (layerApplies(lang, "story_book")) gates.push(gateCard(lang, stages.get(stageKey("story_book", lang)) ?? "off", report, compareOf(n2, lang), await pilotStats(lang)));
+    if (layerApplies(lang, "story_book")) gates.push(gateCard(lang, stages.get(stageKey("story_book", lang)) ?? "off", report, compareOf(n2, lang), await pilotStats(lang), stageCeiling(lang)));
   const cells = {} as Overview["cells"];
   for (const lang of LANGS) {
     cells[lang] = {} as Record<Layer, Cell>;

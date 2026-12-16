@@ -1,7 +1,8 @@
-// Л2e (#1306): ЗАГЛУШКИ до слияния Л2b-1 (сборка главы двумя путями) и Л2a (мостики и уточнения на языке рассказа).
-// Только вымышленные персонажи — живых семей здесь нет и не будет (песочница и задания «Книга: сравнение» / «Живой диалог»).
-// После слияния: assembleTwoWays → функция Л2b-1 (вымышленный персонаж или демо-семья is_demo), dialogScript → симуляция
-// интервью Л2a; формат возврата этих функций — контракт экрана (менять вместе с UI).
+// Л2e (#1306): ЗАГЛУШКИ. Сборка двумя путями есть в Л2b-1 (lib/book/assemble/two-path.ts → assembleTwoPaths: вымышленный
+// персонаж eval или демо-семья is_demo, живая семья — ошибка до ИИ), но ей нужен источник главы со словами рассказчика на
+// языке — персонажей eval на ko / en / uk приносит Л2b-2 (#1305). До них — демо-глава ниже; подключение — #1313.
+// «Живой диалог» — до Л2a (#1279, #1314): реплики из каталога фраз движка. Только вымышленные персонажи — живых семей здесь
+// нет и не будет. Формат возврата этих функций — контракт экрана (менять вместе с UI).
 import type { ReviewTaskLang } from "@/lib/types";
 import type { AssemblePath } from "./core";
 import { phraseCards } from "../v2/materials";
@@ -20,7 +21,7 @@ export interface TwoWays {
   lang: ReviewTaskLang;
   title: string;
   chapters: Record<AssemblePath, string>;
-  /** true — демо-заглушка (до Л2b-1), а не настоящая сборка */
+  /** true — демо-заглушка (до персонажей eval Л2b-2), а не настоящая сборка */
   stub: boolean;
 }
 
@@ -61,8 +62,8 @@ const CHILDHOOD: Partial<Record<ReviewTaskLang, { title: string } & Record<Assem
 export const COMPARE_LANGS: readonly ReviewTaskLang[] = ["kk", "ko", "en", "uk"];
 
 /**
- * ЗАГЛУШКА Л2b-1: глава вымышленного персонажа, собранная двумя путями. null — нечего сравнивать (ru, нет персонажа).
- * После Л2b-1 — вызов сборки (вымышленный персонаж или демо is_demo; живые семьи — никогда).
+ * ЗАГЛУШКА (#1313): глава вымышленного персонажа «двумя путями». null — нечего сравнивать (ru, нет персонажа).
+ * С персонажами Л2b-2 — assembleTwoPaths Л2b-1 (вымышленный персонаж или демо is_demo; живые семьи — никогда).
  */
 export function assembleTwoWays(persona: string, lang: ReviewTaskLang): TwoWays | null {
   if (!isFictionPersona(persona)) return null;
