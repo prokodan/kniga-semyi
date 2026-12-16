@@ -1,30 +1,82 @@
 // #231: на какие языки переводить главу — чистые функции (без server-only, для тестов и симулятора).
 // Языки книги — families.book_langs (первый — основной, L0 #230). Казахский — только с флагом lang_kk:
 // флаг выключен, а в book_langs есть kk (семье выключили labs) → книга как сейчас (ru, ko).
+// Л2b-1 (#1307, флаг book_any_lang; решения Данила 16.12): языки книги — любые 1–2 базовых из реестра (слой book ≥ beta:
+// ru, kk, ko, en, uk) за одну цену, третий и следующие — докупка. Какие языки есть, решает реестр lib/i18n/languages.ts,
+// а не списки здесь: «старые» языки (до Л2b-1) — те, чей слой book не за флагом book_any_lang. Флаг выключен — всё как было.
 import { bookLangs } from "@/lib/book/texts";
+import { language, languagesFor, layerOf, listedLanguages } from "@/lib/i18n/languages";
 import { DEFAULT_BOOK_LANGS, type BookLang } from "@/lib/types";
 
-/** Языки книги семьи с учётом флага lang_kk. */
-export function effectiveBookLangs(family: { book_langs?: readonly string[] | null } | null | undefined, kkOn: boolean): BookLang[] {
+type FamilyLangs = { book_langs?: readonly string[] | null } | null | undefined;
+
+/** Л2b-1: какие флаги языков книги включены у семьи. kk — lang_kk; любые языки и общий конвейер — book_any_lang. */
+export interface BookLangFlags {
+  kk: boolean;
+  any?: boolean;
+}
+
+const flagsOf = (f: boolean | BookLangFlags): BookLangFlags => (typeof f === "boolean" ? { kk: f } : f);
+
+/** Языки слоя book реестра в порядке реестра (= BookLang). */
+export const ALL_BOOK_LANGS: readonly BookLang[] = listedLanguages("book");
+
+/** Языки книги до Л2b-1 (ru, ko, kk): слой book не за флагом book_any_lang. Из реестра, не списком. */
+export const LEGACY_BOOK_LANGS: readonly BookLang[] = ALL_BOOK_LANGS.filter((l) => layerOf(l, "book").flag !== "book_any_lang");
+
+/**
+ * Л2b-1: можно ли семье язык книги при этих флагах: слой book ≥ beta, его флаг слоя (lang_kk / book_any_lang) включён.
+ * Без book_any_lang — только старые языки (kk — с lang_kk).
+ */
+export function bookLangAllowed(lang: string, flags: boolean | BookLangFlags): lang is BookLang {
+  const f = flagsOf(flags);
+  if (!(ALL_BOOK_LANGS as readonly string[]).includes(lang) || !languagesFor("book").includes(lang as BookLang)) return false;
+  const flag = layerOf(lang as BookLang, "book").flag;
+  if (flag === "lang_kk") return f.kk;
+  if (flag === "book_any_lang") return Boolean(f.any);
+  return true;
+}
+
+/**
+ * Языки книги семьи с учётом флагов. Второй аргумент — включён ли lang_kk (как раньше) или флаги целиком { kk, any }.
+ * Без book_any_lang — поведение до Л2b-1 байт в байт: в book_langs язык, которого семье сейчас нельзя (kk без lang_kk,
+ * en / uk без book_any_lang), → книга как сейчас (ru, ko).
+ */
+export function effectiveBookLangs(family: FamilyLangs, flags: boolean | BookLangFlags): BookLang[] {
+  const f = flagsOf(flags);
   const langs = bookLangs(family);
-  if (!kkOn && langs.includes("kk")) return [...DEFAULT_BOOK_LANGS];
+  if (langs.some((l) => !bookLangAllowed(l, f))) return [...DEFAULT_BOOK_LANGS];
   // #306: докупленный язык («Добавить язык») — третьим в book_langs, после базовой пары; только с lang_kk
-  return kkOn ? [...langs, ...extraBookLangs(family, langs)] : langs;
+  if (!f.kk) return langs;
+  return [...langs, ...(f.any ? extraLangs(family, langs, f) : extraBookLangs(family, langs))];
+}
+
+/**
+ * Л2b-1: докупленные языки сверх базовой пары — любой язык реестра, который семье можно (в том числе ru: книга kk,en +
+ * русский третьим). Без book_any_lang — то же, что extraBookLangs.
+ */
+export function extraLangs(family: FamilyLangs, base: readonly BookLang[] = bookLangs(family), flags: BookLangFlags = { kk: true }): BookLang[] {
+  if (!flags.any) return extraBookLangs(family, base);
+  if (base.length < 2) return [];
+  const out: BookLang[] = [];
+  for (const l of (family?.book_langs ?? []).slice(2)) {
+    if (bookLangAllowed(l, flags) && !base.includes(l) && !out.includes(l)) out.push(l);
+  }
+  return out;
 }
 
 /**
  * #306: докупленные языки сверх базовой пары — book_langs[2…] (известные, без повторов). Базовая пара — первые два
  * (bookLangs), её семья выбирает до первой готовой главы; третий язык появляется только после демо-оплаты.
+ * Л2b-1: «известные» — старые языки реестра кроме ru (как было: kk, ko); любые языки — extraLangs с book_any_lang.
  */
-export function extraBookLangs(
-  family: { book_langs?: readonly string[] | null } | null | undefined,
-  base: readonly BookLang[] = bookLangs(family),
-): Exclude<BookLang, "ru">[] {
+export function extraBookLangs(family: FamilyLangs, base: readonly BookLang[] = bookLangs(family)): Exclude<BookLang, "ru">[] {
   if (base.length < 2) return []; // книга «только RU»: добавленный язык становится вторым, а не третьим
   const raw = (family?.book_langs ?? []).slice(2);
   const out: Exclude<BookLang, "ru">[] = [];
   for (const l of raw) {
-    if ((l === "ko" || l === "kk") && !base.includes(l) && !out.includes(l)) out.push(l);
+    const known = (LEGACY_BOOK_LANGS as readonly string[]).includes(l) && l !== "ru";
+    if (known && !base.includes(l as BookLang) && !out.includes(l as Exclude<BookLang, "ru">)) out.push(l as Exclude<BookLang, "ru">);
   }
   return out;
 }
@@ -44,7 +96,7 @@ export function pendingTranslations(
   return translationTargets(langs, source).filter((l) => (l === "ko" ? !story.text_ko : !have.includes(l)));
 }
 
-/** Варианты «Языки книги» на странице семьи (решение Данила 27.11: RU / RU+KR / RU+KZ — одна цена). */
+/** Варианты «Языки книги» на странице семьи (решение Данила 27.11: RU / RU+KR / RU+KZ — одна цена). Без book_any_lang — они. */
 export const BOOK_LANG_CHOICES = [
   { id: "ru,ko", langs: ["ru", "ko"], label: "Русский и корейский", hint: "как сейчас: глава по-русски, рядом перевод на корейский" },
   { id: "ru,kk", langs: ["ru", "kk"], label: "Русский и казахский", hint: "глава по-русски, рядом перевод на казахский" },
@@ -52,6 +104,35 @@ export const BOOK_LANG_CHOICES = [
 ] as const satisfies readonly { id: string; langs: readonly BookLang[]; label: string; hint: string }[];
 
 export type BookLangChoice = (typeof BOOK_LANG_CHOICES)[number]["id"];
+
+export interface AnyBookLangChoice {
+  /** "kk,en" — коды через запятую, первый — основной */
+  id: string;
+  langs: BookLang[];
+  /** «Казахский и английский» */
+  label: string;
+}
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/**
+ * Л2b-1 (флаг book_any_lang, решение Данила 16.12): варианты «Языки книги» от реестра — любые 1–2 языка слоя book ≥ beta
+ * за одну цену, первый — основной. Порядок: сначала по одному языку, потом пары (основной — в порядке реестра).
+ */
+export function anyBookLangChoices(flags: BookLangFlags = { kk: true, any: true }): AnyBookLangChoice[] {
+  const langs = ALL_BOOK_LANGS.filter((l) => bookLangAllowed(l, flags));
+  const name = (l: BookLang) => language(l).ru;
+  const one = langs.map((l) => ({ id: l, langs: [l], label: `Только ${name(l)}` }));
+  const two = langs.flatMap((a) => langs.filter((b) => b !== a).map((b) => ({ id: `${a},${b}`, langs: [a, b], label: `${cap(name(a))} и ${name(b)}` })));
+  return [...one, ...two];
+}
+
+/** Л2b-1: разобрать выбор «Языки книги» ("kk,en") — 1–2 разрешённых языка без повторов; иначе null. */
+export function parseBookLangChoice(id: string, flags: BookLangFlags): BookLang[] | null {
+  const parts = id.split(",").map((x) => x.trim());
+  if (!parts.length || parts.length > 2 || new Set(parts).size !== parts.length) return null;
+  return parts.every((p) => bookLangAllowed(p, flags)) ? (parts as BookLang[]) : null;
+}
 
 export function choiceOf(langs: readonly BookLang[]): BookLangChoice | null {
   return BOOK_LANG_CHOICES.find((c) => c.langs.join(",") === langs.join(","))?.id ?? null;
@@ -121,6 +202,9 @@ export const LANG_UI: Readonly<Record<SecondLang, LangUi>> = {
     qr: null, // #294: строка — от носителя (#295)
     listenFooter: null,
   },
+  // Л2b-1 (флаг book_any_lang): подписи на английском / украинском — от Л2c (показ книги); пока только по-русски
+  en: { name: "английский", to: "на английский", prep: "английском", adverb: "По-английски", tagline: null, qr: null, listenFooter: null },
+  uk: { name: "украинский", to: "на украинский", prep: "украинском", adverb: "По-украински", tagline: null, qr: null, listenFooter: null },
 };
 
 /** Подписи второго языка книги; null — книга только на русском. */
@@ -142,7 +226,7 @@ export function bookLangsPhrase(langs: readonly BookLang[]): string {
 export function targetLangs(langs: readonly BookLang[]): SecondLang[] {
   const second = secondLang(langs);
   if (!second) return [];
-  const rest = translationTargets(langs).filter((l): l is SecondLang => (l === "ko" || l === "kk") && l !== second);
+  const rest = translationTargets(langs).filter((l): l is SecondLang => l !== "ru" && l !== second);
   return [second, ...new Set(rest)];
 }
 

@@ -3,6 +3,7 @@ import type { FlagInfo } from "../info";
 import accounts_v1 from "./accounts_v1";
 import assembler_q1 from "./assembler_q1";
 import book_any_lang from "./book_any_lang";
+import book_native_lang from "./book_native_lang";
 import bot_v2 from "./bot_v2";
 import design_v3 from "./design_v3";
 import family_recipe from "./family_recipe";
@@ -39,6 +40,7 @@ export const DEFS = {
   accounts_v1,
   assembler_q1,
   book_any_lang,
+  book_native_lang,
   bot_v2,
   design_v3,
   family_recipe,

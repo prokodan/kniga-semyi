@@ -6,12 +6,12 @@
 // и не звучит голосом ведущего («Теперь про детство…»). Не прошла (и после одного повтора) — глава выходит БЕЗ связки:
 // это не отказ главы. Связка — отдельное поле book_chapters.link: текст главы, её проверки, «Голос» и порядок историй
 // не меняются. Чистые функции: их вызывают сервер (job.ts) и eval.
-import type { AiInput, AssembleLang } from "@/lib/ai/types";
+import type { AiInput } from "@/lib/ai/types";
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { yearsRu } from "@/lib/pipeline/years";
 import type { LifeBlock } from "@/lib/types";
 import { announcerSentences } from "../assemble/checks";
-import { digitYears, rulesOf, type ChapterLang } from "../assemble/lang-rules";
+import { digitYears, rulesOf, type AssembleLang, type ChapterLang } from "../assemble/lang-rules";
 import { fold, splitSentences, tokens } from "../assemble/metrics";
 import { chapterTitle, type ChapterSource } from "../assemble/source";
 

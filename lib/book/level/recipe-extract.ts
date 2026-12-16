@@ -7,7 +7,8 @@
 // Без server-only: роутер ИИ передаётся снаружи (тесты — заглушка, сервер — lib/ai).
 import { RECIPE_QUESTIONS, type RecipeItem } from "@/content/questions/recipe";
 import type { AiRouter } from "@/lib/ai/router";
-import { AiUnavailableError, type AssembleLang } from "@/lib/ai/types";
+import { AiUnavailableError } from "@/lib/ai/types";
+import type { AssembleLang } from "../assemble/lang-rules";
 import { RECIPE_V2_MAX_INGREDIENTS, RECIPE_V2_MAX_STEPS, recipeOutsideWords, type FamilyRecipe } from "./recipe";
 
 /** Ниже этой уверенности модели карточки нет (промпт Д8b). */

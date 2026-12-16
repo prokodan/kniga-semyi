@@ -248,6 +248,25 @@ export class SupabaseBookRepo implements BookRepo {
     if (error) throw new Error(`book_chapters: ${error.message}`);
   }
 
+  async chapterManual(key: ChapterKey) {
+    const { data, error } = await this.db.from("book_chapters").select("lang, manual").eq("family_id", key.familyId).eq("storyteller_id", key.storytellerId).eq("block", key.block);
+    if (error) return {};
+    return Object.fromEntries(((data ?? []) as { lang: string; manual: unknown }[]).map((r) => [r.lang, r.manual ?? []]));
+  }
+
+  async saveChapterManual(key: ChapterKey, lang: BookLang, manual: unknown[]) {
+    const { data, error } = await this.db
+      .from("book_chapters")
+      .update({ manual })
+      .eq("family_id", key.familyId)
+      .eq("storyteller_id", key.storytellerId)
+      .eq("block", key.block)
+      .eq("lang", lang)
+      .select("id");
+    if (error) throw new Error(`book_chapters: ${error.message}`);
+    if (!data?.length) throw new Error("book_chapters: строки главы нет");
+  }
+
   async deleteChapters(ids: readonly string[]) {
     if (ids.length) await this.db.from("book_chapters").delete().in("id", [...ids]);
   }

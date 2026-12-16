@@ -14,7 +14,7 @@ import { instrument } from "@/eval/quality";
 import { deriveEvalSteps, EvalStore, evalFlash, evalFlashLite } from "@/eval/store";
 import { DEFAULT_PROVIDERS, DEFAULT_ROUTES, type RouteEntry } from "@/lib/ai/config";
 import { createRouter } from "@/lib/ai/router";
-import { ASSEMBLE_LANGS, type AssembleLang } from "@/lib/ai/types";
+import { ASSEMBLE_LANGS, type AssembleLang } from "@/lib/book/assemble/lang-rules";
 import { getAiMode } from "@/lib/env";
 import { langPathsFile, langPathsLine, renderLangPaths, runLangPaths, type LangPathAi, type LangPathsReport, type RunLangPathsOptions } from "./lang-paths";
 

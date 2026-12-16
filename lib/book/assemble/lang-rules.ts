@@ -20,6 +20,13 @@ export type ChapterLang = (typeof CHAPTER_LANGS)[number];
 /** Языки, у которых правила — из этого файла (у русского — свои, в checks.ts и link.ts, как были). */
 export type RuleLang = Exclude<ChapterLang, "ru">;
 
+/**
+ * Языки, на которых глава собирается из оригинала рассказа (поле `lang` шага assemble; контракт — Л2b-1: любой язык
+ * книги, кроме ru). У каждого здесь есть дополнение prompts/assemble.<lang>.md и правила проверок.
+ */
+export const ASSEMBLE_LANGS = ["kk", "ko", "en", "uk"] as const satisfies readonly RuleLang[];
+export type AssembleLang = RuleLang;
+
 export const isChapterLang = (x: unknown): x is ChapterLang => typeof x === "string" && (CHAPTER_LANGS as readonly string[]).includes(x);
 
 /** Слово родства: основа и сколько букв окончания допускаем («мам» + 2 = мама, мами, мамою — нет; «бабц» + 2 = бабця, бабці). */

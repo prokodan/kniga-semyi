@@ -29,14 +29,16 @@ const STEP_MAX_WORDS: number = OTK_THRESHOLDS.recipe.stepMaxWords;
 export const RECIPE_VERSION = 1;
 
 /** Заголовок вставки на языках книги (ko / kk — на вычитку носителю, как остальные подписи книги). */
-export const RECIPE_TITLE: Readonly<Record<BookLang, string>> = { ru: "Рецепт нашей семьи", ko: "우리 집 요리법", kk: "Біздің отбасының рецепті" };
+export const RECIPE_TITLE: Readonly<Record<BookLang, string>> = { ru: "Рецепт нашей семьи", ko: "우리 집 요리법", kk: "Біздің отбасының рецепті", en: "Our family recipe", uk: "Рецепт нашої родини" };
 /** Д8b: заголовок раздела «Рецепты нашей семьи» (рецепты блока) на языках книги — ko / kk на вычитку носителю. */
-export const RECIPES_TITLE: Readonly<Record<BookLang, string>> = { ru: "Рецепты нашей семьи", ko: "우리 집 요리법", kk: "Біздің отбасының рецепттері" };
+export const RECIPES_TITLE: Readonly<Record<BookLang, string>> = { ru: "Рецепты нашей семьи", ko: "우리 집 요리법", kk: "Біздің отбасының рецепттері", en: "Our family recipes", uk: "Рецепти нашої родини" };
 /** Подписи карточки на языках книги. */
 export const RECIPE_LABELS: Readonly<Record<BookLang, { cook: string; need: string; steps: string; said: string }>> = {
   ru: { cook: "Кто готовил", need: "Что нужно", steps: "Как готовили", said: "Словами рассказчика, как в рассказе" },
   ko: { cook: "만든 사람", need: "재료", steps: "만드는 법", said: "이야기 속 말 그대로" },
   kk: { cook: "Кім пісірген", need: "Не керек", steps: "Қалай пісірген", said: "Әңгімедегі сөздермен" },
+  en: { cook: "Who cooked it", need: "What you need", steps: "How it was made", said: "In the storyteller's own words" },
+  uk: { cook: "Хто готував", need: "Що потрібно", steps: "Як готували", said: "Словами оповідача, як в історії" },
 };
 
 export interface RecipeStory {

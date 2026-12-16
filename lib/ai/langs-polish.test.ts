@@ -4,7 +4,8 @@
 import { describe, expect, it } from "vitest";
 import { loadPrompt, promptAddenda, promptPath, promptVariant } from "./prompts";
 import { mockProvider } from "./providers/mock";
-import { ASSEMBLE_LANGS, inputSchemas, outputSchemas } from "./types";
+import { ASSEMBLE_LANGS } from "@/lib/book/assemble/lang-rules";
+import { inputSchemas, outputSchemas } from "./types";
 
 const chapter = { storytellerName: "Күлжамал", gender: "f" as const, block: "roots" as const, chapterTitle: "Корни", stories: [{ id: "s1", question: "", title: "", text: "Мен Жуалыда тудым.", quote: "" }] };
 
@@ -23,8 +24,10 @@ describe("#495: сборка главы из казахского оригина
   it("схема: lang необязателен и не появляется у старого входа", () => {
     expect("lang" in inputSchemas.assemble.parse(chapter)).toBe(false);
     expect(inputSchemas.assemble.parse({ ...chapter, lang: "kk" })).toMatchObject({ lang: "kk" });
+    // Л2b-1: любой язык рассказа, кроме ru (глава на русском — без поля, вход прежний)
+    expect(inputSchemas.assemble.parse({ ...chapter, lang: "en" })).toMatchObject({ lang: "en" });
     expect(() => inputSchemas.assemble.parse({ ...chapter, lang: "ru" })).toThrow();
-    expect(() => inputSchemas.assemble.parse({ ...chapter, lang: "de" })).toThrow();
+    expect(() => inputSchemas.assemble.parse({ ...chapter, lang: "xx" })).toThrow();
   });
 });
 

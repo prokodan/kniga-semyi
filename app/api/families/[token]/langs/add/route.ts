@@ -1,5 +1,5 @@
 // #306 (флаги lang_kk + lang_change): «Добавить язык» после первой готовой (бесплатной) главы.
-// POST /api/families/:token/langs/add { lang: "kk" | "ko", agree: true } → демо-оплата (lib/payments, денег нет) → язык в конец
+// POST /api/families/:token/langs/add { lang: <язык книги реестра>, agree: true } → демо-оплата (lib/payments, денег нет) → язык в конец
 // families.book_langs → согласие галочкой (book_lang_consents, reason add) → готовые главы встают на перевод.
 // Оплата: без флага payments_v2 — строка demo_orders (product = "lang"); с флагом (#983) — заказ extra.lang в orders и
 // право extra.lang.<код> в entitlements (buyLang), цена из прайса. Повторное нажатие: язык уже есть — тот же ответ без второго заказа.
@@ -13,12 +13,14 @@ import { checkoutLangDemo } from "@/lib/payments";
 import { buyLang, paymentsV2 } from "@/lib/payments/server";
 import { PaymentError } from "@/lib/payments/service";
 import { addableLangs, langsLocked, withAddedLang } from "@/lib/payments/langs";
+import { BOOK_LANGS } from "@/lib/ai/types";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { kickTranslations, saveLangConsent, saveLangOrder, writeBookLangs } from "../change";
 
 export const dynamic = "force-dynamic";
 
-const Body = z.object({ lang: z.enum(["kk", "ko"]), agree: z.boolean().optional() });
+// Л2b-1 (флаг book_any_lang): любой язык слоя book реестра; какой можно именно этой книге — addableLangs ниже
+const Body = z.object({ lang: z.enum(BOOK_LANGS), agree: z.boolean().optional() });
 
 const inFlight = new Map<string, Promise<unknown>>();
 
@@ -32,9 +34,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
       return ok({ error: "forbidden", message: "Добавить язык пока нельзя" }, 403);
     }
     const { lang, agree } = Body.parse(await readJson(req));
-    const before = effectiveBookLangs(family, true);
+    const flags = { kk: true, any: flagFor("book_any_lang", fctx) };
+    const before = effectiveBookLangs(family, flags);
     if (before.includes(lang)) return ok({ langs: before, queued: 0, repeated: true });
-    if (!addableLangs(before).includes(lang)) throw new AccessError("bad_request", "Этот язык добавить нельзя");
+    if (!addableLangs(before, flags).includes(lang)) throw new AccessError("bad_request", "Этот язык добавить нельзя");
     if (!langsLocked(view.stories)) {
       throw new AccessError("bad_request", "Первой главы ещё нет — языки книги пока можно просто выбрать на странице книги");
     }
@@ -46,7 +49,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     if (prev) {
       await prev.catch(() => undefined);
       const again = await requireFamily(token, "pay");
-      const now = effectiveBookLangs(again.family, true);
+      const now = effectiveBookLangs(again.family, flags);
       if (now.includes(lang)) return ok({ langs: now, queued: 0, repeated: true });
     }
     const run = (async () => {

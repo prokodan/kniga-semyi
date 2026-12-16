@@ -2,6 +2,7 @@
 // Правило чтения (LANGUAGES.md §2.4): строка story_texts для языка есть → берём её, иначе — старые колонки
 // (text_ru / title / quote и text_ko / title_ko / quote_ko). Пока колонки — зеркало story_texts (триггер
 // stories_mirror_texts в миграции 20261127180000), результат для ru и ko совпадает с сегодняшним.
+import { listedLanguages } from "@/lib/i18n/languages";
 import { DEFAULT_BOOK_LANGS, type BookLang, type Story, type StoryText } from "@/lib/types";
 
 export type StoryTextRow = Pick<StoryText, "story_id" | "lang" | "title" | "text" | "quote">;
@@ -37,9 +38,13 @@ export function mirrorRows(story: TextColumns & { id: string }): StoryTextRow[] 
   return rows;
 }
 
-/** Языки книги семьи: families.book_langs, без мусора и повторов; пусто / нет колонки — как сейчас (ru, ko). */
+/**
+ * Языки книги семьи: families.book_langs, без мусора и повторов; пусто / нет колонки — как сейчас (ru, ko).
+ * Л2b-1: знакомые языки — слой book реестра (lib/i18n/languages.ts), а не список ru / ko / kk; что из них семье можно при
+ * выключенном book_any_lang — решает effectiveBookLangs (lib/pipeline/langs.ts).
+ */
 export function bookLangs(family: { book_langs?: readonly string[] | null } | null | undefined): BookLang[] {
-  const known: readonly string[] = ["ru", "ko", "kk"];
+  const known: readonly string[] = listedLanguages("book");
   const langs = [...new Set((family?.book_langs ?? []).filter((l) => known.includes(l)))] as BookLang[];
   return langs.length ? langs.slice(0, 2) : [...DEFAULT_BOOK_LANGS];
 }

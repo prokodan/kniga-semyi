@@ -5,6 +5,8 @@
 // что quote раздела — чаще ответ о внуках («Максим весной на рыбалку со мной ездил»), а не наказ. Нет раздела или нет
 // годных фраз — вставки нет. Голос вставки — QR на свои же истории (страница голосов главы «Слова внукам» или голос одной
 // истории). Чистые функции.
+import type { BookLang } from "@/lib/types";
+import { listedLanguages } from "@/lib/i18n/languages";
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { rulesOf, type ChapterLang } from "../assemble/lang-rules";
 import { splitParagraphs, splitSentences, tokens } from "../assemble/metrics";
@@ -119,8 +121,8 @@ export function legacyBehest(stories: readonly BehestStory[], max = BEHEST_MAX, 
 export interface StoredBehest {
   /** Из чего сделано: фразы, язык оригинала, языки перевода, версия правил */
   hash: string;
-  /** Язык фраз */
-  origin: "ru" | "kk";
+  /** Язык фраз (Л2b-1: любой язык книги) */
+  origin: BookLang;
   /** Языки, на которые перевод уже сделан (у фразы без годного перевода в tr этого языка нет) */
   langs: string[];
   phrases: { text: string; storyId: string; tr: Record<string, string> }[];
@@ -136,7 +138,7 @@ export function readBehest(scores: Record<string, unknown> | null | undefined): 
   if (typeof o.hash !== "string" || !Array.isArray(o.phrases)) return null;
   return {
     hash: o.hash,
-    origin: o.origin === "kk" ? "kk" : "ru",
+    origin: typeof o.origin === "string" && (listedLanguages("book") as readonly string[]).includes(o.origin) ? o.origin : "ru",
     langs: Array.isArray(o.langs) ? o.langs.filter((l): l is string => typeof l === "string") : [],
     phrases: o.phrases
       .filter((p): p is StoredBehest["phrases"][number] => Boolean(p && typeof p === "object" && typeof (p as { text?: unknown }).text === "string"))
@@ -147,7 +149,8 @@ export function readBehest(scores: Record<string, unknown> | null | undefined): 
 /** «Наказ» для показа: фразы на языке рассказа и их переводы на языки книги. */
 export interface BehestView {
   /** Язык фраз (язык рассказа) */
-  lang: "ru" | "kk";
+  /** Язык фраз основной части (Л2b-1: любой язык рассказа) */
+  lang: BookLang;
   phrases: { text: string; storyId: string; tr: Record<string, string> }[];
 }
 
@@ -157,7 +160,7 @@ export interface BehestView {
  * сохранённые фразы целиком (дословный казахский оригинал) с русским переводом; сохранённого нет — как раньше (live).
  */
 export function behestView(live: readonly BehestPhrase[], stored: StoredBehest | null): BehestView {
-  if (stored?.origin === "kk" && stored.phrases.length) return { lang: "kk", phrases: stored.phrases.map((p) => ({ ...p, tr: { ...p.tr } })) };
+  if (stored && stored.origin !== "ru" && stored.phrases.length) return { lang: stored.origin, phrases: stored.phrases.map((p) => ({ ...p, tr: { ...p.tr } })) };
   const byText = new Map((stored?.origin === "ru" ? stored.phrases : []).map((p) => [squeeze(p.text), p.tr]));
   return { lang: "ru", phrases: live.map((p) => ({ text: p.text, storyId: p.storyId, tr: { ...(byText.get(squeeze(p.text)) ?? {}) } })) };
 }

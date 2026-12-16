@@ -5,6 +5,12 @@
 // слов рассказчика на языке рассказа, — «Голос» считается по этим же ответам, а русская глава получается переводом
 // kk → ru. Рассказ по-русски с казахскими словами (книга ru,kk) — как раньше: оригинал — text_ru после редактора.
 // Чистые функции: их читают сервер (job.ts) и eval (eval/assembler-after.ts).
+//
+// Л2b-1 (#1307, флаг book_any_lang): язык оригинала — любой язык рассказа. Кандидаты — storytellers.spoken_langs (языки
+// книги кроме ru) и всегда kk (как #495); по каждому — доля его слов в ответах раздела, смешанная речь — по большинству
+// (самая большая доля не меньше порога ORIGIN_SHARE). kk меряется теми же эвристиками #495 (kazakhShare), их тесты не
+// менялись. Узнать язык — ещё не собирать на нём: можно ли семье главу на этом языке, решает лестница (native-stage.ts).
+import type { BookLang } from "@/lib/types";
 
 const KK_LETTER = /[әғқңөұүһі]/i;
 
@@ -40,7 +46,8 @@ export function isKazakhText(text: string | null | undefined): boolean {
   return words(t).length >= ORIGIN_MIN_WORDS && kazakhShare(t) >= ORIGIN_KK_SHARE;
 }
 
-export type ChapterOrigin = "ru" | "kk";
+/** #495: язык «главной» строки главы. Л2b-1: любой язык книги (BookLang) — см. detectOrigin ниже; kk — частный случай. */
+export type ChapterOrigin = BookLang;
 
 export interface OriginStory {
   /** Слова рассказчика: основной ответ и ответы на уточнения (расшифровка) */
@@ -52,8 +59,96 @@ export interface OriginStory {
 }
 
 /** Язык оригинала главы: казахский — если слова рассказчика в разделе в основном казахские; иначе русский. */
-export function chapterOrigin(stories: readonly Pick<OriginStory, "answers">[]): ChapterOrigin {
+export function chapterOrigin(stories: readonly Pick<OriginStory, "answers">[]): "ru" | "kk" {
   return isKazakhText(stories.flatMap((s) => s.answers).join("\n")) ? "kk" : "ru";
+}
+
+// ── Л2b-1: любой язык рассказа ──────────────────────────────────────────────────────────────────────────────────
+
+const KK_ONLY = /[әғқңөұүһ]/i;
+const UK_LETTER = /[їєґ]/i;
+/** Частые украинские слова без «ї є ґ» (и не русские): по ним узнаём украинскую фразу. */
+const UK_WORDS = new Set(
+  (
+    "що як це але або бо коли де вже ще дуже після між батько батька бабуся дідусь син донька " +
+    "ми ви вони вона воно мене мій мої наші був було були працював працювала народився народилася році рік селі " +
+    "місто місті школі війна війни казав казала сказав нас їх його її діти дитина хаті завжди ніколи тоді"
+  ).split(/\s+/),
+)
+/** Русские частые слова, которые украинская эвристика с «і» могла бы спутать: здесь они не украинские. */
+const RU_COMMON = new Set("и в на не что как это был была было были мы мне мой моя отец мать мама дом село школа война".split(" "));
+
+/** Доля украинских слов: «ї є ґ», частые украинские слова; «і» без казахских букв — только если казахского в тексте нет. */
+export function ukrainianShare(text: string): number {
+  const w = words(text);
+  if (!w.length) return 0;
+  const kkText = w.filter((x) => KK_ONLY.test(x)).length / w.length >= 0.02;
+  return w.filter((x) => UK_LETTER.test(x) || UK_WORDS.has(x) || (!kkText && /і/i.test(x) && !RU_COMMON.has(x))).length / w.length;
+}
+
+/** Доля английских слов (латиница). */
+export function englishShare(text: string): number {
+  const w = words(text);
+  if (!w.length) return 0;
+  return w.filter((x) => /^[a-z]+$/i.test(x)).length / w.length;
+}
+
+/** Доля корейских слов (хангыль). */
+export function koreanShare(text: string): number {
+  const w = words(text);
+  if (!w.length) return 0;
+  return w.filter((x) => /[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]/u.test(x)).length / w.length;
+}
+
+/** Доля слов языка `lang` в тексте (ru — кириллица, которая не казахская и не украинская). */
+export function langShare(text: string, lang: BookLang): number {
+  switch (lang) {
+    case "kk":
+      return kazakhShare(text);
+    case "uk":
+      return ukrainianShare(text);
+    case "en":
+      return englishShare(text);
+    case "ko":
+      return koreanShare(text);
+    case "ru": {
+      const w = words(text);
+      if (!w.length) return 0;
+      return Math.max(0, w.filter((x) => /^[а-яё-]+$/i.test(x)).length / w.length - kazakhShare(text) - ukrainianShare(text));
+    }
+  }
+}
+
+/** Порог языка оригинала для любого языка — тот же, что у казахского (#495). */
+export const ORIGIN_SHARE = ORIGIN_KK_SHARE;
+
+/**
+ * Л2b-1: какой язык мерить. Языки рассказа рассказчика (spoken_langs; корё мар и незнакомые — нет, ru — нет) и всегда kk
+ * (как #495: казахский рассказ узнаём и без spoken_langs). spoken_langs не заданы — все языки, которые умеем мерить.
+ */
+export function originCandidates(spokenLangs: readonly string[] | null | undefined, known: readonly BookLang[]): BookLang[] {
+  const measurable: readonly BookLang[] = known.filter((l) => l !== "ru");
+  const from = spokenLangs?.length ? measurable.filter((l) => spokenLangs.includes(l)) : [...measurable];
+  return [...new Set<BookLang>(["kk" as BookLang, ...from])].filter((l) => known.includes(l));
+}
+
+/**
+ * Л2b-1: язык слов рассказчика в разделе — любой язык книги. Меньше ORIGIN_MIN_WORDS слов — ru (не судим); иначе язык с
+ * самой большой долей слов среди кандидатов, если доля ≥ ORIGIN_SHARE (смешанная речь — по большинству); иначе ru.
+ * Только kk среди кандидатов — ответ тот же, что у chapterOrigin (#495).
+ */
+export function detectOrigin(
+  stories: readonly Pick<OriginStory, "answers">[],
+  opts: { spokenLangs?: readonly string[] | null; known: readonly BookLang[] },
+): BookLang {
+  const text = stories.flatMap((s) => s.answers).join("\n");
+  if (words(text).length < ORIGIN_MIN_WORDS) return "ru";
+  let best: { lang: BookLang; share: number } | null = null;
+  for (const lang of originCandidates(opts.spokenLangs, opts.known)) {
+    const share = langShare(text, lang);
+    if (share >= ORIGIN_SHARE && (!best || share > best.share)) best = { lang, share };
+  }
+  return best?.lang ?? "ru";
 }
 
 const clean = (s: string) => s.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n").trim();
@@ -66,9 +161,23 @@ const clean = (s: string) => s.replace(/[ \t]+/g, " ").replace(/\s*\n\s*/g, "\n"
  */
 export function originalText(story: OriginStory, origin: ChapterOrigin): { text: string; lang: ChapterOrigin } {
   if (origin === "ru") return { text: story.textRu, lang: "ru" };
+  if (origin !== "kk") return originalTextIn(story, origin);
   if (story.textKk?.trim()) return { text: clean(story.textKk), lang: "kk" };
   if (isKazakhText(story.textRu) || kazakhShare(story.textRu) >= ORIGIN_KK_SHARE) return { text: story.textRu, lang: "kk" };
   const said = story.answers.map(clean).filter(Boolean).join("\n\n");
   if (said && kazakhShare(said) >= ORIGIN_KK_SHARE) return { text: said, lang: "kk" };
+  return { text: story.textRu, lang: "ru" };
+}
+
+/**
+ * Л2b-1: текст истории для главы на языке `origin` (не ru и не kk — у kk свои правила выше): готовый текст на этом языке
+ * (textOwn — строка story_texts / eval); text_ru, если редактор оставил рассказ на этом языке; иначе — слова рассказчика
+ * (ответ и ответы на уточнения, каждый — своим абзацем). История, рассказанная по-русски, остаётся русской: как сказано.
+ */
+export function originalTextIn(story: OriginStory & { textOwn?: string | null }, origin: Exclude<BookLang, "ru" | "kk">): { text: string; lang: BookLang } {
+  if (story.textOwn?.trim()) return { text: clean(story.textOwn), lang: origin };
+  if (langShare(story.textRu, origin) >= ORIGIN_SHARE) return { text: story.textRu, lang: origin };
+  const said = story.answers.map(clean).filter(Boolean).join("\n\n");
+  if (said && langShare(said, origin) >= ORIGIN_SHARE) return { text: said, lang: origin };
   return { text: story.textRu, lang: "ru" };
 }

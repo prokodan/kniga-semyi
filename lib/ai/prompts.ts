@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { ASSEMBLE_LANGS, type AiStep } from "./types";
+import type { BookLang } from "@/lib/types";
+import { isNativeTranslatePair, type AiStep } from "./types";
 import { sha256 } from "./util";
 
 // Промпты лежат в prompts/<step>.md — их правит Влад без агента (V1).
@@ -76,10 +77,12 @@ export function promptAddenda(step: AiStep, input: unknown): string[] {
   if (step === "tale") return Array.isArray((input as { grandchildren?: unknown } | null)?.grandchildren) ? ["little"] : [];
   // #495 (флаг book_assembler): глава из казахского оригинала (`lang: "kk"`) → к prompts/assemble.md дописывается
   // prompts/assemble.kk.md. Без поля — промпт, версия и ключ ai_cache сборки прежние (тест).
-  // Л2b-2 (#1305, флаг book_any_lang): то же для ko / en / uk — prompts/assemble.<lang>.md (ASSEMBLE_LANGS).
+  // Л2b-1 (флаг book_any_lang): глава на другом языке рассказа (en, uk, ko) — prompts/assemble.<lang>.md, если он есть
+  // (правила языков сборки — Л2b-2); файла нет — основной промпт без дополнения.
   if (step === "assemble") {
     const lang = (input as { lang?: unknown } | null)?.lang;
-    return typeof lang === "string" && (ASSEMBLE_LANGS as readonly string[]).includes(lang) ? [lang] : [];
+    if (lang === "kk") return ["kk"];
+    return typeof lang === "string" && /^[a-z]{2}$/.test(lang) && existsSync(path.join(process.cwd(), "prompts", `assemble.${lang}.md`)) ? [lang] : [];
   }
   // Флаг asr_v2: во входе edit есть asr_unsure (хотя бы []) → к prompts/edit.v2.md дописывается prompts/edit.asr.md
   // (ошибки распознавания по смыслу). Только у edit v2 (пары followups). Без поля — промпт, версия и ключ ai_cache прежние (тест).
@@ -88,8 +91,10 @@ export function promptAddenda(step: AiStep, input: unknown): string[] {
     return Array.isArray(e.followups) && Array.isArray(e.asr_unsure) ? ["asr"] : [];
   }
   if (step !== "translate") return [];
-  const o = (input && typeof input === "object" ? input : {}) as { to?: unknown; chapter?: unknown; retry_note?: unknown };
+  const o = (input && typeof input === "object" ? input : {}) as { from?: unknown; to?: unknown; chapter?: unknown; retry_note?: unknown };
   const out: string[] = [];
+  // Л2b-1 (#1307): пара не из «родных» промпта (ru → ko, ru → kk, kk → ru) — «с какого / на какой» (translate.pair.md)
+  if (typeof o.from === "string" && typeof o.to === "string" && !isNativeTranslatePair(o.from as BookLang, o.to as BookLang)) out.push("pair");
   if (o.chapter === true) out.push("chapter");
   if (typeof o.retry_note === "string" && (o.to === undefined || o.to === "ko")) out.push("retry");
   return out;

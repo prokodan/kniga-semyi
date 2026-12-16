@@ -152,6 +152,7 @@ export interface BookChapters {
   link: string | null;
   link_hash: string | null;
   review: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+  manual: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
 }
 
 export interface BookLangConsents {

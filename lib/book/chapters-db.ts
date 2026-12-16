@@ -5,7 +5,7 @@ import "server-only";
 import { SPINE, captionFor, type SpineItem } from "@/content/questions/spine";
 import { spineItemOf } from "@/lib/book/assemble/source";
 import { bookRepoOrNull, type BookRepo } from "@/lib/db/book";
-import { LIFE_BLOCKS, type BookChapter as ChapterRow, type LifeBlock, type Story, type Storyteller } from "@/lib/types";
+import { LIFE_BLOCKS, type BookChapter as ChapterRow, type BookLang, type LifeBlock, type Story, type Storyteller } from "@/lib/types";
 import { chapterAudioParts, playableSignedUrls, type AudioPart } from "./chapter";
 import { readyChapters, storiesInChapterOrder, type ReadyChapter } from "./chapters";
 import { itemCaptionIn, narratorGender } from "./narrator";
@@ -49,7 +49,7 @@ export function itemCaptionSecond(
   block: LifeBlock,
   gender: "f" | "m" | null,
   langs: readonly string[] | null | undefined,
-): { lang: "ko" | "kk"; text: string } | null {
+): { lang: Exclude<BookLang, "ru">; text: string } | null {
   const lang = secondLang(uiLangs(bookLangs({ book_langs: langs ?? null })));
   if (!lang) return null;
   let item: SpineItem | null = null;
@@ -68,7 +68,7 @@ export interface ChapterVoice {
   /** Пункт костяка — подпись над названием истории */
   caption: string | null;
   /** #550: подпись пункта на втором языке базовой пары книги — вторая строка; null — нет (книга только RU) */
-  captionSecond: { lang: "ko" | "kk"; text: string } | null;
+  captionSecond: { lang: Exclude<BookLang, "ru">; text: string } | null;
   parts: AudioPart[];
   /** Длительность всех частей, если известна */
   seconds: number | null;

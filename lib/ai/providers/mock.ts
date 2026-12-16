@@ -65,6 +65,11 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
           ? { text: "(сынақ аударма) Сол кез туралы тағы да айтып бересіз бе?", title: "", quote: "" }
           : { text_ko: "(모의 번역) 그때 이야기를 조금 더 들려주시겠어요?", title_ko: "", quote_ko: "" };
       }
+      // Л2b-1: en / uk — условный перевод с пометкой (годы оригинала сохраняются)
+      if (to === "en" || to === "uk") {
+        const mark = to === "en" ? "(mock translation)" : "(пробний переклад)";
+        return { text: `${mark} ${ti.text_ru}`, title: ti.title ? `${mark} ${ti.title}` : "", quote: ti.quote };
+      }
       return to === "kk" ? translateKkFixture : to === "ru" ? translateRuFixture : translateFixture;
     }
     case "completeness": {
@@ -294,6 +299,8 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
 
 /** #447: условный «перевод» главы — те же абзацы и подзаголовки, годы оригинала на месте. */
 function mockChapterTranslation(text: string, to: string) {
+  // Л2b-1: en / uk — своя условная строка на языке перевода (структура и годы те же)
+  if (to === "en" || to === "uk") return mockChapterLatinCyr(text, to);
   const ko = to === "ko";
   let n = 0;
   const blocks = text.split(/\n{2,}/).map((b) => {
@@ -309,6 +316,20 @@ function mockChapterTranslation(text: string, to: string) {
   return ko
     ? { text_ko: blocks.join("\n\n"), title_ko: "모은 장", quote_ko: quote, names: [] }
     : { text: blocks.join("\n\n"), title: "Жиналған тарау", quote };
+}
+
+function mockChapterLatinCyr(text: string, to: "en" | "uk") {
+  const en = to === "en";
+  let n = 0;
+  const blocks = text.split(/\n{2,}/).map((b) => {
+    if (/^## /.test(b)) return en ? "## Subtitle" : "## Підзаголовок";
+    n += 1;
+    const years = [...new Set(b.match(/(?<!\d)(1[89]\d\d|20[0-4]\d)(?!\d)/g) ?? [])];
+    const body = b.split("\n").map((_, k) => (en ? `This is line ${k + 1} of paragraph ${n}.` : `Це рядок ${k + 1} абзацу ${n}.`)).join("\n");
+    return body + years.map((y) => (en ? ` It was ${y}.` : ` Це був ${y} рік.`)).join("");
+  });
+  const quote = en ? "This is line 1 of paragraph 1." : "Це рядок 1 абзацу 1.";
+  return { text: blocks.join("\n\n"), title: en ? "The gathered chapter" : "Зібраний розділ", quote };
 }
 
 export const mockProvider: AiProvider = {

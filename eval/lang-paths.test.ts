@@ -1,7 +1,8 @@
 // Л2b-2 (#1305): набор eval «Языки двумя путями» — персонажи, два пути, итог по языкам, стабильный JSON. Без ИИ.
 import { describe, expect, it } from "vitest";
 import type { AiRouter } from "@/lib/ai/router";
-import { ASSEMBLE_LANGS, type AiInput, type AiOutput, type AiStep } from "@/lib/ai/types";
+import type { AiInput, AiOutput, AiStep } from "@/lib/ai/types";
+import { ASSEMBLE_LANGS } from "@/lib/book/assemble/lang-rules";
 import {
   LANG_PATHS_SCHEMA,
   chapterSource,
@@ -103,15 +104,15 @@ describe("два пути", () => {
     expect(r.chapters[0]!.viaRu.factsLost.length).toBeGreaterThan(5);
   });
 
-  it("en и uk: перевода ru → язык нет — пути через русский нет, судью не зовём", async () => {
-    expect(viaRuAvailable("ko").ok).toBe(true);
-    expect(viaRuAvailable("kk").ok).toBe(true);
-    for (const lang of ["en", "uk"] as const) expect(viaRuAvailable(lang)).toMatchObject({ ok: false });
+  it("путь через русский есть у всех четырёх языков (Л2b-1: перевод ru → en / uk); нет промпта перевода — пути нет, судью не зовём", async () => {
+    for (const lang of ASSEMBLE_LANGS) expect(viaRuAvailable(lang), lang).toEqual({ ok: true, reason: "" });
+    // дерево без prompts/translate.<lang>.md — как до Л2b-1
+    expect(viaRuAvailable("en", "/nonexistent")).toMatchObject({ ok: false });
     const { ai, calls } = fakeAi();
     const r = await runLangPaths({ main: ai, judge: ai, models }, { personas: ["margaret-en"] });
-    expect(calls.every((c) => c === "assemble")).toBe(true);
-    expect(r.chapters.map((c) => [c.viaRu.status, c.pairwise])).toEqual([["unavailable", null], ["unavailable", null]]);
-    expect(r.langs[0]).toMatchObject({ lang: "en", viaRu: { available: false }, pairwise: { wins: 0, ties: 0, losses: 0, unrated: 0 }, gate: "pass" });
+    expect(calls.filter((c) => c === "edit")).toHaveLength(6);
+    expect(calls.filter((c) => c === "judge_pairwise")).toHaveLength(4);
+    expect(r.langs[0]).toMatchObject({ lang: "en", viaRu: { available: true }, pairwise: { wins: 0, ties: 2, losses: 0, unrated: 0 }, gate: "pass" });
   });
 
   it("судья: два порядка; выбрал главу на языке рассказа — победа, главу через русский — поражение", async () => {

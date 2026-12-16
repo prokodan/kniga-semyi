@@ -20,8 +20,8 @@ type RunOpts = Parameters<AiRouter["run"]>[2];
 export interface BehestTranslateInput {
   /** Фразы дословно, на языке рассказа */
   phrases: readonly string[];
-  /** Язык фраз */
-  from: "ru" | "kk";
+  /** Язык фраз (Л2b-1: любой язык книги — язык оригинала главы) */
+  from: BookLang;
   /** Язык перевода */
   lang: BookLang;
   names: NamePair[];
@@ -70,7 +70,8 @@ export async function translateBehest(ai: Ai, input: BehestTranslateInput, opts?
       }
     });
   }
-  if (input.lang === "ru" || input.from !== "ru") return { texts, reasons, models: {} };
+  // обратный перевод есть только у ru → ko и ru → kk (Л2b-1: en / uk — без него, как kk → ru)
+  if (input.lang === "ru" || input.from !== "ru" || (input.lang !== "ko" && input.lang !== "kk")) return { texts, reasons, models: {} };
   // обратный перевод другой моделью (#494) — только то, что ещё годно
   const alive = texts.map((x, i) => (x === null ? -1 : i)).filter((i) => i >= 0);
   if (!alive.length) return { texts, reasons, models: {} };
