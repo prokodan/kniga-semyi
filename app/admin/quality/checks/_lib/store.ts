@@ -12,6 +12,7 @@ import { KK_YOU_RISK, familyDictionary, riskTerms, withFamilyHints, type HintPai
 import { focusFor, pickItems, setMaterials, type Material } from "./materials";
 import { MemoryCheckStore, type CheckBundle, type CheckLink, type CheckStore } from "./repo";
 import { isV2Kind } from "@/app/review/_lib/v2/core";
+import { isN2Kind } from "@/app/review/_lib/n2/core";
 
 type G = { __checkMemory?: MemoryCheckStore };
 
@@ -201,6 +202,8 @@ export async function openCheck(token: string): Promise<OpenCheck> {
   if (!link.kind) return { status: "legacy" };
   // Л1e: задание v2 (kind = phrases | ui | book) — своя страница и свои действия (app/review/_lib/v2), не «Проверки»
   if (isV2Kind(link.kind)) return { status: "missing" };
+  // Л2e: задания Н2 (book_compare | asr | dialog) — своя страница (app/review/_lib/n2)
+  if (isN2Kind(link.kind)) return { status: "missing" };
   const status = linkStatus(link);
   if (status !== "active") return { status, link };
   return { status, link, bundle: await store.bundle(link) };
