@@ -183,4 +183,14 @@ export class SqlCheckStore implements CheckStore {
       );
     }
   }
+  /** Л1e (флаг review_v2): почта носителя — только шифртекст и HMAC (review_contacts); повтор заменяет. */
+  async saveContact(linkId: string, emailEnc: string, emailHmac: string): Promise<void> {
+    await tagged("review_contacts", () =>
+      this.db
+        .insertInto("review_contacts")
+        .values({ link_id: linkId, email_enc: emailEnc, email_hmac: emailHmac })
+        .onConflict((oc) => oc.column("link_id").doUpdateSet({ email_enc: emailEnc, email_hmac: emailHmac }))
+        .execute(),
+    );
+  }
 }

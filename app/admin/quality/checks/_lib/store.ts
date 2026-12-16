@@ -11,6 +11,7 @@ import { checkBankText, birthYearOf, bankIssuesLine } from "@/lib/quality/bank-c
 import { KK_YOU_RISK, familyDictionary, riskTerms, withFamilyHints, type HintPair } from "@/lib/quality/hints";
 import { focusFor, pickItems, setMaterials, type Material } from "./materials";
 import { MemoryCheckStore, type CheckBundle, type CheckLink, type CheckStore } from "./repo";
+import { isV2Kind } from "@/app/review/_lib/v2/core";
 
 type G = { __checkMemory?: MemoryCheckStore };
 
@@ -198,6 +199,8 @@ export async function openCheck(token: string): Promise<OpenCheck> {
   }
   if (!link) return { status: memory ? "legacy" : "missing" };
   if (!link.kind) return { status: "legacy" };
+  // Л1e: задание v2 (kind = phrases | ui | book) — своя страница и свои действия (app/review/_lib/v2), не «Проверки»
+  if (isV2Kind(link.kind)) return { status: "missing" };
   const status = linkStatus(link);
   if (status !== "active") return { status, link };
   return { status, link, bundle: await store.bundle(link) };

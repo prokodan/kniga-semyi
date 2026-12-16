@@ -289,7 +289,7 @@ export function goldenFromLink({ link, items, feedback }: ExportLink): GoldenEnt
     out.push({
       key: goldenKey(link.pair, p.source, p.target),
       pair: link.pair,
-      kind: item.kind,
+      kind: item.kind === "question" ? "question" : "chapter", // Л1e: phrase / ui_string правок абзацев не дают
       persona: item.persona,
       title: item.title,
       source: p.source,

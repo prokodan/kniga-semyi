@@ -15,7 +15,16 @@ export type TranslationComponent = (typeof FINDING_COMPONENTS)[number];
  * «Что сделать сейчас» → «Банк» («Текст в архив» / «Оставить»), решение — в самой находке.
  */
 export const BANK_COMPONENT = "bank" as const;
-export type FindingComponent = TranslationComponent | typeof BANK_COMPONENT;
+/**
+ * Л1e (флаг review_v2): находки проверки носителями v2 — слой языка, а не перевод. phrase_text — текст фразы (вопрос банка,
+ * фраза движка), voice — как звучит (ударение, произношение, интонация, темп), ui_string — строка словаря интерфейса.
+ * Без ИИ: одна находка на карточку и правку (отпечаток «компонент:ref → правка»); в предложения quality-propose не идут —
+ * решения принимает Данил (экран «Решения» — Н2).
+ */
+export const REVIEW_V2_COMPONENTS = ["phrase_text", "voice", "ui_string"] as const;
+export type ReviewV2Component = (typeof REVIEW_V2_COMPONENTS)[number];
+export const isReviewV2Component = (c: string): c is ReviewV2Component => (REVIEW_V2_COMPONENTS as readonly string[]).includes(c);
+export type FindingComponent = TranslationComponent | typeof BANK_COMPONENT | ReviewV2Component;
 
 export const COMPONENT_RU: Record<FindingComponent, string> = {
   prompt: "Промпт перевода",
@@ -24,6 +33,9 @@ export const COMPONENT_RU: Record<FindingComponent, string> = {
   names: "Словарь имён",
   model_route: "Модель",
   bank: "Банк текстов",
+  phrase_text: "Текст фразы",
+  voice: "Голос фразы",
+  ui_string: "Строка интерфейса",
 };
 
 /** Куда уходит правка компонента (для подписи в «Находках»). Маршруты моделей и код — только issue, не патч. */
@@ -34,6 +46,9 @@ export const COMPONENT_WHERE: Record<FindingComponent, string> = {
   names: "промпт перевода + золотой набор",
   model_route: "только issue",
   bank: "/admin/quality/bank — текст в архив или оставить",
+  phrase_text: "content/packs/* · lib/voice/library-texts.ts (фраза движка)",
+  voice: "студийная библиотека голоса (/admin/voice) · lib/voice/pronounce.ts",
+  ui_string: "lib/i18n/dict/<язык>.ts",
 };
 
 export const SEVERITIES = ["minor", "major", "critical"] as const;

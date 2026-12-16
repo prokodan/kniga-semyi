@@ -3,13 +3,17 @@
 // Флаг не нужен: семьи страницу не видят, ссылку выдаёт команда.
 // #353: ссылки 2.0 (review_links.kind = text | terms, вкладка /admin/quality/checks) — экран CheckApp за флагом
 // quality_loop; старые ссылки #232 (kind = null) и всё при выключенном флаге — как раньше.
+// Л1e (#1273): задания v2 (review_links.kind = phrases | ui | book) — экран V2App в дизайне v3 за флагом review_v2;
+// выключен — такая ссылка «не найдена», остальные ссылки — как раньше.
 import type { Metadata } from "next";
 import { alignParagraphs, pairLangs } from "@/app/admin/reviews/_lib/core";
 import { openReview } from "@/app/admin/reviews/_lib/store";
-import { CRITERIA } from "@/app/admin/quality/checks/_lib/core";
+import { CRITERIA, isUiLang } from "@/app/admin/quality/checks/_lib/core";
 import { openCheck } from "@/app/admin/quality/checks/_lib/store";
 import { flag } from "@/lib/flags";
-import type { BookLang, ReviewAxis } from "@/lib/types";
+import type { BookLang, ReviewAxis, ReviewPair } from "@/lib/types";
+import { openTask } from "../_lib/v2/store";
+import { V2Page } from "./V2Page";
 import { checkDictionary, closedText } from "../_lib/checks-strings";
 import { dictionary, t } from "../_lib/strings";
 import { CheckApp, type CheckClientFeedback, type CheckClientItem } from "./CheckApp";
@@ -77,8 +81,9 @@ async function CheckPage({ token }: { token: string }) {
       </Shell>
     );
   }
-  const { to } = pairLangs(opened.link.pair);
-  const ui = opened.link.ui_lang ?? (to === "kk" ? "kk" : "ko");
+  // openCheck не отдаёт задания v2 (status missing) — здесь только пары ru-ko / ru-kk и интерфейс ru / ko / kk
+  const { to } = pairLangs(opened.link.pair as ReviewPair);
+  const ui = isUiLang(opened.link.ui_lang) ? opened.link.ui_lang : to === "kk" ? "kk" : "ko";
   if (opened.status !== "active") {
     return (
       <Shell lang={ui}>
@@ -93,7 +98,7 @@ async function CheckPage({ token }: { token: string }) {
     );
   }
   const { link, items, feedback } = opened.bundle;
-  const kind = link.kind ?? "text";
+  const kind = link.kind === "terms" ? "terms" : "text";
   const criteria = (link.criteria?.length ? link.criteria : CRITERIA).filter((c): c is ReviewAxis => (CRITERIA as readonly string[]).includes(c));
   const clientItems: CheckClientItem[] = items.map((i) => ({
     id: i.id,
@@ -132,6 +137,10 @@ async function CheckPage({ token }: { token: string }) {
 
 export default async function ReviewPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  if (flag("review_v2")) {
+    const task = await openTask(token).catch(() => ({ status: "none" }) as const);
+    if (task.status !== "none") return <V2Page token={token} task={task} />;
+  }
   if (flag("quality_loop")) {
     const v2 = await CheckPage({ token });
     if (v2) return v2;
@@ -145,7 +154,7 @@ export default async function ReviewPage({ params }: { params: Promise<{ token: 
   const clientItems: ClientItem[] = items.map((i) => ({
     id: i.id,
     title: i.title,
-    kind: i.kind,
+    kind: i.kind === "question" ? "question" : "chapter",
     paragraphs: alignParagraphs(i.source_text, i.model_text),
   }));
   const initial: Record<string, ClientFeedback> = {};

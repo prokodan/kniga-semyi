@@ -7,6 +7,9 @@ import { env } from "@/lib/env";
 import { isLab } from "../ai/_lib/session";
 import { MODES, isReviewPair } from "./_lib/core";
 import { ReviewLinkError, createReviewLink, reviewStore } from "./_lib/store";
+import { flag } from "@/lib/flags";
+import { isTaskLang, isTaskSize, isTaskType } from "@/app/review/_lib/v2/core";
+import { TaskError, createTask } from "@/app/review/_lib/v2/store";
 
 export type CreateState =
   | { kind: "idle" }
@@ -48,4 +51,32 @@ export async function revokeLinkAction(fd: FormData): Promise<void> {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return;
   await reviewStore().store.revokeLink(id);
   revalidatePath("/admin/reviews");
+}
+
+// ---------------- Л1e (#1273, флаг review_v2): «Создать задание» — язык, что проверить, размер → ссылка ----------------
+
+export type TaskState =
+  | { kind: "idle" }
+  | { kind: "ok"; url: string; cards: number; controls: number; lang: string; type: string }
+  | { kind: "err"; message: string };
+
+export async function createTaskAction(_prev: TaskState, fd: FormData): Promise<TaskState> {
+  if (!flag("review_v2")) return { kind: "err", message: "Проверка носителями v2 выключена (флаг review_v2)." };
+  if (!(await isLab())) return { kind: "err", message: "Сессия истекла — войдите по PIN в /admin." };
+  const lang = str(fd, "lang");
+  const type = str(fd, "type");
+  const size = str(fd, "size");
+  if (!isTaskLang(lang)) return { kind: "err", message: "Выберите язык." };
+  if (!isTaskType(type)) return { kind: "err", message: "Выберите, что проверить." };
+  if (!isTaskSize(size)) return { kind: "err", message: "Выберите размер." };
+  try {
+    const r = await createTask({ lang, type, size });
+    const origin = (env.prodUrl() ?? (await requestOrigin())).replace(/\/+$/, "");
+    revalidatePath("/admin/reviews");
+    return { kind: "ok", url: `${origin}/review/${r.token}`, cards: r.cards, controls: r.controls, lang, type };
+  } catch (e) {
+    if (e instanceof TaskError) return { kind: "err", message: e.message };
+    console.error("[admin/reviews] задание v2:", e instanceof Error ? e.message : e);
+    return { kind: "err", message: "Не удалось создать задание. Проверьте, прошла ли миграция (workflow migrate), и попробуйте ещё раз." };
+  }
 }
