@@ -1,7 +1,16 @@
-// I1 (#1166): казахский — каркас. Ключи — те же, что в ru; нет строки — по-русски (видимой пометки нет).
-// Перевод — носителем (issue «перевод kk/ko носителем»); машинный перевод сюда не кладём.
+// Л1b (#1270): казахский — полный словарь по ключам ru (тёплый тон, на «Сіз»; бренд — «Отбасы кітабы»). Структура — как у en.
+// Partial: параллельные чаты добавляют ключи только в ru и en — нет строки → по-русски, долг видно в npm run i18n:coverage.
+// Перевод не вычитан носителем — слой ui в реестре beta (флаг i18n_v1); вычитка — #1176.
 import type { Key } from "./ru";
+import { common } from "./kk/common";
+import { site } from "./kk/site";
+import { start } from "./kk/start";
+import { auth } from "./kk/auth";
+import { record } from "./kk/record";
+import { book } from "./kk/book";
+import { plan } from "./kk/plan";
+import { account } from "./kk/account";
+import { v3 } from "./kk/v3";
+import { homeV3 } from "./kk/home-v3";
 
-export const kk: Partial<Record<Key, string>> = {
-  "locale.label": "Интерфейс тілі",
-};
+export const kk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3 };
