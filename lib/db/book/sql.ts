@@ -406,6 +406,36 @@ export class SqlBookRepo implements BookRepo {
     );
   }
 
+  async chapterManual(key: ChapterKey) {
+    // колонки ещё нет (миграция 20261216210000 не применена) — пусто, глава как у сборщика
+    const rows = await quiet(
+      () =>
+        this.db
+          .selectFrom("book_chapters")
+          .select(["lang", "manual"])
+          .where("family_id", "=", key.familyId)
+          .where("storyteller_id", "=", key.storytellerId)
+          .where("block", "=", key.block)
+          .execute(),
+      [] as { lang: string; manual: unknown }[],
+    );
+    return Object.fromEntries(rows.map((r) => [r.lang, r.manual ?? []]));
+  }
+
+  async saveChapterManual(key: ChapterKey, lang: BookLang, manual: unknown[]) {
+    const res = await step("book_chapters", () =>
+      this.db
+        .updateTable("book_chapters")
+        .set({ manual: json(manual) })
+        .where("family_id", "=", key.familyId)
+        .where("storyteller_id", "=", key.storytellerId)
+        .where("block", "=", key.block)
+        .where("lang", "=", lang)
+        .executeTakeFirst(),
+    );
+    if (!Number(res.numUpdatedRows)) throw new Error("book_chapters: строки главы нет");
+  }
+
   async deleteChapters(ids: readonly string[]) {
     if (!ids.length) return;
     await quiet(() => this.db.deleteFrom("book_chapters").where("id", "in", [...ids]).execute(), null);

@@ -79,3 +79,14 @@ describe("#301 /start: умолчание по точке входа", () => {
     expect(defaultsFor(["general", "koryo"], true)).toEqual({ spoken: "ru,koryo", book: "ru,ko" });
   });
 });
+
+describe("Л2b-1: докупка любого языка реестра (book_any_lang)", () => {
+  it("без флага — как было (kk, ko); с флагом — любой язык слоя book, которого нет в книге, в том числе ru", () => {
+    expect(addableLangs(["ru"])).toEqual(["kk", "ko"]);
+    expect(addableLangs(["kk", "en"], { kk: true, any: true })).toEqual(["ru", "ko", "uk"]);
+    expect(addableLangs(["kk", "en"], { kk: false, any: true })).toEqual(["ru", "ko", "uk"]);
+    expect(addableLangs(["ru", "ko"], { kk: false, any: true })).toEqual(["en", "uk"]);
+    expect(addLangOffers(["uk", "ru"], 4_900, { kk: true, any: true }).map((o) => o.label)).toEqual(["Добавить английский", "Добавить казахский", "Добавить корейский"]);
+    expect(addLangOffers(["uk", "ru"], 4_900, { kk: true, any: true })[0]!.priceKzt).toBe(4_900);
+  });
+});

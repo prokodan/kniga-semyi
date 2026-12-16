@@ -23,7 +23,10 @@ describe("#495: сборка главы из казахского оригина
   it("схема: lang необязателен и не появляется у старого входа", () => {
     expect("lang" in inputSchemas.assemble.parse(chapter)).toBe(false);
     expect(inputSchemas.assemble.parse({ ...chapter, lang: "kk" })).toMatchObject({ lang: "kk" });
-    expect(() => inputSchemas.assemble.parse({ ...chapter, lang: "ko" })).toThrow();
+    // Л2b-1: любой язык рассказа, кроме ru (глава на русском — без поля, вход прежний)
+    expect(inputSchemas.assemble.parse({ ...chapter, lang: "en" })).toMatchObject({ lang: "en" });
+    expect(() => inputSchemas.assemble.parse({ ...chapter, lang: "ru" })).toThrow();
+    expect(() => inputSchemas.assemble.parse({ ...chapter, lang: "xx" })).toThrow();
   });
 });
 

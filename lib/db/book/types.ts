@@ -144,6 +144,13 @@ export interface BookRepo {
   upsertChapter(key: ChapterKey, lang: BookLang, patch: Partial<BookChapter>): Promise<void>;
   /** Удалить строки глав. Ошибка не мешает шагу (как раньше). */
   deleteChapters(ids: readonly string[]): Promise<void>;
+  /**
+   * Л2b-1: ручные правки семьи по языкам строк главы раздела (book_chapters.manual, сырые значения — разбирает
+   * lib/book/assemble/manual.ts readManual). Ошибка (колонки ещё нет — миграция не применена) — пусто.
+   */
+  chapterManual(key: ChapterKey): Promise<Partial<Record<string, unknown>>>;
+  /** Л2b-1: записать ручные правки строки главы на языке lang (только колонку manual). Строки нет — ошибка «book_chapters: …». */
+  saveChapterManual(key: ChapterKey, lang: BookLang, manual: unknown[]): Promise<void>;
   /** Рассказ (0 или 1 строка) и его уточнения — целиком. Ошибка — пусто. */
   storyWithKids(storyId: string): Promise<{ top: Story[]; kids: Story[] }>;
   /** Русские строки глав рассказчика. Ошибка — «book_chapters: …». */
