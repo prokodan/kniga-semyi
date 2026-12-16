@@ -12,5 +12,6 @@ import { plan } from "./kk/plan";
 import { account } from "./kk/account";
 import { v3 } from "./kk/v3";
 import { homeV3 } from "./kk/home-v3";
+import { langLive } from "./kk/lang-live";
 
-export const kk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3 };
+export const kk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive };

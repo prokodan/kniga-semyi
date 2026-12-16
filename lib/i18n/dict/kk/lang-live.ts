@@ -1,0 +1,20 @@
+// Л2f (#1298): смена языка на лету (Л1d) — перевод казахский, на «Сіз». Полный словарь по ключам ru.
+// Перевод не вычитан носителем — слой ui в реестре beta; вычитка вместе с #1176.
+import type { langLive as RU } from "../ru/lang-live";
+
+export const langLive: Record<keyof typeof RU, string> = {
+  "lang.live.chip": "Сұрақтар: {lang}",
+  "lang.live.chipAria": "Сұрақтар тілін өзгерту. Қазір: {lang}",
+  "lang.live.name.ru": "орыс тілі",
+  "lang.live.name.kk": "қазақ тілі",
+  "lang.live.sheet.title": "Қай тілде сұрайық?",
+  "lang.live.sheet.lead": "Келесі сұрақтан бастап өзгереді. Жазылғаны сол күйінде қалады.",
+  "lang.live.textOnly": "сұрақтар мәтінмен беріледі",
+  "lang.live.saving": "Сақталуда…",
+  "lang.live.saved": "Дайын: келесі сұрақтан бастап — {lang}.",
+  "lang.live.error": "Тілді өзгерту мүмкін болмады. Қайталап көріңіз.",
+  "lang.site.button": "Сайт тілі: {lang}",
+  "lang.site.sheet.title": "Сайт тілі",
+  "lang.site.sheet.lead": "Осы құрылғыда бірден өзгереді. Кітапқа және сұрақтардың дауысына әсер етпейді.",
+  "lang.site.error": "Тілді өзгерту мүмкін болмады. Қайталап көріңіз.",
+};

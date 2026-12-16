@@ -77,7 +77,7 @@ export function SiteHeaderV3({
   variant = "site",
   locale = true,
 }: Props) {
-  const { t } = useT();
+  const { t, locale: lang } = useT();
   const light = tone === "dark" ? "-light" : "";
   const site = variant === "site";
   const navLink = (n: NavItem) => (
@@ -95,14 +95,21 @@ export function SiteHeaderV3({
       <div className={`mx-auto flex max-w-v3 items-center gap-x-4 gap-y-1 px-4 py-3 sm:px-8 ${site ? "nav:flex-wrap" : "justify-between"}`}>
         <Link href="/" aria-label={t(site ? "brand" : "v3.home")} className="mr-auto flex min-h-12 min-w-0 items-center gap-2">
           <Image src={`/brand/kniga-semyi-emblem${light}.svg`} alt="" width={34} height={34} unoptimized className="size-8 shrink-0" />
-          <Image
-            src={`/brand/kniga-semyi-wordmark${light}.svg`}
-            alt=""
-            width={5246}
-            height={895}
-            unoptimized
-            className="h-auto w-28 min-w-0 sm:w-36"
-          />
+          {/* #1275 (Л2f): словесный знак — картинка с русскими буквами, поэтому на других языках подпись берём из словаря (brand) */}
+          {lang === "ru" ? (
+            <Image
+              src={`/brand/kniga-semyi-wordmark${light}.svg`}
+              alt=""
+              width={5246}
+              height={895}
+              unoptimized
+              className="h-auto w-28 min-w-0 sm:w-36"
+            />
+          ) : (
+            <span data-testid="brand-text" className="min-w-0 truncate font-serif text-lg font-bold leading-tight sm:text-xl">
+              {t("brand")}
+            </span>
+          )}
         </Link>
 
         {!site && locale && <LocaleSwitcher tone={tone} />}
