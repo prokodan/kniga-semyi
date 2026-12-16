@@ -503,6 +503,23 @@ export type ReviewAxis = (typeof REVIEW_AXES)[number];
 /** Оценки 1–5; нет оси — не оценено. */
 export type ReviewRatings = Partial<Record<ReviewAxis, number>>;
 
+// Л1e (#1273, флаг review_v2): проверка носителями v2 — задание проверяет СЛОЙ ЯЗЫКА (а не пару перевода).
+// Исходник всегда ru; в review_links.pair — «ru-<целевой язык>», в review_links.kind — тип задания (docs/LANGUAGES.md §5).
+/** Целевой язык задания v2 (реестр языков: ru, kk, ko, en, uk). */
+export type ReviewTaskLang = "ru" | "kk" | "ko" | "en" | "uk";
+export const REVIEW_TASK_LANGS: readonly ReviewTaskLang[] = ["ru", "kk", "ko", "en", "uk"];
+/** Что проверить: phrases — фразы (текст + голос), ui — строки интерфейса, book — перевод книги (исходник ru). */
+export type ReviewTaskType = "phrases" | "ui" | "book";
+export const REVIEW_TASK_TYPES: readonly ReviewTaskType[] = ["phrases", "ui", "book"];
+/** Размер сессии: S — 10 карточек, M — 20, L — 40. */
+export type ReviewTaskSize = "S" | "M" | "L";
+export const REVIEW_TASK_SIZES: Readonly<Record<ReviewTaskSize, number>> = { S: 10, M: 20, L: 40 };
+/** Ответ на карточку v2: 👍 «Звучит нормально» · ✏️ «Поправить» · ❓ «Не понял». */
+export type ReviewVerdict = "ok" | "fix" | "unclear";
+/** Отметки голоса: ударение · произношение · интонация · темп. */
+export type ReviewVoiceMark = "stress" | "pronunciation" | "intonation" | "tempo";
+export const REVIEW_VOICE_MARKS: readonly ReviewVoiceMark[] = ["stress", "pronunciation", "intonation", "tempo"];
+
 /** Ссылка носителя. Токен — только в самой ссылке; в базе — sha256. */
 export interface ReviewLink {
   id: Uuid;
@@ -522,7 +539,8 @@ export interface ReviewItem {
   id: Uuid;
   link_id: Uuid;
   position: number;
-  kind: "chapter" | "question";
+  /** Л1e (флаг review_v2): phrase — фраза (вопрос банка / фраза движка), ui_string — строка словаря интерфейса */
+  kind: "chapter" | "question" | "phrase" | "ui_string";
   source_lang: BookLang;
   target_lang: BookLang;
   title: string | null;

@@ -1,6 +1,7 @@
 // /admin/reviews — ссылки для носителей языка (#232, docs/v2/LANGUAGES.md §3). Вход — ADMIN_PIN (cookie /admin).
 // Новая ссылка → /review/<токен> (токен показываем один раз, в базе — хэш); список: проверено, средние оценки, «отозвать».
 // Выгрузка отзывов — Actions → reviews-export (target staging | prod) → PR с eval/reviews/*.md и eval/golden/<пара>.jsonl.
+// Л1e (#1273, флаг review_v2): сверху — «Задания v2» (язык, что проверить, размер → ссылка) и их список с надёжностью.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -15,6 +16,12 @@ import { setOptions } from "./_lib/sets";
 import { reviewStore } from "./_lib/store";
 import { revokeLinkAction } from "./actions";
 import { CreateLinkForm } from "./CreateLinkForm";
+import { TaskForm, type LangOption } from "./TaskForm";
+import { flag } from "@/lib/flags";
+import { LANGUAGES } from "@/lib/i18n/languages";
+import { REVIEW_TASK_LANGS, REVIEW_TASK_TYPES } from "@/lib/types";
+import { readAnswer } from "@/app/review/_lib/v2/core";
+import { catalogFor, taskRows, type TaskRow } from "@/app/review/_lib/v2/store";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Носители · админка · Книга семьи", robots: { index: false, follow: false } };
@@ -50,6 +57,24 @@ export default async function AdminReviewsPage() {
     console.error("[admin/reviews]", e instanceof Error ? e.message : e);
   }
   const target = env.vercelEnv() === "production" ? "prod" : "staging";
+  const v2 = flag("review_v2");
+  let tasks: TaskRow[] | null = null;
+  let langs: LangOption[] = [];
+  if (v2) {
+    tasks = await taskRows().catch((e) => {
+      console.error("[admin/reviews] задания v2:", e instanceof Error ? e.message : e);
+      return null;
+    });
+    langs = await Promise.all(
+      REVIEW_TASK_LANGS.map(async (code) => {
+        const counts = { phrases: 0, ui: 0, book: 0 };
+        for (const t of REVIEW_TASK_TYPES) counts[t] = (await catalogFor(code, t).catch(() => [])).length;
+        return { code, label: `${LANGUAGES[code].native} (${code})`, counts };
+      }),
+    );
+  }
+  // старый список — без заданий v2 (у них свой раздел)
+  if (rows) rows = rows.filter(({ b }) => !b.link.items_set.startsWith("v2:"));
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">
@@ -78,6 +103,48 @@ export default async function AdminReviewsPage() {
       </Notice>
       {memory ? <Notice tone="info">База не настроена — ссылки живут в памяти сервера (локальный режим).</Notice> : null}
       {!rows ? <Notice tone="err">Не удалось прочитать ссылки. Если миграция #232 ещё не прошла — запустите workflow migrate.</Notice> : null}
+
+      {v2 ? (
+        <>
+          <Section title="Создать задание (v2)" hint="Носитель проверяет слой языка: фразы с голосом, строки интерфейса или перевод книги. Карточки подбираются сами.">
+            <TaskForm langs={langs} />
+          </Section>
+          <Section title="Задания v2" hint="Ответы разбирает quality-digest → находки phrase_text · voice · ui_string. Надёжность — по контрольным карточкам.">
+            {!tasks ? <Notice tone="err">Не удалось прочитать задания. Если миграция Л1e ещё не прошла — запустите workflow migrate.</Notice> : null}
+            {tasks && tasks.length === 0 ? <p className="text-ink-soft">Заданий пока нет.</p> : null}
+            <ul className="flex flex-col gap-2">
+              {(tasks ?? []).map((t) => {
+                const st = STATUS[linkStatus(t.bundle.link)];
+                const answers = t.bundle.feedback.filter((f) => f.paragraph === -1);
+                const count = (v: string) => answers.filter((f) => readAnswer(f.terms)?.v === v).length;
+                const skipped = answers.filter((f) => f.skipped).length;
+                return (
+                  <li key={t.bundle.link.id} className="flex flex-col gap-1 rounded-card border border-line bg-paper p-4 text-sm" data-review-task={t.bundle.link.id}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <b className="text-base">{LANGUAGES[t.lang].native}</b>
+                      <span>{t.type === "phrases" ? "фразы" : t.type === "ui" ? "интерфейс" : "книга"}</span>
+                      <span className="text-ink-soft">{t.bundle.link.items_set}</span>
+                      <Badge tone={st.tone}>{st.label}</Badge>
+                      {t.bundle.link.completed_at ? <Badge tone="ok">готово</Badge> : null}
+                    </div>
+                    <p>
+                      Ответов <b>{answers.length}</b> из {t.bundle.items.length} · 👍 {count("ok")} · ✏️ {count("fix")} · ❓ {count("unclear")}
+                      {skipped ? ` · пропущено ${skipped}` : ""}
+                    </p>
+                    <p className={t.reliability.low ? "text-danger" : "text-ink-soft"}>
+                      Надёжность {t.reliability.weight.toFixed(2)} · контрольных верно {t.reliability.hits} из {t.reliability.controls}
+                      {t.reliability.low ? " — низкая: находки с пометкой" : ""}
+                    </p>
+                    <p className="text-xs text-muted">
+                      создано {date(t.bundle.link.created_at)} · до {date(t.bundle.link.expires_at)} · id {t.bundle.link.id.slice(0, 8)}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          </Section>
+        </>
+      ) : null}
 
       <Section title="Новая ссылка">
         <CreateLinkForm sets={setOptions()} />

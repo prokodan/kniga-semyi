@@ -2,16 +2,22 @@
 // + поля миграции 20261128200000 (kind, criteria, ui_lang, completed_at, focus_terms, item_ref, terms).
 // Интерфейс, типы и память (локально без базы, тесты); база — lib/db/admin (А3-7). Без server-only: тесты.
 import { randomUUID } from "node:crypto";
-import type { ReviewAxis, ReviewFeedback, ReviewItem, ReviewLink, ReviewPair, ReviewRatings } from "@/lib/types";
+import type { ReviewAxis, ReviewFeedback, ReviewItem, ReviewLink, ReviewPair, ReviewRatings, ReviewTaskLang, ReviewTaskType } from "@/lib/types";
 import type { FeedbackInput } from "@/app/admin/reviews/_lib/core";
 import type { CheckKind, FocusTerm, TermVerdicts, UiLang } from "./core";
 import type { CheckItemSeed } from "./materials";
 
-export interface CheckLink extends ReviewLink {
+/** Л1e (флаг review_v2): у задания v2 kind — тип задания (phrases | ui | book), pair — «ru-<язык>», ui_lang — язык носителя. */
+export type LinkKind = CheckKind | ReviewTaskType;
+export type LinkUiLang = UiLang | ReviewTaskLang;
+
+export interface CheckLink extends Omit<ReviewLink, "pair"> {
+  /** #232 / #353: ru-ko | ru-kk; Л1e: ru-<язык задания> */
+  pair: ReviewPair | `ru-${ReviewTaskLang}`;
   /** null — старая ссылка #232 */
-  kind: CheckKind | null;
+  kind: LinkKind | null;
   criteria: ReviewAxis[] | null;
-  ui_lang: UiLang | null;
+  ui_lang: LinkUiLang | null;
   completed_at: string | null;
 }
 export interface CheckItem extends ReviewItem {
@@ -29,10 +35,10 @@ export interface CheckBundle {
 
 export interface NewCheckLink {
   token_hash: string;
-  pair: ReviewPair;
-  kind: CheckKind;
+  pair: CheckLink["pair"];
+  kind: LinkKind;
   criteria: ReviewAxis[];
-  ui_lang: UiLang;
+  ui_lang: LinkUiLang;
   reviewer_label: string;
   items_set: string;
   expires_at: string;
@@ -55,6 +61,11 @@ export interface CheckStore {
    * отзыв не трогаем: эта запись двигает updated_at отзыва (триггер), и quality-digest разбирает текст ещё раз.
    */
   keepOriginal(itemId: string): Promise<void>;
+  /**
+   * Л1e: почта носителя задания v2 — только шифртекст (AES-256-GCM, ACCOUNT_KEY) и HMAC (AUTH_PEPPER); таблица review_contacts.
+   * Повтор на ту же ссылку заменяет прежнюю.
+   */
+  saveContact(linkId: string, emailEnc: string, emailHmac: string): Promise<void>;
 }
 
 // А3-7: SupabaseCheckStore перенесён в lib/db/admin (reviews-supabase.ts, рядом SqlCheckStore); здесь — тот же класс для
@@ -122,6 +133,13 @@ export class MemoryCheckStore implements CheckStore {
 
   async keepOriginal(itemId: string): Promise<void> {
     for (const f of this.fbRows) if (f.item_id === itemId && "$" in (f.terms ?? {})) f.terms = withKept(f.terms) as TermVerdicts;
+  }
+
+  /** Л1e: память — только для тестов и локального режима (шифртекст и HMAC, адреса нет и здесь). */
+  readonly contacts = new Map<string, { email_enc: string; email_hmac: string }>();
+  async saveContact(linkId: string, emailEnc: string, emailHmac: string): Promise<void> {
+    if (!this.linkRows.some((l) => l.id === linkId)) throw new Error("review_contacts: нет такой ссылки");
+    this.contacts.set(linkId, { email_enc: emailEnc, email_hmac: emailHmac });
   }
 }
 

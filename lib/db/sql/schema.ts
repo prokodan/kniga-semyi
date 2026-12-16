@@ -812,6 +812,13 @@ export interface RegionDefaults {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface ReviewContacts {
+  link_id: string;
+  email_enc: string;
+  email_hmac: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface ReviewFeedback {
   id: Generated<string>;
   item_id: string;
@@ -1085,6 +1092,7 @@ export interface DB {
   quality_texts: QualityTexts;
   refunds: Refunds;
   region_defaults: RegionDefaults;
+  review_contacts: ReviewContacts;
   review_feedback: ReviewFeedback;
   review_items: ReviewItems;
   review_links: ReviewLinks;

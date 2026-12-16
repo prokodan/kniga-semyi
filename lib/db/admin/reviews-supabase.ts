@@ -191,4 +191,9 @@ export class SupabaseCheckStore implements CheckStore {
       if (e2) throw new Error(`review_feedback: ${e2.message}`);
     }
   }
+  /** Л1e (флаг review_v2): почта носителя — только шифртекст и HMAC (review_contacts); повтор заменяет. */
+  async saveContact(linkId: string, emailEnc: string, emailHmac: string): Promise<void> {
+    const { error } = await this.db.from("review_contacts").upsert({ link_id: linkId, email_enc: emailEnc, email_hmac: emailHmac }, { onConflict: "link_id" });
+    if (error) throw new Error(`review_contacts: ${error.message}`);
+  }
 }
