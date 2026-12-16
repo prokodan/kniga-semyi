@@ -1,0 +1,16 @@
+// Л1b (#1270): украинский — полный словарь по ключам ru (тёплый тон, на «ви»; бренд — «Книга родини»). Структура — как у en.
+// Partial: параллельные чаты добавляют ключи только в ru и en — нет строки → по-русски, долг видно в npm run i18n:coverage.
+// Перевод не вычитан носителем — слой ui в реестре beta (флаг i18n_v1); вычитка — #1203.
+import type { Key } from "./ru";
+import { common } from "./uk/common";
+import { site } from "./uk/site";
+import { start } from "./uk/start";
+import { auth } from "./uk/auth";
+import { record } from "./uk/record";
+import { book } from "./uk/book";
+import { plan } from "./uk/plan";
+import { account } from "./uk/account";
+import { v3 } from "./uk/v3";
+import { homeV3 } from "./uk/home-v3";
+
+export const uk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3 };

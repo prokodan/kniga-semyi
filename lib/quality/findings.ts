@@ -48,7 +48,7 @@ export const COMPONENT_WHERE: Record<FindingComponent, string> = {
   bank: "/admin/quality/bank — текст в архив или оставить",
   phrase_text: "lib/interview/phrases/catalog.ts (фраза движка) · content/packs/* (вопрос банка)",
   voice: "студийная библиотека голоса (/admin/voice) · lib/voice/pronounce.ts",
-  ui_string: "lib/i18n/dict/<язык>.ts",
+  ui_string: "lib/i18n/dict/<язык>/<раздел>.ts",
 };
 
 export const SEVERITIES = ["minor", "major", "critical"] as const;

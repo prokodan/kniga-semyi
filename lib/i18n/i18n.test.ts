@@ -6,6 +6,7 @@ import { en } from "./dict/en";
 import { PHRASES_EN } from "./dict/en/phrases";
 import { kk } from "./dict/kk";
 import { ko } from "./dict/ko";
+import { uk } from "./dict/uk";
 import { ru, type Key } from "./dict/ru";
 import { acceptedLocales, pickLocale } from "./locales";
 import { phrase } from "./phrases";
@@ -134,17 +135,26 @@ describe("словари", () => {
     const same = KEYS.filter((k) => ru[k] && en[k] === ru[k]);
     expect(same).toEqual([]);
   });
-  it("подстановки {…} — те же, что в ru (en, kk, ko)", () => {
+  it("подстановки {…} — те же, что в ru (en, kk, ko, uk)", () => {
     for (const k of KEYS) {
       expect(vars(en[k]), `en ${k}`).toEqual(vars(ru[k]));
-      if (kk[k] !== undefined) expect(vars(kk[k]!), `kk ${k}`).toEqual(vars(ru[k]));
-      if (ko[k] !== undefined) expect(vars(ko[k]!), `ko ${k}`).toEqual(vars(ru[k]));
+      for (const [l, d] of [["kk", kk], ["ko", ko], ["uk", uk]] as const) {
+        const v = d[k];
+        if (v !== undefined) expect(vars(v), `${l} ${k}`).toEqual(vars(ru[k]));
+      }
     }
   });
-  it("kk и ko — каркас: нет строки — по-русски", () => {
-    expect(translate("kk", "start.submit")).toBe(ru["start.submit"]);
-    expect(translate("ko", "home.cta")).toBe(ru["home.cta"]);
-    expect(translate("ko", "locale.label")).toBe(ko["locale.label"]);
+  it("Л1b: kk, ko, uk — словари по ключам ru (нет строки — по-русски), ko без кириллицы, кроме слов семьи", () => {
+    for (const k of KEYS) {
+      const v = ko[k];
+      // в ko кириллица только в образцах слов семьи (әже, апа, асянди) — главная v3
+      if (v !== undefined && k !== "v3home.langs.1.text" && k !== "v3home.langs.2.text") expect(CYR.test(v), `ko ${k}: ${v}`).toBe(false);
+    }
+    expect(translate("kk", "start.submit")).toBe("Кітап құру");
+    expect(translate("kk", "brand")).toBe("Отбасы кітабы");
+    expect(translate("ko", "brand")).toBe("가족의 책");
+    expect(translate("uk", "brand")).toBe("Книга родини");
+    expect(translate("uk", "locale.label")).toBe("Мова інтерфейсу");
   });
   it("подстановка и формы числа", () => {
     expect(makeT("en")("pricing.secondBook", { pct: 20 })).toBe("A second book for the same family — 20% off.");
@@ -152,8 +162,9 @@ describe("словари", () => {
     expect([1, 2, 5, 11, 21].map((n) => ruTp("book.tile.voices", n))).toEqual(["1 запись", "2 записи", "5 записей", "11 записей", "21 запись"]);
     expect(makeTp("en")("book.tile.voices", 1)).toBe("1 recording");
     expect(makeTp("en")("book.tile.voices", 3)).toBe("3 recordings");
-    // язык без своих форм — формы русские
-    expect(makeTp("kk")("book.tile.voices", 3)).toBe("3 записи");
+    expect(makeTp("kk")("book.tile.voices", 3)).toBe("3 жазба");
+    expect(makeTp("ko")("book.tile.voices", 3)).toBe("녹음 3개");
+    expect([1, 2, 5, 21].map((n) => makeTp("uk")("book.tile.voices", n))).toEqual(["1 запис", "2 записи", "5 записів", "21 запис"]);
   });
   it("фразы из данных: en без кириллицы; ru и неизвестная фраза — как есть", () => {
     for (const [k, v] of Object.entries(PHRASES_EN)) expect(CYR.test(v), `${k}: ${v}`).toBe(false);
@@ -161,5 +172,6 @@ describe("словари", () => {
     expect(phrase("ru", "Казахстан")).toBe("Казахстан");
     expect(phrase("en", "Новая строка каталога")).toBe("Новая строка каталога");
     expect(phrase("en", null)).toBeNull();
+    expect([phrase("kk", "Казахстан"), phrase("ko", "Казахстан"), phrase("uk", "Россия")]).toEqual(["Қазақстан", "카자흐스탄", "Росія"]);
   });
 });

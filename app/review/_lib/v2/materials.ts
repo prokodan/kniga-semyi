@@ -10,6 +10,7 @@ import type { PackLang } from "@/content/packs";
 import { en } from "@/lib/i18n/dict/en";
 import { kk } from "@/lib/i18n/dict/kk";
 import { ko } from "@/lib/i18n/dict/ko";
+import { uk } from "@/lib/i18n/dict/uk";
 import { ru as ruDict, type Key } from "@/lib/i18n/dict/ru";
 import { account } from "@/lib/i18n/dict/ru/account";
 import { auth } from "@/lib/i18n/dict/ru/auth";
@@ -190,13 +191,13 @@ export const UI_SECTIONS: readonly {
   { id: "common", keys: Object.keys(common), screen: null },
 ];
 
-/** Словарь интерфейса языка: ru — источник ключей; en — полный; kk / ko — каркас (где нет строки — карточки нет); uk — словаря нет. */
+/** Словарь интерфейса языка: ru — источник ключей; en, kk, ko, uk (Л1b) — переводы; где нет строки — карточки нет. */
 export function uiDict(lang: ReviewTaskLang): Partial<Record<Key, string>> {
   if (lang === "ru") return ruDict;
   if (lang === "en") return en;
   if (lang === "kk") return kk;
   if (lang === "ko") return ko;
-  return {};
+  return uk;
 }
 
 export function uiCards(lang: ReviewTaskLang): CatalogCard[] {

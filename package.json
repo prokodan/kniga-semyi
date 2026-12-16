@@ -17,6 +17,7 @@
     "test:s3": "vitest run -c vitest.s3.config.ts",
     "e2e": "playwright test",
     "ui:inventory:update": "UI_INVENTORY_UPDATE=1 playwright test --project=setup --project=ui-inventory",
+    "i18n:coverage": "node scripts/i18n-coverage.mjs",
     "check": "npm run typecheck && npm run lint && npm run test && npm run db:check && node scripts/debt-check.mjs",
     "issues:create": "bash scripts/create-issues.sh",
     "db:check": "node scripts/check-migrations.mjs",

@@ -1,16 +1,17 @@
 // I1 (#1166): перевод по ключу — общий для сервера и клиента (без server-only). Нет строки в словаре языка → русская.
 // Подстановки — {имя}: t("start.created", { name }) . Числа с формами — tp("x", n): ключи x.one / x.few / x.many / x.other
-// по Intl.PluralRules языка (у ru — one / few / many, у en — one / other).
+// по Intl.PluralRules языка (у ru и uk — one / few / many, у en и kk — one / other, у ko — other).
 import { en } from "./dict/en";
 import { kk } from "./dict/kk";
 import { ko } from "./dict/ko";
+import { uk } from "./dict/uk";
 import { ru, type Key } from "./dict/ru";
 import type { Locale } from "./locales";
 
 export type { Key } from "./dict/ru";
 export type Vars = Record<string, string | number>;
 
-const DICTS: Record<Locale, Partial<Record<Key, string>>> = { ru, en, kk, ko };
+const DICTS: Record<Locale, Partial<Record<Key, string>>> = { ru, en, kk, ko, uk };
 
 /** Ключи с формами числа: «x» для x.one / x.few / x.many / x.other. */
 type PluralOf<K> = K extends `${infer B}.other` ? B : never;

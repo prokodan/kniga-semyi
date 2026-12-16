@@ -103,12 +103,12 @@ describe("каталог", () => {
     ]);
   });
 
-  it("интерфейс: строки словаря по экранам, у ключа — русский исходник; en полный, uk — словаря нет", () => {
+  it("интерфейс: строки словаря по экранам, у ключа — русский исходник; en, kk, ko, uk — полные словари (Л1b)", () => {
     const en = uiCards("en");
     expect(en.length).toBeGreaterThan(300);
     expect(en.every((c) => c.group.startsWith("ui:") && typeof c.source === "string")).toBe(true);
     expect(en.filter((c) => c.source).length).toBeGreaterThan(300);
-    expect(uiCards("uk")).toEqual([]);
+    for (const l of ["kk", "ko", "uk"] as const) expect(uiCards(l).length, l).toBeGreaterThan(300);
     const ru = uiCards("ru");
     expect(ru.every((c) => c.source === c.text)).toBe(true);
     for (const s of UI_SECTIONS)
