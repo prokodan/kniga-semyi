@@ -17,6 +17,8 @@ import { SPINE } from "@/content/questions/spine";
 import type { BookCompletionInput, CompletionStory } from "@/lib/book/complete";
 import { bankForPacks } from "@/lib/interview/bank";
 import { baseQuestionId, mustItems, spineGaps } from "@/lib/interview/spine";
+import { translate, translatePlural } from "@/lib/i18n/translate";
+import type { Locale } from "@/lib/i18n/locales";
 import { DEFAULT_CULTURE_PACKS, type LifeBlock } from "@/lib/types";
 
 export type ChapterRecordStatus = "recorded" | "skipped" | "adding" | "not_started";
@@ -89,51 +91,49 @@ export function chapterRecords(input: ChapterRecordsInput): ChapterRecord[] {
   });
 }
 
-/** Подпись статуса главы в оглавлении — тёплая, коротко (курсивом, как «рассказами» / «глава»). */
-export function chapterRecordLabel(r: Pick<ChapterRecord, "status" | "told" | "total">): string | null {
+/**
+ * Подпись статуса главы в оглавлении — тёплая, коротко (курсивом, как «рассказами» / «глава»). #1177: язык — по ключам словаря
+ * (lib/i18n/dict/<язык>/book-status.ts); без locale — по-русски, как раньше.
+ */
+export function chapterRecordLabel(r: Pick<ChapterRecord, "status" | "told" | "total">, locale: Locale = "ru"): string | null {
   switch (r.status) {
     case "recorded":
-      return "записано";
+      return translate(locale, "book.status.recorded");
     case "skipped":
-      return "пропущено рассказчиком";
+      return translate(locale, "book.status.skipped");
     case "adding":
-      return `дополняется (${r.told} из ${r.total})`;
+      return translate(locale, "book.status.adding", { told: r.told, total: r.total });
     case "not_started":
-      return "ещё не начато";
+      return translate(locale, "book.status.notStarted");
     default:
       return null;
   }
 }
 
 /** Шапка хаба после вехи: «Книга записана» / «Книга записана · дополняется». До вехи — null (как сейчас). */
-export function bookMilestoneText(complete: boolean, chapters: readonly Pick<ChapterRecord, "status">[]): string | null {
+export function bookMilestoneText(complete: boolean, chapters: readonly Pick<ChapterRecord, "status">[], locale: Locale = "ru"): string | null {
   if (!complete) return null;
-  return chapters.some((c) => c.status === "adding") ? "Книга записана · дополняется" : "Книга записана";
-}
-
-function plural(n: number, one: string, few: string, many: string): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-  return many;
+  return translate(locale, chapters.some((c) => c.status === "adding") ? "book.milestone.adding" : "book.milestone.recorded");
 }
 
 /** Сводка под шапкой: «8 глав: 6 записано · 1 пропущено · 1 дополняется» (нулевые не показываем). Только после вехи. */
-export function chapterSummaryText(complete: boolean, chapters: readonly Pick<ChapterRecord, "status">[]): string | null {
+export function chapterSummaryText(complete: boolean, chapters: readonly Pick<ChapterRecord, "status">[], locale: Locale = "ru"): string | null {
   if (!complete || chapters.length === 0) return null;
   const n = (s: ChapterRecordStatus) => chapters.filter((c) => c.status === s).length;
   const parts = [
-    [n("recorded"), "записано"],
-    [n("skipped"), "пропущено"],
-    [n("adding"), "дополняется"],
+    [n("recorded"), "book.summary.recorded"],
+    [n("skipped"), "book.summary.skipped"],
+    [n("adding"), "book.summary.adding"],
   ] as const;
-  const shown = parts.filter(([k]) => k > 0).map(([k, w]) => `${k} ${w}`);
-  return `${chapters.length} ${plural(chapters.length, "глава", "главы", "глав")}: ${shown.join(" · ")}`;
+  const shown = parts.filter(([k]) => k > 0).map(([k, key]) => translate(locale, key, { n: k }));
+  return translate(locale, "book.summary.line", { chapters: translatePlural(locale, "book.summary.chapters", chapters.length), parts: shown.join(" · ") });
 }
 
-/** Вторая кнопка хаба: после вехи с пропущенной главой — «Записать пропущенную главу», иначе «Ответить на пропущенное» (1A). */
-export function skippedButtonText(loop: { complete: boolean; chapters?: readonly Pick<ChapterRecord, "status">[]; skippedBlocks: readonly LifeBlock[] }): string {
+/** Вторая кнопка хаба: после вехи с пропущенной главой — «Записать пропущенную главу», иначе «Ответить на пропущенное». */
+export function skippedButtonText(
+  loop: { complete: boolean; chapters?: readonly Pick<ChapterRecord, "status">[]; skippedBlocks: readonly LifeBlock[] },
+  locale: Locale = "ru",
+): string {
   const chapterSkipped = loop.chapters ? loop.chapters.some((c) => c.status === "skipped") : loop.skippedBlocks.length > 0;
-  return loop.complete && chapterSkipped ? "Записать пропущенную главу" : "Ответить на пропущенное";
+  return translate(locale, loop.complete && chapterSkipped ? "book.skippedButton.chapter" : "book.skippedButton.questions");
 }

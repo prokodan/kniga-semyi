@@ -105,7 +105,7 @@ export default async function RecordPage({
       .then((r) => Boolean(r.ask || r.canMore))
       .catch(() => false));
   if (!target && sp.resume !== "1") {
-    const loop = await recordLoopView(view).catch(() => null);
+    const loop = await recordLoopView(view, (await getT()).locale).catch(() => null);
     if (loop && (loop.complete || (sp.skipped === "1" && loop.skippedQuestions.length > 0))) return <RecordChooser token={token} name={st.name} loop={loop} v3={v3} recipe={recipeOn && loop.complete} />;
   }
 

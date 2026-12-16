@@ -27,6 +27,7 @@ import { bankForPacks } from "@/lib/interview/bank";
 import { familySpeller, lastSpellingAt, spellChapterRow, spellStory } from "@/lib/spelling";
 import { buildBookView, type ViewStory } from "./build";
 import { capabilitiesFor, type BookAudience } from "./capabilities";
+import type { Locale } from "@/lib/i18n/locales";
 import { bookMilestoneText, chapterRecords, chapterSummaryText } from "./record-status";
 import type { BookHrefs, BookView, RecordLoopView } from "./types";
 
@@ -95,7 +96,7 @@ async function namesAfter(ctx: { familyId: string; labs: readonly string[] | nul
 }
 
 /** #894: петля записи по рассказам семьи (уже прочитаны) и сессиям рассказчика (lib/book/complete-db.ts). */
-export async function recordLoopView(view: FamilyView): Promise<RecordLoopView | null> {
+export async function recordLoopView(view: FamilyView, locale: Locale = "ru"): Promise<RecordLoopView | null> {
   const { family, storyteller } = view;
   if (!storyteller) return null;
   const input = await loadCompletionInput(family, storyteller.id, view.stories, { covered: true });
@@ -113,8 +114,8 @@ export async function recordLoopView(view: FamilyView): Promise<RecordLoopView |
   return {
     complete: c.complete,
     chapters,
-    milestone: bookMilestoneText(c.complete, chapters),
-    summary: chapterSummaryText(c.complete, chapters),
+    milestone: bookMilestoneText(c.complete, chapters, locale),
+    summary: chapterSummaryText(c.complete, chapters, locale),
     leftText: c.complete ? "" : completionLeftText(c),
     skippedBlocks: c.skippedBlocks,
     skippedQuestions,
@@ -127,6 +128,8 @@ export interface LoadBookViewOptions {
   family?: FamilyView | null;
   /** U5: карточки «Рецепта семьи» и без «Решений» (архив центра; у семьи их и так читает уровень книги) */
   recipes?: boolean;
+  /** #1177: язык подписей статусов глав и вехи (по умолчанию русский) */
+  locale?: Locale;
 }
 
 /**
@@ -177,10 +180,10 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   };
   // #894: «книга записана» и пропущенное рассказчиком — оглавление («Пропущено рассказчиком»),
   // «Дополнить рассказ», «Ответить на пропущенное». Сбой — без петли (страница открывается, как раньше).
-  const loop = storyteller ? await recordLoopView(view).catch(() => null) : null;
+  const loop = storyteller ? await recordLoopView(view, opts.locale).catch(() => null) : null;
   // Ф2 (флаг accounts_v1): карточки историй в главе и «есть начало · N историй» в оглавлении
   const ux = flagFor("accounts_v1", ctx);
-  const built = { ...buildBookView({ ...input, ...(ux ? { ux } : {}), ...(loop ? { skippedBlocks: loop.skippedBlocks, ...(loop.chapters ? { records: loop.chapters } : {}) } : {}) }), ...(loop ? { loop } : {}) };
+  const built = { ...buildBookView({ ...input, ...(opts.locale ? { locale: opts.locale } : {}), ...(ux ? { ux } : {}), ...(loop ? { skippedBlocks: loop.skippedBlocks, ...(loop.chapters ? { records: loop.chapters } : {}) } : {}) }), ...(loop ? { loop } : {}) };
   // чат U: PDF собран до правки имён — отметка на плитке «Книга PDF»
   const named = book?.has_pdf && caps.showTokens && (await namesAfter(ctx, book.built_at)) ? { ...built, namesChanged: true } : built;
   // Д8b (флаг family_recipe_v2): пункт оглавления «Рецепты нашей семьи» — есть рецепт с карточкой (у семьи, по ссылке)

@@ -17,6 +17,7 @@ import { chapterForeign, foreignCaption, orphanPieces, storedPieces, type Foreig
 import type { DecisionsView } from "@/lib/decisions/items";
 import type { BookChapter, BookLang, LifeBlock, Story, Storyteller } from "@/lib/types";
 import type { BookCapabilities } from "./capabilities";
+import type { Locale } from "@/lib/i18n/locales";
 import { chapterRecordLabel, type ChapterRecord } from "./record-status";
 import type { BookHrefs, BookView, FragmentView, SectionRecord, SectionStatus, SectionView, StoryRef, StoryState } from "./types";
 
@@ -51,6 +52,8 @@ export interface BuildBookViewInput {
   skippedBlocks?: readonly LifeBlock[];
   /** 1B (флаг record_loop): статусы записи глав (./record-status.ts) — подпись главы в оглавлении */
   records?: readonly ChapterRecord[];
+  /** #1177: язык подписей статуса главы (по умолчанию русский) */
+  locale?: Locale;
   /** Ф2 (флаг accounts_v1): «есть начало · N историй» вместо «ещё не начато» и карточки историй в главе */
   ux?: boolean;
 }
@@ -145,7 +148,7 @@ export function buildBookView(o: BuildBookViewInput): BookView {
     const ready = block ? assembled.get(block) : undefined;
     const number = block && hasContent(block) ? chapterNumber(block, present) : null;
     const rec = block ? o.records?.find((r) => r.block === block) : undefined;
-    const label = rec ? chapterRecordLabel(rec) : null;
+    const label = rec ? chapterRecordLabel(rec, o.locale) : null;
     const record: SectionRecord | null = rec?.status && label ? { status: rec.status, label } : null;
     const base = {
       block,

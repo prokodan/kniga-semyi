@@ -93,8 +93,9 @@ export async function BookHubPage({
   const caps = capabilitiesFor("family");
   const langKk = flagFor("lang_kk", ctx);
   const langChange = langKk && flagFor("lang_change", ctx);
+  const { locale, t } = await getT();
   const [view, photo, gift, langPrice, hasPaidBook] = await Promise.all([
-    loadBookView(family.id, { audience: "family", family: fv }),
+    loadBookView(family.id, { audience: "family", family: fv, locale }),
     storytellerPhoto(fv),
     storyteller ? loadBookCompletion(family, storyteller.id).catch(() => null) : null,
     // #998: цена доп. языка — из каталога prices (payments_v2), как на странице оплаты; сбой — константа старого пути
@@ -110,7 +111,6 @@ export async function BookHubPage({
   }
   const st = view.storyteller;
   const { progress } = view;
-  const { locale, t } = await getT();
 
   const top = (
     <>
@@ -161,7 +161,7 @@ export async function BookHubPage({
       {/* 1B: после вехи, если есть пропущенные главы, — «Записать пропущенную главу» (тот же список ?skipped=1) */}
       {!readOnly && storyteller && view.loop && view.loop.skippedQuestions.length > 0 ? (
         <Link href={`/record/${token}?skipped=1`} data-testid="answer-skipped" className={c.skipped}>
-          {skippedButtonText(view.loop)}
+          {skippedButtonText(view.loop, locale)}
         </Link>
       ) : null}
     </>
