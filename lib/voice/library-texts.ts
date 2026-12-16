@@ -10,7 +10,8 @@ import { CONFIRM_TAIL } from "@/lib/interview/names";
 import { GENDER_TEXTS, nameAskText, RECIPE_FOLLOWUP } from "@/lib/interview/spine";
 import { LIFE_BLOCKS } from "@/lib/types";
 import { RECIPE_CLARIFY, RECIPE_PHRASES, RECIPE_QUESTIONS } from "@/content/questions/recipe";
-import { normalizeText, textKey } from "./text";
+import { ruRule } from "./pronounce";
+import { normalizeText, splitSentences, textKey } from "./text";
 
 export type LibraryKind = "question" | "bridge" | "reask" | "gentle" | "filler" | "ack" | "neutral";
 
@@ -20,6 +21,26 @@ export interface LibraryText {
   kind: LibraryKind;
   /** id вопроса банка / имя фразы — для админки */
   ref: string;
+  /** Фраза по-казахски (рассказчик «По-казахски», флаг spoken_kk): синтез без замены казахских букв */
+  lang?: "kk";
+}
+
+/** Разрешение не отвечать по-казахски — дословно из вычитанного носителем текста hardship-04. */
+export const KK_SKIP = "Айтқыңыз келмесе — өткізіп жіберуге болады.";
+/** В тексте вопроса разрешение уже есть — приписку не добавляем. */
+const KK_PERMITS = /жауап бермеу|өткізіп жібер|Бөліскіңіз келген/u;
+const GENTLE_IDS: ReadonlySet<string> = new Set(SPINE.filter((i) => i.gentle).flatMap((i) => i.questions));
+
+/** Что звучит по-казахски на вопрос банка: текст kk; у бережного вопроса без разрешения в тексте — ещё KK_SKIP. */
+export function kkSpeech(id: string, kk: string): string {
+  return GENTLE_IDS.has(id) && !KK_PERMITS.test(kk) ? `${kk.trim()} ${KK_SKIP}` : kk.trim();
+}
+
+/** Казахские тексты вопросов банка: костяк и слой kz. */
+export function kkBankQuestions(): { id: string; kk: string }[] {
+  return [["general"], ["general", "kz"]].flatMap((packs) =>
+    bankFor(packs, "ru", { bookAssembler: true }).flatMap((q) => (q.kk?.trim() ? [{ id: q.id, kk: q.kk.trim() }] : [])),
+  );
 }
 
 /**
@@ -126,11 +147,11 @@ export function splitSyncFillers<T extends { kind: string; ref: string }>(items:
 export function libraryTexts(): LibraryText[] {
   if (cached) return cached;
   const out = new Map<string, LibraryText>();
-  const add = (text: string, kind: LibraryKind, ref: string) => {
+  const add = (text: string, kind: LibraryKind, ref: string, lang?: "kk") => {
     const t = normalizeText(text);
     if (!t) return;
     const key = textKey(t);
-    if (!out.has(key)) out.set(key, { key, text: t, kind, ref });
+    if (!out.has(key)) out.set(key, { key, text: t, kind, ref, ...(lang ? { lang } : {}) });
   };
   const layers = Object.keys(CULTURE_PACKS);
   const combos: string[][] = [["general"], ...layers.map((l) => ["general", l])];
@@ -175,6 +196,12 @@ export function libraryTexts(): LibraryText[] {
   for (const [name, line] of Object.entries(RECIPE_PHRASES)) add(line.ru, "bridge", `recipe:${name}`);
   for (const q of Object.values(RECIPE_QUESTIONS)) add(q.text.ru, "question", `recipe-${q.item}`);
   for (const [name, line] of Object.entries(RECIPE_CLARIFY)) add(line.ru, "reask", `recipe:${name}`);
+  // Д9: по-казахски — вопросы банка, приписка «можно пропустить» и блок «Рецепт семьи» (у прочих фраз kk-текстов нет)
+  for (const q of kkBankQuestions()) add(q.kk, "question", `kk:${q.id}`, "kk");
+  add(KK_SKIP, "gentle", "kk:skip", "kk");
+  for (const q of Object.values(RECIPE_QUESTIONS)) add(q.text.kk, "question", `kk:recipe-${q.item}`, "kk");
+  for (const [name, line] of Object.entries(RECIPE_PHRASES)) add(line.kk, "bridge", `kk:recipe:${name}`, "kk");
+  for (const [name, line] of Object.entries(RECIPE_CLARIFY)) add(line.kk, "reask", `kk:recipe:${name}`, "kk");
   cached = [...out.values()];
   return cached;
 }
@@ -182,4 +209,17 @@ export function libraryTexts(): LibraryText[] {
 /** Ключи библиотеки — для разбиения текста на куски (lib/voice/text.ts → segmentText). */
 export function libraryKeySet(): Set<string> {
   return new Set(libraryTexts().map((t) => t.key));
+}
+
+let kkCached: Set<string> | null = null;
+
+/** Текст библиотеки по-казахски (или предложение из него)? */
+export function isKkLibraryText(text: string): boolean {
+  kkCached ??= new Set(libraryTexts().flatMap((t) => (t.lang === "kk" ? [t.key, ...splitSentences(t.text).map(textKey)] : [])));
+  return kkCached.has(textKey(text));
+}
+
+/** Что отдать модели голоса: казахский — как есть, русский — с заменой казахских букв (ruRule). */
+export function librarySynthText(text: string): string {
+  return isKkLibraryText(text) ? text : ruRule(text);
 }

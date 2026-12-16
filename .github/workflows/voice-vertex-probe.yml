@@ -84,11 +84,13 @@ jobs:
         run: |
           if [ "$TARGET" = "staging" ]; then url="$STAGING_URL"; db="$STG_DB_URL"; else url="$PROD_URL"; db="$PROD_DB_URL"; fi
           [ -n "$url" ] || { echo "::error::Нет адреса сайта ($TARGET)"; exit 1; }
-          secret="$GH_CRON_SECRET"
-          if [ -z "$secret" ] && [ -n "$db" ]; then
+          # staging: у превью свой секрет — сначала cron_secret из Vault этой базы (GitHub Secret — боевой, на staging даёт 401)
+          secret=""
+          if { [ "$TARGET" = "staging" ] || [ -z "$GH_CRON_SECRET" ]; } && [ -n "$db" ]; then
             command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
             secret=$(psql "$db" -tA -v ON_ERROR_STOP=1 -c "select decrypted_secret from vault.decrypted_secrets where name = 'cron_secret' limit 1" 2>/dev/null || true)
           fi
+          [ -n "$secret" ] || secret="$GH_CRON_SECRET"
           [ -n "$secret" ] || { echo "::error::Нет CRON_SECRET (GitHub Secret или cron_secret в Supabase Vault, $TARGET)"; exit 1; }
           echo "::add-mask::$secret"
           { echo "SITE=${url%/}"; echo "CRON_SECRET=$secret"; } >> "$GITHUB_ENV"

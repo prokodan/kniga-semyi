@@ -23,6 +23,7 @@ import { ClientFamily } from "@/app/_ui/ClientFamily";
 import { REC_V3 } from "@/components/recorder/record-v3";
 import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
 import { designV3For } from "@/lib/flags/preview";
+import { kkQuestionVoice, tellsInKkOnly } from "@/lib/voice/kk";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -104,6 +105,10 @@ export default async function RecordPage({
     if (loop && (loop.complete || (sp.skipped === "1" && loop.skippedQuestions.length > 0))) return <RecordChooser token={token} name={st.name} loop={loop} v3={v3} recipe={recipeOn && loop.complete} />;
   }
 
+  // Д9: казахская строка под вопросом — рассказчик говорит по-казахски; казахский голос — только «По-казахски» и готовые клипы
+  const showKk = flagFor("spoken_kk", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source }) && (st.spoken_langs ?? []).includes("kk");
+  const kkVoice = showKk && tellsInKkOnly(st.spoken_langs) ? await kkQuestionVoice().catch(() => undefined) : undefined;
+
   // Д3a (флаг design_v3): экран записи v3 — RecordFlow рисует тёмный экран с шапкой семьи сам; «Сообщить о проблеме» — ниже,
   // на светлой полосе (форма в прежних светлых токенах). Без флага — разметка как была.
   return (
@@ -119,7 +124,8 @@ export default async function RecordPage({
       answeredQuestionIds={answeredQuestionIds(view.stories, st.id)}
       showKo={familyBookLangs(view.family).includes("ko")}
       // #553: казахская строка под вопросом — рассказчик говорит по-казахски (флаг spoken_kk; киоск и центр — правило источника)
-      showKk={flagFor("spoken_kk", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source }) && (st.spoken_langs ?? []).includes("kk")}
+      showKk={showKk}
+      {...(kkVoice ? { kkVoice } : {})}
       {...(recipeOn ? { recipeInvite: true } : {})}
       />
       {/* Л3 (#1185, флаг accounts_v1): «Сообщить о проблеме» под записью; киоску не показываем — там волонтёр рядом */}
