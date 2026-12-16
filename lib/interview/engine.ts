@@ -82,7 +82,7 @@ import { settledChapter } from "./edited";
 import { familyAlias, inventsFacts } from "./fact-check";
 import { isResumable, type DeferredAsk, type InterviewRepo, type PastProgress } from "./repo";
 import { anketaCovered, anketaLines, anketaOf, asksAnketa, withoutAnketaSlots, type Anketa } from "./anketa";
-import { localize, matchRu, phrase, pickFor, type PhraseLang } from "./phrases";
+import { inLang, localize, matchRu, phrase, pickFor, type PhraseLang } from "./phrases";
 
 export type InterviewErrorCode = "bad_request" | "forbidden" | "not_found" | "finished" | "not_ready";
 
@@ -241,6 +241,15 @@ export interface InterviewDeps {
    * Нужен и `questionLang`.
    */
   langLive?: (familyId: string) => Promise<boolean>;
+}
+
+/**
+ * Л2a (флаг interview_lang_full): язык вопросов сессии ≠ ru — во вход шагов ИИ интервью (`lang`): мостик и уточнение
+ * модель пишет сразу на нём. ru / нет языка — поля нет: вход и ключ ai_cache как до Л2a.
+ */
+function langInput(state: SessionState): { lang?: Exclude<PhraseLang, "ru"> } {
+  const l = state.phrase_lang;
+  return l && l !== "ru" ? { lang: l } : {};
 }
 
 /** #105 п. 1: следующий вопрос, выбранный заодно с проверкой полноты, и кандидаты, из которых выбирали. */
@@ -467,10 +476,14 @@ export function createInterview(deps: InterviewDeps) {
       return t?.trim() || null;
     };
     const resolve = (name: string, value: string) => (name === "question" ? questionIn(value) : undefined);
+    // Л2a: реплика модели уже на языке вопросов (промпт <шаг>.<язык>.md) — звучит как есть; не на том языке (сторож
+    // inLang) — шаблон каталога, как до Л2a
     const bridge = (text: string | undefined) =>
-      text === undefined ? text : localize(text, lang, { resolve, unknown: (t) => phrase(pickFor(t, ["neutral:1", "neutral:2", "neutral:3", "neutral:4"]), lang) });
+      text === undefined
+        ? text
+        : localize(text, lang, { resolve, unknown: (t) => (inLang(t, lang) ? t : phrase(pickFor(t, ["neutral:1", "neutral:2", "neutral:3", "neutral:4"]), lang)) });
     const followup = (text: string) =>
-      localize(text, lang, { resolve, unknown: (t) => phrase(pickFor(t, ["followup:short", "followup:detail", "followup:feeling", "followup:who"]), lang) });
+      localize(text, lang, { resolve, unknown: (t) => (inLang(t, lang) ? t : phrase(pickFor(t, ["followup:short", "followup:detail", "followup:feeling", "followup:who"]), lang)) });
     const message = (text: string) => localize(text, lang, { resolve, unknown: (t) => t });
     const question = (v: QuestionView): QuestionView => {
       const hit = matchRu(v.ru);
@@ -1033,6 +1046,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
             sameBlock: true,
             ...(await knownInput(opts.storytellerId, state).then((k) => ((knownSaid = k.knownAnswers ?? []), k))),
             spine: nextSpineInput(asks, sp, candidates[0]!.block),
+            ...langInput(state), // Л2a: мостик — на языке вопросов
           }, opts.familyId ? { familyId: opts.familyId } : undefined));
         // #99 п. 2: уже отвеченное в прошлых рассказах не спрашиваем (не больше 2 за раз — страховка от ошибки модели).
         // #492: у вопроса по пробелу «уже отвечено» не слушаем — в собранной главе об этом ничего нет.
@@ -1352,6 +1366,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           ...(earlier.length > 0 ? { earlierAnswers: earlier } : {}),
           spine: slotsInput(sp, question, ask),
           spineAll: spineAllInput(byItemQuestion, state, sp, question),
+          ...langInput(state), // Л2a: уточнение и мостик — на языке вопросов
         },
         { storyId: main.id, familyId: main.family_id },
       );
@@ -1742,6 +1757,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           maxFollowups: MAX_FOLLOWUPS,
           spine: slotsInput(sp, question, askOf(question, state, sp)),
           spineAll: spineAllInput(byItemQuestion, state, sp, question),
+          ...langInput(state),
         },
         { storyId: main.id, familyId: main.family_id },
       );
@@ -1825,6 +1841,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
             maxFollowups: MAX_FOLLOWUPS,
             spine: slotsInput(sp, eq, askOf(eq, state, sp)),
             spineAll: spineAllInput(byItemQuestion, state, sp, eq, [homeItem]),
+            ...langInput(state),
           },
           { storyId: main.id, familyId: main.family_id },
         );
