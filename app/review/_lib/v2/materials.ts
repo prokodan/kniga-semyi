@@ -22,6 +22,7 @@ import { site } from "@/lib/i18n/dict/ru/site";
 import { start } from "@/lib/i18n/dict/ru/start";
 import { v3 } from "@/lib/i18n/dict/ru/v3";
 import type { ReviewTaskLang } from "@/lib/types";
+import { CATALOG as PHRASE_CATALOG } from "@/lib/interview/phrases";
 import { libraryTexts } from "@/lib/voice/library-texts";
 import type { CatalogCard } from "./core";
 
@@ -41,13 +42,29 @@ export interface Phrase {
 }
 
 /**
- * Источник фраз движка. Сейчас — студийная библиотека (lib/voice/library-texts.ts) и банк вопросов. Каталог фраз
- * lib/interview/phrases (Л1a) — ещё один PhraseSource-адаптер, когда он будет в main (issue в заметках PR).
+ * Источник фраз. Каталог фраз движка lib/interview/phrases (Л1a: ru, kk, ko, en, uk — источник правды по фразам движка),
+ * студийная библиотека (lib/voice/library-texts.ts: вопросы банка и прочее, что звучит одинаково) и банк вопросов (ko).
+ * Одинаковый текст из двух источников — одна карточка (первым — каталог движка: правка идёт в его файл).
  */
 export interface PhraseSource {
   id: string;
   phrases(lang: ReviewTaskLang): Phrase[];
 }
+
+/**
+ * Каталог фраз движка (Л1a): фраза на языке задания с русским исходником. Плейсхолдеры ({name}, {block}) показываем как
+ * есть — носитель проверяет грамматику вокруг подстановки. reviewed — уже вычитанные носителем идут после невычитанных.
+ */
+export const catalogPhraseSource: PhraseSource = {
+  id: "catalog",
+  phrases(lang) {
+    const list = PHRASE_CATALOG.filter((p) => p.text[lang]?.trim());
+    const reviewed = (p: (typeof list)[number]) => (lang !== "ru" && p.reviewed[lang] ? 1 : 0);
+    return [...list]
+      .sort((a, b) => reviewed(a) - reviewed(b))
+      .map((p) => ({ ref: `phrase:catalog:${p.id}`, group: p.kind, ru: p.text.ru, text: p.text[lang], audio: false }));
+  },
+};
 
 /** Студийная библиотека: ru — все фразы; kk — казахские фразы (ref «kk:<id>») с русской парой по id. Остальных языков в ней нет. */
 export const libraryPhraseSource: PhraseSource = {
@@ -65,9 +82,7 @@ export const libraryPhraseSource: PhraseSource = {
           audio: true,
         }));
     if (lang === "kk") {
-      const ruByRef = new Map(
-        all.filter((t) => !t.lang).map((t) => [t.ref, t.text]),
-      );
+      const ruByRef = new Map(all.filter((t) => !t.lang).map((t) => [t.ref, t.text]));
       return all
         .filter((t) => t.lang === "kk")
         .map((t) => ({
@@ -107,21 +122,18 @@ export const bankPhraseSource: PhraseSource = {
   },
 };
 
-export const PHRASE_SOURCES: readonly PhraseSource[] = [
-  libraryPhraseSource,
-  bankPhraseSource,
-];
+export const PHRASE_SOURCES: readonly PhraseSource[] = [catalogPhraseSource, libraryPhraseSource, bankPhraseSource];
 
-export function phraseCards(
-  lang: ReviewTaskLang,
-  sources: readonly PhraseSource[] = PHRASE_SOURCES,
-): CatalogCard[] {
+export function phraseCards(lang: ReviewTaskLang, sources: readonly PhraseSource[] = PHRASE_SOURCES): CatalogCard[] {
   const seen = new Set<string>();
+  const texts = new Set<string>();
+  const norm = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
   const out: CatalogCard[] = [];
   for (const s of sources)
     for (const p of s.phrases(lang)) {
-      if (!p.text.trim() || seen.has(p.ref)) continue;
+      if (!p.text.trim() || seen.has(p.ref) || texts.has(norm(p.text))) continue;
       seen.add(p.ref);
+      texts.add(norm(p.text));
       out.push({
         ref: p.ref,
         kind: "phrase",
@@ -210,5 +222,4 @@ export function uiCards(lang: ReviewTaskLang): CatalogCard[] {
 }
 
 /** Скриншот — из публичного репозитория (docs/ в сборку не входят). */
-export const screenUrl = (path: string) =>
-  `https://raw.githubusercontent.com/prokodan/kniga-semyi/main/${path}`;
+export const screenUrl = (path: string) => `https://raw.githubusercontent.com/prokodan/kniga-semyi/main/${path}`;

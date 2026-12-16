@@ -28,13 +28,8 @@ const SIZES = [
 ] as const;
 
 export function TaskForm({ langs }: { langs: LangOption[] }) {
-  const [state, action, pending] = useActionState<TaskState, FormData>(
-    createTaskAction,
-    { kind: "idle" },
-  );
-  const [lang, setLang] = useState(
-    langs.find((l) => l.code === "kk")?.code ?? langs[0]?.code ?? "ru",
-  );
+  const [state, action, pending] = useActionState<TaskState, FormData>(createTaskAction, { kind: "idle" });
+  const [lang, setLang] = useState(langs.find((l) => l.code === "kk")?.code ?? langs[0]?.code ?? "ru");
   const [type, setType] = useState<"phrases" | "ui" | "book">("phrases");
   const [copied, setCopied] = useState(false);
   const counts = langs.find((l) => l.code === lang)?.counts;
@@ -45,12 +40,7 @@ export function TaskForm({ langs }: { langs: LangOption[] }) {
       <form action={action} className="flex flex-col gap-3">
         <label className="flex flex-col gap-1 text-sm">
           Язык
-          <select
-            name="lang"
-            className={inputCls}
-            value={lang}
-            onChange={(e) => setLang(e.target.value)}
-          >
+          <select name="lang" className={inputCls} value={lang} onChange={(e) => setLang(e.target.value)}>
             {langs.map((l) => (
               <option key={l.code} value={l.code}>
                 {l.label}
@@ -60,16 +50,10 @@ export function TaskForm({ langs }: { langs: LangOption[] }) {
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Что проверить
-          <select
-            name="type"
-            className={inputCls}
-            value={type}
-            onChange={(e) => setType(e.target.value as typeof type)}
-          >
+          <select name="type" className={inputCls} value={type} onChange={(e) => setType(e.target.value as typeof type)}>
             {TYPES.map((t) => (
               <option key={t.id} value={t.id}>
-                {t.label} —{" "}
-                {counts?.[t.id] ? `в каталоге ${counts[t.id]}` : "пока нечего"}
+                {t.label} — {counts?.[t.id] ? `в каталоге ${counts[t.id]}` : "пока нечего"}
               </option>
             ))}
           </select>
@@ -89,30 +73,18 @@ export function TaskForm({ langs }: { langs: LangOption[] }) {
         </button>
       </form>
       {state.kind === "err" ? (
-        <p
-          className="rounded-card bg-paper-deep p-3 text-sm text-danger"
-          role="alert"
-        >
+        <p className="rounded-card bg-paper-deep p-3 text-sm text-danger" role="alert">
           {state.message}
         </p>
       ) : null}
       {state.kind === "ok" ? (
-        <div
-          className="flex flex-col gap-2 rounded-card border border-jade bg-paper p-3 text-sm"
-          data-testid="review-new-task"
-        >
+        <div className="flex flex-col gap-2 rounded-card border border-jade bg-paper p-3 text-sm" data-testid="review-new-task">
           <p>
             Задание {state.lang} · {state.type}: карточек {state.cards}
-            {state.controls ? ` (из них контрольных ${state.controls})` : ""}.
-            Ссылка покажется <b>один раз</b> — отправьте носителю лично (не в
-            общие чаты, не в PR).
+            {state.controls ? ` (из них контрольных ${state.controls})` : ""}. Ссылка покажется <b>один раз</b> — отправьте носителю лично (не в общие
+            чаты, не в PR).
           </p>
-          <a
-            href={state.url}
-            className="break-all text-seal underline"
-            target="_blank"
-            rel="noreferrer noopener"
-          >
+          <a href={state.url} className="break-all text-seal underline" target="_blank" rel="noreferrer noopener">
             {state.url}
           </a>
           <button

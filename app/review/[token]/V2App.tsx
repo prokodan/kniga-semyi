@@ -4,21 +4,10 @@
 // Ответ: 👍 «Звучит нормально» · ✏️ «Поправить» (текст, отметки голоса, можно надиктовать) · ❓ «Не понял»;
 // «Не уверен — пропустить». Каждый ответ сохраняется сразу (вернуться можно «← Назад»). Итог — «Что изменится благодаря вам».
 import { useEffect, useRef, useState, useTransition } from "react";
-import {
-  REVIEW_VOICE_MARKS,
-  type ReviewTaskLang,
-  type ReviewTaskType,
-  type ReviewVoiceMark,
-} from "@/lib/types";
+import { REVIEW_VOICE_MARKS, type ReviewTaskLang, type ReviewTaskType, type ReviewVoiceMark } from "@/lib/types";
 import { sessionSummary, type CardAnswer } from "../_lib/v2/core";
 import { fmt, type V2Strings } from "../_lib/v2/strings";
-import {
-  answerAction,
-  audioAction,
-  completeAction,
-  contactAction,
-  dictateAction,
-} from "./v2-actions";
+import { answerAction, audioAction, completeAction, contactAction, dictateAction } from "./v2-actions";
 
 export interface V2Card {
   id: string;
@@ -34,12 +23,9 @@ export interface V2Card {
 
 type Phase = "intro" | "card" | "finish";
 
-const primary =
-  "flex min-h-12 w-full items-center justify-center rounded-button bg-copper px-5 font-medium text-on-copper disabled:opacity-60";
-const secondary =
-  "flex min-h-12 w-full items-center justify-center rounded-button border border-line bg-paper px-5 disabled:opacity-60";
-const verdict =
-  "flex min-h-14 w-full items-center justify-center gap-2 rounded-card border px-4 text-lg disabled:opacity-60";
+const primary = "flex min-h-12 w-full items-center justify-center rounded-button bg-copper px-5 font-medium text-on-copper disabled:opacity-60";
+const secondary = "flex min-h-12 w-full items-center justify-center rounded-button border border-line bg-paper px-5 disabled:opacity-60";
+const verdict = "flex min-h-14 w-full items-center justify-center gap-2 rounded-card border px-4 text-lg disabled:opacity-60";
 
 export function V2App(props: {
   token: string;
@@ -58,15 +44,7 @@ export function V2App(props: {
     0,
     cards.findIndex((c) => !c.answer && !c.skipped),
   );
-  const [phase, setPhase] = useState<Phase>(
-    props.completed
-      ? "finish"
-      : done > 0
-        ? done === total
-          ? "finish"
-          : "card"
-        : "intro",
-  );
+  const [phase, setPhase] = useState<Phase>(props.completed ? "finish" : done > 0 ? (done === total ? "finish" : "card") : "intro");
   const [idx, setIdx] = useState(done === total ? 0 : firstOpen);
   const [editing, setEditing] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -86,14 +64,10 @@ export function V2App(props: {
     setMsg(null);
     if (idx + 1 >= total) setPhase("finish");
     else setIdx(idx + 1);
-    if (typeof window !== "undefined")
-      window.scrollTo({ top: 0, behavior: "smooth" });
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const save = (
-    body: Record<string, unknown>,
-    apply: Pick<V2Card, "answer" | "skipped">,
-  ) => {
+  const save = (body: Record<string, unknown>, apply: Pick<V2Card, "answer" | "skipped">) => {
     if (!card) return;
     start(async () => {
       const r = await answerAction(token, { item_id: card.id, ...body });
@@ -101,9 +75,7 @@ export function V2App(props: {
         setMsg(r.error.startsWith("fix") ? s.fixEmpty : s.saveError);
         return;
       }
-      setCards((cs) =>
-        cs.map((c) => (c.id === card.id ? { ...c, ...apply } : c)),
-      );
+      setCards((cs) => cs.map((c) => (c.id === card.id ? { ...c, ...apply } : c)));
       next();
     });
   };
@@ -114,67 +86,35 @@ export function V2App(props: {
         <div className="flex flex-col gap-3 rounded-card border border-line bg-linen p-5">
           <p className="text-lg">{s.intro}</p>
           <p className="text-ink-soft">{s.fiction}</p>
-          <p className="font-medium">
-            {fmt(s.size, { n: total, m: props.minutes })}
-          </p>
+          <p className="font-medium">{fmt(s.size, { n: total, m: props.minutes })}</p>
         </div>
-        <button
-          type="button"
-          className={primary}
-          onClick={() => setPhase("card")}
-          data-testid="v2-start"
-        >
+        <button type="button" className={primary} onClick={() => setPhase("card")} data-testid="v2-start">
           {s.start}
         </button>
       </section>
     );
   }
 
-  if (phase === "finish" || !card)
-    return <Finish token={token} cards={cards} s={s} />;
+  if (phase === "finish" || !card) return <Finish token={token} cards={cards} s={s} />;
 
-  const typeLabel =
-    type === "phrases" ? s.typePhrases : type === "ui" ? s.typeUi : s.typeBook;
-  const groupLabel =
-    card.kind === "phrase"
-      ? (s.groups[card.group] ?? "")
-      : card.kind === "book"
-        ? card.group
-        : "";
+  const typeLabel = type === "phrases" ? s.typePhrases : type === "ui" ? s.typeUi : s.typeBook;
+  const groupLabel = card.kind === "phrase" ? (s.groups[card.group] ?? "") : card.kind === "book" ? card.group : "";
 
   return (
     <section className="flex flex-col gap-4" data-testid="review-v2">
       <Progress done={done} total={total} at={idx} s={s} />
-      <article
-        className="flex flex-col gap-3 rounded-card border border-line bg-paper p-5 shadow-card"
-        data-testid="v2-card"
-        data-card={card.id}
-      >
+      <article className="flex flex-col gap-3 rounded-card border border-line bg-paper p-5 shadow-card" data-testid="v2-card" data-card={card.id}>
         <p className="text-xs tracking-widest text-muted uppercase">
           {typeLabel}
           {groupLabel ? ` · ${groupLabel}` : ""}
         </p>
-        <p
-          className={
-            card.kind === "book"
-              ? "text-lg leading-relaxed whitespace-pre-line"
-              : "font-display text-2xl leading-snug"
-          }
-          lang={lang}
-        >
+        <p className={card.kind === "book" ? "text-lg leading-relaxed whitespace-pre-line" : "font-display text-2xl leading-snug"} lang={lang}>
           {card.text}
         </p>
-        {card.kind === "phrase" ? (
-          <Play token={token} card={card} s={s} />
-        ) : null}
+        {card.kind === "phrase" ? <Play token={token} card={card} s={s} /> : null}
         {card.source ? (
-          <details
-            className="text-sm text-ink-soft"
-            open={card.kind !== "book"}
-          >
-            <summary className="flex min-h-12 cursor-pointer items-center">
-              {s.source}
-            </summary>
+          <details className="text-sm text-ink-soft" open={card.kind !== "book"}>
+            <summary className="flex min-h-12 cursor-pointer items-center">{s.source}</summary>
             <p lang="ru" className="mt-1 whitespace-pre-line">
               {card.source}
             </p>
@@ -201,25 +141,14 @@ export function V2App(props: {
       </article>
 
       {editing ? (
-        <FixPanel
-          key={card.id}
-          token={token}
-          card={card}
-          s={s}
-          pending={pending}
-          onCancel={() => setEditing(false)}
-          onSave={save}
-          setMsg={setMsg}
-        />
+        <FixPanel key={card.id} token={token} card={card} s={s} pending={pending} onCancel={() => setEditing(false)} onSave={save} setMsg={setMsg} />
       ) : (
         <div className="flex flex-col gap-2">
           <button
             type="button"
             disabled={pending}
             className={`${verdict} ${card.answer?.v === "ok" ? "border-jade bg-linen" : "border-line bg-paper"}`}
-            onClick={() =>
-              save({ v: "ok" }, { answer: { v: "ok" }, skipped: false })
-            }
+            onClick={() => save({ v: "ok" }, { answer: { v: "ok" }, skipped: false })}
             data-testid="v2-ok"
           >
             {s.ok}
@@ -240,12 +169,7 @@ export function V2App(props: {
             type="button"
             disabled={pending}
             className={`${verdict} ${card.answer?.v === "unclear" ? "border-gold bg-linen" : "border-line bg-paper"}`}
-            onClick={() =>
-              save(
-                { v: "unclear" },
-                { answer: { v: "unclear" }, skipped: false },
-              )
-            }
+            onClick={() => save({ v: "unclear" }, { answer: { v: "unclear" }, skipped: false })}
             data-testid="v2-unclear"
           >
             {s.unclear}
@@ -276,9 +200,7 @@ export function V2App(props: {
           type="button"
           className="min-h-12 px-2 text-ink-soft underline disabled:opacity-60"
           disabled={pending}
-          onClick={() =>
-            save({ skipped: true }, { answer: null, skipped: true })
-          }
+          onClick={() => save({ skipped: true }, { answer: null, skipped: true })}
           data-testid="v2-skip"
         >
           {s.skip}
@@ -288,17 +210,7 @@ export function V2App(props: {
   );
 }
 
-function Progress({
-  done,
-  total,
-  at,
-  s,
-}: {
-  done: number;
-  total: number;
-  at: number;
-  s: V2Strings;
-}) {
+function Progress({ done, total, at, s }: { done: number; total: number; at: number; s: V2Strings }) {
   const pct = total ? Math.round((done / total) * 100) : 0;
   return (
     <div className="flex flex-col gap-1" data-testid="v2-progress">
@@ -306,35 +218,16 @@ function Progress({
         <span>{fmt(s.progress, { i: at + 1, n: total })}</span>
         <span>{pct}%</span>
       </div>
-      <div
-        className="h-2 overflow-hidden rounded-button bg-linen"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={done}
-      >
-        <div
-          className="h-full rounded-button bg-copper transition-all"
-          style={{ width: `${pct}%` }}
-        />
+      <div className="h-2 overflow-hidden rounded-button bg-linen" role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
+        <div className="h-full rounded-button bg-copper transition-all" style={{ width: `${pct}%` }} />
       </div>
     </div>
   );
 }
 
 /** ▶ голос фразы — студийная библиотека (как на экране записи); куски играют по порядку. */
-function Play({
-  token,
-  card,
-  s,
-}: {
-  token: string;
-  card: V2Card;
-  s: V2Strings;
-}) {
-  const [state, setState] = useState<"idle" | "loading" | "playing" | "none">(
-    card.audio ? "idle" : "none",
-  );
+function Play({ token, card, s }: { token: string; card: V2Card; s: V2Strings }) {
+  const [state, setState] = useState<"idle" | "loading" | "playing" | "none">(card.audio ? "idle" : "none");
   const audio = useRef<HTMLAudioElement | null>(null);
   useEffect(() => () => audio.current?.pause(), []);
   if (state === "none")
@@ -388,19 +281,12 @@ function FixPanel(props: {
   s: V2Strings;
   pending: boolean;
   onCancel: () => void;
-  onSave: (
-    body: Record<string, unknown>,
-    apply: Pick<V2Card, "answer" | "skipped">,
-  ) => void;
+  onSave: (body: Record<string, unknown>, apply: Pick<V2Card, "answer" | "skipped">) => void;
   setMsg: (m: string | null) => void;
 }) {
   const { card, s } = props;
-  const [text, setText] = useState(
-    card.answer?.v === "fix" && card.answer.fix ? card.answer.fix : card.text,
-  );
-  const [marks, setMarks] = useState<ReviewVoiceMark[]>(
-    card.answer?.voice ?? [],
-  );
+  const [text, setText] = useState(card.answer?.v === "fix" && card.answer.fix ? card.answer.fix : card.text);
+  const [marks, setMarks] = useState<ReviewVoiceMark[]>(card.answer?.voice ?? []);
   const [dictated, setDictated] = useState(false);
   const norm = (x: string) => x.replace(/\s+/g, " ").trim();
   const submit = () => {
@@ -415,16 +301,10 @@ function FixPanel(props: {
       ...(marks.length ? { voice: marks } : {}),
       ...(dictated && fix ? { dictated: true } : {}),
     };
-    props.onSave(
-      { v: "fix", fix, voice: marks, dictated: dictated && Boolean(fix) },
-      { answer, skipped: false },
-    );
+    props.onSave({ v: "fix", fix, voice: marks, dictated: dictated && Boolean(fix) }, { answer, skipped: false });
   };
   return (
-    <div
-      className="flex flex-col gap-3 rounded-card border border-copper bg-linen p-4"
-      data-testid="v2-fix-panel"
-    >
+    <div className="flex flex-col gap-3 rounded-card border border-copper bg-linen p-4" data-testid="v2-fix-panel">
       <label className="flex flex-col gap-1">
         <span className="font-medium">{s.fixLabel}</span>
         <textarea
@@ -451,21 +331,12 @@ function FixPanel(props: {
           <legend className="mb-1 font-medium">{s.voiceTitle}</legend>
           <div className="grid grid-cols-2 gap-2">
             {REVIEW_VOICE_MARKS.map((m) => (
-              <label
-                key={m}
-                className="flex min-h-12 items-center gap-2 rounded-card border border-line bg-paper px-3"
-              >
+              <label key={m} className="flex min-h-12 items-center gap-2 rounded-card border border-line bg-paper px-3">
                 <input
                   type="checkbox"
                   className="h-5 w-5 accent-copper"
                   checked={marks.includes(m)}
-                  onChange={(e) =>
-                    setMarks((cur) =>
-                      e.target.checked
-                        ? [...cur, m]
-                        : cur.filter((x) => x !== m),
-                    )
-                  }
+                  onChange={(e) => setMarks((cur) => (e.target.checked ? [...cur, m] : cur.filter((x) => x !== m)))}
                   data-testid={`v2-voice-${m}`}
                 />
                 {s.voice[m]}
@@ -474,21 +345,10 @@ function FixPanel(props: {
           </div>
         </fieldset>
       ) : null}
-      <button
-        type="button"
-        className={primary}
-        disabled={props.pending}
-        onClick={submit}
-        data-testid="v2-fix-save"
-      >
+      <button type="button" className={primary} disabled={props.pending} onClick={submit} data-testid="v2-fix-save">
         {s.save}
       </button>
-      <button
-        type="button"
-        className={secondary}
-        disabled={props.pending}
-        onClick={props.onCancel}
-      >
+      <button type="button" className={secondary} disabled={props.pending} onClick={props.onCancel}>
         {s.back}
       </button>
     </div>
@@ -496,26 +356,13 @@ function FixPanel(props: {
 }
 
 /** 🎙 правка голосом: запись (до 45 с) → расшифровка на сервере → текст в поле, его можно поправить. */
-function Dictate({
-  token,
-  s,
-  onText,
-  setMsg,
-}: {
-  token: string;
-  s: V2Strings;
-  onText: (t: string) => void;
-  setMsg: (m: string | null) => void;
-}) {
+function Dictate({ token, s, onText, setMsg }: { token: string; s: V2Strings; onText: (t: string) => void; setMsg: (m: string | null) => void }) {
   const [state, setState] = useState<"idle" | "rec" | "busy">("idle");
   const rec = useRef<MediaRecorder | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // панель правки открывается только по нажатию (не при серверной отрисовке) — проверку можно делать сразу
   const [supported] = useState(
-    () =>
-      typeof window !== "undefined" &&
-      typeof window.MediaRecorder !== "undefined" &&
-      Boolean(navigator.mediaDevices?.getUserMedia),
+    () => typeof window !== "undefined" && typeof window.MediaRecorder !== "undefined" && Boolean(navigator.mediaDevices?.getUserMedia),
   );
   useEffect(() => {
     return () => {
@@ -563,10 +410,7 @@ function Dictate({
     rec.current = r;
     r.start();
     setState("rec");
-    timer.current = setTimeout(
-      () => r.state === "recording" && r.stop(),
-      45_000,
-    );
+    timer.current = setTimeout(() => r.state === "recording" && r.stop(), 45_000);
   };
 
   return (
@@ -582,15 +426,7 @@ function Dictate({
   );
 }
 
-function Finish({
-  token,
-  cards,
-  s,
-}: {
-  token: string;
-  cards: V2Card[];
-  s: V2Strings;
-}) {
+function Finish({ token, cards, s }: { token: string; cards: V2Card[]; s: V2Strings }) {
   const sum = sessionSummary(
     cards.map((c) => ({
       id: c.id,
@@ -614,9 +450,7 @@ function Finish({
   return (
     <section className="flex flex-col gap-4" data-testid="v2-finish">
       <div className="flex flex-col gap-3 rounded-card bg-walnut-deep p-5 text-on-dark">
-        <h2 className="font-display text-2xl font-semibold text-copper-pale">
-          {s.finishTitle}
-        </h2>
+        <h2 className="font-display text-2xl font-semibold text-copper-pale">{s.finishTitle}</h2>
         <ul className="flex flex-col gap-2">
           {lines.map(([n, line]) => (
             <li key={line} className="flex gap-2">
@@ -630,10 +464,7 @@ function Finish({
         <p className="text-on-dark-muted">{s.finishThanks}</p>
       </div>
       {state === "saved" ? (
-        <p
-          className="rounded-card border border-line bg-linen p-4"
-          data-testid="v2-email-saved"
-        >
+        <p className="rounded-card border border-line bg-linen p-4" data-testid="v2-email-saved">
           {s.emailSaved}
         </p>
       ) : (
@@ -665,11 +496,7 @@ function Finish({
               {s.emailError}
             </p>
           ) : null}
-          <button
-            type="submit"
-            className={primary}
-            disabled={pending || !email.trim()}
-          >
+          <button type="submit" className={primary} disabled={pending || !email.trim()}>
             {s.emailSend}
           </button>
         </form>

@@ -18,19 +18,13 @@ import {
   type ReviewVoiceMark,
 } from "@/lib/types";
 
-export const isTaskLang = (v: unknown): v is ReviewTaskLang =>
-  typeof v === "string" && (REVIEW_TASK_LANGS as readonly string[]).includes(v);
-export const isTaskType = (v: unknown): v is ReviewTaskType =>
-  typeof v === "string" && (REVIEW_TASK_TYPES as readonly string[]).includes(v);
-export const isTaskSize = (v: unknown): v is ReviewTaskSize =>
-  v === "S" || v === "M" || v === "L";
-export const isVoiceMark = (v: unknown): v is ReviewVoiceMark =>
-  typeof v === "string" &&
-  (REVIEW_VOICE_MARKS as readonly string[]).includes(v);
+export const isTaskLang = (v: unknown): v is ReviewTaskLang => typeof v === "string" && (REVIEW_TASK_LANGS as readonly string[]).includes(v);
+export const isTaskType = (v: unknown): v is ReviewTaskType => typeof v === "string" && (REVIEW_TASK_TYPES as readonly string[]).includes(v);
+export const isTaskSize = (v: unknown): v is ReviewTaskSize => v === "S" || v === "M" || v === "L";
+export const isVoiceMark = (v: unknown): v is ReviewVoiceMark => typeof v === "string" && (REVIEW_VOICE_MARKS as readonly string[]).includes(v);
 
 /** Ссылка v2 — по типу задания в review_links.kind (у старых ссылок text | terms | null). */
-export const isV2Kind = (kind: unknown): kind is ReviewTaskType =>
-  isTaskType(kind);
+export const isV2Kind = (kind: unknown): kind is ReviewTaskType => isTaskType(kind);
 
 /** Пара задания: исходник всегда ru. */
 export const pairOf = (lang: ReviewTaskLang) => `ru-${lang}`;
@@ -39,8 +33,7 @@ export function langOfPair(pair: string): ReviewTaskLang | null {
   return m && isTaskLang(m[1]) ? m[1] : null;
 }
 
-export const itemsSetOf = (size: ReviewTaskSize, cards: number) =>
-  `v2:${size}:${cards}`;
+export const itemsSetOf = (size: ReviewTaskSize, cards: number) => `v2:${size}:${cards}`;
 export function sizeOfItemsSet(itemsSet: string): ReviewTaskSize | null {
   const m = /^v2:([SML]):/.exec(itemsSet);
   return m && isTaskSize(m[1]) ? m[1] : null;
@@ -84,20 +77,14 @@ export interface CatalogCard {
 }
 
 export const PERSONA_PREFIX = "v2:";
-export const personaOf = (ref: string) =>
-  `${PERSONA_PREFIX}${ref}`.slice(0, 300);
-export const refOfPersona = (persona: string): string | null =>
-  persona.startsWith(PERSONA_PREFIX)
-    ? persona.slice(PERSONA_PREFIX.length)
-    : null;
+export const personaOf = (ref: string) => `${PERSONA_PREFIX}${ref}`.slice(0, 300);
+export const refOfPersona = (persona: string): string | null => (persona.startsWith(PERSONA_PREFIX) ? persona.slice(PERSONA_PREFIX.length) : null);
 
 /** Контрольная карточка: известный ответ. ok — показан принятый текст (ждём 👍), fix — показан старый неверный (ждём ✏️ / ❓). */
 export type ControlExpect = "ok" | "fix";
 export const CONTROL_PREFIX = "control:";
 export const controlTag = (e: ControlExpect) => `${CONTROL_PREFIX}${e}`;
-export function controlOf(
-  promptVersion: string | null | undefined,
-): ControlExpect | null {
+export function controlOf(promptVersion: string | null | undefined): ControlExpect | null {
   if (promptVersion === "control:ok") return "ok";
   if (promptVersion === "control:fix") return "fix";
   return null;
@@ -143,23 +130,15 @@ export function parseAnswer(body: unknown): {
   if (v !== "ok" && v !== "fix" && v !== "unclear") throw new AnswerError("v");
   const answer: CardAnswer = { v };
   if (b.voice !== undefined) {
-    if (!Array.isArray(b.voice) || !b.voice.every(isVoiceMark))
-      throw new AnswerError("voice");
-    const marks = REVIEW_VOICE_MARKS.filter((m) =>
-      (b.voice as unknown[]).includes(m),
-    );
+    if (!Array.isArray(b.voice) || !b.voice.every(isVoiceMark)) throw new AnswerError("voice");
+    const marks = REVIEW_VOICE_MARKS.filter((m) => (b.voice as unknown[]).includes(m));
     if (marks.length) answer.voice = marks;
   }
   if (v === "fix") {
-    if (b.fix !== undefined && b.fix !== null && typeof b.fix !== "string")
-      throw new AnswerError("fix");
+    if (b.fix !== undefined && b.fix !== null && typeof b.fix !== "string") throw new AnswerError("fix");
     const fix = typeof b.fix === "string" ? clean(b.fix) : "";
-    if (fix.length > FIX_MAX)
-      throw new AnswerError(`fix: длиннее ${FIX_MAX} символов`);
-    if (!fix && !answer.voice?.length)
-      throw new AnswerError(
-        "fix: напишите, как правильно, или отметьте, что не так с голосом",
-      );
+    if (fix.length > FIX_MAX) throw new AnswerError(`fix: длиннее ${FIX_MAX} символов`);
+    if (!fix && !answer.voice?.length) throw new AnswerError("fix: напишите, как правильно, или отметьте, что не так с голосом");
     if (fix) answer.fix = fix;
     if (b.dictated === true && fix) answer.dictated = true;
   } else if (v === "unclear" && typeof b.fix === "string" && clean(b.fix)) {
@@ -171,10 +150,7 @@ export function parseAnswer(body: unknown): {
 
 /** Ответ из review_feedback.terms; нет / битый — null. */
 export function readAnswer(terms: unknown): CardAnswer | null {
-  const raw =
-    terms && typeof terms === "object"
-      ? (terms as Record<string, unknown>)[ANSWER_KEY]
-      : undefined;
+  const raw = terms && typeof terms === "object" ? (terms as Record<string, unknown>)[ANSWER_KEY] : undefined;
   if (!raw || typeof raw !== "object") return null;
   const a = raw as Record<string, unknown>;
   if (a.v !== "ok" && a.v !== "fix" && a.v !== "unclear") return null;
@@ -238,9 +214,7 @@ export function pickCards(
       const was = checked.get(c.ref);
       return was && clean(was.text) === clean(c.text);
     })
-    .sort((a, b) =>
-      checked.get(a.ref)!.at.localeCompare(checked.get(b.ref)!.at),
-    );
+    .sort((a, b) => checked.get(a.ref)!.at.localeCompare(checked.get(b.ref)!.at));
   const ctrl = controls.slice(0, Math.min(CONTROLS[size], controls.length));
   const main: CatalogCard[] = [];
   const used = new Set<string>();
@@ -253,11 +227,7 @@ export function pickCards(
   // мало материала — контрольных больше не становится: они только проверяют, а не заменяют работу
   const out: Picked[] = main.map((card) => ({ card, control: null }));
   ctrl.forEach((c, i) => {
-    const at = Math.min(
-      out.length,
-      Math.round(((i + 1) * (out.length + ctrl.length)) / (ctrl.length + 1)) -
-        1,
-    );
+    const at = Math.min(out.length, Math.round(((i + 1) * (out.length + ctrl.length)) / (ctrl.length + 1)) - 1);
     const { expect, ...card } = c;
     out.splice(Math.max(0, at), 0, { card, control: expect });
   });
@@ -285,9 +255,7 @@ export interface Reliability {
 
 export function reliability(results: readonly ControlResult[]): Reliability {
   const answered = results.filter((r) => !r.skipped && r.answer);
-  const hits = answered.filter((r) =>
-    r.expect === "ok" ? r.answer!.v === "ok" : r.answer!.v !== "ok",
-  ).length;
+  const hits = answered.filter((r) => (r.expect === "ok" ? r.answer!.v === "ok" : r.answer!.v !== "ok")).length;
   const weight = (hits + 1) / (answered.length + 2);
   return {
     controls: answered.length,
@@ -340,8 +308,6 @@ export function sessionSummary(cards: readonly SessionCard[]): SessionSummary {
 }
 
 /** Подсказка расшифровки для надиктованной правки (вход transcribe: ru | ko | kk | mixed). */
-export function languageHint(
-  lang: ReviewTaskLang,
-): "ru" | "ko" | "kk" | "mixed" {
+export function languageHint(lang: ReviewTaskLang): "ru" | "ko" | "kk" | "mixed" {
   return lang === "ru" || lang === "ko" || lang === "kk" ? lang : "mixed";
 }

@@ -56,10 +56,8 @@ export interface V2Strings {
 
 const ru: V2Strings = {
   title: "Проверка языка",
-  intro:
-    "Помогите «Книге семьи» звучать естественно на вашем языке: посмотрите карточки и отметьте, что звучит не так.",
-  fiction:
-    "Здесь только общие фразы сервиса и вымышленные тексты — ничего из жизни настоящих семей.",
+  intro: "Помогите «Книге семьи» звучать естественно на вашем языке: посмотрите карточки и отметьте, что звучит не так.",
+  fiction: "Здесь только общие фразы сервиса и вымышленные тексты — ничего из жизни настоящих семей.",
   size: "Карточек: {n} · примерно {m} мин",
   start: "Начать",
   progress: "{i} из {n}",
@@ -74,6 +72,7 @@ const ru: V2Strings = {
     filler: "Пауза",
     ack: "Отклик",
     neutral: "Связка",
+    screen: "Текст экрана",
   },
   source: "По-русски",
   screen: "Где это на сайте",
@@ -106,15 +105,13 @@ const ru: V2Strings = {
   finish: "Завершить",
   finishTitle: "Что изменится благодаря вам",
   finishOk: "{n} — звучит нормально: оставляем как есть",
-  finishFix:
-    "{n} — ваши правки: команда посмотрит, и принятые изменят текст в продукте",
+  finishFix: "{n} — ваши правки: команда посмотрит, и принятые изменят текст в продукте",
   finishUnclear: "{n} — непонятные места: перепишем проще",
   finishVoice: "{n} — замечания к голосу: переозвучим",
   finishSkipped: "{n} — пропустили",
   finishThanks: "Спасибо! Каждая ваша отметка делает книгу понятнее для семей.",
   emailLabel: "Почта — чтобы сказать спасибо (необязательно)",
-  emailHint:
-    "Храним только зашифрованной и не пишем ничего, кроме благодарности.",
+  emailHint: "Храним только зашифрованной и не пишем ничего, кроме благодарности.",
   emailSend: "Отправить",
   emailSaved: "Спасибо! Почту сохранили.",
   emailError: "Не получилось сохранить почту — проверьте адрес.",
@@ -124,10 +121,8 @@ const ru: V2Strings = {
 
 const en: V2Strings = {
   title: "Language check",
-  intro:
-    "Help “Family Book” sound natural in your language: go through the cards and mark anything that sounds off.",
-  fiction:
-    "Only general product phrases and made-up texts here — nothing from the lives of real families.",
+  intro: "Help “Family Book” sound natural in your language: go through the cards and mark anything that sounds off.",
+  fiction: "Only general product phrases and made-up texts here — nothing from the lives of real families.",
   size: "Cards: {n} · about {m} min",
   start: "Start",
   progress: "{i} of {n}",
@@ -142,6 +137,7 @@ const en: V2Strings = {
     filler: "Pause",
     ack: "Response",
     neutral: "Connector",
+    screen: "Screen text",
   },
   source: "In Russian",
   screen: "Where it is on the site",
@@ -174,13 +170,11 @@ const en: V2Strings = {
   finish: "Finish",
   finishTitle: "What will change thanks to you",
   finishOk: "{n} — sound fine: we keep them as they are",
-  finishFix:
-    "{n} — your fixes: the team will review them, and accepted ones will change the product text",
+  finishFix: "{n} — your fixes: the team will review them, and accepted ones will change the product text",
   finishUnclear: "{n} — unclear: we'll make them simpler",
   finishVoice: "{n} — voice notes: we'll re-record",
   finishSkipped: "{n} — skipped",
-  finishThanks:
-    "Thank you! Every mark you made makes the book clearer for families.",
+  finishThanks: "Thank you! Every mark you made makes the book clearer for families.",
   emailLabel: "Email — so we can say thank you (optional)",
   emailHint: "Stored encrypted only; we'll write nothing but a thank-you.",
   emailSend: "Send",
@@ -192,10 +186,8 @@ const en: V2Strings = {
 
 const uk: V2Strings = {
   title: "Перевірка мови",
-  intro:
-    "Допоможіть «Книзі родини» звучати природно вашою мовою: перегляньте картки й позначте, що звучить не так.",
-  fiction:
-    "Тут лише загальні фрази сервісу та вигадані тексти — нічого з життя справжніх родин.",
+  intro: "Допоможіть «Книзі родини» звучати природно вашою мовою: перегляньте картки й позначте, що звучить не так.",
+  fiction: "Тут лише загальні фрази сервісу та вигадані тексти — нічого з життя справжніх родин.",
   size: "Карток: {n} · приблизно {m} хв",
   start: "Почати",
   progress: "{i} з {n}",
@@ -210,6 +202,7 @@ const uk: V2Strings = {
     filler: "Пауза",
     ack: "Відгук",
     neutral: "Зв'язка",
+    screen: "Текст екрана",
   },
   source: "Російською",
   screen: "Де це на сайті",
@@ -242,13 +235,11 @@ const uk: V2Strings = {
   finish: "Завершити",
   finishTitle: "Що зміниться завдяки вам",
   finishOk: "{n} — звучить нормально: залишаємо як є",
-  finishFix:
-    "{n} — ваші виправлення: команда перегляне, і прийняті змінять текст у продукті",
+  finishFix: "{n} — ваші виправлення: команда перегляне, і прийняті змінять текст у продукті",
   finishUnclear: "{n} — незрозумілі місця: перепишемо простіше",
   finishVoice: "{n} — зауваження до голосу: переозвучимо",
   finishSkipped: "{n} — пропустили",
-  finishThanks:
-    "Дякуємо! Кожна ваша позначка робить книгу зрозумілішою для родин.",
+  finishThanks: "Дякуємо! Кожна ваша позначка робить книгу зрозумілішою для родин.",
   emailLabel: "Пошта — щоб подякувати (необов'язково)",
   emailHint: "Зберігаємо лише зашифрованою і не пишемо нічого, крім подяки.",
   emailSend: "Надіслати",
@@ -260,10 +251,8 @@ const uk: V2Strings = {
 
 const kk: V2Strings = {
   title: "Тілді тексеру",
-  intro:
-    "«Отбасы кітабы» сіздің тіліңізде табиғи естілуіне көмектесіңіз: карточкаларды қарап, дұрыс естілмейтінін белгілеңіз.",
-  fiction:
-    "Мұнда тек сервистің жалпы сөз тіркестері мен ойдан шығарылған мәтіндер бар — нақты отбасылардың өмірінен ештеңе жоқ.",
+  intro: "«Отбасы кітабы» сіздің тіліңізде табиғи естілуіне көмектесіңіз: карточкаларды қарап, дұрыс естілмейтінін белгілеңіз.",
+  fiction: "Мұнда тек сервистің жалпы сөз тіркестері мен ойдан шығарылған мәтіндер бар — нақты отбасылардың өмірінен ештеңе жоқ.",
   size: "Карточка: {n} · шамамен {m} мин",
   start: "Бастау",
   progress: "{n} ішінен {i}",
@@ -278,6 +267,7 @@ const kk: V2Strings = {
     filler: "Үзіліс",
     ack: "Жауап",
     neutral: "Байланыстырғыш",
+    screen: "Экран мәтіні",
   },
   source: "Орысша",
   screen: "Сайтта қай жерде",
@@ -306,18 +296,15 @@ const kk: V2Strings = {
   next: "Әрі қарай →",
   saved: "Сақталды",
   saveError: "Сақталмады — қайта көріңіз.",
-  fixEmpty:
-    "Қалай дұрыс екенін жазыңыз немесе дауыста не дұрыс емес екенін белгілеңіз.",
+  fixEmpty: "Қалай дұрыс екенін жазыңыз немесе дауыста не дұрыс емес екенін белгілеңіз.",
   finish: "Аяқтау",
   finishTitle: "Сіздің арқаңызда не өзгереді",
   finishOk: "{n} — дұрыс естіледі: өзгертпейміз",
-  finishFix:
-    "{n} — сіздің түзетулеріңіз: команда қарайды, қабылданғандары өнімдегі мәтінді өзгертеді",
+  finishFix: "{n} — сіздің түзетулеріңіз: команда қарайды, қабылданғандары өнімдегі мәтінді өзгертеді",
   finishUnclear: "{n} — түсініксіз жерлер: қарапайымырақ етіп қайта жазамыз",
   finishVoice: "{n} — дауысқа ескертулер: қайта дыбыстаймыз",
   finishSkipped: "{n} — өткізілді",
-  finishThanks:
-    "Рақмет! Әр белгіңіз кітапты отбасылар үшін түсініктірек етеді.",
+  finishThanks: "Рақмет! Әр белгіңіз кітапты отбасылар үшін түсініктірек етеді.",
   emailLabel: "Пошта — алғыс айту үшін (міндетті емес)",
   emailHint: "Тек шифрланған түрде сақтаймыз, алғыстан басқа ештеңе жазбаймыз.",
   emailSend: "Жіберу",
@@ -329,10 +316,8 @@ const kk: V2Strings = {
 
 const ko: V2Strings = {
   title: "언어 검토",
-  intro:
-    "「가족의 책」이 여러분의 언어로 자연스럽게 들리도록 도와주세요. 카드를 보고 어색한 부분을 표시해 주세요.",
-  fiction:
-    "여기에는 서비스의 일반 문구와 지어낸 글만 있습니다. 실제 가족의 이야기는 없습니다.",
+  intro: "「가족의 책」이 여러분의 언어로 자연스럽게 들리도록 도와주세요. 카드를 보고 어색한 부분을 표시해 주세요.",
+  fiction: "여기에는 서비스의 일반 문구와 지어낸 글만 있습니다. 실제 가족의 이야기는 없습니다.",
   size: "카드 {n}장 · 약 {m}분",
   start: "시작하기",
   progress: "{i} / {n}",
@@ -347,6 +332,7 @@ const ko: V2Strings = {
     filler: "잠시 멈춤",
     ack: "맞장구",
     neutral: "연결하는 말",
+    screen: "화면 문구",
   },
   source: "러시아어 원문",
   screen: "사이트에서의 위치",
@@ -379,16 +365,13 @@ const ko: V2Strings = {
   finish: "마치기",
   finishTitle: "여러분 덕분에 달라지는 점",
   finishOk: "{n}개 — 자연스러움: 그대로 둡니다",
-  finishFix:
-    "{n}개 — 고친 문구: 팀이 검토하고, 채택된 내용은 서비스 문구에 반영됩니다",
+  finishFix: "{n}개 — 고친 문구: 팀이 검토하고, 채택된 내용은 서비스 문구에 반영됩니다",
   finishUnclear: "{n}개 — 이해가 어려운 곳: 더 쉽게 고쳐 쓰겠습니다",
   finishVoice: "{n}개 — 음성 의견: 다시 녹음하겠습니다",
   finishSkipped: "{n}개 — 건너뜀",
-  finishThanks:
-    "감사합니다! 표시해 주신 하나하나가 가족들에게 더 이해하기 쉬운 책을 만듭니다.",
+  finishThanks: "감사합니다! 표시해 주신 하나하나가 가족들에게 더 이해하기 쉬운 책을 만듭니다.",
   emailLabel: "감사 인사를 드릴 이메일 (선택)",
-  emailHint:
-    "암호화해서만 보관하며, 감사 인사 외에는 아무것도 보내지 않습니다.",
+  emailHint: "암호화해서만 보관하며, 감사 인사 외에는 아무것도 보내지 않습니다.",
   emailSend: "보내기",
   emailSaved: "감사합니다! 이메일을 저장했습니다.",
   emailError: "이메일을 저장하지 못했습니다. 주소를 확인해 주세요.",
@@ -409,7 +392,5 @@ export function v2Strings(lang: ReviewTaskLang | null | undefined): V2Strings {
 }
 
 export function fmt(s: string, vars: Record<string, string | number>): string {
-  return s.replace(/\{(\w+)\}/g, (m, k: string) =>
-    k in vars ? String(vars[k]) : m,
-  );
+  return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }

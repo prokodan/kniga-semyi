@@ -4,31 +4,15 @@ import "server-only";
 // (Supabase / SQL / память). Токен — только в ссылке; в базе — sha256; в логах — 8 знаков id ссылки, почта — HMAC.
 import { checkStore } from "@/app/admin/quality/checks/_lib/store";
 import { loadMaterials } from "@/app/admin/quality/checks/_lib/store";
-import type {
-  CheckBundle,
-  CheckItem,
-  CheckLink,
-} from "@/app/admin/quality/checks/_lib/repo";
+import type { CheckBundle, CheckItem, CheckLink } from "@/app/admin/quality/checks/_lib/repo";
 import type { CheckItemSeed } from "@/app/admin/quality/checks/_lib/materials";
 import { digestRepo } from "@/app/admin/quality/findings/_lib/store";
-import {
-  TOKEN_RE,
-  hashReviewToken,
-  linkStatus,
-  newReviewToken,
-  reviewerLabel,
-} from "@/app/admin/reviews/_lib/core";
+import { TOKEN_RE, hashReviewToken, linkStatus, newReviewToken, reviewerLabel } from "@/app/admin/reviews/_lib/core";
 import { ai } from "@/lib/ai";
 import { parseAuthEnv } from "@/lib/auth/config";
 import { emailHmac, isEmail, normalizeEmail } from "@/lib/auth/core";
 import { encryptField } from "@/lib/auth/crypto";
-import {
-  REVIEW_TASK_SIZES,
-  type ReviewPair,
-  type ReviewTaskLang,
-  type ReviewTaskSize,
-  type ReviewTaskType,
-} from "@/lib/types";
+import { REVIEW_TASK_SIZES, type ReviewPair, type ReviewTaskLang, type ReviewTaskSize, type ReviewTaskType } from "@/lib/types";
 import type { QualityFinding } from "@/lib/quality/findings";
 import {
   ANSWER_KEY,
@@ -62,9 +46,7 @@ async function bookCards(lang: ReviewTaskLang): Promise<CatalogCard[]> {
   if (lang !== "ko" && lang !== "kk") return [];
   const { materials } = await loadMaterials(`ru-${lang}` as ReviewPair);
   return materials
-    .filter(
-      (m) => !m.defect && m.seed.source_text.trim() && m.seed.model_text.trim(),
-    )
+    .filter((m) => !m.defect && m.seed.source_text.trim() && m.seed.model_text.trim())
     .map((m) => ({
       ref: `book:${m.id}`,
       kind: "chapter" as const,
@@ -75,10 +57,7 @@ async function bookCards(lang: ReviewTaskLang): Promise<CatalogCard[]> {
     }));
 }
 
-export async function catalogFor(
-  lang: ReviewTaskLang,
-  type: ReviewTaskType,
-): Promise<CatalogCard[]> {
+export async function catalogFor(lang: ReviewTaskLang, type: ReviewTaskType): Promise<CatalogCard[]> {
   if (type === "phrases") return phraseCards(lang);
   if (type === "ui") return uiCards(lang);
   return bookCards(lang);
@@ -96,9 +75,7 @@ export interface TaskRow {
 /** Все задания v2 (новые сверху) с карточками и ответами. Старые ссылки #232 / #353 сюда не входят. */
 export async function taskRows(): Promise<TaskRow[]> {
   const { store } = checkStore();
-  const links = (await store.links()).filter(
-    (l) => isV2Kind(l.kind) && langOfPair(l.pair),
-  );
+  const links = (await store.links()).filter((l) => isV2Kind(l.kind) && langOfPair(l.pair));
   return Promise.all(
     links.map(async (l) => {
       const bundle = await store.bundle(l);
@@ -112,9 +89,7 @@ export async function taskRows(): Promise<TaskRow[]> {
   );
 }
 
-export function linkReliability(
-  b: Pick<CheckBundle, "items" | "feedback">,
-): Reliability {
+export function linkReliability(b: Pick<CheckBundle, "items" | "feedback">): Reliability {
   const results = b.items.flatMap((i) => {
     const expect = controlOf(i.prompt_version);
     if (!expect) return [];
@@ -137,13 +112,10 @@ function checkedMap(rows: readonly TaskRow[]): Map<string, Checked> {
     for (const i of r.bundle.items) {
       const ref = refOfPersona(i.persona);
       if (!ref || controlOf(i.prompt_version)) continue;
-      const f = r.bundle.feedback.find(
-        (x) => x.item_id === i.id && x.paragraph === -1,
-      );
+      const f = r.bundle.feedback.find((x) => x.item_id === i.id && x.paragraph === -1);
       if (!f || f.skipped || !readAnswer(f.terms)) continue;
       const was = out.get(ref);
-      if (!was || was.at < f.updated_at)
-        out.set(ref, { text: i.model_text, at: f.updated_at });
+      if (!was || was.at < f.updated_at) out.set(ref, { text: i.model_text, at: f.updated_at });
     }
   return out;
 }
@@ -194,19 +166,13 @@ async function controlsFor(
     }
   }
   // согласие надёжных носителей
-  const votes = new Map<
-    string,
-    { ok: Set<string>; fix: boolean; text: string }
-  >();
+  const votes = new Map<string, { ok: Set<string>; fix: boolean; text: string }>();
   for (const r of rows) {
     if (r.reliability.low) continue;
     for (const i of r.bundle.items) {
       const ref = refOfPersona(i.persona);
       if (!ref || controlOf(i.prompt_version)) continue;
-      const a = readAnswer(
-        r.bundle.feedback.find((x) => x.item_id === i.id && x.paragraph === -1)
-          ?.terms,
-      );
+      const a = readAnswer(r.bundle.feedback.find((x) => x.item_id === i.id && x.paragraph === -1)?.terms);
       if (!a) continue;
       const v = votes.get(ref) ?? {
         ok: new Set<string>(),
@@ -220,14 +186,7 @@ async function controlsFor(
   }
   for (const [ref, v] of votes) {
     const card = byRef.get(ref);
-    if (
-      !card ||
-      seen.has(ref) ||
-      v.fix ||
-      v.ok.size < 2 ||
-      card.text !== v.text
-    )
-      continue;
+    if (!card || seen.has(ref) || v.fix || v.ok.size < 2 || card.text !== v.text) continue;
     out.push({ ...card, expect: "ok" });
     seen.add(ref);
   }
@@ -245,31 +204,18 @@ export interface NewTask {
   days?: number;
 }
 
-export async function createTask(
-  input: NewTask,
-): Promise<{
+export async function createTask(input: NewTask): Promise<{
   token: string;
   link: CheckLink;
   cards: number;
   controls: number;
 }> {
   const catalog = await catalogFor(input.lang, input.type);
-  if (!catalog.length)
-    throw new TaskError(
-      "Для этого языка пока нечего проверять в этом типе — выберите другой тип или язык.",
-    );
+  if (!catalog.length) throw new TaskError("Для этого языка пока нечего проверять в этом типе — выберите другой тип или язык.");
   const { store } = checkStore();
-  const rows = (await taskRows().catch(() => [] as TaskRow[])).filter(
-    (r) => r.lang === input.lang && r.type === input.type,
-  );
+  const rows = (await taskRows().catch(() => [] as TaskRow[])).filter((r) => r.lang === input.lang && r.type === input.type);
   const controls = await controlsFor(input.lang, input.type, catalog, rows);
-  const picked = pickCards(
-    catalog,
-    checkedMap(rows),
-    controls,
-    input.size,
-    rows.length * REVIEW_TASK_SIZES[input.size],
-  );
+  const picked = pickCards(catalog, checkedMap(rows), controls, input.size, rows.length * REVIEW_TASK_SIZES[input.size]);
   const label = reviewerLabel(input.reviewer?.trim() || "носитель") ?? "Н.";
   const days = Math.min(90, Math.max(1, Math.round(input.days || 14)));
   const token = newReviewToken();
@@ -343,21 +289,15 @@ export async function openTask(token: string): Promise<OpenTask> {
   };
 }
 
-async function activeTask(
-  token: string,
-): Promise<Extract<OpenTask, { status: "active" }>> {
+async function activeTask(token: string): Promise<Extract<OpenTask, { status: "active" }>> {
   const t = await openTask(token);
-  if (t.status !== "active")
-    throw new TaskError(t.status === "none" ? "missing" : t.status);
+  if (t.status !== "active") throw new TaskError(t.status === "none" ? "missing" : t.status);
   return t;
 }
 
 const short = (id: string) => id.slice(0, 8);
 
-export async function saveAnswer(
-  token: string,
-  body: unknown,
-): Promise<{ ok: true }> {
+export async function saveAnswer(token: string, body: unknown): Promise<{ ok: true }> {
   const t = await activeTask(token);
   const { itemId, skipped, answer } = parseAnswer(body);
   const item = t.bundle.items.find((i) => i.id === itemId);
@@ -382,10 +322,7 @@ export async function completeTask(token: string): Promise<{ linkId: string }> {
 }
 
 /** Почта носителя — только зашифрованной (как почта аккаунтов); нет ключей окружения — не сохраняем. В лог — HMAC. */
-export async function saveContact(
-  token: string,
-  email: string,
-): Promise<{ ok: boolean }> {
+export async function saveContact(token: string, email: string): Promise<{ ok: boolean }> {
   const t = await activeTask(token);
   const addr = normalizeEmail(email);
   if (!isEmail(addr)) throw new TaskError("email");
@@ -394,27 +331,16 @@ export async function saveContact(
     ACCOUNT_KEY: process.env.ACCOUNT_KEY,
   });
   if (!env.ok) {
-    console.warn(
-      `[review-v2] ссылка ${short(t.bundle.link.id)}: почту не сохранили — нет ${env.missing.join(", ")}`,
-    );
+    console.warn(`[review-v2] ссылка ${short(t.bundle.link.id)}: почту не сохранили — нет ${env.missing.join(", ")}`);
     return { ok: false };
   }
   const h = emailHmac(env.keys.pepper, addr);
-  await checkStore().store.saveContact(
-    t.bundle.link.id,
-    encryptField(env.keys.key, addr, `review-email:${h}`),
-    h,
-  );
-  console.log(
-    `[review-v2] ссылка ${short(t.bundle.link.id)}: почта сохранена (hmac ${h.slice(0, 12)})`,
-  );
+  await checkStore().store.saveContact(t.bundle.link.id, encryptField(env.keys.key, addr, `review-email:${h}`), h);
+  console.log(`[review-v2] ссылка ${short(t.bundle.link.id)}: почта сохранена (hmac ${h.slice(0, 12)})`);
   return { ok: true };
 }
 
-function phraseItem(
-  t: Extract<OpenTask, { status: "active" }>,
-  itemId: string,
-): CheckItem {
+function phraseItem(t: Extract<OpenTask, { status: "active" }>, itemId: string): CheckItem {
   const item = t.bundle.items.find((i) => i.id === itemId);
   if (!item || item.kind !== "phrase") throw new TaskError("item_not_found");
   return item;
@@ -424,30 +350,22 @@ function phraseItem(
  * ▶ голос фразы — только студийная библиотека (как на экране записи). Живого синтеза здесь нет: он стоит денег, а
  * проверяем то, что слышат семьи. Нет клипа — null (кнопка «Голоса пока нет»).
  */
-export async function phraseAudio(
-  token: string,
-  itemId: string,
-): Promise<string[] | null> {
+export async function phraseAudio(token: string, itemId: string): Promise<string[] | null> {
   const t = await activeTask(token);
   const item = phraseItem(t, itemId);
   const { libraryKeySet } = await import("@/lib/voice/library-texts");
   const { normalizeText, textKey } = await import("@/lib/voice/text");
-  if (!libraryKeySet().has(textKey(normalizeText(item.model_text))))
-    return null;
+  if (!libraryKeySet().has(textKey(normalizeText(item.model_text)))) return null;
   try {
     const { planSpeech } = await import("@/lib/voice/synth");
     const plan = await planSpeech(item.model_text, {
       familyId: null,
       waitMs: 0,
     });
-    const urls = plan.parts
-      .filter((p) => p.kind === "library" && p.url)
-      .map((p) => p.url!);
+    const urls = plan.parts.filter((p) => p.kind === "library" && p.url).map((p) => p.url!);
     return urls.length ? urls : null;
   } catch (e) {
-    console.warn(
-      `[review-v2] ссылка ${short(t.bundle.link.id)}: голос недоступен — ${e instanceof Error ? e.message : e}`,
-    );
+    console.warn(`[review-v2] ссылка ${short(t.bundle.link.id)}: голос недоступен — ${e instanceof Error ? e.message : e}`);
     return null;
   }
 }
@@ -456,19 +374,11 @@ export const DICTATE_MAX_SEC = 45;
 const DICTATE_MAX_B64 = 900_000; // ≈ 45 с opus 32 кбит/с; тело server action — до 1 МБ
 
 /** Надиктованная правка → текст (шаг ИИ transcribe через роутер). Носитель потом может текст поправить. */
-export async function dictate(
-  token: string,
-  input: { audioBase64: string; mimeType: string; durationSec: number },
-): Promise<string> {
+export async function dictate(token: string, input: { audioBase64: string; mimeType: string; durationSec: number }): Promise<string> {
   const t = await activeTask(token);
-  if (!input.audioBase64 || input.audioBase64.length > DICTATE_MAX_B64)
-    throw new TaskError("audio");
-  if (!/^audio\/[\w.+-]+(;.*)?$/.test(input.mimeType))
-    throw new TaskError("audio");
-  const durationSec = Math.min(
-    DICTATE_MAX_SEC,
-    Math.max(0.5, Number(input.durationSec) || 1),
-  );
+  if (!input.audioBase64 || input.audioBase64.length > DICTATE_MAX_B64) throw new TaskError("audio");
+  if (!/^audio\/[\w.+-]+(;.*)?$/.test(input.mimeType)) throw new TaskError("audio");
+  const durationSec = Math.min(DICTATE_MAX_SEC, Math.max(0.5, Number(input.durationSec) || 1));
   const out = await ai.run("transcribe", {
     audioBase64: input.audioBase64,
     mimeType: input.mimeType,

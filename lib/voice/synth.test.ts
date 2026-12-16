@@ -365,7 +365,7 @@ describe("#593 кандидаты голоса: скорость — крите�
     const { FILLERS, SYNC_FILLERS } = await import("./library-texts");
     expect(FILLERS.length).toBeGreaterThanOrEqual(8);
     expect(FILLERS.length).toBeLessThanOrEqual(10);
-    const fillers = libraryTexts().filter((t) => t.kind === "filler");
+    const fillers = libraryTexts().filter((t) => t.kind === "filler" && !t.lang); // Л1a: kk-фразы каталога — свои клипы того же вида
     // U2 (флаг voice_sync): короткие фразы одной очереди звука — тот же вид filler (ограничение voice_library.kind)
     expect(fillers.map((f) => f.text)).toEqual([...FILLERS, ...SYNC_FILLERS]);
     await generateLibraryBatch({ only: fillers[0]!.key }, store);
@@ -377,8 +377,8 @@ describe("#593 кандидаты голоса: скорость — крите�
     expect(ACKS.length).toBeGreaterThanOrEqual(8);
     expect(ACKS.length).toBeLessThanOrEqual(10);
     expect(ACKS.every((a) => !a.includes("?") && a.length <= 26)).toBe(true); // около секунды, без вопроса
-    expect(libraryTexts().filter((t) => t.kind === "ack").map((t) => t.text)).toEqual([...ACKS]);
-    expect(libraryTexts().filter((t) => t.kind === "neutral").map((t) => t.text)).toEqual([...NEUTRAL_BRIDGES]);
+    expect(libraryTexts().filter((t) => t.kind === "ack" && !t.lang).map((t) => t.text)).toEqual([...ACKS]);
+    expect(libraryTexts().filter((t) => t.kind === "neutral" && !t.lang).map((t) => t.text)).toEqual([...NEUTRAL_BRIDGES]);
     expect(NEUTRAL_BRIDGES).not.toContain("Спасибо, это очень ценно."); // мостик заглушки ИИ — живой (e2e)
   });
 });

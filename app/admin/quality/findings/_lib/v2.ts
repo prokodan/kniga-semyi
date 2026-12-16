@@ -14,14 +14,7 @@ import {
   type ReviewV2Component,
 } from "@/lib/quality/findings";
 import { REVIEW_VOICE_MARKS } from "@/lib/types";
-import {
-  controlOf,
-  readAnswer,
-  refOfPersona,
-  reliability,
-  type CardAnswer,
-  type Reliability,
-} from "@/app/review/_lib/v2/core";
+import { controlOf, readAnswer, refOfPersona, reliability, type CardAnswer, type Reliability } from "@/app/review/_lib/v2/core";
 
 const VOICE_RU: Record<string, string> = {
   stress: "ударение",
@@ -33,12 +26,9 @@ const VOICE_RU: Record<string, string> = {
 export const isV2Unit = (u: RawUnit) => refOfPersona(u.item.persona) !== null;
 
 /** Надёжность каждой ссылки — по её контрольным карточкам среди разбираемых. */
-export function linkWeights(
-  units: readonly RawUnit[],
-): Map<string, Reliability> {
+export function linkWeights(units: readonly RawUnit[]): Map<string, Reliability> {
   const byLink = new Map<string, RawUnit[]>();
-  for (const u of units)
-    byLink.set(u.link.id, [...(byLink.get(u.link.id) ?? []), u]);
+  for (const u of units) byLink.set(u.link.id, [...(byLink.get(u.link.id) ?? []), u]);
   const out = new Map<string, Reliability>();
   for (const [id, list] of byLink)
     out.set(
@@ -61,22 +51,12 @@ export function linkWeights(
   return out;
 }
 
-function evidence(
-  u: RawUnit,
-  a: CardAnswer,
-  w: Reliability | undefined,
-  fbId: string,
-  at: string,
-): FindingEvidence {
+function evidence(u: RawUnit, a: CardAnswer, w: Reliability | undefined, fbId: string, at: string): FindingEvidence {
   const note = [
     a.v === "unclear" ? "носитель: «не понял»" : "",
-    a.voice?.length
-      ? `голос: ${a.voice.map((m) => VOICE_RU[m] ?? m).join(", ")}`
-      : "",
+    a.voice?.length ? `голос: ${a.voice.map((m) => VOICE_RU[m] ?? m).join(", ")}` : "",
     a.dictated ? "правка надиктована" : "",
-    w
-      ? `надёжность ${w.weight.toFixed(2)} (контрольных ${w.hits}/${w.controls})${w.low ? " — низкая" : ""}`
-      : "",
+    w ? `надёжность ${w.weight.toFixed(2)} (контрольных ${w.hits}/${w.controls})${w.low ? " — низкая" : ""}` : "",
   ]
     .filter(Boolean)
     .join(" · ");
@@ -96,16 +76,12 @@ function evidence(
 }
 
 /** Находки из ответов v2 (без контрольных и пропусков). Книга — не здесь. */
-export function v2Drafts(
-  units: readonly RawUnit[],
-  digestId: string,
-): FindingDraft[] {
+export function v2Drafts(units: readonly RawUnit[], digestId: string): FindingDraft[] {
   const weights = linkWeights(units);
   const drafts: FindingDraft[] = [];
   for (const u of units) {
     const ref = refOfPersona(u.item.persona);
-    if (!ref || controlOf(u.item.prompt_version) || u.item.kind === "chapter")
-      continue;
+    if (!ref || controlOf(u.item.prompt_version) || u.item.kind === "chapter") continue;
     const f = u.feedback.find((x) => x.paragraph === -1);
     if (!f || f.skipped) continue;
     const a = readAnswer(f.terms);
@@ -122,13 +98,8 @@ export function v2Drafts(
       decision: null,
       digest_id: digestId,
     };
-    const severity = w?.low
-      ? ("minor" as const)
-      : a.v === "unclear"
-        ? ("major" as const)
-        : ("minor" as const);
-    const textComponent: ReviewV2Component =
-      u.item.kind === "ui_string" ? "ui_string" : "phrase_text";
+    const severity = w?.low ? ("minor" as const) : a.v === "unclear" ? ("major" as const) : ("minor" as const);
+    const textComponent: ReviewV2Component = u.item.kind === "ui_string" ? "ui_string" : "phrase_text";
     // текст: ✏️ с правкой или ❓
     if (a.fix || a.v === "unclear") {
       const fix = {
@@ -138,11 +109,10 @@ export function v2Drafts(
         wrong: u.item.model_text,
         right: a.v === "fix" ? (a.fix ?? "") : "",
       };
-      const summary = (
-        a.v === "unclear"
-          ? `Непонятно носителю: «${u.item.model_text}»`
-          : `Поправить: «${u.item.model_text}» → «${a.fix}»`
-      ).slice(0, 400);
+      const summary = (a.v === "unclear" ? `Непонятно носителю: «${u.item.model_text}»` : `Поправить: «${u.item.model_text}» → «${a.fix}»`).slice(
+        0,
+        400,
+      );
       drafts.push({
         ...base,
         component: textComponent,
@@ -163,10 +133,7 @@ export function v2Drafts(
           wrong: "",
           right: "",
         };
-        const summary = `Голос: ${VOICE_RU[m]} — «${u.item.model_text}»`.slice(
-          0,
-          400,
-        );
+        const summary = `Голос: ${VOICE_RU[m]} — «${u.item.model_text}»`.slice(0, 400);
         drafts.push({
           ...base,
           component: "voice",
@@ -192,13 +159,8 @@ export interface V2DigestResult {
   merged: number;
 }
 
-export async function digestV2(
-  repo: DigestRepo,
-  opts: { linkId?: string; trigger?: string } = {},
-): Promise<V2DigestResult> {
-  const all = (await repo.reviewUnits({ linkId: opts.linkId })).filter(
-    isV2Unit,
-  );
+export async function digestV2(repo: DigestRepo, opts: { linkId?: string; trigger?: string } = {}): Promise<V2DigestResult> {
+  const all = (await repo.reviewUnits({ linkId: opts.linkId })).filter(isV2Unit);
   const units = all.filter((u) => u.item.kind !== "chapter");
   if (!units.length) return { status: "idle", seen: 0, created: 0, merged: 0 };
   const seen = await repo.seen(units.map((u) => u.item.id));
@@ -215,18 +177,8 @@ export async function digestV2(
   try {
     // надёжность — по всем контрольным ссылки, а не только по свежим ответам
     const freshLinks = new Set(fresh.map((u) => u.link.id));
-    const withControls = [
-      ...fresh,
-      ...units.filter(
-        (u) =>
-          freshLinks.has(u.link.id) &&
-          controlOf(u.item.prompt_version) &&
-          !fresh.includes(u),
-      ),
-    ];
-    const drafts = v2Drafts(withControls, digestId).filter((d) =>
-      fresh.some((u) => u.item.id === d.item_ids[0]),
-    );
+    const withControls = [...fresh, ...units.filter((u) => freshLinks.has(u.link.id) && controlOf(u.item.prompt_version) && !fresh.includes(u))];
+    const drafts = v2Drafts(withControls, digestId).filter((d) => fresh.some((u) => u.item.id === d.item_ids[0]));
     let created = 0;
     let merged = 0;
     const pairs = [...new Set(drafts.map((d) => d.pair))];
@@ -237,13 +189,11 @@ export async function digestV2(
         mine.map((draft) => ({ draft, duplicateOf: null })),
       );
       created += (await repo.insertFindings(plan.create)).length;
-      for (const u of plan.update)
-        await repo.updateFinding(u.id, { ...u.patch, digest_id: digestId });
+      for (const u of plan.update) await repo.updateFinding(u.id, { ...u.patch, digest_id: digestId });
       merged += plan.update.length;
     }
     const perItem = new Map<string, number>();
-    for (const d of drafts)
-      perItem.set(d.item_ids[0]!, (perItem.get(d.item_ids[0]!) ?? 0) + 1);
+    for (const d of drafts) perItem.set(d.item_ids[0]!, (perItem.get(d.item_ids[0]!) ?? 0) + 1);
     await repo.markSeen(
       fresh.map((u) => ({
         item_id: u.item.id,

@@ -46,7 +46,7 @@ export const COMPONENT_WHERE: Record<FindingComponent, string> = {
   names: "промпт перевода + золотой набор",
   model_route: "только issue",
   bank: "/admin/quality/bank — текст в архив или оставить",
-  phrase_text: "content/packs/* · lib/voice/library-texts.ts (фраза движка)",
+  phrase_text: "lib/interview/phrases/catalog.ts (фраза движка) · content/packs/* (вопрос банка)",
   voice: "студийная библиотека голоса (/admin/voice) · lib/voice/pronounce.ts",
   ui_string: "lib/i18n/dict/<язык>.ts",
 };
