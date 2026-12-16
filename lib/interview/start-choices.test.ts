@@ -1,7 +1,25 @@
 // #233: стартовая анкета — варианты и разбор ответа формы.
 import { describe, expect, it } from "vitest";
 import { CULTURE_PACKS, normalizePacks, resolveBank } from "@/content/packs";
-import { bookChoices, bookChoicesFor, defaultsFor, packChoices, parseStartChoices, spokenChoices, StartChoiceError, startDefaultPacks, startSummary } from "./start-choices";
+import { canBook, canTell } from "@/lib/i18n/languages";
+import {
+  bookChoices,
+  bookChoicesFor,
+  bookChoicesV3,
+  defaultsFor,
+  packChoices,
+  parseStartChoices,
+  questionVoiceLang,
+  ROOTS_TITLE,
+  spokenChoices,
+  spokenChoicesV3,
+  StartChoiceError,
+  startDefaultPacks,
+  startDefaultsFor,
+  startSummary,
+  traditionChoices,
+  traditionsShort,
+} from "./start-choices";
 
 describe("анкета /start (#233)", () => {
   it("варианты «Кто ваша семья?» — слои реестра по порядку, без каркасов (hidden: ua — Д7a, #281)", () => {
@@ -103,5 +121,80 @@ describe("новый /start: блок «Языки и традиции» (фла
     expect(startSummary("ru,koryo", "ru,ko")).toBe("Рассказ: по-русски, иногда на корё мар · Книга: русский и корейский");
     expect(startSummary("ru", "ru")).toBe("Рассказ: по-русски · Книга: только русский");
     expect(startSummary("ru,kk", "ru,kk")).toBe("Рассказ: по-русски, с казахскими словами · Книга: русский и казахский");
+  });
+});
+
+describe("Л1c: карточка «Как будет устроена книга» (флаг start_v3)", () => {
+  const on = { kkOn: true, spokenKkOn: true };
+  const off = { kkOn: false, spokenKkOn: false };
+
+  it("АКНЦ / центр / киоск (?pack=koryo): корё-сарам, рассказ по-русски, книга RU + KR — как сегодня", () => {
+    expect(startDefaultsFor({ packs: ["koryo"], locale: "ru", country: "KZ" }, on)).toEqual({
+      packs: ["koryo"],
+      spoken: "ru,koryo",
+      book: "ru,ko",
+      suggestKz: false,
+    });
+    // язык сайта и страна для АКНЦ не важны
+    expect(startDefaultsFor({ packs: ["koryo"], locale: "kk", country: "KZ" }, on).book).toBe("ru,ko");
+  });
+
+  it("общая ссылка: KZ + казахский сайт — рассказ по-казахски, книга RU + KZ, традиции казахские", () => {
+    expect(startDefaultsFor({ packs: [], locale: "kk", country: "KZ" }, on)).toEqual({ packs: ["kz"], spoken: "kk", book: "ru,kk", suggestKz: false });
+  });
+
+  it("общая ссылка: KZ + русский сайт — по-русски, книга RU, без особых и подсказка «Казахская семья?»", () => {
+    expect(startDefaultsFor({ packs: [], locale: "ru", country: "kz" }, on)).toEqual({ packs: [], spoken: "ru", book: "ru", suggestKz: true });
+    // не Казахстан — без подсказки
+    expect(startDefaultsFor({ packs: [], locale: "ru", country: "UZ" }, on).suggestKz).toBe(false);
+    expect(startDefaultsFor({ packs: [], locale: "en", country: null }, on)).toEqual({ packs: [], spoken: "ru", book: "ru", suggestKz: false });
+  });
+
+  it("только то, что разрешают флаги: без spoken_kk и lang_kk казахская ссылка — ru + kk и книга RU", () => {
+    expect(startDefaultsFor({ packs: [], locale: "kk", country: "KZ" }, off)).toEqual({ packs: ["kz"], spoken: "ru,kk", book: "ru", suggestKz: false });
+    expect(spokenChoicesV3(false).map((c) => c.id)).not.toContain("kk");
+    expect(bookChoicesV3(false).map((c) => c.id)).toEqual(["ru,ko", "ru"]);
+  });
+
+  it("варианты листа — по реестру языков (canTell / canBook) и без привязки к традициям; ua-каркас скрыт", () => {
+    expect(spokenChoicesV3(true).map((c) => c.id)).toEqual(["ru,koryo", "ru", "ru,kk", "kk"]);
+    for (const c of spokenChoicesV3(true)) for (const l of c.id.split(",")) expect(canTell(l)).toBe(true);
+    for (const c of bookChoicesV3(true)) for (const l of c.id.split(",")) expect(canBook(l)).toBe(true);
+    expect(traditionChoices().map((c) => c.id)).toEqual(["general", "koryo", "kz"]);
+  });
+
+  it("контракт тот же: умолчания любой точки входа проходят parseStartChoices", () => {
+    for (const e of [
+      { packs: ["koryo"], locale: "ru", country: "KZ" },
+      { packs: [], locale: "kk", country: "KZ" },
+      { packs: [], locale: "ru", country: "KZ" },
+      { packs: ["kz"], locale: "ru", country: "RU" },
+    ]) {
+      for (const o of [on, off]) {
+        const d = startDefaultsFor(e, o);
+        expect(() =>
+          parseStartChoices(
+            {
+              packs: d.packs.length ? d.packs : ["general"],
+              spoken: d.spoken,
+              book: d.book,
+            },
+            o.kkOn,
+            o.spokenKkOn,
+          ),
+        ).not.toThrow();
+      }
+    }
+    // книга RU + KR без корё-сарам и рассказ ru + kk без казахских традиций — сервер принимает (язык отдельно от традиций)
+    expect(parseStartChoices({ packs: ["general"], spoken: "ru,kk", book: "ru,ko" }, true).book_langs).toEqual(["ru", "ko"]);
+  });
+
+  it("строки карточки: традиции и язык вопросов", () => {
+    expect(traditionsShort([])).toBe("без особых");
+    expect(traditionsShort(["general"])).toBe("без особых");
+    expect(traditionsShort(["general", "koryo"])).toBe("Корё-сарам");
+    expect(questionVoiceLang("kk")).toBe("kk");
+    expect(questionVoiceLang("ru,kk")).toBe("ru");
+    expect(ROOTS_TITLE.ko).toBe("뿌리");
   });
 });

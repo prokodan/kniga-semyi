@@ -1,7 +1,16 @@
-// I1 (#1166): корейский — каркас. Ключи — те же, что в ru; нет строки — по-русски (видимой пометки нет).
-// Перевод — носителем (issue «перевод kk/ko носителем»); машинный перевод сюда не кладём.
+// Л1b (#1270): корейский — полный словарь по ключам ru (해요체; бренд — «가족의 책», рядом слоган 우리 이야기). Структура — как у en.
+// Partial: параллельные чаты добавляют ключи только в ru и en — нет строки → по-русски, долг видно в npm run i18n:coverage.
+// Перевод не вычитан носителем — слой ui в реестре beta (флаг i18n_v1); норма терминов — content/packs/koryo/glossary.ts; вычитка — #1176.
 import type { Key } from "./ru";
+import { common } from "./ko/common";
+import { site } from "./ko/site";
+import { start } from "./ko/start";
+import { auth } from "./ko/auth";
+import { record } from "./ko/record";
+import { book } from "./ko/book";
+import { plan } from "./ko/plan";
+import { account } from "./ko/account";
+import { v3 } from "./ko/v3";
+import { homeV3 } from "./ko/home-v3";
 
-export const ko: Partial<Record<Key, string>> = {
-  "locale.label": "화면 언어",
-};
+export const ko: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3 };

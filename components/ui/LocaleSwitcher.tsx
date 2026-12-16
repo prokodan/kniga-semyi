@@ -35,7 +35,8 @@ export function LocaleSwitcher({
       <span className={wide ? "text-ink" : "sr-only"}>{t("locale.label")}</span>
       <select
         data-testid="locale-switcher"
-        // Д4d: cookie или браузер мог выбрать скрытый каркас (kk, ko) — на деле всё по-русски, это и показываем
+        // Д4d: cookie или браузер мог выбрать язык, которого нет среди choices (слой ui = off), — на деле всё по-русски, это и показываем.
+        // Л1b: ru · en · kk · ko · uk — у всех полный словарь; подписи — на самих языках (LOCALE_NAMES из реестра)
         value={choices.includes(locale) ? locale : DEFAULT_LOCALE}
         disabled={pending}
         onChange={(e) => {
