@@ -15,6 +15,8 @@ export const OPERATIONS: readonly MenuLink[] = [
   { href: "/admin/families#requests", label: "Заявки из кабинета: возвраты и удаление →" },
   { href: "/admin/families#print", label: "Печать: заказы и статусы →" },
   { href: "/admin/families#orders", label: "Оплаты: заказы и суммы →" },
+  // Л1f: кампании, личные коды, подарки, активации и пометки
+  { href: "/admin/promo", label: "Промокоды: кампании, коды, подарки →" },
   { href: "/admin/families#requests", label: "Удаление книги по обращению →" },
   { href: "/admin/families#access", label: "Журнал доступа: данные семьи с причиной →" },
   { href: "/admin/regions", label: "Регионы данных: семьи по регионам, регион по стране →" },

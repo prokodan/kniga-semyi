@@ -104,6 +104,7 @@ const PARAMS: { [T in MailTemplate]: MailParams[T] } = {
   lc_inactive: { url: BOOK, unsubscribeUrl: UNSUB },
   lc_roots_ready: { url: BOOK, unsubscribeUrl: UNSUB },
   lc_book_ready: { url: BOOK },
+  promo_code: { code: "ABCDE-FGHJK", label: "−50 %", what: "цифровая книга", until: null, url: BOOK },
 };
 const REMINDERS: MailTemplate[] = ["lc_inactive", "lc_roots_ready"];
 const OTHERS = (Object.keys(PARAMS) as MailTemplate[]).filter((t) => !REMINDERS.includes(t));

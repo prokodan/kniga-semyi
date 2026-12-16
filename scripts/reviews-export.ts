@@ -49,7 +49,8 @@ async function main() {
   const root = process.env.REVIEWS_ROOT ?? process.cwd();
   const { store, v2 } = await pickStore(createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }));
 
-  const links = (await store.links()).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  // Л1e: задания v2 (items_set «v2:…») — не главы и не золотой набор перевода: их разбирает quality-digest (находки)
+  const links = (await store.links()).filter((l) => !l.items_set.startsWith("v2:")).sort((a, b) => a.created_at.localeCompare(b.created_at));
   const taken = new Set<string>();
   const golden = new Map<string, GoldenEntry[]>();
   const termsByPair = new Map<string, TermEntry[]>();

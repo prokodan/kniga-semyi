@@ -27,6 +27,7 @@ import { createDemoProvider, type DemoProvider } from "./providers/demo";
 import { createHalykProvider, halykConfigFromEnv, type HalykProvider } from "./providers/halyk";
 import { effectivePayProvider, PAY_PROVIDER_SETTING } from "./registry";
 import { platformStore } from "@/lib/db/staff";
+import { consumePromoFor } from "./promo/server";
 import { createPayments, legacyAsOrder, PaymentError, planOfOrderRow, type Payments, type ReconcileResult, type RightState } from "./service";
 import type { OrderRow, PaymentsStore } from "./store";
 
@@ -108,13 +109,16 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
     // А5-1 (staff_v1): выбор суперадминки («Провайдеры») — только зарегистрированный и настроенный адаптер; сбой чтения — PAY_PROVIDER
     defaultProvider: flag("staff_v1") ? () => payProviderNow() : name,
     priceBook: (at) => loadPriceBook(store, at),
-    // S3d: после оплаты — событие order_paid, письмо-чек и строка в бот (живые), тревога «двойная оплата»
-    onPaid: (order) =>
-      afterPaid(order, {
+    // S3d: после оплаты — событие order_paid, письмо-чек и строка в бот (живые), тревога «двойная оплата»;
+    // Л1f: бронь промокода заказа → «оплачено» (до чека: сбой почты не оставит код в брони)
+    onPaid: async (order) => {
+      await consumePromoFor(order.id);
+      await afterPaid(order, {
         track: (props) => trackNow("order_paid", order.family_id, props),
         mailReceipt: (params) => mailOwner(order.family_id, "receipt", params),
         ping: (text) => sendAccessAlert(text),
-      }),
+      });
+    },
     alert: async (_key, text) => void (await sendAccessAlert(text)),
   });
   return { ...svc, store, demo };

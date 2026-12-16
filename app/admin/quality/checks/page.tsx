@@ -3,6 +3,7 @@
 // Таблица ссылок 2.0: открыта / в работе / готово, N из M, отозвать. Старые ссылки #232 — /admin/reviews.
 // Флаг quality_loop (только команда), вход по PIN, шапка и вкладки — layout /admin/quality (Q1 #352).
 import type { Metadata } from "next";
+import { isV2Kind } from "@/app/review/_lib/v2/core";
 import { redirect } from "next/navigation";
 import { Badge, Notice, Section, btnGhostCls } from "@/components/admin/ui";
 import { flag } from "@/lib/flags";
@@ -33,7 +34,7 @@ const PHASE = {
 const UI_LABEL = { ko: "ko", kk: "kk", ru: "ru" } as const;
 
 function statesOf(b: CheckBundle): ItemState[] {
-  const kind = b.link.kind ?? "text";
+  const kind = b.link.kind === "terms" ? "terms" : "text";
   return b.items.map((i) =>
     itemState(
       kind,
@@ -73,7 +74,8 @@ export default async function QualityChecksPage() {
   try {
     const r = checkStore();
     memory = r.memory;
-    const links = await r.store.links();
+    // Л1e: задания v2 (фразы, интерфейс, книга по языку) — в /admin/reviews, не здесь
+    const links = (await r.store.links()).filter((l) => !isV2Kind(l.kind));
     legacy = links.filter((l) => !l.kind).length;
     rows = await Promise.all(
       links
@@ -131,7 +133,7 @@ export default async function QualityChecksPage() {
                     <tr key={b.link.id} className="border-b border-line align-middle" data-check-link={b.link.id}>
                       <td className="py-2 pr-2">
                         <b>{b.link.reviewer_label}</b>
-                        <span className="block text-xs text-muted">интерфейс {b.link.ui_lang ? UI_LABEL[b.link.ui_lang] : "—"}</span>
+                        <span className="block text-xs text-muted">интерфейс {b.link.ui_lang && b.link.ui_lang in UI_LABEL ? UI_LABEL[b.link.ui_lang as keyof typeof UI_LABEL] : "—"}</span>
                       </td>
                       <td className="py-2 pr-2">
                         {b.link.pair} · {b.link.kind === "terms" ? "слова" : "текст"}

@@ -10,6 +10,7 @@ import { MemoryDigestRepo, type DigestRepo } from "@/lib/quality/digest-repo";
 import type { FindingComponent } from "@/lib/quality/findings";
 import { qualityRepo } from "../../_lib/store";
 import { checkStore } from "../../checks/_lib/store";
+import { digestV2 } from "./v2";
 
 async function syncMemoryUnits(repo: MemoryDigestRepo): Promise<void> {
   const { store, memory } = checkStore();
@@ -17,6 +18,7 @@ async function syncMemoryUnits(repo: MemoryDigestRepo): Promise<void> {
   const units = [];
   for (const l of await store.links()) {
     if (!l.kind) continue;
+    // Л1e: у задания v2 pair = «ru-<язык>», kind = тип задания — разбор видит их так же
     const b = await store.bundle(l);
     for (const item of b.items)
       units.push({
@@ -59,6 +61,18 @@ export async function dispatchPropose(pair: string, component: FindingComponent 
 
 /** Разбор с роутером ИИ сайта (#465: без авто-предложения — решает человек). Флаг выключен — ничего не делаем. */
 export async function digestNow(trigger: DigestDeps["trigger"], opts: { linkId?: string; deadline?: number } = {}): Promise<DigestResult | null> {
+  // Л1e (флаг review_v2): ответы проверки носителями v2 (фразы, интерфейс) — до общего разбора и без ИИ; сам по себе,
+  // и при выключенном quality_loop. Упал — общий разбор идёт дальше.
+  if (flag("review_v2")) {
+    try {
+      const { repo, memory } = digestRepo();
+      if (memory && repo instanceof MemoryDigestRepo) await syncMemoryUnits(repo);
+      const r = await digestV2(repo, { linkId: opts.linkId, trigger });
+      if (r.status === "ok") console.log(`[quality-digest] v2: ответов ${r.seen} → новых находок ${r.created}, слито ${r.merged}`);
+    } catch (e) {
+      console.error("[quality-digest] v2:", e instanceof Error ? e.message : e);
+    }
+  }
   if (!flag("quality_loop")) return null;
   const { repo, memory } = digestRepo();
   // #465: локально без базы разбор видит ссылки из памяти «Проверок» (иначе «Разобрать сейчас» в dev всегда пусто)

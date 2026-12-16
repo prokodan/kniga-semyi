@@ -2,6 +2,7 @@ import "server-only";
 // #465: данные экрана «Что сделать сейчас» (/admin/quality): ссылки и прогресс носителей, находки без решения,
 // принятые (ждут предложения), «спросить второго», карточки банка «непонятен оригинал» и брак банка.
 import { linkStatus } from "@/app/admin/reviews/_lib/core";
+import { isV2Kind } from "@/app/review/_lib/v2/core";
 import { REVIEW_PAIRS } from "@/lib/types";
 import { decidedBank } from "@/lib/quality/bank-findings";
 import { BANK_COMPONENT, OPEN_STATUSES, decisionOf, isAccepted, needsDecision, type QualityFinding } from "@/lib/quality/findings";
@@ -48,7 +49,7 @@ export interface NowData {
 function statesOf(b: CheckBundle): ItemState[] {
   return b.items.map((i) =>
     itemState(
-      b.link.kind ?? "text",
+      b.link.kind === "terms" ? "terms" : "text",
       { id: i.id, targets: paragraphs(i.model_text), termCount: Array.isArray(i.focus_terms) ? i.focus_terms.length : 0 },
       b.feedback,
       b.link.criteria ?? undefined,
@@ -62,7 +63,7 @@ export async function loadNow(): Promise<NowData> {
   const reviewers: ReviewerRow[] = [];
   const bundles: CheckBundle[] = [];
   try {
-    const links = (await store.links()).filter((l) => l.kind).slice(0, 20);
+    const links = (await store.links()).filter((l) => l.kind && !isV2Kind(l.kind)).slice(0, 20);
     for (const l of links) {
       const b = await store.bundle(l);
       bundles.push(b);

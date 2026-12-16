@@ -107,6 +107,7 @@ export const EXCLUDED: Readonly<Record<string, { why: string; purge: boolean }>>
   family_index: { why: "глобальный индекс: меняет только moveFamilyIndex (точка фиксации)", purge: false },
   family_moves: { why: "глобальная часть: сам журнал переезда", purge: false },
   payer_index: { why: "глобальный индекс плательщиков (А6-2, #1114 п. 4): строки пишет переезд (регион книги), не копируются", purge: false },
+  promo_redemptions: { why: "Л1f: активации промокодов — учёт лимита кода и бюджета кампании (без ПД: id семьи, хэши); остаются в базе кода, как и сами коды", purge: false },
   kiosk_volunteers: { why: "волонтёры центра — данные организации, не семьи: sessions.volunteer_id → null, если в приёмнике такого нет", purge: false },
 };
 

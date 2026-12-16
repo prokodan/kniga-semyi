@@ -5,7 +5,9 @@
 //   • письмо-чек владельцу через порт почты (шаблон receipt) — только живые деньги: демо-оплата чеком не является
 //     (PAYMENTS.md §3.4), кабинет показывает «демо-чек» сам;
 //   • строка в бот — только живые: № заказа, сумма, позиции каталога (без семьи).
+//   • Л1f: заказ по промокоду на 0 ₸ (mode promo) — чек владельцу тоже (позиции, «Скидка», итог 0 ₸); в бот — нет.
 import type { MailParams } from "@/lib/mail/port";
+import { isPromoRule } from "./promo/rules";
 import { orderNumberLabel, type OrderRow } from "./store";
 
 export interface AfterPaidSinks {
@@ -36,7 +38,9 @@ const dayRu = (iso: string | null) => {
 
 /** Чек: № заказа, дата, позиции каталога (названия без имён), скидка и итог. */
 export function receiptParams(o: Pick<OrderRow, "number" | "number_region" | "paid_at" | "items" | "discount_kzt" | "amount_kzt">): MailParams["receipt"] {
+  const promo = o.items.some((l) => isPromoRule(l.rule));
   return {
+    ...(promo ? { discountLabel: o.items.some((l) => (l.creditKzt ?? 0) > 0) ? "Скидка по промокоду и зачёт" : "Скидка по промокоду" } : {}),
     ref: orderNumberLabel(o),
     paidOn: dayRu(o.paid_at),
     lines: o.items.map((l) => ({ title: l.title, amountKzt: l.totalKzt })),
@@ -56,6 +60,8 @@ export function paidPingText(o: Pick<OrderRow, "number" | "number_region" | "ite
 export async function afterPaid(o: OrderRow, sinks: AfterPaidSinks): Promise<void> {
   const steps: Promise<unknown>[] = [sinks.track(orderPaidProps(o))];
   if (o.mode === "live") steps.push(sinks.mailReceipt(receiptParams(o)), sinks.ping(paidPingText(o)));
+  // Л1f: заказ по промокоду на 0 ₸ — тот же чек («Скидка −…», итог 0 ₸); в бот — без суммы оплаты, это не выручка
+  if (o.mode === "promo") steps.push(sinks.mailReceipt(receiptParams(o)));
   const r = await Promise.allSettled(steps);
   const failed = r.filter((x) => x.status === "rejected").length;
   if (failed) console.warn(`[payments] после оплаты № ${o.number}: не сработало шагов — ${failed}`);

@@ -25,6 +25,7 @@ import { bookRelation, distinctBooks, type OwnedBook } from "./books";
 import { findSku, isBookSku, planOfSku, rightsOf, sellable, skuTitle, type PriceBook, type Right } from "./catalog";
 import type { PaymentProvider } from "./port";
 import { quote, type Quote, type QuoteLine } from "./pricing";
+import type { PromoOffer } from "./promo/rules";
 import { IN_PRINT_REFUND_RU, isPrintLine, printStatusOf } from "./print";
 import { isPaidStatus, netPaidKzt, OPEN_STATUSES, orderNumberLabel, type EntitlementRow, type EntitlementSource, type LegacyOrder, type OrderRow, type OrderStatus, type PaymentsStore, type PrintStage, type StatusPatch } from "./store";
 
@@ -81,7 +82,12 @@ export interface CartInput {
   payerBooks?: number;
   community?: { ref: string; pct: number } | null;
   orgRef?: string | null;
+  /** Л1f (флаг promo_v1): промокод, уже проверенный promo.check (срок, почта, аккаунт); бронь — у вызывающего */
+  promo?: PromoOffer | null;
 }
+
+/** Л1f: заказ на 0 ₸ по промокоду — без провайдера (провайдер и режим заказа promo). */
+export const PROMO_PROVIDER = "promo";
 
 export interface CreateOrderResult {
   order: OrderRow;
@@ -228,7 +234,7 @@ export function createPayments(deps: PaymentsDeps) {
     const [book, ents, legacy] = await Promise.all([deps.priceBook(at), store.entitlementsOf(i.familyId), store.legacyOrders(i.familyId)]);
     const owned = await ownedBooks(i.familyId, ents, legacy, book);
     const org = i.orgRef ? { ref: i.orgRef, prices: await store.orgPrices(i.orgRef, at.toISOString()) } : null;
-    return quote({ items: i.items, book, paidBooks: distinctBooks(owned) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org });
+    return quote({ items: i.items, book, paidBooks: distinctBooks(owned) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null });
   }
 
   async function createOrder(i: CartInput): Promise<CreateOrderResult> {
@@ -270,8 +276,10 @@ export function createPayments(deps: PaymentsDeps) {
       if (order) return { order, created: false };
     }
     const org = i.orgRef ? { ref: i.orgRef, prices: await store.orgPrices(i.orgRef, at.toISOString()) } : null;
-    const q = quote({ items: i.items, book, paidBooks: distinctBooks(owned) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org });
-    const p = provider(typeof deps.defaultProvider === "string" ? deps.defaultProvider : await deps.defaultProvider());
+    const q = quote({ items: i.items, book, paidBooks: distinctBooks(owned) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null });
+    // Л1f: промокод закрыл всю сумму — заказ на 0 ₸ без провайдера (режим promo); оплачивается сразу (createPayment)
+    const free = q.amountKzt === 0 && Boolean(q.promo?.applied);
+    const p = free ? { name: PROMO_PROVIDER, mode: "promo" as const } : provider(typeof deps.defaultProvider === "string" ? deps.defaultProvider : await deps.defaultProvider());
     // S3d (#1013): один открытый заказ на (семья, товар). Две вкладки, два устройства, двойной клик на границе минуты —
     // та же корзина → тот же заказ. Другая корзина на тот же товар (другой тариф, гонка повышений) → прежний открытый заказ
     // закрываем (cancelled) и считаем заново: если его всё же оплатят, settlePaid увидит «двойную оплату» и вернёт деньги.
@@ -501,6 +509,8 @@ export function createPayments(deps: PaymentsDeps) {
       throw new PaymentError("not_refundable", "Заказ уже возвращён полностью");
     }
     if (!isPaidStatus(order.status)) throw new PaymentError("not_refundable", "Вернуть можно только оплаченный заказ");
+    // Л1f: возврат — только реально оплаченное; заказ по промокоду на 0 ₸ денег не брал (код после возврата не восстанавливается)
+    if (order.mode === "promo" || order.amount_kzt === 0) throw new PaymentError("not_refundable", "Заказ оплачен промокодом целиком — возвращать нечего");
     const left = netPaidKzt(order);
     const want = amountKzt ?? left;
     if (!Number.isInteger(want) || want <= 0) throw new PaymentError("bad_amount", "Сумма возврата — целое число тенге больше нуля");
