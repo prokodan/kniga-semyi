@@ -40,7 +40,7 @@ export function checkFlagLine(body: string | null | undefined, known: readonly s
   if (unknown.length) {
     return {
       ok: false,
-      error: `Флаг не найден в lib/flags/registry.ts: ${unknown.join(", ")}. Известные: ${known.join(", ") || "—"}. Новый флаг заводится строкой в реестре в этом же PR.`,
+      error: `Флаг не найден в lib/flags/registry.ts: ${unknown.join(", ")}. Известные: ${known.join(", ") || "—"}. Новый флаг заводится файлом lib/flags/defs/<имя>.ts (и npm run flags:gen) в этом же PR.`,
     };
   }
   return { ok: true, kind: "flags", names };
