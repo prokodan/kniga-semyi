@@ -9,6 +9,8 @@ import { blockResume, blockTransition } from "@/lib/interview/policy";
 import { CONFIRM_TAIL } from "@/lib/interview/names";
 import { GENDER_TEXTS, nameAskText, RECIPE_FOLLOWUP } from "@/lib/interview/spine";
 import { LIFE_BLOCKS } from "@/lib/types";
+import { isLangCode, layerOf } from "@/lib/i18n/languages";
+import { fixedTexts, group, phrase, PHRASE_LANGS, templatePatterns, type PhraseDef, type PhraseLang } from "@/lib/interview/phrases";
 import { RECIPE_CLARIFY, RECIPE_PHRASES, RECIPE_QUESTIONS } from "@/content/questions/recipe";
 import { ruRule } from "./pronounce";
 import { normalizeText, splitSentences, textKey } from "./text";
@@ -25,8 +27,8 @@ export interface LibraryText {
   lang?: "kk";
 }
 
-/** Разрешение не отвечать по-казахски — дословно из вычитанного носителем текста hardship-04. */
-export const KK_SKIP = "Айтқыңыз келмесе — өткізіп жіберуге болады.";
+/** Разрешение не отвечать по-казахски — дословно из вычитанного носителем текста hardship-04 (каталог фраз: gentle:skip, kk). */
+export const KK_SKIP = phrase("gentle:skip", "kk");
 /** В тексте вопроса разрешение уже есть — приписку не добавляем. */
 const KK_PERMITS = /жауап бермеу|өткізіп жібер|Бөліскіңіз келген/u;
 const GENTLE_IDS: ReadonlySet<string> = new Set(SPINE.filter((i) => i.gentle).flatMap((i) => i.questions));
@@ -43,92 +45,54 @@ export function kkBankQuestions(): { id: string; kk: string }[] {
   );
 }
 
+const ru = (prefix: string) => group(prefix).map((p) => p.text.ru);
+
 /**
- * Неизменные фразы движка интервью (lib/interview/engine.ts → PHRASES). Копия, а не импорт: движок — зона интервью
- * (чат D), его константа не экспортируется. Тест `library-texts.test.ts` сверяет, что каждая фраза дословно есть в
- * engine.ts: поменяли фразу там — тест напомнит поменять здесь (иначе она просто уйдёт в живой синтез).
+ * Неизменные фразы движка интервью (lib/interview/engine.ts → PHRASES). Л1a: тексты — в каталоге фраз
+ * (lib/interview/phrases, id `engine:<имя>`), движок и библиотека берут их оттуда.
  */
-export const ENGINE_PHRASES: Readonly<Record<string, string>> = {
-  greeting: "Здравствуйте! Мы будем просто разговаривать — отвечайте, как вам удобно. Любой вопрос можно пропустить.",
-  welcomeBack: "Здравствуйте! Рады снова вас слышать. Продолжим с того места, где остановились. Любой вопрос можно пропустить.",
-  refused: "Хорошо, не будем об этом — это ваше право, и спасибо, что сказали. Давайте о другом.",
-  skip: "Хорошо, давайте о другом.",
-  later: "Хорошо, вернёмся к этому, когда захотите.",
-  saved: "Спасибо, рассказ сохранён. Давайте дальше.",
-  pause: "Спасибо, что поделились этим. Давайте немного передохнём — к этой теме можно вернуться позже, когда захотите.",
-  finished: "Спасибо вам огромное! Все вопросы позади — теперь из ваших рассказов соберём книгу.",
-};
+export const ENGINE_PHRASES: Readonly<Record<string, string>> = Object.fromEntries(
+  ["greeting", "welcomeBack", "refused", "skip", "later", "saved", "pause", "finished"].map((name) => [name, phrase(`engine:${name}`, "ru")]),
+);
 
 /**
  * #593 фразы-ожидания: звучат, только если живой синтез (мостик модели, вопрос с именем, уточнение) не готов к моменту,
  * когда пора говорить, — вместо тишины. Короткие, нейтральные, без «спасибо» (его часто говорит мостик), голосом
- * интервьюера (женский род). Подряд одна и та же не звучит (speak.ts).
+ * интервьюера (женский род). Подряд одна и та же не звучит (speak.ts). Тексты на всех языках — каталог, `filler:N`.
  */
-export const FILLERS: readonly string[] = [
-  "Так… сейчас спрошу дальше.",
-  "Хорошо… минуточку.",
-  "Секундочку, подберу следующий вопрос.",
-  "Так, так… одну минуту.",
-  "Хорошо. Сейчас продолжим.",
-  "Минутку… я записываю.",
-  "Угу… сейчас спрошу.",
-  "Так… дайте мне секунду.",
-  "Хорошо, хорошо… сейчас.",
-  "Сейчас-сейчас… минуточку.",
-];
+export const FILLERS: readonly string[] = ru("filler");
 
 /**
  * U2 (флаг voice_sync) фразы-ожидания одной очереди звука: короткие (≤ 1,5 с — до трёх слов), тёплые, без «спасибо»
  * (его скажет мостик) и без обещания вопроса (экран может смениться и без мостика). За одно ожидание — не больше двух,
  * две одинаковые подряд и одна и та же в соседних ожиданиях не звучат (speak.ts → voice-sync.ts). Пул 15–18 фраз.
- * Синтез — маршрут tts, как у всей библиотеки (Actions → voice-library: новые фразы без дублей).
+ * Синтез — маршрут tts, как у всей библиотеки (Actions → voice-library: новые фразы без дублей). Каталог — `wait:N`.
  */
-export const SYNC_FILLERS: readonly string[] = [
-  "Так… минутку.",
-  "Угу… сейчас.",
-  "Секундочку…",
-  "Одну минутку.",
-  "Хорошо… сейчас.",
-  "Так-так…",
-  "Минуточку…",
-  "Да-да… сейчас.",
-  "Ага… секундочку.",
-  "Сейчас-сейчас.",
-  "Угу… минутку.",
-  "Мгм… сейчас.",
-  "Так… одну секунду.",
-  "Хорошо, минутку.",
-  "Да… сейчас.",
-  "Ага… сейчас.",
-];
+export const SYNC_FILLERS: readonly string[] = ru("wait");
 
 /**
  * #593 (поправка Данила) отклики: звучат сразу, как рассказчик закончил ответ (нажал «Отправить»), — пока идут
- * расшифровка и next_question. Около секунды, без вопроса; подряд один и тот же не звучит (speak.ts → speakAck).
+ * расшифровка и next_question. Около секунды, без вопроса; подряд один и тот же не звучит (speak.ts → speakAck). Каталог — `ack:N`.
  */
-export const ACKS: readonly string[] = [
-  "Спасибо.",
-  "Понимаю…",
-  "Угу, спасибо.",
-  "Спасибо вам.",
-  "Хорошо, спасибо.",
-  "Ясно… спасибо.",
-  "Угу…",
-  "Понятно.",
-  "Спасибо, очень интересно.",
-  "Да-да, понимаю.",
-];
+export const ACKS: readonly string[] = ru("ack");
 
 /**
- * #593 нейтральные мостики: живой мостик модели («Спасибо, что поделились рассказом о вашей маме, Күләш») не успел за
- * 8 с — вместо него звучит один из этих, затем вопрос. Не совпадают с мостиком заглушки ИИ (mock), чтобы e2e проверял живой.
+ * #593 нейтральные мостики: живой мостик модели не успел за 8 с — вместо него звучит один из этих, затем вопрос.
+ * Не совпадают с мостиком заглушки ИИ (mock), чтобы e2e проверял живой. Каталог — `neutral:N`.
  */
-export const NEUTRAL_BRIDGES: readonly string[] = [
-  "Спасибо, что рассказали.",
-  "Спасибо вам за рассказ.",
-  "Спасибо, что поделились.",
-  "Спасибо, это важно для книги.",
-];
+export const NEUTRAL_BRIDGES: readonly string[] = ru("neutral");
+
+/**
+ * Л1a: языки, на которых фразы движка уже озвучиваются клипами библиотеки, — у которых слой «вопросы» реестра языков
+ * (lib/i18n/languages.ts) ссылается на файл голоса lib/voice/* (сейчас — kk: lib/voice/kk.ts). ru — своя часть
+ * библиотеки, как до Л1a.
+ */
+export function voicedLangs(): PhraseLang[] {
+  return PHRASE_LANGS.filter((l) => l !== "ru" && isLangCode(l) && layerOf(l, "questions").files.some((f) => f.startsWith("lib/voice/")));
+}
+
+/** ref клипа фразы каталога на языке: `kk:filler:1` (по-русски ref — прежний, без префикса языка). */
+const catalogRef = (lang: PhraseLang, p: PhraseDef) => `${lang}:${p.id}`;
 
 /** Бережная приписка пункта костяка — как gentlePhrase в lib/interview/spine.ts (с точкой в конце). */
 const gentlePhrase = (g: string) => (/[.!?…]$/.test(g.trim()) ? g.trim() : `${g.trim()}.`);
@@ -137,7 +101,7 @@ let cached: LibraryText[] | null = null;
 
 /** Все фразы библиотеки, без повторов (по нормализованному тексту), в стабильном порядке: вопросы → мостики → прочее. */
 /** #776: новые короткие фразы-ожидания очереди звука (voice_sync) — в базе вид `filler`, отличаются только `ref = wait:N`. */
-export const isSyncFiller = (t: { kind: string; ref: string }) => t.kind === "filler" && /^wait:\d+$/.test(t.ref);
+export const isSyncFiller = (t: { kind: string; ref: string }) => t.kind === "filler" && /^(?:[a-z]{2}:)?wait:\d+$/.test(t.ref); // Л1a: и `kk:wait:N`
 
 /** #776: библиотека для /admin/voice — прежние фразы и отдельной группой новые фразы-ожидания (порядок внутри — как был). */
 export function splitSyncFillers<T extends { kind: string; ref: string }>(items: readonly T[]): { main: T[]; sync: T[] } {
@@ -202,6 +166,12 @@ export function libraryTexts(): LibraryText[] {
   for (const q of Object.values(RECIPE_QUESTIONS)) add(q.text.kk, "question", `kk:recipe-${q.item}`, "kk");
   for (const [name, line] of Object.entries(RECIPE_PHRASES)) add(line.kk, "bridge", `kk:recipe:${name}`, "kk");
   for (const [name, line] of Object.entries(RECIPE_CLARIFY)) add(line.kk, "reask", `kk:recipe:${name}`, "kk");
+  // Л1a (флаг interview_lang_full): фразы движка из каталога на языках с голосом — все, где нет подстановок
+  // (подстановки — живой синтез). Новые клипы — только staging (workflow voice-library, target staging).
+  for (const lang of voicedLangs()) {
+    if (lang !== "kk") continue; // LibraryText.lang пока знает только kk; новый язык голоса — вместе с синтезом (lib/voice/synth.ts)
+    for (const { def, text } of fixedTexts(lang)) add(text, def.kind as LibraryKind, catalogRef(lang, def), lang); // fixedTexts — без экранных (screen)
+  }
   cached = [...out.values()];
   return cached;
 }
@@ -213,10 +183,15 @@ export function libraryKeySet(): Set<string> {
 
 let kkCached: Set<string> | null = null;
 
-/** Текст библиотеки по-казахски (или предложение из него)? */
+let kkTemplates: RegExp[] | null = null;
+
+/** Текст библиотеки по-казахски (или предложение из него)? Л1a: или фраза каталога kk с подстановкой («Сіз оны апа деп…»). */
 export function isKkLibraryText(text: string): boolean {
   kkCached ??= new Set(libraryTexts().flatMap((t) => (t.lang === "kk" ? [t.key, ...splitSentences(t.text).map(textKey)] : [])));
-  return kkCached.has(textKey(text));
+  if (kkCached.has(textKey(text))) return true;
+  kkTemplates ??= templatePatterns("kk");
+  const t = text.replace(/\s+/g, " ").trim();
+  return kkTemplates.some((r) => r.test(t));
 }
 
 /** Что отдать модели голоса: казахский — как есть, русский — с заменой казахских букв (ruRule). */
