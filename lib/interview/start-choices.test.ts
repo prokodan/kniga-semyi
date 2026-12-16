@@ -17,6 +17,8 @@ import {
   startDefaultPacks,
   startDefaultsFor,
   startSummary,
+  startSummaryParts,
+  textOnlyQuestions,
   traditionChoices,
   traditionsShort,
 } from "./start-choices";
@@ -26,8 +28,9 @@ describe("анкета /start (#233)", () => {
     expect(packChoices().map((c) => c.id)).toEqual(["koryo", "kz"]);
   });
 
-  it("Д7a: украинский каркас скрыт с /start, но остаётся в реестре — у семей с выбранным ua пакет работает", () => {
-    expect(CULTURE_PACKS.ua!.hidden).toBe(true);
+  it("Д7a → Л2d: украинский пакет скрыт с /start без флага spoken_uk, но остаётся в реестре — у семей с выбранным ua пакет работает", () => {
+    expect(CULTURE_PACKS.ua!.hidden).toBeUndefined();
+    expect(CULTURE_PACKS.ua!.startFlag).toBe("spoken_uk");
     // казахский (вопросы рабочие, ждут вычитки) и корё-сарам — видны
     expect(CULTURE_PACKS.kz!.hidden).toBeUndefined();
     expect(CULTURE_PACKS.koryo!.hidden).toBeUndefined();
@@ -196,5 +199,35 @@ describe("Л1c: карточка «Как будет устроена книга
     expect(questionVoiceLang("kk")).toBe("kk");
     expect(questionVoiceLang("ru,kk")).toBe("ru");
     expect(ROOTS_TITLE.ko).toBe("뿌리");
+  });
+});
+
+
+describe("Л2d (#1309): рассказ по-английски и по-украински за флагами spoken_en / spoken_uk", () => {
+  const ALL = { kk: true, en: true, uk: true };
+  it("без флагов — как раньше: нет «По-английски» / «По-украински», нет пакета ua; boolean — только spoken_kk", () => {
+    expect(spokenChoicesV3(true).map((c) => c.id)).not.toContain("en");
+    expect(spokenChoicesV3({ kk: true }).map((c) => c.id)).not.toContain("uk");
+    expect(traditionChoices().map((c) => c.id)).toEqual(["general", "koryo", "kz"]);
+    expect(() => parseStartChoices({ packs: [], spoken: "en", book: "ru" }, true, true)).toThrow(StartChoiceError);
+    expect(() => parseStartChoices({ packs: ["ua"], spoken: "uk", book: "ru" }, true, { kk: true, en: true })).toThrow(StartChoiceError);
+  });
+
+  it("с флагами — варианты есть; uk добавляет пакет ua сам; ?pack=ua отмечается", () => {
+    expect(spokenChoicesV3(ALL).map((c) => c.id)).toEqual(expect.arrayContaining(["en", "uk", "kk"]));
+    expect(traditionChoices(ALL).map((c) => c.id)).toEqual(["general", "koryo", "kz", "ua"]);
+    expect(parseStartChoices({ packs: [], spoken: "en", book: "ru" }, true, ALL)).toEqual({ culture_packs: ["general"], spoken_langs: ["en"], book_langs: ["ru"] });
+    expect(parseStartChoices({ packs: [], spoken: "uk", book: "ru" }, true, ALL).culture_packs).toEqual(["general", "ua"]);
+    expect(startDefaultPacks("ua", ALL)).toEqual(["ua"]);
+    expect(startDefaultPacks("ua")).toEqual([]);
+  });
+
+  it("сайт по-украински — рассказ по-украински и традиции ua; вопросы en / uk — текстом, без голоса", () => {
+    expect(startDefaultsFor({ packs: [], locale: "uk", country: "UA" }, { kkOn: true, spokenKkOn: ALL })).toMatchObject({ packs: ["ua"], spoken: "uk", book: "ru" });
+    expect(startDefaultsFor({ packs: [], locale: "uk", country: "UA" }, { kkOn: true, spokenKkOn: true })).toMatchObject({ packs: [], spoken: "ru" });
+    expect(questionVoiceLang("en")).toBe("en");
+    expect(textOnlyQuestions("uk")).toBe(true);
+    expect(textOnlyQuestions("kk")).toBe(false);
+    expect(startSummaryParts("en", "ru").spoken).toBe("по-английски");
   });
 });

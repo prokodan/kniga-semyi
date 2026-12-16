@@ -162,6 +162,8 @@ export function RecordFlow(props: {
   v3?: boolean;
   /** Д8b (флаг family_recipe_v2): после «Спасибо» — приглашение записать рецепт семьи. Не задано — как раньше. */
   recipeInvite?: boolean;
+  /** Л2d (флаги spoken_en / spoken_uk): вопросы только текстом — не озвучиваем (голоса en / uk нет до Л3). Не задан — как раньше. */
+  textOnly?: boolean;
   /** Л1d (флаг lang_live): чип «Вопросы: <язык> ▾» с листом выбора (QuestionLangChip). Не задан — как раньше. */
   langChip?: React.ReactNode;
 }) {
@@ -169,8 +171,9 @@ export function RecordFlow(props: {
   // (#414, interview_ux), хороший голос вопроса (#572, question_voice) и экран под голос (U2, voice_sync), запись до
   // 20 минут частями (#677 D, long_record), «Это уточнение к вопросу «…»» и «Записали.» перед уточнением (#851 п. 3)
   const { token, familyId, storyteller } = props;
-  useQuestionVoice(true, token); // #572
-  useVoiceSync(true); // U2
+  // Л2d: textOnly — облачного голоса нет совсем (ни вопроса, ни отклика «Спасибо», ни фраз-ожиданий): голос en / uk — Л3
+  useQuestionVoice(!props.textOnly, token); // #572
+  useVoiceSync(!props.textOnly); // U2
   const { t: tr } = useT();
   const listening = useVoiceListening(); // U2: фразы-ожидания кончились — тихое «Слушаю…»
   const long = useLongRecord({ token, storytellerId: storyteller.id }); // #677 D
@@ -434,7 +437,8 @@ export function RecordFlow(props: {
   // без нажатия — через ~1 с кнопка становится «▶ Прослушать вопрос» (useSpeechState → blocked).
   // Д9: «По-казахски» — вместо русского вопроса звучит казахский клип; на экране всё как было
   const voiced = current ? spokenPrompt({ kind: current.kind, prompt: current.prompt, kk: current.question.kk }, props.kkVoice) : null;
-  const questionText = current && phase === "ask" ? [current.bridge, voiced].filter(Boolean).join(" ") : null;
+  // Л2d: textOnly — озвучки нет совсем (ни облачной, ни голосом браузера): вопрос на экране текстом
+  const questionText = current && phase === "ask" && !props.textOnly ? [current.bridge, voiced].filter(Boolean).join(" ") : null;
   const russianText = current && voiced !== current.prompt ? [current.bridge, current.prompt].filter(Boolean).join(" ") : null;
   const questionBridge = current && phase === "ask" ? (current.bridge ?? null) : null; // #593: мостик — отдельным запросом
   const speech = useSpeechState();
@@ -605,7 +609,7 @@ export function RecordFlow(props: {
   }
 
   function listen() {
-    if (!current || recording) return;
+    if (!current || recording || props.textOnly) return;
     speak([current.bridge, voiced].filter(Boolean).join(" "), { bridge: current.bridge });
   }
 
@@ -716,7 +720,9 @@ export function RecordFlow(props: {
                 {current.pause && <p className={REC_V3.note}>{tr("record.pause")}</p>}
                 <h1 className={REC_V3.h1}>{current.prompt}</h1>
                 {current.kind === "question" && <QuestionLines question={current.question} line={line} langs={lineLangs} className={REC_V3.line} />}
-                {canSpeak() && (
+                {/* Л2d: en / uk — вопросы только текстом (голоса нет до Л3): вместо «Прослушать» — пометка */}
+                {props.textOnly && <p className={REC_V3.soft} data-testid="record-text-only">{tr("lang.live.textOnly")}</p>}
+                {canSpeak() && !props.textOnly && (
                   <button
                     data-testid="record-listen"
                     type="button"
@@ -875,7 +881,8 @@ export function RecordFlow(props: {
             {/* #233: корейская строка — только у семей с пакетом корё-сарам (у остальных банк отдаёт ko пустым); #304 — и с корейским в книге */}
             {/* #553: вопрос звучит формулировкой — сначала «≈» и вопрос банка, потом перевод самой формулировки */}
             {current.kind === "question" && <QuestionLines question={current.question} line={line} langs={lineLangs} />}
-            {canSpeak() && (
+            {props.textOnly && <p className="text-sm text-muted" data-testid="record-text-only">{tr("lang.live.textOnly")}</p>}
+            {canSpeak() && !props.textOnly && (
               <button data-testid="record-listen"
                 type="button"
                 onClick={listen}

@@ -5,6 +5,8 @@ export const langLive: Record<keyof typeof RU, string> = {
   "lang.live.chipAria": "Change the language of the questions. Now: {lang}",
   "lang.live.name.ru": "Russian",
   "lang.live.name.kk": "Kazakh",
+  "lang.live.name.en": "English",
+  "lang.live.name.uk": "Ukrainian",
   "lang.live.sheet.title": "Which language should we ask in?",
   "lang.live.sheet.lead": "It changes from the next question. What is already recorded stays as it is.",
   "lang.live.textOnly": "questions will be text only",

@@ -15,8 +15,10 @@ import {
   ROOTS_TITLE,
   spokenChoicesV3,
   startSummaryParts,
+  textOnlyQuestions,
   traditionChoices,
   traditionsShort,
+  type SpokenOn,
 } from "@/lib/interview/start-choices";
 import { useT } from "@/lib/i18n/client";
 import { phrase } from "@/lib/i18n/phrases";
@@ -31,7 +33,7 @@ export interface BookSetupProps {
   onSpoken: (id: string) => void;
   onBook: (id: string) => void;
   kkOn: boolean;
-  spokenKkOn: boolean;
+  spokenKkOn: SpokenOn;
   /** ▶ образцы голоса по языку вопросов (готовые клипы библиотеки); нет — «голос скоро» */
   voice: { ru?: string; kk?: string };
   /** «Подобрали по вашей ссылке — проверьте» над карточкой */
@@ -68,7 +70,8 @@ export function BookSetupCard(p: BookSetupProps) {
 
   const toggle = (url: string) => setPlaying((cur) => (cur === url ? null : url));
 
-  const sampleFor = (spoken: string) => p.voice[questionVoiceLang(spoken)];
+  // Л2d: en / uk — клипов нет, вопросы текстом (textOnlyQuestions)
+  const sampleFor = (spoken: string): string | undefined => (p.voice as Partial<Record<string, string>>)[questionVoiceLang(spoken)];
   const parts = startSummaryParts(p.spoken, p.book);
   const spokenText = phrase(locale, parts.spoken);
   const bookText = phrase(locale, parts.book);
@@ -159,7 +162,7 @@ export function BookSetupCard(p: BookSetupProps) {
             tail: sample ? undefined : (
               <span className="text-muted" data-testid="start-voice-soon">
                 {" · "}
-                {t("start.v3.voiceSoon")}
+                {t(textOnlyQuestions(p.spoken) ? "lang.live.textOnly" : "start.v3.voiceSoon")}
               </span>
             ),
           })}
@@ -190,7 +193,7 @@ export function BookSetupCard(p: BookSetupProps) {
                 {url ? (
                   play(url, `sheet-play-${c.id}`)
                 ) : (
-                  <span className="w-16 shrink-0 text-center text-body-v3 leading-tight text-muted">{t("start.v3.voiceSoon")}</span>
+                  <span className="w-16 shrink-0 text-center text-body-v3 leading-tight text-muted">{t(textOnlyQuestions(c.id) ? "lang.live.textOnly" : "start.v3.voiceSoon")}</span>
                 )}
               </div>
             );
@@ -253,7 +256,7 @@ export function BookSetupCard(p: BookSetupProps) {
         testId="sheet-packs"
       >
         <div className="flex flex-col gap-2" role="radiogroup" aria-label={t("start.v3.sheet.packs")}>
-          {traditionChoices().map((c) => {
+          {traditionChoices(p.spokenKkOn).map((c) => {
             const general = c.id === "general";
             const checked = general ? p.packs.length === 0 : p.packs[0] === c.id;
             return (

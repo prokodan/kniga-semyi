@@ -11,7 +11,7 @@ import { inviteTicket, isTeamInvite, type InviteFormFlag } from "@/lib/flags/inv
 import { geoCountry } from "@/lib/hosting";
 import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
 import { paymentsV2 } from "@/lib/payments/server";
-import { startDefaultPacks, startDefaultsFor } from "@/lib/interview/start-choices";
+import { spokenOnFrom, startDefaultPacks, startDefaultsFor } from "@/lib/interview/start-choices";
 import { LANG_EXTRA_KZT } from "@/lib/payments";
 import { formatKzt } from "@/lib/payments/plans";
 import { orgByRef } from "@/lib/community/orgs";
@@ -81,12 +81,14 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   // Неизвестный код или флаг выключен — обычная /start.
   const org = flag("accounts_v1") ? orgByRef(one("center")) : null;
   const packParams = [...[q.pack].flat(), ...(org ? [org.pack] : [])].filter((v): v is string => typeof v === "string");
-  const initialPacks = [...new Set(packParams.flatMap((p) => startDefaultPacks(p.trim())))];
+  const spokenOn = spokenOnFrom((f) => (f === "spoken_kk" ? on(f) : flag(f)));
+  const initialPacks = [...new Set(packParams.flatMap((p) => startDefaultPacks(p.trim(), spokenOn)))];
   const initialSpoken = one("spoken") ?? null;
   const initialBook = one("langs") ?? null;
   const ko = initialPacks.includes("koryo");
   const from = startBackPath(q);
-  const choices = { kkOn: on("lang_kk"), spokenKkOn: on("spoken_kk"), langChangeOn: on("lang_change"), initialPacks, initialSpoken, initialBook };
+  // Л2d: spokenKkOn — флаги языков рассказа одним объектом; en / uk — только своими флагами (приглашение их не открывает)
+  const choices = { kkOn: on("lang_kk"), spokenKkOn: spokenOn, langChangeOn: on("lang_change"), initialPacks, initialSpoken, initialBook };
   const region = flag("family_region") ? { initial: org ? org.country : regionFromCountry(geoCountry(await headers())) } : null;
   // #1071: шаг 0 — страна до всего остального; другой регион с хостом — туда (до создания аккаунта и книги)
   if (region && regionsRouting() && hosts().size > 0) {

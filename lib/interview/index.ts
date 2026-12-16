@@ -93,7 +93,10 @@ async function questionLang(familyId: string, storytellerId: string): Promise<Ph
   if (!flagFor("interview_lang_full", ctx)) return "ru";
   const view = await getFamilyStore().getFamilyById(familyId);
   const st = view?.storytellers.find((s) => s.id === storytellerId);
-  return questionLangOf(st?.spoken_langs, (lang) => lang !== "kk" || flagFor("spoken_kk", ctx));
+  // Л2d: en / uk — только с флагами spoken_en / spoken_uk (выключили флаг — вопросы снова по-русски)
+  return questionLangOf(st?.spoken_langs, (lang) =>
+    lang === "kk" ? flagFor("spoken_kk", ctx) : lang === "en" ? flagFor("spoken_en", ctx) : lang === "uk" ? flagFor("spoken_uk", ctx) : true,
+  );
 }
 
 /** Л1d (флаг lang_live): язык вопросов читаем на каждом вопросе, а не раз на старте сессии. */

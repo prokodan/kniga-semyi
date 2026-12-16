@@ -1,7 +1,7 @@
 // #233 (флаг culture_packs): варианты стартовой анкеты «Кто ваша семья?», «На каком языке удобнее рассказывать?»,
 // «На каких языках книга?» и разбор ответа формы. Чистые функции без server-only: их зовут и страница /start
 // (варианты пропсом в форму), и POST /api/families (проверка), и тесты.
-import { CULTURE_PACKS, normalizePacks } from "@/content/packs";
+import { CULTURE_PACKS, normalizePacks, packOnStart } from "@/content/packs";
 import { canBook, canTell, culturePackOf, listedLanguages } from "@/lib/i18n/languages";
 import { BOOK_LANG_CHOICES } from "@/lib/pipeline/langs";
 import type { BookLang, SpokenLang } from "@/lib/types";
@@ -15,12 +15,29 @@ export interface Choice {
 /** Слои — в порядке реестра пакетов; «Просто общие вопросы» = general без слоёв. */
 export const GENERAL_CHOICE: Choice = { id: "general", label: "Просто общие вопросы", hint: "без национальных тем" };
 
-/** Пакет можно выбрать на /start: каркасы (`hidden`, Д7a) не предлагаем — они остаются в реестре для семей, где уже выбраны. */
-export const isStartPack = (id: string): boolean => Object.prototype.hasOwnProperty.call(CULTURE_PACKS, id) && !CULTURE_PACKS[id]!.hidden;
+/**
+ * Л2d (#1309): какие языки рассказа включены флагами. `boolean` — как до Л2d: только spoken_kk (en / uk выключены);
+ * объект — spoken_kk / spoken_en / spoken_uk по отдельности (spokenOnFrom).
+ */
+export type SpokenOn = boolean | { kk?: boolean; en?: boolean; uk?: boolean };
+type SpokenFlags = { kk: boolean; en: boolean; uk: boolean };
+const onOf = (o: SpokenOn | undefined): SpokenFlags =>
+  typeof o === "object" && o !== null ? { kk: Boolean(o.kk), en: Boolean(o.en), uk: Boolean(o.uk) } : { kk: Boolean(o), en: false, uk: false };
 
-export function packChoices(): Choice[] {
+/** Флаги языков рассказа одним объектом: `spokenOnFrom((f) => flagFor(f, ctx))`. */
+export function spokenOnFrom(on: (flag: "spoken_kk" | "spoken_en" | "spoken_uk") => boolean): SpokenFlags {
+  return { kk: on("spoken_kk"), en: on("spoken_en"), uk: on("spoken_uk") };
+}
+
+/**
+ * Пакет можно выбрать на /start: каркасы (`hidden`, Д7a) не предлагаем — они остаются в реестре для семей, где уже выбраны.
+ * Л2d: пакет с `startFlag` (ua) — только при его флаге (spoken_uk).
+ */
+export const isStartPack = (id: string, on?: SpokenOn): boolean => packOnStart(id, (f) => f === "spoken_uk" && onOf(on).uk);
+
+export function packChoices(on?: SpokenOn): Choice[] {
   return Object.values(CULTURE_PACKS)
-    .filter((p) => !p.hidden)
+    .filter((p) => isStartPack(p.id, on))
     .map((p) => ({ id: p.id, label: p.title }));
 }
 
@@ -30,17 +47,27 @@ export const SPOKEN_CHOICES = [
   { id: "ru,kk", langs: ["ru", "kk"], label: "По-русски, с казахскими словами", pack: "kz" },
   // #300: только с флагом spoken_kk (spokenChoices); вопросы звучат и показываются по-казахски (#234), пока нет готового клипа — по-русски
   { id: "kk", langs: ["kk"], label: "По-казахски", pack: "kz" },
+  // Л2d (#1309): только с флагами spoken_en / spoken_uk; вопросы — текстом на языке рассказа (голоса нет до Л3).
+  // По-английски — для диаспоры, с любыми традициями; по-украински — вместе с пакетом ua (parseStartChoices добавит его сам)
+  { id: "en", langs: ["en"], label: "По-английски" },
+  { id: "uk", langs: ["uk"], label: "По-украински", pack: "ua" },
 ] as const satisfies readonly { id: string; langs: readonly SpokenLang[]; label: string; hint?: string; pack?: string }[];
 
 /** «По-казахски» (рассказ целиком на kk) — только с флагом spoken_kk (#300): расшифровка kk не проверена на живых записях (#238). */
 const SPOKEN_KK_ONLY = "kk";
 
+/** Вариант рассказа закрыт флагом: kk — spoken_kk (#300), en — spoken_en, uk — spoken_uk (Л2d). */
+const spokenFlagged = (id: string, on: SpokenOn | undefined): boolean => {
+  const f = onOf(on);
+  return (id === SPOKEN_KK_ONLY && !f.kk) || (id === "en" && !f.en) || (id === "uk" && !f.uk);
+};
+
 /**
  * Языки рассказа, уместные для выбранных пакетов: корё мар — с корё-сарам, казахский — с казахской.
  * «По-казахски» — только при `spokenKkOn` (флаг spoken_kk); «По-русски, с казахскими словами» — как было.
  */
-export function spokenChoices(packs: readonly string[], spokenKkOn = false): Choice[] {
-  return SPOKEN_CHOICES.filter((c) => (!("pack" in c) || packs.includes(c.pack)) && (spokenKkOn || c.id !== SPOKEN_KK_ONLY)).map((c) => ({
+export function spokenChoices(packs: readonly string[], spokenKkOn: SpokenOn = false): Choice[] {
+  return SPOKEN_CHOICES.filter((c) => (!("pack" in c) || packs.includes(c.pack)) && !spokenFlagged(c.id, spokenKkOn)).map((c) => ({
     id: c.id,
     label: c.label,
   }));
@@ -69,8 +96,8 @@ export const START_DEFAULT_PACKS = ["koryo"];
 export const AKNC_START_LINK = "/start?pack=koryo";
 
 /** Отмечено заранее на /start: `?pack=<слой>` из реестра пакетов (АКНЦ — koryo) или ничего (общая ссылка). */
-export function startDefaultPacks(entryPack: string | null | undefined): string[] {
-  return entryPack && entryPack !== "general" && isStartPack(entryPack) ? [entryPack] : [];
+export function startDefaultPacks(entryPack: string | null | undefined, on?: SpokenOn): string[] {
+  return entryPack && entryPack !== "general" && isStartPack(entryPack, on) ? [entryPack] : [];
 }
 
 export class StartChoiceError extends Error {}
@@ -83,18 +110,21 @@ export class StartChoiceError extends Error {}
 export function parseStartChoices(
   input: { packs: string[]; spoken?: string | null; book?: string | null },
   kkOn: boolean,
-  spokenKkOn = false,
+  spokenKkOn: SpokenOn = false,
 ): { culture_packs: string[]; spoken_langs: SpokenLang[]; book_langs: BookLang[] } {
-  // Д7a: пакеты-каркасы (`hidden`) форма не шлёт — новой семье их не выдаём; у существующих семей они продолжают работать
-  const known = new Set(["general", ...Object.keys(CULTURE_PACKS).filter(isStartPack)]);
+  // Д7a: пакеты-каркасы (`hidden`) форма не шлёт — новой семье их не выдаём; у существующих семей они продолжают работать.
+  // Л2d: ua — только с флагом spoken_uk
+  const known = new Set(["general", ...Object.keys(CULTURE_PACKS).filter((id) => isStartPack(id, spokenKkOn))]);
   const bad = input.packs.find((p) => !known.has(p));
   if (bad) throw new StartChoiceError("Такого варианта «Кто ваша семья?» нет — обновите страницу");
-  const culture_packs = normalizePacks(input.packs);
+  let culture_packs = normalizePacks(input.packs);
   const defaults = defaultsFor(culture_packs, kkOn);
   const spokenId = input.spoken || defaults.spoken;
-  // #300: «По-казахски» без флага spoken_kk не принимаем (на форме его нет)
-  const spoken = spokenId === SPOKEN_KK_ONLY && !spokenKkOn ? undefined : SPOKEN_CHOICES.find((c) => c.id === spokenId);
+  // #300: «По-казахски» без флага spoken_kk не принимаем (на форме его нет); Л2d — так же en / uk без своих флагов
+  const spoken = spokenFlagged(spokenId, spokenKkOn) ? undefined : SPOKEN_CHOICES.find((c) => c.id === spokenId);
   if (!spoken) throw new StartChoiceError("Выберите, на каком языке удобнее рассказывать");
+  // Л2d (решение Данила 16.12): рассказ по-украински — вместе с пакетом ua
+  if (spoken.id === "uk" && !culture_packs.includes("ua")) culture_packs = normalizePacks([...culture_packs, "ua"]);
   const book = bookChoices(kkOn).find((c) => c.id === (input.book || defaults.book));
   if (!book) throw new StartChoiceError("Выберите, на каких языках будет книга");
   return {
@@ -138,6 +168,8 @@ const SPOKEN_SHORT: Record<string, string> = {
   ru: "по-русски",
   "ru,kk": "по-русски, с казахскими словами",
   kk: "по-казахски",
+  en: "по-английски",
+  uk: "по-украински",
 };
 
 const BOOK_SHORT: Record<string, string> = { "ru,ko": "русский и корейский", "ru,kk": "русский и казахский", ru: "только русский" };
@@ -174,11 +206,14 @@ export interface StartPicks {
   suggestKz: boolean;
 }
 
-const spokenAllowed = (c: { id: string; langs: readonly string[] }, spokenKkOn: boolean) =>
-  (spokenKkOn || c.id !== SPOKEN_KK_ONLY) && c.langs.every((l) => canTell(l));
+const spokenAllowed = (c: { id: string; langs: readonly string[] }, spokenKkOn: SpokenOn) =>
+  !spokenFlagged(c.id, spokenKkOn) && c.langs.every((l) => canTell(l));
 
-/** Язык рассказа в листе: все варианты, которые разрешают реестр (canTell) и флаг spoken_kk, — без привязки к традициям. */
-export function spokenChoicesV3(spokenKkOn: boolean): Choice[] {
+/**
+ * Язык рассказа в листе: все варианты, которые разрешают реестр (canTell) и флаги spoken_kk / spoken_en / spoken_uk (Л2d), —
+ * без привязки к традициям.
+ */
+export function spokenChoicesV3(spokenKkOn: SpokenOn): Choice[] {
   return SPOKEN_CHOICES.filter((c) => spokenAllowed(c, spokenKkOn)).map((c) => ({ id: c.id, label: c.label }));
 }
 
@@ -187,15 +222,15 @@ export function bookChoicesV3(kkOn: boolean): Choice[] {
   return bookChoices(kkOn).filter((c) => c.id.split(",").every((l) => canBook(l)));
 }
 
-/** Традиции в листе: «без особых» (general) и слои реестра пакетов без каркасов (hidden — ua, пока не готов). */
-export function traditionChoices(): Choice[] {
+/** Традиции в листе: «без особых» (general) и слои реестра пакетов без каркасов; Л2d: ua — с флагом spoken_uk. */
+export function traditionChoices(on?: SpokenOn): Choice[] {
   return [
     {
       id: "general",
       label: "Без особых",
       hint: "общие вопросы для любой семьи",
     },
-    ...packChoices(),
+    ...packChoices(on),
   ];
 }
 
@@ -212,10 +247,14 @@ function firstAllowed(ids: readonly string[], options: readonly Choice[]): strin
  *   • иначе — рассказ по-русски, книга RU, без особых.
  * Всегда только то, что разрешают реестр и флаги; запрещённое — ближайшее разрешённое (рассказ kk → ru + kk → ru).
  */
-export function startDefaultsFor(entry: StartEntry, opts: { kkOn: boolean; spokenKkOn: boolean }): StartPicks {
+export function startDefaultsFor(entry: StartEntry, opts: { kkOn: boolean; spokenKkOn: SpokenOn }): StartPicks {
   const spokenOpts = spokenChoicesV3(opts.spokenKkOn);
   const bookOpts = bookChoicesV3(opts.kkOn);
-  const packs = entry.packs.filter((p) => p !== "general" && isStartPack(p));
+  const packs = entry.packs.filter((p) => p !== "general" && isStartPack(p, opts.spokenKkOn));
+  // Л2d (флаг spoken_uk): сайт по-украински или ?pack=ua — рассказ по-украински вместе с традициями ua (как kk на казахском)
+  if (onOf(opts.spokenKkOn).uk && !packs.includes("koryo") && !packs.includes("kz") && (packs.includes("ua") || entry.locale === "uk")) {
+    return { packs: packs.includes("ua") ? packs : ["ua", ...packs], spoken: firstAllowed(["uk", "ru"], spokenOpts), book: firstAllowed(["ru"], bookOpts), suggestKz: false };
+  }
   const kz = (entry.country ?? "").toUpperCase() === "KZ";
   if (packs.includes("koryo")) {
     return {
@@ -248,10 +287,16 @@ export const ROOTS_TITLE: Readonly<Record<string, string>> = {
   kk: "Тамырлар",
 };
 
-/** Язык, на котором звучат вопросы: «По-казахски» — по-казахски (где готов клип), остальное — по-русски (#234, Д9). */
-export function questionVoiceLang(spoken: string): "ru" | "kk" {
-  return spoken === "kk" ? "kk" : "ru";
+/**
+ * Язык вопросов: «По-казахски» — по-казахски (где готов клип), остальное — по-русски (#234, Д9). Л2d: «По-английски» /
+ * «По-украински» — en / uk: клипов нет (голос — волна Л3), вопросы показываются текстом, без озвучки.
+ */
+export function questionVoiceLang(spoken: string): "ru" | "kk" | "en" | "uk" {
+  return spoken === "kk" || spoken === "en" || spoken === "uk" ? spoken : "ru";
 }
+
+/** Л2d: вопросы на этом языке только текстом — голоса нет и не генерируем (en / uk до волны Л3). */
+export const textOnlyQuestions = (spoken: string): boolean => spoken === "en" || spoken === "uk";
 
 /** Короткое имя традиций для строки карточки: general / пусто — «без особых», иначе названия слоёв через «, ». */
 export function traditionsShort(packs: readonly string[]): string {

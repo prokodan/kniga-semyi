@@ -150,3 +150,38 @@ describe("Л1a: интервью по-казахски с флагом interview
     }
   });
 });
+
+describe("Л2d (флаги spoken_en / spoken_uk): вопросы банка на языке рассказа — текстом пакета", () => {
+  const CYR = /[Ѐ-ӿ]/u;
+  const views = (w: Awaited<ReturnType<typeof walk>>) => {
+    const out: QuestionView[] = [w.start.question];
+    for (const r of w.results) {
+      if (r.type === "nextQuestion") out.push(r.question);
+      if (r.type === "blockDone" && r.nextQuestion) out.push(r.nextQuestion);
+    }
+    return out;
+  };
+
+  it("en: вопрос на экране — по-английски (вопрос банка, формулировка модели), без строки перевода; вызовы ИИ — как у ru", async () => {
+    const ru = setup();
+    const en = setup("en");
+    const wr = await walk(ru.interview);
+    const we = await walk(en.interview);
+    const qs = views(we);
+    expect(qs.length).toBeGreaterThan(3);
+    for (const q of qs) {
+      expect(q.ru, q.id).not.toMatch(CYR);
+      expect(q.formulated, q.id).toBeUndefined();
+    }
+    expect(en.calls.map((c) => c.step)).toEqual(ru.calls.map((c) => c.step));
+    expect(views(wr)[0]!.ru).toMatch(CYR);
+  });
+
+  it("uk: первый вопрос — украинский текст банка, на «ви»", async () => {
+    const { interview } = setup("uk");
+    const w = await walk(interview);
+    const first = w.start.question;
+    expect(first.ru).not.toMatch(/[ыэъё]/iu);
+    expect(first.ru).toMatch(/[іїєґ’]|ви/iu);
+  });
+});

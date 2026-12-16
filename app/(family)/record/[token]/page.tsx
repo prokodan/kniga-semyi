@@ -24,7 +24,7 @@ import { REC_V3 } from "@/components/recorder/record-v3";
 import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
 import { designV3For } from "@/lib/flags/preview";
 import { kkQuestionVoice, tellsInKkOnly } from "@/lib/voice/kk";
-import { spokenChoicesV3 } from "@/lib/interview/start-choices";
+import { spokenChoicesV3, spokenOnFrom, textOnlyQuestions } from "@/lib/interview/start-choices";
 import { startVoiceSamples } from "@/app/(family)/start/voice-samples";
 import { QuestionLangChip } from "./QuestionLangChip";
 import { spokenIdOf } from "./question-lang";
@@ -120,11 +120,16 @@ export default async function RecordPage({
       token={token}
       storytellerId={st.id}
       spoken={spokenIdOf(st.spoken_langs)}
-      choices={spokenChoicesV3(flagFor("spoken_kk", langCtx))}
+      choices={spokenChoicesV3(spokenOnFrom((f) => flagFor(f, langCtx)))}
       voice={await startVoiceSamples()}
       v3
     />
   ) : null;
+
+  // Л2d: вопросы по-английски / по-украински (движок переводит их при interview_lang_full и флаге языка) — только текстом
+  const askId = spokenIdOf(st.spoken_langs);
+  const textOnly =
+    textOnlyQuestions(askId) && flagFor("interview_lang_full", langCtx) && flagFor(askId === "en" ? "spoken_en" : "spoken_uk", langCtx);
 
   // Д3a (флаг design_v3): экран записи v3 — RecordFlow рисует тёмный экран с шапкой семьи сам; «Сообщить о проблеме» — ниже,
   // на светлой полосе (форма в прежних светлых токенах). Без флага — разметка как была.
@@ -145,6 +150,8 @@ export default async function RecordPage({
       {...(kkVoice ? { kkVoice } : {})}
       {...(recipeOn ? { recipeInvite: true } : {})}
       {...(langChip ? { langChip } : {})}
+      // Л2d: рассказ по-английски / по-украински — вопросы только текстом, без озвучки (голос en / uk — волна Л3)
+      {...(textOnly ? { textOnly: true } : {})}
       />
       {/* Л3 (#1185, флаг accounts_v1): «Сообщить о проблеме» под записью; киоску не показываем — там волонтёр рядом */}
       {view.family.source === "kiosk" ? null : v3 ? (

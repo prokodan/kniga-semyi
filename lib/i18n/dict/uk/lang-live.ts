@@ -7,6 +7,8 @@ export const langLive: Record<keyof typeof RU, string> = {
   "lang.live.chipAria": "Змінити мову питань. Зараз: {lang}",
   "lang.live.name.ru": "російська",
   "lang.live.name.kk": "казахська",
+  "lang.live.name.en": "англійська",
+  "lang.live.name.uk": "українська",
   "lang.live.sheet.title": "Якою мовою питати?",
   "lang.live.sheet.lead": "Зміниться з наступного питання. Записане залишиться як є.",
   "lang.live.textOnly": "питання будуть текстом",

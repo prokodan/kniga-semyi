@@ -4,6 +4,8 @@ export const langLive = {
   "lang.live.chipAria": "Изменить язык вопросов. Сейчас: {lang}",
   "lang.live.name.ru": "русский",
   "lang.live.name.kk": "казахский",
+  "lang.live.name.en": "английский",
+  "lang.live.name.uk": "украинский",
   "lang.live.sheet.title": "На каком языке спрашивать?",
   "lang.live.sheet.lead": "Сменится со следующего вопроса. Записанное остаётся как есть.",
   "lang.live.textOnly": "вопросы будут текстом",

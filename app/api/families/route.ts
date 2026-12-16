@@ -7,7 +7,7 @@ import { orgByRef } from "@/lib/community/orgs";
 import { linkFamilyToOrg } from "@/lib/community/server";
 import { flag } from "@/lib/flags";
 import { isInviteTicket, type InviteFormFlag } from "@/lib/flags/invite";
-import { parseStartChoices, StartChoiceError } from "@/lib/interview/start-choices";
+import { parseStartChoices, spokenOnFrom, StartChoiceError } from "@/lib/interview/start-choices";
 import { linkPayer, paymentsV2 } from "@/lib/payments/server";
 import { errorResponse, ok, requireFamily } from "../_family/http";
 import { runInRegion } from "@/lib/db/region-scope";
@@ -95,7 +95,7 @@ export async function POST(req: Request) {
     // анкеты нет (старая форма, скрипты, e2e без выбора) — умолчания базы, как сейчас
     if (packs.length > 0 || form.has("spoken") || form.has("book")) {
       try {
-        langs = parseStartChoices({ packs, spoken: get("spoken"), book: get("book") }, on("lang_kk"), on("spoken_kk"));
+        langs = parseStartChoices({ packs, spoken: get("spoken"), book: get("book") }, on("lang_kk"), spokenOnFrom((f) => (f === "spoken_kk" ? on(f) : flag(f)))); // Л2d: + spoken_en / spoken_uk
       } catch (e) {
         if (e instanceof StartChoiceError) return ok({ error: "bad_request", message: e.message }, 400);
         throw e;

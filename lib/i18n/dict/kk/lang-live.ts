@@ -7,6 +7,8 @@ export const langLive: Record<keyof typeof RU, string> = {
   "lang.live.chipAria": "Сұрақтар тілін өзгерту. Қазір: {lang}",
   "lang.live.name.ru": "орыс тілі",
   "lang.live.name.kk": "қазақ тілі",
+  "lang.live.name.en": "ағылшын тілі",
+  "lang.live.name.uk": "украин тілі",
   "lang.live.sheet.title": "Қай тілде сұрайық?",
   "lang.live.sheet.lead": "Келесі сұрақтан бастап өзгереді. Жазылғаны сол күйінде қалады.",
   "lang.live.textOnly": "сұрақтар мәтінмен беріледі",

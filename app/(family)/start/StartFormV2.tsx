@@ -21,6 +21,7 @@ import {
   spokenChoicesV3,
   startSummaryParts,
   type Choice,
+  type SpokenOn,
   type StartPicks,
 } from "@/lib/interview/start-choices";
 import { suggestBookTitle } from "@/lib/interview/start-title";
@@ -159,7 +160,8 @@ export interface StartV3Props {
 
 export interface StartChoicesProps {
   kkOn: boolean;
-  spokenKkOn?: boolean;
+  /** #300 / Л2d: флаги языков рассказа (spoken_kk; объект — и spoken_en / spoken_uk) */
+  spokenKkOn?: SpokenOn;
   langChangeOn?: boolean;
   initialPacks?: string[];
   initialSpoken?: string | null;
@@ -505,7 +507,7 @@ export function StartFormV2({
           <p className="text-ink-soft">
             {t("start.family")} <span className={k.hint}>{t("start.family.hint")}</span>
           </p>
-          {packChoices().map((c) => (
+          {packChoices(choices.spokenKkOn).map((c) => (
             <label key={c.id} className={k.box}>
               <input type="checkbox" name="packs" value={c.id} checked={packs.includes(c.id)} onChange={() => toggle(c.id)} className={k.mark} />
               <span>{phrase(locale, c.label)}</span>
