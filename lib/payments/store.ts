@@ -9,7 +9,8 @@ import { randomUUID } from "node:crypto";
 import type { QuoteLine } from "./pricing";
 
 export type OrderStatus = "created" | "pending" | "paid" | "failed" | "cancelled" | "expired" | "refunded" | "partially_refunded";
-export type OrderMode = "demo" | "live";
+/** Л1f: promo — заказ на 0 ₸ по промокоду, без провайдера (тем же путём, что оплата: заказ, права, чек). */
+export type OrderMode = "demo" | "live" | "promo";
 export type EntitlementSource = "order" | "gift" | "org" | "demo" | "migration";
 /** S3d (#1015): что сделал оператор с оплаченной печатью. null — ещё ничего (статус печати «оплачено»). */
 export type PrintStage = "sent_to_print" | "shipped";
@@ -510,7 +511,7 @@ export class MemoryPaymentsStore implements PaymentsStore {
     const out: PaidTotals = { live: { orders: 0, kzt: 0 }, demo: { orders: 0, kzt: 0 } };
     for (const o of this.orders) {
       const t = o.paid_at ?? o.created_at;
-      if (!isPaidStatus(o.status) || t < from || t >= to) continue;
+      if (!isPaidStatus(o.status) || t < from || t >= to || o.mode === "promo") continue;
       out[o.mode].orders++;
       out[o.mode].kzt += netPaidKzt(o); // Т12: частичный возврат уменьшает выручку окна
 
