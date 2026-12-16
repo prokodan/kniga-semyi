@@ -13,6 +13,7 @@ const redirect = vi.fn((url: string) => {
 });
 vi.mock("next/navigation", () => ({ redirect: (url: string) => redirect(url) }));
 vi.mock("next/server", () => ({ after: () => {} }));
+vi.mock("@/lib/i18n/server", () => ({ getT: async () => ({ locale: "ru", t: (k: string) => k, tp: (k: string) => k }) })); // #1177: страница берёт язык для подписей петли записи
 
 const recordingAllowed = vi.fn();
 vi.mock("@/lib/consent", () => ({ recordingAllowed: (...a: unknown[]) => recordingAllowed(...a) }));

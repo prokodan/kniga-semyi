@@ -2,6 +2,7 @@
 // «Послушать главу») и исходные рассказы ниже, или раздел рассказами; куски из других рассказов — текстом. Внизу
 // «← Оглавление» (к прежнему месту прокрутки) и «Следующая глава →».
 // Чат T: глава раздела собирается или обновляется — «Собираем главу…» с этапами, опрос раз в 5 с.
+import { getLocale } from "@/lib/i18n/server";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { SectionPage, type SectionFast } from "@/components/book/SectionPage";
@@ -38,7 +39,7 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
   const fv = await getFamilyByToken(token);
   if (!fv) return <LinkNotFound token={token} />;
   const canWrite = await canWriteHere(token, fv.family.id); // А5-2 (#1108, флаг accounts_v1): читатель — без «поправить» и «Продолжить запись»
-  const view = await loadBookView(fv.family.id, { audience: "family", family: fv });
+  const view = await loadBookView(fv.family.id, { audience: "family", family: fv, locale: await getLocale() });
   const section = view ? sectionByKey(view, key) : null;
   if (!view || !section) notFound();
   // чат T: глава собирается / обновляется — карточка с этапами и опросом статуса

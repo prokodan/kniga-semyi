@@ -14,6 +14,7 @@ import {
   chapterSummaryText,
   skippedButtonText,
   type ChapterRecord,
+  type ChapterRecordStatus,
   type ChapterRecordsInput,
 } from "./record-status";
 
@@ -147,5 +148,32 @@ describe("1B оглавление: подпись главы", () => {
     expect(by("hardship")).toMatchObject({ status: "none", skipped: true, record: { status: "skipped", label: "пропущено рассказчиком" } });
     expect(sectionStatusLabel(by("love"))).toBe("записано");
     expect(sectionStatusLabel(by("work"))).toBe("пока нет");
+  });
+});
+
+// Л2f (#1177): подписи статусов и вехи — по ключам словаря; без языка — по-русски, как было
+describe("статусы глав на других языках", () => {
+  const ch = (...s: ChapterRecordStatus[]) => s.map((status) => ({ status }));
+  it("подпись главы и веха", () => {
+    expect(chapterRecordLabel({ status: "recorded", told: 3, total: 3 }, "en")).toBe("recorded");
+    expect(chapterRecordLabel({ status: "adding", told: 1, total: 6 }, "uk")).toBe("доповнюється (1 із 6)");
+    expect(chapterRecordLabel({ status: "adding", told: 1, total: 6 }, "kk")).toBe("толықтырылуда (6 сұрақтың 1-і)");
+    expect(chapterRecordLabel({ status: "not_started", told: 0, total: 6 }, "ko")).toBe("아직 시작하지 않았어요");
+    expect(chapterRecordLabel({ status: null, told: 0, total: 6 }, "en")).toBeNull();
+    expect(bookMilestoneText(true, ch("recorded"), "en")).toBe("The book is recorded");
+    expect(bookMilestoneText(true, ch("recorded", "adding"), "uk")).toBe("Книгу записано · доповнюється");
+    expect(bookMilestoneText(false, ch("recorded"), "en")).toBeNull();
+  });
+  it("сводка: формы числа по языку", () => {
+    expect(chapterSummaryText(true, ch("recorded", "adding"), "en")).toBe("2 chapters — 1 recorded · 1 being added to");
+    expect(chapterSummaryText(true, ch("recorded"), "en")).toBe("1 chapter — 1 recorded");
+    expect(chapterSummaryText(true, ch("recorded", "recorded", "recorded", "recorded", "recorded", "skipped"), "uk")).toBe("6 розділів: 5 записано · 1 пропущено");
+    expect(chapterSummaryText(true, ch("recorded", "recorded"), "uk")).toBe("2 розділи: 2 записано");
+    expect(chapterSummaryText(true, ch("recorded", "recorded"))).toBe("2 главы: 2 записано");
+  });
+  it("кнопка хаба", () => {
+    const loop = { complete: true, chapters: ch("skipped"), skippedBlocks: ["hardship"] as LifeBlock[] };
+    expect(skippedButtonText(loop, "en")).toBe("Record the skipped chapter");
+    expect(skippedButtonText({ ...loop, complete: false }, "uk")).toBe("Відповісти на пропущене");
   });
 });
