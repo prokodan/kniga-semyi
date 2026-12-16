@@ -5,8 +5,8 @@
 //   assembleWithRetry — то же + ОДИН повтор с замечанием проверок (eval; сервер делает повтор отдельным заходом);
 //   judgeChapter — отдельная модель-оценщик (шаг judge, eval/judge.coherence.md): видит главу и пары «вопрос → ответ».
 import type { AiRouter } from "@/lib/ai/router";
-import { AiUnavailableError, type AiInput, type AiOutput } from "@/lib/ai/types";
-import { COHERENCE_MIN, checkChapter, compose, readerText, type ChapterChecks, type Composed } from "./checks";
+import { AiUnavailableError, type AiInput, type AiOutput, type AssembleLang } from "@/lib/ai/types";
+import { COHERENCE_MIN, checkChapter, compose, readerText, type ChapterChecks, type ChapterLang, type Composed } from "./checks";
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import type { ChapterOrigin } from "./origin";
 import { assembleInput, chapterTitle, orderStories, type ChapterSource } from "./source";
@@ -28,7 +28,18 @@ export interface Assembled {
  * модель получает дополнение prompts/assemble.kk.md и складывает главу по-казахски; проверки кодом — те же (они сверяют
  * главу с текстами и ответами src, на каком бы языке те ни были). Нет поля — русская глава, вход и ключ кэша прежние.
  */
-export type OriginSource = ChapterSource & { lang?: ChapterOrigin };
+export type OriginSource = ChapterSource & {
+  /**
+   * Л2b-2 (#1305, флаг book_any_lang): кроме kk — ko / en / uk (AssembleLang): модель получает prompts/assemble.<lang>.md.
+   * Сегодня конвейер (origin.ts) задаёт только ru / kk; остальные языки подключает Л2b-1.
+   */
+  lang?: ChapterOrigin | AssembleLang;
+  /**
+   * Л2b-2: проверять главу правилами ЕЁ языка (lib/book/assemble/lang-rules.ts), а не русскими. Нет поля — как раньше:
+   * русские правила на любом тексте (так казахская глава #495 идёт в проде). Конвейер ставит его за флагом book_any_lang.
+   */
+  langRules?: boolean;
+};
 
 /** Сбой формата шага assemble: ответ не прошёл схему («неверный формат: … too_big …») или вовсе не JSON. */
 const ASSEMBLE_BAD_FORMAT = /неверный формат|не JSON/i;
@@ -68,9 +79,11 @@ export async function runAssemble(ai: Ai, input: AiInput<"assemble">, opts?: Run
 
 export async function assembleOnce(ai: Ai, src: OriginSource, retryNote?: string | null, opts?: RunOpts): Promise<Omit<Assembled, "attempts">> {
   const input = assembleInput(src, retryNote ?? undefined);
-  const out = await runAssemble(ai, src.lang === "kk" ? { ...input, lang: "kk" as const } : input, opts);
-  const composed = compose(src, out);
-  return { composed, checks: checkChapter(src, composed) };
+  const lang = src.lang && src.lang !== "ru" ? src.lang : undefined;
+  const out = await runAssemble(ai, lang ? { ...input, lang } : input, opts);
+  const rules: ChapterLang = src.langRules && lang ? lang : "ru";
+  const composed = compose(src, out, rules);
+  return { composed, checks: checkChapter(src, composed, rules) };
 }
 
 export async function assembleWithRetry(ai: Ai, src: OriginSource, opts?: RunOpts): Promise<Assembled> {

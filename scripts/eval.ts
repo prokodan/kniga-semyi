@@ -11,6 +11,7 @@ import { renderEditAsrCases, renderEditAsrFull, runEditAsrCases } from "@/eval/e
 import { renderEditCases, renderEditCasesFull, runEditCases } from "@/eval/edit-v2-cases";
 import { SPINE_PERSONAS, renderSpineEval, runSpineEval } from "@/eval/interview-spine";
 import { loadKkTerms, renderKkTermCases, runKkTermCases, saveKkTerms } from "@/eval/kk-term-cases";
+import { langPathsFile, runLangPathsEval, saveLangPaths } from "@/eval/lang-paths-cli";
 import { loadTranslateCases, renderTranslateCases, runTranslateCases, saveTranslateCases, translateCaseLangs, translateCasesFor } from "@/eval/translate-cases";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -277,6 +278,21 @@ async function main() {
       appendFileSync(values.comment, `\n${block}\n`, "utf8");
       appendFileSync(out, `\n\n${block}\n`, "utf8");
       console.log(block);
+    }
+    // Л2b-2 (#1305, флаг book_any_lang): набор «Языки двумя путями» — глава на языке рассказа против главы через русский
+    // (eval/lang-paths.ts), только в прогоне «после». Свои роутеры и свой кэш; из кэша — 0 вызовов. Не уложились во
+    // время — главы «не успели», повтор продолжит из кэша. EVAL_LANG_PATHS=0 — набор не идёт.
+    if (process.env.EVAL_LANG_PATHS?.trim() !== "0") {
+      try {
+        const lp = await runLangPathsEval({ maxMinutes: Number(process.env.EVAL_LANG_PATHS_MAX_MIN ?? 12) });
+        saveLangPaths(langPathsFile(json), lp.report);
+        appendFileSync(values.comment, `\n---\n\n${lp.block}\n`, "utf8");
+        appendFileSync(out, `\n\n---\n\n${lp.block}\n`, "utf8");
+      } catch (e) {
+        const line = `### 🌐 Языки двумя путями\n\n🔴 набор не отработал: ${e instanceof Error ? e.message : String(e)}`.slice(0, 400);
+        appendFileSync(values.comment, `\n---\n\n${line}\n`, "utf8");
+        console.log(line);
+      }
     }
     // #232: строка «Носители: ближе N / дальше M» — сверка с золотым набором eval/golden (только в прогоне «после»)
     const gp = values["golden-pair"]?.trim();

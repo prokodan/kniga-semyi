@@ -6,11 +6,12 @@
 // и не звучит голосом ведущего («Теперь про детство…»). Не прошла (и после одного повтора) — глава выходит БЕЗ связки:
 // это не отказ главы. Связка — отдельное поле book_chapters.link: текст главы, её проверки, «Голос» и порядок историй
 // не меняются. Чистые функции: их вызывают сервер (job.ts) и eval.
-import type { AiInput } from "@/lib/ai/types";
+import type { AiInput, AssembleLang } from "@/lib/ai/types";
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { yearsRu } from "@/lib/pipeline/years";
 import type { LifeBlock } from "@/lib/types";
 import { announcerSentences } from "../assemble/checks";
+import { digitYears, rulesOf, type ChapterLang } from "../assemble/lang-rules";
 import { fold, splitSentences, tokens } from "../assemble/metrics";
 import { chapterTitle, type ChapterSource } from "../assemble/source";
 
@@ -56,6 +57,11 @@ export interface LinkSource {
   previousBlock: LifeBlock;
   /** Текст предыдущей главы */
   previousText: string;
+  /**
+   * Л2b-2 (#1305, флаг book_any_lang): язык глав, если это не русский, — связка пишется на нём: к prompts/assemble.link.md
+   * дописывается prompts/assemble.<lang>.md (как у сборки главы). Нет поля — вход и ключ ai_cache связки прежние.
+   */
+  lang?: AssembleLang;
 }
 
 /** Вход шага assemble для связки: начало этой главы (stories) и конец предыдущей (link). */
@@ -68,6 +74,7 @@ export function linkInput(o: LinkSource, retryNote?: string | null): AiInput<"as
     stories: [{ id: "s1", question: "", title: "", text: head(o.chapterText, 1600) || o.chapterText.slice(0, 1600), quote: "" }],
     link: { previousTitle: chapterTitle(o.previousBlock), previousEnd: tail(o.previousText, 1400) || o.previousText.slice(-1400) },
     ...(retryNote ? { retry_note: retryNote.slice(0, 1200) } : {}),
+    ...(o.lang ? { lang: o.lang } : {}),
   };
 }
 
@@ -114,6 +121,12 @@ export interface LinkContext {
    * Нет поля — проверка прежняя.
    */
   q1?: boolean;
+  /**
+   * Л2b-2 (#1305, флаг book_any_lang): язык связки. Нет поля или ru — русские правила, как раньше. kk / ko / en / uk —
+   * служебные слова, первое лицо, голос ведущего и составителя — из lib/book/assemble/lang-rules.ts; годы — только
+   * цифрами; род глагола при «я» и согласование (Q4) не проверяются: это русская морфология.
+   */
+  lang?: ChapterLang;
 }
 
 // ---------------- Q3 (#1162, флаг assembler_q1) ----------------
@@ -314,6 +327,11 @@ export function linkText(parts: readonly { text: string }[]): string {
 export function checkLink(raw: string, ctx: LinkContext): LinkCheck {
   const link = raw.replace(/\s+/g, " ").trim();
   const reasons: string[] = [];
+  // Л2b-2: rules = null — русские правила (и связка без языка: как раньше)
+  const rules = rulesOf(ctx.lang);
+  const stemOf = rules?.stemOf ?? ((t: string) => t.slice(0, 5));
+  const minWord = rules?.minWord ?? 4;
+  const linkWords = rules?.linkWords ?? LINK_WORDS;
   const sentences = splitSentences(link);
   const toks = tokens(link);
   if (!link || !toks.length) return { ok: false, link: "", reasons: ["связка пустая"], retryNote: "Связка пустая — напиши 1–2 фразы от первого лица рассказчика." };
@@ -323,21 +341,27 @@ export function checkLink(raw: string, ctx: LinkContext): LinkCheck {
   if (/[?]/.test(link)) reasons.push("в связке вопрос — рассказчик не спрашивает читателя");
   if (/[()[\]«»"“”]/.test(link)) reasons.push("в связке скобки или кавычки");
   // eval 3a: «в институтe имени Абая» — латинская «e» внутри русского слова; в русской связке латиницы быть не должно
-  if (/[A-Za-z]/.test(link)) reasons.push("в связке латинские буквы — пиши кириллицей");
+  // Л2b-2: у английской связки наоборот — кириллицы быть не должно; у корейской — ни латиницы, ни кириллицы не из историй
+  if (ctx.lang === "en") {
+    if (/[\u0400-\u04FF]/.test(link) && !/[\u0400-\u04FF]/.test(ctx.sources)) reasons.push("в связке кириллица — пиши на языке рассказа");
+  } else if (/[A-Za-z]/.test(link)) reasons.push(ctx.lang === "ko" ? "в связке латинские буквы — пиши хангылем" : "в связке латинские буквы — пиши кириллицей");
+  if (ctx.lang === "ko" && /[\u0400-\u04FF]/.test(link) && !/[\u0400-\u04FF]/.test(ctx.sources)) reasons.push("в связке кириллица — пиши хангылем");
 
   // годы и числа — только сказанные рассказчиком
   const srcDigits = new Set(ctx.sources.match(/\d+/g) ?? []);
   const newDigits = [...new Set(link.match(/\d+/g) ?? [])].filter((d) => !srcDigits.has(d));
-  const srcYears = yearsRu(ctx.sources);
-  const newYears = [...yearsRu(link)].filter((y) => !srcYears.has(y));
+  // Л2b-2: годы и десятилетия словами читает только русский разбор; у других языков — годы цифрами
+  const yearsIn = rules ? digitYears : yearsRu;
+  const srcYears = yearsIn(ctx.sources);
+  const newYears = [...yearsIn(link)].filter((y) => !srcYears.has(y));
   if (newDigits.length || newYears.length) reasons.push(`в связке год или число, которых рассказчик не называл: ${[...new Set([...newDigits, ...newYears.map(String)])].join(", ")}`);
 
   // имена, места и значимые слова — только из историй двух глав
   const srcToks = tokens(ctx.sources);
-  const srcStems = new Set(srcToks.map((t) => t.slice(0, 5)));
+  const srcStems = new Set(srcToks.map((t) => stemOf(t)));
   const srcShort = new Set(srcToks.map(stem5));
-  const titleStems = new Set(ctx.titles.flatMap((t) => tokens(t)).map((t) => t.slice(0, 5)));
-  const known = (w: string) => srcStems.has(fold(w).slice(0, 5)) || srcShort.has(stem5(w));
+  const titleStems = new Set(ctx.titles.flatMap((t) => tokens(t)).map((t) => stemOf(t)));
+  const known = (w: string) => srcStems.has(stemOf(fold(w))) || srcShort.has(stem5(w));
   const newNames: string[] = [];
   const newWords: string[] = [];
   for (const sentence of sentences) {
@@ -345,19 +369,22 @@ export function checkLink(raw: string, ctx: LinkContext): LinkCheck {
     words.forEach((w, i) => {
       const t = fold(w);
       if (/^\p{Lu}/u.test(w) && i > 0 && w.length >= 2 && !known(w)) newNames.push(w);
-      else if (t.length >= 4 && !known(w) && !LINK_WORDS.has(t.slice(0, 5)) && !titleStems.has(t.slice(0, 5))) (/^\p{Lu}/u.test(w) && i > 0 ? newNames : newWords).push(w);
+      else if (t.length >= minWord && !known(w) && !linkWords.has(stemOf(t)) && !titleStems.has(stemOf(t))) (/^\p{Lu}/u.test(w) && i > 0 ? newNames : newWords).push(w);
     });
   }
   if (newNames.length) reasons.push(`в связке имя или место, которых нет в историях: ${[...new Set(newNames)].join(", ")}`);
   if (newWords.length) reasons.push(`в связке слова не из историй рассказчика: ${[...new Set(newWords)].slice(0, 8).join(", ")}`);
 
   // голос: от первого лица рассказчика, не ведущий и не составитель
-  if (!toks.some((t) => FIRST_PERSON.has(t))) reasons.push("связка не от первого лица (нет «я», «мне», «мой», «мы», «наш»)");
-  if (announcerSentences(link, ctx.sources).length) reasons.push("связка звучит голосом ведущего («Теперь про…», «Что касается…»)");
-  if (EDITOR_VOICE.test(link) && !known(EDITOR_VOICE.exec(link)![1]!)) reasons.push("связка говорит о книге или главе, а не о жизни рассказчика");
+  if (rules ? !rules.firstPerson.test(link) : !toks.some((t) => FIRST_PERSON.has(t))) reasons.push("связка не от первого лица (нет «я», «мне», «мой», «мы», «наш»)");
+  if (announcerSentences(link, ctx.sources, ctx.lang ?? "ru").length) reasons.push("связка звучит голосом ведущего («Теперь про…», «Что касается…»)");
+  const editorVoice = rules?.editorVoice ?? EDITOR_VOICE;
+  const editorWord = editorVoice.exec(link);
+  if (editorWord && !known(editorWord[1] ?? editorWord[0])) reasons.push("связка говорит о книге или главе, а не о жизни рассказчика");
   const lower = link.toLowerCase();
-  const masc = /(?<![\p{L}])я\s+(?:[\p{L}]+\s+)?[\p{L}]{2,}(?:л|лся)(?![\p{L}])/u.test(lower);
-  const fem = /(?<![\p{L}])я\s+(?:[\p{L}]+\s+)?[\p{L}]{2,}(?:ла|лась)(?![\p{L}])/u.test(lower);
+  // Л2b-2: только ru — род глагола прошедшего времени при «я» узнаётся по русским окончаниям
+  const masc = !rules && /(?<![\p{L}])я\s+(?:[\p{L}]+\s+)?[\p{L}]{2,}(?:л|лся)(?![\p{L}])/u.test(lower);
+  const fem = !rules && /(?<![\p{L}])я\s+(?:[\p{L}]+\s+)?[\p{L}]{2,}(?:ла|лась)(?![\p{L}])/u.test(lower);
   if (ctx.gender === "f" && masc && !fem) reasons.push("связка в мужском роде, а рассказчик — женщина");
   if (ctx.gender === "m" && fem) reasons.push("связка в женском роде, а рассказчик — мужчина");
   if (ctx.gender === null && (masc || fem)) reasons.push("пол рассказчика неизвестен — связка без глаголов прошедшего времени от «я»");
@@ -370,12 +397,14 @@ export function checkLink(raw: string, ctx: LinkContext): LinkCheck {
   if (ctx.q1) {
     const echo = linkEchoesStart(link, ctx.chapterText);
     if (echo && !reasons.some((r) => r.includes("повторяет фразу"))) reasons.push(`связка повторяет начало главы («${echo.slice(0, 70)}») — она стоит прямо перед этой фразой; свяжи прошлую главу с этой, не пересказывая её начало`);
-    const host = linkHostVoice(link, ctx.sources);
+    // Л2b-2: только ru — голос ведущего шире (Q3), сочетания «кто — где — что делал» (Q3) и согласование сказуемого (Q4)
+    // разбирают русскую фразу; у других языков из Q-проверок остаётся повтор начала главы (он сверяет слова, не морфологию)
+    const host = rules ? null : linkHostVoice(link, ctx.sources);
     if (host && !reasons.some((r) => r.includes("голосом ведущего"))) reasons.push(`связка звучит голосом ведущего («${host.slice(0, 60)}») — не объявляй, о чём дальше; скажи словами самого рассказчика о его жизни`);
-    const combos = linkUnsaidCombos(link, ctx.sources, ctx.titles);
+    const combos = rules ? [] : linkUnsaidCombos(link, ctx.sources, ctx.titles);
     if (combos.length) reasons.push(`в связке сочетание, которого нет в рассказах: «${combos[0]!.slice(0, 70)}» — кто, где и что делал — только вместе, как сказал рассказчик`);
     // Q4 (#1174): «я … растёт» — лицо, число и род сказуемого при «я» / «мы»; род, уже названный прежней проверкой, не дублируем
-    const bad = linkDisagreement(link, ctx.gender);
+    const bad = rules ? null : linkDisagreement(link, ctx.gender);
     if (bad && !(bad.kind === "род" && reasons.some((r) => r.includes(" роде")))) {
       const how = ctx.gender === "f" ? "«я выросла», «я расту», «мы росли»" : ctx.gender === "m" ? "«я вырос», «я расту», «мы росли»" : "«я расту», «мы росли»";
       reasons.push(`связка не согласована (${bad.kind}): «${bad.pair.slice(0, 60)}» — рассказчик говорит о себе: ${how}; чужой глагол («растёт», «жила») не ставь при «я» / «мы»`);

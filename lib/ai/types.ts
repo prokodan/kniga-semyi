@@ -65,6 +65,13 @@ export type AiStep = (typeof AI_STEPS)[number];
 
 /** #230: языки текстов главы (= BookLang в lib/types) — слой book реестра lib/i18n/languages.ts (Д1c). */
 export const BOOK_LANGS = listedLanguages("book") satisfies readonly BookLang[];
+/**
+ * Л2b-2 (#1305, флаг book_any_lang; решение 16.12): языки, на которых глава собирается из оригинала рассказа, без
+ * русского черновика. У каждого — дополнение prompts/assemble.<lang>.md (lib/ai/prompts.ts). Русского здесь нет: русская
+ * глава — вход без поля `lang`.
+ */
+export const ASSEMBLE_LANGS = ["kk", "ko", "en", "uk"] as const;
+export type AssembleLang = (typeof ASSEMBLE_LANGS)[number];
 /** Пары перевода, для которых есть промпт (prompts/translate.<to>.md). #231 (L1): ru → kk и kk → ru — за флагом lang_kk. */
 export const TRANSLATE_PAIRS: readonly (readonly [BookLang, BookLang])[] = [
   ["ru", "ko"],
@@ -515,8 +522,10 @@ export const inputSchemas = {
      * #495 (флаг book_assembler): язык оригинала главы. kk — истории на казахском (рассказ по-казахски): к промпту
      * дописывается prompts/assemble.kk.md — глава остаётся казахской, связки — казахские. Не задан — русская глава: вход,
      * промпт и ключ ai_cache как раньше.
+     * Л2b-2 (#1305, флаг book_any_lang): то же для ko / en / uk — prompts/assemble.<lang>.md (ASSEMBLE_LANGS). Значение
+     * только добавлено: входы без поля и с kk, их промпты и ключи ai_cache не меняются.
      */
-    lang: z.enum(["kk"]).optional(),
+    lang: z.enum(ASSEMBLE_LANGS).optional(),
   }),
   /**
    * Чат D (флаг chapter_polish): литературная запись главы. text — глава так, как её читает читатель (readerText:
@@ -551,7 +560,8 @@ export const inputSchemas = {
       )
       .min(1)
       .max(12),
-    lang: z.enum(["ru", "kk"]).optional(),
+    /** Л2b-2 (#1305, флаг book_any_lang): язык рассказа — кроме kk ещё ko / en / uk; значения только добавлены */
+    lang: z.enum(["ru", ...ASSEMBLE_LANGS]).optional(),
   }),
   completeness: z.object({
     /**
