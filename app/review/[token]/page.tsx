@@ -5,6 +5,7 @@
 // quality_loop; старые ссылки #232 (kind = null) и всё при выключенном флаге — как раньше.
 // Л1e (#1273): задания v2 (review_links.kind = phrases | ui | book) — экран V2App в дизайне v3 за флагом review_v2;
 // выключен — такая ссылка «не найдена», остальные ссылки — как раньше.
+// Л2e (#1306): задания Н2 (review_links.kind = book_compare | asr | dialog) — экран N2App, тот же флаг review_v2.
 import type { Metadata } from "next";
 import { alignParagraphs, pairLangs } from "@/app/admin/reviews/_lib/core";
 import { openReview } from "@/app/admin/reviews/_lib/store";
@@ -14,6 +15,8 @@ import { flag } from "@/lib/flags";
 import type { BookLang, ReviewAxis, ReviewPair } from "@/lib/types";
 import { openTask } from "../_lib/v2/store";
 import { V2Page } from "./V2Page";
+import { openN2Task } from "../_lib/n2/store";
+import { N2Page } from "./N2Page";
 import { checkDictionary, closedText } from "../_lib/checks-strings";
 import { dictionary, t } from "../_lib/strings";
 import { CheckApp, type CheckClientFeedback, type CheckClientItem } from "./CheckApp";
@@ -140,6 +143,9 @@ export default async function ReviewPage({ params }: { params: Promise<{ token: 
   if (flag("review_v2")) {
     const task = await openTask(token).catch(() => ({ status: "none" }) as const);
     if (task.status !== "none") return <V2Page token={token} task={task} />;
+    // Л2e (#1306): задания Н2 — «Книга: сравнение», «Нас понимают?», «Живой диалог»
+    const n2 = await openN2Task(token).catch(() => ({ status: "none" }) as const);
+    if (n2.status !== "none") return <N2Page token={token} task={n2} />;
   }
   if (flag("quality_loop")) {
     const v2 = await CheckPage({ token });

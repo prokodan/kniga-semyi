@@ -22,13 +22,14 @@ export type MailTemplate =
   | "lc_inactive"
   | "lc_roots_ready"
   | "lc_book_ready"
-  | "promo_code";
+  | "promo_code"
+  | "reviewer_reward";
 
 /** Т15 (#1179): письма с отпиской — только напоминания; служебные (код, чек, удаление, архив) и вехи заголовков отписки не имеют. */
 export const REMINDER_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["lc_inactive", "lc_roots_ready"]);
 
 /** Шаблоны с одноразовым кодом: в очередь повторов не попадают (код живёт 10 минут, человек запросит новый сам). */
-export const CODE_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["login_code", "email_change_code", "invite", "promo_code"]);
+export const CODE_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["login_code", "email_change_code", "invite", "promo_code", "reviewer_reward"]);
 
 export interface MailParams {
   login_code: { code: string; minutes: number; purpose: "login" | "claim" | "reauth" };
@@ -81,6 +82,12 @@ export interface MailParams {
    * язык, сказка»); until — до какого дня или null; url — /checkout/promo/<код>: подставит код на странице оплаты.
    */
   promo_code: { code: string; label: string; what: string; until: string | null; url: string };
+  /**
+   * Л2e (#1306, #1294): награда носителю языка за принятую сессию проверки (rewardReviewer Л1f). Код — сразу через порт почты,
+   * не в очередь jobs. label — «−50 %» / «100 %»; what — на что действует; sessions — сколько принятых сессий засчитано.
+   * Без ссылки с кодом: url — главная сайта; код носитель вводит на странице оплаты сам (ссылка с кодом — лишний носитель кода).
+   */
+  reviewer_reward: { code: string; label: string; what: string; sessions: number; url: string };
 }
 
 export interface Rendered {
@@ -334,6 +341,26 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
         p.url,
         "",
         "Код работает один раз. Если вы его не ждали — просто удалите письмо.",
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
+  if (template === "reviewer_reward") {
+    const p = params as MailParams["reviewer_reward"];
+    return {
+      subject: `Спасибо за проверку языка — ваш код ${p.label} · Thank you — your code`,
+      text: [
+        "Здравствуйте!",
+        "",
+        "Спасибо, что помогли «Книге семьи» звучать естественно на вашем языке. Ваша проверка принята.",
+        `Ваш код: ${p.code} — ${p.label} (${p.what}).`,
+        p.sessions >= 3 ? "Это награда за три принятые проверки." : "За три принятые проверки — цифровая книга «Стандарт» в подарок.",
+        "Код работает один раз: введите его на странице оплаты книги.",
+        p.url,
+        "",
+        "Hello! Thank you for helping Family Book sound natural in your language — your review has been accepted.",
+        `Your code: ${p.code} (${p.label}). Enter it once on the book checkout page.`,
         "",
         "Книга семьи",
       ].join("\n"),

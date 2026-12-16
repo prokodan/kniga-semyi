@@ -32,6 +32,8 @@ export function labLinks(o: { quality: boolean }): MenuLink[] {
     { href: "/admin/chapters", label: "Главы сборщика: проверки и пробелы →" },
     ...(o.quality ? [{ href: "/admin/quality", label: "Качество: банк проверок, прогоны →" }] : []),
     { href: "/admin/reviews", label: "Носители: ссылки на проверку перевода →" },
+    // Л2e (#1306): готовность языка — матрица, «Решения», песочница сборки (сам экран — за флагом review_v2)
+    { href: "/admin/languages", label: "Языки: готовность и решения →" },
     { href: "/admin/ai", label: "ИИ: расход и провайдеры →" },
     { href: "/admin/voice", label: "Голос вопросов: голос, дубли, произношение →" },
     { href: "/admin/tales", label: "Сказки 2.0: план и проверка →" },

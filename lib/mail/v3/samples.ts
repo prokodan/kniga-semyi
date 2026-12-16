@@ -31,5 +31,6 @@ export function sampleParams(origin: string): Samples {
     lc_roots_ready: { url: cabinet, unsubscribeUrl },
     lc_book_ready: { url: cabinet },
     promo_code: { code: "ABCDE-FGHJK", label: "−50 %", what: "цифровая книга, язык и сказка", until: "8 января 2027 г.", url: `${base}/checkout/promo/ABCDE-FGHJK` },
+    reviewer_reward: { code: "ABCDE-FGHJK", label: "−50 %", what: "тарифы, язык книги и сказка (печать не входит)", sessions: 1, url: `${base}/` },
   };
 }
