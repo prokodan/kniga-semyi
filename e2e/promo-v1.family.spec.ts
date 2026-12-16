@@ -13,7 +13,8 @@ test("промокоды: кампания в админке → ссылка �
   const code = `E2E${Date.now().toString(36).toUpperCase()}`.slice(0, 24);
 
   await test.step("админка: создать кампанию −20 % с нашим кодом", async () => {
-    await adminLogin(page, "/admin/promo");
+    await adminLogin(page, "/admin"); // /admin/promo без входа отправляет на /admin — входим там и открываем раздел
+    await page.goto("/admin/promo");
     const form = page.getByTestId("promo-create");
     await expect(form).toBeVisible({ timeout: 20_000 });
     await form.locator('input[name="title"]').fill(`E2E ${code}`);
