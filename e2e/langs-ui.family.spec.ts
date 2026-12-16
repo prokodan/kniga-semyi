@@ -145,7 +145,7 @@ for (const c of CASES) {
         await page.goto(`/f/${token}`);
         // #414 п. 4 (флаг family_review): после первой главы — только «Добавить язык», без неактивного выбора
         await expect(page.getByRole("radio")).toHaveCount(0);
-        // Л2d (флаг lang_add_sheet): «+ Добавить язык» → лист → «한국어 · можно добавить»
+        // Л2d (флаг book_any_lang): «+ Добавить язык» → лист → «한국어 · можно добавить»
         await page.getByTestId("lang-add-open").click();
         await page.getByTestId("lang-add-ko").click();
         await page.waitForURL(/\/checkout\/[0-9a-f]{64}\/lang\?add=ko/);

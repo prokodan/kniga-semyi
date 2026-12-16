@@ -1,8 +1,9 @@
-// Л2d (флаг lang_add_sheet, макет LangAdd): что показать в листе «Добавить язык» на странице семьи — чистая функция без
+// Л2d (флаг book_any_lang, макет LangAdd): что показать в листе «Добавить язык» на странице семьи — чистая функция без
 // server-only (страница семьи, тесты). Языки — из реестра lib/i18n/languages.ts (корё мар — не язык книги, его нет).
-// «Можно» — язык, который сегодня докупается заказом extra.lang (addableLangs: перевод есть); остальное — «скоро».
-// После Л2b-1 (book_any_lang) «можно» берётся из общего порта языков книги — меняется только `addable` ниже.
+// «Можно» — язык, который докупается заказом extra.lang по общему порту языков книги Л2b-1 (addableLangs с флагами семьи:
+// слой book реестра ≥ beta); остальное — «скоро».
 import { addableLangs } from "@/lib/payments/langs";
+import type { BookLangFlags } from "@/lib/pipeline/langs";
 import { LANG_CODES, culturePackOf, language, type LangCode } from "@/lib/i18n/languages";
 import type { BookLang } from "@/lib/types";
 
@@ -35,9 +36,9 @@ export interface AddLangView {
 /** корё мар рассказа — корейский язык книги */
 const bookCodeOfSpoken = (l: string): string => (l === "koryo" ? "ko" : l);
 
-export function addLangView(o: { bookLangs: readonly BookLang[]; spokenLangs: readonly string[]; packs: readonly string[] }): AddLangView {
+export function addLangView(o: { bookLangs: readonly BookLang[]; spokenLangs: readonly string[]; packs: readonly string[]; flags: BookLangFlags }): AddLangView {
   const spoken = new Set(o.spokenLangs.map(bookCodeOfSpoken));
-  const addable = new Set<string>(addableLangs(o.bookLangs));
+  const addable = new Set<string>(addableLangs(o.bookLangs, o.flags));
   const chips: AddLangChip[] = o.bookLangs.map((code) => ({ code, native: language(code).native, spoken: spoken.has(code) }));
   const candidates = LANG_CODES.filter((c) => c !== "koryo" && !(o.bookLangs as readonly string[]).includes(c));
   const options = candidates.map((code): AddLangOption => {

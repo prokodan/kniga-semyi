@@ -19,7 +19,7 @@ export const langLive: Record<keyof typeof RU, string> = {
   "lang.site.sheet.title": "사이트 언어",
   "lang.site.sheet.lead": "이 기기에서 바로 바뀌어요. 책과 질문 음성에는 영향을 주지 않아요.",
   "lang.site.error": "언어를 바꾸지 못했어요. 다시 한번 시도해 주세요.",
-  // Л2d (флаг lang_add_sheet): «Добавить язык» на странице семьи — чипы и лист с поиском (макет LangAdd)
+  // Л2d (флаг book_any_lang): «Добавить язык» на странице семьи — чипы и лист с поиском (макет LangAdd)
   "lang.add.title": "책 언어",
   "lang.add.lead": "추가한 언어는 책 전체의 또 다른 판이에요. 화면, PDF, 인쇄본 모두에 들어가요.",
   "lang.add.open": "+ 언어 추가",

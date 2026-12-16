@@ -17,7 +17,6 @@ import jobs_v2 from "./jobs_v2";
 import kiosk_archive_v2 from "./kiosk_archive_v2";
 import kiosk_show_v2 from "./kiosk_show_v2";
 import landing_v3 from "./landing_v3";
-import lang_add_sheet from "./lang_add_sheet";
 import lang_change from "./lang_change";
 import lang_kk from "./lang_kk";
 import lang_live from "./lang_live";
@@ -57,7 +56,6 @@ export const DEFS = {
   kiosk_archive_v2,
   kiosk_show_v2,
   landing_v3,
-  lang_add_sheet,
   lang_change,
   lang_kk,
   lang_live,

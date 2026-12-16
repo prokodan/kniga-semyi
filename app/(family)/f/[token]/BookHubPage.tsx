@@ -97,10 +97,10 @@ export async function BookHubPage({
   const caps = capabilitiesFor("family");
   const langKk = flagFor("lang_kk", ctx);
   const langChange = langKk && flagFor("lang_change", ctx);
-  // Л2d (флаг lang_add_sheet, вид v3): «Добавить язык» листом с поиском — после первой главы и только при праве «pay»
-  // (та же проверка, что requireFamily(token, "pay") у ручки заказа языка)
-  const langSheet =
-    v3 && !readOnly && langChange && flagFor("lang_add_sheet", ctx) && langsLocked(fv.stories) && Boolean(await familyForAction(token, "pay"));
+  // Л2d (флаг book_any_lang — общий порт языков книги Л2b-1, вид v3): «Добавить язык» листом с поиском — после первой главы и
+  // только при праве «pay» (та же проверка, что requireFamily(token, "pay") у ручки заказа языка)
+  const anyLang = flagFor("book_any_lang", ctx);
+  const langSheet = v3 && !readOnly && langChange && anyLang && langsLocked(fv.stories) && Boolean(await familyForAction(token, "pay"));
   const { locale, t } = await getT();
   const [view, photo, gift, langPrice, hasPaidBook] = await Promise.all([
     loadBookView(family.id, { audience: "family", family: fv, locale }),
@@ -191,7 +191,8 @@ export async function BookHubPage({
           token={token}
           priceKzt={langPrice ?? LANG_EXTRA_KZT}
           view={addLangView({
-            bookLangs: effectiveBookLangs(family, true),
+            bookLangs: effectiveBookLangs(family, { kk: true, any: true }),
+            flags: { kk: true, any: true },
             spokenLangs: storyteller?.spoken_langs ?? [],
             packs: family.culture_packs ?? [],
           })}

@@ -19,7 +19,7 @@ export const langLive: Record<keyof typeof RU, string> = {
   "lang.site.sheet.title": "Мова сайту",
   "lang.site.sheet.lead": "Змінюється одразу на цьому пристрої. Не впливає на книгу та голос питань.",
   "lang.site.error": "Не вдалося змінити мову. Спробуйте ще раз.",
-  // Л2d (флаг lang_add_sheet): «Добавить язык» на странице семьи — чипы и лист с поиском (макет LangAdd)
+  // Л2d (флаг book_any_lang): «Добавить язык» на странице семьи — чипы и лист с поиском (макет LangAdd)
   "lang.add.title": "Мови книжки",
   "lang.add.lead": "Додана мова — ще одна версія всієї книжки: на екрані, у PDF і в друку.",
   "lang.add.open": "+ Додати мову",

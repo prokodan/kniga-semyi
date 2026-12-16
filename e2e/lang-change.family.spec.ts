@@ -119,7 +119,7 @@ test("RU + KR: первая глава → смена закрыта → «До�
     await reloadUntil(page, async () => expect(chapter).toContainText("читать →", { timeout: 2000 }), 90_000);
     await page.goto(`/f/${token}`); // назад на хаб: «Языки книги» — внизу хаба
     // #414 п. 4 (флаг family_review, в e2e включён): неактивный выбор языков скрыт — остаётся «Добавить язык»
-    // Л2d (флаг lang_add_sheet, в e2e включён): «Языки книги» — чипы и «+ Добавить язык» (лист с поиском)
+    // Л2d (флаг book_any_lang, в e2e включён): «Языки книги» — чипы и «+ Добавить язык» (лист с поиском)
     await expect(page.getByRole("heading", { name: "Языки книги", exact: true })).toBeVisible();
     await expect(page.getByRole("radio")).toHaveCount(0);
     await expect(page.locator('a[href*="/consent/"][href*="/langs"]')).toHaveCount(0);
@@ -131,7 +131,7 @@ test("RU + KR: первая глава → смена закрыта → «До�
   await test.step("«Добавить казахский» → согласие галочкой → демо-оплата", async () => {
     await page.getByTestId("lang-add-open").click();
     await expect(page.getByTestId("sheet-lang-add")).toHaveAttribute("data-open", "true");
-    await expect(page.getByTestId("lang-soon-uk")).toBeVisible(); // «скоро» — без ссылки
+    await expect(page.getByTestId("lang-add-en")).toBeVisible(); // Л2b-1: английский тоже можно (общий порт)
     await page.getByTestId("lang-add-kk").click();
     await page.waitForURL(/\/checkout\/[0-9a-f]{64}\/lang\?add=kk/);
     await expect(page.locator("blockquote")).toContainText("помогают с переводом на корейский и казахский.");
