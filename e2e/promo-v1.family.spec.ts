@@ -1,4 +1,4 @@
-// Л2f (#1292, флаг promo_v1 — в обычном e2e включены все; в e2e-prod выключен — тест пропускается): промокоды сквозь два экрана.
+// Л2f (#1292, флаги payments_v2 + promo_v1 — в обычном e2e включены все; e2e-prod гоняет только *.prod.spec.ts): промокоды сквозь два экрана.
 // /admin/promo: кампания «один код на многих» −20 % со своим кодом → ссылка /checkout/promo/<код> кладёт код в cookie → на
 // странице оплаты (семья фикстуры, ничего не покупаем) код подставлен и проверен сервером: строка «Промокод … → −…»;
 // несуществующий код — понятная ошибка, без падения экрана. Сами расчёты и права — юнит-тесты lib/payments/promo.
@@ -15,7 +15,7 @@ test("промокоды: кампания в админке → ссылка �
   await test.step("админка: создать кампанию −20 % с нашим кодом", async () => {
     await adminLogin(page, "/admin/promo");
     const form = page.getByTestId("promo-create");
-    test.skip((await form.count()) === 0, "promo_v1 выключен — раздела /admin/promo нет");
+    await expect(form).toBeVisible({ timeout: 20_000 });
     await form.locator('input[name="title"]').fill(`E2E ${code}`);
     await form.locator('input[name="value"]').fill("20");
     await form.locator('input[name="code"]').fill(code);
@@ -29,7 +29,6 @@ test("промокоды: кампания в админке → ссылка �
     await page.goto(`/checkout/promo/${code}`);
     await page.goto(`/checkout/${T}`);
     const row = page.getByTestId("promo-row");
-    test.skip((await row.count()) === 0 && (await page.getByTestId("promo-open").count()) === 0, "на оплате нет блока промокода (promo_v1 выключен для семьи)");
     await expect(row).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("#promo-code")).toHaveValue(code);
     await expect(page.getByTestId("promo-status").first()).toContainText("−", { timeout: 20_000 });

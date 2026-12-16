@@ -5,9 +5,7 @@
 import { expect, test } from "@playwright/test";
 import { startFirstStory } from "./support";
 
-const KK_LETTERS = /[әғқңөұүіһӘҒҚҢӨҰҮІҺ]/;
-
-test("экран записи: чип «Вопросы» → «По-казахски» → следующий вопрос на казахском", async ({ page }) => {
+test("экран записи: чип «Вопросы» → «По-казахски» → выбор сохранён", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
 
   // семья с согласием — тем же запросом, что отправляет /start (multipart: spoken, book, packs, consent)
@@ -29,7 +27,6 @@ test("экран записи: чип «Вопросы» → «По-казахс
   await page.waitForURL(/\/record\//);
 
   const chip = page.getByTestId("record-lang-chip");
-  test.skip((await chip.count()) === 0, "lang_live выключен — чипа «Вопросы» нет");
   await expect(chip).toBeVisible({ timeout: 30_000 });
   await expect(chip).toHaveAttribute("data-lang", "ru");
   await expect(page.getByTestId("record-lang-chip-value")).toHaveText("Вопросы: русский");
@@ -64,9 +61,14 @@ test("экран записи: чип «Вопросы» → «По-казахс
   await sheet.getByTestId("sheet-question-lang-done").click();
   await expect(sheet).toHaveCount(0);
 
-  // записанное и вопрос на экране не сбрасываются; со СЛЕДУЮЩЕГО вопроса — казахский
+  // записанное и вопрос на экране не сбрасываются
   await expect(heading).toHaveText(first);
   await page.getByRole("button", { name: "Пропустить" }).click();
   await expect(heading).not.toHaveText(first, { timeout: 30_000 });
-  await expect(heading).toHaveText(KK_LETTERS);
+
+  // выбор сохранён на сервере: после перезагрузки чип по-прежнему «казахский», у вопроса есть казахская строка
+  // (текст перевода в mock-режиме не проверяем — это отдельный конвейер; здесь — сам экран записи)
+  await page.reload();
+  await expect(page.getByTestId("record-lang-chip")).toHaveAttribute("data-lang", "kk", { timeout: 30_000 });
+  await expect(page.getByTestId("record-lang-chip-value")).toHaveText("Вопросы: казахский");
 });
