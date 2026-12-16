@@ -2,7 +2,7 @@ import "server-only";
 // А3б: прежние запросы «Языки книги» на supabase-js — перенесены из app/api/families/[token]/langs/change.ts БЕЗ изменений.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { SaveLangOrder } from "@/lib/payments";
-import type { BookLang, BookLangConsent, Story, Uuid } from "@/lib/types";
+import type { BookLang, BookLangConsent, SpokenLang, Story, Uuid } from "@/lib/types";
 import type { LangsRepo } from "./core";
 
 export class SupabaseLangsRepo implements LangsRepo {
@@ -11,6 +11,11 @@ export class SupabaseLangsRepo implements LangsRepo {
   async setBookLangs(familyId: string, langs: BookLang[]) {
     const { error } = await this.db.from("families").update({ book_langs: langs }).eq("id", familyId);
     if (error) throw new Error(`языки книги: ${error.message}`);
+  }
+
+  async setSpokenLangs(familyId: string, storytellerId: string, langs: SpokenLang[]) {
+    const { error } = await this.db.from("storytellers").update({ spoken_langs: langs }).eq("id", storytellerId).eq("family_id", familyId);
+    if (error) throw new Error(`язык вопросов: ${error.message}`);
   }
 
   async readyStories(familyId: string) {

@@ -2,7 +2,7 @@ import "server-only";
 // А3б: «Языки книги» на Kysely (docs/REPOSITORY.md §5). Тот же контракт, что SupabaseLangsRepo; ошибки — «<что>: <текст>».
 // book_langs, from_langs, langs — text[] (массив JS), extras заказа — jsonb (только json(), §2 п. 5).
 import type { SaveLangOrder } from "@/lib/payments";
-import type { BookLang, BookLangConsent, Story, Uuid } from "@/lib/types";
+import type { BookLang, BookLangConsent, SpokenLang, Story, Uuid } from "@/lib/types";
 import { json, type DbOrTx } from "../../sql/core";
 import type { LangsRepo } from "./core";
 
@@ -19,6 +19,12 @@ export class SqlLangsRepo implements LangsRepo {
 
   async setBookLangs(familyId: string, langs: BookLang[]) {
     await step("языки книги", () => this.db.updateTable("families").set({ book_langs: langs }).where("id", "=", familyId).execute());
+  }
+
+  async setSpokenLangs(familyId: string, storytellerId: string, langs: SpokenLang[]) {
+    await step("язык вопросов", () =>
+      this.db.updateTable("storytellers").set({ spoken_langs: langs }).where("id", "=", storytellerId).where("family_id", "=", familyId).execute(),
+    );
   }
 
   async readyStories(familyId: string) {

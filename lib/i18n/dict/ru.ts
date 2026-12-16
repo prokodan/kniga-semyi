@@ -9,7 +9,8 @@ import { plan } from "./ru/plan";
 import { account } from "./ru/account";
 import { v3 } from "./ru/v3";
 import { homeV3 } from "./ru/home-v3";
+import { langLive } from "./ru/lang-live";
 
-export const ru = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3 } as const;
+export const ru = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive } as const;
 
 export type Key = keyof typeof ru;

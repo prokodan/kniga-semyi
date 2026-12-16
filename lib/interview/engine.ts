@@ -235,6 +235,12 @@ export interface InterviewDeps {
    * всё как до Л1a. Вызовы ИИ и их ключи кэша от языка не зависят — переводится только выдача движка.
    */
   questionLang?: (familyId: string, storytellerId: string) => Promise<PhraseLang>;
+  /**
+   * Л1d (флаг lang_live): читать язык вопросов заново на каждом вопросе, а не один раз на старте сессии — рассказчик может сменить
+   * его посреди интервью («Вопросы: <язык>» на экране записи). Нет зависимости / false / ошибка — как до Л1d (язык из sessions.state).
+   * Нужен и `questionLang`.
+   */
+  langLive?: (familyId: string) => Promise<boolean>;
 }
 
 /** #105 п. 1: следующий вопрос, выбранный заодно с проверкой полноты, и кандидаты, из которых выбирали. */
@@ -361,8 +367,29 @@ export function createInterview(deps: InterviewDeps) {
   }
 
   /** Сессия читается один раз: по state.packs выбираем банк, дальше её же использует load(). */
+  /**
+   * Л1d (флаг lang_live): язык вопросов — на каждом вопросе заново. Свежий язык ложится в state.phrase_lang загруженной сессии
+   * (ход сохранит его вместе с остальным состоянием), поэтому со следующего вопроса меняются и фразы движка. Уже записанные
+   * истории не трогаем: язык влияет только на выдачу. Нет флага / ошибка — язык сессии как был.
+   */
+  async function refreshLang(session: Session | null): Promise<void> {
+    if (!session || !deps.langLive || !deps.questionLang) return;
+    const st = (session.state ?? {}) as SessionState;
+    try {
+      if (!(await deps.langLive(session.family_id))) return;
+      const lang = await deps.questionLang(session.family_id, session.storyteller_id);
+      if (lang === (st.phrase_lang ?? "ru")) return;
+      if (lang === "ru") delete st.phrase_lang;
+      else st.phrase_lang = lang;
+      session.state = st;
+    } catch (e) {
+      console.warn("[interview] язык вопросов на лету:", (e as Error).message);
+    }
+  }
+
   async function withSession<T>(sessionId: string, run: (core: Core, session: Session | null) => Promise<T>): Promise<T> {
     const session = await deps.repo.getSession(sessionId);
+    await refreshLang(session); // Л1d
     const state = session?.state as SessionState | undefined;
     return run(coreFor(state?.packs), session);
   }
@@ -514,6 +541,7 @@ export function createInterview(deps: InterviewDeps) {
           console.warn("[interview] закрыть открытую сессию:", (e as Error).message);
         }
       } else if (open) {
+        await refreshLang(open); // Л1d: продолжаем на актуальном языке вопросов
         const st = open.state as SessionState | undefined;
         // 2C-2: открытая сессия без костяка (интервью v1, до 07.12) не продолжается — закрываем её и начинаем новую
         const resumed = st?.spine ? await coreFor(st.packs).resume(open, input) : await closeLegacy(open);

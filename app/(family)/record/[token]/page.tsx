@@ -24,6 +24,10 @@ import { REC_V3 } from "@/components/recorder/record-v3";
 import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
 import { designV3For } from "@/lib/flags/preview";
 import { kkQuestionVoice, tellsInKkOnly } from "@/lib/voice/kk";
+import { spokenChoicesV3 } from "@/lib/interview/start-choices";
+import { startVoiceSamples } from "@/app/(family)/start/voice-samples";
+import { QuestionLangChip } from "./QuestionLangChip";
+import { spokenIdOf } from "./question-lang";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -109,6 +113,19 @@ export default async function RecordPage({
   const showKk = flagFor("spoken_kk", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source }) && (st.spoken_langs ?? []).includes("kk");
   const kkVoice = showKk && tellsInKkOnly(st.spoken_langs) ? await kkQuestionVoice().catch(() => undefined) : undefined;
 
+  // Л1d (флаг lang_live): чип «Вопросы: <язык> ▾» — язык вопросов меняется со следующего вопроса; варианты — как на /start
+  const langCtx = { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source };
+  const langChip = v3 && flagFor("lang_live", langCtx) ? (
+    <QuestionLangChip
+      token={token}
+      storytellerId={st.id}
+      spoken={spokenIdOf(st.spoken_langs)}
+      choices={spokenChoicesV3(flagFor("spoken_kk", langCtx))}
+      voice={await startVoiceSamples()}
+      v3
+    />
+  ) : null;
+
   // Д3a (флаг design_v3): экран записи v3 — RecordFlow рисует тёмный экран с шапкой семьи сам; «Сообщить о проблеме» — ниже,
   // на светлой полосе (форма в прежних светлых токенах). Без флага — разметка как была.
   return (
@@ -127,6 +144,7 @@ export default async function RecordPage({
       showKk={showKk}
       {...(kkVoice ? { kkVoice } : {})}
       {...(recipeOn ? { recipeInvite: true } : {})}
+      {...(langChip ? { langChip } : {})}
       />
       {/* Л3 (#1185, флаг accounts_v1): «Сообщить о проблеме» под записью; киоску не показываем — там волонтёр рядом */}
       {view.family.source === "kiosk" ? null : v3 ? (

@@ -10,5 +10,6 @@ import { plan } from "./en/plan";
 import { account } from "./en/account";
 import { v3 } from "./en/v3";
 import { homeV3 } from "./en/home-v3";
+import { langLive } from "./en/lang-live";
 
-export const en: Record<Key, string> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3 };
+export const en: Record<Key, string> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive };

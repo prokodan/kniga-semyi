@@ -10,8 +10,8 @@ import { LocaleSwitcher } from "./LocaleSwitcher";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => {} }) }));
 vi.mock("@/lib/i18n/actions", () => ({ setLocaleAction: async () => {} }));
 
-const render = (locale: Locale, choices?: readonly Locale[]) =>
-  renderToStaticMarkup(h(I18nProvider, { locale, enabled: true, choices, children: h(LocaleSwitcher) }));
+const render = (locale: Locale, choices?: readonly Locale[], live = false) =>
+  renderToStaticMarkup(h(I18nProvider, { locale, enabled: true, choices, live, children: h(LocaleSwitcher) }));
 const options = (html: string) => [...html.matchAll(/<option value="([a-z]+)"/g)].map((m) => m[1]);
 const selected = (html: string) => /<option value="([a-z]+)"[^>]* selected=""/.exec(html)?.[1];
 
@@ -35,5 +35,35 @@ describe("LocaleSwitcher: языки из реестра", () => {
     expect(options(render("uk", READY_LOCALES))).toEqual(["ru", "en", "kk", "ko", "uk"]);
     expect(selected(render("uk", READY_LOCALES))).toBe("uk");
     expect(selected(render("kk", ["ru", "en"]))).toBe("ru");
+  });
+});
+
+// Л1d (флаг lang_live, вместе с design_v3): «Язык сайта» — кнопка и лист вместо выпадающего списка
+describe("LocaleSwitcher: лист «Язык сайта» (lang_live)", () => {
+  it("вместо select — кнопка с языком и лист с теми же готовыми языками, подпись из макета", () => {
+    const html = render("ru", READY_LOCALES, true);
+    expect(html).not.toContain("<select");
+    expect(html).toContain('data-testid="locale-switcher"');
+    expect(html).toContain("Язык сайта: Русский");
+    expect(html).toContain("Меняется сразу на этом устройстве. На книгу и голос вопросов не влияет.");
+    for (const l of READY_LOCALES) expect(html).toContain(`data-testid="sheet-site-lang-list-${l}"`);
+    for (const name of ["Русский", "English", "Қазақша", "한국어", "Українська"]) expect(html).toContain(name);
+    expect(html).toMatch(/<input[^>]*checked=""[^>]*value="ru"/);
+  });
+
+  it("подписи и язык кнопки — на языке интерфейса; язык не из списка показывается как русский", () => {
+    expect(render("en", READY_LOCALES, true)).toContain("Site language: English");
+    expect(render("kk", ["ru", "en"], true)).toContain("Язык сайта: Русский");
+  });
+
+  it("флаг выключен — выпадающий список, как раньше", () => {
+    const html = render("ru", READY_LOCALES);
+    expect(html).toContain("<select");
+    expect(html).not.toContain("sheet-site-lang");
+  });
+
+  it("локаль выключена совсем (i18n_v1) — ничего не рисуем, даже с lang_live", () => {
+    const off = renderToStaticMarkup(h(I18nProvider, { locale: "ru", enabled: false, live: true, children: h(LocaleSwitcher) }));
+    expect(off).toBe("");
   });
 });

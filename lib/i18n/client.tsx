@@ -10,12 +10,26 @@ interface LocaleState {
   enabled: boolean;
   /** Языки переключателя */
   choices: readonly Locale[];
+  /** Л1d (флаг lang_live + design_v3): язык сайта — лист вместо выпадающего списка */
+  live: boolean;
 }
 
-const Ctx = createContext<LocaleState>({ locale: DEFAULT_LOCALE, enabled: false, choices: LOCALES });
+const Ctx = createContext<LocaleState>({ locale: DEFAULT_LOCALE, enabled: false, choices: LOCALES, live: false });
 
-export function I18nProvider({ locale, enabled, choices = LOCALES, children }: { locale: Locale; enabled: boolean; choices?: readonly Locale[]; children: ReactNode }) {
-  const value = useMemo(() => ({ locale, enabled, choices }), [locale, enabled, choices]);
+export function I18nProvider({
+  locale,
+  enabled,
+  choices = LOCALES,
+  live = false,
+  children,
+}: {
+  locale: Locale;
+  enabled: boolean;
+  choices?: readonly Locale[];
+  live?: boolean;
+  children: ReactNode;
+}) {
+  const value = useMemo(() => ({ locale, enabled, choices, live }), [locale, enabled, choices, live]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
