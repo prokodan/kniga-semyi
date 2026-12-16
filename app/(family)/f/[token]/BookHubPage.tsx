@@ -29,6 +29,10 @@ import { BlockProgress } from "../../_ui/BlockProgress";
 import { ShareLink } from "../../_ui/ShareLink";
 import { WelcomeLink } from "../../_ui/WelcomeLink";
 import { BookLangs } from "./BookLangs";
+import { AddLangSheet } from "@/components/lang/AddLangSheet";
+import { addLangView } from "@/components/lang/add-lang";
+import { familyForAction } from "@/lib/authz/server";
+import { LANG_EXTRA_KZT } from "@/lib/payments";
 import { StorytellerPhoto } from "./StorytellerPhoto";
 
 // D2: главное действие хаба — primary (печать + тень), ≥ 56 px
@@ -93,6 +97,10 @@ export async function BookHubPage({
   const caps = capabilitiesFor("family");
   const langKk = flagFor("lang_kk", ctx);
   const langChange = langKk && flagFor("lang_change", ctx);
+  // Л2d (флаг lang_add_sheet, вид v3): «Добавить язык» листом с поиском — после первой главы и только при праве «pay»
+  // (та же проверка, что requireFamily(token, "pay") у ручки заказа языка)
+  const langSheet =
+    v3 && !readOnly && langChange && flagFor("lang_add_sheet", ctx) && langsLocked(fv.stories) && Boolean(await familyForAction(token, "pay"));
   const { locale, t } = await getT();
   const [view, photo, gift, langPrice, hasPaidBook] = await Promise.all([
     loadBookView(family.id, { audience: "family", family: fv, locale }),
@@ -178,7 +186,17 @@ export async function BookHubPage({
           <span className="text-seal">{gift.complete ? t("book.gift.open") : "→"}</span>
         </Link>
       ) : null}
-      {readOnly ? null : langChange ? (
+      {langSheet ? (
+        <AddLangSheet
+          token={token}
+          priceKzt={langPrice ?? LANG_EXTRA_KZT}
+          view={addLangView({
+            bookLangs: effectiveBookLangs(family, true),
+            spokenLangs: storyteller?.spoken_langs ?? [],
+            packs: family.culture_packs ?? [],
+          })}
+        />
+      ) : readOnly ? null : langChange ? (
         <BookLangs
           token={token}
           current={baseChoiceOf(effectiveBookLangs(family, true))}
