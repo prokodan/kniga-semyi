@@ -11,8 +11,9 @@ async function pickSiteLocale(page: Page, locale: string) {
   const sw = page.getByTestId("locale-switcher").filter({ visible: true });
   if ((await sw.evaluate((e) => e.tagName)) === "SELECT") return sw.selectOption(locale);
   await sw.click();
-  await page.getByTestId(`sheet-site-lang-list-${locale}`).click();
-  await page.getByTestId("sheet-site-lang-done").click();
+  const sheet = page.locator('[data-testid="sheet-site-lang"][data-open="true"]'); // переключателей в DOM два — открыт один
+  await sheet.getByTestId(`sheet-site-lang-list-${locale}`).click();
+  await sheet.getByTestId("sheet-site-lang-done").click();
 }
 
 test.describe("браузер по-английски", () => {

@@ -55,7 +55,7 @@ export function QuestionLangChip({ token, storytellerId, spoken, choices, voice,
   };
 
   const chip = v3
-    ? "inline-flex min-h-12 items-center gap-1 rounded-full border border-on-dark/40 px-4 text-body-v3 font-semibold text-on-dark"
+    ? "inline-flex min-h-14 items-center gap-1 rounded-full border border-on-dark/40 px-5 text-lg font-semibold text-on-dark"
     : "inline-flex min-h-12 items-center gap-1 rounded-button border border-line bg-paper px-4 text-base font-semibold text-ink";
   return (
     <>
