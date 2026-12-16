@@ -37,12 +37,12 @@ describe("реестр = старые enum (значения до Д1c)", () => 
     expect(listedLanguages("book")).toEqual(BOOK_LANGS);
   });
 
-  it("SpokenLang и enum spokenLangs во входе transcribe — ru, kk, koryo", () => {
-    expectTypeOf<SpokenLang>().toEqualTypeOf<"ru" | "kk" | "koryo">();
-    expect([...listedLanguages("spoken")].sort()).toEqual(["kk", "koryo", "ru"]);
+  it("SpokenLang и enum spokenLangs во входе transcribe — ru, kk, koryo; Л2d: en, uk (за флагами spoken_en / spoken_uk)", () => {
+    expectTypeOf<SpokenLang>().toEqualTypeOf<"ru" | "en" | "kk" | "koryo" | "uk">();
+    expect([...listedLanguages("spoken")].sort()).toEqual(["en", "kk", "koryo", "ru", "uk"]);
     const spoken = inputSchemas.transcribe.shape.spokenLangs;
-    for (const l of ["ru", "kk", "koryo"]) expect(spoken.safeParse([l]).success).toBe(true);
-    for (const l of ["ko", "en", "uk", "mixed"]) expect(spoken.safeParse([l]).success).toBe(false);
+    for (const l of ["ru", "kk", "koryo", "en", "uk"]) expect(spoken.safeParse([l]).success).toBe(true);
+    for (const l of ["ko", "mixed"]) expect(spoken.safeParse([l]).success).toBe(false);
   });
 
   it("translate from / to — те же языки книги (Л2b-1: + en, uk)", () => {
@@ -72,14 +72,17 @@ describe("реестр = старые enum (значения до Д1c)", () => 
   });
 
   it("тексты банка вопросов (PackLang) и строка под вопросом — языки слоя questions", () => {
-    expectTypeOf<PackLang>().toEqualTypeOf<"ru" | "ko" | "kk">();
-    expect(languagesFor("questions")).toEqual(["ru", "kk", "ko"]);
+    expectTypeOf<PackLang>().toEqualTypeOf<"ru" | "ko" | "kk" | "en" | "uk">();
+    expect(languagesFor("questions")).toEqual(["ru", "en", "kk", "ko", "uk"]);
     for (const l of LINE_LANGS) expect(layerStatus(l, "questions")).not.toBe("off");
   });
 
   it("флаги в реестре — те же, что держат код (/start: kk в книге — lang_kk, рассказ по-казахски — spoken_kk)", () => {
     expect(LANGUAGES.kk.layers.book.flag).toBe("lang_kk");
     expect(LANGUAGES.kk.layers.spoken.flag).toBe("spoken_kk");
+    // Л2d: рассказ и вопросы en / uk — за своими флагами; слой ua — вместе с рассказом по-украински
+    expect([LANGUAGES.en.layers.spoken.flag, LANGUAGES.en.layers.questions.flag]).toEqual(["spoken_en", "spoken_en"]);
+    expect([LANGUAGES.uk.layers.spoken.flag, LANGUAGES.uk.layers.questions.flag, LANGUAGES.uk.layers.culture.flag]).toEqual(["spoken_uk", "spoken_uk", "spoken_uk"]);
     for (const l of ["en", "kk", "ko", "uk"] as const) expect(LANGUAGES[l].layers.ui.flag).toBe("i18n_v1");
   });
 });
@@ -120,7 +123,7 @@ describe("реестр честен к репозиторию", () => {
 
 describe("функции реестра", () => {
   it("canTell / canBook", () => {
-    expect(["ru", "en", "kk", "ko", "koryo", "uk", "xx"].filter((c) => canTell(c))).toEqual(["ru", "kk", "koryo"]);
+    expect(["ru", "en", "kk", "ko", "koryo", "uk", "xx"].filter((c) => canTell(c))).toEqual(["ru", "en", "kk", "koryo", "uk"]); // Л2d: en / uk — beta за флагами
     expect(["ru", "en", "kk", "ko", "koryo", "uk", "xx"].filter((c) => canBook(c))).toEqual(["ru", "en", "kk", "ko", "uk"]);
     expect(canBook("kk", "on")).toBe(false);
     expect(canBook("ko", "on")).toBe(true);
@@ -135,8 +138,8 @@ describe("функции реестра", () => {
     expect(languagesFor("book", "off")).toEqual(["koryo"]);
   });
 
-  it("uk — интерфейс beta (Л1b), книга beta (Л2b-1), остальные слои off", () => {
-    for (const l of LAYERS) expect(layerStatus("uk", l)).toBe(l === "ui" || l === "book" ? "beta" : "off");
+  it("uk — интерфейс beta (Л1b), книга beta (Л2b-1), рассказ, вопросы и культура beta (Л2d); шрифты off", () => {
+    for (const l of LAYERS) expect(layerStatus("uk", l)).toBe(l === "pdfFonts" ? "off" : "beta");
   });
 });
 

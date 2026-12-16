@@ -65,7 +65,13 @@ export function usesThinkingLevel(model: string): boolean {
 export function transcribeModelBody(input: { mimeType: string; audioBase64: string; hints?: string[]; spokenLangs?: string[]; languageHint?: string }) {
   const vocab = (input.hints ?? []).slice(0, 60).join(", ");
   // #300 (флаг spoken_kk): рассказ с казахским — казахские слова казахскими буквами; без spokenLangs — как раньше
-  const lang = input.spokenLangs?.includes("kk")
+  // Л2d (флаги spoken_en / spoken_uk): рассказ по-английски / по-украински — своя инструкция, слова других языков без перевода
+  const own = input.spokenLangs?.includes("kk") ? null : input.spokenLangs?.includes("uk") ? "uk" : input.spokenLangs?.includes("en") ? "en" : null;
+  const lang = own === "uk"
+    ? "Расшифруй запись дословно, на языке речи: украинская речь — по-украински (і, ї, є, ґ, апостроф), русские слова и фразы — по-русски, как сказаны, без перевода и без исправления суржика. "
+    : own === "en"
+      ? "Transcribe the recording verbatim in the language spoken: English speech in English; words in Russian, Korean (Koryo-mar), Kazakh or Ukrainian — in their own script, as said, without translation. Do not anglicize names. "
+      : input.spokenLangs?.includes("kk")
     ? input.spokenLangs.includes("ru")
       ? "Расшифруй запись дословно, на языке речи: русская речь — по-русски, казахские слова и фразы — казахской кириллицей (ә, і, ң, ғ, ү, ұ, қ, ө, һ), как сказаны, без перевода. "
       : "Расшифруй запись дословно, на языке речи: казахская речь — казахской кириллицей (ә, і, ң, ғ, ү, ұ, қ, ө, һ), русские слова — по-русски, без перевода. "

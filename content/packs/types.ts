@@ -1,8 +1,11 @@
 // Культурные пакеты банка вопросов (#230, docs/v2/LANGUAGES.md §2): костяк general + слои-патчи.
 import type { LifeBlock } from "@/lib/types";
 
-/** Языки, на которых пишутся тексты вопросов. */
-export type PackLang = "ru" | "ko" | "kk";
+/**
+ * Языки, на которых пишутся тексты вопросов. Л2d (#1309): en (тёплое «you») и uk (на «ви») — у всех вопросов костяка;
+ * обязателен только ru (resolveBank), остальные — по языку рассказа (тесты content/packs/index.test.ts).
+ */
+export type PackLang = "ru" | "ko" | "kk" | "en" | "uk";
 export type PackText = { ru: string } & Partial<Record<Exclude<PackLang, "ru">, string>>;
 
 /** Вопрос костяка или вопрос, который слой добавляет. */
@@ -62,4 +65,9 @@ export interface CulturePack {
    * Не путать с `draft`: слой с `draft` может быть виден, если вопросы рабочие.
    */
   hidden?: true;
+  /**
+   * Л2d (#1309): пакет на /start только при включённом флаге (ua — вместе с рассказом по-украински, флаг spoken_uk).
+   * Флаг выключен — как `hidden`. Не путать с `hidden`: тот прячет пакет всегда.
+   */
+  startFlag?: "spoken_uk";
 }

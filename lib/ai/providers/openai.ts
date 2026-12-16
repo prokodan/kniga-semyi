@@ -44,11 +44,18 @@ export const openaiProvider: AiProvider = {
       form.append("file", new Blob([Buffer.from(input.audioBase64, "base64")], { type: input.mimeType }), `audio.${ext}`);
       form.append("model", req.model);
       form.append("response_format", "json");
-      if (input.languageHint !== "mixed") form.append("language", input.languageHint);
+      // Л2d (флаги spoken_en / spoken_uk): рассказ целиком по-английски / по-украински — язык модели задаём (во входе hint mixed)
+      const own = input.spokenLangs?.length === 1 && (input.spokenLangs[0] === "en" || input.spokenLangs[0] === "uk") ? input.spokenLangs[0] : null;
+      if (own) form.append("language", own);
+      else if (input.languageHint !== "mixed") form.append("language", input.languageHint);
       // prompt у моделей расшифровки — словарь: имена и места семьи пишутся так (≈ 200 токенов максимум)
       const vocab = (input.hints ?? []).slice(0, 45).join(", ");
       // #300 (флаг spoken_kk): рассказ с казахским — свой словарь-подсказка; без spokenLangs — как раньше
-      const about = input.spokenLangs?.includes("kk")
+      const about = own === "uk"
+        ? "Рассказ по-украински, возможны русские слова и фразы — как сказаны."
+        : own === "en"
+          ? "The story is in English; Russian, Korean, Kazakh or Ukrainian words may occur — keep them in their own script."
+          : input.spokenLangs?.includes("kk")
         ? "Возможны казахские слова и фразы — казахскими буквами."
         : input.languageHint === "mixed" // #418 (флаг spoken_mixed): пакеты kz / ua
           ? "Возможны казахские и украинские слова и фразы — их буквами."
