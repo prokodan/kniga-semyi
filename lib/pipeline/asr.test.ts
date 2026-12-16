@@ -120,7 +120,8 @@ describe("смешанная речь (#418, флаг spoken_mixed)", () => {
   it("ua: базовые слова только как подсказка модели (asr), не в hints пакета (сверка и переспрос их не видят), вопросы #281 не тронуты", () => {
     for (const w of ["бабуся", "мамо", "тато", "вареники", "кутя", "рушник", "Святвечер", "щедровки"]) expect(UA_PACK.asr, w).toContain(w);
     expect(UA_PACK.hints).toBeUndefined();
-    expect(UA_PACK.ops.map((o) => o.op)).toEqual(["reword", "reword", "reword"]);
+    // Л2d (#1309): каркас заполнен — переформулировки и Голодомор (add); asr — по-прежнему только подсказка модели
+    expect(UA_PACK.ops.filter((o) => o.op === "add").map((o) => (o.op === "add" ? o.question.id : ""))).toEqual(["hardship-ua-01"]);
     expect(nameHints({}, ["general", "ua"])).not.toContain("мамо");
   });
 
@@ -185,6 +186,6 @@ describe("смешанная речь (#418, флаг spoken_mixed)", () => {
 
   it("eval: кейсы таблицы #418 — слово семьи сохранено во всех", () => {
     for (const c of ASR_CASES) expect(checkAsrCase(c), c.id).toEqual({ id: c.id, ok: true, missing: [] });
-    expect(asrCasesLine()).toMatch(/^🟢 .* 13 из 13$/);
+    expect(asrCasesLine()).toMatch(/^🟢 .* 19 из 19$/); // Л2d: + 4 кейса uk и 2 кейса en
   });
 });

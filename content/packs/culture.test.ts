@@ -73,15 +73,15 @@ describe("слои: несколько на семью (#233)", () => {
     const i = bank.findIndex((q) => q.id === "traditions-03");
     expect(bank[i]!.ru).toMatch(/Наурыз/);
     expect(bank[i + 1]).toMatchObject({ id: "traditions-03-ua", block: "traditions" });
-    expect(bank[i + 1]!.ru).toMatch(/украинск/);
+    expect(bank[i + 1]!.ru).toMatch(/Святвечір/);
     // ua без конфликта — обычный reword
-    expect(bank.find((q) => q.id === "traditions-01")!.ru).toMatch(/украинские блюда/);
+    expect(bank.find((q) => q.id === "traditions-01")!.ru).toMatch(/вареники/);
   });
 
   it("порядок слоёв решает: ua + kz — первым ua, Наурыз вопросом после", () => {
     const bank = resolveBank(["general", "ua", "kz"], "ru");
     const i = bank.findIndex((q) => q.id === "traditions-03");
-    expect(bank[i]!.ru).toMatch(/украинск/);
+    expect(bank[i]!.ru).toMatch(/Святвечір/);
     expect(bank[i + 1]).toMatchObject({ id: "traditions-03-kz" });
     expect(bank[i + 1]!.ru).toMatch(/Наурыз/);
   });

@@ -8,7 +8,7 @@
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError, type AiInput, type AiOutput } from "@/lib/ai/types";
 import { GENERAL_MIXED_ASR } from "@/content/packs/general/asr";
-import { normalizePacks } from "@/content/packs";
+import { normalizePacks, packQuestionText } from "@/content/packs";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type LifeBlock, type Question, type Session, type SessionMode, type Story, type StoryTouched } from "@/lib/types";
 import { bankForPacks, type QuestionBank } from "./bank";
 import {
@@ -463,7 +463,8 @@ export function createInterview(deps: InterviewDeps) {
     const questionIn = (ru: string): string | null => {
       bank ??= coreBank(packs);
       const q = bank.all().find((x) => x.ru.trim() === ru.trim());
-      const t = lang === "kk" ? q?.kk : lang === "ko" ? q?.ko : undefined;
+      // Л2d: en / uk живут только в пакетах (контракт Question не меняется) — по id вопроса
+      const t = lang === "kk" ? q?.kk : lang === "ko" ? q?.ko : q && (lang === "en" || lang === "uk") ? packQuestionText(packs, q.id, lang) : undefined;
       return t?.trim() || null;
     };
     const resolve = (name: string, value: string) => (name === "question" ? questionIn(value) : undefined);
@@ -474,8 +475,27 @@ export function createInterview(deps: InterviewDeps) {
     const message = (text: string) => localize(text, lang, { resolve, unknown: (t) => t });
     const question = (v: QuestionView): QuestionView => {
       const hit = matchRu(v.ru);
+      if (!hit && (lang === "en" || lang === "uk")) return bankIn(v, lang);
       if (!hit || (hit.def.kind !== "question" && hit.def.kind !== "reask")) return v;
       const out: QuestionView = { ...v, ru: followup(v.ru), kk: undefined };
+      delete out.formulated; // текст уже на языке рассказа — строка перевода (#553) под ним не нужна
+      return out;
+    };
+    /**
+     * Л2d (флаги spoken_en / spoken_uk): вопрос банка — текстом пакета на языке рассказа (en / uk). Бережная приписка
+     * к тексту банка — из каталога; формулировка модели (имя вплетено) — тоже вопрос банка на языке рассказа (смысл тот же,
+     * без русской вставки); уточнение к рассказу (detailLine: kk снят явно) — шаблон уточнения каталога. Нет текста — как было.
+     */
+    const bankIn = (v: QuestionView, l: "en" | "uk"): QuestionView => {
+      const own = packQuestionText(packs, v.id, l);
+      const detail = Object.prototype.hasOwnProperty.call(v, "kk") && v.kk === undefined;
+      if (detail) return { ...v, ru: followup(v.ru), kk: undefined };
+      if (!own) return v;
+      bank ??= coreBank(packs);
+      const base = bank.get(v.id)?.ru.trim() ?? "";
+      const rest = base && v.ru.trim().startsWith(base) ? v.ru.trim().slice(base.length).trim() : "";
+      const tail = rest ? localize(rest, l, { unknown: () => null }) : "";
+      const out: QuestionView = { ...v, ru: tail ? `${own} ${tail}` : own, kk: undefined };
       delete out.formulated; // текст уже на языке рассказа — строка перевода (#553) под ним не нужна
       return out;
     };

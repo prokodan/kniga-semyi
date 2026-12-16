@@ -77,11 +77,11 @@ test("Л1c: общая ссылка — карточка, листы, контр
   await expect(book).toHaveAttribute("data-open", "false");
   await expect(page.getByTestId("start-row-book-value")).toHaveText("русский и казахский");
 
-  // ── традиции: general / koryo / kz (ua — каркас, скрыт)
+  // ── традиции: general / koryo / kz / ua (Л2d: ua — с флагом spoken_uk, в e2e включён)
   await page.getByTestId("start-kz-hint").click();
   const packs = page.getByTestId("sheet-packs");
   await expect(packs).toHaveAttribute("data-open", "true");
-  await expect(packs.getByRole("radio")).toHaveCount(3);
+  await expect(packs.getByRole("radio")).toHaveCount(4);
   await packs.getByRole("radio", { name: "Казахская" }).check();
   await shot(page, "390-sheet-packs");
   await page.getByTestId("sheet-packs-done").click();

@@ -7,6 +7,7 @@ import { familyForAction } from "@/lib/authz/server";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { langsDbRepo } from "@/lib/db/api";
 import { flagFor } from "@/lib/source-flag";
+import { spokenOnFrom } from "@/lib/interview/start-choices";
 import { spokenLangsOf } from "./question-lang";
 
 export type SetQuestionLangResult = { ok: true } | { ok: false; reason: "forbidden" | "off" | "bad_choice" | "failed" };
@@ -16,7 +17,7 @@ export async function setQuestionLangAction(token: string, storytellerId: string
   if (!view) return { ok: false, reason: "forbidden" };
   const ctx = { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source };
   if (!flagFor("lang_live", ctx)) return { ok: false, reason: "off" };
-  const langs = spokenLangsOf(String(spokenId), flagFor("spoken_kk", ctx));
+  const langs = spokenLangsOf(String(spokenId), spokenOnFrom((f) => flagFor(f, ctx))); // Л2d: + spoken_en / spoken_uk
   if (!langs) return { ok: false, reason: "bad_choice" };
   if (!view.storytellers.some((s) => s.id === storytellerId)) return { ok: false, reason: "forbidden" };
   try {

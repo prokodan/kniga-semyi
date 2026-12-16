@@ -11,7 +11,8 @@ import { toFamilyRegion } from "@/lib/regions/redirect";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
-import { GiftForm } from "./GiftForm";
+import { GiftForm, type GiftBook } from "./GiftForm";
+import { memberLinkToken } from "@/lib/db/access";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Активировать подарок · Книга семьи", robots: { index: false, follow: false } };
@@ -29,13 +30,20 @@ export default async function GiftPage({ params, searchParams }: { params: Promi
   if (!gate.ok) return <OwnerPaysPage token={token} name={view.family.name} masked={gate.masked} next={`/checkout/${token}/gift`} />;
   const sp = await searchParams;
   const initial = promoFromInput(sp.promo) ?? (await promoFromCookie());
-  const signedIn = Boolean(await currentAccount().catch(() => null));
+  const me = await currentAccount().catch(() => null);
+  const signedIn = Boolean(me);
+  // #1293 (Л2d, решение Данила 16.12): у аккаунта несколько книг — выбор книги для подарка; одна — как раньше («для этой книги»)
+  const books = me ? await giftBooks(me, { id: view.family.id, name: view.family.name, token }).catch(() => []) : [];
   const v3 = await designV3For(view.family);
   const here = `/checkout/${token}/gift${initial ? `?promo=${encodeURIComponent(initial)}` : ""}`;
 
   const body = (
     <>
-      <p className="text-ink-soft">Введите код подарка — книга откроется без оплаты. Подарок будет для этой книги: «{view.family.name}».</p>
+      <p className="text-ink-soft">
+        {books.length > 1
+          ? "Введите код подарка — книга откроется без оплаты. Ниже выберите, для какой книги подарок."
+          : `Введите код подарка — книга откроется без оплаты. Подарок будет для этой книги: «${view.family.name}».`}
+      </p>
       {!signedIn && (
         <p className={v3 ? SHOP_V3.note : "rounded-card border border-gold/50 bg-paper-deep p-4 text-ink-soft"}>
           Подарки активируются после входа по почте.{" "}
@@ -44,7 +52,7 @@ export default async function GiftPage({ params, searchParams }: { params: Promi
           </Link>
         </p>
       )}
-      <GiftForm token={token} v3={v3} {...(initial ? { initial } : {})} />
+      <GiftForm token={token} v3={v3} {...(initial ? { initial } : {})} {...(books.length > 1 ? { books } : {})} />
       <Link href={`/checkout/${token}`} className={v3 ? SHOP_V3.back : "text-center text-ink-soft underline underline-offset-4"}>
         ← К выбору книги
       </Link>
@@ -65,4 +73,23 @@ export default async function GiftPage({ params, searchParams }: { params: Promi
       {body}
     </main>
   );
+}
+
+/**
+ * #1293: книги аккаунта, для которых он может активировать подарок (владелец — право «pay»; ручка /api/checkout/gift всё равно
+ * проверяет requireFamily(token, "pay")). Книга этой ссылки — первой (выбрана сразу); у остальных — личная ссылка участника.
+ * Книга без ссылки участника в список не попадает. Сбой — пусто (экран как раньше: подарок для этой книги).
+ */
+async function giftBooks(
+  me: NonNullable<Awaited<ReturnType<typeof currentAccount>>>,
+  here: { id: string; name: string; token: string },
+): Promise<GiftBook[]> {
+  const mine = (await me.service.myFamilies(me.accountId)).filter((b) => b.role === "owner" && b.family_id !== here.id);
+  const others = await Promise.all(
+    mine.map(async (b) => {
+      const t = await memberLinkToken(b.family_id, me.accountId).catch(() => null);
+      return t ? { token: t, name: b.name } : null;
+    }),
+  );
+  return [{ token: here.token, name: here.name }, ...others.filter((b): b is GiftBook => b !== null)];
 }
