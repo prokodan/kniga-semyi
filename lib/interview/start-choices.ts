@@ -2,7 +2,7 @@
 // «На каких языках книга?» и разбор ответа формы. Чистые функции без server-only: их зовут и страница /start
 // (варианты пропсом в форму), и POST /api/families (проверка), и тесты.
 import { CULTURE_PACKS, normalizePacks } from "@/content/packs";
-import { culturePackOf, listedLanguages } from "@/lib/i18n/languages";
+import { canBook, canTell, culturePackOf, listedLanguages } from "@/lib/i18n/languages";
 import { BOOK_LANG_CHOICES } from "@/lib/pipeline/langs";
 import type { BookLang, SpokenLang } from "@/lib/types";
 
@@ -151,4 +151,110 @@ export function startSummary(spoken: string, book: string): string {
 /** I1 (флаг i18n_v1): части строки-итога по-русски — экран переводит их сам и собирает строку на языке интерфейса. */
 export function startSummaryParts(spoken: string, book: string): { spoken: string; book: string } {
   return { spoken: SPOKEN_SHORT[spoken] ?? spoken, book: BOOK_SHORT[book] ?? book };
+}
+
+// ── Л1c (флаг start_v3, вместе с design_v3): карточка «Как будет устроена книга» ──────────────────────────────────────
+// Три строки — язык рассказа, языки книги, традиции — каждая меняется в листе снизу. Язык называется всегда отдельно от
+// традиций («Просто общие вопросы» → «Традиции: без особых»). Поля формы те же (packs / spoken / book) — контракт
+// POST /api/families не меняется. Варианты — только то, что разрешает реестр языков (canTell / canBook) и флаги.
+
+/** Точка входа на /start: пакет из ссылки (АКНЦ / центр / киоск — koryo), язык сайта, страна (заголовок хостинга или центр). */
+export interface StartEntry {
+  packs: readonly string[];
+  locale: string;
+  country: string | null | undefined;
+}
+
+export interface StartPicks {
+  /** выбранные слои (без general; пусто — «без особых») */
+  packs: string[];
+  spoken: string;
+  book: string;
+  /** общая ссылка из Казахстана на русском — ненавязчивая строка «Казахская семья? Добавьте традиции» */
+  suggestKz: boolean;
+}
+
+const spokenAllowed = (c: { id: string; langs: readonly string[] }, spokenKkOn: boolean) =>
+  (spokenKkOn || c.id !== SPOKEN_KK_ONLY) && c.langs.every((l) => canTell(l));
+
+/** Язык рассказа в листе: все варианты, которые разрешают реестр (canTell) и флаг spoken_kk, — без привязки к традициям. */
+export function spokenChoicesV3(spokenKkOn: boolean): Choice[] {
+  return SPOKEN_CHOICES.filter((c) => spokenAllowed(c, spokenKkOn)).map((c) => ({ id: c.id, label: c.label }));
+}
+
+/** Языки книги в листе: 1–2 базовых языка, только разрешённые реестром (canBook) и флагом lang_kk. */
+export function bookChoicesV3(kkOn: boolean): Choice[] {
+  return bookChoices(kkOn).filter((c) => c.id.split(",").every((l) => canBook(l)));
+}
+
+/** Традиции в листе: «без особых» (general) и слои реестра пакетов без каркасов (hidden — ua, пока не готов). */
+export function traditionChoices(): Choice[] {
+  return [
+    {
+      id: "general",
+      label: "Без особых",
+      hint: "общие вопросы для любой семьи",
+    },
+    ...packChoices(),
+  ];
+}
+
+/** Первое разрешённое из списка (иначе — первое из вариантов). */
+function firstAllowed(ids: readonly string[], options: readonly Choice[]): string {
+  return ids.find((id) => options.some((o) => o.id === id)) ?? options[0]?.id ?? "ru";
+}
+
+/**
+ * Умолчания карточки по точке входа (решение Данила, Л1c):
+ *   • АКНЦ / центр / киоск (?pack=koryo) — корё-сарам, рассказ по-русски (с корё мар — как сегодня), книга RU + KR;
+ *   • общая ссылка из Казахстана на казахском — рассказ по-казахски, книга RU + KZ, традиции казахские;
+ *   • общая ссылка из Казахстана на русском — рассказ по-русски, книга RU, традиции «без особых» + строка-подсказка;
+ *   • иначе — рассказ по-русски, книга RU, без особых.
+ * Всегда только то, что разрешают реестр и флаги; запрещённое — ближайшее разрешённое (рассказ kk → ru + kk → ru).
+ */
+export function startDefaultsFor(entry: StartEntry, opts: { kkOn: boolean; spokenKkOn: boolean }): StartPicks {
+  const spokenOpts = spokenChoicesV3(opts.spokenKkOn);
+  const bookOpts = bookChoicesV3(opts.kkOn);
+  const packs = entry.packs.filter((p) => p !== "general" && isStartPack(p));
+  const kz = (entry.country ?? "").toUpperCase() === "KZ";
+  if (packs.includes("koryo")) {
+    return {
+      packs,
+      spoken: firstAllowed(["ru,koryo", "ru"], spokenOpts),
+      book: firstAllowed(["ru,ko", "ru"], bookOpts),
+      suggestKz: false,
+    };
+  }
+  if (packs.includes("kz") || (kz && entry.locale === "kk")) {
+    return {
+      packs: packs.includes("kz") ? packs : ["kz", ...packs],
+      spoken: firstAllowed(entry.locale === "kk" ? ["kk", "ru,kk", "ru"] : ["ru", "ru,kk"], spokenOpts),
+      book: firstAllowed(["ru,kk", "ru"], bookOpts),
+      suggestKz: false,
+    };
+  }
+  return {
+    packs,
+    spoken: firstAllowed(["ru"], spokenOpts),
+    book: firstAllowed(["ru"], bookOpts),
+    suggestKz: kz && packs.length === 0,
+  };
+}
+
+/** Мини-превью заголовка «Корни» на языках книги (лист «Книга для внуков»). */
+export const ROOTS_TITLE: Readonly<Record<string, string>> = {
+  ru: "Корни",
+  ko: "뿌리",
+  kk: "Тамырлар",
+};
+
+/** Язык, на котором звучат вопросы: «По-казахски» — по-казахски (где готов клип), остальное — по-русски (#234, Д9). */
+export function questionVoiceLang(spoken: string): "ru" | "kk" {
+  return spoken === "kk" ? "kk" : "ru";
+}
+
+/** Короткое имя традиций для строки карточки: general / пусто — «без особых», иначе названия слоёв через «, ». */
+export function traditionsShort(packs: readonly string[]): string {
+  const layers = packs.filter((p) => p !== "general" && Object.prototype.hasOwnProperty.call(CULTURE_PACKS, p));
+  return layers.length ? layers.map((p) => CULTURE_PACKS[p]!.title).join(", ") : "без особых";
 }

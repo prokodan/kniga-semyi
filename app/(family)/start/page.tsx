@@ -11,7 +11,9 @@ import { inviteTicket, isTeamInvite, type InviteFormFlag } from "@/lib/flags/inv
 import { geoCountry } from "@/lib/hosting";
 import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
 import { paymentsV2 } from "@/lib/payments/server";
-import { startDefaultPacks } from "@/lib/interview/start-choices";
+import { startDefaultPacks, startDefaultsFor } from "@/lib/interview/start-choices";
+import { LANG_EXTRA_KZT } from "@/lib/payments";
+import { formatKzt } from "@/lib/payments/plans";
 import { orgByRef } from "@/lib/community/orgs";
 import { OrgInviteNote } from "@/components/community/OrgNote";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
@@ -23,6 +25,7 @@ import { startBackPath } from "./draft";
 import { StartFormV2 } from "./StartFormV2";
 import { CountryStep } from "./CountryStep";
 import { designV3 } from "@/lib/flags/preview";
+import { startVoiceSamples } from "./voice-samples";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
@@ -45,10 +48,13 @@ export async function generateMetadata(): Promise<Metadata> {
 // Шапка «우리 이야기» — только при входе от АКНЦ (?pack=koryo), на общей ссылке — нет (это текст, без флага).
 // А2ж (#1071, ADR 0001 §3.2; regions_v1 + хосты регионов): первый шаг — «Где живёт рассказчик?» (CountryStep) до имени,
 // почты и аккаунта; страна другого региона с хостом — 307 на /start хоста региона (?country=…&hop=1), форма — уже там.
+// Л1c (флаг start_v3, только вместе с design_v3): блок «Языки и традиции» — карточка «Как будет устроена книга» (BookSetupCard)
+// с умолчаниями по точке входа (startDefaultsFor: ссылка АКНЦ / центра — корё-сарам; общая — язык сайта и страна по
+// заголовку хостинга) и ▶ образцом голоса из библиотеки; поля формы и POST /api/families те же.
 // Д2d (флаг design_v3): вид v3 — каркас EntryShellV3 (тёмный первый блок + светлые формы); шаги, поля, кнопки и их порядок те же.
 export default async function StartPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const q = await searchParams;
-  const { t } = await getT();
+  const { locale, t } = await getT();
   const one = (k: string) => {
     const v = q[k];
     return (Array.isArray(v) ? v[0] : v)?.trim().slice(0, 120) || undefined;
@@ -117,10 +123,34 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const signedIn = account ? Boolean(await currentAccount()) : false;
   // S1г: «Войти через Google» — только при заданных GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET
   const google = account && !signedIn && googleOn();
+  const v3 = await designV3();
+  const v3Start =
+    v3 && flag("start_v3")
+      ? {
+          defaults: startDefaultsFor(
+            { packs: initialPacks, locale, country: org?.country ?? region?.initial ?? geoCountry(await headers()) },
+            { kkOn: choices.kkOn, spokenKkOn: choices.spokenKkOn },
+          ),
+          voice: await startVoiceSamples(),
+          addLangPrice: formatKzt(LANG_EXTRA_KZT),
+        }
+      : undefined;
   const form = (
-    <StartFormV2 prefill={prefill} choices={choices} region={region} invite={invited && secret ? inviteTicket(secret) : undefined} from={from} account={account} signedIn={signedIn} google={google} payer={payer} org={org?.ref} />
+    <StartFormV2
+      prefill={prefill}
+      choices={choices}
+      region={region}
+      invite={invited && secret ? inviteTicket(secret) : undefined}
+      from={from}
+      account={account}
+      signedIn={signedIn}
+      google={google}
+      payer={payer}
+      org={org?.ref}
+      v3Start={v3Start}
+    />
   );
-  if (await designV3()) {
+  if (v3) {
     return (
       <EntryShellV3
         eyebrow={ko ? `${t("brand")} · 우리 이야기` : t("brand")}
