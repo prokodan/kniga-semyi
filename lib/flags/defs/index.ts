@@ -1,0 +1,71 @@
+// АВТОГЕНЕРАЦИЯ — не править руками: `npm run flags:gen` (scripts/flags-gen.mjs). Новый флаг = новый файл lib/flags/defs/<имя>.ts.
+import type { FlagInfo } from "../info";
+import accounts_v1 from "./accounts_v1";
+import assembler_q1 from "./assembler_q1";
+import bot_v2 from "./bot_v2";
+import design_v3 from "./design_v3";
+import family_recipe from "./family_recipe";
+import family_recipe_v2 from "./family_recipe_v2";
+import family_region from "./family_region";
+import files_enc from "./files_enc";
+import i18n_v1 from "./i18n_v1";
+import interview_lang_full from "./interview_lang_full";
+import jobs_heavy from "./jobs_heavy";
+import jobs_v2 from "./jobs_v2";
+import kiosk_archive_v2 from "./kiosk_archive_v2";
+import kiosk_show_v2 from "./kiosk_show_v2";
+import landing_v3 from "./landing_v3";
+import lang_change from "./lang_change";
+import lang_kk from "./lang_kk";
+import lang_live from "./lang_live";
+import mail_lifecycle from "./mail_lifecycle";
+import payments_v2 from "./payments_v2";
+import poll_backoff from "./poll_backoff";
+import promo_v1 from "./promo_v1";
+import quality_loop from "./quality_loop";
+import regions_v1 from "./regions_v1";
+import repo_sql from "./repo_sql";
+import review_v2 from "./review_v2";
+import spoken_kk from "./spoken_kk";
+import spoken_mixed from "./spoken_mixed";
+import staff_v1 from "./staff_v1";
+import start_v3 from "./start_v3";
+import tales_v2 from "./tales_v2";
+import test_banner from "./test_banner";
+import third_lang from "./third_lang";
+
+export const DEFS = {
+  accounts_v1,
+  assembler_q1,
+  bot_v2,
+  design_v3,
+  family_recipe,
+  family_recipe_v2,
+  family_region,
+  files_enc,
+  i18n_v1,
+  interview_lang_full,
+  jobs_heavy,
+  jobs_v2,
+  kiosk_archive_v2,
+  kiosk_show_v2,
+  landing_v3,
+  lang_change,
+  lang_kk,
+  lang_live,
+  mail_lifecycle,
+  payments_v2,
+  poll_backoff,
+  promo_v1,
+  quality_loop,
+  regions_v1,
+  repo_sql,
+  review_v2,
+  spoken_kk,
+  spoken_mixed,
+  staff_v1,
+  start_v3,
+  tales_v2,
+  test_banner,
+  third_lang,
+} as const satisfies Record<string, FlagInfo>;
