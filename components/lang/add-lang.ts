@@ -56,7 +56,7 @@ export function addLangView(o: { bookLangs: readonly BookLang[]; spokenLangs: re
 }
 
 /** Поиск в листе: по названию на языке, по-русски и по коду; регистр и ё не важны. */
-export function matchLang(x: Pick<AddLangOption, "code" | "native" | "ru">, q: string): boolean {
+export function matchLang(x: { code: string; native: string; ru: string }, q: string): boolean {
   const n = (s: string) => s.toLowerCase().replace(/ё/g, "е").trim();
   const t = n(q);
   return !t || [x.native, x.ru, x.code].some((s) => n(s).includes(t));
