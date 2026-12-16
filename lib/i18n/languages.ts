@@ -9,7 +9,7 @@
 //   status — насколько слой готов для людей: off — нет (или только каркас), beta — есть в коде, но за флагом или без
 //            вычитки носителем, on — у всех и проверено. Это то, что покажет будущая таблица «есть / скоро / готовим».
 //   listed — язык уже стоит в списке кода этого слоя (enum, переключатель): из `listed` выводятся старые типы и списки.
-//            Бывает listed + off: kk и ko в переключателе интерфейса — каркас словаря, на деле всё по-русски (при design_v3 скрыты).
+//            Бывает listed + off: язык в списке кода, но слой ещё не готов (при design_v3 переключатель такие языки не предлагает).
 import type { FlagName } from "@/lib/flags/registry";
 
 /** Шесть слоёв языка (docs/LANGUAGES.md §1). */
@@ -48,7 +48,7 @@ export interface LanguageDef {
 }
 
 /**
- * Реестр. Порядок ключей = порядок языков везде, где порядок виден (переключатель интерфейса: ru · en · kk · ko).
+ * Реестр. Порядок ключей = порядок языков везде, где порядок виден (переключатель интерфейса: ru · en · kk · ko · uk).
  * Статусы — честно по коду на 13.12; меняются вместе с кодом слоя (PR «включить …»), матрица docs/LANGUAGES.md — тоже (тест).
  */
 export const LANGUAGES = {
@@ -100,12 +100,12 @@ export const LANGUAGES = {
     script: "Cyrl",
     layers: {
       ui: {
-        status: "off",
+        status: "beta",
         listed: true,
         flag: "i18n_v1",
-        files: ["lib/i18n/dict/kk.ts"],
-        issues: [1176, 1200],
-        note: "каркас: в переключателе есть, в словаре одна строка — остальное по-русски",
+        files: ["lib/i18n/dict/kk.ts", "lib/i18n/dict/kk"],
+        issues: [1176, 1200, 1270],
+        note: "Л1b: полный словарь (на «Сіз»), не вычитан носителем; новые ключи после 16.12 — по-русски до догонки (npm run i18n:coverage)",
       },
       spoken: {
         status: "beta",
@@ -155,12 +155,12 @@ export const LANGUAGES = {
     script: "Kore",
     layers: {
       ui: {
-        status: "off",
+        status: "beta",
         listed: true,
         flag: "i18n_v1",
-        files: ["lib/i18n/dict/ko.ts"],
-        issues: [1176, 1201],
-        note: "каркас: в переключателе есть, в словаре одна строка — остальное по-русски",
+        files: ["lib/i18n/dict/ko.ts", "lib/i18n/dict/ko"],
+        issues: [1176, 1201, 1270],
+        note: "Л1b: полный словарь (해요체), не вычитан носителем; новые ключи после 16.12 — по-русски до догонки (npm run i18n:coverage)",
       },
       spoken: { status: "off", files: [], issues: [1201], note: "рассказ по-корейски не предлагается; корё мар — отдельный язык koryo" },
       questions: {
@@ -205,7 +205,14 @@ export const LANGUAGES = {
     ru: "украинский",
     script: "Cyrl",
     layers: {
-      ui: { status: "off", files: [], issues: [1203] },
+      ui: {
+        status: "beta",
+        listed: true,
+        flag: "i18n_v1",
+        files: ["lib/i18n/dict/uk.ts", "lib/i18n/dict/uk"],
+        issues: [1203, 1270],
+        note: "Л1b: полный словарь (на «ви»), не вычитан носителем; новые ключи после 16.12 — по-русски до догонки (npm run i18n:coverage)",
+      },
       spoken: {
         status: "off",
         files: [],
@@ -286,7 +293,7 @@ export function canBook(code: string, min: Exclude<LayerStatus, "off"> = "beta")
   return atLeast(code, "book", min);
 }
 
-/** Языки интерфейса (= LOCALES; kk и ko пока каркас со статусом off — при design_v3 переключатель их не предлагает). */
+/** Языки интерфейса (= LOCALES: ru · en · kk · ko · uk; Л1b — у всех полный словарь, ui ≥ beta, за флагом i18n_v1). */
 export function uiLocales(): readonly [ListedLang<"ui">, ...ListedLang<"ui">[]] {
   return listedLanguages("ui");
 }

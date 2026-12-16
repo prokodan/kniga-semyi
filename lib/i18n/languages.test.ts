@@ -23,7 +23,7 @@ import {
   listedLanguages,
   uiLocales,
 } from "./languages";
-import { LOCALE_NAMES, LOCALES, type Locale } from "./locales";
+import { LOCALE_NAMES, LOCALES, READY_LOCALES, type Locale } from "./locales";
 
 const ROOT = path.resolve(__dirname, "../..");
 
@@ -49,12 +49,13 @@ describe("реестр = старые enum (значения до Д1c)", () => 
     for (const l of ["en", "uk", "koryo"]) expect(t.shape.to.safeParse(l).success).toBe(false);
   });
 
-  it("LOCALES и LOCALE_NAMES — ru · en · kk · ko в том же порядке и с теми же подписями (переключатель)", () => {
-    expectTypeOf<Locale>().toEqualTypeOf<"ru" | "en" | "kk" | "ko">();
-    expect([...LOCALES]).toEqual(["ru", "en", "kk", "ko"]);
+  it("LOCALES и LOCALE_NAMES — ru · en · kk · ko · uk в том же порядке и с теми же подписями (переключатель)", () => {
+    expectTypeOf<Locale>().toEqualTypeOf<"ru" | "en" | "kk" | "ko" | "uk">();
+    expect([...LOCALES]).toEqual(["ru", "en", "kk", "ko", "uk"]);
+    expect([...READY_LOCALES]).toEqual(["ru", "en", "kk", "ko", "uk"]);
     expect(uiLocales()).toEqual(LOCALES);
-    expect(LOCALE_NAMES).toEqual({ ru: "Русский", en: "English", kk: "Қазақша", ko: "한국어" });
-    expect(Object.keys(LOCALE_NAMES)).toEqual(["ru", "en", "kk", "ko"]);
+    expect(LOCALE_NAMES).toEqual({ ru: "Русский", en: "English", kk: "Қазақша", ko: "한국어", uk: "Українська" });
+    expect(Object.keys(LOCALE_NAMES)).toEqual(["ru", "en", "kk", "ko", "uk"]);
   });
 
   it("/start: пакет второго языка книги — { ko: koryo, kk: kz }", () => {
@@ -77,7 +78,7 @@ describe("реестр = старые enum (значения до Д1c)", () => 
   it("флаги в реестре — те же, что держат код (/start: kk в книге — lang_kk, рассказ по-казахски — spoken_kk)", () => {
     expect(LANGUAGES.kk.layers.book.flag).toBe("lang_kk");
     expect(LANGUAGES.kk.layers.spoken.flag).toBe("spoken_kk");
-    for (const l of ["en", "kk", "ko"] as const) expect(LANGUAGES[l].layers.ui.flag).toBe("i18n_v1");
+    for (const l of ["en", "kk", "ko", "uk"] as const) expect(LANGUAGES[l].layers.ui.flag).toBe("i18n_v1");
   });
 });
 
@@ -125,15 +126,15 @@ describe("функции реестра", () => {
   });
 
   it("languagesFor: без статуса — всё, что не off; по статусу — для таблицы «есть / скоро / готовим»", () => {
-    expect(languagesFor("ui")).toEqual(["ru", "en"]);
+    expect(languagesFor("ui")).toEqual(["ru", "en", "kk", "ko", "uk"]);
     expect(languagesFor("ui", "on")).toEqual(["ru"]);
-    expect(languagesFor("ui", "beta")).toEqual(["en"]);
+    expect(languagesFor("ui", "beta")).toEqual(["en", "kk", "ko", "uk"]);
     expect(languagesFor("book", ["on"])).toEqual(["ru", "ko"]);
     expect(languagesFor("book", "off")).toEqual(["en", "koryo", "uk"]);
   });
 
-  it("uk — off во всех слоях", () => {
-    for (const l of LAYERS) expect(layerStatus("uk", l)).toBe("off");
+  it("uk — интерфейс beta (Л1b), остальные слои off", () => {
+    for (const l of LAYERS) expect(layerStatus("uk", l)).toBe(l === "ui" ? "beta" : "off");
   });
 });
 
