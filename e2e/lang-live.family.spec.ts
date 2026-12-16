@@ -41,6 +41,7 @@ test("шапка: «Язык сайта» листом — язык меняет
   // Esc закрывает лист; на кнопке — новый язык
   await page.keyboard.press("Escape");
   await expect(open).toHaveCount(0);
+  await openSiteMenu(page); // Esc закрывает и меню шапки на телефоне
   await expect(page.getByTestId("locale-switcher").filter({ visible: true })).toHaveText(/Site language: English/);
 
   // и обратно по-русски; «Готово» закрывает лист
