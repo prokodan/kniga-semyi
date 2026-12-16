@@ -119,7 +119,7 @@ export const LANGUAGES = {
         status: "beta",
         files: ["content/packs/general/questions.ts", "content/packs/kz/pack.ts", "lib/interview/question-line.ts"],
         issues: [234, 281, 1200],
-        note: "тексты kk есть (строка под вопросом при рассказе по-казахски), не вычитаны; вопросы звучат по-русски",
+        note: "тексты kk вычитаны носителем 15.12 (кроме roots-05 — повторно); вопросы пока звучат по-русски",
       },
       book: {
         status: "beta",
