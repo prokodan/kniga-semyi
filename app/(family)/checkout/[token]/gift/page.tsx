@@ -1,0 +1,68 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { payGate } from "@/lib/authz/server";
+import { getFamilyByToken } from "@/lib/db/access";
+import { promoFromCookie, promoFromInput, promoOn } from "@/lib/payments/promo/server";
+import { currentAccount } from "@/lib/auth/server";
+import { LinkNotFound } from "../../../_ui/LinkNotFound";
+import { OwnerPaysPage } from "../../../_ui/OwnerPays";
+import { toFamilyRegion } from "@/lib/regions/redirect";
+import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { SHOP_V3 } from "@/components/ui/v3/shop";
+import { designV3For } from "@/lib/flags/preview";
+import { GiftForm } from "./GiftForm";
+
+export const dynamic = "force-dynamic";
+export const metadata: Metadata = { title: "Активировать подарок · Книга семьи", robots: { index: false, follow: false } };
+
+// /checkout/<token>/gift — Л1f (флаг promo_v1): «Активировать подарок». Код подарка → что дарят → «Активировать» → заказ на
+// 0 ₸ без оплаты (orders + права + чек). Подарок активирует владелец книги, вошедший по почте (100 % — только аккаунту с
+// подтверждённой почтой); без входа — ссылка «Войти» с возвратом сюда.
+export default async function GiftPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ promo?: string | string[] }> }) {
+  const { token } = await params;
+  await toFamilyRegion(token, `/checkout/${token}/gift`);
+  const view = await getFamilyByToken(token);
+  if (!view) return <LinkNotFound token={token} />;
+  if (!promoOn({ familyId: view.family.id, labs: view.family.labs })) notFound();
+  const gate = await payGate(token, view.family.id);
+  if (!gate.ok) return <OwnerPaysPage token={token} name={view.family.name} masked={gate.masked} next={`/checkout/${token}/gift`} />;
+  const sp = await searchParams;
+  const initial = promoFromInput(sp.promo) ?? (await promoFromCookie());
+  const signedIn = Boolean(await currentAccount().catch(() => null));
+  const v3 = await designV3For(view.family);
+  const here = `/checkout/${token}/gift${initial ? `?promo=${encodeURIComponent(initial)}` : ""}`;
+
+  const body = (
+    <>
+      <p className="text-ink-soft">Введите код подарка — книга откроется без оплаты. Подарок будет для этой книги: «{view.family.name}».</p>
+      {!signedIn && (
+        <p className={v3 ? SHOP_V3.note : "rounded-card border border-gold/50 bg-paper-deep p-4 text-ink-soft"}>
+          Подарки активируются после входа по почте.{" "}
+          <Link href={`/login?next=${encodeURIComponent(here)}`} className="text-ink underline underline-offset-4">
+            Войти →
+          </Link>
+        </p>
+      )}
+      <GiftForm token={token} v3={v3} {...(initial ? { initial } : {})} />
+      <Link href={`/checkout/${token}`} className={v3 ? SHOP_V3.back : "text-center text-ink-soft underline underline-offset-4"}>
+        ← К выбору книги
+      </Link>
+    </>
+  );
+
+  if (v3) {
+    return (
+      <FamilyScreen eyebrow="Книга семьи · подарок" title="Активировать подарок">
+        {body}
+      </FamilyScreen>
+    );
+  }
+  return (
+    <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
+      <p className="text-sm tracking-widest text-muted uppercase">Книга семьи · подарок</p>
+      <h1 className="font-serif text-3xl leading-tight">Активировать подарок</h1>
+      {body}
+    </main>
+  );
+}

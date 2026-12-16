@@ -609,6 +609,64 @@ export interface ProductEvents {
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface PromoAttempts {
+  id: GeneratedAlways<number>;
+  key_hash: string;
+  ok: boolean;
+  at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PromoCampaigns {
+  id: Generated<string>;
+  slug: string | null;
+  kind: string;
+  title: string;
+  discount_kind: string;
+  discount_value: Generated<number>;
+  skus: Generated<string[]>;
+  gift_sku: string | null;
+  starts_at: ColumnType<string, string | Date | undefined, string | Date>;
+  ends_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  max_uses: number | null;
+  budget_kzt: number | null;
+  budget_used_kzt: Generated<number>;
+  first_purchase_only: Generated<boolean>;
+  allow_free_print: Generated<boolean>;
+  active: Generated<boolean>;
+  created_by: Generated<string>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PromoCodes {
+  id: Generated<string>;
+  campaign_id: string;
+  code_hash: string;
+  code_text: string | null;
+  email_hash: string | null;
+  holder_hash: string | null;
+  max_uses: number | null;
+  uses: Generated<number>;
+  active: Generated<boolean>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface PromoRedemptions {
+  id: Generated<string>;
+  code_id: string;
+  campaign_id: string;
+  family_id: string;
+  account_id: string | null;
+  order_id: string | null;
+  status: Generated<string>;
+  discount_kzt: Generated<number>;
+  device_hash: string | null;
+  ip_hash: string | null;
+  reserved_at: ColumnType<string, string | Date | undefined, string | Date>;
+  expires_at: Timestamp;
+  consumed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  released_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
 export interface QualityDigestItems {
   item_id: string;
   feedback_at: Timestamp;
@@ -1013,6 +1071,10 @@ export interface DB {
   pin_attempts: PinAttempts;
   prices: Prices;
   product_events: ProductEvents;
+  promo_attempts: PromoAttempts;
+  promo_campaigns: PromoCampaigns;
+  promo_codes: PromoCodes;
+  promo_redemptions: PromoRedemptions;
   quality_digest_items: QualityDigestItems;
   quality_digests: QualityDigests;
   quality_findings: QualityFindings;

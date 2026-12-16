@@ -17,6 +17,7 @@ import { orgCodeForFamily } from "@/lib/community/server";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
+import { promoFromCookie, promoFromInput, promoOn } from "@/lib/payments/promo/server";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга семьи · выбор книги", robots: { index: false, follow: false } };
@@ -27,7 +28,7 @@ export default async function CheckoutPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ from?: string | string[]; plan?: string | string[] }>;
+  searchParams: Promise<{ from?: string | string[]; plan?: string | string[]; promo?: string | string[] }>;
 }) {
   const { token } = await params;
   await toFamilyRegion(token, `/checkout/${token}`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
@@ -53,6 +54,9 @@ export default async function CheckoutPage({
   const paid = offer
     ? offer.paid && { title: offer.paid.title, amountKzt: offer.paid.amountKzt }
     : legacyPaid && { title: planOfOrder(legacyPaid)?.fullTitle ?? "книга", amountKzt: legacyPaid.amount_kzt };
+
+  // Л1f (флаг promo_v1): «Есть промокод?»; код из ?promo= или ссылки /checkout/promo/<код> подставлен (проверяет сервер)
+  const promo = offer && promoOn({ familyId: view.family.id, labs: view.family.labs }) ? { initial: promoFromInput(sp.promo) ?? (await promoFromCookie()) ?? undefined, giftHref: `/checkout/${token}/gift` } : null;
 
   // Д3c (флаг design_v3): тот же поток, те же блоки — в виде /pricing v3
   const v3 = await designV3For(view.family);
@@ -102,6 +106,7 @@ export default async function CheckoutPage({
           v2={{ priceBook: offer.priceBook, paidBooks: offer.paidBooks, owned: offer.owned, ownedBooks: offer.ownedBooks, gift: offer.gift }}
           {...(initialPlan ? { initialPlan } : {})}
           {...(orgCode ? { initialCommunity: orgCode } : {})}
+          {...(promo ? { promo: promo.initial ? promo : { giftHref: promo.giftHref } } : {})}
           {...(recordHref ? { recordHref, voice: true } : {})}
         />
       ) : (

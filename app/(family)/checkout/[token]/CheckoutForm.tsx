@@ -66,6 +66,7 @@ export function CheckoutForm({
   v2,
   initialPlan,
   initialCommunity,
+  promo,
   v3 = false,
 }: {
   /** Д3c: флаг design_v3 — вид v3; поля, кнопки и поток оплаты те же */
@@ -87,6 +88,11 @@ export function CheckoutForm({
    * (сервер всё равно пересчитывает сам); подарок — строкой без галочки; поле «Код общины».
    */
   v2?: { priceBook: PriceBook; paidBooks: number; owned?: string[]; ownedBooks?: OwnedBook[]; gift?: { title: string; note: string } };
+  /**
+   * Л1f (флаг promo_v1): свёрнутая строка «Есть промокод?». initial — код из ?promo= или ссылки /checkout/promo/<код>
+   * (подставляется и проверяется сервером при открытии); giftHref — экран «Активировать подарок».
+   */
+  promo?: { initial?: string; giftHref: string };
 }) {
   const c = v3 ? V3 : LEGACY;
   const router = useRouter();
@@ -108,6 +114,15 @@ export function CheckoutForm({
     setCommunity(null);
     setCodeMsg(null);
   });
+  // Л1f: промокод — итог с ним считает только сервер (клиент не знает правил кода)
+  const [promoOpen, setPromoOpen] = useState(Boolean(promo?.initial));
+  const [promoCode, setPromoCode] = useState(promo?.initial ?? "");
+  const [promoState, setPromoState] = useState<PromoState | null>(null);
+  const [promoMsg, setPromoMsg] = useState<string | null>(null);
+  const [promoBusy, setPromoBusy] = useState(false);
+  // какой код сейчас «включён» (применён или из ссылки) и для какой корзины он уже не подошёл — без повторных запросов
+  const [promoActive, setPromoActive] = useState<string | null>(promo?.initial ?? null);
+  const [promoFailedFor, setPromoFailedFor] = useState<string | null>(null);
   const sending = useRef(false);
   // S1а: ключ идемпотентности заказа — один на открытие страницы (двойной тап и повтор запроса → тот же заказ)
   const idemKey = useRef<string | null>(null);
@@ -131,8 +146,11 @@ export function CheckoutForm({
           community: community ? { ref: community.ref, pct: COMMUNITY_PCT } : null,
         })
       : null;
-  const total = q ? q.amountKzt : (plan?.priceKzt ?? 0) + extras.filter((e) => chosen.includes(e.id)).reduce((s, e) => s + e.priceKzt, 0);
-  const discount = q?.lines[0]?.discountKzt ? q.lines[0] : null;
+  // Л1f: промокод взял позицию — итог из расчёта сервера (тот же quote, с правилами кода)
+  const promoNow = promoState && promoState.plan === planId && promoState.community === (community?.code ?? null) ? promoState : null;
+  const promoApplied = promoNow?.applied ? promoNow : null;
+  const total = promoApplied ? promoApplied.amountKzt : q ? q.amountKzt : (plan?.priceKzt ?? 0) + extras.filter((e) => chosen.includes(e.id)).reduce((s, e) => s + e.priceKzt, 0);
+  const discount = !promoApplied && q?.lines[0]?.discountKzt ? q.lines[0] : null;
   // Т3: зачёт (повышение тарифа / печать после цифры) — отдельной строкой, код общины на остаток — своей
   const credit = discount?.creditKzt ?? 0;
   const restDiscount = discount ? discount.discountKzt - credit : 0;
@@ -169,6 +187,69 @@ export function CheckoutForm({
     }
   }
 
+  /** Расчёт с промокодом на сервере: состояние строки или текст ошибки. */
+  async function fetchPromo(value: string, forPlan: string, communityCode: string | null): Promise<{ state: PromoState } | { message: string }> {
+    try {
+      const res = await fetch("/api/checkout", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-family-token": token },
+        body: JSON.stringify({ plan: forPlan, promo: value, preview: true, ...(communityCode ? { code: communityCode } : {}) }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { preview?: { amountKzt: number; promo: PromoView | null }; message?: string };
+      const pv = data.preview?.promo;
+      if (!res.ok || !pv) return { message: data.message ?? "Код не подошёл" };
+      return { state: { ...pv, input: value, plan: forPlan, community: communityCode, amountKzt: data.preview!.amountKzt } };
+    } catch {
+      return { message: "Нет связи с сервером — попробуйте ещё раз" };
+    }
+  }
+
+  const showPromo = (r: { state: PromoState } | { message: string }, key: string) => {
+    if ("state" in r) {
+      setPromoState(r.state);
+      setPromoMsg(null);
+      setPromoFailedFor(null);
+    } else {
+      setPromoState(null);
+      setPromoMsg(r.message);
+      setPromoFailedFor(key);
+    }
+  };
+
+  async function applyPromo(value: string, forPlan: string) {
+    if (!forPlan || promoBusy) return;
+    const v = value.trim();
+    if (!v) {
+      setPromoState(null);
+      setPromoMsg(null);
+      return;
+    }
+    setPromoBusy(true);
+    setPromoMsg(null);
+    setPromoActive(v);
+    showPromo(await fetchPromo(v, forPlan, community?.code ?? null), `${v}|${forPlan}|${community?.code ?? ""}`);
+    setPromoBusy(false);
+  }
+
+  // код из ссылки — проверить при открытии; другой тариф или код общины — пересчитать на сервере
+  const promoInput = promoActive;
+  const communityCode = community?.code ?? null;
+  const promoKey = `${promoInput ?? ""}|${planId}|${communityCode ?? ""}`;
+  const promoStale = Boolean(
+    promo && promoInput && planId && !promoBusy && promoFailedFor !== promoKey && !(promoState && promoState.input === promoInput && promoState.plan === planId && promoState.community === communityCode),
+  );
+  useEffect(() => {
+    if (!promoStale || !promoInput) return;
+    let alive = true;
+    void fetchPromo(promoInput, planId, communityCode).then((r) => {
+      if (alive) showPromo(r, promoKey);
+    });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [promoStale, promoKey]);
+
   async function pay() {
     if (sending.current || !plan) return;
     sending.current = true;
@@ -185,6 +266,7 @@ export function CheckoutForm({
                 extras: chosen,
                 idempotencyKey: (idemKey.current ??= crypto.randomUUID()),
                 ...(community ? { code: community.code } : {}),
+                ...(promoState?.applied && promoState.plan === plan.id ? { promo: promoState.input } : {}),
                 ...(recordHref ? { from: "record" } : {}),
               }
             : { plan: plan.id, extras: chosen },
@@ -341,6 +423,27 @@ export function CheckoutForm({
         </div>
       )}
 
+      {v2 && promo && (
+        <PromoRow
+          c={c}
+          open={promoOpen}
+          onOpen={() => setPromoOpen(true)}
+          code={promoCode}
+          onCode={(v) => {
+            setPromoCode(v);
+            setPromoState(null);
+            setPromoMsg(null);
+            setPromoActive(null);
+            idemKey.current = null;
+          }}
+          busy={promoBusy}
+          onApply={() => planId && void applyPromo(promoCode, planId)}
+          state={promoNow}
+          message={promoMsg}
+          giftHref={promo.giftHref}
+        />
+      )}
+
       {soon.length > 0 && (
         <section aria-labelledby="soon-title" className="flex flex-col gap-3">
           <h2 id="soon-title" className={c.h2}>
@@ -381,6 +484,12 @@ export function CheckoutForm({
             <span className="text-jade">−{formatKzt(restDiscount)}</span>
           </p>
         )}
+        {promoApplied && promoApplied.discountKzt > 0 && (
+          <p className="flex items-baseline justify-between text-sm" data-testid="promo-line">
+            <span className="text-ink-soft">Промокод {promoApplied.label}</span>
+            <span className="text-jade">−{formatKzt(promoApplied.discountKzt)}</span>
+          </p>
+        )}
         <p className="flex items-baseline justify-between">
           <span className="text-ink-soft">Итого</span>
           <span className={c.total}>{formatKzt(total)}</span>
@@ -400,6 +509,90 @@ export function CheckoutForm({
           </p>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Л1f: ответ сервера о промокоде (lib/payments/promo/checkout.ts → PromoView). */
+interface PromoView {
+  code: string;
+  label: string;
+  applied: boolean;
+  discountKzt: number;
+  kept: boolean;
+  message: string | null;
+  gift: boolean;
+}
+type PromoState = PromoView & { input: string; plan: string; community: string | null; amountKzt: number };
+
+/**
+ * Л1f (флаг promo_v1): свёрнутая строка «Есть промокод?» → поле и «Применить». Итог: «Промокод −20 % → −2 980 ₸»,
+ * «У вас уже скидка больше — оставили её» или «Код не подошёл». Подарок — ссылка на «Активировать подарок».
+ */
+function PromoRow(p: {
+  c: typeof LEGACY;
+  open: boolean;
+  onOpen(): void;
+  code: string;
+  onCode(v: string): void;
+  busy: boolean;
+  onApply(): void;
+  state: PromoState | null;
+  message: string | null;
+  giftHref: string;
+}) {
+  if (!p.open) {
+    return (
+      <button type="button" onClick={p.onOpen} className="flex min-h-12 items-center self-start text-ink-soft underline underline-offset-4" data-testid="promo-open">
+        Есть промокод?
+      </button>
+    );
+  }
+  const s = p.state;
+  return (
+    <div className="flex flex-col gap-2" data-testid="promo-row">
+      <label htmlFor="promo-code" className={p.c.codeLabel}>
+        Промокод
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="promo-code"
+          type="text"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          value={p.code}
+          onChange={(e) => p.onCode(e.target.value)}
+          className={p.c.input}
+        />
+        <button type="button" onClick={p.onApply} disabled={p.busy || !p.code.trim()} className={p.c.apply} data-testid="promo-apply">
+          {p.busy ? "Проверяем…" : "Применить"}
+        </button>
+      </div>
+      {s?.applied && (
+        <p role="status" className="text-sm text-jade" data-testid="promo-status">
+          Промокод {s.label} → −{formatKzt(s.discountKzt)}
+        </p>
+      )}
+      {s?.kept && (
+        <p role="status" className="text-sm text-ink-soft" data-testid="promo-status">
+          {s.message ?? "У вас уже скидка больше — оставили её"}
+        </p>
+      )}
+      {s?.gift && (
+        <p role="status" className="text-sm text-ink-soft" data-testid="promo-status">
+          Это подарочный код.{" "}
+          <Link href={`${p.giftHref}?promo=${encodeURIComponent(s.code)}`} className="text-ink underline underline-offset-4">
+            Активировать подарок →
+          </Link>
+        </p>
+      )}
+      {p.message && (
+        <p role="alert" className="text-sm text-danger" data-testid="promo-status">
+          {p.message}
+        </p>
+      )}
+      <p className="text-sm text-muted">Промокод не складывается с другими скидками — остаётся бо́льшая. Коды на 100 % работают после входа по почте.</p>
     </div>
   );
 }

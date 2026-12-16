@@ -1,0 +1,137 @@
+"use client";
+// Л1f (флаг promo_v1): код подарка → «Проверить» (что дарят) → «Активировать» → POST /api/checkout/gift. Без оплаты.
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { buttonCls, MAIN } from "@/components/ui/Button";
+import { cardCls } from "@/components/ui/Card";
+import { SHOP_V3 } from "@/components/ui/v3/shop";
+
+type Gift = { sku: string; title: string; code: string };
+
+export function GiftForm({ token, initial, v3 = false }: { token: string; initial?: string; v3?: boolean }) {
+  const [code, setCode] = useState(initial ?? "");
+  const [gift, setGift] = useState<Gift | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<{ title: string } | null>(null);
+  const enc = encodeURIComponent(token);
+
+  async function call(body: Record<string, unknown>) {
+    const res = await fetch("/api/checkout/gift", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-family-token": token },
+      body: JSON.stringify(body),
+    });
+    const data = (await res.json().catch(() => ({}))) as { gift?: Gift; title?: string; status?: string; message?: string };
+    return { res, data };
+  }
+
+  // код из ссылки — сразу показать, что за подарок (проверяет сервер)
+  useEffect(() => {
+    if (!initial) return;
+    let alive = true;
+    void call({ code: initial, preview: true })
+      .then(({ res, data }) => {
+        if (!alive) return;
+        if (res.ok && data.gift) setGift(data.gift);
+        else setError(data.message ?? "Код не подошёл");
+      })
+      .catch(() => alive && setError("Нет связи — попробуйте ещё раз"));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial]);
+
+  async function check() {
+    if (busy || !code.trim()) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { res, data } = await call({ code: code.trim(), preview: true });
+      if (!res.ok || !data.gift) throw new Error(data.message ?? "Код не подошёл");
+      setGift(data.gift);
+    } catch (e) {
+      setGift(null);
+      setError(e instanceof Error ? e.message : "Нет связи — попробуйте ещё раз");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function activate() {
+    if (busy || !gift) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const { res, data } = await call({ code: gift.code });
+      if (!res.ok || data.status !== "paid") throw new Error(data.message ?? "Не получилось активировать — попробуйте ещё раз");
+      setDone({ title: data.title ?? gift.title });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Нет связи — попробуйте ещё раз");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const primary = v3 ? SHOP_V3.primary : buttonCls("primary", "lg", `button w-full ${MAIN}`);
+
+  if (done) {
+    return (
+      <div className="flex flex-col gap-3" data-testid="gift-done">
+        <section role="status" className={v3 ? SHOP_V3.cardOwned : cardCls("paper", "md", "flex flex-col gap-1", "border-jade/40")}>
+          <p className="text-sm tracking-widest text-jade uppercase">Подарок активирован ✓</p>
+          <p className={v3 ? SHOP_V3.h3 : "font-serif text-2xl"}>{done.title}</p>
+          <p className="text-ink-soft">Книга открыта без оплаты. Чек с нулевой суммой придёт на почту.</p>
+        </section>
+        <Link href={`/f/${enc}`} className={primary}>
+          К книге
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <label htmlFor="gift-code" className={v3 ? SHOP_V3.h3 : "font-semibold"}>
+        Код подарка
+      </label>
+      <div className="flex gap-2">
+        <input
+          id="gift-code"
+          type="text"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          value={code}
+          onChange={(e) => {
+            setCode(e.target.value);
+            setGift(null);
+            setError(null);
+          }}
+          className={v3 ? SHOP_V3.input : "min-h-12 min-w-0 flex-1 rounded-button border border-line bg-paper px-4 text-ink"}
+        />
+        <button type="button" onClick={() => void check()} disabled={busy || !code.trim()} className={v3 ? SHOP_V3.secondaryInline : buttonCls("secondary", "md")} data-testid="gift-check">
+          {busy && !gift ? "Проверяем…" : "Проверить"}
+        </button>
+      </div>
+      {gift && (
+        <section className={v3 ? SHOP_V3.card : cardCls("paper", "md", "flex flex-col gap-1")} data-testid="gift-preview">
+          <span className="flex items-baseline justify-between gap-3">
+            <span className="font-semibold">{gift.title}</span>
+            <span className="whitespace-nowrap text-jade">в подарок</span>
+          </span>
+          <span className="text-sm text-ink-soft">Оплата не нужна</span>
+        </section>
+      )}
+      {error && (
+        <p role="alert" className="text-danger">
+          {error}
+        </p>
+      )}
+      <button type="button" onClick={() => void activate()} disabled={busy || !gift} className={primary} data-testid="gift-activate">
+        {busy && gift ? "Активируем…" : "Активировать подарок"}
+      </button>
+    </div>
+  );
+}
