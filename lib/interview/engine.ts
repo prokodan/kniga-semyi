@@ -82,6 +82,7 @@ import { settledChapter } from "./edited";
 import { familyAlias, inventsFacts } from "./fact-check";
 import { isResumable, type DeferredAsk, type InterviewRepo, type PastProgress } from "./repo";
 import { anketaCovered, anketaLines, anketaOf, asksAnketa, withoutAnketaSlots, type Anketa } from "./anketa";
+import { localize, matchRu, phrase, pickFor, type PhraseLang } from "./phrases";
 
 export type InterviewErrorCode = "bad_request" | "forbidden" | "not_found" | "finished" | "not_ready";
 
@@ -228,6 +229,12 @@ export interface InterviewDeps {
    * spoken_kk). Нет — как запрошено (тесты); ошибка — ни на какие.
    */
   lineLangs?: (familyId: string, wanted: readonly LineLang[]) => Promise<LineLang[]>;
+  /**
+   * Л1a (флаг interview_lang_full): язык, на котором звучат фразы движка этой сессии (язык вопросов рассказчика).
+   * Решается один раз на старте сессии и пишется в sessions.state.phrase_lang. Нет / ошибка / флаг выключен — "ru":
+   * всё как до Л1a. Вызовы ИИ и их ключи кэша от языка не зависят — переводится только выдача движка.
+   */
+  questionLang?: (familyId: string, storytellerId: string) => Promise<PhraseLang>;
 }
 
 /** #105 п. 1: следующий вопрос, выбранный заодно с проверкой полноты, и кандидаты, из которых выбирали. */
@@ -271,23 +278,24 @@ export const TOUCH_WAIT_TURNS = 2;
 /** #321: отметка уточнения «семья ушла» — давно в прошлом, конвейер главу не держит (holdsStory). */
 export const LEFT_AT = new Date(0).toISOString();
 
+// Л1a: тексты — в каталоге фраз (lib/interview/phrases), здесь — русский вариант, как до Л1a. Начало refused — как в
+// eval/prompt-checks.ts (ENGINE_BRIDGES): фраза движка, а не модели.
 export const PHRASES = {
-  greeting: "Здравствуйте! Мы будем просто разговаривать — отвечайте, как вам удобно. Любой вопрос можно пропустить.",
+  greeting: phrase("engine:greeting", "ru"),
   // #108: рассказчик уже отвечал раньше — продолжаем с первого неотвеченного вопроса
-  welcomeBack: "Здравствуйте! Рады снова вас слышать. Продолжим с того места, где остановились. Любой вопрос можно пропустить.",
-  // Начало фразы — как в eval/prompt-checks.ts (ENGINE_BRIDGES): фраза движка, а не модели.
-  refused: "Хорошо, не будем об этом — это ваше право, и спасибо, что сказали. Давайте о другом.",
-  skip: "Хорошо, давайте о другом.",
-  later: "Хорошо, вернёмся к этому, когда захотите.",
+  welcomeBack: phrase("engine:welcomeBack", "ru"),
+  refused: phrase("engine:refused", "ru"),
+  skip: phrase("engine:skip", "ru"),
+  later: phrase("engine:later", "ru"),
   // #107: запись сохранена, расшифровка ещё идёт — ответ засчитан, идём дальше без уточнений
-  saved: "Спасибо, рассказ сохранён. Давайте дальше.",
+  saved: phrase("engine:saved", "ru"),
   // #140: уточнение, отложенное после поздней расшифровки, — в конце раздела (этой или следующей сессии)
-  backTo: (question: string) => `Давайте ненадолго вернёмся к вопросу «${question}» — хочу кое-что уточнить.`,
-  pause: "Спасибо, что поделились этим. Давайте немного передохнём — к этой теме можно вернуться позже, когда захотите.",
-  blockDone: (title: string) => `Глава «${title}» собрана. Можно собрать её сейчас или продолжить разговор.`,
-  finished: "Спасибо вам огромное! Все вопросы позади — теперь из ваших рассказов соберём книгу.",
+  backTo: (question: string) => phrase("engine:backTo", "ru", { question }),
+  pause: phrase("engine:pause", "ru"),
+  blockDone: (title: string) => phrase("engine:blockDone", "ru", { title }),
+  finished: phrase("engine:finished", "ru"),
   // #413: продолжили сессию на уточнении (другое устройство / вернулись позже)
-  resumeFollowup: (question: string) => `Продолжим с того места, где остановились. Это уточнение к вопросу «${question}».`,
+  resumeFollowup: (question: string) => phrase("engine:resumeFollowup", "ru", { question }),
 };
 
 /**
@@ -299,6 +307,19 @@ export const PHRASES = {
 export function createInterview(deps: InterviewDeps) {
   const base = deps.bank ?? bankForPacks(null, "ru", { bookAssembler: true });
   const cores = new Map<QuestionBank, Core>();
+
+  /** Банк по пакетам семьи (как у coreFor). */
+  function coreBank(packs: readonly string[] | null | undefined): QuestionBank {
+    let bank = base;
+    if (!deps.bank) {
+      try {
+        bank = bankForPacks(packs, "ru", { bookAssembler: true });
+      } catch {
+        bank = base;
+      }
+    }
+    return bank;
+  }
 
   function coreFor(packs: readonly string[] | null | undefined): Core {
     let bank = base;
@@ -391,6 +412,78 @@ export function createInterview(deps: InterviewDeps) {
     };
   }
 
+  /** Л1a: язык фраз движка новой сессии. Нет зависимости / ошибка — ru (всё как до Л1a). */
+  async function questionLangOf(input: { familyId: string; storytellerId: string }): Promise<PhraseLang> {
+    if (!deps.questionLang) return "ru";
+    try {
+      return await deps.questionLang(input.familyId, input.storytellerId);
+    } catch (e) {
+      console.warn("[interview] язык фраз:", (e as Error).message);
+      return "ru";
+    }
+  }
+
+  /**
+   * Л1a: выдача движка на языке рассказа. Движок думает и хранит состояние по-русски (повторы уточнений, вопросы имён,
+   * пробелы — правила на русском тексте), а на выходе фразы каталога переводятся: мостики, приветствия, переходы,
+   * уточнения, переспросы, сообщения главы и оплаты. Мостик и уточнение модели (по-русски) заменяются шаблоном каталога.
+   * Вопросы банка не трогаем — их казахский звучит, как раньше (QuestionView.kk); шаблонный вопрос (имя, год, по полу)
+   * встаёт текстом на языке рассказа.
+   */
+  function speaker(lang: PhraseLang | undefined, packs: readonly string[] | null | undefined) {
+    if (!lang || lang === "ru") return null;
+    let bank: QuestionBank | null = null;
+    const questionIn = (ru: string): string | null => {
+      bank ??= coreBank(packs);
+      const q = bank.all().find((x) => x.ru.trim() === ru.trim());
+      const t = lang === "kk" ? q?.kk : lang === "ko" ? q?.ko : undefined;
+      return t?.trim() || null;
+    };
+    const resolve = (name: string, value: string) => (name === "question" ? questionIn(value) : undefined);
+    const bridge = (text: string | undefined) =>
+      text === undefined ? text : localize(text, lang, { resolve, unknown: (t) => phrase(pickFor(t, ["neutral:1", "neutral:2", "neutral:3", "neutral:4"]), lang) });
+    const followup = (text: string) =>
+      localize(text, lang, { resolve, unknown: (t) => phrase(pickFor(t, ["followup:short", "followup:detail", "followup:feeling", "followup:who"]), lang) });
+    const message = (text: string) => localize(text, lang, { resolve, unknown: (t) => t });
+    const question = (v: QuestionView): QuestionView => {
+      const hit = matchRu(v.ru);
+      if (!hit || (hit.def.kind !== "question" && hit.def.kind !== "reask")) return v;
+      const out: QuestionView = { ...v, ru: followup(v.ru), kk: undefined };
+      delete out.formulated; // текст уже на языке рассказа — строка перевода (#553) под ним не нужна
+      return out;
+    };
+    return { bridge, followup, message, question };
+  }
+
+  function speakStart(r: StartResult, lang: PhraseLang | undefined, packs: readonly string[] | null | undefined): StartResult {
+    const say = speaker(lang, packs);
+    if (!say) return r;
+    return {
+      ...r,
+      question: say.question(r.question),
+      ...(r.greeting !== undefined ? { greeting: say.bridge(r.greeting)! } : {}),
+      ...(r.bridge !== undefined ? { bridge: say.bridge(r.bridge) } : {}),
+      ...(r.followup ? { followup: { ...r.followup, text: say.followup(r.followup.text) } } : {}),
+      ...(r.paywall ? { paywall: { ...r.paywall, message: say.message(r.paywall.message) } } : {}),
+    };
+  }
+
+  function speakAnswer(r: AnswerResult, session: Session | null): AnswerResult {
+    const st = session?.state as SessionState | undefined;
+    const say = speaker(st?.phrase_lang, st?.packs);
+    if (!say) return r;
+    const o = r as AnswerResult & { offer?: BookOffer; paywall?: BookOffer; bridge?: string; message?: string };
+    const out: Record<string, unknown> = { ...r };
+    if (r.type === "followup") out.text = say.followup(r.text);
+    if ("question" in r && r.question) out.question = say.question(r.question as QuestionView);
+    if ("nextQuestion" in r && r.nextQuestion) out.nextQuestion = say.question(r.nextQuestion as QuestionView);
+    if (typeof o.bridge === "string") out.bridge = say.bridge(o.bridge);
+    if (typeof o.message === "string") out.message = say.message(o.message);
+    if (o.offer) out.offer = { ...o.offer, message: say.message(o.offer.message) };
+    if (o.paywall) out.paywall = { ...o.paywall, message: say.message(o.paywall.message) };
+    return out as AnswerResult;
+  }
+
   /** 2C-2: открытая сессия v1 (без костяка) — закрыть, чтобы она не мешала новой. Сбой — в лог, новая сессия всё равно. */
   async function closeLegacy(open: Session): Promise<null> {
     try {
@@ -408,6 +501,8 @@ export function createInterview(deps: InterviewDeps) {
     async startSession(input: Parameters<Core["startSession"]>[0]): Promise<StartResult> {
       // #894: выбор главы / вопроса семьей
       const target = cleanTarget(input.target);
+      // Л1a: язык фраз движка — один раз на старте (флаг interview_lang_full решает зависимость questionLang)
+      const lang = await questionLangOf(input);
       // #413: семья открыла запись на другом устройстве (или localStorage пуст) — продолжаем её открытую сессию
       // с того же места (висящее уточнение / текущий вопрос), а не заводим новую с первого неотвеченного вопроса.
       const open = await openSession(input);
@@ -422,20 +517,21 @@ export function createInterview(deps: InterviewDeps) {
         const st = open.state as SessionState | undefined;
         // 2C-2: открытая сессия без костяка (интервью v1, до 07.12) не продолжается — закрываем её и начинаем новую
         const resumed = st?.spine ? await coreFor(st.packs).resume(open, input) : await closeLegacy(open);
-        if (resumed) return resumed;
+        // Л1a: продолженная сессия звучит на языке, с которым начата (до Л1a — по-русски)
+        if (resumed) return speakStart(resumed, st?.phrase_lang, st?.packs);
       }
       const packs = await familyPacks(input.familyId);
       // #446: костяк сессии — в sessions.state.spine
       const spine = await initialSpine(input, packs);
-      return coreFor(packs).startSession(input, packs, spine, target ?? undefined);
+      return speakStart(await coreFor(packs).startSession(input, packs, spine, target ?? undefined, lang), lang, packs);
     },
 
     async submitAnswer(sessionId: string, input: AnswerInput, opts: { token?: string } = {}): Promise<AnswerResult> {
-      return withSession(sessionId, (core, session) => core.submitAnswer(sessionId, input, opts, session));
+      return withSession(sessionId, async (core, session) => speakAnswer(await core.submitAnswer(sessionId, input, opts, session), session));
     },
 
     async skip(sessionId: string, action: "skip" | "later", opts: { token?: string; storyId?: string } = {}): Promise<AnswerResult> {
-      return withSession(sessionId, (core, session) => core.skip(sessionId, action, opts, session));
+      return withSession(sessionId, async (core, session) => speakAnswer(await core.skip(sessionId, action, opts, session), session));
     },
 
     /** #321: семья закрыла страницу записи на уточнении — не держать главу. */
@@ -1823,7 +1919,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       volunteerId?: string | null;
       token?: string;
       target?: StartTarget | null;
-    }, packs: readonly string[] | null | undefined, spine: SpineState, target?: StartTarget): Promise<StartResult> {
+    }, packs: readonly string[] | null | undefined, spine: SpineState, target?: StartTarget, lang: PhraseLang = "ru"): Promise<StartResult> {
       await checkStart(input);
       let answered: string[] = [];
       if (repo.answeredQuestionIds) {
@@ -1850,6 +1946,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         recent_answers: [],
         // #233: банк этой сессии — по пакетам семьи на момент старта (нет — пакеты по умолчанию)
         ...(packs?.length ? { packs: [...packs] } : {}),
+        // Л1a: язык фраз движка (флаг interview_lang_full); ru — поля нет, sessions.state как до Л1a
+        ...(lang !== "ru" ? { phrase_lang: lang } : {}),
       };
       const mode = input.mode ?? "family";
       // #446: костяк сессии; бесплатная глава ограничивает только семью (киоск АКНЦ — нет)
