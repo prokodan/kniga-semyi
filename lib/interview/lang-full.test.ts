@@ -106,13 +106,27 @@ describe("Л1a: интервью по-казахски с флагом interview
     expect((ruLang.repo.sessions.get(r2.sessionId)!.state as SessionState).phrase_lang).toBeUndefined();
   });
 
-  it("вызовы ИИ и их входы (ключи кэша) — те же, что у русского интервью; состояние сессии — то же, кроме phrase_lang", async () => {
+  it("вызовы ИИ — те же, что у русского интервью; во входе next_question / completeness — только поле lang (Л2a); состояние — то же, кроме phrase_lang", async () => {
     const kk = setup("kk");
     const ru = setup();
     const a = await walk(kk.interview);
     const b = await walk(ru.interview);
     expect(kk.calls.map((c) => c.step)).toEqual(ru.calls.map((c) => c.step));
-    expect(JSON.stringify(kk.calls.map((c) => c.input))).toBe(JSON.stringify(ru.calls.map((c) => c.input)));
+    // Л2a: язык вопросов — во вход шагов интервью (мостик и уточнение модель пишет на нём); всё остальное — байт в байт
+    const talk = kk.calls.filter((c) => c.step === "next_question" || c.step === "completeness");
+    expect(talk.length).toBeGreaterThan(0);
+    for (const c of talk) expect((c.input as { lang?: string }).lang, c.step).toBe("kk");
+    for (const c of ru.calls) expect("lang" in (c.input as object) && c.step !== "recipe_extract", c.step).toBe(false);
+    const withoutLang = (calls: typeof kk.calls) =>
+      JSON.stringify(
+        calls.map((c) => {
+          if (c.step !== "next_question" && c.step !== "completeness") return c.input;
+          const rest = { ...(c.input as Record<string, unknown>) };
+          delete rest.lang;
+          return rest;
+        }),
+      );
+    expect(withoutLang(kk.calls)).toBe(withoutLang(ru.calls));
     expect(a.results.map((r) => r.type)).toEqual(b.results.map((r) => r.type));
     const { phrase_lang, ...kkState } = kk.repo.sessions.get(a.start.sessionId)!.state as SessionState;
     expect(phrase_lang).toBe("kk");

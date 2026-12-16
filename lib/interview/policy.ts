@@ -161,8 +161,11 @@ const REFUSE_KK_NEXT = [
   kk(String.raw`(?<![\p{L}])өткізіп\s+жібер(?:ейік|ейікші|іңіз|іңізші|ші|сек|сеңіз|сеңізші)(?![\p{L}])`),
 ];
 const REFUSE_KK = [...REFUSE_KK_TOPIC, ...REFUSE_KK_NEXT];
-/** Прямой отказ говорить о теме по-казахски (без «давайте дальше») — для зон отказа в multi.ts. */
-export const kkTopicRefusal = (text: string): boolean => kkMatch(REFUSE_KK_TOPIC, text);
+/**
+ * Прямой отказ говорить о теме не по-русски (без «давайте дальше») — для зон отказа в multi.ts: казахский, с Л2a (#1278) —
+ * ещё корейский, английский, украинский (имя прежнее, чтобы не трогать multi.ts).
+ */
+export const kkTopicRefusal = (text: string): boolean => kkMatch(REFUSE_KK_TOPIC, text) || anyMatch(REFUSE_OTHER_TOPIC, text);
 
 /**
  * Горе и эмоции по-казахски. Только 1-е лицо настоящего: «жылап тұрмын», «көз жасым», «маған ауыр», «айту қиын».
@@ -203,10 +206,126 @@ const DEATH_KK = kk(
   String.raw`(?<![\p{L}])(?:(?:қайтыс|қаза\s+(?:бол|тап)|өлді|өлген|өліп|дүниеден\s+өт|дүние\s+сал|көз\s+жұмд|марқұм|жерле(?:дік|ді|ген|нді|у)|жесір|қазасы)\p{L}*|өлім(?:і|ін|ге|нен|ді|дер)?(?![\p{L}]))`,
 );
 
+// ---------------- Корейский, английский, украинский (Л2a, #1278) ----------------
+//
+// Тот же принцип, что у русского и казахского: отказ — только 1-е лицо настоящего («말하고 싶지 않아요», «I don't want to talk
+// about it», «не хочу про це говорити»); «엄마는 말하고 싶어하지 않으셨어요», «she didn't want to talk», «мама не хотіла про це
+// говорити» — рассказ, не отказ. Шаблоны работают всегда, как казахские: русских слов они не задевают (тест). Список — на
+// вычитку носителем (PR Л2a).
+
+/** Апострофы распознавания (’ ʼ `) → ' — «don’t», «пам’ятаю». */
+const apos = (t: string) => t.replace(/[’ʼ`]/g, "'");
+const anyMatch = (list: readonly RegExp[], text: string): boolean => {
+  const t = apos(text);
+  return list.some((r) => r.test(t));
+};
+
+/** «Не хочу говорить об этом» по-английски: I + don't / do not / won't + (want to) + talk / speak / answer / remember / discuss. */
+const EN_SPEAK = String.raw`(?:talk|speak|answer|discuss|go\s+into|get\s+into)`;
+const REFUSE_EN_TOPIC = [
+  new RegExp(String.raw`\bI\s+(?:really\s+|just\s+|honestly\s+)?(?:don't|do\s+not|won't|will\s+not)\s+(?:want\s+to\s+|wanna\s+)?${EN_SPEAK}\b`, "i"),
+  // «remember / think» — только с «want to»: «I don't remember the year» — память, а не отказ
+  /\bI\s+(?:really\s+|just\s+)?(?:don't|do\s+not)\s+(?:want\s+to|wanna)\s+(?:remember|think\s+about)\b/i,
+  new RegExp(String.raw`\bI(?:'d|\s+would)\s+(?:really\s+)?rather\s+not\b`, "i"),
+  /\bI\s+don't\s+want\s+to\s*(?:[.!…]|$)/i,
+  /^[\s.,…!-]*(?:no[\s,.!…-]+)*(?:I\s+)?(?:don't|do\s+not)\s+want\s+to[\s.!…]*$/i,
+  /\bplease\s+don't\s+ask\b|^[\s.,…!-]*don't\s+ask\b/i,
+  /\bno\s+comment\b/i,
+];
+const REFUSE_EN_NEXT = [
+  /\blet's\s+(?:move\s+on|skip|go\s+on\s+to|talk\s+about\s+something\s+else|leave\s+it|not\s+talk)\b/i,
+  /\b(?:can|could)\s+we\s+(?:skip|move\s+on|talk\s+about\s+something\s+else)\b/i,
+  /^[\s.,…!-]*(?:no[\s,.!…-]+)*(?:please\s+)?(?:skip(?:\s+(?:it|this|this\s+one|this\s+question))?|next\s+question|pass)[\s.!…]*$/i,
+  /\bnext\s+question,?\s+please\b/i,
+];
+
+/** Корейский (해요체 и прочие окончания 1-го лица): 말하고 싶지 않아요, 얘기하기 싫어요, 말 안 할래요, 넘어가요, 묻지 마세요. */
+const KO_SPEAK = String.raw`(?:말|말씀|얘기|이야기|대답|생각|기억|언급)`;
+const REFUSE_KO_TOPIC = [
+  // «말하고 싶지 않아요», «그 얘기는 하고 싶지 않습니다», «기억하고 싶지 않아요» — настоящее; «싶지 않았어요» (не хотел тогда)
+  // и 3-е лицо «싶어하지» — не оно. После слова «говорить» — до двух слогов частицы («얘기는», «말도»).
+  new RegExp(String.raw`${KO_SPEAK}[가-힣]{0,2}\s*(?:하고|해)\s*싶지\s*(?:않(?!았)|안\s*(?:해요|합니다|해))`, "u"),
+  // «말하기 싫어요», «얘기하기 싫습니다» (3-е лицо «싫어하셨어요» и прошедшее «싫었어요» — не оно)
+  new RegExp(String.raw`${KO_SPEAK}[가-힣]{0,2}\s*하기\s*(?:싫어(?!하)|싫습니다|싫다)`, "u"),
+  // «말 안 할래요», «얘기 안 할게요», «말하지 않을래요»
+  new RegExp(String.raw`${KO_SPEAK}[가-힣]{0,2}\s*안\s*(?:할래|할게|하고\s*싶)|${KO_SPEAK}\s*하지\s*않(?:을래|을게|겠)`, "u"),
+  // «묻지 마세요», «물어보지 마세요», «묻지 말아 주세요»
+  /(?:묻지|물어보지)\s*(?:마세요|마십시오|말아\s*주세요|마)/u,
+];
+const REFUSE_KO_NEXT = [
+  // «넘어가요», «넘어갈게요», «넘어갑시다», «다음으로 넘어가죠» — просьба, не рассказ «넘어갔어요»
+  /넘어(?:가요|갈게요|갑시다|가죠|가자|가세요|가 ?주세요)/u,
+  /건너뛰(?:어요|어\s*주세요|세요|죠|자|ㄹ게요|겠습니다)|건너뛸(?:게요|래요)/u,
+  /다른\s*(?:얘기|이야기|질문)\s*(?:해요|하죠|합시다|해\s*주세요|하자|주세요)/u,
+  /^[\s.,…!-]*(?:아니요?|아뇨)?[\s,.…!-]*(?:다음\s*질문|패스)(?:\s*(?:이요|요|해\s*주세요|으로\s*(?:가요|해요)))?[\s.!…]*$/u,
+];
+
+/** Украинский: «не хочу про це говорити», «не буду відповідати», «давайте далі», «пропустимо», «не питайте». */
+const UK_SPEAK = String.raw`(?:говорити|розповідати|згадувати|відповідати|казати)`;
+const REFUSE_UK_TOPIC = [
+  new RegExp(String.raw`(?<![\p{L}])не\s+(?:хочу|буду|стану)\s+(?:(?:на\s+це(?:\s+питання)?|про\s+це|про\s+(?:нього|неї|них)|це|тут)\s+)?${UK_SPEAK}(?![\p{L}])`, "iu"),
+  /(?<![\p{L}])не\s+(?:хочу|буду)\s+(?:про\s+це|на\s+це|про\s+(?:нього|неї|них))(?![\p{L}])/iu,
+  /(?<![\p{L}])про\s+це\s+(?:я\s+)?(?:не\s+(?:хочу|буду)|говорити\s+не\s+(?:хочу|буду))(?![\p{L}])/iu,
+  /(?<![\p{L}])не\s+питайте(?![\p{L}])/iu,
+  /(?<![\p{L}])без\s+коментарів(?![\p{L}])/iu,
+];
+const REFUSE_UK_NEXT = [
+  /(?<![\p{L}])давайте\s+(?:далі|інше|про\s+інше|інше\s+питання|наступне\s+питання|пропустимо)(?![\p{L}])/iu,
+  /(?<![\p{L}])(?:пропустіть|пропустимо)(?![\p{L}])/iu,
+];
+const REFUSE_OTHER = [...REFUSE_EN_TOPIC, ...REFUSE_EN_NEXT, ...REFUSE_KO_TOPIC, ...REFUSE_KO_NEXT, ...REFUSE_UK_TOPIC, ...REFUSE_UK_NEXT];
+const REFUSE_OTHER_TOPIC = [...REFUSE_EN_TOPIC, ...REFUSE_KO_TOPIC, ...REFUSE_UK_TOPIC];
+
+/** Эмоции сейчас: пометки расшифровки, «не могу об этом говорить», «тяжело вспоминать», «плачу» — 1-е лицо настоящего. */
+const EMOTIONAL_OTHER = [
+  // en
+  /\((?:crying|cries|sobbing|sobs|pause|pauses|silence|tearful|weeping)\)/i,
+  /\bI\s+can(?:'t|not)\s+(?:talk|speak)\s+about\s+(?:it|this|that|him|her|them)\b/i,
+  /\bit(?:'s|\s+is)\s+(?:too\s+|so\s+|very\s+|still\s+)?(?:hard|painful|difficult)\s+(?:for\s+me\s+)?to\s+(?:talk|remember|think|speak)\b/i,
+  /\bI'm\s+(?:crying|in\s+tears)\b|\btears\s+(?:are\s+)?(?:coming|running|in\s+my\s+eyes)\b/i,
+  /\b(?:sorry|excuse\s+me)[\s,.…—-]*(?:I\s+need\s+)?(?:a\s+)?(?:minute|moment|second)\b/i,
+  // ko
+  /\((?:울음|울면서|우심|흐느낌|침묵|한숨|잠시\s*침묵|눈물)\)/u,
+  /(?:말하기|얘기하기|이야기하기|생각하기|기억하기)\s*(?:너무\s*)?(?:힘들어요|힘드네요|힘듭니다|괴로워요|어려워요)/u,
+  /눈물이\s*(?:나요|나네요|납니다|나서)|울고\s*있어요|목이\s*메(?:어요|네요)/u,
+  /(?:죄송해요|미안해요|죄송합니다)[\s,.…—-]*(?:잠깐만|잠시만)/u,
+  // uk
+  /\((?:плаче|плач|пауза|мовчить|схлипує|схлип\p{L}*)\)/iu,
+  /(?<![\p{L}])не\s+можу\s+(?:про\s+це\s+)?(?:говорити|згадувати|розповідати)(?![\p{L}])/iu,
+  /(?<![\p{L}])важко\s+(?:мені\s+)?(?:згадувати|говорити|розповідати)(?![\p{L}])/iu,
+  /(?<![\p{L}])сльози\s+(?:течуть|навертаються|душать)(?![\p{L}])/iu,
+  /(?<![\p{L}])вибачте,?\s+(?:я\s+)?(?:зараз|трохи|хвилинку)(?![\p{L}])/iu,
+];
+/** Горе или пауза — шире EMOTIONAL_OTHER (как GRIEF к EMOTIONAL): ещё «I'm crying», «울어요», «плачу», «помовчу». */
+const GRIEF_OTHER = [
+  ...EMOTIONAL_OTHER,
+  /\b(?:let\s+me|I\s+need\s+to)\s+(?:pause|stop|take\s+a\s+(?:moment|minute|breath))\b|\blump\s+in\s+my\s+throat\b/i,
+  /(?:잠깐|잠시)\s*(?:쉴게요|쉬어요|쉬었다\s*할게요|멈출게요)|울어요|울게\s*돼요/u,
+  /(?<![\p{L}])(?:передихну|помовчу|перерву|перервуся|клубок\s+у\s+горлі)(?![\p{L}])/iu,
+];
+
+/** Смерть близкого: died, passed away; 돌아가셨 (не «고향으로 돌아가셨» — вернулись), 세상을 떠나; помер, загинув, не стало. */
+const DEATH_OTHER = [
+  /\b(?:died|passed\s+(?:away|on)|was\s+killed|were\s+killed|funeral|buried|widow(?:ed|er)?|lost\s+(?:my|our)\s+(?:mother|mom|mum|father|dad|husband|wife|son|daughter|brother|sister|baby|child))\b/i,
+  // «돌아가셨어요» — умер; «고향으로 / 집에 돌아가셨어요» — вернулся (место перед «돌아가») — не смерть
+  /(?<!(?:고향|집|한국|러시아|조선|조국|마을|시골|나라|도시|학교|직장)(?:으로|로|에|에서)?\s*)돌아가(?:셨|신|시)|세상을\s*(?:떠나|떠났|떠난)|사망|장례|전사(?:하|했)|죽었|죽은|과부/u,
+  /(?<![\p{L}])(?:загинув|загинула|загинули|загиблий|поховал\p{L}*|овдові\p{L}*|вдівець|відійшла\s+у\s+вічність|відійшов\s+у\s+вічність)(?![\p{L}])/iu,
+];
+
+/**
+ * Л2a (#1278): «да / нет» на переспрос догадки («Правильно ли я поняла: Уштобе?») по-казахски, по-корейски, по-английски,
+ * по-украински. Русское «да / нет» — в names.ts, как было; эти — дополнительно.
+ */
+const YES_OTHER = /^[\s.,…!-]*(?:иә|ия|иа|йә|yes|yeah|yep|right|correct|exactly|that's\s+right|네|예|맞아요|맞습니다|그래요|так|авжеж|правильно|точно)(?![\p{L}'])/iu;
+const NO_OTHER = /(?:^|[\s,.!])(?:жоқ|жок|олай\s+емес|дұрыс\s+емес|no|nope|not\s+quite|wrong|아니요|아뇨|아니에요|아니|틀렸어요|ні|не\s+так|неправильно)(?![\p{L}'])/iu;
+export const saysYesOther = (text: string): boolean => YES_OTHER.test(apos(text).trim());
+export const saysNoOther = (text: string): boolean => NO_OTHER.test(apos(text).trim());
+
 /** Слов в ответе (для правил «короткий ответ» и «длинный рассказ с отказом в конце»). */
 export function wordCount(text: string): number {
   // Казахские буквы ә ғ қ ң ө ұ ү һ і — тоже буквы слова: без них «Бұл туралы айтқым келмейді» считалось ~10 «словами»
-  return (text.match(/[а-яёәғқңөұүһіa-z0-9]+/gi) ?? []).length;
+  // Л2a: украинские є ї ґ и апостроф внутри слова («пам'ятаю» — одно слово); хангыль — слово между пробелами (어절)
+  return (apos(text).match(/[а-яёәғқңөұүһієїґa-z0-9\uac00-\ud7a3\u1100-\u11ff\u3130-\u318f]+(?:'[а-яієїґa-z]+)*/gi) ?? []).length;
 }
 
 /** Длинный рассказ, где отказ — только про часть («…а про войну не хочу»): рассказ засчитываем, не давим. */
@@ -237,20 +356,21 @@ const GRIEF = [
   /(минут\p{L}*|секунд\p{L}*|сейчас)[\s,.…—-]*(извините|простите)/iu,
   /(извините|простите)\s*…/iu,
 ];
-export const griefPause = (text: string): boolean => GRIEF.some((r) => r.test(text)) || kkMatch(GRIEF_KK, text);
+export const griefPause = (text: string): boolean => GRIEF.some((r) => r.test(text)) || kkMatch(GRIEF_KK, text) || anyMatch(GRIEF_OTHER, text);
 
 /**
  * Смерть близкого в словах рассказчика (уже, чем LOSS в gaps.ts: без голода, развода и репрессий — о них углубления
  * остаются). По фразе о смерти углублений «Вы рассказывали: «…»» нет вообще — вопрос пункта звучит как есть, бережно.
  */
 const DEATH = /(?<![\p{L}])(умер(?:ла|ли|ш\p{L}*)?(?![\p{L}])|умира\p{L}*|помер\p{L}*|погиб\p{L}*|похорон\p{L}*|хорони\p{L}*|схорони\p{L}*|скончал\p{L}*|не\s+стало|уш(?:ла|[её]л|ли)\s+(?:от\s+нас|из\s+жизни)|овдове\p{L}*|вдов\p{L}*|қайтыс\p{L}*|қаза\s+бол\p{L}*)/iu;
-export const saysDeath = (text: string): boolean => DEATH.test(text) || DEATH.test(text.replace(/ё/g, "е")) || kkMatch([DEATH_KK], text);
+export const saysDeath = (text: string): boolean =>
+  DEATH.test(text) || DEATH.test(text.replace(/ё/g, "е")) || kkMatch([DEATH_KK], text) || anyMatch(DEATH_OTHER, text);
 
 /** Отказ важнее эмоций: на отказ — сразу дальше, без уточнений. */
 export function detectSignal(answer: string): AnswerSignal {
   const text = answer.trim();
-  if (REFUSE.some((r) => r.test(text)) || kkMatch(REFUSE_KK, text)) return "refuses";
-  if (EMOTIONAL.some((r) => r.test(text)) || kkMatch(EMOTIONAL_KK, text)) return "emotional";
+  if (REFUSE.some((r) => r.test(text)) || kkMatch(REFUSE_KK, text) || anyMatch(REFUSE_OTHER, text)) return "refuses";
+  if (EMOTIONAL.some((r) => r.test(text)) || kkMatch(EMOTIONAL_KK, text) || anyMatch(EMOTIONAL_OTHER, text)) return "emotional";
   return null;
 }
 
@@ -299,12 +419,20 @@ const STOP_STEMS = new Set([
   "вспоминаете", "много", "чтобы", "котор",
 ].map((w) => w.slice(0, 5)));
 
+// Л2a: уточнения на языке рассказа (kk, ko, uk) — буквы любого алфавита. Раньше хангыль и ә ғ қ … выкидывались, и два разных
+// корейских уточнения сводились к пустой строке — «повтор». Хангыль: слово (어절) от 2 слогов, основа — первые 2 слога.
+const HANGUL_WORD = /^[\uac00-\ud7a3]+$/u;
 function stems(text: string): Set<string> {
-  const words = text.toLowerCase().replace(/ё/g, "е").match(/[а-яa-z]+/g) ?? [];
-  return new Set(words.filter((w) => w.length >= 4).map((w) => w.slice(0, 5)).filter((w) => !STOP_STEMS.has(w)));
+  const words = text.toLowerCase().replace(/ё/g, "е").match(/[\p{L}]+/gu) ?? [];
+  return new Set(
+    words
+      .filter((w) => (HANGUL_WORD.test(w) ? w.length >= 2 : w.length >= 4))
+      .map((w) => (HANGUL_WORD.test(w) ? w.slice(0, 2) : w.slice(0, 5)))
+      .filter((w) => !STOP_STEMS.has(w)),
+  );
 }
 
-const norm = (t: string) => t.toLowerCase().replace(/ё/g, "е").replace(/[^а-яa-z0-9]+/g, " ").trim();
+const norm = (t: string) => t.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}0-9]+/gu, " ").trim();
 
 /**
  * Уточнение уже звучало — дословно или по смыслу (те же значимые слова). Грубо, но бесплатно и без ИИ:

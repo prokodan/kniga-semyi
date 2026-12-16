@@ -9,6 +9,7 @@ import { PHRASE_LANGS, type PhraseDef, type PhraseLang } from "./types";
 
 export { BLOCK_NAMES, CATALOG } from "./catalog";
 export { PHRASE_LANGS, isPhraseLang, type PhraseDef, type PhraseKind, type PhraseLang } from "./types";
+export { inLang, russianSentences } from "./guard";
 
 const BY_ID = new Map(CATALOG.map((p) => [p.id, p]));
 

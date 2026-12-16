@@ -5,6 +5,7 @@
 // Чистые функции без базы и ИИ.
 import { packLayers } from "@/content/packs";
 import type { StoryFact } from "@/lib/types";
+import { saysNoOther, saysYesOther } from "./policy";
 
 /** Топонимы из глоссария content/packs/koryo/glossary.ts в основной форме (в словаре — основа со «*»). */
 export const GLOSSARY_PLACES = [
@@ -209,7 +210,11 @@ export const confirmKey = (guess: string) => stem(guess.trim());
 
 const YES = /^(да|ага|угу|так|верно|правильно|точно|конечно|да-да)(?![а-яё])/i;
 const NO = /(^|[\s,.!])(нет|не\s+так|неправильно|не\s+то)(?![а-яё])/i;
-const STOP = new Set(["нет", "да", "так", "правильно", "верно", "это", "было", "там", "мы", "я", "вы", "не", "а", "в", "на", "и", "город", "село", "место", "называется", "назывался", "называлось"]);
+const STOP = new Set([
+  "нет", "да", "так", "правильно", "верно", "это", "было", "там", "мы", "я", "вы", "не", "а", "в", "на", "и", "город", "село", "место", "называется", "назывался", "называлось",
+  // Л2a (#1278): «нет» / «да» и служебные слова на kk, ko, en, uk — не «названное слово» в «нет, Бастобе»
+  "жоқ", "жок", "иә", "ия", "емес", "no", "nope", "not", "yes", "yeah", "it", "was", "the", "ні", "це", "було", "아니요", "아뇨", "아니에요", "아니", "네", "예",
+]);
 
 /**
  * Ответ на «Правильно ли я поняла: Уштобе?» → какое написание оставить. Сравниваем с первым вариантом:
@@ -222,9 +227,12 @@ export function resolveName(answer: string, c: UncertainName, o: { anyLetters?: 
   const words = [...a.matchAll(o.anyLetters ? /\p{L}[\p{L}-]*/gu : /[А-Яа-яЁё][А-Яа-яЁё-]*/g)].map((m) => m[0]);
   const G = yo(c.guess);
   const close = words.find((w) => levenshtein(yo(w), G) <= 2 || sameStem(yo(w), G));
-  if (YES.test(a) && !NO.test(a)) return close && yo(close) !== G && !sameStem(yo(close), G) ? close : c.guess;
+  // Л2a (#1278): «да / нет» и на языке рассказа (kk, ko, en, uk) — saysYesOther / saysNoOther; русские — как было
+  const yes = YES.test(a) || saysYesOther(a);
+  const no = NO.test(a) || saysNoOther(a);
+  if (yes && !no) return close && yo(close) !== G && !sameStem(yo(close), G) ? close : c.guess;
   if (close) return c.guess;
-  if (NO.test(a)) {
+  if (no) {
     const named = words.filter((w) => w.length >= 3 && !STOP.has(yo(w)));
     const cap = named.find((w) => (o.anyLetters ? /^\p{Lu}/u : /^[А-ЯЁ]/).test(w)) ?? named[0];
     if (cap) return cap[0]!.toUpperCase() + cap.slice(1);

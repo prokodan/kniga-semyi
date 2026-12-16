@@ -87,6 +87,13 @@ export function promptAddenda(step: AiStep, input: unknown): string[] {
     if (lang === "kk") return ["kk"];
     return typeof lang === "string" && /^[a-z]{2}$/.test(lang) && existsSync(path.join(process.cwd(), "prompts", `assemble.${lang}.md`)) ? [lang] : [];
   }
+  // Л2a (флаг interview_lang_full, #1279): язык вопросов ≠ ru → к промпту next_question / completeness (любого варианта)
+  // дописывается prompts/<шаг>.<lang>.md: мостик и уточнение — сразу на языке рассказа. Без поля (ru) — промпт, версия и
+  // ключ ai_cache прежние (тест).
+  if (step === "next_question" || step === "completeness") {
+    const lang = (input as { lang?: unknown } | null)?.lang;
+    return lang === "kk" || lang === "ko" || lang === "en" || lang === "uk" ? [lang] : [];
+  }
   // Флаг asr_v2: во входе edit есть asr_unsure (хотя бы []) → к prompts/edit.v2.md дописывается prompts/edit.asr.md
   // (ошибки распознавания по смыслу). Только у edit v2 (пары followups). Без поля — промпт, версия и ключ ai_cache прежние (тест).
   if (step === "edit") {
