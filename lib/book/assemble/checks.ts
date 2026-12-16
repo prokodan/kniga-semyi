@@ -18,7 +18,7 @@ import type { AiOutput } from "@/lib/ai/types";
 import { dropUnclear } from "@/lib/pipeline/asr";
 import { dropQuestionEcho, keepKinship, timeInWords } from "@/lib/pipeline/edit-v2";
 import { exactYearsRu, yearsAsSaid } from "@/lib/pipeline/years";
-import { digitYears, FACT_SPLIT, kinSwaps, koPoliteSentences, numeralDiff, rulesOf, UNCLEAR_ANY, type ChapterLang } from "./lang-rules";
+import { digitYears, FACT_SPLIT, kinSwaps, koHumblePronouns, koPoliteSentences, numeralDiff, rulesOf, UNCLEAR_ANY, type ChapterLang } from "./lang-rules";
 import { ANCESTOR_CHAIN, chainLadder, isLadderBlock, isShortList, joinShortList, ladderStep, listLadder } from "./ladder";
 import { dropAdjacent, mergeShort, SHORT_STORY_WORDS, splitGlued } from "./q1";
 import { fold, hasAlias, nameFinder, namesMetric, splitParagraphs, splitSentences, tokens, voiceMetric, type VoiceMetric } from "./metrics";
@@ -1189,6 +1189,8 @@ export function checkChapter(src: ChapterSource, c: Composed, lang: ChapterLang 
   if (lang === "ko") {
     const polite = koPoliteSentences(c.paragraphs.filter((p) => !p.ladder).map((p) => p.text).join("\n"));
     const total = c.paragraphs.filter((p) => !p.ladder).flatMap((p) => splitSentences(p.text)).length;
+    const humble = koHumblePronouns(c.paragraphs.filter((p) => !p.ladder).map((p) => p.text).join("\n"));
+    if (humble.length && polite.length <= total * 0.2) fail("clean", `стиль речи: «${humble[0]}» в повествовании (${humble.length}) — в 한다체 рассказчик говорит «나 / 내 / 우리»: «저는 … 태어났다» → «나는 … 태어났다»`);
     if (polite.length >= 3 && polite.length > total * 0.2) fail("clean", `стиль речи: ${polite.length} из ${total} фраз кончаются на 해요체 / 습니다체 («${polite[0]!.slice(0, 40)}») — повествование пиши в 한다체 (했다, 살았다), меняя только окончание сказуемого`);
   }
 

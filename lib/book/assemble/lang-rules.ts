@@ -288,5 +288,12 @@ export function koPoliteSentences(text: string): string[] {
     .filter((x) => KO_POLITE_END.test(x.replace(KO_QUOTED, " ").trim()));
 }
 
+const KO_HUMBLE = /(?<![가-힣])(저는|제가|저의|저를|저도|저에게|저한테|저희)(?![가-힣])/gu;
+
+/** Вежливое «저 / 제 / 저희» в повествовании корейской главы (вне прямой речи): в 한다체 рассказчик — «나 / 내 / 우리». */
+export function koHumblePronouns(text: string): string[] {
+  return [...text.replace(KO_QUOTED, " ").matchAll(KO_HUMBLE)].map((m) => m[1]!);
+}
+
 /** Пометка «не разобрали слово» — на языках рассказа (расшифровка ставит русскую; модель может её перевести). */
 export const UNCLEAR_ANY = /\[\s*(неразборчиво|нерозбірливо|түсініксіз|анық\s+емес|inaudible|unclear|unintelligible|알아들을\s*수\s*없음|잘\s*안\s*들림)[^\]]*\]/i;

@@ -210,6 +210,8 @@ export interface LangChapterResult {
   pairwiseNote: string;
   /** Та же глава на языке рассказа запасной моделью — только если основная на главе проиграла */
   alt: PathResult | null;
+  /** Судья о главе запасной модели против главы через русский — только если основная проиграла судье */
+  altPairwise: PairwiseOutcome | null;
 }
 
 export interface LangPathAi {
@@ -294,23 +296,35 @@ export async function runLangChapter(ai: LangPathAi, p: LangPersona, ch: LangCha
   const native = await timed(spend.native, ai.models.main, (m) => pathNative(m, src, p.lang, ch.facts), ai.main);
   const viaRu = await timed(spend.viaRu, ai.models.main, (m) => pathViaRu(m, src, p.lang, ch.facts), ai.main);
 
+  const base = { id: src.block, title: chapterTitle(src.block), stories: src.stories.map((s) => ({ id: s.id, question: s.question, answer: s.answers[0] ?? "", followups: s.followups.map((f) => ({ question: f.question, answer: f.answer })) })) };
+  const judgePair = async (nativeText: string): Promise<PairwiseOutcome> => {
+    // роль «chapter» — то, что проверяем (глава на языке рассказа), «stories» — то, с чем сравниваем (глава через русский)
+    const r = await judgeSides(ai.judge!, base, { chapter: nativeText, stories: viaRu.text });
+    return { verdict: r.verdict === "chapter" ? "native" : r.verdict === "stories" ? "via-ru" : "tie", agreed: r.agreed, reason: r.reason.replace(/«глава»/g, "«на языке рассказа»").replace(/«рассказы»/g, "«через русский»"), judge: r.judge || ai.models.judge || "" };
+  };
   let pairwise: PairwiseOutcome | null = null;
   let pairwiseNote = "";
   if (!native.text.trim() || !viaRu.text.trim()) pairwiseNote = viaRu.status === "unavailable" ? "сравнивать не с чем: пути через русский нет" : "сравнивать нечего: одна из глав не собрана";
   else if (!ai.judge) pairwiseNote = "судья не задан";
   else {
     try {
-      const base = { id: src.block, title: chapterTitle(src.block), stories: src.stories.map((s) => ({ id: s.id, question: s.question, answer: s.answers[0] ?? "", followups: s.followups.map((f) => ({ question: f.question, answer: f.answer })) })) };
-      // роль «chapter» — то, что проверяем (глава на языке рассказа), «stories» — то, с чем сравниваем (глава через русский)
-      const r = await judgeSides(ai.judge, base, { chapter: native.text, stories: viaRu.text });
-      pairwise = { verdict: r.verdict === "chapter" ? "native" : r.verdict === "stories" ? "via-ru" : "tie", agreed: r.agreed, reason: r.reason.replace(/«глава»/g, "«на языке рассказа»").replace(/«рассказы»/g, "«через русский»"), judge: r.judge || ai.models.judge || "" };
+      pairwise = await judgePair(native.text);
     } catch (e) {
       pairwiseNote = `судья не ответил: ${failReason(e)}`;
     }
   }
 
   const alt = ai.alt && nativeLoses(native, pairwise) ? await timed(spend.alt, ai.models.alt ?? "", (m) => pathNative(m, src, p.lang, ch.facts), ai.alt) : null;
-  return { persona: p.key, lang: p.lang, block: ch.block, title: chapterTitle(ch.block), stories: ch.stories.length, factsTotal: ch.facts.length, native, viaRu, pairwise, pairwiseNote, alt };
+  // основная проиграла судье — «исправила ли запасная» решает тоже судья, а не только проверки кодом
+  let altPairwise: PairwiseOutcome | null = null;
+  if (alt?.text.trim() && viaRu.text.trim() && ai.judge && pairwise?.verdict === "via-ru") {
+    try {
+      altPairwise = await judgePair(alt.text);
+    } catch {
+      altPairwise = null;
+    }
+  }
+  return { persona: p.key, lang: p.lang, block: ch.block, title: chapterTitle(ch.block), stories: ch.stories.length, factsTotal: ch.facts.length, native, viaRu, pairwise, pairwiseNote, alt, altPairwise };
 }
 
 // ---------------- итог по языкам ----------------
@@ -368,29 +382,30 @@ export function summarizeLang(lang: AssembleLang, chapters: readonly LangChapter
   const native = side((c) => c.native);
   const via = side((c) => c.viaRu);
   const unavailable = own.find((c) => c.viaRu.status === "unavailable");
-  const pairwise = {
-    wins: own.filter((c) => c.pairwise?.verdict === "native").length,
-    ties: own.filter((c) => c.pairwise?.verdict === "tie").length,
-    losses: own.filter((c) => c.pairwise?.verdict === "via-ru").length,
-    unrated: own.filter((c) => !c.pairwise && c.native.text.trim() && c.viaRu.text.trim()).length,
-  };
-
-  // модель: основная проиграла на главе → смотрим, исправила ли запасная (собрала без потерь фактов)
+  // модель: основная проиграла на главе → исправила ли запасная: собрала без потерь фактов, а если основная проиграла
+  // судье — судья больше не выбирает главу через русский
   const lost = own.filter((c) => nativeLoses(c.native, c.pairwise));
   const tried = lost.filter((c) => c.alt);
-  const fixed = tried.filter((c) => okPath(c.alt));
+  const altFixes = (c: LangChapterResult) => okPath(c.alt) && (c.pairwise?.verdict !== "via-ru" || (!!c.altPairwise && c.altPairwise.verdict !== "via-ru"));
+  const fixed = tried.filter(altFixes);
   let advice: ModelAdvice;
   let reason: string;
   if (!own.length || own.every((c) => c.native.status === "ai-failed")) [advice, reason] = ["no-data", "главы не собраны: сбой ИИ"];
   else if (!lost.length) [advice, reason] = ["main", `${models.main} не проиграла ни на одной главе`];
   else if (!tried.length) [advice, reason] = ["no-data", `${models.main} проиграла на ${lost.length} из ${own.length} глав, запасную модель не пробовали`];
-  else if (fixed.length === lost.length) [advice, reason] = ["alt", `${models.main} проиграла на ${lost.length} из ${own.length} глав; ${models.alt ?? "запасная"} собрала их все без потерь`];
+  else if (fixed.length === lost.length) [advice, reason] = ["alt", `${models.main} проиграла на ${lost.length} из ${own.length} глав; ${models.alt ?? "запасная"} исправила их все (факты без потерь, судья не выбирает путь через русский)`];
   else if (fixed.length > 0) [advice, reason] = ["alt", `${models.main} проиграла на ${lost.length} из ${own.length} глав; ${models.alt ?? "запасная"} исправила ${fixed.length} из ${tried.length}`];
-  else [advice, reason] = ["none", `${models.main} проиграла на ${lost.length} из ${own.length} глав, ${models.alt ?? "запасная"} не исправила ни одной — дело в промпте или проверках, а не в модели`];
+  else [advice, reason] = ["none", `${models.main} проиграла на ${lost.length} из ${own.length} глав, ${models.alt ?? "запасная"} не исправила ни одной — дело в промпте, проверках или в самих рассказах, а не в модели`];
 
-  // 🔴 по фактам — у главы рекомендованной модели: там, где запасная исправила, берём её
-  const shown = own.map((c) => (advice === "alt" && c.alt ? c.alt : c.native));
-  const factsRed = shown.some((p) => p.text.trim() && p.factsLost.length > 0);
+  // итог — по главам рекомендованной модели: там, где запасная исправила, берём её главу и её сравнение
+  const eff = own.map((c) => (advice === "alt" && altFixes(c) ? { path: c.alt!, pw: c.altPairwise ?? c.pairwise } : { path: c.native, pw: c.pairwise }));
+  const pairwise = {
+    wins: eff.filter((e) => e.pw?.verdict === "native").length,
+    ties: eff.filter((e) => e.pw?.verdict === "tie").length,
+    losses: eff.filter((e) => e.pw?.verdict === "via-ru").length,
+    unrated: own.filter((c) => !c.pairwise && c.native.text.trim() && c.viaRu.text.trim()).length,
+  };
+  const factsRed = eff.some((e) => e.path.text.trim() && e.path.factsLost.length > 0);
   const bookCost = (ps: PathResult[]) => (ps.length && ps.some((p) => p.calls > 0) ? ((ps.reduce((n, p) => n + p.costUsd, 0) / ps.length) * BOOK_CHAPTERS) : null);
   const nativeRun = own.map((c) => c.native).filter((p) => p.calls > 0);
   const altRun = own.map((c) => c.alt).filter((p): p is PathResult => !!p && p.calls > 0);
@@ -484,7 +499,7 @@ export function renderLangPaths(r: LangPathsReport): string {
   const cell = (p: PathResult) => `${STATUS_RU[p.status]}${p.text.trim() ? ` · голос ${pct(p.voice)} · длина ${p.lengthRatio?.toFixed(2) ?? "—"}` : ""}${p.factsLost.length ? ` · потеряно: ${p.factsLost.join(", ")}` : ""}${p.status !== "ok" && p.reason ? ` · ${p.reason.replace(/\|/g, "/").replace(/\n/g, " ").slice(0, 220)}` : ""}`;
   for (const c of r.chapters) {
     const judge = c.pairwise ? `${c.pairwise.verdict === "native" ? "на языке рассказа" : c.pairwise.verdict === "via-ru" ? "через русский" : "равно"}${c.pairwise.agreed ? "" : " (порядки не согласились)"} — ${c.pairwise.reason.replace(/\|/g, "/").replace(/\n/g, " ").slice(0, 240)}` : c.pairwiseNote;
-    out.push(`| ${c.persona} · ${c.title} | ${cell(c.native)} | ${cell(c.viaRu)} | ${judge} | ${c.alt ? cell(c.alt) : "—"} |`);
+    out.push(`| ${c.persona} · ${c.title} | ${cell(c.native)} | ${cell(c.viaRu)} | ${judge} | ${c.alt ? `${cell(c.alt)}${c.altPairwise ? ` · судья: ${c.altPairwise.verdict === "native" ? "на языке рассказа" : c.altPairwise.verdict === "via-ru" ? "через русский" : "равно"}` : ""}` : "—"} |`);
   }
   out.push("", "</details>");
   // начало каждой главы на языке рассказа — посмотреть глазами (носителю): стиль речи, связки, слова рассказчика

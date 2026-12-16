@@ -75,13 +75,32 @@ export async function runAssemble(ai: Ai, input: AiInput<"assemble">, opts?: Run
   throw failed ?? new AiUnavailableError("assemble", []);
 }
 
+/**
+ * Л2b-2 (флаг book_any_lang): глава на языке рассказа складывается из слов рассказчика, а не из текста редактора, —
+ * ответы на уточнения стоят в истории своими абзацами, часто обрывками («Четверо дітей.», «Four of us.», «다섯이었다.»).
+ * Чтобы модель могла достроить такой ответ словами вопроса (правило 4 промпта) и поставить его к своей фразе, вопросы
+ * уточнений дописываются к `question` истории (до 400 знаков). Только при правилах языка (langRules): русская глава и
+ * казахская глава #495 без флага — вход и ключ ai_cache прежние.
+ */
+export function withFollowupQuestions(input: AiInput<"assemble">, src: Pick<ChapterSource, "stories" | "birthYear">): AiInput<"assemble"> {
+  const ordered = orderStories(src.stories, src.birthYear);
+  return {
+    ...input,
+    stories: input.stories.map((st, i) => {
+      const asked = (ordered[i]?.followups ?? []).map((f) => f.question.trim()).filter(Boolean);
+      if (!asked.length) return st;
+      return { ...st, question: `${st.question} (уточнения интервьюера к этой истории, по порядку: ${asked.map((q) => `«${q}»`).join("; ")})`.slice(0, 400) };
+    }),
+  };
+}
+
 export async function assembleOnce(ai: Ai, src: OriginSource, retryNote?: string | null, opts?: RunOpts): Promise<Omit<Assembled, "attempts">> {
   const input = assembleInput(src, retryNote ?? undefined);
   // Л2b-1: глава на любом языке рассказа — поле lang (kk — как было; ko / en / uk — дополнение prompts/assemble.<lang>.md, Л2b-2)
   const lang = src.lang && src.lang !== "ru" ? src.lang : undefined;
-  const out = await runAssemble(ai, lang ? { ...input, lang } : input, opts);
   // Л2b-2: правила проверок — языка главы, если вызывающий просит (langRules, за флагом book_any_lang); иначе русские, как раньше
   const rules: ChapterLang = src.langRules && isChapterLang(lang) ? lang : "ru";
+  const out = await runAssemble(ai, lang ? { ...(rules === "ru" ? input : withFollowupQuestions(input, src)), lang } : input, opts);
   const composed = compose(src, out, rules);
   return { composed, checks: checkChapter(src, composed, rules) };
 }

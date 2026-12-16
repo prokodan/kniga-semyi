@@ -5,9 +5,10 @@
 import { describe, expect, it } from "vitest";
 import type { AiOutput } from "@/lib/ai/types";
 import { checkChapter, compose, lostFacts } from "./checks";
-import { CHAPTER_LANGS, LANG_RULES, digitYears, kinSwaps, koPoliteSentences, koStem, numeralDiff, rulesOf, type RuleLang } from "./lang-rules";
+import { assembleOnce, withFollowupQuestions } from "./chapter";
+import { CHAPTER_LANGS, LANG_RULES, digitYears, kinSwaps, koHumblePronouns, koPoliteSentences, koStem, numeralDiff, rulesOf, type RuleLang } from "./lang-rules";
 import { voiceMetric } from "./metrics";
-import type { ChapterSource, SourceStory } from "./source";
+import { assembleInput, type ChapterSource, type SourceStory } from "./source";
 
 const story = (id: string, text: string, extra: Partial<SourceStory> = {}): SourceStory => ({
   id,
@@ -119,6 +120,31 @@ describe("Л2b-2: корейский — стиль 한다체 не считае�
     // у других языков проверки нет
     const en = source(EN);
     expect(fails(checkChapter(en, compose(en, answer(EN.map((s) => s.text)), "en"), "en"))).toEqual([]);
+  });
+
+  it("«저는 … 태어났다»: вежливое «저» рядом с 한다체 — «стиль речи» красный; «나는» — нет", () => {
+    const src = source(KO);
+    const mixed = compose(src, answer([chapter[0]!.replace("나는 1941년에", "저는 1941년에"), chapter[1]!]), "ko");
+    expect(fails(checkChapter(src, mixed, "ko")).join("\n")).toMatch(/clean: стиль речи: «저는» в повествовании/);
+    expect(koHumblePronouns("나는 학교에 갔다. 선생님이 \"저는 괜찮아요\" 하셨다. 저고리를 입었다.")).toEqual([]);
+    expect(koHumblePronouns("저희 집은 바닷가에 있었다. 제가 셋째였다.")).toEqual(["저희", "제가"]);
+  });
+
+  it("вопросы уточнений идут модели в question — только при правилах языка", async () => {
+    const stories = [story("a1", "I was born in Leeds in 1941.\n\nFour of us.", { question: "Where were you born?", answers: ["I was born in Leeds in 1941.", "Four of us."], followups: [{ question: "How many of you were there?", answer: "Four of us." }] }), EN[1]!];
+    const src = source(stories);
+    const plain = assembleInput(src);
+    const withQ = withFollowupQuestions(plain, src);
+    expect(withQ.stories[0]!.question).toBe("Where were you born? (уточнения интервьюера к этой истории, по порядку: «How many of you were there?»)");
+    expect(withQ.stories[1]).toEqual(plain.stories[1]);
+    const seen: string[] = [];
+    const ai = { run: (async (_step: string, input: { stories: { id: string; question: string; text: string }[] }) => (seen.push(input.stories[0]!.question), { parts: input.stories.map((s) => ({ stories: [s.id], text: s.text, ladder: false })), epigraph: "", subtitle: "" })) as never };
+    await assembleOnce(ai, { ...src, lang: "en" });
+    await assembleOnce(ai, { ...src, lang: "en", langRules: true });
+    expect(seen).toEqual(["Where were you born?", withQ.stories[0]!.question]);
+    // достроенный ответ («There were four of us.») — не новые слова: слова уточнения разрешены
+    const c = compose(src, answer(["I was born in Leeds in 1941. There were four of us.", EN[1]!.text]), "en");
+    expect(fails(checkChapter(src, c, "en"))).toEqual([]);
   });
 
   it("выдуманная фраза — слова не из историй", () => {
