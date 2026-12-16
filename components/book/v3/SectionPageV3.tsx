@@ -10,14 +10,14 @@ import { STATUS_LABEL } from "@/lib/book/view/build";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView, SectionView } from "@/lib/book/view/types";
 import { ChapterProgress } from "../ChapterProgress";
-import type { SectionFast } from "../SectionPage";
+import type { SectionAnyText, SectionFast } from "../SectionPage";
 import { FragmentsList, StoriesList } from "../StoriesList";
 import { ChapterLangProvider, ChapterLangTabs } from "./ChapterLang";
 import { ChapterTextV3, type ChapterWordV3 } from "./ChapterTextV3";
 import { BOOK_V3 } from "./classes";
 
-const LANG_NAME = { ko: "корейский (한국어)", kk: "казахский (қазақша)" } as const;
-const LANG_TEXT = { ko: "корейский текст", kk: "казахский текст" } as const;
+const LANG_NAME: Partial<Record<string, string>> = { ko: "корейский (한국어)", kk: "казахский (қазақша)" };
+const LANG_TEXT: Partial<Record<string, string>> = { ko: "корейский текст", kk: "казахский текст" };
 
 function plural(n: number, one: string, few: string, many: string): string {
   const m10 = n % 10;
@@ -34,6 +34,8 @@ export function SectionPageV3({
   next,
   fast,
   words = [],
+  any = null,
+  extra,
 }: {
   view: BookView;
   section: SectionView;
@@ -42,6 +44,10 @@ export function SectionPageV3({
   fast?: SectionFast | null;
   /** «Слова нашей семьи» этой главы (lib/book/build.ts chapterFamilyWords); пусто — без подчёркиваний */
   words?: ChapterWordV3[];
+  /** Л2c (флаг book_any_lang): подписи на языке интерфейса; нет — как раньше */
+  any?: SectionAnyText | null;
+  /** Л2c: правка абзацев главы семьёй */
+  extra?: React.ReactNode;
 }) {
   const s = section;
   const hub = view.hrefs.hub ? `${view.hrefs.hub}#toc-${s.key}` : null;
@@ -68,9 +74,9 @@ export function SectionPageV3({
 
         <header className="flex flex-col gap-3">
           <p className={BOOK_V3.eyebrowSeal}>
-            {[s.number ? `Глава ${s.number}` : "Раздел книги", s.status === "chapter" ? null : STATUS_LABEL[s.status]].filter(Boolean).join(" · ")}
+            {any ? any.eyebrow : [s.number ? `Глава ${s.number}` : "Раздел книги", s.status === "chapter" ? null : STATUS_LABEL[s.status]].filter(Boolean).join(" · ")}
           </p>
-          <h1 className={BOOK_V3.h1}>
+          <h1 className={BOOK_V3.h1} lang={s.titleLang}>
             {s.ru}
             {s.second ? (
               <span lang={s.secondLang ?? undefined} className="block font-display text-2xl font-semibold text-jade">
@@ -84,12 +90,18 @@ export function SectionPageV3({
 
         {s.chapter ? (
           <>
+            {s.manualCheck && any ? (
+              <p role="status" data-testid="manual-check" className={BOOK_V3.inset}>
+                {any.check}
+              </p>
+            ) : null}
             <ChapterTextV3 texts={s.chapter.texts} cards={Boolean(view.ux)} words={words} />
             {s.chapter.byStories.map((l) => (
               <p key={l} className={BOOK_V3.hint}>
-                Перевод главы целиком на {LANG_NAME[l]} ещё проверяем — {LANG_TEXT[l]} есть в каждом рассказе главы ниже.
+                {any?.byStories[l] ?? `Перевод главы целиком на ${LANG_NAME[l] ?? l} ещё проверяем — ${LANG_TEXT[l] ?? "текст"} есть в каждом рассказе главы ниже.`}
               </p>
             ))}
+            {extra}
           </>
         ) : s.status === "assembling" && !fast ? (
           <p className={BOOK_V3.inset}>Глава собирается из этих рассказов в один связный текст — обычно это 10–15 минут. Пока рассказы можно читать по одному.</p>

@@ -7,7 +7,10 @@ import { spineItemOf } from "@/lib/book/assemble/source";
 import { bookRepoOrNull, type BookRepo } from "@/lib/db/book";
 import { LIFE_BLOCKS, type BookChapter as ChapterRow, type BookLang, type LifeBlock, type Story, type Storyteller } from "@/lib/types";
 import { chapterAudioParts, playableSignedUrls, type AudioPart } from "./chapter";
-import { readyChapters, storiesInChapterOrder, type ReadyChapter } from "./chapters";
+import { readyChapters, readyChaptersAny, storiesInChapterOrder, type AnyReadyChapter, type ReadyChapter } from "./chapters";
+import { anyView, bookDisplay, type BookDisplay } from "./display";
+import { flagFor } from "@/lib/source-flag";
+import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { itemCaptionIn, narratorGender } from "./narrator";
 import { foreignCaption } from "./pieces";
 import { BLOCKS } from "@/content/questions/blocks";
@@ -82,6 +85,9 @@ export interface ChapterVoices {
   family: { id: string; name: string; book_langs: string[] | null; labs: string[] | null };
   /** Готовая глава (подзаголовок, эпиграф); null — главы сейчас нет (пересобирается / отклонена): голоса по порядку записи */
   chapter: ReadyChapter | null;
+  /** Л2c (флаг book_any_lang, новая пара): модель показа книги и глава на основном языке книги; иначе полей нет */
+  display?: BookDisplay;
+  anyChapter?: AnyReadyChapter | null;
   voices: ChapterVoice[];
 }
 
@@ -104,15 +110,21 @@ export async function loadChapterVoices(storytellerId: string, block: LifeBlock)
   // #735: у раздела нет своих рассказов, но есть показанная глава из одних кусков — её голоса: куски
   const rows = await loadChapterRows(f.id);
   const chapter = readyChapters(rows, storytellerId).get(block) ?? null;
-  if (!raw.length && !chapter) return null;
+  // Л2c (флаг book_any_lang): книга без русского или с en / uk — глава на основном языке книги (русская строка служебная)
+  const ctx = f.source ? { familyId: f.id, labs: f.labs ?? null, source: f.source } : null;
+  const anyOn = ctx ? flagFor("book_any_lang", ctx) : false;
+  const shown = anyOn ? bookDisplay(effectiveBookLangs(f, { kk: flagFor("lang_kk", ctx!), any: true }), true) : null;
+  const display = shown && anyView(shown) ? shown : null;
+  const anyChapter = display ? (readyChaptersAny(rows, storytellerId, display.langs).get(block) ?? null) : null;
+  if (!raw.length && !chapter && !anyChapter) return null;
   const texts = await repo.storyTexts(raw.map((s) => s.id));
   const stories = raw.map((s) => withStoryTexts(s, texts));
 
   // #677 C.5: куски чужих рассказов, перенесённые в эту главу, — их голос: кусок исходной записи по секундам
   // (scores.fragments.in[].seconds, шаг align), секунд нет — рассказ целиком
-  const incoming = chapter ? incomingPieces(rows, storytellerId, block) : [];
+  const incoming = chapter || anyChapter ? incomingPieces(rows, storytellerId, block) : [];
   const foreign = await loadForeign(repo, f.id, storytellerId, incoming.map((p) => p.storyId));
-  const { inChapter, later } = storiesInChapterOrder(chapter?.storyOrder ?? [], [...stories, ...foreign]);
+  const { inChapter, later } = storiesInChapterOrder(chapter?.storyOrder ?? anyChapter?.storyOrder ?? [], [...stories, ...foreign]);
   const ordered = [...inChapter, ...later];
   const gender = narratorGender({ storyteller: storyteller.gender ?? null, answers: stories.map((s) => s.text_ru), name: storyteller.name });
   const voices = await Promise.all(
@@ -131,7 +143,7 @@ export async function loadChapterVoices(storytellerId: string, block: LifeBlock)
       };
     }),
   );
-  return { block, storyteller, family: { id: f.id, name: f.name, book_langs: f.book_langs ?? null, labs: f.labs ?? null }, chapter, voices };
+  return { block, storyteller, family: { id: f.id, name: f.name, book_langs: f.book_langs ?? null, labs: f.labs ?? null }, chapter, voices, ...(display ? { display, anyChapter } : {}) };
 }
 
 // ---------------- #677 C.5: голос чужого куска ----------------

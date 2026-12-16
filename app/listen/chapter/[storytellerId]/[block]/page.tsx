@@ -14,6 +14,8 @@ import { ListenChapter } from "@/components/ui/v3/ListenChapter";
 import { ListenAlt, ListenFooter, ListenHeading, ListenPerson, ListenQuote, ListenQuotes, ListenScreen } from "@/components/ui/v3/ListenParts";
 import { LISTEN_THEME_COLOR, ListenPageStyle } from "../../../_v3/ListenPageStyle";
 import { designV3 } from "@/lib/flags/preview";
+import { blockTitle } from "@/lib/book/display";
+import type { BookLang } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -36,8 +38,10 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const [{ storytellerId, block }, { s }] = await Promise.all([params, searchParams]);
   const data = await load(storytellerId, block, s);
   if (!data) return { title: "Книга семьи", robots: { index: false, follow: false } };
-  const title = `${data.storyteller.name} — глава «${blockOf(data.block)?.ru ?? "Рассказы"}»`;
-  const description = data.chapter?.texts.ru.epigraph ?? "Живой голос из «Книги семьи»";
+  // Л2c (флаг book_any_lang, новая пара): название и эпиграф — на основном языке книги
+  const d = data.display;
+  const title = `${data.storyteller.name} — глава «${d ? blockTitle(data.block, d.main) : (blockOf(data.block)?.ru ?? "Рассказы")}»`;
+  const description = (d ? data.anyChapter?.texts[d.main]?.epigraph : data.chapter?.texts.ru.epigraph) ?? "Живой голос из «Книги семьи»";
   return { title: `${title} · Книга семьи`, description, robots: { index: false, follow: false }, openGraph: { title, description, type: "music.playlist", siteName: "Книга семьи" } };
 }
 
@@ -53,15 +57,21 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
 
   const { storyteller, chapter, voices } = data;
   const b = blockOf(data.block);
+  // Л2c (флаг book_any_lang, новая пара): глава на основном языке книги, второй — вторым; подписи интерфейса — без
+  // строки второго языка (они по языку интерфейса, а не по паре книги). Без флага и у ru,ko / ru,kk — как было.
+  const d = data.display ?? null;
   // подписи — по базовой паре языков книги, как на странице голоса истории
-  const second = secondLang(uiLangs(bookLangs(data.family)));
-  const ui = second ? LANG_UI[second] : null;
+  const second = d ? (d.langs.slice(0, 2).includes("ko") ? ("ko" as const) : null) : secondLang(uiLangs(bookLangs(data.family)));
+  const ui = d ? null : second ? LANG_UI[second] : null;
+  const mainTitle = d ? blockTitle(data.block, d.main) : (b?.ru ?? "Рассказы");
+  const secondTitle: { lang: BookLang; text: string } | null = d ? (d.second ? { lang: d.second, text: blockTitle(data.block, d.second) } : null) : second === "ko" && b?.ko ? { lang: "ko", text: b.ko } : null;
+  const mainLang: BookLang = d ? d.main : "ru";
   // #516: фото рассказчика с древа (флаг family_tree), как на странице семьи; иначе — со /start
   const photo = await photoSignedUrl(await storytellerPhotoPath(data.family, storyteller), 12 * 60 * 60);
   const name = storyteller.name;
   const meta = [lifeYears(storyteller), storyteller.birth_place].filter(Boolean).join(" · ");
   const items = voices.map((v) => ({ storyId: v.storyId, title: v.title, caption: v.caption, captionSecond: v.captionSecond, href: listenPath(v.storyId), seconds: v.seconds, parts: v.parts, ...(v.source ? { source: v.source } : {}) }));
-  const ru = chapter?.texts.ru ?? null;
+  const ru = d ? (data.anyChapter?.texts[d.main] ?? null) : (chapter?.texts.ru ?? null);
 
   // Д3c (флаг design_v3): тёмный экран; то же содержимое и порядок. Без флага — разметка ниже, как была
   if (await designV3()) {
@@ -73,8 +83,8 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
           kicker="Глава"
           title={
             <>
-              «{b?.ru ?? "Рассказы"}»
-              {second === "ko" && b?.ko ? <span lang="ko"> · {b.ko}</span> : null}
+              {d ? <span lang={mainLang}>«{mainTitle}»</span> : <>«{mainTitle}»</>}
+              {secondTitle ? <span lang={secondTitle.lang}> · {secondTitle.text}</span> : null}
             </>
           }
         >
@@ -83,11 +93,11 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
         <ListenChapter
           items={items}
           artist={name}
-          album={`Книга семьи · ${b?.ru ?? "Рассказы"}`}
+          album={`Книга семьи · ${mainTitle}`}
           between={
             ru?.epigraph ? (
               <ListenQuotes>
-                <ListenQuote text={ru.epigraph} lang="ru" />
+                <ListenQuote text={ru.epigraph} lang={mainLang} />
               </ListenQuotes>
             ) : null
           }
@@ -132,11 +142,11 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
       <div className="flex flex-col gap-1">
         <p className="text-sm tracking-widest text-seal uppercase">Глава</p>
         <h2 className="font-serif text-2xl leading-snug">
-          «{b?.ru ?? "Рассказы"}»
-          {second === "ko" && b?.ko ? (
-            <span lang="ko" className="text-lg text-ink-soft">
+          {d ? <span lang={mainLang}>«{mainTitle}»</span> : <>«{mainTitle}»</>}
+          {secondTitle ? (
+            <span lang={secondTitle.lang} className="text-lg text-ink-soft">
               {" "}
-              · {b.ko}
+              · {secondTitle.text}
             </span>
           ) : null}
         </h2>
@@ -147,11 +157,11 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
       <ChapterVoices
         items={items}
         artist={name}
-        album={`Книга семьи · ${b?.ru ?? "Рассказы"}`}
+        album={`Книга семьи · ${mainTitle}`}
         between={
           ru?.epigraph ? (
             <div className="w-full text-left">
-              <Quote text={ru.epigraph} lang="ru" size="md" />
+              <Quote text={ru.epigraph} lang={mainLang} size="md" />
             </div>
           ) : null
         }

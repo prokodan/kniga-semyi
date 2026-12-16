@@ -26,6 +26,11 @@ import { loadCompletionInput } from "@/lib/book/complete-db";
 import { bankForPacks } from "@/lib/interview/bank";
 import { familySpeller, lastSpellingAt, spellChapterRow, spellStory } from "@/lib/spelling";
 import { buildBookView, type ViewStory } from "./build";
+import { bookDisplay, spreadLangs } from "@/lib/book/display";
+import { readManual } from "@/lib/book/assemble/manual";
+import { withManual } from "@/lib/book/manual-show";
+import { sectionEdit } from "./load-pure";
+import type { SectionEditLang } from "./types";
 import { capabilitiesFor, type BookAudience } from "./capabilities";
 import type { Locale } from "@/lib/i18n/locales";
 import { bookMilestoneText, chapterRecords, chapterSummaryText } from "./record-status";
@@ -130,7 +135,25 @@ export interface LoadBookViewOptions {
   recipes?: boolean;
   /** #1177: язык подписей статусов глав и вехи (по умолчанию русский) */
   locale?: Locale;
+  /**
+   * Л2c (флаг book_any_lang, #1322): страница раздела — наложить ручные правки семьи на главу этого раздела и (edit) отдать
+   * абзацы для правки. Не задано — правки не читаем (хаб, центр, киоск).
+   */
+  section?: { block: LifeBlock; edit: boolean };
 }
+
+/** Л2c: ручные правки главы раздела (колонка book_chapters.manual); без базы или сбой — без правок. */
+async function sectionManual(familyId: string, storytellerId: string, block: LifeBlock): Promise<Partial<Record<string, unknown>>> {
+  const repo = bookRepoOrNull();
+  if (!repo) return {};
+  try {
+    return await repo.chapterManual({ familyId, storytellerId, block });
+  } catch (e) {
+    console.warn(`[book-view] ${familyId.slice(0, 8)}: ручные правки — ${e instanceof Error ? e.message : e}`);
+    return {};
+  }
+}
+
 
 /**
  * Модель книги семьи. null — семьи нет. Аудитория решает, что попадёт в модель: у киоска нет голосов, ссылок с токеном и
@@ -162,10 +185,21 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const centerHrefs = opts.audience === "center" ? { ...base, tree: `/center/tree/${encodeURIComponent(family.id)}` } : base;
   // Ф2 (флаг payments_v2): плитка «Тариф и покупки» вместо «Допы»
   const hrefs = caps.showTokens && paymentsV2() ? { ...centerHrefs, purchases: `/checkout/${encodeURIComponent(token)}/plan` } : centerHrefs;
+  // Л2c (флаг book_any_lang): книга на любом языке — языки от реестра, основной первым; без флага — как раньше
+  const anyLang = flagFor("book_any_lang", ctx);
+  const kk = flagFor("lang_kk", ctx);
+  const showLangs = effectiveBookLangs(family, anyLang ? { kk, any: true } : kk);
+  const display = anyLang ? bookDisplay(showLangs, true) : null;
+  // Л2c (#1322): ручные правки семьи — только у страницы раздела и только с флагом
+  const sec = display && opts.section && storyteller ? opts.section : null;
+  const manual = sec && storyteller ? await sectionManual(family.id, storyteller.id, sec.block) : {};
+  const hasManual = Object.values(manual).some((v) => readManual(v).length > 0);
   const input = {
     familyId: family.id,
     familyName: family.name,
-    langs: effectiveBookLangs(family, flagFor("lang_kk", ctx)),
+    langs: showLangs,
+    ...(display ? { display } : {}),
+    ...(hasManual ? { manualEdit: (row: BookChapter, mains: readonly BookChapter[]) => (row.block === sec!.block ? withManual(manual, row, mains) : row) } : {}),
     ko: uiHasKorean(langs),
     storyteller,
     stories,
@@ -183,7 +217,9 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const loop = storyteller ? await recordLoopView(view, opts.locale).catch(() => null) : null;
   // Ф2 (флаг accounts_v1): карточки историй в главе и «есть начало · N историй» в оглавлении
   const ux = flagFor("accounts_v1", ctx);
-  const built = { ...buildBookView({ ...input, ...(opts.locale ? { locale: opts.locale } : {}), ...(ux ? { ux } : {}), ...(loop ? { skippedBlocks: loop.skippedBlocks, ...(loop.chapters ? { records: loop.chapters } : {}) } : {}) }), ...(loop ? { loop } : {}) };
+  const builtView = { ...buildBookView({ ...input, ...(opts.locale ? { locale: opts.locale } : {}), ...(ux ? { ux } : {}), ...(loop ? { skippedBlocks: loop.skippedBlocks, ...(loop.chapters ? { records: loop.chapters } : {}) } : {}) }), ...(loop ? { loop } : {}) };
+  // Л2c (#1322): абзацы главы раздела для правки семьёй и флажок «ваша правка сохранена — проверьте»
+  const built = sec && display && storyteller ? withSectionEdit(builtView, sec, sectionEdit(manual, rows.filter((r) => r.storyteller_id === storyteller.id && r.block === sec.block), spreadLangs(display))) : builtView;
   // чат U: PDF собран до правки имён — отметка на плитке «Книга PDF»
   const named = book?.has_pdf && caps.showTokens && (await namesAfter(ctx, book.built_at)) ? { ...built, namesChanged: true } : built;
   // Д8b (флаг family_recipe_v2): пункт оглавления «Рецепты нашей семьи» — есть рецепт с карточкой (у семьи, по ссылке)
@@ -199,6 +235,16 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const all = { ...level, recipes: [...level.recipes, ...level.voiceRecipes] };
   const decisions = decisionsView({ token, level: all, rows, storytellerId: storyteller?.id, blocks, stored, words });
   return { ...draft, decisions, pendingRecipes: recipesToTranslate(all.recipes, stored, langs.slice(0, 2)).length };
+}
+
+/** Л2c: раздел страницы — с абзацами для правки (право правки) и флажком проверки. */
+function withSectionEdit<V extends Pick<BookView, "sections">>(view: V, sec: { block: LifeBlock; edit: boolean }, edit: SectionEditLang[]): V {
+  const check = edit.some((l) => l.paras.some((p) => p.check));
+  if (!edit.length) return view;
+  return {
+    ...view,
+    sections: view.sections.map((s) => (s.block === sec.block ? { ...s, ...(sec.edit ? { edit } : {}), ...(check ? { manualCheck: true as const } : {}) } : s)),
+  };
 }
 
 /** Д8b: «1 рецепт» / «2 рецепта» — подпись пункта оглавления. */

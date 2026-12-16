@@ -9,7 +9,7 @@ import { verifyListen } from "@/lib/book/qr";
 import { cardCls } from "@/components/ui/Card";
 import { Quote } from "@/components/chapter/Quote";
 import { VoicePlayer } from "@/components/chapter/VoicePlayer";
-import { listenLangs } from "./langs";
+import { listenAnyLangs, listenLangs } from "./langs";
 import { ListenAlt, ListenEmpty, ListenFooter, ListenHeading, ListenPerson, ListenQuote, ListenQuotes, ListenScreen } from "@/components/ui/v3/ListenParts";
 import { ListenPlayer } from "@/components/ui/v3/ListenPlayer";
 import { LISTEN_THEME_COLOR, ListenPageStyle } from "../_v3/ListenPageStyle";
@@ -34,6 +34,15 @@ const load = cache(async (storyId: string, sig: string | undefined) => {
   // чат U (флаг name_spelling): название и цитата — с правками имён семьи; без флага — как есть
   const spell = await familySpeller({ familyId: raw.family.id, labs: raw.family.labs });
   const data = spell.active ? { ...raw, story: spellStory(raw.story, spell), texts: raw.texts.map((r) => spellStoryText(r, spell)) } : raw;
+  // Л2c (флаг book_any_lang, новая пара): название и цитата — на языках книги, основной первым; русский — только если выбран
+  const any = await listenAnyLangs(data.story.family_id);
+  if (any) {
+    const alts = any.filter((l): l is SecondLang => l !== "ru").map((lang) => ({ lang, ...langText(data.story, data.texts, lang) }));
+    const story = any.includes("ru") ? data.story : { ...data.story, title: null, quote: null };
+    // русский выбран вторым (uk | ru): название по-русски пока остаётся верхней строкой (story.title) — порядок строк на
+    // странице голоса истории — хвост Л2c (заметки PR); глава (/listen/chapter) уже идёт основным языком первым
+    return { ...data, story, second: null, alts };
+  }
   const langs = await listenLangs(data.story.family_id);
   const second = secondLang(langs);
   const alts = targetLangs(langs).map((lang) => ({ lang, ...langText(data.story, data.texts, lang) }));

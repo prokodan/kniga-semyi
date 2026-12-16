@@ -15,8 +15,8 @@ import { ChapterProgress } from "./ChapterProgress";
 import { ChapterText } from "./ChapterText";
 import { FragmentsList, StoriesList } from "./StoriesList";
 
-const LANG_NAME = { ko: "корейский (한국어)", kk: "казахский (қазақша)" } as const;
-const LANG_TEXT = { ko: "корейский текст", kk: "казахский текст" } as const;
+const LANG_NAME: Partial<Record<string, string>> = { ko: "корейский (한국어)", kk: "казахский (қазақша)" };
+const LANG_TEXT: Partial<Record<string, string>> = { ko: "корейский текст", kk: "казахский текст" };
 
 function plural(n: number, one: string, few: string, many: string): string {
   const m10 = n % 10;
@@ -36,7 +36,36 @@ export interface SectionFast {
   multi?: boolean;
 }
 
-export function SectionPage({ view, section, caps, next, fast }: { view: BookView; section: SectionView; caps: BookCapabilities; next: SectionView | null; fast?: SectionFast | null }) {
+/**
+ * Л2c (флаг book_any_lang): подписи вокруг главы на языке интерфейса (готовые строки от маршрута) и место для правки
+ * абзацев. Не заданы — страница как раньше.
+ */
+export interface SectionAnyText {
+  /** «Глава 2» / «2-тарау» — шапка раздела */
+  eyebrow: string;
+  /** «Перевод главы целиком на … ещё проверяем…» по языку */
+  byStories: Partial<Record<string, string>>;
+  /** «Ваша правка сохранена — проверьте…» */
+  check: string;
+}
+
+export function SectionPage({
+  view,
+  section,
+  caps,
+  next,
+  fast,
+  any,
+  extra,
+}: {
+  view: BookView;
+  section: SectionView;
+  caps: BookCapabilities;
+  next: SectionView | null;
+  fast?: SectionFast | null;
+  any?: SectionAnyText | null;
+  extra?: React.ReactNode;
+}) {
   const s = section;
   const hub = view.hrefs.hub ? `${view.hrefs.hub}#toc-${s.key}` : null;
   const nextHref = next ? view.hrefs.section(next.key) : null;
@@ -50,9 +79,9 @@ export function SectionPage({ view, section, caps, next, fast }: { view: BookVie
 
       <header className="flex flex-col gap-1">
         <p className="text-sm tracking-widest text-seal uppercase">
-          {[s.number ? `Глава ${s.number}` : "Раздел книги", s.status === "chapter" ? null : STATUS_LABEL[s.status]].filter(Boolean).join(" · ")}
+          {any ? any.eyebrow : [s.number ? `Глава ${s.number}` : "Раздел книги", s.status === "chapter" ? null : STATUS_LABEL[s.status]].filter(Boolean).join(" · ")}
         </p>
-        <h1 className="font-serif text-3xl leading-tight">
+        <h1 className="font-serif text-3xl leading-tight" lang={s.titleLang}>
           {s.ru}
           {s.second ? (
             <span lang={s.secondLang ?? undefined} className="text-xl text-ink-soft">
@@ -65,7 +94,15 @@ export function SectionPage({ view, section, caps, next, fast }: { view: BookVie
 
       {fast ? <ChapterProgress token={fast.token} section={s.key} initial={fast.view} pollBackoff={fast.pollBackoff ?? false} multi={fast.multi ?? true} /> : null}
 
-      <SectionBody view={view} section={s} caps={caps} fast={Boolean(fast)} />
+      {s.manualCheck && any ? (
+        <p role="status" data-testid="manual-check" className={cardCls("deep", "md", "text-ink")}>
+          {any.check}
+        </p>
+      ) : null}
+
+      <SectionBody view={view} section={s} caps={caps} fast={Boolean(fast)} any={any ?? null} />
+
+      {extra}
 
       {s.status === "none" && caps.canEdit && view.hrefs.record ? (
         <Link href={view.hrefs.record} className={buttonCls("primary", "lg", MAIN)}>
@@ -95,7 +132,19 @@ export function SectionPage({ view, section, caps, next, fast }: { view: BookVie
  * Содержимое раздела без шапки и навигации: текст главы (или «собирается» / «пока нет»), «Послушать главу», рассказы и
  * куски. Страница раздела семьи и книга в кабинете центра (components/book/BookShelf) — одно и то же.
  */
-export function SectionBody({ view, section, caps, fast = false }: { view: BookView; section: SectionView; caps: BookCapabilities; fast?: boolean }) {
+export function SectionBody({
+  view,
+  section,
+  caps,
+  fast = false,
+  any = null,
+}: {
+  view: BookView;
+  section: SectionView;
+  caps: BookCapabilities;
+  fast?: boolean;
+  any?: SectionAnyText | null;
+}) {
   const s = section;
   const own = s.stories.length > 0;
   // U5: центр и киоск рассказы не правят — без «поправить»
@@ -107,7 +156,7 @@ export function SectionBody({ view, section, caps, fast = false }: { view: BookV
             <ChapterText texts={s.chapter.texts} cards={Boolean(view.ux)} />
             {s.chapter.byStories.map((l) => (
               <p key={l} className="text-sm text-muted">
-                Перевод главы целиком на {LANG_NAME[l]} ещё проверяем — {LANG_TEXT[l]} есть в каждом рассказе главы ниже.
+                {any?.byStories[l] ?? `Перевод главы целиком на ${LANG_NAME[l] ?? l} ещё проверяем — ${LANG_TEXT[l] ?? "текст"} есть в каждом рассказе главы ниже.`}
               </p>
             ))}
           </>

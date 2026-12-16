@@ -37,6 +37,7 @@ import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { BookSetupCard } from "./BookSetupCard";
 import type { VoiceSamples } from "./voice-samples";
+import type { BookLang } from "@/lib/types";
 
 const box = "flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink";
 const mark = "size-5 shrink-0 accent-seal";
@@ -149,6 +150,12 @@ function Radios({ name, title, options, value, onChange, k }: { name: string; ti
   );
 }
 
+/** Л2c: выбор «Книга для внуков» — 1–2 разных языка из списка листа. */
+function anyBookOk(id: string, langs: readonly BookLang[]): boolean {
+  const parts = id.split(",");
+  return parts.length >= 1 && parts.length <= 2 && new Set(parts).size === parts.length && parts.every((p) => (langs as readonly string[]).includes(p));
+}
+
 /** Л1c (флаг start_v3, вместе с design_v3): карточка «Как будет устроена книга» вместо трёх вопросов блока 2. */
 export interface StartV3Props {
   /** умолчания по точке входа (startDefaultsFor) */
@@ -156,6 +163,8 @@ export interface StartV3Props {
   voice: VoiceSamples;
   /** «Ещё язык можно добавить позже — 4 900 ₸» — цена, уже форматированная */
   addLangPrice: string;
+  /** Л2c (флаг book_any_lang): языки листа «Книга для внуков» — любые 1–2 из реестра; нет — прежние три варианта */
+  anyLangs?: BookLang[];
 }
 
 export interface StartChoicesProps {
@@ -236,7 +245,7 @@ export function StartFormV2({
   const bookOpts = bookChoicesFor(effective, choices.kkOn, choices.initialBook);
   // Л1c: с карточкой варианты — по реестру языков, без привязки к традициям; умолчание — по точке входа
   const spokenOk = (id: string) => (v3Start ? spokenChoicesV3(choices.spokenKkOn ?? false) : spokenOpts).some((c) => c.id === id);
-  const bookOk = (id: string) => (v3Start ? bookChoicesV3(choices.kkOn) : bookOpts).some((c) => c.id === id);
+  const bookOk = (id: string) => (v3Start?.anyLangs ? anyBookOk(id, v3Start.anyLangs) : (v3Start ? bookChoicesV3(choices.kkOn) : bookOpts).some((c) => c.id === id));
   const spokenValue = spoken && spokenOk(spoken) ? spoken : (v3Start?.defaults.spoken ?? defaults.spoken);
   const bookValue = book && bookOk(book) ? book : (v3Start?.defaults.book ?? defaults.book);
   // Л1c: книга RU + KR и без корё-сарам — имя по-корейски тоже пригодится
@@ -494,6 +503,7 @@ export function StartFormV2({
             picked
             suggestKz={v3Start.defaults.suggestKz}
             addLangPrice={v3Start.addLangPrice}
+            {...(v3Start.anyLangs ? { anyLangs: v3Start.anyLangs } : {})}
           />
           {choices.langChangeOn && (
             <p className={k.small}>

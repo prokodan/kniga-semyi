@@ -26,6 +26,7 @@ import { StartFormV2 } from "./StartFormV2";
 import { CountryStep } from "./CountryStep";
 import { designV3 } from "@/lib/flags/preview";
 import { startVoiceSamples } from "./voice-samples";
+import { ALL_BOOK_LANGS, bookLangAllowed } from "@/lib/pipeline/langs";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
@@ -135,6 +136,8 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
           ),
           voice: await startVoiceSamples(),
           addLangPrice: formatKzt(LANG_EXTRA_KZT),
+          // Л2c (флаг book_any_lang): лист «Книга для внуков» — любые 1–2 языка из реестра (слой book ≥ beta)
+          ...(flag("book_any_lang") ? { anyLangs: ALL_BOOK_LANGS.filter((l) => bookLangAllowed(l, { kk: choices.kkOn, any: true })) } : {}),
         }
       : undefined;
   const form = (
