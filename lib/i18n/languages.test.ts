@@ -28,10 +28,12 @@ import { LOCALE_NAMES, LOCALES, READY_LOCALES, type Locale } from "./locales";
 const ROOT = path.resolve(__dirname, "../..");
 
 describe("реестр = старые enum (значения до Д1c)", () => {
-  it("BookLang / BOOK_LANGS — ru, ko, kk", () => {
-    expectTypeOf<BookLang>().toEqualTypeOf<"ru" | "ko" | "kk">();
+  it("BookLang / BOOK_LANGS — ru, ko, kk + en, uk (Л2b-1: слой book ≥ beta, за флагом book_any_lang)", () => {
+    expectTypeOf<BookLang>().toEqualTypeOf<"ru" | "ko" | "kk" | "en" | "uk">();
     // порядок z.enum нигде не виден (нет сериализации схем) — сверяем набор
-    expect([...BOOK_LANGS].sort()).toEqual(["kk", "ko", "ru"]);
+    expect([...BOOK_LANGS].sort()).toEqual(["en", "kk", "ko", "ru", "uk"]);
+    expect(LANGUAGES.en.layers.book.flag).toBe("book_any_lang");
+    expect(LANGUAGES.uk.layers.book.flag).toBe("book_any_lang");
     expect(listedLanguages("book")).toEqual(BOOK_LANGS);
   });
 
@@ -43,10 +45,10 @@ describe("реестр = старые enum (значения до Д1c)", () => 
     for (const l of ["ko", "en", "uk", "mixed"]) expect(spoken.safeParse([l]).success).toBe(false);
   });
 
-  it("translate from / to — те же языки книги", () => {
+  it("translate from / to — те же языки книги (Л2b-1: + en, uk)", () => {
     const t = inputSchemas.translate;
-    for (const l of ["ru", "ko", "kk"]) expect(t.shape.to.safeParse(l).success).toBe(true);
-    for (const l of ["en", "uk", "koryo"]) expect(t.shape.to.safeParse(l).success).toBe(false);
+    for (const l of ["ru", "ko", "kk", "en", "uk"]) expect(t.shape.to.safeParse(l).success).toBe(true);
+    for (const l of ["koryo", "xx"]) expect(t.shape.to.safeParse(l).success).toBe(false);
   });
 
   it("LOCALES и LOCALE_NAMES — ru · en · kk · ko · uk в том же порядке и с теми же подписями (переключатель)", () => {
@@ -58,8 +60,8 @@ describe("реестр = старые enum (значения до Д1c)", () => 
     expect(Object.keys(LOCALE_NAMES)).toEqual(["ru", "en", "kk", "ko", "uk"]);
   });
 
-  it("/start: пакет второго языка книги — { ko: koryo, kk: kz }", () => {
-    expect(BOOK_LANG_PACK).toEqual({ ko: "koryo", kk: "kz" });
+  it("/start: пакет второго языка книги — { ko: koryo, kk: kz, uk: ua } (uk — Л2b-1; варианты /start его не предлагают)", () => {
+    expect(BOOK_LANG_PACK).toEqual({ ko: "koryo", kk: "kz", uk: "ua" });
   });
 
   it("/start: варианты рассказа и книги — только языки из списков реестра", () => {
@@ -119,7 +121,7 @@ describe("реестр честен к репозиторию", () => {
 describe("функции реестра", () => {
   it("canTell / canBook", () => {
     expect(["ru", "en", "kk", "ko", "koryo", "uk", "xx"].filter((c) => canTell(c))).toEqual(["ru", "kk", "koryo"]);
-    expect(["ru", "en", "kk", "ko", "koryo", "uk", "xx"].filter((c) => canBook(c))).toEqual(["ru", "kk", "ko"]);
+    expect(["ru", "en", "kk", "ko", "koryo", "uk", "xx"].filter((c) => canBook(c))).toEqual(["ru", "en", "kk", "ko", "uk"]);
     expect(canBook("kk", "on")).toBe(false);
     expect(canBook("ko", "on")).toBe(true);
     expect(canTell("kk", "on")).toBe(false);
@@ -130,11 +132,11 @@ describe("функции реестра", () => {
     expect(languagesFor("ui", "on")).toEqual(["ru"]);
     expect(languagesFor("ui", "beta")).toEqual(["en", "kk", "ko", "uk"]);
     expect(languagesFor("book", ["on"])).toEqual(["ru", "ko"]);
-    expect(languagesFor("book", "off")).toEqual(["en", "koryo", "uk"]);
+    expect(languagesFor("book", "off")).toEqual(["koryo"]);
   });
 
-  it("uk — интерфейс beta (Л1b), остальные слои off", () => {
-    for (const l of LAYERS) expect(layerStatus("uk", l)).toBe(l === "ui" ? "beta" : "off");
+  it("uk — интерфейс beta (Л1b), книга beta (Л2b-1), остальные слои off", () => {
+    for (const l of LAYERS) expect(layerStatus("uk", l)).toBe(l === "ui" || l === "book" ? "beta" : "off");
   });
 });
 

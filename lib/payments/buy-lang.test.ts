@@ -35,6 +35,15 @@ describe("buyLang (#983)", () => {
     expect((await memoryPaymentsStore().ordersOf(familyId)).length).toBe(2);
   });
 
+  it("Л2b-1: право extra.lang.<код> — для любого языка реестра (en, uk); незнакомый код не продаём", async () => {
+    const familyId = fam();
+    const r = await buyLang({ familyId, token: "tok", lang: "en", origin });
+    expect(r).toMatchObject({ amountKzt: 4_900, demo: true });
+    await buyLang({ familyId, token: "tok", lang: "uk", origin });
+    expect((await memoryPaymentsStore().entitlementsOf(familyId)).map((e) => e.sku).sort()).toEqual(["extra.lang.en", "extra.lang.uk"]);
+    await expect(buyLang({ familyId, token: "tok", lang: "xx", origin })).rejects.toThrow(/языка книги нет/);
+  });
+
   it("цена языка — из прайса (4 900 ₸), без флага — константа старого пути", async () => {
     expect(await langPriceKzt()).toBe(4_900);
     vi.stubEnv("FLAGS_ON", "none");

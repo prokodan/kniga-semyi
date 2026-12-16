@@ -8,6 +8,16 @@ vi.mock("server-only", () => ({}));
 // и пропущенное рассказчиком — у всех, флаги книги не читаются. labs семьи решают только языки (lang_kk, lang_change,
 // third_lang — chapterLangs). FLAGS_ON=none — как Production: флаги v2+ включены, остальные (third_lang) решают labs.
 vi.stubEnv("FLAGS_ON", "none");
+// Л2b-1: ступени лестницы языков (app_settings.lang_stages) — в памяти теста, а не в базе
+const stagesHolder = vi.hoisted(() => ({ settings: new Map<string, string>() }));
+vi.mock("@/lib/db/staff", async (orig) => ({
+  ...(await orig<typeof import("@/lib/db/staff")>()),
+  platformStore: () => ({
+    getSetting: async (k: string) => stagesHolder.settings.get(k) ?? null,
+    setSetting: async (k: string, v: string) => void stagesHolder.settings.set(k, v),
+    setRegionDefault: async () => undefined,
+  }),
+}));
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AiRouter } from "@/lib/ai/router";
@@ -1587,5 +1597,140 @@ describe("Q2 (#1142, флаг assembler_q1): рассказ перенесён �
     const t = setup({ stories: [father()], labs: ["assembler_q1"] });
     expect(await runChapterUnit(t.db, t.ai, t.key("work"))).toMatchObject({ status: "нет готовых историй" });
     expect(t.tables.book_chapters).toEqual([]);
+  });
+});
+
+// ── Л2b-1 (#1307, флаг book_any_lang): глава на языке рассказа, книга на любом языке ─────────────────────────────
+import { platformStore } from "@/lib/db/staff";
+import { applyManual, chapterParas, originWithManual, paraHash, readManual } from "./manual";
+import { resetLangStageMemo, setLangStage } from "./native-stage";
+
+describe("Л2b-1: глава на языке рассказа, книга на любом языке (book_any_lang)", () => {
+  const kkStories = () => [story("s1", "roots", "roots-01", KK_ROOTS_RU, { transcript: KK_ROOTS })];
+  const ADMIN = { kind: "superadmin" as const, staffId: "staff-1", via: "staff" as const, grants: [] };
+  const stage = async (lang: string, to: "off" | "eval" | "review" | "pilot" | "on") => {
+    resetLangStageMemo();
+    await setLangStage(ADMIN, lang, to, platformStore()!);
+  };
+  const reset = () => {
+    stagesHolder.settings.clear();
+    resetLangStageMemo();
+  };
+
+  it("моно kk (рассказ kk, книга только kk) — глава казахская, русского нигде нет: ни строки, ни перевода", async () => {
+    reset();
+    const t = setup({ langs: ["kk"], labs: ["book_any_lang"], stories: kkStories() });
+    await t.drive("roots");
+    expect(t.calls.find((c) => c.step === "assemble")!.lang).toBe("kk");
+    expect(t.tables.book_chapters!.map((r) => r.lang)).toEqual(["kk"]);
+    expect(flat(t.chapter("roots", "kk")!.text)).toBe(KK_ROOTS);
+    expect(t.calls.filter((c) => c.step === "translate")).toEqual([]);
+  });
+
+  it("рассказ kk, книга только en — путь kk → en одним переводом, без русского", async () => {
+    reset();
+    const t = setup({ langs: ["en"], labs: ["book_any_lang"], stories: kkStories() });
+    const res = await t.drive("roots");
+    expect(res.units.map((u) => u.split(":").slice(0, 2).join(":"))).toEqual(["assemble:checking", "judge:ready", "translate:en", "—:готово"]);
+    const tr = t.calls.filter((c) => c.step === "translate");
+    expect(tr).toHaveLength(1);
+    expect(tr[0]).toMatchObject({ from: "kk", to: "en" });
+    expect(flat(tr[0]!.text)).toBe(KK_ROOTS); // переводится казахский оригинал, а не русская версия
+    expect(t.tables.book_chapters!.map((r) => r.lang).sort()).toEqual(["en", "kk"]);
+    expect(t.chapter("roots", "en")).toMatchObject({ status: "ready" }); // обратного перевода у kk → en нет
+    expect((t.chapter("roots", "en")!.scores as { from?: string }).from).toBe("kk");
+    expect(t.calls.some((c) => c.step === "back_translate")).toBe(false);
+  });
+
+  it("рассказ kk, книга kk,ko — корейский переводится с казахского напрямую (без цепочки через русский)", async () => {
+    reset();
+    const t = setup({ langs: ["kk", "ko"], labs: ["book_any_lang"], stories: kkStories() });
+    await t.drive("roots");
+    expect(t.calls.filter((c) => c.step === "translate").map((c) => `${c.from}>${c.to}`)).toEqual(["kk>ko"]);
+    expect(t.tables.book_chapters!.some((r) => r.lang === "ru")).toBe(false);
+  });
+
+  it("рассказ ru, книга ru,ko — как сейчас: с флагом и без — те же шаги, вызовы и тексты", async () => {
+    reset();
+    const off = setup({ langs: ["ru", "ko"], plain: true });
+    const on = setup({ langs: ["ru", "ko"], plain: true, labs: ["book_any_lang"] });
+    const a = await off.drive("roots");
+    const b = await on.drive("roots");
+    expect(b.units).toEqual(a.units);
+    expect(on.calls).toEqual(off.calls);
+    for (const lang of ["ru", "ko"]) {
+      const [x, y] = [off.chapter("roots", lang)!, on.chapter("roots", lang)!];
+      expect({ text: y.text, status: y.status, source_hash: y.source_hash }).toEqual({ text: x.text, status: x.status, source_hash: x.source_hash });
+    }
+  });
+
+  it("флаг выключен — рассказ kk с книгой kk,ru как до Л2b-1 (#495): казахская главная строка, перевод kk → ru", async () => {
+    reset();
+    const t = setup({ langs: ["kk", "ru"], stories: kkStories() });
+    await t.drive("roots");
+    expect(t.calls.filter((c) => c.step === "translate").map((c) => `${c.from}>${c.to}`)).toEqual(["kk>ru"]);
+  });
+
+  it("лестница: kk откатили на off — глава через русский; вернули on — снова на казахском; pilot — только семье с book_native_lang", async () => {
+    reset();
+    await stage("kk", "off");
+    const via = setup({ langs: ["kk", "ru"], labs: ["book_any_lang"], stories: kkStories() });
+    await via.drive("roots");
+    expect(via.calls.find((c) => c.step === "assemble")!.lang).toBeUndefined();
+    expect((via.chapter("roots", "ru")!.scores as { origin?: string }).origin).toBeUndefined();
+    // главная строка — русская (сборка из русской версии историй); казахская строка, если будет, — перевод ru → kk
+    expect(via.tables.book_chapters!.find((r) => r.lang === "ru")).toBeTruthy();
+    expect(via.calls.filter((c) => c.step === "translate").every((c) => (c.from ?? "ru") === "ru")).toBe(true);
+
+    await stage("kk", "pilot");
+    const noPilot = setup({ langs: ["kk", "ru"], labs: ["book_any_lang"], stories: kkStories() });
+    await noPilot.drive("roots");
+    expect(noPilot.calls.find((c) => c.step === "assemble")!.lang).toBeUndefined();
+    const pilot = setup({ langs: ["kk", "ru"], labs: ["book_any_lang", "book_native_lang"], stories: kkStories() });
+    await pilot.drive("roots");
+    expect(pilot.calls.find((c) => c.step === "assemble")!.lang).toBe("kk");
+
+    await stage("kk", "on");
+    const back = setup({ langs: ["kk", "ru"], labs: ["book_any_lang"], stories: kkStories() });
+    await back.drive("roots");
+    expect(back.calls.find((c) => c.step === "assemble")!.lang).toBe("kk");
+    reset();
+  });
+
+  it("ручные правки: пересборка и перевод их не перетирают; правка оригинала — перевод заново, ручной абзац перевода остаётся", async () => {
+    reset();
+    const t = setup({ langs: ["kk", "en"], labs: ["book_any_lang"], stories: kkStories() });
+    await t.drive("roots");
+    const kkRow = t.tables.book_chapters!.find((r) => r.lang === "kk")!;
+    const enRow = t.tables.book_chapters!.find((r) => r.lang === "en")!;
+    const kkParas = chapterParas(String(kkRow.text));
+    // семья поправила первый абзац английской главы
+    enRow.manual = [{ paragraph: 0, text: "My own words, fixed by the family.", origin: paraHash(kkParas[0]!), at: "2026-12-16T10:00:00Z" }];
+    // и последний абзац казахского оригинала
+    const last = kkParas.length - 1;
+    kkRow.manual = [{ paragraph: last, text: "Біз бес бала едік, мен ең үлкені болдым.", origin: paraHash(kkParas[last]!), at: "2026-12-16T10:01:00Z" }];
+    const translatesBefore = t.calls.filter((c) => c.step === "translate").length;
+    await t.drive("roots");
+    // правка оригинала → перевод заново (с правкой в тексте), колонки manual не тронуты
+    const tr = t.calls.filter((c) => c.step === "translate");
+    expect(tr.length).toBe(translatesBefore + 1);
+    expect(tr.at(-1)!.text).toContain("мен ең үлкені болдым");
+    expect(readManual(enRow.manual)).toHaveLength(1);
+    expect(readManual(kkRow.manual)).toHaveLength(1);
+    const shownEn = applyManual(chapterParas(String(enRow.text)), readManual(enRow.manual), originWithManual({ text: String(kkRow.text) }, readManual(kkRow.manual)));
+    expect(shownEn[0]).toEqual({ text: "My own words, fixed by the family.", manual: true, check: false });
+    // повторный заход ничего не переводит
+    const n = t.calls.length;
+    await t.drive("roots");
+    expect(t.calls.length).toBe(n);
+
+    // рассказ изменился — глава пересобрана; правки на месте, у правки перевода — флажок «проверьте» (абзац оригинала другой)
+    const s1 = t.tables.stories!.find((x) => x.id === "s1")!;
+    s1.transcript = KK_ROOTS.replace("Жуалы ауданындағы", "Талас ауданындағы");
+    await t.drive("roots");
+    expect(readManual(kkRow.manual)).toHaveLength(1);
+    expect(readManual(enRow.manual)).toHaveLength(1);
+    const shownAfter = applyManual(chapterParas(String(enRow.text)), readManual(enRow.manual), originWithManual({ text: String(kkRow.text) }, readManual(kkRow.manual)));
+    expect(shownAfter[0]).toMatchObject({ text: "My own words, fixed by the family.", manual: true, check: true });
   });
 });

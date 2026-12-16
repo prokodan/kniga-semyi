@@ -2,6 +2,7 @@
 // стили — Listen.module.css (почему не утилиты — там же). Ссылок своих страница не придумывает (§0.3).
 import type { ReactNode } from "react";
 import s from "./Listen.module.css";
+import type { BookLang } from "@/lib/types";
 
 export function ListenScreen({ tagline, lang, children }: { tagline: string | null; lang: string | null; children: ReactNode }) {
   return (
@@ -70,7 +71,7 @@ export function ListenQuotes({ children }: { children: ReactNode }) {
   return <div className={s.quotes}>{children}</div>;
 }
 
-export function ListenQuote({ text, lang }: { text: string | null; lang: "ru" | "ko" | "kk" }) {
+export function ListenQuote({ text, lang }: { text: string | null; lang: BookLang }) {
   if (!text) return null;
   const clean = text.replace(/^[«"“„]+|[»"”]+$/g, "").trim();
   return (

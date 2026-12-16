@@ -18,6 +18,7 @@ import { sendAccessAlert } from "@/lib/privacy/server";
 import { afterPaid } from "./after-paid";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
+import { listedLanguages } from "@/lib/i18n/languages";
 import { distinctBooks, type OwnedBook } from "./books";
 import { defaultPriceBook, findSku, PLAN_SKU, PRICE_VERSION, sellable, SKUS, type PlanId, type PriceBook, type Right } from "./catalog";
 import { PRODUCT_TITLES, type Plan, type SoonExtra } from "./plans";
@@ -313,6 +314,8 @@ export async function langPriceKzt(): Promise<number> {
  * уведомления или сверки (docs/v3/PAYMENTS.md §8). Повтор в ту же минуту и уже купленный язык — тот же заказ.
  */
 export async function buyLang(i: { familyId: string; token: string; lang: string; origin: string }): Promise<{ orderId: string; amountKzt: number; demo: boolean; repeated: boolean }> {
+  // Л2b-1: право extra.lang.<код> — для любого языка слоя book реестра (ru, kk, ko, en, uk); незнакомый код — не продаём
+  if (!isBookLangCode(i.lang)) throw new PaymentError("unknown_sku", "Такого языка книги нет");
   const p = serverPayments();
   const r = await p.createOrder({
     familyId: i.familyId,
@@ -336,6 +339,11 @@ export async function buyLang(i: { familyId: string; token: string; lang: string
   }
   if (order.status !== "paid") throw new PaymentError("not_paid", "Оплата не прошла — попробуйте, пожалуйста, ещё раз");
   return { orderId: order.id, amountKzt: order.amount_kzt, demo: order.mode === "demo", repeated: !r.created };
+}
+
+/** Л2b-1: код языка книги из реестра (слой book) — что можно продать правом extra.lang.<код>. */
+function isBookLangCode(lang: string): boolean {
+  return (listedLanguages("book") as readonly string[]).includes(lang);
 }
 
 export { PRICE_VERSION };
