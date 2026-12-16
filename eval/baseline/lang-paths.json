@@ -1,0 +1,852 @@
+{
+  "schema": "lang-paths/v1",
+  "generatedAt": "2026-12-16T18:05:24.742Z",
+  "commit": "c8dd4c97384b9e12c1d0a5635f6b71d605e095cc",
+  "mock": false,
+  "flag": "book_any_lang",
+  "models": {
+    "main": "gemini-3.5-flash-lite",
+    "alt": "gemini-3.6-flash",
+    "judge": "gpt-5.4"
+  },
+  "costNote": "оценка по длине текста: 1 токен ≈ 3 знака входа и выхода, цены — lib/ai/config.ts; книга — 8 глав; без шага редактора — он общий для обоих путей",
+  "langs": [
+    {
+      "lang": "kk",
+      "chapters": 4,
+      "pairwise": {
+        "wins": 2,
+        "ties": 2,
+        "losses": 0,
+        "unrated": 0
+      },
+      "native": {
+        "assembled": 4,
+        "rejected": 0,
+        "failed": 0,
+        "voiceAvg": 0.9303835569315445,
+        "factsLost": 0,
+        "factsTotal": 40
+      },
+      "viaRu": {
+        "available": true,
+        "reason": "",
+        "assembled": 4,
+        "rejected": 0,
+        "failed": 0,
+        "voiceAvg": 0.8766447368421053,
+        "factsLost": 2,
+        "factsTotal": 40
+      },
+      "factsRed": false,
+      "model": {
+        "advice": "main",
+        "name": "gemini-3.5-flash-lite",
+        "reason": "gemini-3.5-flash-lite не проиграла ни на одной главе",
+        "mainLost": 0,
+        "altTried": 0,
+        "altFixed": 0
+      },
+      "costUsd": {
+        "nativeBook": 0.0169786,
+        "altBook": null,
+        "viaRuBook": 0.029878533333333332
+      },
+      "gate": "pass"
+    },
+    {
+      "lang": "ko",
+      "chapters": 4,
+      "pairwise": {
+        "wins": 4,
+        "ties": 0,
+        "losses": 0,
+        "unrated": 0
+      },
+      "native": {
+        "assembled": 4,
+        "rejected": 0,
+        "failed": 0,
+        "voiceAvg": 0.984375,
+        "factsLost": 1,
+        "factsTotal": 44
+      },
+      "viaRu": {
+        "available": true,
+        "reason": "",
+        "assembled": 4,
+        "rejected": 0,
+        "failed": 0,
+        "voiceAvg": 0.41770833333333335,
+        "factsLost": 11,
+        "factsTotal": 44
+      },
+      "factsRed": false,
+      "model": {
+        "advice": "alt",
+        "name": "gemini-3.6-flash",
+        "reason": "gemini-3.5-flash-lite проиграла на 1 из 4 глав; gemini-3.6-flash исправила их все (факты без потерь, судья не выбирает путь через русский)",
+        "mainLost": 1,
+        "altTried": 1,
+        "altFixed": 1
+      },
+      "costUsd": {
+        "nativeBook": 0.015428666666666665,
+        "altBook": 0.034232,
+        "viaRuBook": 0.027222333333333334
+      },
+      "gate": "pass"
+    },
+    {
+      "lang": "en",
+      "chapters": 4,
+      "pairwise": {
+        "wins": 4,
+        "ties": 0,
+        "losses": 0,
+        "unrated": 0
+      },
+      "native": {
+        "assembled": 4,
+        "rejected": 0,
+        "failed": 0,
+        "voiceAvg": 0.8979532163742691,
+        "factsLost": 0,
+        "factsTotal": 51
+      },
+      "viaRu": {
+        "available": true,
+        "reason": "",
+        "assembled": 3,
+        "rejected": 1,
+        "failed": 0,
+        "voiceAvg": 0.6666666666666667,
+        "factsLost": 3,
+        "factsTotal": 51
+      },
+      "factsRed": false,
+      "model": {
+        "advice": "main",
+        "name": "gemini-3.5-flash-lite",
+        "reason": "gemini-3.5-flash-lite не проиграла ни на одной главе",
+        "mainLost": 0,
+        "altTried": 0,
+        "altFixed": 0
+      },
+      "costUsd": {
+        "nativeBook": 0.019874133333333332,
+        "altBook": null,
+        "viaRuBook": 0.03956813333333333
+      },
+      "gate": "pass"
+    },
+    {
+      "lang": "uk",
+      "chapters": 4,
+      "pairwise": {
+        "wins": 2,
+        "ties": 2,
+        "losses": 0,
+        "unrated": 0
+      },
+      "native": {
+        "assembled": 4,
+        "rejected": 0,
+        "failed": 0,
+        "voiceAvg": 0.901702786377709,
+        "factsLost": 0,
+        "factsTotal": 49
+      },
+      "viaRu": {
+        "available": true,
+        "reason": "",
+        "assembled": 4,
+        "rejected": 0,
+        "failed": 0,
+        "voiceAvg": 0.8965643274853801,
+        "factsLost": 1,
+        "factsTotal": 49
+      },
+      "factsRed": false,
+      "model": {
+        "advice": "main",
+        "name": "gemini-3.5-flash-lite",
+        "reason": "gemini-3.5-flash-lite не проиграла ни на одной главе",
+        "mainLost": 0,
+        "altTried": 0,
+        "altFixed": 0
+      },
+      "costUsd": {
+        "nativeBook": 0.01889506666666667,
+        "altBook": null,
+        "viaRuBook": 0.028123533333333332
+      },
+      "gate": "pass"
+    }
+  ],
+  "chapters": [
+    {
+      "persona": "aigerim-kk",
+      "lang": "kk",
+      "block": "roots",
+      "title": "Корни",
+      "stories": 3,
+      "factsTotal": 12,
+      "native": {
+        "text": "",
+        "voice": 0.9444444444444444,
+        "lengthRatio": 1.0168067226890756,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0021247999999999996,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.8947368421052632,
+        "lengthRatio": 1.0258620689655173,
+        "factsLost": [
+          "Қырық бірінші",
+          "Қырық үшінші"
+        ],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0037305999999999997,
+        "calls": 2
+      },
+      "pairwise": {
+        "verdict": "native",
+        "agreed": true,
+        "reason": "«на языке рассказа» точнее держится за сказанное в stories и сохраняет семейный голос: «менен көп үлкен», «Қырық бірінші жылы». В «через русский» есть лишняя редактура и искажения деталей/имён: «дүниеге келдім», «шатырға дейін», «Сарсен», «Құлан», чего рассказчик не говорил.",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": null,
+      "altPairwise": null
+    },
+    {
+      "persona": "aigerim-kk",
+      "lang": "kk",
+      "block": "childhood",
+      "title": "Детство",
+      "stories": 3,
+      "factsTotal": 9,
+      "native": {
+        "text": "",
+        "voice": 0.8823529411764706,
+        "lengthRatio": 1.0275229357798166,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0021024999999999998,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.9375,
+        "lengthRatio": 1.018181818181818,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.003729,
+        "calls": 2
+      },
+      "pairwise": {
+        "verdict": "tie",
+        "agreed": false,
+        "reason": "порядки не согласились — «равно». A/B: «через русский» связнее и естественнее выстраивает куски: описание дома и жайлау идут вместе, затем отдельным эпизодом история с қозы, потом игры и Зейнеп. В «на языке рассказа» фраза «Сол кезде асық ойнайтынбыз» после истории про қозы создаёт менее ясный переход и слабее порядок. · B/A: «через русский» и «на языке рассказа» одинаково полно передают все факты из stories, ничего не добавляют и не теряют. Разница только в одном связующем слове в «на языке рассказа» («Ал», «Сол кезде»), но по связности, порядку, голосу и повторам это не даёт явного преимущества.",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": null,
+      "altPairwise": null
+    },
+    {
+      "persona": "bolat-kk",
+      "lang": "kk",
+      "block": "roots",
+      "title": "Корни",
+      "stories": 3,
+      "factsTotal": 11,
+      "native": {
+        "text": "",
+        "voice": 1,
+        "lengthRatio": 1.017391304347826,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0021294,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.9375,
+        "lengthRatio": 1.0535714285714286,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.003730066666666666,
+        "calls": 2
+      },
+      "pairwise": {
+        "verdict": "tie",
+        "agreed": false,
+        "reason": "порядки не согласились — «равно». A/B: «на языке рассказа» лучше держит единый голос рассказчика и связность: в «через русский» вставки «А шешем» и особенно «И вот көкем» ломают речь и звучат не как слова рассказчика. Порядок и повторы в обоих вариантах одинаковые, факты из stories переданы одинаково. · B/A: «через русский» мен «на языке рассказа» stories-тегі барлық деректі бірдей сақтайды, ештеңе қоспайды да, түсірмейді. Айырма тек ұсақ байланыстырушы сөздерде («И вот»/«Сосын», «А шешем»/«Ал шешем»), бұл отбасы үшін оқылым сапасын анық өзгертіп тұрған жоқ.",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": null,
+      "altPairwise": null
+    },
+    {
+      "persona": "bolat-kk",
+      "lang": "kk",
+      "block": "childhood",
+      "title": "Детство",
+      "stories": 3,
+      "factsTotal": 8,
+      "native": {
+        "text": "",
+        "voice": 0.8947368421052632,
+        "lengthRatio": 1.009009009009009,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0021326,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.7368421052631579,
+        "lengthRatio": 1.0660377358490567,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0037495999999999996,
+        "calls": 2
+      },
+      "pairwise": {
+        "verdict": "native",
+        "agreed": true,
+        "reason": "«на языке рассказа» точнее следует рассказам: «Жазда күні бойы суда болатынбыз», «сырғанақ тебетінбіз», «Көрші Әлібек деген баламен ойнайтынмын» переданы без искажения. В «через русский» есть потери и подмены фактов: «Жаз бен түні бойы» вместо «Жазда күні бойы», «коньки» вместо «сырғанақ», и меняется формулировка про Әлібека.",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": null,
+      "altPairwise": null
+    },
+    {
+      "persona": "hanna-uk",
+      "lang": "uk",
+      "block": "roots",
+      "title": "Корни",
+      "stories": 3,
+      "factsTotal": 14,
+      "native": {
+        "text": "",
+        "voice": 0.8421052631578947,
+        "lengthRatio": 1.0789473684210527,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0023886333333333334,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.9375,
+        "lengthRatio": 1.0723684210526316,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0035350000000000004,
+        "calls": 2
+      },
+      "pairwise": {
+        "verdict": "tie",
+        "agreed": false,
+        "reason": "порядки не согласились — «равно». A/B: «через русский» лучше связывает уточнения с основным рассказом: список детей собран в одну фразу, а про маму и отца детали стоят рядом с тем, к чему относятся. Оба варианта сохраняют факты и голос рассказчицы, но в «на языке рассказа» есть более заметная анкетная дробность («Було нас...», затем отдельно имена). · B/A: «на языке рассказа» точнее следует исходным рассказам и ставит уточнения рядом с тем местом, к которому они относятся: имя матери после её описания, имя отца перед ответом о месте гибели. В «через русский» есть перестановки и склейки вроде «Мама навчила мене...» и «Загинув п",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": null,
+      "altPairwise": null
+    },
+    {
+      "persona": "hanna-uk",
+      "lang": "uk",
+      "block": "childhood",
+      "title": "Детство",
+      "stories": 3,
+      "factsTotal": 11,
+      "native": {
+        "text": "",
+        "voice": 0.7647058823529411,
+        "lengthRatio": 1.1223021582733812,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0023500333333333332,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.8125,
+        "lengthRatio": 1.1079136690647482,
+        "factsLost": [
+          "сорок сьом"
+        ],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0034682666666666665,
+        "calls": 2
+      },
+      "pairwise": {
+        "verdict": "native",
+        "agreed": true,
+        "reason": "«на языке рассказа» ближе к живому рассказу и точнее держит голос рассказчицы: «А в сорок сьомому році…», «Вижили тим…», «Товаришувала я…» звучат как в stories, тогда как в «через русский» есть более редакторские замены вроде «пережили голод», «простягалася левада», «Подружкою моєю була». Порядок в обоих естественный, повторов лишних нет.",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": null,
+      "altPairwise": null
+    },
+    {
+      "persona": "margaret-en",
+      "lang": "en",
+      "block": "roots",
+      "title": "Корни",
+      "stories": 3,
+      "factsTotal": 15,
+      "native": {
+        "text": "",
+        "voice": 0.85,
+        "lengthRatio": 1.0643564356435644,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0025587666666666664,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.8333333333333334,
+        "lengthRatio": 1.0495049504950495,
+        "factsLost": [
+          "forty-five"
+        ],
+        "status": "rejected",
+        "reason": "перечень имён: в одном абзаце ≥ 3 новых людей, названных по имени (Артур, Джин, Ронни) — цепочку предков вынеси лесенкой; остальных вводи по одному-двое на абзац, каждого — со своей фразой из истории",
+        "attempts": 2,
+        "costUsd": 0.006128399999999999,
+        "calls": 3
+      },
+      "pairwise": {
+        "verdict": "native",
+        "agreed": true,
+        "reason": "«на языке рассказа» точнее следует рассказу: сохраняет «back-to-back», «scullery», «lavvy», «Dad», «didn't meet», «corporation» и естественно вставляет уточнения на своих местах. В «через русский» есть выдуманные или подменённые детали («semi-detached house», «pantry», «Father was at the front», «city transport»), а фраза «How to make a proper Yorkshire pudding» стоит обрывком, из-за чего хуже связность и голос.",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": null,
+      "altPairwise": null
+    },
+    {
+      "persona": "margaret-en",
+      "lang": "en",
+      "block": "childhood",
+      "title": "Детство",
+      "stories": 3,
+      "factsTotal": 10,
+      "native": {
+        "text": "",
+        "voice": 0.9473684210526315,
+        "lengthRatio": 1.0047846889952152,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0024500666666666666,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.8333333333333334,
+        "lengthRatio": 1,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0037590666666666665,
+        "calls": 2
+      },
+      "pairwise": {
+        "verdict": "native",
+        "agreed": true,
+        "reason": "«на языке рассказа» точнее держит голос рассказчицы: «clip round the ear», «I was more upset…» и естественно ставит уточнение про мороженое сразу после эпизода в парке. В «через русский» есть чужеродное смешение языка («Мы играли out in the street») и сглаживание формулировок («smack», «What upset me most»), которых в stories не было.",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": null,
+      "altPairwise": null
+    },
+    {
+      "persona": "mykola-uk",
+      "lang": "uk",
+      "block": "roots",
+      "title": "Корни",
+      "stories": 3,
+      "factsTotal": 14,
+      "native": {
+        "text": "",
+        "voice": 1,
+        "lengthRatio": 1.0379746835443038,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0023850333333333335,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.9473684210526315,
+        "lengthRatio": 1.0445859872611465,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0035827,
+        "calls": 2
+      },
+      "pairwise": {
+        "verdict": "tie",
+        "agreed": false,
+        "reason": "порядки не согласились — «равно». A/B: «через русский» лучше собирает ответы с уточнениями в цельные куски: про мать сразу рядом стоят и характер, и еда, и прозвище; про отца — ремесло, нрав и память о нём. В «на языке рассказа» уточнения про мать и отца разорваны отдельными абзацами, из-за чего раздел читается менее связно. · B/A: «через русский» чуть связнее: уточнения про мать и отца встроены цельными кусками, без лишних разрывов между фразами. По фактам оба варианта совпадают со stories, порядок и голос рассказчика сохранены одинаково, повторов нет.",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": null,
+      "altPairwise": null
+    },
+    {
+      "persona": "mykola-uk",
+      "lang": "uk",
+      "block": "childhood",
+      "title": "Детство",
+      "stories": 3,
+      "factsTotal": 10,
+      "native": {
+        "text": "",
+        "voice": 1,
+        "lengthRatio": 1.0128205128205128,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.002323833333333333,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.8888888888888888,
+        "lengthRatio": 1.0192307692307692,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0034758,
+        "calls": 2
+      },
+      "pairwise": {
+        "verdict": "native",
+        "agreed": true,
+        "reason": "«на языке рассказа» точнее следует исходным рассказам: сохраняет обороты «Аякже», «ліг коло корови», «Серіків батько» и естественно ставит уточнение про страх сразу после эпизода с бураном. В «через русский» есть редакторские подмены и огрехи против исходника — «Авжеж», «ляг біля», «батько Серіка», «теплая», а также менее удачный порядок в куске про асики и Серіка.",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": null,
+      "altPairwise": null
+    },
+    {
+      "persona": "sunja-ko",
+      "lang": "ko",
+      "block": "roots",
+      "title": "Корни",
+      "stories": 3,
+      "factsTotal": 13,
+      "native": {
+        "text": "",
+        "voice": 1,
+        "lengthRatio": 1.0594059405940595,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0019739666666666665,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.26666666666666666,
+        "lengthRatio": 1.1683168316831682,
+        "factsLost": [
+          "다섯",
+          "의성"
+        ],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0035707666666666667,
+        "calls": 2
+      },
+      "pairwise": {
+        "verdict": "native",
+        "agreed": true,
+        "reason": "A가 follow-up 정보를 원문 맥락에 맞게 자연스럽게 붙였고, 아버지 대목도 사실관계를 보존합니다. B는 ‘우손’ 오기, ‘일하려고 끌려오셨다’, ‘더 서러운 건 없다’, ‘지팡이를 짚고 다리셨다’처럼 원문에 없는 표현이나 잘못된 표현이 보여 A보다 불리합니다.",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": null,
+      "altPairwise": null
+    },
+    {
+      "persona": "sunja-ko",
+      "lang": "ko",
+      "block": "childhood",
+      "title": "Детство",
+      "stories": 3,
+      "factsTotal": 9,
+      "native": {
+        "text": "",
+        "voice": 0.9375,
+        "lengthRatio": 1.0526315789473684,
+        "factsLost": [
+          "안나 이바노브나"
+        ],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0019124333333333334,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.4666666666666667,
+        "lengthRatio": 1.1263157894736842,
+        "factsLost": [
+          "두 칸",
+          "페치카",
+          "다시마"
+        ],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.003335933333333333,
+        "calls": 2
+      },
+      "pairwise": {
+        "verdict": "native",
+        "agreed": true,
+        "reason": "A가 원문 표현을 더 충실하게 살립니다. B는 '아버지의 장화', '작은 난로', '소녀가 살았는데'처럼 stories에 없는 정보로 바꾸거나 덧붙여서 voice와 사실 충실도에서 밀립니다.",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": {
+        "text": "",
+        "voice": 0.8125,
+        "lengthRatio": 1.0842105263157895,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.004279,
+        "calls": 1
+      },
+      "altPairwise": null
+    },
+    {
+      "persona": "walter-en",
+      "lang": "en",
+      "block": "roots",
+      "title": "Корни",
+      "stories": 3,
+      "factsTotal": 16,
+      "native": {
+        "text": "",
+        "voice": 0.9444444444444444,
+        "lengthRatio": 1.057591623036649,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0024599333333333332,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.6842105263157895,
+        "lengthRatio": 1.0261780104712042,
+        "factsLost": [
+          "four-thirty"
+        ],
+        "status": "ok",
+        "reason": "",
+        "attempts": 2,
+        "costUsd": 0.006076633333333333,
+        "calls": 3
+      },
+      "pairwise": {
+        "verdict": "native",
+        "agreed": true,
+        "reason": "«на языке рассказа» ближе к исходным рассказам по голосу и фактам: сохраняет «folks», «welcome-home present», «kid brother», «He'd been on Okinawa», тогда как «через русский» заметно приглаживает речь и меняет формулировки на «homecoming gift», «Father», «both elder». По связности «на языке рассказа» тоже лучше: уточнение про имя отца стоит после описания его жизни и естественно к нему относится; порядок и повторы в обоих вар",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": null,
+      "altPairwise": null
+    },
+    {
+      "persona": "walter-en",
+      "lang": "en",
+      "block": "childhood",
+      "title": "Детство",
+      "stories": 3,
+      "factsTotal": 10,
+      "native": {
+        "text": "",
+        "voice": 0.85,
+        "lengthRatio": 1.0634920634920635,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0024682999999999997,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.3157894736842105,
+        "lengthRatio": 1.1851851851851851,
+        "factsLost": [
+          "creek"
+        ],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0038199666666666665,
+        "calls": 2
+      },
+      "pairwise": {
+        "verdict": "native",
+        "agreed": true,
+        "reason": "«на языке рассказа» ближе к исходным словам рассказчика и уточнения вставлены естественно: «bullfrogs», «Dad», «tan my hide», «owning up is cheaper than hiding». В «через русский» есть редакторские подмены и сглаживания не из stories — «stream» вместо creek, «Father», «special toys», «confessing», «neighboring farm», поэтому он хуже по голосу и связности.",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": null,
+      "altPairwise": null
+    },
+    {
+      "persona": "yongsu-ko",
+      "lang": "ko",
+      "block": "roots",
+      "title": "Корни",
+      "stories": 3,
+      "factsTotal": 13,
+      "native": {
+        "text": "",
+        "voice": 1,
+        "lengthRatio": 1.065934065934066,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0019226666666666665,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.5,
+        "lengthRatio": 1.1318681318681318,
+        "factsLost": [
+          "사 남매",
+          "용철",
+          "영도다리"
+        ],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0034336666666666665,
+        "calls": 2
+      },
+      "pairwise": {
+        "verdict": "native",
+        "agreed": true,
+        "reason": "A가 `stories`의 표현과 사실을 더 정확히 살린다. B는 막내 이름을 용철이 아니라 영철로 바꾸고, \"고등어 사이소\", \"영도다리\", \"손찌검\" 같은 말맛을 편집해 원래 목소리와 사실 충실도에서 A보다 약하다.",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": null,
+      "altPairwise": null
+    },
+    {
+      "persona": "yongsu-ko",
+      "lang": "ko",
+      "block": "childhood",
+      "title": "Детство",
+      "stories": 3,
+      "factsTotal": 9,
+      "native": {
+        "text": "",
+        "voice": 1,
+        "lengthRatio": 1.02,
+        "factsLost": [],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0019052666666666664,
+        "calls": 1
+      },
+      "viaRu": {
+        "text": "",
+        "voice": 0.4375,
+        "lengthRatio": 1.16,
+        "factsLost": [
+          "여섯 식구",
+          "덕수",
+          "국밥"
+        ],
+        "status": "ok",
+        "reason": "",
+        "attempts": 1,
+        "costUsd": 0.0032708,
+        "calls": 2
+      },
+      "pairwise": {
+        "verdict": "native",
+        "agreed": true,
+        "reason": "«на языке рассказа» точнее держится за исходные рассказы: сохраняет формулировки про «옆집 덕수», «영도 바닷가», «그냥 빠져서 배웠다», «국밥을 사 주었다» и естественно ставит уточнения рядом с их местом. В «через русский» есть редакторские подмены и добавления — «독수», «앞바다», «물장구치다 보니», «식당으로 데려가», «교훈을 얻었다» — поэтому он слабее по голосу и точности.",
+        "judge": "gpt-5.4"
+      },
+      "pairwiseNote": "",
+      "alt": null,
+      "altPairwise": null
+    }
+  ],
+  "skipped": []
+}
