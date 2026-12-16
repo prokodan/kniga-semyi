@@ -162,6 +162,8 @@ export function RecordFlow(props: {
   v3?: boolean;
   /** Д8b (флаг family_recipe_v2): после «Спасибо» — приглашение записать рецепт семьи. Не задано — как раньше. */
   recipeInvite?: boolean;
+  /** Л1d (флаг lang_live): чип «Вопросы: <язык> ▾» с листом выбора (QuestionLangChip). Не задан — как раньше. */
+  langChip?: React.ReactNode;
 }) {
   // 2C-2: поведение флагов v2+ — без условия: «Посмотреть главу» после законченной главы-раздела и подсказка про микрофон
   // (#414, interview_ux), хороший голос вопроса (#572, question_voice) и экран под голос (U2, voice_sync), запись до
@@ -629,6 +631,7 @@ export function RecordFlow(props: {
               showLine={phase === "ask"}
             />
           </div>
+          {props.langChip && <div className="flex justify-end">{props.langChip}</div>}
 
           {saved && phase !== "loading" && <p className={REC_V3.saved}>{saved}</p>}
           {message && <p className={REC_V3.info}>{message}</p>}
@@ -779,6 +782,7 @@ export function RecordFlow(props: {
           showLine={phase === "ask"}
         />
       </AppHeader>
+      {props.langChip && <div className="flex justify-end">{props.langChip}</div>}
 
       {saved && phase !== "loading" && <p className={cardCls("paper", "sm", "text-success", "border-success/40")}>{saved}</p>}
       {message && <p className={cardCls("deep", "md", "text-ink")}>{message}</p>}

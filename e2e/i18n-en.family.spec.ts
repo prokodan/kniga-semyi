@@ -1,10 +1,19 @@
 // I1 (#1166, флаг i18n_v1 — в e2e включены все флаги): язык интерфейса. Браузер по-английски (Accept-Language en-US) —
 // /start по-английски проходит до страницы книги; переключатель в шапке сайта меняет язык и запоминает его (cookie ui_locale).
 // Текст согласия — юридический и пока только по-русски (agreeConsent ищет его по-русски), рядом — пометка по-английски.
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { agreeConsent, openSiteMenu, startFormReady } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
+
+/** Л1d (флаг lang_live): в шапке — кнопка с листом «Язык сайта» вместо выпадающего списка; без флага — select, как раньше. */
+async function pickSiteLocale(page: Page, locale: string) {
+  const sw = page.getByTestId("locale-switcher").filter({ visible: true });
+  if ((await sw.evaluate((e) => e.tagName)) === "SELECT") return sw.selectOption(locale);
+  await sw.click();
+  await page.getByTestId(`sheet-site-lang-list-${locale}`).click();
+  await page.getByTestId("sheet-site-lang-done").click();
+}
 
 test.describe("браузер по-английски", () => {
   test.use({ locale: "en-US" });
@@ -30,7 +39,7 @@ test.describe("браузер по-английски", () => {
       const walker = document.createTreeWalker(m, NodeFilter.SHOW_TEXT);
       const out: string[] = [];
       for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-        if (consent?.contains(n) || n.parentElement?.closest("#consent-hint, [data-testid=locale-switcher]")) continue;
+        if (consent?.contains(n) || n.parentElement?.closest("#consent-hint, [data-testid=locale-switcher], [data-locale-live]")) continue;
         if (/[А-Яа-яЁё]/.test(n.textContent ?? "")) out.push((n.textContent ?? "").trim());
       }
       return out;
@@ -54,7 +63,7 @@ test("переключатель в шапке: русский по умолча
   await openSiteMenu(page); // design_v3 на телефоне: переключатель — в меню шапки
   const sw = page.getByTestId("locale-switcher").filter({ visible: true });
   expect((await sw.boundingBox())!.height).toBeGreaterThanOrEqual(47.5);
-  await sw.selectOption("en");
+  await pickSiteLocale(page, "en");
   await expect(page.getByRole("link", { name: "Create a family book" }).first()).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   expect((await page.context().cookies()).find((c) => c.name === "ui_locale")?.value).toBe("en");
@@ -62,6 +71,6 @@ test("переключатель в шапке: русский по умолча
   await page.goto("/pricing");
   await expect(page.getByRole("heading", { name: "Pay once — the book stays with you forever", level: 1 })).toBeVisible();
   await openSiteMenu(page);
-  await page.getByTestId("locale-switcher").filter({ visible: true }).selectOption("ru");
+  await pickSiteLocale(page, "ru");
   await expect(page.getByRole("heading", { name: "Платите один раз — книга остаётся навсегда", level: 1 })).toBeVisible();
 });

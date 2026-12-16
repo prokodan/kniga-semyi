@@ -11,6 +11,11 @@ export function i18nOn(): boolean {
   return flag("i18n_v1");
 }
 
+/** Л1d (флаг lang_live, окружением): «Язык сайта» листом. Лист рисуется токенами v3 — вызывающий добавляет условие design_v3. */
+export function langLiveOn(): boolean {
+  return flag("lang_live");
+}
+
 /** cookie ui_locale → Accept-Language → ru; один раз на запрос. */
 export const getLocale = cache(async (): Promise<Locale> => {
   if (!i18nOn()) return DEFAULT_LOCALE;

@@ -1,8 +1,12 @@
 "use client";
 // I1 (#1166, флаг i18n_v1): переключатель языка интерфейса — в шапке сайта и в /account. Выбор → cookie ui_locale →
 // страница перерисовывается на сервере (router.refresh), введённое в формах остаётся. Флаг выключен — ничего не рисуем.
+// Л1d (флаг lang_live, вместе с design_v3): вместо выпадающего списка — кнопка «Язык сайта: <язык> ▾» и лист снизу
+// (LangSheet) с теми же языками; выбор действует сразу на этом устройстве и не трогает книгу и голос вопросов.
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
+import { LangChoiceList } from "@/components/lang/LangChoiceList";
+import { LangSheet } from "@/components/lang/LangSheet";
 import { setLocaleAction } from "@/lib/i18n/actions";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { DEFAULT_LOCALE, LOCALE_NAMES } from "@/lib/i18n/locales";
@@ -25,11 +29,66 @@ export function LocaleSwitcher({
   /** Д1a: фон шапки v3 — тёмный */
   tone?: keyof typeof TONE;
 }) {
-  const { locale, enabled, choices } = useLocale();
+  const { locale, enabled, choices, live } = useLocale();
   const { t } = useT();
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [open, setOpen] = useState(false);
+  const [failed, setFailed] = useState(false);
   if (!enabled) return null;
+  if (live) {
+    const shown = choices.includes(locale) ? locale : DEFAULT_LOCALE;
+    return (
+      <div className={`${wide ? "w-full" : ""} ${className}`} data-locale-live>
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-haspopup="dialog"
+          data-testid="locale-switcher"
+          data-live="true"
+          className={`flex min-h-12 items-center gap-1 ${TONE[tone].label} ${wide ? "w-full justify-between text-ink" : ""}`}
+        >
+          <span lang={shown} data-testid="locale-switcher-value">
+            {t("lang.site.button", { lang: LOCALE_NAMES[shown] })}
+          </span>
+          <span aria-hidden>▾</span>
+        </button>
+        <LangSheet
+          open={open}
+          onClose={() => setOpen(false)}
+          title={t("lang.site.sheet.title")}
+          lead={t("lang.site.sheet.lead")}
+          doneLabel={t("start.v3.sheet.done")}
+          closeLabel={t("start.v3.sheet.close")}
+          testId="sheet-site-lang"
+        >
+          <LangChoiceList
+            name="site-lang"
+            label={t("lang.site.sheet.title")}
+            // подписи — на самих языках (реестр), образцов голоса у языка сайта нет
+            options={choices.map((l) => ({ id: l, label: LOCALE_NAMES[l], lang: l }))}
+            value={shown}
+            disabled={pending}
+            onPick={(next) => {
+              if (next === shown) return;
+              setFailed(false);
+              start(async () => {
+                const r = await setLocaleAction(next).catch(() => ({ ok: false }));
+                if (r.ok) router.refresh();
+                else setFailed(true);
+              });
+            }}
+            playLabel=""
+            stopLabel=""
+            testId="sheet-site-lang-list"
+          />
+          <p className="text-body-v3 text-danger" role="status" aria-live="polite" data-testid="sheet-site-lang-status">
+            {failed ? t("lang.site.error") : ""}
+          </p>
+        </LangSheet>
+      </div>
+    );
+  }
   return (
     <label className={`flex min-h-12 items-center gap-2 ${TONE[tone].label} ${wide ? "w-full justify-between" : ""} ${className}`}>
       <span className={wide ? "text-ink" : "sr-only"}>{t("locale.label")}</span>

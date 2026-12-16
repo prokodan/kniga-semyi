@@ -96,6 +96,11 @@ async function questionLang(familyId: string, storytellerId: string): Promise<Ph
   return questionLangOf(st?.spoken_langs, (lang) => lang !== "kk" || flagFor("spoken_kk", ctx));
 }
 
+/** Л1d (флаг lang_live): язык вопросов читаем на каждом вопросе, а не раз на старте сессии. */
+async function langLive(familyId: string): Promise<boolean> {
+  return flagFor("lang_live", await sourceCtxOf(familyId));
+}
+
 /**
  * #711: вызов ИИ, которого ответ интервью не ждёт (разметка шага touch), — держим функцию живой через after(), чтобы он
  * доработал и лёг в кэш ИИ: на следующем ходу разметка берётся оттуда. Вне запроса (скрипты) after() бросает — тогда
@@ -110,7 +115,7 @@ function background(work: Promise<unknown>): void {
 }
 
 function get(): Interview {
-  instance ??= createInterview({ ai, repo: getRepo(), lineLangs, background, questionLang });
+  instance ??= createInterview({ ai, repo: getRepo(), lineLangs, background, questionLang, langLive });
   return instance;
 }
 

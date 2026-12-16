@@ -210,6 +210,24 @@ describe("SqlLangsRepo", () => {
     const oid = await repo.saveOrder({ family_id: family.id, product: "lang", amount_kzt: 1000, extras: ["lang:kk"], status: "paid_demo", provider: "demo", paid_at: new Date().toISOString() });
     expect(oid).toBeTruthy();
   });
+
+  // Л1d (флаг lang_live): язык вопросов — storytellers.spoken_langs; записанные истории и чужая семья не затронуты
+  it("язык вопросов: пишется рассказчику своей семьи, чужой семье — нет, истории не меняются", async () => {
+    await db.deleteFrom("families").execute();
+    const fam = new SqlFamilyStore(db);
+    const mkFam = () => fam.createFamily({ name: "Т", gift_date: null, contact: null, storyteller: { name: "Он", name_ko: null, birth_year: null, birth_place: null }, photo: null });
+    const a = await mkFam();
+    const b = await mkFam();
+    const story = await fam.createStory(a.family.id, { storyteller_id: a.storyteller.id, question_id: "q1", block: "childhood", audio_path: "q1", duration_sec: 1, session_id: null, parent_story_id: null });
+    const repo = new SqlLangsRepo(db);
+    const before = await db.selectFrom("stories").selectAll().where("id", "=", story.id).executeTakeFirstOrThrow();
+    await repo.setSpokenLangs(a.family.id, a.storyteller.id, ["kk"]);
+    expect((await fam.getFamilyById(a.family.id))?.storytellers[0]?.spoken_langs).toEqual(["kk"]);
+    expect(await db.selectFrom("stories").selectAll().where("id", "=", story.id).executeTakeFirstOrThrow()).toEqual(before);
+    await repo.setSpokenLangs(b.family.id, a.storyteller.id, ["ru"]); // рассказчик чужой семьи — не пишем
+    expect((await fam.getFamilyById(a.family.id))?.storytellers[0]?.spoken_langs).toEqual(["kk"]);
+    expect((await fam.getFamilyById(b.family.id))?.storytellers[0]?.spoken_langs).toEqual(["ru", "koryo"]);
+  });
 });
 
 // ---------------------------------------------------------------- ручки
