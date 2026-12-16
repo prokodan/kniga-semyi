@@ -90,6 +90,11 @@ export const SQL_AREAS = {
    * (в feedback вместо семьи — 8 знаков id книги). Новая область без прежнего пути — сразу prod: true; закрыта флагом accounts_v1.
    */
   community: { prod: true, chat: "Л3" },
+  /**
+   * Л1f (16.12): промокоды — promo_campaigns, promo_codes, promo_redemptions, promo_attempts (lib/db/promo). Без ПД (коды,
+   * почта, устройство и IP — HMAC). Новая область без прежнего пути — сразу prod: true; сама функция закрыта флагом promo_v1.
+   */
+  promo: { prod: true, chat: "Л1f" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

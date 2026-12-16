@@ -11,7 +11,7 @@ import { render, type MailParams, type MailTemplate, type Rendered } from "../po
 export type MailLang = MailDoc["lang"];
 
 /** Письма, которые пока только на русском (см. выше). */
-export const RU_ONLY: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["receipt", "deletion_scheduled", "export_ready"]);
+export const RU_ONLY: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["receipt", "deletion_scheduled", "export_ready", "promo_code"]);
 
 /** Язык интерфейса (ru · en · kk · ko) → язык письма. */
 export const mailLang = (locale: string | null | undefined): MailLang => (locale === "en" ? "en" : "ru");
@@ -133,13 +133,27 @@ const BUILD: { [T in MailTemplate]: (p: MailParams[T], c: Ctx) => Body } = {
     ],
   }),
 
+  // Л1f: промокод — по-русски (на что действует и дата приходят готовыми русскими строками)
+  promo_code: (p, c) => ({
+    preheader: `Промокод ${p.label}`,
+    heading: "Ваш промокод",
+    body: [`Здравствуйте! Дарим вам промокод «Книги семьи»: ${p.label} — ${p.what}.`],
+    code: p.code,
+    button: c.button("Применить код", "", p.url),
+    note: "Код работает один раз. Если вы его не ждали — просто удалите письмо.",
+    steps: [
+      "Нажмите кнопку — код подставится на странице оплаты.",
+      p.until ? `Код действует до ${p.until}.` : "Срока у кода нет — используйте, когда будет удобно.",
+    ],
+  }),
+
   receipt: (p) => ({
     preheader: `Оплата получена: ${tenge(p.totalKzt)}`,
     heading: `Чек №${p.ref}`,
     body: [`Здравствуйте! Спасибо — оплата от ${p.paidOn} получена.`],
     rows: [
       ...p.lines.map((x) => ({ label: x.title, value: tenge(x.amountKzt) })),
-      ...(p.discountKzt > 0 ? [{ label: "Скидка и зачёт", value: `−${tenge(p.discountKzt)}` }] : []),
+      ...(p.discountKzt > 0 ? [{ label: p.discountLabel ?? "Скидка и зачёт", value: `−${tenge(p.discountKzt)}` }] : []),
       { label: "Итого", value: tenge(p.totalKzt), strong: true },
     ],
     steps: ["Сохраните это письмо как чек.", "Если что-то не так — ответьте на него, мы разберёмся."],

@@ -8,6 +8,7 @@ import { PaymentError } from "@/lib/payments/service";
 import { PricingError } from "@/lib/payments/pricing";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_family/http";
 import { getDemoOrderStore, normalizeExtras } from "./orders";
+import { orderWithPromo, promoView, startPromo, type PromoView } from "@/lib/payments/promo/checkout";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,8 @@ const Body = z.object({
   preview: z.boolean().optional(),
   /** payments_v2: оплату начали из интервью — после страницы оплаты демо вернуться к записи */
   from: z.enum(["record"]).optional(),
+  /** Л1f (флаг promo_v1): промокод — проверяет только сервер; не складывается с другими скидками */
+  promo: z.string().max(40).optional(),
 });
 
 // POST /api/checkout — оплата книги по ссылке семьи: { token, plan: "digital-2", extras: [...] }.
@@ -45,10 +48,10 @@ export async function POST(req: Request) {
     const body = Body.parse(raw ?? {});
     if (paymentsV2()) {
       // Двойной тап в одном процессе: второй запрос ждёт первый (на разных экземплярах — ключ идемпотентности в базе).
-      const key = `v2|${view.family.id}|${body.plan}|${[...body.extras].sort().join(",")}|${body.code ?? ""}|${body.preview ? "p" : ""}`;
+      const key = `v2|${view.family.id}|${body.plan}|${[...body.extras].sort().join(",")}|${body.code ?? ""}|${body.promo ?? ""}|${body.preview ? "p" : ""}`;
       const prev = inFlight.get(key);
       if (prev) await prev.catch(() => undefined);
-      const run = checkoutV2(req, token!, view.family.id, body);
+      const run = checkoutV2(req, token!, view.family, body);
       inFlight.set(key, run);
       try {
         return await run;
@@ -83,7 +86,8 @@ export async function POST(req: Request) {
   }
 }
 
-async function checkoutV2(req: Request, token: string, familyId: string, body: z.infer<typeof Body>) {
+async function checkoutV2(req: Request, token: string, family: { id: string; labs?: string[] | null }, body: z.infer<typeof Body>) {
+  const familyId = family.id;
   const sku = skuOfPlan(body.plan);
   if (!sku) throw new AccessError("bad_request", "Такого варианта книги нет — выберите, пожалуйста, ещё раз");
   const extras = [...new Set(body.extras.filter((e) => !e.startsWith("plan:")))];
@@ -97,12 +101,17 @@ async function checkoutV2(req: Request, token: string, familyId: string, body: z
   const p = serverPayments({ payPage: (id) => `/checkout/${t}/pay?order=${id}${back}` });
   // #997: книги плательщика (семья, ссылкой которой создана эта) входят в «вторую книгу −20 %»
   const payerBooks = await payerBooksOf(familyId);
+  // Л1f (флаг promo_v1): промокод проверяет только сервер (перебор, срок, почта, «100 % — только аккаунту»)
+  const promo = body.promo?.trim() ? await startPromo(family, body.promo, p.store) : null;
   if (body.preview) {
-    const q = await p.preview({ familyId, items, community, payerBooks });
-    return ok({ preview: { amountKzt: q.amountKzt, discountKzt: q.discountKzt, lines: q.lines, community: community?.ref ?? null } });
+    const q = await p.preview({ familyId, items, community, payerBooks, promo: promo?.offer ?? null });
+    const pv: PromoView | null = promo ? promoView(promo, q) : null;
+    return ok({ preview: { amountKzt: q.amountKzt, discountKzt: q.discountKzt, lines: q.lines, community: community?.ref ?? null, promo: pv } });
   }
+  if (promo?.campaign.kind === "gift") throw new AccessError("bad_request", "Это подарок — активируйте его на экране «Активировать подарок»");
 
-  const r = await p.createOrder({ familyId, items, community, payerBooks, idempotencyKey: body.idempotencyKey ?? autoKey(familyId, items, body.code) });
+  const cart = { familyId, items, community, payerBooks, idempotencyKey: body.idempotencyKey ?? autoKey(familyId, items, `${body.code ?? ""}${body.promo ?? ""}`) };
+  const r = promo ? await orderWithPromo(p, promo, cart) : await p.createOrder(cart);
   if (r.legacy) {
     // Книга этого тарифа уже оплачена по старому пути (demo_orders) — второй заказ не создаём.
     return ok({ orderId: r.order.id, status: "paid", amountKzt: r.order.amount_kzt, plan: body.plan, demo: true, repeated: true, redirectUrl: null });
@@ -137,6 +146,7 @@ async function checkoutV2(req: Request, token: string, familyId: string, body: z
       demo: order.mode === "demo",
       repeated: !r.created,
       redirectUrl,
+      ...("promo" in r ? { promo: r.promo } : {}),
     },
     r.created ? 201 : 200,
   );

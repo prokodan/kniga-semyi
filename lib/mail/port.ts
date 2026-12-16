@@ -21,19 +21,20 @@ export type MailTemplate =
   | "lc_first_chapter"
   | "lc_inactive"
   | "lc_roots_ready"
-  | "lc_book_ready";
+  | "lc_book_ready"
+  | "promo_code";
 
 /** Т15 (#1179): письма с отпиской — только напоминания; служебные (код, чек, удаление, архив) и вехи заголовков отписки не имеют. */
 export const REMINDER_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["lc_inactive", "lc_roots_ready"]);
 
 /** Шаблоны с одноразовым кодом: в очередь повторов не попадают (код живёт 10 минут, человек запросит новый сам). */
-export const CODE_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["login_code", "email_change_code", "invite"]);
+export const CODE_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["login_code", "email_change_code", "invite", "promo_code"]);
 
 export interface MailParams {
   login_code: { code: string; minutes: number; purpose: "login" | "claim" | "reauth" };
   owner_claimed: { masked: string };
   /** Т3 (#985): чек об оплате. Только суммы и названия позиций — без имён семей и рассказчиков, без ссылок с токеном. */
-  receipt: { ref: string; paidOn: string; lines: { title: string; amountKzt: number }[]; discountKzt: number; totalKzt: number };
+  receipt: { ref: string; paidOn: string; lines: { title: string; amountKzt: number }[]; discountKzt: number; totalKzt: number; discountLabel?: string };
   /**
    * S2d: удаление книги запрошено — дата удаления и как отменить. url — страница входа с возвратом в кабинет книги
    * (`/login?next=/account/books/<id>`): перехваченное письмо книгу не открывает. Без имён и названия книги.
@@ -74,6 +75,12 @@ export interface MailParams {
   lc_inactive: { url: string; unsubscribeUrl: string };
   lc_roots_ready: { url: string; unsubscribeUrl: string };
   lc_book_ready: { url: string };
+  /**
+   * Л1f (флаг promo_v1): промокод — личный, подарок или награда носителю (Н2). Код в письме один раз (в базе — только хэш),
+   * письмо в очередь jobs не кладём (CODE_TEMPLATES). label — «−50 %», «100 %»; what — на что действует («цифровая книга,
+   * язык, сказка»); until — до какого дня или null; url — /checkout/promo/<код>: подставит код на странице оплаты.
+   */
+  promo_code: { code: string; label: string; what: string; until: string | null; url: string };
 }
 
 export interface Rendered {
@@ -143,7 +150,7 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
         `Спасибо! Оплата от ${p.paidOn} получена.`,
         "",
         ...p.lines.map((l) => `• ${l.title} — ${tenge(l.amountKzt)}`),
-        ...(p.discountKzt > 0 ? [`Скидка и зачёт: −${tenge(p.discountKzt)}`] : []),
+        ...(p.discountKzt > 0 ? [`${p.discountLabel ?? "Скидка и зачёт"}: −${tenge(p.discountKzt)}`] : []),
         `Итого: ${tenge(p.totalKzt)}`,
         "",
         "Сохраните это письмо как чек. Если что-то не так — ответьте на него, мы разберёмся.",
@@ -308,6 +315,25 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
         p.url,
         "",
         "Если что-то непонятно — просто ответьте на это письмо, мы поможем.",
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
+  if (template === "promo_code") {
+    const p = params as MailParams["promo_code"];
+    return {
+      subject: `Ваш промокод «Книги семьи»: ${p.label}`,
+      text: [
+        "Здравствуйте!",
+        "",
+        `Ваш промокод: ${p.code} — ${p.label} (${p.what}).`,
+        p.until ? `Действует до ${p.until}.` : "Срока у кода нет.",
+        "",
+        "Чтобы применить код, откройте ссылку — он подставится на странице оплаты:",
+        p.url,
+        "",
+        "Код работает один раз. Если вы его не ждали — просто удалите письмо.",
         "",
         "Книга семьи",
       ].join("\n"),
