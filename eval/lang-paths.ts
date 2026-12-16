@@ -7,9 +7,12 @@
 //
 // Персонажи — eval/personas/langs/*.md: по два вымышленных рассказчика на kk, ko, en, uk; ответы на языке персонажа,
 // готовыми рассказами (без ИИ-персонажа и интервью). Каждая глава (раздел «Корни», «Детство») идёт двумя путями:
-//   1) на языке рассказа: шаг assemble с `lang` → compose → проверки главы правилами языка (lang-rules.ts), один повтор;
-//   2) через русский — как конвейер без флага: шаг edit (русский текст рассказа) → assemble (русская глава) → translate
-//      главы ru → язык рассказа. Пары перевода ru → язык нет (en, uk: нет prompts/translate.<lang>.md) — пути нет, ⚪.
+// Сначала — редактор (шаг edit), как в конвейере: он общий для обоих путей. Дальше:
+//   1) на языке рассказа: текст рассказа — как у сервера (originalText, origin.ts): текст редактора, если тот оставил
+//      рассказ на языке рассказчика, иначе сами ответы; шаг assemble с `lang` (вопросы уточнений — в question) → compose →
+//      проверки главы правилами языка (lang-rules.ts), один повтор;
+//   2) через русский — как конвейер без флага: текст редактора → assemble (базовый промпт, русские проверки) → translate
+//      главы ru → язык рассказа. Нет prompts/translate.<lang>.md — пути нет, ⚪.
 // Метрики — по тексту главы на языке рассказа, против слов рассказчика:
 //   • «Голос» — доля предложений главы почти дословно из ответов (voiceMetric, основа слова по языку);
 //   • факты — эталон персонажа «Факты по главам»: имя, место, год, число как сказаны; 0 потерь, иначе 🔴;
@@ -27,6 +30,7 @@ import { assembleWithRetry } from "@/lib/book/assemble/chapter";
 import { readerText } from "@/lib/book/assemble/checks";
 import { ASSEMBLE_LANGS, rulesOf, type AssembleLang } from "@/lib/book/assemble/lang-rules";
 import { fold, voiceMetric } from "@/lib/book/assemble/metrics";
+import { originalText } from "@/lib/book/assemble/origin";
 import { chapterTitle, type ChapterSource, type SourceStory } from "@/lib/book/assemble/source";
 import { judgeSides } from "@/lib/otk/pairwise";
 import { LIFE_BLOCKS, type BookLang, type LifeBlock } from "@/lib/types";
@@ -35,7 +39,7 @@ export const LANG_PATHS_SCHEMA = "lang-paths/v1" as const;
 export const LANG_PATHS_DIR = path.join(process.cwd(), "eval", "personas", "langs");
 /** Глав в книге — для «стоимости книги» (восемь разделов карты жизни) */
 const BOOK_CHAPTERS = LIFE_BLOCKS.length;
-export const COST_NOTE = "оценка по длине текста: 1 токен ≈ 3 знака входа и выхода, цены — lib/ai/config.ts; книга — 8 глав";
+export const COST_NOTE = "оценка по длине текста: 1 токен ≈ 3 знака входа и выхода, цены — lib/ai/config.ts; книга — 8 глав; без шага редактора — он общий для обоих путей";
 
 type Ai = Pick<AiRouter, "run">;
 
@@ -235,6 +239,40 @@ function measured(text: string, src: ChapterSource, lang: AssembleLang, facts: r
 
 const failReason = (e: unknown) => (e instanceof AiUnavailableError ? `сбой ИИ: ${e.attempts.map((a) => `${a.model} — ${a.reason}`).join("; ").slice(0, 200) || e.message}` : `ошибка: ${e instanceof Error ? e.message : String(e)}`.slice(0, 240));
 
+type Edited = AiOutput<"edit">;
+
+/** Редактор, как в конвейере (edit v2: ответ и уточнения) — общий шаг обоих путей. */
+export async function editStories(ai: Ai, src: ChapterSource): Promise<Edited[]> {
+  const out: Edited[] = [];
+  for (const s of src.stories) {
+    out.push(
+      await ai.run("edit", {
+        transcript: s.answers[0] ?? s.text,
+        storytellerName: src.storytellerName,
+        questionText: s.question,
+        block: src.block,
+        followups: s.followups.map((f) => ({ followupQuestion: f.question, answer: f.answer })),
+      }),
+    );
+  }
+  return out;
+}
+
+/**
+ * Источник главы на языке рассказа — как у сервера (origin.ts → originalText): текст редактора, если он остался на языке
+ * рассказчика (редактор вплёл уточнения, язык не тронул), иначе сами слова рассказчика — ответ и ответы на уточнения.
+ */
+export function nativeSource(src: ChapterSource, lang: AssembleLang, edits: readonly Edited[] | null): ChapterSource {
+  if (!edits) return src;
+  return {
+    ...src,
+    stories: src.stories.map((s, i) => {
+      const own = originalText({ answers: s.answers, textRu: edits[i]?.text_ru ?? s.text }, lang as BookLang);
+      return own.lang === lang ? { ...s, text: own.text } : s;
+    }),
+  };
+}
+
 /** Путь 1: глава на языке рассказа — assemble с `lang`, проверки правилами языка, один повтор по замечанию. */
 export async function pathNative(ai: Ai, src: ChapterSource, lang: AssembleLang, facts: readonly string[]): Promise<PathResult> {
   try {
@@ -255,24 +293,17 @@ export function viaRuAvailable(lang: AssembleLang, root = process.cwd()): { ok: 
 }
 
 /**
- * Путь 2: через русский, как конвейер без флага. Редактор (edit v2: ответ и уточнения) пишет русский текст рассказа,
- * сборщик складывает русскую главу (проверки — русские, против русского текста), перевод главы — обратно на язык рассказа.
+ * Путь 2: через русский, как конвейер без флага. Текст редактора (text_ru: русский перевод рассказа или, если редактор
+ * язык не тронул, рассказ как есть) → сборщик с базовым промптом и русскими проверками → перевод главы на язык рассказа.
  */
-export async function pathViaRu(ai: Ai, src: ChapterSource, lang: AssembleLang, facts: readonly string[]): Promise<PathResult> {
+export async function pathViaRu(ai: Ai, src: ChapterSource, lang: AssembleLang, facts: readonly string[], edits: readonly Edited[]): Promise<PathResult> {
   const can = viaRuAvailable(lang);
   if (!can.ok) return emptyPath("unavailable", can.reason);
   try {
-    const stories: SourceStory[] = [];
-    for (const s of src.stories) {
-      const edited = await ai.run("edit", {
-        transcript: s.answers[0] ?? s.text,
-        storytellerName: src.storytellerName,
-        questionText: s.question,
-        block: src.block,
-        followups: s.followups.map((f) => ({ followupQuestion: f.question, answer: f.answer })),
-      });
-      stories.push({ ...s, text: edited.text_ru, title: edited.title, quote: edited.quote, facts: edited.facts, answers: [edited.text_ru], followups: [] });
-    }
+    const stories: SourceStory[] = src.stories.map((s, i) => {
+      const edited = edits[i]!;
+      return { ...s, text: edited.text_ru, title: edited.title, quote: edited.quote, facts: edited.facts, answers: [edited.text_ru], followups: [] };
+    });
     const a = await assembleWithRetry(ai, { ...src, stories });
     const fails = a.checks.issues.filter((i) => i.severity === "fail").map((i) => i.detail);
     const back = await ai.run("translate", translateInput("ru", lang as BookLang, { text_ru: readerText(a.composed), title: "", quote: "", chapter: true as const }));
@@ -293,8 +324,17 @@ export async function runLangChapter(ai: LangPathAi, p: LangPersona, ch: LangCha
     const r = await run(metered(router, () => model, () => into));
     return { ...r, costUsd: into.usd, calls: into.calls };
   };
-  const native = await timed(spend.native, ai.models.main, (m) => pathNative(m, src, p.lang, ch.facts), ai.main);
-  const viaRu = await timed(spend.viaRu, ai.models.main, (m) => pathViaRu(m, src, p.lang, ch.facts), ai.main);
+  // редактор — общий шаг; не ответил — глава на языке рассказа идёт из самих ответов, пути через русский нет
+  let edits: Edited[] | null = null;
+  let editFail = "";
+  try {
+    edits = await editStories(ai.main, src);
+  } catch (e) {
+    editFail = failReason(e);
+  }
+  const own = nativeSource(src, p.lang, edits);
+  const native = await timed(spend.native, ai.models.main, (m) => pathNative(m, own, p.lang, ch.facts), ai.main);
+  const viaRu = edits ? await timed(spend.viaRu, ai.models.main, (m) => pathViaRu(m, src, p.lang, ch.facts, edits!), ai.main) : emptyPath(viaRuAvailable(p.lang).ok ? "ai-failed" : "unavailable", editFail);
 
   const base = { id: src.block, title: chapterTitle(src.block), stories: src.stories.map((s) => ({ id: s.id, question: s.question, answer: s.answers[0] ?? "", followups: s.followups.map((f) => ({ question: f.question, answer: f.answer })) })) };
   const judgePair = async (nativeText: string): Promise<PairwiseOutcome> => {
@@ -314,7 +354,7 @@ export async function runLangChapter(ai: LangPathAi, p: LangPersona, ch: LangCha
     }
   }
 
-  const alt = ai.alt && nativeLoses(native, pairwise) ? await timed(spend.alt, ai.models.alt ?? "", (m) => pathNative(m, src, p.lang, ch.facts), ai.alt) : null;
+  const alt = ai.alt && nativeLoses(native, pairwise) ? await timed(spend.alt, ai.models.alt ?? "", (m) => pathNative(m, own, p.lang, ch.facts), ai.alt) : null;
   // основная проиграла судье — «исправила ли запасная» решает тоже судья, а не только проверки кодом
   let altPairwise: PairwiseOutcome | null = null;
   if (alt?.text.trim() && viaRu.text.trim() && ai.judge && pairwise?.verdict === "via-ru") {

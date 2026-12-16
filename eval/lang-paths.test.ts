@@ -10,6 +10,7 @@ import {
   loadLangPersona,
   lostEtalon,
   nativeLoses,
+  nativeSource,
   parseLangPathsReport,
   renderLangPaths,
   runLangPaths,
@@ -104,6 +105,21 @@ describe("два пути", () => {
     expect(r.chapters[0]!.viaRu.text.startsWith("BACK: ")).toBe(true);
     // через русский факты эталона не дошли — это и меряем
     expect(r.chapters[0]!.viaRu.factsLost.length).toBeGreaterThan(5);
+  });
+
+  it("текст рассказа для главы на языке рассказа — как у сервера: текст редактора, если он на языке рассказчика, иначе сами ответы", () => {
+    const p = loadLangPersona("hanna-uk");
+    const src = chapterSource(p, p.chapters[0]!);
+    const kept = "Народилася я у 1938 році на Полтавщині, в селі Великі Сорочинці, а було нас у сім'ї четверо дітей, я найменша, і хата наша стояла край села.";
+    const edit = (text_ru: string) => ({ text_ru, title: "", quote: "", facts: [] });
+    const own = nativeSource(src, "uk", [edit(kept), edit("Мама была тихая, а руки у неё были золотые. Вышивала рушники, вставала до восхода солнца."), edit("")]);
+    expect(own.stories[0]!.text).toBe(kept);
+    // редактор перевёл на русский или не ответил текстом — слова рассказчика
+    expect(own.stories[1]!.text).toBe(src.stories[1]!.text);
+    expect(own.stories[2]!.text).toBe(src.stories[2]!.text);
+    // слова рассказчика для «Голоса» не меняются; редактора нет — источник как есть
+    expect(own.stories.map((s) => s.answers)).toEqual(src.stories.map((s) => s.answers));
+    expect(nativeSource(src, "uk", null)).toBe(src);
   });
 
   it("путь через русский есть у всех четырёх языков (Л2b-1: перевод ru → en / uk); нет промпта перевода — пути нет, судью не зовём", async () => {
