@@ -10,7 +10,19 @@ import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { ConsentCheck, ConsentHint } from "@/components/legal/ConsentCheck";
 import { REGION_OPTIONS, isFamilyRegion } from "@/lib/family-region";
-import { GENERAL_CHOICE, START_DEFAULT_PACKS, bookChoicesFor, defaultsFor, packChoices, spokenChoices, startSummaryParts, type Choice } from "@/lib/interview/start-choices";
+import {
+  GENERAL_CHOICE,
+  START_DEFAULT_PACKS,
+  bookChoicesFor,
+  bookChoicesV3,
+  defaultsFor,
+  packChoices,
+  spokenChoices,
+  spokenChoicesV3,
+  startSummaryParts,
+  type Choice,
+  type StartPicks,
+} from "@/lib/interview/start-choices";
 import { suggestBookTitle } from "@/lib/interview/start-title";
 import { LANG_LOCK_WARNING } from "@/lib/payments/langs";
 import { applyEarlyPacks } from "./draft";
@@ -22,6 +34,8 @@ import { useT } from "@/lib/i18n/client";
 import { phrase } from "@/lib/i18n/phrases";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { BookSetupCard } from "./BookSetupCard";
+import type { VoiceSamples } from "./voice-samples";
 
 const box = "flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink";
 const mark = "size-5 shrink-0 accent-seal";
@@ -134,6 +148,15 @@ function Radios({ name, title, options, value, onChange, k }: { name: string; ti
   );
 }
 
+/** Л1c (флаг start_v3, вместе с design_v3): карточка «Как будет устроена книга» вместо трёх вопросов блока 2. */
+export interface StartV3Props {
+  /** умолчания по точке входа (startDefaultsFor) */
+  defaults: StartPicks;
+  voice: VoiceSamples;
+  /** «Ещё язык можно добавить позже — 4 900 ₸» — цена, уже форматированная */
+  addLangPrice: string;
+}
+
 export interface StartChoicesProps {
   kkOn: boolean;
   spokenKkOn?: boolean;
@@ -154,6 +177,7 @@ export function StartFormV2({
   google = false,
   payer,
   org,
+  v3Start,
 }: {
   prefill?: StartPrefill;
   /** блок «Языки и традиции»: что включено и что отмечено заранее */
@@ -174,6 +198,8 @@ export function StartFormV2({
   payer?: string | undefined;
   /** Л3 (#1185, флаг accounts_v1): код центра из ссылки-приглашения (/start?center=akcc) — уходит в POST /api/families как `org` */
   org?: string | undefined;
+  /** Л1c (флаг start_v3): карточка «Как будет устроена книга»; нет — прежние три вопроса */
+  v3Start?: StartV3Props | undefined;
 }) {
   const router = useRouter();
   const { locale, t } = useT();
@@ -194,7 +220,8 @@ export function StartFormV2({
   const [who, setWho] = useState(prefill.storytellerName ?? "");
 
   // ── блок 2: семья и языки (логика выбора — как в FamilyChoices #233 / #301 / #341)
-  const initialPacks = choices.initialPacks ?? START_DEFAULT_PACKS;
+  // Л1c: с карточкой отмечено заранее — умолчания по точке входа (startDefaultsFor), язык отдельно от традиций
+  const initialPacks = v3Start ? v3Start.defaults.packs : (choices.initialPacks ?? START_DEFAULT_PACKS);
   const open = initialPacks.length === 0; // общая ссылка: ничего не отмечено
   const [packs, setPacks] = useState<string[]>(initialPacks);
   const [generalPicked, setGeneralPicked] = useState(false);
@@ -205,9 +232,13 @@ export function StartFormV2({
   const defaults = defaultsFor(effective, choices.kkOn);
   const spokenOpts = spokenChoices(effective, choices.spokenKkOn ?? false);
   const bookOpts = bookChoicesFor(effective, choices.kkOn, choices.initialBook);
-  const spokenValue = spoken && spokenOpts.some((c) => c.id === spoken) ? spoken : defaults.spoken;
-  const bookValue = book && bookOpts.some((c) => c.id === book) ? book : defaults.book;
-  const showKo = packs.includes("koryo");
+  // Л1c: с карточкой варианты — по реестру языков, без привязки к традициям; умолчание — по точке входа
+  const spokenOk = (id: string) => (v3Start ? spokenChoicesV3(choices.spokenKkOn ?? false) : spokenOpts).some((c) => c.id === id);
+  const bookOk = (id: string) => (v3Start ? bookChoicesV3(choices.kkOn) : bookOpts).some((c) => c.id === id);
+  const spokenValue = spoken && spokenOk(spoken) ? spoken : (v3Start?.defaults.spoken ?? defaults.spoken);
+  const bookValue = book && bookOk(book) ? book : (v3Start?.defaults.book ?? defaults.book);
+  // Л1c: книга RU + KR и без корё-сарам — имя по-корейски тоже пригодится
+  const showKo = packs.includes("koryo") || (Boolean(v3Start) && bookValue === "ru,ko");
 
   function toggle(id: string) {
     if (open) setGeneralPicked(false);
@@ -443,6 +474,32 @@ export function StartFormV2({
         {photoNote && <p className={k.warn}>{photoNote}</p>}
       </Step>
 
+      {v3Start ? (
+        <fieldset className="flex min-w-0 flex-col gap-3" data-start-v3="card">
+          <Legend n={n.langs} k={k}>
+            {t("start.block.langs")}
+          </Legend>
+          <BookSetupCard
+            packs={packs}
+            spoken={spokenValue}
+            book={bookValue}
+            onPacks={setPacks}
+            onSpoken={setSpoken}
+            onBook={setBook}
+            kkOn={choices.kkOn}
+            spokenKkOn={choices.spokenKkOn ?? false}
+            voice={v3Start.voice}
+            picked
+            suggestKz={v3Start.defaults.suggestKz}
+            addLangPrice={v3Start.addLangPrice}
+          />
+          {choices.langChangeOn && (
+            <p className={k.small}>
+              <strong>{t("start.important")}</strong> {phrase(locale, LANG_LOCK_WARNING)}
+            </p>
+          )}
+        </fieldset>
+      ) : (
       <Step n={n.langs} k={k} title={t("start.block.langs")}>
         <div className="flex flex-col gap-2" role="group" aria-label={t("start.family")}>
           <p className="text-ink-soft">
@@ -475,6 +532,7 @@ export function StartFormV2({
           </p>
         )}
       </Step>
+      )}
 
       <Step n={n.book} k={k} title={t("start.block.book")}>
         <label className={k.label}>

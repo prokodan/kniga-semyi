@@ -19,7 +19,13 @@ export const E2E_PROD_MODE = process.env.E2E_MODE === "prod";
  * у каждой семьи хаб книги /f и приветствие рассказчика перед первым вопросом, как в проде.
  */
 // Д1б: эталон описи кнопок (npm run ui:inventory:update) снимается без design_v3 — с ним набор сверяется, а не пишется.
-export const E2E_FLAGS_ON = FLAG_NAMES.filter((n) => !(process.env.UI_INVENTORY_UPDATE === "1" && (n as string) === "design_v3")).join(",");
+// Л1c: start_v3 меняет блок «Языки и традиции» на /start (карточка вместо галочек и радио) — на основном сайте он выключен,
+// чтобы прежние спеки /start (галочки «Казахская», радио языков) шли как в проде. Новый путь гоняет второй сайт
+// (E2E_FLAGS_ON_SQL_OFF — с start_v3): e2e/start-v3-saas.journey.spec.ts и сквозной saas.journey в проекте saas-supabase-js.
+const MAIN_SITE_OFF: readonly string[] = ["start_v3"];
+export const E2E_FLAGS_ON = FLAG_NAMES.filter(
+  (n) => !MAIN_SITE_OFF.includes(n) && !(process.env.UI_INVENTORY_UPDATE === "1" && (n as string) === "design_v3"),
+).join(",");
 
 /**
  * S3b: те же флаги без `repo_sql` — второй сайт e2e (проект saas-supabase-js): области `prod: false` идут прежним путём
