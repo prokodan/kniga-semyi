@@ -18,6 +18,7 @@ const unityNow = async () => {
   return { view, unity: voiceUnity(view.items, view.spec, await ttsFirstProvider(view.spec.model)) };
 };
 
+// Л2f: тяжёлый прогон генерации библиотеки в PGlite — на 2 ядрах чата превышал 5 с vitest по умолчанию; таймауты явные (3-й аргумент it).
 describe("#762 единый голос: пересинтез только отличающихся фраз", () => {
   it("библиотека из одного пути — ✓; два дубля «прежним ключом» — ✗ с этими фразами; после пересинтеза — снова ✓", async () => {
     for (let i = 0; i < 80; i++) if ((await generateLibraryBatch({ maxTexts: 40 }, store)).remaining === 0) break;
@@ -55,7 +56,7 @@ describe("#762 единый голос: пересинтез только отл
     expect((await unityNow()).unity).toMatchObject({ ok: true, missing: 0 });
     expect(await nextRoundFor([], store)).toBe(0);
     expect(await nextRoundFor(["нет-такой-фразы"], store)).toBe(0);
-  });
+  }, 60_000);
 });
 
 describe("баг 04.12: ход пересинтеза — по его фразам (focus), без перезагрузки страницы", () => {
@@ -73,7 +74,7 @@ describe("баг 04.12: ход пересинтеза — по его фраза
     for (let i = 0; i < 10 && r.more; i++) r = await runLibraryBatch({ sleep: async () => {}, now: () => Date.now() + (i + 1) * 120_000 }, store);
     expect(r.job.focus).toEqual(keys);
     expect((await jobView(r.job, store)).focus).toEqual({ total: 2, ready: 2, failed: 0, remaining: 0, takesFailed: 0 });
-  });
+  }, 30_000);
 
   it("пересинтез во время идущего запуска — focus добавляется к нему, запуск не начинается заново", async () => {
     const t = Date.now();
@@ -83,6 +84,6 @@ describe("баг 04.12: ход пересинтеза — по его фраза
     const again = await startLibraryJob("admin", store, t + 1000, undefined, keys);
     expect(again.started_at).toBe(first.started_at);
     expect(again.focus).toEqual(keys);
-  });
+  }, 30_000);
 });
 
