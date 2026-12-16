@@ -81,12 +81,13 @@ describe("лестница языка (native-stage)", () => {
   const ADMIN = { kind: "superadmin" as const, staffId: "staff-1", via: "staff" as const, grants: [] };
   const OPERATOR = { kind: "operator" as const, staffId: "staff-2", via: "staff" as const };
 
-  it("умолчание и потолок — из реестра: kk on, en / uk / ko off (потолок review); ru — всегда on", () => {
+  it("умолчание и потолок — из реестра: kk on, en / uk / ko off (потолок pilot — Л2b-2: промпты и проверки сборки есть); ru — всегда on", () => {
     expect(stageOf("kk", {})).toBe("on");
     expect(stageOf("en", {})).toBe("off");
     expect(stageOf("ru", {})).toBe("on");
     // сохранено выше потолка (например, потолок понизили в коде) — читаем не выше потолка
-    expect(stageOf("en", { en: { book_native: "on", updated_by: "x", updated_at: "" } })).toBe("review");
+    expect(stageOf("en", { en: { book_native: "on", updated_by: "x", updated_at: "" } })).toBe("pilot");
+    for (const lang of ["en", "uk", "ko"]) expect(stageOf(lang, { [lang]: { book_native: "pilot", updated_by: "x", updated_at: "" } })).toBe("pilot");
     expect(clampStage("on", "review")).toBe("review");
     expect(parseStages("мусор")).toEqual({});
   });

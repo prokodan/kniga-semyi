@@ -1,0 +1,251 @@
+// Л2b-2 (#1305): набор eval «Языки двумя путями» — персонажи, два пути, итог по языкам, стабильный JSON. Без ИИ.
+import { describe, expect, it } from "vitest";
+import { parseLangReport } from "@/app/admin/languages/_lib/model";
+import type { AiRouter } from "@/lib/ai/router";
+import type { AiInput, AiOutput, AiStep } from "@/lib/ai/types";
+import { ASSEMBLE_LANGS } from "@/lib/book/assemble/lang-rules";
+import {
+  LANG_PATHS_SCHEMA,
+  chapterSource,
+  langGateReport,
+  listLangPersonas,
+  loadLangPersona,
+  lostEtalon,
+  nativeLoses,
+  nativeSource,
+  parseLangPathsReport,
+  renderLangPaths,
+  runLangPaths,
+  summarizeLang,
+  viaRuAvailable,
+  type LangChapterResult,
+  type PathResult,
+} from "./lang-paths";
+
+type Run = AiRouter["run"];
+
+/** Корейский рассказ в 해요체 / 합쇼체 → 한다체, как велит prompts/assemble.ko.md: меняется только окончание сказуемого. */
+const koPlain = (text: string) =>
+  text
+    // слог с конечным ㅆ (прошедшее время: 갔, 잤, 있, 셨…) + вежливое окончание → «다»
+    .replace(/([가-힣])(?:어요|습니다)/g, (m, syl: string) => ((syl.charCodeAt(0) - 0xac00) % 28 === 20 ? `${syl}다` : m))
+    .replace(/(?:이에요|입니다)/g, "이다")
+    .replace(/저는/g, "나는")
+    .replace(/제가/g, "내가")
+    .replace(/예요/g, "다");
+
+/** Заглушка ИИ: сборка — рассказы слово в слово (корейские — в 한다체); редактор и перевод — пометки; судья — по подсказке. */
+function fakeAi(o: { assemble?: (i: AiInput<"assemble">) => AiOutput<"assemble">; judge?: (a: string, b: string) => "A" | "B" | "tie" } = {}): { ai: Pick<AiRouter, "run">; calls: AiStep[] } {
+  const calls: AiStep[] = [];
+  const run = (async (step: AiStep, input: unknown) => {
+    calls.push(step);
+    if (step === "assemble") {
+      const i = input as AiInput<"assemble">;
+      return o.assemble?.(i) ?? { parts: i.stories.map((s) => ({ stories: [s.id], text: i.lang === "ko" ? koPlain(s.text) : s.text, ladder: false })), epigraph: "", subtitle: "" };
+    }
+    if (step === "edit") {
+      const i = input as AiInput<"edit">;
+      return { text_ru: `Русский текст рассказа номер ${calls.filter((c) => c === "edit").length}: ${i.transcript.length} знаков оригинала.`, title: `Рассказ ${calls.length}`, quote: "", facts: [] };
+    }
+    if (step === "translate") return { text_ko: `BACK: ${(input as AiInput<"translate">).text_ru}`, title_ko: "", quote_ko: "" };
+    if (step === "judge_pairwise") {
+      const p = (input as AiInput<"judge">).pairwise!;
+      const winner = o.judge?.(p.a, p.b) ?? "tie";
+      return { pairwise: { winner, axes: { coherence: winner, order: "tie", voice: winner, repeats: "tie" }, reason: "A живее." } };
+    }
+    throw new Error(`fakeAi: шаг ${step}`);
+  }) as Run;
+  return { ai: { run }, calls };
+}
+
+const models = { main: "flash-lite", alt: "flash", judge: "gpt" };
+
+describe("персонажи набора: по два на kk, ko, en, uk", () => {
+  const personas = listLangPersonas().map((k) => loadLangPersona(k));
+
+  it("у каждого языка сборки два персонажа, у каждого — «Корни» и «Детство» по три рассказа с эталоном фактов", () => {
+    for (const lang of ASSEMBLE_LANGS) expect(personas.filter((p) => p.lang === lang).map((p) => p.key), lang).toHaveLength(2);
+    for (const p of personas) {
+      expect(p.chapters.map((c) => c.block), p.key).toEqual(["roots", "childhood"]);
+      for (const ch of p.chapters) {
+        expect(ch.stories, `${p.key}:${ch.block}`).toHaveLength(3);
+        expect(ch.facts.length, `${p.key}:${ch.block}`).toBeGreaterThanOrEqual(8);
+        for (const s of ch.stories) expect(s.title && s.question && s.followups.length, `${p.key}:${s.questionId}`).toBeTruthy();
+      }
+    }
+  });
+
+  it("эталон честный: каждый факт есть в словах рассказчика своей главы", () => {
+    for (const p of personas) for (const ch of p.chapters) expect(lostEtalon(ch.facts, chapterSource(p, ch).stories.map((s) => s.text).join("\n")), `${p.key}:${ch.block}`).toEqual([]);
+  });
+
+  it("ответы — на языке персонажа: ko — хангыль, en — латиница, kk и uk — свои буквы; русского черновика нет", () => {
+    const script: Record<string, RegExp> = { ko: /[가-힣]/, en: /^[^Ѐ-ӿ]+$/, kk: /[әғқңөұүһі]/i, uk: /[іїєґ]/i };
+    for (const p of personas) for (const ch of p.chapters) for (const s of ch.stories) expect(s.answer, `${p.key}:${s.questionId}`).toMatch(script[p.lang]!);
+  });
+});
+
+describe("два пути", () => {
+  it("глава слово в слово из рассказов проходит проверки своего языка у всех 16 глав (нет ложных тревог)", async () => {
+    const { ai } = fakeAi();
+    const r = await runLangPaths({ main: ai, judge: ai, models }, {});
+    expect(r.chapters).toHaveLength(16);
+    for (const c of r.chapters) {
+      expect(c.native.status, `${c.persona}:${c.block} — ${c.native.reason}`).toBe("ok");
+      expect(c.native.factsLost, `${c.persona}:${c.block}`).toEqual([]);
+      expect(c.native.voice, `${c.persona}:${c.block}`).toBeGreaterThanOrEqual(0.9);
+    }
+  });
+
+  it("на языке рассказа: во вход сборки идёт lang; через русский: редактор → русская сборка без lang → перевод обратно", async () => {
+    const seen: (string | undefined)[] = [];
+    const { ai, calls } = fakeAi({ assemble: (i) => (seen.push(i.lang), { parts: i.stories.map((s) => ({ stories: [s.id], text: i.lang === "ko" ? koPlain(s.text) : s.text, ladder: false })), epigraph: "", subtitle: "" }) });
+    const r = await runLangPaths({ main: ai, judge: ai, models }, { personas: ["sunja-ko"] });
+    expect(seen).toEqual(["ko", undefined, "ko", undefined]);
+    expect(calls.filter((c) => c === "edit")).toHaveLength(6);
+    expect(calls.filter((c) => c === "translate")).toHaveLength(2);
+    expect(r.chapters[0]!.viaRu.text.startsWith("BACK: ")).toBe(true);
+    // через русский факты эталона не дошли — это и меряем
+    expect(r.chapters[0]!.viaRu.factsLost.length).toBeGreaterThan(5);
+  });
+
+  it("текст рассказа для главы на языке рассказа — как у сервера: текст редактора, если он на языке рассказчика, иначе сами ответы", () => {
+    const p = loadLangPersona("hanna-uk");
+    const src = chapterSource(p, p.chapters[0]!);
+    const kept = "Народилася я у 1938 році на Полтавщині, в селі Великі Сорочинці, а було нас у сім'ї четверо дітей, я найменша, і хата наша стояла край села.";
+    const edit = (text_ru: string) => ({ text_ru, title: "", quote: "", facts: [] });
+    const own = nativeSource(src, "uk", [edit(kept), edit("Мама была тихая, а руки у неё были золотые. Вышивала рушники, вставала до восхода солнца."), edit("")]);
+    expect(own.stories[0]!.text).toBe(kept);
+    // редактор перевёл на русский или не ответил текстом — слова рассказчика
+    expect(own.stories[1]!.text).toBe(src.stories[1]!.text);
+    expect(own.stories[2]!.text).toBe(src.stories[2]!.text);
+    // слова рассказчика для «Голоса» не меняются; редактора нет — источник как есть
+    expect(own.stories.map((s) => s.answers)).toEqual(src.stories.map((s) => s.answers));
+    expect(nativeSource(src, "uk", null)).toBe(src);
+  });
+
+  it("путь через русский есть у всех четырёх языков (Л2b-1: перевод ru → en / uk); нет промпта перевода — пути нет, судью не зовём", async () => {
+    for (const lang of ASSEMBLE_LANGS) expect(viaRuAvailable(lang), lang).toEqual({ ok: true, reason: "" });
+    // дерево без prompts/translate.<lang>.md — как до Л2b-1
+    expect(viaRuAvailable("en", "/nonexistent")).toMatchObject({ ok: false });
+    const { ai, calls } = fakeAi();
+    const r = await runLangPaths({ main: ai, judge: ai, models }, { personas: ["margaret-en"] });
+    expect(calls.filter((c) => c === "edit")).toHaveLength(6);
+    expect(calls.filter((c) => c === "judge_pairwise")).toHaveLength(4);
+    expect(r.langs[0]).toMatchObject({ lang: "en", viaRu: { available: true }, pairwise: { wins: 0, ties: 2, losses: 0, unrated: 0 }, gate: "pass" });
+  });
+
+  it("судья: два порядка; выбрал главу на языке рассказа — победа, главу через русский — поражение", async () => {
+    const native = fakeAi({ judge: (a) => (a.startsWith("BACK: ") ? "B" : "A") });
+    const won = await runLangPaths({ main: native.ai, judge: native.ai, models }, { personas: ["aigerim-kk"] });
+    expect(won.langs[0]!.pairwise).toEqual({ wins: 2, ties: 0, losses: 0, unrated: 0 });
+    expect(native.calls.filter((c) => c === "judge_pairwise")).toHaveLength(4);
+    const via = fakeAi({ judge: (a) => (a.startsWith("BACK: ") ? "A" : "B") });
+    const lost = await runLangPaths({ main: via.ai, judge: via.ai, models }, { personas: ["aigerim-kk"] });
+    expect(lost.langs[0]).toMatchObject({ pairwise: { wins: 0, ties: 0, losses: 2 }, gate: "fail" });
+  });
+
+  it("основная модель потеряла факт — ту же главу собирает запасная; исправила — языку рекомендуется она", async () => {
+    const drop = (i: AiInput<"assemble">) => ({ parts: i.stories.map((s) => ({ stories: [s.id], text: i.lang ? s.text.replace(/1941/g, "that year") : s.text, ladder: false })), epigraph: "", subtitle: "" });
+    const main = fakeAi({ assemble: drop });
+    const alt = fakeAi();
+    const r = await runLangPaths({ main: main.ai, alt: alt.ai, judge: main.ai, models }, { personas: ["margaret-en"] });
+    const roots = r.chapters.find((c) => c.block === "roots")!;
+    expect(roots.native.factsLost).toEqual(["1941"]);
+    expect(roots.alt).toMatchObject({ status: "ok", factsLost: [] });
+    expect(r.chapters.find((c) => c.block === "childhood")!.alt).toBeNull();
+    expect(r.langs[0]).toMatchObject({ factsRed: false, model: { advice: "alt", name: "flash", mainLost: 1, altTried: 1, altFixed: 1 }, gate: "pass" });
+    expect(renderLangPaths(r)).toMatch(/🟢 0 потерь у flash \(у flash-lite — 1\)/);
+  });
+
+  it("ko: модель оставила окончания рассказчика (해요체) — глава отклонена проверкой стиля, а не принята молча", async () => {
+    const keep = (i: AiInput<"assemble">) => ({ parts: i.stories.map((s) => ({ stories: [s.id], text: s.text, ladder: false })), epigraph: "", subtitle: "" });
+    const { ai } = fakeAi({ assemble: keep });
+    const r = await runLangPaths({ main: ai, models }, { personas: ["sunja-ko"] });
+    expect(r.chapters.map((c) => c.native.status)).toEqual(["rejected", "rejected"]);
+    expect(r.chapters[0]!.native.reason).toMatch(/стиль речи/);
+    expect(r.langs[0]).toMatchObject({ native: { assembled: 0, rejected: 2 } });
+  });
+
+  it("основная проиграла судье — запасную главу судья смотрит заново", async () => {
+    // судья выбирает главу со словом «ALT»; иначе — главу через русский
+    const judge = (a: string, b: string) => (a.includes("ALT") ? "A" : b.includes("ALT") ? "B" : a.startsWith("BACK: ") ? "A" : "B");
+    const main = fakeAi({ judge });
+    const alt = fakeAi({ assemble: (i) => ({ parts: i.stories.map((s, n) => ({ stories: [s.id], text: n === 0 ? s.text.replace("Mum kept", "Mum kept") : s.text, ladder: false })), epigraph: "", subtitle: "" }) });
+    const r = await runLangPaths({ main: main.ai, alt: alt.ai, judge: main.ai, models }, { personas: ["walter-en"] });
+    for (const c of r.chapters) {
+      expect(c.pairwise?.verdict).toBe("via-ru");
+      expect(c.alt?.status).toBe("ok");
+      expect(c.altPairwise?.verdict).toBe("via-ru");
+    }
+    expect(r.langs[0]).toMatchObject({ model: { advice: "none", mainLost: 2, altTried: 2, altFixed: 0 }, gate: "fail" });
+  });
+
+  it("время вышло — оставшиеся главы в skipped, отчёт об этом говорит", async () => {
+    const { ai } = fakeAi();
+    const r = await runLangPaths({ main: ai, models }, { personas: ["walter-en"], maxMinutes: -1 });
+    expect(r.skipped).toEqual(["walter-en:roots", "walter-en:childhood"]);
+    expect(renderLangPaths(r)).toMatch(/Не успели за отведённое время: walter-en:roots/);
+  });
+});
+
+describe("итог по языку и отчёт", () => {
+  const path = (o: Partial<PathResult> = {}): PathResult => ({ status: "ok", reason: "", text: "глава", voice: 0.9, lengthRatio: 1, factsLost: [], attempts: 1, costUsd: 0.01, calls: 1, ...o });
+  const chapter = (o: Partial<LangChapterResult> = {}): LangChapterResult => ({ persona: "p", lang: "ko", block: "roots", title: "Корни", stories: 3, factsTotal: 10, native: path(), viaRu: path({ voice: 0.2, factsLost: ["영희"] }), pairwise: { verdict: "native", agreed: true, reason: "", judge: "gpt" }, pairwiseNote: "", alt: null, altPairwise: null, ...o });
+
+  it("проигрыш главы: отклонена, потерян факт или судья выбрал путь через русский", () => {
+    expect(nativeLoses(path(), null)).toBe(false);
+    expect(nativeLoses(path({ status: "rejected" }), null)).toBe(true);
+    expect(nativeLoses(path({ factsLost: ["1941"] }), null)).toBe(true);
+    expect(nativeLoses(path(), { verdict: "via-ru", agreed: true, reason: "", judge: "" })).toBe(true);
+    expect(nativeLoses(path(), { verdict: "tie", agreed: false, reason: "", judge: "" })).toBe(false);
+  });
+
+  it("🔴 по фактам — только у главы на языке рассказа; путь через русский — числом, без 🔴", () => {
+    const clean = summarizeLang("ko", [chapter(), chapter({ block: "childhood" })], models);
+    expect(clean).toMatchObject({ factsRed: false, gate: "pass", pairwise: { wins: 2 }, model: { advice: "main", name: "flash-lite" }, viaRu: { factsLost: 2 } });
+    const red = summarizeLang("ko", [chapter({ native: path({ factsLost: ["1939"] }), alt: path({ factsLost: ["1939"] }) }), chapter()], models);
+    expect(red).toMatchObject({ factsRed: true, gate: "fail", model: { advice: "none" } });
+    const report = { schema: LANG_PATHS_SCHEMA, generatedAt: "2026-12-16T00:00:00.000Z", commit: null, mock: false, flag: "book_any_lang" as const, models, costNote: "", chapters: [], skipped: [] };
+    expect(renderLangPaths({ ...report, langs: [clean] })).not.toContain("🔴");
+    expect(renderLangPaths({ ...report, langs: [red] })).toMatch(/🔴 потеряно 1 из 20/);
+  });
+
+  it("основная проиграла судье: запасная «исправила» только если судья больше не выбирает путь через русский", () => {
+    const lostToJudge = { verdict: "via-ru" as const, agreed: true, reason: "", judge: "gpt" };
+    const stillLoses = summarizeLang("uk", [chapter({ lang: "uk", pairwise: lostToJudge, alt: path(), altPairwise: lostToJudge }), chapter({ lang: "uk" })], models);
+    expect(stillLoses).toMatchObject({ model: { advice: "none", mainLost: 1, altTried: 1, altFixed: 0 }, pairwise: { wins: 1, losses: 1 }, gate: "fail" });
+    const wins = summarizeLang("uk", [chapter({ lang: "uk", pairwise: lostToJudge, alt: path(), altPairwise: { ...lostToJudge, verdict: "native" } }), chapter({ lang: "uk" })], models);
+    expect(wins).toMatchObject({ model: { advice: "alt", name: "flash", altFixed: 1 }, pairwise: { wins: 2, losses: 0 }, gate: "pass" });
+    // судья запасную главу не оценил — исправленной её не считаем
+    expect(summarizeLang("uk", [chapter({ lang: "uk", pairwise: lostToJudge, alt: path() })], models).model).toMatchObject({ advice: "none", altFixed: 0 });
+  });
+
+  it("сбой ИИ на всех главах — «нет данных», а не отказ языку", () => {
+    const failed = path({ status: "ai-failed", text: "", voice: null, calls: 0 });
+    expect(summarizeLang("uk", [chapter({ lang: "uk", native: failed, viaRu: path({ status: "unavailable", text: "", calls: 0 }), pairwise: null })], models)).toMatchObject({ gate: "no-data", model: { advice: "no-data" }, factsRed: false });
+  });
+
+  it("JSON стабильной схемы: карточка ворот читает его без изменений", async () => {
+    const { ai } = fakeAi();
+    const r = await runLangPaths({ main: ai, judge: ai, models }, { personas: ["bolat-kk"], now: () => new Date("2026-12-16T12:00:00Z"), commit: "abc" });
+    const back = parseLangPathsReport(JSON.parse(JSON.stringify(r)));
+    expect(back).toEqual(r);
+    expect(Object.keys(r)).toEqual(["schema", "generatedAt", "commit", "mock", "flag", "models", "costNote", "langs", "chapters", "skipped"]);
+    expect(Object.keys(r.langs[0]!)).toEqual(["lang", "chapters", "pairwise", "native", "viaRu", "factsRed", "model", "costUsd", "gate"]);
+    expect(Object.keys(r.chapters[0]!)).toEqual(["persona", "lang", "block", "title", "stories", "factsTotal", "native", "viaRu", "pairwise", "pairwiseNote", "alt", "altPairwise"]);
+    expect(r).toMatchObject({ schema: "lang-paths/v1", flag: "book_any_lang", generatedAt: "2026-12-16T12:00:00.000Z", commit: "abc" });
+    expect(parseLangPathsReport({ schema: "lang-paths/v0", langs: [], chapters: [] })).toBeNull();
+  });
+
+  it("отчёт для карточки ворот Л2e — её формат LangReport v1, и её же разбор его принимает", async () => {
+    const { ai } = fakeAi({ judge: (a) => (a.startsWith("BACK: ") ? "B" : "A") });
+    const r = await runLangPaths({ main: ai, judge: ai, models }, { personas: ["bolat-kk", "sunja-ko"], now: () => new Date("2026-12-16T12:00:00Z"), commit: "abc" });
+    const gate = langGateReport(r);
+    expect(gate).toEqual({ version: 1, at: "2026-12-16T12:00:00.000Z", sha: "abc", langs: { kk: { wins: 2, ties: 0, losses: 0, factsRed: 0, chapters: 2 }, ko: { wins: 2, ties: 0, losses: 0, factsRed: 0, chapters: 2 } } });
+    expect(parseLangReport(JSON.parse(JSON.stringify(gate)))).toEqual(gate);
+    // потерян факт у главы на языке рассказа — factsRed > 0
+    const red = { ...r, langs: r.langs.map((l) => ({ ...l, factsRed: l.lang === "ko" })), chapters: r.chapters.map((c) => (c.lang === "ko" && c.block === "roots" ? { ...c, native: { ...c.native, factsLost: ["1939", "의성"] } } : c)) };
+    expect(langGateReport(red).langs.ko).toMatchObject({ factsRed: 2 });
+  });
+});

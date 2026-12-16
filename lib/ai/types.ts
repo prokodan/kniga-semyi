@@ -574,7 +574,8 @@ export const inputSchemas = {
       )
       .min(1)
       .max(12),
-    lang: z.enum(["ru", "kk"]).optional(),
+    /** Л2b-2 (#1305, флаг book_any_lang): язык рассказа — любой язык книги (было ru | kk); значения только добавлены */
+    lang: z.enum(BOOK_LANGS).optional(),
   }),
   completeness: z.object({
     /**

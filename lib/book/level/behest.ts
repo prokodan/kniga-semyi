@@ -8,6 +8,7 @@
 import type { BookLang } from "@/lib/types";
 import { listedLanguages } from "@/lib/i18n/languages";
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
+import { rulesOf, type ChapterLang } from "../assemble/lang-rules";
 import { splitParagraphs, splitSentences, tokens } from "../assemble/metrics";
 
 export interface BehestStory {
@@ -23,6 +24,11 @@ export interface BehestPhrase {
 }
 
 export const BEHEST_TITLE = "Наказ внукам";
+/**
+ * Л2b-2 (#1305, флаг book_any_lang): заголовок вставки на языке рассказа. ko / en / uk / kk — черновик до вычитки
+ * носителем (#1286); показ книги на этих языках — Л2c, до него страница и PDF берут BEHEST_TITLE.
+ */
+export const BEHEST_TITLES: Readonly<Record<ChapterLang, string>> = { ru: BEHEST_TITLE, kk: "Немерелерге өсиет", ko: "손주들에게 남기는 말", en: "Words for my grandchildren", uk: "Наказ онукам" };
 export const BEHEST_MAX: number = OTK_THRESHOLDS.behestMax;
 /** Фраз из одной истории — не больше: наказ собирается из разных рассказов. */
 const PER_STORY = 2;
@@ -48,7 +54,11 @@ const KK_LETTER = /[әғқңөұүһі]/i;
 /** После предлога «…ите» — существительное («в защите», «на орбите»), а не обращение. */
 const AFTER_PREPOSITION = /(?<![\p{L}])(в|во|на|о|об|при|по|к|у|от|из|для|без|с|со)\s+$/iu;
 
-function isAddress(sentence: string): boolean {
+function isAddress(sentence: string, lang: ChapterLang = "ru"): boolean {
+  // Л2b-2: у рассказа на kk / ko / en / uk обращение узнаём по правилам его языка (lang-rules.ts: слова «внуки», «дети
+  // мои» и повелительная форма); русские окончания «…ите / …йте» на таком тексте не работают. Без языка — как раньше.
+  const rules = rulesOf(lang);
+  if (rules) return rules.address.test(sentence);
   if (DIRECT.test(sentence)) return true;
   // казахская фраза (есть казахские буквы) с повелительной формой
   if (KK_LETTER.test(sentence) && IMPERATIVE_KK.test(sentence)) return true;
@@ -56,9 +66,11 @@ function isAddress(sentence: string): boolean {
 }
 
 /** Годная фраза: целая, не вопрос, без «[неразборчиво]», 3–28 слов. */
-function fits(phrase: string): boolean {
+function fits(phrase: string, lang: ChapterLang = "ru"): boolean {
   const n = tokens(phrase).length;
-  return n >= MIN_WORDS && n <= MAX_WORDS && !/[?]/.test(phrase) && !/\[\s*неразборчиво/i.test(phrase) && /^[\p{Lu}\d«"—–-]/u.test(phrase);
+  // Л2b-2: «целая фраза» — с заглавной буквы; у письма без заглавных (ko) — с любой буквы
+  const whole = rulesOf(lang)?.cased === false ? /^[\p{L}\d«"“—–-]/u : /^[\p{Lu}\d«"—–-]/u;
+  return n >= MIN_WORDS && n <= MAX_WORDS && !/[?]/.test(phrase) && !/\[\s*неразборчиво/i.test(phrase) && whole.test(phrase);
 }
 
 /** Дословность: фраза — подстрока текста истории (пробелы и переводы строк не различаем, остальное — знак в знак). */
@@ -70,9 +82,9 @@ export function isVerbatim(phrase: string, storyText: string): boolean {
 /**
  * Фразы наказа: истории раздела «Слова внукам» по порядку книги; из каждой — фразы-обращения по порядку текста (яркая
  * фраза истории — первой, если она сама обращение и дословно стоит в тексте), не больше двух из истории и пяти всего.
- * Одна фраза — один раз.
+ * Одна фраза — один раз. `lang` (Л2b-2, флаг book_any_lang) — язык рассказа: обращение узнаётся по его правилам.
  */
-export function legacyBehest(stories: readonly BehestStory[], max = BEHEST_MAX): BehestPhrase[] {
+export function legacyBehest(stories: readonly BehestStory[], max = BEHEST_MAX, lang: ChapterLang = "ru"): BehestPhrase[] {
   const out: BehestPhrase[] = [];
   const has = (text: string) => out.some((x) => x.text.includes(text) || text.includes(x.text));
   for (const s of stories) {
@@ -81,11 +93,11 @@ export function legacyBehest(stories: readonly BehestStory[], max = BEHEST_MAX):
     if (!text.trim()) continue;
     const mine: string[] = [];
     const quote = unquote(s.quote ?? "");
-    if (quote && isAddress(quote) && fits(quote) && isVerbatim(quote, text)) mine.push(quote);
+    if (quote && isAddress(quote, lang) && fits(quote, lang) && isVerbatim(quote, text)) mine.push(quote);
     for (const sentence of splitParagraphs(text).flatMap(splitSentences)) {
       const phrase = squeeze(sentence);
       if (mine.length >= PER_STORY) break;
-      if (!isAddress(phrase) || !fits(phrase) || !isVerbatim(phrase, text)) continue;
+      if (!isAddress(phrase, lang) || !fits(phrase, lang) || !isVerbatim(phrase, text)) continue;
       if (mine.some((x) => x.includes(phrase) || phrase.includes(x))) continue;
       mine.push(phrase);
     }

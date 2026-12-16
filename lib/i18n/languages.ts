@@ -128,7 +128,7 @@ export const LANGUAGES = {
         files: ["prompts/translate.en.md", "prompts/translate.pair.md"],
         issues: [1202, 1307],
         note: "Л2b-1: перевод с языка оригинала (translate.en.md); глава на английском рассказе — по лестнице lang_stages (потолок review до промптов сборки Л2b-2)",
-        native: { default: "off", ceiling: "review", note: "нет prompts/assemble.en.md и проверок главы (Л2b-2)" },
+        native: { default: "off", ceiling: "pilot", note: "Л2b-2 (#1305): промпт prompts/assemble.en.md и проверки главы по языку есть; eval «Языки двумя путями» 16.12 — ворота пройдены. Потолок pilot: «on» всем — отдельным PR после носителей и пилота" },
       },
       pdfFonts: { status: "on", files: ["public/fonts/NotoSerif-Regular.ttf"], note: "латиница есть в шрифтах книги" },
       culture: { status: "off", files: [] },
@@ -214,7 +214,7 @@ export const LANGUAGES = {
         listed: true,
         files: ["prompts/translate.ko.md", "eval/back_translate.md", "content/packs/koryo/glossary.ts", "docs/glossary.md", "eval/kr-check.ts"],
         note: "RU + KR — продукт с MLP; носителя в команде нет, норма — docs/glossary.md",
-        native: { default: "off", ceiling: "review", note: "рассказ по-корейски не предлагается (слой spoken off); правила сборки — Л2b-2" },
+        native: { default: "off", ceiling: "pilot", note: "Л2b-2 (#1305): промпт prompts/assemble.ko.md и проверки главы по языку есть; eval «Языки двумя путями» 16.12 — ворота пройдены. Потолок pilot: «on» всем — отдельным PR после носителей и пилота; рассказ по-корейски пока не предлагается (слой spoken off)" },
       },
       pdfFonts: {
         status: "on",
@@ -277,7 +277,7 @@ export const LANGUAGES = {
         files: ["prompts/translate.uk.md", "prompts/translate.pair.md"],
         issues: [1203, 1307],
         note: "Л2b-1: перевод с языка оригинала (translate.uk.md), не вычитан носителем; глава на украинском рассказе — по лестнице lang_stages",
-        native: { default: "off", ceiling: "review", note: "нет prompts/assemble.uk.md и проверок главы (Л2b-2)" },
+        native: { default: "off", ceiling: "pilot", note: "Л2b-2 (#1305): промпт prompts/assemble.uk.md и проверки главы по языку есть; eval «Языки двумя путями» 16.12 — ворота пройдены. Потолок pilot: «on» всем — отдельным PR после носителей и пилота" },
       },
       pdfFonts: { status: "off", files: [], issues: [1203], note: "Ґ Є І Ї в NotoSerif есть, в PDF не проверено" },
       culture: {

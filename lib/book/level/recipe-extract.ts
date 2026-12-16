@@ -8,6 +8,7 @@
 import { RECIPE_QUESTIONS, type RecipeItem } from "@/content/questions/recipe";
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
+import type { AssembleLang } from "../assemble/lang-rules";
 import { RECIPE_V2_MAX_INGREDIENTS, RECIPE_V2_MAX_STEPS, recipeOutsideWords, type FamilyRecipe } from "./recipe";
 
 /** Ниже этой уверенности модели карточки нет (промпт Д8b). */
@@ -27,7 +28,8 @@ export interface RecipeSource {
   /** История, чей голос звучит по QR (ответ «как готовили»; нет — первый ответ) */
   voiceStoryId: string;
   answers: RecipeAnswer[];
-  lang?: "ru" | "kk";
+  /** Л2b-2 (#1305, флаг book_any_lang): язык рассказа — кроме kk ещё ko / en / uk (карточка словами рассказчика, без перевода) */
+  lang?: "ru" | AssembleLang;
 }
 
 export type ExtractReason = "ok" | "empty" | "outside" | "confidence" | "unavailable";
@@ -72,7 +74,7 @@ export async function extractRecipe(ai: Pick<AiRouter, "run">, src: RecipeSource
   try {
     const output = await ai.run(
       "recipe_extract",
-      { answers: answers.map((a) => ({ item: a.item, question: RECIPE_QUESTIONS[a.item].text.ru, text: a.text.slice(0, 12_000) })), ...(src.lang === "kk" ? { lang: "kk" as const } : {}) },
+      { answers: answers.map((a) => ({ item: a.item, question: RECIPE_QUESTIONS[a.item].text.ru, text: a.text.slice(0, 12_000) })), ...(src.lang && src.lang !== "ru" ? { lang: src.lang } : {}) },
       opts.familyId ? { familyId: opts.familyId } : {},
     );
     return checkExtracted(output, src);

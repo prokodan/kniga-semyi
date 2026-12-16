@@ -6,8 +6,9 @@
 //   judgeChapter — отдельная модель-оценщик (шаг judge, eval/judge.coherence.md): видит главу и пары «вопрос → ответ».
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError, type AiInput, type AiOutput } from "@/lib/ai/types";
-import { COHERENCE_MIN, checkChapter, compose, readerText, type ChapterChecks, type Composed } from "./checks";
+import { COHERENCE_MIN, checkChapter, compose, readerText, type ChapterChecks, type ChapterLang, type Composed } from "./checks";
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
+import { isChapterLang } from "./lang-rules";
 import type { ChapterOrigin } from "./origin";
 import { assembleInput, chapterTitle, orderStories, type ChapterSource } from "./source";
 
@@ -28,7 +29,15 @@ export interface Assembled {
  * модель получает дополнение prompts/assemble.kk.md и складывает главу по-казахски; проверки кодом — те же (они сверяют
  * главу с текстами и ответами src, на каком бы языке те ни были). Нет поля — русская глава, вход и ключ кэша прежние.
  */
-export type OriginSource = ChapterSource & { lang?: ChapterOrigin };
+export type OriginSource = ChapterSource & {
+  /** Язык оригинала главы (Л2b-1: любой язык книги); не ru — модель получает prompts/assemble.<lang>.md (Л2b-2) */
+  lang?: ChapterOrigin;
+  /**
+   * Л2b-2: проверять главу правилами ЕЁ языка (lib/book/assemble/lang-rules.ts), а не русскими. Нет поля — как раньше:
+   * русские правила на любом тексте (так казахская глава #495 идёт в проде). Конвейер ставит его за флагом book_any_lang.
+   */
+  langRules?: boolean;
+};
 
 /** Сбой формата шага assemble: ответ не прошёл схему («неверный формат: … too_big …») или вовсе не JSON. */
 const ASSEMBLE_BAD_FORMAT = /неверный формат|не JSON/i;
@@ -66,12 +75,34 @@ export async function runAssemble(ai: Ai, input: AiInput<"assemble">, opts?: Run
   throw failed ?? new AiUnavailableError("assemble", []);
 }
 
+/**
+ * Л2b-2 (флаг book_any_lang): глава на языке рассказа складывается из слов рассказчика, а не из текста редактора, —
+ * ответы на уточнения стоят в истории своими абзацами, часто обрывками («Четверо дітей.», «Four of us.», «다섯이었다.»).
+ * Чтобы модель могла достроить такой ответ словами вопроса (правило 4 промпта) и поставить его к своей фразе, вопросы
+ * уточнений дописываются к `question` истории (до 400 знаков). Только при правилах языка (langRules): русская глава и
+ * казахская глава #495 без флага — вход и ключ ai_cache прежние.
+ */
+export function withFollowupQuestions(input: AiInput<"assemble">, src: Pick<ChapterSource, "stories" | "birthYear">): AiInput<"assemble"> {
+  const ordered = orderStories(src.stories, src.birthYear);
+  return {
+    ...input,
+    stories: input.stories.map((st, i) => {
+      const asked = (ordered[i]?.followups ?? []).map((f) => f.question.trim()).filter(Boolean);
+      if (!asked.length) return st;
+      return { ...st, question: `${st.question} (уточнения интервьюера к этой истории, по порядку: ${asked.map((q) => `«${q}»`).join("; ")})`.slice(0, 400) };
+    }),
+  };
+}
+
 export async function assembleOnce(ai: Ai, src: OriginSource, retryNote?: string | null, opts?: RunOpts): Promise<Omit<Assembled, "attempts">> {
   const input = assembleInput(src, retryNote ?? undefined);
-  // Л2b-1: глава на любом языке рассказа — поле lang (kk — как было; en / uk / ko — дополнение prompts/assemble.<lang>.md, Л2b-2)
-  const out = await runAssemble(ai, src.lang && src.lang !== "ru" ? { ...input, lang: src.lang } : input, opts);
-  const composed = compose(src, out);
-  return { composed, checks: checkChapter(src, composed) };
+  // Л2b-1: глава на любом языке рассказа — поле lang (kk — как было; ko / en / uk — дополнение prompts/assemble.<lang>.md, Л2b-2)
+  const lang = src.lang && src.lang !== "ru" ? src.lang : undefined;
+  // Л2b-2: правила проверок — языка главы, если вызывающий просит (langRules, за флагом book_any_lang); иначе русские, как раньше
+  const rules: ChapterLang = src.langRules && isChapterLang(lang) ? lang : "ru";
+  const out = await runAssemble(ai, lang ? { ...(rules === "ru" ? input : withFollowupQuestions(input, src)), lang } : input, opts);
+  const composed = compose(src, out, rules);
+  return { composed, checks: checkChapter(src, composed, rules) };
 }
 
 export async function assembleWithRetry(ai: Ai, src: OriginSource, opts?: RunOpts): Promise<Assembled> {

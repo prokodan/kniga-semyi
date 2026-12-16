@@ -82,6 +82,8 @@ export async function assembleTwoPaths(
   const nativeSrc = {
     ...i.src,
     lang: i.lang,
+    // Л2b-2: глава на языке рассказа проверяется правилами своего языка (lib/book/assemble/lang-rules.ts)
+    langRules: true,
     stories: i.src.stories.map((s) => {
       const own = originalText({ answers: s.answers, textRu: s.text }, i.lang);
       const kept = own.lang === i.lang && own.text !== s.text;

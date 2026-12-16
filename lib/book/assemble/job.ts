@@ -47,6 +47,7 @@ import { linkDueBlocks, type LinkRow } from "@/lib/book/level/link-due";
 import { backNote, backTranslateChapter, backWeight, readBack, storedBack, type StoredBack } from "./back";
 import { TRANSLATION_POLICY } from "./translate-policy";
 import { JudgeUnratedError, assembleOnce, readerText, type OriginSource } from "./chapter";
+import { isChapterLang } from "./lang-rules";
 import type { ChapterChecks, CheckIssue, Composed } from "./checks";
 import { chapterOrigin, detectOrigin, originalText, type ChapterOrigin } from "./origin";
 import { effectiveOrigin, readStages, stageOf } from "./native-stage";
@@ -274,7 +275,7 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
   const self = teller.entity_id ? entities.find((e) => e.id === teller.entity_id) : undefined;
   const gender = narratorGender({ storyteller: teller.gender ?? null, entity: self?.gender ?? null, answers: stories.map((s) => s.text), name: teller.name });
   return {
-    src: { block: key.block, storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin !== "ru" ? { lang: origin } : {}), ...(q1 ? { q1 } : {}) },
+    src: { block: key.block, storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin !== "ru" ? { lang: origin } : {}), ...(q1 ? { q1 } : {}), ...(anyLang && origin !== "ru" ? { langRules: true } : {}) },
     origin,
     ...(anyLang ? { anyLang: true } : {}),
     langs: chapterLangs(fam),
@@ -871,7 +872,8 @@ async function behestUnit(repo: BookRepo, ai: Ai, key: ChapterKey, loaded: Loade
     const order = main.story_order ?? [];
     const byId = new Map(loaded.src.stories.map((s) => [s.id, s]));
     const ordered = [...order.map((id) => byId.get(id)).filter((s): s is SourceStory => Boolean(s)), ...orderStories(loaded.src.stories).filter((s) => !order.includes(s.id))];
-    const phrases = legacyBehest(ordered.map((s) => ({ id: s.id, text: s.text, quote: s.quote || null })));
+    // Л2b-2 (флаг book_any_lang): обращение к внукам узнаём по правилам языка рассказа; без флага — как раньше
+    const phrases = legacyBehest(ordered.map((s) => ({ id: s.id, text: s.text, quote: s.quote || null })), undefined, loaded.anyLang && isChapterLang(origin) ? origin : "ru");
     const want = sha256(stableStringify({ v: BEHEST_TR_VERSION, origin, targets, phrases: phrases.map((p) => p.text) })).slice(0, 16);
     const stored = readBehest(main.scores);
     const current: StoredBehest = stored?.hash === want ? stored : { hash: want, origin, langs: [], phrases: phrases.map((p) => ({ text: p.text, storyId: p.storyId, tr: {} })) };

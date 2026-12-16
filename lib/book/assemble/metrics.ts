@@ -262,7 +262,6 @@ export function splitCrowdedText(text: string, allPeople: readonly (readonly str
 // ---------------- «Голос» ----------------
 
 const STEM = 5;
-const stemmed = (s: string) => tokens(s).map((t) => t.slice(0, STEM));
 
 function lcs(a: string[], b: string[]): number {
   const dp = new Array<number>(b.length + 1).fill(0);
@@ -291,7 +290,10 @@ export const VERBATIM_SENTENCE = 0.75;
 const MIN_SENTENCE_WORDS = 4;
 
 /** «Голос» (§3.5, §3.8): доля предложений главы, почти дословно взятых из ответов рассказчика. */
-export function voiceMetric(chapterText: string, answers: string[]): VoiceMetric {
+export function voiceMetric(chapterText: string, answers: string[], stemOf: (token: string) => string = (t) => t.slice(0, STEM)): VoiceMetric {
+  // Л2b-2 (#1305): основа слова — по языку главы (lang-rules.ts): у корейского — без частицы и окончания, иначе стиль
+  // речи («태어났어요» → «태어났다», решение 25.11) делал бы каждое сказуемое «чужим словом». Без аргумента — 5 букв, как раньше.
+  const stemmed = (s: string) => tokens(s).map(stemOf);
   const src = answers.flatMap(splitSentences).map(stemmed);
   const windows = src.flatMap((s, i) => (i + 1 < src.length ? [s, [...s, ...src[i + 1]!]] : [s]));
   const sents = splitParagraphs(chapterText).flatMap(splitSentences).map(stemmed).filter((s) => s.length >= MIN_SENTENCE_WORDS);
