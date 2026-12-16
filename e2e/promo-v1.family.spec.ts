@@ -1,12 +1,9 @@
 // Л2f (#1292, флаги payments_v2 + promo_v1 — в обычном e2e включены все; e2e-prod гоняет только *.prod.spec.ts): промокоды сквозь два экрана.
 // /admin/promo: кампания «один код на многих» −20 % со своим кодом → ссылка /checkout/promo/<код> кладёт код в cookie → на
-// странице оплаты (семья фикстуры, ничего не покупаем) код подставлен и проверен сервером: строка «Промокод … → −…»;
+// странице оплаты (своя свежая семья — без прежних покупок, ничего не покупаем) код подставлен и проверен сервером: строка «Промокод … → −…»;
 // несуществующий код — понятная ошибка, без падения экрана. Сами расчёты и права — юнит-тесты lib/payments/promo.
 import { expect, test } from "@playwright/test";
-import { FIXTURE_FAMILY } from "@/fixtures/sample/family";
 import { adminLogin } from "./support";
-
-const T = FIXTURE_FAMILY.access_token;
 
 test("промокоды: кампания в админке → ссылка → код подставлен на оплате; чужой код — ошибка", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
@@ -26,9 +23,16 @@ test("промокоды: кампания в админке → ссылка �
     await expect(created).toContainText(code);
   });
 
+  // свежая семья: у общей семьи фикстуры уже есть покупки, и «20 %» может не к чему применяться
+  const res = await page.request.post("/api/families", {
+    multipart: { name: `Книга семьи E2E promo ${Date.now().toString(36)}`, storytellerName: "Бабушка Мария", packs: "kz", spoken: "ru", book: "ru", consent: "1" },
+  });
+  expect(res.status(), `POST /api/families: ${await res.text()}`).toBe(201);
+  const { token } = (await res.json()) as { token: string };
+
   await test.step("ссылка кампании: код остаётся в браузере, оплата открывается с ним", async () => {
     await page.goto(`/checkout/promo/${code}`);
-    await page.goto(`/checkout/${T}`);
+    await page.goto(`/checkout/${token}`);
     const row = page.getByTestId("promo-row");
     await expect(row).toBeVisible({ timeout: 20_000 });
     await expect(page.locator("#promo-code")).toHaveValue(code);
