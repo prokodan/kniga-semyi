@@ -3,6 +3,7 @@
 import type { AiOutput } from "@/lib/ai/types";
 import type { InterviewState, LifeBlock, Question } from "@/lib/types";
 import type { QuestionBank } from "./bank";
+import { phrase, type PhraseLang } from "./phrases";
 import type { SpineState } from "./spine";
 
 /** Не больше 3 уточнений на один вопрос. */
@@ -52,6 +53,11 @@ export interface SessionState extends InterviewState {
    * (lib/interview/spine.ts). Нет — сессия идёт как до #446 (банк v1). Пишется при старте и живёт до конца сессии.
    */
   spine?: SpineState;
+  /**
+   * Л1a (флаг interview_lang_full на старте сессии): язык рассказа ≠ ru — фразы движка звучат на нём (каталог
+   * lib/interview/phrases), мостики и уточнения модели заменяются шаблонами каталога. Нет — по-русски, как до Л1a.
+   */
+  phrase_lang?: PhraseLang;
 }
 
 // ---------------- Фазы и порядок разделов (#99) ----------------
@@ -68,18 +74,6 @@ export const BLOCK_PHASES: readonly (readonly LifeBlock[])[] = [
 ];
 export const BLOCK_ORDER: readonly LifeBlock[] = BLOCK_PHASES.flat();
 
-/** «Теперь давайте поговорим о …» — предложный падеж названия раздела. */
-const BLOCK_ABOUT: Record<LifeBlock, string> = {
-  roots: "корнях вашей семьи",
-  childhood: "вашем детстве",
-  youth: "юности и учёбе",
-  work: "работе и деле",
-  love: "любви и семье",
-  hardship: "трудных временах",
-  traditions: "традициях и кухне",
-  legacy: "том, что вы хотели бы сказать внукам",
-};
-
 /**
  * Связка модели без висящего «А…» в конце: вопрос сам начинается с «А …» или с глагола, и получалось
  * «…про Уштобе. А А каким был ваш папа?» (sim 25.11). Оставляем законченную фразу с точкой.
@@ -92,12 +86,12 @@ export function cleanBridge(bridge: string): string {
 
 /** Мост при смене раздела. Похвала прошлой теме здесь не уместна (#99 п. 4). */
 export function blockTransition(block: LifeBlock): string {
-  return `Спасибо! Теперь давайте поговорим о ${BLOCK_ABOUT[block]}.`;
+  return phrase(`transition:${block}`, "ru"); // Л1a: текст — в каталоге фраз (lib/interview/phrases)
 }
 
 /** #492: вернулись в раздел после вопроса по пробелу другой главы — раздел уже начат, «Теперь давайте…» не годится. */
 export function blockResume(block: LifeBlock): string {
-  return `Спасибо! Продолжим разговор о ${BLOCK_ABOUT[block]}.`;
+  return phrase(`resume:${block}`, "ru");
 }
 
 // ---------------- Сигналы в ответе (без ИИ, бесплатно) ----------------
@@ -275,24 +269,25 @@ export const SHORT_ANSWER_WORDS = 15;
 
 /** Уточнение без ИИ — по первому пункту минимума, которого нет в ответе. Один вопрос, на «вы», без «подробнее». */
 export function fallbackFollowup(question: Question, covered: string[]): string {
+  return phrase(fallbackFollowupId(question, covered), "ru");
+}
+
+/** Л1a: id уточнения без ИИ в каталоге фраз — тот же выбор, что у fallbackFollowup (по первому пункту минимума, которого нет). */
+export function fallbackFollowupId(question: Question, covered: string[]): string {
   const item = question.minimum.find((m) => !covered.includes(m)) ?? question.minimum[0] ?? "";
-  if (/год|когда|лет\b|возраст/i.test(item)) return "А примерно в каком году это было?";
-  if (/где|место|город|село/i.test(item)) return "А где это было — какое это было место?";
-  if (/звали|имя/i.test(item)) return "А как звали этого человека?";
-  if (/кто/i.test(item)) return "А кто был рядом с вами тогда?";
-  if (/чем\s+занима|работ/i.test(item)) return "А чем тогда занимались в вашей семье?";
-  return "А что вам особенно запомнилось — может, какая-то мелочь?";
+  if (/год|когда|лет\b|возраст/i.test(item)) return "followup:year";
+  if (/где|место|город|село/i.test(item)) return "followup:place";
+  if (/звали|имя/i.test(item)) return "followup:name";
+  if (/кто/i.test(item)) return "followup:who";
+  if (/чем\s+занима|работ/i.test(item)) return "followup:occupation";
+  return "followup:detail";
 }
 
 /** Запасные уточнения без ИИ: сначала по пробелам минимума, потом общие. Для выбора неповторяющегося. */
 export function fallbackFollowups(question: Question, covered: string[]): string[] {
   const missing = question.minimum.filter((m) => !covered.includes(m));
   const out = [...missing, ...question.minimum].map((m) => fallbackFollowup({ ...question, minimum: [m] }, []));
-  out.push(
-    "А что вам особенно запомнилось — может, какая-то мелочь?",
-    "А кто был рядом с вами тогда?",
-    "А что вы тогда чувствовали?",
-  );
+  out.push(phrase("followup:detail", "ru"), phrase("followup:who", "ru"), phrase("followup:feeling", "ru"));
   return [...new Set(out)];
 }
 
@@ -347,7 +342,7 @@ export function decideAfterCompleteness(
     return {
       kind: "offtopic",
       block: res.offTopicBlock,
-      returnText: canAsk ? `Какая история! Я сохраню её в главу «${title}». А если вернуться к вопросу: ${ctx.question.ru}` : null,
+      returnText: canAsk ? phrase("followup:offtopic", "ru", { title, question: ctx.question.ru }) : null,
     };
   }
   const already = ctx.state.asked_followups ?? [];
