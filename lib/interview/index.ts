@@ -16,6 +16,8 @@ import { flagFor } from "@/lib/source-flag";
 import { type SourceCtx } from "@/lib/source-rules";
 import { familyPacks } from "./bank";
 import { createInterview, type Interview } from "./engine";
+import { questionLangOf } from "./phrases/lang";
+import type { PhraseLang } from "./phrases";
 import type { LineLang } from "./question-line";
 import { MemoryInterviewRepo, type InterviewRepo } from "./repo";
 
@@ -82,6 +84,19 @@ async function lineLangs(familyId: string, wanted: readonly LineLang[]): Promise
 }
 
 /**
+ * Л1a (флаг interview_lang_full): язык фраз движка — язык вопросов рассказчика (рассказ целиком не по-русски).
+ * Казахский — только вместе с spoken_kk (киоск и центр — без казахского по правилу источника). Флаг выключен,
+ * ошибка, нет рассказчика — ru: всё как до Л1a.
+ */
+async function questionLang(familyId: string, storytellerId: string): Promise<PhraseLang> {
+  const ctx = await sourceCtxOf(familyId);
+  if (!flagFor("interview_lang_full", ctx)) return "ru";
+  const view = await getFamilyStore().getFamilyById(familyId);
+  const st = view?.storytellers.find((s) => s.id === storytellerId);
+  return questionLangOf(st?.spoken_langs, (lang) => lang !== "kk" || flagFor("spoken_kk", ctx));
+}
+
+/**
  * #711: вызов ИИ, которого ответ интервью не ждёт (разметка шага touch), — держим функцию живой через after(), чтобы он
  * доработал и лёг в кэш ИИ: на следующем ходу разметка берётся оттуда. Вне запроса (скрипты) after() бросает — тогда
  * вызов просто дорабатывает в этом процессе.
@@ -95,7 +110,7 @@ function background(work: Promise<unknown>): void {
 }
 
 function get(): Interview {
-  instance ??= createInterview({ ai, repo: getRepo(), lineLangs, background });
+  instance ??= createInterview({ ai, repo: getRepo(), lineLangs, background, questionLang });
   return instance;
 }
 

@@ -1,20 +1,20 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { BLOCKS } from "@/content/questions/blocks";
 import { bankFor } from "@/content/questions/spine";
 import { createQuestionBank } from "@/lib/interview/bank";
+import { PHRASES } from "@/lib/interview/engine";
 import { GAP_PHRASES, YEAR_ASK } from "@/lib/interview/gaps";
 import { blockResume } from "@/lib/interview/policy";
 import { GENDER_TEXTS, nameAskText } from "@/lib/interview/spine";
 import { LIFE_BLOCKS } from "@/lib/types";
-import { ACKS, ENGINE_PHRASES, FILLERS, isSyncFiller, libraryTexts, NEUTRAL_BRIDGES, SYNC_FILLERS, splitSyncFillers } from "./library-texts";
+import { fixedTexts, phrase } from "@/lib/interview/phrases";
+import { ACKS, ENGINE_PHRASES, FILLERS, isKkLibraryText, isSyncFiller, librarySynthText, libraryTexts, NEUTRAL_BRIDGES, SYNC_FILLERS, splitSyncFillers, voicedLangs } from "./library-texts";
 import { segmentText, textKey } from "./text";
 
 describe("#572 студийная библиотека: что в неё входит", () => {
-  it("фразы движка дословно есть в lib/interview/engine.ts (поменяли там — поменяйте в ENGINE_PHRASES)", () => {
-    const engine = readFileSync(path.join(process.cwd(), "lib/interview/engine.ts"), "utf8");
-    for (const [name, text] of Object.entries(ENGINE_PHRASES)) expect(engine, name).toContain(`"${text}"`);
+  it("фразы движка — те же, что говорит lib/interview/engine.ts (Л1a: обе стороны берут их из каталога фраз)", () => {
+    for (const [name, text] of Object.entries(ENGINE_PHRASES)) expect(PHRASES[name as keyof typeof PHRASES], name).toBe(text);
+    expect(Object.keys(ENGINE_PHRASES)).toHaveLength(8);
   });
 
   it("все вопросы банка v2 (по-русски, все пакеты) — в библиотеке; без повторов", () => {
@@ -106,10 +106,34 @@ describe("#776 новые фразы-ожидания — отдельной г�
   it("wait:N — в своей группе, всё прочее (и прежние filler:N) — в основной; порядок сохраняется", () => {
     const all = libraryTexts();
     const { main, sync } = splitSyncFillers(all);
-    expect(sync.map((x) => x.text)).toEqual([...SYNC_FILLERS]);
+    expect(sync.filter((x) => !x.lang).map((x) => x.text)).toEqual([...SYNC_FILLERS]);
     expect(main.length + sync.length).toBe(all.length);
     expect(main.some((x) => x.ref.startsWith("wait:"))).toBe(false);
-    expect(main.filter((x) => x.kind === "filler").map((x) => x.text)).toEqual([...FILLERS]);
+    expect(main.filter((x) => x.kind === "filler" && !x.lang).map((x) => x.text)).toEqual([...FILLERS]);
     expect(isSyncFiller({ kind: "ack", ref: "wait:1" })).toBe(false);
+  });
+});
+
+describe("Л1a (флаг interview_lang_full): фразы движка из каталога на языках с голосом", () => {
+  it("голос есть у kk (реестр языков: слой вопросов ссылается на lib/voice/kk.ts); ko, en, uk — пока нет", () => {
+    expect(voicedLangs()).toEqual(["kk"]);
+  });
+
+  it("каждая фраза каталога без подстановок — клипом kk (ref kk:<id>); с подстановкой — живой синтез без замены казахских букв", () => {
+    const t = libraryTexts();
+    const kk = new Set(t.filter((x) => x.lang === "kk").map((x) => x.key));
+    for (const { def, text } of fixedTexts("kk")) expect(kk.has(textKey(text)), def.id).toBe(true);
+    expect(t.find((x) => x.ref === "kk:engine:greeting")?.text).toBe(phrase("engine:greeting", "kk"));
+    expect(t.some((x) => x.ref.startsWith("kk:paywall:"))).toBe(false); // текст экрана — не голос
+    const ask = phrase("name:R3:home", "kk", { home: "апа" });
+    expect(isKkLibraryText(ask)).toBe(true);
+    expect(librarySynthText(ask)).toBe(ask);
+    expect(isKkLibraryText("Сіз оны")).toBe(false);
+  });
+
+  it("русская часть библиотеки — как до Л1a: без казахских фраз каталога, ru-фраз не прибавилось", () => {
+    const ru = libraryTexts().filter((x) => !x.lang);
+    expect(ru.some((x) => /^[a-z]{2}:(engine|filler|wait|ack|neutral|transition|gap|year|name|followup|gentle):/.test(x.ref))).toBe(false);
+    expect(ru.some((x) => x.text === phrase("followup:short", "ru"))).toBe(false); // новая фраза каталога — только для языков ≠ ru
   });
 });
