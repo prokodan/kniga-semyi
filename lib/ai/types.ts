@@ -206,6 +206,14 @@ const spineSlots = z.object({
 });
 
 /**
+ * Л2a (флаг interview_lang_full, #1279): язык вопросов рассказчика ≠ ru — мостик (bridge / next.bridge) и уточнение
+ * (followup) модель пишет сразу на этом языке: к промпту дописывается prompts/<шаг>.<lang>.md (promptAddenda).
+ * Формулировка вопроса (`text`) остаётся по-русски — движок сверяет её с банком. Не задано (ru) — вход, промпт и ключ
+ * ai_cache как до Л2a.
+ */
+const interviewLang = z.enum(["kk", "ko", "en", "uk"]);
+
+/**
  * #677 A (флаг multi_topic): открытые пункты костяка семьи по ВСЕМ главам — что ещё задел длинный ответ. Компактно и
  * стабильно (порядок костяка), чтобы работал кэш. Не задано — вход, промпт и ключ ai_cache как раньше.
  */
@@ -599,6 +607,8 @@ export const inputSchemas = {
     askedFollowups: z.array(z.string()).max(30).optional(),
     /** #99: прошлые ответы рассказчика — не спрашивать то, что уже известно */
     earlierAnswers: z.array(z.string()).max(30).optional(),
+    /** Л2a (флаг interview_lang_full): язык уточнения и мостика next.bridge; нет — ru, как раньше */
+    lang: interviewLang.optional(),
   }),
   next_question: z.object({
     storytellerName: z.string(),
@@ -611,6 +621,8 @@ export const inputSchemas = {
     knownAnswers: z.array(z.string()).max(30).optional(),
     /** #446 (флаг book_assembler): костяк кандидатов — пустые пункты, известные имена, как спрашивать */
     spine: spineNext.optional(),
+    /** Л2a (флаг interview_lang_full): язык мостика; нет — ru, как раньше */
+    lang: interviewLang.optional(),
   }),
   tale: z.object({
     childName: z.string().optional(),

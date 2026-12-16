@@ -1,5 +1,5 @@
 // #418: кейсы eval «слово семьи сохранено» — таблица распознавания смешанной речи по тестовым личностям 29.11
-// (Сәуле, Николай, Оксана; вымышленные). Без аудио и без ИИ: проверяем, что у модели расшифровки есть всё, чтобы
+// (Сәуле, Николай, Оксана; вымышленные). Л2d (#1309): кейсы рассказа по-украински и по-английски — вымышленные (Оксана, Michael). Без аудио и без ИИ: проверяем, что у модели расшифровки есть всё, чтобы
 // написать слово правильно (подсказка пакета / словаря семьи или правило промпта), и что «[неразборчиво]» не доходит
 // до главы. На настоящем аудио — после #238 (записи носителей). Аудио живых семей сюда не кладём никогда.
 import { readFileSync } from "node:fs";
@@ -31,6 +31,10 @@ export interface AsrCase {
 const KZ = ["general", "kz"];
 const KZ_UA = ["general", "kz", "ua"];
 const RU_KK: SpokenLang[] = ["ru", "kk"];
+// Л2d (#1309): рассказ по-украински (с пакетом ua) и по-английски (диаспора) — личности вымышленные, как и выше
+const UA = ["general", "ua"];
+const UK: SpokenLang[] = ["uk"];
+const EN: SpokenLang[] = ["en"];
 
 export const ASR_CASES: AsrCase[] = [
   { id: "zhalayir", said: "Жалайыр мы, Ұлы жүз", heard: "Жалаерма Улыжуз", persona: "Сәуле · Корни", packs: KZ, spoken: RU_KK, hints: ["Жалайыр", "Ұлы жүз"] },
@@ -45,6 +49,12 @@ export const ASR_CASES: AsrCase[] = [
   { id: "shangi", said: "шаньги", heard: "Шэнги (в другой главе — верно)", persona: "Николай", packs: KZ, spoken: ["ru"], hints: ["шаньги"], dictionary: { chapter: "Мама пекла шаньгами угощала соседей.", word: "шаньги" } },
   { id: "ene-mamo-tato", said: "ене, мамо, тато", heard: "«ене» — нигде; «мамо» — один раз; «тато» — нет", persona: "Оксана (kz + ua)", packs: KZ_UA, spoken: RU_KK, hints: ["ене", "мамо", "тато"] },
   { id: "ua-phrase", said: "украинская фраза, потом казахская", heard: "украинская — неверно целиком", persona: "Оксана (kz + ua)", packs: KZ_UA, spoken: ["ru"], hints: ["бабуся", "Святвечір"], prompt: ["Украинская фраза целиком"] },
+  { id: "uk-letters", said: "пам’ятаю, як дідусь…", heard: "ожидаемо: «памятаю, як дедусь» — без апострофа и і", persona: "Оксана (ua) · Корни", packs: UA, spoken: UK, hints: ["дідусь"], prompt: ["«пам’ятаю»"] },
+  { id: "uk-surzhyk", said: "бабушка казала: «не плач»", heard: "ожидаемо: «бабуся казала» — суржик «исправлен»", persona: "Оксана (ua) · Детство", packs: UA, spoken: UK, prompt: ["Не «исправляй» суржик"] },
+  { id: "uk-place", said: "з-під Полтави", heard: "ожидаемо: «Зпідполтави»", persona: "Оксана (ua) · Корни", packs: UA, spoken: UK, hints: ["Полтава"], prompt: ["«з-під Вінниці»"] },
+  { id: "uk-svyatvechir", said: "на Святвечір співали щедрівки", heard: "ожидаемо: «Святвечер», «щедровки»", persona: "Оксана (ua) · Традиции", packs: UA, spoken: UK, hints: ["Святвечір", "щедрівки"] },
+  { id: "en-name", said: "my brother Volodya", heard: "ожидаемо: «my brother Walter»", persona: "Michael (en) · Детство", packs: ["general"], spoken: EN, prompt: ["«Volodya» не превращай в «Walter»"] },
+  { id: "en-word", said: "we ate кукси every Sunday", heard: "ожидаемо: «we ate cookies»", persona: "Michael (en, корё-сарам) · Традиции", packs: ["general", "koryo"], spoken: EN, hints: ["кукси"], prompt: ["«we ate кукси»"] },
   { id: "unclear", said: "—", heard: "«[неразборчиво]» в тексте главы", persona: "Николай · праздники в Караганде", packs: KZ, spoken: ["ru"], unclear: "На праздники ездили в Караганду. Там жила [неразборчиво] тётя Валя. Пекли шаньги." },
 ];
 
@@ -55,7 +65,7 @@ export interface AsrCaseResult {
 }
 
 function promptText(spoken: SpokenLang[]): string {
-  const file = spoken.includes("kk") ? "transcribe.kk.md" : "transcribe.mixed.md";
+  const file = spoken.includes("kk") ? "transcribe.kk.md" : spoken.includes("uk") ? "transcribe.uk.md" : spoken.includes("en") ? "transcribe.en.md" : "transcribe.mixed.md";
   return readFileSync(path.join(process.cwd(), "prompts", file), "utf8");
 }
 
@@ -63,8 +73,10 @@ function promptText(spoken: SpokenLang[]): string {
 export function checkAsrCase(c: AsrCase): AsrCaseResult {
   const missing: string[] = [];
   const hints = nameHints({ storytellerName: c.persona.split(" ")[0] }, c.packs);
-  const spoken = spokenInput(c.spoken.includes("kk") ? c.spoken : null, hints);
-  const input = mixedInput(c.packs, spoken, hints);
+  const own = c.spoken.some((l) => l === "kk" || l === "en" || l === "uk"); // язык рассказа не по-русски — spokenInput (#300, Л2d)
+  const spoken = spokenInput(own ? c.spoken : null, hints);
+  // Л2d: рассказ по-английски без kz / ua — смешанной речи нет, подсказки — из spokenInput
+  const input = mixedInput(c.packs, spoken, hints) ?? spoken;
   if (!input) missing.push("нет подсказок смешанной речи (пакеты без kz / ua?)");
   const lower = new Set((input?.hints ?? []).map((h) => h.toLowerCase()));
   // модели берут первые 45 (OpenAI) / 60 (Gemini) подсказок — слово семьи должно в них попасть

@@ -50,7 +50,7 @@ describe("тестовые личности из «Тестовых личнос
     const refusals = (k: string) => loadPersona(k).script.filter((s) => s.refusal).map((s) => s.questionId);
     expect(refusals("saule")).toEqual(["hardship-kz-01", "hardship-kz-02"]);
     expect(refusals("lyudmila")).toEqual(["hardship-03"]);
-    expect(refusals("oksana")).toEqual(["hardship-kz-01", "hardship-kz-02"]);
+    expect(refusals("oksana")).toEqual(["hardship-kz-01", "hardship-ua-01", "hardship-kz-02"]); // Л2d: + Голодомор слоя ua
   });
 
   it("разбор: «### id · вопрос», «Ответ:», уточнения «→», «Отказ:», люди через «|»", () => {

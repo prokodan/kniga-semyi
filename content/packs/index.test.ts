@@ -112,3 +112,54 @@ describe("applyPacks: операции и правило конфликта", ()
     expect(base[0]).toEqual(q("roots-01", "A"));
   });
 });
+
+describe("Л2d (#1309): тексты en / uk банка и слой ua", () => {
+  const UK_TY = /(?<![\p{L}’'])(ти|тебе|тобі|тобою|твій|твоя|твоє|твої|твого|твоєї|твоїм|твоїх)(?![\p{L}’'])/iu;
+  const CYR = /[Ѐ-ӿ]/u;
+
+  it("у всех 45 вопросов костяка v2 есть en (без кириллицы) и uk (на «ви», без «ти / твій»)", async () => {
+    const { GENERAL_QUESTIONS_V2 } = await import("./general/questions");
+    expect(GENERAL_QUESTIONS_V2).toHaveLength(45);
+    for (const q of GENERAL_QUESTIONS_V2) {
+      expect(q.text.en?.length ?? 0, `${q.id} en`).toBeGreaterThan(10);
+      expect(q.text.en, q.id).not.toMatch(CYR);
+      expect(q.text.uk?.length ?? 0, `${q.id} uk`).toBeGreaterThan(10);
+      expect(q.text.uk, q.id).not.toMatch(UK_TY);
+      expect(q.text.uk, q.id).not.toMatch(/[ыэъё]/iu); // русские буквы в украинском тексте
+    }
+  });
+
+  it("слой ua: у каждого вопроса слоя (add / reword) есть ru, uk и en; uk — на «ви»", () => {
+    for (const op of CULTURE_PACKS.ua!.ops) {
+      const text = op.op === "add" ? op.question.text : op.op === "reword" ? op.text : null;
+      if (!text) continue;
+      for (const l of ["ru", "uk", "en"] as const) expect(text[l]?.trim().length ?? 0, `${l}`).toBeGreaterThan(10);
+      expect(text.uk).not.toMatch(UK_TY);
+    }
+  });
+
+  it("слой ua: Голодомор — в hardship, не первым, с разрешением не отвечать; на /start — только с флагом spoken_uk", async () => {
+    const { packOnStart } = await import("./index");
+    const ids = applyPacks(GENERAL_QUESTIONS, [CULTURE_PACKS.ua!]).filter((q) => q.block === "hardship").map((q) => q.id);
+    expect(ids.indexOf("hardship-ua-01")).toBeGreaterThan(0);
+    expect(CULTURE_PACKS.ua!.sensitive?.[0]?.questionIds).toEqual(["hardship-ua-01"]);
+    expect(packOnStart("ua")).toBe(false);
+    expect(packOnStart("ua", (f) => f === "spoken_uk")).toBe(true);
+    expect(packOnStart("kz")).toBe(true);
+    expect(packOnStart("nope", () => true)).toBe(false);
+  });
+
+  it("packQuestionText: текст вопроса семьи на языке — костяк v2 и слои; нет — null", async () => {
+    const { packQuestionText } = await import("./index");
+    expect(packQuestionText(["general"], "roots-01", "en")).toBe("Where were you born? Where was your family living then?");
+    expect(packQuestionText(["general", "ua"], "traditions-03", "uk")).toMatch(/Святвечір/);
+    expect(packQuestionText(["general", "ua"], "hardship-ua-01", "en")).toMatch(/Holodomor/);
+    expect(packQuestionText(["general"], "hardship-ua-01", "en")).toBeNull();
+    expect(packQuestionText(["general", "kz"], "roots-kz-01", "uk")).toBeNull();
+  });
+
+  it("банк семьи ua строится для рассказа по-украински и по-английски (обязателен ru)", () => {
+    expect(() => resolveBank(["general", "ua"], "uk")).not.toThrow();
+    expect(() => resolveBank(["general", "koryo", "ua"], "en")).not.toThrow();
+  });
+});

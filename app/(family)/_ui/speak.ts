@@ -399,6 +399,8 @@ interface Pool {
 const fillerPool: Pool = { urls: [], last: null };
 const ackPool: Pool = { urls: [], last: null };
 const neutralPool: Pool = { urls: [], last: null };
+/** #1277: язык фраз, на котором собраны пулы (ответ /api/voice/upcoming; нет поля — ru). */
+let poolLang = "ru";
 
 /** Выбрать фразу, но ещё не считать её прозвучавшей (её могут так и не сыграть): файл и «отметить сыгранной». */
 async function choose(pool: Pool): Promise<{ blob: Blob; used: () => void } | null> {
@@ -844,9 +846,19 @@ export async function preloadVoice(token: string, session: string | null): Promi
     const q = session ? `?session=${encodeURIComponent(session)}` : "";
     const res = await fetch(`/api/voice/upcoming${q}`, { headers: { "x-family-token": token }, cache: "no-store" });
     if (!res.ok) return 0;
-    const j = (await res.json()) as { items?: { text: string; url: string; role?: "ack" | "filler" | "neutral" | "wait" }[] };
+    const j = (await res.json()) as { items?: { text: string; url: string; role?: "ack" | "filler" | "neutral" | "wait" }[]; lang?: string };
     const items = Array.isArray(j.items) ? j.items : [];
     for (const it of items) known.set(normalizeText(it.text), it.url);
+    // #1277 (Л2a, флаг interview_lang_full): сервер прислал пулы на другом языке фраз сессии — прежние (русские) больше не
+    // звучат: для языка без клипов лучше тишина, чем русская фраза. Без поля lang — ru, как раньше.
+    const lang = typeof j.lang === "string" && j.lang ? j.lang : "ru";
+    if (lang !== poolLang) {
+      for (const pool of [ackPool, fillerPool, neutralPool, waitPool]) {
+        pool.urls = [];
+        pool.last = null;
+      }
+      poolLang = lang;
+    }
     // #593: отклики после ответа, фразы-ожидания, нейтральные мостики
     // U2: "wait" — фразы-ожидания одной очереди звука (сервер шлёт их только семье с флагом voice_sync)
     for (const [role, pool] of [["ack", ackPool], ["filler", fillerPool], ["neutral", neutralPool], ["wait", waitPool]] as const) {

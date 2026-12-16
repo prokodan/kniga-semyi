@@ -8,6 +8,7 @@ import type { CheckBundle, CheckItem, CheckLink } from "@/app/admin/quality/chec
 import type { CheckItemSeed } from "@/app/admin/quality/checks/_lib/materials";
 import { digestRepo } from "@/app/admin/quality/findings/_lib/store";
 import { TOKEN_RE, hashReviewToken, linkStatus, newReviewToken, reviewerLabel } from "@/app/admin/reviews/_lib/core";
+import { rememberRewardContact } from "@/app/admin/languages/_lib/rewards";
 import { ai } from "@/lib/ai";
 import { parseAuthEnv } from "@/lib/auth/config";
 import { emailHmac, isEmail, normalizeEmail } from "@/lib/auth/core";
@@ -324,6 +325,14 @@ export async function completeTask(token: string): Promise<{ linkId: string }> {
 /** Почта носителя — только зашифрованной (как почта аккаунтов); нет ключей окружения — не сохраняем. В лог — HMAC. */
 export async function saveContact(token: string, email: string): Promise<{ ok: boolean }> {
   const t = await activeTask(token);
+  const r = await saveContactFor(t.bundle.link.id, email);
+  // Л2e (#1306): до награды за принятую сессию — тоже шифртекстом (rewards.ts); стирается после письма с кодом
+  if (r.ok) await rememberRewardContact(t.bundle.link.id, email).catch(() => undefined);
+  return r;
+}
+
+/** Общая часть для v2 и Н2 (Л2e): ссылка уже проверена вызывающим. */
+export async function saveContactFor(linkId: string, email: string): Promise<{ ok: boolean }> {
   const addr = normalizeEmail(email);
   if (!isEmail(addr)) throw new TaskError("email");
   const env = parseAuthEnv({
@@ -331,12 +340,12 @@ export async function saveContact(token: string, email: string): Promise<{ ok: b
     ACCOUNT_KEY: process.env.ACCOUNT_KEY,
   });
   if (!env.ok) {
-    console.warn(`[review-v2] ссылка ${short(t.bundle.link.id)}: почту не сохранили — нет ${env.missing.join(", ")}`);
+    console.warn(`[review-v2] ссылка ${short(linkId)}: почту не сохранили — нет ${env.missing.join(", ")}`);
     return { ok: false };
   }
   const h = emailHmac(env.keys.pepper, addr);
-  await checkStore().store.saveContact(t.bundle.link.id, encryptField(env.keys.key, addr, `review-email:${h}`), h);
-  console.log(`[review-v2] ссылка ${short(t.bundle.link.id)}: почта сохранена (hmac ${h.slice(0, 12)})`);
+  await checkStore().store.saveContact(linkId, encryptField(env.keys.key, addr, `review-email:${h}`), h);
+  console.log(`[review-v2] ссылка ${short(linkId)}: почта сохранена (hmac ${h.slice(0, 12)})`);
   return { ok: true };
 }
 

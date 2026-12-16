@@ -128,3 +128,31 @@ describe("расшифровка по языку рассказа (#300, фла�
     expect(text(transcribeModelBody({ mimeType: "audio/webm", audioBase64: "AA", spokenLangs: ["ru", "kk"] }))).toMatch(/казахской кириллицей/);
   });
 });
+
+describe("Л2d (#1309): рассказ по-английски и по-украински", () => {
+  it("spokenInput: en / uk — spokenLangs и подсказки как есть; ru, ru + корё мар — по-прежнему null", () => {
+    expect(spokenInput(["en"], ["Volodya"])).toEqual({ languageHint: "mixed", spokenLangs: ["en"], hints: ["Volodya"], reconcile: ["Volodya"] });
+    expect(spokenInput(["uk"], undefined)).toEqual({ languageHint: "mixed", spokenLangs: ["uk"], hints: [], reconcile: [] });
+    expect(spokenInput(["ru"], ["Уштобе"])).toBeNull();
+    expect(spokenInput(["ru", "koryo"], ["Уштобе"])).toBeNull();
+  });
+
+  it("промпт: uk → transcribe.uk.md, en → transcribe.en.md; kk — как раньше", () => {
+    const base = { audioBase64: "x", mimeType: "audio/webm", durationSec: 3, languageHint: "mixed" as const };
+    expect(promptVariant("transcribe", { ...base, spokenLangs: ["uk"] })).toBe("uk");
+    expect(promptVariant("transcribe", { ...base, spokenLangs: ["en"] })).toBe("en");
+    expect(promptVariant("transcribe", { ...base, spokenLangs: ["ru", "kk"] })).toBe("kk");
+    expect(promptVariant("transcribe", { ...base })).toBe("mixed");
+  });
+});
+
+describe("Л2d: инструкция Gemini для en / uk", () => {
+  it("uk — по-украински с суржиком как есть; en — English verbatim; kk и RU+KR — как раньше", () => {
+    const text = (b: unknown) => (b as { contents: { parts: { text?: string }[] }[] }).contents[0]!.parts[0]!.text!;
+    const base = { mimeType: "audio/webm", audioBase64: "AA" };
+    expect(text(transcribeModelBody({ ...base, languageHint: "mixed", spokenLangs: ["uk"] }))).toMatch(/украинская речь — по-украински/);
+    expect(text(transcribeModelBody({ ...base, languageHint: "mixed", spokenLangs: ["en"] }))).toMatch(/English speech in English/);
+    expect(text(transcribeModelBody({ ...base, languageHint: "kk", spokenLangs: ["kk"] }))).toMatch(/казахская речь/);
+    expect(text(transcribeModelBody({ ...base, languageHint: "ru" }))).toMatch(/корё мар/);
+  });
+});

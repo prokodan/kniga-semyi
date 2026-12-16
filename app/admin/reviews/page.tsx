@@ -74,7 +74,7 @@ export default async function AdminReviewsPage() {
     );
   }
   // старый список — без заданий v2 (у них свой раздел)
-  if (rows) rows = rows.filter(({ b }) => !b.link.items_set.startsWith("v2:"));
+  if (rows) rows = rows.filter(({ b }) => !b.link.items_set.startsWith("v2:") && !b.link.items_set.startsWith("n2:"));
 
   return (
     <main className="mx-auto flex max-w-3xl flex-col gap-4 px-4 py-6 sm:px-6">

@@ -12,6 +12,7 @@ import { renderEditCases, renderEditCasesFull, runEditCases } from "@/eval/edit-
 import { SPINE_PERSONAS, renderSpineEval, runSpineEval } from "@/eval/interview-spine";
 import { loadKkTerms, renderKkTermCases, runKkTermCases, saveKkTerms } from "@/eval/kk-term-cases";
 import { langPathsFile, runLangPathsEval, saveLangPaths } from "@/eval/lang-paths-cli";
+import { renderLangTalkCases, runLangTalkCases } from "@/eval/lang-talk-cases";
 import { loadTranslateCases, renderTranslateCases, runTranslateCases, saveTranslateCases, translateCaseLangs, translateCasesFor } from "@/eval/translate-cases";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -303,6 +304,12 @@ async function main() {
     const asr = asrCasesLine();
     appendFileSync(values.comment, `\n${asr}\n`, "utf8");
     console.log(asr);
+    // Л2a (#1279): мостик и уточнение на языке рассказа (kk, ko, en, uk) — только «после» (у базовой ветки дополнений
+    // <шаг>.<язык>.md нет), 8 вызовов completeness из кэша eval; в mock — «не проверено». 🟢 / 🟡, без 🔴
+    const langTalk = renderLangTalkCases(await runLangTalkCases(inst.ai, { real }));
+    appendFileSync(values.comment, `\n${langTalk}\n`, "utf8");
+    appendFileSync(out, `\n\n${langTalk}\n`, "utf8");
+    console.log(langTalk);
     // asr_v2: ошибки расшифровки со staging 05.12 — до (флаг выкл) → живая с контекстом → книжная, без аудио и без ИИ
     const asrV2 = renderAsrV2Cases();
     appendFileSync(values.comment, `\n${asrV2}\n`, "utf8");

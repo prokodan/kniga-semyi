@@ -15,9 +15,9 @@ describe("меню админки", () => {
     for (const l of OPERATIONS) expect(existsSync(page(l.href)), l.href).toBe(true);
   });
 
-  it("«Лаборатория»: главы сборщика, качество, носители, ИИ, голос, сказки — прежние адреса и подписи", () => {
+  it("«Лаборатория»: главы сборщика, качество, носители, языки (Л2e), ИИ, голос, сказки — прежние адреса и подписи", () => {
     const links = labLinks({ quality: true });
-    expect(links.map((l) => l.href)).toEqual(["/admin/chapters", "/admin/quality", "/admin/reviews", "/admin/ai", "/admin/voice", "/admin/tales"]);
+    expect(links.map((l) => l.href)).toEqual(["/admin/chapters", "/admin/quality", "/admin/reviews", "/admin/languages", "/admin/ai", "/admin/voice", "/admin/tales"]);
     for (const l of links) expect(existsSync(page(l.href)), l.href).toBe(true);
     expect(labLinks({ quality: false }).map((l) => l.href)).not.toContain("/admin/quality");
   });

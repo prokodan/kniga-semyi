@@ -8,7 +8,12 @@ import { SHOP_V3 } from "@/components/ui/v3/shop";
 
 type Gift = { sku: string; title: string; code: string };
 
-export function GiftForm({ token, initial, v3 = false }: { token: string; initial?: string; v3?: boolean }) {
+/** #1293: книга аккаунта, для которой можно активировать подарок (token — ссылка этой книги, name — её название). */
+export type GiftBook = { token: string; name: string };
+
+export function GiftForm({ token: hereToken, initial, v3 = false, books }: { token: string; initial?: string; v3?: boolean; books?: GiftBook[] }) {
+  // #1293: у аккаунта больше одной книги — подарок для выбранной (по умолчанию — книга этой ссылки)
+  const [token, setToken] = useState(hereToken);
   const [code, setCode] = useState(initial ?? "");
   const [gift, setGift] = useState<Gift | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,8 +96,32 @@ export function GiftForm({ token, initial, v3 = false }: { token: string; initia
     );
   }
 
+  const choose = books && books.length > 1 && (
+    <fieldset className="flex flex-col gap-2" data-testid="gift-books">
+      <legend className={v3 ? SHOP_V3.h3 : "font-semibold"}>Для какой книги подарок?</legend>
+      {books.map((b, i) => (
+        <label key={i} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-card border px-4 py-3 ${b.token === token ? "border-seal bg-paper-deep" : "border-line bg-paper"}`}>
+          <input
+            type="radio"
+            name="gift-book"
+            checked={b.token === token}
+            onChange={() => {
+              setToken(b.token);
+              setGift(null); // «уже есть у книги» проверяется для каждой книги заново
+              setError(null);
+            }}
+            className="size-5 accent-seal"
+            data-testid={`gift-book-${i}`}
+          />
+          <span className="font-semibold">«{b.name}»</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+
   return (
     <div className="flex flex-col gap-3">
+      {choose}
       <label htmlFor="gift-code" className={v3 ? SHOP_V3.h3 : "font-semibold"}>
         Код подарка
       </label>

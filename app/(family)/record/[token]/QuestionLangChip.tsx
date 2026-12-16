@@ -33,9 +33,9 @@ export function QuestionLangChip({ token, storytellerId, spoken, choices, voice,
   const [error, setError] = useState(false);
   const [pending, start] = useTransition();
 
-  const nameOf = (id: string) => t(askLangOf(id) === "kk" ? "lang.live.name.kk" : "lang.live.name.ru");
+  const nameOf = (id: string) => t(`lang.live.name.${askLangOf(id)}` as "lang.live.name.ru");
   const options: LangChoiceOption[] = choices.map((c) => {
-    const sample = voice[askLangOf(c.id)];
+    const sample = (voice as Partial<Record<string, string>>)[askLangOf(c.id)]; // Л2d: en / uk — клипов нет, «вопросы будут текстом»
     return { id: c.id, label: phrase(locale, c.label), ...(sample ? { sample } : { noSample: t("lang.live.textOnly") }) };
   });
 

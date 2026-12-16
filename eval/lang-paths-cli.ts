@@ -16,7 +16,7 @@ import { DEFAULT_PROVIDERS, DEFAULT_ROUTES, type RouteEntry } from "@/lib/ai/con
 import { createRouter } from "@/lib/ai/router";
 import { ASSEMBLE_LANGS, type AssembleLang } from "@/lib/book/assemble/lang-rules";
 import { getAiMode } from "@/lib/env";
-import { langPathsFile, langPathsLine, renderLangPaths, runLangPaths, type LangPathAi, type LangPathsReport, type RunLangPathsOptions } from "./lang-paths";
+import { LANG_GATE_LOCAL, langGateFile, langGateReport, langPathsFile, langPathsLine, renderLangPaths, runLangPaths, type LangPathAi, type LangPathsReport, type RunLangPathsOptions } from "./lang-paths";
 
 export interface LangPathRouters {
   ai: LangPathAi;
@@ -76,8 +76,16 @@ export async function runLangPathsEval(o: Omit<RunLangPathsOptions, "mock"> & { 
 export function saveLangPaths(file: string, report: LangPathsReport, echo = true): void {
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(report, null, 2)}\n`, "utf8");
+  // тот же итог в формате карточки ворот Л2e (LangReport v1): рядом с отчётом и там, где её читает карточка локально
+  const gate = `${JSON.stringify(langGateReport(report), null, 2)}\n`;
+  writeFileSync(langGateFile(file.replace(/\.lang-paths\.json$/, ".json")), gate, "utf8");
+  if (!report.mock) {
+    mkdirSync(path.dirname(LANG_GATE_LOCAL), { recursive: true });
+    writeFileSync(LANG_GATE_LOCAL, gate, "utf8");
+  }
   if (echo) {
     console.log(langPathsLine(report));
+    console.log(`::group::langs-two-ways.json\n=== LANG-GATE-BEGIN\n${JSON.stringify(langGateReport(report))}\n=== LANG-GATE-END\n::endgroup::`);
     // главы целиком в журнал не печатаем — только цифры: текст глав вымышленных персонажей остаётся в файле
     const slim = { ...report, chapters: report.chapters.map((c) => ({ ...c, native: { ...c.native, text: "" }, viaRu: { ...c.viaRu, text: "" }, alt: c.alt ? { ...c.alt, text: "" } : null })) };
     console.log(`::group::lang-paths.json\n=== LANG-PATHS-BEGIN\n${JSON.stringify(slim)}\n=== LANG-PATHS-END\n::endgroup::`);

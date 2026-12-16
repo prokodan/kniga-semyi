@@ -6,9 +6,11 @@ import type { ReviewAxis, ReviewFeedback, ReviewItem, ReviewLink, ReviewPair, Re
 import type { FeedbackInput } from "@/app/admin/reviews/_lib/core";
 import type { CheckKind, FocusTerm, TermVerdicts, UiLang } from "./core";
 import type { CheckItemSeed } from "./materials";
+import type { N2Kind } from "@/app/review/_lib/n2/core";
 
 /** Л1e (флаг review_v2): у задания v2 kind — тип задания (phrases | ui | book), pair — «ru-<язык>», ui_lang — язык носителя. */
-export type LinkKind = CheckKind | ReviewTaskType;
+/** Л2e (#1306): + задания Н2 — book_compare | asr | dialog. */
+export type LinkKind = CheckKind | ReviewTaskType | N2Kind;
 export type LinkUiLang = UiLang | ReviewTaskLang;
 
 export interface CheckLink extends Omit<ReviewLink, "pair"> {

@@ -22,12 +22,15 @@ export const DEFAULT_TRANSLATE_TO = "ko";
 
 /**
  * Вариант промпта по входу шага: перевод — язык `to` (нет — ko, как до v2); completeness с `next` (#105 п. 1,
- * флаг lang_kk) — completeness.next.md; transcribe с kk в `spokenLangs` (#300) — transcribe.kk.md, mixed без spokenLangs (#418) — transcribe.mixed.md; judge с `golden` (#256) — eval/judge.golden.md; judge с `coherence` (#425) — eval/judge.coherence.md; judge с `tale` (#541) — eval/judge.tale.md; next_question / completeness со `spine` (#446, флаг book_assembler) — next_question.v2.md, completeness.v2.md, completeness.nextv2.md. undefined — обычный prompts/<step>.md (версия и кэш как раньше).
+ * флаг lang_kk) — completeness.next.md; transcribe с kk в `spokenLangs` (#300) — transcribe.kk.md, с uk / en (Л2d) — transcribe.uk.md / transcribe.en.md, mixed без spokenLangs (#418) — transcribe.mixed.md; judge с `golden` (#256) — eval/judge.golden.md; judge с `coherence` (#425) — eval/judge.coherence.md; judge с `tale` (#541) — eval/judge.tale.md; next_question / completeness со `spine` (#446, флаг book_assembler) — next_question.v2.md, completeness.v2.md, completeness.nextv2.md. undefined — обычный prompts/<step>.md (версия и кэш как раньше).
  */
 export function promptVariant(step: AiStep, input: unknown): string | undefined {
   const o = (input && typeof input === "object" ? input : {}) as { to?: unknown; next?: unknown; golden?: unknown; coherence?: unknown; spokenLangs?: unknown };
   // #300 (флаг spoken_kk): рассказ с казахским — prompts/transcribe.kk.md; ru + корё мар — transcribe.md, как раньше
   if (step === "transcribe" && Array.isArray(o.spokenLangs) && o.spokenLangs.includes("kk")) return "kk";
+  // Л2d (флаги spoken_en / spoken_uk): рассказ по-украински / по-английски — prompts/transcribe.uk.md / transcribe.en.md
+  if (step === "transcribe" && Array.isArray(o.spokenLangs) && o.spokenLangs.includes("uk")) return "uk";
+  if (step === "transcribe" && Array.isArray(o.spokenLangs) && o.spokenLangs.includes("en")) return "en";
   // #418 (флаг spoken_mixed): пакеты kz / ua без kk в языке рассказа — languageHint mixed → prompts/transcribe.mixed.md.
   // RU+KR никогда не шлёт mixed без spokenLangs — у него transcribe.md, версия и кэш прежние (тест).
   if (step === "transcribe" && (o as { languageHint?: unknown }).languageHint === "mixed" && !Array.isArray(o.spokenLangs)) return "mixed";
@@ -83,6 +86,13 @@ export function promptAddenda(step: AiStep, input: unknown): string[] {
     const lang = (input as { lang?: unknown } | null)?.lang;
     if (lang === "kk") return ["kk"];
     return typeof lang === "string" && /^[a-z]{2}$/.test(lang) && existsSync(path.join(process.cwd(), "prompts", `assemble.${lang}.md`)) ? [lang] : [];
+  }
+  // Л2a (флаг interview_lang_full, #1279): язык вопросов ≠ ru → к промпту next_question / completeness (любого варианта)
+  // дописывается prompts/<шаг>.<lang>.md: мостик и уточнение — сразу на языке рассказа. Без поля (ru) — промпт, версия и
+  // ключ ai_cache прежние (тест).
+  if (step === "next_question" || step === "completeness") {
+    const lang = (input as { lang?: unknown } | null)?.lang;
+    return lang === "kk" || lang === "ko" || lang === "en" || lang === "uk" ? [lang] : [];
   }
   // Флаг asr_v2: во входе edit есть asr_unsure (хотя бы []) → к prompts/edit.v2.md дописывается prompts/edit.asr.md
   // (ошибки распознавания по смыслу). Только у edit v2 (пары followups). Без поля — промпт, версия и ключ ai_cache прежние (тест).

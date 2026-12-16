@@ -35,8 +35,10 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
   if (!gate.ok) return <OwnerPaysPage token={token} name={family.name} masked={gate.masked} next={`/checkout/${token}/plan`} />;
   const ctx = { familyId: family.id, labs: family.labs, source: family.source };
   if (!flagFor("lang_kk", ctx) || !flagFor("lang_change", ctx)) redirect(`/f/${token}`);
-  const current = effectiveBookLangs(family, true);
-  const lang = addableLangs(current).find((l) => l === add);
+  // Л2d: общий порт языков книги (Л2b-1, флаг book_any_lang) — «Добавить язык» из листа ведёт сюда и для en / uk
+  const flags = { kk: true, any: flagFor("book_any_lang", ctx) };
+  const current = effectiveBookLangs(family, flags);
+  const lang = addableLangs(current, flags).find((l) => l === add);
   if (!lang || !langsLocked(view.stories)) redirect(`/f/${token}`);
   const name = langName(lang);
   const price = await langPriceKzt();

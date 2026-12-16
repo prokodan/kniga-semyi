@@ -1,11 +1,13 @@
 // Л2b-2 (#1305): набор eval «Языки двумя путями» — персонажи, два пути, итог по языкам, стабильный JSON. Без ИИ.
 import { describe, expect, it } from "vitest";
+import { parseLangReport } from "@/app/admin/languages/_lib/model";
 import type { AiRouter } from "@/lib/ai/router";
 import type { AiInput, AiOutput, AiStep } from "@/lib/ai/types";
 import { ASSEMBLE_LANGS } from "@/lib/book/assemble/lang-rules";
 import {
   LANG_PATHS_SCHEMA,
   chapterSource,
+  langGateReport,
   listLangPersonas,
   loadLangPersona,
   lostEtalon,
@@ -234,5 +236,16 @@ describe("итог по языку и отчёт", () => {
     expect(Object.keys(r.chapters[0]!)).toEqual(["persona", "lang", "block", "title", "stories", "factsTotal", "native", "viaRu", "pairwise", "pairwiseNote", "alt", "altPairwise"]);
     expect(r).toMatchObject({ schema: "lang-paths/v1", flag: "book_any_lang", generatedAt: "2026-12-16T12:00:00.000Z", commit: "abc" });
     expect(parseLangPathsReport({ schema: "lang-paths/v0", langs: [], chapters: [] })).toBeNull();
+  });
+
+  it("отчёт для карточки ворот Л2e — её формат LangReport v1, и её же разбор его принимает", async () => {
+    const { ai } = fakeAi({ judge: (a) => (a.startsWith("BACK: ") ? "B" : "A") });
+    const r = await runLangPaths({ main: ai, judge: ai, models }, { personas: ["bolat-kk", "sunja-ko"], now: () => new Date("2026-12-16T12:00:00Z"), commit: "abc" });
+    const gate = langGateReport(r);
+    expect(gate).toEqual({ version: 1, at: "2026-12-16T12:00:00.000Z", sha: "abc", langs: { kk: { wins: 2, ties: 0, losses: 0, factsRed: 0, chapters: 2 }, ko: { wins: 2, ties: 0, losses: 0, factsRed: 0, chapters: 2 } } });
+    expect(parseLangReport(JSON.parse(JSON.stringify(gate)))).toEqual(gate);
+    // потерян факт у главы на языке рассказа — factsRed > 0
+    const red = { ...r, langs: r.langs.map((l) => ({ ...l, factsRed: l.lang === "ko" })), chapters: r.chapters.map((c) => (c.lang === "ko" && c.block === "roots" ? { ...c, native: { ...c.native, factsLost: ["1939", "의성"] } } : c)) };
+    expect(langGateReport(red).langs.ko).toMatchObject({ factsRed: 2 });
   });
 });

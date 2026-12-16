@@ -54,7 +54,8 @@ export async function openReview(token: string): Promise<{ status: "missing" } |
   const { store } = reviewStore();
   const link = await store.findByHash(hashReviewToken(token));
   // Л1e: задание v2 (items_set «v2:…») открывает только страница v2 (флаг review_v2)
-  if (!link || link.items_set.startsWith("v2:")) return { status: "missing" };
+  // Л2e: задания Н2 (items_set «n2:…») — тоже не старые ссылки #232
+  if (!link || link.items_set.startsWith("v2:") || link.items_set.startsWith("n2:")) return { status: "missing" };
   const status = linkStatus(link);
   if (status !== "active") return { status, link };
   return { status, link, bundle: await store.bundle(link) };

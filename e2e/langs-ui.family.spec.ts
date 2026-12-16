@@ -145,14 +145,16 @@ for (const c of CASES) {
         await page.goto(`/f/${token}`);
         // #414 п. 4 (флаг family_review): после первой главы — только «Добавить язык», без неактивного выбора
         await expect(page.getByRole("radio")).toHaveCount(0);
-        await page.getByRole("link", { name: /^Добавить корейский/ }).click();
+        // Л2d (флаг book_any_lang): «+ Добавить язык» → лист → «한국어 · можно добавить»
+        await page.getByTestId("lang-add-open").click();
+        await page.getByTestId("lang-add-ko").click();
         await page.waitForURL(/\/checkout\/[0-9a-f]{64}\/lang\?add=ko/);
         await page.getByRole("checkbox", { name: "Согласен" }).check();
         await page.getByRole("button", { name: /^Оплатить .*\(демо\)$/ }).click();
         await expect(page.getByText("Язык добавлен: корейский")).toBeVisible();
 
         await page.goto(`/f/${token}`);
-        await expect(page.getByText("Добавлено: корейский ✓")).toBeVisible();
+        await expect(page.getByTestId("lang-chips")).toContainText("한국어");
         await noKorean(page, "страница семьи RU + KZ + KO", '[aria-labelledby="book-langs"]');
         await shot(page, "kz-07-family-plus-ko");
 

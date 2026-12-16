@@ -11,7 +11,7 @@ import { render, type MailParams, type MailTemplate, type Rendered } from "../po
 export type MailLang = MailDoc["lang"];
 
 /** Письма, которые пока только на русском (см. выше). */
-export const RU_ONLY: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["receipt", "deletion_scheduled", "export_ready", "promo_code"]);
+export const RU_ONLY: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["receipt", "deletion_scheduled", "export_ready", "promo_code", "reviewer_reward"]);
 
 /** Язык интерфейса (ru · en · kk · ko) → язык письма. */
 export const mailLang = (locale: string | null | undefined): MailLang => (locale === "en" ? "en" : "ru");
@@ -144,6 +144,23 @@ const BUILD: { [T in MailTemplate]: (p: MailParams[T], c: Ctx) => Body } = {
     steps: [
       "Нажмите кнопку — код подставится на странице оплаты.",
       p.until ? `Код действует до ${p.until}.` : "Срока у кода нет — используйте, когда будет удобно.",
+    ],
+  }),
+
+  // Л2e (#1306): награда носителю — по-русски и по-английски (носители ko / en / uk русского могут не знать)
+  reviewer_reward: (p, c) => ({
+    preheader: `Спасибо за проверку — код ${p.label}`,
+    heading: "Спасибо за проверку языка",
+    body: [
+      `Здравствуйте! Ваша проверка принята. Дарим вам код «Книги семьи»: ${p.label} — ${p.what}.`,
+      "Thank you for helping Family Book sound natural in your language — your review has been accepted. Here is your code.",
+    ],
+    code: p.code,
+    button: c.button("Открыть «Книгу семьи»", "", p.url),
+    note: "Код работает один раз. · The code works once.",
+    steps: [
+      "Создайте книгу и на странице оплаты введите код. · Create a book and enter the code at checkout.",
+      p.sessions >= 3 ? "Это награда за три принятые проверки." : "За три принятые проверки — цифровая книга «Стандарт» в подарок.",
     ],
   }),
 

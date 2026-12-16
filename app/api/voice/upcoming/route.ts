@@ -1,7 +1,7 @@
 import { familyToken, ok } from "@/lib/interview/http";
 import { requireFamilyLink } from "@/lib/authz/server";
 import { voiceOn, type VoiceFamily } from "@/lib/voice/family";
-import { upcomingLinks } from "@/lib/voice/upcoming";
+import { upcomingVoice } from "@/lib/voice/upcoming";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +16,9 @@ export async function GET(req: Request) {
     const session = new URL(req.url).searchParams.get("session");
     const id = session && /^[0-9a-f-]{36}$/i.test(session) ? session : null;
     // U2: ещё фразы-ожидания одной очереди звука (роль "wait")
-    return ok({ items: await upcomingLinks(family.id, id, { sync: true }) });
+    // #1277 (Л2a): язык фраз сессии ≠ ru — пулы на нём и поле lang (клиент меняет пулы при смене языка); ru — ответ прежний
+    const { items, lang } = await upcomingVoice(family.id, id, { sync: true });
+    return ok(lang === "ru" ? { items } : { items, lang });
   } catch (e) {
     console.warn("[voice] upcoming:", e instanceof Error ? e.message : e);
     return ok({ items: [] });

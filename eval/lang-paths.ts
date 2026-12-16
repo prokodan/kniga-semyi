@@ -557,7 +557,35 @@ export function langPathsLine(r: LangPathsReport): string {
   return `[lang-paths] ${r.langs.map((l) => `${l.lang}: судья ${l.pairwise.wins}/${l.pairwise.ties}/${l.pairwise.losses}, факты ${l.factsRed ? "🔴" : "ок"} (${l.native.factsLost} из ${l.native.factsTotal}), голос ${pct(l.native.voiceAvg)}, модель ${l.model.advice}, ворота ${l.gate}`).join(" · ")}`;
 }
 
-/** Файл результата рядом с JSON прогона: report.json → report.lang-paths.json (его читает карточка ворот Л2e). */
+/**
+ * Отчёт для карточки ворот Л2e (`/admin/languages`): формат `LangReport` версии 1 из app/admin/languages/_lib/model.ts —
+ * по языку: победы / ничьи / поражения судьи, число потерянных фактов (🔴, если > 0) и число глав. Считается по главам
+ * рекомендованной модели — те же цифры, что в таблице отчёта. Формат — контракт с Л2e: поля не переименовывать.
+ */
+export interface LangGateReport {
+  version: 1;
+  at: string;
+  sha: string | null;
+  langs: Partial<Record<AssembleLang, { wins: number; ties: number; losses: number; factsRed: number; chapters: number }>>;
+}
+
+export function langGateReport(r: LangPathsReport): LangGateReport {
+  const langs: LangGateReport["langs"] = {};
+  for (const l of r.langs) {
+    // потери фактов у глав рекомендованной модели: где запасная исправила главу, её потери — ноль
+    const lost = r.chapters.filter((c) => c.lang === l.lang).reduce((n, c) => n + (l.model.advice === "alt" && c.alt && c.alt.status === "ok" && !c.alt.factsLost.length ? 0 : c.native.factsLost.length), 0);
+    langs[l.lang] = { wins: l.pairwise.wins, ties: l.pairwise.ties, losses: l.pairwise.losses, factsRed: l.factsRed ? Math.max(1, lost) : 0, chapters: l.chapters };
+  }
+  return { version: 1, at: r.generatedAt, sha: r.commit, langs };
+}
+
+/** Куда карточка ворот смотрит локально (папка в .gitignore) и снимок в репозитории. */
+export const LANG_GATE_LOCAL = path.join("eval", "reports", "langs-two-ways.json");
+export const LANG_GATE_BASELINE = path.join("eval", "baseline", "langs-two-ways.json");
+/** Файл для карточки ворот рядом с JSON прогона: report.json → report.langs-two-ways.json */
+export const langGateFile = (json: string) => json.replace(/\.json$/, "") + ".langs-two-ways.json";
+
+/** Файл результата рядом с JSON прогона: report.json → report.lang-paths.json (полный отчёт набора). */
 export const langPathsFile = (json: string) => json.replace(/\.json$/, "") + ".lang-paths.json";
 
 /** Форма файла для чтения (карточка ворот, сравнение прогонов): только знакомая схема, иначе null. */

@@ -299,12 +299,13 @@ export const SPINE: SpineItem[] = [
     packNotes: { koryo: "1937 — бережно (окно deportation_1937)" },
   },
   {
-    id: "H5", block: "hardship", title: "Голод 1930-х, Желтоқсан", level: "nice", onlyPacks: ["kz"], questions: ["hardship-kz-01", "hardship-kz-02"],
+    // Л2d (#1309): Голодомор слоя ua (hardship-ua-01) — тот же пункт и то же окно asharshylyk, что ашаршылық
+    id: "H5", block: "hardship", title: "Голод 1930-х, Желтоқсан", level: "nice", onlyPacks: ["kz", "ua"], questions: ["hardship-kz-01", "hardship-kz-02", "hardship-ua-01"],
     slots: [slot("memory", "text", "что помнит или что рассказывали в семье")],
     caption: same("Что рассказывали в семье"),
     // #582: gentle звучит рассказчику (приписка к вопросу) — правило для движка живёт в notes
     gentle: "Если не хочется — можно пропустить",
-    notes: ["Только kz; ашаршылық — окно asharshylyk, Желтоқсан — окно zheltoksan", "Не первыми; отказ — без уточнений"],
+    notes: ["Только kz и ua; ашаршылық и Голодомор (ua) — окно asharshylyk, Желтоқсан — окно zheltoksan", "Не первыми; отказ — без уточнений"],
   },
   {
     // Грумминг 01.12, «Исторические темы»: hardship-06 (nice) для родившихся ≤ 1975. В таблицу «Костяк по главам» не вписан —
@@ -497,7 +498,9 @@ export const HISTORY_WINDOWS: HistoryWindow[] = [
     familyAsk: "Кто из родных воевал или работал в тылу, что рассказывали?",
   },
   {
-    topic: "asharshylyk", title: "Голод 1930-х, ашаршылық", questions: ["hardship-kz-01"], packs: ["kz"], ownMaxYear: null,
+    // Л2d (#1309, решение Данила 16.12): Голодомор слоя ua — по тому же окну: только «что рассказывали в семье» и только
+    // если в «Корнях» звучали переезд или потеря предков (эвристика lib/interview/spine.ts знает и «голодомор»)
+    topic: "asharshylyk", title: "Голод 1930-х: ашаршылық, Голодомор", questions: ["hardship-kz-01", "hardship-ua-01"], packs: ["kz", "ua"], ownMaxYear: null,
     family: { ifHeard: { cue: "в «Корнях» был переезд или потеря предков", block: "roots" } },
     familyAsk: "Рассказывали ли в семье?",
   },
