@@ -14,6 +14,7 @@ import { runInRegion } from "@/lib/db/region-scope";
 import { startRegionUrl } from "@/lib/regions/redirect";
 import { currentAccount } from "@/lib/auth/server";
 import { reportServerError } from "@/lib/observability/server";
+import { apiT } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 
@@ -113,18 +114,18 @@ export async function POST(req: Request) {
     // если человек не выбрал другую (поле страны есть только с family_region); неизвестный код или флаг выключен — как без него
     const org = flag("accounts_v1") ? orgByRef(get("org")) : null;
     const picked = flag("family_region") ? parseRegion(get("region")) : null;
-    if (picked === "invalid") return ok({ error: "bad_request", message: "Выберите страну из списка" }, 400);
+    if (picked === "invalid") return ok({ error: "bad_request", message: (await apiT())("api.families.country") }, 400);
     const region = picked ?? (org ? org.country : null);
     // А2ж (#1071, regions_v1 + хост региона): книга страны другого региона здесь не создаётся — первичный сбор идёт сразу
     // в регионе (ADR 0001 §3.2). Обычно до этого не доходит: шаг 0 /start уже увёл на хост региона.
     const there = region ? await startRegionUrl(region, new URLSearchParams()) : null;
-    if (there) return ok({ error: "other_region", redirect: there, message: "Книги этой страны создаются на сайте её региона — открываем его." }, 409);
+    if (there) return ok({ error: "other_region", redirect: there, message: (await apiT())("api.families.otherRegion") }, 409);
 
     let photo: { bytes: Uint8Array; contentType: string } | null = null;
     const file = form.get("photo");
     if (file && typeof file !== "string" && file.size > 0) {
-      if (!file.type.startsWith("image/")) return ok({ error: "bad_request", message: "Фото должно быть картинкой" }, 400);
-      if (file.size > MAX_PHOTO_BYTES) return ok({ error: "bad_request", message: "Фото слишком большое — выберите другое" }, 413);
+      if (!file.type.startsWith("image/")) return ok({ error: "bad_request", message: (await apiT())("api.families.photoType") }, 400);
+      if (file.size > MAX_PHOTO_BYTES) return ok({ error: "bad_request", message: (await apiT())("api.families.photoSize") }, 413);
       photo = { bytes: new Uint8Array(await file.arrayBuffer()), contentType: file.type };
     }
 

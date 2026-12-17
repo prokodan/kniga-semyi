@@ -7,6 +7,8 @@ import { BLOCKS } from "@/content/questions/blocks";
 import { SPINE } from "@/content/questions/spine";
 import { baseQuestionId, mustItems, spineGaps, type SpineState } from "@/lib/interview/spine";
 import { DEFAULT_CULTURE_PACKS, type LifeBlock, type Story } from "@/lib/types";
+import type { Locale } from "@/lib/i18n/locales";
+import { translate, translatePlural } from "@/lib/i18n/translate";
 
 export type CompletionStory = Pick<Story, "question_id" | "status" | "parent_story_id"> & Partial<Pick<Story, "storyteller_id">>;
 
@@ -75,13 +77,15 @@ const blockOfQuestion = (id: string): LifeBlock | null => {
   return BLOCKS.some((b) => b.id === head) ? head : null;
 };
 
-/** «осталось 5 тем в 3 разделах» — без давления, только факт (страница книги и подарок). */
-export function completionLeftText(c: Pick<BookCompletion, "left" | "sections">): string {
-  const n = c.left;
+/**
+ * «осталось 5 тем в 3 разделах» — без давления, только факт (страница книги и подарок). Л4b (#1304): на языке интерфейса
+ * (ключи book.left.*; название раздела — из банка на этом языке), по умолчанию ru — как было.
+ */
+export function completionLeftText(c: Pick<BookCompletion, "left" | "sections">, locale: Locale = "ru"): string {
   const s = c.sections.length;
-  const one = n % 10 === 1 && n % 100 !== 11;
-  const few = [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100);
-  const head = one ? `осталась ${n} тема` : few ? `остались ${n} темы` : `осталось ${n} тем`;
-  const where = s === 1 ? `в разделе «${c.sections[0]!.ru}»` : `в ${s} разделах`;
-  return `${head} ${where}`;
+  const topics = translatePlural(locale, "book.left.topics", c.left);
+  if (s !== 1) return translate(locale, "book.left.inSections", { topics, s });
+  const one = c.sections[0]!;
+  const section = (BLOCKS.find((b) => b.id === one.block) as Record<string, string> | undefined)?.[locale] ?? one.ru;
+  return translate(locale, "book.left.inSection", { topics, section });
 }

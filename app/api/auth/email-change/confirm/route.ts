@@ -4,7 +4,8 @@
 // Флаг accounts_v1; выключен — 404; нужен вход (401) и Origin этого же хоста; подтвердить может только тот браузер, что просил.
 import { headers } from "next/headers";
 import { clientIp } from "@/lib/auth/server";
-import { body, json, minutes, serverError, signedIn, str } from "../../_lib/http";
+import { body, json, serverError, signedIn, str } from "../../_lib/http";
+import { apiT, waitText } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 
@@ -17,17 +18,17 @@ export async function POST(req: Request) {
     if (r.ok) return json({ ok: true, masked: r.masked });
     switch (r.error) {
       case "rate_limited":
-        return json({ error: r.error, message: `Слишком много попыток. Попробуйте через ${minutes(r.retryAfterSec)}.` }, 429);
+        return json({ error: r.error, message: (await apiT())("api.tooManyTries", { time: waitText(await apiT(), r.retryAfterSec) }) }, 429);
       case "taken":
-        return json({ error: r.error, message: "Этот адрес уже используется в другом аккаунте. Выберите другой — коды сгорели, запросите новые." }, 409);
+        return json({ error: r.error, message: (await apiT())("api.auth.emailTaken") }, 409);
       case "wrong":
-        return json({ error: r.error, left: r.left, message: `Коды не подошли. Осталось попыток: ${r.left}.` }, 401);
+        return json({ error: r.error, left: r.left, message: (await apiT())("api.auth.codesWrong", { left: r.left }) }, 401);
       case "invalid":
-        return json({ error: r.error, message: "Введите оба кода — по шесть цифр из писем." }, 401);
+        return json({ error: r.error, message: (await apiT())("api.auth.codesBoth") }, 401);
       case "locked":
-        return json({ error: r.error, message: "Попытки закончились. Запросите новые коды." }, 401);
+        return json({ error: r.error, message: (await apiT())("api.auth.codesLocked") }, 401);
       case "expired":
-        return json({ error: r.error, message: "Коды устарели. Запросите новые." }, 401);
+        return json({ error: r.error, message: (await apiT())("api.auth.codesExpired") }, 401);
     }
   } catch (e) {
     return serverError(e);

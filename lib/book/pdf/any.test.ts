@@ -143,7 +143,7 @@ describe("Л3a: вставки и древо в PDF книги на любом �
     ]); // «хансик» — значения на казахском нет: слова нет
     expect(kk.behest!.phrases.map((p) => p.map((l) => l.text))).toEqual([["Бірге болыңдар."], ["Бір-біріңе жай қоңырау шалыңдар."]]);
     expect(kk.recipes[0]!.cards.map((c) => [c.lang, c.recipe.dish])).toEqual([["kk", "Бауырсақ"]]);
-    expect(kk.tree!.title.map((l) => l.text)).toEqual(["Біздің отбасы"]);
+    expect(kk.tree!.title.map((l) => l.text)).toEqual(["Біздің отбасымыз"]);
 
     const en = composeAnyBook(anyInput(["en"])).inserts;
     expect(en.words).toEqual([]); // значений на английском нет — без русских
@@ -174,7 +174,7 @@ describe("Л3a: вставки и древо в PDF книги на любом �
   });
 
   const SHOTS: { name: string; langs: BookLang[]; must: string[]; not: string[] }[] = [
-    { name: "v3-kk", langs: ["kk"], must: ["Біздің отбасы", "Біздің отбасының сөздері", "Немерелерге өсиет", "Бауырсақ", "Тамырлар"], not: ["Наша семья", "Корни", "Держитесь"] },
+    { name: "v3-kk", langs: ["kk"], must: ["Біздің отбасымыз", "Біздің отбасымыздың сөздері", "Немерелерге өсиет", "Бауырсақ", "Тамырлар"], not: ["Наша семья", "Корни", "Держитесь"] },
     { name: "v3-en", langs: ["en"], must: ["Our family", "Words for my grandchildren", "Stick together.", "Roots"], not: ["Наша семья", "Корни", "Держитесь"] },
     { name: "v3-ko", langs: ["ko"], must: ["우리 가족", "함께 지내라.", "뿌리"], not: ["Наша семья", "Корни", "Держитесь"] },
     { name: "v3-kk-en", langs: ["kk", "en"], must: ["Тамырлар", "Roots", "Бірге болыңдар.", "Stick together."], not: ["Держитесь", "Корни"] },

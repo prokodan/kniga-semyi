@@ -15,5 +15,6 @@ import { homeV3 } from "./uk/home-v3";
 import { langLive } from "./uk/lang-live";
 import { bookStatus } from "./uk/book-status";
 import { bookAny } from "./uk/book-any";
+import { bookTexts } from "./uk/book-texts";
 
-export const uk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny };
+export const uk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts };

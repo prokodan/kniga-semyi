@@ -3,6 +3,7 @@ import { requireFamilyLink, requireMemberAction } from "@/lib/authz/server";
 import { deviceLabel, parseFeedback } from "@/lib/community/feedback";
 import { communityOn, submitFeedback } from "@/lib/community/server";
 import { familyToken, ok, readJson } from "@/lib/interview/http";
+import { apiT } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 
@@ -16,14 +17,14 @@ export async function POST(req: Request) {
     if (!communityOn()) return ok({ error: "not_found" }, 404);
     const body = await readJson(req);
     const input = parseFeedback(body);
-    if (!input) return ok({ error: "bad_request", message: "Напишите, пожалуйста, что случилось" }, 400);
+    if (!input) return ok({ error: "bad_request", message: (await apiT())("api.feedback.empty") }, 400);
     const token = familyToken(req, body);
     let familyId: string;
     if (token) {
       familyId = (await requireFamilyLink(token, "read")).familyId;
     } else {
       const id = typeof body?.familyId === "string" ? body.familyId : "";
-      if (!/^[0-9a-f-]{36}$/i.test(id)) return ok({ error: "forbidden", message: "Нужна ссылка семьи" }, 403);
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return ok({ error: "forbidden", message: (await apiT())("api.familyLink") }, 403);
       await requireMemberAction(id, "read");
       familyId = id;
     }

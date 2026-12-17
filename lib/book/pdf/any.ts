@@ -17,6 +17,7 @@ import { chapterNumber, chapterPieces, type ChapterPiece, type ChapterText } fro
 import { blockTitle, chapterLabel, type BookShowMode } from "../display";
 import { chapterText } from "../texts";
 import { bookYears, isBookChapter, orderChapters, type BookInput, type BookStory } from "./model";
+import { nameIn, titleIn, type NameForms } from "./title";
 
 export interface AnySectionInput {
   block: LifeBlock;
@@ -34,6 +35,8 @@ export interface AnyBookInput {
    * книги) и ссылка QR на голос. Нет — вставки нет.
    */
   behest?: { lang: BookLang; phrases: { text: string; tr: Partial<Record<string, string>> }[]; voiceUrl: string } | null;
+  /** Л4b (#1348): словарь имён семьи — написание фамилии и имени рассказчика на языке книги (ko — name_ko, kk — name_kk) */
+  names?: readonly NameForms[];
 }
 
 /** Строка вставки на языке книги. */
@@ -166,9 +169,13 @@ export function composeAnyBook(input: BookInput & { any: AnyBookInput }): AnyBoo
     if (bodies[0]?.lang !== main) continue;
     chapters.push({ key, block: g.block, number, bodies, voiceUrl: g.rest[0] ? input.voiceUrl(g.rest[0].id) : null });
   }
+  // Л4b (#1348): название и имя рассказчика — на основном языке книги (шаблон словаря, имена — словарь семьи)
+  const names = input.any.names ?? [];
+  const st = input.storyteller;
+  const ownName = main === "ko" ? st.name_ko?.trim() || nameIn(st.name, main, names) : nameIn(st.name, main, names);
   return {
-    title: input.title,
-    storyteller: input.storyteller,
+    title: titleIn(input.title, main, names),
+    storyteller: { ...st, name: ownName, name_ko: ownName === st.name_ko ? null : st.name_ko },
     years: bookYears(input.storyteller),
     photo: input.photo ?? null,
     langs,
@@ -184,7 +191,7 @@ export function composeAnyBook(input: BookInput & { any: AnyBookInput }): AnyBoo
 
 // ---------- вставки уровня книги на языках книги (Л3a, #1337) ----------
 
-/** Значение слова семьи на языке: ru — значение словаря, kk / ko — значение / эквивалент глоссария (#545); en / uk — нет. */
+/** Значение слова семьи на языке: ru — значение словаря, kk / ko — значение / эквивалент глоссария (#545), en / uk — таблица Л4b (#1347). */
 function wordMeaning(w: FamilyWord, lang: BookLang): string | null {
   if (lang === "ru") return w.meaning.trim() || null;
   return wordLine(w, lang);
@@ -279,7 +286,7 @@ const KIN: Readonly<Record<string, Partial<Record<BookLang, string>>>> = {
   зять: { kk: "күйеу бала", ko: "사위", en: "son-in-law", uk: "зять" },
 };
 
-const TREE_TITLE: Readonly<Record<BookLang, string>> = { ru: "Наша семья", kk: "Біздің отбасы", ko: "우리 가족", en: "Our family", uk: "Наша родина" };
+const TREE_TITLE: Readonly<Record<BookLang, string>> = { ru: "Наша семья", kk: "Біздің отбасымыз", ko: "우리 가족", en: "Our family", uk: "Наша родина" };
 const TREE_NOTE: Readonly<Record<BookLang, string>> = {
   ru: "Древо собрано из рассказов книги и поправлено семьёй.",
   kk: "Шежіре кітаптағы әңгімелерден құралып, отбасы түзеткен.",

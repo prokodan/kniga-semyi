@@ -4,7 +4,8 @@
 // Флаг accounts_v1; выключен — 404; нужен вход (401) и Origin этого же хоста.
 import { headers } from "next/headers";
 import { clientIp, devCodeAllowed } from "@/lib/auth/server";
-import { body, json, mailFailed, minutes, serverError, signedIn, str } from "../_lib/http";
+import { body, json, mailFailed, serverError, signedIn, str } from "../_lib/http";
+import { apiT, waitText } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 
@@ -17,11 +18,11 @@ export async function POST(req: Request) {
     if (r.ok) return json({ resendAfterSec: r.resendAfterSec, ...(r.shown && devCodeAllowed() ? { devCodes: r.shown } : {}) }, 202);
     switch (r.error) {
       case "invalid_email":
-        return json({ error: r.error, message: "Проверьте почту — похоже, в адресе опечатка." }, 400);
+        return json({ error: r.error, message: (await apiT())("api.auth.badEmail") }, 400);
       case "same_email":
-        return json({ error: r.error, message: "Это уже почта вашего аккаунта. Введите другой адрес." }, 400);
+        return json({ error: r.error, message: (await apiT())("api.auth.sameEmail") }, 400);
       case "rate_limited":
-        return json({ error: r.error, retryAfterSec: r.retryAfterSec, message: `Слишком часто. Попробуйте через ${minutes(r.retryAfterSec)}.` }, 429);
+        return json({ error: r.error, retryAfterSec: r.retryAfterSec, message: (await apiT())("api.tooOften", { time: waitText(await apiT(), r.retryAfterSec) }) }, 429);
       case "mail_failed":
         return mailFailed(r.kind);
     }

@@ -307,7 +307,8 @@ export async function loadVoiceRecipes(src: BookSource, opts: { run?: boolean } 
 /** Д8b: карточки блока, которые печатаем (семья не сняла в «Решениях»), с переводами на языки книги. */
 async function loadVoiceRecipeCards(src: BookSource, list: readonly VoiceRecipe[]): Promise<VoiceRecipeCard[]> {
   if (!list.length) return [];
-  const langs = effectiveBookLangs(src.family, flagFor("lang_kk", ctxOf(src)));
+  // Л4b (#1353): с book_any_lang — языки книги как у показа (en / uk тоже), иначе как раньше
+  const langs = effectiveBookLangs(src.family, { kk: flagFor("lang_kk", ctxOf(src)), any: flagFor("book_any_lang", ctxOf(src)) });
   const cards = recipeCards(list, await loadDecisions(src.family.id).catch(() => []), langs);
   return cards.map((c) => {
     const r = list.find((x) => x.storyId === c.storyId)!;
@@ -458,12 +459,15 @@ async function anyBookInput(src: BookSource, storytellerId: string, origin: stri
       }),
     );
   const ready = readyChaptersAny(rows, storytellerId, display.langs, (row, mains) => withManual(manual.get(row.block) ?? {}, row, mains));
+  // Л4b (#1348): написания имён на языке книги — для названия и имени рассказчика на обложке; сбой — как вписала семья
+  const names = repo ? await repo.sourceEntities(src.family.id).catch(() => []) : [];
   return {
     any: {
       langs: display.langs,
       sections: [...ready.values()].map((c) => ({ block: c.block, texts: c.texts, storyOrder: c.storyOrder, voiceUrl: chapterListenUrl(origin, storytellerId, c.block) })),
       // Л3a (#1337): «Наказ внукам» на языке рассказа с переводами на языки книги
       ...(behest ? { behest } : {}),
+      ...(names.length ? { names: names.filter((e) => !e.same_as).map((e) => ({ name_ru: e.name_ru, name_ko: e.name_ko, name_kk: e.name_kk ?? null })) } : {}),
     },
   };
 }

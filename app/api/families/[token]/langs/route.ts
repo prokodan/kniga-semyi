@@ -16,6 +16,7 @@ import { parseAnyBook, StartChoiceError } from "@/lib/interview/start-choices";
 import { BOOK_LANG_CHOICES, effectiveBookLangs } from "@/lib/pipeline/langs";
 import type { BookLang } from "@/lib/types";
 import { kickTranslations, saveLangConsent, writeBookLangs } from "./change";
+import { apiT } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 
@@ -48,7 +49,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ token: string
     const anyOn = flagFor("book_any_lang", fctx);
     const kkOn = flagFor("lang_kk", fctx);
     if (!kkOn && !anyOn) {
-      return ok({ error: "forbidden", message: "Выбор языков книги пока недоступен" }, 403);
+      return ok({ error: "forbidden", message: (await apiT())("api.langs.off") }, 403);
     }
     const body = Body.parse(await readJson(req));
     const langs = langsOf(body.langs, kkOn, anyOn);
@@ -59,7 +60,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ token: string
       if (before.join(",") === langs.join(",")) return ok({ langs, queued: 0 });
       if (langsLocked(view.stories)) {
         return ok(
-          { error: "locked", message: "Первая глава уже готова — сменить язык книги нельзя. Можно добавить ещё один язык." },
+          { error: "locked", message: (await apiT())("api.langs.locked") },
           409,
         );
       }
