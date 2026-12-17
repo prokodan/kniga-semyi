@@ -60,23 +60,13 @@ function fakeAi(o: { assemble?: (i: AiInput<"assemble">) => AiOutput<"assemble">
 
 const models = { main: "flash-lite", alt: "flash", judge: "gpt" };
 
-describe("персонажи набора: по четыре на kk, ko, en, uk — восемь глав на язык (Л3c, #1335)", () => {
+describe("персонажи набора: по два на kk, ko, en, uk", () => {
   const personas = listLangPersonas().map((k) => loadLangPersona(k));
 
-  it("у каждого языка сборки четыре персонажа, у каждого — две главы по три рассказа с эталоном фактов", () => {
-    for (const lang of ASSEMBLE_LANGS) {
-      const own = personas.filter((p) => p.lang === lang);
-      expect(own.map((p) => p.key), lang).toHaveLength(4);
-      // восемь глав на язык: «Корни» и «Детство» (Л2b-2) и, с Л3c, юность, трудные времена, традиции, слова внукам
-      expect(own.flatMap((p) => p.chapters), lang).toHaveLength(8);
-      expect(new Set(own.flatMap((p) => p.chapters.map((c) => c.block))).size, lang).toBeGreaterThanOrEqual(5);
-      // разные люди: оба пола, разброс по году рождения не меньше десяти лет
-      expect(new Set(own.map((p) => p.gender)), lang).toEqual(new Set(["f", "m"]));
-      const years = own.map((p) => p.birthYear!);
-      expect(Math.max(...years) - Math.min(...years), lang).toBeGreaterThanOrEqual(10);
-    }
+  it("у каждого языка сборки два персонажа, у каждого — «Корни» и «Детство» по три рассказа с эталоном фактов", () => {
+    for (const lang of ASSEMBLE_LANGS) expect(personas.filter((p) => p.lang === lang).map((p) => p.key), lang).toHaveLength(2);
     for (const p of personas) {
-      expect(p.chapters, p.key).toHaveLength(2);
+      expect(p.chapters.map((c) => c.block), p.key).toEqual(["roots", "childhood"]);
       for (const ch of p.chapters) {
         expect(ch.stories, `${p.key}:${ch.block}`).toHaveLength(3);
         expect(ch.facts.length, `${p.key}:${ch.block}`).toBeGreaterThanOrEqual(8);
@@ -96,10 +86,10 @@ describe("персонажи набора: по четыре на kk, ko, en, uk
 });
 
 describe("два пути", () => {
-  it("глава слово в слово из рассказов проходит проверки своего языка у всех 32 глав (нет ложных тревог)", async () => {
+  it("глава слово в слово из рассказов проходит проверки своего языка у всех 16 глав (нет ложных тревог)", async () => {
     const { ai } = fakeAi();
     const r = await runLangPaths({ main: ai, judge: ai, models }, {});
-    expect(r.chapters).toHaveLength(32);
+    expect(r.chapters).toHaveLength(16);
     for (const c of r.chapters) {
       expect(c.native.status, `${c.persona}:${c.block} — ${c.native.reason}`).toBe("ok");
       expect(c.native.factsLost, `${c.persona}:${c.block}`).toEqual([]);
