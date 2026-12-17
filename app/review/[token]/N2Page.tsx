@@ -1,5 +1,6 @@
 // Л2e (#1306, флаг review_v2): страница носителя для заданий Н2 — серверная часть. Дизайн v3 на обёртке data-design="v3",
 // интерфейс — на языке носителя. Какой путь сборки у версии «А» / «Б» (prompt_version cmp:…), в браузер не уходит.
+import { DIALOG_SIM_TAG } from "@/lib/review/n2/dialog-sim";
 import { readN2Answer } from "../_lib/n2/core";
 import type { OpenN2 } from "../_lib/n2/store";
 import { n2Strings } from "../_lib/n2/strings";
@@ -36,6 +37,8 @@ export function N2Page({ token, task }: { token: string; task: Exclude<OpenN2, {
                 // «Книга: сравнение»: А — source_text, Б — model_text; остальное — реплика / подсказка на языке носителя
                 a: task.kind === "book_compare" ? i.source_text : i.model_text,
                 b: task.kind === "book_compare" ? i.model_text : "",
+                // Л5a (#1360): смоделированный диалог — ответ персонажа на эту реплику (носитель видит его перед следующей)
+                ...(task.kind === "dialog" && i.prompt_version === DIALOG_SIM_TAG && i.source_text.trim() ? { said: i.source_text } : {}),
                 answer: f ? readN2Answer(f.terms) : null,
               };
             })}
