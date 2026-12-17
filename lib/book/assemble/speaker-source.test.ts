@@ -72,6 +72,10 @@ describe("editDamage: чем редактор исказил слова расс
 
   it("имя пропало из текста редактора — искажение (языки с заглавными буквами)", () => {
     expect(editDamage({ text: UK.join(" ").replace("в Караганду", "далеко"), answers: UK }, "uk").join("; ")).toMatch(/имена пропали: Караганду/);
+    // «I'd», «I'm» посреди фразы — не имена: рассказ с ними искажённым не считается
+    const said = ["Well, I'd tell them about Ballydehob, and I'm glad Tadhg built the house."];
+    expect(editDamage({ text: "I'd tell them about Ballydehob, and I'm glad Tadhg built the house.", answers: said }, "en")).toEqual([]);
+    expect(editDamage({ text: "I'd tell them about home, and I'm glad Tadhg built the house.", answers: said }, "en").join("; ")).toMatch(/имена пропали: Ballydehob/);
   });
 });
 
@@ -123,6 +127,12 @@ describe("проверки главы на языке рассказа: слов
   it("«마마» → «오마니» / «어머니»: слово родства рассказчика пропало", () => {
     expect(fails(plain.replace(/마마/g, "오마니"))).toMatch(/слово родства заменено другим \(«오마니»/);
     expect(fails(plain.replace(/마마/g, "어머니"))).toMatch(/слово родства заменено другим \(«어머니»/);
+  });
+
+  it("слово из вопроса интервьюера («국수도 만드셨어요?») в достроенном ответе — не подмена слова семьи", () => {
+    const asked = source([story("s1", KO, KO.join("\n\n"), { title: "", quote: "", followups: [{ question: "국수도 만드셨어요?", answer: KO[1]! }] })]);
+    const c = checkChapter(asked, compose(asked, { parts: [{ stories: ["s1"], text: plain.replace("여름에는 국시를", "국수도 만들었다. 여름에는 국시를"), ladder: false }], epigraph: "", subtitle: "" }, "ko"), "ko");
+    expect(c.issues.filter((i) => i.severity === "fail").map((i) => i.detail).join("\n")).not.toMatch(/заменено стандартным/);
   });
 
   it("«짐치» → «김치»: слово семьи заменено стандартным; «오мани» — слово другим письмом", () => {

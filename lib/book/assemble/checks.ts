@@ -1175,7 +1175,8 @@ export function checkChapter(src: ChapterSource, c: Composed, lang: ChapterLang 
     const speaker = `${sourceText}\n${answers.join("\n")}`;
     const kinGone = kinLost(speaker, c.text, rules).filter((w) => !kinSwapped.includes(w));
     if (kinGone.length) fail("words", `слово родства рассказчика пропало (${kinGone.map((w) => `«${w}»`).join(", ")}) — называй родных так, как рассказчик, не заменяй его слово стандартным`);
-    const standard = standardSwaps(speaker, c.text, lang);
+    // слово из вопроса интервьюера («국수도 만드셨어요?») — не подмена: промпт сам велит достраивать ответ-обрывок словами вопроса
+    const standard = standardSwaps(`${speaker}\n${ordered.flatMap((s) => [s.question, ...s.followups.map((f) => f.question)]).join("\n")}`, c.text, lang);
     if (standard.length) fail("words", `слово семьи заменено стандартным (${standard.slice(0, 6).map((w) => `«${w}»`).join(", ")} — рассказчик так не говорил) — пиши слова семьи как в историях`);
     const alien = foreignScriptWords(everything, c.text);
     if (alien.length) fail("words", `в главе слова другим письмом, которых нет в историях: ${alien.slice(0, 6).join(", ")} — пиши слова рассказчика его письмом, как в историях`);
