@@ -3,6 +3,7 @@
 // Источники подсказок: глоссарий content/packs/koryo/glossary.ts (корё мар, топонимы, фамилии — список ниже, тест сверяет
 // его с файлом), карточка рассказчика (имя, место рождения), люди и места, уже названные в прошлых главах.
 // Чистые функции без базы и ИИ.
+import { stripKoCopula } from "./ko-josa";
 import { packLayers } from "@/content/packs";
 import type { StoryFact } from "@/lib/types";
 import { saysNoOther, saysYesOther } from "./policy";
@@ -221,19 +222,28 @@ const STOP = new Set([
  * «да» или похожее на guess слово → guess; «нет, Бастобе» → названное слово; непонятно → guess (он из словаря
  * или карточки — контекст за него).
  */
+const HANGUL = /[가-힣]/u;
 export function resolveName(answer: string, c: UncertainName, o: { anyLetters?: boolean } = {}): string {
   const a = answer.trim();
   // #446 (флаг book_assembler): `anyLetters` — имена с казахскими буквами («Күләш») целым словом; без него — как раньше
-  const words = [...a.matchAll(o.anyLetters ? /\p{L}[\p{L}-]*/gu : /[А-Яа-яЁё][А-Яа-яЁё-]*/g)].map((m) => m[0]);
+  const words = [...a.matchAll(o.anyLetters ? /\p{L}[\p{L}-]*/gu : /[А-Яа-яЁё][А-Яа-яЁё-]*/g)].map((m) => m[0])
+    // Л5a (#1361): ko-поправка со связкой — «바스토베예요» → «바스토베» (이에요 после 받침, 예요 после гласной)
+    .map(stripKoCopula);
   const G = yo(c.guess);
-  const close = words.find((w) => levenshtein(yo(w), G) <= 2 || sameStem(yo(w), G));
+  // Л5a (#1361): слог хангыля — целый блок, «2 правки» там — другое слово (바스토베 / 우시토베): близко только совпадение
+  // или один слог у длинного слова
+  const close = words.find((w) =>
+    HANGUL.test(w) || HANGUL.test(G)
+      ? levenshtein(w, G) <= (Math.min(w.length, G.length) >= 5 ? 1 : 0)
+      : levenshtein(yo(w), G) <= 2 || sameStem(yo(w), G),
+  );
   // Л2a (#1278): «да / нет» и на языке рассказа (kk, ko, en, uk) — saysYesOther / saysNoOther; русские — как было
   const yes = YES.test(a) || saysYesOther(a);
   const no = NO.test(a) || saysNoOther(a);
   if (yes && !no) return close && yo(close) !== G && !sameStem(yo(close), G) ? close : c.guess;
   if (close) return c.guess;
   if (no) {
-    const named = words.filter((w) => w.length >= 3 && !STOP.has(yo(w)));
+    const named = words.filter((w) => w.length >= (HANGUL.test(w) ? 2 : 3) && !STOP.has(yo(w))); // ko: имя из 2 слогов — норма
     const cap = named.find((w) => (o.anyLetters ? /^\p{Lu}/u : /^[А-ЯЁ]/).test(w)) ?? named[0];
     if (cap) return cap[0]!.toUpperCase() + cap.slice(1);
   }

@@ -6,8 +6,9 @@
 // uk — на «ви», интервьюер — женского рода (как в русском: «поняла», «спросила»).
 //
 // Грамматика подстановок: имя и год стоят там, где не нужен падеж или суффикс — казахские окончания к имени не клеим
-// («{home} деп», ««{title}» тарауы»), в корейском — без частиц после подстановки («“{home}” 하고»).
+// («{home} деп», ««{title}» тарауы»), в корейском частица после подстановки выбирается по 받침 (Л5a, `lib/interview/ko-josa.ts → fillKo`).
 // Тексты kk / ko / en / uk написал Claude (reviewed: false) — дальше их вычитают носители через систему Н.
+import { fillKo } from "../ko-josa";
 import { BLOCKS } from "@/content/questions/blocks";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 import type { PhraseDef, PhraseKind, PhraseLang } from "./types";
@@ -25,7 +26,9 @@ const def = (id: string, kind: PhraseKind, note: string, text: T, extra: Partial
 
 /** Подставить `{name}` → значение (для генерации фраз по главам). */
 const fillT = (t: T, vars: Record<string, string>): T =>
-  Object.fromEntries(Object.entries(t).map(([l, s]) => [l, s.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m)])) as T;
+  Object.fromEntries(
+    Object.entries(t).map(([l, s]) => [l, l === "ko" ? fillKo(s, vars) : s.replace(/\{(\w+)\}/g, (m, k: string) => vars[k] ?? m)]),
+  ) as T;
 
 // ---------------- главы ----------------
 
