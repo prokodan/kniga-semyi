@@ -181,7 +181,7 @@ export async function BookHubPage({
         <Link href={`/extras/${token}/little-story`} className={c.gift}>
           <span className="flex flex-col">
             <span className="font-semibold">{t("book.gift.title")}</span>
-            <span className={c.cardNote}>{gift.complete ? t("book.gift.ready") : t("book.gift.later", { left: completionLeftText(gift) })}</span>
+            <span className={c.cardNote}>{gift.complete ? t("book.gift.ready") : t("book.gift.later", { left: completionLeftText(gift, locale) })}</span>
           </span>
           <span className="text-seal">{gift.complete ? t("book.gift.open") : "→"}</span>
         </Link>

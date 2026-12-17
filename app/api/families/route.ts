@@ -8,6 +8,7 @@ import { linkFamilyToOrg } from "@/lib/community/server";
 import { flag } from "@/lib/flags";
 import { isInviteTicket, type InviteFormFlag } from "@/lib/flags/invite";
 import { parseStartChoices, spokenOnFrom, StartChoiceError } from "@/lib/interview/start-choices";
+import { startChoiceMessage } from "@/lib/book/start-errors";
 import { linkPayer, paymentsV2 } from "@/lib/payments/server";
 import { errorResponse, ok, requireFamily } from "../_family/http";
 import { runInRegion } from "@/lib/db/region-scope";
@@ -104,7 +105,7 @@ export async function POST(req: Request) {
           flag("book_any_lang"),
         );
       } catch (e) {
-        if (e instanceof StartChoiceError) return ok({ error: "bad_request", message: e.message }, 400);
+        if (e instanceof StartChoiceError) return ok({ error: "bad_request", message: startChoiceMessage(e.message, await apiT()) }, 400); // Л5b (#1363)
         throw e;
       }
     }

@@ -4,7 +4,7 @@
 // Получает модель и capabilities, в базу не ходит: та же страница для семьи, центра и киоска.
 import Link from "next/link";
 import { chapterVoiceCaption } from "@/lib/book/narrator";
-import { STATUS_LABEL } from "@/lib/book/view/build";
+import { sectionEyebrow } from "@/lib/book/view/build";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView, SectionView } from "@/lib/book/view/types";
 import { BackLink } from "@/components/ui/AppHeader";
@@ -79,7 +79,7 @@ export function SectionPage({
 
       <header className="flex flex-col gap-1">
         <p className="text-sm tracking-widest text-seal uppercase">
-          {any ? any.eyebrow : [s.number ? `Глава ${s.number}` : "Раздел книги", s.status === "chapter" ? null : STATUS_LABEL[s.status]].filter(Boolean).join(" · ")}
+          {any ? any.eyebrow : sectionEyebrow(s, view.locale)}
         </p>
         <h1 className="font-serif text-3xl leading-tight" lang={s.titleLang}>
           {s.ru}
