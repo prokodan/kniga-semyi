@@ -17,7 +17,23 @@ import { RecipeInvite } from "./RecipeInvite";
 
 const row = `press ${groupRowCls("md")} active:bg-paper-deep`;
 
-export async function RecordChooser({ token, name, loop, v3 = false, recipe = false }: { token: string; name: string; loop: RecordLoopView; v3?: boolean; /** Д8b (флаг family_recipe_v2): приглашение записать рецепт семьи */ recipe?: boolean }) {
+export async function RecordChooser({
+  token,
+  name,
+  loop,
+  v3 = false,
+  recipe = false,
+  recipeLang,
+}: {
+  token: string;
+  name: string;
+  loop: RecordLoopView;
+  v3?: boolean;
+  /** Д8b (флаг family_recipe_v2): приглашение записать рецепт семьи */
+  recipe?: boolean;
+  /** Л5a (#1362): язык вопросов рассказчика (ko / en / uk) — приглашение на нём */
+  recipeLang?: "ko" | "en" | "uk";
+}) {
   const t = encodeURIComponent(token);
   const { t: tr } = await getT();
   const skippedBy = BLOCKS.map((b) => ({ ...b, questions: loop.skippedQuestions.filter((q) => q.block === b.id) })).filter((b) => b.questions.length > 0);
@@ -39,7 +55,7 @@ export async function RecordChooser({ token, name, loop, v3 = false, recipe = fa
             {loop.complete ? tr("record.chooser.doneText", { name }) : tr("record.chooser.skippedText", { left: loop.leftText })}
           </p>
         </header>
-        {recipe && <RecipeInvite token={token} v3 />}
+        {recipe && <RecipeInvite token={token} v3 {...(recipeLang ? { lang: recipeLang } : {})} />}
 
         {skippedBy.length > 0 && (
           <section aria-labelledby="skipped-title" className="flex flex-col gap-3">
@@ -116,7 +132,7 @@ export async function RecordChooser({ token, name, loop, v3 = false, recipe = fa
             : tr("record.chooser.skippedText", { left: loop.leftText })}
         </p>
       </header>
-      {recipe && <RecipeInvite token={token} />}
+      {recipe && <RecipeInvite token={token} {...(recipeLang ? { lang: recipeLang } : {})} />}
 
       {skippedBy.length > 0 && (
         <section aria-labelledby="skipped-title" className="flex flex-col gap-3">

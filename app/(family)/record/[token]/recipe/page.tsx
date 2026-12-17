@@ -17,6 +17,7 @@ import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { RecipeFlow } from "./RecipeFlow";
 import { kkRecipeVoice, tellsInKkOnly } from "@/lib/voice/kk";
 import { recipeVoiceIn, recordAskLang } from "@/lib/voice/lang-voice";
+import { isRecipeAskLang } from "@/lib/interview/recipe-lang";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Рецепт семьи · Книга семьи", robots: { index: false, follow: false } };
@@ -35,7 +36,10 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
   const v3 = await designV3For(view.family);
   const showKk = flagFor("spoken_kk", ctx) && (st.spoken_langs ?? []).includes("kk");
   // Л4c (#1352): рассказ по-корейски (корё мар целиком, interview_lang_full) — корейские клипы «Рецепта семьи» (ko:recipe-…)
-  const askKo = recordAskLang(st.spoken_langs, (f) => flagFor(f, ctx)) === "ko";
+  const askLang = recordAskLang(st.spoken_langs, (f) => flagFor(f, ctx));
+  const askKo = askLang === "ko";
+  // Л5a (#1362): рассказ по-английски / по-украински — блок на этом языке (тексты Л4b, клипы en:recipe-… / uk:recipe-…)
+  const nativeAsk = isRecipeAskLang(askLang) ? askLang : null;
   const kkVoice =
     showKk && tellsInKkOnly(st.spoken_langs)
       ? await kkRecipeVoice().catch(() => undefined)
@@ -52,6 +56,7 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
         showKo={familyBookLangs(view.family).includes("ko")}
         showKk={showKk}
         {...(kkVoice ? { kkVoice } : {})}
+        {...(nativeAsk ? { askLang: nativeAsk } : {})}
         autoStart={sp.start === "1"}
       />
     </>

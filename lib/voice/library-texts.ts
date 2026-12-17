@@ -206,10 +206,11 @@ export function libraryTexts(): LibraryText[] {
   for (const lang of voiced) {
     if (lang === "kk") continue;
     for (const q of bankQuestionsIn(lang)) add(q.text, "question", `${lang}:${q.id}`, lang);
-    if (lang === "ko") {
-      for (const q of Object.values(RECIPE_QUESTIONS)) add(q.text.ko, "question", "ko:recipe-" + q.item, "ko");
-      for (const [name, line] of Object.entries(RECIPE_PHRASES)) add(line.ko, "bridge", `ko:recipe:${name}`, "ko");
-      for (const [name, line] of Object.entries(RECIPE_CLARIFY)) add(line.ko, "reask", `ko:recipe:${name}`, "ko");
+    // Л5a (#1362): «Рецепт семьи» — и en / uk (тексты Л4b); ko — прежние ссылки `ko:recipe-…`
+    if (lang === "ko" || lang === "en" || lang === "uk") {
+      for (const q of Object.values(RECIPE_QUESTIONS)) add(q.text[lang], "question", `${lang}:recipe-${q.item}`, lang);
+      for (const [name, line] of Object.entries(RECIPE_PHRASES)) add(line[lang], "bridge", `${lang}:recipe:${name}`, lang);
+      for (const [name, line] of Object.entries(RECIPE_CLARIFY)) add(line[lang], "reask", `${lang}:recipe:${name}`, lang);
     }
     for (const { def, text } of fixedTexts(lang)) add(text, def.kind as LibraryKind, catalogRef(lang, def), lang);
   }

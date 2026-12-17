@@ -709,7 +709,7 @@ export function RecordFlow(props: {
           {phase === "finished" && (
             <div className="flex flex-col gap-4">
               <p className={REC_V3.thanks}>{tr("record.thanks", { name: storyteller.name })}</p>
-              {props.recipeInvite && <RecipeInvite token={token} v3 />}
+              {props.recipeInvite && <RecipeInvite token={token} v3 {...(props.askLang ? { lang: props.askLang } : {})} />}
               <Link href={`/f/${token}`} className={REC_V3.primary}>
                 {tr("nav.toBook")}
               </Link>
@@ -864,7 +864,7 @@ export function RecordFlow(props: {
       {phase === "finished" && (
         <div className="flex flex-col gap-4">
           <p className="font-serif text-2xl">{tr("record.thanks", { name: storyteller.name })}</p>
-          {props.recipeInvite && <RecipeInvite token={token} />}
+          {props.recipeInvite && <RecipeInvite token={token} {...(props.askLang ? { lang: props.askLang } : {})} />}
           <Link href={`/f/${token}`} className={`button ${buttonCls("primary", "lg", MAIN)}`}>
             {tr("nav.toBook")}
           </Link>
