@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
-import { DEFAULT_PROVIDERS } from "@/lib/ai/config";
+import { DEFAULT_PROVIDERS, DEFAULT_ROUTES } from "@/lib/ai/config";
 import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
-import type { AiProvider } from "@/lib/ai/types";
+import type { AiProvider, AiStep } from "@/lib/ai/types";
 import { makeSessionToken, pinMatches, verifySessionToken } from "./pin";
-import { AdminEditError, mergeProviders, mergeRoutes, moveEntry, parseRouteRow, parseThresholdPct, setEntryLimits } from "./routes";
+import { AdminEditError, adminStepOf, langStepOf, mergeProviders, mergeRoutes, moveEntry, parseRouteRow, parseThresholdPct, setEntryLimits } from "./routes";
 import { MemorySource } from "./source";
 import { nextResetInTz, summarize, type UsageLite } from "./stats";
 
@@ -171,5 +171,33 @@ describe("изменения применяются со следующего в
     const view = await admin.getRoute("translate");
     expect(view.pinned_provider).toBe("openai");
     expect((await admin.usageSince(new Date(0))).length).toBe(3);
+  });
+});
+
+describe("Л4c (#1343): строка маршрута по языку assemble:ko", () => {
+  it("шаг формы: шаг контракта или <шаг>:<язык>; прочее — нет", () => {
+    expect(adminStepOf("assemble")).toBe("assemble");
+    expect(adminStepOf("assemble:ko")).toBe("assemble:ko");
+    expect(langStepOf("assemble:ko")).toEqual({ base: "assemble", lang: "ko" });
+    expect(adminStepOf("нет:ko")).toBeNull();
+    expect(adminStepOf("assemble:korean")).toBeNull();
+    expect(adminStepOf("drop table")).toBeNull();
+  });
+
+  it("строка языка — среди маршрутов, умолчания — её шага; порядок правится в /admin/ai и его видит роутер", async () => {
+    const store = new MemoryStore();
+    store.langRoutes["assemble:ko"] = { ...DEFAULT_ROUTES.assemble, step: "assemble", providers: [{ provider: "gemini", model: "flash-x" }, { provider: "gemini", model: "lite-x" }] };
+    const admin = new MemorySource(store);
+    const list = await admin.listRoutes();
+    const ko = list.find((r) => r.step === ("assemble:ko" as AiStep))!;
+    expect(ko.providers.map((e) => e.model)).toEqual(["flash-x", "lite-x"]);
+    expect(parseRouteRow("assemble:ko" as AiStep, { step: "assemble:ko", providers: [] }).timeout_ms).toBe(DEFAULT_ROUTES.assemble.timeout_ms);
+
+    const step = adminStepOf("assemble:ko")!;
+    const route = await admin.getRoute(step);
+    await admin.saveRoute(step, { providers: moveEntry(route.providers, { index: 1, provider: "gemini", model: "lite-x" }, "up") });
+    expect(store.langRoutes["assemble:ko"]!.providers.map((e) => e.model)).toEqual(["lite-x", "flash-x"]);
+    expect(await store.getLangRoute("assemble", "ko")).toMatchObject({ providers: [{ model: "lite-x" }, { model: "flash-x" }] });
+    expect(store.routes.assemble?.providers.map((e) => e.model) ?? []).not.toContain("flash-x"); // общий маршрут не тронут
   });
 });

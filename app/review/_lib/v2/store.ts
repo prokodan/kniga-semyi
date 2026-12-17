@@ -14,10 +14,11 @@ import { parseAuthEnv } from "@/lib/auth/config";
 import { emailHmac, isEmail, normalizeEmail } from "@/lib/auth/core";
 import { encryptField } from "@/lib/auth/crypto";
 import { REVIEW_TASK_SIZES, type ReviewPair, type ReviewTaskLang, type ReviewTaskSize, type ReviewTaskType } from "@/lib/types";
-import type { QualityFinding } from "@/lib/quality/findings";
+import { FINDING_COMPONENTS, type QualityFinding } from "@/lib/quality/findings";
 import {
   ANSWER_KEY,
   CARD_KIND,
+  bookFixControls,
   controlOf,
   controlTag,
   isV2Kind,
@@ -37,6 +38,9 @@ import {
   type Reliability,
 } from "./core";
 import { phraseCards, uiCards } from "./materials";
+
+/** Находка про перевод (глоссарий, промпт, проверки, имена, маршрут), а не про банк или фразы интерфейса. */
+const isTranslationComponent = (c: string) => (FINDING_COMPONENTS as readonly string[]).includes(c);
 
 export class TaskError extends Error {}
 
@@ -132,7 +136,7 @@ const COMPONENT_OF: Readonly<Record<ReviewTaskType, string>> = {
  *   • из принятых правок (находки phrase_text / ui_string в статусе accepted / proposed): показываем старый неверный
  *     текст (ждём ✏️ или ❓), а если правка уже в каталоге (текст = правильный) — правильный (ждём 👍);
  *   • согласие: карточку ≥ 2 надёжных носителя отметили 👍, ✏️ не было, текст с тех пор не менялся (ждём 👍).
- * Книга — пока без контрольных (правки перевода — по словам, а не по тексту карточки).
+ * Книга (Л4c, #1287) — абзац с известной принятой правкой перевода по словам (bookFixControls) и согласие носителей.
  */
 async function controlsFor(
   lang: ReviewTaskLang,
@@ -140,7 +144,6 @@ async function controlsFor(
   catalog: readonly CatalogCard[],
   rows: readonly TaskRow[],
 ): Promise<ControlCard[]> {
-  if (type === "book") return [];
   const byRef = new Map(catalog.map((c) => [c.ref, c]));
   const out: ControlCard[] = [];
   const seen = new Set<string>();
@@ -149,10 +152,19 @@ async function controlsFor(
     accepted = await digestRepo().repo.findings({
       pair: pairOf(lang),
       statuses: ["accepted", "proposed"],
-      component: COMPONENT_OF[type] as QualityFinding["component"],
+      ...(type === "book" ? {} : { component: COMPONENT_OF[type] as QualityFinding["component"] }),
     });
   } catch {
     /* миграция находок ещё не прошла — контрольные только по согласию */
+  }
+  // Л4c (#1287): «Книга» — абзац с известной принятой правкой перевода (по словам; находки перевода, не банка и не фраз)
+  if (type === "book") {
+    const fixes = accepted.filter((f) => isTranslationComponent(f.component)).flatMap((f) => (f.fix.wrong && f.fix.right ? [{ wrong: f.fix.wrong, right: f.fix.right }] : []));
+    for (const c of bookFixControls(catalog, fixes)) {
+      out.push(c);
+      seen.add(c.ref);
+    }
+    accepted = [];
   }
   for (const f of accepted) {
     const card = byRef.get(f.fix.src);
@@ -366,13 +378,14 @@ export async function phraseAudio(token: string, itemId: string): Promise<string
   const { normalizeText, textKey } = await import("@/lib/voice/text");
   if (!libraryKeySet().has(textKey(normalizeText(item.model_text)))) return null;
   try {
-    const { planSpeech } = await import("@/lib/voice/synth");
-    const plan = await planSpeech(item.model_text, {
-      familyId: null,
-      waitMs: 0,
-    });
-    const urls = plan.parts.filter((p) => p.kind === "library" && p.url).map((p) => p.url!);
-    return urls.length ? urls : null;
+    // Л4c (#1287): только готовые клипы (libraryLinks), а не planSpeech: тот на неготовом дубле запускал живой синтез
+    const { libraryLinks } = await import("@/lib/voice/synth");
+    const { segmentText } = await import("@/lib/voice/text");
+    const keys = libraryKeySet();
+    const parts = segmentText(item.model_text, (k) => keys.has(k));
+    const links = await libraryLinks([item.model_text]);
+    const urls = parts.map((p) => (p.kind === "library" ? links.find((l) => l.text === p.text)?.url : undefined));
+    return urls.length && urls.every(Boolean) ? (urls as string[]) : null;
   } catch (e) {
     console.warn(`[review-v2] ссылка ${short(t.bundle.link.id)}: голос недоступен — ${e instanceof Error ? e.message : e}`);
     return null;

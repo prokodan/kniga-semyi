@@ -155,7 +155,10 @@ describe("Л2d (#1309): тексты en / uk банка и слой ua", () => {
     expect(packQuestionText(["general", "ua"], "traditions-03", "uk")).toMatch(/Святвечір/);
     expect(packQuestionText(["general", "ua"], "hardship-ua-01", "en")).toMatch(/Holodomor/);
     expect(packQuestionText(["general"], "hardship-ua-01", "en")).toBeNull();
-    expect(packQuestionText(["general", "kz"], "roots-kz-01", "uk")).toBeNull();
+    // Л4c (#1343): у слоя kz есть en / uk (казахская семья с рассказом по-английски / по-украински)
+    expect(packQuestionText(["general", "kz"], "roots-kz-01", "uk")).toMatch(/жеті ата/);
+    expect(packQuestionText(["general", "kz"], "love-03", "en")).toMatch(/toi/);
+    expect(packQuestionText(["general", "koryo"], "roots-kz-01", "uk")).toBeNull();
   });
 
   it("банк семьи ua строится для рассказа по-украински и по-английски (обязателен ru)", () => {

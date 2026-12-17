@@ -397,7 +397,8 @@ export interface SpeechPlan {
  */
 export async function planSpeech(
   text: string,
-  opts: { familyId?: string | null; waitMs?: number } = {},
+  /** Л4c (#1352): `lang` — язык вопросов рассказчика не ru: живой синтез текста как есть (без русских форм произношения) */
+  opts: { familyId?: string | null; waitMs?: number; lang?: "ko" | "en" | "uk" } = {},
   store: VoiceStore = getVoiceStore(),
 ): Promise<SpeechPlan> {
   const spec = await currentSpec(store);
@@ -421,7 +422,7 @@ export async function planSpeech(
         if (clip?.status === "ready") return { kind: "library", text: s.text, clip: await upgradeClip(clip, store), failed: false };
       }
       // живой синтез (или дубль библиотеки ещё не готов — тот же текст первым дублем)
-      const synthText = isKkLibraryText(s.text) ? s.text : pronounceText(s.text, says);
+      const synthText = opts.lang || isKkLibraryText(s.text) ? s.text : pronounceText(s.text, says);
       const req: ClipRequest = { kind: "live", text: s.text, synthText, spec, take: liveTake, familyId: opts.familyId ?? null };
       const r = await ensureClip(req, waitMs, store);
       if (r.background) background.push(r.background);
@@ -477,10 +478,16 @@ export async function libraryLinks(texts: readonly string[], store: VoiceStore =
  * клиента, и после него — ударения слов семьи (в фоне; ударение не меняет уже начатый синтез, им воспользуются
  * следующие вопросы). Ошибки не наружу: озвучка — не повод ронять интервью.
  */
-export async function prepareSpeech(text: string, familyId: string | null, store: VoiceStore = getVoiceStore()): Promise<void> {
+export async function prepareSpeech(
+  text: string,
+  familyId: string | null,
+  store: VoiceStore = getVoiceStore(),
+  /** Л4c: язык вопросов не ru — синтез текста как есть (тот же хэш, что спросит экран с `lang`) */
+  lang?: "ko" | "en" | "uk",
+): Promise<void> {
   try {
-    if (familyId) await fillPronunciations(familyId, { onlyIn: text, ai: false }, store); // правило букв — до синтеза
-    const plan = await planSpeech(text, { familyId, waitMs: 0 }, store);
+    if (familyId && !lang) await fillPronunciations(familyId, { onlyIn: text, ai: false }, store); // правило букв — до синтеза
+    const plan = await planSpeech(text, { familyId, waitMs: 0, ...(lang ? { lang } : {}) }, store);
     await Promise.allSettled(plan.background);
     if (familyId) await fillPronunciations(familyId, {}, store);
   } catch (e) {

@@ -24,7 +24,8 @@ import { REC_V3 } from "@/components/recorder/record-v3";
 import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
 import { designV3For } from "@/lib/flags/preview";
 import { kkQuestionVoice, tellsInKkOnly } from "@/lib/voice/kk";
-import { spokenChoicesV3, spokenOnFrom, textOnlyQuestions } from "@/lib/interview/start-choices";
+import { spokenChoicesV3, spokenOnFrom } from "@/lib/interview/start-choices";
+import { askVoiced, isNativeAskLang, langVoiceSamples, recordAskLang } from "@/lib/voice/lang-voice";
 import { startVoiceSamples } from "@/app/(family)/start/voice-samples";
 import { QuestionLangChip } from "./QuestionLangChip";
 import { spokenIdOf } from "./question-lang";
@@ -115,21 +116,28 @@ export default async function RecordPage({
 
   // Л1d (флаг lang_live): чип «Вопросы: <язык> ▾» — язык вопросов меняется со следующего вопроса; варианты — как на /start
   const langCtx = { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source };
-  const langChip = v3 && flagFor("lang_live", langCtx) ? (
+  const chipChoices = v3 && flagFor("lang_live", langCtx) ? spokenChoicesV3(spokenOnFrom((f) => flagFor(f, langCtx))) : null;
+  // Л4c (#1352): ▶ образцы ko / en / uk в листе — первый вопрос банка с готовым клипом библиотеки
+  const sampleLangs = (["en", "uk"] as const).filter((l) => chipChoices?.some((c) => c.id === l) && askVoiced(l));
+  const [baseSamples, langSamples] = chipChoices ? await Promise.all([startVoiceSamples(), langVoiceSamples(sampleLangs)]) : [{}, {}];
+  const langChip = chipChoices ? (
     <QuestionLangChip
       token={token}
       storytellerId={st.id}
       spoken={spokenIdOf(st.spoken_langs)}
-      choices={spokenChoicesV3(spokenOnFrom((f) => flagFor(f, langCtx)))}
-      voice={await startVoiceSamples()}
+      choices={chipChoices}
+      voice={{ ...baseSamples, ...langSamples }}
+      // Л4c: у ko / en / uk голос есть (клипы библиотеки и живой синтез) — без образца пометки «вопросы будут текстом» нет
+      voiced={sampleLangs}
       v3
     />
   ) : null;
 
-  // Л2d: вопросы по-английски / по-украински (движок переводит их при interview_lang_full и флаге языка) — только текстом
-  const askId = spokenIdOf(st.spoken_langs);
-  const textOnly =
-    textOnlyQuestions(askId) && flagFor("interview_lang_full", langCtx) && flagFor(askId === "en" ? "spoken_en" : "spoken_uk", langCtx);
+  // Л2d → Л4c (#1352): вопросы на языке рассказа (движок переводит их при interview_lang_full и флаге языка) — голосом:
+  // клипы библиотеки на этом языке, остальное живым синтезом, как у ru. Только текстом — когда у языка голоса нет (реестр).
+  const askLang = recordAskLang(st.spoken_langs, (f) => flagFor(f, langCtx));
+  const nativeAsk = isNativeAskLang(askLang) ? askLang : null;
+  const textOnly = nativeAsk !== null && !askVoiced(nativeAsk);
 
   // Д3a (флаг design_v3): экран записи v3 — RecordFlow рисует тёмный экран с шапкой семьи сам; «Сообщить о проблеме» — ниже,
   // на светлой полосе (форма в прежних светлых токенах). Без флага — разметка как была.
@@ -150,8 +158,8 @@ export default async function RecordPage({
       {...(kkVoice ? { kkVoice } : {})}
       {...(recipeOn ? { recipeInvite: true } : {})}
       {...(langChip ? { langChip } : {})}
-      // Л2d: рассказ по-английски / по-украински — вопросы только текстом, без озвучки (голос en / uk — волна Л3)
-      {...(textOnly ? { textOnly: true } : {})}
+      // Л2d: рассказ на языке без голоса — вопросы только текстом; Л4c: ko / en / uk с голосом — речь на этом языке
+      {...(textOnly ? { textOnly: true } : nativeAsk ? { askLang: nativeAsk } : {})}
       />
       {/* Л3 (#1185, флаг accounts_v1): «Сообщить о проблеме» под записью; киоску не показываем — там волонтёр рядом */}
       {view.family.source === "kiosk" ? null : v3 ? (

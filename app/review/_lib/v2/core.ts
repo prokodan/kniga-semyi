@@ -6,6 +6,7 @@
 // Карточка — строка review_items: persona = «v2:<ref>» (ref — что именно проверяем: файл и ключ, никогда не семья),
 // title = группа, source_text = русский исходник, model_text = текст на целевом языке, prompt_version = «control:ok|fix» у
 // контрольной карточки. Ответ — review_feedback (paragraph = -1): terms.v2 = { v, fix?, voice?, dictated? }, skipped — «Не уверен».
+import type { TranscribeHint } from "@/lib/ai/types";
 import {
   REVIEW_TASK_LANGS,
   REVIEW_TASK_SIZES,
@@ -91,6 +92,51 @@ export function controlOf(promptVersion: string | null | undefined): ControlExpe
 }
 export interface ControlCard extends CatalogCard {
   expect: ControlExpect;
+}
+
+/** Принятая правка перевода по словам (находка «Качества»: глоссарий, промпт, имена…): было → стало. */
+export interface WordFix {
+  wrong: string;
+  right: string;
+}
+
+/** Короче — слишком часто встречается частью других слов, контрольная вышла бы ложной. */
+const WORD_FIX_MIN = 3;
+
+const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Слово (или словосочетание) целиком: не часть другого слова. */
+const wordRe = (w: string, flags = "u") => new RegExp(`(?<![\\p{L}\\p{N}])${escRe(w)}(?![\\p{L}\\p{N}])`, flags);
+
+/**
+ * Л4c (#1287): контрольные «Книги» — абзац с известной принятой правкой (правки перевода — по словам, а не по тексту
+ * карточки). Ждём ✏️ / ❓ (fix):
+ *   • в переводе абзаца уже стоит старое неверное слово правки — абзац как есть;
+ *   • в переводе стоит принятое слово — абзац со словом, заменённым обратно на неверное (известная ошибка).
+ * «👍»-контрольных по правкам нет: верное слово ещё не значит, что верен весь абзац (их даёт согласие носителей).
+ * Каждой правке — одна карточка, каждой карточке — одна правка. Чистая функция.
+ */
+export function bookFixControls(cards: readonly CatalogCard[], fixes: readonly WordFix[]): ControlCard[] {
+  const out: ControlCard[] = [];
+  const used = new Set<string>();
+  const norm = (s: string) => s.replace(/\s+/g, " ").trim();
+  for (const f of fixes) {
+    const wrong = norm(f.wrong);
+    const right = norm(f.right);
+    if (wrong.length < WORD_FIX_MIN || right.length < WORD_FIX_MIN || wrong.toLowerCase() === right.toLowerCase()) continue;
+    const has = (c: CatalogCard, w: string) => wordRe(w, "iu").test(c.text);
+    const asIs = cards.find((c) => !used.has(c.ref) && has(c, wrong));
+    if (asIs) {
+      out.push({ ...asIs, expect: "fix" });
+      used.add(asIs.ref);
+      continue;
+    }
+    const withRight = cards.find((c) => !used.has(c.ref) && has(c, right));
+    if (withRight) {
+      out.push({ ...withRight, text: withRight.text.replace(wordRe(right, "iu"), wrong), expect: "fix" });
+      used.add(withRight.ref);
+    }
+  }
+  return out;
 }
 
 // ---------------- ответ на карточку ----------------
@@ -307,7 +353,11 @@ export function sessionSummary(cards: readonly SessionCard[]): SessionSummary {
   return s;
 }
 
-/** Подсказка расшифровки для надиктованной правки (вход transcribe: ru | ko | kk | mixed). */
-export function languageHint(lang: ReviewTaskLang): "ru" | "ko" | "kk" | "mixed" {
-  return lang === "ru" || lang === "ko" || lang === "kk" ? lang : "mixed";
+/**
+ * Подсказка расшифровки для надиктованной правки и «Нас понимают?» (вход transcribe). Л4c (#1343): en / uk — сам язык
+ * (контракт transcribe знает их с #1328, промпты transcribe.en / .uk), а не mixed; ключ кэша en / uk меняется.
+ */
+const OWN_HINTS = ["ru", "ko", "kk", "en", "uk"] as const satisfies readonly TranscribeHint[]; // core.ts идёт и в браузер — без zod
+export function languageHint(lang: ReviewTaskLang): TranscribeHint {
+  return (OWN_HINTS as readonly string[]).includes(lang) ? (lang as TranscribeHint) : "mixed";
 }

@@ -45,3 +45,17 @@ describe("U2: prepareInterviewVoice", () => {
     expect(splitSpoken({ question: { ru: Q } })).toBeNull(); // старт сессии — как было
   });
 });
+
+describe("Л4c (#1352): язык заблаговременного синтеза по тексту", () => {
+  it("en / ko / uk — как есть; русский (и с казахскими именами) — по русским правилам", async () => {
+    const { speechLangOfText } = await import("./prefetch");
+    expect(speechLangOfText("Where were you born?")).toBe("en");
+    expect(speechLangOfText("어디에서 태어나셨어요?")).toBe("ko");
+    expect(speechLangOfText("Де ви народилися? Розкажіть про своє село.")).toBe("uk");
+    expect(speechLangOfText("Що ви пам’ятаєте?")).toBe("uk");
+    expect(speechLangOfText("Где вы родились?")).toBeUndefined();
+    expect(speechLangOfText("Спасибо, что рассказали о Күләш-апа.")).toBeUndefined();
+    expect(speechLangOfText("Сіз қай жерде тудыңыз?")).toBeUndefined();
+    expect(speechLangOfText("…")).toBeUndefined();
+  });
+});

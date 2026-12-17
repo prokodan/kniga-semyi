@@ -4,13 +4,14 @@
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { AI_STEPS, type AiStep } from "@/lib/ai/types";
+import type { AiStep } from "@/lib/ai/types";
 import { env } from "@/lib/env";
 import { getAdminSource } from "./_lib/data";
 import { clientIp, tryAdminPin } from "./_lib/attempts";
 import { pinMatches } from "./_lib/pin";
 import {
   AdminEditError,
+  adminStepOf,
   checkPinned,
   moveEntry,
   parseOptionalNumber,
@@ -34,9 +35,9 @@ const str = (fd: FormData, key: string) => {
 };
 
 function stepOf(fd: FormData): AiStep {
-  const step = str(fd, "step");
-  if (!(AI_STEPS as readonly string[]).includes(step)) throw new AdminEditError("Неизвестный шаг.");
-  return step as AiStep;
+  const step = adminStepOf(str(fd, "step")); // Л4c (#1343): и строка языка `assemble:ko` — её порядок правится здесь
+  if (!step) throw new AdminEditError("Неизвестный шаг.");
+  return step;
 }
 
 function refOf(fd: FormData): EntryRef {

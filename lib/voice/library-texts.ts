@@ -103,8 +103,9 @@ export function voicedLangs(): LibraryLang[] {
 const BANK_PACKS: Record<LibraryLang, string[][]> = {
   kk: [["general"], ["general", "kz"]],
   ko: [["general"], ["general", "koryo"]],
-  en: [["general"], ["general", "ua"], ["general", "koryo"]],
-  uk: [["general"], ["general", "ua"]],
+  // Л4c (#1343): и слой kz — казахская семья с рассказом по-английски / по-украински
+  en: [["general"], ["general", "ua"], ["general", "koryo"], ["general", "kz"]],
+  uk: [["general"], ["general", "ua"], ["general", "kz"]],
 };
 
 /**
