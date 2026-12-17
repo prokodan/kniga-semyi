@@ -17,7 +17,7 @@ import type { AnyBookInput } from "./pdf/any";
 import { loadChapterRows } from "./chapters-db";
 import { familySpeller, spellChapterRow, spellStory, spellStoryText } from "@/lib/spelling";
 import { bookLevel, chaptersSignature, chaptersUpdated, type BookLevel } from "./level";
-import { storedBehestOf } from "./level/behest";
+import { behestView, storedBehestOf } from "./level/behest";
 import { familyWords, type FamilyWord } from "./level/words";
 import { loadProfile } from "./level/profile-db";
 import { recipeCards, type RecipeCard } from "./level/recipe";
@@ -283,6 +283,8 @@ export interface BookLevelView extends BookLevel {
 export interface VoiceRecipeCard extends RecipeCard {
   n: number;
   voiceStoryId: string;
+  /** Л3a: язык карточки, если не русский */
+  lang?: VoiceRecipe["lang"];
 }
 
 const ctxOf = (src: BookSource) => ({ familyId: src.family.id, labs: src.family.labs, source: src.family.source });
@@ -309,7 +311,8 @@ async function loadVoiceRecipeCards(src: BookSource, list: readonly VoiceRecipe[
   const cards = recipeCards(list, await loadDecisions(src.family.id).catch(() => []), langs);
   return cards.map((c) => {
     const r = list.find((x) => x.storyId === c.storyId)!;
-    return { ...c, n: r.n, voiceStoryId: r.voiceStoryId };
+    // Л3a (#1337): язык карточки (рассказ не по-русски, book_any_lang) — для PDF книги на любом языке
+    return { ...c, n: r.n, voiceStoryId: r.voiceStoryId, ...(r.lang ? { lang: r.lang } : {}) };
   });
 }
 
@@ -436,7 +439,7 @@ type Spell = Awaited<ReturnType<typeof familySpeller>>;
  * Л2c (#1336, флаг book_any_lang): вход PDF книги на любом языке — языки показа (основной первым) и готовые главы на них
  * (readyChaptersAny, с ручными правками семьи). Флаг выключен или пара прежняя (ru,ko / ru,kk / ru) — пусто: PDF как раньше.
  */
-async function anyBookInput(src: BookSource, storytellerId: string, origin: string, spell: Spell): Promise<{ any: AnyBookInput } | Record<string, never>> {
+async function anyBookInput(src: BookSource, storytellerId: string, origin: string, spell: Spell, behest?: AnyBookInput["behest"]): Promise<{ any: AnyBookInput } | Record<string, never>> {
   const ctx = { familyId: src.family.id, labs: src.family.labs, source: src.family.source };
   if (!flagFor("book_any_lang", ctx)) return {};
   const display = bookDisplay(effectiveBookLangs(src.family, { kk: flagFor("lang_kk", ctx), any: true }), true);
@@ -459,6 +462,8 @@ async function anyBookInput(src: BookSource, storytellerId: string, origin: stri
     any: {
       langs: display.langs,
       sections: [...ready.values()].map((c) => ({ block: c.block, texts: c.texts, storyOrder: c.storyOrder, voiceUrl: chapterListenUrl(origin, storytellerId, c.block) })),
+      // Л3a (#1337): «Наказ внукам» на языке рассказа с переводами на языки книги
+      ...(behest ? { behest } : {}),
     },
   };
 }
@@ -518,6 +523,8 @@ export async function composeInput(
     let moved: ReturnType<typeof orphanStories> | null = null;
     // чат D (#850): хотя бы одна глава книги — литературная запись → строка под названием книги
     let literary: string | null = null;
+    // Л3a (#1337): «Наказ» для книги на любом языке — фразы на языке рассказа и переводы (behestView)
+    let anyBehest: AnyBookInput["behest"] = null;
     if (st) {
       const rawRows = await loadChapterRows(familyId);
       // подпись сборки (#517) — по главам как в базе: правка имён главы не «обновляет»
@@ -551,6 +558,10 @@ export async function composeInput(
         const own = await loadVoiceRecipeCards(src, await loadVoiceRecipes(src));
         const voice = behestVoice(level, st.id);
         const lines = level.behestLines;
+        if (voice) {
+          const view = behestView(level.behest, storedBehestOf(rows, st.id));
+          if (view.phrases.length) anyBehest = { lang: view.lang, phrases: view.phrases.map((p) => ({ text: p.text, tr: { ...p.tr } })), voiceUrl: `${origin.replace(/\/+$/, "")}${voice}` };
+        }
         // #548: переводы фраз на языки книги — только если хотя бы одна фраза переведена (иначе модель как раньше)
         const translated = lines.some((l) => Object.keys(l.tr).length > 0);
         inserts = {
@@ -591,7 +602,7 @@ export async function composeInput(
       // Д4b (флаг design_v3): PDF в стиле v3; выключен — поля нет, книга и хэш состава как раньше
       ...(flagFor("design_v3", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? { design: "v3" as const } : {}),
       // Л2c (флаг book_any_lang): книга на любых 1–2 языках, которую прежняя модель не умеет, — своим документом
-      ...(st ? await anyBookInput(src, st.id, origin, spell) : {}),
+      ...(st ? await anyBookInput(src, st.id, origin, spell, anyBehest) : {}),
     };
   return { input, assembled };
 }

@@ -4,8 +4,14 @@
 // главы. Раздел без собранной главы — рассказами на языках книги (story_texts / колонки), если на основном языке они есть.
 // Названия глав — на языке книги (lib/book/display.ts), шрифт — по письменности языка (слой pdfFonts реестра).
 // Прежние пары (ru,ko / ru,kk / ru) сюда не попадают: composeInput ставит `any` только при anyView — их PDF байт в байт.
-// Вставки уровня книги («Слова нашей семьи», «Наказ», рецепты) и древо в книге на любом языке пока не печатаются (заметки PR).
+// Л3a (#1337): вставки уровня книги — «Слова нашей семьи», «Наказ внукам», «Рецепты нашей семьи» (family_recipe_v2, без
+// снятых семьёй в «Решениях») и древо — на языках книги: на основном языке, ниже — на втором, где текст на нём есть.
+// Текста на основном языке нет — пункта нет (русский — только если выбран: подменять им язык книги нельзя).
 import type { BookLang, LifeBlock } from "@/lib/types";
+import { BEHEST_TITLES } from "../level/behest";
+import { RECIPE_LABELS, RECIPE_TITLE, RECIPES_TITLE, type RecipeTr } from "../level/recipe";
+import { wordLine, WORDS_TITLE, type FamilyWord } from "../level/words";
+import type { BookTree, BookTreePerson, FamilyRecipePage } from "./model";
 import { BLOCKS } from "@/content/questions/blocks";
 import { chapterNumber, chapterPieces, type ChapterPiece, type ChapterText } from "../chapters";
 import { blockTitle, chapterLabel, type BookShowMode } from "../display";
@@ -23,6 +29,52 @@ export interface AnySectionInput {
 export interface AnyBookInput {
   langs: BookLang[];
   sections: AnySectionInput[];
+  /**
+   * Л3a (#1337): «Наказ внукам» на языке рассказа с переводами (behestView: фразы на языке `lang`, tr — на других языках
+   * книги) и ссылка QR на голос. Нет — вставки нет.
+   */
+  behest?: { lang: BookLang; phrases: { text: string; tr: Partial<Record<string, string>> }[]; voiceUrl: string } | null;
+}
+
+/** Строка вставки на языке книги. */
+export interface AnyLine {
+  lang: BookLang;
+  text: string;
+}
+
+export interface AnyWord {
+  word: string;
+  /** Значение на основном языке, ниже — на втором (если есть) */
+  meanings: AnyLine[];
+}
+
+export interface AnyRecipe {
+  storyId: string;
+  voiceUrl: string;
+  /** Карточка на основном языке, ниже — на втором (если есть) */
+  cards: { lang: BookLang; recipe: RecipeTr }[];
+}
+
+export interface AnyTreePerson {
+  name: string;
+  nameKo: string | null;
+  years: string | null;
+  /** Подпись родства на основном языке книги; нет перевода — null */
+  label: string | null;
+  viewer: boolean;
+}
+
+export interface AnyTreeRow {
+  /** Подпись ряда на основном и втором языке */
+  titles: AnyLine[];
+  units: AnyTreePerson[][];
+}
+
+export interface AnyInserts {
+  words: AnyWord[];
+  behest: { phrases: AnyLine[][]; voiceUrl: string } | null;
+  recipes: AnyRecipe[];
+  tree: { title: AnyLine[]; rows: AnyTreeRow[]; note: string } | null;
 }
 
 /** Глава на одном языке: заголовок раздела, подзаголовок, эпиграф, куски текста. */
@@ -55,6 +107,10 @@ export interface AnyBookModel {
   mode: BookShowMode;
   chapters: AnyChapter[];
   builtAt: Date;
+  /** Л3a (#1337): вставки уровня книги и древо на языках книги */
+  inserts: AnyInserts;
+  /** Л3a (#1337): вид v3 (флаг design_v3) — как у прежней книги ru | ko */
+  v3: boolean;
 }
 
 const body = (lang: BookLang, block: LifeBlock | null, number: number, t: Pick<ChapterText, "title" | "epigraph" | "pieces">): AnyBody => ({
@@ -121,16 +177,163 @@ export function composeAnyBook(input: BookInput & { any: AnyBookInput }): AnyBoo
     mode: second ? "spread" : "mono",
     chapters,
     builtAt: input.builtAt ?? new Date(),
+    inserts: anyInserts(input, shown),
+    v3: input.design === "v3",
   };
 }
+
+// ---------- вставки уровня книги на языках книги (Л3a, #1337) ----------
+
+/** Значение слова семьи на языке: ru — значение словаря, kk / ko — значение / эквивалент глоссария (#545); en / uk — нет. */
+function wordMeaning(w: FamilyWord, lang: BookLang): string | null {
+  if (lang === "ru") return w.meaning.trim() || null;
+  return wordLine(w, lang);
+}
+
+/** Карточка рецепта на языке: язык самой карточки (слова рассказчика) — она; иначе годный перевод (ko / kk). */
+function recipeIn(r: FamilyRecipePage, lang: BookLang): RecipeTr | null {
+  if ((r.lang ?? "ru") === lang) return { dish: r.dish, cook: r.cook, ingredients: r.ingredients, steps: r.steps };
+  return (r.tr as Partial<Record<string, RecipeTr>>)[lang] ?? null;
+}
+
+const lines = (langs: readonly BookLang[], textOf: (l: BookLang) => string | null | undefined): AnyLine[] =>
+  langs.flatMap((lang) => {
+    const text = textOf(lang)?.trim();
+    return text ? [{ lang, text }] : [];
+  });
+
+/** Строки на языках книги, только если есть на основном (первом) языке. */
+const mainFirst = (shown: readonly BookLang[], textOf: (l: BookLang) => string | null | undefined): AnyLine[] => {
+  const out = lines(shown, textOf);
+  return out[0]?.lang === shown[0] ? out : [];
+};
+
+export function anyInserts(input: BookInput & { any: AnyBookInput }, shown: readonly BookLang[]): AnyInserts {
+  const ins = input.inserts;
+  const words = (ins?.words ?? []).flatMap((w) => {
+    const meanings = mainFirst(shown, (l) => wordMeaning(w, l));
+    return meanings.length ? [{ word: w.word, meanings }] : [];
+  });
+  const b = input.any.behest;
+  const phrases = b ? b.phrases.map((p) => mainFirst(shown, (l) => (l === b.lang ? p.text : p.tr[l]))).filter((x) => x.length) : [];
+  const recipes = (ins?.familyRecipes ?? []).flatMap((r) => {
+    const cards = shown.flatMap((lang) => {
+      const recipe = recipeIn(r, lang);
+      return recipe && recipe.steps.length ? [{ lang, recipe }] : [];
+    });
+    return cards[0]?.lang === shown[0] ? [{ storyId: r.storyId, voiceUrl: r.voiceUrl, cards }] : [];
+  });
+  return {
+    words,
+    behest: b && phrases.length ? { phrases, voiceUrl: b.voiceUrl } : null,
+    recipes,
+    tree: anyTree(input.tree ?? null, shown),
+  };
+}
+
+// ---------- древо (Л3a, #1337): подписи рядов и родства на языке книги ----------
+// kk / ko / en / uk — Claude, на вычитку носителям (#1339). Подписи нет — карточка без неё (русскую не ставим).
+
+const ROW_TITLES: Readonly<Record<string, Partial<Record<BookLang, string>>>> = {
+  Предки: { kk: "Ата-бабалар", ko: "조상", en: "Ancestors", uk: "Предки" },
+  Прадеды: { kk: "Арғы аталар", ko: "증조부모", en: "Great-grandparents", uk: "Прадіди" },
+  "Бабушки и дедушки": { kk: "Ата-әже", ko: "조부모", en: "Grandparents", uk: "Бабусі й дідусі" },
+  Родители: { kk: "Ата-ана", ko: "부모", en: "Parents", uk: "Батьки" },
+  "Рассказчик и семья": { kk: "Әңгімеші және отбасы", ko: "이야기한 분과 가족", en: "The storyteller and family", uk: "Оповідач і родина" },
+  "Рассказчица и семья": { kk: "Әңгімеші және отбасы", ko: "이야기한 분과 가족", en: "The storyteller and family", uk: "Оповідачка і родина" },
+  Дети: { kk: "Балалар", ko: "자녀", en: "Children", uk: "Діти" },
+  Внуки: { kk: "Немерелер", ko: "손주", en: "Grandchildren", uk: "Онуки" },
+  Правнуки: { kk: "Шөберелер", ko: "증손주", en: "Great-grandchildren", uk: "Правнуки" },
+  Праправнуки: { kk: "Немене", ko: "고손주", en: "Great-great-grandchildren", uk: "Праправнуки" },
+  Родословная: { kk: "Жеті ата", ko: "족보", en: "Family line", uk: "Родовід" },
+};
+
+const KIN: Readonly<Record<string, Partial<Record<BookLang, string>>>> = {
+  мама: { kk: "ана", ko: "어머니", en: "mother", uk: "мама" },
+  папа: { kk: "әке", ko: "아버지", en: "father", uk: "тато" },
+  родитель: { kk: "ата-ана", ko: "부모", en: "parent", uk: "батько чи мати" },
+  бабушка: { kk: "әже", ko: "할머니", en: "grandmother", uk: "бабуся" },
+  дедушка: { kk: "ата", ko: "할아버지", en: "grandfather", uk: "дідусь" },
+  прабабушка: { kk: "үлкен әже", ko: "증조할머니", en: "great-grandmother", uk: "прабабуся" },
+  прадедушка: { kk: "үлкен ата", ko: "증조할아버지", en: "great-grandfather", uk: "прадідусь" },
+  прадед: { kk: "үлкен ата", ko: "증조부", en: "great-grandparent", uk: "прадід" },
+  дочь: { kk: "қызы", ko: "딸", en: "daughter", uk: "донька" },
+  сын: { kk: "ұлы", ko: "아들", en: "son", uk: "син" },
+  ребёнок: { kk: "бала", ko: "자녀", en: "child", uk: "дитина" },
+  внучка: { kk: "немере", ko: "손녀", en: "granddaughter", uk: "онука" },
+  внук: { kk: "немере", ko: "손자", en: "grandson", uk: "онук" },
+  правнучка: { kk: "шөбере", ko: "증손녀", en: "great-granddaughter", uk: "правнучка" },
+  правнук: { kk: "шөбере", ko: "증손자", en: "great-grandson", uk: "правнук" },
+  жена: { kk: "жұбайы", ko: "아내", en: "wife", uk: "дружина" },
+  муж: { kk: "жұбайы", ko: "남편", en: "husband", uk: "чоловік" },
+  супруг: { kk: "жұбайы", ko: "배우자", en: "spouse", uk: "подружжя" },
+  сестра: { kk: "бауыры", ko: "자매", en: "sister", uk: "сестра" },
+  брат: { kk: "бауыры", ko: "형제", en: "brother", uk: "брат" },
+  тётя: { en: "aunt", uk: "тітка" },
+  дядя: { en: "uncle", uk: "дядько" },
+  племянница: { ko: "조카", en: "niece", uk: "племінниця" },
+  племянник: { ko: "조카", en: "nephew", uk: "племінник" },
+  "двоюродная сестра": { ko: "사촌", en: "cousin", uk: "двоюрідна сестра" },
+  "двоюродный брат": { ko: "사촌", en: "cousin", uk: "двоюрідний брат" },
+  невестка: { kk: "келін", ko: "며느리", en: "daughter-in-law", uk: "невістка" },
+  зять: { kk: "күйеу бала", ko: "사위", en: "son-in-law", uk: "зять" },
+};
+
+const TREE_TITLE: Readonly<Record<BookLang, string>> = { ru: "Наша семья", kk: "Біздің отбасы", ko: "우리 가족", en: "Our family", uk: "Наша родина" };
+const TREE_NOTE: Readonly<Record<BookLang, string>> = {
+  ru: "Древо собрано из рассказов книги и поправлено семьёй.",
+  kk: "Шежіре кітаптағы әңгімелерден құралып, отбасы түзеткен.",
+  ko: "이 가계도는 책 속 이야기로 만들고 가족이 바로잡았습니다.",
+  en: "The tree was built from the stories in this book and checked by the family.",
+  uk: "Родовід складено з розповідей книги й виправлено родиною.",
+};
+
+/** Подпись ряда на языке: ru — как есть, иначе из таблицы; нет — null. */
+export function rowTitleIn(ru: string | null | undefined, lang: BookLang): string | null {
+  if (!ru) return null;
+  return lang === "ru" ? ru : (ROW_TITLES[ru]?.[lang] ?? null);
+}
+
+/** Подпись родства на языке («мама · вторая жена» — по частям; непереведённая часть выпадает). */
+export function kinIn(label: string | null | undefined, lang: BookLang): string | null {
+  if (!label) return null;
+  if (lang === "ru") return label;
+  const parts = label.split(" · ").map((p) => KIN[p.trim()]?.[lang] ?? null).filter((x): x is string => Boolean(x));
+  return parts.length ? parts.join(" · ") : null;
+}
+
+function anyTree(tree: BookTree | null, shown: readonly BookLang[]): AnyInserts["tree"] {
+  if (!tree) return null;
+  const main = shown[0]!;
+  const ko = shown.includes("ko");
+  const person = (p: BookTreePerson): AnyTreePerson => ({ name: p.name, nameKo: ko ? p.nameKo : null, years: p.years, label: kinIn(p.label, main), viewer: p.viewer });
+  const row = (title: string | null, units: BookTreePerson[][]): AnyTreeRow => ({ titles: lines(shown, (l) => rowTitleIn(title, l)), units: units.map((u) => u.map(person)) });
+  const core = tree.core;
+  const rows: AnyTreeRow[] = [
+    ...core.rows.map((r) => row(r.title, r.units)),
+    row(core.narrator.title, [core.narrator.unit]),
+    ...(core.children ? [row(core.children.title, core.children.list.map((c) => c.unit))] : []),
+  ];
+  return { title: lines(shown, (l) => TREE_TITLE[l]), rows, note: TREE_NOTE[main] };
+}
+
+/** Заголовки вставок на языке книги (оглавление и страницы). */
+export const ANY_INSERT_TITLE = {
+  words: WORDS_TITLE,
+  behest: BEHEST_TITLES,
+  recipes: RECIPES_TITLE,
+  recipe: RECIPE_TITLE,
+  recipeLabels: RECIPE_LABELS,
+  tree: TREE_TITLE,
+} as const;
 
 // ---------- подписи PDF на языке книги (основном) ----------
 // kk / ko / en / uk — Claude, на вычитку носителям (как названия глав).
 
-export const ANY_PDF_TEXT: Readonly<Record<BookLang, { contents: string; voice: string; colophon: string }>> = {
-  ru: { contents: "Содержание", voice: "Голос главы — наведите камеру телефона", colophon: "Эту книгу рассказали своим голосом — для своей семьи." },
-  kk: { contents: "Мазмұны", voice: "Тараудың дауысы — телефон камерасын бағыттаңыз", colophon: "Бұл кітапты өз дауысымен — өз отбасы үшін айтып берді." },
-  ko: { contents: "차례", voice: "이 장의 목소리 — 휴대폰 카메라를 대 보세요", colophon: "가족을 위해, 자신의 목소리로 들려준 이야기입니다." },
-  en: { contents: "Contents", voice: "Hear this chapter — point your phone camera here", colophon: "This book was told in a living voice — for the family." },
-  uk: { contents: "Зміст", voice: "Голос розділу — наведіть камеру телефона", colophon: "Цю книгу розповіли власним голосом — для своєї родини." },
+export const ANY_PDF_TEXT: Readonly<Record<BookLang, { contents: string; voice: string; colophon: string; listen: string; wordsLead: string }>> = {
+  ru: { contents: "Содержание", voice: "Голос главы — наведите камеру телефона", colophon: "Эту книгу рассказали своим голосом — для своей семьи.", listen: "Послушайте голосом рассказчика", wordsLead: "Эти слова стоят в книге так, как их говорят у нас дома. Здесь — что они значат." },
+  kk: { contents: "Мазмұны", voice: "Тараудың дауысы — телефон камерасын бағыттаңыз", colophon: "Бұл кітапты өз дауысымен — өз отбасы үшін айтып берді.", listen: "Әңгімешінің дауысымен тыңдаңыз", wordsLead: "Бұл сөздер кітапта үйде қалай айтылса, солай тұр. Мұнда — олардың мағынасы." },
+  ko: { contents: "차례", voice: "이 장의 목소리 — 휴대폰 카메라를 대 보세요", colophon: "가족을 위해, 자신의 목소리로 들려준 이야기입니다.", listen: "이야기한 분의 목소리로 들어 보세요", wordsLead: "이 말들은 집에서 하던 그대로 책에 실었습니다. 여기에 그 뜻을 적습니다." },
+  en: { contents: "Contents", voice: "Hear this chapter — point your phone camera here", colophon: "This book was told in a living voice — for the family.", listen: "Hear it in the storyteller's voice", wordsLead: "These words appear in the book the way we say them at home. Here is what they mean." },
+  uk: { contents: "Зміст", voice: "Голос розділу — наведіть камеру телефона", colophon: "Цю книгу розповіли власним голосом — для своєї родини.", listen: "Послухайте голосом оповідача", wordsLead: "Ці слова стоять у книзі так, як їх кажуть у нас удома. Тут — що вони означають." },
 };

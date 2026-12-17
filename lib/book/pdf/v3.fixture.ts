@@ -99,7 +99,8 @@ const INSERTS: BookInserts = {
   behest: { phrases: ["Держитесь вместе. Звоните друг другу не по делу, а просто так.", "Внуки мои, богатство не в доме и не в машине."], voiceUrl: chapterUrl("legacy") },
 };
 
-function tree(gens: 5 | 7, langs: readonly string[]): BookTree {
+/** Л3a: древо синтетической семьи — и для PDF книги на любом языке (lib/book/pdf/any.test.ts) */
+export function tree(gens: 5 | 7, langs: readonly string[]): BookTree {
   const src = generationsFamily(gens);
   let n = 0;
   const plan = planTree(src, () => `p${++n}`);
