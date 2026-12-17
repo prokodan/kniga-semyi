@@ -111,7 +111,11 @@ export interface BookInserts {
 }
 
 /** Д8b: страница раздела «Рецепты нашей семьи» — карточка с переводами и ссылка QR на голос рецепта. */
-export type FamilyRecipePage = RecipeCard & { voiceUrl: string };
+export type FamilyRecipePage = RecipeCard & {
+  voiceUrl: string;
+  /** Л3a (#1337, флаг book_any_lang): язык карточки (слова рассказчика), если это не русский — для книги на любом языке */
+  lang?: BookLang;
+};
 
 /** Ключи вставок в карте страниц оглавления. */
 export const INSERT_KEY = { words: "insert:words", behest: "insert:behest", recipes: "insert:recipes" } as const;

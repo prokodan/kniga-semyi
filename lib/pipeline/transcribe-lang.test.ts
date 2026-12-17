@@ -131,8 +131,11 @@ describe("расшифровка по языку рассказа (#300, фла�
 
 describe("Л2d (#1309): рассказ по-английски и по-украински", () => {
   it("spokenInput: en / uk — spokenLangs и подсказки как есть; ru, ru + корё мар — по-прежнему null", () => {
-    expect(spokenInput(["en"], ["Volodya"])).toEqual({ languageHint: "mixed", spokenLangs: ["en"], hints: ["Volodya"], reconcile: ["Volodya"] });
-    expect(spokenInput(["uk"], undefined)).toEqual({ languageHint: "mixed", spokenLangs: ["uk"], hints: [], reconcile: [] });
+    // Л3b (#1328): рассказ целиком на en / uk — подсказка сам язык; с русским (или en + uk) — mixed, как было
+    expect(spokenInput(["en"], ["Volodya"])).toEqual({ languageHint: "en", spokenLangs: ["en"], hints: ["Volodya"], reconcile: ["Volodya"] });
+    expect(spokenInput(["uk"], undefined)).toEqual({ languageHint: "uk", spokenLangs: ["uk"], hints: [], reconcile: [] });
+    expect(spokenInput(["ru", "uk"], undefined)?.languageHint).toBe("mixed");
+    expect(spokenInput(["en", "uk"], undefined)?.languageHint).toBe("mixed");
     expect(spokenInput(["ru"], ["Уштобе"])).toBeNull();
     expect(spokenInput(["ru", "koryo"], ["Уштобе"])).toBeNull();
   });
@@ -143,6 +146,10 @@ describe("Л2d (#1309): рассказ по-английски и по-укра�
     expect(promptVariant("transcribe", { ...base, spokenLangs: ["en"] })).toBe("en");
     expect(promptVariant("transcribe", { ...base, spokenLangs: ["ru", "kk"] })).toBe("kk");
     expect(promptVariant("transcribe", { ...base })).toBe("mixed");
+    // Л3b (#1328): подсказка en / uk — тот же промпт языка, и без spokenLangs («Нас понимают?»)
+    expect(promptVariant("transcribe", { ...base, languageHint: "en", spokenLangs: ["en"] })).toBe("en");
+    expect(promptVariant("transcribe", { ...base, languageHint: "uk" })).toBe("uk");
+    expect(promptVariant("transcribe", { ...base, languageHint: "ru" })).toBeUndefined();
   });
 });
 
@@ -154,5 +161,8 @@ describe("Л2d: инструкция Gemini для en / uk", () => {
     expect(text(transcribeModelBody({ ...base, languageHint: "mixed", spokenLangs: ["en"] }))).toMatch(/English speech in English/);
     expect(text(transcribeModelBody({ ...base, languageHint: "kk", spokenLangs: ["kk"] }))).toMatch(/казахская речь/);
     expect(text(transcribeModelBody({ ...base, languageHint: "ru" }))).toMatch(/корё мар/);
+    // Л3b (#1328): подсказка en / uk — та же инструкция языка
+    expect(text(transcribeModelBody({ ...base, languageHint: "uk", spokenLangs: ["uk"] }))).toMatch(/украинская речь — по-украински/);
+    expect(text(transcribeModelBody({ ...base, languageHint: "en" }))).toMatch(/English speech in English/);
   });
 });

@@ -4,7 +4,11 @@
 // По умолчанию dry run (только отчёт). PROMOTE_APPLY=1 — записать: файлы → дубли → библиотека → голос (голос последним:
 // прод не переключится на голос, для которого библиотека ещё не лежит). Повторный запуск безопасен (всё — upsert).
 // Ничего не удаляет ни в staging, ни в проде. В лог — числа и имена фраз (ref), без ключей и без текстов.
-//   STG_SB_URL STG_SB_KEY PROD_SB_URL PROD_SB_KEY [PROMOTE_APPLY=1] [PROMOTE_PARTIAL=1] npx tsx scripts/voice-promote.ts
+// Л3b (#1341): переносим ПО ВЫБОРУ — PROMOTE_LANGS (языки фраз: ru, kk, ko, en, uk) и / или PROMOTE_IDS (ключи или имена фраз);
+// по умолчанию ничего; вся библиотека — только явным `all`. По выбору голос прода не меняется (должен совпадать со staging);
+// сменить голос — только переносом всего (all).
+//   STG_SB_URL STG_SB_KEY PROD_SB_URL PROD_SB_KEY PROMOTE_LANGS=kk | PROMOTE_IDS=<id,id> | PROMOTE_LANGS=all
+//   [PROMOTE_APPLY=1] [PROMOTE_PARTIAL=1] npx tsx scripts/voice-promote.ts
 import { createHash } from "node:crypto";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -13,6 +17,7 @@ import { getBytes } from "../lib/db/storage/types";
 import { SupabaseObjectStore } from "../lib/db/storage/supabase";
 import { AUDIO_VERSION } from "../lib/voice/audio";
 import { libraryTexts } from "../lib/voice/library-texts";
+import { parseSelection, PromoteSelectError, selectionLine, selectTexts, type PromoteSelection } from "../lib/voice/promote-select";
 import { planPromote, playingHash, prodClip, prodRow, reportMd, type FileCheck, type PromotePlan } from "./voice-promote.plan";
 
 const BUCKET = "voice-public"; // lib/db → BUCKETS.voicePublic (там server-only)
@@ -43,6 +48,22 @@ async function main() {
   if (process.env.STG_SB_URL === process.env.PROD_SB_URL) throw new Error("staging и прод — один и тот же адрес базы");
   const apply = process.env.PROMOTE_APPLY === "1";
   const partial = process.env.PROMOTE_PARTIAL === "1";
+  // Л3b: что переносим — до любых запросов к базам (пустой выбор — ошибка, а не «всё»)
+  let selection: PromoteSelection;
+  try {
+    selection = parseSelection(process.env.PROMOTE_LANGS, process.env.PROMOTE_IDS);
+  } catch (e) {
+    if (e instanceof PromoteSelectError) {
+      const md = `## voice-promote — 🔴 ${e.message}\n\nВыбор: поле langs (например \`kk\` или \`ko,en\`) и / или ids (ключи или имена фраз через запятую); всю библиотеку — \`all\`.\n`;
+      writeFileSync("voice-promote.md", md);
+      if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+      console.error(`::error::${e.message}`);
+      process.exit(1);
+    }
+    throw e;
+  }
+  const picked = selectTexts(libraryTexts(), selection);
+  const selective = !selection.all;
 
   // 1. что выбрано в staging
   // А3-9: запросы к базам — lib/db/scripts/voice-promote.ts (две базы по секретам workflow, supabase-js)
@@ -50,16 +71,21 @@ async function main() {
   const prodDb = new VoicePromoteDb(prod);
   const stagingVoice = await stgDb.setting("voice");
   const prodVoice = await prodDb.setting("voice");
-  const texts = libraryTexts().map((t) => ({ key: t.key, kind: t.kind, ref: t.ref }));
-  const first = planPromote({ stagingVoice, prodVoice, texts, rows: [], clips: new Map(), audioVersion: AUDIO_VERSION });
-  const rows = await stgDb.library(first.specKey, " (staging)");
+  const texts = picked.texts.map((t) => ({ key: t.key, kind: t.kind, ref: t.ref }));
+  const first = planPromote({ stagingVoice, prodVoice, texts, rows: [], clips: new Map(), audioVersion: AUDIO_VERSION, selective });
+  const keys = new Set(texts.map((t) => t.key));
+  const rows = (await stgDb.library(first.specKey, " (staging)")).filter((r) => !selective || keys.has(r.text_key));
   const clips = await stgDb.clipsOf(rows.flatMap((r) => r.takes));
-  const plan: PromotePlan = planPromote({ stagingVoice, prodVoice, texts, rows, clips, audioVersion: AUDIO_VERSION });
-  console.log(`staging: голос ${plan.choice.voice} · ${plan.choice.model}; фраз к переносу ${plan.rows.length} из ${texts.length}; дублей ${plan.files.length}`);
+  const plan: PromotePlan = planPromote({ stagingVoice, prodVoice, texts, rows, clips, audioVersion: AUDIO_VERSION, selective });
+  const selLine = selectionLine(selection);
+  console.log(`выбор: ${selLine}; staging: голос ${plan.choice.voice} · ${plan.choice.model}; фраз к переносу ${plan.rows.length} из ${texts.length}; дублей ${plan.files.length}`);
 
   let error: string | null = null;
-  if (plan.noChoice) error = "в staging голос не выбран";
-  else if (!plan.rows.length) error = "в staging нет готовой библиотеки для выбранного голоса";
+  if (picked.unknown.length) error = `нет в библиотеке id: ${picked.unknown.length} (${picked.unknown.slice(0, 5).join(", ")}) — проверьте выбор`;
+  else if (!texts.length) error = "под выбор не попала ни одна фраза библиотеки";
+  else if (plan.noChoice) error = "в staging голос не выбран";
+  else if (selective && !plan.sameVoice) error = "голос прода не совпадает со staging — перенос по выбору голос не меняет; сначала перенос всего (all) по команде Данила";
+  else if (!plan.rows.length) error = "в staging нет готовой озвучки выбранных фраз для выбранного голоса";
   else if (apply && plan.missing.length && !partial) error = `в staging не готово ${plan.missing.length} фраз — догенерируйте (voice-library) или запустите с partial`;
 
   // 2. файлы: staging → память → сверка с продом (и запись при apply)
@@ -94,7 +120,7 @@ async function main() {
     const now = new Date().toISOString();
     await prodDb.upsertClips(plan.clips.map((c) => prodClip(c, now)), " (прод)");
     await prodDb.upsertLibrary(plan.rows.map((r) => prodRow(r, now)), " (прод)");
-    await prodDb.setVoice(plan.choice, now, " (прод)");
+    if (!plan.selective) await prodDb.setVoice(plan.choice, now, " (прод)"); // Л3b: по выбору голос прода не трогаем
 
     // 4. проверка: прод читает то же, что играет staging, — строка → играющий дубль → файл байт в байт
     const prodRows = new Map((await prodDb.library(plan.specKey, " (прод, проверка)")).map((r) => [r.text_key, r]));
@@ -112,7 +138,7 @@ async function main() {
     if (ok !== plan.rows.length) error = `после записи совпало ${ok} из ${plan.rows.length} — проверьте лог и запустите ещё раз`;
   }
 
-  const md = reportMd(plan, { apply: apply && !error, files: plan.noChoice ? null : check, verified, error });
+  const md = reportMd(plan, { apply: apply && !error, files: plan.noChoice ? null : check, verified, error, selection: selLine });
   console.log(`\n${md}`);
   writeFileSync("voice-promote.md", md);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${md}\n`);

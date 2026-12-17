@@ -106,13 +106,15 @@ const plausibleYear = (y: unknown): y is number => typeof y === "number" && Numb
  * видно, о каком времени история. Только темы, у которых время одно для всех семей; «переезд» (hardship-03) у каждой
  * семьи свой — без года он идёт по костяку. eval #498: «Война и после» без года вставала после 1961-го и 1994-го.
  */
-const HISTORY_YEAR: Record<string, number> = { asharshylyk: 1931, war: 1941, zheltoksan: 1986, nineties: 1991 };
+const HISTORY_YEAR: Record<string, number> = { asharshylyk: 1931, holodomor: 1932, war: 1941, zheltoksan: 1986, nineties: 1991 };
 const historyYear = (questionId: string | null | undefined): number | null => {
   const topic = questionId ? spineItemsForQuestion(questionId).find((i) => i.history)?.history : undefined;
   if (topic && HISTORY_YEAR[topic]) return HISTORY_YEAR[topic]!;
   // пункт с двумя темами (H5: голод 1930-х и Желтоқсан) — по вопросу банка
   if (questionId === "hardship-kz-01") return HISTORY_YEAR.asharshylyk!;
   if (questionId === "hardship-kz-02") return HISTORY_YEAR.zheltoksan!;
+  // Л3a (#1326): Голодомор слоя ua (тот же пункт H5 и то же окно голода 1930-х) — 1932, к 1930-м, а не по костяку
+  if (questionId === "hardship-ua-01") return HISTORY_YEAR.holodomor!;
   return null;
 };
 

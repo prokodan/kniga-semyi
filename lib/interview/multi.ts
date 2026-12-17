@@ -517,6 +517,21 @@ const saysNo = (text: string): boolean => detectSignal(text) === "refuses";
  * («Не хочу об этом.», «Тяжело вспоминать.») относится к сказанному перед ней — в зону входит и предыдущее предложение.
  * Нет ни отказа, ни горя — пусто.
  */
+/**
+ * Короткая фраза отказа — относится к сказанному перед ней. По-русски, по-казахски, по-украински, по-корейски — до 6 слов.
+ * Л3b (#1318): английский отказ длиннее из-за служебных слов («I don't want to talk about it.» — 7, «I'd rather not talk
+ * about that.» — 7), поэтому фразе латиницей — до 8 слов.
+ */
+export const REFUSAL_SHORT_WORDS = 6;
+export const REFUSAL_SHORT_WORDS_LATIN = 8;
+export function shortRefusal(sentence: string): boolean {
+  const n = wordCount(sentence);
+  if (n <= REFUSAL_SHORT_WORDS) return true;
+  const latin = (sentence.match(/\p{Script=Latin}/gu) ?? []).length;
+  const letters = (sentence.match(/\p{L}/gu) ?? []).length;
+  return letters > 0 && latin / letters > 0.8 && n <= REFUSAL_SHORT_WORDS_LATIN;
+}
+
 export function refusalZones(answer: string, test: (text: string) => boolean = turnsAway): string[] {
   const text = answer.replace(/\.{2,}/g, "…").replace(/\s+/g, " ").trim();
   if (!text || !test(text)) return [];
@@ -526,7 +541,7 @@ export function refusalZones(answer: string, test: (text: string) => boolean = t
     if (!test(sentence)) return;
     zones.push(flat(sentence));
     // «Давайте дальше.» — не отказ от темы, а просьба идти дальше: предыдущее предложение не трогаем
-    if (wordCount(sentence) <= 6 && i > 0 && ((test !== saysNo && griefPause(sentence)) || /не\s+(хочу|буду|стану|надо)|не\s+спрашивайте/i.test(sentence) || kkTopicRefusal(sentence))) zones.push(flat(sentences[i - 1]!));
+    if (shortRefusal(sentence) && i > 0 && ((test !== saysNo && griefPause(sentence)) || /не\s+(хочу|буду|стану|надо)|не\s+спрашивайте/i.test(sentence) || kkTopicRefusal(sentence))) zones.push(flat(sentences[i - 1]!));
   });
   return zones.filter(Boolean);
 }

@@ -222,13 +222,15 @@ describe("Л2b-2: без языка — как раньше; русские пр
     expect(checkChapter(src, compose(src, out))).toEqual(checkChapter(src, compose(src, out, "ru"), "ru"));
   });
 
-  it("подписи пунктов костяка (они только по-русски) в главе на другом языке не ставятся", () => {
+  it("Л3a (#1334): подписи пунктов костяка в главе на другом языке — на её языке («Mother», «Father»)", () => {
     const long = (prefix: string, word: string) => Array.from({ length: 90 }, (_, i) => `${prefix} ${word}${i} was told at number ${i} again.`).join(" ");
     const stories = [story("a1", long("Mum", "story"), { questionId: "roots-02" }), story("a2", long("Dad", "tale"), { questionId: "roots-03" })];
     const src = source(stories);
     const out = answer(stories.map((s) => s.text));
     expect(compose(src, out, "ru").captions.length).toBeGreaterThan(0);
-    expect(compose(src, out, "en").captions).toEqual([]);
+    const en = compose(src, out, "en").captions.map((c) => c.text);
+    expect(en.length).toBeGreaterThan(0);
+    expect(en.every((t) => /^[A-Za-z' ]+$/.test(t))).toBe(true); // ни одной русской подписи
   });
 
   it("русская правка «абзац без подлежащего» английский текст не склеивает", () => {

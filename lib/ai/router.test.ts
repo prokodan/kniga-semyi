@@ -276,3 +276,57 @@ describe("ai router: остывание по виду ошибки (#166)", () =
   });
 });
 
+
+describe("Л3b (#1332): маршрут по языку — assemble:ko", () => {
+  const assembleInput = (lang?: "ko" | "en") => ({
+    storytellerName: "Вымышленная рассказчица",
+    gender: "f" as const,
+    block: "childhood" as const,
+    chapterTitle: "Детство",
+    stories: [{ id: "s1", question: "Где вы родились?", title: "Начало", text: "Я родилась в Уштобе." }],
+    ...(lang ? { lang } : {}),
+  });
+  // провайдер всегда падает — смотрим порядок попыток, ответ модели не нужен
+  const failing = (name: "gemini" | "openai") =>
+    ({ ...fakeProvider(name, () => null), call: vi.fn(async () => Promise.reject(new ProviderError("x", "error", name))) }) as AiProvider;
+  const LITE = { provider: "gemini" as const, model: "lite-x" };
+  const FLASH = { provider: "gemini" as const, model: "flash-x" };
+  const GPT = { provider: "openai" as const, model: "gpt-x" };
+
+  function langSetup() {
+    const s = setup({ gemini: failing("gemini"), openai: failing("openai") });
+    s.store.routes.assemble = { ...DEFAULT_ROUTES.assemble, providers: [LITE, FLASH, GPT] };
+    s.store.langRoutes["assemble:ko"] = { ...DEFAULT_ROUTES.assemble, providers: [FLASH, LITE] };
+    return s;
+  }
+  it("ko — строка языка первой (Flash), потом недостающие модели общего маршрута", async () => {
+    const { router, gemini, openai } = langSetup();
+    const err = await router.runWithMeta("assemble", assembleInput("ko"), { noCache: true }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AiUnavailableError);
+    expect((gemini.call as ReturnType<typeof vi.fn>).mock.calls.map((c) => (c[0] as { model: string }).model)).toEqual(["flash-x", "lite-x"]);
+    expect((openai.call as ReturnType<typeof vi.fn>).mock.calls.map((c) => (c[0] as { model: string }).model)).toEqual(["gpt-x"]);
+  });
+
+  it("en (строки нет) и без lang — общий маршрут, Flash-Lite первым", async () => {
+    const { router, gemini } = langSetup();
+    await router.runWithMeta("assemble", assembleInput("en"), { noCache: true }).catch(() => null);
+    await router.runWithMeta("assemble", assembleInput(), { noCache: true }).catch(() => null);
+    const models = (gemini.call as ReturnType<typeof vi.fn>).mock.calls.map((c) => (c[0] as { model: string }).model);
+    expect(models).toEqual(["lite-x", "flash-x", "lite-x", "flash-x"]);
+  });
+
+  it("выключенная или пустая строка языка — общий маршрут", async () => {
+    const { router, store, gemini } = langSetup();
+    store.langRoutes["assemble:ko"] = { ...store.langRoutes["assemble:ko"]!, enabled: false };
+    await router.runWithMeta("assemble", assembleInput("ko"), { noCache: true }).catch(() => null);
+    expect((gemini.call as ReturnType<typeof vi.fn>).mock.calls[0]![0]).toMatchObject({ model: "lite-x" });
+  });
+
+  it("mergeLangEntries: модели общего маршрута после модели языка, без повторов; inputLang — только код языка", async () => {
+    const { mergeLangEntries, inputLang } = await import("./router");
+    expect(mergeLangEntries([FLASH], [LITE, FLASH, GPT]).map((e) => e.model)).toEqual(["flash-x", "lite-x", "gpt-x"]);
+    expect(inputLang({ lang: "ko" })).toBe("ko");
+    expect(inputLang({ lang: 1 })).toBeNull();
+    expect(inputLang(null)).toBeNull();
+  });
+});

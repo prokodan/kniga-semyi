@@ -81,12 +81,12 @@ describe("лестница языка (native-stage)", () => {
   const ADMIN = { kind: "superadmin" as const, staffId: "staff-1", via: "staff" as const, grants: [] };
   const OPERATOR = { kind: "operator" as const, staffId: "staff-2", via: "staff" as const };
 
-  it("умолчание и потолок — из реестра: kk on, en / uk / ko off (потолок pilot — Л2b-2: промпты и проверки сборки есть); ru — всегда on", () => {
+  it("умолчание и потолок — из реестра: kk on, en / uk / ko off (потолок on — Л3b: включает Данил по воротам); ru — всегда on", () => {
     expect(stageOf("kk", {})).toBe("on");
     expect(stageOf("en", {})).toBe("off");
     expect(stageOf("ru", {})).toBe("on");
-    // сохранено выше потолка (например, потолок понизили в коде) — читаем не выше потолка
-    expect(stageOf("en", { en: { book_native: "on", updated_by: "x", updated_at: "" } })).toBe("pilot");
+    // Л3b: потолок en / uk / ko — on (кнопкой в /admin/languages)
+    for (const lang of ["en", "uk", "ko"]) expect(stageOf(lang, { [lang]: { book_native: "on", updated_by: "x", updated_at: "" } })).toBe("on");
     for (const lang of ["en", "uk", "ko"]) expect(stageOf(lang, { [lang]: { book_native: "pilot", updated_by: "x", updated_at: "" } })).toBe("pilot");
     expect(clampStage("on", "review")).toBe("review");
     expect(parseStages("мусор")).toEqual({});
@@ -107,7 +107,9 @@ describe("лестница языка (native-stage)", () => {
     resetLangStageMemo();
     const store = new MemoryPlatformStore();
     await expect(setLangStage(OPERATOR, "uk", "eval", store)).rejects.toBeInstanceOf(LangStageError);
-    await expect(setLangStage(ADMIN, "uk", "on", store)).rejects.toMatchObject({ code: "above_ceiling" });
+    // Л3b: потолок uk — on (решение Данила 17.12): «для всех» разрешено; выше потолка у 5 языков теперь некуда
+    expect(await setLangStage(ADMIN, "uk", "on", new MemoryPlatformStore())).toMatchObject({ to: "on" });
+    resetLangStageMemo();
     await expect(setLangStage(ADMIN, "ru", "off", store)).rejects.toMatchObject({ code: "bad_lang" });
     expect(await setLangStage(ADMIN, "uk", "review", store, new Date("2026-12-16T10:00:00Z"))).toEqual({ from: "off", to: "review" });
     expect(await getLangStage("uk", store)).toBe("review");

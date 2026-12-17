@@ -6,7 +6,8 @@ import "server-only";
 //                          PR закрывается, карточка возвращается с причиной);
 //   «Отклонить»          — rejected (скрыта); «Спросить второго» — second; «Позже» — ничего не пишет (только этот экран);
 //   «Принять все безопасные» — текст и голос с ≥ 2 согласными носителями и зелёным eval языка;
-//   «Принять озвучку»    — отдельная кнопка: workflow voice-promote (staging → прод, apply). Голос в прод — только по ней.
+//   «Принять озвучку»    — кнопка на карточке: workflow voice-promote (staging → прод, apply) для ОДНОЙ фразы карточки;
+//                          язык целиком — «Перенести озвучку языка в прод» на слое «Голос · <язык>» (Л3b, #1341).
 import { loadProposals, mergePr, mergeToken, prInfo, releaseFindings, closePr, updateProposal } from "@/app/admin/quality/changes/_lib/store";
 import { canDispatch, digestRepo, dispatchPropose } from "@/app/admin/quality/findings/_lib/store";
 import { createGithub } from "@/lib/bot/github";
@@ -194,11 +195,65 @@ export async function settlePrompts(): Promise<SettleLine[]> {
   return out;
 }
 
-/** «Принять озвучку»: workflow voice-promote (staging → прод) с apply. Только эта кнопка переносит голос в прод. */
-export async function promoteVoice(): Promise<void> {
-  const token = process.env.GITHUB_TOKEN;
-  if (!token) throw new DecisionError("Нет GITHUB_TOKEN — запустите Actions → voice-promote вручную (apply).");
-  const gh = createGithub({ repo: process.env.GITHUB_REPO ?? "prokodan/kniga-semyi", token });
-  await gh.dispatch("voice-promote.yml", { target: "prod", apply: "true", partial: "false", comment: "1306" });
+// ---------------- голос в прод (Л3b, #1341): по выбору, не всю библиотеку ----------------
+
+const PROMOTE_LOG_KEY = "voice_promote_log";
+
+export interface PromoteLogEntry {
+  at: string;
+  /** Кто — вид и 8 знаков id сотрудника (actorTag), без имён */
+  by: string;
+  /** Что: «языки kk» / «id фраз: 1 (3f2a…)», без текстов */
+  what: string;
+  /** Язык для страницы слоя (у одной фразы — её язык) */
+  lang: string | null;
+  phrases: number;
 }
 
+/** Фраза карточки в библиотеке: ключ и язык. null — фразы нет в студийной библиотеке (её озвучивает живой синтез). */
+export async function libraryPhraseOf(text: string): Promise<{ key: string; lang: string; ref: string } | null> {
+  if (!text.trim()) return null;
+  const { libraryTexts } = await import("@/lib/voice/library-texts");
+  const { normalizeText, textKey } = await import("@/lib/voice/text");
+  const { libraryLang } = await import("@/lib/voice/promote-select");
+  const key = textKey(normalizeText(text));
+  const t = libraryTexts().find((x) => x.key === key);
+  return t ? { key: t.key, lang: libraryLang(t), ref: t.ref } : null;
+}
+
+/** Сколько фраз языка в студийной библиотеке (столько уедет «Перенести озвучку языка в прод», если все готовы на staging). */
+export async function libraryCount(lang: string): Promise<number> {
+  const { libraryTexts } = await import("@/lib/voice/library-texts");
+  const { libraryLang } = await import("@/lib/voice/promote-select");
+  return libraryTexts().filter((t) => libraryLang(t) === lang).length;
+}
+
+export async function promoteLog(lang?: string): Promise<PromoteLogEntry[]> {
+  const log = (await kvGet<PromoteLogEntry[]>(PROMOTE_LOG_KEY).catch(() => null)) ?? [];
+  return log.filter((e) => !lang || e.lang === lang).slice(0, 20);
+}
+
+/**
+ * «Принять озвучку» (одна фраза, карточка «Решений») и «Перенести озвучку языка в прод» (слой «Голос · <язык>»):
+ * workflow voice-promote (staging → прод, apply) ТОЛЬКО с выбором — всю библиотеку отсюда не перенести (это — Actions,
+ * langs: all). Запись в журнал l2e.voice_promote_log. Проверка «суперадмин» — в действии (danil()).
+ */
+export async function promoteVoice(sel: { langs?: string[]; ids?: string[] }, log: { by: string; phrases: number; lang: string | null }): Promise<void> {
+  const { parseSelection, selectionInputs, selectionLine } = await import("@/lib/voice/promote-select");
+  const selection = parseSelection((sel.langs ?? []).join(","), (sel.ids ?? []).join(","));
+  if (selection.all) throw new DecisionError("Всю библиотеку из админки не переносим — только язык или фразу.");
+  const token = process.env.GITHUB_TOKEN;
+  if (!token) throw new DecisionError(`Нет GITHUB_TOKEN — Actions → voice-promote вручную: apply, ${selectionLine(selection)}.`);
+  const gh = createGithub({ repo: process.env.GITHUB_REPO ?? "prokodan/kniga-semyi", token });
+  await gh.dispatch("voice-promote.yml", { target: "prod", apply: "true", partial: "false", comment: "1341", ...selectionInputs(selection) });
+  const entry: PromoteLogEntry = {
+    at: new Date().toISOString(),
+    by: log.by,
+    what: selectionLine(selection),
+    lang: log.lang,
+    phrases: log.phrases,
+  };
+  const prev = (await kvGet<PromoteLogEntry[]>(PROMOTE_LOG_KEY)) ?? [];
+  await kvSet(PROMOTE_LOG_KEY, [entry, ...prev].slice(0, 200));
+  console.log(`[languages] voice-promote: ${entry.what} (${log.by})`);
+}

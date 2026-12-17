@@ -31,6 +31,9 @@ export function promptVariant(step: AiStep, input: unknown): string | undefined 
   // Л2d (флаги spoken_en / spoken_uk): рассказ по-украински / по-английски — prompts/transcribe.uk.md / transcribe.en.md
   if (step === "transcribe" && Array.isArray(o.spokenLangs) && o.spokenLangs.includes("uk")) return "uk";
   if (step === "transcribe" && Array.isArray(o.spokenLangs) && o.spokenLangs.includes("en")) return "en";
+  // Л3b (#1328): подсказка en / uk без spokenLangs (например, «Нас понимают?» носителя) — те же промпты языка
+  const hint = (o as { languageHint?: unknown }).languageHint;
+  if (step === "transcribe" && !Array.isArray(o.spokenLangs) && (hint === "en" || hint === "uk")) return hint;
   // #418 (флаг spoken_mixed): пакеты kz / ua без kk в языке рассказа — languageHint mixed → prompts/transcribe.mixed.md.
   // RU+KR никогда не шлёт mixed без spokenLangs — у него transcribe.md, версия и кэш прежние (тест).
   if (step === "transcribe" && (o as { languageHint?: unknown }).languageHint === "mixed" && !Array.isArray(o.spokenLangs)) return "mixed";

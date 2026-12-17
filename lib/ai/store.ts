@@ -50,6 +50,11 @@ export interface CacheMeta {
 
 export interface AiStore {
   getRoute(step: AiStep): Promise<Route>;
+  /**
+   * Л3b (#1332): маршрут шага для языка — строка ai_routes с ключом `<шаг>:<язык>` (например `assemble:ko`). null — строки нет
+   * (или хранилище не умеет) → роутер берёт общий маршрут шага. Своего умолчания в коде нет: язык без строки = общий маршрут.
+   */
+  getLangRoute?(step: AiStep, lang: string): Promise<Route | null>;
   getProviderSettings(provider: AiProviderName): Promise<ProviderSettings>;
   /** Вызовы модели (ok + error), которые расходуют квоту, начиная с since */
   countCalls(provider: string, model: string, since: Date): Promise<number>;
@@ -63,6 +68,9 @@ export interface AiStore {
   cacheSet(hash: string, step: AiStep, provider: string, model: string, output: unknown, meta?: CacheMeta): Promise<void>;
 }
 
+/** Л3b (#1332): ключ строки ai_routes маршрута по языку — `assemble:ko`. */
+export const langRouteKey = (step: AiStep, lang: string) => `${step}:${lang}`;
+
 // ---------------- Memory ----------------
 
 export class MemoryStore implements AiStore {
@@ -71,6 +79,8 @@ export class MemoryStore implements AiStore {
   /** А1в: семья и срок записей кэша (по тому же ключу, что cache) — для тестов. */
   cacheMeta = new Map<string, { familyId: string | null; expiresAt: Date | null }>();
   routes: Partial<Record<AiStep, Route>> = {};
+  /** Л3b: маршруты по языку, ключ `<шаг>:<язык>` */
+  langRoutes: Record<string, Route> = {};
   providers: Partial<Record<AiProviderName, ProviderSettings>> = {};
   now: () => Date = () => new Date();
   /** #218: как у SupabaseStore — undefined / 'prod' = прод (строки staging не считаются), 'staging' = своя база */
@@ -78,6 +88,9 @@ export class MemoryStore implements AiStore {
 
   async getRoute(step: AiStep) {
     return this.routes[step] ?? DEFAULT_ROUTES[step];
+  }
+  async getLangRoute(step: AiStep, lang: string) {
+    return this.langRoutes[langRouteKey(step, lang)] ?? null;
   }
   async getProviderSettings(provider: AiProviderName) {
     return this.providers[provider] ?? DEFAULT_PROVIDERS[provider];

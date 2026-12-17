@@ -10,18 +10,30 @@ import { QUESTIONS } from "@/content/questions/bank";
 import { bankFor } from "@/content/questions/spine";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type LifeBlock, type Question, type SpokenLang } from "@/lib/types";
 
+/**
+ * Название раздела карты жизни. Л3b (#1327): кроме ru / ko — kk, en, uk (content/questions/blocks.ts), чтобы экран записи
+ * показывал раздел на языке интерфейса. Необязательны: старые сессии и свои блоки тестов их не знают (тогда — ru).
+ */
+export interface BlockTitle {
+  ru: string;
+  ko: string;
+  kk?: string;
+  en?: string;
+  uk?: string;
+}
+
 export interface QuestionBank {
   /** Все вопросы в порядке показа: по блокам карты жизни, внутри блока — как в банке. */
   all(): readonly Question[];
   get(id: string): Question | undefined;
   inBlock(block: LifeBlock): readonly Question[];
   first(): Question;
-  blockTitle(block: LifeBlock): { ru: string; ko: string };
+  blockTitle(block: LifeBlock): BlockTitle;
 }
 
 export function createQuestionBank(
   questions: readonly Question[] = QUESTIONS,
-  blocks: readonly { id: LifeBlock; ru: string; ko: string }[] = BLOCKS,
+  blocks: readonly ({ id: LifeBlock } & BlockTitle)[] = BLOCKS,
 ): QuestionBank {
   if (questions.length === 0) throw new Error("Банк вопросов пуст");
   const order = new Map(LIFE_BLOCKS.map((b, i) => [b, i]));
@@ -36,7 +48,9 @@ export function createQuestionBank(
     .sort((a, b) => (order.get(a.q.block) ?? 99) - (order.get(b.q.block) ?? 99) || a.idx - b.idx)
     .map((x) => x.q);
   const byId = new Map(sorted.map((q) => [q.id, q]));
-  const titles = new Map(blocks.map((b) => [b.id, { ru: b.ru, ko: b.ko }]));
+  const titles = new Map<LifeBlock, BlockTitle>(
+    blocks.map((b) => [b.id, { ru: b.ru, ko: b.ko, ...(b.kk ? { kk: b.kk } : {}), ...(b.en ? { en: b.en } : {}), ...(b.uk ? { uk: b.uk } : {}) }]),
+  );
 
   return {
     all: () => sorted,

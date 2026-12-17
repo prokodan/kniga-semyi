@@ -1,6 +1,6 @@
 "use server";
 // Л2e (#1306, флаг review_v2): действия экрана «Языки». Смотреть и создавать задания носителям — право lab («Лаборатория»);
-// решения по языку (ступени, «Решения», «Принять озвучку», «Принять сессию») — только суперадмин (Данил):
+// решения по языку (ступени, «Решения», «Принять озвучку», «Перенести озвучку языка», «Принять сессию») — только суперадмин (Данил):
 // requireActor("staff", platform_manage). Токен новой ссылки — только в ответе действия (показываем один раз), не в адресе.
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -14,7 +14,7 @@ import { isFictionPersona } from "@/app/review/_lib/n2/fixtures";
 import { N2Error, createN2Task } from "@/app/review/_lib/n2/store";
 import { isTaskType } from "@/app/review/_lib/v2/core";
 import { TaskError, createTask } from "@/app/review/_lib/v2/store";
-import { DecisionError, acceptSafe, decideCard, promoteVoice } from "./_lib/decisions";
+import { DecisionError, acceptSafe, decideCard, libraryCount, promoteVoice } from "./_lib/decisions";
 import { STAGE_RU, isLang, isLayer, isStage } from "./_lib/model";
 import { acceptSession } from "./_lib/rewards";
 import { loadLangReport } from "./_lib/sources";
@@ -106,22 +106,44 @@ export async function acceptSafeAction(fd: FormData): Promise<void> {
   back(to, n ? `Принято безопасных правок: ${n}.` : "Безопасных правок нет.");
 }
 
+/** Л3b (#1341): «Принять озвучку» на карточке «Решений» — одна фраза карточки (её ключ библиотеки). */
 export async function promoteVoiceAction(fd: FormData): Promise<void> {
   const to = str(fd, "back") || `${BASE}/decisions`;
-  await danil(to);
-  if (str(fd, "confirm") !== "в прод") back(to, "Напишите «в прод», чтобы перенести озвучку staging → прод.", "err");
-  let err: string | null = null;
-  try {
-    await promoteVoice();
-  } catch (e) {
-    if (e instanceof DecisionError) err = e.message;
-    else {
-      console.error("[languages] voice-promote:", e instanceof Error ? e.message : e);
-      err = "GitHub не принял запуск — Actions → voice-promote вручную (apply).";
-    }
-  }
+  const by = await danil(to);
+  const key = str(fd, "key");
+  if (!/^[0-9a-f]{32}$/.test(key)) back(to, "Нет фразы библиотеки у этой карточки.", "err");
+  const { libraryTexts } = await import("@/lib/voice/library-texts");
+  const { libraryLang } = await import("@/lib/voice/promote-select");
+  const t = libraryTexts().find((x) => x.key === key);
+  if (!t) back(to, "Этой фразы нет в студийной библиотеке — её озвучивает живой синтез.", "err");
+  const err = await dispatchPromote({ ids: [key] }, { by, phrases: 1, lang: libraryLang(t) });
   if (err) back(to, err, "err");
-  back(to, "Озвучка переносится в прод (workflow voice-promote, apply). Отчёт — комментарием в #1306.");
+  back(to, `Озвучка фразы «${t.ref}» переносится в прод (voice-promote, apply). Отчёт — комментарием в #1341.`);
+}
+
+/** Л3b (#1341): «Перенести озвучку языка в прод» на слое «Голос · <язык>» — подтверждение числом фраз. */
+export async function promoteLangVoiceAction(fd: FormData): Promise<void> {
+  const to = str(fd, "back") || BASE;
+  const by = await danil(to);
+  const lang = str(fd, "lang");
+  if (!isLang(lang)) back(to, "Не понял язык.", "err");
+  const n = await libraryCount(lang);
+  if (!n) back(to, "Фраз этого языка в студийной библиотеке нет — переносить нечего.", "err");
+  if (str(fd, "confirm") !== String(n)) back(to, `Напишите число фраз (${n}), чтобы перенести озвучку языка в прод.`, "err");
+  const err = await dispatchPromote({ langs: [lang] }, { by, phrases: n, lang });
+  if (err) back(to, err, "err");
+  back(to, `Озвучка языка (${n} фраз) переносится в прод (voice-promote, apply). Отчёт — комментарием в #1341.`);
+}
+
+async function dispatchPromote(sel: { langs?: string[]; ids?: string[] }, log: { by: string; phrases: number; lang: string | null }): Promise<string | null> {
+  try {
+    await promoteVoice(sel, log);
+    return null;
+  } catch (e) {
+    if (e instanceof DecisionError) return e.message;
+    console.error("[languages] voice-promote:", e instanceof Error ? e.message : e);
+    return "GitHub не принял запуск — Actions → voice-promote вручную (apply, с выбором языка или фраз).";
+  }
 }
 
 // ---------------- награда носителю ----------------

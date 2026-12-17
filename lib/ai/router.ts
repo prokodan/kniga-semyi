@@ -8,6 +8,9 @@
 //   429 / таймаут при вызове               → запись в ai_usage (запускает cooldown) → следующий
 //   любая ошибка или неверный JSON         → запись → следующий
 // Перед вызовом — кэш по sha256(шаг + версия промпта + вход). Все провайдеры отпали → AiUnavailableError.
+// Л3b (#1332): маршрут по языку — у шагов LANG_ROUTED_STEPS со строкой `lang` во входе роутер сначала берёт строку ai_routes
+// `<шаг>:<язык>` (например `assemble:ko`: Flash первым), за ней — модели общего маршрута, которых в ней нет (страховка: ai-models
+// переименует модели общего маршрута, а строку языка не тронет). Строки нет или она выключена — общий маршрут, как раньше.
 import { getAiMode, type AiMode } from "@/lib/env";
 import { cacheExpiresAt, DEFAULT_THRESHOLD, QUOTA_TIMEZONE, type RouteEntry } from "./config";
 import { errorText, schemaErrorCode } from "./error-code";
@@ -31,6 +34,21 @@ import {
   type AiStep,
 } from "./types";
 import { estimateCostUsd, sha256, stableStringify, startOfDayInTz, startOfUtcMonth } from "./util";
+
+/** Л3b (#1332): шаги, у которых маршрут выбирается по языку входа (строка ai_routes `<шаг>:<язык>`). Сейчас — сборка главы. */
+export const LANG_ROUTED_STEPS: readonly AiStep[] = ["assemble"];
+
+/** Язык входа шага (поле `lang`, строка) или null. */
+export function inputLang(input: unknown): string | null {
+  const v = input && typeof input === "object" ? (input as { lang?: unknown }).lang : undefined;
+  return typeof v === "string" && /^[a-z]{2}$/.test(v) ? v : null;
+}
+
+/** Маршрут языка, за ним — модели общего маршрута, которых в нём нет (тот же порядок). */
+export function mergeLangEntries(lang: readonly RouteEntry[], general: readonly RouteEntry[]): RouteEntry[] {
+  const seen = new Set(lang.map((e) => `${e.provider}/${e.model}`));
+  return [...lang, ...general.filter((e) => !seen.has(`${e.provider}/${e.model}`))];
+}
 
 export interface RunOptions {
   /** Для привязки расхода к истории в ai_usage */
@@ -115,16 +133,24 @@ export function createRouter(deps: RouterDeps) {
     });
   }
 
+  /** Л3b (#1332): маршрут шага для языка входа (null — общий). Только шаги LANG_ROUTED_STEPS и только непустая включённая строка. */
+  async function langRoute(step: AiStep, lang: string | null) {
+    if (!lang || !LANG_ROUTED_STEPS.includes(step) || !store.getLangRoute) return null;
+    const r = await store.getLangRoute(step, lang).catch(() => null);
+    return r && r.enabled && r.providers.length ? r : null;
+  }
+
   /** Кандидаты с учётом режима и закрепления. В режиме mock — только заглушка. */
-  async function candidates(step: AiStep): Promise<{ entries: RouteEntry[]; timeoutMs: number }> {
+  async function candidates(step: AiStep, lang: string | null = null): Promise<{ entries: RouteEntry[]; timeoutMs: number }> {
     const m = mode();
     const route = await store.getRoute(step);
     if (m === "mock") return { entries: [{ provider: "mock", model: "mock" }], timeoutMs: route.timeout_ms };
-    let entries = route.providers;
+    const byLang = await langRoute(step, lang);
+    let entries = byLang ? mergeLangEntries(byLang.providers, route.providers) : route.providers;
     if (m === "gemini" || m === "openai") entries = entries.filter((e) => e.provider === m);
     if (route.pinned_provider) entries = entries.filter((e) => e.provider === route.pinned_provider);
     if (!route.enabled) entries = [];
-    return { entries, timeoutMs: route.timeout_ms };
+    return { entries, timeoutMs: byLang?.timeout_ms ?? route.timeout_ms };
   }
 
   /** Почему кандидат не подходит прямо сейчас (null — подходит). */
@@ -184,7 +210,7 @@ export function createRouter(deps: RouterDeps) {
       }
     }
 
-    const all = await candidates(step);
+    const all = await candidates(step, inputLang(input));
     const timeoutMs = all.timeoutMs;
     const avoid = new Set(opts.avoidModels ?? []);
     const entries = all.entries.filter((e) => !avoid.has(e.model));

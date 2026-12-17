@@ -95,7 +95,13 @@ export async function POST(req: Request) {
     // анкеты нет (старая форма, скрипты, e2e без выбора) — умолчания базы, как сейчас
     if (packs.length > 0 || form.has("spoken") || form.has("book")) {
       try {
-        langs = parseStartChoices({ packs, spoken: get("spoken"), book: get("book") }, on("lang_kk"), spokenOnFrom((f) => (f === "spoken_kk" ? on(f) : flag(f)))); // Л2d: + spoken_en / spoken_uk
+        // Л2d: + spoken_en / spoken_uk; Л3a (#1321, флаг book_any_lang): любые 1–2 языка книги из реестра, первый — основной
+        langs = parseStartChoices(
+          { packs, spoken: get("spoken"), book: get("book") },
+          on("lang_kk"),
+          spokenOnFrom((f) => (f === "spoken_kk" ? on(f) : flag(f))),
+          flag("book_any_lang"),
+        );
       } catch (e) {
         if (e instanceof StartChoiceError) return ok({ error: "bad_request", message: e.message }, 400);
         throw e;

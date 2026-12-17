@@ -13,6 +13,7 @@
 //   языконезависимое (числа и годы цифрами, имена из словаря и facts, длина, новые слова, «Голос», порядок, повторы,
 //   разорванное предложение, скобки) — работает как есть; русское (морфология, годы и время словами, «папа» вместо
 //   «көке», подписи пунктов костяка) — выключено с пометкой «Л2b-2: только ru» либо заменено аналогом из lang-rules.ts.
+import { captionIn } from "@/lib/book/spine-captions";
 import { captionFor, type StorytellerGender } from "@/content/questions/spine";
 import type { AiOutput } from "@/lib/ai/types";
 import { dropUnclear } from "@/lib/pipeline/asr";
@@ -912,10 +913,10 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">, lang: Cha
   }
 
   // 7. подзаголовки по пунктам костяка (главы > ~600 слов): перед первым абзацем каждого пункта
-  // Л2b-2: только ru — подписи пунктов («Мама», «Папа», «Школа») есть в костяке только по-русски
-  // (content/questions/spine.ts); в главе на другом языке их нет, пока подписи не переведены (показ книги — Л2c).
+  // Л3a (#1334): глава на языке рассказа (правила языка — только за book_any_lang) — подписи на её языке
+  // (lib/book/spine-captions.ts); подписи на этом языке нет (пол неизвестен и подписи по полу разные) — без подзаголовка.
   const captions: ChapterCaption[] = [];
-  if (ru && wordCount(text) > CAPTION_MIN_WORDS) {
+  if (wordCount(text) > CAPTION_MIN_WORDS) {
     const done = new Set<string>();
     paragraphs.forEach((p, i) => {
       const first = p.stories[0];
@@ -926,7 +927,8 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">, lang: Cha
       const own = src.stories.filter((s) => spineItemOf(s.questionId, src.block)?.id === item.id).map((s) => s.text);
       const word = item.captionFromSlot ? homeWord(item.caption.f, own) : undefined;
       const slots = item.captionFromSlot && word ? { [item.captionFromSlot]: word } : {};
-      captions.push({ paragraph: i, text: captionFor(item, src.gender as StorytellerGender | null, slots), item: item.id });
+      const caption = ru ? captionFor(item, src.gender as StorytellerGender | null, slots) : captionIn(item, lang, src.gender as StorytellerGender | null, slots);
+      if (caption) captions.push({ paragraph: i, text: caption, item: item.id });
     });
   }
 

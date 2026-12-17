@@ -2,8 +2,9 @@
 // Л1d (флаг lang_live): список вариантов языка для LangSheet — радио + ▶ образец голоса (если есть) или пометка вместо него.
 // Общий для листа «На каком языке спрашивать?» (экран записи) и листа «Язык сайта» (шапка, /account). Сам ничего не
 // сохраняет: выбор — наружу через onPick. Играет один образец за раз; закрытие листа (unmount) останавливает звук.
-import { useEffect, useState } from "react";
+// Л3a (баг ▶): «играет» — по id варианта (useSamplePlayer), а не по адресу клипа: общий клип не включает «■» у соседей.
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { useSamplePlayer } from "./sample-player";
 
 export interface LangChoiceOption {
   id: string;
@@ -39,25 +40,12 @@ export function LangChoiceList({
   stopLabel: string;
   testId: string;
 }) {
-  const [playing, setPlaying] = useState<string | null>(null);
-  useEffect(() => {
-    if (!playing) return;
-    const a = new Audio(playing);
-    const stop = () => setPlaying(null);
-    a.addEventListener("ended", stop);
-    a.addEventListener("error", stop);
-    void a.play().catch(stop);
-    return () => {
-      a.pause();
-      a.removeEventListener("ended", stop);
-      a.removeEventListener("error", stop);
-    };
-  }, [playing]);
+  const player = useSamplePlayer();
 
   return (
     <div className="flex flex-col gap-2" role="radiogroup" aria-label={label} data-testid={testId}>
       {options.map((o) => {
-        const on = o.sample !== undefined && playing === o.sample;
+        const on = o.sample !== undefined && player.isOn(o.id);
         return (
           <div key={o.id} className="flex items-center gap-2">
             <label className={`${ENTRY_V3.option} min-w-0 flex-1`} data-testid={`${testId}-${o.id}`}>
@@ -77,7 +65,7 @@ export function LangChoiceList({
             {o.sample ? (
               <button
                 type="button"
-                onClick={() => setPlaying(on ? null : o.sample!)}
+                onClick={() => player.toggle(o.id, o.sample!)}
                 className={playBtn}
                 aria-label={on ? stopLabel : playLabel}
                 aria-pressed={on}
