@@ -34,6 +34,7 @@ import { ASSEMBLE_LANGS, rulesOf, type AssembleLang } from "@/lib/book/assemble/
 import { fold, voiceMetric } from "@/lib/book/assemble/metrics";
 import { detectOrigin, langShare, originalText } from "@/lib/book/assemble/origin";
 import { chapterTitle, editDamage, speakerSource, type ChapterSource, type SourceStory } from "@/lib/book/assemble/source";
+import { langGate, PAIRWISE_MIN_CHAPTERS, type LangGateResult } from "@/lib/book/lang-gate";
 import { judgeSides } from "@/lib/otk/pairwise";
 import { preference, VERDICT_RU, type Verdict } from "@/lib/otk/stats";
 import { LIFE_BLOCKS, type BookLang, type LifeBlock } from "@/lib/types";
@@ -401,8 +402,16 @@ export interface LangSummary {
   model: { advice: ModelAdvice; name: string; reason: string; mainLost: number; altTried: number; altFixed: number };
   /** Стоимость сборки книги (8 глав), USD: на языке рассказа основной и запасной моделью, через русский */
   costUsd: { nativeBook: number | null; altBook: number | null; viaRuBook: number | null };
-  /** Ступень «eval» ворот языка: pass — факты без потерь и судья не предпочитает путь через русский; fail; no-data */
+  /**
+   * Ступень «eval» ворот языка — Л5b (#1372, решение Данила 17.12) одно правило с карточкой /admin/languages
+   * (lib/book/lang-gate.ts): pass — 0 потерь фактов на языке рассказа и доля побед по всему набору с нижней границей
+   * 95 % интервала ≥ 50 %; fail; no-data. Проигранная судье глава язык не закрывает — gateNote.
+   */
   gate: "pass" | "fail" | "no-data";
+  /** Л5b: почему ворота такие — одной строкой */
+  gateReason?: string;
+  /** Л5b: замечание, которое ворота не закрывает (глава, где судья выбрал путь через русский) */
+  gateNote?: string | null;
   /** Л4a (#1335): доля побед судьи с 95 % интервалом, как у ОТК (lib/otk/stats.ts); меньше PAIRWISE_MIN_CHAPTERS глав — «мало данных» */
   interval?: WinInterval;
   /** Л4a: сколько рассказов языка редактор исказил (они ушли в сборку словами рассказчика) */
@@ -418,8 +427,8 @@ export interface WinInterval {
   verdict: Verdict;
 }
 
-/** #1335: при меньшем числе оценённых глав интервал слишком широк — «мало данных» (на язык — 8 глав, на весь набор — 32). */
-export const PAIRWISE_MIN_CHAPTERS = 12;
+/** #1335: при меньшем числе оценённых глав интервал слишком широк — «мало данных». Л5b: константа — в правиле ворот. */
+export { PAIRWISE_MIN_CHAPTERS };
 
 export function winInterval(verdicts: readonly PairwiseOutcome["verdict"][]): WinInterval {
   const p = preference(verdicts.map((v) => (v === "native" ? "chapter" : v === "via-ru" ? "stories" : "tie")), { minChapters: PAIRWISE_MIN_CHAPTERS });
@@ -450,7 +459,11 @@ export interface LangPathsReport {
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 const okPath = (p: PathResult | null): p is PathResult => !!p && p.status === "ok" && p.factsLost.length === 0;
 
-export function summarizeLang(lang: AssembleLang, chapters: readonly LangChapterResult[], models: LangPathAi["models"]): LangSummary {
+/**
+ * Сводка языка. `overall` — доля побед по всему набору (ворота считаются по ней, lib/book/lang-gate.ts); нет — по главам
+ * этого языка (прогон одного языка: обычно «мало данных»).
+ */
+export function summarizeLang(lang: AssembleLang, chapters: readonly LangChapterResult[], models: LangPathAi["models"], overall?: WinInterval): LangSummary {
   const own = chapters.filter((c) => c.lang === lang);
   const side = (pick: (c: LangChapterResult) => PathResult) => {
     const ps = own.map(pick);
@@ -495,9 +508,10 @@ export function summarizeLang(lang: AssembleLang, chapters: readonly LangChapter
   const nativeRun = own.map((c) => c.native).filter((p) => p.calls > 0);
   const altRun = own.map((c) => c.alt).filter((p): p is PathResult => !!p && p.calls > 0);
   const viaRun = own.map((c) => c.viaRu).filter((p) => p.calls > 0);
-  // ворота: нет ни одной собранной главы — «нет данных»; потерян факт, судья чаще выбирал путь через русский или модели
-  // не справились — «нет»; модель не с чем сравнить — «нет данных»
-  const gate: LangSummary["gate"] = !native.assembled && advice !== "none" ? "no-data" : factsRed || advice === "none" || pairwise.losses > pairwise.wins ? "fail" : advice === "no-data" ? "no-data" : "pass";
+  // Л5b (#1372): ворота — по сумме (lib/book/lang-gate.ts): факты на языке рассказа + доля побед по всему набору;
+  // глава, где судья выбрал путь через русский у обеих моделей, — замечание, не закрытие
+  const interval = winInterval(effectiveVerdicts(own, advice));
+  const g = gateOf({ factsLost: eff.reduce((n, e) => n + (e.path.text.trim() ? e.path.factsLost.length : 0), 0), assembled: eff.filter((e) => e.path.status === "ok").length, losses: pairwise.losses }, overall ?? interval);
   return {
     lang,
     chapters: own.length,
@@ -507,10 +521,16 @@ export function summarizeLang(lang: AssembleLang, chapters: readonly LangChapter
     factsRed,
     model: { advice, name: advice === "alt" ? (models.alt ?? "") : advice === "main" ? models.main : "", reason, mainLost: lost.length, altTried: tried.length, altFixed: fixed.length },
     costUsd: { nativeBook: bookCost(nativeRun), altBook: bookCost(altRun), viaRuBook: bookCost(viaRun) },
-    gate,
-    interval: winInterval(effectiveVerdicts(own, advice)),
+    gate: g.state,
+    interval,
     editor: { stories: own.reduce((n, c) => n + (c.editor?.stories ?? 0), 0), damaged: own.reduce((n, c) => n + (c.editor?.damaged ?? 0), 0) },
+    gateReason: g.reason,
+    gateNote: g.note,
   };
+}
+
+function gateOf(i: { factsLost: number; assembled: number; losses: number }, overall: WinInterval | undefined): LangGateResult {
+  return langGate({ ...i, overall: overall ?? null });
 }
 
 /** Вердикты судьи по главам рекомендованной модели (где запасная исправила главу — её сравнение) — те же, что в «победы / ничьи / поражения». */
@@ -563,8 +583,10 @@ export async function runLangPaths(ai: LangPathAi, o: RunLangPathsOptions = {}):
   });
   const chapters = done.filter((c): c is LangChapterResult => !!c);
   skipped.sort((a, b) => jobs.findIndex((j) => `${j.p.key}:${j.ch.block}` === a) - jobs.findIndex((j) => `${j.p.key}:${j.ch.block}` === b));
-  const langs = ASSEMBLE_LANGS.filter((l) => chapters.some((c) => c.lang === l)).map((l) => summarizeLang(l, chapters, ai.models));
-  const overall = winInterval(langs.flatMap((l) => effectiveVerdicts(chapters.filter((c) => c.lang === l.lang), l.model.advice)));
+  const perLang = ASSEMBLE_LANGS.filter((l) => chapters.some((c) => c.lang === l)).map((l) => summarizeLang(l, chapters, ai.models));
+  const overall = winInterval(perLang.flatMap((l) => effectiveVerdicts(chapters.filter((c) => c.lang === l.lang), l.model.advice)));
+  // Л5b (#1372): ворота каждого языка — по доле побед всего набора
+  const langs = perLang.map((l) => summarizeLang(l.lang, chapters, ai.models, overall));
   // смешанная речь — только когда набор идёт целиком (или персонажи названы явно)
   const mixedKeys = o.mixed ?? (o.personas?.length || o.langs?.length ? [] : listLangPersonas(o.mixedDir ?? LANG_MIXED_DIR));
   const mixed: MixedChapterResult[] = [];
@@ -665,10 +687,11 @@ export function renderLangPaths(r: LangPathsReport): string {
     const pair = !l.viaRu.available ? "⚪ пути через русский нет" : judged ? `**${l.pairwise.wins} / ${l.pairwise.ties} / ${l.pairwise.losses}**${l.pairwise.unrated ? ` (не оценено ${l.pairwise.unrated})` : ""}` : `⚪ не оценено${l.pairwise.unrated ? ` (${l.pairwise.unrated})` : ""}`;
     const facts = !l.native.factsTotal ? "⚪ глав нет" : l.factsRed ? `🔴 потеряно ${l.native.factsLost} из ${l.native.factsTotal}` : l.native.factsLost ? `🟢 0 потерь у ${r.models.alt ?? "запасной модели"} (у ${r.models.main} — ${l.native.factsLost})` : `🟢 0 потерь из ${l.native.factsTotal}`;
     const viaFacts = !l.viaRu.available ? "—" : !l.viaRu.factsTotal ? "глав нет" : `потеряно ${l.viaRu.factsLost} из ${l.viaRu.factsTotal}`;
-    const model = l.model.advice === "main" ? `${l.model.name}` : l.model.advice === "alt" ? `**${l.model.name}** (вместо ${r.models.main})` : l.model.advice === "none" ? "🔴 ни одна" : "⚪ нет данных";
-    const gate = l.gate === "pass" ? "🟢 пройдены" : l.gate === "fail" ? "🔴 нет" : "⚪ нет данных";
+    const model = l.model.advice === "main" ? `${l.model.name}` : l.model.advice === "alt" ? `**${l.model.name}** (вместо ${r.models.main})` : l.model.advice === "none" ? "⚠️ ни одна не исправила (замечание)" : "⚪ нет данных";
+    const gate = (l.gate === "pass" ? "🟢 пройдены" : l.gate === "fail" ? "🔴 нет" : "⚪ нет данных") + (l.gateNote ? ` · ⚠️ ${l.gateNote}` : "");
     out.push(`| ${LANG_RU[l.lang]} | ${l.chapters} | ${pair} | ${intervalCell(l.interval)} | ${facts} | ${viaFacts} | ${pct(l.native.voiceAvg)} → ${l.viaRu.available ? pct(l.viaRu.voiceAvg) : "—"} | ${l.native.assembled} из ${l.chapters} · ${l.viaRu.available ? `${l.viaRu.assembled} из ${l.chapters}` : "—"} | ${model} | ${gate} |`);
   }
+  out.push("", `**Ворота eval** (решение Данила 17.12, #1372; то же правило — на карточке \`/admin/languages\`): 🟢 — на языке рассказа не потерян ни один факт эталона **и** доля побед по всему набору — нижняя граница 95 % интервала не ниже 50 %. Глава, где судья выбрал путь через русский, язык не закрывает — она в воротах замечанием ⚠️.`);
   out.push("", `Модели: сборка — ${r.models.main}${r.models.alt ? `, запасная — ${r.models.alt}` : ""}; судья — ${r.models.judge ?? "нет"}. Победа — судья выбрал главу на языке рассказа; поражение — главу через русский.`);
   if (r.overall?.n) out.push("", `**Весь набор (${r.overall.n} глав с ответом судьи):** доля побед главы на языке рассказа — ${intervalCell(r.overall)}. Доля — (победы + ½ ничьих) / главы; интервал — 95 % bootstrap, как у ОТК; 50 % — паритет с путём через русский; меньше ${PAIRWISE_MIN_CHAPTERS} глав — «мало данных».`);
   const edited = r.langs.filter((l) => l.editor?.stories);
@@ -724,6 +747,8 @@ export interface LangGateReport {
   at: string;
   sha: string | null;
   langs: Partial<Record<AssembleLang, { wins: number; ties: number; losses: number; factsRed: number; chapters: number }>>;
+  /** Л5b (#1372): доля побед по всему набору с 95 % интервалом — по ней ворота карточки (lib/book/lang-gate.ts) */
+  overall?: { n: number; share: number; lo: number; hi: number };
 }
 
 export function langGateReport(r: LangPathsReport): LangGateReport {
@@ -733,7 +758,8 @@ export function langGateReport(r: LangPathsReport): LangGateReport {
     const lost = r.chapters.filter((c) => c.lang === l.lang).reduce((n, c) => n + (l.model.advice === "alt" && c.alt && c.alt.status === "ok" && !c.alt.factsLost.length ? 0 : c.native.factsLost.length), 0);
     langs[l.lang] = { wins: l.pairwise.wins, ties: l.pairwise.ties, losses: l.pairwise.losses, factsRed: l.factsRed ? Math.max(1, lost) : 0, chapters: l.chapters };
   }
-  return { version: 1, at: r.generatedAt, sha: r.commit, langs };
+  const o = r.overall;
+  return { version: 1, at: r.generatedAt, sha: r.commit, langs, ...(o?.n ? { overall: { n: o.n, share: o.share, lo: o.lo, hi: o.hi } } : {}) };
 }
 
 /** Куда карточка ворот смотрит локально (папка в .gitignore) и снимок в репозитории. */

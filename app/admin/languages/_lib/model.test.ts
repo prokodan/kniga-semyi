@@ -1,5 +1,6 @@
 // Л2e (#1306): «Языки» — клетки матрицы, лестница, ворота, безопасные решения, сигналы, награда.
 import { describe, expect, it } from "vitest";
+import baselineReport from "@/eval/baseline/langs-two-ways.json";
 import {
   agreeing,
   canMove,
@@ -68,11 +69,25 @@ describe("ворота «Книга · <язык>»", () => {
     expect(parseLangReport(null)).toBeNull();
   });
 
-  it("eval: 🔴 по фактам или проигрыш — красное; нет отчёта — ждём", () => {
+  // Л5b (#1372, решение Данила 17.12): то же правило, что в комментарии eval — по сумме: 0 потерь фактов на языке рассказа
+  // и доля побед по всему набору с нижней границей 95 % интервала ≥ 50 %; отдельная проигранная глава — замечание
+  it("eval: 🔴 по фактам или набор ниже паритета — красное; глава-поражение — замечание; нет отчёта — ждём", () => {
+    const better = { n: 32, share: 0.73, lo: 0.64, hi: 0.83 };
+    const worse = { n: 32, share: 0.45, lo: 0.36, hi: 0.55 };
     expect(evalGate(null).state).toBe("wait");
-    expect(evalGate({ wins: 5, ties: 0, losses: 1, factsRed: 1, chapters: 6 }).state).toBe("red");
-    expect(evalGate({ wins: 1, ties: 0, losses: 3, factsRed: 0, chapters: 4 }).state).toBe("red");
-    expect(evalGate({ wins: 3, ties: 1, losses: 3, factsRed: 0, chapters: 7 }).state).toBe("ok");
+    expect(evalGate({ wins: 5, ties: 0, losses: 1, factsRed: 1, chapters: 6 }, better).state).toBe("red");
+    expect(evalGate({ wins: 3, ties: 4, losses: 1, factsRed: 0, chapters: 8 }, better)).toEqual({ state: "ok", line: expect.stringMatching(/по набору 73 % \[64–83 %\] · ⚠️ судья выбрал путь через русский на 1 главе — замечание/) });
+    expect(evalGate({ wins: 1, ties: 0, losses: 3, factsRed: 0, chapters: 4 }, better).state).toBe("ok");
+    expect(evalGate({ wins: 3, ties: 1, losses: 3, factsRed: 0, chapters: 7 }, worse).state).toBe("red");
+    // доли по набору в отчёте нет (отчёт до Л5b) или мало глав — «мало данных», не красное
+    expect(evalGate({ wins: 3, ties: 1, losses: 3, factsRed: 0, chapters: 7 }).state).toBe("few");
+    expect(evalGate({ wins: 3, ties: 1, losses: 3, factsRed: 0, chapters: 7 }, { n: 8, share: 0.8, lo: 0.6, hi: 0.95 }).state).toBe("few");
+  });
+
+  it("снимок в репозитории: доля побед по набору прочитана, все четыре языка зелёные", () => {
+    const r = parseLangReport(baselineReport);
+    expect(r?.overall).toMatchObject({ n: 32 });
+    for (const l of ["kk", "ko", "en", "uk"] as const) expect(evalGate(r?.langs[l], r?.overall).state).toBe("ok");
   });
 
   it("носители: меньше 3 сравнений — мало данных", () => {

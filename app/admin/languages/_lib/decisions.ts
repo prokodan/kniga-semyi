@@ -80,7 +80,7 @@ export async function decisionCards(report: LangReport | null, filter?: { lang?:
       ...(f.evidence ?? []).map((e) => ({ link_id: e.link_id, after: e.after ?? "", kind: e.kind })),
       ...same.map((link_id) => ({ link_id, after: f.fix?.right || f.evidence?.[0]?.after || "", kind: "edit" })),
     ];
-    const evalG = evalGate(report?.langs[lang]);
+    const evalG = evalGate(report?.langs[lang], report?.overall);
     const first = f.evidence?.[0];
     out.push({
       id: f.id,

@@ -2,6 +2,7 @@
 // Матрица «5 языков × слои», лестница языка (Л2b-1: off → eval → review → pilot → on), ворота «Книга · <язык>»,
 // «Решения» (безопасные правки), сигналы прода → кандидаты в карточки, итог награды носителю.
 // Решения 16.12: все решения по языкам — Данил в админке; админка не раздувается: обзор → список → карточка.
+import { langGate, shareText, type WinShare } from "@/lib/book/lang-gate";
 import type { ReviewTaskLang } from "@/lib/types";
 import { REVIEW_TASK_LANGS } from "@/lib/types";
 
@@ -104,6 +105,8 @@ export interface LangReport {
   /** Коммит, на котором посчитано */
   sha?: string | null;
   langs: Partial<Record<ReviewTaskLang, LangEval>>;
+  /** Л5b (#1372): доля побед по всему набору с 95 % интервалом — по ней ворота (lib/book/lang-gate.ts); нет — «мало данных» */
+  overall?: WinShare;
 }
 
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.round(v) : null);
@@ -121,7 +124,10 @@ export function parseLangReport(raw: unknown): LangReport | null {
     if (Object.values(e).some((n) => n === null)) continue;
     langs[k] = e as LangEval;
   }
-  return { version: 1, at: r.at, sha: typeof r.sha === "string" ? r.sha : null, langs };
+  const o = r.overall as Record<string, unknown> | undefined;
+  const share = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1 ? v : null);
+  const overall = o && typeof o === "object" && num(o.n) !== null && share(o.share) !== null && share(o.lo) !== null && share(o.hi) !== null ? { n: num(o.n)!, share: share(o.share)!, lo: share(o.lo)!, hi: share(o.hi)! } : null;
+  return { version: 1, at: r.at, sha: typeof r.sha === "string" ? r.sha : null, langs, ...(overall ? { overall } : {}) };
 }
 
 export type GateState = "ok" | "red" | "wait" | "few";
@@ -131,13 +137,17 @@ export interface Gate {
   line: string;
 }
 
-/** eval: путь «на языке рассказа» не проигрывает и 0 🔴 по фактам. */
-export function evalGate(e: LangEval | null | undefined): Gate {
+/**
+ * eval — Л5b (#1372, решение Данила 17.12): то же правило, что в комментарии eval (lib/book/lang-gate.ts): 0 потерь фактов
+ * на языке рассказа и доля побед по всему набору с нижней границей 95 % интервала ≥ 50 %. Проигранная судье глава —
+ * замечание в строке, не красный.
+ */
+export function evalGate(e: LangEval | null | undefined, overall?: WinShare | null): Gate {
   if (!e) return { state: "wait", line: "отчёта eval ещё нет (Л2b-2)" };
   const tally = `победы ${e.wins} · ничьи ${e.ties} · поражения ${e.losses}`;
-  if (e.factsRed > 0) return { state: "red", line: `🔴 по фактам: ${e.factsRed} · ${tally}` };
-  if (e.wins < e.losses) return { state: "red", line: `проигрывает: ${tally}` };
-  return { state: "ok", line: tally };
+  const g = langGate({ factsLost: e.factsRed, assembled: e.chapters, overall, losses: e.losses });
+  const line = [g.state === "fail" ? g.reason : null, tally, g.state === "pass" ? `по набору ${shareText(overall!)}` : g.state === "no-data" ? g.reason : null, g.note ? `⚠️ ${g.note}` : null].filter(Boolean).join(" · ");
+  return { state: g.state === "pass" ? "ok" : g.state === "fail" ? "red" : "few", line };
 }
 
 /** Носители: «Книга: сравнение» — сколько раз выбрали версию на языке рассказа. Меньше 3 сравнений — мало данных. */
