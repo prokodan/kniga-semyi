@@ -17,7 +17,7 @@ export const bookAny: Record<keyof typeof RU, string> = {
   "bookAny.edit.error.forbidden": "Кітапты әңгімелеуші мен бірлескен авторлар түзете алады.",
   "bookAny.edit.error.bad": "Абзац тым ұзын — оны екіге бөліңіз.",
   "bookAny.edit.error.missing": "Бұл тілдегі тарау жаңарды — бетті жаңартыңыз.",
-  "bookAny.edit.error.error": "Сақтай алмадық — қайта көріңіз.",
+  "bookAny.edit.error.error": "Сақтау мүмкін болмады — қайта көріңізші.",
   "bookAny.sheet.title": "Немерелерге арналған кітап",
   "bookAny.sheet.lead": "Бірінші басу — кітаптың негізгі тілі (1), екінші — екінші тіл (2). Тағы басу — алып тастау.",
   "bookAny.sheet.one": "Тек бір тілде де болады. Тағы бір тіл кейінірек — {price}",

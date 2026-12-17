@@ -3,7 +3,7 @@ import type { book as RU } from "../ru/book";
 export const book: Partial<Record<keyof typeof RU, string>> = {
   "book.meta.title": "Книга родини",
   "book.toc": "Зміст",
-  "book.sections.aria": "Розділи книги",
+  "book.sections.aria": "Частини книги",
   "book.tile.decisions": "Рішення",
   "book.tile.decisions.none": "запитань немає",
   "book.tile.names": "Словник",

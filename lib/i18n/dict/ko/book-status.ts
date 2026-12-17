@@ -3,7 +3,7 @@ import type { bookStatus as RU } from "../ru/book-status";
 
 export const bookStatus: Record<keyof typeof RU, string> = {
   "book.status.recorded": "녹음 완료",
-  "book.status.skipped": "이야기꾼이 건너뛰었어요",
+  "book.status.skipped": "이야기하는 분이 건너뛰었어요",
   "book.status.adding": "이어서 채우는 중이에요 ({total}개 중 {told}개)",
   "book.status.notStarted": "아직 시작하지 않았어요",
   "book.milestone.recorded": "책 녹음이 끝났어요",

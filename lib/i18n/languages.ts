@@ -117,9 +117,9 @@ export const LANGUAGES = {
       questions: {
         status: "beta",
         flag: "spoken_en",
-        files: ["content/packs/general/questions.ts", "content/packs/ua/pack.ts"],
-        issues: [1202, 1309],
-        note: "Л2d: тексты en у всех 45 вопросов (написал Claude, вычитка — система Н); голоса нет — вопросы текстом (Л3)",
+        files: ["content/packs/general/questions.ts", "content/packs/ua/pack.ts", "lib/voice/library-texts.ts"],
+        issues: [1202, 1309, 1345],
+        note: "Л2d: тексты en у всех 45 вопросов; Л3c: самовычитка (scripts/lang-lint.ts), голос — клипы библиотеки на staging (voice-library), в прод не перенесён; экран записи пока показывает вопросы текстом",
       },
       book: {
         status: "beta",
@@ -206,8 +206,9 @@ export const LANGUAGES = {
       spoken: { status: "off", files: [], issues: [1201], note: "рассказ по-корейски не предлагается; корё мар — отдельный язык koryo" },
       questions: {
         status: "beta",
-        files: ["content/packs/general/questions.ts", "content/packs/koryo/pack.ts", "lib/interview/question-line.ts", "content/questions/ko-review.md"],
-        note: "тексты ko есть — второй строкой под вопросом у семей с корейским в книге; голоса нет, вопрос звучит по-русски",
+        files: ["content/packs/general/questions.ts", "content/packs/koryo/pack.ts", "lib/interview/question-line.ts", "content/questions/ko-review.md", "lib/voice/library-texts.ts"],
+        issues: [1345],
+        note: "тексты ko есть — второй строкой под вопросом у семей с корейским в книге; Л3c: голос — клипы библиотеки на staging (voice-library), в прод не перенесён; рассказчику вопрос по-прежнему звучит по-русски",
       },
       book: {
         status: "on",
@@ -266,9 +267,9 @@ export const LANGUAGES = {
       questions: {
         status: "beta",
         flag: "spoken_uk",
-        files: ["content/packs/general/questions.ts", "content/packs/ua/pack.ts"],
-        issues: [1203, 1309],
-        note: "Л2d: тексты uk (на «ви») у всех 45 вопросов и у слоя ua (вычитка — система Н); голоса нет — вопросы текстом (Л3)",
+        files: ["content/packs/general/questions.ts", "content/packs/ua/pack.ts", "lib/voice/library-texts.ts"],
+        issues: [1203, 1309, 1345],
+        note: "Л2d: тексты uk (на «ви») у всех 45 вопросов и у слоя ua; Л3c: самовычитка (scripts/lang-lint.ts), голос — клипы библиотеки на staging (voice-library), в прод не перенесён; экран записи пока показывает вопросы текстом",
       },
       book: {
         status: "beta",

@@ -1,0 +1,91 @@
+// Л3c: страница прослушивания библиотеки (/admin/voice, раздел 2) — фильтр «язык × слой», очередь «▶ подряд» и отметка
+// «плохо» → карточка в «Решениях» (/admin/languages/decisions: находка quality_findings, компонент «голос»).
+// Чистый модуль без базы: его читают страница, серверное действие и тест.
+import { PHRASE_LANGS, isPhraseLang, type PhraseLang } from "@/lib/interview/phrases";
+import type { FindingDraft } from "@/lib/quality/findings";
+
+/** Слои библиотеки = вид фразы (LibraryKind): так их называет страница. */
+export const LISTEN_LAYERS = ["question", "bridge", "reask", "gentle", "filler", "ack", "neutral"] as const;
+export type ListenLayer = (typeof LISTEN_LAYERS)[number];
+export const isListenLayer = (v: unknown): v is ListenLayer => typeof v === "string" && (LISTEN_LAYERS as readonly string[]).includes(v);
+
+export const LISTEN_LANG_NAMES: Record<PhraseLang, string> = { ru: "русский", kk: "казахский", ko: "корейский", en: "английский", uk: "украинский" };
+
+export interface ListenFilter {
+  lang: PhraseLang | null;
+  layer: ListenLayer | null;
+}
+
+/** Фильтр из адреса страницы (?lang=ko&layer=question); мусор — «всё». */
+export function listenFilter(sp: { lang?: string | undefined; layer?: string | undefined }): ListenFilter {
+  return { lang: isPhraseLang(sp.lang) ? sp.lang : null, layer: isListenLayer(sp.layer) ? sp.layer : null };
+}
+
+type Phrase = { kind: string; lang?: string | undefined };
+const langOf = (t: { lang?: string | undefined }): PhraseLang => (isPhraseLang(t.lang) ? t.lang : "ru");
+
+export function filterItems<T extends Phrase>(items: readonly T[], f: ListenFilter): T[] {
+  return items.filter((t) => (!f.lang || langOf(t) === f.lang) && (!f.layer || t.kind === f.layer));
+}
+
+/** Сколько фраз на языке и в слое — подписи вариантов фильтра (считаются по всей библиотеке). */
+export function listenCounts(items: readonly Phrase[]): { langs: Record<PhraseLang, number>; layers: Record<ListenLayer, number> } {
+  const langs = Object.fromEntries(PHRASE_LANGS.map((l) => [l, 0])) as Record<PhraseLang, number>;
+  const layers = Object.fromEntries(LISTEN_LAYERS.map((l) => [l, 0])) as Record<ListenLayer, number>;
+  for (const t of items) {
+    langs[langOf(t)] += 1;
+    if (isListenLayer(t.kind)) layers[t.kind] += 1;
+  }
+  return { langs, layers };
+}
+
+/** Параметры адреса для ссылок и возврата после действия: только выбранное. */
+export function filterQuery(f: ListenFilter): Record<string, string> {
+  return { ...(f.lang ? { lang: f.lang } : {}), ...(f.layer ? { layer: f.layer } : {}) };
+}
+
+/** Что не так с голосом: «плохо» целиком или одна из отметок носителя (те же слова, что на странице носителя). */
+export const BAD_MARKS = { bad: "плохо звучит", stress: "ударение", pronunciation: "произношение", intonation: "интонация", tempo: "темп" } as const;
+export type BadMark = keyof typeof BAD_MARKS;
+export const isBadMark = (v: unknown): v is BadMark => typeof v === "string" && v in BAD_MARKS;
+
+/** Ссылка-заглушка вместо ссылки носителя: отметку поставила команда на /admin/voice. */
+export const ADMIN_VOICE_LINK = "admin-voice";
+
+/**
+ * Находка «голос» по отметке «плохо»: язык — пара «ru-<язык>» (как у находок страницы носителя), адрес фразы — ref
+ * библиотеки. Одна находка на фразу и вид отметки (fingerprint) — повторная отметка карточку не множит.
+ * В тексте — только фраза библиотеки (общая для всех семей), ничего из рассказов.
+ */
+export function badVoiceDraft(t: { key: string; text: string; ref: string; lang?: string | undefined }, mark: BadMark, at: string): FindingDraft {
+  const lang = langOf(t);
+  const ref = `voice:${lang}:${t.ref.replace(/^[a-z]{2}:/, "")}`;
+  return {
+    feedback_id: null,
+    feedback_ids: [],
+    item_ids: [],
+    link_ids: [],
+    pair: `ru-${lang}`,
+    component: "voice",
+    severity: "minor",
+    summary: `Голос: ${BAD_MARKS[mark]} — «${t.text}»`.slice(0, 400),
+    evidence: [
+      {
+        kind: "note",
+        before: t.text,
+        after: "",
+        note: `Отметка «плохо» на /admin/voice (${LISTEN_LANG_NAMES[lang]}, ${t.ref}): ${BAD_MARKS[mark]}. Что сделать: переозвучить фразу («Синтезировать заново») или выбрать другой дубль.`,
+        item_id: "",
+        link_id: ADMIN_VOICE_LINK,
+        feedback_id: null,
+        reviewer: "команда",
+        reviewed_at: at,
+      },
+    ],
+    fix: { kind: "none", rule: mark, src: ref, wrong: "", right: "" },
+    decision: null,
+    fingerprint: `${ref}:${mark}`.slice(0, 300),
+    count: 1,
+    digest_id: null,
+  };
+}

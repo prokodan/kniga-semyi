@@ -1,7 +1,9 @@
 // #572 вариант Б — что входит в студийную библиотеку: все фразы, которые интервью говорит одинаково для всех семей.
 // Вопросы банка (v1 и v2, все культурные пакеты, по-русски), фразы-мостики движка, переходы между разделами, бережные
 // приписки костяка и стандартные переспросы. Фразы с вплетёнными именами и местами, уточнения модели — живой синтез (Г).
-import { CULTURE_PACKS, resolveBank } from "@/content/packs";
+// Л3c (решение Данила 17.12): библиотека на пяти языках — у kk, ko, en, uk те же вопросы банка и фразы каталога
+// (lib/interview/phrases) на своём языке; язык попадает в библиотеку, когда в реестре у его слоя «вопросы» есть голос.
+import { CULTURE_PACKS, packQuestionText, resolveBank } from "@/content/packs";
 import { BLOCKS } from "@/content/questions/blocks";
 import { bankFor, SPINE } from "@/content/questions/spine";
 import { GAP_PHRASES, YEAR_ASK } from "@/lib/interview/gaps";
@@ -17,14 +19,20 @@ import { normalizeText, splitSentences, textKey } from "./text";
 
 export type LibraryKind = "question" | "bridge" | "reask" | "gentle" | "filler" | "ack" | "neutral";
 
+/** Языки библиотеки, кроме русского: текст идёт в синтез как есть (без русских правил произношения). */
+export type LibraryLang = Exclude<PhraseLang, "ru">;
+
 export interface LibraryText {
   key: string;
   text: string;
   kind: LibraryKind;
   /** id вопроса банка / имя фразы — для админки */
   ref: string;
-  /** Фраза по-казахски (рассказчик «По-казахски», флаг spoken_kk): синтез без замены казахских букв */
-  lang?: "kk";
+  /**
+   * Фраза не по-русски: kk (рассказчик «По-казахски», флаг spoken_kk) и, с Л3c, ko / en / uk — языки, у которых в реестре
+   * включён голос. Синтез — без замены казахских букв и без русских форм произношения.
+   */
+  lang?: LibraryLang;
 }
 
 /** Разрешение не отвечать по-казахски — дословно из вычитанного носителем текста hardship-04 (каталог фраз: gentle:skip, kk). */
@@ -84,11 +92,33 @@ export const NEUTRAL_BRIDGES: readonly string[] = ru("neutral");
 
 /**
  * Л1a: языки, на которых фразы движка уже озвучиваются клипами библиотеки, — у которых слой «вопросы» реестра языков
- * (lib/i18n/languages.ts) ссылается на файл голоса lib/voice/* (сейчас — kk: lib/voice/kk.ts). ru — своя часть
- * библиотеки, как до Л1a.
+ * (lib/i18n/languages.ts) ссылается на файл голоса lib/voice/* (kk — lib/voice/kk.ts; ko, en, uk — с Л3c, этот файл).
+ * ru — своя часть библиотеки, как до Л1a.
  */
-export function voicedLangs(): PhraseLang[] {
-  return PHRASE_LANGS.filter((l) => l !== "ru" && isLangCode(l) && layerOf(l, "questions").files.some((f) => f.startsWith("lib/voice/")));
+export function voicedLangs(): LibraryLang[] {
+  return PHRASE_LANGS.filter((l): l is LibraryLang => l !== "ru" && isLangCode(l) && layerOf(l, "questions").files.some((f) => f.startsWith("lib/voice/")));
+}
+
+/** Наборы пакетов, чьи вопросы звучат на языке: костяк и слой культуры этого языка (и слои, где у вопроса есть текст языка). */
+const BANK_PACKS: Record<LibraryLang, string[][]> = {
+  kk: [["general"], ["general", "kz"]],
+  ko: [["general"], ["general", "koryo"]],
+  en: [["general"], ["general", "ua"], ["general", "koryo"]],
+  uk: [["general"], ["general", "ua"]],
+};
+
+/**
+ * Л3c: тексты вопросов банка на языке (костяк v2 и слои) — что озвучить клипом. Текст — как его покажет экран
+ * (packQuestionText: reword слоя заменяет текст костяка целиком; нет текста языка — вопроса нет).
+ */
+export function bankQuestionsIn(lang: LibraryLang): { id: string; text: string }[] {
+  if (lang === "kk") return kkBankQuestions().map((q) => ({ id: q.id, text: q.kk }));
+  return BANK_PACKS[lang].flatMap((packs) =>
+    bankFor(packs, "ru", { bookAssembler: true }).flatMap((q) => {
+      const text = packQuestionText(packs, q.id, lang)?.trim();
+      return text ? [{ id: q.id, text }] : [];
+    }),
+  );
 }
 
 /** ref клипа фразы каталога на языке: `kk:filler:1` (по-русски ref — прежний, без префикса языка). */
@@ -111,7 +141,7 @@ export function splitSyncFillers<T extends { kind: string; ref: string }>(items:
 export function libraryTexts(): LibraryText[] {
   if (cached) return cached;
   const out = new Map<string, LibraryText>();
-  const add = (text: string, kind: LibraryKind, ref: string, lang?: "kk") => {
+  const add = (text: string, kind: LibraryKind, ref: string, lang?: LibraryLang) => {
     const t = normalizeText(text);
     if (!t) return;
     const key = textKey(t);
@@ -168,9 +198,19 @@ export function libraryTexts(): LibraryText[] {
   for (const [name, line] of Object.entries(RECIPE_CLARIFY)) add(line.kk, "reask", `kk:recipe:${name}`, "kk");
   // Л1a (флаг interview_lang_full): фразы движка из каталога на языках с голосом — все, где нет подстановок
   // (подстановки — живой синтез). Новые клипы — только staging (workflow voice-library, target staging).
-  for (const lang of voicedLangs()) {
-    if (lang !== "kk") continue; // LibraryText.lang пока знает только kk; новый язык голоса — вместе с синтезом (lib/voice/synth.ts)
-    for (const { def, text } of fixedTexts(lang)) add(text, def.kind as LibraryKind, catalogRef(lang, def), lang); // fixedTexts — без экранных (screen)
+  // Л3c: то же для ko, en, uk — сначала казахский (порядок прежних клипов не меняется), затем по языку: вопросы банка,
+  // блок «Рецепт семьи» (у ko тексты есть) и фразы каталога — отклики, ожидания, мостики, переспросы, приписки (#1319).
+  const voiced = voicedLangs();
+  if (voiced.includes("kk")) for (const { def, text } of fixedTexts("kk")) add(text, def.kind as LibraryKind, catalogRef("kk", def), "kk"); // fixedTexts — без экранных (screen)
+  for (const lang of voiced) {
+    if (lang === "kk") continue;
+    for (const q of bankQuestionsIn(lang)) add(q.text, "question", `${lang}:${q.id}`, lang);
+    if (lang === "ko") {
+      for (const q of Object.values(RECIPE_QUESTIONS)) add(q.text.ko, "question", "ko:recipe-" + q.item, "ko");
+      for (const [name, line] of Object.entries(RECIPE_PHRASES)) add(line.ko, "bridge", `ko:recipe:${name}`, "ko");
+      for (const [name, line] of Object.entries(RECIPE_CLARIFY)) add(line.ko, "reask", `ko:recipe:${name}`, "ko");
+    }
+    for (const { def, text } of fixedTexts(lang)) add(text, def.kind as LibraryKind, catalogRef(lang, def), lang);
   }
   cached = [...out.values()];
   return cached;
@@ -181,20 +221,33 @@ export function libraryKeySet(): Set<string> {
   return new Set(libraryTexts().map((t) => t.key));
 }
 
-let kkCached: Set<string> | null = null;
+let nativeCached: Set<string> | null = null;
 
-let kkTemplates: RegExp[] | null = null;
+let nativeTemplates: RegExp[] | null = null;
 
-/** Текст библиотеки по-казахски (или предложение из него)? Л1a: или фраза каталога kk с подстановкой («Сіз оны апа деп…»). */
-export function isKkLibraryText(text: string): boolean {
-  kkCached ??= new Set(libraryTexts().flatMap((t) => (t.lang === "kk" ? [t.key, ...splitSentences(t.text).map(textKey)] : [])));
-  if (kkCached.has(textKey(text))) return true;
-  kkTemplates ??= templatePatterns("kk");
+/**
+ * Текст библиотеки не по-русски (или предложение из него)? Л1a: или фраза каталога с подстановкой («Сіз оны апа деп…»).
+ * Л3c: не только казахский — все языки с голосом (kk, ko, en, uk): такой текст идёт в синтез как есть.
+ */
+export function isNativeLibraryText(text: string): boolean {
+  nativeCached ??= new Set(libraryTexts().flatMap((t) => (t.lang ? [t.key, ...splitSentences(t.text).map(textKey)] : [])));
+  if (nativeCached.has(textKey(text))) return true;
+  nativeTemplates ??= voicedLangs().flatMap((l) => templatePatterns(l));
   const t = text.replace(/\s+/g, " ").trim();
-  return kkTemplates.some((r) => r.test(t));
+  return nativeTemplates.some((r) => r.test(t));
 }
 
-/** Что отдать модели голоса: казахский — как есть, русский — с заменой казахских букв (ruRule). */
+/** Прежнее имя (lib/voice/synth.ts): «текст на языке рассказа — как есть». */
+export const isKkLibraryText = isNativeLibraryText;
+
+/** Что отдать модели голоса: текст на языке рассказа — как есть, русский — с заменой казахских букв (ruRule). */
 export function librarySynthText(text: string): string {
-  return isKkLibraryText(text) ? text : ruRule(text);
+  return isNativeLibraryText(text) ? text : ruRule(text);
+}
+
+/** Сколько фраз библиотеки на каждом языке (ru — без пометки языка) — для отчёта и /admin/voice. */
+export function libraryCounts(): Record<PhraseLang, number> {
+  const out: Record<PhraseLang, number> = { ru: 0, kk: 0, ko: 0, en: 0, uk: 0 };
+  for (const t of libraryTexts()) out[t.lang ?? "ru"] += 1;
+  return out;
 }

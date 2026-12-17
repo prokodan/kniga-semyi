@@ -30,7 +30,7 @@ export const UA_PACK: CulturePack = {
       text: {
         ru: "Что вы знаете о своих бабушках и дедушках? Откуда они были родом — из какого села или города? Как вы их называли дома?",
         uk: "Що ви знаєте про своїх бабусь і дідусів? Звідки вони були родом — з якого села чи міста? Як ви їх називали вдома?",
-        en: "What do you know about your grandparents? Where did they come from — which village or town? What did you call them at home?",
+        en: "What do you know about your grandparents? Where were they from — which village or town? What did you call them at home?",
       },
       minimum: ["имена или как называли дома (баба, дід, бабуся, дідусь)", "село или город, область", "что о них рассказывали в семье"],
     },
@@ -44,7 +44,7 @@ export const UA_PACK: CulturePack = {
         text: {
           ru: "Рассказывали ли в вашей семье о голоде 1932–1933 годов — Голодоморе? Расскажите только то, чем хочется поделиться, — можно и не отвечать.",
           uk: "Чи розповідали у вашій родині про голод 1932–1933 років — Голодомор? Розкажіть лише те, чим хочеться поділитися, — можна й не відповідати.",
-          en: "Did anyone in your family talk about the famine of 1932–1933, the Holodomor? Share only what you would like to — you don’t have to answer.",
+          en: "Did your family speak of the Holodomor, the famine of 1932–1933? Share only what you wish — you don't have to answer.",
         },
         minimum: ["кто из семьи пережил или рассказывал", "где это было", "что помнит или что рассказывали"],
       },
@@ -74,7 +74,7 @@ export const UA_PACK: CulturePack = {
       text: {
         ru: "Какой обычай или какую вещь вашей семьи — рушник, вышиванку, что-то другое — вы хотели бы сохранить? От кого они пришли?",
         uk: "Який звичай чи яку річ вашої родини — рушник, вишиванку, щось інше — ви хотіли б зберегти? Від кого вони прийшли?",
-        en: "Which family custom or keepsake — an embroidered towel, a vyshyvanka shirt, something else — would you like to keep alive? Who did it come from?",
+        en: "Which family custom or keepsake — an embroidered rushnyk, a vyshyvanka, something else — would you like to keep? Who did it come from?",
       },
       minimum: ["какой обычай или вещь", "от кого пришёл или досталась", "почему важно сохранить"],
     },

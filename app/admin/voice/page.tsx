@@ -5,6 +5,8 @@
 //     (#578: «Запустить на сервере» или workflow voice-library), вкладка не нужна.
 //  3. Произношение слов семьи: форма для голоса у людей и мест словаря, «▶ послушать», правка.
 //  4. Цена: ai_usage (шаги tts / pronounce).
+// Л3c: библиотека — на пяти языках (ru, kk, ko, en, uk). Раздел 2 — страница прослушивания: фильтр по языку и слою
+// (?lang=ko&layer=question), «▶ подряд» по показанным фразам и «👎 плохо» → карточка в «Решениях» (/admin/languages/decisions).
 // Окружение — то, где открыта страница: прод — база прода, превью / staging — база staging (у каждой своя библиотека).
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -17,15 +19,18 @@ import { clipProvider, comparePairs, providerLabel, routeLabel } from "@/lib/voi
 import { getLibraryJob, jobView, ttsFirstProvider, ttsOnVertex, type JobView } from "@/lib/voice/library-job";
 import { voiceUnity } from "@/lib/voice/unity";
 import { isSyncFiller, splitSyncFillers } from "@/lib/voice/library-texts";
+import { PHRASE_LANGS } from "@/lib/interview/phrases";
 import { summarizeEvents, summarizeStages, summarizeSync, SYNTH_TARGET, type EventSummary, type SyncSummary } from "@/lib/voice/metrics";
 import { realModel } from "@/lib/voice/synth";
 import { getVoiceStore } from "@/lib/voice/store";
 import { auditionView, fileOf, libraryView } from "@/lib/voice/synth";
 import { isLab, isAdminConfigured } from "../ai/_lib/session";
 import { familiesWithWords, familyWordsView, voiceCost, type FamilyWithWords, type VoiceCost, type WordView } from "./_lib/data";
-import { chooseVoiceAction, fillWordsAction, regenerateAction, saveStyleAction, upgradeAudioAction } from "./actions";
+import { BAD_MARKS, filterItems, filterQuery, LISTEN_LANG_NAMES, LISTEN_LAYERS, listenCounts, listenFilter } from "./_lib/listen";
+import { chooseVoiceAction, fillWordsAction, markBadAction, regenerateAction, saveStyleAction, upgradeAudioAction } from "./actions";
 import { CandidateRunner, MeasureButton } from "./_ui/CandidateRunner";
 import { LibraryRunner } from "./_ui/LibraryRunner";
+import { PlayQueue } from "./_ui/PlayQueue";
 import { ResynthRunner } from "./_ui/ResynthRunner";
 import { ServerRunner } from "./_ui/ServerRunner";
 import { TakePicker } from "./_ui/TakePicker";
@@ -68,7 +73,7 @@ function AudioFacts({ audio, bytes }: { audio: Record<string, unknown> | null; b
   );
 }
 
-export default async function VoicePage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; family?: string }> }) {
+export default async function VoicePage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; family?: string; lang?: string; layer?: string }> }) {
   if (!isAdminConfigured() || !(await isLab())) redirect("/admin");
   const sp = await searchParams;
   const store = getVoiceStore();
@@ -130,14 +135,26 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   // #762 «Единый голос»: играющие дубли библиотеки сделаны тем же голосом и путём, каким сейчас идёт живой синтез
   const unity = lib ? voiceUnity(items, lib.spec, await ttsFirstProvider(lib.spec.model)) : null;
 
+  // Л3c: фильтр «язык × слой» — только что показано в разделе 2 (счётчики, «единый голос», сравнение — по всей библиотеке)
+  const filter = listenFilter(sp);
+  const filtered = Boolean(filter.lang || filter.layer);
+  const shown = filterItems(items, filter);
+  const counts = listenCounts(items);
+  const query = filterQuery(filter);
+  /** Файл дубля, который играет продукт: выбранный, не выбран — первый */
+  const playingUrl = (it: (typeof items)[number]) => {
+    const c = it.takes[it.row?.chosen ?? 0];
+    return c?.status === "ready" && c.path ? (takeUrls.get(c.path) ?? null) : null;
+  };
   // #776: новые фразы-ожидания очереди звука (ref wait:N) — отдельной группой
-  const groups = splitSyncFillers(items);
+  const groups = splitSyncFillers(shown);
   const itemCard = (it: (typeof items)[number]) => (
     <Card key={it.key} id={`t-${it.key}`}>
       <p className="text-sm text-muted">
         {isSyncFiller(it) ? "новая фраза-ожидание (voice_sync)" : (KIND[it.kind] ?? it.kind)} · {it.ref}
+        {it.lang ? ` · ${LISTEN_LANG_NAMES[it.lang]}` : ""}
       </p>
-      <p>{it.text}</p>
+      <p lang={it.lang ?? "ru"}>{it.text}</p>
       {it.takes.length ? (
         <TakePicker
           textKey={it.key}
@@ -156,6 +173,23 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
         <input type="hidden" name="key" value={it.key} />
         <button type="submit" className={btnGhostCls}>
           Синтезировать заново
+        </button>
+      </form>
+      {/* Л3c: «плохо» → находка «голос» → карточка в «Решениях»; фильтр страницы сохраняется */}
+      <form action={markBadAction} className="mt-2 flex flex-wrap items-center gap-2" data-bad-form={it.key}>
+        <input type="hidden" name="key" value={it.key} />
+        {Object.entries(query).map(([k, v]) => (
+          <input key={k} type="hidden" name={k} value={v} />
+        ))}
+        <select name="mark" defaultValue="bad" aria-label="Что не так с голосом" className={`${inputCls} max-w-56`}>
+          {Object.entries(BAD_MARKS).map(([k, label]) => (
+            <option key={k} value={k}>
+              {label}
+            </option>
+          ))}
+        </select>
+        <button type="submit" className={btnGhostCls}>
+          👎 Плохо — в «Решения»
         </button>
       </form>
     </Card>
@@ -367,6 +401,52 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
             </div>
           </Card>
         ) : null}
+        <Card id="listen">
+          <form method="get" action="/admin/voice#listen" className="flex flex-wrap items-end gap-2" data-listen-filter>
+            <label className="flex flex-col gap-1 text-sm">
+              Язык
+              <select name="lang" defaultValue={filter.lang ?? ""} className={inputCls}>
+                <option value="">все языки · {items.length}</option>
+                {PHRASE_LANGS.map((l) => (
+                  <option key={l} value={l}>
+                    {LISTEN_LANG_NAMES[l]} · {counts.langs[l]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1 text-sm">
+              Слой
+              <select name="layer" defaultValue={filter.layer ?? ""} className={inputCls}>
+                <option value="">все слои</option>
+                {LISTEN_LAYERS.map((l) => (
+                  <option key={l} value={l}>
+                    {KIND[l] ?? l} · {counts.layers[l]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <button type="submit" className={btnGhostCls}>
+              Показать
+            </button>
+            {filtered ? (
+              <Link href="/admin/voice#listen" className="min-h-12 py-3 text-ink-soft underline underline-offset-4">
+                Сбросить
+              </Link>
+            ) : null}
+          </form>
+          <p className="mt-2 text-sm text-muted" data-listen-shown={shown.length}>
+            Показано фраз: <b>{shown.length}</b> из {items.length}
+            {filtered ? ` · ${filter.lang ? LISTEN_LANG_NAMES[filter.lang] : "все языки"} · ${filter.layer ? (KIND[filter.layer] ?? filter.layer) : "все слои"}` : ""}. «👎 Плохо» у фразы
+            заводит карточку в{" "}
+            <Link href="/admin/languages/decisions" className="underline underline-offset-4">
+              «Решениях»
+            </Link>
+            .
+          </p>
+          <div className="mt-2">
+            <PlayQueue items={shown.map((it) => ({ key: it.key, text: it.text, url: playingUrl(it) }))} />
+          </div>
+        </Card>
         <div className="flex flex-col gap-2" data-library-group="main">
           {groups.main.map(itemCard)}
         </div>
