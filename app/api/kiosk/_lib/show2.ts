@@ -42,7 +42,8 @@ async function rows(): Promise<{ rows: ShowRows; kinds: Map<string, Show2Kind> }
   const { storytellers, stories } = await src.showContent(families.map((f) => f.id));
   const db = getDbOrNull();
   const texts = db ? await loadStoryTexts(db, stories.map((s) => s.id)) : [];
-  return { kinds, rows: { families, storytellers, stories: stories.map((s) => withStoryTexts(s, texts)) } };
+  // Л6b (#1382): строки story_texts — и сырыми: у истории на языке рассказа текст только в них (buildShow)
+  return { kinds, rows: { families, storytellers, stories: stories.map((s) => withStoryTexts(s, texts)), ...(texts.length ? { texts } : {}) } };
 }
 
 export async function loadShow2(): Promise<ShowBook[]> {

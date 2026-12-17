@@ -9,6 +9,7 @@
 import { translateInput, type AiInput, type AiOutput } from "@/lib/ai/types";
 import { finishKinshipKk, finishKk, kkLeftCount, kkRetryNote, type KkFix, type KkResult } from "./kk";
 import type { NamePair } from "./names";
+import type { BookLang } from "@/lib/types";
 
 export type KkTranslateRun = (input: AiInput<"translate">) => Promise<AiOutput<"translate">>;
 
@@ -23,14 +24,19 @@ export async function translateKk(
   src: { text_ru: string; title: string; quote: string },
   names: NamePair[],
   required: NamePair[],
+  /** Л6b (#1382): язык оригинала (история на языке рассказа: uk / en / ko → kk); не задан — ru → kk, как всегда */
+  from: BookLang = "ru",
 ): Promise<KkTranslated> {
   const base = { text_ru: src.text_ru, title: src.title, quote: src.quote, ...(names.length ? { names } : {}) };
-  const first = finishKk(await run(translateInput("ru", "kk", base)), src.text_ru, required);
+  const source = from === "ru" ? undefined : { from, names };
+  const all = `${src.title}\n${src.text_ru}\n${src.quote}`;
+  const ru = from === "ru" ? src.text_ru : all;
+  const first = finishKk(await run(translateInput(from, "kk", base)), ru, required, source);
   const note = kkRetryNote(first.left);
   if (!note) return { res: first, retry: null };
-  const kin = (t: KkTranslated): KkTranslated => ({ ...t, res: finishKinshipKk(t.res, src.text_ru) });
+  const kin = (t: KkTranslated): KkTranslated => ({ ...t, res: finishKinshipKk(t.res, ru, from) });
   try {
-    const again = finishKk(await run(translateInput("ru", "kk", { ...base, retry_note: note })), src.text_ru, required);
+    const again = finishKk(await run(translateInput(from, "kk", { ...base, retry_note: note })), ru, required, source);
     if (kkLeftCount(again.left) < kkLeftCount(first.left)) return kin({ res: again, retry: { note, kept: "retry" } });
     return kin({ res: first, retry: { note, kept: "first" } });
   } catch (e) {
@@ -48,6 +54,7 @@ export function kkLogLines(id: string, t: KkTranslated): { info: string[]; warn:
   if (retry) info.push(`[pipeline] kk ${id}: повтор с замечанием (#313) — оставлена ${retry.kept === "retry" ? "вторая" : "первая"} попытка${retry.error ? ` (повтор: ${retry.error})` : ""}`);
   if (res.left.latin.length || res.left.hangul) warn.push(`[pipeline] kk ${id}: не по алфавиту — ${[...res.left.latin, res.left.hangul ? "хангыль" : ""].filter(Boolean).join(", ")}`);
   if (res.left.russian.length) warn.push(`[pipeline] kk ${id}: русские слова — ${res.left.russian.length}`);
+  if (res.left.sibling?.length) warn.push(`[pipeline] kk ${id}: старшинство не как в оригинале — ${res.left.sibling.length}`);
   if (res.left.kinship?.length) warn.push(`[pipeline] kk ${id}: родство — «әже» без бабушки в оригинале: ${res.left.kinship.join(", ")}`);
   if (res.left.style.length) warn.push(`[pipeline] kk ${id}: обращение к внукам вперемешку, абз. ${res.left.style.map((m) => m.paragraph).join(", ")}`);
   return { info, warn };

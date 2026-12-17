@@ -154,3 +154,47 @@ describe("#296: семья ушла с записи на уточнении — 
     expect((w.irepo.sessions.get(s.sessionId)!.state as SessionState).followup_at).toBeUndefined();
   });
 });
+
+describe("Л6b (#1382): поздний ответ у истории на языке рассказа — по её оригиналу", () => {
+  /** Глава собрана на языке рассказа (Л4e): русского текста нет, оригинал kk — строка story_texts. */
+  function native(w: ReturnType<typeof world>, id: string, origin: "ai" | "family" = "ai") {
+    const st = w.irepo.stories.get(id)!;
+    Object.assign(st, { text_ru: null, title: null, quote: null, text_ko: null, title_ko: null, quote_ko: null });
+    w.irepo.texts.set(id, [{ story_id: id, lang: "kk", title: "Үштөбе", text: "Мен Үштөбеде 1941 жылы тудым.", quote: null, is_original: true, origin }]);
+  }
+
+  it("свежая глава на kk без правок — отпускаем на пересборку, как русскую", async () => {
+    const w = world();
+    const { sessionId, id } = await deferredChapter(w);
+    native(w, id);
+    const r = await answerDeferred(w, sessionId);
+    expect(r.type !== "followup" && r.storyId).toBe(id);
+  });
+
+  it("глава на kk старше 30 мин — только followups и плашка дополнения (раньше пересобиралась: text_ru пуст)", async () => {
+    const w = world();
+    const { sessionId, id } = await deferredChapter(w);
+    native(w, id);
+    w.clock.t = new Date(w.irepo.stories.get(id)!.created_at).getTime() + SETTLED_CHAPTER_MS + 60_000;
+    const r = await answerDeferred(w, sessionId);
+    expect(r.type !== "followup" && r.storyId).toBeNull();
+    expect(w.irepo.stories.get(id)!.addition_pending).toBe(true);
+  });
+
+  it("свежая глава на kk, оригинал правила семья — не пересобираем", async () => {
+    const w = world();
+    const { sessionId, id } = await deferredChapter(w);
+    native(w, id, "family");
+    const r = await answerDeferred(w, sessionId);
+    expect(r.type !== "followup" && r.storyId).toBeNull();
+  });
+
+  it("settledChapter: оригинал на языке рассказа = глава собрана; без него — как раньше", () => {
+    const t0 = Date.parse("2026-12-17T00:00:00Z");
+    const created_at = new Date(t0).toISOString();
+    expect(settledChapter({ text_ru: null, created_at }, true, t0)).toBe(false);
+    expect(settledChapter({ text_ru: null, created_at }, true, t0, { text: "  " })).toBe(false);
+    expect(settledChapter({ text_ru: null, created_at }, true, t0, { text: "Мен…" })).toBe(true);
+    expect(settledChapter({ text_ru: null, created_at }, false, t0 + SETTLED_CHAPTER_MS + 1, { text: "Мен…" })).toBe(true);
+  });
+});

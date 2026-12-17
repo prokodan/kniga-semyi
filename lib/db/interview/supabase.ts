@@ -28,6 +28,7 @@ import type { Family, Session, Story } from "@/lib/types";
 import { tokenService } from "../token-service";
 import { familyEditedIn } from "./edited";
 import { loadNameHints } from "./names";
+import { loadStoryTexts } from "../book/texts";
 
 function fail(what: string, error: { message: string } | null): never {
   throw new Error(`${what}: ${error?.message ?? "нет данных"}`);
@@ -38,6 +39,11 @@ export class SupabaseInterviewRepo implements InterviewRepo {
 
   async familyEdited(storyId: string) {
     return familyEditedIn(this.db, storyId);
+  }
+
+  /** Л6b (#1382): строки story_texts истории (оригинал на языке рассказа). Ошибка / до migrate — пусто. */
+  async storyTexts(storyId: string) {
+    return loadStoryTexts(this.db, [storyId]);
   }
 
   async culturePacks(familyId: string) {

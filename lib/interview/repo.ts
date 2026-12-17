@@ -3,6 +3,7 @@
 // MemoryInterviewRepo — тесты, симулятор (I15) и локальный запуск без базы.
 import { nameHints } from "./names";
 import type { Session, SessionMode, Story } from "@/lib/types";
+import type { StoryTextRow } from "@/lib/book/texts";
 import type { SessionState } from "./policy";
 import type { SpineState } from "./spine";
 import type { ChapterGapsRow, GapSource, TellerStory } from "./gaps";
@@ -53,6 +54,11 @@ export interface InterviewRepo {
    * пересобирает — только дописывается в followups. Нет реализации / ошибка — «не правили».
    */
   familyEdited?(storyId: string): Promise<boolean>;
+  /**
+   * Л6b (#1382): строки story_texts истории — у истории на языке рассказа (Л4e) оригинал живёт только там (text_ru пуст).
+   * Поздний ответ на уточнение решает по оригиналу на её языке. Нет реализации / ошибка — пусто (как до Л6b).
+   */
+  storyTexts?(storyId: string): Promise<StoryTextRow[]>;
   /**
    * #413: открытая сессия семьи (mode family), которую стоит продолжить с другого устройства или после перезагрузки:
    * сессия последней записи рассказчика, если она не завершена; иначе — самая новая незавершённая, начатая после этой
@@ -187,6 +193,11 @@ export class MemoryInterviewRepo implements InterviewRepo {
   packsResolver?: (familyId: string) => string[] | null;
   async familyEdited(storyId: string) {
     return this.edited.has(storyId);
+  }
+  /** Л6b: строки story_texts по истории (тесты кладут сами: оригинал на языке рассказа, правки семьи) */
+  texts = new Map<string, StoryTextRow[]>();
+  async storyTexts(storyId: string) {
+    return this.texts.get(storyId) ?? [];
   }
   async culturePacks(familyId: string) {
     return this.packs.get(familyId) ?? this.packsResolver?.(familyId) ?? null;

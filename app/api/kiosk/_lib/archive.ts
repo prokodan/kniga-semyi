@@ -13,13 +13,13 @@ import "server-only";
 import { BLOCKS } from "@/content/questions/blocks";
 import { readyChapters, type ChapterPiece, type ChapterText } from "@/lib/book/chapters";
 import { orderByLife } from "@/lib/book/order";
-import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
+import { isNativeStory, loadStoryTexts, storyTextFor, storyTextIn, withStoryTexts, type StoryTextRow } from "@/lib/book/texts";
 import { getDbOrNull } from "@/lib/db";
 import { archiveDbSource } from "@/lib/db/api";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
 import { loadViews, onBookModule } from "@/lib/book/view/audience";
 import type { BookView } from "@/lib/book/view/types";
-import type { BookChapter, Family, Story, Storyteller } from "@/lib/types";
+import type { BookChapter, BookLang, Family, Story, Storyteller } from "@/lib/types";
 
 export interface ShowChapter {
   id: string;
@@ -66,6 +66,11 @@ export interface ShowRows {
   moduleIds?: string[];
   /** U5: модели книги киоска этих семей (id семьи → модель) */
   views?: Map<string, BookView>;
+  /**
+   * Л6b (#1382): строки story_texts историй — у истории на языке рассказа (Л4e) русских колонок нет, её текст — здесь.
+   * Нет — витрина как до Л6b (такие истории молча пропускались).
+   */
+  texts?: readonly StoryTextRow[];
 }
 
 const pick = <T extends object, K extends keyof T>(o: T, keys: K[]) => Object.fromEntries(keys.map((k) => [k, o[k]])) as Pick<T, K>;
@@ -113,6 +118,7 @@ async function rows(): Promise<ShowRows> {
     storytellers,
     stories: list.map((s) => withStoryTexts(s, texts)),
     ...(moduleIds.length ? { moduleIds } : {}),
+    ...(texts.length ? { texts } : {}),
   };
 }
 
@@ -122,6 +128,48 @@ function piecesText(pieces: readonly ChapterPiece[]): string {
     .map((p) => (p.kind === "ladder" ? p.lines.join("\n") : p.text).trim())
     .filter(Boolean)
     .join("\n\n");
+}
+
+// ── Л6b (#1382): история на языке рассказа (Л4e) — текст на основном языке книги ──────────────────────────────────────
+// Старая история (оригинал — русские колонки) идёт прежним путём, байт в байт. У истории на языке рассказа русского текста
+// может не быть вовсе: основной слот слайда — первый язык книги с текстом (модель книги: display.main при book_any_lang;
+// без модели — оригинал), второй — второй язык книги, если витрина его умеет (ko / kk).
+
+const SHOW_SECOND = ["ko", "kk"] as const;
+type ShowSecond = (typeof SHOW_SECOND)[number];
+const showSecond = (l: BookLang | null | undefined): ShowSecond | null => ((SHOW_SECOND as readonly string[]).includes(l ?? "") ? (l as ShowSecond) : null);
+
+/** Основной и второй язык показа семьи: модель книги с book_any_lang — её display; иначе — как было (ru, второй — ko / kk). */
+function showLangs(view: BookView | undefined): { main: BookLang; second: BookLang | null } {
+  return view?.display?.any ? { main: view.display.main, second: view.display.second } : { main: "ru", second: null };
+}
+
+/** Есть что показать: русский текст (как раньше) или оригинал истории на языке рассказа. */
+function hasShowText(s: StoryPick, rows: readonly StoryTextRow[] | undefined): boolean {
+  if ((s.text_ru ?? "").trim()) return true;
+  return Boolean(rows && isNativeStory(s, rows) && storyTextFor(s, rows, [])?.text?.trim());
+}
+
+/** Слайд истории на языке рассказа; старая история — null (её слайд — прежний). */
+function nativeSlide(s: StoryPick, rows: readonly StoryTextRow[] | undefined, langs: { main: BookLang; second: BookLang | null }, title: string): ShowChapter | null {
+  if (!rows || !isNativeStory(s, rows)) return null;
+  const main = storyTextFor(s, rows, [langs.main]);
+  if (!main?.text?.trim()) return null;
+  const lang2 = showSecond(langs.second);
+  const sec = lang2 && lang2 !== main.lang ? storyTextIn(s, rows, lang2) : null;
+  const b = BLOCKS.find((x) => x.id === s.block);
+  return {
+    id: s.id,
+    section: b?.ru ?? "Рассказ",
+    sectionKo: b?.ko ?? "이야기",
+    title: main.title?.trim() || title,
+    titleKo: sec?.title?.trim() || null,
+    quote: main.quote?.trim() || null,
+    quoteKo: sec?.quote?.trim() || null,
+    textRu: main.text.trim(),
+    textKo: sec?.text?.trim() || null,
+    ...(sec && lang2 === "kk" ? { lang2: "kk" as const } : {}),
+  };
 }
 
 function chapterSlide(t: { ru: ChapterText; ko?: ChapterText; kk?: ChapterText }, id: string, section: { ru: string; ko: string }): ShowChapter {
@@ -156,8 +204,11 @@ export function buildShow(r: ShowRows, opts: ShowOpts = {}): ShowFamily[] {
             st?.id,
           )
         : null;
-      const stories = orderByLife(r.stories.filter((s) => s.family_id === f.id && (s.text_ru ?? "").trim()));
+      const stories = orderByLife(r.stories.filter((s) => s.family_id === f.id && hasShowText(s, r.texts)));
+      const langs = showLangs(view);
       const chapters = stories.map((s, i): ShowChapter => {
+        const own = nativeSlide(s, r.texts, langs, `Рассказ ${i + 1}`);
+        if (own) return own;
         const b = BLOCKS.find((x) => x.id === s.block);
         return {
           id: s.id,
@@ -173,7 +224,7 @@ export function buildShow(r: ShowRows, opts: ShowOpts = {}): ShowFamily[] {
       });
       // #729: книга 2.0 — раздел с готовой связной главой одной главой (на месте своего раздела), остальное — рассказами
       const shown = view
-        ? viewSlides(view, stories, opts)
+        ? viewSlides(view, stories, opts, r.texts)
         : ready?.size
         ? BLOCKS.flatMap((b) => {
             const ch = ready.get(b.id);
@@ -215,15 +266,23 @@ function storySlide(s: StoryPick, title: string): ShowChapter {
  * если он есть в книге), рассказы раздела без главы и записанные после сборки — своими слайдами, раздел из одних
  * перенесённых кусков — слайдом с их текстом и пометкой «Из рассказа…». Рассказ без готового текста не показываем (как v1).
  */
-export function viewSlides(view: BookView, stories: readonly StoryPick[], opts: ShowOpts = {}): ShowChapter[] {
+export function viewSlides(view: BookView, stories: readonly StoryPick[], opts: ShowOpts = {}, rows?: readonly StoryTextRow[]): ShowChapter[] {
   const out: ShowChapter[] = [];
   let n = 0;
+  const langs = showLangs(view);
   for (const s of view.sections) {
     if (s.status === "none") continue;
     const meta = BLOCKS.find((b) => b.id === s.block);
     const section = { ru: meta?.ru ?? "Рассказ", ko: meta?.ko ?? "이야기" };
-    const ru = s.chapter?.texts.find((t) => t.lang === "ru");
-    if (ru && view.storyteller && s.block) {
+    // Л6b: книга не на русском (book_any_lang) — основной слот главы на основном языке книги; нет его — русский, как было
+    const mainText = langs.main !== "ru" ? s.chapter?.texts.find((t) => t.lang === langs.main) : undefined;
+    if (mainText && view.storyteller && s.block) {
+      const lang2 = showSecond(langs.second);
+      const sec = lang2 && lang2 !== mainText.lang ? s.chapter!.texts.find((t) => t.lang === lang2) : undefined;
+      out.push(chapterSlide(sec ? (lang2 === "ko" ? { ru: mainText, ko: sec } : { ru: mainText, kk: sec }) : { ru: mainText }, `chapter-${view.storyteller.id}-${s.block}`, section));
+    }
+    const ru = mainText ?? s.chapter?.texts.find((t) => t.lang === "ru");
+    if (ru && !mainText && view.storyteller && s.block) {
       const ko = s.chapter!.texts.find((t) => t.lang === "ko");
       const kk = opts.kk && !ko ? s.chapter!.texts.find((t) => t.lang === "kk") : undefined;
       out.push(chapterSlide(ko ? { ru, ko } : kk ? { ru, kk } : { ru }, `chapter-${view.storyteller.id}-${s.block}`, section));
@@ -231,10 +290,10 @@ export function viewSlides(view: BookView, stories: readonly StoryPick[], opts: 
     let any = false;
     for (const ref of [...(ru ? [] : s.stories), ...s.later]) {
       n += 1;
-      const story = stories.find((x) => x.id === ref.id && (x.text_ru ?? "").trim());
+      const story = stories.find((x) => x.id === ref.id && hasShowText(x, rows));
       if (!story) continue;
       any = true;
-      out.push(storySlide(story, `Рассказ ${n}`));
+      out.push(nativeSlide(story, rows, langs, `Рассказ ${n}`) ?? storySlide(story, `Рассказ ${n}`));
     }
     const pieces = s.fragments.filter((f) => !f.inChapter && f.text);
     if (!ru && !any && pieces.length) {

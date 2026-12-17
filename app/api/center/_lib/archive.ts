@@ -5,7 +5,7 @@ import "server-only";
 // Кабинет закрыт PIN — ссылки с токеном семьи видит только центр.
 import { BLOCKS } from "@/content/questions/blocks";
 import { orderByLife } from "@/lib/book/order";
-import { chapterText, loadStoryTexts } from "@/lib/book/texts";
+import { chapterText, loadStoryTexts, nativeOriginal } from "@/lib/book/texts";
 import { listenPath } from "@/lib/book/qr";
 import { getDbOrNull } from "@/lib/db";
 import { archiveDbSource } from "@/lib/db/api";
@@ -76,7 +76,9 @@ async function rows(): Promise<ArchiveRows> {
     stories: list.map((s) => {
       const cols = { ...s, text_ru: null, text_ko: null, quote_ko: null };
       const ru = chapterText(cols, texts, "ru");
-      return { ...s, title: ru.title, quote: ru.quote, title_ko: chapterText(cols, texts, "ko").title };
+      // Л6b (#1382): история на языке рассказа без русского перевода — название и цитата оригинала (а не «Рассказ N»)
+      const own = ru.title?.trim() ? null : nativeOriginal(cols, texts);
+      return { ...s, title: own?.title ?? ru.title, quote: own ? own.quote : ru.quote, title_ko: own?.lang === "ko" ? null : chapterText(cols, texts, "ko").title };
     }),
     books,
   };

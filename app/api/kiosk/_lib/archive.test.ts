@@ -169,3 +169,30 @@ describe("архив киоска", () => {
     expect(buildShow({ ...rows, views: new Map([["k1", view]]) }).filter((f) => f.id !== "k1")).toEqual(buildShow(rows).filter((f) => f.id !== "k1"));
   });
 });
+
+describe("Л6b (#1382): история на языке рассказа в киоске", () => {
+  const nat = story("n1", "k1", "roots", "2026-11-21T11:00:00Z", { title: null, title_ko: null, quote: null, quote_ko: null, text_ru: null, text_ko: null } as Partial<Story>);
+  const base = { families: [fam("k1")], storytellers: [st("k1", "Пак Анна")], stories: [nat, story("c2", "k1", "work", "2026-11-21T12:00:00Z")] };
+  const texts = [
+    { story_id: "n1", lang: "kk" as const, title: "Үштөбе", text: "Мен Үштөбеде тудым.", quote: "Тамыр бір", is_original: true },
+    { story_id: "n1", lang: "ko" as const, title: "우슈토베", text: "나는 우슈토베에서 태어났다.", quote: "뿌리는 하나" },
+  ];
+
+  it("без story_texts — как раньше: история без русского текста не показывается", () => {
+    expect(buildShow(pickShowRows(base))[0]!.chapters.map((c) => c.id)).toEqual(["c2"]);
+  });
+
+  it("со строками story_texts — показывается оригиналом, старая история — прежним слайдом", () => {
+    const shown = buildShow({ ...pickShowRows(base), texts })[0]!;
+    expect(shown.chapters.map((c) => c.id)).toEqual(["n1", "c2"]);
+    expect(shown.chapters[0]).toMatchObject({ title: "Үштөбе", textRu: "Мен Үштөбеде тудым.", quote: "Тамыр бір", textKo: null });
+    expect(shown.chapters[1]).toEqual(buildShow(pickShowRows(base))[0]!.chapters[0]);
+  });
+
+  it("книга на любом языке (display.any): основной язык книги, второй — корейский", () => {
+    const view = { display: { any: true, langs: ["kk", "ko"], main: "kk", second: "ko", mode: "spread" }, sections: [], storyteller: null } as never;
+    const slides = viewSlides({ ...(view as object), sections: [{ status: "ready", block: "roots", key: "roots", chapter: null, stories: [{ id: "n1" }], later: [], fragments: [] }] } as never, pickShowRows(base).stories, {}, texts);
+    expect(slides).toHaveLength(1);
+    expect(slides[0]).toMatchObject({ id: "n1", title: "Үштөбе", textRu: "Мен Үштөбеде тудым.", titleKo: "우슈토베", textKo: "나는 우슈토베에서 태어났다." });
+  });
+});

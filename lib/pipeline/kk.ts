@@ -8,9 +8,14 @@
 //      формы множественного «сіздер» (болыңыздар, бір-біріңізге) → «сендер» — однозначные окончания; остальное — флажок;
 //   3) имена семьи (как #121 #124 для ko): одно казахское написание имени / места во всей книге — family_entities.name_kk.
 //      Написание узнаём из текста перевода без ИИ: казахские буквы — «двойники» русских (Сауле ↔ Сәуле, Уштобе ↔ Үштөбе).
-import type { FamilyEntity } from "@/lib/types";
+// Л6b (#1382): правила языка назначения (kk), а не пары ru → kk: оригинал бывает и kk-соседом (uk / en / ko — история на
+// языке рассказа, Л4e). Параметр `from` (по умолчанию ru — всё как было, байт в байт): у латинского оригинала (en) слово
+// целиком латиницей в переводе — недопереведённое слово (флажок и повтор, а не транслитерация); бабушка оригинала (#343) —
+// по словам его языка; старшинство братьев и сестёр (#468 для kk: іні / қарындас ≠ аға / әпке) — флажок к повтору.
+import type { BookLang, FamilyEntity } from "@/lib/types";
 import { rankEntities, sameEntity } from "./entities";
 import type { NamePair, Translated } from "./names";
+import { siblingCues, siblingsIn } from "./sibling-cues";
 
 export interface KkFix {
   /**
@@ -62,7 +67,7 @@ export function kzLatinToCyr(word: string): string | null {
   return out;
 }
 
-function fixToken(tok: string, ru: string): string | null {
+function fixToken(tok: string, ru: string, latinSource = false): string | null {
   if (!LATIN.test(tok)) return null;
   if (CYR.test(tok)) {
     // смешанное слово: двойники → кириллица, оставшаяся латиница — по таблице казахской латиницы
@@ -76,16 +81,17 @@ function fixToken(tok: string, ru: string): string | null {
     return out;
   }
   // целиком латиницей: только строчные (заглавные — аббревиатура / имя / бренд — не угадываем) и не из оригинала
-  if (tok !== tok.toLowerCase() || tok.length > 15) return null;
+  // Л6b: у латинского оригинала (en) такое слово — недопереведённое, а не казахская латиница: не угадываем, флажок
+  if (latinSource || tok !== tok.toLowerCase() || tok.length > 15) return null;
   if (new RegExp(`(^|[^\\p{L}])${tok}($|[^\\p{L}])`, "iu").test(ru)) return null;
   return kzLatinToCyr(tok);
 }
 
 /** Латиница в казахском тексте → кириллица (что исправить однозначно). Остальное — флажок `latin` / `hangul`. */
-export function fixKkScript(text: string, ru = ""): { text: string; fixed: KkFix[] } {
+export function fixKkScript(text: string, ru = "", latinSource = false): { text: string; fixed: KkFix[] } {
   const fixed: KkFix[] = [];
   const out = text.replace(TOKEN, (tok) => {
-    const to = fixToken(tok, ru);
+    const to = fixToken(tok, ru, latinSource);
     if (!to || to === tok) return tok;
     fixed.push({ kind: "script", from: tok, to });
     return to;
@@ -351,15 +357,23 @@ const backSuffix = (suf: string) => {
 /** «апамыз…» (наша) → «апам…» (моя): окончание падежа после «-ым» другое (апамызға → апама). */
 const OUR_TO_MY: Record<string, string> = { "": "", ға: "а", дың: "ның", ды: "ды", да: "да", дан: "нан", бен: "мен", мен: "мен", дағы: "дағы" };
 
-function kinWords(ru: string) {
+/** Л6b: бабушка в оригинале не на русском — словами его языка (украинский, английский, корейский с частицей). */
+const GRANDMA_OF: Partial<Record<BookLang, RegExp>> = {
+  uk: /^(?:бабус\p{L}*|бабц\p{L}*|бабун\p{L}*|бабу\p{L}*|баб(?:а|и|і|у|ою)|әже\p{L}*)$/u,
+  en: /^(?:grand(?:ma|mother|mom|mum|ny|mas|mothers)|granny|grannie|nan|nana|nanna|gran)$/u,
+  ko: /^할머니/u,
+};
+
+function kinWords(ru: string, from: BookLang = "ru") {
   const w = ru.toLowerCase().match(TOKEN) ?? [];
-  return { grandma: w.some((x) => RU_GRANDMA.test(x)), apa: w.filter((x) => RU_APA.test(x)) };
+  const grandma = from === "ru" || from === "kk" || !GRANDMA_OF[from] ? RU_GRANDMA : GRANDMA_OF[from]!;
+  return { grandma: w.some((x) => grandma.test(x) || (from !== "ru" && RU_GRANDMA.test(x))), apa: w.filter((x) => RU_APA.test(x) || (from !== "ru" && /^apa(?:m|myz)?$/u.test(x))) };
 }
 
 /** «әже…» в переводе, хотя бабушки в оригинале нет (#343). Пусто — с родством всё сходится. */
-export function kinshipLeftKk(text: string, ru = ""): string[] {
+export function kinshipLeftKk(text: string, ru = "", from: BookLang = "ru"): string[] {
   if (!ru.trim()) return [];
-  const k = kinWords(ru);
+  const k = kinWords(ru, from);
   if (k.grandma) return [];
   return [...new Set((text.match(TOKEN) ?? []).filter((t) => KK_GRANDMA.test(t.toLowerCase())))];
 }
@@ -368,11 +382,13 @@ export function kinshipLeftKk(text: string, ru = ""): string[] {
  * Последний шаг (после повтора): «әже…» → «апа…», только если в оригинале есть «апа / апам» и нет бабушки.
  * Без «апа» в оригинале — не знаем, кто это: только флажок (kinshipLeftKk).
  */
-export function fixKinshipKk(text: string, ru = ""): { text: string; fixed: KkFix[] } {
-  const k = kinWords(ru);
+export function fixKinshipKk(text: string, ru = "", from: BookLang = "ru"): { text: string; fixed: KkFix[] } {
+  const k = kinWords(ru, from);
   if (k.grandma || !k.apa.length) return { text, fixed: [] };
   // только «апам» (моя) и ни одного «апамыз» (наша) — «әжеміз» переводим как «апам»
-  const onlyMy = k.apa.some((x) => x.startsWith("апам")) && !k.apa.some((x) => x.startsWith("апамыз"));
+  const my = (x: string) => x.startsWith("апам") || x.startsWith("apam");
+  const our = (x: string) => x.startsWith("апамыз") || x.startsWith("apamyz");
+  const onlyMy = k.apa.some(my) && !k.apa.some(our);
   const fixed: KkFix[] = [];
   const out = text.replace(TOKEN, (tok) => {
     if (!KK_GRANDMA.test(tok.toLowerCase())) return tok;
@@ -386,17 +402,53 @@ export function fixKinshipKk(text: string, ru = ""): { text: string; fixed: KkFi
 }
 
 /** fixKinshipKk для готового результата (text_ko / title_ko / quote_ko — казахский текст), остаток пересчитан. */
-export function finishKinshipKk<T extends Translated>(res: KkResult<T>, ru: string): KkResult<T> {
+export function finishKinshipKk<T extends Translated>(res: KkResult<T>, ru: string, from: BookLang = "ru"): KkResult<T> {
   if (!res.left.kinship?.length) return res;
   const fixed = [...res.fixed];
   const one = (s: string) => {
-    const r = fixKinshipKk(s, ru);
+    const r = fixKinshipKk(s, ru, from);
     fixed.push(...r.fixed);
     return r.text;
   };
   const out = { ...res.out, text_ko: one(res.out.text_ko), title_ko: one(res.out.title_ko), quote_ko: one(res.out.quote_ko) };
   const all = [out.title_ko, out.text_ko, out.quote_ko].join("\n");
-  return { out, fixed, left: { ...res.left, kinship: kinshipLeftKk(all, ru) } };
+  return { out, fixed, left: { ...res.left, kinship: kinshipLeftKk(all, ru, from) } };
+}
+
+// ── 4в. Старшинство братьев и сестёр (Л6b: #468 для kk) ─────────────────────
+// Казахский, как корейский, различает младших (іні, қарындас, сіңлі) и старших (аға, әпке). У перевода не с русского
+// (история на языке рассказа) проверяем: младший брат / сестра оригинала рядом со своим именем стали в переводе аға / әпке
+// (и наоборот). Исправлять без ИИ не берёмся (гармония гласных окончаний) — замечание к одному повтору.
+
+const KK_OLDER = /(?<!\p{L})(аға\p{L}{0,6}|әпке\p{L}{0,6})(?!\p{L})/u;
+const KK_YOUNGER = /(?<!\p{L})(іні\p{L}{0,6}|қарындас\p{L}{0,6}|сіңлі\p{L}{0,6})(?!\p{L})/u;
+
+/** Старшинство не как в оригинале: «Ербол (младший брат) — Ербол ағам». Пусто — сходится. Только для оригинала не на ru. */
+export function siblingLeftKk(text: string, src: string, names: readonly NamePair[], from: BookLang): string[] {
+  const cues = from === "ru" ? null : siblingCues(from);
+  if (!cues || !src.trim()) return [];
+  const kkOf = (n: string) => names.find((p) => sameEntity(p.ru, n) || foldKk(p.ru) === foldKk(n))?.ko.trim() || n;
+  const out: string[] = [];
+  const near = (name: string, word: RegExp) => {
+    // имя и слово старшинства рядом — до двух слов в обе стороны: «Ербол ағам», «ағам Ербол», «інім Ерболға келді»
+    const words = text.match(TOKEN) ?? [];
+    const head = foldKk(name.split(/\s+/)[0] ?? "");
+    if (head.length < 2) return null;
+    for (let i = 0; i < words.length; i++) {
+      if (!foldKk(words[i]!).startsWith(head)) continue;
+      for (const j of [i - 2, i - 1, i + 1, i + 2]) if (j >= 0 && j < words.length && word.test(words[j]!)) return words[j]!;
+    }
+    return null;
+  };
+  for (const s of siblingsIn(src, cues.younger, cues)) {
+    const w = near(kkOf(s.name), KK_OLDER);
+    if (w) out.push(`${s.name}: «${w}» (в оригинале — ${s.sister ? "младшая сестра" : "младший брат"})`);
+  }
+  for (const s of siblingsIn(src, cues.older, cues)) {
+    const w = near(kkOf(s.name), KK_YOUNGER);
+    if (w) out.push(`${s.name}: «${w}» (в оригинале — ${s.sister ? "старшая сестра" : "старший брат"})`);
+  }
+  return out;
 }
 
 // ── Всё вместе: после перевода ru → kk ──────────────────────────────────────
@@ -405,14 +457,34 @@ export interface KkResult<T extends Translated> {
   out: T;
   fixed: KkFix[];
   /** Что исправить не удалось — для логов, kk-check, повтора с замечанием (#313) и repair-chapters */
-  left: { latin: string[]; hangul: boolean; style: StyleMix[]; russian: string[]; /** #343: «әже…» без бабушки в оригинале */ kinship?: string[] };
+  left: {
+    latin: string[];
+    hangul: boolean;
+    style: StyleMix[];
+    russian: string[];
+    /** #343: «әже…» без бабушки в оригинале */
+    kinship?: string[];
+    /** Л6b: старшинство брата / сестры не как в оригинале (только перевод не с русского) */
+    sibling?: string[];
+  };
+}
+
+/** Л6b: как сверять перевод на kk с оригиналом не на русском. Не задано — ru → kk, как всегда. */
+export interface KkSource {
+  from: BookLang;
+  /** Словарь написаний (оригинал → kk) — найти имя брата / сестры в переводе */
+  names?: readonly NamePair[];
 }
 
 /** Алфавит → русские слова → обращение к внукам → имена по словарю (text_ko / title_ko / quote_ko = казахский текст). */
-export function finishKk<T extends Translated>(raw: T, ru: string, required: NamePair[] = []): KkResult<T> {
+export function finishKk<T extends Translated>(raw: T, ru: string, required: NamePair[] = [], source?: KkSource): KkResult<T> {
+  const from = source?.from ?? "ru";
+  // латинский оригинал: слова латиницей в переводе не «из оригинала» — их надо перевести (флажок), а не оставить
+  const latinSource = from === "en";
+  const own = latinSource ? "" : ru;
   const fixed: KkFix[] = [];
   const one = (s: string, style: boolean) => {
-    const a = fixKkScript(s, ru);
+    const a = fixKkScript(s, own, latinSource);
     const r = fixRussianKk(a.text, ru);
     const b = style ? fixGrandkidsKk(r.text) : { text: r.text, fixed: [] };
     const c = applySpellingsKk(b.text, required);
@@ -423,15 +495,21 @@ export function finishKk<T extends Translated>(raw: T, ru: string, required: Nam
   // цитата — та же фраза, что в тексте: если в тексте поправили обращение, правим и её
   for (const f of fixed) if (f.kind === "style") out.quote_ko = out.quote_ko.split(f.from).join(f.to);
   const all = [out.title_ko, out.text_ko, out.quote_ko].join("\n");
-  const left = kkScriptLeft(all, ru);
-  return { out, fixed, left: { ...left, style: grandkidsMixedKk(out.text_ko), russian: russianLeftKk(all, ru), kinship: kinshipLeftKk(all, ru) } };
+  const left = kkScriptLeft(all, own);
+  if (from === "ru") return { out, fixed, left: { ...left, style: grandkidsMixedKk(out.text_ko), russian: russianLeftKk(all, ru), kinship: kinshipLeftKk(all, ru) } };
+  const sibling = siblingLeftKk(all, ru, [...required, ...(source?.names ?? []), ...(raw.names ?? [])], from);
+  return {
+    out,
+    fixed,
+    left: { ...left, style: grandkidsMixedKk(out.text_ko), russian: russianLeftKk(all, ru), kinship: kinshipLeftKk(all, ru, from), ...(sibling.length ? { sibling } : {}) },
+  };
 }
 
 // ── 5. Повтор с замечанием (#313) ───────────────────────────────────────────
 
 /** Сколько осталось не так (для выбора: первая попытка или повтор). Обращение к внукам — не повод для повтора. */
 export function kkLeftCount(left: KkResult<Translated>["left"]): number {
-  return left.latin.length + (left.hangul ? 1 : 0) + left.russian.length + (left.kinship?.length ?? 0);
+  return left.latin.length + (left.hangul ? 1 : 0) + left.russian.length + (left.kinship?.length ?? 0) + (left.sibling?.length ?? 0);
 }
 
 /**
@@ -448,6 +526,14 @@ export function kkRetryNote(left: KkResult<Translated>["left"]): string | null {
     ? ` Родство искажено: в переводе ${left.kinship.slice(0, 4).map((w) => `«${w}»`).join(", ")} (бабушка), а в оригинале бабушки нет — ` +
       "родство рассказчика переводи ровно как в оригинале: «апа / апам» → «апа / апам», мама → анам, не «әже»."
     : "";
+  // Л6b: старшинство (только перевод не с русского — у ru → kk поля нет, замечание прежнее)
+  const sib = left.sibling?.length
+    ? ` Старшинство искажено: ${left.sibling.slice(0, 3).join("; ")} — младший брат / сестра оригинала по-казахски іні / қарындас / сіңлі, старшие — аға / әпке, ровно как в оригинале.`
+    : "";
+  if (sib) {
+    const head = parts.length ? `В прошлой попытке перевода остались ${parts.join("; ")}.` : "В прошлой попытке перевода ошибка.";
+    return `${head}${kin}${sib} Переведи заново целиком по всем правилам.`.slice(0, 600);
+  }
   if (!parts.length && !kin) return null;
   if (!parts.length) return `В прошлой попытке перевода ошибка.${kin} Переведи главу заново целиком по всем правилам.`.slice(0, 600);
   return (

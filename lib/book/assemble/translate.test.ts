@@ -216,3 +216,47 @@ describe("kr_structure_retry: лишний абзац в корейской гл
     expect(structureRetryNote({ paragraphs: 8, headings: 1 }, { paragraphs: 8, headings: 0 })).toBe("подзаголовков «## » в переводе 0, в оригинале 1");
   });
 });
+
+describe("Л6b (#1382): глава новой пары на ko / kk — правила языка назначения", () => {
+  const kkChapter: TranslateChapterInput["chapter"] = {
+    paragraphs: [
+      { text: "Мен 1952 жылы Қызылордада тудым.", ladder: false, stories: [] },
+      { text: "Інім Ербол үнемі ауыратын.", ladder: false, stories: [] },
+    ],
+    captions: [],
+    epigraph: "",
+    subtitle: "Қызылордада",
+  };
+  const dict = [{ ru: "Ербол", ko: "예르볼" }];
+
+  it("kk → ko: год без цифр и 오빠 у младшего брата — исправления #468 без ИИ (как у ru → ko: повтор не нужен)", async () => {
+    const bad = { text_ko: "나는 52년에 크질오르다에서 태어났다.\n\n예르볼 오빠는 늘 아팠다.", title_ko: "크질오르다에서", quote_ko: "", names: dict };
+    const f = fakeAi([bad, bad]);
+    const t = await translateChapter(f.ai, { lang: "ko", from: "kk", block: "roots", chapter: kkChapter, names: dict, required: dict });
+    expect(f.inputs).toHaveLength(1);
+    expect(f.inputs[0]).toMatchObject({ from: "kk", to: "ko", chapter: true });
+    expect(t.fixed).toEqual(expect.arrayContaining(["year: 52년 → 1952년", "sibling: 예르볼 오빠는 → 남동생 예르볼은"]));
+    expect(t.text).toBe("나는 1952년에 크질오르다에서 태어났다.\n\n남동생 예르볼은 늘 아팠다.");
+    expect(t.ok).toBe(true);
+  });
+
+  it("en → kk: «ағам» у младшего брата — флажок major (глава не показывается без повтора, который это исправит)", async () => {
+    const enChapter: TranslateChapterInput["chapter"] = {
+      paragraphs: [{ text: "My little brother Tom was always ill.", ladder: false, stories: [] }],
+      captions: [],
+      epigraph: "",
+      subtitle: "",
+    };
+    const tom = [{ ru: "Tom", ko: "Том" }];
+    const bad = { text_ko: "Том ағам үнемі ауыратын.", title_ko: "", quote_ko: "", names: tom };
+    const good2 = { text_ko: "Інім Том үнемі ауыратын.", title_ko: "", quote_ko: "", names: tom };
+    const f = fakeAi([bad, good2]);
+    const t = await translateChapter(f.ai, { lang: "kk", from: "en", block: "roots", chapter: enChapter, names: tom, required: [] });
+    expect(f.inputs[1]!.retry_note).toMatch(/іні/);
+    expect(t.text).toBe("Інім Том үнемі ауыратын.");
+    expect(t.ok).toBe(true);
+    const only = await translateChapter(fakeAi([bad]).ai, { lang: "kk", from: "en", block: "roots2", chapter: enChapter, names: tom, required: [] });
+    expect(only.flags.some((x) => x.severity === "major" && /старшинство/.test(x.detail))).toBe(true);
+    expect(only.ok).toBe(false);
+  });
+});

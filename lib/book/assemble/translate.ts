@@ -20,6 +20,7 @@ import { finishKk, kkLeftCount, kkRetryNote } from "@/lib/pipeline/kk";
 import { fixKoOut, koGuardFlags, koRetryNote } from "@/lib/pipeline/ko-guard";
 import { dictNameNote, enforceDictNames, mentionsRu, type DictNameIssue } from "@/lib/pipeline/name-dict";
 import { applySpellings, type NamePair } from "@/lib/pipeline/names";
+import { finishPair } from "@/lib/pipeline/pair-rules";
 import type { BookLang } from "@/lib/types";
 import { chapterParas, paragraphNote, parseBackNote } from "./back";
 import { readerText, type ChapterCaption, type Composed } from "./checks";
@@ -323,6 +324,21 @@ async function translateChapterOnce(ai: Ai, input: TranslateChapterInput, opts?:
       fixed.push(...k.fixed.map((f) => `${f.kind}: ${f.from} → ${f.to}`));
       note = kkLeftCount(k.left) ? kkRetryNote(k.left) : null;
       nameErrors = kkNameErrors(ruAll, `${out.title_ko}\n${out.text_ko}\n${out.quote_ko}`, input.required);
+    } else if (!legacy && (input.lang === "ko" || input.lang === "kk")) {
+      // Л6b (#1382): новая пара на ko / kk (kk → ko, en → kk, uk → ko…) — правила языка назначения, как у ru → ko / ru → kk:
+      // ko — #468 годы и старшинство (по словам языка оригинала), слово родства, кириллица, #529 имена по словарю;
+      // kk — алфавит, русские слова, обращение к внукам, имена, родство (#343), старшинство іні / аға; годы — у обоих
+      const p = finishPair(from, input.lang, ru, out, { names: input.names, required });
+      out = p.out;
+      fixed.push(...p.fixed);
+      note = p.note;
+      nameErrors = p.nameErrors;
+      for (const l of p.left) flags.push({ rule: l.rule, severity: l.severity, detail: l.detail });
+      const q = fixQuote(out.text_ko, out.quote_ko);
+      if (q !== out.quote_ko) {
+        fixed.push(q ? `эпиграф → фраза текста «${q.slice(0, 40)}»` : "эпиграф не нашёлся в тексте — без эпиграфа");
+        out = { ...out, quote_ko: q };
+      }
     } else {
       // #495: kk → ru. Годы оригинала цифрами — те же в переводе. Л2b-1: так же любая пара не ru → ko / kk
       const have = fourDigitYears(`${out.title_ko}\n${out.text_ko}`);

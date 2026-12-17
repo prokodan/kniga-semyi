@@ -560,6 +560,8 @@ export interface RunLangPathsOptions {
   mixedDir?: string;
   /** Л4e: истории двумя путями (eval/story-paths.ts); по умолчанию — нет (их включает прогон eval: runLangPathsEval) */
   stories?: boolean;
+  /** Л6b: в историях — перевод с оригинала по правилам языка назначения; false — без него (EVAL_STORY_PAIR=0) */
+  storyPair?: boolean;
 }
 
 export async function runLangPaths(ai: LangPathAi, o: RunLangPathsOptions = {}): Promise<LangPathsReport> {
@@ -603,7 +605,7 @@ export async function runLangPaths(ai: LangPathAi, o: RunLangPathsOptions = {}):
     }
   }
   // Л4e (#1323): те же персонажи — истории двумя путями (редактор на языке рассказа против редактора по-русски + перевода)
-  const stories = !o.stories ? undefined : await runStoryPaths(ai.main, personas, { concurrency: o.concurrency ?? 1, late, ...(o.log ? { log: o.log } : {}) });
+  const stories = !o.stories ? undefined : await runStoryPaths(ai.main, personas, { concurrency: o.concurrency ?? 1, late, ...(o.log ? { log: o.log } : {}), ...(o.storyPair === false ? { pair: false } : {}) });
   if (stories) skipped.push(...stories.skipped.map((k) => `истории ${k}`));
   return { schema: LANG_PATHS_SCHEMA, generatedAt: (o.now?.() ?? new Date()).toISOString(), commit: o.commit ?? null, mock: o.mock ?? false, flag: "book_any_lang", models: ai.models, costNote: COST_NOTE, langs, chapters, skipped, overall, mixed, ...(stories ? { stories } : {}) };
 }

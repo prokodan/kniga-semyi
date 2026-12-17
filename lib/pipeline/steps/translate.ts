@@ -8,6 +8,7 @@ import { kkLogLines, translateKk } from "../kk-translate";
 import { fixKoOut, retryKoIfFlagged } from "../ko-guard";
 import { dictNameNote, enforceDictNames, guardSpelling } from "../name-dict";
 import { applySpellings, learnSpellings, requiredSpellings } from "../names";
+import { pairLogLines, translatePair } from "../pair-rules";
 import { textHash } from "@/lib/book/texts";
 import type { BookLang } from "@/lib/types";
 import type { PipelinePatch } from "../repo";
@@ -146,14 +147,14 @@ async function toKorean({ story, ai, repo, deadline }: StepContext): Promise<Pip
   return { text_ko: out.text_ko, title_ko: out.title_ko, quote_ko: out.quote_ko };
 }
 
-const FOUR_DIGIT_YEAR = /(?<!\d)(1[89]\d\d|20[0-4]\d)(?!\d)/g;
-const yearsOf = (s: string) => new Set([...s.matchAll(FOUR_DIGIT_YEAR)].map((m) => m[1]!));
-
 /**
  * Л4e: перевод истории с оригинала на языке рассказа (`from`) на каждый язык плана — translate(from, to) Л2b-1: промпт
- * языка назначения + translate.pair.md для пар не из «родных». Годы цифрами оригинала должны остаться в переводе — иначе
- * один повтор с замечанием; в корейском — без кириллицы (написание словаря семьи или хангыль, #163). Правки семьи на
- * языке перевода (origin family) план не включает — их ИИ не перетирает (#1322). Строки — в story_texts с хэшем оригинала.
+ * языка назначения + translate.pair.md для пар не из «родных». Правки семьи на языке перевода (origin family) план не
+ * включает — их ИИ не перетирает (#1322). Строки — в story_texts с хэшем оригинала.
+ * Л6b (#1382): защиты — правила языка назначения (lib/pipeline/pair-rules.ts), как у ru → ko / ru → kk: годы цифрами у
+ * любого языка; ko — #468 (годы, старшинство по словам языка оригинала, слово родства), #163 кириллица, #529 имена по словарю
+ * семьи; kk — finishKk (алфавит, русские слова, обращение к внукам, имена, родство #343) и старшинство іні / аға. Что не
+ * исправить без ИИ — одно замечание к одному повтору.
  */
 async function fromOriginal(ctx: StepContext, from: BookLang): Promise<PipelinePatch> {
   const { story, ai, repo, deadline } = ctx;
@@ -161,21 +162,21 @@ async function fromOriginal(ctx: StepContext, from: BookLang): Promise<PipelineP
   if (!own?.text?.trim()) throw new StepError(`Нет текста истории на языке рассказа (${from}) для перевода`);
   if (!repo.saveText) throw new StepError("Перевод здесь не сохранить");
   const entities = repo.familyEntities ? await repo.familyEntities(story).catch(() => []) : [];
-  const source = { text_ru: own.text, title: own.title ?? "", quote: own.quote ?? "" };
-  const want = yearsOf(`${source.title}\n${source.text_ru}`);
+  const source = { text: own.text, title: own.title ?? "", quote: own.quote ?? "" };
   const opts = { storyId: story.id, familyId: story.family_id, deadline };
   for (const to of story.pending_langs ?? []) {
     if (to === from || story.kept_langs?.includes(to)) continue;
-    const names = to === "ko" ? namesForTranslate(entities) : [];
-    const base = { ...source, ...(names.length ? { names } : {}) };
-    let out = await ai.run("translate", translateInput(from, to, base), opts);
-    const lost = (o: typeof out) => [...want].filter((y) => !yearsOf(`${o.title_ko}\n${o.text_ko}`).has(y));
-    if (lost(out).length) {
-      const note = `В прошлой попытке перевода пропали годы оригинала: ${lost(out).slice(0, 6).join(", ")}. Переведи заново целиком, каждый год — теми же цифрами.`;
-      const again = await ai.run("translate", translateInput(from, to, { ...base, retry_note: note }), opts);
-      if (lost(again).length <= lost(out).length) out = again;
-    }
-    if (to === "ko") out = fixCyrillic(out, requiredSpellings(entities)).out;
+    const dict =
+      to === "ko"
+        ? { names: namesForTranslate(entities), required: requiredSpellings(entities) }
+        : to === "kk"
+          ? { names: namesForTranslateKk(entities), required: requiredSpellingsKk(entities) }
+          : { names: [], required: [] };
+    const t = await translatePair((input) => ai.run("translate", input, opts), from, to, source, dict);
+    const lines = pairLogLines(story.id.slice(0, 8), from, to, t);
+    for (const l of lines.info) console.info(l);
+    for (const l of lines.warn) console.warn(l);
+    const out = t.out;
     await repo.saveText(story, to, { title: out.title_ko || null, text: out.text_ko, quote: out.quote_ko || null }, { sourceHash: textHash(own.text) });
   }
   return {};
