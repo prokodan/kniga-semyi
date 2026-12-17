@@ -28,7 +28,7 @@ export const BEHEST_TITLE = "Наказ внукам";
  * Л2b-2 (#1305, флаг book_any_lang): заголовок вставки на языке рассказа. ko / en / uk / kk — черновик до вычитки
  * носителем (#1286); показ книги на этих языках — Л2c, до него страница и PDF берут BEHEST_TITLE.
  */
-export const BEHEST_TITLES: Readonly<Record<ChapterLang, string>> = { ru: BEHEST_TITLE, kk: "Немерелерге өсиет", ko: "손주들에게 남기는 말", en: "A message for the grandchildren", uk: "Наказ онукам" };
+export const BEHEST_TITLES: Readonly<Record<ChapterLang, string>> = { ru: BEHEST_TITLE, kk: "Немерелерге өсиет", ko: "손주들에게 남기는 말", en: "Words for my grandchildren", uk: "Наказ онукам" };
 export const BEHEST_MAX: number = OTK_THRESHOLDS.behestMax;
 /** Фраз из одной истории — не больше: наказ собирается из разных рассказов. */
 const PER_STORY = 2;
