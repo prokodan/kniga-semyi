@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "at": "2026-12-17T10:08:16.314Z",
-  "sha": "d68c87eab6ce011a62c8a592b60068e5e416b14c",
+  "at": "2026-12-17T10:21:24.385Z",
+  "sha": "8da183be58aef21dc3de3786de3074d6a548f623",
   "langs": {
     "kk": {
-      "wins": 2,
-      "ties": 6,
+      "wins": 4,
+      "ties": 4,
       "losses": 0,
       "factsRed": 0,
       "chapters": 8
@@ -18,15 +18,15 @@
       "chapters": 8
     },
     "en": {
-      "wins": 3,
-      "ties": 4,
+      "wins": 2,
+      "ties": 5,
       "losses": 1,
       "factsRed": 0,
       "chapters": 8
     },
     "uk": {
-      "wins": 3,
-      "ties": 5,
+      "wins": 2,
+      "ties": 6,
       "losses": 0,
       "factsRed": 0,
       "chapters": 8
