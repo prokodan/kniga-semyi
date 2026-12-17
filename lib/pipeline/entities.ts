@@ -80,6 +80,8 @@ function seenIn(source: string, word: string): Seen {
     const t = m[0];
     const f = fold(t);
     if (!f.startsWith(prefix) || f.length - prefix.length > 6) continue;
+    // Л6a (#1382): письмо без заглавных (хангыль) о «бытовом слове» ничего не говорит — не считаем ни заглавной, ни строчной
+    if (t[0]!.toLowerCase() === t[0]!.toUpperCase()) continue;
     const upper = t[0] !== t[0]!.toLowerCase();
     if (!upper) out.lower = true;
     else if (m.index === 0 || SENTENCE_END.test(source.slice(0, m.index))) out.start = true;
@@ -205,9 +207,13 @@ export function cleanFacts<T extends Pick<StoryFact, "type" | "value" | "relatio
 /** Что значит слово родства корё мар — relation факта. */
 const KIN_RU: Record<string, string> = { омани: "мама", аппади: "отец", хальмони: "бабушка" };
 
-/** Сущности одной главы: люди и места из facts, слова корё мар из текста. */
+/**
+ * Сущности одной главы: люди и места из facts, слова корё мар из текста. Л6a (#1382, флаг book_any_lang): у истории на
+ * языке рассказа русского текста нет — слова ищем в её оригинале (`own` — текст оригинала, `text_lang` — его язык; их
+ * кладёт план движка, lib/pipeline/engine.ts nativePlan). Есть text_ru — как было.
+ */
 export function entitiesFromChapter(
-  ch: { text_ru: string | null; facts: Pick<StoryFact, "type" | "value" | "relation">[] },
+  ch: { text_ru: string | null; facts: Pick<StoryFact, "type" | "value" | "relation">[]; text_lang?: string | null; own?: { text: string | null } | null },
   /** #418 (флаг spoken_mixed): слова пакетов kz / ua семьи — найденные в тексте идут в словарь как слова. Нет — как раньше. */
   packWords: readonly string[] = [],
   /**
@@ -238,7 +244,8 @@ export function entitiesFromChapter(
       add({ kind: f.type, name_ru: n, description: f.type === "person" && f.relation && names.length === 1 ? clean(f.relation).slice(0, 120) : null });
     }
   }
-  const text = yo(ch.text_ru ?? "");
+  const body = ch.text_ru ?? (ch.text_lang && ch.text_lang !== "ru" ? (ch.own?.text ?? null) : null);
+  const text = yo(body ?? "");
   for (const w of GLOSSARY_KORYO) {
     if (KORYO_SKIP.has(w) || w.length < 4) continue;
     // основа + окончание: «кочжана», «пигоди», «чимчи»
@@ -248,7 +255,7 @@ export function entitiesFromChapter(
   // U3: варианты слов родства («амани», «омони») — то же слово семьи
   const tokens = new Set(text.split(/[^а-яё]+/u));
   for (const [main, vars] of Object.entries(KORYO_KIN_VARIANTS)) if (vars.some((v) => tokens.has(v))) add({ kind: "word", name_ru: main, description: null });
-  for (const w of wordsInText(ch.text_ru, packWords)) add({ kind: "word", name_ru: w, description: null });
+  for (const w of wordsInText(body, packWords)) add({ kind: "word", name_ru: w, description: null });
   return out;
 }
 

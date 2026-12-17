@@ -312,3 +312,28 @@ export function replaceName(text: string | null, fromRaw: string, toRaw: string,
   }
   return { text: out, count: out === text ? 0 : count };
 }
+
+/**
+ * Л6a (#1382, слой name_spelling): заменить сразу несколько имён «было → стало» по правилам языка — за один проход по
+ * исходному тексту (замена одного правила не становится «было» другого: «А → Б», «Б → В» не дают «А → В»). Вхождения
+ * правил, стоящих раньше в списке, важнее пересекающихся вхождений следующих. Форму, которую для нового имени не
+ * построить, не трогаем. ru — не для этой функции (русский слой — spellRu в lib/spelling, байт в байт).
+ */
+export function replaceNames(text: string | null, pairs: readonly { from: string; to: string }[], lang: string): NameReplaced {
+  if (!text || !pairs.length) return { text: text ?? "", count: 0 };
+  const picked: { start: number; end: number; next: string }[] = [];
+  for (const p of pairs) {
+    const from = norm(p.from);
+    const to = norm(p.to);
+    if (!from || !to || from === to) continue;
+    for (const h of hitsIn(lang, text, from)) {
+      if (picked.some((x) => h.start < x.end && x.start < h.end)) continue;
+      const next = h.replace(to);
+      if (next !== undefined) picked.push({ start: h.start, end: h.end, next });
+    }
+  }
+  if (!picked.length) return { text, count: 0 };
+  let out = text;
+  for (const x of picked.sort((a, b) => b.start - a.start)) out = out.slice(0, x.start) + x.next + out.slice(x.end);
+  return { text: out, count: out === text ? 0 : picked.length };
+}

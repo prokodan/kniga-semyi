@@ -19,10 +19,13 @@ import { FIXTURE_TALE_ART } from "@/fixtures/sample/tale-art";
 import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
 import { ai, AiUnavailableError } from "@/lib/ai";
 import { completionLeftText } from "@/lib/book/complete";
+import type { Locale } from "@/lib/i18n/locales";
 import { loadBookCompletion } from "@/lib/book/complete-db";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
 import { BUCKETS } from "@/lib/db";
 import { taleDb } from "@/lib/db/tale";
+import { bookRepoOrNull } from "@/lib/db/book";
+import { withNativeTexts } from "@/lib/book/texts";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { getBytes } from "@/lib/db/storage";
 import { objectStoreOrNull } from "@/lib/db/storage/server";
@@ -238,7 +241,23 @@ async function loadSource(familyId: string): Promise<TaleSource> {
     const family = store.families?.get(familyId) ?? null;
     return structuredClone({ family, storyteller: st ?? null, stories });
   }
-  return db.loadSource(familyId);
+  return nativeSource(await db.loadSource(familyId));
+}
+
+/**
+ * Л6a (#1382, флаг book_any_lang): истории на языке рассказа (колонки text_ru пусты) — с текстом из story_texts: русский
+ * перевод или оригинал (./native.ts). Без флага, без историй без текста или сбой чтения — источник как был.
+ */
+async function nativeSource(src: TaleSource): Promise<TaleSource> {
+  const empty = src.stories.filter((s) => !s.text_ru?.trim()).map((s) => s.id);
+  const repo = bookRepoOrNull();
+  if (!empty.length || !repo || !src.family || !flagFor("book_any_lang", flagCtx(src))) return src;
+  try {
+    return { ...src, stories: withNativeTexts(src.stories, await repo.storyTexts(empty)) };
+  } catch (e) {
+    console.warn(`[tale] ${src.family.id.slice(0, 8)}: тексты на языке рассказа — ${e instanceof Error ? e.message : e}`);
+    return src;
+  }
 }
 
 // ---------------- #466 общая база сказок v2 ----------------
@@ -327,10 +346,23 @@ interface AccessState {
  * Доступ к продукту. little: строка tale_access, книга целиком, доп «Сказка для внуков» с книгой, уже написанная сказка
  * (её не отнимаем) или демо-семья сцены. tale2: только покупка.
  */
+/**
+ * Язык интерфейса запроса (cookie / Accept-Language, флаг i18n_v1). Вне запроса (cron, скрипты) или без флага — ru.
+ * Модуль next/headers берём только здесь и лениво: сказку зовут и фоновые задачи.
+ */
+async function uiLocale(): Promise<Locale> {
+  try {
+    return await (await import("@/lib/i18n/server")).getLocale();
+  } catch {
+    return "ru";
+  }
+}
+
 async function accessOf(familyId: string, src: TaleSource, kind: TaleKind, current: Extra | null): Promise<AccessState> {
   const [row, book] = await Promise.all([getTaleAccess(familyId, kind), loadBookCompletion(src.family ?? { id: familyId }, src.storyteller?.id ?? null)]);
   const stage = isStageFamily(familyId);
-  const bookView = { complete: book.complete, left: book.left, leftText: book.complete ? "" : completionLeftText(book), sections: book.sections };
+  // Л6a (#1363 / #1382): «осталось N тем…» — на языке интерфейса (ru — как было)
+  const bookView = { complete: book.complete, left: book.left, leftText: book.complete ? "" : completionLeftText(book, await uiLocale()), sections: book.sections };
   const rewritesLeft = stage ? null : (row?.rewrites_left ?? TALE_REWRITES);
   if (kind === "tale2") {
     // S1а (флаг payments_v2): открыта, если право tale2 действует (возврат закрывает); цена — из prices

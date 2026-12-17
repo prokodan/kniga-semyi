@@ -159,10 +159,11 @@ export interface BehestView {
  * по точному совпадению фразы: фраза изменилась — перевода нет, она идёт только по-русски. Рассказ по-казахски —
  * сохранённые фразы целиком (дословный казахский оригинал) с русским переводом; сохранённого нет — как раньше (live).
  */
-export function behestView(live: readonly BehestPhrase[], stored: StoredBehest | null): BehestView {
+export function behestView(live: readonly BehestPhrase[], stored: StoredBehest | null, liveLang: BookLang = "ru"): BehestView {
   if (stored && stored.origin !== "ru" && stored.phrases.length) return { lang: stored.origin, phrases: stored.phrases.map((p) => ({ ...p, tr: { ...p.tr } })) };
-  const byText = new Map((stored?.origin === "ru" ? stored.phrases : []).map((p) => [squeeze(p.text), p.tr]));
-  return { lang: "ru", phrases: live.map((p) => ({ text: p.text, storyId: p.storyId, tr: { ...(byText.get(squeeze(p.text)) ?? {}) } })) };
+  // Л6a (#1382, флаг book_any_lang): фразы на лету — на языке рассказа (liveLang); перевод — сохранённый на том же языке
+  const byText = new Map((stored?.origin === liveLang ? stored.phrases : []).map((p) => [squeeze(p.text), p.tr]));
+  return { lang: liveLang, phrases: live.map((p) => ({ text: p.text, storyId: p.storyId, tr: { ...(byText.get(squeeze(p.text)) ?? {}) } })) };
 }
 
 /** Строка «Наказа» для показа: в основной (русской) части и переводы на остальные языки книги. */
