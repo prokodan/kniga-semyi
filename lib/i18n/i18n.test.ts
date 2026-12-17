@@ -175,3 +175,16 @@ describe("словари", () => {
     expect([phrase("kk", "Казахстан"), phrase("ko", "Казахстан"), phrase("uk", "Россия")]).toEqual(["Қазақстан", "카자흐스탄", "Росія"]);
   });
 });
+
+describe("Л6b (#1380): корейская частица после подстановки в t()", () => {
+  it("「{name}」를 / 을 — по 받침 названия, у других языков подстановка прежняя", () => {
+    expect(translate("ko", "pricing.v3.printTopUp", { name: "가족책", price: "5 000 ₸" })).toContain("「가족책」을 구매한");
+    expect(translate("ko", "pricing.v3.printTopUp", { name: "디지털", price: "5 000 ₸" })).toContain("「디지털」을 구매한");
+    expect(translate("ko", "pricing.v3.printTopUp", { name: "프리미엄 세트", price: "5 000 ₸" })).toContain("「프리미엄 세트」를 구매한");
+    // цена — знак валюты в конце: окончание не знаем, связку не трогаем
+    expect(translate("ko", "pricing.v3.printTopUp", { name: "가족책", price: "5 000 ₸" })).toContain("5 000 ₸예요");
+    expect(translate("ru", "pricing.v3.printTopUp", { name: "Семья", price: "5 000 ₸" })).toBe(ru["pricing.v3.printTopUp"].replace("{name}", "Семья").replace("{price}", "5 000 ₸"));
+    // неизвестная подстановка остаётся как есть
+    expect(translate("ko", "pricing.v3.chooseNamed")).toBe("「{name}」 선택");
+  });
+});

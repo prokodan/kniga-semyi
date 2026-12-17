@@ -28,7 +28,7 @@ describe("Л4e: истории двумя путями", () => {
     const p = loadLangPersona("aigerim-kk");
     const one = { ...p, chapters: p.chapters.slice(0, 1) };
     const calls: Call[] = [];
-    const r = await runStoryPaths(stub(calls), [one]);
+    const r = await runStoryPaths(stub(calls), [one], { pair: false });
     const n = one.chapters[0]!.stories.length;
     expect(calls.filter((c) => c.step === "edit" && c.input.lang === "kk")).toHaveLength(n);
     expect(calls.filter((c) => c.step === "edit" && !("lang" in c.input))).toHaveLength(n);
@@ -47,6 +47,34 @@ describe("Л4e: истории двумя путями", () => {
     expect(r.langs[0]).toMatchObject({ gate: "no-data" });
     expect(renderStoryPaths(r)).toMatch(/⚪ нет данных/);
     expect(renderStoryPaths(r)).not.toMatch(/🟢/);
+  });
+
+  it("Л6b: перевод с оригинала kk → ko по правилам языка назначения; пропал год — 🔴 в воротах, нашёлся — 🟢", async () => {
+    const p = loadLangPersona("aigerim-kk");
+    const one = { ...p, chapters: p.chapters.slice(0, 1) };
+    const calls: Call[] = [];
+    const r = await runStoryPaths(stub(calls), [one]);
+    const pairs = calls.filter((c) => c.step === "translate" && c.input.from === "kk");
+    expect(pairs.length).toBeGreaterThan(0);
+    expect(pairs.every((c) => c.input.to === "ko")).toBe(true);
+    const ch = r.chapters[0]!;
+    expect(ch.pair).toMatchObject({ status: "ok", to: "ko" });
+    const years = one.chapters[0]!.stories.some((s) => /(?<!\d)(1[89]\d\d|20[0-4]\d)(?!\d)/.test([s.answer, ...s.followups.map((f) => f.answer)].join(" ")));
+    // заглушка переводит «без фактов»: год оригинала (если он есть) пропадает → повтор с замечанием и 🔴
+    expect(r.langs[0]!.gate).toBe(years ? "fail" : "pass");
+    expect(renderStoryPaths(r)).toMatch(/Перевод истории с оригинала[\s\S]*kk → ko/);
+    // перевод сохраняет годы — ворота зелёные
+    const keep = {
+      run: (async (step: AiStep, input: AiInput<AiStep>) => {
+        if (step === "translate") {
+          const t = input as AiInput<"translate">;
+          return { text_ko: t.text_ru, title_ko: t.title, quote_ko: t.quote, names: [] };
+        }
+        return (stub([]).run as unknown as (s: AiStep, i: AiInput<AiStep>) => Promise<unknown>)(step, input);
+      }) as never,
+    };
+    const ok = await runStoryPaths(keep, [one]);
+    expect(ok.chapters[0]!.pair).toMatchObject({ yearsLost: [] });
   });
 
   it("время вышло — главы в skipped", async () => {

@@ -6,6 +6,7 @@ import { kk } from "./dict/kk";
 import { ko } from "./dict/ko";
 import { uk } from "./dict/uk";
 import { ru, type Key } from "./dict/ru";
+import { fillKo } from "./ko-josa";
 import type { Locale } from "./locales";
 
 export type { Key } from "./dict/ru";
@@ -17,8 +18,10 @@ const DICTS: Record<Locale, Partial<Record<Key, string>>> = { ru, en, kk, ko, uk
 type PluralOf<K> = K extends `${infer B}.other` ? B : never;
 export type PluralKey = PluralOf<Key>;
 
-function fill(s: string, vars?: Vars): string {
+function fill(s: string, vars?: Vars, locale?: Locale): string {
   if (!vars) return s;
+  // Л6b (#1380): у ko частица сразу после подстановки — по 받침 подставленного слова («「{name}」를» → «「…」을»)
+  if (locale === "ko") return fillKo(s, Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, String(v)])));
   return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
 
@@ -28,7 +31,7 @@ export function hasOwn(locale: Locale, key: Key): boolean {
 }
 
 export function translate(locale: Locale, key: Key, vars?: Vars): string {
-  return fill(DICTS[locale][key] ?? ru[key], vars);
+  return fill(DICTS[locale][key] ?? ru[key], vars, locale);
 }
 
 export function translatePlural(locale: Locale, base: PluralKey, n: number, vars?: Vars): string {
@@ -37,7 +40,7 @@ export function translatePlural(locale: Locale, base: PluralKey, n: number, vars
   const cat = new Intl.PluralRules(lang).select(n);
   const dict = DICTS[lang];
   const s = dict[`${base}.${cat}` as Key] ?? dict[`${base}.other` as Key] ?? ru[`${base}.other` as Key];
-  return fill(s, { n, ...vars });
+  return fill(s, { n, ...vars }, lang);
 }
 
 export type T = (key: Key, vars?: Vars) => string;

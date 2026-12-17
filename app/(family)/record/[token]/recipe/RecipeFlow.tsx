@@ -56,6 +56,7 @@ export function RecipeFlow({
   showKk = false,
   kkVoice,
   askLang,
+  headKo = false,
   autoStart = false,
 }: {
   token: string;
@@ -70,6 +71,11 @@ export function RecipeFlow({
    * голос — клип библиотеки (`en:recipe-…`), пока клипа нет — живой синтез на этом языке. Без пропа — как было (ru / kk / ko).
    */
   askLang?: RecipeAskLang;
+  /**
+   * Л6b (#1379): рассказ на корё мар (askLang ko, interview_lang_full) — заголовок вопроса по-корейски. Голос — прежний
+   * корейский клип (kkVoice по русской строке), корейская строка под заголовком не повторяется.
+   */
+  headKo?: boolean;
   /** Пришли с приглашения («Записать рецепт»): сразу первый вопрос следующего рецепта, без второго «Записать?» */
   autoStart?: boolean;
 }) {
@@ -109,6 +115,8 @@ export function RecipeFlow({
   const bridgeText = state?.bridge ? (askLang ? recipeSay(state.bridge, askLang) : state.bridge) : null;
   // Д9: «По-казахски» — мостик и вопрос звучат по-казахски, если клип готов
   const voiced = kkVoice?.[prompt] ?? prompt;
+  const heading = ask && headKo && !askLang ? recipeText(ask.text, "ko") : prompt;
+  const headIn = heading !== prompt ? "ko" : askLang;
   const bridge = bridgeText ? (kkVoice?.[bridgeText] ?? bridgeText) : null;
   useEffect(() => {
     if (!prompt) return;
@@ -238,15 +246,15 @@ export function RecipeFlow({
               Рецепт семьи{state.recipes.length > 1 ? ` · ${ask.n}-й` : ""} · {ITEM_TITLE[ask.item]} · {step} из {ORDER.length}
             </p>
             {bridgeText && <p className={C.bridge}>{bridgeText}</p>}
-            <h1 className={C.h1} {...(askLang ? { lang: askLang } : {})}>
-              {prompt}
+            <h1 className={C.h1} {...(headIn ? { lang: headIn } : {})}>
+              {heading}
             </h1>
             {showKk && (
               <p className={C.line} lang="kk">
                 {ask.text.kk}
               </p>
             )}
-            {showKo && (
+            {showKo && headIn !== "ko" && (
               <p className={C.line} lang="ko">
                 {ask.text.ko}
               </p>

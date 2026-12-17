@@ -57,6 +57,7 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
         showKk={showKk}
         {...(kkVoice ? { kkVoice } : {})}
         {...(nativeAsk ? { askLang: nativeAsk } : {})}
+        {...(askKo ? { headKo: true } : {})}
         autoStart={sp.start === "1"}
       />
     </>

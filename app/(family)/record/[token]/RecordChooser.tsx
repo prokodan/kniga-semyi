@@ -11,7 +11,7 @@ import { Chevron } from "@/components/ui/Disclosure";
 import { groupListCls, groupRowCls } from "@/components/ui/GroupList";
 import { REC_V3 } from "@/components/recorder/record-v3";
 import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
-import { SKIPPED_LABEL } from "@/lib/book/view/build";
+import { skippedLabel } from "@/lib/book/view/build";
 import type { RecordLoopView } from "@/lib/book/view/types";
 import { RecipeInvite } from "./RecipeInvite";
 
@@ -35,7 +35,8 @@ export async function RecordChooser({
   recipeLang?: "ko" | "en" | "uk";
 }) {
   const t = encodeURIComponent(token);
-  const { t: tr } = await getT();
+  const { t: tr, locale } = await getT();
+  const skipped = skippedLabel(locale); // Л6b (#1363): подпись «пропущено» — на языке интерфейса
   const skippedBy = BLOCKS.map((b) => ({ ...b, questions: loop.skippedQuestions.filter((q) => q.block === b.id) })).filter((b) => b.questions.length > 0);
   // #1222 (флаг design_v3): тот же экран в виде v3 — те же ссылки, порядок и data-testid. Без флага — разметка ниже.
   if (v3) {
@@ -100,7 +101,7 @@ export async function RecordChooser({
                   <Link href={`/record/${t}?block=${b.id}`} className={REC_V3.row} data-testid={`add-${b.id}`}>
                     <span className="flex min-w-0 flex-1 flex-col">
                       <span>{b.ru}</span>
-                      {loop.skippedBlocks.includes(b.id) ? <span className="text-on-dark-muted italic">{SKIPPED_LABEL}</span> : null}
+                      {loop.skippedBlocks.includes(b.id) ? <span className="text-on-dark-muted italic">{skipped}</span> : null}
                     </span>
                     {chevron}
                   </Link>
@@ -177,7 +178,7 @@ export async function RecordChooser({
                 <Link href={`/record/${t}?block=${b.id}`} className={row} data-testid={`add-${b.id}`}>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="text-ink">{b.ru}</span>
-                    {loop.skippedBlocks.includes(b.id) ? <span className="font-serif text-sm text-ink-soft italic">{SKIPPED_LABEL}</span> : null}
+                    {loop.skippedBlocks.includes(b.id) ? <span className="font-serif text-sm text-ink-soft italic">{skipped}</span> : null}
                   </span>
                   <Chevron />
                 </Link>

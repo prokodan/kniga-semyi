@@ -20,6 +20,8 @@ import { fitParticle, hangulizeRu } from "./cyrillic";
 import { sameEntity } from "./entities";
 import { validKo, type NamePair, type SpellingFix, type Translated } from "./names";
 import { withGlossarySurname } from "./surname-ko";
+import { foldKk } from "./kk";
+import type { BookLang } from "@/lib/types";
 
 // ── хангыль по буквам ────────────────────────────────────────────────────────
 
@@ -185,6 +187,29 @@ export function mentionsRu(text: string, name: string): number {
   return n;
 }
 
+/**
+ * Л6b (#1382): сколько раз имя словаря названо в оригинале на языке `from`. ru — mentionsRu, как всегда. kk — то же, но
+ * казахские буквы сравниваются с русскими «двойниками» (Сәуле = Сауле); uk — как ru; en и другие — слово целиком (латиница
+ * без падежей), с той же терпимостью к окончанию, что у sameEntity.
+ */
+export function mentionsIn(text: string, name: string, from: BookLang = "ru"): number {
+  if (from === "ru") return mentionsRu(text, name);
+  if (from === "kk") return mentionsRu(foldKk(text), foldKk(name));
+  if (from === "uk") return mentionsRu(text, name);
+  // английское притяжательное «Tom's» — то же имя
+  const words = (text.match(/\p{L}+(?:['’-]\p{L}+)*/gu) ?? []).map((w) => w.replace(/['’]s$/iu, ""));
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return 0;
+  let n = 0;
+  for (let i = 0; i + parts.length <= words.length; i++) {
+    if (parts.every((p, j) => words[i + j]!.toLowerCase() === p.toLowerCase() || sameEntity(words[i + j]!, p))) {
+      n += 1;
+      i += parts.length - 1;
+    }
+  }
+  return n;
+}
+
 function countKo(text: string, ko: string): number {
   const t = compact(text);
   const k = compact(ko);
@@ -294,7 +319,13 @@ export interface DictNamesResult<T extends Translated> {
  * цитата); ни одного или несколько — оставляем как есть и возвращаем в open (замечание для повтора перевода), если
  * словарного написания в переводе нет вовсе.
  */
-export function enforceDictNames<T extends Translated>(ru: string, out: T, requiredIn: readonly NamePair[]): DictNamesResult<T> {
+export function enforceDictNames<T extends Translated>(
+  ru: string,
+  out: T,
+  requiredIn: readonly NamePair[],
+  /** Л6b (#1382): язык оригинала `ru` (история на языке рассказа); по умолчанию ru — как всегда */
+  from: BookLang = "ru",
+): DictNamesResult<T> {
   const fixed: SpellingFix[] = [];
   const open: DictNameIssue[] = [];
   let { text_ko, title_ko, quote_ko } = out;
@@ -302,11 +333,13 @@ export function enforceDictNames<T extends Translated>(ru: string, out: T, requi
   const required = requiredIn.map((r) => ({ ru: r.ru, ko: withGlossarySurname(r.ru, r.ko.trim()) }));
   const protect = new Set(required.map((r) => r.ko.trim()));
   // слова с заглавной буквы в оригинале — возможные другие имена и места (Марина рядом с Марией)
-  const capitalized = [...new Set((ru.match(RU_WORD) ?? []).filter((w) => /^[А-ЯЁ]/.test(w) && w.length >= 3 && RU_ONLY.test(w.toLowerCase())))];
+  // (Л6b: у оригинала не на русском — без этой подсказки: звучание слова по-русски там не угадать; kk — после «двойников»)
+  const src = from === "kk" ? ru.replace(RU_WORD, (w) => (w[0] === w[0]!.toUpperCase() ? foldKk(w).replace(/^./, (c) => c.toUpperCase()) : foldKk(w))) : ru;
+  const capitalized = from === "ru" || from === "kk" || from === "uk" ? [...new Set((src.match(RU_WORD) ?? []).filter((w) => /^[А-ЯЁ]/.test(w) && w.length >= 3 && RU_ONLY.test(w.toLowerCase())))] : [];
   for (const r of required) {
     const ko = r.ko.trim();
     if (!ko) continue;
-    const said = mentionsRu(ru, r.ru);
+    const said = from === "ru" ? mentionsRu(ru, r.ru) : mentionsIn(ru, r.ru, from);
     if (!said) continue;
     const all = () => `${title_ko}\n${text_ko}\n${quote_ko}`;
     if (countKo(all(), ko) >= said) continue;

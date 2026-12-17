@@ -78,7 +78,7 @@ import {
 import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type GapAsk, type GapKind } from "./gaps";
 import { applyTouched, countExcursion, followupTopic, guardNames, keepUnnamed, mergeTouched, nameKnown, reconcileSlots, slotsTold, namesFromWords, withTopic, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
 import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
-import { settledChapter } from "./edited";
+import { nativeOwn, settledChapter } from "./edited";
 import { familyAlias, inventsFacts } from "./fact-check";
 import { isResumable, type DeferredAsk, type InterviewRepo, type PastProgress } from "./repo";
 import { anketaCovered, anketaLines, anketaOf, asksAnketa, withoutAnketaSlots, type Anketa } from "./anketa";
@@ -648,12 +648,26 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     if (!storyId) return null;
     try {
       const story = await repo.getStory(storyId);
-      if (!story?.text_ru) return storyId;
-      const edited = repo.familyEdited ? await repo.familyEdited(storyId) : false;
-      return settledChapter(story, edited, now()) ? null : storyId;
+      if (!story) return storyId;
+      // Л6b (#1382): у истории на языке рассказа русского текста нет — собрана, если есть её оригинал; правка семьи — у него
+      const own = story.text_ru ? null : await ownOf(story);
+      if (!story.text_ru && !own) return storyId;
+      const edited = Boolean(own?.edited) || (repo.familyEdited ? await repo.familyEdited(storyId) : false);
+      return settledChapter(story, edited, now(), own) ? null : storyId;
     } catch (e) {
       console.warn("[interview] глава после уточнения:", (e as Error).message);
       return storyId;
+    }
+  }
+
+  /** Л6b (#1382): оригинал истории на языке рассказа (story_texts). Нет метода / ошибка — null, как до Л6b. */
+  async function ownOf(story: Story) {
+    if (!repo.storyTexts) return null;
+    try {
+      return nativeOwn(story, await repo.storyTexts(story.id));
+    } catch (e) {
+      console.warn("[interview] оригинал истории:", (e as Error).message);
+      return null;
     }
   }
 
@@ -663,7 +677,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
    * снимет миграция-триггер (text_ru → null). Отдельной записью: до migrate колонки нет — ответ не теряется.
    */
   async function markAddition(story: Story) {
-    if (!story.text_ru || story.addition_pending) return;
+    if (story.addition_pending) return;
+    if (!story.text_ru && !(await ownOf(story))) return; // Л6b: глава на языке рассказа собрана — у неё есть оригинал
     try {
       await repo.updateStory(story.id, { addition_pending: true });
     } catch (e) {
