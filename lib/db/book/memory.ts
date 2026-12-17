@@ -148,7 +148,10 @@ export class MemoryBookRepo implements BookRepo {
 
   async storyTexts(storyIds: readonly string[]): Promise<StoryTextRow[]> {
     if (!storyIds.length) return [];
-    return this.t.story_texts.filter((r) => storyIds.includes(r.story_id as string)).map((r) => pick<StoryTextRow>(r, ["story_id", "lang", "title", "text", "quote"]));
+    // Л4e: + origin, is_original, source_hash — как Kysely после миграции 20261217180000 (умолчания колонок)
+    return this.t.story_texts
+      .filter((r) => storyIds.includes(r.story_id as string))
+      .map((r) => ({ ...pick<StoryTextRow>(r, ["story_id", "lang", "title", "text", "quote"]), origin: (r.origin ?? "ai") as StoryTextRow["origin"], is_original: Boolean(r.is_original), source_hash: (r.source_hash ?? null) as string | null }));
   }
 
   async storyteller(id: string) {

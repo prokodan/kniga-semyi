@@ -11,6 +11,8 @@ import { flagFor } from "@/lib/source-flag";
 import { familyBookLangs, familyBookLangsById } from "@/lib/pipeline/book-langs";
 import { langUi, retranslateNotice, shownBookLangs } from "@/lib/pipeline/langs";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
+import { isNativeStory, storyLang, storyTextFor, storyTextIn } from "@/lib/book/texts";
+import type { BookLang } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Правка главы · Книга семьи", robots: { index: false, follow: false } };
@@ -25,7 +27,7 @@ export default async function DraftPage({
   searchParams,
 }: {
   params: Promise<{ storyId: string }>;
-  searchParams: Promise<{ token?: string; t?: string; was?: string; now?: string; where?: string }>;
+  searchParams: Promise<{ token?: string; t?: string; was?: string; now?: string; where?: string; lang?: string }>;
 }) {
   const { storyId } = await params;
   const sp = await searchParams;
@@ -38,9 +40,14 @@ export default async function DraftPage({
   if (story.parent_story_id) redirect(`/draft/${story.parent_story_id}?token=${encodeURIComponent(token)}`);
 
   const chapterUrl = `/chapter/${story.id}?token=${encodeURIComponent(token)}`;
-  const editable = Boolean(story.text_ru) && story.status !== "transcribing" && story.status !== "editing";
   const fam = (await getFamilyByToken(token))?.family ?? null;
   const all = fam ? familyBookLangs(fam) : await familyBookLangsById(story.family_id);
+  // Л4e (#1322): история на языке рассказа — правка на любом её языке (?lang=…), по умолчанию — первый язык книги с текстом;
+  // русской истории — как было (text_ru)
+  const rows = data.texts ?? [];
+  const native = isNativeStory(story, rows) ? (storyTextIn(story, rows, sp.lang as BookLang) ?? storyTextFor(story, rows, all)) : null;
+  const editable = Boolean(story.text_ru || native?.text) && story.status !== "transcribing" && story.status !== "editing";
+  const initial = native ? { title: native.title ?? "", quote: native.quote ?? "", text_ru: native.text ?? "" } : { title: story.title ?? "", quote: story.quote ?? "", text_ru: story.text_ru ?? "" };
   const ui = langUi(all);
   const shown = all.length > 2 ? shownBookLangs(all, flagFor("lang_change", { familyId: story.family_id, labs: fam?.labs ?? null, source: fam?.source ?? "family" })) : all;
   // #772 (флаг book_nav): «Как в главе «…»» со страницы «Решения» — подсказка значения; сами текст не правим
@@ -78,9 +85,10 @@ export default async function DraftPage({
           storyId={story.id}
           token={token}
           chapterUrl={chapterUrl}
-          initial={{ title: story.title ?? "", quote: story.quote ?? "", text_ru: story.text_ru ?? "" }}
+          initial={initial}
+          lang={native?.lang ?? null}
           sources={[story.transcript ?? ""].filter(Boolean)}
-          notice={retranslateNotice(shown)}
+          notice={native && native.lang !== storyLang(story, rows) ? null : retranslateNotice(shown)}
           linkQuote
         />
       ) : (

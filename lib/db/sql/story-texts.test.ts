@@ -40,7 +40,7 @@ describe("loadStoryTextsSql", () => {
     const ru = rows.filter((r) => r.lang === "ru");
     expect(new Set(ru.map((r) => r.story_id)).size).toBe(205);
     expect(ru.find((r) => r.story_id === stories[204])).toMatchObject({ title: "Глава 204", text: "Текст 204" });
-    expect(Object.keys(rows[0]!).sort()).toEqual(["lang", "quote", "story_id", "text", "title"]);
+    expect(Object.keys(rows[0]!).sort()).toEqual(["is_original", "lang", "origin", "quote", "source_hash", "story_id", "text", "title"]);
   });
 
   it("чужие id и несуществующая история — просто нет строк", async () => {

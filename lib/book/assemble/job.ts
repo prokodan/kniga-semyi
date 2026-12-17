@@ -29,7 +29,7 @@ import { NO_LINK, isLinkGap, linkGap, linkHash, linkable, narratorWords, nextCha
 import { makeLink } from "@/lib/book/level/link-run";
 import { isMainRow, isShownChapter } from "@/lib/book/level/review";
 import { narratorGender } from "@/lib/book/narrator";
-import { bookLangs, withStoryTexts } from "@/lib/book/texts";
+import { bookLangs, storyOriginal, withStoryTexts } from "@/lib/book/texts";
 import { sha256, stableStringify } from "@/lib/ai/util";
 import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
@@ -210,7 +210,9 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
   const entities = (await repo.sourceEntities(key.familyId)).filter((e) => !e.same_as);
   const packs = fam.culture_packs?.length ? fam.culture_packs : [...DEFAULT_CULTURE_PACKS];
   const bank = new Map(resolveBankV2(packs, "ru").map((q) => [q.id, q.ru]));
-  const textsAll = readyAll.map((raw) => withStoryTexts(raw, texts)).filter((s) => s.text_ru?.trim());
+  // Л4e (#1323): история на языке рассказа — без русского текста; её текст — оригинал (строка is_original)
+  const ownOf = new Map(readyAll.map((raw) => [raw.id, storyOriginal(withStoryTexts(raw, texts), texts)]));
+  const textsAll = readyAll.map((raw) => withStoryTexts(raw, texts)).filter((s) => s.text_ru?.trim() || ownOf.get(s.id)?.text?.trim());
   const withTexts = textsAll.filter((s) => s.block === key.block);
   const answersOf = (s: Story) => [s.transcript ?? "", ...(s.followups ?? []).map((f) => f.answer)].map((a) => (a ?? "").trim()).filter(Boolean);
   // #495: рассказ раздела в основном казахский — глава собирается из оригинала (слов рассказчика), а не из русской версии.
@@ -230,9 +232,17 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
   const origin = originOfStories(withTexts);
   const toSource = (s: Story, origin: ChapterOrigin): SourceStory => {
     const answers = answersOf(s);
-    const own = originalText({ answers, textRu: s.text_ru!.trim() }, origin);
-    // заголовок и яркая фраза истории — русские (их писал редактор): в главу на языке рассказа их не берём
-    const kkStory = origin !== "ru" && own.lang === origin && own.text !== s.text_ru!.trim();
+    // Л4e: у истории на языке рассказа оригинал — её строка is_original; русский — перевод, если он в книге, иначе как сказано
+    const mine = ownOf.get(s.id);
+    const native = mine && mine.lang !== "ru" ? mine : null;
+    const textRu = (s.text_ru?.trim() || native?.text?.trim()) ?? "";
+    const sameLang = native && native.lang === origin ? native.text : null;
+    const own = originalText({ answers, textRu, ...(sameLang ? (origin === "kk" ? { textKk: sameLang } : { textOwn: sameLang }) : {}) }, origin);
+    // заголовок и яркая фраза истории — русские (их писал редактор): в главу на языке рассказа их не берём.
+    // Л4e: у оригинала на языке главы они на том же языке — берём.
+    const kkStory = origin !== "ru" && own.lang === origin && own.text !== textRu && !sameLang;
+    const ownTitle = sameLang ? (native?.title ?? "") : (s.title ?? "");
+    const ownQuote = sameLang ? (native?.quote ?? "") : (s.quote ?? "");
     // #552: вопрос — как он прозвучал в интервью (stories.question_text: с вплетённым именем, уточнение вместо вопроса
     // заново — #485); поля нет (старые строки, без флага интервью) — вопрос банка, вход сборки и ключ кэша прежние
     const bankQuestion = s.question_id ? (bank.get(s.question_id) ?? "") : "";
@@ -242,9 +252,9 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
       questionId: s.question_id,
       question: asked,
       ...(asked !== bankQuestion && bankQuestion ? { bankQuestion } : {}),
-      title: kkStory ? "" : (s.title ?? ""),
+      title: kkStory ? "" : ownTitle,
       text: own.text,
-      quote: kkStory ? "" : (s.quote ?? ""),
+      quote: kkStory ? "" : ownQuote,
       facts: Array.isArray(s.facts) ? s.facts : [],
       answers,
       // #715: отметка экскурсии (пишет интервью) — только когда она есть: у остальных уточнений вид источника прежний,

@@ -1653,6 +1653,19 @@ describe("Л2b-1: глава на языке рассказа, книга на �
     expect(t.tables.book_chapters!.some((r) => r.lang === "ru")).toBe(false);
   });
 
+  it("Л4e: история на языке рассказа (без text_ru, оригинал — строка is_original) — в главе её текст и заголовок, русского нет", async () => {
+    reset();
+    const own = `${KK_ROOTS} Жазда біз тауға шығатынбыз.`; // оригинал после редактора — не дословно ответ
+    const t = setup({ langs: ["kk"], labs: ["book_any_lang"], stories: [story("s1", "roots", "roots-01", null as never, { transcript: KK_ROOTS, title: null })] });
+    t.tables.story_texts!.push({ story_id: "s1", lang: "kk", title: "Ауылдағы бала кез", text: own, quote: "", origin: "ai", status: "ready", is_original: true });
+    const loaded = (await loadChapterSource(t.db, t.key("roots")))!;
+    expect(loaded.origin).toBe("kk");
+    expect(loaded.src.stories.map((x) => [x.title, x.text])).toEqual([["Ауылдағы бала кез", own]]);
+    await t.drive("roots");
+    expect(t.tables.book_chapters!.map((r) => r.lang)).toEqual(["kk"]);
+    expect(t.calls.filter((c) => c.step === "translate")).toEqual([]);
+  });
+
   it("рассказ ru, книга ru,ko — как сейчас: с флагом и без — те же шаги, вызовы и тексты", async () => {
     reset();
     const off = setup({ langs: ["ru", "ko"], plain: true });

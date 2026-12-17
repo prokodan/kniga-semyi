@@ -17,6 +17,8 @@ import {
   type PipelinePatch,
   type PipelineRepo,
   type TextFields,
+  type DropTextsOpts,
+  type SaveTextOpts,
 } from "@/lib/pipeline/repo";
 import { withStoryTexts } from "@/lib/book/texts";
 import type { BookLang, Family, FamilyEntity, SpokenLang, Story } from "@/lib/types";
@@ -327,22 +329,33 @@ export class SqlPipelineRepo implements PipelineRepo {
     return { langs, have: rows.filter((r) => r.text != null).map((r) => r.lang) as BookLang[] };
   }
 
-  async saveText(story: Story, lang: BookLang, t: TextFields) {
+  async saveText(story: Story, lang: BookLang, t: TextFields, opts: SaveTextOpts = {}) {
+    // Л4e: колонки оригинала и хэша — только когда их пишет путь на языке рассказа (до migrate их нет; без флага не пишем)
+    const l4e = opts.original || opts.sourceHash !== undefined ? { is_original: Boolean(opts.original), source_hash: opts.sourceHash ?? null } : {};
     await step(`перевод ${lang}`, () =>
       this.db
         .insertInto("story_texts")
-        .values({ story_id: story.id, lang, title: t.title, text: t.text, quote: t.quote, origin: "ai", status: "ready" })
-        .onConflict((oc) => oc.columns(["story_id", "lang"]).doUpdateSet({ title: t.title, text: t.text, quote: t.quote, origin: "ai", status: "ready" }))
+        .values({ story_id: story.id, lang, title: t.title, text: t.text, quote: t.quote, origin: opts.origin ?? "ai", status: "ready", ...l4e })
+        .onConflict((oc) => oc.columns(["story_id", "lang"]).doUpdateSet({ title: t.title, text: t.text, quote: t.quote, origin: opts.origin ?? "ai", status: "ready", ...l4e }))
         .execute(),
     );
   }
 
-  async dropTranslations(story: Story) {
+  async dropTranslations(story: Story, opts: DropTextsOpts = {}) {
     try {
-      await this.db.deleteFrom("story_texts").where("story_id", "=", story.id).where("origin", "=", "ai").where("lang", "not in", [...COLUMN_LANGS]).execute();
+      const q = this.db.deleteFrom("story_texts").where("story_id", "=", story.id);
+      // Л4e: история на языке рассказа — переводы ИИ на все языки (ru / ko тоже: колонок у неё нет); пересборка с edit —
+      // и оригинал, даже поправленный семьёй (как у старой истории: text_ru → null удаляет строку ru)
+      if (!opts.native) await q.where("origin", "=", "ai").where("lang", "not in", [...COLUMN_LANGS]).execute();
+      else if (opts.original) await q.where((eb) => eb.or([eb("origin", "=", "ai"), eb("is_original", "=", true)])).execute();
+      else await q.where("origin", "=", "ai").where("is_original", "=", false).execute();
     } catch (e) {
       console.warn(`[pipeline] старые переводы ${story.id.slice(0, 8)}:`, msg(e)); // нет таблицы до migrate — не страшно
     }
+  }
+
+  async storyTexts(story: Story) {
+    return loadStoryTextsSql(this.db, [story.id]);
   }
 
   async familyEdited(story: Story) {

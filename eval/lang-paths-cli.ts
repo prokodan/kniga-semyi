@@ -79,7 +79,8 @@ export function langPathsConcurrency(env: Record<string, string | undefined> = p
 /** Набор целиком: прогон, блок отчёта, JSON стабильной схемы. Возвращает блок markdown и отчёт. */
 export async function runLangPathsEval(o: Omit<RunLangPathsOptions, "mock"> & { routers?: LangPathRouters } = {}): Promise<{ block: string; report: LangPathsReport }> {
   const r = o.routers ?? makeLangPathRouters();
-  const report = await runLangPaths(r.ai, { ...o, concurrency: o.concurrency ?? langPathsConcurrency(), mock: !r.real, commit: o.commit ?? process.env.GITHUB_SHA ?? null, log: o.log ?? ((l) => console.log(l)) });
+  // Л4e (#1323): истории двумя путями — в том же прогоне (EVAL_STORY_PATHS=0 — без них)
+  const report = await runLangPaths(r.ai, { stories: process.env.EVAL_STORY_PATHS?.trim() !== "0", ...o, concurrency: o.concurrency ?? langPathsConcurrency(), mock: !r.real, commit: o.commit ?? process.env.GITHUB_SHA ?? null, log: o.log ?? ((l) => console.log(l)) });
   return { block: renderLangPaths(report), report };
 }
 

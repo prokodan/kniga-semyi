@@ -5,7 +5,9 @@ import { pipelineError } from "@/lib/pipeline/http";
 import { DraftSchema } from "@/components/draft/draft";
 import { planDraftNames } from "@/components/draft/names-sync";
 import { planDraftWords } from "@/components/draft/words-sync";
-import { DraftError, saveDraft } from "@/components/draft/save";
+import { DraftError, saveDraft, saveStoryTextDraft } from "@/components/draft/save";
+import { ALL_BOOK_LANGS } from "@/lib/pipeline/langs";
+import type { BookLang } from "@/lib/types";
 import { hookStoryDirty } from "@/lib/book/assemble/refresh";
 import { getDbOrNullFor } from "@/lib/db";
 import { familyRegion } from "@/lib/db/region-scope";
@@ -31,6 +33,14 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const denied = await requireFamilyLink(token, "edit").then(() => null, authzError);
     if (denied) return denied;
     const fields = DraftSchema.parse({ title: raw?.title ?? "", quote: raw?.quote ?? "", text_ru: raw?.text_ru ?? "" });
+    // Л4e (#1322, флаг book_any_lang): история на языке рассказа — правка строки своего языка (lang); словарь имён и слов
+    // семьи — по русскому тексту, здесь его нет. Без lang — как было.
+    const lang = typeof raw?.lang === "string" && (ALL_BOOK_LANGS as readonly string[]).includes(raw.lang) ? (raw.lang as BookLang) : null;
+    if (lang) {
+      const res = await saveStoryTextDraft(id, token, lang, fields);
+      if (res.changed) hookStoryDirty(new URL(req.url).origin, id, "edit");
+      return ok(res, res.queued ? 202 : 200);
+    }
     const names = await planDraftNames(id, token, fields);
     const words = await planDraftWords(id, token);
     const res = await saveDraft(id, token, names?.fields ?? fields);

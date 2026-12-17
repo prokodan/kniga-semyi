@@ -15,6 +15,17 @@ export type PipelineStep = (typeof PIPELINE_STEPS)[number];
  */
 export type PlannedStory = Story & {
   pending_langs?: BookLang[];
+  /**
+   * Л4e (#1323, флаг book_any_lang): язык оригинала истории — уже отредактированной на языке рассказа (строка
+   * story_texts с is_original). Нет — история идёт прежним путём (оригинал — text_ru).
+   */
+  text_lang?: BookLang;
+  /** Л4e: текст оригинала на языке рассказа (строка is_original) — вход переводов */
+  own?: { title: string | null; text: string | null; quote: string | null };
+  /** Л4e: шаг edit должен редактировать на этом языке (решение — lib/pipeline/native.ts); нет — прежний путь */
+  native_lang?: BookLang;
+  /** Л4e: языки книги, где перевод — правка семьи (origin family): их ИИ не перетирает (#1322) */
+  kept_langs?: BookLang[];
 };
 
 export interface StepContext {

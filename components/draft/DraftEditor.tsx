@@ -27,6 +27,7 @@ export function DraftEditor({
   sources = [],
   notice = KO_NOTICE,
   linkQuote = false,
+  lang = null,
 }: {
   storyId: string;
   token: string;
@@ -38,6 +39,8 @@ export function DraftEditor({
   notice?: string | null;
   /** #412: цитата ↔ предложение в тексте */
   linkQuote?: boolean;
+  /** Л4e (#1322): история на языке рассказа — правится строка этого языка; нет — русский текст, как было */
+  lang?: string | null;
 }) {
   const router = useRouter();
   const [saved, setSaved] = useState<DraftFields>(initial);
@@ -101,7 +104,7 @@ export function DraftEditor({
       const res = await fetch(`/api/stories/${storyId}/edit`, {
         method: "PATCH",
         headers: { "content-type": "application/json", "x-family-token": token },
-        body: JSON.stringify(trimmed),
+        body: JSON.stringify(lang ? { ...trimmed, lang } : trimmed),
       });
       const data = (await res.json()) as DraftSaveResult & { error?: string; issues?: { message: string }[] };
       if (!res.ok) {
