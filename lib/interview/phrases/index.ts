@@ -3,6 +3,7 @@
 //   phrase("name:R3:home", "kk", { home: "апа" })     → «Сіз оны апа деп атайтын едіңіз, …»
 //   localize(русская выдача движка, "kk", { … })      → та же выдача на языке рассказа (флаг interview_lang_full)
 // Без server-only: каталог читают движок (сервер) и библиотека голоса.
+import { fillKo, JOSA_PAIRS } from "../ko-josa";
 import type { LifeBlock } from "@/lib/types";
 import { BLOCK_NAMES, CATALOG } from "./catalog";
 import { PHRASE_LANGS, type PhraseDef, type PhraseLang } from "./types";
@@ -27,11 +28,12 @@ export function phraseDef(id: string): PhraseDef {
 /** Фраза на языке с подстановками. Неизвестный id или пропущенная подстановка — ошибка (это ошибка кода, не данных). */
 export function phrase(id: string, lang: PhraseLang, vars: Readonly<Record<string, string>> = {}): string {
   const text = phraseDef(id).text[lang];
-  return text.replace(/\{(\w+)\}/g, (_m, k: string) => {
-    const v = vars[k];
-    if (v === undefined) throw new Error(`phrases: «${id}» ждёт подстановку {${k}}`);
-    return v;
-  });
+  const missing = (k: string): never => {
+    throw new Error(`phrases: «${id}» ждёт подстановку {${k}}`);
+  };
+  // Л5a (#1361): ko — частица после подстановки по 받침 («{name}이에요» → «…예요» после гласной)
+  if (lang === "ko") return fillKo(text, vars, missing);
+  return text.replace(/\{(\w+)\}/g, (_m, k: string) => vars[k] ?? missing(k));
 }
 
 /** Фразы группы (`filler`, `wait`, `ack`, `neutral`, …) в порядке каталога. */
@@ -164,8 +166,19 @@ export function fixedTexts(lang: PhraseLang): { def: PhraseDef; text: string }[]
 /** Тексты языка с подстановками — регулярками (живой синтез узнаёт язык фразы: kk без замены казахских букв). */
 export function templatePatterns(lang: PhraseLang): RegExp[] {
   return CATALOG.filter((p) => placeholders(p.text[lang]).length > 0).map(
-    (p) => new RegExp(`^${escape(norm(p.text[lang])).replace(/\\\{(\w+)\\\}/g, ".+?")}$`, "u"),
+    (p) => {
+      let src = escape(norm(p.text[lang])).replace(/\\\{(\w+)\\\}/g, ".+?");
+      // Л5a (#1361): ko — частица после подстановки выбирается по 받침, в регулярке — любая из пары
+      if (lang === "ko") src = src.replace(KO_PARTICLE_AFTER_VAR, (_m, q: string, j: string) => `.+?${q}(?:${josaAlt(j)})`);
+      return new RegExp(`^${src}$`, "u");
+    },
   );
 }
+
+const KO_PARTICLE_AFTER_VAR = new RegExp(
+  `\\.\\+\\?([」』”"»)]*)(${JOSA_PAIRS.flat().sort((a, b) => b.length - a.length).join("|")})(?![가-힣])`,
+  "gu",
+);
+const josaAlt = (j: string): string => (JOSA_PAIRS.find((p) => (p as readonly string[]).includes(j)) ?? [j]).join("|");
 
 export const LANGS_OTHER_THAN_RU = PHRASE_LANGS.filter((l) => l !== "ru");

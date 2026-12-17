@@ -11,13 +11,26 @@ import { RECIPE_PHRASES } from "@/content/questions/recipe";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { REC_V3 } from "@/components/recorder/record-v3";
-import { speak, stopSpeaking } from "../../_ui/speak";
+import { recipeText } from "@/lib/interview/recipe-lang";
+import { currentSpeechLang, setSpeechLang, speak, stopSpeaking } from "../../_ui/speak";
 
-export function RecipeInvite({ token, v3 = false, voice = true }: { token: string; v3?: boolean; voice?: boolean }) {
+/**
+ * Л5a (#1362): `lang` — язык вопросов рассказчика (ko / en / uk): приглашение на нём (каталог Л4b) и голосом на нём
+ * (язык речи экрана уже выставил RecordFlow); без `lang` — по-русски, как было.
+ */
+export function RecipeInvite({ token, v3 = false, voice = true, lang }: { token: string; v3?: boolean; voice?: boolean; lang?: "ko" | "en" | "uk" }) {
   const [hidden, setHidden] = useState(false);
+  const invite = recipeText(RECIPE_PHRASES.invite, lang);
   useEffect(() => {
-    if (voice) speak(RECIPE_PHRASES.invite.ru, { auto: true });
-  }, [voice]);
+    if (!voice) return;
+    // экран «Спасибо» (RecordChooser) язык речи не выставляет — выставляем на время приглашения
+    const before = currentSpeechLang();
+    if (lang && before !== lang) setSpeechLang(lang);
+    speak(invite, { auto: true });
+    return () => {
+      if (lang && before !== lang) setSpeechLang(before);
+    };
+  }, [voice, invite, lang]);
   if (hidden) return null;
   const href = `/record/${encodeURIComponent(token)}/recipe?start=1`;
   const notNow = () => {
@@ -30,7 +43,9 @@ export function RecipeInvite({ token, v3 = false, voice = true }: { token: strin
         <h2 id="recipe-invite-title" className={REC_V3.h2}>
           Запишите рецепт семьи?
         </h2>
-        <p className={REC_V3.text}>{RECIPE_PHRASES.invite.ru}</p>
+        <p className={REC_V3.text} {...(lang ? { lang } : {})}>
+          {invite}
+        </p>
         <Link href={href} data-testid="recipe-invite-start" className={REC_V3.primary}>
           Записать рецепт
         </Link>
@@ -45,7 +60,9 @@ export function RecipeInvite({ token, v3 = false, voice = true }: { token: strin
       <h2 id="recipe-invite-title" className="font-serif text-2xl leading-tight">
         Запишите рецепт семьи?
       </h2>
-      <p className="text-elder text-ink-soft">{RECIPE_PHRASES.invite.ru}</p>
+      <p className="text-elder text-ink-soft" {...(lang ? { lang } : {})}>
+        {invite}
+      </p>
       <Link href={href} data-testid="recipe-invite-start" className={`button ${buttonCls("primary", "lg", MAIN)}`}>
         Записать рецепт
       </Link>

@@ -16,9 +16,9 @@ export interface RecipeLine {
   kk: string;
   /** Вычитать носителем (строка для семей корё-сарам) */
   ko: string;
-  /** Л4b (#1353): английский и украинский — черновик Claude, вычитать носителем; показ — lib/interview (Л4c) */
-  en?: string;
-  uk?: string;
+  /** Л4b (#1353): английский и украинский — черновик Claude, вычитать носителем; показ — lib/interview/recipe-lang.ts (Л5a) */
+  en: string;
+  uk: string;
 }
 
 export interface RecipeQuestion {

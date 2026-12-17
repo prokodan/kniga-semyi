@@ -152,6 +152,10 @@ describe("Л1a (флаг interview_lang_full): фразы движка из ка
     expect(byLang("uk").some((x) => x.text.includes("Голодомор"))).toBe(true);
     expect(byLang("en").some((x) => x.text.includes("Holodomor"))).toBe(true);
     expect(byLang("ko").some((x) => x.ref === "ko:recipe-dish")).toBe(true);
+    // Л5a (#1362): «Рецепт семьи» en / uk — вопросы, уточнения, фразы блока
+    for (const l of ["en", "uk"] as const)
+      for (const ref of [`${l}:recipe-dish`, `${l}:recipe-when`, `${l}:recipe:invite`, `${l}:recipe:skip`, `${l}:recipe:cook`])
+        expect(byLang(l).some((x) => x.ref === ref), ref).toBe(true);
     // текст на языке рассказа идёт в синтез как есть — без замены букв (украинская «і» не становится «и»)
     const uk = phrase("engine:greeting", "uk");
     expect(isNativeLibraryText(uk)).toBe(true);

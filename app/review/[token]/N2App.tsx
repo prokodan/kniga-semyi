@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import type { ReviewTaskLang } from "@/lib/types";
 import { DIALOG_AXES, type CompareMark, type DialogAxis, type N2Answer, type N2Kind } from "../_lib/n2/core";
 import type { N2Strings } from "../_lib/n2/strings";
+import { dialogContext } from "../_lib/n2/dialog-view";
 import { fmt, type V2Strings } from "../_lib/v2/strings";
 import { n2AnswerAction, n2CompleteAction, n2ContactAction, n2TranscribeAction } from "./n2-actions";
 
@@ -19,6 +20,8 @@ export interface N2Card {
   a: string;
   /** Сравнение: версия «Б» */
   b: string;
+  /** Л5a (#1360): «Живой диалог» (dialog:sim) — ответ персонажа на эту реплику; нет — «(рассказчица отвечает)» */
+  said?: string;
   answer: N2Answer | null;
 }
 
@@ -329,7 +332,7 @@ function Dialog({ cards, idx, lang, n2, pending, onSave }: { cards: N2Card[]; id
   const [v, setV] = useState<Partial<Record<DialogAxis, boolean>>>(was ? { natural: was.natural, clear: was.clear, respectful: was.respectful } : {});
   const [better, setBetter] = useState(was?.better ?? "");
   const ready = DIALOG_AXES.every((a) => typeof v[a] === "boolean");
-  const before = cards.slice(Math.max(0, idx - 2), idx);
+  const { history: before, reactsTo: prevSaid } = dialogContext(cards, idx);
   return (
     <div className="flex flex-col gap-4">
       {before.length ? (
@@ -339,10 +342,23 @@ function Dialog({ cards, idx, lang, n2, pending, onSave }: { cards: N2Card[]; id
               <span lang={lang}>
                 {n2.interviewer}: {c.a}
               </span>
-              <span className="text-muted italic">{n2.narratorSays}</span>
+              {c.said ? (
+                <span lang={lang}>
+                  {n2.narrator}: {c.said}
+                </span>
+              ) : (
+                <span className="text-muted italic">{n2.narratorSays}</span>
+              )}
             </li>
           ))}
         </ol>
+      ) : null}
+      {/* Л5a (#1360): ответ, на который реагирует ведущий, — прямо над репликой (история выше скрыта от чтеца экрана) */}
+      {prevSaid ? (
+        <blockquote className="flex flex-col gap-1 rounded-card bg-linen px-4 py-3" data-testid="n2-said-before">
+          <span className="text-xs tracking-widest text-muted uppercase">{n2.narrator}</span>
+          <span lang={lang}>{prevSaid}</span>
+        </blockquote>
       ) : null}
       <article className="flex flex-col gap-3 rounded-card border border-line bg-paper p-5 shadow-card" data-testid="n2-card" data-card={card.id}>
         <p className="text-xs tracking-widest text-muted uppercase">{n2.interviewer}</p>

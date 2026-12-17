@@ -16,7 +16,8 @@ import { cardCls } from "@/components/ui/Card";
 import { SiteHeaderV3 } from "@/components/ui/v3/SiteHeaderV3";
 import { RECIPE_PHRASES, type RecipeItem, type RecipeLine } from "@/content/questions/recipe";
 import type { FamilyRecipe } from "@/lib/book/level/recipe";
-import { canSpeak, setBrowserFallback, speak, stopSpeaking, useQuestionVoice, useSpeechBlocked } from "../../../_ui/speak";
+import { recipeSay, recipeText, type RecipeAskLang } from "@/lib/interview/recipe-lang";
+import { canSpeak, setBrowserFallback, setSpeechLang, speak, stopSpeaking, useQuestionVoice, useSpeechBlocked } from "../../../_ui/speak";
 
 interface Ask {
   n: number;
@@ -54,6 +55,7 @@ export function RecipeFlow({
   showKo = false,
   showKk = false,
   kkVoice,
+  askLang,
   autoStart = false,
 }: {
   token: string;
@@ -63,6 +65,11 @@ export function RecipeFlow({
   showKk?: boolean;
   /** Д9: казахский голос блока («По-казахски», готовые клипы): русская фраза → казахская */
   kkVoice?: Record<string, string>;
+  /**
+   * Л5a (#1362): рассказ по-английски / по-украински — вопрос, уточнение, мостик и приглашение на этом языке (каталог Л4b),
+   * голос — клип библиотеки (`en:recipe-…`), пока клипа нет — живой синтез на этом языке. Без пропа — как было (ru / kk / ko).
+   */
+  askLang?: RecipeAskLang;
   /** Пришли с приглашения («Записать рецепт»): сразу первый вопрос следующего рецепта, без второго «Записать?» */
   autoStart?: boolean;
 }) {
@@ -90,15 +97,23 @@ export function RecipeFlow({
     );
   }, [token, storyteller.id, autoStart]);
 
+  useEffect(() => {
+    if (!askLang) return;
+    setSpeechLang(askLang); // Л5a: живой синтез и голос браузера — на языке рассказа
+    return () => setSpeechLang("ru");
+  }, [askLang]);
+
   const ask = state?.ask ?? null;
-  const prompt = ask?.text.ru ?? "";
+  // Л5a (#1362): en / uk — строка каталога на языке рассказа (на экране и голосом); ru / kk / ko — как было
+  const prompt = ask ? (askLang ? recipeText(ask.text, askLang) : ask.text.ru) : "";
+  const bridgeText = state?.bridge ? (askLang ? recipeSay(state.bridge, askLang) : state.bridge) : null;
   // Д9: «По-казахски» — мостик и вопрос звучат по-казахски, если клип готов
   const voiced = kkVoice?.[prompt] ?? prompt;
-  const bridge = state?.bridge ? (kkVoice?.[state.bridge] ?? state.bridge) : null;
+  const bridge = bridgeText ? (kkVoice?.[bridgeText] ?? bridgeText) : null;
   useEffect(() => {
     if (!prompt) return;
     const said = [bridge, voiced].filter(Boolean).join(" ");
-    if (voiced !== prompt) setBrowserFallback(said, [state?.bridge, prompt].filter(Boolean).join(" ")); // нет сети — по-русски
+    if (voiced !== prompt) setBrowserFallback(said, [bridgeText, prompt].filter(Boolean).join(" ")); // нет сети — по-русски
     speak(said, { auto: true, bridge });
   }, [prompt, state?.bridge]);
 
@@ -195,7 +210,9 @@ export function RecipeFlow({
       {state && !ask && !last && (
         <section data-testid="recipe-start" className="flex flex-col gap-4">
           <h1 className={C.h1}>Запишите рецепт семьи?</h1>
-          <p className={C.text}>{RECIPE_PHRASES.invite.ru}</p>
+          <p className={C.text} {...(askLang ? { lang: askLang } : {})}>
+            {askLang ? recipeText(RECIPE_PHRASES.invite, askLang) : RECIPE_PHRASES.invite.ru}
+          </p>
           {state.nextN ? (
             <button type="button" data-testid="recipe-begin" disabled={busy} onClick={() => void act({ action: "start", n: state.nextN })} className={C.primary}>
               Записать рецепт
@@ -220,8 +237,10 @@ export function RecipeFlow({
             <p className={C.eyebrow}>
               Рецепт семьи{state.recipes.length > 1 ? ` · ${ask.n}-й` : ""} · {ITEM_TITLE[ask.item]} · {step} из {ORDER.length}
             </p>
-            {state.bridge && <p className={C.bridge}>{state.bridge}</p>}
-            <h1 className={C.h1}>{prompt}</h1>
+            {bridgeText && <p className={C.bridge}>{bridgeText}</p>}
+            <h1 className={C.h1} {...(askLang ? { lang: askLang } : {})}>
+              {prompt}
+            </h1>
             {showKk && (
               <p className={C.line} lang="kk">
                 {ask.text.kk}

@@ -28,6 +28,8 @@ export interface N2Strings {
   noMic: string;
   interviewer: string;
   narratorSays: string;
+  /** Л5a (#1360): подпись ответа персонажа в «Живом диалоге» */
+  narrator: string;
   axes: { natural: string; clear: string; respectful: string };
   yes: string;
   no: string;
@@ -67,6 +69,7 @@ const RU: N2Strings = {
   noMic: "В этом браузере запись не работает. Откройте ссылку в Safari или Chrome.",
   interviewer: "Ведущий",
   narratorSays: "(рассказчица отвечает)",
+  narrator: "Рассказчица",
   axes: { natural: "Естественно", clear: "Понятно", respectful: "Уважительно" },
   yes: "Да",
   no: "Нет",
@@ -106,6 +109,7 @@ const KK: N2Strings = {
   noMic: "Бұл браузерде жазу жұмыс істемейді. Сілтемені Safari не Chrome-да ашыңыз.",
   interviewer: "Жүргізуші",
   narratorSays: "(әңгімелеуші жауап береді)",
+  narrator: "Әңгімелеуші",
   axes: { natural: "Табиғи", clear: "Түсінікті", respectful: "Сыпайы" },
   yes: "Иә",
   no: "Жоқ",
@@ -145,6 +149,7 @@ const KO: N2Strings = {
   noMic: "이 브라우저에서는 녹음이 되지 않아요. Safari나 Chrome에서 열어 주세요.",
   interviewer: "진행자",
   narratorSays: "(이야기하는 분이 답해요)",
+  narrator: "이야기하는 분",
   axes: { natural: "자연스럽다", clear: "알기 쉽다", respectful: "공손하다" },
   yes: "네",
   no: "아니요",
@@ -184,6 +189,7 @@ const EN: N2Strings = {
   noMic: "Recording doesn't work in this browser. Open the link in Safari or Chrome.",
   interviewer: "Host",
   narratorSays: "(the storyteller answers)",
+  narrator: "Storyteller",
   axes: { natural: "Natural", clear: "Clear", respectful: "Respectful" },
   yes: "Yes",
   no: "No",
@@ -223,6 +229,7 @@ const UK: N2Strings = {
   noMic: "У цьому браузері запис не працює. Відкрийте посилання в Safari чи Chrome.",
   interviewer: "Ведучий",
   narratorSays: "(оповідачка відповідає)",
+  narrator: "Оповідачка",
   axes: { natural: "Природно", clear: "Зрозуміло", respectful: "Шанобливо" },
   yes: "Так",
   no: "Ні",

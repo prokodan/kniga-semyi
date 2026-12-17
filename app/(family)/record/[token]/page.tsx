@@ -107,7 +107,11 @@ export default async function RecordPage({
       .catch(() => false));
   if (!target && sp.resume !== "1") {
     const loop = await recordLoopView(view, (await getT()).locale).catch(() => null);
-    if (loop && (loop.complete || (sp.skipped === "1" && loop.skippedQuestions.length > 0))) return <RecordChooser token={token} name={st.name} loop={loop} v3={v3} recipe={recipeOn && loop.complete} />;
+    // Л5a (#1362): приглашение рецепта — на языке вопросов рассказчика (ko / en / uk), если у языка есть голос
+    const chooserAsk = recordAskLang(st.spoken_langs, (f) => flagFor(f, { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source }));
+    const recipeLang = isNativeAskLang(chooserAsk) && askVoiced(chooserAsk) ? chooserAsk : undefined;
+    if (loop && (loop.complete || (sp.skipped === "1" && loop.skippedQuestions.length > 0)))
+      return <RecordChooser token={token} name={st.name} loop={loop} v3={v3} recipe={recipeOn && loop.complete} {...(recipeLang ? { recipeLang } : {})} />;
   }
 
   // Д9: казахская строка под вопросом — рассказчик говорит по-казахски; казахский голос — только «По-казахски» и готовые клипы
