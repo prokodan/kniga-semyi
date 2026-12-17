@@ -7,6 +7,7 @@ import { spineItemsForQuestion } from "@/content/questions/spine";
 import type { AiOutput } from "@/lib/ai/types";
 import { LIFE_BLOCKS, type BookLang, type LifeBlock, type Story } from "@/lib/types";
 import { editDamage } from "@/lib/book/assemble/source";
+import { speakerText } from "@/lib/book/assemble/speech";
 import { foreignScriptWords } from "@/lib/book/assemble/lang-rules";
 import { dropUnclear, dropUnclearShort } from "../asr";
 import { dropQuestionEcho, editInputV2, finishEditV2, ladderStory, splitNameLists, withAsrFix } from "../edit-v2";
@@ -102,5 +103,6 @@ export function finishNative(
   const damage = editDamage({ text: l.text, answers }, ctx.lang);
   const clean = (x: string | null) => (x && !foreignScriptWords(said, x).length ? x.trim() || null : null);
   if (!damage.length && l.text.trim()) return { text: l.text, title: clean(dropUnclearShort(out.title, "title")), quote: clean(dropUnclearShort(out.quote, "quote")), damage };
-  return { text: answers.join("\n\n"), title: clean(dropUnclearShort(out.title, "title")), quote: null, damage: damage.length ? damage : ["пустой текст"] };
+  // Л5b (#1373): слова рассказчика — после лёгкой чистки паразитов и повторов (без ИИ, lib/book/assemble/speech.ts)
+  return { text: speakerText(answers, ctx.lang), title: clean(dropUnclearShort(out.title, "title")), quote: null, damage: damage.length ? damage : ["пустой текст"] };
 }
