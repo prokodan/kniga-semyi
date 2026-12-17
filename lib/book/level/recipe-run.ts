@@ -62,6 +62,8 @@ export async function translateRecipe(ai: Ai, input: RecipeTranslateInput, opts?
   const none = (reason: string, models: RecipeTranslated["models"] = {}): RecipeTranslated => ({ tr: null, reason: reason.slice(0, 240), models });
   const { paragraphs, build } = recipeParagraphs(input.recipe);
   const { avoidModels, ...runOpts } = opts ?? {};
+  // Л4b (#1353): en / uk — своих написаний имён в словаре семьи нет (как у главы), обратного перевода нет (backWanted)
+  const own = input.lang === "ko" || input.lang === "kk";
   const t = await translateChapter(
     ai,
     {
@@ -69,8 +71,8 @@ export async function translateRecipe(ai: Ai, input: RecipeTranslateInput, opts?
       from: "ru",
       block: "traditions",
       chapter: { paragraphs: paragraphs.map((text) => ({ text, ladder: false, stories: [] })), captions: [], epigraph: "", subtitle: "" },
-      names: input.names,
-      required: input.required,
+      names: own ? input.names : [],
+      required: own ? input.required : [],
     },
     runOpts,
   );
@@ -80,6 +82,7 @@ export async function translateRecipe(ai: Ai, input: RecipeTranslateInput, opts?
   if (!tr) return none(`перевод другой формы: абзацев ${parts.length} вместо ${paragraphs.length} или продуктов не столько же`);
   // имена по словарю семьи (#529): имя с расхождением — рецепт без перевода
   if (t.nameErrors.length) return none(`имя не по словарю семьи: ${t.nameErrors.map((e) => `«${e.ru}» (${e.ko})`).join(", ")}`);
+  if (!own) return { tr, reason: null, models: {} };
   // обратный перевод другой моделью (#494)
   const back = await backTranslateChapter(ai, { id: `recipe:${input.recipe.storyId}`, lang: input.lang, textRu: paragraphs.join("\n\n"), text: parts.join("\n\n") }, { ...runOpts, ...(avoidModels?.length ? { avoidModels } : {}) });
   if (back.meaning !== null && back.meaning <= BACK_MEANING_REVIEW) return none(`обратный перевод: смысл ${back.meaning} из 5`, { back: back.model });

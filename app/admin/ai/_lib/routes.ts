@@ -24,9 +24,27 @@ const entrySchema = z.object({
   threshold: z.number().nullish(),
 });
 
+/**
+ * Л4c (#1343): строка маршрута по языку `<шаг>:<язык>` (Л3b, #1332: `assemble:ko`). Workflow ai-models её не трогает —
+ * пишет только строки шагов (insert … on conflict (step) по своему списку, без delete), поэтому её модели и порядок правят
+ * здесь, в /admin/ai. Роутер после её моделей дописывает модели общего маршрута шага, которых в ней нет.
+ */
+const LANG_STEP_RE = /^([a-z_]+):([a-z]{2})$/;
+export function langStepOf(step: string): { base: AiStep; lang: string } | null {
+  const m = LANG_STEP_RE.exec(step);
+  return m && (AI_STEPS as readonly string[]).includes(m[1]!) ? { base: m[1] as AiStep, lang: m[2]! } : null;
+}
+
+/** Шаг из формы админки: шаг контракта или строка языка `<шаг>:<язык>`. Иначе null. */
+export function adminStepOf(step: string): AiStep | null {
+  if ((AI_STEPS as readonly string[]).includes(step)) return step as AiStep;
+  return langStepOf(step) ? (step as AiStep) : null; // ключ строки ai_routes; тип шага — ради общих функций правки
+}
+
 /** Строка ai_routes → RouteView. Неизвестные поля записей сохраняются как есть. */
 export function parseRouteRow(step: AiStep, row: Record<string, unknown> | null | undefined): RouteView {
-  const fallback = DEFAULT_ROUTES[step];
+  // Л4c: у строки языка значения по умолчанию — её шага (assemble:ko → assemble)
+  const fallback = DEFAULT_ROUTES[langStepOf(step)?.base ?? step] ?? DEFAULT_ROUTES.edit;
   if (!row) return { ...fallback, source: "default", updated_at: null };
   const raw = Array.isArray(row.providers) ? row.providers : [];
   const providers = raw
@@ -54,7 +72,7 @@ export function mergeRoutes(rows: Record<string, unknown>[]): RouteView[] {
   const known = AI_STEPS.map((step) => parseRouteRow(step, byStep.get(step)));
   const extra = rows
     .filter((r) => !(AI_STEPS as readonly string[]).includes(String(r.step)))
-    .map((r) => ({ ...parseRouteRow("edit", r), step: String(r.step) as AiStep }));
+    .map((r) => ({ ...parseRouteRow(String(r.step) as AiStep, r), step: String(r.step) as AiStep }));
   return [...known, ...extra];
 }
 

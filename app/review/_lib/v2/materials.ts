@@ -67,7 +67,10 @@ export const catalogPhraseSource: PhraseSource = {
   },
 };
 
-/** Студийная библиотека: ru — все фразы; kk — казахские фразы (ref «kk:<id>») с русской парой по id. Остальных языков в ней нет. */
+/**
+ * Студийная библиотека: ru — все фразы; другой язык — его фразы (ref «<язык>:<id>») с русской парой по id. Л4c (#1352):
+ * не только kk — у ko / en / uk в библиотеке с Л3c вопросы банка, отклики, ожидания, мостики (карточки с ▶).
+ */
 export const libraryPhraseSource: PhraseSource = {
   id: "library",
   phrases(lang) {
@@ -82,19 +85,17 @@ export const libraryPhraseSource: PhraseSource = {
           text: t.text,
           audio: true,
         }));
-    if (lang === "kk") {
-      const ruByRef = new Map(all.filter((t) => !t.lang).map((t) => [t.ref, t.text]));
-      return all
-        .filter((t) => t.lang === "kk")
-        .map((t) => ({
-          ref: `phrase:library:${t.ref}`,
-          group: t.kind,
-          ru: ruByRef.get(t.ref.replace(/^kk:/, "")) ?? "",
-          text: t.text,
-          audio: true,
-        }));
-    }
-    return [];
+    const ruByRef = new Map(all.filter((t) => !t.lang).map((t) => [t.ref, t.text]));
+    const prefix = `${lang}:`;
+    return all
+      .filter((t) => t.lang === lang)
+      .map((t) => ({
+        ref: `phrase:library:${t.ref}`,
+        group: t.kind,
+        ru: ruByRef.get(t.ref.startsWith(prefix) ? t.ref.slice(prefix.length) : t.ref) ?? "",
+        text: t.text,
+        audio: true,
+      }));
   },
 };
 
@@ -102,7 +103,7 @@ export const libraryPhraseSource: PhraseSource = {
 export const bankPhraseSource: PhraseSource = {
   id: "bank",
   phrases(lang) {
-    if (lang !== "ko") return []; // ru и kk уже в библиотеке — с голосом; en / uk в банке нет
+    if (lang !== "ko") return []; // ru, kk, en, uk — в библиотеке с голосом (ko — здесь, ради прежних адресов заданий)
     const packLang: PackLang = lang;
     const out = new Map<string, Phrase>();
     const combos = [[], ...Object.values(CULTURE_PACKS).map((p) => [p])];
@@ -123,26 +124,37 @@ export const bankPhraseSource: PhraseSource = {
   },
 };
 
-export const PHRASE_SOURCES: readonly PhraseSource[] = [catalogPhraseSource, libraryPhraseSource, bankPhraseSource];
+/**
+ * Порядок: каталог движка (правка — в его файл), банк (ko: прежние адреса phrase:bank:<id> заданий сохраняются), затем
+ * библиотека — всё, что звучит, но не попало в первые два. Одинаковый текст — одна карточка; ▶ — если текст есть в
+ * библиотеке хоть в одном источнике (Л4c: у фраз каталога ko / en / uk теперь есть голос).
+ */
+export const PHRASE_SOURCES: readonly PhraseSource[] = [catalogPhraseSource, bankPhraseSource, libraryPhraseSource];
 
 export function phraseCards(lang: ReviewTaskLang, sources: readonly PhraseSource[] = PHRASE_SOURCES): CatalogCard[] {
   const seen = new Set<string>();
-  const texts = new Set<string>();
   const norm = (t: string) => t.replace(/\s+/g, " ").trim().toLowerCase();
   const out: CatalogCard[] = [];
+  const byText = new Map<string, CatalogCard>();
   for (const s of sources)
     for (const p of s.phrases(lang)) {
-      if (!p.text.trim() || seen.has(p.ref) || texts.has(norm(p.text))) continue;
+      if (!p.text.trim() || seen.has(p.ref)) continue;
+      const dup = byText.get(norm(p.text));
+      if (dup) {
+        if (p.audio) dup.audio = true; // Л4c: та же фраза есть в библиотеке — у карточки каталога / банка ▶
+        continue;
+      }
       seen.add(p.ref);
-      texts.add(norm(p.text));
-      out.push({
+      const card: CatalogCard = {
         ref: p.ref,
         kind: "phrase",
         group: p.group,
         source: p.ru,
         text: p.text,
         audio: p.audio,
-      });
+      };
+      byText.set(norm(p.text), card);
+      out.push(card);
     }
   return out;
 }

@@ -22,6 +22,8 @@ import {
 import { PAIR_RU, QUALITY_PAIRS, type QualityPair } from "@/lib/quality/types";
 import { digestAction, proposeAction, setFindingAction } from "./actions";
 import { QUALITY_PROPOSE_URL, canDispatch, digestRepo } from "./_lib/store";
+import { voicePhraseOf } from "./_lib/voice";
+import { promoteVoiceAction } from "@/app/admin/languages/actions";
 
 export const dynamic = "force-dynamic";
 /** «Разобрать сейчас» ждёт модель — до лимита функции */
@@ -136,6 +138,9 @@ export default async function QualityFindingsPage({ searchParams }: { searchPara
     failed = true;
     console.error("[admin/quality/findings]", e instanceof Error ? e.message : e);
   }
+  // Л4c: находки «голос» — по всем парам; у каждой — фраза студийной библиотеки (или нет — живой синтез)
+  const voiceFound = await repo.findings({ component: "voice" }).catch(() => [] as QualityFinding[]);
+  const voiceRows = voiceFound.filter((f) => showAll || isOpen(f)).map((f) => ({ f, phrase: voicePhraseOf(f) }));
   const daily = digestDailyUsd();
   const groups = groupByComponent(findings);
   const prs = new Map(proposals.map((p) => [p.id, p]));
@@ -213,6 +218,44 @@ export default async function QualityFindingsPage({ searchParams }: { searchPara
           </Notice>
         ) : null}
       </Section>
+
+      {/* Л4c (#1343 п. 4): находки «голос» (все пары: ko / en / uk живут вне пар перевода) — «Принять озвучку», как в «Решениях» */}
+      {voiceRows.length ? (
+        <Card>
+          <div className="flex flex-col gap-3" data-component="voice">
+            <h3 className="font-serif text-lg">Голос</h3>
+            <p className="text-xs text-muted">
+              Отметки носителей о голосе фраз библиотеки. «Принять озвучку» — в прод уедет озвучка одной фразы, выбранная на staging
+              (workflow voice-promote); перед этим послушайте дубли в{" "}
+              <Link href="/admin/voice" className="underline">
+                /admin/voice
+              </Link>
+              .
+            </p>
+            <ul className="flex flex-col gap-3">
+              {voiceRows.map(({ f, phrase }) => (
+                <li key={f.id} className="flex flex-col gap-2 border-t border-line pt-3" data-finding="voice" data-status={f.status}>
+                  <p className="text-base" data-testid="finding-summary">
+                    {f.summary}
+                  </p>
+                  {phrase ? (
+                    <form action={promoteVoiceAction} className="flex flex-col gap-1">
+                      <input type="hidden" name="key" value={phrase.key} />
+                      <input type="hidden" name="back" value={href({})} />
+                      <button type="submit" className={btnGhostCls} data-testid="promote-voice">
+                        Принять озвучку (только эта фраза)
+                      </button>
+                      <span className="text-xs text-muted">Фраза «{phrase.ref}» · {phrase.lang}</span>
+                    </form>
+                  ) : (
+                    <p className="text-xs text-muted">Фразы нет в студийной библиотеке — её озвучивает живой синтез.</p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Card>
+      ) : null}
 
       {groups.map((g) => {
         const shown = g.findings.filter((f) => showAll || isOpen(f));

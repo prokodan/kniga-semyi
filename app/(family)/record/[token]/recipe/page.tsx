@@ -16,6 +16,7 @@ import { ClientFamily } from "@/app/_ui/ClientFamily";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { RecipeFlow } from "./RecipeFlow";
 import { kkRecipeVoice, tellsInKkOnly } from "@/lib/voice/kk";
+import { recipeVoiceIn, recordAskLang } from "@/lib/voice/lang-voice";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Рецепт семьи · Книга семьи", robots: { index: false, follow: false } };
@@ -33,7 +34,14 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
   if (!(await recordingAllowed(view, st))) redirect(`/consent/${token}?next=record`);
   const v3 = await designV3For(view.family);
   const showKk = flagFor("spoken_kk", ctx) && (st.spoken_langs ?? []).includes("kk");
-  const kkVoice = showKk && tellsInKkOnly(st.spoken_langs) ? await kkRecipeVoice().catch(() => undefined) : undefined;
+  // Л4c (#1352): рассказ по-корейски (корё мар целиком, interview_lang_full) — корейские клипы «Рецепта семьи» (ko:recipe-…)
+  const askKo = recordAskLang(st.spoken_langs, (f) => flagFor(f, ctx)) === "ko";
+  const kkVoice =
+    showKk && tellsInKkOnly(st.spoken_langs)
+      ? await kkRecipeVoice().catch(() => undefined)
+      : askKo
+        ? await recipeVoiceIn("ko").catch(() => undefined)
+        : undefined;
   return (
     <>
       <ClientFamily id={shortFamilyId(view.family.id)} />

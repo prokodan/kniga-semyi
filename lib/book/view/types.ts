@@ -92,6 +92,8 @@ export interface SectionView {
    * начато» (lib/book/view/record-status.ts). Нет — оглавление показывает статус сборки, как раньше.
    */
   record?: SectionRecord;
+  /** Л4b (#1304): подпись статуса в оглавлении на языке интерфейса (не ru) — её отдаёт sectionStatusLabel */
+  statusText?: string;
   chapter: SectionChapter | null;
   /** Рассказы главы по её порядку (или все рассказы раздела, если глава не показана) */
   stories: StoryRef[];

@@ -12,9 +12,11 @@ const Body = z.object({
   text: z.string().trim().min(1).max(1500),
   /** Сколько сервер ждёт живой синтез в этом запросе (клиент ждёт до 4 с, повторяя запрос) */
   waitMs: z.number().int().min(0).max(MAX_SERVER_WAIT_MS).optional(),
+  /** Л4c (#1352): язык вопросов рассказчика (ko / en / uk) — живой синтез текста как есть, без русских правил произношения */
+  lang: z.enum(["ru", "ko", "en", "uk"]).optional(),
 });
 
-// POST /api/voice/speak — #572 (флаг question_voice). Тело { text, waitMs? } — что озвучивает экран интервью; токен
+// POST /api/voice/speak — #572 (флаг question_voice). Тело { text, waitMs?, lang? } — что озвучивает экран интервью; токен
 // семьи — заголовок x-family-token. Ответ: { urls, parts: [{ kind, text, url, failed? }] } — куски по порядку: library —
 // постоянная ссылка на MP3 библиотеки (её клиент мог уже предзагрузить), live — ссылка или null (синтез ещё идёт).
 // { urls: null, reason } — флаг выключен / ошибка: клиент играет голос браузера.
@@ -24,8 +26,8 @@ export async function POST(req: Request) {
     // #1016 п. 6: семья и право read по ссылке — lib/authz; нет права / ссылки — голос браузера, как раньше
     const family = await requireFamilyLink(familyToken(req, raw), "read").then((r): VoiceFamily => ({ id: r.familyId, labs: null }), () => null);
     if (!voiceOn(family)) return ok({ urls: null, parts: [], reason: "off" });
-    const { text, waitMs } = Body.parse(raw ?? {});
-    const plan = await planSpeech(text, { familyId: family.id, waitMs: waitMs ?? SERVER_WAIT_MS });
+    const { text, waitMs, lang } = Body.parse(raw ?? {});
+    const plan = await planSpeech(text, { familyId: family.id, waitMs: waitMs ?? SERVER_WAIT_MS, ...(lang && lang !== "ru" ? { lang } : {}) });
     if (plan.background.length) after(() => Promise.allSettled(plan.background));
     return ok({ urls: plan.urls, parts: plan.parts });
   } catch (e) {

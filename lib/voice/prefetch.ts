@@ -21,8 +21,9 @@ export function prepareInterviewVoice(res: unknown, token: string | null | undef
     const family = await voiceFamily(token);
     if (!voiceOn(family)) return;
     const parts = splitSpoken(res);
-    if (parts) await Promise.all([prepareSpeech(parts.bridge, family.id), prepareSpeech(parts.question, family.id)]);
-    else await prepareSpeech(text, family.id);
+    const lang = speechLangOfText(text); // Л4c: вопрос на языке рассказа — синтез как есть, как попросит экран
+    if (parts) await Promise.all([prepareSpeech(parts.bridge, family.id, undefined, lang), prepareSpeech(parts.question, family.id, undefined, lang)]);
+    else await prepareSpeech(text, family.id, undefined, lang);
   })().catch((e) => console.warn("[voice] prefetch:", e instanceof Error ? e.message : e));
   try {
     after(() => work); // работа уже идёт; after держит функцию живой, пока синтез не закончится
@@ -38,4 +39,18 @@ export function splitSpoken(res: unknown): { bridge: string; question: string } 
   const b = s?.bridge?.trim();
   if (!s || !b || !s.text.startsWith(b) || s.text.length <= b.length) return null;
   return { bridge: b, question: s.text.slice(b.length).trim() };
+}
+
+/**
+ * Л4c (#1352): язык речи по самому тексту — только для заблаговременного синтеза (ошибка стоит лишь повторного синтеза:
+ * экран всё равно спросит со своим языком). Без кириллицы, с латиницей — en; с хангылем — ko; украинские буквы (ї, є, ґ
+ * или і без казахских букв) — uk. Иначе — ru (undefined): русские правила произношения, как было.
+ */
+export function speechLangOfText(text: string): "ko" | "en" | "uk" | undefined {
+  if (/[\uAC00-\uD7AF]/u.test(text)) return "ko";
+  const cyr = /[\u0400-\u04FF]/u.test(text);
+  if (!cyr) return /[A-Za-z]/.test(text) ? "en" : undefined;
+  if (/[їєґЇЄҐ]/u.test(text)) return "uk";
+  if (/[іІ]/u.test(text) && !/[әөүұқғңһӘӨҮҰҚҒҢҺ]/u.test(text) && !/[ыэъё]/iu.test(text)) return "uk";
+  return undefined;
 }

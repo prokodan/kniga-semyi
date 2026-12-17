@@ -11,10 +11,12 @@ import { REVIEW_TASK_LANGS, REVIEW_TASK_SIZES } from "@/lib/types";
 import {
   ANSWER_KEY,
   AnswerError,
+  bookFixControls,
   CONTROLS,
   controlOf,
   isV2Kind,
   langOfPair,
+  languageHint,
   pairOf,
   parseAnswer,
   personaOf,
@@ -57,7 +59,7 @@ describe("приватность: только каталог и вымышле�
 });
 
 describe("каталог", () => {
-  it("фразы: каталог движка (Л1a) на всех пяти языках, плюс библиотека (ru, kk) и банк (ko); одинаковый текст — одна карточка", () => {
+  it("фразы: каталог движка (Л1a) на всех пяти языках, плюс банк (ko) и библиотека (все языки, Л4c); одинаковый текст — одна карточка", () => {
     const ru = phraseCards("ru");
     expect(ru.length).toBeGreaterThan(50);
     expect(ru.every((c) => c.source === c.text)).toBe(true);
@@ -68,10 +70,13 @@ describe("каталог", () => {
     expect(kk.some((c) => c.source && c.source !== c.text)).toBe(true);
     const ko = phraseCards("ko");
     expect(ko.some((c) => c.ref.startsWith("phrase:bank:") && /[가-힣]/.test(c.text))).toBe(true);
-    for (const lang of ["en", "uk"] as const) {
+    // Л4c (#1352): ko / en / uk — и библиотека (вопросы банка); у фраз каталога, озвученных библиотекой, — ▶
+    for (const lang of ["en", "uk", "ko"] as const) {
       const cards = phraseCards(lang);
       expect(cards.length, lang).toBeGreaterThan(10);
-      expect(cards.every((c) => c.ref.startsWith("phrase:catalog:") && c.source)).toBe(true);
+      expect(cards.every((c) => c.ref.startsWith("phrase:") && c.source), lang).toBe(true);
+      expect(cards.some((c) => c.ref.startsWith(`phrase:library:${lang}:`) && c.group === "question"), lang).toBe(true);
+      expect(cards.some((c) => c.ref.startsWith("phrase:catalog:ack:") && c.audio), lang).toBe(true);
     }
   });
 
@@ -353,5 +358,42 @@ describe("хранилище и разбор: задание → ответы �
     expect(r).toMatchObject({ status: "ok", seen: 3, created: 3 });
     expect((await repo.findings({ pair: "ru-kk" })).map((f) => f.component).sort()).toEqual(["phrase_text", "ui_string", "voice"]);
     expect(await digestV2(repo)).toMatchObject({ status: "idle" });
+  });
+});
+
+describe("Л4c (#1287): контрольные «Книги» — абзац с известной принятой правкой", () => {
+  const card = (id: string, text: string): CatalogCard => ({ ref: `book:${id}`, kind: "chapter", group: "Детство", source: "Вымышленный абзац.", text });
+  const cards = [
+    card("a", "Әжем бізге еңбек армиясы туралы айтатын."),
+    card("b", "Атам еңбек әскері кезінде Қарағандыда болды."),
+    card("c", "Ауылда жайлау болатын."),
+  ];
+
+  it("неверное слово уже в переводе — абзац как есть; иначе принятое слово меняем обратно на неверное; ждём ✏️", () => {
+    const out = bookFixControls(cards, [{ wrong: "еңбек армиясы", right: "еңбек әскері" }]);
+    expect(out).toEqual([{ ...cards[0], expect: "fix" }]);
+    const swapped = bookFixControls(cards.slice(1), [{ wrong: "еңбек армиясы", right: "еңбек әскері" }]);
+    expect(swapped).toHaveLength(1);
+    expect(swapped[0]!.text).toBe("Атам еңбек армиясы кезінде Қарағандыда болды.");
+    expect(swapped[0]!.expect).toBe("fix");
+  });
+
+  it("слово целиком (не часть другого), короткие и пустые правки пропускаем; одной карточке — одна правка", () => {
+    expect(bookFixControls(cards, [{ wrong: "армия", right: "әскер" }])).toEqual([]); // только части «армиясы» / «әскері»
+    expect(bookFixControls(cards, [{ wrong: "ab", right: "abc" }])).toEqual([]);
+    expect(bookFixControls(cards, [{ wrong: "жайлау", right: "жайлау" }])).toEqual([]);
+    const two = bookFixControls(cards, [
+      { wrong: "еңбек армиясы", right: "еңбек әскері" },
+      { wrong: "еңбек армиясы", right: "еңбек әскері" },
+    ]);
+    expect(new Set(two.map((c) => c.ref)).size).toBe(two.length);
+  });
+});
+
+describe("Л4c (#1343): «Нас понимают?» и надиктованная правка — подсказка языка", () => {
+  it("en / uk — сам язык (не mixed), ru / ko / kk — как было", () => {
+    expect(languageHint("en")).toBe("en");
+    expect(languageHint("uk")).toBe("uk");
+    for (const l of ["ru", "ko", "kk"] as const) expect(languageHint(l)).toBe(l);
   });
 });

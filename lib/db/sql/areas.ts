@@ -95,6 +95,13 @@ export const SQL_AREAS = {
    * почта, устройство и IP — HMAC). Новая область без прежнего пути — сразу prod: true; сама функция закрыта флагом promo_v1.
    */
   promo: { prod: true, chat: "Л1f" },
+  /**
+   * Л4d (17.12): «Языки» на живых данных — учёт наград носителям (review_rewards, review_reward_holders), обезличенные
+   * агрегаты пилота и сигналов прода по языку (чтение sessions.state, voice_events, family_spellings, book_chapters —
+   * наружу только числа и id вопросов), список демо-глав песочницы (только is_demo) (lib/db/langs). Новая область без
+   * прежнего пути — сразу prod: true; сама функция закрыта флагом review_v2.
+   */
+  langs: { prod: true, chat: "Л4d" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

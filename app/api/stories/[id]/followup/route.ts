@@ -6,6 +6,7 @@ import { interview } from "@/lib/interview";
 import { errorResponse, familyToken, ok, readJson } from "@/lib/interview/http";
 import { followupWait } from "@/lib/interview/waiting";
 import { continueInBackground } from "@/lib/pipeline/chain";
+import { apiT } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   try {
     const { id } = await ctx.params;
     const token = familyToken(req, null) ?? new URL(req.url).searchParams.get("token") ?? undefined;
-    if (!token) return ok({ error: "forbidden", message: "Нужна ссылка семьи" }, 403);
+    if (!token) return ok({ error: "forbidden", message: (await apiT())("api.familyLink") }, 403);
     // #1016 п. 6: право по ссылке — lib/authz (доменный слой проверяет ссылку ещё раз, как раньше)
     const denied = await requireFamilyLink(token, "read").then(() => null, authzError);
     if (denied) return denied;
@@ -57,12 +58,12 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   try {
     const { id } = await ctx.params;
     const token = familyToken(req, await readJson(req));
-    if (!token) return ok({ error: "forbidden", message: "Нужна ссылка семьи" }, 403);
+    if (!token) return ok({ error: "forbidden", message: (await apiT())("api.familyLink") }, 403);
     // #1016 п. 6: право по ссылке — lib/authz (доменный слой проверяет ссылку ещё раз, как раньше)
     const denied = await requireFamilyLink(token, "record").then(() => null, authzError);
     if (denied) return denied;
     const found = await load(id, token);
-    if (!found) return ok({ error: "not_found", message: "Глава не найдена" }, 404);
+    if (!found) return ok({ error: "not_found", message: (await apiT())("api.story.chapterNotFound") }, 404);
     const wait = followupWait(found.session, found.story);
     if (!wait) return ok({ released: false }); // уже не ждём — экран просто дождётся сборки
     const { storyId } = await interview.leave(wait.sessionId, { token });

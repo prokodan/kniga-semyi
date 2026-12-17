@@ -16,6 +16,7 @@ import { addableLangs, langsLocked, withAddedLang } from "@/lib/payments/langs";
 import { BOOK_LANGS } from "@/lib/ai/types";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { kickTranslations, saveLangConsent, saveLangOrder, writeBookLangs } from "../change";
+import { apiT } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     const { family } = view;
     const fctx = { familyId: family.id, labs: family.labs, source: family.source };
     if (!flagFor("lang_kk", fctx) || !flagFor("lang_change", fctx)) {
-      return ok({ error: "forbidden", message: "Добавить язык пока нельзя" }, 403);
+      return ok({ error: "forbidden", message: (await apiT())("api.langs.addOff") }, 403);
     }
     const { lang, agree } = Body.parse(await readJson(req));
     const flags = { kk: true, any: flagFor("book_any_lang", fctx) };

@@ -121,7 +121,7 @@ export async function recordLoopView(view: FamilyView, locale: Locale = "ru"): P
     chapters,
     milestone: bookMilestoneText(c.complete, chapters, locale),
     summary: chapterSummaryText(c.complete, chapters, locale),
-    leftText: c.complete ? "" : completionLeftText(c),
+    leftText: c.complete ? "" : completionLeftText(c, locale),
     skippedBlocks: c.skippedBlocks,
     skippedQuestions,
   };

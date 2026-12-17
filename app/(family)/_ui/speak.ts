@@ -125,9 +125,23 @@ function clearTimer() {
   timer = null;
 }
 
+/**
+ * Л4c (#1352): язык речи экрана — язык вопросов рассказчика (ko / en / uk); ru — как было. Облаку уходит во тело
+ * /api/voice/speak (живой синтез — текст как есть, без русских правил произношения), голосу браузера — свой язык.
+ */
+export type SpeechLang = "ru" | "ko" | "en" | "uk";
+const BROWSER_LANG: Record<SpeechLang, string> = { ru: "ru-RU", ko: "ko-KR", en: "en-US", uk: "uk-UA" };
+let speechLang: SpeechLang = "ru";
+export function setSpeechLang(lang: SpeechLang | null | undefined): void {
+  speechLang = lang ?? "ru";
+}
+export const currentSpeechLang = (): SpeechLang => speechLang;
+
 function ruVoice(): SpeechSynthesisVoice | undefined {
   const voices = window.speechSynthesis.getVoices();
-  return voices.find((v) => v.lang === "ru-RU" && v.localService) ?? voices.find((v) => v.lang.toLowerCase().startsWith("ru"));
+  const tag = BROWSER_LANG[speechLang];
+  const pre = tag.slice(0, 2).toLowerCase();
+  return voices.find((v) => v.lang === tag && v.localService) ?? voices.find((v) => v.lang.toLowerCase().startsWith(pre));
 }
 
 function appleWebKit(): boolean {
@@ -296,7 +310,7 @@ async function askServer(text: string, token: string, waitMs: number): Promise<S
     const res = await fetch("/api/voice/speak", {
       method: "POST",
       headers: { "content-type": "application/json", "x-family-token": token },
-      body: JSON.stringify({ text, waitMs }),
+      body: JSON.stringify({ text, waitMs, ...(speechLang !== "ru" ? { lang: speechLang } : {}) }),
       signal: ctrl.signal,
       cache: "no-store",
     });
@@ -1198,7 +1212,7 @@ function speakBrowser(spoken: string, opts: { auto?: boolean; onEnd?: () => void
   synth.cancel();
   stopAudio();
   const u = new SpeechSynthesisUtterance(browserFallbacks.get(text) ?? spoken);
-  u.lang = "ru-RU";
+  u.lang = BROWSER_LANG[speechLang]; // Л4c: ko / en / uk — свой язык браузера (ru — как было)
   u.rate = 0.9; // чуть медленнее — для старших
   const voice = ruVoice();
   if (voice) u.voice = voice;

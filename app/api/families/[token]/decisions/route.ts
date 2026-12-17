@@ -2,6 +2,7 @@ import { z } from "zod";
 import { readJson } from "@/app/api/_family/http";
 import { confirmByFamily } from "@/lib/decisions";
 import { entityError, ok, requireFamily } from "../entities/_lib";
+import { apiT } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     const { family } = await requireFamily(token, "edit");
     const body = Body.parse((await readJson(req)) ?? {});
     const done = await confirmByFamily(family.id, { type: body.type, id: body.id });
-    return ok({ ...done, message: "Отметили: проверено семьёй" });
+    return ok({ ...done, message: (await apiT())("api.decisions.checked") });
   } catch (e) {
     return entityError(e);
   }

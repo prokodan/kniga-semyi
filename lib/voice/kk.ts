@@ -10,8 +10,8 @@ import { segmentText, textKey } from "./text";
 /** Рассказ целиком по-казахски. «По-русски, с казахскими словами» (ru, kk) — вопросы звучат по-русски. */
 export const tellsInKkOnly = (spoken: readonly string[] | null | undefined) => Boolean(spoken?.includes("kk") && !spoken.includes("ru"));
 
-/** Из пар «ключ → казахский текст» — только те, чей текст целиком есть готовыми клипами. */
-async function ready(pairs: readonly (readonly [string, string])[], store?: VoiceStore): Promise<Record<string, string>> {
+/** Из пар «ключ → текст на языке рассказа» — только те, чей текст целиком есть готовыми клипами (Л4c: и для ko / en / uk). */
+export async function ready(pairs: readonly (readonly [string, string])[], store?: VoiceStore): Promise<Record<string, string>> {
   const links = await libraryLinks(pairs.map(([, speech]) => speech), store);
   const have = new Set(links.map((l) => textKey(l.text)));
   return Object.fromEntries(pairs.filter(([, speech]) => segmentText(speech, (k) => have.has(k)).every((p) => p.kind === "library")));

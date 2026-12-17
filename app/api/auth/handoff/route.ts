@@ -7,6 +7,7 @@ import { headers } from "next/headers";
 import { clientIp, setSessionCookie } from "@/lib/auth/server";
 import { dataRegion } from "@/lib/hosting";
 import { body, gate, json, serverError, str } from "../_lib/http";
+import { apiT } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 
@@ -17,9 +18,9 @@ export async function POST(req: Request) {
     const h = await headers();
     const r = await g.service.adoptHandoff(str((await body(req)).ticket), dataRegion(), g.service.handoffBinding(clientIp(h), h.get("user-agent")));
     if (!r.ok && r.error === "rebind") {
-      return json({ error: "confirm", message: "Для безопасности подтвердите вход ещё раз: введите почту — пришлём новый код." }, 409);
+      return json({ error: "confirm", message: (await apiT())("api.auth.confirm") }, 409);
     }
-    if (!r.ok) return json({ error: "expired", message: "Ссылка входа устарела. Войдите ещё раз — пришлём новый код." }, 401);
+    if (!r.ok) return json({ error: "expired", message: (await apiT())("api.auth.handoffExpired") }, 401);
     await setSessionCookie(r.token);
     return json({ ok: true });
   } catch (e) {

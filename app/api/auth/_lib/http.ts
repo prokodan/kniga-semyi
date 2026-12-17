@@ -6,6 +6,7 @@ import { accountsOn, authService, currentAccount, sameOrigin } from "@/lib/auth/
 import type { AuthService, CurrentSession } from "@/lib/auth/service";
 import { jsonResponse } from "@/lib/http/json";
 import { reportServerError } from "@/lib/observability/server";
+import { apiT } from "@/app/api/_lib/t";
 
 export function json(data: unknown, status = 200) {
   return jsonResponse(data, { status, headers: { "cache-control": "no-store" } });
@@ -49,15 +50,14 @@ export function minutes(sec: number): string {
   return sec < 60 ? `${Math.max(1, sec)} с` : `${m} мин`;
 }
 
-export function serverError(e: unknown) {
+export async function serverError(e: unknown) {
   console.error("[auth]", e instanceof Error ? e.message.slice(0, 200) : "ошибка");
   reportServerError(e, "auth");
-  return json({ error: "internal", message: "Что-то пошло не так. Попробуйте ещё раз через минуту." }, 500);
+  return json({ error: "internal", message: (await apiT())("api.internal") }, 500);
 }
 
-/** Письмо не ушло (SMTP): понятная фраза и код ответа. Без адреса и ответа сервера. */
-export function mailFailed(kind: "rejected" | "temporary" | "failed") {
-  return kind === "rejected"
-    ? json({ error: "mail_rejected", message: "Письмо на этот адрес не доставить. Проверьте, нет ли опечатки в почте." }, 422)
-    : json({ error: "mail_unavailable", message: "Почта сейчас не отвечает. Попробуйте ещё раз через минуту." }, 503);
+/** Письмо не ушло (SMTP): понятная фраза и код ответа. Без адреса и ответа сервера. Л4b: на языке интерфейса. */
+export async function mailFailed(kind: "rejected" | "temporary" | "failed") {
+  const t = await apiT();
+  return kind === "rejected" ? json({ error: "mail_rejected", message: t("api.mail.rejected") }, 422) : json({ error: "mail_unavailable", message: t("api.mail.unavailable") }, 503);
 }

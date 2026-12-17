@@ -10,9 +10,14 @@ import { requireActor } from "@/lib/authz/server";
 import { flag } from "@/lib/flags";
 import { isLab } from "../ai/_lib/session";
 import { isN2Kind } from "@/app/review/_lib/n2/core";
-import { isFictionPersona } from "@/app/review/_lib/n2/fixtures";
 import { N2Error, createN2Task } from "@/app/review/_lib/n2/store";
 import { isTaskType } from "@/app/review/_lib/v2/core";
+import { ai } from "@/lib/ai";
+import { langsStore } from "@/lib/db/langs";
+import { usdLabel } from "@/lib/review/n2/meter";
+import { saveTwoWays } from "@/lib/review/n2/seeds";
+import { TWO_WAY_LANGS, TwoWaysError, parseSubject, runTwoWays } from "@/lib/review/n2/two-ways";
+import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 import { TaskError, createTask } from "@/app/review/_lib/v2/store";
 import { DecisionError, acceptSafe, decideCard, libraryCount, promoteVoice } from "./_lib/decisions";
 import { STAGE_RU, isLang, isLayer, isStage } from "./_lib/model";
@@ -170,9 +175,38 @@ export async function acceptSessionAction(fd: FormData): Promise<void> {
   back(to, REWARD_DONE[r.status] ?? "Сессия принята.", r.status === "error" ? "err" : "ok");
 }
 
+// ---------------- песочница: сборка двумя путями моделью ----------------
+
+const isBlock = (b: string): b is LifeBlock => (LIFE_BLOCKS as readonly string[]).includes(b);
+
+/** Л4d (#1342): «Собрать моделью · ≈ $…» — настоящий роутер ИИ (режим окружения), результат — в kv «two.*». Право lab. */
+export async function buildTwoWaysAction(fd: FormData): Promise<void> {
+  const to = str(fd, "back") || `${BASE}/sandbox`;
+  await lab(to);
+  const lang = str(fd, "lang");
+  const subject = str(fd, "subject");
+  const block = str(fd, "block");
+  if (!isLang(lang) || !TWO_WAY_LANGS.includes(lang) || !isBlock(block)) back(to, "Не понял язык или раздел.", "err");
+  if (!parseSubject(subject)) back(to, "Только вымышленные персонажи eval и демо-семьи песочницы.", "err");
+  let msg: string;
+  try {
+    const run = await runTwoWays({ subject, lang, block }, { store: langsStore(), real: true, ai, deadline: Date.now() + 55_000 });
+    const saved = await saveTwoWays(run);
+    console.log(`[languages] песочница: ${lang} · ${block} · ${run.mode} · вызовов ${run.calls} · ${usdLabel(run.usd)}`);
+    msg = saved
+      ? `Собрано моделью: вызовов ${run.calls}, ${usdLabel(run.usd)}. Сохранено — можно отправлять носителям.`
+      : "Собрано моделью, но сохранить негде (нет DATABASE_URL) — носителям уйдёт заглушка.";
+  } catch (e) {
+    if (e instanceof TwoWaysError) back(to, e.message, "err");
+    console.error("[languages] песочница моделью:", e instanceof Error ? e.message.slice(0, 160) : e);
+    back(to, "Модель не ответила вовремя или недоступна — попробуйте ещё раз (повтор берёт готовые шаги из кэша ИИ).", "err");
+  }
+  back(to, msg);
+}
+
 // ---------------- новое задание носителю ----------------
 
-export type NewTaskState = { kind: "idle" } | { kind: "ok"; url: string; cards: number; what: string } | { kind: "err"; message: string };
+export type NewTaskState = { kind: "idle" } | { kind: "ok"; url: string; cards: number; what: string; note?: string } | { kind: "err"; message: string };
 
 export async function newTaskAction(_prev: NewTaskState, fd: FormData): Promise<NewTaskState> {
   if (!flag("review_v2")) return { kind: "err", message: "Языки выключены (флаг review_v2)." };
@@ -180,15 +214,27 @@ export async function newTaskAction(_prev: NewTaskState, fd: FormData): Promise<
   const lang = str(fd, "lang");
   const type = str(fd, "type");
   const persona = str(fd, "persona");
+  const block = str(fd, "block");
+  const real = str(fd, "real") === "1";
   if (!isLang(lang)) return { kind: "err", message: "Выберите язык." };
   try {
     let token: string;
     let cards: number;
+    let note = "";
     if (isN2Kind(type)) {
-      if (type === "book_compare" && persona && !isFictionPersona(persona)) return { kind: "err", message: "Только вымышленные персонажи." };
-      const r = await createN2Task({ lang, kind: type, persona: persona || undefined, reviewer: str(fd, "reviewer") });
+      if (persona && !parseSubject(persona)) return { kind: "err", message: "Только вымышленные персонажи eval и демо-семьи песочницы." };
+      const r = await createN2Task({
+        lang,
+        kind: type,
+        persona: persona || undefined,
+        block: isBlock(block) ? block : undefined,
+        real: type === "dialog" && real,
+        reviewer: str(fd, "reviewer"),
+      });
       token = r.token;
       cards = r.cards;
+      note = r.note;
+      if (note) console.log(`[languages] задание ${type} · ${lang}: ${note}`);
     } else if (isTaskType(type)) {
       const r = await createTask({ lang, type, size: "S", reviewer: str(fd, "reviewer") });
       token = r.token;
@@ -196,7 +242,7 @@ export async function newTaskAction(_prev: NewTaskState, fd: FormData): Promise<
     } else return { kind: "err", message: "Выберите тип задания." };
     const origin = (env.prodUrl() ?? (await requestOrigin())).replace(/\/+$/, "");
     revalidatePath(BASE, "layout");
-    return { kind: "ok", url: `${origin}/review/${token}`, cards, what: `${type} · ${lang}` };
+    return { kind: "ok", url: `${origin}/review/${token}`, cards, what: `${type} · ${lang}`, ...(note ? { note } : {}) };
   } catch (e) {
     if (e instanceof N2Error || e instanceof TaskError) return { kind: "err", message: e.message };
     console.error("[languages] задание:", e instanceof Error ? e.message : e);

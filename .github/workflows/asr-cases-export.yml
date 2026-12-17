@@ -1,0 +1,82 @@
+name: asr-cases-export
+
+# Л4d (#1315, флаг review_v2): кейсы «Нас понимают?» носителей → PR с eval/asr-cases/<язык>.jsonl (eval/asr-cases-export.ts).
+# Только вручную, как reviews-export. Только кейсы С ГАЛОЧКОЙ СОГЛАСИЯ и только где расшифровка ошиблась; аудио не храним и не
+# выгружаем; ни токенов ссылок, ни инициалов носителя (id кейса — 8 знаков id ссылки и номер карточки). Живых семей нет.
+# PR открывает GITHUB_TOKEN: проверки ci / e2e / flag-line на нём сами не стартуют — их запускает следующий коммит в ветку
+# (или «Close / Reopen» PR).
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Какая база — staging (превью) или prod"
+        type: choice
+        options: [staging, prod]
+        default: staging
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: asr-cases-export
+  cancel-in-progress: false
+
+jobs:
+  export:
+    runs-on: ubuntu-latest # прод-секреты — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
+    timeout-minutes: 10
+    env:
+      TARGET: ${{ inputs.target || 'staging' }}
+      PROD_SB_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      PROD_SB_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
+      STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Выбор базы
+        run: |
+          if [ "$TARGET" = "staging" ]; then url="$STG_SB_URL"; key="$STG_SB_KEY"; else url="$PROD_SB_URL"; key="$PROD_SB_KEY"; fi
+          if [ -z "$url" ] || [ -z "$key" ]; then echo "::error::Нет секретов Supabase для $TARGET"; exit 1; fi
+          echo "::add-mask::$key"
+          { echo "NEXT_PUBLIC_SUPABASE_URL=$url"; echo "SUPABASE_SERVICE_ROLE_KEY=$key"; } >> "$GITHUB_ENV"
+          echo "### asr-cases-export: база $TARGET" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Выгрузка
+        run: npx tsx eval/asr-cases-export.ts
+      - name: PR с кейсами
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git status --porcelain -- eval/asr-cases)" ]; then
+            echo "Новых кейсов нет — PR не нужен." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          day=$(TZ=Asia/Almaty date +%F)
+          branch="z2/asr-cases-${day}-${TARGET}-${GITHUB_RUN_NUMBER}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add eval/asr-cases
+          git commit -q -m "eval: кейсы «Нас понимают?» ${day} (${TARGET}) — asr-cases-export #1315"
+          git push -q origin "$branch"
+          body=$(printf '%s\n' \
+            "Выгрузка кейсов «Нас понимают?» (#1315), база **${TARGET}**, запуск ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}." \
+            "" \
+            "- \`eval/asr-cases/<язык>.jsonl\` — подсказка ведущего, что распознала модель (heard), что сказал носитель (said). Только с согласием, без аудио." \
+            "- Повторная выгрузка не дублирует кейсы и не затирает правки руками (слияние по id)." \
+            "" \
+            "## 📝 Заметки для команды" \
+            "- Голоса носителей, не семей; инициалов и токенов нет." \
+            "" \
+            "Флаг: не нужен — данные eval (кейсы распознавания), поведение сайта не меняется")
+          if url=$(gh api "repos/${GITHUB_REPOSITORY}/pulls" -f title="eval: кейсы «Нас понимают?» ${day} (${TARGET})" -f head="$branch" -f base=main -f body="$body" --jq .html_url 2>/dev/null); then
+            echo "PR: $url" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::PR открыть не удалось — ветка $branch запушена, откройте PR руками: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${branch}?expand=1"
+            echo "Ветка \`$branch\` — PR открыть руками: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/compare/${branch}?expand=1" >> "$GITHUB_STEP_SUMMARY"
+          fi

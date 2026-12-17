@@ -152,16 +152,31 @@ export function reviewersGate(t: { wins: number; total: number }): Gate {
 export const PILOT_MIN_FAMILIES = 5;
 export interface PilotStats {
   families: number;
-  /** Доля правленых семьёй абзацев на главу, 0…1 */
+  /** Глав пилота (готовых, на языке) */
+  chapters: number;
+  /** Доля правленых семьёй абзацев на главу, 0…1 (среднее по главам) */
   editedShare: number;
-  up: number;
-  down: number;
+  /** 👍 / 👎 семей по главе. null — оценок главы в продукте пока нет (#1359) */
+  up: number | null;
+  down: number | null;
 }
+/** Порог: семьи правят больше 30 % абзацев главы — пилот красный. */
+export const PILOT_EDIT_MAX = 0.3;
 export function pilotGate(p: PilotStats | null): Gate {
   if (!p || p.families === 0) return { state: "wait", line: "пилота ещё не было" };
   if (p.families < PILOT_MIN_FAMILIES) return { state: "few", line: "мало данных (меньше 5 семей)" };
-  const line = `семей ${p.families} · правок ${Math.round(p.editedShare * 100)} % абзацев на главу · 👍 ${p.up} / 👎 ${p.down}`;
-  return p.down > p.up || p.editedShare > 0.3 ? { state: "red", line } : { state: "ok", line };
+  const thumbs = p.up === null || p.down === null ? "👍 / 👎 — оценок пока не собираем" : `👍 ${p.up} / 👎 ${p.down}`;
+  const line = `семей ${p.families} · глав ${p.chapters} · правок ${Math.round(p.editedShare * 100)} % абзацев на главу · ${thumbs}`;
+  const thumbsRed = p.up !== null && p.down !== null && p.down > p.up;
+  return thumbsRed || p.editedShare > PILOT_EDIT_MAX ? { state: "red", line } : { state: "ok", line };
+}
+
+/** Агрегаты пилота из счётчиков глав (порт lib/db/langs). Ключ семьи — только для подсчёта, наружу не уходит. */
+export function pilotFrom(rows: readonly { family: string; paragraphs: number; edited: number }[]): PilotStats | null {
+  const ok = rows.filter((r) => r.paragraphs > 0);
+  if (!ok.length) return null;
+  const share = ok.reduce((s, r) => s + Math.min(1, r.edited / r.paragraphs), 0) / ok.length;
+  return { families: new Set(ok.map((r) => r.family)).size, chapters: ok.length, editedShare: Number(share.toFixed(3)), up: null, down: null };
 }
 
 /** Что пилот показывает наружу: при < 5 семей — только «мало данных», без чисел (их можно сопоставить с семьями). */
@@ -285,7 +300,7 @@ export interface LangSignals {
   lang: ReviewTaskLang;
   /** Доля пропусков вопроса, 0…1 */
   skipShare: number | null;
-  /** Доля переспросов, 0…1 */
+  /** Доля переспросов услышанного (сверка имени / места) на ответ, 0…1 */
   reaskShare: number | null;
   /** Доля browser (озвучка браузером, а не синтезом) в voice_events, 0…1 */
   browserShare: number | null;
@@ -304,12 +319,66 @@ export interface Candidate {
 }
 
 export const SIGNAL_LIMITS = { skip: 0.15, reask: 0.1, browser: 0.2, names: 3 } as const;
+/** Меньше — доли не считаем (null): по 3 ответам выводы не делают. */
+export const SIGNAL_MIN = 20;
+/** Вопрос попадает в «топ пропусков», если его задавали хотя бы столько раз. */
+export const SIGNAL_TOP_MIN = 5;
 const pct = (x: number) => `${Math.round(x * 100)} %`;
+
+/** Сырьё сигналов прода (порт lib/db/langs.signalRows) → доли по языку. Только числа и id вопросов банка. */
+export function signalsFrom(
+  rows: {
+    sessions: readonly { family: string; lang: string; skipped: readonly string[]; answered: readonly string[]; reasks: number }[];
+    familyLang: ReadonlyMap<string, string>;
+    events: readonly { family: string; outcome: string }[];
+    spellings: readonly string[];
+  },
+  langs: readonly ReviewTaskLang[],
+): LangSignals[] {
+  const share = (n: number, d: number) => (d >= SIGNAL_MIN ? Number((n / d).toFixed(3)) : null);
+  const langOf = (f: string) => rows.familyLang.get(f) ?? "ru";
+  return langs.map((lang) => {
+    const ss = rows.sessions.filter((s) => s.lang === lang);
+    const skipped = ss.reduce((n, s) => n + s.skipped.length, 0);
+    const answered = ss.reduce((n, s) => n + s.answered.length, 0);
+    const reasks = ss.reduce((n, s) => n + s.reasks, 0);
+    const per = new Map<string, { skip: number; all: number }>();
+    for (const s of ss) {
+      for (const q of s.skipped) {
+        const x = per.get(q) ?? { skip: 0, all: 0 };
+        x.skip++;
+        x.all++;
+        per.set(q, x);
+      }
+      for (const q of s.answered) {
+        const x = per.get(q) ?? { skip: 0, all: 0 };
+        x.all++;
+        per.set(q, x);
+      }
+    }
+    const top = [...per.entries()]
+      .filter(([, x]) => x.all >= SIGNAL_TOP_MIN && x.skip > 0)
+      .map(([ref, x]) => ({ ref, share: Number((x.skip / x.all).toFixed(2)) }))
+      .sort((a, b) => b.share - a.share || a.ref.localeCompare(b.ref))
+      .slice(0, 3);
+    const ev = rows.events.filter((e) => langOf(e.family) === lang);
+    const names = rows.spellings.filter((f) => langOf(f) === lang).length;
+    return {
+      lang,
+      skipShare: share(skipped, skipped + answered),
+      reaskShare: share(reasks, answered),
+      browserShare: share(ev.filter((e) => e.outcome === "browser").length, ev.length),
+      nameEdits: ss.length || names ? names : null,
+      ...(top.length ? { top } : {}),
+    };
+  });
+}
 
 export function candidatesOf(s: LangSignals): Candidate[] {
   const out: Candidate[] = [];
+  const top = s.top?.length ? ` (чаще всего: ${s.top.map((t) => `${t.ref} ${pct(t.share)}`).join(", ")})` : "";
   if (s.skipShare !== null && s.skipShare > SIGNAL_LIMITS.skip)
-    out.push({ lang: s.lang, layer: "phrases", task: "dialog", why: `пропусков ${pct(s.skipShare)} — вопросы непонятны или неуместны` });
+    out.push({ lang: s.lang, layer: "phrases", task: "dialog", why: `пропусков ${pct(s.skipShare)}${top} — вопросы непонятны или неуместны` });
   if (s.reaskShare !== null && s.reaskShare > SIGNAL_LIMITS.reask)
     out.push({ lang: s.lang, layer: "asr", task: "asr", why: `переспросов ${pct(s.reaskShare)} — распознавание не понимает` });
   if (s.browserShare !== null && s.browserShare > SIGNAL_LIMITS.browser)

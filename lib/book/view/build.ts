@@ -19,6 +19,7 @@ import type { DecisionsView } from "@/lib/decisions/items";
 import type { BookChapter, BookLang, LifeBlock, Story, Storyteller } from "@/lib/types";
 import type { BookCapabilities } from "./capabilities";
 import type { Locale } from "@/lib/i18n/locales";
+import { translate, translatePlural } from "@/lib/i18n/translate";
 import { chapterRecordLabel, type ChapterRecord } from "./record-status";
 import type { BookHrefs, BookView, FragmentView, SectionRecord, SectionStatus, SectionView, StoryRef, StoryState } from "./types";
 
@@ -67,29 +68,26 @@ export interface BuildBookViewInput {
   manualEdit?: (row: BookChapter, mains: readonly BookChapter[]) => BookChapter;
 }
 
-/** «1 история», «3 истории», «5 историй». */
-export function storiesCountText(n: number): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  const w = m10 === 1 && m100 !== 11 ? "история" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "истории" : "историй";
-  return `${n} ${w}`;
+/** «1 история», «3 истории», «5 историй» — Л4b (#1304): на языке интерфейса (ключи book.stories.*), по умолчанию ru. */
+export function storiesCountText(n: number, locale: Locale = "ru"): string {
+  return translatePlural(locale, "book.stories", n);
 }
 
 /** Ф2: подпись главы, где вопросов ещё не было, а истории уже есть (из других ответов, куски других рассказов). */
-export function startedLabel(n: number): string {
-  return `есть начало · ${storiesCountText(n)}`;
+export function startedLabel(n: number, locale: Locale = "ru"): string {
+  return translate(locale, "book.started", { stories: storiesCountText(n, locale) });
 }
 
 /**
  * Ф2: статус записи «ещё не начато» у раздела, в котором уже что-то есть, — «есть начало · N историй» (раздел
  * кликабелен: статус сборки не «пока нет»). Остальные статусы — как были.
  */
-export function sectionRecord(record: SectionRecord | null, status: SectionStatus, storyCount: number, ux: boolean): SectionRecord | null {
+export function sectionRecord(record: SectionRecord | null, status: SectionStatus, storyCount: number, ux: boolean, locale: Locale = "ru"): SectionRecord | null {
   if (!ux || status === "none" || storyCount < 1) return record;
   if (record && record.status !== "not_started") return record;
   // до вехи у начатой главы статуса записи нет (null) — оглавление показывает статус сборки, как раньше
   if (!record) return null;
-  return { status: "started", label: startedLabel(storyCount) };
+  return { status: "started", label: startedLabel(storyCount, locale) };
 }
 
 type Langs = BookLang[];
@@ -97,10 +95,10 @@ type Langs = BookLang[];
 const STATE = (s: string): StoryState => (s === "ready" ? "ready" : s === "failed" ? "failed" : "pending");
 
 /** Подпись рассказа — как на прежней странице семьи (#166): название, «глава собирается…» или раздел. */
-export function storyLabel(s: { status: string; title?: string | null }, sectionRu: string): string {
+export function storyLabel(s: { status: string; title?: string | null }, sectionRu: string, locale: Locale = "ru"): string {
   const title = s.title?.trim();
   if (title) return title;
-  return s.status === "ready" ? sectionRu : "глава собирается…";
+  return s.status === "ready" ? sectionRu : translate(locale, "book.storyAssembling");
 }
 
 /** Текст куска — предложения рассказа с номерами из разметки; текст стал короче — null (как lib/book/pieces.ts). */
@@ -115,8 +113,8 @@ export function fragmentText(text: string | null | undefined, sentences: readonl
 const blockMeta = (b: LifeBlock | null) => BLOCKS.find((x) => x.id === b);
 
 /** «1940 г. р.» / «1940–2019 г. р.» — как на прежней странице семьи. */
-export function lifeYearsText(st: Pick<Storyteller, "birth_year" | "death_year"> | null): string | null {
-  return st?.birth_year ? `${st.birth_year}${st.death_year ? `–${st.death_year}` : ""} г. р.` : null;
+export function lifeYearsText(st: Pick<Storyteller, "birth_year" | "death_year"> | null, locale: Locale = "ru"): string | null {
+  return st?.birth_year ? translate(locale, "book.lifeYears", { years: `${st.birth_year}${st.death_year ? `–${st.death_year}` : ""}` }) : null;
 }
 
 export function buildBookView(o: BuildBookViewInput): BookView {
@@ -149,7 +147,7 @@ export function buildBookView(o: BuildBookViewInput): BookView {
   const hasContent = (b: LifeBlock | null) => (byBlock.get(b)?.length ?? 0) > 0 || (b !== null && (assembled.has(b) || (orphans.get(b)?.length ?? 0) > 0));
   const present = keys.filter(hasContent);
 
-  const ref = (s: ViewStory, sectionRu: string): StoryRef => ({ id: s.id, title: storyLabel(s, sectionRu), state: STATE(s.status), href: o.caps.showTokens ? o.storyHref(s.id) : null });
+  const ref = (s: ViewStory, sectionRu: string): StoryRef => ({ id: s.id, title: storyLabel(s, sectionRu, o.locale), state: STATE(s.status), href: o.caps.showTokens ? o.storyHref(s.id) : null });
   const textOf = (id: string) => o.stories.find((s) => s.id === id)?.text_ru ?? null;
   const fragment = (p: ForeignPiece, inChapter: boolean, sentences: readonly number[] | null): FragmentView => ({
     storyId: p.storyId,
@@ -165,7 +163,8 @@ export function buildBookView(o: BuildBookViewInput): BookView {
   const sections: SectionView[] = keys.map((block) => {
     const meta = blockMeta(block);
     // Л2c: «ru» — название раздела на основном языке книги (у прежних пар — русское, как было)
-    const ru = any ? blockTitle(block, any.main) : (meta?.ru ?? "Другие рассказы");
+    // Л4b (#1304): у прежних пар — на языке интерфейса (у ru — как было: русское название)
+    const ru = any ? blockTitle(block, any.main) : blockTitle(block, o.locale ?? "ru");
     const items = byBlock.get(block) ?? [];
     const ready = block ? assembled.get(block) : undefined;
     const number = block && hasContent(block) ? chapterNumber(block, present) : null;
@@ -189,7 +188,7 @@ export function buildBookView(o: BuildBookViewInput): BookView {
       const stored = storedPieces(main.find((r) => isShownChapter(r)) ?? main[0], "in");
       const foreign = pieces ? chapterForeign(o.rows, st.id, block, own).map((p) => fragment(p, true, stored.find((x) => x.storyId === p.storyId)?.sentences ?? null)) : [];
       const sources = inChapter.length || new Set(foreign.map((f) => f.storyId)).size;
-      const started = sectionRecord(record, "chapter", new Set([...items.map((s) => s.id), ...foreign.map((f) => f.storyId)]).size, Boolean(o.ux));
+      const started = sectionRecord(record, "chapter", new Set([...items.map((s) => s.id), ...foreign.map((f) => f.storyId)]).size, Boolean(o.ux), o.locale);
       return {
         ...base,
         ...(started && started !== record ? { record: started } : {}),
@@ -209,7 +208,7 @@ export function buildBookView(o: BuildBookViewInput): BookView {
     }
     const orphanList = block ? (orphans.get(block) ?? []) : [];
     const status: SectionStatus = !items.length && !orphanList.length ? "none" : block && assembling.has(block) ? "assembling" : "stories";
-    const started = sectionRecord(record, status, new Set([...items.map((s) => s.id), ...orphanList.map((p) => p.storyId)]).size, Boolean(o.ux));
+    const started = sectionRecord(record, status, new Set([...items.map((s) => s.id), ...orphanList.map((p) => p.storyId)]).size, Boolean(o.ux), o.locale);
     return {
       ...base,
       ...(started && started !== record ? { record: started } : {}),
@@ -235,7 +234,7 @@ export function buildBookView(o: BuildBookViewInput): BookView {
           id: st.id,
           name: st.name,
           nameKo: st.name_ko ?? null,
-          years: lifeYearsText(st),
+          years: lifeYearsText(st, o.locale),
           birthPlace: st.birth_place ?? null,
           gender: narratorGender({ storyteller: st.gender ?? null, name: st.name }),
         }
@@ -245,7 +244,8 @@ export function buildBookView(o: BuildBookViewInput): BookView {
       stories: own.length,
       bookCount: o.bookCount ?? null,
     },
-    sections,
+    // Л4b (#1304): подпись статуса на языке интерфейса — потребители зовут sectionStatusLabel(s) без языка
+    sections: o.locale && o.locale !== "ru" ? sections.map((s) => ({ ...s, statusText: sectionStatusLabelIn(s, o.locale!) })) : sections,
     decisions: o.caps.canDecide ? o.decisions : null,
     recipes: [...(o.recipes ?? [])],
     voices: o.caps.showVoices ? own.filter((s) => s.status === "ready").length : 0,
@@ -266,18 +266,29 @@ export function nextSection(view: Pick<BookView, "sections">, key: string): Sect
   return view.sections.slice(i + 1).find((s) => s.status !== "none") ?? null;
 }
 
-/** #894: подпись раздела, где рассказчик пропустил все темы, — осознанный выбор, а не «пока нет». */
-export const SKIPPED_LABEL = "пропущено рассказчиком";
+/** #894: подпись раздела, где рассказчик пропустил все темы, — осознанный выбор, а не «пока нет». Л4b: ключ book.status.skipped. */
+export const SKIPPED_LABEL = translate("ru", "book.status.skipped");
 
-/** Подпись статуса в оглавлении — тёплая, коротко. */
+/** Л4b (#1304): «пропущено рассказчиком» на языке интерфейса. */
+export const skippedLabel = (locale: Locale = "ru"): string => translate(locale, "book.status.skipped");
+
+/** Подпись статуса в оглавлении — тёплая, коротко. Русская — для прежних потребителей; на языке — statusLabelOf. */
 export const STATUS_LABEL: Readonly<Record<SectionStatus, string>> = {
-  chapter: "глава",
-  stories: "рассказами",
-  assembling: "собирается",
-  none: "пока нет",
+  chapter: translate("ru", "book.section.chapter"),
+  stories: translate("ru", "book.section.stories"),
+  assembling: translate("ru", "book.section.assembling"),
+  none: translate("ru", "book.section.none"),
 };
 
+/** Л4b (#1304): подпись статуса сборки на языке интерфейса (ключи book.section.*). */
+export const statusLabelOf = (status: SectionStatus, locale: Locale = "ru"): string => translate(locale, `book.section.${status}`);
+
 /** Подпись статуса в оглавлении: статус записи главы (1B, флаг record_loop), иначе «пропущено рассказчиком» (1A) или статус сборки. */
-export function sectionStatusLabel(s: Pick<SectionView, "status" | "skipped" | "record">): string {
-  return s.record?.label ?? (s.skipped ? SKIPPED_LABEL : STATUS_LABEL[s.status]);
+export function sectionStatusLabel(s: Pick<SectionView, "status" | "skipped" | "record" | "statusText">): string {
+  return s.statusText ?? sectionStatusLabelIn(s, "ru");
+}
+
+/** Л4b (#1304): то же на языке интерфейса. */
+export function sectionStatusLabelIn(s: Pick<SectionView, "status" | "skipped" | "record">, locale: Locale): string {
+  return s.record?.label ?? (s.skipped ? skippedLabel(locale) : statusLabelOf(s.status, locale));
 }

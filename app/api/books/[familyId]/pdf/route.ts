@@ -3,6 +3,7 @@ import { AccessError } from "@/lib/db/access";
 import { bookPdf, demoBookPdf } from "@/lib/book/build";
 import { requestOrigin } from "@/lib/book/chapter";
 import { track } from "@/lib/analytics/track";
+import { apiT } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ familyId: strin
     if (view.family.id !== familyId) throw new AccessError("forbidden", "Ссылка семьи не подходит к этой книге");
     const download = url.searchParams.get("download") === "1";
     const file = await bookPdf(familyId, { download });
-    if (!file) return ok({ error: "not_found", message: "Книга ещё не собрана" }, 404);
+    if (!file) return ok({ error: "not_found", message: (await apiT())("api.book.notBuilt") }, 404);
     track("pdf_opened", familyId, { download }, { once: true }); // P1b, bot_v2
     // Ф1: при files_enc ссылка — относительная `/api/media/<токен>`; Response.redirect с относительным адресом бросает
     // «Failed to parse URL» → 500 «internal» у всех семей. Адрес — от адреса запроса.

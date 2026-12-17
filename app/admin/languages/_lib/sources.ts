@@ -1,45 +1,45 @@
 import "server-only";
-// Л2e (#1306): источники карточки ворот и сигналов, которых пока нет в коде (заглушки с issues):
-//   • отчёт eval «Языки двумя путями» (Л2b-2) — eval/baseline/langs-two-ways.json В РЕПОЗИТОРИИ (Л3b, #1313: раньше
-//     eval/reports/… — локальный файл прогона, в сборку Vercel не попадал), формат LangReport (model.ts); импорт JSON — файл
-//     уходит в бандл функции. Обновить отчёт — новый прогон eval (lang-paths) и коммит baseline;
-//   • пилот языка (#1312) — агрегаты по семьям; пока null → «пилота ещё не было»;
-//   • сигналы прода (#1311) — сейчас только доля browser в voice_events (по всем языкам: колонки языка нет).
-// Всё обезличено: числа и id, без семей и текстов.
+// Л2e (#1306) → Л4d (17.12): источники карточки ворот и сигналов — на живых данных.
+//   • отчёт eval «Языки двумя путями» (Л2b-2) — eval/baseline/langs-two-ways.json В РЕПОЗИТОРИИ (Л3b, #1313), формат LangReport
+//     (model.ts); импорт JSON — файл уходит в бандл функции. Обновить отчёт — новый прогон eval (lang-paths) и коммит baseline;
+//   • пилот языка (#1312) — порт lib/db/langs.pilotChapters: семьи с book_native_lang в labs (без демо), готовые главы на языке,
+//     доля абзацев с правкой семьи; наружу — только агрегаты (< 5 семей — «мало данных», model.pilotGate / pilotPublic);
+//   • сигналы прода (#1311) — порт lib/db/langs.signalRows за 30 дней: пропуски по id вопроса и переспросы услышанного
+//     (sessions.state), доля browser в voice_events, правки имён (family_spellings) — по языку фраз семьи (последняя сессия).
+// Всё обезличено: числа и id вопросов банка, без семей и текстов. Нет хранилища (DATABASE_URL) — null, экран говорит, что сделать.
 import baseline from "@/eval/baseline/langs-two-ways.json";
+import { langsStore, type LangsStore } from "@/lib/db/langs";
 import type { ReviewTaskLang } from "@/lib/types";
-import { parseLangReport, type LangReport, type LangSignals, type PilotStats } from "./model";
+import { parseLangReport, pilotFrom, signalsFrom, type LangReport, type LangSignals, type PilotStats } from "./model";
 
 export const LANG_REPORT_PATH = "eval/baseline/langs-two-ways.json";
+/** Метка пилота в families.labs (native-stage.ts: на ступени pilot — у семьи с этим флагом) */
+export const PILOT_LABEL = "book_native_lang";
+export const SIGNAL_DAYS = 30;
 
 export async function loadLangReport(): Promise<LangReport | null> {
   return parseLangReport(baseline);
 }
 
-/** ЗАГЛУШКА (#1312): агрегаты пилота языка. */
-export async function pilotStats(lang: ReviewTaskLang): Promise<PilotStats | null> {
-  void lang;
-  return null;
-}
-
-/** Доля browser среди озвучек вопросов за 30 дней (все языки). null — нет данных. */
-async function browserShareAll(): Promise<number | null> {
+/** Агрегаты пилота языка. null — пилота нет или хранилище не настроено. */
+export async function pilotStats(lang: ReviewTaskLang, store: LangsStore | null = langsStore()): Promise<PilotStats | null> {
+  if (!store) return null;
   try {
-    const { getVoiceStore } = await import("@/lib/voice/store");
-    const rows = await getVoiceStore().eventStats(30);
-    const total = rows.reduce((s, r) => s + r.n, 0);
-    if (total < 20) return null;
-    return Number((rows.filter((r) => r.outcome === "browser").reduce((s, r) => s + r.n, 0) / total).toFixed(2));
-  } catch {
+    return pilotFrom(await store.pilotChapters(lang, PILOT_LABEL));
+  } catch (e) {
+    console.warn(`[languages] пилот ${lang}: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`);
     return null;
   }
 }
 
-/**
- * Сигналы прода по языку (#1311). Пока: доля browser по всем языкам — у ru (основной поток), у остальных языков — null,
- * пока в voice_events нет языка; пропуски, переспросы и правки имён — null.
- */
-export async function langSignals(langs: readonly ReviewTaskLang[]): Promise<LangSignals[]> {
-  const browser = await browserShareAll();
-  return langs.map((lang) => ({ lang, skipShare: null, reaskShare: null, browserShare: lang === "ru" ? browser : null, nameEdits: null }));
+/** Сигналы прода по языку. ready = false — хранилище не настроено или чтение упало (тогда все доли null). */
+export async function langSignals(langs: readonly ReviewTaskLang[], store: LangsStore | null = langsStore()): Promise<{ ready: boolean; signals: LangSignals[] }> {
+  const empty = langs.map((lang) => ({ lang, skipShare: null, reaskShare: null, browserShare: null, nameEdits: null }));
+  if (!store) return { ready: false, signals: empty };
+  try {
+    return { ready: true, signals: signalsFrom(await store.signalRows(SIGNAL_DAYS), langs) };
+  } catch (e) {
+    console.warn(`[languages] сигналы: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`);
+    return { ready: false, signals: empty };
+  }
 }

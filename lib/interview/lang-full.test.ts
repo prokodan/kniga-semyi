@@ -191,6 +191,17 @@ describe("Л2d (флаги spoken_en / spoken_uk): вопросы банка н�
     expect(views(wr)[0]!.ru).toMatch(CYR);
   });
 
+  it("Л4c (#1352) ko: вопрос банка — корейским текстом пакета (раньше оставался русским), без строки перевода", async () => {
+    const { interview } = setup("ko");
+    const qs = views(await walk(interview));
+    expect(qs.length).toBeGreaterThan(3);
+    for (const q of qs) {
+      expect(q.ru, q.id).not.toMatch(CYR);
+      expect(q.formulated, q.id).toBeUndefined();
+    }
+    expect(qs[0]!.ru).toMatch(/[\uAC00-\uD7AF]/u);
+  });
+
   it("uk: первый вопрос — украинский текст банка, на «ви»", async () => {
     const { interview } = setup("uk");
     const w = await walk(interview);

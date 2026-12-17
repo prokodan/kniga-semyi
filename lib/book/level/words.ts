@@ -11,6 +11,7 @@ import { KZ_GLOSSARY } from "@/content/packs/kz/glossary";
 import type { BookLang, FamilyEntity } from "@/lib/types";
 import { fold } from "../assemble/metrics";
 import { HOME_WORDS } from "../assemble/source";
+import { wordTr } from "./word-meanings";
 import { isForm, low, wordsOf } from "./word-forms";
 
 export interface FamilyWord {
@@ -73,12 +74,15 @@ export function meaningIn(w: Pick<FamilyWord, "meaning" | "meanings">, lang: Boo
 
 /**
  * #545: строка слова для части книги на языке `l` (под русским значением). ko: эквивалент и значение по-корейски
- * («아버지», «국수 — 고려인식 차가운 국수…»); kk: значение по-казахски. Ни того, ни другого — null: читатель этой части
- * видит русское значение (слово не пропадает).
+ * («아버지», «국수 — 고려인식 차가운 국수…»); kk: значение по-казахски; en: написание латиницей и значение
+ * («beshbarmak — boiled meat…», Л4b #1347); uk: значение по-украински. Ни того, ни другого — null: читатель этой части
+ * видит русское значение (слово не пропадает), а книга без русского — слова без строки не печатает.
  */
 export function wordLine(w: Pick<FamilyWord, "equivalents" | "meanings">, l: Exclude<BookLang, "ru">): string | null {
   const own = w.meanings?.[l]?.trim();
-  const eq = l === "ko" ? w.equivalents.ko?.trim() : undefined;
+  const eq = l === "ko" || l === "en" ? w.equivalents[l]?.trim() : undefined;
+  // en: одно написание без значения — не пояснение
+  if (l === "en" && !own) return null;
   if (eq && own) return own === eq || own.startsWith(eq) || own.includes(`(${eq})`) ? own : `${eq} — ${own}`;
   return own || eq || null;
 }
@@ -160,7 +164,8 @@ function glossaryCandidates(packs: readonly string[]): Candidate[] {
       const raw = [t.kk, ...t.ru.filter((r) => isSpelling(r, t.kk))];
       const forms = [...new Set(raw.map(low))].filter((f) => !AMBIGUOUS.has(f) && low(meaning).split(/[\s,;]+/)[0] !== f);
       const kk = t.meaning_kk?.trim();
-      if (forms.length) out.push({ word: forms[0]!, forms, labels: labelsOf(raw), meaning, equivalents: {}, meanings: kk ? { kk } : {}, source: "kz" });
+      const tr = wordTr(`kz:${t.kk}`); // Л4b (#1347): en / uk
+      if (forms.length) out.push({ word: forms[0]!, forms, labels: labelsOf(raw), meaning, equivalents: tr.equivalents, meanings: { ...tr.meanings, ...(kk ? { kk } : {}) }, source: "kz" });
     }
   }
   if (ids.includes("koryo")) {
@@ -173,7 +178,8 @@ function glossaryCandidates(packs: readonly string[]): Candidate[] {
       if (!forms.length) continue;
       const ko = koEquivalent(t.ko[0]);
       const own = t.meaning_ko?.trim();
-      out.push({ word: forms[0]!, forms, labels: labelsOf(raw), meaning, equivalents: ko ? { ko } : {}, meanings: own ? { ko: own } : {}, source: "koryo" });
+      const tr = wordTr(`koryo:${raw[0]}`); // Л4b (#1347): en / uk
+      out.push({ word: forms[0]!, forms, labels: labelsOf(raw), meaning, equivalents: { ...tr.equivalents, ...(ko ? { ko } : {}) }, meanings: { ...tr.meanings, ...(own ? { ko: own } : {}) }, source: "koryo" });
     }
   }
   // слова пакетов из pack.glossary.words (если пакет держит глоссарий так) — на будущее: ua (#281)

@@ -10,9 +10,11 @@ import { isAdminConfigured, isLab } from "../ai/_lib/session";
 import { overview } from "./_lib/data";
 import { settlePrompts } from "./_lib/decisions";
 import { kvReady } from "./_lib/kv";
+import { rewardsReady } from "./_lib/rewards";
 import { LANGS, LANG_RU, LAYERS, LAYER_RU, candidatesOf, type Cell } from "./_lib/model";
 import { rewardsOf } from "./_lib/rewards";
 import { langSignals } from "./_lib/sources";
+import { DbHint } from "./_ui/DbHint";
 import { NewTaskForm } from "./_ui/NewTaskForm";
 import { Shell, one, type SearchParams } from "./_ui/Shell";
 
@@ -43,7 +45,9 @@ export default async function LanguagesPage({ searchParams }: { searchParams: Se
   const done = o.tasks.filter((t) => t.status === "done");
   const rewards = await rewardsOf([...new Set(done.map((t) => t.linkId))]).catch(() => new Map());
   const sessions = new Set(done.filter((t) => rewards.get(t.linkId)?.status !== "sent").map((t) => t.linkId)).size;
-  const candidates = (await langSignals(LANGS)).flatMap(candidatesOf);
+  const sig = await langSignals(LANGS);
+  const candidates = sig.signals.flatMap(candidatesOf);
+  const dbReady = kvReady() && rewardsReady();
   const waiting = o.waiting + sessions;
 
   return (
@@ -57,7 +61,7 @@ export default async function LanguagesPage({ searchParams }: { searchParams: Se
         <span aria-hidden>→</span>
       </Link>
 
-      {!kvReady() ? <Notice tone="info">Хранилище настроек не настроено (DATABASE_URL): ступени, журнал и награды не сохранятся на этом окружении.</Notice> : null}
+      <DbHint ready={dbReady} />
       {o.errors.length ? <Notice tone="err">Не всё прочиталось: {o.errors.join("; ")}. Прошла ли миграция (workflow migrate)?</Notice> : null}
       {settled.filter((s) => s.result !== "wait").map((s) => (
         <Notice key={s.pr} tone={s.result === "merged" ? "ok" : "err"}>
@@ -123,9 +127,14 @@ export default async function LanguagesPage({ searchParams }: { searchParams: Se
               </li>
             ))}
           </ul>
+        ) : sig.ready ? (
+          <p className="text-sm text-ink-soft" data-testid="signals-none">
+            Сигналов выше порога нет (за 30 дней: пропуски по вопросам, переспросы услышанного, озвучка браузером, правки имён — по языку
+            семьи; доля считается от 20 событий).
+          </p>
         ) : (
-          <p className="text-sm text-ink-soft">
-            Сигналов выше порога нет. Пока видна только доля озвучки браузером (все языки); пропуски, переспросы и правки имён по языку — #1311.
+          <p className="text-sm text-ink-soft" data-testid="signals-off">
+            Сигналы прода не считаются: на этом окружении нет базы для «Языков» (DATABASE_URL) — как подключить, написано выше.
           </p>
         )}
       </Section>
