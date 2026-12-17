@@ -16,12 +16,12 @@ import { loadTree } from "@/lib/tree";
 import { createPipeline, STEP_BUDGET_MS, type Pipeline } from "./engine";
 import { toStoredParts, type AudioPart } from "./parts";
 import { transcribePart } from "./steps/transcribe";
-import { MemoryPipelineRepo, type PipelineRepo } from "./repo";
+import { MemoryPipelineRepo, type PipelineRepo, type TextFields } from "./repo";
 import { trackStoryReady } from "@/lib/analytics/track";
 import { readStages } from "@/lib/book/assemble/native-stage";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
 import { platformStore } from "@/lib/db/staff";
-import type { Story } from "@/lib/types";
+import type { BookLang, Story } from "@/lib/types";
 import { effectiveBookLangs } from "./langs";
 import type { NativeStoryCtx } from "./native";
 
@@ -113,6 +113,22 @@ export async function dropStaleTranslations(storyId: string): Promise<void> {
   if (!repo.dropTranslations) return;
   const story = await repo.getStory(storyId);
   if (story) await repo.dropTranslations(story);
+}
+
+/**
+ * Л5b (#1375, флаг book_any_lang): словарь имён поменял имя в оригинале истории на языке рассказа — новая строка-оригинал
+ * (правка семьи), переводы ИИ заново (правки семьи остаются), следующий шаг по данным — translate. Шаг не запускаем: его
+ * доводит вызывающий (перевод в фоне), как у глав с новым text_ru. false — хранилище без строк story_texts.
+ */
+export async function saveNativeOriginal(storyId: string, lang: BookLang, t: TextFields): Promise<boolean> {
+  const repo = getRepo();
+  if (!repo.saveText) return false;
+  const story = await repo.getStory(storyId);
+  if (!story) return false;
+  await repo.saveText(story, lang, t, { origin: "family", original: true, sourceHash: null });
+  if (repo.dropTranslations) await repo.dropTranslations(story, { native: true });
+  await repo.updateStory(storyId, { status: "translating", error: null });
+  return true;
 }
 
 /**

@@ -99,6 +99,16 @@ export function storyTextFor(story: TextColumns & { id: string }, rows: readonly
   return storyOriginal(story, rows);
 }
 
+/**
+ * Л5b (#1375): оригинал истории на языке рассказа (kk / ko / en / uk) — для тех, кто правит его текст (словарь имён,
+ * «Проверьте слово»). У старой истории (оригинал — русские колонки) — null: её правят по-русски, как раньше.
+ */
+export function nativeOriginal(story: TextColumns & { id: string }, rows: readonly StoryTextRow[]): StoryTextIn | null {
+  if (!isNativeStory(story, rows)) return null;
+  const o = storyOriginal(story, rows);
+  return o && o.lang !== "ru" ? o : null;
+}
+
 /** Л4e (#1322): хэш текста оригинала — у переводов и правок (story_texts.source_hash). */
 export function textHash(text: string | null | undefined): string {
   // без node:crypto: модуль читают и страницы; два 32-битных FNV-1a — 16 hex-знаков, коллизия правки не страшна (флажок)

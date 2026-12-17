@@ -70,3 +70,27 @@ describe("цитата и абзац — одно предложение", () =>
     expect(syncTextFromQuote(quote, quote.replace("старшая", "старшая в роду"), t2)).toBe(t2);
   });
 });
+
+// Л5b (#1375, флаг book_any_lang): правка имени в оригинале истории на языке рассказа → словарь, формы — по правилам языка.
+describe("правка имени в оригинале на языке рассказа → словарь", () => {
+  it("kk: имя с аффиксом, прежнее написание в той же главе — тоже на новое", () => {
+    const before = { title: "", quote: "", text_ru: "Асан келді. Асанға хат жаздым." };
+    const after = { title: "", quote: "", text_ru: "Хасан келді. Асанға хат жаздым." };
+    const r = renamesFromDraft(before, after, [ent("e1", "Асан")], "kk");
+    expect(r).toEqual([{ id: "e1", from: "Асан", to: "Хасан", field: "name_ru" }]);
+    expect(applyRenames(after, r, "kk").text_ru).toBe("Хасан келді. Хасанға хат жаздым.");
+  });
+
+  it("ko: корейское написание записи (name_ko), 조사 по 받침", () => {
+    const before = { title: "", quote: "", text_ru: "영숙이 왔다. 영숙은 웃었다." };
+    const after = { title: "", quote: "", text_ru: "영수가 왔다. 영숙은 웃었다." };
+    const r = renamesFromDraft(before, after, [ent("e1", "Ёнсук", { name_ko: "영숙" })], "ko");
+    expect(r).toEqual([{ id: "e1", from: "영숙", to: "영수", field: "name_ko" }]);
+    expect(applyRenames(after, r, "ko").text_ru).toBe("영수가 왔다. 영수는 웃었다.");
+  });
+
+  it("ru — как было: поля field нет", () => {
+    const r = renamesFromDraft({ title: "", quote: "", text_ru: "Вова пришёл." }, { title: "", quote: "", text_ru: "Володя пришёл." }, [ent("e1", "Вова")]);
+    expect(r).toEqual([{ id: "e1", from: "Вова", to: "Володя" }]);
+  });
+});

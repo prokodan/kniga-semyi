@@ -3,8 +3,11 @@ import "server-only";
 // главы (их перевод обновится в фоне). Флаг выключен — правка главы как раньше, словарь не трогаем.
 import { bookOf, translateInBackground } from "@/app/api/families/[token]/entities/_lib";
 import { requireFamily } from "@/app/api/_family/http";
+import { nativeOriginal } from "@/lib/book/texts";
+import { bookRepoOrNull } from "@/lib/db/book";
 import { entityService } from "@/lib/entities";
 import { pipeline } from "@/lib/pipeline";
+import type { BookLang } from "@/lib/types";
 import type { DraftFields } from "./draft";
 import { applyRenames, renamesFromDraft, type DraftRename } from "./names";
 
@@ -20,24 +23,38 @@ export interface DraftNames {
  * null — флаг выключен, глава ещё не готова или имена словаря не менялись. Ошибка (ссылка, база) — тоже null:
  * проверки ссылки и главы делает saveDraft, словарь правке главы не мешает.
  */
-export async function planDraftNames(storyId: string, token: string, fields: DraftFields): Promise<DraftNames | null> {
+export async function planDraftNames(storyId: string, token: string, fields: DraftFields, lang?: BookLang): Promise<DraftNames | null> {
   try {
-    return await plan(storyId, token, fields);
+    return await plan(storyId, token, fields, lang);
   } catch (e) {
     console.warn("[draft] словарь:", e instanceof Error ? e.message : e);
     return null;
   }
 }
 
-async function plan(storyId: string, token: string, fields: DraftFields): Promise<DraftNames | null> {
+/**
+ * Л5b (#1375, флаг book_any_lang): прежний текст оригинала истории на языке рассказа. Правка перевода (не оригинала) —
+ * null: словарь учится только по словам рассказчика.
+ */
+async function nativeBefore(storyId: string, lang: BookLang): Promise<{ title: string; quote: string; text_ru: string } | null> {
+  const rows = (await bookRepoOrNull()?.storyTexts([storyId])) ?? [];
+  const orig = nativeOriginal({ id: storyId, title: null, quote: null, text_ru: null, title_ko: null, quote_ko: null, text_ko: null }, rows);
+  if (!orig || orig.lang !== lang || !orig.text) return null;
+  return { title: orig.title ?? "", quote: orig.quote ?? "", text_ru: orig.text };
+}
+
+async function plan(storyId: string, token: string, fields: DraftFields, lang?: BookLang): Promise<DraftNames | null> {
   const { family } = await requireFamily(token);
   const before = await pipeline.view(storyId, { token });
-  if (before.isFollowup || !before.text_ru) return null;
+  if (before.isFollowup) return null;
+  const textLang: BookLang = lang ?? "ru";
+  const was = lang && lang !== "ru" ? await nativeBefore(storyId, lang) : before.text_ru ? { title: before.title ?? "", quote: before.quote ?? "", text_ru: before.text_ru } : null;
+  if (!was) return null;
   const svc = entityService();
-  const renames = renamesFromDraft({ title: before.title ?? "", quote: before.quote ?? "", text_ru: before.text_ru }, fields, await svc.list(family.id));
+  const renames = renamesFromDraft(was, fields, await svc.list(family.id), textLang);
   if (!renames.length) return null;
   return {
-    fields: applyRenames(fields, renames),
+    fields: applyRenames(fields, renames, textLang),
     renames,
     async apply(req) {
       const { langs, opts: book } = bookOf(family);
@@ -46,7 +63,7 @@ async function plan(storyId: string, token: string, fields: DraftFields): Promis
       const done: string[] = [];
       for (const r of renames) {
         try {
-          const change = await svc.edit(family.id, r.id, { name_ru: r.to }, opts);
+          const change = await svc.edit(family.id, r.id, { [r.field ?? "name_ru"]: r.to }, opts);
           translateInBackground(req, token, change, langs);
           const others = change.retranslate.filter((id) => id !== storyId).length;
           done.push(`«${r.from}» → «${r.to}»${others ? ` (ещё в ${others} ${others === 1 ? "главе" : "главах"})` : ""}`);

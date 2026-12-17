@@ -5,7 +5,9 @@
 // рассказа. Карточек не больше 5 на рассказ, имена и места — первыми; решённая карточка уходит (family_decisions,
 // kind = asr). Сам текст и перевод меняет штатная правка рассказа (components/draft/save.ts), словарь — lib/decisions/words-db.ts.
 import { sha256, stableStringify } from "@/lib/ai/util";
-import type { AsrUnsure, FamilyEntityKind } from "@/lib/types";
+import { nameSpans, replaceName } from "@/lib/book/names";
+import { storyOriginal, type StoryTextRow } from "@/lib/book/texts";
+import type { AsrUnsure, BookLang, FamilyEntityKind } from "@/lib/types";
 
 /** Сколько карточек «Проверьте слово» на один рассказ — не больше. */
 export const MAX_WORD_CHECKS = 5;
@@ -19,6 +21,26 @@ export interface WordStory {
   text_ru: string | null;
   parent_story_id?: string | null;
   asr_unsure?: unknown;
+  /**
+   * Л5b (#1375, флаг book_any_lang): строки story_texts рассказа. У рассказа на языке рассказа (kk / ko / en / uk) текст —
+   * строка-оригинал, а text_ru пуст; нет строк — рассказ читается по-русски, как раньше.
+   */
+  texts?: readonly StoryTextRow[];
+}
+
+/** Текст рассказа, по которому идут карточки: оригинал на его языке (Л4e), у старых рассказов — русский, как было. */
+export interface WordSource {
+  lang: BookLang;
+  title: string | null;
+  text: string | null;
+  quote: string | null;
+}
+
+export function wordSource(st: WordStory & { quote?: string | null }): WordSource {
+  const cols = { id: st.id, title: st.title, text_ru: st.text_ru, quote: st.quote ?? null, title_ko: null, text_ko: null, quote_ko: null };
+  const orig = st.texts?.length ? storyOriginal(cols, st.texts) : null;
+  if (orig && orig.lang !== "ru") return { lang: orig.lang, title: orig.title, text: orig.text, quote: orig.quote };
+  return { lang: "ru", title: st.title, text: st.text_ru, quote: st.quote ?? null };
 }
 
 export interface WordCheck {
@@ -87,8 +109,12 @@ export function sentences(text: string): { start: number; end: number; text: str
   return out;
 }
 
-/** Все вхождения слова (целиком, без учёта регистра и ё / е; фраза — через любые пробелы). */
-export function wordSpans(text: string, word: string): { start: number; end: number }[] {
+/**
+ * Все вхождения слова (целиком, без учёта регистра и ё / е; фраза — через любые пробелы). Л5b: текст не по-русски — по
+ * правилам его языка (имя с аффиксом kk, 조사 ko, 's en, падежи uk — lib/book/names.ts).
+ */
+export function wordSpans(text: string, word: string, lang: BookLang = "ru"): { start: number; end: number }[] {
+  if (lang !== "ru") return nameSpans(text, word, lang);
   const w = norm(word);
   if (!text || !w) return [];
   const body = w.split(" ").map((p) => esc(p).replace(/[её]/giu, "[её]")).join("\\s+");
@@ -102,11 +128,11 @@ const tokens = (s: string) => new Set(low(s).split(/[^\p{L}\p{N}]+/u).filter((t)
  * Предложение текста рассказа, где стоит услышанное слово: среди предложений с этим словом — самое похожее на предложение
  * расшифровки (текст после редактуры отличается). Нет слова в тексте — null.
  */
-export function findSentence(text: string, heard: string, sentence: string): { start: number; end: number; text: string } | null {
+export function findSentence(text: string, heard: string, sentence: string, lang: BookLang = "ru"): { start: number; end: number; text: string } | null {
   const want = tokens(sentence);
   let best: { s: { start: number; end: number; text: string }; score: number } | null = null;
   for (const s of sentences(text)) {
-    if (!wordSpans(s.text, heard).length) continue;
+    if (!wordSpans(s.text, heard, lang).length) continue;
     let score = 0;
     for (const t of tokens(s.text)) if (want.has(t)) score++;
     if (!best || score > best.score) best = { s, score };
@@ -132,9 +158,16 @@ export interface Replaced {
  * вхождения; такого предложения не нашли — первое вхождение. Другие места текста не трогаем: то же слово рядом могло
  * быть сказано верно.
  */
-export function replaceWord(text: string | null, heard: string, word: string, sentence: string): Replaced {
+export function replaceWord(text: string | null, heard: string, word: string, sentence: string, lang: BookLang = "ru"): Replaced {
   const to = norm(word);
   if (!text || !to || !norm(heard)) return { text: text ?? "", count: 0 };
+  if (lang !== "ru") {
+    // Л5b: форма слова по правилам языка (Асанға → Әлібекке, 영숙이 → 영수가) — та же замена, что у словаря имён
+    const at = findSentence(text, heard, sentence, lang);
+    if (!at) return replaceName(text, heard, to, lang, { limit: 1 });
+    const r = replaceName(at.text, heard, to, lang);
+    return { text: text.slice(0, at.start) + r.text + text.slice(at.end), count: r.count };
+  }
   const s = findSentence(text, heard, sentence);
   const spans = s ? wordSpans(s.text, heard).map((x) => ({ start: s.start + x.start, end: s.start + x.end })) : wordSpans(text, heard).slice(0, 1);
   if (!spans.length) return { text, count: 0 };
@@ -164,7 +197,8 @@ export function wordChecks(stories: readonly WordStory[], stored: readonly WordS
   const decided = new Set(stored.filter((d) => d.kind === "asr").map((d) => d.key));
   const out: WordCheck[] = [];
   for (const st of stories) {
-    if (st.parent_story_id || !st.text_ru?.trim()) continue;
+    const src = wordSource(st);
+    if (st.parent_story_id || !src.text?.trim()) continue;
     const seen = new Set<string>();
     const items = parseUnsure(st.asr_unsure)
       .filter((u) => (seen.has(low(u.heard)) ? false : (seen.add(low(u.heard)), true)))
@@ -174,10 +208,10 @@ export function wordChecks(stories: readonly WordStory[], stored: readonly WordS
     for (const { u, kind } of items) {
       const key = wordKey(st.id, u);
       if (decided.has(key)) continue;
-      const inText = findSentence(st.text_ru, u.heard, u.sentence);
+      const inText = findSentence(src.text, u.heard, u.sentence, src.lang);
       const sentence = inText?.text ?? u.sentence;
-      const at = wordSpans(sentence, u.heard)[0] ?? null;
-      out.push({ key, storyId: st.id, storyTitle: st.title, heard: u.heard, suggestion: u.suggestion, reason: u.reason, sentence, mark: at, kind });
+      const at = wordSpans(sentence, u.heard, src.lang)[0] ?? null;
+      out.push({ key, storyId: st.id, storyTitle: src.title ?? st.title, heard: u.heard, suggestion: u.suggestion, reason: u.reason, sentence, mark: at, kind });
     }
   }
   return out;

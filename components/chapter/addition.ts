@@ -14,9 +14,11 @@ const MAX_ANSWER = 600;
 /** null — плашки нет: глава не готова или дополнение уже в тексте. */
 export function additionView(
   story: Pick<Story, "status" | "text_ru" | "followups" | "parent_story_id"> & { addition_pending?: boolean },
-  opts: { edited: boolean },
+  opts: { edited: boolean; hasText?: boolean },
 ): AdditionView | null {
-  if (!story.addition_pending || story.parent_story_id || story.status !== "ready" || !story.text_ru) return null;
+  // Л5b (#1375): текст главы — через единый доступ (lib/book/texts.ts): у истории на языке рассказа text_ru пуст, есть оригинал
+  const hasText = opts.hasText ?? Boolean(story.text_ru);
+  if (!story.addition_pending || story.parent_story_id || story.status !== "ready" || !hasText) return null;
   const last = [...(story.followups ?? [])].reverse().find((f) => f.answer?.trim());
   if (!last) return null;
   const answer = last.answer.trim();

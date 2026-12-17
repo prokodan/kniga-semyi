@@ -71,7 +71,7 @@ export default async function DraftPage({
         </p>
       </header>
 
-      <AdditionBanner story={story} token={token} place="draft" />
+      <AdditionBanner story={story} token={token} place="draft" texts={rows} />
 
       {hint ? (
         <p data-testid="draft-hint" className={cardCls("paper", "none", "px-4 py-3 text-elder text-ink-soft", "border-jade/50")}>

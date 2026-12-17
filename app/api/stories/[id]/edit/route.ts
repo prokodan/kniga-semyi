@@ -33,11 +33,17 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     const denied = await requireFamilyLink(token, "edit").then(() => null, authzError);
     if (denied) return denied;
     const fields = DraftSchema.parse({ title: raw?.title ?? "", quote: raw?.quote ?? "", text_ru: raw?.text_ru ?? "" });
-    // Л4e (#1322, флаг book_any_lang): история на языке рассказа — правка строки своего языка (lang); словарь имён и слов
-    // семьи — по русскому тексту, здесь его нет. Без lang — как было.
+    // Л4e (#1322, флаг book_any_lang): история на языке рассказа — правка строки своего языка (lang). Л5b (#1375): правка
+    // имени в оригинале — и в словаре имён (остальные главы — по правилам их языка); правка перевода словарь не трогает.
+    // Без lang — как было.
     const lang = typeof raw?.lang === "string" && (ALL_BOOK_LANGS as readonly string[]).includes(raw.lang) ? (raw.lang as BookLang) : null;
     if (lang) {
-      const res = await saveStoryTextDraft(id, token, lang, fields);
+      const native = await planDraftNames(id, token, fields, lang);
+      const res = await saveStoryTextDraft(id, token, lang, native?.fields ?? fields);
+      if (res.changed && native) {
+        const note = await native.apply(req);
+        if (note) Object.assign(res, { names: native.renames, namesNote: note, message: `${res.message}. ${note}` });
+      }
       if (res.changed) hookStoryDirty(new URL(req.url).origin, id, "edit");
       return ok(res, res.queued ? 202 : 200);
     }

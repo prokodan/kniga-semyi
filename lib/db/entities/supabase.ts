@@ -1,7 +1,7 @@
 import "server-only";
 // А3-6: прежний SupabaseEntityRepo (#104, #245) — перенесён из lib/entities/repo.ts без изменений (только импорты). Живёт, пока
 // область entities не в проде на Kysely (docs/REPOSITORY.md §6).
-import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
+import { loadStoryTexts, nativeOriginal, withStoryTexts } from "@/lib/book/texts";
 import { EntityError, type ChapterPatch, type ChapterText, type EntityRepo, type EntityRow, type NewEntity } from "@/lib/entities/service";
 import type { getDbOrNull } from "../index";
 
@@ -49,7 +49,8 @@ export class SupabaseEntityRepo implements EntityRepo {
     if (error) throw new Error(`главы: ${error.message}`);
     const chapters = (data ?? []) as ChapterText[];
     const texts = await loadStoryTexts(this.db, chapters.map((c) => c.id));
-    return chapters.map((c) => withStoryTexts(c, texts));
+    // Л5b (#1375): у истории на языке рассказа — её оригинал (словарь имён правит его)
+    return chapters.map((c) => ({ ...withStoryTexts(c, texts), original: nativeOriginal(c, texts) }));
   }
 
   async saveChapter(id: string, patch: ChapterPatch): Promise<void> {

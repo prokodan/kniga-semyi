@@ -5,7 +5,7 @@ import "server-only";
 // — EntityError("not_found") (supabase-js отдавал общую ошибку «нет данных», память — not_found); facts — только json();
 // пустой patch не идёт в SQL (пустой `set` — ошибка); тексты глав — story_texts → колонки без чужих помощников на supabase-js
 // (lib/db/sql/story-texts.ts — общий для областей); колонки перечислены явно (§2 п. 7).
-import { withStoryTexts } from "@/lib/book/texts";
+import { nativeOriginal, withStoryTexts } from "@/lib/book/texts";
 import { EntityError, type ChapterPatch, type ChapterText, type EntityRepo, type EntityRow, type NewEntity } from "@/lib/entities/service";
 import { json, type DbOrTx } from "../sql/core";
 import { loadStoryTextsSql } from "../sql/story-texts";
@@ -83,7 +83,8 @@ export class SqlEntityRepo implements EntityRepo {
       this.db,
       chapters.map((c) => c.id),
     );
-    return chapters.map((c) => withStoryTexts(c, texts));
+    // Л5b (#1375): у истории на языке рассказа — её оригинал (словарь имён правит его)
+    return chapters.map((c) => ({ ...withStoryTexts(c, texts), original: nativeOriginal(c, texts) }));
   }
 
   async saveChapter(id: string, patch: ChapterPatch): Promise<void> {

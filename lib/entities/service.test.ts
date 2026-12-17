@@ -281,7 +281,7 @@ describe("#311 словарь имён: казахское написание (�
 });
 
 // Тип Story должен содержать поля ChapterText — иначе репозиторий Supabase отдаст не то.
-const _check: ChapterText = {} as Pick<Story, keyof ChapterText>;
+const _check: ChapterText = {} as Pick<Story, Exclude<keyof ChapterText, "original">>;
 void _check;
 
 describe("#412: прежнее написание не возвращается строкой", () => {
@@ -435,5 +435,59 @@ describe("чат U (флаг name_spelling): правка написания —
     expect(r.retranslate).toEqual(["s1", "s2"]);
     expect(r.spelled).toBeUndefined();
     expect(saved).toEqual([]);
+  });
+});
+
+// Л5b (#1375, флаг book_any_lang): переименование в словаре — и в оригиналах историй на языке рассказа, по правилам языка.
+describe("словарь имён: история на языке рассказа", () => {
+  let repo2: TestRepo;
+  let saved: { id: string; lang: string; t: { title: string | null; text: string | null; quote: string | null } }[];
+  const make = () =>
+    createEntityService({
+      repo: repo2,
+      markBookOutdated: async () => {},
+      dropTranslations: async () => {},
+      saveOriginal: async (id, lang, t) => {
+        saved.push({ id, lang, t });
+        return true;
+      },
+    });
+  beforeEach(() => {
+    repo2 = new TestRepo();
+    saved = [];
+  });
+
+  it("kk: все формы имени, переводы заново; русская глава — как раньше", async () => {
+    repo2.chapter("kk1", { original: { lang: "kk", title: "Асан туралы", text: "Асанның үйі. Асанға хат. Асанов басқа.", quote: null } });
+    repo2.chapter("ru1", { text_ru: "Асан пришёл, Асана ждали." });
+    const e = repo2.entity({ name_ru: "Асан" });
+    const r = await make().edit(FAM, e.id, { name_ru: "Әлібек" });
+    expect(saved).toEqual([{ id: "kk1", lang: "kk", t: { title: "Әлібек туралы", text: "Әлібектің үйі. Әлібекке хат. Асанов басқа.", quote: null } }]);
+    expect(r.retranslate.sort()).toEqual(["kk1", "ru1"]);
+    expect(repo2.stories.get("ru1")!.text_ru).toBe("Әлібек пришёл, Әлібека ждали."); // русская глава — прежнее правило replaceRu
+  });
+
+  it("ko: корейское написание, 조사 по 받침", async () => {
+    repo2.chapter("ko1", { original: { lang: "ko", title: null, text: "영숙이 왔다. 영숙은 웃었다.", quote: null } });
+    const e = repo2.entity({ name_ru: "Ёнсук", name_ko: "영숙" });
+    const r = await make().edit(FAM, e.id, { name_ko: "영수" });
+    expect(saved[0]?.t.text).toBe("영수가 왔다. 영수는 웃었다.");
+    expect(r.retranslate).toEqual(["ko1"]);
+  });
+
+  it("en: имя с 's; без совпадений — глава не трогается", async () => {
+    repo2.chapter("en1", { original: { lang: "en", title: null, text: "Harold's dog met Harold.", quote: null } });
+    repo2.chapter("en2", { original: { lang: "en", title: null, text: "No names here.", quote: null } });
+    const e = repo2.entity({ name_ru: "Harold" });
+    const r = await make().edit(FAM, e.id, { name_ru: "Harald" });
+    expect(saved).toEqual([{ id: "en1", lang: "en", t: { title: null, text: "Harald's dog met Harald.", quote: null } }]);
+    expect(r.retranslate).toEqual(["en1"]);
+  });
+
+  it("без saveOriginal оригинал не переписывается (как до Л5b)", async () => {
+    repo2.chapter("uk1", { original: { lang: "uk", title: null, text: "Оксана і Оксани", quote: null } });
+    const e = repo2.entity({ name_ru: "Оксана" });
+    const r = await createEntityService({ repo: repo2, markBookOutdated: async () => {} }).edit(FAM, e.id, { name_ru: "Олеся" });
+    expect(r.retranslate).toEqual([]);
   });
 });

@@ -95,6 +95,13 @@ describe("#685: кусок унесён, а глава-получатель не
     expect(got.get("work")).toEqual(orphan);
   });
 
+  it("Л5b (#1375): глава на языке рассказа — текст куска из оригинала истории на этом языке", () => {
+    const kkRows = [row("youth", { lang: "kk", scores: { ...out, origin: "kk" } }), row("youth", { scores: { from: "kk" } }), row("work", { status: "rejected", scores: into })];
+    const native = stories.map((s) => (s.id === Y ? { ...s, text_ru: null, original: { lang: "kk", text: s.text_ru ?? null } } : s));
+    expect(orphanPieces(kkRows, ST, native).get("work")).toEqual(orphan);
+    expect(orphanPieces(kkRows, ST, stories).get("work")?.[0]?.text).toBeNull(); // без оригинала — только ссылка, как было
+  });
+
   it("строки главы-получателя ещё нет (собирается) или человек вернул её к рассказам — кусок тоже виден", () => {
     expect(orphanPieces([row("youth", { scores: out })], ST, stories).get("work")).toEqual(orphan);
     expect(orphanPieces([row("youth", { scores: out }), row("work", { status: "assembling", text: null })], ST, stories).get("work")).toEqual(orphan);
