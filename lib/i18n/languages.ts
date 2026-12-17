@@ -117,9 +117,9 @@ export const LANGUAGES = {
       questions: {
         status: "beta",
         flag: "spoken_en",
-        files: ["content/packs/general/questions.ts", "content/packs/ua/pack.ts", "lib/voice/library-texts.ts"],
-        issues: [1202, 1309, 1345],
-        note: "Л2d: тексты en у всех 45 вопросов; Л3c: самовычитка (scripts/lang-lint.ts), голос — клипы библиотеки на staging (voice-library), в прод не перенесён; экран записи пока показывает вопросы текстом",
+        files: ["content/packs/general/questions.ts", "content/packs/ua/pack.ts", "content/packs/kz/pack.ts", "lib/voice/library-texts.ts"],
+        issues: [1202, 1309, 1345, 1365],
+        note: "Л2d: тексты en у всех 45 вопросов; Л3c: самовычитка (scripts/lang-lint.ts), голос — клипы библиотеки на staging (voice-library), в прод не перенесён; Л4c: на экране записи — голосом; слой kz (7 вопросов) и «Рецепт семьи» (Л5a) — тексты Claude, вычитка носителями (#1365)",
       },
       book: {
         status: "beta",
@@ -267,9 +267,9 @@ export const LANGUAGES = {
       questions: {
         status: "beta",
         flag: "spoken_uk",
-        files: ["content/packs/general/questions.ts", "content/packs/ua/pack.ts", "lib/voice/library-texts.ts"],
-        issues: [1203, 1309, 1345],
-        note: "Л2d: тексты uk (на «ви») у всех 45 вопросов и у слоя ua; Л3c: самовычитка (scripts/lang-lint.ts), голос — клипы библиотеки на staging (voice-library), в прод не перенесён; экран записи пока показывает вопросы текстом",
+        files: ["content/packs/general/questions.ts", "content/packs/ua/pack.ts", "content/packs/kz/pack.ts", "lib/voice/library-texts.ts"],
+        issues: [1203, 1309, 1345, 1365],
+        note: "Л2d: тексты uk (на «ви») у всех 45 вопросов и у слоя ua; Л3c: самовычитка (scripts/lang-lint.ts), голос — клипы библиотеки на staging (voice-library), в прод не перенесён; Л4c: на экране записи — голосом; слой kz (7 вопросов) и «Рецепт семьи» (Л5a) — тексты Claude, вычитка носителями (#1365)",
       },
       book: {
         status: "beta",
