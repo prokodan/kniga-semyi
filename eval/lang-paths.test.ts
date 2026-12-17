@@ -1,4 +1,5 @@
 // Л2b-2 (#1305): набор eval «Языки двумя путями» — персонажи, два пути, итог по языкам, стабильный JSON. Без ИИ.
+import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseLangReport } from "@/app/admin/languages/_lib/model";
 import type { AiRouter } from "@/lib/ai/router";
@@ -383,5 +384,33 @@ describe("Л4a (#1335): смешанная речь ru + kk — куда ухо�
     expect((await runLangPaths({ main: ai, models }, { personas: ["aigerim-kk"] })).mixed).toEqual([]);
     expect((await runLangPaths({ main: ai, models }, { langs: ["en"] })).mixed).toEqual([]);
     expect((await runLangPaths({ main: ai, models }, { langs: ["en"], mixed: ["dana-mix"] })).mixed).toHaveLength(2);
+  });
+});
+
+describe("Л4a: примеры в промптах не подсказывают эталон набора", () => {
+  // Эталон «0 потерь» — факты персонажей. Если пример в prompts/edit*.md или assemble*.md дословно повторяет факт
+  // персонажа, eval меряет подсказку, а не правило. Ниже — совпадения, которые уже были в промптах до Л4a (примеры
+  // Л2b-2 писались по первым персонажам; заменить — отдельной задачей): список можно только сокращать.
+  const KNOWN = [
+    "assemble.en.md: Harold Whitaker (margaret-en)",
+    "assemble.en.md: forty-one (elena-en)",
+    "assemble.kk.md: Тоғыз жас (bolat-kk)",
+    "assemble.kk.md: Қырық бірінші (aigerim-kk)",
+    "assemble.kk.md: қырық бірінші жылы (qalampyr-kk)",
+    "assemble.ko.md: 열두 살 (sunja-ko)",
+    "assemble.uk.md: Полтавщин (hanna-uk)",
+    "assemble.uk.md: Четверо (hanna-uk)",
+    "assemble.uk.md: сорок першому (hanna-uk)",
+    "assemble.uk.md: тридцять третьому (petro-uk)",
+    "assemble.uk.md: четверо (hanna-uk)",
+    "assemble.uk.md: четверо (petro-uk)",
+  ];
+
+  it("новых совпадений «пример промпта = факт эталона» нет (факт из двух слов или от семи букв)", () => {
+    const prompts = readdirSync("prompts").filter((f) => /^(edit|assemble)/.test(f)).map((f) => [f, readFileSync(`prompts/${f}`, "utf8").toLowerCase()] as const);
+    const personas = [...listLangPersonas().map((k) => loadLangPersona(k)), ...listLangPersonas(LANG_MIXED_DIR).map((k) => loadLangPersona(k, LANG_MIXED_DIR))];
+    const found = new Set<string>();
+    for (const p of personas) for (const ch of p.chapters) for (const f of ch.facts) if (f.includes(" ") || f.length >= 7) for (const [name, text] of prompts) if (text.includes(f.toLowerCase())) found.add(`${name}: ${f} (${p.key})`);
+    expect([...found].sort()).toEqual([...KNOWN].sort());
   });
 });
