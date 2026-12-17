@@ -34,7 +34,7 @@ import { treeForBook } from "@/lib/tree/book";
 import { storytellerPhotoPath } from "./photo";
 import { renderBook } from "./pdf/render";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
-import { withStoryTexts, type StoryTextRow } from "./texts";
+import { nativeOriginal, withStoryTexts, type StoryTextRow } from "./texts";
 import { orphanPieces, orphanStories } from "./pieces";
 import type { NarratorGender } from "./narrator";
 import { isPolished } from "./assemble/polish";
@@ -540,7 +540,8 @@ export async function composeInput(
       // #735: рассказы других разделов, чьи куски вошли в главу, — по ним книга печатает и главу из одних кусков (своих
       // рассказов у раздела нет)
       const mine = src.stories.filter((s) => s.storyteller_id === st.id && isBookChapter(s));
-      moved = orphanStories(orphanPieces(rows, st.id, mine), mine);
+      // Л5b (#1375): у истории на языке рассказа кусок — из её оригинала (глава на её языке считает предложения по нему)
+      moved = orphanStories(orphanPieces(rows, st.id, mine.map((s) => ({ ...s, original: nativeOriginal(s, src.texts ?? []) }))), mine);
       const piecesOf = (c: { block: string; storyOrder: readonly string[] }) => c.storyOrder.filter((id) => mine.some((s) => s.id === id && s.block !== c.block));
       sections = [...ready.values()].map((c) => {
         const pieces = piecesOf(c);

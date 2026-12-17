@@ -140,7 +140,7 @@ export default async function ChapterPage({
 
           {namesNote ? <NamesNote text={namesNote} token={token} /> : null}
 
-          <AdditionBanner story={story} token={token} place="chapter" />
+          <AdditionBanner story={story} token={token} place="chapter" texts={rows} />
 
           {needsCheck ? (
             <p data-testid="story-needs-check" className={BOOK_V3.hint}>
@@ -222,7 +222,7 @@ export default async function ChapterPage({
 
       {namesNote ? <NamesNote text={namesNote} token={token} /> : null}
 
-      <AdditionBanner story={story} token={token} place="chapter" />
+      <AdditionBanner story={story} token={token} place="chapter" texts={rows} />
 
       {needsCheck ? (
         <p data-testid="story-needs-check" className="rounded-card border border-line bg-paper-deep px-4 py-3 text-sm text-ink-soft">

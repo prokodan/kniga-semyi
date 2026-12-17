@@ -152,3 +152,38 @@ describe("словарь учится: правка внутри известн�
     expect(learnedFromEdit(before, after, [{ kind: "person", name_ru: "Зейнеп Касымкызы" }])).toEqual([]);
   });
 });
+
+// Л5b (#1375, флаг book_any_lang): рассказ на языке рассказа — карточки и замена по строке-оригиналу, по правилам языка.
+describe("«Проверьте слово» у рассказа на языке рассказа", () => {
+  const kk: WordStory = {
+    id: "s-kk",
+    title: null,
+    text_ru: null,
+    parent_story_id: null,
+    asr_unsure: [{ heard: "Асан", suggestion: "Хасан", reason: "имя", sentence: "Асанға хат жаздым" }],
+    texts: [{ story_id: "s-kk", lang: "kk", title: "Бала кез", text: "Біз ауылда тұрдық. Асанға хат жаздым. Асанов басқа.", quote: null, is_original: true }],
+  };
+
+  it("карточка — из оригинала, слово с аффиксом отмечено", () => {
+    const [c] = wordChecks([kk], []);
+    expect(c?.sentence).toBe("Асанға хат жаздым.");
+    expect(c?.mark).toEqual({ start: 0, end: 6 });
+    expect(c?.storyTitle).toBe("Бала кез");
+  });
+
+  it("без строк story_texts рассказ без русского текста — карточек нет, как раньше", () => {
+    expect(wordChecks([{ ...kk, texts: [] }], [])).toEqual([]);
+  });
+
+  it("замена по правилам языка: аффикс пересчитан, похожее слово цело", () => {
+    const r = replaceWord("Біз ауылда тұрдық. Асанға хат жаздым. Асанов басқа.", "Асан", "Әлібек", "Асанға хат жаздым", "kk");
+    expect(r).toEqual({ text: "Біз ауылда тұрдық. Әлібекке хат жаздым. Асанов басқа.", count: 1 });
+    expect(replaceWord("영숙이 왔다. 영숙은 웃었다.", "영숙", "영수", "영숙이 왔다", "ko").text).toBe("영수가 왔다. 영숙은 웃었다.");
+    expect(replaceWord("Harold's dog. Harold left.", "Harold", "Harald", "dog", "en").text).toBe("Harald's dog. Harold left.");
+  });
+
+  it("русский рассказ со строкой ru — по-прежнему по-русски", () => {
+    const ru: WordStory = { id: "s-ru", title: "Т", text_ru: TEXT, parent_story_id: null, asr_unsure: [{ heard: "Софрос", suggestion: "совхоз", reason: "", sentence: "отца послали в софрос" }], texts: [{ story_id: "s-ru", lang: "ru", title: "Т", text: TEXT, quote: null }] };
+    expect(wordChecks([ru], [])[0]?.sentence).toBe("После войны отца послали в Софрос под Уштобе.");
+  });
+});

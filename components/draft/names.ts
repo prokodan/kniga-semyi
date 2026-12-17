@@ -5,18 +5,30 @@
 // в остальных главах и обновит их перевод). Только именительная форма: правка «Вовы» → «Володи» запись «Вова» не трогает —
 // угадывать начальную форму опаснее, чем пропустить (как и замена в словаре, lib/entities/replace.ts).
 import { isAlias, sameSpelling } from "@/lib/entities/alias";
-import { countRu, replaceRu } from "@/lib/entities/replace";
-import type { FamilyEntity } from "@/lib/types";
+import { countName, nameBase, replaceName } from "@/lib/book/names";
+import type { BookLang, FamilyEntity } from "@/lib/types";
 import { findSpan, hunks, words, type DraftFields } from "./draft";
 
 export interface DraftRename {
   id: string;
   from: string;
   to: string;
+  /** Л5b (#1375): какое написание записи поправили — у истории на корейском / казахском свои; нет — name_ru, как было */
+  field?: "name_ru" | "name_ko" | "name_kk";
 }
 
 type Texts = Pick<DraftFields, "title" | "quote" | "text_ru">;
-type Entity = Pick<FamilyEntity, "id" | "kind" | "name_ru" | "source" | "story_ids"> & { same_as?: string | null };
+type Entity = Pick<FamilyEntity, "id" | "kind" | "name_ru" | "source" | "story_ids"> & { same_as?: string | null; name_ko?: string | null; name_kk?: string | null };
+
+/**
+ * Л5b (#1375): написание записи в тексте на языке `lang` — корейский текст пишет name_ko, казахский — name_kk (если есть),
+ * остальные — name_ru (у историй на языке рассказа словарь учится по их фактам, на их письме). ru — name_ru, как было.
+ */
+function spellingIn(e: Entity, lang: BookLang): { name: string; field: NonNullable<DraftRename["field"]> } | null {
+  if (lang === "ko") return e.name_ko ? { name: e.name_ko, field: "name_ko" } : null;
+  if (lang === "kk" && e.name_kk) return { name: e.name_kk, field: "name_kk" };
+  return { name: e.name_ru, field: "name_ru" };
+}
 
 const all = (t: Texts) => [t.title, t.quote, t.text_ru].join("\n");
 
@@ -39,39 +51,53 @@ function renamed(name: string[], removed: string[], added: string[]): string[] |
 }
 
 /** Какие записи словаря семья переименовала правкой текста главы. */
-export function renamesFromDraft(before: Texts, after: Texts, entities: readonly Entity[]): DraftRename[] {
+export function renamesFromDraft(before: Texts, after: Texts, entities: readonly Entity[], lang: BookLang = "ru"): DraftRename[] {
   const was = all(before);
   const now = all(after);
   if (was === now) return [];
-  const pieces = hunks(words(was), words(now));
+  // Л5b: не по-русски слово правки — форма имени (영숙이 → 영수가, Асанға → Хасанға): сравниваем основы
+  const base = (w: string) => nameBase(w, lang);
+  const pieces = lang === "ru" ? hunks(words(was), words(now)) : hunks(words(was), words(now)).map((h) => ({ removed: h.removed.map(base), added: h.added.map(base) }));
   const out: DraftRename[] = [];
+  const count = (t: string, n: string) => countName(t, n, lang);
   for (const e of entities) {
     if (isAlias(e)) continue;
-    const gone = countRu(was, e.name_ru) - countRu(now, e.name_ru);
+    const sp = spellingIn(e, lang);
+    if (!sp) continue;
+    const gone = count(was, sp.name) - count(now, sp.name);
     if (gone <= 0) continue;
-    const name = words(e.name_ru);
+    const name = words(sp.name);
     for (const h of pieces) {
       const next = renamed(name, h.removed, h.added);
       if (!next || next.join(" ") === name.join(" ")) continue;
       const span = findSpan(now, next.join(" "));
-      if (!span) continue;
-      const to = now.slice(span.start, span.end);
-      if (countRu(now, to) <= countRu(was, to)) continue; // нового написания не прибавилось
+      const to = span ? now.slice(span.start, span.end) : lang !== "ru" && next.length === 1 ? baseIn(now, next[0]!, lang) : null;
+      if (!to) continue;
+      if (count(now, to) <= count(was, to)) continue; // нового написания не прибавилось
       // новое написание — уже другая запись словаря: это «Это тот же…», не правка написания
-      if (entities.some((o) => o.id !== e.id && !isAlias(o) && sameSpelling(o.name_ru, to))) continue;
+      if (entities.some((o) => o.id !== e.id && !isAlias(o) && sameSpelling(spellingIn(o, lang)?.name ?? o.name_ru, to))) continue;
       if (out.some((r) => r.id === e.id || sameSpelling(r.to, to))) continue;
-      out.push({ id: e.id, from: e.name_ru, to });
+      out.push(lang === "ru" ? { id: e.id, from: e.name_ru, to } : { id: e.id, from: sp.name, to, field: sp.field });
       break;
     }
   }
   return out;
 }
 
+/** Л5b: новое написание имени из текста — основа слова в форме («영수가» → «영수»), с регистром как в тексте. */
+function baseIn(text: string, lower: string, lang: BookLang): string | null {
+  for (const m of text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
+    const b = nameBase(m[0], lang);
+    if (b.toLowerCase().replace(/ё/g, "е") === lower) return b;
+  }
+  return null;
+}
+
 /** Прежнее написание, оставшееся в этой же главе (в других местах текста), — тоже на новое. */
-export function applyRenames<T extends Texts>(fields: T, renames: readonly DraftRename[]): T {
+export function applyRenames<T extends Texts>(fields: T, renames: readonly DraftRename[], lang: BookLang = "ru"): T {
   const next = { ...fields };
   for (const r of renames) {
-    for (const k of ["title", "quote", "text_ru"] as const) next[k] = replaceRu(next[k], r.from, r.to).text || next[k];
+    for (const k of ["title", "quote", "text_ru"] as const) next[k] = replaceName(next[k], r.from, r.to, lang).text || next[k];
   }
   return next;
 }

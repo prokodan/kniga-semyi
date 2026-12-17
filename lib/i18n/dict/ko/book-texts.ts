@@ -68,4 +68,12 @@ export const bookTexts: Record<keyof typeof RU, string> = {
   "api.langs.off": "책 언어 선택은 아직 할 수 없어요",
   "api.langs.locked": "첫 장이 이미 준비돼서 책의 언어를 바꿀 수 없어요. 언어를 하나 더 추가할 수는 있어요.",
   "api.langs.addOff": "언어 추가는 아직 할 수 없어요",
+  // Л5b (#1363): ошибки выбора языков при создании книги и в «Языках книги»
+  "api.start.pickBook": "책을 어떤 언어로 만들지 골라 주세요",
+  "api.start.tooMany": "책은 한두 가지 언어로 만들어요. 두 가지만 남기고, 세 번째는 나중에 더할 수 있어요",
+  "api.start.repeat": "책 언어가 겹쳐요. 서로 다른 두 언어를 골라 주세요",
+  "api.start.unknownLang": "«{lang}» 언어로는 아직 책을 만들지 않아요. 목록에서 골라 주세요 ({known})",
+  "api.start.family": "«가족은 누구인가요?»에 그런 답은 없어요. 페이지를 새로 고쳐 주세요",
+  "api.start.pickSpoken": "어떤 언어로 이야기하는 게 편한지 골라 주세요",
+  "api.start.pickFromList": "목록에서 책 언어를 골라 주세요",
 };

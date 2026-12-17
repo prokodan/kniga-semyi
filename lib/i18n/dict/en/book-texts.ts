@@ -68,4 +68,12 @@ export const bookTexts: Record<keyof typeof RU, string> = {
   "api.langs.off": "Choosing the book's languages isn't available yet",
   "api.langs.locked": "The first chapter is ready, so the book's language can't be changed. You can add one more language.",
   "api.langs.addOff": "Adding a language isn't available yet",
+  // Л5b (#1363): ошибки выбора языков при создании книги и в «Языках книги»
+  "api.start.pickBook": "Please choose the languages of the book",
+  "api.start.tooMany": "A book has one or two languages: keep two, you can add a third one later",
+  "api.start.repeat": "The book languages repeat — please choose two different languages",
+  "api.start.unknownLang": "We don't make books in “{lang}” yet — please choose from the list ({known})",
+  "api.start.family": "There is no such answer to “Who is your family?” — please refresh the page",
+  "api.start.pickSpoken": "Please choose the language that is easiest to tell stories in",
+  "api.start.pickFromList": "Please choose the book languages from the list",
 };

@@ -1,7 +1,9 @@
 // Словарь имён семьи (#104): правка, добавление, объединение записей и замена написания во всех главах.
 // Без сервера и базы — хранилище и перевод передаются снаружи (index.ts), тесты подставляют свои.
 // #311: у книги RU + KZ (опция `kk`) — ещё казахское написание name_kk: правка семьи → перевод kk этих глав заново.
-import type { FamilyEntity, FamilyEntityKind, StoryFact, StoryStatus } from "@/lib/types";
+import type { StoryTextIn } from "@/lib/book/texts";
+import { mentionsName, replaceName } from "@/lib/book/names";
+import type { BookLang, FamilyEntity, FamilyEntityKind, StoryFact, StoryStatus } from "@/lib/types";
 import { canonicalEntity, isAlias, sameSpelling } from "./alias";
 import { glossaryKo, hangulizeName, plausibleKo } from "@/lib/pipeline/name-dict";
 import { validKo } from "@/lib/pipeline/names";
@@ -21,6 +23,11 @@ export interface ChapterText {
   text_ko: string | null;
   /** #441: факты главы — правка написания меняет имя и в них (иначе древо и шаг edit возвращают старое имя в словарь) */
   facts?: StoryFact[] | null;
+  /**
+   * Л5b (#1375, флаг book_any_lang): оригинал истории на языке рассказа (kk / ko / en / uk) — колонки text_ru / text_ko у
+   * неё пусты, словарь правит этот текст по правилам его языка (lib/book/names.ts). Нет — история по-русски, как раньше.
+   */
+  original?: StoryTextIn | null;
 }
 
 export type ChapterPatch = Partial<Pick<ChapterText, "status" | "title" | "quote" | "text_ru" | "title_ko" | "quote_ko" | "text_ko">> & {
@@ -136,9 +143,25 @@ export interface EntityServiceDeps {
   dropTranslations?(storyId: string): Promise<void>;
   /** Флаг name_spelling: сохранить замену «было → стало» для показа (entity — чья правка). Нет — замен нет. */
   recordSpelling?(familyId: string, row: SpellingEdit & { entity_id: string | null; source: "names" | "tree" }): Promise<boolean>;
+  /**
+   * Л5b (#1375): новый оригинал истории на языке рассказа (правка семьи) — переводы ИИ заново, глава ждёт translate.
+   * Нет / false — такие истории словарь не переписывает (как до Л5b).
+   */
+  saveOriginal?(storyId: string, lang: BookLang, t: { title: string | null; text: string | null; quote: string | null }): Promise<boolean>;
 }
 
-export function createEntityService({ repo, markBookOutdated, dropTranslations, recordSpelling }: EntityServiceDeps) {
+type Pair = { from: string; to: string } | null;
+
+/** Л5b: какие написания словаря ищем в оригинале на этом языке (kk — казахское, ko — корейское, всем — основное). */
+function nativePairs(lang: BookLang, ru: Pair, ko: Pair, kk: Pair): { from: string; to: string }[] {
+  const out: { from: string; to: string }[] = [];
+  if (lang === "kk" && kk) out.push(kk);
+  if (lang === "ko" && ko) out.push(ko);
+  if (ru) out.push(ru);
+  return out;
+}
+
+export function createEntityService({ repo, markBookOutdated, dropTranslations, recordSpelling, saveOriginal }: EntityServiceDeps) {
   async function find(familyId: string, id: string): Promise<{ all: EntityRow[]; entity: EntityRow }> {
     const all = await repo.list(familyId);
     const entity = all.find((e) => e.id === id);
@@ -195,12 +218,19 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations, 
     ru: { from: string; to: string } | null,
     ko: { from: string; to: string } | null,
     how: ReplaceOptions = {},
+    kk: Pair = null,
   ): Promise<{ retranslate: string[]; koOnly: string[]; mentioned: string[] }> {
     const retranslate: string[] = [];
     const koOnly: string[] = [];
     const mentioned: string[] = [];
     for (const ch of await repo.chapters(familyId)) {
       if (BUSY.includes(ch.status)) continue;
+      if (ch.original) {
+        // Л5b (#1375): история на языке рассказа — имя во всех формах по правилам её языка, затем переводы заново
+        if (await rewriteNative(ch, ch.original, nativePairs(ch.original.lang, ru, ko, kk), ru, how)) retranslate.push(ch.id);
+        if (ru && [ch.original.title, ch.original.quote, ch.original.text].some((t) => mentionsName(t, ru.to, ch.original!.lang))) mentioned.push(ch.id);
+        continue;
+      }
       const after = { title: ch.title, quote: ch.quote, text_ru: ch.text_ru };
       let changed = 0;
       if (ru) {
@@ -242,6 +272,25 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations, 
     }
     if (retranslate.length + koOnly.length > 0) await markBookOutdated(familyId);
     return { retranslate, koOnly, mentioned };
+  }
+
+  /** Л5b: заменить написания в оригинале истории на языке рассказа; true — текст поменялся (глава ждёт перевода). */
+  async function rewriteNative(ch: ChapterText, orig: StoryTextIn, pairs: readonly { from: string; to: string }[], ru: Pair, how: ReplaceOptions): Promise<boolean> {
+    const after = { title: orig.title, quote: orig.quote, text: orig.text };
+    let n = 0;
+    for (const p of pairs) {
+      for (const k of ["title", "quote", "text"] as const) {
+        const r = replaceName(after[k], p.from, p.to, orig.lang);
+        if (r.count > 0) {
+          after[k] = r.text;
+          n += r.count;
+        }
+      }
+    }
+    const renamed = ru ? renameFacts(ch.facts, ru.from, ru.to, how) : null;
+    if (renamed && renamed.count > 0) await repo.saveChapter(ch.id, { facts: renamed.facts });
+    if (n === 0 || !saveOriginal) return false;
+    return saveOriginal(ch.id, orig.lang, after);
   }
 
   /** #311: переводы kk этих глав устарели — удалить (переведёт заново шаг translate). Сбой — не страшно. */
@@ -372,7 +421,10 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations, 
         return { entity: updated, retranslate: [], koOnly: [], koFix: null, ...(recorded ? { spelled: true } : {}) };
       }
 
-      const { retranslate, koOnly, mentioned } = await rewrite(familyId, ru, ko, { inflect: Boolean(opts.inflect) });
+      // Л5b (#1375): казахское написание — и в оригиналах историй на казахском (у книги с kk)
+      const kkNew = opts.kk && input.name_kk !== undefined ? clean(input.name_kk, MAX.name) : null;
+      const kkPair = kkNew && entity.name_kk && kkNew !== entity.name_kk && KO_REWRITE_KINDS.includes(input.kind ?? entity.kind) ? { from: entity.name_kk, to: kkNew } : null;
+      const { retranslate, koOnly, mentioned } = await rewrite(familyId, ru, ko, { inflect: Boolean(opts.inflect) }, kkPair);
 
       // #311: книга RU + KZ — казахское написание (только люди и места: их берёт вход перевода kk)
       const kkPatch: Partial<NewEntity> = {};

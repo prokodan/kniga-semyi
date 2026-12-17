@@ -4,7 +4,7 @@
 // Серверный компонент, в базу не ходит.
 import Link from "next/link";
 import { Badge } from "@/components/admin/ui";
-import { STATUS_LABEL } from "@/lib/book/view/build";
+import { statusLabelOf } from "@/lib/book/view/build";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import { sectionCounts, sectionCountsText } from "@/lib/book/view/summary";
 import type { BookView, SectionStatus } from "@/lib/book/view/types";
@@ -54,7 +54,7 @@ export function BookShelf({ view, caps }: { view: BookView; caps: BookCapabiliti
                     </span>
                     {s.chapter?.texts[0]?.title ? <span className="mt-1 block font-serif text-xl leading-snug">{s.chapter.texts[0].title}</span> : null}
                   </span>
-                  <Badge tone={SECTION_TONE[s.status]}>{STATUS_LABEL[s.status]}</Badge>
+                  <Badge tone={SECTION_TONE[s.status]}>{statusLabelOf(s.status, view.locale)}</Badge>
                   <Chevron />
                 </summary>
                 <div className="disclosure-body">

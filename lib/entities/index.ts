@@ -1,7 +1,7 @@
 import "server-only";
 // Словарь имён семьи (#104): сервис с настоящим хранилищем и перевод затронутых глав через конвейер.
 import { markBookOutdated } from "@/lib/book/build";
-import { dropStaleTranslations, runStep, type StepResult } from "@/lib/pipeline";
+import { dropStaleTranslations, runStep, saveNativeOriginal, type StepResult } from "@/lib/pipeline";
 import { saveSpelling } from "@/lib/spelling/store";
 import { getEntityRepo } from "./repo";
 import { createEntityService } from "./service";
@@ -10,7 +10,7 @@ export { EntityError, type ChapterText, type EntityChange, type EntityOptions, t
 
 export function entityService() {
   // флаг name_spelling проверяет ручка (bookOf → opts.spelling): без него recordSpelling не зовётся
-  return createEntityService({ repo: getEntityRepo(), markBookOutdated, dropTranslations: dropStaleTranslations, recordSpelling: (familyId, row) => saveSpelling(familyId, row) });
+  return createEntityService({ repo: getEntityRepo(), markBookOutdated, dropTranslations: dropStaleTranslations, recordSpelling: (familyId, row) => saveSpelling(familyId, row), saveOriginal: saveNativeOriginal });
 }
 
 /**

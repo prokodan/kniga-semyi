@@ -130,7 +130,7 @@ export function gateCard(
   pilot: PilotStats | null,
   cap: { ceiling: Stage; note: string | null } = { ceiling: "on", note: null },
 ): GateCard {
-  const e = evalGate(report?.langs[lang]);
+  const e = evalGate(report?.langs[lang], report?.overall);
   const r = reviewersGate({ wins: cmp.story, total: cmp.total });
   const p = pilotGate(pilot);
   const n = nextStage(stage);

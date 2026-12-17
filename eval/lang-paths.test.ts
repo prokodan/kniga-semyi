@@ -147,7 +147,8 @@ describe("два пути", () => {
     const r = await runLangPaths({ main: ai, judge: ai, models }, { personas: ["margaret-en"] });
     expect(calls.filter((c) => c === "edit")).toHaveLength(6);
     expect(calls.filter((c) => c === "judge_pairwise")).toHaveLength(4);
-    expect(r.langs[0]).toMatchObject({ lang: "en", viaRu: { available: true }, pairwise: { wins: 0, ties: 2, losses: 0, unrated: 0 }, gate: "pass" });
+    // Л5b (#1372): ворота — по доле побед всего набора; у одного персонажа (2 главы) — «мало данных»
+    expect(r.langs[0]).toMatchObject({ lang: "en", viaRu: { available: true }, pairwise: { wins: 0, ties: 2, losses: 0, unrated: 0 }, gate: "no-data" });
   });
 
   it("судья: два порядка; выбрал главу на языке рассказа — победа, главу через русский — поражение", async () => {
@@ -157,7 +158,8 @@ describe("два пути", () => {
     expect(native.calls.filter((c) => c === "judge_pairwise")).toHaveLength(4);
     const via = fakeAi({ judge: (a) => (a.startsWith("BACK: ") ? "A" : "B") });
     const lost = await runLangPaths({ main: via.ai, judge: via.ai, models }, { personas: ["aigerim-kk"] });
-    expect(lost.langs[0]).toMatchObject({ pairwise: { wins: 0, ties: 0, losses: 2 }, gate: "fail" });
+    // Л5b (#1372): проигранные главы — замечание; ворота решает доля побед набора (тут 2 главы — «мало данных»)
+    expect(lost.langs[0]).toMatchObject({ pairwise: { wins: 0, ties: 0, losses: 2 }, gate: "no-data", gateNote: expect.stringMatching(/через русский на 2 главах/) });
   });
 
   it("основная модель потеряла факт — ту же главу собирает запасная; исправила — языку рекомендуется она", async () => {
@@ -169,7 +171,7 @@ describe("два пути", () => {
     expect(roots.native.factsLost).toEqual(["1941"]);
     expect(roots.alt).toMatchObject({ status: "ok", factsLost: [] });
     expect(r.chapters.find((c) => c.block === "childhood")!.alt).toBeNull();
-    expect(r.langs[0]).toMatchObject({ factsRed: false, model: { advice: "alt", name: "flash", mainLost: 1, altTried: 1, altFixed: 1 }, gate: "pass" });
+    expect(r.langs[0]).toMatchObject({ factsRed: false, model: { advice: "alt", name: "flash", mainLost: 1, altTried: 1, altFixed: 1 }, gate: "no-data" });
     expect(renderLangPaths(r)).toMatch(/🟢 0 потерь у flash \(у flash-lite — 1\)/);
   });
 
@@ -193,7 +195,7 @@ describe("два пути", () => {
       expect(c.alt?.status).toBe("ok");
       expect(c.altPairwise?.verdict).toBe("via-ru");
     }
-    expect(r.langs[0]).toMatchObject({ model: { advice: "none", mainLost: 2, altTried: 2, altFixed: 0 }, gate: "fail" });
+    expect(r.langs[0]).toMatchObject({ model: { advice: "none", mainLost: 2, altTried: 2, altFixed: 0 }, gate: "no-data", gateNote: expect.stringMatching(/замечание/) });
   });
 
   it("Л4a: главы считаются по нескольку сразу — результат в порядке набора, сколько бы ни шла каждая", async () => {
@@ -251,6 +253,9 @@ describe("два пути", () => {
 });
 
 describe("итог по языку и отчёт", () => {
+  // Л5b (#1372): доля побед по всему набору (32 главы) — выше паритета и ниже
+  const SET_BETTER = winInterval([...Array<"native">(17).fill("native"), ...Array<"tie">(15).fill("tie")]);
+  const SET_WORSE = winInterval([...Array<"via-ru">(20).fill("via-ru"), ...Array<"tie">(12).fill("tie")]);
   const path = (o: Partial<PathResult> = {}): PathResult => ({ status: "ok", reason: "", text: "глава", voice: 0.9, lengthRatio: 1, factsLost: [], attempts: 1, costUsd: 0.01, calls: 1, ...o });
   const chapter = (o: Partial<LangChapterResult> = {}): LangChapterResult => ({ persona: "p", lang: "ko", block: "roots", title: "Корни", stories: 3, factsTotal: 10, native: path(), viaRu: path({ voice: 0.2, factsLost: ["영희"] }), pairwise: { verdict: "native", agreed: true, reason: "", judge: "gpt" }, pairwiseNote: "", alt: null, altPairwise: null, ...o });
 
@@ -263,9 +268,9 @@ describe("итог по языку и отчёт", () => {
   });
 
   it("🔴 по фактам — только у главы на языке рассказа; путь через русский — числом, без 🔴", () => {
-    const clean = summarizeLang("ko", [chapter(), chapter({ block: "childhood" })], models);
+    const clean = summarizeLang("ko", [chapter(), chapter({ block: "childhood" })], models, SET_BETTER);
     expect(clean).toMatchObject({ factsRed: false, gate: "pass", pairwise: { wins: 2 }, model: { advice: "main", name: "flash-lite" }, viaRu: { factsLost: 2 } });
-    const red = summarizeLang("ko", [chapter({ native: path({ factsLost: ["1939"] }), alt: path({ factsLost: ["1939"] }) }), chapter()], models);
+    const red = summarizeLang("ko", [chapter({ native: path({ factsLost: ["1939"] }), alt: path({ factsLost: ["1939"] }) }), chapter()], models, SET_BETTER);
     expect(red).toMatchObject({ factsRed: true, gate: "fail", model: { advice: "none" } });
     const report = { schema: LANG_PATHS_SCHEMA, generatedAt: "2026-12-16T00:00:00.000Z", commit: null, mock: false, flag: "book_any_lang" as const, models, costNote: "", chapters: [], skipped: [] };
     expect(renderLangPaths({ ...report, langs: [clean] })).not.toContain("🔴");
@@ -274,9 +279,12 @@ describe("итог по языку и отчёт", () => {
 
   it("основная проиграла судье: запасная «исправила» только если судья больше не выбирает путь через русский", () => {
     const lostToJudge = { verdict: "via-ru" as const, agreed: true, reason: "", judge: "gpt" };
-    const stillLoses = summarizeLang("uk", [chapter({ lang: "uk", pairwise: lostToJudge, alt: path(), altPairwise: lostToJudge }), chapter({ lang: "uk" })], models);
-    expect(stillLoses).toMatchObject({ model: { advice: "none", mainLost: 1, altTried: 1, altFixed: 0 }, pairwise: { wins: 1, losses: 1 }, gate: "fail" });
-    const wins = summarizeLang("uk", [chapter({ lang: "uk", pairwise: lostToJudge, alt: path(), altPairwise: { ...lostToJudge, verdict: "native" } }), chapter({ lang: "uk" })], models);
+    const stillLoses = summarizeLang("uk", [chapter({ lang: "uk", pairwise: lostToJudge, alt: path(), altPairwise: lostToJudge }), chapter({ lang: "uk" })], models, SET_BETTER);
+    // Л5b (#1372, решение Данила 17.12): одна проигранная судье глава язык не закрывает — замечание; ворота — по сумме
+    expect(stillLoses).toMatchObject({ model: { advice: "none", mainLost: 1, altTried: 1, altFixed: 0 }, pairwise: { wins: 1, losses: 1 }, gate: "pass", gateNote: expect.stringMatching(/на 1 главе — замечание/) });
+    // та же глава, но набор целиком хуже паритета (нижняя граница < 50 %) — ворота закрыты
+    expect(summarizeLang("uk", [chapter({ lang: "uk", pairwise: lostToJudge, alt: path(), altPairwise: lostToJudge }), chapter({ lang: "uk" })], models, SET_WORSE)).toMatchObject({ gate: "fail", gateReason: expect.stringMatching(/нижняя граница ниже 50 %/) });
+    const wins = summarizeLang("uk", [chapter({ lang: "uk", pairwise: lostToJudge, alt: path(), altPairwise: { ...lostToJudge, verdict: "native" } }), chapter({ lang: "uk" })], models, SET_BETTER);
     expect(wins).toMatchObject({ model: { advice: "alt", name: "flash", altFixed: 1 }, pairwise: { wins: 2, losses: 0 }, gate: "pass" });
     // судья запасную главу не оценил — исправленной её не считаем
     expect(summarizeLang("uk", [chapter({ lang: "uk", pairwise: lostToJudge, alt: path() })], models).model).toMatchObject({ advice: "none", altFixed: 0 });
@@ -316,7 +324,7 @@ describe("итог по языку и отчёт", () => {
     expect(back).toEqual(r);
     // Л4a: поля только добавлены в конец (overall, mixed; interval, editor; editor, lostAt) — прежние на месте и в прежнем порядке
     expect(Object.keys(r)).toEqual(["schema", "generatedAt", "commit", "mock", "flag", "models", "costNote", "langs", "chapters", "skipped", "overall", "mixed"]);
-    expect(Object.keys(r.langs[0]!)).toEqual(["lang", "chapters", "pairwise", "native", "viaRu", "factsRed", "model", "costUsd", "gate", "interval", "editor"]);
+    expect(Object.keys(r.langs[0]!)).toEqual(["lang", "chapters", "pairwise", "native", "viaRu", "factsRed", "model", "costUsd", "gate", "interval", "editor", "gateReason", "gateNote"]);
     expect(Object.keys(r.chapters[0]!)).toEqual(["persona", "lang", "block", "title", "stories", "factsTotal", "native", "viaRu", "pairwise", "pairwiseNote", "alt", "altPairwise", "editor", "lostAt"]);
     // отчёт до Л4a (без новых полей) читается, как раньше
     const old = JSON.parse(JSON.stringify(r)) as Record<string, unknown>;
@@ -331,7 +339,8 @@ describe("итог по языку и отчёт", () => {
     const { ai } = fakeAi({ judge: (a) => (a.startsWith("BACK: ") ? "B" : "A") });
     const r = await runLangPaths({ main: ai, judge: ai, models }, { personas: ["bolat-kk", "sunja-ko"], now: () => new Date("2026-12-16T12:00:00Z"), commit: "abc" });
     const gate = langGateReport(r);
-    expect(gate).toEqual({ version: 1, at: "2026-12-16T12:00:00.000Z", sha: "abc", langs: { kk: { wins: 2, ties: 0, losses: 0, factsRed: 0, chapters: 2 }, ko: { wins: 2, ties: 0, losses: 0, factsRed: 0, chapters: 2 } } });
+    // Л5b (#1372): + доля побед по всему набору — по ней ворота карточки
+    expect(gate).toEqual({ version: 1, at: "2026-12-16T12:00:00.000Z", sha: "abc", langs: { kk: { wins: 2, ties: 0, losses: 0, factsRed: 0, chapters: 2 }, ko: { wins: 2, ties: 0, losses: 0, factsRed: 0, chapters: 2 } }, overall: { n: 4, share: 1, lo: 1, hi: 1 } });
     expect(parseLangReport(JSON.parse(JSON.stringify(gate)))).toEqual(gate);
     // потерян факт у главы на языке рассказа — factsRed > 0
     const red = { ...r, langs: r.langs.map((l) => ({ ...l, factsRed: l.lang === "ko" })), chapters: r.chapters.map((c) => (c.lang === "ko" && c.block === "roots" ? { ...c, native: { ...c.native, factsLost: ["1939", "의성"] } } : c)) };
@@ -404,22 +413,9 @@ describe("Л4a (#1335): смешанная речь ru + kk — куда ухо�
 
 describe("Л4a: примеры в промптах не подсказывают эталон набора", () => {
   // Эталон «0 потерь» — факты персонажей. Если пример в prompts/edit*.md или assemble*.md дословно повторяет факт
-  // персонажа, eval меряет подсказку, а не правило. Ниже — совпадения, которые уже были в промптах до Л4a (примеры
-  // Л2b-2 писались по первым персонажам; заменить — отдельной задачей): список можно только сокращать.
-  const KNOWN = [
-    "assemble.en.md: Harold Whitaker (margaret-en)",
-    "assemble.en.md: forty-one (elena-en)",
-    "assemble.kk.md: Тоғыз жас (bolat-kk)",
-    "assemble.kk.md: Қырық бірінші (aigerim-kk)",
-    "assemble.kk.md: қырық бірінші жылы (qalampyr-kk)",
-    "assemble.ko.md: 열두 살 (sunja-ko)",
-    "assemble.uk.md: Полтавщин (hanna-uk)",
-    "assemble.uk.md: Четверо (hanna-uk)",
-    "assemble.uk.md: сорок першому (hanna-uk)",
-    "assemble.uk.md: тридцять третьому (petro-uk)",
-    "assemble.uk.md: четверо (hanna-uk)",
-    "assemble.uk.md: четверо (petro-uk)",
-  ];
+  // персонажа, eval меряет подсказку, а не правило.
+  // Л5b (#1374): примеры Л2b-2, совпадавшие с эталоном (12), заменены нейтральными — список пуст, новые не пропускаем
+  const KNOWN: string[] = [];
 
   it("новых совпадений «пример промпта = факт эталона» нет (факт из двух слов или от семи букв)", () => {
     const prompts = readdirSync("prompts").filter((f) => /^(edit|assemble)/.test(f)).map((f) => [f, readFileSync(`prompts/${f}`, "utf8").toLowerCase()] as const);

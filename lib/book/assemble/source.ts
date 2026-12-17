@@ -16,6 +16,7 @@ import type { FamilyEntity, LifeBlock, StoryFact } from "@/lib/types";
 import { isLadderBlock, isShortList, joinShortList } from "./ladder";
 import { foreignScriptWords, kinLost, kinSwaps, numeralDiff, rulesOf, type ChapterLang } from "./lang-rules";
 import { fold, hasAlias, splitParagraphs, splitSentences, tokens } from "./metrics";
+import { speakerText } from "./speech";
 
 /** Версия правил сборки: меняется, когда код собирает главу иначе при тех же историях (входит в хэш источников). */
 export const ASSEMBLE_VERSION = 5;
@@ -637,7 +638,8 @@ export function speakerSource<T extends Pick<ChapterSource, "stories">>(src: T, 
   const stories = src.stories.map((s) => {
     if (!editDamage(s, lang).length) return s;
     changed = true;
-    return { ...s, text: s.answers.map((a) => a.trim()).filter(Boolean).join("\n\n"), title: "", quote: "" };
+    // Л5b (#1373): слова рассказчика — расшифровка живой речи: лёгкая чистка паразитов и повторов (speech.ts), без ИИ
+    return { ...s, text: speakerText(s.answers, lang), title: "", quote: "" };
   });
   return changed ? { ...src, stories } : src;
 }

@@ -6,7 +6,7 @@
 // Получает модель и capabilities, в базу не ходит. data-testid, адреса и подписи — те же (спеки раздела и опись e2e/ui-inventory).
 import Link from "next/link";
 import { chapterVoiceCaption } from "@/lib/book/narrator";
-import { STATUS_LABEL } from "@/lib/book/view/build";
+import { sectionEyebrow } from "@/lib/book/view/build";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView, SectionView } from "@/lib/book/view/types";
 import { ChapterProgress } from "../ChapterProgress";
@@ -74,7 +74,7 @@ export function SectionPageV3({
 
         <header className="flex flex-col gap-3">
           <p className={BOOK_V3.eyebrowSeal}>
-            {any ? any.eyebrow : [s.number ? `Глава ${s.number}` : "Раздел книги", s.status === "chapter" ? null : STATUS_LABEL[s.status]].filter(Boolean).join(" · ")}
+            {any ? any.eyebrow : sectionEyebrow(s, view.locale)}
           </p>
           <h1 className={BOOK_V3.h1} lang={s.titleLang}>
             {s.ru}

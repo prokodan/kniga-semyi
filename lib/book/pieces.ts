@@ -45,6 +45,11 @@ export interface PieceStory {
   block: LifeBlock | null;
   title?: string | null;
   text_ru?: string | null;
+  /**
+   * Л5b (#1375, флаг book_any_lang): оригинал истории на языке рассказа (nativeOriginal, lib/book/texts.ts). Глава на
+   * этом языке считает предложения по нему — текст куска берём из него. Нет — как было (только русская глава).
+   */
+  original?: { lang: string; text: string | null } | null;
 }
 
 export interface ForeignPiece {
@@ -114,7 +119,7 @@ export function orphanPieces(rows: readonly Row[], storytellerId: string | null 
       if (!story || story.block !== home) continue;
       const list = out.get(p.block) ?? [];
       if (list.some((x) => x.storyId === story.id)) continue;
-      list.push({ storyId: story.id, title: story.title?.trim() || null, from: home, fromRu: blockRu(home), to: p.block, text: row?.lang === "ru" ? pieceText(story.text_ru, p.sentences) : null });
+      list.push({ storyId: story.id, title: story.title?.trim() || null, from: home, fromRu: blockRu(home), to: p.block, text: row?.lang === "ru" ? pieceText(story.text_ru, p.sentences) : row && story.original?.lang === row.lang ? pieceText(story.original.text, p.sentences) : null });
       out.set(p.block, list);
     }
   }

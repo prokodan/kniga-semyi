@@ -6,7 +6,7 @@ import { getLocale, getT } from "@/lib/i18n/server";
 import { BLOCKS } from "@/content/questions/blocks";
 import { flagFor } from "@/lib/source-flag";
 import { langOwnName } from "@/lib/book/display";
-import { STATUS_LABEL } from "@/lib/book/view/build";
+import { sectionEyebrow } from "@/lib/book/view/build";
 import type { SectionView } from "@/lib/book/view/types";
 import type { SectionAnyText } from "@/components/book/SectionPage";
 import { ChapterEdit } from "./ChapterEdit";
@@ -86,14 +86,12 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
 
 /**
  * Л2c: подписи вокруг главы на языке интерфейса (а не по паре книги): «Глава N», «перевод главы ещё проверяем», флажок
- * правки. Статус сборки («рассказами», «собирается») — пока только по-русски (#1304), на других языках его не пишем.
+ * правки. Л5b (#1363): статус сборки («рассказами», «собирается») — тоже на языке интерфейса (sectionEyebrow).
  */
 async function anyText(s: SectionView): Promise<SectionAnyText> {
   const { locale, t } = await getT();
-  const head = s.number ? t("bookAny.chapterN", { n: s.number }) : t("bookAny.section");
-  const status = s.status !== "chapter" && locale === "ru" ? STATUS_LABEL[s.status] : null;
   return {
-    eyebrow: [head, status].filter(Boolean).join(" · "),
+    eyebrow: sectionEyebrow(s, locale),
     byStories: Object.fromEntries((s.chapter?.byStories ?? []).map((l) => [l, t("bookAny.byStories", { lang: langOwnName(l) })])),
     check: t("bookAny.check"),
   };

@@ -1,3 +1,4 @@
+import type { Locale } from "@/lib/i18n/locales";
 // U1 (#770, флаг book_nav): единая модель показа книги — одна для трёх аудиторий: семья (/f), центр АКНЦ (/center),
 // киоск (архив). Модель строит loadBookView (./load.ts) — один раз на сервере; компоненты components/book/* получают
 // view + capabilities и сами в базу не ходят. Что видно аудитории, решают capabilities (./capabilities.ts), а куда ведут
@@ -146,6 +147,8 @@ export interface BookProgress {
 }
 
 export interface BookView {
+  /** Л5b (#1363): язык подписей (не ru); нет — русские подписи, как было */
+  locale?: Locale;
   familyId: string;
   familyName: string;
   /** Языки книги для показа глав (RU первым) */

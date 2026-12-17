@@ -246,6 +246,8 @@ export function buildBookView(o: BuildBookViewInput): BookView {
     },
     // Л4b (#1304): подпись статуса на языке интерфейса — потребители зовут sectionStatusLabel(s) без языка
     sections: o.locale && o.locale !== "ru" ? sections.map((s) => ({ ...s, statusText: sectionStatusLabelIn(s, o.locale!) })) : sections,
+    // Л5b (#1363): язык подписей — компонентам (надзаголовок раздела, статус на полке); ru — поля нет, как было
+    ...(o.locale && o.locale !== "ru" ? { locale: o.locale } : {}),
     decisions: o.caps.canDecide ? o.decisions : null,
     recipes: [...(o.recipes ?? [])],
     voices: o.caps.showVoices ? own.filter((s) => s.status === "ready").length : 0,
@@ -282,6 +284,15 @@ export const STATUS_LABEL: Readonly<Record<SectionStatus, string>> = {
 
 /** Л4b (#1304): подпись статуса сборки на языке интерфейса (ключи book.section.*). */
 export const statusLabelOf = (status: SectionStatus, locale: Locale = "ru"): string => translate(locale, `book.section.${status}`);
+
+/**
+ * Л5b (#1363): надзаголовок раздела — «Глава 2 · рассказами» на языке интерфейса (ключи bookAny.chapterN / bookAny.section
+ * и book.section.*). По-русски — та же строка, что была в компонентах.
+ */
+export function sectionEyebrow(s: Pick<SectionView, "number" | "status">, locale: Locale = "ru"): string {
+  const head = s.number ? translate(locale, "bookAny.chapterN", { n: s.number }) : translate(locale, "bookAny.section");
+  return [head, s.status === "chapter" ? null : statusLabelOf(s.status, locale)].filter(Boolean).join(" · ");
+}
 
 /** Подпись статуса в оглавлении: статус записи главы (1B, флаг record_loop), иначе «пропущено рассказчиком» (1A) или статус сборки. */
 export function sectionStatusLabel(s: Pick<SectionView, "status" | "skipped" | "record" | "statusText">): string {

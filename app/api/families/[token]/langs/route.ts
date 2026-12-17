@@ -17,6 +17,8 @@ import { BOOK_LANG_CHOICES, effectiveBookLangs } from "@/lib/pipeline/langs";
 import type { BookLang } from "@/lib/types";
 import { kickTranslations, saveLangConsent, writeBookLangs } from "./change";
 import { apiT } from "@/app/api/_lib/t";
+import { startChoiceMessage } from "@/lib/book/start-errors";
+import type { T } from "@/lib/i18n/translate";
 
 export const dynamic = "force-dynamic";
 
@@ -26,17 +28,18 @@ const Body = z.object({
 });
 
 /** Без book_any_lang — прежние три варианта; с ним — любые 1–2 языка реестра (ошибка говорит, что исправить). */
-function langsOf(id: string, kkOn: boolean, anyOn: boolean): BookLang[] {
+function langsOf(id: string, kkOn: boolean, anyOn: boolean, t: T): BookLang[] {
   if (anyOn) {
     try {
       return parseAnyBook(id, kkOn);
     } catch (e) {
-      if (e instanceof StartChoiceError) throw new AccessError("bad_request", e.message);
+      // Л5b (#1363): ошибка выбора — на языке интерфейса
+      if (e instanceof StartChoiceError) throw new AccessError("bad_request", startChoiceMessage(e.message, t));
       throw e;
     }
   }
   const choice = BOOK_LANG_CHOICES.find((c) => c.id === id);
-  if (!choice) throw new AccessError("bad_request", "Выберите языки книги из списка");
+  if (!choice) throw new AccessError("bad_request", t("api.start.pickFromList"));
   return [...choice.langs];
 }
 
@@ -52,7 +55,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ token: string
       return ok({ error: "forbidden", message: (await apiT())("api.langs.off") }, 403);
     }
     const body = Body.parse(await readJson(req));
-    const langs = langsOf(body.langs, kkOn, anyOn);
+    const langs = langsOf(body.langs, kkOn, anyOn, await apiT());
     const flags = { kk: kkOn, any: anyOn };
 
     if (flagFor("lang_change", fctx)) {
