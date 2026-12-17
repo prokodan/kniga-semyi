@@ -435,8 +435,37 @@ export const TOPIC_LEXICON: Record<HeardTopic, RegExp> = {
   ),
   army: ARMY,
 };
-/** Предложение про другую войну (Афган, Чечня, «холодная война») — не Великая Отечественная. */
-const OTHER_WAR = /(афган|чечн|чечен|холодн\p{L}*\s+войн|войн\p{L}*\s+в\s+(корее|вьетнаме))/iu;
+/**
+ * Л3b (#1327, флаг interview_lang_full): те же темы в рассказе по-английски и по-украински — «тема уже звучала» понимает
+ * «the war», «війна», «the nineties», «дев’яності». Отдельным словарём: русский выше не меняется (его поведение — в тестах #486).
+ * Апостроф украинского — любой из ' ’ ʼ.
+ */
+const AP = "['’ʼ]";
+export const TOPIC_LEXICON_EN_UK: Record<HeardTopic, RegExp> = {
+  war: re(
+    `${L}(wars?${R}|wartime|world\\s+war|(at|to|from)\\s+the\\s+front(?=\\s*([.,;!?—–-]|$|in\\s|with\\s))|front\\s*line\\p{L}*|evacuat\\p{L}*|blockade|siege\\s+of\\s+leningrad|labou?r\\s+army|` +
+      `missing\\s+in\\s+action|victory\\s+day|(before|after)\\s+the\\s+victory|` +
+      `війн(а|и|у|і|ою|ах)${R}|воюва\\p{L}*|воював\\p{L}*|евакуац\\p{L}*|евакуюва\\p{L}*|похоронк\\p{L}*|пропа\\p{L}*\\s+безвісти|` +
+      `(день|до|після)\\s+перемоги|трудов(а|ій|у)\\s+армі\\p{L}*)`,
+  ),
+  deportation_1937: re(
+    `${L}(deport\\p{L}*|resettle\\p{L}*|exiled|in\\s+exile|cattle\\s+(cars?|wagons?|trucks?)|freight\\s+(cars?|wagons?|trains?)|from\\s+the\\s+far\\s+east|special\\s+settle\\p{L}*|` +
+      `депортац\\p{L}*|переселенн\\p{L}*|виселенн\\p{L}*|виселил\\p{L}*|вислали|у\\s+вагонах|товарняк\\p{L}*|з\\s+далекого\\s+сходу|спецпоселенн\\p{L}*|тридцять\\s+сьом\\p{L}*)`,
+  ),
+  asharshylyk: re(`${L}(famine|hunger\\s+years?|holodomor|dekulak\\p{L}*|голодомор\\p{L}*|розкуркул\\p{L}*|голодн\\p{L}*\\s+рок\\p{L}*)`),
+  zheltoksan: re(`${L}(zheltoqsan|zheltoksan|jeltoqsan|december\\s+(events|1986)|грудн\\p{L}*\\s+под\\p{L}*)`),
+  nineties: re(
+    `${L}(the\\s+nineties|the\\s+90s|'90s|perestroika|collapse\\s+of\\s+the\\s+(soviet\\s+)?union|(soviet\\s+)?union\\s+(fell|collapsed)|ration\\s+(cards|coupons)|shuttle\\s+trad\\p{L}*|` +
+      `(wages|salar\\p{L}*)\\s+(were\\s+)?(not|never)\\s+paid|дев${AP}?ян\\p{L}*\\s*рок\\p{L}*|дев${AP}?яност[іи]\\p{L}*|перебудов\\p{L}*|розпад\\p{L}*\\s+союзу|по\\s+талонах|човник\\p{L}*|` +
+      `зарплат\\p{L}*\\s+не\\s+плат\\p{L}*)`,
+  ),
+  army: re(
+    `${L}(the\\s+army|in\\s+the\\s+military|military\\s+service|served\\s+in\\s+the|(was|got)\\s+drafted|conscript\\p{L}*|demobili[sz]\\p{L}*|` +
+      `армі(я|ї|ю|єю)${R}|служив${R}|служила${R}|служили${R}|на\\s+службі|призвали|демобіліз\\p{L}*)`,
+  ),
+};
+/** Предложение про другую войну (Афган, Чечня, «холодная война») — не Великая Отечественная. Л3b: и по-английски / по-украински. */
+const OTHER_WAR = /(афган|чечн|чечен|холодн\p{L}*\s+войн|войн\p{L}*\s+в\s+(корее|вьетнаме)|afghan|chechn|cold\s+war|korean\s+war|vietnam|холодн\p{L}*\s+війн|в\s+(кореї|в['’ʼ]єтнамі))/iu;
 const CUE_MAX = 140;
 
 /** Цитата для «Вы рассказывали: «…»» — предложение целиком, длинное — окно вокруг найденного, без висящих знаков. */
@@ -462,7 +491,10 @@ export function topicCues(text: string, block?: LifeBlock | null): { topic: Hear
   for (const topic of Object.keys(TOPIC_LEXICON) as HeardTopic[]) {
     for (const sentence of sentences) {
       if (topic === "war" && OTHER_WAR.test(sentence)) continue;
-      const m = TOPIC_LEXICON[topic].exec(sentence) ?? (topic === "asharshylyk" && block === "roots" ? ASHARSHYLYK.exec(sentence) : null);
+      const m =
+        TOPIC_LEXICON[topic].exec(sentence) ??
+        TOPIC_LEXICON_EN_UK[topic].exec(sentence) ?? // Л3b (#1327): рассказ по-английски / по-украински
+        (topic === "asharshylyk" && block === "roots" ? ASHARSHYLYK.exec(sentence) : null);
       if (m) {
         out.push({ topic, cue: cueOf(sentence, m.index) });
         break;
@@ -759,13 +791,25 @@ export function nameStep(item: SpineItem | null, spine: SpineState, confirmed: r
   return { kind: "ask", item: item.id, slot, text: PERSON[item.id]!.ask(word, spine.gender) };
 }
 
-/** Уточнение спрашивает имя («А как её звали?») — в интервью по костяку имя спрашивает правило имён, а не модель. */
+/**
+ * Уточнение спрашивает имя («А как её звали?») — в интервью по костяку имя спрашивает правило имён, а не модель.
+ * Л3b (#1317, флаг interview_lang_full): и уточнение на kk / ko / en / uk («What was her name?», «Як її звали?»,
+ * «Оның аты кім еді?», «성함이 어떻게 되셨어요?»).
+ */
+const ASKS_NAME = [
+  /(?:как|какое)\s[^?]{0,40}(?:звали|зовут|имя)|назовите\s+имя/iu, // ru
+  /what\s+(?:was|is|were)\s+(?:his|her|their|your\s+\p{L}+(?:['’]s)?)\s+names?|what\s+(?:was|were)\s+(?:he|she|they)\s+called|what\s+did\s+(?:you|they)\s+call\s+(?:him|her)|(?:tell\s+me|do\s+you\s+remember)\s+(?:his|her|their)\s+names?/iu, // en
+  /як\s[^?]{0,40}(?:звали|звуть|ім['’ʼ]я)|назвіть\s+ім['’ʼ]я/iu, // uk
+  /(?:аты|есімі|атын)\s[^?]{0,20}(?:кім|қалай)|(?:аты|есімі)\s+(?:кім|қалай)|атын\s+(?:айтыңыз|атаңыз|айтып)|кім\s+деп\s+ата/iu, // kk
+  /(?:이름|성함)\S*\s*(?:이|은|는)?\s*(?:뭐|무엇|어떻게)|뭐라고\s*(?:부르|불렀)/u, // ko
+];
 export function asksName(followup: string): boolean {
-  return /(?:как|какое)\s[^?]{0,40}(?:звали|зовут|имя)|назовите\s+имя/iu.test(followup);
+  return ASKS_NAME.some((r) => r.test(followup));
 }
 
-/** Уточнение-шаблон про место («А где это было — какое это было место?»). */
-export const asksPlace = (followup: string) => /где\s+это\s+было|какое\s+это\s+было\s+место/i.test(followup);
+/** Уточнение-шаблон про место («А где это было — какое это было место?»). Л3b: и на kk / ko / en / uk. */
+const ASKS_PLACE = /где\s+это\s+было|какое\s+это\s+было\s+место|where\s+(?:was|did)\s+(?:that|this|it)\b|what\s+place\s+was\s+(?:that|it)|де\s+це\s+було|яке\s+це\s+було\s+місце|(?:бұл|ол)\s+қай\s+жер(?:де)?|어디(?:였|에서\s*있었)/iu;
+export const asksPlace = (followup: string) => ASKS_PLACE.test(followup);
 
 /** Место для этого рассказа уже известно: слот-место в той же главе заполнен или названо в самом ответе. */
 export function placeKnown(packs: readonly string[], block: LifeBlock, spine: SpineState, answer: string): boolean {

@@ -41,14 +41,14 @@ export function packAsrWords(packs: readonly string[] | null | undefined): strin
 }
 
 export interface SpokenPart {
-  languageHint: "kk" | "mixed";
+  languageHint: "kk" | "en" | "uk" | "mixed";
   spokenLangs: SpokenLang[];
   hints: string[];
   reconcile: string[];
 }
 
 export interface MixedInput {
-  languageHint: "kk" | "mixed";
+  languageHint: "kk" | "en" | "uk" | "mixed";
   /** Только если в языке рассказа есть kk (флаг spoken_kk) → prompts/transcribe.kk.md; иначе → transcribe.mixed.md */
   spokenLangs?: SpokenLang[];
   hints: string[];

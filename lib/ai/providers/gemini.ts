@@ -66,7 +66,14 @@ export function transcribeModelBody(input: { mimeType: string; audioBase64: stri
   const vocab = (input.hints ?? []).slice(0, 60).join(", ");
   // #300 (флаг spoken_kk): рассказ с казахским — казахские слова казахскими буквами; без spokenLangs — как раньше
   // Л2d (флаги spoken_en / spoken_uk): рассказ по-английски / по-украински — своя инструкция, слова других языков без перевода
-  const own = input.spokenLangs?.includes("kk") ? null : input.spokenLangs?.includes("uk") ? "uk" : input.spokenLangs?.includes("en") ? "en" : null;
+  // Л3b (#1328): languageHint en / uk — тот же язык, что spokenLangs (подсказка честнее; прежний вход mixed + spokenLangs — как был)
+  const own = input.spokenLangs?.includes("kk")
+    ? null
+    : input.languageHint === "uk" || input.spokenLangs?.includes("uk")
+      ? "uk"
+      : input.languageHint === "en" || input.spokenLangs?.includes("en")
+        ? "en"
+        : null;
   const lang = own === "uk"
     ? "Расшифруй запись дословно, на языке речи: украинская речь — по-украински (і, ї, є, ґ, апостроф), русские слова и фразы — по-русски, как сказаны, без перевода и без исправления суржика. "
     : own === "en"

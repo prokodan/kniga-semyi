@@ -8,6 +8,10 @@ name: voice-promote
 # apply — файлы → дубли → библиотека → голос (последним), затем проверка «в проде играет тот же файл». Повтор безопасен;
 # ничего не удаляет. Неполную библиотеку staging apply не переносит (сначала voice-library), если не включить partial.
 # В лог — числа и имена фраз, без ключей и текстов.
+# Л3b (#1341): переносим ПО ВЫБОРУ — langs (языки фраз) и / или ids (ключи или имена фраз). По умолчанию НИЧЕГО (пустой выбор —
+# ошибка, а не «всё»); всю библиотеку — только явным значением all в langs. По выбору голос прода не меняется (должен совпадать
+# со staging); сменить голос — только переносом всего (all). Кнопки админки: «Принять озвучку» на карточке «Решений» — одна
+# фраза (ids), «Перенести озвучку языка в прод» на слое «Голос · <язык>» — язык (langs).
 on:
   workflow_dispatch:
     inputs:
@@ -16,6 +20,14 @@ on:
         type: choice
         options: [prod]
         default: prod
+      langs:
+        description: "Языки фраз через запятую: ru, kk, ko, en, uk (или all — вся библиотека). Пусто — только по ids"
+        type: string
+        default: ""
+      ids:
+        description: "id фраз через запятую: ключ библиотеки (32 hex) или имя (A1, kk:filler:1). Пусто — только по langs"
+        type: string
+        default: ""
       apply:
         description: "Записать в прод (иначе только показать план)"
         type: boolean
@@ -39,7 +51,7 @@ permissions:
 
 jobs:
   promote:
-    name: voice-promote (${{ inputs.apply && 'apply' || 'dry run' }})
+    name: voice-promote (${{ inputs.apply && 'apply' || 'dry run' }} · ${{ inputs.langs || '-' }} · ids ${{ inputs.ids != '' && 'да' || '-' }})
     runs-on: ubuntu-latest # z6/t1: прод-секреты — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
     timeout-minutes: 20
     env:
@@ -49,6 +61,8 @@ jobs:
       PROD_SB_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       PROMOTE_APPLY: ${{ inputs.apply && '1' || '0' }}
       PROMOTE_PARTIAL: ${{ inputs.partial && '1' || '0' }}
+      PROMOTE_LANGS: ${{ inputs.langs }}
+      PROMOTE_IDS: ${{ inputs.ids }}
     steps:
       - name: Секреты двух баз
         run: |

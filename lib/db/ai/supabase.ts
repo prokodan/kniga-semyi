@@ -3,7 +3,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { CACHE_FILE_BUCKET, cacheFilePath, joinFile, readFileRef, splitFile } from "@/lib/ai/cache-files";
 import { DEFAULT_PROVIDERS, DEFAULT_ROUTES, type ProviderSettings, type Route } from "@/lib/ai/config";
-import { COOLDOWN_STATUSES, FOREIGN_USAGE_ENVS, type AiStore, type CacheMeta, type UsageRow, type UsageStatus } from "@/lib/ai/store";
+import { COOLDOWN_STATUSES, FOREIGN_USAGE_ENVS, langRouteKey, type AiStore, type CacheMeta, type UsageRow, type UsageStatus } from "@/lib/ai/store";
 import type { AiProviderName, AiStep } from "@/lib/ai/types";
 import { downloadCacheFile, readCacheRow, uploadCacheFile, upsertCacheRow } from "../ai-cache";
 
@@ -20,6 +20,19 @@ export class SupabaseStore implements AiStore {
     return {
       step,
       providers: Array.isArray(data.providers) ? data.providers : DEFAULT_ROUTES[step].providers,
+      pinned_provider: data.pinned_provider ?? null,
+      timeout_ms: data.timeout_ms ?? DEFAULT_ROUTES[step].timeout_ms,
+      enabled: data.enabled ?? true,
+    };
+  }
+
+  /** Л3b (#1332): строка `<шаг>:<язык>`; нет строки — null (общий маршрут). */
+  async getLangRoute(step: AiStep, lang: string): Promise<Route | null> {
+    const { data, error } = await this.db.from("ai_routes").select("*").eq("step", langRouteKey(step, lang)).maybeSingle();
+    if (error || !data || !Array.isArray(data.providers)) return null;
+    return {
+      step,
+      providers: data.providers,
       pinned_provider: data.pinned_provider ?? null,
       timeout_ms: data.timeout_ms ?? DEFAULT_ROUTES[step].timeout_ms,
       enabled: data.enabled ?? true,

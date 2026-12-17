@@ -1,15 +1,17 @@
 // /admin/languages/decisions — Л2e (#1306, флаг review_v2): «Решения», одна карточка на экран. Было → стало, ▶ старый и новый
 // голос, кто (инициалы + надёжность), подтверждения, eval языка. «Принять» · «Отклонить» · «Спросить второго» · «Позже»;
-// сверху — «Принять все безопасные (N)»; внизу — «Принять озвучку» (голос в прод) и сессии носителей к принятию.
+// сверху — «Принять все безопасные (N)»; на карточке фразы библиотеки — «Принять озвучку» (Л3b, #1341: в прод — ТОЛЬКО эта
+// фраза; язык целиком — на слое «Голос · <язык>»); внизу — сессии носителей к принятию.
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Badge, Notice, Section, btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
+import { Badge, Notice, Section, btnCls, btnGhostCls } from "@/components/admin/ui";
 import { flag } from "@/lib/flags";
 import { isAdminConfigured, isLab } from "../../ai/_lib/session";
 import { acceptSafeAction, acceptSessionAction, decideAction, promoteVoiceAction } from "../actions";
 import { libraryAudio } from "../_lib/audio";
 import { overview } from "../_lib/data";
-import { settlePrompts } from "../_lib/decisions";
+import { libraryPhraseOf, settlePrompts } from "../_lib/decisions";
 import { LANG_RU, LAYER_RU, isLang, isLayer } from "../_lib/model";
 import { rewardsOf } from "../_lib/rewards";
 import { Shell, one, type SearchParams } from "../_ui/Shell";
@@ -63,7 +65,10 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Se
   const queue = [...all.filter((d) => !skip.has(d.id.slice(0, 8))), ...all.filter((d) => skip.has(d.id.slice(0, 8)))];
   const card = queue[0];
   const safe = o.decisions.filter((d) => d.safe && !d.prompt).length;
-  const [oldAudio, newAudio] = card && (card.layer === "phrases" || card.layer === "voice") ? await Promise.all([libraryAudio(card.before), libraryAudio(card.after)]) : [null, null];
+  const voiced = card && (card.layer === "phrases" || card.layer === "voice");
+  const [oldAudio, newAudio] = voiced ? await Promise.all([libraryAudio(card.before), libraryAudio(card.after)]) : [null, null];
+  // Л3b: фраза карточки в студийной библиотеке (правка текста — новый текст, отметка голоса — тот же) → «Принять озвучку»
+  const phrase = voiced ? await libraryPhraseOf(card.after || card.before).catch(() => null) : null;
   const done = o.tasks.filter((t) => t.status === "done");
   const rewards = await rewardsOf([...new Set(done.map((t) => t.linkId))]).catch(() => new Map());
   const sessions = [...new Map(done.filter((t) => rewards.get(t.linkId)?.status !== "sent").map((t) => [t.linkId, t])).values()];
@@ -142,20 +147,26 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Se
             <Verdict id={card.id} back={back} v="second" label="Спросить второго" />
             <Verdict id={card.id} back={back} v="later" label="Позже" />
           </div>
+          {phrase ? (
+            <form action={promoteVoiceAction} className="flex flex-col gap-1 border-t border-line pt-3">
+              <input type="hidden" name="key" value={phrase.key} />
+              <input type="hidden" name="back" value={back} />
+              <button type="submit" className={btnGhostCls} data-testid="promote-voice">
+                Принять озвучку (только эта фраза)
+              </button>
+              <span className="text-xs text-muted">
+                В прод уедет озвучка одной фразы «{phrase.ref}», выбранная на staging, байт в байт (workflow voice-promote). Язык целиком —{" "}
+                <Link className="underline" href={`/admin/languages/${phrase.lang}/voice`}>
+                  слой «Голос»
+                </Link>
+                .
+              </span>
+            </form>
+          ) : null}
         </article>
       ) : (
         <Notice tone="ok">Карточек нет — всё решено.</Notice>
       )}
-
-      <Section title="Голос в прод" hint="Только этой кнопкой: workflow voice-promote переносит выбранную на staging озвучку в прод байт в байт (apply).">
-        <form action={promoteVoiceAction} className="flex flex-col gap-2 sm:flex-row">
-          <input type="hidden" name="back" value={back} />
-          <input name="confirm" placeholder="Напишите «в прод»" className={inputCls} data-testid="promote-confirm" />
-          <button type="submit" className={btnGhostCls} data-testid="promote-voice">
-            Принять озвучку
-          </button>
-        </form>
-      </Section>
 
       <Section title={`Сессии носителей (${sessions.length})`} hint="Готовые задания. «Принять сессию» → награда носителю: −50 %, за 3 сессии — 100 % на цифровую «Стандарт», не чаще раза в месяц.">
         {sessions.length ? (

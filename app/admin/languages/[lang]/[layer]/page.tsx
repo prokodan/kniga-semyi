@@ -9,7 +9,8 @@ import { COMPARE_LANGS, FICTION_PERSONAS } from "@/app/review/_lib/n2/fixtures";
 import { n2Rows } from "@/app/review/_lib/n2/store";
 import { flag } from "@/lib/flags";
 import { isAdminConfigured, isLab } from "../../../ai/_lib/session";
-import { stageAction, acceptSessionAction } from "../../actions";
+import { stageAction, acceptSessionAction, promoteLangVoiceAction } from "../../actions";
+import { libraryCount, promoteLog } from "../../_lib/decisions";
 import { overview, type GateCard } from "../../_lib/data";
 import { GATED, LANG_RU, LAYER_RU, STAGES, STAGE_RU, isLang, isLayer, layerApplies, prevStage, type Gate, type Layer } from "../../_lib/model";
 import { rewardsOf, type RewardRow } from "../../_lib/rewards";
@@ -124,6 +125,9 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
         )
       : null;
   const answered = tasks.reduce((s, t) => s + t.answered, 0);
+  // Л3b (#1341): голос языка в прод — только этим переносом (по языку), не всей библиотекой
+  const voiceCount = layer === "voice" ? await libraryCount(lang).catch(() => 0) : 0;
+  const voiceLog = layer === "voice" ? await promoteLog(lang).catch(() => []) : [];
 
   return (
     <Shell title={`${LAYER_RU[layer]} · ${LANG_RU[lang]}`} sub={`Сейчас: ${cell.label}`} msg={one(sp.msg)} tone={one(sp.tone)}>
@@ -141,6 +145,11 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
             <GateLine title="носители" g={gate.reviewers} />
             <GateLine title="пилот" g={gate.pilot} />
           </ul>
+          <p className="mt-2 text-xs text-muted" data-testid="gate-report-date">
+            {o.report
+              ? `Отчёт eval «Языки двумя путями»: ${date(o.report.at)}${o.report.sha ? ` · коммит ${o.report.sha.slice(0, 7)}` : ""} (eval/baseline/langs-two-ways.json).`
+              : "Отчёта eval «Языки двумя путями» в репозитории нет (eval/baseline/langs-two-ways.json)."}
+          </p>
           <p className="mt-2 text-xs text-muted">
             Ступень читает сборка главы (Л2b-1): на «пилоте» — семьи с book_native_lang в labs, на «для всех» — все с book_any_lang. Потолок в коде:{" "}
             <b>{STAGE_RU[gate.ceiling]}</b>
@@ -153,6 +162,38 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
             {gate.stage === "pilot" && gate.next === "on" ? <StageForm g={gate} back={backTo} to="on" label="Включить для всех" testId="stage-on" /> : null}
             {prevStage(gate.stage) ? <StageForm g={gate} back={backTo} to={prevStage(gate.stage)!} label="Откатить" testId="stage-back" ghost /> : null}
           </div>
+        </Section>
+      ) : null}
+
+      {layer === "voice" ? (
+        <Section
+          title={`Голос · ${LANG_RU[lang]} → прод`}
+          hint="Перенос озвучки, выбранной на staging, в прод байт в байт (workflow voice-promote, apply) — только фразы этого языка. Решает суперадмин; каждый перенос — в журнал."
+        >
+          {voiceCount ? (
+            <form action={promoteLangVoiceAction} className="flex flex-col gap-2" data-testid="promote-lang">
+              <input type="hidden" name="lang" value={lang} />
+              <input type="hidden" name="back" value={backTo} />
+              <p className="text-sm">
+                Фраз языка в студийной библиотеке: <b>{voiceCount}</b>. Если хоть одна не готова на staging — перенос не начнётся (отчёт — комментарием в #1341).
+              </p>
+              <input name="confirm" inputMode="numeric" placeholder={`Напишите ${voiceCount}, чтобы подтвердить`} className={inputCls} data-testid="promote-lang-confirm" />
+              <button type="submit" className={btnGhostCls} data-testid="promote-lang-voice">
+                Перенести озвучку языка в прод
+              </button>
+            </form>
+          ) : (
+            <p className="text-sm text-ink-soft">Фраз этого языка в студийной библиотеке пока нет — его озвучивает живой синтез.</p>
+          )}
+          {voiceLog.length ? (
+            <ul className="mt-3 flex flex-col gap-1 text-xs text-muted" data-testid="promote-log">
+              {voiceLog.map((e) => (
+                <li key={e.at}>
+                  {date(e.at)} · {e.what} · фраз {e.phrases} · {e.by}
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </Section>
       ) : null}
 

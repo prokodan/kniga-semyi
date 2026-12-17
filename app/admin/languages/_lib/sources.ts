@@ -1,22 +1,19 @@
 import "server-only";
 // Л2e (#1306): источники карточки ворот и сигналов, которых пока нет в коде (заглушки с issues):
-//   • отчёт eval «Языки двумя путями» (Л2b-2, #1305 / #1313) — eval/reports/langs-two-ways.json, формат LangReport (model.ts);
+//   • отчёт eval «Языки двумя путями» (Л2b-2) — eval/baseline/langs-two-ways.json В РЕПОЗИТОРИИ (Л3b, #1313: раньше
+//     eval/reports/… — локальный файл прогона, в сборку Vercel не попадал), формат LangReport (model.ts); импорт JSON — файл
+//     уходит в бандл функции. Обновить отчёт — новый прогон eval (lang-paths) и коммит baseline;
 //   • пилот языка (#1312) — агрегаты по семьям; пока null → «пилота ещё не было»;
 //   • сигналы прода (#1311) — сейчас только доля browser в voice_events (по всем языкам: колонки языка нет).
 // Всё обезличено: числа и id, без семей и текстов.
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import baseline from "@/eval/baseline/langs-two-ways.json";
 import type { ReviewTaskLang } from "@/lib/types";
 import { parseLangReport, type LangReport, type LangSignals, type PilotStats } from "./model";
 
-export const LANG_REPORT_PATH = "eval/reports/langs-two-ways.json";
+export const LANG_REPORT_PATH = "eval/baseline/langs-two-ways.json";
 
 export async function loadLangReport(): Promise<LangReport | null> {
-  try {
-    return parseLangReport(JSON.parse(await readFile(path.join(process.cwd(), LANG_REPORT_PATH), "utf8")));
-  } catch {
-    return null;
-  }
+  return parseLangReport(baseline);
 }
 
 /** ЗАГЛУШКА (#1312): агрегаты пилота языка. */

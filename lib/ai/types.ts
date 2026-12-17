@@ -388,12 +388,21 @@ const judgeInput = z
       "judge: нужны chapters (голос), golden (#256), coherence (#425), tale (#541), pairwise, book (ОТК) или polish",
     );
 
+/** Л3b (#1328): подсказки языка расшифровки (вход transcribe). en / uk — рассказ целиком на этом языке. */
+export const TRANSCRIBE_HINTS = ["ru", "ko", "kk", "en", "uk", "mixed"] as const;
+export type TranscribeHint = (typeof TRANSCRIBE_HINTS)[number];
+
 export const inputSchemas = {
   transcribe: z.object({
     audioBase64: z.string().min(1),
     mimeType: z.string(),
     durationSec: z.number().positive().max(600),
-    languageHint: z.enum(["ru", "ko", "kk", "mixed"]).default("ru"),
+    /**
+     * Язык расшифровки. Л3b (#1328): en / uk — рассказ целиком по-английски / по-украински (Л2d, флаги spoken_en / spoken_uk;
+     * раньше такие шли как mixed + spokenLangs). Новый вход — новый ключ ai_cache только у новых семей en / uk; ru / ko / kk /
+     * mixed — как были.
+     */
+    languageHint: z.enum(TRANSCRIBE_HINTS).default("ru"),
     /** Имена, места и слова корё мар, которые могут прозвучать (карточка семьи, прошлые главы, docs/glossary.md) */
     hints: z.array(z.string().max(80)).max(150).optional(),
     /**

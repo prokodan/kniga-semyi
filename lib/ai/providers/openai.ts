@@ -44,8 +44,14 @@ export const openaiProvider: AiProvider = {
       form.append("file", new Blob([Buffer.from(input.audioBase64, "base64")], { type: input.mimeType }), `audio.${ext}`);
       form.append("model", req.model);
       form.append("response_format", "json");
-      // Л2d (флаги spoken_en / spoken_uk): рассказ целиком по-английски / по-украински — язык модели задаём (во входе hint mixed)
-      const own = input.spokenLangs?.length === 1 && (input.spokenLangs[0] === "en" || input.spokenLangs[0] === "uk") ? input.spokenLangs[0] : null;
+      // Л2d (флаги spoken_en / spoken_uk): рассказ целиком по-английски / по-украински — язык модели задаём. Л3b (#1328): из
+      // languageHint en / uk; прежний вход (hint mixed + spokenLangs из одного en / uk) — так же, ключ кэша старых записей не меняем
+      const own =
+        input.languageHint === "en" || input.languageHint === "uk"
+          ? input.languageHint
+          : input.spokenLangs?.length === 1 && (input.spokenLangs[0] === "en" || input.spokenLangs[0] === "uk")
+            ? input.spokenLangs[0]
+            : null;
       if (own) form.append("language", own);
       else if (input.languageHint !== "mixed") form.append("language", input.languageHint);
       // prompt у моделей расшифровки — словарь: имена и места семьи пишутся так (≈ 200 токенов максимум)
