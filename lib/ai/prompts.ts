@@ -99,9 +99,12 @@ export function promptAddenda(step: AiStep, input: unknown): string[] {
   }
   // Флаг asr_v2: во входе edit есть asr_unsure (хотя бы []) → к prompts/edit.v2.md дописывается prompts/edit.asr.md
   // (ошибки распознавания по смыслу). Только у edit v2 (пары followups). Без поля — промпт, версия и ключ ai_cache прежние (тест).
+  // Л4e (#1323, флаг book_any_lang): во входе edit есть lang (не ru) → в конце prompts/edit.native.md — история на языке
+  // рассказа, без перевода на русский. Без поля — промпт, версия и ключ ai_cache прежние (тест).
   if (step === "edit") {
-    const e = (input && typeof input === "object" ? input : {}) as { followups?: unknown; asr_unsure?: unknown };
-    return Array.isArray(e.followups) && Array.isArray(e.asr_unsure) ? ["asr"] : [];
+    const e = (input && typeof input === "object" ? input : {}) as { followups?: unknown; asr_unsure?: unknown; lang?: unknown };
+    const out = Array.isArray(e.followups) && Array.isArray(e.asr_unsure) ? ["asr"] : [];
+    return typeof e.lang === "string" && e.lang !== "ru" ? [...out, "native"] : out;
   }
   if (step !== "translate") return [];
   const o = (input && typeof input === "object" ? input : {}) as { from?: unknown; to?: unknown; chapter?: unknown; retry_note?: unknown };

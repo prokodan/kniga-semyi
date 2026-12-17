@@ -469,6 +469,12 @@ export const inputSchemas = {
       .array(z.object({ heard: z.string().min(1).max(120), suggestion: z.string().max(120), reason: z.string().max(200), sentence: z.string().max(600) }))
       .max(5)
       .optional(),
+    /**
+     * Л4e (#1323, флаг book_any_lang): язык рассказа — редактор пишет историю на нём же (не переводит на русский), к
+     * промпту дописывается prompts/edit.native.md; ответ — те же поля (text_ru — текст истории на этом языке). Не задано
+     * (и ru) — вход, промпт и ключ ai_cache как до Л4e.
+     */
+    lang: z.enum(BOOK_LANGS).optional(),
   }),
   translate: z.object({
     /**

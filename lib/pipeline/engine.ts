@@ -18,11 +18,13 @@ import { errorText } from "@/lib/ai/error-code";
 import { bankForPacks, getQuestionBank, type QuestionBank } from "@/lib/interview/bank";
 import { SETTLED_CHAPTER_MS } from "@/lib/interview/edited";
 import type { BookLang, Story, StoryStatus } from "@/lib/types";
-import type { PipelinePatch, PipelineRepo } from "./repo";
+import type { PipelinePatch, PipelineRepo, TextFields } from "./repo";
+import { textHash } from "@/lib/book/texts";
 import { checkDeferred, needsDeferredCheck } from "./deferred";
 import { dictionaryWords } from "./asr";
 import { entitiesFromChapter } from "./entities";
 import { pendingTranslations, translatingMessage } from "./langs";
+import { nativeStoryLang, nativeTargets, type NativeStoryCtx } from "./native";
 import { attachChildren, fullSource, represented } from "./sources";
 import { PIPELINE_STEPS, StepError, StepSkip, type PipelineStep, type PlannedStory, type StepFn } from "./steps/context";
 import { edit } from "./steps/edit";
@@ -111,13 +113,14 @@ export interface StepResult {
  */
 export function nextStep(
   story: Pick<Story, "transcript" | "text_ru" | "text_ko" | "parent_story_id"> &
-    Partial<Pick<Story, "transcript_live" | "audio_url" | "audio_parts" | "status" | "question_id">> & { pending_langs?: readonly BookLang[] },
+    Partial<Pick<Story, "transcript_live" | "audio_url" | "audio_parts" | "status" | "question_id">> & { pending_langs?: readonly BookLang[]; text_lang?: BookLang },
 ): PipelineStep | null {
   if (!story.transcript?.trim()) return "transcribe";
   if (story.parent_story_id) return null; // ответ на уточнение: только расшифровка
   if (isRecipeAnswer(story.question_id)) return null; // Д8b: ответ блока «Рецепт семьи» — только расшифровка, главой не становится
   if (needsBookAsr(story)) return "transcribe_book";
-  if (!story.text_ru) return "edit";
+  // Л4e: история на языке рассказа отредактирована, когда есть её оригинал (text_lang) — русского текста у неё может не быть
+  if (!story.text_ru && !story.text_lang) return "edit";
   if (story.pending_langs ? story.pending_langs.length > 0 : !story.text_ko) return "translate";
   return null;
 }
@@ -142,6 +145,11 @@ export interface PipelineDeps {
   /** Через сколько минут повторить, если ИИ недоступен */
   retryInMinutes?: number;
   now?: () => number;
+  /**
+   * Л4e (#1323, флаг book_any_lang): флаги, ступени языков, языки книги и язык рассказа семьи истории — решение, не
+   * редактировать ли историю на языке рассказа (lib/pipeline/native.ts). Нет / null / флаг выключен — путь через русский.
+   */
+  native?: (story: Story) => Promise<NativeStoryCtx | null>;
 }
 
 /** Бюджет одного шага на все вызовы ИИ: функция Vercel живёт 60 с, остальное — на чтение аудио и запись. */
@@ -195,11 +203,51 @@ export function createPipeline(deps: PipelineDeps) {
     if (!repo.translationPlan || story.parent_story_id || isRecipeAnswer(story.question_id)) return story;
     try {
       const { langs, have } = await repo.translationPlan(story);
+      const native = await nativePlan(story, langs);
+      if (native) return native;
       return { ...story, pending_langs: pendingTranslations(langs, story, have) };
     } catch (e) {
       console.warn(`[pipeline] языки книги ${story.id.slice(0, 8)}:`, (e as Error).message);
       return story;
     }
+  }
+
+  /** Л4e: флаги и языки семьи для решения «на языке рассказа»; сбой — null (путь через русский, как до Л4e). */
+  async function nativeCtx(story: Story): Promise<NativeStoryCtx | null> {
+    if (!deps.native) return null;
+    try {
+      return await deps.native(story);
+    } catch (e) {
+      console.warn(`[pipeline] язык рассказа ${story.id.slice(0, 8)}:`, (e as Error).message);
+      return null;
+    }
+  }
+
+  /**
+   * Л4e (#1323): план истории на языке рассказа. Есть оригинал (строка is_original) — переводы с него на языки книги,
+   * которых ещё нет; нет оригинала и истории ещё нужен edit — решение, редактировать ли на языке рассказа (native_lang).
+   * null — история идёт прежним путём (оригинал — text_ru), план — как до Л4e.
+   */
+  async function nativePlan(story: Story, langs: BookLang[]): Promise<PlannedStory | null> {
+    if (!repo.storyTexts || !repo.saveText) return null;
+    const rows = (await repo.storyTexts(story)).filter((r) => r.story_id === story.id);
+    const orig = rows.find((r) => r.is_original && r.text?.trim());
+    if (!orig) {
+      if (story.text_ru || !story.transcript?.trim()) return null; // уже собрана по-русски или ещё нечего решать
+      const ctx = await nativeCtx(story);
+      const lang = nativeStoryLang(story, ctx);
+      return lang && ctx ? { ...story, native_lang: lang, pending_langs: nativeTargets(ctx.langs, lang) } : null;
+    }
+    const ctx = await nativeCtx(story);
+    const book = ctx?.any ? ctx.langs : langs;
+    const has = (l: BookLang) => rows.some((r) => r.lang === l && r.text?.trim());
+    return {
+      ...story,
+      text_lang: orig.lang,
+      own: { title: orig.title, text: orig.text, quote: orig.quote },
+      pending_langs: nativeTargets(book, orig.lang).filter((l) => !has(l)),
+      kept_langs: rows.filter((r) => r.origin === "family" || r.origin === "proofread").map((r) => r.lang),
+    };
   }
 
   function result(story: PlannedStory, ran: PipelineStep | null, extra: Partial<StepResult> = {}): StepResult {
@@ -292,9 +340,11 @@ export function createPipeline(deps: PipelineDeps) {
       const newer = await superseded();
       if (newer) return result(newer, null, { running: Boolean(newer.step_started_at) });
       if (step === "translate" && story.pending_langs) story = { ...story, pending_langs: [] }; // #231: все переводы плана сделаны
-      const after = { ...story, ...patch } as PlannedStory;
+      let after = { ...story, ...patch } as PlannedStory;
+      // Л4e: оригинал на языке рассказа шаг edit записал строкой story_texts — план заново (переводы с оригинала)
+      if (step === "edit" && story.native_lang) after = { ...(await plan(after)), native_lang: undefined };
       const next = nextStep(after);
-      story = await save(story, { ...patch, status: next ? STEP_STATUS[next] : "ready", error: null, step_started_at: null });
+      story = await save(after, { ...patch, status: next ? STEP_STATUS[next] : "ready", error: null, step_started_at: null });
       // #102: глава собрана — люди, места и слова корё мар в словарь семьи (подсказки следующим главам).
       // Словарь — помощник: его сбой главу не роняет.
       if (step === "edit" && repo.saveEntities) {
@@ -339,8 +389,10 @@ export function createPipeline(deps: PipelineDeps) {
    * приклеить ответ и (для свежей главы) сбросить главу на edit. Возвращает id основной, если её надо вести дальше.
    */
   async function lateChild(child: Story): Promise<string | null> {
-    const parent = await repo.getStory(child.parent_story_id!);
-    if (!parent || parent.status === "skipped" || !parent.text_ru) return null; // глава ещё не собрана — edit приклеит сам
+    const loaded = await repo.getStory(child.parent_story_id!);
+    // Л4e: у истории на языке рассказа русского текста может не быть — собрана, если есть её оригинал (план)
+    const parent: PlannedStory | null = loaded && !loaded.text_ru ? await plan(loaded) : loaded;
+    if (!parent || parent.status === "skipped" || (!parent.text_ru && !parent.text_lang)) return null; // глава ещё не собрана — edit приклеит сам
     if (represented(parent.followups ?? [], child)) return null;
     if (repo.interviewHold && (await repo.interviewHold(parent, now()))) return null; // интервью ещё на вопросе — приклеит само
     const { followups } = attachChildren(parent.followups ?? [], [child]);
@@ -355,8 +407,9 @@ export function createPipeline(deps: PipelineDeps) {
         console.warn(`[pipeline] вопрос уточнения ${child.id.slice(0, 8)}:`, (e as Error).message);
       }
     }
-    // #149: главу поправила семья — тоже только приклеиваем, правку не перетираем
-    if (now() - new Date(parent.created_at).getTime() > LATE_CHILD_REBUILD_MS || (await editedByFamily(parent))) {
+    // #149: главу поправила семья — тоже только приклеиваем, правку не перетираем (Л4e: правка оригинала на языке рассказа)
+    const ownEdited = Boolean(parent.text_lang && parent.kept_langs?.includes(parent.text_lang));
+    if (now() - new Date(parent.created_at).getTime() > LATE_CHILD_REBUILD_MS || ownEdited || (await editedByFamily(parent))) {
       await repo.updateStory(parent.id, { followups });
       await markAddition(parent);
       return null;
@@ -364,6 +417,8 @@ export function createPipeline(deps: PipelineDeps) {
     const patch: PipelinePatch = { followups, status: STEP_STATUS.edit, error: null, step_started_at: null };
     for (const s of PIPELINE_STEPS.slice(PIPELINE_STEPS.indexOf("edit"))) Object.assign(patch, STEP_FIELDS[s]);
     await repo.updateStory(parent.id, patch);
+    // Л4e: оригинал на языке рассказа и его переводы живут только в story_texts — убрать, иначе edit не пойдёт заново
+    if (parent.text_lang && repo.dropTranslations) await repo.dropTranslations(parent, { native: true, original: true });
     return parent.id;
   }
 
@@ -412,15 +467,41 @@ export function createPipeline(deps: PipelineDeps) {
     }
     story = await save(story, { ...patch, status: STEP_STATUS[from], error: null });
     // #231: переводы без колонок (kk) тоже заново — иначе в книге остался бы перевод старого текста
+    // Л4e: у истории на языке рассказа — все переводы ИИ, а с edit и раньше — и оригинал (правки семьи — нет, кроме оригинала)
     if (repo.dropTranslations) {
       try {
-        await repo.dropTranslations(story);
+        const editAgain = PIPELINE_STEPS.indexOf(from) <= PIPELINE_STEPS.indexOf("edit");
+        if (story.text_lang) await repo.dropTranslations(story, { native: true, original: editAgain });
+        else await repo.dropTranslations(story);
       } catch (e) {
         console.warn(`[pipeline] старые переводы ${story.id.slice(0, 8)}:`, (e as Error).message);
       }
     }
     // Пересборка важнее идущего шага со старыми данными: аренду не ждём.
     return runStep(story.id, { token: opts.token, restart: true });
+  }
+
+  /**
+   * Л4e (#1322): правка семьи истории на языке рассказа — на любом языке книги, как у глав. Правка оригинала → переводы
+   * ИИ заново (правки семьи на других языках остаются, с флажком «проверьте», если оригинал изменился); правка перевода —
+   * строка с origin family и хэшем оригинала: перевод ИИ её больше не перетирает. Старая история (оригинал — text_ru) —
+   * сюда не идёт: её правит saveDraft (components/draft/save.ts), как раньше.
+   */
+  async function editText(storyId: string, lang: BookLang, t: TextFields, opts: { token?: string } = {}): Promise<StepResult & { changed: boolean }> {
+    const story = await load(storyId, opts.token);
+    if (story.parent_story_id) throw new PipelineError("bad_request", "Это ответ на уточнение — правьте основную главу");
+    if (!story.text_lang || !story.own || !repo.saveText || !repo.storyTexts) throw new PipelineError("bad_request", "Эта история правится по-русски");
+    if (story.status === "transcribing" || story.status === "editing") throw new PipelineError("bad_request", "Глава ещё собирается — откройте правку, когда она будет готова");
+    const cur = (await repo.storyTexts(story)).find((r) => r.lang === lang);
+    const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? "").trim() === (b ?? "").trim();
+    if (cur && same(cur.text, t.text) && same(cur.title, t.title) && same(cur.quote, t.quote)) return { ...result(story, null), changed: false };
+    const original = lang === story.text_lang;
+    await repo.saveText(story, lang, t, { origin: "family", original, sourceHash: original ? null : textHash(story.own.text) });
+    if (!original) return { ...result(story, null), changed: true };
+    // новый оригинал — переводы ИИ заново (правки семьи остаются); следующий шаг по данным — translate
+    if (repo.dropTranslations) await repo.dropTranslations(story, { native: true });
+    await repo.updateStory(story.id, { status: "translating", error: null });
+    return { ...(await runStep(story.id, { token: opts.token })), changed: true };
   }
 
   /** Прогнать все шаги подряд (тесты, симулятор, скрипты). В HTTP — по одному шагу на вызов. */
@@ -460,7 +541,7 @@ export function createPipeline(deps: PipelineDeps) {
     };
   }
 
-  return { runStep, rebuild, processStory, view };
+  return { runStep, rebuild, processStory, view, editText };
 }
 
 export type Pipeline = ReturnType<typeof createPipeline>;

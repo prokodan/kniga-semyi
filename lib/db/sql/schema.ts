@@ -954,6 +954,8 @@ export interface StoryTexts {
   origin: Generated<string>;
   status: Generated<string>;
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  is_original: Generated<boolean>;
+  source_hash: string | null;
 }
 
 export interface Storytellers {

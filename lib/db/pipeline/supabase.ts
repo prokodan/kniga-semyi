@@ -10,7 +10,7 @@ import type { BookLang, Family, FamilyEntity, SpokenLang, Story } from "@/lib/ty
 import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { mergeEntities, type EntityDraft } from "@/lib/pipeline/entities";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
-import { audioMime, COLUMN_LANGS, holdsStory, pendingQuestionFor, type AudioFile, type PipelinePatch, type PipelineRepo, type TextFields } from "@/lib/pipeline/repo";
+import { audioMime, COLUMN_LANGS, holdsStory, pendingQuestionFor, type AudioFile, type PipelinePatch, type PipelineRepo, type TextFields, type DropTextsOpts, type SaveTextOpts } from "@/lib/pipeline/repo";
 import { getBytes, getObjectStore } from "../storage";
 import { tokenService } from "../token-service";
 import type { FamilyLangsRow, HealRow, KickRow, PipelineOps, PipelineRepoOptions } from "./types";
@@ -189,15 +189,27 @@ export class SupabasePipelineRepo implements PipelineRepo {
     const rows = await loadStoryTexts(this.db, [story.id]);
     return { langs, have: rows.filter((r) => r.text != null).map((r) => r.lang) };
   }
-  async saveText(story: Story, lang: BookLang, t: TextFields) {
+  async saveText(story: Story, lang: BookLang, t: TextFields, opts: SaveTextOpts = {}) {
+    // Л4e: колонки оригинала и хэша — только на пути на языке рассказа (до migrate их нет; без флага не пишем)
+    const l4e = opts.original || opts.sourceHash !== undefined ? { is_original: Boolean(opts.original), source_hash: opts.sourceHash ?? null } : {};
     const { error } = await this.db
       .from("story_texts")
-      .upsert({ story_id: story.id, lang, ...t, origin: "ai", status: "ready" }, { onConflict: "story_id,lang" });
+      .upsert({ story_id: story.id, lang, ...t, origin: opts.origin ?? "ai", status: "ready", ...l4e }, { onConflict: "story_id,lang" });
     if (error) throw new Error(`перевод ${lang}: ${error.message}`);
   }
-  async dropTranslations(story: Story) {
-    const { error } = await this.db.from("story_texts").delete().eq("story_id", story.id).eq("origin", "ai").not("lang", "in", "(ru,ko)");
+  async dropTranslations(story: Story, opts: DropTextsOpts = {}) {
+    const q = this.db.from("story_texts").delete().eq("story_id", story.id);
+    // Л4e: история на языке рассказа — переводы ИИ на все языки (ru / ko тоже: колонок у неё нет); пересборка с edit —
+    // и оригинал, даже поправленный семьёй (как у старой истории: text_ru → null удаляет строку ru)
+    const { error } = !opts.native
+      ? await q.eq("origin", "ai").not("lang", "in", "(ru,ko)")
+      : opts.original
+        ? await q.or("origin.eq.ai,is_original.eq.true")
+        : await q.eq("origin", "ai").eq("is_original", false);
     if (error) console.warn(`[pipeline] старые переводы ${story.id.slice(0, 8)}:`, error.message); // нет таблицы до migrate — не страшно
+  }
+  async storyTexts(story: Story) {
+    return loadStoryTexts(this.db, [story.id]);
   }
   async familyEdited(story: Story) {
     return familyEditedIn(this.db, story.id);

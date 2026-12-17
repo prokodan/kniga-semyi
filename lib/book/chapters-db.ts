@@ -15,7 +15,7 @@ import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { itemCaptionIn, narratorGender } from "./narrator";
 import { foreignCaption } from "./pieces";
 import { BLOCKS } from "@/content/questions/blocks";
-import { bookLangs, withStoryTexts } from "./texts";
+import { bookLangs, storyTextFor, withStoryTexts } from "./texts";
 import { secondLang, uiLangs } from "@/lib/pipeline/langs";
 
 export const isLifeBlock = (b: unknown): b is LifeBlock => typeof b === "string" && (LIFE_BLOCKS as readonly string[]).includes(b);
@@ -145,7 +145,9 @@ export async function loadChapterVoices(storytellerId: string, block: LifeBlock)
   const foreign = await loadForeign(repo, f.id, storytellerId, incoming.map((p) => p.storyId));
   const { inChapter, later } = storiesInChapterOrder(chapter?.storyOrder ?? anyChapter?.storyOrder ?? [], [...stories, ...foreign]);
   const ordered = [...inChapter, ...later];
-  const gender = narratorGender({ storyteller: storyteller.gender ?? null, answers: stories.map((s) => s.text_ru), name: storyteller.name });
+  // Л4e (#1323): у истории на языке рассказа нет русского текста — заголовок и текст на языке книги (или оригинал)
+  const shownText = (s: Story) => (s.text_ru ? null : storyTextFor(s, texts, display?.langs ?? bookLangs(f)));
+  const gender = narratorGender({ storyteller: storyteller.gender ?? null, answers: stories.map((s) => s.text_ru ?? shownText(s)?.text ?? null), name: storyteller.name });
   const voices = await Promise.all(
     ordered.map(async (s): Promise<ChapterVoice> => {
       const piece = s.block !== block ? incoming.find((p) => p.storyId === s.id) : undefined;
@@ -154,7 +156,7 @@ export async function loadChapterVoices(storytellerId: string, block: LifeBlock)
       const known = parts.every((p) => p.durationSec != null);
       return {
         storyId: s.id,
-        title: s.title?.trim() || null,
+        title: s.title?.trim() || shownText(s)?.title?.trim() || null,
         // Л3a (#1334): книга на любом языке — подписи на основном и втором языке книги, русская — только если выбрана
         caption: display ? itemCaptionAny(s.question_id, block, gender, display.langs[0]) : itemCaption(s.question_id, block, gender),
         captionSecond: display ? captionSecondAny(s.question_id, block, gender, display.langs[1]) : itemCaptionSecond(s.question_id, block, gender, f.book_langs),

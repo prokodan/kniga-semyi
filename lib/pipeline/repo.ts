@@ -73,10 +73,19 @@ export interface PipelineRepo {
    * Нет реализации — как до #231: перевод на корейский, пока нет text_ko.
    */
   translationPlan?(story: Story): Promise<{ langs: BookLang[]; have: BookLang[] }>;
-  /** #231: перевод главы на язык без колонок в stories (kk) — строка story_texts (origin ai). */
-  saveText?(story: Story, lang: BookLang, t: TextFields): Promise<void>;
-  /** #231: пересборка — убрать переводы ИИ без колонок (kk): иначе перевод старого текста остался бы в книге. */
-  dropTranslations?(story: Story): Promise<void>;
+  /**
+   * #231: перевод главы на язык без колонок в stories (kk) — строка story_texts (origin ai). Л4e: `original` — строка-
+   * оригинал истории на языке рассказа (is_original); `sourceHash` — хэш оригинала, с которого сделан перевод (#1322).
+   */
+  saveText?(story: Story, lang: BookLang, t: TextFields, opts?: SaveTextOpts): Promise<void>;
+  /**
+   * #231: пересборка — убрать переводы ИИ без колонок (kk): иначе перевод старого текста остался бы в книге.
+   * Л4e: у истории на языке рассказа (`native`) — все переводы ИИ (ru и ko тоже: колонок у неё нет); строку-оригинал —
+   * только с `original` (пересборка с edit). Правки семьи не трогаются никогда.
+   */
+  dropTranslations?(story: Story, opts?: DropTextsOpts): Promise<void>;
+  /** Л4e: строки story_texts истории (оригинал на языке рассказа, переводы, правки). Нет реализации — как до Л4e. */
+  storyTexts?(story: Story): Promise<StoryTextRow[]>;
   /**
    * #233: культурные пакеты семьи — по ним текст вопроса для edit и уточнение после поздней расшифровки.
    * null / нет реализации — банк V0.
@@ -88,6 +97,24 @@ export interface TextFields {
   title: string | null;
   text: string | null;
   quote: string | null;
+}
+
+/** Л4e: как сохранить строку story_texts. */
+export interface SaveTextOpts {
+  /** Строка — оригинал истории на языке рассказа (после редактора) */
+  original?: boolean;
+  /** Хэш оригинала, с которого сделан перевод (textHash) */
+  sourceHash?: string | null;
+  /** #1322: кто пишет — правка семьи (family) не перетирается переводом ИИ. Нет — ai, как всегда. */
+  origin?: "ai" | "family";
+}
+
+/** Л4e: что убрать при пересборке. */
+export interface DropTextsOpts {
+  /** История на языке рассказа: переводы ИИ на все языки, включая ru / ko */
+  native?: boolean;
+  /** И строку-оригинал (пересборка с edit) */
+  original?: boolean;
 }
 
 /** Колонок у этих языков нет — их переводы живут только в story_texts. */
@@ -204,7 +231,8 @@ export class MemoryPipelineRepo implements PipelineRepo {
     if ("text_ru" in patch || "title" in patch || "quote" in patch) touched.add("ru");
     if ("text_ko" in patch || "title_ko" in patch || "quote_ko" in patch) touched.add("ko");
     // #231: как триггер stories_stale_translations — новый русский текст делает переводы без колонок (kk) устаревшими
-    if ("text_ru" in patch) this.texts.set(id, (this.texts.get(id) ?? []).filter((r) => COLUMN_LANGS.includes(r.lang)));
+    // (Л4e: строку-оригинал на языке рассказа не трогаем — как триггер после 20261217180000)
+    if ("text_ru" in patch) this.texts.set(id, (this.texts.get(id) ?? []).filter((r) => COLUMN_LANGS.includes(r.lang) || r.is_original));
     if (touched.size) {
       const fresh = mirrorRows(s).filter((r) => touched.has(r.lang));
       this.texts.set(id, [...(this.texts.get(id) ?? []).filter((r) => !touched.has(r.lang)), ...fresh]);
@@ -294,11 +322,19 @@ export class MemoryPipelineRepo implements PipelineRepo {
     const have = (this.texts.get(story.id) ?? []).filter((r) => r.text != null).map((r) => r.lang);
     return { langs, have };
   }
-  async saveText(story: Story, lang: BookLang, t: TextFields) {
+  async saveText(story: Story, lang: BookLang, t: TextFields, opts: SaveTextOpts = {}) {
     const rows = (this.texts.get(story.id) ?? []).filter((r) => r.lang !== lang);
-    this.texts.set(story.id, [...rows, { story_id: story.id, lang, ...t }]);
+    const extra = opts.original || opts.sourceHash !== undefined ? { is_original: Boolean(opts.original), source_hash: opts.sourceHash ?? null } : {};
+    this.texts.set(story.id, [...rows, { story_id: story.id, lang, ...t, origin: opts.origin ?? "ai", ...extra }]);
   }
-  async dropTranslations(story: Story) {
-    this.texts.set(story.id, (this.texts.get(story.id) ?? []).filter((r) => COLUMN_LANGS.includes(r.lang)));
+  async dropTranslations(story: Story, opts: DropTextsOpts = {}) {
+    const rows = this.texts.get(story.id) ?? [];
+    const human = (r: StoryTextRow) => r.origin === "family" || r.origin === "proofread";
+    const keep = (r: StoryTextRow) =>
+      !opts.native ? human(r) || COLUMN_LANGS.includes(r.lang) : r.is_original ? !opts.original : human(r);
+    this.texts.set(story.id, rows.filter(keep));
+  }
+  async storyTexts(story: Story) {
+    return structuredClone(this.texts.get(story.id) ?? []);
   }
 }

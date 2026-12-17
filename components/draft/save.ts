@@ -5,7 +5,7 @@ import "server-only";
 import { bookRepoOrNull } from "@/lib/db/book";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { dropStaleTranslations, pipeline, PipelineError, runStep, STATUS_MESSAGE } from "@/lib/pipeline";
-import type { Story } from "@/lib/types";
+import type { BookLang, Story } from "@/lib/types";
 import { draftChanged, quoteMatch, type DraftFields, type DraftSaveResult } from "./draft";
 
 type DraftPatch = Pick<Story, "title" | "quote" | "text_ru" | "title_ko" | "quote_ko" | "text_ko" | "status" | "error">;
@@ -84,4 +84,17 @@ export async function saveDraft(storyId: string, token: string, fields: DraftFie
     console.error("[draft] translate", e instanceof Error ? e.message : e);
     return { storyId, changed: true, quoteWarning, quoteSpelling, status: "translating", done: false, queued: true, message: STATUS_MESSAGE.translating };
   }
+}
+
+/**
+ * Л4e (#1322, флаг book_any_lang): правка истории на языке рассказа — на языке `lang` (оригинал или перевод), как у глав:
+ * правка семьи не перетирается переводом ИИ; правка оригинала — переводы заново, правки других языков остаются с флажком
+ * «ваша правка сохранена — проверьте». Русская история (оригинал — text_ru) сюда не идёт — saveDraft выше.
+ */
+export async function saveStoryTextDraft(storyId: string, token: string, lang: BookLang, fields: DraftFields): Promise<DraftSaveResult> {
+  const match = quoteMatch(fields.quote, fields.text_ru);
+  const res = await pipeline.editText(storyId, lang, { title: fields.title, text: fields.text_ru, quote: fields.quote || null }, { token });
+  const base = { storyId, changed: res.changed, quoteWarning: match === "missing", quoteSpelling: match === "spelling", status: res.status, done: res.done, queued: res.queued };
+  if (!res.changed) return { ...base, message: "Правок нет — всё как было" };
+  return { ...base, ...(res.retryInMinutes ? { retryInMinutes: res.retryInMinutes } : {}), message: res.done ? "Сохранили" : res.message };
 }

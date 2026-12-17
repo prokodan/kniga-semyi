@@ -7,7 +7,7 @@ import "server-only";
 // ИИ — только через роутер (@/lib/ai). Без Supabase — память процесса, общая с интервью-агентом.
 import { ai } from "@/lib/ai";
 import { BUCKETS, routedRegion } from "@/lib/db";
-import { pipelineRepoOrNull } from "@/lib/db/pipeline";
+import { pipelineOpsOrNull, pipelineRepoOrNull } from "@/lib/db/pipeline";
 import { familyRegion } from "@/lib/db/region-scope";
 import { getAiMode } from "@/lib/env";
 import { flagFor } from "@/lib/source-flag";
@@ -18,6 +18,12 @@ import { toStoredParts, type AudioPart } from "./parts";
 import { transcribePart } from "./steps/transcribe";
 import { MemoryPipelineRepo, type PipelineRepo } from "./repo";
 import { trackStoryReady } from "@/lib/analytics/track";
+import { readStages } from "@/lib/book/assemble/native-stage";
+import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
+import { platformStore } from "@/lib/db/staff";
+import type { Story } from "@/lib/types";
+import { effectiveBookLangs } from "./langs";
+import type { NativeStoryCtx } from "./native";
 
 const g = globalThis as { __interviewMemoryRepo?: MemoryInterviewRepo; __pipelineMemoryRepo?: MemoryPipelineRepo };
 // А2ж (#1070): хранилище конвейера привязано к базе региона в момент сборки — один экземпляр на регион данных запроса
@@ -56,8 +62,33 @@ function getRepo(): PipelineRepo {
 function get(): Pipeline {
   const region = routedRegion(familyRegion());
   let p = instances.get(region);
-  if (!p) instances.set(region, (p = createPipeline({ ai, repo: getRepo() })));
+  if (!p) {
+    const repo = getRepo();
+    instances.set(region, (p = createPipeline({ ai, repo, native: (story) => nativeCtxOf(story, repo) })));
+  }
   return p;
+}
+
+/**
+ * Л4e (#1323): флаги и языки семьи истории для решения «редактировать на языке рассказа» (lib/pipeline/native.ts).
+ * Флага book_any_lang нет — null (путь через русский), ступени и язык рассказа не читаем.
+ */
+async function nativeCtxOf(story: Story, repo: PipelineRepo): Promise<NativeStoryCtx | null> {
+  const ops = pipelineOpsOrNull();
+  const fam = ops
+    ? await ops.familyLangs(story.family_id)
+    : ((getFamilyStore() as Partial<MemoryFamilyStore>).families?.get(story.family_id) ?? null);
+  if (!fam) return null;
+  const ctx = { familyId: fam.id, labs: fam.labs ?? [], source: fam.source as never };
+  if (!flagFor("book_any_lang", ctx)) return null;
+  const [stages, spoken] = await Promise.all([readStages(platformStore()), repo.spokenLangs ? repo.spokenLangs(story).catch(() => null) : Promise.resolve(null)]);
+  return {
+    any: true,
+    pilot: flagFor("book_native_lang", ctx),
+    stages,
+    langs: effectiveBookLangs(fam, { kk: flagFor("lang_kk", ctx), any: true }),
+    spoken,
+  };
 }
 
 export const pipeline: Pipeline = {
@@ -65,6 +96,7 @@ export const pipeline: Pipeline = {
   rebuild: (id, from, opts) => get().rebuild(id, from, opts),
   processStory: (id, opts) => get().processStory(id, opts).then(trackStoryReady), // P1b, bot_v2
   view: (id, opts) => get().view(id, opts),
+  editText: (id, lang, t, opts) => get().editText(id, lang, t, opts), // Л4e (#1322)
 };
 
 /** Контракт из issue: processStory(storyId) — все шаги подряд, runStep(storyId, step) — один шаг. */

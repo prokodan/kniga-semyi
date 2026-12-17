@@ -337,6 +337,29 @@ describe.each([
     expect((await w.repo.getStory(s.id))?.text_ru).toBe("Правка русского");
   });
 
+  it("Л4e: оригинал на языке рассказа (is_original) переживает новый text_ru и обычную пересборку; правка семьи — не трогается", async () => {
+    const w = make();
+    const f = await w.family({ book_langs: ["kk", "ru"] });
+    const t = await w.teller(f);
+    const s = await w.story({ family_id: f, storyteller_id: t, text_ru: null, title: null, quote: null });
+    await w.repo.saveText!(s, "kk", { title: "Ауыл", text: "Мен ауылда тудым.", quote: null }, { original: true });
+    await w.repo.saveText!(s, "ru", { title: "Аул", text: "Я родился в ауле.", quote: null }, { sourceHash: "h1" });
+    await w.repo.saveText!(s, "ko", { title: "마을", text: "правка семьи", quote: null }, { sourceHash: "h1", origin: "family" });
+    const rows = async () => norm((await w.repo.storyTexts!(s)).map((r) => `${r.lang}:${r.is_original ? "orig" : r.origin}:${r.source_hash ?? "-"}`));
+    expect(await rows()).toEqual(["kk:orig:-", "ko:family:h1", "ru:ai:h1"]);
+    expect((await w.repo.getStory(s.id))?.text_ru).toBe("Я родился в ауле."); // строка ru — чтение как всегда
+    // переводы ИИ заново: ru уходит, оригинал и правка семьи — нет
+    await w.repo.dropTranslations!(s, { native: true });
+    expect(await rows()).toEqual(["kk:orig:-", "ko:family:h1"]);
+    // пересборка с edit: и оригинал; правка семьи на переводе остаётся
+    await w.repo.dropTranslations!(s, { native: true, original: true });
+    expect(await rows()).toEqual(["ko:family:h1"]);
+    // старая пересборка (без native) оригинал не видит: kk без колонок у ИИ уходил всегда, но is_original держится
+    await w.repo.saveText!(s, "kk", { title: "Ауыл", text: "Мен ауылда тудым.", quote: null }, { original: true });
+    await w.repo.updateStory(s.id, { text_ru: "Русский текст" }); // триггер stories_stale_translations после Л4e
+    expect((await rows()).filter((r) => r.startsWith("kk"))).toEqual(["kk:orig:-"]);
+  });
+
   it("translationPlan: без book_langs — ru + ko по колонкам", async () => {
     const w = make();
     const f = await w.family();

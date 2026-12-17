@@ -8,6 +8,7 @@ import { kkLogLines, translateKk } from "../kk-translate";
 import { fixKoOut, retryKoIfFlagged } from "../ko-guard";
 import { dictNameNote, enforceDictNames, guardSpelling } from "../name-dict";
 import { applySpellings, learnSpellings, requiredSpellings } from "../names";
+import { textHash } from "@/lib/book/texts";
 import type { BookLang } from "@/lib/types";
 import type { PipelinePatch } from "../repo";
 import type { StepContext, StepFn } from "./context";
@@ -19,6 +20,8 @@ import { StepError } from "./context";
  */
 export const translate: StepFn = async (ctx) => {
   const { story } = ctx;
+  // Л4e (#1323): история на языке рассказа — каждый язык книги одним переводом с оригинала, русский — только если он в книге
+  if (story.text_lang && story.text_lang !== "ru") return fromOriginal(ctx, story.text_lang);
   if (!story.text_ru) throw new StepError("Нет русского текста для перевода");
   let patch: PipelinePatch = {};
   for (const lang of story.pending_langs ?? ["ko"]) {
@@ -141,4 +144,39 @@ async function toKorean({ story, ai, repo, deadline }: StepContext): Promise<Pip
     if (dn.open.length) console.warn(`[pipeline] #529 ${story.id.slice(0, 8)}: имя не по словарю семьи — ${dn.open.map((i) => `${i.ru} (${i.ko})`).join(", ")}`);
   }
   return { text_ko: out.text_ko, title_ko: out.title_ko, quote_ko: out.quote_ko };
+}
+
+const FOUR_DIGIT_YEAR = /(?<!\d)(1[89]\d\d|20[0-4]\d)(?!\d)/g;
+const yearsOf = (s: string) => new Set([...s.matchAll(FOUR_DIGIT_YEAR)].map((m) => m[1]!));
+
+/**
+ * Л4e: перевод истории с оригинала на языке рассказа (`from`) на каждый язык плана — translate(from, to) Л2b-1: промпт
+ * языка назначения + translate.pair.md для пар не из «родных». Годы цифрами оригинала должны остаться в переводе — иначе
+ * один повтор с замечанием; в корейском — без кириллицы (написание словаря семьи или хангыль, #163). Правки семьи на
+ * языке перевода (origin family) план не включает — их ИИ не перетирает (#1322). Строки — в story_texts с хэшем оригинала.
+ */
+async function fromOriginal(ctx: StepContext, from: BookLang): Promise<PipelinePatch> {
+  const { story, ai, repo, deadline } = ctx;
+  const own = story.own;
+  if (!own?.text?.trim()) throw new StepError(`Нет текста истории на языке рассказа (${from}) для перевода`);
+  if (!repo.saveText) throw new StepError("Перевод здесь не сохранить");
+  const entities = repo.familyEntities ? await repo.familyEntities(story).catch(() => []) : [];
+  const source = { text_ru: own.text, title: own.title ?? "", quote: own.quote ?? "" };
+  const want = yearsOf(`${source.title}\n${source.text_ru}`);
+  const opts = { storyId: story.id, familyId: story.family_id, deadline };
+  for (const to of story.pending_langs ?? []) {
+    if (to === from || story.kept_langs?.includes(to)) continue;
+    const names = to === "ko" ? namesForTranslate(entities) : [];
+    const base = { ...source, ...(names.length ? { names } : {}) };
+    let out = await ai.run("translate", translateInput(from, to, base), opts);
+    const lost = (o: typeof out) => [...want].filter((y) => !yearsOf(`${o.title_ko}\n${o.text_ko}`).has(y));
+    if (lost(out).length) {
+      const note = `В прошлой попытке перевода пропали годы оригинала: ${lost(out).slice(0, 6).join(", ")}. Переведи заново целиком, каждый год — теми же цифрами.`;
+      const again = await ai.run("translate", translateInput(from, to, { ...base, retry_note: note }), opts);
+      if (lost(again).length <= lost(out).length) out = again;
+    }
+    if (to === "ko") out = fixCyrillic(out, requiredSpellings(entities)).out;
+    await repo.saveText(story, to, { title: out.title_ko || null, text: out.text_ko, quote: out.quote_ko || null }, { sourceHash: textHash(own.text) });
+  }
+  return {};
 }

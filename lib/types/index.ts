@@ -47,6 +47,10 @@ export interface StoryText {
   quote: string | null;
   origin: StoryTextOrigin;
   status: StoryTextStatus;
+  /** Л4e (#1323): строка — оригинал истории на языке рассказа (после редактора). Нет / false — перевод или правка. */
+  is_original?: boolean;
+  /** Л4e (#1322): хэш оригинала, с которого сделана строка (перевод / правка); null — до Л4e. */
+  source_hash?: string | null;
   updated_at: IsoDateTime;
 }
 

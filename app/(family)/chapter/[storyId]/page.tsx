@@ -29,6 +29,8 @@ import { BookShellV3 } from "@/components/book/v3/BookShellV3";
 import { BOOK_V3 } from "@/components/book/v3/classes";
 import { SpreadV3 } from "@/components/book/v3/SpreadV3";
 import { designV3For } from "@/lib/flags/preview";
+import { storyNeedsCheck, storyTextFor } from "@/lib/book/texts";
+import { MANUAL_CHECK_NOTE } from "@/lib/book/assemble/manual";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Глава · Книга семьи", robots: { index: false, follow: false } };
@@ -69,8 +71,15 @@ export default async function ChapterPage({
   const kk = kkRaw?.page && spell.active ? { page: spellStoryText({ lang: "kk", ...kkRaw.page }, spell) } : kkRaw;
   // #306: докупленный язык (третий в книге) — отдельной страницей под разворотом базовой пары; без него — как было
   const extra = langs.slice(2);
-  const kkSpread = kk && !extra.includes("kk") ? kk : null;
-  const ko = !kkSpread && langs.includes("ko") && !extra.includes("ko");
+  // Л4e (#1323): история на языке рассказа без русского текста — на месте русской страницы текст первого языка книги, у
+  // которого он есть (иначе — оригинал); тот же язык второй страницей не повторяем. Старые истории — как было (text_ru).
+  const rows = data.texts ?? [];
+  const nativeMain = story.text_ru ? null : storyTextFor(story, rows, langs);
+  const main = nativeMain ? { title: nativeMain.title, quote: nativeMain.quote, text: nativeMain.text } : { title: story.title, quote: story.quote, text: story.text_ru };
+  const kkSpread = kk && !extra.includes("kk") && nativeMain?.lang !== "kk" ? kk : null;
+  const ko = !kkSpread && langs.includes("ko") && !extra.includes("ko") && nativeMain?.lang !== "ko";
+  // #1322: правка семьи на каком-то языке сохранена, а оригинал с тех пор изменился — «ваша правка сохранена — проверьте»
+  const needsCheck = langs.some((l) => storyNeedsCheck(story, rows, l));
   const block = BLOCKS.find((b) => b.id === story.block);
   const ready = story.status === "ready";
   const voice = listenUrl(origin, story.id);
@@ -79,7 +88,7 @@ export default async function ChapterPage({
   // переводы — по тому же правилу; «короткая» — по русскому тексту (в переводе слов меньше, история та же)
   const ux = flag("accounts_v1", { familyId: family.id, labs: family.labs });
   const shownQuote = (quote: string | null | undefined, text: string | null | undefined): string | null =>
-    ux ? pullQuote(quote, text, story.text_ru) : (quote ?? null);
+    ux ? pullQuote(quote, text, main.text) : (quote ?? null);
   const meta = [lifeYears(storyteller), storyteller?.birth_place].filter(Boolean).join(" · ");
   // #442: правка имени в /draft попала и в словарь — плашка «В словаре имён тоже поправили…»
   const namesNote = namesNoteFromQuery(sp.names);
@@ -88,7 +97,7 @@ export default async function ChapterPage({
   // Д3b (флаг design_v3): рассказ в виде v3 — шапка семьи, разворот на льне, Cormorant; те же действия, адреса и data-testid
   // («← Глава», QR и страница голоса, «Отправить семье», «✎ Исправить имена и даты», «Словарь имён»). Без флага — как было.
   if (await designV3For(family)) {
-    const ruPage = { block: block?.ru ?? null, title: story.title, quote: shownQuote(story.quote, story.text_ru), text: story.text_ru };
+    const ruPage = { block: block?.ru ?? null, title: main.title, quote: shownQuote(main.quote, main.text), text: main.text };
     const second = kkSpread
       ? kkSpread.page
         ? { lang: "kk" as const, page: { block: null, ...kkSpread.page, quote: shownQuote(kkSpread.page.quote, kkSpread.page.text) } }
@@ -132,6 +141,12 @@ export default async function ChapterPage({
           {namesNote ? <NamesNote text={namesNote} token={token} /> : null}
 
           <AdditionBanner story={story} token={token} place="chapter" />
+
+          {needsCheck ? (
+            <p data-testid="story-needs-check" className={BOOK_V3.hint}>
+              {MANUAL_CHECK_NOTE}
+            </p>
+          ) : null}
 
           {ready ? (
             <>
@@ -209,16 +224,22 @@ export default async function ChapterPage({
 
       <AdditionBanner story={story} token={token} place="chapter" />
 
+      {needsCheck ? (
+        <p data-testid="story-needs-check" className="rounded-card border border-line bg-paper-deep px-4 py-3 text-sm text-ink-soft">
+          {MANUAL_CHECK_NOTE}
+        </p>
+      ) : null}
+
       {ready ? (
         <>
           {kkSpread ? (
             <SpreadKk
-              ru={{ block: block?.ru ?? null, title: story.title, quote: shownQuote(story.quote, story.text_ru), text: story.text_ru }}
+              ru={{ block: block?.ru ?? null, title: main.title, quote: shownQuote(main.quote, main.text), text: main.text }}
               kk={kkSpread.page && { block: null, ...kkSpread.page, quote: shownQuote(kkSpread.page.quote, kkSpread.page.text) }}
             />
           ) : (
             <Spread
-              ru={{ block: block?.ru ?? null, title: story.title, quote: shownQuote(story.quote, story.text_ru), text: story.text_ru }}
+              ru={{ block: block?.ru ?? null, title: main.title, quote: shownQuote(main.quote, main.text), text: main.text }}
               ko={ko ? { block: block?.ko ?? null, title: story.title_ko, quote: shownQuote(story.quote_ko, story.text_ko), text: story.text_ko } : { block: null, title: null, quote: null, text: null }}
             />
           )}
@@ -232,8 +253,8 @@ export default async function ChapterPage({
             <QrCode url={voice} fileName={`qr-${story.id.slice(0, 8)}.svg`} langs={langs} />
             <ShareButton
               url={voice}
-              title={story.title ?? family.name}
-              text={`Послушайте, как ${name} рассказывает${story.title ? ` «${story.title}»` : ""}:`}
+              title={main.title ?? family.name}
+              text={`Послушайте, как ${name} рассказывает${main.title ? ` «${main.title}»` : ""}:`}
             />
           </div>
 

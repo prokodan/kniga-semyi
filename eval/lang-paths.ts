@@ -38,6 +38,7 @@ import { judgeSides } from "@/lib/otk/pairwise";
 import { preference, VERDICT_RU, type Verdict } from "@/lib/otk/stats";
 import { LIFE_BLOCKS, type BookLang, type LifeBlock } from "@/lib/types";
 import { mapLimit } from "./concurrency";
+import { renderStoryPaths, runStoryPaths, type StoryPathsReport } from "./story-paths";
 
 export const LANG_PATHS_SCHEMA = "lang-paths/v1" as const;
 export const LANG_PATHS_DIR = path.join(process.cwd(), "eval", "personas", "langs");
@@ -442,6 +443,8 @@ export interface LangPathsReport {
   overall?: WinInterval;
   /** Л4a (#1335): смешанная речь (ru + kk) — куда ушла глава и что с «Голосом»; в ворота языков не входит */
   mixed?: MixedChapterResult[];
+  /** Л4e (#1323): те же персонажи на уровне историй — история на языке рассказа против истории через русский */
+  stories?: StoryPathsReport;
 }
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -535,6 +538,8 @@ export interface RunLangPathsOptions {
   /** Л4a: персонажи смешанной речи (eval/personas/langs/mixed); по умолчанию — все, если набор идёт целиком; [] — не гонять */
   mixed?: readonly string[];
   mixedDir?: string;
+  /** Л4e: истории двумя путями (eval/story-paths.ts); по умолчанию — нет (их включает прогон eval: runLangPathsEval) */
+  stories?: boolean;
 }
 
 export async function runLangPaths(ai: LangPathAi, o: RunLangPathsOptions = {}): Promise<LangPathsReport> {
@@ -575,7 +580,10 @@ export async function runLangPaths(ai: LangPathAi, o: RunLangPathsOptions = {}):
       o.log?.(`[lang-paths] смешанная речь · ${p.key} · ${r.title}: глава — ${r.origin} (доля kk ${Math.round(r.share.kk * 100)} %), ${r.status}, голос ${r.voice === null ? "—" : `${Math.round(r.voice * 100)} %`}${r.factsLost.length ? `, потеряно ${(r.lostAt ?? r.factsLost).join(", ")}` : ""}`);
     }
   }
-  return { schema: LANG_PATHS_SCHEMA, generatedAt: (o.now?.() ?? new Date()).toISOString(), commit: o.commit ?? null, mock: o.mock ?? false, flag: "book_any_lang", models: ai.models, costNote: COST_NOTE, langs, chapters, skipped, overall, mixed };
+  // Л4e (#1323): те же персонажи — истории двумя путями (редактор на языке рассказа против редактора по-русски + перевода)
+  const stories = !o.stories ? undefined : await runStoryPaths(ai.main, personas, { concurrency: o.concurrency ?? 1, late, ...(o.log ? { log: o.log } : {}) });
+  if (stories) skipped.push(...stories.skipped.map((k) => `истории ${k}`));
+  return { schema: LANG_PATHS_SCHEMA, generatedAt: (o.now?.() ?? new Date()).toISOString(), commit: o.commit ?? null, mock: o.mock ?? false, flag: "book_any_lang", models: ai.models, costNote: COST_NOTE, langs, chapters, skipped, overall, mixed, ...(stories ? { stories } : {}) };
 }
 
 // ---------------- Л4a (#1335): смешанная речь ----------------
@@ -682,6 +690,7 @@ export function renderLangPaths(r: LangPathsReport): string {
       out.push(`| ${m.persona} · ${m.title} | ${pct(m.share.kk)} / ${pct(m.share.ru)} | ${m.origin === "ru" ? "русская глава (через редактора)" : `на языке рассказа (${m.origin})`} | ${STATUS_RU[m.status]}${m.status !== "ok" && m.reason ? ` · ${m.reason.replace(/\|/g, "/").replace(/\n/g, " ").slice(0, 160)}` : ""} | ${pct(m.voice)} | ${facts} |`);
     }
   }
+  if (r.stories?.chapters.length) out.push("", renderStoryPaths(r.stories, r.mock));
   out.push("", "<details><summary>Главы: что потеряно, что сказал судья</summary>", "", "| Персонаж · глава | На языке рассказа | Через русский | Судья | Запасная модель | Редактор исказил |", "| --- | --- | --- | --- | --- | --- |");
   const cell = (p: PathResult, lostAt?: readonly string[]) => `${STATUS_RU[p.status]}${p.text.trim() ? ` · голос ${pct(p.voice)} · длина ${p.lengthRatio?.toFixed(2) ?? "—"}` : ""}${p.factsLost.length ? ` · потеряно: ${(lostAt?.length ? lostAt : p.factsLost).join(", ")}` : ""}${p.status !== "ok" && p.reason ? ` · ${p.reason.replace(/\|/g, "/").replace(/\n/g, " ").slice(0, 220)}` : ""}`;
   for (const c of r.chapters) {
