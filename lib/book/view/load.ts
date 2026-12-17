@@ -25,6 +25,8 @@ import { bookCompletion, completionLeftText } from "@/lib/book/complete";
 import { loadCompletionInput } from "@/lib/book/complete-db";
 import { bankForPacks } from "@/lib/interview/bank";
 import { familySpeller, lastSpellingAt, spellChapterRow, spellStory } from "@/lib/spelling";
+import { spellNative } from "@/lib/spelling/match";
+import { nativeOriginal } from "@/lib/book/texts";
 import { buildBookView, type ViewStory } from "./build";
 import { bookDisplay, spreadLangs } from "@/lib/book/display";
 import { readManual } from "@/lib/book/assemble/manual";
@@ -75,6 +77,28 @@ export function familyHrefs(token: string): BookHrefs {
  */
 export async function familyById(familyId: string, withLink = true): Promise<FamilyView | null> {
   return withLink ? familyViewForService(familyId) : getFamilyStore().getFamilyById(familyId);
+}
+
+/**
+ * Л6a (#1382, флаг book_any_lang): оригиналы на языке рассказа у рассказов-источников кусков (story_texts) — кусок главы на
+ * этом языке берёт текст из оригинала. Без базы, без флага или сбой — пусто (куски как раньше).
+ */
+async function pieceOriginals(rows: readonly BookChapter[], stories: readonly ViewStory[]): Promise<Map<string, NonNullable<ViewStory["original"]>>> {
+  const ids = [...new Set(rows.flatMap((r) => [...storedPieces(r, "in"), ...storedPieces(r, "out")].map((p) => p.storyId)))];
+  const out = new Map<string, NonNullable<ViewStory["original"]>>();
+  const repo = bookRepoOrNull();
+  if (!ids.length || !repo) return out;
+  try {
+    const texts = await repo.storyTexts(ids);
+    for (const s of stories) {
+      if (!ids.includes(s.id)) continue;
+      const o = nativeOriginal({ id: s.id, title: s.title ?? null, quote: null, text_ru: s.text_ru ?? null, title_ko: null, quote_ko: null, text_ko: null }, texts);
+      if (o) out.set(s.id, { lang: o.lang, title: o.title, text: o.text });
+    }
+  } catch (e) {
+    console.warn(`[book-view] оригиналы кусков — ${e instanceof Error ? e.message : e}`);
+  }
+  return out;
 }
 
 /** Текст рассказов-источников перенесённых кусков (одним запросом; без базы или сбой — без текста, только ссылки). */
@@ -178,7 +202,17 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
     familySpeller(ctx),
   ]);
   const rows = sp.active ? rawRows.map((r) => spellChapterRow(r, sp)) : rawRows;
-  const stories: ViewStory[] = view.stories.map((s) => spellStory(texts.has(s.id) ? { ...s, text_ru: texts.get(s.id) ?? null } : s, sp));
+  const loaded: ViewStory[] = view.stories.map((s) => spellStory(texts.has(s.id) ? { ...s, text_ru: texts.get(s.id) ?? null } : s, sp));
+  // Л6a (#1382, флаг book_any_lang): у рассказа на языке рассказа кусок главы и его заголовок — из оригинала (с заменами имён)
+  const originals = rawRows.length && flagFor("book_any_lang", ctx) ? await pieceOriginals(rawRows, loaded) : new Map<string, NonNullable<ViewStory["original"]>>();
+  const stories: ViewStory[] = originals.size
+    ? loaded.map((s) => {
+        const o = originals.get(s.id);
+        if (!o) return s;
+        const original = { lang: o.lang, title: spellNative(sp, o.title, o.lang), text: spellNative(sp, o.text, o.lang) };
+        return { ...s, title: s.title ?? original.title, original };
+      })
+    : loaded;
   const token = family.access_token;
   // U5: центр смотрит древо у себя (/center/tree/<семья>, только чтение), а не на странице семьи
   const base = caps.showTokens ? familyHrefs(token) : NO_HREFS;

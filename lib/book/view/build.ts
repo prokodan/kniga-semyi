@@ -25,7 +25,13 @@ import type { BookHrefs, BookView, FragmentView, SectionRecord, SectionStatus, S
 
 /** Рассказ, как его читает модель: сводка страницы семьи + текст (для кусков) — если загружен. */
 export type ViewStory = Pick<Story, "id" | "storyteller_id" | "block" | "status" | "parent_story_id" | "created_at"> &
-  Partial<Pick<Story, "title" | "text_ru" | "question_id">>;
+  Partial<Pick<Story, "title" | "text_ru" | "question_id">> & {
+    /**
+     * Л6a (#1382, флаг book_any_lang): оригинал истории на языке рассказа (nativeOriginal) — текст куска у главы на этом
+     * языке и заголовок истории. Нет — история по-русски, как было.
+     */
+    original?: { lang: BookLang; title: string | null; text: string | null } | null;
+  };
 
 export type ViewStoryteller = Pick<Storyteller, "id" | "name" | "name_ko" | "birth_year" | "death_year" | "birth_place"> & Partial<Pick<Storyteller, "gender">>;
 
@@ -148,14 +154,20 @@ export function buildBookView(o: BuildBookViewInput): BookView {
   const present = keys.filter(hasContent);
 
   const ref = (s: ViewStory, sectionRu: string): StoryRef => ({ id: s.id, title: storyLabel(s, sectionRu, o.locale), state: STATE(s.status), href: o.caps.showTokens ? o.storyHref(s.id) : null });
-  const textOf = (id: string) => o.stories.find((s) => s.id === id)?.text_ru ?? null;
-  const fragment = (p: ForeignPiece, inChapter: boolean, sentences: readonly number[] | null): FragmentView => ({
+  // Л6a (#1382): кусок главы на языке рассказа — из оригинала истории на языке главы (предложения считаны по нему); у
+  // истории без оригинала — русский текст, как было
+  const textOf = (id: string, lang: BookLang | null) => {
+    const s = o.stories.find((x) => x.id === id);
+    if (s?.original) return lang && s.original.lang === lang ? s.original.text : lang === "ru" ? (s.text_ru ?? null) : null;
+    return s?.text_ru ?? null;
+  };
+  const fragment = (p: ForeignPiece, inChapter: boolean, sentences: readonly number[] | null, lang: BookLang | null = null): FragmentView => ({
     storyId: p.storyId,
     storyTitle: p.title,
     from: p.from,
     fromRu: p.fromRu,
     caption: foreignCaption(p),
-    text: p.text ?? (sentences ? fragmentText(textOf(p.storyId), sentences) : null),
+    text: p.text ?? (sentences ? fragmentText(textOf(p.storyId, lang), sentences) : null),
     href: o.caps.showTokens ? o.storyHref(p.storyId) : null,
     inChapter,
   });
@@ -185,8 +197,9 @@ export function buildBookView(o: BuildBookViewInput): BookView {
       const { inChapter, later } = storiesInChapterOrder(ready.storyOrder, items);
       // #684: чужие куски главы; текст — по номерам предложений строки главы (scores.fragments.in)
       const main = o.rows.filter((r) => r.storyteller_id === st.id && r.block === block && isMainRow(r));
-      const stored = storedPieces(main.find((r) => isShownChapter(r)) ?? main[0], "in");
-      const foreign = pieces ? chapterForeign(o.rows, st.id, block, own).map((p) => fragment(p, true, stored.find((x) => x.storyId === p.storyId)?.sentences ?? null)) : [];
+      const mainRow = main.find((r) => isShownChapter(r)) ?? main[0];
+      const stored = storedPieces(mainRow, "in");
+      const foreign = pieces ? chapterForeign(o.rows, st.id, block, own).map((p) => fragment(p, true, stored.find((x) => x.storyId === p.storyId)?.sentences ?? null, mainRow?.lang ?? null)) : [];
       const sources = inChapter.length || new Set(foreign.map((f) => f.storyId)).size;
       const started = sectionRecord(record, "chapter", new Set([...items.map((s) => s.id), ...foreign.map((f) => f.storyId)]).size, Boolean(o.ux), o.locale);
       return {

@@ -2,7 +2,7 @@
 // (рассказ, глава сборщика, строка story_texts, сказка). Чистые функции без server-only — тестируются напрямую.
 import type { BookChapter, FamilyEntityKind, Story } from "@/lib/types";
 import { normName } from "@/lib/entities/replace";
-import type { Speller, SpellingEdit } from "./match";
+import { spellNative, type Speller, type SpellingEdit } from "./match";
 
 /**
  * Правка записи словаря / человека древа → замена при показе (или null — ничего не меняем в текстах).
@@ -41,22 +41,32 @@ export function spellStory<T extends Partial<StoryTextFields>>(s: T, sp: Speller
   };
 }
 
-/** Строка story_texts (#230): язык строки решает, какие замены. */
-export function spellStoryText<T extends { lang: string; title?: string | null; text?: string | null; quote?: string | null }>(r: T, sp: Speller): T {
+/**
+ * Строка story_texts (#230): язык строки решает, какие замены. Л6a (#1382): оригинал на языке рассказа (is_original, не ru) —
+ * формы имени по правилам его языка (spellNative); переводы и русские строки — как было.
+ */
+export function spellStoryText<T extends { lang: string; title?: string | null; text?: string | null; quote?: string | null; is_original?: boolean | null }>(r: T, sp: Speller): T {
   if (!sp.active) return r;
+  if (r.is_original && r.lang !== "ru") return { ...r, title: spellNative(sp, r.title, r.lang), text: spellNative(sp, r.text, r.lang), quote: spellNative(sp, r.quote, r.lang) };
   return { ...r, title: sp.text(r.title, r.lang), text: sp.text(r.text, r.lang), quote: sp.text(r.quote, r.lang) };
 }
 
+/** Л6a (#1382): главная строка главы на языке рассказа (сборка на kk / ko / en / uk, scores.origin = язык строки). */
+const nativeChapterRow = (r: { lang: string; scores?: unknown }) =>
+  r.lang !== "ru" && Boolean(r.scores && typeof r.scores === "object" && (r.scores as { origin?: unknown }).origin === r.lang);
+
 /** Глава сборщика (book_chapters) на своём языке: заголовок, текст, эпиграф, связка, подзаголовки. */
-export function spellChapterRow<T extends Pick<BookChapter, "lang" | "title" | "text" | "epigraph" | "captions"> & { link?: string | null }>(r: T, sp: Speller): T {
+export function spellChapterRow<T extends Pick<BookChapter, "lang" | "title" | "text" | "epigraph" | "captions"> & { link?: string | null; scores?: unknown }>(r: T, sp: Speller): T {
   if (!sp.active) return r;
+  // Л6a (#1382): глава, собранная на языке рассказа, — оригинал: формы имени по правилам языка
+  const fix = <V extends string | null | undefined>(v: V): V => (nativeChapterRow(r) ? spellNative(sp, v, r.lang) : sp.text(v, r.lang));
   return {
     ...r,
-    title: sp.text(r.title, r.lang),
-    text: sp.text(r.text, r.lang),
-    epigraph: sp.text(r.epigraph, r.lang),
-    ...(r.link !== undefined ? { link: sp.text(r.link, r.lang) } : {}),
-    captions: Array.isArray(r.captions) ? r.captions.map((c) => ({ ...c, text: sp.text(c.text, r.lang) })) : r.captions,
+    title: fix(r.title),
+    text: fix(r.text),
+    epigraph: fix(r.epigraph),
+    ...(r.link !== undefined ? { link: fix(r.link) } : {}),
+    captions: Array.isArray(r.captions) ? r.captions.map((c) => ({ ...c, text: fix(c.text) })) : r.captions,
   };
 }
 

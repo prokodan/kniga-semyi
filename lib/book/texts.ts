@@ -136,3 +136,19 @@ export function storyNeedsCheck(story: TextColumns & { id: string }, rows: reado
 
 // А3-5: загрузка story_texts на supabase-js — в lib/db/book/texts.ts (правило долга: .from только в lib/db); путь импорта прежний.
 export { loadStoryTexts } from "@/lib/db/book/texts";
+
+/**
+ * Л6a (#1382, флаг book_any_lang): текст для тех, кто читает историю одним полем text_ru (сказка, древо). У истории на
+ * языке рассказа колонки пусты (Л4e) — и прежде она молча пропускалась. Пустой text_ru → русский перевод, если он есть
+ * (сказка пишется по-русски, её проверки имён и годов сравнивают с русским текстом), иначе оригинал на языке рассказа;
+ * заголовок — оттуда же, если своего нет. История с text_ru — тот же объект.
+ */
+export function withNativeTexts<T extends { id: string; title?: string | null; text_ru?: string | null }>(stories: readonly T[], rows: readonly StoryTextRow[]): T[] {
+  if (!rows.length) return [...stories];
+  return stories.map((s) => {
+    if (s.text_ru?.trim()) return s;
+    const t = storyTextFor({ id: s.id, title: null, quote: null, text_ru: null, title_ko: null, quote_ko: null, text_ko: null }, rows, ["ru"]);
+    if (!t?.text?.trim()) return s;
+    return "title" in s && !s.title?.trim() ? { ...s, text_ru: t.text, title: t.title } : { ...s, text_ru: t.text };
+  });
+}

@@ -11,6 +11,7 @@
 // Цепочки «А → Б, Б → В» схлопываются в «А → В»; «А → Б, Б → А» — правок нет. Все замены — за один проход по тексту.
 import { fold } from "@/lib/book/assemble/metrics";
 import { KO_PARTICLES, normName } from "@/lib/entities/replace";
+import { replaceNames } from "@/lib/book/names";
 
 /** Одна правка семьи: русское и / или корейское написание (что поменялось). */
 export interface SpellingEdit {
@@ -268,18 +269,42 @@ export interface Speller {
   /** Есть ли правки (нет — всё показывается как раньше) */
   readonly active: boolean;
   text<T extends string | null | undefined>(value: T, lang: SpellLang): T;
+  /**
+   * Л6a (#1382): текст-оригинал на языке рассказа (kk / ko / en / uk — строка story_texts с is_original, главная строка
+   * главы на этом языке) — формы имени по правилам языка (lib/book/names.ts, правила Л5b): Асанға → Әлібекке, 영숙이 →
+   * 영수가, Harold's → Harald's. Ищем те же написания, что словарь у оригинала: ko — корейское и основное, остальные —
+   * основное (казахское написание словарь пишет основной заменой). ru — как text(). Нет метода — как text().
+   */
+  native?<T extends string | null | undefined>(value: T, lang: SpellLang): T;
 }
 
 export const NO_SPELLING: Speller = { active: false, text: (v) => v };
 
-export function createSpeller(rules: SpellingRules): Speller {
+/** Л6a: оригинал на языке рассказа — правилами языка; у спеллера без native (заглушки, тесты) и для ru — как text(). */
+export function spellNative<T extends string | null | undefined>(sp: Speller, value: T, lang: SpellLang): T {
+  return lang !== "ru" && sp.native ? sp.native(value, lang) : sp.text(value, lang);
+}
+
+/**
+ * `native` (Л6a, флаг book_any_lang): оригиналы на языке рассказа — формами по правилам языка (Speller.native). Без опции
+ * — метода нет, оригиналы идут прежней заменой (text), как до Л6a.
+ */
+export function createSpeller(rules: SpellingRules, opts: { native?: boolean } = {}): Speller {
   if (!rules.ru.length && !rules.ko.length) return NO_SPELLING;
+  const text = <T extends string | null | undefined>(value: T, lang: SpellLang): T => {
+    if (typeof value !== "string" || !value) return value;
+    // корейский — хангыль; остальные языки книги (ru, kk) — кириллица
+    return (lang === "ko" ? spellKo(value, rules.ko).text : spellRu(value, rules.ru).text) as T;
+  };
+  if (!opts.native) return { active: true, text };
   return {
     active: true,
-    text<T extends string | null | undefined>(value: T, lang: SpellLang): T {
+    text,
+    native<T extends string | null | undefined>(value: T, lang: SpellLang): T {
       if (typeof value !== "string" || !value) return value;
-      // корейский — хангыль; остальные языки книги (ru, kk) — кириллица
-      return (lang === "ko" ? spellKo(value, rules.ko).text : spellRu(value, rules.ru).text) as T;
+      if (lang === "ru") return spellRu(value, rules.ru).text as T;
+      const pairs = lang === "ko" ? [...rules.ko, ...rules.ru] : rules.ru;
+      return replaceNames(value, pairs, lang).text as T;
     },
   };
 }

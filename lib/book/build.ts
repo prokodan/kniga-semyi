@@ -2,7 +2,7 @@ import "server-only";
 // Сборка книги (I5): готовые главы семьи → PDF A5 → bucket books → books.status building → ready | failed.
 // Supabase (service-ключ) — прод; без него — память процесса (локальный запуск, mock), PDF отдаётся из памяти.
 import { env } from "@/lib/env";
-import { DEFAULT_CULTURE_PACKS, type Book, type BookStatus, type Family, type FamilyEntity, type Story, type Storyteller } from "@/lib/types";
+import { DEFAULT_CULTURE_PACKS, type Book, type BookChapter, type BookStatus, type Family, type FamilyEntity, type Story, type Storyteller } from "@/lib/types";
 import { BUCKETS } from "@/lib/db";
 import { bookRepoOrNull, type BookRepo } from "@/lib/db/book";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
@@ -324,6 +324,22 @@ async function loadRecipeCards(src: BookSource, level: BookLevel): Promise<Recip
   return recipeCards(level.recipes, await loadDecisions(src.family.id).catch(() => []), langs);
 }
 
+/**
+ * Л6a (#1382, флаг book_any_lang): уровень книги по тексту истории на её языке — оригиналы (story_texts) и главы на языках
+ * книги (readyChaptersAny). Без флага — пусто: уровень как раньше (только text_ru, русские главы).
+ */
+function levelLangs(
+  src: BookSource,
+  rows: readonly BookChapter[],
+  storytellerId: string,
+  ready: Parameters<typeof bookLevel>[0]["chapters"],
+): Pick<Parameters<typeof bookLevel>[0], "anyLang" | "texts" | "chapters"> {
+  const ctx = ctxOf(src);
+  if (!flagFor("book_any_lang", ctx)) return { chapters: ready };
+  const langs = effectiveBookLangs(src.family, { kk: flagFor("lang_kk", ctx), any: true });
+  return { anyLang: true, texts: src.texts ?? [], chapters: readyChaptersAny(rows, storytellerId, langs) };
+}
+
 /** Откуда слушать «Наказ внукам»: одна история — её страница голоса, несколько — страница голосов главы «Слова внукам». */
 function behestVoice(level: BookLevel, storytellerId: string): string | null {
   const ids = [...new Set(level.behestLines.map((p) => p.storyId).filter(Boolean))];
@@ -342,7 +358,7 @@ export async function getBookLevel(familyId: string): Promise<BookLevelView | nu
     const [rows, entities] = await Promise.all([loadChapterRows(familyId), loadEntities(familyId)]);
     const level = bookLevel({
       stories: src.stories,
-      chapters: readyChapters(rows, src.storyteller.id),
+      ...levelLangs(src, rows, src.storyteller.id, readyChapters(rows, src.storyteller.id)),
       packs: src.family.culture_packs?.length ? src.family.culture_packs : [...DEFAULT_CULTURE_PACKS],
       entities,
       behestStored: storedBehestOf(rows, src.storyteller.id),
@@ -551,7 +567,7 @@ export async function composeInput(
       try {
         const level = bookLevel({
           stories: src.stories,
-          chapters: ready,
+          ...levelLangs(src, rows, st.id, ready),
           packs: src.family.culture_packs?.length ? src.family.culture_packs : [...DEFAULT_CULTURE_PACKS],
           entities: await loadEntities(familyId),
           behestStored: storedBehestOf(rows, st.id),
@@ -564,7 +580,7 @@ export async function composeInput(
         const voice = behestVoice(level, st.id);
         const lines = level.behestLines;
         if (voice) {
-          const view = behestView(level.behest, storedBehestOf(rows, st.id));
+          const view = behestView(level.behest, storedBehestOf(rows, st.id), level.behestLang);
           if (view.phrases.length) anyBehest = { lang: view.lang, phrases: view.phrases.map((p) => ({ text: p.text, tr: { ...p.tr } })), voiceUrl: `${origin.replace(/\/+$/, "")}${voice}` };
         }
         // #548: переводы фраз на языки книги — только если хотя бы одна фраза переведена (иначе модель как раньше)

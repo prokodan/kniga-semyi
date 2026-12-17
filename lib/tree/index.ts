@@ -6,6 +6,8 @@ import { applyPlanToRepo, getTreeRepo, type TreeRepo } from "./repo";
 export { entityPhotoPath } from "./repo";
 import { createTreeEditor } from "./edit";
 import { saveSpelling } from "@/lib/spelling/store";
+import { bookRepoOrNull } from "@/lib/db/book";
+import { withNativeTexts } from "@/lib/book/texts";
 
 export { TreeConflictError } from "./repo";
 export { TreeEditError, type PlaceRole } from "./edit";
@@ -20,7 +22,7 @@ export async function loadTree(
   opts: { write?: boolean; viewer?: string | null; repo?: TreeRepo; layout?: LayoutOptions } = {},
 ): Promise<{ model: TreeModel; source: TreeSource }> {
   const repo = opts.repo ?? getTreeRepo();
-  const src = await repo.load(familyId);
+  const src = await withNativeChapters(await repo.load(familyId));
   const plan = planTree(src);
   if (opts.write && !planIsEmpty(plan)) {
     try {
@@ -31,6 +33,24 @@ export async function loadTree(
   }
   const merged = applyPlan(src, plan);
   return { model: layoutTree(merged, plan.claims, opts.viewer, opts.layout), source: merged };
+}
+
+/**
+ * Л6a (#1382, флаг book_any_lang): главы на языке рассказа (колонки text_ru пусты, оригинал — story_texts, Л4e) — с текстом
+ * (русский перевод или оригинал: withNativeTexts), чтобы древо видело в них обращения («апам», «мама») и ответы о супруге.
+ * Такая глава бывает только у семьи с флагом (её делает шаг edit Л4e), поэтому отдельной проверки флага здесь нет. Без
+ * базы, без таких глав или сбой чтения — как было.
+ */
+async function withNativeChapters(src: TreeSource): Promise<TreeSource> {
+  const empty = src.chapters.filter((c) => !c.text_ru?.trim()).map((c) => c.id);
+  const books = bookRepoOrNull();
+  if (!empty.length || !books) return src;
+  try {
+    return { ...src, chapters: withNativeTexts(src.chapters, await books.storyTexts(empty)) };
+  } catch (e) {
+    console.warn(`[tree] ${src.familyId.slice(0, 8)}: тексты на языке рассказа — ${e instanceof Error ? e.message : e}`);
+    return src;
+  }
 }
 
 /** spelling — флаг name_spelling включён семье: новое имя человека древа — замена «было → стало» при показе глав (чат U). */

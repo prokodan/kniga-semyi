@@ -212,7 +212,21 @@ export interface FamilyWordsInput {
   packs: readonly string[];
   /** Словарь семьи (family_entities) */
   entities: readonly Pick<FamilyEntity, "kind" | "name_ru" | "description">[];
+  /**
+   * Л6a (#1382, флаг book_any_lang): язык текстов — истории на языке рассказа. Слова самого этого языка в его тексте —
+   * обычные слова, не «слова семьи»: у kk — глоссарий пакета kz и казахские домашние слова родства, у uk — пакет ua и
+   * украинские. Слова словаря семьи и корё мар остаются. Нет — русский текст, как было.
+   */
+  lang?: BookLang;
 }
+
+/** Л6a: пакет, чьи слова — обычные слова языка (казахский глоссарий в казахском тексте не поясняем). */
+const NATIVE_PACK: Partial<Record<BookLang, string>> = { kk: "kz", uk: "ua" };
+/** Л6a: домашние слова родства, которые в тексте этого языка — просто слова языка. */
+const NATIVE_HOME: Partial<Record<BookLang, ReadonlySet<string>>> = {
+  kk: new Set(["апа", "апам", "ана", "анам", "ене", "көке", "көкем", "әке", "әкем", "әже", "әжем", "ата", "атам", "нағашы", "нағашым", "інім", "сіңлім", "қарындасым", "ағай", "аға", "апай", "тәте", "жеңге", "немере", "немерелер", "шөбере"]),
+  uk: new Set(["мамо", "тато", "бабуся", "бабуня", "дідусь"]),
+};
 
 /**
  * «Слова нашей семьи»: слова семьи, которые звучат в текстах книги, со значением. Первым смотрим словарь семьи (её
@@ -223,7 +237,9 @@ export interface FamilyWordsInput {
 export function familyWords(input: FamilyWordsInput): FamilyWords {
   const text = wordsOf(input.texts.join("\n"));
   if (!text.length) return { words: [], missing: [] };
-  const glossary = glossaryCandidates(input.packs);
+  const ownPack = input.lang ? NATIVE_PACK[input.lang] : undefined;
+  const ownHome = input.lang ? NATIVE_HOME[input.lang] : undefined;
+  const glossary = ownPack ? glossaryCandidates(input.packs).filter((c) => c.source !== ownPack) : glossaryCandidates(input.packs);
   const byForm = new Map<string, Candidate>();
   for (const c of glossary) for (const f of c.forms) if (!byForm.has(f)) byForm.set(f, c);
 
@@ -243,7 +259,7 @@ export function familyWords(input: FamilyWordsInput): FamilyWords {
   // 2. глоссарий пакетов семьи
   candidates.push(...glossary);
   // 3. домашние слова и подсказки пакетов без значения
-  for (const w of familyWordList(input.packs)) if (!byForm.has(w) && !candidates.some((c) => c.forms.includes(w))) unexplained.push(w);
+  for (const w of familyWordList(ownPack ? normalizePacks(input.packs).filter((id) => id !== ownPack) : input.packs)) if (!byForm.has(w) && !candidates.some((c) => c.forms.includes(w)) && !ownHome?.has(w)) unexplained.push(w);
 
   // длинные слова — первыми: «нағашы ата» занимает свои слова, и «ата» внутри него отдельно не считается
   const taken = new Set<number>();

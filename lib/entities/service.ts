@@ -129,7 +129,10 @@ function clean(s: string | null | undefined, max: number): string | null {
 export const KO_REWRITE_KINDS: readonly FamilyEntityKind[] = ["person", "place"];
 
 export function chapterMentions(ch: ChapterText, name: string): boolean {
-  return [ch.title, ch.quote, ch.text_ru].some((t) => mentionsRu(t, name));
+  if ([ch.title, ch.quote, ch.text_ru].some((t) => mentionsRu(t, name))) return true;
+  // Л6a (#1382): у истории на языке рассказа русских колонок нет — имя ищем в оригинале по правилам его языка
+  const o = ch.original;
+  return Boolean(o && [o.title, o.quote, o.text].some((t) => mentionsName(t, name, o.lang)));
 }
 
 export interface EntityServiceDeps {
@@ -341,9 +344,13 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations, 
     }
     let recorded = false;
     for (const e of edits) if (await recordSpelling?.(familyId, { ...e, entity_id: entityId, source: "names" })) recorded = true;
-    const from = main?.from_ru;
-    if (!from) return { mentioned: [], recorded };
-    const mentioned = (await repo.chapters(familyId)).filter((ch) => !BUSY.includes(ch.status) && chapterMentions(ch, from)).map((ch) => ch.id);
+    // Л6a (#1382): прежнее казахское и корейское написание ищем и в оригиналах на языке рассказа
+    const froms = [main?.from_ru, ...edits.slice(1).map((e) => e.from_ru), main?.from_ko].filter((x): x is string => Boolean(x));
+    if (!main?.from_ru && !froms.length) return { mentioned: [], recorded };
+    const native = (ch: ChapterText, f: string) => f !== main?.from_ru && Boolean(ch.original && [ch.original.title, ch.original.quote, ch.original.text].some((t) => mentionsName(t, f, ch.original!.lang)));
+    const mentioned = (await repo.chapters(familyId))
+      .filter((ch) => !BUSY.includes(ch.status) && froms.some((f) => (f === main?.from_ru ? chapterMentions(ch, f) : native(ch, f))))
+      .map((ch) => ch.id);
     return { mentioned, recorded };
   }
 

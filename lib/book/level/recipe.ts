@@ -17,6 +17,7 @@ import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import type { BookLang, LifeBlock } from "@/lib/types";
 import { fold, splitParagraphs, splitSentences } from "../assemble/metrics";
 import { isKinWord } from "../assemble/source";
+import { nativeLexicon } from "./recipe-native";
 
 export const RECIPE_MAX: number = OTK_THRESHOLDS.recipe.max;
 export const RECIPE_MAX_STEPS: number = OTK_THRESHOLDS.recipe.maxSteps;
@@ -49,6 +50,8 @@ export interface RecipeStory {
   title: string | null;
   /** Текст истории после редактора (text_ru) */
   text: string;
+  /** Л6a (#1382, флаг book_any_lang): язык текста — история на языке рассказа (kk / ko / en / uk); нет — русский */
+  lang?: BookLang;
 }
 
 export interface FamilyRecipe {
@@ -64,6 +67,8 @@ export interface FamilyRecipe {
   ingredients: string[];
   /** Шаги — предложения истории дословно, в порядке рассказа */
   steps: string[];
+  /** Л6a (#1382): язык слов карточки — рецепт из истории на языке рассказа; нет — русский */
+  lang?: Exclude<BookLang, "ru">;
 }
 
 // ---------------- слова: формы без ИИ ----------------
@@ -94,7 +99,7 @@ const adjForms = (base: string): string[] => {
   return ADJ_ENDINGS.map((e) => stem + e);
 };
 
-interface Term {
+export interface Term {
   /** Как печатаем: начальная форма */
   base: string;
   /** Слова названия; у каждого — набор форм (после fold) */
@@ -152,6 +157,42 @@ const MADE = /^(?:при|на)?(?:готов[ия][лт]|готовк|стряп
 
 const isCooking = (w: string) => COOKING.test(w) && !NOT_COOKING.test(w);
 
+/**
+ * Л6a (#1382): правила рецепта одного языка — списки продуктов и блюд, слова готовки, «кто готовил». Русские — прежние
+ * (байт в байт); kk / ko / en / uk — ./recipe-native.ts. Все слова сравниваются после fold (как wordsOf).
+ */
+export interface RecipeLexicon {
+  foods: readonly Term[];
+  dishes: readonly Term[];
+  /** Слово готовки (после fold) */
+  cooking(w: string): boolean;
+  /** «Готовила / пекла» — указание на повара, не шаг */
+  made: RegExp;
+  /** Язык с заглавными буквами: шаг — с заглавной (у корейского заглавных нет) */
+  cased: boolean;
+  /** Слово как стоит в предложении → «кто готовил», если это слово родства в именительном; иначе null */
+  kin(raw: string): string | null;
+  /** Формы слова карточки, которого нет в списках (после fold) */
+  forms(word: string): Set<string>;
+}
+
+/** Русские правила (как до Л6a). */
+const RU: RecipeLexicon = {
+  foods: FOOD_WORDS,
+  dishes: DISH_WORDS,
+  cooking: isCooking,
+  made: MADE,
+  cased: true,
+  // слово родства — со строчной («Мама солила…» → «мама»)
+  kin: (w) => (isKinLike(w) && isNominative(w) ? w[0]!.toLowerCase() + w.slice(1) : null),
+  forms: (w) => new Set([w]),
+};
+
+/** Правила языка рецепта: ru и неизвестный язык — русские (как было). */
+export function recipeLexicon(lang: BookLang | undefined): RecipeLexicon {
+  return (lang && lang !== "ru" && nativeLexicon(lang)) || RU;
+}
+
 interface Hit {
   term: Term;
   /** Номер первого слова в предложении */
@@ -187,22 +228,22 @@ interface Sentence {
   cooking: boolean;
 }
 
-function sentencesOf(text: string): Sentence[] {
+function sentencesOf(text: string, lx: RecipeLexicon = RU): Sentence[] {
   return splitParagraphs(text)
     .flatMap(splitSentences)
     .map(squeeze)
     .filter(Boolean)
     .map((s) => {
       const words = wordsOf(s);
-      return { text: s, words, foods: findTerms(words, FOOD_WORDS), dishes: findTerms(words, DISH_WORDS), cooking: words.some(isCooking) };
+      return { text: s, words, foods: findTerms(words, lx.foods), dishes: findTerms(words, lx.dishes), cooking: words.some((w) => lx.cooking(w)) };
     });
 }
 
 /** Годный шаг: целое предложение, не вопрос, без «[неразборчиво]», не длиннее порога; слово готовки или два продукта. */
-function isStep(s: Sentence): boolean {
+function isStep(s: Sentence, lx: RecipeLexicon = RU): boolean {
   if (/[?]/.test(s.text) || /\[\s*(неразборчиво|…|\.\.\.)\s*\]/i.test(s.text)) return false;
   if (s.words.length < 2 || s.words.length > STEP_MAX_WORDS) return false;
-  if (!/^[\p{Lu}\d«"—–-]/u.test(s.text)) return false;
+  if (!(lx.cased ? /^[\p{Lu}\d«"—–-]/u : /^[\p{L}\d«"“—–-]/u).test(s.text)) return false;
   const things = new Set([...s.foods, ...s.dishes].map((h) => h.term.base)).size;
   return (s.cooking && things >= 1) || new Set(s.foods.map((h) => h.term.base)).size >= 2 || (s.cooking && s.words.length <= 8);
 }
@@ -218,21 +259,22 @@ function original(sentence: string, at: number, size = 1): string {
  * («Апам.», «Бабка Пелагея, шаньги.»), после тире («Кукси — омани.») или рядом со словом «готовила / пекла / делала».
  * Слово печатаем как сказано; косвенный падеж («у мамы», «маму») не берём — нет прямого ответа, строки «кто готовил» нет.
  */
-function cookOf(sentences: readonly Sentence[]): string | null {
+function cookOf(sentences: readonly Sentence[], lx: RecipeLexicon = RU): string | null {
   for (const s of sentences.slice(0, 3)) {
     const raw = s.text.match(/[\p{L}]+/gu) ?? [];
     for (let i = 0; i < raw.length; i++) {
       const w = raw[i]!;
-      if (!isKinLike(w)) continue;
+      // слово родства (ru: в любом падеже, kk / ko / en / uk — форма из правил языка)
+      if (lx === RU ? !isKinLike(w) : lx.kin(w) === null) continue;
       const first = i === 0;
       const afterDash = new RegExp(`[—–-]\\s*${escapeRe(w)}(?![\\p{L}])`, "u").test(s.text);
-      const nearMade = [s.words[i - 1], s.words[i + 1], s.words[i + 2]].some((x) => x && MADE.test(x));
+      const nearMade = [s.words[i - 1], s.words[i + 1], s.words[i + 2]].some((x) => x && lx.made.test(x));
       if (!first && !afterDash && !nearMade) continue;
-      if (!isNominative(w)) continue;
+      // ru: только именительный; слово родства — со строчной («Мама солила…» → «мама»), имя — как сказано
+      const kin = lx.kin(w);
+      if (kin === null) continue;
       const next = raw[i + 1];
-      const named = next && /^\p{Lu}/u.test(next) && !findTerms([fold(next)], DISH_WORDS).length && !findTerms([fold(next)], FOOD_WORDS).length;
-      // слово родства — со строчной («Мама солила…» → «мама»), имя — как сказано
-      const kin = w[0]!.toLowerCase() + w.slice(1);
+      const named = next && /^\p{Lu}/u.test(next) && !findTerms([fold(next)], lx.dishes).length && !findTerms([fold(next)], lx.foods).length;
       return named ? `${kin} ${next}` : kin;
     }
   }
@@ -252,13 +294,16 @@ const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 export function recipeOf(story: RecipeStory): FamilyRecipe | null {
   const text = story.text ?? "";
   if (!text.trim()) return null;
-  const sentences = sentencesOf(text);
-  const steps = sentences.filter(isStep);
+  // Л6a (#1382): история на языке рассказа — правила её языка; русская — как было
+  const lang = story.lang && story.lang !== "ru" && nativeLexicon(story.lang) ? (story.lang as Exclude<BookLang, "ru">) : undefined;
+  const lx = recipeLexicon(lang);
+  const sentences = sentencesOf(text, lx);
+  const steps = sentences.filter((s) => isStep(s, lx));
   if (!steps.length) return null;
   // продукты — из шагов и из остальных предложений истории о блюде (рассказчик перечисляет их и отдельной фразой)
   const ingredients: string[] = [];
   for (const s of sentences) {
-    if (!isStep(s) && s.foods.length < 2 && !s.dishes.length) continue;
+    if (!isStep(s, lx) && s.foods.length < 2 && !s.dishes.length) continue;
     for (const h of s.foods) if (!ingredients.includes(h.term.base)) ingredients.push(h.term.base);
   }
   if (ingredients.length < RECIPE_MIN_INGREDIENTS) return null;
@@ -276,10 +321,11 @@ export function recipeOf(story: RecipeStory): FamilyRecipe | null {
     block: story.block,
     storyTitle: story.title?.trim() || null,
     dish,
-    cook: cookOf(sentences),
+    cook: cookOf(sentences, lx),
     // блюдо — не продукт самого себя («хлеб» в рецепте хлеба)
     ingredients: ingredients.filter((x) => !dish || fold(x) !== fold(dish)).slice(0, RECIPE_MAX_INGREDIENTS),
     steps: steps.slice(0, RECIPE_MAX_STEPS).map((s) => s.text),
+    ...(lang ? { lang } : {}),
   };
   if (recipe.ingredients.length < RECIPE_MIN_INGREDIENTS) return null;
   // проверка кодом — та же, что у ОТК: слово не из истории → рецепта нет (лучше без карточки, чем с выдумкой)
@@ -309,10 +355,10 @@ export function familyRecipes(stories: readonly RecipeStory[], max = RECIPE_MAX)
 // ---------------- проверка кодом ----------------
 
 /** Формы слова карточки, которые ищем в истории: само слово и, если оно из списков, все формы этого слова. */
-function formsOfCardWord(words: readonly string[]): Set<string>[] {
-  const lists = [...FOOD_WORDS, ...DISH_WORDS];
+function formsOfCardWord(words: readonly string[], lx: RecipeLexicon = RU): Set<string>[] {
+  const lists = [...lx.foods, ...lx.dishes];
   const t = lists.find((x) => x.parts.length === words.length && x.parts.every((forms, i) => forms.has(words[i]!)));
-  return t ? t.parts : words.map((w) => new Set([w]));
+  return t ? t.parts : words.map((w) => lx.forms(w));
 }
 
 /**
@@ -320,12 +366,13 @@ function formsOfCardWord(words: readonly string[]): Set<string>[] {
  * не различаем, остальное — знак в знак); блюдо, «кто готовил» и каждый продукт — слово истории (в любой его форме,
  * несколько слов — подряд). Независимо от выбора: функция смотрит только на карточку и на текст.
  */
-export function recipeOutside(recipe: Pick<FamilyRecipe, "dish" | "cook" | "ingredients" | "steps">, storyText: string): string[] {
+export function recipeOutside(recipe: Pick<FamilyRecipe, "dish" | "cook" | "ingredients" | "steps"> & Partial<Pick<FamilyRecipe, "lang">>, storyText: string): string[] {
   const flat = squeeze(storyText);
   const story = wordsOf(storyText);
   const out: string[] = [];
+  const lx = recipeLexicon(recipe.lang);
   const has = (phrase: string): boolean => {
-    const parts = formsOfCardWord(wordsOf(phrase));
+    const parts = formsOfCardWord(wordsOf(phrase), lx);
     if (!parts.length) return true;
     for (let i = 0; i + parts.length <= story.length; i++) if (parts.every((forms, j) => forms.has(story[i + j]!))) return true;
     return false;
@@ -413,7 +460,8 @@ export function recipeCards(recipes: readonly FamilyRecipe[], stored: readonly {
     const saved = readStoredRecipe(row?.payload);
     const tr: RecipeCard["tr"] = {};
     for (const l of langs) {
-      if (!isRecipeLang(l)) continue;
+      // Л6a: рецепт на языке рассказа на свой язык не переводится
+      if (!isRecipeLang(l) || l === r.lang) continue;
       const t = recipeTranslation(r, saved, l);
       if (t) tr[l] = t;
     }
@@ -430,7 +478,7 @@ export function recipesToTranslate(recipes: readonly FamilyRecipe[], stored: rea
     if (row?.choice === "hide") continue;
     const saved = readStoredRecipe(row?.payload);
     const fresh = saved?.hash === recipeHash(r) ? saved : null;
-    for (const l of langs) if (isRecipeLang(l) && !fresh?.tried.includes(l)) out.push({ recipe: r, lang: l });
+    for (const l of langs) if (isRecipeLang(l) && l !== r.lang && !fresh?.tried.includes(l)) out.push({ recipe: r, lang: l });
   }
   return out;
 }

@@ -16,7 +16,7 @@ type Ai = Pick<AiRouter, "run" | "runWithMeta">;
 type RunOpts = Parameters<AiRouter["run"]>[2];
 
 export interface RecipeTranslateInput {
-  recipe: Pick<FamilyRecipe, "storyId" | "dish" | "cook" | "ingredients" | "steps">;
+  recipe: Pick<FamilyRecipe, "storyId" | "dish" | "cook" | "ingredients" | "steps"> & Partial<Pick<FamilyRecipe, "lang">>;
   lang: RecipeLang;
   names: NamePair[];
   required: NamePair[];
@@ -63,16 +63,19 @@ export async function translateRecipe(ai: Ai, input: RecipeTranslateInput, opts?
   const { paragraphs, build } = recipeParagraphs(input.recipe);
   const { avoidModels, ...runOpts } = opts ?? {};
   // Л4b (#1353): en / uk — своих написаний имён в словаре семьи нет (как у главы), обратного перевода нет (backWanted)
-  const own = input.lang === "ko" || input.lang === "kk";
+  // Л6a (#1382): рецепт из истории на языке рассказа — перевод с её языка (пары Л2b-1); обратный перевод сверяет с русским
+  // оригиналом, поэтому у такого рецепта его нет (как у en / uk), правила без ИИ и имена — те же
+  const from = input.recipe.lang ?? "ru";
+  const own = (input.lang === "ko" || input.lang === "kk") && from === "ru";
   const t = await translateChapter(
     ai,
     {
       lang: input.lang,
-      from: "ru",
+      from,
       block: "traditions",
       chapter: { paragraphs: paragraphs.map((text) => ({ text, ladder: false, stories: [] })), captions: [], epigraph: "", subtitle: "" },
-      names: own ? input.names : [],
-      required: own ? input.required : [],
+      names: input.lang === "ko" || input.lang === "kk" ? input.names : [],
+      required: input.lang === "ko" || input.lang === "kk" ? input.required : [],
     },
     runOpts,
   );
