@@ -3,7 +3,7 @@
 // (варианты пропсом в форму), и POST /api/families (проверка), и тесты.
 import { CULTURE_PACKS, normalizePacks, packOnStart } from "@/content/packs";
 import { canBook, canTell, culturePackOf, listedLanguages } from "@/lib/i18n/languages";
-import { BOOK_LANG_CHOICES } from "@/lib/pipeline/langs";
+import { ALL_BOOK_LANGS, anyBookLangChoices, BOOK_LANG_CHOICES, bookLangAllowed } from "@/lib/pipeline/langs";
 import type { BookLang, SpokenLang } from "@/lib/types";
 
 export interface Choice {
@@ -73,8 +73,12 @@ export function spokenChoices(packs: readonly string[], spokenKkOn: SpokenOn = f
   }));
 }
 
-/** Языки книги: казахский — только с флагом lang_kk (#231). */
-export function bookChoices(kkOn: boolean): Choice[] {
+/**
+ * Языки книги: казахский — только с флагом lang_kk (#231).
+ * Л3a (#1321, флаг book_any_lang): `anyOn` — любые 1–2 языка реестра (слой book ≥ beta), первый — основной, без привязки к пакету.
+ */
+export function bookChoices(kkOn: boolean, anyOn = false): Choice[] {
+  if (anyOn) return anyBookLangChoices({ kk: kkOn, any: true }).map((c) => ({ id: c.id, label: c.label }));
   return BOOK_LANG_CHOICES.filter((c) => kkOn || !(c.langs as readonly string[]).includes("kk")).map((c) => ({ id: c.id, label: c.label, hint: c.hint }));
 }
 
@@ -103,6 +107,23 @@ export function startDefaultPacks(entryPack: string | null | undefined, on?: Spo
 export class StartChoiceError extends Error {}
 
 /**
+ * Л3a (#1321, флаг book_any_lang): разбор «Языки книги» — 1–2 разных языка реестра, порядок сохраняется (первый — основной).
+ * Ошибка говорит, что исправить: неизвестный / недоступный язык, повтор, больше двух.
+ */
+export function parseAnyBook(id: string, kkOn: boolean): BookLang[] {
+  const parts = id.split(",").map((x) => x.trim()).filter(Boolean);
+  if (!parts.length) throw new StartChoiceError("Выберите, на каких языках будет книга");
+  if (parts.length > 2) throw new StartChoiceError("В книге — один или два языка: оставьте два, третий можно добавить позже");
+  if (new Set(parts).size !== parts.length) throw new StartChoiceError("Языки книги повторяются — выберите два разных языка");
+  const bad = parts.find((p) => !bookLangAllowed(p, { kk: kkOn, any: true }));
+  if (bad) {
+    const known = ALL_BOOK_LANGS.filter((l) => bookLangAllowed(l, { kk: kkOn, any: true })).join(", ");
+    throw new StartChoiceError(`Книгу на языке «${bad}» пока не делаем — выберите из списка (${known})`);
+  }
+  return parts as BookLang[];
+}
+
+/**
  * Разбор ответа формы: packs (несколько значений), spoken, book. Неизвестное — ошибка (форма их не шлёт).
  * `spokenKkOn` — флаг spoken_kk (#300): без него «По-казахски» — ошибка.
  * Ничего не выбрано в «Кто ваша семья?» — общий костяк.
@@ -111,6 +132,8 @@ export function parseStartChoices(
   input: { packs: string[]; spoken?: string | null; book?: string | null },
   kkOn: boolean,
   spokenKkOn: SpokenOn = false,
+  /** Л3a (#1321): флаг book_any_lang — любые 1–2 языка книги из реестра */
+  anyOn = false,
 ): { culture_packs: string[]; spoken_langs: SpokenLang[]; book_langs: BookLang[] } {
   // Д7a: пакеты-каркасы (`hidden`) форма не шлёт — новой семье их не выдаём; у существующих семей они продолжают работать.
   // Л2d: ua — только с флагом spoken_uk
@@ -125,6 +148,7 @@ export function parseStartChoices(
   if (!spoken) throw new StartChoiceError("Выберите, на каком языке удобнее рассказывать");
   // Л2d (решение Данила 16.12): рассказ по-украински — вместе с пакетом ua
   if (spoken.id === "uk" && !culture_packs.includes("ua")) culture_packs = normalizePacks([...culture_packs, "ua"]);
+  if (anyOn) return { culture_packs, spoken_langs: [...spoken.langs], book_langs: parseAnyBook(input.book || defaults.book, kkOn) };
   const book = bookChoices(kkOn).find((c) => c.id === (input.book || defaults.book));
   if (!book) throw new StartChoiceError("Выберите, на каких языках будет книга");
   return {
@@ -155,7 +179,9 @@ export const BOOK_LANG_PACK: Readonly<Record<string, string>> = Object.fromEntri
  * Языки книги для выбранных пакетов: «Только русский» всегда, пара с языком — только при её пакете.
  * `keep` — выбор, пришедший с древа (?langs=), остаётся вариантом, даже если пакет не отмечен.
  */
-export function bookChoicesFor(packs: readonly string[], kkOn: boolean, keep?: string | null): Choice[] {
+export function bookChoicesFor(packs: readonly string[], kkOn: boolean, keep?: string | null, anyOn = false): Choice[] {
+  // Л3a (#1321, флаг book_any_lang): любые 1–2 языка реестра — без привязки к пакету традиций
+  if (anyOn) return bookChoices(kkOn, true);
   return bookChoices(kkOn).filter((c) => {
     if (c.id === keep) return true;
     const langs = c.id.split(",").filter((l) => l !== "ru");
@@ -218,8 +244,8 @@ export function spokenChoicesV3(spokenKkOn: SpokenOn): Choice[] {
 }
 
 /** Языки книги в листе: 1–2 базовых языка, только разрешённые реестром (canBook) и флагом lang_kk. */
-export function bookChoicesV3(kkOn: boolean): Choice[] {
-  return bookChoices(kkOn).filter((c) => c.id.split(",").every((l) => canBook(l)));
+export function bookChoicesV3(kkOn: boolean, anyOn = false): Choice[] {
+  return bookChoices(kkOn, anyOn).filter((c) => c.id.split(",").every((l) => canBook(l)));
 }
 
 /** Традиции в листе: «без особых» (general) и слои реестра пакетов без каркасов; Л2d: ua — с флагом spoken_uk. */

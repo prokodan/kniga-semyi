@@ -4,6 +4,7 @@ import "server-only";
 // (таблицы ещё нет, сбой сети) — тоже истории: показ главы никогда не роняет страницу и книгу.
 import { SPINE, captionFor, type SpineItem } from "@/content/questions/spine";
 import { spineItemOf } from "@/lib/book/assemble/source";
+import { captionIn } from "@/lib/book/spine-captions";
 import { bookRepoOrNull, type BookRepo } from "@/lib/db/book";
 import { LIFE_BLOCKS, type BookChapter as ChapterRow, type BookLang, type LifeBlock, type Story, type Storyteller } from "@/lib/types";
 import { chapterAudioParts, playableSignedUrls, type AudioPart } from "./chapter";
@@ -43,6 +44,24 @@ export function itemCaption(questionId: string | null, block: LifeBlock, gender:
   return captionFor(item, gender) || item.title || null;
 }
 
+/** Л3a (#1334, флаг book_any_lang): подпись пункта на языке книги (основном / втором); нет подписи на языке — null. */
+/** Л3a: вторая строка подписи у книги на любом языке. */
+function captionSecondAny(questionId: string | null, block: LifeBlock, gender: "f" | "m" | null, lang: BookLang | undefined): { lang: BookLang; text: string } | null {
+  const text = itemCaptionAny(questionId, block, gender, lang);
+  return text && lang ? { lang, text } : null;
+}
+
+export function itemCaptionAny(questionId: string | null, block: LifeBlock, gender: "f" | "m" | null, lang: BookLang | undefined): string | null {
+  if (!lang) return null;
+  let item: SpineItem | null = null;
+  try {
+    item = spineItemOf(questionId, block);
+  } catch {
+    item = null;
+  }
+  return item ? captionIn(item, lang, gender) : null;
+}
+
 /**
  * #550: та же подпись второй строкой — на языке базовой пары книги (RU + KZ / RU + KR), как заголовок главы.
  * Книга только на русском, пункта нет в костяке или перевода подписи нет — null.
@@ -70,8 +89,8 @@ export interface ChapterVoice {
   title: string | null;
   /** Пункт костяка — подпись над названием истории */
   caption: string | null;
-  /** #550: подпись пункта на втором языке базовой пары книги — вторая строка; null — нет (книга только RU) */
-  captionSecond: { lang: Exclude<BookLang, "ru">; text: string } | null;
+  /** #550: подпись пункта на втором языке базовой пары книги — вторая строка; null — нет (книга только RU). Л3a: у книги на любом языке — и ru (uk | ru) */
+  captionSecond: { lang: BookLang; text: string } | null;
   parts: AudioPart[];
   /** Длительность всех частей, если известна */
   seconds: number | null;
@@ -130,14 +149,15 @@ export async function loadChapterVoices(storytellerId: string, block: LifeBlock)
   const voices = await Promise.all(
     ordered.map(async (s): Promise<ChapterVoice> => {
       const piece = s.block !== block ? incoming.find((p) => p.storyId === s.id) : undefined;
-      if (piece) return pieceVoice(s, piece, block, gender, f.book_langs ?? null);
+      if (piece) return pieceVoice(s, piece, block, gender, f.book_langs ?? null, display?.langs);
       const parts = await chapterAudioParts(s);
       const known = parts.every((p) => p.durationSec != null);
       return {
         storyId: s.id,
         title: s.title?.trim() || null,
-        caption: itemCaption(s.question_id, block, gender),
-        captionSecond: itemCaptionSecond(s.question_id, block, gender, f.book_langs),
+        // Л3a (#1334): книга на любом языке — подписи на основном и втором языке книги, русская — только если выбрана
+        caption: display ? itemCaptionAny(s.question_id, block, gender, display.langs[0]) : itemCaption(s.question_id, block, gender),
+        captionSecond: display ? captionSecondAny(s.question_id, block, gender, display.langs[1]) : itemCaptionSecond(s.question_id, block, gender, f.book_langs),
         parts,
         seconds: parts.length && known ? parts.reduce((n, p) => n + (p.durationSec ?? 0), 0) : null,
       };
@@ -179,7 +199,7 @@ export function pieceParts(seconds: IncomingPiece["seconds"], signed: (string | 
   return parts.every(Boolean) ? (parts as AudioPart[]) : null;
 }
 
-async function pieceVoice(s: Story, piece: IncomingPiece, block: LifeBlock, gender: "f" | "m" | null, langs: string[] | null): Promise<ChapterVoice> {
+async function pieceVoice(s: Story, piece: IncomingPiece, block: LifeBlock, gender: "f" | "m" | null, langs: string[] | null, anyLangs?: readonly BookLang[]): Promise<ChapterVoice> {
   const sec = Array.isArray(piece.seconds) ? piece.seconds : [];
   const signed = sec.length && sec.every(Boolean) ? await playableSignedUrls(sec.map((x) => x!.audio)) : [];
   const parts = pieceParts(piece.seconds, signed) ?? (await chapterAudioParts(s));
@@ -189,8 +209,8 @@ async function pieceVoice(s: Story, piece: IncomingPiece, block: LifeBlock, gend
   return {
     storyId: s.id,
     title: s.title?.trim() || null,
-    caption: itemCaption(question, block, gender),
-    captionSecond: itemCaptionSecond(question, block, gender, langs),
+    caption: anyLangs ? itemCaptionAny(question, block, gender, anyLangs[0]) : itemCaption(question, block, gender),
+    captionSecond: anyLangs ? captionSecondAny(question, block, gender, anyLangs[1]) : itemCaptionSecond(question, block, gender, langs),
     parts,
     seconds: parts.length && known ? parts.reduce((n, p) => n + (p.durationSec ?? 0), 0) : null,
     ...(s.block ? { source: foreignCaption({ title: s.title?.trim() || null, fromRu: BLOCKS.find((b) => b.id === s.block)?.ru ?? "Рассказы" }) } : {}),

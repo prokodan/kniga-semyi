@@ -47,7 +47,7 @@ import { linkDueBlocks, type LinkRow } from "@/lib/book/level/link-due";
 import { backNote, backTranslateChapter, backWeight, readBack, storedBack, type StoredBack } from "./back";
 import { TRANSLATION_POLICY } from "./translate-policy";
 import { JudgeUnratedError, assembleOnce, readerText, type OriginSource } from "./chapter";
-import { isChapterLang } from "./lang-rules";
+import { isChapterLang, type ChapterLang } from "./lang-rules";
 import type { ChapterChecks, CheckIssue, Composed } from "./checks";
 import { chapterOrigin, detectOrigin, originalText, type ChapterOrigin } from "./origin";
 import { effectiveOrigin, readStages, stageOf } from "./native-stage";
@@ -579,7 +579,8 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
       const lang = todo[0];
       // 5–6. уровень книги (волна 3a, §3.7): связка с предыдущей главой, её перевод, связка следующей главы; 8 — «Наказ» (#548)
       if (!lang) {
-        const linked = base === "ru" ? await linkUnit(repo, rec, key, loaded, ru, rows, hash, opts) : null;
+        // Л3a (#1334, book_any_lang): глава с оригиналом не на русском — связка по строке оригинала и на его языке
+        const linked = base === "ru" || (loaded.anyLang && isChapterLang(base)) ? await linkUnit(repo, rec, key, loaded, ru, rows, hash, opts, base) : null;
         const next = linked ?? (await behestUnit(repo, baseAi, key, loaded, ru, hash, opts)) ?? (await alignUnit(repo, db, baseAi, key, loaded, ru, opts));
         if (next) return next;
         await markChecked(repo, key, ru, hash); // #964: делать нечего — запоминаем «проверено при этом источнике»
@@ -1019,9 +1020,16 @@ async function linkUnit(
   rows: BookChapter[],
   hash: string,
   opts: { familyId: string; deadline?: number },
+  /** Л3a (#1334): язык строки, по которой строится связка (оригинал главы); ru — как всегда */
+  base: BookLang = "ru",
 ): Promise<UnitResult | null> {
   try {
-    const ruRows = await repo.tellerRuChapters(key.familyId, key.storytellerId);
+    // Л3a (#1334): соседние главы — строки того же языка (оригинал этой главы); у соседа с другим оригиналом это его перевод
+    const ruRows =
+      base === "ru"
+        ? await repo.tellerRuChapters(key.familyId, key.storytellerId)
+        : (await repo.chapterRows(key.familyId)).filter((r) => r.storyteller_id === key.storytellerId && r.lang === base);
+    const linkLang = base !== "ru" && isChapterLang(base) ? (base as Exclude<ChapterLang, "ru">) : null;
     const prev = linkable(key.block) ? previousChapter(key.block, ruRows, ORDER) : null;
     const want = prev && isShownChapter(prev) && prev.text?.trim() && ru.text?.trim() ? linkHash(prev.source_hash, hash, prev.block) : NO_LINK;
 
@@ -1030,13 +1038,13 @@ async function linkUnit(
       // #656: пробел «связку не на чем строить» живёт в gaps главы, пока связка не построена
       const gapsWith = (gap: LinkGap | null) => ({ gaps: [...(ru.gaps ?? []).filter((g) => !isLinkGap(g)), ...(gap ? [gap as unknown as BookChapter["gaps"][number]] : [])] });
       if (want === NO_LINK || !prev) {
-        await upsert(repo, key, "ru", { source_hash: hash, link: null, link_hash: NO_LINK, ...gapsWith(null) });
+        await upsert(repo, key, base, { source_hash: hash, link: null, link_hash: NO_LINK, ...gapsWith(null) });
         return { unit: "link", status: "связки нет — перед главой нет главы", more: true };
       }
       const before = await loadSource(repo, { ...key, block: prev.block });
       const made = await makeLink(
         rec.ai,
-        { src: loaded.src, chapterText: ru.text ?? "", previousBlock: prev.block, previousText: prev.text ?? "" },
+        { src: loaded.src, chapterText: ru.text ?? "", previousBlock: prev.block, previousText: prev.text ?? "", ...(linkLang ? { lang: linkLang } : {}) },
         {
           // слова рассказчика в двух главах: истории, ответы и сами тексты глав
           sources: [narratorWords(loaded.src), before ? narratorWords(before.src) : "", prev.text ?? "", ru.text ?? ""].join("\n\n"),
@@ -1045,12 +1053,14 @@ async function linkUnit(
           gender: loaded.src.gender,
           // Q3 (#1162, флаг assembler_q1): строже — повтор начала главы, голос ведущего, только сочетания рассказчика
           ...(loaded.src.q1 ? { q1: true } : {}),
+          // Л3a (#1334): проверка по правилам языка связки
+          ...(linkLang ? { lang: linkLang } : {}),
         },
         opts,
       );
       const first = spineFor(loaded.src.packs, key.block).find((i) => i.level === "must") ?? null;
       const gap = made.link ? null : linkGap({ block: key.block, previous: prev.block, reasons: made.reasons, firstItem: first });
-      await upsert(repo, key, "ru", {
+      await upsert(repo, key, base, {
         source_hash: hash,
         link: made.link,
         link_hash: want,
@@ -1063,22 +1073,23 @@ async function linkUnit(
     // 6. перевод связки — по языку за заход; связки нет — у переводов её тоже нет
     const link = want !== NO_LINK && ru.link?.trim() ? ru.link.trim() : null;
     for (const tr of rows) {
-      if (tr.lang === "ru" || tr.status !== "ready" || tr.source_hash !== hash) continue;
+      if (tr.lang === base || tr.status !== "ready" || tr.source_hash !== hash) continue;
       const target = link ? want : NO_LINK;
       if ((tr.link_hash ?? null) === target) continue;
       if (!link) {
         await upsert(repo, key, tr.lang, { source_hash: hash, link: null, link_hash: NO_LINK });
         continue;
       }
-      const lang = tr.lang as Exclude<BookLang, "ru">;
+      const lang = tr.lang as BookLang;
       const t = await translateChapter(
         rec.ai,
         {
           lang,
+          ...(base !== "ru" ? { from: base } : {}),
           block: key.block,
           chapter: { paragraphs: [{ text: link, ladder: false, stories: [] }], captions: [], epigraph: "", subtitle: "" },
-          names: namesFor(lang, loaded.entities),
-          required: requiredFor(lang, loaded.entities),
+          names: base !== "ru" ? [] : namesFor(lang as Exclude<BookLang, "ru">, loaded.entities),
+          required: base !== "ru" ? [] : requiredFor(lang as Exclude<BookLang, "ru">, loaded.entities),
         },
         opts,
       );

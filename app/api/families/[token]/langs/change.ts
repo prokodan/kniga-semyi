@@ -8,7 +8,7 @@ import { getDbOrNullFor } from "@/lib/db";
 import { familyRegion } from "@/lib/db/region-scope";
 import { langsDbRepo } from "@/lib/db/api";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
-import { effectiveBookLangs, pendingTranslations } from "@/lib/pipeline/langs";
+import { effectiveBookLangs, pendingTranslations, type BookLangFlags } from "@/lib/pipeline/langs";
 import type { MemoryPipelineRepo } from "@/lib/pipeline/repo";
 import type { SaveLangOrder } from "@/lib/payments";
 import type { BookLang, BookLangConsent, LangOrder, Uuid } from "@/lib/types";
@@ -19,7 +19,7 @@ const KICK_NOW = 8;
 const mem = globalThis as { __langConsents?: BookLangConsent[]; __langOrders?: LangOrder[] };
 
 /** Записать языки книги и поставить на перевод готовые главы, которым не хватает перевода. Возвращает id этих глав. */
-export async function writeBookLangs(familyId: Uuid, langs: BookLang[]): Promise<string[]> {
+export async function writeBookLangs(familyId: Uuid, langs: BookLang[], flags: boolean | BookLangFlags = true): Promise<string[]> {
   const repo = langsDbRepo(); // А3б: Kysely или supabase-js; null — базы нет
   let queued: string[] = [];
   if (repo) {
@@ -28,7 +28,7 @@ export async function writeBookLangs(familyId: Uuid, langs: BookLang[]): Promise
     // story_texts — область lib/book (№ 5): читает прежним клиентом; нет клиента / таблицы — пусто, остаются колонки глав
     const db = getDbOrNullFor(familyRegion());
     const rows = db ? await loadStoryTexts(db, stories.map((s) => s.id)) : [];
-    const target = effectiveBookLangs({ book_langs: langs }, true);
+    const target = effectiveBookLangs({ book_langs: langs }, flags); // Л3a: с book_any_lang — { kk, any }, иначе en / uk → ru,ko
     queued = stories
       .filter((s) => s.text_ru && pendingTranslations(target, s, rows.filter((r) => r.story_id === s.id && r.text != null).map((r) => r.lang)).length > 0)
       .map((s) => s.id);

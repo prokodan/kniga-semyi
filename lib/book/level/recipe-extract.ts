@@ -8,7 +8,7 @@
 import { RECIPE_QUESTIONS, type RecipeItem } from "@/content/questions/recipe";
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
-import type { AssembleLang } from "../assemble/lang-rules";
+import { ASSEMBLE_LANGS, type AssembleLang } from "../assemble/lang-rules";
 import { RECIPE_V2_MAX_INGREDIENTS, RECIPE_V2_MAX_STEPS, recipeOutsideWords, type FamilyRecipe } from "./recipe";
 
 /** Ниже этой уверенности модели карточки нет (промпт Д8b). */
@@ -82,4 +82,14 @@ export async function extractRecipe(ai: Pick<AiRouter, "run">, src: RecipeSource
     if (e instanceof AiUnavailableError) return { recipe: null, reason: "unavailable", confidence: 0 };
     throw e;
   }
+}
+
+/**
+ * Л3a (#1334, флаг book_any_lang): язык рецепта по языкам рассказа рассказчика — русский в рассказе (или не задан) —
+ * русский, как всегда (undefined: вход шага и ключ кэша прежние); иначе первый язык рассказа, для которого есть правила
+ * сборки (kk / ko / en / uk). Без флага — всегда undefined.
+ */
+export function recipeLangOf(spoken: readonly string[] | null | undefined, anyOn: boolean): AssembleLang | undefined {
+  if (!anyOn || !spoken?.length || spoken.includes("ru")) return undefined;
+  return spoken.find((l): l is AssembleLang => (ASSEMBLE_LANGS as readonly string[]).includes(l));
 }

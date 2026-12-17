@@ -8,7 +8,9 @@ import { describe, expect, it } from "vitest";
 import type { BookLang } from "@/lib/types";
 import { chapterPieces, type ChapterText } from "../chapters";
 import { DEMO_BOOK } from "./demo";
-import { composeAnyBook, type AnySectionInput } from "./any";
+import { composeAnyBook, kinIn, rowTitleIn, type AnyBookInput, type AnySectionInput } from "./any";
+import type { BookInserts } from "./model";
+import { tree, v3RuKo } from "./v3.fixture";
 import { renderBook } from "./render";
 
 const voiceUrl = (id: string) => `https://kniga.example/listen/${id}?s=AAAAAAAAAAAAAAAAAAAAAA`;
@@ -39,7 +41,8 @@ function shot(pdf: Buffer, name: string) {
   mkdirSync(dir, { recursive: true });
   writeFileSync(path.join(dir, `${name}.pdf`), pdf);
   const doc = mupdf.Document.openDocument(pdf, "application/pdf");
-  for (const p of [0, 1, 2, 3].filter((p) => p < doc.countPages())) {
+  const pages = Number(process.env.SHOTS_PAGES || 4);
+  for (const p of Array.from({ length: pages }, (_, i) => i).filter((p) => p < doc.countPages())) {
     const pix = doc.loadPage(p).toPixmap(mupdf.Matrix.scale(1.6, 1.6), mupdf.ColorSpace.DeviceRGB, false, true);
     writeFileSync(path.join(dir, `${name}-p${p + 1}.png`), pix.asPNG());
   }
@@ -87,3 +90,109 @@ describe("Л2c: PDF книги на любом языке", () => {
     shot(a.pdf, "ru-ko");
   }, 60_000);
 });
+
+// ── Л3a (#1337): вставки уровня книги и древо на языках книги, вид v3 ──────────────────────────────────────────────
+
+const INSERTS: BookInserts = {
+  words: [
+    { word: "аппади", meaning: "отец", equivalents: { ko: "아버지" }, meanings: { kk: "әке" }, source: "koryo" },
+    { word: "кукси", meaning: "холодная лапша по-корёсарамски", equivalents: { ko: "국수" }, meanings: { kk: "корей салқын кеспесі" }, source: "koryo" },
+    { word: "хансик", meaning: "весенний день поминовения", equivalents: {}, source: "family" },
+  ],
+  familyRecipes: [
+    {
+      storyId: "r1",
+      block: "traditions",
+      storyTitle: null,
+      dish: "Бауырсақ",
+      cook: "апам",
+      ingredients: ["ұн", "сүт", "ашытқы"],
+      steps: ["Қамырды илеп, бір сағат қойдық.", "Майға қуырдық."],
+      tr: { ko: { dish: "바우르삭", cook: "어머니", ingredients: ["밀가루", "우유", "효모"], steps: ["반죽을 한 시간 두었다.", "기름에 튀겼다."] } },
+      lang: "kk",
+      voiceUrl: voiceUrl("r1"),
+    },
+  ],
+};
+
+const BEHEST: NonNullable<AnyBookInput["behest"]> = {
+  lang: "ru",
+  phrases: [
+    { text: "Держитесь вместе.", tr: { kk: "Бірге болыңдар.", en: "Stick together.", uk: "Тримайтеся разом.", ko: "함께 지내라." } },
+    { text: "Звоните друг другу просто так.", tr: { kk: "Бір-біріңе жай қоңырау шалыңдар." } },
+  ],
+  voiceUrl: chapterUrl("legacy"),
+};
+
+const anyInput = (langs: BookLang[], design?: "v3") => ({
+  ...DEMO_BOOK,
+  voiceUrl,
+  builtAt,
+  inserts: INSERTS,
+  tree: tree(5, ["ru", ...langs.filter((l) => l === "ko")]),
+  ...(design ? { design } : {}),
+  any: { langs, sections: [section(langs)], behest: BEHEST },
+});
+
+describe("Л3a: вставки и древо в PDF книги на любом языке (#1337)", () => {
+  it("на языках книги: основной первым, второй ниже; нет текста на основном языке — пункта нет; русского не подставляем", () => {
+    const kk = composeAnyBook(anyInput(["kk"])).inserts;
+    expect(kk.words.map((w) => [w.word, w.meanings.map((m) => m.lang)])).toEqual([
+      ["аппади", ["kk"]],
+      ["кукси", ["kk"]],
+    ]); // «хансик» — значения на казахском нет: слова нет
+    expect(kk.behest!.phrases.map((p) => p.map((l) => l.text))).toEqual([["Бірге болыңдар."], ["Бір-біріңе жай қоңырау шалыңдар."]]);
+    expect(kk.recipes[0]!.cards.map((c) => [c.lang, c.recipe.dish])).toEqual([["kk", "Бауырсақ"]]);
+    expect(kk.tree!.title.map((l) => l.text)).toEqual(["Біздің отбасы"]);
+
+    const en = composeAnyBook(anyInput(["en"])).inserts;
+    expect(en.words).toEqual([]); // значений на английском нет — без русских
+    expect(en.behest!.phrases).toEqual([[{ lang: "en", text: "Stick together." }]]);
+    expect(en.recipes).toEqual([]); // рецепт рассказан по-казахски, перевода на английский нет
+
+    const ukRu = composeAnyBook(anyInput(["uk", "ru"])).inserts;
+    expect(ukRu.behest!.phrases[0]!.map((l) => l.lang)).toEqual(["uk", "ru"]);
+    expect(ukRu.words).toEqual([]); // значения по-украински нет — слово не печатается и по-русски
+    expect(ukRu.tree!.title.map((l) => l.text)).toEqual(["Наша родина", "Наша семья"]);
+
+    const kkKo = composeAnyBook(anyInput(["kk", "ko"])).inserts;
+    expect(kkKo.recipes[0]!.cards.map((c) => c.lang)).toEqual(["kk", "ko"]);
+    expect(kkKo.words[0]!.meanings.map((m) => m.text)).toEqual(["әке", "아버지"]);
+  });
+
+  it("древо: подписи рядов и родства на языке книги; непереведённое — без подписи", () => {
+    expect(rowTitleIn("Родители", "en")).toBe("Parents");
+    expect(rowTitleIn("Бабушки и дедушки", "kk")).toBe("Ата-әже");
+    expect(rowTitleIn("Что-то своё", "en")).toBeNull();
+    expect(kinIn("мама", "uk")).toBe("мама");
+    expect(kinIn("бабушка · вторая жена", "en")).toBe("grandmother");
+    expect(kinIn("тётя", "ko")).toBeNull();
+    const t = composeAnyBook(anyInput(["en"])).inserts.tree!;
+    const labels = t.rows.flatMap((r) => r.units.flat().map((p) => p.label)).filter(Boolean) as string[];
+    expect(labels.length).toBeGreaterThan(0);
+    for (const l of labels) expect(l).toMatch(/^[a-z' -]+( · [a-z' -]+)*$/);
+  });
+
+  const SHOTS: { name: string; langs: BookLang[]; must: string[]; not: string[] }[] = [
+    { name: "v3-kk", langs: ["kk"], must: ["Біздің отбасы", "Біздің отбасының сөздері", "Немерелерге өсиет", "Бауырсақ", "Тамырлар"], not: ["Наша семья", "Корни", "Держитесь"] },
+    { name: "v3-en", langs: ["en"], must: ["Our family", "Words for my grandchildren", "Stick together.", "Roots"], not: ["Наша семья", "Корни", "Держитесь"] },
+    { name: "v3-ko", langs: ["ko"], must: ["우리 가족", "함께 지내라.", "뿌리"], not: ["Наша семья", "Корни", "Держитесь"] },
+    { name: "v3-kk-en", langs: ["kk", "en"], must: ["Тамырлар", "Roots", "Бірге болыңдар.", "Stick together."], not: ["Держитесь", "Корни"] },
+    { name: "v3-uk-ru", langs: ["uk", "ru"], must: ["Наша родина", "Наша семья", "Тримайтеся разом.", "Держитесь вместе."], not: [] },
+  ];
+
+  it.each(SHOTS)("$name: вид v3, вставки и древо на языках книги — PDF без потерь букв", async ({ name, langs, must, not }) => {
+    const r = await renderBook(anyInput(langs, "v3"));
+    const all = pdfText(r.pdf).join(" ").replace(/\s+/g, "");
+    for (const m of must) expect(all).toContain(m.replace(/\s+/g, ""));
+    for (const n of not) expect(all).not.toContain(n.replace(/\s+/g, ""));
+    expect(r.missingKorean).toEqual([]);
+    shot(r.pdf, name);
+  }, 60_000);
+});
+
+it("Л3a: ru | ko в виде v3 — прежним документом (снимок для сравнения вида)", async () => {
+  const r = await renderBook(v3RuKo("v3"));
+  expect(pdfText(r.pdf).join(" ")).toContain("우리");
+  shot(r.pdf, "v3-ru-ko");
+}, 60_000);

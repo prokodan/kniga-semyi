@@ -5,6 +5,7 @@ import { chapterAudioParts, lifeYears, loadChapter, photoSignedUrl } from "@/lib
 import { familySpeller, spellStory, spellStoryText } from "@/lib/spelling";
 import { chapterText, type StoryTextRow } from "@/lib/book/texts";
 import { LANG_UI, secondLang, targetLangs, type SecondLang } from "@/lib/pipeline/langs";
+import type { BookLang } from "@/lib/types";
 import { verifyListen } from "@/lib/book/qr";
 import { cardCls } from "@/components/ui/Card";
 import { Quote } from "@/components/chapter/Quote";
@@ -37,23 +38,24 @@ const load = cache(async (storyId: string, sig: string | undefined) => {
   // Л2c (флаг book_any_lang, новая пара): название и цитата — на языках книги, основной первым; русский — только если выбран
   const any = await listenAnyLangs(data.story.family_id);
   if (any) {
-    const alts = any.filter((l): l is SecondLang => l !== "ru").map((lang) => ({ lang, ...langText(data.story, data.texts, lang) }));
-    const story = any.includes("ru") ? data.story : { ...data.story, title: null, quote: null };
-    // русский выбран вторым (uk | ru): название по-русски пока остаётся верхней строкой (story.title) — порядок строк на
-    // странице голоса истории — хвост Л2c (заметки PR); глава (/listen/chapter) уже идёт основным языком первым
-    return { ...data, story, second: null, alts };
+    // Л3a (#1338): строки — в порядке языков книги; основной — верхней строкой (название, цитата, атрибут lang), остальные —
+    // ниже. Русский — только если выбран (uk | ru — украинский сверху, русский второй строкой)
+    const lines = any.map((lang) => ({ lang, ...(lang === "ru" ? { title: data.story.title, quote: data.story.quote } : langText(data.story, data.texts, lang)) }));
+    const [top, ...alts] = lines;
+    const story = { ...data.story, title: top?.title ?? null, quote: top?.quote ?? null };
+    return { ...data, story, second: null, alts, mainLang: top?.lang ?? ("ru" as BookLang) };
   }
   const langs = await listenLangs(data.story.family_id);
   const second = secondLang(langs);
   const alts = targetLangs(langs).map((lang) => ({ lang, ...langText(data.story, data.texts, lang) }));
-  return { ...data, second, alts };
+  return { ...data, second, alts, mainLang: "ru" as BookLang };
 });
 
 /**
  * Название и цитата на языке перевода: ko — колонки (как было), kk — строка story_texts.
  * #333: строки story_texts — те, что уже загрузил loadChapter (второго запроса нет).
  */
-function langText(story: Parameters<typeof chapterText>[0], texts: readonly StoryTextRow[], lang: SecondLang) {
+function langText(story: Parameters<typeof chapterText>[0], texts: readonly StoryTextRow[], lang: SecondLang): { title: string | null; quote: string | null } {
   if (lang === "ko") return { title: story.title_ko, quote: story.quote_ko };
   const kk = chapterText(story, texts, lang);
   return { title: kk.title, quote: kk.quote };
@@ -86,7 +88,7 @@ export default async function ListenPage({ params, searchParams }: Props) {
   const data = await load(storyId, s);
   if (!data) notFound();
 
-  const { story, storyteller, second, alts } = data;
+  const { story, storyteller, second, alts, mainLang } = data;
   const ui = second ? LANG_UI[second] : null;
   const [parts, photo] = await Promise.all([chapterAudioParts(story), photoSignedUrl(storyteller?.photo_url ?? null, 12 * 60 * 60)]);
   const name = storyteller?.name ?? "Рассказчик";
@@ -99,7 +101,7 @@ export default async function ListenPage({ params, searchParams }: Props) {
         <ListenPageStyle />
         <ListenPerson photo={photo} name={name} nameKo={alts.some((a) => a.lang === "ko") ? (storyteller?.name_ko ?? null) : null} meta={meta} />
         {(story.title || alts.some((a) => a.title)) && (
-          <ListenHeading title={story.title ? `«${story.title}»` : null}>
+          <ListenHeading title={story.title ? mainLang === "ru" ? `«${story.title}»` : <span lang={mainLang}>«{story.title}»</span> : null}>
             {alts.map((a) =>
               a.title ? (
                 <ListenAlt key={a.lang} lang={a.lang}>
@@ -112,7 +114,7 @@ export default async function ListenPage({ params, searchParams }: Props) {
         {parts.length ? <ListenPlayer parts={parts} /> : <ListenEmpty>Запись скоро появится здесь.</ListenEmpty>}
         {(story.quote || alts.some((a) => a.quote)) && (
           <ListenQuotes>
-            <ListenQuote text={story.quote} lang="ru" />
+            <ListenQuote text={story.quote} lang={mainLang} />
             {alts.map((a) => (
               <ListenQuote key={a.lang} text={a.quote ?? null} lang={a.lang} />
             ))}
@@ -157,7 +159,11 @@ export default async function ListenPage({ params, searchParams }: Props) {
 
       {(story.title || alts.some((a) => a.title)) && (
         <div className="flex flex-col gap-1">
-          {story.title && <h2 className="font-serif text-2xl leading-snug">«{story.title}»</h2>}
+          {story.title && (
+            <h2 className="font-serif text-2xl leading-snug" {...(mainLang !== "ru" ? { lang: mainLang } : {})}>
+              «{story.title}»
+            </h2>
+          )}
           {alts.map((a) =>
             a.title ? (
               <p key={a.lang} className={a.lang === "ko" ? "font-serif text-lg break-keep text-ink-soft" : "font-serif text-lg text-ink-soft"} lang={a.lang}>
@@ -176,7 +182,7 @@ export default async function ListenPage({ params, searchParams }: Props) {
 
       {(story.quote || alts.some((a) => a.quote)) && (
         <div className="flex w-full flex-col gap-4 text-left">
-          <Quote text={story.quote} lang="ru" size="md" />
+          <Quote text={story.quote} lang={mainLang} size="md" />
           {alts.map((a) => (
             <Quote key={a.lang} text={a.quote ?? null} lang={a.lang} size="md" />
           ))}

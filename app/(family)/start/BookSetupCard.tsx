@@ -6,8 +6,9 @@
 // Контракт формы тот же: скрытые поля packs (несколько; пусто — general) / spoken / book уходят в POST /api/families, как
 // у прежних галочек и радио. Радио в листах — со своими именами и вне формы (form="start-sheet"): в запрос и черновик не идут.
 // Компактно: карточка ≤ трети экрана на 390 px; смена значения строки — плавная (crossfade), prefers-reduced-motion — без.
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { LangSheet } from "@/components/lang/LangSheet";
+import { useSamplePlayer } from "@/components/lang/sample-player";
 import { BookLangsSheet } from "@/components/lang/BookLangsSheet";
 import { langOwnName } from "@/lib/book/display";
 import type { BookLang } from "@/lib/types";
@@ -57,23 +58,8 @@ const playBtn = "flex size-12 shrink-0 items-center justify-center rounded-full 
 export function BookSetupCard(p: BookSetupProps) {
   const { locale, t } = useT();
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [playing, setPlaying] = useState<string | null>(null);
-  // один плеер образцов на карточку и листы; играет одно — ссылка в состоянии, сам элемент — в замыкании эффекта
-  useEffect(() => {
-    if (!playing) return;
-    const a = new Audio(playing);
-    const stop = () => setPlaying(null);
-    a.addEventListener("ended", stop);
-    a.addEventListener("error", stop);
-    void a.play().catch(stop);
-    return () => {
-      a.pause();
-      a.removeEventListener("ended", stop);
-      a.removeEventListener("error", stop);
-    };
-  }, [playing]);
-
-  const toggle = (url: string) => setPlaying((cur) => (cur === url ? null : url));
+  // один плеер образцов на карточку и листы; Л3a (баг ▶): «играет» — по id варианта, а не по адресу клипа (общий клип у ru-вариантов)
+  const player = useSamplePlayer();
 
   // Л2d: en / uk — клипов нет, вопросы текстом (textOnlyQuestions)
   const sampleFor = (spoken: string): string | undefined => (p.voice as Partial<Record<string, string>>)[questionVoiceLang(spoken)];
@@ -86,11 +72,11 @@ export function BookSetupCard(p: BookSetupProps) {
   const sample = sampleFor(p.spoken);
 
   const play = (url: string, testId: string) => {
-    const on = playing === url;
+    const on = player.isOn(testId);
     return (
       <button
         type="button"
-        onClick={() => toggle(url)}
+        onClick={() => player.toggle(testId, url)}
         className={playBtn}
         aria-label={t(on ? "start.v3.stop" : "start.v3.play")}
         aria-pressed={on}

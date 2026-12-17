@@ -66,7 +66,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
         langs,
         text: consentText(st?.name ?? "рассказчик", langs),
       });
-      const queued = await writeBookLangs(family.id, langs);
+      const queued = await writeBookLangs(family.id, langs, flags); // Л3a: перевод — по языкам с book_any_lang
       await markBookOutdated(family.id).catch(() => undefined);
       kickTranslations(req, token, queued);
       return { langs, queued: queued.length, orderId: pay.orderId, amountKzt: pay.amountKzt, demo: "demo" in pay ? pay.demo : true };

@@ -8,6 +8,7 @@ import {
   bookChoicesV3,
   defaultsFor,
   packChoices,
+  parseAnyBook,
   parseStartChoices,
   questionVoiceLang,
   ROOTS_TITLE,
@@ -229,5 +230,42 @@ describe("Л2d (#1309): рассказ по-английски и по-укра�
     expect(textOnlyQuestions("uk")).toBe(true);
     expect(textOnlyQuestions("kk")).toBe(false);
     expect(startSummaryParts("en", "ru").spoken).toBe("по-английски");
+  });
+});
+
+describe("Л3a (#1321, флаг book_any_lang): книга на любых 1–2 языках реестра", () => {
+  const parse = (book: string, packs: string[] = []) => parseStartChoices({ packs, spoken: "ru", book }, true, true, true).book_langs;
+
+  it("любая пара и один язык принимаются, порядок сохраняется (первый — основной), без пакета традиций", () => {
+    expect(parse("kk,ru")).toEqual(["kk", "ru"]);
+    expect(parse("kk")).toEqual(["kk"]);
+    expect(parse("en")).toEqual(["en"]);
+    expect(parse("ko")).toEqual(["ko"]);
+    expect(parse("uk,ru")).toEqual(["uk", "ru"]);
+    expect(parse("en,kk")).toEqual(["en", "kk"]);
+    expect(parse("ru,ko", ["koryo"])).toEqual(["ru", "ko"]); // как сейчас
+    expect(parse("ru,kk", ["general"])).toEqual(["ru", "kk"]); // kk без пакета kz
+  });
+
+  it("три языка, повтор, неизвестный язык — понятная ошибка с тем, что исправить", () => {
+    expect(() => parse("ru,ko,kk")).toThrow(/один или два языка/);
+    expect(() => parse("kk,kk")).toThrow(/повторяются/);
+    expect(() => parse("ru,xx")).toThrow(/«xx».*выберите из списка/);
+    expect(() => parse("koryo")).toThrow(StartChoiceError);
+    expect(() => parseAnyBook("", true)).toThrow(/на каких языках/);
+  });
+
+  it("без флага — прежние три варианта (kk,ru и en — ошибка)", () => {
+    expect(() => parseStartChoices({ packs: [], spoken: "ru", book: "kk,ru" }, true, true)).toThrow(/языках/);
+    expect(() => parseStartChoices({ packs: [], spoken: "ru", book: "en" }, true, true)).toThrow(/языках/);
+    expect(bookChoicesFor(["general"], true).map((c) => c.id)).toEqual(["ru"]);
+  });
+
+  it("bookChoicesFor / bookChoicesV3 с флагом — все языки реестра и пары, kk без пакета kz", () => {
+    const ids = bookChoicesFor(["general"], true, null, true).map((c) => c.id);
+    for (const id of ["kk", "en", "ko", "uk", "ru", "kk,ru", "uk,ru", "en,kk", "ru,ko"]) expect(ids).toContain(id);
+    expect(ids.every((id) => id.split(",").length <= 2)).toBe(true);
+    expect(bookChoicesV3(true, true).map((c) => c.id)).toEqual(ids);
+    for (const id of ids) expect(() => parse(id)).not.toThrow();
   });
 });
