@@ -1,0 +1,91 @@
+// [Л7-аудит] Матрица паритета, шаг «история на языке рассказа»: язык рассказа × языки книги × book_any_lang.
+// Настоящий конвейер истории (lib/pipeline/engine.ts) на хранилище в памяти; ИИ — заглушка, которая отвечает на том
+// языке, о котором её просят (редактор — на языке рассказа, переводчик — тот же рассказ на языке назначения): так проверяется маршрут
+// текстов в коде продукта, а не качество модели. Ступени языков — «on» у всех (сборка на языке рассказа разрешена).
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LEGACY_BOOK_LANGS } from "@/lib/pipeline/langs";
+import type { BookLang } from "@/lib/types";
+import { BOOK_SETS, ISSUES, SAMPLES, STORY_LANGS, bookLabel, hasNewLang, type StoryLang } from "./dims";
+import { run } from "./pipeline";
+
+beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => {})); // служебный вывод движка — не в отчёт CI
+
+/** Язык, на котором конвейер должен оставить оригинал: язык рассказа (ko — пока через русский, находка A-09). */
+const originOf = (told: StoryLang): BookLang => (told === "ko" ? "ru" : told);
+
+describe("матрица · история: book_any_lang включён, ступени языков on", () => {
+  for (const told of STORY_LANGS) {
+    for (const langs of BOOK_SETS) {
+      const origin = originOf(told);
+      // История «через русский» в книге с en / uk: план перевода не видит флага (A-01) — известный провал
+      const knownA01 = origin === "ru" && hasNewLang(langs);
+      const name = `рассказ ${told}, книга ${bookLabel(langs)}: текст на каждом языке книги, чужих переводов нет, год цел`;
+      const body = async () => {
+        const r = await run({ told, langs, any: true });
+        expect(r.status).toBe("ready");
+        expect(r.original).toBe(origin);
+        // 1) у каждого языка книги есть текст истории (оригинал или один перевод с оригинала)
+        for (const l of langs) expect(r.textIn(l), `нет текста на ${l}`).toBeTruthy();
+        // 2) переводы — только на языки книги, по одному на язык, без повторных платных вызовов
+        const wanted = langs.filter((l) => l !== origin);
+        expect([...r.translatedTo].sort()).toEqual([...wanted].sort());
+        // 3) русский текст — только если русский в книге или это язык рассказа
+        if (!langs.includes("ru") && origin !== "ru") expect(r.textIn("ru")).toBeNull();
+        // 4) факты: год рассказа дошёл до каждого текста четырьмя цифрами
+        for (const l of langs) expect(r.textIn(l)).toContain(SAMPLES[told].year);
+        // 5) редактор — один вызов, на языке оригинала
+        expect(r.calls.filter((c) => c.step === "edit").map((c) => c.lang)).toEqual([origin]);
+      };
+      if (knownA01) it.fails(`${name} · ${ISSUES.A01}`, body);
+      else it(name, body);
+    }
+  }
+});
+
+describe("матрица · история: book_any_lang выключен — как до Л2b-1", () => {
+  const legacy = (langs: readonly BookLang[]) => langs.every((l) => (LEGACY_BOOK_LANGS as readonly string[]).includes(l));
+  for (const told of STORY_LANGS) {
+    for (const langs of BOOK_SETS) {
+      it(`рассказ ${told}, книга ${bookLabel(langs)}: история пишется по-русски, перевод — только на ko / kk из книги`, async () => {
+        const r = await run({ told, langs, any: false });
+        expect(r.status).toBe("ready");
+        expect(r.calls.filter((c) => c.step === "edit").map((c) => c.lang)).toEqual(["ru"]);
+        expect(r.s.text_ru).toBeTruthy();
+        expect(r.rows.some((x) => x.is_original)).toBe(false);
+        // языки за флагом (en / uk) без флага семье недоступны: книга — как у всех сейчас (ru, ko)
+        const effective = legacy(langs) ? langs : (["ru", "ko"] as BookLang[]);
+        expect([...new Set(r.translatedTo)].sort()).toEqual(effective.filter((l) => l !== "ru").sort());
+      });
+    }
+  }
+});
+
+describe("матрица · история: ступени языков по умолчанию (как в проде 18.12)", () => {
+  it("kk — на казахском (ступень on по умолчанию); en / uk — через русский, пока Данил не поднял ступень", async () => {
+    const kk = await run({ told: "kk", langs: ["kk"], any: true, stages: {} });
+    expect(kk.original).toBe("kk");
+    for (const told of ["en", "uk"] as const) {
+      const r = await run({ told, langs: ["ru", told], any: true, stages: {} });
+      expect(r.original).toBe("ru");
+      expect(r.calls.filter((c) => c.step === "edit").map((c) => c.lang)).toEqual(["ru"]);
+    }
+  });
+
+  it.fails(`en / uk через русский, книга «только en» / «только uk»: у истории есть текст на языке книги · ${ISSUES.A01}`, async () => {
+    for (const told of ["en", "uk"] as const) {
+      const r = await run({ told, langs: [told], any: true, stages: {} });
+      expect(r.textIn(told)).toBeTruthy();
+      expect(r.translatedTo).not.toContain("ko");
+    }
+  });
+});
+
+describe("старые семьи (до 16.12): ru | ko и русский рассказ — вызовы ИИ те же с флагом и без", () => {
+  it("те же шаги, те же входы перевода, колонки вместо строк-оригиналов", async () => {
+    const off = await run({ told: "ru", langs: ["ru", "ko"], any: false });
+    const on = await run({ told: "ru", langs: ["ru", "ko"], any: true });
+    expect(on.calls).toEqual(off.calls);
+    expect([on.s.text_ru, on.s.text_ko, on.s.title, on.s.title_ko]).toEqual([off.s.text_ru, off.s.text_ko, off.s.title, off.s.title_ko]);
+    expect(on.rows.some((x) => x.is_original)).toBe(false);
+  });
+});
