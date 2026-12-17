@@ -379,6 +379,21 @@ describe("Л4a (#1335): смешанная речь ru + kk — куда ухо�
     expect(md).toMatch(/dana-mix · Юность и учёба \| \d+ % \/ \d+ % \| русская глава \(через редактора\) \| собрана/);
   });
 
+  it("потеря у смешанной речи помечена шагом: русская глава — «редактор» или «сборка», ⚠️ (не ворота); глава на языке рассказа — 🔴", async () => {
+    // редактор русской главы пишет год цифрами — как в живом прогоне 17.12
+    const digits = (i: AiInput<"edit">): AiOutput<"edit"> => ({ ...echo(i), text_ru: echo(i).text_ru.replace("В семьдесят пятом", "В 1975 году") });
+    const { ai } = fakeAi({ edit: digits });
+    const r = await runLangPaths({ main: ai, models }, { personas: ["aigerim-kk"], mixed: ["dana-mix"] });
+    const youth = r.mixed!.find((m) => m.block === "youth")!;
+    expect(youth).toMatchObject({ origin: "ru", factsLost: ["семьдесят пятом"], lostAt: ["семьдесят пятом — редактор"] });
+    expect(renderLangPaths({ ...r, mock: false })).toContain("⚠️ русский путь, потеряно: семьдесят пятом — редактор");
+    // глава на языке рассказа теряет факт при сборке — красным, как у ворот
+    const drop = (i: AiInput<"assemble">) => ({ parts: i.stories.map((s) => ({ stories: [s.id], text: i.lang ? s.text.replace("Сәуле", "құрбым") : s.text, ladder: false })), epigraph: "", subtitle: "" });
+    const lossy = await runLangPaths({ main: fakeAi({ edit: echo, assemble: drop }).ai, models }, { personas: ["aigerim-kk"], mixed: ["dana-mix"] });
+    expect(lossy.mixed!.find((m) => m.block === "childhood")).toMatchObject({ origin: "kk", factsLost: ["Сәуле"], lostAt: ["Сәуле — сборка"] });
+    expect(renderLangPaths({ ...lossy, mock: false })).toContain("🔴 потеряно: Сәуле — сборка");
+  });
+
   it("набор целиком гоняет смешанную речь сам; по одному языку или персонажу — нет", async () => {
     const { ai } = fakeAi({ edit: echo });
     expect((await runLangPaths({ main: ai, models }, { personas: ["aigerim-kk"] })).mixed).toEqual([]);

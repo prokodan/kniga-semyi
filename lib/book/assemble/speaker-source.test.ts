@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { AiInput, AiOutput } from "@/lib/ai/types";
 import { assembleOnce } from "./chapter";
 import { checkChapter, compose } from "./checks";
-import { editDamage, speakerSource, standardSwaps, type ChapterSource, type SourceStory } from "./source";
+import { editDamage, isSpeakerText, speakerSource, standardSwaps, type ChapterSource, type SourceStory } from "./source";
 
 const story = (id: string, answers: string[], text: string, o: Partial<SourceStory> = {}): SourceStory => ({
   id,
@@ -111,6 +111,35 @@ describe("speakerSource: история с искажённым текстом �
     // казахская глава #495 без флага (нет langRules) — вход модели, как раньше: текст редактора
     await assembleOnce(ai, { ...src, lang: "kk" });
     expect(seen[1]).toBe(edited);
+  });
+});
+
+describe("вопросы уточнений во входе сборки — только у истории из слов рассказчика", () => {
+  const followups = [{ question: "Ол үйде кімдер тұрды?", answer: "Әжем Бибіш, атам Қасым және мен." }];
+  const answers = ["Менің балалық шағым ауылда өтті. Әжемнің үйі саманнан салынған еді.", followups[0]!.answer];
+  const seen = async (text: string) => {
+    const questions: string[] = [];
+    const ai = {
+      run: (async (_step: string, input: unknown) => {
+        const i = input as AiInput<"assemble">;
+        questions.push(i.stories[0]!.question);
+        return { parts: [{ stories: ["s1"], text: i.stories[0]!.text, ladder: false }], epigraph: "", subtitle: "" } satisfies AiOutput<"assemble">;
+      }) as never,
+    };
+    await assembleOnce(ai, { ...source([story("s1", answers, text, { question: "Балалық шағыңыз қайда өтті?", followups })]), lang: "kk", langRules: true });
+    return questions[0]!;
+  };
+
+  it("ответы стоят отдельными абзацами (слова рассказчика) — вопросы уточнений идут модели", async () => {
+    expect(isSpeakerText({ text: answers.join("\n\n"), answers })).toBe(true);
+    expect(await seen(answers.join("\n\n"))).toContain("уточнения интервьюера");
+  });
+
+  it("редактор уже вплёл ответ на уточнение в текст — подсказки нет: связный текст не рвём", async () => {
+    const woven = "Менің балалық шағым ауылда өтті. Әжемнің үйі саманнан салынған еді. Ол үйде әжем Бибіш, атам Қасым және мен тұрдық.";
+    expect(isSpeakerText({ text: woven, answers })).toBe(false);
+    expect(editDamage({ text: woven, answers }, "kk")).toEqual([]);
+    expect(await seen(woven)).toBe("Балалық шағыңыз қайда өтті?");
   });
 });
 

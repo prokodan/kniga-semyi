@@ -572,7 +572,7 @@ export async function runLangPaths(ai: LangPathAi, o: RunLangPathsOptions = {}):
       }
       const r = await runMixedChapter(ai.main, p, ch);
       mixed.push(r);
-      o.log?.(`[lang-paths] смешанная речь · ${p.key} · ${r.title}: глава — ${r.origin} (доля kk ${Math.round(r.share.kk * 100)} %), ${r.status}, голос ${r.voice === null ? "—" : `${Math.round(r.voice * 100)} %`}${r.factsLost.length ? `, потеряно ${r.factsLost.join(", ")}` : ""}`);
+      o.log?.(`[lang-paths] смешанная речь · ${p.key} · ${r.title}: глава — ${r.origin} (доля kk ${Math.round(r.share.kk * 100)} %), ${r.status}, голос ${r.voice === null ? "—" : `${Math.round(r.voice * 100)} %`}${r.factsLost.length ? `, потеряно ${(r.lostAt ?? r.factsLost).join(", ")}` : ""}`);
     }
   }
   return { schema: LANG_PATHS_SCHEMA, generatedAt: (o.now?.() ?? new Date()).toISOString(), commit: o.commit ?? null, mock: o.mock ?? false, flag: "book_any_lang", models: ai.models, costNote: COST_NOTE, langs, chapters, skipped, overall, mixed };
@@ -598,6 +598,8 @@ export interface MixedChapterResult {
   factsTotal: number;
   /** Сколько рассказов главы редактор исказил (только у главы на языке рассказа) */
   editorDamaged: number;
+  /** Где потерян каждый факт: «факт — редактор | вход сборки (редактор) | сборка» */
+  lostAt?: string[];
 }
 
 /**
@@ -616,14 +618,20 @@ export async function runMixedChapter(ai: Ai, p: LangPersona, ch: LangChapterSou
     const edits = await editStories(ai, src);
     if (origin !== "ru") {
       const own = nativeSource(src, origin as AssembleLang, edits);
+      const fed = speakerSource(own, origin as AssembleLang).stories.map((s) => s.text).join("\n");
       const r = await pathNative(ai, own, origin as AssembleLang, ch.facts);
-      return { ...base, status: r.status, reason: r.reason, voice: r.voice, factsLost: r.factsLost, editorDamaged: own.stories.filter((s) => editDamage(s, origin as AssembleLang).length > 0).length };
+      const lostAt = r.factsLost.map((f) => `${f} — ${lostEtalon([f], fed).length ? "вход сборки (редактор)" : "сборка"}`);
+      return { ...base, status: r.status, reason: r.reason, voice: r.voice, factsLost: r.factsLost, editorDamaged: own.stories.filter((s) => editDamage(s, origin as AssembleLang).length > 0).length, lostAt };
     }
+    // русская глава — обычный путь прода: текст редактора, русские проверки (страж слов рассказчика здесь не работает)
     const stories: SourceStory[] = src.stories.map((s, i) => ({ ...s, text: edits[i]!.text_ru, title: edits[i]!.title, quote: edits[i]!.quote, facts: edits[i]!.facts }));
     const a = await assembleWithRetry(ai, { ...src, stories });
     const text = readerText(a.composed);
     const fails = a.checks.issues.filter((i) => i.severity === "fail").map((i) => i.detail);
-    return { ...base, status: a.checks.ok ? "ok" : "rejected", reason: fails.join("; ").slice(0, 400), voice: text.trim() ? voiceMetric(text, src.stories.flatMap((s) => s.answers)).share : null, factsLost: lostEtalon(ch.facts, text), editorDamaged: 0 };
+    const factsLost = lostEtalon(ch.facts, text);
+    const edited = stories.map((s) => s.text).join("\n");
+    const lostAt = factsLost.map((f) => `${f} — ${lostEtalon([f], edited).length ? "редактор" : "сборка"}`);
+    return { ...base, status: a.checks.ok ? "ok" : "rejected", reason: fails.join("; ").slice(0, 400), voice: text.trim() ? voiceMetric(text, src.stories.flatMap((s) => s.answers)).share : null, factsLost, editorDamaged: 0, lostAt };
   } catch (e) {
     return { ...base, status: "ai-failed", reason: failReason(e), voice: null, factsLost: [], editorDamaged: 0 };
   }
@@ -666,7 +674,13 @@ export function renderLangPaths(r: LangPathsReport): string {
 
   if (r.mixed?.length) {
     out.push("", "**Смешанная речь (ru + kk)** — куда уходит глава и что с «Голосом» (в ворота языков не входит):", "", "| Персонаж · глава | Доля слов kk / ru | Глава ушла | Итог | Голос | Факты |", "| --- | --- | --- | --- | --- | --- |");
-    for (const m of r.mixed) out.push(`| ${m.persona} · ${m.title} | ${pct(m.share.kk)} / ${pct(m.share.ru)} | ${m.origin === "ru" ? "русская глава (через редактора)" : `на языке рассказа (${m.origin})`} | ${STATUS_RU[m.status]}${m.status !== "ok" && m.reason ? ` · ${m.reason.replace(/\|/g, "/").replace(/\n/g, " ").slice(0, 160)}` : ""} | ${pct(m.voice)} | ${m.factsLost.length ? `🔴 потеряно: ${m.factsLost.join(", ")}` : m.status === "ai-failed" ? "—" : `🟢 0 потерь из ${m.factsTotal}`} |`);
+    for (const m of r.mixed) {
+      // глава на языке рассказа — тот же путь, что у ворот (🔴); русская глава — обычный русский путь прода: его потери
+      // считает основной набор eval («Факты потеряны»), здесь — ⚠️ и шаг, на котором факт пропал
+      const lost = (m.lostAt?.length ? m.lostAt : m.factsLost).join(", ");
+      const facts = m.factsLost.length ? (m.origin === "ru" ? `⚠️ русский путь, потеряно: ${lost}` : `🔴 потеряно: ${lost}`) : m.status === "ai-failed" ? "—" : `🟢 0 потерь из ${m.factsTotal}`;
+      out.push(`| ${m.persona} · ${m.title} | ${pct(m.share.kk)} / ${pct(m.share.ru)} | ${m.origin === "ru" ? "русская глава (через редактора)" : `на языке рассказа (${m.origin})`} | ${STATUS_RU[m.status]}${m.status !== "ok" && m.reason ? ` · ${m.reason.replace(/\|/g, "/").replace(/\n/g, " ").slice(0, 160)}` : ""} | ${pct(m.voice)} | ${facts} |`);
+    }
   }
   out.push("", "<details><summary>Главы: что потеряно, что сказал судья</summary>", "", "| Персонаж · глава | На языке рассказа | Через русский | Судья | Запасная модель | Редактор исказил |", "| --- | --- | --- | --- | --- | --- |");
   const cell = (p: PathResult, lostAt?: readonly string[]) => `${STATUS_RU[p.status]}${p.text.trim() ? ` · голос ${pct(p.voice)} · длина ${p.lengthRatio?.toFixed(2) ?? "—"}` : ""}${p.factsLost.length ? ` · потеряно: ${(lostAt?.length ? lostAt : p.factsLost).join(", ")}` : ""}${p.status !== "ok" && p.reason ? ` · ${p.reason.replace(/\|/g, "/").replace(/\n/g, " ").slice(0, 220)}` : ""}`;
