@@ -413,22 +413,9 @@ describe("Л4a (#1335): смешанная речь ru + kk — куда ухо�
 
 describe("Л4a: примеры в промптах не подсказывают эталон набора", () => {
   // Эталон «0 потерь» — факты персонажей. Если пример в prompts/edit*.md или assemble*.md дословно повторяет факт
-  // персонажа, eval меряет подсказку, а не правило. Ниже — совпадения, которые уже были в промптах до Л4a (примеры
-  // Л2b-2 писались по первым персонажам; заменить — отдельной задачей): список можно только сокращать.
-  const KNOWN = [
-    "assemble.en.md: Harold Whitaker (margaret-en)",
-    "assemble.en.md: forty-one (elena-en)",
-    "assemble.kk.md: Тоғыз жас (bolat-kk)",
-    "assemble.kk.md: Қырық бірінші (aigerim-kk)",
-    "assemble.kk.md: қырық бірінші жылы (qalampyr-kk)",
-    "assemble.ko.md: 열두 살 (sunja-ko)",
-    "assemble.uk.md: Полтавщин (hanna-uk)",
-    "assemble.uk.md: Четверо (hanna-uk)",
-    "assemble.uk.md: сорок першому (hanna-uk)",
-    "assemble.uk.md: тридцять третьому (petro-uk)",
-    "assemble.uk.md: четверо (hanna-uk)",
-    "assemble.uk.md: четверо (petro-uk)",
-  ];
+  // персонажа, eval меряет подсказку, а не правило.
+  // Л5b (#1374): примеры Л2b-2, совпадавшие с эталоном (12), заменены нейтральными — список пуст, новые не пропускаем
+  const KNOWN: string[] = [];
 
   it("новых совпадений «пример промпта = факт эталона» нет (факт из двух слов или от семи букв)", () => {
     const prompts = readdirSync("prompts").filter((f) => /^(edit|assemble)/.test(f)).map((f) => [f, readFileSync(`prompts/${f}`, "utf8").toLowerCase()] as const);
