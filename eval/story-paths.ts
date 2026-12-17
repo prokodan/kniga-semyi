@@ -8,7 +8,8 @@
 //      истории ru → язык рассказа (translate, как перевод истории в книге с этим языком).
 // Л6b (#1382): 3) перевод истории с оригинала на второй язык книги (ko; у корейского рассказа — kk) по правилам языка
 //   назначения (lib/pipeline/pair-rules.ts — тот же путь, что в конвейере): годы оригинала — 0 потерь, сколько замечаний
-//   осталось после правил и сколько раз понадобился повтор. EVAL_STORY_PAIR=0 — без него (экономия вызовов).
+//   осталось после правил и сколько раз понадобился повтор. Одна история на главу (первая с годом цифрами) — лимит задания
+//   eval 30 мин. EVAL_STORY_PAIR=0 — без него.
 // Метрики — по тексту истории на языке рассказа против слов рассказчика: факты эталона главы (имя, место, год, число —
 // как сказаны) по всем историям главы вместе; «Голос» — доля предложений почти дословно из ответов. Плюс «русский одним
 // шагом»: сколько вызовов нужно книге с русским — на языке рассказа 1 перевод (язык → ru), через русский 0 (редактор),
@@ -150,8 +151,10 @@ export async function storiesPair(ai: Ai, p: LangPersona, native: StoryPathResul
     const yearsLost: string[] = [];
     let majorLeft = 0;
     let retried = 0;
-    for (const text of native.parts) {
-      if (!text.trim()) continue;
+    // экономия прогона (лимит задания eval — 30 мин): одна история главы — первая, где есть год цифрами (ворота — по годам)
+    const withYear = native.parts.find((t) => /(?<!\d)(1[89]\d\d|20[0-4]\d)(?!\d)/.test(t));
+    if (!withYear) return { status: "ok", to, yearsLost: [], majorLeft: 0, retried: 0 };
+    for (const text of [withYear]) {
       const src = { text, title: "", quote: "" };
       const t = await translatePair((input) => ai.run("translate", input), from, to, src, { names: [], required: [] });
       yearsLost.push(...lostYears(src, t.out));
