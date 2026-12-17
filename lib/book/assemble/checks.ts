@@ -19,11 +19,11 @@ import type { AiOutput } from "@/lib/ai/types";
 import { dropUnclear } from "@/lib/pipeline/asr";
 import { dropQuestionEcho, keepKinship, timeInWords } from "@/lib/pipeline/edit-v2";
 import { exactYearsRu, yearsAsSaid } from "@/lib/pipeline/years";
-import { digitYears, FACT_SPLIT, kinSwaps, koHumblePronouns, koPoliteSentences, numeralDiff, rulesOf, UNCLEAR_ANY, type ChapterLang } from "./lang-rules";
+import { digitYears, FACT_SPLIT, foreignScriptWords, kinLost, kinSwaps, koHumblePronouns, koPoliteSentences, numeralDiff, rulesOf, UNCLEAR_ANY, type ChapterLang } from "./lang-rules";
 import { ANCESTOR_CHAIN, chainLadder, isLadderBlock, isShortList, joinShortList, ladderStep, listLadder } from "./ladder";
 import { dropAdjacent, mergeShort, SHORT_STORY_WORDS, splitGlued } from "./q1";
 import { fold, hasAlias, nameFinder, namesMetric, splitParagraphs, splitSentences, tokens, voiceMetric, type VoiceMetric } from "./metrics";
-import { HOME_WORDS, WEAK_STEMS, familyVocabulary, storyYear, familyWordsIn, homeNamings, isKinWord, looseNames, orderStories, peopleOf, personFinder, shortIds, spineItemOf, type ChapterSource, type SourceStory } from "./source";
+import { HOME_WORDS, WEAK_STEMS, familyVocabulary, storyYear, familyWordsIn, homeNamings, isKinWord, looseNames, orderStories, peopleOf, personFinder, shortIds, spineItemOf, standardSwaps, type ChapterSource, type SourceStory } from "./source";
 
 export { ladderStep };
 export type { ChapterLang };
@@ -1167,6 +1167,20 @@ export function checkChapter(src: ChapterSource, c: Composed, lang: ChapterLang 
   if (swapped.length) fail("words", `слова родства заменены русскими (${swapped.map((w) => `«${w}»`).join(", ")} в главе чаще, чем в историях) — называй родных так, как рассказчик`);
   const kinSwapped = rules ? kinSwaps(`${sourceText}\n${answers.join("\n")}`, c.text, rules) : [];
   if (kinSwapped.length) fail("words", `слово родства заменено другим (${kinSwapped.map((w) => `«${w}»`).join(", ")} — рассказчик так не говорил) — называй родных так, как рассказчик`);
+  // Л4a: слова семьи защищены от «нормализации» на любом языке. (1) Слово родства рассказчика пропало из главы целиком
+  // («마마» сказано — «마마» в главе нет). (2) На месте слова корё мар — стандартное корейское, которого он не говорил
+  // («짐치» → «김치»). (3) Слово другим письмом — кириллица в корейской или английской главе, «오мани»: так выглядит слово
+  // семьи, подменённое записью из русского правила, и кусок рассказа, переведённый на русский.
+  if (rules) {
+    const speaker = `${sourceText}\n${answers.join("\n")}`;
+    const kinGone = kinLost(speaker, c.text, rules).filter((w) => !kinSwapped.includes(w));
+    if (kinGone.length) fail("words", `слово родства рассказчика пропало (${kinGone.map((w) => `«${w}»`).join(", ")}) — называй родных так, как рассказчик, не заменяй его слово стандартным`);
+    // слово из вопроса интервьюера («국수도 만드셨어요?») — не подмена: промпт сам велит достраивать ответ-обрывок словами вопроса
+    const standard = standardSwaps(`${speaker}\n${ordered.flatMap((s) => [s.question, ...s.followups.map((f) => f.question)]).join("\n")}`, c.text, lang);
+    if (standard.length) fail("words", `слово семьи заменено стандартным (${standard.slice(0, 6).map((w) => `«${w}»`).join(", ")} — рассказчик так не говорил) — пиши слова семьи как в историях`);
+    const alien = foreignScriptWords(everything, c.text);
+    if (alien.length) fail("words", `в главе слова другим письмом, которых нет в историях: ${alien.slice(0, 6).join(", ")} — пиши слова рассказчика его письмом, как в историях`);
+  }
 
   // «Перечень имён» — в прозе (лесенка — и есть способ не перечислять предков в абзаце)
   const people = peopleOf(src);

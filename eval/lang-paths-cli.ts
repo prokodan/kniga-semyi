@@ -32,9 +32,10 @@ export function makeLangPathRouters(env: Record<string, string | undefined> = pr
   const cacheFile = env.EVAL_CACHE_FILE?.trim() || undefined;
   const sideCache = (name: string) => (cacheFile ? path.join(path.dirname(cacheFile), `${name}.json`) : undefined);
   const routes = deriveEvalSteps(routesFile && existsSync(routesFile) ? (JSON.parse(readFileSync(routesFile, "utf8")) as Record<string, RouteEntry[] | null>) : {});
-  // темп: у набора свой — 2 с между живыми вызовами (вызов сам идёт 5–15 с: выходит ≈ 5 в минуту, втрое ниже минутного
-  // лимита даже бесплатного Gemini); после 429 — пауза и один повтор, как у остального eval
-  const pace = real ? { minIntervalMs: Number(env.EVAL_LANG_PATHS_INTERVAL_MS ?? 2000), retryAfterMs: Number(env.EVAL_RETRY_WAIT_MS ?? 65_000) } : {};
+  // темп: у набора свой; после 429 — пауза и один повтор, как у остального eval
+  // Л4a: главы идут по четыре сразу (langPathsConcurrency), темп — 1 с между стартами живых вызовов на роутер (было 2 с при
+  // прогоне по очереди): ≈ 250 вызовов набора — 4–5 минут вместо 13. Eval сборщика идёт с темпом 0,5 с и тремя потоками.
+  const pace = real ? { minIntervalMs: Number(env.EVAL_LANG_PATHS_INTERVAL_MS ?? 1000), retryAfterMs: Number(env.EVAL_RETRY_WAIT_MS ?? 65_000) } : {};
   const lite = evalFlashLite(routes);
   const flash = evalFlash(routes);
 
@@ -65,10 +66,20 @@ export function makeLangPathRouters(env: Record<string, string | undefined> = pr
   return { ai: { main: main.ai, ...(altOn ? { alt: alt.ai } : {}), judge: judge.ai, models }, real, mode };
 }
 
+/**
+ * Л4a: сколько глав набора считаем сразу — EVAL_LANG_PATHS_CONCURRENCY (1–8), по умолчанию 4. 32 главы по очереди в
+ * отведённые набору 12 минут не укладывались (17.12: 30 из 32); по четыре — укладываются с запасом. Темп живых вызовов
+ * (EVAL_LANG_PATHS_INTERVAL_MS) держит роутер — он общий на все главы, параллельность лимит запросов не обходит.
+ */
+export function langPathsConcurrency(env: Record<string, string | undefined> = process.env): number {
+  const n = Number(env.EVAL_LANG_PATHS_CONCURRENCY?.trim() || 4);
+  return Number.isFinite(n) ? Math.min(8, Math.max(1, Math.floor(n))) : 4;
+}
+
 /** Набор целиком: прогон, блок отчёта, JSON стабильной схемы. Возвращает блок markdown и отчёт. */
 export async function runLangPathsEval(o: Omit<RunLangPathsOptions, "mock"> & { routers?: LangPathRouters } = {}): Promise<{ block: string; report: LangPathsReport }> {
   const r = o.routers ?? makeLangPathRouters();
-  const report = await runLangPaths(r.ai, { ...o, mock: !r.real, commit: o.commit ?? process.env.GITHUB_SHA ?? null, log: o.log ?? ((l) => console.log(l)) });
+  const report = await runLangPaths(r.ai, { ...o, concurrency: o.concurrency ?? langPathsConcurrency(), mock: !r.real, commit: o.commit ?? process.env.GITHUB_SHA ?? null, log: o.log ?? ((l) => console.log(l)) });
   return { block: renderLangPaths(report), report };
 }
 

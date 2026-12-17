@@ -55,6 +55,11 @@ export interface LangRules {
   kin: readonly (readonly KinForm[])[];
   /** Числительные словами (по основе): «годы и числа как сказаны». Пусто — проверки нет (пометка у языка) */
   numerals: readonly string[];
+  /**
+   * Л4a: числительные словами, которые по одному слову не узнать (корейский: «네 살», «이백 명», «사십일 년» — числительное
+   * вместе со счётным словом). Возвращает их в одном виде («네살», «이백명»); есть функция — numeralDiff сверяет по ней.
+   */
+  numeralPhrases?: (text: string) => string[];
   /** Строка-заголовок лесенки предков от первого лица («Жеті атамды білемін:») */
   ladderHeader: RegExp;
   /** Первое лицо рассказчика — для связки между главами */
@@ -117,6 +122,41 @@ const UK_CONNECTIVES =
   "який яка які яких якого звали жили жила жив пам'ятаю пам'ятається ще досі колись якось роки років році рік часи часів мене мені нас нам наш наша наше наші " +
   "мій моя моє мої моєї моїх свій своя своє свої завжди ніколи часто інколи іноді через бо хоча";
 
+// Л4a (#1335): корейские числительные словами. Китайские («일 이 삼 … 십 백 천 만») — со своими счётными словами (년, 월, 세,
+// 명, 원…), исконные («한 두 세 네 다섯 … 스무 서른») — со своими (살, 명, 번, 집, 칸…). Число и счётное слово — одна запись
+// без пробела: «네 살이었어요» и «네 살이었다» дают «네살» — стиль речи главы (окончание сказуемого) её не меняет.
+const KO_SINO_NUM = "[일이삼사오육칠팔구십백천만]{1,7}";
+const KO_NATIVE_NUM = "(?:(?:열|스물|서른|마흔|쉰|예순|일흔|여든|아흔)?(?:한|두|세|석|네|넉|다섯|여섯|일곱|여덟|아홉)|열|스무|스물|서른|마흔|쉰|예순|일흔|여든|아흔)";
+const KO_SINO_COUNTER = "(?:년대|년|개월|월|일|세|명|원|학년|주일|킬로|루블|톤|층)";
+const KO_NATIVE_COUNTER = "(?:살|명|사람|번째|번|개|대|칸|집|달|해|권|시간|시|식구|마리|그루|줌|째|가지|차례|남매|형제|자매|말|되|가마니|가마|켤레|벌|채|척|포기|송이|끼|잔|병|쌍)";
+const KO_NUM_PHRASE = new RegExp(`(?<![가-힣])(?:(${KO_SINO_NUM})(\\s?)(${KO_SINO_COUNTER})|(${KO_NATIVE_NUM})(\\s?)(${KO_NATIVE_COUNTER}))`, "gu");
+/** Исконные числительные, которые ни с чем не спутать и без счётного слова: «다섯이었다», «스물에 시집갔다» */
+const KO_BARE_NUM = /(?<![가-힣])(다섯|여섯|일곱|여덟|아홉|스물|서른|마흔|예순|일흔|여든|아흔)/gu;
+/** Односложное китайское числительное слитно со счётным словом — число только здесь: «이년», «사월», «삼개월», «육학년» («사명», «구세», «만일» — слова) */
+const KO_SINO_GLUED = new Set(["년", "월", "개월", "학년"]);
+/** «이» перед словом — чаще «этот» («이 일», «이 세상», «이 층»): числом считаем только с этими счётными словами */
+const KO_I_COUNTERS = new Set(["년", "년대", "월", "개월", "학년", "명", "원", "주일", "킬로", "루블", "톤"]);
+/** Слитные слова, похожие на исконное числительное со счётным словом: «세대» — поколение, «한말», «한시» */
+const KO_NOT_NUMERAL = new Set(["세대", "한말", "한시"]);
+
+export function koNumeralPhrases(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(KO_NUM_PHRASE)) {
+    if (m[1]) {
+      const [num, glued, counter] = [m[1], !m[2], m[3]!];
+      if (num.length === 1 && glued && !KO_SINO_GLUED.has(counter)) continue;
+      if (num === "이" && !KO_I_COUNTERS.has(counter)) continue;
+      out.push(`${num}${counter}`);
+    } else {
+      const [num, glued, counter] = [m[4]!, !m[5], m[6]!];
+      if (glued && KO_NOT_NUMERAL.has(`${num}${counter}`)) continue;
+      out.push(`${num}${counter}`);
+    }
+  }
+  for (const m of text.matchAll(KO_BARE_NUM)) out.push(m[1]!);
+  return out;
+}
+
 export const LANG_RULES: Record<RuleLang, LangRules> = {
   kk: {
     stemOf: slice5,
@@ -130,8 +170,9 @@ export const LANG_RULES: Record<RuleLang, LangRules> = {
       [["әже", 5]],
       [["ата", 5], ["атай", 4]],
     ),
-    // «бір» (ещё и «один какой-то»), «он», «үш», «жүз», «мың» слишком коротки и многозначны — не берём
-    numerals: ["екі", "төрт", "бес", "алты", "жеті", "сегіз", "тоғыз", "жиырма", "отыз", "қырық", "елу", "алпыс", "жетпіс", "сексен", "тоқсан"].map((w) => fold(w)),
+    // «бір» (ещё и «один какой-то») и «жүз» (ещё и «лицо») многозначны — не берём. Л4a: «үш», «он», «мың» — только словом
+    // целиком (короткие сверяются без окончаний); порядковые и собирательные — «екінші», «үшінші», «екеуміз», «алтауы»
+    numerals: ["екі", "үш", "төрт", "бес", "алты", "жеті", "сегіз", "тоғыз", "он", "жиырма", "отыз", "қырық", "елу", "алпыс", "жетпіс", "сексен", "тоқсан", "мың", "бірінш", "екінш", "үшінш", "оныншы", "екеу", "үшеу", "алтау", "жетеу"].map((w) => fold(w)),
     ladderHeader: /(?<![\p{L}])(мен|менің|есімде|білемін|жаттап)(?![\p{L}])/iu,
     firstPerson: /(?<![\p{L}])(мен|менің|маған|мені|біз|біздің|бізге|бізді|өзім|өзіміз)(?![\p{L}])|[\p{L}]{2,}(?:дым|дім|тым|тім|дық|дік|тық|тік)(?![\p{L}])/iu,
     linkWords: stems(`${KK_CONNECTIVES} солай осылай сөйтіп басталды өтті келді кейінгі өмір өмірім өмірде жылдар кез заман сол жерде сол үйден`, slice5),
@@ -147,14 +188,17 @@ export const LANG_RULES: Record<RuleLang, LangRules> = {
       /^(?:이제|다음은|다음으로|이번에는)\s*[^.!?]{0,30}(?:이야기를?\s*(?:하겠다|해\s*보겠다|하자면|해\s*보자|하려고\s*한다|이다)|에\s*대해(?:서)?\s*(?:말하겠다|이야기하겠다|말하자면))|^[^.!?]{0,30}에\s*대해(?:서)?\s*말하자면/u,
     // частицы приклеены к слову (어머니는, 어머니가) — допускаем хвост; «할아버지» не начинается с «아버지»
     kin: kin(
-      [["어머니", 4], ["엄마", 4], ["어머님", 4], ["오마니", 4], ["어무이", 4]],
+      // Л4a: «마마», «어마이», «오마이» — мать на корё мар (персонаж oksun-ko): слово семьи не «нормализуется» в «어머니» / «오마니»
+      [["어머니", 4], ["엄마", 4], ["어머님", 4], ["오마니", 4], ["어무이", 4], ["마마", 4], ["어마이", 4], ["오마이", 4]],
       [["아버지", 4], ["아빠", 4], ["아버님", 4], ["아바이", 4], ["아부지", 4]],
       [["할머니", 4], ["할매", 4], ["할머님", 4], ["할마이", 4]],
       [["할아버지", 4], ["할배", 4], ["할아버님", 4], ["할아바이", 4]],
     ),
-    // Л2b-2: числительные словами у корейского не сверяем — односложные «이», «사», «오», «일» совпадают с частицами и
-    // обычными словами, а составные («사십일 년») пишутся слитно. Числа цифрами сверяются, как у всех языков.
+    // Односложные «이», «사», «오», «일» совпадают с частицами и обычными словами, а составные («사십일 년») пишутся слитно —
+    // списком слов корейские числительные не сверить. Л4a (#1335): сверяем числительное вместе со счётным словом
+    // (koNumeralPhrases: «네 살», «이백 명», «사십일 년») и однозначные исконные слова («다섯», «스물»).
     numerals: [],
+    numeralPhrases: koNumeralPhrases,
     ladderHeader: /(나는|내가|기억|안다|외운다|외우고)/u,
     firstPerson: /(?<![\p{L}])(나는|내가|나의|나를|나에게|나도|내|우리|우리는|우리가|우리의|저는|제가|저희)(?![가-힣])|(?<![\p{L}])(나|우리)(?=[는가의를도와])/u,
     linkWords: stems(`${KO_CONNECTIVES} 그렇게 그곳에서 그 집에서 거기서 시작되었다 시작됐다 지나갔다 지났다 자랐다 살았다 떠났다 왔다 갔다 되었다 됐다 시절 세월 삶 인생 해 년`, koStem),
@@ -170,13 +214,14 @@ export const LANG_RULES: Record<RuleLang, LangRules> = {
       /^(?:and\s+|so\s+)?now,?\s+(?:about|on\s+to|for|let\s+me\s+tell\s+you\s+about|i(?:'ll|\s+will)\s+tell\s+you\s+about|i\s+want\s+to\s+talk\s+about)\s|^(?:as\s+for|as\s+to|moving\s+on\s+to|let'?s\s+(?:move\s+on|turn|talk)|turning\s+to|speaking\s+of|next,?\s+(?:about|up)|when\s+it\s+comes\s+to)\s/iu,
     // английское слово не склоняется: само слово и множественное число («mums»)
     kin: kin(
-      [["mum", 1], ["mom", 1], ["mother", 1], ["mama", 1], ["mamma", 1], ["ma", 0], ["mummy", 0], ["mommy", 0]],
-      [["dad", 1], ["father", 1], ["papa", 1], ["pa", 0], ["daddy", 0], ["pop", 0]],
+      // Л4a: «Mam», «Mammy», «Da» — Hiberno-English (персонаж james-en): слово говора не «нормализуется» в «Mum» / «Dad»
+      [["mum", 1], ["mom", 1], ["mother", 1], ["mama", 1], ["mamma", 1], ["ma", 0], ["mummy", 0], ["mommy", 0], ["mam", 1], ["mammy", 0]],
+      [["dad", 1], ["father", 1], ["papa", 1], ["pa", 0], ["daddy", 0], ["pop", 0], ["da", 0]],
       [["grandma", 1], ["granny", 0], ["grandmother", 1], ["nana", 1], ["gran", 0], ["nan", 0]],
       [["grandpa", 1], ["grandfather", 1], ["granddad", 1], ["grandad", 1], ["gramps", 0]],
     ),
     // «one», «first», «second» — ещё и обычные слова связки («one day», «first we…»): не берём
-    numerals: ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirt", "fourt", "fift", "sixt", "sevent", "ninet", "twent", "forty", "forti", "hundred", "thousand"],
+    numerals: ["two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirt", "fourt", "fift", "sixt", "sevent", "ninet", "twent", "forty", "forti", "hundred", "thousand", "third", "ninth", "tenth", "twelf", "million", "dozen"],
     ladderHeader: /(?<![\p{L}])(I|my|remember|know)(?![\p{L}])/u,
     firstPerson: /(?<![\p{L}])(I|me|my|mine|myself|we|us|our|ours)(?![\p{L}])/iu,
     linkWords: stems(`${EN_CONNECTIVES} began begun started start passed went came grew grown left stayed life lives childhood school house home place town city next till until since during through`, slice5),
@@ -197,7 +242,9 @@ export const LANG_RULES: Record<RuleLang, LangRules> = {
       [["дід", 3], ["дідус", 4], ["дідун", 3], ["дедушк", 3]],
     ),
     // «один», «перший», «другий» — ещё и обычные слова связки («одного разу», «друг»): не берём
-    numerals: ["чотир", "шіст", "шост", "вісім", "восьм", "десят", "дцят", "сорок", "сорков", "сот", "тисяч", "третій", "третьо", "четверт"].map((w) => fold(w)),
+    // Л4a: «два / дві / три / сім» — только словом целиком; косвенные формы — «двох», «двома», «трьох», «трьома», «сьомому»;
+    // апостроф при сверке снимается (numeralTokens): «п'ять» → «пять», «дев'ятого» → «девятого»
+    numerals: ["два", "дві", "двох", "двома", "три", "трьох", "трьома", "чотир", "пять", "пяти", "пято", "пятий", "шіст", "шост", "сім", "сьом", "вісім", "восьм", "девят", "десят", "дцят", "сорок", "сорков", "сот", "тисяч", "третій", "третьо", "четверт"].map((w) => fold(w)),
     ladderHeader: /(?<![\p{L}])(я|мені|пам['’ʼ]ятаю|знаю)(?![\p{L}])/iu,
     firstPerson: /(?<![\p{L}'’ʼ])(я|мені|мене|мною|ми|нас|нам|нами|мій|моя|моє|мої|мого|моєї|моїх|моїм|мою|наш|наша|наше|наші|нашого|нашої|наших|нашим|нашу)(?![\p{L}'’ʼ])/iu,
     linkWords: stems(`${UK_CONNECTIVES} тепер далі вже от так там тут туди звідти почалася почалося почався минуло минули минула прийшло прийшла виросла виріс виросли життя життям дитинство школа хата дім`, slice5),
@@ -243,18 +290,66 @@ export function kinSwaps(sourceText: string, chapterText: string, rules: LangRul
 
 const isNumeral = (token: string, rules: LangRules) => rules.numerals.some((n) => (n.length <= 3 ? token === n : token.includes(n) && token.length <= n.length + 6));
 
+/** Слова для сверки числительных: апостроф внутри слова снимается («п'ятдесят» → «пятдесят», «дев'ять» → «девять»). */
+const numeralTokens = (s: string): string[] => fold(s).replace(/(?<=\p{L})['’ʼ`](?=\p{L})/gu, "").match(/[\p{L}\p{N}]+/gu) ?? [];
+
 /**
  * «Числа как сказаны» словами: числительные историй, которых нет в главе (lost), и числительные главы, которых нет в
  * историях (extra). Сверка по основе; слово, похожее на числительное («бесік» рядом с «бес»), тоже должно быть в главе —
  * это не ошибка: глава переносит слова рассказчика. Язык без списка числительных — пустой ответ.
+ * Л4a: у языка с numeralPhrases (корейский) сверяются записи «числительное + счётное слово» целиком.
  */
 export function numeralDiff(sourceText: string, chapterText: string, rules: LangRules): { lost: string[]; extra: string[] } {
+  if (rules.numeralPhrases) {
+    const [src, ch] = [new Set(rules.numeralPhrases(sourceText)), new Set(rules.numeralPhrases(chapterText))];
+    return { lost: [...src].filter((x) => !ch.has(x)), extra: [...ch].filter((x) => !src.has(x)) };
+  }
   if (!rules.numerals.length) return { lost: [], extra: [] };
   const key = rules.stemOf;
-  const pick = (text: string) => foldedTokens(text).filter((t) => isNumeral(t, rules));
+  const pick = (text: string) => numeralTokens(text).filter((t) => isNumeral(t, rules));
   const [src, ch] = [pick(sourceText), pick(chapterText)];
   const [srcKeys, chKeys] = [new Set(src.map(key)), new Set(ch.map(key))];
   return { lost: [...new Set(src.filter((t) => !chKeys.has(key(t))))], extra: [...new Set(ch.filter((t) => !srcKeys.has(key(t))))] };
+}
+
+/** Л4a: слова родства рассказчика (по правилам языка), которых нет в тексте: «마마» сказано — «마마» должно остаться. */
+export function kinLost(sourceText: string, text: string, rules: LangRules): string[] {
+  const forms = (s: string) => {
+    const out = new Set<string>();
+    for (const t of foldedTokens(s)) for (const group of rules.kin) {
+      const f = kinFormOf(t, group);
+      if (f) out.add(f.word);
+    }
+    return out;
+  };
+  const have = forms(text);
+  return [...forms(sourceText)].filter((w) => !have.has(w));
+}
+
+// ---------------- письмо: слова другим письмом ----------------
+
+type Script = "latin" | "cyrillic" | "hangul";
+const SCRIPT_RE: Record<Script, RegExp> = { latin: /[a-z]/i, cyrillic: /[\u0400-\u04ff]/, hangul: /[\uac00-\ud7af\u1100-\u11ff\u3130-\u318f]/ };
+const SCRIPT_RU: Record<Script, string> = { latin: "латиница", cyrillic: "кириллица", hangul: "хангыль" };
+const scriptsOf = (s: string): Script[] => (Object.keys(SCRIPT_RE) as Script[]).filter((k) => SCRIPT_RE[k].test(s));
+
+/**
+ * Л4a: слова текста, написанные письмом, которого у рассказчика нет вовсе (кириллица в корейском или английском рассказе:
+ * «омани» на месте «마마», русская фраза на месте английского ответа), и слова из двух писем сразу («오мани»), которых
+ * рассказчик не говорил. Так выглядит «нормализация» слова семьи и перевод куска рассказа. Письмо, которое в словах
+ * рассказчика есть (русское «колхоз» в казахской речи, «kolkhoz» латиницей), — не в счёт. Возвращает «слово (письмо)».
+ */
+export function foreignScriptWords(sourceText: string, text: string): string[] {
+  const known = new Set(scriptsOf(sourceText));
+  const said = new Set(sourceText.toLowerCase().match(/[\p{L}]+/gu) ?? []);
+  const out = new Set<string>();
+  for (const w of text.match(/[\p{L}]+/gu) ?? []) {
+    const own = scriptsOf(w);
+    const alien = own.find((k) => !known.has(k));
+    if (alien) out.add(`${w} (${SCRIPT_RU[alien]})`);
+    else if (own.length > 1 && !said.has(w.toLowerCase())) out.add(`${w} (смешанное письмо)`);
+  }
+  return [...out];
 }
 
 /** Союз между именами в facts истории: «Ербол и Гүлнар», «Ербол және Гүлнар», «Tom and Mary», «Іван та Марія», «영희와 철수». */

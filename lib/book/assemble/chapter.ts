@@ -10,7 +10,7 @@ import { COHERENCE_MIN, checkChapter, compose, readerText, type ChapterChecks, t
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { isChapterLang } from "./lang-rules";
 import type { ChapterOrigin } from "./origin";
-import { assembleInput, chapterTitle, orderStories, type ChapterSource } from "./source";
+import { assembleInput, chapterTitle, orderStories, speakerSource, type ChapterSource } from "./source";
 
 type Ai = Pick<AiRouter, "run">;
 /** Оценщику полезно знать, какая модель ответила (runWithMeta): ответившую не по формату исключаем из следующего захода. */
@@ -94,12 +94,15 @@ export function withFollowupQuestions(input: AiInput<"assemble">, src: Pick<Chap
   };
 }
 
-export async function assembleOnce(ai: Ai, src: OriginSource, retryNote?: string | null, opts?: RunOpts): Promise<Omit<Assembled, "attempts">> {
-  const input = assembleInput(src, retryNote ?? undefined);
+export async function assembleOnce(ai: Ai, given: OriginSource, retryNote?: string | null, opts?: RunOpts): Promise<Omit<Assembled, "attempts">> {
   // Л2b-1: глава на любом языке рассказа — поле lang (kk — как было; ko / en / uk — дополнение prompts/assemble.<lang>.md, Л2b-2)
-  const lang = src.lang && src.lang !== "ru" ? src.lang : undefined;
+  const lang = given.lang && given.lang !== "ru" ? given.lang : undefined;
   // Л2b-2: правила проверок — языка главы, если вызывающий просит (langRules, за флагом book_any_lang); иначе русские, как раньше
-  const rules: ChapterLang = src.langRules && isChapterLang(lang) ? lang : "ru";
+  const rules: ChapterLang = given.langRules && isChapterLang(lang) ? lang : "ru";
+  // Л4a: при правилах языка история, которую редактор исказил (год словами → цифры, слово семьи «нормализовано», ответ на
+  // уточнение переведён или пропал), идёт в сборку и в проверки словами рассказчика (source.ts → speakerSource). ru — как было.
+  const src = rules === "ru" ? given : speakerSource(given, rules);
+  const input = assembleInput(src, retryNote ?? undefined);
   const out = await runAssemble(ai, lang ? { ...(rules === "ru" ? input : withFollowupQuestions(input, src)), lang } : input, opts);
   const composed = compose(src, out, rules);
   return { composed, checks: checkChapter(src, composed, rules) };
