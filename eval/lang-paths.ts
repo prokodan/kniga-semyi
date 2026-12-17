@@ -32,10 +32,12 @@ import { assembleWithRetry } from "@/lib/book/assemble/chapter";
 import { readerText } from "@/lib/book/assemble/checks";
 import { ASSEMBLE_LANGS, rulesOf, type AssembleLang } from "@/lib/book/assemble/lang-rules";
 import { fold, voiceMetric } from "@/lib/book/assemble/metrics";
-import { originalText } from "@/lib/book/assemble/origin";
-import { chapterTitle, type ChapterSource, type SourceStory } from "@/lib/book/assemble/source";
+import { detectOrigin, langShare, originalText } from "@/lib/book/assemble/origin";
+import { chapterTitle, editDamage, speakerSource, type ChapterSource, type SourceStory } from "@/lib/book/assemble/source";
 import { judgeSides } from "@/lib/otk/pairwise";
+import { preference, VERDICT_RU, type Verdict } from "@/lib/otk/stats";
 import { LIFE_BLOCKS, type BookLang, type LifeBlock } from "@/lib/types";
+import { mapLimit } from "./concurrency";
 
 export const LANG_PATHS_SCHEMA = "lang-paths/v1" as const;
 export const LANG_PATHS_DIR = path.join(process.cwd(), "eval", "personas", "langs");
@@ -218,6 +220,13 @@ export interface LangChapterResult {
   alt: PathResult | null;
   /** Судья о главе запасной модели против главы через русский — только если основная проиграла судье */
   altPairwise: PairwiseOutcome | null;
+  /**
+   * Л4a: что редактор исказил в рассказах главы (editDamage: год словами → цифры, слово семьи «нормализовано», ответ на
+   * уточнение переведён или пропал) — такие рассказы ушли в сборку словами рассказчика. Нет поля — отчёт до Л4a.
+   */
+  editor?: { stories: number; damaged: number; notes: string[] };
+  /** Л4a: где потерян каждый факт эталона главы на языке рассказа: «факт — вход сборки | сборка» */
+  lostAt?: string[];
 }
 
 export interface LangPathAi {
@@ -335,7 +344,13 @@ export async function runLangChapter(ai: LangPathAi, p: LangPersona, ch: LangCha
     editFail = failReason(e);
   }
   const own = nativeSource(src, p.lang, edits);
+  // Л4a: что редактор исказил (такие рассказы сборка получает словами рассказчика — speakerSource внутри assembleOnce)
+  const notes = own.stories.flatMap((s) => editDamage(s, p.lang).map((d) => `${s.questionId ?? s.id}: ${d}`));
+  const editor = { stories: own.stories.length, damaged: own.stories.filter((s) => editDamage(s, p.lang).length > 0).length, notes: notes.slice(0, 12) };
+  const fedText = speakerSource(own, p.lang).stories.map((s) => s.text).join("\n");
   const native = await timed(spend.native, ai.models.main, (m) => pathNative(m, own, p.lang, ch.facts), ai.main);
+  // где потерян факт: его не было уже во входе сборки (редактор исказил, страж не заметил) или его потеряла сборка
+  const lostAt = native.factsLost.map((f) => `${f} — ${lostEtalon([f], fedText).length ? "вход сборки (редактор)" : "сборка"}`);
   const viaRu = edits ? await timed(spend.viaRu, ai.models.main, (m) => pathViaRu(m, src, p.lang, ch.facts, edits!), ai.main) : emptyPath(viaRuAvailable(p.lang).ok ? "ai-failed" : "unavailable", editFail);
 
   const base = { id: src.block, title: chapterTitle(src.block), stories: src.stories.map((s) => ({ id: s.id, question: s.question, answer: s.answers[0] ?? "", followups: s.followups.map((f) => ({ question: f.question, answer: f.answer })) })) };
@@ -366,7 +381,7 @@ export async function runLangChapter(ai: LangPathAi, p: LangPersona, ch: LangCha
       altPairwise = null;
     }
   }
-  return { persona: p.key, lang: p.lang, block: ch.block, title: chapterTitle(ch.block), stories: ch.stories.length, factsTotal: ch.facts.length, native, viaRu, pairwise, pairwiseNote, alt, altPairwise };
+  return { persona: p.key, lang: p.lang, block: ch.block, title: chapterTitle(ch.block), stories: ch.stories.length, factsTotal: ch.facts.length, native, viaRu, pairwise, pairwiseNote, alt, altPairwise, editor, lostAt };
 }
 
 // ---------------- итог по языкам ----------------
@@ -387,6 +402,27 @@ export interface LangSummary {
   costUsd: { nativeBook: number | null; altBook: number | null; viaRuBook: number | null };
   /** Ступень «eval» ворот языка: pass — факты без потерь и судья не предпочитает путь через русский; fail; no-data */
   gate: "pass" | "fail" | "no-data";
+  /** Л4a (#1335): доля побед судьи с 95 % интервалом, как у ОТК (lib/otk/stats.ts); меньше PAIRWISE_MIN_CHAPTERS глав — «мало данных» */
+  interval?: WinInterval;
+  /** Л4a: сколько рассказов языка редактор исказил (они ушли в сборку словами рассказчика) */
+  editor?: { stories: number; damaged: number };
+}
+
+/** Доля побед главы на языке рассказа: (победы + ½ ничьих) / n, 95 % интервал bootstrap и вердикт ОТК. */
+export interface WinInterval {
+  n: number;
+  share: number;
+  lo: number;
+  hi: number;
+  verdict: Verdict;
+}
+
+/** #1335: при меньшем числе оценённых глав интервал слишком широк — «мало данных» (на язык — 8 глав, на весь набор — 32). */
+export const PAIRWISE_MIN_CHAPTERS = 12;
+
+export function winInterval(verdicts: readonly PairwiseOutcome["verdict"][]): WinInterval {
+  const p = preference(verdicts.map((v) => (v === "native" ? "chapter" : v === "via-ru" ? "stories" : "tie")), { minChapters: PAIRWISE_MIN_CHAPTERS });
+  return { n: p.n, share: p.share, lo: p.lo, hi: p.hi, verdict: p.verdict };
 }
 
 export interface LangPathsReport {
@@ -402,6 +438,10 @@ export interface LangPathsReport {
   chapters: LangChapterResult[];
   /** Главы, до которых прогон не дошёл за отведённое время («персонаж:раздел»): повтор прогона продолжит из кэша */
   skipped: string[];
+  /** Л4a (#1335): доля побед судьи по всем главам набора (32) с 95 % интервалом */
+  overall?: WinInterval;
+  /** Л4a (#1335): смешанная речь (ru + kk) — куда ушла глава и что с «Голосом»; в ворота языков не входит */
+  mixed?: MixedChapterResult[];
 }
 
 const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -465,7 +505,15 @@ export function summarizeLang(lang: AssembleLang, chapters: readonly LangChapter
     model: { advice, name: advice === "alt" ? (models.alt ?? "") : advice === "main" ? models.main : "", reason, mainLost: lost.length, altTried: tried.length, altFixed: fixed.length },
     costUsd: { nativeBook: bookCost(nativeRun), altBook: bookCost(altRun), viaRuBook: bookCost(viaRun) },
     gate,
+    interval: winInterval(effectiveVerdicts(own, advice)),
+    editor: { stories: own.reduce((n, c) => n + (c.editor?.stories ?? 0), 0), damaged: own.reduce((n, c) => n + (c.editor?.damaged ?? 0), 0) },
   };
+}
+
+/** Вердикты судьи по главам рекомендованной модели (где запасная исправила главу — её сравнение) — те же, что в «победы / ничьи / поражения». */
+function effectiveVerdicts(own: readonly LangChapterResult[], advice: ModelAdvice): PairwiseOutcome["verdict"][] {
+  const altFixes = (c: LangChapterResult) => okPath(c.alt) && (c.pairwise?.verdict !== "via-ru" || (!!c.altPairwise && c.altPairwise.verdict !== "via-ru"));
+  return own.map((c) => (advice === "alt" && altFixes(c) ? (c.altPairwise ?? c.pairwise) : c.pairwise)).filter((pw): pw is PairwiseOutcome => !!pw).map((pw) => pw.verdict);
 }
 
 export interface RunLangPathsOptions {
@@ -482,29 +530,103 @@ export interface RunLangPathsOptions {
    * `skipped`; ответы ИИ уже в кэше, повтор прогона продолжит с того же места. Нет — без ограничения.
    */
   maxMinutes?: number;
+  /** Л4a: сколько глав считаем сразу (mapLimit; темп запросов держит роутер). По умолчанию 1 — по очереди. */
+  concurrency?: number;
+  /** Л4a: персонажи смешанной речи (eval/personas/langs/mixed); по умолчанию — все, если набор идёт целиком; [] — не гонять */
+  mixed?: readonly string[];
+  mixedDir?: string;
 }
 
 export async function runLangPaths(ai: LangPathAi, o: RunLangPathsOptions = {}): Promise<LangPathsReport> {
   const keys = (o.personas?.length ? [...o.personas] : listLangPersonas(o.dir)).sort();
   const personas = keys.map((k) => loadLangPersona(k, o.dir)).filter((p) => !o.langs?.length || o.langs.includes(p.lang));
-  const chapters: LangChapterResult[] = [];
   const skipped: string[] = [];
   const started = Date.now();
-  for (const p of personas) {
+  const late = () => o.maxMinutes !== undefined && Date.now() - started > o.maxMinutes * 60_000;
+  // Л4a: главы — по нескольку сразу (32 главы по очереди не укладывались в отведённое время), результат — в порядке набора
+  const jobs = personas.flatMap((p) => p.chapters.map((ch) => ({ p, ch })));
+  const done = await mapLimit(jobs, o.concurrency ?? 1, async ({ p, ch }) => {
+    if (late()) {
+      skipped.push(`${p.key}:${ch.block}`);
+      return null;
+    }
+    const r = await runLangChapter(ai, p, ch);
+    o.log?.(
+      `[lang-paths] ${p.key} · ${r.title}: на языке — ${r.native.status}${r.native.factsLost.length ? `, потеряно ${r.lostAt?.join(", ")}` : ""}; через русский — ${r.viaRu.status}${r.viaRu.factsLost.length ? `, потеряно ${r.viaRu.factsLost.length}` : ""}; судья — ${r.pairwise?.verdict ?? r.pairwiseNote}${r.alt ? `; запасная модель — ${r.alt.status}` : ""}${r.editor?.damaged ? `; редактор исказил ${r.editor.damaged} из ${r.editor.stories} рассказов (${r.editor.notes.slice(0, 3).join(" | ")})` : ""}`,
+    );
+    return r;
+  });
+  const chapters = done.filter((c): c is LangChapterResult => !!c);
+  skipped.sort((a, b) => jobs.findIndex((j) => `${j.p.key}:${j.ch.block}` === a) - jobs.findIndex((j) => `${j.p.key}:${j.ch.block}` === b));
+  const langs = ASSEMBLE_LANGS.filter((l) => chapters.some((c) => c.lang === l)).map((l) => summarizeLang(l, chapters, ai.models));
+  const overall = winInterval(langs.flatMap((l) => effectiveVerdicts(chapters.filter((c) => c.lang === l.lang), l.model.advice)));
+  // смешанная речь — только когда набор идёт целиком (или персонажи названы явно)
+  const mixedKeys = o.mixed ?? (o.personas?.length || o.langs?.length ? [] : listLangPersonas(o.mixedDir ?? LANG_MIXED_DIR));
+  const mixed: MixedChapterResult[] = [];
+  for (const k of mixedKeys) {
+    const p = loadLangPersona(k, o.mixedDir ?? LANG_MIXED_DIR);
     for (const ch of p.chapters) {
-      if (o.maxMinutes !== undefined && Date.now() - started > o.maxMinutes * 60_000) {
+      if (late()) {
         skipped.push(`${p.key}:${ch.block}`);
         continue;
       }
-      const r = await runLangChapter(ai, p, ch);
-      chapters.push(r);
-      o.log?.(
-        `[lang-paths] ${p.key} · ${r.title}: на языке — ${r.native.status}${r.native.factsLost.length ? `, потеряно ${r.native.factsLost.join(", ")}` : ""}; через русский — ${r.viaRu.status}${r.viaRu.factsLost.length ? `, потеряно ${r.viaRu.factsLost.length}` : ""}; судья — ${r.pairwise?.verdict ?? r.pairwiseNote}${r.alt ? `; запасная модель — ${r.alt.status}` : ""}`,
-      );
+      const r = await runMixedChapter(ai.main, p, ch);
+      mixed.push(r);
+      o.log?.(`[lang-paths] смешанная речь · ${p.key} · ${r.title}: глава — ${r.origin} (доля kk ${Math.round(r.share.kk * 100)} %), ${r.status}, голос ${r.voice === null ? "—" : `${Math.round(r.voice * 100)} %`}${r.factsLost.length ? `, потеряно ${r.factsLost.join(", ")}` : ""}`);
     }
   }
-  const langs = ASSEMBLE_LANGS.filter((l) => chapters.some((c) => c.lang === l)).map((l) => summarizeLang(l, chapters, ai.models));
-  return { schema: LANG_PATHS_SCHEMA, generatedAt: (o.now?.() ?? new Date()).toISOString(), commit: o.commit ?? null, mock: o.mock ?? false, flag: "book_any_lang", models: ai.models, costNote: COST_NOTE, langs, chapters, skipped };
+  return { schema: LANG_PATHS_SCHEMA, generatedAt: (o.now?.() ?? new Date()).toISOString(), commit: o.commit ?? null, mock: o.mock ?? false, flag: "book_any_lang", models: ai.models, costNote: COST_NOTE, langs, chapters, skipped, overall, mixed };
+}
+
+// ---------------- Л4a (#1335): смешанная речь ----------------
+
+/** Персонажи смешанной речи (ru + kk): отдельная папка — в 32 главы набора и в ворота языков они не входят. */
+export const LANG_MIXED_DIR = path.join(LANG_PATHS_DIR, "mixed");
+
+export interface MixedChapterResult {
+  persona: string;
+  block: LifeBlock;
+  title: string;
+  /** Доля слов языка в ответах главы (origin.ts → langShare) */
+  share: { kk: number; ru: number };
+  /** Куда ушла глава: язык оригинала, как его решает сервер (detectOrigin: большинство слов, порог ORIGIN_SHARE) */
+  origin: BookLang;
+  status: PathStatus;
+  reason: string;
+  voice: number | null;
+  factsLost: string[];
+  factsTotal: number;
+  /** Сколько рассказов главы редактор исказил (только у главы на языке рассказа) */
+  editorDamaged: number;
+}
+
+/**
+ * Глава рассказчика со смешанной речью. Язык главы решает detectOrigin, как у сервера: ответы в основном казахские —
+ * глава на казахском из слов рассказчика (как путь 1 набора, русские вставки остаются как сказаны); в основном русские —
+ * обычная русская глава (текст редактора, русские проверки), казахские слова остаются как сказаны. «Голос» — против
+ * ответов рассказчика, факты — эталон персонажа.
+ */
+export async function runMixedChapter(ai: Ai, p: LangPersona, ch: LangChapterSource): Promise<MixedChapterResult> {
+  const src = chapterSource(p, ch);
+  const said = src.stories.flatMap((s) => s.answers).join("\n");
+  const share = { kk: langShare(said, "kk"), ru: langShare(said, "ru") };
+  const origin = detectOrigin(src.stories, { spokenLangs: ["ru", "kk"], known: [...BOOK_LANGS] });
+  const base = { persona: p.key, block: ch.block, title: chapterTitle(ch.block), share, origin, factsTotal: ch.facts.length };
+  try {
+    const edits = await editStories(ai, src);
+    if (origin !== "ru") {
+      const own = nativeSource(src, origin as AssembleLang, edits);
+      const r = await pathNative(ai, own, origin as AssembleLang, ch.facts);
+      return { ...base, status: r.status, reason: r.reason, voice: r.voice, factsLost: r.factsLost, editorDamaged: own.stories.filter((s) => editDamage(s, origin as AssembleLang).length > 0).length };
+    }
+    const stories: SourceStory[] = src.stories.map((s, i) => ({ ...s, text: edits[i]!.text_ru, title: edits[i]!.title, quote: edits[i]!.quote, facts: edits[i]!.facts }));
+    const a = await assembleWithRetry(ai, { ...src, stories });
+    const text = readerText(a.composed);
+    const fails = a.checks.issues.filter((i) => i.severity === "fail").map((i) => i.detail);
+    return { ...base, status: a.checks.ok ? "ok" : "rejected", reason: fails.join("; ").slice(0, 400), voice: text.trim() ? voiceMetric(text, src.stories.flatMap((s) => s.answers)).share : null, factsLost: lostEtalon(ch.facts, text), editorDamaged: 0 };
+  } catch (e) {
+    return { ...base, status: "ai-failed", reason: failReason(e), voice: null, factsLost: [], editorDamaged: 0 };
+  }
 }
 
 // ---------------- отчёт ----------------
@@ -512,6 +634,8 @@ export async function runLangPaths(ai: LangPathAi, o: RunLangPathsOptions = {}):
 const LANG_RU: Record<AssembleLang, string> = { kk: "казахский (kk)", ko: "корейский (ko)", en: "английский (en)", uk: "украинский (uk)" };
 const pct = (x: number | null) => (x === null ? "—" : `${Math.round(x * 100)} %`);
 const usd = (x: number | null) => (x === null ? "—" : `$${x < 0.01 ? x.toFixed(4) : x.toFixed(3)}`);
+/** Ячейка «доля побед [95 %]»: 81 % [62–100 %] · лучше | мало данных */
+const intervalCell = (i: WinInterval | undefined) => (!i || !i.n ? "—" : `${Math.round(i.share * 100)} % [${Math.round(i.lo * 100)}–${Math.round(i.hi * 100)} %] · ${i.n < PAIRWISE_MIN_CHAPTERS ? `мало данных (${i.n} < ${PAIRWISE_MIN_CHAPTERS})` : VERDICT_RU[i.verdict]}`);
 const STATUS_RU: Record<PathStatus, string> = { ok: "собрана", rejected: "отклонена проверками", "ai-failed": "сбой ИИ", unavailable: "пути нет" };
 
 /** Блок отчёта и комментария PR: таблица по языкам — победы / ничьи / поражения, 🔴 по фактам, модель, стоимость книги. */
@@ -519,7 +643,7 @@ export function renderLangPaths(r: LangPathsReport): string {
   const out: string[] = ["### 🌐 Языки двумя путями (Л2b-2 · флаг `book_any_lang`)", ""];
   out.push("Каждая глава собрана **на языке рассказа** (из слов рассказчика, `prompts/assemble.<lang>.md`) и **через русский** (редактор → русская глава → перевод обратно). Судья сравнивает две главы попарно на языке главы; факты — эталон персонажа (0 потерь); «Голос» — доля предложений почти дословно из ответов.");
   if (r.mock) out.push("", "⚠️ **mock, оценка не показательна** — главы из заглушки, судья не судит; прогон проверяет, что набор и отчёт работают.");
-  out.push("", "| Язык | Глав | Судья: победы / ничьи / поражения | Факты: на языке | Факты: через русский | Голос: на языке → через русский | Собрано: на языке · через русский | Модель сборки | Ворота eval |", "| --- | ---: | --- | --- | --- | --- | --- | --- | --- |");
+  out.push("", "| Язык | Глав | Судья: победы / ничьи / поражения | Доля побед [95 %] | Факты: на языке | Факты: через русский | Голос: на языке → через русский | Собрано: на языке · через русский | Модель сборки | Ворота eval |", "| --- | ---: | --- | --- | --- | --- | --- | --- | --- | --- |");
   for (const l of r.langs) {
     const judged = l.pairwise.wins + l.pairwise.ties + l.pairwise.losses;
     const pair = !l.viaRu.available ? "⚪ пути через русский нет" : judged ? `**${l.pairwise.wins} / ${l.pairwise.ties} / ${l.pairwise.losses}**${l.pairwise.unrated ? ` (не оценено ${l.pairwise.unrated})` : ""}` : `⚪ не оценено${l.pairwise.unrated ? ` (${l.pairwise.unrated})` : ""}`;
@@ -527,9 +651,12 @@ export function renderLangPaths(r: LangPathsReport): string {
     const viaFacts = !l.viaRu.available ? "—" : !l.viaRu.factsTotal ? "глав нет" : `потеряно ${l.viaRu.factsLost} из ${l.viaRu.factsTotal}`;
     const model = l.model.advice === "main" ? `${l.model.name}` : l.model.advice === "alt" ? `**${l.model.name}** (вместо ${r.models.main})` : l.model.advice === "none" ? "🔴 ни одна" : "⚪ нет данных";
     const gate = l.gate === "pass" ? "🟢 пройдены" : l.gate === "fail" ? "🔴 нет" : "⚪ нет данных";
-    out.push(`| ${LANG_RU[l.lang]} | ${l.chapters} | ${pair} | ${facts} | ${viaFacts} | ${pct(l.native.voiceAvg)} → ${l.viaRu.available ? pct(l.viaRu.voiceAvg) : "—"} | ${l.native.assembled} из ${l.chapters} · ${l.viaRu.available ? `${l.viaRu.assembled} из ${l.chapters}` : "—"} | ${model} | ${gate} |`);
+    out.push(`| ${LANG_RU[l.lang]} | ${l.chapters} | ${pair} | ${intervalCell(l.interval)} | ${facts} | ${viaFacts} | ${pct(l.native.voiceAvg)} → ${l.viaRu.available ? pct(l.viaRu.voiceAvg) : "—"} | ${l.native.assembled} из ${l.chapters} · ${l.viaRu.available ? `${l.viaRu.assembled} из ${l.chapters}` : "—"} | ${model} | ${gate} |`);
   }
   out.push("", `Модели: сборка — ${r.models.main}${r.models.alt ? `, запасная — ${r.models.alt}` : ""}; судья — ${r.models.judge ?? "нет"}. Победа — судья выбрал главу на языке рассказа; поражение — главу через русский.`);
+  if (r.overall?.n) out.push("", `**Весь набор (${r.overall.n} глав с ответом судьи):** доля побед главы на языке рассказа — ${intervalCell(r.overall)}. Доля — (победы + ½ ничьих) / главы; интервал — 95 % bootstrap, как у ОТК; 50 % — паритет с путём через русский; меньше ${PAIRWISE_MIN_CHAPTERS} глав — «мало данных».`);
+  const edited = r.langs.filter((l) => l.editor?.stories);
+  if (edited.length) out.push("", `**Редактор (шаг edit, общий для обоих путей):** исказил слова рассказчика — ${edited.map((l) => `${l.lang} ${l.editor!.damaged} из ${l.editor!.stories} рассказов`).join(", ")}. Такие рассказы идут в сборку на языке рассказа словами рассказчика (ответ и ответы на уточнения), а не текстом редактора — что именно исказил, в таблице глав.`);
   out.push("", "**Модель и стоимость книги по языкам**", "", `| Язык | Решение | Книга на языке: ${r.models.main} | Книга на языке: ${r.models.alt ?? "запасная"} | Книга через русский |`, "| --- | --- | ---: | ---: | ---: |");
   for (const l of r.langs) out.push(`| ${LANG_RU[l.lang]} | ${l.model.reason} | ${usd(l.costUsd.nativeBook)} | ${usd(l.costUsd.altBook)} | ${usd(l.costUsd.viaRuBook)} |`);
   out.push("", `Стоимость — ${r.costNote}. Через русский дороже на вызовы редактора и перевода главы.`);
@@ -537,11 +664,16 @@ export function renderLangPaths(r: LangPathsReport): string {
   if (r.skipped.length) out.push("", `⏳ Не успели за отведённое время: ${r.skipped.join(", ")} — ответы ИИ в кэше, повтор прогона (снять и поставить метку \`eval\`) продолжит с этого места.`);
   if (noPath.length) out.push("", `⚪ ${noPath.map((l) => LANG_RU[l.lang]).join(", ")}: пути через русский нет — нет перевода ru → язык (пары в TRANSLATE_PAIRS и prompts/translate.<lang>.md). Сравнить не с чем — у языка только главы на языке рассказа (факты, «Голос», проверки); попарный судья появится вместе с переводом ru → язык.`);
 
-  out.push("", "<details><summary>Главы: что потеряно, что сказал судья</summary>", "", "| Персонаж · глава | На языке рассказа | Через русский | Судья | Запасная модель |", "| --- | --- | --- | --- | --- |");
-  const cell = (p: PathResult) => `${STATUS_RU[p.status]}${p.text.trim() ? ` · голос ${pct(p.voice)} · длина ${p.lengthRatio?.toFixed(2) ?? "—"}` : ""}${p.factsLost.length ? ` · потеряно: ${p.factsLost.join(", ")}` : ""}${p.status !== "ok" && p.reason ? ` · ${p.reason.replace(/\|/g, "/").replace(/\n/g, " ").slice(0, 220)}` : ""}`;
+  if (r.mixed?.length) {
+    out.push("", "**Смешанная речь (ru + kk)** — куда уходит глава и что с «Голосом» (в ворота языков не входит):", "", "| Персонаж · глава | Доля слов kk / ru | Глава ушла | Итог | Голос | Факты |", "| --- | --- | --- | --- | --- | --- |");
+    for (const m of r.mixed) out.push(`| ${m.persona} · ${m.title} | ${pct(m.share.kk)} / ${pct(m.share.ru)} | ${m.origin === "ru" ? "русская глава (через редактора)" : `на языке рассказа (${m.origin})`} | ${STATUS_RU[m.status]}${m.status !== "ok" && m.reason ? ` · ${m.reason.replace(/\|/g, "/").replace(/\n/g, " ").slice(0, 160)}` : ""} | ${pct(m.voice)} | ${m.factsLost.length ? `🔴 потеряно: ${m.factsLost.join(", ")}` : m.status === "ai-failed" ? "—" : `🟢 0 потерь из ${m.factsTotal}`} |`);
+  }
+  out.push("", "<details><summary>Главы: что потеряно, что сказал судья</summary>", "", "| Персонаж · глава | На языке рассказа | Через русский | Судья | Запасная модель | Редактор исказил |", "| --- | --- | --- | --- | --- | --- |");
+  const cell = (p: PathResult, lostAt?: readonly string[]) => `${STATUS_RU[p.status]}${p.text.trim() ? ` · голос ${pct(p.voice)} · длина ${p.lengthRatio?.toFixed(2) ?? "—"}` : ""}${p.factsLost.length ? ` · потеряно: ${(lostAt?.length ? lostAt : p.factsLost).join(", ")}` : ""}${p.status !== "ok" && p.reason ? ` · ${p.reason.replace(/\|/g, "/").replace(/\n/g, " ").slice(0, 220)}` : ""}`;
   for (const c of r.chapters) {
     const judge = c.pairwise ? `${c.pairwise.verdict === "native" ? "на языке рассказа" : c.pairwise.verdict === "via-ru" ? "через русский" : "равно"}${c.pairwise.agreed ? "" : " (порядки не согласились)"} — ${c.pairwise.reason.replace(/\|/g, "/").replace(/\n/g, " ").slice(0, 240)}` : c.pairwiseNote;
-    out.push(`| ${c.persona} · ${c.title} | ${cell(c.native)} | ${cell(c.viaRu)} | ${judge} | ${c.alt ? `${cell(c.alt)}${c.altPairwise ? ` · судья: ${c.altPairwise.verdict === "native" ? "на языке рассказа" : c.altPairwise.verdict === "via-ru" ? "через русский" : "равно"}` : ""}` : "—"} |`);
+    const edit = !c.editor ? "—" : c.editor.damaged ? `${c.editor.damaged} из ${c.editor.stories}: ${c.editor.notes.join("; ").replace(/\|/g, "/").slice(0, 260)}` : `0 из ${c.editor.stories}`;
+    out.push(`| ${c.persona} · ${c.title} | ${cell(c.native, c.lostAt)} | ${cell(c.viaRu)} | ${judge} | ${c.alt ? `${cell(c.alt)}${c.altPairwise ? ` · судья: ${c.altPairwise.verdict === "native" ? "на языке рассказа" : c.altPairwise.verdict === "via-ru" ? "через русский" : "равно"}` : ""}` : "—"} | ${edit} |`);
   }
   out.push("", "</details>");
   // начало каждой главы на языке рассказа — посмотреть глазами (носителю): стиль речи, связки, слова рассказчика
@@ -556,7 +688,7 @@ export function renderLangPaths(r: LangPathsReport): string {
 
 /** Короткая строка в журнал прогона. */
 export function langPathsLine(r: LangPathsReport): string {
-  return `[lang-paths] ${r.langs.map((l) => `${l.lang}: судья ${l.pairwise.wins}/${l.pairwise.ties}/${l.pairwise.losses}, факты ${l.factsRed ? "🔴" : "ок"} (${l.native.factsLost} из ${l.native.factsTotal}), голос ${pct(l.native.voiceAvg)}, модель ${l.model.advice}, ворота ${l.gate}`).join(" · ")}`;
+  return `[lang-paths] ${r.langs.map((l) => `${l.lang}: судья ${l.pairwise.wins}/${l.pairwise.ties}/${l.pairwise.losses}, факты ${l.factsRed ? "🔴" : "ок"} (${l.native.factsLost} из ${l.native.factsTotal}), голос ${pct(l.native.voiceAvg)}, модель ${l.model.advice}, ворота ${l.gate}${l.editor?.stories ? `, редактор исказил ${l.editor.damaged}/${l.editor.stories}` : ""}`).join(" · ")}${r.overall?.n ? ` · весь набор: ${intervalCell(r.overall)}` : ""}`;
 }
 
 /**

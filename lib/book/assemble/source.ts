@@ -14,7 +14,8 @@ import { factPeople } from "@/lib/pipeline/entities";
 import { yearsRu } from "@/lib/pipeline/years";
 import type { FamilyEntity, LifeBlock, StoryFact } from "@/lib/types";
 import { isLadderBlock, isShortList, joinShortList } from "./ladder";
-import { hasAlias, splitParagraphs, splitSentences, tokens } from "./metrics";
+import { foreignScriptWords, kinLost, kinSwaps, numeralDiff, rulesOf, type ChapterLang } from "./lang-rules";
+import { fold, hasAlias, splitParagraphs, splitSentences, tokens } from "./metrics";
 
 /** Версия правил сборки: меняется, когда код собирает главу иначе при тех же историях (входит в хэш источников). */
 export const ASSEMBLE_VERSION = 5;
@@ -533,6 +534,105 @@ export function repeatHints(src: Pick<ChapterSource, "stories" | "entities" | "b
     .filter((x) => (seen.has(x.a) || seen.has(x.b) ? false : (seen.add(x.a), seen.add(x.b), true)))
     .slice(0, max)
     .map((x) => `«${x.a}» ↔ «${x.b}»`.slice(0, 500));
+}
+
+// ---------------- Л4a: слова рассказчика — вход главы на языке рассказа ----------------
+
+/**
+ * Стандартные слова, которыми модель «нормализует» слова семьи корё мар в корейском рассказе: «짐치» → «김치», «국시» →
+ * «국수», «마마» → «어머니». Список — эквиваленты `ko` раздела koryo глоссария (от двух слогов; «가지» — ещё и «вид, ветка»).
+ */
+const KO_STANDARD: readonly string[] = [...new Set(KORYO_GLOSSARY.filter((t) => t.section === "koryo").flatMap((t) => t.ko.map((k) => k.replace(/\(.*?\)/g, "").trim())))].filter((k) => /^[가-힣]{2,}$/.test(k) && k !== "가지");
+
+/**
+ * Л4a (глоссарий корё мар защищён от «нормализации»): стандартные корейские слова в тексте, которых рассказчик не
+ * говорил, — на месте его слова семьи («김치» в главе, когда сказано «짐치»). Сверка от начала слова («김치를» — да).
+ * Только корейский: у kk / en / uk слова семьи стоят в рассказе своим письмом и сверяются группами родства и словарём семьи.
+ */
+export function standardSwaps(sourceText: string, text: string, lang: ChapterLang): string[] {
+  if (lang !== "ko") return [];
+  const has = (hay: string, w: string) => new RegExp(`(?<![가-힣])${w}`, "u").test(hay);
+  return KO_STANDARD.filter((w) => has(text, w) && !has(sourceText, w));
+}
+
+/** Имена и места в словах рассказчика: слово с заглавной буквы не в начале фразы («…до тата в Караганду»). */
+function midCapitals(text: string): string[] {
+  const out = new Set<string>();
+  for (const m of text.matchAll(/(?<=[\p{L}\p{N},;] )\p{Lu}[\p{L}'’ʼ-]{2,}/gu)) out.add(m[0]);
+  return [...out];
+}
+
+const digitsIn = (s: string) => new Set(s.match(/\d+/g) ?? []);
+
+/** Доля слов ответа, которые остались в тексте редактора, ниже которой ответ считается пропавшим или переведённым. */
+export const ANSWER_KEPT_MIN = 0.5;
+
+/**
+ * Л4a (флаг book_any_lang): чем текст редактора ИСКАЗИЛ слова рассказчика — пустой список, если ничем.
+ *
+ * Глава на языке рассказа складывается из слов рассказчика. Сервер берёт текстом истории текст редактора, если тот
+ * остался на языке рассказа (origin.ts → originalText): редактор убрал слова-паразиты и вплёл ответы на уточнения. Но
+ * промпт редактора написан для русского рассказа, и на другом языке он портит факты (eval 17.12, 4 потери из 4 — здесь):
+ *   • год словами становится цифрами («жетпіс екінші жылы» → «1972 жылы», «у п'ятдесят четвертому» → «у 1954-му»);
+ *   • ответ на уточнение переведён на русский посреди английского рассказа или пропал;
+ *   • слово семьи «нормализовано»: «마마» → «омани» (правило корё мар для русского текста) или → «어머니».
+ * Сборщик такого уже не исправит: он видит только текст редактора, а проверки главы сверяют её с ним же. Поэтому текст
+ * редактора годится как оригинал, только если слова-факты рассказчика в нём целы: числа цифрами и словами, слова
+ * родства и семьи, имена, письмо (нет слов другим письмом), и каждый ответ — основной и на уточнения — на месте.
+ * Сверка — с `answers` (расшифровка: основной ответ, потом ответы на уточнения). Чистая функция.
+ */
+export function editDamage(story: Pick<SourceStory, "text" | "answers">, lang: ChapterLang): string[] {
+  const rules = rulesOf(lang);
+  const said = story.answers.map((a) => a.trim()).filter(Boolean);
+  if (!rules || !said.length) return [];
+  const text = story.text;
+  const all = said.join("\n");
+  if (text.trim() === said.join("\n\n").trim()) return [];
+  const out: string[] = [];
+  const [srcDigits, textDigits] = [digitsIn(all), digitsIn(text)];
+  const lostDigits = [...srcDigits].filter((d) => !textDigits.has(d));
+  const newDigits = [...textDigits].filter((d) => !srcDigits.has(d));
+  if (lostDigits.length) out.push(`числа пропали: ${lostDigits.slice(0, 4).join(", ")}`);
+  if (newDigits.length) out.push(`числа появились (сказано словами?): ${newDigits.slice(0, 4).join(", ")}`);
+  const num = numeralDiff(all, text, rules);
+  if (num.lost.length) out.push(`числа словами пропали: ${num.lost.slice(0, 4).join(", ")}`);
+  if (num.extra.length) out.push(`числа словами появились: ${num.extra.slice(0, 4).join(", ")}`);
+  const kin = [...new Set([...kinLost(all, text, rules), ...kinSwaps(all, text, rules)])];
+  if (kin.length) out.push(`слово родства заменено: ${kin.slice(0, 4).join(", ")}`);
+  const standard = standardSwaps(all, text, lang);
+  if (standard.length) out.push(`слово семьи заменено стандартным: ${standard.slice(0, 4).join(", ")}`);
+  const alien = foreignScriptWords(all, text);
+  if (alien.length) out.push(`слова другим письмом: ${alien.slice(0, 4).join(", ")}`);
+  const stem = (w: string) => rules.stemOf(fold(w));
+  const textStems = new Set((fold(text).match(/[\p{L}\p{N}]+/gu) ?? []).map((t) => rules.stemOf(t)));
+  if (rules.cased) {
+    const names = midCapitals(all).filter((w) => !textStems.has(stem(w)));
+    if (names.length) out.push(`имена пропали: ${names.slice(0, 4).join(", ")}`);
+  }
+  said.forEach((answer, i) => {
+    const content = [...new Set((fold(answer).match(/[\p{L}\p{N}]+/gu) ?? []).filter((t) => t.length >= rules.minWord && !/^\d+$/.test(t)).map((t) => rules.stemOf(t)))];
+    if (!content.length) return;
+    const kept = content.filter((t) => textStems.has(t)).length / content.length;
+    if (kept < ANSWER_KEPT_MIN) out.push(`${i === 0 ? "основной ответ" : `ответ на уточнение ${i}`} пропал или переведён (осталось ${Math.round(kept * 100)} % слов)`);
+  });
+  return out;
+}
+
+/**
+ * Л4a: источник главы на языке рассказа, в котором слова рассказчика важнее текста редактора. История, чей текст
+ * редактор исказил (editDamage), идёт в сборку словами рассказчика — основной ответ и ответы на уточнения, каждый своим
+ * абзацем, наравне; заголовок и яркая фраза такой истории — не в счёт (их писал тот же редактор). Остальные истории —
+ * как есть. Русская глава (lang = ru) — тот же объект, без единого изменения.
+ */
+export function speakerSource<T extends Pick<ChapterSource, "stories">>(src: T, lang: ChapterLang): T {
+  if (!rulesOf(lang)) return src;
+  let changed = false;
+  const stories = src.stories.map((s) => {
+    if (!editDamage(s, lang).length) return s;
+    changed = true;
+    return { ...s, text: s.answers.map((a) => a.trim()).filter(Boolean).join("\n\n"), title: "", quote: "" };
+  });
+  return changed ? { ...src, stories } : src;
 }
 
 // ---------------- вход модели и хэш ----------------

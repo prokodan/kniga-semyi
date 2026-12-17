@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { AiOutput } from "@/lib/ai/types";
 import { checkChapter, compose, lostFacts } from "./checks";
 import { assembleOnce, withFollowupQuestions } from "./chapter";
-import { CHAPTER_LANGS, LANG_RULES, digitYears, kinSwaps, koHumblePronouns, koPoliteSentences, koStem, numeralDiff, rulesOf, type RuleLang } from "./lang-rules";
+import { CHAPTER_LANGS, LANG_RULES, foreignScriptWords, kinLost, koNumeralPhrases, digitYears, kinSwaps, koHumblePronouns, koPoliteSentences, koStem, numeralDiff, rulesOf, type RuleLang } from "./lang-rules";
 import { voiceMetric } from "./metrics";
 import { assembleInput, type ChapterSource, type SourceStory } from "./source";
 
@@ -88,9 +88,11 @@ describe("Л2b-2: языконезависимые проверки работа
 
   it("ko: имя без заглавной буквы из facts — потеря находится подстрокой («영희가» — это «영희»)", () => {
     const stories = [KO[0]!, { ...KO[1]!, facts: [{ type: "person", value: "영희" }] as SourceStory["facts"] }];
-    expect(lostFacts(stories, "나는 1941년에 태어났다. 언니 영희가 학교에 갔다.", "ko")).toEqual([]);
-    expect(lostFacts(stories, "나는 1941년에 태어났다. 언니가 학교에 갔다.", "ko")).toContain("영희");
-    expect(lostFacts(stories, "나는 태어났다. 언니 영희가 학교에 갔다.", "ko")).toContain("1941");
+    expect(lostFacts(stories, "나는 1941년에 태어났다. 언니 영희는 나보다 세 살 많았다. 언니 영희가 학교에 갔다.", "ko")).toEqual([]);
+    expect(lostFacts(stories, "나는 1941년에 태어났다. 언니는 나보다 세 살 많았다.", "ko")).toContain("영희");
+    expect(lostFacts(stories, "나는 태어났다. 언니 영희는 나보다 세 살 많았다.", "ko")).toContain("1941");
+    // Л4a (#1335): число словами со счётным словом — тоже факт («세 살»)
+    expect(lostFacts(stories, "나는 1941년에 태어났다. 언니 영희가 학교에 갔다.", "ko")).toEqual(["세살"]);
   });
 });
 
@@ -173,11 +175,43 @@ describe("Л2b-2: аналоги русских проверок на языке
     expect(fails(checkChapter(src, c, "uk")).join("\n")).toMatch(/words: слово родства заменено другим \(«батьк»/);
   });
 
-  it("числа словами — как сказаны: потерянное и новое числительное (kk, en, uk); у ko списка нет", () => {
-    expect(numeralDiff("Қырық бірінші жылы әкем майданға кетті.", "Әкем майданға кетті.", LANG_RULES.kk).lost).toEqual(["кырык"]);
+  it("числа словами — как сказаны: потерянное и новое числительное (kk, en, uk); ko — числительное со счётным словом (Л4a)", () => {
+    expect(numeralDiff("Қырық бірінші жылы әкем майданға кетті.", "Әкем майданға кетті.", LANG_RULES.kk).lost).toEqual(["кырык", "биринши"]);
     expect(numeralDiff("I fell off twelve times.", "I fell off twenty times.", LANG_RULES.en)).toEqual({ lost: ["twelve"], extra: ["twenty"] });
     expect(numeralDiff("Сорок першого року тата забрали.", "Сорок першого року тата забрали.", LANG_RULES.uk)).toEqual({ lost: [], extra: [] });
-    expect(numeralDiff("열두 살 때였다.", "스무 살 때였다.", LANG_RULES.ko)).toEqual({ lost: [], extra: [] });
+    expect(numeralDiff("열두 살 때였다.", "스무 살 때였다.", LANG_RULES.ko)).toEqual({ lost: ["열두살"], extra: ["스무살"] });
+  });
+
+  it("Л4a: год и число словами, превращённые в цифры или пропавшие, — потеря на kk / uk / en / ko", () => {
+    // четыре потери прогона 17.12 начинались так: «жетпіс екінші жылы» → «1972 жылы», «п'ятдесят четвертому» → «1954-му»
+    expect(numeralDiff("Шалым Оразбек жетпіс екінші жылы қайтыс болғанда, алты баламен қалдым.", "Шалым Оразбек 1972 жылы қайтыс болғанда, алты баламен қалдым.", LANG_RULES.kk).lost).toEqual(["жетпис", "екинши"]);
+    expect(numeralDiff("У п'ятдесят четвертому мама зібрала нас з трьома дітьми.", "У 1954-му мама зібрала нас з трьома дітьми.", LANG_RULES.uk).lost).toEqual(["пятдесят", "четвертому"]);
+    expect(numeralDiff("Nine, and two great-grandchildren. The youngest is Liam.", "The youngest is Liam.", LANG_RULES.en).lost).toEqual(["nine", "two"]);
+    // собирательные и короткие: «алтауы», «он», «үш»; uk — «дві», «п'ять», «сім» (и не «сім'ї»)
+    expect(numeralDiff("Алтауы да оқыды. Он жыл күттік, үш ай жүрдік.", "Бәрі оқыды. Көп күттік.", LANG_RULES.kk).lost).toEqual(["алтауы", "он", "уш"]);
+    expect(numeralDiff("Одна кімната на дві родини, п'ять років, сім днів.", "Одна кімната, у сім'ї нашій.", LANG_RULES.uk).lost).toEqual(["дви", "пять", "сим"]);
+  });
+
+  it("Л4a (#1335): корейские числительные словами — со счётным словом; «이 일», «세대», «만세» — не числа", () => {
+    expect(koNumeralPhrases("나는 네 살이었어요. 바곤 한 칸에 여섯 집이 탔어요. 세 번 절을 올렸어요. 손님이 이백 명 왔어요. 사십일 년에 났어요.")).toEqual(["네살", "한칸", "여섯집", "세번", "이백명", "사십일년", "여섯"]);
+    expect(koNumeralPhrases("이 일은 이 세상에서 우리 세대가 했다. 만세를 불렀다. 사명이 있었다.")).toEqual([]);
+    // стиль речи главы (해요체 → 한다체) запись не меняет
+    expect(numeralDiff("나는 네 살이었어요. 형제는 다섯이었어요.", "나는 네 살이었다. 형제는 다섯이었다.", LANG_RULES.ko)).toEqual({ lost: [], extra: [] });
+    expect(numeralDiff("손님이 이백 명 왔어요.", "손님이 많이 왔다.", LANG_RULES.ko).lost).toEqual(["이백명"]);
+    expect(numeralDiff("열두 살 때였어요.", "십이 세 때였다.", LANG_RULES.ko)).toEqual({ lost: ["열두살"], extra: ["십이세"] });
+  });
+
+  it("Л4a: слово родства рассказчика пропало; слово другим письмом — «нормализация» слова семьи", () => {
+    expect(kinLost("마마는 날마다 시래기 장물을 끓이셨어요. 아부지가 떡메를 쳤어요.", "오마니는 날마다 시래기 장물을 끓이셨다. 아부지가 떡메를 쳤다.", LANG_RULES.ko)).toEqual(["마마"]);
+    expect(kinSwaps("마마는 날마다 시래기 장물을 끓이셨어요.", "오마니는 날마다 시래기 장물을 끓이셨다.", LANG_RULES.ko)).toEqual(["오마니"]);
+    expect(kinLost("마마는 날마다 끓이셨어요. 마마가 웃으셨어요.", "마마는 날마다 끓이셨다.", LANG_RULES.ko)).toEqual([]);
+    // кириллица в корейской главе («омани» из правила корё мар для русского текста), слово из двух писем
+    expect(foreignScriptWords("마마는 날마다 시래기 장물을 끓이셨어요.", "오мани 날마다 시래기 장물을 끓이셨다. омани는 웃으셨다.")).toEqual(["오мани (кириллица)", "омани는 (кириллица)"]);
+    // русская фраза посреди английского рассказа
+    expect(foreignScriptWords("Nine, and two great-grandchildren. The youngest is Liam.", "Nine. Младший — Лиам.")).toEqual(["Младший (кириллица)", "Лиам (кириллица)"]);
+    // письмо, которое у рассказчика есть (русское слово в казахской речи), — не в счёт
+    expect(foreignScriptWords("Апам колхозда істеді, бригадир болды.", "Апам колхозда бригадир болды.")).toEqual([]);
+    expect(foreignScriptWords("We lived on a kolkhoz near Ushtobe.", "We lived on a kolkhoz.")).toEqual([]);
   });
 
   it("числительное записано цифрами — в главе число, которого нет в историях", () => {
