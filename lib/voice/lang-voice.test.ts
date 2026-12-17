@@ -1,0 +1,82 @@
+// Л4c (#1352): голос вопросов на языке рассказа — какой язык у экрана записи, есть ли у него голос, ▶ образцы, живой
+// синтез ko / en / uk без русских правил произношения и корейский «Рецепт семьи». Тексты — вымышленные.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+
+import { RECIPE_QUESTIONS } from "@/content/questions/recipe";
+import { askVoiced, isNativeAskLang, langVoiceSamples, recipeVoiceIn, recordAskLang } from "./lang-voice";
+import { bankQuestionsIn } from "./library-texts";
+import { MemoryVoiceStore } from "./store";
+import { currentSpec, generateLibraryBatch, planSpeech, resetVoiceCaches } from "./synth";
+import { clipHash } from "./settings";
+import { ruRule } from "./pronounce";
+import { textKey } from "./text";
+
+const all = () => true;
+const only =
+  (...on: string[]) =>
+  (f: string) =>
+    on.includes(f);
+
+describe("Л4c: язык вопросов экрана записи", () => {
+  it("как у движка: без interview_lang_full — ru; en / uk — только с флагом языка; корё мар целиком → ko", () => {
+    expect(recordAskLang(["en"], only("spoken_en"))).toBe("ru");
+    expect(recordAskLang(["en"], all)).toBe("en");
+    expect(recordAskLang(["uk"], all)).toBe("uk");
+    expect(recordAskLang(["uk"], only("interview_lang_full", "spoken_en"))).toBe("ru");
+    expect(recordAskLang(["koryo"], only("interview_lang_full"))).toBe("ko");
+    expect(recordAskLang(["ru", "kk"], all)).toBe("ru");
+    expect(recordAskLang(["kk"], only("interview_lang_full"))).toBe("ru");
+  });
+
+  it("голос есть у языков реестра с голосом; ko / en / uk — языки, которые движок переводит сам", () => {
+    expect(askVoiced("ru", [])).toBe(true);
+    expect(askVoiced("en", ["kk", "en"])).toBe(true);
+    expect(askVoiced("uk", ["kk", "en"])).toBe(false);
+    for (const l of ["en", "uk", "ko"]) expect(askVoiced(l as "en"), l).toBe(true); // реестр 17.12 — голос у всех пяти
+    expect(isNativeAskLang("en")).toBe(true);
+    expect(isNativeAskLang("kk")).toBe(false);
+    expect(isNativeAskLang(null)).toBe(false);
+  });
+});
+
+describe("Л4c: клипы и живой синтез ko / en / uk", () => {
+  let store: MemoryVoiceStore;
+  beforeEach(() => {
+    store = new MemoryVoiceStore();
+    resetVoiceCaches();
+  });
+
+  it("▶ образец — первый вопрос банка языка с готовым клипом; клипа нет — образца нет", async () => {
+    expect(await langVoiceSamples(["en", "uk"], store)).toEqual({});
+    const first = bankQuestionsIn("en")[0]!;
+    await generateLibraryBatch({ only: textKey(first.text) }, store);
+    const s = await langVoiceSamples(["en", "uk"], store);
+    expect(s.en).toBeTruthy();
+    expect(s.uk).toBeUndefined();
+  });
+
+  it("вопрос по-английски из библиотеки — клип; живой кусок по-украински — текст как есть, без замены «і»", async () => {
+    const first = bankQuestionsIn("en")[0]!;
+    await generateLibraryBatch({ only: textKey(first.text) }, store);
+    const lib = await planSpeech(first.text, { waitMs: 0, lang: "en" }, store);
+    expect(lib.parts.map((p) => p.kind)).toEqual(["library"]);
+
+    const said = "Дякую, і розкажіть далі про село.";
+    expect(ruRule(said)).not.toBe(said); // русское правило испортило бы украинское «і»
+    const spec = await currentSpec(store);
+    const live = await planSpeech(said, { waitMs: 5_000, lang: "uk" }, store);
+    expect(live.parts.map((p) => p.kind)).toEqual(["live"]);
+    expect(store.clips.has(clipHash(said, spec, 0))).toBe(true);
+    expect(store.clips.has(clipHash(ruRule(said), spec, 0))).toBe(false);
+  });
+
+  it("«Рецепт семьи» по-корейски: русская фраза → корейская, только с готовым клипом", async () => {
+    const q = Object.values(RECIPE_QUESTIONS)[0]!;
+    expect(await recipeVoiceIn("ko", store)).toEqual({});
+    await generateLibraryBatch({ only: textKey(q.text.ko) }, store);
+    const voice = await recipeVoiceIn("ko", store);
+    expect(voice[q.text.ru]).toBe(q.text.ko);
+    expect(Object.keys(voice)).toHaveLength(1);
+  });
+});

@@ -2,7 +2,7 @@
 // Л1d (флаг lang_live): чип «Вопросы: <язык> ▾» на экране записи → лист «На каком языке спрашивать?» с ▶ образцами.
 // Выбор сохраняется server action'ом сразу (права — «record»); со следующего вопроса меняются язык вопроса, клипы голоса и
 // подсказка языка для распознавания, записанное остаётся как есть. Страница перерисовывается на сервере (router.refresh):
-// запись и вопрос на экране не сбрасываются. У языка без готового голоса — пометка «вопросы будут текстом».
+// запись и вопрос на экране не сбрасываются. У языка без голоса — пометка «вопросы будут текстом» (Л4c: en / uk — с голосом).
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { LangChoiceList, type LangChoiceOption } from "@/components/lang/LangChoiceList";
@@ -20,12 +20,17 @@ export interface QuestionLangChipProps {
   /** варианты листа — те же, что на /start (реестр языков и spoken_kk), подписи по-русски */
   choices: readonly { id: string; label: string }[];
   /** ▶ образцы голоса по языку вопросов (готовые клипы библиотеки); нет — «вопросы будут текстом» */
-  voice: { ru?: string; kk?: string };
+  voice: Partial<Record<"ru" | "kk" | "en" | "uk", string>>;
+  /**
+   * Л4c (#1352): языки вопросов, у которых голос есть и без готового образца (клипы библиотеки и живой синтез — en / uk):
+   * у них без ▶ нет и пометки «вопросы будут текстом». Не задано — как раньше.
+   */
+  voiced?: readonly string[];
   /** тёмный экран записи v3 */
   v3?: boolean;
 }
 
-export function QuestionLangChip({ token, storytellerId, spoken, choices, voice, v3 = false }: QuestionLangChipProps) {
+export function QuestionLangChip({ token, storytellerId, spoken, choices, voice, voiced = [], v3 = false }: QuestionLangChipProps) {
   const { locale, t } = useT();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -35,8 +40,10 @@ export function QuestionLangChip({ token, storytellerId, spoken, choices, voice,
 
   const nameOf = (id: string) => t(`lang.live.name.${askLangOf(id)}` as "lang.live.name.ru");
   const options: LangChoiceOption[] = choices.map((c) => {
-    const sample = (voice as Partial<Record<string, string>>)[askLangOf(c.id)]; // Л2d: en / uk — клипов нет, «вопросы будут текстом»
-    return { id: c.id, label: phrase(locale, c.label), ...(sample ? { sample } : { noSample: t("lang.live.textOnly") }) };
+    const lang = askLangOf(c.id);
+    const sample = (voice as Partial<Record<string, string>>)[lang]; // Л4c: en / uk — образец из библиотеки, если клип готов
+    const note = sample || voiced.includes(lang) ? {} : { noSample: t("lang.live.textOnly") };
+    return { id: c.id, label: phrase(locale, c.label), ...(sample ? { sample } : note) };
   });
 
   const pick = (id: string) => {

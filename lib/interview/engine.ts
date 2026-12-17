@@ -488,7 +488,8 @@ export function createInterview(deps: InterviewDeps) {
     const message = (text: string) => localize(text, lang, { resolve, unknown: (t) => t });
     const question = (v: QuestionView): QuestionView => {
       const hit = matchRu(v.ru);
-      if (!hit && (lang === "en" || lang === "uk")) return bankIn(v, lang);
+      // Л4c (#1352): ko — как en / uk: вопрос банка текстом пакета на корейском (раньше звучал по-русски)
+      if (!hit && (lang === "en" || lang === "uk" || lang === "ko")) return bankIn(v, lang);
       if (!hit || (hit.def.kind !== "question" && hit.def.kind !== "reask")) return v;
       const out: QuestionView = { ...v, ru: followup(v.ru), kk: undefined };
       delete out.formulated; // текст уже на языке рассказа — строка перевода (#553) под ним не нужна
@@ -499,7 +500,7 @@ export function createInterview(deps: InterviewDeps) {
      * к тексту банка — из каталога; формулировка модели (имя вплетено) — тоже вопрос банка на языке рассказа (смысл тот же,
      * без русской вставки); уточнение к рассказу (detailLine: kk снят явно) — шаблон уточнения каталога. Нет текста — как было.
      */
-    const bankIn = (v: QuestionView, l: "en" | "uk"): QuestionView => {
+    const bankIn = (v: QuestionView, l: "en" | "uk" | "ko"): QuestionView => {
       const own = packQuestionText(packs, v.id, l);
       const detail = Object.prototype.hasOwnProperty.call(v, "kk") && v.kk === undefined;
       if (detail) return { ...v, ru: followup(v.ru), kk: undefined };

@@ -1,10 +1,10 @@
 // Источник данных админки: база через порт lib/db/admin (А3-7: Kysely или supabase-js) или MemoryStore роутера (локально без базы).
 // Пишем только в ai_routes / ai_providers — роутер читает их на каждом вызове, деплой не нужен.
 import type { AdminAiDb } from "@/lib/db/admin";
-import type { ProviderSettings, RouteEntry } from "@/lib/ai/config";
+import type { ProviderSettings, Route, RouteEntry } from "@/lib/ai/config";
 import type { MemoryStore } from "@/lib/ai/store";
 import type { AiProviderName, AiStep } from "@/lib/ai/types";
-import { AdminEditError, mergeProviders, mergeRoutes, parseRouteRow, type ProviderView, type RouteView } from "./routes";
+import { AdminEditError, langStepOf, mergeProviders, mergeRoutes, parseRouteRow, type ProviderView, type RouteView } from "./routes";
 import type { BookCostFamily, BookCostStory, BookCostUsage } from "./book-cost";
 import type { UsageError, UsageLite } from "./stats";
 
@@ -114,12 +114,19 @@ export class MemorySource implements AdminSource {
   constructor(private store: MemoryStore) {}
 
   async listRoutes() {
-    const rows = Object.values(this.store.routes).map((r) => ({ ...r }) as unknown as Record<string, unknown>);
+    // Л4c (#1343): и строки языка (assemble:ko) — в памяти они лежат отдельно (MemoryStore.langRoutes), как их читает роутер
+    const lang = Object.entries(this.store.langRoutes).map(([step, r]) => ({ ...r, step }));
+    const rows = [...Object.values(this.store.routes), ...lang].map((r) => ({ ...r }) as unknown as Record<string, unknown>);
     return mergeRoutes(rows);
   }
 
+  /** Строки ai_routes в памяти: шаг — routes, строка языка `<шаг>:<язык>` — langRoutes (Л4c). */
+  private table(step: AiStep): Record<string, Route> {
+    return langStepOf(step) ? this.store.langRoutes : (this.store.routes as Record<string, Route>);
+  }
+
   async getRoute(step: AiStep) {
-    const r = this.store.routes[step];
+    const r = this.table(step)[step];
     return parseRouteRow(step, r ? ({ ...r } as unknown as Record<string, unknown>) : null);
   }
 
@@ -150,7 +157,7 @@ export class MemorySource implements AdminSource {
     const { source: _s, updated_at: _u, ...route } = current;
     void _s;
     void _u;
-    this.store.routes[step] = { ...route, ...patch };
+    this.table(step)[step] = { ...route, ...patch };
   }
 
   async saveProvider(provider: string, patch: ProviderPatch) {

@@ -23,6 +23,7 @@ import { localProgress, type InterviewProgressView } from "../../_ui/progress-li
 import { finishedProgress, localDoneBlocks } from "./finished-progress";
 import { ListenLabel } from "../../_ui/ListenLabel";
 import { setBrowserFallback,
+  setSpeechLang,
   canSpeak,
   speak,
   speakAck,
@@ -165,8 +166,13 @@ export function RecordFlow(props: {
   v3?: boolean;
   /** Д8b (флаг family_recipe_v2): после «Спасибо» — приглашение записать рецепт семьи. Не задано — как раньше. */
   recipeInvite?: boolean;
-  /** Л2d (флаги spoken_en / spoken_uk): вопросы только текстом — не озвучиваем (голоса en / uk нет до Л3). Не задан — как раньше. */
+  /** Л2d (флаги spoken_en / spoken_uk): вопросы только текстом — у языка нет голоса (реестр). Не задан — как раньше. */
   textOnly?: boolean;
+  /**
+   * Л4c (#1352): язык вопросов рассказчика ko / en / uk с голосом — вопрос, отклики и ожидания звучат на нём (клипы
+   * библиотеки, остальное живым синтезом — как у ru, тот же порог ожидания). Не задан — ru, как раньше.
+   */
+  askLang?: "ko" | "en" | "uk";
   /** Л1d (флаг lang_live): чип «Вопросы: <язык> ▾» с листом выбора (QuestionLangChip). Не задан — как раньше. */
   langChip?: React.ReactNode;
 }) {
@@ -174,13 +180,16 @@ export function RecordFlow(props: {
   // (#414, interview_ux), хороший голос вопроса (#572, question_voice) и экран под голос (U2, voice_sync), запись до
   // 20 минут частями (#677 D, long_record), «Это уточнение к вопросу «…»» и «Записали.» перед уточнением (#851 п. 3)
   const { token, familyId, storyteller } = props;
-  // Л2d: textOnly — облачного голоса нет совсем (ни вопроса, ни отклика «Спасибо», ни фраз-ожиданий): голос en / uk — Л3
+  // Л2d: textOnly — облачного голоса нет совсем (ни вопроса, ни отклика «Спасибо», ни фраз-ожиданий). Л4c: у ko / en / uk
+  // голос есть — язык речи экрана (облако и голос браузера); меняется на лету вместе с чипом «Вопросы» (router.refresh)
+  useSpeechLangOf(props.askLang);
   useQuestionVoice(!props.textOnly, token); // #572
   useVoiceSync(!props.textOnly); // U2
   const { t: tr, locale } = useT();
   const listening = useVoiceListening(); // U2: фразы-ожидания кончились — тихое «Слушаю…»
   const long = useLongRecord({ token, storytellerId: storyteller.id }); // #677 D
-  const showKo = props.showKo ?? true;
+  // Л4c: вопросы по-корейски — корейская строка под вопросом повторила бы сам вопрос
+  const showKo = (props.showKo ?? true) && props.askLang !== "ko";
   // Л3b (#1327): раздел на языке интерфейса (i18n_v1); нет названия на нём (старая сессия) — по-русски, как было
   const blockName = (b: BlockTitleView) => (locale !== "ru" ? b[locale] : undefined) || b.ru;
   const koTail = (b: BlockTitleView) => showKo && locale !== "ko" && b.ko;
@@ -955,4 +964,12 @@ export function RecordFlow(props: {
       )}
     </main>
   );
+}
+
+/** Л4c (#1352): язык речи экрана записи — пока экран открыт; ушли с экрана — снова ru (другие экраны говорят по-русски). */
+function useSpeechLangOf(lang: "ko" | "en" | "uk" | undefined): void {
+  useEffect(() => {
+    setSpeechLang(lang ?? "ru");
+    return () => setSpeechLang("ru");
+  }, [lang]);
 }
