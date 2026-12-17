@@ -10,7 +10,7 @@ import { COHERENCE_MIN, checkChapter, compose, readerText, type ChapterChecks, t
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { isChapterLang } from "./lang-rules";
 import type { ChapterOrigin } from "./origin";
-import { assembleInput, chapterTitle, isSpeakerText, orderStories, speakerSource, type ChapterSource } from "./source";
+import { assembleInput, chapterTitle, orderStories, speakerSource, type ChapterSource } from "./source";
 
 type Ai = Pick<AiRouter, "run">;
 /** Оценщику полезно знать, какая модель ответила (runWithMeta): ответившую не по формату исключаем из следующего захода. */
@@ -88,8 +88,7 @@ export function withFollowupQuestions(input: AiInput<"assemble">, src: Pick<Chap
     ...input,
     stories: input.stories.map((st, i) => {
       const asked = (ordered[i]?.followups ?? []).map((f) => f.question.trim()).filter(Boolean);
-      // Л4a: только у истории из слов рассказчика (ответы — отдельными абзацами); в тексте редактора они уже вплетены
-      if (!asked.length || !isSpeakerText(ordered[i]!)) return st;
+      if (!asked.length) return st;
       return { ...st, question: `${st.question} (уточнения интервьюера к этой истории, по порядку: ${asked.map((q) => `«${q}»`).join("; ")})`.slice(0, 400) };
     }),
   };
