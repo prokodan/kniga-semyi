@@ -34,7 +34,7 @@ export const account: Partial<Record<keyof typeof RU, string>> = {
   "account.logout": "Шығу",
   "account.loggingOut": "Шығып жатырмыз…",
   "banner.claim": "Кітапты аккаунтқа сақтаңыз — сонда сілтемесі бар хабарлама өшіп қалса да, ол жоғалмайды.",
-  "banner.claim.cta": "Мені иесі ету",
+  "banner.claim.cta": "Иесі болу",
   "banner.notice": "Кітаптың иесі пайда болды{masked}. Бұл сіз емессіз бе? Бізге жазыңыз — анықтаймыз.",
   "account.reminders.title": "Кітап туралы еске салғыштар",
   "account.reminders.lead": "Кейде кітапқа оралуды еске саламыз: көптен бері жаңа әңгіме болмағанда және «Тамырлар» тарауы дайын болғанда. Қазір еске салғыштар",

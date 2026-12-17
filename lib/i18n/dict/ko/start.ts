@@ -8,7 +8,7 @@ export const start: Partial<Record<keyof typeof RU, string>> = {
   "start.title": "책을 만들어 봐요",
   "start.countryLead": "먼저 이야기를 녹음할 분이 어디에 사시는지 알려 주세요. 그다음 그분에 대해 몇 줄 적어 주세요.",
   "start.lead": "이야기를 녹음할 분에 대해 몇 줄 적어 주세요. 가입은 필요 없어요 — 마지막에 온 가족이 쓰는 링크를 받아요.",
-  "start.invited": "팀의 초대로 오셨어요: 책에서 새로운 기능을 쓸 수 있어요.",
+  "start.invited": "팀의 초대로 오셨어요. 책에서 새로운 기능을 쓸 수 있어요.",
   "start.secondBook": "가족의 두 번째 책 — {pct} % 할인 (첫 책 결제 후).",
   "start.secondBookV2": "가족의 두 번째 책 — {pct} % 할인 (첫 책 결제 후): 가격은 결제할 때 계산돼요.",
   "start.country.label": "이야기하실 분은 어디에 사시나요?",

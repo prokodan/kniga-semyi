@@ -21,7 +21,10 @@ import { requestOrigin } from "@/lib/book/chapter";
 import { env } from "@/lib/env";
 import { fireLibraryBatch, getLibraryJob, jobView, startLibraryJob, stopLibraryJob, ttsFirstProvider, type JobView } from "@/lib/voice/library-job";
 import { voiceUnity } from "@/lib/voice/unity";
+import { libraryTexts } from "@/lib/voice/library-texts";
+import { digestRepo } from "../quality/findings/_lib/store";
 import { isLab } from "../ai/_lib/session";
+import { BAD_MARKS, badVoiceDraft, filterQuery, isBadMark, listenFilter } from "./_lib/listen";
 
 const PATH = "/admin/voice";
 
@@ -227,4 +230,35 @@ export async function upgradeAudioAction(): Promise<void> {
   await guard();
   const r = await upgradeStaleBatch(40);
   back(r.left ? `Обработано ${r.done}, осталось ${r.left} — нажмите ещё раз.` : `Готово: обработано ${r.done}, старых файлов не осталось.`);
+}
+
+/**
+ * Л3c: «👎 плохо» у фразы библиотеки → находка «голос» (quality_findings) — карточка в «Решениях»
+ * (/admin/languages/decisions). Повторная отметка той же фразы с тем же замечанием карточку не множит.
+ */
+export async function markBadAction(fd: FormData): Promise<void> {
+  await guard();
+  const key = String(fd.get("key") ?? "");
+  const query = filterQuery(listenFilter({ lang: String(fd.get("lang") ?? ""), layer: String(fd.get("layer") ?? "") }));
+  const t = libraryTexts().find((x) => x.key === key);
+  if (!t) back("Нет такой фразы в библиотеке.", "err", "listen", query);
+  const raw = String(fd.get("mark") ?? "bad");
+  const mark = isBadMark(raw) ? raw : "bad";
+  const draft = badVoiceDraft(t, mark, new Date().toISOString());
+  let already = false;
+  try {
+    const { repo } = digestRepo();
+    already = (await repo.findings({ fingerprints: [draft.fingerprint], statuses: ["new"] })).length > 0;
+    if (!already) await repo.insertFindings([draft]);
+  } catch (e) {
+    back(`Не получилось завести карточку: ${e instanceof Error ? e.message : String(e)}`, "err", `t-${key}`, query);
+  }
+  back(
+    already
+      ? `Эта отметка уже ждёт в «Решениях»: ${BAD_MARKS[mark]} — «${t.text}».`
+      : `Отмечено: ${BAD_MARKS[mark]} — «${t.text}». Карточка появилась в «Решениях» (/admin/languages/decisions).`,
+    "ok",
+    `t-${key}`,
+    query,
+  );
 }

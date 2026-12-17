@@ -24,5 +24,5 @@ export const bookAny: Record<keyof typeof RU, string> = {
   "bookAny.sheet.preview": "Так виглядатиме розділ",
   "bookAny.sheet.main": "основна",
   "bookAny.sheet.second": "друга",
-  "bookAny.sheet.none": "Оберіть хоча б одну мову",
+  "bookAny.sheet.none": "Виберіть хоча б одну мову",
 };

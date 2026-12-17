@@ -30,7 +30,7 @@ export const book: Partial<Record<keyof typeof RU, string>> = {
   "book.created.text": "Бұл — кітабыңыздың сілтемесі: оны сақтап, туыстарыңызға жіберіңіз. Ол арқылы кез келген уақытта құпиясөзсіз қайта оралуға болады.",
   "book.readyCount": "Кітапқа дайын: {n}",
   "book.storiesCount": "Жазылған әңгімелер: {n}",
-  "book.giftBy": " · {date} сыйлау",
+  "book.giftBy": " · сыйлау күні: {date}",
   "book.recordFirst": "Алғашқы әңгімені жазу",
   "book.addStory": "Әңгімені толықтыру",
   "book.gift.title": "Сыйлық: ең кішкентайларға арналған әңгіме",

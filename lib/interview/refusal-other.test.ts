@@ -253,3 +253,16 @@ describe("сквозной (mock): отказ на ko, en, uk", () => {
     expect(state.skipped_question_ids).toContain(s.question.id);
   });
 });
+
+describe("Л3c: дополнения после самовычитки шаблонов", () => {
+  it("отказ: «I'd prefer not to», «그 얘기는 그만해요», «давайте не будемо»", () => {
+    expectAll(["I'd prefer not to.", "I would prefer not to say.", "그 얘기는 그만해요.", "이 이야기는 그만합시다.", "Давайте не будемо про це.", "Пропускаємо."], "refuses");
+  });
+  it("рассказ в прошедшем времени и о других — не отказ", () => {
+    expectAll(["그때 그 이야기는 그만했어요.", "Ми тоді вирішили: давайте не будемо сваритися, і поїхали до села разом з усіма дітьми.".replace("давайте не будемо", "не будемо")], null);
+  });
+  it("«да» переспроса: yup, that's correct, 그렇습니다, 그럼요, саме так", () => {
+    const c = { guess: "Уштобе", context: "", kind: "place" } as unknown as Parameters<typeof resolveName>[1];
+    for (const yes of ["Yup.", "That's correct.", "그렇습니다.", "그럼요.", "Саме так."]) expect(resolveName(yes, c), yes).toBe("Уштобе");
+  });
+});

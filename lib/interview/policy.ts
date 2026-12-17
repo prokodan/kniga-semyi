@@ -226,7 +226,7 @@ const REFUSE_EN_TOPIC = [
   new RegExp(String.raw`\bI\s+(?:really\s+|just\s+|honestly\s+)?(?:don't|do\s+not|won't|will\s+not)\s+(?:want\s+to\s+|wanna\s+)?${EN_SPEAK}\b`, "i"),
   // «remember / think» — только с «want to»: «I don't remember the year» — память, а не отказ
   /\bI\s+(?:really\s+|just\s+)?(?:don't|do\s+not)\s+(?:want\s+to|wanna)\s+(?:remember|think\s+about)\b/i,
-  new RegExp(String.raw`\bI(?:'d|\s+would)\s+(?:really\s+)?rather\s+not\b`, "i"),
+  new RegExp(String.raw`\bI(?:'d|\s+would)\s+(?:really\s+)?(?:rather\s+not|prefer\s+not\s+to)\b`, "i"),
   /\bI\s+don't\s+want\s+to\s*(?:[.!…]|$)/i,
   /^[\s.,…!-]*(?:no[\s,.!…-]+)*(?:I\s+)?(?:don't|do\s+not)\s+want\s+to[\s.!…]*$/i,
   /\bplease\s+don't\s+ask\b|^[\s.,…!-]*don't\s+ask\b/i,
@@ -255,7 +255,9 @@ const REFUSE_KO_TOPIC = [
 const REFUSE_KO_NEXT = [
   // «넘어가요», «넘어갈게요», «넘어갑시다», «다음으로 넘어가죠» — просьба, не рассказ «넘어갔어요»
   /넘어(?:가요|갈게요|갑시다|가죠|가자|가세요|가 ?주세요)/u,
-  /건너뛰(?:어요|어\s*주세요|세요|죠|자|ㄹ게요|겠습니다)|건너뛸(?:게요|래요)/u,
+  /건너뛰(?:어요|어\s*주세요|세요|죠|자|겠습니다)|건너뛸(?:게요|래요)/u,
+  // Л3c: «그 얘기는 그만해요», «이 이야기는 그만합시다» — просьба оставить тему («그만했어요» — рассказ, не оно)
+  /(?:얘기|이야기)[가-힣]{0,1}\s*그만\s*(?:해요|하죠|합시다|할게요|할래요)/u,
   /다른\s*(?:얘기|이야기|질문)\s*(?:해요|하죠|합시다|해\s*주세요|하자|주세요)/u,
   /^[\s.,…!-]*(?:아니요?|아뇨)?[\s,.…!-]*(?:다음\s*질문|패스)(?:\s*(?:이요|요|해\s*주세요|으로\s*(?:가요|해요)))?[\s.!…]*$/u,
 ];
@@ -271,7 +273,9 @@ const REFUSE_UK_TOPIC = [
 ];
 const REFUSE_UK_NEXT = [
   /(?<![\p{L}])давайте\s+(?:далі|інше|про\s+інше|інше\s+питання|наступне\s+питання|пропустимо)(?![\p{L}])/iu,
-  /(?<![\p{L}])(?:пропустіть|пропустимо)(?![\p{L}])/iu,
+  /(?<![\p{L}])(?:пропустіть|пропустимо|пропускаємо)(?![\p{L}])/iu,
+  // Л3c: «давайте не будемо (про це)» — самая частая вежливая форма отказа
+  /(?<![\p{L}])давайте\s+не\s+будемо(?![\p{L}])/iu,
 ];
 const REFUSE_OTHER = [...REFUSE_EN_TOPIC, ...REFUSE_EN_NEXT, ...REFUSE_KO_TOPIC, ...REFUSE_KO_NEXT, ...REFUSE_UK_TOPIC, ...REFUSE_UK_NEXT];
 const REFUSE_OTHER_TOPIC = [...REFUSE_EN_TOPIC, ...REFUSE_KO_TOPIC, ...REFUSE_UK_TOPIC];
@@ -316,7 +320,7 @@ const DEATH_OTHER = [
  * Л2a (#1278): «да / нет» на переспрос догадки («Правильно ли я поняла: Уштобе?») по-казахски, по-корейски, по-английски,
  * по-украински. Русское «да / нет» — в names.ts, как было; эти — дополнительно.
  */
-const YES_OTHER = /^[\s.,…!-]*(?:иә|ия|иа|йә|yes|yeah|yep|right|correct|exactly|that's\s+right|네|예|맞아요|맞습니다|그래요|так|авжеж|правильно|точно)(?![\p{L}'])/iu;
+const YES_OTHER = /^[\s.,…!-]*(?:иә|ия|иа|йә|yes|yeah|yep|yup|right|correct|exactly|that's\s+(?:right|correct)|네|예|맞아요|맞습니다|그래요|그렇습니다|그럼요|так|авжеж|саме\s+так|правильно|точно)(?![\p{L}'])/iu;
 const NO_OTHER = /(?:^|[\s,.!])(?:жоқ|жок|олай\s+емес|дұрыс\s+емес|no|nope|not\s+quite|wrong|아니요|아뇨|아니에요|아니|틀렸어요|ні|не\s+так|неправильно)(?![\p{L}'])/iu;
 export const saysYesOther = (text: string): boolean => YES_OTHER.test(apos(text).trim());
 export const saysNoOther = (text: string): boolean => NO_OTHER.test(apos(text).trim());

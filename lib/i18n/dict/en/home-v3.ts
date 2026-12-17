@@ -55,7 +55,7 @@ export const homeV3: Record<keyof typeof RU, string> = {
   "v3home.book.2.text": "Every chapter comes with the storyteller's recording.",
   "v3home.book.3.title": "Family tree",
   "v3home.book.3.text": "The names from the stories, on a single page.",
-  "v3home.book.4.title": "Words for the grandchildren",
+  "v3home.book.4.title": "A message for the grandchildren",
   "v3home.book.4.text": "What the storyteller says to children and grandchildren, word for word.",
 
   "v3home.privacy.eyebrow": "Privacy",

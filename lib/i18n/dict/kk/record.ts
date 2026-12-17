@@ -20,7 +20,7 @@ export const record: Partial<Record<keyof typeof RU, string>> = {
   "record.allDone": "Барлық сұрақ артта қалды — сізге үлкен рақмет!",
   "record.savedTo": "Рақмет! «{prompt}» сұрағына жазба сақталды.",
   "record.saved": "Рақмет! Жазба сақталды.",
-  "record.laterAck": "Жақсы, бұған кейін ораламыз.",
+  "record.laterAck": "Жарайды, бұған кейін ораламыз.",
   "record.err.move": "Басқа сұраққа өту мүмкін болмады. Қайта көріңізші.",
   "record.loading": "Сұрақ дайындап жатырмыз…",
   "record.thinking": "Әңгімеңізді тыңдап, келесі сұрақты дайындап жатырмыз…",

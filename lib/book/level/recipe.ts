@@ -36,9 +36,9 @@ export const RECIPES_TITLE: Readonly<Record<BookLang, string>> = { ru: "Реце
 export const RECIPE_LABELS: Readonly<Record<BookLang, { cook: string; need: string; steps: string; said: string }>> = {
   ru: { cook: "Кто готовил", need: "Что нужно", steps: "Как готовили", said: "Словами рассказчика, как в рассказе" },
   ko: { cook: "만든 사람", need: "재료", steps: "만드는 법", said: "이야기 속 말 그대로" },
-  kk: { cook: "Кім пісірген", need: "Не керек", steps: "Қалай пісірген", said: "Әңгімедегі сөздермен" },
+  kk: { cook: "Кім дайындаған", need: "Не керек", steps: "Қалай дайындаған", said: "Әңгімедегі сөздермен" },
   en: { cook: "Who cooked it", need: "What you need", steps: "How it was made", said: "In the storyteller's own words" },
-  uk: { cook: "Хто готував", need: "Що потрібно", steps: "Як готували", said: "Словами оповідача, як в історії" },
+  uk: { cook: "Хто готував", need: "Що потрібно", steps: "Як готували", said: "Словами оповідача, як у розповіді" },
 };
 
 export interface RecipeStory {

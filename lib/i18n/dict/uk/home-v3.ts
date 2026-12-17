@@ -55,7 +55,7 @@ export const homeV3: Partial<Record<keyof typeof RU, string>> = {
   "v3home.book.2.text": "У кожного розділу — запис оповідача.",
   "v3home.book.3.title": "Родовід",
   "v3home.book.3.text": "Імена з розповідей — на одній сторінці.",
-  "v3home.book.4.title": "Заповіт онукам",
+  "v3home.book.4.title": "Наказ онукам",
   "v3home.book.4.text": "Слова, звернені до дітей та онуків, — дослівно.",
 
   "v3home.privacy.eyebrow": "Приватність",

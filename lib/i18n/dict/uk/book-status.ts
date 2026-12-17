@@ -3,7 +3,7 @@ import type { bookStatus as RU } from "../ru/book-status";
 
 export const bookStatus: Record<keyof typeof RU, string> = {
   "book.status.recorded": "записано",
-  "book.status.skipped": "розповідач пропустив",
+  "book.status.skipped": "оповідач пропустив",
   "book.status.adding": "доповнюється ({told} із {total})",
   "book.status.notStarted": "ще не розпочато",
   "book.milestone.recorded": "Книгу записано",
