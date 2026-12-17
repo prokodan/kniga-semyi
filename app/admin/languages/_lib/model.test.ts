@@ -12,7 +12,9 @@ import {
   layerOfComponent,
   nextStage,
   parseLangReport,
+  pilotFrom,
   pilotGate,
+  signalsFrom,
   pilotPublic,
   prevStage,
   rewardLabel,
@@ -81,12 +83,55 @@ describe("ворота «Книга · <язык>»", () => {
   });
 
   it("пилот: меньше 5 семей — «мало данных» и никаких чисел наружу", () => {
-    const few = { families: 3, editedShare: 0.1, up: 3, down: 0 };
+    const few = { families: 3, chapters: 5, editedShare: 0.1, up: 3, down: 0 };
     expect(pilotGate(few)).toEqual({ state: "few", line: "мало данных (меньше 5 семей)" });
     expect(pilotPublic(few)).toBeNull();
-    expect(pilotGate({ families: 6, editedShare: 0.12, up: 5, down: 1 }).state).toBe("ok");
-    expect(pilotGate({ families: 6, editedShare: 0.5, up: 5, down: 1 }).state).toBe("red");
+    expect(pilotGate({ families: 6, chapters: 9, editedShare: 0.12, up: 5, down: 1 }).state).toBe("ok");
+    expect(pilotGate({ families: 6, chapters: 9, editedShare: 0.5, up: 5, down: 1 }).state).toBe("red");
+    expect(pilotGate({ families: 6, chapters: 9, editedShare: 0.1, up: 1, down: 4 }).state).toBe("red");
     expect(pilotGate(null).state).toBe("wait");
+  });
+
+  it("пилот на живых данных (Л4d, #1312): семьи по ключу, доля правок — среднее по главам; 👍 / 👎 не собираем", () => {
+    expect(pilotFrom([])).toBeNull();
+    const rows = [
+      { family: "f1", paragraphs: 10, edited: 1 },
+      { family: "f1", paragraphs: 4, edited: 2 },
+      { family: "f2", paragraphs: 5, edited: 0 },
+      { family: "f3", paragraphs: 0, edited: 0 },
+    ];
+    const p = pilotFrom(rows)!;
+    expect(p).toEqual({ families: 2, chapters: 3, editedShare: 0.2, up: null, down: null });
+    const g = pilotGate({ ...p, families: 5 });
+    expect(g.state).toBe("ok");
+    expect(g.line).toContain("оценок пока не собираем");
+    // в строке ворот — только агрегаты, без ключей семей
+    expect(g.line).not.toMatch(/f1|f2/);
+  });
+
+  it("сигналы прода по языку (Л4d, #1311): доли от 20 событий, топ пропусков по id вопроса, правки имён по языку семьи", () => {
+    const many = (n: number, id: string) => Array.from({ length: n }, (_, i) => `${id}-${i}`);
+    const rows = {
+      sessions: [
+        { family: "a", lang: "ko", skipped: ["roots-01", "roots-01", "roots-01", "roots-01", "roots-01"], answered: [...many(20, "x"), "roots-01"], reasks: 4 },
+        { family: "b", lang: "en", skipped: [], answered: ["childhood-01"], reasks: 0 },
+      ],
+      familyLang: new Map([
+        ["a", "ko"],
+        ["b", "en"],
+      ]),
+      events: [...Array.from({ length: 15 }, () => ({ family: "a", outcome: "browser" })), ...Array.from({ length: 10 }, () => ({ family: "a", outcome: "synth" })), { family: "z", outcome: "browser" }],
+      spellings: ["a", "a", "a", "b", "z"],
+    };
+    const [ko, en, ru] = signalsFrom(rows, ["ko", "en", "ru"]);
+    expect(ko).toMatchObject({ lang: "ko", skipShare: 0.192, reaskShare: 0.19, browserShare: 0.6, nameEdits: 3 });
+    expect(ko!.top).toEqual([{ ref: "roots-01", share: 0.83 }]);
+    expect(en).toMatchObject({ skipShare: null, reaskShare: null, browserShare: null, nameEdits: 1 });
+    // семья без сессии — ru; одна правка и одно событие — доли нет (меньше 20)
+    expect(ru).toMatchObject({ skipShare: null, browserShare: null, nameEdits: 1 });
+    const c = candidatesOf(ko!);
+    expect(c.map((x) => x.task).sort()).toEqual(["asr", "book", "dialog", "phrases"]);
+    expect(c.find((x) => x.task === "dialog")!.why).toContain("roots-01 83 %");
   });
 });
 

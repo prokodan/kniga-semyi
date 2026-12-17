@@ -17,7 +17,7 @@ import {
   readN2Answer,
   wordErrorShare,
 } from "./core";
-import { COMPARE_LANGS, FICTION_PERSONAS, asrPrompts, assembleTwoWays, dialogScript } from "./fixtures";
+import { COMPARE_LANGS, asrPrompts, dialogScript } from "./fixtures";
 import { N2_STRINGS } from "./strings";
 
 const ID = "11111111-2222-4333-8444-555555555555";
@@ -106,17 +106,9 @@ describe("Н2: итоги", () => {
   });
 });
 
-describe("Н2: заглушки сборки и диалога", () => {
-  it("сравнение есть для kk, ko, en, uk; у ru и чужого персонажа — нет", () => {
-    for (const l of COMPARE_LANGS) {
-      const two = assembleTwoWays(FICTION_PERSONAS[0]!.id, l);
-      expect(two?.stub, l).toBe(true);
-      // годы в обеих версиях одинаковы (факты: 0 потерь)
-      const m = lostNumbers(chapterMetrics(two!.chapters.story), chapterMetrics(two!.chapters.via_ru));
-      expect(m, l).toEqual({ inA: [], inB: [] });
-    }
-    expect(assembleTwoWays(FICTION_PERSONAS[0]!.id, "ru")).toBeNull();
-    expect(assembleTwoWays("family-123", "ko")).toBeNull();
+describe("Н2: каталог (ru-диалог, подсказки); сборка и симуляция — lib/review/n2 (Л4d)", () => {
+  it("сравнение — для kk, ko, en, uk; у ru нет", () => {
+    expect([...COMPARE_LANGS]).toEqual(["kk", "ko", "en", "uk"]);
   });
 
   it("диалог и подсказки — реплики каталога на языке, без повторов", () => {
@@ -138,9 +130,12 @@ describe("Н2: заглушки сборки и диалога", () => {
   });
 
   it("модули Н2 и экраны «Языков» не читают рассказы семей и не ходят в базу семей", () => {
-    const dirs = [__dirname, path.join(__dirname, "../../../admin/languages/_lib")];
+    // Л4d: lib/review/n2/two-ways.ts — единственный, кто читает главу, и только демо-семьи (is_demo проверен до чтения;
+    // живая семья — ошибка, тест two-ways.test.ts). Остальные модули Н2 и «Языков» базу семей не трогают.
+    const dirs = [__dirname, path.join(__dirname, "../../../admin/languages/_lib"), path.join(__dirname, "../../../../lib/review/n2")];
+    const DEMO_ONLY = new Set(["two-ways.ts"]);
     for (const dir of dirs)
-      for (const f of readdirSync(dir).filter((x) => x.endsWith(".ts") && !x.endsWith(".test.ts"))) {
+      for (const f of readdirSync(dir).filter((x) => x.endsWith(".ts") && !x.endsWith(".test.ts") && !DEMO_ONLY.has(x))) {
         const src = readFileSync(path.join(dir, f), "utf8");
         expect(src, f).not.toMatch(/["'`]stories["'`]|story_texts|getDb\(|lib\/db\/(family|stories)|book_chapters/);
       }

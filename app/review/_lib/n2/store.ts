@@ -1,78 +1,47 @@
 import "server-only";
 // Л2e (#1306, флаг review_v2): задания Н2 носителю — «Книга: сравнение», «Нас понимают?», «Живой диалог». Хранилище — то же,
 // что у «Проверок» и v2: review_links / review_items / review_feedback через checkStore(). Только вымышленные тексты:
-// сборка двумя путями — вымышленный персонаж (демо-заглушка до персонажей eval Л2b-2 на языках), диалог — каталог фраз движка (заглушка до Л2a),
-// подсказки «Нас понимают?» — уточняющие вопросы интервью. Токен — только в ссылке; в логах — 8 знаков id ссылки.
+// Л4d — карточки строит lib/review/n2/seeds.ts: сборка двумя путями (Л2b-1) по персонажам eval и демо is_demo, «Живой диалог» —
+// симуляция интервью Л2a (ru — каталог фраз движка), подсказки «Нас понимают?» — уточняющие вопросы интервью. Токен — только в
+// ссылке; в логах — 8 знаков id ссылки.
 import { checkStore } from "@/app/admin/quality/checks/_lib/store";
 import type { CheckBundle, CheckLink } from "@/app/admin/quality/checks/_lib/repo";
-import type { CheckItemSeed } from "@/app/admin/quality/checks/_lib/materials";
 import { TOKEN_RE, hashReviewToken, linkStatus, newReviewToken, reviewerLabel } from "@/app/admin/reviews/_lib/core";
 import { rememberRewardContact } from "@/app/admin/languages/_lib/rewards";
 import { ai } from "@/lib/ai";
 import type { ReviewTaskLang } from "@/lib/types";
 import { langOfPair, languageHint, pairOf } from "../v2/core";
 import { saveContactFor } from "../v2/store";
-import {
-  ASR_MAX_SEC,
-  N2_ANSWER_KEY,
-  blindOrder,
-  cmpTag,
-  isN2Kind,
-  n2Persona,
-  parseN2Answer,
-  type N2Kind,
-} from "./core";
-import { COMPARE_LANGS, asrPrompts, assembleTwoWays, dialogScript } from "./fixtures";
+import { TwoWaysError } from "@/lib/review/n2/two-ways";
+import { n2Seeds } from "@/lib/review/n2/seeds";
+import type { LifeBlock } from "@/lib/types";
+import { ASR_MAX_SEC, N2_ANSWER_KEY, isN2Kind, parseN2Answer, type N2Kind } from "./core";
 
 export class N2Error extends Error {}
 
 export interface NewN2Task {
   lang: ReviewTaskLang;
   kind: N2Kind;
-  /** «Книга: сравнение»: вымышленный персонаж (из песочницы) */
+  /** «Книга: сравнение»: субъект песочницы (p:<персонаж> | d:<демо-семья>:<рассказчик>); диалог: p:<персонаж> */
   persona?: string;
+  block?: LifeBlock;
+  /** «Живой диалог»: прогнать моделью (кнопка с ценой); иначе заглушка ИИ */
+  real?: boolean;
   reviewer?: string;
   days?: number;
 }
 
-/** Карточки задания. Пусто — нечего проверять (язык без сравнения, пустой каталог). */
-export function seedsFor(i: NewN2Task, seed: number): CheckItemSeed[] {
-  const base = { source_lang: "ru" as const, target_lang: i.lang as CheckItemSeed["target_lang"], focus_terms: null, item_ref: null };
-  if (i.kind === "book_compare") {
-    if (!COMPARE_LANGS.includes(i.lang)) return [];
-    const two = assembleTwoWays(i.persona ?? "fic-ushtobe-1941", i.lang);
-    if (!two) return [];
-    const order = blindOrder(seed);
-    return [
-      {
-        ...base,
-        position: 0,
-        kind: "chapter",
-        title: two.title,
-        source_text: two.chapters[order[0]],
-        model_text: two.chapters[order[1]],
-        prompt_version: cmpTag(order),
-        persona: n2Persona(`cmp:${two.persona}`),
-      },
-    ];
-  }
-  const turns = i.kind === "asr" ? asrPrompts(i.lang) : dialogScript(i.lang, seed);
-  return turns.map((t, position) => ({
-    ...base,
-    position,
-    kind: "question" as const,
-    title: t.group,
-    source_text: t.ru,
-    model_text: t.text,
-    prompt_version: i.kind,
-    persona: n2Persona(t.ref),
-  }));
-}
-
-export async function createN2Task(i: NewN2Task): Promise<{ token: string; link: CheckLink; cards: number }> {
+export async function createN2Task(i: NewN2Task): Promise<{ token: string; link: CheckLink; cards: number; note: string }> {
   const { store } = checkStore();
   const before = (await store.links().catch(() => [] as CheckLink[])).filter((l) => l.kind === i.kind && langOfPair(l.pair) === i.lang).length;
-  const seeds = seedsFor(i, before);
+  let built: Awaited<ReturnType<typeof n2Seeds>>;
+  try {
+    built = await n2Seeds(i, before);
+  } catch (e) {
+    if (e instanceof TwoWaysError) throw new N2Error(e.message);
+    throw e;
+  }
+  const seeds = built.seeds;
   if (!seeds.length) throw new N2Error("Для этого языка пока нечего показать в этом задании.");
   const token = newReviewToken();
   const days = Math.min(90, Math.max(1, Math.round(i.days || 14)));
@@ -89,7 +58,7 @@ export async function createN2Task(i: NewN2Task): Promise<{ token: string; link:
     },
     seeds,
   );
-  return { token, link, cards: seeds.length };
+  return { token, link, cards: seeds.length, note: built.note };
 }
 
 // ---------------- админка: все задания Н2 ----------------

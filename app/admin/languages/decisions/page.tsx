@@ -13,7 +13,9 @@ import { libraryAudio } from "../_lib/audio";
 import { overview } from "../_lib/data";
 import { libraryPhraseOf, settlePrompts } from "../_lib/decisions";
 import { LANG_RU, LAYER_RU, isLang, isLayer } from "../_lib/model";
-import { rewardsOf } from "../_lib/rewards";
+import { kvReady } from "../_lib/kv";
+import { rewardsOf, rewardsReady } from "../_lib/rewards";
+import { DbHint } from "../_ui/DbHint";
 import { Shell, one, type SearchParams } from "../_ui/Shell";
 
 export const dynamic = "force-dynamic";
@@ -80,6 +82,7 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Se
       msg={one(sp.msg)}
       tone={one(sp.tone)}
     >
+      <DbHint ready={kvReady() && rewardsReady()} what="«Принять сессию» не выдаст награду и решения по ступеням не сохранятся" />
       {settled.filter((s) => s.result !== "wait").map((s) => (
         <Notice key={s.pr} tone={s.result === "merged" ? "ok" : "err"}>
           PR #{s.pr} {s.result === "merged" ? "слит — правка промпта в main." : `не слит, карточка вернулась: ${s.reason}`}
