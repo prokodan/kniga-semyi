@@ -1,0 +1,118 @@
+// [Л7-аудит] Матрица паритета, шаги «Добавить язык», оплата с промокодом и подарок.
+// Очередь перевода после смены языков — настоящая функция ручки (writeBookLangs) на подменённом хранилище; правила
+// покупки языка и промокода — чистые функции lib/payments. Денег и ИИ нет.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({})); // в тестах нет сборки Next с условием react-server
+
+interface ReadyStory {
+  id: string;
+  text_ru: string | null;
+  text_ko: string | null;
+}
+const db = vi.hoisted(() => ({ langs: [] as string[], stories: [] as { id: string; text_ru: string | null; text_ko: string | null }[], marked: [] as string[] }));
+vi.mock("@/lib/db/api", () => ({
+  langsDbRepo: () => ({
+    setBookLangs: async (_f: string, langs: string[]) => void (db.langs = langs),
+    readyStories: async () => db.stories,
+    markTranslating: async (ids: string[]) => void (db.marked = ids),
+  }),
+}));
+vi.mock("@/lib/db", async (orig) => ({ ...(await orig<Record<string, unknown>>()), getDbOrNullFor: () => null }));
+
+import { writeBookLangs } from "@/app/api/families/[token]/langs/change";
+import { LANG_EXTRA_KZT } from "@/lib/payments";
+import { addLangOffers, langsLocked } from "@/lib/payments/langs";
+import { PROMO_GROUPS } from "@/lib/payments/promo/rules";
+import type { BookLang } from "@/lib/types";
+import { BOOK_SETS, ISSUES, bookLabel } from "./dims";
+
+const ROOT = process.cwd();
+const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
+const ru = (id: string): ReadyStory => ({ id, text_ru: "Я родилась в 1941 году в Уштобе.", text_ko: null });
+/** История на языке рассказа (Л4e): русская колонка пуста, оригинал — строка story_texts */
+const native = (id: string): ReadyStory => ({ id, text_ru: null, text_ko: null });
+
+beforeEach(() => {
+  db.langs = [];
+  db.stories = [];
+  db.marked = [];
+});
+
+describe("«Добавить язык»: готовые истории встают на перевод", () => {
+  it("русская история, книга ru → ru | kk: история в очереди перевода", async () => {
+    db.stories = [ru("s-1")];
+    expect(await writeBookLangs("fam-1", ["ru", "kk"], { kk: true, any: true })).toEqual(["s-1"]);
+    expect(db.marked).toEqual(["s-1"]);
+  });
+
+  it("русская история, книга ru | ko → + en (book_any_lang): история в очереди перевода", async () => {
+    db.stories = [{ ...ru("s-1"), text_ko: "한국어" }];
+    expect(await writeBookLangs("fam-1", ["ru", "ko", "en"], { kk: true, any: true })).toEqual(["s-1"]);
+  });
+
+  it.fails(`история на языке рассказа, книга kk → kk | en: история в очереди перевода · ${ISSUES.A03}`, async () => {
+    db.stories = [native("s-1")];
+    expect(await writeBookLangs("fam-1", ["kk", "en"], { kk: true, any: true })).toEqual(["s-1"]);
+  });
+
+  it("языки записаны даже когда переводить нечего (книга без готовых историй)", async () => {
+    await writeBookLangs("fam-1", ["uk", "ko"], { kk: true, any: true });
+    expect(db.langs).toEqual(["uk", "ko"]);
+  });
+});
+
+describe("матрица · «Добавить язык»: цена и условия одинаковы для всех языков", () => {
+  it.each(BOOK_SETS.map((langs) => ({ langs, name: bookLabel(langs) })))("книга $name: каждое предложение — одна цена, язык ещё не в книге", ({ langs }) => {
+    const offers = addLangOffers(langs as BookLang[], LANG_EXTRA_KZT, { kk: true, any: true });
+    expect(offers.length).toBe(5 - langs.length);
+    for (const o of offers) {
+      expect(o.priceKzt).toBe(LANG_EXTRA_KZT);
+      expect(langs).not.toContain(o.lang);
+    }
+  });
+
+  it("докупка открывается после первой готовой главы — от языка не зависит", () => {
+    expect(langsLocked([{ status: "ready", parent_story_id: null }])).toBe(true);
+    expect(langsLocked([{ status: "ready", parent_story_id: "s-0" }, { status: "editing" }])).toBe(false);
+  });
+});
+
+describe("оплата языка с промокодом", () => {
+  it("кампании промокодов умеют скидку на язык книги (группа extra.lang)", () => {
+    expect(PROMO_GROUPS.map((g) => g.id)).toContain("extra.lang");
+  });
+
+  it.fails(`покупка языка принимает промокод (страница, лист, ручка, buyLang) · ${ISSUES.A04}`, () => {
+    const files = [
+      "app/(family)/checkout/[token]/lang/page.tsx",
+      "app/(family)/checkout/[token]/lang/AddLangForm.tsx",
+      "app/api/families/[token]/langs/add/route.ts",
+    ];
+    for (const f of files) expect(read(f).toLowerCase(), f).toContain("promo");
+    const buy = read("lib/payments/server.ts");
+    const fn = buy.slice(buy.indexOf("export async function buyLang"), buy.indexOf("function isBookLangCode"));
+    expect(fn.toLowerCase()).toContain("promo");
+  });
+});
+
+describe("подарок по промокоду: правила не зависят от языка книги и рассказа", () => {
+  it("ручка подарка не читает языки семьи — один путь для всех пяти языков", () => {
+    const src = read("app/api/checkout/gift/route.ts");
+    expect(src).not.toMatch(/book_langs|spoken_langs|bookLangs\(|ui_locale/);
+    expect(src).toContain('requireFamily(familyToken(req, raw), "pay")'); // права — через lib/authz
+    expect(src).toContain("idempotencyKey"); // повторное нажатие не создаёт второй заказ
+  });
+});
+
+describe("права на ручках языков — только через lib/authz", () => {
+  it.each([
+    ["app/api/families/[token]/langs/route.ts", 'requireFamily(token, "edit")'],
+    ["app/api/families/[token]/langs/add/route.ts", 'requireFamily(token, "pay")'],
+    ["app/(family)/record/[token]/lang-actions.ts", 'familyForAction(token, "record")'],
+  ])("%s: %s", (file, check) => {
+    expect(read(file)).toContain(check);
+  });
+});
