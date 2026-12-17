@@ -866,6 +866,26 @@ export interface ReviewLinks {
   completed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
+export interface ReviewRewardHolders {
+  holder: string;
+  accepted: Generated<number>;
+  since_full: Generated<number>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface ReviewRewards {
+  link_id: string;
+  accepted_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  accepted_by: string | null;
+  status: string | null;
+  holder: string | null;
+  label: string | null;
+  counted: Generated<boolean>;
+  mail_h: string | null;
+  mail_enc: string | null;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface Sessions {
   id: Generated<string>;
   family_id: string;
@@ -1097,6 +1117,8 @@ export interface DB {
   review_feedback: ReviewFeedback;
   review_items: ReviewItems;
   review_links: ReviewLinks;
+  review_reward_holders: ReviewRewardHolders;
+  review_rewards: ReviewRewards;
   sessions: Sessions;
   staff: Staff;
   stories: Stories;

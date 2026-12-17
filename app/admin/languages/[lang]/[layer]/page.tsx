@@ -5,7 +5,9 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { Badge, Notice, Section, btnCls, btnGhostCls, inputCls } from "@/components/admin/ui";
 import { readN2Answer, asrCaseOf, wordErrorShare, dialogTally } from "@/app/review/_lib/n2/core";
-import { COMPARE_LANGS, FICTION_PERSONAS } from "@/app/review/_lib/n2/fixtures";
+import { COMPARE_LANGS } from "@/app/review/_lib/n2/fixtures";
+import { dialogPrice } from "@/lib/review/n2/seeds";
+import { langsStore } from "@/lib/db/langs";
 import { n2Rows } from "@/app/review/_lib/n2/store";
 import { flag } from "@/lib/flags";
 import { isAdminConfigured, isLab } from "../../../ai/_lib/session";
@@ -15,6 +17,8 @@ import { overview, type GateCard } from "../../_lib/data";
 import { GATED, LANG_RU, LAYER_RU, STAGES, STAGE_RU, isLang, isLayer, layerApplies, prevStage, type Gate, type Layer } from "../../_lib/model";
 import { rewardsOf, type RewardRow } from "../../_lib/rewards";
 import { stageLog } from "../../_lib/stages";
+import { kvReady } from "../../_lib/kv";
+import { DbHint } from "../../_ui/DbHint";
 import { NewTaskForm } from "../../_ui/NewTaskForm";
 import { Shell, one, type SearchParams } from "../../_ui/Shell";
 
@@ -100,6 +104,8 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
   const log = GATED.has(layer) ? await stageLog({ layer, lang }).catch(() => []) : [];
   const rewards = await rewardsOf(tasks.filter((t) => t.status === "done").map((t) => t.linkId)).catch(() => new Map<string, RewardRow>());
   const n2 = layer === "asr" || layer === "phrases" ? await n2Rows().catch(() => []) : [];
+  // Л4d (#1314): «Живой диалог» — симуляция Л2a; цена прогона моделью — оценкой по заглушке (на кнопке)
+  const price = layer === "phrases" ? await dialogPrice(lang).catch(() => null) : null;
   const asrCases =
     layer === "asr"
       ? n2
@@ -131,6 +137,7 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
 
   return (
     <Shell title={`${LAYER_RU[layer]} · ${LANG_RU[lang]}`} sub={`Сейчас: ${cell.label}`} msg={one(sp.msg)} tone={one(sp.tone)}>
+      <DbHint ready={kvReady() && langsStore() !== null} />
       {gate ? (
         <Section title={`Книга · ${LANG_RU[lang]}`} hint="Лестница языка: выключен → eval → носители → пилот → для всех. Решает Данил; каждый шаг — в журнал.">
           <ol className="flex flex-wrap gap-1 text-sm" aria-label="Лестница" data-testid="stage-ladder">
@@ -212,7 +219,13 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
             .filter((t) => t.type !== "book" || lang === "ko" || lang === "kk")
             .filter((t) => t.type !== "book_compare" || COMPARE_LANGS.includes(lang))
             .map((t) => (
-              <NewTaskForm key={t.type} lang={lang} type={t.type} label={t.label} persona={t.type === "book_compare" ? FICTION_PERSONAS[0]!.id : undefined} />
+              <NewTaskForm
+                key={t.type}
+                lang={lang}
+                type={t.type}
+                label={t.type === "dialog" && price ? `${t.label} (заглушка ИИ, бесплатно)` : t.label}
+                realLabel={t.type === "dialog" && price ? `Смоделировать моделью · ${price}` : undefined}
+              />
             ))}
         </div>
       </Section>
@@ -237,7 +250,7 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
       </Section>
 
       {layer === "asr" ? (
-        <Section title={`Кейсы распознавания (${asrCases.length})`} hint="Только с галочкой согласия; аудио не храним. В eval/asr-cases — выгрузкой (#1315) или копией блока ниже.">
+        <Section title={`Кейсы распознавания (${asrCases.length})`} hint="Только с галочкой согласия; аудио не храним. В eval/asr-cases — Actions → asr-cases-export (база staging / prod) → PR; или копией блока ниже.">
           {asrCases.length ? (
             <>
               <ul className="flex flex-col gap-1 text-sm">
