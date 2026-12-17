@@ -8,11 +8,13 @@
 //   прочие несовпадения окончаний — только точная форма.
 // - kk — имя и аффиксы падежа / множественного числа после него (Асанның, Асанға, Асанмен, Асандарға); у нового имени аффикс
 //   пересчитывается по сингармонизму и последнему звуку (Асанға → Әлібекке, Асанмен → Әлібекпен).
-// - ko — имя и 조사 после него; пара частиц выбирается по 받침 нового имени (영수가 → 영숙이, 영숙은 → 영수는, 으로 / 로 — с ㄹ).
+// - ko — имя и 조사 после него; пара частиц выбирается по 받침 нового имени (영수가 → 영숙이, 영숙은 → 영수는, 으로 / 로 — с ㄹ)
+//   общей функцией Л5a (lib/interview/ko-josa.ts → pickJosa); здесь — только пары, которых там нет, и «имя + 이».
 // - en — имя и притяжательное 's (Harold's → Harald's; James' → Jim's).
 // Во всех языках, кроме ru, имя с заглавной находится только с заглавной («Rose» не задевает «a rose»), похожие слова
 // («Асанов», «영수증», «Haroldson», «Тарасенко») не трогаются: после имени — только формы из списка и не буква.
 import { countRu, replaceRu } from "@/lib/entities/replace";
+import { JOSA_PAIRS, pickJosa } from "@/lib/interview/ko-josa";
 
 const LETTER = "\\p{L}\\p{M}\\p{N}";
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -196,24 +198,24 @@ function batchim(word: string): number | null {
   return (c - 0xac00) % 28;
 }
 
-/** Пары частиц: [после 받침, после гласной]. */
-const KO_PAIRS: [string, string][] = [
-  ["이", "가"], ["은", "는"], ["을", "를"], ["과", "와"], ["과의", "와의"], ["이랑", "랑"], ["아", "야"], ["이나", "나"], ["이나마", "나마"], ["이라도", "라도"], ["이라고", "라고"], ["이야", "야"],
-];
+/** Пары частиц сверх общих (JOSA_PAIRS, Л5a): [после 받침, после гласной]. */
+const KO_EXTRA: [string, string][] = [["과의", "와의"], ["이나", "나"], ["이나마", "나마"], ["이라도", "라도"]];
+/** 으로-пары: после ㄹ и гласной — 로. */
+const KO_RO: [string, string][] = [["으로서", "로서"], ["으로부터", "로부터"]];
 /** «Имя + 이» (영숙이가, 영숙이는): разговорное 이 после 받침 — у имени без 받침 его нет (영수가, 영수는). */
-const KO_NAME_I = ["이가", "이는", "이를", "이의", "이도", "이와", "이에게", "이한테", "이네", "이만", "이까지", "이처럼", "이보다"];
+const KO_NAME_I = ["이야", "이가", "이는", "이를", "이의", "이도", "이와", "이에게", "이한테", "이네", "이만", "이까지", "이처럼", "이보다"];
 /** Частицы, которым 받침 не важен. */
 const KO_PLAIN = ["에게서", "께서", "에게", "에서", "한테서", "한테", "부터", "까지", "처럼", "보다", "에게도", "의", "에", "께", "도", "만", "네", "씨", "님", "밖에", "마저", "조차"];
-const KO_ALL = [...new Set([...KO_PAIRS.flat(), ...KO_NAME_I, ...KO_PLAIN, "으로", "로", "으로서", "로서", "으로부터", "로부터"])].sort((a, b) => b.length - a.length);
+const KO_ALL = [...new Set([...JOSA_PAIRS.flat(), ...KO_EXTRA.flat(), ...KO_RO.flat(), ...KO_NAME_I, ...KO_PLAIN])].sort((a, b) => b.length - a.length);
 
 function koParticle(p: string, to: string): string {
   const b = batchim(to);
   if (b === null) return p; // не хангыль — частицу не трогаем
   const has = b !== 0;
-  for (const [c, v] of KO_PAIRS) if (p === c || p === v) return has ? c : v;
-  for (const [c, v] of [["으로", "로"], ["으로서", "로서"], ["으로부터", "로부터"]] as const) if (p === c || p === v) return has && b !== 8 ? c : v;
-  if (KO_NAME_I.includes(p)) return has ? p : (koParticle(p.slice(1), to) ?? p.slice(1));
-  return p;
+  for (const [c, v] of KO_EXTRA) if (p === c || p === v) return has ? c : v;
+  for (const [c, v] of KO_RO) if (p === c || p === v) return has && b !== 8 ? c : v;
+  if (KO_NAME_I.includes(p)) return has ? p : koParticle(p.slice(1), to);
+  return pickJosa(to, p); // общие пары Л5a (이 / 가, 은 / 는, 으로 / 로 …); прочие частицы — как есть
 }
 
 function koHits(text: string, name: string): Hit[] {

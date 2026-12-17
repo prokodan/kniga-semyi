@@ -106,3 +106,11 @@ describe("nameSpans / countName / limit", () => {
     expect(replaceName("Harold, Harold", "Harold", "Harald", "en", { limit: 1 }).text).toBe("Harald, Harold");
   });
 });
+
+describe("ko — общие частицы Л5a (pickJosa)", () => {
+  it("이에요 / 예요, 이었어요 / 였어요 после имени; «이야» у имени без 받침 — «야»", () => {
+    expect(replaceName("영숙이에요. 영숙이었어요.", "영숙", "영수", "ko").text).toBe("영수예요. 영수였어요.");
+    expect(replaceName("영숙이야.", "영숙", "영수", "ko").text).toBe("영수야.");
+    expect(replaceName("영수야, 영수예요.", "영수", "영숙", "ko").text).toBe("영숙아, 영숙이에요.");
+  });
+});
