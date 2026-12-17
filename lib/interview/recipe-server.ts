@@ -9,6 +9,8 @@ import { stableStringify, sha256 } from "@/lib/ai/util";
 import { RECIPE_ITEMS, isRecipeAnswer, type RecipeItem } from "@/content/questions/recipe";
 import { extractRecipe, recipeSourceText, type ExtractReason, type RecipeSource } from "@/lib/book/level/recipe-extract";
 import type { FamilyRecipe } from "@/lib/book/level/recipe";
+import type { AssembleLang } from "@/lib/book/assemble/lang-rules";
+export { recipeLangOf } from "@/lib/book/level/recipe-extract";
 import { loadDecisions, saveDecision, type StoredDecision } from "@/lib/decisions/store";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { interviewRepo } from "@/lib/db/interview";
@@ -28,7 +30,10 @@ export interface StoredVoiceRecipe extends RecipeMark {
 export interface VoiceRecipe extends FamilyRecipe {
   n: number;
   voiceStoryId: string;
+  /** Л3a (#1334, флаг book_any_lang): язык карточки (слова рассказчика), если это не русский */
+  lang?: AssembleLang;
 }
+
 
 export const markKey = (storytellerId: string, n: number) => `${storytellerId}:${n}`;
 
@@ -99,14 +104,14 @@ export const skipRecipeItem = (familyId: string, storytellerId: string, n: numbe
   patchMark(familyId, storytellerId, n, (m) => ({ ...m, started: true, skipped: [...new Set([...(m.skipped ?? []), item])] }));
 
 /** Источник карточки из закрытого рецепта: ответы по существу (без отказов и пропусков). null — сказано слишком мало. */
-export function recipeSource(p: RecipeProgress): RecipeSource | null {
+export function recipeSource(p: RecipeProgress, lang?: AssembleLang): RecipeSource | null {
   if (!p.done || !p.answered) return null;
   const answers = p.items.filter((i) => i.status === "answered" && i.text.trim()).map((i) => ({ item: i.item, text: i.text }));
   if (!answers.length) return null;
   const ids = p.items.flatMap((i) => i.storyIds);
   const keyStoryId = p.items.find((i) => i.item === "dish")?.storyIds[0] ?? ids[0]!;
   const voiceStoryId = p.items.find((i) => i.item === "steps" && i.status === "answered")?.storyIds[0] ?? keyStoryId;
-  return { n: p.n, keyStoryId, voiceStoryId, answers };
+  return { n: p.n, keyStoryId, voiceStoryId, answers, ...(lang ? { lang } : {}) };
 }
 
 export const sourceHash = (src: RecipeSource): string => sha256(stableStringify({ v: EXTRACT_VERSION, text: recipeSourceText(src.answers), lang: src.lang ?? "ru" })).slice(0, 16);
@@ -116,7 +121,13 @@ export const sourceHash = (src: RecipeSource): string => sha256(stableStringify(
  * закрытые рецепты, у которых карточки ещё нет или ответы поменялись (ручка блока после последнего ответа и толчок
  * страницы семьи); ИИ недоступен — попробуем при следующем толчке.
  */
-export async function voiceRecipes(familyId: string, stories: readonly StoryRef[], storytellerId: string, o: { run?: boolean; spokenRu?: boolean } = {}): Promise<VoiceRecipe[]> {
+export async function voiceRecipes(
+  familyId: string,
+  stories: readonly StoryRef[],
+  storytellerId: string,
+  /** Л3a (#1334): lang — язык рассказа для карточки (recipeLangOf); нет — русский, как всегда */
+  o: { run?: boolean; spokenRu?: boolean; lang?: AssembleLang } = {},
+): Promise<VoiceRecipe[]> {
   const rows = await recipeRows(stories, storytellerId);
   if (!rows.length) return [];
   const stored = await loadDecisions(familyId).catch(() => [] as StoredDecision[]);
@@ -124,7 +135,7 @@ export async function voiceRecipes(familyId: string, stories: readonly StoryRef[
   const flow = recipeFlow(rows, marks, o.spokenRu === false ? { spokenRu: false } : {});
   const out: VoiceRecipe[] = [];
   for (const p of flow.recipes) {
-    const src = recipeSource(p);
+    const src = recipeSource(p, o.lang);
     if (!src) continue;
     const hash = sourceHash(src);
     let ex = marks[p.n]?.extracted;
@@ -135,7 +146,7 @@ export async function voiceRecipes(familyId: string, stories: readonly StoryRef[
       // без текста рассказа: только номер рецепта и причина (приватность №1)
       if (!got.recipe) console.log(`[recipe_v2] ${familyId.slice(0, 8)}: рецепт ${p.n} без карточки — ${got.reason}${got.outside ? ` (${got.outside})` : ""}`);
     }
-    if (ex?.hash === hash && ex.recipe) out.push({ ...ex.recipe, storyId: src.keyStoryId, n: p.n, voiceStoryId: src.voiceStoryId });
+    if (ex?.hash === hash && ex.recipe) out.push({ ...ex.recipe, storyId: src.keyStoryId, n: p.n, voiceStoryId: src.voiceStoryId, ...(src.lang && src.lang !== "ru" ? { lang: src.lang } : {}) });
   }
   return out;
 }

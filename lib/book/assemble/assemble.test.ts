@@ -107,6 +107,8 @@ describe("порядок историй и вход модели", () => {
     expect(storyYear({ questionId: "hardship-02", facts: [], text: "Я после войны родилась, знаю от әже. Корова спасла." })).toBe(1941);
     expect(storyYear({ questionId: "hardship-kz-01", facts: [], text: "Әже редко говорила." })).toBe(1931);
     expect(storyYear({ questionId: "hardship-kz-02", facts: [], text: "По радио услышала, всю ночь не спала." })).toBe(1986);
+    // Л3a (#1326): Голодомор слоя ua — к 1930-м, как ашаршылық
+    expect(storyYear({ questionId: "hardship-ua-01", facts: [], text: "Бабуся рідко про це говорила." })).toBe(1932);
     expect(storyYear({ questionId: "hardship-06", facts: [], text: "Зарплату по полгода не давали." })).toBe(1991);
     // год, названный рассказчиком, важнее времени темы; у «переезда» время у каждой семьи своё — без года его нет
     expect(storyYear({ questionId: "hardship-02", facts: [{ type: "date", value: "қара қағаз", year: 1943 }], text: "" })).toBe(1943);

@@ -21,7 +21,7 @@ import { storedBehestOf } from "./level/behest";
 import { familyWords, type FamilyWord } from "./level/words";
 import { loadProfile } from "./level/profile-db";
 import { recipeCards, type RecipeCard } from "./level/recipe";
-import { voiceRecipes, type VoiceRecipe } from "@/lib/interview/recipe-server";
+import { recipeLangOf, voiceRecipes, type VoiceRecipe } from "@/lib/interview/recipe-server";
 import { loadDecisions } from "@/lib/decisions/store";
 import type { BookInserts } from "./pdf/model";
 import { DEMO_BOOK } from "./pdf/demo";
@@ -293,7 +293,9 @@ export async function loadVoiceRecipes(src: BookSource, opts: { run?: boolean } 
   try {
     // ответы блока — только расшифровка (в readyBookStories их нет): сводка историй семьи, расшифровки дочитает блок
     const view = await getFamilyStore().getFamilyById(src.family.id);
-    return await voiceRecipes(src.family.id, view?.stories ?? [], src.storyteller.id, opts);
+    // Л3a (#1334, флаг book_any_lang): рассказ не по-русски — карточка на языке рассказа (тот же ключ, что у ручки блока)
+    const lang = recipeLangOf(src.storyteller.spoken_langs, flagFor("book_any_lang", ctxOf(src)));
+    return await voiceRecipes(src.family.id, view?.stories ?? [], src.storyteller.id, { ...opts, ...(lang ? { lang } : {}) });
   } catch (e) {
     console.warn(`[book] ${src.family.id.slice(0, 8)}: рецепты блока — ${e instanceof Error ? e.message : e}`);
     return [];

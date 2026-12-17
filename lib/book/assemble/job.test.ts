@@ -144,13 +144,15 @@ function setup(
     polishRestored?: { original: string; polished: string; story: string; detail: string }[];
     /** W2: сборщик «искажает» текст истории (по умолчанию — текст как есть) */
     assemble?: (text: string) => string;
+    /** Л3a (#1334): языки рассказа рассказчицы (storytellers.spoken_langs) */
+    spoken?: string[];
   } = {},
 ) {
   const judgeScript = [...(o.judge ?? [])];
   const pairScript = [...(o.pairwise ?? [])];
   const { db, tables } = fakeDb({
     families: [{ id: FAM, source: "family", labs: o.labs ?? [], book_langs: o.langs ?? ["ru"], culture_packs: ["kz"] }],
-    storytellers: [{ id: ST, family_id: FAM, name: "Сәуле", gender: "f" }],
+    storytellers: [{ id: ST, family_id: FAM, name: "Сәуле", gender: "f", ...(o.spoken ? { spoken_langs: o.spoken } : {}) }],
     stories: o.stories ?? [story("s1", "roots", "roots-01", o.plain ? ROOTS_PLAIN : ROOTS), story("s2", "childhood", "childhood-01", o.plain ? CHILD_PLAIN : CHILD)],
     family_entities: [],
     story_texts: [],
@@ -1631,7 +1633,8 @@ describe("Л2b-1: глава на языке рассказа, книга на �
     reset();
     const t = setup({ langs: ["en"], labs: ["book_any_lang"], stories: kkStories() });
     const res = await t.drive("roots");
-    expect(res.units.map((u) => u.split(":").slice(0, 2).join(":"))).toEqual(["assemble:checking", "judge:ready", "translate:en", "—:готово"]);
+    // Л3a (#1334): шаг связки идёт и у главы на языке рассказа (первой главе — «связки нет»)
+    expect(res.units.map((u) => u.split(":").slice(0, 2).join(":"))).toEqual(["assemble:checking", "judge:ready", "translate:en", "link:связки нет — перед главой нет главы", "—:готово"]);
     const tr = t.calls.filter((c) => c.step === "translate");
     expect(tr).toHaveLength(1);
     expect(tr[0]).toMatchObject({ from: "kk", to: "en" });
@@ -1732,5 +1735,29 @@ describe("Л2b-1: глава на языке рассказа, книга на �
     expect(readManual(enRow.manual)).toHaveLength(1);
     const shownAfter = applyManual(chapterParas(String(enRow.text)), readManual(enRow.manual), originWithManual({ text: String(kkRow.text) }, readManual(kkRow.manual)));
     expect(shownAfter[0]).toMatchObject({ text: "My own words, fixed by the family.", manual: true, check: true });
+  });
+});
+
+// Л3a (#1334, флаг book_any_lang): глава с оригиналом не на русском — связка строится по строке оригинала и на его языке
+const L3A_KK_CHILD = "Мен мектепке жеті жасымда бардым. Біздің мектеп қазақ мектебі еді, қала шетінде тұрды. Бірінші сыныпта бізде отыз бала оқыды, бәріміз бір партада екі-екіден отырдық. Мұғалімім мені жақсы көріп, мақтайтын. Сабақтан кейін құрбыларыммен арыққа жүгіретінбіз, кешке әжеме үй жұмысына көмектесетінмін.";
+
+describe("Л3a: связка главы на языке рассказа (#1334)", () => {
+  it("оригинал kk: связка — по казахской строке, вход шага на казахском (lang: kk)", async () => {
+    const t = setup({
+      langs: ["kk", "ru"],
+      labs: ["book_any_lang"],
+      spoken: ["kk"],
+      link: ["Осылай тұрдық, сосын мектебім басталды.", "Осылай тұрдық, сосын мектебім басталды."],
+      stories: [story("s1", "roots", "roots-01", KK_ROOTS_RU, { transcript: KK_ROOTS }), story("s2", "childhood", "childhood-01", CHILD_PLAIN, { transcript: L3A_KK_CHILD })],
+    });
+    const roots = await t.drive("roots");
+    const child = await t.drive("childhood");
+    const kk = t.chapter("childhood", "kk");
+    expect(roots.units.at(-2)).toMatch(/^link:связки нет/);
+    expect({ status: kk?.status, units: child.units }).toMatchObject({ status: "ready" });
+    const linkCalls = t.calls.filter((c) => c.link);
+    expect(linkCalls.length).toBeGreaterThan(0);
+    expect(linkCalls.every((c) => c.lang === "kk")).toBe(true);
+    expect(kk?.link_hash).toBe(linkHash(t.chapter("roots", "kk")!.source_hash, kk!.source_hash, "roots"));
   });
 });
