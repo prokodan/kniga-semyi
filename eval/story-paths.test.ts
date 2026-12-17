@@ -40,6 +40,15 @@ describe("Л4e: истории двумя путями", () => {
     expect(renderStoryPaths(r, true)).toMatch(/Истории двумя путями[\s\S]*🟢 0 из/);
   });
 
+  it("сбой ИИ на всех главах языка — «нет данных», не «0 потерь»", async () => {
+    const p = loadLangPersona("aigerim-kk");
+    const down = { run: (async () => { throw new Error("402"); }) as never };
+    const r = await runStoryPaths(down, [p]);
+    expect(r.langs[0]).toMatchObject({ gate: "no-data" });
+    expect(renderStoryPaths(r)).toMatch(/⚪ нет данных/);
+    expect(renderStoryPaths(r)).not.toMatch(/🟢/);
+  });
+
   it("время вышло — главы в skipped", async () => {
     const p = loadLangPersona("aigerim-kk");
     const r = await runStoryPaths(stub([]), [p], { late: () => true });

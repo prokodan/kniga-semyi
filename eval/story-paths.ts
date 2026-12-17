@@ -159,8 +159,10 @@ export function renderStoryPaths(r: StoryPathsReport, mock = false): string {
   if (mock) out.push("", "⚠️ **mock, оценка не показательна** — проверка, что набор и отчёт работают.");
   out.push("", "| Язык | Историй | Факты: на языке | Факты: через русский | Голос: на языке → через русский | Сторож Л4a | Ворота |", "| --- | ---: | --- | --- | --- | ---: | --- |");
   for (const l of r.langs) {
-    const facts = !l.factsTotal ? "⚪ эталона нет" : l.native.factsLost ? `🔴 потеряно ${l.native.factsLost} из ${l.factsTotal}` : `🟢 0 из ${l.factsTotal}`;
-    const via = !l.viaRu.available ? "⚪ пути нет" : `${l.viaRu.factsLost} из ${l.factsTotal}`;
+    // все главы языка упали (сбой ИИ) — данных нет, не «0 потерь»
+    const none = l.native.failed >= l.chapters;
+    const facts = !l.factsTotal ? "⚪ эталона нет" : none ? "⚪ нет данных" : l.native.factsLost ? `🔴 потеряно ${l.native.factsLost} из ${l.factsTotal}` : `🟢 0 из ${l.factsTotal}`;
+    const via = !l.viaRu.available ? "⚪ пути нет" : l.viaRu.failed >= l.chapters ? "⚪ нет данных" : `${l.viaRu.factsLost} из ${l.factsTotal}`;
     const gate = l.gate === "pass" ? "🟢" : l.gate === "fail" ? "🔴" : "⚪";
     out.push(`| ${LANG_RU[l.lang] ?? l.lang} | ${l.stories} | ${facts}${l.native.failed ? ` (сбой ИИ: ${l.native.failed} гл.)` : ""} | ${via} | ${pct(l.native.voiceAvg)} → ${l.viaRu.available ? pct(l.viaRu.voiceAvg) : "—"} | ${l.native.guarded} | ${gate} |`);
   }
