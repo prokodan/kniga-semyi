@@ -260,6 +260,7 @@ describe("edit v2 (#426)", () => {
       "saule-roots-01",
       "saule-roots-04",
       "saule-work-01-years",
+      "saule-mixed-years", // Л5b (#1373): смешанная речь — сокращённый год словами
       "unclear-karaganda",
       "kim-halmoni-wife",
       "kim-posyet-u3",
