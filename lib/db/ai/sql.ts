@@ -6,7 +6,7 @@ import "server-only";
 // (та же таблица ai_cache), файлы кэша — через порт хранилища. Запасные пути до migrate (нет колонок env / family_id) — как у supabase.ts.
 import { CACHE_FILE_BUCKET, cacheFilePath, joinFile, readFileRef, splitFile } from "@/lib/ai/cache-files";
 import { DEFAULT_PROVIDERS, DEFAULT_ROUTES, type ProviderSettings, type Route } from "@/lib/ai/config";
-import { COOLDOWN_STATUSES, FOREIGN_USAGE_ENVS, type AiStore, type CacheMeta, type UsageRow, type UsageStatus } from "@/lib/ai/store";
+import { COOLDOWN_STATUSES, FOREIGN_USAGE_ENVS, langRouteKey, type AiStore, type CacheMeta, type UsageRow, type UsageStatus } from "@/lib/ai/store";
 import type { AiProviderName, AiStep } from "@/lib/ai/types";
 import { sqlReadCacheRow, sqlUpsertCacheRow } from "../cache/sql";
 import type { DbOrTx } from "../sql/core";
@@ -35,6 +35,24 @@ export class SqlAiStore implements AiStore {
     return {
       step,
       providers: Array.isArray(data.providers) ? (data.providers as unknown as Route["providers"]) : DEFAULT_ROUTES[step].providers,
+      pinned_provider: (data.pinned_provider as Route["pinned_provider"]) ?? null,
+      timeout_ms: data.timeout_ms ?? DEFAULT_ROUTES[step].timeout_ms,
+      enabled: data.enabled ?? true,
+    };
+  }
+
+  /** Л3b (#1332): строка `<шаг>:<язык>` (например `assemble:ko`); нет строки или ошибка чтения — null (общий маршрут). */
+  async getLangRoute(step: AiStep, lang: string): Promise<Route | null> {
+    let data;
+    try {
+      data = await this.db.selectFrom("ai_routes").select(["providers", "pinned_provider", "timeout_ms", "enabled"]).where("step", "=", langRouteKey(step, lang)).executeTakeFirst();
+    } catch {
+      return null;
+    }
+    if (!data || !Array.isArray(data.providers)) return null;
+    return {
+      step,
+      providers: data.providers as unknown as Route["providers"],
       pinned_provider: (data.pinned_provider as Route["pinned_provider"]) ?? null,
       timeout_ms: data.timeout_ms ?? DEFAULT_ROUTES[step].timeout_ms,
       enabled: data.enabled ?? true,

@@ -46,10 +46,13 @@ import { spokenPrompt } from "./kk-voice";
 import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
 import { RecipeInvite } from "./RecipeInvite";
 
+/** Л3b (#1327): название раздела — ru / ko и (с движка) kk / en / uk; на экране — на языке интерфейса. */
+type BlockTitleView = { ru: string; ko: string; kk?: string; en?: string; uk?: string };
+
 interface QuestionView {
   id: string;
   block: LifeBlock;
-  blockTitle: { ru: string; ko: string };
+  blockTitle: BlockTitleView;
   ru: string;
   ko: string;
   /** #485: вопрос прозвучал формулировкой, корейская строка — перевод вопроса банка по смыслу */
@@ -66,7 +69,7 @@ type BookOffer = { kind: "book"; message: string };
 type AnswerResult =
   | ({ type: "followup"; questionId: string; text: string; storyId: string | null } & P)
   | ({ type: "nextQuestion"; question: QuestionView; bridge: string; pause: boolean; offer?: BookOffer } & P)
-  | ({ type: "blockDone"; message: string; nextQuestion: QuestionView | null; bridge: string; block?: LifeBlock; blockTitle?: { ru: string; ko: string }; offer?: BookOffer; paywall?: BookOffer } & P)
+  | ({ type: "blockDone"; message: string; nextQuestion: QuestionView | null; bridge: string; block?: LifeBlock; blockTitle?: BlockTitleView; offer?: BookOffer; paywall?: BookOffer } & P)
   | ({ type: "finished"; message: string } & P);
 
 /** #413: ответ POST /api/sessions — новая или продолженная сессия */
@@ -174,10 +177,13 @@ export function RecordFlow(props: {
   // Л2d: textOnly — облачного голоса нет совсем (ни вопроса, ни отклика «Спасибо», ни фраз-ожиданий): голос en / uk — Л3
   useQuestionVoice(!props.textOnly, token); // #572
   useVoiceSync(!props.textOnly); // U2
-  const { t: tr } = useT();
+  const { t: tr, locale } = useT();
   const listening = useVoiceListening(); // U2: фразы-ожидания кончились — тихое «Слушаю…»
   const long = useLongRecord({ token, storytellerId: storyteller.id }); // #677 D
   const showKo = props.showKo ?? true;
+  // Л3b (#1327): раздел на языке интерфейса (i18n_v1); нет названия на нём (старая сессия) — по-русски, как было
+  const blockName = (b: BlockTitleView) => (locale !== "ru" ? b[locale] : undefined) || b.ru;
+  const koTail = (b: BlockTitleView) => showKo && locale !== "ko" && b.ko;
   const storageKey = `ks:interview:${storyteller.id}`;
   const draftKey = `story:${storyteller.id}`;
 
@@ -629,7 +635,7 @@ export function RecordFlow(props: {
             </Link>
             <InterviewProgress
               v3
-              current={current && phase !== "finished" ? { block: current.question.block, title: current.question.blockTitle.ru } : null}
+              current={current && phase !== "finished" ? { block: current.question.block, title: blockName(current.question.blockTitle) } : null}
               progress={current?.progress ?? (phase === "finished" ? doneAtEnd : null)}
               kind={current?.kind ?? "question"}
               showLine={phase === "ask"}
@@ -713,8 +719,8 @@ export function RecordFlow(props: {
               )}
               <section className={REC_V3.question}>
                 <p className={REC_V3.blockTitle} data-block-title>
-                  {current.question.blockTitle.ru}
-                  {showKo && current.question.blockTitle.ko && <span lang="ko"> · {current.question.blockTitle.ko}</span>}
+                  {blockName(current.question.blockTitle)}
+                  {koTail(current.question.blockTitle) && <span lang="ko"> · {current.question.blockTitle.ko}</span>}
                 </p>
                 {current.bridge && <p className={REC_V3.bridge}>{current.bridge}</p>}
                 {current.pause && <p className={REC_V3.note}>{tr("record.pause")}</p>}
@@ -782,7 +788,7 @@ export function RecordFlow(props: {
     <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 px-5 py-6">
       <AppHeader back={{ href: `/f/${token}`, label: tr("nav.backToBook") }}>
         <InterviewProgress
-          current={current && phase !== "finished" ? { block: current.question.block, title: current.question.blockTitle.ru } : null}
+          current={current && phase !== "finished" ? { block: current.question.block, title: blockName(current.question.blockTitle) } : null}
           progress={current?.progress ?? (phase === "finished" ? doneAtEnd : null)}
           kind={current?.kind ?? "question"}
           showLine={phase === "ask"}
@@ -868,8 +874,8 @@ export function RecordFlow(props: {
           )}
           <section className="flex flex-col gap-3">
             <p className="text-sm text-muted">
-              {current.question.blockTitle.ru}
-              {showKo && current.question.blockTitle.ko && <span lang="ko"> · {current.question.blockTitle.ko}</span>}
+              {blockName(current.question.blockTitle)}
+              {koTail(current.question.blockTitle) && <span lang="ko"> · {current.question.blockTitle.ko}</span>}
             </p>
             {current.bridge && <p className="text-ink-soft italic">{current.bridge}</p>}
             {current.pause && (

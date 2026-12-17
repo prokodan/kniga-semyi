@@ -10,7 +10,7 @@ import { AiUnavailableError, type AiInput, type AiOutput } from "@/lib/ai/types"
 import { GENERAL_MIXED_ASR } from "@/content/packs/general/asr";
 import { normalizePacks, packQuestionText } from "@/content/packs";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type LifeBlock, type Question, type Session, type SessionMode, type Story, type StoryTouched } from "@/lib/types";
-import { bankForPacks, type QuestionBank } from "./bank";
+import { bankForPacks, type BlockTitle, type QuestionBank } from "./bank";
 import {
   SHORT_ANSWER_WORDS,
   addUnique,
@@ -99,7 +99,7 @@ export class InterviewError extends Error {
 export interface QuestionView {
   id: string;
   block: LifeBlock;
-  blockTitle: { ru: string; ko: string };
+  blockTitle: BlockTitle;
   ru: string;
   ko: string;
   /**
@@ -150,7 +150,7 @@ export type AnswerResult =
   | {
       type: "blockDone";
       block: LifeBlock;
-      blockTitle: { ru: string; ko: string };
+      blockTitle: BlockTitle;
       message: string;
       /** Предложить собрать главу из историй блока (I3) */
       suggestChapter: true;

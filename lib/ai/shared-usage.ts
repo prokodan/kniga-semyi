@@ -95,6 +95,7 @@ export class SharedUsageStore implements AiStore {
   }
 
   getRoute: AiStore["getRoute"] = (step) => this.local.getRoute(step);
+  getLangRoute: NonNullable<AiStore["getLangRoute"]> = (step, lang) => this.local.getLangRoute?.(step, lang) ?? Promise.resolve(null);
   getProviderSettings: AiStore["getProviderSettings"] = (p) => this.local.getProviderSettings(p);
   countCalls: AiStore["countCalls"] = (p, m, since) => this.local.countCalls(p, m, since);
   spend: AiStore["spend"] = (p, since) => this.local.spend(p, since);

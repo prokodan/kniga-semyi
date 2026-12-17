@@ -16,6 +16,11 @@ export interface PromoteInput {
   clips: ReadonlyMap<string, ClipRow>;
   /** Версия студийной обработки (lib/voice/audio.ts → AUDIO_VERSION): старее — в проде не заиграет */
   audioVersion: number;
+  /**
+   * Л3b (#1341): перенос по выбору — texts уже отфильтрованы (язык / id фраз, lib/voice/promote-select.ts). Тогда голос прода
+   * не меняем (он должен совпадать со staging) и «старые тексты» не считаем (их видно только при переносе всего).
+   */
+  selective?: boolean;
 }
 
 export interface PromoteFile {
@@ -31,6 +36,8 @@ export interface PromotePlan {
   specKey: string;
   /** Голос staging не выбран (в настройке пусто) — переносить нечего */
   noChoice: boolean;
+  /** Л3b: перенос по выбору — голос прода не трогаем */
+  selective: boolean;
   /** В проде уже этот голос и стиль */
   sameVoice: boolean;
   prodChoice: VoiceChoice | null;
@@ -68,6 +75,7 @@ export function planPromote(input: PromoteInput): PromotePlan {
     choice,
     specKey: key,
     noChoice,
+    selective: Boolean(input.selective),
     sameVoice: Boolean(prodChoice && specKey(prodChoice) === key),
     prodChoice,
     rows: [],
@@ -76,7 +84,7 @@ export function planPromote(input: PromoteInput): PromotePlan {
     chosenByEar: 0,
     defaultFirst: 0,
     missing: [],
-    outdated: [...byKey.keys()].filter((k) => !known.has(k)).length,
+    outdated: input.selective ? 0 : [...byKey.keys()].filter((k) => !known.has(k)).length,
     sparesMissing: 0,
   };
   const seen = new Set<string>();
@@ -156,7 +164,10 @@ export interface FileCheck {
 }
 
 /** Отчёт (Markdown) — в Summary workflow и, по желанию, комментарием в issue. Без текстов фраз. */
-export function reportMd(plan: PromotePlan, o: { apply: boolean; files: FileCheck | null; verified?: { ok: number; total: number } | null; error?: string | null }): string {
+export function reportMd(
+  plan: PromotePlan,
+  o: { apply: boolean; files: FileCheck | null; verified?: { ok: number; total: number } | null; error?: string | null; selection?: string },
+): string {
   const out: string[] = [];
   const head = o.error ? `🔴 ${o.error}` : o.apply ? "🟢 перенесено" : "dry run — ничего не записано";
   out.push(`## voice-promote · staging → prod — ${head}`, "");
@@ -166,10 +177,11 @@ export function reportMd(plan: PromotePlan, o: { apply: boolean; files: FileChec
   }
   const style = plan.choice.style.length > 90 ? `${plan.choice.style.slice(0, 90)}…` : plan.choice.style;
   out.push("| | |", "| --- | --- |");
+  if (o.selection) out.push(`| Выбор | ${o.selection.replace(/\|/g, "/")} |`);
   out.push(`| Голос staging | **${plan.choice.voice}** · ${plan.choice.model} |`);
   out.push(`| Стиль | ${style.replace(/\|/g, "/")} |`);
   out.push(
-    `| Голос прода сейчас | ${plan.prodChoice ? `${plan.prodChoice.voice} · ${plan.prodChoice.model}${plan.sameVoice ? " (тот же голос и стиль)" : " → сменится"}` : "не выбран (играл бы голос по умолчанию) → будет как в staging"} |`,
+    `| Голос прода сейчас | ${plan.prodChoice ? `${plan.prodChoice.voice} · ${plan.prodChoice.model}${plan.sameVoice ? " (тот же голос и стиль)" : plan.selective ? " — другой: перенос по выбору голос не меняет" : " → сменится"}` : plan.selective ? "не выбран — перенос по выбору голос не меняет" : "не выбран (играл бы голос по умолчанию) → будет как в staging"} |`,
   );
   out.push(`| Фраз к переносу | **${plan.rows.length} из ${plan.rows.length + plan.missing.length}** (выбрано на слух: ${plan.chosenByEar}, первым дублем по умолчанию: ${plan.defaultFirst}) |`);
   out.push(`| Дублей (строки voice_clips и файлы) | ${plan.files.length}, из них играющих: ${plan.files.filter((f) => f.playing).length} |`);
@@ -188,6 +200,6 @@ export function reportMd(plan: PromotePlan, o: { apply: boolean; files: FileChec
     for (const [k, n] of by) out.push(`- ${k}: ${n}`);
     out.push("", `Первые: ${plan.missing.slice(0, 12).map((m) => m.ref).join(", ")}${plan.missing.length > 12 ? "…" : ""}`, "");
   }
-  if (!o.apply && !o.error) out.push("Записать в прод: тот же workflow с `apply: true` (по команде Данила).", "");
+  if (!o.apply && !o.error) out.push("Записать в прод: тот же workflow с `apply: true` и тем же выбором (по команде Данила).", "");
   return out.join("\n");
 }

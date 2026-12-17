@@ -35,6 +35,7 @@ export function trackingStore(inner: AiStore) {
   let used: Record<string, Set<string>> = {};
   const store: AiStore = {
     getRoute: (s) => inner.getRoute(s),
+    getLangRoute: (s, l) => inner.getLangRoute?.(s, l) ?? Promise.resolve(null),
     getProviderSettings: (p) => inner.getProviderSettings(p),
     countCalls: (p, m, since) => inner.countCalls(p, m, since),
     spend: (p, since) => inner.spend(p, since),

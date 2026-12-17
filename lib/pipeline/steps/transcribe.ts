@@ -31,12 +31,16 @@ const MAX_HINTS = 150; // лимит hints во входе transcribe (lib/ai/ty
 export function spokenInput(
   langs: readonly SpokenLang[] | null | undefined,
   hints: readonly string[] | undefined,
-): { languageHint: "kk" | "mixed"; spokenLangs: SpokenLang[]; hints: string[]; reconcile: string[] } | null {
+): { languageHint: "kk" | "en" | "uk" | "mixed"; spokenLangs: SpokenLang[]; hints: string[]; reconcile: string[] } | null {
   // Л2d (флаги spoken_en / spoken_uk; вариант на /start есть только при флаге): рассказ по-английски / по-украински —
-  // `spokenLangs` (→ prompts/transcribe.en.md / transcribe.uk.md), languageHint mixed (во входе нет en / uk — lib/ai/types.ts),
-  // подсказки — как есть. Ни у кого из прежних семей en / uk в языке рассказа нет — их вход и ключ кэша не меняются (тест).
-  if (!langs?.includes("kk") && (langs?.includes("en") || langs?.includes("uk")))
-    return { languageHint: "mixed", spokenLangs: [...langs], hints: [...(hints ?? [])].slice(0, MAX_HINTS), reconcile: [...(hints ?? [])] };
+  // `spokenLangs` (→ prompts/transcribe.en.md / transcribe.uk.md), подсказки — как есть. Л3b (#1328): languageHint — сам язык
+  // (en / uk), если рассказ на одном из них без русского; вместе с русским (или en + uk) — mixed, как было. Ни у кого из прежних
+  // семей en / uk в языке рассказа нет — их вход и ключ кэша не меняются (тест).
+  if (!langs?.includes("kk") && (langs?.includes("en") || langs?.includes("uk"))) {
+    const own = langs.filter((l) => l === "en" || l === "uk");
+    const languageHint = own.length === 1 && !langs.includes("ru") ? own[0]! : "mixed";
+    return { languageHint, spokenLangs: [...langs], hints: [...(hints ?? [])].slice(0, MAX_HINTS), reconcile: [...(hints ?? [])] };
+  }
   if (!langs?.includes("kk")) return null;
   const ruSpellings = new Set(KZ_HINTS_RU_WORDS);
   const own = (hints ?? []).filter((h) => !ruSpellings.has(h));

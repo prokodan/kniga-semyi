@@ -127,4 +127,16 @@ describe("#578 перенос staging → прод: план", () => {
     expect(done).toContain("🟢 перенесено");
     expect(done).toContain("**2 из 2**");
   });
+
+  it("Л3b: по выбору — «старые тексты» не считаем, голос прода не меняется (в отчёте — выбор)", () => {
+    const old: LibraryRow = { ...row(TEXTS[0]!, 1), text_key: "k-old", text: "Старый текст." };
+    const rows = [row(TEXTS[2]!, 0), old];
+    const plan = planPromote({ stagingVoice: GACRUX, prodVoice: GACRUX, texts: [TEXTS[2]!], rows, clips: ready(rows), audioVersion: V, selective: true });
+    expect(plan).toMatchObject({ selective: true, outdated: 0, sameVoice: true });
+    expect(plan.rows.map((r) => r.text_key)).toEqual(["k-ack"]);
+    const md = reportMd(plan, { apply: false, files: null, selection: "id фраз: 1 (ack:1)" });
+    expect(md).toContain("| Выбор | id фраз: 1 (ack:1) |");
+    const other = planPromote({ stagingVoice: GACRUX, prodVoice: { ...GACRUX, voice: "Sulafat" }, texts: [TEXTS[2]!], rows, clips: ready(rows), audioVersion: V, selective: true });
+    expect(reportMd(other, { apply: false, files: null })).toContain("перенос по выбору голос не меняет");
+  });
 });

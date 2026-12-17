@@ -188,6 +188,9 @@ describe("зона отказа (multi.ts) знает ko, en, uk", () => {
     ] as const) {
       expect(refusalZones(t).join(" "), t).toMatch(prev);
     }
+    // Л3b (#1318): английский отказ длиннее 6 слов — тоже захватывает предыдущее предложение
+    expect(refusalZones("My brother died that winter. I don't want to talk about it.").join(" ")).toMatch(/brother died/i);
+    expect(refusalZones("We lived near the river. I'd rather not talk about that.").join(" ")).toMatch(/lived near the river/i);
     expect(kkTopicRefusal("Let's move on.")).toBe(false);
     expect(kkTopicRefusal("I don't want to talk about it.")).toBe(true);
   });
