@@ -14,7 +14,8 @@ import { authServiceFor, clientIp, devCodeAllowed, setLoginChallenge } from "@/l
 import { requireFamilyActor } from "@/lib/authz/server";
 import { newSecret, RESEND_AFTER_MS } from "@/lib/auth/core";
 import { globalHostLimitOn, loginRegion } from "@/lib/regions/redirect";
-import { body, gate, json, mailFailed, minutes, serverError, str } from "../_lib/http";
+import { body, gate, json, mailFailed, serverError, str } from "../_lib/http";
+import { apiT, waitText } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 
@@ -29,12 +30,12 @@ export async function POST(req: Request) {
     const ip = clientIp(await headers());
     if (globalHostLimitOn()) {
       const lim = await g.service.hostLimit(ip);
-      if (!lim.ok) return json({ error: "rate_limited", retryAfterSec: lim.retryAfterSec, message: `Слишком часто. Попробуйте через ${minutes(lim.retryAfterSec)}.` }, 429);
+      if (!lim.ok) return json({ error: "rate_limited", retryAfterSec: lim.retryAfterSec, message: (await apiT())("api.tooOften", { time: waitText(await apiT(), lim.retryAfterSec) }) }, 429);
     }
     let familyId: string | null = null;
     if (purpose === "claim") {
       const view = str(b.token) ? await requireFamilyActor(str(b.token), "read").then((r) => r.view, () => null) : null;
-      if (!view) return json({ error: "no_family", message: "Ссылка книги не подходит. Откройте её ещё раз из сообщения." }, 404);
+      if (!view) return json({ error: "no_family", message: (await apiT())("api.auth.badLink") }, 404);
       familyId = view.family.id;
     }
     // А2ж (#1067) + А2з (#1095 п. 3): аккаунт другого региона с хостом — код выдаёт база региона аккаунта (вход, claim,
@@ -62,7 +63,7 @@ export async function POST(req: Request) {
     if (!r.ok) {
       switch (r.error) {
         case "rate_limited":
-          return json({ error: r.error, retryAfterSec: r.retryAfterSec, message: `Слишком часто. Попробуйте через ${minutes(r.retryAfterSec)}.` }, 429);
+          return json({ error: r.error, retryAfterSec: r.retryAfterSec, message: (await apiT())("api.tooOften", { time: waitText(await apiT(), r.retryAfterSec) }) }, 429);
         case "mail_failed":
           return mailFailed(r.kind);
         default:
@@ -77,21 +78,19 @@ export async function POST(req: Request) {
 }
 
 /** Отказ до письма: опечатка в почте или книга (Р8) — одинаково для аккаунта этого и другого региона. */
-function claimRefused(error: "invalid_email" | "no_family" | "has_owner" | "reserved", hint: string | null) {
+async function claimRefused(error: "invalid_email" | "no_family" | "has_owner" | "reserved", hint: string | null) {
   switch (error) {
     case "invalid_email":
-      return json({ error, message: "Проверьте почту — похоже, в адресе опечатка." }, 400);
+      return json({ error, message: (await apiT())("api.auth.badEmail") }, 400);
     case "no_family":
-      return json({ error, message: "Книга не найдена. Откройте её ещё раз по ссылке из сообщения." }, 404);
+      return json({ error, message: (await apiT())("api.auth.bookNotFound") }, 404);
     case "has_owner":
-      return json({ error, message: "У этой книги уже есть владелец. Попросите его пригласить вас." }, 409);
+      return json({ error, message: (await apiT())("api.auth.hasOwner") }, 409);
     case "reserved":
       return json(
         {
           error,
-          message: hint
-            ? `Владельцем книги может стать адрес, указанный при её создании: ${hint}. Войдите с этой почтой или напишите нам.`
-            : "Владельцем этой книги может стать только тот, кто её оплатил. Войдите с его почтой или напишите нам.",
+          message: hint ? (await apiT())("api.auth.reservedHint", { hint }) : (await apiT())("api.auth.reservedPaid"),
         },
         409,
       );

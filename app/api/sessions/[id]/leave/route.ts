@@ -4,6 +4,7 @@ import { interview } from "@/lib/interview";
 import { errorResponse, familyToken, ok, readJson } from "@/lib/interview/http";
 import { hookSectionClosed } from "@/lib/book/assemble/refresh";
 import { continueInBackground } from "@/lib/pipeline/chain";
+import { apiT } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const { id } = await ctx.params;
     const raw = await readJson(req);
     const token = familyToken(req, raw);
-    if (!token) return ok({ error: "forbidden", message: "Нужна ссылка семьи" }, 403);
+    if (!token) return ok({ error: "forbidden", message: (await apiT())("api.familyLink") }, 403);
     // #1016 п. 6: право по ссылке — lib/authz (доменный слой проверяет ссылку ещё раз, как раньше)
     const denied = await requireFamilyLink(token, "record").then(() => null, authzError);
     if (denied) return denied;

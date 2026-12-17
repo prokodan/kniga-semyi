@@ -8,6 +8,7 @@ import { pipeline, PIPELINE_STEPS } from "@/lib/pipeline";
 import { chainDepth, continueInBackground, retryQueuedLater } from "@/lib/pipeline/chain";
 import { pipelineError } from "@/lib/pipeline/http";
 import { foreignTokenRegion, logElsewhere } from "@/lib/regions/background";
+import { apiT } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -32,7 +33,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     const { id } = await ctx.params;
     const raw = await readJson(req);
     const token = familyToken(req, raw);
-    if (!token) return ok({ error: "forbidden", message: "Нужна ссылка семьи" }, 403);
+    if (!token) return ok({ error: "forbidden", message: (await apiT())("api.familyLink") }, 403);
     // #1016 п. 6: ссылка семьи — право record через lib/authz. Не ссылка (AccessError) — это может быть служебный токен
     // system:<семья> (CRON_SECRET: kick, repair-chapters, цепочка шагов) — его сверяет с семьёй истории доменный слой
     // (familyMatchesToken), как раньше; неверный токен он же и отклонит.
@@ -48,7 +49,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     if (elsewhere) {
       logElsewhere("история", id, elsewhere, false);
       return ok(
-        { storyId: id, ran: null, next: null, done: false, queued: true, waiting: "region", region: elsewhere, retryInMinutes: 15, message: "Рассказ сохранён — глава соберётся чуть позже." },
+        { storyId: id, ran: null, next: null, done: false, queued: true, waiting: "region", region: elsewhere, retryInMinutes: 15, message: (await apiT())("api.story.queued") },
         202,
       );
     }

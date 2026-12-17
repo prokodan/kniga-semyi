@@ -13,6 +13,7 @@ import { GOOGLE_FLOW_TTL_MS, authorizeUrl, randomToken, sealFlow, type GooglePur
 import { accountsOn, authService, googleConfig, googleRedirectFor, requestOrigin, sameOrigin, setGoogleFlow } from "@/lib/auth/server";
 import { requireFamilyActor } from "@/lib/authz/server";
 import { json, serverError } from "../../_lib/http";
+import { apiT } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +34,7 @@ async function fields(req: Request): Promise<Record<string, string>> {
 
 export async function POST(req: Request) {
   if (!accountsOn()) return json({ error: "not_found" }, 404);
-  if (!sameOrigin(req)) return json({ error: "forbidden", message: "Откройте страницу входа ещё раз." }, 403);
+  if (!sameOrigin(req)) return json({ error: "forbidden", message: (await apiT())("api.auth.reopenLogin") }, 403);
   const h = await headers();
   const base = requestOrigin(h) ?? req.url;
   const back = (reason: string) => NextResponse.redirect(new URL(`/login?google=${reason}`, base), 303);

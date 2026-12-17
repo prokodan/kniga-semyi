@@ -29,9 +29,9 @@ const STEP_MAX_WORDS: number = OTK_THRESHOLDS.recipe.stepMaxWords;
 export const RECIPE_VERSION = 1;
 
 /** Заголовок вставки на языках книги (ko / kk — на вычитку носителю, как остальные подписи книги). */
-export const RECIPE_TITLE: Readonly<Record<BookLang, string>> = { ru: "Рецепт нашей семьи", ko: "우리 집 요리법", kk: "Біздің отбасының рецепті", en: "Our family recipe", uk: "Рецепт нашої родини" };
+export const RECIPE_TITLE: Readonly<Record<BookLang, string>> = { ru: "Рецепт нашей семьи", ko: "우리 집 요리법", kk: "Біздің отбасымыздың рецепті", en: "Our family recipe", uk: "Рецепт нашої родини" };
 /** Д8b: заголовок раздела «Рецепты нашей семьи» (рецепты блока) на языках книги — ko / kk на вычитку носителю. */
-export const RECIPES_TITLE: Readonly<Record<BookLang, string>> = { ru: "Рецепты нашей семьи", ko: "우리 집 요리법", kk: "Біздің отбасының рецепттері", en: "Our family recipes", uk: "Рецепти нашої родини" };
+export const RECIPES_TITLE: Readonly<Record<BookLang, string>> = { ru: "Рецепты нашей семьи", ko: "우리 집 요리법", kk: "Біздің отбасымыздың рецепттері", en: "Our family recipes", uk: "Рецепти нашої родини" };
 /** Подписи карточки на языках книги. */
 export const RECIPE_LABELS: Readonly<Record<BookLang, { cook: string; need: string; steps: string; said: string }>> = {
   ru: { cook: "Кто готовил", need: "Что нужно", steps: "Как готовили", said: "Словами рассказчика, как в рассказе" },
@@ -345,7 +345,10 @@ export interface RecipeTr {
   steps: string[];
 }
 
-export type RecipeLang = "ko" | "kk";
+export type RecipeLang = "ko" | "kk" | "en" | "uk";
+/** Л4b (#1353): языки перевода рецепта — все языки книги, кроме русского оригинала (en / uk — для книги на любом языке). */
+export const RECIPE_LANGS: readonly RecipeLang[] = ["ko", "kk", "en", "uk"];
+const isRecipeLang = (l: string): l is RecipeLang => (RECIPE_LANGS as readonly string[]).includes(l);
 
 /** Что хранится о рецепте истории (family_decisions.payload, kind = recipe). */
 export interface StoredRecipe {
@@ -371,7 +374,7 @@ export function readStoredRecipe(payload: unknown): StoredRecipe | null {
   const o = payload as Record<string, unknown>;
   if (typeof o.hash !== "string") return null;
   const tr: StoredRecipe["tr"] = {};
-  for (const l of ["ko", "kk"] as const) {
+  for (const l of RECIPE_LANGS) {
     const t = (o.tr as Record<string, unknown> | undefined)?.[l];
     if (!t || typeof t !== "object") continue;
     const v = t as Record<string, unknown>;
@@ -410,7 +413,7 @@ export function recipeCards(recipes: readonly FamilyRecipe[], stored: readonly {
     const saved = readStoredRecipe(row?.payload);
     const tr: RecipeCard["tr"] = {};
     for (const l of langs) {
-      if (l !== "ko" && l !== "kk") continue;
+      if (!isRecipeLang(l)) continue;
       const t = recipeTranslation(r, saved, l);
       if (t) tr[l] = t;
     }
@@ -427,7 +430,7 @@ export function recipesToTranslate(recipes: readonly FamilyRecipe[], stored: rea
     if (row?.choice === "hide") continue;
     const saved = readStoredRecipe(row?.payload);
     const fresh = saved?.hash === recipeHash(r) ? saved : null;
-    for (const l of langs) if ((l === "ko" || l === "kk") && !fresh?.tried.includes(l)) out.push({ recipe: r, lang: l });
+    for (const l of langs) if (isRecipeLang(l) && !fresh?.tried.includes(l)) out.push({ recipe: r, lang: l });
   }
   return out;
 }
