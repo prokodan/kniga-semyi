@@ -7,7 +7,7 @@
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError, type AiInput, type AiOutput } from "@/lib/ai/types";
 import { COHERENCE_MIN, checkChapter, compose, readerText, type ChapterChecks, type ChapterLang, type Composed } from "./checks";
-import { OTK_THRESHOLDS } from "@/lib/otk/spec";
+import { OTK_THRESHOLDS, otkThresholdsFor, type BookVersion } from "@/lib/otk/spec";
 import { isChapterLang } from "./lang-rules";
 import type { ChapterOrigin } from "./origin";
 import { assembleInput, orderStories, sourceTitle, speakerSource, type ChapterSource } from "./source";
@@ -200,7 +200,8 @@ export async function judgeChapter(ai: JudgeAi, src: Pick<ChapterSource, "block"
   throw new JudgeUnratedError(log);
 }
 
-export const coherencePasses = (c: Pick<Coherence, "avg">) => c.avg >= COHERENCE_MIN;
+/** «Связность» не ниже порога; В3a (#1508): порог версии книги (Короткая — 3,0), без версии — общий COHERENCE_MIN. */
+export const coherencePasses = (c: Pick<Coherence, "avg">, edition?: BookVersion | null) => c.avg >= (edition ? otkThresholdsFor(edition).coherenceMin : COHERENCE_MIN);
 
 /**
  * #569: полуширина полосы у порога «Связности», где одна оценка решает почти случайно. Замер шума оценщика 02.12 (#527):

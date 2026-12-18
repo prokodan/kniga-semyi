@@ -46,6 +46,8 @@ export default async function CheckoutPage({
   // Ф2: тариф выбран на экране «Тариф и покупки» — открываем оплату уже с ним
   const initialPlan = typeof sp.plan === "string" ? sp.plan : undefined;
   const recordHref = fromRecord ? `/record/${token}` : undefined;
+  // В3a: доплату начали со строки апгрейда на хабе (флаг book_editions) — после оплаты назад на хаб, а не в «Покупки»
+  const returnHref = !fromRecord && sp.from === "hub" ? `/f/${token}` : undefined;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   // Т10 (#1098): оплачивает владелец — рассказчику, читателю и соавтору вместо кнопок тёплый текст
@@ -120,6 +122,7 @@ export default async function CheckoutPage({
           {...(editions ? { editions } : {})}
           {...(promo ? { promo: promo.initial ? promo : { giftHref: promo.giftHref } } : {})}
           {...(recordHref ? { recordHref, voice: true } : {})}
+          {...(returnHref && editions ? { returnHref } : {})}
         />
       ) : (
         <CheckoutForm v3={v3} token={token} plans={PLANS} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} {...(recordHref ? { recordHref, voice: true } : {})} />

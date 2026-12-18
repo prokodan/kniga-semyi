@@ -6,7 +6,7 @@ import "server-only";
 import { editionOfOwned, isPrintSku, usesEditions, type OwnedBook } from "@/lib/payments/books";
 import { loadPriceBook, ownedBooks, paymentsV2, serverPayments } from "@/lib/payments/server";
 import { flag } from "@/lib/flags";
-import { editionPrices, type EditionSituation } from "@/components/edition/edition-view";
+import { editionPrices, upgradedFromOf, type EditionSituation } from "@/components/edition/edition-view";
 
 export interface FamilyEditionState extends EditionSituation {
   owned: OwnedBook[];
@@ -25,9 +25,11 @@ export async function familyEditionState(
   try {
     const [books, priceBook] = await Promise.all([owned ? Promise.resolve(owned) : ownedBooks(family.id), loadPriceBook(serverPayments().store)]);
     if (!usesEditions(books)) return null;
+    const current = editionOfOwned(books);
     return {
       owned: books,
-      current: editionOfOwned(books),
+      current,
+      from: upgradedFromOf(books, current),
       printPaid: books.some((b) => b.book === null && isPrintSku(b.sku)),
       prices: editionPrices(priceBook.amounts),
     };

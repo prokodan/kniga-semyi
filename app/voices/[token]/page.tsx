@@ -7,7 +7,7 @@ import { AccessError } from "@/lib/db/access";
 import { AuthzError, requireVoiceLink } from "@/lib/authz/server";
 import { getT } from "@/lib/i18n/server";
 import { RELATIONS } from "@/lib/voices/core";
-import { familyForVoices, voiceLimit, voicesLeftFor, voicesOn } from "@/lib/voices/server";
+import { familyForVoices, voiceLimit, voicesLeftFor } from "@/lib/voices/server";
 import { FamilyMovingError } from "@/lib/regions/move/lock";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { VoiceRecordFlow } from "./VoiceRecordFlow";
@@ -23,8 +23,10 @@ async function load(token: string) {
   try {
     const link = await requireVoiceLink(token);
     const view = await familyForVoices(link.familyId);
-    if (!view || !voicesOn(view.family)) return null;
-    return { storyteller: view.storyteller?.name ?? "", max: voiceLimit(view.family), left: await voicesLeftFor(view.family) };
+    if (!view) return null;
+    const max = await voiceLimit(view.family);
+    if (!max) return null;
+    return { storyteller: view.storyteller?.name ?? "", max, left: await voicesLeftFor(view.family) };
   } catch (e) {
     if (e instanceof AccessError || e instanceof AuthzError || e instanceof FamilyMovingError) return { gone: true as const };
     throw e;

@@ -31,6 +31,7 @@ export const edition: Record<keyof typeof RU, string> = {
   "ed.card.choose": "Choose “{title}” · {price}",
   "ed.card.upgrade": "Switch to “{title}” · +{price}",
   "ed.card.diff": "pay the difference {price}",
+  "ed.card.diffOf": "extra to your edition · full price {price}",
   "ed.card.owned": "Your version",
   "ed.card.lower": "Already part of your version",
   "ed.card.print": "Once print is ordered, the version stays as it is",

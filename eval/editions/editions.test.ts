@@ -44,7 +44,7 @@ import { maxFollowupsOf } from "@/lib/interview/policy";
 import { otkThresholdsFor } from "@/lib/otk/spec";
 import { LIFE_BLOCKS, type LifeBlock, type Story } from "@/lib/types";
 import { familyVoicesChapter, VOICES_MAX } from "@/lib/voices/core";
-import { voicesOn } from "@/lib/voices/flag";
+import { voicesForEdition } from "@/lib/voices/flag";
 import { EDITION_PERSONAS, type EditionPersona } from "./personas";
 import { renderReport, type KinRow, type MatrixRow, type UpgradeRow } from "./report";
 import { assembleAll, bookView, editionIds, faithfulAi, familyDb, FAM, hasAnchor, interview, kinRowId, legacyBank, mustIds, ST, type InterviewRun } from "./run";
@@ -251,10 +251,10 @@ describe("В2c · «Внуки спрашивают» и «Голоса семь
       const voiceSignatures = voices.every((v, n) => v.signature.startsWith(`${p.voices[n]!.name}, `)) && labels.every((l) => l.length > 0 && !l.startsWith("fv."));
       expect(voiceSignatures).toBe(true);
       for (const v of voices) expect(v.voiceUrl).toMatch(/^https:\/\/example\.test\/voice\//);
-      // голоса сейчас включает флаг, а не версия (известный хвост #1488): отмечаем в отчёте, не роняем прогон
-      const voicesByEdition = EDITIONS.map((e) => voicesOn(fam) && e).filter(Boolean);
-      const voicesGate = voicesByEdition.length === 1 ? "✅ только Полная" : "⚠️ флаг, не версия (#1488)";
-      if (voicesByEdition.length !== 1) notes.add("«Голоса семьи» включает флаг book_editions у любой версии, не только у Полной — известный хвост #1488 (lib/voices/flag.ts), в eval отмечен, не красный.");
+      // «Голоса семьи» — по профилю версии (В3a, #1488): лимит только у Полной
+      const voicesByEdition = EDITIONS.filter((e) => voicesForEdition(e) > 0);
+      expect(voicesByEdition).toEqual(["full"]);
+      const voicesGate = "✅ только Полная";
 
       Object.assign(row, { kinPairs: pages.length, kinExpected: okIdx.length, verbatim, signatures, kinLost, hardAsked, kinGate: "✅ только Полная", voices: voices.length, voicesVerbatim, voiceSignatures, voicesGate, pass: true });
     });

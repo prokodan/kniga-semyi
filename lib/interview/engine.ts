@@ -1635,9 +1635,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       const byAnketa = anketaCovered(question, anketa).filter((m) => !res.covered.includes(m));
       if (byAnketa.length) res = { ...res, covered: [...res.covered, ...byAnketa], missing: res.missing.filter((m) => !byAnketa.includes(m)) };
       let decision = decideAfterCompleteness(res, { question, state, answeringFollowup, bank, answer });
-      // #1476 (флаг book_editions): длинный рассказ кончается «Следующий вопрос, пожалуйста» — история принята, уточнений
-      // (и переспросов имени) нет, сразу следующий вопрос
-      const wantsNext = Boolean(state.book_editions) && endsWithNextQuestion(ctx.latest ?? answer);
+      // #1476 (решение Данила 18.12, В3a: исправление бага — у всех семей, без флага): длинный рассказ кончается «Следующий
+      // вопрос, пожалуйста» — история принята, уточнений (и переспросов имени) нет, сразу следующий вопрос
+      const wantsNext = endsWithNextQuestion(ctx.latest ?? answer);
       if (wantsNext) decision = decision.kind === "offtopic" ? { ...decision, returnText: null } : { kind: "accept" };
       // QA-аудит 04.12, п. 1.3: модель всё же спросила год или место рождения из анкеты — другое уточнение по пробелу или ничего
       if (decision.kind === "followup" && asksAnketa(decision.text, anketa, question.id)) {
@@ -2476,8 +2476,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       }
 
       // Имя или место распознано неуверенно («У штабе» ≈ Уштобе) — один раз переспросить.
-      // #1476 (флаг book_editions): рассказ кончается «Следующий вопрос, пожалуйста» — без переспроса
-      if (!(state.name_checked ?? []).includes(main.id) && repo.nameHints && !(state.book_editions && endsWithNextQuestion(text))) {
+      // #1476 (у всех семей, В3a): рассказ кончается «Следующий вопрос, пожалуйста» — без переспроса
+      if (!(state.name_checked ?? []).includes(main.id) && repo.nameHints && !endsWithNextQuestion(text)) {
         const hints = await repo.nameHints(session.storyteller_id);
         // #432 / #446: ещё и по звучанию («из-под Томбора» ≈ Тамбов), с местами общих реалий (#418)
         const hit = findUncertain(text, hints) ?? soundUncertain(text, [...hints, ...GENERAL_MIXED_ASR]);

@@ -199,10 +199,15 @@ export function editionRows<R extends { storyteller_id: string; block: LifeBlock
   return rows.filter(fit);
 }
 
-/** Уровень книги версии: в Короткой нет «Слов нашей семьи», «Рецепта» и «Решений» (content/editions.ts extras). */
+/**
+ * Уровень книги версии: в Короткой нет «Слов нашей семьи», «Рецепта» и «Решений» (content/editions.ts extras).
+ * В3a (решение Данила 18.12, вечер): «Неясные места» Короткой скрыты от семьи, но видны админам — `admin: true` их оставляет
+ * (/admin/chapters); остальное, что скрыто версией, скрыто и там.
+ */
 export function editionLevel<L extends { conflicts: unknown[]; words: { words: unknown[]; missing: unknown[] }; behest: unknown[]; behestLines: unknown[]; recipes: unknown[]; profile: unknown[]; unclear: unknown[] }>(
   level: L,
   edition: Edition | null | undefined,
+  opts: { admin?: boolean } = {},
 ): L {
   const x = extrasOf(edition);
   return {
@@ -210,6 +215,6 @@ export function editionLevel<L extends { conflicts: unknown[]; words: { words: u
     ...(x.words ? {} : { words: { ...level.words, words: [], missing: [] } }),
     ...(x.nakaz ? {} : { behest: [], behestLines: [] }),
     ...(x.recipe ? {} : { recipes: [] }),
-    ...(x.decisions ? {} : { conflicts: [], profile: [], unclear: [] }),
+    ...(x.decisions ? {} : { conflicts: [], profile: [], ...(opts.admin ? {} : { unclear: [] }) }),
   };
 }

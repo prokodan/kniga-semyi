@@ -409,7 +409,8 @@ describe("#1476 · длинный рассказ с «Следующий воп�
     completeness: () => ({ covered: ["кто"], missing: ["когда"], followup: "А в каком году это было?", done: false, offTopicBlock: null }),
   };
   for (const lang of STORY_LANGS) {
-    it(`${lang}: флаг включён — история принята, сразу следующий вопрос; выключен — уточнение, как до В1`, async () => {
+    // В3a (решение Данила 18.12, вечер): исправление бага — у всех семей, и без флага book_editions
+    it(`${lang}: история принята, сразу следующий вопрос — с флагом book_editions и без него`, async () => {
       const on = world({ override: wantsMore, edition: () => ({ on: true, edition: null }) });
       const s1 = await on.interview.startSession({ familyId: "fam-1", storytellerId: "st-1" });
       const r1 = await on.interview.submitAnswer(s1.sessionId, { text: STORY[lang] });
@@ -419,7 +420,8 @@ describe("#1476 · длинный рассказ с «Следующий воп�
       const off = world({ override: wantsMore });
       const s2 = await off.interview.startSession({ familyId: "fam-1", storytellerId: "st-1" });
       const r2 = await off.interview.submitAnswer(s2.sessionId, { text: STORY[lang] });
-      expect(r2.type).toBe("followup");
+      expect(r2.type).not.toBe("followup");
+      expect(stateOf(off.repo, s2.sessionId).answered_question_ids).toContain(s2.question.id);
     });
   }
 });

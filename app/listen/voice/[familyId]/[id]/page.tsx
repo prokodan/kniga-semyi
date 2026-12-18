@@ -21,7 +21,7 @@ const load = cache(async (familyId: string, id: string, sig: string | undefined)
   if (!voiceSigOk(familyId, id, sig)) return null;
   await enterFamilyRegion(familyId);
   const fam = await familyForVoices(familyId);
-  if (!fam || !voicesOn(fam.family)) return null;
+  if (!fam || !(await voicesOn(fam.family))) return null;
   const v = await voiceById(familyId, id);
   if (!v || !v.content) return null;
   const lang: BookLang = familyBookLangs(fam.family)[0] ?? "ru";

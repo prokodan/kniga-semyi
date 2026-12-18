@@ -2,7 +2,7 @@
 // Своя свежая семья (у общей семьи фикстуры уже есть покупки): хаб до оплаты «Глава «Корни» — бесплатно. Дальше — 5 или 8
 // глав» → «Корни» записаны → стена оплаты с тремя версиями (Стандарт — «Советуем») и примером разворота → выбор Короткой →
 // демо-оплата → на записи и на хабе «Глава N из 5» → строка апгрейда «Хотите полнее? +2 000 ₸ — ещё 3 главы» → доплата →
-// 8 глав и строка «Внуки спрашивают» к Полной. Ответы — записи 8 с (заглушка расшифровки), как в interview-walk.
+// назад на хаб с «В главе «…» добавилось N вопросов» (В3a) → 8 глав и строка «Внуки спрашивают» к Полной. Ответы — записи 8 с (заглушка расшифровки), как в interview-walk.
 import { expect, test, type Page } from "@playwright/test";
 import { audioFile, continueAfterChapter, SAVED_ANY, SAVED_WAIT, skipWelcome } from "./support";
 
@@ -126,14 +126,17 @@ test("версии книги: «Корни» → стена с тремя ве�
     await page.waitForURL(/\/checkout\/[^/?]+\?plan=digital-2/);
     await expect(page.getByTestId("edition-card-short")).toHaveAttribute("data-state", "owned");
     await expect(page.getByTestId("edition-card-standard")).toHaveAttribute("data-state", "upgrade");
-    await expect(page.getByTestId("edition-card-standard")).toContainText(KZT("2 000"));
+    // В3a: крупно — доплата «+2 000 ₸», ниже — полная цена версии
+    await expect(page.getByTestId("edition-card-standard")).toContainText(KZT("+2 000"));
+    await expect(page.getByTestId("edition-card-standard")).toContainText("полная цена");
     await expect(page.getByTestId("edition-radio-standard")).toBeChecked();
     await page.getByTestId("checkout-pay").click();
-    // из хаба (не из записи) оплата ведёт на «Покупки» со «Спасибо!»
-    await page.waitForURL(/\/extras\/[^/?]+\?paid=1/);
-    await expect(page.getByRole("heading", { name: "Спасибо! Книга заказана" })).toBeVisible();
-
-    await page.goto(`/f/${token}`);
+    // В3a: доплата со строки апгрейда на хабе — назад на хаб (не в «Покупки»)
+    await page.waitForURL(/\/f\/[^/?]+$/);
+    // и «В главе «…» добавилось N вопросов» — и в новой сессии (перезагрузка), пока на них нет рассказов
+    await expect(page.getByTestId("edition-added")).toContainText(/В главе «.+» добавил(ся|ось) \d+ вопрос/);
+    await page.reload();
+    await expect(page.getByTestId("edition-added")).toBeVisible();
     const progress = page.getByTestId("edition-progress");
     await expect(progress).toHaveAttribute("data-edition", "standard");
     await expect(page.getByTestId("edition-chapter")).toHaveText(/^Глава [1-8] из 8$/);

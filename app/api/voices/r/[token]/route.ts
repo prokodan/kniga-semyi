@@ -27,7 +27,7 @@ async function family(token: string) {
 export async function GET(_req: Request, { params }: Ctx) {
   try {
     const { view } = await family((await params).token);
-    const max = voiceLimit(view.family);
+    const max = await voiceLimit(view.family);
     return ok({ storyteller: view.storyteller?.name ?? "", max, left: await voicesLeftFor(view.family) });
   } catch (e) {
     return voicesError(e);
@@ -50,7 +50,7 @@ export async function POST(req: Request, { params }: Ctx) {
     const saved = await saveVoice({
       familyId: view.family.id,
       linkId: link.linkId,
-      limit: voiceLimit(view.family),
+      limit: await voiceLimit(view.family),
       consent: consent.consent,
       audio: new Uint8Array(await file.arrayBuffer()),
       mime,

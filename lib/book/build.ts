@@ -25,7 +25,7 @@ import { kinPages } from "./level/kin";
 import { recipeLangOf, voiceRecipes, type VoiceRecipe } from "@/lib/interview/recipe-server";
 import { loadDecisions } from "@/lib/decisions/store";
 import type { BookInserts, FamilyVoicesInsert } from "./pdf/model";
-import { voicesOn } from "@/lib/voices/flag";
+import { voiceLimit } from "@/lib/voices/flag";
 import { makeT } from "@/lib/i18n/translate";
 import type { Locale } from "@/lib/i18n/locales";
 import { DEMO_BOOK } from "./pdf/demo";
@@ -388,7 +388,7 @@ function behestVoice(level: BookLevel, storytellerId: string): string | null {
  * Волна 3a: уровень книги семьи — противоречия между главами, «Слова нашей семьи», «Наказ внукам», «Рецепт семьи» (#452).
  * Нет рассказчика или сбой чтения — null (страница книги и PDF без вставок).
  */
-export async function getBookLevel(familyId: string): Promise<BookLevelView | null> {
+export async function getBookLevel(familyId: string, opts: { admin?: boolean } = {}): Promise<BookLevelView | null> {
   try {
     const raw = await loadSource(familyId);
     const st = raw?.storyteller;
@@ -407,7 +407,8 @@ export async function getBookLevel(familyId: string): Promise<BookLevelView | nu
       recipes: flag("family_recipe", { familyId: src.family.id, labs: src.family.labs }),
       profile: await loadProfile(familyId, st),
     });
-    const level = ed ? editionLevel(full, ed.edition) : full;
+    // В3a: «Неясные места» Короткой — только админам (/admin/chapters), семье — нет
+    const level = ed ? editionLevel(full, ed.edition, opts) : full;
     const voice = !ed || extrasOf(ed.edition).recipe ? await loadVoiceRecipes(src) : [];
     return {
       ...level,
@@ -794,15 +795,16 @@ export function demoBookPdf(origin: string): Promise<Buffer> {
  * подписи на основном языке книги, QR — страница голоса. Флаг выключен, голосов нет или сбой чтения — null (книга как раньше).
  */
 async function familyVoicesInsert(family: import("@/lib/voices/flag").FamilyCtx, lang: string, origin: string): Promise<FamilyVoicesInsert | null> {
-  if (!voicesOn(family)) return null;
+  const max = await voiceLimit(family);
+  if (!max) return null;
   try {
-    const { listVoices, voiceListenUrl, voiceLimit } = await import("@/lib/voices/server");
+    const { listVoices, voiceListenUrl } = await import("@/lib/voices/server");
     const { familyVoicesChapter } = await import("@/lib/voices/core");
     const t = makeT(lang as Locale);
     const voices = familyVoicesChapter(await listVoices(family.id), {
       relationLabel: (r) => t(`fv.rel.${r}`),
       voiceUrl: (id) => voiceListenUrl(origin, family.id, id),
-      max: voiceLimit(family),
+      max,
     });
     if (!voices.length) return null;
     return { title: t("fv.chapter.title"), lead: t("fv.chapter.lead"), qrLabel: t("fv.qr"), voices: voices.map((v) => ({ id: v.id, text: v.text, signature: v.signature, lang: v.lang, voiceUrl: v.voiceUrl })) };

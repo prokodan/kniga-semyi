@@ -7,7 +7,7 @@ import { errorResponse, ok } from "../../_family/http";
 
 /** Голоса выключены семье (флаг book_editions) — 404, как будто ручки нет. */
 export async function voicesGate(family: FamilyView["family"]): Promise<void> {
-  if (!voicesOn(family)) throw new AccessError("not_found", (await apiT())("fv.err.off"));
+  if (!(await voicesOn(family))) throw new AccessError("not_found", (await apiT())("fv.err.off"));
 }
 
 const STATUS: Record<VoicesError["code"], number> = { off: 404, limit: 409, bad_audio: 400, not_found: 404, unavailable: 503 };
