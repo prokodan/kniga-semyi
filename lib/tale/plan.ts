@@ -141,7 +141,8 @@ export const LIFE_NUMBER_MIN = 5;
 
 /** Сроки и возраст, названные в историях семьи (годами): с ними сверяем сказочные «зимы и вёсны» */
 export function lifeNumberSet(stories: readonly { text_ru: string }[]): Set<number> {
-  return new Set(stories.flatMap((s) => yearSpans(s.text_ru)).filter((x) => !x.mask).map((x) => x.n));
+  const foreign = stories.flatMap((s) => [...s.text_ru.matchAll(FOREIGN_SPAN)].map((m) => Number(m[1])).filter((n) => n > 0 && n < 130));
+  return new Set([...stories.flatMap((s) => yearSpans(s.text_ru)).filter((x) => !x.mask).map((x) => x.n), ...foreign]);
 }
 
 /**
@@ -195,6 +196,20 @@ const foldKz = (s: string) => s.replace(/[әғқңөұүһіӘҒҚҢӨҰҮҺІ]/
 const sentences = (s: string) => s.split(/(?<=[.!?…])\s+/).map((x) => x.trim()).filter(Boolean);
 const stem = (w: string) => foldKz(w).toLowerCase().replace(/ё/g, "е").slice(0, 5);
 
+/**
+ * Настоящее ли имя в русском тексте сказки: по основе, как раньше, или (Л8b, #1388) по ключу имени истории не по-русски.
+ * Имена героев и разрешённые (посвящение) по ключу не ловим: «Харольд»-ёжик из плана — не нарушение.
+ */
+function realName(real: ReadonlySet<string>, foreign: ReadonlySet<string>, own: readonly string[]): (w: string) => boolean {
+  if (!foreign.size) return (w) => real.has(stem(w));
+  const ownKeys = new Set(own.flatMap((n) => n.split(/[\s-]+/)).map(nameKey).filter(Boolean));
+  return (w) => {
+    if (real.has(stem(w))) return true;
+    const k = nameKey(w);
+    return Boolean(k && foreign.has(k) && !ownKeys.has(k));
+  };
+}
+
 /** Имена собственные в середине фраз (с большой буквы): так в историях выглядят настоящие имена и места. */
 export function properNouns(text: string): string[] {
   const out: string[] = [];
@@ -210,6 +225,74 @@ export function properNouns(text: string): string[] {
   }
   return out;
 }
+
+// ---------------- имена и сроки историй на другом языке (Л8b, #1388) ----------------
+// Сказка пишется по-русски (шаг tale / tale_v2 / tale_plan), а история книги без русского — на языке рассказа (Л6a):
+// «Harold» в английской истории и «Гарольд» в сказке — одно имя, «35 years» и «35 жыл» — тот же срок. Сверка имён — по
+// согласному скелету (латиница и кириллица в общей записи), сроки — с единицами пяти языков. У историй по-русски ничего
+// не меняется: латинских имён и чужих единиц в них нет.
+
+const CYR_LAT: Record<string, string> = {
+  а: "a", б: "b", в: "v", г: "g", ґ: "g", д: "d", е: "e", ё: "e", є: "e", ж: "j", з: "z", и: "i", і: "i", ї: "i", й: "i", к: "k", л: "l", м: "m",
+  н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "g", ц: "s", ч: "s", ш: "s", щ: "s", ъ: "", ы: "i", ь: "", э: "e", ю: "u", я: "a",
+};
+
+/**
+ * Ключ имени для сверки через письменность: латиница и кириллица → общая запись → первая буква (гласная — «*») и первые
+ * три согласных без повторов. «Harold» и «Гарольд» → «grld», «Smith» и «Смит» → «smt», «John» и «Джон» → «jn» (s и z, g и h — одна буква).
+ * Меньше двух согласных — null (короткие имена совпадают случайно).
+ */
+export function nameKey(word: string): string | null {
+  let w = foldKz(word).toLowerCase().replace(/[^\p{L}]/gu, "");
+  w = [...w].map((c) => CYR_LAT[c] ?? c).join("");
+  w = w
+    .replace(/dzh|dj|zh|dg(?=[eiy])/g, "j")
+    .replace(/th/g, "t")
+    .replace(/ph/g, "f")
+    .replace(/kh/g, "g")
+    .replace(/sh|ch|ts|tz/g, "s")
+    .replace(/ck|q|c(?=[aouklrt]|$)/g, "k")
+    .replace(/c/g, "s")
+    .replace(/(?<=[aeiou])h(?![aeiou])/g, "")
+    .replace(/h/g, "g")
+    .replace(/x/g, "ks")
+    .replace(/w/g, "v")
+    .replace(/y/g, "i")
+    .replace(/z/g, "s");
+  if (!w) return null;
+  const first = /[aeiou]/.test(w[0]!) ? "*" : w[0]!;
+  const cons = [...w.slice(1)].filter((c) => !/[aeiou]/.test(c)).filter((c, i, a) => i === 0 || a[i - 1] !== c);
+  const key = first === "*" ? cons : cons[0] === first ? cons.slice(1) : cons;
+  const out = (first + key.slice(0, 3).join("")).replace(/^\*/, "*");
+  return out.replace("*", "").length >= 2 ? out : null;
+}
+
+/** Имена латиницей в середине фраз (история на en / латиницей) — как properNouns, но для латиницы. */
+function latinProperNouns(text: string): string[] {
+  const out: string[] = [];
+  for (const sent of sentences(text)) {
+    sent.split(/\s+/).slice(1).forEach((raw) => {
+      const w = raw.replace(/^[«"„(—-]+|[»"“).,!?…:;—'’s-]+$/g, "");
+      if (/^[A-Z][a-z]{2,}$/.test(w)) out.push(w);
+    });
+  }
+  return out;
+}
+
+/** Ключи имён историй не по-русски: латиница (en) и кириллица kk / uk — для сверки русской сказки (nameKey). */
+export function foreignNameKeys(stories: readonly { title: string; text_ru: string }[]): Set<string> {
+  const keys = stories.flatMap((s) => {
+    const text = `${s.title}. ${s.text_ru}`;
+    const latin = latinProperNouns(text);
+    // история по-казахски / по-украински: свои буквы — её имена тоже сверяем ключом (Сейітқали ↔ Сейткали)
+    const own = /[әғқңөұүһіїєґ]/i.test(text) ? properNouns(text.replace(/[ІЇЄҐ]/g, (c) => ({ І: "И", Ї: "И", Є: "Е", Ґ: "Г" })[c] ?? c)) : [];
+    return [...latin, ...own];
+  });
+  return new Set(keys.map(nameKey).filter((k): k is string => Boolean(k)));
+}
+
+/** Сроки «35 years», «35 жыл», «17 жасында», «35 років» — для сверки сказки с историей на языке рассказа. */
+const FOREIGN_SPAN = /(?<![\p{L}\d])(\d{1,3})\s*(?:-|–)?\s*(?:years?|yrs?|жыл\p{L}*|жас\p{L}*|років|роки|рік|살|년)(?![\p{L}])/giu;
 
 // ---------------- порядок жизни ----------------
 
@@ -363,6 +446,7 @@ export function checkPlan(plan: TalePlan, ctx: { stories: readonly PlanStory[]; 
   const life = lifeNumberSet(ctx.stories);
   const real = new Set(ctx.stories.flatMap((s) => properNouns(`${s.title}. ${s.text_ru}`)).map(stem));
   const heroStems = new Set(heroes.flatMap((h) => h.name.split(/[\s-]+/)).filter(Boolean).map(stem));
+  const isReal = realName(real, foreignNameKeys(ctx.stories), heroes.map((h) => h.name));
   const fields: { label: string; step: number | null; text: string }[] = [
     { label: "мир", step: null, text: plan.world },
     { label: "цель", step: null, text: plan.goal },
@@ -377,7 +461,7 @@ export function checkPlan(plan: TalePlan, ctx: { stories: readonly PlanStory[]; 
     const date = dateIn(f.text);
     if (date) v.push({ code: "date", steps: at, message: `${f.label}: дата «${date}» — в сказке дат нет («давным-давно», «однажды весной»)` });
     const world = realWorldIn(f.text);
-    const names = [...new Set(properNouns(f.text).filter((w) => real.has(stem(w)) && !heroStems.has(stem(w)) && !NOT_REAL.has(stem(w))))];
+    const names = [...new Set(properNouns(f.text).filter((w) => isReal(w) && !heroStems.has(stem(w)) && !NOT_REAL.has(stem(w))))];
     if (world || names.length) {
       v.push({ code: "real", steps: at, message: `${f.label}: настоящее имя, место или народ — «${[world, ...names].filter(Boolean).join("», «")}». Мир сказочный: «широкая степь», «далёкий берег»` });
     }
@@ -534,6 +618,7 @@ export function checkText(
   const names = (list: readonly string[]) => new Set(list.flatMap((n) => n.split(/[\s-]+/)).filter(Boolean).map(stem));
   const heroStems = names(ctx.heroes.map((h) => h.name));
   const allowed = names(ctx.allowed ?? []);
+  const isReal = realName(real, foreignNameKeys(ctx.stories), [...ctx.heroes.map((h) => h.name), ...(ctx.allowed ?? [])]);
   pages.forEach((text, i) => {
     const page = i + 1;
     const last = i === pages.length - 1;
@@ -541,7 +626,7 @@ export function checkText(
     const date = dateIn(text);
     if (date) v.push({ code: "date", page, message: `стр. ${page}: дата «${date}» — в сказке дат нет («давным-давно», «однажды весной»)` });
     const world = realWorldIn(text);
-    const found = [...new Set(properNouns(text).filter((w) => real.has(stem(w)) && !heroStems.has(stem(w)) && !NOT_REAL.has(stem(w)) && !(last && allowed.has(stem(w)))))];
+    const found = [...new Set(properNouns(text).filter((w) => isReal(w) && !heroStems.has(stem(w)) && !NOT_REAL.has(stem(w)) && !(last && allowed.has(stem(w)))))];
     if (world || found.length) {
       v.push({ code: "real", page, message: `стр. ${page}: настоящее имя, место или народ — «${[world, ...found].filter(Boolean).join("», «")}». В сказке их нет: герои — только из плана, мир сказочный` });
     }

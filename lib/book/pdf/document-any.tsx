@@ -189,7 +189,7 @@ function BookPage({ book, s, collect, size, children, font }: { book: AnyBookMod
     <Page size={size} style={{ ...s.page, ...(font ? { fontFamily: font } : {}) }} wrap>
       <View style={s.header} fixed>
         <Text>{book.title}</Text>
-        <Text>Книга семьи</Text>
+        <Text style={{ fontFamily: fontOf(themeOf(book), book.main) }}>{ANY_PDF_TEXT[book.main].brand}</Text>
       </View>
       {children}
       <Folio s={s} collect={collect} size={size} />
@@ -232,6 +232,9 @@ function VoiceRow({ th, s, url, lang }: { th: Theme; s: S; url: string; lang: Bo
 
 // ---------------- обложка и содержание ----------------
 
+/** Подпись «КНИГА СЕМЬИ» над / под названием — заглавными по правилам языка (у ko заглавных нет). */
+const brandCaps = (lang: BookLang) => ANY_PDF_TEXT[lang].brand.toLocaleUpperCase(lang);
+
 function Cover({ book, size }: { book: AnyBookModel; size: BookSize }) {
   const th = themeOf(book);
   const st = book.storyteller;
@@ -256,8 +259,8 @@ function Cover({ book, size }: { book: AnyBookModel; size: BookSize }) {
         </View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           <Text style={{ fontSize: family ? 34 : 26, fontWeight: 700, textAlign: "center", lineHeight: 1.15 }}>{family ?? book.title}</Text>
-          {/* логотип «Книга семьи» — по-русски на всех языках (#1275) */}
-          <Text style={{ fontSize: 12, fontWeight: 700, letterSpacing: 2.4, color: th.sealDark, marginTop: 10, textAlign: "center" }}>КНИГА СЕМЬИ</Text>
+          {/* «Книга семьи» на основном языке книги (решение 18.12, A-05 #1398); memoroots — латиницей внизу */}
+          <Text style={{ fontSize: 12, fontWeight: 700, letterSpacing: 2.4, color: th.sealDark, marginTop: 10, textAlign: "center", fontFamily: fontOf(th, book.main) }}>{brandCaps(book.main)}</Text>
           <View style={{ width: 40, height: 1, backgroundColor: th.rule, marginVertical: book.photo ? 14 : 22 }} />
           {book.photo ? (
             <View style={{ padding: 5, backgroundColor: th.paper, borderWidth: 0.75, borderColor: th.line, marginBottom: 14 }}>
@@ -278,8 +281,8 @@ function Cover({ book, size }: { book: AnyBookModel; size: BookSize }) {
   }
   return (
     <Page size={size} style={{ backgroundColor: th.cover, color: th.ink, fontFamily: th.serif, padding: 44 }}>
-      {/* логотип «Книга семьи» — по-русски на всех языках (#1275) */}
-      <Text style={{ fontSize: 8.5, letterSpacing: 2, color: th.muted }}>КНИГА СЕМЬИ</Text>
+      {/* «Книга семьи» на основном языке книги (решение 18.12, A-05 #1398) */}
+      <Text style={{ fontSize: 8.5, letterSpacing: 2, color: th.muted, fontFamily: fontOf(th, book.main) }}>{brandCaps(book.main)}</Text>
       <View style={{ flexGrow: 1, justifyContent: "center" }}>
         {/* eslint-disable-next-line jsx-a11y/alt-text -- Image из react-pdf, не <img> */}
         {book.photo ? <Image src={book.photo} style={{ width: 120, height: 120, borderRadius: 60, objectFit: "cover", marginBottom: 18 }} /> : null}
@@ -531,8 +534,8 @@ function Colophon({ book, size, s }: { book: AnyBookModel; size: BookSize; s: S 
   return (
     <Page size={size} style={{ ...s.page, fontFamily: fontOf(th, book.main), justifyContent: "flex-end" }}>
       <Text style={{ color: th.inkSoft, marginBottom: 6 }}>{ANY_PDF_TEXT[book.main].colophon}</Text>
-      <Text style={{ fontFamily: th.serif, fontSize: th.note, color: th.muted }}>
-        {book.v3 ? `Книга семьи · memoroots · ${book.builtAt.getFullYear()}` : `Книга семьи · ${book.builtAt.getFullYear()}`}
+      <Text style={{ fontFamily: fontOf(th, book.main), fontSize: th.note, color: th.muted }}>
+        {book.v3 ? `${ANY_PDF_TEXT[book.main].brand} · memoroots · ${book.builtAt.getFullYear()}` : `${ANY_PDF_TEXT[book.main].brand} · ${book.builtAt.getFullYear()}`}
       </Text>
     </Page>
   );

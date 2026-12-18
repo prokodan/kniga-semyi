@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { detectOrigin } from "@/lib/book/assemble/origin";
 import { genderFromAnswers } from "@/lib/book/narrator";
+import { byAlphabet } from "@/lib/book/level/alphabet";
 import { titleIn } from "@/lib/book/pdf/title";
 import { josa } from "@/lib/i18n/ko-josa";
 import { resolveName } from "@/lib/interview/names";
@@ -91,7 +92,7 @@ describe("имена с частицами и аффиксами в заголо
     expect(titleIn("Книга семьи: Анна Ким", "en", [])).toBe("Family Book: Анна Ким");
     expect(titleIn("Наша история", "en", [])).toBe("Наша история"); // свой заголовок семьи не трогаем
   });
-  it.fails(`заголовок по умолчанию с /start на языке книги — без русской падежной формы и без «— книга семьи» · ${ISSUES.A06}`, () => {
+  it(`заголовок по умолчанию с /start на языке книги — без русской падежной формы и без «— книга семьи» · ${ISSUES.A06}`, () => {
     // /start с русским интерфейсом предлагает «Книга семьи Ахметовых» / «Harold Smith — книга семьи»
     const kk = titleIn(suggestBookTitle("Айгүл Ахметова"), "kk", []);
     expect(kk).not.toContain("Ахметовых"); // родительный падеж множественного числа — русская грамматика
@@ -183,8 +184,12 @@ describe("пороги в словах", () => {
 describe("сортировка по алфавиту языка книги", () => {
   const words = ["іні", "ыдыс", "әже", "ата", "қымыз", "көже", "ұл", "үй", "өрік", "нан"];
   const sorted = (locale: string) => [...words].sort((a, b) => a.localeCompare(b, locale));
-  it.fails(`казахские слова семьи: порядок с локалью ru (как в коде) совпадает с казахским алфавитом · ${ISSUES.A15}`, () => {
-    expect(sorted("ru")).toEqual(sorted("kk"));
+  // Л8b: тест сравнивал две локали между собой (не код) и позеленеть не мог; теперь — компаратор, которым сортирует код
+  // (byAlphabet: слова семьи, уровень книги, «предки» древа) с основным языком книги
+  it(`казахские слова семьи: порядок кода в книге kk — по казахскому алфавиту (і, ұ, ү) · ${ISSUES.A15}`, () => {
+    expect([...words].sort(byAlphabet("kk"))).toEqual(sorted("kk"));
+    expect([...words].sort(byAlphabet("kk"))).not.toEqual(sorted("ru"));
+    expect([...words].sort(byAlphabet("ru"))).toEqual(sorted("ru")); // русская книга — как раньше
   });
   it("украинский и корейский: порядок с локалью ru совпадает с порядком своего языка", () => {
     const uk = ["їжак", "ігор", "йод", "єнот", "ель", "ґанок", "гай", "дім", "яма", "щука"];
