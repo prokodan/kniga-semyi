@@ -63,7 +63,17 @@ const KO: SiblingCues = {
   nameBefore: /([가-힣]{2,6})\s*$/u,
 };
 
-const CUES: Partial<Record<BookLang, SiblingCues>> = { ru: RU, uk: UK, kk: KK, en: EN, ko: KO };
+// ТР3: турецкий оригинал. Младшие — «küçük kardeş», «küçük kız kardeş» (без «küçük» «kardeş» — брат или сестра без
+// старшинства); старшие — «abi», «ağabey», «abla», «büyük kardeş». Имя — после («ağabeyim Ahmet») или до («Ayşe abla»).
+const TR: SiblingCues = {
+  younger: /(?<!\p{L})(küçük\s+(?:kız\s+|erkek\s+)?kardeş\p{L}{0,6})(?!\p{L})/giu,
+  older: /(?<!\p{L})(abi(?:m|si|miz|ler|yi|ye|nin|min|me|mle|den|mden|mi)?|ağabey\p{L}{0,6}|abla\p{L}{0,6}|büyük\s+(?:kız\s+|erkek\s+)?kardeş\p{L}{0,6})(?!\p{L})/giu,
+  sister: (s) => /abla|kız/iu.test(s),
+  nameAfter: /^[\s,—–-]*(\p{Lu}[\p{L}-]{1,30})/u,
+  nameBefore: /(\p{Lu}[\p{L}-]{1,30})[\s,—–-]*$/u,
+};
+
+const CUES: Partial<Record<BookLang, SiblingCues>> = { ru: RU, uk: UK, kk: KK, en: EN, ko: KO, tr: TR };
 
 /** Подсказки старшинства языка оригинала; языка нет в списке — null (проверка старшинства не делается). */
 export function siblingCues(from: BookLang = "ru"): SiblingCues | null {

@@ -71,10 +71,12 @@ describe("персонажи набора: по четыре на kk, ko, en, uk
   it("у каждого языка сборки четыре персонажа, у каждого — две главы по три рассказа с эталоном фактов", () => {
     for (const lang of ASSEMBLE_LANGS) {
       const own = personas.filter((p) => p.lang === lang);
-      expect(own.map((p) => p.key), lang).toHaveLength(4);
+      // ТР3: tr — пилот, два персонажа (четыре главы, четыре разных блока)
+      const n = lang === "tr" ? 2 : 4;
+      expect(own.map((p) => p.key), lang).toHaveLength(n);
       // восемь глав на язык: «Корни» и «Детство» (Л2b-2) и, с Л3c, юность, трудные времена, традиции, слова внукам
-      expect(own.flatMap((p) => p.chapters), lang).toHaveLength(8);
-      expect(new Set(own.flatMap((p) => p.chapters.map((c) => c.block))).size, lang).toBeGreaterThanOrEqual(5);
+      expect(own.flatMap((p) => p.chapters), lang).toHaveLength(n * 2);
+      expect(new Set(own.flatMap((p) => p.chapters.map((c) => c.block))).size, lang).toBeGreaterThanOrEqual(lang === "tr" ? 4 : 5);
       // разные люди: оба пола, разброс по году рождения не меньше десяти лет
       expect(new Set(own.map((p) => p.gender)), lang).toEqual(new Set(["f", "m"]));
       const years = own.map((p) => p.birthYear!);
@@ -95,16 +97,16 @@ describe("персонажи набора: по четыре на kk, ko, en, uk
   });
 
   it("ответы — на языке персонажа: ko — хангыль, en — латиница, kk и uk — свои буквы; русского черновика нет", () => {
-    const script: Record<string, RegExp> = { ko: /[가-힣]/, en: /^[^Ѐ-ӿ]+$/, kk: /[әғқңөұүһі]/i, uk: /[іїєґ]/i };
+    const script: Record<string, RegExp> = { ko: /[가-힣]/, en: /^[^Ѐ-ӿ]+$/, kk: /[әғқңөұүһі]/i, uk: /[іїєґ]/i, tr: /^(?=[^Ѐ-ӿ]+$).*[çğıöşüİ]/su };
     for (const p of personas) for (const ch of p.chapters) for (const s of ch.stories) expect(s.answer, `${p.key}:${s.questionId}`).toMatch(script[p.lang]!);
   });
 });
 
 describe("два пути", () => {
-  it("глава слово в слово из рассказов проходит проверки своего языка у всех 32 глав (нет ложных тревог)", async () => {
+  it("глава слово в слово из рассказов проходит проверки своего языка у всех 36 глав (ТР3: +4 главы tr) (нет ложных тревог)", async () => {
     const { ai } = fakeAi();
     const r = await runLangPaths({ main: ai, judge: ai, models }, {});
-    expect(r.chapters).toHaveLength(32);
+    expect(r.chapters).toHaveLength(36);
     for (const c of r.chapters) {
       expect(c.native.status, `${c.persona}:${c.block} — ${c.native.reason}`).toBe("ok");
       expect(c.native.factsLost, `${c.persona}:${c.block}`).toEqual([]);

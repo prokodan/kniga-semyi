@@ -94,16 +94,41 @@ export function englishShare(text: string): number {
   return w.filter((x) => /^[a-z]+$/i.test(x)).length / w.length;
 }
 
+// ТР3: частые турецкие слова без турецких букв («ve», «bir», «babam») и английские служебные слова — чтобы латиница
+// с турецкими буквами в именах («My father Ahmet lived in İstanbul») не стала турецкой, а турецкий без ç ğ ı ö ş ü
+// в коротком ответе («Evet, babam orada.») — узнавался.
+const TR_WORDS = new Set(
+  ("ve bir bu ben biz sen siz da de ki ne ama ile gibi kadar sonra var yok evet idi diye daha her hep beni bana bize bizi bizim benim " +
+    "onun onlar onlara bunu bunlar sonra beri bile yani tabii efendim hem iyi yeni eski kendi ondan orada burada oraya buraya zaman sene " +
+    "anne annem anam baba babam dede dedem nine ninem nene nenem abla ablam abi abim amca amcam teyze teyzem hala halam " +
+    "okul okula okulda ev evde eve evimiz evimizde geldi gitti oldu dedi derdi gelince olarak bize sizin").split(" "),
+);
+const EN_WORDS = new Set(
+  "the and my was were of we to he she it is our with for his her they that at from had but not when me us there this would have after before mother father i a an".split(" "),
+);
+/** Буквы казахской латиницы (2021), которых нет в турецком: такой текст — kk-латиница, не tr. */
+const KK_LATIN = /[äñqū]/u;
+
 /**
- * ТР1: доля турецких слов — латиница, если в тексте есть буквы, которых нет в английском (ç ğ ı İ ö ş ü); без них 0
- * (тогда латиница — английский). Точнее различать tr / en / kk-латиницу — ТР3.
+ * ТР1 / ТР3: доля турецких слов. Слово турецкое, если в нём только буквы турецкого алфавита (без q w x и букв казахской
+ * латиницы ä ñ q ū). Текст турецкий, если в нём есть турецкие буквы (ç ğ ı İ ö ş ü) или частые турецкие слова — и их не
+ * меньше, чем английских служебных слов; казахская латиница (≥ 2 слов или ≥ 10 % слов с ä ñ q ū) — не турецкий.
  */
 export function turkishShare(text: string): number {
-  if (!/[çğıİöşüÇĞÖŞÜ]/u.test(text)) return 0;
   // регистр — по правилам tr: «İ» → «i», «I» → «ı» (toLowerCase дал бы «i̇» с отдельной точкой)
-  const w = text.toLocaleLowerCase("tr").match(/[\p{L}]+/gu) ?? [];
+  const w = text.replace(/İ/g, "i").toLocaleLowerCase("tr").match(/[\p{L}]+/gu) ?? [];
   if (!w.length) return 0;
-  return w.filter((x) => /^[a-zçğıöşüâîû]+$/iu.test(x)).length / w.length;
+  const kkLatin = w.filter((x) => KK_LATIN.test(x)).length;
+  if (kkLatin >= 2 || kkLatin / w.length >= 0.1) return 0;
+  const latin = w.filter((x) => /^[a-pr-vyzçğıöşüâîû]+$/u.test(x));
+  const lettered = latin.filter((x) => /[çğıöşü]/u.test(x)).length;
+  const signal = lettered + latin.filter((x) => TR_WORDS.has(x)).length;
+  // английские слова — обычным toLowerCase: с локалью tr «I», «In» стали бы «ı», «ın»
+  const en = words(text).filter((x) => EN_WORDS.has(x)).length;
+  if (!signal || en >= signal) return 0;
+  // без турецких букв — только по частым словам, и они должны быть заметной частью ответа
+  if (!lettered && signal / w.length < 0.3) return 0;
+  return latin.length / w.length;
 }
 
 /** Доля корейских слов (хангыль). */
@@ -137,8 +162,8 @@ export function langShare(text: string, lang: BookLang): number {
 /** Порог языка оригинала для любого языка — тот же, что у казахского (#495). */
 export const ORIGIN_SHARE = ORIGIN_KK_SHARE;
 
-/** Языки с однозначной письменностью среди языков книги: хангыль — только ko, латиница — только en. */
-const SCRIPT_LANGS: readonly BookLang[] = ["ko", "en"];
+/** Языки с однозначной письменностью среди языков книги: хангыль — только ko, латиница — en, латиница с ç ğ ı ö ş ü — tr (ТР3). */
+const SCRIPT_LANGS: readonly BookLang[] = ["ko", "en", "tr"];
 
 /** Языки рассказа как языки книги: корё мар → ko (письменность и вопросы — корейские), ru и незнакомые — нет. */
 function spokenAsBook(spokenLangs: readonly string[] | null | undefined, known: readonly BookLang[]): BookLang[] {

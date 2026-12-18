@@ -136,7 +136,7 @@ export function chapterLangs(fam: { id: string; source: FamilySource; labs?: str
   const ctx = { familyId: fam.id, labs: fam.labs ?? [], source: fam.source };
   // Л2b-1 (флаг book_any_lang): языки книги — любые разрешённые 1–2 + докупленные (third_lang для них не нужен: докупка и
   // есть право на язык); язык, которого семье сейчас нельзя, — книга как сейчас (effectiveBookLangs)
-  if (flagFor("book_any_lang", ctx)) return effectiveBookLangs(fam, { kk: flagFor("lang_kk", ctx), any: true });
+  if (flagFor("book_any_lang", ctx)) return effectiveBookLangs(fam, { kk: flagFor("lang_kk", ctx), any: true, tr: flagFor("lang_tr", ctx) }); // ТР3 (#1529): и lang_tr
   if (!flag("third_lang", ctx) || !flagFor("lang_kk", ctx) || !flagFor("lang_change", ctx)) return base;
   return [...base, ...extraBookLangs(fam, base)];
 }

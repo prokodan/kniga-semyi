@@ -4,7 +4,8 @@
 //   • любой язык — годы оригинала цифрами остаются теми же цифрами (один повтор с замечанием);
 //   • ko — #468 годы и старшинство (подсказки старшинства — по языку оригинала, sibling-cues.ts), слово родства, кириллица
 //     (#163), #529 имена строго по словарю семьи (однозначное — заменяем, остальное — в замечание того же повтора);
-//   • kk — finishKk (алфавит, русские слова, обращение к внукам, имена по словарю, родство #343) и старшинство іні / аға.
+//   • kk — finishKk (алфавит, русские слова, обращение к внукам, имена по словарю, родство #343) и старшинство іні / аға;
+//   • tr (ТР3) — старшинство: младший брат / сестра оригинала не становится abi / ağabey / abla, старший — küçük kardeş.
 // Пары ru → ko и ru → kk сюда НЕ ходят: у них свой путь (steps/translate.ts toKorean / toKazakh, assemble/translate.ts),
 // вход, ключи кэша и результат — прежние. Чистые функции + один повтор через `run` (без базы): конвейер, сборщик, eval.
 import { translateInput, type AiInput, type AiOutput } from "@/lib/ai/types";
@@ -14,7 +15,8 @@ import { finishKinshipKk, finishKk, kkLeftCount, kkRetryNote, type KkResult } fr
 import { fixKoOut, koGuardFlags, koRetryNote } from "./ko-guard";
 import { dictNameNote, enforceDictNames, type DictNameIssue } from "./name-dict";
 import { applySpellings, type NamePair } from "./names";
-import { fixLatinNames, withLatinAliases } from "./name-script";
+import { fixLatinNames, sameAcrossScripts, withLatinAliases } from "./name-script";
+import { siblingCues, siblingsIn } from "./sibling-cues";
 
 type Out = AiOutput<"translate">;
 export type PairRun = (input: AiInput<"translate">) => Promise<Out>;
@@ -72,6 +74,45 @@ export const yearsNote = (lost: readonly string[]) =>
 
 const all = (o: Pick<Out, "title_ko" | "text_ko" | "quote_ko">) => `${o.title_ko}\n${o.text_ko}\n${o.quote_ko}`;
 
+// ТР3: старшинство в турецком переводе. Старшие — abi / ağabey / abla / büyük kardeş, младшие — küçük kardeş.
+const TR_OLDER = /(?<!\p{L})(abi(?:m|si|miz|ler|yi|ye|nin|min|me|mle|den|mden|mi)?|ağabey\p{L}{0,6}|abla\p{L}{0,6}|büyük\s+(?:kız\s+|erkek\s+)?kardeş\p{L}{0,6})(?!\p{L})/iu;
+const TR_YOUNGER = /(?<!\p{L})küçük\s+(?:kız\s+|erkek\s+)?kardeş\p{L}{0,6}(?!\p{L})/iu;
+
+/** Окна вокруг имени в переводе: слово старшинства стоит рядом («ağabeyim Erbol», «Ayşe abla»). Имя — то же или то же другим письмом (Ербол = Erbol). */
+function aroundName(text: string, names: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(/\p{Lu}[\p{L}]+/gu)) {
+    const w = m[0];
+    if (names.some((n) => n === w || sameAcrossScripts(n, w))) out.push(text.slice(Math.max(0, m.index - 30), m.index + w.length + 30));
+  }
+  return out;
+}
+
+/**
+ * ТР3: старшинство братьев и сестёр в турецком переводе — как в оригинале. Младший оригинала («младший брат Гешка», «інім
+ * Ербол», «little brother Tom») рядом со словом старшего (abi / ağabey / abla) — ошибка; старший рядом с «küçük kardeş» — тоже.
+ * Имя оригинала ищем в переводе как есть (латиница) или по словарю семьи (names: ru → написание на tr).
+ */
+export function trSiblingFlags(from: BookLang, srcAll: string, text: string, names: readonly NamePair[]): string[] {
+  const cues = siblingCues(from);
+  if (!cues) return [];
+  const spell = (n: string) => [n, ...names.filter((p) => p.ru === n).map((p) => p.ko)];
+  const flags: string[] = [];
+  for (const [re, wrong, who] of [
+    [cues.younger, TR_OLDER, "младший"],
+    [cues.older, TR_YOUNGER, "старший"],
+  ] as const) {
+    for (const s of siblingsIn(srcAll, re, cues)) {
+      const hit = aroundName(text, spell(s.name)).some((w) => wrong.test(w));
+      if (hit) flags.push(`${s.name}: в оригинале ${who} ${s.sister ? "(сестра)" : "(брат)"}, в переводе — ${who === "младший" ? "abi / ağabey / abla" : "küçük kardeş"}`);
+    }
+  }
+  return flags;
+}
+
+const trSiblingNote = (flags: readonly string[]) =>
+  `В прошлой попытке перевода нарушено старшинство: ${flags.slice(0, 4).join("; ")}. Младший брат или сестра — «küçük kardeş» («kardeşim»), старший брат — «ağabey» («abi»), старшая сестра — «abla»; старшинство — ровно как в оригинале.`;
+
 /** Правила языка `to` без ИИ для перевода с оригинала на языке `from` (не ru → ko / ru → kk). */
 export function finishPair(from: BookLang, to: BookLang, src: PairSource, raw: Out, dict: PairDict): PairFinished {
   const srcAll = `${src.title}\n${src.text}\n${src.quote}`;
@@ -124,6 +165,12 @@ export function finishPair(from: BookLang, to: BookLang, src: PairSource, raw: O
       for (const w of l.kinship ?? []) left.push({ rule: "kk", detail: `родство: «${w}» (бабушки в оригинале нет)`, severity: "major" });
       if (l.latin.length || l.hangul || l.russian.length)
         left.push({ rule: "kk", detail: `не по-казахски: ${[...l.latin, ...l.russian, l.hangul ? "хангыль" : ""].filter(Boolean).slice(0, 8).join(", ")}`, severity: "minor" });
+    }
+    if (to === "tr") {
+      const flags = trSiblingFlags(from, srcAll, all(out), [...dict.required, ...dict.names]);
+      score += flags.length;
+      for (const f of flags) left.push({ rule: "guard:sibling", detail: f, severity: "major" });
+      if (flags.length) note = trSiblingNote(flags);
     }
     // годы — у любого языка перевода: те же цифры, что в оригинале (у ko — защита #468 выше)
     const lost = lostYears(src, out);

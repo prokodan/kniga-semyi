@@ -9,7 +9,8 @@ const KK_FOLD: Record<string, string> = { ә: "а", ғ: "г", қ: "к", ң: "н"
 
 /** Нижний регистр, казахские буквы → русские (Күләш ≈ Кулаш), ё → е: имена в главе и в ответах пишутся по-разному. */
 export function fold(s: string): string {
-  return s.toLowerCase().replace(/[әғқңөұүһіё]/g, (c) => KK_FOLD[c] ?? c);
+  // ТР3: «İ» (турецкая прописная с точкой) — сначала в «i»: toLowerCase дал бы «i̇» с отдельной точкой, и слово рвётся
+  return s.replace(/İ/g, "i").toLowerCase().replace(/[әғқңөұүһіё]/g, (c) => KK_FOLD[c] ?? c);
 }
 
 export function tokens(s: string): string[] {

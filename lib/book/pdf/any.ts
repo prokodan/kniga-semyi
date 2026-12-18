@@ -251,17 +251,17 @@ export function anyInserts(input: BookInput & { any: AnyBookInput }, shown: read
 // ТР3: tr в KIN (родство) — тоже Claude, на вычитку носителю; родство — в форме «чей-то» (kızı, eşi), как kk «қызы».
 
 const ROW_TITLES: Readonly<Record<string, Partial<Record<BookLang, string>>>> = {
-  Предки: { kk: "Ата-бабалар", ko: "조상", en: "Ancestors", uk: "Предки" },
-  Прадеды: { kk: "Арғы аталар", ko: "증조부모", en: "Great-grandparents", uk: "Прадіди" },
-  "Бабушки и дедушки": { kk: "Ата-әже", ko: "조부모", en: "Grandparents", uk: "Бабусі й дідусі" },
-  Родители: { kk: "Ата-ана", ko: "부모", en: "Parents", uk: "Батьки" },
-  "Рассказчик и семья": { kk: "Әңгімеші және отбасы", ko: "이야기한 분과 가족", en: "The storyteller and family", uk: "Оповідач і родина" },
-  "Рассказчица и семья": { kk: "Әңгімеші және отбасы", ko: "이야기한 분과 가족", en: "The storyteller and family", uk: "Оповідачка і родина" },
-  Дети: { kk: "Балалар", ko: "자녀", en: "Children", uk: "Діти" },
-  Внуки: { kk: "Немерелер", ko: "손주", en: "Grandchildren", uk: "Онуки" },
-  Правнуки: { kk: "Шөберелер", ko: "증손주", en: "Great-grandchildren", uk: "Правнуки" },
-  Праправнуки: { kk: "Немене", ko: "고손주", en: "Great-great-grandchildren", uk: "Праправнуки" },
-  Родословная: { kk: "Жеті ата", ko: "족보", en: "Family line", uk: "Родовід" },
+  Предки: { kk: "Ата-бабалар", ko: "조상", en: "Ancestors", uk: "Предки", tr: "Atalar" },
+  Прадеды: { kk: "Арғы аталар", ko: "증조부모", en: "Great-grandparents", uk: "Прадіди", tr: "Büyük dedeler ve nineler" },
+  "Бабушки и дедушки": { kk: "Ата-әже", ko: "조부모", en: "Grandparents", uk: "Бабусі й дідусі", tr: "Büyükanneler ve büyükbabalar" },
+  Родители: { kk: "Ата-ана", ko: "부모", en: "Parents", uk: "Батьки", tr: "Anne ve baba" },
+  "Рассказчик и семья": { kk: "Әңгімеші және отбасы", ko: "이야기한 분과 가족", en: "The storyteller and family", uk: "Оповідач і родина", tr: "Anlatan ve ailesi" },
+  "Рассказчица и семья": { kk: "Әңгімеші және отбасы", ko: "이야기한 분과 가족", en: "The storyteller and family", uk: "Оповідачка і родина", tr: "Anlatan ve ailesi" },
+  Дети: { kk: "Балалар", ko: "자녀", en: "Children", uk: "Діти", tr: "Çocuklar" },
+  Внуки: { kk: "Немерелер", ko: "손주", en: "Grandchildren", uk: "Онуки", tr: "Torunlar" },
+  Правнуки: { kk: "Шөберелер", ko: "증손주", en: "Great-grandchildren", uk: "Правнуки", tr: "Torunların çocukları" },
+  Праправнуки: { kk: "Немене", ko: "고손주", en: "Great-great-grandchildren", uk: "Праправнуки", tr: "Torunların torunları" },
+  Родословная: { kk: "Жеті ата", ko: "족보", en: "Family line", uk: "Родовід", tr: "Soy ağacı" },
 };
 
 const KIN: Readonly<Record<string, Partial<Record<BookLang, string>>>> = {

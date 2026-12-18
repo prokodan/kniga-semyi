@@ -34,7 +34,7 @@ describe("#495: сборка главы из казахского оригина
 describe("Л2b-2 (#1305, флаг book_any_lang): сборка главы из корейского, английского и украинского оригинала", () => {
   it("у каждого языка ASSEMBLE_LANGS есть дополнение prompts/assemble.<lang>.md — и оно пишет главу на этом языке", async () => {
     const main = await loadPrompt("assemble");
-    const marks: Record<(typeof ASSEMBLE_LANGS)[number], string> = { kk: "тоже на казахском", ko: "тоже на корейском", en: "тоже на английском", uk: "тоже на украинском" };
+    const marks: Record<(typeof ASSEMBLE_LANGS)[number], string> = { kk: "тоже на казахском", ko: "тоже на корейском", en: "тоже на английском", uk: "тоже на украинском", tr: "тоже на турецком" };
     const versions = new Set([main.version]);
     for (const lang of ASSEMBLE_LANGS) {
       expect(inputSchemas.assemble.parse({ ...chapter, lang })).toMatchObject({ lang });

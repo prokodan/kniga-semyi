@@ -5,7 +5,7 @@ import type { AiInput, AiOutput } from "@/lib/ai/types";
 import { finishKk } from "./kk";
 import { koGuardFlags } from "./ko-guard";
 import { mentionsIn } from "./name-dict";
-import { finishPair, translatePair, type PairRun } from "./pair-rules";
+import { finishPair, translatePair, trSiblingFlags, type PairRun } from "./pair-rules";
 import { siblingCues, siblingsIn } from "./sibling-cues";
 
 type Out = AiOutput<"translate">;
@@ -139,6 +139,34 @@ describe("uk → en / uk → ko", () => {
     expect(calls).toHaveLength(1);
     expect(t.retry).toBeNull();
     expect(t.fixed).toEqual([]);
+  });
+});
+
+describe("ТР3: перевод на турецкий и с турецкого", () => {
+  it("ru → tr: младший брат стал «ağabeyim» → повтор с замечанием; повтор чистый — берём его", async () => {
+    const src = { title: "", text: "Мой младший брат Ербол родился в 1955 году.", quote: "" };
+    const { run, calls } = fake(out("Ağabeyim Erbol 1955'te doğdu."), out("Küçük kardeşim Erbol 1955'te doğdu."));
+    const t = await translatePair(run, "ru", "tr", src, { names: [], required: [] });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.retry_note).toMatch(/старшинство: Ербол|старшинство: Erbol|küçük kardeş/);
+    expect(t.out.text_ko).toBe("Küçük kardeşim Erbol 1955'te doğdu.");
+  });
+
+  it("старшая сестра «Ayşe abla» осталась старшей; «küçük kardeş» у старшей — ошибка; по словарю семьи", () => {
+    expect(trSiblingFlags("en", "My big sister Aisha sang.", "Ablam Aisha şarkı söylerdi.", [])).toEqual([]);
+    expect(trSiblingFlags("en", "My big sister Aisha sang.", "Küçük kız kardeşim Aisha şarkı söylerdi.", [])).toHaveLength(1);
+    expect(trSiblingFlags("ru", "Младшая сестра Айша пела.", "Ayşe abla şarkı söylerdi.", [{ ru: "Айша", ko: "Ayşe" }])).toHaveLength(1);
+  });
+
+  it("tr → ko / tr → en: старшинство турецкого оригинала читается («ağabeyim Ahmet», «küçük kardeşim Ali»); год — те же цифры", async () => {
+    const cues = siblingCues("tr")!;
+    expect(siblingsIn("Ağabeyim Ahmet madende çalıştı. Küçük kardeşim Ali okula gitti.", cues.older, cues).map((x) => x.name)).toEqual(["Ahmet"]);
+    expect(siblingsIn("Ağabeyim Ahmet madende çalıştı. Küçük kardeşim Ali okula gitti.", cues.younger, cues).map((x) => x.name)).toEqual(["Ali"]);
+    const src = { title: "", text: "Küçük kardeşim Ali 1955'te doğdu.", quote: "" };
+    const { run, calls } = fake(out("My little brother Ali was born in '55."), out("My little brother Ali was born in 1955."));
+    const t = await translatePair(run, "tr", "en", src, { names: [], required: [] });
+    expect(calls[1]!.retry_note).toMatch(/1955/);
+    expect(t.out.text_ko).toContain("1955");
   });
 });
 

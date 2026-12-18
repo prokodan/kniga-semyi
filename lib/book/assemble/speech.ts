@@ -18,12 +18,15 @@ const FILLERS: Partial<Record<string, readonly string[]>> = {
   uk: ["ну", "от", "значить", "ну от"],
   en: ["um", "uh", "you know", "like", "um, you know"],
   ko: ["그", "음", "뭐", "그 뭐", "뭐랄까"],
+  // ТР3: «şey», «işte», «hani» — паразиты только отдельным кусочком («bir şey» — «что-то» — не трогаем)
+  tr: ["şey", "yani", "işte", "hani", "ee", "şey yani", "işte yani"],
 };
 
 /** Заминки без смысла — убираем отдельным словом где угодно. */
 const ALWAYS: Partial<Record<string, readonly string[]>> = {
   en: ["um", "uh", "umm", "uhh"],
   ko: ["음"],
+  tr: ["ıı", "ııı", "eee"],
 };
 
 /** Паразит, который бывает и словом со смыслом (kk «ана» — «мама»): только в середине предложения, со строчной. */
@@ -38,6 +41,7 @@ const CONJ: Partial<Record<string, readonly string[]>> = {
   kk: ["бірақ", "және", "сосын", "өйткені", "егер", "алайда"],
   en: ["and", "but", "so", "because", "when", "if", "that", "which", "who", "though", "while"],
   ko: [],
+  tr: ["ve", "ama", "fakat", "çünkü", "ki", "eğer", "sonra"],
 };
 
 /** Повтор этих слов — интонация («да да», «нет нет»), не заикание. */
@@ -47,11 +51,13 @@ const KEEP_TWICE: Partial<Record<string, readonly string[]>> = {
   kk: ["иә", "жоқ", "ой"],
   en: ["yes", "no", "oh", "so", "ha"],
   ko: ["네", "예", "응", "아니"],
+  tr: ["evet", "hayır", "yok", "of", "ah", "tamam"],
 };
 
 const LETTER = "\\p{L}\\p{M}\\p{N}";
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const low = (s: string) => s.toLowerCase().replace(/ё/g, "е");
+// ТР3: «İ» — сначала в «i» (toLowerCase дал бы «i̇» с отдельной точкой, и «İşte» не совпало бы с «işte»)
+const low = (s: string) => s.replace(/İ/g, "i").toLowerCase().replace(/ё/g, "е");
 
 /** Кусочек предложения целиком из паразитов (с многоточием / тире вокруг). */
 function onlyFillers(seg: string, list: readonly string[]): boolean {
