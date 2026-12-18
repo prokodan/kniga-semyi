@@ -1,13 +1,17 @@
 // А1 (#1519, флаг audiobook_v1): задание очереди jobs_v2 «audiobook.build» — один шаг сборки за запуск, продолжение — then
 // с тем же ключом (как book.pdf). Дорожка B — здесь (ffmpeg в приложении, как audio.compat: расшифровка ключом семьи
-// возможна только на сервере приложения, у раннеров GitHub ключа нет — ADR 0002 §4). Дорожка A — шаг А2 (пока пропуск).
+// возможна только на сервере приложения, у раннеров GitHub ключа нет — ADR 0002 §4). Дорожка A (А2, #1553) — здесь же:
+// синтез абзацев (только Vertex, бюджет и квота) → склейка; пауза бюджета / квоты / провайдера — retryIn без счёта попытки.
 import "server-only";
 import type { JobCtx, JobResult } from "@/lib/jobs/types";
 import { audiobookStore } from "@/lib/db/audiobook";
 import { objectStoreFor } from "@/lib/db/storage/server";
+import { buildStepA } from "./build-a";
 import { buildStepB } from "./build-b";
 import { libraryClipLoader } from "./clips";
 import { loadTrackBPlan } from "./source";
+import { audiobookBudget, narratorSynth, voiceForGender } from "./synth";
+import { loadTrackAText } from "./text-source";
 import { AUDIOBOOK_JOB, audiobookJobKey } from "./index";
 
 export const AUDIOBOOK_JOB_ATTEMPTS = 4;
@@ -29,13 +33,18 @@ export async function runAudiobookJob(p: Record<string, unknown>, ctx: JobCtx): 
   if (!store) return { note: { skipped: "no_db" } };
   const row = await store.get(p.family, p.id);
   if (!row) return { note: { skipped: "row" } };
-  if (row.track === "A") return { note: { skipped: "track_a" } }; // А2
   try {
-    const r = await buildStepB(
-      { store, files: objectStoreFor(p.region ?? null), plan: loadTrackBPlan, clip: libraryClipLoader(), now: ctx.now, deadline: ctx.deadline },
-      p.family,
-      p.id,
-    );
+    const files = objectStoreFor(p.region ?? null);
+    const r =
+      row.track === "A"
+        ? await buildStepA(
+            { store, files, text: loadTrackAText, voice: voiceForGender, synth: narratorSynth, budget: audiobookBudget(), now: ctx.now, deadline: ctx.deadline },
+            p.family,
+            p.id,
+          )
+        : await buildStepB({ store, files, plan: loadTrackBPlan, clip: libraryClipLoader(), now: ctx.now, deadline: ctx.deadline }, p.family, p.id);
+    // пауза (бюджет суток, квота занята живым интервью, отказ провайдера): то же задание позже, без счёта попытки
+    if (r.state === "paused") return { note: { state: r.state, ...r.note }, retryIn: r.retryInMs };
     if (r.state === "more") {
       return { note: { state: r.state, ...r.note }, then: [{ kind: AUDIOBOOK_JOB, key: audiobookJobKey(p.id), payload: { family: p.family, id: p.id, ...(p.region ? { region: p.region } : {}) }, maxAttempts: AUDIOBOOK_JOB_ATTEMPTS }] };
     }

@@ -330,3 +330,29 @@ describe("Л3b (#1332): маршрут по языку — assemble:ko", () => {
     expect(inputLang(null)).toBeNull();
   });
 });
+
+describe("ai router: onlyProviders — аудиокнига только через свой провайдер (А2, #1553)", () => {
+  it("берёт только записи маршрута с этим провайдером; остальные — пропуск с причиной", async () => {
+    const { router, gemini, openai } = setup();
+    const res = await router.runWithMeta("translate", translateInput, { noCache: true, onlyProviders: ["openai"] });
+    expect(res.provider).toBe("openai");
+    expect(gemini.call).not.toHaveBeenCalled();
+    expect(openai.call).toHaveBeenCalled();
+    expect(res.attempts.filter((a) => a.provider === "gemini").every((a) => a.reason.includes("только свои провайдеры"))).toBe(true);
+  });
+
+  it("свой провайдер отказал — ИИ недоступен (пауза), а не переход на чужой ключ", async () => {
+    const openai = fakeProvider("openai", () => {
+      throw new ProviderError("503", "error", "openai");
+    });
+    const { router, gemini } = setup({ openai });
+    await expect(router.run("translate", translateInput, { noCache: true, onlyProviders: ["openai"] })).rejects.toBeInstanceOf(AiUnavailableError);
+    expect(gemini.call).not.toHaveBeenCalled();
+  });
+
+  it("в режиме заглушки фильтр не применяется — тесты и локальный запуск без ключей работают", async () => {
+    const { router } = setup({ mode: "mock" });
+    const res = await router.runWithMeta("translate", translateInput, { onlyProviders: ["vertex"] });
+    expect(res.provider).toBe("mock");
+  });
+});

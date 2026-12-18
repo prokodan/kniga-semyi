@@ -7,6 +7,7 @@ import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { isProbeClip, PROBE_TAKES } from "@/lib/voice/compare";
 import { getVoiceChoice, currentSpec } from "@/lib/voice/synth";
 import { processVoice } from "@/lib/voice/audio";
+import { FEMALE_VOICE, MALE_CANDIDATES, NARRATOR_STYLE } from "@/lib/audiobook/narrator";
 import { getAiMode, getAiStore } from "@/lib/ai";
 import { schemaFor, VERTEX_SCHEMAS, vertexEnv, vertexToken, vertexTts, type VertexCall, type VertexSchema } from "@/lib/ai/providers/vertex";
 import { jsonResponse } from "@/lib/http/json";
@@ -37,7 +38,7 @@ const pct = (v: number[], p: number) => (v.length ? [...v].sort((a, b) => a - b)
 //   POST ?mode=compare-cleanup — уборка пробы чата V (#762: остаёмся на v38): удалить пробные дубли (строки voice_clips
 //        с номером дубля 900–902 и пометкой варианта, их MP3 и оригиналы) и настройку `compare`. Только вне Production
 //        (на проде — 403; пробных дублей там и не было). Ничего не синтезирует, Vertex не зовёт; повтор — «удалено 0».
-//   POST ?mode=sample — Д7b: озвучить до 5 произвольных строк (тело JSON: {texts: string[], lang?: "kk"}) рабочим голосом библиотеки
+//   POST ?mode=sample — Д7b: озвучить до 5 произвольных строк (тело JSON: {texts: string[], lang?: "kk", narrator?: голос диктора А2}) рабочим голосом библиотеки
 //        (модель, голос, стиль из voice_settings, тот же регион и вид запроса, та же обработка в MP3, что у библиотеки) и вернуть
 //        MP3 в base64. Только вне Production (на проде — 403). Ничего не пишет: ни базы, ни Storage, ни библиотеки; тексты не логирует.
 export async function POST(req: Request) {
@@ -160,11 +161,15 @@ async function cleanup() {
 export const SAMPLE_MAX = 5;
 const SAMPLE_LANGS = ["kk", "ru", "ko", "en"] as const;
 const SAMPLE_CHARS = 400;
+const NARRATOR_VOICES: readonly string[] = [FEMALE_VOICE, ...MALE_CANDIDATES];
 
 /** Д7b: озвучка произвольных строк рабочим голосом. Ничего не сохраняет; тексты — ни в ответ, ни в лог. */
 async function sample(req: Request, started: number) {
   if (getVercelEnv() === "production") return json({ error: "forbidden", message: "Проба озвучки — только на staging" }, 403);
-  const body = (await req.json().catch(() => ({}))) as { texts?: unknown; lang?: unknown };
+  const body = (await req.json().catch(() => ({}))) as { texts?: unknown; lang?: unknown; narrator?: unknown };
+  // А2 (#1553): narrator — голос диктора аудиокниги (Gacrux или мужской из MALE_CANDIDATES) со стилем диктора; без него — голос библиотеки
+  const narrator = body.narrator === undefined || body.narrator === "" ? null : String(body.narrator);
+  if (narrator && !NARRATOR_VOICES.includes(narrator)) return json({ ok: false, error: "bad_narrator", message: `narrator: ${NARRATOR_VOICES.join(" | ")}` }, 400);
   const texts = Array.isArray(body.texts) ? body.texts.map((t) => (typeof t === "string" ? t.trim() : "")).filter(Boolean) : [];
   const lang = body.lang === undefined || body.lang === "" ? "kk" : String(body.lang);
   if (!texts.length) return json({ ok: false, error: "no_texts", message: "texts пуст" }, 400);
@@ -176,7 +181,8 @@ async function sample(req: Request, started: number) {
   const { creds, project, location } = vertexEnv();
   if (!creds || !project) return json({ ok: false, env: usageEnv(), stage: "env", message: "Нет GOOGLE_VERTEX_CREDENTIALS или GOOGLE_VERTEX_PROJECT в окружении этой выкладки" });
   try {
-    const choice = await getVoiceChoice(); // тот же выбор, что у библиотеки (voice_settings), без записи
+    const library = await getVoiceChoice(); // тот же выбор, что у библиотеки (voice_settings), без записи
+    const choice = narrator ? { ...library, voice: narrator, style: NARRATOR_STYLE } : library;
     const route = (await getAiStore().getRoute("tts")).providers.filter((e) => e.model === choice.model).map((e) => e.provider);
     if (!route.includes("vertex")) {
       return json({ ok: false, env: usageEnv(), stage: "route", model: choice.model, route, message: "Рабочая модель в маршруте tts идёт не через vertex — проба повторяет только vertex" });

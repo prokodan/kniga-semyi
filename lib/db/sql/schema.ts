@@ -95,6 +95,15 @@ export interface AppSettings {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface AudiobookTtsDays {
+  day: string;
+  spent_usd: ColumnType<string, string | number | undefined, string | number>;
+  calls: Generated<number>;
+  chars: Generated<number>;
+  alerted_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface Audiobooks {
   id: Generated<string>;
   family_id: string;
@@ -1131,6 +1140,7 @@ export interface DB {
   ai_routes: AiRoutes;
   ai_usage: AiUsage;
   app_settings: AppSettings;
+  audiobook_tts_days: AudiobookTtsDays;
   audiobooks: Audiobooks;
   auth_codes: AuthCodes;
   auth_rate: AuthRate;
