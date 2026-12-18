@@ -16,9 +16,9 @@ const options = (html: string) => [...html.matchAll(/<option value="([a-z]+)"/g)
 const selected = (html: string) => /<option value="([a-z]+)"[^>]* selected=""/.exec(html)?.[1];
 
 describe("LocaleSwitcher: языки из реестра", () => {
-  it("готовые — те, у кого слой ui не off; Л1b: все пять — ru, en, kk, ko, uk", () => {
+  it("готовые — те, у кого слой ui не off; Л1b: ru, en, kk, ko, uk; ТР1: + tr (в переключателе — с флагом lang_tr)", () => {
     expect(READY_LOCALES).toEqual(LOCALES.filter((l) => layerStatus(l, "ui") !== "off"));
-    expect(READY_LOCALES).toEqual(["ru", "en", "kk", "ko", "uk"]);
+    expect(READY_LOCALES).toEqual(["ru", "en", "kk", "ko", "uk", "tr"]);
   });
 
   it("Л1b: подписи — на самих языках", () => {
@@ -32,7 +32,9 @@ describe("LocaleSwitcher: языки из реестра", () => {
   });
 
   it("с флагом — только готовые; выбранный раньше язык не из списка показывается как русский", () => {
-    expect(options(render("uk", READY_LOCALES))).toEqual(["ru", "en", "kk", "ko", "uk"]);
+    expect(options(render("uk", READY_LOCALES))).toEqual(["ru", "en", "kk", "ko", "uk", "tr"]);
+    // ТР1: сервер передаёт список без tr, когда lang_tr выключен (localeChoices)
+    expect(options(render("uk", READY_LOCALES.filter((l) => l !== "tr")))).toEqual(["ru", "en", "kk", "ko", "uk"]);
     expect(selected(render("uk", READY_LOCALES))).toBe("uk");
     expect(selected(render("kk", ["ru", "en"]))).toBe("ru");
   });

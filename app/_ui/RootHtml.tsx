@@ -14,17 +14,19 @@ interface Props {
   reportErrors: boolean;
   /** Флаг design_v3 */
   v3: boolean;
+  /** ТР1: что предлагает переключатель (языки при флагах; tr — с lang_tr); не задан — прежнее правило */
+  choices?: readonly Locale[];
   /** Л1d: флаги lang_live и design_v3 — «Язык сайта» листом; не задан — выпадающий список как раньше */
   langLive?: boolean;
   children?: ReactNode;
 }
 
-export function RootHtml({ locale, i18n, reportErrors, v3, langLive = false, children }: Props) {
+export function RootHtml({ locale, i18n, reportErrors, v3, langLive = false, choices, children }: Props) {
   return (
     <html lang={locale} {...designAttrs(v3)}>
       <body className="min-h-dvh">
         {/* Д4d: при design_v3 в переключателе только готовые языки интерфейса (реестр) */}
-        <I18nProvider locale={locale} enabled={i18n} choices={v3 ? READY_LOCALES : undefined} live={langLive}>
+        <I18nProvider locale={locale} enabled={i18n} choices={choices ?? (v3 ? READY_LOCALES : undefined)} live={langLive}>
           {children}
         </I18nProvider>
         {/* Т11: ловушки ошибок браузера — только если на сервере задан SENTRY_DSN; иначе компонент ничего не делает */}

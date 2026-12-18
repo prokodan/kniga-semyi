@@ -73,6 +73,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "pay.langName.kk": "казахська",
   "pay.langName.ko": "корейська",
   "pay.langName.uk": "українська",
+  "pay.langName.tr": "турецька",
   "pay.demo.meta": "Книга родини · оплата (демо)",
   "pay.demo.eyebrow": "Демо-провайдер оплати",
   "pay.demo.title": "Оплата замовлення № {number}",

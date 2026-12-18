@@ -23,6 +23,7 @@ const T: Record<BookLang, { title: string; epigraph: string; body: string }> = {
   en: { title: "The House by the River", epigraph: "Our roots are there, but we live here.", body: "My parents were born in the Far East.\n\nGrandfather — Kim Yong Seb\nFather — Kim San Ho\n\nMother baked flatbread in the adobe house." },
   uk: { title: "Хата біля річки", epigraph: "Коріння наше там, а жити нам тут.", body: "Мої батьки народилися на Далекому Сході.\n\nДід — Кім Єн Себ\nБатько — Кім Сан Хо\n\nМама пекла ґалети в глиняній хаті, їжа була смачна. Ґанок, Єва, їжак." },
   ko: { title: "강가의 집", epigraph: "뿌리는 저기에 있지만 우리는 여기서 산다.", body: "부모님은 극동에서 태어나셨다.\n\n할아버지 — 김영섭\n아버지 — 김산호\n\n어머니는 흙집에서 빵을 구우셨다." },
+  tr: { title: "Nehir kenarındaki ev", epigraph: "Köklerimiz orada, ama yaşamımız burada.", body: "Annemle babam Uzak Doğu'da doğdu.\n\nDedem — Kim Yong Seb\nBabam — Kim San Ho\n\nAnnem kerpiç evde ekmek pişirirdi. Çiçek, ğ, ılık, İstanbul, öğle, şeker, üzüm." },
 };
 
 const text = (lang: BookLang): ChapterText => ({ lang, title: T[lang].title, epigraph: T[lang].epigraph, pieces: chapterPieces({ text: T[lang].body, captions: [] }) });

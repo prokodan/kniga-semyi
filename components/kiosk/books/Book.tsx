@@ -23,6 +23,7 @@ export const SECOND_LANG: Record<BookLang, { lang: BookLang; book: string; more:
   kk: { lang: "kk", book: "Отбасы кітабы", more: "Жалғасы — отбасы кітабында", label: "KZ", name: "қазақша" },
   en: { lang: "en", book: "Family Book", more: "Continued in the family book", label: "EN", name: "English" },
   uk: { lang: "uk", book: "Книга родини", more: "Продовження — у книзі родини", label: "UA", name: "українська" },
+  tr: { lang: "tr", book: "Aile Kitabı", more: "Devamı aile kitabında", label: "TR", name: "Türkçe" },
 };
 /** Основной язык книги показа (у прежних книг поля нет — русский). */
 export const mainLang = (book: Pick<ShowBook, "lang">) => SECOND_LANG[book.lang ?? "ru"];

@@ -28,10 +28,10 @@ const Body = z.object({
 });
 
 /** Без book_any_lang — прежние три варианта; с ним — любые 1–2 языка реестра (ошибка говорит, что исправить). */
-function langsOf(id: string, kkOn: boolean, anyOn: boolean, t: T): BookLang[] {
+function langsOf(id: string, kkOn: boolean, anyOn: boolean, t: T, trOn = false): BookLang[] {
   if (anyOn) {
     try {
-      return parseAnyBook(id, kkOn);
+      return parseAnyBook(id, kkOn, trOn);
     } catch (e) {
       // Л5b (#1363): ошибка выбора — на языке интерфейса
       if (e instanceof StartChoiceError) throw new AccessError("bad_request", startChoiceMessage(e.message, t));
@@ -55,8 +55,9 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ token: string
       return ok({ error: "forbidden", message: (await apiT())("api.langs.off") }, 403);
     }
     const body = Body.parse(await readJson(req));
-    const langs = langsOf(body.langs, kkOn, anyOn, await apiT());
-    const flags = { kk: kkOn, any: anyOn };
+    const trOn = flagFor("lang_tr", fctx); // ТР1
+    const langs = langsOf(body.langs, kkOn, anyOn, await apiT(), trOn);
+    const flags = { kk: kkOn, any: anyOn, tr: trOn };
 
     if (flagFor("lang_change", fctx)) {
       const before = effectiveBookLangs(family, anyOn ? flags : true);

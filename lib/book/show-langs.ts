@@ -14,7 +14,7 @@ import { flagFor } from "@/lib/source-flag";
 
 /** Флаги языков книги для ПОКАЗА: lang_kk — как у семьи, «любой язык» — всегда (данные уже есть — показываем). */
 export function showLangFlags(ctx: SourceCtx): Required<BookLangFlags> {
-  return { kk: flagFor("lang_kk", ctx), any: true };
+  return { kk: flagFor("lang_kk", ctx), any: true, tr: true };
 }
 
 /** Строки текстов историй: есть ли среди них оригинал на языке рассказа (Л4e) — его показ не зависит от флага. */

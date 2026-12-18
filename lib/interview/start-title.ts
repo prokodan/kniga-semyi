@@ -110,6 +110,9 @@ function familyTitle(sn: Surname, lang: BookLang): string | null {
       return ru ? `Родина ${ru.replace(/ых$/u, "их").replace(/(с|ц)ких$/u, "$1ьких")}` : null;
     case "en":
       return sn.latin ? `The ${sn.base} Family` : null;
+    case "tr":
+      // ТР1: «<Фамилия> Ailesi» — фамилия латиницей как написана; кириллицу не транслитерируем (PR 2 ТР1 — правила start-title)
+      return sn.latin ? `${sn.base} Ailesi` : null;
     case "ko": {
       const h = sn.koryo ? KORYO_HANGUL[sn.base.toLocaleLowerCase("ru")] : undefined;
       return h ? `${h}씨 가족` : null;
