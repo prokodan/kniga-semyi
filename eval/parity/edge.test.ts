@@ -6,7 +6,7 @@ import { genderFromAnswers } from "@/lib/book/narrator";
 import { titleIn } from "@/lib/book/pdf/title";
 import { josa } from "@/lib/i18n/ko-josa";
 import { resolveName } from "@/lib/interview/names";
-import { wordCount } from "@/lib/interview/policy";
+import { answerWords, wordCount } from "@/lib/interview/policy";
 import { childrenFrom, parseYear } from "@/lib/interview/spine";
 import { suggestBookTitle } from "@/lib/interview/start-title";
 import { ALL_BOOK_LANGS } from "@/lib/pipeline/langs";
@@ -124,8 +124,9 @@ describe("число словами (год) в речи на пяти язык�
     en: "I was born in forty-one.",
     uk: "Я народилася в сорок першому році.",
   };
+  // A-21 (#1411) исправлена в Л8c: числительные kk / ko / en / uk (lib/interview/lang-years.ts)
   for (const [lang, text] of Object.entries(WORDS)) {
-    it.fails(`${lang}: год словами распознаётся («${text}») · ${ISSUES.A21}`, () => expect(parseYear(text)).toBe(1941));
+    it(`${lang}: год словами распознаётся («${text}») · ${ISSUES.A21}`, () => expect(parseYear(text)).toBe(1941));
   }
 });
 
@@ -138,8 +139,9 @@ describe("семья без детей и без внуков", () => {
     uk: "Дітей у нас не було.",
   };
   it("ru: «детей не было» — движок запоминает и не задаёт вопросы о детях", () => expect(childrenFrom(NONE.ru, true)).toBe("none"));
+  // A-20 (#1410) исправлена в Л8c: «детей нет» на kk / ko / en / uk (lib/interview/lang-children.ts)
   for (const lang of STORY_LANGS.filter((l) => l !== "ru")) {
-    it.fails(`${lang}: «${NONE[lang]}» — то же самое · ${ISSUES.A20}`, () => expect(childrenFrom(NONE[lang], true)).toBe("none"));
+    it(`${lang}: «${NONE[lang]}» — то же самое · ${ISSUES.A20}`, () => expect(childrenFrom(NONE[lang], true)).toBe("none"));
   }
 });
 
@@ -159,7 +161,7 @@ describe("рассказчик-мужчина / женщина", () => {
 
 describe("«да» и «нет» в одном ответе на переспрос", () => {
   const ask = (heard: string) => ({ heard, guess: heard, kind: "place" }) as never;
-  it.fails(`догадка остаётся, а не заменяется случайным словом · ${ISSUES.A14}`, () => {
+  it(`догадка остаётся, а не заменяется случайным словом · ${ISSUES.A14}`, () => {
     expect(resolveName("Yes, there was no other town.", ask("Ushtobe"), { anyLetters: true })).toBe("Ushtobe");
     expect(resolveName("Да, там нет ошибки.", ask("Уштобе"), { anyLetters: true })).toBe("Уштобе");
   });
@@ -169,9 +171,12 @@ describe("пороги в словах", () => {
   it("один и тот же рассказ — разное число слов: ru 29, uk 28, kk 23, ko 19, en 37", () => {
     expect(STORY_LANGS.map((l) => [l, wordCount(SAMPLES[l].text)])).toEqual([["ru", 29], ["kk", 23], ["ko", 19], ["en", 37], ["uk", 28]]);
   });
-  it.fails(`пороги «короткий ответ» и «длинный рассказ» одинаково строги на пяти языках (разброс длины ≤ 15 %) · ${ISSUES.A12}`, () => {
-    const n = STORY_LANGS.map((l) => wordCount(SAMPLES[l].text));
+  // A-12 (#1404) исправлена в Л8c: пороги сравниваются со словами в «русских словах» — answerWords (коэффициент языка,
+  // lib/interview/lang-words.ts). Сырые слова по-прежнему разные (тест выше) — сравниваем то, с чем сравнивает движок.
+  it(`пороги «короткий ответ» и «длинный рассказ» одинаково строги на пяти языках (разброс длины ≤ 15 %) · ${ISSUES.A12}`, () => {
+    const n = STORY_LANGS.map((l) => answerWords(SAMPLES[l].text));
     expect(Math.max(...n) / Math.min(...n)).toBeLessThanOrEqual(1.15);
+    expect(answerWords(SAMPLES.ru.text)).toBe(wordCount(SAMPLES.ru.text)); // русский — как было
   });
 });
 

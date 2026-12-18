@@ -3,6 +3,7 @@
 import type { AiOutput } from "@/lib/ai/types";
 import type { InterviewState, LifeBlock, Question } from "@/lib/types";
 import type { QuestionBank } from "./bank";
+import { textLang, wordsFor } from "./lang-words";
 import { phrase, type PhraseLang } from "./phrases";
 import type { SpineState } from "./spine";
 
@@ -106,6 +107,10 @@ const REFUSE = [
   /(об\s+[а-яё]+|про\s+[а-яё]+)\s+(я\s+)?не\s+(хочу|буду)\s*([.!…,]|$)/i,
   /^[\s.,…!-]*(нет[,.!\s]+)?(не\s+хочу|не\s+буду|не\s+надо)[\s.!…]*$/i,
   /давайте\s+(дальше|другое|о\s+другом|другой\s+вопрос|пропустим)/i,
+  // Л8c (A-13, #1405): «Следующий вопрос, пожалуйста.», «Давайте следующий вопрос.» — как «next question, please» и «다음 질문»
+  /(?<![а-яё])следующий\s+вопрос,?\s+пожалуйста/i,
+  /^[\s.,…!-]*(нет[,.!\s]+)?(давайте\s+)?следующий\s+вопрос[\s.!…]*$/i,
+  /давайте\s+следующий\s+вопрос/i,
   /(^|[\s,.])(пропустите|пропустим)(?![а-яё])/i,
   /не\s+спрашивайте/i,
   /без\s+комментариев/i,
@@ -126,6 +131,8 @@ export const foldKk = (text: string): string => text.toLowerCase().replace(/[ә�
 /** Шаблон, написанный по-казахски (с ә ғ қ…), → регулярка по свёрнутому тексту. */
 // В шаблоне регистр не трогаем (\p{L}, \s): сворачиваем только казахские буквы, они там строчные.
 const kk = (source: string): RegExp => new RegExp(source.replace(/[әғқңөұүһіыэё]/g, (c) => KK_FOLD[c]!), "iu");
+/** Тот же шаблон по-казахски → регулярка по свёрнутому тексту — для модулей правил lang-* (Л8c). */
+export const kkRegex = kk;
 const kkMatch = (list: readonly RegExp[], text: string): boolean => {
   const folded = foldKk(text);
   return list.some((r) => r.test(folded));
@@ -157,6 +164,9 @@ const REFUSE_KK_NEXT = [
   kk(String.raw`(?<![\p{L}])келесі(?:ге|н|сіне)?\s+(?:сұраққа\s+)?(?:өтейік|өтейікші|өтсек|көшейік|көшсек|өтіңіз|өтіңізші|көшіңіз)(?![\p{L}])`),
   kk(String.raw`(?<![\p{L}])басқа\s+сұрақ(?:ты|қа)?\s+(?:қойыңыз|қойыңызшы|беріңіз|беріңізші|қойшы|өтейік|көшейік|көшсек|өтсек|керек)`),
   kk(String.raw`${KK_LEAD}басқа\s+сұрақ${KK_END}`),
+  // Л8c (A-13, #1405): «Келесі сұрақ, өтінемін.», «Келесі сұрақ.» — как «Следующий вопрос, пожалуйста»
+  kk(String.raw`(?<![\p{L}])келесі\s+сұрақ(?:қа)?[\s,]+(?:өтінемін|өтінем|өтінеміз|қойыңызшы|беріңізші|болсын)(?![\p{L}])`),
+  kk(String.raw`${KK_LEAD}келесі\s+сұрақ(?:қа)?${KK_END}`),
   // «өткізіп жіберейік», «өткізіп жіберіңіз(ші)» — только повелительное / «давайте»: «сабақты өткізіп жіберді» — рассказ
   kk(String.raw`(?<![\p{L}])өткізіп\s+жібер(?:ейік|ейікші|іңіз|іңізші|ші|сек|сеңіз|сеңізші)(?![\p{L}])`),
 ];
@@ -269,6 +279,9 @@ const REFUSE_UK_TOPIC = [
   /(?<![\p{L}])не\s+(?:хочу|буду)\s+(?:про\s+це|на\s+це|про\s+(?:нього|неї|них))(?![\p{L}])/iu,
   /(?<![\p{L}])про\s+це\s+(?:я\s+)?(?:не\s+(?:хочу|буду)|говорити\s+не\s+(?:хочу|буду))(?![\p{L}])/iu,
   /(?<![\p{L}])не\s+питайте(?![\p{L}])/iu,
+  // Л8c (A-13, #1405): «Про це не розповідатиму», «не говоритиму» — 1-е лицо будущего (-тиму / -тимемо); «мама не
+  // розповідатиме» (3-е лицо) — рассказ, не отказ
+  /(?<![\p{L}])не\s+(?:розповідати|говорити|казати|згадувати|відповідати)м(?:у|емо)(?![\p{L}])/iu,
   /(?<![\p{L}])без\s+коментарів(?![\p{L}])/iu,
 ];
 const REFUSE_UK_NEXT = [
@@ -276,6 +289,9 @@ const REFUSE_UK_NEXT = [
   /(?<![\p{L}])(?:пропустіть|пропустимо|пропускаємо)(?![\p{L}])/iu,
   // Л3c: «давайте не будемо (про це)» — самая частая вежливая форма отказа
   /(?<![\p{L}])давайте\s+не\s+будемо(?![\p{L}])/iu,
+  // Л8c (A-13, #1405): «Наступне питання, будь ласка.», «Наступне питання.»
+  /(?<![\p{L}])наступне\s+питання,?\s+будь\s+ласка(?![\p{L}])/iu,
+  /^[\s.,…!-]*(?:ні[\s,.!…-]+)*(?:давайте\s+)?наступне\s+питання[\s.!…]*$/iu,
 ];
 const REFUSE_OTHER = [...REFUSE_EN_TOPIC, ...REFUSE_EN_NEXT, ...REFUSE_KO_TOPIC, ...REFUSE_KO_NEXT, ...REFUSE_UK_TOPIC, ...REFUSE_UK_NEXT];
 const REFUSE_OTHER_TOPIC = [...REFUSE_EN_TOPIC, ...REFUSE_KO_TOPIC, ...REFUSE_UK_TOPIC];
@@ -391,6 +407,12 @@ export type Decision =
  */
 export const SHORT_ANSWER_WORDS = 15;
 
+/**
+ * Л8c (A-12, #1404): слов в ответе — в «русских словах» для порогов (SHORT_ANSWER_WORDS, REFUSE_STORY_WORDS, TOUCH_MIN_WORDS):
+ * коэффициент языка текста (lang-words.ts — та же функция wordsFor для сборки, origin.ts). Русский текст — wordCount как был.
+ */
+export const answerWords = (text: string): number => wordsFor(wordCount(text), textLang(text));
+
 /** Уточнение без ИИ — по первому пункту минимума, которого нет в ответе. Один вопрос, на «вы», без «подробнее». */
 export function fallbackFollowup(question: Question, covered: string[]): string {
   return phrase(fallbackFollowupId(question, covered), "ru");
@@ -479,7 +501,7 @@ export function decideAfterCompleteness(
   }
   const already = ctx.state.asked_followups ?? [];
   // Совсем короткий первый ответ — хотя бы одно уточнение, даже если модель решила, что хватит или ИИ недоступен.
-  if (canAsk && asked === 0 && !ctx.answeringFollowup && ctx.answer !== undefined && wordCount(ctx.answer) < SHORT_ANSWER_WORDS) {
+  if (canAsk && asked === 0 && !ctx.answeringFollowup && ctx.answer !== undefined && answerWords(ctx.answer) < SHORT_ANSWER_WORDS) {
     const text = freshFollowup(res.followup, ctx.question, res.covered, already);
     if (text) return { kind: "followup", text };
   }
