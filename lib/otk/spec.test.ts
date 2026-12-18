@@ -9,7 +9,7 @@ import { BEHEST_MAX } from "@/lib/book/level/behest";
 import { LINK_MAX_SENTENCES, LINK_MAX_WORDS } from "@/lib/book/level/link";
 import { OVERRIDABLE_CHECKS } from "@/lib/book/level/review";
 import { METRICS } from "./passport";
-import { BOOK_VERSION, EVAL_METRICS, OTK_SPEC, OTK_THRESHOLDS, PRODUCT_RULES, gateCriteria, type ProductRule } from "./spec";
+import { BOOK_VERSION, EVAL_METRICS, OTK_BY_VERSION, OTK_SPEC, OTK_THRESHOLDS, PRODUCT_RULES, gateCriteria, otkThresholdsFor, type ProductRule } from "./spec";
 
 describe("ОТК: спецификация — одна на продукт и eval", () => {
   it("паритет: у каждого правила продукта есть критерий с метрикой eval", () => {
@@ -72,5 +72,22 @@ describe("ОТК: спецификация — одна на продукт и e
 
   it("человек может выпустить главой только отказ по связности, голосу или попарному сравнению", () => {
     expect([...OVERRIDABLE_CHECKS].sort()).toEqual(["coherence", "pairwise", "voice"]);
+  });
+
+  it("В2c: пороги по версии — Стандарт, Полная и без версии = общие числа; Короткая плотнее, но не сжатая", () => {
+    const T = OTK_THRESHOLDS;
+    const base = { lengthMin: T.lengthMin, lengthMax: T.lengthMax, newWordsMax: T.newWordsMax, coherenceMin: T.coherenceMin, thinMinSentences: T.thinMinSentences, thinMinWords: T.thinMinWords };
+    expect(OTK_BY_VERSION.standard).toEqual(base);
+    expect(OTK_BY_VERSION.full).toEqual(base);
+    expect(otkThresholdsFor(null)).toEqual(base);
+    expect(otkThresholdsFor(BOOK_VERSION)).toEqual(base);
+    const short = otkThresholdsFor("short");
+    // не сжатая: нижняя граница длины и тонкий раздел — как у всех
+    expect([short.lengthMin, short.thinMinSentences, short.thinMinWords]).toEqual([T.lengthMin, T.thinMinSentences, T.thinMinWords]);
+    // плотнее: меньше «воды» и связок, шов сшитой главы — вне полосы второй оценки
+    expect(short.lengthMax).toBeLessThan(T.lengthMax);
+    expect(short.lengthMax).toBeGreaterThan(short.lengthMin);
+    expect(short.newWordsMax).toBeLessThan(T.newWordsMax);
+    expect(short.coherenceMin).toBeCloseTo(T.coherenceMin + T.secondJudgeBand, 10);
   });
 });
