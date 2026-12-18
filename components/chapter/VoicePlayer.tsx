@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { RU_T } from "@/lib/i18n/ru-t";
 import type { T } from "@/lib/i18n/translate";
+import { listenTFor } from "./listen-t";
 
 // Плеер голоса: одна большая кнопка ▶ / ❚❚, полоса прогресса, время. Без библиотек.
 // Глава — несколько записей (основной ответ + ответы на уточнения): играем подряд в одном <audio>,
@@ -242,7 +243,8 @@ export function VoiceFailed({ src, t = RU_T }: { src: string; t?: T }) {
   );
 }
 
-export function VoicePlayer({ parts, t = RU_T }: { parts: VoicePart[]; t?: T }) {
+export function VoicePlayer({ parts, lang }: { parts: VoicePart[]; /** язык подписей — основной язык книги; не задан — русские */ lang?: string | null }) {
+  const t = listenTFor(lang);
   const [audio, chain] = useVoiceChain(parts);
   if (chain.failed) return <VoiceFailed src={parts[chain.index]?.src ?? parts[0]!.src} t={t} />;
 

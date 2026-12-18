@@ -4,8 +4,7 @@ import { prevStory } from "./voice-chain";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { fmt, VoiceControls, VoiceFailed, type VoicePart } from "./VoicePlayer";
-import { RU_T } from "@/lib/i18n/ru-t";
-import type { T } from "@/lib/i18n/translate";
+import { listenTFor } from "./listen-t";
 
 // #516 (флаг book_assembler — страница /listen/chapter существует только с ним): голоса главы одним плеером.
 // Сверху — какой рассказ звучит («Рассказ 2 из 5» и его название), большая кнопка, перемотка по главе, полоса главы
@@ -30,16 +29,17 @@ export function ChapterVoices({
   artist,
   album,
   between,
-  t = RU_T,
+  lang,
 }: {
   items: ChapterVoiceItem[];
   artist: string;
   album: string;
   /** между плеером и списком рассказов (эпиграф главы) */
   between?: React.ReactNode;
-  /** Л9c: подписи — на языке книги (страница /listen даёт listenT(язык)); по умолчанию русские */
-  t?: T;
+  /** Л9c: язык подписей — основной язык книги (страница /listen); не задан — русские. Функцию из сервера не передать, поэтому язык, а не `t` */
+  lang?: string | null;
 }) {
+  const t = listenTFor(lang);
   const { audio, chain, playable, parts, current, story, started, shares, into, storyLen, goStory, playIndex } = useChapterVoices(items, artist, album, t);
 
   return (
