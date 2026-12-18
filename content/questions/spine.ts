@@ -192,7 +192,7 @@ export const SPINE: SpineItem[] = [
     notes: ["«Где познакомились?» — один раз (#419)"],
   },
   {
-    id: "Y5", block: "youth", title: "Мечта и сбылась ли", level: "nice", questions: ["youth-05"],
+    id: "Y5", block: "youth", title: "Мечта и сбылась ли", level: "nice", standardPick: true, questions: ["youth-05"],
     slots: [slot("dream", "text", "о чём мечтал(а)"), slot("came_true", "text", "сбылось ли и когда")],
     caption: { f: "О чём я мечтала", m: "О чём я мечтал" },
     notes: ["Желание ≠ факт"],
@@ -267,14 +267,14 @@ export const SPINE: SpineItem[] = [
     gentle: "Если не хочется — можно пропустить",
   },
   {
-    id: "L4", block: "love", title: "Как выбирали имена детям", level: "nice", standardPick: true, questions: ["love-04"],
+    id: "L4", block: "love", title: "Как выбирали имена детям", level: "nice", questions: ["love-04"],
     when: { hasChildren: true },
     slots: [slot("names", "list", "имена детей"), slot("who", "name", "кто выбирал"), slot("why", "text", "почему так назвали")],
     caption: same("Как мы выбирали имена"),
     notes: ["Подпись: «Как выбирали имена детям»"],
   },
   {
-    id: "L6", block: "love", title: "Самый счастливый день", level: "nice", questions: ["love-05"],
+    id: "L6", block: "love", title: "Самый счастливый день", level: "nice", standardPick: true, questions: ["love-05"],
     slots: [slot("when", "year", "когда"), slot("event", "text", "что произошло"), slot("people", "list", "кто был рядом")],
     caption: same("Самый счастливый день"),
   },
@@ -287,7 +287,7 @@ export const SPINE: SpineItem[] = [
     notes: ["Единственный must: не травмирующий"],
   },
   {
-    id: "H2", block: "hardship", title: "Кто помогал", level: "nice", standardPick: true, questions: ["hardship-01"],
+    id: "H2", block: "hardship", title: "Кто помогал", level: "nice", questions: ["hardship-01"],
     slots: [slot("helper", "name", "кто помог"), slot("when", "year", "когда"), slot("how", "text", "чем помог")],
     caption: same("Кто нам помогал"),
   },
@@ -366,7 +366,7 @@ export const SPINE: SpineItem[] = [
     notes: ["Нужен древу и обеим сказкам (#405)"],
   },
   {
-    id: "G2", block: "legacy", title: "Чем гордится в детях и внуках", level: "nice", questions: ["legacy-03"],
+    id: "G2", block: "legacy", title: "Чем гордится в детях и внуках", level: "nice", standardPick: true, questions: ["legacy-03"],
     slots: [slot("who", "list", "кем гордится"), slot("what", "text", "чем именно"), slot("story", "text", "случай или деталь")],
     caption: same("Чем я горжусь в детях и внуках"),
     notes: ["Нет детей — часть «по детям» пропускается (CHILDREN_BRANCH)"],
