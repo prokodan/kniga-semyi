@@ -580,3 +580,73 @@ describe("В1b · PDF: оглавление и названия глав по в
     for (const b of ["youth", "love", "traditions"] as const) expect(folded.chapters.some((c) => c.block === b)).toBe(false);
   });
 });
+
+// ── В3c (контрольный аудит версий, docs/audit/2026-12-19-editions.md): краевые случаи сборки ───────
+
+describe("В3c · контроль: «Добавить язык» у Короткой и возврат доплаты после готовой книги", () => {
+  const ruRows = (tables: Record<string, Row[]>) => tables.book_chapters!.filter((r) => (r.lang ?? "ru") === "ru") as unknown as BookChapter[];
+
+  it("Короткая, книга ru → докупили ko: перевод — у пяти глав версии, у вошедших разделов строк нет, оригинал не пересобирается; повторный проход — без вызовов", async () => {
+    const { db, tables } = family("ru", LONGER);
+    const calls: Call[] = [];
+    const ai = withKoTranslate(calls);
+    holder.edition = "short";
+    for (const g of bookGroups(profileFor("short"))) await drive(db, ai, g.head);
+    expect(calls.filter((c) => c.step === "translate")).toEqual([]);
+
+    // «Добавить язык»: у книги теперь ru и ko
+    tables.families![0]!.book_langs = ["ru", "ko"];
+    calls.length = 0;
+    for (const b of LIFE_BLOCKS) await drive(db, ai, b);
+    const ko = tables.book_chapters!.filter((r) => r.lang === "ko");
+    expect(new Set(ko.map((r) => r.block))).toEqual(new Set(["roots", "childhood", "work", "hardship", "legacy"]));
+    // перевод дошёл до конца у каждой главы версии: готов или (сценарный переводчик теряет год и место) отклонён проверками
+    // перевода — тогда книга показывает переводы историй (как у любой книги без версии)
+    for (const r of ko) expect(["ready", "failed"], String(r.block)).toContain(r.status);
+    // корейская глава «Детство и юность» — оба раздела (абзац на рассказ, как у оригинала)
+    expect(ko.find((r) => r.block === "childhood")!.status).toBe("ready");
+    expect(String(ko.find((r) => r.block === "childhood")!.text).split(/\n{2,}/)).toHaveLength(2);
+    // ни одной пересборки оригинала: «Добавить язык» — только переводы
+    expect(calls.filter((c) => c.step === "assemble")).toEqual([]);
+    // оригинал не трогали: глав по-прежнему 5, рассказы на месте
+    expect(readyChapters(editionRows(ruRows(tables), profileFor("short")), ST).size).toBe(5);
+
+    calls.length = 0;
+    for (const b of LIFE_BLOCKS) await drive(db, ai, b);
+    expect(calls).toEqual([]);
+  });
+
+  it("возврат доплаты после готовой книги (Стандарт → снова Короткая): главы сливаются, ни рассказ, ни правка не теряются; «Корни» и «Слова внукам» без вызовов", async () => {
+    const { db, tables } = family("ru", LONGER);
+    const calls: Call[] = [];
+    const ai = scriptedAi(calls);
+    holder.edition = "standard";
+    for (const b of LIFE_BLOCKS) await drive(db, ai, b);
+    expect(readyChapters(editionRows(ruRows(tables), profileFor("standard")), ST).size).toBe(8);
+    const edit: ManualEdit = { paragraph: 0, text: "Правка семьи про юность.", origin: "h-y", at: "2026-12-18T12:00:00Z" };
+    tables.book_chapters!.find((r) => r.block === "youth")!.manual = [edit];
+
+    // возврат доплаты снял право на Стандарт — версия снова Короткая (lib/payments/editions.test.ts «возврат апгрейда»)
+    holder.edition = "short";
+    expect(staleHeads(ruRows(tables), profileFor("short"))).toEqual(["childhood", "work", "hardship"]);
+    calls.length = 0;
+    for (const b of LIFE_BLOCKS) await drive(db, ai, b);
+    for (const b of LIFE_BLOCKS) await drive(db, ai, b);
+
+    const after = ruRows(tables);
+    expect(staleHeads(after, profileFor("short"))).toEqual([]);
+    const book = readyChapters(editionRows(after, profileFor("short")), ST);
+    expect([...book.keys()].sort()).toEqual(["childhood", "hardship", "legacy", "roots", "work"]);
+    // каждый рассказ — ровно в одной главе версии
+    const printed = [...book.keys()].flatMap((b) => after.find((r) => r.block === b)!.story_order);
+    expect([...printed].sort()).toEqual(LIFE_BLOCKS.map((b) => `s-${b}`).sort());
+    // правка «Юности» — в объединённой главе, абзацем своего раздела; в прежней строке «Юность» её больше нет
+    const head = tables.book_chapters!.find((r) => r.block === "childhood")!;
+    const at = readStoredEdition(head.scores)!.paras.indexOf("youth");
+    expect(at).toBeGreaterThan(0);
+    expect(readManual(head.manual)).toEqual([{ ...edit, paragraph: at }]);
+    expect(tables.book_chapters!.filter((r) => r.block === "youth").flatMap((r) => readManual(r.manual))).toEqual([]);
+    // «Корни» и «Слова внукам» не пересобирались
+    expect(calls.filter((c) => !c.link).some((c) => c.blocks.includes("roots") || c.blocks.includes("legacy"))).toBe(false);
+  });
+});
