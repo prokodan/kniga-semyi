@@ -30,10 +30,11 @@ const STEPS: Step[] = [
   },
   { step: "уровень книги: «Решения», «Рецепты»", paths: ["app/(family)/f/[token]/decisions", "app/(family)/f/[token]/recipes", "components/book/DecisionsPage.tsx", "components/decisions"], now: 0, issue: "" }, // Л9c: было 46 — ключи dec.* / rcp.page.*
   { step: "словарь имён и «Проверьте слово»", paths: ["app/(family)/f/[token]/names"], now: 0, issue: "" }, // Л9c: было 42 — ключи nm.*
-  { step: "PDF: страница сборки книги", paths: ["app/book"], now: 39, issue: "#1177" },
+  { step: "PDF: страница сборки книги", paths: ["app/book"], now: 0, issue: "" },
   {
     step: "/listen и QR (экран читателя)",
-    paths: ["app/listen", "components/ui/v3/ListenChapter.tsx", "components/ui/v3/ListenPlayer.tsx", "components/ui/v3/ListenParts.tsx", "components/chapter/QrCode.tsx"],
+    paths: ["app/listen", "components/ui/v3/ListenChapter.tsx", "components/ui/v3/ListenPlayer.tsx", "components/ui/v3/ListenParts.tsx", "components/chapter/QrCode.tsx",
+      "components/chapter/VoicePlayer.tsx", "components/chapter/ChapterVoices.tsx"], // Л9d (#1433): плеер без design_v3 — подписи по языку книги
     now: 0, // Л8b: было 55 строк в 7 файлах (18.12) — подписи ключами listen.* / qr.* на основном языке книги
     issue: ISSUES.A08,
   },
@@ -48,8 +49,8 @@ const STEPS: Step[] = [
     issue: "",
   },
   { step: "подарок по промокоду", paths: ["app/(family)/checkout/[token]/gift"], now: 0, issue: "" }, // Л8e: было 24
-  { step: "древо семьи", paths: ["app/(family)/f/[token]/tree", "components/book/TreeView.tsx"], now: 106, issue: "#1177" },
-  { step: "сказки", paths: ["app/(family)/f/[token]/tales", "app/(family)/extras", "components/tale"], now: 164, issue: "#1177" },
+  { step: "древо семьи", paths: ["app/(family)/f/[token]/tree", "components/book/TreeView.tsx"], now: 0, issue: "" },
+  { step: "сказки", paths: ["app/(family)/f/[token]/tales", "app/(family)/extras", "components/tale"], now: 0, issue: "" },
 ];
 
 describe("экраны пути семьи: русские строки вне словаря по шагам сценария", () => {
@@ -61,8 +62,8 @@ describe("экраны пути семьи: русские строки вне �
     if (s.now > 0) it.fails(`${s.step}: переведён целиком (сейчас ${s.now} строк по-русски) · ${s.issue}`, () => expect(count(ROOT, s.paths).total).toBe(0));
   }
 
-  it("итог: 309 строк на 4 шагах (18.12: было 808 на 10; Л8e −125 — «Добавить язык» и подарок; Л8b −55 — /listen; Л9c −319 — интервью, история и глава, «Решения»/«Рецепты», словарь имён) — число для отчёта", () => {
-    expect(STEPS.reduce((a, s) => a + count(ROOT, s.paths).total, 0)).toBeLessThanOrEqual(309);
+  it("итог: 0 строк на 4 шагах (18.12: было 808 на 10; Л8e −125 — «Добавить язык» и подарок; Л8b −55 — /listen; Л9d −332 — PDF, древо, сказки, плеер; Л9c −319 — интервью, история и глава, «Решения»/«Рецепты», словарь имён) — число для отчёта", () => {
+    expect(STEPS.reduce((a, s) => a + count(ROOT, s.paths).total, 0)).toBeLessThanOrEqual(0);
   });
 
   it("счётчик видит русскую строку и не считает комментарии, таблицы подписей по языкам и казахский / украинский текст", () => {

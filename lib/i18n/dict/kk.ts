@@ -23,5 +23,8 @@ import { chapter } from "./kk/chapter";
 import { draft } from "./kk/draft";
 import { decisions } from "./kk/decisions";
 import { names } from "./kk/names";
+import { tree } from "./kk/tree";
+import { pdfpage } from "./kk/pdfpage";
+import { tale } from "./kk/tale";
 
-export const kk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...interview, ...chapter, ...draft, ...decisions, ...names };
+export const kk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...interview, ...chapter, ...draft, ...decisions, ...names };

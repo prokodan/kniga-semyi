@@ -3,8 +3,9 @@ import { useChapterVoices } from "./use-chapter-voices";
 import { prevStory } from "./voice-chain";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { listenT } from "@/components/ui/v3/ListenParts";
+import type { BookLang } from "@/lib/types";
 import { fmt, VoiceControls, VoiceFailed, type VoicePart } from "./VoicePlayer";
-import { listenTFor } from "./listen-t";
 
 // #516 (флаг book_assembler — страница /listen/chapter существует только с ним): голоса главы одним плеером.
 // Сверху — какой рассказ звучит («Рассказ 2 из 5» и его название), большая кнопка, перемотка по главе, полоса главы
@@ -29,18 +30,18 @@ export function ChapterVoices({
   artist,
   album,
   between,
-  lang,
+  lang = "ru",
 }: {
   items: ChapterVoiceItem[];
   artist: string;
   album: string;
   /** между плеером и списком рассказов (эпиграф главы) */
   between?: React.ReactNode;
-  /** Л9c: язык подписей — основной язык книги (страница /listen); не задан — русские. Функцию из сервера не передать, поэтому язык, а не `t` */
-  lang?: string | null;
+  /** Л9d (#1433): язык подписей — основной язык книги (читатель пришёл по QR) */
+  lang?: BookLang;
 }) {
-  const t = listenTFor(lang);
-  const { audio, chain, playable, parts, current, story, started, shares, into, storyLen, goStory, playIndex } = useChapterVoices(items, artist, album, t);
+  const t = listenT(lang);
+  const { audio, chain, playable, parts, current, story, started, shares, into, storyLen, goStory, playIndex } = useChapterVoices(items, artist, album);
 
   return (
     <div className="flex w-full flex-col items-center gap-7">
@@ -63,9 +64,9 @@ export function ChapterVoices({
           {story?.source && <p className="text-sm text-muted">{story.source}</p>}
         </div>
         {chain.failed ? (
-          <VoiceFailed src={parts[chain.index]?.src ?? parts[0]!.src} t={t} />
+          <VoiceFailed src={parts[chain.index]?.src ?? parts[0]!.src} lang={lang} />
         ) : (
-          <VoiceControls chain={chain} label={started ? t("listen.playOn") : t("listen.playChapter")} t={t} />
+          <VoiceControls chain={chain} lang={lang} label={started ? t("listen.playOn") : t("listen.playChapter")} />
         )}
 
         {playable.length > 1 && (

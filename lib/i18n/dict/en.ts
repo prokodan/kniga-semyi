@@ -21,5 +21,8 @@ import { chapter } from "./en/chapter";
 import { draft } from "./en/draft";
 import { decisions } from "./en/decisions";
 import { names } from "./en/names";
+import { tree } from "./en/tree";
+import { pdfpage } from "./en/pdfpage";
+import { tale } from "./en/tale";
 
-export const en: Record<Key, string> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...interview, ...chapter, ...draft, ...decisions, ...names };
+export const en: Record<Key, string> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...interview, ...chapter, ...draft, ...decisions, ...names };

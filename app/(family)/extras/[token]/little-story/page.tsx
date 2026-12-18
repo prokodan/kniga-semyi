@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { TaleBackLinks, TaleFontFaces, TaleHeading, TaleLead } from "@/components/tale/TaleBase";
 import { TaleBook } from "@/components/tale/TaleBook";
 import { getFamilyByToken } from "@/lib/db/access";
+import { getT } from "@/lib/i18n/server";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { uiHasKorean } from "@/lib/pipeline/langs";
 import { getTaleView } from "@/lib/tale";
@@ -11,7 +12,10 @@ import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { designV3For } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Книга семьи · история для самых маленьких", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("tale.meta.little"), robots: { index: false, follow: false } };
+}
 
 // /extras/<token>/little-story — «История семьи для самых маленьких» (#532, docs/v2/TALES.md §5).
 // ПОДАРОК семье: открывается бесплатно, когда книга записана целиком (lib/book/complete.ts); до этого — сколько осталось,
@@ -24,9 +28,9 @@ export default async function LittleStoryPage({ params }: { params: Promise<{ to
   if (!view) return <LinkNotFound token={token} />;
   const tale = await getTaleView(view.family.id, "little");
   const ko = uiHasKorean(familyBookLangs(view.family));
-  const kicker = "Подарок · малышам от 2–3 лет";
-  const lead =
-    "Наш подарок вашей семье за книгу, записанную целиком: настоящая история из книги простыми словами — 4 страницы с картинками, чтобы читать вслух малышам от 2–3 лет.";
+  const { t } = await getT();
+  const kicker = t("tale.kicker.little");
+  const lead = t("tale.lead.little");
 
   // #1227 (флаг design_v3): шапка и кнопки v3; книжка и действия — те же. Без флага — разметка ниже, как была
   if (await designV3For(view.family)) {
@@ -34,7 +38,7 @@ export default async function LittleStoryPage({ params }: { params: Promise<{ to
       <FamilyScreen
         width="narrow"
         eyebrow={kicker}
-        title="История для самых маленьких"
+        title={t("tale.little.title")}
         lead={<TaleLead set="little" ko={ko ? "가장 어린 손주를 위한 이야기" : null} lead={lead} />}
       >
         <TaleFontFaces set="little" />
@@ -49,7 +53,7 @@ export default async function LittleStoryPage({ params }: { params: Promise<{ to
       <TaleHeading
         set="little"
         kicker={kicker}
-        title="История для самых маленьких"
+        title={t("tale.little.title")}
         ko={ko ? "가장 어린 손주를 위한 이야기" : null}
         lead={lead}
       />

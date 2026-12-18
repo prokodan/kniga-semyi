@@ -16,6 +16,9 @@ const db = vi.hoisted(() => ({
   langs: [] as string[],
   stories: [] as { id: string; text_ru: string | null; text_ko: string | null }[],
   marked: [] as string[],
+  /** Л9a (#1417): строки глав семьи и отметки очереди пересборки */
+  chapters: [] as { family_id: string; storyteller_id: string; block: string; lang: string; status: string; scores: Record<string, unknown> }[],
+  refresh: [] as string[],
   /** Л8a: строки story_texts; null — клиента story_texts нет (getDbOrNullFor → null), как раньше */
   texts: null as null | { story_id: string; lang: string; title: string | null; text: string | null; quote: string | null; is_original?: boolean }[],
 }));
@@ -27,6 +30,12 @@ vi.mock("@/lib/db/api", () => ({
   }),
 }));
 vi.mock("@/lib/db", async (orig) => ({ ...(await orig<Record<string, unknown>>()), getDbOrNullFor: () => (db.texts ? {} : null) }));
+vi.mock("@/lib/db/book", () => ({
+  bookRepoFor: () => ({
+    chapterRows: async () => db.chapters,
+    refreshStore: () => ({ mark: async (k: { block: string }, reason: string) => void db.refresh.push(`${k.block}:${reason}`) }),
+  }),
+}));
 vi.mock("@/lib/book/texts", async (orig) => ({ ...(await orig<Record<string, unknown>>()), loadStoryTexts: async () => db.texts ?? [] }));
 
 import { writeBookLangs } from "@/app/api/families/[token]/langs/change";
@@ -47,6 +56,8 @@ beforeEach(() => {
   db.stories = [];
   db.marked = [];
   db.texts = null;
+  db.chapters = [];
+  db.refresh = [];
 });
 
 describe("«Добавить язык»: готовые истории встают на перевод", () => {
@@ -82,6 +93,38 @@ describe("«Добавить язык»: готовые истории вста�
   it("языки записаны даже когда переводить нечего (книга без готовых историй)", async () => {
     await writeBookLangs("fam-1", ["uk", "ko"], { kk: true, any: true });
     expect(db.langs).toEqual(["uk", "ko"]);
+  });
+});
+
+describe("«Добавить язык»: собранные главы — на пересборку, только где нового языка нет (#1417)", () => {
+  const ch = (block: string, lang: string, status = "ready", scores: Record<string, unknown> = {}) => ({ family_id: "fam-1", storyteller_id: "st-1", block, lang, status, scores });
+  const row = (story_id: string, lang: string, is_original = false) => ({ story_id, lang, title: "t", text: "Мен 1941 жылы туылдым.", quote: null, is_original });
+
+  it("книга kk с готовой главой → + en: раздел в очереди пересборки", async () => {
+    db.stories = [native("s-1")];
+    db.texts = [row("s-1", "kk", true)];
+    db.chapters = [ch("roots", "kk", "ready", { origin: "kk" })];
+    await writeBookLangs("fam-1", ["kk", "en"], { kk: true, any: true });
+    expect(db.refresh).toEqual(["roots:ready"]);
+  });
+
+  it("глава уже на всех языках, отклонённая и в работе — не отмечаются (лишних вызовов нет)", async () => {
+    db.texts = [];
+    db.chapters = [
+      ch("roots", "ru"), ch("roots", "ko"), ch("roots", "en"), // уже переведена — не трогаем
+      ch("childhood", "ru", "rejected"), // показывается рассказами — переводить нечего
+      ch("youth", "ru", "checking"), // в работе — сама дойдёт до перевода
+      ch("work", "ru"), ch("work", "ko"), // нет en — в очередь
+    ];
+    await writeBookLangs("fam-1", ["ru", "ko", "en"], { kk: true, any: true });
+    expect(db.refresh).toEqual(["work:ready"]);
+  });
+
+  it("ru-путь: те же языки ещё раз — ничего не отмечено", async () => {
+    db.texts = [];
+    db.chapters = [ch("roots", "ru"), ch("roots", "ko")];
+    await writeBookLangs("fam-1", ["ru", "ko"], { kk: true, any: true });
+    expect(db.refresh).toEqual([]);
   });
 });
 

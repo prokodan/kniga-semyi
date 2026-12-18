@@ -7,15 +7,25 @@ import "@/components/chapter/fonts";
 import type { CSSProperties, ReactNode, Ref } from "react";
 import type { PageData, Unit } from "@/components/kiosk/show2/pages";
 import type { ShowBook } from "@/components/kiosk/show2/types";
+import type { BookLang } from "@/lib/types";
 
 /** Переплёты: печать, нефрит, чернила, тёмная печать — по кругу. */
 export const TONES = ["bg-seal", "bg-jade", "bg-ink", "bg-seal-dark"] as const;
 export const toneOf = (i: number) => TONES[((i % TONES.length) + TONES.length) % TONES.length]!;
 
-export const SECOND_LANG: Record<"ko" | "kk", { lang: string; book: string; more: string; label: string; name: string }> = {
+/**
+ * Подписи языка книги на развороте: название на обложке, «Продолжение — в книге семьи», метка и имя языка. Л9a (#1390):
+ * все пять языков — второй язык книги en / uk / ru (book_any_lang) и основной не русский; ru — прежние строки разворота.
+ */
+export const SECOND_LANG: Record<BookLang, { lang: BookLang; book: string; more: string; label: string; name: string }> = {
+  ru: { lang: "ru", book: "Книга семьи", more: "Продолжение — в книге семьи", label: "RU", name: "русский" },
   ko: { lang: "ko", book: "우리 가족 이야기", more: "이야기는 가족의 책에서 이어집니다", label: "KR", name: "한국어" },
   kk: { lang: "kk", book: "Отбасы кітабы", more: "Жалғасы — отбасы кітабында", label: "KZ", name: "қазақша" },
+  en: { lang: "en", book: "Family Book", more: "Continued in the family book", label: "EN", name: "English" },
+  uk: { lang: "uk", book: "Книга родини", more: "Продовження — у книзі родини", label: "UA", name: "українська" },
 };
+/** Основной язык книги показа (у прежних книг поля нет — русский). */
+export const mainLang = (book: Pick<ShowBook, "lang">) => SECOND_LANG[book.lang ?? "ru"];
 
 const mix = (token: string, pct: number) => `color-mix(in srgb, var(--color-${token}) ${pct}%, transparent)`;
 
@@ -38,7 +48,8 @@ const SPINE: CSSProperties = {
 };
 
 export function Cover({ book, tone }: { book: ShowBook; tone: string }) {
-  const second = book.lang2 ? SECOND_LANG[book.lang2] : null;
+  const main = mainLang(book);
+  const second = book.lang2 && book.lang2 !== main.lang ? SECOND_LANG[book.lang2] : null;
   return (
     <div
       data-cover
@@ -57,8 +68,8 @@ export function Cover({ book, tone }: { book: ShowBook; tone: string }) {
           пример · <span lang="ko">예시</span>
         </span>
       )}
-      <span className="relative font-serif tracking-wide text-paper/80" style={{ fontSize: "4.2cqh", lineHeight: 1.3, ...EMBOSS }}>
-        {book.example && book.surname ? `Книга семьи ${book.surname}` : "Книга семьи"}
+      <span className="relative font-serif tracking-wide text-paper/80" style={{ fontSize: "4.2cqh", lineHeight: 1.3, ...EMBOSS }} {...(main.lang !== "ru" ? { lang: main.lang } : {})}>
+        {book.example && book.surname && main.lang === "ru" ? `Книга семьи ${book.surname}` : main.book}
         {second && (
           <span className="block" lang={second.lang}>
             {second.book}
@@ -97,7 +108,9 @@ const TEXT_BOX: CSSProperties = { top: "13cqw", left: "18cqw", right: "18cqw", b
 
 export function PageView({ data, book, side, style }: { data: PageData; book: ShowBook; side: "left" | "right"; style?: CSSProperties }) {
   const { page, ch, num } = data;
+  const main = mainLang(book);
   const second = page.lang === "second" && book.lang2 ? SECOND_LANG[book.lang2] : null;
+  const shown = second ?? main;
   const head: ReactNode = page.head ? (
     <header className="mb-[3cqh] flex flex-col gap-[1.2cqh]">
       <span className="text-muted" style={{ fontSize: "2.4cqh" }}>
@@ -115,7 +128,7 @@ export function PageView({ data, book, side, style }: { data: PageData; book: Sh
   ) : null;
   return (
     <section
-      lang={second?.lang ?? "ru"}
+      lang={shown.lang}
       data-page={side}
       data-num={num}
       className={`absolute top-0 h-full overflow-hidden bg-paper text-ink ${side === "left" ? "left-0 rounded-l-md" : "rounded-r-md"}`}
@@ -131,17 +144,17 @@ export function PageView({ data, book, side, style }: { data: PageData; book: Sh
           style={{ WebkitMaskImage: "linear-gradient(to bottom, black 95%, transparent)", maskImage: "linear-gradient(to bottom, black 95%, transparent)" }}
         >
           {head}
-          <p className="font-serif break-words whitespace-pre-line" style={{ fontSize: second?.lang === "ko" ? "2.55cqh" : "2.75cqh", lineHeight: 1.55 }}>
+          <p className="font-serif break-words whitespace-pre-line" style={{ fontSize: shown.lang === "ko" ? "2.55cqh" : "2.75cqh", lineHeight: 1.55 }}>
             {page.more ? `${page.text.replace(/[\s.,;:!?…]+$/, "")}…` : page.text}
           </p>
         </div>
       </div>
       <footer className="absolute inset-x-0 bottom-0 flex items-baseline justify-between gap-[1.3cqw] px-[5.1cqw] pb-[2.35cqh] text-muted" style={{ fontSize: "1.57cqh" }}>
-        <span className="min-w-0 flex-1 truncate">{page.more ? (second ? second.more : "Продолжение — в книге семьи") : ""}</span>
+        <span className="min-w-0 flex-1 truncate">{page.more ? shown.more : ""}</span>
         <span data-page-num className="font-serif text-ink-soft" style={{ fontSize: "1.8cqh" }}>
           {num}
         </span>
-        <span className="flex-1 text-right">{second ? second.label : "RU"}</span>
+        <span className="flex-1 text-right">{shown.label}</span>
       </footer>
     </section>
   );

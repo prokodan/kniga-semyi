@@ -11,6 +11,7 @@ import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { useRouter } from "next/navigation";
+import { useT } from "@/lib/i18n/client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PLACE_ROLES, type PlaceRole } from "@/lib/tree/edit";
 import { CARD, type TreeModel, type TreeNode } from "@/lib/tree/layout";
@@ -19,6 +20,8 @@ import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { TreeOp, TreeOpResult } from "@/lib/tree/ops";
 import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
 import { squarePhoto } from "./squarePhoto";
+import type { Locale } from "@/lib/i18n/locales";
+import type { T } from "@/lib/i18n/translate";
 
 const field = "w-full rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink placeholder:text-muted focus:border-ink focus:outline-none";
 // D2: кнопки — базовые (components/ui/Button), крупным шрифтом
@@ -88,9 +91,10 @@ function recordHref(token: string, familyName: string, n: TreeNode, startQuery: 
   return `/start?${q.toString()}`;
 }
 
-function recordLabel(n: TreeNode): string {
-  if (n.label && !n.isViewer && n.label.gen !== "родни") return `Записать историю ${n.label.gen}`;
-  return `Записать историю: ${n.name}`;
+// подпись родства (label.gen) приходит из lib/tree по-русски — по-русски и склоняется; на других языках — по имени
+function recordLabel(n: TreeNode, tt: T, locale: Locale): string {
+  if (locale === "ru" && n.label && !n.isViewer && n.label.gen !== "родни") return tt("tree.record.for", { gen: n.label.gen }); // i18n-ok: сравнение с данными lib/tree
+  return tt("tree.record.name", { name: n.name });
 }
 
 const initial = (s: string) => (s.trim()[0] ?? "·").toUpperCase();
@@ -121,6 +125,7 @@ function Avatar({ n, photo, size }: { n: TreeNode; photo?: string; size: "card" 
 const ariaName = (n: TreeNode) => [n.name, n.label?.ru, n.years].filter(Boolean).join(", ");
 
 export function TreeView({ links, caps, actions, familyName, model, photos, showKo, rowLang, storytellers, chapterTitles, book, opened, focusId, startQuery }: Props) {
+  const { t: tt } = useT();
   const edit = caps.canEdit && actions ? actions : null;
   const router = useRouter();
   const [view, setView] = useState<"tree" | "list">("tree");
@@ -145,10 +150,10 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
   const run = async (op: TreeOp) => {
     setBusy(true);
     try {
-      if (!edit) return done({ ok: false, message: "Здесь древо только для чтения." });
+      if (!edit) return done({ ok: false, message: tt("tree.err.readonly") });
       return done(await edit.tree(op));
     } catch {
-      return done({ ok: false, message: "Нет связи. Проверьте интернет и попробуйте ещё раз." });
+      return done({ ok: false, message: tt("tree.err.net") });
     }
   };
 
@@ -162,14 +167,14 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
         try {
           blob = await squarePhoto(file);
         } catch {
-          return done({ ok: false, message: "Это фото не открылось. Выберите другое (JPEG или PNG)." });
+          return done({ ok: false, message: tt("tree.err.photoOpen") });
         }
         fd.set("photo", blob, "photo.jpg");
       } else fd.set("remove", "1");
-      if (!edit) return done({ ok: false, message: "Здесь древо только для чтения." });
+      if (!edit) return done({ ok: false, message: tt("tree.err.readonly") });
       return done(await edit.photo(fd));
     } catch {
-      return done({ ok: false, message: "Нет связи. Проверьте интернет и попробуйте ещё раз." });
+      return done({ ok: false, message: tt("tree.err.net") });
     }
   };
 
@@ -192,18 +197,18 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
 
       {model.nodes.length === 0 ? (
         <p className={cardCls("deep", "md", "text-ink-soft")}>
-          {edit ? "Древо появится, когда соберётся первая глава. А пока можно добавить людей вручную — внизу страницы." : "Древо появится, когда соберётся первая глава."}
+          {edit ? tt("tree.empty.edit") : tt("tree.empty.read")}
         </p>
       ) : (
         <>
           <div className="flex items-center justify-between gap-3">
-            <div role="tablist" aria-label="Как показать древо" className="inline-flex rounded-button border border-line bg-paper p-1">
+            <div role="tablist" aria-label={tt("tree.view.aria")} className="inline-flex rounded-button border border-line bg-paper p-1">
               {(
                 [
-                  ["tree", "Древом"],
-                  ["list", "Списком"],
+                  ["tree", tt("tree.view.tree")],
+                  ["list", tt("tree.view.list")],
                 ] as const
-              ).map(([v, t]) => (
+              ).map(([v, label]) => (
                 <button
                   key={v}
                   type="button"
@@ -212,11 +217,11 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
                   onClick={() => setView(v)}
                   className={`min-h-12 rounded-button px-5 text-base ${view === v ? "bg-ink font-semibold text-paper" : "text-ink-soft"}`}
                 >
-                  {t}
+                  {label}
                 </button>
               ))}
             </div>
-            <span className="text-sm text-muted">{people} чел.</span>
+            <span className="text-sm text-muted">{tt("tree.people", { n: people })}</span>
           </div>
 
           {view === "tree" ? (
@@ -228,14 +233,14 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
           {view === "tree" && (
             <p className="text-sm text-muted">
               {edit
-                ? "Пунктир — человек стоит по слову из рассказа («бабушка»), но ещё не связан с остальными: нажмите и выберите, чья."
-                : "Пунктир — человек стоит по слову из рассказа («бабушка»), но ещё не связан с остальными."}
+                ? tt("tree.dashed.edit")
+                : tt("tree.dashed.read")}
               {model.chips.length > 0 && (
                 <>
                   {" "}
-                  Чтобы древо не мельчило, ветки двоюродных свёрнуты — нажмите «+ ещё» или{" "}
+                  {tt("tree.collapsed.before")}{" "}
                   <Link href={treeHref(links.tree, book, "all")} scroll={false} className="inline-flex min-h-12 items-center text-seal underline underline-offset-4">
-                    покажите всех
+                    {tt("tree.collapsed.link")}
                   </Link>
                   .
                 </>
@@ -247,9 +252,9 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
 
       {model.others.length > 0 && (
         <section className="flex flex-col gap-3">
-          <h2 className="text-sm tracking-widest text-seal uppercase">Ещё в рассказах</h2>
+          <h2 className="text-sm tracking-widest text-seal uppercase">{tt("tree.others.title")}</h2>
           <p className="text-ink-soft">
-            {edit ? "Люди из глав, о которых не сказано, кем приходятся. Если это родня — нажмите и поставьте на древо." : "Люди из глав, о которых не сказано, кем приходятся."}
+            {edit ? tt("tree.others.edit") : tt("tree.others.read")}
           </p>
           <ul className="flex flex-wrap gap-2">
             {model.others.map((o) => (
@@ -258,7 +263,7 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
                   type="button"
                   className="press min-h-12 rounded-button border border-line bg-paper px-4 py-2 text-left text-base active:bg-paper-deep"
                   onClick={() => open(o.id, "view")}
-                  aria-label={`${o.name}${o.label ? `, ${o.label.ru}` : ""}${edit ? " — поставить на древо" : ""}`}
+                  aria-label={`${o.name}${o.label ? `, ${o.label.ru}` : ""}${edit ? tt("tree.others.placeAria") : ""}`}
                 >
                   <span className="font-serif">{o.name}</span>
                   {o.label && <span className="text-ink-soft"> · {o.label.ru}</span>}
@@ -273,9 +278,9 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
 
       {edit && links.names ? (
         <p className="text-sm text-muted">
-          Имена здесь не меняют текст глав. Чтобы поправить, как имя написано в книге, — откройте{" "}
+          {tt("tree.namesNote.before")}{" "}
           <Link href={links.names} className="inline-flex min-h-12 items-center text-seal underline underline-offset-4">
-            Словарь имён
+            {tt("tree.namesNote.link")}
           </Link>
           .
         </p>
@@ -333,6 +338,7 @@ function TreeCanvas({
   opened: string[] | "all";
   focusId: string | null;
 }) {
+  const { t: tt } = useT();
   const vp = useRef<HTMLDivElement>(null);
   const [t, setT] = useState<Xform | null>(null);
   const [animate, setAnimate] = useState(false);
@@ -598,11 +604,11 @@ function TreeCanvas({
               href={treeHref(treeBase, book, nextOpen, c.owner)}
               scroll={false}
               data-testid="tree-more"
-              aria-label={`Показать ещё ${c.count}: семья ${owner?.name ?? ""}`}
+              aria-label={tt("tree.more.aria", { n: c.count, name: owner?.name ?? "" })}
               className="absolute flex items-center justify-center rounded-button border border-gold bg-paper text-base font-semibold text-ink"
               style={{ left: c.x, top: c.y, width: CARD.chipW, height: CARD.chipH }}
             >
-              + ещё {c.count}
+              {tt("tree.more", { n: c.count })}
             </Link>
           );
         })}
@@ -634,18 +640,18 @@ function TreeCanvas({
         })}
 
     </div>
-      <div className="flex flex-wrap items-center gap-2" aria-label="Масштаб древа">
-        <button type="button" className={round} onClick={() => zoom(0.8)} aria-label="Мельче">
+      <div className="flex flex-wrap items-center gap-2" aria-label={tt("tree.zoom.aria")}>
+        <button type="button" className={round} onClick={() => zoom(0.8)} aria-label={tt("tree.zoom.out")}>
           −
         </button>
-        <button type="button" className={round} onClick={() => zoom(1.25)} aria-label="Крупнее">
+        <button type="button" className={round} onClick={() => zoom(1.25)} aria-label={tt("tree.zoom.in")}>
           +
         </button>
-        <button type="button" className={tool} onClick={() => toViewer()} aria-label="К рассказчику">
-          <span aria-hidden>⌖</span> К рассказчику
+        <button type="button" className={tool} onClick={() => toViewer()} aria-label={tt("tree.toViewer")}>
+          <span aria-hidden>⌖</span> {tt("tree.toViewer")}
         </button>
-        <button type="button" className={tool} onClick={() => fitAll()} aria-label="Всё древо">
-          <span aria-hidden>⤢</span> Всё древо
+        <button type="button" className={tool} onClick={() => fitAll()} aria-label={tt("tree.fit")}>
+          <span aria-hidden>⤢</span> {tt("tree.fit")}
         </button>
       </div>
     </div>
@@ -653,6 +659,7 @@ function TreeCanvas({
 }
 
 function PersonCard({ n, photo, showKo, active, onOpen }: { n: TreeNode; photo?: string; showKo: boolean; active: boolean; onOpen: () => void }) {
+  const { t: tt } = useT();
   const border = n.isViewer ? "border-2 border-seal" : n.loose ? "border border-dashed border-muted" : "border border-line";
   // длинное имя (ФИО) — до 3 строк мельче, короткое — до 2; длиннее — «…», целиком — в листе по нажатию
   const words = n.name.trim().split(/\s+/);
@@ -686,7 +693,7 @@ function PersonCard({ n, photo, showKo, active, onOpen }: { n: TreeNode; photo?:
         {n.years && <span className="text-xs leading-tight text-muted">{n.years}</span>}
         {(n.isViewer || n.label) && (
           <span className={`mt-auto w-full truncate text-[11px] leading-tight tracking-wide uppercase ${n.isViewer ? "text-seal" : "text-jade"}`}>
-            {n.isViewer ? "📖 книга" : n.label!.ru}
+            {n.isViewer ? tt("tree.book") : n.label!.ru}
           </span>
         )}
       </span>
@@ -697,6 +704,7 @@ function PersonCard({ n, photo, showKo, active, onOpen }: { n: TreeNode; photo?:
 // ---------------- вид «Списком» ----------------
 
 function TreeList({ model, photos, showKo, rowLang, onOpen }: { model: TreeModel; photos: Record<string, string>; showKo: boolean; rowLang: RowLang; onOpen: (id: string) => void }) {
+  const { t: tt } = useT();
   const viewerFemale = model.nodes.find((n) => n.isViewer)?.gender === "f";
   const byGen = new Map<number, TreeNode[]>();
   for (const n of [...model.nodes, ...model.hidden]) byGen.set(n.gen, [...(byGen.get(n.gen) ?? []), n]);
@@ -710,7 +718,7 @@ function TreeList({ model, photos, showKo, rowLang, onOpen }: { model: TreeModel
         return (
           <section key={g} className="flex flex-col gap-2">
             <h2 className="text-sm tracking-widest text-muted uppercase">
-              {title?.ru ?? "Поколение"}
+              {title?.ru ?? tt("tree.generation")}
               {title?.second && (
                 <span lang={title.lang ?? undefined} className="tracking-normal normal-case">
                   {" "}
@@ -735,7 +743,7 @@ function TreeList({ model, photos, showKo, rowLang, onOpen }: { model: TreeModel
                           {n.nameKo}
                         </span>
                       )}
-                      <span className="text-sm text-muted">{[n.isViewer ? "📖 книга" : n.label?.ru, n.years].filter(Boolean).join(" · ")}</span>
+                      <span className="text-sm text-muted">{[n.isViewer ? tt("tree.book") : n.label?.ru, n.years].filter(Boolean).join(" · ")}</span>
                     </span>
                   </button>
                 </li>
@@ -751,6 +759,7 @@ function TreeList({ model, photos, showKo, rowLang, onOpen }: { model: TreeModel
 // ---------------- лист человека ----------------
 
 function Sheet({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+  const { t: tt } = useT();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
@@ -767,7 +776,7 @@ function Sheet({ children, onClose }: { children: React.ReactNode; onClose: () =
         <div className="mx-auto mb-3 h-1.5 w-12 rounded-button bg-line" aria-hidden />
         {children}
         <button type="button" onClick={onClose} className={`${secondary} mt-4 w-full`}>
-          Закрыть
+          {tt("tree.close")}
         </button>
       </div>
     </div>
@@ -825,7 +834,8 @@ function PersonSheet({
   const target = others.find((o) => o.id === into);
   const onTree = placed.some((p) => p.id === n.id);
   const chapters = n.storyIds.filter((id) => chapterTitles[id]);
-  const born = n.gender === "f" ? "родилась" : n.gender === "m" ? "родился" : "место рождения:";
+  const { t: tt, locale } = useT();
+  const born = n.gender === "f" ? tt("tree.born.f") : n.gender === "m" ? tt("tree.born.m") : tt("tree.born.n");
 
   return (
     <div className="flex flex-col gap-4">
@@ -840,14 +850,14 @@ function PersonSheet({
               </span>
             )}
           </p>
-          <p className="text-ink-soft">{[n.isViewer ? "📖 своя книга" : n.label?.ru, n.years].filter(Boolean).join(" · ")}</p>
+          <p className="text-ink-soft">{[n.isViewer ? tt("tree.ownBook") : n.label?.ru, n.years].filter(Boolean).join(" · ")}</p>
           {n.place && (
             <p className="text-ink-soft">
               {born} {n.place}
             </p>
           )}
-          {n.kinOnly && <p className="text-sm text-muted">Имя пока не записано — впишите, если знаете.</p>}
-          {n.checked && <p className="text-sm text-jade">✓ проверено семьёй</p>}
+          {n.kinOnly && <p className="text-sm text-muted">{tt("tree.kinOnly")}</p>}
+          {n.checked && <p className="text-sm text-jade">{tt("tree.checked")}</p>}
         </div>
       </div>
 
@@ -856,7 +866,7 @@ function PersonSheet({
           {canEdit && (
             <div className="flex flex-wrap gap-3">
               <label className={`${secondary} inline-flex cursor-pointer items-center ${busy ? "opacity-50" : ""}`}>
-                📷 {photo ? "Другое фото" : "Добавить фото"}
+                📷 {photo ? tt("tree.photo.change") : tt("tree.photo.add")}
                 <input
                   type="file"
                   accept="image/*"
@@ -872,16 +882,16 @@ function PersonSheet({
               </label>
               {n.ownPhoto && (
                 <button type="button" className={secondary} disabled={busy} onClick={() => void onPhoto(null)}>
-                  Убрать фото
+                  {tt("tree.photo.remove")}
                 </button>
               )}
             </div>
           )}
-          {busy && <p className="text-sm text-muted">Сохраняем…</p>}
+          {busy && <p className="text-sm text-muted">{tt("tree.saving")}</p>}
 
           {chapters.length > 0 && (
             <div className="flex flex-col gap-2">
-              <p className="text-sm tracking-widest text-muted uppercase">Вспоминают в главах</p>
+              <p className="text-sm tracking-widest text-muted uppercase">{tt("tree.inChapters")}</p>
               <div className="flex flex-wrap gap-2">
                 {chapters.map((id) =>
                   links.chapterQuery !== null ? (
@@ -901,30 +911,30 @@ function PersonSheet({
           {n.storytellerId && ownBook ? (
             links.book ? (
               <Link href={links.book} className={`${linkRow} border border-gold bg-paper-deep font-semibold`}>
-                <span>📖 Открыть книгу «{familyName}»</span>
+                <span>📖 {tt("tree.openBook", { name: familyName })}</span>
                 <span className="text-seal">→</span>
               </Link>
             ) : null
           ) : links.recordFrom !== null ? (
             <Link href={recordHref(links.recordFrom, familyName, n, startQuery)} className={`${linkRow} bg-seal font-semibold text-paper`} data-testid="record-story">
-              <span>{recordLabel(n)}</span>
+              <span>{recordLabel(n, tt, locale)}</span>
               <span>→</span>
             </Link>
           ) : null}
-          {!n.storytellerId && links.recordFrom !== null && <p className="-mt-1 text-sm text-muted">Вторая книга в семье — со скидкой {SECOND_BOOK_PCT} % (после оплаты первой).</p>}
+          {!n.storytellerId && links.recordFrom !== null && <p className="-mt-1 text-sm text-muted">{tt("tree.secondBook", { pct: SECOND_BOOK_PCT })}</p>}
           {canEdit && (
             <div className="flex flex-wrap gap-3">
               <button type="button" className={secondary} onClick={() => setMode("edit")}>
-                ✎ Исправить
+                ✎ {tt("tree.edit")}
               </button>
               {others.length > 0 && (
                 <button type="button" className={secondary} onClick={() => setMode("merge")}>
-                  Это тот же человек…
+                  {tt("tree.merge")}
                 </button>
               )}
               {placed.length > 0 && !n.isViewer && (
                 <button type="button" className={onTree ? secondary : `${secondary} border-seal`} onClick={() => setMode("place")}>
-                  {onTree ? "Поставить на место" : "Поставить на древо"}
+                  {onTree ? tt("tree.place.onTree") : tt("tree.place.add")}
                 </button>
               )}
             </div>
@@ -943,47 +953,47 @@ function PersonSheet({
           }}
         >
           <label className="flex flex-col gap-1">
-            <span className="text-sm text-muted">Имя</span>
-            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={80} className={field} autoComplete="off" placeholder={n.kinOnly ? `Как звали? (${n.name.toLowerCase()})` : ""} disabled={busy} />
+            <span className="text-sm text-muted">{tt("tree.f.name")}</span>
+            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={80} className={field} autoComplete="off" placeholder={n.kinOnly ? tt("tree.f.howCalled", { name: n.name.toLowerCase() }) : ""} disabled={busy} />
           </label>
           {showKo && (
             <label className="flex flex-col gap-1">
-              <span className="text-sm text-muted">По-корейски</span>
+              <span className="text-sm text-muted">{tt("tree.f.ko")}</span>
               <input value={form.nameKo} onChange={(e) => setForm({ ...form, nameKo: e.target.value })} maxLength={80} className={field} lang="ko" autoComplete="off" disabled={busy} />
             </label>
           )}
           <div className="grid grid-cols-2 gap-3">
             <label className="flex flex-col gap-1">
-              <span className="text-sm text-muted">Год рождения</span>
+              <span className="text-sm text-muted">{tt("tree.f.birth")}</span>
               <input value={form.birthYear} onChange={(e) => setForm({ ...form, birthYear: e.target.value })} inputMode="numeric" maxLength={4} className={field} placeholder="1915" disabled={busy} />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-sm text-muted">Год смерти</span>
-              <input value={form.deathYear} onChange={(e) => setForm({ ...form, deathYear: e.target.value })} inputMode="numeric" maxLength={4} className={field} placeholder="если ушёл" disabled={busy} />
+              <span className="text-sm text-muted">{tt("tree.f.death")}</span>
+              <input value={form.deathYear} onChange={(e) => setForm({ ...form, deathYear: e.target.value })} inputMode="numeric" maxLength={4} className={field} placeholder={tt("tree.f.deathPh")} disabled={busy} />
             </label>
           </div>
           {!n.storytellerId && (
             <label className="flex flex-col gap-1">
-              <span className="text-sm text-muted">Где родились</span>
+              <span className="text-sm text-muted">{tt("tree.f.place")}</span>
               <input
                 value={form.birthPlace}
                 onChange={(e) => setForm({ ...form, birthPlace: e.target.value })}
                 maxLength={80}
                 className={field}
                 autoComplete="off"
-                placeholder="село, город, область"
+                placeholder={tt("tree.f.placePh")}
                 disabled={busy}
                 data-testid="birth-place"
               />
             </label>
           )}
-          <div className="flex gap-2" role="radiogroup" aria-label="Он или она">
+          <div className="flex gap-2" role="radiogroup" aria-label={tt("tree.f.gender")}>
             {(
               [
-                ["m", "Он"],
-                ["f", "Она"],
+                ["m", tt("tree.f.he")],
+                ["f", tt("tree.f.she")],
               ] as const
-            ).map(([g, t]) => (
+            ).map(([g, label]) => (
               <button
                 key={g}
                 type="button"
@@ -992,16 +1002,16 @@ function PersonSheet({
                 onClick={() => setForm({ ...form, gender: g })}
                 className={`min-h-12 flex-1 rounded-button border px-4 ${form.gender === g ? "border-ink bg-paper-deep font-semibold" : "border-line bg-paper text-ink-soft"}`}
               >
-                {t}
+                {label}
               </button>
             ))}
           </div>
           <div className="flex flex-wrap gap-3">
             <button type="submit" className={primary} disabled={busy}>
-              {busy ? "Сохраняем…" : "Сохранить"}
+              {busy ? tt("tree.saving") : tt("tree.save")}
             </button>
             <button type="button" className={secondary} onClick={() => setMode("view")} disabled={busy}>
-              Отмена
+              {tt("tree.cancel")}
             </button>
           </div>
         </form>
@@ -1010,9 +1020,9 @@ function PersonSheet({
       {canEdit && mode === "merge" && (
         <div className="flex flex-col gap-3">
           <label className="flex flex-col gap-1">
-            <span>«{n.name}» — это тот же человек, что…</span>
+            <span>{tt("tree.merge.q", { name: n.name })}</span>
             <select value={into} onChange={(e) => (setInto(e.target.value), setSure(false))} className={field} disabled={busy}>
-              <option value="">выберите</option>
+              <option value="">{tt("tree.merge.choose")}</option>
               {others.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name}
@@ -1021,13 +1031,13 @@ function PersonSheet({
               ))}
             </select>
           </label>
-          {target && <p className="text-sm text-ink-soft">На древе останется «{target.name}». Тексты глав не меняются.</p>}
+          {target && <p className="text-sm text-ink-soft">{tt("tree.merge.stays", { name: target.name })}</p>}
           <div className="flex flex-wrap gap-3">
             <button type="button" className={primary} disabled={busy || !into} onClick={() => (sure ? void onSubmit({ op: "merge", id: n.id, into }) : setSure(true))}>
-              {busy ? "Объединяем…" : sure ? "Да, это один человек" : "Объединить"}
+              {busy ? tt("tree.merge.busy") : sure ? tt("tree.merge.sure") : tt("tree.merge.do")}
             </button>
             <button type="button" className={secondary} onClick={() => setMode("view")} disabled={busy}>
-              Отмена
+              {tt("tree.cancel")}
             </button>
           </div>
         </div>
@@ -1036,18 +1046,18 @@ function PersonSheet({
       {canEdit && mode === "place" && (
         <div className="flex flex-col gap-3">
           <p>
-            <span className="font-semibold">{n.name}</span> — это…
+            <span className="font-semibold">{n.name}</span> {tt("tree.place.is")}
           </p>
-          <select value={role} onChange={(e) => setRole(e.target.value as PlaceRole | "")} className={field} disabled={busy} aria-label="Кем приходится">
-            <option value="">кем приходится</option>
+          <select value={role} onChange={(e) => setRole(e.target.value as PlaceRole | "")} className={field} disabled={busy} aria-label={tt("tree.place.roleAria")}>
+            <option value="">{tt("tree.place.role")}</option>
             {PLACE_ROLES.map((r) => (
               <option key={r.role} value={r.role}>
                 {r.ru}
               </option>
             ))}
           </select>
-          <select value={other} onChange={(e) => setOther(e.target.value)} className={field} disabled={busy} aria-label="Для кого">
-            <option value="">для кого</option>
+          <select value={other} onChange={(e) => setOther(e.target.value)} className={field} disabled={busy} aria-label={tt("tree.place.forAria")}>
+            <option value="">{tt("tree.place.for")}</option>
             {placed
               .filter((o) => o.id !== n.id)
               .map((o) => (
@@ -1057,13 +1067,13 @@ function PersonSheet({
                 </option>
               ))}
           </select>
-          <p className="text-sm text-muted">Прежние связи этого человека на древе заменятся новой.</p>
+          <p className="text-sm text-muted">{tt("tree.place.replaced")}</p>
           <div className="flex flex-wrap gap-3">
             <button type="button" className={primary} disabled={busy || !role || !other} onClick={() => role && void onSubmit({ op: "place", id: n.id, role, other })}>
-              {busy ? "Сохраняем…" : "Поставить"}
+              {busy ? tt("tree.saving") : tt("tree.place.do")}
             </button>
             <button type="button" className={secondary} onClick={() => setMode("view")} disabled={busy}>
-              Отмена
+              {tt("tree.cancel")}
             </button>
           </div>
         </div>
@@ -1073,6 +1083,7 @@ function PersonSheet({
 }
 
 function AddPerson({ nodes, busy, onSubmit }: { nodes: TreeNode[]; busy: boolean; onSubmit: (op: TreeOp) => Promise<boolean> }) {
+  const { t: tt } = useT();
   const empty = { name: "", nameKo: "", birthYear: "", deathYear: "", role: "" as PlaceRole | "", other: "" };
   const [form, setForm] = useState(empty);
   // #1243: имя, годы, «кем приходится» и «для кого», выбранные до гидрации, — в состояние (кнопка «Добавить» включается по нему)
@@ -1080,7 +1091,7 @@ function AddPerson({ nodes, busy, onSubmit }: { nodes: TreeNode[]; busy: boolean
   if (nodes.length === 0) return null;
   return (
     <section className="flex flex-col gap-3 border-t border-line pt-6">
-      <h2 className="font-serif text-2xl">Добавить человека</h2>
+      <h2 className="font-serif text-2xl">{tt("tree.add.title")}</h2>
       <form
         ref={early}
         className="flex flex-col gap-3"
@@ -1091,18 +1102,18 @@ function AddPerson({ nodes, busy, onSubmit }: { nodes: TreeNode[]; busy: boolean
           if (ok) setForm(empty);
         }}
       >
-        <input name="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={80} className={field} placeholder="Имя, например: Ли Мария" autoComplete="off" disabled={busy} aria-label="Имя" />
+        <input name="name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={80} className={field} placeholder={tt("tree.add.namePh")} autoComplete="off" disabled={busy} aria-label={tt("tree.f.name")} />
         <div className="grid grid-cols-2 gap-3">
-          <select name="role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as PlaceRole | "" })} className={field} disabled={busy} aria-label="Кем приходится">
-            <option value="">кем приходится</option>
+          <select name="role" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as PlaceRole | "" })} className={field} disabled={busy} aria-label={tt("tree.place.roleAria")}>
+            <option value="">{tt("tree.place.role")}</option>
             {PLACE_ROLES.map((r) => (
               <option key={r.role} value={r.role}>
                 {r.ru}
               </option>
             ))}
           </select>
-          <select name="other" value={form.other} onChange={(e) => setForm({ ...form, other: e.target.value })} className={field} disabled={busy} aria-label="Для кого">
-            <option value="">для кого</option>
+          <select name="other" value={form.other} onChange={(e) => setForm({ ...form, other: e.target.value })} className={field} disabled={busy} aria-label={tt("tree.place.forAria")}>
+            <option value="">{tt("tree.place.for")}</option>
             {nodes.map((o) => (
               <option key={o.id} value={o.id}>
                 {o.name}
@@ -1111,11 +1122,11 @@ function AddPerson({ nodes, busy, onSubmit }: { nodes: TreeNode[]; busy: boolean
           </select>
         </div>
         <div className="grid grid-cols-2 gap-3">
-          <input name="birthYear" value={form.birthYear} onChange={(e) => setForm({ ...form, birthYear: e.target.value })} inputMode="numeric" maxLength={4} className={field} placeholder="Год рождения" disabled={busy} aria-label="Год рождения" />
-          <input name="deathYear" value={form.deathYear} onChange={(e) => setForm({ ...form, deathYear: e.target.value })} inputMode="numeric" maxLength={4} className={field} placeholder="Год смерти" disabled={busy} aria-label="Год смерти" />
+          <input name="birthYear" value={form.birthYear} onChange={(e) => setForm({ ...form, birthYear: e.target.value })} inputMode="numeric" maxLength={4} className={field} placeholder={tt("tree.f.birth")} disabled={busy} aria-label={tt("tree.f.birth")} />
+          <input name="deathYear" value={form.deathYear} onChange={(e) => setForm({ ...form, deathYear: e.target.value })} inputMode="numeric" maxLength={4} className={field} placeholder={tt("tree.f.death")} disabled={busy} aria-label={tt("tree.f.death")} />
         </div>
         <button type="submit" className={`${primary} self-start`} disabled={busy || !form.name.trim() || !form.role || !form.other}>
-          {busy ? "Добавляем…" : "Добавить"}
+          {busy ? tt("tree.add.busy") : tt("tree.add.do")}
         </button>
       </form>
     </section>

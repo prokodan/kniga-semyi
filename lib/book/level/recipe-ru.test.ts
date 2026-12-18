@@ -40,3 +40,55 @@ describe("Л8b #1386: рецепт на языке рассказа — пере
     expect(seen.every((x) => (x.from ?? "kk") === "kk")).toBe(true);
   });
 });
+
+// Л9a (#1432): рецепт из истории на языке рассказа — обратный перевод на язык оригинала (правила пар Л6b) и сверка кодом
+describe("#1432 обратный перевод рецепта для пар не с русского", () => {
+  const withNums: FamilyRecipe = { ...kk, ingredients: ["2 стақан ұн", "айран"], steps: ["Қамырды 3 сағат қойдық.", "Майда пісірдік."] };
+  const fwd = "баурсак\n\nбабушка\n\n2 стакана муки, айран\n\nТесто ставили на 3 часа.\n\nЖарили в масле.";
+  function stub(back: string) {
+    const seen: string[] = [];
+    const ai = {
+      run: async (_step: string, input: { from?: string; to?: string }) => {
+        seen.push(`${input.from}→${input.to}`);
+        return { text_ko: input.from === "kk" ? fwd : back, title_ko: "", quote_ko: "", names: [] };
+      },
+      runWithMeta: async () => {
+        throw new Error("back_translate (сверка с русским) для такой пары не зовётся");
+      },
+    } as never;
+    return { ai, seen };
+  }
+
+  it("kk → ru: обратный перевод ru → kk сошёлся (абзацы, продукты, числа) — перевод годен", async () => {
+    const { ai, seen } = stub("бауырсақ\n\nәжем\n\n2 стақан ұн, айран\n\nҚамырды 3 сағат қойдық.\n\nМайда пісірдік.");
+    const t = await translateRecipe(ai, { recipe: withNums, lang: "ru", names: [], required: [] });
+    expect(t.reason).toBeNull();
+    expect(t.tr?.ingredients).toEqual(["2 стакана муки", "айран"]);
+    expect(seen).toEqual(["kk→ru", "ru→kk"]);
+  });
+
+  it("число потерялось в переводе — рецепт без перевода, причина в reasons", async () => {
+    const { ai } = stub("бауырсақ\n\nәжем\n\n2 стақан ұн, айран\n\nҚамырды кешке қойдық.\n\nМайда пісірдік.");
+    const t = await translateRecipe(ai, { recipe: withNums, lang: "ru", names: [], required: [] });
+    expect(t.tr).toBeNull();
+    expect(t.reason).toContain("обратный перевод: числа оригинала потерялись: 3");
+  });
+
+  it("продуктов в обратном переводе меньше — рецепт без перевода", async () => {
+    const { ai } = stub("бауырсақ\n\nәжем\n\n2 стақан ұн\n\nҚамырды 3 сағат қойдық.\n\nМайда пісірдік.");
+    expect((await translateRecipe(ai, { recipe: withNums, lang: "ru", names: [], required: [] })).reason).toContain("продуктов");
+  });
+
+  it("русский рецепт → en: как раньше, без обратного перевода", async () => {
+    const seen: string[] = [];
+    const ai = {
+      run: async (_s: string, input: { from?: string; to?: string }) => (seen.push(`${input.from}→${input.to}`), { text_ko: "kuksi\n\nomani\n\nnoodles, broth\n\nPulled noodles.\n\nPoured broth.", title_ko: "", quote_ko: "", names: [] }),
+      runWithMeta: async () => {
+        throw new Error("не ждали");
+      },
+    } as never;
+    const t = await translateRecipe(ai, { recipe: ru, lang: "en", names: [], required: [] });
+    expect(t.reason).toBeNull();
+    expect(seen.every((x) => x.startsWith("ru→"))).toBe(true);
+  });
+});

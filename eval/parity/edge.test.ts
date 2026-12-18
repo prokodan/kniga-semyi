@@ -151,12 +151,23 @@ describe("рассказчик-мужчина / женщина", () => {
     expect(genderFromAnswers(["Я родилась в Уштобе и выросла там."])).toBe("f");
     expect(genderFromAnswers(["Я родился в Уштобе и вырос там."])).toBe("m");
   });
-  it.fails("uk: род по глаголам («народилася» / «народився») — как в русском · #1387", () => {
+  // Л9a (#1387, A-16): украинские глаголы — свои окончания (-ла / -лася, -в / -вся)
+  it("uk: род по глаголам («народилася» / «народився») — как в русском · #1387", () => {
     expect(genderFromAnswers(["Я народилася в Уштобе і виросла там."])).toBe("f");
     expect(genderFromAnswers(["Я народився в Уштобе і виріс там."])).toBe("m");
+    expect(genderFromAnswers(["Потім я працювала в школі, я навчалася в Алмати."])).toBe("f");
+    expect(genderFromAnswers(["Потім я працював у колгоспі, я навчався в Алмати."])).toBe("m");
+    expect(genderFromAnswers(["Мені було п'ять років, я жила у Львові."])).toBe(null); // один признак — мало
   });
-  it("kk / ko / en: глагол рода не несёт — пол берётся из анкеты, по речи не определяется (не дефект)", () => {
+  it("kk / ko / en: глагол рода не несёт — по обычной речи пол не определяется (не дефект)", () => {
     for (const t of ["Мен Үштөбеде тудым.", "나는 우슈토베에서 태어났다.", "I was born in Ushtobe."]) expect(genderFromAnswers([t])).toBeNull();
+  });
+  it("ko / en: только явные слова о себе — «I was a little girl», «딸로 태어났어요» · #1387", () => {
+    expect(genderFromAnswers(["When I was a little girl we lived in Ushtobe."])).toBe("f");
+    expect(genderFromAnswers(["As a boy I helped my father on the farm."])).toBe("m");
+    expect(genderFromAnswers(["저는 1941년에 딸로 태어났어요."])).toBe("f");
+    expect(genderFromAnswers(["저는 집안의 아들로 태어났어요."])).toBe("m");
+    expect(genderFromAnswers(["My daughter was born in 1970."])).toBeNull(); // о дочери, не о себе
   });
 });
 

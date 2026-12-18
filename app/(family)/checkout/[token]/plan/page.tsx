@@ -11,7 +11,8 @@ import { addLangOffers, langsLocked } from "@/lib/payments/langs";
 import { formatKzt } from "@/lib/payments/plans";
 import { langPriceKzt, loadPriceBook, ownedBooks, paidBooksCount, paymentsV2, plansFrom, serverPayments } from "@/lib/payments/server";
 import { digitalRows, hasBook, langRows, printRows, taleRow, type ShopRow } from "@/lib/payments/shop";
-import { effectiveBookLangs, LANG_UI } from "@/lib/pipeline/langs";
+import { LANG_UI } from "@/lib/pipeline/langs";
+import { familyBookLangs, familyLangFlags } from "@/lib/pipeline/book-langs";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { flagFor } from "@/lib/source-flag";
 import { getTaleView } from "@/lib/tale";
@@ -66,9 +67,10 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
   const tariff = { token, plans: plansFrom(book), book, owned, paidBooks };
   const digital = digitalRows(tariff, locale);
   const print = printRows(tariff, locale);
-  const langs = effectiveBookLangs(family, true);
+  // Л9a (#1416): языки книги и предложения «Добавить язык» — по флагам семьи (book_any_lang: докупленный en / uk виден)
+  const langs = familyBookLangs(family);
   const langNames = langs.map((l) => (l === "ru" ? "русский" : LANG_UI[l].name)); // i18n-ok: названия по-русски, экран переводит их через phrase()
-  const langList = langChange ? langRows({ token, current: langNames, locked: langsLocked(view.stories), offers: addLangOffers(langs, langPrice) }, locale) : [];
+  const langList = langChange ? langRows({ token, current: langNames, locked: langsLocked(view.stories), offers: addLangOffers(langs, langPrice, familyLangFlags(family)) }, locale) : [];
   const taleItem = tale2
     ? taleRow({ token, priceKzt: tale?.access?.priceKzt ?? book.amounts["extra.tale2"] ?? TALE2_EXTRA_KZT, open: Boolean(tale?.access?.open), threshold: tale?.threshold ?? null }, locale)
     : null;

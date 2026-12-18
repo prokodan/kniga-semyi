@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { cardCls } from "@/components/ui/Card";
 import { getFamilyByToken } from "@/lib/db/access";
+import { lineTitle } from "@/lib/payments/catalog";
 import { formatKzt } from "@/lib/payments/plans";
 import { paymentsV2, serverPayments } from "@/lib/payments/server";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
@@ -38,7 +39,7 @@ export default async function DemoPayPage({
   if (!order || order.family_id !== view.family.id) notFound();
   const enc = encodeURIComponent(token);
   const done = from === "record" ? `/checkout/${enc}?from=record` : `/extras/${enc}?paid=1`;
-  const { t } = await getT();
+  const { t, locale } = await getT();
 
   // Д3c (флаг design_v3): тот же экран «провайдера» в виде v3
   const v3 = await designV3For(view.family);
@@ -47,7 +48,7 @@ export default async function DemoPayPage({
       <section className={v3 ? SHOP_V3.card : cardCls("paper", "md", "flex flex-col gap-2")}>
         {order.items.map((l) => (
           <p key={l.sku} className="flex items-baseline justify-between gap-3">
-            <span>{l.title}</span>
+            <span>{lineTitle(l, locale)}</span>
             <span className="whitespace-nowrap">{formatKzt(l.totalKzt)}</span>
           </p>
         ))}

@@ -33,8 +33,15 @@ export interface ShowChapter {
   textKo: string | null;
   /** #729: связная глава раздела (книга 2.0), а не отдельный рассказ; у v1 поля нет */
   linked?: true;
-  /** К1 «Показ 2.0»: язык titleKo / quoteKo / textKo, если это казахский (RU | KZ); нет — корейский, как было */
-  lang2?: "kk";
+  /**
+   * К1 «Показ 2.0»: язык titleKo / quoteKo / textKo, если это казахский (RU | KZ); нет — корейский, как было.
+   * Л9a (#1390): у книги на любом языке (display.any) — любой второй язык книги (en / uk / ru тоже).
+   */
+  lang2?: BookLang;
+  /** Л9a (#1390): язык textRu / title / quote, если это не русский (основной язык книги на любом языке); нет — русский */
+  lang?: BookLang;
+  /** Л9a (#1390): имя раздела на втором языке (книга на любом языке); нет — sectionKo, как было */
+  section2?: string;
 }
 
 /** К1: сборка витрины с казахским вторым языком (только «Показ 2.0»; прежний «▶ Показ» — как был). */
@@ -135,9 +142,19 @@ function piecesText(pieces: readonly ChapterPiece[]): string {
 // может не быть вовсе: основной слот слайда — первый язык книги с текстом (модель книги: display.main при book_any_lang;
 // без модели — оригинал), второй — второй язык книги, если витрина его умеет (ko / kk).
 
-const SHOW_SECOND = ["ko", "kk"] as const;
+// Л9a (#1390): второй язык показа — любой язык книги (en / uk / ru тоже), а не только ko / kk: «Показ 2.0» подписывает
+// разворот на любом из пяти (components/kiosk/books/Book.tsx, SECOND_LANG). Путь без модели книги (display.any) — как был.
+const SHOW_SECOND = ["ko", "kk", "en", "uk", "ru"] as const;
 type ShowSecond = (typeof SHOW_SECOND)[number];
 const showSecond = (l: BookLang | null | undefined): ShowSecond | null => ((SHOW_SECOND as readonly string[]).includes(l ?? "") ? (l as ShowSecond) : null);
+type BlockMeta = (typeof BLOCKS)[number];
+/** Имя раздела на языке книги (BLOCKS знает все пять). */
+const blockName = (b: BlockMeta | undefined, lang: BookLang): string | undefined => (b ? (b as Record<string, string>)[lang] : undefined);
+/** Поля языков слайда книги на любом языке: основной не русский, второй — не корейский, имя раздела на втором. */
+function langFields(main: BookLang, lang2: BookLang | null, b: BlockMeta | undefined): Pick<ShowChapter, "lang" | "lang2" | "section2"> {
+  const second = lang2 ? blockName(b, lang2) : undefined;
+  return { ...(main !== "ru" ? { lang: main } : {}), ...(lang2 && lang2 !== "ko" ? { lang2 } : {}), ...(lang2 && second ? { section2: second } : {}) };
+}
 
 /** Основной и второй язык показа семьи: модель книги с book_any_lang — её display; иначе — как было (ru, второй — ko / kk). */
 function showLangs(view: BookView | undefined): { main: BookLang; second: BookLang | null } {
@@ -160,7 +177,8 @@ function nativeSlide(s: StoryPick, rows: readonly StoryTextRow[] | undefined, la
   const b = BLOCKS.find((x) => x.id === s.block);
   return {
     id: s.id,
-    section: b?.ru ?? "Рассказ",
+    // Л9a (#1390): имя раздела — на языке основного текста (русская книга — как было)
+    section: blockName(b, main.lang) ?? b?.ru ?? "Рассказ",
     sectionKo: b?.ko ?? "이야기",
     title: main.title?.trim() || title,
     titleKo: sec?.title?.trim() || null,
@@ -168,7 +186,7 @@ function nativeSlide(s: StoryPick, rows: readonly StoryTextRow[] | undefined, la
     quoteKo: sec?.quote?.trim() || null,
     textRu: main.text.trim(),
     textKo: sec?.text?.trim() || null,
-    ...(sec && lang2 === "kk" ? { lang2: "kk" as const } : {}),
+    ...langFields(main.lang, sec ? lang2 : null, b),
   };
 }
 
@@ -279,7 +297,9 @@ export function viewSlides(view: BookView, stories: readonly StoryPick[], opts: 
     if (mainText && view.storyteller && s.block) {
       const lang2 = showSecond(langs.second);
       const sec = lang2 && lang2 !== mainText.lang ? s.chapter!.texts.find((t) => t.lang === lang2) : undefined;
-      out.push(chapterSlide(sec ? (lang2 === "ko" ? { ru: mainText, ko: sec } : { ru: mainText, kk: sec }) : { ru: mainText }, `chapter-${view.storyteller.id}-${s.block}`, section));
+      // Л9a (#1390): второй язык — любой язык книги; подписи раздела — на языках слайда
+      const slide = chapterSlide(sec ? { ru: mainText, ko: sec } : { ru: mainText }, `chapter-${view.storyteller.id}-${s.block}`, section);
+      out.push({ ...slide, section: blockName(meta, langs.main) ?? slide.section, ...langFields(langs.main, sec ? lang2 : null, meta) });
     }
     const ru = mainText ?? s.chapter?.texts.find((t) => t.lang === "ru");
     if (ru && !mainText && view.storyteller && s.block) {

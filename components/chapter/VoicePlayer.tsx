@@ -1,8 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { RU_T } from "@/lib/i18n/ru-t";
-import type { T } from "@/lib/i18n/translate";
-import { listenTFor } from "./listen-t";
+import { listenT } from "@/components/ui/v3/ListenParts";
+import type { BookLang } from "@/lib/types";
 
 // Плеер голоса: одна большая кнопка ▶ / ❚❚, полоса прогресса, время. Без библиотек.
 // Глава — несколько записей (основной ответ + ответы на уточнения): играем подряд в одном <audio>,
@@ -191,7 +190,8 @@ export function useVoiceChain(parts: VoicePart[]): [React.RefObject<HTMLAudioEle
 }
 
 /** Большая кнопка ▶ / ❚❚ и полоса перемотки по всей цепочке. */
-export function VoiceControls({ chain, label, t = RU_T }: { chain: VoiceChain; label?: string; t?: T }) {
+export function VoiceControls({ chain, label, lang = "ru" }: { chain: VoiceChain; label?: string; lang?: BookLang }) {
+  const t = listenT(lang);
   const { playing, loading, total, global } = chain;
   const progress = total ? Math.min(1000, Math.round((global / total) * 1000)) : 0;
   return (
@@ -232,7 +232,8 @@ export function VoiceControls({ chain, label, t = RU_T }: { chain: VoiceChain; l
 }
 
 /** Отказ телефона воспроизвести запись: ссылка на файл текущей записи. */
-export function VoiceFailed({ src, t = RU_T }: { src: string; t?: T }) {
+export function VoiceFailed({ src, lang = "ru" }: { src: string; lang?: BookLang }) {
+  const t = listenT(lang);
   return (
     <div className="flex flex-col items-center gap-2 text-center">
       <p className="text-ink-soft">{t("listen.failed")}</p>
@@ -243,15 +244,15 @@ export function VoiceFailed({ src, t = RU_T }: { src: string; t?: T }) {
   );
 }
 
-export function VoicePlayer({ parts, lang }: { parts: VoicePart[]; /** язык подписей — основной язык книги; не задан — русские */ lang?: string | null }) {
-  const t = listenTFor(lang);
+export function VoicePlayer({ parts, lang = "ru" }: { parts: VoicePart[]; lang?: BookLang }) {
+  const t = listenT(lang);
   const [audio, chain] = useVoiceChain(parts);
-  if (chain.failed) return <VoiceFailed src={parts[chain.index]?.src ?? parts[0]!.src} t={t} />;
+  if (chain.failed) return <VoiceFailed src={parts[chain.index]?.src ?? parts[0]!.src} lang={lang} />;
 
   return (
     <div className="flex w-full flex-col items-center gap-4">
       <audio ref={audio} src={chain.initialSrc} preload="metadata" playsInline />
-      <VoiceControls chain={chain} t={t} />
+      <VoiceControls chain={chain} lang={lang} />
       {!chain.playing && chain.global === 0 && <p className="text-ink-soft">{t("listen.tap")}</p>}
       {recordingOf(parts, chain.index).of > 1 && (
         <p className="text-sm text-muted">

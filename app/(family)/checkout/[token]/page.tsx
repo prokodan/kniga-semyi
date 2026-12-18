@@ -19,6 +19,7 @@ import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
 import { promoFromCookie, promoFromInput, promoOn } from "@/lib/payments/promo/server";
 import { getT } from "@/lib/i18n/server";
+import type { Locale } from "@/lib/i18n/locales";
 import type { T } from "@/lib/i18n/translate";
 
 export const dynamic = "force-dynamic";
@@ -49,10 +50,10 @@ export default async function CheckoutPage({
   const gate = await payGate(token, view.family.id);
   if (!gate.ok) return <OwnerPaysPage token={token} name={view.family.name} masked={gate.masked} next={`/checkout/${token}`} />;
 
-  const { t } = await getT();
+  const { t, locale } = await getT();
   // S1а (флаг payments_v2): цены из prices, «Оплачено» — из orders / entitlements (старые demo_orders — для совместимости)
   const v2 = paymentsV2();
-  const offer = v2 ? await checkoutOfferV2(view.family.id, t, { kk: flagFor("lang_kk", { familyId: view.family.id, labs: view.family.labs, source: view.family.source }) }) : null;
+  const offer = v2 ? await checkoutOfferV2(view.family.id, t, locale, { kk: flagFor("lang_kk", { familyId: view.family.id, labs: view.family.labs, source: view.family.source }) }) : null;
   // #556: с хорошим голосом нажатие «Продолжить запись» заранее разблокирует звук для первого вопроса
   const legacyPaid = v2 ? null : await getDemoOrderStore().latestPaid(view.family.id);
   // Л3 (#1185, флаг accounts_v1): книга по ссылке-приглашению центра — код общины центра (−15 %) подставлен в поле
@@ -151,9 +152,9 @@ export default async function CheckoutPage({
 }
 
 /** S1а: витрина по прайсу (prices или зеркало миграции), сколько книг уже оплачено, оплаченная книга. */
-async function checkoutOfferV2(familyId: string, t: T, has: { kk: boolean }) {
+async function checkoutOfferV2(familyId: string, t: T, locale: Locale, has: { kk: boolean }) {
   const p = serverPayments();
-  const [priceBook, paidBooks, paid, owned] = await Promise.all([loadPriceBook(p.store), paidBooksCount(familyId), paidBookView(familyId), ownedBooks(familyId)]);
+  const [priceBook, paidBooks, paid, owned] = await Promise.all([loadPriceBook(p.store), paidBooksCount(familyId), paidBookView(familyId, locale), ownedBooks(familyId)]);
   return {
     priceBook,
     paidBooks,

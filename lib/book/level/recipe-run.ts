@@ -10,6 +10,8 @@ import type { AiRouter } from "@/lib/ai/router";
 import type { NamePair } from "@/lib/pipeline/names";
 import { BACK_MEANING_REVIEW, backTranslateChapter } from "../assemble/back";
 import { translateChapter } from "../assemble/translate";
+import { translatePair } from "@/lib/pipeline/pair-rules";
+import type { BookLang } from "@/lib/types";
 import type { FamilyRecipe, RecipeLang, RecipeTr } from "./recipe";
 
 type Ai = Pick<AiRouter, "run" | "runWithMeta">;
@@ -85,11 +87,45 @@ export async function translateRecipe(ai: Ai, input: RecipeTranslateInput, opts?
   if (!tr) return none(`перевод другой формы: абзацев ${parts.length} вместо ${paragraphs.length} или продуктов не столько же`);
   // имена по словарю семьи (#529): имя с расхождением — рецепт без перевода
   if (t.nameErrors.length) return none(`имя не по словарю семьи: ${t.nameErrors.map((e) => `«${e.ru}» (${e.ko})`).join(", ")}`);
-  // Л8b (#1386): перевод на ru (рецепт из истории на kk / ko / en / uk) — тоже без обратного перевода: его промпт сверяет с русским оригиналом
+  // Л9a (#1432): рецепт из истории на языке рассказа (kk → ru, kk → en, en → ko…) — обратный перевод на язык оригинала
+  // через правила пар Л6b (translatePair, как у историй) и сверка кодом с оригиналом: те же абзацы, столько же продуктов,
+  // те же числа (годы, граммы, стаканы). Промпт back_translate сверяет с русским — для таких пар он не годится.
+  if (from !== "ru") {
+    const reason = await backByPair(ai, input.lang, from as BookLang, paragraphs, parts, build, runOpts);
+    return reason ? none(`обратный перевод: ${reason}`) : { tr, reason: null, models: {} };
+  }
+  // Л4b: ru → en / uk — без обратного перевода (backWanted), как раньше
   if (!own || (input.lang !== "ko" && input.lang !== "kk")) return { tr, reason: null, models: {} };
   // обратный перевод другой моделью (#494)
   const back = await backTranslateChapter(ai, { id: `recipe:${input.recipe.storyId}`, lang: input.lang, textRu: paragraphs.join("\n\n"), text: parts.join("\n\n") }, { ...runOpts, ...(avoidModels?.length ? { avoidModels } : {}) });
   if (back.meaning !== null && back.meaning <= BACK_MEANING_REVIEW) return none(`обратный перевод: смысл ${back.meaning} из 5`, { back: back.model });
   if (back.major.length) return none(`обратный перевод: ${back.major.map((f) => f.issue).join("; ")}`, { back: back.model });
   return { tr, reason: null, models: { back: back.model } };
+}
+
+const NUMBER = /\d+(?:[.,]\d+)?/g;
+const numbersOf = (texts: readonly string[]) => texts.flatMap((t) => (t.match(NUMBER) ?? []).map((n) => n.replace(",", "."))).sort();
+
+/**
+ * Л9a (#1432): обратный перевод рецепта не с русского — перевод назад (to → from) общим путём пар Л6b и сверка без ИИ:
+ * абзацев столько же, продуктов столько же (build), все числа оригинала на месте. Расхождение — причина (рецепт без перевода);
+ * всё сошлось — null.
+ */
+async function backByPair(
+  ai: Ai,
+  to: BookLang,
+  from: BookLang,
+  paragraphs: readonly string[],
+  parts: readonly string[],
+  build: (parts: readonly string[]) => RecipeTr | null,
+  opts: RunOpts | undefined,
+): Promise<string | null> {
+  const t = await translatePair((input) => ai.run("translate", input, opts), to, from, { text: parts.join("\n\n"), title: "", quote: "" }, { names: [], required: [] });
+  const back = t.out.text_ko.split(/\n{2,}/).map(oneLine).filter(Boolean);
+  if (back.length !== paragraphs.length) return `абзацев ${back.length} вместо ${paragraphs.length}`;
+  if (!build(back)) return "продуктов не столько же, сколько в оригинале";
+  const want = numbersOf(paragraphs);
+  const got = numbersOf(back);
+  const lost = want.filter((n, i) => want.indexOf(n) === i && want.filter((x) => x === n).length > got.filter((x) => x === n).length);
+  return lost.length ? `числа оригинала потерялись: ${lost.slice(0, 6).join(", ")}` : null;
 }

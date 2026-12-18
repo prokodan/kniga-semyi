@@ -23,7 +23,7 @@ import { flagFor } from "@/lib/source-flag";
 import { addLangOffers, baseChoiceOf, langsLocked } from "@/lib/payments/langs";
 import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
 import { langPriceKzt, ownedBooks, paymentsV2 } from "@/lib/payments/server";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyBookLangs, familyLangFlags } from "@/lib/pipeline/book-langs";
 import { choiceOf, extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
 import { entityPhotoPath } from "@/lib/tree";
 import { BlockProgress } from "../../_ui/BlockProgress";
@@ -202,7 +202,7 @@ export async function BookHubPage({
         <BookLangs
           token={token}
           current={baseChoiceOf(familyBookLangs(family))}
-          change={{ locked: langsLocked(fv.stories), extras: extraBookLangs(family).map((l) => LANG_UI[l].name), offers: addLangOffers(familyBookLangs(family), langPrice) }}
+          change={{ locked: langsLocked(fv.stories), extras: extraBookLangs(family).map((l) => LANG_UI[l].name), offers: addLangOffers(familyBookLangs(family), langPrice, familyLangFlags(family)) }}
           compact
         />
       ) : (
