@@ -106,3 +106,38 @@ describe("Л11b · финал, назидания, выдуманное имя",
     expect(neutralizeChildNameLang("그래야, 별이 빛나.", new Set(), "ko")).toBe("그래야, 별이 빛나.");
   });
 });
+
+describe("ТР3 · сказка по-турецки", () => {
+  it("трудные темы, настоящий мир (İstanbul) и герой-человек — по-турецки", () => {
+    expect(hardIn("Sonra savaş başladı.", "tr")).toBe("savaş");
+    expect(hardIn("Kirpi sıcak yatağında uyudu.", "tr")).toBeNull();
+    expect(realWorldIn("Kuşlar İstanbul'a uçtu.", "tr")).toBe("İstanbul");
+    expect(realWorldIn("Geniş bozkırda bir kirpi yaşarmış.", "tr")).toBeNull();
+    expect(humanKind("küçük bir kız", "tr")).toBe(true);
+    expect(humanKind("kirpi", "tr")).toBe(false);
+  });
+
+  it("сроки словами: «otuz beş yıl», «on yedi yaşında»; маска «kırk kış» — только если число есть в историях", () => {
+    expect(langYearSpans("Otuz beş yıl geçti.", "tr")).toEqual([{ n: 35, phrase: "otuz beş yıl", mask: false }]);
+    expect(langYearSpans("On yedi yaşındaydı.", "tr")[0]).toMatchObject({ n: 17, mask: false });
+    expect(langYearSpans("KIRK KIŞ geçti.", "tr")).toEqual([{ n: 40, phrase: "kırk kış", mask: true }]); // регистр по-турецки
+    expect(lifeNumbersIn("Kırk kış geçti.", new Set([40]), "tr")).toEqual(["kırk kış"]);
+    expect(lifeNumbersIn("Yedi kış geçti.", new Set([35]), "tr")).toEqual([]); // сказочное «семь зим» — не число из жизни
+    expect(lifeNumbersIn("Kırk kış geçti.", new Set([35]), "tr")).toEqual([]);
+    expect(lifeNumbersIn("Otuz beş yıl bekledi. Sonra 35 yıl daha.", new Set(), "tr").sort()).toEqual(["35 yıl", "otuz beş yıl"]);
+  });
+
+  it("финал, назидание и выдуманное имя — по-турецки", () => {
+    expect(finaleIn("Ve o küçük kirpi senin babaannendi.", "tr")).toBe(true);
+    expect(finaleIn("Kirpi yıldızlara gülümsedi.", "tr")).toBe(false);
+    expect(finaleIn("Bu küçük kız senin ninen.", "tr")).toBe(true);
+    expect(finaleIn("O küçük oğlan sizin deden oldu.", "tr")).toBe(true);
+    expect(dropFinaleLang("Kirpi yıldızlara gülümsedi. Bu küçük kız senin ninen.", "tr")).toBe("Kirpi yıldızlara gülümsedi.");
+    expect(didacticLang("Gerçek dostluk her şeyden değerlidir.", "tr")).toBe(true);
+    expect(didacticLang("Eviniz hep sıcak olsun.", "tr")).toBe(false);
+    const known = knownWordsAny("İnci", "Ayşe");
+    expect(neutralizeChildNameLang("Sevgili Zeynep, uyu artık.", known, "tr")).toBe("Yavrum, uyu artık.");
+    expect(neutralizeChildNameLang("Sevgili İnci, uyu artık.", known, "tr")).toBe("Sevgili İnci, uyu artık.");
+  });
+});
+

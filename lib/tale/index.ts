@@ -304,8 +304,8 @@ const fail = (what: string) => (e: unknown): never => {
 
 const EXTRA_TYPE: Record<TaleKind, string> = { little: "tale", tale2: "tale2" };
 
-/** Л9b (#1431): языки, на которых сказка пишется сама (prompts/tale*.<lang>.md), а не переводом с русского. */
-export const TALE_WRITE_LANGS = ["kk", "en", "uk", "ko"] as const satisfies readonly BookLang[];
+/** Л9b (#1431): языки, на которых сказка пишется сама (prompts/tale*.<lang>.md), а не переводом с русского. ТР3: + tr. */
+export const TALE_WRITE_LANGS = ["kk", "en", "uk", "ko", "tr"] as const satisfies readonly BookLang[];
 
 /**
  * На каком языке пишется сказка. Л11b (#1461, решение Данила 18.12): с флагом book_any_lang — всегда на ОСНОВНОМ языке

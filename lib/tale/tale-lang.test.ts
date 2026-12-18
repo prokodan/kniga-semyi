@@ -26,7 +26,7 @@ describe("вход шагов сказки: lang — только не ru", () =
   it("книга без русского — lang во входе и дополнение промпта prompts/<шаг>.<lang>.md", () => {
     expect(planInput(STORIES, { gender: "f", lang: "en" }).lang).toBe("en");
     expect(taleV2Input(EXPLICIT, FOR_TEXT, undefined, "kk").lang).toBe("kk");
-    for (const lang of ["kk", "en", "uk", "ko"]) {
+    for (const lang of ["kk", "en", "uk", "ko", "tr"]) {
       expect(promptAddenda("tale_v2", { lang }), lang).toEqual([lang]);
       expect(promptAddenda("tale_plan", { lang }), lang).toEqual([lang]);
       expect(promptAddenda("tale", { lang, grandchildren: [] }), lang).toEqual(["little", lang]);
@@ -65,6 +65,17 @@ describe("проверки сказки по её языку", () => {
     const stories = [{ title: "Дім", text_ru: "Моя мама Світлана пекла хліб." }];
     expect(checkText(["Жив-був їжачок. Одного дня Світлана прийшла."], { stories, heroes: [{ name: "Їжачок" }], lang: "uk" }).map((x) => x.code)).toEqual(["real"]);
     expect(checkText(["Жив-був Їжачок. Одного дня Їжачок прийшов."], { stories, heroes: [{ name: "Їжачок" }], lang: "uk" })).toEqual([]);
+  });
+
+  it("ТР3 · tr: имя из истории с турецкими буквами (Gülşen'in) — «real», латиница не опечатка, сроки «35 yıl» / «otuz beş yıl»", () => {
+    const stories = [{ title: "Köy", text_ru: "Annem Gülşen ekmek pişirirdi. Babam fabrikada 35 yıl çalıştı." }];
+    const v = checkText(["Bir varmış, bir yokmuş, küçük bir kirpi yaşarmış.", "Bir gün Gülşen'in evine geldi. Otuz beş yıl bekledi."], { stories, heroes: [{ name: "Kirpi" }], lang: "tr" });
+    expect(v.map((x) => x.code).sort()).toEqual(["life_number", "real"]);
+    expect(v.some((x) => x.code === "latin")).toBe(false);
+    // герой из плана с турецкими буквами — не нарушение
+    expect(checkText(["Bir varmış, bir yokmuş. Bir gün Küçük Kirpi yola çıktı."], { stories, heroes: [{ name: "Küçük Kirpi" }], lang: "tr" })).toEqual([]);
+    expect(nounsIn("Bir gün İsmail'in kapısı açıldı.", "tr")).toEqual(["İsmail"]);
+    expect(planInput(STORIES, { gender: "f", lang: "tr" }).lang).toBe("tr");
   });
 
   it("ko: сроки «35년» ловятся, хангыль не опечатка", () => {
@@ -133,6 +144,10 @@ describe("язык сказки по языкам книги", () => {
       expect(taleLangs(src(["ru", "uk"]))).toEqual(["ru", "uk"]);
       expect(taleLangs(src(["ru", "ko"]))).toEqual(["ru", "ko"]);
       expect(taleLangs(src(["ru", "kk"]))).toEqual(["ru", "kk"]);
+      // ТР3: турецкий — как uk: tr | ru пишется по-турецки с переводом на ru, ru | tr — по-русски с переводом на tr
+      expect(taleWriteLang(src(["tr", "ru"]))).toBe("tr");
+      expect(taleLangs(src(["tr", "ru"]))).toEqual(["tr", "ru"]);
+      expect(taleLangs(src(["ru", "tr"]))).toEqual(["ru", "tr"]);
       // уже написанная по-русски сказка книги en | ru — языки от её оригинала: ru первым, перевод на en
       expect(taleLangs(src(["en", "ru"]), "ru")).toEqual(["ru", "en"]);
     } finally {

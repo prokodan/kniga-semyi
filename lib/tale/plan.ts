@@ -162,7 +162,8 @@ export function lifeNumbersIn(text: string, life: ReadonlySet<number>, lang: Boo
   const own = [...[...text.matchAll(FOREIGN_SPAN)].map((m) => ({ n: Number(m[1]), phrase: m[0] })), ...(lang === "en" ? enYearSpans(text) : [])]
     .filter((x) => x.n >= LIFE_NUMBER_MIN && x.n < 130)
     .map((x) => x.phrase.trim());
-  // Л11b (#1439): сроки словами kk / uk («отыз бес жыл», «тридцять п’ять років») и «маски» на языке сказки (зимы, қыс, winters, 겨울)
+  // Л11b (#1439): сроки словами kk / uk («отыз бес жыл», «тридцять п’ять років») и «маски» на языке сказки (зимы, қыс, winters, 겨울);
+  // ТР3: и tr («otuz beş yıl», «kırk kış»)
   const words = langYearSpans(text, lang)
     .filter((x) => x.n >= LIFE_NUMBER_MIN && (!x.mask || life.has(x.n)))
     .map((x) => x.phrase);
@@ -221,7 +222,7 @@ export function realWorldIn(text: string, lang: BookLang = "ru"): string | null 
   return lang === "ru" ? ru : (ru ?? realWorldExtra(text, lang));
 }
 
-/** Трудная тема, названная прямо, — на языке сказки (ru — TALE_HARD как раньше; kk / uk — ещё и русские основы). */
+/** Трудная тема, названная прямо, — на языке сказки (ru — TALE_HARD как раньше; kk / uk — ещё и русские основы; tr — только свои, латиница). */
 export function hardThemeIn(text: string, lang: BookLang = "ru"): string | null {
   if (lang === "ru") return text.match(TALE_HARD)?.[0] ?? null;
   return hardIn(text, lang) ?? (lang === "kk" || lang === "uk" ? (text.match(TALE_HARD)?.[0] ?? null) : null);
@@ -287,6 +288,9 @@ const CYR_LAT: Record<string, string> = {
   н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "g", ц: "s", ч: "s", ш: "s", щ: "s", ъ: "", ы: "i", ь: "", э: "e", ю: "u", я: "a",
 };
 
+/** ТР3: турецкие буквы → общая латиница ключа («Ayşe» → «ayshe», «Çiğdem» → «chigdem»); «İ» → «i̇» без точки снимает фильтр букв. */
+const TR_LAT: Record<string, string> = { ç: "ch", ğ: "g", ı: "i", ö: "o", ş: "sh", ü: "u" };
+
 /**
  * Ключ имени для сверки через письменность: латиница и кириллица → общая запись → первая буква (гласная — «*») и первые
  * три согласных без повторов. «Harold» и «Гарольд» → «grld», «Smith» и «Смит» → «smt», «John» и «Джон» → «jn» (s и z, g и h — одна буква).
@@ -294,7 +298,7 @@ const CYR_LAT: Record<string, string> = {
  */
 export function nameKey(word: string): string | null {
   let w = foldKz(word).toLowerCase().replace(/[^\p{L}]/gu, "");
-  w = [...w].map((c) => CYR_LAT[c] ?? c).join("");
+  w = [...w].map((c) => CYR_LAT[c] ?? TR_LAT[c] ?? c).join("");
   w = w
     .replace(/dzh|dj|zh|dg(?=[eiy])/g, "j")
     .replace(/th/g, "t")
@@ -329,14 +333,34 @@ function latinProperNouns(text: string): string[] {
   return out;
 }
 
-/** Ключи имён историй не по-русски: латиница (en) и кириллица kk / uk — для сверки русской сказки (nameKey). */
+/** ТР3: турецкие буквы — по ним узнаём историю / сказку на tr. */
+const TR_LETTERS = /[çğıöşüÇĞİÖŞÜ]/;
+
+/**
+ * ТР3: имена латиницей с турецкими буквами в середине фраз («Ayşe», «İsmail»); окончание после апострофа отрезаем
+ * («Ahmet'in» → «Ahmet»). Регистр первой буквы — по турецким правилам (İ / I).
+ */
+function trProperNouns(text: string): string[] {
+  const out: string[] = [];
+  for (const sent of sentences(text)) {
+    sent.split(/\s+/).slice(1).forEach((raw) => {
+      const w = raw.replace(/^[«"„(—-]+/, "").replace(/['’]\p{L}*/u, "").replace(/[»"“).,!?…:;—-]+$/, "");
+      if (/^[A-ZÇĞİÖŞÜ][a-zçğıöşü]{2,}$/.test(w)) out.push(w);
+    });
+  }
+  return out;
+}
+
+/** Ключи имён историй не по-русски: латиница (en), турецкая латиница (tr, ТР3) и кириллица kk / uk — для сверки русской сказки (nameKey). */
 export function foreignNameKeys(stories: readonly { title: string; text_ru: string }[]): Set<string> {
   const keys = stories.flatMap((s) => {
     const text = `${s.title}. ${s.text_ru}`;
     const latin = latinProperNouns(text);
     // история по-казахски / по-украински: свои буквы — её имена тоже сверяем ключом (Сейітқали ↔ Сейткали)
     const own = /[әғқңөұүһіїєґ]/i.test(text) ? properNouns(text.replace(/[ІЇЄҐ]/g, (c) => ({ І: "И", Ї: "И", Є: "Е", Ґ: "Г" })[c] ?? c)) : [];
-    return [...latin, ...own];
+    // ТР3: история по-турецки — имена с ç ğ ı İ ö ş ü («Ayşe»), которых нет в латинице en
+    const tr = TR_LETTERS.test(text) ? trProperNouns(text) : [];
+    return [...latin, ...own, ...tr];
   });
   return new Set(keys.map(nameKey).filter((k): k is string => Boolean(k)));
 }
@@ -354,6 +378,7 @@ export function nounsIn(text: string, lang: BookLang = "ru"): string[] {
   if (lang === "en") return latinProperNouns(text);
   if (lang === "ko") return [];
   if (lang === "uk") return properNouns(ukFold(text));
+  if (lang === "tr") return trProperNouns(text); // ТР3: латиница с турецкими буквами
   return properNouns(text);
 }
 
@@ -374,8 +399,8 @@ function storyProperNouns(stories: readonly { title: string; text_ru: string }[]
   return [...new Set(stories.flatMap((s) => properNouns(`${s.title}. ${s.text_ru}`)))];
 }
 
-/** Сроки «35 years», «35 жыл», «17 жасында», «35 років» — для сверки сказки с историей на языке рассказа. */
-const FOREIGN_SPAN = /(?<![\p{L}\d])(\d{1,3})\s*(?:-|–)?\s*(?:years?|yrs?|жыл\p{L}*|жас\p{L}*|років|роки|рік|살|년)(?![\p{L}])/giu;
+/** Сроки «35 years», «35 жыл», «17 жасында», «35 років», «35 yıl» — для сверки сказки с историей на языке рассказа. */
+const FOREIGN_SPAN = /(?<![\p{L}\d])(\d{1,3})\s*(?:-|–)?\s*(?:years?|yrs?|жыл\p{L}*|жас\p{L}*|років|роки|рік|살|년|yıl\p{L}*|yaş\p{L}*|sene\p{L}*)(?![\p{L}])/giu; // ТР3: + tr «35 yıl», «17 yaşında», «40 sene»
 
 // ---------------- порядок жизни ----------------
 
@@ -722,8 +747,8 @@ export function checkText(
     }
     const hard = hardThemeIn(text, lang);
     if (hard) v.push({ code: "hard", page, message: `стр. ${page}: трудная тема названа прямо («${hard}…») — только мягкая метафора, и без отрицаний` });
-    // слово латиницей — опечатка у сказки кириллицей и хангылем; у английской сказки латиница — её письмо
-    const latin = lang === "en" ? [] : latinWords(text, latinKnown(ctx.stories));
+    // слово латиницей — опечатка у сказки кириллицей и хангылем; у английской и турецкой (ТР3) сказки латиница — её письмо
+    const latin = lang === "en" || lang === "tr" ? [] : latinWords(text, latinKnown(ctx.stories));
     if (latin.length) v.push({ code: "latin", page, message: `стр. ${page}: слово латиницей — «${latin.join("», «")}». Это опечатка: напиши его по-русски` });
   });
   const didactic = didacticOutsideMoral(pages, lang);

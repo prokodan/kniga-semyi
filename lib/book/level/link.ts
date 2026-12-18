@@ -320,11 +320,21 @@ export function linkText(parts: readonly { text: string }[]): string {
     .trim();
 }
 
+/** ТР3: связка на турецком (строкой: tr в ChapterLang добавляет lang-rules). */
+const isTrLink = (lang: string | undefined) => lang === "tr";
+const dotlessI = (s: string) => s.replace(/İ/g, "I");
+
 /**
  * Проверка связки без ИИ — те же правила, что у главы (§3.5): ни одного нового имени, места, года и числа; ни одного
  * значимого слова не из историй двух глав (кроме служебных и названий разделов); от первого лица; не голос ведущего.
  */
 export function checkLink(raw: string, ctx: LinkContext): LinkCheck {
+  // ТР3: турецкая «İ» после fold (toLowerCase без локали) — «i» и отдельная точка: «İzmir» делилось на два слова, и имя
+  // из историй считалось новым. Для проверки «İ» → «I» в связке и в историях (fold даст «i»); показ — связка как написана.
+  if (isTrLink(ctx.lang) && /İ/.test(raw + ctx.sources + ctx.chapterText + ctx.titles.join(" "))) {
+    const r = checkLink(dotlessI(raw), { ...ctx, sources: dotlessI(ctx.sources), chapterText: dotlessI(ctx.chapterText), titles: ctx.titles.map(dotlessI) });
+    return r.ok ? { ...r, link: raw.replace(/\s+/g, " ").trim() } : r;
+  }
   const link = raw.replace(/\s+/g, " ").trim();
   const reasons: string[] = [];
   // Л2b-2: rules = null — русские правила (и связка без языка: как раньше)
@@ -342,7 +352,8 @@ export function checkLink(raw: string, ctx: LinkContext): LinkCheck {
   if (/[()[\]«»"“”]/.test(link)) reasons.push("в связке скобки или кавычки");
   // eval 3a: «в институтe имени Абая» — латинская «e» внутри русского слова; в русской связке латиницы быть не должно
   // Л2b-2: у английской связки наоборот — кириллицы быть не должно; у корейской — ни латиницы, ни кириллицы не из историй
-  if (ctx.lang === "en") {
+  // ТР3: у турецкой связки — как у английской (латиница; кириллицы не из историй быть не должно)
+  if (ctx.lang === "en" || isTrLink(ctx.lang)) {
     if (/[\u0400-\u04FF]/.test(link) && !/[\u0400-\u04FF]/.test(ctx.sources)) reasons.push("в связке кириллица — пиши на языке рассказа");
   } else if (/[A-Za-z]/.test(link)) reasons.push(ctx.lang === "ko" ? "в связке латинские буквы — пиши хангылем" : "в связке латинские буквы — пиши кириллицей");
   if (ctx.lang === "ko" && /[\u0400-\u04FF]/.test(link) && !/[\u0400-\u04FF]/.test(ctx.sources)) reasons.push("в связке кириллица — пиши хангылем");

@@ -31,4 +31,23 @@ describe("Л4b #1347: «Слова нашей семьи» на en / uk", () => 
     expect(wordLine(appadi, "en")).toBe("appadi — father");
     expect(wordLine({ equivalents: { en: "x" }, meanings: {} }, "en")).toBeNull();
   });
+
+  // ТР3: у каждого слова — значение по-турецки и написание латиницей; вставка tr — как en
+  it("tr: значение и написание у всех слов, без кириллицы; вставка — «написание — значение»", () => {
+    for (const [k, t] of Object.entries(WORD_MEANINGS)) {
+      expect(t.tr, k).toBeTruthy();
+      expect(t.trTerm, k).toBeTruthy();
+      expect(`${t.trTerm} ${t.tr}`, k).not.toMatch(/[а-яёәғқңөұүһі]/i);
+    }
+    const { words } = familyWords({ texts: ["На стол ставили бесбармак, а аппади пел."], packs: ["kz", "koryo"], entities: [] });
+    expect(wordLine(words.find((w) => w.word === "бесбармак")!, "tr")).toMatch(/^beşbarmak — geniş hamur/);
+    expect(wordLine(words.find((w) => w.word === "аппади")!, "tr")).toBe("appadi — baba");
+    expect(wordLine({ equivalents: { tr: "x" }, meanings: {} }, "tr")).toBeNull();
+  });
+
+  it("tr: домашние обращения в турецком тексте — слова языка, не «без значения»", () => {
+    const r = familyWords({ texts: ["Anneciğim her sabah ekmek yapardı, dedem de bahçede çalışırdı."], packs: ["kz"], entities: [], lang: "tr" });
+    expect(r.words).toEqual([]);
+  });
 });
+

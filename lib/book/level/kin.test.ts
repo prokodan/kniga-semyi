@@ -1,6 +1,6 @@
 // В2a (#1487): глава «Внуки спрашивают» — пары «вопрос (цитата, имя, возраст) → ответ словами рассказчика», QR на ответ голосом.
 import { describe, expect, it } from "vitest";
-import { KIN_TITLE, ageRu, kinAsker, kinPages, type KinForBook } from "./kin";
+import { KIN_LEAD, KIN_TITLE, ageRu, kinAsker, kinPages, type KinForBook } from "./kin";
 
 const q = (id: string, o: Partial<KinForBook> = {}): KinForBook => ({
   id,
@@ -36,11 +36,16 @@ describe("глава «Внуки спрашивают»", () => {
     expect(kinAsker("Лёша", 3)).toBe("Лёша, 3 года");
     expect(kinAsker("Аня", null)).toBe("Аня");
     expect(kinAsker("Ана", 9, "ko")).toBe("Ана (9세)");
+    expect(kinAsker("Elif", 9, "tr")).toBe("Elif, 9 yaşında"); // ТР3
+    expect(kinAsker("Elif", null, "tr")).toBe("Elif");
     expect(ageRu(11)).toBe("11 лет");
     expect(ageRu(112)).toBe("112 лет");
   });
 
   it("заголовок на всех языках книги", () => {
-    for (const lang of ["ru", "ko", "kk", "en", "uk"] as const) expect(KIN_TITLE[lang]).toBeTruthy();
+    for (const lang of ["ru", "ko", "kk", "en", "uk", "tr"] as const) {
+      expect(KIN_TITLE[lang]).toBeTruthy();
+      expect(KIN_LEAD[lang]).toBeTruthy();
+    }
   });
 });
