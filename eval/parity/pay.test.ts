@@ -47,6 +47,8 @@ import { quote } from "@/lib/payments/pricing";
 import { PaymentError } from "@/lib/payments/service";
 import { paymentText } from "@/lib/i18n/api";
 import { LOCALES } from "@/lib/i18n/locales";
+import { languagesFor } from "@/lib/i18n/languages";
+import { audiobookLangName } from "@/lib/payments/audiobook";
 import { translate } from "@/lib/i18n/translate";
 import type { BookLang } from "@/lib/types";
 import { BOOK_SETS, ISSUES, bookLabel } from "./dims";
@@ -213,4 +215,34 @@ describe("матрица · В1c: версии книги и апгрейд од
     const amt = (sku: string) => quote({ items: [{ sku }], book, paidBooks: 0 }).amountKzt;
     expect([amt("upgrade.short.standard"), amt("upgrade.short.full"), amt("upgrade.standard.full")]).toEqual([2_000, 4_000, 2_000]);
   });
+});
+
+describe("матрица · А4: аудиокнига одинакова на всех языках книги и интерфейса", () => {
+  const book = defaultPriceBook();
+  const amt = (sku: string, lang: string) => quote({ items: [{ sku, meta: { lang } }], book, paidBooks: 0 }).amountKzt;
+
+  for (const lang of languagesFor("book")) {
+    it(`${lang}: основной язык 6 900 ₸, следующий язык и переозвучка — по 2 900 ₸ (цена не зависит от языка)`, () => {
+      expect(amt("extra.audiobook", lang)).toBe(6_900);
+      expect(amt("extra.audiobook.lang", lang)).toBe(2_900);
+      expect(amt("extra.audiobook.redo", lang)).toBe(2_900);
+      expect(audiobookLangName("ru", lang).length).toBeGreaterThan(1);
+    });
+  }
+
+  for (const locale of LOCALES) {
+    it(`${locale}: тексты допа и ответы ручки переведены, названия в каталоге — на языке интерфейса`, () => {
+      const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
+      for (const k of ["api.pay.audiobookFirst", "api.pay.audiobookRedoFirst", "api.pay.audiobookOwned", "api.ab.badLang", "api.ab.notNarrated"] as const) {
+        const text = paymentText(t as never, PaymentError.of("not_sellable", k));
+        expect(text, k).toBe(t(k));
+        if (locale !== "ru") expect(text, k).not.toBe(translate("ru", k));
+      }
+      for (const sku of ["extra.audiobook", "extra.audiobook.lang", "extra.audiobook.redo"]) {
+        expect(skuTitle(sku, locale).length, sku).toBeGreaterThan(3);
+        if (locale !== "ru") expect(skuTitle(sku, locale), sku).not.toBe(skuTitle(sku, "ru"));
+      }
+      expect(PROMO_GROUPS.map((g) => g.id)).toEqual(expect.arrayContaining(["extra.audiobook", "extra.audiobook.redo"]));
+    });
+  }
 });

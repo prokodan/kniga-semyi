@@ -2,6 +2,7 @@
 import type { FlagInfo } from "../info";
 import accounts_v1 from "./accounts_v1";
 import assembler_q1 from "./assembler_q1";
+import audiobook_v1 from "./audiobook_v1";
 import book_any_lang from "./book_any_lang";
 import book_editions from "./book_editions";
 import book_native_lang from "./book_native_lang";
@@ -43,6 +44,7 @@ import third_lang from "./third_lang";
 export const DEFS = {
   accounts_v1,
   assembler_q1,
+  audiobook_v1,
   book_any_lang,
   book_editions,
   book_native_lang,

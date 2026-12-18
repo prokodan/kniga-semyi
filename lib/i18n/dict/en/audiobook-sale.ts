@@ -1,0 +1,46 @@
+// А4 (флаг audiobook_v1, #1518): selling the "Audiobook" extra — English. Keys as in ru/audiobook-sale.ts (Claude; for native review).
+import type { audiobookSale as RU } from "../ru/audiobook-sale";
+
+export const audiobookSale: Record<keyof typeof RU, string> = {
+  "plan.audiobook": "Audiobook",
+  "ab.sale.base.title": "Audiobook",
+  "ab.sale.base.note": "Two tracks in {lang}: the storyteller's own voice with the questions, and the book read aloud chapter by chapter by a narrator.",
+  "ab.sale.base.owned": "Your audiobook in {lang}: the storyteller's voice and the book read aloud.",
+  "ab.sale.base.cta": "Get the audiobook · {price}",
+  "ab.sale.lang.title": "Book read aloud — {lang}",
+  "ab.sale.lang.note": "A narrator will read the book chapter by chapter in this language too. The storyteller's voice stays in their real recordings.",
+  "ab.sale.lang.owned": "You already have the book read aloud in this language.",
+  "ab.sale.lang.cta": "Add {lang} · {price}",
+  "ab.sale.redo.title": "New reading — {lang}",
+  "ab.sale.redo.note": "If you have edited the book, the narrator will read it again. You will check everything once more before the reading starts.",
+  "ab.sale.redo.cta": "Read it again · {price}",
+
+  "ab.pay.meta": "Audiobook · Family Book",
+  "ab.pay.eyebrow": "Audiobook",
+  "ab.pay.title.base": "Audiobook",
+  "ab.pay.title.lang": "Book read aloud — {lang}",
+  "ab.pay.title.redo": "New reading — {lang}",
+  "ab.pay.intro.base": "Two tracks in {lang}. \"The storyteller's voice\" is their real answers in full, each one after its question. \"The book read aloud\" is a narrator reading the book chapter by chapter. We never imitate or synthesise the storyteller's voice.",
+  "ab.pay.intro.lang": "A narrator will read the book aloud chapter by chapter in {lang}. The first reading is included in the price.",
+  "ab.pay.intro.redo": "The narrator will read the book in {lang} again — for example, after you have edited the text.",
+  "ab.pay.confirmNote": "Before the narrator starts, you will check the chapters, names, places and dates and listen to how the names sound. A new reading after that is paid.",
+  "ab.pay.price": "To pay",
+  "ab.pay.pay": "Pay {price} (demo)",
+  "ab.pay.paid": "Paid (demo)",
+  "ab.pay.done.base": "Your audiobook is ordered. We will put together \"The storyteller's voice\" right away, and \"The book read aloud\" after you check it.",
+  "ab.pay.done.lang": "The book read aloud in {lang} is ordered. The narrator will start after you check it.",
+  "ab.pay.done.redo": "The new reading is ordered. The narrator will start after you check it.",
+  "ab.pay.back": "← Plan and purchases",
+  "ab.pay.toBook": "To the book",
+
+  "ab.extras.title": "Audiobook",
+  "ab.extras.langs": "Languages: {langs}",
+  "ab.extras.note": "The storyteller's voice and the book read aloud — following the chapters of your book.",
+
+  "api.ab.off": "The audiobook isn't available yet",
+  "api.ab.badLang": "Your book doesn't have this language",
+  "api.ab.notNarrated": "You can order a new reading once the narrator has finished the first one in this language",
+  "api.pay.audiobookFirst": "Please get the audiobook in the book's main language first",
+  "api.pay.audiobookRedoFirst": "A new reading is possible after the first reading in this language",
+  "api.pay.audiobookOwned": "You already have the audiobook in this language",
+};

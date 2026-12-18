@@ -1,0 +1,46 @@
+// А4 (флаг audiobook_v1, #1518): 「오디오북」 추가 상품 판매 — 한국어 (해요체). 키는 ru/audiobook-sale.ts 와 같음 (Claude; 원어민 검토 대상).
+import type { audiobookSale as RU } from "../ru/audiobook-sale";
+
+export const audiobookSale: Record<keyof typeof RU, string> = {
+  "plan.audiobook": "오디오북",
+  "ab.sale.base.title": "오디오북",
+  "ab.sale.base.note": "{lang}로 된 두 트랙: 질문과 함께 듣는 이야기하는 분의 생생한 목소리, 그리고 성우가 장별로 읽어 주는 책 낭독.",
+  "ab.sale.base.owned": "{lang} 오디오북이 있어요: 이야기하는 분의 목소리와 책 낭독.",
+  "ab.sale.base.cta": "오디오북 신청 · {price}",
+  "ab.sale.lang.title": "책 낭독 — {lang}",
+  "ab.sale.lang.note": "성우가 이 언어로도 책을 장별로 읽어 드려요. 이야기하는 분의 목소리는 실제 녹음 그대로 남아요.",
+  "ab.sale.lang.owned": "이 언어의 책 낭독이 이미 있어요.",
+  "ab.sale.lang.cta": "{lang} 추가 · {price}",
+  "ab.sale.redo.title": "다시 낭독 — {lang}",
+  "ab.sale.redo.note": "책 내용을 고치셨다면 성우가 다시 읽어 드려요. 낭독 전에 한 번 더 모두 확인하세요.",
+  "ab.sale.redo.cta": "다시 낭독 · {price}",
+
+  "ab.pay.meta": "오디오북 · 가족의 책",
+  "ab.pay.eyebrow": "오디오북",
+  "ab.pay.title.base": "오디오북",
+  "ab.pay.title.lang": "책 낭독 — {lang}",
+  "ab.pay.title.redo": "다시 낭독 — {lang}",
+  "ab.pay.intro.base": "두 트랙이 {lang}로 만들어져요. 「이야기하는 분의 목소리」는 실제 답변 전체이고, 답변마다 앞에 질문이 나와요. 「책 낭독」은 성우가 책을 장별로 읽어 드리는 거예요. 이야기하는 분의 목소리는 합성하거나 흉내 내지 않아요.",
+  "ab.pay.intro.lang": "책을 장별로 {lang}로 성우가 낭독해 드려요. 첫 낭독은 가격에 포함돼 있어요.",
+  "ab.pay.intro.redo": "책을 {lang}로 성우가 다시 읽어 드려요. 예를 들어 내용을 고치신 뒤에요.",
+  "ab.pay.confirmNote": "성우가 읽기 시작하기 전에 장, 이름, 도시, 날짜를 확인하고 이름 발음도 들어 보세요. 그 뒤의 다시 낭독은 유료예요.",
+  "ab.pay.price": "결제 금액",
+  "ab.pay.pay": "{price} 결제 (데모)",
+  "ab.pay.paid": "결제 완료 (데모)",
+  "ab.pay.done.base": "오디오북을 신청했어요. 「이야기하는 분의 목소리」는 바로 만들고, 「책 낭독」은 확인해 주신 뒤에 시작해요.",
+  "ab.pay.done.lang": "책 낭독을 {lang}로 신청했어요. 확인해 주신 뒤에 성우가 읽기 시작해요.",
+  "ab.pay.done.redo": "다시 낭독을 신청했어요. 확인해 주신 뒤에 성우가 읽기 시작해요.",
+  "ab.pay.back": "← 요금제와 구매",
+  "ab.pay.toBook": "책으로",
+
+  "ab.extras.title": "오디오북",
+  "ab.extras.langs": "언어: {langs}",
+  "ab.extras.note": "이야기하는 분의 목소리와 책 낭독 — 우리 책의 장 순서대로.",
+
+  "api.ab.off": "오디오북은 아직 이용할 수 없어요",
+  "api.ab.badLang": "책에 이 언어가 없어요",
+  "api.ab.notNarrated": "이 언어의 첫 낭독이 끝나면 다시 낭독을 신청하실 수 있어요",
+  "api.pay.audiobookFirst": "먼저 책의 기본 언어로 오디오북을 신청해 주세요",
+  "api.pay.audiobookRedoFirst": "다시 낭독은 이 언어의 첫 낭독 뒤에 할 수 있어요",
+  "api.pay.audiobookOwned": "이 언어의 오디오북이 이미 있어요",
+};

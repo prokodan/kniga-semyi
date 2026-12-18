@@ -23,6 +23,13 @@ export const PHRASES_EN: Readonly<Record<string, string>> = {
     "Our gift once the whole book is recorded: a true story in simple words, 4 illustrated pages",
   "Язык книги": "Book language",
   "Ещё один язык книги": "One more language for the book",
+  // А4 (флаг audiobook_v1): аудиокнига в каталоге
+  "Аудиокнига": "Audiobook",
+  "Две дорожки на основном языке книги: живой голос рассказчика и книга вслух — диктор читает текст по главам": "Two tracks in the book's main language: the storyteller's own voice and the book read aloud chapter by chapter by a narrator",
+  "Аудиокнига на ещё одном языке": "Audiobook in one more language",
+  "Книга вслух на следующем языке книги — диктор читает текст по главам": "The book read aloud in the next book language — a narrator reads it chapter by chapter",
+  "Переозвучка аудиокниги": "New audiobook reading",
+  "Диктор заново читает книгу вслух на этом языке — после правок текста": "The narrator reads the book aloud again in this language — after the text is edited",
   "«Семья+»": "“Family+”",
   "«Семья+» помесячно": "“Family+” monthly",
   "Новые записи, голоса и главы — книга растёт вместе с семьёй": "New recordings, voices and chapters — the book grows with the family",

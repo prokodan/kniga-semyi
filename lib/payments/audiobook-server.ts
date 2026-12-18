@@ -1,0 +1,158 @@
+import "server-only";
+// А4 (флаг audiobook_v1, решения Данила 18–19.12, #1518): продажа допа «Аудиокнига» на сервере — тот же путь, что у языка
+// книги (buyLang): заказ в orders → платёж (демо проводит сразу) → уведомление → права entitlements → записи аудиокниги через
+// порт А1 (syncAudiobooks: A — «ждёт подтверждения», B — «в очереди»). Промокод — тем же orderWithPromo (одна лучшая скидка).
+//   base — extra.audiobook на основном языке книги (первый язык книги семьи);
+//   lang — extra.audiobook.lang на следующем языке книги (после основного);
+//   redo — extra.audiobook.redo на языке, где первичная озвучка A готова (порт: narrated).
+// Продаётся только при payments_v2 и audiobook_v1 у семьи; языки — языки книги семьи из реестра (familyBookLangs).
+import { flagFor } from "@/lib/source-flag";
+import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import type { Family } from "@/lib/types";
+import {
+  AUDIOBOOK_LANG_SKU,
+  AUDIOBOOK_REDO_SKU,
+  AUDIOBOOK_SKU,
+  audiobookItem,
+  audiobookOffers,
+  audiobookOpens,
+  audiobookRightsOf,
+  isAudiobookSku,
+  narrationLangs,
+  type AudiobookKind,
+  type AudiobookOffer,
+  type AudiobookRights,
+} from "./audiobook";
+import { memoryAudiobookSale, type AudiobookSalePort } from "./audiobook-port";
+import { orderWithPromo, promoView, type PromoCtx, type PromoView } from "./promo/checkout";
+import { loadPriceBook, paymentsV2, serverPayments } from "./server";
+import { PaymentError } from "./service";
+import type { OrderRow } from "./store";
+
+type FamilyLike = Pick<Family, "id" | "source"> & { book_langs?: readonly string[] | null; labs?: string[] | null };
+
+/** Доп продаётся этой семье: новый путь оплаты (orders) и флаг audiobook_v1. */
+export function audiobookOn(family: FamilyLike): boolean {
+  return paymentsV2() && flagFor("audiobook_v1", { familyId: family.id, labs: family.labs ?? [], source: family.source });
+}
+
+// Заглушка порта А1 — одна на процесс (до слияния А1; потом — адаптер lib/audiobook).
+const g = globalThis as unknown as { __audiobookSale?: ReturnType<typeof memoryAudiobookSale> };
+export function audiobookSalePort(): AudiobookSalePort {
+  return (g.__audiobookSale ??= memoryAudiobookSale());
+}
+
+/** Цены допа из каталога (prices; без базы — зеркало миграции). */
+export async function audiobookPrices(): Promise<{ base: number; lang: number; redo: number }> {
+  const book = await loadPriceBook(serverPayments().store);
+  return { base: book.amounts[AUDIOBOOK_SKU] ?? 0, lang: book.amounts[AUDIOBOOK_LANG_SKU] ?? 0, redo: book.amounts[AUDIOBOOK_REDO_SKU] ?? 0 };
+}
+
+/** Права аудиокниги семьи по действующим entitlements; основной язык права без строки заказа — первый язык книги. */
+export async function audiobookRights(familyId: string, fallbackMain: string | null = null): Promise<AudiobookRights> {
+  const store = serverPayments().store;
+  const [ents, orders] = await Promise.all([store.entitlementsOf(familyId), store.ordersOf(familyId)]);
+  return audiobookRightsOf(ents, orders, new Date(), fallbackMain);
+}
+
+/**
+ * Записи аудиокниги по правам семьи — через порт А1, идемпотентно (зовётся после оплаты и может зваться повторно: права —
+ * правда, запись досоздаётся). Главы — по версии книги на момент вызова.
+ */
+export async function syncAudiobooks(familyId: string, port: AudiobookSalePort = audiobookSalePort()): Promise<number> {
+  const rights = await audiobookRights(familyId);
+  const opens = audiobookOpens(rights);
+  if (opens.length === 0) return 0;
+  const edition = await serverPayments()
+    .editionOf(familyId)
+    .catch(() => null);
+  for (const o of opens) await port.open({ familyId, edition, ...o });
+  return opens.length;
+}
+
+/** После оплаты (onPaid сервиса): заказ с аудиокнигой → записи через порт. Сбой не ломает оплату (права уже выданы). */
+export async function audiobookAfterPaid(order: Pick<OrderRow, "family_id" | "items">): Promise<void> {
+  if (!order.items.some((l) => isAudiobookSku(l.sku))) return;
+  await syncAudiobooks(order.family_id);
+}
+
+/** Экран «Тариф и покупки» / «Дополнения»: что у семьи есть и что можно докупить. */
+export interface AudiobookShop {
+  rights: AudiobookRights;
+  offers: AudiobookOffer[];
+  /** Языки дорожки A с первичной озвучкой (основной первым) */
+  langs: string[];
+}
+
+export async function audiobookShop(family: FamilyLike): Promise<AudiobookShop> {
+  const bookLangs = familyBookLangs(family);
+  const [rights, prices, narrated] = await Promise.all([audiobookRights(family.id, bookLangs[0] ?? null), audiobookPrices(), audiobookSalePort().narrated(family.id)]);
+  return { rights, offers: audiobookOffers({ bookLangs, rights, narrated, prices }), langs: narrationLangs(rights) };
+}
+
+/** Позиция, которую можно продать этой семье, или ошибка с текстом для семьи (ключ словаря). */
+async function sellableItem(family: FamilyLike, kind: AudiobookKind, lang: string): Promise<{ sku: string; meta: { lang: string } }> {
+  if (!audiobookOn(family)) throw PaymentError.of("not_sellable", "api.ab.off");
+  const bookLangs = familyBookLangs(family) as readonly string[];
+  if (kind === "base") {
+    // основной язык — первый язык книги семьи
+    if (lang !== bookLangs[0]) throw PaymentError.of("not_sellable", "api.ab.badLang");
+  } else if (kind === "lang") {
+    if (!bookLangs.includes(lang)) throw PaymentError.of("not_sellable", "api.ab.badLang");
+  } else {
+    // переозвучка — только на языке, где первичная озвучка A уже готова (порт А1); «нет первичной покупки» решает сервис
+    const rights = await audiobookRights(family.id, bookLangs[0] ?? null);
+    if (narrationLangs(rights).includes(lang) && !(await audiobookSalePort().narrated(family.id)).includes(lang)) {
+      throw PaymentError.of("not_sellable", "api.ab.notNarrated");
+    }
+  }
+  return audiobookItem(kind, lang);
+}
+
+/**
+ * Покупка допа: заказ → платёж (демо — сразу, тем же путём уведомления) → права → записи аудиокниги (onPaid → syncAudiobooks).
+ * Повтор в ту же минуту и уже купленное — тот же заказ (repeated). Промокод — проверенный startPromo ручки.
+ */
+export async function buyAudiobook(i: {
+  family: FamilyLike;
+  token: string;
+  kind: AudiobookKind;
+  lang: string;
+  origin: string;
+  promo?: PromoCtx | null;
+}): Promise<{ orderId: string; amountKzt: number; demo: boolean; repeated: boolean; promo?: PromoView }> {
+  const item = await sellableItem(i.family, i.kind, i.lang);
+  const p = serverPayments();
+  const cart = {
+    familyId: i.family.id,
+    items: [item],
+    idempotencyKey: `ab:${i.kind}:${i.family.id}:${i.lang}:${i.promo ? `p${i.promo.codeId.slice(0, 8)}:` : ""}${Math.floor(Date.now() / 60_000)}`,
+  };
+  const r = i.promo ? await orderWithPromo(p, i.promo, cart) : await p.createOrder(cart);
+  let order = r.order;
+  if (order.status === "created" || order.status === "pending") {
+    const t = encodeURIComponent(i.token);
+    const start = await p.createPayment(order, {
+      returnUrl: `${i.origin}/extras/${t}`,
+      failUrl: `${i.origin}/checkout/${t}/plan`,
+      resultUrl: `${i.origin}/api/payments/webhook/${order.provider}`,
+    });
+    order = start.order;
+    if (start.confirmation) {
+      const w = await p.handleWebhook(order.provider, start.confirmation.rawBody, start.confirmation.signature);
+      if (!w.ok) throw new Error(`payments: уведомление демо не принято (${w.code})`);
+      order = (await p.getStatus(order.id)) ?? order;
+    }
+  }
+  if (order.status !== "paid") throw PaymentError.of("not_paid", "api.pay.failed");
+  // права — правда: запись аудиокниги досоздаётся и при повторе (onPaid мог не дойти до порта)
+  await syncAudiobooks(i.family.id).catch((e: unknown) => console.warn(`[audiobook] записи после оплаты: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`));
+  return { orderId: order.id, amountKzt: order.amount_kzt, demo: order.mode === "demo", repeated: !r.created, ...("promo" in r && r.promo ? { promo: r.promo as PromoView } : {}) };
+}
+
+/** Расчёт с промокодом для экрана — тот же расчёт, что у заказа. */
+export async function previewAudiobook(i: { family: FamilyLike; kind: AudiobookKind; lang: string; promo: PromoCtx }): Promise<{ amountKzt: number; discountKzt: number; promo: PromoView }> {
+  const item = await sellableItem(i.family, i.kind, i.lang);
+  const q = await serverPayments().preview({ familyId: i.family.id, items: [item], promo: i.promo.offer });
+  return { amountKzt: q.amountKzt, discountKzt: q.discountKzt, promo: promoView(i.promo, q) };
+}
