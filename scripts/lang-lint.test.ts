@@ -1,6 +1,6 @@
-// Л3c: языковые проверки kk / ko / en / uk — сторож в CI. Сами правила и сбор строк — scripts/lang-lint.ts.
+// Л3c: языковые проверки kk / ko / en / uk / tr — сторож в CI. Сами правила и сбор строк — scripts/lang-lint.ts.
 import { describe, expect, it } from "vitest";
-import { collectItems, lintAll, lintItem, LINT_LANGS, LINT_LAYERS, summary, wordCount, type Finding, type LintItem } from "./lang-lint";
+import { collectItems, lintAll, lintItem, LINT_LANGS, LINT_LAYERS, LINT_PENDING, summary, wordCount, type Finding, type LintItem } from "./lang-lint";
 
 const item = (lang: LintItem["lang"], text: string, extra: Partial<LintItem> = {}): LintItem => ({ lang, layer: "phrases", ref: "test", text, ...extra });
 const rules = (f: Finding[]) => f.map((x) => x.rule);
@@ -9,12 +9,17 @@ describe("lang-lint: тексты репозитория", () => {
   const items = collectItems();
   const findings = lintAll(items);
 
-  it("во всех слоях kk / ko / en / uk нет находок", () => {
+  it("во всех слоях kk / ko / en / uk / tr нет находок", () => {
     expect(findings.map((f) => `[${f.rule}] ${f.lang} · ${f.ref} · ${f.text} → ${f.message}`)).toEqual([]);
   });
 
   it("каждый язык есть в каждом слое (страница носителя, банк, фразы, словарь, книга)", () => {
-    for (const lang of LINT_LANGS) for (const layer of LINT_LAYERS) expect(items.some((it) => it.lang === lang && it.layer === layer), `${lang} · ${layer}`).toBe(true);
+    for (const lang of LINT_LANGS)
+      for (const layer of LINT_LAYERS) {
+        const has = items.some((it) => it.lang === lang && it.layer === layer);
+        // ТР1: слой ещё не переведён (LINT_PENDING) — он должен быть пуст; появились строки — уберите слой из LINT_PENDING
+        expect(has, `${lang} · ${layer}`).toBe(!LINT_PENDING[lang]?.includes(layer));
+      }
     expect(summary(items, findings)).toContain("| Фразы движка |");
   });
 
@@ -65,6 +70,19 @@ describe("lang-lint: правила", () => {
     expect(rules(lintItem(item("en", "You don’t have to answer.")))).toContain("norm");
     expect(lintItem(item("en", "You don't have to answer."))).toEqual([]);
     expect(rules(lintItem(item("uk", "Що ви про нього пам'ятаєте?")))).toContain("norm");
+  });
+
+  it("tr — только «Siz», без кириллицы, апостроф ' перед аффиксом, «Kitabı» с ı (ТР1)", () => {
+    expect(rules(lintItem(item("tr", "Sen nerede doğdun?")))).toContain("register");
+    expect(rules(lintItem(item("tr", "Sana bir soru soracağım.")))).toContain("register");
+    expect(rules(lintItem(item("tr", "SENİN annen kimdi?")))).toContain("register");
+    expect(rules(lintItem(item("tr", "Biraz baksana.")))).toContain("register");
+    expect(rules(lintItem(item("tr", "Dedeniz колхоз'da çalıştı.")))).toContain("cyrillic");
+    expect(rules(lintItem(item("tr", "Ahmet’in evi")))).toContain("norm");
+    expect(rules(lintItem(item("tr", "Aile Kitabi")))).toContain("norm");
+    // «Siz» и 3 л. («olsun», «gelsin»), İ / ı в заглавных — не ошибка
+    expect(lintItem(item("tr", "Siz nerede doğdunuz? Ahmet'in, Ayşe'ye, Mehmet'e, Kızılorda'da… Kitap hazır olsun. İSTANBUL, ILIK."))).toEqual([]);
+    expect(lintItem(item("tr", "Aile Kitabı", { layer: "book" }))).toEqual([]);
   });
 
   it("плейсхолдеры совпадают с ru", () => {

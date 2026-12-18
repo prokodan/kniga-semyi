@@ -40,7 +40,8 @@ export function addLangView(o: { bookLangs: readonly BookLang[]; spokenLangs: re
   const spoken = new Set(o.spokenLangs.map(bookCodeOfSpoken));
   const addable = new Set<string>(addableLangs(o.bookLangs, o.flags));
   const chips: AddLangChip[] = o.bookLangs.map((code) => ({ code, native: language(code).native, spoken: spoken.has(code) }));
-  const candidates = LANG_CODES.filter((c) => c !== "koryo" && !(o.bookLangs as readonly string[]).includes(c));
+  // ТР1: турецкий без флага lang_tr в листе не показываем даже как «скоро» — его нигде не видно, пока флаг выключен
+  const candidates = LANG_CODES.filter((c) => c !== "koryo" && (c !== "tr" || o.flags.tr) && !(o.bookLangs as readonly string[]).includes(c));
   const options = candidates.map((code): AddLangOption => {
     const pack = culturePackOf(code);
     const why: AddLangWhy | undefined = spoken.has(code) ? "spoken" : pack && pack !== "general" && o.packs.includes(pack) ? "culture" : undefined;

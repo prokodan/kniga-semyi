@@ -615,7 +615,7 @@ export const ANSWER_KEPT_MIN = 0.8;
  * родства и семьи, имена, письмо (нет слов другим письмом), и каждый ответ — основной и на уточнения — на месте.
  * Сверка — с `answers` (расшифровка: основной ответ, потом ответы на уточнения). Чистая функция.
  */
-export function editDamage(story: Pick<SourceStory, "text" | "answers">, lang: ChapterLang): string[] {
+export function editDamage(story: Pick<SourceStory, "text" | "answers">, lang: ChapterLang | string): string[] {
   const rules = rulesOf(lang);
   const said = story.answers.map((a) => a.trim()).filter(Boolean);
   if (!rules || !said.length) return [];
@@ -633,7 +633,7 @@ export function editDamage(story: Pick<SourceStory, "text" | "answers">, lang: C
   if (num.extra.length) out.push(`числа словами появились: ${num.extra.slice(0, 4).join(", ")}`);
   const kin = [...new Set([...kinLost(all, text, rules), ...kinSwaps(all, text, rules)])];
   if (kin.length) out.push(`слово родства заменено: ${kin.slice(0, 4).join(", ")}`);
-  const standard = standardSwaps(all, text, lang);
+  const standard = standardSwaps(all, text, lang as ChapterLang) // rules есть — язык из CHAPTER_LANGS;
   if (standard.length) out.push(`слово семьи заменено стандартным: ${standard.slice(0, 4).join(", ")}`);
   const alien = foreignScriptWords(all, text);
   if (alien.length) out.push(`слова другим письмом: ${alien.slice(0, 4).join(", ")}`);

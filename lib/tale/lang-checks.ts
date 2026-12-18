@@ -17,6 +17,8 @@ const HARD: Record<TaleCheckLang, RegExp> = {
   uk: new RegExp(`${B}(?:війн|депортац|переселен|виселен|голод|помер|помир|смерт|похорон|хвороб|захвор|загину|загинул|заслан|розстріл|арешт|табор|табір|сирот|кров(?:і|ю|ав|отеч)?${E})`, "iu"),
   kk: new RegExp(`${B}(?:соғыс|депортац|жер аудар|көшіріл|аштық|аштан|қайтыс|өлді|өлім|өліп|жерлеу|жерлед|ауырып|науқас|қаза тап|қаза бол|атылд|атып таста|тұтқын|қамал|лагер|жетім|қансыра|қанға\\s+бөк|қан(?:ы)?\\s+(?:ақ|ағ|төг|шық|шығ))`, "iu"), // «қан» — только кровь, а не идиома «қаны жылы» (симпатичный, eval 18.12)
   ko: /(?:전쟁|강제\s*이주|추방|유배|기근|굶주|굶어|죽었|죽은|죽음|죽어|사망|장례|돌아가셨|병에\s*걸|병들|앓|전사|총살|처형|체포|감옥|수용소|고아|피를\s*흘|피투성이)/u,
+  // ТР1: турецкий — основы; I/ı и İ/i в регулярке с флагом i не сводятся друг к другу, поэтому обе формы явно
+  tr: new RegExp(`${B}(?:sava[şŞ]|s[üÜ]rg[üÜ]n|k[ıI]tl[ıI]k|a[çÇ]l[ıI]k|[öÖ]ld[üÜ]|[öÖ]l[üÜ]m|[öÖ]lm[üÜ][şŞ]|cenaze|hastal[ıI]k|hastaland|vefat|kurşuna|idam|tutukla|hapis|hapse|esir|kamp(?:ta|a|tan)?${E}|yetim|kan(?:lar)?\\s+(?:aktı|döküldü|içinde))`, "iu"),
 };
 
 export function hardIn(text: string, lang: TaleCheckLang): string | null {
@@ -36,6 +38,7 @@ const REAL_EXTRA: Record<TaleCheckLang, RegExp> = {
   ),
   uk: new RegExp(`${B}(?:казахстан|росі[їяйю]|срср|радянськ|коре[їяю]|корейськ|япон|кита[йюя]|китайськ|узбек|киргиз|сибір|урал|москв|алмат|караганд|ташкент|владивосток|хабаровськ|сахалін|далек\\p{L}+\\s+сход|уштобе|кзил|кизилорд|україн|німеччин|німецьк|російськ|казахськ|європ|азі[їяю]|волг|іртиш|балхаш|каспі)`, "iu"),
   kk: new RegExp(`${B}(?:қазақстан|ресей|кеңес одағ|кеңестік|корея|кәріс|жапон|қытай|өзбек|қырғыз|сібір|орал(?:да|дан|ға)?${E}|мәскеу|алматы|алма-ата|қарағанды|ташкент|владивосток|сахалин|қиыр шығыс|ұштөбе|қызылорда|украин|германия|неміс|орыс|еуропа|азия|еділ|ертіс|балқаш|арал теңіз|каспий)`, "iu"),
+  tr: new RegExp(`${B}(?:kazak|rusya|sovyet|kore|japon|[çÇ]in|özbek|k[ıI]rg[ıI]z|sibirya|ural|moskova|almat[ıI]|karaganda|ta[şŞ]kent|vladivostok|sahalin|uzak\\s+do[ğĞ]u|u[şŞ]tobe|k[ıI]z[ıI]lorda|ukrayna|almanya|avrupa|asya|t[üÜ]rkiye|istanbul|[İi]stanbul|ankara|izmir|[İi]zmir|volga|hazar)`, "iu"),
   ko: /(?:카자흐|러시아|소련|소비에트|한국|조선|고려인|고려\s*사람|일본|중국|우즈베크|우즈벡|키르기스|시베리아|우랄|모스크바|알마티|알마아타|카라간다|타슈켄트|블라디보스토크|하바롭스크|사할린|극동|우시토베|우슈토베|크질오르다|우크라이나|독일|유럽|아시아|아무르|볼가|이르티시|발하시|아랄|카스피)/u,
 };
 
@@ -49,6 +52,7 @@ const HUMAN: Record<TaleCheckLang, RegExp> = {
   en: /\b(?:human|person|people|boy|girl|man|woman|men|women|old man|old woman|peasant|farmer|soldier|king|queen|prince|princess|tsar)\b/i,
   uk: new RegExp(`${B}(?:людин|люди|хлопчик|дівчин|дівчинк|юнак|жінк|чоловік|старий|старенька|селянин|солдат|цар|царівн|принц|корол)`, "iu"),
   kk: new RegExp(`${B}(?:адам|ұл бала|қыз бала|бойжеткен|жігіт|әйел|ер адам|шал|кемпір|шаруа|сарбаз|солдат|патша|ханзада|ханшайым)`, "iu"),
+  tr: new RegExp(`${B}(?:insan|ki[şŞ]i|[çÇ]ocuk|o[ğĞ]lan|k[ıI]z${E}|k[ıI]z [çÇ]ocu|del[ıI]kanl|adam|kad[ıI]n|ya[şŞ]l[ıI]|ihtiyar|k[öÖ]yl[üÜ]|asker|kral|krali[çÇ]e|prens|padi[şŞ]ah|sultan)`, "iu"),
   ko: /(?:사람|인간|소년|소녀|남자|여자|청년|노인|농부|군인|임금|왕자|공주|왕비|(?<![가-힣])왕(?![가-힣]))/u,
 };
 
@@ -190,6 +194,7 @@ const FINALE_CORE: Record<TaleCheckLang, string> = {
   en: "(?:your|you\\s+all'?s?)\\s+(?:\\p{L}+\\s+){0,2}?(?:great-)?(?:grand(?:ma|pa|mother|father|mama|papa)|granny|grandpa)|(?:th(?:is|at|ese)|now)\\s+(?:little\\s+)?(?:boy|girl|children|heroe?s?|hero)\\s+(?:—|–|-|is|was|became|grew up to be)",
   uk: "(?:тв(?:ій|оя|ого|оєї|оїй|оєму)|ваш(?:а|ого|ій|ому|ої)?)\\s+(?:\\p{L}+\\s+){0,2}?(?:пра)?(?:дідус|бабус|дід|баба)|(?:цей|ця|ці|тепер)\\s+(?:хлопчик|дівчинка|діти|герої?)\\S*\\s+(?:—|–|-|і є|став|стала)",
   kk: "(?:сенің|сендердің|сіздің)\\s+(?:\\p{L}+\\s+){0,2}?(?:үлкен\\s+)?(?:әже|ата(?![\\p{L}])|атаң|әжең|апа)|(?:атаң|әжең|аталарың|әжелерің)(?![\\p{L}])",
+  tr: "(?:senin|sizin)\\s+(?:\\p{L}+\\s+){0,2}?(?:b[üÜ]y[üÜ]k\\s+)?(?:anneanne|babaanne|nine|dede|b[üÜ]y[üÜ]kanne|b[üÜ]y[üÜ]kbaba)|(?:anneannen|babaannen|ninen|deden|b[üÜ]y[üÜ]kannen|b[üÜ]y[üÜ]kbaban)(?![\\p{L}])",
   ko: "(?:너의|너희|네|당신의)\\s*(?:\\S+\\s+){0,2}?(?:증조)?(?:할머니|할아버지|외할머니|외할아버지)|(?:그|이)\\s*(?:소년|소녀|아이|아이들|주인공)\\S*\\s*(?:이|가|은|는)?\\s*(?:바로|사실은)",
 };
 
@@ -231,12 +236,20 @@ const LESSON: Record<TaleCheckLang, RegExp[]> = {
     new RegExp(`${B}бәрін(?:е)?\\s+үйретті`, "iu"),
     new RegExp(`${B}бір-бірі\\p{L}*\\s+көмектес(?:сек|се)`, "iu"),
   ],
+  tr: [
+    new RegExp(`${B}(?:en\\s+[öÖ]nemli(?:si)?|en\\s+b[üÜ]y[üÜ]k\\s+hazine)`, "iu"),
+    new RegExp(`${B}ger[çÇ]ek\\s+(?:dost|dostluk|arkada[şŞ]|hazine|g[üÜ][çÇ]|mutluluk)`, "iu"),
+    new RegExp(`${B}(?:anlad[ıI]|[öÖ][ğĞ]rendi)[^.!?]*${B}(?:her\\s+zaman|birlikte|dostluk|iyilik|[öÖ]nemli)`, "iu"),
+    new RegExp(`${B}herkese\\s+[öÖ][ğĞ]retti`, "iu"),
+    new RegExp(`${B}birbir\\p{L}*\\s+yard[ıI]m\\s+ederse`, "iu"),
+  ],
   ko: [/가장\s*(?:중요한|소중한|큰\s*보물)/u, /깨달았/u, /진정한\s*(?:친구|우정|보물|힘|행복)/u, /서로\s*도우면/u, /함께라면/u, /(?:모두|우리)에게\s*가르쳐/u],
 };
 const WISH: Record<TaleCheckLang, RegExp> = {
   en: /^(?:may|let|be\s+kind|remember|always\s+remember)\b/i,
   uk: /^(?:нехай|хай|бажаю|пам['’]ятай|бережіть|живіть)(?![\p{L}])/iu,
   kk: /(?:болсын|тілеймін|ұмытпаңдар|сақтаңдар)(?![\p{L}])/iu,
+  tr: /(?:olsun|dilerim|unutmay[ıI]n|unutma|koruyun)(?![\p{L}])/iu,
   ko: /(?:바라|기를|길\s*바래|기억하렴|잊지\s*마)/u,
 };
 
@@ -250,22 +263,25 @@ export function didacticLang(sentence: string, lang: TaleCheckLang): boolean {
 // ---------------- выдуманное имя внука ----------------
 
 /** Нейтральное обращение вместо выдуманного имени ребёнка — на языке сказки (ru — «дружок», address.ts). */
-export const NEUTRAL_ADDRESS_LANG: Record<TaleCheckLang, string> = { en: "little one", uk: "малятко", kk: "қарағым", ko: "얘야" };
+export const NEUTRAL_ADDRESS_LANG: Record<TaleCheckLang, string> = { en: "little one", uk: "малятко", kk: "қарағым", ko: "얘야", tr: "yavrum" };
 
 const NAME_LANG: Record<Exclude<TaleCheckLang, "ko">, string> = {
   en: "[A-Z][a-z]{1,15}",
   uk: "[А-ЯІЇЄҐ][а-яіїєґ'’]{1,15}",
   kk: "[А-ЯӘҒҚҢӨҰҮҺІ][а-яәғқңөұүһі]{1,15}",
+  tr: "[A-ZÇĞİÖŞÜ][a-zçğıöşü]{1,15}",
 };
 const DEAR: Record<Exclude<TaleCheckLang, "ko">, string> = {
   en: "(?:[Dd]ear|[Ss]weet|[Ll]ittle|[Mm]y\\s+dear)",
   uk: "(?:[Дд]орог(?:ий|а|і)|[Мм]ил(?:ий|а)|[Лл]юб(?:ий|а))",
   kk: "(?:[Ққ]ымбатты|[Сс]үйікті|[Аа]яулы)",
+  tr: "(?:[Ss]evgili|[Cc]an[ıI]m|[Kk][üÜ][çÇ][üÜ]k|[Tt]atl[ıI])",
 };
 const NOT_NAMES_LANG: Record<Exclude<TaleCheckLang, "ko">, Set<string>> = {
   en: new Set("listen look you then now once and but so yes no oh well today tomorrow morning evening night winter summer spring autumn dear little one grandma grandpa granny".split(" ")),
   uk: new Set("знаєш слухай дивись тоді тепер потім спочатку нарешті звісно одного якось так ні ой ах ох малятко дідусь бабуся".split(" ")),
   kk: new Set("білесің бе тыңда міне сонда енді кейін бірде иә жоқ ой қарағым атаң әжең ата әже".split(" ")),
+  tr: new Set("dinle bak sen sonra şimdi bir gün ve ama evet hayır ah oh bugün yarın sabah akşam gece kış yaz bahar sonbahar yavrum canım dede nine anneanne babaanne".split(" ")),
 };
 const KO_NOT_NAMES = new Set(["그래", "이제", "얘", "자", "아가", "애", "우리"]);
 

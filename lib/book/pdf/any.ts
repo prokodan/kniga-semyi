@@ -294,13 +294,14 @@ const KIN: Readonly<Record<string, Partial<Record<BookLang, string>>>> = {
   зять: { kk: "күйеу бала", ko: "사위", en: "son-in-law", uk: "зять" },
 };
 
-const TREE_TITLE: Readonly<Record<BookLang, string>> = { ru: "Наша семья", kk: "Біздің отбасымыз", ko: "우리 가족", en: "Our family", uk: "Наша родина" };
+const TREE_TITLE: Readonly<Record<BookLang, string>> = { ru: "Наша семья", kk: "Біздің отбасымыз", ko: "우리 가족", en: "Our family", uk: "Наша родина", tr: "Ailemiz" };
 const TREE_NOTE: Readonly<Record<BookLang, string>> = {
   ru: "Древо собрано из рассказов книги и поправлено семьёй.",
   kk: "Шежіре кітаптағы әңгімелерден құралып, отбасы түзеткен.",
   ko: "이 가계도는 책 속 이야기로 만들고 가족이 바로잡았습니다.",
   en: "The tree was built from the stories in this book and checked by the family.",
   uk: "Родовід складено з розповідей книги й виправлено родиною.",
+  tr: "Soy ağacı bu kitaptaki hikâyelerden oluşturuldu ve aile tarafından düzeltildi.",
 };
 
 /** Подпись ряда на языке: ru — как есть, иначе из таблицы; нет — null. */
@@ -353,4 +354,5 @@ export const ANY_PDF_TEXT: Readonly<Record<BookLang, { brand: string; contents: 
   ko: { brand: "가족의 책", contents: "차례", voice: "이 장의 목소리 — 휴대폰 카메라를 대 보세요", colophon: "가족을 위해, 자신의 목소리로 들려준 이야기입니다.", listen: "이야기한 분의 목소리로 들어 보세요", wordsLead: "이 말들은 집에서 하던 그대로 책에 실었습니다. 여기에 그 뜻을 적습니다." },
   en: { brand: "Family Book", contents: "Contents", voice: "Hear this chapter — point your phone camera here", colophon: "This book was told in a living voice — for the family.", listen: "Hear it in the storyteller's voice", wordsLead: "These words appear in the book the way we say them at home. Here is what they mean." },
   uk: { brand: "Книга родини", contents: "Зміст", voice: "Голос розділу — наведіть камеру телефона", colophon: "Цю книгу розповіли власним голосом — для своєї родини.", listen: "Послухайте голосом оповідача", wordsLead: "Ці слова стоять у книзі так, як їх кажуть у нас удома. Тут — що вони означають." },
+  tr: { brand: "Aile Kitabı", contents: "İçindekiler", voice: "Bölümün sesi — telefonunuzun kamerasını tutun", colophon: "Bu kitap, aile için kendi sesiyle anlatıldı.", listen: "Anlatanın sesinden dinleyin", wordsLead: "Bu kelimeler kitapta evde nasıl söyleniyorsa öyle duruyor. Burada ne anlama geldiklerini bulabilirsiniz." },
 };

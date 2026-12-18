@@ -76,6 +76,7 @@ export const pay = {
   "pay.langName.kk": "казахский",
   "pay.langName.ko": "корейский",
   "pay.langName.uk": "украинский",
+  "pay.langName.tr": "турецкий",
   // страница демо-провайдера /checkout/<токен>/pay
   "pay.demo.meta": "Книга семьи · оплата (демо)",
   "pay.demo.eyebrow": "Демо-провайдер оплаты",

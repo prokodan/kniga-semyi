@@ -99,9 +99,11 @@ describe("матрица · языки книги: показ (прежний в
 
 describe("матрица · «Добавить язык»: что можно докупить", () => {
   it.each(BOOK_SETS.map((langs) => ({ langs, name: bookLabel(langs) })))("книга $name с book_any_lang — любой из остальных языков реестра, новый язык встаёт в конец", ({ langs }) => {
-    const add = addableLangs(langs, { kk: true, any: true });
+    const add = addableLangs(langs, { kk: true, any: true, tr: true });
     expect([...add].sort()).toEqual(ALL_BOOK_LANGS.filter((l) => !langs.includes(l)).sort());
     for (const l of add) expect(withAddedLang(langs, l)).toEqual([...langs, l]);
+    // ТР1: турецкий — только с флагом lang_tr
+    expect(addableLangs(langs, { kk: true, any: true })).toEqual(add.filter((l) => l !== "tr"));
   });
 
   it("без book_any_lang — только казахский и корейский, как до Л2b-1", () => {

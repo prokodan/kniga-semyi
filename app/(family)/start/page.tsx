@@ -133,12 +133,12 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
           defaults: startDefaultsFor(
             { packs: initialPacks, locale, country: org?.country ?? region?.initial ?? geoCountry(await headers()) },
             // #1288 (решение Данила 18.12): с book_any_lang — книга на языке интерфейса (kk, uk, en, ko)
-            { kkOn: choices.kkOn, spokenKkOn: choices.spokenKkOn, anyOn: flag("book_any_lang") },
+            { kkOn: choices.kkOn, spokenKkOn: choices.spokenKkOn, anyOn: flag("book_any_lang"), trOn: flag("lang_tr") },
           ),
           voice: await startVoiceSamples(),
           addLangPrice: formatKzt(LANG_EXTRA_KZT),
           // Л2c (флаг book_any_lang): лист «Книга для внуков» — любые 1–2 языка из реестра (слой book ≥ beta)
-          ...(flag("book_any_lang") ? { anyLangs: ALL_BOOK_LANGS.filter((l) => bookLangAllowed(l, { kk: choices.kkOn, any: true })) } : {}),
+          ...(flag("book_any_lang") ? { anyLangs: ALL_BOOK_LANGS.filter((l) => bookLangAllowed(l, { kk: choices.kkOn, any: true, tr: flag("lang_tr") })) } : {}),
         }
       : undefined;
   const form = (

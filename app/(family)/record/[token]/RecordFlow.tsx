@@ -51,7 +51,7 @@ import { EditionCompare, SpreadSample } from "@/components/edition/EditionCompar
 import type { EditionCard } from "@/components/edition/edition-view";
 
 /** Л3b (#1327): название раздела — ru / ko и (с движка) kk / en / uk; на экране — на языке интерфейса. */
-type BlockTitleView = { ru: string; ko: string; kk?: string; en?: string; uk?: string };
+type BlockTitleView = { ru: string; ko: string; kk?: string; en?: string; uk?: string; tr?: string };
 
 interface QuestionView {
   id: string;

@@ -22,6 +22,7 @@ import landing_v3 from "./landing_v3";
 import lang_change from "./lang_change";
 import lang_kk from "./lang_kk";
 import lang_live from "./lang_live";
+import lang_tr from "./lang_tr";
 import mail_lifecycle from "./mail_lifecycle";
 import payments_v2 from "./payments_v2";
 import poll_backoff from "./poll_backoff";
@@ -34,6 +35,7 @@ import spoken_en from "./spoken_en";
 import spoken_kk from "./spoken_kk";
 import spoken_ko from "./spoken_ko";
 import spoken_mixed from "./spoken_mixed";
+import spoken_tr from "./spoken_tr";
 import spoken_uk from "./spoken_uk";
 import staff_v1 from "./staff_v1";
 import start_v3 from "./start_v3";
@@ -64,6 +66,7 @@ export const DEFS = {
   lang_change,
   lang_kk,
   lang_live,
+  lang_tr,
   mail_lifecycle,
   payments_v2,
   poll_backoff,
@@ -76,6 +79,7 @@ export const DEFS = {
   spoken_kk,
   spoken_ko,
   spoken_mixed,
+  spoken_tr,
   spoken_uk,
   staff_v1,
   start_v3,

@@ -14,6 +14,8 @@ type FamilyLangs = { book_langs?: readonly string[] | null } | null | undefined;
 export interface BookLangFlags {
   kk: boolean;
   any?: boolean;
+  /** ТР1: lang_tr — турецкий язык книги (вместе с book_any_lang). Нет — турецкий нельзя. */
+  tr?: boolean;
 }
 
 const flagsOf = (f: boolean | BookLangFlags): BookLangFlags => (typeof f === "boolean" ? { kk: f } : f);
@@ -22,7 +24,11 @@ const flagsOf = (f: boolean | BookLangFlags): BookLangFlags => (typeof f === "bo
 export const ALL_BOOK_LANGS: readonly BookLang[] = listedLanguages("book");
 
 /** Языки книги до Л2b-1 (ru, ko, kk): слой book не за флагом book_any_lang. Из реестра, не списком. */
-export const LEGACY_BOOK_LANGS: readonly BookLang[] = ALL_BOOK_LANGS.filter((l) => layerOf(l, "book").flag !== "book_any_lang");
+// ТР1: старые — без флага слоя или за lang_kk (ru, kk, ko); новые языки со своим флагом (tr — lang_tr) сюда не попадают
+export const LEGACY_BOOK_LANGS: readonly BookLang[] = ALL_BOOK_LANGS.filter((l) => {
+  const flag: string | undefined = layerOf(l, "book").flag;
+  return !flag || flag === "lang_kk";
+});
 
 /**
  * Л2b-1: можно ли семье язык книги при этих флагах: слой book ≥ beta, его флаг слоя (lang_kk / book_any_lang) включён.
@@ -34,7 +40,8 @@ export function bookLangAllowed(lang: string, flags: boolean | BookLangFlags): l
   const flag = layerOf(lang as BookLang, "book").flag;
   if (flag === "lang_kk") return f.kk;
   if (flag === "book_any_lang") return Boolean(f.any);
-  return true;
+  if (flag === "lang_tr") return Boolean(f.any && f.tr); // ТР1: турецкий — только с lang_tr и book_any_lang
+  return !flag; // ru, ko — без флага слоя; незнакомый флаг слоя — закрыто (новый язык не открывается сам)
 }
 
 /**
@@ -211,6 +218,8 @@ export const LANG_UI: Readonly<Record<SecondLang, LangUi>> = {
   // Л2b-1 (флаг book_any_lang): подписи на английском / украинском — от Л2c (показ книги); пока только по-русски
   en: { name: "английский", to: "на английский", prep: "английском", adverb: "По-английски", tagline: null, qr: null, listenFooter: null },
   uk: { name: "украинский", to: "на украинский", prep: "украинском", adverb: "По-украински", tagline: null, qr: null, listenFooter: null },
+  // ТР1: турецкий — подписи по-русски, как у en / uk
+  tr: { name: "турецкий", to: "на турецкий", prep: "турецком", adverb: "По-турецки", tagline: null, qr: null, listenFooter: null },
 };
 
 /** Подписи второго языка книги; null — книга только на русском. */

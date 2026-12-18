@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
-import { getT, i18nOn, langLiveOn } from "@/lib/i18n/server";
+import { getT, i18nOn, langLiveOn, localeChoices } from "@/lib/i18n/server";
 import { getObservability } from "@/lib/observability";
 import { designMetadata } from "./_ui/design";
 import { RootHtml } from "./_ui/RootHtml";
@@ -26,7 +26,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const preview = await currentPreview();
   const v3 = await designV3();
   return (
-    <RootHtml locale={locale} i18n={i18nOn()} reportErrors={getObservability().enabled} v3={v3} langLive={v3 && langLiveOn()}>
+    <RootHtml locale={locale} i18n={i18nOn()} reportErrors={getObservability().enabled} v3={v3} langLive={v3 && langLiveOn()} choices={localeChoices(v3)}>
       {preview ? <PreviewBar /> : null}
       {children}
     </RootHtml>

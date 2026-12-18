@@ -8,6 +8,7 @@ export const KIN_TITLE: Readonly<Record<BookLang, string>> = {
   kk: "Немерелер сұрайды",
   en: "The grandchildren ask",
   uk: "Онуки питають",
+  tr: "Torunlar soruyor",
 };
 
 /** Подзаголовок раздела: вопросы — словами родных, ответы — словами рассказчика, без правок и перестановок. */
@@ -17,6 +18,7 @@ export const KIN_LEAD: Readonly<Record<BookLang, string>> = {
   kk: "Туыстардың сұрақтары мен жауаптар — әңгімешінің өз сөзімен, қалай айтылса солай.",
   en: "Questions from the family and the answers, in the storyteller's own words, just as they were said.",
   uk: "Запитання рідних і відповіді — словами оповідача, як прозвучали.",
+  tr: "Ailenin soruları ve cevaplar, anlatanın kendi sözleriyle, söylendiği gibi.",
 };
 
 /** Возраст по-русски: «9 лет», «21 год», «3 года». */

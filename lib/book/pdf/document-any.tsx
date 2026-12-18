@@ -17,7 +17,7 @@ import { EMBLEM, MEMOROOTS, type BrandMark } from "./brand";
 import { coverFamilyLine } from "./cover-v3";
 import { KIN_LEAD, kinAsker } from "../level/kin";
 import type { BookSize, PageCollector, PageMap } from "./document";
-import { FAMILY_KO, FAMILY_RU } from "./fonts";
+import { FAMILY_ANY, FAMILY_ANY_KO } from "./fonts";
 import { FAMILY_V3, FAMILY_V3_KO, FAMILY_V3_SMALL } from "./fonts-v3";
 import { COLOR, PAGE, TYPE } from "./theme";
 import { COLOR_V3, TYPE_V3 } from "./theme-v3";
@@ -71,9 +71,9 @@ const LEGACY: Theme = {
   rule: COLOR.gold,
   gold: COLOR.gold,
   jade: COLOR.inkSoft,
-  serif: FAMILY_RU,
-  ko: FAMILY_KO,
-  small: FAMILY_RU,
+  serif: FAMILY_ANY,
+  ko: FAMILY_ANY_KO,
+  small: FAMILY_ANY,
   body: TYPE.body,
   bodyKo: TYPE.bodyKo,
   leading: TYPE.leading,

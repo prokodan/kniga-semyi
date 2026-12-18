@@ -1,10 +1,10 @@
-// Л3c: языковые проверки kk / ko / en / uk без ИИ — один сквозной линтер для всех слоёв текста.
+// Л3c: языковые проверки kk / ko / en / uk / tr без ИИ — один сквозной линтер для всех слоёв текста.
 //   npx tsx scripts/lang-lint.ts            — отчёт «язык × слой» и находки (выход 1, если есть ошибки)
 //   npx tsx scripts/lang-lint.ts --items kk — все строки языка «слой · адрес · ru · текст» (для вычитки глазами)
 // Тест scripts/lang-lint.test.ts держит ноль ошибок в CI. Правила (решение Данила 17.12):
 //   • регистр: kk — только «сіз» (без «сен» и форм на -сың / -сің); ko — 해요체 к рассказчику (не 합쇼체, не 한다체, не 반말);
-//     uk — «ви» (без «ти / твій»); en — без канцелярита;
-//   • письмо: в ko / en нет кириллицы; в uk нет русских ы э ъ ё и «и» как союза; в kk / uk нет русских служебных слов
+//     uk — «ви» (без «ти / твій»); en — без канцелярита; tr — «Siz» (без «sen / senin / sana», ТР1);
+//   • письмо: в ko / en / tr нет кириллицы; регистр tr — с локалью tr (İ i / I ı, lib/i18n/case.ts); в uk нет русских ы э ъ ё и «и» как союза; в kk / uk нет русских служебных слов
 //     и непереведённых русских строк (кроме заимствований глоссария: колхоз, бригадир, фронт…);
 //   • плейсхолдеры `{name}` совпадают с ru; фраза для озвучки не длиннее самой длинной русской фразы своего слоя;
 //   • вопросы банка и пулы откликов — без двойников; нормы глоссария (kk «рақмет», «әрі қарай»; uk апостроф ’ …).
@@ -25,6 +25,9 @@ import { PHRASES_KK } from "@/lib/i18n/dict/kk/phrases";
 import { ko } from "@/lib/i18n/dict/ko";
 import { PHRASES_KO } from "@/lib/i18n/dict/ko/phrases";
 import { ru } from "@/lib/i18n/dict/ru";
+import { tr } from "@/lib/i18n/dict/tr";
+import { PHRASES_TR } from "@/lib/i18n/dict/tr/phrases";
+import { lowerIn } from "@/lib/i18n/case";
 import { uk } from "@/lib/i18n/dict/uk";
 import { PHRASES_UK } from "@/lib/i18n/dict/uk/phrases";
 import { BLOCK_NAMES, CATALOG } from "@/lib/interview/phrases/catalog";
@@ -33,11 +36,16 @@ import { checkDictionary } from "@/app/review/_lib/checks-strings";
 import { dictionary } from "@/app/review/_lib/strings";
 import { V2_STRINGS } from "@/app/review/_lib/v2/strings";
 
-export const LINT_LANGS = ["kk", "ko", "en", "uk"] as const;
+export const LINT_LANGS = ["kk", "ko", "en", "uk", "tr"] as const;
 export type LintLang = (typeof LINT_LANGS)[number];
 /** Слои вычитки (таблица PR «язык × слой»). */
 export const LINT_LAYERS = ["bank", "phrases", "ui", "book", "review"] as const;
 export type LintLayer = (typeof LINT_LAYERS)[number];
+/**
+ * ТР1: слои, где языка ещё нет — банк вопросов и фразы движка tr придут с ТР2 (рассказ по-турецки), страница носителя — с ТР4.
+ * Тест требует, чтобы эти слои были пусты: заполнили слой — уберите его отсюда, и он сразу попадёт под «каждый язык в каждом слое».
+ */
+export const LINT_PENDING: Readonly<Partial<Record<LintLang, readonly LintLayer[]>>> = { tr: ["bank", "phrases", "review"] };
 export const LAYER_TITLES: Record<LintLayer, string> = {
   bank: "Банк вопросов и пакеты",
   phrases: "Фразы движка",
@@ -81,27 +89,31 @@ function flatten(value: unknown, path: string, out: [string, string][] = []): [s
   return out;
 }
 
+/** ТР1: строка языка из записи «язык → текст», где языка может ещё не быть (tr в банке и фразах до ТР2). */
+const textIn = (t: object, l: LintLang): string | undefined => (t as Partial<Record<LintLang, string>>)[l];
+
 export function collectItems(): LintItem[] {
   const items: LintItem[] = [];
-  const push = (it: LintItem) => {
-    if (it.text.trim()) items.push(it);
+  const push = (it: Omit<LintItem, "text"> & { text: string | undefined }) => {
+    // ТР1: слой языка, которого ещё нет в источнике (tr в банке / фразах до ТР2), — просто без строк
+    if (it.text?.trim()) items.push(it as LintItem);
   };
 
   // банк: костяк (v1 + v2), слои-патчи, рецепт
   const general = new Map([...GENERAL_QUESTIONS, ...GENERAL_QUESTIONS_V2].map((q) => [q.id, q]));
-  for (const q of general.values()) for (const l of LINT_LANGS) if (q.text[l]) push({ lang: l, layer: "bank", ref: `general:${q.id}`, text: q.text[l]!, ru: q.text.ru, speech: "question" });
+  for (const q of general.values()) for (const l of LINT_LANGS) if (textIn(q.text, l)) push({ lang: l, layer: "bank", ref: `general:${q.id}`, text: textIn(q.text, l), ru: q.text.ru, speech: "question" });
   for (const pack of Object.values(CULTURE_PACKS)) {
     for (const op of pack.ops) {
       const q = op.op === "add" ? op.question : op.op === "reword" ? { id: op.id, text: op.text } : null;
       if (!q) continue;
-      for (const l of LINT_LANGS) if (q.text[l]) push({ lang: l, layer: "bank", ref: `${pack.id}:${q.id}`, text: q.text[l]!, ru: q.text.ru, speech: "question" });
+      for (const l of LINT_LANGS) if (textIn(q.text, l)) push({ lang: l, layer: "bank", ref: `${pack.id}:${q.id}`, text: textIn(q.text, l), ru: q.text.ru, speech: "question" });
     }
   }
   // двойники: внутри каждого набора пакетов (костяк v2 + слой) тексты вопросов языка должны различаться
   for (const pack of ["", ...Object.keys(CULTURE_PACKS).filter((p) => p !== "general")]) {
     const layers = pack ? [CULTURE_PACKS[pack]!] : [];
     for (const q of applyPacks(GENERAL_QUESTIONS_V2, layers))
-      for (const l of LINT_LANGS) if (q.text[l]) push({ lang: l, layer: "bank", ref: `bank(${pack || "general"}):${q.id}`, text: q.text[l]!, pool: `bank:${pack || "general"}` });
+      for (const l of LINT_LANGS) if (textIn(q.text, l)) push({ lang: l, layer: "bank", ref: `bank(${pack || "general"}):${q.id}`, text: textIn(q.text, l), pool: `bank:${pack || "general"}` });
   }
   const recipe: [string, { ru: string; kk: string; ko: string }][] = [
     ...Object.values(RECIPE_QUESTIONS).map((q) => [`recipe:${q.item}`, q.text] as [string, { ru: string; kk: string; ko: string }]),
@@ -114,19 +126,19 @@ export function collectItems(): LintItem[] {
   for (const p of CATALOG) {
     const pool = /^(filler|wait|ack|neutral):/.exec(p.id)?.[1];
     for (const l of LINT_LANGS)
-      push({ lang: l, layer: "phrases", ref: `catalog:${p.id}`, text: p.text[l], ru: p.text.ru, ...(p.kind === "screen" ? {} : { speech: p.kind === "question" ? ("question" as const) : ("phrase" as const) }), ...(pool ? { pool: `catalog:${pool}` } : {}) });
+      push({ lang: l, layer: "phrases", ref: `catalog:${p.id}`, text: textIn(p.text, l), ru: p.text.ru, ...(p.kind === "screen" ? {} : { speech: p.kind === "question" ? ("question" as const) : ("phrase" as const) }), ...(pool ? { pool: `catalog:${pool}` } : {}) });
   }
 
   // интерфейс: словари и фразы из данных
-  const dicts: Record<LintLang, Partial<Record<string, string>>> = { kk, ko, en, uk };
+  const dicts: Record<LintLang, Partial<Record<string, string>>> = { kk, ko, en, uk, tr };
   const ruDict: Record<string, string> = ru;
   for (const l of LINT_LANGS) for (const [key, text] of Object.entries(dicts[l])) if (text) push({ lang: l, layer: "ui", ref: `dict:${key}`, text, ru: ruDict[key] });
-  const phrases: Record<LintLang, Readonly<Record<string, string>>> = { kk: PHRASES_KK, ko: PHRASES_KO, en: PHRASES_EN, uk: PHRASES_UK };
+  const phrases: Record<LintLang, Readonly<Record<string, string>>> = { kk: PHRASES_KK, ko: PHRASES_KO, en: PHRASES_EN, uk: PHRASES_UK, tr: PHRASES_TR };
   for (const l of LINT_LANGS) for (const [src, text] of Object.entries(phrases[l])) push({ lang: l, layer: "ui", ref: `dict/phrases:${src.slice(0, 40)}`, text, ru: src });
 
   // книга: названия глав, подписи PDF, вставки
-  for (const b of BLOCKS) for (const l of LINT_LANGS) push({ lang: l, layer: "book", ref: `blocks:${b.id}`, text: b[l], ru: b.ru });
-  for (const [b, t] of Object.entries(BLOCK_NAMES)) for (const l of LINT_LANGS) push({ lang: l, layer: "book", ref: `catalog:block:${b}`, text: t[l], ru: t.ru });
+  for (const b of BLOCKS) for (const l of LINT_LANGS) push({ lang: l, layer: "book", ref: `blocks:${b.id}`, text: textIn(b, l), ru: b.ru });
+  for (const [b, t] of Object.entries(BLOCK_NAMES)) for (const l of LINT_LANGS) push({ lang: l, layer: "book", ref: `catalog:block:${b}`, text: textIn(t, l), ru: t.ru });
   const book: [string, Readonly<Record<string, unknown>>][] = [
     ["display:other", OTHER_TITLE],
     ["display:story", STORY_TITLE],
@@ -145,7 +157,7 @@ export function collectItems(): LintItem[] {
   // страница носителя: v2, Н2 и прежние экраны (ko, kk)
   for (const [name, set] of [["review/v2", V2_STRINGS], ["review/n2", N2_STRINGS]] as const) {
     const src = new Map(flatten(set.ru, ""));
-    for (const l of LINT_LANGS) for (const [path, text] of flatten(set[l], "")) push({ lang: l, layer: "review", ref: `${name}:${path}`, text, ru: src.get(path) });
+    for (const l of LINT_LANGS) for (const [path, text] of flatten((set as Partial<Record<LintLang, unknown>>)[l], "")) push({ lang: l, layer: "review", ref: `${name}:${path}`, text, ru: src.get(path) });
   }
   for (const l of ["ko", "kk"] as const) {
     for (const [path, text] of flatten(dictionary(l), "")) if (path.endsWith(".native")) push({ lang: l, layer: "review", ref: `review/v1:${path.replace(/\.native$/, "")}`, text, ru: flatten(dictionary(l), "").find(([p]) => p === path.replace(/\.native$/, ".ru"))?.[1] });
@@ -161,11 +173,12 @@ export function collectItems(): LintItem[] {
 const placeholders = (s: string): string[] => [...new Set([...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!))].sort();
 /** Текст без подстановок, ссылок и почты — то, что проверяем на буквы. */
 const bare = (s: string): string => s.replace(/\{\w+\}/g, " ").replace(/https?:\/\/\S+|\S+@\S+/g, " ");
-const lower = (s: string) => s.toLowerCase().replace(/[ʼ`']/g, "’");
-const wordsOf = (s: string): string[] => lower(bare(s)).match(/[\p{L}\p{N}]+(?:[’-][\p{L}\p{N}]+)*/gu) ?? [];
+/** ТР1: строчные — по правилам языка строки (tr: «ISPARTA» → «ısparta», а не «isparta»). */
+const lower = (s: string, lang?: LintLang) => lowerIn(s, lang).replace(/[ʼ`']/g, "’");
+const wordsOf = (s: string, lang?: LintLang): string[] => lower(bare(s), lang).match(/[\p{L}\p{N}]+(?:[’-][\p{L}\p{N}]+)*/gu) ?? [];
 /** Длина фразы «в словах»: для корейского — 어절 (куски между пробелами), как у остальных языков. */
 export const wordCount = (s: string): number => wordsOf(s).length;
-const norm = (s: string): string => wordsOf(s).join(" ");
+const norm = (s: string, lang?: LintLang): string => wordsOf(s, lang).join(" ");
 
 /** Заимствования и реалии, которые в kk / uk пишутся как по-русски (глоссарий kz, раздел «советское») + имена собственные. */
 export const LOANWORDS: ReadonlySet<string> = new Set([
@@ -188,6 +201,12 @@ const RU_IN_UK = new Set(
 
 const KK_INFORMAL = /(?<![\p{L}])(?:сен|сенің|саған|сені|сенде|сенен|сенімен|сендер\p{L}*|өзің|өзіңнің|өзіңе)(?![\p{L}])|[\p{L}]{2,}(?:сың|сің)(?![\p{L}])/iu;
 const UK_INFORMAL = /(?<![\p{L}’])(?:ти|тебе|тобі|тобою|твій|твоя|твоє|твої|твого|твоєї|твоїх|твоєму|твоїм|твоїми|твою)(?![\p{L}’])/iu;
+/**
+ * ТР1: tr — к рассказчику и семье только «Siz»: местоимения «sen» во всех падежах и «-sana / -sene» («baksana»).
+ * Глагольные формы 2 л. ед. ч. без местоимения (-sın / -sin) не ловим: те же окончания у «olsun», «gelsin» (3 л.).
+ */
+const TR_INFORMAL = /(?<![\p{L}’'])(?:sen|seni|sana|senin|sende|senden|seninle|senle|kendin|kendine|kendini|kendinin)(?![\p{L}’'])|[\p{L}]{2,}(?:sana|sene)(?![\p{L}])/iu;
+
 /** Канцелярит и «юридический» английский — в тёплом интерфейсе для семьи им не место. */
 const EN_OFFICIALESE =
   /\b(?:kindly|utili[sz]e|pursuant|herein|hereby|aforementioned|aforesaid|please be advised|prior to|commence|in accordance with|do not hesitate|in the event that|with regard to|in order to|at this time|subsequently|notwithstanding|the undersigned|thereof|shall be)\b/i;
@@ -237,13 +256,16 @@ const NORMS: [LintLang, RegExp, string][] = [
   ["ko", /곧이요/u, "«잠시만요» / «금방이요»"],
   ["ko", /고마워요/u, "«고맙습니다» / «감사합니다» / «감사해요» — к старшему"],
   ["en", /[A-Za-z]’[A-Za-z]/u, "апостроф ' (как в словаре интерфейса; кавычки — “ ”)"],
+  // ТР1: tr — апостроф перед аффиксом имени ASCII «'» (Ahmet'in, Kızılorda'da), как в en; бренд — «Aile Kitabı» с «ı»
+  ["tr", /[\p{L}]’[\p{L}]/u, "апостроф ' перед аффиксом (Ahmet'in, Ayşe'ye)"],
+  ["tr", /(?<![\p{L}])[Kk]itabi(?![\p{L}])/u, "«Kitabı» (с ı без точки: «Aile Kitabı»)"],
 ];
 
 export function lintItem(it: LintItem): Finding[] {
   const out: Finding[] = [];
   const add = (rule: string, message: string) => out.push({ rule, lang: it.lang, layer: it.layer, ref: it.ref, text: it.text, message });
   const text = bare(it.text);
-  const ws = wordsOf(it.text);
+  const ws = wordsOf(it.text, it.lang);
 
   if (it.ru !== undefined && placeholders(it.ru).join() !== placeholders(it.text).join())
     add("placeholders", `подстановки {${placeholders(it.text).join(", ")}} ≠ ru {${placeholders(it.ru).join(", ")}}`);
@@ -271,7 +293,11 @@ export function lintItem(it: LintItem): Finding[] {
     const m = EN_OFFICIALESE.exec(text);
     if (m) add("register", `канцелярит: «${m[0]}»`);
   }
-  if (it.lang === "ko" || it.lang === "en") {
+  if (it.lang === "tr") {
+    const m = TR_INFORMAL.exec(lowerIn(text, "tr"));
+    if (m) add("register", `«sen»-форма: «${m[0]}» — только «Siz»`);
+  }
+  if (it.lang === "ko" || it.lang === "en" || it.lang === "tr") {
     const m = /[\u0400-\u04FF]+/u.exec(text);
     if (m && !CYRILLIC_OK.has(it.ref)) add("cyrillic", `кириллица: «${m[0]}»`);
   }
@@ -295,7 +321,7 @@ export function lintAll(items: readonly LintItem[]): Finding[] {
   const seen = new Map<string, LintItem>();
   for (const it of items) {
     if (!it.pool) continue;
-    const key = `${it.lang}|${it.pool}|${norm(it.text)}`;
+    const key = `${it.lang}|${it.pool}|${norm(it.text, it.lang)}`;
     const first = seen.get(key);
     if (first) out.push({ rule: "duplicate", lang: it.lang, layer: it.layer, ref: it.ref, text: it.text, message: `двойник ${first.ref}` });
     else seen.set(key, it);

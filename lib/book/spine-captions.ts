@@ -5,12 +5,14 @@
 // (русскую в главу на другом языке не ставим). Слово рассказчика из слота («Апа») — как есть, на любом языке.
 import { captionFor, type SpineItem, type StorytellerGender } from "@/content/questions/spine";
 import type { BookLang } from "@/lib/types";
+import { capitalIn } from "@/lib/i18n/case";
 import { itemCaptionIn as kkKoCaption } from "./narrator";
 
 type Cap = string | { f: string; m: string };
 type Lang = "en" | "uk";
+// ТР1: tr — необязательный, подписи на турецком — ТР3; нет подписи — null, как у пункта без таблицы
 
-export const SPINE_CAPTIONS: Readonly<Record<string, Readonly<Record<Lang, Cap>>>> = {
+export const SPINE_CAPTIONS: Readonly<Record<string, Readonly<Record<Lang, Cap> & { tr?: Cap }>>> = {
   R1: { en: "Where I was born", uk: { f: "Де я народилася", m: "Де я народився" } },
   R2: { en: "Our family", uk: "Наша родина" },
   R3: { en: "Mother", uk: "Мама" },
@@ -75,7 +77,7 @@ export function captionIn(
 ): string | null {
   if (lang === "ru") return captionFor(item, gender, slots);
   const word = item.captionFromSlot ? slots[item.captionFromSlot]?.trim() : undefined;
-  if (word) return word.charAt(0).toUpperCase() + word.slice(1);
+  if (word) return capitalIn(word, lang); // ТР1: tr — «i» → «İ»
   if (lang === "kk" || lang === "ko") return kkKoCaption(item.id, lang, gender);
   const cap = SPINE_CAPTIONS[item.id]?.[lang];
   if (!cap) return null;

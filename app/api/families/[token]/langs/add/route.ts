@@ -47,7 +47,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
       return ok({ error: "forbidden", message: t("api.langs.addOff") }, 403);
     }
     const { lang, agree, promo: code, preview } = Body.parse(await readJson(req));
-    const flags = { kk: true, any: flagFor("book_any_lang", fctx) };
+    const flags = { kk: true, any: flagFor("book_any_lang", fctx), tr: flagFor("lang_tr", fctx) };
     const before = effectiveBookLangs(family, flags);
     if (before.includes(lang) && !preview) return ok({ langs: before, queued: 0, repeated: true });
     if (!addableLangs(before, flags).includes(lang)) throw new AccessError("bad_request", t("api.langs.cantAdd"));
