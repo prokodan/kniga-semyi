@@ -1,0 +1,122 @@
+// В2b (#1485): «Голоса семьи» на уровне сервиса (память процесса, ИИ — заглушка): ссылка родных не открывает книгу и наоборот,
+// лимит, удаление своей записи только своим ключом, расшифровка → готовый голос, подпись QR голоса не подходит другому.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+
+import { MemoryVoiceStore } from "./store";
+import {
+  issueVoiceLink,
+  listVoices,
+  processVoice,
+  removeOwnVoice,
+  removeVoice,
+  resolveVoiceLink,
+  saveVoice,
+  VoicesError,
+  voiceAudioPath,
+  voiceSigOk,
+} from "./server";
+import { linkByToken } from "@/lib/db/access";
+
+const FAM = "11111111-1111-4111-8111-111111111111";
+const OTHER = "22222222-2222-4222-8222-222222222222";
+const audio = new Uint8Array(4096).fill(7);
+const consent = { name: "Анна", relation: "granddaughter" as const };
+
+const g = globalThis as { __voicesMemory?: MemoryVoiceStore };
+beforeEach(() => {
+  g.__voicesMemory = new MemoryVoiceStore();
+});
+
+async function linkOf(familyId = FAM) {
+  const token = await issueVoiceLink({ id: familyId, data_region: null } as never);
+  const link = await resolveVoiceLink(token);
+  return { token, linkId: link!.linkId };
+}
+
+describe("ссылка «Расскажите о…»", () => {
+  it("открывает только свою семью; новая ссылка гасит старую", async () => {
+    const { token } = await linkOf();
+    expect(await resolveVoiceLink(token)).toMatchObject({ familyId: FAM });
+    const again = await issueVoiceLink({ id: FAM, data_region: null } as never);
+    expect(again).toBe(token);
+    const fresh = await issueVoiceLink({ id: FAM, data_region: null } as never, { renew: true });
+    expect(fresh).not.toBe(token);
+    expect(await resolveVoiceLink(token)).toBeNull();
+    expect(await resolveVoiceLink(fresh)).toMatchObject({ familyId: FAM });
+  });
+
+  it("не открывает книгу: это не ссылка семьи", async () => {
+    const { token } = await linkOf();
+    expect(await linkByToken(token)).toBeNull();
+  });
+
+  it("мусор и чужие токены — null", async () => {
+    expect(await resolveVoiceLink("../etc")).toBeNull();
+    expect(await resolveVoiceLink("a".repeat(64))).toBeNull();
+    expect(await resolveVoiceLink(null)).toBeNull();
+  });
+});
+
+describe("запись голоса", () => {
+  it("лимит на книгу: сверх — ошибка limit, упавший не считается", async () => {
+    const { linkId } = await linkOf();
+    const base = { familyId: FAM, linkId, limit: 2, consent, audio, mime: "audio/webm", durationSec: 30, hint: "ru" };
+    await saveVoice(base);
+    const second = await saveVoice(base);
+    await expect(saveVoice(base)).rejects.toMatchObject({ code: "limit" });
+    await g.__voicesMemory!.update(FAM, second.id, { status: "failed" });
+    await expect(saveVoice(base)).resolves.toMatchObject({ id: expect.any(String) });
+  });
+
+  it("флаг выключен (лимит 0) — записи нет", async () => {
+    const { linkId } = await linkOf();
+    await expect(saveVoice({ familyId: FAM, linkId, limit: 0, consent, audio, mime: "audio/webm", durationSec: 30, hint: null })).rejects.toBeInstanceOf(VoicesError);
+  });
+
+  it("слишком короткая или пустая запись — bad_audio", async () => {
+    const { linkId } = await linkOf();
+    const base = { familyId: FAM, linkId, limit: 3, consent, mime: "audio/webm", hint: null };
+    await expect(saveVoice({ ...base, audio, durationSec: 2 })).rejects.toMatchObject({ code: "bad_audio" });
+    await expect(saveVoice({ ...base, audio: new Uint8Array(10), durationSec: 30 })).rejects.toMatchObject({ code: "bad_audio" });
+  });
+
+  it("свою запись убирает только своим ключом", async () => {
+    const { linkId } = await linkOf();
+    const base = { familyId: FAM, linkId, limit: 3, consent, audio, mime: "audio/webm", durationSec: 30, hint: null };
+    const a = await saveVoice(base);
+    const b = await saveVoice(base);
+    expect(await removeOwnVoice(FAM, a.id, b.ownerKey)).toBe(false);
+    expect(await removeOwnVoice(FAM, a.id, null)).toBe(false);
+    expect(await removeOwnVoice(OTHER, a.id, a.ownerKey)).toBe(false);
+    expect(await removeOwnVoice(FAM, a.id, a.ownerKey)).toBe(true);
+    expect((await listVoices(FAM)).map((v) => v.row.id)).toEqual([b.id]);
+    expect(await removeVoice(FAM, b.id)).toBe(true);
+    expect(await listVoices(FAM)).toEqual([]);
+  });
+
+  it("расшифровка и правка → готовый голос с текстом; имя записавшего — в файле семьи, не в базе", async () => {
+    const { linkId } = await linkOf();
+    const v = await saveVoice({ familyId: FAM, linkId, limit: 3, consent, audio, mime: "audio/webm", durationSec: 30, hint: "ru" });
+    const row = await g.__voicesMemory!.get(FAM, v.id);
+    expect(JSON.stringify(row)).not.toContain("Анна");
+    expect(await processVoice(FAM, v.id, { storytellerName: "Рассказчик" })).toBe("ready");
+    const [item] = await listVoices(FAM);
+    expect(item!.row.status).toBe("ready");
+    expect(item!.content?.name).toBe("Анна");
+    expect((item!.content?.text ?? "").length).toBeGreaterThan(0);
+    expect(await processVoice(FAM, v.id, { storytellerName: "Рассказчик" })).toBe("ready");
+  });
+});
+
+describe("QR голоса", () => {
+  it("подпись голоса не подходит другому голосу и другой семье", () => {
+    const id = "33333333-3333-4333-8333-333333333333";
+    const sig = new URL(`https://x${voiceAudioPath(FAM, id)}`).searchParams.get("s");
+    expect(voiceSigOk(FAM, id, sig)).toBe(true);
+    expect(voiceSigOk(OTHER, id, sig)).toBe(false);
+    expect(voiceSigOk(FAM, "44444444-4444-4444-8444-444444444444", sig)).toBe(false);
+    expect(voiceSigOk(FAM, id, null)).toBe(false);
+  });
+});

@@ -36,6 +36,8 @@ import { sectionEdit } from "./load-pure";
 import type { SectionEditLang } from "./types";
 import { capabilitiesFor, type BookAudience } from "./capabilities";
 import type { Locale } from "@/lib/i18n/locales";
+import { makeT } from "@/lib/i18n/translate";
+import { voicesOn } from "@/lib/voices/flag";
 import { bookMilestoneText, chapterRecords, chapterSummaryText } from "./record-status";
 import type { BookHrefs, BookView, RecordLoopView } from "./types";
 
@@ -261,7 +263,10 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const named = book?.has_pdf && caps.showTokens && (await namesAfter(ctx, book.built_at)) ? { ...built, namesChanged: true } : built;
   // Д8b (флаг family_recipe_v2): пункт оглавления «Рецепты нашей семьи» — есть рецепт с карточкой (у семьи, по ссылке)
   const voiced = level?.voiceRecipeCards.length ?? 0;
-  const draft = voiced && caps.showTokens ? { ...named, familyRecipes: { title: RECIPES_TITLE.ru, note: recipesNote(voiced), href: `/f/${encodeURIComponent(token)}/recipes`, count: voiced } } : named;
+  const withRecipes = voiced && caps.showTokens ? { ...named, familyRecipes: { title: RECIPES_TITLE.ru, note: recipesNote(voiced), href: `/f/${encodeURIComponent(token)}/recipes`, count: voiced } } : named;
+  // В2b (#1485, флаг book_editions): пункт оглавления «Голоса семьи» — у семьи по её ссылке; флаг выключен — поля нет
+  const fvT = makeT(opts.locale ?? "ru");
+  const draft = caps.showTokens && voicesOn(family) ? { ...withRecipes, familyVoices: { title: fvT("fv.fam.title"), note: fvT("fv.fam.hubSub"), href: `/f/${encodeURIComponent(token)}/voices` } } : withRecipes;
   if (!level || !caps.canDecide) return draft;
   // «Решения» нумеруют главы так же, как оглавление: среди разделов, где что-то есть
   const blocks = draft.sections.filter((s) => s.status !== "none").map((s) => s.block);

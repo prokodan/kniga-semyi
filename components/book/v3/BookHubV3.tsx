@@ -114,6 +114,23 @@ export function BookHubV3({
             </li>
           </ol>
         ) : null}
+        {/* В2b (флаг book_editions): «Голоса семьи» — родные рассказывают своим голосом */}
+        {view.familyVoices ? (
+          <ol className={BOOK_V3.toc}>
+            <li data-section="voices" className="scroll-mt-4">
+              <Link href={view.familyVoices.href} data-testid="toc-voices" className={`press ${BOOK_V3.tocRow} active:bg-linen`}>
+                <span aria-hidden className={BOOK_V3.tocNumber}>
+                  ·
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className={BOOK_V3.tocTitle}>{view.familyVoices.title}</span>
+                  <span className={BOOK_V3.tocSecond}>{view.familyVoices.note}</span>
+                </span>
+                <Chevron />
+              </Link>
+            </li>
+          </ol>
+        ) : null}
       </nav>
 
       {tiles.length > 0 && (

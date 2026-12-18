@@ -453,6 +453,23 @@ export interface FamilyTokens {
   account_id: string | null;
 }
 
+export interface FamilyVoices {
+  id: Generated<string>;
+  family_id: string;
+  link_id: string | null;
+  status: Generated<string>;
+  lang: string | null;
+  mime: string;
+  duration_sec: number;
+  consent_version: string;
+  consent_at: Timestamp;
+  owner_key_hash: string;
+  attempts: Generated<number>;
+  error: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface FamilyWordVoice {
   id: Generated<string>;
   family_id: string;
@@ -1045,6 +1062,14 @@ export interface VoiceLibrary {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface VoiceLinks {
+  id: Generated<string>;
+  family_id: string;
+  token_hash: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  revoked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
 export interface VoiceSettings {
   key: string;
   value: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
@@ -1087,6 +1112,7 @@ export interface DB {
   family_relations: FamilyRelations;
   family_spellings: FamilySpellings;
   family_tokens: FamilyTokens;
+  family_voices: FamilyVoices;
   family_word_voice: FamilyWordVoice;
   feedback: Feedback;
   jobs: Jobs;
@@ -1131,5 +1157,6 @@ export interface DB {
   voice_clips: VoiceClips;
   voice_events: VoiceEvents;
   voice_library: VoiceLibrary;
+  voice_links: VoiceLinks;
   voice_settings: VoiceSettings;
 }
