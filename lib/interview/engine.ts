@@ -1344,10 +1344,12 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     // В2a (#1487): вопросы родных — ближе к концу: при переходе в «Слова внукам», подряд за вопросом родных и перед
     // завершением интервью. Не после трудной темы, не вместо отложенного уточнения или вопроса по пробелу, не в неоплаченной
     // книге. Нет вопросов (или зависимости) — всё как до В2a.
-    if (deps.kinAsks && opts.familyId && !opts.pause && !deferred && !(gap && next && next.id === gap.question.id) && !(sp.spine.paywall && !sp.spine.paid)) {
+    if (deps.kinAsks && opts.familyId && !opts.pause && !deferred && !(gap && next && next.id === gap.question.id)) {
       const kinTime = !next || isKinAnswer(prev.id) || (next.block === "legacy" && prev.block !== "legacy");
       const kin = kinTime ? await pickKin(state, sp, opts.familyId, opts.storytellerId) : null;
-      if (kin) {
+      // неоплаченная книга — вопросы родных не звучат (оплату проверяем, только когда вопрос есть)
+      if (kin && sp.spine.paywall && !sp.spine.paid && (await bookPaid(opts.familyId))) sp.spine.paid = true;
+      if (kin && !(sp.spine.paywall && !sp.spine.paid)) {
         state.kin_q = { id: kinQid(kin.id), ru: kin.text, by: kin.by, age: kin.age };
         next = kinQuestion(state.kin_q);
         nextText = null;

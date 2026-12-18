@@ -1,6 +1,6 @@
 "use client";
 // В2a (#1487): ссылка для родных (скопировать / новая) и список их вопросов с «Убрать» / «Вернуть» в одно касание.
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { buttonCls } from "@/components/ui/v3/Button";
 import { useT } from "@/lib/i18n/client";
 
@@ -16,15 +16,16 @@ export interface KinRow {
   hard: boolean;
 }
 
+const noop = () => () => {};
+
 export function KinManage({ token, link: first, rows: initial }: { token: string; link: string; rows: KinRow[] }) {
   const { t } = useT();
   const [link, setLink] = useState(first);
   const [rows, setRows] = useState(initial);
-  const [origin, setOrigin] = useState("");
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => setOrigin(window.location.origin), []);
+  const origin = useSyncExternalStore(noop, () => window.location.origin, () => "");
   const url = `${origin}/kin/${link}`;
 
   async function call(body: Record<string, unknown>): Promise<Record<string, unknown> | null> {
