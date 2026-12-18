@@ -127,6 +127,11 @@ interface HeadResult {
   numbers: number;
   /** годы абзацев главы не идут назад (null — меньше двух абзацев с годом) */
   chrono: boolean | null;
+  /** годы абзацев главы по порядку (диагностика хронологии) и абзац, где год пошёл назад, — начало, вымышленный персонаж */
+  years: number[];
+  backAt: string | null;
+  /** годы рассказов-источников (как в персонаже) — шёл ли назад уже сам источник */
+  srcYears: (number | null)[];
   /** попарный судья ОТК (глава против рассказов) по осям «связность» (шов) и «порядок»: chapter / stories / tie */
   seams: string | null;
   flow: string | null;
@@ -207,8 +212,12 @@ async function runPersona(p: LivePersona, ai: ReturnType<typeof routers>["ai"]):
     const scores = (row?.scores ?? {}) as Record<string, unknown>;
     // хронология: сборщик ставит рассказы по годам (orderStories), не по разделам — значит, годы абзацев главы не идут
     // назад (больше чем на 3 года: «а ещё раньше, в детстве…» в одной фразе — не нарушение порядка глав)
-    const years = ch ? ch.texts[lang]!.pieces.map((x) => storyYear({ text: x.kind === "ladder" ? x.lines.join(" ") : x.text })).filter((y): y is number => y !== null) : [];
+    // глава, которую ОТК отдал рассказам, тоже собрана: хронологию меряем и по её тексту (строка главы), чтобы сравнить промпты
+    const paras = ch ? ch.texts[lang]!.pieces.map((x) => (x.kind === "ladder" ? x.lines.join(" ") : x.text)) : (row?.text ?? "").split(/\n{2,}/).filter((t) => t.trim());
+    const dated = paras.map((t) => ({ t, y: storyYear({ text: t }) })).filter((d): d is { t: string; y: number } => d.y !== null);
+    const years = dated.map((d) => d.y);
     const backs = years.filter((y, i) => i > 0 && y < Math.max(...years.slice(0, i)) - 3).length;
+    const backIdx = years.findIndex((y, i) => i > 0 && y < Math.max(...years.slice(0, i)) - 3);
     const pw = (scores.pairwise ?? null) as { verdict?: string; axes?: { coherence?: string; order?: string }; reason?: string } | null;
     const checks = (row?.checks ?? []) as { check: string; severity: string; detail?: string }[];
     out.push({
@@ -223,6 +232,9 @@ async function runPersona(p: LivePersona, ai: ReturnType<typeof routers>["ai"]):
       missing: nums.filter((n) => !hasFact(text, n)),
       numbers: nums.length,
       chrono: blocks.length > 1 && years.length > 1 ? backs === 0 : null,
+      years,
+      backAt: backIdx >= 0 ? dated[backIdx]!.t.split(/\s+/).slice(0, 14).join(" ") : null,
+      srcYears: source.map((s) => storyYear({ text: s.text })),
       seams: pw?.axes?.coherence ?? null,
       flow: pw?.axes?.order ?? null,
       pairwise: pw?.verdict ?? null,
@@ -253,6 +265,10 @@ function report(results: PersonaResult[], o: { real: boolean; usd: number; live:
       lines.push(
         `| ${r.id} | ${r.lang} | ${LABEL[h.head] ?? h.head} | ${h.shown ? "глава" : h.thin ? "тонкая → рассказы" : h.status === "rejected" ? "ОТК → рассказами" : h.status} | ${h.sourceWords} → ${h.words} | ${h.missing.length ? `🔴 нет ${h.missing.join(", ")}` : `${h.numbers}/${h.numbers}`} | ${h.chrono === null ? "—" : h.chrono ? "✓" : "🔴"} | ${h.seams ?? "—"} · ${h.flow ?? "—"} | ${h.pairwise ?? "—"} | ${(h.error ?? (h.pairwise === "stories" ? h.reason : h.pairwise ? "" : `без попарного судьи (${h.checks})`) ?? "").replace(/\|/g, "/")} |`,
       );
+  lines.push("");
+  for (const r of results)
+    for (const h of r.heads.filter((x) => x.chrono === false))
+      lines.push(`Хронология 🔴 ${r.id} · ${LABEL[h.head] ?? h.head}: годы абзацев ${h.years.join(" → ")}; годы рассказов-источников ${h.srcYears.map((y) => y ?? "—").join(", ")}; назад пошёл абзац «${(h.backAt ?? "").replace(/\|/g, "/")}…»`);
   lines.push("");
   const legacy = results.map((r) => ({ id: r.id, h: r.heads.find((h) => h.head === "legacy")! }));
   lines.push(`«Слова внукам»: главой — ${legacy.filter((x) => x.h.shown).length} из ${legacy.length}; тонкие (печатаются рассказами, ничего не теряется) — ${legacy.filter((x) => !x.h.shown).map((x) => `${x.id} (${x.h.sourceWords} сл.)`).join(", ") || "нет"}.`);
