@@ -8,7 +8,8 @@ import type { KinLabel } from "./labels";
 import type { RowTitle } from "./rows";
 
 type Other = Exclude<Locale, "ru">;
-type Row = Record<Other, string>;
+// ТР1: tr — необязательный (родство tr — ТР3); нет перевода — русская подпись, как раньше
+type Row = Record<Exclude<Other, "tr">, string> & { tr?: string };
 const R = (en: string, kk: string, uk: string, ko: string): Row => ({ en, kk, uk, ko });
 
 /** Родство по русской подписи (label.ru) — набор подписей закрытый, весь в lib/tree/labels.ts. */

@@ -155,7 +155,7 @@ export const printStatusText = (t: T, s: PrintStatus): string => t(PRINT_STATUS_
 export const ROLE_KEY = { owner: "account.role.owner", editor: "account.role.editor", viewer: "account.role.viewer" } as const satisfies Record<string, Key>;
 
 /** Язык для Intl: ru — как раньше (ru-RU), остальные — свои. */
-const INTL: Record<Locale, string> = { ru: "ru-RU", en: "en-GB", kk: "kk-KZ", ko: "ko-KR", uk: "uk-UA" };
+const INTL: Record<Locale, string> = { ru: "ru-RU", en: "en-GB", kk: "kk-KZ", ko: "ko-KR", uk: "uk-UA", tr: "tr-TR" };
 export const intlLocale = (locale: Locale): string => INTL[locale];
 
 export const dayText = (iso: string | Date, locale: Locale = "ru") =>

@@ -43,7 +43,7 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
   const ctx = { familyId: family.id, labs: family.labs, source: family.source };
   if (!flagFor("lang_kk", ctx) || !flagFor("lang_change", ctx)) redirect(`/f/${token}`);
   // Л2d: общий порт языков книги (Л2b-1, флаг book_any_lang) — «Добавить язык» из листа ведёт сюда и для en / uk
-  const flags = { kk: true, any: flagFor("book_any_lang", ctx) };
+  const flags = { kk: true, any: flagFor("book_any_lang", ctx), tr: flagFor("lang_tr", ctx) };
   const current = effectiveBookLangs(family, flags);
   const lang = addableLangs(current, flags).find((l) => l === add);
   if (!lang || !langsLocked(view.stories)) redirect(`/f/${token}`);

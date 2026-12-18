@@ -212,7 +212,7 @@ export async function BookHubPage({
           priceKzt={langPrice ?? LANG_EXTRA_KZT}
           view={addLangView({
             bookLangs: familyBookLangs(family), // langSheet: lang_kk и book_any_lang включены (проверка выше)
-            flags: { kk: true, any: true },
+            flags: { kk: true, any: true, tr: familyLangFlags(family).tr },
             spokenLangs: storyteller?.spoken_langs ?? [],
             packs: family.culture_packs ?? [],
           })}

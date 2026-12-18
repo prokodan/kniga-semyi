@@ -30,6 +30,9 @@ OUT = os.path.join(ROOT, "public", "fonts", "tale")
 ASCII = [(0x20, 0x7E), (0xA0, 0xFF), (0x2010, 0x2027), (0x2030, 0x203A), (0x2116, 0x2116), (0x20B8, 0x20B8)]
 CYR = [(0x400, 0x45F), (0x490, 0x4FF)]  # русский + казахские буквы
 KAZAKH = "ӘҒҚҢӨҰҮҺІәғқңөұүһі"
+# ТР1 (#1528): латиница-расширенная A — турецкие ğ ı İ ş; скрипт падает, если какой-то буквы нет
+LATIN_EXT_A = [(0x100, 0x17F)]
+TURKISH = "ÇĞİÖŞÜçğıöşü"
 RUSSIAN = "АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдеёжзийклмнопрстуфхцчшщъыьэюя"
 
 
@@ -76,7 +79,7 @@ if __name__ == "__main__":
         sys.exit(__doc__)
     src_dir = sys.argv[1]
     os.makedirs(OUT, exist_ok=True)
-    build(src_dir, "Kurale-Regular.ttf", "Kurale-Regular.ttf", ASCII + CYR, RUSSIAN + KAZAKH)
-    build(src_dir, "Pangolin-Regular.ttf", "Pangolin-Regular.ttf", ASCII + CYR, RUSSIAN + KAZAKH)
+    build(src_dir, "Kurale-Regular.ttf", "Kurale-Regular.ttf", ASCII + LATIN_EXT_A + CYR, RUSSIAN + KAZAKH + TURKISH)
+    build(src_dir, "Pangolin-Regular.ttf", "Pangolin-Regular.ttf", ASCII + LATIN_EXT_A + CYR, RUSSIAN + KAZAKH + TURKISH)
     build(src_dir, "GowunBatang-Regular.ttf", "GowunBatang-Regular.ttf", HANGUL)
     build(src_dir, "Gaegu-Regular.ttf", "Gaegu-Regular.ttf", HANGUL)

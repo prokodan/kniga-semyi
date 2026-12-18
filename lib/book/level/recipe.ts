@@ -15,6 +15,7 @@
 import { sha256, stableStringify } from "@/lib/ai/util";
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import type { BookLang, LifeBlock } from "@/lib/types";
+import type { AssembleLang } from "../assemble/lang-rules";
 import { fold, splitParagraphs, splitSentences } from "../assemble/metrics";
 import { isKinWord } from "../assemble/source";
 import { nativeLexicon } from "./recipe-native";
@@ -30,9 +31,9 @@ const STEP_MAX_WORDS: number = OTK_THRESHOLDS.recipe.stepMaxWords;
 export const RECIPE_VERSION = 1;
 
 /** Заголовок вставки на языках книги (ko / kk — на вычитку носителю, как остальные подписи книги). */
-export const RECIPE_TITLE: Readonly<Record<BookLang, string>> = { ru: "Рецепт нашей семьи", ko: "우리 집 요리법", kk: "Біздің отбасымыздың рецепті", en: "Our family recipe", uk: "Рецепт нашої родини" };
+export const RECIPE_TITLE: Readonly<Record<BookLang, string>> = { ru: "Рецепт нашей семьи", ko: "우리 집 요리법", kk: "Біздің отбасымыздың рецепті", en: "Our family recipe", uk: "Рецепт нашої родини", tr: "Ailemizin tarifi" };
 /** Д8b: заголовок раздела «Рецепты нашей семьи» (рецепты блока) на языках книги — ko / kk на вычитку носителю. */
-export const RECIPES_TITLE: Readonly<Record<BookLang, string>> = { ru: "Рецепты нашей семьи", ko: "우리 집 요리법", kk: "Біздің отбасымыздың рецепттері", en: "Our family recipes", uk: "Рецепти нашої родини" };
+export const RECIPES_TITLE: Readonly<Record<BookLang, string>> = { ru: "Рецепты нашей семьи", ko: "우리 집 요리법", kk: "Біздің отбасымыздың рецепттері", en: "Our family recipes", uk: "Рецепти нашої родини", tr: "Ailemizin tarifleri" };
 /** Подписи карточки на языках книги. */
 export const RECIPE_LABELS: Readonly<Record<BookLang, { cook: string; need: string; steps: string; said: string }>> = {
   ru: { cook: "Кто готовил", need: "Что нужно", steps: "Как готовили", said: "Словами рассказчика, как в рассказе" },
@@ -40,6 +41,7 @@ export const RECIPE_LABELS: Readonly<Record<BookLang, { cook: string; need: stri
   kk: { cook: "Кім дайындаған", need: "Не керек", steps: "Қалай дайындаған", said: "Әңгімедегі сөздермен" },
   en: { cook: "Who cooked it", need: "What you need", steps: "How it was made", said: "In the storyteller's own words" },
   uk: { cook: "Хто готував", need: "Що потрібно", steps: "Як готували", said: "Словами оповідача, як у розповіді" },
+  tr: { cook: "Kim pişirdi", need: "Malzemeler", steps: "Nasıl yapılırdı", said: "Anlatanın kendi sözleriyle, hikâyedeki gibi" },
 };
 
 export interface RecipeStory {
@@ -67,8 +69,8 @@ export interface FamilyRecipe {
   ingredients: string[];
   /** Шаги — предложения истории дословно, в порядке рассказа */
   steps: string[];
-  /** Л6a (#1382): язык слов карточки — рецепт из истории на языке рассказа; нет — русский */
-  lang?: Exclude<BookLang, "ru">;
+  /** Л6a (#1382): язык слов карточки — рецепт из истории на языке рассказа; нет — русский. ТР1: языки сборки главы (tr — с ТР3) */
+  lang?: AssembleLang;
 }
 
 // ---------------- слова: формы без ИИ ----------------
@@ -295,7 +297,7 @@ export function recipeOf(story: RecipeStory): FamilyRecipe | null {
   const text = story.text ?? "";
   if (!text.trim()) return null;
   // Л6a (#1382): история на языке рассказа — правила её языка; русская — как было
-  const lang = story.lang && story.lang !== "ru" && nativeLexicon(story.lang) ? (story.lang as Exclude<BookLang, "ru">) : undefined;
+  const lang = story.lang && story.lang !== "ru" && nativeLexicon(story.lang) ? (story.lang as AssembleLang) : undefined;
   const lx = recipeLexicon(lang);
   const sentences = sentencesOf(text, lx);
   const steps = sentences.filter((s) => isStep(s, lx));

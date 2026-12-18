@@ -307,6 +307,42 @@ export const LANGUAGES = {
       },
     },
   },
+  tr: {
+    native: "Türkçe",
+    ru: "турецкий",
+    script: "Latn",
+    layers: {
+      ui: {
+        status: "beta",
+        listed: true,
+        flag: "lang_tr",
+        files: ["lib/i18n/dict/tr.ts"],
+        note: "ТР1 (решение Данила 19.12): шестой язык, в переключателе — только с флагом lang_tr (и i18n_v1); словарь на «Siz» — ТР1 PR 2, без вычитки носителем",
+      },
+      spoken: {
+        status: "beta",
+        listed: true,
+        flag: "spoken_tr",
+        files: ["lib/interview/start-choices.ts"],
+        note: "ТР1: в списке кода (SpokenLang); вариант «Türkçe» на /start, расшифровка (prompts/transcribe.tr.md) и правила интервью — ТР2",
+      },
+      questions: {
+        status: "off",
+        files: [],
+        note: "ТР1: текстов tr у вопросов банка и фраз движка пока нет — ТР2 (тогда beta за spoken_tr), голос (клипы на staging) — ТР4",
+      },
+      book: {
+        status: "beta",
+        listed: true,
+        flag: "lang_tr",
+        files: ["lib/i18n/languages.ts"],
+        note: "ТР1: в списке кода (BookLang); выбор языка книги — только с флагом lang_tr; промпты сборки и перевода tr, уровень книги, PDF — ТР3",
+        native: { default: "off", ceiling: "pilot", note: "ТР1: до промптов сборки tr (ТР3) глава на турецком рассказе собирается через русский; потолок pilot, как решено для tr (ТР3)" },
+      },
+      pdfFonts: { status: "beta", files: ["public/fonts/NotoSerif-Regular.ttf"], note: "ТР1: ç ğ ı İ ö ş ü — проверка шрифтов книги и сказки в PR 2" },
+      culture: { status: "off", files: [], note: "своего культурного пакета у турецкого нет (как у en): костяк general; родство tr — ТР2 / ТР3" },
+    },
+  },
 } as const satisfies Readonly<Record<string, LanguageDef>>;
 
 type Registry = typeof LANGUAGES;

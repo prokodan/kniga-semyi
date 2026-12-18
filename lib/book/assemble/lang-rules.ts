@@ -254,7 +254,7 @@ export const LANG_RULES: Record<RuleLang, LangRules> = {
 };
 
 /** Правила языка: null — русский (его правила живут в checks.ts и link.ts, как до Л2b-2). */
-export const rulesOf = (lang: ChapterLang | undefined): LangRules | null => (!lang || lang === "ru" ? null : LANG_RULES[lang]);
+export const rulesOf = (lang: ChapterLang | string | undefined): LangRules | null => (lang && lang !== "ru" && isChapterLang(lang) ? LANG_RULES[lang as RuleLang] : null);
 
 const foldedTokens = (s: string): string[] => fold(s).match(/[\p{L}\p{N}]+/gu) ?? [];
 

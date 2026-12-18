@@ -248,4 +248,4 @@ export function chapterListenKey(storytellerId: string, block: LifeBlock): strin
 }
 
 /** Самоназвание языка — вкладки «Русский / Қазақша / 한국어». */
-export const LANG_OWN: Readonly<Record<BookLang, string>> = { ru: "Русский", kk: "Қазақша", ko: "한국어", en: "English", uk: "Українська" };
+export const LANG_OWN: Readonly<Record<BookLang, string>> = { ru: "Русский", kk: "Қазақша", ko: "한국어", en: "English", uk: "Українська", tr: "Türkçe" };

@@ -73,6 +73,7 @@ export const pay: Record<keyof typeof RU, string> = {
   "pay.langName.kk": "Kazakh",
   "pay.langName.ko": "Korean",
   "pay.langName.uk": "Ukrainian",
+  "pay.langName.tr": "Turkish",
   "pay.demo.meta": "Family Book · payment (demo)",
   "pay.demo.eyebrow": "Demo payment provider",
   "pay.demo.title": "Payment for order No. {number}",

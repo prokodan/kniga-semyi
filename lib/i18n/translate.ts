@@ -5,6 +5,7 @@ import { en } from "./dict/en";
 import { kk } from "./dict/kk";
 import { ko } from "./dict/ko";
 import { uk } from "./dict/uk";
+import { tr } from "./dict/tr";
 import { ru, type Key } from "./dict/ru";
 import { fillKo } from "./ko-josa";
 import type { Locale } from "./locales";
@@ -12,7 +13,7 @@ import type { Locale } from "./locales";
 export type { Key } from "./dict/ru";
 export type Vars = Record<string, string | number>;
 
-const DICTS: Record<Locale, Partial<Record<Key, string>>> = { ru, en, kk, ko, uk };
+const DICTS: Record<Locale, Partial<Record<Key, string>>> = { ru, en, kk, ko, uk, tr };
 
 /** Ключи с формами числа: «x» для x.one / x.few / x.many / x.other. */
 type PluralOf<K> = K extends `${infer B}.other` ? B : never;

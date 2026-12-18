@@ -160,6 +160,7 @@ export function elderWord(g: NarratorGender, lang: BookLang = "ru"): string | nu
     ko: { f: "할머니", m: "할아버지" },
     en: { f: "grandma", m: "grandpa" },
     uk: { f: "бабуся", m: "дідусь" },
+    tr: { f: "nine", m: "dede" },
   };
   return words[lang][g];
 }

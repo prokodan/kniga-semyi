@@ -72,6 +72,30 @@ describe("заголовок по умолчанию на пяти языках 
   });
 });
 
+// ТР1: турецкая книга — «<Фамилия> Ailesi»
+describe("заголовок по умолчанию: турецкая книга", () => {
+  it("латиница с турецкими буквами — как написана", () => {
+    expect(suggestBookTitle("Ahmet Yılmaz", "tr")).toBe("Yılmaz Ailesi");
+    expect(suggestBookTitle("Ayşe Öztürk", "tr")).toBe("Öztürk Ailesi");
+    expect(suggestBookTitle("Babaanne Fatma Şahin", "tr")).toBe("Şahin Ailesi");
+    expect(suggestBookTitle("Harold Smith", "tr")).toBe("Smith Ailesi");
+  });
+  it("кириллица — турецкой латиницей в именительной форме (İ с точкой)", () => {
+    expect(suggestBookTitle("Айгүл Ахметова", "tr")).toBe("Ahmetov Ailesi");
+    expect(suggestBookTitle("Мария Иванова", "tr")).toBe("İvanov Ailesi");
+    expect(suggestBookTitle("Ерлан Сейтқалиев", "tr")).toBe("Seytkaliev Ailesi");
+    expect(suggestBookTitle("Ким Мария", "tr")).toBe("Kim Ailesi");
+    expect(defaultTitleIn("Книга семьи Ахметовых", "tr")).toBe("Ahmetov Ailesi");
+  });
+  it("нет фамилии — «<имя> — aile kitabı»", () => {
+    expect(suggestBookTitle("Dede", "tr")).toBe("Dede — aile kitabı");
+  });
+  it("турецкая латиница не меняет английский заголовок: The … Family — только для ASCII-фамилии", () => {
+    expect(suggestBookTitle("Ayşe Öztürk", "en")).toBe("Ayşe Öztürk: a family book");
+    expect(suggestBookTitle("Harold Smith", "en")).toBe("The Smith Family");
+  });
+});
+
 // [Л9a] #1434 (разрешена правка ru-пути, решение Данила 18.12): фамилии с казахской буквы распознаются на всех языках
 describe("фамилии с казахской буквы", () => {
   const names = ["Сәуле Әлиева", "Ерлан Қасымов", "Айгүл Ұлықбекова", "Марат Өмаров", "Гүлнар Ғабитова", "Асан Үсенов", "Нұрлан Іргебаев", "Дана Һашимова"];

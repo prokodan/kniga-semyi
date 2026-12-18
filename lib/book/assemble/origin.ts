@@ -94,6 +94,18 @@ export function englishShare(text: string): number {
   return w.filter((x) => /^[a-z]+$/i.test(x)).length / w.length;
 }
 
+/**
+ * ТР1: доля турецких слов — латиница, если в тексте есть буквы, которых нет в английском (ç ğ ı İ ö ş ü); без них 0
+ * (тогда латиница — английский). Точнее различать tr / en / kk-латиницу — ТР3.
+ */
+export function turkishShare(text: string): number {
+  if (!/[çğıİöşüÇĞÖŞÜ]/u.test(text)) return 0;
+  // регистр — по правилам tr: «İ» → «i», «I» → «ı» (toLowerCase дал бы «i̇» с отдельной точкой)
+  const w = text.toLocaleLowerCase("tr").match(/[\p{L}]+/gu) ?? [];
+  if (!w.length) return 0;
+  return w.filter((x) => /^[a-zçğıöşüâîû]+$/iu.test(x)).length / w.length;
+}
+
 /** Доля корейских слов (хангыль). */
 export function koreanShare(text: string): number {
   const w = words(text);
@@ -112,6 +124,8 @@ export function langShare(text: string, lang: BookLang): number {
       return englishShare(text);
     case "ko":
       return koreanShare(text);
+    case "tr":
+      return turkishShare(text);
     case "ru": {
       const w = words(text);
       if (!w.length) return 0;
