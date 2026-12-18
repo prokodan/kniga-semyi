@@ -121,6 +121,27 @@ export const EDITION_PROFILES: Readonly<Record<Edition, EditionProfile>> = {
   },
 };
 
+/**
+ * В3b (#1505, решение Данила 18.12): оценки стены оплаты — «около X–Y» по версии, одна таблица; стена читает её
+ * (components/edition/edition-view.ts). Нижняя граница — замер eval/editions/measure.eval.ts: персонажи eval версий проходят
+ * настоящее интервью, книга — настоящий PDF (страницы), минуты — из длины ответов всех 5 языков (слова / темп речи + время на
+ * вопрос и уточнение). Ответы eval короткие (≈ 20 слов), поэтому это рассказчик «коротко». Верхняя граница — подробный
+ * рассказчик: ≈ 5 мин и ≈ 1,5 стр. на вопрос (прежняя оценка стены), пока нет замера на живых записях (#1515).
+ * Замер 18.12: Короткая 15–17 мин, 10 стр.; Стандарт 23–24 мин, 13 стр.; Полная 33–36 мин, 17 стр.
+ */
+export interface EditionEstimate {
+  /** часы записи [от, до], шаг полчаса */
+  hours: readonly [number, number];
+  /** страниц книги [от, до], шаг 5 */
+  pages: readonly [number, number];
+}
+
+export const EDITION_ESTIMATES: Readonly<Record<Edition, EditionEstimate>> = {
+  short: { hours: [0.5, 1], pages: [10, 25] },
+  standard: { hours: [0.5, 2], pages: [10, 45] },
+  full: { hours: [1, 3.5], pages: [15, 75] },
+};
+
 export const isEdition = (x: unknown): x is Edition => typeof x === "string" && (EDITIONS as readonly string[]).includes(x);
 
 /** Профиль версии; нет версии (legacy) — null: читающий ведёт себя как до В1. */

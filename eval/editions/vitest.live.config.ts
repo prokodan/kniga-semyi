@@ -5,5 +5,5 @@ import tsconfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig({
   plugins: [tsconfigPaths()],
-  test: { environment: "node", include: ["eval/editions/live.eval.ts"], testTimeout: 3 * 60 * 60_000 },
+  test: { environment: "node", include: ["eval/editions/*.eval.ts"], testTimeout: 3 * 60 * 60_000 },
 });

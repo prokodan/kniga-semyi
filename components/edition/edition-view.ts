@@ -7,7 +7,7 @@
 //   • После оплаты: «Глава 2 из 5» по профилю и спокойная строка апгрейда «Хотите полнее? +<разница> ₸ — …».
 //   • Апгрейд — только вверх; после оплаченной печати апгрейда нет (решение Данила по #1491, 18.12): строки не показываем,
 //     карточки выше текущей — «после печати версия не меняется».
-import { EDITION_PROFILES, EDITIONS, FREE_CHAPTER, editionRank, questionInEdition, type BookExtra, type Edition, type EditionProfile, type NewChapter } from "@/content/editions";
+import { EDITION_ESTIMATES, EDITION_PROFILES, EDITIONS, FREE_CHAPTER, editionRank, questionInEdition, type BookExtra, type Edition, type EditionProfile, type NewChapter } from "@/content/editions";
 import { QUESTIONS } from "@/content/questions/bank";
 import type { LifeBlock } from "@/lib/types";
 
@@ -18,18 +18,6 @@ export const editionOfPlan = (planId: string): Edition | null => EDITIONS.find((
 /** Рекомендуем одну версию — Стандарт (решение 18.12). */
 export const RECOMMENDED: Edition = "standard";
 
-/**
- * Примерное время записи и объём книги — из числа вопросов версии (без «Корней» — они бесплатны и одинаковы):
- * ≈ 5 мин на вопрос вместе с уточнениями; ≈ 1,5 страницы на рассказ + 10 страниц (обложка, оглавление, древо, «Корни»).
- * Оценка для карточки, не обещание; коэффициенты — здесь одной строкой.
- */
-export const MIN_PER_QUESTION = 5;
-export const PAGES_PER_QUESTION = 1.5;
-export const PAGES_BASE = 10;
-/** Новая глава Полной («Внуки спрашивают», «Голоса семьи») — ≈ 15 мин и ≈ 6 страниц. */
-export const NEW_CHAPTER_MIN = 15;
-export const NEW_CHAPTER_PAGES = 6;
-
 /** Что входит — ключи словаря «ed.inc.*» по порядку: глубина вопросов, допы, новые главы. */
 export type IncludeKey = `ed.inc.${EditionProfile["depth"] | BookExtra | NewChapter}`;
 
@@ -38,15 +26,12 @@ export interface EditionFacts {
   planId: string;
   chapters: number;
   questions: number;
-  /** часы записи, округлённо до получаса (≥ 0,5) */
-  hours: number;
-  /** страниц, округлённо до 5 */
-  pages: number;
+  /** часы записи «около от–до» — из таблицы оценок версии (content/editions.ts EDITION_ESTIMATES, В3b #1505) */
+  hours: readonly [number, number];
+  /** страниц книги «около от–до» — оттуда же */
+  pages: readonly [number, number];
   includes: IncludeKey[];
 }
-
-const roundHalf = (x: number) => Math.max(0.5, Math.round(x * 2) / 2);
-const round5 = (x: number) => Math.max(5, Math.round(x / 5) * 5);
 
 /** Сколько вопросов (вне «Корней») задаёт версия при пакетах традиций семьи. */
 export function questionsOf(edition: Edition, packs: readonly string[] = []): number {
@@ -57,14 +42,14 @@ export function questionsOf(edition: Edition, packs: readonly string[] = []): nu
 export function editionFacts(edition: Edition, packs: readonly string[] = []): EditionFacts {
   const p = EDITION_PROFILES[edition];
   const questions = questionsOf(edition, packs);
-  const extraNew = p.newChapters.length;
+  const est = EDITION_ESTIMATES[edition];
   return {
     edition,
     planId: EDITION_PLAN[edition],
     chapters: p.chapters.length,
     questions,
-    hours: roundHalf((questions * MIN_PER_QUESTION + extraNew * NEW_CHAPTER_MIN) / 60),
-    pages: round5(PAGES_BASE + questions * PAGES_PER_QUESTION + extraNew * NEW_CHAPTER_PAGES),
+    hours: est.hours,
+    pages: est.pages,
     includes: [`ed.inc.${p.depth}`, ...p.extras.map((x) => `ed.inc.${x}` as const), ...p.newChapters.map((x) => `ed.inc.${x}` as const)],
   };
 }

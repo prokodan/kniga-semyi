@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { EDITION_PROFILES, EDITIONS } from "@/content/editions";
+import { EDITION_ESTIMATES, EDITION_PROFILES, EDITIONS } from "@/content/editions";
 import { DEFAULT_PRICES, PLAN_EDITION } from "@/lib/payments/catalog";
 import { LOCALES } from "@/lib/i18n/locales";
 import { edition as RU } from "@/lib/i18n/dict/ru/edition";
@@ -41,11 +41,16 @@ describe("версии книги: числа карточек — из проф
     const f = EDITIONS.map((e) => editionFacts(e));
     expect(f[0]!.questions).toBeLessThan(f[1]!.questions);
     expect(f[1]!.questions).toBeLessThan(f[2]!.questions);
-    expect(f[0]!.hours).toBeLessThan(f[2]!.hours);
-    expect(f[0]!.pages).toBeLessThan(f[2]!.pages);
+    expect(f[0]!.hours[1]).toBeLessThan(f[2]!.hours[1]);
+    expect(f[0]!.pages[1]).toBeLessThan(f[2]!.pages[1]);
     for (const x of f) {
-      expect(x.hours * 2).toBe(Math.round(x.hours * 2));
-      expect(x.pages % 5).toBe(0);
+      // В3b (#1505): диапазон «около от–до» из таблицы оценок версии (content/editions.ts), стена её только читает
+      expect(x.hours).toEqual(EDITION_ESTIMATES[x.edition].hours);
+      expect(x.pages).toEqual(EDITION_ESTIMATES[x.edition].pages);
+      expect(x.hours[0]).toBeLessThanOrEqual(x.hours[1]);
+      expect(x.pages[0]).toBeLessThanOrEqual(x.pages[1]);
+      for (const h of x.hours) expect(h * 2).toBe(Math.round(h * 2));
+      for (const n of x.pages) expect(n % 5).toBe(0);
     }
   });
   it("что входит: глубина, допы и новые главы Полной", () => {

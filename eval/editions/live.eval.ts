@@ -131,6 +131,10 @@ interface HeadResult {
   seams: string | null;
   flow: string | null;
   pairwise: string | null;
+  /** причина попарного судьи одной строкой (вымышленные персонажи) */
+  reason: string | null;
+  /** проверки строки главы: «check:severity» */
+  checks: string;
   error: string | null;
 }
 
@@ -205,12 +209,15 @@ async function runPersona(p: LivePersona, ai: ReturnType<typeof routers>["ai"]):
     // назад (больше чем на 3 года: «а ещё раньше, в детстве…» в одной фразе — не нарушение порядка глав)
     const years = ch ? ch.texts[lang]!.pieces.map((x) => storyYear({ text: x.kind === "ladder" ? x.lines.join(" ") : x.text })).filter((y): y is number => y !== null) : [];
     const backs = years.filter((y, i) => i > 0 && y < Math.max(...years.slice(0, i)) - 3).length;
-    const pw = (scores.pairwise ?? null) as { verdict?: string; axes?: { coherence?: string; order?: string } } | null;
+    const pw = (scores.pairwise ?? null) as { verdict?: string; axes?: { coherence?: string; order?: string }; reason?: string } | null;
+    const checks = (row?.checks ?? []) as { check: string; severity: string; detail?: string }[];
     out.push({
       head,
       status: row?.status ?? "нет строки",
       shown: Boolean(ch),
-      thin: Boolean(scores.thin) || row?.status === "rejected",
+      thin: checks.some((c) => c.check === "structure" && c.severity === "fail"),
+      reason: pw?.reason ? pw.reason.replace(/\s+/g, " ").slice(0, 140) : null,
+      checks: checks.map((c) => `${c.check}:${c.severity}`).join(" "),
       sourceWords: wordsOf(source.map((s) => s.text).join(" ")),
       words: wordsOf(text),
       missing: nums.filter((n) => !hasFact(text, n)),
@@ -244,7 +251,7 @@ function report(results: PersonaResult[], o: { real: boolean; usd: number; live:
   for (const r of results)
     for (const h of r.heads)
       lines.push(
-        `| ${r.id} | ${r.lang} | ${LABEL[h.head] ?? h.head} | ${h.shown ? "глава" : h.thin ? "тонкая → рассказы" : h.status} | ${h.sourceWords} → ${h.words} | ${h.missing.length ? `🔴 нет ${h.missing.join(", ")}` : `${h.numbers}/${h.numbers}`} | ${h.chrono === null ? "—" : h.chrono ? "✓" : "🔴"} | ${h.seams ?? "—"} · ${h.flow ?? "—"} | ${h.pairwise ?? "—"} | ${h.error ? h.error.replace(/\|/g, "/") : ""} |`,
+        `| ${r.id} | ${r.lang} | ${LABEL[h.head] ?? h.head} | ${h.shown ? "глава" : h.thin ? "тонкая → рассказы" : h.status === "rejected" ? "ОТК → рассказами" : h.status} | ${h.sourceWords} → ${h.words} | ${h.missing.length ? `🔴 нет ${h.missing.join(", ")}` : `${h.numbers}/${h.numbers}`} | ${h.chrono === null ? "—" : h.chrono ? "✓" : "🔴"} | ${h.seams ?? "—"} · ${h.flow ?? "—"} | ${h.pairwise ?? "—"} | ${(h.error ?? (h.pairwise === "stories" ? h.reason : h.pairwise ? "" : `без попарного судьи (${h.checks})`) ?? "").replace(/\|/g, "/")} |`,
       );
   lines.push("");
   const legacy = results.map((r) => ({ id: r.id, h: r.heads.find((h) => h.head === "legacy")! }));
@@ -252,7 +259,7 @@ function report(results: PersonaResult[], o: { real: boolean; usd: number; live:
   return { md: lines.join("\n") + "\n", bad: bad.length };
 }
 
-describe("В3b · живой прогон Короткой (#1509)", () => {
+describe.runIf(process.env.EVAL_MEASURE !== "1")("В3b · живой прогон Короткой (#1509)", () => {
   it("сшитые главы: шов, хронология, 0 потерь фактов", { timeout: 3 * 60 * 60_000 }, async () => {
     vi.spyOn(console, "info").mockImplementation(() => {});
     const only = (process.env.EVAL_LIVE_PERSONAS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
