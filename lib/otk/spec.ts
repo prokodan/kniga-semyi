@@ -125,6 +125,57 @@ export type BookVersion = "short" | "standard" | "full";
 export const BOOK_VERSION: BookVersion = "standard";
 export const BOOK_VERSION_RU: Record<BookVersion, string> = { short: "Короткая", standard: "Стандарт", full: "Полная" };
 
+/** В2c (#1507): пороги ОТК, которые зависят от версии книги (длина и связность главы). */
+export interface EditionOtk {
+  /** Длина главы к сумме её рассказов: ниже — глава «сжата» (потеряла рассказанное), выше — «вода» */
+  lengthMin: number;
+  lengthMax: number;
+  /** Новых слов-связок — не больше этой доли слов главы */
+  newWordsMax: number;
+  /** «Связность 1–5»: средняя ниже — глава рассказами */
+  coherenceMin: number;
+  /** Тонкий раздел: главу не собираем, рассказы как есть */
+  thinMinSentences: number;
+  thinMinWords: number;
+}
+
+const BASE_OTK: EditionOtk = {
+  lengthMin: OTK_THRESHOLDS.lengthMin,
+  lengthMax: OTK_THRESHOLDS.lengthMax,
+  newWordsMax: OTK_THRESHOLDS.newWordsMax,
+  coherenceMin: OTK_THRESHOLDS.coherenceMin,
+  thinMinSentences: OTK_THRESHOLDS.thinMinSentences,
+  thinMinWords: OTK_THRESHOLDS.thinMinWords,
+};
+
+/**
+ * В2c (#1507, флаг book_editions): пороги по версии. Стандарт и Полная — общие числа OTK_THRESHOLDS байт в байт (у них
+ * восемь глав, как у книги без версии). Короткая — пять глав, три из них сшиты из двух разделов: глава «плотнее, но не
+ * сжатая» —
+ *   • нижняя граница длины та же (0,85): вопросов меньше, но каждый ответ доходит до главы целиком, сжимать нельзя;
+ *   • верхняя ниже (1,1 вместо 1,2) и новых слов-связок меньше (3 % вместо 4 %): в короткой книге «вода» заметнее, а шов
+ *     между двумя разделами — не повод дописывать от себя;
+ *   • «Связность» не ниже 3,0 (порог 2,8 + полоса второй оценки 0,2): у сшитой главы шов — главный риск, и решение не
+ *     должно попадать в полосу, где одна оценка решает почти случайно.
+ * Тонкий раздел — как у всех. Сейчас пороги Короткой читают ворота eval версий (eval/editions); в проверки сборщика
+ * (lib/book/assemble/checks.ts) их проводит отдельная задача — до неё у семьи Короткой действуют общие числа.
+ */
+export const OTK_BY_VERSION: Readonly<Record<BookVersion, EditionOtk>> = {
+  short: {
+    ...BASE_OTK,
+    lengthMax: 1.1,
+    newWordsMax: 0.03,
+    coherenceMin: OTK_THRESHOLDS.coherenceMin + OTK_THRESHOLDS.secondJudgeBand,
+  },
+  standard: BASE_OTK,
+  full: BASE_OTK,
+};
+
+/** Пороги главы для версии книги; семья без версии — общие (как Стандарт). */
+export function otkThresholdsFor(version: BookVersion | null | undefined): EditionOtk {
+  return version ? OTK_BY_VERSION[version] : BASE_OTK;
+}
+
 /** Наборы личностей eval (eval/otk/sets.ts). Ворота флага — только «Полная книга». */
 export type PersonaSetId = "full-book" | "langs" | "hard";
 export const PERSONA_SET_RU: Record<PersonaSetId, string> = { "full-book": "Полная книга", langs: "Языки", hard: "Трудные" };
