@@ -11,7 +11,7 @@ import type { BookLang, LifeBlock } from "@/lib/types";
 import { BEHEST_TITLES } from "../level/behest";
 import { RECIPE_LABELS, RECIPE_TITLE, RECIPES_TITLE, type RecipeTr } from "../level/recipe";
 import { wordLine, WORDS_TITLE, type FamilyWord } from "../level/words";
-import type { BookTree, BookTreePerson, FamilyRecipePage, KinAskPage } from "./model";
+import type { BookTree, BookTreePerson, FamilyRecipePage, FamilyVoicesInsert, KinAskPage } from "./model";
 import { KIN_TITLE } from "../level/kin";
 import { BLOCKS } from "@/content/questions/blocks";
 import { chapterNumber, chapterPieces, type ChapterPiece, type ChapterText } from "../chapters";
@@ -81,6 +81,8 @@ export interface AnyInserts {
   tree: { title: AnyLine[]; rows: AnyTreeRow[]; note: string } | null;
   /** В2a (флаг book_editions): «Внуки спрашивают» — вопросы и ответы как прозвучали (без перевода). Нет — раздела нет. */
   kin?: KinAskPage[];
+  /** В2b (#1485, флаг book_editions): «Голоса семьи» — подписи на основном языке; нет голосов — ключа нет (как раньше) */
+  voices?: FamilyVoicesInsert;
 }
 
 /** Глава на одном языке: заголовок раздела, подзаголовок, эпиграф, куски текста. */
@@ -239,6 +241,7 @@ export function anyInserts(input: BookInput & { any: AnyBookInput }, shown: read
     recipes,
     tree: anyTree(input.tree ?? null, shown),
     ...(ins?.kinAsks?.length ? { kin: ins.kinAsks.map((k) => ({ ...k })) } : {}),
+    ...(ins?.familyVoices?.voices.length ? { voices: { ...ins.familyVoices, voices: ins.familyVoices.voices.map((v) => ({ ...v })) } } : {}),
   };
 }
 

@@ -251,3 +251,19 @@ export async function requireMemberAction(familyId: string, action: FamilyAction
   await assertFamilyWritable(familyId, action); // А6-1
   return actor;
 }
+
+/**
+ * В2b (#1485, флаг book_editions): родной по ссылке «Расскажите о…» (voice_links, свой токен — не ссылка семьи). Право одно —
+ * voice_add («записать свой голос»); книга, истории, оплата по этой ссылке закрыты (can: relative). Ссылка отозвана / неверная —
+ * AccessError; книга переезжает — запись закрыта, как у ссылки семьи (А6-1). Флаг проверяет ручка: ей нужна семья.
+ */
+export async function requireVoiceLink(token: string | null | undefined): Promise<{ actor: Actor; familyId: string; linkId: string }> {
+  const { resolveVoiceLink } = await import("@/lib/voices/server");
+  const link = await resolveVoiceLink(token ? String(token) : null);
+  if (!link) throw new AccessError("forbidden", LINK_GONE);
+  const actor: Actor = { kind: "relative", familyId: link.familyId, linkId: link.linkId };
+  const v = can(actor, { action: "voice_add", family: { id: link.familyId } });
+  if (v !== "ok") throw new AuthzError(v);
+  await assertFamilyWritable(link.familyId, "record");
+  return { actor, familyId: link.familyId, linkId: link.linkId };
+}

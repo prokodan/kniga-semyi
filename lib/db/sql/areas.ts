@@ -102,6 +102,12 @@ export const SQL_AREAS = {
    * прежнего пути — сразу prod: true; сама функция закрыта флагом review_v2.
    */
   langs: { prod: true, chat: "Л4d" },
+  /**
+   * В2b (18.12): «Голоса семьи» — voice_links (ссылка для родных, только HMAC токена) и family_voices (служебные поля записи;
+   * имена и тексты — зашифрованные файлы в папке семьи) — lib/db/voices. Новая область без прежнего пути — сразу prod: true;
+   * сама функция закрыта флагом book_editions.
+   */
+  voices: { prod: true, chat: "В2b" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

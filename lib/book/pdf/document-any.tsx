@@ -31,7 +31,7 @@ export interface AnyDocumentProps {
 }
 
 /** Ключи вставок в карте страниц (оглавление). */
-const KEY = { words: "any:words", behest: "any:behest", recipes: "any:recipes", kin: "any:kin", tree: "any:tree" } as const;
+const KEY = { words: "any:words", behest: "any:behest", recipes: "any:recipes", tree: "any:tree", voices: "any:voices", kin: "any:kin" } as const;
 const SHEET_H: Record<BookSize, number> = { A5: 595.28, A4: 841.89 };
 
 // ---------------- вид: прежний или v3 ----------------
@@ -308,6 +308,7 @@ function Contents({ book, pages, size, s }: { book: AnyBookModel; pages?: PageMa
     ...(ins.behest ? [{ key: KEY.behest, titles: titlesOf(book, ANY_INSERT_TITLE.behest) }] : []),
     ...(ins.recipes.length ? [{ key: KEY.recipes, titles: titlesOf(book, ANY_INSERT_TITLE.recipes) }] : []),
     ...(ins.kin?.length ? [{ key: KEY.kin, titles: titlesOf(book, ANY_INSERT_TITLE.kin) }] : []),
+    ...(ins.voices ? [{ key: KEY.voices, titles: [{ lang: book.main, text: ins.voices.title }] }] : []),
   ];
   const row = (key: string, first: string, second: AnyLine | null) => (
     <View key={key} style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 7 }} wrap={false}>
@@ -554,6 +555,38 @@ function KinPages({ book, collect, size, s }: { book: AnyBookModel; collect?: Pa
   );
 }
 
+/** В2b (#1485, флаг book_editions): «Голоса семьи» — цитаты родных с подписью «Имя, кто» и QR к каждому голосу. */
+function FamilyVoicesPage({ book, collect, size, s }: { book: AnyBookModel; collect?: PageCollector; size: BookSize; s: S }) {
+  const fv = book.inserts.voices;
+  if (!fv?.voices.length) return null;
+  const th = themeOf(book);
+  return (
+    <BookPage book={book} s={s} collect={collect} size={size} font={fontOf(th, book.main)}>
+      <PageMark id={KEY.voices} collect={collect} th={th} />
+      <Text style={s.kicker}>{book.storyteller.name}</Text>
+      <InsertHead th={th} s={s} titles={[{ lang: book.main, text: fv.title }]} />
+      <Text style={{ ...s.small, color: th.inkSoft, marginBottom: 12 }}>{fv.lead}</Text>
+      {fv.voices.map((v) => {
+        const lang = (v.lang ?? book.main) as BookLang;
+        return (
+          <View key={v.id} style={{ marginBottom: 14 }}>
+            <View style={{ borderLeftWidth: 2, borderLeftColor: th.gold, paddingLeft: 10 }}>
+              <Text style={{ fontFamily: fontOf(th, lang), fontStyle: "italic", fontSize: 13, lineHeight: 1.45 }}>«{v.text}»</Text>
+            </View>
+            <View wrap={false} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}>
+              <QrMark text={v.voiceUrl} size={44} color={th.ink} />
+              <View style={{ flexShrink: 1 }}>
+                <Text style={{ fontFamily: fontOf(th, book.main), fontWeight: 700, fontSize: th.note + 2, lineHeight: 1.3 }}>— {v.signature}</Text>
+                <Text style={{ ...s.small, fontFamily: fontOf(th, book.main) }}>{fv.qrLabel}</Text>
+              </View>
+            </View>
+          </View>
+        );
+      })}
+    </BookPage>
+  );
+}
+
 function Colophon({ book, size, s }: { book: AnyBookModel; size: BookSize; s: S }) {
   const th = themeOf(book);
   return (
@@ -580,6 +613,7 @@ export function BookDocumentAny({ book, pages, collect, size = "A5" }: AnyDocume
       <BehestPage book={book} collect={collect} size={size} s={s} />
       <RecipePages book={book} collect={collect} size={size} s={s} />
       <KinPages book={book} collect={collect} size={size} s={s} />
+      <FamilyVoicesPage book={book} collect={collect} size={size} s={s} />
       <Colophon book={book} size={size} s={s} />
     </Document>
   );

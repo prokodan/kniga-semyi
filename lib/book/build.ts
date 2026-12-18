@@ -24,7 +24,10 @@ import { recipeCards, type RecipeCard } from "./level/recipe";
 import { kinPages } from "./level/kin";
 import { recipeLangOf, voiceRecipes, type VoiceRecipe } from "@/lib/interview/recipe-server";
 import { loadDecisions } from "@/lib/decisions/store";
-import type { BookInserts } from "./pdf/model";
+import type { BookInserts, FamilyVoicesInsert } from "./pdf/model";
+import { voicesOn } from "@/lib/voices/flag";
+import { makeT } from "@/lib/i18n/translate";
+import type { Locale } from "@/lib/i18n/locales";
 import { DEMO_BOOK } from "./pdf/demo";
 import { countAddedSections, countAddedSince, countSections, piecesOnlySections } from "./added";
 import { isBookChapter, type BookInput, type BookTree, type Elder, type SectionInput } from "./pdf/model";
@@ -614,6 +617,9 @@ export async function composeInput(
         console.warn(`[book] ${familyId}: вставки не собрались — ${e instanceof Error ? e.message : e}`);
       }
     }
+    // В2b (#1485, флаг book_editions): «Голоса семьи» — готовые голоса родных; флаг выключен или голосов нет — как раньше
+    const familyVoices = await familyVoicesInsert(src.family, langs[0] ?? "ru", origin);
+    if (familyVoices) inserts = { ...(inserts ?? { words: [], behest: null }), familyVoices };
   const input: BookInput = {
       title,
       storyteller: {
@@ -745,4 +751,27 @@ export function demoBookPdf(origin: string): Promise<Buffer> {
     demoCache.set(base, p);
   }
   return p;
+}
+
+/**
+ * В2b (#1485, флаг book_editions): глава «Голоса семьи» для книги — готовые голоса родных (до лимита, по времени записи),
+ * подписи на основном языке книги, QR — страница голоса. Флаг выключен, голосов нет или сбой чтения — null (книга как раньше).
+ */
+async function familyVoicesInsert(family: import("@/lib/voices/flag").FamilyCtx, lang: string, origin: string): Promise<FamilyVoicesInsert | null> {
+  if (!voicesOn(family)) return null;
+  try {
+    const { listVoices, voiceListenUrl, voiceLimit } = await import("@/lib/voices/server");
+    const { familyVoicesChapter } = await import("@/lib/voices/core");
+    const t = makeT(lang as Locale);
+    const voices = familyVoicesChapter(await listVoices(family.id), {
+      relationLabel: (r) => t(`fv.rel.${r}`),
+      voiceUrl: (id) => voiceListenUrl(origin, family.id, id),
+      max: voiceLimit(family),
+    });
+    if (!voices.length) return null;
+    return { title: t("fv.chapter.title"), lead: t("fv.chapter.lead"), qrLabel: t("fv.qr"), voices: voices.map((v) => ({ id: v.id, text: v.text, signature: v.signature, lang: v.lang, voiceUrl: v.voiceUrl })) };
+  } catch (e) {
+    console.warn(`[book] ${family.id.slice(0, 8)}: голоса семьи не собрались — ${e instanceof Error ? e.message.slice(0, 80) : e}`);
+    return null;
+  }
 }

@@ -363,6 +363,12 @@ function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
           <TocInsertLine title={KIN_TITLE.ru} page={pages[INSERT_KEY.kin]} />
         </View>
       ) : null}
+      {/* В2b (флаг book_editions): «Голоса семьи» — после «Рецептов», перед выходными данными */}
+      {book.inserts.familyVoices?.voices.length ? (
+        <View style={{ marginTop: 6, borderTopWidth: 0.5, borderTopColor: COLOR.line, paddingTop: 10 }}>
+          <TocInsertLine title={book.inserts.familyVoices.title} page={pages[INSERT_KEY.voices]} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -1034,6 +1040,43 @@ function KinAskPages({ book, collect, size }: { book: BookModel; collect?: BookD
 }
 
 /**
+ * В2b (#1485, флаг book_editions): «Голоса семьи» — 1–3 цитаты родных о рассказчике, подпись «Имя, кто» и QR к каждому
+ * голосу (страница голоса /listen/voice). Это голоса живых людей их словами — без пересказа и без «цифровых двойников».
+ */
+function FamilyVoicesPage({ book, collect, size }: { book: BookModel; collect?: BookDocumentProps["collect"] } & Sized) {
+  const fv = book.inserts.familyVoices;
+  if (!fv?.voices.length) return null;
+  const ko = book.second === "ko";
+  return (
+    <BookPage size={size} title={book.title} collect={collect} ko={ko}>
+      <PageMark id={INSERT_KEY.voices} collect={collect} />
+      <View>
+        <Text style={s.kicker}>{book.storyteller.name}</Text>
+        <Text style={s.h1}>{fv.title}</Text>
+        <Text style={{ fontSize: 10, color: COLOR.inkSoft, lineHeight: 1.45, marginTop: 4 }}>{fv.lead}</Text>
+        <View style={s.rule} />
+        {fv.voices.map((v) => (
+          <View key={v.id} style={{ marginBottom: 14 }}>
+            <View style={{ borderLeftWidth: 2, borderLeftColor: COLOR.seal, paddingLeft: 10 }}>
+              <Text style={{ fontStyle: "italic", fontSize: 12, lineHeight: 1.45, ...(v.lang && v.lang !== "ru" ? { fontFamily: secondFont(v.lang as SecondLang) } : {}) }}>«{v.text}»</Text>
+            </View>
+            <View wrap={false} style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}>
+              <View style={{ backgroundColor: COLOR.paper, padding: 2, borderRadius: 3, borderWidth: 0.5, borderColor: COLOR.line }}>
+                <QrMark text={v.voiceUrl} size={44} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: 700, fontSize: 10, lineHeight: 1.35 }}>— {v.signature}</Text>
+                <Text style={{ fontSize: 7.5, color: COLOR.muted, lineHeight: 1.4 }}>{fv.qrLabel}</Text>
+              </View>
+            </View>
+          </View>
+        ))}
+      </View>
+    </BookPage>
+  );
+}
+
+/**
  * «Слова нашей семьи»: слова, которые в главах стоят без пояснений, — со значением из словаря семьи или глоссария
  * культурного пакета (lib/book/level/words.ts). Заголовок — на каждом языке книги; корейский эквивалент слова — если
  * в книге есть корейский и он есть в глоссарии.
@@ -1231,6 +1274,8 @@ export function BookDocument({ book, pages = {}, collect, size = "A5" }: BookDoc
       <FamilyRecipePages size={size} book={book} collect={collect} />
       {/* В2a (флаг book_editions): «Внуки спрашивают» — вопрос родных и ответ словами рассказчика, QR на голос ответа */}
       <KinAskPages size={size} book={book} collect={collect} />
+      {/* В2b (флаг book_editions): «Голоса семьи» — после «Рецептов», перед выходными данными; нет голосов — страницы нет */}
+      <FamilyVoicesPage size={size} book={book} collect={collect} />
       <BookPage size={size} title={book.title} collect={collect} ko={ko}>
         <Colophon book={book} />
       </BookPage>
