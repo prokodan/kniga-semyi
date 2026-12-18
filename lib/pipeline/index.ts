@@ -22,6 +22,7 @@ import { readStages } from "@/lib/book/assemble/native-stage";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
 import { platformStore } from "@/lib/db/staff";
 import type { BookLang, Story } from "@/lib/types";
+import { bookLangFlags } from "./book-langs";
 import { effectiveBookLangs } from "./langs";
 import type { NativeStoryCtx } from "./native";
 
@@ -35,8 +36,9 @@ function getRepo(): PipelineRepo {
   // 2C-3: культурные пакеты (#233), древо (#265), edit с парами (#426) и две расшифровки (asr_v2) — у всех, флаги не читаются.
   // Остаются флаги языков: киоск закрыт правилом по источнику (flagFor, 2C-5).
   const dbRepo = pipelineRepoOrNull(BUCKETS.audio, {
-    // #231: перевод на казахский — только семьям с флагом lang_kk
-    langKk: (f) => flagFor("lang_kk", { familyId: f.id, labs: f.labs, source: f.source }),
+    // #231: перевод на казахский — только семьям с флагом lang_kk; Л8a (A-01): en / uk книги — с book_any_lang (bookLangFlags)
+    langKk: (f) => bookLangFlags({ familyId: f.id, labs: f.labs, source: f.source }).kk,
+    bookAny: (f) => bookLangFlags({ familyId: f.id, labs: f.labs, source: f.source }).any,
     tree: (f) => loadTree(f.id, { write: true }).then(() => undefined),
     // #300: расшифровка по языку рассказа (ru+kk, kk) — только семьям с флагом spoken_kk
     spokenKk: (f) => flagFor("spoken_kk", { familyId: f.id, labs: f.labs, source: f.source }),
@@ -86,7 +88,7 @@ async function nativeCtxOf(story: Story, repo: PipelineRepo): Promise<NativeStor
     any: true,
     pilot: flagFor("book_native_lang", ctx),
     stages,
-    langs: effectiveBookLangs(fam, { kk: flagFor("lang_kk", ctx), any: true }),
+    langs: effectiveBookLangs(fam, bookLangFlags(ctx)),
     spoken,
   };
 }

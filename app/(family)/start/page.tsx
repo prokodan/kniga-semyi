@@ -132,7 +132,8 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
       ? {
           defaults: startDefaultsFor(
             { packs: initialPacks, locale, country: org?.country ?? region?.initial ?? geoCountry(await headers()) },
-            { kkOn: choices.kkOn, spokenKkOn: choices.spokenKkOn },
+            // #1288 (решение Данила 18.12): с book_any_lang — книга на языке интерфейса (kk, uk, en, ko)
+            { kkOn: choices.kkOn, spokenKkOn: choices.spokenKkOn, anyOn: flag("book_any_lang") },
           ),
           voice: await startVoiceSamples(),
           addLangPrice: formatKzt(LANG_EXTRA_KZT),

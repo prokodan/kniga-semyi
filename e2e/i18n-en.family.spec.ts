@@ -30,7 +30,8 @@ test.describe("браузер по-английски", () => {
     await startFormReady(page);
 
     await page.getByLabel("Name, as the family calls them").fill("Maria Ivanova");
-    await expect(page.getByLabel("What shall we call the book?")).toHaveValue("Maria Ivanova: a family book");
+    // Л8b (A-06, #1399): подсказка названия — на основном языке книги, не интерфейса: книга по умолчанию русская
+    await expect(page.getByLabel("What shall we call the book?")).toHaveValue("Maria Ivanova — книга семьи");
     await page.getByRole("checkbox", { name: "Kazakh" }).check();
     await expect(page.getByTestId("start-summary")).toHaveText("Stories: in Russian · Book: Russian and Kazakh");
     await expect(page.getByText("The consent text is legally binding in Russian")).toBeVisible();
@@ -50,7 +51,7 @@ test.describe("браузер по-английски", () => {
     await agreeConsent(page);
     await page.getByRole("button", { name: "Create the book" }).click();
     await expect(page.getByRole("heading", { name: "Book created ✓" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Maria Ivanova: a family book" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Maria Ivanova — книга семьи" })).toBeVisible();
     await expect(page.getByTestId("continue-record")).toHaveText("Record the first story");
     await expect(page.getByRole("button", { name: "Send to family" }).first()).toBeVisible();
   });

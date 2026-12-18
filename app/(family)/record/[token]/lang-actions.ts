@@ -3,6 +3,8 @@
 // Со следующего вопроса меняются язык вопроса (движок читает язык на каждом вопросе), клипы голоса и подсказка языка для
 // распознавания (их читают с той же колонки). Уже записанные истории не трогаем. Права — lib/authz: «record» (рассказчик
 // или ссылка без владельца; читателю — нет). Только текст результата, без токенов и имён в ответе и логе.
+// Л8d (A-18, решение Данила 18.12): пакет традиций смена языка НЕ меняет — только storytellers.spoken_langs (на /start выбор
+// «По-украински» по-прежнему добавляет ua). Вопросы слоёв семьи есть на всех языках (A-19), так что смена языка их не теряет.
 import { familyForAction } from "@/lib/authz/server";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { langsDbRepo } from "@/lib/db/api";
@@ -17,7 +19,7 @@ export async function setQuestionLangAction(token: string, storytellerId: string
   if (!view) return { ok: false, reason: "forbidden" };
   const ctx = { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source };
   if (!flagFor("lang_live", ctx)) return { ok: false, reason: "off" };
-  const langs = spokenLangsOf(String(spokenId), spokenOnFrom((f) => flagFor(f, ctx))); // Л2d: + spoken_en / spoken_uk
+  const langs = spokenLangsOf(String(spokenId), spokenOnFrom((f) => flagFor(f, ctx))); // Л2d: + spoken_en / spoken_uk; Л8d: + spoken_ko
   if (!langs) return { ok: false, reason: "bad_choice" };
   if (!view.storytellers.some((s) => s.id === storytellerId)) return { ok: false, reason: "forbidden" };
   try {

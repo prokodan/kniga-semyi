@@ -34,7 +34,7 @@ const STEPS: Step[] = [
   {
     step: "/listen и QR (экран читателя)",
     paths: ["app/listen", "components/ui/v3/ListenChapter.tsx", "components/ui/v3/ListenPlayer.tsx", "components/ui/v3/ListenParts.tsx", "components/chapter/QrCode.tsx"],
-    now: 55,
+    now: 0, // Л8b: было 55 строк в 7 файлах (18.12) — подписи ключами listen.* / qr.* на основном языке книги
     issue: ISSUES.A08,
   },
   {
@@ -61,8 +61,8 @@ describe("экраны пути семьи: русские строки вне �
     if (s.now > 0) it.fails(`${s.step}: переведён целиком (сейчас ${s.now} строк по-русски) · ${s.issue}`, () => expect(count(ROOT, s.paths).total).toBe(0));
   }
 
-  it("итог: 683 строки на 8 шагах (18.12: было 808 на 10; Л8e −125 — «Добавить язык» и подарок) — число для отчёта", () => {
-    expect(STEPS.reduce((a, s) => a + count(ROOT, s.paths).total, 0)).toBeLessThanOrEqual(683);
+  it("итог: 628 строк на 8 шагах (18.12: было 808 на 10; Л8e −125 — «Добавить язык» и подарок; Л8b −55 — /listen) — число для отчёта", () => {
+    expect(STEPS.reduce((a, s) => a + count(ROOT, s.paths).total, 0)).toBeLessThanOrEqual(628);
   });
 
   it("счётчик видит русскую строку и не считает комментарии, таблицы подписей по языкам и казахский / украинский текст", () => {

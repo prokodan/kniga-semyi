@@ -1,26 +1,28 @@
 // Неверная или обрезанная подпись QR — тёплая 404 без подробностей (не раскрываем, есть ли история).
-import { ListenHeading, ListenScreen, ListenEmpty } from "@/components/ui/v3/ListenParts";
+import { ListenHeading, ListenScreen, ListenEmpty, listenT } from "@/components/ui/v3/ListenParts";
 import { ListenPageStyle } from "../_v3/ListenPageStyle";
 import { designV3 } from "@/lib/flags/preview";
 
+// Л8b (A-08): книга по неверной подписи неизвестна — языка книги нет, подписи ключами словаря на ru (как было).
 export default async function ListenNotFound() {
+  const t = listenT();
   // Д3c (флаг design_v3): тот же тёмный экран, что и у записи
   if (await designV3()) {
     return (
       <ListenScreen tagline="우리 이야기" lang="ko">
         <ListenPageStyle />
-        <ListenHeading level="h1" title="Запись не найдена" />
-        <ListenEmpty>Похоже, QR-код отсканировался не целиком. Наведите камеру ещё раз — спокойно, на пару секунд.</ListenEmpty>
+        <ListenHeading level="h1" title={t("listen.notFound.title")} />
+        <ListenEmpty>{t("listen.notFound.text")}</ListenEmpty>
       </ListenScreen>
     );
   }
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-6 text-center">
       <p className="text-xs tracking-[0.25em] text-muted uppercase">
-        Книга семьи · <span lang="ko">우리 이야기</span>
+        {t("brand")} · <span lang="ko">우리 이야기</span>
       </p>
-      <h1 className="font-serif text-3xl">Запись не найдена</h1>
-      <p className="text-elder text-ink-soft">Похоже, QR-код отсканировался не целиком. Наведите камеру ещё раз — спокойно, на пару секунд.</p>
+      <h1 className="font-serif text-3xl">{t("listen.notFound.title")}</h1>
+      <p className="text-elder text-ink-soft">{t("listen.notFound.text")}</p>
     </main>
   );
 }

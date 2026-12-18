@@ -11,7 +11,7 @@ import { cardCls } from "@/components/ui/Card";
 import { Quote } from "@/components/chapter/Quote";
 import { VoicePlayer } from "@/components/chapter/VoicePlayer";
 import { listenAnyLangs, listenLangs } from "./langs";
-import { ListenAlt, ListenEmpty, ListenFooter, ListenHeading, ListenPerson, ListenQuote, ListenQuotes, ListenScreen } from "@/components/ui/v3/ListenParts";
+import { ListenAlt, ListenEmpty, ListenFooter, ListenHeading, ListenPerson, ListenQuote, ListenQuotes, ListenScreen, listenT } from "@/components/ui/v3/ListenParts";
 import { ListenPlayer } from "@/components/ui/v3/ListenPlayer";
 import { LISTEN_THEME_COLOR, ListenPageStyle } from "../_v3/ListenPageStyle";
 import { designV3 } from "@/lib/flags/preview";
@@ -26,6 +26,7 @@ export const dynamic = "force-dynamic";
 // из story_texts, без корейского; только RU — без второго языка.
 // #374 (флаг lang_change, решение Данила 28.11): докупленный третий язык — название и цитата на всех языках книги
 // (вторая, третья строка под русской); подпись «우리 이야기» и подвал — по второму языку, как было.
+// Л8b (A-08, #1401): служебные подписи — на основном языке книги (mainLang; ключи listen.* словаря). Прежний путь — ru.
 type Props = { params: Promise<{ storyId: string }>; searchParams: Promise<{ s?: string }> };
 
 const load = cache(async (storyId: string, sig: string | undefined) => {
@@ -64,14 +65,16 @@ function langText(story: Parameters<typeof chapterText>[0], texts: readonly Stor
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const [{ storyId }, { s }] = await Promise.all([params, searchParams]);
   const data = await load(storyId, s);
-  if (!data) return { title: "Книга семьи", robots: { index: false, follow: false } };
-  const name = data.storyteller?.name ?? "Голос семьи";
+  if (!data) return { title: listenT()("brand"), robots: { index: false, follow: false } };
+  const t = listenT(data.mainLang);
+  const brand = t("brand");
+  const name = data.storyteller?.name ?? t("listen.voice");
   const title = data.story.title ? `${name} — «${data.story.title}»` : name;
   const tagline = data.second ? LANG_UI[data.second].tagline : null;
-  const siteName = tagline ? `Книга семьи · ${tagline}` : "Книга семьи";
-  const description = data.story.quote ?? `Живой голос из «Книги семьи»${tagline ? ` · ${tagline}` : ""}`;
+  const siteName = tagline ? `${brand} · ${tagline}` : brand;
+  const description = data.story.quote ?? `${t("listen.metaDesc")}${tagline ? ` · ${tagline}` : ""}`;
   return {
-    title: `${title} · Книга семьи`,
+    title: `${title} · ${brand}`,
     description,
     robots: { index: false, follow: false },
     openGraph: { title, description, type: "music.song", siteName },
@@ -91,13 +94,14 @@ export default async function ListenPage({ params, searchParams }: Props) {
   const { story, storyteller, second, alts, mainLang } = data;
   const ui = second ? LANG_UI[second] : null;
   const [parts, photo] = await Promise.all([chapterAudioParts(story), photoSignedUrl(storyteller?.photo_url ?? null, 12 * 60 * 60)]);
-  const name = storyteller?.name ?? "Рассказчик";
+  const t = listenT(mainLang);
+  const name = storyteller?.name ?? t("listen.storyteller");
   const meta = [lifeYears(storyteller), storyteller?.birth_place].filter(Boolean).join(" · ");
 
   // Д3c (флаг design_v3): тёмный экран; то же содержимое и порядок. Без флага — разметка ниже, как была
   if (await designV3()) {
     return (
-      <ListenScreen tagline={ui?.tagline ?? null} lang={second}>
+      <ListenScreen tagline={ui?.tagline ?? null} lang={second} book={mainLang}>
         <ListenPageStyle />
         <ListenPerson photo={photo} name={name} nameKo={alts.some((a) => a.lang === "ko") ? (storyteller?.name_ko ?? null) : null} meta={meta} />
         {(story.title || alts.some((a) => a.title)) && (
@@ -111,7 +115,7 @@ export default async function ListenPage({ params, searchParams }: Props) {
             )}
           </ListenHeading>
         )}
-        {parts.length ? <ListenPlayer parts={parts} /> : <ListenEmpty>Запись скоро появится здесь.</ListenEmpty>}
+        {parts.length ? <ListenPlayer parts={parts} lang={mainLang} /> : <ListenEmpty>{t("listen.soon")}</ListenEmpty>}
         {(story.quote || alts.some((a) => a.quote)) && (
           <ListenQuotes>
             <ListenQuote text={story.quote} lang={mainLang} />
@@ -120,7 +124,7 @@ export default async function ListenPage({ params, searchParams }: Props) {
             ))}
           </ListenQuotes>
         )}
-        <ListenFooter second={ui?.listenFooter ?? null} lang={second} />
+        <ListenFooter second={ui?.listenFooter ?? null} lang={second} book={mainLang} />
       </ListenScreen>
     );
   }
@@ -130,10 +134,10 @@ export default async function ListenPage({ params, searchParams }: Props) {
       <p className="text-xs tracking-[0.25em] text-muted uppercase">
         {ui?.tagline ? (
           <>
-            Книга семьи · <span lang={second ?? undefined}>{ui.tagline}</span>
+            {t("brand")} · <span lang={second ?? undefined}>{ui.tagline}</span>
           </>
         ) : (
-          "Книга семьи"
+          t("brand")
         )}
       </p>
 
@@ -177,7 +181,7 @@ export default async function ListenPage({ params, searchParams }: Props) {
       {parts.length ? (
         <VoicePlayer parts={parts} />
       ) : (
-        <p className={cardCls("deep", "none", "px-5 py-4 text-ink-soft")}>Запись скоро появится здесь.</p>
+        <p className={cardCls("deep", "none", "px-5 py-4 text-ink-soft")}>{t("listen.soon")}</p>
       )}
 
       {(story.quote || alts.some((a) => a.quote)) && (
@@ -190,7 +194,7 @@ export default async function ListenPage({ params, searchParams }: Props) {
       )}
 
       <footer className="mt-auto pt-4 text-sm text-muted">
-        Голос записан семьёй для книги внукам.
+        {t("listen.footer")}
         {ui?.listenFooter && (
           <>
             <br />

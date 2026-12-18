@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
 import { LANG_LOCK_WARNING, langsLocked } from "@/lib/payments/langs";
-import { BOOK_LANG_CHOICES, effectiveBookLangs } from "@/lib/pipeline/langs";
+import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { BOOK_LANG_CHOICES } from "@/lib/pipeline/langs";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { consentText } from "../text";
 import { LangConsentForm } from "./LangConsentForm";
@@ -29,7 +30,7 @@ export default async function LangConsentPage({ params, searchParams }: { params
   const ctx = { familyId: family.id, labs: family.labs, source: family.source };
   const choice = BOOK_LANG_CHOICES.find((c) => c.id === to);
   if (!flagFor("lang_kk", ctx) || !flagFor("lang_change", ctx) || !choice) redirect(`/f/${token}`);
-  const current = effectiveBookLangs(family, true);
+  const current = familyBookLangs(family); // Л8a (A-02): lang_kk здесь уже включён (проверка выше) + book_any_lang
   if (current.join(",") === choice.langs.join(",")) redirect(`/f/${token}`);
   const locked = langsLocked(view.stories);
   const { t } = await getT();

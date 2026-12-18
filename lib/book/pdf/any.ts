@@ -335,12 +335,13 @@ export const ANY_INSERT_TITLE = {
 } as const;
 
 // ---------- подписи PDF на языке книги (основном) ----------
-// kk / ko / en / uk — Claude, на вычитку носителям (как названия глав).
+// kk / ko / en / uk — Claude, на вычитку носителям (как названия глав). brand — «Книга семьи» на языке книги (решение Данила
+// 18.12, A-05 #1398): колонтитул, обложка, выходные данные; знак memoroots — латиницей на всех языках.
 
-export const ANY_PDF_TEXT: Readonly<Record<BookLang, { contents: string; voice: string; colophon: string; listen: string; wordsLead: string }>> = {
-  ru: { contents: "Содержание", voice: "Голос главы — наведите камеру телефона", colophon: "Эту книгу рассказали своим голосом — для своей семьи.", listen: "Послушайте голосом рассказчика", wordsLead: "Эти слова стоят в книге так, как их говорят у нас дома. Здесь — что они значат." },
-  kk: { contents: "Мазмұны", voice: "Тараудың дауысы — телефон камерасын бағыттаңыз", colophon: "Бұл кітапты өз дауысымен — өз отбасы үшін айтып берді.", listen: "Әңгімешінің дауысымен тыңдаңыз", wordsLead: "Бұл сөздер кітапта үйде қалай айтылса, солай тұр. Мұнда — олардың мағынасы." },
-  ko: { contents: "차례", voice: "이 장의 목소리 — 휴대폰 카메라를 대 보세요", colophon: "가족을 위해, 자신의 목소리로 들려준 이야기입니다.", listen: "이야기한 분의 목소리로 들어 보세요", wordsLead: "이 말들은 집에서 하던 그대로 책에 실었습니다. 여기에 그 뜻을 적습니다." },
-  en: { contents: "Contents", voice: "Hear this chapter — point your phone camera here", colophon: "This book was told in a living voice — for the family.", listen: "Hear it in the storyteller's voice", wordsLead: "These words appear in the book the way we say them at home. Here is what they mean." },
-  uk: { contents: "Зміст", voice: "Голос розділу — наведіть камеру телефона", colophon: "Цю книгу розповіли власним голосом — для своєї родини.", listen: "Послухайте голосом оповідача", wordsLead: "Ці слова стоять у книзі так, як їх кажуть у нас удома. Тут — що вони означають." },
+export const ANY_PDF_TEXT: Readonly<Record<BookLang, { brand: string; contents: string; voice: string; colophon: string; listen: string; wordsLead: string }>> = {
+  ru: { brand: "Книга семьи", contents: "Содержание", voice: "Голос главы — наведите камеру телефона", colophon: "Эту книгу рассказали своим голосом — для своей семьи.", listen: "Послушайте голосом рассказчика", wordsLead: "Эти слова стоят в книге так, как их говорят у нас дома. Здесь — что они значат." },
+  kk: { brand: "Отбасы кітабы", contents: "Мазмұны", voice: "Тараудың дауысы — телефон камерасын бағыттаңыз", colophon: "Бұл кітапты өз дауысымен — өз отбасы үшін айтып берді.", listen: "Әңгімешінің дауысымен тыңдаңыз", wordsLead: "Бұл сөздер кітапта үйде қалай айтылса, солай тұр. Мұнда — олардың мағынасы." },
+  ko: { brand: "가족의 책", contents: "차례", voice: "이 장의 목소리 — 휴대폰 카메라를 대 보세요", colophon: "가족을 위해, 자신의 목소리로 들려준 이야기입니다.", listen: "이야기한 분의 목소리로 들어 보세요", wordsLead: "이 말들은 집에서 하던 그대로 책에 실었습니다. 여기에 그 뜻을 적습니다." },
+  en: { brand: "Family Book", contents: "Contents", voice: "Hear this chapter — point your phone camera here", colophon: "This book was told in a living voice — for the family.", listen: "Hear it in the storyteller's voice", wordsLead: "These words appear in the book the way we say them at home. Here is what they mean." },
+  uk: { brand: "Книга родини", contents: "Зміст", voice: "Голос розділу — наведіть камеру телефона", colophon: "Цю книгу розповіли власним голосом — для своєї родини.", listen: "Послухайте голосом оповідача", wordsLead: "Ці слова стоять у книзі так, як їх кажуть у нас удома. Тут — що вони означають." },
 };

@@ -17,16 +17,18 @@ export const GENERAL_CHOICE: Choice = { id: "general", label: "Просто об
 
 /**
  * Л2d (#1309): какие языки рассказа включены флагами. `boolean` — как до Л2d: только spoken_kk (en / uk выключены);
- * объект — spoken_kk / spoken_en / spoken_uk по отдельности (spokenOnFrom).
+ * объект — spoken_kk / spoken_en / spoken_uk по отдельности (spokenOnFrom); Л8d — и spoken_ko.
  */
-export type SpokenOn = boolean | { kk?: boolean; en?: boolean; uk?: boolean };
-type SpokenFlags = { kk: boolean; en: boolean; uk: boolean };
+export type SpokenOn = boolean | { kk?: boolean; en?: boolean; uk?: boolean; ko?: boolean };
+type SpokenFlags = { kk: boolean; en: boolean; uk: boolean; ko: boolean };
 const onOf = (o: SpokenOn | undefined): SpokenFlags =>
-  typeof o === "object" && o !== null ? { kk: Boolean(o.kk), en: Boolean(o.en), uk: Boolean(o.uk) } : { kk: Boolean(o), en: false, uk: false };
+  typeof o === "object" && o !== null
+    ? { kk: Boolean(o.kk), en: Boolean(o.en), uk: Boolean(o.uk), ko: Boolean(o.ko) }
+    : { kk: Boolean(o), en: false, uk: false, ko: false };
 
-/** Флаги языков рассказа одним объектом: `spokenOnFrom((f) => flagFor(f, ctx))`. */
-export function spokenOnFrom(on: (flag: "spoken_kk" | "spoken_en" | "spoken_uk") => boolean): SpokenFlags {
-  return { kk: on("spoken_kk"), en: on("spoken_en"), uk: on("spoken_uk") };
+/** Флаги языков рассказа одним объектом: `spokenOnFrom((f) => flagFor(f, ctx))`. Л8d: + spoken_ko. */
+export function spokenOnFrom(on: (flag: "spoken_kk" | "spoken_en" | "spoken_uk" | "spoken_ko") => boolean): SpokenFlags {
+  return { kk: on("spoken_kk"), en: on("spoken_en"), uk: on("spoken_uk"), ko: on("spoken_ko") };
 }
 
 /**
@@ -51,15 +53,19 @@ export const SPOKEN_CHOICES = [
   // По-английски — для диаспоры, с любыми традициями; по-украински — вместе с пакетом ua (parseStartChoices добавит его сам)
   { id: "en", langs: ["en"], label: "По-английски" },
   { id: "uk", langs: ["uk"], label: "По-украински", pack: "ua" },
+  // Л8d (#1201, решение Данила 18.12): только с флагом spoken_ko; рассказ целиком по-корейски, пакет традиций не добавляется.
+  // `pack` — только для прежней формы /start (spokenChoices: вариант уместен корё-сарам, как «ru,koryo»); в карточке v3 и
+  // листе «Вопросы» (spokenChoicesV3) — без привязки к традициям. Корё мар — по-прежнему «ru,koryo».
+  { id: "ko", langs: ["ko"], label: "По-корейски", pack: "koryo" },
 ] as const satisfies readonly { id: string; langs: readonly SpokenLang[]; label: string; hint?: string; pack?: string }[];
 
 /** «По-казахски» (рассказ целиком на kk) — только с флагом spoken_kk (#300): расшифровка kk не проверена на живых записях (#238). */
 const SPOKEN_KK_ONLY = "kk";
 
-/** Вариант рассказа закрыт флагом: kk — spoken_kk (#300), en — spoken_en, uk — spoken_uk (Л2d). */
+/** Вариант рассказа закрыт флагом: kk — spoken_kk (#300), en — spoken_en, uk — spoken_uk (Л2d), ko — spoken_ko (Л8d). */
 const spokenFlagged = (id: string, on: SpokenOn | undefined): boolean => {
   const f = onOf(on);
-  return (id === SPOKEN_KK_ONLY && !f.kk) || (id === "en" && !f.en) || (id === "uk" && !f.uk);
+  return (id === SPOKEN_KK_ONLY && !f.kk) || (id === "en" && !f.en) || (id === "uk" && !f.uk) || (id === "ko" && !f.ko);
 };
 
 /**
@@ -196,6 +202,7 @@ const SPOKEN_SHORT: Record<string, string> = {
   kk: "по-казахски",
   en: "по-английски",
   uk: "по-украински",
+  ko: "по-корейски",
 };
 
 const BOOK_SHORT: Record<string, string> = { "ru,ko": "русский и корейский", "ru,kk": "русский и казахский", ru: "только русский" };
@@ -271,15 +278,20 @@ function firstAllowed(ids: readonly string[], options: readonly Choice[]): strin
  *   • общая ссылка из Казахстана на казахском — рассказ по-казахски, книга RU + KZ, традиции казахские;
  *   • общая ссылка из Казахстана на русском — рассказ по-русски, книга RU, традиции «без особых» + строка-подсказка;
  *   • иначе — рассказ по-русски, книга RU, без особых.
+ * #1288 (решение Данила 18.12), только с book_any_lang (`anyOn`) — книга на языке интерфейса: kk (KZ) → книга «kk,ru»;
+ * uk → книга «uk»; en → рассказ ru, книга «en,ru»; ko → рассказ ru, книга «ko,ru». Без флага — прежние умолчания.
  * Всегда только то, что разрешают реестр и флаги; запрещённое — ближайшее разрешённое (рассказ kk → ru + kk → ru).
  */
-export function startDefaultsFor(entry: StartEntry, opts: { kkOn: boolean; spokenKkOn: SpokenOn }): StartPicks {
+export function startDefaultsFor(entry: StartEntry, opts: { kkOn: boolean; spokenKkOn: SpokenOn; anyOn?: boolean }): StartPicks {
+  const anyOn = Boolean(opts.anyOn);
   const spokenOpts = spokenChoicesV3(opts.spokenKkOn);
-  const bookOpts = bookChoicesV3(opts.kkOn);
+  const bookOpts = bookChoicesV3(opts.kkOn, anyOn);
   const packs = entry.packs.filter((p) => p !== "general" && isStartPack(p, opts.spokenKkOn));
   // Л2d (флаг spoken_uk): сайт по-украински или ?pack=ua — рассказ по-украински вместе с традициями ua (как kk на казахском)
   if (onOf(opts.spokenKkOn).uk && !packs.includes("koryo") && !packs.includes("kz") && (packs.includes("ua") || entry.locale === "uk")) {
-    return { packs: packs.includes("ua") ? packs : ["ua", ...packs], spoken: firstAllowed(["uk", "ru"], spokenOpts), book: firstAllowed(["ru"], bookOpts), suggestKz: false };
+    // #1288: с book_any_lang книга на интерфейсе uk — украинская (без флага — русская, как было)
+    const book = anyOn && entry.locale === "uk" ? ["uk", "ru"] : ["ru"];
+    return { packs: packs.includes("ua") ? packs : ["ua", ...packs], spoken: firstAllowed(["uk", "ru"], spokenOpts), book: firstAllowed(book, bookOpts), suggestKz: false };
   }
   const kz = (entry.country ?? "").toUpperCase() === "KZ";
   if (packs.includes("koryo")) {
@@ -291,17 +303,22 @@ export function startDefaultsFor(entry: StartEntry, opts: { kkOn: boolean; spoke
     };
   }
   if (packs.includes("kz") || (kz && entry.locale === "kk")) {
+    // #1288: Казахстан + интерфейс kk с book_any_lang — казахский основным языком книги
+    const book = anyOn && kz && entry.locale === "kk" ? ["kk,ru", "ru,kk", "ru"] : ["ru,kk", "ru"];
     return {
       packs: packs.includes("kz") ? packs : ["kz", ...packs],
       spoken: firstAllowed(entry.locale === "kk" ? ["kk", "ru,kk", "ru"] : ["ru", "ru,kk"], spokenOpts),
-      book: firstAllowed(["ru,kk", "ru"], bookOpts),
+      book: firstAllowed(book, bookOpts),
       suggestKz: false,
     };
   }
+  // #1288: интерфейс en / ko с book_any_lang — рассказ по-русски, книга «язык интерфейса + русский»; uk без spoken_uk
+  // (ветка выше не сработала) — книга всё равно украинская, рассказ по-русски
+  const own = !anyOn ? ["ru"] : entry.locale === "en" || entry.locale === "ko" ? [`${entry.locale},ru`, "ru"] : entry.locale === "uk" ? ["uk", "ru"] : ["ru"];
   return {
     packs,
     spoken: firstAllowed(["ru"], spokenOpts),
-    book: firstAllowed(["ru"], bookOpts),
+    book: firstAllowed(own, bookOpts),
     suggestKz: kz && packs.length === 0,
   };
 }
@@ -317,12 +334,12 @@ export const ROOTS_TITLE: Readonly<Record<string, string>> = {
  * Язык вопросов: «По-казахски» — по-казахски (где готов клип), остальное — по-русски (#234, Д9). Л2d: «По-английски» /
  * «По-украински» — en / uk: клипов нет (голос — волна Л3), вопросы показываются текстом, без озвучки.
  */
-export function questionVoiceLang(spoken: string): "ru" | "kk" | "en" | "uk" {
-  return spoken === "kk" || spoken === "en" || spoken === "uk" ? spoken : "ru";
+export function questionVoiceLang(spoken: string): "ru" | "kk" | "en" | "uk" | "ko" {
+  return spoken === "kk" || spoken === "en" || spoken === "uk" || spoken === "ko" ? spoken : "ru";
 }
 
-/** Л2d: вопросы на этом языке только текстом — голоса нет и не генерируем (en / uk до волны Л3). */
-export const textOnlyQuestions = (spoken: string): boolean => spoken === "en" || spoken === "uk";
+/** Л2d: вопросы на этом языке только текстом — голоса нет и не генерируем (en / uk до волны Л3). Л8d: ko — так же. */
+export const textOnlyQuestions = (spoken: string): boolean => spoken === "en" || spoken === "uk" || spoken === "ko";
 
 /** Короткое имя традиций для строки карточки: general / пусто — «без особых», иначе названия слоёв через «, ». */
 export function traditionsShort(packs: readonly string[]): string {

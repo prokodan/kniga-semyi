@@ -14,7 +14,7 @@ import { onBookModule } from "@/lib/book/view/audience";
 import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import { familyById } from "@/lib/book/view/load";
 import { photoUrls } from "@/lib/db/photos";
-import { flagFor } from "@/lib/source-flag";
+import { bookLangFlags } from "@/lib/pipeline/book-langs";
 import { effectiveBookLangs, uiLangs } from "@/lib/pipeline/langs";
 import { loadTree } from "@/lib/tree";
 import { rowLang } from "@/lib/tree/rows";
@@ -72,7 +72,7 @@ export default async function CenterTreePage({
   const titles = new Map(stories.map((s) => [s.id, s.title?.trim() || "Глава без названия"]));
   const chapterTitles: Record<string, string> = {};
   for (const n of everyone) for (const id of n.storyIds) if (titles.has(id)) chapterTitles[id] = titles.get(id)!;
-  const langs = uiLangs(effectiveBookLangs(family, flagFor("lang_kk", { ...ctx, source: "center" })));
+  const langs = uiLangs(effectiveBookLangs(family, bookLangFlags({ ...ctx, source: "center" }))); // Л8a (A-02): флаги книги целиком
   const token = family.access_token;
 
   return (

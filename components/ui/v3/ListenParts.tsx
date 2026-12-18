@@ -3,15 +3,26 @@
 import type { ReactNode } from "react";
 import s from "./Listen.module.css";
 import type { BookLang } from "@/lib/types";
+import { LOCALES, type Locale } from "@/lib/i18n/locales";
+import { translate, type Key, type Vars } from "@/lib/i18n/translate";
 
-export function ListenScreen({ tagline, lang, children }: { tagline: string | null; lang: string | null; children: ReactNode }) {
+/**
+ * Л8b (A-08, #1401): подписи страницы голоса — на основном языке книги (читатель пришёл по QR: язык — книга, не cookie
+ * интерфейса). Без языка — ru, как раньше.
+ */
+export function listenT(lang: BookLang | null | undefined = "ru"): (key: Key, vars?: Vars) => string {
+  const l: Locale = (LOCALES as readonly string[]).includes(lang ?? "") ? (lang as Locale) : "ru";
+  return (key, vars) => translate(l, key, vars);
+}
+
+export function ListenScreen({ tagline, lang, book = "ru", children }: { tagline: string | null; lang: string | null; book?: BookLang; children: ReactNode }) {
   return (
     <main className={s.screen} data-testid="listen-v3">
       <div className={s.brand}>
         {/* eslint-disable-next-line @next/next/no-img-element -- SVG из public/brand: без скриптов next/image */}
         <img src="/brand/kniga-semyi-emblem-simple-light.svg" alt="" width={56} height={56} />
         <p className={s.eyebrow}>
-          Книга семьи
+          {listenT(book)("brand")}
           {tagline ? (
             <>
               {" · "}
@@ -85,10 +96,10 @@ export function ListenEmpty({ children }: { children: ReactNode }) {
   return <p className={s.card}>{children}</p>;
 }
 
-export function ListenFooter({ second, lang }: { second: string | null; lang: string | null }) {
+export function ListenFooter({ second, lang, book = "ru" }: { second: string | null; lang: string | null; book?: BookLang }) {
   return (
     <footer className={s.footer}>
-      Голос записан семьёй для книги внукам.
+      {listenT(book)("listen.footer")}
       {second && (
         <>
           <br />

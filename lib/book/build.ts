@@ -34,6 +34,7 @@ import { treeForBook } from "@/lib/tree/book";
 import { storytellerPhotoPath } from "./photo";
 import { renderBook } from "./pdf/render";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
+import { bookLangFlags } from "@/lib/pipeline/book-langs";
 import { nativeOriginal, withStoryTexts, type StoryTextRow } from "./texts";
 import { orphanPieces, orphanStories } from "./pieces";
 import type { NarratorGender } from "./narrator";
@@ -308,7 +309,7 @@ export async function loadVoiceRecipes(src: BookSource, opts: { run?: boolean } 
 async function loadVoiceRecipeCards(src: BookSource, list: readonly VoiceRecipe[]): Promise<VoiceRecipeCard[]> {
   if (!list.length) return [];
   // Л4b (#1353): с book_any_lang — языки книги как у показа (en / uk тоже), иначе как раньше
-  const langs = effectiveBookLangs(src.family, { kk: flagFor("lang_kk", ctxOf(src)), any: flagFor("book_any_lang", ctxOf(src)) });
+  const langs = effectiveBookLangs(src.family, bookLangFlags(ctxOf(src)));
   const cards = recipeCards(list, await loadDecisions(src.family.id).catch(() => []), langs);
   return cards.map((c) => {
     const r = list.find((x) => x.storyId === c.storyId)!;
@@ -320,7 +321,7 @@ async function loadVoiceRecipeCards(src: BookSource, list: readonly VoiceRecipe[
 /** #452: карточки рецептов книги — решения семьи и переводы из family_decisions; сбой чтения — рецепты без переводов. */
 async function loadRecipeCards(src: BookSource, level: BookLevel): Promise<RecipeCard[]> {
   if (!level.recipes.length) return [];
-  const langs = effectiveBookLangs(src.family, flagFor("lang_kk", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }));
+  const langs = effectiveBookLangs(src.family, bookLangFlags(ctxOf(src))); // Л8a (A-02): книга en / uk — без корейских карточек
   return recipeCards(level.recipes, await loadDecisions(src.family.id).catch(() => []), langs);
 }
 
@@ -519,8 +520,8 @@ export async function composeInput(
   const { title, elder } = o;
     const origin = env.prodUrl() ?? o.origin;
     const st = src.storyteller;
-    // #231: казахский — только с флагом lang_kk (семье выключили — книга как сейчас, ru + ko)
-    const langs = effectiveBookLangs(src.family, flagFor("lang_kk", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }));
+    // #231: казахский — только с флагом lang_kk (семье выключили — книга как сейчас, ru + ko); Л8a (A-02): en / uk — с book_any_lang
+    const langs = effectiveBookLangs(src.family, bookLangFlags(ctxOf(src)));
     // #340 (флаг lang_change): докупленный язык («Добавить язык», третий в book_langs) — отдельной частью книги;
     // флаг выключен — печатаем только базовую пару, как раньше
     const extraLangs = flagFor("lang_change", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? langs.slice(2) : [];

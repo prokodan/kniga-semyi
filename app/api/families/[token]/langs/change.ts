@@ -3,12 +3,12 @@ import "server-only";
 // POST «Добавить язык». Без Supabase (локально, mock) — память процесса, как MemoryFamilyStore.
 import { randomUUID } from "node:crypto";
 import { continueInBackground } from "@/lib/pipeline/chain";
-import { loadStoryTexts } from "@/lib/book/texts";
+import { isNativeStory, loadStoryTexts, storyLang, type StoryTextRow } from "@/lib/book/texts";
 import { getDbOrNullFor } from "@/lib/db";
 import { familyRegion } from "@/lib/db/region-scope";
 import { langsDbRepo } from "@/lib/db/api";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
-import { effectiveBookLangs, pendingTranslations, type BookLangFlags } from "@/lib/pipeline/langs";
+import { effectiveBookLangs, pendingTranslations, translationTargets, type BookLangFlags } from "@/lib/pipeline/langs";
 import type { MemoryPipelineRepo } from "@/lib/pipeline/repo";
 import type { SaveLangOrder } from "@/lib/payments";
 import type { BookLang, BookLangConsent, LangOrder, Uuid } from "@/lib/types";
@@ -17,6 +17,20 @@ import type { BookLang, BookLangConsent, LangOrder, Uuid } from "@/lib/types";
 const KICK_NOW = 8;
 
 const mem = globalThis as { __langConsents?: BookLangConsent[]; __langOrders?: LangOrder[] };
+
+/**
+ * Л8a (A-03, #1396): каких переводов не хватает готовой истории. Русская история (text_ru) — как раньше, байт в байт.
+ * История на языке рассказа (Л4e: text_ru пуст, оригинал — строка story_texts с is_original) — переводы с её оригинала
+ * (storyLang) на языки книги, которых ещё нет строкой. Текстов прочитать нечем (нет клиента story_texts) — история без
+ * русского текста бывает только на языке рассказа: ставим её, план конвейера (nativePlan) сам сверит строки.
+ */
+function missingLangs(story: { id: string; text_ru: string | null; text_ko: string | null }, target: BookLang[], rows: readonly StoryTextRow[], textsRead: boolean): BookLang[] {
+  const own = rows.filter((r) => r.story_id === story.id);
+  const have = own.filter((r) => r.text != null).map((r) => r.lang);
+  if (isNativeStory(story, own)) return translationTargets(target, storyLang(story, own)).filter((l) => !have.includes(l));
+  if (story.text_ru) return pendingTranslations(target, story, have);
+  return textsRead ? [] : translationTargets(target, storyLang(story, own));
+}
 
 /** Записать языки книги и поставить на перевод готовые главы, которым не хватает перевода. Возвращает id этих глав. */
 export async function writeBookLangs(familyId: Uuid, langs: BookLang[], flags: boolean | BookLangFlags = true): Promise<string[]> {
@@ -29,9 +43,7 @@ export async function writeBookLangs(familyId: Uuid, langs: BookLang[], flags: b
     const db = getDbOrNullFor(familyRegion());
     const rows = db ? await loadStoryTexts(db, stories.map((s) => s.id)) : [];
     const target = effectiveBookLangs({ book_langs: langs }, flags); // Л3a: с book_any_lang — { kk, any }, иначе en / uk → ru,ko
-    queued = stories
-      .filter((s) => s.text_ru && pendingTranslations(target, s, rows.filter((r) => r.story_id === s.id && r.text != null).map((r) => r.lang)).length > 0)
-      .map((s) => s.id);
+    queued = stories.filter((s) => missingLangs(s, target, rows, Boolean(db)).length > 0).map((s) => s.id);
     if (queued.length) await repo.markTranslating(queued);
   } else {
     const store = getFamilyStore();

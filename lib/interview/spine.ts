@@ -23,6 +23,8 @@ import {
 import { DEFAULT_CULTURE_PACKS, type LifeBlock, type Question } from "@/lib/types";
 import type { QuestionBank } from "./bank";
 import { CONFIRM_TAIL } from "./names";
+import { noChildrenOther } from "./lang-children";
+import { parseYearOther } from "./lang-years";
 import { BLOCK_ORDER, detectSignal, griefPause, isClosed, saysDeath, type SessionState } from "./policy";
 
 // ---------------- Состояние ----------------
@@ -537,6 +539,8 @@ const CHILDREN_QUESTIONS = ["love-06", "love-04", "legacy-03", "legacy-06"];
 /** Дети из ответа. `own` — ответ на вопрос о своих детях; иначе «детей нет» считаем только рядом с «у нас / у меня». */
 export function childrenFrom(text: string, own: boolean): ChildrenKnown | null {
   if (CHILDREN_NONE.test(text) && (own || CHILDREN_OWN.test(text))) return "none";
+  // Л8c (A-20, #1410): «детей нет» на kk / ko / en / uk (lang-children.ts); русские шаблоны — выше, как были
+  if (noChildrenOther(text, own)) return "none";
   if (CHILDREN_ONE.test(text)) return "one";
   return null;
 }
@@ -566,7 +570,8 @@ export function parseYear(text: string): number | null {
     if (!unit && !/(ом|ого|ый|ой)$/.test(m[1]!)) continue;
     return 1900 + tens[1] + (unit ? unit[1] : 0);
   }
-  return null;
+  // Л8c (A-21, #1411): год словами на kk / uk / en / ko — только если русский путь не нашёл (lang-years.ts)
+  return parseYearOther(text);
 }
 
 /** Учесть ответ: исторические темы, армия, дети, год рождения (из ответа на R1, если на /start не указан). */

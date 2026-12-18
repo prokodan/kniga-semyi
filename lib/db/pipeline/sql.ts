@@ -114,6 +114,7 @@ const jsonOrNull = (v: unknown) => (v === null ? null : json(v));
 
 export class SqlPipelineRepo implements PipelineRepo {
   private langKk: NonNullable<PipelineRepoOptions["langKk"]>;
+  private bookAny: NonNullable<PipelineRepoOptions["bookAny"]>;
   private tree: PipelineRepoOptions["tree"] | null;
   private spokenKk: NonNullable<PipelineRepoOptions["spokenKk"]>;
   private mixed: NonNullable<PipelineRepoOptions["mixed"]>;
@@ -126,6 +127,7 @@ export class SqlPipelineRepo implements PipelineRepo {
     opts: PipelineRepoOptions = {},
   ) {
     this.langKk = opts.langKk ?? (() => false);
+    this.bookAny = opts.bookAny ?? (() => false);
     this.tree = opts.tree ?? null;
     this.spokenKk = opts.spokenKk ?? (() => false);
     this.mixed = opts.mixed ?? (() => false);
@@ -323,7 +325,7 @@ export class SqlPipelineRepo implements PipelineRepo {
   async translationPlan(story: Story) {
     const family = await step("семья истории", () => this.family(story.family_id));
     const f = (family ?? { id: story.family_id }) as Pick<Family, "id" | "labs" | "source" | "book_langs">;
-    const langs = effectiveBookLangs(f, this.langKk(f));
+    const langs = effectiveBookLangs(f, { kk: this.langKk(f), any: this.bookAny(f) }); // Л8a (A-01): флаги книги целиком
     if (langs.every((l) => COLUMN_LANGS.includes(l))) return { langs, have: [] }; // ru / ko — по колонкам, без запроса
     const rows = await loadStoryTextsSql(this.db, [story.id]);
     return { langs, have: rows.filter((r) => r.text != null).map((r) => r.lang) as BookLang[] };
