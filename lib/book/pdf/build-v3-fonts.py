@@ -29,6 +29,7 @@ OUT = os.path.join(ROOT, "public", "fonts", "v3", "pdf")
 WANT = [
     (0x20, 0x7E),
     (0xA0, 0xFF),
+    (0x100, 0x17F),  # ТР1 (#1528): латиница-расширенная A — турецкие ğ ı İ ş
     (0x400, 0x45F),  # русский
     (0x490, 0x4FF),  # казахские буквы (әғқңөұүһі) и прочая кириллица
     (0x2010, 0x2027),
@@ -40,6 +41,7 @@ WANT = [
     (0x2190, 0x2193),
 ]
 KAZAKH = "ӘәҒғҚқҢңӨөҰұҮүҺһІі"
+TURKISH = "ÇĞİÖŞÜçğıöşü"
 
 
 def codepoints():
@@ -104,9 +106,9 @@ def build(src, wght, out_name, family, style_name):
             name.setName(f"CormorantPDF-{style_name.replace(' ', '')}", 6, rec.platformID, rec.platEncID, rec.langID)
     font["OS/2"].usWeightClass = wght
     cmap = font.getBestCmap()
-    missing = [c for c in KAZAKH if ord(c) not in cmap]
+    missing = [c for c in KAZAKH + TURKISH if ord(c) not in cmap]
     if missing:
-        sys.exit(f"{out_name}: нет казахских букв {''.join(missing)}")
+        sys.exit(f"{out_name}: нет казахских или турецких букв {''.join(missing)}")
     dst = os.path.join(OUT, out_name)
     font.flavor = None
     font.recalcTimestamp = False  # одинаковый вход — одинаковые байты

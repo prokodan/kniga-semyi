@@ -7,6 +7,8 @@ import { PHRASES_EN } from "./dict/en/phrases";
 import { kk } from "./dict/kk";
 import { ko } from "./dict/ko";
 import { uk } from "./dict/uk";
+import { tr } from "./dict/tr";
+import { PHRASES_TR } from "./dict/tr/phrases";
 import { ru, type Key } from "./dict/ru";
 import { acceptedLocales, pickLocale } from "./locales";
 import { phrase } from "./phrases";
@@ -169,7 +171,7 @@ describe("словари", () => {
   it("подстановки {…} — те же, что в ru (en, kk, ko, uk)", () => {
     for (const k of KEYS) {
       expect(vars(en[k]), `en ${k}`).toEqual(vars(ru[k]));
-      for (const [l, d] of [["kk", kk], ["ko", ko], ["uk", uk]] as const) {
+      for (const [l, d] of [["kk", kk], ["ko", ko], ["uk", uk], ["tr", tr]] as const) {
         const v = d[k];
         if (v !== undefined) expect(vars(v), `${l} ${k}`).toEqual(vars(ru[k]));
       }
@@ -204,6 +206,31 @@ describe("словари", () => {
     expect(phrase("en", "Новая строка каталога")).toBe("Новая строка каталога");
     expect(phrase("en", null)).toBeNull();
     expect([phrase("kk", "Казахстан"), phrase("ko", "Казахстан"), phrase("uk", "Россия")]).toEqual(["Қазақстан", "카자흐스탄", "Росія"]);
+  });
+});
+
+// ТР1 (#1528): турецкий словарь — полный (все ключи ru), без кириллицы, на «Siz»
+describe("ТР1 · словарь tr", () => {
+  it("полный: каждый ключ ru есть в tr, без кириллицы (кроме слов семьи в образцах)", () => {
+    const FAMILY_WORDS = new Set(["v3home.langs.1.text", "v3home.langs.2.text"]);
+    for (const k of KEYS) {
+      const v = (tr as Record<string, string | undefined>)[k];
+      if (ru[k] === "") continue;
+      expect(typeof v, k).toBe("string");
+      if (!FAMILY_WORDS.has(k)) expect(CYR.test(v!), `tr ${k}: ${v}`).toBe(false);
+    }
+  });
+  it("на «Siz»: нет форм «sen» в интерфейсе", () => {
+    const SEN = /(?<![\p{L}])(sen|seni|sana|senin|sende|senden|seninle)(?![\p{L}])/iu;
+    for (const k of KEYS) {
+      const v = (tr as Record<string, string | undefined>)[k];
+      if (v) expect(SEN.test(v), `tr ${k}: ${v}`).toBe(false);
+    }
+  });
+  it("бренд, переключатель, формы числа и фразы из данных", () => {
+    expect(translate("tr", "brand")).toBe("Aile Kitabı");
+    expect(makeTp("tr")("book.tile.voices", 3)).toMatch(/^3 /);
+    for (const [k, v] of Object.entries(PHRASES_TR)) expect(CYR.test(v), `${k}: ${v}`).toBe(false);
   });
 });
 
