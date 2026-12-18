@@ -133,7 +133,7 @@ ready / failed ──пересборка──▶ queued (B) | awaiting_confirm
 | `/f/<токен>/audiobook/confirm/<id>` | подтверждение «Книги вслух» перед синтезом: «переозвучка платная» с ценой, ссылка на книгу, чек-лист (главы, имена, города, годы — из словаря семьи и фактов глав), «Прослушать имена», «Всё верно — начать озвучку» (активна после всех галочек) | `pay` |
 | `GET /api/families/<токен>/audiobook` | `{ audiobooks: [{ id, track, lang, status, chaptersDone, chaptersTotal }] }` — без ссылок на файлы | `read` |
 | `POST …/audiobook/<id>/confirm` `{ checks }` | все четыре пункта обязательны; только дорожка A в `awaiting_confirm` → `confirm()` порта (в очередь); повтор после успеха — 200 | `pay` |
-| `GET …/audiobook/<id>/names` | «Прослушать имена»: `ready` + ссылка на звук / `empty` / `busy` / `soon`. Порт А2 `namesPreview` — пока заглушка в папке ручки (`soon`) | `read` |
+| `GET …/audiobook/<id>/names` | «Прослушать имена» (порт А2 `namesPreview`, #1560): `ready` + ссылка на звук / `empty` / `busy` + `retryInSec` / `error` (код — только в лог). Только дорожка A семьи; синтез в запросе до 45 с (`maxDuration` 60) | `read` |
 | `GET …/audiobook/<id>/zip` | MP3 по главам одним zip, потоком из хранилища (STORE, CRC-32 своим кодом, имена UTF-8, без ZIP64 — до 4 ГБ); только `ready` | `read` |
 | `/listen/audiobook/<семья>?s=<подпись>` | для родных: только плеер, без скачивания и проверки; подпись — HMAC `audiobook:<семья>` (`lib/book/qr.ts`), неверная — 404 | подпись |
 

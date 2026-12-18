@@ -10,8 +10,8 @@ import { buttonCls } from "@/components/ui/v3/Button";
 export const CHECKS = ["chapters", "people", "places", "dates"] as const;
 export type Check = (typeof CHECKS)[number];
 
-type Labels = Record<"list" | "empty" | "names" | "namesNote" | "namesWait" | "namesSoon" | "namesBusy" | "namesEmpty" | "namesFix" | "go" | "goWait" | "error", string>;
-type Names = { state: "idle" | "wait" } | { state: "ready"; url: string } | { state: "soon" | "busy" | "empty" | "error" };
+type Labels = Record<"list" | "empty" | "names" | "namesNote" | "namesWait" | "namesError" | "namesBusy" | "namesEmpty" | "namesFix" | "go" | "goWait" | "error", string>;
+type Names = { state: "idle" | "wait" } | { state: "ready"; url: string } | { state: "busy" | "empty" | "error" };
 
 export function ConfirmForm({
   token,
@@ -42,7 +42,6 @@ export function ConfirmForm({
       if (p.state === "ready" && p.url) setNames({ state: "ready", url: p.url });
       else if (p.state === "busy") setNames({ state: "busy" });
       else if (p.state === "empty") setNames({ state: "empty" });
-      else if (p.state === "soon") setNames({ state: "soon" });
       else setNames({ state: "error" });
     } catch {
       setNames({ state: "error" });
@@ -76,8 +75,8 @@ export function ConfirmForm({
         ? labels.namesBusy
         : names.state === "empty"
           ? labels.namesEmpty
-          : names.state === "soon" || names.state === "error"
-            ? labels.namesSoon
+          : names.state === "error"
+            ? labels.namesError
             : labels.namesNote;
 
   return (
@@ -109,7 +108,7 @@ export function ConfirmForm({
         ))}
       </section>
 
-      <section className="flex flex-col gap-3 rounded-card-v3 bg-linen p-5 text-walnut" data-testid="ab-names">
+      <section className="flex flex-col gap-3 rounded-card-v3 bg-linen p-5 text-walnut" data-testid="ab-names" data-state={names.state}>
         <button type="button" className={buttonCls("secondary", "md", "light", "w-full")} onClick={() => void listen()} disabled={names.state === "wait"} data-testid="ab-names-listen">
           {labels.names}
         </button>

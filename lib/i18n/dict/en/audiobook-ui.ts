@@ -68,7 +68,7 @@ export const audiobookUi: Record<keyof typeof RU, string> = {
   "abu.c.names": "Hear the names",
   "abu.c.namesNote": "The narrator will say the names and places from your family dictionary.",
   "abu.c.namesWait": "The narrator is reading the names…",
-  "abu.c.namesSoon": "A pronunciation sample will appear here soon. You can fix spellings in the names dictionary.",
+  "abu.c.namesError": "We couldn't play the names. Please try again a little later. You can fix spellings in the names dictionary.",
   "abu.c.namesBusy": "The narrator is busy right now. Please try again in a few minutes.",
   "abu.c.namesEmpty": "There are no names or places in the family dictionary yet.",
   "abu.c.namesFix": "Fix spellings in the names dictionary",

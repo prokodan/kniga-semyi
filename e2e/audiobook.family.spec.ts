@@ -89,14 +89,25 @@ test("покупка (мок) → статусы → подтверждение 
     await expect(page.getByTestId("ab-confirm-book")).toHaveAttribute("href", `/book/${token}`);
     const go = page.getByTestId("ab-confirm-go");
     await expect(go).toBeDisabled();
+    // «Прослушать имена» — порт А2 (#1560): у новой семьи словарь пуст или диктор отвечает; ошибки быть не должно
+    const names = (await (await page.request.get(`/api/families/${token}/audiobook/${a!.id}/names`)).json()) as { state: string; url?: string };
+    expect(names.state, "ручка имён").toMatch(/^(ready|empty|busy)$/);
     await page.getByTestId("ab-names-listen").click();
+    await expect(page.getByTestId("ab-names")).toHaveAttribute("data-state", names.state, { timeout: 60_000 });
     await expect(page.getByTestId("ab-names-note")).not.toBeEmpty();
+    if (names.state === "empty") await expect(page.getByTestId("ab-names-note")).toHaveText("В словаре семьи пока нет имён и мест.");
+    if (names.state === "ready") await expect(page.getByTestId("ab-names-audio")).toHaveAttribute("src", /.+/);
+    // ручка имён — только для дорожки A этой семьи
+    const b0 = audiobooks.find((x) => x.track === "B")!;
+    expect((await page.request.get(`/api/families/${token}/audiobook/${b0.id}/names`)).status()).toBe(404);
     for (const k of ["chapters", "people", "places", "dates"]) await page.getByTestId(`ab-check-${k}`).locator("input").check();
     await expect(go).toBeEnabled();
     await fits(page, "подтверждение");
     await go.click();
     await expect(page).toHaveURL(new RegExp(`/f/${token}/audiobook$`));
-    await expect(page.getByTestId(`ab-status-A-ru`)).toHaveAttribute("data-status", /^(queued|building|ready)$/);
+    // после подтверждения A уходит в сборку (А2, #1558); у новой семьи без глав сборщик честно завершает её «ошибкой»
+    // (нет текста) — экран показывает итог, а не вечное «ждёт проверки»
+    await expect(page.getByTestId(`ab-status-A-ru`)).toHaveAttribute("data-status", /^(queued|building|ready|failed)$/);
   });
 
   await test.step("повторное подтверждение — не ошибка; хаб ведёт на аудиокнигу", async () => {

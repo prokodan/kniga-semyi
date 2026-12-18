@@ -28,8 +28,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string;
     const row = await get(family.id, id);
     if (!row || row.track !== "A") throw new AccessError("not_found", t("api.abu.notFound"));
     if (row.status !== "awaiting_confirm") {
-      // повторное нажатие после успеха — не ошибка
-      if (row.status === "queued" || row.status === "building") return ok({ audiobook: toProgress(row) });
+      // повторное нажатие после успеха — не ошибка (сборка могла уже закончиться: готово или ошибка)
+      if (row.status !== "awaiting_payment") return ok({ audiobook: toProgress(row) });
       throw new AccessError("bad_request", t("api.abu.status"));
     }
     const next = await confirm(family.id, id, { origin: new URL(req.url).origin });

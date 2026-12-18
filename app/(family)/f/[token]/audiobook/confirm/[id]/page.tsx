@@ -91,7 +91,7 @@ export default async function ConfirmPage({ params }: { params: Promise<{ token:
           names: t("abu.c.names"),
           namesNote: t("abu.c.namesNote"),
           namesWait: t("abu.c.namesWait"),
-          namesSoon: t("abu.c.namesSoon"),
+          namesError: t("abu.c.namesError"),
           namesBusy: t("abu.c.namesBusy"),
           namesEmpty: t("abu.c.namesEmpty"),
           namesFix: t("abu.c.namesFix"),

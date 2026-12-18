@@ -68,7 +68,7 @@ export const audiobookUi: Record<keyof typeof RU, string> = {
   "abu.c.names": "Adları dinleyin",
   "abu.c.namesNote": "Seslendirmen aile sözlüğündeki adları ve yerleri okur.",
   "abu.c.namesWait": "Seslendirmen adları okuyor…",
-  "abu.c.namesSoon": "Telaffuz örneği yakında burada olacak. Yazılışı ad sözlüğünde düzeltebilirsiniz.",
+  "abu.c.namesError": "Adları dinletemedik. Lütfen biraz sonra tekrar deneyin. Yazılışı ad sözlüğünde düzeltebilirsiniz.",
   "abu.c.namesBusy": "Seslendirmen şu anda meşgul. Birkaç dakika sonra yeniden deneyin.",
   "abu.c.namesEmpty": "Aile sözlüğünde henüz ad ve yer yok.",
   "abu.c.namesFix": "Yazılışı ad sözlüğünde düzeltin",
