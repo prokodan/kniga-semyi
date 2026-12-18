@@ -317,7 +317,17 @@ export function startDefaultsFor(entry: StartEntry, opts: { kkOn: boolean; spoke
   }
   // #1288: интерфейс en / ko с book_any_lang — рассказ по-русски, книга «язык интерфейса + русский»; uk без spoken_uk
   // (ветка выше не сработала) — книга всё равно украинская, рассказ по-русски
-  const own = !anyOn ? ["ru"] : entry.locale === "en" || entry.locale === "ko" ? [`${entry.locale},ru`, "ru"] : entry.locale === "uk" ? ["uk", "ru"] : ["ru"];
+  // ТР1: интерфейс tr с book_any_lang и lang_tr — книга турецкая («tr»), рассказ по-русски (рассказ tr — spoken_tr, ТР2);
+  // без lang_tr варианта tr нет в bookOpts — firstAllowed отдаёт «ru», как раньше
+  const own = !anyOn
+    ? ["ru"]
+    : entry.locale === "en" || entry.locale === "ko"
+      ? [`${entry.locale},ru`, "ru"]
+      : entry.locale === "uk"
+        ? ["uk", "ru"]
+        : entry.locale === "tr"
+          ? ["tr", "tr,ru", "ru"]
+          : ["ru"];
   return {
     packs,
     spoken: firstAllowed(["ru"], spokenOpts),
@@ -331,6 +341,7 @@ export const ROOTS_TITLE: Readonly<Record<string, string>> = {
   ru: "Корни",
   ko: "뿌리",
   kk: "Тамырлар",
+  tr: "Kökler", // ТР1
 };
 
 /**

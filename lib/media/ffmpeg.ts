@@ -215,3 +215,40 @@ function run(bin: string, args: string[], input: ReadableStream<Uint8Array>, tim
     })();
   });
 }
+
+/**
+ * А1 (#1519, аудиокнига): временная папка (0700) в памяти (/dev/shm) или во временной папке ОС — для сборок из нескольких
+ * входов (склейка главы, .m4b). Вызывающий удаляет её в finally сразу после чтения выхода (`rm -rf`).
+ */
+export async function scratchDir(prefix: string): Promise<string> {
+  const dir = await mkdtemp(join(await scratchRoot(), `kniga-${prefix}-`));
+  await chmod(dir, 0o700).catch(() => undefined);
+  return dir;
+}
+
+/**
+ * А1: ffmpeg над файлами временной папки (вход и выход — файлы; протоколы — только file и pipe, без сети). stderr не
+ * печатаем; ошибка — TranscodeError с кодом. `stderr: true` — вернуть хвост stderr (замер громкости ebur128 — числа, без путей).
+ */
+export function runFfmpeg(bin: string, args: string[], timeoutMs: number, o: { stderr?: boolean } = {}): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const child = spawn(bin, args, { stdio: ["ignore", "ignore", o.stderr ? "pipe" : "ignore"], env: childEnv() });
+    let err = "";
+    let done = false;
+    const finish = (e: TranscodeError | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (e) {
+        child.kill("SIGKILL");
+        reject(e);
+      } else resolve(err);
+    };
+    const timer = setTimeout(() => finish(new TranscodeError("timeout")), Math.max(1_000, timeoutMs));
+    child.stderr?.on("data", (d: Buffer) => {
+      err = (err + d.toString("utf8")).slice(-8_000);
+    });
+    child.on("error", () => finish(new TranscodeError("no_ffmpeg")));
+    child.on("exit", (code) => finish(code === 0 ? null : new TranscodeError("ffmpeg")));
+  });
+}

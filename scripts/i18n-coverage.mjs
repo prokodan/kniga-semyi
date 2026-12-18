@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DICT = path.join(ROOT, "lib/i18n/dict");
-const LANGS = ["en", "kk", "ko", "uk"];
+const LANGS = ["en", "kk", "ko", "uk", "tr"];
 
 /** Ключи объекта словаря: строки вида `  "ключ":` или `  ключ:` в начале строки (формат файлов dict/*). */
 function keysOf(file) {

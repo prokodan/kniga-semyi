@@ -103,6 +103,10 @@ def build(pkg, prefix, weight, style, want, out_name, keep_layout):
     merged.save(dst)
     cmap = merged.getBestCmap()
     n = len(cmap)
+    if out_name.startswith("NotoSerifLatinExtA-"):
+        missing = [c for c in TURKISH if ord(c) not in cmap]
+        if missing:
+            sys.exit(f"{out_name}: нет турецких букв {''.join(missing)}")
     if out_name == "NotoSerifKR-Regular.ttf":
         # Список слогов в шрифте — по нему fonts.ts заранее находит слоги, которых нет (missingKorean)
         syl = "".join(chr(c) for c in sorted(cmap) if 0xAC00 <= c <= 0xD7A3)
@@ -112,6 +116,13 @@ def build(pkg, prefix, weight, style, want, out_name, keep_layout):
 
 ASCII = [(0x20, 0x7E), (0xA0, 0xFF), (0x2010, 0x2027), (0x2030, 0x203A), (0x20AC, 0x20AC), (0x2116, 0x2116), (0x20B8, 0x20B8)]
 CYR = [(0x400, 0x45F), (0x490, 0x4FF)]  # русский + казахские буквы
+# ТР1 (#1528): латиница-расширенная A — турецкие ğ ı İ ş (и Ā…ſ): без неё турецкая книга печатала пустые места.
+# Отдельным файлом NotoSerifLatinExtA-*.ttf (запасной шрифт семейства, lib/book/pdf/fonts.ts), а не в NotoSerif-*.ttf:
+# книга RU + KR сверяется с main байт в байт (rukr-golden.test.ts), её шрифты не трогаем.
+LATIN_EXT_A = [(0x100, 0x17F)]
+TURKISH = "ĞİŞğış"  # из латиницы-расширенной A; Ç Ö Ü ç ö ü — в основном NotoSerif (U+00A0-00FF)
+
+
 def ksx1001_syllables():
     """2 350 слогов KS X 1001 (EUC-KR) — покрывают почти весь современный текст."""
     out = []
@@ -155,6 +166,9 @@ if __name__ == "__main__":
     build("noto-serif", "noto-serif", 400, "normal", ru, "NotoSerif-Regular.ttf", True)
     build("noto-serif", "noto-serif", 700, "normal", ru, "NotoSerif-Bold.ttf", True)
     build("noto-serif", "noto-serif", 400, "italic", ru, "NotoSerif-Italic.ttf", True)
+    build("noto-serif", "noto-serif", 400, "normal", LATIN_EXT_A, "NotoSerifLatinExtA-Regular.ttf", True)
+    build("noto-serif", "noto-serif", 700, "normal", LATIN_EXT_A, "NotoSerifLatinExtA-Bold.ttf", True)
+    build("noto-serif", "noto-serif", 400, "italic", LATIN_EXT_A, "NotoSerifLatinExtA-Italic.ttf", True)
     kr = HANGUL + [(0x20, 0x7E), (0x2018, 0x201D), (0x2026, 0x2026)]
     build("noto-serif-kr", "noto-serif-kr", 400, "normal", kr, "NotoSerifKR-Regular.ttf", False)
     build("noto-serif-kr", "noto-serif-kr", 700, "normal", kr, "NotoSerifKR-Bold.ttf", False)

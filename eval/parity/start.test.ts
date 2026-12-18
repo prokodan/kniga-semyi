@@ -149,3 +149,20 @@ describe("смена языка на лету и /start дают одно и т�
     expect(code).toMatch(/setSpokenLangs|spoken_langs = langs/);
   });
 });
+
+// ТР1 (#1528): турецкий интерфейс на /start — книга турецкая, только с book_any_lang и lang_tr; без флага — как раньше
+describe("ТР1 · /start на турецком интерфейсе", () => {
+  const any = { kkOn: true, spokenKkOn: SPOKEN_ON, anyOn: true };
+  it("с book_any_lang и lang_tr: интерфейс tr → книга «tr», рассказ по-русски (рассказ tr — spoken_tr, ТР2)", () => {
+    expect(startDefaultsFor({ packs: [], locale: "tr", country: "TR" }, { ...any, trOn: true })).toMatchObject({ spoken: "ru", book: "tr", suggestKz: false });
+  });
+  it("без lang_tr или без book_any_lang — книга «ru», как раньше", () => {
+    expect(startDefaultsFor({ packs: [], locale: "tr", country: "TR" }, any)).toMatchObject({ spoken: "ru", book: "ru" });
+    expect(startDefaultsFor({ packs: [], locale: "tr", country: "TR" }, { kkOn: true, spokenKkOn: SPOKEN_ON, trOn: true })).toMatchObject({ book: "ru" });
+  });
+  it("умолчание tr — вариант разбора /start: книга создаётся ровно с ним; без lang_tr «tr» не принимается", () => {
+    const d = startDefaultsFor({ packs: [], locale: "tr", country: "TR" }, { ...any, trOn: true });
+    expect(parseStartChoices({ packs: d.packs, spoken: d.spoken, book: d.book }, true, SPOKEN_ON, true, true).book_langs.join(",")).toBe("tr");
+    expect(() => parseStartChoices({ packs: [], spoken: "ru", book: "tr" }, true, SPOKEN_ON, true, false)).toThrow(StartChoiceError);
+  });
+});

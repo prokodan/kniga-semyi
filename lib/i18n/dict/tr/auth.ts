@@ -1,0 +1,41 @@
+// ТР1 PR 2 (#1528): турецкий — перевод по ключам ru (тёплый тон, на «Siz»; бренд — «Aile Kitabı»). Не вычитан носителем.
+import type { auth as RU } from "../ru/auth";
+
+export const auth: Partial<Record<keyof typeof RU, string>> = {
+  "login.meta.title": "Giriş",
+  "login.title": "Giriş",
+  "login.lead": "Şifre gerekmez: e-postanıza altı haneli bir kod göndereceğiz. İlk kez geliyorsanız hesabınız kendiliğinden oluşur.",
+  "login.unavailable": "E-postayla giriş şimdilik çalışmıyor. Kitabı mesajdaki bağlantıdan açın — eskisi gibi çalışıyor.",
+  "login.linkNote": "Yakınlarınızın gönderdiği kitap bağlantısı giriş yapmadan da açılır.",
+  "login.continue.wait": "Hesabınıza giriş yapılıyor…",
+  "login.continue.expired": "Giriş bağlantısının süresi doldu. Yeniden giriş yapın — yeni bir kod göndereceğiz.",
+  "login.signIn": "Giriş yap",
+  "code.next": "İleri",
+  "code.email": "E-postanız",
+  "code.sending": "Gönderiliyor…",
+  "code.send": "Kod al",
+  "code.sent": "E-postanıza altı haneli kodu gönderdik. E-postanın gelmesi bir iki dakika sürebilir — “Spam” klasörüne de bakın.",
+  "code.dev": "Test sitesi — e-postalar gönderilmiyor. Kodunuz:",
+  "code.label": "E-postadaki kod",
+  "code.checking": "Kontrol ediliyor…",
+  "code.confirm": "Onayla",
+  "code.resendIn": "{s} sn sonra tekrar gönder",
+  "code.resend": "Kodu tekrar gönder",
+  "code.otherEmail": "Başka e-posta",
+  "code.err.send": "Kod gönderilemedi. Lütfen tekrar deneyin.",
+  "code.err.sendShort": "Kod gönderilemedi.",
+  "code.err.wrong": "Kod uymadı.",
+  // S1г: «Войти через Google» (только при заданных GOOGLE_*) и почему не вышло (/login?google=<вид>)
+  "google.or": "ya da",
+  "google.signIn": "Google ile giriş yap",
+  "google.confirm": "Google ile onayla",
+  "google.note.cancelled": "Google ile giriş iptal edildi. E-postaya gelen kodla giriş yapabilirsiniz.",
+  "google.note.expired": "Google ile giriş çok uzun sürdü ya da sayfa yeniden açıldı. Lütfen tekrar deneyin.",
+  "google.note.unverified": "Google bu e-postayı doğrulamadı. E-postaya gelen kodla giriş yapın — altı haneli kod göndereceğiz.",
+  "google.note.failed": "Google ile giriş yapılamadı. Tekrar deneyin ya da e-postaya gelen kodla giriş yapın.",
+  "google.note.unavailable": "Google ile giriş şu an çalışmıyor. E-postaya gelen kodla giriş yapın.",
+  "google.note.rate_limited": "Çok fazla giriş denemesi oldu. Birkaç dakika sonra tekrar deneyin.",
+  "google.note.no_family": "Kitap bağlantısı uymadı. Kitabı mesajdaki bağlantıdan yeniden açın.",
+  // Т14 (#1171): почта не на Google — один раз подтвердить кодом
+  "google.note.confirm": "Google hesabınızı doğruladı. Geriye e-postanızı bir kez onaylamak kaldı: ona altı haneli bir kod gönderdik. Bundan sonra Google ile kodsuz giriş yapacaksınız.",
+};
