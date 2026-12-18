@@ -159,6 +159,7 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
 
       {/* #516: какой рассказ звучит, «Назад / Дальше», полоса главы по рассказам, список с подсветкой */}
       <ChapterVoices
+        lang={mainLang}
         items={items}
         artist={name}
         album={`${t("brand")} · ${mainTitle}`}
