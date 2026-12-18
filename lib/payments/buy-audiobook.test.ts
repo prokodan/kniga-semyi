@@ -5,20 +5,25 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { memoryPaymentsStore } from "@/lib/db/payments";
 import { makeT } from "@/lib/i18n/translate";
-import { audiobookOn, audiobookSalePort, audiobookShop, buyAudiobook, previewAudiobook } from "./audiobook-server";
-import type { memoryAudiobookSale } from "./audiobook-port";
+import { audiobookOn, audiobookShop, buyAudiobook, previewAudiobook, setAudiobookSalePort, syncAudiobooks } from "./audiobook-server";
+import { memoryAudiobookSale } from "./audiobook-port";
+import * as a1 from "@/lib/audiobook";
+import { audiobookStore } from "@/lib/db/audiobook";
 import { createPromo, type Who } from "./promo/service";
 import { MemoryPromoStore } from "./promo/store";
 import type { PromoCtx } from "./promo/checkout";
 
 const FLAGS = "payments_v2,audiobook_v1,lang_kk,book_any_lang";
+let mem = memoryAudiobookSale();
 beforeEach(() => {
   vi.stubEnv("FLAGS_ON", FLAGS);
+  mem = memoryAudiobookSale();
+  setAudiobookSalePort(mem);
 });
 
 const origin = "http://localhost";
 const family = (book_langs: string[] = ["ru", "kk"]) => ({ id: crypto.randomUUID(), source: "family" as const, labs: [] as string[], book_langs });
-const port = () => audiobookSalePort() as ReturnType<typeof memoryAudiobookSale>;
+const port = () => mem;
 const rowsOf = (familyId: string) => port().rows.filter((r) => r.familyId === familyId).map((r) => [r.lang, r.track, r.reason, r.status]);
 
 describe("buyAudiobook", () => {
@@ -128,5 +133,56 @@ describe("промокод: одна лучшая скидка; 100 % на пе�
     const { ctx } = await ctxFor(f.id, { kind: "free", value: 0 }, ["extra.audiobook.redo"], false).catch(() => ({ ctx: null }));
     if (ctx) await expect(buyAudiobook({ family: f, token: "tok", kind: "redo", lang: "ru", origin, promo: ctx })).rejects.toThrow("Код не подошёл");
     expect((await memoryPaymentsStore().ordersOf(f.id)).length).toBe(before);
+  });
+});
+
+describe("#1523: настоящий порт А1 (lib/audiobook, хранилище в памяти)", () => {
+  beforeEach(() => setAudiobookSalePort(null));
+  const view = async (familyId: string) => (await a1.status(familyId)).map((v) => [v.lang, v.track, v.status]).sort();
+  const markReady = async (familyId: string, lang: string) => {
+    const row = (await a1.status(familyId)).find((v) => v.track === "A" && v.lang === lang)!;
+    await audiobookStore()!.update(familyId, row.id, { status: "ready" }, [row.status]);
+  };
+  const redoCount = async (familyId: string, lang: string) => {
+    const row = (await a1.status(familyId)).find((v) => v.track === "A" && v.lang === lang)!;
+    return (await audiobookStore()!.get(familyId, row.id))!.redo_count;
+  };
+
+  it("покупка → строки audiobooks: A «ждёт подтверждения», B «в очереди»; повтор и досоздание — без вторых строк", async () => {
+    const f = family(["ru", "kk"]);
+    await buyAudiobook({ family: f, token: "tok", kind: "base", lang: "ru", origin });
+    expect(await view(f.id)).toEqual([
+      ["ru", "A", "awaiting_confirm"],
+      ["ru", "B", "queued"],
+    ]);
+    await buyAudiobook({ family: f, token: "tok", kind: "lang", lang: "kk", origin });
+    await syncAudiobooks(f.id);
+    expect(await view(f.id)).toEqual([
+      ["kk", "A", "awaiting_confirm"],
+      ["ru", "A", "awaiting_confirm"],
+      ["ru", "B", "queued"],
+    ]);
+  });
+
+  it("переозвучка: до готовой A — нельзя; после — строка A снова «ждёт подтверждения», повторная синхронизация её не повторяет", async () => {
+    const f = family(["ru"]);
+    await buyAudiobook({ family: f, token: "tok", kind: "base", lang: "ru", origin });
+    await expect(buyAudiobook({ family: f, token: "tok", kind: "redo", lang: "ru", origin })).rejects.toThrow(/закончит первую озвучку/);
+    await markReady(f.id, "ru");
+    expect((await audiobookShop(f)).offers.filter((o) => o.kind === "redo").map((o) => o.lang)).toEqual(["ru"]);
+    await buyAudiobook({ family: f, token: "tok", kind: "redo", lang: "ru", origin });
+    expect(await view(f.id)).toContainEqual(["ru", "A", "awaiting_confirm"]);
+    expect(await redoCount(f.id, "ru")).toBe(1);
+    await markReady(f.id, "ru");
+    await syncAudiobooks(f.id); // та же оплаченная переозвучка — не вторая
+    expect(await view(f.id)).toContainEqual(["ru", "A", "ready"]);
+    expect(await redoCount(f.id, "ru")).toBe(1);
+    // вторая оплаченная переозвучка (позже, не повтор той же минуты) — снова «ждёт подтверждения»
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    await buyAudiobook({ family: f, token: "tok", kind: "redo", lang: "ru", origin });
+    vi.useRealTimers();
+    expect(await redoCount(f.id, "ru")).toBe(2);
+    expect(await view(f.id)).toContainEqual(["ru", "A", "awaiting_confirm"]);
   });
 });
