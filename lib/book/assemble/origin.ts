@@ -12,10 +12,12 @@
 // менялись. Узнать язык — ещё не собирать на нём: можно ли семье главу на этом языке, решает лестница (native-stage.ts).
 //
 // Л8d (A-09, #1402): короткий ответ и ответ не на выбранном языке. Кандидаты — все языки книги (`known`), языки рассказа —
-// первыми (при равной доле побеждают они). Порог длины — по языку вопросов сессии (questionLangOf) через коэффициент длины
-// (wordFactor: тот же рассказ — 29 слов ru, 23 kk, 19 ko, 37 en, A-12). Короче порога язык не меряем большинством, а берём
+// первыми (при равной доле побеждают они). Порог длины — по языку вопросов сессии (questionLangOf) через коэффициент языка
+// Л8c (wordsFor, lib/interview/lang-words.ts: тот же рассказ — 29 слов ru, 23 kk, 19 ko, 37 en, A-12): ORIGIN_MIN_WORDS «русских»
+// слов — это 12 слов ru / uk, 10 kk, 8 ko, 15 en. Короче порога язык не меряем большинством, а берём
 // язык вопросов сессии (кириллица kk / uk неоднозначна — только он) или однозначную письменность (хангыль, латиница) языка
 // рассказа; иначе — ru, как раньше. Путь без book_any_lang (chapterOrigin, #495) не меняется.
+import { wordsFor } from "@/lib/interview/lang-words";
 import { questionLangOf } from "@/lib/interview/phrases/lang";
 import type { BookLang } from "@/lib/types";
 
@@ -129,21 +131,6 @@ export function langShare(text: string, lang: BookLang): number {
 /** Порог языка оригинала для любого языка — тот же, что у казахского (#495). */
 export const ORIGIN_SHARE = ORIGIN_KK_SHARE;
 
-/**
- * Л8d (A-12 для origin): коэффициент длины по языку — сколько слов на этом языке занимает то, что по-русски 1 слово
- * (образцы матрицы eval/parity: ru 29, uk 28, kk 23, ko 19, en 37). ВРЕМЕННО своя копия: контракт как у функции коэффициента
- * Л8c (`wordFactor(lang) → число`, незнакомый язык — 1); когда Л8c будет в main — заменить импортом.
- */
-const WORD_FACTOR: Readonly<Record<string, number>> = { ru: 1, uk: 1, kk: 0.8, ko: 0.65, en: 1.3 };
-export function wordFactor(lang: string): number {
-  return WORD_FACTOR[lang] ?? 1;
-}
-
-/** Порог «короткий ответ» на языке вопросов сессии: ru / uk 12, kk 10, ko 8, en 16 слов. */
-export function originMinWords(lang: string): number {
-  return Math.round(ORIGIN_MIN_WORDS * wordFactor(lang));
-}
-
 /** Языки с однозначной письменностью среди языков книги: хангыль — только ko, латиница — только en. */
 const SCRIPT_LANGS: readonly BookLang[] = ["ko", "en"];
 
@@ -176,8 +163,8 @@ function shortOrigin(text: string, session: string, spokenLangs: readonly string
 
 /**
  * Л2b-1: язык слов рассказчика в разделе — любой язык книги: язык с самой большой долей слов среди кандидатов, если доля ≥
- * ORIGIN_SHARE (смешанная речь — по большинству); иначе ru. Л8d (A-09): короче порога языка вопросов сессии
- * (originMinWords) — shortOrigin. Только kk среди кандидатов — ответ тот же, что у chapterOrigin (#495).
+ * ORIGIN_SHARE (смешанная речь — по большинству); иначе ru. Л8d (A-09): короче порога в словах языка вопросов сессии
+ * (ORIGIN_MIN_WORDS через wordsFor Л8c) — shortOrigin. Только kk среди кандидатов — ответ тот же, что у chapterOrigin (#495).
  */
 export function detectOrigin(
   stories: readonly Pick<OriginStory, "answers">[],
@@ -185,7 +172,7 @@ export function detectOrigin(
 ): BookLang {
   const text = stories.flatMap((s) => s.answers).join("\n");
   const session = questionLangOf(opts.spokenLangs);
-  if (words(text).length < originMinWords(session)) return shortOrigin(text, session, opts.spokenLangs, opts.known);
+  if (wordsFor(words(text).length, session) < ORIGIN_MIN_WORDS) return shortOrigin(text, session, opts.spokenLangs, opts.known);
   let best: { lang: BookLang; share: number } | null = null;
   for (const lang of originCandidates(opts.spokenLangs, opts.known)) {
     const share = langShare(text, lang);

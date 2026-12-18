@@ -242,6 +242,14 @@ export function resolveName(answer: string, c: UncertainName, o: { anyLetters?: 
   const no = NO.test(a) || saysNoOther(a);
   if (yes && !no) return close && yo(close) !== G && !sameStem(yo(close), G) ? close : c.guess;
   if (close) return c.guess;
+  // Л8c (A-14, #1406): «да» в начале и «нет» дальше в том же ответе («Yes, there was no other town.», «Да, там нет ошибки.»)
+  // — подтверждение; иное написание берём, только если слово названо: с большой буквы и не первое (не само «да»).
+  // Иначе догадка остаётся — случайное слово («There», «Ошибки») не подставляем.
+  if (yes && no) {
+    const named = [...a.matchAll(/\p{L}[\p{L}-]*/gu)].slice(1).map((m) => stripKoCopula(m[0]))
+      .find((w) => /^\p{Lu}/u.test(w) && w.length >= 3 && !STOP.has(yo(w)) && (o.anyLetters || /^[А-ЯЁ]/.test(w)));
+    return named ?? c.guess;
+  }
   if (no) {
     const named = words.filter((w) => w.length >= (HANGUL.test(w) ? 2 : 3) && !STOP.has(yo(w))); // ko: имя из 2 слогов — норма
     const cap = named.find((w) => (o.anyLetters ? /^\p{Lu}/u : /^[А-ЯЁ]/).test(w)) ?? named[0];

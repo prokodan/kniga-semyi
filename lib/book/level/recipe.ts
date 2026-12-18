@@ -392,9 +392,15 @@ export interface RecipeTr {
   steps: string[];
 }
 
-export type RecipeLang = "ko" | "kk" | "en" | "uk";
-/** Л4b (#1353): языки перевода рецепта — все языки книги, кроме русского оригинала (en / uk — для книги на любом языке). */
-export const RECIPE_LANGS: readonly RecipeLang[] = ["ko", "kk", "en", "uk"];
+export type RecipeLang = "ko" | "kk" | "en" | "uk" | "ru";
+/**
+ * Л4b (#1353): языки перевода рецепта — все языки книги, кроме языка самого рецепта (en / uk — для книги на любом языке).
+ * Л8b (#1386): и русский — у рецепта из истории на языке рассказа (книга kk, ru): перевод на ru одним переводом с оригинала,
+ * как на остальные языки. У русского рецепта русского перевода нет (свой язык) — как раньше.
+ */
+export const RECIPE_LANGS: readonly RecipeLang[] = ["ko", "kk", "en", "uk", "ru"];
+/** Язык рецепта: слова рассказчика; нет пометки — русский (рецепты до Л6a). */
+const langOf = (r: Pick<FamilyRecipe, "lang">): BookLang => r.lang ?? "ru";
 const isRecipeLang = (l: string): l is RecipeLang => (RECIPE_LANGS as readonly string[]).includes(l);
 
 /** Что хранится о рецепте истории (family_decisions.payload, kind = recipe). */
@@ -460,8 +466,8 @@ export function recipeCards(recipes: readonly FamilyRecipe[], stored: readonly {
     const saved = readStoredRecipe(row?.payload);
     const tr: RecipeCard["tr"] = {};
     for (const l of langs) {
-      // Л6a: рецепт на языке рассказа на свой язык не переводится
-      if (!isRecipeLang(l) || l === r.lang) continue;
+      // Л6a: рецепт на языке рассказа на свой язык не переводится (Л8b: русский рецепт — на русский тоже)
+      if (!isRecipeLang(l) || l === langOf(r)) continue;
       const t = recipeTranslation(r, saved, l);
       if (t) tr[l] = t;
     }
@@ -478,7 +484,7 @@ export function recipesToTranslate(recipes: readonly FamilyRecipe[], stored: rea
     if (row?.choice === "hide") continue;
     const saved = readStoredRecipe(row?.payload);
     const fresh = saved?.hash === recipeHash(r) ? saved : null;
-    for (const l of langs) if (isRecipeLang(l) && l !== r.lang && !fresh?.tried.includes(l)) out.push({ recipe: r, lang: l });
+    for (const l of langs) if (isRecipeLang(l) && l !== langOf(r) && !fresh?.tried.includes(l)) out.push({ recipe: r, lang: l });
   }
   return out;
 }

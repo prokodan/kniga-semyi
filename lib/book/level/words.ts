@@ -13,6 +13,7 @@ import { fold } from "../assemble/metrics";
 import { HOME_WORDS } from "../assemble/source";
 import { wordTr } from "./word-meanings";
 import { isForm, low, wordsOf } from "./word-forms";
+import { byAlphabet } from "./alphabet";
 
 export interface FamilyWord {
   /** Слово, как оно стоит в словаре (не в падеже из текста): «әже», «бесбармак», «аппади» */
@@ -302,6 +303,6 @@ export function familyWords(input: FamilyWordsInput): FamilyWords {
   }
   const words = found.sort((a, b) => a.at - b.at).map(({ c }) => ({ word: c.word, meaning: c.meaning, equivalents: c.equivalents, meanings: c.meanings, source: c.source }));
   const explained = new Set(words.map((w) => w.word));
-  const missing = [...new Set(unexplained)].filter((w) => !explained.has(w) && findWord(text, w) >= 0).sort((a, b) => a.localeCompare(b, "ru"));
+  const missing = [...new Set(unexplained)].filter((w) => !explained.has(w) && findWord(text, w) >= 0).sort(byAlphabet(input.lang));
   return { words, missing };
 }

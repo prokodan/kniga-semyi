@@ -8,6 +8,8 @@ import type { Family, StoryStatus } from "@/lib/types";
 export interface PipelineRepoOptions {
   /** #231: включён ли флаг lang_kk семье. */
   langKk?: (family: Pick<Family, "id" | "labs" | "source">) => boolean;
+  /** Л8a (A-01, #1394): включён ли флаг book_any_lang семье — план перевода видит языки книги en / uk. Нет — выключен. */
+  bookAny?: (family: Pick<Family, "id" | "labs" | "source">) => boolean;
   /** #265: древо семьи после словаря. Нет — не трогаем. */
   tree?: (family: Pick<Family, "id" | "labs">) => Promise<void>;
   /** #300: включён ли флаг spoken_kk семье (расшифровка по языку рассказа). */

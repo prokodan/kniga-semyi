@@ -13,7 +13,8 @@ import { langLive } from "./ru/lang-live";
 import { bookStatus } from "./ru/book-status";
 import { bookAny } from "./ru/book-any";
 import { bookTexts } from "./ru/book-texts";
+import { listen } from "./ru/listen";
 
-export const ru = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts } as const;
+export const ru = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...listen } as const;
 
 export type Key = keyof typeof ru;

@@ -33,6 +33,7 @@ import { narratorGender, type NarratorGender } from "@/lib/book/narrator";
 import { flagFor } from "@/lib/source-flag";
 import { type SourceCtx } from "@/lib/source-rules";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
+import { bookLangFlags } from "@/lib/pipeline/book-langs";
 import { loadTree } from "@/lib/tree";
 import { isTranslatePair, translateInput } from "@/lib/ai/types";
 import type { BookLang, Extra, Family, Story, Storyteller } from "@/lib/types";
@@ -294,7 +295,8 @@ const EXTRA_TYPE: Record<TaleKind, string> = { little: "tale", tale2: "tale2" };
 /** Языки сказки: русский оригинал + языки книги, на которые есть перевод с русского (картинки общие). */
 export function taleLangs(src: TaleSource): TaleLang[] {
   const fam = src.family;
-  const langs = effectiveBookLangs(fam, flagFor("lang_kk", flagCtx(src)));
+  // Л8a (A-02): языки книги с book_any_lang — книга ru | en сказку на корейский не переводит (раньше видела «ru, ko»)
+  const langs = effectiveBookLangs(fam, bookLangFlags(flagCtx(src)));
   // Л2b-1: у сказки свои языки (ru, ko, kk) — en / uk книги сказку не переводят, пока у неё нет своих промптов
   const out: TaleLang[] = ["ru", ...langs.filter((l): l is TaleLang => (l === "ko" || l === "kk") && isTranslatePair("ru", l))];
   return out.filter((l, i, a) => a.indexOf(l) === i);

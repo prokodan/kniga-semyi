@@ -23,7 +23,8 @@ import { flagFor } from "@/lib/source-flag";
 import { addLangOffers, baseChoiceOf, langsLocked } from "@/lib/payments/langs";
 import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
 import { langPriceKzt, ownedBooks, paymentsV2 } from "@/lib/payments/server";
-import { choiceOf, effectiveBookLangs, extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
+import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { choiceOf, extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
 import { entityPhotoPath } from "@/lib/tree";
 import { BlockProgress } from "../../_ui/BlockProgress";
 import { ShareLink } from "../../_ui/ShareLink";
@@ -191,7 +192,7 @@ export async function BookHubPage({
           token={token}
           priceKzt={langPrice ?? LANG_EXTRA_KZT}
           view={addLangView({
-            bookLangs: effectiveBookLangs(family, { kk: true, any: true }),
+            bookLangs: familyBookLangs(family), // langSheet: lang_kk и book_any_lang включены (проверка выше)
             flags: { kk: true, any: true },
             spokenLangs: storyteller?.spoken_langs ?? [],
             packs: family.culture_packs ?? [],
@@ -200,12 +201,12 @@ export async function BookHubPage({
       ) : readOnly ? null : langChange ? (
         <BookLangs
           token={token}
-          current={baseChoiceOf(effectiveBookLangs(family, true))}
-          change={{ locked: langsLocked(fv.stories), extras: extraBookLangs(family).map((l) => LANG_UI[l].name), offers: addLangOffers(effectiveBookLangs(family, true), langPrice) }}
+          current={baseChoiceOf(familyBookLangs(family))}
+          change={{ locked: langsLocked(fv.stories), extras: extraBookLangs(family).map((l) => LANG_UI[l].name), offers: addLangOffers(familyBookLangs(family), langPrice) }}
           compact
         />
       ) : (
-        langKk && <BookLangs token={token} current={choiceOf(effectiveBookLangs(family, true))} />
+        langKk && <BookLangs token={token} current={choiceOf(familyBookLangs(family))} />
       )}
       {hasPaidBook && !readOnly && (
         <Link

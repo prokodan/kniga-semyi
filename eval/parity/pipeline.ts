@@ -52,6 +52,7 @@ export async function run(o: { told: StoryLang; langs: readonly BookLang[]; any:
   const calls: Call[] = [];
   const repo = new MemoryPipelineRepo();
   repo.bookLangs.set("fam-1", [...o.langs]);
+  repo.bookAnyOn = o.any; // Л8a (A-01): хранилище видит book_any_lang семьи, как в проде (опция bookAny ← bookLangFlags)
   repo.add(story(o.transcript ?? SAMPLES[o.told].text));
   const ctx: NativeStoryCtx = { any: o.any, pilot: false, stages: o.stages ?? ALL_ON, langs: [...o.langs], spoken: o.spoken === undefined ? spokenOf(o.told) : o.spoken };
   const pipeline = createPipeline({ ai: stubAi(calls), repo, native: async () => (o.any ? ctx : null) });

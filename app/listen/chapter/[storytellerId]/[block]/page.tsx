@@ -11,7 +11,7 @@ import { bookLangs } from "@/lib/book/texts";
 import { Quote } from "@/components/chapter/Quote";
 import { ChapterVoices } from "@/components/chapter/ChapterVoices";
 import { ListenChapter } from "@/components/ui/v3/ListenChapter";
-import { ListenAlt, ListenFooter, ListenHeading, ListenPerson, ListenQuote, ListenQuotes, ListenScreen } from "@/components/ui/v3/ListenParts";
+import { ListenAlt, ListenFooter, ListenHeading, ListenPerson, ListenQuote, ListenQuotes, ListenScreen, listenT } from "@/components/ui/v3/ListenParts";
 import { LISTEN_THEME_COLOR, ListenPageStyle } from "../../../_v3/ListenPageStyle";
 import { designV3 } from "@/lib/flags/preview";
 import { blockTitle } from "@/lib/book/display";
@@ -37,12 +37,14 @@ const blockOf = (id: string) => BLOCKS.find((b) => b.id === id);
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const [{ storytellerId, block }, { s }] = await Promise.all([params, searchParams]);
   const data = await load(storytellerId, block, s);
-  if (!data) return { title: "Книга семьи", robots: { index: false, follow: false } };
-  // Л2c (флаг book_any_lang, новая пара): название и эпиграф — на основном языке книги
+  if (!data) return { title: listenT()("brand"), robots: { index: false, follow: false } };
+  // Л2c (флаг book_any_lang, новая пара): название и эпиграф — на основном языке книги; Л8b (A-08): подписи — тоже
   const d = data.display;
-  const title = `${data.storyteller.name} — глава «${d ? blockTitle(data.block, d.main) : (blockOf(data.block)?.ru ?? "Рассказы")}»`;
-  const description = (d ? data.anyChapter?.texts[d.main]?.epigraph : data.chapter?.texts.ru.epigraph) ?? "Живой голос из «Книги семьи»";
-  return { title: `${title} · Книга семьи`, description, robots: { index: false, follow: false }, openGraph: { title, description, type: "music.playlist", siteName: "Книга семьи" } };
+  const t = listenT(d?.main);
+  const brand = t("brand");
+  const title = t("listen.chapterMeta", { name: data.storyteller.name, title: d ? blockTitle(data.block, d.main) : (blockOf(data.block)?.ru ?? t("listen.stories")) });
+  const description = (d ? data.anyChapter?.texts[d.main]?.epigraph : data.chapter?.texts.ru.epigraph) ?? t("listen.metaDesc");
+  return { title: `${title} · ${brand}`, description, robots: { index: false, follow: false }, openGraph: { title, description, type: "music.playlist", siteName: brand } };
 }
 
 // Д3c (флаг design_v3): строка браузера iPhone — в цвет тёмной страницы
@@ -63,7 +65,8 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
   // подписи — по базовой паре языков книги, как на странице голоса истории
   const second = d ? (d.langs.slice(0, 2).includes("ko") ? ("ko" as const) : null) : secondLang(uiLangs(bookLangs(data.family)));
   const ui = d ? null : second ? LANG_UI[second] : null;
-  const mainTitle = d ? blockTitle(data.block, d.main) : (b?.ru ?? "Рассказы");
+  const t = listenT(d?.main);
+  const mainTitle = d ? blockTitle(data.block, d.main) : (b?.ru ?? t("listen.stories"));
   const secondTitle: { lang: BookLang; text: string } | null = d ? (d.second ? { lang: d.second, text: blockTitle(data.block, d.second) } : null) : second === "ko" && b?.ko ? { lang: "ko", text: b.ko } : null;
   const mainLang: BookLang = d ? d.main : "ru";
   // #516: фото рассказчика с древа (флаг family_tree), как на странице семьи; иначе — со /start
@@ -76,11 +79,11 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
   // Д3c (флаг design_v3): тёмный экран; то же содержимое и порядок. Без флага — разметка ниже, как была
   if (await designV3()) {
     return (
-      <ListenScreen tagline={ui?.tagline ?? null} lang={second}>
+      <ListenScreen tagline={ui?.tagline ?? null} lang={second} book={mainLang}>
         <ListenPageStyle />
         <ListenPerson photo={photo} name={name} nameKo={second === "ko" ? (storyteller.name_ko ?? null) : null} meta={meta} />
         <ListenHeading
-          kicker="Глава"
+          kicker={t("listen.chapter")}
           title={
             <>
               {d ? <span lang={mainLang}>«{mainTitle}»</span> : <>«{mainTitle}»</>}
@@ -93,7 +96,8 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
         <ListenChapter
           items={items}
           artist={name}
-          album={`Книга семьи · ${mainTitle}`}
+          album={`${t("brand")} · ${mainTitle}`}
+          lang={mainLang}
           between={
             ru?.epigraph ? (
               <ListenQuotes>
@@ -102,7 +106,7 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
             ) : null
           }
         />
-        <ListenFooter second={ui?.listenFooter ?? null} lang={second} />
+        <ListenFooter second={ui?.listenFooter ?? null} lang={second} book={mainLang} />
       </ListenScreen>
     );
   }
@@ -112,10 +116,10 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
       <p className="text-xs tracking-[0.25em] text-muted uppercase">
         {ui?.tagline ? (
           <>
-            Книга семьи · <span lang={second ?? undefined}>{ui.tagline}</span>
+            {t("brand")} · <span lang={second ?? undefined}>{ui.tagline}</span>
           </>
         ) : (
-          "Книга семьи"
+          t("brand")
         )}
       </p>
 
@@ -140,7 +144,7 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
       </div>
 
       <div className="flex flex-col gap-1">
-        <p className="text-sm tracking-widest text-seal uppercase">Глава</p>
+        <p className="text-sm tracking-widest text-seal uppercase">{t("listen.chapter")}</p>
         <h2 className="font-serif text-2xl leading-snug">
           {d ? <span lang={mainLang}>«{mainTitle}»</span> : <>«{mainTitle}»</>}
           {secondTitle ? (
@@ -157,7 +161,7 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
       <ChapterVoices
         items={items}
         artist={name}
-        album={`Книга семьи · ${mainTitle}`}
+        album={`${t("brand")} · ${mainTitle}`}
         between={
           ru?.epigraph ? (
             <div className="w-full text-left">
@@ -168,7 +172,7 @@ export default async function ChapterListenPage({ params, searchParams }: Props)
       />
 
       <footer className="mt-auto pt-4 text-sm text-muted">
-        Голос записан семьёй для книги внукам.
+        {t("listen.footer")}
         {ui?.listenFooter && (
           <>
             <br />

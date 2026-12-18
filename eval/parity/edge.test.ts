@@ -3,10 +3,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { detectOrigin } from "@/lib/book/assemble/origin";
 import { genderFromAnswers } from "@/lib/book/narrator";
+import { byAlphabet } from "@/lib/book/level/alphabet";
 import { titleIn } from "@/lib/book/pdf/title";
 import { josa } from "@/lib/i18n/ko-josa";
 import { resolveName } from "@/lib/interview/names";
-import { wordCount } from "@/lib/interview/policy";
+import { answerWords, wordCount } from "@/lib/interview/policy";
 import { childrenFrom, parseYear } from "@/lib/interview/spine";
 import { suggestBookTitle } from "@/lib/interview/start-title";
 import { ALL_BOOK_LANGS } from "@/lib/pipeline/langs";
@@ -91,7 +92,7 @@ describe("имена с частицами и аффиксами в заголо
     expect(titleIn("Книга семьи: Анна Ким", "en", [])).toBe("Family Book: Анна Ким");
     expect(titleIn("Наша история", "en", [])).toBe("Наша история"); // свой заголовок семьи не трогаем
   });
-  it.fails(`заголовок по умолчанию с /start на языке книги — без русской падежной формы и без «— книга семьи» · ${ISSUES.A06}`, () => {
+  it(`заголовок по умолчанию с /start на языке книги — без русской падежной формы и без «— книга семьи» · ${ISSUES.A06}`, () => {
     // /start с русским интерфейсом предлагает «Книга семьи Ахметовых» / «Harold Smith — книга семьи»
     const kk = titleIn(suggestBookTitle("Айгүл Ахметова"), "kk", []);
     expect(kk).not.toContain("Ахметовых"); // родительный падеж множественного числа — русская грамматика
@@ -124,8 +125,9 @@ describe("число словами (год) в речи на пяти язык�
     en: "I was born in forty-one.",
     uk: "Я народилася в сорок першому році.",
   };
+  // A-21 (#1411) исправлена в Л8c: числительные kk / ko / en / uk (lib/interview/lang-years.ts)
   for (const [lang, text] of Object.entries(WORDS)) {
-    it.fails(`${lang}: год словами распознаётся («${text}») · ${ISSUES.A21}`, () => expect(parseYear(text)).toBe(1941));
+    it(`${lang}: год словами распознаётся («${text}») · ${ISSUES.A21}`, () => expect(parseYear(text)).toBe(1941));
   }
 });
 
@@ -138,8 +140,9 @@ describe("семья без детей и без внуков", () => {
     uk: "Дітей у нас не було.",
   };
   it("ru: «детей не было» — движок запоминает и не задаёт вопросы о детях", () => expect(childrenFrom(NONE.ru, true)).toBe("none"));
+  // A-20 (#1410) исправлена в Л8c: «детей нет» на kk / ko / en / uk (lib/interview/lang-children.ts)
   for (const lang of STORY_LANGS.filter((l) => l !== "ru")) {
-    it.fails(`${lang}: «${NONE[lang]}» — то же самое · ${ISSUES.A20}`, () => expect(childrenFrom(NONE[lang], true)).toBe("none"));
+    it(`${lang}: «${NONE[lang]}» — то же самое · ${ISSUES.A20}`, () => expect(childrenFrom(NONE[lang], true)).toBe("none"));
   }
 });
 
@@ -159,7 +162,7 @@ describe("рассказчик-мужчина / женщина", () => {
 
 describe("«да» и «нет» в одном ответе на переспрос", () => {
   const ask = (heard: string) => ({ heard, guess: heard, kind: "place" }) as never;
-  it.fails(`догадка остаётся, а не заменяется случайным словом · ${ISSUES.A14}`, () => {
+  it(`догадка остаётся, а не заменяется случайным словом · ${ISSUES.A14}`, () => {
     expect(resolveName("Yes, there was no other town.", ask("Ushtobe"), { anyLetters: true })).toBe("Ushtobe");
     expect(resolveName("Да, там нет ошибки.", ask("Уштобе"), { anyLetters: true })).toBe("Уштобе");
   });
@@ -169,17 +172,24 @@ describe("пороги в словах", () => {
   it("один и тот же рассказ — разное число слов: ru 29, uk 28, kk 23, ko 19, en 37", () => {
     expect(STORY_LANGS.map((l) => [l, wordCount(SAMPLES[l].text)])).toEqual([["ru", 29], ["kk", 23], ["ko", 19], ["en", 37], ["uk", 28]]);
   });
-  it.fails(`пороги «короткий ответ» и «длинный рассказ» одинаково строги на пяти языках (разброс длины ≤ 15 %) · ${ISSUES.A12}`, () => {
-    const n = STORY_LANGS.map((l) => wordCount(SAMPLES[l].text));
+  // A-12 (#1404) исправлена в Л8c: пороги сравниваются со словами в «русских словах» — answerWords (коэффициент языка,
+  // lib/interview/lang-words.ts). Сырые слова по-прежнему разные (тест выше) — сравниваем то, с чем сравнивает движок.
+  it(`пороги «короткий ответ» и «длинный рассказ» одинаково строги на пяти языках (разброс длины ≤ 15 %) · ${ISSUES.A12}`, () => {
+    const n = STORY_LANGS.map((l) => answerWords(SAMPLES[l].text));
     expect(Math.max(...n) / Math.min(...n)).toBeLessThanOrEqual(1.15);
+    expect(answerWords(SAMPLES.ru.text)).toBe(wordCount(SAMPLES.ru.text)); // русский — как было
   });
 });
 
 describe("сортировка по алфавиту языка книги", () => {
   const words = ["іні", "ыдыс", "әже", "ата", "қымыз", "көже", "ұл", "үй", "өрік", "нан"];
   const sorted = (locale: string) => [...words].sort((a, b) => a.localeCompare(b, locale));
-  it.fails(`казахские слова семьи: порядок с локалью ru (как в коде) совпадает с казахским алфавитом · ${ISSUES.A15}`, () => {
-    expect(sorted("ru")).toEqual(sorted("kk"));
+  // Л8b: тест сравнивал две локали между собой (не код) и позеленеть не мог; теперь — компаратор, которым сортирует код
+  // (byAlphabet: слова семьи, уровень книги, «предки» древа) с основным языком книги
+  it(`казахские слова семьи: порядок кода в книге kk — по казахскому алфавиту (і, ұ, ү) · ${ISSUES.A15}`, () => {
+    expect([...words].sort(byAlphabet("kk"))).toEqual(sorted("kk"));
+    expect([...words].sort(byAlphabet("kk"))).not.toEqual(sorted("ru"));
+    expect([...words].sort(byAlphabet("ru"))).toEqual(sorted("ru")); // русская книга — как раньше
   });
   it("украинский и корейский: порядок с локалью ru совпадает с порядком своего языка", () => {
     const uk = ["їжак", "ігор", "йод", "єнот", "ель", "ґанок", "гай", "дім", "яма", "щука"];

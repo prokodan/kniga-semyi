@@ -6,6 +6,7 @@
 // 3. «Лесенка» — родословная по одной линии, только имена (жеті ата у kz), если известно ≥ 3 предков.
 // Печатные карточки без фото. Экранное древо (layout.ts) не меняется.
 import type { BookTree, BookTreeBranch, BookTreeChild, BookTreeLadder, BookTreePerson, BookTreeRow } from "@/lib/book/pdf/model";
+import { byAlphabet } from "@/lib/book/level/alphabet";
 import { isKinOnlyName } from "./kinship";
 import type { TreeSource } from "./build";
 import type { TreeModel, TreeNode } from "./layout";
@@ -151,7 +152,7 @@ export function treeForBook(model: TreeModel, langs: readonly string[], opts: { 
       looseGrandchildren,
     },
     branches,
-    ladder: ladderFor(root, byId, parents, model, lang, opts.source),
+    ladder: ladderFor(root, byId, parents, model, lang, opts.source, langs[0]),
   };
 }
 
@@ -167,6 +168,8 @@ function ladderFor(
   model: TreeModel,
   lang: RowLang,
   source?: TreeSource,
+  /** основной язык книги — алфавит для «предков» без порядка упоминания (A-15, #1407) */
+  main?: string,
 ): BookTreeLadder | null {
   const chain: string[] = [];
   const seen = new Set([root]);
@@ -196,7 +199,7 @@ function ladderFor(
   }
   const elders = model.others
     .filter((n) => ANCESTOR.test(n.label?.ru ?? "") && !isKinOnlyName(n.name))
-    .sort((a, b) => (order.get(a.name.toLowerCase()) ?? 1e9) - (order.get(b.name.toLowerCase()) ?? 1e9) || a.name.localeCompare(b.name, "ru"));
+    .sort((a, b) => (order.get(a.name.toLowerCase()) ?? 1e9) - (order.get(b.name.toLowerCase()) ?? 1e9) || byAlphabet(main)(a.name, b.name));
   for (const e of elders) if (!names.includes(e.name)) names.push(e.name);
   if (names.length < LADDER_MIN) return null;
   return {

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getFamilyByToken } from "@/lib/db/access";
 import { photoUrls } from "@/lib/db/photos";
-import { flagFor } from "@/lib/source-flag";
 import { bookLangs } from "@/lib/book/texts";
-import { effectiveBookLangs, uiLangs } from "@/lib/pipeline/langs";
+import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { uiLangs } from "@/lib/pipeline/langs";
 import { loadTree } from "@/lib/tree";
 import { rowLang } from "@/lib/tree/rows";
 import { TreeView } from "@/components/book/TreeView";
@@ -53,7 +53,8 @@ export default async function TreePage({
   for (const n of everyone) for (const id of n.storyIds) if (titles.has(id)) chapterTitles[id] = titles.get(id)!;
 
   // #439: подписи — по базовой паре языков книги: докупленный корейский у RU + KZ не уводит древо на корейский
-  const langs = uiLangs(effectiveBookLangs(family, flagFor("lang_kk", { familyId: family.id, labs: family.labs, source: family.source })));
+  // Л8a (A-02): языки книги с book_any_lang — у книги ru | en нет корейской строки
+  const langs = uiLangs(familyBookLangs(family));
   const showKo = langs.includes("ko");
   // #341: «Записать историю мамы» → /start с пакетами и языками этой семьи (иначе вторая книга начнётся с пустой анкеты)
   const startQuery = recordStartQuery(family, storytellers.find((s) => s.id === viewer) ?? null);

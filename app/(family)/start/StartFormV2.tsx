@@ -39,6 +39,9 @@ import { BookSetupCard } from "./BookSetupCard";
 import type { VoiceSamples } from "./voice-samples";
 import type { BookLang } from "@/lib/types";
 
+/** Языки, у которых есть правила заголовка по умолчанию (lib/interview/start-title.ts). */
+const TITLE_LANGS = ["ru", "kk", "ko", "en", "uk"] as const satisfies readonly BookLang[];
+
 const box = "flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink";
 const mark = "size-5 shrink-0 accent-seal";
 const block = "flex flex-col gap-4 rounded-card bg-paper-deep p-4";
@@ -265,8 +268,11 @@ export function StartFormV2({
   // ── блок 3: книга — название подсказываем из имени, пока семья не написала своё
   const [title, setTitle] = useState(prefill.name ?? "");
   const [titleTouched, setTitleTouched] = useState(Boolean(prefill.name));
-  // I1: подсказка по русской грамматике фамилий — только на русском; на другом языке интерфейса — «<имя> — книга семьи» на нём
-  const suggestion = locale === "ru" ? suggestBookTitle(who) : who.trim() ? t("start.title.fromName", { name: who.replace(/\s+/g, " ").trim().slice(0, 80) }) : "";
+  // Л8b (A-06, #1399): подсказка — на основном языке книги и по его правилам (lib/interview/start-title.ts), не на языке
+  // интерфейса: книга kk → «Ахметовтар отбасы», en → «The Smith Family»; книга с русским первым — как раньше
+  const head = bookValue.split(",")[0] ?? "";
+  const titleLang: BookLang = (TITLE_LANGS as readonly string[]).includes(head) ? (head as BookLang) : "ru";
+  const suggestion = suggestBookTitle(who, titleLang);
   const titleValue = titleTouched ? title : suggestion;
 
   const n = { who: 1, langs: 2, book: 3 };
