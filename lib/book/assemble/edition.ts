@@ -152,23 +152,64 @@ export const hasMerged = (profile: EditionProfile | null | undefined): boolean =
 export const profileFor = (edition: Edition | null | undefined): EditionProfile | null => (edition ? EDITION_PROFILES[edition] : null);
 
 /**
+ * Строки главы раздела-«головы» (все языки) собраны тем составом разделов, что требует версия: у главы из нескольких разделов
+ * отметку состава несёт главная строка (у переводов её нет); у главы одного раздела — ни одна строка не собрана главой из
+ * нескольких разделов.
+ */
+function rowsFit(rows: readonly { scores?: unknown }[], group: Pick<AssemblyGroup, "blocks">): boolean {
+  const marks = rows.map((r) => readStoredEdition(r.scores)).filter((m): m is StoredEdition => Boolean(m));
+  const same = (m: StoredEdition) => m.blocks.length === group.blocks.length && m.blocks.every((b, i) => b === group.blocks[i]);
+  return group.blocks.length > 1 ? marks.some(same) : !marks.some((m) => m.blocks.length > 1);
+}
+
+/**
  * Главы, собранные по другому составу разделов, чем требует версия сейчас (оплата версии или апгрейда), — «головы» на
- * пересборку. rows — строки глав рассказчика всех языков (раздел и scores): у главы из нескольких разделов отметку состава
- * несёт главная строка, у переводов её нет. Нет версии — пусто (у семей без версии ничего не меняется).
+ * пересборку. rows — строки глав рассказчика всех языков (раздел и scores). Нет версии — пусто (у семей без версии ничего не
+ * меняется).
  *   • глава версии из нескольких разделов: строки «головы» есть, а ни одна не собрана этим составом — собрать;
  *   • глава одного раздела: строка «головы» собрана главой из нескольких разделов (апгрейд разделил главу) — собрать заново
  *     (её заход разложит правки семьи и разбудит вышедшие разделы).
  */
 export function staleHeads(rows: readonly { block: LifeBlock; scores?: unknown }[], profile: EditionProfile | null | undefined): LifeBlock[] {
   if (!profile) return [];
-  const out: LifeBlock[] = [];
-  for (const g of bookGroups(profile)) {
-    const mine = rows.filter((r) => r.block === g.head);
-    if (!mine.length) continue;
-    const marks = mine.map((r) => readStoredEdition(r.scores)).filter((m): m is StoredEdition => Boolean(m));
-    const same = (m: StoredEdition) => m.blocks.length === g.blocks.length && m.blocks.every((b, i) => b === g.blocks[i]);
-    const stale = g.blocks.length > 1 ? !marks.some(same) : marks.some((m) => m.blocks.length > 1);
-    if (stale) out.push(g.head);
-  }
-  return out;
+  return bookGroups(profile)
+    .filter((g) => {
+      const mine = rows.filter((r) => r.block === g.head);
+      return mine.length > 0 && !rowsFit(mine, g);
+    })
+    .map((g) => g.head);
+}
+
+/**
+ * Строки глав для книги версии: без разделов, вошедших в главу другого раздела, и без глав, собранных другим составом (апгрейд
+ * ещё не пересобрал главу; глава из нескольких разделов ещё не собрана) — такой раздел печатается рассказами, ни один рассказ
+ * не теряется. Нет версии — строки как есть (байт в байт).
+ */
+export function editionRows<R extends { storyteller_id: string; block: LifeBlock; scores?: unknown }>(rows: readonly R[], profile: EditionProfile | null | undefined): R[] {
+  if (!profile) return [...rows];
+  const fits = new Map<string, boolean>();
+  const fit = (r: R) => {
+    const k = `${r.storyteller_id}|${r.block}`;
+    if (!fits.has(k)) {
+      const g = groupOf(profile, r.block);
+      fits.set(k, g.head === r.block && rowsFit(rows.filter((x) => x.storyteller_id === r.storyteller_id && x.block === r.block), g));
+    }
+    return fits.get(k)!;
+  };
+  return rows.filter(fit);
+}
+
+/** Уровень книги версии: в Короткой нет «Слов нашей семьи», «Рецепта» и «Решений» (content/editions.ts extras). */
+export function editionLevel<L extends { conflicts: unknown[]; words: { words: unknown[]; missing: unknown[] }; behest: unknown[]; behestLines: unknown[]; recipes: unknown[]; profile: unknown[]; unclear: unknown[] }>(
+  level: L,
+  edition: Edition | null | undefined,
+): L {
+  const x = extrasOf(edition);
+  return {
+    ...level,
+    ...(x.words ? {} : { words: { ...level.words, words: [], missing: [] } }),
+    ...(x.nakaz ? {} : { behest: [], behestLines: [] }),
+    ...(x.recipe ? {} : { recipes: [] }),
+    ...(x.decisions ? {} : { conflicts: [], profile: [], unclear: [] }),
+  };
 }
