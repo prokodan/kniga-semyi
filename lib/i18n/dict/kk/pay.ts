@@ -123,6 +123,8 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "api.pay.empty": "Себет бос",
   "api.pay.notSellable": "Мұны әзірге төлеуге болмайды",
   "api.pay.alreadyOwned": "Бұл кітап сізде бар — оны тапсырыстан алып тастаңызшы",
+  "api.pay.upgradeNoBook": "Алдымен кітапқа төлеңіз — содан кейін оны толықтыруға болады",
+  "api.pay.upgradeStale": "Кітап нұсқасы өзгеріп кетті — бетті жаңартыңызшы",
   "api.pay.noBookLang": "Кітап тілі көрсетілмеген",
   "api.pay.busy": "Тапсырыс қазір басқа қойындыда өзгеріп жатыр — бетті жаңартыңызшы",
   "api.pay.closed": "Бұл тапсырыс жабылған — қайта ресімдеңізші",

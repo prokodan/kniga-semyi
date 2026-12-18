@@ -218,11 +218,18 @@ export async function markKinAnswered(familyId: string, id: string, storyId: str
 }
 
 /**
- * «Внуки спрашивают» действует для книги: флаг book_editions (в Production выключен). Версия Full — после слияния В1a
- * (профиль книги): здесь же, одной строкой, проверка editionOf(family) === "full" (хвост в заметках PR #1487).
+ * «Внуки спрашивают» действует для книги: флаг book_editions (в Production выключен) и версия «Полная» (право на заказ
+ * book.full / upgrade.*.full — content/editions.ts). Сбой чтения прав — выключено (как до В2a).
  */
-export function kinOn(family: { id: string; labs?: readonly string[] | null; source: FamilySource }): boolean {
-  return flagFor("book_editions", { familyId: family.id, labs: family.labs ?? null, source: family.source });
+export async function kinOn(family: { id: string; labs?: readonly string[] | null; source: FamilySource }): Promise<boolean> {
+  if (!flagFor("book_editions", { familyId: family.id, labs: family.labs ?? null, source: family.source })) return false;
+  try {
+    const [{ editionOf, profileOf }, { serverPayments }] = await Promise.all([import("@/content/editions"), import("@/lib/payments/server")]);
+    const edition = editionOf({ entitlements: await serverPayments().store.entitlementsOf(family.id) });
+    return profileOf(edition)?.newChapters.includes("grandkids_ask") ?? false;
+  } catch {
+    return false;
+  }
 }
 
 /** Кому можно задать вопрос: семья (для флага) и имена рассказчиков — первое слово, без фамилий и годов. */

@@ -324,7 +324,7 @@ async function loadVoiceRecipeCards(src: BookSource, list: readonly VoiceRecipe[
 async function loadKinPages(src: BookSource, storytellerId: string, origin: string) {
   try {
     const { kinOn, kinQuestions } = await import("@/lib/db/kin");
-    if (!kinOn(src.family)) return [];
+    if (!(await kinOn(src.family))) return [];
     return kinPages(await kinQuestions(src.family.id), src.stories, storytellerId, (id) => listenUrl(origin, id));
   } catch (e) {
     console.warn(`[book] вопросы родных: ${e instanceof Error ? e.message : e}`);

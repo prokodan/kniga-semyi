@@ -8,7 +8,7 @@
 //
 // «Та же книга» — совпадает ключ книги: id рассказчика из meta.storyteller строки заказа; нет ключа — «основная книга
 // семьи» (так покупает экран оплаты сегодня). Без базы и аккаунтов ничего больше про «ту же книгу» знать нельзя.
-import { findSku, isBookSku } from "./catalog";
+import { EDITION_SKU, editionOfSku, editionRank, findSku, isBookSku, parseUpgrade, PLAN_EDITION, upgradeSku } from "./catalog";
 
 /** Уже действующая у семьи книга (одна позиция права на книгу). */
 export interface OwnedBook {
@@ -34,10 +34,14 @@ const DIGITAL_RANK: Readonly<Record<string, number>> = {
   "book.digital.short": 1,
   "book.digital.standard": 2,
   "book.digital.full": 3,
+  // В1c: версии книги — те же ступени (Короткая < Стандарт < Полная)
+  "book.short": 1,
+  "book.standard": 2,
+  "book.full": 3,
 };
 
 export const isPrintSku = (sku: string): boolean => sku.startsWith("book.print.");
-export const isDigitalSku = (sku: string): boolean => sku.startsWith("book.digital.");
+export const isDigitalSku = (sku: string): boolean => sku.startsWith("book.digital.") || editionOfSku(sku) !== null;
 
 /** Ступень цифрового тарифа; неизвестный цифровой SKU — 0 (ниже любого известного). */
 export function digitalRank(sku: string): number {
@@ -68,4 +72,50 @@ export function bookRelation(owned: readonly OwnedBook[], sku: string, key: stri
 /** Сколько разных книг у семьи (ключ книги — рассказчик): основа правила «вторая книга». */
 export function distinctBooks(owned: readonly OwnedBook[]): number {
   return new Set(owned.filter((b) => isBookSku(b.sku)).map((b) => b.book ?? "")).size;
+}
+
+/**
+ * В1c: апгрейд «upgrade.<от>.<до>» книги `key` к тому, что уже куплено.
+ *   upgrade — у книги сейчас версия «от» (ниже «до»): доплата разницы цен каталога;
+ *   owned   — у книги уже версия «до» или выше (или печать): повторно не продаём, понижения нет;
+ *   stale   — версия книги не «от» (уже сменилась в другой вкладке) или у книги нет версии / книга не куплена.
+ */
+export type UpgradeRelation = { kind: "upgrade"; from: string } | { kind: "owned"; sku: string } | { kind: "stale" };
+
+export function upgradeRelation(owned: readonly OwnedBook[], sku: string, key: string | null = null): UpgradeRelation {
+  const up = parseUpgrade(sku);
+  if (!up) return { kind: "stale" };
+  const rel = bookRelation(owned, EDITION_SKU[up.to], key);
+  if (rel.kind === "owned") return rel;
+  if (rel.kind === "upgrade" && rel.from === EDITION_SKU[up.from]) return { kind: "upgrade", from: rel.from };
+  return { kind: "stale" };
+}
+
+/** В1c: текущая версия книги `key` по купленному (самая полная действующая); книги без версии — null. */
+export function editionOfOwned(owned: readonly OwnedBook[], key: string | null = null): ReturnType<typeof editionOfSku> {
+  const mine = owned.filter((b) => b.book === key && editionOfSku(b.sku) !== null);
+  if (mine.length === 0) return null;
+  return editionOfSku(mine.reduce((a, b) => (digitalRank(b.sku) > digitalRank(a.sku) ? b : a)).sku);
+}
+
+/**
+ * В1c: книга семьи в режиме версий — ещё ничего не куплено или уже куплена версия. Куплена книга без версии (book.digital.*,
+ * печать без версии, demo_orders) — семья «без версии»: тарифы и доплата как сейчас, байт в байт.
+ */
+export function usesEditions(owned: readonly OwnedBook[], key: string | null = null): boolean {
+  const mine = owned.filter((b) => b.book === key && isBookSku(b.sku));
+  return mine.length === 0 || mine.some((b) => editionOfSku(b.sku) !== null);
+}
+
+/**
+ * В1c: SKU позиции для тарифа экрана «digital-N» в режиме версий: версии ещё нет — book.<версия>; версия ниже — апгрейд
+ * upgrade.<сейчас>.<до>; та же или полнее — book.<версия> (заказ вернёт уже оплаченное: повторно не продаём, понижения нет).
+ * Не цифровой тариф (печать) — null: SKU тарифа как есть.
+ */
+export function editionItemFor(planId: string, owned: readonly OwnedBook[], key: string | null = null): string | null {
+  const to = PLAN_EDITION[planId];
+  if (!to) return null;
+  const cur = editionOfOwned(owned, key);
+  if (cur && editionRank(cur) < editionRank(to)) return upgradeSku(cur, to);
+  return EDITION_SKU[to];
 }

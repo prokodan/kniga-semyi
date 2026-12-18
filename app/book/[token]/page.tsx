@@ -78,7 +78,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   // волна 3a: уровень книги — «Проверьте: …», «Слова нашей семьи», «Наказ внукам»; нет рассказчика или сбой — null
   const [book, level] = await Promise.all([getBookView(family.id), getBookLevel(family.id)]);
   // В2a (#1487, флаг book_editions): «Внуки спрашивают» — карточка ссылки для родных, только тому, кто вправе её раздавать
-  const kinCard = kinOn(family) && (await familyForAction(token, "kin_manage").catch(() => null)) !== null;
+  const kinCard = (await kinOn(family)) && (await familyForAction(token, "kin_manage").catch(() => null)) !== null;
   const ready = book.chapters_ready;
   // #558: «Готово для книги» — главы-разделы, как в оглавлении PDF; рассказы — в подсказке
   const sections = book.sections_ready;

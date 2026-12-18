@@ -4,6 +4,7 @@
 // Поэтому когда V0 (Влад) заменит заглушку в content/questions/bank.ts на полный банк
 // (8 блоков × 5 вопросов) — здесь и в остальном lib/interview ничего править не нужно.
 // Для тестов и симулятора (I15) банк можно передать свой: createQuestionBank(questions).
+import { profileOf, questionInEdition, type Edition } from "@/content/editions";
 import { isDefaultPacks, normalizePacks, resolveBank } from "@/content/packs";
 import { BLOCKS, DEFAULT_MINIMUM } from "@/content/questions/blocks";
 import { QUESTIONS } from "@/content/questions/bank";
@@ -106,4 +107,30 @@ export function bankForPacks(
     packBanks.set(key, bank);
   }
   return bank;
+}
+
+// ── В1a (флаг book_editions): банк версии книги ──────────────────────────────────────────────
+
+const editionBanks = new WeakMap<QuestionBank, Map<string, QuestionBank>>();
+
+/**
+ * Банк сессии по версии книги (content/editions.ts): «Корни» — целиком, остальные главы — по глубине профиля (Короткая —
+ * только обязательные, Стандарт — обязательные и лучшие дополнительные, Полная — всё). Вопросы вне версии в банк не
+ * попадают — значит, не задаются и не засчитываются пройденными: после апгрейда они появятся и в уже пройденных главах.
+ * Нет версии — тот же объект банка (legacy, байт в байт).
+ */
+export function bankForEdition(bank: QuestionBank, edition: Edition | null | undefined, packs: readonly string[] | null | undefined): QuestionBank {
+  const profile = profileOf(edition);
+  if (!profile || profile.depth === "all") return bank;
+  const layers = normalizePacks(packs?.length ? packs : DEFAULT_CULTURE_PACKS);
+  const key = `${profile.edition}:${layers.join("+")}`;
+  let byKey = editionBanks.get(bank);
+  if (!byKey) editionBanks.set(bank, (byKey = new Map()));
+  let out = byKey.get(key);
+  if (!out) {
+    const keep = bank.all().filter((q) => questionInEdition(profile, q, layers));
+    out = createQuestionBank(keep, LIFE_BLOCKS.map((b) => ({ id: b, ...bank.blockTitle(b) })));
+    byKey.set(key, out);
+  }
+  return out;
 }

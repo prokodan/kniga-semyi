@@ -23,7 +23,7 @@ export default async function KinManagePage({ params }: { params: Promise<{ toke
   const view = await familyForAction(token, "kin_manage");
   if (!view) return <LinkNotFound token={token} />;
   const { family } = view;
-  if (!kinOn(family)) notFound();
+  if (!(await kinOn(family))) notFound();
   const [link, questions] = await Promise.all([kinLinkFor(family.id), kinQuestions(family.id)]);
   const names = new Map(view.storytellers.map((s) => [s.id, s.name.trim().split(/\s+/)[0] ?? ""]));
   const rows: KinRow[] = questions

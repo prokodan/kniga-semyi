@@ -6,9 +6,15 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_ORG_PRICES, DEFAULT_PRICES, defaultPriceBook, PLAN_SKU, PRICE_VERSION, rightsOf, sellable, SKUS, skuOfPlan, skuTitle } from "./catalog";
 
 const SQL = readFileSync(path.join(process.cwd(), "supabase/migrations/20261210230000_payments_v2.sql"), "utf8");
+/** В1c: версии книги — строки prices отдельной миграции */
+const SQL_EDITIONS = readFileSync(path.join(process.cwd(), "supabase/migrations/20261218150000_b1c_book_editions.sql"), "utf8");
 
 function seeded(table: "prices" | "org_prices"): string[][] {
-  const block = SQL.split(`insert into public.${table}`)[1]!.split("on conflict")[0]!;
+  const sqls = table === "prices" ? [SQL, SQL_EDITIONS] : [SQL];
+  return sqls.flatMap((sql) => rows(sql.split(`insert into public.${table}`)[1]!.split("on conflict")[0]!));
+}
+
+function rows(block: string): string[][] {
   return block
     .split("\n")
     .map((l) => /^\s*\((.*)\),?\s*$/.exec(l)?.[1])

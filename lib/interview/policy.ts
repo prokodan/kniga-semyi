@@ -1,5 +1,6 @@
 // Правила интервью-агента. Чистые функции без базы и ИИ — их легко проверять тестами.
 // Ожидаемое поведение на каждый профиль рассказчика — eval/behaviors.md.
+import { followupsFor, profileOf, type Edition } from "@/content/editions";
 import type { AiOutput } from "@/lib/ai/types";
 import type { InterviewState, LifeBlock, Question } from "@/lib/types";
 import type { QuestionBank } from "./bank";
@@ -7,8 +8,16 @@ import { textLang, wordsFor } from "./lang-words";
 import { phrase, type PhraseLang } from "./phrases";
 import type { SpineState } from "./spine";
 
-/** Не больше 3 уточнений на один вопрос. */
+/** Не больше 3 уточнений на один вопрос (без версии книги и в «Корнях»; версия — maxFollowupsOf). */
 export const MAX_FOLLOWUPS = 3;
+
+/**
+ * В1a (флаг book_editions): сколько уточнений на историю по вопросу раздела `block` — из профиля версии сессии
+ * (content/editions.ts: Короткая — 1, Стандарт и Полная — 3). Без версии и в «Корнях» — MAX_FOLLOWUPS, как сейчас.
+ */
+export function maxFollowupsOf(state: Pick<SessionState, "edition">, block: LifeBlock | null | undefined): number {
+  return followupsFor(profileOf(state.edition), block) ?? MAX_FOLLOWUPS;
+}
 /** Сколько последних ответов отдаём в next_question (контракт: ≤ 5). */
 export const RECENT_ANSWERS = 5;
 
@@ -59,6 +68,15 @@ export interface SessionState extends InterviewState {
    * lib/interview/phrases), мостики и уточнения модели заменяются шаблонами каталога. Нет — по-русски, как до Л1a.
    */
   phrase_lang?: PhraseLang;
+  /**
+   * В1a (флаг book_editions): версия книги, по которой идёт сессия (content/editions.ts) — из права на заказ после оплаты;
+   * обновляется на каждом ходу (апгрейд посреди интервью). Нет — legacy: вопросы, уточнения и прогресс как до В1.
+   */
+  edition?: Edition;
+  /** В1a: флаг book_editions включён у семьи (на последнем ходу) — #1476 и версия. Нет — как до В1. */
+  book_editions?: true;
+  /** В1a: апгрейд добавил вопросы в уже начатые главы — сказать один раз со следующим ответом движка. */
+  edition_added?: { block: LifeBlock; count: number }[] | null;
   /**
    * В2a (#1487, «Внуки спрашивают»): вопрос родных, который звучит сейчас (его нет в банке — движок узнаёт его по id kin-…),
    * и id вопросов родных, уже прозвучавших в этой сессии (ответили, пропустили или отказались). Нет — как до В2a.
@@ -416,6 +434,17 @@ export function asksNextQuestion(text: string): boolean {
   return sentencesOf(text).some((x) => NQ_RU.test(x) || NQ_UK.test(x) || NQ_EN.test(x) || NQ_KO.test(x) || NQ_KK.test(foldKk(x)));
 }
 
+/**
+ * #1476 (решение Данила 18.12, флаг book_editions): длинный рассказ (> REFUSE_STORY_WORDS «русских слов»), который кончается
+ * самостоятельной просьбой «Следующий вопрос, пожалуйста» на любом из пяти языков, — история принимается, уточнение не
+ * задаём, сразу следующий вопрос. Короткий ответ — это отказ (asksNextQuestion), внутри рассказа — обычный рассказ.
+ */
+export function endsWithNextQuestion(text: string): boolean {
+  if (answerWords(text) <= REFUSE_STORY_WORDS) return false;
+  const last = sentencesOf(text).at(-1);
+  return Boolean(last && (NQ_RU.test(last) || NQ_UK.test(last) || NQ_EN.test(last) || NQ_KO.test(last) || NQ_KK.test(foldKk(last))));
+}
+
 /** Отказ важнее эмоций: на отказ — сразу дальше, без уточнений. */
 export function detectSignal(answer: string): AnswerSignal {
   const text = answer.trim();
@@ -518,7 +547,7 @@ export function decideAfterCompleteness(
   ctx: { question: Question; state: SessionState; answeringFollowup: boolean; bank: QuestionBank; answer?: string },
 ): Decision {
   const asked = ctx.state.followups_asked ?? 0;
-  const canAsk = asked < MAX_FOLLOWUPS && !ctx.state.emotional_pause;
+  const canAsk = asked < maxFollowupsOf(ctx.state, ctx.question.block) && !ctx.state.emotional_pause;
 
   // Ушёл в другую тему: рассказ засчитываем в его блок, мягко возвращаем к вопросу.
   if (res.offTopicBlock && res.offTopicBlock !== ctx.question.block && !ctx.answeringFollowup) {

@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     const { familyId } = await requireKinLink(token);
     const t = await apiT();
     const target = await kinTarget(familyId);
-    if (!target || !kinOn(target.family)) return ok({ error: "not_found", message: t("kin.off") }, 404);
+    if (!target || !(await kinOn(target.family))) return ok({ error: "not_found", message: t("kin.off") }, 404);
     const res = await submitKinQuestion(familyId, body ?? {}, target.storytellers.map((s) => s.id));
     if (!res.ok) return ok({ error: res.error, message: t(`kin.err.${res.error}` as Key) }, res.error === "limit" ? 409 : 400);
     return ok({ ok: true, hard: res.verdict !== "ok" });

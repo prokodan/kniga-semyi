@@ -17,7 +17,7 @@ const Body = z.union([
 
 async function family(token: string) {
   const view = await requireFamily(token, "kin_manage");
-  if (!kinOn(view.family)) throw new AccessError("not_found", (await apiT())("kin.off"));
+  if (!(await kinOn(view.family))) throw new AccessError("not_found", (await apiT())("kin.off"));
   return view.family;
 }
 

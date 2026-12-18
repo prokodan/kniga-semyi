@@ -19,7 +19,7 @@ export default async function KinAskPage({ params }: { params: Promise<{ token: 
     .then((r) => r.familyId)
     .catch(() => null);
   const target = familyId ? await kinTarget(familyId) : null;
-  if (!target || !kinOn(target.family)) {
+  if (!target || !(await kinOn(target.family))) {
     return (
       <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-4 px-6 py-12">
         <h1 className="font-serif text-3xl">{t("kin.ask.titleAny")}</h1>

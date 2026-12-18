@@ -13,9 +13,12 @@
 //   • Л1f (флаг promo_v1, решения 16.12): промокод — ещё один кандидат рядом с «второй книгой» и кодом общины (у повышения
 //     и печати после цифры — на остаток после зачёта, вместе с кодом общины); не складывается; при равенстве проигрывает.
 //     Скидка в ₸ — на одну позицию заказа; 100 % на печать — только с галочкой кампании (promo/core.ts → promoDiscountOn).
+//   • В1c (флаг book_editions, решения 18.12): апгрейд версии «upgrade.<от>.<до>» — цена версии «до» минус цена версии «от»
+//     по ТЕКУЩЕМУ каталогу (rule upgrade, зачёт в creditKzt); дальше — как у повышения тарифа: «второй книги» нет, код общины
+//     или промокод — один лучший, на остаток после зачёта. Понижения нет (такой SKU не существует).
 // Деньги — целые тенге, скидка округляется до тенге (14 900 × 20 % = 2 980 → 11 920).
-import { bookRelation, type OwnedBook } from "./books";
-import { COMMUNITY_PCT, findSku, isBookSku, SECOND_BOOK_PCT, skuTitle, type PriceBook } from "./catalog";
+import { bookRelation, upgradeRelation, type OwnedBook } from "./books";
+import { COMMUNITY_PCT, EDITION_SKU, findSku, isBookSku, parseUpgrade, SECOND_BOOK_PCT, skuTitle, type PriceBook } from "./catalog";
 import { promoDiscountOn, promoRule, type PromoOffer } from "./promo/rules";
 
 export interface QuoteItemInput {
@@ -73,7 +76,7 @@ export interface QuoteInput {
 
 export class PricingError extends Error {
   constructor(
-    readonly code: "unknown_sku",
+    readonly code: "unknown_sku" | "bad_upgrade",
     readonly sku: string,
   ) {
     super(`${code}: ${sku}`);
@@ -100,6 +103,8 @@ export function quote(input: QuoteInput): Quote {
     if (input.promo?.kind === "kzt") promoKztLeft = false;
   };
   const lines = input.items.map((it): QuoteLine => {
+    const up = parseUpgrade(it.sku);
+    if (up) return upgradeLine(it, up, input, takePromo, promoUsed);
     const orgUnit = input.org?.prices[it.sku];
     const base = input.book.amounts[it.sku];
     if (typeof orgUnit !== "number" && typeof base !== "number") throw new PricingError("unknown_sku", it.sku);
@@ -146,6 +151,40 @@ export function quote(input: QuoteInput): Quote {
   const discountKzt = lines.reduce((s, l) => s + l.discountKzt, 0);
   const promo = input.promo ? { promo: { applied: promoApplied > 0, discountKzt: promoApplied, bestKzt: promoBest } } : {};
   return { lines, amountKzt, discountKzt, version: input.book.version, rule: lines.find((l) => l.rule)?.rule ?? null, ...promo };
+}
+
+/**
+ * В1c: строка апгрейда версии. Зачёт — цена версии «от» по каталогу (не уплаченное: промокод и скидки прежней покупки
+ * не уменьшают доплату), остаток — со скидкой общины или промокода (одна лучшая). Без owned — считаем, что версия «от» есть.
+ */
+function upgradeLine(
+  it: QuoteItemInput,
+  up: { from: keyof typeof EDITION_SKU; to: keyof typeof EDITION_SKU },
+  input: QuoteInput,
+  takePromo: (sku: string, price: number) => number,
+  promoUsed: (d: number) => void,
+): QuoteLine {
+  const meta = it.meta ? { meta: it.meta } : {};
+  const toSku = EDITION_SKU[up.to];
+  const fromSku = EDITION_SKU[up.from];
+  const unit = input.book.amounts[toSku];
+  const fromPrice = input.book.amounts[fromSku];
+  if (typeof unit !== "number" || typeof fromPrice !== "number") throw new PricingError("unknown_sku", it.sku);
+  if (input.owned) {
+    const rel = upgradeRelation(input.owned, it.sku, it.meta?.storyteller ?? null);
+    if (rel.kind === "owned") return { sku: it.sku, title: skuTitle(it.sku), unitKzt: unit, discountKzt: 0, totalKzt: unit, rule: "owned", ...meta };
+    if (rel.kind === "stale") throw new PricingError("bad_upgrade", it.sku);
+  }
+  const credit = Math.min(unit, fromPrice);
+  const rest = unit - credit;
+  const communityKzt = input.community ? Math.min(pct(rest, input.community.pct), rest) : 0;
+  const promoKzt = takePromo(it.sku, rest);
+  const usePromo = promoKzt > communityKzt;
+  if (usePromo) promoUsed(promoKzt);
+  const extra = usePromo ? promoKzt : communityKzt;
+  const discount = credit + extra;
+  const title = `${skuTitle(toSku)} — доплата с «${findSku(fromSku)!.title}»`;
+  return { sku: it.sku, title, unitKzt: unit, discountKzt: discount, totalKzt: unit - discount, rule: credit > 0 ? "upgrade" : extra > 0 ? (usePromo ? promoRule(input.promo!.codeId) : `community:${input.community!.ref}`) : null, ...(credit > 0 ? { creditKzt: credit } : {}), ...meta };
 }
 
 /** Коды общины из окружения: «akcc:КОД1,akcc:КОД2». Сравнение без регистра и пробелов по краям. */
