@@ -2,14 +2,14 @@
 import type { listen as RU } from "../ru/listen";
 
 export const listen: Record<keyof typeof RU, string> = {
-  "listen.soon": "녹음이 곧 여기에 올라옵니다.",
-  "listen.soonMany": "녹음이 곧 여기에 올라옵니다.",
+  "listen.soon": "녹음이 곧 여기에 올라와요.",
+  "listen.soonMany": "녹음이 곧 여기에 올라와요.",
   "listen.storyteller": "이야기한 분",
   "listen.voice": "가족의 목소리",
   "listen.metaDesc": "「가족의 책」에 담긴 생생한 목소리",
-  "listen.footer": "손주들을 위한 책에 담으려고 가족이 녹음한 목소리입니다.",
+  "listen.footer": "손주들을 위한 책에 담으려고 가족이 녹음한 목소리예요.",
   "listen.notFound.title": "녹음을 찾을 수 없습니다",
-  "listen.notFound.text": "QR 코드가 끝까지 읽히지 않은 것 같습니다. 카메라를 다시 대고 2~3초만 가만히 기다려 주세요.",
+  "listen.notFound.text": "QR 코드가 끝까지 읽히지 않은 것 같아요. 카메라를 다시 대고 2~3초만 가만히 기다려 주세요.",
   "listen.chapter": "장",
   "listen.chapterMeta": "{name} — 「{title}」 장",
   "listen.stories": "이야기",
@@ -28,7 +28,7 @@ export const listen: Record<keyof typeof RU, string> = {
   "listen.playVoice": "목소리 듣기",
   "listen.pause": "일시 정지",
   "listen.seek": "탐색",
-  "listen.failed": "휴대폰이 여기에서 녹음을 재생하지 못했습니다.",
+  "listen.failed": "휴대폰이 여기에서 녹음을 재생하지 못했어요.",
   "listen.openRecording": "녹음 따로 열기",
   "listen.direct": "버튼이 재생되지 않나요? 녹음을 바로 열어 보세요:",
   "listen.recordingN": "녹음 {n}",

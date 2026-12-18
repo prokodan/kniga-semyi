@@ -2,8 +2,8 @@
 import type { listen as RU } from "../ru/listen";
 
 export const listen: Record<keyof typeof RU, string> = {
-  "listen.soon": "Запис скоро з'явиться тут.",
-  "listen.soonMany": "Записи скоро з'являться тут.",
+  "listen.soon": "Запис скоро з’явиться тут.",
+  "listen.soonMany": "Записи скоро з’являться тут.",
   "listen.storyteller": "Оповідач",
   "listen.voice": "Голос родини",
   "listen.metaDesc": "Живий голос із «Книги родини»",
