@@ -1,0 +1,337 @@
+// [Л10-контроль] Контрольный аудит паритета после волн Л8–Л9 (docs/audit/2026-12-18-control.md, сводная issue #1457).
+// Только тесты: кода продукта этот файл не меняет. Три вида проверок:
+//   • регрессии — ru-путь и старые семьи (ru | ko, ru | kk) с флагом и без;
+//   • новые гипотезы аудита, которые подтвердились, — известные провалы `it.fails(«… · #N»)` (метка audit-l10): тест зелёный, пока
+//     дефект есть, и краснеет, когда его починили, — тогда `it.fails` меняют на `it`;
+//   • сторожа того, что оказалось чисто (корейские частицы, полнота словарей, один счёт коэффициента слов), — чтобы не разошлось.
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import path from "node:path";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({})); // в тестах нет сборки Next с условием react-server
+
+import { thinChapter } from "@/lib/book/assemble/source";
+import { isShortText } from "@/lib/book/layout";
+import { en } from "@/lib/i18n/dict/en";
+import { kk } from "@/lib/i18n/dict/kk";
+import { ko } from "@/lib/i18n/dict/ko";
+import { ru } from "@/lib/i18n/dict/ru";
+import { uk } from "@/lib/i18n/dict/uk";
+import { JOSA_PAIRS } from "@/lib/i18n/ko-josa";
+import { textLang } from "@/lib/interview/lang-words";
+import { answerWords, detectSignal, wordCount } from "@/lib/interview/policy";
+import type { BookLang } from "@/lib/types";
+import { BOOK_SETS, SAMPLES, STORY_LANGS, bookLabel, looksRussian } from "./dims";
+import { run } from "./pipeline";
+import { count } from "./screens";
+
+const ROOT = process.cwd();
+const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
+
+/** Issues находок контрольного аудита (метка audit-l10). */
+const L10 = {
+  C01: "#1458",
+  C02: "#1459",
+  C03: "#1460",
+  C04: "#1461",
+  C05: "#1462",
+  C06: "#1463",
+  C07: "#1464",
+  C08: "#1465",
+  C10: "#1467",
+} as const;
+
+beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => {})); // служебный вывод движка — не в отчёт CI
+
+// ── 1. Регрессии: ru-путь и старые семьи ───────────────────────────────────────────────────────────────────────────
+
+/** Русская речь с казахскими словами родства и быта (смешанная речь семей ru | kk) — образец без имён и мест семей. */
+const RU_WITH_KK = "Апа пекла бауырсақ, а көке привозил қымыз из аула каждую пятницу летом. Мы жили все вместе в большом доме, и бабушка учила нас своим песням.";
+
+describe("Л10 · старые семьи (ru | ko, ru | kk): русский рассказ — вызовы ИИ и тексты те же с book_any_lang и без", () => {
+  const OLD: { langs: BookLang[]; spoken: string[] }[] = [
+    { langs: ["ru"], spoken: ["ru"] },
+    { langs: ["ru", "ko"], spoken: ["ru"] },
+    { langs: ["ru", "ko"], spoken: ["ru", "koryo"] },
+    { langs: ["ru", "kk"], spoken: ["ru"] },
+    { langs: ["ru", "kk"], spoken: ["ru", "kk"] },
+  ];
+  for (const { langs, spoken } of OLD) {
+    for (const [what, transcript] of [["русская речь", SAMPLES.ru.text], ["русская речь с казахскими словами", RU_WITH_KK]] as const) {
+      it(`книга ${bookLabel(langs)}, рассказ «${spoken.join(" + ")}», ${what}`, async () => {
+        const off = await run({ told: "ru", langs, any: false, spoken, transcript });
+        const on = await run({ told: "ru", langs, any: true, spoken, transcript });
+        const onDefault = await run({ told: "ru", langs, any: true, spoken, transcript, stages: {} });
+        for (const r of [on, onDefault]) {
+          expect(r.calls).toEqual(off.calls);
+          expect([r.s.text_ru, r.s.text_ko, r.s.title, r.s.title_ko]).toEqual([off.s.text_ru, off.s.text_ko, off.s.title, off.s.title_ko]);
+          expect(r.rows.some((x) => x.is_original)).toBe(false); // оригинал — колонка text_ru, строк-оригиналов нет
+        }
+        // один редактор по-русски и по одному переводу на язык книги — лишних платных вызовов нет
+        expect(off.calls.filter((c) => c.step === "edit").map((c) => c.lang)).toEqual(["ru"]);
+        expect(off.translatedTo).toEqual(langs.filter((l) => l !== "ru"));
+      });
+    }
+  }
+});
+
+describe("Л10 · рассказ по-корейски: «По-корейски» (spoken_ko) и корё мар — пути не смешаны", () => {
+  const KO_BOOKS: BookLang[][] = [["ru", "ko"], ["ko"], ["ko", "ru"], ["uk", "ko"], ["en"], ["kk", "en"]];
+  for (const spoken of [["ko"], ["koryo"], ["ru", "koryo"]]) {
+    for (const langs of KO_BOOKS) {
+      it(`рассказ «${spoken.join(" + ")}», книга ${bookLabel(langs)}, ступени по умолчанию (ko — off): через русский, текст на каждом языке книги, чужих переводов нет`, async () => {
+        const r = await run({ told: "ko", langs, any: true, stages: {}, spoken });
+        expect(r.status).toBe("ready");
+        expect(r.original).toBe("ru");
+        expect(r.calls.filter((c) => c.step === "edit").map((c) => c.lang)).toEqual(["ru"]);
+        for (const l of langs) expect(r.textIn(l), `нет текста на ${l}`).toBeTruthy();
+        expect([...r.translatedTo].sort()).toEqual(langs.filter((l) => l !== "ru").sort());
+      });
+    }
+  }
+
+  it("ступень ko поднята до on: «По-корейски» и корё мар целиком дают корейский оригинал; «по-русски, иногда на корё мар» с русской речью — русский", async () => {
+    for (const spoken of [["ko"], ["koryo"]]) {
+      const r = await run({ told: "ko", langs: ["ko", "ru"], any: true, spoken });
+      expect(r.original, spoken.join()).toBe("ko");
+      expect(r.translatedTo).toEqual(["ru"]);
+    }
+    const mixed = await run({ told: "ru", langs: ["ru", "ko"], any: true, spoken: ["ru", "koryo"] });
+    expect(mixed.original).toBe("ru");
+    expect(mixed.translatedTo).toEqual(["ko"]);
+  });
+});
+
+// ── 2. Смешанные места после перевода интерфейса ───────────────────────────────────────────────────────────────────
+
+function walk(dir: string, out: string[] = []): string[] {
+  if (!existsSync(dir)) return out;
+  for (const n of readdirSync(dir)) {
+    const p = path.join(dir, n);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else if (/\.tsx?$/.test(n) && !/\.(test|spec)\./.test(n)) out.push(p);
+  }
+  return out;
+}
+
+/** Файлы, которые напрямую импортируют файлы папок `dirs` (алиас `@/…`), — общие компоненты с остальным продуктом. */
+function importedBy(dirs: string[]): string[] {
+  const own = dirs.flatMap((d) => walk(path.join(ROOT, d)));
+  const out = new Set<string>();
+  for (const f of own) {
+    for (const m of readFileSync(f, "utf8").matchAll(/from\s+"@\/([^"]+)"/g)) {
+      const base = path.join(ROOT, m[1]!);
+      const hit = [`${base}.tsx`, `${base}.ts`, path.join(base, "index.tsx"), path.join(base, "index.ts")].find((p) => existsSync(p));
+      if (!hit) continue;
+      out.add(hit);
+      // индекс папки (components/recorder) — вместе с модулями, которые он реэкспортирует
+      if (/index\.tsx?$/.test(hit)) for (const sib of walk(path.dirname(hit))) out.add(sib);
+    }
+  }
+  return [...out].filter((f) => !dirs.some((d) => f.startsWith(path.join(ROOT, d) + path.sep))).map((f) => path.relative(ROOT, f));
+}
+
+const pinsRussian = (layout: string) => existsSync(path.join(ROOT, layout)) && /<I18nProvider\s+locale="ru"/.test(read(layout));
+
+describe("Л10 · киоск и центр остаются по-русски (решение 18.12): общие компоненты не берут язык браузера", () => {
+  it("киоск: язык закреплён в app/kiosk/layout.tsx — общие компоненты с useT() рисуются по-русски", () => {
+    expect(pinsRussian("app/kiosk/layout.tsx")).toBe(true);
+    // сторож видит общие компоненты (пустой список — сломан поиск, а не код чистый)
+    expect(importedBy(["app/kiosk", "components/kiosk"]).filter((f) => /useT\(\)/.test(read(f))).length).toBeGreaterThan(3);
+  });
+
+  it.fails(`центр: общие компоненты с useT() — только под I18nProvider locale="ru" (сейчас древо центра следует языку браузера) · ${L10.C01}`, () => {
+    const shared = importedBy(["app/center", "components/center"]).filter((f) => /useT\(\)/.test(read(f)));
+    expect(shared).toContain(path.join("components", "book", "TreeView.tsx")); // после Л9d — 7 вызовов useT()
+    expect(shared.length === 0 || pinsRussian("app/center/layout.tsx"), shared.join(", ")).toBe(true);
+  });
+
+  it.fails(`киоск: общие модули не берут язык из <html lang> (browserT) — его I18nProvider киоска не закрепляет · ${L10.C02}`, () => {
+    const viaHtml = importedBy(["app/kiosk", "components/kiosk"]).filter((f) => /browserT\(/.test(read(f)));
+    expect(viaHtml).toEqual([]);
+  });
+
+  it("browserT без документа (сервер, письма, тесты) — русский; в продукте его зовёт только загрузка записи в браузере", () => {
+    const users = ["app", "components", "lib"].flatMap((d) => walk(path.join(ROOT, d))).filter((f) => /browserT\(/.test(readFileSync(f, "utf8"))).map((f) => path.relative(ROOT, f));
+    expect(users.sort()).toEqual([path.join("components", "recorder", "upload.ts"), path.join("lib", "i18n", "browser.ts")]);
+    expect(read("lib/i18n/browser.ts")).toContain('typeof document === "undefined" ? "ru"');
+  });
+
+  it.fails(`/listen главы: useChapterVoices получает язык книги (сейчас слово «Рассказ» на экране блокировки — всегда по-русски) · ${L10.C03}`, () => {
+    for (const file of ["components/ui/v3/ListenChapter.tsx", "components/chapter/ChapterVoices.tsx"]) {
+      const call = read(file).match(/useChapterVoices\(([^)]*)\)/)?.[1] ?? "";
+      expect(call.split(",").length, file).toBe(4);
+    }
+  });
+});
+
+// ── 3. Словари ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const DICT_LANGS = ["ru", "en", "kk", "ko", "uk"] as const;
+const DICTS: Record<(typeof DICT_LANGS)[number], Record<string, string | undefined>> = { ru, en, kk, ko, uk };
+const dictFiles = (lang: string) => readdirSync(path.join(ROOT, "lib/i18n/dict", lang)).filter((f) => f.endsWith(".ts")).sort();
+const dictRows = (lang: string, file: string) => [...read(path.join("lib/i18n/dict", lang, file)).matchAll(/^\s*"([\w.-]+)":\s*(.*)$/gm)].map((m) => ({ key: m[1]!, value: m[2]! }));
+
+describe("Л10 · словари после слияния девяти PR", () => {
+  it("у en / kk / ko / uk есть каждый ключ русского словаря (запасного русского на экране нет), лишних ключей нет", () => {
+    const keys = Object.keys(ru);
+    expect(keys.length).toBeGreaterThan(1400);
+    for (const lang of ["en", "kk", "ko", "uk"] as const) {
+      expect(keys.filter((k) => typeof DICTS[lang][k] !== "string"), lang).toEqual([]);
+      expect(Object.keys(DICTS[lang]).filter((k) => !(k in ru)), lang).toEqual([]);
+    }
+  });
+
+  it("английский и корейский словари — без кириллицы (кроме образцов текста на главной v3)", () => {
+    const SAMPLES_OK = new Set(["v3home.langs.1.text", "v3home.langs.2.text"]);
+    for (const lang of ["en", "ko"] as const) {
+      expect(Object.entries(DICTS[lang]).filter(([k, v]) => !SAMPLES_OK.has(k) && /[А-Яа-яЁё]{3,}/.test(v ?? "")).map(([k]) => k), lang).toEqual([]);
+    }
+  });
+
+  it.fails(`ключ словаря определён в одном файле — побеждает последний, и текст на экране меняется молча (сейчас tale.err.net и tale.err.buy — в plan.ts и tale.ts) · ${L10.C05}`, () => {
+    for (const lang of DICT_LANGS) {
+      const seen = new Map<string, string>();
+      const twice: string[] = [];
+      for (const file of dictFiles(lang)) {
+        for (const { key } of dictRows(lang, file)) {
+          if (seen.has(key)) twice.push(`${key}: ${seen.get(key)} и ${file}`);
+          else seen.set(key, file);
+        }
+      }
+      expect(twice, lang).toEqual([]);
+    }
+  });
+
+  it("корейские частицы после подстановки: либо пара, которую правит fillKo по 받침, либо слово без чередования", () => {
+    // Суффиксы, которые не зависят от последнего звука подставленного слова (счётные слова, 님, послелоги без чередования).
+    // Новый суффикс здесь не пройдёт — его надо либо добавить сюда осознанно, либо записать парой JOSA_PAIRS.
+    const INVARIANT = /^(개|편|번|장|분|초|명|쪽|년|년생|번째|님|에|에서|에게|의|도|부터|까지|자까지)/;
+    const pairs = new Set<string>(JOSA_PAIRS.flat());
+    const odd: string[] = [];
+    let handled = 0;
+    for (const file of dictFiles("ko")) {
+      for (const { key, value } of dictRows("ko", file)) {
+        for (const m of value.matchAll(/\{(\w+)\}[」』”"»)]*([가-힣]+)/gu)) {
+          if (pairs.has(m[2]!)) handled += 1;
+          else if (!INVARIANT.test(m[2]!)) odd.push(`${file}: ${key} — {${m[1]}}${m[2]}`);
+        }
+      }
+    }
+    expect(odd).toEqual([]);
+    expect(handled).toBeGreaterThan(20); // пары после подстановки есть — fillKo работает на живых ключах
+  });
+
+  it("подписи /listen и QR есть на четырёх языках и не русские (A-08: язык — основной язык книги)", () => {
+    const keys = Object.keys(ru).filter((k) => k.startsWith("listen.") || k.startsWith("qr."));
+    expect(keys.length).toBeGreaterThan(20);
+    for (const lang of ["en", "kk", "ko", "uk"] as const) {
+      expect(keys.filter((k) => looksRussian(DICTS[lang][k], lang)), lang).toEqual([]);
+    }
+  });
+});
+
+// ── 4. Сказка на языке книги ───────────────────────────────────────────────────────────────────────────────────────
+
+describe("Л10 · сказка: языки по языкам книги (book_any_lang)", () => {
+  const src = (book_langs: readonly string[]) => ({ family: { id: "f-1", name: "x", labs: [], source: "family", book_langs, culture_packs: null }, storyteller: null, stories: [] }) as never;
+  const tale = async () => {
+    vi.stubEnv("FLAGS_ON", "book_any_lang,lang_kk");
+    return import("@/lib/tale/index");
+  };
+
+  it("книга без русского — сказка на основном языке, перевод на второй; книга с русским — по-русски; прежние пары — как были", async () => {
+    const { taleLangs, taleWriteLang } = await tale();
+    try {
+      for (const langs of BOOK_SETS) {
+        const write = taleWriteLang(src(langs));
+        expect(write, bookLabel(langs)).toBe(langs.includes("ru") ? "ru" : langs[0]);
+        expect(taleLangs(src(langs))[0], bookLabel(langs)).toBe(write);
+        if (!langs.includes("ru")) expect([...taleLangs(src(langs))].sort(), bookLabel(langs)).toEqual([...langs].sort());
+      }
+      expect(taleLangs(src(["ru", "ko"]))).toEqual(["ru", "ko"]);
+      expect(taleLangs(src(["ru", "kk"]))).toEqual(["ru", "kk"]);
+      expect(taleLangs(src(["kk", "ru"]))).toEqual(["ru", "kk"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 30_000);
+
+  it.fails(`у сказки есть версия на каждом языке книги (сейчас у ru | en, en | ru, ru | uk, uk | ru — только русская) · ${L10.C04}`, async () => {
+    const { taleLangs } = await tale();
+    try {
+      for (const langs of BOOK_SETS) expect([...taleLangs(src(langs))].sort(), bookLabel(langs)).toEqual([...langs].sort());
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }, 30_000);
+});
+
+// ── 5. Коэффициент слов и пороги ───────────────────────────────────────────────────────────────────────────────────
+
+describe("Л10 · коэффициент слов (wordsFor): считается один раз и только у нерусской речи", () => {
+  it("wordsFor зовут три места — интервью (policy, multi) и происхождение главы (origin); дважды к одному числу он не применяется", () => {
+    const users = ["app", "components", "lib"].flatMap((d) => walk(path.join(ROOT, d))).filter((f) => /\bwordsFor\(/.test(readFileSync(f, "utf8"))).map((f) => path.relative(ROOT, f));
+    expect(users.sort()).toEqual(["lib/book/assemble/origin.ts", "lib/interview/lang-words.ts", "lib/interview/multi.ts", "lib/interview/policy.ts"].map((f) => path.normalize(f)).sort());
+    for (const f of users) expect(read(f), f).not.toMatch(/wordsFor\(\s*(answerWords|wordsFor)\(/);
+  });
+
+  it("русский образец — коэффициент 1; тот же рассказ на пяти языках после коэффициента — в пределах 15 %", () => {
+    expect(answerWords(SAMPLES.ru.text)).toBe(wordCount(SAMPLES.ru.text));
+    const n = STORY_LANGS.map((l) => answerWords(SAMPLES[l].text));
+    expect(Math.max(...n) / Math.min(...n)).toBeLessThanOrEqual(1.15);
+  });
+
+  it.fails(`русская фраза с казахскими словами — русская: коэффициент 1, пороги уточнения прежние (сейчас считается казахской, 12 слов → 15) · ${L10.C06}`, () => {
+    const mixed = ["Апа пекла бауырсақ, а көке привозил қымыз из аула каждую пятницу летом.", "Әжем жила в Үштөбе."];
+    for (const t of mixed) {
+      expect(textLang(t), t).toBe("ru");
+      expect(answerWords(t), t).toBe(wordCount(t));
+    }
+  });
+
+  it.fails(`пороги сборки и вёрстки одинаково строги на пяти языках: «мало слов для главы» и «короткая история» (сейчас — в сырых словах) · ${L10.C08}`, () => {
+    const section = (t: string) => ({ stories: [{ answers: [t], text: t }] }) as never;
+    const thin = STORY_LANGS.map((l) => Boolean(thinChapter(section(SAMPLES[l].text))));
+    const short = STORY_LANGS.map((l) => isShortText(SAMPLES[l].text));
+    expect(new Set(thin).size, `глава «тонкая»: ${STORY_LANGS.map((l, i) => `${l}=${thin[i]}`).join(" ")}`).toBe(1);
+    expect(new Set(short).size, `история «короткая»: ${STORY_LANGS.map((l, i) => `${l}=${short[i]}`).join(" ")}`).toBe(1);
+  });
+
+  it.fails(`ru: «давайте следующий вопрос» внутри рассказа — не отказ (сейчас шаблон без границ фразы) · ${L10.C07}`, () => {
+    expect(detectSignal("Давайте следующий вопрос обсудим позже, сначала расскажу про маму.")).toBeNull();
+  });
+
+  it("ru: «Следующий вопрос, пожалуйста.» — отказ; упоминание следующего вопроса в рассказе — нет", () => {
+    expect(detectSignal("Следующий вопрос, пожалуйста.")).toBe("refuses");
+    for (const t of ["Следующий вопрос был про школу, я помню.", "А какой следующий вопрос?"]) expect(detectSignal(t), t).toBeNull();
+  });
+});
+
+// ── 6. Сообщения сервера на пути семьи (шире девяти ручек прошлого отчёта) ─────────────────────────────────────────
+
+describe("Л10 · ручки пути семьи: строки по-русски вне словаря", () => {
+  const FAMILY_API = [
+    "app/api/extras", "app/api/families", "app/api/stories", "app/api/sessions", "app/api/checkout", "app/api/consent", "app/api/recipe",
+    "app/api/books", "app/api/chapter-status", "app/api/welcome", "app/api/upload-url", "app/api/media", "app/api/feedback", "app/api/_family",
+    "app/api/_lib", "app/api/auth", "app/api/payments",
+  ];
+  it("не больше 38 строк в 16 файлах (18.12, после Л9) — потолок: расти не должно; тексты из lib/* счётчик не видит (#1450, #1452–#1454)", () => {
+    const c = count(ROOT, FAMILY_API);
+    expect(c.total, c.files.slice(0, 8).map(([f, n]) => `${f}: ${n}`).join("\n")).toBeLessThanOrEqual(38);
+  });
+});
+
+// ── 7. Экраны семьи вне двенадцати шагов матрицы Л7 ────────────────────────────────────────────────────────────────
+
+describe("Л10 · кабинет и служебные страницы семьи (п. 3 #1177, в шаги матрицы Л7 не входили)", () => {
+  const PATHS = [
+    "app/account", "app/(family)/_ui/LinkNotFound.tsx", "app/(family)/consent/[token]/page.tsx", "app/(family)/consent/[token]/ConsentAgree.tsx",
+    "app/(family)/consent/[token]/text.ts", "app/not-found.tsx", "app/error.tsx", "app/global-error.tsx", "app/moving",
+  ];
+  it("не больше 314 строк по-русски вне словаря (18.12) — потолок: расти не должно", () => {
+    const c = count(ROOT, PATHS);
+    expect(c.total, c.files.slice(0, 8).map(([f, n]) => `${f}: ${n}`).join("\n")).toBeLessThanOrEqual(314);
+  });
+  it.fails(`кабинет, «Ссылка не найдена», согласие по ссылке, 404 и ошибка — переведены целиком (сейчас 314 строк) · ${L10.C10}`, () => expect(count(ROOT, PATHS).total).toBe(0));
+});
