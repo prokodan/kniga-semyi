@@ -534,7 +534,7 @@ function Colophon({ book, size, s }: { book: AnyBookModel; size: BookSize; s: S 
   return (
     <Page size={size} style={{ ...s.page, fontFamily: fontOf(th, book.main), justifyContent: "flex-end" }}>
       <Text style={{ color: th.inkSoft, marginBottom: 6 }}>{ANY_PDF_TEXT[book.main].colophon}</Text>
-      <Text style={{ fontFamily: th.serif, fontSize: th.note, color: th.muted }}>
+      <Text style={{ fontFamily: fontOf(th, book.main), fontSize: th.note, color: th.muted }}>
         {book.v3 ? `${ANY_PDF_TEXT[book.main].brand} · memoroots · ${book.builtAt.getFullYear()}` : `${ANY_PDF_TEXT[book.main].brand} · ${book.builtAt.getFullYear()}`}
       </Text>
     </Page>
