@@ -10,6 +10,13 @@
 // книги кроме ru) и всегда kk (как #495); по каждому — доля его слов в ответах раздела, смешанная речь — по большинству
 // (самая большая доля не меньше порога ORIGIN_SHARE). kk меряется теми же эвристиками #495 (kazakhShare), их тесты не
 // менялись. Узнать язык — ещё не собирать на нём: можно ли семье главу на этом языке, решает лестница (native-stage.ts).
+//
+// Л8d (A-09, #1402): короткий ответ и ответ не на выбранном языке. Кандидаты — все языки книги (`known`), языки рассказа —
+// первыми (при равной доле побеждают они). Порог длины — по языку вопросов сессии (questionLangOf) через коэффициент длины
+// (wordFactor: тот же рассказ — 29 слов ru, 23 kk, 19 ko, 37 en, A-12). Короче порога язык не меряем большинством, а берём
+// язык вопросов сессии (кириллица kk / uk неоднозначна — только он) или однозначную письменность (хангыль, латиница) языка
+// рассказа; иначе — ru, как раньше. Путь без book_any_lang (chapterOrigin, #495) не меняется.
+import { questionLangOf } from "@/lib/interview/phrases/lang";
 import type { BookLang } from "@/lib/types";
 
 const KK_LETTER = /[әғқңөұүһі]/i;
@@ -123,26 +130,62 @@ export function langShare(text: string, lang: BookLang): number {
 export const ORIGIN_SHARE = ORIGIN_KK_SHARE;
 
 /**
- * Л2b-1: какой язык мерить. Языки рассказа рассказчика (spoken_langs; корё мар и незнакомые — нет, ru — нет) и всегда kk
- * (как #495: казахский рассказ узнаём и без spoken_langs). spoken_langs не заданы — все языки, которые умеем мерить.
+ * Л8d (A-12 для origin): коэффициент длины по языку — сколько слов на этом языке занимает то, что по-русски 1 слово
+ * (образцы матрицы eval/parity: ru 29, uk 28, kk 23, ko 19, en 37). ВРЕМЕННО своя копия: контракт как у функции коэффициента
+ * Л8c (`wordFactor(lang) → число`, незнакомый язык — 1); когда Л8c будет в main — заменить импортом.
  */
-export function originCandidates(spokenLangs: readonly string[] | null | undefined, known: readonly BookLang[]): BookLang[] {
-  const measurable: readonly BookLang[] = known.filter((l) => l !== "ru");
-  const from = spokenLangs?.length ? measurable.filter((l) => spokenLangs.includes(l)) : [...measurable];
-  return [...new Set<BookLang>(["kk" as BookLang, ...from])].filter((l) => known.includes(l));
+const WORD_FACTOR: Readonly<Record<string, number>> = { ru: 1, uk: 1, kk: 0.8, ko: 0.65, en: 1.3 };
+export function wordFactor(lang: string): number {
+  return WORD_FACTOR[lang] ?? 1;
+}
+
+/** Порог «короткий ответ» на языке вопросов сессии: ru / uk 12, kk 10, ko 8, en 16 слов. */
+export function originMinWords(lang: string): number {
+  return Math.round(ORIGIN_MIN_WORDS * wordFactor(lang));
+}
+
+/** Языки с однозначной письменностью среди языков книги: хангыль — только ko, латиница — только en. */
+const SCRIPT_LANGS: readonly BookLang[] = ["ko", "en"];
+
+/** Языки рассказа как языки книги: корё мар → ko (письменность и вопросы — корейские), ru и незнакомые — нет. */
+function spokenAsBook(spokenLangs: readonly string[] | null | undefined, known: readonly BookLang[]): BookLang[] {
+  return [...new Set((spokenLangs ?? []).map((l) => (l === "koryo" ? "ko" : l)))].filter(
+    (l): l is BookLang => l !== "ru" && (known as readonly string[]).includes(l),
+  );
 }
 
 /**
- * Л2b-1: язык слов рассказчика в разделе — любой язык книги. Меньше ORIGIN_MIN_WORDS слов — ru (не судим); иначе язык с
- * самой большой долей слов среди кандидатов, если доля ≥ ORIGIN_SHARE (смешанная речь — по большинству); иначе ru.
- * Только kk среди кандидатов — ответ тот же, что у chapterOrigin (#495).
+ * Какой язык мерить. Л2b-1: kk всегда (#495) и языки рассказа. Л8d (A-09): все языки книги (`known`, кроме ru) — ответ не на
+ * выбранном языке тоже узнаём; порядок — kk, языки рассказа (корё мар → ko), остальные: при равной доле побеждает выбранный.
+ */
+export function originCandidates(spokenLangs: readonly string[] | null | undefined, known: readonly BookLang[]): BookLang[] {
+  const measurable: readonly BookLang[] = known.filter((l) => l !== "ru");
+  return [...new Set<BookLang>(["kk" as BookLang, ...spokenAsBook(spokenLangs, known), ...measurable])].filter((l) => known.includes(l));
+}
+
+/**
+ * Л8d (A-09): язык короткого ответа. Язык вопросов сессии (не ru), если его доля в ответе ≥ ORIGIN_SHARE; иначе язык рассказа
+ * с однозначной письменностью (ko — хангыль, en — латиница) при той же доле; иначе ru (не судим — «Иә, балам» у русского
+ * рассказчика с казахскими словами остаётся русским).
+ */
+function shortOrigin(text: string, session: string, spokenLangs: readonly string[] | null | undefined, known: readonly BookLang[]): BookLang {
+  if (session !== "ru" && (known as readonly string[]).includes(session) && langShare(text, session as BookLang) >= ORIGIN_SHARE) return session as BookLang;
+  for (const lang of spokenAsBook(spokenLangs, known)) if (SCRIPT_LANGS.includes(lang) && langShare(text, lang) >= ORIGIN_SHARE) return lang;
+  return "ru";
+}
+
+/**
+ * Л2b-1: язык слов рассказчика в разделе — любой язык книги: язык с самой большой долей слов среди кандидатов, если доля ≥
+ * ORIGIN_SHARE (смешанная речь — по большинству); иначе ru. Л8d (A-09): короче порога языка вопросов сессии
+ * (originMinWords) — shortOrigin. Только kk среди кандидатов — ответ тот же, что у chapterOrigin (#495).
  */
 export function detectOrigin(
   stories: readonly Pick<OriginStory, "answers">[],
   opts: { spokenLangs?: readonly string[] | null; known: readonly BookLang[] },
 ): BookLang {
   const text = stories.flatMap((s) => s.answers).join("\n");
-  if (words(text).length < ORIGIN_MIN_WORDS) return "ru";
+  const session = questionLangOf(opts.spokenLangs);
+  if (words(text).length < originMinWords(session)) return shortOrigin(text, session, opts.spokenLangs, opts.known);
   let best: { lang: BookLang; share: number } | null = null;
   for (const lang of originCandidates(opts.spokenLangs, opts.known)) {
     const share = langShare(text, lang);

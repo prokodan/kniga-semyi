@@ -37,12 +37,12 @@ describe("реестр = старые enum (значения до Д1c)", () => 
     expect(listedLanguages("book")).toEqual(BOOK_LANGS);
   });
 
-  it("SpokenLang и enum spokenLangs во входе transcribe — ru, kk, koryo; Л2d: en, uk (за флагами spoken_en / spoken_uk)", () => {
-    expectTypeOf<SpokenLang>().toEqualTypeOf<"ru" | "en" | "kk" | "koryo" | "uk">();
-    expect([...listedLanguages("spoken")].sort()).toEqual(["en", "kk", "koryo", "ru", "uk"]);
+  it("SpokenLang и enum spokenLangs во входе transcribe — ru, kk, koryo; Л2d: en, uk; Л8d: ko (за флагами spoken_*)", () => {
+    expectTypeOf<SpokenLang>().toEqualTypeOf<"ru" | "en" | "kk" | "ko" | "koryo" | "uk">();
+    expect([...listedLanguages("spoken")].sort()).toEqual(["en", "kk", "ko", "koryo", "ru", "uk"]);
     const spoken = inputSchemas.transcribe.shape.spokenLangs;
-    for (const l of ["ru", "kk", "koryo", "en", "uk"]) expect(spoken.safeParse([l]).success).toBe(true);
-    for (const l of ["ko", "mixed"]) expect(spoken.safeParse([l]).success).toBe(false);
+    for (const l of ["ru", "kk", "koryo", "en", "uk", "ko"]) expect(spoken.safeParse([l]).success).toBe(true);
+    for (const l of ["mixed", "xx"]) expect(spoken.safeParse([l]).success).toBe(false);
   });
 
   it("translate from / to — те же языки книги (Л2b-1: + en, uk)", () => {
@@ -83,6 +83,8 @@ describe("реестр = старые enum (значения до Д1c)", () => 
     // Л2d: рассказ и вопросы en / uk — за своими флагами; слой ua — вместе с рассказом по-украински
     expect([LANGUAGES.en.layers.spoken.flag, LANGUAGES.en.layers.questions.flag]).toEqual(["spoken_en", "spoken_en"]);
     expect([LANGUAGES.uk.layers.spoken.flag, LANGUAGES.uk.layers.questions.flag, LANGUAGES.uk.layers.culture.flag]).toEqual(["spoken_uk", "spoken_uk", "spoken_uk"]);
+    // Л8d (#1201): рассказ и вопросы ko — за spoken_ko
+    expect([LANGUAGES.ko.layers.spoken.flag, LANGUAGES.ko.layers.questions.flag]).toEqual(["spoken_ko", "spoken_ko"]);
     for (const l of ["en", "kk", "ko", "uk"] as const) expect(LANGUAGES[l].layers.ui.flag).toBe("i18n_v1");
   });
 });
@@ -123,7 +125,7 @@ describe("реестр честен к репозиторию", () => {
 
 describe("функции реестра", () => {
   it("canTell / canBook", () => {
-    expect(["ru", "en", "kk", "ko", "koryo", "uk", "xx"].filter((c) => canTell(c))).toEqual(["ru", "en", "kk", "koryo", "uk"]); // Л2d: en / uk — beta за флагами
+    expect(["ru", "en", "kk", "ko", "koryo", "uk", "xx"].filter((c) => canTell(c))).toEqual(["ru", "en", "kk", "ko", "koryo", "uk"]); // Л2d: en / uk, Л8d: ko — beta за флагами
     expect(["ru", "en", "kk", "ko", "koryo", "uk", "xx"].filter((c) => canBook(c))).toEqual(["ru", "en", "kk", "ko", "uk"]);
     expect(canBook("kk", "on")).toBe(false);
     expect(canBook("ko", "on")).toBe(true);

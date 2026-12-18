@@ -65,9 +65,8 @@ describe("матрица · интервью: interview_lang_full включён
         if (lang !== "ru") expect(lines.filter((l) => !scriptFits(l.text, lang)).map((l) => `${l.what}: ${l.text}`)).toEqual([]);
         expect(lines.filter((l) => !l.text.trim())).toEqual([]);
       };
-      // слой ua не переведён на kk / ko: вопрос слоя звучит по-русски уже в первых семи вопросах (A-19)
-      if (pack === "ua" && (lang === "kk" || lang === "ko")) it.fails(`${name} · ${ISSUES.A19}`, body);
-      else it(name, body);
+      // Л8d: слой ua переведён на kk / ko (A-19, #1409) — без исключений
+      it(name, body);
     }
   }
 });
@@ -121,14 +120,6 @@ describe("матрица · интервью: lang_live — смена язык�
   });
 });
 
-const GAPS: Record<string, { n: number; issue: string }> = {
-  "kz×ko": { n: 7, issue: "#1365" },
-  "koryo×kk": { n: 6, issue: ISSUES.A19 },
-  "koryo×uk": { n: 6, issue: ISSUES.A19 },
-  "ua×kk": { n: 6, issue: ISSUES.A19 },
-  "ua×ko": { n: 6, issue: ISSUES.A19 },
-};
-
 describe("матрица · интервью: у каждого вопроса банка есть текст на языке рассказа", () => {
   const textOf = (packs: string[], q: { id: string; kk?: string; ko?: string }, lang: StoryLang) =>
     lang === "kk" ? q.kk : lang === "ko" ? (packQuestionText(packs, q.id, "ko") ?? q.ko) : packQuestionText(packs, q.id, lang as "en" | "uk");
@@ -136,12 +127,8 @@ describe("матрица · интервью: у каждого вопроса �
     for (const pack of PACKS) {
       const packs = packsOf(pack);
       const missing = () => bankForPacks(packs, "ru", { bookAssembler: true }).all().filter((q) => !textOf(packs, q, lang)?.trim()).map((q) => q.id);
-      const name = `рассказ ${lang}, пакет ${pack}: вопросов без текста нет`;
-      // Вопросы слоя, переформулированные под культуру, переведены не на все языки — такой вопрос звучит по-русски:
-      // kz × ko — 7 (#1365); koryo × kk, koryo × uk, ua × kk, ua × ko — по 6 (A-19)
-      const gap = GAPS[`${pack}×${lang}`];
-      if (gap) it.fails(`${name} (сейчас без текста ${gap.n}) · ${gap.issue}`, () => expect(missing()).toEqual([]));
-      else it(name, () => expect(missing()).toEqual([]));
+      // Л8d: kz × ko (#1365), koryo × kk / uk, ua × kk / ko (A-19, #1409) — тексты есть; вычитка — носителям
+      it(`рассказ ${lang}, пакет ${pack}: вопросов без текста нет`, () => expect(missing()).toEqual([]));
     }
   }
 });

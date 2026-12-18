@@ -58,10 +58,13 @@ describe("язык оригинала: любой язык рассказа (det
     expect(detectOrigin([{ answers: [SURZHYK] }], all)).toBe("uk");
   });
 
-  it("spoken_langs сужают кандидатов; kk — всегда (как #495)", () => {
-    expect(originCandidates(["ru", "koryo"], ALL_BOOK_LANGS)).toEqual(["kk"]);
-    expect(originCandidates(["ru", "uk"], ALL_BOOK_LANGS)).toEqual(["kk", "uk"]);
-    expect(detectOrigin([{ answers: [UK] }], { spokenLangs: ["ru", "koryo"], known: ALL_BOOK_LANGS })).toBe("ru");
+  it("кандидаты — все языки книги (Л8d, A-09): kk первым (как #495), затем языки рассказа, затем остальные", () => {
+    expect(originCandidates(["ru", "koryo"], ALL_BOOK_LANGS)).toEqual(["kk", "ko", "en", "uk"]);
+    expect(originCandidates(["ru", "uk"], ALL_BOOK_LANGS)).toEqual(["kk", "uk", "en", "ko"]);
+    expect(originCandidates(["ru", "kk"], ["ru", "kk"])).toEqual(["kk"]);
+    // ответ не на выбранном языке узнаём: украинский рассказ у рассказчика «ru + корё мар» — украинский
+    expect(detectOrigin([{ answers: [UK] }], { spokenLangs: ["ru", "koryo"], known: ALL_BOOK_LANGS })).toBe("uk");
+    expect(detectOrigin([{ answers: [RU] }], { spokenLangs: ["ru", "koryo"], known: ALL_BOOK_LANGS })).toBe("ru");
     expect(detectOrigin([{ answers: [UK] }], { spokenLangs: ["uk"], known: ALL_BOOK_LANGS })).toBe("uk");
     expect(detectOrigin([{ answers: [KK] }], { spokenLangs: ["ru"], known: ALL_BOOK_LANGS })).toBe("kk");
   });

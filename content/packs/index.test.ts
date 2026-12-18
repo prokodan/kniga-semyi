@@ -35,8 +35,11 @@ describe("resolveBank: general + koryo = сегодняшний банк (#230)"
     expect(g.map((q) => q.ru).join(" ")).not.toMatch(/корё|корейск|чимчи|кукси|асянди|1937/i);
   });
 
-  it("нет текста для языка рассказа → ошибка (kk ещё не написан)", () => {
-    expect(() => resolveBank(["general", "koryo"], "kk")).toThrow(/нет текста «kk»/);
+  it("нет текста для языка рассказа → ошибка (слой без kk)", () => {
+    // Л8d (A-19): у koryo тексты kk есть — механизм проверяем слоем-заглушкой без kk
+    const noKk = { id: "nokk", title: "Без kk", ops: [{ op: "reword", id: "traditions-01", text: { ru: "Блюда?", ko: "음식요?" } }] } as unknown as CulturePack;
+    expect(() => resolveBank(["general", "nokk"], "kk", { nokk: noKk })).toThrow(/нет текста «kk»/);
+    expect(resolveBank(["general", "koryo"], "kk")).toHaveLength(40);
   });
 });
 

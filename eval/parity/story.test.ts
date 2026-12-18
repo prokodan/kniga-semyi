@@ -10,8 +10,8 @@ import { run } from "./pipeline";
 
 beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => {})); // служебный вывод движка — не в отчёт CI
 
-/** Язык, на котором конвейер должен оставить оригинал: язык рассказа (ko — пока через русский, находка A-09). */
-const originOf = (told: StoryLang): BookLang => (told === "ko" ? "ru" : told);
+/** Язык, на котором конвейер должен оставить оригинал: язык рассказа (Л8d, A-09: ko тоже — свой оригинал, не через русский). */
+const originOf = (told: StoryLang): BookLang => told;
 
 describe("матрица · история: book_any_lang включён, ступени языков on", () => {
   for (const told of STORY_LANGS) {

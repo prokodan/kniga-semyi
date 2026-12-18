@@ -1,18 +1,22 @@
 // [Л7-аудит] Матрица паритета, шаг «/start создаёт книгу»: язык рассказа × языки книги × пакет × (book_any_lang, start_v3).
 // Проверяется разбор выбора семьи (parseStartChoices — его зовёт ручка создания книги) и умолчания карточки «Как будет
-// устроена книга» (startDefaultsFor, флаг start_v3). Флаги языков рассказа (spoken_kk / en / uk) включены.
+// устроена книга» (startDefaultsFor, флаг start_v3). Флаги языков рассказа (spoken_kk / en / uk; Л8d — spoken_ko) включены.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseStartChoices, spokenChoicesV3, startDefaultsFor, StartChoiceError } from "@/lib/interview/start-choices";
 import { questionLangOf } from "@/lib/interview/phrases/lang";
-import { BOOK_SETS, ISSUES, PACKS, STORY_LANGS, bookLabel, hasNewLang, type Pack, type StoryLang } from "./dims";
+import { detectOrigin } from "@/lib/book/assemble/origin";
+import { ALL_BOOK_LANGS } from "@/lib/pipeline/langs";
+import { spokenIdOf, spokenLangsOf } from "@/app/(family)/record/[token]/question-lang";
+import { BOOK_SETS, ISSUES, PACKS, SAMPLES, STORY_LANGS, bookLabel, hasNewLang, type Pack, type StoryLang } from "./dims";
+import { run } from "./pipeline";
 
-const SPOKEN_ON = { kk: true, en: true, uk: true };
-/** id варианта «На каком языке рассказывает?»: корейского среди вариантов нет (слой spoken у ko — off) */
-const SPOKEN_ID: Record<Exclude<StoryLang, "ko">, string> = { ru: "ru", kk: "kk", en: "en", uk: "uk" };
+const SPOKEN_ON = { kk: true, en: true, uk: true, ko: true };
+/** id варианта «На каком языке рассказывает?» (Л8d: «По-корейски» — за spoken_ko) */
+const SPOKEN_ID: Record<StoryLang, string> = { ru: "ru", kk: "kk", en: "en", uk: "uk", ko: "ko" };
 const packsIn = (pack: Pack) => (pack === "general" ? [] : [pack]);
-const told = STORY_LANGS.filter((l): l is Exclude<StoryLang, "ko"> => l !== "ko");
+const told = STORY_LANGS;
 
 describe("матрица · /start: book_any_lang включён — книга создаётся ровно с выбранными языками", () => {
   for (const lang of told) {
@@ -44,9 +48,11 @@ describe("матрица · /start: book_any_lang выключен — толь�
   }
 
   it("языки рассказа за флагами: без spoken_kk / spoken_en / spoken_uk вариант не принимается", () => {
-    for (const lang of ["kk", "en", "uk"] as const) {
+    for (const lang of ["kk", "en", "uk", "ko"] as const) {
       expect(() => parseStartChoices({ packs: [], spoken: lang, book: "ru" }, true, false, false)).toThrow(StartChoiceError);
     }
+    // Л8d: spoken_ko выключен при остальных включённых — «По-корейски» не принимается
+    expect(() => parseStartChoices({ packs: [], spoken: "ko", book: "ru" }, true, { kk: true, en: true, uk: true }, false)).toThrow(StartChoiceError);
   });
 
   it("книга с en / uk без флага недоступна на любом пакете", () => {
@@ -58,35 +64,72 @@ describe("матрица · /start: book_any_lang выключен — толь�
   });
 });
 
-describe("матрица · /start: рассказ по-корейски", () => {
-  it("варианта «По-корейски» на /start и в листе «Вопросы» нет (слой spoken у ko — off, решение — #1201)", () => {
-    const ids = spokenChoicesV3(SPOKEN_ON).map((c) => c.id);
-    expect(ids).toEqual(["ru,koryo", "ru", "ru,kk", "kk", "en", "uk"]);
-    // движок при этом умеет: рассказ целиком на корё мар (spoken_langs = ["koryo"]) → вопросы по-корейски
+describe("матрица · /start: рассказ по-корейски (Л8d, решение Данила 18.12, #1201 — за spoken_ko)", () => {
+  const OFF_KO = { kk: true, en: true, uk: true };
+  it("без spoken_ko варианта «По-корейски» на /start и в листе «Вопросы» нет — как раньше", () => {
+    expect(spokenChoicesV3(OFF_KO).map((c) => c.id)).toEqual(["ru,koryo", "ru", "ru,kk", "kk", "en", "uk"]);
+    expect(spokenLangsOf("ko", OFF_KO)).toBeNull();
+    // движок, как и раньше: рассказ целиком на корё мар → вопросы по-корейски; ru + корё мар → по-русски
     expect(questionLangOf(["koryo"])).toBe("ko");
     expect(questionLangOf(["ru", "koryo"])).toBe("ru");
   });
-  it.todo("рассказ по-корейски выбирается на /start и проходит весь путь — решение Данила в #1201 (нужен ли язык рассказа ko)");
+  it("со spoken_ko — вариант на /start и в листе «Вопросы»; пакет традиций не добавляется; вопросы по-корейски", () => {
+    expect(spokenChoicesV3(SPOKEN_ON).map((c) => c.id)).toEqual(["ru,koryo", "ru", "ru,kk", "kk", "en", "uk", "ko"]);
+    expect(spokenLangsOf("ko", SPOKEN_ON)).toEqual(["ko"]);
+    expect(spokenIdOf(["ko"])).toBe("ko");
+    const r = parseStartChoices({ packs: [], spoken: "ko", book: "ko,ru" }, true, SPOKEN_ON, true);
+    expect(r).toMatchObject({ culture_packs: ["general"], spoken_langs: ["ko"], book_langs: ["ko", "ru"] });
+    expect(questionLangOf(r.spoken_langs)).toBe("ko");
+  });
+  it("рассказ по-корейски проходит весь путь: оригинал — корейский (и короткий ответ тоже), перевод — на остальные языки книги", async () => {
+    expect(detectOrigin([{ answers: [SAMPLES.ko.text] }], { spokenLangs: ["ko"], known: ALL_BOOK_LANGS })).toBe("ko");
+    expect(detectOrigin([{ answers: ["아버지는 작업반장이었어요."] }], { spokenLangs: ["ko"], known: ALL_BOOK_LANGS })).toBe("ko");
+    const r = await run({ told: "ko", langs: ["ko", "ru"], any: true, spoken: ["ko"] });
+    expect(r.status).toBe("ready");
+    expect(r.original).toBe("ko");
+    expect(r.translatedTo).toEqual(["ru"]);
+  });
+  it("лестница book_native у ko — как у en / uk: ниже on (по умолчанию off) — через русский", async () => {
+    for (const lang of ["ko", "en", "uk"] as const) {
+      const r = await run({ told: lang, langs: [lang, "ru"], any: true, stages: {}, spoken: [lang] });
+      expect(r.original, lang).toBe("ru");
+      expect(r.calls.filter((c) => c.step === "edit").map((c) => c.lang), lang).toEqual(["ru"]);
+    }
+  });
 });
 
-describe("start_v3: умолчания карточки «Как будет устроена книга» — зафиксировано как есть (решения — отчёт, раздел «Решения продукта»)", () => {
+describe("start_v3: умолчания карточки «Как будет устроена книга» (решения Данила 18.12, #1288)", () => {
   const opts = { kkOn: true, spokenKkOn: SPOKEN_ON };
-  it("ссылка АКНЦ (?pack=koryo) — ru + корё мар, книга ru | ko, как в проде", () => {
-    expect(startDefaultsFor({ packs: ["koryo"], locale: "ru", country: "KZ" }, opts)).toMatchObject({ packs: ["koryo"], spoken: "ru,koryo", book: "ru,ko" });
+  const any = { ...opts, anyOn: true };
+  it("ссылка АКНЦ (?pack=koryo) — ru + корё мар, книга ru | ko, как в проде (с book_any_lang и без)", () => {
+    for (const o of [opts, any]) expect(startDefaultsFor({ packs: ["koryo"], locale: "ru", country: "KZ" }, o)).toMatchObject({ packs: ["koryo"], spoken: "ru,koryo", book: "ru,ko" });
   });
-  it("Казахстан, интерфейс kk — рассказ по-казахски, книга «ru,kk» (русский основным: порядок kk первым — #1288 п. 2)", () => {
+  it("без book_any_lang — прежние умолчания: kk (KZ) → kk, «ru,kk»; uk → uk, «ru»; en / ko → ru, «ru»", () => {
     expect(startDefaultsFor({ packs: [], locale: "kk", country: "KZ" }, opts)).toMatchObject({ packs: ["kz"], spoken: "kk", book: "ru,kk" });
-  });
-  it("интерфейс uk — рассказ по-украински, а книга по умолчанию только русская (украинского в книге нет)", () => {
     expect(startDefaultsFor({ packs: [], locale: "uk", country: "UA" }, opts)).toMatchObject({ packs: ["ua"], spoken: "uk", book: "ru" });
-  });
-  it("интерфейс en / ko — рассказ и книга по умолчанию русские", () => {
     for (const locale of ["en", "ko"]) expect(startDefaultsFor({ packs: [], locale, country: "US" }, opts)).toMatchObject({ spoken: "ru", book: "ru" });
   });
-  it("умолчания не зависят от book_any_lang: startDefaultsFor флага не получает (варианты книги — прежние три)", () => {
-    const src = readFileSync(path.join(process.cwd(), "lib/interview/start-choices.ts"), "utf8");
-    const fn = src.slice(src.indexOf("export function startDefaultsFor"));
-    expect(fn.slice(0, fn.indexOf("\n}\n"))).toContain("bookChoicesV3(opts.kkOn)");
+  it("с book_any_lang: kk (KZ) → рассказ kk, книга «kk,ru»; uk → рассказ uk, книга «uk»", () => {
+    expect(startDefaultsFor({ packs: [], locale: "kk", country: "KZ" }, any)).toMatchObject({ packs: ["kz"], spoken: "kk", book: "kk,ru" });
+    expect(startDefaultsFor({ packs: [], locale: "uk", country: "UA" }, any)).toMatchObject({ packs: ["ua"], spoken: "uk", book: "uk" });
+  });
+  it("с book_any_lang: en → рассказ ru, книга «en,ru»; ko → рассказ ru, книга «ko,ru» (и со spoken_ko рассказ по умолчанию русский)", () => {
+    expect(startDefaultsFor({ packs: [], locale: "en", country: "US" }, any)).toMatchObject({ spoken: "ru", book: "en,ru" });
+    expect(startDefaultsFor({ packs: [], locale: "ko", country: "KR" }, any)).toMatchObject({ spoken: "ru", book: "ko,ru" });
+  });
+  it("с book_any_lang остальное — как было: интерфейс ru (KZ) — «ru» и подсказка; ?pack=kz на русском — «ru,kk»", () => {
+    expect(startDefaultsFor({ packs: [], locale: "ru", country: "KZ" }, any)).toMatchObject({ spoken: "ru", book: "ru", suggestKz: true });
+    expect(startDefaultsFor({ packs: ["kz"], locale: "ru", country: "KZ" }, any)).toMatchObject({ spoken: "ru", book: "ru,kk" });
+  });
+  it("только языки, которые разрешают реестр и флаги: kk без lang_kk — книга «ru», без spoken_kk — «по-русски, с казахскими словами»", () => {
+    expect(startDefaultsFor({ packs: [], locale: "kk", country: "KZ" }, { kkOn: false, spokenKkOn: false, anyOn: true })).toMatchObject({ spoken: "ru,kk", book: "ru" });
+    expect(startDefaultsFor({ packs: [], locale: "uk", country: "UA" }, { kkOn: true, spokenKkOn: { kk: true }, anyOn: true })).toMatchObject({ spoken: "ru", book: "uk" });
+  });
+  it("умолчание — всегда вариант разбора /start: книга создаётся ровно с ним", () => {
+    for (const locale of ["kk", "uk", "en", "ko", "ru"]) {
+      const d = startDefaultsFor({ packs: [], locale, country: locale === "kk" ? "KZ" : "US" }, any);
+      expect(parseStartChoices({ packs: d.packs, spoken: d.spoken, book: d.book }, true, SPOKEN_ON, true).book_langs.join(",")).toBe(d.book);
+    }
   });
 });
 
@@ -94,9 +137,12 @@ describe("смена языка на лету и /start дают одно и т�
   it("/start «По-украински» добавляет пакет ua", () => {
     expect(parseStartChoices({ packs: ["koryo"], spoken: "uk", book: "ru" }, true, SPOKEN_ON, false).culture_packs).toEqual(expect.arrayContaining(["koryo", "ua"]));
   });
-  it.fails(`лист «Вопросы: Українська» (lang_live) тоже добавляет пакет ua · ${ISSUES.A18}`, () => {
+  // Л8d (решение Данила 18.12): смена языка на лету пакет традиций НЕ меняет — находка A-18 закрыта решением, а не кодом
+  it(`лист «Вопросы: Українська» (lang_live) пакет традиций не трогает — меняется только язык рассказа · ${ISSUES.A18}`, () => {
     // действие setQuestionLangAction пишет только storytellers.spoken_langs — пакеты семьи не трогает
     const src = readFileSync(path.join(process.cwd(), "app/(family)/record/[token]/lang-actions.ts"), "utf8");
-    expect(src).toMatch(/culture_packs|setPacks|normalizePacks/);
+    const code = src.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
+    expect(code).not.toMatch(/culture_packs|setPacks|normalizePacks|setCulturePacks/);
+    expect(code).toMatch(/setSpokenLangs|spoken_langs = langs/);
   });
 });
