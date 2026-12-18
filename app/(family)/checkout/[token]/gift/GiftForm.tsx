@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
+import { useT } from "@/lib/i18n/client";
 
 type Gift = { sku: string; title: string; code: string };
 
@@ -12,6 +13,7 @@ type Gift = { sku: string; title: string; code: string };
 export type GiftBook = { token: string; name: string };
 
 export function GiftForm({ token: hereToken, initial, v3 = false, books }: { token: string; initial?: string; v3?: boolean; books?: GiftBook[] }) {
+  const { t } = useT();
   // #1293: у аккаунта больше одной книги — подарок для выбранной (по умолчанию — книга этой ссылки)
   const [token, setToken] = useState(hereToken);
   const [code, setCode] = useState(initial ?? "");
@@ -39,9 +41,9 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
       .then(({ res, data }) => {
         if (!alive) return;
         if (res.ok && data.gift) setGift(data.gift);
-        else setError(data.message ?? "Код не подошёл");
+        else setError(data.message ?? t("api.promo.notValid"));
       })
-      .catch(() => alive && setError("Нет связи — попробуйте ещё раз"));
+      .catch(() => alive && setError(t("pay.err.netShort")));
     return () => {
       alive = false;
     };
@@ -54,11 +56,11 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
     setError(null);
     try {
       const { res, data } = await call({ code: code.trim(), preview: true });
-      if (!res.ok || !data.gift) throw new Error(data.message ?? "Код не подошёл");
+      if (!res.ok || !data.gift) throw new Error(data.message ?? t("api.promo.notValid"));
       setGift(data.gift);
     } catch (e) {
       setGift(null);
-      setError(e instanceof Error ? e.message : "Нет связи — попробуйте ещё раз");
+      setError(e instanceof Error ? e.message : t("pay.err.netShort"));
     } finally {
       setBusy(false);
     }
@@ -70,10 +72,10 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
     setError(null);
     try {
       const { res, data } = await call({ code: gift.code });
-      if (!res.ok || data.status !== "paid") throw new Error(data.message ?? "Не получилось активировать — попробуйте ещё раз");
+      if (!res.ok || data.status !== "paid") throw new Error(data.message ?? t("pay.gift.failed"));
       setDone({ title: data.title ?? gift.title });
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Нет связи — попробуйте ещё раз");
+      setError(e instanceof Error ? e.message : t("pay.err.netShort"));
     } finally {
       setBusy(false);
     }
@@ -85,12 +87,12 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
     return (
       <div className="flex flex-col gap-3" data-testid="gift-done">
         <section role="status" className={v3 ? SHOP_V3.cardOwned : cardCls("paper", "md", "flex flex-col gap-1", "border-jade/40")}>
-          <p className="text-sm tracking-widest text-jade uppercase">Подарок активирован ✓</p>
+          <p className="text-sm tracking-widest text-jade uppercase">{t("pay.gift.done")}</p>
           <p className={v3 ? SHOP_V3.h3 : "font-serif text-2xl"}>{done.title}</p>
-          <p className="text-ink-soft">Книга открыта без оплаты. Чек с нулевой суммой придёт на почту.</p>
+          <p className="text-ink-soft">{t("pay.gift.doneNote")}</p>
         </section>
         <Link href={`/f/${enc}`} className={primary}>
-          К книге
+          {t("nav.toBook")}
         </Link>
       </div>
     );
@@ -98,7 +100,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
 
   const choose = books && books.length > 1 && (
     <fieldset className="flex flex-col gap-2" data-testid="gift-books">
-      <legend className={v3 ? SHOP_V3.h3 : "font-semibold"}>Для какой книги подарок?</legend>
+      <legend className={v3 ? SHOP_V3.h3 : "font-semibold"}>{t("pay.gift.which")}</legend>
       {books.map((b, i) => (
         <label key={i} className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-card border px-4 py-3 ${b.token === token ? "border-seal bg-paper-deep" : "border-line bg-paper"}`}>
           <input
@@ -113,7 +115,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
             className="size-5 accent-seal"
             data-testid={`gift-book-${i}`}
           />
-          <span className="font-semibold">«{b.name}»</span>
+          <span className="font-semibold">{t("pay.gift.bookName", { name: b.name })}</span>
         </label>
       ))}
     </fieldset>
@@ -123,7 +125,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
     <div className="flex flex-col gap-3">
       {choose}
       <label htmlFor="gift-code" className={v3 ? SHOP_V3.h3 : "font-semibold"}>
-        Код подарка
+        {t("pay.gift.code")}
       </label>
       <div className="flex gap-2">
         <input
@@ -141,16 +143,16 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
           className={v3 ? SHOP_V3.input : "min-h-12 min-w-0 flex-1 rounded-button border border-line bg-paper px-4 text-ink"}
         />
         <button type="button" onClick={() => void check()} disabled={busy || !code.trim()} className={v3 ? SHOP_V3.secondaryInline : buttonCls("secondary", "md")} data-testid="gift-check">
-          {busy && !gift ? "Проверяем…" : "Проверить"}
+          {busy && !gift ? t("pay.checking") : t("pay.check")}
         </button>
       </div>
       {gift && (
         <section className={v3 ? SHOP_V3.card : cardCls("paper", "md", "flex flex-col gap-1")} data-testid="gift-preview">
           <span className="flex items-baseline justify-between gap-3">
             <span className="font-semibold">{gift.title}</span>
-            <span className="whitespace-nowrap text-jade">в подарок</span>
+            <span className="whitespace-nowrap text-jade">{t("pay.free")}</span>
           </span>
-          <span className="text-sm text-ink-soft">Оплата не нужна</span>
+          <span className="text-sm text-ink-soft">{t("pay.gift.noPay")}</span>
         </section>
       )}
       {error && (
@@ -159,7 +161,7 @@ export function GiftForm({ token: hereToken, initial, v3 = false, books }: { tok
         </p>
       )}
       <button type="button" onClick={() => void activate()} disabled={busy || !gift} className={primary} data-testid="gift-activate">
-        {busy && gift ? "Активируем…" : "Активировать подарок"}
+        {busy && gift ? t("pay.gift.activating") : t("pay.gift.title")}
       </button>
     </div>
   );

@@ -28,6 +28,7 @@ import { ClientFamily } from "@/app/_ui/ClientFamily";
 import { BookShellV3 } from "@/components/book/v3/BookShellV3";
 import { BOOK_V3 } from "@/components/book/v3/classes";
 import { designV3For } from "@/lib/flags/preview";
+import { getLocale } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Книга · Книга семьи", robots: { index: false, follow: false } };
@@ -75,8 +76,10 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   const ready = book.chapters_ready;
   // #558: «Готово для книги» — главы-разделы, как в оглавлении PDF; рассказы — в подсказке
   const sections = book.sections_ready;
+  // Л8e (#1177): дата «собрано …» — по языку интерфейса (без i18n_v1 — ru, как было)
+  const locale = await getLocale();
   const builtAt = book.built_at
-    ? new Date(book.built_at).toLocaleString("ru-RU", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Almaty" })
+    ? new Date(book.built_at).toLocaleString(locale === "ru" ? "ru-RU" : locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Almaty" })
     : null;
   const meta = [lifeYears(storyteller), storyteller?.birth_place].filter(Boolean).join(" · ");
   // #299: подписи по языкам книги — RU + KR как было, RU + KZ / только RU без корейского

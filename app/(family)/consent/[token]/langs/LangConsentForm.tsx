@@ -3,8 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
+import { useT } from "@/lib/i18n/client";
 
 export function LangConsentForm({ token, langs }: { token: string; langs: string }) {
+  const { t } = useT();
   const router = useRouter();
   const [agree, setAgree] = useState(false);
   // #1243: галочка, поставленная до гидрации, — в состояние (кнопка включается по ней)
@@ -23,11 +25,11 @@ export function LangConsentForm({ token, langs }: { token: string; langs: string
         body: JSON.stringify({ langs, agree: true }),
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string };
-      if (!res.ok) throw new Error(data.message ?? "Не получилось сохранить. Попробуйте ещё раз.");
+      if (!res.ok) throw new Error(data.message ?? t("pay.err.save"));
       router.push(`/f/${encodeURIComponent(token)}`);
       router.refresh();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Нет связи. Проверьте интернет и попробуйте ещё раз.");
+      setError(e instanceof Error ? e.message : t("pay.err.net"));
       setBusy(false);
     }
   }
@@ -36,7 +38,7 @@ export function LangConsentForm({ token, langs }: { token: string; langs: string
     <div className="flex flex-col gap-3">
       <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink has-[:checked]:border-ink">
         <input ref={early} type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} className="size-5 shrink-0 accent-seal" />
-        <span>Согласен</span>
+        <span>{t("pay.agree")}</span>
       </label>
       {error && <p className="rounded-card border border-danger/40 bg-paper p-4 text-danger">{error}</p>}
       <button
@@ -45,7 +47,7 @@ export function LangConsentForm({ token, langs }: { token: string; langs: string
         disabled={!agree || busy}
         className="rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60"
       >
-        {busy ? "Сохраняем…" : "Сменить языки книги"}
+        {busy ? t("pay.saving") : t("pay.consentLangs.submit")}
       </button>
     </div>
   );

@@ -2,11 +2,14 @@ import "server-only";
 // Л1f (флаг promo_v1): промокод на оплате — общий шаг ручек /api/checkout и /api/checkout/gift. Проверка кода (перебор,
 // годность), расчёт той же функцией, что и заказ (pricing.ts: промокод — кандидат, не складывается), бронь на 30 минут,
 // заказ, привязка брони к заказу. Семье при любой неудаче — «Код не подошёл» (или «Слишком много попыток»).
+// Л8e (#1177): тексты — на языке интерфейса (apiT, ключи api.promo.*); по смыслу те же — не раскрываем, есть ли код.
 import { AccessError } from "@/lib/db/access";
 import type { Payments, CartInput, CreateOrderResult } from "../service";
 import type { Quote } from "../pricing";
 import { isPaidStatus, type PaymentsStore } from "../store";
-import { discountLabel, isFullOffer, KEPT_BETTER_RU, NOT_VALID_RU, normalizePromo, prettyCode, type PromoCampaign, type PromoOffer } from "./core";
+import { apiT } from "@/lib/i18n/api";
+import type { T } from "@/lib/i18n/translate";
+import { discountLabel, isFullOffer, normalizePromo, prettyCode, type PromoCampaign, type PromoOffer } from "./core";
 import { promoOn, promoService, whoFor } from "./server";
 import type { Promo, Who } from "./service";
 
@@ -18,6 +21,8 @@ export interface PromoCtx {
   offer: PromoOffer;
   /** Код для экрана: «ABCDE-FGHJK» / «ZIMA2027» */
   shown: string;
+  /** Л8e: тексты ответа — на языке интерфейса запроса */
+  t: T;
 }
 
 /** Что показать под полем промокода. */
@@ -34,11 +39,12 @@ export interface PromoView {
   gift: boolean;
 }
 
-const notValid = () => new AccessError("bad_request", NOT_VALID_RU);
+const notValid = (t: T) => new AccessError("bad_request", t("api.promo.notValid"));
 
 /** Проверить введённый код для семьи. Флаг выключен, порта нет, код не подошёл — AccessError «Код не подошёл». */
 export async function startPromo(family: { id: string; labs?: string[] | null }, raw: string, store: PaymentsStore): Promise<PromoCtx> {
-  if (!promoOn({ familyId: family.id, labs: family.labs ?? [] })) throw notValid();
+  const t = await apiT();
+  if (!promoOn({ familyId: family.id, labs: family.labs ?? [] })) throw notValid(t);
   const promo = promoService()!;
   const who = await whoFor(family.id, {
     setDevice: true,
@@ -46,24 +52,24 @@ export async function startPromo(family: { id: string; labs?: string[] | null },
     legacyPaid: async () => (await store.legacyOrders(family.id)).length,
   });
   const c = await promo.check(raw, who);
-  if (!c.ok) throw new AccessError("bad_request", c.message);
-  return { promo, who, campaign: c.campaign, codeId: c.code.id, offer: c.offer, shown: prettyCode(normalizePromo(raw)) };
+  if (!c.ok) throw new AccessError("bad_request", t(c.reason === "rate_limited" ? "api.promo.tooMany" : "api.promo.notValid"));
+  return { promo, who, campaign: c.campaign, codeId: c.code.id, offer: c.offer, shown: prettyCode(normalizePromo(raw)), t };
 }
 
 /** Итог расчёта с промокодом для экрана. Код к корзине не подходит вовсе (best = 0) — «Код не подошёл». */
 export function promoView(ctx: PromoCtx, q: Quote, o: { giftScreen?: boolean } = {}): PromoView {
   if (ctx.campaign.kind === "gift" && !o.giftScreen) return { code: ctx.shown, label: discountLabel(ctx.campaign), applied: false, discountKzt: 0, kept: false, message: null, gift: true };
   const p = q.promo;
-  if (!p || p.bestKzt === 0) throw notValid();
+  if (!p || p.bestKzt === 0) throw notValid(ctx.t);
   // 100 % (в том числе скидка в ₸ на всю цену) — только аккаунту с подтверждённой почтой
-  if (p.applied && q.amountKzt === 0 && !ctx.who.account) throw notValid();
+  if (p.applied && q.amountKzt === 0 && !ctx.who.account) throw notValid(ctx.t);
   return {
     code: ctx.shown,
     label: discountLabel(ctx.campaign),
     applied: p.applied,
     discountKzt: p.discountKzt,
     kept: !p.applied,
-    message: p.applied ? null : KEPT_BETTER_RU,
+    message: p.applied ? null : ctx.t("api.promo.kept"),
     gift: false,
   };
 }
@@ -77,9 +83,9 @@ export async function orderWithPromo(p: Payments, ctx: PromoCtx, cart: CartInput
   // подарок оформляется только экраном «Активировать подарок» (/api/checkout/gift); на обычной оплате он сюда не доходит
   const view = promoView(ctx, q, { giftScreen: true });
   if (!view.applied) return { ...(await p.createOrder({ ...cart, promo: null })), promo: view };
-  if (isFullOffer(ctx.campaign) && !ctx.who.account) throw notValid();
+  if (isFullOffer(ctx.campaign) && !ctx.who.account) throw notValid(ctx.t);
   const r = await ctx.promo.reserve({ codeId: ctx.codeId, campaignId: ctx.campaign.id }, ctx.who, view.discountKzt);
-  if (!r.ok) throw notValid();
+  if (!r.ok) throw notValid(ctx.t);
   try {
     const order = await p.createOrder({ ...cart, promo: ctx.offer });
     if (!order.created && isPaidStatus(order.order.status)) await ctx.promo.release(r.redemption.id);

@@ -10,9 +10,13 @@ import { toFamilyRegion } from "@/lib/regions/redirect";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
+import { getT } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Книга семьи · оплата (демо)", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("pay.demo.meta"), robots: { index: false, follow: false } };
+}
 
 // /checkout/<token>/pay?order=<id> — S1а (флаг payments_v2, PAY_DEMO_FLOW=redirect): «страница оплаты провайдера» демо.
 // Так выглядит редирект к настоящему эквайеру: данные карты вводятся у него, к нам приходит только уведомление.
@@ -32,8 +36,9 @@ export default async function DemoPayPage({
   if (!view) return <LinkNotFound token={token} />;
   const order = orderId && /^[0-9a-f-]{36}$/.test(orderId) ? await serverPayments().getStatus(orderId) : null;
   if (!order || order.family_id !== view.family.id) notFound();
-  const t = encodeURIComponent(token);
-  const done = from === "record" ? `/checkout/${t}?from=record` : `/extras/${t}?paid=1`;
+  const enc = encodeURIComponent(token);
+  const done = from === "record" ? `/checkout/${enc}?from=record` : `/extras/${enc}?paid=1`;
+  const { t } = await getT();
 
   // Д3c (флаг design_v3): тот же экран «провайдера» в виде v3
   const v3 = await designV3For(view.family);
@@ -47,20 +52,20 @@ export default async function DemoPayPage({
           </p>
         ))}
         <p className="flex items-baseline justify-between gap-3 border-t border-line pt-2 font-semibold">
-          <span>Итого</span>
+          <span>{t("pay.total")}</span>
           <span className={v3 ? `text-4xl ${SHOP_V3.price}` : "font-serif text-2xl"}>{formatKzt(order.amount_kzt)}</span>
         </p>
       </section>
       <p role="note" className={v3 ? SHOP_V3.note : cardCls("deep", "md", "text-ink-soft", "border-gold/50")}>
-        <strong className={v3 ? "text-walnut" : "text-ink"}>Демо-оплата: деньги не списываются.</strong> Здесь у настоящего провайдера была бы форма карты.
+        <strong className={v3 ? "text-walnut" : "text-ink"}>{t("pay.demo.note.strong")}</strong> {t("pay.demo.note.text")}
       </p>
-      <PayDemo v3={v3} token={token} orderId={order.id} status={order.status} doneHref={done} failHref={`/checkout/${t}`} />
+      <PayDemo v3={v3} token={token} orderId={order.id} status={order.status} doneHref={done} failHref={`/checkout/${enc}`} />
     </>
   );
 
   if (v3) {
     return (
-      <FamilyScreen eyebrow="Демо-провайдер оплаты" title={`Оплата заказа № ${order.number}`}>
+      <FamilyScreen eyebrow={t("pay.demo.eyebrow")} title={t("pay.demo.title", { number: order.number })}>
         {body}
       </FamilyScreen>
     );
@@ -68,8 +73,8 @@ export default async function DemoPayPage({
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
-      <p className="text-sm tracking-widest text-muted uppercase">Демо-провайдер оплаты</p>
-      <h1 className="font-serif text-3xl leading-tight">Оплата заказа № {order.number}</h1>
+      <p className="text-sm tracking-widest text-muted uppercase">{t("pay.demo.eyebrow")}</p>
+      <h1 className="font-serif text-3xl leading-tight">{t("pay.demo.title", { number: order.number })}</h1>
       {body}
     </main>
   );

@@ -9,6 +9,7 @@ import { AudioPartsSchema, partsDurationSec } from "@/lib/pipeline/parts";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_family/http";
 import { track } from "@/lib/analytics/track";
 import { platformOf } from "@/lib/analytics/props";
+import { apiT } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 
@@ -39,15 +40,15 @@ export async function POST(req: Request) {
     const view = await requireFamily(token, "record");
     const body = Body.parse(raw ?? {});
     const st = findStoryteller(view, body.storytellerId);
-    if (!(await recordingAllowed(view, st))) throw new AccessError("consent_required", "Сначала нужно согласие рассказчика на запись");
-    if (!isOwnAudioPath(body.path, view.family.id, st.id, "story")) throw new AccessError("bad_request", "Неверный путь записи");
+    if (!(await recordingAllowed(view, st))) throw new AccessError("consent_required", (await apiT())("api.story.needConsent"));
+    if (!isOwnAudioPath(body.path, view.family.id, st.id, "story")) throw new AccessError("bad_request", (await apiT())("api.story.badPath"));
     const parts = body.parts ?? null;
     if (parts) {
-      if (parts[0]!.path !== body.path || new Set(parts.map((p) => p.path)).size !== parts.length) throw new AccessError("bad_request", "Неверные части записи");
-      if (parts.some((p) => !isOwnAudioPath(p.path, view.family.id, st.id, "story"))) throw new AccessError("bad_request", "Неверный путь записи");
+      if (parts[0]!.path !== body.path || new Set(parts.map((p) => p.path)).size !== parts.length) throw new AccessError("bad_request", (await apiT())("api.story.badParts"));
+      if (parts.some((p) => !isOwnAudioPath(p.path, view.family.id, st.id, "story"))) throw new AccessError("bad_request", (await apiT())("api.story.badPath"));
     }
     const parent = body.parentStoryId ? view.stories.find((s) => s.id === body.parentStoryId) : null;
-    if (body.parentStoryId && (!parent || parent.storyteller_id !== st.id)) throw new AccessError("bad_request", "Основная история не найдена");
+    if (body.parentStoryId && (!parent || parent.storyteller_id !== st.id)) throw new AccessError("bad_request", (await apiT())("api.story.noParent"));
 
     const story = await getFamilyStore().createStory(view.family.id, {
       storyteller_id: st.id,

@@ -16,6 +16,7 @@ import { langLive } from "./kk/lang-live";
 import { bookStatus } from "./kk/book-status";
 import { bookAny } from "./kk/book-any";
 import { bookTexts } from "./kk/book-texts";
+import { pay } from "./kk/pay";
 import { listen } from "./kk/listen";
 
-export const kk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...listen };
+export const kk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen };

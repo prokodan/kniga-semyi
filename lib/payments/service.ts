@@ -21,6 +21,7 @@
 //   «двойная оплата»: без прав, автоматический возврат и тревога. Статус печати (#1015): возврат печати после передачи в
 //   типографию запрещён (кроме брака). onPaid — событие order_paid и письмо-чек (#985, #995, #1000) один раз на заказ.
 import { createHash } from "node:crypto";
+import { translate, type Key, type Vars } from "@/lib/i18n/translate";
 import { bookRelation, distinctBooks, type OwnedBook } from "./books";
 import { findSku, isBookSku, planOfSku, rightsOf, sellable, skuTitle, type PriceBook, type Right } from "./catalog";
 import type { PaymentProvider } from "./port";
@@ -50,8 +51,15 @@ export class PaymentError extends Error {
       | "bad_stage"
       | "bad_amount",
     message: string,
+    /** Л8e (#1177): ключ словаря api.pay.* — ручки семьи отвечают на языке интерфейса (paymentText); message — по-русски (журнал, админка) */
+    readonly i18n?: { key: Key; vars?: Vars },
   ) {
     super(message);
+  }
+
+  /** Ошибка с текстом из словаря: message — русская строка ключа (как было), ручка семьи переведёт по ключу. */
+  static of(code: PaymentError["code"], key: Key, vars?: Vars): PaymentError {
+    return new PaymentError(code, translate("ru", key, vars), vars ? { key, vars } : { key });
   }
 }
 
@@ -191,7 +199,7 @@ export function createPayments(deps: PaymentsDeps) {
 
   function provider(name: string): PaymentProvider {
     const p = deps.providers[name];
-    if (!p) throw new PaymentError("unknown_provider", "Такого способа оплаты нет");
+    if (!p) throw PaymentError.of("unknown_provider", "api.pay.unknownProvider");
     return p;
   }
 
@@ -238,12 +246,12 @@ export function createPayments(deps: PaymentsDeps) {
   }
 
   async function createOrder(i: CartInput): Promise<CreateOrderResult> {
-    if (i.items.length === 0) throw new PaymentError("empty", "Корзина пуста");
+    if (i.items.length === 0) throw PaymentError.of("empty", "api.pay.empty");
     const at = now();
     const book = await deps.priceBook(at);
     for (const it of i.items) {
-      if (!findSku(it.sku)) throw new PaymentError("unknown_sku", "Такого варианта нет — выберите, пожалуйста, ещё раз");
-      if (!sellable(book, it.sku, at)) throw new PaymentError("not_sellable", "Это пока нельзя оплатить");
+      if (!findSku(it.sku)) throw PaymentError.of("unknown_sku", "api.pay.noVariant");
+      if (!sellable(book, it.sku, at)) throw PaymentError.of("not_sellable", "api.pay.notSellable");
     }
     // Тот же ключ — тот же заказ (двойной тап, повтор запроса), без пересчёта.
     const [ents, legacy] = await Promise.all([store.entitlementsOf(i.familyId), store.legacyOrders(i.familyId)]);
@@ -253,7 +261,7 @@ export function createPayments(deps: PaymentsDeps) {
     const rels = i.items.map((it) => (isBookSku(it.sku) ? bookRelation(owned, it.sku, it.meta?.storyteller ?? null) : null));
     const dup = rels.flatMap((r) => (r?.kind === "owned" ? [r.sku] : []));
     if (dup.length > 0) {
-      if (dup.length < i.items.length) throw new PaymentError("already_owned", "Эта книга у вас уже есть — уберите её из заказа, пожалуйста");
+      if (dup.length < i.items.length) throw PaymentError.of("already_owned", "api.pay.alreadyOwned");
       const sku = dup[0]!;
       const ent = ents.find((e) => e.sku === sku && isActive(e, at) && e.order_id);
       const order = ent?.order_id ? await store.getOrder(ent.order_id) : null;
@@ -270,7 +278,7 @@ export function createPayments(deps: PaymentsDeps) {
     // Язык книги: этот язык уже куплен (право extra.lang.<код>) — возвращаем покупку.
     if (i.items.length === 1 && i.items[0]!.sku === "extra.lang") {
       const lang = i.items[0]!.meta?.lang;
-      if (!lang || !/^[a-z]{2}$/.test(lang)) throw new PaymentError("not_sellable", "Не указан язык книги");
+      if (!lang || !/^[a-z]{2}$/.test(lang)) throw PaymentError.of("not_sellable", "api.pay.noBookLang");
       const ent = ents.find((e) => e.sku === `extra.lang.${lang}` && isActive(e, at) && e.order_id);
       const order = ent?.order_id ? await store.getOrder(ent.order_id) : null;
       if (order) return { order, created: false };
@@ -309,7 +317,7 @@ export function createPayments(deps: PaymentsDeps) {
       // параллельный вызов успел с ДРУГОЙ корзиной — ещё круг (его заказ закроется, последняя корзина побеждает)
       if (r.created || r.order.idempotency_key === i.idempotencyKey || sameCart(r.order, q) || r.order.open_key !== openKey) return r;
     }
-    throw new PaymentError("not_sellable", "Заказ сейчас меняется в другой вкладке — обновите страницу, пожалуйста");
+    throw PaymentError.of("not_sellable", "api.pay.busy");
   }
 
   /**
@@ -437,7 +445,7 @@ export function createPayments(deps: PaymentsDeps) {
   /** Платёж по заказу: created → pending. Бесплатный заказ (0 ₸ — подарок, 100 % скидка) оплачен сразу. */
   async function createPayment(order: OrderRow, urls: { returnUrl: string; failUrl: string; resultUrl: string }): Promise<PaymentStart & { confirmation: { rawBody: string; signature: string } | null }> {
     if (isPaidStatus(order.status)) return { order, redirectUrl: null, confirmation: null };
-    if (order.status !== "created" && order.status !== "pending") throw new PaymentError("not_paid", "Этот заказ уже закрыт — оформите, пожалуйста, заново");
+    if (order.status !== "created" && order.status !== "pending") throw PaymentError.of("not_paid", "api.pay.closed");
     if (order.amount_kzt === 0) {
       await settlePaid(order, ["created", "pending"], { status: "paid", paid_at: now().toISOString() });
       return { order: (await store.getOrder(order.id)) ?? order, redirectUrl: null, confirmation: null };
@@ -503,30 +511,30 @@ export function createPayments(deps: PaymentsDeps) {
   /** Возврат одним платежом на остаток; Т12 (#1126): amountKzt — часть (меньше остатка) или ровно остаток. by — «actor_kind:actor_id». */
   async function refund(orderId: string, reason: string, amountKzt?: number, by?: string): Promise<OrderRow> {
     const order = await store.getOrder(orderId);
-    if (!order) throw new PaymentError("unknown_order", "Заказ не найден");
+    if (!order) throw PaymentError.of("unknown_order", "api.pay.orderNotFound");
     if (order.status === "refunded") {
       if (amountKzt === undefined) return order;
-      throw new PaymentError("not_refundable", "Заказ уже возвращён полностью");
+      throw PaymentError.of("not_refundable", "api.pay.refundedAll");
     }
-    if (!isPaidStatus(order.status)) throw new PaymentError("not_refundable", "Вернуть можно только оплаченный заказ");
+    if (!isPaidStatus(order.status)) throw PaymentError.of("not_refundable", "api.pay.refundOnlyPaid");
     // Л1f: возврат — только реально оплаченное; заказ по промокоду на 0 ₸ денег не брал (код после возврата не восстанавливается)
-    if (order.mode === "promo" || order.amount_kzt === 0) throw new PaymentError("not_refundable", "Заказ оплачен промокодом целиком — возвращать нечего");
+    if (order.mode === "promo" || order.amount_kzt === 0) throw PaymentError.of("not_refundable", "api.pay.refundPromo");
     const left = netPaidKzt(order);
     const want = amountKzt ?? left;
-    if (!Number.isInteger(want) || want <= 0) throw new PaymentError("bad_amount", "Сумма возврата — целое число тенге больше нуля");
-    if (want > left) throw new PaymentError("bad_amount", `Сумма больше остатка по заказу: можно вернуть не больше ${left} ₸`);
+    if (!Number.isInteger(want) || want <= 0) throw PaymentError.of("bad_amount", "api.pay.refundAmount");
+    if (want > left) throw PaymentError.of("bad_amount", "api.pay.refundTooMuch", { left });
     const min = provider(order.provider).supports.minPartialRefundKzt ?? 1;
-    if (want < left && want < min) throw new PaymentError("bad_amount", `Минимальный частичный возврат — ${min} ₸`);
+    if (want < left && want < min) throw PaymentError.of("bad_amount", "api.pay.refundMin", { min });
     // возвраты, ещё не доведённые до конца (requested моложе 30 минут), держат свою сумму: два оператора не вернут больше остатка
     const fresh = (r: { created_at: string }) => ms(r.created_at) > now().getTime() - 30 * 60_000;
     const held = (await store.refundsOf(order.id)).filter((r) => r.status === "requested" && fresh(r) && !(r.amount_kzt === want && r.reason_code === reason));
     const heldKzt = held.reduce((a, r) => a + r.amount_kzt, 0);
-    if (want > left - heldKzt) throw new PaymentError("bad_amount", `По заказу уже идёт возврат на ${heldKzt} ₸ — дождитесь его завершения`);
+    if (want > left - heldKzt) throw PaymentError.of("bad_amount", "api.pay.refundHeld", { held: heldKzt });
     // S3a: уплаченное за эту книгу зачтено в более позднем оплаченном заказе (доплата за тариф, печать после цифры) —
     // вернуть сначала его: иначе деньги за цифру вернутся, а зачёт в печати / доплате останется (книга дешевле прайса).
     const blocker = await creditedBy(order);
     if (blocker) {
-      throw new PaymentError("not_refundable", `Эта покупка зачтена в заказе № ${blocker.number} — сначала верните его, потом этот`);
+      throw PaymentError.of("not_refundable", "api.pay.refundBlocked", { number: blocker.number });
     }
     // S3d (#1015, Р13): печать — только до типографии. После отметки «передано в типографию» вернуть можно лишь по браку.
     const ps = printStatusOf(order);
@@ -540,14 +548,14 @@ export function createPayments(deps: PaymentsDeps) {
    */
   async function setPrintStage(orderId: string, to: PrintStage): Promise<OrderRow> {
     const order = await store.getOrder(orderId);
-    if (!order) throw new PaymentError("unknown_order", "Заказ не найден");
-    if (!order.items.some(isPrintLine)) throw new PaymentError("not_print", "В этом заказе нет печатной книги");
-    if (!isPaidStatus(order.status)) throw new PaymentError("not_paid", "Печать можно отмечать только у оплаченного заказа");
+    if (!order) throw PaymentError.of("unknown_order", "api.pay.orderNotFound");
+    if (!order.items.some(isPrintLine)) throw PaymentError.of("not_print", "api.pay.notPrint");
+    if (!isPaidStatus(order.status)) throw PaymentError.of("not_paid", "api.pay.printNotPaid");
     if (order.print_stage === to) return order;
     const from: (PrintStage | null)[] = to === "sent_to_print" ? [null] : ["sent_to_print"];
     const row = await store.setPrintStage(order.id, from, to, now().toISOString());
     if (row) return row;
-    throw new PaymentError("bad_stage", to === "shipped" ? "Сначала отметьте «Передано в типографию»" : "Этот заказ уже передан в типографию");
+    throw PaymentError.of("bad_stage", to === "shipped" ? "api.pay.stageShipped" : "api.pay.stageAlready");
   }
 
   /**

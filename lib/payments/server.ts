@@ -29,6 +29,7 @@ import { createHalykProvider, halykConfigFromEnv, type HalykProvider } from "./p
 import { effectivePayProvider, PAY_PROVIDER_SETTING } from "./registry";
 import { platformStore } from "@/lib/db/staff";
 import { consumePromoFor } from "./promo/server";
+import { orderWithPromo, promoView, type PromoCtx, type PromoView } from "./promo/checkout";
 import { createPayments, legacyAsOrder, PaymentError, planOfOrderRow, type Payments, type ReconcileResult, type RightState } from "./service";
 import type { OrderRow, PaymentsStore } from "./store";
 
@@ -312,16 +313,25 @@ export async function langPriceKzt(): Promise<number> {
  * #983: покупка языка книги через заказ extra.lang (meta.lang) → платёж → уведомление → право extra.lang.<код>.
  * Демо проводит платёж сразу (instant); провайдеру с редиректом нужна двухшаговая покупка — язык применяется после
  * уведомления или сверки (docs/v3/PAYMENTS.md §8). Повтор в ту же минуту и уже купленный язык — тот же заказ.
+ * Л8e (A-04, #1397, флаг promo_v1): promo — проверенный промокод (startPromo ручки): заказ тем же orderWithPromo, что у оплаты
+ * книги и подарка (бронь, лимиты, одна лучшая скидка); ключ идемпотентности отличается — заказ с кодом и без него разные.
  */
-export async function buyLang(i: { familyId: string; token: string; lang: string; origin: string }): Promise<{ orderId: string; amountKzt: number; demo: boolean; repeated: boolean }> {
+export async function buyLang(i: {
+  familyId: string;
+  token: string;
+  lang: string;
+  origin: string;
+  promo?: PromoCtx | null;
+}): Promise<{ orderId: string; amountKzt: number; demo: boolean; repeated: boolean; promo?: PromoView }> {
   // Л2b-1: право extra.lang.<код> — для любого языка слоя book реестра (ru, kk, ko, en, uk); незнакомый код — не продаём
-  if (!isBookLangCode(i.lang)) throw new PaymentError("unknown_sku", "Такого языка книги нет");
+  if (!isBookLangCode(i.lang)) throw PaymentError.of("unknown_sku", "api.pay.noLang");
   const p = serverPayments();
-  const r = await p.createOrder({
+  const cart = {
     familyId: i.familyId,
     items: [{ sku: "extra.lang", meta: { lang: i.lang } }],
-    idempotencyKey: `lang:${i.familyId}:${i.lang}:${Math.floor(Date.now() / 60_000)}`,
-  });
+    idempotencyKey: `lang:${i.familyId}:${i.lang}:${i.promo ? `p${i.promo.codeId.slice(0, 8)}:` : ""}${Math.floor(Date.now() / 60_000)}`,
+  };
+  const r = i.promo ? await orderWithPromo(p, i.promo, cart) : await p.createOrder(cart);
   let order = r.order;
   if (order.status === "created" || order.status === "pending") {
     const t = encodeURIComponent(i.token);
@@ -337,8 +347,15 @@ export async function buyLang(i: { familyId: string; token: string; lang: string
       order = (await p.getStatus(order.id)) ?? order;
     }
   }
-  if (order.status !== "paid") throw new PaymentError("not_paid", "Оплата не прошла — попробуйте, пожалуйста, ещё раз");
-  return { orderId: order.id, amountKzt: order.amount_kzt, demo: order.mode === "demo", repeated: !r.created };
+  if (order.status !== "paid") throw PaymentError.of("not_paid", "api.pay.failed");
+  return { orderId: order.id, amountKzt: order.amount_kzt, demo: order.mode === "demo", repeated: !r.created, ...("promo" in r && r.promo ? { promo: r.promo as PromoView } : {}) };
+}
+
+/** Л8e (A-04): расчёт языка книги с промокодом для экрана — тот же расчёт, что у заказа; итог и строка промокода. */
+export async function previewLang(i: { familyId: string; lang: string; promo: PromoCtx }): Promise<{ amountKzt: number; discountKzt: number; promo: PromoView }> {
+  if (!isBookLangCode(i.lang)) throw PaymentError.of("unknown_sku", "api.pay.noLang");
+  const q = await serverPayments().preview({ familyId: i.familyId, items: [{ sku: "extra.lang", meta: { lang: i.lang } }], promo: i.promo.offer });
+  return { amountKzt: q.amountKzt, discountKzt: q.discountKzt, promo: promoView(i.promo, q) };
 }
 
 /** Л2b-1: код языка книги из реестра (слой book) — что можно продать правом extra.lang.<код>. */

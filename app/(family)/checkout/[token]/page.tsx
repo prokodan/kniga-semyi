@@ -18,9 +18,14 @@ import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
 import { promoFromCookie, promoFromInput, promoOn } from "@/lib/payments/promo/server";
+import { getT } from "@/lib/i18n/server";
+import type { T } from "@/lib/i18n/translate";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Книга семьи · выбор книги", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("pay.meta.checkout"), robots: { index: false, follow: false } };
+}
 
 // /checkout/<token> — выбор «цифра / печать» по ценам финмодели и допов → «оплачено (демо)».
 export default async function CheckoutPage({
@@ -44,35 +49,35 @@ export default async function CheckoutPage({
   const gate = await payGate(token, view.family.id);
   if (!gate.ok) return <OwnerPaysPage token={token} name={view.family.name} masked={gate.masked} next={`/checkout/${token}`} />;
 
+  const { t } = await getT();
   // S1а (флаг payments_v2): цены из prices, «Оплачено» — из orders / entitlements (старые demo_orders — для совместимости)
   const v2 = paymentsV2();
-  const offer = v2 ? await checkoutOfferV2(view.family.id, { kk: flagFor("lang_kk", { familyId: view.family.id, labs: view.family.labs, source: view.family.source }) }) : null;
+  const offer = v2 ? await checkoutOfferV2(view.family.id, t, { kk: flagFor("lang_kk", { familyId: view.family.id, labs: view.family.labs, source: view.family.source }) }) : null;
   // #556: с хорошим голосом нажатие «Продолжить запись» заранее разблокирует звук для первого вопроса
   const legacyPaid = v2 ? null : await getDemoOrderStore().latestPaid(view.family.id);
   // Л3 (#1185, флаг accounts_v1): книга по ссылке-приглашению центра — код общины центра (−15 %) подставлен в поле
   const orgCode = offer ? await orgCodeForFamily(view.family.id) : null;
   const paid = offer
     ? offer.paid && { title: offer.paid.title, amountKzt: offer.paid.amountKzt }
-    : legacyPaid && { title: planOfOrder(legacyPaid)?.fullTitle ?? "книга", amountKzt: legacyPaid.amount_kzt };
+    : legacyPaid && { title: planOfOrder(legacyPaid)?.fullTitle ?? t("pay.fallbackBook"), amountKzt: legacyPaid.amount_kzt };
 
   // Л1f (флаг promo_v1): «Есть промокод?»; код из ?promo= или ссылки /checkout/promo/<код> подставлен (проверяет сервер)
   const promo = offer && promoOn({ familyId: view.family.id, labs: view.family.labs }) ? { initial: promoFromInput(sp.promo) ?? (await promoFromCookie()) ?? undefined, giftHref: `/checkout/${token}/gift` } : null;
 
   // Д3c (флаг design_v3): тот же поток, те же блоки — в виде /pricing v3
   const v3 = await designV3For(view.family);
-  const back = offer && !recordHref ? { href: `/checkout/${token}/plan`, label: "← Тариф и покупки" } : null;
+  const back = offer && !recordHref ? { href: `/checkout/${token}/plan`, label: t("pay.backToPlan") } : null;
 
   const body = (
     <>
       <p role="note" className={v3 ? SHOP_V3.note : cardCls("deep", "md", "text-ink-soft", "border-gold/50")}>
-        <strong className={v3 ? "text-walnut" : "text-ink"}>Это демонстрация оплаты.</strong> Деньги не списываются, данные карты не нужны — после
-        нажатия заказ сразу будет отмечен «оплачено (демо)».
+        <strong className={v3 ? "text-walnut" : "text-ink"}>{t("pay.demoNote.strong")}</strong> {t("pay.demoNote.text")}
       </p>
 
       {paid && (
         <section className={v3 ? SHOP_V3.cardOwned : cardCls("paper", "md", "flex flex-col gap-3", "border-jade/40")}>
           <p className={v3 ? SHOP_V3.h3 : "font-serif text-xl"}>
-            Оплачено (демо) ✓ · {paid.title} · {formatKzt(paid.amountKzt)}
+            {t("pay.paidLine", { title: paid.title, amount: formatKzt(paid.amountKzt) })}
           </p>
           {recordHref && (
             <ContinueRecording
@@ -91,7 +96,7 @@ export default async function CheckoutPage({
                   : buttonCls("secondary", "lg", "button w-full", "border-jade/60")
             }
           >
-            {offer ? "К дополнениям →" : "К допам →"}
+            {offer ? t("pay.toExtras") : t("pay.toExtrasOld")}
           </Link>
         </section>
       )}
@@ -119,7 +124,7 @@ export default async function CheckoutPage({
 
   if (v3) {
     return (
-      <FamilyScreen eyebrow="Книга семьи · 우리 이야기" title="Какой будет ваша книга?" lead={view.family.name} {...(back ? { back } : {})}>
+      <FamilyScreen eyebrow={t("pay.eyebrow")} title={t("pay.title")} lead={view.family.name} {...(back ? { back } : {})}>
         {body}
       </FamilyScreen>
     );
@@ -134,9 +139,9 @@ export default async function CheckoutPage({
           </Link>
         </nav>
       ) : null}
-      <p className="text-sm tracking-widest text-muted uppercase">Книга семьи · 우리 이야기</p>
+      <p className="text-sm tracking-widest text-muted uppercase">{t("pay.eyebrow")}</p>
       <div className="flex flex-col gap-2">
-        <h1 className="font-serif text-3xl leading-tight">Какой будет ваша книга?</h1>
+        <h1 className="font-serif text-3xl leading-tight">{t("pay.title")}</h1>
         <p className="text-ink-soft">{view.family.name}</p>
       </div>
 
@@ -146,7 +151,7 @@ export default async function CheckoutPage({
 }
 
 /** S1а: витрина по прайсу (prices или зеркало миграции), сколько книг уже оплачено, оплаченная книга. */
-async function checkoutOfferV2(familyId: string, has: { kk: boolean }) {
+async function checkoutOfferV2(familyId: string, t: T, has: { kk: boolean }) {
   const p = serverPayments();
   const [priceBook, paidBooks, paid, owned] = await Promise.all([loadPriceBook(p.store), paidBooksCount(familyId), paidBookView(familyId), ownedBooks(familyId)]);
   return {
@@ -157,6 +162,6 @@ async function checkoutOfferV2(familyId: string, has: { kk: boolean }) {
     paid,
     plans: plansFrom(priceBook),
     soon: soonFrom(priceBook, { tree: true, kk: has.kk }),
-    gift: { title: "История для самых маленьких", note: "Наш подарок, когда книга записана целиком" },
+    gift: { title: t("pay.kidsGift.title"), note: t("pay.kidsGift.note") },
   };
 }

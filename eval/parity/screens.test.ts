@@ -42,11 +42,12 @@ const STEPS: Step[] = [
     paths: [
       "app/(family)/checkout/[token]/lang", "app/(family)/checkout/[token]/page.tsx", "app/(family)/checkout/[token]/CheckoutForm.tsx",
       "app/(family)/checkout/[token]/ContinueRecording.tsx", "app/(family)/checkout/[token]/pay", "app/(family)/f/[token]/BookLangs.tsx", "app/(family)/consent/[token]/langs",
+      "app/(family)/checkout/[token]/PromoRow.tsx",
     ],
-    now: 101,
-    issue: "#1177",
+    now: 0, // Л8e: было 101 (18.12) — переведено на ключи lib/i18n/dict/*/pay.ts
+    issue: "",
   },
-  { step: "подарок по промокоду", paths: ["app/(family)/checkout/[token]/gift"], now: 24, issue: "#1177" },
+  { step: "подарок по промокоду", paths: ["app/(family)/checkout/[token]/gift"], now: 0, issue: "" }, // Л8e: было 24
   { step: "древо семьи", paths: ["app/(family)/f/[token]/tree", "components/book/TreeView.tsx"], now: 106, issue: "#1177" },
   { step: "сказки", paths: ["app/(family)/f/[token]/tales", "app/(family)/extras", "components/tale"], now: 164, issue: "#1177" },
 ];
@@ -60,8 +61,8 @@ describe("экраны пути семьи: русские строки вне �
     if (s.now > 0) it.fails(`${s.step}: переведён целиком (сейчас ${s.now} строк по-русски) · ${s.issue}`, () => expect(count(ROOT, s.paths).total).toBe(0));
   }
 
-  it("итог: 753 строки на 10 шагах (808 на 18.12, минус /listen — Л8b) — число для отчёта", () => {
-    expect(STEPS.reduce((a, s) => a + count(ROOT, s.paths).total, 0)).toBeLessThanOrEqual(753);
+  it("итог: 628 строк на 8 шагах (18.12: было 808 на 10; Л8e −125 — «Добавить язык» и подарок; Л8b −55 — /listen) — число для отчёта", () => {
+    expect(STEPS.reduce((a, s) => a + count(ROOT, s.paths).total, 0)).toBeLessThanOrEqual(628);
   });
 
   it("счётчик видит русскую строку и не считает комментарии, таблицы подписей по языкам и казахский / украинский текст", () => {
@@ -87,17 +88,17 @@ describe("ответы сервера семье: сообщения, зашит
       .split("\n")
       .filter((l) => /new (AccessError|PaymentError)\([^)]*["'`][^"'`]*[А-Яа-яЁё]/.test(l) || /message:\s*["'`][^"'`]*[А-Яа-яЁё]/.test(l)).length;
 
-  it("число таких сообщений в ручках пути семьи не растёт (сейчас 25 в 9 файлах)", () => {
-    expect(FILES.reduce((a, f) => a + russianErrors(f), 0)).toBeLessThanOrEqual(25);
+  it("число таких сообщений в ручках пути семьи не растёт (было 25 в 9 файлах; Л8e — 0)", () => {
+    expect(FILES.reduce((a, f) => a + russianErrors(f), 0)).toBeLessThanOrEqual(0);
   });
-  it.fails("сообщений по-русски в ручках пути семьи нет · #1177", () => expect(FILES.reduce((a, f) => a + russianErrors(f), 0)).toBe(0));
+  it("сообщений по-русски в ручках пути семьи нет (Л8e, #1177)", () => expect(FILES.reduce((a, f) => a + russianErrors(f), 0)).toBe(0));
 });
 
 describe("даты и числа на экранах семьи", () => {
   it("хаб книги: дата подарка — по языку интерфейса", () => {
     expect(readFileSync(path.join(ROOT, "app/(family)/f/[token]/BookHubPage.tsx"), "utf8")).toContain('toLocaleDateString(locale === "ru" ? "ru-RU" : locale');
   });
-  it.fails("страница сборки PDF: дата «собрано …» — по языку интерфейса (сейчас всегда ru-RU) · #1177", () => {
+  it("страница сборки PDF: дата «собрано …» — по языку интерфейса (Л8e, #1177)", () => {
     expect(readFileSync(path.join(ROOT, "app/book/[token]/page.tsx"), "utf8")).not.toContain('toLocaleString("ru-RU"');
   });
   it("формы числа и названия месяцев есть у среды для всех пяти языков (Intl)", () => {

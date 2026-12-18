@@ -11,6 +11,7 @@ import { recipeLangOf, recipeState, skipRecipeItem, startRecipe, transcriptPendi
 import type { RecipeFlowState } from "@/lib/interview/recipe";
 import { flagFor } from "@/lib/source-flag";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_family/http";
+import { apiT } from "@/app/api/_lib/t";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -23,9 +24,9 @@ const Body = z.discriminatedUnion("action", [
 
 type View = Awaited<ReturnType<typeof requireFamily>>;
 
-function gate(view: View) {
+async function gate(view: View) {
   if (!flagFor("family_recipe_v2", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source })) {
-    throw new AccessError("not_found", "Блок «Рецепт семьи» пока недоступен");
+    throw new AccessError("not_found", (await apiT())("api.recipe.off"));
   }
 }
 
@@ -51,7 +52,7 @@ async function reply(view: View, st: ReturnType<typeof findStoryteller>, state: 
 export async function GET(req: Request) {
   try {
     const view = await requireFamily(familyToken(req, null), "record");
-    gate(view);
+    await gate(view);
     const url = new URL(req.url);
     const st = findStoryteller(view, url.searchParams.get("storytellerId") ?? view.storyteller?.id ?? "");
     const state = await recipeState(view.family.id, view.stories, st.id, { spokenRu: spokenRu(st) });
@@ -65,7 +66,7 @@ export async function POST(req: Request) {
   try {
     const raw = await readJson(req);
     const view = await requireFamily(familyToken(req, raw), "record");
-    gate(view);
+    await gate(view);
     const body = Body.parse(raw ?? {});
     const st = findStoryteller(view, body.storytellerId);
     const o = { spokenRu: spokenRu(st) };
@@ -73,7 +74,7 @@ export async function POST(req: Request) {
       const before = await recipeState(view.family.id, view.stories, st.id, o);
       // открытый рецепт уже есть — продолжаем его; новый — только следующий по счёту (не больше трёх)
       if (!before.ask && before.nextN === body.n && !(await startRecipe(view.family.id, st.id, body.n))) {
-        throw new AccessError("bad_request", "Не получилось начать рецепт — попробуйте ещё раз");
+        throw new AccessError("bad_request", (await apiT())("api.recipe.startFailed"));
       }
       return reply(view, st, await recipeState(view.family.id, view.stories, st.id, o));
     }
@@ -85,7 +86,7 @@ export async function POST(req: Request) {
     // answered: история должна быть ответом блока этого рассказчика
     const state = await recipeState(view.family.id, view.stories, st.id, o);
     const row = state.rows.find((r) => r.id === body.storyId);
-    if (!row) throw new AccessError("bad_request", "Запись не найдена — отправьте её ещё раз");
+    if (!row) throw new AccessError("bad_request", (await apiT())("api.recipe.notFound"));
     if (transcriptPending(state.rows, body.storyId)) return ok({ pending: true });
     const refusedNow = state.recipes.some((r) => r.items.some((i) => i.status === "refused" && i.storyIds.includes(body.storyId)));
     const bridge = refusedNow ? RECIPE_PHRASES.refused.ru : state.ask ? undefined : RECIPE_PHRASES.done.ru;
