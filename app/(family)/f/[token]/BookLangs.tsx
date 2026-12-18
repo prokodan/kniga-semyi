@@ -11,6 +11,7 @@ import { useState } from "react";
 import { formatKzt } from "@/lib/payments/plans";
 import { LANG_LOCK_WARNING, type AddLangOffer } from "@/lib/payments/langs";
 import { BOOK_LANG_CHOICES, type BookLangChoice } from "@/lib/pipeline/langs";
+import { useT } from "@/lib/i18n/client";
 
 export interface BookLangsChange {
   /** Первая (бесплатная) глава готова — базовые языки не меняются */
@@ -39,20 +40,21 @@ export function BookLangs({
 
 /** #306: «Языки книги» с согласием, блокировкой и «Добавить язык». */
 function BookLangsChangeable({ token, current, change }: { token: string; current: BookLangChoice | null; change: BookLangsChange }) {
+  const { t } = useT();
   const enc = encodeURIComponent(token);
   return (
     <section className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4" aria-labelledby="book-langs">
       <h2 id="book-langs" className="font-serif text-xl">
-        Языки книги
+        {t("pay.langs.title")}
       </h2>
-      <p className="text-sm text-ink-soft">Глава всегда по-русски, рядом — перевод. Цена одна для любого варианта.</p>
+      <p className="text-sm text-ink-soft">{t("pay.langs.hint")}</p>
       {change.locked ? (
         <p className="rounded-card bg-paper-deep p-3 text-sm text-ink-soft">
-          Первая глава готова — языки книги уже не меняются. Можно добавить ещё один язык.
+          {t("pay.langs.locked")}
         </p>
       ) : (
         <p className="rounded-card border border-gold bg-paper-deep p-3 text-sm text-ink-soft">
-          <strong>Важно.</strong> {LANG_LOCK_WARNING}
+          <strong>{t("pay.important")}</strong> {LANG_LOCK_WARNING}
         </p>
       )}
       <div role="radiogroup" aria-labelledby="book-langs" className="flex flex-col gap-2">
@@ -82,7 +84,7 @@ function BookLangsChangeable({ token, current, change }: { token: string; curren
           );
         })}
       </div>
-      {change.extras.length > 0 && <p className="text-sm text-jade">Добавлено: {change.extras.join(", ")} ✓</p>}
+      {change.extras.length > 0 && <p className="text-sm text-jade">{t("pay.langs.added", { list: change.extras.join(", ") })}</p>}
       {change.locked &&
         change.offers.map((o) => (
           <Link
@@ -100,15 +102,16 @@ function BookLangsChangeable({ token, current, change }: { token: string; curren
 
 /** #414 п. 4: языки уже закрыты первой главой — только «Добавить язык» (и что уже добавлено). Нечего предложить — ничего. */
 function BookLangsAddOnly({ token, change }: { token: string; change: BookLangsChange }) {
+  const { t } = useT();
   if (change.offers.length === 0 && change.extras.length === 0) return null;
   const enc = encodeURIComponent(token);
   return (
     <section className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4" aria-labelledby="book-langs">
       <h2 id="book-langs" className="font-serif text-xl">
-        Ещё один язык книги
+        {t("pay.lang.oneMore")}
       </h2>
-      {change.extras.length > 0 && <p className="text-sm text-jade">Добавлено: {change.extras.join(", ")} ✓</p>}
-      {change.offers.length > 0 && <p className="text-sm text-ink-soft">Главы останутся как есть, рядом появится ещё один перевод.</p>}
+      {change.extras.length > 0 && <p className="text-sm text-jade">{t("pay.langs.added", { list: change.extras.join(", ") })}</p>}
+      {change.offers.length > 0 && <p className="text-sm text-ink-soft">{t("pay.langs.addNote")}</p>}
       {change.offers.map((o) => (
         <Link
           key={o.lang}
@@ -124,6 +127,7 @@ function BookLangsAddOnly({ token, change }: { token: string; change: BookLangsC
 }
 
 function BookLangsFree({ token, current }: { token: string; current: BookLangChoice | null }) {
+  const { t } = useT();
   const router = useRouter();
   const [value, setValue] = useState<BookLangChoice | null>(current);
   const [busy, setBusy] = useState(false);
@@ -140,15 +144,15 @@ function BookLangsFree({ token, current }: { token: string; current: BookLangCho
         body: JSON.stringify({ langs: id }),
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string; queued?: number };
-      if (!res.ok) throw new Error(data.message ?? "Не получилось сохранить. Попробуйте ещё раз.");
+      if (!res.ok) throw new Error(data.message ?? t("pay.err.save"));
       setValue(id);
       setNote({
         ok: true,
-        text: data.queued ? `Сохранено. Переводим готовые главы (${data.queued}) — это займёт несколько минут.` : "Сохранено.",
+        text: data.queued ? t("pay.langs.savedQueued", { n: data.queued }) : t("pay.langs.saved"),
       });
       router.refresh();
     } catch (e) {
-      setNote({ ok: false, text: e instanceof Error ? e.message : "Нет связи. Проверьте интернет и попробуйте ещё раз." });
+      setNote({ ok: false, text: e instanceof Error ? e.message : t("pay.err.net") });
     } finally {
       setBusy(false);
     }
@@ -157,9 +161,9 @@ function BookLangsFree({ token, current }: { token: string; current: BookLangCho
   return (
     <section className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4" aria-labelledby="book-langs">
       <h2 id="book-langs" className="font-serif text-xl">
-        Языки книги
+        {t("pay.langs.title")}
       </h2>
-      <p className="text-sm text-ink-soft">Глава всегда по-русски, рядом — перевод. Цена одна для любого варианта.</p>
+      <p className="text-sm text-ink-soft">{t("pay.langs.hint")}</p>
       <div role="radiogroup" aria-labelledby="book-langs" className="flex flex-col gap-2">
         {BOOK_LANG_CHOICES.map((c) => {
           const on = value === c.id;

@@ -9,6 +9,8 @@ import { PricingError } from "@/lib/payments/pricing";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_family/http";
 import { getDemoOrderStore, normalizeExtras } from "./orders";
 import { orderWithPromo, promoView, startPromo, type PromoView } from "@/lib/payments/promo/checkout";
+import { apiT, paymentText } from "@/app/api/_lib/t";
+import type { T } from "@/lib/i18n/translate";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +43,7 @@ const Body = z.object({
 // Без флага payments_v2 — старый путь: заказ сразу «оплачено (демо)» в demo_orders. С флагом — заказ в orders → платёж
 // провайдера (демо: подписанное уведомление тем же путём, что вебхук) → права в entitlements. Повтор возвращает тот же заказ.
 export async function POST(req: Request) {
+  const t = await apiT();
   try {
     const raw = await readJson(req);
     const token = familyToken(req, raw);
@@ -51,7 +54,7 @@ export async function POST(req: Request) {
       const key = `v2|${view.family.id}|${body.plan}|${[...body.extras].sort().join(",")}|${body.code ?? ""}|${body.promo ?? ""}|${body.preview ? "p" : ""}`;
       const prev = inFlight.get(key);
       if (prev) await prev.catch(() => undefined);
-      const run = checkoutV2(req, token!, view.family, body);
+      const run = checkoutV2(req, token!, view.family, body, t);
       inFlight.set(key, run);
       try {
         return await run;
@@ -61,10 +64,10 @@ export async function POST(req: Request) {
     }
 
     const plan = findPlan(body.plan);
-    if (!plan) throw new AccessError("bad_request", "Такого варианта книги нет — выберите, пожалуйста, ещё раз");
+    if (!plan) throw new AccessError("bad_request", t("api.pay.noPlan"));
     // Семья выбирает только обычные допы; уровни (plan:*) добавляет сервер по выбранному варианту.
     const chosen = body.extras.filter((e) => !e.startsWith("plan:"));
-    if (chosen.some((e) => !(e in EXTRAS_KZT))) throw new AccessError("bad_request", "Такого допа нет");
+    if (chosen.some((e) => !(e in EXTRAS_KZT))) throw new AccessError("bad_request", t("api.pay.noExtra"));
     const extras = normalizeExtras([...planExtras(plan), ...chosen]);
 
     // Двойной тап приходит двумя запросами почти одновременно: второй ждёт первый и получает тот же заказ.
@@ -80,25 +83,25 @@ export async function POST(req: Request) {
       if (inFlight.get(key) === run) inFlight.delete(key);
     }
   } catch (e) {
-    if (e instanceof PaymentError) return errorResponse(new AccessError("bad_request", e.message));
-    if (e instanceof PricingError) return errorResponse(new AccessError("bad_request", "Такого варианта нет — выберите, пожалуйста, ещё раз"));
+    if (e instanceof PaymentError) return errorResponse(new AccessError("bad_request", paymentText(t, e)));
+    if (e instanceof PricingError) return errorResponse(new AccessError("bad_request", t("api.pay.noVariant")));
     return errorResponse(e);
   }
 }
 
-async function checkoutV2(req: Request, token: string, family: { id: string; labs?: string[] | null }, body: z.infer<typeof Body>) {
+async function checkoutV2(req: Request, token: string, family: { id: string; labs?: string[] | null }, body: z.infer<typeof Body>, t: T) {
   const familyId = family.id;
   const sku = skuOfPlan(body.plan);
-  if (!sku) throw new AccessError("bad_request", "Такого варианта книги нет — выберите, пожалуйста, ещё раз");
+  if (!sku) throw new AccessError("bad_request", t("api.pay.noPlan"));
   const extras = [...new Set(body.extras.filter((e) => !e.startsWith("plan:")))];
-  if (extras.some((e) => findSku(e)?.kind !== "extra")) throw new AccessError("bad_request", "Такого допа нет");
+  if (extras.some((e) => findSku(e)?.kind !== "extra")) throw new AccessError("bad_request", t("api.pay.noExtra"));
   const items = [{ sku }, ...extras.map((e) => ({ sku: e }))];
   const community = body.code?.trim() ? communityDiscount(body.code) : null;
-  if (body.code?.trim() && !community) throw new AccessError("bad_request", "Код не подошёл — проверьте, пожалуйста, написание");
+  if (body.code?.trim() && !community) throw new AccessError("bad_request", t("pay.community.bad"));
 
-  const t = encodeURIComponent(token);
+  const enc = encodeURIComponent(token);
   const back = body.from === "record" ? "&from=record" : "";
-  const p = serverPayments({ payPage: (id) => `/checkout/${t}/pay?order=${id}${back}` });
+  const p = serverPayments({ payPage: (id) => `/checkout/${enc}/pay?order=${id}${back}` });
   // #997: книги плательщика (семья, ссылкой которой создана эта) входят в «вторую книгу −20 %»
   const payerBooks = await payerBooksOf(familyId);
   // Л1f (флаг promo_v1): промокод проверяет только сервер (перебор, срок, почта, «100 % — только аккаунту»)
@@ -108,7 +111,7 @@ async function checkoutV2(req: Request, token: string, family: { id: string; lab
     const pv: PromoView | null = promo ? promoView(promo, q) : null;
     return ok({ preview: { amountKzt: q.amountKzt, discountKzt: q.discountKzt, lines: q.lines, community: community?.ref ?? null, promo: pv } });
   }
-  if (promo?.campaign.kind === "gift") throw new AccessError("bad_request", "Это подарок — активируйте его на экране «Активировать подарок»");
+  if (promo?.campaign.kind === "gift") throw new AccessError("bad_request", t("api.promo.isGift"));
 
   const cart = { familyId, items, community, payerBooks, idempotencyKey: body.idempotencyKey ?? autoKey(familyId, items, `${body.code ?? ""}${body.promo ?? ""}`) };
   const r = promo ? await orderWithPromo(p, promo, cart) : await p.createOrder(cart);
@@ -121,8 +124,8 @@ async function checkoutV2(req: Request, token: string, family: { id: string; lab
   if (order.status === "created" || order.status === "pending") {
     const origin = new URL(req.url).origin;
     const start = await p.createPayment(order, {
-      returnUrl: `${origin}/extras/${t}?paid=1`,
-      failUrl: `${origin}/checkout/${t}`,
+      returnUrl: `${origin}/extras/${enc}?paid=1`,
+      failUrl: `${origin}/checkout/${enc}`,
       resultUrl: `${origin}/api/payments/webhook/${order.provider}`,
     });
     order = start.order;
@@ -134,7 +137,7 @@ async function checkoutV2(req: Request, token: string, family: { id: string; lab
       order = (await p.getStatus(order.id)) ?? order;
     }
   }
-  if (order.status !== "paid" && !redirectUrl) throw new AccessError("bad_request", "Оплата не прошла — попробуйте, пожалуйста, ещё раз");
+  if (order.status !== "paid" && !redirectUrl) throw new AccessError("bad_request", t("api.pay.failed"));
   return ok(
     {
       orderId: order.id,

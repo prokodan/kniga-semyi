@@ -67,7 +67,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ token: string
           409,
         );
       }
-      if (body.agree !== true) throw new AccessError("bad_request", "Отметьте галочку «Согласен» под текстом согласия");
+      if (body.agree !== true) throw new AccessError("bad_request", (await apiT())("api.consent.tick"));
       const st = view.storyteller;
       await saveLangConsent({
         family_id: family.id,

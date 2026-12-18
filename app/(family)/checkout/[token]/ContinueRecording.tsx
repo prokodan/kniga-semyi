@@ -4,11 +4,13 @@
 // что первый вопрос звучит сам. Без флага — обычная ссылка, голос браузера как был.
 import Link from "next/link";
 import { primeVoice } from "../../_ui/speak";
+import { useT } from "@/lib/i18n/client";
 
 export function ContinueRecording({ href, voice, className }: { href: string; voice: boolean; className: string }) {
+  const { t } = useT();
   return (
     <Link href={href} className={className} onClick={voice ? () => primeVoice() : undefined}>
-      Продолжить запись
+      {t("record.continue")}
     </Link>
   );
 }

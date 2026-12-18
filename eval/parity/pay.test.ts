@@ -85,7 +85,7 @@ describe("оплата языка с промокодом", () => {
     expect(PROMO_GROUPS.map((g) => g.id)).toContain("extra.lang");
   });
 
-  it.fails(`покупка языка принимает промокод (страница, лист, ручка, buyLang) · ${ISSUES.A04}`, () => {
+  it(`покупка языка принимает промокод (страница, лист, ручка, buyLang) · ${ISSUES.A04} (Л8e)`, () => {
     const files = [
       "app/(family)/checkout/[token]/lang/page.tsx",
       "app/(family)/checkout/[token]/lang/AddLangForm.tsx",

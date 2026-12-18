@@ -13,9 +13,13 @@ import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
 import { GiftForm, type GiftBook } from "./GiftForm";
 import { memberLinkToken } from "@/lib/db/access";
+import { getT } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Активировать подарок · Книга семьи", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("pay.gift.meta"), robots: { index: false, follow: false } };
+}
 
 // /checkout/<token>/gift — Л1f (флаг promo_v1): «Активировать подарок». Код подарка → что дарят → «Активировать» → заказ на
 // 0 ₸ без оплаты (orders + права + чек). Подарок активирует владелец книги, вошедший по почте (100 % — только аккаунту с
@@ -35,41 +39,42 @@ export default async function GiftPage({ params, searchParams }: { params: Promi
   // #1293 (Л2d, решение Данила 16.12): у аккаунта несколько книг — выбор книги для подарка; одна — как раньше («для этой книги»)
   const books = me ? await giftBooks(me, { id: view.family.id, name: view.family.name, token }).catch(() => []) : [];
   const v3 = await designV3For(view.family);
+  const { t } = await getT();
   const here = `/checkout/${token}/gift${initial ? `?promo=${encodeURIComponent(initial)}` : ""}`;
 
   const body = (
     <>
       <p className="text-ink-soft">
         {books.length > 1
-          ? "Введите код подарка — книга откроется без оплаты. Ниже выберите, для какой книги подарок."
-          : `Введите код подарка — книга откроется без оплаты. Подарок будет для этой книги: «${view.family.name}».`}
+          ? t("pay.gift.leadMany")
+          : t("pay.gift.leadOne", { name: view.family.name })}
       </p>
       {!signedIn && (
         <p className={v3 ? SHOP_V3.note : "rounded-card border border-gold/50 bg-paper-deep p-4 text-ink-soft"}>
-          Подарки активируются после входа по почте.{" "}
+          {t("pay.gift.signIn")}{" "}
           <Link href={`/login?next=${encodeURIComponent(here)}`} className="text-ink underline underline-offset-4">
-            Войти →
+            {t("pay.gift.signInLink")}
           </Link>
         </p>
       )}
       <GiftForm token={token} v3={v3} {...(initial ? { initial } : {})} {...(books.length > 1 ? { books } : {})} />
       <Link href={`/checkout/${token}`} className={v3 ? SHOP_V3.back : "text-center text-ink-soft underline underline-offset-4"}>
-        ← К выбору книги
+        {t("pay.gift.back")}
       </Link>
     </>
   );
 
   if (v3) {
     return (
-      <FamilyScreen eyebrow="Книга семьи · подарок" title="Активировать подарок">
+      <FamilyScreen eyebrow={t("pay.gift.eyebrow")} title={t("pay.gift.title")}>
         {body}
       </FamilyScreen>
     );
   }
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
-      <p className="text-sm tracking-widest text-muted uppercase">Книга семьи · подарок</p>
-      <h1 className="font-serif text-3xl leading-tight">Активировать подарок</h1>
+      <p className="text-sm tracking-widest text-muted uppercase">{t("pay.gift.eyebrow")}</p>
+      <h1 className="font-serif text-3xl leading-tight">{t("pay.gift.title")}</h1>
       {body}
     </main>
   );
