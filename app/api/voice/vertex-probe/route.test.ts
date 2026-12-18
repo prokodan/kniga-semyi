@@ -59,6 +59,8 @@ describe("POST /api/voice/vertex-probe?mode=sample", () => {
     expect((await sample({ texts: [] })).status).toBe(400);
     expect((await sample({ texts: ["x".repeat(401)] })).status).toBe(400);
     expect((await sample({ texts: ["а"], lang: "xx" })).status).toBe(400);
+    // А2: голос диктора — только из списка дикторов аудиокниги
+    expect((await sample({ texts: ["а"], lang: "ru", narrator: "Puck" })).status).toBe(400);
   });
 
   it("без ключей ИИ (mock) — 409, Vertex не зовём", async () => {
