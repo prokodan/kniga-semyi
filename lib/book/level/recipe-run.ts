@@ -85,7 +85,8 @@ export async function translateRecipe(ai: Ai, input: RecipeTranslateInput, opts?
   if (!tr) return none(`перевод другой формы: абзацев ${parts.length} вместо ${paragraphs.length} или продуктов не столько же`);
   // имена по словарю семьи (#529): имя с расхождением — рецепт без перевода
   if (t.nameErrors.length) return none(`имя не по словарю семьи: ${t.nameErrors.map((e) => `«${e.ru}» (${e.ko})`).join(", ")}`);
-  if (!own) return { tr, reason: null, models: {} };
+  // Л8b (#1386): перевод на ru (рецепт из истории на kk / ko / en / uk) — тоже без обратного перевода: его промпт сверяет с русским оригиналом
+  if (!own || (input.lang !== "ko" && input.lang !== "kk")) return { tr, reason: null, models: {} };
   // обратный перевод другой моделью (#494)
   const back = await backTranslateChapter(ai, { id: `recipe:${input.recipe.storyId}`, lang: input.lang, textRu: paragraphs.join("\n\n"), text: parts.join("\n\n") }, { ...runOpts, ...(avoidModels?.length ? { avoidModels } : {}) });
   if (back.meaning !== null && back.meaning <= BACK_MEANING_REVIEW) return none(`обратный перевод: смысл ${back.meaning} из 5`, { back: back.model });
