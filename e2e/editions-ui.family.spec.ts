@@ -129,7 +129,9 @@ test("версии книги: «Корни» → стена с тремя ве�
     await expect(page.getByTestId("edition-card-standard")).toContainText(KZT("2 000"));
     await expect(page.getByTestId("edition-radio-standard")).toBeChecked();
     await page.getByTestId("checkout-pay").click();
-    await expect(page.getByRole("heading", { name: "Спасибо! Книга заказана (демо) ✓" })).toBeVisible();
+    // из хаба (не из записи) оплата ведёт на «Покупки» со «Спасибо!»
+    await page.waitForURL(/\/extras\/[^/?]+\?paid=1/);
+    await expect(page.getByRole("heading", { name: "Спасибо! Книга заказана" })).toBeVisible();
 
     await page.goto(`/f/${token}`);
     const progress = page.getByTestId("edition-progress");
