@@ -11,9 +11,10 @@ import { after } from "next/server";
 import { ai } from "@/lib/ai";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { interviewRepo } from "@/lib/db/interview";
-import { editionOf, type Edition } from "@/content/editions";
+import { editionOf, profileOf, type Edition } from "@/content/editions";
 import { hasRight, paymentsV2, serverPayments } from "@/lib/payments/server";
 import { flagFor } from "@/lib/source-flag";
+import type { KinAsk } from "./kin";
 import { type SourceCtx } from "@/lib/source-rules";
 import { familyPacks } from "./bank";
 import { createInterview, type Interview } from "./engine";
@@ -115,6 +116,20 @@ async function langLive(familyId: string): Promise<boolean> {
   return flagFor("lang_live", await sourceCtxOf(familyId));
 }
 
+/** В2a (#1487, флаг book_editions): вопросы родных, которые ещё могут прозвучать, — только у Полной версии. Иначе пусто, как до В2a. */
+async function kinAsks(familyId: string, storytellerId: string): Promise<KinAsk[]> {
+  const e = await edition(familyId);
+  if (!e.on || !profileOf(e.edition)?.newChapters.includes("grandkids_ask")) return []; // только Полная
+  const { pendingKinAsks } = await import("@/lib/db/kin");
+  return pendingKinAsks(familyId, storytellerId);
+}
+
+/** В2a: ответ (или отказ) на вопрос родных — в kin_questions. */
+async function kinAnswered(familyId: string, kinId: string, storyId: string | null): Promise<void> {
+  const { markKinAnswered } = await import("@/lib/db/kin");
+  await markKinAnswered(familyId, kinId, storyId);
+}
+
 /**
  * В1a (флаг book_editions): флаг у семьи и версия книги из права на заказ (entitlements: book.<версия>, upgrade.<от>.<до> —
  * каталог В1c). Флаг выключен — версии нет, интервью как до В1. Сбой чтения прав — версии нет (как до оплаты: «Корни»
@@ -144,7 +159,7 @@ function background(work: Promise<unknown>): void {
 }
 
 function get(): Interview {
-  instance ??= createInterview({ ai, repo: getRepo(), lineLangs, background, questionLang, langLive, edition });
+  instance ??= createInterview({ ai, repo: getRepo(), lineLangs, background, questionLang, langLive, edition, kinAsks, kinAnswered });
   return instance;
 }
 

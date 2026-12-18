@@ -28,6 +28,8 @@ import { BookShellV3 } from "@/components/book/v3/BookShellV3";
 import { BOOK_V3 } from "@/components/book/v3/classes";
 import { designV3For } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
+import { kinOn } from "@/lib/db/kin";
+import { familyForAction } from "@/lib/authz/server";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -75,6 +77,8 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   const { family, storyteller } = view;
   // волна 3a: уровень книги — «Проверьте: …», «Слова нашей семьи», «Наказ внукам»; нет рассказчика или сбой — null
   const [book, level] = await Promise.all([getBookView(family.id), getBookLevel(family.id)]);
+  // В2a (#1487, флаг book_editions): «Внуки спрашивают» — карточка ссылки для родных, только тому, кто вправе её раздавать
+  const kinCard = (await kinOn(family)) && (await familyForAction(token, "kin_manage").catch(() => null)) !== null;
   const ready = book.chapters_ready;
   // #558: «Готово для книги» — главы-разделы, как в оглавлении PDF; рассказы — в подсказке
   const sections = book.sections_ready;
@@ -336,6 +340,20 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
           </div>
           <Link href={`/f/${token}/recipes`} className={buttonCls("secondary", "md", "button self-start")}>
             {t("pdf.recipes.open")}
+          </Link>
+        </section>
+      )}
+
+      {kinCard && (
+        <section aria-labelledby="book-kin" data-testid="book-kin" className={c.card}>
+          <div className="flex flex-col gap-1">
+            <h2 id="book-kin" className={c.h2}>
+              {t("kin.manage.card")}
+            </h2>
+            <p className="text-ink-soft">{t("kin.manage.cardNote")}</p>
+          </div>
+          <Link href={`/f/${token}/kin`} className={buttonCls("secondary", "md", "button self-start")}>
+            {t("kin.manage.title")}
           </Link>
         </section>
       )}

@@ -152,6 +152,22 @@ export async function requireFamilyLink(token: string | null | undefined, action
 }
 
 /**
+ * В2a (#1487): ссылка родных «Задайте вопрос» — семья и право только задать вопрос (kin_ask). Книгу, рассказы и рассказчиков
+ * эта ссылка не открывает: её токен живёт в своей таблице (kin_links), family_tokens его не знает. Нет / неверная / отозванная
+ * ссылка — AccessError forbidden.
+ */
+export async function requireKinLink(token: string | null | undefined): Promise<{ actor: Actor; familyId: string }> {
+  const { kinFamilyByToken } = await import("@/lib/db/kin");
+  const hit = await kinFamilyByToken(token ?? null);
+  if (!hit) throw new AccessError("forbidden", "Ссылка для вопросов не подходит. Попросите у семьи новую.");
+  const actor: Actor = { kind: "kin", familyId: hit.familyId, scope: "ask" };
+  const v = can(actor, { action: "kin_ask", family: { id: hit.familyId } });
+  if (v !== "ok") throw new AuthzError(v);
+  await assertFamilyWritable(hit.familyId, "kin_ask"); // А6-1: идёт переезд — вопрос не принимаем
+  return { actor, familyId: hit.familyId };
+}
+
+/**
  * S3a: то же для server actions и страниц семьи, которые отвечают своим текстом, а не HTTP-кодом: семья по ссылке, если у
  * ссылки есть право на действие; нет ссылки, ссылка неверная / перевыпущена / книга удаляется, права нет — null.
  */

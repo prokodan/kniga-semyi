@@ -89,6 +89,7 @@ import { familyAlias, inventsFacts } from "./fact-check";
 import { isResumable, type DeferredAsk, type InterviewRepo, type PastProgress } from "./repo";
 import { anketaCovered, anketaLines, anketaOf, asksAnketa, withoutAnketaSlots, type Anketa } from "./anketa";
 import { inLang, localize, matchRu, phrase, pickFor, type PhraseLang } from "./phrases";
+import { KIN_PER_SESSION, isKinAnswer, kinAskable, kinQid, kinRowId, type KinAsk } from "./kin";
 
 export type InterviewErrorCode = "bad_request" | "forbidden" | "not_found" | "finished" | "not_ready";
 
@@ -125,6 +126,21 @@ export interface QuestionView {
    * к уже записанному рассказу). Экран показывает его как обычный вопрос; поле нужно симулятору и отчётам.
    */
   gap?: GapKind;
+  /** В2a (#1487): вопрос задаёт родственник — экран пишет «спрашивает <имя>» (и возраст, если указан). */
+  kin?: { by: string; age: number | null };
+}
+
+/** В2a: вопрос родных в движке — вопрос раздела «Слова внукам» вне банка, с подписью того, кто спросил. */
+type KinQuestion = Question & { kin: { by: string; age: number | null } };
+
+function kinQuestion(q: { id: string; ru: string; by: string; age: number | null }): KinQuestion {
+  return { id: q.id, block: "legacy", ru: q.ru, ko: "", minimum: [], kin: { by: q.by, age: q.age } };
+}
+
+/** В2a: вопрос родных, который звучит в сессии сейчас, — по id из state (в банке его нет). */
+function kinQuestionOf(state: SessionState, id: string): KinQuestion | undefined {
+  const q = state.kin_q;
+  return q && q.id === id && isKinAnswer(id) ? kinQuestion(q) : undefined;
 }
 
 export interface Progress {
@@ -266,6 +282,13 @@ export interface InterviewDeps {
    * выключен — как до В1 (банк, уточнения и прогресс без версии).
    */
   edition?: (familyId: string) => Promise<{ on: boolean; edition: Edition | null }>;
+  /**
+   * В2a (#1487, флаг book_editions, версия Full): вопросы родных, одобренные владельцем книги и ещё без ответа, — звучат
+   * ближе к концу интервью (перед «Словами внукам» и перед завершением). Нет зависимости / пусто / ошибка — как до В2a.
+   */
+  kinAsks?: (familyId: string, storytellerId: string) => Promise<KinAsk[]>;
+  /** В2a: вопрос родных прозвучал — запись ответа (stories.id) к вопросу; null — отказ или пропуск. Ошибка не мешает интервью. */
+  kinAnswered?: (familyId: string, kinId: string, storyId: string | null) => Promise<void>;
 }
 
 /**
@@ -336,6 +359,8 @@ export const PHRASES = {
   finished: phrase("engine:finished", "ru"),
   // #413: продолжили сессию на уточнении (другое устройство / вернулись позже)
   resumeFollowup: (question: string) => phrase("engine:resumeFollowup", "ru", { question }),
+  // В2a (#1487): перед вопросом родных
+  kinAsk: phrase("engine:kinAsk", "ru"),
 };
 
 /**
@@ -724,6 +749,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
   const now = deps.now ?? Date.now;
   /** Вопрос по id: банк сессии, а вопрос по пробелу (#492) — ещё и из deps.gapBank (в продукте это один и тот же банк). */
   const lookup = (id: string): Question | undefined => bank.get(id) ?? deps.gapBank?.get(id);
+  /** В2a: текущий вопрос сессии — из банка или вопрос родных, который звучит сейчас (state.kin_q). */
+  const lookupIn = (state: SessionState, id: string): Question | undefined => lookup(id) ?? kinQuestionOf(state, id);
   /** #492: вопрос банка семьи по id из костяка — у пакетного слоя id может быть «traditions-01-koryo». */
   const byItemQuestion = (id: string): Question | undefined => {
     const hit = (b: QuestionBank) => b.get(id) ?? b.all().find((q) => baseQuestionId(q.id) === id);
@@ -813,6 +840,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       // #553: пометка «это формулировка» и казахский текст вопроса банка
       ...(!exact ? { formulated: true as const } : {}),
       ...(q.kk?.trim() ? { kk: q.kk.trim() } : {}),
+      ...("kin" in q && (q as KinQuestion).kin ? { kin: (q as KinQuestion).kin } : {}),
     };
   };
 
@@ -943,7 +971,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     const all = bank.all();
     const blocks = new Set(all.map((q) => q.block));
     const doneBlocks = coveredBlocks(bank, state);
-    const current = state.current_question_id ? lookup(state.current_question_id) : undefined;
+    const current = state.current_question_id ? lookupIn(state, state.current_question_id) : undefined;
     let block: Progress["block"] = null;
     if (current && !state.finished) {
       const inBlock = bank.inBlock(current.block);
@@ -986,7 +1014,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     // 2C-2: сессия интервью v1 (без костяка, до 07.12) не продолжается — экран начнёт новую
     const sp = spineOf(state);
     if (!sp) throw new InterviewError("finished", "Интервью по прежней версии завершено");
-    const question = state.current_question_id ? lookup(state.current_question_id) : undefined;
+    const question = state.current_question_id ? lookupIn(state, state.current_question_id) : undefined;
     if (!question) throw new InterviewError("not_found", "Текущий вопрос не найден в банке");
     return { session, state, question, sp };
   }
@@ -1313,6 +1341,24 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       }
     }
 
+    // В2a (#1487): вопросы родных — ближе к концу: при переходе в «Слова внукам», подряд за вопросом родных и перед
+    // завершением интервью. Не после трудной темы, не вместо отложенного уточнения или вопроса по пробелу, не в неоплаченной
+    // книге. Нет вопросов (или зависимости) — всё как до В2a.
+    if (deps.kinAsks && opts.familyId && !opts.pause && !deferred && !(gap && next && next.id === gap.question.id)) {
+      const kinTime = !next || isKinAnswer(prev.id) || (next.block === "legacy" && prev.block !== "legacy");
+      const kin = kinTime ? await pickKin(state, sp, opts.familyId, opts.storytellerId) : null;
+      // неоплаченная книга — вопросы родных не звучат (оплату проверяем, только когда вопрос есть)
+      if (kin && sp.spine.paywall && !sp.spine.paid && (await bookPaid(opts.familyId))) sp.spine.paid = true;
+      if (kin && !(sp.spine.paywall && !sp.spine.paid)) {
+        state.kin_q = { id: kinQid(kin.id), ru: kin.text, by: kin.by, age: kin.age };
+        next = kinQuestion(state.kin_q);
+        nextText = null;
+        nextView = view(next, null);
+        bridge = [bridge, PHRASES.kinAsk].filter(Boolean).join(" ");
+      }
+    }
+    if (state.kin_q && (!next || next.id !== state.kin_q.id)) delete state.kin_q;
+
     // #446 (решение Данила 01.12): бесплатно — глава «Корни». Следующий вопрос уже из другой главы, а книга не оплачена —
     // интервью ждёт: вопрос запоминаем (после оплаты продолжим с него), экран ведёт на демо-оплату. Только семья.
     let offer: BookOffer | undefined;
@@ -1370,6 +1416,38 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       };
     }
     return { type: "nextQuestion", question: nextView, bridge, pause: Boolean(opts.pause), storyId, progress: progress(state), ...(offer ? { offer } : {}) };
+  }
+
+  /** В2a: первый вопрос родных, который можно задать сейчас (фильтр lib/interview/kin.ts), — или null. */
+  async function pickKin(state: SessionState, sp: SpineCtx, familyId: string, storytellerId: string): Promise<KinAsk | null> {
+    if ((state.kin_asked ?? []).length >= KIN_PER_SESSION || !deps.kinAsks) return null;
+    let list: KinAsk[];
+    try {
+      list = await deps.kinAsks(familyId, storytellerId);
+    } catch (e) {
+      console.warn("[interview] вопросы родных:", (e as Error).message);
+      return null;
+    }
+    const done = new Set([...(state.kin_asked ?? []), ...(state.answered_question_ids ?? []), ...(state.skipped_question_ids ?? [])]);
+    const ctx = {
+      birthYear: sp.spine.birth_year ?? null,
+      packs: sp.packs,
+      heard: (t: string) => (sp.spine.heard ?? []).includes(t as never),
+      skipped: state.skipped_question_ids ?? [],
+    };
+    return list.find((k) => !done.has(kinQid(k.id)) && (!k.storytellerId || k.storytellerId === storytellerId) && kinAskable(k.text, k.verdict, ctx)) ?? null;
+  }
+
+  /** В2a: вопрос родных прозвучал — ответ (запись) или отказ / пропуск (null): больше его не задаём. Ошибка — только в лог. */
+  async function kinDone(state: SessionState, familyId: string, question: Question, storyId: string | null): Promise<void> {
+    state.kin_asked = [...new Set([...(state.kin_asked ?? []), question.id])];
+    const rowId = kinRowId(question.id);
+    if (!rowId || !deps.kinAnswered) return;
+    try {
+      await deps.kinAnswered(familyId, rowId, storyId);
+    } catch (e) {
+      console.warn("[interview] ответ на вопрос родных:", (e as Error).message);
+    }
   }
 
   const spineAnketa = (sp: SpineCtx): Anketa => anketaOf({ birthYear: sp.spine.birth_year ?? null, birthPlace: sp.spine.birth_place ?? null });
@@ -2105,7 +2183,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     async resume(session: Session, input: { familyId: string; storytellerId: string; token?: string }): Promise<StartResult | null> {
       await checkStart(input);
       const state = (session.state ?? {}) as SessionState;
-      const question = state.current_question_id ? lookup(state.current_question_id) : undefined;
+      const question = state.current_question_id ? lookupIn(state, state.current_question_id) : undefined;
       if (!question || state.finished || session.ended_at) return null;
       // #446: по костяку — та же формулировка вопроса, что звучала (её написал next_question)
       const base: StartResult = { sessionId: session.id, mode: session.mode, question: view(question, state.spine?.question_text), greeting: PHRASES.welcomeBack, progress: progress(state), resumed: true };
@@ -2297,6 +2375,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           storyId = null;
         }
         state.later_question_ids = removeValue(state.later_question_ids, question.id);
+        if (isKinAnswer(question.id)) await kinDone(state, session.family_id, question, null); // В2a: отказ — как обычно, больше не задаём
         return advance(sessionId, state, sp, question, { storyteller: name, storytellerId: session.storyteller_id, bridge: PHRASES.refused, storyId, wasBlockDone, familyId: session.family_id });
       }
 
@@ -2345,6 +2424,21 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       state.current_story_id = main.id;
       state.pending_followup = null;
       state.recent_answers = pushRecent(state, text);
+      // В2a (#1487): ответ на вопрос родных — словами рассказчика в главу «Внуки спрашивают», без уточнений и разметки костяка
+      if (isKinAnswer(question.id)) {
+        state.answered_question_ids = addUnique(state.answered_question_ids, question.id);
+        state.later_question_ids = removeValue(state.later_question_ids, question.id);
+        await kinDone(state, session.family_id, question, main.id);
+        const emotional = signal === "emotional";
+        return advance(sessionId, state, sp, question, {
+          storyteller: name,
+          storytellerId: session.storyteller_id,
+          ...(emotional ? { bridge: PHRASES.pause, pause: true } : signal === "refuses" ? { bridge: PHRASES.refused } : {}),
+          storyId: main.id,
+          wasBlockDone,
+          familyId: session.family_id,
+        });
+      }
       // #446: что прозвучало — исторические темы (окна «память семьи»), армия, дети, год рождения из R1
       const nameAnswer = Boolean(sp.spine.asking && answeringFollowup);
       absorbAnswer(sp.spine, text, question);
@@ -2434,7 +2528,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         throw new InterviewError("forbidden", "Ссылка семьи не подходит к этой сессии");
       }
       const state = (session.state ?? {}) as SessionState;
-      const question = state.current_question_id ? lookup(state.current_question_id) : undefined;
+      const question = state.current_question_id ? lookupIn(state, state.current_question_id) : undefined;
       const none: QuestionLine = { questionId: question?.id ?? null, text: null, lines: {} };
       if (!state.spine || !question || state.finished || session.ended_at || state.spine.locked) return none;
       const detail = detailShown(state);
@@ -2501,6 +2595,11 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       if (await stillLocked(state, session.family_id)) return paywallResult(state, null);
       const name = await storytellerName(session);
       const wasBlockDone = isBlockDone(bank, state, question.block);
+      // В2a: вопрос родных «позже» не откладываем — пропуск, больше не задаём
+      if (isKinAnswer(question.id)) {
+        action = "skip";
+        if (!state.current_story_id) await kinDone(state, session.family_id, question, null);
+      }
       if (action === "skip" && opts.storyId) return skipRecorded(sessionId, { session, state, sp, question, name, wasBlockDone }, opts.storyId);
       const storyId = state.current_story_id ?? null;
       if (action === "skip" && storyId) {

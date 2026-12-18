@@ -77,6 +77,12 @@ export interface SessionState extends InterviewState {
   book_editions?: true;
   /** В1a: апгрейд добавил вопросы в уже начатые главы — сказать один раз со следующим ответом движка. */
   edition_added?: { block: LifeBlock; count: number }[] | null;
+  /**
+   * В2a (#1487, «Внуки спрашивают»): вопрос родных, который звучит сейчас (его нет в банке — движок узнаёт его по id kin-…),
+   * и id вопросов родных, уже прозвучавших в этой сессии (ответили, пропустили или отказались). Нет — как до В2a.
+   */
+  kin_q?: { id: string; ru: string; by: string; age: number | null } | null;
+  kin_asked?: string[];
 }
 
 // ---------------- Фазы и порядок разделов (#99) ----------------

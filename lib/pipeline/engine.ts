@@ -11,6 +11,7 @@
 // AiUnavailableError → статус остаётся на шаге, ответ { queued: true, retryInMinutes }.
 // Здесь нет server-only: движок собирается из зависимостей (тесты, симулятор). Боевая сборка — index.ts.
 import { isRecipeAnswer } from "@/content/questions/recipe";
+import { isKinAnswer } from "@/content/questions/kin";
 import { DEFAULT_PROVIDERS } from "@/lib/ai/config";
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError } from "@/lib/ai/types";
@@ -117,7 +118,7 @@ export function nextStep(
 ): PipelineStep | null {
   if (!story.transcript?.trim()) return "transcribe";
   if (story.parent_story_id) return null; // ответ на уточнение: только расшифровка
-  if (isRecipeAnswer(story.question_id)) return null; // Д8b: ответ блока «Рецепт семьи» — только расшифровка, главой не становится
+  if (isRecipeAnswer(story.question_id) || isKinAnswer(story.question_id)) return null; // В2a: и ответ родным. Д8b: ответ блока «Рецепт семьи» — только расшифровка, главой не становится
   if (needsBookAsr(story)) return "transcribe_book";
   // Л4e: история на языке рассказа отредактирована, когда есть её оригинал (text_lang) — русского текста у неё может не быть
   if (!story.text_ru && !story.text_lang) return "edit";
@@ -133,7 +134,7 @@ export function nextStep(
 export function needsBookAsr(
   story: Partial<Pick<Story, "transcript_live" | "audio_url" | "audio_parts" | "text_ru" | "parent_story_id" | "status" | "question_id">>,
 ): boolean {
-  if (!story.audio_url || story.audio_parts?.length || story.parent_story_id || story.text_ru || isRecipeAnswer(story.question_id)) return false;
+  if (!story.audio_url || story.audio_parts?.length || story.parent_story_id || story.text_ru || isRecipeAnswer(story.question_id) || isKinAnswer(story.question_id)) return false;
   if (story.transcript_live != null) return false;
   return story.status === undefined || story.status === "uploaded" || story.status === "transcribing";
 }
@@ -200,7 +201,7 @@ export function createPipeline(deps: PipelineDeps) {
 
   /** #231: какие переводы главы ещё нужны (языки книги семьи, флаг lang_kk). Сбой — как до #231 (по text_ko). */
   async function plan(story: Story): Promise<PlannedStory> {
-    if (!repo.translationPlan || story.parent_story_id || isRecipeAnswer(story.question_id)) return story;
+    if (!repo.translationPlan || story.parent_story_id || isRecipeAnswer(story.question_id) || isKinAnswer(story.question_id)) return story;
     try {
       const { langs, have } = await repo.translationPlan(story);
       const native = await nativePlan(story, langs);
@@ -453,7 +454,7 @@ export function createPipeline(deps: PipelineDeps) {
     if (from === "transcribe" && !story.audio_url) {
       throw new PipelineError("bad_request", "У текстового ответа нет записи — расшифровывать нечего");
     }
-    if ((story.parent_story_id || isRecipeAnswer(story.question_id)) && from !== "transcribe") {
+    if ((story.parent_story_id || isRecipeAnswer(story.question_id) || isKinAnswer(story.question_id)) && from !== "transcribe") {
       throw new PipelineError("bad_request", "Ответ на уточнение не собирается в главу");
     }
     const patch: PipelinePatch = {};

@@ -19,6 +19,7 @@ function routes(dir: string): string[] {
 /** Проверка через lib/authz — видна по вызову. */
 const AUTHZ: [string, RegExp][] = [
   ["семья: requireFamily / requireFamilyActor / requireFamilyDanger / requireFamilyLink", /\brequireFamily(Actor|Danger|Link)?\(/],
+  ["родные: requireKinLink (В2a, только вопрос)", /\brequireKinLink\(/],
   ["центр: requireCenterApi", /\brequireCenterApi\(/],
   ["киоск: requireKioskApi", /\brequireKioskApi\(/],
   ["родной: requireVoiceLink (В2b, только «записать свой голос»)", /\brequireVoiceLink\(/],
