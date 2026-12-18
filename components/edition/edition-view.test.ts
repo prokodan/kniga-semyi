@@ -162,12 +162,15 @@ describe("В3a: после апгрейда — добавленные вопр�
   it("с какой версии поднялись: самая ранняя «от» основной книги; без апгрейда — null", async () => {
     const { upgradedFromOf } = await import("./edition-view");
     expect(upgradedFromOf([{ sku: "book.short", book: null }], "short")).toBeNull();
+    // права из базы: апгрейд выдаёт право book.<до>, прежнее book.<от> остаётся
+    expect(upgradedFromOf([{ sku: "book.short", book: null }, { sku: "book.standard", book: null }], "standard")).toBe("short");
+    expect(upgradedFromOf([{ sku: "book.full", book: null }], "full")).toBeNull();
     expect(upgradedFromOf([{ sku: "book.short", book: null }, { sku: "upgrade.short.standard", book: null }], "standard")).toBe("short");
     expect(
       upgradedFromOf([{ sku: "book.short", book: null }, { sku: "upgrade.short.standard", book: null }, { sku: "upgrade.standard.full", book: null }], "full"),
     ).toBe("short");
     // апгрейд другой книги (другой рассказчик) — не про основную
-    expect(upgradedFromOf([{ sku: "book.short", book: null }, { sku: "upgrade.short.full", book: "st2" }], "short")).toBeNull();
+    expect(upgradedFromOf([{ sku: "book.short", book: null }, { sku: "book.full", book: "st2" }], "short")).toBeNull();
     expect(upgradedFromOf([], null)).toBeNull();
   });
 

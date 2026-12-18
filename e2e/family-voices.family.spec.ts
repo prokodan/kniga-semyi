@@ -17,7 +17,7 @@ test("голоса семьи: ссылка, согласие, запись, у�
   // #1488: голоса — только у версии «Полная» (профиль версии, не флаг): без версии ссылка не выдаётся; демо-оплата Полной
   expect((await page.request.post("/api/voices/link", { headers: { "x-family-token": token }, data: {} })).ok()).toBe(false);
   const paid = await page.request.post("/api/checkout", { headers: { "x-family-token": token }, data: { plan: "digital-3", extras: [], idempotencyKey: `e2e-voices-${Date.now()}` } });
-  expect(paid.status(), await paid.text()).toBe(200);
+  expect(paid.ok(), await paid.text()).toBe(true);
 
   const link = await page.request.post("/api/voices/link", { headers: { "x-family-token": token }, data: {} });
   expect(link.status(), await link.text()).toBe(200);

@@ -205,16 +205,16 @@ export function chapterTitleOf(id: string, lang: "ru" | "ko" | "kk" | "en" | "uk
 // ── В3a: после апгрейда — «Добавились вопросы в главах …» на хабе ──
 
 /**
- * С какой версии основная книга семьи поднялась до текущей: самая ранняя «от» среди покупок upgrade.<от>.<до>. Апгрейда не было
- * (или версия не выше) — null.
+ * С какой версии основная книга семьи поднялась до текущей: самая ранняя версия среди её покупок — права book.<версия> (апгрейд
+ * выдаёт право на версию «до», прежнее право остаётся) и «от» у upgrade.<от>.<до>. Апгрейда не было (или версия не выше) — null.
  */
 export function upgradedFromOf(owned: readonly { sku: string; book: string | null }[], current: Edition | null): Edition | null {
   if (!current) return null;
   let from: Edition | null = null;
   for (const b of owned) {
     if (b.book !== null) continue;
-    const m = /^upgrade\.([a-z]+)\.([a-z]+)$/.exec(b.sku);
-    const e = EDITIONS.find((x) => x === m?.[1]);
+    const m = /^(?:upgrade\.([a-z]+)\.[a-z]+|book\.([a-z]+))$/.exec(b.sku);
+    const e = EDITIONS.find((x) => x === (m?.[1] ?? m?.[2]));
     if (e && (!from || editionRank(e) < editionRank(from))) from = e;
   }
   return from && editionRank(from) < editionRank(current) ? from : null;
