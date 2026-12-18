@@ -20,7 +20,11 @@ const NOT_SURNAMES = new Set([
 ]);
 
 /** Родство и обращения — не фамилия и не имя («бабушка», «әже», «дедушка»…). */
-const KIN = new Set(["бабушка", "дедушка", "прабабушка", "прадедушка", "баба", "деда", "дед", "мама", "папа", "тётя", "тетя", "дядя", "әже", "ата", "апа", "аға", "әжем", "атам", "ажека", "бабуля", "дедуля"]);
+const KIN = new Set([
+  "бабушка", "дедушка", "прабабушка", "прадедушка", "баба", "деда", "дед", "мама", "папа", "тётя", "тетя", "дядя", "әже", "ата", "апа", "аға", "әжем", "атам", "ажека", "бабуля", "дедуля",
+  // ТР1: турецкие слова родства («Babaanne Fatma Yılmaz» → фамилия Yılmaz)
+  "anne", "baba", "dede", "nine", "babaanne", "anneanne", "büyükanne", "büyükbaba", "teyze", "hala", "amca", "dayı", "abla", "ağabey", "abi", "annem", "babam", "dedem", "ninem",
+]);
 
 const cap = (s: string) => (s ? s[0]!.toLocaleUpperCase("ru") + s.slice(1) : s);
 
@@ -74,6 +78,19 @@ type Surname = { base: string; koryo: boolean; latin: boolean; ru?: string };
 
 const CYR = /^[А-ЯЁӘҒҚҢӨҰҮҺІЇЄҐ]/u;
 const LAT = /^[A-Z][a-z'’-]+$/;
+/** ТР1: латиница с турецкими буквами (Yılmaz, Öztürk, Şahin, Çelik, İnce) — для турецкой книги. */
+const LAT_TR = /^[A-ZÇĞİÖŞÜ][a-zçğıöşüâîû'’-]+$/;
+
+/** ТР1: кириллица → турецкая латиница для фамилии на обложке турецкой книги («Ахметов» → «Ahmetov», «Иванов» → «İvanov»). */
+const TR_TRANSLIT: Readonly<Record<string, string>> = {
+  а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "yo", ж: "j", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o",
+  п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "ts", ч: "ç", ш: "ş", щ: "şç", ъ: "", ы: "ı", ь: "", э: "e", ю: "yu",
+  я: "ya", ә: "e", ғ: "ğ", қ: "k", ң: "n", ө: "ö", ұ: "u", ү: "ü", һ: "h", і: "i", ї: "yi", є: "ye", ґ: "g",
+};
+export function trLatin(word: string): string {
+  const low = [...word.toLocaleLowerCase("ru")].map((c) => TR_TRANSLIT[c] ?? c).join("");
+  return low ? low[0]!.toLocaleUpperCase("tr") + low.slice(1) : low;
+}
 
 /** Фамилия из того, как рассказчика зовут в семье: корё-сарам, русская на -ов / -ин / -ский, латиница — последнее слово. */
 function surnameOf(words: readonly string[]): Surname | null {
@@ -88,7 +105,7 @@ function surnameOf(words: readonly string[]): Surname | null {
     if (ru && base) return { base, koryo: false, latin: false, ru };
   }
   const last = words[words.length - 1];
-  if (words.length >= 2 && last && words.every((w) => LAT.test(w))) return { base: last, koryo: false, latin: true };
+  if (words.length >= 2 && last && words.every((w) => LAT.test(w) || LAT_TR.test(w))) return { base: last, koryo: false, latin: true };
   return null;
 }
 
@@ -109,10 +126,12 @@ function familyTitle(sn: Surname, lang: BookLang): string | null {
       // украинская форма: «-ових» / «-ських» («Ахметових», «Ковальських»)
       return ru ? `Родина ${ru.replace(/ых$/u, "их").replace(/(с|ц)ких$/u, "$1ьких")}` : null;
     case "en":
-      return sn.latin ? `The ${sn.base} Family` : null;
+      return sn.latin && LAT.test(sn.base) ? `The ${sn.base} Family` : null;
     case "tr":
-      // ТР1: «<Фамилия> Ailesi» — фамилия латиницей как написана; кириллицу не транслитерируем (PR 2 ТР1 — правила start-title)
-      return sn.latin ? `${sn.base} Ailesi` : null;
+      // ТР1: «<Фамилия> Ailesi» — латиница как написана (Yılmaz Ailesi); кириллица — турецкой латиницей в именительной
+      // форме («Ахметова» → «Ahmetov Ailesi», «Ким» → «Kim Ailesi»)
+      if (sn.latin) return `${sn.base} Ailesi`;
+      return cyr ? `${trLatin(sn.base)} Ailesi` : null;
     case "ko": {
       const h = sn.koryo ? KORYO_HANGUL[sn.base.toLocaleLowerCase("ru")] : undefined;
       return h ? `${h}씨 가족` : null;

@@ -1,7 +1,10 @@
-import type { Key } from "../ru";
+// ТР1 PR 2 (#1528): турецкий — перевод по ключам ru (тёплый тон, на «Siz»; бренд — «Aile Kitabı»). Не вычитан носителем.
+import type { common as RU } from "../ru/common";
 
-// ТР1: бренд на турецком — «Aile Kitabı» (ı без точки) и ссылка логотипа. Остальные строки — PR 2.
-export const common: Partial<Record<Key, string>> = {
+export const common: Partial<Record<keyof typeof RU, string>> = {
   brand: "Aile Kitabı",
-  "v3.home": "Aile Kitabı — ana sayfa",
+  "meta.title": "Aile Kitabı",
+  "meta.description": "Büyüklerimizin sesi, torunlar için bir kitapta. Söyleşiler, hikâyelerden bölümler, PDF kitap.",
+  "locale.label": "Arayüz dili",
+  "locale.hint": "Yalnızca ekrandaki yazılar değişir. Hikâyenin dili ve kitabın dilleri kitap ayarlarındadır.",
 };

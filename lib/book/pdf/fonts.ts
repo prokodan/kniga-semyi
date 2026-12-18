@@ -7,6 +7,11 @@ import { Font } from "@react-pdf/renderer";
 
 export const FONT_RU = "BookSerif";
 export const FONT_KO = "BookSerifKR";
+/**
+ * ТР1 (#1528): Noto Serif, только латиница-расширенная A (U+0100-017F: турецкие ğ ı İ ş). Запасной шрифт в конце семейства:
+ * буквы, которых нет в NotoSerif-*.ttf, берутся отсюда. Отдельным файлом — книга RU + KR остаётся байт в байт (#340).
+ */
+export const FONT_EXT = "BookSerifLatX";
 
 /**
  * Семейства со сменой шрифта по письменности (#97). react-pdf для каждого символа берёт первый шрифт
@@ -16,6 +21,9 @@ export const FONT_KO = "BookSerifKR";
  */
 export const FAMILY_RU: string[] = [FONT_RU, FONT_KO];
 export const FAMILY_KO: string[] = [FONT_KO, FONT_RU];
+/** ТР1: семейства книги на любых языках (document-any) — с запасной латиницей-расширенной (турецкий). */
+export const FAMILY_ANY: string[] = [FONT_RU, FONT_KO, FONT_EXT];
+export const FAMILY_ANY_KO: string[] = [FONT_KO, FONT_RU, FONT_EXT];
 
 /** Папка шрифтов: на Vercel public/fonts попадает в функцию через outputFileTracingIncludes (next.config.ts). */
 export function fontsDir(): string {
@@ -43,6 +51,14 @@ export function registerBookFonts(dir = fontsDir()): void {
       // Курсива у корейского нет: хангыль внутри русской цитаты (курсив) берёт прямое начертание.
       { src: f("NotoSerifKR-Regular.ttf"), fontWeight: 400, fontStyle: "italic" },
       { src: f("NotoSerifKR-Bold.ttf"), fontWeight: 700 },
+    ],
+  });
+  Font.register({
+    family: FONT_EXT,
+    fonts: [
+      { src: f("NotoSerifLatinExtA-Regular.ttf"), fontWeight: 400 },
+      { src: f("NotoSerifLatinExtA-Italic.ttf"), fontWeight: 400, fontStyle: "italic" },
+      { src: f("NotoSerifLatinExtA-Bold.ttf"), fontWeight: 700 },
     ],
   });
   // Без переносов: русские переносы react-pdf делает по-английски, а корейский переносится по слогам сам.
@@ -90,7 +106,7 @@ export async function primeFamilies(families: readonly string[]): Promise<void> 
 
 /** Шрифты книги загружены, глифы готовы (#641). */
 export async function primeBookFonts(): Promise<void> {
-  await primeFamilies([FONT_RU, FONT_KO]);
+  await primeFamilies([FONT_RU, FONT_KO, FONT_EXT]);
 }
 
 let syllables: Set<string> | null = null;
