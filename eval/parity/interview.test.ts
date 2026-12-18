@@ -24,6 +24,7 @@ const PAD: Record<StoryLang, string> = {
   ko: " 우리는 사이좋게 살았고 일을 많이 했고 이웃을 늘 도왔다. 그때는 다들 그렇게 살았다. 지금도 다 기억이 난다.",
   en: " We got along well.",
   uk: " Ми жили дружно, багато працювали і завжди допомагали сусідам, так було заведено.",
+  tr: " Hep birlikte iyi geçinirdik, çok çalışırdık ve komşulara her zaman yardım ederdik, öyle görmüştük.",
 };
 const answerIn = (lang: StoryLang) => SAMPLES[lang].text + PAD[lang];
 
@@ -135,7 +136,7 @@ describe("матрица · интервью: у каждого вопроса �
   }
 });
 
-// ── Сигналы ответа: отказ, эмоция, смерть близкого, «да / нет» — параллельные фразы на пяти языках ──
+// ── Сигналы ответа: отказ, эмоция, смерть близкого, «да / нет» — параллельные фразы на шести языках ──
 
 const REFUSE: Record<StoryLang, string[]> = {
   ru: ["Не хочу об этом говорить.", "Давайте пропустим этот вопрос."],
@@ -143,23 +144,25 @@ const REFUSE: Record<StoryLang, string[]> = {
   ko: ["그 얘기는 하고 싶지 않아요.", "이 질문은 넘어가요."],
   en: ["I don't want to talk about that.", "Let's skip this question."],
   uk: ["Не хочу про це говорити.", "Давайте пропустимо це питання."],
+  tr: ["Bunu anlatmak istemiyorum.", "Bu soruyu geçelim."],
 };
-const WONT_TELL: Record<StoryLang, string> = { ru: "Об этом не буду рассказывать.", kk: "Ол жайында айтпаймын.", ko: "그건 말하지 않을게요.", en: "I'd rather not say.", uk: "Про це не розповідатиму." };
-const NEXT_PLEASE: Record<StoryLang, string> = { ru: "Следующий вопрос, пожалуйста.", kk: "Келесі сұрақ, өтінемін.", ko: "다음 질문으로 가요.", en: "Next question, please.", uk: "Наступне питання, будь ласка." };
+const WONT_TELL: Record<StoryLang, string> = { ru: "Об этом не буду рассказывать.", kk: "Ол жайында айтпаймын.", ko: "그건 말하지 않을게요.", en: "I'd rather not say.", uk: "Про це не розповідатиму.", tr: "Bunu anlatmayacağım." };
+const NEXT_PLEASE: Record<StoryLang, string> = { ru: "Следующий вопрос, пожалуйста.", kk: "Келесі сұрақ, өтінемін.", ko: "다음 질문으로 가요.", en: "Next question, please.", uk: "Наступне питання, будь ласка.", tr: "Sonraki soru, lütfen." };
 const EMOTION: Record<StoryLang, string[]> = {
   ru: ["Тяжело вспоминать.", "(плачет)", "Простите, я сейчас.", "Слёзы наворачиваются."],
   kk: ["Еске алу қиын.", "(жылайды)", "Кешіріңіз, сәл тоқтайық.", "Көзіме жас келді."],
   ko: ["기억하기 너무 힘들어요.", "(울음)", "죄송해요, 잠깐만요.", "눈물이 나요."],
   en: ["It's hard to remember.", "(crying)", "Sorry, I need a moment.", "Tears are coming."],
   uk: ["Важко згадувати.", "(плаче)", "Вибачте, я зараз.", "Сльози навертаються."],
+  tr: ["Hatırlamak çok zor.", "(ağlıyor)", "Özür dilerim, bir dakika.", "Gözlerim doldu."],
 };
-const DEATH: Record<StoryLang, string> = { ru: "Мама умерла в сорок третьем.", kk: "Анам қырық үшінші жылы қайтыс болды.", ko: "어머니는 43년에 돌아가셨어요.", en: "My mother died in forty-three.", uk: "Мама померла в сорок третьому." };
-const YES: Record<StoryLang, string> = { ru: "Да, верно.", kk: "Иә, дұрыс.", ko: "네, 맞아요.", en: "Yes, that's right.", uk: "Так, правильно." };
-const NO: Record<StoryLang, string> = { ru: "Нет, Бастобе.", kk: "Жоқ, Бастөбе.", ko: "아니요, 바스토베예요.", en: "No, Bastobe.", uk: "Ні, Бастобе." };
-const GUESS: Record<StoryLang, [string, string]> = { ru: ["Уштобе", "Бастобе"], kk: ["Үштөбе", "Бастөбе"], ko: ["우슈토베", "바스토베"], en: ["Ushtobe", "Bastobe"], uk: ["Уштобе", "Бастобе"] };
+const DEATH: Record<StoryLang, string> = { ru: "Мама умерла в сорок третьем.", kk: "Анам қырық үшінші жылы қайтыс болды.", ko: "어머니는 43년에 돌아가셨어요.", en: "My mother died in forty-three.", uk: "Мама померла в сорок третьому.", tr: "Annem kırk üçte vefat etti." };
+const YES: Record<StoryLang, string> = { ru: "Да, верно.", kk: "Иә, дұрыс.", ko: "네, 맞아요.", en: "Yes, that's right.", uk: "Так, правильно.", tr: "Evet, doğru." };
+const NO: Record<StoryLang, string> = { ru: "Нет, Бастобе.", kk: "Жоқ, Бастөбе.", ko: "아니요, 바스토베예요.", en: "No, Bastobe.", uk: "Ні, Бастобе.", tr: "Hayır, Bastobe." };
+const GUESS: Record<StoryLang, [string, string]> = { ru: ["Уштобе", "Бастобе"], kk: ["Үштөбе", "Бастөбе"], ko: ["우슈토베", "바스토베"], en: ["Ushtobe", "Bastobe"], uk: ["Уштобе", "Бастобе"], tr: ["Uştobe", "Bastobe"] };
 const guess = (lang: StoryLang) => ({ heard: GUESS[lang][0], guess: GUESS[lang][0], kind: "place" }) as never;
 
-describe("сигналы ответа на пяти языках", () => {
+describe("сигналы ответа на шести языках", () => {
   it.each(STORY_LANGS)("%s: отказ — коротко, в конце длинного рассказа и в начале", (lang) => {
     for (const t of REFUSE[lang]) {
       expect(detectSignal(t), t).toBe("refuses");
@@ -188,15 +191,15 @@ describe("сигналы ответа на пяти языках", () => {
   });
 
   it("слово «нет / no» само по себе и «no» как определение — не отказ", () => {
-    for (const t of ["Нет.", "Жоқ.", "아니요.", "No.", "Ні.", "There was no school in our village and no one could read."]) expect(detectSignal(t), t).toBeNull();
+    for (const t of ["Нет.", "Жоқ.", "아니요.", "No.", "Ні.", "Hayır.", "There was no school in our village and no one could read."]) expect(detectSignal(t), t).toBeNull();
   });
 
-  // A-13 (#1405) исправлена в Л8c: uk «Про це не розповідатиму», «Следующий вопрос» — отказ на всех пяти языках
+  // A-13 (#1405) исправлена в Л8c: uk «Про це не розповідатиму», «Следующий вопрос» — отказ на всех шести языках
   for (const lang of STORY_LANGS) {
     it(`${lang}: «${WONT_TELL[lang]}» — отказ · ${ISSUES.A13}`, () => expect(detectSignal(WONT_TELL[lang])).toBe("refuses"));
   }
 
-  it(`«Следующий вопрос, пожалуйста» — одинаково на пяти языках · ${ISSUES.A13}`, () => {
+  it(`«Следующий вопрос, пожалуйста» — одинаково на шести языках · ${ISSUES.A13}`, () => {
     const seen = STORY_LANGS.map((l) => detectSignal(NEXT_PLEASE[l]));
     expect(new Set(seen).size).toBe(1);
   });
@@ -224,7 +227,7 @@ describe("правило имён: имя, названное в ответе, �
 });
 
 describe("правило имён: имя отца из ответа о маме — не имя мамы (#1428)", () => {
-  const MOTHER: Record<StoryLang, string> = { ru: "Анна", kk: "Күләш", ko: "순옥", en: "Anna", uk: "Ганна" };
+  const MOTHER: Record<StoryLang, string> = { ru: "Анна", kk: "Күләш", ko: "순옥", en: "Anna", uk: "Ганна", tr: "Ayşe" };
   for (const lang of STORY_LANGS) {
     it(`${lang}: ответ о маме называет отца — в слоте мамы не его имя, маму спрашивают`, async () => {
       const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
@@ -256,7 +259,7 @@ describe("правило имён: место в ответе на вопрос 
   /** Ответ без имени: место после предлога (шаблон) — словарь мест семьи не нужен. kk и ko предлогов не имеют — у них только словарь. */
   const AFTER_PREP: Partial<Record<StoryLang, string>> = { ru: "Я родилась в 1941 году в Уштобе.", en: "I was born in 1941 in Ushtobe.", uk: "Я народилася в 1941 році в Уштобе." };
   /** Ответ без имени: место отдельным словом — его знает словарь мест семьи (анкета: место рождения). */
-  const BARE: Record<StoryLang, string> = { ru: "Уштобе, там мы и жили.", kk: "Үштөбе, сонда тұрдық.", ko: "우슈토베예요.", en: "Ushtobe, that's where we lived.", uk: "Уштобе, там ми й жили." };
+  const BARE: Record<StoryLang, string> = { ru: "Уштобе, там мы и жили.", kk: "Үштөбе, сонда тұрдық.", ko: "우슈토베예요.", en: "Ushtobe, that's where we lived.", uk: "Уштобе, там ми й жили.", tr: "Uştobe, orada yaşadık." };
   const cases = STORY_LANGS.flatMap((lang) => [
     ...(AFTER_PREP[lang] ? [{ lang, text: AFTER_PREP[lang]!, card: false }] : []),
     { lang, text: BARE[lang], card: true },
@@ -298,7 +301,7 @@ describe("правило имён: место в ответе на вопрос 
 
 describe("пустой и очень короткий ответ", () => {
   it.each(STORY_LANGS)("%s: ответ из одного слова — движок отвечает на языке рассказа; пустой ответ не принимается", async (lang) => {
-    const one: Record<StoryLang, string> = { ru: "Да.", kk: "Иә.", ko: "네.", en: "Yes.", uk: "Так." };
+    const one: Record<StoryLang, string> = { ru: "Да.", kk: "Иә.", ko: "네.", en: "Yes.", uk: "Так.", tr: "Evet." };
     const interview = world({ pack: "general", lang: () => lang });
     const s = await interview.startSession({ familyId: "fam-1", storytellerId: "st-1" });
     // пустой ответ движок отклоняет одинаково на всех языках (текст ошибки — по-русски: это сообщение сервера, см. отчёт A-11)
@@ -308,7 +311,9 @@ describe("пустой и очень короткий ответ", () => {
     expect(lines.filter((l) => looksRussian(l.text, lang)).map((l) => l.text)).toEqual([]);
   });
 
-  it("счёт слов видит буквы всех пяти языков (казахские, украинские, хангыль, апостроф)", () => {
+  it("счёт слов видит буквы всех шести языков (казахские, украинские, хангыль, апостроф; ТР2 — турецкие и суффикс через апостроф)", () => {
+    expect(wordCount("Bunu anlatmak istemiyorum")).toBe(3);
+    expect(wordCount("Uştobe'de doğdum, babam ekip başıydı")).toBe(5);
     expect(wordCount("Бұл туралы айтқым келмейді")).toBe(4);
     expect(wordCount("Не пам'ятаю, що було")).toBe(4);
     expect(wordCount("기억이 안 나요")).toBe(3);

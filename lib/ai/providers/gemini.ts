@@ -76,8 +76,13 @@ export function transcribeModelBody(input: { mimeType: string; audioBase64: stri
         ? "en"
         : input.spokenLangs?.includes("ko")
           ? "ko"
-          : null;
-  const lang = own === "ko"
+          : // ТР2 (#1540, флаг spoken_tr): рассказ по-турецки — по spokenLangs или подсказке tr
+            input.languageHint === "tr" || input.spokenLangs?.includes("tr")
+            ? "tr"
+            : null;
+  const lang = own === "tr"
+    ? "Konuşmayı kelimesi kelimesine, konuşulan dilde yaz: Türkçe konuşma Türk alfabesiyle (ç, ğ, ı, İ, ö, ş, ü), özel isimlere gelen ekler kesme işaretiyle (Ahmet'in, Kızılorda'da). Rusça, Kazakça, Korece (Koryo-mar) kelimeler söylendiği gibi, kendi alfabesiyle, çevirmeden. İsimleri Türkçeleştirme. "
+    : own === "ko"
     ? "Расшифруй запись дословно, на языке речи: корейская речь — хангылем, с обычными пробелами между словами и корейской пунктуацией; русские слова и слова корё мар — как сказаны, кириллицей, без перевода. Имена людей не переводи и не заменяй корейскими. "
     : own === "uk"
     ? "Расшифруй запись дословно, на языке речи: украинская речь — по-украински (і, ї, є, ґ, апостроф), русские слова и фразы — по-русски, как сказаны, без перевода и без исправления суржика. "

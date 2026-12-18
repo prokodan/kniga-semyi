@@ -9,7 +9,7 @@ import type { BookLang } from "@/lib/types";
 import { listedLanguages } from "@/lib/i18n/languages";
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { rulesOf, type ChapterLang } from "../assemble/lang-rules";
-import { englishWords, ruWords } from "../words";
+import { englishWords, joinsApostrophe, ruWords } from "../words";
 import { splitParagraphs, splitSentences, tokens } from "../assemble/metrics";
 
 export interface BehestStory {
@@ -69,7 +69,7 @@ function isAddress(sentence: string, lang: ChapterLang = "ru"): boolean {
 /** Годная фраза: целая, не вопрос, без «[неразборчиво]», 3–28 слов. */
 function fits(phrase: string, lang: ChapterLang = "ru"): boolean {
   // Л11b (#1465): 3–28 «русских слов» по языку рассказа (ru — как раньше)
-  const n = lang === "ru" ? tokens(phrase).length : ruWords(tokens(lang === "en" ? englishWords(phrase) : phrase).length, lang);
+  const n = lang === "ru" ? tokens(phrase).length : ruWords(tokens(joinsApostrophe(lang) ? englishWords(phrase) : phrase).length, lang);
   // Л2b-2: «целая фраза» — с заглавной буквы; у письма без заглавных (ko) — с любой буквы
   const whole = rulesOf(lang)?.cased === false ? /^[\p{L}\d«"“—–-]/u : /^[\p{Lu}\d«"—–-]/u;
   return n >= MIN_WORDS && n <= MAX_WORDS && !/[?]/.test(phrase) && !/\[\s*неразборчиво/i.test(phrase) && whole.test(phrase);

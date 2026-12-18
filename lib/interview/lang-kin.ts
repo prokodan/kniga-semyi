@@ -1,4 +1,4 @@
-// [Л8c] A-07 (#1400): родство и «имя названо» на казахском, корейском, английском и украинском — для правила имён
+// [Л8c] A-07 (#1400): родство и «имя названо» на казахском, корейском, английском и украинском (ТР2 — и турецком) — для правила имён
 // (kinNames, personNamed в multi.ts). Русские шаблоны живут в multi.ts, как были: этот модуль их не меняет и русских слов
 // не задевает: multi.ts зовёт их только для предложения не по-русски (textLang, lang-words.ts) — так ru-путь остаётся байт в
 // байт прежним (тест lang-kin.test.ts). «апа» (и мама, и старшая сестра) — не родство пункта, как и в русском. Чистые функции.
@@ -35,15 +35,39 @@ const KIN_OTHER: readonly [string, RegExp][] = [
   ["L1", /^(?:남편|아내|부인|집사람|와이프|영감)[가-힣]{0,3}$/u],
 ];
 
-/** Пункт правила имён по слову родства на kk / ko / en / uk (слово — в нижнем регистре). Не родство — null. */
-export function kinItemOther(low: string): string | null {
+// ── Турецкий (ТР2, #1540): только в предложении по-турецки (lang === "tr") — «anne», «nine», «dede» есть и в других
+// языках (английское имя «Anne», число «nine»), там они не родство. Притяжательные и падежные формы — по основе с перечнем
+// окончаний («annem», «annemin», «babası», «dedemden», «kocam»), чтобы «anahtar» не стал «ana».
+const TR_POSS = "(?:m|mız|miz|n|nız|niz|sı|si|ları|leri|larım|lerim|larımız|lerimiz|cığım|ciğim)?";
+const TR_CASE = "(?:ın|in|un|ün|nın|nin|a|e|ya|ye|na|ne|ı|i|yı|yi|nı|ni|da|de|nda|nde|dan|den|ndan|nden|la|le|yla|yle|dır|dir|ydı|ydi|dı|di)?";
+const trWord = (stems: string) => new RegExp(`^(?:${stems})${TR_POSS}${TR_CASE}$`, "u");
+/** Слово в нижнем регистре для турецких шаблонов: «İ».toLowerCase() даёт i + U+0307 — точку убираем. */
+const trWordLow = (low: string) => low.replace(/[’ʼ]/g, "'").replace(/\u0307/gu, "").replace(/'.*$/u, "");
+const KIN_TR: readonly [string, RegExp][] = [
+  // бабушки и дедушки — раньше мамы и папы: «anneanne», «babaanne» начинаются с «anne» / «baba»
+  ["R5", trWord("anneanne|babaanne|büyükanne|büyükbaba|nine|dede|nene")],
+  ["R3", trWord("anne|ana|anneciğ|valide")],
+  ["R4", trWord("baba|babacığ|peder")],
+  ["L1", /^(?:eş|koca|karı)(?:im|ım|m|imin|ımın|min|ime|ıma|me|ma|imle|ımla|mle|mla|imi|ımı|mi|mı|i|ı|si|sı|sinin|sının|siyle|sıyla)$/u],
+];
+/** Другая родня по-турецки: abi, abla, kardeş, ağabey, amca, dayı, hala, teyze, oğul, kız, yeğen, kuzen, enişte, yenge. */
+const OTHER_KIN_TR = trWord("abi|abla|kardeş|ağabey|amca|dayı|hala|teyze|oğul|oğlu|oğlum|kız|yeğen|kuzen|enişte|yenge|torun");
+
+/** Пункт правила имён по слову родства на kk / ko / en / uk; `lang` "tr" — и по-турецки (слово — в нижнем регистре). Не родство — null. */
+export function kinItemOther(low: string, lang?: string): string | null {
+  if (lang === "tr") {
+    const t = trWordLow(low);
+    const tr = KIN_TR.find(([, re]) => re.test(t))?.[0];
+    if (tr) return tr;
+  }
   const w = low.replace(/[’ʼ]/g, "'");
   return KIN_OTHER.find(([, re]) => re.test(w))?.[0] ?? null;
 }
 
 /** Другая родня на kk / en / uk (брат, сестра, тётя…): имя после неё — не мамы и не папы, его она забирает себе. */
 const OTHER_KIN = /^(?:brother|sister|aunt|uncle|son|daughter|cousin|niece|nephew)(?:'s)?$|^(?:аға|ағам|ағасы|іні|інім|апам|сіңлі|сіңлім|қарындас\p{L}*|бауыр\p{L}*|ұл\p{L}{0,4}|қыз\p{L}{0,4})$|^(?:брат\p{L}*|сестр\p{L}*|тітк\p{L}*|дядьк\p{L}*|дядь\p{L}*|син\p{L}{0,3}|доньк\p{L}*|доч\p{L}*)$/u;
-export const otherKinWord = (low: string): boolean => kinItemOther(low) !== null || OTHER_KIN.test(low.replace(/[’ʼ]/g, "'"));
+export const otherKinWord = (low: string, lang?: string): boolean =>
+  kinItemOther(low, lang) !== null || OTHER_KIN.test(low.replace(/[’ʼ]/g, "'")) || (lang === "tr" && OTHER_KIN_TR.test(trWordLow(low)));
 
 /**
  * Слова с большой буквы на en / kk / uk, которые не имя: местоимения, служебные, национальности, месяцы и дни недели
@@ -60,7 +84,26 @@ const NOT_NAMES_OTHER = new Set(
     "ми ви він вона вони його її їх мій моя мої наш наша наші це той та ті але і й так ні там тут тоді потім коли де як що хто звали звуть ім'я"
   ).split(" "),
 );
-export const notNameOther = (low: string): boolean => NOT_NAMES_OTHER.has(low.replace(/[’ʼ]/g, "'"));
+/** ТР2: турецкие слова с большой буквы, которые не имя: местоимения, служебные, народы, месяцы и дни недели, «adı». */
+const NOT_NAMES_TR = new Set(
+  (
+    "ben biz sen siz o onlar benim bizim senin sizin onun onların bu şu bunlar orada burada ve ama fakat sonra önce o zaman " +
+    "adı adını ismi isim evet hayır yok var bir hep çok en daha her ne nasıl neden kim " +
+    "türk türkiye kazak kazakistan rus rusya kore koreli sovyet sovyetler alman ukraynalı allah tanrı bayram " +
+    "ocak şubat mart nisan mayıs haziran temmuz ağustos eylül ekim kasım aralık " +
+    "pazartesi salı çarşamba perşembe cuma cumartesi pazar"
+  ).split(" "),
+);
+export const notNameOther = (low: string, lang?: string): boolean =>
+  NOT_NAMES_OTHER.has(low.replace(/[’ʼ]/g, "'")) || (lang === "tr" && NOT_NAMES_TR.has(trWordLow(low)));
+
+/**
+ * ТР2: в турецком предлог места — суффикс через апостроф: слово с большой буквы и «'de / 'da / 'te / 'ta» (где),
+ * «'den / 'dan / 'ten / 'tan» (откуда), «'deki» — место, а не имя («Uştobe'de», «Almatı'dan»).
+ */
+export const trPlaceWord = (word: string): boolean => /^\p{Lu}[\p{L}]*['’ʼ](?:d|t)(?:a|e)(?:n|ki)?$/u.test(word);
+/** ТР2: имя без падежного суффикса после апострофа: «İr'di» → «İr», «Ayşe'nin» → «Ayşe». */
+export const trBareName = (word: string): string => word.replace(/['’ʼ].*$/u, "");
 
 /** Предлог места перед словом с большой буквы на en / uk: «in Ushtobe», «from Korea», «в Уштобе», «з Посьєта». */
 const PLACE_PREP_OTHER = /(?:^|[^\p{L}'-])(?:in|from|at|to|near|into|of|у|з|із|зі|під|біля|до)\s+$/iu;

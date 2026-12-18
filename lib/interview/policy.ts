@@ -192,9 +192,10 @@ const REFUSE_KK_NEXT = [
 const REFUSE_KK = [...REFUSE_KK_TOPIC, ...REFUSE_KK_NEXT];
 /**
  * Прямой отказ говорить о теме не по-русски (без «давайте дальше») — для зон отказа в multi.ts: казахский, с Л2a (#1278) —
- * ещё корейский, английский, украинский (имя прежнее, чтобы не трогать multi.ts).
+ * ещё корейский, английский, украинский, с ТР2 — турецкий (имя прежнее, чтобы не трогать multi.ts).
  */
-export const kkTopicRefusal = (text: string): boolean => kkMatch(REFUSE_KK_TOPIC, text) || anyMatch(REFUSE_OTHER_TOPIC, text);
+export const kkTopicRefusal = (text: string): boolean =>
+  kkMatch(REFUSE_KK_TOPIC, text) || anyMatch(REFUSE_OTHER_TOPIC, text) || trMatch(REFUSE_TR_TOPIC, text);
 
 /**
  * Горе и эмоции по-казахски. Только 1-е лицо настоящего: «жылап тұрмын», «көз жасым», «маған ауыр», «айту қиын».
@@ -314,6 +315,57 @@ const REFUSE_UK_NEXT = [
 const REFUSE_OTHER = [...REFUSE_EN_TOPIC, ...REFUSE_EN_NEXT, ...REFUSE_KO_TOPIC, ...REFUSE_KO_NEXT, ...REFUSE_UK_TOPIC, ...REFUSE_UK_NEXT];
 const REFUSE_OTHER_TOPIC = [...REFUSE_EN_TOPIC, ...REFUSE_KO_TOPIC, ...REFUSE_UK_TOPIC];
 
+// ---------------- Турецкий (ТР2, #1540) ----------------
+//
+// Тот же принцип: отказ — 1-е лицо настоящего или будущего («bunu anlatmak istemiyorum», «anlatmayacağım»); «annem
+// anlatmak istemiyordu», «babam konuşmak istemezdi» — рассказ, не отказ. Шаблоны — в нижнем регистре и работают по тексту,
+// приведённому к нижнему регистру только с локалью tr (trLow: «İstemiyorum» → «istemiyorum», «I» → «ı»), — русских,
+// английских и казахских фраз не задевают (тест). Список — на вычитку носителем.
+
+/** Текст для турецких шаблонов: апострофы распознавания → ', нижний регистр с локалью tr. */
+const trLow = (t: string) => apos(t).toLocaleLowerCase("tr");
+const trMatch = (list: readonly RegExp[], text: string): boolean => {
+  const t = trLow(text);
+  return list.some((r) => r.test(t));
+};
+const TR_SPEAK = String.raw`(?:anlatmak|konuşmak|bahsetmek|söylemek|cevap\s+vermek|yanıt\s+vermek|hatırlamak|düşünmek|açmak)`;
+const REFUSE_TR_TOPIC = [
+  // «bunu anlatmak istemiyorum», «bu konuda konuşmak istemiyoruz» (не «istemiyordu» — рассказ о другом)
+  new RegExp(String.raw`(?<![\p{L}])${TR_SPEAK}\s+(?:hiç\s+)?istemiyor(?:um|uz)(?![\p{L}])`, "u"),
+  // «anlatmayacağım», «anlatmayayım», «konuşmayacağım», «söylemeyeceğim» — 1-е лицо будущего / желательного
+  /(?<![\p{L}])(?:anlatmaya(?:cağım|yım)|konuşmaya(?:cağım|yım)|söylemeye(?:ceğim|yim)|bahsetmeye(?:ceğim|yim)|cevap\s+vermeye(?:ceğim|yim))(?![\p{L}])/u,
+  // «o konuya girmeyelim», «oraya girmek istemiyorum»
+  /(?<![\p{L}])(?:konuya|konulara|oraya)\s+girme(?:yelim|yeyim|k\s+istemiyorum)(?![\p{L}])/u,
+  /(?<![\p{L}])(?:lütfen\s+)?sormayın(?:ız)?(?![\p{L}])/u,
+  /(?<![\p{L}])yorum\s+yok(?![\p{L}])/u,
+];
+const REFUSE_TR_NEXT = [
+  // «bu soruyu geçelim», «bunu atlayalım», «bu konuyu pas geçelim»
+  /(?<![\p{L}])(?:bunu|bu\s+soruyu|bu\s+konuyu|onu)\s+(?:geçelim|atlayalım|pas\s+geçelim|geçebilir\s+miyiz|atlayabilir\s+miyiz)(?![\p{L}])/u,
+  /(?<![\p{L}])başka\s+(?:bir\s+)?(?:şey|konu|soru)(?:dan|ya)?\s+(?:konuşalım|geçelim|sorun|sorabilir\s+misiniz)(?![\p{L}])/u,
+  // «Pas.», «Geçelim.», «Atlayalım.» — целым ответом
+  /^[\s.,…!-]*(?:hayır[\s,.!…-]+)?(?:pas(?:\s+geçelim)?|geçelim|atlayalım)[\s.!…]*$/u,
+  // «sonraki soru, lütfen» — в NEXT_QUESTION ниже (NQ_TR)
+];
+const REFUSE_TR = [...REFUSE_TR_TOPIC, ...REFUSE_TR_NEXT];
+/** Эмоции сейчас по-турецки: пометки расшифровки, «anlatamıyorum», «hatırlamak çok zor», «gözlerim doldu», «özür dilerim, bir dakika». */
+const EMOTIONAL_TR = [
+  /\((?:ağlıyor|ağlama|ağlar|hıçkırık|hıçkırıyor|sessizlik|duraklama|duraksama|susuyor|gözyaşları)\)/u,
+  /(?<![\p{L}])(?:anlatamıyorum|konuşamıyorum|anlatamayacağım)(?![\p{L}])/u,
+  /(?<![\p{L}])(?:anlatmak|hatırlamak|konuşmak|düşünmek)\s+(?:(?:çok|hâlâ|hala|bana|benim\s+için)\s+)*(?:zor|ağır|acı)(?![\p{L}])/u,
+  /(?<![\p{L}])gözlerim\s+(?:doldu|doluyor|yaşardı)|(?<![\p{L}])ağlıyorum(?![\p{L}])/u,
+  /(?<![\p{L}])(?:özür\s+dilerim|kusura\s+bakmayın|affedersiniz)[\s,.…—-]*(?:bir\s+)?(?:dakika|saniye|biraz|azıcık)(?![\p{L}])/u,
+];
+/** Горе или пауза по-турецки — шире EMOTIONAL_TR: ещё «biraz durayım», «ara verelim», «boğazım düğümlendi». */
+const GRIEF_TR = [
+  ...EMOTIONAL_TR,
+  /(?<![\p{L}])(?:biraz\s+)?(?:durayım|soluklanayım|ara\s+vereyim|ara\s+verelim)(?![\p{L}])|boğazım\s+düğümlen\p{L}*/u,
+];
+/** Смерть близкого по-турецки: öldü, vefat etti, rahmetli, hayatını kaybetti, toprağa verdik, cenaze, dul kaldı, şehit düştü. */
+const DEATH_TR = [
+  /(?<![\p{L}])(?:öldü|ölmüş|öldüler|ölünce|öldükten|vefat\s+et\p{L}*|vefatı\p{L}*|rahmetli\p{L}*|hayatını\s+kaybet\p{L}*|toprağa\s+verdi\p{L}*|gömdük|cenaze\p{L}*|dul\s+kal\p{L}*|şehit\s+düş\p{L}*|aramızdan\s+ayrıl\p{L}*)(?![\p{L}])/u,
+];
+
 /** Эмоции сейчас: пометки расшифровки, «не могу об этом говорить», «тяжело вспоминать», «плачу» — 1-е лицо настоящего. */
 const EMOTIONAL_OTHER = [
   // en
@@ -352,18 +404,22 @@ const DEATH_OTHER = [
 
 /**
  * Л2a (#1278): «да / нет» на переспрос догадки («Правильно ли я поняла: Уштобе?») по-казахски, по-корейски, по-английски,
- * по-украински. Русское «да / нет» — в names.ts, как было; эти — дополнительно.
+ * по-украински; ТР2 — по-турецки. Русское «да / нет» — в names.ts, как было; эти — дополнительно.
  */
 const YES_OTHER = /^[\s.,…!-]*(?:иә|ия|иа|йә|yes|yeah|yep|yup|right|correct|exactly|that's\s+(?:right|correct)|네|예|맞아요|맞습니다|그래요|그렇습니다|그럼요|так|авжеж|саме\s+так|правильно|точно)(?![\p{L}'])/iu;
 const NO_OTHER = /(?:^|[\s,.!])(?:жоқ|жок|олай\s+емес|дұрыс\s+емес|no|nope|not\s+quite|wrong|아니요|아뇨|아니에요|아니|틀렸어요|ні|не\s+так|неправильно)(?![\p{L}'])/iu;
-export const saysYesOther = (text: string): boolean => YES_OTHER.test(apos(text).trim());
-export const saysNoOther = (text: string): boolean => NO_OTHER.test(apos(text).trim());
+/** ТР2 (#1540): турецкие «да / нет» — по тексту в нижнем регистре с локалью tr; «öyle değil», «doğru değil» — нет, не да. */
+const YES_TR = /^[\s.,…!-]*(?:evet|aynen|tabii|tabi|elbette|kesinlikle|öyle(?!\s+değil)|doğru(?!\s+değil))(?![\p{L}'])/u;
+const NO_TR = /(?:^|[\s,.!])(?:hayır|yok|yanlış|öyle\s+değil|doğru\s+değil)(?![\p{L}'])/u;
+export const saysYesOther = (text: string): boolean => YES_OTHER.test(apos(text).trim()) || YES_TR.test(trLow(text).trim());
+export const saysNoOther = (text: string): boolean => NO_OTHER.test(apos(text).trim()) || NO_TR.test(trLow(text).trim());
 
 /** Слов в ответе (для правил «короткий ответ» и «длинный рассказ с отказом в конце»). */
 export function wordCount(text: string): number {
   // Казахские буквы ә ғ қ ң ө ұ ү һ і — тоже буквы слова: без них «Бұл туралы айтқым келмейді» считалось ~10 «словами»
   // Л2a: украинские є ї ґ и апостроф внутри слова («пам'ятаю» — одно слово); хангыль — слово между пробелами (어절)
-  return (apos(text).match(/[а-яёәғқңөұүһієїґa-z0-9\uac00-\ud7a3\u1100-\u11ff\u3130-\u318f]+(?:'[а-яієїґa-z]+)*/gi) ?? []).length;
+  // ТР2 (#1540): турецкие ç ğ ı ş ö ü İ — буквы слова, суффикс после апострофа («Uştobe'de») — то же слово
+  return (apos(text).match(/[а-яёәғқңөұүһієїґa-z0-9çğışöüİ\uac00-\ud7a3\u1100-\u11ff\u3130-\u318f]+(?:'[а-яієїґa-zçğışöü]+)*/gi) ?? []).length;
 }
 
 /** Длинный рассказ, где отказ — только про часть («…а про войну не хочу»): рассказ засчитываем, не давим. */
@@ -394,7 +450,8 @@ const GRIEF = [
   /(минут\p{L}*|секунд\p{L}*|сейчас)[\s,.…—-]*(извините|простите)/iu,
   /(извините|простите)\s*…/iu,
 ];
-export const griefPause = (text: string): boolean => GRIEF.some((r) => r.test(text)) || kkMatch(GRIEF_KK, text) || anyMatch(GRIEF_OTHER, text);
+export const griefPause = (text: string): boolean =>
+  GRIEF.some((r) => r.test(text)) || kkMatch(GRIEF_KK, text) || anyMatch(GRIEF_OTHER, text) || trMatch(GRIEF_TR, text);
 
 /**
  * Смерть близкого в словах рассказчика (уже, чем LOSS в gaps.ts: без голода, развода и репрессий — о них углубления
@@ -402,9 +459,9 @@ export const griefPause = (text: string): boolean => GRIEF.some((r) => r.test(te
  */
 const DEATH = /(?<![\p{L}])(умер(?:ла|ли|ш\p{L}*)?(?![\p{L}])|умира\p{L}*|помер\p{L}*|погиб\p{L}*|похорон\p{L}*|хорони\p{L}*|схорони\p{L}*|скончал\p{L}*|не\s+стало|уш(?:ла|[её]л|ли)\s+(?:от\s+нас|из\s+жизни)|овдове\p{L}*|вдов\p{L}*|қайтыс\p{L}*|қаза\s+бол\p{L}*)/iu;
 export const saysDeath = (text: string): boolean =>
-  DEATH.test(text) || DEATH.test(text.replace(/ё/g, "е")) || kkMatch([DEATH_KK], text) || anyMatch(DEATH_OTHER, text);
+  DEATH.test(text) || DEATH.test(text.replace(/ё/g, "е")) || kkMatch([DEATH_KK], text) || anyMatch(DEATH_OTHER, text) || trMatch(DEATH_TR, text);
 
-// ---------------- «Следующий вопрос» на пяти языках ([Л11a] #1464) ----------------
+// ---------------- «Следующий вопрос» на шести языках ([Л11a] #1464; ТР2 — tr) ----------------
 //
 // Просьба «следующий вопрос» (Л8c, A-13) — отказ только как короткий самостоятельный ответ: фраза — целое предложение
 // («Следующий вопрос, пожалуйста.», «Хорошо. Давайте следующий вопрос.»), а весь ответ — не длиннее REFUSE_STORY_WORDS
@@ -416,6 +473,9 @@ const NQ_RU = /^(?:(?:нет|ну|хорошо|ладно|ой|пожалуйс�
 const NQ_UK = /^(?:(?:ні|ну|добре|гаразд|ой|будь\s+ласка)[\s,]+)*(?:давайте\s+|можна\s+)?(?:на\s+)?наступне\s+питання(?:[\s,]+будь\s+ласка)?$/iu;
 const NQ_EN = /^(?:(?:no|ok|okay|well|please)[\s,]+)*(?:let's\s+(?:go\s+(?:on\s+)?to\s+)?(?:the\s+)?|(?:the\s+)?)next\s+question(?:[\s,]+please)?$/iu;
 const NQ_KO = /^(?:(?:아니요?|아뇨|네)[\s,]*)?다음\s*질문(?:\s*(?:이요|요|해\s*주세요|으로\s*(?:가요|해요|넘어가요)))?$/u;
+/** ТР2 (#1540): «Sonraki soru, lütfen», «Tamam. Bir sonraki soru», «Hayır, sonraki soruya geçelim» — по trLow. */
+const NQ_TR = /^(?:(?:hayır|yok|tamam|peki|lütfen)[\s,]+)*(?:bir\s+)?(?:sonraki|diğer|sıradaki)\s+soru(?:ya(?:\s+geçelim)?)?(?:[\s,]+lütfen)?$/u;
+const nqAny = (x: string): boolean => NQ_RU.test(x) || NQ_UK.test(x) || NQ_EN.test(x) || NQ_KO.test(x) || NQ_KK.test(foldKk(x)) || NQ_TR.test(trLow(x));
 /** Казахский — по свёрнутому тексту, как остальные казахские шаблоны. */
 const NQ_KK = kk(
   String.raw`^(?:(?:жоқ|жок|нет|ой|иә|жарайды)[\s,]+)*келесі\s+сұрақ(?:қа)?(?:[\s,]+(?:өтінемін|өтінем|өтінеміз|қойыңызшы|беріңізші|болсын))?$`,
@@ -431,7 +491,7 @@ const sentencesOf = (text: string): string[] =>
 /** «Следующий вопрос» — самостоятельным предложением в коротком ответе (≤ REFUSE_STORY_WORDS «русских слов»). */
 export function asksNextQuestion(text: string): boolean {
   if (answerWords(text) > REFUSE_STORY_WORDS) return false;
-  return sentencesOf(text).some((x) => NQ_RU.test(x) || NQ_UK.test(x) || NQ_EN.test(x) || NQ_KO.test(x) || NQ_KK.test(foldKk(x)));
+  return sentencesOf(text).some(nqAny);
 }
 
 /**
@@ -442,14 +502,15 @@ export function asksNextQuestion(text: string): boolean {
 export function endsWithNextQuestion(text: string): boolean {
   if (answerWords(text) <= REFUSE_STORY_WORDS) return false;
   const last = sentencesOf(text).at(-1);
-  return Boolean(last && (NQ_RU.test(last) || NQ_UK.test(last) || NQ_EN.test(last) || NQ_KO.test(last) || NQ_KK.test(foldKk(last))));
+  return Boolean(last && nqAny(last));
 }
 
 /** Отказ важнее эмоций: на отказ — сразу дальше, без уточнений. */
 export function detectSignal(answer: string): AnswerSignal {
   const text = answer.trim();
-  if (REFUSE.some((r) => r.test(text)) || kkMatch(REFUSE_KK, text) || anyMatch(REFUSE_OTHER, text) || asksNextQuestion(text)) return "refuses";
-  if (EMOTIONAL.some((r) => r.test(text)) || kkMatch(EMOTIONAL_KK, text) || anyMatch(EMOTIONAL_OTHER, text)) return "emotional";
+  if (REFUSE.some((r) => r.test(text)) || kkMatch(REFUSE_KK, text) || anyMatch(REFUSE_OTHER, text) || trMatch(REFUSE_TR, text) || asksNextQuestion(text))
+    return "refuses";
+  if (EMOTIONAL.some((r) => r.test(text)) || kkMatch(EMOTIONAL_KK, text) || anyMatch(EMOTIONAL_OTHER, text) || trMatch(EMOTIONAL_TR, text)) return "emotional";
   return null;
 }
 

@@ -1,9 +1,10 @@
-// Л1a: каталог фраз движка интервью — API. Источник правды по фразам движка на всех языках (ru, kk, ko, en, uk).
+// Л1a: каталог фраз движка интервью — API. Источник правды по фразам движка на всех языках (ru, kk, ko, en, uk, tr).
 //   phrase("engine:skip", "kk")                       → «Жарайды, басқа нәрсе туралы сөйлесейік.»
 //   phrase("name:R3:home", "kk", { home: "апа" })     → «Сіз оны апа деп атайтын едіңіз, …»
 //   localize(русская выдача движка, "kk", { … })      → та же выдача на языке рассказа (флаг interview_lang_full)
 // Без server-only: каталог читают движок (сервер) и библиотека голоса.
 import { fillKo, JOSA_PAIRS } from "../ko-josa";
+import { fillTr } from "@/lib/i18n/tr-suffix";
 import type { LifeBlock } from "@/lib/types";
 import { BLOCK_NAMES, CATALOG } from "./catalog";
 import { PHRASE_LANGS, type PhraseDef, type PhraseLang } from "./types";
@@ -33,6 +34,8 @@ export function phrase(id: string, lang: PhraseLang, vars: Readonly<Record<strin
   };
   // Л5a (#1361): ko — частица после подстановки по 받침 («{name}이에요» → «…예요» после гласной)
   if (lang === "ko") return fillKo(text, vars, missing);
+  // ТР2 (#1540): tr — суффикс после подстановки через апостроф по гармонии гласных («{name}'in» → «Ayşe'nin»)
+  if (lang === "tr") return fillTr(text, vars, missing);
   return text.replace(/\{(\w+)\}/g, (_m, k: string) => vars[k] ?? missing(k));
 }
 
@@ -170,6 +173,8 @@ export function templatePatterns(lang: PhraseLang): RegExp[] {
       let src = escape(norm(p.text[lang])).replace(/\\\{(\w+)\\\}/g, ".+?");
       // Л5a (#1361): ko — частица после подстановки выбирается по 받침, в регулярке — любая из пары
       if (lang === "ko") src = src.replace(KO_PARTICLE_AFTER_VAR, (_m, q: string, j: string) => `.+?${q}(?:${josaAlt(j)})`);
+      // ТР2 (#1540): tr — суффикс после подстановки через апостроф и частица mı / mi / mu / mü по гармонии (fillTr), в регулярке — любые
+      if (lang === "tr") src = src.replace(/\.\+\?['’]\p{L}+/gu, ".+?['’]\\p{L}+").replace(/\.\+\? m[ıiuü](?!\p{L})/gu, ".+? m(?:ı|i|u|ü)");
       return new RegExp(`^${src}$`, "u");
     },
   );

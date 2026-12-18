@@ -73,8 +73,8 @@ describe("реестр = старые enum (значения до Д1c)", () => 
   });
 
   it("тексты банка вопросов (PackLang) и строка под вопросом — языки слоя questions", () => {
-    expectTypeOf<PackLang>().toEqualTypeOf<"ru" | "ko" | "kk" | "en" | "uk">();
-    expect(languagesFor("questions")).toEqual(["ru", "en", "kk", "ko", "uk"]);
+    expectTypeOf<PackLang>().toEqualTypeOf<"ru" | "ko" | "kk" | "en" | "uk" | "tr">();
+    expect(languagesFor("questions")).toEqual(["ru", "en", "kk", "ko", "uk", "tr"]);
     for (const l of LINE_LANGS) expect(layerStatus(l, "questions")).not.toBe("off");
   });
 
@@ -145,11 +145,11 @@ describe("функции реестра", () => {
     for (const l of LAYERS) expect(layerStatus("uk", l)).toBe(l === "pdfFonts" ? "off" : "beta");
   });
 
-  it("tr (ТР1) — интерфейс, рассказ, книга, шрифты beta за lang_tr / spoken_tr; вопросы и культура off (тексты — ТР2)", () => {
+  it("tr (ТР1, ТР2) — интерфейс, рассказ, вопросы, книга, шрифты beta за lang_tr / spoken_tr; культура off (своего пакета нет)", () => {
     expect(Object.fromEntries(LAYERS.map((l) => [l, layerStatus("tr", l)]))).toEqual({
-      ui: "beta", spoken: "beta", questions: "off", book: "beta", pdfFonts: "beta", culture: "off",
+      ui: "beta", spoken: "beta", questions: "beta", book: "beta", pdfFonts: "beta", culture: "off",
     });
-    expect([layerOf("tr", "ui").flag, layerOf("tr", "spoken").flag, layerOf("tr", "book").flag]).toEqual(["lang_tr", "spoken_tr", "lang_tr"]);
+    expect([layerOf("tr", "ui").flag, layerOf("tr", "spoken").flag, layerOf("tr", "questions").flag, layerOf("tr", "book").flag]).toEqual(["lang_tr", "spoken_tr", "spoken_tr", "lang_tr"]);
   });
 });
 
