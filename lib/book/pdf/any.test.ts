@@ -54,6 +54,9 @@ const PAIRS: { name: string; langs: BookLang[]; must: string[]; not: string[] }[
   { name: "en", langs: ["en"], must: ["CHAPTER 1", "Roots", "The House by the River", "Contents"], not: ["Корни", "Дальнем"] },
   { name: "kk-en", langs: ["kk", "en"], must: ["Тамырлар", "Roots", "My parents were born", "Әке-шешем"], not: ["Дальнем"] },
   { name: "uk-ru", langs: ["uk", "ru"], must: ["РОЗДІЛ 1", "Коріння", "Корни", "Ґанок, Єва, їжак", "Зміст"], not: [] },
+  // ТР1 (#1528): ğ ı İ ş — из запасного NotoSerifLatinExtA (до ТР1 печатались пустыми местами)
+  { name: "tr", langs: ["tr"], must: ["Nehir kenarındaki ev", "Çiçek, ğ, ılık, İstanbul, öğle, şeker, üzüm", "Köklerimiz orada"], not: ["Корни", "Дальнем"] },
+  { name: "tr-ru", langs: ["tr", "ru"], must: ["Nehir kenarındaki ev", "Çiçek, ğ, ılık, İstanbul, öğle, şeker, üzüm", "Дальнем"], not: [] },
 ];
 
 describe("Л2c: PDF книги на любом языке", () => {

@@ -4,7 +4,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { Font } from "@react-pdf/renderer";
-import { FONT_KO, FONT_RU, fontsDir, primeFamilies, registerBookFonts } from "./fonts";
+import { FONT_EXT, FONT_KO, FONT_RU, fontsDir, primeFamilies, registerBookFonts } from "./fonts";
 
 export const FONT_V3 = "BookCormorant";
 
@@ -12,11 +12,11 @@ export const FONT_V3 = "BookCormorant";
  * Текст на русском и казахском (кириллица с әіңғүұқөһ есть в Cormorant): хангыль внутри — Noto Serif KR (#97), знак,
  * которого нет в подмножестве Cormorant, — Noto Serif книги (запасной, как сейчас).
  */
-export const FAMILY_V3: string[] = [FONT_V3, FONT_KO, FONT_RU];
+export const FAMILY_V3: string[] = [FONT_V3, FONT_KO, FONT_RU, FONT_EXT];
 /** Корейский текст: кириллица внутри («Ерлан») — Cormorant */
-export const FAMILY_V3_KO: string[] = [FONT_KO, FONT_V3, FONT_RU];
+export const FAMILY_V3_KO: string[] = [FONT_KO, FONT_V3, FONT_RU, FONT_EXT];
 /** Мелкие подписи древа — Noto Serif, как сейчас (Cormorant мельче 8 pt на печати теряет волосяные линии) */
-export const FAMILY_V3_SMALL: string[] = [FONT_RU, FONT_KO];
+export const FAMILY_V3_SMALL: string[] = [FONT_RU, FONT_KO, FONT_EXT]; // ТР1: + латиница-расширенная (турецкий)
 
 /**
  * Основной текст — Cormorant 500, когда он есть в public/fonts (TTF для PDF добавляет Д4d, #1233:
