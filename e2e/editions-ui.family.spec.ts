@@ -69,16 +69,18 @@ test("версии книги: «Корни» → стена с тремя ве�
     await expect(wall).toBeVisible();
     await expect(page.getByRole("heading", { name: "Глава «Корни» записана" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Выберите версию книги" })).toBeVisible();
-    for (const [e, chapters] of [
-      ["short", "5 глав"],
-      ["standard", "8 глав"],
-      ["full", "8 глав"],
+    // В3b (#1505, решение Данила 18.12): главы, вопросы, время записи без пересечений; страниц нет до #1515
+    for (const [e, chapters, time] of [
+      ["short", "5 глав", "до 1 ч записи"],
+      ["standard", "8 глав", "1–2 ч записи"],
+      ["full", "8 глав + 2 главы родных", "2–3,5 ч записи"],
     ] as const) {
       const card = page.getByTestId(`edition-card-${e}`);
       await expect(card).toHaveAttribute("data-state", "buy");
       await expect(card.getByTestId("edition-chapters")).toHaveText(chapters);
-      await expect(card).toContainText("ч записи");
-      await expect(card).toContainText("стр. в книге");
+      await expect(card).toContainText(time);
+      await expect(card).toContainText("вопрос");
+      await expect(card).not.toContainText("стр. в книге");
     }
     await expect(page.getByTestId("edition-card-standard")).toContainText("Советуем");
     await expect(page.getByTestId("edition-card-short")).not.toContainText("Советуем");
