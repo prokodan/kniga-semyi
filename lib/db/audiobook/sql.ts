@@ -1,10 +1,9 @@
 // А1 (#1519, флаг audiobook_v1): хранилище аудиокниги на Kysely (область audiobook, docs/REPOSITORY.md). Контракт —
 // AudiobookStore (lib/audiobook/store.ts), один контрактный тест с памятью — ./store.test.ts (PGlite). Уникальность дорожки
 // (семья, дорожка, язык) — в базе: insert … on conflict do nothing, затем чтение — две оплаты одновременно дают одну строку.
-import { sql } from "kysely";
 import type { AudiobookStore } from "@/lib/audiobook/store";
 import type { AudiobookChapter, AudiobookPatch, AudiobookRow, AudiobookStatus, AudiobookTrack, NewAudiobook } from "@/lib/audiobook/types";
-import { json, type DbOrTx } from "@/lib/db/sql/core";
+import { json, now as sqlNow, type DbOrTx } from "@/lib/db/sql/core";
 
 const iso = (t: string | Date | null | undefined): string | null => (t ? new Date(t).toISOString() : null);
 const num = (v: unknown): number | null => (v == null ? null : Number(v));
@@ -75,7 +74,7 @@ export class SqlAudiobookStore implements AudiobookStore {
   async update(familyId: string, id: string, patch: AudiobookPatch, from?: readonly AudiobookStatus[]) {
     let q = this.db
       .updateTable("audiobooks")
-      .set({ ...values(patch), updated_at: sql<string>`now()` } as never)
+      .set({ ...values(patch), updated_at: sqlNow() } as never)
       .where("family_id", "=", familyId)
       .where("id", "=", id);
     if (from) q = q.where("status", "in", [...from]);
@@ -87,7 +86,7 @@ export class SqlAudiobookStore implements AudiobookStore {
     const staleBefore = new Date(now.getTime() - staleMs).toISOString();
     const r = await this.db
       .updateTable("audiobooks")
-      .set({ status: "building", attempts: sql<number>`attempts + 1`, updated_at: now.toISOString() })
+      .set((eb) => ({ status: "building", attempts: eb("attempts", "+", 1), updated_at: now.toISOString() }))
       .where("family_id", "=", familyId)
       .where("id", "=", id)
       .where((eb) => eb.or([eb("status", "=", "queued"), eb.and([eb("status", "=", "building"), eb("updated_at", "<", staleBefore)])]))
