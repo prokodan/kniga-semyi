@@ -35,6 +35,21 @@ const KK_WORDS = new Set([
   "айтып", "бердіңіз", "екен", "әлде", "сонда", "сосын", "тағы", "өте", "керек", "бір", "болса", "шамамен", "жоқ", "иә",
   "балалық", "мектепте", "минут", "секунд", "тарау", "тарауы", "жиналды", "болады",
 ]);
+/**
+ * ТР2 (#1540): турецкий пишется латиницей, как английский. Приметы турецкого — буквы, которых нет в английском
+ * (ç ğ ı ş ö ü İ), и частые служебные слова; примета английского в «турецкой» реплике — его служебные слова.
+ */
+const TR_LETTERS = /[çğışöüİ]/u;
+const TR_WORDS = new Set([
+  "ve", "bir", "bu", "şu", "o", "ne", "mi", "mı", "mu", "mü", "da", "de", "ile", "için", "gibi", "çok", "daha", "sonra", "önce",
+  "siz", "sizin", "size", "sizi", "teşekkür", "ederim", "evet", "hayır", "peki", "hangi", "nerede", "nasıl", "kim", "kaç", "yıl",
+  "yılında", "anlatır", "misiniz", "musunuz", "hatırlıyor", "ki", "ama", "şimdi", "biraz", "hatırladığınız", "konuşalım",
+]);
+const EN_WORDS = new Set([
+  "the", "and", "you", "your", "what", "where", "when", "was", "were", "is", "are", "of", "to", "in", "it", "that", "this", "with",
+  "for", "about", "thank", "tell", "me", "do", "did", "how", "who", "remember", "let's", "please",
+]);
+
 /** Украинские служебные слова, которых нет в русском. */
 const UK_WORDS = new Set([
   "дякую", "що", "це", "ви", "вам", "вас", "вами", "ваш", "ваша", "вашого", "вашої", "дуже", "коли", "де", "було", "була", "був", "були",
@@ -85,7 +100,30 @@ function replyIn(parts: readonly string[], lang: Exclude<PhraseLang, "ru">): boo
       const c = counts(all, "uk");
       return c.own >= 1 && c.ru === 0;
     }
+    case "tr": {
+      // латиница в каждом предложении, ни одного русского слова; в реплике — хотя бы одна примета турецкого, а предложения,
+      // где английских служебных слов больше одного и нет турецких примет, — не турецкие (модель ответила по-английски)
+      if (!parts.every((s) => !words(s).length || (letterShare(s, LATIN_TR) >= 0.7 && !words(s).some((w) => CYRILLIC.test(w) && RU_WORDS.has(w))))) return false;
+      if (trCounts(all).own < 1) return false;
+      return parts.every((s) => {
+        const c = trCounts(s);
+        return !(c.en >= 2 && c.own === 0);
+      });
+    }
   }
+}
+
+/** Латиница вместе с турецкими буквами (LATIN — только a-z). */
+const LATIN_TR = /[a-zçğışöüİâîû]/iu;
+
+/** Слова предложения на tr: приметы турецкого и английские служебные слова. */
+function trCounts(s: string): { own: number; en: number } {
+  const ws = (s.toLocaleLowerCase("tr").replace(/[’ʼ`]/g, "'").match(/[\p{L}']+/gu) ?? []).map((w) => w.replace(/^'+|'+$/g, ""));
+  const enWs = words(s);
+  return {
+    own: ws.filter((w) => TR_LETTERS.test(w) || TR_WORDS.has(w.split("'")[0]!)).length,
+    en: enWs.filter((w) => EN_WORDS.has(w)).length,
+  };
 }
 
 /** Предложения: по концу фразы (. ! ? … и корейские/китайские знаки), пустые — выкинуты. */
@@ -114,7 +152,7 @@ export function inLang(text: string, lang: PhraseLang): boolean {
 export function russianSentences(text: string, lang: Exclude<PhraseLang, "ru">): string[] {
   return sentencesOf(text).filter((s) => {
     const ws = words(s);
-    if (lang === "ko" || lang === "en") return ws.some((w) => CYRILLIC.test(w) && RU_WORDS.has(w));
+    if (lang === "ko" || lang === "en" || lang === "tr") return ws.some((w) => CYRILLIC.test(w) && RU_WORDS.has(w));
     const c = counts(s, lang);
     return c.ru >= 1 && c.own === 0;
   });

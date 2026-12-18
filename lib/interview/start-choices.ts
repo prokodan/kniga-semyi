@@ -19,16 +19,16 @@ export const GENERAL_CHOICE: Choice = { id: "general", label: "Просто об
  * Л2d (#1309): какие языки рассказа включены флагами. `boolean` — как до Л2d: только spoken_kk (en / uk выключены);
  * объект — spoken_kk / spoken_en / spoken_uk по отдельности (spokenOnFrom); Л8d — и spoken_ko.
  */
-export type SpokenOn = boolean | { kk?: boolean; en?: boolean; uk?: boolean; ko?: boolean };
-type SpokenFlags = { kk: boolean; en: boolean; uk: boolean; ko: boolean };
+export type SpokenOn = boolean | { kk?: boolean; en?: boolean; uk?: boolean; ko?: boolean; tr?: boolean };
+type SpokenFlags = { kk: boolean; en: boolean; uk: boolean; ko: boolean; tr: boolean };
 const onOf = (o: SpokenOn | undefined): SpokenFlags =>
   typeof o === "object" && o !== null
-    ? { kk: Boolean(o.kk), en: Boolean(o.en), uk: Boolean(o.uk), ko: Boolean(o.ko) }
-    : { kk: Boolean(o), en: false, uk: false, ko: false };
+    ? { kk: Boolean(o.kk), en: Boolean(o.en), uk: Boolean(o.uk), ko: Boolean(o.ko), tr: Boolean(o.tr) }
+    : { kk: Boolean(o), en: false, uk: false, ko: false, tr: false };
 
-/** Флаги языков рассказа одним объектом: `spokenOnFrom((f) => flagFor(f, ctx))`. Л8d: + spoken_ko. */
-export function spokenOnFrom(on: (flag: "spoken_kk" | "spoken_en" | "spoken_uk" | "spoken_ko") => boolean): SpokenFlags {
-  return { kk: on("spoken_kk"), en: on("spoken_en"), uk: on("spoken_uk"), ko: on("spoken_ko") };
+/** Флаги языков рассказа одним объектом: `spokenOnFrom((f) => flagFor(f, ctx))`. Л8d: + spoken_ko; ТР2: + spoken_tr. */
+export function spokenOnFrom(on: (flag: "spoken_kk" | "spoken_en" | "spoken_uk" | "spoken_ko" | "spoken_tr") => boolean): SpokenFlags {
+  return { kk: on("spoken_kk"), en: on("spoken_en"), uk: on("spoken_uk"), ko: on("spoken_ko"), tr: on("spoken_tr") };
 }
 
 /**
@@ -57,15 +57,18 @@ export const SPOKEN_CHOICES = [
   // `pack` — только для прежней формы /start (spokenChoices: вариант уместен корё-сарам, как «ru,koryo»); в карточке v3 и
   // листе «Вопросы» (spokenChoicesV3) — без привязки к традициям. Корё мар — по-прежнему «ru,koryo».
   { id: "ko", langs: ["ko"], label: "По-корейски", pack: "koryo" },
+  // ТР2 (#1540, решение Данила 19.12): только с флагом spoken_tr; рассказ целиком по-турецки, своего пакета традиций нет
+  // (как у en — с любыми традициями); вопросы — текстом на турецком (голос — ТР4)
+  { id: "tr", langs: ["tr"], label: "По-турецки" },
 ] as const satisfies readonly { id: string; langs: readonly SpokenLang[]; label: string; hint?: string; pack?: string }[];
 
 /** «По-казахски» (рассказ целиком на kk) — только с флагом spoken_kk (#300): расшифровка kk не проверена на живых записях (#238). */
 const SPOKEN_KK_ONLY = "kk";
 
-/** Вариант рассказа закрыт флагом: kk — spoken_kk (#300), en — spoken_en, uk — spoken_uk (Л2d), ko — spoken_ko (Л8d). */
+/** Вариант рассказа закрыт флагом: kk — spoken_kk (#300), en — spoken_en, uk — spoken_uk (Л2d), ko — spoken_ko (Л8d), tr — spoken_tr (ТР2). */
 const spokenFlagged = (id: string, on: SpokenOn | undefined): boolean => {
   const f = onOf(on);
-  return (id === SPOKEN_KK_ONLY && !f.kk) || (id === "en" && !f.en) || (id === "uk" && !f.uk) || (id === "ko" && !f.ko);
+  return (id === SPOKEN_KK_ONLY && !f.kk) || (id === "en" && !f.en) || (id === "uk" && !f.uk) || (id === "ko" && !f.ko) || (id === "tr" && !f.tr);
 };
 
 /**
@@ -206,6 +209,7 @@ const SPOKEN_SHORT: Record<string, string> = {
   en: "по-английски",
   uk: "по-украински",
   ko: "по-корейски",
+  tr: "по-турецки",
 };
 
 const BOOK_SHORT: Record<string, string> = { "ru,ko": "русский и корейский", "ru,kk": "русский и казахский", ru: "только русский" };
@@ -337,12 +341,12 @@ export const ROOTS_TITLE: Readonly<Record<string, string>> = {
  * Язык вопросов: «По-казахски» — по-казахски (где готов клип), остальное — по-русски (#234, Д9). Л2d: «По-английски» /
  * «По-украински» — en / uk: клипов нет (голос — волна Л3), вопросы показываются текстом, без озвучки.
  */
-export function questionVoiceLang(spoken: string): "ru" | "kk" | "en" | "uk" | "ko" {
-  return spoken === "kk" || spoken === "en" || spoken === "uk" || spoken === "ko" ? spoken : "ru";
+export function questionVoiceLang(spoken: string): "ru" | "kk" | "en" | "uk" | "ko" | "tr" {
+  return spoken === "kk" || spoken === "en" || spoken === "uk" || spoken === "ko" || spoken === "tr" ? spoken : "ru";
 }
 
 /** Л2d: вопросы на этом языке только текстом — голоса нет и не генерируем (en / uk до волны Л3). Л8d: ko — так же. */
-export const textOnlyQuestions = (spoken: string): boolean => spoken === "en" || spoken === "uk" || spoken === "ko";
+export const textOnlyQuestions = (spoken: string): boolean => spoken === "en" || spoken === "uk" || spoken === "ko" || spoken === "tr"; // ТР2: tr — до клипов ТР4
 
 /** Короткое имя традиций для строки карточки: general / пусто — «без особых», иначе названия слоёв через «, ». */
 export function traditionsShort(packs: readonly string[]): string {

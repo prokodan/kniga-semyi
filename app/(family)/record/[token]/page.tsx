@@ -25,7 +25,7 @@ import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
 import { designV3For } from "@/lib/flags/preview";
 import { kkQuestionVoice, tellsInKkOnly } from "@/lib/voice/kk";
 import { spokenChoicesV3, spokenOnFrom } from "@/lib/interview/start-choices";
-import { askVoiced, isNativeAskLang, langVoiceSamples, recordAskLang } from "@/lib/voice/lang-voice";
+import { askVoiced, isNativeAskLang, isTextOnlyAskLang, langVoiceSamples, recordAskLang } from "@/lib/voice/lang-voice";
 import { startVoiceSamples } from "@/app/(family)/start/voice-samples";
 import { QuestionLangChip } from "./QuestionLangChip";
 import { spokenIdOf } from "./question-lang";
@@ -143,7 +143,8 @@ export default async function RecordPage({
   // клипы библиотеки на этом языке, остальное живым синтезом, как у ru. Только текстом — когда у языка голоса нет (реестр).
   const askLang = recordAskLang(st.spoken_langs, (f) => flagFor(f, langCtx));
   const nativeAsk = isNativeAskLang(askLang) ? askLang : null;
-  const textOnly = nativeAsk !== null && !askVoiced(nativeAsk);
+  // ТР2 (#1540): tr — вопросы на турецком, но только текстом (голос — ТР4)
+  const textOnly = (nativeAsk !== null && !askVoiced(nativeAsk)) || isTextOnlyAskLang(askLang);
 
   // В1d (флаг book_editions): версии ещё нет — стена оплаты после «Корней» показывает три версии книги
   const editionState = await familyEditionState(view.family);

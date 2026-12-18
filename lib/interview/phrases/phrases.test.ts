@@ -15,7 +15,7 @@ import { questionLangOf } from "./lang";
 const OTHER: PhraseLang[] = PHRASE_LANGS.filter((l) => l !== "ru");
 
 describe("Л1a: каталог фраз — паритет", () => {
-  it("у каждого id все 5 языков, непустые, и одинаковый набор плейсхолдеров", () => {
+  it("у каждого id все 6 языков, непустые, и одинаковый набор плейсхолдеров", () => {
     expect(CATALOG.length).toBeGreaterThanOrEqual(130);
     for (const p of CATALOG) {
       const ru = placeholders(p.text.ru).sort();
@@ -48,6 +48,8 @@ describe("Л1a: каталог фраз — паритет", () => {
       expect(bare(p.text.kk), `${p.id} kk`).not.toMatch(/[a-z]/i);
       expect(p.text.uk, `${p.id} uk: ы э ъ ё — русские буквы`).not.toMatch(/[ыэъё]/i);
       expect(p.text.kk, `${p.id} kk: на «Сіз», не на «сен»`).not.toMatch(/(?<![\p{L}])(сен|сенің|саған|сені)(?![\p{L}])/iu);
+      expect(bare(p.text.tr), `${p.id} tr`).not.toMatch(/[а-яё]/i);
+      expect(p.text.tr, `${p.id} tr: на «Siz», не на «sen»`).not.toMatch(/(?<![\p{L}])(sen|senin|sana|seni|sende|senden)(?![\p{L}])/iu);
     }
   });
 

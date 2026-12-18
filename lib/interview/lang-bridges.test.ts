@@ -17,6 +17,7 @@ const SAID: Record<Lang, { bridge: string; followup: string }> = {
   ko: { bridge: "마을 이야기를 들려주셔서 고마워요.", followup: "그때 몇 살이셨어요?" },
   en: { bridge: "Thank you for telling me about the village.", followup: "How old were you then?" },
   uk: { bridge: "Дякую, що розповіли про село.", followup: "А скільки вам тоді було років?" },
+  tr: { bridge: "Köyü anlattığınız için teşekkür ederim.", followup: "O zaman kaç yaşındaydınız?" },
 };
 
 function setup(lang: Lang, reply: "own" | "ru" | "mixed" | "down") {

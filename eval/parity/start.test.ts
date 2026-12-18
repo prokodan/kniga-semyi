@@ -12,9 +12,9 @@ import { spokenIdOf, spokenLangsOf } from "@/app/(family)/record/[token]/questio
 import { BOOK_SETS, ISSUES, PACKS, SAMPLES, STORY_LANGS, bookLabel, hasNewLang, type Pack, type StoryLang } from "./dims";
 import { run } from "./pipeline";
 
-const SPOKEN_ON = { kk: true, en: true, uk: true, ko: true };
+const SPOKEN_ON = { kk: true, en: true, uk: true, ko: true, tr: true };
 /** id варианта «На каком языке рассказывает?» (Л8d: «По-корейски» — за spoken_ko) */
-const SPOKEN_ID: Record<StoryLang, string> = { ru: "ru", kk: "kk", en: "en", uk: "uk", ko: "ko" };
+const SPOKEN_ID: Record<StoryLang, string> = { ru: "ru", kk: "kk", en: "en", uk: "uk", ko: "ko", tr: "tr" };
 const packsIn = (pack: Pack) => (pack === "general" ? [] : [pack]);
 const told = STORY_LANGS;
 

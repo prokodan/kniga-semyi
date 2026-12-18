@@ -107,7 +107,9 @@ async function questionLang(familyId: string, storytellerId: string): Promise<Ph
           ? flagFor("spoken_uk", ctx)
           : lang === "ko"
             ? koryo || flagFor("spoken_ko", ctx)
-            : true,
+            : lang === "tr"
+              ? flagFor("spoken_tr", ctx) // ТР2 (#1540): «Türkçe» — только с флагом spoken_tr
+              : true,
   );
 }
 

@@ -4,7 +4,7 @@
 //   • выноска никогда не дублирует первое предложение текста (и не равна ему в начале — «Саман үй…» дважды подряд);
 //   • подряд идущие короткие истории одной темы (тот же подзаголовок пункта костяка) — одна карточка.
 // Чистые функции без сервера и React: страница главы, страница рассказа, /listen, PDF и тесты.
-import { englishWords, ruWords, thresholdLang } from "./words";
+import { englishWords, joinsApostrophe, ruWords, thresholdLang } from "./words";
 import type { ChapterPiece } from "./chapters";
 
 /** Порог «короткой истории»: меньше стольких слов… */
@@ -12,7 +12,7 @@ export const SHORT_WORDS = 25;
 /** …или меньше стольких предложений. */
 export const SHORT_SENTENCES = 2;
 
-const plain = (s: string) => s.toLowerCase().replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+const plain = (s: string) => s.toLowerCase().replace(/i\u0307/g, "i").replace(/ё/g, "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 const stripQuotes = (s: string) => s.replace(/^[\s«"“„]+|[\s»"”]+$/g, "").trim();
 
 /** Предложения текста: конец — . ! ? … (с кавычкой или скобкой после), абзацы и строки — тоже граница. */
@@ -35,7 +35,7 @@ export function wordCount(text: string | null | undefined): number {
  */
 export function isShortText(text: string | null | undefined, lang?: string | null): boolean {
   const l = lang ?? (text ? thresholdLang(text) : "ru");
-  const n = l === "ru" ? wordCount(text) : ruWords(wordCount(l === "en" && text ? englishWords(text) : text), l);
+  const n = l === "ru" ? wordCount(text) : ruWords(wordCount(joinsApostrophe(l) && text ? englishWords(text) : text), l);
   return n < SHORT_WORDS || sentencesOf(text).length < SHORT_SENTENCES;
 }
 

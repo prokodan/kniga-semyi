@@ -9,7 +9,7 @@ export const LISTEN_LAYERS = ["question", "bridge", "reask", "gentle", "filler",
 export type ListenLayer = (typeof LISTEN_LAYERS)[number];
 export const isListenLayer = (v: unknown): v is ListenLayer => typeof v === "string" && (LISTEN_LAYERS as readonly string[]).includes(v);
 
-export const LISTEN_LANG_NAMES: Record<PhraseLang, string> = { ru: "русский", kk: "казахский", ko: "корейский", en: "английский", uk: "украинский" };
+export const LISTEN_LANG_NAMES: Record<PhraseLang, string> = { ru: "русский", kk: "казахский", ko: "корейский", en: "английский", uk: "украинский", tr: "турецкий" };
 
 export interface ListenFilter {
   lang: PhraseLang | null;

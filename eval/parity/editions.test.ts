@@ -388,6 +388,7 @@ const STORY: Record<StoryLang, string> = {
   ko: "아버지는 평생 공장에서 일하셨고 어머니는 이웃들의 옷을 지으셨다. 우리 형제는 강가로 달려가 물고기를 잡았고 날이 어두워질 때가 되어서야 저녁을 먹으러 집으로 돌아왔다. 어머니는 늘 문 앞에서 우리를 부르셨고 우리는 그 목소리를 들으면 바로 뛰어갔다. 그때가 참 좋았다. 다음 질문이요.",
   en: "My father worked at the plant all his life, my mother sewed dresses for the neighbours, and my brother and I ran down to the river to catch fish and came home only for supper, when it was getting dark and mother called us from the porch. Next question, please.",
   uk: "Батько все життя працював на заводі, мама шила сукні сусідкам, а ми з братом бігали на річку ловити рибу і поверталися тільки до вечері, коли вже темніло і мама кликала нас додому. Наступне питання, будь ласка.",
+  tr: "Babam bütün hayatı boyunca fabrikada çalıştı, annem komşulara elbise dikerdi, kardeşimle ben de balık tutmaya nehre koşardık ve ancak hava kararınca, annem kapıdan bizi çağırınca akşam yemeğine eve dönerdik. Sonraki soru, lütfen.",
 };
 
 describe("#1476 · длинный рассказ с «Следующий вопрос, пожалуйста» в конце — без уточнения", () => {

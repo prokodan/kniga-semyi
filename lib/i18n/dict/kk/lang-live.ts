@@ -10,6 +10,7 @@ export const langLive: Record<keyof typeof RU, string> = {
   "lang.live.name.en": "ағылшын тілі",
   "lang.live.name.uk": "украин тілі",
   "lang.live.name.ko": "корей тілі",
+  "lang.live.name.tr": "түрік тілі",
   "lang.live.sheet.title": "Қай тілде сұрайық?",
   "lang.live.sheet.lead": "Келесі сұрақтан бастап өзгереді. Жазылғаны сол күйінде қалады.",
   "lang.live.textOnly": "сұрақтар мәтінмен беріледі",

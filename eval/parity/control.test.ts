@@ -346,7 +346,7 @@ describe("Л10 · коэффициент слов (wordsFor): считается
     for (const f of users) expect(read(f), f).not.toMatch(/wordsFor\(\s*(answerWords|wordsFor)\(/);
   });
 
-  it("русский образец — коэффициент 1; тот же рассказ на пяти языках после коэффициента — в пределах 15 %", () => {
+  it("русский образец — коэффициент 1; тот же рассказ на шести языках после коэффициента — в пределах 15 %", () => {
     expect(answerWords(SAMPLES.ru.text)).toBe(wordCount(SAMPLES.ru.text));
     const n = STORY_LANGS.map((l) => answerWords(SAMPLES[l].text));
     expect(Math.max(...n) / Math.min(...n)).toBeLessThanOrEqual(1.15);
@@ -384,7 +384,7 @@ describe("Л10 · коэффициент слов (wordsFor): считается
     }
   });
 
-  it(`пороги сборки и вёрстки одинаково строги на пяти языках: «мало слов для главы» и «короткая история» (было: в сырых словах) · ${L10.C08}`, () => {
+  it(`пороги сборки и вёрстки одинаково строги на шести языках: «мало слов для главы» и «короткая история» (было: в сырых словах) · ${L10.C08}`, () => {
     const section = (t: string) => ({ stories: [{ answers: [t], text: t }] }) as never;
     const thin = STORY_LANGS.map((l) => Boolean(thinChapter(section(SAMPLES[l].text))));
     const short = STORY_LANGS.map((l) => isShortText(SAMPLES[l].text));
@@ -396,7 +396,7 @@ describe("Л10 · коэффициент слов (wordsFor): считается
     expect(detectSignal("Давайте следующий вопрос обсудим позже, сначала расскажу про маму.")).toBeNull();
   });
 
-  // [Л11a] #1464: «следующий вопрос» на пяти языках — отказ только как короткий самостоятельный ответ (≤ 25 «русских слов»)
+  // [Л11a] #1464: «следующий вопрос» на шести языках — отказ только как короткий самостоятельный ответ (≤ 25 «русских слов»)
   const NEXT_Q: Record<(typeof STORY_LANGS)[number], { short: string[]; inside: string[] }> = {
     ru: {
       short: ["Следующий вопрос, пожалуйста.", "Давайте следующий вопрос.", "Нет, следующий вопрос.", "Хорошо. Следующий вопрос, пожалуйста."],
@@ -417,6 +417,10 @@ describe("Л10 · коэффициент слов (wordsFor): считается
     uk: {
       short: ["Наступне питання, будь ласка.", "Давайте наступне питання.", "Ні, наступне питання."],
       inside: ["Давайте наступне питання обговоримо пізніше, спочатку розповім про маму.", "Учитель поставив наступне питання, і я розгубилася."],
+    },
+    tr: {
+      short: ["Sonraki soru, lütfen.", "Tamam. Bir sonraki soru.", "Hayır, sonraki soruya geçelim."],
+      inside: ["Sonraki soruyu sonra konuşalım, önce annemi anlatayım.", "Öğretmen sonraki soruyu sordu ve ben şaşırdım."],
     },
   };
   for (const lang of STORY_LANGS) {

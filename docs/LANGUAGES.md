@@ -38,7 +38,7 @@
 | `ko` 한국어 | 🧪 beta · `i18n_v1` | 🧪 beta · `spoken_ko` | 🧪 beta · `spoken_ko` | ✅ on | ✅ on | ✅ on |
 | `koryo` Корё мар | — off | ✅ on | — off | — off | — off | ✅ on |
 | `uk` Українська | 🧪 beta · `i18n_v1` | 🧪 beta · `spoken_uk` | 🧪 beta · `spoken_uk` | 🧪 beta · `book_any_lang` | — off | 🧪 beta · `spoken_uk` |
-| `tr` Türkçe | 🧪 beta · `lang_tr` | 🧪 beta · `spoken_tr` | — off | 🧪 beta · `lang_tr` | 🧪 beta | — off |
+| `tr` Türkçe | 🧪 beta · `lang_tr` | 🧪 beta · `spoken_tr` | 🧪 beta · `spoken_tr` | 🧪 beta · `lang_tr` | 🧪 beta | — off |
 <!-- matrix:end -->
 
 Почему такой статус — поле `note` у слоя в реестре. Коротко:

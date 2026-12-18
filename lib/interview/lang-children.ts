@@ -1,4 +1,4 @@
-// [Л8c] A-20 (#1410): «детей нет» на казахском, корейском, английском и украинском — для childrenFrom (spine.ts). Русские
+// [Л8c] A-20 (#1410): «детей нет» на казахском, корейском, английском и украинском (ТР2 — и турецком) — для childrenFrom (spine.ts). Русские
 // шаблоны остаются в spine.ts как были; эти срабатывают дополнительно и русских фраз не задевают (тест lang-children.test.ts).
 // Правило то же, что в русском: в ответе на вопрос о своих детях (`own`) «детей не было» — достаточно; в другом ответе —
 // только рядом с «у нас / у меня» (we / I, біз / мен, 우리 / 저, у нас / у мене) или с притяжательной формой своих детей.
@@ -26,6 +26,18 @@ const NONE_KO: readonly RegExp[] = [
   /(?<![가-힣])(?:아이|애|자식|아기)(?:를|는|도)?\s*못\s*(?:낳았|낳아|낳고|가졌)|무자식/u,
 ];
 
+/**
+ * ТР2 (#1540): «детей нет» по-турецки — по тексту в нижнем регистре с локалью tr: «çocuğumuz olmadı», «hiç çocuğum
+ * olmadı», «çocuklarımız yoktu», «çocuk sahibi olamadık», «çocuksuz».
+ */
+const NONE_TR: readonly RegExp[] = [
+  /(?<![\p{L}])(?:hiç\s+)?çocu(?:ğ|k)(?:um|umuz|u|ları|larım|larımız)?\s+(?:hiç\s+)?(?:olmadı|olmamış|olamadı|olmadı\p{L}*|yok|yoktu|yokmuş)(?![\p{L}])/u,
+  /(?<![\p{L}])çocuk\s+sahibi\s+ol(?:a)?ma(?:dık|dım|dı|mış)(?![\p{L}])|(?<![\p{L}])çocuksuz\p{L}*/u,
+  /(?<![\p{L}])çocuk\s+(?:yapamadık|doğuramadım|olmadı)(?![\p{L}])/u,
+];
+/** «Biz / ben», притяжательные «çocuğumuz / çocuğum», 1-е лицо «olamadık» — про свою семью. */
+const OWN_TR = /(?<![\p{L}])(?:biz|ben|bizim|benim)(?![\p{L}])|çocuğ(?:um|umuz)|çocuklarım(?:ız)?|ol(?:a)?ma(?:dık|dım)|yapamadık|doğuramadım/u;
+
 /** «У нас / у меня» на kk / ko / en / uk — «детей нет» про свою семью, а не «в деревне детей не было». */
 const OWN: readonly RegExp[] = [
   /\b(?:we|I|us|our|my|me)\b|\bof\s+our\s+own\b/i,
@@ -38,11 +50,13 @@ const OWN_KK: readonly RegExp[] = [
 
 const apos = (t: string) => t.replace(/[’ʼ`]/g, "'");
 
-/** «Детей нет» на kk / ko / en / uk. `own` — ответ на вопрос о своих детях (как в русском childrenFrom). */
+/** «Детей нет» на kk / ko / en / uk / tr. `own` — ответ на вопрос о своих детях (как в русском childrenFrom). */
 export function noChildrenOther(text: string, own: boolean): boolean {
   const t = apos(text);
   const folded = foldKk(t);
-  const hit = [...NONE, ...NONE_KO].some((r) => r.test(t)) || NONE_KK.some((r) => r.test(folded));
+  const low = t.toLocaleLowerCase("tr");
+  const tr = NONE_TR.some((r) => r.test(low));
+  const hit = [...NONE, ...NONE_KO].some((r) => r.test(t)) || NONE_KK.some((r) => r.test(folded)) || tr;
   if (!hit) return false;
-  return own || OWN.some((r) => r.test(t)) || OWN_KK.some((r) => r.test(folded));
+  return own || OWN.some((r) => r.test(t)) || OWN_KK.some((r) => r.test(folded)) || (tr && OWN_TR.test(low));
 }

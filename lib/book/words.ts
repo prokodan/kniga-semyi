@@ -39,3 +39,8 @@ export function fullSentenceWords(lang: string | null | undefined): number {
 export function englishWords(text: string): string {
   return text.replace(/(\p{L})['’](\p{L})/gu, "$1$2");
 }
+
+/** ТР2 (#1540): апостроф склеивает слово и у турецкого («Uştobe'de», «Ahmet'in» — одно слово), как у английского. */
+export function joinsApostrophe(lang: string | null | undefined): boolean {
+  return lang === "en" || lang === "tr";
+}
