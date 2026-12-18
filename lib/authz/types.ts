@@ -10,6 +10,8 @@
 //   lab         — сотрудник «Лаборатории»: staff.role = lab (А5-1) — обезличенные панели и инструменты команды, без семей;
 //   superadmin  — ADMIN_PIN (запасной вход) или staff.role = superadmin (А5-1); grants — семьи, открытые по break-glass:
 //                 без staff_v1 — cookie ks_reveal (А1е, 15 мин), с staff_v1 — подтверждённые гранты break_glass_grants (60 мин);
+//   relative    — В2b (#1485, флаг book_editions): родной по ссылке «Расскажите о…» (voice_links) — только записать свой голос
+//                 (relative_actions); к книге, историям, оплате и всему остальному семьи — нет;
 //   system      — фоновые задачи (CRON_SECRET, служебный токен) — в таблице прав, ручки пока проверяют секрет сами.
 
 export type FamilyRole = "owner" | "editor" | "viewer";
@@ -27,6 +29,7 @@ export type Actor =
   | { kind: "operator"; staffId: string; via: "pin" | "staff" }
   | { kind: "lab"; staffId: string; via: "staff" }
   | { kind: "superadmin"; staffId: string; via: "pin" | "staff"; grants: readonly string[] }
+  | { kind: "relative"; familyId: string; linkId: string }
   | { kind: "system"; job: string };
 
 export type ActorKind = Actor["kind"];
@@ -70,13 +73,23 @@ export const SERVICE_ACTIONS = [
 ] as const;
 export type ServiceAction = (typeof SERVICE_ACTIONS)[number];
 
-export type Action = FamilyAction | OrgAction | ServiceAction;
+/**
+ * В2b: действия родного по ссылке «Расскажите о…» — отдельный список, а не столбец FAMILY_ACTIONS: ни одна роль семьи их не
+ * получает «по наследству», а родной не получает ни одного действия семьи.
+ */
+export const RELATIVE_ACTIONS = [
+  "voice_add", // записать свой голос в главу «Голоса семьи» (и удалить свою запись — по ключу записи)
+] as const;
+export type RelativeAction = (typeof RELATIVE_ACTIONS)[number];
+
+export type Action = FamilyAction | OrgAction | ServiceAction | RelativeAction;
 
 /** Семья как ресурс: orgId и archiveConsent нужны только центру. */
 export type FamilyRef = { id: string; orgId?: string | null; archiveConsent?: boolean };
 
 export type Need =
   | { action: FamilyAction; family: FamilyRef }
+  | { action: RelativeAction; family: FamilyRef }
   | { action: OrgAction; org: string }
   | { action: ServiceAction };
 

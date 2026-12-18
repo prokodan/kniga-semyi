@@ -92,6 +92,9 @@ export const MOVE_TABLES: readonly MoveTable[] = [
   { name: "product_events", key: ["id"], select: { kind: "family", column: "family_id" }, dropId: true },
   { name: "voice_clips", key: ["hash"], select: { kind: "family", column: "family_id" } },
   { name: "voice_events", key: ["id"], select: { kind: "family", column: "family_id" } },
+  // В2b (#1485, флаг book_editions): «Голоса семьи» — ссылка для родных и их записи (содержимое — зашифрованные файлы в папке семьи)
+  { name: "voice_links", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "family_voices", key: ["id"], select: { kind: "family", column: "family_id" } },
 ];
 
 /**

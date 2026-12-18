@@ -59,6 +59,8 @@ const CHILDREN = [
   "voice_events",
   "chapter_refresh",
   "book_lang_consents",
+  "voice_links", // В2b: ссылка «Расскажите о…» для родных
+  "family_voices", // В2b: голоса родных (содержимое — файлы в папке семьи бакета audio)
   "ai_cache", // А1в: кэш ИИ семьи (строки; файлы — в папке «<id>/cache/» бакета illustrations)
 ] as const;
 

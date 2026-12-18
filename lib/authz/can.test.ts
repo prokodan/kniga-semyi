@@ -2,7 +2,7 @@
 // и docs/AUTHZ.md §3 в том же PR. Коды: + можно · O нужен владелец · R нужен код ещё раз · G нужен break-glass · F нельзя.
 import { describe, expect, it } from "vitest";
 import { can, familyVerdict } from "./can";
-import { CENTER_ORG, FAMILY_ACTIONS, ORG_ACTIONS, SERVICE_ACTIONS, type Actor, type ActorKind, type FamilyRef, type Verdict } from "./types";
+import { CENTER_ORG, FAMILY_ACTIONS, ORG_ACTIONS, RELATIVE_ACTIONS, SERVICE_ACTIONS, type Actor, type ActorKind, type FamilyRef, type Verdict } from "./types";
 
 const CODE: Record<string, Verdict> = { "+": "ok", O: "need_owner", R: "need_reauth", G: "need_grant", F: "forbidden" };
 const decode = (row: string) => row.trim().split(/\s+/).map((c) => CODE[c]);
@@ -21,6 +21,7 @@ const volunteer: Actor = { kind: "center", orgId: CENTER_ORG, role: "volunteer",
 const operator: Actor = { kind: "operator", staffId: "staff-1", via: "staff" };
 const superadmin = (grants: string[]): Actor => ({ kind: "superadmin", staffId: "admin:abc", via: "pin", grants });
 const system: Actor = { kind: "system", job: "pipeline" };
+const relative: Actor = { kind: "relative", familyId: FAM, linkId: "vl-1" };
 // А5-1 (staff_v1): роли сотрудников из staff — superadmin / support (= оператор) / lab / center (= администратор центра)
 const lab: Actor = { kind: "lab", staffId: "staff-2", via: "staff" };
 const staffSuperadmin = (grants: string[]): Actor => ({ kind: "superadmin", staffId: "staff-3", via: "staff", grants });
@@ -57,6 +58,8 @@ const FAMILY_TABLE: [string, Actor, FamilyRef, string][] = [
   ["лаборатория (staff lab) — семей не видит", lab, family, "F F F F F F F F F F F F"],
   ["центр: администратор через staff (center)", staffCenter, family, "+ F F F F F F F F F F F"],
   ["system: фоновая задача", system, family, "+ + + F F F F F F + + F"],
+  // В2b: родной по ссылке «Расскажите о…» — к семье ничего: ни книги, ни записи историй, ни оплаты
+  ["родной по ссылке «Расскажите о…» (В2b)", relative, family, "F F F F F F F F F F F F"],
 ];
 
 //                                     view archive manage kiosk
@@ -122,7 +125,7 @@ describe("таблица полная", () => {
   });
   it("в таблице есть все виды Actor", () => {
     const kinds = new Set<ActorKind>([...FAMILY_TABLE, ...ORG_TABLE, ...SERVICE_TABLE].map((r) => r[1].kind));
-    expect([...kinds].sort()).toEqual(["center", "lab", "link", "member", "operator", "superadmin", "system"]);
+    expect([...kinds].sort()).toEqual(["center", "lab", "link", "member", "operator", "relative", "superadmin", "system"]);
   });
 });
 
@@ -168,5 +171,27 @@ describe("Т10 (#1099): читатель — видит и слушает кни
     for (const a of FAMILY_ACTIONS) {
       if (can(viewer, { action: a, family }) === "ok") expect(can(editor(true), { action: a, family }), a).toBe("ok");
     }
+  });
+});
+
+describe("В2b: ссылка родных «Расскажите о…» — только «записать свой голос»", () => {
+  const voice = (actor: Actor, fam: FamilyRef = family) => can(actor, { action: "voice_add", family: fam });
+  it("родной этой семьи может записать голос", () => {
+    expect(voice(relative)).toBe("ok");
+    expect(RELATIVE_ACTIONS).toEqual(["voice_add"]);
+  });
+  it("родной другой семьи — нет", () => {
+    expect(voice(relative, { id: OTHER })).toBe("forbidden");
+  });
+  it("ссылка семьи, аккаунты, центр и сотрудники голос родного не записывают (у них свой путь — запись историй)", () => {
+    for (const a of [link, narrator, owner(true), editor(true), viewer, orgAdmin, volunteer, operator, superadmin([FAM]), lab, system]) {
+      expect(voice(a), a.kind).toBe("forbidden");
+    }
+  });
+  it("голос родного — не действие организации и не сервиса", () => {
+    expect(can(relative, { action: "voice_add", org: CENTER_ORG } as never)).toBe("forbidden");
+    expect(can(relative, { action: "voice_add" } as never)).toBe("forbidden");
+    for (const action of ORG_ACTIONS) expect(can(relative, { action, org: CENTER_ORG })).toBe("forbidden");
+    for (const action of SERVICE_ACTIONS) expect(can(relative, { action })).toBe("forbidden");
   });
 });
