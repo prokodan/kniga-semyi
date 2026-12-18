@@ -11,7 +11,8 @@ import { after } from "next/server";
 import { ai } from "@/lib/ai";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { interviewRepo } from "@/lib/db/interview";
-import { hasRight, paymentsV2 } from "@/lib/payments/server";
+import { editionOf, type Edition } from "@/content/editions";
+import { hasRight, paymentsV2, serverPayments } from "@/lib/payments/server";
 import { flagFor } from "@/lib/source-flag";
 import { type SourceCtx } from "@/lib/source-rules";
 import { familyPacks } from "./bank";
@@ -115,6 +116,21 @@ async function langLive(familyId: string): Promise<boolean> {
 }
 
 /**
+ * В1a (флаг book_editions): флаг у семьи и версия книги из права на заказ (entitlements: book.<версия>, upgrade.<от>.<до> —
+ * каталог В1c). Флаг выключен — версии нет, интервью как до В1. Сбой чтения прав — версии нет (как до оплаты: «Корни»
+ * одинаковы для всех, дальше стена оплаты решает по праву book), флаг остаётся.
+ */
+async function edition(familyId: string): Promise<{ on: boolean; edition: Edition | null }> {
+  if (!flagFor("book_editions", await sourceCtxOf(familyId))) return { on: false, edition: null };
+  try {
+    return { on: true, edition: editionOf({ entitlements: await serverPayments().store.entitlementsOf(familyId) }) };
+  } catch (e) {
+    console.warn("[interview] версия книги:", e instanceof Error ? e.message : e);
+    return { on: true, edition: null };
+  }
+}
+
+/**
  * #711: вызов ИИ, которого ответ интервью не ждёт (разметка шага touch), — держим функцию живой через after(), чтобы он
  * доработал и лёг в кэш ИИ: на следующем ходу разметка берётся оттуда. Вне запроса (скрипты) after() бросает — тогда
  * вызов просто дорабатывает в этом процессе.
@@ -128,7 +144,7 @@ function background(work: Promise<unknown>): void {
 }
 
 function get(): Interview {
-  instance ??= createInterview({ ai, repo: getRepo(), lineLangs, background, questionLang, langLive });
+  instance ??= createInterview({ ai, repo: getRepo(), lineLangs, background, questionLang, langLive, edition });
   return instance;
 }
 

@@ -62,6 +62,12 @@ export interface SpineItem {
   gentle?: string;
   /** Заметки из документа: пакеты, ветвления, «не переспрашивать», #419. */
   notes?: string[];
+  /**
+   * В1a (флаг book_editions, решение Данила 18.12): один из «~10 лучших дополнительных» — nice-пункт, который задаём в версии
+   * «Стандарт» (content/editions.ts, глубина must+top). Только пометка: в «Корнях» и без версии ничего не меняет. Список —
+   * на утверждении у Влада (#1486).
+   */
+  standardPick?: true;
   /** Что пакет добавляет к пункту (в документе — колонка «Пакеты и заметки»). */
   packNotes?: Partial<Record<SpinePack, string>>;
 }
@@ -141,7 +147,7 @@ export const SPINE: SpineItem[] = [
     caption: same("Случай из детства"),
   },
   {
-    id: "C3", block: "childhood", title: "Самый близкий человек", level: "nice", questions: ["childhood-05"],
+    id: "C3", block: "childhood", title: "Самый близкий человек", level: "nice", standardPick: true, questions: ["childhood-05"],
     slots: [slot("person", "name", "кто это был"), slot("story", "text", "один случай вместе")],
     caption: same("Самый близкий человек"),
   },
@@ -170,7 +176,7 @@ export const SPINE: SpineItem[] = [
   },
   {
     // #499 (решение Данила 01.12): «Учитель» — перед «Выбором пути»: «буду как Зейнеп Қасымқызы» читается после рассказа, кто она.
-    id: "Y3", block: "youth", title: "Учитель", level: "nice", questions: ["youth-02"],
+    id: "Y3", block: "youth", title: "Учитель", level: "nice", standardPick: true, questions: ["youth-02"],
     slots: [slot("teacher", "name", "имя или предмет учителя"), slot("words", "text", "случай или его слова")],
     caption: same("Мой учитель"),
   },
@@ -223,7 +229,7 @@ export const SPINE: SpineItem[] = [
     caption: same("Чем я горжусь"),
   },
   {
-    id: "W4", block: "work", title: "Трудный случай", level: "nice", questions: ["work-04"],
+    id: "W4", block: "work", title: "Трудный случай", level: "nice", standardPick: true, questions: ["work-04"],
     slots: [slot("event", "text", "что произошло"), slot("when", "year", "когда"), slot("helper", "name", "кто помог")],
     caption: same("Трудный случай"),
   },
@@ -248,7 +254,7 @@ export const SPINE: SpineItem[] = [
     notes: ["Ветвление: нет детей → L4 пропустить; один / несколько (CHILDREN_BRANCH)", "Дети — одна фраза-сцена, а не таблица (§3.8)"],
   },
   {
-    id: "L3", block: "love", title: "Свадьба", level: "nice", questions: ["love-03"],
+    id: "L3", block: "love", title: "Свадьба", level: "nice", standardPick: true, questions: ["love-03"],
     slots: [slot("when", "year", "когда"), slot("where", "place", "где"), slot("people", "list", "кто был"), slot("custom", "text", "обычай или блюдо")],
     caption: same("Наша свадьба"),
     packNotes: { kz: "«той»" },
@@ -261,7 +267,7 @@ export const SPINE: SpineItem[] = [
     gentle: "Если не хочется — можно пропустить",
   },
   {
-    id: "L4", block: "love", title: "Как выбирали имена детям", level: "nice", questions: ["love-04"],
+    id: "L4", block: "love", title: "Как выбирали имена детям", level: "nice", standardPick: true, questions: ["love-04"],
     when: { hasChildren: true },
     slots: [slot("names", "list", "имена детей"), slot("who", "name", "кто выбирал"), slot("why", "text", "почему так назвали")],
     caption: same("Как мы выбирали имена"),
@@ -281,18 +287,18 @@ export const SPINE: SpineItem[] = [
     notes: ["Единственный must: не травмирующий"],
   },
   {
-    id: "H2", block: "hardship", title: "Кто помогал", level: "nice", questions: ["hardship-01"],
+    id: "H2", block: "hardship", title: "Кто помогал", level: "nice", standardPick: true, questions: ["hardship-01"],
     slots: [slot("helper", "name", "кто помог"), slot("when", "year", "когда"), slot("how", "text", "чем помог")],
     caption: same("Кто нам помогал"),
   },
   {
-    id: "H3", block: "hardship", title: "Война и после", level: "nice", questions: ["hardship-02"], history: "war",
+    id: "H3", block: "hardship", title: "Война и после", level: "nice", standardPick: true, questions: ["hardship-02"], history: "war",
     slots: [slot("where", "place", "где жили"), slot("people", "list", "кто был рядом"), slot("how", "text", "как выживали")],
     caption: same("Война и после"),
     gentle: "Можно не отвечать",
   },
   {
-    id: "H4", block: "hardship", title: "Переезд / 1937", level: "nice", questions: ["hardship-03"],
+    id: "H4", block: "hardship", title: "Переезд / 1937", level: "nice", standardPick: true, questions: ["hardship-03"],
     slots: [slot("who", "list", "кто переезжал"), slot("from_to", "place", "откуда и куда"), slot("memory", "text", "что помнит или что рассказывали")],
     caption: same("Как мы переезжали"),
     gentle: "Расскажите только то, чем хочется поделиться",
@@ -335,13 +341,13 @@ export const SPINE: SpineItem[] = [
     packNotes: { kz: "Наурыз", koryo: "асянди, хвангаб, Ханщи" },
   },
   {
-    id: "T3", block: "traditions", title: "Лучший повар и рецепт", level: "nice", questions: ["traditions-02"],
+    id: "T3", block: "traditions", title: "Лучший повар и рецепт", level: "nice", standardPick: true, questions: ["traditions-02"],
     slots: [slot("cook", "name", "кто готовил"), slot("dish", "text", "какое блюдо (как называли в семье)"), slot("steps", "list", "как готовили по шагам")],
     caption: same("Рецепт нашей семьи"),
     notes: ["Рецепт — минимум одно уточнение (#419)", "Рецепт — карточка блока «Решения» (позже, не в 1c)"],
   },
   {
-    id: "T4", block: "traditions", title: "Слова семьи", level: "nice", packLevel: { kz: "must", koryo: "must" }, questions: ["traditions-04"],
+    id: "T4", block: "traditions", title: "Слова семьи", level: "nice", standardPick: true, packLevel: { kz: "must", koryo: "must" }, questions: ["traditions-04"],
     slots: [slot("words", "list", "какие слова"), slot("meaning", "text", "что значат"), slot("from", "name", "от кого слышал(а)")],
     caption: same("Слова нашей семьи"),
     notes: ["Кормит словарь и глоссарий"],
@@ -371,7 +377,7 @@ export const SPINE: SpineItem[] = [
     caption: same("Что радует меня сегодня"),
   },
   {
-    id: "G4", block: "legacy", title: "Урок жизни", level: "nice", questions: ["legacy-02"],
+    id: "G4", block: "legacy", title: "Урок жизни", level: "nice", standardPick: true, questions: ["legacy-02"],
     slots: [slot("lesson", "text", "главный урок"), slot("story", "text", "случай, после которого понял(а)")],
     caption: same("Чему меня научила жизнь"),
   },
