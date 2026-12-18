@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
-import { NARRATOR_LABEL, ROLE_LABEL } from "@/lib/auth/roles";
 import type { FamilyAction } from "@/lib/authz";
 import { accountsOn, requireAccount } from "@/lib/auth/server";
 import type { Participant, PendingInvite } from "@/lib/auth/service";
@@ -11,14 +10,16 @@ import { memberActor } from "@/lib/authz/server";
 import { DELETION_GRACE_DAYS, REFUND_REQUEST_REASONS, type CabinetOrder, type FamilyLogRow } from "@/lib/db/cabinet/sql";
 import { cabinetDeps } from "@/lib/jobs/cabinet/server";
 import { exportProgress } from "@/lib/jobs/cabinet/export-chunked";
-import { EXPORT_FAILED_TEXT, exportView } from "@/lib/jobs/cabinet/export-view";
+import { exportView } from "@/lib/jobs/cabinet/export-view";
 import { deleteOnFor, EXPORT_KEEP_DAYS, exportLink } from "@/lib/jobs/cabinet/service";
 import { track } from "@/lib/analytics/track";
 import { flag } from "@/lib/flags";
 import { TEMPLATE_OF } from "@/lib/mail/lifecycle/rules";
 import { formatKzt } from "@/lib/payments/plans";
-import { IN_PRINT_DELETE_RU, IN_PRINT_REFUND_RU, PRINT_STATUS_RU, printStatusOf } from "@/lib/payments/print";
-import { ACTOR_RU, dateTimeRu, dayRu, LOG_ACTION_RU, ORDER_STATUS_RU, orderTitle, reasonRu, REFUND_REQUEST_RU, resourceRu } from "../../_lib/labels";
+import { printStatusOf } from "@/lib/payments/print";
+import { getT } from "@/lib/i18n/server";
+import { actorText, dateTimeText, dayText, logActionText, orderStatusText, orderTitle, printStatusText, reasonText, refundRequestText, resourceText, ROLE_KEY } from "../../_lib/labels";
+import { rich } from "../../_lib/rich";
 import {
   cancelDeletionAction,
   inviteAction,
@@ -38,7 +39,10 @@ import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Кабинет книги · Книга семьи", robots: { index: false, follow: false }, referrer: "no-referrer" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("acc.book.meta"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+}
 
 type Search = Promise<{ ok?: string; err?: string; reauth?: string; m?: string }>;
 
@@ -147,6 +151,7 @@ export default async function BookCabinetPage({ params, searchParams }: { params
   const people = await me.service.participants(id, me.accountId).catch(() => null);
   const d = cabinetDeps();
   const c = await cls();
+  const { t } = await getT();
 
   const body = (
     <>
@@ -162,8 +167,8 @@ export default async function BookCabinetPage({ params, searchParams }: { params
       )}
       {sp.reauth && (rights.owner || rights.membersOk) && (
         <section id="reauth" className={c.card} data-testid="cabinet-reauth">
-          <h2 className={c.h2sm}>Подтвердите, что это вы</h2>
-          <p className={c.soft}>{sp.reauth} Введите почту, с которой входили.</p>
+          <h2 className={c.h2sm}>{t("acc.book.reauth.title")}</h2>
+          <p className={c.soft}>{sp.reauth} {t("acc.book.reauth.text")}</p>
           <EmailCodeForm purpose="reauth" next={`/account/books/${id}`} />
         </section>
       )}
@@ -171,7 +176,7 @@ export default async function BookCabinetPage({ params, searchParams }: { params
       {people && <Members id={id} people={people} membersOk={rights.membersOk} fresh={actor.fresh} owner={rights.owner} />}
 
       {!d ? (
-        <p className={c.note}>Кабинет книги пока не работает. Откройте книгу по ссылке — она работает как раньше.</p>
+        <p className={c.note}>{t("acc.book.noCabinet")}</p>
       ) : (
         <CabinetSections id={id} rights={rights} fresh={actor.fresh} d={d} />
       )}
@@ -182,13 +187,13 @@ export default async function BookCabinetPage({ params, searchParams }: { params
   if (c === V3) {
     return (
       <EntryShellV3
-        eyebrow="Кабинет книги"
-        title={book?.name ?? "Книга"}
-        back={{ href: "/account", label: "← Мои книги" }}
+        eyebrow={t("acc.book.eyebrow")}
+        title={book?.name ?? t("acc.book.fallback")}
+        back={{ href: "/account", label: t("acc.back.books") }}
         testId="book-cabinet"
         hero={
           <p className={ENTRY_V3.lead} data-testid="cabinet-role" data-role={role}>
-            Вы — {ROLE_LABEL[role]}
+            {t("account.youAre", { role: t(ROLE_KEY[role]) })}
           </p>
         }
       >
@@ -200,11 +205,11 @@ export default async function BookCabinetPage({ params, searchParams }: { params
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10" data-testid="book-cabinet">
       <header className="flex flex-col gap-2">
         <Link href="/account" className="min-h-12 py-3 text-ink-soft underline underline-offset-4">
-          ← Мои книги
+          {t("acc.back.books")}
         </Link>
-        <h1 className="font-serif text-3xl leading-tight">{book?.name ?? "Книга"}</h1>
+        <h1 className="font-serif text-3xl leading-tight">{book?.name ?? t("acc.book.fallback")}</h1>
         <p className="text-sm text-muted" data-testid="cabinet-role" data-role={role}>
-          Вы — {ROLE_LABEL[role]}
+          {t("account.youAre", { role: t(ROLE_KEY[role]) })}
         </p>
       </header>
       {body}
@@ -221,20 +226,21 @@ type People = { members: Participant[]; invites: PendingInvite[] };
  */
 async function Members({ id, people, membersOk, fresh, owner }: { id: string; people: People; membersOk: boolean; fresh: boolean; owner: boolean }) {
   const c = await cls();
+  const { t, locale } = await getT();
   return (
     <section id="members" className={c.card} aria-labelledby="members-h" data-testid="cabinet-members">
       <h2 id="members-h" className={c.h2}>
-        Участники
+        {t("acc.book.members")}
       </h2>
       <ul className="flex flex-col gap-2" data-testid="members-list">
         {people.members.map((m) => (
           <li key={m.accountId} className={c.item} data-testid="member" data-role={m.role}>
             <p className="flex flex-wrap items-baseline justify-between gap-2">
               <span className={c.text}>
-                {m.masked ?? "Участник"}
-                {m.me ? " (вы)" : ""}
+                {m.masked ?? t("acc.book.member")}
+                {m.me ? ` ${t("acc.book.you")}` : ""}
               </span>
-              <span className={c.muted}>{ROLE_LABEL[m.role]}</span>
+              <span className={c.muted}>{t(ROLE_KEY[m.role])}</span>
             </p>
             {m.role !== "owner" && !m.me && membersOk && owner ? (
               <form action={setMemberRoleAction} className="flex flex-wrap items-center gap-2" data-testid="member-role-form">
@@ -242,7 +248,7 @@ async function Members({ id, people, membersOk, fresh, owner }: { id: string; pe
                 <input type="hidden" name="member" value={m.accountId} />
                 <input type="hidden" name="role" value={m.role === "viewer" ? "editor" : "viewer"} />
                 <button type="submit" className={c.secondary} data-testid="member-role">
-                  {m.role === "viewer" ? "Сделать соавтором" : "Сделать читателем"}
+                  {m.role === "viewer" ? t("acc.book.makeEditor") : t("acc.book.makeViewer")}
                 </button>
               </form>
             ) : null}
@@ -251,7 +257,7 @@ async function Members({ id, people, membersOk, fresh, owner }: { id: string; pe
                 <input type="hidden" name="family" value={id} />
                 <input type="hidden" name="member" value={m.accountId} />
                 <button type="submit" className={c.secondary} data-testid="member-remove">
-                  {m.me ? "Выйти из книги" : "Снять доступ"}
+                  {m.me ? t("acc.book.leave") : t("acc.book.remove")}
                 </button>
               </form>
             ) : null}
@@ -259,10 +265,10 @@ async function Members({ id, people, membersOk, fresh, owner }: { id: string; pe
         ))}
         <li className={c.itemLine} data-testid="member" data-role="narrator">
           <p className="flex flex-wrap items-baseline justify-between gap-2">
-            <span className={c.text}>Все, у кого есть ссылка семьи</span>
-            <span className={c.muted}>{NARRATOR_LABEL}</span>
+            <span className={c.text}>{t("acc.book.linkHolders")}</span>
+            <span className={c.muted}>{t("acc.role.narrator")}</span>
           </p>
-          <p className={c.small}>Записывают рассказы, читают книгу, правят свои истории и написание имён. Оплата, приглашения и архив — только в аккаунте.</p>
+          <p className={c.small}>{t("acc.book.linkHoldersText")}</p>
         </li>
       </ul>
       {people.invites.length > 0 && (
@@ -270,9 +276,9 @@ async function Members({ id, people, membersOk, fresh, owner }: { id: string; pe
           {people.invites.map((v) => (
             <li key={v.id} className={c.itemBox} data-testid="invite">
               <p className={c.text}>
-                {v.masked ?? "Приглашение"}{" "}
+                {v.masked ?? t("acc.book.invite.fallback")}{" "}
                 <span className={c.muted}>
-                  — {ROLE_LABEL[v.role]}, ждём ответа до {dayRu(v.expiresAt)}
+                  {t("acc.book.invite.wait", { role: t(ROLE_KEY[v.role]), date: dayText(v.expiresAt, locale) })}
                 </span>
               </p>
               {membersOk ? (
@@ -280,7 +286,7 @@ async function Members({ id, people, membersOk, fresh, owner }: { id: string; pe
                   <input type="hidden" name="family" value={id} />
                   <input type="hidden" name="invite" value={v.id} />
                   <button type="submit" className={c.secondary} data-testid="invite-revoke">
-                    Отменить приглашение
+                    {t("acc.book.invite.revoke")}
                   </button>
                 </form>
               ) : null}
@@ -290,15 +296,12 @@ async function Members({ id, people, membersOk, fresh, owner }: { id: string; pe
       )}
       {membersOk ? (
         <>
-          <p className={c.soft}>
-            Соавтор записывает и правит книгу вместе с вами, приглашает родных и скачивает архив; читатель только читает и слушает. Оплачивать,
-            удалять книгу и снимать доступ может только владелец. Мы пришлём на почту приглашённого код — без ссылки на книгу.
-          </p>
-          {!fresh ? <p className={c.muted}>Перед приглашением попросим подтвердить вход кодом из письма.</p> : null}
+          <p className={c.soft}>{t("acc.book.invite.intro")}</p>
+          {!fresh ? <p className={c.muted}>{t("acc.book.invite.reauth")}</p> : null}
           <InviteForm familyId={id} action={inviteAction} />
         </>
       ) : (
-        <p className={c.small}>Приглашать в книгу могут владелец и соавторы.</p>
+        <p className={c.small}>{t("acc.book.invite.who")}</p>
       )}
     </section>
   );
@@ -307,6 +310,7 @@ async function Members({ id, people, membersOk, fresh, owner }: { id: string; pe
 async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: Rights; fresh: boolean; d: NonNullable<ReturnType<typeof cabinetDeps>> }) {
   const { owner } = rights;
   const c = await cls();
+  const { t, locale } = await getT();
   const [orders, deletion, exportState, link, log] = await Promise.all([
     d.store.ordersOf(id),
     d.store.deletionState(id),
@@ -321,17 +325,17 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
   // S3d (#1005): книга в типографии — удаление владельцем недоступно (тёплый текст вместо формы)
   const printing = orders.some((o) => printStatusOf(o) === "sent_to_print");
   const reauthHint = !fresh ? (
-    <p className={c.muted}>Перед этим действием попросим подтвердить вход кодом из письма — так книгу защищает только ваша почта.</p>
+    <p className={c.muted}>{t("acc.book.reauthHint")}</p>
   ) : null;
 
   return (
     <>
       <section id="pay" className={c.card} aria-labelledby="pay-h" data-testid="cabinet-pay">
         <h2 id="pay-h" className={c.h2}>
-          Оплата
+          {t("acc.book.pay.title")}
         </h2>
         {orders.length === 0 ? (
-          <p className={c.soft}>Оплат пока не было. Когда вы что-то купите, здесь появятся заказы и чеки.</p>
+          <p className={c.soft}>{t("acc.book.pay.none")}</p>
         ) : (
           <ul className="flex flex-col gap-3">
             {orders.map((o) => (
@@ -340,40 +344,36 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
           </ul>
         )}
         <p className={c.muted} data-testid="refund-rule">
-          Возврат: деньги вернём полностью в течение 14 дней после оплаты, если книга ещё не собрана; за печать — пока заказ не передан в
-          типографию. Это черновик правила — точные условия появятся в оферте.
+          {t("acc.book.pay.refundRule")}
         </p>
       </section>
 
       {rights.exportOk && (
         <section id="export" className={c.card} aria-labelledby="export-h" data-testid="cabinet-export">
           <h2 id="export-h" className={c.h2}>
-            Экспорт книги
+            {t("acc.book.export.title")}
           </h2>
-          <p className={c.soft}>
-            Соберём архив: книга в PDF (если уже собрана), тексты глав на всех языках, записи рассказов и семейное древо. Ссылка на скачивание
-            будет здесь {EXPORT_KEEP_DAYS} дней, а на почту придёт письмо, когда архив будет готов.
-          </p>
+          <p className={c.soft}>{t("acc.book.export.text", { days: EXPORT_KEEP_DAYS })}</p>
           {link ? (
             <a href={link.url} className={c.primary} data-testid="export-download" rel="noreferrer">
-              Скачать архив (до {dayRu(link.until)})
+              {t("acc.book.export.download", { date: dayText(link.until, locale) })}
             </a>
           ) : exp.kind === "pending" ? (
             <p className={c.inset} data-testid="export-pending">
               {exp.pct === null
-                ? "Собираем архив — обычно это несколько минут. Обновите страницу чуть позже."
-                : `Собираем архив: ${exp.pct}% (файлов ${exp.done} из ${exp.total}). Страницу можно закрыть — пришлём письмо, когда архив будет готов.`}
+                ? t("acc.book.export.pending")
+                : t("acc.book.export.progress", { pct: exp.pct, done: exp.done ?? 0, total: exp.total ?? 0 })}
             </p>
           ) : exp.kind === "failed" ? (
             <p role="alert" className={c.alertBox} data-testid="export-failed" data-reason={exp.reason}>
-              {EXPORT_FAILED_TEXT[exp.reason]}
+              {t(`acc.export.failed.${exp.reason}`)}
             </p>
           ) : null}
           {reauthHint}
           <form action={requestExportAction}>
             <input type="hidden" name="family" value={id} />
             <button type="submit" className={link ? c.secondary : c.primary} data-testid="export-request">
-              {link || exp.kind === "failed" ? (link ? "Собрать архив заново" : "Попробовать ещё раз") : "Собрать архив"}
+              {link || exp.kind === "failed" ? (link ? t("acc.book.export.again") : t("acc.book.export.retry")) : t("acc.book.export.build")}
             </button>
           </form>
         </section>
@@ -382,18 +382,15 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
       {rights.linkOk && (
         <section id="link" className={c.card} aria-labelledby="link-h" data-testid="cabinet-link">
           <h2 id="link-h" className={c.h2}>
-            Ссылка для родных
+            {t("acc.book.link.title")}
           </h2>
           {deletion?.isDemo ? (
-            <p className={c.soft}>Это демонстрационная книга — её ссылку сменить нельзя.</p>
+            <p className={c.soft}>{t("acc.book.link.demo")}</p>
           ) : deletion?.scheduledAt ? (
-            <p className={c.soft}>Пока книга удаляется, ссылка не открывается. Отмените удаление — и при желании выпустите новую ссылку.</p>
+            <p className={c.soft}>{t("acc.book.link.deleting")}</p>
           ) : (
             <>
-              <p className={c.soft}>
-                Если ссылка на книгу попала не к тем людям, выпустите новую: прежняя ссылка и QR-коды с ней перестанут открывать книгу. Рассказы,
-                главы и голос останутся на месте — новую ссылку нужно будет отправить родным ещё раз.
-              </p>
+              <p className={c.soft}>{t("acc.book.link.text")}</p>
               {reauthHint}
               <OwnerLinkForm familyId={id} action={reissueOwnerLinkAction} />
             </>
@@ -405,90 +402,80 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
         // А6-2 (#1115, решение Данила 11.12): переезд книги в другой регион владелец не запускает сам — только заявкой в поддержку
         <section id="region" className={c.card} aria-labelledby="region-h" data-testid="cabinet-region">
           <h2 id="region-h" className={c.h2}>
-            Где хранится книга
+            {t("acc.book.region.title")}
           </h2>
-          <p className={c.soft}>
-            Нужно перенести книгу в другую страну хранения? Напишите нам — команда перевезёт её сама: запись закроется на 5–15 минут, ничего не
-            потеряется, а прежняя копия будет уничтожена через 14 дней.
-          </p>
+          <p className={c.soft}>{t("acc.book.region.text")}</p>
         </section>
       ) : null}
 
       <section id="delete" className={c.dangerSection} aria-labelledby="delete-h" data-testid="cabinet-delete">
         <h2 id="delete-h" className={c.dangerTitle}>
-          Удаление книги
+          {t("acc.book.del.title")}
         </h2>
         {deletion?.scheduledAt ? (
           <>
             <p className={c.alertBox} data-testid="deletion-scheduled">
-              Книга будет удалена <b>{dayRu(deleteOnFor(deletion.scheduledAt))}</b>
-              {deletion.by === "operator" ? " — по вашему обращению в поддержку" : ""}. Пока идёт удаление, книга по ссылке не открывается.
+              {rich(t, deletion.by === "operator" ? "acc.book.del.scheduledOp" : "acc.book.del.scheduled", {}, { date: <b>{dayText(deleteOnFor(deletion.scheduledAt), locale)}</b> })}
             </p>
             {owner ? (
               <form action={cancelDeletionAction}>
                 <input type="hidden" name="family" value={id} />
                 <button type="submit" className={c.primary} data-testid="deletion-cancel">
-                  Отменить удаление
+                  {t("acc.book.del.cancel")}
                 </button>
               </form>
             ) : (
-              <p className={c.soft}>Отменить удаление может владелец книги.</p>
+              <p className={c.soft}>{t("acc.book.del.cancelOwner")}</p>
             )}
           </>
         ) : owner ? (
           deletion?.isDemo ? (
-            <p className={c.soft}>Это демонстрационная книга — её удалить нельзя.</p>
+            <p className={c.soft}>{t("acc.book.del.demo")}</p>
           ) : printing ? (
             <p className={c.inset} data-testid="deletion-in-print">
-              {IN_PRINT_DELETE_RU}
+              {t("acc.print.inPrintDelete")}
             </p>
           ) : (
             <>
-              <p className={c.soft}>
-                Мы удалим всё: рассказы, голос, главы, фотографии и древо. После запроса будет {DELETION_GRACE_DAYS} дней, чтобы передумать, — потом
-                восстановить книгу будет нельзя. Сначала можно скачать архив.
-              </p>
+              <p className={c.soft}>{t("acc.book.del.text", { days: DELETION_GRACE_DAYS })}</p>
               {reauthHint}
               <form action={scheduleDeletionAction} className="flex flex-col gap-3">
                 <input type="hidden" name="family" value={id} />
                 <label className={c.check}>
                   <input type="checkbox" name="confirm" value="yes" required className={c.checkbox} data-testid="deletion-confirm" />
-                  Я понимаю, что через {DELETION_GRACE_DAYS} дней книгу нельзя будет восстановить
+                  {t("acc.book.del.confirm", { days: DELETION_GRACE_DAYS })}
                 </label>
                 <button type="submit" className={c.danger} data-testid="deletion-request">
-                  Удалить книгу
+                  {t("acc.book.del.submit")}
                 </button>
               </form>
             </>
           )
         ) : (
-          <p className={c.soft}>Удалить книгу может только её владелец.</p>
+          <p className={c.soft}>{t("acc.book.del.ownerOnly")}</p>
         )}
       </section>
 
       {owner && (
         <section id="log" className={c.card} aria-labelledby="log-h" data-testid="cabinet-log">
           <h2 id="log-h" className={c.h2}>
-            Журнал доступа
+            {t("acc.book.log.title")}
           </h2>
-          <p className={c.soft}>
-            Здесь видно каждый раз, когда сотрудник сервиса открывал вашу книгу или что-то в ней менял: когда, кто по роли и зачем. Без вашего
-            обращения мы книгу не открываем. Тут же — кто и когда приглашал в книгу, принимал приглашение и снимал доступ.
-          </p>
+          <p className={c.soft}>{t("acc.book.log.text")}</p>
           {log.length === 0 ? (
             <p className={c.inset} data-testid="log-empty">
-              Записей нет: никто из сотрудников вашу книгу не открывал, приглашений и снятия доступа не было.
+              {t("acc.book.log.empty")}
             </p>
           ) : (
             <ul className="flex flex-col gap-2" data-testid="log-rows">
               {log.map((r, i) => (
                 <li key={i} className={c.logItem}>
-                  <span className={c.mutedPlain}>{dateTimeRu(r.at)}</span>
+                  <span className={c.mutedPlain}>{dateTimeText(r.at, locale)}</span>
                   <span className={c.text}>
-                    <b>{ACTOR_RU[r.actor_kind] ?? "Сервис"}</b> {LOG_ACTION_RU[r.action] ?? "выполнил действие сервиса"}
-                    {resourceRu(r.resource) ? ` (${resourceRu(r.resource)})` : ""}
+                    <b>{actorText(t, r.actor_kind)}</b> {logActionText(t, r.action)}
+                    {resourceText(t, r.resource) ? ` (${resourceText(t, r.resource)})` : ""}
                   </span>
-                  {reasonRu(r.reason_code) && <span className={c.soft}>Причина: {reasonRu(r.reason_code)}</span>}
+                  {reasonText(t, r.reason_code) && <span className={c.soft}>{t("acc.book.log.reason", { reason: reasonText(t, r.reason_code)! })}</span>}
                 </li>
               ))}
             </ul>
@@ -505,75 +492,76 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
   const print = printStatusOf(o);
   const printLocked = print === "sent_to_print" || print === "shipped";
   const c = await cls();
+  const { t, locale } = await getT();
   return (
     <li className={c.order} data-testid="order" data-order={o.number}>
       <p className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className={c.orderNo}>Заказ № {o.number}</span>
-        <span className={c.muted}>{ORDER_STATUS_RU[o.status] ?? o.status}</span>
+        <span className={c.orderNo}>{t("acc.book.order.no", { n: o.number })}</span>
+        <span className={c.muted}>{orderStatusText(t, o.status)}</span>
       </p>
-      <p className={c.text}>{orderTitle(o.items)}</p>
+      <p className={c.text}>{orderTitle(t, o.items)}</p>
       {print && print !== "draft" ? (
         <p className={c.small} data-testid="print-status" data-print-status={print}>
-          Печать: {PRINT_STATUS_RU[print]}
+          {t("acc.book.order.print", { status: printStatusText(t, print) })}
         </p>
       ) : null}
       <p className={c.text}>
         {formatKzt(o.amount_kzt)}
-        {o.discount_kzt > 0 ? <span className={c.muted}> (скидка и зачёт {formatKzt(o.discount_kzt)})</span> : null}
-        {o.paid_at ? <span className={c.muted}> · {dayRu(o.paid_at)}</span> : null}
+        {o.discount_kzt > 0 ? <span className={c.muted}> {t("acc.book.order.discount", { amount: formatKzt(o.discount_kzt) })}</span> : null}
+        {o.paid_at ? <span className={c.muted}> · {dayText(o.paid_at, locale)}</span> : null}
       </p>
       {o.status === "paid" || o.status === "partially_refunded" || o.status === "refunded" ? (
         <details className={c.details} data-testid="receipt">
-          <summary className={c.summary}>{demo ? "Демо-чек" : "Чек"}</summary>
+          <summary className={c.summary}>{demo ? t("acc.book.receipt.demo") : t("acc.book.receipt")}</summary>
           <div className={c.receipt}>
-            {demo && <p className={c.mutedPlain}>Демо-оплата: деньги не списывались. Настоящий чек появится с подключением оплаты.</p>}
-            <p>Чек № {o.number}</p>
+            {demo && <p className={c.mutedPlain}>{t("acc.book.receipt.demoNote")}</p>}
+            <p>{t("acc.book.receipt.no", { n: o.number })}</p>
             {o.items.map((it, i) => (
               <p key={i}>
-                • {it.title ?? "Позиция"}
+                • {it.title ?? t("acc.book.receipt.item")}
                 {typeof it.totalKzt === "number" ? ` — ${formatKzt(it.totalKzt)}` : ""}
               </p>
             ))}
-            {o.discount_kzt > 0 && <p>Скидка и зачёт: −{formatKzt(o.discount_kzt)}</p>}
-            <p className="font-semibold">Итого: {formatKzt(o.amount_kzt)}</p>
-            {o.status === "partially_refunded" && o.refunded_kzt > 0 && <p>Возвращено {formatKzt(o.refunded_kzt)} — книга и права остаются</p>}
-            {o.refunded_at && <p>Деньги возвращены {dayRu(o.refunded_at)}</p>}
+            {o.discount_kzt > 0 && <p>{t("acc.book.receipt.discount", { amount: formatKzt(o.discount_kzt) })}</p>}
+            <p className="font-semibold">{t("acc.book.receipt.total", { amount: formatKzt(o.amount_kzt) })}</p>
+            {o.status === "partially_refunded" && o.refunded_kzt > 0 && <p>{t("acc.book.receipt.partRefund", { amount: formatKzt(o.refunded_kzt) })}</p>}
+            {o.refunded_at && <p>{t("acc.book.receipt.refundedOn", { date: dayText(o.refunded_at, locale) })}</p>}
           </div>
         </details>
       ) : null}
       {o.refund_requested_at && (o.status === "paid" || o.status === "partially_refunded") ? (
         <p className={c.requested} data-testid="refund-requested">
-          Заявка на возврат отправлена {dayRu(o.refund_requested_at)}. Мы ответим на почту.
+          {t("acc.book.refund.requested", { date: dayText(o.refund_requested_at, locale) })}
         </p>
       ) : owner && (o.status === "paid" || o.status === "partially_refunded") && printLocked ? (
         <p className={c.muted} data-testid="refund-locked">
-          {IN_PRINT_REFUND_RU}
+          {t("acc.print.inPrintRefund")}
         </p>
       ) : owner && (o.status === "paid" || o.status === "partially_refunded") ? (
         <details className={c.details}>
           <summary className={c.summary} data-testid="refund-open">
-            Запросить возврат
+            {t("acc.book.refund.open")}
           </summary>
           <form action={requestRefundAction} className={c.refundForm}>
             <input type="hidden" name="family" value={id} />
             <input type="hidden" name="order" value={o.id} />
             <label className={c.label}>
-              Почему хотите вернуть деньги?
+              {t("acc.book.refund.why")}
               <select name="reason" required defaultValue="" className={c.field} data-testid="refund-reason">
                 <option value="" disabled>
-                  Выберите причину…
+                  {t("acc.book.refund.choose")}
                 </option>
                 {REFUND_REQUEST_REASONS.map((r) => (
                   <option key={r} value={r}>
-                    {REFUND_REQUEST_RU[r]}
+                    {refundRequestText(t, r)}
                   </option>
                 ))}
               </select>
             </label>
             <button type="submit" className={c.secondary} data-testid="refund-send">
-              Отправить заявку
+              {t("acc.book.refund.send")}
             </button>
-            <p className={c.mutedPlain}>Заявку рассмотрит сотрудник поддержки и ответит на почту. Деньги вернутся тем же способом, каким вы платили.</p>
+            <p className={c.mutedPlain}>{t("acc.book.refund.note")}</p>
           </form>
         </details>
       ) : null}

@@ -1,20 +1,21 @@
 "use client";
 // Загрузка аудио прямо в Storage: /api/upload-url → PUT по подписанной ссылке (мимо функции Vercel).
 // А4-1 (флаг files_enc): ссылка ведёт в приложение — сервер шифрует запись; большой файл — частями (`chunkBytes`).
-import { browserT } from "@/lib/i18n/browser";
+import type { T } from "@/lib/i18n/translate";
 import type { Take } from "./useRecorder";
 
 export class UploadError extends Error {}
 
-export async function postJson<T>(url: string, token: string, body: Record<string, unknown>): Promise<T> {
+// Л11c (#1459): язык сообщений об ошибке — `t` из провайдера экрана (киоск закреплён на ru), а не <html lang> планшета.
+export async function postJson<R>(url: string, token: string, body: Record<string, unknown>, t: T): Promise<R> {
   const res = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json", "x-family-token": token },
     body: JSON.stringify(body),
   });
-  const data = (await res.json().catch(() => ({}))) as T & { message?: string; error?: string };
+  const data = (await res.json().catch(() => ({}))) as R & { message?: string; error?: string };
   if (!res.ok) {
-    const err = new UploadError(data.message ?? browserT()("up.fail"));
+    const err = new UploadError(data.message ?? t("up.fail"));
     (err as UploadError & { status?: number; code?: string }).status = res.status;
     (err as UploadError & { code?: string }).code = data.error;
     throw err;
@@ -26,19 +27,19 @@ export async function postJson<T>(url: string, token: string, body: Record<strin
  * А4-1: файл больше `chunkBytes` (ссылка ведёт в приложение, сервер шифрует запись) — частями: PUT `?part=i&last=0|1`
  * по очереди, все части, кроме последней, ровно `chunkBytes`. Иначе — один PUT, как раньше.
  */
-async function putChunked(url: string, blob: Blob, mime: string, chunkBytes: number | undefined, onProgress?: (p: number) => void): Promise<void> {
-  if (!chunkBytes || blob.size <= chunkBytes) return put(url, blob, mime, onProgress);
+async function putChunked(url: string, blob: Blob, mime: string, chunkBytes: number | undefined, t: T, onProgress?: (p: number) => void): Promise<void> {
+  if (!chunkBytes || blob.size <= chunkBytes) return put(url, blob, mime, t, onProgress);
   const parts = Math.ceil(blob.size / chunkBytes);
   for (let i = 0; i < parts; i++) {
     const u = new URL(url, window.location.origin);
     u.searchParams.set("part", String(i));
     u.searchParams.set("last", i === parts - 1 ? "1" : "0");
     const slice = blob.slice(i * chunkBytes, Math.min(blob.size, (i + 1) * chunkBytes), mime);
-    await put(u.toString(), slice, mime, (p) => onProgress?.((i + p) / parts));
+    await put(u.toString(), slice, mime, t, (p) => onProgress?.((i + p) / parts));
   }
 }
 
-function put(url: string, blob: Blob, mime: string, onProgress?: (p: number) => void): Promise<void> {
+function put(url: string, blob: Blob, mime: string, t: T, onProgress?: (p: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", url);
@@ -47,9 +48,9 @@ function put(url: string, blob: Blob, mime: string, onProgress?: (p: number) => 
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
     };
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new UploadError(browserT()("up.store", { status: xhr.status }))));
-    xhr.onerror = () => reject(new UploadError(browserT()("up.offline")));
-    xhr.ontimeout = () => reject(new UploadError(browserT()("up.timeout")));
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new UploadError(t("up.store", { status: xhr.status }))));
+    xhr.onerror = () => reject(new UploadError(t("up.offline")));
+    xhr.ontimeout = () => reject(new UploadError(t("up.timeout")));
     xhr.timeout = 5 * 60_000;
     xhr.send(blob);
   });
@@ -62,14 +63,16 @@ export async function uploadBlob(opts: {
   kind: "story" | "consent";
   blob: Blob;
   mime: string;
+  t: T;
   onProgress?: (p: number) => void;
 }): Promise<string> {
-  const { path, signedUrl, chunkBytes } = await postJson<{ path: string; signedUrl: string | null; chunkBytes?: number }>("/api/upload-url", opts.token, {
-    storytellerId: opts.storytellerId,
-    kind: opts.kind,
-    mime: opts.mime,
-  });
-  if (signedUrl) await putChunked(signedUrl, opts.blob, opts.mime, chunkBytes, opts.onProgress);
+  const { path, signedUrl, chunkBytes } = await postJson<{ path: string; signedUrl: string | null; chunkBytes?: number }>(
+    "/api/upload-url",
+    opts.token,
+    { storytellerId: opts.storytellerId, kind: opts.kind, mime: opts.mime },
+    opts.t,
+  );
+  if (signedUrl) await putChunked(signedUrl, opts.blob, opts.mime, chunkBytes, opts.t, opts.onProgress);
   opts.onProgress?.(1);
   return path;
 }
@@ -80,9 +83,10 @@ export function uploadAudio(opts: {
   storytellerId: string;
   kind: "story" | "consent";
   take: Take;
+  t: T;
   onProgress?: (p: number) => void;
 }): Promise<string> {
-  return uploadBlob({ token: opts.token, storytellerId: opts.storytellerId, kind: opts.kind, blob: opts.take.blob, mime: opts.take.mime, onProgress: opts.onProgress });
+  return uploadBlob({ token: opts.token, storytellerId: opts.storytellerId, kind: opts.kind, blob: opts.take.blob, mime: opts.take.mime, t: opts.t, onProgress: opts.onProgress });
 }
 
 /** Длительность файла из диктофона: читаем метаданные через <audio>. */

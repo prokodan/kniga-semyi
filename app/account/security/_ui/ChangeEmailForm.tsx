@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "../../_lib/rich";
 
 const field = "min-h-12 w-full rounded-button border border-line bg-paper px-4 py-3 text-elder text-ink";
 const codeField = `${field} text-center text-2xl tracking-[0.4em]`;
@@ -42,10 +44,11 @@ const V3: typeof LEGACY = {
   dev: ENTRY_V3.noteGold,
 };
 
-type Reply = { message?: string; resendAfterSec?: number; retryAfterSec?: number; devCodes?: { old?: string; new?: string }; masked?: string };
+type Reply = { error?: string; message?: string; resendAfterSec?: number; retryAfterSec?: number; devCodes?: { old?: string; new?: string }; masked?: string };
 
 export function ChangeEmailForm() {
   const router = useRouter();
+  const { t } = useT();
   const [open, setOpen] = useState(false);
   const [stage, setStage] = useState<"email" | "codes" | "done">("email");
   const [email, setEmail] = useState("");
@@ -60,13 +63,13 @@ export function ChangeEmailForm() {
 
   useEffect(() => {
     if (wait <= 0) return;
-    const t = setTimeout(() => setWait((w) => w - 1), 1000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(timer);
   }, [wait]);
 
   async function post(url: string, payload: unknown): Promise<{ ok: boolean; status: number; data: Reply }> {
     const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) }).catch(() => null);
-    if (!res) return { ok: false, status: 0, data: { message: "Нет связи. Проверьте интернет и попробуйте ещё раз." } };
+    if (!res) return { ok: false, status: 0, data: { message: t("acc.mail.offline") } };
     return { ok: res.ok, status: res.status, data: (await res.json().catch(() => ({}))) as Reply };
   }
 
@@ -82,7 +85,7 @@ export function ChangeEmailForm() {
     }
     if (r.status === 429) setWait(r.data.retryAfterSec ?? 60);
     if (!r.ok) {
-      setError(r.data.message ?? "Не получилось отправить коды. Попробуйте ещё раз.");
+      setError(r.data.message ?? t("acc.mail.sendFail"));
     } else {
       setStage("codes");
       setOldCode("");
@@ -99,12 +102,12 @@ export function ChangeEmailForm() {
     setBusy(true);
     setError(null);
     const r = await post("/api/auth/email-change/confirm", { oldCode, newCode });
-    if (r.status === 401 && r.data.message?.startsWith("Сессия")) {
+    if (r.status === 401 && r.data.error === "unauthorized") {
       router.push("/login?next=%2Faccount%2Fsecurity"); // сессия закончилась (а не код не подошёл)
       return;
     }
     if (!r.ok) {
-      setError(r.data.message ?? "Коды не подошли.");
+      setError(r.data.message ?? t("acc.mail.codesWrong"));
       setBusy(false);
       return;
     }
@@ -117,7 +120,7 @@ export function ChangeEmailForm() {
   if (!open) {
     return (
       <button type="button" data-testid="change-email-open" className={c.open} onClick={() => setOpen(true)}>
-        Сменить почту
+        {t("acc.mail.open")}
       </button>
     );
   }
@@ -125,8 +128,8 @@ export function ChangeEmailForm() {
   if (stage === "done") {
     return (
       <div className={c.done} data-testid="change-email-done">
-        <p className={c.text}>Готово: теперь коды для входа приходят на {done ?? "новый адрес"}.</p>
-        <p className={c.small}>Мы вышли из аккаунта на остальных устройствах, а на прежний адрес отправили уведомление.</p>
+        <p className={c.text}>{t("acc.mail.done", { email: done ?? t("acc.mail.newAddress") })}</p>
+        <p className={c.small}>{t("acc.mail.done.text")}</p>
       </div>
     );
   }
@@ -134,11 +137,9 @@ export function ChangeEmailForm() {
   if (stage === "email") {
     return (
       <form className="flex flex-col gap-4" onSubmit={(e) => void send(e)}>
-        <p className={c.soft}>
-          Мы отправим по коду на прежнюю почту и на новую. Чтобы сменить адрес, понадобятся оба — так никто, кроме вас, его не заменит.
-        </p>
+        <p className={c.soft}>{t("acc.mail.intro")}</p>
         <label className={c.label}>
-          Новая почта
+          {t("acc.mail.new")}
           <input
             type="email"
             name="email"
@@ -154,10 +155,10 @@ export function ChangeEmailForm() {
         </label>
         {error && <p className={c.error}>{error}</p>}
         <button type="submit" disabled={busy || !email.trim() || wait > 0} className={c.primary} data-testid="change-email-send">
-          {busy ? "Отправляем…" : wait > 0 ? `Подождите ${wait} с` : "Отправить коды"}
+          {busy ? t("acc.mail.sending") : wait > 0 ? t("acc.mail.wait", { n: wait }) : t("acc.mail.send")}
         </button>
         <button type="button" className={c.link} onClick={() => setOpen(false)}>
-          Не менять
+          {t("acc.mail.keep")}
         </button>
       </form>
     );
@@ -165,15 +166,14 @@ export function ChangeEmailForm() {
 
   return (
     <form className="flex flex-col gap-4" onSubmit={(e) => void confirm(e)}>
-      <p className={c.soft}>Мы отправили по шесть цифр на прежнюю и на новую почту. Письма могут идти минуту-две — загляните и в «Спам».</p>
+      <p className={c.soft}>{t("acc.mail.sent")}</p>
       {dev && (
         <p className={c.dev} data-testid="dev-change-codes">
-          Тестовый сайт — письма не уходят. Код на прежнюю почту: <strong className="tracking-widest">{dev.old}</strong>, на новую:{" "}
-          <strong className="tracking-widest">{dev.new}</strong>
+          {rich(t, "acc.mail.dev", {}, { old: <strong className="tracking-widest">{dev.old}</strong>, new: <strong className="tracking-widest">{dev.new}</strong> })}
         </p>
       )}
       <label className={c.label}>
-        Код с прежней почты
+        {t("acc.mail.oldCode")}
         <input
           name="oldCode"
           required
@@ -188,7 +188,7 @@ export function ChangeEmailForm() {
         />
       </label>
       <label className={c.label}>
-        Код с новой почты
+        {t("acc.mail.newCode")}
         <input
           name="newCode"
           required
@@ -209,11 +209,11 @@ export function ChangeEmailForm() {
         className={c.primary}
         data-testid="change-email-confirm"
       >
-        {busy ? "Проверяем…" : "Сменить почту"}
+        {busy ? t("acc.mail.checking") : t("acc.mail.open")}
       </button>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button type="button" className={c.link} disabled={busy || wait > 0} onClick={() => void send()}>
-          {wait > 0 ? `Отправить ещё раз через ${wait} с` : "Отправить коды ещё раз"}
+          {wait > 0 ? t("acc.mail.resendIn", { n: wait }) : t("acc.mail.resend")}
         </button>
         <button
           type="button"
@@ -224,7 +224,7 @@ export function ChangeEmailForm() {
             setDev(null);
           }}
         >
-          Другая почта
+          {t("acc.mail.other")}
         </button>
       </div>
     </form>

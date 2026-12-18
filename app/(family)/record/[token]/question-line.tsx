@@ -6,7 +6,7 @@
 // Общий код экрана записи семьи и киоска АКНЦ.
 import { useT } from "@/lib/i18n/client";
 import { useEffect, useState } from "react";
-import { postJson } from "@/components/recorder";
+import { usePostJson } from "@/components/recorder";
 
 export type LineLang = "ko" | "kk";
 
@@ -37,6 +37,7 @@ const same = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.repla
  */
 export function useQuestionLine(o: { token: string; sessionId: () => string | null; question: LineQuestion | null; prompt: string | null; active: boolean; langs: readonly LineLang[] }): Lines | null {
   const { token, sessionId, question, prompt, active } = o;
+  const postJson = usePostJson(); // Л11c (#1459): ошибка здесь гасится, но язык — из провайдера
   const langs = o.langs.join(",");
   const key = active && question?.formulated && prompt && langs ? `${question.id}|${prompt}|${langs}` : null;
   const [line, setLine] = useState<{ key: string; lines: Lines } | null>(null);

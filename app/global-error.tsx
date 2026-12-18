@@ -7,34 +7,43 @@ import "./globals.css";
 import { useEffect } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { LOCALE_COOKIE, pickLocale } from "@/lib/i18n/locales";
+import { makeT } from "@/lib/i18n/translate";
 import { reportClientError } from "@/lib/observability/client";
 
+/** Корневой layout сломан — провайдера языка нет: берём cookie ui_locale прямо из документа (нет cookie — русский, как было). */
+function cookieLocale() {
+  const m = typeof document === "undefined" ? null : new RegExp(`(?:^|; )${LOCALE_COOKIE}=([^;]*)`).exec(document.cookie);
+  return pickLocale(m ? decodeURIComponent(m[1]!) : null, null);
+}
+
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  const locale = cookieLocale();
+  const t = makeT(locale);
   useEffect(() => {
     console.error("[global-error]", error.digest ?? "", error.message);
     reportClientError(error, "global-error"); // Т11
   }, [error]);
   return (
-    <html lang="ru">
+    <html lang={locale}>
       <body className="min-h-dvh">
         <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-6 px-5 py-12" data-testid="global-error">
-          {/* Ф1: системные страницы — только по-русски (конкурс окончен) */}
-          <p className="text-sm tracking-widest text-muted uppercase">Книга семьи</p>
+          <p className="text-sm tracking-widest text-muted uppercase">{t("acc.eyebrow")}</p>
           <section className={cardCls("paper", "lg", "flex flex-col gap-4")}>
-            <h1 className="font-serif text-3xl leading-tight">Что-то пошло не так</h1>
+            <h1 className="font-serif text-3xl leading-tight">{t("acc.error.title")}</h1>
             <div className="flex flex-col gap-2 text-elder text-ink-soft">
-              <p>Страница не открылась — это сбой на нашей стороне, не ваш. Записи и главы сохранены.</p>
-              <p>Попробуйте ещё раз через минуту. Если не получится — откройте книгу заново по ссылке, которую вам присылали.</p>
+              <p>{t("acc.error.p1")}</p>
+              <p>{t("acc.error.p2g")}</p>
             </div>
           </section>
           <div className="flex flex-col gap-3">
             <button type="button" className={buttonCls("primary", "lg", MAIN)} onClick={reset}>
-              Попробовать ещё раз
+              {t("acc.lost.retry")}
             </button>
             {/* global-error заменяет корневой layout: роутера Next здесь может не быть — нужен полный переход, не next/link */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/" className={buttonCls("quiet", "md", "button")}>
-              На главную
+              {t("acc.lost.home")}
             </a>
           </div>
         </main>

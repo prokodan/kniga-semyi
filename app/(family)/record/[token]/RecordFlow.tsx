@@ -12,7 +12,7 @@ import { cardCls } from "@/components/ui/Card";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { QUESTIONS } from "@/content/questions/bank";
 import { BLOCKS } from "@/content/questions/blocks";
-import { clearDraft, postJson, Recorder, UploadError, useLongRecord, type DraftMeta, type Take } from "@/components/recorder";
+import { clearDraft, Recorder, UploadError, useLongRecord, usePostJson, type DraftMeta, type Take } from "@/components/recorder";
 import { dropMic } from "@/components/recorder/mic";
 import { MicHint } from "@/components/recorder/MicHint";
 import { REC_V3 } from "@/components/recorder/record-v3";
@@ -187,6 +187,7 @@ export function RecordFlow(props: {
   useQuestionVoice(!props.textOnly, token); // #572
   useVoiceSync(!props.textOnly); // U2
   const { t: tr, locale } = useT();
+  const postJson = usePostJson(); // Л11c (#1459): ошибки загрузки — на языке экрана
   // связка перед уточнением звучит вместе с вопросом — на языке, на котором его задают (ru, если язык вопросов не выбран)
   // через ref: смена языка вопросов на лету не должна пересоздавать обработчики ответа (иначе экран перезапустится)
   const askT = useMemo(() => makeT(props.askLang ?? "ru"), [props.askLang]);
@@ -349,7 +350,7 @@ export function RecordFlow(props: {
 
   const sessionCall = useCallback(
     async (path: string, body: Record<string, unknown>) => postJson<AnswerResult>(`/api/sessions/${session.current}/${path}`, token, body),
-    [token],
+    [postJson, token],
   );
 
   /** Сессия кончилась или потерялась — начинаем новую. */
@@ -412,7 +413,7 @@ export function RecordFlow(props: {
       session.current = null;
       nextLocal();
     }
-  }, [apply, familyId, nextLocal, sessionCall, show, showPaywall, stored, storyteller.id, token]);
+  }, [apply, familyId, nextLocal, postJson, sessionCall, show, showPaywall, stored, storyteller.id, token]);
 
   useEffect(() => {
     const t = setTimeout(() => void start(), 0); // после первой отрисовки: localStorage есть только в браузере
@@ -497,7 +498,7 @@ export function RecordFlow(props: {
         }
       }
     },
-    [token],
+    [postJson, token],
   );
 
   // Главу после уточнений собирает сервер (/api/sessions/:id/answer → releaseAfterInterview), здесь ничего не нужно.
