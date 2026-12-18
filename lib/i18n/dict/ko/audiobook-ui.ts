@@ -68,7 +68,7 @@ export const audiobookUi: Record<keyof typeof RU, string> = {
   "abu.c.names": "이름 들어 보기",
   "abu.c.namesNote": "성우가 가족 사전의 이름과 장소를 읽어 드려요.",
   "abu.c.namesWait": "성우가 이름을 읽고 있어요…",
-  "abu.c.namesSoon": "발음 예시가 곧 여기에 나타나요. 표기는 이름 사전에서 고칠 수 있어요.",
+  "abu.c.namesError": "이름을 들려드리지 못했어요. 잠시 후 다시 시도해 주세요. 표기는 이름 사전에서 고칠 수 있어요.",
   "abu.c.namesBusy": "지금은 성우가 바빠요. 몇 분 뒤에 다시 들어 보세요.",
   "abu.c.namesEmpty": "가족 사전에 아직 이름과 장소가 없어요.",
   "abu.c.namesFix": "이름 사전에서 표기 고치기",
