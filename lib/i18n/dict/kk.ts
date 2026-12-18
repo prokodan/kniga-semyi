@@ -18,5 +18,8 @@ import { bookAny } from "./kk/book-any";
 import { bookTexts } from "./kk/book-texts";
 import { pay } from "./kk/pay";
 import { listen } from "./kk/listen";
+import { tree } from "./kk/tree";
+import { pdfpage } from "./kk/pdfpage";
+import { tale } from "./kk/tale";
 
-export const kk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen };
+export const kk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale };

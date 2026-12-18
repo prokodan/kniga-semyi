@@ -20,7 +20,8 @@ import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { listedLanguages } from "@/lib/i18n/languages";
 import { distinctBooks, type OwnedBook } from "./books";
-import { defaultPriceBook, findSku, PLAN_SKU, PRICE_VERSION, sellable, SKUS, type PlanId, type PriceBook, type Right } from "./catalog";
+import type { Locale } from "@/lib/i18n/locales";
+import { defaultPriceBook, findSku, lineTitle, PLAN_SKU, PRICE_VERSION, sellable, SKUS, type PlanId, type PriceBook, type Right } from "./catalog";
 import { PRODUCT_TITLES, type Plan, type SoonExtra } from "./plans";
 import { matchCommunityCode, parseCommunityCodes } from "./pricing";
 import { LANG_EXTRA_KZT } from "./index";
@@ -172,7 +173,7 @@ export interface PaidBookView {
   number: number | null;
 }
 
-export async function paidBookView(familyId: string): Promise<PaidBookView | null> {
+export async function paidBookView(familyId: string, locale: Locale = "ru"): Promise<PaidBookView | null> {
   try {
     const p = serverPayments();
     const ents = await p.store.entitlementsOf(familyId);
@@ -183,7 +184,7 @@ export async function paidBookView(familyId: string): Promise<PaidBookView | nul
     }
     if (!order) return null;
     const book = order.items.find((l) => l.sku.startsWith("book."));
-    return { planId: planOfOrderRow(order), title: book?.title ?? "Книга", amountKzt: order.amount_kzt, orderId: order.id, number: order.number || null };
+    return { planId: planOfOrderRow(order), title: book ? lineTitle(book, locale) : "Книга", amountKzt: order.amount_kzt, orderId: order.id, number: order.number || null };
   } catch (e) {
     console.warn("[payments] оплаченная книга:", e instanceof Error ? e.message : e);
     return null;

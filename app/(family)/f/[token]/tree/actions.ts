@@ -5,24 +5,27 @@ import { familyForAction } from "@/lib/authz/server";
 import { PhotoError, removePersonPhoto, savePersonPhoto } from "@/lib/db/photos";
 import { SPELLING_SAVED } from "@/lib/spelling";
 import { loadTree, TreeConflictError, TreeEditError, treeEditor } from "@/lib/tree";
+import { apiT } from "@/lib/i18n/api";
 
 // #771 (U5): контракт операций — в lib/tree/ops.ts (его же получает общий TreeView из components/book)
 import type { TreeOp, TreeOpResult } from "@/lib/tree/ops";
 export type { TreeOp, TreeOpResult } from "@/lib/tree/ops";
 
-const DONE: Record<TreeOp["op"], string> = {
-  update: "Сохранили",
-  merge: "Объединили — теперь это один человек",
-  place: "Поставили на место",
-  add: "Добавили на древо",
+// Л9d: ответы — на языке интерфейса (apiT: cookie при i18n_v1, иначе ru — как было)
+const DONE: Record<TreeOp["op"], "tree.act.update" | "tree.act.merge" | "tree.act.place" | "tree.act.add"> = {
+  update: "tree.act.update",
+  merge: "tree.act.merge",
+  place: "tree.act.place",
+  add: "tree.act.add",
 };
 
 export async function treeAction(token: string, input: TreeOp): Promise<TreeOpResult> {
+  const t = await apiT();
   try {
     const view = await familyForAction(token, "edit"); // S3a: право — через lib/authz (ссылка = редактор)
-    if (!view) return { ok: false, message: "Ссылка не открылась — откройте её ещё раз из сообщения" };
+    if (!view) return { ok: false, message: t("tree.act.link") };
     const { family } = view;
-    if (!input || typeof input !== "object") return { ok: false, message: "Не поняли, что сохранить. Обновите страницу." };
+    if (!input || typeof input !== "object") return { ok: false, message: t("tree.act.bad") };
     // чат U: новое имя — заменой при показе глав, рассказов, книги и сказок
     const ed = treeEditor(undefined, { spelling: true });
     switch (input.op) {
@@ -41,13 +44,13 @@ export async function treeAction(token: string, input: TreeOp): Promise<TreeOpRe
         await ed.add(family.id, { name: input.name, nameKo: input.nameKo, birthYear: input.birthYear, deathYear: input.deathYear, role: input.role, other: input.other });
         break;
       default:
-        return { ok: false, message: "Не поняли, что сохранить. Обновите страницу." };
+        return { ok: false, message: t("tree.act.bad") };
     }
-    return { ok: true, message: DONE[input.op] };
+    return { ok: true, message: t(DONE[input.op]) };
   } catch (e) {
     if (e instanceof TreeEditError || e instanceof TreeConflictError) return { ok: false, message: e.message };
     console.error("[tree] правка:", e instanceof Error ? e.message : e);
-    return { ok: false, message: "Не получилось сохранить. Попробуйте ещё раз." };
+    return { ok: false, message: t("tree.act.fail") };
   }
 }
 
@@ -56,19 +59,20 @@ export async function treeAction(token: string, input: TreeOp): Promise<TreeOpRe
  * Файл кладёт сервер (lib/db/photos.ts), браузер в Supabase не ходит.
  */
 export async function treePhotoAction(token: string, form: FormData): Promise<TreeOpResult> {
+  const t = await apiT();
   try {
     const view = await familyForAction(token, "edit"); // S3a: право — через lib/authz (ссылка = редактор)
-    if (!view) return { ok: false, message: "Ссылка не открылась — откройте её ещё раз из сообщения" };
+    if (!view) return { ok: false, message: t("tree.act.link") };
     const { family } = view;
     const id = String(form.get("id") ?? "");
     const ed = treeEditor();
     if (form.get("remove") === "1") {
       const { previous } = await ed.setPhoto(family.id, id, null);
       await removePersonPhoto(family.id, previous);
-      return { ok: true, message: "Фото убрали" };
+      return { ok: true, message: t("tree.act.photoRemoved") };
     }
     const file = form.get("photo");
-    if (!(file instanceof Blob) || file.size === 0) return { ok: false, message: "Выберите фото" };
+    if (!(file instanceof Blob) || file.size === 0) return { ok: false, message: t("tree.act.pickPhoto") };
     const path = await savePersonPhoto(family.id, id, new Uint8Array(await file.arrayBuffer()));
     try {
       const { previous } = await ed.setPhoto(family.id, id, path);
@@ -77,11 +81,11 @@ export async function treePhotoAction(token: string, form: FormData): Promise<Tr
       await removePersonPhoto(family.id, path); // человека нет — файл не оставляем
       throw e;
     }
-    return { ok: true, message: "Фото сохранили" };
+    return { ok: true, message: t("tree.act.photoSaved") };
   } catch (e) {
     if (e instanceof PhotoError || e instanceof TreeEditError) return { ok: false, message: e.message };
     console.error("[tree] фото:", e instanceof Error ? e.message : e);
-    return { ok: false, message: "Не получилось сохранить фото. Попробуйте ещё раз." };
+    return { ok: false, message: t("tree.act.photoFail") };
   }
 }
 
@@ -90,18 +94,19 @@ export async function treePhotoAction(token: string, form: FormData): Promise<Tr
  * Рассказчик ещё не связан с человеком древа — сначала собираем древо (связь пишется сама), потом сохраняем фото.
  */
 export async function storytellerPhotoAction(token: string, form: FormData): Promise<TreeOpResult> {
+  const t = await apiT();
   try {
     const view = await familyForAction(token, "edit"); // S3a: право — через lib/authz (ссылка = редактор)
-    if (!view) return { ok: false, message: "Ссылка не открылась — откройте её ещё раз из сообщения" };
+    if (!view) return { ok: false, message: t("tree.act.link") };
     const { family, storyteller } = view;
-    if (!storyteller) return { ok: false, message: "В книге пока нет рассказчика" };
+    if (!storyteller) return { ok: false, message: t("tree.act.noStoryteller") };
     let id = storyteller.entity_id ?? null;
     if (!id) id = (await loadTree(family.id, { write: true, viewer: storyteller.id })).model.viewer;
-    if (!id) return { ok: false, message: "Не получилось сохранить фото. Попробуйте ещё раз." };
+    if (!id) return { ok: false, message: t("tree.act.photoFail") };
     form.set("id", id);
     return await treePhotoAction(token, form);
   } catch (e) {
     console.error("[family] фото рассказчика:", e instanceof Error ? e.message : e);
-    return { ok: false, message: "Не получилось сохранить фото. Попробуйте ещё раз." };
+    return { ok: false, message: t("tree.act.photoFail") };
   }
 }

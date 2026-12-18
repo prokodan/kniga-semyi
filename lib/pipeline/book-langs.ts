@@ -19,9 +19,15 @@ export function bookLangFlags(ctx: SourceCtx): Required<BookLangFlags> {
   return { kk: flagFor("lang_kk", ctx), any: flagFor("book_any_lang", ctx) };
 }
 
+/** Флаги языков книги уже загруженной семьи — для addLangOffers и других правил «что можно добавить» (Л9a, #1416). */
+export function familyLangFlags(family: FamilyLangs): Required<BookLangFlags> {
+  return bookLangFlags({ familyId: family.id, labs: family.labs ?? null, source: family.source });
+}
+
 /** Языки книги уже загруженной семьи (страницы по токену). Л8a: с book_any_lang — языки семьи (en / uk тоже). */
 export function familyBookLangs(family: FamilyLangs): BookLang[] {
-  return effectiveBookLangs(family, bookLangFlags({ familyId: family.id, labs: family.labs ?? null, source: family.source }));
+  const flags = familyLangFlags(family);
+  return effectiveBookLangs(family, flags);
 }
 
 /** Языки книги по id семьи (страница голоса /listen — без токена). */

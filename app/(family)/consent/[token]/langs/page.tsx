@@ -11,6 +11,7 @@ import { consentText } from "../text";
 import { LangConsentForm } from "./LangConsentForm";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { getT } from "@/lib/i18n/server";
+import { phrase } from "@/lib/i18n/phrases";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -33,14 +34,14 @@ export default async function LangConsentPage({ params, searchParams }: { params
   const current = familyBookLangs(family); // Л8a (A-02): lang_kk здесь уже включён (проверка выше) + book_any_lang
   if (current.join(",") === choice.langs.join(",")) redirect(`/f/${token}`);
   const locked = langsLocked(view.stories);
-  const { t } = await getT();
+  const { t, locale } = await getT();
   const name = storyteller?.name ?? t("pay.consentLangs.storyteller");
   const consent = consentText(storyteller?.name ?? "рассказчик", choice.langs); // i18n-ok: текст согласия — юридический, по-русски (#1177 п. 4)
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8">
       <p className="text-sm tracking-widest text-muted uppercase">{t("pay.consentLangs.eyebrow")}</p>
-      <h1 className="font-serif text-3xl leading-tight">{choice.label}</h1>
+      <h1 className="font-serif text-3xl leading-tight">{phrase(locale, choice.label)}</h1>
       {locked ? (
         <>
           <p className="rounded-card border border-line bg-paper-deep p-4 text-ink-soft">
@@ -57,7 +58,7 @@ export default async function LangConsentPage({ params, searchParams }: { params
           </p>
           <blockquote className="rounded-card border-l-4 border-seal bg-paper-deep p-5 text-elder text-ink">{consent}</blockquote>
           <p className="rounded-card border border-gold bg-paper p-3 text-ink-soft">
-            <strong>{t("pay.important")}</strong> {LANG_LOCK_WARNING}
+            <strong>{t("pay.important")}</strong> {phrase(locale, LANG_LOCK_WARNING)}
           </p>
           <LangConsentForm token={token} langs={choice.id} />
         </>

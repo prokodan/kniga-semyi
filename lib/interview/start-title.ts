@@ -28,7 +28,8 @@ const cap = (s: string) => (s ? s[0]!.toLocaleUpperCase("ru") + s.slice(1) : s);
 export function surnamePlural(word: string): string | null {
   const w = word.trim();
   const low = w.toLocaleLowerCase("ru");
-  if (w.length < 4 || NOT_SURNAMES.has(low) || !/^[А-ЯЁA-Z]/.test(w)) return null;
+  // [Л9a] #1434: фамилия может начинаться с казахской буквы (Әлиев, Қасымов, Ұлықбеков) — на всех языках, и на ru тоже
+  if (w.length < 4 || NOT_SURNAMES.has(low) || !/^[А-ЯЁӘҒҚҢӨҰҮҺІA-Z]/u.test(w)) return null;
   if (/(ов|ев|ёв|ин|ын)$/.test(low)) return `${w}ых`;
   if (/(ова|ева|ёва|ина|ына)$/.test(low)) return `${w.slice(0, -1)}ых`;
   if (/(ский|цкий)$/.test(low)) return `${w.slice(0, -2)}их`;
@@ -140,7 +141,7 @@ export function suggestBookTitle(storytellerName: string | null | undefined, lan
  */
 export function defaultTitleIn(title: string, lang: BookLang): string | null {
   const t = title.replace(/\s+/g, " ").trim();
-  const plural = t.match(/^Книга семьи ([А-ЯЁ][а-яё-]+)$/u)?.[1];
+  const plural = t.match(/^Книга семьи ([А-ЯЁӘҒҚҢӨҰҮҺІ][а-яёәғқңөұүһі-]+)$/u)?.[1];
   if (plural) {
     if (lang === "ru") return t;
     const koryo = KORYO_SURNAMES.has(plural.toLocaleLowerCase("ru"));

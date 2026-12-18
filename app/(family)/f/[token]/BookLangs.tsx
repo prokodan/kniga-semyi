@@ -12,6 +12,7 @@ import { formatKzt } from "@/lib/payments/plans";
 import { LANG_LOCK_WARNING, type AddLangOffer } from "@/lib/payments/langs";
 import { BOOK_LANG_CHOICES, type BookLangChoice } from "@/lib/pipeline/langs";
 import { useT } from "@/lib/i18n/client";
+import { phrase } from "@/lib/i18n/phrases";
 
 export interface BookLangsChange {
   /** Первая (бесплатная) глава готова — базовые языки не меняются */
@@ -40,7 +41,7 @@ export function BookLangs({
 
 /** #306: «Языки книги» с согласием, блокировкой и «Добавить язык». */
 function BookLangsChangeable({ token, current, change }: { token: string; current: BookLangChoice | null; change: BookLangsChange }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const enc = encodeURIComponent(token);
   return (
     <section className="flex flex-col gap-3 rounded-card border border-line bg-paper p-4" aria-labelledby="book-langs">
@@ -54,7 +55,7 @@ function BookLangsChangeable({ token, current, change }: { token: string; curren
         </p>
       ) : (
         <p className="rounded-card border border-gold bg-paper-deep p-3 text-sm text-ink-soft">
-          <strong>{t("pay.important")}</strong> {LANG_LOCK_WARNING}
+          <strong>{t("pay.important")}</strong> {phrase(locale, LANG_LOCK_WARNING)}
         </p>
       )}
       <div role="radiogroup" aria-labelledby="book-langs" className="flex flex-col gap-2">
@@ -64,9 +65,9 @@ function BookLangsChangeable({ token, current, change }: { token: string; curren
             <>
               <span className="text-lg font-semibold">
                 {on ? "✓ " : ""}
-                {c.label}
+                {phrase(locale, c.label)}
               </span>
-              <span className="text-sm text-muted">{c.hint}</span>
+              <span className="text-sm text-muted">{phrase(locale, c.hint)}</span>
             </>
           );
           const cls = `flex min-h-12 flex-col items-start rounded-card border px-4 py-3 text-left ${on ? "border-seal bg-paper-deep" : "border-line bg-paper"}`;
@@ -84,7 +85,7 @@ function BookLangsChangeable({ token, current, change }: { token: string; curren
           );
         })}
       </div>
-      {change.extras.length > 0 && <p className="text-sm text-jade">{t("pay.langs.added", { list: change.extras.join(", ") })}</p>}
+      {change.extras.length > 0 && <p className="text-sm text-jade">{t("pay.langs.added", { list: change.extras.map((n) => phrase(locale, n)).join(", ") })}</p>}
       {change.locked &&
         change.offers.map((o) => (
           <Link
@@ -92,7 +93,7 @@ function BookLangsChangeable({ token, current, change }: { token: string; curren
             href={`/checkout/${enc}/lang?add=${o.lang}`}
             className="button flex min-h-12 items-center justify-between gap-3 rounded-button border border-seal bg-paper px-4 py-3 font-semibold text-seal"
           >
-            <span>{o.label}</span>
+            <span>{phrase(locale, o.label)}</span>
             <span>{formatKzt(o.priceKzt)}</span>
           </Link>
         ))}
@@ -102,7 +103,7 @@ function BookLangsChangeable({ token, current, change }: { token: string; curren
 
 /** #414 п. 4: языки уже закрыты первой главой — только «Добавить язык» (и что уже добавлено). Нечего предложить — ничего. */
 function BookLangsAddOnly({ token, change }: { token: string; change: BookLangsChange }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   if (change.offers.length === 0 && change.extras.length === 0) return null;
   const enc = encodeURIComponent(token);
   return (
@@ -110,7 +111,7 @@ function BookLangsAddOnly({ token, change }: { token: string; change: BookLangsC
       <h2 id="book-langs" className="font-serif text-xl">
         {t("pay.lang.oneMore")}
       </h2>
-      {change.extras.length > 0 && <p className="text-sm text-jade">{t("pay.langs.added", { list: change.extras.join(", ") })}</p>}
+      {change.extras.length > 0 && <p className="text-sm text-jade">{t("pay.langs.added", { list: change.extras.map((n) => phrase(locale, n)).join(", ") })}</p>}
       {change.offers.length > 0 && <p className="text-sm text-ink-soft">{t("pay.langs.addNote")}</p>}
       {change.offers.map((o) => (
         <Link
@@ -118,7 +119,7 @@ function BookLangsAddOnly({ token, change }: { token: string; change: BookLangsC
           href={`/checkout/${enc}/lang?add=${o.lang}`}
           className="button flex min-h-12 items-center justify-between gap-3 rounded-button border border-seal bg-paper px-4 py-3 font-semibold text-seal"
         >
-          <span>{o.label}</span>
+          <span>{phrase(locale, o.label)}</span>
           <span>{formatKzt(o.priceKzt)}</span>
         </Link>
       ))}
@@ -127,7 +128,7 @@ function BookLangsAddOnly({ token, change }: { token: string; change: BookLangsC
 }
 
 function BookLangsFree({ token, current }: { token: string; current: BookLangChoice | null }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const router = useRouter();
   const [value, setValue] = useState<BookLangChoice | null>(current);
   const [busy, setBusy] = useState(false);
@@ -179,9 +180,9 @@ function BookLangsFree({ token, current }: { token: string; current: BookLangCho
             >
               <span className="text-lg font-semibold">
                 {on ? "✓ " : ""}
-                {c.label}
+                {phrase(locale, c.label)}
               </span>
-              <span className="text-sm text-muted">{c.hint}</span>
+              <span className="text-sm text-muted">{phrase(locale, c.hint)}</span>
             </button>
           );
         })}

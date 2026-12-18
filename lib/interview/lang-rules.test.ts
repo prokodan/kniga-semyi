@@ -1,7 +1,7 @@
 // [Л8c] Правила интервью на kk / ko / en / uk: родство и имя (A-07), «детей нет» (A-20), год словами (A-21), «да + нет»
 // (A-14), отказ (A-13), пороги в словах (A-12). И сторожа: русские фразы эти правила не задевают — ru-путь как был.
 import { describe, expect, it } from "vitest";
-import { kinItemOther, koKinNames } from "./lang-kin";
+import { kinItemOther, koAnswerName, koKinNames } from "./lang-kin";
 import { WORD_RATIO, textLang, wordsFor } from "./lang-words";
 import { kinNames, personNamed } from "./multi";
 import { resolveName } from "./names";
@@ -129,5 +129,17 @@ describe("A-12: пороги в словах — коэффициент язык
     expect(textLang("Ми жили дружно, і завжди допомагали.")).toBe("uk");
     expect(textLang("Мы жили дружно.")).toBe("ru");
     expect(textLang("Моя әже была строгой, и мы её слушались.")).toBe("ru"); // казахское слово в русской речи
+  });
+});
+
+describe("[Л9a] #1428: ответ на «как звали маму?» по-корейски", () => {
+  it("короткий ответ и «성함은 X» — имя; «не помню», длинный рассказ и не корейский текст — нет", () => {
+    expect(koAnswerName("순옥이에요.")).toBe("순옥");
+    expect(koAnswerName("김 순옥")).toBe("김순옥");
+    expect(koAnswerName("어머니 성함은 김영희였어요.")).toBe("김영희");
+    expect(koAnswerName("몰라요.")).toBeNull();
+    expect(koAnswerName("기억이 안 나요.")).toBeNull();
+    expect(koAnswerName("어머니는 학교에서 아이들을 가르쳤어요.")).toBeNull();
+    expect(koAnswerName("Анна")).toBeNull();
   });
 });

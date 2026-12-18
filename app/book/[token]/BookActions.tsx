@@ -3,17 +3,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import type { BookProgress } from "@/lib/book/progress";
+import { useT } from "@/lib/i18n/client";
+import type { T } from "@/lib/i18n/translate";
 
 // D2: главное действие экрана — одно (тень MAIN), остальное — secondary
 const primary = buttonCls("primary", "lg", `button w-full ${MAIN}`);
 const secondary = buttonCls("secondary", "md", "button w-full");
 
-const STAGE_TEXT: Record<string, string> = {
-  queued: "Книга в очереди",
-  chapters: "Готовим главы",
-  layout: "Верстаем страницы",
-  save: "Сохраняем PDF",
-};
+const STAGE_KEY = { queued: "pdf.stage.queued", chapters: "pdf.stage.chapters", layout: "pdf.stage.layout", save: "pdf.stage.save" } as const;
+const stageText = (t: T, stage: string) => (stage in STAGE_KEY ? t(STAGE_KEY[stage as keyof typeof STAGE_KEY]) : t("pdf.stage.other"));
 const POLL_MS = 3000;
 
 // Кнопки экрана книги: «Собрать / пересобрать» (POST /api/books/:id/build) и «Открыть / скачать PDF».
@@ -36,6 +34,7 @@ export function BookActions({
   progress?: BookProgress;
 }) {
   const router = useRouter();
+  const { t } = useT();
   const [busy, setBusy] = useState(building);
   const [message, setMessage] = useState<string | null>(null);
   const [progress, setProgress] = useState<BookProgress | null>(heavy && initial?.active ? initial : null);
@@ -58,7 +57,7 @@ export function BookActions({
         }
         setProgress(null);
         setBusy(false);
-        if (data?.status === "failed") setMessage(data.error ?? "Не получилось собрать книгу. Попробуйте ещё раз через минуту.");
+        if (data?.status === "failed") setMessage(data.error ?? t("pdf.err.build"));
         router.refresh();
       } catch {
         if (!stopped) timer.current = setTimeout(tick, POLL_MS * 2);
@@ -69,7 +68,7 @@ export function BookActions({
       stopped = true;
       if (timer.current) clearTimeout(timer.current);
     };
-  }, [heavy, progress?.active, familyId, token, router]);
+  }, [heavy, progress?.active, familyId, token, router, t]);
 
   async function build() {
     setBusy(true);
@@ -81,14 +80,14 @@ export function BookActions({
         body: "{}",
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string; error?: string | null };
-      if (!res.ok) setMessage(data.message ?? "Не получилось собрать книгу. Попробуйте ещё раз через минуту.");
+      if (!res.ok) setMessage(data.message ?? t("pdf.err.build"));
       if (res.status === 202) {
         const q = (data as { progress?: BookProgress }).progress;
         setProgress(q?.active ? q : { active: true, stage: "queued", step: 0, of: 3, pct: 0 });
         return; // дальше — опрос; busy остаётся, пока задание идёт
       }
     } catch {
-      setMessage("Нет связи. Проверьте интернет и попробуйте ещё раз.");
+      setMessage(t("pdf.err.net"));
     }
     setBusy(false);
     router.refresh();
@@ -99,23 +98,23 @@ export function BookActions({
       {hasPdf && (
         <>
           <a href={pdf} target="_blank" rel="noopener" className={primary}>
-            Открыть книгу (PDF)
+            {t("pdf.btn.open")}
           </a>
           <a href={`${pdf}&download=1`} className={secondary}>
-            Скачать PDF
+            {t("pdf.btn.download")}
           </a>
         </>
       )}
       <button type="button" onClick={build} disabled={busy || !canBuild} className={hasPdf ? secondary : primary}>
         {busy
           ? heavy
-            ? "Собираем PDF…"
-            : "Собираем книгу… обычно до 20 секунд"
+            ? t("pdf.btn.buildingPdf")
+            : t("pdf.btn.building")
           : hasPdf
-            ? "Пересобрать с новыми главами"
+            ? t("pdf.btn.rebuild")
             : heavy
-              ? "Собрать PDF"
-              : "Собрать книгу"}
+              ? t("pdf.btn.buildPdf")
+              : t("pdf.btn.build")}
       </button>
       {heavy && progress?.active && (
         <div data-testid="book-progress" role="status" className="flex flex-col gap-2 text-center">
@@ -123,7 +122,7 @@ export function BookActions({
             <div className="h-full bg-seal transition-all" style={{ width: `${progress.pct}%` }} />
           </div>
           <p>
-            {STAGE_TEXT[progress.stage ?? "queued"] ?? "Собираем"} · {progress.pct}%. Можно закрыть страницу — книга соберётся сама.
+            {t("pdf.progress", { stage: stageText(t, progress.stage ?? "queued"), pct: progress.pct })}
           </p>
         </div>
       )}

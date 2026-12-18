@@ -14,6 +14,7 @@ import { COMMUNITY_PCT, skuOfPlan, type PriceBook } from "@/lib/payments/catalog
 import type { OwnedBook } from "@/lib/payments/books";
 import { quote } from "@/lib/payments/pricing";
 import { useT } from "@/lib/i18n/client";
+import { phrase } from "@/lib/i18n/phrases";
 import { PromoRow, type PromoView } from "./PromoRow";
 
 const GROUPS = (["digital", "print"] as const).map((product) => ({ product, ...PRODUCT_TITLES[product] }));
@@ -97,7 +98,7 @@ export function CheckoutForm({
   promo?: { initial?: string; giftHref: string };
 }) {
   const c = v3 ? V3 : LEGACY;
-  const { t } = useT();
+  const { t, locale } = useT();
   const router = useRouter();
   const [planId, setPlanId] = useState(
     initialPlan && plans.some((p) => p.id === initialPlan) ? initialPlan : plans.some((p) => p.id === DEFAULT_PLAN_ID) ? DEFAULT_PLAN_ID : (plans[0]?.id ?? ""),
@@ -325,7 +326,7 @@ export function CheckoutForm({
         return (
           <fieldset key={g.product} className="flex flex-col gap-3">
             <legend className={c.legend}>
-              {g.title} <span className={c.legendKo} lang="ko">{g.titleKo}</span>
+              {phrase(locale, g.title)} <span className={c.legendKo} lang="ko">{g.titleKo}</span>
             </legend>
             {v3 ? (
               <PlanCardsV3 product={g.product} plans={list} planId={planId} onChoose={choose} />
@@ -342,13 +343,13 @@ export function CheckoutForm({
                     <input type="radio" name="plan" value={p.id} checked={active} onChange={() => choose(p.id)} className="mt-1 size-5 accent-seal" />
                     <span className="flex flex-1 flex-col gap-1">
                       <span className="flex items-baseline justify-between gap-3">
-                        <span className="font-semibold">{p.title}</span>
+                        <span className="font-semibold">{phrase(locale, p.title)}</span>
                         <span className="font-serif text-xl whitespace-nowrap">{formatKzt(p.priceKzt)}</span>
                       </span>
                       <span className="text-sm text-muted" lang="ko">
                         {p.titleKo}
                       </span>
-                      <span className="text-sm text-ink-soft">{p.note}</span>
+                      <span className="text-sm text-ink-soft">{phrase(locale, p.note)}</span>
                     </span>
                   </label>
                 );
@@ -371,13 +372,13 @@ export function CheckoutForm({
               />
               <span className="flex flex-1 flex-col gap-1">
                 <span className="flex items-baseline justify-between gap-3">
-                  <span className="font-semibold">{e.title}</span>
+                  <span className="font-semibold">{phrase(locale, e.title)}</span>
                   <span className="whitespace-nowrap text-jade">{e.priceKzt > 0 ? formatKzt(e.priceKzt) : t("pay.free")}</span>
                 </span>
                 <span className="text-sm text-muted" lang="ko">
                   {e.titleKo}
                 </span>
-                <span className="text-sm text-ink-soft">{e.note}</span>
+                <span className="text-sm text-ink-soft">{phrase(locale, e.note)}</span>
               </span>
             </label>
           ))}
@@ -456,17 +457,17 @@ export function CheckoutForm({
             {soon.map((s) => (
               <li key={s.id} className={c.item}>
                 <span className="flex items-baseline justify-between gap-3">
-                  <span className="font-semibold">{s.title}</span>
+                  <span className="font-semibold">{phrase(locale, s.title)}</span>
                   <span className="whitespace-nowrap text-ink-soft">
                     {formatKzt(s.priceKzt)}
-                    {s.per ?? ""}
-                    {s.alt ? ` · ${formatKzt(s.alt.priceKzt)}${s.alt.per}` : ""}
+                    {phrase(locale, s.per) ?? ""}
+                    {s.alt ? ` · ${formatKzt(s.alt.priceKzt)}${phrase(locale, s.alt.per)}` : ""}
                   </span>
                 </span>
                 <span className="text-sm text-muted" lang="ko">
                   {s.titleKo}
                 </span>
-                <span className="text-sm text-ink-soft">{s.note}</span>
+                <span className="text-sm text-ink-soft">{phrase(locale, s.note)}</span>
                 <span className="self-start rounded-button bg-paper-deep px-3 py-1 text-sm text-muted">{t("pay.soon.badge")}</span>
               </li>
             ))}
@@ -523,6 +524,7 @@ type PromoState = PromoView & { input: string; plan: string; community: string |
  * Выбранная карточка тёмная. Те же радиокнопки в том же порядке.
  */
 function PlanCardsV3({ product, plans, planId, onChoose }: { product: Plan["product"]; plans: Plan[]; planId: string; onChoose: (id: string) => void }) {
+  const { locale } = useT();
   const radio = (p: Plan) => (
     <input type="radio" name="plan" value={p.id} checked={p.id === planId} onChange={() => onChoose(p.id)} className={SHOP_V3.radio(p.id === planId)} />
   );
@@ -534,11 +536,11 @@ function PlanCardsV3({ product, plans, planId, onChoose }: { product: Plan["prod
           return (
             <label key={p.id} className={`${SHOP_V3.choice(active)} flex-col gap-3 p-6`}>
               <span className="flex items-center justify-between gap-3">
-                <span className="font-display text-3xl font-bold">{p.title}</span>
+                <span className="font-display text-3xl font-bold">{phrase(locale, p.title)}</span>
                 {radio(p)}
               </span>
               <span className={`text-4xl ${SHOP_V3.price}`}>{formatKzt(p.priceKzt)}</span>
-              <span className={`grow text-base ${SHOP_V3.choiceSoft(active)}`}>{p.note}</span>
+              <span className={`grow text-base ${SHOP_V3.choiceSoft(active)}`}>{phrase(locale, p.note)}</span>
               <span className={`text-sm ${SHOP_V3.choiceSoft(active)}`} lang="ko">
                 {p.titleKo}
               </span>
@@ -561,10 +563,10 @@ function PlanCardsV3({ product, plans, planId, onChoose }: { product: Plan["prod
               {radio(p)}
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-                  <span className="font-display text-2xl font-bold">{p.title}</span>
+                  <span className="font-display text-2xl font-bold">{phrase(locale, p.title)}</span>
                   <span className={`text-3xl ${SHOP_V3.price}`}>{formatKzt(p.priceKzt)}</span>
                 </span>
-                <span className={`text-base ${SHOP_V3.choiceSoft(active)}`}>{p.note}</span>
+                <span className={`text-base ${SHOP_V3.choiceSoft(active)}`}>{phrase(locale, p.note)}</span>
                 <span className={`text-sm ${SHOP_V3.choiceSoft(active)}`} lang="ko">
                   {p.titleKo}
                 </span>

@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { BLOCKS } from "@/content/questions/blocks";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
+import { getT } from "@/lib/i18n/server";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { uiHasKorean } from "@/lib/pipeline/langs";
@@ -15,7 +16,10 @@ import { toFamilyRegion } from "@/lib/regions/redirect";
 import { paymentsV2 } from "@/lib/payments/server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Сказки и истории · Книга семьи", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("tale.meta.tales"), robots: { index: false, follow: false } };
+}
 
 const safe = (p: Promise<TaleView>) => p.catch((e: unknown) => (console.warn(`[tales] ${e instanceof Error ? e.message : e}`), null));
 
