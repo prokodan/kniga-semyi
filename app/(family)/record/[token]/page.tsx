@@ -29,6 +29,8 @@ import { askVoiced, isNativeAskLang, langVoiceSamples, recordAskLang } from "@/l
 import { startVoiceSamples } from "@/app/(family)/start/voice-samples";
 import { QuestionLangChip } from "./QuestionLangChip";
 import { spokenIdOf } from "./question-lang";
+import { familyEditionState } from "../../_ui/edition-server";
+import { editionCards } from "@/components/edition/edition-view";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -143,6 +145,10 @@ export default async function RecordPage({
   const nativeAsk = isNativeAskLang(askLang) ? askLang : null;
   const textOnly = nativeAsk !== null && !askVoiced(nativeAsk);
 
+  // В1d (флаг book_editions): версии ещё нет — стена оплаты после «Корней» показывает три версии книги
+  const editionState = await familyEditionState(view.family);
+  const editionWall = editionState && !editionState.current ? editionCards(editionState, view.family.culture_packs ?? []) : null;
+
   // Д3a (флаг design_v3): экран записи v3 — RecordFlow рисует тёмный экран с шапкой семьи сам; «Сообщить о проблеме» — ниже,
   // на светлой полосе (форма в прежних светлых токенах). Без флага — разметка как была.
   return (
@@ -162,6 +168,7 @@ export default async function RecordPage({
       {...(kkVoice ? { kkVoice } : {})}
       {...(recipeOn ? { recipeInvite: true } : {})}
       {...(langChip ? { langChip } : {})}
+      {...(editionWall ? { editionWall } : {})}
       // Л2d: рассказ на языке без голоса — вопросы только текстом; Л4c: ko / en / uk с голосом — речь на этом языке
       {...(textOnly ? { textOnly: true } : nativeAsk ? { askLang: nativeAsk } : {})}
       />

@@ -4,6 +4,7 @@ import { useT } from "@/lib/i18n/client";
 import type { T } from "@/lib/i18n/translate";
 import type { LifeBlock } from "@/lib/types";
 import { blockState, progressLine, questionSteps, type InterviewProgressView } from "./progress-line";
+import { chapterTitleOf } from "@/components/edition/edition-view";
 
 const ORDER = BLOCKS.map((b) => b.id);
 
@@ -29,10 +30,13 @@ export function InterviewProgress({
   /** Д3a (флаг design_v3): тёмный экран записи — полоса вопросов темы; без флага — прежняя разметка ниже */
   v3?: boolean;
 }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const done = progress?.doneBlocks ?? [];
   const line = current && showLine ? progressLine(progress, kind, current.title, t) : null;
-  if (v3) return <InterviewProgressV3 current={current} progress={progress} done={done} line={line} />;
+  // В1d (флаг book_editions): у книги с версией — «Глава 2 из 5 · Детство и юность» отдельной строкой над прежней
+  const ch = current && showLine ? progress?.chapter : undefined;
+  const chapterLine = ch ? t("ed.record.chapter", { n: ch.number, total: ch.total, title: chapterTitleOf(ch.id, locale) ?? current?.title ?? "" }) : null;
+  if (v3) return <InterviewProgressV3 current={current} progress={progress} done={done} line={line} chapterLine={chapterLine} />;
   return (
     <div className="flex flex-col gap-2">
       <ol className="flex gap-1" aria-label={t("book.sections.aria")}>
@@ -57,6 +61,11 @@ export function InterviewProgress({
           );
         })}
       </ol>
+      {chapterLine && (
+        <p className={large ? "text-elder font-semibold text-ink" : "text-base font-semibold text-ink"} data-testid="record-chapter">
+          {chapterLine}
+        </p>
+      )}
       {line && (
         <p className={large ? "text-elder text-ink" : "text-base text-ink"} aria-live="polite">
           {line}
@@ -75,11 +84,13 @@ function InterviewProgressV3({
   progress,
   done,
   line,
+  chapterLine,
 }: {
   current: { block: LifeBlock; title: string } | null;
   progress?: InterviewProgressView | null;
   done: readonly LifeBlock[];
   line: string | null;
+  chapterLine: string | null;
 }) {
   const { t } = useT();
   const steps = current ? questionSteps(progress) : null;
@@ -118,6 +129,11 @@ function InterviewProgressV3({
             );
           })}
         </ol>
+      )}
+      {chapterLine && (
+        <p className="text-lg font-semibold text-copper-light" data-testid="record-chapter">
+          {chapterLine}
+        </p>
       )}
       {line && (
         <p className="text-lg text-on-dark" aria-live="polite">

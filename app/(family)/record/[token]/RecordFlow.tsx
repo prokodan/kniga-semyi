@@ -47,6 +47,8 @@ import { createLeaveOnce } from "./leave-once";
 import { spokenPrompt } from "./kk-voice";
 import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
 import { RecipeInvite } from "./RecipeInvite";
+import { EditionCompare, SpreadSample } from "@/components/edition/EditionCompare";
+import type { EditionCard } from "@/components/edition/edition-view";
 
 /** Л3b (#1327): название раздела — ru / ko и (с движка) kk / en / uk; на экране — на языке интерфейса. */
 type BlockTitleView = { ru: string; ko: string; kk?: string; en?: string; uk?: string };
@@ -65,7 +67,8 @@ interface QuestionView {
   kk?: string;
 }
 
-type P = { progress?: InterviewProgressView; storyId?: string | null };
+/** В1a (флаг book_editions): версию книги повысили — заметка «В главе «…» добавилось N вопросов» (один раз, к ответу). */
+type P = { progress?: InterviewProgressView; storyId?: string | null; upgrade?: { message: string } };
 /** #446 (флаг book_assembler): бесплатно — глава «Корни»; дальше — книга через демо-оплату (/checkout/<токен>). */
 type BookOffer = { kind: "book"; message: string };
 type AnswerResult =
@@ -176,6 +179,11 @@ export function RecordFlow(props: {
   askLang?: "ko" | "en" | "uk";
   /** Л1d (флаг lang_live): чип «Вопросы: <язык> ▾» с листом выбора (QuestionLangChip). Не задан — как раньше. */
   langChip?: React.ReactNode;
+  /**
+   * В1d (флаг book_editions): стена оплаты после «Корней» — карточки трёх версий книги и пример разворота (кнопка карточки
+   * ведёт на оплату с этим тарифом). Не задано — стена как сейчас.
+   */
+  editionWall?: EditionCard[];
 }) {
   // 2C-2: поведение флагов v2+ — без условия: «Посмотреть главу» после законченной главы-раздела и подсказка про микрофон
   // (#414, interview_ux), хороший голос вопроса (#572, question_voice) и экран под голос (U2, voice_sync), запись до
@@ -310,10 +318,14 @@ export function RecordFlow(props: {
           });
         }
         case "nextQuestion":
-          return show(asQuestion(r.question, { bridge: r.bridge, pause: r.pause, progress: r.progress, offer: r.offer?.message }));
+          return show(asQuestion(r.question, { bridge: r.bridge, pause: r.pause, progress: r.progress, offer: r.offer?.message }), r.upgrade?.message || null);
         case "blockDone":
           if (r.paywall) return showPaywall(r.paywall.message);
-          return show(r.nextQuestion ? asQuestion(r.nextQuestion, { bridge: r.bridge, progress: r.progress, offer: r.offer?.message }) : null, r.message, r.progress);
+          return show(
+            r.nextQuestion ? asQuestion(r.nextQuestion, { bridge: r.bridge, progress: r.progress, offer: r.offer?.message }) : null,
+            r.upgrade?.message ? `${r.upgrade.message} ${r.message}` : r.message,
+            r.progress,
+          );
         case "finished":
           return show(null, r.message, r.progress);
       }
@@ -705,7 +717,8 @@ export function RecordFlow(props: {
                 {tr("record.paywall.title")}
               </h2>
               <p className={REC_V3.text}>{paywall}</p>
-              <Link href={`/checkout/${token}?from=record`} className={REC_V3.primary}>
+              {props.editionWall && <EditionWall cards={props.editionWall} token={token} v3 />}
+              <Link href={`/checkout/${token}?from=record`} className={props.editionWall ? REC_V3.secondary : REC_V3.primary}>
                 {tr("record.chooseBook")}
               </Link>
               <Link href={`/f/${token}`} className={REC_V3.secondary}>
@@ -860,7 +873,8 @@ export function RecordFlow(props: {
             {tr("record.paywall.title")}
           </h2>
           <p className="text-elder text-ink">{paywall}</p>
-          <Link href={`/checkout/${token}?from=record`} className={`button ${buttonCls("primary", "lg", MAIN)}`}>
+          {props.editionWall && <EditionWall cards={props.editionWall} token={token} />}
+          <Link href={`/checkout/${token}?from=record`} className={props.editionWall ? buttonCls("secondary") : `button ${buttonCls("primary", "lg", MAIN)}`}>
             {tr("record.chooseBook")}
           </Link>
           <Link href={`/f/${token}`} className={buttonCls("secondary")}>
@@ -981,4 +995,18 @@ function useSpeechLangOf(lang: "ko" | "en" | "uk" | undefined): void {
     setSpeechLang(lang ?? "ru");
     return () => setSpeechLang("ru");
   }, [lang]);
+}
+
+/** В1d (флаг book_editions): стена оплаты после «Корней» — три версии книги (Стандарт выделен) и пример разворота. */
+function EditionWall({ cards, token, v3 = false }: { cards: EditionCard[]; token: string; v3?: boolean }) {
+  const { t } = useT();
+  const enc = encodeURIComponent(token);
+  return (
+    <div className="flex flex-col gap-4" data-testid="edition-wall">
+      <h3 className={v3 ? "font-display text-2xl font-bold text-paper" : "font-serif text-xl"}>{t("ed.wall.title")}</h3>
+      <p className={v3 ? "text-on-dark" : "text-ink-soft"}>{t("ed.wall.lead")}</p>
+      <EditionCompare mode="link" v3={v3} cards={cards} href={(c) => `/checkout/${enc}?from=record&plan=${c.planId}`} />
+      <SpreadSample v3={v3} />
+    </div>
+  );
 }
