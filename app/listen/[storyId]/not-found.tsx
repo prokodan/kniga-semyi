@@ -2,10 +2,12 @@
 import { ListenHeading, ListenScreen, ListenEmpty, listenT } from "@/components/ui/v3/ListenParts";
 import { ListenPageStyle } from "../_v3/ListenPageStyle";
 import { designV3 } from "@/lib/flags/preview";
+import { getLocale } from "@/lib/i18n/server";
 
-// Л8b (A-08): книга по неверной подписи неизвестна — языка книги нет, подписи ключами словаря на ru (как было).
+// Л8b (A-08): книга по неверной подписи неизвестна — языка книги нет. Л11b (#1455): язык — как у сайта (cookie ui_locale →
+// Accept-Language, флаг i18n_v1); без флага — ru, как было.
 export default async function ListenNotFound() {
-  const t = listenT();
+  const t = listenT(await getLocale());
   // Д3c (флаг design_v3): тот же тёмный экран, что и у записи
   if (await designV3()) {
     return (

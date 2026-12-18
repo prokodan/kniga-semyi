@@ -140,7 +140,7 @@ describe("Л10 · киоск и центр остаются по-русски (�
     expect(importedBy(["app/kiosk", "components/kiosk"]).filter((f) => /useT\(\)/.test(read(f))).length).toBeGreaterThan(3);
   });
 
-  it.fails(`центр: общие компоненты с useT() — только под I18nProvider locale="ru" (сейчас древо центра следует языку браузера) · ${L10.C01}`, () => {
+  it(`центр: общие компоненты с useT() — только под I18nProvider locale="ru" (было: древо центра следовало языку браузера) · ${L10.C01}`, () => {
     const shared = importedBy(["app/center", "components/center"]).filter((f) => /useT\(\)/.test(read(f)));
     expect(shared).toContain(path.join("components", "book", "TreeView.tsx")); // после Л9d — 7 вызовов useT()
     expect(shared.length === 0 || pinsRussian("app/center/layout.tsx"), shared.join(", ")).toBe(true);
@@ -157,7 +157,7 @@ describe("Л10 · киоск и центр остаются по-русски (�
     expect(read("lib/i18n/browser.ts")).toContain('typeof document === "undefined" ? "ru"');
   });
 
-  it.fails(`/listen главы: useChapterVoices получает язык книги (сейчас слово «Рассказ» на экране блокировки — всегда по-русски) · ${L10.C03}`, () => {
+  it(`/listen главы: useChapterVoices получает язык книги (было: слово «Рассказ» на экране блокировки — всегда по-русски) · ${L10.C03}`, () => {
     for (const file of ["components/ui/v3/ListenChapter.tsx", "components/chapter/ChapterVoices.tsx"]) {
       const call = read(file).match(/useChapterVoices\(([^)]*)\)/)?.[1] ?? "";
       expect(call.split(",").length, file).toBe(4);
@@ -240,24 +240,23 @@ describe("Л10 · сказка: языки по языкам книги (book_an
     return import("@/lib/tale/index");
   };
 
-  it("книга без русского — сказка на основном языке, перевод на второй; книга с русским — по-русски; прежние пары — как были", async () => {
+  it("сказка на основном языке книги (решение 18.12, #1461), перевод на второй; русский первым — по-русски; прежние пары — как были", async () => {
     const { taleLangs, taleWriteLang } = await tale();
     try {
       for (const langs of BOOK_SETS) {
         const write = taleWriteLang(src(langs));
-        expect(write, bookLabel(langs)).toBe(langs.includes("ru") ? "ru" : langs[0]);
+        expect(write, bookLabel(langs)).toBe(langs[0]);
         expect(taleLangs(src(langs))[0], bookLabel(langs)).toBe(write);
-        if (!langs.includes("ru")) expect([...taleLangs(src(langs))].sort(), bookLabel(langs)).toEqual([...langs].sort());
       }
       expect(taleLangs(src(["ru", "ko"]))).toEqual(["ru", "ko"]);
       expect(taleLangs(src(["ru", "kk"]))).toEqual(["ru", "kk"]);
-      expect(taleLangs(src(["kk", "ru"]))).toEqual(["ru", "kk"]);
+      expect(taleLangs(src(["kk", "ru"]))).toEqual(["kk", "ru"]);
     } finally {
       vi.unstubAllEnvs();
     }
   }, 30_000);
 
-  it.fails(`у сказки есть версия на каждом языке книги (сейчас у ru | en, en | ru, ru | uk, uk | ru — только русская) · ${L10.C04}`, async () => {
+  it(`у сказки есть версия на каждом языке книги (было: у ru | en, en | ru, ru | uk, uk | ru — только русская) · ${L10.C04}`, async () => {
     const { taleLangs } = await tale();
     try {
       for (const langs of BOOK_SETS) expect([...taleLangs(src(langs))].sort(), bookLabel(langs)).toEqual([...langs].sort());
@@ -290,7 +289,7 @@ describe("Л10 · коэффициент слов (wordsFor): считается
     }
   });
 
-  it.fails(`пороги сборки и вёрстки одинаково строги на пяти языках: «мало слов для главы» и «короткая история» (сейчас — в сырых словах) · ${L10.C08}`, () => {
+  it(`пороги сборки и вёрстки одинаково строги на пяти языках: «мало слов для главы» и «короткая история» (было: в сырых словах) · ${L10.C08}`, () => {
     const section = (t: string) => ({ stories: [{ answers: [t], text: t }] }) as never;
     const thin = STORY_LANGS.map((l) => Boolean(thinChapter(section(SAMPLES[l].text))));
     const short = STORY_LANGS.map((l) => isShortText(SAMPLES[l].text));

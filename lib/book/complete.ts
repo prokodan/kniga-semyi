@@ -86,6 +86,10 @@ export function completionLeftText(c: Pick<BookCompletion, "left" | "sections">,
   const topics = translatePlural(locale, "book.left.topics", c.left);
   if (s !== 1) return translate(locale, "book.left.inSections", { topics, s });
   const one = c.sections[0]!;
-  const section = (BLOCKS.find((b) => b.id === one.block) as Record<string, string> | undefined)?.[locale] ?? one.ru;
-  return translate(locale, "book.left.inSection", { topics, section });
+  return translate(locale, "book.left.inSection", { topics, section: sectionName(one, locale) });
+}
+
+/** Л11b (#1453): название раздела карты жизни на языке интерфейса (ru — как раньше, `ru` раздела). */
+export function sectionName(one: { block: string; ru: string }, locale: Locale = "ru"): string {
+  return (BLOCKS.find((b) => b.id === one.block) as Record<string, string> | undefined)?.[locale] ?? one.ru;
 }

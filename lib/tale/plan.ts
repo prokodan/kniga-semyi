@@ -12,6 +12,7 @@
 //      ставим пометку в /admin, покупку не блокируем;
 //   4) tale_v2 пишет текст строго по плану: planForText() кладёт план во вход, опора страницы = опора шага (её ставит
 //      код, а не модель — неверных опор страниц не бывает).
+import { hangulNamesIn, hangulOf, hardIn, humanKind, langYearSpans, realWorldExtra } from "./lang-checks";
 import type { AiRouter, RunOptions } from "@/lib/ai/router";
 import type { AiInput, AiOutput } from "@/lib/ai/types";
 import { LIFE_BLOCKS, type BookLang, type LifeBlock } from "@/lib/types";
@@ -161,7 +162,11 @@ export function lifeNumbersIn(text: string, life: ReadonlySet<number>, lang: Boo
   const own = [...[...text.matchAll(FOREIGN_SPAN)].map((m) => ({ n: Number(m[1]), phrase: m[0] })), ...(lang === "en" ? enYearSpans(text) : [])]
     .filter((x) => x.n >= LIFE_NUMBER_MIN && x.n < 130)
     .map((x) => x.phrase.trim());
-  return [...new Set([...ru, ...own])];
+  // Л11b (#1439): сроки словами kk / uk («отыз бес жыл», «тридцять п’ять років») и «маски» на языке сказки (зимы, қыс, winters, 겨울)
+  const words = langYearSpans(text, lang)
+    .filter((x) => x.n >= LIFE_NUMBER_MIN && (!x.mask || life.has(x.n)))
+    .map((x) => x.phrase);
+  return [...new Set([...ru, ...own, ...words])];
 }
 
 const EN_UNITS: Record<string, number> = {
@@ -211,7 +216,15 @@ export function dateIn(text: string): string | null {
 
 /** Настоящая страна, край, город или народ в тексте («корейские песни», «Сибирь») — как сказано; нет — null. */
 export function realWorldIn(text: string, lang: BookLang = "ru"): string | null {
-  return text.match(lang === "kk" ? REAL_WORLD_KK : REAL_WORLD)?.[0] ?? null;
+  const ru = text.match(lang === "kk" ? REAL_WORLD_KK : REAL_WORLD)?.[0] ?? null;
+  // Л11b (#1439): и названия на языке сказки — «Қазақстан», «Росія», «Siberia», «시베리아»
+  return lang === "ru" ? ru : (ru ?? realWorldExtra(text, lang));
+}
+
+/** Трудная тема, названная прямо, — на языке сказки (ru — TALE_HARD как раньше; kk / uk — ещё и русские основы). */
+export function hardThemeIn(text: string, lang: BookLang = "ru"): string | null {
+  if (lang === "ru") return text.match(TALE_HARD)?.[0] ?? null;
+  return hardIn(text, lang) ?? (lang === "kk" || lang === "uk" ? (text.match(TALE_HARD)?.[0] ?? null) : null);
 }
 
 /**
@@ -354,6 +367,11 @@ function realNameFor(lang: BookLang, stories: readonly { title: string; text_ru:
   if (lang === "ru") return realName(real, foreign, own);
   const cyr = stories.flatMap((s) => properNouns(`${s.title}. ${s.text_ru}`)).map(nameKey).filter((k): k is string => Boolean(k));
   return realName(real, new Set([...foreign, ...cyr]), own);
+}
+
+/** Л11b (#1439): имена и места историй (с большой буквы, кириллицей) — их хангыльные формы ищем в корейской сказке. */
+function storyProperNouns(stories: readonly { title: string; text_ru: string }[]): string[] {
+  return [...new Set(stories.flatMap((s) => properNouns(`${s.title}. ${s.text_ru}`)))];
 }
 
 /** Сроки «35 years», «35 жыл», «17 жасында», «35 років» — для сверки сказки с историей на языке рассказа. */
@@ -514,6 +532,7 @@ export function checkPlan(plan: TalePlan, ctx: { stories: readonly PlanStory[]; 
   const isReal = realNameFor(lang, ctx.stories, heroes.map((h) => h.name));
   // Л9b: у плана сказки не по-русски имена героев и мораль — на языке сказки, остальные поля — по-русски (prompts/tale_plan.<lang>.md)
   const planNouns = (text: string) => (lang === "ru" ? properNouns(text) : [...new Set([...properNouns(text), ...nounsIn(text, lang)])]);
+  const storyNames = lang === "ko" ? storyProperNouns(ctx.stories) : [];
   const fields: { label: string; step: number | null; text: string }[] = [
     { label: "мир", step: null, text: plan.world },
     { label: "цель", step: null, text: plan.goal },
@@ -529,14 +548,15 @@ export function checkPlan(plan: TalePlan, ctx: { stories: readonly PlanStory[]; 
     if (date) v.push({ code: "date", steps: at, message: `${f.label}: дата «${date}» — в сказке дат нет («давным-давно», «однажды весной»)` });
     const world = realWorldIn(f.text, lang);
     const names = [...new Set(planNouns(f.text).filter((w) => isReal(w) && !heroStems.has(stem(w)) && !NOT_REAL.has(stem(w))))];
+    if (lang === "ko") names.push(...hangulNamesIn(f.text, storyNames, heroes.map((h) => h.name))); // Л11b (#1439): имена хангылем
     if (world || names.length) {
       v.push({ code: "real", steps: at, message: `${f.label}: настоящее имя, место или народ — «${[world, ...names].filter(Boolean).join("», «")}». Мир сказочный: «широкая степь», «далёкий берег»` });
     }
-    const hard = f.text.match(TALE_HARD)?.[0];
+    const hard = hardThemeIn(f.text, lang);
     if (hard) v.push({ code: "hard", steps: at, message: `${f.label}: трудная тема названа прямо («${hard}…») — только мягкая метафора пути, и без отрицаний («никто не знал…»)` });
   }
   for (const h of heroes) {
-    if (HUMAN_LOOK.test(h.look) || HUMAN_KIND.test(h.kind)) v.push({ code: "people", steps: [], message: `герой «${h.name}» — человек. Герои сказки — животные или сказочные существа` });
+    if (HUMAN_LOOK.test(h.look) || HUMAN_KIND.test(h.kind) || (lang !== "ru" && humanKind(h.kind, lang))) v.push({ code: "people", steps: [], message: `герой «${h.name}» — человек. Герои сказки — животные или сказочные существа` });
     if (!h.look.trim() || /[а-яё]/i.test(h.look)) v.push({ code: "shape", steps: [], message: `герой «${h.name}»: внешность (look) — одной фразой по-английски` });
   }
 
@@ -686,6 +706,7 @@ export function checkText(
   const heroStems = names(ctx.heroes.map((h) => h.name));
   const allowed = names(ctx.allowed ?? []);
   const isReal = realNameFor(lang, ctx.stories, [...ctx.heroes.map((h) => h.name), ...(ctx.allowed ?? [])]);
+  const storyNames = lang === "ko" ? storyProperNouns(ctx.stories) : [];
   pages.forEach((text, i) => {
     const page = i + 1;
     const last = i === pages.length - 1;
@@ -694,16 +715,18 @@ export function checkText(
     if (date) v.push({ code: "date", page, message: `стр. ${page}: дата «${date}» — в сказке дат нет («давным-давно», «однажды весной»)` });
     const world = realWorldIn(text, lang);
     const found = [...new Set(nounsIn(text, lang).filter((w) => isReal(w) && !heroStems.has(stem(w)) && !NOT_REAL.has(stem(w)) && !(last && allowed.has(stem(w)))))];
+    // Л11b (#1439): у корейской сказки больших букв нет — имена из историй ищем хангылем («빅토르», «안나»)
+    if (lang === "ko") found.push(...hangulNamesIn(text, storyNames, [...ctx.heroes.map((h) => h.name), ...(last ? (ctx.allowed ?? []).map((a) => hangulOf(a.split(/\s+/)[0] ?? "") ?? a) : [])]));
     if (world || found.length) {
       v.push({ code: "real", page, message: `стр. ${page}: настоящее имя, место или народ — «${[world, ...found].filter(Boolean).join("», «")}». В сказке их нет: герои — только из плана, мир сказочный` });
     }
-    const hard = text.match(TALE_HARD)?.[0];
+    const hard = hardThemeIn(text, lang);
     if (hard) v.push({ code: "hard", page, message: `стр. ${page}: трудная тема названа прямо («${hard}…») — только мягкая метафора, и без отрицаний` });
     // слово латиницей — опечатка у сказки кириллицей и хангылем; у английской сказки латиница — её письмо
     const latin = lang === "en" ? [] : latinWords(text, latinKnown(ctx.stories));
     if (latin.length) v.push({ code: "latin", page, message: `стр. ${page}: слово латиницей — «${latin.join("», «")}». Это опечатка: напиши его по-русски` });
   });
-  const didactic = didacticOutsideMoral(pages);
+  const didactic = didacticOutsideMoral(pages, lang);
   if (didactic.reduce((a, p) => a + p.hits.length, 0) >= DIDACTIC_RETRY_MIN) {
     const moral = moralPageIndex(pages.length) + 1;
     for (const p of didactic) {

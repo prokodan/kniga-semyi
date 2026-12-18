@@ -94,9 +94,9 @@ describe("язык сказки по языкам книги", () => {
   const src = (book_langs: string[] | null, labs: string[] = []) =>
     ({ family: { id: "f-1", name: "x", labs, source: "family", book_langs, culture_packs: null }, storyteller: null, stories: [] }) as never;
 
-  it("книга с русским (ru | ko, ru | kk, kk | ru) — сказка по-русски, языки — как раньше", async () => {
+  it("книга с русским первым (ru | ko, ru | kk) и без языков — сказка по-русски, языки — как раньше (kk | ru — ниже, #1461)", async () => {
     const { taleLangs, taleWriteLang } = await import("./index");
-    for (const b of [["ru", "ko"], ["ru", "kk"], ["kk", "ru"], null]) {
+    for (const b of [["ru", "ko"], ["ru", "kk"], null]) {
       expect(taleWriteLang(src(b)), String(b)).toBe("ru");
       expect(taleLangs(src(b))[0], String(b)).toBe("ru");
     }
@@ -115,5 +115,40 @@ describe("язык сказки по языкам книги", () => {
     vi.stubEnv("FLAGS_ON", "none");
     expect(taleWriteLang(src(["kk", "en"]))).toBe("ru");
     vi.unstubAllEnvs();
+  });
+
+  it("Л11b (#1461): с book_any_lang — основной язык книги всегда: en | ru → по-английски + перевод на ru; ru | en → по-русски + перевод на en", async () => {
+    vi.stubEnv("FLAGS_ON", "book_any_lang,lang_kk");
+    const { taleLangs, taleWriteLang } = await import("./index");
+    try {
+      expect(taleWriteLang(src(["en", "ru"]))).toBe("en");
+      expect(taleLangs(src(["en", "ru"]))).toEqual(["en", "ru"]);
+      expect(taleWriteLang(src(["uk", "ru"]))).toBe("uk");
+      expect(taleLangs(src(["uk", "ru"]))).toEqual(["uk", "ru"]);
+      expect(taleWriteLang(src(["kk", "ru"]))).toBe("kk");
+      expect(taleLangs(src(["kk", "ru"]))).toEqual(["kk", "ru"]);
+      // русский первым — по-русски, как раньше; версия на втором языке книги теперь есть и для en / uk
+      expect(taleWriteLang(src(["ru", "en"]))).toBe("ru");
+      expect(taleLangs(src(["ru", "en"]))).toEqual(["ru", "en"]);
+      expect(taleLangs(src(["ru", "uk"]))).toEqual(["ru", "uk"]);
+      expect(taleLangs(src(["ru", "ko"]))).toEqual(["ru", "ko"]);
+      expect(taleLangs(src(["ru", "kk"]))).toEqual(["ru", "kk"]);
+      // уже написанная по-русски сказка книги en | ru — языки от её оригинала: ru первым, перевод на en
+      expect(taleLangs(src(["en", "ru"]), "ru")).toEqual(["ru", "en"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("без book_any_lang — книга ru | en (если осталась) и kk | ru пишутся по-русски, переводы только ko / kk", async () => {
+    vi.stubEnv("FLAGS_ON", "lang_kk");
+    const { taleLangs, taleWriteLang } = await import("./index");
+    try {
+      expect(taleWriteLang(src(["kk", "ru"]))).toBe("ru");
+      expect(taleLangs(src(["kk", "ru"]))).toEqual(["ru", "kk"]);
+      expect(taleLangs(src(["ru", "ko"]))).toEqual(["ru", "ko"]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

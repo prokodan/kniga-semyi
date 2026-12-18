@@ -6,6 +6,8 @@
 //     финал «твой дедушка / твоя бабушка».
 // Эвристики: флажок — повод посмотреть глазами в отчёте, а не приговор.
 import type { AiOutput } from "@/lib/ai/types";
+import { finaleIn, hardIn } from "@/lib/tale/lang-checks";
+import type { BookLang } from "@/lib/types";
 import type { SimResult } from "./sim/run";
 
 export interface TextIssue {
@@ -183,6 +185,9 @@ const TALE_MAX_WORDS = 18;
 export const SCARY = /(?<![\p{L}])(?:войн|депортац|переселен|выселен|голод|умер|умир|смерт|похорон|болезн|заболел|погиб|ссылк|расстрел|арест|лагер|сирот|кров(?:ь|и|ью|ав|оточ))/iu;
 // #491: между «твой / твоя» и «дедушка / бабушка» — до двух слов («твой любимый дедушка»); нескольким внукам — «ваша бабушка»
 export const FINALE = /(?:тво(?:й|я|его|ему|ей|ю)|ваш(?:а|его|ему|ей|у)?)\s+(?:\p{L}+\s+){0,2}(?:пра)?(?:дедушк|бабушк|дед|хальмони|харабод|харабоч)/iu;
+/** Л11b (#1439): страшное и финал — на языке сказки (ru — SCARY и FINALE как раньше; kk / uk — ещё и русские основы). */
+const scaryIn = (p: string, lang: BookLang = "ru"): string | null => (lang === "ru" ? (p.match(SCARY)?.[0] ?? null) : (hardIn(p, lang) ?? (lang === "kk" || lang === "uk" ? (p.match(SCARY)?.[0] ?? null) : null)));
+const hasFinale = (p: string, lang: BookLang = "ru") => FINALE.test(p) || (lang !== "ru" && finaleIn(p, lang));
 const YEAR = /(?<!\d)(1[89]\d\d|20\d\d)(?!\d)/g;
 /** Слова, которые в сказке пишут с большой буквы и без опоры на главы. */
 const TALE_OK = new Set(["дедуш", "бабуш", "мама", "папа", "ветер", "солнц", "луна", "звезд", "звёзд", "кот", "котик", "река", "речка"]);
@@ -222,7 +227,7 @@ function strangers(text: string, rawSource: string): string[] {
   return [...out];
 }
 
-export function checkTale(tale: AiOutput<"tale">, source: { storytellerName: string; stories: { title: string; text_ru: string }[] }): TaleChecks {
+export function checkTale(tale: AiOutput<"tale">, source: { storytellerName: string; stories: { title: string; text_ru: string }[]; lang?: BookLang }): TaleChecks {
   const pages = tale.pages.map((p) => p.text.trim());
   const issues: TextIssue[] = [];
   const src = [source.storytellerName, ...source.stories.map((s) => `${s.title}\n${s.text_ru}`)].join("\n");
@@ -234,15 +239,15 @@ export function checkTale(tale: AiOutput<"tale">, source: { storytellerName: str
     if (ss.length > TALE_MAX_SENTENCES) issues.push({ text: p, issue: `${label}: ${ss.length} предложений (> ${TALE_MAX_SENTENCES})` });
     const long = ss.map((s) => words(s).length).filter((n) => n > TALE_MAX_WORDS);
     if (long.length) issues.push({ text: p, issue: `${label}: длинное предложение ${Math.max(...long)} слов (> ${TALE_MAX_WORDS})` });
-    const scary = p.match(SCARY);
-    if (scary) issues.push({ text: p, issue: `${label}: страшное / грустное «${scary[0]}…»` });
+    const scary = scaryIn(p, source.lang);
+    if (scary) issues.push({ text: p, issue: `${label}: страшное / грустное «${scary}…»` });
     for (const y of p.match(YEAR) ?? []) if (!srcYears.has(y)) issues.push({ text: p, issue: `${label}: год ${y}, которого нет в главах` });
     const st = strangers(p, src);
     if (st.length) issues.push({ text: p, issue: `${label}: нет в главах — ${st.join(", ")}` });
     if (/[a-z]{3,}/i.test(p) && !/[а-яё]/i.test(p)) issues.push({ text: p, issue: `${label}: текст не по-русски` });
   });
   const last = pages.at(-1);
-  if (last !== undefined && !FINALE.test(last)) issues.push({ text: last, issue: "финал без «твой дедушка / твоя бабушка»" });
+  if (last !== undefined && !hasFinale(last, source.lang)) issues.push({ text: last, issue: "финал без «твой дедушка / твоя бабушка»" });
   for (const [i, p] of tale.pages.entries()) {
     if (/[а-яё]/i.test(p.illustrationPrompt)) issues.push({ text: p.illustrationPrompt, issue: `стр. ${i + 1}: illustrationPrompt не на английском` });
   }
@@ -312,7 +317,7 @@ function properNouns(text: string): string[] {
  */
 export function checkTale2(
   tale: AiOutput<"tale_v2">,
-  source: { storytellerName: string; fullName?: string; finale: boolean; pages?: number; grandchildren?: string[]; stories: { title: string; text_ru: string }[] },
+  source: { storytellerName: string; fullName?: string; finale: boolean; pages?: number; grandchildren?: string[]; stories: { title: string; text_ru: string }[]; lang?: BookLang },
 ): Tale2Checks {
   const pages = tale.pages.map((p) => p.text.trim());
   const issues: TextIssue[] = [];
@@ -336,8 +341,8 @@ export function checkTale2(
     if (ss.length > TALE2_MAX_SENTENCES) issues.push({ text: p, issue: `${label}: ${ss.length} предложений (> ${TALE2_MAX_SENTENCES})` });
     const long = ss.map((x) => words(x).length).filter((n) => n > TALE2_MAX_WORDS);
     if (long.length) issues.push({ text: p, issue: `${label}: длинное предложение ${Math.max(...long)} слов (> ${TALE2_MAX_WORDS})` });
-    const scary = p.match(SCARY);
-    if (scary) issues.push({ text: p, issue: `${label}: страшное / грустное «${scary[0]}…»` });
+    const scary = scaryIn(p, source.lang);
+    if (scary) issues.push({ text: p, issue: `${label}: страшное / грустное «${scary}…»` });
     for (const y of p.match(YEAR) ?? []) issues.push({ text: p, issue: `${label}: год ${y} — в сказке годов нет` });
     const last = i === pages.length - 1;
     const realHere = new Set<string>();
@@ -368,8 +373,8 @@ export function checkTale2(
   if (!tale.plan || !tale.plan.goal.trim() || tale.plan.steps.length !== 3) {
     issues.push({ text: tale.title, issue: `план: ${tale.plan ? `цель «${tale.plan.goal}», шагов ${tale.plan.steps.length} (нужно 3)` : "поля plan нет"}` });
   }
-  if (source.finale && !FINALE.test(lastPage) && !lastPage.includes(source.storytellerName)) issues.push({ text: lastPage, issue: "финал без разгадки «это твоя бабушка / твой дедушка»" });
-  if (!source.finale && FINALE.test(lastPage)) issues.push({ text: lastPage, issue: "финал выключен, а разгадка «твоя бабушка / твой дедушка» есть" });
+  if (source.finale && !hasFinale(lastPage, source.lang) && !lastPage.includes(source.storytellerName)) issues.push({ text: lastPage, issue: "финал без разгадки «это твоя бабушка / твой дедушка»" });
+  if (!source.finale && hasFinale(lastPage, source.lang)) issues.push({ text: lastPage, issue: "финал выключен, а разгадка «твоя бабушка / твой дедушка» есть" });
   const moral = tale.moral.trim();
   if (!moral) issues.push({ text: tale.title, issue: "мораль: поля moral нет" });
   else if (words(moral).length > MORAL_MAX_WORDS) issues.push({ text: moral, issue: `мораль: ${words(moral).length} слов (> ${MORAL_MAX_WORDS})` });

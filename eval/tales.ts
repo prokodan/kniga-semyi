@@ -203,7 +203,7 @@ export async function runTaleVolumes(o: TaleEvalOptions): Promise<{ runs: TaleVo
       continue;
     }
     // проверки — с полным именем в источнике: имя героя («Гүлнар») из «Гүлнар (бабушка)» не считается чужим
-    const checks = checkTale(tale, { storytellerName: `${o.persona.name} ${firstName(o.persona.name)}`, stories: chapters });
+    const checks = checkTale(tale, { storytellerName: `${o.persona.name} ${firstName(o.persona.name)}`, stories: chapters, ...(o.lang && o.lang !== "ru" ? { lang: o.lang } : {}) });
     const all = checks.pages.join("\n");
     checks.issues.push(...langIssues(checks.pages, o.lang, [explicit.storytellerName, o.persona.name]));
     checks.issues = checks.issues.filter(notRussianNote(o.lang));
@@ -579,7 +579,7 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       const textCheck = (t: AiOutput<"tale_v2">): TextViolation[] =>
         checkText(t.pages.map((p) => p.text.trim()), { stories: full, heroes: forText.plan.heroes, allowed: [input.storytellerName, o.persona.name, ...input.grandchildren], ...(lang) });
       const firstText = textCheck(out);
-      const didacticOf = (t: AiOutput<"tale_v2">) => didacticOutsideMoral(t.pages.map((p) => p.text.trim())).flatMap((p) => p.hits.map((h) => ({ page: p.page, sentence: h.sentence })));
+      const didacticOf = (t: AiOutput<"tale_v2">) => didacticOutsideMoral(t.pages.map((p) => p.text.trim()), o.lang ?? "ru").flatMap((p) => p.hits.map((h) => ({ page: p.page, sentence: h.sentence })));
       didacticFirst = didacticOf(out).length;
       if (firstText.length) {
         const again = await o.ai.run("tale_v2", taleV2Input(input, forText, { pages: out.pages.map((p) => p.text.trim()), violations: firstText }, o.lang ?? "ru"), {});
@@ -601,7 +601,7 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       runs.push({ ...base, ...(planRun ? { plan: planRun } : {}), error: e.message });
       continue;
     }
-    const checks = checkTale2(tale, { storytellerName: input.storytellerName, fullName: o.persona.name, finale: true, pages: TALE2_PAGES, grandchildren: input.grandchildren, stories });
+    const checks = checkTale2(tale, { storytellerName: input.storytellerName, fullName: o.persona.name, finale: true, pages: TALE2_PAGES, grandchildren: input.grandchildren, stories, ...(o.lang && o.lang !== "ru" ? { lang: o.lang } : {}) });
     // #541: кто писал — спрашиваем сразу после вызова; оценщик сюжета — другой моделью. Не оценено — остаётся эвристика.
     const bioWords = checks.pages.filter((p) => BIOGRAPHY.test(p)).length;
     let judged: { verdict: TaleJudge | null; error?: string } | undefined;

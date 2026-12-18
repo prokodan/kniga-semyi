@@ -41,7 +41,7 @@ export function ChapterVoices({
   lang?: BookLang;
 }) {
   const t = listenT(lang);
-  const { audio, chain, playable, parts, current, story, started, shares, into, storyLen, goStory, playIndex } = useChapterVoices(items, artist, album);
+  const { audio, chain, playable, parts, current, story, started, shares, into, storyLen, goStory, playIndex } = useChapterVoices(items, artist, album, t);
 
   return (
     <div className="flex w-full flex-col items-center gap-7">

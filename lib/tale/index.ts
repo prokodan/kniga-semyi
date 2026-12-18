@@ -18,8 +18,9 @@ import { FIXTURE_STORAGE_PREFIX } from "@/fixtures/sample/family";
 import { FIXTURE_TALE_ART } from "@/fixtures/sample/tale-art";
 import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
 import { ai, AiUnavailableError } from "@/lib/ai";
-import { completionLeftText } from "@/lib/book/complete";
+import { completionLeftText, sectionName } from "@/lib/book/complete";
 import type { Locale } from "@/lib/i18n/locales";
+import { translate, type Key, type Vars } from "@/lib/i18n/translate";
 import { loadBookCompletion } from "@/lib/book/complete-db";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
 import { BUCKETS } from "@/lib/db";
@@ -38,6 +39,10 @@ import { loadTree } from "@/lib/tree";
 import { isTranslatePair, translateInput } from "@/lib/ai/types";
 import type { BookLang, Extra, Family, Story, Storyteller } from "@/lib/types";
 import { knownWords, neutralizeChildName } from "./address";
+import { dropFinaleLang, knownWordsAny, neutralizeChildNameLang } from "./lang-checks";
+
+/** Л11b (#1439): финал выключен — снять его на языке сказки (ru — dropFinale как раньше). */
+const dropFinaleFor = (text: string, lang: BookLang) => (lang === "ru" ? dropFinale(text) : dropFinaleLang(text, lang));
 import {
   appearanceCard,
   castCard,
@@ -216,11 +221,16 @@ export class TaleError extends Error {
   constructor(
     readonly code: "not_enough" | "busy" | "not_ready" | "bad_page" | "unavailable" | "bad_lang" | "off" | "locked" | "no_rewrites" | "no_redraw",
     message: string,
+    /** Л11b (#1454): ключ словаря api.tale.* — ручка отвечает семье на языке интерфейса (apiT); message — русский, как раньше */
+    readonly i18n?: { key: Key; vars?: Vars },
   ) {
     super(message);
     this.name = "TaleError";
   }
 }
+
+/** Л11b (#1454): ошибка сказки по ключу словаря; русский текст — тот же, что был литералом. */
+const taleErr = (code: TaleError["code"], key: Key, vars?: Vars) => new TaleError(code, translate("ru", key, vars), { key, ...(vars ? { vars } : {}) });
 
 // ---------------- главы семьи ----------------
 
@@ -298,14 +308,14 @@ const EXTRA_TYPE: Record<TaleKind, string> = { little: "tale", tale2: "tale2" };
 export const TALE_WRITE_LANGS = ["kk", "en", "uk", "ko"] as const satisfies readonly BookLang[];
 
 /**
- * Л9b (#1431, решение Данила 18.12, §2.3 п. 7): на каком языке пишется сказка. Книга с русским (любая пара, ru | ko,
- * ru | kk, kk | ru…) — по-русски, как раньше. Книга без русского (флаг book_any_lang) — на основном языке книги (первом).
+ * На каком языке пишется сказка. Л11b (#1461, решение Данила 18.12): с флагом book_any_lang — всегда на ОСНОВНОМ языке
+ * книги (первом): en | ru → по-английски, перевод на русский; uk | ru, kk | ru, ko | ru — так же. Книга с русским первым
+ * (ru, ru | ko, ru | kk, ru | en…) и любая книга без флага — по-русски, тот же вход и ключ кэша, что раньше.
  */
 export function taleWriteLang(src: TaleSource): BookLang {
   if (!src.family || !flagFor("book_any_lang", flagCtx(src))) return "ru";
-  const langs = effectiveBookLangs(src.family, bookLangFlags(flagCtx(src)));
-  const main = langs[0];
-  if (!main || langs.includes("ru") || !(TALE_WRITE_LANGS as readonly string[]).includes(main)) return "ru";
+  const main = effectiveBookLangs(src.family, bookLangFlags(flagCtx(src)))[0];
+  if (!main || main === "ru" || !(TALE_WRITE_LANGS as readonly string[]).includes(main)) return "ru";
   return main;
 }
 
@@ -328,8 +338,10 @@ export function taleLangs(src: TaleSource, origin: BookLang = taleWriteLang(src)
     const own = [origin, ...langs.filter((l) => l !== origin && isTranslatePair(origin, l))];
     return own.filter((l, i, a): l is TaleLang => a.indexOf(l) === i);
   }
-  // Л2b-1: у сказки свои языки (ru, ko, kk) — en / uk книги сказку не переводят, пока у неё нет своих промптов
-  const out: TaleLang[] = ["ru", ...langs.filter((l): l is TaleLang => (l === "ko" || l === "kk") && isTranslatePair("ru", l))];
+  // Л11b (#1461): с book_any_lang русская сказка переводится на любой язык книги (ru | en, ru | uk — версия на en / uk);
+  // без флага — прежние языки сказки (ru, ko, kk)
+  const any = Boolean(fam) && flagFor("book_any_lang", flagCtx(src));
+  const out: TaleLang[] = ["ru", ...langs.filter((l): l is TaleLang => (any || l === "ko" || l === "kk") && l !== "ru" && isTranslatePair("ru", l))];
   return out.filter((l, i, a) => a.indexOf(l) === i);
 }
 
@@ -395,7 +407,13 @@ async function accessOf(familyId: string, src: TaleSource, kind: TaleKind, curre
   const [row, book] = await Promise.all([getTaleAccess(familyId, kind), loadBookCompletion(src.family ?? { id: familyId }, src.storyteller?.id ?? null)]);
   const stage = isStageFamily(familyId);
   // Л6a (#1363 / #1382): «осталось N тем…» — на языке интерфейса (ru — как было)
-  const bookView = { complete: book.complete, left: book.left, leftText: book.complete ? "" : completionLeftText(book, await uiLocale()), sections: book.sections };
+  const locale = await uiLocale();
+  const bookView = {
+    complete: book.complete,
+    left: book.left,
+    leftText: book.complete ? "" : completionLeftText(book, locale),
+    sections: book.sections.map((x) => ({ ...x, name: sectionName(x, locale) })), // Л11b (#1453)
+  };
   const rewritesLeft = stage ? null : (row?.rewrites_left ?? TALE_REWRITES);
   if (kind === "tale2") {
     // S1а (флаг payments_v2): открыта, если право tale2 действует (возврат закрывает); цена — из prices
@@ -670,7 +688,7 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little"): 
   const ctx = flagCtx(src);
   // чат U (флаг name_spelling): правки имён семьи — при показе сказки; без флага — как есть (NO_SPELLING)
   const spell = await familySpeller(ctx);
-  if (kind === "tale2" && !taleBaseOn(ctx, "tale2")) throw new TaleError("off", "Сказка пока недоступна");
+  if (kind === "tale2" && !taleBaseOn(ctx, "tale2")) throw taleErr("off", "api.tale.off");
   const storiesReady = src.stories.filter(isTaleStory).length;
   const access = (await accessOf(familyId, src, kind, extra)).view;
   const common = {
@@ -749,57 +767,55 @@ export interface WriteTaleOptions {
  */
 export async function buyTale(familyId: string): Promise<TaleView> {
   const src = await loadSource(familyId);
-  if (!taleBaseOn(flagCtx(src), "tale2")) throw new TaleError("off", "Сказка пока недоступна");
+  if (!taleBaseOn(flagCtx(src), "tale2")) throw taleErr("off", "api.tale.off");
   const t = thresholdOf(src);
-  if (!t.open) throw new TaleError("not_enough", thresholdMessage(t));
+  if (!t.open) throw taleErr("not_enough", "api.tale.threshold", thresholdVars(t));
   await buyTale2(familyId);
   return getTaleView(familyId, "tale2");
 }
 
 /** «Сказка откроется, когда…» — что сказать семье, пока порог «Сказки 2.0» не набран. */
 export function thresholdMessage(t: TaleThreshold): string {
-  return `Сказка откроется, когда в книге будет ${t.needStories} историй из ${t.needSections} разделов (сейчас — историй: ${t.stories}, разделов: ${t.sections}).`;
+  return translate("ru", "api.tale.threshold", thresholdVars(t));
 }
+const thresholdVars = (t: TaleThreshold): Vars => ({ needStories: t.needStories, needSections: t.needSections, stories: t.stories, sections: t.sections });
 
 /** Написать текст сказки (шаг tale / tale_v2). again — новая версия мимо кэша, старые картинки удаляются. */
 export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): Promise<TaleView> {
   const kind = opts.kind ?? "little";
   const [current, src] = await Promise.all([latestTale(familyId, kind), loadSource(familyId)]);
-  if (!taleBaseOn(flagCtx(src), kind)) throw new TaleError("off", "Сказка пока недоступна");
+  if (!taleBaseOn(flagCtx(src), kind)) throw taleErr("off", "api.tale.off");
   // #614: «Сказка 2.0» пишется по шагам — этот запрос продолжает начатое задание (план готов → текст)
   const job = kind === "tale2" && current?.status === "writing" ? (dataOf(current)?.job ?? null) : null;
   if (job && current) {
-    if (jobState(job) === "running") throw new TaleError("busy", "Сказка уже пишется — подождите минутку");
+    if (jobState(job) === "running") throw taleErr("busy", "api.tale.busy");
     await tale2Step(familyId, current, src);
     return getTaleView(familyId, kind);
   }
-  if (current?.status === "writing" && !isStale(current)) throw new TaleError("busy", "Сказка уже пишется — подождите минутку");
+  if (current?.status === "writing" && !isStale(current)) throw taleErr("busy", "api.tale.busy");
   if (current?.status === "ready" && !opts.again) return getTaleView(familyId, kind);
 
   if (kind === "tale2") {
     const t = thresholdOf(src);
-    if (!t.open) throw new TaleError("not_enough", thresholdMessage(t));
+    if (!t.open) throw taleErr("not_enough", "api.tale.threshold", thresholdVars(t));
   }
   // #532: доступ и перегенерация проверяются ДО любого вызова ИИ: «Сказка 2.0» — только после покупки, «История» — подарок
   let charged = false;
   const acc = await accessOf(familyId, src, kind, current);
   if (!acc.view.open) {
-    throw new TaleError(
-      "locked",
-      kind === "tale2" ? "Сначала оформите сказку в допах — она пишется только после покупки." : `Подарок откроется, когда книга будет записана целиком: ${acc.view.book.leftText}.`,
-    );
+    throw kind === "tale2" ? taleErr("locked", "api.tale.buyFirst") : taleErr("locked", "api.tale.giftLocked", { left: acc.view.book.leftText });
   }
   if (acc.grantAs) await grantTaleAccess(familyId, kind, acc.grantAs);
   const rewrite = opts.again && current?.status === "ready" && (dataOf(current)?.pages.length ?? 0) > 0;
   if (rewrite) {
-    if (!(await spendTaleRewrite(familyId, kind))) throw new TaleError("no_rewrites", "Сказку уже переписали один раз — эта версия окончательная.");
+    if (!(await spendTaleRewrite(familyId, kind))) throw taleErr("no_rewrites", "api.tale.noRewrites");
     charged = true;
   }
   const stories = kind === "tale2" ? pickTale2Stories(src.stories) : pickTaleStories(src.stories);
   if (stories.length < TALE_MIN_STORIES) {
     if (charged) await refundTaleRewrite(familyId, kind);
     const need = TALE_MIN_STORIES - stories.length;
-    throw new TaleError("not_enough", `Для сказки нужно хотя бы ${TALE_MIN_STORIES} готовые главы — запишите ещё ${need === 1 ? "одну историю" : `${need} истории`}`);
+    throw need === 1 ? taleErr("not_enough", "api.tale.needOne", { min: TALE_MIN_STORIES }) : taleErr("not_enough", "api.tale.needMany", { min: TALE_MIN_STORIES, need });
   }
   const prev = dataOf(current);
   let childName = opts.childName === undefined ? (prev?.childName ?? null) : cleanChildName(opts.childName);
@@ -889,17 +905,20 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
     const last = pages.length - 1;
     if (explicit.grandchildren.length === 0 && lang === "ru") {
       // Имени внука не дали — модель не должна его придумывать (#44): нейтральное обращение «дружок».
-      // Л9b: у сказки не по-русски — только промпт (замена — русскими словами, в чужой текст её не ставим)
       const known = knownWords(storytellerName, ...stories.flatMap((s) => [s.title, s.text_ru]));
       title = neutralizeChildName(title, known);
       pages = pages.map((p, i) => ({ ...p, text: neutralizeChildName(p.text, known, { vocative: i === last }) }));
+    } else if (explicit.grandchildren.length === 0 && lang !== "ru") {
+      // Л11b (#1439): сказка не по-русски — обращение по выдуманному имени на последней странице → нейтральное на языке сказки
+      const known = knownWordsAny(storytellerName, title, ...stories.flatMap((s) => [s.title, s.text_ru]));
+      pages = pages.map((p, i) => (i !== last ? p : { ...p, text: neutralizeChildNameLang(p.text, known, lang) }));
     }
     // #466: только имена (подстраховка, если модель вставила отчество / фамилию) и финал по выбору семьи
     // #523: латинская буква-двойник в русском слове («мечтa») → кириллица; промпт картинки — только латиницей
     title = fixMixedScript(namesOnly(title, fullNames));
     pages = pages.map((p, i) => {
       const text = fixMixedScript(namesOnly(p.text, fullNames));
-      return { text: !taleBase.finale && i === last ? dropFinale(text) : text, illustrationPrompt: latinPrompt(p.illustrationPrompt, []) };
+      return { text: !taleBase.finale && i === last ? dropFinaleFor(text, lang) : text, illustrationPrompt: latinPrompt(p.illustrationPrompt, []) };
     });
     if (current) await removeImages(extra).catch((err) => console.error("[tale] старые картинки:", err instanceof Error ? err.message : err));
     extra = await saveTale(familyId, extra, { status: "ready", data: { ...base, title, pages } }, kind);
@@ -918,12 +937,7 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
 function taleFailure(e: unknown): TaleError {
   const unavailable = e instanceof AiUnavailableError;
   console.error("[tale] текст:", e instanceof Error ? e.message : e);
-  return new TaleError(
-    unavailable ? "unavailable" : "not_ready",
-    unavailable
-      ? "Сказочник сейчас занят: все модели заняты или не ответили вовремя. Нажмите «Попробовать ещё раз» через минуту."
-      : "Сказка не получилась — нажмите «Попробовать ещё раз».",
-  );
+  return unavailable ? taleErr("unavailable", "api.tale.aiBusy") : taleErr("not_ready", "api.tale.failed");
 }
 
 /**
@@ -947,7 +961,7 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
   const running: Tale2Job = { ...job, runningSince: new Date(startedAt).toISOString(), tries: job.tries + 1 };
   // #651: лок по строке — шаг берёт тот, чья запись «выполняется» прошла первой; страница и сервер один шаг дважды не делают
   const claimed = await saveTaleIfSame(familyId, row, { status: "writing", data: { ...base, job: running } }, kind);
-  if (!claimed) throw new TaleError("busy", "Сказка уже пишется — подождите минутку");
+  if (!claimed) throw taleErr("busy", "api.tale.busy");
   const extra = claimed;
   /** Записать итог шага, если строка всё ещё наша (её не забрал другой запуск зависшего шага) */
   const finish = async (patch: { status: string; data: TaleData }): Promise<boolean> => {
@@ -999,11 +1013,15 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
       // их знаем и проверяем только последнюю страницу.
       const known = knownWords(storytellerName, ...stories.flatMap((s) => [s.title, s.text_ru]), ...heroes.map((h) => h.name), title);
       pages = pages.map((p, i) => (i !== last ? p : { ...p, text: neutralizeChildName(p.text, known, { vocative: true }) }));
+    } else if (job.explicit.grandchildren.length === 0 && lang !== "ru") {
+      // Л11b (#1439): то же на языке сказки — нейтральное обращение её языком
+      const known = knownWordsAny(storytellerName, ...stories.flatMap((s) => [s.title, s.text_ru]), ...heroes.map((h) => h.name), title);
+      pages = pages.map((p, i) => (i !== last ? p : { ...p, text: neutralizeChildNameLang(p.text, known, lang) }));
     }
     // #466: только имена и финал по выбору семьи; #523: латинская буква-двойник в русском слове → кириллица
     pages = pages.map((p, i) => {
       const text = fixMixedScript(namesOnly(p.text, job.fullNames));
-      return { ...p, text: !job.explicit.finale && i === last ? dropFinale(text) : text };
+      return { ...p, text: !job.explicit.finale && i === last ? dropFinaleFor(text, lang) : text };
     });
     // #614: текст проверяет код — числа из жизни, даты, настоящие имена и места, трудные темы. Нарушение — один повтор
     // текста с замечанием (следующим шагом задания); после повтора семье уходит текст с меньшим числом нарушений.
@@ -1141,17 +1159,17 @@ export async function illustratePage(
   const kind = opts.kind ?? "little";
   const extra = await latestTale(familyId, kind);
   const data = dataOf(extra);
-  if (!extra || !data || extra.status !== "ready") throw new TaleError("not_ready", "Сначала сказке нужен текст");
+  if (!extra || !data || extra.status !== "ready") throw taleErr("not_ready", "api.tale.notReady");
   const isCover = page === TALE_COVER_PAGE && Boolean(data.cover);
   const p = isCover ? { illustrationPrompt: data.cover!.illustrationPrompt } : data.pages[page];
-  if (!Number.isInteger(page) || !p) throw new TaleError("bad_page", "Такой страницы в сказке нет");
+  if (!Number.isInteger(page) || !p) throw taleErr("bad_page", "api.tale.badPage");
 
   const urls = await imageUrls(extra, data.pages.length, Boolean(data.cover));
   const existing = (isCover ? urls[data.pages.length] : urls[page]) ?? null;
   if (existing && (!opts.regenerate || opts.fallback)) return { page, image: existing.url, fallback: existing.fallback, notice: null };
   // #532: у двух новых продуктов отдельного «Перерисовать» нет — только своя картинка вместо картинки из набора
   // (художник был занят) или картинка, которой нет. Новые картинки целиком — «Написать заново» (одна перегенерация).
-  if (data.portrait && existing && !existing.fallback) throw new TaleError("no_redraw", "Картинка уже нарисована. Новые картинки — вместе с текстом, кнопкой «Написать заново».");
+  if (data.portrait && existing && !existing.fallback) throw taleErr("no_redraw", "api.tale.noRedraw");
   if (!opts.fallback) {
     try {
       // #466: карточка внешности героев — в каждом промпте (одна на сказку); сказка 1.0 — промпт и вход как были.
@@ -1185,14 +1203,14 @@ const PARA = /\n\s*\n/;
  */
 export async function translateTale(familyId: string, lang: BookLang, kind: TaleKind = "little"): Promise<TaleText> {
   const [extra, src] = await Promise.all([latestTale(familyId, kind), loadSource(familyId)]);
-  if (!taleBaseOn(flagCtx(src), kind)) throw new TaleError("bad_lang", "Другие языки сказки пока недоступны");
+  if (!taleBaseOn(flagCtx(src), kind)) throw taleErr("bad_lang", "api.tale.langsOff");
   const data = dataOf(extra);
-  if (!extra || !data || extra.status !== "ready" || !data.title) throw new TaleError("not_ready", "Сначала сказке нужен текст");
+  if (!extra || !data || extra.status !== "ready" || !data.title) throw taleErr("not_ready", "api.tale.notReady");
   const moral = data.moral?.trim() || null;
   // Л9b (#1431): оригинал — язык, на котором сказка написана (ru или основной язык книги без русского); перевод — с него
   const origin = originOf(data);
   if (lang === origin) return { title: data.title, pages: data.pages.map((p) => p.text), ...(moral ? { moral } : {}) };
-  if (!(taleLangs(src, origin) as readonly BookLang[]).includes(lang)) throw new TaleError("bad_lang", "Такого языка нет в книге семьи");
+  if (!(taleLangs(src, origin) as readonly BookLang[]).includes(lang)) throw taleErr("bad_lang", "api.tale.noLang");
   const have = data.texts?.[lang];
   if (have && have.pages.length === data.pages.length && Boolean(have.moral) === Boolean(moral)) return have;
 
@@ -1212,7 +1230,7 @@ export async function translateTale(familyId: string, lang: BookLang, kind: Tale
   } catch (e) {
     console.error(`[tale] перевод ${lang}:`, e instanceof Error ? e.message : e);
     const unavailable = e instanceof AiUnavailableError;
-    throw new TaleError(unavailable ? "unavailable" : "not_ready", "Перевод сказки не получился — попробуйте ещё раз через минуту.");
+    throw taleErr(unavailable ? "unavailable" : "not_ready", "api.tale.translateFailed");
   }
   const text: TaleText = { title, pages: parts.slice(0, data.pages.length), ...(moral ? { moral: parts[data.pages.length] ?? moral } : {}) };
   // свежая строка: параллельный перевод другого языка не должен потеряться
@@ -1278,7 +1296,7 @@ export function dedicationNames(base: Pick<TaleBaseData, "grandchildren" | "gran
 export async function taleForPdf(familyId: string, lang: BookLang, kind: TaleKind = "little"): Promise<TalePdfSource> {
   const src = await loadSource(familyId);
   const ctx = flagCtx(src);
-  if (!taleBaseOn(ctx, kind)) throw new TaleError("bad_lang", "PDF сказки пока недоступен");
+  if (!taleBaseOn(ctx, kind)) throw taleErr("bad_lang", "api.tale.noPdf");
   const text = await translateTale(familyId, lang, kind);
   const extra = await latestTale(familyId, kind);
   const data = dataOf(extra)!;

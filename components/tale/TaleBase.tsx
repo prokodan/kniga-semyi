@@ -205,7 +205,7 @@ export function GiftLocked({ book, v3 }: { book: TaleAccessView["book"]; v3?: bo
         <ul className="flex flex-col gap-1 text-ink-soft">
           {book.sections.map((section) => (
             <li key={section.block} className="flex justify-between gap-3 border-b border-line py-2">
-              <span>{section.ru}</span>
+              <span>{section.name ?? section.ru}</span>
               <span className={s.muted}>{tp("tale.topics", section.left)}</span>
             </li>
           ))}
