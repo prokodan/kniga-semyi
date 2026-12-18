@@ -93,9 +93,22 @@ export interface ChapterSource {
    * абзацем, короткие ответы одним абзацем (lib/book/assemble/q1.ts). Нет поля — сборка и хэш источников прежние.
    */
   q1?: boolean;
+  /**
+   * В1b (#1493, флаг book_editions): глава версии из нескольких разделов (Короткая: «Детство и юность»…) — её разделы по
+   * порядку; block — первый из них («голова», строка book_chapters). Нет поля — глава одного раздела: сборка и хэш прежние.
+   */
+  blocks?: LifeBlock[];
+  /** В1b: название главы версии из нескольких разделов (по-русски, как chapterTitle); нет — название раздела */
+  title?: string;
 }
 
 export const chapterTitle = (block: LifeBlock) => BLOCKS.find((b) => b.id === block)?.ru ?? block;
+
+/** В1b: название главы источника — у главы версии из нескольких разделов своё, иначе название раздела (как было). */
+export const sourceTitle = (src: Pick<ChapterSource, "block" | "title">) => src.title ?? chapterTitle(src.block);
+
+/** В1b: разделы главы источника — у главы версии все её разделы, иначе один. */
+export const sourceBlocks = (src: Pick<ChapterSource, "block" | "blocks">): LifeBlock[] => src.blocks ?? [src.block];
 
 type Orderable = Pick<SourceStory, "questionId" | "createdAt" | "id"> & Partial<Pick<SourceStory, "facts" | "text" | "from">>;
 
@@ -205,9 +218,11 @@ export function orderStories<T extends Orderable>(stories: readonly T[], birthYe
 }
 
 /** Пункт костяка истории (первый по порядку главы) — для подзаголовка и для поля item во входе модели. */
-export function spineItemOf(questionId: string | null, block: LifeBlock): SpineItem | null {
+export function spineItemOf(questionId: string | null, block: LifeBlock | readonly LifeBlock[]): SpineItem | null {
   if (!questionId) return null;
-  const items = spineItemsForQuestion(questionId).filter((i) => i.block === block);
+  // В1b: глава версии из нескольких разделов — пункт костяка любого её раздела (у главы одного раздела — как было)
+  const blocks: readonly LifeBlock[] = typeof block === "string" ? [block] : block;
+  const items = spineItemsForQuestion(questionId).filter((i) => blocks.includes(i.block));
   return items[0] ?? null;
 }
 
@@ -662,9 +677,9 @@ export function assembleInput(src: ChapterSource, retryNote?: string): AiInput<"
     storytellerName: src.storytellerName,
     gender: src.gender,
     block: src.block,
-    chapterTitle: chapterTitle(src.block),
+    chapterTitle: sourceTitle(src),
     stories: ordered.slice(0, 24).map((s) => {
-      const item = spineItemOf(s.questionId, src.block);
+      const item = spineItemOf(s.questionId, sourceBlocks(src));
       return {
         id: ids.get(s.id)!,
         ...(item ? { item: captionFor(item, src.gender) } : {}),
@@ -712,6 +727,8 @@ export function sourceHash(src: ChapterSource): string {
       // Q1: с флагом глава пересобирается (правки кодом другие); без флага хэш прежний
       ...(src.q1 ? { q1: 1 } : {}),
       block: src.block,
+      // В1b: глава версии из нескольких разделов — свой хэш (апгрейд разделит её — пересоберётся); у остальных хэш прежний
+      ...(src.blocks ? { blocks: src.blocks } : {}),
       gender: src.gender,
       name: src.storytellerName,
       packs: [...src.packs].sort(),
@@ -736,7 +753,7 @@ export interface ChapterGap {
  * в /admin/chapters и в интервью (2c).
  */
 export function chapterGaps(
-  src: Pick<ChapterSource, "block" | "packs" | "stories" | "gender">,
+  src: Pick<ChapterSource, "block" | "packs" | "stories" | "gender"> & Partial<Pick<ChapterSource, "blocks">>,
   /** #894 (флаг record_loop): вопросы, пропущенные рассказчиком (все сессии), — осознанный выбор, а не пробел */
   skipped: readonly string[] = [],
 ): ChapterGap[] {
@@ -745,7 +762,9 @@ export function chapterGaps(
   const stories = src.stories.filter((s) => s.from?.level !== "partial");
   const answered = new Set(stories.map((s) => (s.questionId ?? "").replace(/-(kz|koryo|ua)$/, "")).filter(Boolean));
   const raw = new Set(stories.map((s) => s.questionId ?? ""));
-  return spineFor(src.packs, src.block)
+  // В1b: у главы версии из нескольких разделов — пробелы всех её разделов
+  return sourceBlocks(src)
+    .flatMap((b) => spineFor(src.packs, b))
     .filter((i) => i.level === "must")
     .filter((i) => !i.when?.gender || i.when.gender === src.gender)
     .filter((i) => !i.questions.some((q) => raw.has(q) || answered.has(q.replace(/-(kz|koryo|ua)$/, ""))))

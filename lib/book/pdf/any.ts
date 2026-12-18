@@ -118,10 +118,11 @@ export interface AnyBookModel {
   v3: boolean;
 }
 
-const body = (lang: BookLang, block: LifeBlock | null, number: number, t: Pick<ChapterText, "title" | "epigraph" | "pieces">): AnyBody => ({
+const body = (lang: BookLang, block: LifeBlock | null, number: number, t: Pick<ChapterText, "title" | "epigraph" | "pieces">, titles?: BookInput["chapterTitles"]): AnyBody => ({
   lang,
   label: chapterLabel(number, lang),
-  heading: blockTitle(block, lang),
+  // В1b (флаг book_editions): глава версии из нескольких разделов — своё название; без поля — раздела, как было
+  heading: (block && titles?.[block]?.[lang]) || blockTitle(block, lang),
   title: t.title,
   epigraph: t.epigraph,
   pieces: t.pieces,
@@ -159,13 +160,13 @@ export function composeAnyBook(input: BookInput & { any: AnyBookInput }): AnyBoo
     const number = g.block ? chapterNumber(g.block, present) : present.filter(Boolean).length + 1;
     const key = g.block ? `section:${g.block}` : "stories:other";
     if (g.sec) {
-      const bodies = shown.flatMap((l) => (g.sec!.texts[l] ? [body(l, g.block, number, g.sec!.texts[l]!)] : []));
+      const bodies = shown.flatMap((l) => (g.sec!.texts[l] ? [body(l, g.block, number, g.sec!.texts[l]!, input.chapterTitles)] : []));
       chapters.push({ key, block: g.block, number, bodies, voiceUrl: g.sec.voiceUrl });
       continue;
     }
     const bodies = shown.flatMap((l) => {
       const t = storiesBody(g.rest, input, l);
-      return t ? [body(l, g.block, number, t)] : [];
+      return t ? [body(l, g.block, number, t, input.chapterTitles)] : [];
     });
     // раздел печатаем, только если на основном языке книги есть текст (русский посредник книгу без русского не заменяет)
     if (bodies[0]?.lang !== main) continue;
