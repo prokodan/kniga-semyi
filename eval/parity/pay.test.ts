@@ -42,6 +42,12 @@ import { writeBookLangs } from "@/app/api/families/[token]/langs/change";
 import { LANG_EXTRA_KZT } from "@/lib/payments";
 import { addLangOffers, langsLocked } from "@/lib/payments/langs";
 import { PROMO_GROUPS } from "@/lib/payments/promo/rules";
+import { defaultPriceBook, EDITION_SKU, EDITIONS, skuTitle } from "@/lib/payments/catalog";
+import { quote } from "@/lib/payments/pricing";
+import { PaymentError } from "@/lib/payments/service";
+import { paymentText } from "@/lib/i18n/api";
+import { LOCALES } from "@/lib/i18n/locales";
+import { translate } from "@/lib/i18n/translate";
 import type { BookLang } from "@/lib/types";
 import { BOOK_SETS, ISSUES, bookLabel } from "./dims";
 
@@ -178,5 +184,33 @@ describe("права на ручках языков — только через 
     ["app/(family)/record/[token]/lang-actions.ts", 'familyForAction(token, "record")'],
   ])("%s: %s", (file, check) => {
     expect(read(file)).toContain(check);
+  });
+});
+
+describe("матрица · В1c: версии книги и апгрейд одинаковы на всех языках интерфейса", () => {
+  it("пять языков интерфейса", () => {
+    expect([...LOCALES].sort()).toEqual(["en", "kk", "ko", "ru", "uk"]);
+  });
+
+  for (const locale of LOCALES) {
+    it(`${locale}: ответы апгрейда переведены (не по-русски, кроме ru), названия версий — на языке интерфейса`, () => {
+      const t = (k: Parameters<typeof translate>[1]) => translate(locale, k);
+      for (const k of ["api.pay.upgradeNoBook", "api.pay.upgradeStale"] as const) {
+        const text = paymentText(t as never, PaymentError.of("not_sellable", k));
+        expect(text, k).toBe(t(k));
+        expect(text.length, k).toBeGreaterThan(10);
+        if (locale !== "ru") expect(text, k).not.toBe(translate("ru", k));
+      }
+      for (const e of EDITIONS) {
+        expect(skuTitle(EDITION_SKU[e], locale)).toBe(skuTitle(`book.digital.${e}`, locale));
+        expect(skuTitle(`upgrade.short.${e === "short" ? "standard" : e}`, locale)).toBe(skuTitle(EDITION_SKU[e === "short" ? "standard" : e], locale));
+      }
+    });
+  }
+
+  it("цена апгрейда не зависит от языка: разница цен каталога (2 000 / 4 000 / 2 000)", () => {
+    const book = defaultPriceBook();
+    const amt = (sku: string) => quote({ items: [{ sku }], book, paidBooks: 0 }).amountKzt;
+    expect([amt("upgrade.short.standard"), amt("upgrade.short.full"), amt("upgrade.standard.full")]).toEqual([2_000, 4_000, 2_000]);
   });
 });

@@ -3,7 +3,7 @@ import { AccessError } from "@/lib/db/access";
 import { getT } from "@/lib/i18n/server";
 import { findSku, skuTitle } from "@/lib/payments/catalog";
 import { orderWithPromo, startPromo } from "@/lib/payments/promo/checkout";
-import { serverPayments } from "@/lib/payments/server";
+import { editionBookSku, serverPayments } from "@/lib/payments/server";
 import { PaymentError } from "@/lib/payments/service";
 import { apiT, paymentText } from "@/app/api/_lib/t";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../../_family/http";
@@ -28,8 +28,10 @@ export async function POST(req: Request) {
     const body = Body.parse(raw ?? {});
     const p = serverPayments();
     const promo = await startPromo(view.family, body.code, p.store);
-    const sku = promo.campaign.kind === "gift" ? promo.campaign.gift_sku : null;
-    if (!sku || !findSku(sku)) throw new AccessError("bad_request", t("api.promo.notValid"));
+    const giftSku = promo.campaign.kind === "gift" ? promo.campaign.gift_sku : null;
+    if (!giftSku || !findSku(giftSku)) throw new AccessError("bad_request", t("api.promo.notValid"));
+    // В1c (флаг book_editions): подарок цифровой книги семье с версиями — версия книги (или апгрейд до неё), код тот же
+    const sku = await editionBookSku(view.family, giftSku, p);
     // книга уже есть в том же или более полном виде — подарок ей не нужен (код не тратим)
     const q = await p.preview({ familyId: view.family.id, items: [{ sku }], promo: promo.offer });
     if (q.lines[0]?.rule === "owned") throw new AccessError("bad_request", t("api.gift.owned"));

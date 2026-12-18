@@ -20,10 +20,13 @@
 //   корзина на тот же товар закрывает прежний; поздняя оплата заказа, который уже перекрыт другой оплатой того же товара, —
 //   «двойная оплата»: без прав, автоматический возврат и тревога. Статус печати (#1015): возврат печати после передачи в
 //   типографию запрещён (кроме брака). onPaid — событие order_paid и письмо-чек (#985, #995, #1000) один раз на заказ.
+//   В1c (флаг book_editions): версия книги — SKU book.short / book.standard / book.full; апгрейд upgrade.<от>.<до> выдаёт право
+//   на версию «до» (grantSkuOf), доплата — разница цен каталога; книга и её апгрейд — один товар (один открытый заказ, зачёт,
+//   возврат «сначала позднейший»); editionOfRights / editionOf — версия книги семьи по действующим правам.
 import { createHash } from "node:crypto";
 import { translate, type Key, type Vars } from "@/lib/i18n/translate";
-import { bookRelation, distinctBooks, type OwnedBook } from "./books";
-import { findSku, isBookSku, planOfSku, rightsOf, sellable, skuTitle, type PriceBook, type Right } from "./catalog";
+import { bookRelation, digitalRank, distinctBooks, upgradeRelation, type OwnedBook } from "./books";
+import { editionOfSku, findSku, grantSkuOf, isBookLineSku, isBookSku, isUpgradeSku, planOfSku, rightsOf, sellable, skuTitle, type Edition, type PriceBook, type Right } from "./catalog";
 import type { PaymentProvider } from "./port";
 import { quote, type Quote, type QuoteLine } from "./pricing";
 import type { PromoOffer } from "./promo/rules";
@@ -153,7 +156,7 @@ const keyPart = (s: string) => s.toLowerCase().replace(/[^a-z0-9_.-]+/g, "_").sl
  * (рассказчик, пусто — основная: цифра, доплата и печать одной книги — один товар), язык — по коду, остальное — по SKU.
  */
 export function productKey(it: { sku: string; meta?: Record<string, string> }): string {
-  if (isBookSku(it.sku)) return `book:${it.meta?.storyteller ? keyPart(it.meta.storyteller) : "main"}`;
+  if (isBookLineSku(it.sku)) return `book:${it.meta?.storyteller ? keyPart(it.meta.storyteller) : "main"}`;
   if (it.sku === "extra.lang") return `extra.lang.${keyPart(it.meta?.lang ?? "x")}`;
   return keyPart(it.sku);
 }
@@ -193,6 +196,18 @@ export function stateOf(rows: readonly EntitlementRow[], right: Right, at: Date)
   return mine.some((e) => isActive(e, at)) ? "active" : "revoked";
 }
 
+/**
+ * В1c: версия книги по правам семьи — самая полная из действующих прав версии (book.short / book.standard / book.full).
+ * Нет таких прав (семья без версии: book.digital.*, печать, demo_orders) или все сняты возвратом — null.
+ * Для одной книги на семью (основная); книги других рассказчиков — editionOfOwned(ownedBooksOf, ключ).
+ */
+export function editionOfRights(rows: readonly EntitlementRow[], at: Date): Edition | null {
+  const best = rows
+    .filter((e) => isActive(e, at) && editionOfSku(e.sku) !== null)
+    .reduce<string | null>((a, e) => (a === null || digitalRank(e.sku) > digitalRank(a) ? e.sku : a), null);
+  return best ? editionOfSku(best) : null;
+}
+
 export function createPayments(deps: PaymentsDeps) {
   const { store } = deps;
   const now = deps.now ?? (() => new Date());
@@ -216,7 +231,8 @@ export function createPayments(deps: PaymentsDeps) {
       const orders = new Map((await store.ordersOf(familyId)).map((o) => [o.id, o]));
       return active.map((e) => {
         const order = e.order_id ? orders.get(e.order_id) : undefined;
-        const line = order?.items.find((l) => l.sku === e.sku);
+        // В1c: право версии «до» апгрейда выдано строкой upgrade.<от>.<до> — уплаченное за неё и есть доплата
+        const line = order?.items.find((l) => grantSkuOf(l) === e.sku);
         // Т12 (#1126): возвращено частично — зачёт и сумма «уплачено» по остатку (пропорционально доле заказа, которая осталась)
         const gross = line?.totalKzt ?? 0;
         const paid = order && order.refunded_kzt > 0 && order.amount_kzt > 0 ? Math.floor((gross * netPaidKzt(order)) / order.amount_kzt) : gross;
@@ -258,7 +274,15 @@ export function createPayments(deps: PaymentsDeps) {
     const owned = await ownedBooks(i.familyId, ents, legacy, book);
     // Неповторяемое: эта книга у семьи уже есть в том же или более полном виде — возвращаем покупку, второй заказ не создаём.
     // (Повышение тарифа и печать после цифры — не повтор: это доплата и зачёт, они считаются в quote.)
-    const rels = i.items.map((it) => (isBookSku(it.sku) ? bookRelation(owned, it.sku, it.meta?.storyteller ?? null) : null));
+    // В1c: апгрейд версии — только с той версии, что у книги сейчас (иначе «версия уже сменилась»); уже та или полнее — «есть»
+    for (const it of i.items) {
+      if (isUpgradeSku(it.sku) && upgradeRelation(owned, it.sku, it.meta?.storyteller ?? null).kind === "stale") {
+        throw PaymentError.of("not_sellable", owned.length > 0 ? "api.pay.upgradeStale" : "api.pay.upgradeNoBook");
+      }
+    }
+    const rels = i.items.map((it) =>
+      isBookSku(it.sku) ? bookRelation(owned, it.sku, it.meta?.storyteller ?? null) : isUpgradeSku(it.sku) ? upgradeRelation(owned, it.sku, it.meta?.storyteller ?? null) : null,
+    );
     const dup = rels.flatMap((r) => (r?.kind === "owned" ? [r.sku] : []));
     if (dup.length > 0) {
       if (dup.length < i.items.length) throw PaymentError.of("already_owned", "api.pay.alreadyOwned");
@@ -436,7 +460,8 @@ export function createPayments(deps: PaymentsDeps) {
   function grantsOf(order: OrderRow, source: EntitlementSource = "order") {
     return order.items.map((l) => ({
       family_id: order.family_id,
-      sku: l.sku === "extra.lang" && l.meta?.lang ? `extra.lang.${l.meta.lang}` : l.sku,
+      // язык → extra.lang.<код>; В1c: апгрейд версии → право на версию «до»
+      sku: grantSkuOf(l),
       source,
       order_id: order.id,
     }));
@@ -563,13 +588,13 @@ export function createPayments(deps: PaymentsDeps) {
    * же книге: ключ meta.storyteller, пусто — основная), созданный позже. null — такого нет, заказ можно вернуть.
    */
   async function creditedBy(order: OrderRow): Promise<OrderRow | null> {
-    const books = new Set(order.items.filter((l) => isBookSku(l.sku)).map((l) => l.meta?.storyteller ?? ""));
+    const books = new Set(order.items.filter((l) => isBookLineSku(l.sku)).map((l) => l.meta?.storyteller ?? ""));
     if (books.size === 0) return null;
     const later = (await store.ordersOf(order.family_id)).filter(
       (o) => o.id !== order.id && isPaidStatus(o.status) && o.created_at >= order.created_at,
     );
     return (
-      later.find((o) => o.items.some((l) => isBookSku(l.sku) && (l.creditKzt ?? 0) > 0 && books.has(l.meta?.storyteller ?? ""))) ?? null
+      later.find((o) => o.items.some((l) => isBookLineSku(l.sku) && (l.creditKzt ?? 0) > 0 && books.has(l.meta?.storyteller ?? ""))) ?? null
     );
   }
 
@@ -579,7 +604,12 @@ export function createPayments(deps: PaymentsDeps) {
 
   /** Последний оплаченный заказ книги семьи (без возвращённых). */
   async function paidBookOrder(familyId: string): Promise<OrderRow | null> {
-    return (await store.ordersOf(familyId)).find((o) => isPaidStatus(o.status) && o.items.some((l) => isBookSku(l.sku))) ?? null;
+    return (await store.ordersOf(familyId)).find((o) => isPaidStatus(o.status) && o.items.some((l) => isBookLineSku(l.sku))) ?? null;
+  }
+
+  /** В1c: версия основной книги семьи по действующим правам (самая полная); книги без версии или не оплачена — null. */
+  async function editionOf(familyId: string): Promise<Edition | null> {
+    return editionOfRights(await store.entitlementsOf(familyId), now());
   }
 
   /**
@@ -630,7 +660,7 @@ export function createPayments(deps: PaymentsDeps) {
     return r;
   }
 
-  return { preview, reconcile, createOrder, createPayment, handleWebhook, getStatus, refund, setPrintStage, rightState, paidBookOrder, grantsOf, ownedBooksOf };
+  return { preview, reconcile, createOrder, createPayment, handleWebhook, getStatus, refund, setPrintStage, rightState, paidBookOrder, grantsOf, ownedBooksOf, editionOf };
 }
 
 export type Payments = ReturnType<typeof createPayments>;
@@ -670,6 +700,6 @@ export function legacyAsOrder(o: LegacyOrder): OrderRow {
 
 /** Тариф заказа книги для экрана: «digital-2». */
 export function planOfOrderRow(o: Pick<OrderRow, "items">): string | undefined {
-  const book = o.items.find((l) => isBookSku(l.sku));
+  const book = o.items.find((l) => isBookLineSku(l.sku));
   return book ? planOfSku(book.sku) : undefined;
 }
