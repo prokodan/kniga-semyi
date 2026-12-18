@@ -13,6 +13,7 @@ import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { interviewRepo } from "@/lib/db/interview";
 import { hasRight, paymentsV2 } from "@/lib/payments/server";
 import { flagFor } from "@/lib/source-flag";
+import type { KinAsk } from "./kin";
 import { type SourceCtx } from "@/lib/source-rules";
 import { familyPacks } from "./bank";
 import { createInterview, type Interview } from "./engine";
@@ -114,6 +115,19 @@ async function langLive(familyId: string): Promise<boolean> {
   return flagFor("lang_live", await sourceCtxOf(familyId));
 }
 
+/** В2a (#1487, флаг book_editions): вопросы родных, которые ещё могут прозвучать. Флаг выключен — пусто, как до В2a. */
+async function kinAsks(familyId: string, storytellerId: string): Promise<KinAsk[]> {
+  if (!flagFor("book_editions", await sourceCtxOf(familyId))) return [];
+  const { pendingKinAsks } = await import("@/lib/db/kin");
+  return pendingKinAsks(familyId, storytellerId);
+}
+
+/** В2a: ответ (или отказ) на вопрос родных — в kin_questions. */
+async function kinAnswered(familyId: string, kinId: string, storyId: string | null): Promise<void> {
+  const { markKinAnswered } = await import("@/lib/db/kin");
+  await markKinAnswered(familyId, kinId, storyId);
+}
+
 /**
  * #711: вызов ИИ, которого ответ интервью не ждёт (разметка шага touch), — держим функцию живой через after(), чтобы он
  * доработал и лёг в кэш ИИ: на следующем ходу разметка берётся оттуда. Вне запроса (скрипты) after() бросает — тогда
@@ -128,7 +142,7 @@ function background(work: Promise<unknown>): void {
 }
 
 function get(): Interview {
-  instance ??= createInterview({ ai, repo: getRepo(), lineLangs, background, questionLang, langLive });
+  instance ??= createInterview({ ai, repo: getRepo(), lineLangs, background, questionLang, langLive, kinAsks, kinAnswered });
   return instance;
 }
 

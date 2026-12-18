@@ -21,42 +21,46 @@ const volunteer: Actor = { kind: "center", orgId: CENTER_ORG, role: "volunteer",
 const operator: Actor = { kind: "operator", staffId: "staff-1", via: "staff" };
 const superadmin = (grants: string[]): Actor => ({ kind: "superadmin", staffId: "admin:abc", via: "pin", grants });
 const system: Actor = { kind: "system", job: "pipeline" };
+const kin: Actor = { kind: "kin", familyId: FAM, scope: "ask" };
 // А5-1 (staff_v1): роли сотрудников из staff — superadmin / support (= оператор) / lab / center (= администратор центра)
 const lab: Actor = { kind: "lab", staffId: "staff-2", via: "staff" };
 const staffSuperadmin = (grants: string[]): Actor => ({ kind: "superadmin", staffId: "staff-3", via: "staff", grants });
 const staffCenter: Actor = { kind: "center", orgId: CENTER_ORG, role: "org_admin", via: "staff" };
 
 // Столбцы — FAMILY_ACTIONS по порядку:
-//                         read rec edit pay set links membr owner exp del move log
+//                         read rec edit pay set links membr owner exp del move log kin_ask kin_manage
 const FAMILY_TABLE: [string, Actor, FamilyRef, string][] = [
   // Т9: у книги без владельца — переходный период, ссылка как раньше (Р7: запись, правки, оплата)
-  ["ссылка семьи, книга без владельца (переходный период, Р7)", link, family, "+ + + + O O O O O O O O"],
+  ["ссылка семьи, книга без владельца (переходный период, Р7)", link, family, "+ + + + O O O O O O O O F +"],
   // Т9 (решение Данила 11.12): у книги с владельцем ссылка — рассказчик: запись, чтение, правки; оплата и остальное — аккаунт
-  ["ссылка семьи, у книги есть владелец (рассказчик)", narrator, family, "+ + + O O O O O O O O O"],
-  ["рассказчик другой семьи", { ...narrator, familyId: OTHER } as Actor, family, "F F F F F F F F F F F F"],
-  ["ссылка другой семьи", { kind: "link", familyId: OTHER }, family, "F F F F F F F F F F F F"],
-  ["владелец, код свежий", owner(true), family, "+ + + + + + + + + + + +"],
-  ["владелец, код старше 10 мин", owner(false), family, "+ + + + + R R R R R R +"],
+  ["ссылка семьи, у книги есть владелец (рассказчик)", narrator, family, "+ + + O O O O O O O O O F O"],
+  ["рассказчик другой семьи", { ...narrator, familyId: OTHER } as Actor, family, "F F F F F F F F F F F F F F"],
+  ["ссылка другой семьи", { kind: "link", familyId: OTHER }, family, "F F F F F F F F F F F F F F"],
+  ["владелец, код свежий", owner(true), family, "+ + + + + + + + + + + + F +"],
+  ["владелец, код старше 10 мин", owner(false), family, "+ + + + + R R R R R R + F +"],
   // Т9: соавтор — без оплаты и удаления; приглашения, новая ссылка, экспорт — со свежим кодом
-  ["соавтор (editor), код свежий", editor(true), family, "+ + + O O + + O + O O O"],
-  ["соавтор (editor), код старше 10 мин", editor(false), family, "+ + + O O R R O R O O O"],
-  ["читатель", viewer, family, "+ F F O O O O O O O O O"],
-  ["владелец другой семьи", { ...owner(true), familyId: OTHER } as Actor, family, "F F F F F F F F F F F F"],
-  ["центр: администратор, своя семья с archive_consent", orgAdmin, family, "+ F F F F F F F F F F F"],
-  ["центр: администратор, своя семья без archive_consent", orgAdmin, { ...family, archiveConsent: false }, "F F F F F F F F F F F F"],
-  ["центр: администратор, семья не центра", orgAdmin, { id: FAM, orgId: null, archiveConsent: true }, "F F F F F F F F F F F F"],
-  ["центр: волонтёр, своя семья", volunteer, family, "+ + F F F F F F F F F F"],
-  ["центр: волонтёр, чужая организация", { ...volunteer, orgId: "other" } as Actor, family, "F F F F F F F F F F F F"],
-  ["оператор", operator, family, "F F F F F + F + F + F F"],
+  ["соавтор (editor), код свежий", editor(true), family, "+ + + O O + + O + O O O F O"],
+  ["соавтор (editor), код старше 10 мин", editor(false), family, "+ + + O O R R O R O O O F O"],
+  ["читатель", viewer, family, "+ F F O O O O O O O O O F O"],
+  ["владелец другой семьи", { ...owner(true), familyId: OTHER } as Actor, family, "F F F F F F F F F F F F F F"],
+  ["центр: администратор, своя семья с archive_consent", orgAdmin, family, "+ F F F F F F F F F F F F F"],
+  ["центр: администратор, своя семья без archive_consent", orgAdmin, { ...family, archiveConsent: false }, "F F F F F F F F F F F F F F"],
+  ["центр: администратор, семья не центра", orgAdmin, { id: FAM, orgId: null, archiveConsent: true }, "F F F F F F F F F F F F F F"],
+  ["центр: волонтёр, своя семья", volunteer, family, "+ + F F F F F F F F F F F F"],
+  ["центр: волонтёр, чужая организация", { ...volunteer, orgId: "other" } as Actor, family, "F F F F F F F F F F F F F F"],
+  ["оператор", operator, family, "F F F F F + F + F + F F F F"],
   // А5-1: «Перевезти семью» (move) — суперадмин с причиной; содержимое — только с грантом break-glass
-  ["суперадмин без гранта", superadmin([]), family, "G F F F F + F + F + + F"],
-  ["суперадмин с грантом на эту семью", superadmin([FAM]), family, "+ F F F F + F + F + + F"],
-  ["суперадмин с грантом на другую семью", superadmin([OTHER]), family, "G F F F F + F + F + + F"],
-  ["суперадмин staff (код на почту), без гранта", staffSuperadmin([]), family, "G F F F F + F + F + + F"],
-  ["суперадмин staff с подтверждённым грантом", staffSuperadmin([FAM]), family, "+ F F F F + F + F + + F"],
-  ["лаборатория (staff lab) — семей не видит", lab, family, "F F F F F F F F F F F F"],
-  ["центр: администратор через staff (center)", staffCenter, family, "+ F F F F F F F F F F F"],
-  ["system: фоновая задача", system, family, "+ + + F F F F F F + + F"],
+  ["суперадмин без гранта", superadmin([]), family, "G F F F F + F + F + + F F F"],
+  ["суперадмин с грантом на эту семью", superadmin([FAM]), family, "+ F F F F + F + F + + F F F"],
+  ["суперадмин с грантом на другую семью", superadmin([OTHER]), family, "G F F F F + F + F + + F F F"],
+  ["суперадмин staff (код на почту), без гранта", staffSuperadmin([]), family, "G F F F F + F + F + + F F F"],
+  ["суперадмин staff с подтверждённым грантом", staffSuperadmin([FAM]), family, "+ F F F F + F + F + + F F F"],
+  ["лаборатория (staff lab) — семей не видит", lab, family, "F F F F F F F F F F F F F F"],
+  ["центр: администратор через staff (center)", staffCenter, family, "+ F F F F F F F F F F F F F"],
+  ["system: фоновая задача", system, family, "+ + + F F F F F F + + F F F"],
+  // В2a (#1487): ссылка родных — только «задать вопрос» своей семье; ни чтения, ни записи, ни модерации
+  ["ссылка родных (kin ask)", kin, family, "F F F F F F F F F F F F + F"],
+  ["ссылка родных другой семьи", { ...kin, familyId: OTHER } as Actor, family, "F F F F F F F F F F F F F F"],
 ];
 
 //                                     view archive manage kiosk
@@ -72,6 +76,7 @@ const ORG_TABLE: [string, Actor, string, string][] = [
   ["суперадмин staff (центр не открывает)", staffSuperadmin([]), CENTER_ORG, "F F F F"],
   ["суперадмин (ADMIN_PIN не открывает центр, А1е)", superadmin([FAM]), CENTER_ORG, "F F F F"],
   ["system", system, CENTER_ORG, "F F F F"],
+  ["ссылка родных", kin, CENTER_ORG, "F F F F"],
 ];
 
 //                                     view manage refund open_grant lab approve staff platform
@@ -88,6 +93,7 @@ const SERVICE_TABLE: [string, Actor, string][] = [
   ["центр: администратор через staff (админку не открывает)", staffCenter, "F F F F F F F F"],
   ["центр: волонтёр", volunteer, "F F F F F F F F"],
   ["system", system, "F F F F F F F F"],
+  ["ссылка родных", kin, "F F F F F F F F"],
 ];
 
 describe("can(): семья — роль × действие", () => {
@@ -122,7 +128,7 @@ describe("таблица полная", () => {
   });
   it("в таблице есть все виды Actor", () => {
     const kinds = new Set<ActorKind>([...FAMILY_TABLE, ...ORG_TABLE, ...SERVICE_TABLE].map((r) => r[1].kind));
-    expect([...kinds].sort()).toEqual(["center", "lab", "link", "member", "operator", "superadmin", "system"]);
+    expect([...kinds].sort()).toEqual(["center", "kin", "lab", "link", "member", "operator", "superadmin", "system"]);
   });
 });
 

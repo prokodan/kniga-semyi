@@ -10,7 +10,9 @@
 //   lab         — сотрудник «Лаборатории»: staff.role = lab (А5-1) — обезличенные панели и инструменты команды, без семей;
 //   superadmin  — ADMIN_PIN (запасной вход) или staff.role = superadmin (А5-1); grants — семьи, открытые по break-glass:
 //                 без staff_v1 — cookie ks_reveal (А1е, 15 мин), с staff_v1 — подтверждённые гранты break_glass_grants (60 мин);
-//   system      — фоновые задачи (CRON_SECRET, служебный токен) — в таблице прав, ручки пока проверяют секрет сами.
+//   system      — фоновые задачи (CRON_SECRET, служебный токен) — в таблице прав, ручки пока проверяют секрет сами;
+//   kin         — В2a (#1487, флаг book_editions): ссылка для родных (kin_links, свой токен хэшем). scope ask — только
+//                 «задать вопрос рассказчику» (kin_ask): ни рассказов, ни книги, ни оплаты.
 
 export type FamilyRole = "owner" | "editor" | "viewer";
 export const FAMILY_ROLES: readonly FamilyRole[] = ["owner", "editor", "viewer"];
@@ -27,7 +29,11 @@ export type Actor =
   | { kind: "operator"; staffId: string; via: "pin" | "staff" }
   | { kind: "lab"; staffId: string; via: "staff" }
   | { kind: "superadmin"; staffId: string; via: "pin" | "staff"; grants: readonly string[] }
-  | { kind: "system"; job: string };
+  | { kind: "system"; job: string }
+  | { kind: "kin"; familyId: string; scope: KinScope };
+
+/** В2a: что даёт ссылка родных. ask — задать вопрос рассказчику. */
+export type KinScope = "ask";
 
 export type ActorKind = Actor["kind"];
 
@@ -45,6 +51,8 @@ export const FAMILY_ACTIONS = [
   "delete", // удаление книги
   "move", // перенос в другой регион
   "view_access_log", // журнал доступа семьи
+  "kin_ask", // В2a: задать вопрос рассказчику по ссылке родных (только она)
+  "kin_manage", // В2a: ссылка родных и модерация их вопросов (владелец книги; у книги без владельца — ссылка семьи)
 ] as const;
 export type FamilyAction = (typeof FAMILY_ACTIONS)[number];
 

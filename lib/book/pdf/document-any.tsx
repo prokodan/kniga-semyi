@@ -15,6 +15,7 @@ import { langOwnName, pdfFontKind } from "../display";
 import { ANY_INSERT_TITLE, ANY_PDF_TEXT, type AnyBody, type AnyBookModel, type AnyChapter, type AnyLine, type AnyTreePerson } from "./any";
 import { EMBLEM, MEMOROOTS, type BrandMark } from "./brand";
 import { coverFamilyLine } from "./cover-v3";
+import { KIN_LEAD, kinAsker } from "../level/kin";
 import type { BookSize, PageCollector, PageMap } from "./document";
 import { FAMILY_KO, FAMILY_RU } from "./fonts";
 import { FAMILY_V3, FAMILY_V3_KO, FAMILY_V3_SMALL } from "./fonts-v3";
@@ -30,7 +31,7 @@ export interface AnyDocumentProps {
 }
 
 /** Ключи вставок в карте страниц (оглавление). */
-const KEY = { words: "any:words", behest: "any:behest", recipes: "any:recipes", tree: "any:tree" } as const;
+const KEY = { words: "any:words", behest: "any:behest", recipes: "any:recipes", kin: "any:kin", tree: "any:tree" } as const;
 const SHEET_H: Record<BookSize, number> = { A5: 595.28, A4: 841.89 };
 
 // ---------------- вид: прежний или v3 ----------------
@@ -306,6 +307,7 @@ function Contents({ book, pages, size, s }: { book: AnyBookModel; pages?: PageMa
     ...(ins.words.length ? [{ key: KEY.words, titles: titlesOf(book, ANY_INSERT_TITLE.words) }] : []),
     ...(ins.behest ? [{ key: KEY.behest, titles: titlesOf(book, ANY_INSERT_TITLE.behest) }] : []),
     ...(ins.recipes.length ? [{ key: KEY.recipes, titles: titlesOf(book, ANY_INSERT_TITLE.recipes) }] : []),
+    ...(ins.kin?.length ? [{ key: KEY.kin, titles: titlesOf(book, ANY_INSERT_TITLE.kin) }] : []),
   ];
   const row = (key: string, first: string, second: AnyLine | null) => (
     <View key={key} style={{ flexDirection: "row", justifyContent: "space-between", marginBottom: 7 }} wrap={false}>
@@ -529,6 +531,29 @@ function RecipePages({ book, collect, size, s }: { book: AnyBookModel; collect?:
   );
 }
 
+/** В2a (#1487, флаг book_editions): «Внуки спрашивают» — вопрос родных, кто спросил, ответ словами рассказчика, QR ответа. */
+function KinPages({ book, collect, size, s }: { book: AnyBookModel; collect?: PageCollector; size: BookSize; s: S }) {
+  const list = book.inserts.kin ?? [];
+  if (!list.length) return null;
+  const th = themeOf(book);
+  return (
+    <>
+      {list.map((k, i) => (
+        <BookPage key={k.id} book={book} s={s} collect={collect} size={size} font={fontOf(th, book.main)}>
+          {i === 0 ? <PageMark id={KEY.kin} collect={collect} th={th} /> : null}
+          {i === 0 ? <Text style={s.kicker}>{book.storyteller.name}</Text> : null}
+          {i === 0 ? <InsertHead th={th} s={s} titles={titlesOf(book, ANY_INSERT_TITLE.kin)} /> : null}
+          {i === 0 ? <Text style={{ color: th.inkSoft, marginBottom: 10 }}>{KIN_LEAD[book.main]}</Text> : null}
+          <Text style={{ marginBottom: 2 }}>{`«${k.question}»`}</Text>
+          <Text style={{ fontSize: th.note, color: th.inkSoft, marginBottom: 10 }}>{`— ${kinAsker(k.by, k.age, book.main)}`}</Text>
+          <Text style={{ marginBottom: 10 }}>{k.answer}</Text>
+          {k.voiceUrl ? <VoiceRow th={th} s={s} url={k.voiceUrl} lang={book.main} /> : null}
+        </BookPage>
+      ))}
+    </>
+  );
+}
+
 function Colophon({ book, size, s }: { book: AnyBookModel; size: BookSize; s: S }) {
   const th = themeOf(book);
   return (
@@ -554,6 +579,7 @@ export function BookDocumentAny({ book, pages, collect, size = "A5" }: AnyDocume
       <WordsPage book={book} collect={collect} size={size} s={s} />
       <BehestPage book={book} collect={collect} size={size} s={s} />
       <RecipePages book={book} collect={collect} size={size} s={s} />
+      <KinPages book={book} collect={collect} size={size} s={s} />
       <Colophon book={book} size={size} s={s} />
     </Document>
   );

@@ -21,6 +21,7 @@ import { behestView, storedBehestOf } from "./level/behest";
 import { familyWords, type FamilyWord } from "./level/words";
 import { loadProfile } from "./level/profile-db";
 import { recipeCards, type RecipeCard } from "./level/recipe";
+import { kinPages } from "./level/kin";
 import { recipeLangOf, voiceRecipes, type VoiceRecipe } from "@/lib/interview/recipe-server";
 import { loadDecisions } from "@/lib/decisions/store";
 import type { BookInserts } from "./pdf/model";
@@ -319,6 +320,18 @@ async function loadVoiceRecipeCards(src: BookSource, list: readonly VoiceRecipe[
 }
 
 /** #452: карточки рецептов книги — решения семьи и переводы из family_decisions; сбой чтения — рецепты без переводов. */
+/** В2a (#1487): пары «вопрос родных → ответ» рассказчика. Флаг выключен / таблицы нет / сбой — пусто (книга как раньше). */
+async function loadKinPages(src: BookSource, storytellerId: string, origin: string) {
+  try {
+    const { kinOn, kinQuestions } = await import("@/lib/db/kin");
+    if (!kinOn(src.family)) return [];
+    return kinPages(await kinQuestions(src.family.id), src.stories, storytellerId, (id) => listenUrl(origin, id));
+  } catch (e) {
+    console.warn(`[book] вопросы родных: ${e instanceof Error ? e.message : e}`);
+    return [];
+  }
+}
+
 async function loadRecipeCards(src: BookSource, level: BookLevel): Promise<RecipeCard[]> {
   if (!level.recipes.length) return [];
   const langs = effectiveBookLangs(src.family, showLangFlags(ctxOf(src))); // Л8a (A-02): книга en / uk — без корейских карточек
@@ -580,6 +593,8 @@ export async function composeInput(
         const recipes = await loadRecipeCards(src, level);
         // Д8b (флаг family_recipe_v2): «Рецепты нашей семьи» — после «Наказа внукам», страница на рецепт, QR — голос рецепта
         const own = await loadVoiceRecipeCards(src, await loadVoiceRecipes(src));
+        // В2a (флаг book_editions): «Внуки спрашивают» — ответы рассказчика на вопросы родных, QR на голос ответа
+        const kin = await loadKinPages(src, st.id, origin);
         const voice = behestVoice(level, st.id);
         const lines = level.behestLines;
         if (voice) {
@@ -593,6 +608,7 @@ export async function composeInput(
           behest: voice && lines.length ? { phrases: lines.map((p) => p.text), voiceUrl: `${origin.replace(/\/+$/, "")}${voice}`, ...(translated ? { translations: lines.map((l) => ({ ...l.tr })) } : {}) } : null,
           ...(recipes.length ? { recipes } : {}),
           ...(own.length ? { familyRecipes: own.map((r) => ({ ...r, voiceUrl: listenUrl(origin, r.voiceStoryId) })) } : {}),
+          ...(kin.length ? { kinAsks: kin } : {}),
         };
       } catch (e) {
         console.warn(`[book] ${familyId}: вставки не собрались — ${e instanceof Error ? e.message : e}`);

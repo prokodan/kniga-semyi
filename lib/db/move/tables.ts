@@ -71,6 +71,9 @@ export const MOVE_TABLES: readonly MoveTable[] = [
   { name: "family_relations", key: ["id"], select: { kind: "family", column: "family_id" } },
   { name: "family_spellings", key: ["id"], select: { kind: "family", column: "family_id" } },
   { name: "family_tokens", key: ["id"], select: { kind: "family", column: "family_id" }, hashExclude: ["last_used_at"] },
+  // В2a (#1487): ссылки родных и их вопросы (текст и имя — шифртекст ключом семьи, ключ переезжает вместе с семьёй)
+  { name: "kin_links", key: ["id"], select: { kind: "family", column: "family_id" }, hashExclude: ["last_used_at"] },
+  { name: "kin_questions", key: ["id"], select: { kind: "family", column: "family_id" } },
   { name: "family_word_voice", key: ["id"], select: { kind: "family", column: "family_id" } },
   // А6-2: участник, объединённый с аккаунтом приёмника, — merge_pending_at (роль действует после подтверждения кодом)
   { name: "family_members", key: ["family_id", "account_id"], select: { kind: "family", column: "family_id" }, hashExclude: ["merge_pending_at"] },

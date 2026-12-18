@@ -7,6 +7,7 @@
 //   • номер главы — chapterNumber среди разделов, где что-то есть (как в книге); у «пока нет» номера нет.
 // Разделы — все восемь карты жизни по порядку костяка, затем «Другие рассказы» (рассказы без раздела), если они есть.
 import { isRecipeAnswer } from "@/content/questions/recipe";
+import { isKinAnswer } from "@/content/questions/kin";
 import { BLOCKS } from "@/content/questions/blocks";
 import { sentencesOf, textOnly } from "@/lib/book/assemble/fragments";
 import { chapterNumber, readyChapters, readyChaptersAny, storiesInChapterOrder, type ChapterText, type ReadyChapter } from "@/lib/book/chapters";
@@ -128,7 +129,7 @@ export function buildBookView(o: BuildBookViewInput): BookView {
   // Д7a: запись-отказ («не хочу отвечать», status skipped) главой не становится — в раздел не попадает: иначе раздел,
   // где пропущены все вопросы, получал номер «Глава N» и вечное «глава собирается…» (в PDF его нет — isBookChapter).
   // Д8b: ответы блока «Рецепт семьи» — не рассказы книги (у них свой раздел «Рецепты нашей семьи»)
-  const own = o.stories.filter((s) => s.status !== "skipped" && !s.parent_story_id && !isRecipeAnswer(s.question_id) && (!st || s.storyteller_id === st.id));
+  const own = o.stories.filter((s) => s.status !== "skipped" && !s.parent_story_id && !isRecipeAnswer(s.question_id) && !isKinAnswer(s.question_id) && (!st || s.storyteller_id === st.id));
   const any = o.display && anyView(o.display) ? o.display : null;
   // Л2c: книга на любом языке — тексты только языков книги, раздел главой, когда готов текст основного языка
   const anyShown: Langs = any ? spreadLangs(any) : [];
