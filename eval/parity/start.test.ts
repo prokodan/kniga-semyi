@@ -1,6 +1,7 @@
 // [Л7-аудит] Матрица паритета, шаг «/start создаёт книгу»: язык рассказа × языки книги × пакет × (book_any_lang, start_v3).
 // Проверяется разбор выбора семьи (parseStartChoices — его зовёт ручка создания книги) и умолчания карточки «Как будет
 // устроена книга» (startDefaultsFor, флаг start_v3). Флаги языков рассказа (spoken_kk / en / uk; Л8d — spoken_ko) включены.
+// ТР4 (#1547): книга с tr — ещё и lang_tr, рассказ по-турецки — spoken_tr (bookFlagsFor / spokenFlagsFor в dims.ts).
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -10,7 +11,7 @@ import { detectOrigin } from "@/lib/book/assemble/origin";
 import { nativeStageDef } from "@/lib/i18n/languages";
 import { ALL_BOOK_LANGS } from "@/lib/pipeline/langs";
 import { spokenIdOf, spokenLangsOf } from "@/app/(family)/record/[token]/question-lang";
-import { BOOK_SETS, ISSUES, PACKS, SAMPLES, STORY_LANGS, bookLabel, hasNewLang, type Pack, type StoryLang } from "./dims";
+import { BOOK_SETS, ISSUES, PACKS, SAMPLES, STORY_LANGS, bookLabel, hasNewLang, hasTr, spokenFlagsFor, type Pack, type StoryLang } from "./dims";
 import { run } from "./pipeline";
 
 const SPOKEN_ON = { kk: true, en: true, uk: true, ko: true, tr: true };
@@ -23,8 +24,13 @@ describe("матрица · /start: book_any_lang включён — книга 
   for (const lang of told) {
     for (const langs of BOOK_SETS) {
       it.each(PACKS)(`рассказ ${lang}, книга ${bookLabel(langs)}, пакет %s`, (pack) => {
-        const r = parseStartChoices({ packs: packsIn(pack), spoken: SPOKEN_ID[lang], book: langs.join(",") }, true, SPOKEN_ON, true);
+        const choice = { packs: packsIn(pack), spoken: SPOKEN_ID[lang], book: langs.join(",") };
+        // ТР4 (#1547): книга с турецким — с lang_tr (вместе с book_any_lang), рассказ по-турецки — со spoken_tr
+        const r = parseStartChoices(choice, true, spokenFlagsFor(lang), true, hasTr(langs));
         expect(r.book_langs).toEqual(langs);
+        // без lang_tr книгу с турецким не создать — понятная ошибка, а не молчаливая замена языков; без spoken_tr — рассказ tr
+        if (hasTr(langs)) expect(() => parseStartChoices(choice, true, spokenFlagsFor(lang), true, false)).toThrow(StartChoiceError);
+        if (lang === "tr") expect(() => parseStartChoices(choice, true, { ...spokenFlagsFor(lang), tr: false }, true, hasTr(langs))).toThrow(StartChoiceError);
         expect(r.spoken_langs).toEqual([lang]);
         expect(r.culture_packs[0]).toBe("general");
         if (pack !== "general") expect(r.culture_packs).toContain(pack);
@@ -42,24 +48,29 @@ describe("матрица · /start: book_any_lang выключен — толь�
   for (const langs of BOOK_SETS) {
     const id = langs.join(",");
     it.each(told)(`книга ${bookLabel(langs)}, рассказ %s: ${LEGACY.includes(id) ? "создаётся" : "отказ с понятной ошибкой, а не молчаливая замена языков"}`, (lang) => {
-      const make = () => parseStartChoices({ packs: [], spoken: SPOKEN_ID[lang], book: id }, true, SPOKEN_ON, false);
+      // ТР4: lang_tr без book_any_lang турецкий не открывает
+      const make = () => parseStartChoices({ packs: [], spoken: SPOKEN_ID[lang], book: id }, true, spokenFlagsFor(lang), false, hasTr(langs));
       if (LEGACY.includes(id)) expect(make().book_langs).toEqual(langs);
       else expect(make).toThrow(StartChoiceError);
     });
   }
 
-  it("языки рассказа за флагами: без spoken_kk / spoken_en / spoken_uk вариант не принимается", () => {
-    for (const lang of ["kk", "en", "uk", "ko"] as const) {
+  it("языки рассказа за флагами: без spoken_kk / spoken_en / spoken_uk / spoken_ko / spoken_tr вариант не принимается", () => {
+    for (const lang of ["kk", "en", "uk", "ko", "tr"] as const) {
       expect(() => parseStartChoices({ packs: [], spoken: lang, book: "ru" }, true, false, false)).toThrow(StartChoiceError);
     }
     // Л8d: spoken_ko выключен при остальных включённых — «По-корейски» не принимается
     expect(() => parseStartChoices({ packs: [], spoken: "ko", book: "ru" }, true, { kk: true, en: true, uk: true }, false)).toThrow(StartChoiceError);
+    // ТР4: spoken_tr выключен при остальных включённых — «Türkçe» не принимается
+    expect(() => parseStartChoices({ packs: [], spoken: "tr", book: "ru" }, true, { kk: true, en: true, uk: true, ko: true, tr: false }, false)).toThrow(StartChoiceError);
   });
 
-  it("книга с en / uk без флага недоступна на любом пакете", () => {
+  it("книга с en / uk / tr без book_any_lang недоступна на любом пакете (tr — и с lang_tr)", () => {
     for (const langs of BOOK_SETS.filter(hasNewLang)) {
       for (const pack of PACKS) {
-        expect(() => parseStartChoices({ packs: packsIn(pack), spoken: "ru", book: langs.join(",") }, true, SPOKEN_ON, false)).toThrow(StartChoiceError);
+        for (const trOn of [false, true]) {
+          expect(() => parseStartChoices({ packs: packsIn(pack), spoken: "ru", book: langs.join(",") }, true, SPOKEN_ON, false, trOn)).toThrow(StartChoiceError);
+        }
       }
     }
   });
@@ -155,9 +166,10 @@ describe("start_v3: умолчания карточки «Как будет ус
     expect(startDefaultsFor({ packs: [], locale: "uk", country: "UA" }, { kkOn: true, spokenKkOn: { kk: true }, anyOn: true })).toMatchObject({ spoken: "ru", book: "uk" });
   });
   it("умолчание — всегда вариант разбора /start: книга создаётся ровно с ним", () => {
-    for (const locale of ["kk", "uk", "en", "ko", "ru"]) {
-      const d = startDefaultsFor({ packs: [], locale, country: locale === "kk" ? "KZ" : "US" }, any);
-      expect(parseStartChoices({ packs: d.packs, spoken: d.spoken, book: d.book }, true, SPOKEN_ON, true).book_langs.join(",")).toBe(d.book);
+    // ТР4: и турецкий интерфейс (с lang_tr) — умолчание разбирается ровно так же
+    for (const locale of ["kk", "uk", "en", "ko", "ru", "tr"]) {
+      const d = startDefaultsFor({ packs: [], locale, country: locale === "kk" ? "KZ" : "US" }, { ...any, trOn: true });
+      expect(parseStartChoices({ packs: d.packs, spoken: d.spoken, book: d.book }, true, SPOKEN_ON, true, true).book_langs.join(",")).toBe(d.book);
     }
   });
 });

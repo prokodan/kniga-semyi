@@ -1,4 +1,4 @@
-// Л2e (#1306, флаг review_v2): подписи экранов Н2 носителя на 5 языках (ru, kk, ko, en, uk). Общие (почта, «Назад», ошибки)
+// Л2e (#1306, флаг review_v2): подписи экранов Н2 носителя на 6 языках (ru, kk, ko, en, uk; tr — ТР4). Общие (почта, «Назад», ошибки)
 // — из v2Strings (app/review/_lib/v2/strings.ts). Вычитка носителем — вместе с #1286.
 import type { ReviewTaskLang } from "@/lib/types";
 import type { N2Kind } from "./core";
@@ -239,7 +239,48 @@ const UK: N2Strings = {
   finishThanks: "Ваші відповіді допоможуть книзі звучати природно вашою мовою.",
 };
 
-export const N2_STRINGS: Readonly<Record<ReviewTaskLang, N2Strings>> = { ru: RU, kk: KK, ko: KO, en: EN, uk: UK };
+// ТР4: турецкий — на «Siz», тёплым тоном, бренд «Aile Kitabı». Написано командой, не носителем.
+const TR: N2Strings = {
+  title: { book_compare: "Hangi sürüm daha canlı?", asr: "Sizi anlıyor muyuz?", dialog: "Canlı sohbet" },
+  intro: {
+    book_compare:
+      "Karşınızda aynı bölümün iki sürümü var. Anlatıcı kurgusaldır. İkisini de okuyun ve hangisinin gerçek bir insan gibi duyulduğunu söyleyin. Bir hata görürseniz onu seçip işaretleyin.",
+    asr: "“Aile Kitabı”nın sizin dilinizdeki konuşmayı nasıl anladığını kontrol ediyoruz. 5 kısa soruyu sesli yanıtlayın, sonra ne duyduğumuza bakıp düzeltin.",
+    dialog: "Bu, sunucunun kurgusal bir anlatıcıyla yaptığı canlandırılmış bir sohbet. Sunucunun her repliğini değerlendirin: doğal, anlaşılır ve saygılı mı?",
+  },
+  start: "Başlayın",
+  versionA: "A sürümü",
+  versionB: "B sürümü",
+  pickQ: "Hangisi gerçek bir insan gibi duyuluyor?",
+  pickA: "A sürümü",
+  pickB: "B sürümü",
+  pickSame: "İkisi aynı",
+  markHint: "Hata mı var? Metinde kelimeyi ya da ifadeyi seçin ve altındaki düğmeye basın.",
+  markA: "A'daki hatayı işaretleyin",
+  markB: "B'deki hatayı işaretleyin",
+  marked: "İşaretlenen hata: {n}",
+  consent: "Konuşma tanımayı kontrol etmek için sesim kullanılabilir. Kayıt saklanmaz — yalnızca metin kalır.",
+  needConsent: "Kayda başlamak için onay kutusunu işaretleyin.",
+  asrHint: "Kısa bir yanıt uydurun — yaşlı birinin yanıtlayacağı gibi. Gerçek kişisel bilgilerinizi söylemenize gerek yok.",
+  record: "🎙 Sesli yanıtlayın",
+  stop: "■ Tamam",
+  transcribing: "Yazıya döküyoruz…",
+  heard: "İşte duyduğumuz. Yanlışsa düzeltin:",
+  asrError: "Kaydedilemedi ya da yazıya dökülemedi. Lütfen tekrar deneyin.",
+  noMic: "Bu tarayıcıda kayıt çalışmıyor. Bağlantıyı Safari'de ya da Chrome'da açın.",
+  interviewer: "Sunucu",
+  narratorSays: "(anlatıcı yanıtlıyor)",
+  narrator: "Anlatıcı",
+  axes: { natural: "Doğal", clear: "Anlaşılır", respectful: "Saygılı" },
+  yes: "Evet",
+  no: "Hayır",
+  better: "Daha iyi nasıl söylenir (isteğe bağlı)",
+  save: "İleri",
+  finishTitle: "Teşekkür ederiz!",
+  finishThanks: "Yanıtlarınız kitabın sizin dilinizde doğal duyulmasına yardım ediyor.",
+};
+
+export const N2_STRINGS: Readonly<Record<ReviewTaskLang, N2Strings>> = { ru: RU, kk: KK, ko: KO, en: EN, uk: UK, tr: TR };
 
 export function n2Strings(lang: ReviewTaskLang | null | undefined): N2Strings {
   return (lang && N2_STRINGS[lang]) || RU;

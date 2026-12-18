@@ -65,6 +65,10 @@ describe("ответ на другом языке, чем выбран", () => {
   it("без сведений о языке рассказа меряются все языки — корейский виден", () => {
     expect(origin(SAMPLES.ko.text, null)).toBe("ko");
   });
+  it("ТР4: турецкий ответ при «По-русски» / «По-казахски» и без сведений — турецкий; английский при «Türkçe» — английский", () => {
+    for (const spoken of [["ru"], ["kk"], null]) expect(origin(SAMPLES.tr.text, spoken), String(spoken)).toBe("tr");
+    expect(origin(SAMPLES.en.text, ["tr"])).toBe("en");
+  });
 });
 
 describe("смена языка рассказа между главами", () => {
@@ -87,11 +91,23 @@ describe("язык рассказа не входит в языки книги (
   });
 });
 
+describe("ТР4: язык рассказа не входит в языки книги (kk → только tr)", () => {
+  it("оригинал хранится по-казахски, в книге — один перевод kk → tr, русского нет нигде", async () => {
+    const r = await run({ told: "kk", langs: ["tr"], any: true });
+    expect(r.original).toBe("kk");
+    expect(r.calls.filter((c) => c.step === "translate")).toEqual([{ step: "translate", from: "kk", to: "tr" }]);
+    expect(r.textIn("tr")).toContain("1941");
+    expect(r.textIn("ru")).toBeNull();
+    expect([r.s.text_ru, r.s.text_ko]).toEqual([null, null]);
+  });
+});
+
 describe("имена с частицами и аффиксами в заголовках", () => {
   it("заголовок-шаблон «Книга семьи: <имя>» переводится на язык книги", () => {
     expect(titleIn("Книга семьи: Анна Ким", "kk", [])).toBe("Отбасы кітабы: Анна Ким");
     expect(titleIn("Книга семьи: Анна Ким", "en", [])).toBe("Family Book: Анна Ким");
     expect(titleIn("Наша история", "en", [])).toBe("Наша история"); // свой заголовок семьи не трогаем
+    expect(titleIn("Книга семьи: Анна Ким", "tr", [])).toBe("Aile Kitabı: Анна Ким"); // ТР4
   });
   it(`заголовок по умолчанию с /start на языке книги — без русской падежной формы и без «— книга семьи» · ${ISSUES.A06}`, () => {
     // /start с русским интерфейсом предлагает «Книга семьи Ахметовых» / «Harold Smith — книга семьи»
@@ -99,6 +115,11 @@ describe("имена с частицами и аффиксами в заголо
     expect(kk).not.toContain("Ахметовых"); // родительный падеж множественного числа — русская грамматика
     const en = titleIn(suggestBookTitle("Harold Smith"), "en", []);
     expect(looksRussian(en, "en") || /[а-яё]/i.test(en)).toBe(false);
+    // ТР4: на турецком — тоже без русских слов (фамилия — латиницей)
+    for (const name of ["Harold Smith", "Айгүл Ахметова"]) {
+      const tr = titleIn(suggestBookTitle(name), "tr", []);
+      expect(looksRussian(tr, "tr") || /[а-яё]/i.test(tr), tr).toBe(false);
+    }
   });
   it("корейские частицы после имени — по последнему слогу (받침), в том числе у имени кириллицей и латиницей", () => {
     expect(josa("산일", "은")).toBe("산일은");

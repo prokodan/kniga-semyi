@@ -228,6 +228,8 @@ describe("Л2d (#1309): рассказ по-английски и по-укра�
     expect(startDefaultsFor({ packs: [], locale: "uk", country: "UA" }, { kkOn: true, spokenKkOn: true })).toMatchObject({ packs: [], spoken: "ru" });
     expect(questionVoiceLang("en")).toBe("en");
     expect(textOnlyQuestions("uk")).toBe(true);
+    expect(textOnlyQuestions("tr")).toBe(textOnlyQuestions("en")); // ТР4: tr — в одном ряду с en / uk
+    expect(questionVoiceLang("tr")).toBe("tr");
     expect(textOnlyQuestions("kk")).toBe(false);
     expect(startSummaryParts("en", "ru").spoken).toBe("по-английски");
   });

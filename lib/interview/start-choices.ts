@@ -356,8 +356,12 @@ export function questionVoiceLang(spoken: string): "ru" | "kk" | "en" | "uk" | "
   return spoken === "kk" || spoken === "en" || spoken === "uk" || spoken === "ko" || spoken === "tr" ? spoken : "ru";
 }
 
-/** Л2d: вопросы на этом языке только текстом — голоса нет и не генерируем (en / uk до волны Л3). Л8d: ko — так же. */
-export const textOnlyQuestions = (spoken: string): boolean => spoken === "en" || spoken === "uk" || spoken === "ko" || spoken === "tr"; // ТР2: tr — до клипов ТР4
+/**
+ * Л2d: подпись /start без ▶ образца — «вопросы будут текстом» (en / uk до волны Л3; Л8d: ko — так же). Л4c / ТР4: у en / uk /
+ * ko / tr голос на экране записи уже есть, но образцов этих языков на /start нет (startVoiceSamples — только ru / kk), и
+ * подпись осталась прежней; tr — в одном ряду с en / uk (решение о подписи — вместе для всех четырёх).
+ */
+export const textOnlyQuestions = (spoken: string): boolean => spoken === "en" || spoken === "uk" || spoken === "ko" || spoken === "tr";
 
 /** Короткое имя традиций для строки карточки: general / пусто — «без особых», иначе названия слоёв через «, ». */
 export function traditionsShort(packs: readonly string[]): string {

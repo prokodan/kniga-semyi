@@ -1,5 +1,5 @@
-// Л1e (#1273, флаг review_v2): подписи страницы носителя v2 — на языке носителя (ru, en, uk, kk, ko). Без server-only.
-// Тексты kk / ko / uk / en написаны командой, не носителем: первая же проверка «Интерфейс» по этим языкам — и для них
+// Л1e (#1273, флаг review_v2): подписи страницы носителя v2 — на языке носителя (ru, en, uk, kk, ko, tr — ТР4). Без server-only.
+// Тексты kk / ko / uk / en / tr написаны командой, не носителем: первая же проверка «Интерфейс» по этим языкам — и для них
 // (заметки PR). Плейсхолдеры: {n}, {m}, {i}.
 import type { ReviewTaskLang, ReviewVoiceMark } from "@/lib/types";
 
@@ -379,12 +379,79 @@ const ko: V2Strings = {
   expired: "링크 기간이 끝났어요. 도와주셔서 감사합니다!",
 };
 
+// ТР4: турецкий — на «Siz», тёплым тоном, бренд «Aile Kitabı» (как словарь ТР1). Написано командой, не носителем.
+const tr: V2Strings = {
+  title: "Dil kontrolü",
+  intro: "“Aile Kitabı”nın sizin dilinizde doğal duyulmasına yardım edin: kartlara bakın ve kulağa yanlış gelen yerleri işaretleyin.",
+  fiction: "Burada yalnızca hizmetin genel ifadeleri ve kurgusal metinler var — gerçek ailelerin hayatından hiçbir şey yok.",
+  size: "Kart sayısı: {n} · yaklaşık {m} dk",
+  start: "Başlayın",
+  progress: "{i} / {n}",
+  typePhrases: "İfade",
+  typeUi: "Arayüz",
+  typeBook: "Kitap",
+  groups: {
+    question: "Anlatıcıya soru",
+    bridge: "Geçiş",
+    reask: "Yeniden sorma",
+    gentle: "Özenli not",
+    filler: "Duraklama",
+    ack: "Karşılık",
+    neutral: "Bağlantı",
+    screen: "Ekran metni",
+  },
+  source: "Rusçası",
+  screen: "Sitede nerede",
+  play: "▶ Dinleyin",
+  noAudio: "Henüz ses yok",
+  ok: "👍 Doğal duyuluyor",
+  fix: "✏️ Düzeltin",
+  unclear: "❓ Anlamadım",
+  skip: "Emin değilim — geçin",
+  fixLabel: "Doğrusu nasıl?",
+  fixPlaceholder: "Siz nasıl söylerdiniz — yazın ya da sesli söyleyin",
+  unclearLabel: "Anlaşılmayan ne? (isteğe bağlı)",
+  voiceTitle: "Seste yanlış olan ne?",
+  voice: {
+    stress: "Vurgu",
+    pronunciation: "Telaffuz",
+    intonation: "Tonlama",
+    tempo: "Hız",
+  },
+  dictate: "🎙 Sesli söyleyin",
+  stop: "■ Durdurun",
+  transcribing: "Yazıya döküyoruz…",
+  dictateError: "Yazıya dökülemedi — lütfen yazarak iletin.",
+  save: "Kaydedin",
+  back: "← Geri",
+  next: "İleri →",
+  saved: "Kaydedildi",
+  saveError: "Kaydedilemedi — lütfen tekrar deneyin.",
+  fixEmpty: "Doğrusunu yazın ya da seste neyin yanlış olduğunu işaretleyin.",
+  finish: "Bitirin",
+  finishTitle: "Sizin sayenizde neler değişecek",
+  finishOk: "{n} — doğal duyuluyor: olduğu gibi bırakıyoruz",
+  finishFix: "{n} — düzeltmeleriniz: ekip inceleyecek, kabul edilenler üründeki metni değiştirecek",
+  finishUnclear: "{n} — anlaşılmayan yerler: daha sade yazacağız",
+  finishVoice: "{n} — sesle ilgili notlar: yeniden seslendireceğiz",
+  finishSkipped: "{n} — geçildi",
+  finishThanks: "Teşekkür ederiz! Her işaretiniz kitabı aileler için daha anlaşılır kılıyor.",
+  emailLabel: "Size teşekkür edebilmemiz için e-posta (isteğe bağlı)",
+  emailHint: "Yalnızca şifrelenmiş olarak saklıyoruz ve teşekkür dışında hiçbir şey yazmıyoruz.",
+  emailSend: "Gönderin",
+  emailSaved: "Teşekkür ederiz! E-posta kaydedildi.",
+  emailError: "E-posta kaydedilemedi — lütfen adresi kontrol edin.",
+  invalid: "Bağlantı bulunamadı. Lütfen ekipten yeni bir bağlantı isteyin.",
+  expired: "Bağlantının süresi doldu. Yardımınız için teşekkür ederiz!",
+};
+
 export const V2_STRINGS: Readonly<Record<ReviewTaskLang, V2Strings>> = {
   ru,
   en,
   uk,
   kk,
   ko,
+  tr,
 };
 
 export function v2Strings(lang: ReviewTaskLang | null | undefined): V2Strings {

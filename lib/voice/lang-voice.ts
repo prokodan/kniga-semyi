@@ -1,6 +1,6 @@
 import "server-only";
-// Л4c (#1352, флаги interview_lang_full + spoken_en / spoken_uk): голос вопросов на языке рассказа для экрана записи.
-// Обобщение lib/voice/kk.ts: у ko / en / uk вопрос уже приходит из движка на языке рассказа (engine.ts → speaker), его
+// Л4c (#1352, флаги interview_lang_full + spoken_en / spoken_uk; ТР4 — spoken_tr): голос вопросов на языке рассказа для экрана записи.
+// Обобщение lib/voice/kk.ts: у ko / en / uk / tr вопрос уже приходит из движка на языке рассказа (engine.ts → speaker), его
 // озвучивает /api/voice/speak — клипами библиотеки, где они есть, остальное живым синтезом (как у ru / kk, тот же порог
 // ожидания). Здесь — чистое решение «на каком языке спрашивать» и ▶ образцы для листа «На каком языке спрашивать?».
 import { RECIPE_CLARIFY, RECIPE_PHRASES, RECIPE_QUESTIONS } from "@/content/questions/recipe";
@@ -12,23 +12,23 @@ import { libraryLinks } from "./synth";
 import type { VoiceStore } from "./store-types";
 
 /** Языки, на которых движок сам переводит вопрос (QuestionView.ru уже на языке рассказа), — голос как у ru. */
-export const NATIVE_ASK_LANGS = ["ko", "en", "uk"] as const;
+export const NATIVE_ASK_LANGS = ["ko", "en", "uk", "tr"] as const; // ТР4: tr — голосом, как en / uk
 export type NativeAskLang = (typeof NATIVE_ASK_LANGS)[number];
 export const isNativeAskLang = (l: string | null | undefined): l is NativeAskLang => (NATIVE_ASK_LANGS as readonly string[]).includes(l ?? "");
 /**
- * ТР2 (#1540, флаг spoken_tr): языки, на которых движок уже спрашивает, но голоса ещё нет (клипы и синтез — ТР4): вопросы,
- * отклики и ожидания только текстом (textOnly экрана записи), речь экрана остаётся ru, приглашение рецепта — по-русски.
+ * ТР2 (#1540, флаг spoken_tr): языки, на которых движок уже спрашивает, но голоса ещё нет: вопросы, отклики и ожидания только
+ * текстом (textOnly экрана записи), речь экрана остаётся ru, приглашение рецепта — по-русски. ТР4: tr получил голос — список
+ * пуст; оставлен для следующего языка (сначала текстом, потом голосом).
  */
-export const TEXT_ONLY_ASK_LANGS = ["tr"] as const;
-export const isTextOnlyAskLang = (l: string | null | undefined): l is (typeof TEXT_ONLY_ASK_LANGS)[number] =>
-  (TEXT_ONLY_ASK_LANGS as readonly string[]).includes(l ?? "");
+export const TEXT_ONLY_ASK_LANGS: readonly PhraseLang[] = [];
+export const isTextOnlyAskLang = (l: string | null | undefined): l is PhraseLang => (TEXT_ONLY_ASK_LANGS as readonly string[]).includes(l ?? "");
 
 type LangFlag = "interview_lang_full" | "spoken_kk" | "spoken_en" | "spoken_uk" | "spoken_ko" | "spoken_tr";
 
 /**
  * Язык вопросов рассказчика на экране записи — то же решение, что у движка (lib/interview/index.ts → questionLang):
  * без interview_lang_full — ru; kk / en / uk / ko («По-корейски», Л9b #1423) — только при флаге языка рассказа;
- * корё мар целиком → ko без флага, как раньше; tr — при spoken_tr (ТР2, вопросы текстом до ТР4).
+ * корё мар целиком → ko без флага, как раньше; tr — при spoken_tr (ТР2; с ТР4 — голосом).
  */
 export function recordAskLang(spoken: readonly string[] | null | undefined, on: (flag: LangFlag) => boolean): PhraseLang {
   if (!on("interview_lang_full")) return "ru";
@@ -52,7 +52,7 @@ const TRY = 5;
 const WAIT_MS = 1_200;
 
 /**
- * ▶ образцы голоса ko / en / uk для листа языка вопросов: первый вопрос банка языка с готовым клипом библиотеки (только
+ * ▶ образцы голоса ko / en / uk / tr для листа языка вопросов: первый вопрос банка языка с готовым клипом библиотеки (только
  * то, что есть; живого синтеза ради образца нет). Нет клипа / нет хранилища / не успели — образца нет.
  */
 export async function langVoiceSamples(langs: readonly LibraryLang[], store?: VoiceStore): Promise<Partial<Record<LibraryLang, string>>> {

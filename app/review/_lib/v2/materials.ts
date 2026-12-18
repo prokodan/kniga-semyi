@@ -10,6 +10,7 @@ import type { PackLang } from "@/content/packs";
 import { en } from "@/lib/i18n/dict/en";
 import { kk } from "@/lib/i18n/dict/kk";
 import { ko } from "@/lib/i18n/dict/ko";
+import { tr } from "@/lib/i18n/dict/tr";
 import { uk } from "@/lib/i18n/dict/uk";
 import { ru as ruDict, type Key } from "@/lib/i18n/dict/ru";
 import { account } from "@/lib/i18n/dict/ru/account";
@@ -43,7 +44,7 @@ export interface Phrase {
 }
 
 /**
- * Источник фраз. Каталог фраз движка lib/interview/phrases (Л1a: ru, kk, ko, en, uk — источник правды по фразам движка),
+ * Источник фраз. Каталог фраз движка lib/interview/phrases (Л1a: ru, kk, ko, en, uk; ТР2 — tr — источник правды по фразам движка),
  * студийная библиотека (lib/voice/library-texts.ts: вопросы банка и прочее, что звучит одинаково) и банк вопросов (ko).
  * Одинаковый текст из двух источников — одна карточка (первым — каталог движка: правка идёт в его файл).
  */
@@ -69,7 +70,8 @@ export const catalogPhraseSource: PhraseSource = {
 
 /**
  * Студийная библиотека: ru — все фразы; другой язык — его фразы (ref «<язык>:<id>») с русской парой по id. Л4c (#1352):
- * не только kk — у ko / en / uk в библиотеке с Л3c вопросы банка, отклики, ожидания, мостики (карточки с ▶).
+ * не только kk — у ko / en / uk в библиотеке с Л3c вопросы банка, отклики, ожидания, мостики (карточки с ▶); tr — с ТР4
+ * (озвучен ли язык — решает библиотека: нет клипов tr — карточек библиотеки нет, фразы идут из каталога без ▶).
  */
 export const libraryPhraseSource: PhraseSource = {
   id: "library",
@@ -103,7 +105,7 @@ export const libraryPhraseSource: PhraseSource = {
 export const bankPhraseSource: PhraseSource = {
   id: "bank",
   phrases(lang) {
-    if (lang !== "ko") return []; // ru, kk, en, uk — в библиотеке с голосом (ko — здесь, ради прежних адресов заданий)
+    if (lang !== "ko") return []; // ru, kk, en, uk, tr — в библиотеке с голосом (ko — здесь, ради прежних адресов заданий)
     const packLang: PackLang = lang;
     const out = new Map<string, Phrase>();
     const combos = [[], ...Object.values(CULTURE_PACKS).map((p) => [p])];
@@ -203,13 +205,10 @@ export const UI_SECTIONS: readonly {
   { id: "common", keys: Object.keys(common), screen: null },
 ];
 
-/** Словарь интерфейса языка: ru — источник ключей; en, kk, ko, uk (Л1b) — переводы; где нет строки — карточки нет. */
+/** Словарь интерфейса языка: ru — источник ключей; en, kk, ko, uk (Л1b), tr (ТР1) — переводы; где нет строки — карточки нет. */
+const UI_DICTS: Readonly<Record<ReviewTaskLang, Partial<Record<Key, string>>>> = { ru: ruDict, en, kk, ko, uk, tr };
 export function uiDict(lang: ReviewTaskLang): Partial<Record<Key, string>> {
-  if (lang === "ru") return ruDict;
-  if (lang === "en") return en;
-  if (lang === "kk") return kk;
-  if (lang === "ko") return ko;
-  return uk;
+  return UI_DICTS[lang];
 }
 
 export function uiCards(lang: ReviewTaskLang): CatalogCard[] {

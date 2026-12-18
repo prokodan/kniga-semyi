@@ -2,8 +2,9 @@
 // Только тесты и документы: кода продукта этот файл не меняет. Отчёт — docs/audit/2026-12-18-languages.md.
 //
 // Измерения (задание Данила 18.12; ТР2 #1540 — + tr): язык рассказа {ru, kk, ko, en, uk, tr} × языки книги {моно на каждом, ru+X, X+ru,
-// пары без русского kk|en и uk|ko} × пакет традиций {general, koryo, kz, ua} × флаги (book_any_lang,
-// interview_lang_full, start_v3, lang_live — вкл / выкл). Полное произведение — 5 × 15 × 4 × 16 = 4 800 сценариев;
+// пары без русского kk|en, uk|ko, kk|tr, tr|en} × пакет традиций {general, koryo, kz, ua} × флаги (book_any_lang,
+// interview_lang_full, start_v3, lang_live — вкл / выкл; у книги и рассказа с tr — ещё lang_tr / spoken_tr, ТР4 #1547).
+// Полное произведение — 6 × 20 × 4 × 16 = 7 680 сценариев;
 // каждый шаг пути гоняет только те измерения, от которых он зависит (иначе один и тот же код проверялся бы сотни раз).
 import type { BookLang } from "@/lib/types";
 
@@ -11,24 +12,41 @@ import type { BookLang } from "@/lib/types";
 export const STORY_LANGS = ["ru", "kk", "ko", "en", "uk", "tr"] as const;
 export type StoryLang = (typeof STORY_LANGS)[number];
 
-/** Языки книги: пять моно, ru+X, X+ru и две пары без русского. Первый — основной. */
+/** Языки книги: шесть моно, ru+X, X+ru и четыре пары без русского. Первый — основной. ТР4 (#1547): + наборы с tr. */
 export const BOOK_SETS: readonly (readonly BookLang[])[] = [
   ["ru"],
   ["kk"],
   ["ko"],
   ["en"],
   ["uk"],
+  ["tr"],
   ["ru", "kk"],
   ["ru", "ko"],
   ["ru", "en"],
   ["ru", "uk"],
+  ["ru", "tr"],
   ["kk", "ru"],
   ["ko", "ru"],
   ["en", "ru"],
   ["uk", "ru"],
+  ["tr", "ru"],
   ["kk", "en"],
   ["uk", "ko"],
+  ["kk", "tr"],
+  ["tr", "en"],
 ];
+
+/**
+ * ТР3 (#1551) → ТР4 (#1547): ещё две пары с турецким без русского (tr | ko, uk | tr) — для шагов книги и истории, где путь зависит
+ * от пары языков (модель PDF, переводы). /start и цена от пары не зависят — там их покрывают наборы BOOK_SETS.
+ */
+export const TR_EXTRA_SETS: readonly (readonly BookLang[])[] = [
+  ["tr", "ko"],
+  ["uk", "tr"],
+];
+
+/** ТР4: турецкие буквы — по ним видно, что текст или подпись написаны по-турецки, а не латиницей «как по-английски». */
+export const TR_LETTERS = /[çğıöşüİ]/u;
 
 export const PACKS = ["general", "koryo", "kz", "ua"] as const;
 export type Pack = (typeof PACKS)[number];
@@ -204,5 +222,20 @@ export const ISSUES = {
   A21: "#1411",
 } as const;
 
-/** Книга, в которой есть английский или украинский (языки за флагом book_any_lang). */
-export const hasNewLang = (langs: readonly string[]): boolean => langs.includes("en") || langs.includes("uk");
+/** Книга, в которой есть английский, украинский или турецкий (языки за флагом book_any_lang; tr — ещё и за lang_tr). */
+export const hasNewLang = (langs: readonly string[]): boolean => langs.includes("en") || langs.includes("uk") || hasTr(langs);
+
+/** ТР4 (#1547): в книге (или у рассказа) есть турецкий — нужен флаг lang_tr (у рассказа — spoken_tr) сверх book_any_lang. */
+export const hasTr = (langs: readonly string[]): boolean => langs.includes("tr");
+
+/**
+ * ТР4 (#1547): флаги языков книги семьи матрицы — как у семьи, которая выбрала эти языки: lang_kk, book_any_lang (any) и
+ * lang_tr, если в наборе есть турецкий (у семьи с tr флаг включён, иначе книгу с tr ей не создать).
+ */
+export const bookFlagsFor = (langs: readonly string[], any = true): { kk: true; any: boolean; tr: boolean } => ({ kk: true, any, tr: hasTr(langs) });
+
+/** ТР4 (#1547): флаги языков рассказа матрицы (spoken_kk / en / uk / ko включены, как раньше; spoken_tr — у рассказа по-турецки). */
+export const spokenFlagsFor = (lang: StoryLang): { kk: true; en: true; uk: true; ko: true; tr: boolean } => ({ kk: true, en: true, uk: true, ko: true, tr: lang === "tr" });
+
+/** ТР4 (#1547): labs семьи матрицы — book_any_lang и, если в книге есть турецкий, lang_tr (как у семьи, выбравшей tr). */
+export const labsFor = (langs: readonly string[]): string[] => (hasTr(langs) ? ["book_any_lang", "lang_tr"] : ["book_any_lang"]);

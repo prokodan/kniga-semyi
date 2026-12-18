@@ -42,7 +42,7 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
   // Л4c (#1352): рассказ по-корейски (корё мар целиком, interview_lang_full) — корейские клипы «Рецепта семьи» (ko:recipe-…)
   const askLang = recordAskLang(st.spoken_langs, (f) => flagFor(f, ctx));
   const askKo = askLang === "ko";
-  // Л5a (#1362): рассказ по-английски / по-украински — блок на этом языке (тексты Л4b, клипы en:recipe-… / uk:recipe-…)
+  // Л5a (#1362): рассказ по-английски / по-украински (ТР4 #1544 — и по-турецки) — блок на этом языке (тексты Л4b / ТР2, клипы en:recipe-… / uk:recipe-… / tr:recipe-…)
   const nativeAsk = isRecipeAskLang(askLang) ? askLang : null;
   const kkVoice =
     showKk && tellsInKkOnly(st.spoken_langs)

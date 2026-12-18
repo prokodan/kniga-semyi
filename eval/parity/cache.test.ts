@@ -1,6 +1,7 @@
 // [Л7-аудит] Гипотеза «кэш ИИ: ключ без языка → чужой язык из кэша». Ключ ai_cache = шаг | версия промпта | вход
 // (lib/ai/router.ts). Язык попадает в ключ двумя путями: полем входа и вариантом / дополнением промпта. Здесь для каждого
 // шага, чей ответ зависит от языка, проверено: тот же вход на другом языке даёт другой ключ. Вывод: гипотеза не подтвердилась.
+// ТР4 (#1547): + tr во всех шагах (шесть языков).
 import { describe, expect, it } from "vitest";
 import { promptAddenda, promptVariant } from "@/lib/ai/prompts";
 import { AI_STEPS, inputSchemas, type AiStep } from "@/lib/ai/types";
@@ -22,18 +23,18 @@ const AUDIO = { audioBase64: "AAAA", mimeType: "audio/webm", durationSec: 10 };
 
 describe("кэш ИИ: язык входит в ключ у каждого шага, чей ответ зависит от языка", () => {
   it("edit: история на языке рассказа — свой ключ на каждый язык", () => {
-    const keys = [undefined, "kk", "ko", "en", "uk"].map((lang) => keyParts("edit", lang ? { ...EDIT, lang } : EDIT));
-    expect(new Set(keys).size).toBe(5);
+    const keys = [undefined, "kk", "ko", "en", "uk", "tr"].map((lang) => keyParts("edit", lang ? { ...EDIT, lang } : EDIT));
+    expect(new Set(keys).size).toBe(6);
   });
 
   it("translate: каждая пара «с какого → на какой» — свой ключ (в том числе ru → ko против kk → ko)", () => {
-    const langs = ["ru", "kk", "ko", "en", "uk"];
+    const langs = ["ru", "kk", "ko", "en", "uk", "tr"];
     const pairs = langs.flatMap((from) => langs.filter((to) => to !== from).map((to) => keyParts("translate", { ...TR, from, to })));
-    expect(new Set(pairs).size).toBe(20);
+    expect(new Set(pairs).size).toBe(30);
   });
 
   it("assemble: глава на языке рассказа — свой ключ на каждый язык", () => {
-    const keys = [undefined, "kk", "ko", "en", "uk"].map((lang) => {
+    const keys = [undefined, "kk", "ko", "en", "uk", "tr"].map((lang) => {
       try {
         return keyParts("assemble", lang ? { ...ASM, lang } : ASM);
       } catch (e) {
@@ -41,19 +42,19 @@ describe("кэш ИИ: язык входит в ключ у каждого ша�
       }
     });
     expect(keys.filter((k) => k.startsWith("схема"))).toEqual([]);
-    expect(new Set(keys).size).toBe(5);
+    expect(new Set(keys).size).toBe(6);
   });
 
   it("next_question и completeness: мостик и уточнение на языке вопросов — свой ключ", () => {
     for (const [step, base] of [["next_question", NEXT], ["completeness", DONE]] as const) {
-      const keys = [undefined, "kk", "ko", "en", "uk"].map((lang) => keyParts(step, lang ? { ...base, lang } : base));
-      expect(new Set(keys).size, step).toBe(5);
+      const keys = [undefined, "kk", "ko", "en", "uk", "tr"].map((lang) => keyParts(step, lang ? { ...base, lang } : base));
+      expect(new Set(keys).size, step).toBe(6);
     }
   });
 
   it("recipe_extract: карточка рецепта словами рассказчика — свой ключ на каждый язык", () => {
-    const keys = [undefined, "kk", "ko", "en", "uk"].map((lang) => keyParts("recipe_extract", lang ? { ...RECIPE, lang } : RECIPE));
-    expect(new Set(keys).size).toBe(5);
+    const keys = [undefined, "kk", "ko", "en", "uk", "tr"].map((lang) => keyParts("recipe_extract", lang ? { ...RECIPE, lang } : RECIPE));
+    expect(new Set(keys).size).toBe(6);
   });
 
   it("transcribe: язык рассказа (spokenLangs / languageHint) — в ключе", () => {
@@ -64,16 +65,17 @@ describe("кэш ИИ: язык входит в ключ у каждого ша�
       keyParts("transcribe", { ...AUDIO, languageHint: "en", spokenLangs: ["en"] }),
       keyParts("transcribe", { ...AUDIO, languageHint: "uk", spokenLangs: ["uk"] }),
       keyParts("transcribe", { ...AUDIO, languageHint: "ko", spokenLangs: ["ko"] }), // Л9b (#1423): «По-корейски»
+      keyParts("transcribe", { ...AUDIO, languageHint: "tr", spokenLangs: ["tr"] }), // ТР2 (#1540): «Türkçe»
     ];
-    expect(new Set(keys).size).toBe(6);
+    expect(new Set(keys).size).toBe(7);
   });
 
   it("Л9b (#1431): сказка на языке книги — lang во входе и дополнение промпта; без lang — ключ прежний", () => {
     const TALE = { storytellerName: "Рассказчик", stories: [{ title: "t", text_ru: "текст" }], grandchildren: [] };
     const PLAN = { gender: null, pages: 10, stories: [{ id: "s1", part: "из жизни", title: "t", text_ru: "текст" }] };
     for (const [step, input] of [["tale", TALE], ["tale_plan", PLAN]] as const) {
-      const keys = [undefined, "kk", "ko", "en", "uk"].map((lang) => keyParts(step, lang ? { ...input, lang } : input));
-      expect(new Set(keys).size, step).toBe(5);
+      const keys = [undefined, "kk", "ko", "en", "uk", "tr"].map((lang) => keyParts(step, lang ? { ...input, lang } : input));
+      expect(new Set(keys).size, step).toBe(6);
       expect(promptAddenda(step, inputSchemas[step].parse(input)), step).not.toContain("kk");
       expect(promptAddenda(step, inputSchemas[step].parse({ ...input, lang: "kk" })), step).toContain("kk");
     }

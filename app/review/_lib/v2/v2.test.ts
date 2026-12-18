@@ -29,6 +29,7 @@ import {
   type Checked,
   type ControlCard,
 } from "./core";
+import { SEED_CONTROL_PREFIX, seedControlLangs, seedControls } from "./controls";
 import { phraseCards, uiCards, UI_SECTIONS, type PhraseSource } from "./materials";
 import { V2_STRINGS } from "./strings";
 
@@ -59,7 +60,7 @@ describe("приватность: только каталог и вымышле�
 });
 
 describe("каталог", () => {
-  it("фразы: каталог движка (Л1a) на всех пяти языках, плюс банк (ko) и библиотека (все языки, Л4c); одинаковый текст — одна карточка", () => {
+  it("фразы: каталог движка (Л1a) на всех шести языках (ТР4: + tr), плюс банк (ko) и библиотека (все языки, Л4c); одинаковый текст — одна карточка", () => {
     const ru = phraseCards("ru");
     expect(ru.length).toBeGreaterThan(50);
     expect(ru.every((c) => c.source === c.text)).toBe(true);
@@ -70,8 +71,8 @@ describe("каталог", () => {
     expect(kk.some((c) => c.source && c.source !== c.text)).toBe(true);
     const ko = phraseCards("ko");
     expect(ko.some((c) => c.ref.startsWith("phrase:bank:") && /[가-힣]/.test(c.text))).toBe(true);
-    // Л4c (#1352): ko / en / uk — и библиотека (вопросы банка); у фраз каталога, озвученных библиотекой, — ▶
-    for (const lang of ["en", "uk", "ko"] as const) {
+    // Л4c (#1352): ko / en / uk — и библиотека (вопросы банка); у фраз каталога, озвученных библиотекой, — ▶; ТР4 — и tr
+    for (const lang of ["en", "uk", "ko", "tr"] as const) {
       const cards = phraseCards(lang);
       expect(cards.length, lang).toBeGreaterThan(10);
       expect(cards.every((c) => c.ref.startsWith("phrase:") && c.source), lang).toBe(true);
@@ -113,7 +114,7 @@ describe("каталог", () => {
     expect(en.length).toBeGreaterThan(300);
     expect(en.every((c) => c.group.startsWith("ui:") && typeof c.source === "string")).toBe(true);
     expect(en.filter((c) => c.source).length).toBeGreaterThan(300);
-    for (const l of ["kk", "ko", "uk"] as const) expect(uiCards(l).length, l).toBeGreaterThan(300);
+    for (const l of ["kk", "ko", "uk", "tr"] as const) expect(uiCards(l).length, l).toBeGreaterThan(300);
     const ru = uiCards("ru");
     expect(ru.every((c) => c.source === c.text)).toBe(true);
     for (const s of UI_SECTIONS)
@@ -229,6 +230,8 @@ describe("ответ на карточку", () => {
 
   it("адреса и пары: ru-<язык>, persona v2:<ref>, control:ok|fix", () => {
     expect(pairOf("uk")).toBe("ru-uk");
+    expect(pairOf("tr")).toBe("ru-tr");
+    expect(langOfPair("ru-tr")).toBe("tr");
     expect(langOfPair("ru-ru")).toBe("ru");
     expect(langOfPair("ru-de")).toBeNull();
     expect(refOfPersona(personaOf("ui:record.continue"))).toBe("ui:record.continue");
@@ -238,7 +241,7 @@ describe("ответ на карточку", () => {
     expect(isV2Kind("phrases") && !isV2Kind("text") && !isV2Kind(null)).toBe(true);
   });
 
-  it("подписи страницы — на всех пяти языках, с теми же плейсхолдерами", () => {
+  it("подписи страницы — на всех шести языках (ТР4: + tr), с теми же плейсхолдерами", () => {
     const ph = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort().join();
     for (const lang of REVIEW_TASK_LANGS) {
       const s = V2_STRINGS[lang];
@@ -391,9 +394,118 @@ describe("Л4c (#1287): контрольные «Книги» — абзац с 
 });
 
 describe("Л4c (#1343): «Нас понимают?» и надиктованная правка — подсказка языка", () => {
-  it("en / uk — сам язык (не mixed), ru / ko / kk — как было", () => {
+  it("en / uk / tr — сам язык (не mixed), ru / ko / kk — как было", () => {
     expect(languageHint("en")).toBe("en");
     expect(languageHint("uk")).toBe("uk");
+    expect(languageHint("tr")).toBe("tr");
     for (const l of ["ru", "ko", "kk"] as const) expect(languageHint(l)).toBe(l);
+  });
+});
+
+describe("ТР4: турецкий (tr) — шестой язык проверки носителями", () => {
+  it("каталог tr: фразы движка и библиотеки с русским исходником, словарь интерфейса на «Siz», без кириллицы", () => {
+    const phrases = phraseCards("tr");
+    expect(phrases.length).toBeGreaterThan(50);
+    expect(phrases.some((c) => c.ref.startsWith("phrase:catalog:"))).toBe(true);
+    const ui = uiCards("tr");
+    expect(ui.filter((c) => c.source).length).toBeGreaterThan(300);
+    for (const c of [...phrases, ...ui]) expect(c.text, c.ref).not.toMatch(/[\u0400-\u04FF]/);
+  });
+
+  it("подписи страницы tr — турецкие, на «Siz», без кириллицы", () => {
+    const flat = Object.values(V2_STRINGS.tr).flatMap((v) => (typeof v === "string" ? [v] : Object.values(v)));
+    for (const t of flat) expect(t).not.toMatch(/[\u0400-\u04FF]/);
+    expect(V2_STRINGS.tr.title).toBe("Dil kontrolü");
+    expect(flat.join(" ")).not.toMatch(/(?<![\p{L}])(sen|senin|sana)(?![\p{L}])/iu);
+  });
+
+  it("стартовые контрольные tr: «Фраза» и «Интерфейс», вымышленные, с намеренной ошибкой (ждём ✏️), без кириллицы в тексте", () => {
+    expect(seedControlLangs().map((x) => `${x.lang}:${x.type}`).sort()).toEqual(["tr:phrases", "tr:ui"]);
+    for (const type of ["phrases", "ui"] as const) {
+      const list = seedControls("tr", type);
+      expect(list.length, type).toBeGreaterThanOrEqual(CONTROLS.L);
+      for (const c of list) {
+        expect(c.expect).toBe("fix");
+        expect(c.ref.startsWith(`${SEED_CONTROL_PREFIX}tr:`)).toBe(true);
+        expect(c.kind).toBe(type === "phrases" ? "phrase" : "ui_string");
+        expect(c.text).not.toMatch(/[\u0400-\u04FF]/);
+        expect(c.source).toMatch(/[\u0400-\u04FF]/);
+      }
+      // контрольная не повторяет текст каталога (иначе ✏️ по ней — ложная правка верного текста)
+      const real = new Set((type === "phrases" ? phraseCards("tr") : uiCards("tr")).map((c) => c.text.trim().toLowerCase()));
+      for (const c of list) expect(real.has(c.text.trim().toLowerCase()), c.text).toBe(false);
+    }
+    expect(seedControls("tr", "book")).toEqual([]);
+    for (const l of ["ru", "kk", "ko", "en", "uk"] as const) expect(seedControls(l, "phrases")).toEqual([]);
+    // у второго носителя первой идёт другая карточка
+    expect(seedControls("tr", "phrases", 1)[0]!.ref).not.toBe(seedControls("tr", "phrases", 0)[0]!.ref);
+  });
+
+  it("подбор: стартовые контрольные встают в сессию tr и считаются в надёжность; находок по ним нет", () => {
+    const picked = pickCards(phraseCards("tr"), new Map(), seedControls("tr", "phrases"), "M");
+    expect(picked).toHaveLength(REVIEW_TASK_SIZES.M);
+    expect(picked.filter((p) => p.control === "fix")).toHaveLength(CONTROLS.M);
+    expect(reliability([{ expect: "fix", answer: { v: "fix", fix: "Lütfen bana nerede doğduğunuzu anlatın." }, skipped: false }]).hits).toBe(1);
+    expect(reliability([{ expect: "fix", answer: { v: "ok" }, skipped: false }]).hits).toBe(0);
+  });
+
+  it("разбор: ✏️ в задании ru-tr — находка phrase_text пары ru-tr", async () => {
+    const store = new MemoryCheckStore();
+    const ctrl = seedControls("tr", "phrases")[0]!;
+    const link = await store.createLink(
+      {
+        token_hash: hashReviewToken(newReviewToken()),
+        pair: pairOf("tr") as never,
+        kind: "phrases",
+        criteria: [],
+        ui_lang: "tr",
+        reviewer_label: "Н.",
+        items_set: "v2:S:2",
+        expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+      },
+      [
+        {
+          position: 0,
+          kind: "phrase",
+          source_lang: "ru",
+          target_lang: "tr" as never,
+          title: "question",
+          source_text: "Где вы родились?",
+          model_text: "Nerede doğdunuz?",
+          prompt_version: "review_v2",
+          persona: personaOf("phrase:catalog:test:born"),
+          focus_terms: null,
+          item_ref: null,
+        },
+        {
+          position: 1,
+          kind: "phrase",
+          source_lang: "ru",
+          target_lang: "tr" as never,
+          title: ctrl.group,
+          source_text: ctrl.source,
+          model_text: ctrl.text,
+          prompt_version: "control:fix",
+          persona: personaOf(ctrl.ref),
+          focus_terms: null,
+          item_ref: null,
+        },
+      ],
+    );
+    const b = await store.bundle(link);
+    for (const [i, fix] of [[0, "Nerede doğdunuz acaba?"], [1, "Lütfen bana nerede doğduğunuzu anlatın."]] as const)
+      await store.saveFeedback(link.id, { item_id: b.items[i]!.id, paragraph: -1, edited_text: null, ratings: {}, comment: null, skipped: false, terms: { [ANSWER_KEY]: { v: "fix", fix } } as never });
+    const after = await store.bundle(link);
+    const repo = new MemoryDigestRepo();
+    for (const item of after.items)
+      repo.addUnit({
+        link: { id: link.id, pair: link.pair, reviewer_label: link.reviewer_label },
+        item: { ...item, focus_terms: null },
+        feedback: after.feedback.filter((f) => f.item_id === item.id).map((f, i) => ({ ...f, id: `00000000-0000-4000-8000-0000000000${i}${item.position}`, ratings: {} })),
+      });
+    const drafts = v2Drafts(repo.units, "d");
+    expect(drafts).toHaveLength(1);
+    expect(drafts[0]).toMatchObject({ component: "phrase_text", pair: "ru-tr", fix: { src: "phrase:catalog:test:born", right: "Nerede doğdunuz acaba?" } });
+    expect(drafts[0]!.evidence[0]!.note).toMatch(/контрольных 1\/1/);
   });
 });

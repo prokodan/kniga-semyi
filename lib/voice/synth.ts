@@ -398,7 +398,7 @@ export interface SpeechPlan {
 export async function planSpeech(
   text: string,
   /** Л4c (#1352): `lang` — язык вопросов рассказчика не ru: живой синтез текста как есть (без русских форм произношения) */
-  opts: { familyId?: string | null; waitMs?: number; lang?: "ko" | "en" | "uk" } = {},
+  opts: { familyId?: string | null; waitMs?: number; lang?: "ko" | "en" | "uk" | "tr" } = {},
   store: VoiceStore = getVoiceStore(),
 ): Promise<SpeechPlan> {
   const spec = await currentSpec(store);
@@ -483,7 +483,7 @@ export async function prepareSpeech(
   familyId: string | null,
   store: VoiceStore = getVoiceStore(),
   /** Л4c: язык вопросов не ru — синтез текста как есть (тот же хэш, что спросит экран с `lang`) */
-  lang?: "ko" | "en" | "uk",
+  lang?: "ko" | "en" | "uk" | "tr",
 ): Promise<void> {
   try {
     if (familyId && !lang) await fillPronunciations(familyId, { onlyIn: text, ai: false }, store); // правило букв — до синтеза

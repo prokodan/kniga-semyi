@@ -8,6 +8,7 @@ import { blockResume } from "@/lib/interview/policy";
 import { GENDER_TEXTS, nameAskText } from "@/lib/interview/spine";
 import { LIFE_BLOCKS } from "@/lib/types";
 import { fixedTexts, phrase } from "@/lib/interview/phrases";
+import { RECIPE_CLARIFY, RECIPE_PHRASES, RECIPE_QUESTIONS } from "@/content/questions/recipe";
 import { ACKS, bankQuestionsIn, ENGINE_PHRASES, FILLERS, isKkLibraryText, isNativeLibraryText, isSyncFiller, libraryCounts, librarySynthText, libraryTexts, NEUTRAL_BRIDGES, SYNC_FILLERS, splitSyncFillers, voicedLangs } from "./library-texts";
 import { segmentText, textKey } from "./text";
 
@@ -115,8 +116,8 @@ describe("#776 новые фразы-ожидания — отдельной г�
 });
 
 describe("Л1a (флаг interview_lang_full): фразы движка из каталога на языках с голосом", () => {
-  it("голос есть у kk (lib/voice/kk.ts) и, с Л3c, у ko, en, uk (реестр языков: слой вопросов ссылается на lib/voice/*)", () => {
-    expect(voicedLangs()).toEqual(["kk", "ko", "en", "uk"]);
+  it("голос есть у kk (lib/voice/kk.ts) и, с Л3c, у ko, en, uk, с ТР4 — у tr (реестр языков: слой вопросов ссылается на lib/voice/*)", () => {
+    expect(voicedLangs()).toEqual(["kk", "ko", "en", "uk", "tr"]);
   });
 
   it("каждая фраза каталога без подстановок — клипом kk (ref kk:<id>); с подстановкой — живой синтез без замены казахских букв", () => {
@@ -131,10 +132,10 @@ describe("Л1a (флаг interview_lang_full): фразы движка из ка
     expect(isKkLibraryText("Сіз оны")).toBe(false);
   });
 
-  it("Л3c: ko, en, uk — вопросы банка, фразы каталога без подстановок и отклики (#1319) клипами своего языка", () => {
+  it("Л3c: ko, en, uk (ТР4 — tr) — вопросы банка, фразы каталога без подстановок и отклики (#1319) клипами своего языка", () => {
     const t = libraryTexts();
     const byLang = (lang: string) => t.filter((x) => x.lang === lang);
-    for (const lang of ["ko", "en", "uk"] as const) {
+    for (const lang of ["ko", "en", "uk", "tr"] as const) {
       const keys = new Set(t.map((x) => x.key));
       // каждая фраза каталога без подстановок есть в библиотеке (своим клипом или общим — одинаковый текст в ru и uk)
       for (const { def, text } of fixedTexts(lang)) expect(keys.has(textKey(text)), `${lang}:${def.id}`).toBe(true);
@@ -171,12 +172,56 @@ describe("Л1a (флаг interview_lang_full): фразы движка из ка
     expect(kk.some((x) => x.ref === "kk:recipe-dish")).toBe(true);
     expect(bankQuestionsIn("kk").length).toBeGreaterThanOrEqual(45);
     const counts = libraryCounts();
-    expect(counts.ru + counts.kk + counts.ko + counts.en + counts.uk).toBe(libraryTexts().length);
+    expect(counts.ru + counts.kk + counts.ko + counts.en + counts.uk + counts.tr).toBe(libraryTexts().length);
   });
 
   it("русская часть библиотеки — как до Л1a: без казахских фраз каталога, ru-фраз не прибавилось", () => {
     const ru = libraryTexts().filter((x) => !x.lang);
     expect(ru.some((x) => /^[a-z]{2}:(engine|filler|wait|ack|neutral|transition|gap|year|name|followup|gentle):/.test(x.ref))).toBe(false);
     expect(ru.some((x) => x.text === phrase("followup:short", "ru"))).toBe(false); // новая фраза каталога — только для языков ≠ ru
+  });
+});
+
+describe("ТР4: турецкий (tr) — голос, как у en / uk", () => {
+  const t = libraryTexts();
+  const tr = t.filter((x) => x.lang === "tr");
+
+  it("вопросы банка (костяк и слои koryo / kz / ua), «Рецепт семьи» и фразы каталога — клипами tr", () => {
+    const bank = bankQuestionsIn("tr");
+    expect(bank.length).toBeGreaterThanOrEqual(45);
+    const keys = new Set(t.map((x) => x.key));
+    for (const q of bank) expect(keys.has(textKey(q.text)), `tr:${q.id}`).toBe(true);
+    expect(tr.find((x) => x.ref === "tr:roots-01")?.kind).toBe("question");
+    for (const q of Object.values(RECIPE_QUESTIONS)) expect(tr.find((x) => x.ref === `tr:recipe-${q.item}`)?.text, q.item).toBe(q.text.tr);
+    for (const [name, line] of Object.entries(RECIPE_PHRASES)) expect(tr.find((x) => x.ref === `tr:recipe:${name}`)?.text, name).toBe(line.tr);
+    for (const [name, line] of Object.entries(RECIPE_CLARIFY)) expect(tr.find((x) => x.ref === `tr:recipe:${name}`)?.text, name).toBe(line.tr);
+    expect(tr.find((x) => x.ref === "tr:engine:greeting")?.text).toBe(phrase("engine:greeting", "tr"));
+    expect(tr.some((x) => x.ref.startsWith("tr:paywall:"))).toBe(false); // текст экрана — не голос
+  });
+
+  it("заставки глав аудиокниги по-турецки — «Bölüm N.» и названия глав", () => {
+    expect(tr.find((x) => x.ref === "tr:audiobook:ch:1")?.text).toBe("Bölüm 1.");
+    expect(tr.find((x) => x.ref === "tr:audiobook:ch:8")?.text).toBe("Bölüm 8.");
+    expect(tr.some((x) => x.ref.startsWith("tr:audiobook:title:"))).toBe(true);
+  });
+
+  it("клипы tr — в самом конце библиотеки: порядок прежних клипов (ru, kk, ko, en, uk, заставки) не меняется", () => {
+    const first = t.findIndex((x) => x.lang === "tr");
+    expect(first).toBeGreaterThan(0);
+    expect(t.slice(first).every((x) => x.lang === "tr")).toBe(true);
+    // заставки прежних языков — до турецкой части
+    expect(t.findIndex((x) => x.ref === "uk:audiobook:ch:1")).toBeLessThan(first);
+    expect(t.findIndex((x) => x.ref === "audiobook:ch:1")).toBeLessThan(first);
+    expect(libraryCounts().tr).toBe(tr.length);
+  });
+
+  it("текст tr идёт в синтез как есть — и клип библиотеки, и фраза каталога с подстановкой", () => {
+    const hi = phrase("engine:greeting", "tr");
+    expect(isNativeLibraryText(hi)).toBe(true);
+    expect(librarySynthText(hi)).toBe(hi);
+    expect(librarySynthText("Bölüm 3.")).toBe("Bölüm 3.");
+    const ask = phrase("name:R3:home", "tr", { home: "Anneanne" });
+    expect(isNativeLibraryText(ask)).toBe(true);
+    expect(librarySynthText(ask)).toBe(ask);
   });
 });

@@ -126,11 +126,11 @@ function clearTimer() {
 }
 
 /**
- * Л4c (#1352): язык речи экрана — язык вопросов рассказчика (ko / en / uk); ru — как было. Облаку уходит во тело
+ * Л4c (#1352): язык речи экрана — язык вопросов рассказчика (ko / en / uk; ТР4 — tr); ru — как было. Облаку уходит во тело
  * /api/voice/speak (живой синтез — текст как есть, без русских правил произношения), голосу браузера — свой язык.
  */
-export type SpeechLang = "ru" | "ko" | "en" | "uk";
-const BROWSER_LANG: Record<SpeechLang, string> = { ru: "ru-RU", ko: "ko-KR", en: "en-US", uk: "uk-UA" };
+export type SpeechLang = "ru" | "ko" | "en" | "uk" | "tr";
+const BROWSER_LANG: Record<SpeechLang, string> = { ru: "ru-RU", ko: "ko-KR", en: "en-US", uk: "uk-UA", tr: "tr-TR" };
 let speechLang: SpeechLang = "ru";
 export function setSpeechLang(lang: SpeechLang | null | undefined): void {
   speechLang = lang ?? "ru";
@@ -1212,7 +1212,7 @@ function speakBrowser(spoken: string, opts: { auto?: boolean; onEnd?: () => void
   synth.cancel();
   stopAudio();
   const u = new SpeechSynthesisUtterance(browserFallbacks.get(text) ?? spoken);
-  u.lang = BROWSER_LANG[speechLang]; // Л4c: ko / en / uk — свой язык браузера (ru — как было)
+  u.lang = BROWSER_LANG[speechLang]; // Л4c: ko / en / uk (ТР4 — tr) — свой язык браузера (ru — как было)
   u.rate = 0.9; // чуть медленнее — для старших
   const voice = ruVoice();
   if (voice) u.voice = voice;

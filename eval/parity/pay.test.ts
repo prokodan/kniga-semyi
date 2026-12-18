@@ -51,7 +51,7 @@ import { languagesFor } from "@/lib/i18n/languages";
 import { audiobookLangName } from "@/lib/payments/audiobook";
 import { translate } from "@/lib/i18n/translate";
 import type { BookLang } from "@/lib/types";
-import { BOOK_SETS, ISSUES, bookLabel } from "./dims";
+import { BOOK_SETS, ISSUES, bookFlagsFor, bookLabel, hasTr } from "./dims";
 
 const ROOT = process.cwd();
 const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
@@ -98,6 +98,19 @@ describe("«Добавить язык»: готовые истории вста�
     expect(await writeBookLangs("fam-1", ["kk", "ko"], { kk: true, any: true })).toEqual([]);
   });
 
+  it("ТР4 (#1547): книга ru | kk → + tr: русская история встаёт на перевод только с lang_tr; kk → kk | tr — история на языке рассказа тоже", async () => {
+    const row = (story_id: string, lang: string, is_original = false) => ({ story_id, lang, title: "t", text: "Мен 1941 жылы туылдым.", quote: null, is_original });
+    db.stories = [ru("s-1")];
+    db.texts = [row("s-1", "ru"), row("s-1", "kk")];
+    // lang_tr выключен: докупленный турецкий конвейер не видит — переводить нечего (как en / uk без book_any_lang)
+    expect(await writeBookLangs("fam-1", ["ru", "kk", "tr"], { kk: true, any: true })).toEqual([]);
+    expect(await writeBookLangs("fam-1", ["ru", "kk", "tr"], bookFlagsFor(["tr"]))).toEqual(["s-1"]);
+    expect(db.langs).toEqual(["ru", "kk", "tr"]);
+    db.stories = [native("s-2")];
+    db.texts = [row("s-2", "kk", true)];
+    expect(await writeBookLangs("fam-1", ["kk", "tr"], bookFlagsFor(["kk", "tr"]))).toEqual(["s-2"]);
+  });
+
   it("языки записаны даже когда переводить нечего (книга без готовых историй)", async () => {
     await writeBookLangs("fam-1", ["uk", "ko"], { kk: true, any: true });
     expect(db.langs).toEqual(["uk", "ko"]);
@@ -137,12 +150,17 @@ describe("«Добавить язык»: собранные главы — на 
 });
 
 describe("матрица · «Добавить язык»: цена и условия одинаковы для всех языков", () => {
+  // ТР4 (#1547): у книги с турецким флаг lang_tr семьи включён (bookFlagsFor); с lang_tr у любой книги в предложениях есть
+  // «Добавить турецкий» — по той же цене. Языков реестра: пять без lang_tr, шесть с ним.
   it.each(BOOK_SETS.map((langs) => ({ langs, name: bookLabel(langs) })))("книга $name: каждое предложение — одна цена, язык ещё не в книге", ({ langs }) => {
-    const offers = addLangOffers(langs as BookLang[], LANG_EXTRA_KZT, { kk: true, any: true });
-    expect(offers.length).toBe(5 - langs.length);
-    for (const o of offers) {
-      expect(o.priceKzt).toBe(LANG_EXTRA_KZT);
-      expect(langs).not.toContain(o.lang);
+    for (const flags of [bookFlagsFor(langs), { ...bookFlagsFor(langs), tr: true }]) {
+      const offers = addLangOffers(langs as BookLang[], LANG_EXTRA_KZT, flags);
+      expect(offers.length).toBe((flags.tr ? 6 : 5) - langs.length);
+      for (const o of offers) {
+        expect(o.priceKzt).toBe(LANG_EXTRA_KZT);
+        expect(langs).not.toContain(o.lang);
+      }
+      expect(offers.some((o) => o.lang === "tr")).toBe(flags.tr && !hasTr(langs));
     }
   });
 

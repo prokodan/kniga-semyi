@@ -1,19 +1,24 @@
-// [Л7-аудит] Матрица паритета, шаги «уровень книги» и «PDF»: подписи книги на пяти языках и настоящая сборка PDF
+// [Л7-аудит] Матрица паритета, шаги «уровень книги» и «PDF»: подписи книги на шести языках и настоящая сборка PDF
 // (react-pdf, шрифты проекта) для книг без прежней пары ru | ko / ru | kk. Проверки: русского текста нет там, где русского
 // нет в книге; пустых разделов нет; год и имена рассказа не потеряны; буквы языка не превратились в пустые квадраты.
+// ТР4 (#1547): сюда же влиты проверки турецкого из book-tr.test.ts (ТР3): наборы с tr — в общей матрице BOOK_SETS,
+// пары tr | ko и uk | tr — TR_EXTRA_SETS; свои турецкие проверки (буквы ç ğ ı İ ö ş ü, «не как по-английски») — ниже.
 import * as mupdf from "mupdf";
 import { describe, expect, it } from "vitest";
+import { EDITION_PROFILES } from "@/content/editions";
 import { BLOCKS } from "@/content/questions/blocks";
 import { chapterPieces, type ChapterText } from "@/lib/book/chapters";
 import { blockTitle, chapterLabel, OTHER_TITLE, STORY_TITLE } from "@/lib/book/display";
+import { mergedTitle, profileFor } from "@/lib/book/assemble/edition";
 import { BEHEST_TITLES } from "@/lib/book/level/behest";
+import { KIN_LEAD, KIN_TITLE } from "@/lib/book/level/kin";
 import { RECIPE_LABELS, RECIPE_TITLE, RECIPES_TITLE } from "@/lib/book/level/recipe";
 import { WORDS_TITLE } from "@/lib/book/level/words";
 import { ANY_PDF_TEXT, composeAnyBook, type AnySectionInput } from "@/lib/book/pdf/any";
 import { DEMO_BOOK } from "@/lib/book/pdf/demo";
 import { renderBook } from "@/lib/book/pdf/render";
 import type { BookLang } from "@/lib/types";
-import { BOOK_SETS, ISSUES, SAMPLES, STORY_LANGS, bookLabel, looksRussian, scriptFits, type StoryLang } from "./dims";
+import { BOOK_SETS, ISSUES, SAMPLES, STORY_LANGS, TR_EXTRA_SETS, TR_LETTERS, bookLabel, looksRussian, scriptFits, type StoryLang } from "./dims";
 
 const LANGS = STORY_LANGS as readonly BookLang[];
 const voiceUrl = (id: string) => `https://kniga.example/listen/${id}?s=AAAAAAAAAAAAAAAAAAAAAA`;
@@ -37,28 +42,49 @@ function pdfText(pdf: Buffer): string {
 }
 const squeeze = (s: string) => s.replace(/\s+/g, "");
 
-/** Книги, которые идут новой моделью PDF (прежние ru; ru|ko; ru|kk — прежним документом, их сторожат свои тесты). */
-const ANY_SETS = BOOK_SETS.filter((l) => !(l[0] === "ru" && (l.length === 1 || l[1] === "ko" || l[1] === "kk")));
+/** Книги, которые идут новой моделью PDF (прежние ru; ru|ko; ru|kk — прежним документом, их сторожат свои тесты). ТР4: + tr | ko, uk | tr. */
+const ANY_SETS = [...BOOK_SETS, ...TR_EXTRA_SETS].filter((l) => !(l[0] === "ru" && (l.length === 1 || l[1] === "ko" || l[1] === "kk")));
+/** Латинская письменность: подписи en / tr проверяем ещё и по буквам (ko — хангыль). */
+const LATIN_OR_KO = (lang: string) => lang === "ko" || lang === "en" || lang === "tr";
 
-describe("подписи книги на пяти языках: названия глав, вставки уровня книги, подписи PDF", () => {
+describe("подписи книги на шести языках: названия глав, вставки уровня книги, подписи PDF", () => {
   it.each(LANGS)("%s: «Глава N», названия восьми глав, «Другие рассказы», «Рассказ» — есть и не по-русски", (lang) => {
     const lines = [chapterLabel(3, lang), OTHER_TITLE[lang], STORY_TITLE[lang], ...BLOCKS.map((b) => blockTitle(b.id, lang))];
     for (const l of lines) {
       expect(l.trim(), "пустая подпись").not.toBe("");
       expect(looksRussian(l, lang), l).toBe(false);
-      if (lang === "ko" || lang === "en") expect(scriptFits(l, lang), l).toBe(true);
+      if (LATIN_OR_KO(lang)) expect(scriptFits(l, lang), l).toBe(true);
     }
     if (lang !== "ru") for (const b of BLOCKS) expect(blockTitle(b.id, lang), `глава ${b.id} названа по-русски`).not.toBe(blockTitle(b.id, "ru"));
+    // ТР3: турецкие названия глав — свои, а не английские
+    if (lang === "tr") for (const b of BLOCKS) expect(blockTitle(b.id, lang), `глава ${b.id} названа по-английски`).not.toBe(blockTitle(b.id, "en"));
   });
 
-  it.each(LANGS)("%s: «Слова нашей семьи», «Наказ внукам», «Рецепт(ы)», подписи карточки рецепта, подписи PDF", (lang) => {
-    const lines = [WORDS_TITLE[lang], BEHEST_TITLES[lang], RECIPE_TITLE[lang], RECIPES_TITLE[lang], ...Object.values(RECIPE_LABELS[lang]), ...Object.values(ANY_PDF_TEXT[lang])];
+  it.each(LANGS)("%s: «Слова нашей семьи» (обе вставки), «Наказ внукам», «Рецепт(ы)», подписи карточки рецепта, подписи PDF", (lang) => {
+    const lines = [KIN_TITLE[lang], KIN_LEAD[lang], WORDS_TITLE[lang], BEHEST_TITLES[lang], RECIPE_TITLE[lang], RECIPES_TITLE[lang], ...Object.values(RECIPE_LABELS[lang]), ...Object.values(ANY_PDF_TEXT[lang])];
     for (const l of lines) {
       expect(l?.trim(), "пустая подпись").toBeTruthy();
       expect(looksRussian(l, lang), l).toBe(false);
-      if (lang === "ko" || lang === "en") expect(scriptFits(l, lang), l).toBe(true);
+      if (LATIN_OR_KO(lang)) expect(scriptFits(l, lang), l).toBe(true);
     }
     if (lang !== "ru") expect([WORDS_TITLE[lang], BEHEST_TITLES[lang], RECIPES_TITLE[lang]]).not.toEqual([WORDS_TITLE.ru, BEHEST_TITLES.ru, RECIPES_TITLE.ru]);
+  });
+
+  // ТР3 → ТР4: турецкие подписи — не латиница «как по-английски»: свои слова и свои буквы
+  it("tr: вставки уровня книги — не английские; в подписях PDF есть турецкие буквы (ç ğ ı İ ö ş ü)", () => {
+    expect([KIN_TITLE.tr, WORDS_TITLE.tr, BEHEST_TITLES.tr, RECIPES_TITLE.tr]).not.toEqual([KIN_TITLE.en, WORDS_TITLE.en, BEHEST_TITLES.en, RECIPES_TITLE.en]);
+    expect(Object.values(ANY_PDF_TEXT.tr).join(" ")).toMatch(TR_LETTERS);
+  });
+
+  it.each(LANGS.filter((l) => l !== "ru"))("%s: версии книги — названия версий и объединённых глав Короткой не по-русски (en / tr / ko — своей письменностью)", (lang) => {
+    const short = profileFor("short");
+    const lines = [...(["childhood", "work", "hardship"] as const).map((b) => mergedTitle(short, b, lang)!), ...Object.values(EDITION_PROFILES).map((p) => p.title[lang])];
+    for (const l of lines) {
+      expect(l?.trim(), "пустая подпись").toBeTruthy();
+      expect(looksRussian(l, lang), l).toBe(false);
+      if (LATIN_OR_KO(lang)) expect(scriptFits(l, lang), l).toBe(true);
+    }
+    if (lang === "tr") for (const b of ["childhood", "work", "hardship"] as const) expect(mergedTitle(short, b, "tr")).not.toBe(mergedTitle(short, b, "en"));
   });
 });
 
@@ -75,6 +101,7 @@ describe("матрица · PDF: модель книги на любом язы�
         expect(b.pieces.length, "пустой раздел").toBeGreaterThan(0);
         expect(looksRussian(b.heading, b.lang), b.heading).toBe(false);
         expect(looksRussian(b.label, b.lang), b.label).toBe(false);
+        if (LATIN_OR_KO(b.lang)) expect(scriptFits(b.heading, b.lang), b.heading).toBe(true);
       }
     }
     const roots = book.chapters.find((c) => c.block === "roots")!;
@@ -84,7 +111,8 @@ describe("матрица · PDF: модель книги на любом язы�
 });
 
 describe("матрица · PDF: настоящая сборка — буквы языка на месте, факты рассказа в тексте", () => {
-  const RENDER: BookLang[][] = [["kk"], ["en"], ["uk"], ["ko"], ["kk", "en"], ["uk", "ko"], ["en", "ru"]];
+  // ТР4: + tr, tr | ru, kk | tr, tr | en (были в book-tr.test.ts, ТР3)
+  const RENDER: BookLang[][] = [["kk"], ["en"], ["uk"], ["ko"], ["tr"], ["kk", "en"], ["uk", "ko"], ["en", "ru"], ["tr", "ru"], ["kk", "tr"], ["tr", "en"]];
   it.each(RENDER.map((langs) => ({ langs, name: bookLabel(langs) })))(
     "книга $name: глава на каждом языке книги, год и место рассказа, оглавление на основном языке",
     async ({ langs }) => {
@@ -98,6 +126,8 @@ describe("матрица · PDF: настоящая сборка — буквы 
       }
       expect(pages).toContain("1941");
       expect(pages).toContain(squeeze(ANY_PDF_TEXT[langs[0]!].contents));
+      // ТР3: турецкие буквы дошли до PDF (шрифт с латиницей Extended-A), а не стали пустыми квадратами
+      if (langs.includes("tr")) expect(pages).toContain(squeeze("Babamın adı San İr'di"));
       // текста рассказа по-русски нет, если русского нет в книге
       if (!langs.includes("ru")) expect(pages).not.toContain(squeeze("Отца звали Сан Ир"));
     },
@@ -105,9 +135,9 @@ describe("матрица · PDF: настоящая сборка — буквы 
   );
 
   it(
-    `книга «только kk» и «только en»: названия продукта по-русски («Книга семьи») в PDF нет · ${ISSUES.A05}`,
+    `книга «только kk», «только en» и «только tr»: названия продукта по-русски («Книга семьи») в PDF нет · ${ISSUES.A05}`,
     async () => {
-      for (const langs of [["kk"], ["en"]] as BookLang[][]) {
+      for (const langs of [["kk"], ["en"], ["tr"]] as BookLang[][]) {
         const pages = pdfText((await renderBook(input(langs))).pdf).toLowerCase();
         expect(pages).not.toContain("книгасемьи");
       }

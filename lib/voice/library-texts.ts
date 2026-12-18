@@ -3,6 +3,7 @@
 // приписки костяка и стандартные переспросы. Фразы с вплетёнными именами и местами, уточнения модели — живой синтез (Г).
 // Л3c (решение Данила 17.12): библиотека на пяти языках — у kk, ko, en, uk те же вопросы банка и фразы каталога
 // (lib/interview/phrases) на своём языке; язык попадает в библиотеку, когда в реестре у его слоя «вопросы» есть голос.
+// ТР4: шестой — tr (те же части, что у en / uk), в самом конце списка: порядок прежних клипов не меняется.
 import { CULTURE_PACKS, packQuestionText, resolveBank } from "@/content/packs";
 import { BLOCKS } from "@/content/questions/blocks";
 import { bankFor, SPINE } from "@/content/questions/spine";
@@ -11,7 +12,7 @@ import { blockResume, blockTransition } from "@/lib/interview/policy";
 import { CONFIRM_TAIL } from "@/lib/interview/names";
 import { GENDER_TEXTS, nameAskText, RECIPE_FOLLOWUP } from "@/lib/interview/spine";
 import { LIFE_BLOCKS } from "@/lib/types";
-import { isLangCode, layerOf } from "@/lib/i18n/languages";
+import { hasVoice } from "@/lib/i18n/languages";
 import { fixedTexts, group, phrase, PHRASE_LANGS, templatePatterns, type PhraseDef, type PhraseLang } from "@/lib/interview/phrases";
 import { RECIPE_CLARIFY, RECIPE_PHRASES, RECIPE_QUESTIONS } from "@/content/questions/recipe";
 import { introTexts } from "@/lib/audiobook/intro";
@@ -30,7 +31,7 @@ export interface LibraryText {
   /** id вопроса банка / имя фразы — для админки */
   ref: string;
   /**
-   * Фраза не по-русски: kk (рассказчик «По-казахски», флаг spoken_kk) и, с Л3c, ko / en / uk — языки, у которых в реестре
+   * Фраза не по-русски: kk (рассказчик «По-казахски», флаг spoken_kk) и, с Л3c, ko / en / uk (с ТР4 — tr) — языки, у которых в реестре
    * включён голос. Синтез — без замены казахских букв и без русских форм произношения.
    */
   lang?: LibraryLang;
@@ -93,12 +94,18 @@ export const NEUTRAL_BRIDGES: readonly string[] = ru("neutral");
 
 /**
  * Л1a: языки, на которых фразы движка уже озвучиваются клипами библиотеки, — у которых слой «вопросы» реестра языков
- * (lib/i18n/languages.ts) ссылается на файл голоса lib/voice/* (kk — lib/voice/kk.ts; ko, en, uk — с Л3c, этот файл).
- * ru — своя часть библиотеки, как до Л1a.
+ * (lib/i18n/languages.ts) ссылается на файл голоса lib/voice/* (kk — lib/voice/kk.ts; ko, en, uk — с Л3c, tr — с ТР4,
+ * этот файл). ru — своя часть библиотеки, как до Л1a. Решение «есть голос» — hasVoice реестра (его же читает оплата).
  */
 export function voicedLangs(): LibraryLang[] {
-  return PHRASE_LANGS.filter((l): l is LibraryLang => l !== "ru" && isLangCode(l) && layerOf(l, "questions").files.some((f) => f.startsWith("lib/voice/")));
+  return PHRASE_LANGS.filter((l): l is LibraryLang => l !== "ru" && hasVoice(l));
 }
+
+/**
+ * ТР4: языки, получившие голос после аудиокниги (А1), — их клипы идут в самом конце библиотеки, после заставок глав,
+ * чтобы порядок прежних клипов не менялся. Новый язык с голосом — сюда же (в конец).
+ */
+const LATE_VOICED: readonly LibraryLang[] = ["tr"];
 
 /** Наборы пакетов, чьи вопросы звучат на языке: костяк и слой культуры этого языка (и слои, где у вопроса есть текст языка). */
 const BANK_PACKS: Record<LibraryLang, string[][]> = {
@@ -107,7 +114,7 @@ const BANK_PACKS: Record<LibraryLang, string[][]> = {
   // Л4c (#1343): и слой kz — казахская семья с рассказом по-английски / по-украински
   en: [["general"], ["general", "ua"], ["general", "koryo"], ["general", "kz"]],
   uk: [["general"], ["general", "ua"], ["general", "kz"]],
-  // ТР2 (#1540): тексты tr есть у костяка и всех слоёв; в библиотеку tr попадёт, когда у слоя «вопросы» появится голос (ТР4)
+  // ТР2 (#1540): тексты tr есть у костяка и всех слоёв; ТР4 — голос (клипы библиотеки), как en / uk
   tr: [["general"], ["general", "koryo"], ["general", "kz"], ["general", "ua"]],
 };
 
@@ -205,22 +212,28 @@ export function libraryTexts(): LibraryText[] {
   // Л3c: то же для ko, en, uk — сначала казахский (порядок прежних клипов не меняется), затем по языку: вопросы банка,
   // блок «Рецепт семьи» (у ko тексты есть) и фразы каталога — отклики, ожидания, мостики, переспросы, приписки (#1319).
   const voiced = voicedLangs();
-  if (voiced.includes("kk")) for (const { def, text } of fixedTexts("kk")) add(text, def.kind as LibraryKind, catalogRef("kk", def), "kk"); // fixedTexts — без экранных (screen)
-  for (const lang of voiced) {
-    if (lang === "kk") continue;
+  const early = voiced.filter((l) => !LATE_VOICED.includes(l));
+  /** Всё, что звучит на языке (кроме kk — своя часть выше): вопросы банка, «Рецепт семьи», фразы каталога без подстановок. */
+  const addLang = (lang: Exclude<LibraryLang, "kk">) => {
     for (const q of bankQuestionsIn(lang)) add(q.text, "question", `${lang}:${q.id}`, lang);
-    // Л5a (#1362): «Рецепт семьи» — и en / uk (тексты Л4b); ko — прежние ссылки `ko:recipe-…`
-    if (lang === "ko" || lang === "en" || lang === "uk") {
-      for (const q of Object.values(RECIPE_QUESTIONS)) add(q.text[lang], "question", `${lang}:recipe-${q.item}`, lang);
-      for (const [name, line] of Object.entries(RECIPE_PHRASES)) add(line[lang], "bridge", `${lang}:recipe:${name}`, lang);
-      for (const [name, line] of Object.entries(RECIPE_CLARIFY)) add(line[lang], "reask", `${lang}:recipe:${name}`, lang);
-    }
+    // Л5a (#1362): «Рецепт семьи» — и en / uk (тексты Л4b); ko — прежние ссылки `ko:recipe-…`; ТР4 — и tr (тексты ТР2)
+    for (const q of Object.values(RECIPE_QUESTIONS)) add(q.text[lang], "question", `${lang}:recipe-${q.item}`, lang);
+    for (const [name, line] of Object.entries(RECIPE_PHRASES)) add(line[lang], "bridge", `${lang}:recipe:${name}`, lang);
+    for (const [name, line] of Object.entries(RECIPE_CLARIFY)) add(line[lang], "reask", `${lang}:recipe:${name}`, lang);
     for (const { def, text } of fixedTexts(lang)) add(text, def.kind as LibraryKind, catalogRef(lang, def), lang);
-  }
+  };
+  if (early.includes("kk")) for (const { def, text } of fixedTexts("kk")) add(text, def.kind as LibraryKind, catalogRef("kk", def), "kk"); // fixedTexts — без экранных (screen)
+  for (const lang of early) if (lang !== "kk") addLang(lang);
   // А1 (#1519, флаг audiobook_v1): заставки глав аудиокниги — «Глава N.» и названия глав версий книги, по-русски и на языках
   // с голосом. В конце списка: порядок прежних клипов не меняется. Новые клипы — staging (workflow voice-library).
   for (const t of introTexts("ru")) add(t.text, "bridge", t.ref);
-  for (const lang of voiced) for (const t of introTexts(lang)) add(t.text, "bridge", `${lang}:${t.ref}`, lang);
+  for (const lang of early) for (const t of introTexts(lang)) add(t.text, "bridge", `${lang}:${t.ref}`, lang);
+  // ТР4: языки с голосом после А1 (tr) — целиком в самом конце: вопросы банка, рецепт, фразы каталога, заставки глав
+  for (const lang of voiced) {
+    if (!LATE_VOICED.includes(lang) || lang === "kk") continue;
+    addLang(lang);
+    for (const t of introTexts(lang)) add(t.text, "bridge", `${lang}:${t.ref}`, lang);
+  }
   cached = [...out.values()];
   return cached;
 }
@@ -236,7 +249,7 @@ let nativeTemplates: RegExp[] | null = null;
 
 /**
  * Текст библиотеки не по-русски (или предложение из него)? Л1a: или фраза каталога с подстановкой («Сіз оны апа деп…»).
- * Л3c: не только казахский — все языки с голосом (kk, ko, en, uk): такой текст идёт в синтез как есть.
+ * Л3c: не только казахский — все языки с голосом (kk, ko, en, uk; ТР4 — tr): такой текст идёт в синтез как есть.
  */
 export function isNativeLibraryText(text: string): boolean {
   nativeCached ??= new Set(libraryTexts().flatMap((t) => (t.lang ? [t.key, ...splitSentences(t.text).map(textKey)] : [])));

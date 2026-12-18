@@ -13,7 +13,7 @@ const Body = z.object({
   /** Сколько сервер ждёт живой синтез в этом запросе (клиент ждёт до 4 с, повторяя запрос) */
   waitMs: z.number().int().min(0).max(MAX_SERVER_WAIT_MS).optional(),
   /** Л4c (#1352): язык вопросов рассказчика (ko / en / uk) — живой синтез текста как есть, без русских правил произношения */
-  lang: z.enum(["ru", "ko", "en", "uk"]).optional(),
+  lang: z.enum(["ru", "ko", "en", "uk", "tr"]).optional(), // ТР4: tr — голосом, как en / uk
 });
 
 // POST /api/voice/speak — #572 (флаг question_voice). Тело { text, waitMs?, lang? } — что озвучивает экран интервью; токен

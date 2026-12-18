@@ -29,5 +29,5 @@ export function spokenLangsOf(id: string, spokenKkOn: SpokenOn): SpokenLang[] | 
   return c ? [...c.langs] : null;
 }
 
-/** Язык вопросов: ru | kk; Л2d — en | uk (только текстом, без голоса); Л8d — ko (spoken_ko); ТР2 — tr (spoken_tr, текстом до ТР4). */
+/** Язык вопросов: ru | kk; Л2d — en | uk (только текстом, без голоса); Л8d — ko (spoken_ko); ТР2 — tr (spoken_tr; ТР4 — голосом, как en / uk). */
 export const askLangOf = (spokenId: string): "ru" | "kk" | "en" | "uk" | "ko" | "tr" => questionVoiceLang(spokenId);

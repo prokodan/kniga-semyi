@@ -104,6 +104,13 @@ describe("правила продажи (чистые)", () => {
     ]);
   });
 
+  it("ТР4 (#1524): следующий язык дорожки A — только с диктором (слой голоса реестра); tr — продаётся", () => {
+    const prices = { base: 6_900, lang: 2_900, redo: 2_900 };
+    const rights = { main: "ru", mainOrderId: "o1", extra: {}, redos: [] };
+    const langs = audiobookOffers({ bookLangs: ["ru", "tr", "xx"], rights, narrated: [], prices }).map((o) => `${o.kind}:${o.lang}`);
+    expect(langs).toEqual(["base:ru", "lang:tr"]); // xx — языка нет в реестре, диктора нет
+  });
+
   it("предложения: без покупки — одна строка «оформить»; после — языки книги и переозвучка только озвученного", () => {
     const prices = { base: 6_900, lang: 2_900, redo: 2_900 };
     expect(audiobookOffers({ bookLangs: ["kk", "ru"], rights: none, narrated: [], prices })).toEqual([{ kind: "base", lang: "kk", state: "buy", priceKzt: 6_900 }]);
