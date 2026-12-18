@@ -123,6 +123,37 @@ const TERMS: Term[] = [
   ["коке", "parent", "m"],
   ["кока", "parent", "m"],
   ["күке", "parent", "m"],
+  // Л9a (#1387): родители и деды на uk / en / ko — главы на языке рассказа (Л6a). Корейские слова — с частицами (wordAt).
+  // «мати» по-украински ещё и «иметь», «чоловік» — и «мужчина», «тату» по-русски — «татуировка»: их здесь нет (обращение
+  // «тату» древо читает только в украинском тексте — lib/tree/build.ts, OTHER_ADDRESS).
+  ["тато", "parent", "m"],
+  ["татко", "parent", "m"],
+  ["батько", "parent", "m"],
+  ["батька", "parent", "m"],
+  ["ненька", "parent", "f"],
+  ["бабуся", "grandparent", "f"],
+  ["дідусь", "grandparent", "m"],
+  ["mother", "parent", "f"],
+  ["mom", "parent", "f"],
+  ["mum", "parent", "f"],
+  ["mommy", "parent", "f"],
+  ["mummy", "parent", "f"],
+  ["father", "parent", "m"],
+  ["dad", "parent", "m"],
+  ["daddy", "parent", "m"],
+  ["grandmother", "grandparent", "f"],
+  ["grandma", "grandparent", "f"],
+  ["granny", "grandparent", "f"],
+  ["grandfather", "grandparent", "m"],
+  ["grandpa", "grandparent", "m"],
+  ["엄마", "parent", "f"],
+  ["어머니", "parent", "f"],
+  ["어머님", "parent", "f"],
+  ["아빠", "parent", "m"],
+  ["아버지", "parent", "m"],
+  ["아버님", "parent", "m"],
+  ["할머니", "grandparent", "f"],
+  ["할아버지", "grandparent", "m"],
   // свойство
   ["свекровь", "parentInLaw", "f"],
   ["свекор", "parentInLaw", "m"],
@@ -209,9 +240,13 @@ const norm = (s: string) =>
 const MOTHER_SIDE = /(по (маме|матери|материнской)|материн|нағашы|нагашы)/;
 const FATHER_SIDE = /(по (папе|отцу|отцовской)|отцовск)/;
 
+/** Л9a (#1387): корейские частицы после слова родства («엄마가», «아버지는», «어머니께서») — слово то же. */
+export const KO_PARTICLE = "(?:께서|에게|한테|이랑|랑|가|는|은|를|을|와|과|께|도|의|이|님)?";
+
 function wordAt(text: string, word: string): number {
   const w = norm(word);
-  const m = new RegExp(`(^|[^\\p{L}])(${w})(?=$|[^\\p{L}])`, "u").exec(text);
+  const tail = /[가-힣]$/u.test(w) ? KO_PARTICLE : "";
+  const m = new RegExp(`(^|[^\\p{L}])(${w})${tail}(?=$|[^\\p{L}])`, "u").exec(text);
   return m ? m.index + (m[1] ?? "").length : -1;
 }
 
