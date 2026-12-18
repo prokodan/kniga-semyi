@@ -100,7 +100,7 @@ describe("правила продажи (чистые)", () => {
       { lang: "ru", track: "B", reason: "primary", orderId: "o1" },
       { lang: "ru", track: "A", reason: "primary", orderId: "o1" },
       { lang: "kk", track: "A", reason: "primary", orderId: "o2" },
-      { lang: "ru", track: "A", reason: "redo", orderId: "o3" },
+      { lang: "ru", track: "A", reason: "redo", orderId: "o3", redoN: 1 },
     ]);
   });
 

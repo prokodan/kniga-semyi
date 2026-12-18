@@ -1,7 +1,7 @@
 import "server-only";
 // А4 (флаг audiobook_v1, решения Данила 18–19.12, #1518): продажа допа «Аудиокнига» на сервере — тот же путь, что у языка
 // книги (buyLang): заказ в orders → платёж (демо проводит сразу) → уведомление → права entitlements → записи аудиокниги через
-// порт А1 (syncAudiobooks: A — «ждёт подтверждения», B — «в очереди»). Промокод — тем же orderWithPromo (одна лучшая скидка).
+// порт А1 — адаптер lib/audiobook (syncAudiobooks: A — «ждёт подтверждения», B — «в очереди»). Промокод — тем же orderWithPromo (одна лучшая скидка).
 //   base — extra.audiobook на основном языке книги (первый язык книги семьи);
 //   lang — extra.audiobook.lang на следующем языке книги (после основного);
 //   redo — extra.audiobook.redo на языке, где первичная озвучка A готова (порт: narrated).
@@ -24,7 +24,7 @@ import {
   type AudiobookOffer,
   type AudiobookRights,
 } from "./audiobook";
-import { memoryAudiobookSale, type AudiobookSalePort } from "./audiobook-port";
+import type { AudiobookSalePort } from "./audiobook-port";
 import { orderWithPromo, promoView, type PromoCtx, type PromoView } from "./promo/checkout";
 import { loadPriceBook, paymentsV2, serverPayments } from "./server";
 import { PaymentError } from "./service";
@@ -37,10 +37,51 @@ export function audiobookOn(family: FamilyLike): boolean {
   return paymentsV2() && flagFor("audiobook_v1", { familyId: family.id, labs: family.labs ?? [], source: family.source });
 }
 
-// Заглушка порта А1 — одна на процесс (до слияния А1; потом — адаптер lib/audiobook).
-const g = globalThis as unknown as { __audiobookSale?: ReturnType<typeof memoryAudiobookSale> };
+/**
+ * Адаптер порта А1 (lib/audiobook, таблица audiobooks; #1523). Одна строка на семью × дорожку × язык:
+ *   первичная — create (или та же строка) → paid: A «ждёт подтверждения», B «в очереди» (и сборка); строка уже дальше
+ *   «ждёт оплаты» — ничего (повтор);
+ *   переозвучка A — redo (готово / ошибка → снова «ждёт подтверждения»), если оплаченных переозвучек языка больше, чем
+ *   redo_count строки (повторный вызов той же покупки — ничего);
+ *   narrated — языки, где строка A «готово» (переозвучка не ждёт).
+ */
+export function a1AudiobookSale(o: { origin?: string } = {}): AudiobookSalePort {
+  return {
+    async open(i) {
+      const ab = await import("@/lib/audiobook");
+      const row = await ab.create({ familyId: i.familyId, track: i.track, lang: i.lang, edition: i.edition });
+      if (row.status === "awaiting_payment") {
+        await ab.paid(i.familyId, row.id, o);
+        return;
+      }
+      if (i.reason !== "redo" || i.track !== "A") return;
+      const done = (await redoCountOf(i.familyId, row.id)) ?? 0;
+      if ((i.redoN ?? 1) <= done) return;
+      if (row.status !== "ready" && row.status !== "failed") return; // продажа не пускает переозвучку до готовой первичной
+      await ab.redo(i.familyId, row.id, { ...o, edition: i.edition });
+    },
+    async narrated(familyId) {
+      const ab = await import("@/lib/audiobook");
+      return (await ab.status(familyId)).filter((v) => v.track === "A" && v.status === "ready").map((v) => v.lang);
+    },
+  };
+}
+
+/** redo_count строки (вид экрана его не отдаёт) — из хранилища А1. */
+async function redoCountOf(familyId: string, id: string): Promise<number | null> {
+  const { audiobookStore } = await import("@/lib/db/audiobook");
+  return (await audiobookStore()?.get(familyId, id))?.redo_count ?? null;
+}
+
+// Тесты правил продажи подменяют порт памятью (memoryAudiobookSale); в приложении — адаптер А1.
+const g = globalThis as unknown as { __audiobookSale?: AudiobookSalePort };
 export function audiobookSalePort(): AudiobookSalePort {
-  return (g.__audiobookSale ??= memoryAudiobookSale());
+  return g.__audiobookSale ?? a1AudiobookSale();
+}
+/** Только тесты: подменить порт (null — вернуть адаптер А1). */
+export function setAudiobookSalePort(port: AudiobookSalePort | null): void {
+  if (port) g.__audiobookSale = port;
+  else delete g.__audiobookSale;
 }
 
 /** Цены допа из каталога (prices; без базы — зеркало миграции). */

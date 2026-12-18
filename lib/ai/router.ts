@@ -72,6 +72,11 @@ export interface RunOptions {
    * исключены — AiUnavailableError (вызов повторит таймер). На кэш не влияет: ключ кэша — шаг, промпт и вход.
    */
   avoidModels?: readonly string[];
+  /**
+   * А2 (флаг audiobook_v1): только эти провайдеры маршрута (аудиокнига — только vertex: по квотам проекта, без суточного
+   * лимита ключа AI Studio). Остальные записи маршрута — пропуск с причиной; ни одной — AiUnavailableError.
+   */
+  onlyProviders?: readonly string[];
 }
 
 /**
@@ -213,8 +218,10 @@ export function createRouter(deps: RouterDeps) {
     const all = await candidates(step, inputLang(input));
     const timeoutMs = all.timeoutMs;
     const avoid = new Set(opts.avoidModels ?? []);
-    const entries = all.entries.filter((e) => !avoid.has(e.model));
+    const only = opts.onlyProviders && !isMock ? new Set<string>(opts.onlyProviders) : null; // заглушка (mock) — вне фильтра
+    const entries = all.entries.filter((e) => !avoid.has(e.model) && (!only || only.has(e.provider)));
     for (const e of all.entries) if (avoid.has(e.model)) attempts.push({ provider: e.provider, model: e.model, reason: "исключена вызовом (не та же модель, что на прошлом шаге)" });
+    for (const e of all.entries) if (only && !only.has(e.provider) && !avoid.has(e.model)) attempts.push({ provider: e.provider, model: e.model, reason: "исключён вызовом (только свои провайдеры)" });
     /** Одна попытка: результат, null — не вышло (идём дальше), "stop" — время шага кончилось. */
     async function attempt(entry: RouteEntry, isLast: boolean): Promise<RunResult<S> | null | "stop"> {
       let callTimeout = timeoutMs;

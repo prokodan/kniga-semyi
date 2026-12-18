@@ -124,6 +124,8 @@ export interface AudiobookOpen {
   track: AudiobookTrack;
   reason: "primary" | "redo";
   orderId: string | null;
+  /** Переозвучка: её номер среди оплаченных переозвучек этого языка (1, 2, …) — по нему порт А1 не повторяет уже сделанную */
+  redoN?: number;
 }
 
 export function audiobookOpens(r: AudiobookRights): AudiobookOpen[] {
@@ -132,7 +134,8 @@ export function audiobookOpens(r: AudiobookRights): AudiobookOpen[] {
     out.push({ lang: r.main, track: "B", reason: "primary", orderId: r.mainOrderId }, { lang: r.main, track: "A", reason: "primary", orderId: r.mainOrderId });
   }
   for (const [lang, orderId] of Object.entries(r.extra)) out.push({ lang, track: "A", reason: "primary", orderId });
-  for (const x of r.redos) out.push({ lang: x.lang, track: "A", reason: "redo", orderId: x.orderId });
+  const n: Record<string, number> = {};
+  for (const x of r.redos) out.push({ lang: x.lang, track: "A", reason: "redo", orderId: x.orderId, redoN: (n[x.lang] = (n[x.lang] ?? 0) + 1) });
   return out;
 }
 

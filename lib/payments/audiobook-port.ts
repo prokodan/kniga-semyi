@@ -1,7 +1,6 @@
 // А4 (флаг audiobook_v1, #1518): порт аудиокниги, которым пользуется продажа, — «право создало запись» и «первичная
-// озвучка готова». Настоящий порт — lib/audiobook (А1: таблица audiobooks, статусы, сборка); пока А1 не слит — заглушка
-// в памяти процесса (memoryAudiobookSale): записи и статусы живут до перезапуска, в Production флаг выключен.
-// Подключение А1: audiobookSalePort() в audiobook-server.ts возвращает адаптер lib/audiobook вместо заглушки.
+// озвучка готова». Настоящая реализация — адаптер порта А1 lib/audiobook (#1523, audiobook-server.ts: a1AudiobookSale);
+// memoryAudiobookSale — память для тестов правил продажи.
 import type { AudiobookTrack } from "./audiobook";
 import type { Edition } from "./catalog";
 
@@ -15,6 +14,8 @@ export interface AudiobookOpenInput {
   /** primary — первая озвучка (входит в цену); redo — оплаченная переозвучка A (снова ждёт подтверждения) */
   reason: "primary" | "redo";
   orderId: string | null;
+  /** Переозвучка: номер среди оплаченных переозвучек языка (1, 2, …) — повторный вызов не делает её второй раз */
+  redoN?: number;
   /** Версия книги на момент покупки (главы аудиокниги — по главам версии); null — семья без версии */
   edition: Edition | null;
 }
@@ -33,7 +34,7 @@ export interface MemoryAudiobookRow extends AudiobookOpenInput {
   status: AudiobookSaleStatus;
 }
 
-/** Заглушка порта в памяти: записи по праву и отметка «озвучено» (тесты и превью до слияния А1). */
+/** Порт в памяти: записи по праву и отметка «озвучено» (тесты правил продажи). */
 export function memoryAudiobookSale(): AudiobookSalePort & { rows: MemoryAudiobookRow[]; markReady(familyId: string, lang: string): void } {
   const rows: MemoryAudiobookRow[] = [];
   const key = (r: Pick<AudiobookOpenInput, "familyId" | "lang" | "track" | "orderId">) => `${r.familyId}|${r.lang}|${r.track}|${r.orderId ?? "-"}`;

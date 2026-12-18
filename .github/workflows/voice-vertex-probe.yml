@@ -47,6 +47,10 @@ on:
         description: "sample: язык строк (kk | ru | ko | en)"
         type: string
         default: "kk"
+      narrator:
+        description: "sample: голос диктора аудиокниги А2 (Gacrux | Charon | Iapetus | Algieba) со стилем диктора; пусто — голос библиотеки"
+        type: string
+        default: ""
       batches:
         description: "burst: сколько пачек по 10 вызовов (12 = 120 вызовов — больше суточного лимита AI Studio)"
         type: string
@@ -73,6 +77,7 @@ jobs:
       BATCHES: ${{ inputs.batches }}
       TEXTS: ${{ inputs.texts }}
       LANG_IN: ${{ inputs.lang }}
+      NARRATOR: ${{ inputs.narrator }}
     steps:
       - name: Сайт и секрет
         env:
@@ -103,7 +108,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$MODE" = "sample" ]; then
             [ "$TARGET" = "staging" ] || { echo "::error::проба озвучки — только staging"; exit 1; }
-            body=$(jq -cn --arg t "$TEXTS" --arg l "$LANG_IN" '{texts: ($t | split("||") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))), lang: $l}')
+            body=$(jq -cn --arg t "$TEXTS" --arg l "$LANG_IN" --arg v "$NARRATOR" '{texts: ($t | split("||") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))), lang: $l, narrator: $v}')
             [ "$(echo "$body" | jq '.texts | length')" -ge 1 ] || { echo "::error::texts пуст"; exit 1; }
             out=$(curl -sS --max-time 75 -X POST -H "Authorization: Bearer $CRON_SECRET" -H "content-type: application/json" -d "$body" "$SITE/api/voice/vertex-probe?mode=sample")
             echo "$out" | jq -c 'del(.items[]?.mp3)' || { echo "::error::ручка ответила не JSON: ${out:0:200}"; exit 1; }

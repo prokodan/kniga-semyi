@@ -64,14 +64,14 @@ export function chapterSkeleton(row: Pick<AudiobookRow, "chapters">, plan: Track
   };
 }
 
-async function download(files: ObjectStore, path: string, to: string): Promise<boolean> {
+export async function download(files: ObjectStore, path: string, to: string): Promise<boolean> {
   const obj = await files.get(AUDIOBOOK_BUCKET, path);
   if (!obj) return false;
   await pipeline(Readable.fromWeb(obj.body as unknown as NodeReadableStream<Uint8Array>), createWriteStream(to, { mode: 0o600 }));
   return true;
 }
 
-async function upload(files: ObjectStore, file: string, path: string, contentType: string): Promise<void> {
+export async function upload(files: ObjectStore, file: string, path: string, contentType: string): Promise<void> {
   await files.putStream(AUDIOBOOK_BUCKET, path, Readable.toWeb(createReadStream(file)) as unknown as ReadableStream<Uint8Array>, { contentType, upsert: true });
 }
 

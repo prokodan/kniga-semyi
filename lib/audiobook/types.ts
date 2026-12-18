@@ -110,6 +110,21 @@ export function workPath(familyId: string, lang: string, storyId: string, part: 
   return `${trackDir(familyId, lang, "B")}/work/${storyId.toLowerCase()}-${part}-${tag}.m4a`;
 }
 
+/**
+ * А2 (#1553): озвученный абзац дорожки A — кэш по отпечатку (текст для голоса + модель + голос + стиль + язык):
+ * `<папка A>/work/p-<hex>.m4a`. Правка абзаца → новый отпечаток → пересинтез только его.
+ */
+export function paraPath(familyId: string, lang: string, hash: string): string {
+  if (!/^[0-9a-f]{16,64}$/.test(hash)) throw new Error("audiobook: неверный отпечаток абзаца");
+  return `${trackDir(familyId, lang, "A")}/work/p-${hash}.m4a`;
+}
+
+/** А2: «Прослушать имена» (А3) — список имён и мест голосом диктора: `<папка A>/names-<hex>.m4a` (кэш по отпечатку списка). */
+export function namesPath(familyId: string, lang: string, hash: string): string {
+  if (!/^[0-9a-f]{16,64}$/.test(hash)) throw new Error("audiobook: неверный отпечаток списка имён");
+  return `${trackDir(familyId, lang, "A")}/names-${hash}.m4a`;
+}
+
 /** Файл аудиокниги семьи (для проверки ссылок и уборки): папка семьи / audiobook / …. */
 export function isAudiobookPath(familyId: string, path: string): boolean {
   return path.startsWith(`${familyId.toLowerCase()}/audiobook/`) && !path.includes("..");
