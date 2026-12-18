@@ -36,6 +36,7 @@ export const edition = {
   "ed.card.choose": "Выбрать «{title}» · {price}",
   "ed.card.upgrade": "Перейти на «{title}» · +{price}",
   "ed.card.diff": "доплата {price}",
+  "ed.card.diffOf": "доплата к вашей версии · полная цена {price}",
   "ed.card.owned": "Ваша версия",
   "ed.card.lower": "Уже входит в вашу версию",
   "ed.card.print": "После заказа печати версия не меняется",

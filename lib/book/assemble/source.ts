@@ -9,7 +9,7 @@ import { BLOCKS } from "@/content/questions/blocks";
 import { ANCESTOR_ITEMS, PORTRAIT_ITEMS, SPINE, captionFor, spineFor, spineItemsForQuestion, spineOrder, type SpineItem } from "@/content/questions/spine";
 import type { AiInput } from "@/lib/ai/types";
 import { sha256, stableStringify } from "@/lib/ai/util";
-import { OTK_THRESHOLDS } from "@/lib/otk/spec";
+import { OTK_THRESHOLDS, type BookVersion } from "@/lib/otk/spec";
 import { factPeople } from "@/lib/pipeline/entities";
 import { yearsRu } from "@/lib/pipeline/years";
 import type { FamilyEntity, LifeBlock, StoryFact } from "@/lib/types";
@@ -100,6 +100,12 @@ export interface ChapterSource {
   blocks?: LifeBlock[];
   /** В1b: название главы версии из нескольких разделов (по-русски, как chapterTitle); нет — название раздела */
   title?: string;
+  /**
+   * В3a (#1508, флаг book_editions): версия книги семьи — проверки главы берут пороги ОТК версии (lib/otk/spec.ts
+   * otkThresholdsFor: у Короткой длина ≤ 1,1, новых слов ≤ 3 %, «Связность» ≥ 3,0). Нет поля, Стандарт и Полная — общие пороги
+   * байт в байт. В хэш источников не входит: на вход ИИ версия не влияет.
+   */
+  edition?: BookVersion;
 }
 
 export const chapterTitle = (block: LifeBlock) => BLOCKS.find((b) => b.id === block)?.ru ?? block;

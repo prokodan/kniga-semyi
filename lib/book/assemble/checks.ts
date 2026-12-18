@@ -33,7 +33,7 @@ export type { ChapterLang };
 // Здесь — только имена, под которыми их знает код сборщика. Как подбирались — docs/DECISIONS.md 01.12 (#447, #498, #501)
 // и 02.12 (#527): «Голос» 55 % (70 % отклонял связные главы с целыми фактами, пересказ — ≤ 40 %); связность 2,8 под
 // оценщика gpt-5.4-mini (он строже Flash на ≈ 0,4 балла).
-import { OTK_THRESHOLDS } from "@/lib/otk/spec";
+import { OTK_THRESHOLDS, otkThresholdsFor } from "@/lib/otk/spec";
 
 /** «Голос»: доля предложений главы, почти дословно взятых из ответов рассказчика. */
 export const VOICE_MIN: number = OTK_THRESHOLDS.voiceMin;
@@ -1096,6 +1096,8 @@ export function checkChapter(src: ChapterSource, c: Composed, lang: ChapterLang 
   const yearsIn = rules ? digitYears : exactYearsRu;
   const issues: CheckIssue[] = c.fixed.map((detail) => ({ check: "fixed" as const, severity: "fixed" as const, detail }));
   const fail = (check: CheckName, detail: string) => issues.push({ check, severity: "fail", detail });
+  // В3a (#1508): пороги длины и новых слов — версии книги (одно место правды с eval версий); без версии — общие, как раньше
+  const ot = otkThresholdsFor(src.edition);
   const ordered = orderStories(src.stories, src.birthYear);
   const ids = shortIds(ordered);
   const sourceText = ordered.map((s) => s.text).join("\n\n");
@@ -1137,7 +1139,7 @@ export function checkChapter(src: ChapterSource, c: Composed, lang: ChapterLang 
   const newShare = chapterTokens.length ? chapterTokens.filter((t) => newWords.includes(t)).length / chapterTokens.length : 0;
   if (extraNumbers.length) fail("facts", `в главе есть числа и годы, которых нет в историях: ${extraNumbers.slice(0, 8).join(", ")}`);
   if (extraNames.length) fail("facts", `в главе есть имена или места, которых нет в историях: ${extraNames.slice(0, 8).join(", ")}`);
-  if (newShare > NEW_WORDS_MAX) fail("facts", `связки добавляют новое содержание — слова не из историй: ${newWords.slice(0, 12).join(", ")}`);
+  if (newShare > ot.newWordsMax) fail("facts", `связки добавляют новое содержание — слова не из историй: ${newWords.slice(0, 12).join(", ")}`);
 
   // факты: ничего не потеряно — числа и годы историй, имена и места историй, facts историй
   const lostUnique = lostFacts(ordered, c.text, lang);
@@ -1149,8 +1151,8 @@ export function checkChapter(src: ChapterSource, c: Composed, lang: ChapterLang 
   const lengthRatio = srcWords ? wordCount(c.text) / srcWords : 0;
   if (voice.sentences > 0 && voice.share < VOICE_MIN)
     fail("voice", `голос: только ${Math.round(voice.share * 100)} % предложений почти дословно из слов рассказчика (нужно ≥ ${Math.round(VOICE_MIN * 100)} %) — меньше пересказа`);
-  if (lengthRatio < LENGTH_MIN) fail("length", `глава короче историй (${lengthRatio.toFixed(2)} от их длины, нужно ≥ ${LENGTH_MIN}) — ничего не сокращай`);
-  if (lengthRatio > LENGTH_MAX) fail("length", `глава длиннее историй (${lengthRatio.toFixed(2)} от их длины, нужно ≤ ${LENGTH_MAX}) — ничего не добавляй`);
+  if (lengthRatio < ot.lengthMin) fail("length", `глава короче историй (${lengthRatio.toFixed(2)} от их длины, нужно ≥ ${ot.lengthMin}) — ничего не сокращай`);
+  if (lengthRatio > ot.lengthMax) fail("length", `глава длиннее историй (${lengthRatio.toFixed(2)} от их длины, нужно ≤ ${ot.lengthMax}) — ничего не добавляй`);
 
   // слова семьи — как в историях
   const vocabulary = familyVocabulary(src);

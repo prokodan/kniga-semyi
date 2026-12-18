@@ -44,6 +44,8 @@ export interface EditionProfile {
   followups: number;
   extras: readonly BookExtra[];
   newChapters: readonly NewChapter[];
+  /** «Голоса семьи» (В2b, #1488): сколько голосов родных на книгу; 0 — главы нет и ссылка для родных не выдаётся. */
+  voices: number;
   audiobook: boolean;
 }
 
@@ -97,6 +99,7 @@ export const EDITION_PROFILES: Readonly<Record<Edition, EditionProfile>> = {
     followups: 1,
     extras: ["tree", "nakaz"],
     newChapters: [],
+    voices: 0,
     audiobook: false,
   },
   standard: {
@@ -107,6 +110,7 @@ export const EDITION_PROFILES: Readonly<Record<Edition, EditionProfile>> = {
     followups: 3,
     extras: ["tree", "nakaz", "family_words", "recipe", "decisions"],
     newChapters: [],
+    voices: 0,
     audiobook: false,
   },
   full: {
@@ -117,6 +121,7 @@ export const EDITION_PROFILES: Readonly<Record<Edition, EditionProfile>> = {
     followups: 3,
     extras: ["tree", "nakaz", "family_words", "recipe", "decisions"],
     newChapters: ["grandkids_ask", "family_voices"],
+    voices: 3,
     audiobook: false,
   },
 };

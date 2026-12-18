@@ -52,8 +52,15 @@ export function EditionCompare(props: LinkMode | RadioMode) {
         const on = props.mode === "radio" && props.selected === card.planId && selectable(card);
         const title = EDITION_PROFILES[card.edition].title[locale];
         const can = props.mode === "radio" ? selectable(card) : choosable(card);
-        // цена версии; у версии выше текущей ниже — «доплата <разница>» (что заплатить сейчас)
-        const price = card.state === "buy" ? formatKzt(card.payKzt) : card.priceKzt !== null && card.state !== "off" ? formatKzt(card.priceKzt) : null;
+        // цена версии; у версии выше текущей (В3a) крупно — что заплатить сейчас («+<разница>»), ниже — полная цена версии
+        const price =
+          card.state === "buy"
+            ? formatKzt(card.payKzt)
+            : card.state === "upgrade"
+              ? `+${formatKzt(card.payKzt)}`
+              : card.priceKzt !== null && card.state !== "off"
+                ? formatKzt(card.priceKzt)
+                : null;
         const stateLine =
           card.state === "owned"
             ? t("ed.card.owned")
@@ -64,7 +71,9 @@ export function EditionCompare(props: LinkMode | RadioMode) {
                 : card.state === "off"
                   ? t("ed.card.off")
                   : card.state === "upgrade"
-                    ? t("ed.card.diff", { price: formatKzt(card.payKzt) })
+                    ? card.priceKzt !== null
+                      ? t("ed.card.diffOf", { price: formatKzt(card.priceKzt) })
+                      : t("ed.card.diff", { price: formatKzt(card.payKzt) })
                     : null;
         const body = (
           <>

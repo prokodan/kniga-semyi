@@ -31,6 +31,7 @@ export const edition: Record<keyof typeof RU, string> = {
   "ed.card.choose": "«{title}» таңдау · {price}",
   "ed.card.upgrade": "«{title}» нұсқасына өту · +{price}",
   "ed.card.diff": "қосымша төлем {price}",
+  "ed.card.diffOf": "нұсқаңызға қосымша төлем · толық бағасы {price}",
   "ed.card.owned": "Сіздің нұсқаңыз",
   "ed.card.lower": "Сіздің нұсқаңызға кіреді",
   "ed.card.print": "Басып шығаруға тапсырыс берілген соң нұсқа өзгермейді",

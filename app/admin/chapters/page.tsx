@@ -94,7 +94,7 @@ export default async function ChaptersPage({ searchParams }: { searchParams: Pro
   // волна 3a: уровень книги — по семьям с главами (последние первыми); семья без флага — null
   const levels: { id: string; level: BookLevelView }[] = [];
   for (const id of [...new Set(ru.map((r) => r.family_id))].slice(0, LEVEL_FAMILIES)) {
-    const level = await getBookLevel(id);
+    const level = await getBookLevel(id, { admin: true }); // В3a: «Неясные места» Короткой видны админам
     if (level) levels.push({ id, level });
   }
   // ОТК: паспорт книги каждого рассказчика этих семей — по тем же строкам и тем же функциям, что отчёт eval

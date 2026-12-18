@@ -1,5 +1,5 @@
 // В2b (#1485, флаг book_editions — в обычном e2e включены все; e2e-prod гоняет только *.prod.spec.ts): «Голоса семьи».
-// Свежая семья выдаёт ссылку «Расскажите о…» → по ней: без согласия запись не принимается; с согласием — принята, свою запись
+// #1488: голоса — у Полной версии: без версии ссылки нет, после демо-оплаты Полной семья выдаёт ссылку «Расскажите о…» → по ней: без согласия запись не принимается; с согласием — принята, свою запись
 // записавший убирает своим ключом (чужим — нет); ссылка родных не открывает книгу, а ссылка книги — запись родных.
 // Страница ссылки показывает согласие (галочка + имя + кто вы) до рекордера. Сам рекордер — те же спеки записи.
 import { expect, test } from "@playwright/test";
@@ -13,6 +13,11 @@ test("голоса семьи: ссылка, согласие, запись, у�
   });
   expect(res.status(), `POST /api/families: ${await res.text()}`).toBe(201);
   const { token } = (await res.json()) as { token: string };
+
+  // #1488: голоса — только у версии «Полная» (профиль версии, не флаг): без версии ссылка не выдаётся; демо-оплата Полной
+  expect((await page.request.post("/api/voices/link", { headers: { "x-family-token": token }, data: {} })).ok()).toBe(false);
+  const paid = await page.request.post("/api/checkout", { headers: { "x-family-token": token }, data: { plan: "digital-3", extras: [], idempotencyKey: `e2e-voices-${Date.now()}` } });
+  expect(paid.ok(), await paid.text()).toBe(true);
 
   const link = await page.request.post("/api/voices/link", { headers: { "x-family-token": token }, data: {} });
   expect(link.status(), await link.text()).toBe(200);

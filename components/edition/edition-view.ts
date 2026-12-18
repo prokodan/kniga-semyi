@@ -7,7 +7,7 @@
 //   • После оплаты: «Глава 2 из 5» по профилю и спокойная строка апгрейда «Хотите полнее? +<разница> ₸ — …».
 //   • Апгрейд — только вверх; после оплаченной печати апгрейда нет (решение Данила по #1491, 18.12): строки не показываем,
 //     карточки выше текущей — «после печати версия не меняется».
-import { EDITION_ESTIMATES, EDITION_PROFILES, EDITIONS, FREE_CHAPTER, editionRank, questionInEdition, type BookExtra, type Edition, type EditionProfile, type NewChapter } from "@/content/editions";
+import { addedByUpgrade, EDITION_ESTIMATES, EDITION_PROFILES, EDITIONS, FREE_CHAPTER, editionRank, questionInEdition, type BookExtra, type Edition, type EditionProfile, type NewChapter } from "@/content/editions";
 import { QUESTIONS } from "@/content/questions/bank";
 import type { LifeBlock } from "@/lib/types";
 
@@ -95,6 +95,8 @@ export interface EditionSituation {
   /** печать уже оплачена — апгрейда нет (#1491) */
   printPaid: boolean;
   prices: EditionPrices;
+  /** В3a: с какой версии семья доплатила до текущей (первая версия до апгрейдов); апгрейда не было — null / нет */
+  from?: Edition | null;
 }
 
 export function editionCards(s: EditionSituation, packs: readonly string[] = []): EditionCard[] {
@@ -183,4 +185,38 @@ export function chapterTitleOf(id: string, lang: "ru" | "ko" | "kk" | "en" | "uk
     if (c) return c.title[lang];
   }
   return null;
+}
+
+// ── В3a: после апгрейда — «Добавились вопросы в главах …» на хабе ──
+
+/**
+ * С какой версии основная книга семьи поднялась до текущей: самая ранняя версия среди её покупок — права book.<версия> (апгрейд
+ * выдаёт право на версию «до», прежнее право остаётся) и «от» у upgrade.<от>.<до>. Апгрейда не было (или версия не выше) — null.
+ */
+export function upgradedFromOf(owned: readonly { sku: string; book: string | null }[], current: Edition | null): Edition | null {
+  if (!current) return null;
+  let from: Edition | null = null;
+  for (const b of owned) {
+    if (b.book !== null) continue;
+    const m = /^(?:upgrade\.([a-z]+)\.[a-z]+|book\.([a-z]+))$/.exec(b.sku);
+    const e = EDITIONS.find((x) => x === (m?.[1] ?? m?.[2]));
+    if (e && (!from || editionRank(e) < editionRank(from))) from = e;
+  }
+  return from && editionRank(from) < editionRank(current) ? from : null;
+}
+
+/**
+ * Вопросы, которые добавил апгрейд «от → до» и на которые ещё нет рассказа, — по главам. Пока они есть, хаб показывает
+ * «В главе «…» добавилось N вопросов» (и в новой сессии тоже: строка считается из покупок и рассказов, а не из сессии).
+ */
+export function addedLeft(
+  from: Edition | null | undefined,
+  to: Edition | null,
+  packs: readonly string[],
+  answered: ReadonlySet<string>,
+): { block: LifeBlock; count: number }[] {
+  if (!from || !to) return [];
+  return addedByUpgrade(from, to, QUESTIONS, packs)
+    .map((a) => ({ block: a.block, count: a.ids.filter((id) => !answered.has(id)).length }))
+    .filter((a) => a.count > 0);
 }

@@ -19,7 +19,7 @@ export async function GET(req: Request) {
     await voicesGate(view.family);
     const t = await getT().then((x) => x.t).catch(() => makeT("ru"));
     const items = await listVoices(view.family.id);
-    const max = voiceLimit(view.family);
+    const max = await voiceLimit(view.family);
     const late = needsProcessing(items.map((i) => i.row));
     if (late.length) {
       const name = view.storyteller?.name ?? "";

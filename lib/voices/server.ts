@@ -198,7 +198,7 @@ export async function listVoices(familyId: string): Promise<VoiceItem[]> {
 
 /** Сколько голосов ещё можно записать семье. */
 export async function voicesLeftFor(family: FamilyCtx): Promise<number> {
-  const limit = voiceLimit(family);
+  const limit = await voiceLimit(family);
   if (!limit) return 0;
   return voicesLeft(await store().list(family.id), limit);
 }

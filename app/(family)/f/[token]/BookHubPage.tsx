@@ -29,6 +29,8 @@ import { entityPhotoPath } from "@/lib/tree";
 import { BlockProgress } from "../../_ui/BlockProgress";
 import { EditionProgress } from "../../_ui/EditionProgress";
 import { familyEditionState } from "../../_ui/edition-server";
+import { addedLeft } from "@/components/edition/edition-view";
+import { DEFAULT_CULTURE_PACKS } from "@/lib/types";
 import { ShareLink } from "../../_ui/ShareLink";
 import { WelcomeLink } from "../../_ui/WelcomeLink";
 import { BookLangs } from "./BookLangs";
@@ -157,7 +159,14 @@ export async function BookHubPage({
       ) : null}
       <section>
         {editions ? (
-          <EditionProgress token={token} covered={progress.covered} state={editions} readOnly={readOnly} v3={v3} />
+          <EditionProgress
+            token={token}
+            covered={progress.covered}
+            state={editions}
+            readOnly={readOnly}
+            v3={v3}
+            added={addedLeft(editions.from, editions.current, family.culture_packs?.length ? family.culture_packs : DEFAULT_CULTURE_PACKS, new Set(fv.stories.flatMap((s) => (s.question_id ? [s.question_id] : []))))}
+          />
         ) : (
           <BlockProgress covered={progress.covered} />
         )}

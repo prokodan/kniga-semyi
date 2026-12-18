@@ -31,6 +31,7 @@ export const edition: Record<keyof typeof RU, string> = {
   "ed.card.choose": "“{title}” 선택 · {price}",
   "ed.card.upgrade": "“{title}”(으)로 바꾸기 · +{price}",
   "ed.card.diff": "차액 {price}",
+  "ed.card.diffOf": "지금 버전과의 차액 · 정가 {price}",
   "ed.card.owned": "지금 구성",
   "ed.card.lower": "지금 구성에 이미 들어 있어요",
   "ed.card.print": "인쇄를 주문하면 구성은 바뀌지 않아요",

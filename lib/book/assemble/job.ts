@@ -301,7 +301,7 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
   const self = teller.entity_id ? entities.find((e) => e.id === teller.entity_id) : undefined;
   const gender = narratorGender({ storyteller: teller.gender ?? null, entity: self?.gender ?? null, answers: stories.map((s) => s.text), name: teller.name });
   return {
-    src: { block: head, ...(group.blocks.length > 1 ? { blocks: group.blocks, title: group.title?.ru } : {}), storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin !== "ru" ? { lang: origin } : {}), ...(q1 ? { q1 } : {}), ...(anyLang && origin !== "ru" ? { langRules: true } : {}) },
+    src: { block: head, ...(group.blocks.length > 1 ? { blocks: group.blocks, title: group.title?.ru } : {}), ...(profile ? { edition: profile.edition } : {}), storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin !== "ru" ? { lang: origin } : {}), ...(q1 ? { q1 } : {}), ...(anyLang && origin !== "ru" ? { langRules: true } : {}) },
     origin,
     ...(anyLang ? { anyLang: true } : {}),
     langs: chapterLangs(fam),
