@@ -11,10 +11,15 @@
 // - ko — имя и 조사 после него; пара частиц выбирается по 받침 нового имени (영수가 → 영숙이, 영숙은 → 영수는, 으로 / 로 — с ㄹ)
 //   общей функцией Л5a (lib/interview/ko-josa.ts → pickJosa); здесь — только пары, которых там нет, и «имя + 이».
 // - en — имя и притяжательное 's (Harold's → Harald's; James' → Jim's).
+// - tr (ТР3) — имя и суффикс через апостроф (Ahmet'in, Ayşe'ye, Kızılorda'da, Ahmet’in); регистр — по правилам tr
+//   (İSTANBUL'DA = İstanbul'da, «ı / I» и «i / İ» — разные буквы). Падежный суффикс пересчитывается для нового имени по
+//   гармонии гласных и последнему звуку (Ahmet'in → Ayşe'nin, Ahmet'e → Ayşe'ye, Ahmet'te → Ayşe'de); другой суффикс —
+//   только если у нового имени тот же класс (гласная и последний звук), иначе форму не трогаем.
 // Во всех языках, кроме ru, имя с заглавной находится только с заглавной («Rose» не задевает «a rose»), похожие слова
 // («Асанов», «영수증», «Haroldson», «Тарасенко») не трогаются: после имени — только формы из списка и не буква.
 import { countRu, replaceRu } from "@/lib/entities/replace";
 import { JOSA_PAIRS, pickJosa } from "@/lib/interview/ko-josa";
+import { lowerIn, upperIn } from "@/lib/i18n/case";
 
 const LETTER = "\\p{L}\\p{M}\\p{N}";
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -244,6 +249,76 @@ function enHits(text: string, name: string): Hit[] {
   return hits;
 }
 
+// ── tr (ТР3) ─────────────────────────────────────────────────────────────────────────────────────────────────────
+const TR_VOWELS = "aıoueiöü";
+const TR_VOICELESS = "fstkçşhp";
+/** Имена, у которых после «a» мягкое «l» — суффикс переднего ряда (Kemal'in, Celal'e). */
+const TR_SOFT_L = new Set(["kemal", "cemal", "celal", "bilal", "hilal", "iclal", "nihal", "ikbal"]);
+/** Класс слова для суффикса: гласная гармонии (a / e / o / ö), на гласную ли конец, глухой ли последний согласный. */
+function trClass(word: string): { v: "a" | "e" | "o" | "ö"; vowelEnd: boolean; voiceless: boolean } | null {
+  const w = lowerIn(word.split(/[\s-]/).at(-1) ?? "", "tr");
+  const last = [...w].reverse().find((c) => TR_VOWELS.includes(c));
+  if (!last || !/\p{L}$/u.test(w)) return null;
+  let v: "a" | "e" | "o" | "ö" = "aı".includes(last) ? "a" : "ei".includes(last) ? "e" : "ou".includes(last) ? "o" : "ö";
+  if (TR_SOFT_L.has(w)) v = "e";
+  const end = w.at(-1)!;
+  return { v, vowelEnd: TR_VOWELS.includes(end), voiceless: TR_VOICELESS.includes(end) };
+}
+const TR_SLOTS = ["gen", "acc", "dat", "loc", "abl", "ins"] as const;
+/** Падежный суффикс для слова: gen «'in / 'nin», acc «'i / 'yi», dat «'e / 'ye», loc «'de / 'te», abl «'den / 'ten», ins «'le / 'yle». */
+function trCase(c: NonNullable<ReturnType<typeof trClass>>, slot: (typeof TR_SLOTS)[number]): string {
+  const a2 = c.v === "a" || c.v === "o" ? "a" : "e";
+  const i4 = { a: "ı", e: "i", o: "u", ö: "ü" }[c.v];
+  const buf = (x: string) => (c.vowelEnd ? x : "");
+  const d = c.voiceless ? "t" : "d";
+  if (slot === "gen") return `${buf("n")}${i4}n`;
+  if (slot === "acc") return `${buf("y")}${i4}`;
+  if (slot === "dat") return `${buf("y")}${a2}`;
+  if (slot === "loc") return `${d}${a2}`;
+  if (slot === "abl") return `${d}${a2}n`;
+  return `${buf("y")}l${a2}`;
+}
+/** Имя → шаблон без учёта регистра по правилам tr: «i» ↔ «İ», «ı» ↔ «I» (флаг i у RegExp путает их). */
+function trPattern(name: string): string {
+  return [...name]
+    .map((ch) => {
+      if (/\s/.test(ch)) return "\\s+";
+      const lo = lowerIn(ch, "tr");
+      const up = upperIn(ch, "tr");
+      return lo !== up && [...lo].length === 1 && [...up].length === 1 ? `[${esc(lo)}${esc(up)}]` : esc(ch);
+    })
+    .join("");
+}
+
+function trHits(text: string, name: string): Hit[] {
+  const from = trClass(name);
+  const hits: Hit[] = [];
+  for (const m of text.matchAll(new RegExp(`${BEFORE}(${trPattern(name)})(?:(['’])([\\p{L}]+))?${AFTER}`, "gu"))) {
+    if (!sameCase(m[1]!, name)) continue;
+    const ap = m[2] ?? "";
+    const suffix = m[3] ?? "";
+    const start = m.index!;
+    hits.push({
+      start,
+      end: start + m[0].length,
+      replace: (to) => {
+        if (!ap) return to;
+        const next = trClass(to);
+        if (!from || !next) return undefined;
+        const low = lowerIn(suffix, "tr");
+        const caps = suffix === upperIn(suffix, "tr") && suffix !== low;
+        const slot = TR_SLOTS.find((x) => trCase(from, x) === low);
+        // падеж узнали — строим его для нового имени; нет — суффикс как есть только у того же класса слова
+        const same = from.v === next.v && from.vowelEnd === next.vowelEnd && from.voiceless === next.voiceless;
+        const out = slot ? trCase(next, slot) : same ? low : undefined;
+        if (out === undefined) return undefined;
+        return `${to}${ap}${caps ? upperIn(out, "tr") : out}`;
+      },
+    });
+  }
+  return hits;
+}
+
 /**
  * Основа слова без формы по правилам языка: 영수가 → 영수, Хасанға → Хасан, Harold's → Harold. Не форма — слово как есть.
  * Нужна правке текста (/draft): «영숙이» → «영수가» — это правка имени «영숙» → «영수». uk / ru — без отрезания
@@ -260,6 +335,7 @@ export function nameBase(word: string, lang: string): string {
     return w;
   }
   if (lang === "en") return w.replace(/(?:['’]s|(?<=s)['’])$/iu, "");
+  if (lang === "tr") return w.replace(/['’]\p{L}+$/u, ""); // ТР3: Ahmet'in → Ahmet
   return w;
 }
 
@@ -269,6 +345,7 @@ function hitsIn(lang: string, text: string, name: string): Hit[] {
   if (lang === "kk") return kkHits(text, name);
   if (lang === "ko") return koHits(text, name);
   if (lang === "en") return enHits(text, name);
+  if (lang === "tr") return trHits(text, name);
   // прочие языки — целое слово, без форм
   return [...text.matchAll(new RegExp(`${BEFORE}${esc(name)}${AFTER}`, "gu"))].map((m) => ({ start: m.index!, end: m.index! + m[0].length, replace: (to: string) => to }));
 }

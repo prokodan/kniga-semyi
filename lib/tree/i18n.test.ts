@@ -7,7 +7,7 @@ import { KIN_KEYS, kinText, placeRoleText, rowSecond, rowText } from "./i18n";
 import { rowTitle } from "./rows";
 
 // у украинского часть слов совпадает с русскими («мама», «брат», «сват») — его покрытие проверяет KIN_KEYS
-const OTHER = ["en", "kk", "ko"] as const;
+const OTHER = ["en", "kk", "ko", "tr"] as const; // ТР3: + tr
 const labelsRu = [...readFileSync(path.join(__dirname, "labels.ts"), "utf8").matchAll(/L\("([^"]+)"/g)].map((m) => m[1]!);
 
 describe("подписи древа на языке интерфейса", () => {
@@ -20,8 +20,8 @@ describe("подписи древа на языке интерфейса", () =>
     }
   });
 
-  it("en / ko — без кириллицы; роли мест и ряды переведены", () => {
-    for (const ru of labelsRu) for (const l of ["en", "ko"] as const) expect(kinText({ ru }, l)).not.toMatch(/[А-Яа-яЁё]/);
+  it("en / ko / tr — без кириллицы; роли мест и ряды переведены", () => {
+    for (const ru of labelsRu) for (const l of ["en", "ko", "tr"] as const) expect(kinText({ ru }, l)).not.toMatch(/[А-Яа-яЁё]/);
     for (const r of PLACE_ROLES) {
       expect(placeRoleText(r, "ru")).toBe(r.ru);
       for (const l of OTHER) expect(placeRoleText(r, l)).not.toBe(r.ru);
@@ -30,9 +30,14 @@ describe("подписи древа на языке интерфейса", () =>
       const t = rowTitle(rel)!;
       expect(rowText(t, rel, "ru")).toBe(t.ru);
       expect(rowText(t, rel, "en")).not.toMatch(/[А-Яа-яЁё]/);
+      expect(rowText(t, rel, "tr")).not.toMatch(/[А-Яа-яЁё]/);
     }
     expect(rowText(rowTitle(0, null, true)!, 0, "ru", true)).toBe("Рассказчица и семья");
     expect(rowText(rowTitle(0, null, true)!, 0, "uk", true)).toBe("Оповідачка і родина");
+    // ТР3: турецкие подписи — свои, не русские
+    expect(kinText({ ru: "внучка" }, "tr")).toBe("kız torunu");
+    expect(placeRoleText({ role: "mother", ru: "мама" }, "tr")).toBe("annesi");
+    expect(rowText(rowTitle(2)!, 2, "tr")).toBe("Torunlar");
   });
 
   it("второй язык ряда не повторяется, если интерфейс уже на нём", () => {

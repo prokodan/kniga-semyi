@@ -10,7 +10,7 @@ import { useT } from "@/lib/i18n/client";
 import type { TaleAccessView, TaleBaseView, TaleFontSet, TaleKind, TaleLang, TaleThreshold } from "@/lib/tale/types";
 import { taleLook } from "./tale-look";
 
-export const LANG_LABEL: Record<TaleLang, string> = { ru: "Русский", ko: "한국어", kk: "Қазақша", en: "English", uk: "Українська" }; // i18n-ok: название языка на нём самом
+export const LANG_LABEL: Record<TaleLang, string> = { ru: "Русский", ko: "한국어", kk: "Қазақша", en: "English", uk: "Українська", tr: "Türkçe" }; // i18n-ok: название языка на нём самом
 
 /** Шрифты сказок (решение Данила 01.12): те же файлы public/fonts/tale, что встраиваются в PDF */
 const FONTS: Record<TaleFontSet, { latin: [string, string]; ko: [string, string]; koScale: number }> = {

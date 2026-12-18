@@ -33,6 +33,11 @@ describe("#1387 древо: обращения к родителям в глав
     ["en", "My mother taught at school, and Dad was a team leader on the collective farm.", ["мама", "папа"]],
     ["ko", "엄마는 학교에서 아이들을 가르치셨고 아버지는 작업반장이셨어요.", ["мама", "папа"]],
     ["ko", "어머니께서 늘 말씀하셨어요.", ["мама"]],
+    // ТР3: турецкий — окончания после основы («annemin», «babamla»), уменьшительное «anneciğim»
+    ["tr", "Annem okulda çocuklara ders verirdi, babam da kolhozda ustabaşıydı.", ["мама", "папа"]],
+    ["tr", "Annemin ekmeği bütün köyde meşhurdu.", ["мама"]],
+    ["tr", "Babacığım, dedim, haydi eve gidelim.", ["папа"]],
+    ["tr", "Anneciğim bize hep masal anlatırdı.", ["мама"]],
   ];
   for (const [lang, text, want] of CASES) {
     it(`${lang}: «${text}» → ${want.join(", ")}`, () => expect(parents(text)).toEqual(want));
@@ -42,6 +47,28 @@ describe("#1387 древо: обращения к родителям в глав
     expect(parents("We lived in a big house in Ushtobe.")).toEqual([]);
     expect(parents("할머니는 우리와 함께 사셨어요.")).toEqual([]);
     expect(parents("My grandmother baked bread every Sunday.")).toEqual([]);
+    // ТР3: «anneanne» / «babaanne» / «dede» — деды, не родители; «annesi» — «его мать», не мама рассказчика
+    expect(parents("Anneannem ve dedem bizimle yaşardı. Babaannemin bahçesi çok büyüktü.")).toEqual([]);
+    expect(parents("Komşumuzun annesi çok iyi bir kadındı.")).toEqual([]);
+    // английская глава — как раньше: имя Anne — не «мама»
+    expect(parents("Anne lived next door to us in Ushtobe.")).toEqual([]);
+  });
+
+  it("ТР3 · parseKin: родители и деды по-турецки, с окончаниями; Anne / Ana / nine без окончания — не родство", () => {
+    expect(parseKin("annem")).toMatchObject({ role: "parent", gender: "f" });
+    expect(parseKin("annemin")).toMatchObject({ role: "parent", gender: "f" });
+    expect(parseKin("babamın")).toMatchObject({ role: "parent", gender: "m" });
+    expect(parseKin("babacığım")).toMatchObject({ role: "parent", gender: "m" });
+    expect(parseKin("anneanne")).toMatchObject({ role: "grandparent", gender: "f", side: "mother" });
+    expect(parseKin("babaannem")).toMatchObject({ role: "grandparent", gender: "f", side: "father" });
+    expect(parseKin("dedemle")).toMatchObject({ role: "grandparent", gender: "m" });
+    expect(parseKin("ninem")).toMatchObject({ role: "grandparent", gender: "f" });
+    expect(parseKin("büyükbaba")).toMatchObject({ role: "grandparent", gender: "m" });
+    expect(parseKin("DEDECİĞİM")).toMatchObject({ role: "grandparent", gender: "m" });
+    expect(parseKin("Anne")).toBeNull();
+    expect(parseKin("Ana")).toBeNull();
+    expect(parseKin("nine children")).toBeNull();
+    expect(parseKin("dedektif")).toBeNull();
   });
 
   it("parseKin: слова родства uk / en / ko, корейские частицы", () => {

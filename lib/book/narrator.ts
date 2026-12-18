@@ -4,6 +4,8 @@
 // (подписи нейтральные: «голосом рассказчика»). Без сервера — тестируется напрямую.
 import type { TreeGender } from "@/lib/types";
 import { textLang } from "@/lib/interview/lang-words";
+import { lowerIn } from "@/lib/i18n/case";
+import { isTurkishText } from "./words";
 
 export type NarratorGender = TreeGender | null;
 
@@ -30,9 +32,21 @@ const NOT_VERB_UK = new Set(["років", "днів", "братів", "бать
 const SELF_F_OTHER = /\b(?:i was (?:a |the )?(?:little |young |only )?(?:girl|daughter)|as a (?:little |young )?girl|i'?m (?:a |the )?(?:only )?daughter)\b|딸로 태어|여자아이였|소녀 시절|외동딸이/giu;
 const SELF_M_OTHER = /\b(?:i was (?:a |the )?(?:little |young |only )?(?:boy|son)|as a (?:little |young )?boy|i'?m (?:a |the )?(?:only )?son)\b|아들로 태어|남자아이였|소년 시절|외아들이/giu;
 
-/** Признаки пола в тексте на uk / en / ko: [женских, мужских]. Русский и казахский текст — null: их считают правила ниже, как раньше. */
+/**
+ * ТР3: tr — род глагол тоже не несёт (как en / ko): только явные слова о себе — «kız çocuğuydum», «tek kızıydım», «kız olarak
+ * doğdum» / «erkek çocuğuydum», «tek oğluydum». Сравнение — после lowerIn(…, "tr") («KIZ» → «kız», «İ» → «i»).
+ */
+const SELF_F_TR = /(?<![\p{L}])(?:kız çocuğu(?:ydum|yken)|küçük (?:bir )?kızken|küçük bir kızdım|tek kızı(?:ydım|yım)|kız olarak doğdum|kızlığımda)(?![\p{L}])/gu;
+const SELF_M_TR = /(?<![\p{L}])(?:erkek çocuğu(?:ydum|yken)|küçük (?:bir )?oğlanken|küçük bir oğlandım|tek oğlu(?:ydum|yum)|oğlan olarak doğdum|askerliğimi yaptım|askerdeyken)(?![\p{L}])/gu;
+
+/** Признаки пола в тексте на uk / en / ko / tr: [женских, мужских]. Русский и казахский текст — null: их считают правила ниже, как раньше. */
 function otherGenderMarks(text: string): [number, number] | null {
   const lang = textLang(text);
+  // ТР3: турецкий текст — свои слова о себе, английские не ищем (textLang знает tr с ТР2; латиница с турецкими буквами — тоже tr)
+  if (lang === "tr" || (lang === "en" && isTurkishText(text))) {
+    const t = lowerIn(text, "tr");
+    return [2 * (t.match(SELF_F_TR)?.length ?? 0), 2 * (t.match(SELF_M_TR)?.length ?? 0)];
+  }
   if (lang === "en" || lang === "ko") return [2 * (text.match(SELF_F_OTHER)?.length ?? 0), 2 * (text.match(SELF_M_OTHER)?.length ?? 0)];
   if (lang !== "uk") return null;
   let f = 2 * (text.match(BORN_F_UK)?.length ?? 0);

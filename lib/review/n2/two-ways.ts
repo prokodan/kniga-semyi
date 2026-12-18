@@ -11,7 +11,7 @@ import { getLangStage, stageAtLeast } from "@/lib/book/assemble/native-stage";
 import { chapterTitle, type ChapterSource } from "@/lib/book/assemble/source";
 import type { LangsStore } from "@/lib/db/langs";
 import { platformStore } from "@/lib/db/staff";
-import { LIFE_BLOCKS, type BookLang, type LifeBlock, type ReviewTaskLang } from "@/lib/types";
+import { LIFE_BLOCKS, REVIEW_TASK_LANGS, type BookLang, type LifeBlock, type ReviewTaskLang } from "@/lib/types";
 import { metered, mockAi, type Ai, type Spend } from "./meter";
 import { PERSONA_PREFIX, langPersonas, personaByKey, personaLabel, personaSource } from "./personas";
 
@@ -31,7 +31,9 @@ export interface SandboxSubject {
 }
 
 export function personaSubjects(): SandboxSubject[] {
-  return langPersonas().map((p) => ({
+  // ТР3: персонажи tr в песочницу не попадают, пока у ревью нет tr (ReviewTaskLang — lib/types, зона Z6; хвост ТР4)
+  const reviewable = (l: string): l is ReviewTaskLang => (REVIEW_TASK_LANGS as readonly string[]).includes(l);
+  return langPersonas().flatMap((p) => (reviewable(p.lang) ? [{ ...p, lang: p.lang }] : [])).map((p) => ({
     key: `${PERSONA_PREFIX}${p.key}`,
     kind: "persona" as const,
     label: personaLabel(p),

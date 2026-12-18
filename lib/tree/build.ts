@@ -10,8 +10,9 @@
 import { factPeople, sameEntity } from "@/lib/pipeline/entities";
 import { genderFromAnswers } from "@/lib/book/narrator";
 import type { FamilyEntity, FamilyRelation, FamilyRelationKind, StoryFact, Storyteller, TreeGender } from "@/lib/types";
-import { isKinOnlyName, KO_PARTICLE, parseKin, plainName, type Kin } from "./kinship";
+import { isKinOnlyName, KO_PARTICLE, parseKin, plainName, TR_KIN_TAIL, type Kin } from "./kinship";
 import { textLang } from "@/lib/interview/lang-words";
+import { lowerIn } from "@/lib/i18n/case";
 
 export type TreePerson = Pick<
   FamilyEntity,
@@ -43,7 +44,10 @@ const PARENT_ADDRESS = ["апа", "апам", "анам", "омани", "омм�
  * Л9a (#1387): обращения к родителям в главе на uk / en / ko (Л6a: древо читает главу на языке рассказа) → слово родства
  * parseKin. Русский и казахский текст — только PARENT_ADDRESS, как раньше. en «my mother» — как «мама» (так о маме и пишут).
  */
-const OTHER_ADDRESS: Readonly<Record<"uk" | "en" | "ko", readonly [RegExp, string][]>> = {
+/** ТР3: турецкое слово родства целиком, с окончанием («annemin», «babacığım», «dedemle»); «annesi» («его мать»), «anneanne» — не «anne». */
+const trWord = (stems: string) => new RegExp(`(?:^|[^\\p{L}])(?:${stems})${TR_KIN_TAIL}(?=$|[^\\p{L}])`, "u");
+
+const OTHER_ADDRESS: Readonly<Record<"uk" | "en" | "ko" | "tr", readonly [RegExp, string][]>> = {
   uk: [
     [/(?:^|[^\p{L}'’])(?:тато|тату|тата|татко|татові|батько|батька|батькові)(?=$|[^\p{L}'’])/iu, "тато"],
     [/(?:^|[^\p{L}'’])(?:мама|мамо|мами|мамі|маму|ненька|неньку)(?=$|[^\p{L}'’])/iu, "мама"],
@@ -56,11 +60,28 @@ const OTHER_ADDRESS: Readonly<Record<"uk" | "en" | "ko", readonly [RegExp, strin
     [new RegExp(`(?:^|[^가-힣])(?:엄마|어머니|어머님)${KO_PARTICLE}(?=$|[^가-힣])`, "u"), "어머니"],
     [new RegExp(`(?:^|[^가-힣])(?:아빠|아버지|아버님)${KO_PARTICLE}(?=$|[^가-힣])`, "u"), "아버지"],
   ],
+  // ТР3: текст уже в турецком регистре (lowerIn «tr»); голое «anne» здесь можно — текст турецкий, это не имя Anne.
+  // Деды («babaanne», «dede») parseKin читает как grandparent — узлом родителя не станут (только parent ниже).
+  tr: [
+    [trWord("anne|anam|anacığım"), "annem"],
+    [trWord("baba|babacığım"), "baba"],
+    [trWord("babaanne"), "babaanne"],
+    [trWord("anneanne"), "anneanne"],
+    [trWord("nine"), "ninem"],
+    [trWord("dede"), "dede"],
+  ],
 };
 
-/** Слова родителей, к которым обращается глава: русская / казахская — PARENT_ADDRESS по словам, uk / en / ko — OTHER_ADDRESS. */
+/** ТР3: глава по-турецки — латиница с турецкими буквами (textLang видит в ней en). */
+const TR_TEXT = /[çğıöşüÇĞİÖŞÜ]/;
+
+/** Слова родителей, к которым обращается глава: русская / казахская — PARENT_ADDRESS по словам, uk / en / ko / tr — OTHER_ADDRESS. */
 function parentAddresses(text: string): string[] {
   const lang = textLang(text);
+  if ((lang === "en" || (lang as string) === "tr") && TR_TEXT.test(text)) {
+    const t = lowerIn(text, "tr");
+    return OTHER_ADDRESS.tr.filter(([re]) => re.test(t)).map(([, w]) => w);
+  }
   if (lang === "uk" || lang === "en" || lang === "ko") return OTHER_ADDRESS[lang].filter(([re]) => re.test(text)).map(([, w]) => w);
   const words = new Set(text.toLowerCase().replace(/ё/g, "е").split(/[^\p{L}]+/u));
   return PARENT_ADDRESS.filter((w) => words.has(w));

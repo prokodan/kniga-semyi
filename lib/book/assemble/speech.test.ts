@@ -37,6 +37,12 @@ describe("cleanSpeech — паразиты отдельным кусочком",
     expect(cleanSpeech("음, 우리는 이사했어요. 그, 학교에 다녔어요.", "ko")).toBe("우리는 이사했어요. 학교에 다녔어요.");
     expect(cleanSpeech("그는 음식을 좋아했어요. 뭐 하세요?", "ko")).toBe("그는 음식을 좋아했어요. 뭐 하세요?");
   });
+
+  it("tr (ТР3): «şey», «işte», «yani» отдельно — «İşte» с заглавной тоже; «bir şey» и «ıı» — по правилам", () => {
+    expect(cleanSpeech("İşte, köye taşındık. Babam, şey, madende çalıştı.", "tr")).toBe("Köye taşındık. Babam madende çalıştı.");
+    expect(cleanSpeech("Bir şey söyleyeyim. Ben ıı okula gittim.", "tr")).toBe("Bir şey söyleyeyim. Ben okula gittim.");
+    expect(cleanSpeech("Evet evet, öyleydi.", "tr")).toBe("Evet evet, öyleydi.");
+  });
 });
 
 describe("cleanSpeech — повторы", () => {

@@ -76,14 +76,15 @@ export function meaningIn(w: Pick<FamilyWord, "meaning" | "meanings">, lang: Boo
 /**
  * #545: строка слова для части книги на языке `l` (под русским значением). ko: эквивалент и значение по-корейски
  * («아버지», «국수 — 고려인식 차가운 국수…»); kk: значение по-казахски; en: написание латиницей и значение
- * («beshbarmak — boiled meat…», Л4b #1347); uk: значение по-украински. Ни того, ни другого — null: читатель этой части
+ * («beshbarmak — boiled meat…», Л4b #1347); uk: значение по-украински; tr (ТР3) — как en («beşbarmak — geniş hamur…»). Ни того, ни другого — null: читатель этой части
  * видит русское значение (слово не пропадает), а книга без русского — слова без строки не печатает.
  */
 export function wordLine(w: Pick<FamilyWord, "equivalents" | "meanings">, l: Exclude<BookLang, "ru">): string | null {
   const own = w.meanings?.[l]?.trim();
-  const eq = l === "ko" || l === "en" ? w.equivalents[l]?.trim() : undefined;
-  // en: одно написание без значения — не пояснение
-  if (l === "en" && !own) return null;
+  // ТР3: tr — как en: написание латиницей (турецкими буквами) и значение («beşbarmak — geniş hamur…»)
+  const eq = l === "ko" || l === "en" || l === "tr" ? w.equivalents[l]?.trim() : undefined;
+  // en / tr: одно написание без значения — не пояснение
+  if ((l === "en" || l === "tr") && !own) return null;
   if (eq && own) return own === eq || own.startsWith(eq) || own.includes(`(${eq})`) ? own : `${eq} — ${own}`;
   return own || eq || null;
 }
@@ -216,7 +217,7 @@ export interface FamilyWordsInput {
   /**
    * Л6a (#1382, флаг book_any_lang): язык текстов — истории на языке рассказа. Слова самого этого языка в его тексте —
    * обычные слова, не «слова семьи»: у kk — глоссарий пакета kz и казахские домашние слова родства, у uk — пакет ua и
-   * украинские. Слова словаря семьи и корё мар остаются. Нет — русский текст, как было.
+   * украинские, у tr (ТР3) — турецкие домашние обращения (своего пакета у tr нет). Слова словаря семьи и корё мар остаются. Нет — русский текст, как было.
    */
   lang?: BookLang;
 }
@@ -227,6 +228,8 @@ const NATIVE_PACK: Partial<Record<BookLang, string>> = { kk: "kz", uk: "ua" };
 const NATIVE_HOME: Partial<Record<BookLang, ReadonlySet<string>>> = {
   kk: new Set(["апа", "апам", "ана", "анам", "ене", "көке", "көкем", "әке", "әкем", "әже", "әжем", "ата", "атам", "нағашы", "нағашым", "інім", "сіңлім", "қарындасым", "ағай", "аға", "апай", "тәте", "жеңге", "немере", "немерелер", "шөбере"]),
   uk: new Set(["мамо", "тато", "бабуся", "бабуня", "дідусь"]),
+  // ТР3: турецкие домашние обращения — слова языка, не «слова семьи» (в нижнем регистре, как low)
+  tr: new Set(["anneciğim", "anneanne", "babaanne", "babacığım", "nine", "ninem", "nineciğim", "dede", "dedem", "dedeciğim", "abi", "abim", "abla", "ablam", "teyze", "teyzem", "hala", "halam", "amca", "amcam", "dayı", "dayım"]),
 };
 
 /**

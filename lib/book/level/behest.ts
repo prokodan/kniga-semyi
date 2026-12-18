@@ -26,7 +26,7 @@ export interface BehestPhrase {
 
 export const BEHEST_TITLE = "Наказ внукам";
 /**
- * Л2b-2 (#1305, флаг book_any_lang): заголовок вставки на языке рассказа. ko / en / uk / kk — черновик до вычитки
+ * Л2b-2 (#1305, флаг book_any_lang): заголовок вставки на языке рассказа. ko / en / uk / kk / tr — черновик до вычитки
  * носителем (#1286); показ книги на этих языках — Л2c, до него страница и PDF берут BEHEST_TITLE.
  */
 export const BEHEST_TITLES: Readonly<Record<BookLang, string>> = { ru: BEHEST_TITLE, kk: "Немерелерге өсиет", ko: "손주들에게 남기는 말", en: "Words for my grandchildren", uk: "Наказ онукам", tr: "Torunlarıma sözlerim" };

@@ -61,9 +61,9 @@ type Illustrated = { page: number; image: string; fallback: boolean; notice: str
 const DRAW_PARALLEL = 4;
 /** #614: шагов задания «Сказки 2.0» — три (сюжет, повтор сюжета, текст); с запасом на повтор зависшего шага */
 const TALE2_STEPS_MAX = 6;
-const BRAND: Record<TaleLang, string> = { ru: "Сказка · 동화", ko: "동화", kk: "Ертегі", en: "Fairy tale", uk: "Казка" }; // i18n-ok: текст сказки на её языке
-const MORAL: Record<TaleLang, string> = { ru: "Чему учит эта сказка", kk: "Бұл ертегі неге үйретеді", ko: "이 이야기가 들려주는 것", en: "What this tale teaches", uk: "Чого вчить ця казка" }; // i18n-ok: текст сказки на её языке
-const THE_END: Record<TaleLang, string> = { ru: "Конец", kk: "Соңы", ko: "끝", en: "The End", uk: "Кінець" }; // i18n-ok: текст сказки на её языке
+const BRAND: Record<TaleLang, string> = { ru: "Сказка · 동화", ko: "동화", kk: "Ертегі", en: "Fairy tale", uk: "Казка", tr: "Masal" }; // i18n-ok: текст сказки на её языке
+const MORAL: Record<TaleLang, string> = { ru: "Чему учит эта сказка", kk: "Бұл ертегі неге үйретеді", ko: "이 이야기가 들려주는 것", en: "What this tale teaches", uk: "Чого вчить ця казка", tr: "Bu masal ne öğretiyor" }; // i18n-ok: текст сказки на её языке
+const THE_END: Record<TaleLang, string> = { ru: "Конец", kk: "Соңы", ko: "끝", en: "The End", uk: "Кінець", tr: "Son" }; // i18n-ok: текст сказки на её языке
 
 export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: Props) {
   const s = taleLook(v3);
