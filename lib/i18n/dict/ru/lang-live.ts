@@ -6,6 +6,7 @@ export const langLive = {
   "lang.live.name.kk": "казахский",
   "lang.live.name.en": "английский",
   "lang.live.name.uk": "украинский",
+  "lang.live.name.ko": "корейский",
   "lang.live.sheet.title": "На каком языке спрашивать?",
   "lang.live.sheet.lead": "Сменится со следующего вопроса. Записанное остаётся как есть.",
   "lang.live.textOnly": "вопросы будут текстом",

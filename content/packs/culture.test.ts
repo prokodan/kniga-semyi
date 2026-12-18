@@ -38,9 +38,9 @@ describe("general: тексты kk (#233)", () => {
     }
   });
 
-  it("общий пакет по-казахски собирается (40 вопросов), корё-слой по-казахски — пока нет (тексты kk у koryo не писали)", () => {
+  it("общий пакет по-казахски собирается (40 вопросов); Л8d (A-19): корё-слой по-казахски — тоже (тексты kk у koryo есть)", () => {
     expect(resolveBank(["general"], "kk")).toHaveLength(40);
-    expect(() => resolveBank(["general", "koryo"], "kk")).toThrow(/нет текста «kk»/);
+    expect(resolveBank(["general", "koryo"], "kk").find((q) => q.id === "traditions-02")!.kk).toMatch(/чимчи/);
   });
 });
 
@@ -60,11 +60,11 @@ describe("слои: несколько на семью (#233)", () => {
     expect(kk.find((q) => q.id === "traditions-03")!.kk).toMatch(/Наурыз/);
   });
 
-  it("reword заменяет тексты целиком: у kz-вопросов нет корейского, ru и kk про одно", () => {
+  it("reword заменяет тексты целиком: ru, kk и ko про одно (Л8d, A-19: ko у слоя kz есть)", () => {
     const bank = resolveBank(["general", "kz"], "ru");
     const t3 = bank.find((q) => q.id === "traditions-03")!;
     expect(t3.ru).toMatch(/Наурыз/);
-    expect(t3.ko).toBe("");
+    expect(t3.ko).toMatch(/나우르즈/);
     expect(bank.find((q) => q.id === "roots-01")!.minimum).toContain("род (ру), если помнит");
   });
 

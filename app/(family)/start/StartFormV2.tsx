@@ -252,7 +252,8 @@ export function StartFormV2({
   const spokenValue = spoken && spokenOk(spoken) ? spoken : (v3Start?.defaults.spoken ?? defaults.spoken);
   const bookValue = book && bookOk(book) ? book : (v3Start?.defaults.book ?? defaults.book);
   // Л1c: книга RU + KR и без корё-сарам — имя по-корейски тоже пригодится
-  const showKo = packs.includes("koryo") || (Boolean(v3Start) && bookValue === "ru,ko");
+  // Л8d (#1288): и «ko,ru» / «ko» — умолчание интерфейса ko с book_any_lang
+  const showKo = packs.includes("koryo") || (Boolean(v3Start) && bookValue.split(",").includes("ko"));
 
   function toggle(id: string) {
     if (open) setGeneralPicked(false);

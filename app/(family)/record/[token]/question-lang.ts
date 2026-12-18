@@ -13,6 +13,8 @@ export function spokenIdOf(langs: readonly string[] | null | undefined): string 
   // Л2d: рассказ по-английски / по-украински
   if (set.has("en") && set.size === 1) return "en";
   if (set.has("uk") && set.size === 1) return "uk";
+  // Л8d (spoken_ko): рассказ по-корейски
+  if (set.has("ko") && set.size === 1) return "ko";
   if (set.has("kk")) return "ru,kk";
   if (set.has("koryo")) return "ru,koryo";
   return "ru";
@@ -25,5 +27,5 @@ export function spokenLangsOf(id: string, spokenKkOn: SpokenOn): SpokenLang[] | 
   return c ? [...c.langs] : null;
 }
 
-/** Язык вопросов: ru | kk; Л2d — en | uk (только текстом, без голоса). */
-export const askLangOf = (spokenId: string): "ru" | "kk" | "en" | "uk" => questionVoiceLang(spokenId);
+/** Язык вопросов: ru | kk; Л2d — en | uk (только текстом, без голоса); Л8d — ko (spoken_ko). */
+export const askLangOf = (spokenId: string): "ru" | "kk" | "en" | "uk" | "ko" => questionVoiceLang(spokenId);
