@@ -162,3 +162,25 @@ export async function rebuild(familyId: string, id: string, o: { region?: string
     ...(o.edition !== undefined ? { edition: o.edition } : {}),
   });
 }
+
+/**
+ * А4 (#1523): оплаченная переозвучка дорожки A (готово / ошибка → ждёт подтверждения семьи, как первичная после оплаты).
+ * Счётчик пересборок растёт; главы и прогресс — заново. Сборку ставит confirm.
+ */
+export async function redo(familyId: string, id: string, o: { region?: string | null; origin?: string; edition?: Edition | null } = {}): Promise<AudiobookView> {
+  const r = await store(o.region).get(familyId, id);
+  if (!r) throw new AudiobookError("not_found");
+  if (r.track !== "A") throw new AudiobookError("status");
+  return move(familyId, id, "awaiting_confirm", o, {
+    redo_count: r.redo_count + 1,
+    confirmed_at: null,
+    chapters: [],
+    chapters_done: 0,
+    chapters_total: 0,
+    duration_sec: null,
+    ready_at: null,
+    error: null,
+    attempts: 0,
+    ...(o.edition !== undefined ? { edition: o.edition } : {}),
+  });
+}
