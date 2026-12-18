@@ -14,9 +14,10 @@ export type SkuStatus = "sellable" | "soon" | "gift";
 /**
  * Права, которые открывает SKU (entitlements.sku → права). book — книга оплачена (стена после бесплатной главы);
  * print — печать; tale2 — «Сказка»; tale_legacy — старый доп «Сказка для внуков» с книгой (только перенос, не продаётся);
- * lang — докупленный язык (перенос; покупка языка пока по старому пути, см. docs/v3/PAYMENTS.md §8).
+ * lang — докупленный язык (перенос; покупка языка пока по старому пути, см. docs/v3/PAYMENTS.md §8);
+ * audiobook — аудиокнига (А4, флаг audiobook_v1): основной язык или дорожка A на следующем языке; переозвучка права не даёт.
  */
-export type Right = "book" | "print" | "tale2" | "tale_legacy" | "lang";
+export type Right = "book" | "print" | "tale2" | "tale_legacy" | "lang" | "audiobook";
 
 export interface Sku {
   id: string;
@@ -71,6 +72,32 @@ export const SKUS: readonly Sku[] = [
     note: "Наш подарок, когда книга записана целиком: настоящая история простыми словами, 4 страницы с картинками",
   },
   { id: "extra.lang", kind: "extra", status: "sellable", title: "Язык книги", titleKo: "책 언어 추가", note: "Ещё один язык книги", verify: true },
+  // А4 (флаг audiobook_v1, решения Данила 18–19.12): аудиокнига — две дорожки одного товара. Строка заказа языка / переозвучки
+  // несёт meta.lang, право — extra.audiobook.lang.<код> / extra.audiobook.redo.<код> (grantSkuOf). Продаёт ручка семьи под флагом.
+  {
+    id: "extra.audiobook",
+    kind: "extra",
+    status: "sellable",
+    title: "Аудиокнига",
+    titleKo: "오디오북",
+    note: "Две дорожки на основном языке книги: живой голос рассказчика и книга вслух — диктор читает текст по главам",
+  },
+  {
+    id: "extra.audiobook.lang",
+    kind: "extra",
+    status: "sellable",
+    title: "Аудиокнига на ещё одном языке",
+    titleKo: "다른 언어 오디오북",
+    note: "Книга вслух на следующем языке книги — диктор читает текст по главам",
+  },
+  {
+    id: "extra.audiobook.redo",
+    kind: "extra",
+    status: "sellable",
+    title: "Переозвучка аудиокниги",
+    titleKo: "오디오북 다시 녹음",
+    note: "Диктор заново читает книгу вслух на этом языке — после правок текста",
+  },
   {
     id: "sub.family_plus.year",
     kind: "subscription",
@@ -112,6 +139,10 @@ export const DEFAULT_PRICES: Readonly<Record<string, number>> = {
   "extra.tale2": 6_900,
   "extra.little_story": 0,
   "extra.lang": 4_900,
+  // А4: аудиокнига — обе дорожки на основном языке; дорожка A на следующем языке; переозвучка A на языке
+  "extra.audiobook": 6_900,
+  "extra.audiobook.lang": 2_900,
+  "extra.audiobook.redo": 2_900,
   "sub.family_plus.year": 9_900,
   "sub.family_plus.month": 1_490,
   "extra.copy": 17_900,
@@ -178,11 +209,18 @@ export function editionOfSku(sku: string): Edition | null {
   return EDITIONS.find((e) => EDITION_SKU[e] === sku) ?? null;
 }
 
-/** SKU права, которое выдаёт позиция заказа: апгрейд → право на книгу версии «до»; язык → extra.lang.<код>. */
+/** А4: позиции аудиокниги, у которых право — на язык (meta.lang): дорожка A на следующем языке и переозвучка. */
+export const AUDIOBOOK_LANG_SKUS: readonly string[] = ["extra.audiobook.lang", "extra.audiobook.redo"];
+
+/**
+ * SKU права, которое выдаёт позиция заказа: апгрейд → право на книгу версии «до»; язык → extra.lang.<код>;
+ * А4: дорожка A на языке / переозвучка → extra.audiobook.lang.<код> / extra.audiobook.redo.<код>.
+ */
 export function grantSkuOf(line: { sku: string; meta?: Record<string, string> }): string {
   const up = parseUpgrade(line.sku);
   if (up) return EDITION_SKU[up.to];
   if (line.sku === "extra.lang" && line.meta?.lang) return `extra.lang.${line.meta.lang}`;
+  if (AUDIOBOOK_LANG_SKUS.includes(line.sku) && line.meta?.lang) return `${line.sku}.${line.meta.lang}`;
   return line.sku;
 }
 
@@ -194,6 +232,8 @@ export function rightsOf(sku: string): Right[] {
   if (sku === "extra.tale2") return ["tale2"];
   if (sku === "extra.tale") return ["tale_legacy"];
   if (sku.startsWith("extra.lang")) return ["lang"];
+  // А4: основной язык и дорожка A на языке — право «аудиокнига»; переозвучка (extra.audiobook.redo.*) права не добавляет
+  if (sku === "extra.audiobook" || sku.startsWith("extra.audiobook.lang")) return ["audiobook"];
   return [];
 }
 

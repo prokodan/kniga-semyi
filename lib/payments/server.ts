@@ -123,6 +123,10 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
       });
       // В1b (#1493, флаг book_editions): версия книги могла смениться (апгрейд) — главы другого состава на пересборку
       void import("@/lib/book/assemble/refresh").then((m) => m.hookEditionChanged(order.family_id)).catch(() => undefined);
+      // А4 (флаг audiobook_v1): аудиокнига оплачена — записи через порт А1 (A ждёт подтверждения, B в очереди)
+      await import("./audiobook-server")
+        .then((m) => m.audiobookAfterPaid(order))
+        .catch((e: unknown) => console.warn(`[payments] аудиокнига после оплаты № ${order.number}: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`));
     },
     alert: async (_key, text) => void (await sendAccessAlert(text)),
   });

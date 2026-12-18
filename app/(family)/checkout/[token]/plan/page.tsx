@@ -28,6 +28,8 @@ import { buttonCls as buttonV3 } from "@/components/ui/v3/Button";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
+import { audiobookLangName, audiobookRows } from "@/lib/payments/audiobook";
+import { audiobookOn, audiobookShop } from "@/lib/payments/audiobook-server";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -56,13 +58,16 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
   const { locale, t } = await getT();
   const p = serverPayments();
   // Л3 (#1185, флаг accounts_v1): книга по ссылке-приглашению центра — строка «код центра −15 % подставится при оплате»
-  const [book, owned, paidBooks, langPrice, tale, orgCode] = await Promise.all([
+  // А4 (флаг audiobook_v1, #1518): раздел «Аудиокнига» — при любой версии книги и без версии
+  const abOn = audiobookOn(family);
+  const [book, owned, paidBooks, langPrice, tale, orgCode, ab] = await Promise.all([
     loadPriceBook(p.store),
     ownedBooks(family.id),
     paidBooksCount(family.id),
     langChange ? langPriceKzt() : Promise.resolve(0),
     tale2 ? getTaleView(family.id, "tale2").catch((e: unknown) => (console.warn(`[plan] сказка: ${e instanceof Error ? e.message : e}`), null)) : Promise.resolve(null),
     orgCodeForFamily(family.id),
+    abOn ? audiobookShop(family).catch((e: unknown) => (console.warn(`[plan] аудиокнига: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`), null)) : Promise.resolve(null),
   ]);
   const tariff = { token, plans: plansFrom(book), book, owned, paidBooks };
   const digital = digitalRows(tariff, locale);
@@ -74,6 +79,8 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
   const taleItem = tale2
     ? taleRow({ token, priceKzt: tale?.access?.priceKzt ?? book.amounts["extra.tale2"] ?? TALE2_EXTRA_KZT, open: Boolean(tale?.access?.open), threshold: tale?.threshold ?? null }, locale)
     : null;
+
+  const abList = ab ? audiobookRows(token, ab.offers, (l) => audiobookLangName(locale, l), locale) : [];
 
   // Д3c (флаг design_v3): те же разделы и кнопки — карточками /pricing v3
   const v3 = await designV3For(family);
@@ -90,6 +97,7 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
       <Section id="tariff" title={t("plan.digital")} rows={digital} t={t} />
       <Section id="print" title={t("plan.print")} rows={print} t={t} />
       {langList.length ? <Section id="langs" title={t("plan.langs")} rows={langList} t={t} /> : null}
+      {abList.length ? <Section id="audiobook" title={t("plan.audiobook")} rows={abList} t={t} /> : null}
       {taleItem ? (
         <Section id="tale" title={t("plan.tale")} rows={[taleItem]} t={t}>
           {taleItem.state === "buy" ? (
