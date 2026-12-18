@@ -212,7 +212,8 @@ async function runPersona(p: LivePersona, ai: ReturnType<typeof routers>["ai"]):
     const scores = (row?.scores ?? {}) as Record<string, unknown>;
     // хронология: сборщик ставит рассказы по годам (orderStories), не по разделам — значит, годы абзацев главы не идут
     // назад (больше чем на 3 года: «а ещё раньше, в детстве…» в одной фразе — не нарушение порядка глав)
-    const paras = ch ? ch.texts[lang]!.pieces.map((x) => (x.kind === "ladder" ? x.lines.join(" ") : x.text)) : [];
+    // глава, которую ОТК отдал рассказам, тоже собрана: хронологию меряем и по её тексту (строка главы), чтобы сравнить промпты
+    const paras = ch ? ch.texts[lang]!.pieces.map((x) => (x.kind === "ladder" ? x.lines.join(" ") : x.text)) : (row?.text ?? "").split(/\n{2,}/).filter((t) => t.trim());
     const dated = paras.map((t) => ({ t, y: storyYear({ text: t }) })).filter((d): d is { t: string; y: number } => d.y !== null);
     const years = dated.map((d) => d.y);
     const backs = years.filter((y, i) => i > 0 && y < Math.max(...years.slice(0, i)) - 3).length;
