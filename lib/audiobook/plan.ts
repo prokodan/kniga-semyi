@@ -37,6 +37,8 @@ export interface PlanAnswer {
   /** Номер куска внутри рассказа (основная запись и уточнения подряд) — для имени промежуточного файла */
   part: number;
   path: string;
+  /** Длительность записи (с), если известна — для оценки времени склейки главы */
+  durationSec: number | null;
 }
 
 export interface PlanItem {
@@ -107,7 +109,7 @@ export function planTrackB(
         (t, i, all): t is string => Boolean(t) && all.indexOf(t) === i,
       );
       answers += files.length;
-      return { storyId: s.id, lang: s.lang, question, answers: files.map((f, part) => ({ storyId: s.id, part, path: f.path })) };
+      return { storyId: s.id, lang: s.lang, question, answers: files.map((f, part) => ({ storyId: s.id, part, path: f.path, durationSec: f.durationSec })) };
     });
     out.push({
       n,

@@ -182,7 +182,8 @@ async function buildChapter(d: BuildBDeps, row: AudiobookRow, ch: PlanChapter): 
 
     // 2. склейка главы
     const answers = ch.items.flatMap((i) => i.answers.filter((a) => work.has(a.path)));
-    const estSec = answers.length * 60; // длительность почищенных ответов неизвестна без чтения — грубо минута на ответ
+    // оценка по длительностям записей (нет — минута на ответ); замер: глава 20 мин ≈ 15,5 с на одном ядре
+    const estSec = answers.reduce((a, x) => a + (x.durationSec ?? 60), 0);
     if (worked && d.deadline - d.now() < ASSEMBLE_BASE_MS + estSec * ASSEMBLE_MS_PER_SEC) return { state: "more", note };
     if (!answers.length) return { state: "done", durationSec: 0, m4a: null, mp3: null, note };
 
