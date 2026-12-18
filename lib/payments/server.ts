@@ -19,9 +19,9 @@ import { afterPaid } from "./after-paid";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { listedLanguages } from "@/lib/i18n/languages";
-import { distinctBooks, type OwnedBook } from "./books";
+import { distinctBooks, editionItemFor, usesEditions, type OwnedBook } from "./books";
 import type { Locale } from "@/lib/i18n/locales";
-import { defaultPriceBook, findSku, lineTitle, PLAN_SKU, PRICE_VERSION, sellable, SKUS, type PlanId, type PriceBook, type Right } from "./catalog";
+import { defaultPriceBook, findSku, isBookLineSku, lineTitle, PLAN_SKU, planOfSku, PRICE_VERSION, sellable, SKUS, type Edition, type PlanId, type PriceBook, type Right } from "./catalog";
 import { PRODUCT_TITLES, type Plan, type SoonExtra } from "./plans";
 import { matchCommunityCode, parseCommunityCodes } from "./pricing";
 import { LANG_EXTRA_KZT } from "./index";
@@ -183,7 +183,7 @@ export async function paidBookView(familyId: string, locale: Locale = "ru"): Pro
       order = legacy ? legacyAsOrder(legacy) : null;
     }
     if (!order) return null;
-    const book = order.items.find((l) => l.sku.startsWith("book."));
+    const book = order.items.find((l) => isBookLineSku(l.sku));
     return { planId: planOfOrderRow(order), title: book ? lineTitle(book, locale) : "Книга", amountKzt: order.amount_kzt, orderId: order.id, number: order.number || null };
   } catch (e) {
     console.warn("[payments] оплаченная книга:", e instanceof Error ? e.message : e);
@@ -238,6 +238,31 @@ export function pendingAfterMin(raw: string | undefined = process.env.PAY_PENDIN
 /** Сверка зависших заказов (задание payments.reconcile): статус у провайдера → paid / failed, права, expired. */
 export async function reconcilePayments(): Promise<ReconcileResult> {
   return serverPayments().reconcile({ pendingAfterMin: pendingAfterMin() });
+}
+
+/**
+ * В1c (флаг book_editions): версия основной книги семьи по действующим правам — short / standard / full; книги без версии,
+ * не оплачена или сбой базы — null (до оплаты действует только бесплатная глава «Корни»; профиль — content/editions.ts, В1a).
+ */
+export async function familyEdition(familyId: string): Promise<Edition | null> {
+  try {
+    return await serverPayments().editionOf(familyId);
+  } catch (e) {
+    console.warn("[payments] версия книги:", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+/**
+ * В1c (флаг book_editions): SKU основной книги, который продаём семье вместо цифрового тарифа `sku` (book.digital.*):
+ * книга ещё не куплена или уже с версией — версия книги (book.short…) или апгрейд upgrade.<сейчас>.<до>; книга без версии
+ * (оплачена до флага), печать, допы, флаг выключен — `sku` как есть (байт в байт как сейчас).
+ */
+export async function editionBookSku(family: { id: string; labs?: readonly string[] | null }, sku: string, p: Payments = serverPayments()): Promise<string> {
+  const plan = planOfSku(sku);
+  if (!plan || !sku.startsWith("book.digital.") || !flag("book_editions", { familyId: family.id, labs: family.labs ?? null })) return sku;
+  const owned = await p.ownedBooksOf(family.id);
+  return usesEditions(owned) ? (editionItemFor(plan, owned) ?? sku) : sku;
 }
 
 /** Действующие у семьи книги (SKU, уплаченное, ключ книги): по ним — доплата за повышение и зачёт при печати. Сбой — пусто. */

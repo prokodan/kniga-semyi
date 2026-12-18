@@ -123,14 +123,15 @@ describe("POST /api/checkout/gift — «Активировать подарок�
 
     account.current = owner("c");
     const pv = await (await giftCall(token, { code, preview: true })).json();
-    expect(pv.gift).toMatchObject({ sku: "book.digital.standard", title: expect.stringContaining("Стандарт") });
+    // В1c: в тестах book_editions включён — подарок цифровой книги семье с версиями становится версией книги
+    expect(pv.gift).toMatchObject({ sku: "book.standard", title: expect.stringContaining("Стандарт") });
     const res = await giftCall(token, { code });
     expect(res.status).toBe(201);
     const done = await res.json();
-    expect(done).toMatchObject({ status: "paid", sku: "book.digital.standard" });
+    expect(done).toMatchObject({ status: "paid", sku: "book.standard" });
     const order = memoryPaymentsStore().orders.find((o) => o.id === done.orderId)!;
     expect(order).toMatchObject({ amount_kzt: 0, discount_kzt: 14_900, mode: "promo", provider: "promo", status: "paid" });
-    expect(memoryPaymentsStore().entitlements.some((e) => e.order_id === order.id && e.sku === "book.digital.standard")).toBe(true);
+    expect(memoryPaymentsStore().entitlements.some((e) => e.order_id === order.id && e.sku === "book.standard")).toBe(true);
     expect(await promoStore()!.redemptionByOrder(order.id)).toMatchObject({ status: "consumed" });
     // код одноразовый: другой семье уже не подходит
     account.current = null;

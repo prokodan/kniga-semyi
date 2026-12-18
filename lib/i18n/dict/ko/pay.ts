@@ -123,6 +123,8 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "api.pay.empty": "장바구니가 비어 있어요",
   "api.pay.notSellable": "아직 결제할 수 없어요",
   "api.pay.alreadyOwned": "이 책은 이미 있어요. 주문에서 빼 주세요",
+  "api.pay.upgradeNoBook": "먼저 책을 결제해 주세요. 그다음에 더 풍성하게 만들 수 있어요",
+  "api.pay.upgradeStale": "책 버전이 이미 바뀌었어요. 페이지를 새로고침해 주세요",
   "api.pay.noBookLang": "책의 언어가 지정되지 않았어요",
   "api.pay.busy": "다른 탭에서 주문이 바뀌고 있어요. 페이지를 새로 고쳐 주세요",
   "api.pay.closed": "이미 종료된 주문이에요. 다시 주문해 주세요",

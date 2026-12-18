@@ -110,7 +110,8 @@ describe("POST /api/checkout — флаг payments_v2", () => {
     expect(a).toMatchObject({ status: "paid", amountKzt: 14_900, discountKzt: 0, demo: true, repeated: false, redirectUrl: null, plan: "digital-2" });
     const order = mem().orders.find((o) => o.id === a.orderId)!;
     expect(order).toMatchObject({ status: "paid", provider: "demo", mode: "demo", price_version: "2026-12-05" });
-    expect(mem().entitlements.filter((e) => e.order_id === order.id).map((e) => e.sku)).toEqual(["book.digital.standard"]);
+    // В1c: в тестах включены все флаги, в том числе book_editions — право несёт версию книги (без флага — book.digital.standard, тест ниже)
+    expect(mem().entitlements.filter((e) => e.order_id === order.id).map((e) => e.sku)).toEqual(["book.standard"]);
     expect(mem().events.filter((e) => e.order_id === order.id)).toHaveLength(1);
     expect(await hasRight(order.family_id, "book", async () => false)).toBe(true);
     // в demo_orders новый путь не пишет
@@ -122,6 +123,35 @@ describe("POST /api/checkout — флаг payments_v2", () => {
     // та же книга с новым ключом (новое открытие страницы) — не второй заказ
     const third = await pay(token, { plan: "digital-2", idempotencyKey: crypto.randomUUID() });
     expect(await third.json()).toMatchObject({ orderId: a.orderId, repeated: true });
+  });
+
+  it("В1c: без флага book_editions — тариф как сейчас (book.digital.*), байт в байт", async () => {
+    vi.stubEnv("FLAGS_ON", "payments_v2");
+    try {
+      const { token } = await newFamily();
+      const a = await (await pay(token, { plan: "digital-1", idempotencyKey: crypto.randomUUID() })).json();
+      expect(a).toMatchObject({ status: "paid", amountKzt: 12_900 });
+      expect(mem().entitlements.filter((e) => e.order_id === a.orderId).map((e) => e.sku)).toEqual(["book.digital.short"]);
+      const up = await (await pay(token, { plan: "digital-2", idempotencyKey: crypto.randomUUID() })).json();
+      expect(up).toMatchObject({ status: "paid", amountKzt: 2_000 });
+      expect(mem().orders.find((o) => o.id === up.orderId)!.items[0]!.sku).toBe("book.digital.standard");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("В1c: с флагом book_editions — версия книги, тариф полнее — апгрейд upgrade.<сейчас>.<до> (разница цен)", async () => {
+    const { token } = await newFamily();
+    const a = await (await pay(token, { plan: "digital-1", idempotencyKey: crypto.randomUUID() })).json();
+    expect(mem().entitlements.filter((e) => e.order_id === a.orderId).map((e) => e.sku)).toEqual(["book.short"]);
+    const pv = await (await pay(token, { plan: "digital-3", preview: true })).json();
+    expect(pv.preview).toMatchObject({ amountKzt: 4_000, lines: [{ sku: "upgrade.short.full", rule: "upgrade", creditKzt: 12_900 }] });
+    const up = await (await pay(token, { plan: "digital-3", idempotencyKey: crypto.randomUUID() })).json();
+    expect(up).toMatchObject({ status: "paid", amountKzt: 4_000, plan: "digital-3" });
+    expect(mem().entitlements.filter((e) => e.order_id === up.orderId).map((e) => e.sku)).toEqual(["book.full"]);
+    // понижения и повторной оплаты нет: тариф ниже — уже есть, тот же заказ
+    const down = await (await pay(token, { plan: "digital-2", idempotencyKey: crypto.randomUUID() })).json();
+    expect(down).toMatchObject({ repeated: true, orderId: up.orderId });
   });
 
   it("двойной тап без ключа — один заказ", async () => {
