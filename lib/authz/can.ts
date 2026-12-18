@@ -3,6 +3,7 @@
 import {
   FAMILY_ACTIONS,
   ORG_ACTIONS,
+  RELATIVE_ACTIONS,
   SERVICE_ACTIONS,
   type Actor,
   type FamilyAction,
@@ -10,6 +11,7 @@ import {
   type FamilyRole,
   type Need,
   type OrgAction,
+  type RelativeAction,
   type ServiceAction,
   type Verdict,
 } from "./types";
@@ -53,6 +55,7 @@ const VOLUNTEER: ReadonlySet<OrgAction> = new Set<OrgAction>(["kiosk", "org_arch
 
 const isFamilyAction = (a: string): a is FamilyAction => (FAMILY_ACTIONS as readonly string[]).includes(a);
 const isOrgAction = (a: string): a is OrgAction => (ORG_ACTIONS as readonly string[]).includes(a);
+const isRelativeAction = (a: string): a is RelativeAction => (RELATIVE_ACTIONS as readonly string[]).includes(a);
 const isServiceAction = (a: string): a is ServiceAction => (SERVICE_ACTIONS as readonly string[]).includes(a);
 
 /**
@@ -92,9 +95,16 @@ function onFamily(actor: Actor, action: FamilyAction, family: FamilyRef): Verdic
       if (action === "move") return "ok";
       if (action === "read") return actor.grants.includes(family.id.toLowerCase()) ? "ok" : "need_grant";
       return "forbidden";
+    case "relative":
+      return "forbidden"; // В2b: родной по ссылке «Расскажите о…» — ни одного действия семьи
     case "system":
       return SYSTEM_FAMILY.has(action) ? "ok" : "forbidden";
   }
+}
+
+/** В2b: «записать свой голос» — только ссылка родных этой семьи; ссылка семьи, аккаунты и сотрудники — нет. */
+function onRelative(actor: Actor, _action: RelativeAction, family: FamilyRef): Verdict {
+  return actor.kind === "relative" && actor.familyId === family.id ? "ok" : "forbidden";
 }
 
 function onOrg(actor: Actor, action: OrgAction, org: string): Verdict {
@@ -113,6 +123,7 @@ function onService(actor: Actor, action: ServiceAction): Verdict {
 export function can(actor: Actor, need: Need): Verdict {
   const { action } = need;
   if ("family" in need && isFamilyAction(action)) return onFamily(actor, action, need.family);
+  if ("family" in need && isRelativeAction(action)) return onRelative(actor, action, need.family);
   if ("org" in need && isOrgAction(action)) return onOrg(actor, action, need.org);
   if (!("family" in need) && !("org" in need) && isServiceAction(action)) return onService(actor, action);
   return "forbidden";

@@ -21,6 +21,7 @@ const AUTHZ: [string, RegExp][] = [
   ["семья: requireFamily / requireFamilyActor / requireFamilyDanger / requireFamilyLink", /\brequireFamily(Actor|Danger|Link)?\(/],
   ["центр: requireCenterApi", /\brequireCenterApi\(/],
   ["киоск: requireKioskApi", /\brequireKioskApi\(/],
+  ["родной: requireVoiceLink (В2b, только «записать свой голос»)", /\brequireVoiceLink\(/],
   ["сотрудник: isAdmin / isLab / requireActor", /\b(isAdmin|isLab|requireActor)\(/],
 ];
 
@@ -46,6 +47,7 @@ const SECRET: Record<string, string> = {
   "app/api/media/[token]/route.ts": "А4-1: подписанная ссылка на файл (MEDIA_URL_SECRET, срок) — замена ссылки хранилища",
   "app/api/media/upload/[token]/route.ts": "А4-1: подписанная ссылка на загрузку (MEDIA_URL_SECRET, срок); право record — в /api/upload-url",
   "app/api/regions/peer/route.ts": "А6-2 (#1114 п. 1, 4): запрос другого региона — HMAC общего секрета регионов (REGIONS_SECRET, домен peer1), срок 5 мин; только id, названия, роли и число книг",
+  "app/api/voices/audio/[familyId]/[id]/route.ts": "В2b: голос родного по QR — подпись ссылки (LISTEN_SECRET, lib/book/qr, ключ voice:<семья>:<id>), как /listen",
   "app/api/regions/index/route.ts": "А2з (#1095): запись глобального индекса из региона — HMAC общего секрета регионов (REGIONS_SECRET), срок подписи 5 мин, идемпотентно",
 };
 

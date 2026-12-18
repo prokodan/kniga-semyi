@@ -32,10 +32,20 @@ export interface PromoOffer {
   allowFreePrint: boolean;
 }
 
-/** Код действует на SKU: пусто — на всё; иначе SKU равен элементу или начинается с «элемент.». */
+/**
+ * В1c (флаг book_editions): версия книги (book.short…) и апгрейд версии (upgrade.<от>.<до>) — те же «тарифы цифровой книги»:
+ * код на группу «book.digital» или на тариф «book.digital.standard» действует и на «book.standard», и на апгрейд до «Стандарта».
+ */
+function promoAliases(sku: string): string[] {
+  const up = /^upgrade\.([a-z]+)\.([a-z]+)$/.exec(sku);
+  const edition = up ? up[2] : /^book\.(short|standard|full)$/.exec(sku)?.[1];
+  return edition ? [sku, `book.${edition}`, `book.digital.${edition}`] : [sku];
+}
+
+/** Код действует на SKU: пусто — на всё; иначе SKU (или его псевдоним — версия книги) равен элементу или начинается с «элемент.». */
 export function promoCovers(skus: readonly string[], sku: string): boolean {
   if (skus.length === 0) return true;
-  return skus.some((s) => sku === s || sku.startsWith(`${s}.`));
+  return promoAliases(sku).some((a) => skus.some((s) => a === s || a.startsWith(`${s}.`)));
 }
 
 const isPrintSku = (sku: string) => sku.startsWith("book.print.");

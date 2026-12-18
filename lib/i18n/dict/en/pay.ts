@@ -123,6 +123,8 @@ export const pay: Record<keyof typeof RU, string> = {
   "api.pay.empty": "The cart is empty",
   "api.pay.notSellable": "This can't be paid for yet",
   "api.pay.alreadyOwned": "You already have this book — please remove it from the order",
+  "api.pay.upgradeNoBook": "Please pay for the book first — then you can make it fuller",
+  "api.pay.upgradeStale": "The book version has already changed — please refresh the page",
   "api.pay.noBookLang": "The book language isn't specified",
   "api.pay.busy": "The order is being changed in another tab — please refresh the page",
   "api.pay.closed": "This order is already closed — please place it again",

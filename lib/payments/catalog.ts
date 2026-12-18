@@ -47,6 +47,11 @@ export const SKUS: readonly Sku[] = [
   { id: "book.digital.short", kind: "book", status: "sellable", title: "Короткая", titleKo: "짧은 책", note: "PDF на двух языках книги, QR с голосом к каждой главе" },
   { id: "book.digital.standard", kind: "book", status: "sellable", title: "Стандарт", titleKo: "표준", note: "Вся жизнь по карте: детство, юность, семья, традиции" },
   { id: "book.digital.full", kind: "book", status: "sellable", title: "Полная", titleKo: "완전판", note: "Самая полная книга: больше глав, рассказчиков и фото" },
+  // В1c (флаг book_editions, решения Данила 18.12): версии книги — тот же смысл, что у цифровых тарифов, но право несёт
+  // версию (профиль глав и вопросов — content/editions.ts, В1a). Семьи без версии остаются на book.digital.* — как сейчас.
+  { id: "book.short", kind: "book", status: "sellable", title: "Короткая", titleKo: "짧은 책", note: "5 глав: только главное — корни, детство, работа и семья, что пережили, слова внукам" },
+  { id: "book.standard", kind: "book", status: "sellable", title: "Стандарт", titleKo: "표준", note: "8 глав по карте жизни и лучшие дополнительные вопросы" },
+  { id: "book.full", kind: "book", status: "sellable", title: "Полная", titleKo: "완전판", note: "8 глав, все вопросы, «Внуки спрашивают» и «Голоса семьи»" },
   { id: "book.print.standard", kind: "print", status: "sellable", title: "Стандарт", titleKo: "표준", note: "Настоящая книга в руки + цифровая версия" },
   { id: "book.print.gift", kind: "print", status: "sellable", title: "Подарочная", titleKo: "선물판", note: "Подарочное издание в твёрдой обложке — к юбилею" },
   {
@@ -98,6 +103,10 @@ export const DEFAULT_PRICES: Readonly<Record<string, number>> = {
   "book.digital.short": 12_900,
   "book.digital.standard": 14_900,
   "book.digital.full": 16_900,
+  "book.short": 12_900,
+  "book.standard": 14_900,
+  // цена Полной — пока текущая (решение 18.12): меняется одной цифрой здесь и строкой prices новой миграции
+  "book.full": 16_900,
   "book.print.standard": 39_900,
   "book.print.gift": 59_900,
   "extra.tale2": 6_900,
@@ -122,13 +131,64 @@ export const SECOND_BOOK_PCT = 20;
 export const COMMUNITY_PCT = 15;
 
 export function findSku(id: string): Sku | undefined {
+  const up = parseUpgrade(id);
+  if (up) {
+    const to = SKUS.find((s) => s.id === EDITION_SKU[up.to])!;
+    return { ...to, id, note: `${to.note} — доплата разницы с «${SKUS.find((s) => s.id === EDITION_SKU[up.from])!.title}»` };
+  }
   return SKUS.find((s) => s.id === id);
 }
 
 export const isBookSku = (sku: string): boolean => sku.startsWith("book.");
 
+// ---------- В1c (флаг book_editions): версии книги и апгрейд ----------
+
+/** Версии книги (решения Данила 18.12): Короткая — 5 глав, Стандарт — 8, Полная — 8 + «Внуки спрашивают» и «Голоса семьи». */
+export const EDITIONS = ["short", "standard", "full"] as const;
+export type Edition = (typeof EDITIONS)[number];
+
+/** SKU версии — право на книгу с версией. */
+export const EDITION_SKU: Readonly<Record<Edition, string>> = { short: "book.short", standard: "book.standard", full: "book.full" };
+
+/** Тариф экрана оплаты → версия (id тарифов прежние: digital-1 … digital-3). */
+export const PLAN_EDITION: Readonly<Record<string, Edition>> = { "digital-1": "short", "digital-2": "standard", "digital-3": "full" };
+
+export const editionRank = (e: Edition): number => EDITIONS.indexOf(e) + 1;
+export const isEdition = (x: unknown): x is Edition => typeof x === "string" && (EDITIONS as readonly string[]).includes(x);
+
+/** Товар апгрейда «upgrade.<от>.<до>»: только вверх (понижения нет). */
+export const upgradeSku = (from: Edition, to: Edition): string => `upgrade.${from}.${to}`;
+
+/** Разобрать SKU апгрейда; не апгрейд или «вниз / на месте» — null. */
+export function parseUpgrade(sku: string): { from: Edition; to: Edition } | null {
+  const m = /^upgrade\.([a-z]+)\.([a-z]+)$/.exec(sku);
+  if (!m || !isEdition(m[1]) || !isEdition(m[2]) || editionRank(m[2]) <= editionRank(m[1])) return null;
+  return { from: m[1], to: m[2] };
+}
+
+export const isUpgradeSku = (sku: string): boolean => parseUpgrade(sku) !== null;
+
+/** Позиция про книгу: сама книга или апгрейд её версии (один товар для «одного открытого заказа», зачёта и возврата). */
+export const isBookLineSku = (sku: string): boolean => isBookSku(sku) || isUpgradeSku(sku);
+
+/** Версия, которую даёт SKU: book.short… и апгрейд (версия «до»); книги без версии (book.digital.*, печать) — null. */
+export function editionOfSku(sku: string): Edition | null {
+  const up = parseUpgrade(sku);
+  if (up) return up.to;
+  return EDITIONS.find((e) => EDITION_SKU[e] === sku) ?? null;
+}
+
+/** SKU права, которое выдаёт позиция заказа: апгрейд → право на книгу версии «до»; язык → extra.lang.<код>. */
+export function grantSkuOf(line: { sku: string; meta?: Record<string, string> }): string {
+  const up = parseUpgrade(line.sku);
+  if (up) return EDITION_SKU[up.to];
+  if (line.sku === "extra.lang" && line.meta?.lang) return `extra.lang.${line.meta.lang}`;
+  return line.sku;
+}
+
 /** Права SKU (в том числе тех, что только переносятся из demo_orders). */
 export function rightsOf(sku: string): Right[] {
+  if (isUpgradeSku(sku)) return ["book"];
   if (sku.startsWith("book.print.")) return ["book", "print"];
   if (sku.startsWith("book.")) return ["book"];
   if (sku === "extra.tale2") return ["tale2"];
@@ -138,7 +198,11 @@ export function rightsOf(sku: string): Right[] {
 }
 
 export function planOfSku(sku: string): PlanId | undefined {
-  return (Object.keys(PLAN_SKU) as PlanId[]).find((p) => PLAN_SKU[p] === sku);
+  const plan = (Object.keys(PLAN_SKU) as PlanId[]).find((p) => PLAN_SKU[p] === sku);
+  if (plan) return plan;
+  // В1c: версия и апгрейд — тариф экрана той же ступени (digital-1 … digital-3)
+  const e = editionOfSku(sku);
+  return e ? ((Object.keys(PLAN_EDITION) as PlanId[]).find((p) => PLAN_EDITION[p] === e) ?? undefined) : undefined;
 }
 
 export function skuOfPlan(planId: string): string | undefined {
@@ -183,6 +247,9 @@ export function defaultPriceBook(): PriceBook {
 
 /** Можно ли продать SKU сейчас: есть в каталоге, продаётся по каталогу и по прайсу, дата продаж наступила. */
 export function sellable(book: PriceBook, sku: string, at: Date = new Date()): boolean {
+  // В1c: апгрейд продаётся, когда продаются обе версии (цена — разница их цен, своей строки прайса нет)
+  const up = parseUpgrade(sku);
+  if (up) return sellable(book, EDITION_SKU[up.from], at) && sellable(book, EDITION_SKU[up.to], at);
   const s = findSku(sku);
   if (!s || s.status !== "sellable") return false;
   if (s.sellableFrom && at < new Date(s.sellableFrom)) return false;
