@@ -141,3 +141,44 @@ describe("uk → en / uk → ko", () => {
     expect(t.fixed).toEqual([]);
   });
 });
+
+// [Л9a] #1391: словарь семьи по-русски, оригинал по-английски — сверка через письменность и диакритику
+describe("#1391 имена словаря у оригинала латиницей", () => {
+  it("ключ через письменность: латиница = кириллица, диакритика не мешает, разные имена — разные", async () => {
+    const { sameAcrossScripts, scriptKey } = await import("./name-script");
+    for (const [a, b] of [["Tom", "Том"], ["Harold", "Гарольд"], ["Smith", "Смит"], ["John", "Джон"], ["Anna", "Анна"], ["Säule", "Сәуле"], ["José", "Jose"], ["Zoë", "Zoe"], ["Harold Smith", "Гарольд Смит"]])
+      expect(sameAcrossScripts(a, b), `${a} = ${b}`).toBe(true);
+    for (const [a, b] of [["Tom", "Тим"], ["Tim", "Том"], ["Anna", "Ания"], ["Harold", "Гарри"], ["Tom", "Том Смит"]]) expect(sameAcrossScripts(a, b), `${a} ≠ ${b}`).toBe(false);
+    expect(scriptKey("I")).toBeNull();
+  });
+
+  it("en → ko: «Tom» в корейском латиницей — по словарю «Том» → 톰; словарное написание есть — замечания нет", async () => {
+    const src = { title: "", text: "My brother Tom was born in 1952. Tom's dog was called Rex.", quote: "" };
+    const dict = { names: [{ ru: "Том", ko: "톰" }], required: [{ ru: "Том", ko: "톰" }] };
+    const { run, calls } = fake(out("우리 형 Tom은 1952년에 태어났다. 톰의 개 이름은 렉스였다."));
+    const t = await translatePair(run, "en", "ko", src, dict);
+    expect(t.out.text_ko).not.toContain("Tom");
+    expect(t.out.text_ko).toContain("톰은"); // частица согласована
+    expect(t.fixed).toContain("латиница Tom → 톰");
+    expect(calls[0]!.names?.[0]).toEqual({ ru: "Tom", ko: "톰" }); // подсказка переводчику — именем оригинала
+  });
+
+  it("en → ko: имя оригинала не по словарю → замечание к повтору (#529), как у ru → ko", async () => {
+    const src = { title: "", text: "Harold worked at the mill. Harold loved music.", quote: "" };
+    const dict = { names: [{ ru: "Гарольд", ko: "해럴드" }], required: [{ ru: "Гарольд", ko: "해럴드" }] };
+    const f = finishPair("en", "ko", src, out("가롤드는 공장에서 일했다. 가롤드는 음악을 좋아했다."), (await import("./name-script")).withLatinAliases("en", `\n${src.text}\n`, dict));
+    expect(f.nameErrors.map((e) => e.ru)).toEqual(["Harold"]);
+  });
+
+  it("ответ переводчика «Tom → 톰» — под именем словаря «Том» (запоминание написания)", async () => {
+    const { namesToDict } = await import("./name-script");
+    expect(namesToDict([{ ru: "Tom", ko: "톰" }, { ru: "Rex", ko: "렉스" }], ["Том", "Ушт обе"])).toEqual([{ ru: "Том", ko: "톰" }, { ru: "Rex", ko: "렉스" }]);
+    expect(namesToDict([{ ru: "Tom", ko: "톰" }], ["Том", "Томм"])).toEqual([{ ru: "Tom", ko: "톰" }]); // двусмысленно — как есть
+  });
+
+  it("другие языки оригинала и ru-путь — словарь без изменений", async () => {
+    const { withLatinAliases } = await import("./name-script");
+    const dict = { names: [{ ru: "Том", ko: "톰" }], required: [{ ru: "Том", ko: "톰" }] };
+    for (const from of ["ru", "kk", "uk", "ko"]) expect(withLatinAliases(from, "Tom came home.", dict)).toBe(dict);
+  });
+});
