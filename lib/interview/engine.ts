@@ -10,7 +10,8 @@ import { AiUnavailableError, type AiInput, type AiOutput } from "@/lib/ai/types"
 import { GENERAL_MIXED_ASR } from "@/content/packs/general/asr";
 import { normalizePacks, packQuestionText } from "@/content/packs";
 import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type LifeBlock, type Question, type Session, type SessionMode, type Story, type StoryTouched } from "@/lib/types";
-import { bankForPacks, type BlockTitle, type QuestionBank } from "./bank";
+import { addedByUpgrade, canUpgrade, chapterNumber, chapterOf, profileOf, upgradeNotice, type Edition } from "@/content/editions";
+import { bankForEdition, bankForPacks, type BlockTitle, type QuestionBank } from "./bank";
 import {
   SHORT_ANSWER_WORDS,
   addUnique,
@@ -26,6 +27,8 @@ import {
   KNOWN_ANSWER_CHARS,
   KNOWN_ANSWERS,
   MAX_FOLLOWUPS,
+  maxFollowupsOf,
+  endsWithNextQuestion,
   fallbackFollowups,
   isRepeatFollowup,
   pushAsked,
@@ -135,9 +138,11 @@ export interface Progress {
   block: { id: LifeBlock; position: number; total: number } | null;
   /** #101: «уточнение 1 из 3» — сколько уточнений по текущему вопросу уже задано и сколько можно всего */
   followups: { asked: number; max: number };
+  /** В1a (флаг book_editions): глава книги по версии — «Глава 2 из 5». Нет — сессия без версии (как до В1). */
+  chapter?: { id: string; number: number; total: number };
 }
 
-export type AnswerResult =
+export type AnswerResult = (
   | { type: "followup"; questionId: string; text: string; followupsLeft: number; storyId: string | null; progress: Progress }
   | {
       type: "nextQuestion";
@@ -168,7 +173,18 @@ export type AnswerResult =
        */
       paywall?: BookOffer;
     }
-  | { type: "finished"; message: string; storyId: string | null; progress: Progress };
+  | { type: "finished"; message: string; storyId: string | null; progress: Progress }
+) & {
+  /** В1a: апгрейд версии добавил вопросы в уже начатые главы — сказать один раз («В главе «Детство» добавилось 3 вопроса»). */
+  upgrade?: EditionUpgradeNote;
+};
+
+/** В1a: что добавил апгрейд версии книги — по разделам карты жизни; `message` — на языке фраз сессии. */
+export interface EditionUpgradeNote {
+  edition: Edition;
+  added: { block: LifeBlock; count: number }[];
+  message: string;
+}
 
 /** #446 (флаг book_assembler, решение Данила 01.12): бесплатно — глава «Корни», дальше — книга через демо-оплату. */
 export interface BookOffer {
@@ -244,6 +260,12 @@ export interface InterviewDeps {
    * Нужен и `questionLang`.
    */
   langLive?: (familyId: string) => Promise<boolean>;
+  /**
+   * В1a (флаг book_editions): включён ли флаг у семьи и версия книги из права на заказ (content/editions.ts editionOf).
+   * Читается на старте и на каждом ходу — апгрейд посреди интервью меняет банк сессии. Нет зависимости / ошибка / флаг
+   * выключен — как до В1 (банк, уточнения и прогресс без версии).
+   */
+  edition?: (familyId: string) => Promise<{ on: boolean; edition: Edition | null }>;
 }
 
 /**
@@ -339,7 +361,7 @@ export function createInterview(deps: InterviewDeps) {
     return bank;
   }
 
-  function coreFor(packs: readonly string[] | null | undefined): Core {
+  function coreFor(packs: readonly string[] | null | undefined, edition?: Edition | null): Core {
     let bank = base;
     if (!deps.bank) {
       try {
@@ -348,6 +370,8 @@ export function createInterview(deps: InterviewDeps) {
         console.warn("[interview] банк по пакетам семьи:", (e as Error).message); // битый пакет — банк по умолчанию
       }
     }
+    // В1a: версия книги — банк по профилю (без версии — тот же объект, legacy)
+    bank = bankForEdition(bank, edition, packs);
     let core = cores.get(bank);
     if (!core) {
       core = createCore(deps, bank);
@@ -399,11 +423,79 @@ export function createInterview(deps: InterviewDeps) {
     }
   }
 
+  /** В1a: флаг book_editions и версия книги семьи. Нет зависимости / сбой — null: всё как до В1. */
+  async function editionNow(familyId: string): Promise<{ on: boolean; edition: Edition | null } | null> {
+    if (!deps.edition) return null;
+    try {
+      return await deps.edition(familyId);
+    } catch (e) {
+      console.warn("[interview] версия книги:", (e as Error).message);
+      return null;
+    }
+  }
+
+  /**
+   * В1a: версия книги — на каждом ходу заново (оплата и апгрейд посреди интервью). Флаг выключен — поля версии снимаются
+   * (откат: сессия как до В1). Версия выросла — банк сессии больше: вопросы появляются и в начатых главах (записанное не
+   * трогаем: пройденное остаётся пройденным), рассказчику один раз скажем, где добавилось. Понижения нет.
+   */
+  async function refreshEdition(session: Session | null): Promise<void> {
+    if (!session) return;
+    const got = await editionNow(session.family_id);
+    if (!got) return;
+    const st = (session.state ?? {}) as SessionState;
+    if (!got.on) {
+      delete st.book_editions;
+      delete st.edition;
+      delete st.edition_added;
+      session.state = st;
+      return;
+    }
+    st.book_editions = true;
+    const prev = st.edition ?? null;
+    if (got.edition && canUpgrade(prev, got.edition)) {
+      if (prev && st.spine) {
+        const full = coreBank(st.packs);
+        const current = st.current_question_id ? full.get(st.current_question_id) : undefined;
+        const at = current ? LIFE_BLOCKS.indexOf(current.block) : LIFE_BLOCKS.length;
+        const started = (b: LifeBlock) => LIFE_BLOCKS.indexOf(b) < at || (st.covered_blocks ?? []).includes(b);
+        const added = addedByUpgrade(prev, got.edition, full.all(), st.packs?.length ? st.packs : DEFAULT_CULTURE_PACKS)
+          .map((a) => ({ block: a.block, count: a.ids.filter((id) => !isClosed(st, id)).length }))
+          .filter((a) => a.count > 0 && started(a.block));
+        st.edition_added = added.length ? added : null;
+      }
+      st.edition = got.edition;
+      // главы, где появились новые вопросы, снова открыты
+      const now = bankForEdition(coreBank(st.packs), st.edition, st.packs);
+      st.covered_blocks = (st.covered_blocks ?? []).filter((b) => isBlockDone(now, st, b));
+    }
+    session.state = st;
+  }
+
+  /** В1a: заметка об апгрейде — к ответу движка, один раз (сессия сохранит её снятой). */
+  function takeUpgrade(session: Session | null): EditionUpgradeNote | null {
+    const st = session?.state as SessionState | undefined;
+    const added = st?.edition_added;
+    if (!st || !added?.length || !st.edition) return null;
+    st.edition_added = null;
+    return { edition: st.edition, added, message: upgradeNotice(added, st.phrase_lang ?? "ru") };
+  }
+
   async function withSession<T>(sessionId: string, run: (core: Core, session: Session | null) => Promise<T>): Promise<T> {
     const session = await deps.repo.getSession(sessionId);
     await refreshLang(session); // Л1d
+    await refreshEdition(session); // В1a
     const state = session?.state as SessionState | undefined;
-    return run(coreFor(state?.packs), session);
+    return run(coreFor(state?.packs, state?.edition), session);
+  }
+
+  /** submitAnswer / skip: заметка об апгрейде (В1a) — к ответу. */
+  async function withUpgrade(sessionId: string, run: (core: Core, session: Session | null) => Promise<AnswerResult>): Promise<AnswerResult> {
+    return withSession(sessionId, async (core, session) => {
+      const note = takeUpgrade(session);
+      const r = await run(core, session);
+      return note ? { ...r, upgrade: note } : r;
+    });
   }
 
   /**
@@ -579,24 +671,28 @@ export function createInterview(deps: InterviewDeps) {
         }
       } else if (open) {
         await refreshLang(open); // Л1d: продолжаем на актуальном языке вопросов
+        await refreshEdition(open); // В1a: версия книги на сейчас (оплатили, апгрейд)
         const st = open.state as SessionState | undefined;
         // 2C-2: открытая сессия без костяка (интервью v1, до 07.12) не продолжается — закрываем её и начинаем новую
-        const resumed = st?.spine ? await coreFor(st.packs).resume(open, input) : await closeLegacy(open);
+        const resumed = st?.spine ? await coreFor(st.packs, st.edition).resume(open, input) : await closeLegacy(open);
         // Л1a: продолженная сессия звучит на языке, с которым начата (до Л1a — по-русски)
         if (resumed) return speakStart(resumed, st?.phrase_lang, st?.packs);
       }
       const packs = await familyPacks(input.familyId);
       // #446: костяк сессии — в sessions.state.spine
       const spine = await initialSpine(input, packs);
-      return speakStart(await coreFor(packs).startSession(input, packs, spine, target ?? undefined, lang), lang, packs);
+      // В1a: версия книги (флаг book_editions) — банк и уточнения новой сессии по профилю
+      const ed = await editionNow(input.familyId);
+      const edition = ed?.on ? ed.edition : null;
+      return speakStart(await coreFor(packs, edition).startSession(input, packs, spine, target ?? undefined, lang, ed ?? undefined), lang, packs);
     },
 
     async submitAnswer(sessionId: string, input: AnswerInput, opts: { token?: string } = {}): Promise<AnswerResult> {
-      return withSession(sessionId, async (core, session) => speakAnswer(await core.submitAnswer(sessionId, input, opts, session), session));
+      return withUpgrade(sessionId, async (core, session) => speakAnswer(await core.submitAnswer(sessionId, input, opts, session), session));
     },
 
     async skip(sessionId: string, action: "skip" | "later", opts: { token?: string; storyId?: string } = {}): Promise<AnswerResult> {
-      return withSession(sessionId, async (core, session) => speakAnswer(await core.skip(sessionId, action, opts, session), session));
+      return withUpgrade(sessionId, async (core, session) => speakAnswer(await core.skip(sessionId, action, opts, session), session));
     },
 
     /** #321: семья закрыла страницу записи на уточнении — не держать главу. */
@@ -854,15 +950,28 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       const closed = inBlock.filter((q) => q.id !== current.id && isClosed(state, q.id)).length;
       block = { id: current.block, position: Math.min(closed + 1, inBlock.length), total: inBlock.length };
     }
-    return {
+    const out: Progress = {
       blocksDone: doneBlocks.length,
       blocksTotal: blocks.size,
       questionsDone: all.filter((q) => isClosed(state, q.id)).length,
       questionsTotal: all.length,
       doneBlocks,
       block,
-      followups: { asked: state.followups_asked ?? 0, max: MAX_FOLLOWUPS },
+      followups: { asked: state.followups_asked ?? 0, max: maxFollowupsOf(state, current?.block) },
     };
+    // В1a (флаг book_editions): «сколько глав» — из профиля версии (Короткая — 5: глава из нескольких разделов готова, когда
+    // готовы все её разделы) и «Глава 2 из 5». Без версии — как до В1, без новых полей.
+    const profile = profileOf(state.edition);
+    if (profile) {
+      const done = new Set(doneBlocks);
+      out.blocksTotal = profile.chapters.length;
+      out.blocksDone = profile.chapters.filter((c) => c.blocks.every((b) => done.has(b) || bank.inBlock(b).length === 0)).length;
+      if (current && !state.finished) {
+        const ch = chapterOf(profile, current.block);
+        out.chapter = { id: ch.id, number: chapterNumber(profile, current.block), total: profile.chapters.length };
+      }
+    }
+    return out;
   }
 
   /** `pre` — сессия, уже прочитанная createInterview (#233), чтобы не читать её второй раз. */
@@ -1419,7 +1528,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           minimum: question.minimum,
           answer: answer,
           followupsAsked: state.followups_asked ?? 0,
-          maxFollowups: MAX_FOLLOWUPS,
+          maxFollowups: maxFollowupsOf(state, question.block),
           ...((state.asked_followups ?? []).length > 0 ? { askedFollowups: state.asked_followups } : {}),
           ...(earlier.length > 0 ? { earlierAnswers: earlier } : {}),
           spine: slotsInput(sp, question, ask),
@@ -1448,6 +1557,10 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       const byAnketa = anketaCovered(question, anketa).filter((m) => !res.covered.includes(m));
       if (byAnketa.length) res = { ...res, covered: [...res.covered, ...byAnketa], missing: res.missing.filter((m) => !byAnketa.includes(m)) };
       let decision = decideAfterCompleteness(res, { question, state, answeringFollowup, bank, answer });
+      // #1476 (флаг book_editions): длинный рассказ кончается «Следующий вопрос, пожалуйста» — история принята, уточнений
+      // (и переспросов имени) нет, сразу следующий вопрос
+      const wantsNext = Boolean(state.book_editions) && endsWithNextQuestion(ctx.latest ?? answer);
+      if (wantsNext) decision = decision.kind === "offtopic" ? { ...decision, returnText: null } : { kind: "accept" };
       // QA-аудит 04.12, п. 1.3: модель всё же спросила год или место рождения из анкеты — другое уточнение по пробелу или ничего
       if (decision.kind === "followup" && asksAnketa(decision.text, anketa, question.id)) {
         const already = state.asked_followups ?? [];
@@ -1464,9 +1577,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         // Слоты: из ответа модели, а имя близкого — ещё и запасным путём без ИИ (модель недоступна или промолчала).
         applySlots(sp.spine, res.slots, sp.packs, answer);
         fillPersonSlots(sp, ask, answer, ctx.latest ?? answer, Boolean(ctx.nameAnswer));
-        const canAsk = (state.followups_asked ?? 0) < MAX_FOLLOWUPS && !state.emotional_pause;
+        const canAsk = (state.followups_asked ?? 0) < maxFollowupsOf(state, question.block) && !state.emotional_pause && !wantsNext;
 
-        if (decision.kind !== "offtopic") {
+        if (decision.kind !== "offtopic" && !wantsNext) {
           // #432: модель считает имя или место записанным с ошибкой («из-под Томбора») — один переспрос на историю
           const unsure = res.unsure;
           if (unsure && !state.emotional_pause && !(state.name_checked ?? []).includes(main.id) && unsureOk(unsure, answer) && !unsureAsked(sp.spine, unsure.guess)) {
@@ -1525,7 +1638,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           type: "followup",
           questionId: question.id,
           text,
-          followupsLeft: MAX_FOLLOWUPS - (state.followups_asked ?? 0),
+          followupsLeft: maxFollowupsOf(state, question.block) - (state.followups_asked ?? 0),
           storyId: main.id,
           progress: progress(state),
         };
@@ -1547,7 +1660,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
             type: "followup",
             questionId: question.id,
             text: decision.returnText,
-            followupsLeft: MAX_FOLLOWUPS - state.followups_asked,
+            followupsLeft: maxFollowupsOf(state, question.block) - state.followups_asked,
             storyId: main.id,
             progress: progress(state),
           };
@@ -1866,7 +1979,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     state.emotional_pause = false;
     markFollowup(state);
     await repo.saveState(sessionId, state);
-    return { type: "followup", questionId: home.id, text, followupsLeft: MAX_FOLLOWUPS - (state.followups_asked ?? 0), storyId: main.id, progress: progress(state) };
+    return { type: "followup", questionId: home.id, text, followupsLeft: maxFollowupsOf(state, home.block) - (state.followups_asked ?? 0), storyId: main.id, progress: progress(state) };
   }
 
   /**
@@ -2022,7 +2135,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       volunteerId?: string | null;
       token?: string;
       target?: StartTarget | null;
-    }, packs: readonly string[] | null | undefined, spine: SpineState, target?: StartTarget, lang: PhraseLang = "ru"): Promise<StartResult> {
+    }, packs: readonly string[] | null | undefined, spine: SpineState, target?: StartTarget, lang: PhraseLang = "ru", ed?: { on: boolean; edition: Edition | null }): Promise<StartResult> {
       await checkStart(input);
       let answered: string[] = [];
       if (repo.answeredQuestionIds) {
@@ -2051,6 +2164,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         ...(packs?.length ? { packs: [...packs] } : {}),
         // Л1a: язык фраз движка (флаг interview_lang_full); ru — поля нет, sessions.state как до Л1a
         ...(lang !== "ru" ? { phrase_lang: lang } : {}),
+        // В1a: флаг book_editions и версия книги; выключен — полей нет, sessions.state как до В1
+        ...(ed?.on ? { book_editions: true as const } : {}),
+        ...(ed?.on && ed.edition ? { edition: ed.edition } : {}),
       };
       const mode = input.mode ?? "family";
       // #446: костяк сессии; бесплатная глава ограничивает только семью (киоск АКНЦ — нет)
@@ -2266,7 +2382,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       }
 
       // Имя или место распознано неуверенно («У штабе» ≈ Уштобе) — один раз переспросить.
-      if (!(state.name_checked ?? []).includes(main.id) && repo.nameHints) {
+      // #1476 (флаг book_editions): рассказ кончается «Следующий вопрос, пожалуйста» — без переспроса
+      if (!(state.name_checked ?? []).includes(main.id) && repo.nameHints && !(state.book_editions && endsWithNextQuestion(text))) {
         const hints = await repo.nameHints(session.storyteller_id);
         // #432 / #446: ещё и по звучанию («из-под Томбора» ≈ Тамбов), с местами общих реалий (#418)
         const hit = findUncertain(text, hints) ?? soundUncertain(text, [...hints, ...GENERAL_MIXED_ASR]);
@@ -2283,7 +2400,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
             type: "followup",
             questionId: question.id,
             text: state.pending_followup,
-            followupsLeft: MAX_FOLLOWUPS - (state.followups_asked ?? 0),
+            followupsLeft: maxFollowupsOf(state, question.block) - (state.followups_asked ?? 0),
             storyId: main.id,
             progress: progress(state),
           };
