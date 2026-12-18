@@ -5,6 +5,8 @@
 import { useActionState } from "react";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { useT } from "@/lib/i18n/client";
+import { rich } from "../../../_lib/rich";
 
 export type InviteState = { ok: boolean; message: string; shown?: string } | null;
 type InviteAction = (prev: InviteState, fd: FormData) => Promise<InviteState>;
@@ -41,11 +43,12 @@ const V3: typeof LEGACY = {
 export function InviteForm({ familyId, action }: { familyId: string; action: InviteAction }) {
   const [state, run, pending] = useActionState(action, null);
   const c = useEntryV3() ? V3 : LEGACY;
+  const { t } = useT();
   return (
     <form action={run} className="flex flex-col gap-3" data-testid="invite-form">
       <input type="hidden" name="family" value={familyId} />
       <label className={c.label}>
-        Почта приглашённого
+        {t("acc.form.invite.email")}
         <input
           type="email"
           name="email"
@@ -61,19 +64,19 @@ export function InviteForm({ familyId, action }: { familyId: string; action: Inv
         />
       </label>
       <fieldset className="flex flex-col gap-2" data-testid="invite-role">
-        <legend className={c.legend}>Кем пригласить</legend>
+        <legend className={c.legend}>{t("acc.form.invite.as")}</legend>
         <label className={c.option}>
           <input type="radio" name="role" value="editor" defaultChecked className={c.radio} data-testid="invite-role-editor" />
           <span className="flex flex-col">
-            <b className="font-semibold">Соавтор</b>
-            <span className={c.hint}>Записывает и правит книгу вместе с вами, приглашает родных, скачивает архив.</span>
+            <b className="font-semibold">{t("acc.form.invite.editor")}</b>
+            <span className={c.hint}>{t("acc.form.invite.editorHint")}</span>
           </span>
         </label>
         <label className={c.option}>
           <input type="radio" name="role" value="viewer" className={c.radio} data-testid="invite-role-viewer" />
           <span className="flex flex-col">
-            <b className="font-semibold">Читатель</b>
-            <span className={c.hint}>Читает главы и слушает рассказы. Записывать и править не может.</span>
+            <b className="font-semibold">{t("acc.form.invite.viewer")}</b>
+            <span className={c.hint}>{t("acc.form.invite.viewerHint")}</span>
           </span>
         </label>
       </fieldset>
@@ -84,11 +87,11 @@ export function InviteForm({ familyId, action }: { familyId: string; action: Inv
       ) : null}
       {state?.ok && state.shown ? (
         <p className={c.dev} data-testid="dev-invite-code">
-          Тестовый сайт: код приглашения <strong>{state.shown}</strong>
+          {rich(t, "acc.form.invite.dev", {}, { code: <strong>{state.shown}</strong> })}
         </p>
       ) : null}
       <button type="submit" disabled={pending} className={c.primary} data-testid="invite-send">
-        {pending ? "Отправляем…" : "Отправить приглашение"}
+        {pending ? t("acc.mail.sending") : t("acc.form.invite.send")}
       </button>
     </form>
   );

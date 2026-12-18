@@ -146,15 +146,16 @@ describe("Л10 · киоск и центр остаются по-русски (�
     expect(shared.length === 0 || pinsRussian("app/center/layout.tsx"), shared.join(", ")).toBe(true);
   });
 
-  it.fails(`киоск: общие модули не берут язык из <html lang> (browserT) — его I18nProvider киоска не закрепляет · ${L10.C02}`, () => {
+  it(`киоск: общие модули не берут язык из <html lang> (browserT) — его I18nProvider киоска не закрепляет · ${L10.C02}`, () => {
     const viaHtml = importedBy(["app/kiosk", "components/kiosk"]).filter((f) => /browserT\(/.test(read(f)));
     expect(viaHtml).toEqual([]);
   });
 
-  it("browserT без документа (сервер, письма, тесты) — русский; в продукте его зовёт только загрузка записи в браузере", () => {
+  it("Л11c (#1459): browserT удалён — язык ошибок загрузки записи идёт из провайдера экрана (usePostJson), в киоске это ru", () => {
     const users = ["app", "components", "lib"].flatMap((d) => walk(path.join(ROOT, d))).filter((f) => /browserT\(/.test(readFileSync(f, "utf8"))).map((f) => path.relative(ROOT, f));
-    expect(users.sort()).toEqual([path.join("components", "recorder", "upload.ts"), path.join("lib", "i18n", "browser.ts")]);
-    expect(read("lib/i18n/browser.ts")).toContain('typeof document === "undefined" ? "ru"');
+    expect(users).toEqual([]);
+    expect(existsSync(path.join(ROOT, "lib/i18n/browser.ts"))).toBe(false);
+    expect(read("components/recorder/upload.ts")).not.toMatch(/document\.documentElement/);
   });
 
   it.fails(`/listen главы: useChapterVoices получает язык книги (сейчас слово «Рассказ» на экране блокировки — всегда по-русски) · ${L10.C03}`, () => {
@@ -206,7 +207,7 @@ describe("Л10 · словари после слияния девяти PR", () 
   it("корейские частицы после подстановки: либо пара, которую правит fillKo по 받침, либо слово без чередования", () => {
     // Суффиксы, которые не зависят от последнего звука подставленного слова (счётные слова, 님, послелоги без чередования).
     // Новый суффикс здесь не пройдёт — его надо либо добавить сюда осознанно, либо записать парой JOSA_PAIRS.
-    const INVARIANT = /^(개|편|번|장|분|초|명|쪽|년|년생|번째|님|에|에서|에게|의|도|부터|까지|자까지)/;
+    const INVARIANT = /^(개|편|번|장|분|초|명|쪽|년|년생|번째|님|에|에서|에게|의|도|부터|까지|자까지|일)/; // 일 — «{days}일» в кабинете (Л11c): счётное слово
     const pairs = new Set<string>(JOSA_PAIRS.flat());
     const odd: string[] = [];
     let handled = 0;
@@ -329,9 +330,9 @@ describe("Л10 · кабинет и служебные страницы семь
     "app/account", "app/(family)/_ui/LinkNotFound.tsx", "app/(family)/consent/[token]/page.tsx", "app/(family)/consent/[token]/ConsentAgree.tsx",
     "app/(family)/consent/[token]/text.ts", "app/not-found.tsx", "app/error.tsx", "app/global-error.tsx", "app/moving",
   ];
-  it("не больше 314 строк по-русски вне словаря (18.12) — потолок: расти не должно", () => {
+  it("0 строк по-русски вне словаря (Л11c: было 314) — потолок: расти не должно", () => {
     const c = count(ROOT, PATHS);
-    expect(c.total, c.files.slice(0, 8).map(([f, n]) => `${f}: ${n}`).join("\n")).toBeLessThanOrEqual(314);
+    expect(c.total, c.files.slice(0, 8).map(([f, n]) => `${f}: ${n}`).join("\n")).toBeLessThanOrEqual(0);
   });
-  it.fails(`кабинет, «Ссылка не найдена», согласие по ссылке, 404 и ошибка — переведены целиком (сейчас 314 строк) · ${L10.C10}`, () => expect(count(ROOT, PATHS).total).toBe(0));
+  it(`кабинет, «Ссылка не найдена», согласие по ссылке, 404 и ошибка — переведены целиком · ${L10.C10}`, () => expect(count(ROOT, PATHS).total).toBe(0));
 });

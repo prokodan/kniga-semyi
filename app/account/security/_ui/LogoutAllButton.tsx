@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { useT } from "@/lib/i18n/client";
 
 // Д2d (флаг design_v3): «Выйти везде» — опасное действие: в v3 кнопка с обводкой danger, подтверждение — в рамке danger
 const LEGACY = {
@@ -25,6 +26,7 @@ const V3: typeof LEGACY = {
 
 export function LogoutAllButton() {
   const router = useRouter();
+  const { t } = useT();
   const [ask, setAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -38,13 +40,13 @@ export function LogoutAllButton() {
         className={c.open}
         onClick={() => setAsk(true)}
       >
-        Выйти везде
+        {t("acc.sec.logoutAll")}
       </button>
     );
   }
   return (
     <div className={c.box} data-testid="logout-all-confirm">
-      <p className={c.text}>Мы выйдем из аккаунта на всех устройствах, и на этом тоже. Чтобы вернуться, понадобится новый код на почту.</p>
+      <p className={c.text}>{t("acc.sec.logoutAll.text")}</p>
       {error && <p className={c.err}>{error}</p>}
       <div className="flex flex-col gap-2 sm:flex-row">
         <button
@@ -61,14 +63,14 @@ export function LogoutAllButton() {
               router.refresh();
               return;
             }
-            setError("Не получилось. Попробуйте ещё раз.");
+            setError(t("acc.err.tryAgain"));
             setBusy(false);
           }}
         >
-          {busy ? "Выходим…" : "Да, выйти везде"}
+          {busy ? t("acc.sec.signingOut") : t("acc.sec.logoutAll.yes")}
         </button>
         <button data-testid="logout-all-cancel" type="button" disabled={busy} className={c.no} onClick={() => setAsk(false)}>
-          Отмена
+          {t("acc.sec.cancel")}
         </button>
       </div>
     </div>

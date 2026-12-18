@@ -4,6 +4,7 @@
 import { useActionState, useState } from "react";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { useT } from "@/lib/i18n/client";
 
 export type OwnerLinkState = { ok: boolean; message: string; link?: string } | null;
 type OwnerLinkAction = (prev: OwnerLinkState, fd: FormData) => Promise<OwnerLinkState>;
@@ -40,6 +41,7 @@ export function OwnerLinkForm({ familyId, action }: { familyId: string; action: 
   const [state, run, pending] = useActionState(action, null);
   const [copied, setCopied] = useState(false);
   const c = useEntryV3() ? V3 : LEGACY;
+  const { t } = useT();
   if (state?.ok && state.link) {
     const link = state.link;
     return (
@@ -47,8 +49,8 @@ export function OwnerLinkForm({ familyId, action }: { familyId: string; action: 
         <p role="status" className={c.text}>
           {state.message}
         </p>
-        <p className={c.soft}>Скопируйте новую ссылку и отправьте родным. Позже её можно открыть в «Мои книги» → «Открыть книгу». Мы прислали вам письмо, что ссылка сменилась.</p>
-        <input readOnly value={link} aria-label="Новая ссылка на книгу" className={c.field} data-testid="owner-link-value" onFocus={(e) => e.currentTarget.select()} />
+        <p className={c.soft}>{t("acc.form.link.note")}</p>
+        <input readOnly value={link} aria-label={t("acc.form.link.aria")} className={c.field} data-testid="owner-link-value" onFocus={(e) => e.currentTarget.select()} />
         <button
           type="button"
           className={c.secondary}
@@ -56,7 +58,7 @@ export function OwnerLinkForm({ familyId, action }: { familyId: string; action: 
             void navigator.clipboard?.writeText(link).then(() => setCopied(true));
           }}
         >
-          {copied ? "Скопировано" : "Скопировать ссылку"}
+          {copied ? t("acc.form.link.copied") : t("acc.form.link.copy")}
         </button>
       </div>
     );
@@ -66,7 +68,7 @@ export function OwnerLinkForm({ familyId, action }: { familyId: string; action: 
       <input type="hidden" name="family" value={familyId} />
       <label className={c.check}>
         <input type="checkbox" name="confirm" value="yes" required className={c.checkbox} data-testid="owner-link-confirm" />
-        Я понимаю: прежняя ссылка и QR-коды с ней перестанут открывать книгу
+        {t("acc.form.link.confirm")}
       </label>
       {state && !state.ok ? (
         <p role="alert" className={c.err} data-testid="owner-link-err">
@@ -74,7 +76,7 @@ export function OwnerLinkForm({ familyId, action }: { familyId: string; action: 
         </p>
       ) : null}
       <button type="submit" disabled={pending} className={c.danger} data-testid="owner-link-reissue">
-        {pending ? "Выпускаем…" : "Выпустить новую ссылку"}
+        {pending ? t("acc.form.link.issuing") : t("acc.form.link.issue")}
       </button>
     </form>
   );

@@ -5,7 +5,9 @@
 // часть (и те, что не дошли из-за связи). Чат 2C-7: флага long_record нет — так у всех.
 import { useCallback, useMemo, useRef } from "react";
 import { recorderLimits, type RecorderLimits } from "./long";
-import { postJson, uploadAudio, uploadBlob } from "./upload";
+import { useT } from "@/lib/i18n/client";
+import { uploadAudio, uploadBlob } from "./upload";
+import { usePostJson } from "./usePostJson";
 import type { RecorderOptions, Take } from "./useRecorder";
 
 export interface UploadedTake {
@@ -16,12 +18,14 @@ export interface UploadedTake {
 }
 
 export function useLongRecord({ token, storytellerId }: { token: string; storytellerId: string }) {
+  const { t } = useT();
+  const postJson = usePostJson();
   // загрузки частей по их файлу: дубль сбросили («Записать заново») — записи сами уходят вместе с файлами
   const early = useRef(new WeakMap<Blob, Promise<string>>());
 
   const onPart = useCallback<NonNullable<RecorderOptions["onPart"]>>(
     (part, index) => {
-      const sent = uploadBlob({ token, storytellerId, kind: "story", blob: part.blob, mime: part.mime }).then(async (path) => {
+      const sent = uploadBlob({ token, storytellerId, kind: "story", blob: part.blob, mime: part.mime, t }).then(async (path) => {
         // расшифровка «по приходе» — помощь, а не условие: не дошло — сервер расшифрует часть вместе с остальными
         await postJson("/api/stories/parts", token, { storytellerId, path, durationSec: part.durationSec, index }).catch(() => undefined);
         return path;
@@ -29,18 +33,18 @@ export function useLongRecord({ token, storytellerId }: { token: string; storyte
       sent.catch(() => undefined); // нет связи — догрузим при отправке
       early.current.set(part.blob, sent);
     },
-    [storytellerId, token],
+    [storytellerId, token, t, postJson],
   );
 
   /** Отправка дубля: ждём последнюю часть (остальные уже на сервере); обычная запись — как раньше. */
   const upload = useCallback(
     async (take: Take, onProgress?: (p: number) => void): Promise<UploadedTake> => {
       const parts = take.parts;
-      if (!parts || parts.length < 2) return { path: await uploadAudio({ token, storytellerId, kind: "story", take, onProgress }) };
+      if (!parts || parts.length < 2) return { path: await uploadAudio({ token, storytellerId, kind: "story", take, t, onProgress }) };
       const last = parts.length - 1;
       const paths = await Promise.all(
         parts.map((part, i) => {
-          const fresh = () => uploadBlob({ token, storytellerId, kind: "story", blob: part.blob, mime: part.mime, onProgress: i === last ? onProgress : undefined });
+          const fresh = () => uploadBlob({ token, storytellerId, kind: "story", blob: part.blob, mime: part.mime, t, onProgress: i === last ? onProgress : undefined });
           const sent = early.current.get(part.blob);
           return sent ? sent.catch(fresh) : fresh();
         }),
@@ -48,7 +52,7 @@ export function useLongRecord({ token, storytellerId }: { token: string; storyte
       onProgress?.(1);
       return { path: paths[0]!, parts: parts.map((p, i) => ({ path: paths[i]!, durationSec: p.durationSec })) };
     },
-    [storytellerId, token],
+    [storytellerId, token, t],
   );
 
   /** Свойства для <Recorder>: 20 минут частями по 5 и `onPart`. */

@@ -6,9 +6,13 @@ import { acceptInviteAction } from "./actions";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { designV3 } from "@/lib/flags/preview";
+import { getT } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Приглашение · Книга семьи", robots: { index: false, follow: false }, referrer: "no-referrer" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("acc.invite.meta"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+}
 
 const field = "min-h-12 w-full rounded-button border border-line bg-paper px-4 py-3 text-center font-mono text-elder tracking-widest text-ink uppercase";
 const primary = "min-h-12 w-full rounded-button bg-seal px-6 py-4 text-center font-semibold text-paper active:bg-seal-dark";
@@ -38,8 +42,9 @@ export default async function InvitePage({ searchParams }: { searchParams: Promi
   const me = await requireAccount("/account/invite");
   const [masked, sp] = await Promise.all([me.service.maskedEmail(me.accountId), searchParams]);
   const v3 = await designV3();
+  const { t } = await getT();
   const c = v3 ? V3 : LEGACY;
-  const lead = `Введите код из письма-приглашения. Он подходит только к почте, на которую пришёл${masked ? ` — сейчас вы вошли как ${masked}` : ""}.`;
+  const lead = masked ? t("acc.invite.leadAs", { email: masked }) : t("acc.invite.lead");
   const body = (
     <>
       {sp.err && (
@@ -49,7 +54,7 @@ export default async function InvitePage({ searchParams }: { searchParams: Promi
       )}
       <form action={acceptInviteAction} className={c.form}>
         <label className={c.label}>
-          Код приглашения
+          {t("acc.invite.code")}
           <input
             name="code"
             required
@@ -63,15 +68,15 @@ export default async function InvitePage({ searchParams }: { searchParams: Promi
           />
         </label>
         <button type="submit" className={c.primary} data-testid="invite-accept">
-          Принять приглашение
+          {t("acc.invite.accept")}
         </button>
       </form>
-      <p className={c.hint}>Пришло на другую почту? Выйдите и войдите с ней — код приглашения привязан к адресу.</p>
+      <p className={c.hint}>{t("acc.invite.otherMail")}</p>
     </>
   );
   if (v3) {
     return (
-      <EntryShellV3 eyebrow="Книга семьи" title="Приглашение в книгу" lead={lead} back={{ href: "/account", label: "← Мои книги" }} testId="invite-page">
+      <EntryShellV3 eyebrow={t("acc.eyebrow")} title={t("acc.invite.title")} lead={lead} back={{ href: "/account", label: t("acc.back.books") }} testId="invite-page">
         {body}
       </EntryShellV3>
     );
@@ -80,12 +85,10 @@ export default async function InvitePage({ searchParams }: { searchParams: Promi
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10" data-testid="invite-page">
       <header className="flex flex-col gap-2">
         <Link href="/account" className="min-h-12 py-3 text-ink-soft underline underline-offset-4">
-          ← Мои книги
+          {t("acc.back.books")}
         </Link>
-        <h1 className="font-serif text-3xl leading-tight">Приглашение в книгу</h1>
-        <p className="text-ink-soft">
-          Введите код из письма-приглашения. Он подходит только к почте, на которую пришёл{masked ? ` — сейчас вы вошли как ${masked}` : ""}.
-        </p>
+        <h1 className="font-serif text-3xl leading-tight">{t("acc.invite.title")}</h1>
+        <p className="text-ink-soft">{lead}</p>
       </header>
       {body}
     </main>

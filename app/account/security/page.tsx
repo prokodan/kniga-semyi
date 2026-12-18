@@ -2,16 +2,20 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { accountsOn, requireAccount } from "@/lib/auth/server";
-import { deviceRu, sessionLine } from "../_lib/sessions";
+import { deviceText, sessionLine } from "../_lib/sessions";
 import { ChangeEmailForm } from "./_ui/ChangeEmailForm";
 import { LogoutAllButton } from "./_ui/LogoutAllButton";
 import { SessionButton } from "./_ui/SessionButton";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { designV3 } from "@/lib/flags/preview";
+import { getT } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Безопасность · Книга семьи", robots: { index: false, follow: false }, referrer: "no-referrer" };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("acc.sec.meta"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+}
 
 // S1в (#978, флаг accounts_v1): безопасность аккаунта — «Мои сессии» (устройства, выйти на одном или везде), смена почты (код на
 // прежний и на новый адрес) и подсказка про опасные действия (удаление и экспорт книги — только владелец и код не старше 10 минут).
@@ -55,71 +59,65 @@ export default async function SecurityPage() {
   ]);
   const now = new Date();
   const v3 = await designV3();
+  const { t, locale } = await getT();
   const c = v3 ? V3 : LEGACY;
   const body = (
     <>
       {bouncedAt && (
         // Т7а (#1036): почтовый сервер отклонил адрес насовсем — письма (кроме кодов) не шлём, пока почта не заработает
         <section role="alert" className={c.bounced} data-testid="email-bounced">
-          <h2 className={c.bouncedTitle}>Почта не принимает письма — смените адрес</h2>
-          <p className={c.text}>
-            Почтовый сервер вернул наше письмо: такого ящика нет или он закрыт. Пока это так, мы не присылаем на него уведомления о книге —
-            только коды для входа. Укажите другую почту ниже — или, если ящик снова работает, просто войдите по коду ещё раз.
-          </p>
+          <h2 className={c.bouncedTitle}>{t("acc.sec.bounced.title")}</h2>
+          <p className={c.text}>{t("acc.sec.bounced.text")}</p>
         </section>
       )}
 
       <section className="flex flex-col gap-3" aria-labelledby="sessions-h">
-        <h2 id="sessions-h" className={c.h2}>Мои сессии</h2>
-        <p className={c.soft}>Устройства, на которых вы вошли в аккаунт. Не узнаёте одно из них — выйдите на нём.</p>
+        <h2 id="sessions-h" className={c.h2}>{t("acc.sec.sessions.title")}</h2>
+        <p className={c.soft}>{t("acc.sec.sessions.text")}</p>
         <ul className="flex flex-col gap-3" data-testid="sessions">
           {sessions.map((s) => (
             <li key={s.id} className={c.card} data-testid={s.current ? "session-current" : "session"}>
               <div className="flex flex-col gap-1">
                 <p className={c.device}>
-                  {deviceRu(s.device)}
-                  {s.current && <span className={c.here}>это устройство</span>}
+                  {deviceText(t, s.device)}
+                  {s.current && <span className={c.here}>{t("acc.sec.thisDevice")}</span>}
                 </p>
-                <p className={c.meta}>{sessionLine(s, now)}</p>
+                <p className={c.meta}>{sessionLine(t, locale, s, now)}</p>
               </div>
-              {!s.current && <SessionButton id={s.id} label={deviceRu(s.device)} />}
+              {!s.current && <SessionButton id={s.id} label={deviceText(t, s.device)} />}
             </li>
           ))}
         </ul>
         <LogoutAllButton />
         {/* Ф1 (staging 11.12): «Выйти везде» закрывает аккаунт, а книгу по ссылке семьи открывает любой, у кого есть ссылка (так задумано) */}
         <p className={c.small} data-testid="logout-all-links-note">
-          «Выйти везде» закрывает только вход в аккаунт. Ссылки книг продолжают работать — по ним родные открывают книгу без почты и
-          кода. Если ссылка попала не к тем людям, выпустите новую: «Мои книги» → «Оплата, архив и удаление» → «Ссылка для родных».
-          Старая ссылка сразу перестанет открывать книгу.
+          {t("acc.sec.logoutNote")}
         </p>
       </section>
 
       <section className="flex flex-col gap-3" aria-labelledby="email-h">
-        <h2 id="email-h" className={c.h2}>Почта аккаунта</h2>
-        <p className={c.soft}>На неё приходят коды для входа. После смены мы выйдем из аккаунта на остальных устройствах.</p>
+        <h2 id="email-h" className={c.h2}>{t("acc.sec.email.title")}</h2>
+        <p className={c.soft}>{t("acc.sec.email.text")}</p>
         <ChangeEmailForm />
       </section>
 
       <section className={c.danger} aria-labelledby="danger-h">
-        <h2 id="danger-h" className={c.dangerTitle}>Опасные действия</h2>
-        <p className={c.text}>Удаление книги, архив для скачивания и передача книги — только владелец и только с кодом из письма не старше 10 минут.</p>
+        <h2 id="danger-h" className={c.dangerTitle}>{t("acc.sec.danger.title")}</h2>
+        <p className={c.text}>{t("acc.sec.danger.text")}</p>
         <p className={c.small} data-testid="reauth-state">
-          {me.fresh
-            ? "Вы только что подтвердили вход кодом — можно действовать. Подтверждение действует 10 минут."
-            : "Перед таким действием мы попросим код ещё раз — он придёт на вашу почту."}
+          {me.fresh ? t("acc.sec.danger.fresh") : t("acc.sec.danger.stale")}
         </p>
-        <p className={c.small}>Удалить книгу или собрать архив можно в кабинете книги: «Мои книги» → «Оплата, архив и удаление».</p>
+        <p className={c.small}>{t("acc.sec.danger.where")}</p>
       </section>
     </>
   );
   if (v3) {
     return (
       <EntryShellV3
-        eyebrow="Книга семьи"
-        title="Безопасность"
-        back={{ href: "/account", label: "← Мои книги" }}
-        hero={masked && <p className={ENTRY_V3.lead} data-testid="security-email">Ваша почта: {masked}</p>}
+        eyebrow={t("acc.eyebrow")}
+        title={t("acc.sec.title")}
+        back={{ href: "/account", label: t("acc.back.books") }}
+        hero={masked && <p className={ENTRY_V3.lead} data-testid="security-email">{t("acc.sec.yourMail", { email: masked })}</p>}
       >
         <div className="flex flex-col gap-8">{body}</div>
       </EntryShellV3>
@@ -129,10 +127,10 @@ export default async function SecurityPage() {
     <main className="mx-auto flex max-w-xl flex-col gap-8 px-5 py-10">
       <header className="flex flex-col gap-2">
         <Link href="/account" className="min-h-12 py-3 text-ink-soft underline underline-offset-4">
-          ← Мои книги
+          {t("acc.back.books")}
         </Link>
-        <h1 className="font-serif text-3xl leading-tight">Безопасность</h1>
-        {masked && <p className="text-ink-soft" data-testid="security-email">Ваша почта: {masked}</p>}
+        <h1 className="font-serif text-3xl leading-tight">{t("acc.sec.title")}</h1>
+        {masked && <p className="text-ink-soft" data-testid="security-email">{t("acc.sec.yourMail", { email: masked })}</p>}
       </header>
       {body}
     </main>

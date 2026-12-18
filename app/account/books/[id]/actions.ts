@@ -7,6 +7,8 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { currentAccount, devCodeAllowed } from "@/lib/auth/server";
+import { apiT } from "@/lib/i18n/api";
+import type { T } from "@/lib/i18n/translate";
 import { requireMemberAction, AuthzError } from "@/lib/authz/server";
 import { REFUND_REQUEST_REASONS, type RefundRequestReason } from "@/lib/db/cabinet/sql";
 import type { FamilyAction } from "@/lib/authz";
@@ -31,90 +33,94 @@ async function origin(): Promise<string> {
 }
 
 /** Кто и можно ли: владелец-участник; опасное — со свежим кодом. Отказ — назад с понятным текстом. */
-async function gate(fd: FormData, action: FamilyAction, anchor: string): Promise<{ id: string; actor: Actor }> {
+async function gate(t: T, fd: FormData, action: FamilyAction, anchor: string): Promise<{ id: string; actor: Actor }> {
   const id = String(fd.get("family") ?? "");
   if (!cabinetOn() || !isId(id)) redirect("/account");
   try {
     const a = await requireMemberAction(id, action);
-    if (a.kind !== "member") back(id, "err", "Это может сделать только владелец книги.", anchor);
+    if (a.kind !== "member") back(id, "err", t("acc.act.ownerOnly"), anchor);
     return { id, actor: { kind: "family", id: a.accountId } };
   } catch (e) {
     if (e instanceof AuthzError) {
       if (e.verdict === "no_actor") redirect(`/login?next=${encodeURIComponent(`/account/books/${id}`)}`);
-      if (e.verdict === "need_reauth") back(id, "reauth", "Подтвердите, что это вы: пришлём код на почту — и повторите действие.", anchor);
+      if (e.verdict === "need_reauth") back(id, "reauth", t("acc.act.reauth"), anchor);
       back(id, "err", e.message, anchor);
     }
     throw e;
   }
 }
 
-function deps() {
+function deps(t: T) {
   const d = cabinetDeps();
-  if (!d) throw new CabinetError("not_found", "Кабинет книги пока не работает. Попробуйте позже.");
+  if (!d) throw new CabinetError("not_found", t("acc.err.cabinetDown"));
   return d;
 }
 
-function fail(id: string, e: unknown, anchor: string): never {
+function fail(t: T, id: string, e: unknown, anchor: string): never {
   if (e instanceof CabinetError) back(id, "err", e.message, anchor);
   console.error("[cabinet]", e instanceof Error ? e.message.slice(0, 160) : "ошибка");
-  back(id, "err", "Что-то пошло не так. Попробуйте ещё раз через минуту.", anchor);
+  back(id, "err", t("acc.err.generic"), anchor);
 }
 
 export async function requestRefundAction(fd: FormData) {
+  const t = await apiT();
   // S3d (#1016 п. 1): владелец без свежего кода — решение Данила (REFUND_REQUEST_NEED)
-  const { id, actor } = await gate(fd, REFUND_REQUEST_NEED, "pay");
+  const { id, actor } = await gate(t, fd, REFUND_REQUEST_NEED, "pay");
   const orderId = String(fd.get("order") ?? "");
   const reason = String(fd.get("reason") ?? "");
-  if (!isId(orderId)) back(id, "err", "Заказ не найден.", "pay");
-  if (!(REFUND_REQUEST_REASONS as readonly string[]).includes(reason)) back(id, "err", "Выберите, почему хотите вернуть деньги.", "pay");
+  if (!isId(orderId)) back(id, "err", t("acc.act.orderNotFound"), "pay");
+  if (!(REFUND_REQUEST_REASONS as readonly string[]).includes(reason)) back(id, "err", t("acc.act.refundReason"), "pay");
   let number: number;
   try {
-    ({ number } = await requestRefund(deps(), { familyId: id, orderId, reason: reason as RefundRequestReason, actor }));
+    ({ number } = await requestRefund(deps(t), { familyId: id, orderId, reason: reason as RefundRequestReason, actor }));
   } catch (e) {
-    fail(id, e, "pay");
+    fail(t, id, e, "pay");
   }
-  back(id, "ok", `Заявка на возврат по заказу № ${number} отправлена. Мы ответим на почту в течение двух рабочих дней.`, "pay");
+  back(id, "ok", t("acc.act.refundSent", { n: number }), "pay");
 }
 
 export async function requestExportAction(fd: FormData) {
-  const { id, actor } = await gate(fd, "export", "export");
+  const t = await apiT();
+  const { id, actor } = await gate(t, fd, "export", "export");
   try {
-    const d = deps();
+    const d = deps(t);
     await markExportRequested(d, { familyId: id, actor });
     await queueExport(id, await origin());
   } catch (e) {
-    fail(id, e, "export");
+    fail(t, id, e, "export");
   }
-  back(id, "ok", "Собираем архив. Это займёт несколько минут — пришлём письмо, когда он будет готов.", "export");
+  back(id, "ok", t("acc.act.exportStarted"), "export");
 }
 
 export async function scheduleDeletionAction(fd: FormData) {
+  const t = await apiT();
   if (fd.get("confirm") !== "yes") {
     const id = String(fd.get("family") ?? "");
     if (!isId(id)) redirect("/account");
-    back(id, "err", "Отметьте, что понимаете: книгу нельзя будет восстановить.", "delete");
+    back(id, "err", t("acc.act.deleteConfirm"), "delete");
   }
-  const { id, actor } = await gate(fd, "delete", "delete");
+  const { id, actor } = await gate(t, fd, "delete", "delete");
   let deleteOn: Date;
   try {
     const d = cabinetDeps(await origin());
-    if (!d) throw new CabinetError("not_found", "Кабинет книги пока не работает. Попробуйте позже.");
+    if (!d) throw new CabinetError("not_found", t("acc.err.cabinetDown"));
     ({ deleteOn } = await scheduleDeletion(d, { familyId: id, actor }));
   } catch (e) {
-    fail(id, e, "delete");
+    fail(t, id, e, "delete");
   }
-  back(id, "ok", `Удаление запланировано на ${deleteOn.toISOString().slice(0, 10)}. До этого дня его можно отменить здесь же.`, "delete");
+  back(id, "ok", t("acc.act.deleteScheduled", { date: deleteOn.toISOString().slice(0, 10) }), "delete");
 }
 
 export async function cancelDeletionAction(fd: FormData) {
+  const t = await apiT();
   // отмена — не опасное действие: владельцу код ещё раз не нужен
-  const { id, actor } = await gate(fd, "settings", "delete");
+  const { id, actor } = await gate(t, fd, "settings", "delete");
   try {
-    await cancelDeletion(deps(), { familyId: id, actor });
+    await cancelDeletion(deps(t), { familyId: id, actor });
   } catch (e) {
-    fail(id, e, "delete");
+    fail(t, id, e, "delete");
   }
-  back(id, "ok", "Удаление отменено. Книга снова открывается по ссылке.", "delete");
+  back(id, "ok", t("acc.act.deleteCanceled"), "delete");
 }
 
 /**
@@ -123,68 +129,65 @@ export async function cancelDeletionAction(fd: FormData) {
  * этого вызова (в URL, журнал и письмо она не попадает); позже — «Мои книги» → «Открыть книгу».
  */
 export async function reissueOwnerLinkAction(_prev: OwnerLinkState, fd: FormData): Promise<OwnerLinkState> {
-  const { id, actor } = await gate(fd, "manage_links", "link");
-  if (fd.get("confirm") !== "yes") return { ok: false, message: "Отметьте, что понимаете: прежняя ссылка перестанет открывать книгу." };
+  const t = await apiT();
+  const { id, actor } = await gate(t, fd, "manage_links", "link");
+  if (fd.get("confirm") !== "yes") return { ok: false, message: t("acc.act.linkConfirm") };
   try {
     const o = await origin();
     const d = cabinetDeps(o);
-    if (!d) throw new CabinetError("not_found", "Кабинет книги пока не работает. Попробуйте позже.");
+    if (!d) throw new CabinetError("not_found", t("acc.err.cabinetDown"));
     const { token } = await reissueOwnerLink(d, { familyId: id, actor, reissue: reissueFamilyLink });
-    return { ok: true, message: "Готово: прежняя ссылка больше не открывает книгу.", link: `${o}/f/${token}` };
+    return { ok: true, message: t("acc.act.linkDone"), link: `${o}/f/${token}` };
   } catch (e) {
     if (e instanceof CabinetError) return { ok: false, message: e.message };
     console.error("[cabinet] новая ссылка:", e instanceof Error ? e.message.slice(0, 160) : "ошибка");
-    return { ok: false, message: "Что-то пошло не так. Попробуйте ещё раз через минуту." };
+    return { ok: false, message: t("acc.err.generic") };
   }
 }
 
 // ── Т9 (#1080): соавторы ──
 
-const INVITE_ERR: Record<string, string> = {
-  bad_role: "Выберите, кем пригласить: соавтором или читателем.",
-  invalid_email: "Проверьте почту — похоже, в адресе опечатка.",
-  self: "Это ваша почта — вы уже в книге.",
-  member: "Этот человек уже участник книги.",
-  too_many: "Слишком много приглашений ждут ответа. Отмените ненужные и попробуйте снова.",
-};
+const INVITE_ERR = ["bad_role", "invalid_email", "self", "member", "too_many"] as const;
 
 /**
  * Пригласить соавтора или читателя (Т10, #1099): manage_members со свежим кодом; письмо — код и адрес входа, без ссылки с токеном
  * семьи. Читатель видит и слушает книгу — без записи и правок. Приглашение попадает в журнал доступа.
  */
 export async function inviteAction(_prev: InviteState, fd: FormData): Promise<InviteState> {
-  const { id } = await gate(fd, "manage_members", "members");
+  const t = await apiT();
+  const { id } = await gate(t, fd, "manage_members", "members");
   const me = await currentAccount();
   if (!me) redirect(`/login?next=${encodeURIComponent(`/account/books/${id}`)}`);
   try {
     const role = fd.get("role") === "viewer" ? "viewer" : fd.get("role") === "editor" || fd.get("role") === null ? "editor" : null;
-    if (!role) return { ok: false, message: INVITE_ERR.bad_role! };
+    if (!role) return { ok: false, message: t("acc.act.inv.bad_role") };
     const r = await me.service.invite({ session: me, familyId: id, email: String(fd.get("email") ?? ""), url: `${await origin()}/account/invite`, role });
     if (!r.ok) {
-      if (r.error === "rate_limited") return { ok: false, message: `На эту почту уже отправляли письма недавно. Попробуйте через ${Math.ceil(r.retryAfterSec / 60)} мин.` };
-      if (r.error === "mail_failed") return { ok: false, message: "Письмо не ушло. Проверьте адрес или попробуйте позже." };
-      return { ok: false, message: INVITE_ERR[r.error] ?? "Не получилось. Попробуйте ещё раз." };
+      if (r.error === "rate_limited") return { ok: false, message: t("acc.act.inv.rate", { min: Math.ceil(r.retryAfterSec / 60) }) };
+      if (r.error === "mail_failed") return { ok: false, message: t("acc.act.inv.mailFailed") };
+      return { ok: false, message: (INVITE_ERR as readonly string[]).includes(r.error) ? t(`acc.act.inv.${r.error as (typeof INVITE_ERR)[number]}`) : t("acc.err.tryAgain") };
     }
     revalidatePath(`/account/books/${id}`);
     return {
       ok: true,
-      message: `Приглашение отправлено на ${r.masked}. Код в письме действует 7 дней: ${role === "viewer" ? "читатель" : "соавтор"} войдёт по своей почте и введёт его — книга появится у него в «Мои книги».`,
+      message: t(role === "viewer" ? "acc.act.inv.sentViewer" : "acc.act.inv.sentEditor", { email: r.masked }),
       ...(r.shown && devCodeAllowed() ? { shown: r.shown } : {}),
     };
   } catch (e) {
     console.error("[cabinet] приглашение:", e instanceof Error ? e.message.slice(0, 160) : "ошибка");
-    return { ok: false, message: "Что-то пошло не так. Попробуйте ещё раз через минуту." };
+    return { ok: false, message: t("acc.err.generic") };
   }
 }
 
 /** Отменить приглашение, на которое ещё не ответили. */
 export async function revokeInviteAction(fd: FormData) {
-  const { id } = await gate(fd, "manage_members", "members");
+  const t = await apiT();
+  const { id } = await gate(t, fd, "manage_members", "members");
   const invite = String(fd.get("invite") ?? "");
   const me = await currentAccount();
-  if (!me || !isId(invite)) back(id, "err", "Приглашение не найдено.", "members");
+  if (!me || !isId(invite)) back(id, "err", t("acc.act.inviteNotFound"), "members");
   const done = await me.service.revokeInvite(id, invite, me.accountId).catch(() => false);
-  back(id, done ? "ok" : "err", done ? "Приглашение отменено: код из письма больше не подойдёт." : "Приглашение уже не действует.", "members");
+  back(id, done ? "ok" : "err", done ? t("acc.act.inviteRevoked") : t("acc.act.inviteGone"), "members");
 }
 
 /**
@@ -193,17 +196,18 @@ export async function revokeInviteAction(fd: FormData) {
  * доступа — «снял доступ» / «вышел из книги».
  */
 export async function removeMemberAction(fd: FormData) {
+  const t = await apiT();
   const who = String(fd.get("member") ?? "");
   const me = await currentAccount();
   // выйти из книги может любой её участник (читателю хватает read); снять другого — manage_members со свежим кодом, а решает владелец
-  const { id, actor } = await gate(fd, me && who === me.accountId ? "read" : "manage_members", "members");
-  if (!me || !isId(who)) back(id, "err", "Участник не найден.", "members");
+  const { id, actor } = await gate(t, fd, me && who === me.accountId ? "read" : "manage_members", "members");
+  if (!me || !isId(who)) back(id, "err", t("acc.act.memberNotFound"), "members");
   const removed = await me.service.removeMember(id, who, me.accountId).catch(() => "not_found" as const);
-  if (removed === "owner_only") back(id, "err", "Снять доступ может только владелец книги. Выйти из книги вы можете сами.", "members");
-  if (removed !== "ok") back(id, "err", "Этого участника убрать нельзя: владельца книги можно только сменить через поддержку.", "members");
+  if (removed === "owner_only") back(id, "err", t("acc.act.removeOwnerOnly"), "members");
+  if (removed !== "ok") back(id, "err", t("acc.act.removeDenied"), "members");
   await revokeMemberLinks(id, who).catch((e: unknown) => console.error("[cabinet] личные ссылки:", e instanceof Error ? e.message.slice(0, 160) : "ошибка"));
   if (who === actor.id) redirect("/account");
-  back(id, "ok", "Доступ снят: книга пропала из его кабинета, а его ссылка больше не открывает книгу.", "members");
+  back(id, "ok", t("acc.act.removed"), "members");
 }
 
 /**
@@ -212,15 +216,16 @@ export async function removeMemberAction(fd: FormData) {
  * роль читается из членства при каждом заходе, поэтому новая роль действует сразу. В журнале доступа — «сменил роль».
  */
 export async function setMemberRoleAction(fd: FormData) {
+  const t = await apiT();
   const who = String(fd.get("member") ?? "");
-  const { id } = await gate(fd, "manage_members", "members");
+  const { id } = await gate(t, fd, "manage_members", "members");
   const me = await currentAccount();
-  if (!me || !isId(who)) back(id, "err", "Участник не найден.", "members");
+  if (!me || !isId(who)) back(id, "err", t("acc.act.memberNotFound"), "members");
   const done = await me.service.setMemberRole(id, who, String(fd.get("role") ?? ""), me.accountId).catch(() => "not_found" as const);
-  if (done === "owner_only") back(id, "err", "Менять роль может только владелец книги.", "members");
-  if (done === "bad_role") back(id, "err", "Выберите роль: соавтор или читатель.", "members");
-  if (done === "same") back(id, "ok", "У участника уже такая роль.", "members");
-  if (done !== "ok") back(id, "err", "Роль этого участника изменить нельзя: владельца книги можно только сменить через поддержку.", "members");
+  if (done === "owner_only") back(id, "err", t("acc.act.roleOwnerOnly"), "members");
+  if (done === "bad_role") back(id, "err", t("acc.act.roleBad"), "members");
+  if (done === "same") back(id, "ok", t("acc.act.roleSame"), "members");
+  if (done !== "ok") back(id, "err", t("acc.act.roleDenied"), "members");
   revalidatePath(`/account/books/${id}`);
-  back(id, "ok", String(fd.get("role")) === "viewer" ? "Теперь участник — читатель: книгу видит и слушает, записывать и править не может." : "Теперь участник — соавтор: записывает, правит и приглашает.", "members");
+  back(id, "ok", t(String(fd.get("role")) === "viewer" ? "acc.act.roleViewer" : "acc.act.roleEditor"), "members");
 }

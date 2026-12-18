@@ -4,6 +4,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { accountsOn, clientIp, currentAccount } from "@/lib/auth/server";
+import { apiT } from "@/lib/i18n/api";
 
 function back(message: string): never {
   redirect(`/account/invite?${new URLSearchParams({ err: message }).toString()}`);
@@ -13,22 +14,23 @@ export async function acceptInviteAction(fd: FormData) {
   if (!accountsOn()) redirect("/account");
   const me = await currentAccount();
   if (!me) redirect(`/login?next=${encodeURIComponent("/account/invite")}`);
+  const t = await apiT();
   const r = await me.service.acceptInvite({ session: me, code: String(fd.get("code") ?? ""), ip: clientIp(await headers()) }).catch((e: unknown) => {
     console.error("[invite]", e instanceof Error ? e.message.slice(0, 160) : "ошибка");
     return null;
   });
-  if (!r) back("Что-то пошло не так. Попробуйте ещё раз через минуту.");
+  if (!r) back(t("acc.err.generic"));
   if (r.ok) redirect(r.role === "viewer" ? "/account?joined=viewer" : "/account?joined=1");
   switch (r.error) {
     case "invalid":
-      back("Код приглашения — 8 знаков, например K7QH-M2XP. Проверьте, пожалуйста.");
+      back(t("acc.inv.err.invalid"));
     case "wrong":
-      back(`Код не подошёл. Осталось попыток: ${r.left}.`);
+      back(t("acc.inv.err.wrong", { left: r.left }));
     case "locked":
-      back("Код не подошёл слишком много раз — приглашение больше не действует. Попросите прислать новое.");
+      back(t("acc.inv.err.locked"));
     case "rate_limited":
-      back(`Слишком много попыток. Попробуйте через ${Math.ceil(r.retryAfterSec / 60)} мин.`);
+      back(t("acc.inv.err.rate", { min: Math.ceil(r.retryAfterSec / 60) }));
     case "none":
-      back("Для этой почты приглашений нет или срок вышел. Проверьте, что вошли с той почтой, на которую пришло письмо.");
+      back(t("acc.inv.err.none"));
   }
 }
