@@ -3,6 +3,7 @@ import { errorResponse, ok, requireFamily } from "@/app/api/_family/http";
 import { renderTale } from "@/lib/book/pdf/tale-render";
 import { TALE_KINDS, TaleError, taleForPdf } from "@/lib/tale";
 import { apiT } from "@/app/api/_lib/t";
+import { taleMessage } from "../_lib/message";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -55,7 +56,7 @@ export async function GET(req: Request) {
       },
     });
   } catch (e) {
-    if (e instanceof TaleError) return ok({ error: e.code, message: e.message }, STATUS[e.code]);
+    if (e instanceof TaleError) return ok({ error: e.code, message: await taleMessage(e) }, STATUS[e.code]);
     return errorResponse(e);
   }
 }

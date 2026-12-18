@@ -107,7 +107,7 @@ export interface TaleAccessView {
   /** Сколько раз ещё можно «Написать заново» (текст и картинки); null — без ограничения (демо-семья сцены) */
   rewritesLeft: number | null;
   /** Книга записана целиком (все обязательные темы рассказаны или осознанно пропущены) и что осталось */
-  book: { complete: boolean; left: number; leftText: string; sections: { block: string; ru: string; left: number }[] };
+  book: { complete: boolean; left: number; leftText: string; sections: { block: string; ru: string; left: number; /** Л11b (#1453): название на языке интерфейса */ name?: string }[] };
   /** «Сказка 2.0»: цена демо-покупки, ₸ */
   priceKzt?: number;
 }

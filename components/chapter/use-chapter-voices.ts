@@ -6,10 +6,10 @@ import { useEffect, useMemo, useRef } from "react";
 import { prevStory, secondsIntoStory, storyOfPart, storyShares, storySpans } from "./voice-chain";
 import { useVoiceChain } from "./VoicePlayer";
 import type { ChapterVoiceItem } from "./ChapterVoices";
-import { RU_T } from "@/lib/i18n/ru-t";
 import type { T } from "@/lib/i18n/translate";
 
-export function useChapterVoices(items: ChapterVoiceItem[], artist: string, album: string, t: T = RU_T) {
+// Л11b (#1460): язык обязателен — «Рассказ» на экране блокировки по языку книги (listenT(lang)), не русский по умолчанию
+export function useChapterVoices(items: ChapterVoiceItem[], artist: string, album: string, t: T) {
   const storyWord = t("listen.story");
   const playable = useMemo(() => items.filter((v) => v.parts.length), [items]);
   const parts = useMemo(() => playable.flatMap((v) => v.parts), [playable]);

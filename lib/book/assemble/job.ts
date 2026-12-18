@@ -456,7 +456,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
     // 1. сборка (первая попытка) — историй не было или они изменились
     if (!ru || ru.source_hash !== hash) {
       // #530: рассказчик отвечает одним-двумя словами — связывать нечего: сразу рассказами, без расхода на модель
-      const thin = thinChapter(src);
+      const thin = thinChapter(src, base);
       if (thin) {
         await upsert(repo, key, base, {
           title: null,

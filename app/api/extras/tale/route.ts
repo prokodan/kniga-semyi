@@ -2,6 +2,7 @@ import { z } from "zod";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "@/app/api/_family/http";
 import { familySpeller, spellTaleText } from "@/lib/spelling";
 import { taleNeed } from "./_lib/need";
+import { taleMessage } from "./_lib/message";
 import { buyTale, getTaleView, illustratePage, TALE_COVER_PAGE, TALE_KINDS, TaleError, translateTale, writeTale } from "@/lib/tale";
 
 export const dynamic = "force-dynamic";
@@ -72,7 +73,7 @@ export async function POST(req: Request) {
     if (body.action === "translate") return ok(spellTaleText(await translateTale(view.family.id, body.lang, body.kind), body.lang, await familySpeller({ familyId: view.family.id, labs: view.family.labs })));
     return ok(await illustratePage(view.family.id, body.page, { regenerate: body.regenerate, fallback: body.fallback, kind: body.kind }));
   } catch (e) {
-    if (e instanceof TaleError) return ok({ error: e.code, message: e.message }, STATUS[e.code]);
+    if (e instanceof TaleError) return ok({ error: e.code, message: await taleMessage(e) }, STATUS[e.code]);
     return errorResponse(e);
   }
 }
@@ -85,7 +86,7 @@ export async function GET(req: Request) {
     const view = await requireFamily(token, "read");
     return ok(await getTaleView(view.family.id, kind.parse(url.searchParams.get("kind") ?? undefined)));
   } catch (e) {
-    if (e instanceof TaleError) return ok({ error: e.code, message: e.message }, STATUS[e.code]);
+    if (e instanceof TaleError) return ok({ error: e.code, message: await taleMessage(e) }, STATUS[e.code]);
     return errorResponse(e);
   }
 }

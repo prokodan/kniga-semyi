@@ -9,6 +9,9 @@
 // не вывод. Шаблоны собраны по текстам 24 сказок baseline; ложное срабатывание стоит одного повтора текста, поэтому
 // повтор — только от порога DIDACTIC_RETRY_MIN.
 
+import type { BookLang } from "@/lib/types";
+import { didacticLang } from "./lang-checks";
+
 /** Какой оборот найден — для замечания модели и для отчёта eval */
 export type DidacticKind =
   | "maxim" // «любое дело спорится», «всякая трудность отступает» — правило на все случаи
@@ -124,18 +127,19 @@ export function didacticIn(page: string): DidacticHit[] {
 export const moralPageIndex = (pages: number) => (pages >= 2 ? pages - 2 : -1);
 
 /** Назидательные фразы вне страницы морали: страница (с 1) и фразы. */
-export function didacticOutsideMoral(pages: readonly string[]): { page: number; hits: DidacticHit[] }[] {
+export function didacticOutsideMoral(pages: readonly string[], lang: BookLang = "ru"): { page: number; hits: DidacticHit[] }[] {
   const moral = moralPageIndex(pages.length);
   return pages.flatMap((text, i) => {
     if (i === moral) return [];
-    const hits = didacticIn(text);
+    // Л11b (#1439): сказка не по-русски — свой (короче) список оборотов, lib/tale/lang-checks.ts
+    const hits = lang === "ru" ? didacticIn(text) : splitSentences(text).flatMap((sentence) => (didacticLang(sentence, lang) ? [{ kind: "lesson" as const, sentence }] : []));
     return hits.length ? [{ page: i + 1, hits }] : [];
   });
 }
 
 /** Сколько назидательных фраз вне страницы морали — метрика eval (#652: «до / после») и порог повтора. */
-export function didacticCount(pages: readonly string[]): number {
-  return didacticOutsideMoral(pages).reduce((a, p) => a + p.hits.length, 0);
+export function didacticCount(pages: readonly string[], lang: BookLang = "ru"): number {
+  return didacticOutsideMoral(pages, lang).reduce((a, p) => a + p.hits.length, 0);
 }
 
 /** Слова латиницей в русском тексте («mechanism», «lantern», «secret» — опечатки модели из baseline #614); known — слова историй семьи. */

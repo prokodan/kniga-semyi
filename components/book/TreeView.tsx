@@ -16,6 +16,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { PLACE_ROLES, type PlaceRole } from "@/lib/tree/edit";
 import { CARD, type TreeModel, type TreeNode } from "@/lib/tree/layout";
 import { rowTitle, type RowLang } from "@/lib/tree/rows";
+import { kinText, placeRoleText, rowSecond, rowText } from "@/lib/tree/i18n";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { TreeOp, TreeOpResult } from "@/lib/tree/ops";
 import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
@@ -122,10 +123,10 @@ function Avatar({ n, photo, size }: { n: TreeNode; photo?: string; size: "card" 
   );
 }
 
-const ariaName = (n: TreeNode) => [n.name, n.label?.ru, n.years].filter(Boolean).join(", ");
+const ariaName = (n: TreeNode, locale: Locale) => [n.name, kinText(n.label, locale), n.years].filter(Boolean).join(", ");
 
 export function TreeView({ links, caps, actions, familyName, model, photos, showKo, rowLang, storytellers, chapterTitles, book, opened, focusId, startQuery }: Props) {
-  const { t: tt } = useT();
+  const { t: tt, locale } = useT();
   const edit = caps.canEdit && actions ? actions : null;
   const router = useRouter();
   const [view, setView] = useState<"tree" | "list">("tree");
@@ -263,10 +264,10 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
                   type="button"
                   className="press min-h-12 rounded-button border border-line bg-paper px-4 py-2 text-left text-base active:bg-paper-deep"
                   onClick={() => open(o.id, "view")}
-                  aria-label={`${o.name}${o.label ? `, ${o.label.ru}` : ""}${edit ? tt("tree.others.placeAria") : ""}`}
+                  aria-label={`${o.name}${o.label ? `, ${kinText(o.label, locale)}` : ""}${edit ? tt("tree.others.placeAria") : ""}`}
                 >
                   <span className="font-serif">{o.name}</span>
-                  {o.label && <span className="text-ink-soft"> · {o.label.ru}</span>}
+                  {o.label && <span className="text-ink-soft"> · {kinText(o.label, locale)}</span>}
                 </button>
               </li>
             ))}
@@ -338,7 +339,7 @@ function TreeCanvas({
   opened: string[] | "all";
   focusId: string | null;
 }) {
-  const { t: tt } = useT();
+  const { t: tt, locale } = useT();
   const vp = useRef<HTMLDivElement>(null);
   const [t, setT] = useState<Xform | null>(null);
   const [animate, setAnimate] = useState(false);
@@ -628,11 +629,11 @@ function TreeCanvas({
               style={{ transform: `translateY(${y}px)`, transition: animate ? `transform ${ANIM_MS}ms ease-out` : undefined }}
               data-testid="tree-row-title"
             >
-              {title.ru}
-              {title.second && (
+              {rowText(title, r.rel, locale, viewerFemale)}
+              {rowSecond(title, locale) && (
                 <span lang={title.lang ?? undefined} className="tracking-normal normal-case">
                   {" "}
-                  · {title.second}
+                  · {rowSecond(title, locale)}
                 </span>
               )}
             </div>
@@ -659,7 +660,7 @@ function TreeCanvas({
 }
 
 function PersonCard({ n, photo, showKo, active, onOpen }: { n: TreeNode; photo?: string; showKo: boolean; active: boolean; onOpen: () => void }) {
-  const { t: tt } = useT();
+  const { t: tt, locale } = useT();
   const border = n.isViewer ? "border-2 border-seal" : n.loose ? "border border-dashed border-muted" : "border border-line";
   // длинное имя (ФИО) — до 3 строк мельче, короткое — до 2; длиннее — «…», целиком — в листе по нажатию
   const words = n.name.trim().split(/\s+/);
@@ -671,7 +672,7 @@ function PersonCard({ n, photo, showKo, active, onOpen }: { n: TreeNode; photo?:
       type="button"
       onClick={onOpen}
       data-testid="tree-person"
-      aria-label={ariaName(n)}
+      aria-label={ariaName(n, locale)}
       className={`absolute block overflow-hidden rounded-card bg-paper p-0 text-center ${border} ${active ? "ring-2 ring-ink" : ""}`}
       style={{ left: n.x, top: n.y, width: CARD.w, height: CARD.h }}
     >
@@ -693,7 +694,7 @@ function PersonCard({ n, photo, showKo, active, onOpen }: { n: TreeNode; photo?:
         {n.years && <span className="text-xs leading-tight text-muted">{n.years}</span>}
         {(n.isViewer || n.label) && (
           <span className={`mt-auto w-full truncate text-[11px] leading-tight tracking-wide uppercase ${n.isViewer ? "text-seal" : "text-jade"}`}>
-            {n.isViewer ? tt("tree.book") : n.label!.ru}
+            {n.isViewer ? tt("tree.book") : kinText(n.label, locale)}
           </span>
         )}
       </span>
@@ -704,7 +705,7 @@ function PersonCard({ n, photo, showKo, active, onOpen }: { n: TreeNode; photo?:
 // ---------------- вид «Списком» ----------------
 
 function TreeList({ model, photos, showKo, rowLang, onOpen }: { model: TreeModel; photos: Record<string, string>; showKo: boolean; rowLang: RowLang; onOpen: (id: string) => void }) {
-  const { t: tt } = useT();
+  const { t: tt, locale } = useT();
   const viewerFemale = model.nodes.find((n) => n.isViewer)?.gender === "f";
   const byGen = new Map<number, TreeNode[]>();
   for (const n of [...model.nodes, ...model.hidden]) byGen.set(n.gen, [...(byGen.get(n.gen) ?? []), n]);
@@ -718,11 +719,11 @@ function TreeList({ model, photos, showKo, rowLang, onOpen }: { model: TreeModel
         return (
           <section key={g} className="flex flex-col gap-2">
             <h2 className="text-sm tracking-widest text-muted uppercase">
-              {title?.ru ?? tt("tree.generation")}
-              {title?.second && (
+              {title ? rowText(title, list[0]!.rel, locale, viewerFemale) : tt("tree.generation")}
+              {title && rowSecond(title, locale) && (
                 <span lang={title.lang ?? undefined} className="tracking-normal normal-case">
                   {" "}
-                  · {title.second}
+                  · {rowSecond(title, locale)}
                 </span>
               )}
             </h2>
@@ -732,7 +733,7 @@ function TreeList({ model, photos, showKo, rowLang, onOpen }: { model: TreeModel
                   <button
                     type="button"
                     onClick={() => onOpen(n.id)}
-                    aria-label={ariaName(n)}
+                    aria-label={ariaName(n, locale)}
                     className={`press flex min-h-16 w-full items-center gap-3 rounded-card border bg-paper px-3 py-2 text-left active:bg-paper-deep ${n.isViewer ? "border-seal" : n.loose ? "border-dashed border-muted" : "border-line"}`}
                   >
                     <Avatar n={n} photo={photos[n.id]} size="list" />
@@ -743,7 +744,7 @@ function TreeList({ model, photos, showKo, rowLang, onOpen }: { model: TreeModel
                           {n.nameKo}
                         </span>
                       )}
-                      <span className="text-sm text-muted">{[n.isViewer ? tt("tree.book") : n.label?.ru, n.years].filter(Boolean).join(" · ")}</span>
+                      <span className="text-sm text-muted">{[n.isViewer ? tt("tree.book") : kinText(n.label, locale), n.years].filter(Boolean).join(" · ")}</span>
                     </span>
                   </button>
                 </li>
@@ -850,7 +851,7 @@ function PersonSheet({
               </span>
             )}
           </p>
-          <p className="text-ink-soft">{[n.isViewer ? tt("tree.ownBook") : n.label?.ru, n.years].filter(Boolean).join(" · ")}</p>
+          <p className="text-ink-soft">{[n.isViewer ? tt("tree.ownBook") : kinText(n.label, locale), n.years].filter(Boolean).join(" · ")}</p>
           {n.place && (
             <p className="text-ink-soft">
               {born} {n.place}
@@ -1026,7 +1027,7 @@ function PersonSheet({
               {others.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name}
-                  {o.label ? ` (${o.label.ru})` : ""}
+                  {o.label ? ` (${kinText(o.label, locale)})` : ""}
                 </option>
               ))}
             </select>
@@ -1052,7 +1053,7 @@ function PersonSheet({
             <option value="">{tt("tree.place.role")}</option>
             {PLACE_ROLES.map((r) => (
               <option key={r.role} value={r.role}>
-                {r.ru}
+                {placeRoleText(r, locale)}
               </option>
             ))}
           </select>
@@ -1063,7 +1064,7 @@ function PersonSheet({
               .map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name}
-                  {o.label ? ` (${o.label.ru})` : ""}
+                  {o.label ? ` (${kinText(o.label, locale)})` : ""}
                 </option>
               ))}
           </select>
@@ -1083,7 +1084,7 @@ function PersonSheet({
 }
 
 function AddPerson({ nodes, busy, onSubmit }: { nodes: TreeNode[]; busy: boolean; onSubmit: (op: TreeOp) => Promise<boolean> }) {
-  const { t: tt } = useT();
+  const { t: tt, locale } = useT();
   const empty = { name: "", nameKo: "", birthYear: "", deathYear: "", role: "" as PlaceRole | "", other: "" };
   const [form, setForm] = useState(empty);
   // #1243: имя, годы, «кем приходится» и «для кого», выбранные до гидрации, — в состояние (кнопка «Добавить» включается по нему)
@@ -1108,7 +1109,7 @@ function AddPerson({ nodes, busy, onSubmit }: { nodes: TreeNode[]; busy: boolean
             <option value="">{tt("tree.place.role")}</option>
             {PLACE_ROLES.map((r) => (
               <option key={r.role} value={r.role}>
-                {r.ru}
+                {placeRoleText(r, locale)}
               </option>
             ))}
           </select>

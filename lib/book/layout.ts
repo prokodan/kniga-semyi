@@ -4,6 +4,7 @@
 //   • выноска никогда не дублирует первое предложение текста (и не равна ему в начале — «Саман үй…» дважды подряд);
 //   • подряд идущие короткие истории одной темы (тот же подзаголовок пункта костяка) — одна карточка.
 // Чистые функции без сервера и React: страница главы, страница рассказа, /listen, PDF и тесты.
+import { englishWords, ruWords, thresholdLang } from "./words";
 import type { ChapterPiece } from "./chapters";
 
 /** Порог «короткой истории»: меньше стольких слов… */
@@ -28,9 +29,14 @@ export function wordCount(text: string | null | undefined): number {
   return (text ?? "").split(/\s+/).filter((w) => plain(w).length > 0).length;
 }
 
-/** Короткая история: меньше двух предложений или меньше ~25 слов. */
-export function isShortText(text: string | null | undefined): boolean {
-  return wordCount(text) < SHORT_WORDS || sentencesOf(text).length < SHORT_SENTENCES;
+/**
+ * Короткая история: меньше двух предложений или меньше ~25 слов. Л11b (#1465): слова — «русские» по языку текста
+ * (`lang` или по буквам: kk / ko / en — коэффициент WORD_RATIO), русский — как раньше.
+ */
+export function isShortText(text: string | null | undefined, lang?: string | null): boolean {
+  const l = lang ?? (text ? thresholdLang(text) : "ru");
+  const n = l === "ru" ? wordCount(text) : ruWords(wordCount(l === "en" && text ? englishWords(text) : text), l);
+  return n < SHORT_WORDS || sentencesOf(text).length < SHORT_SENTENCES;
 }
 
 /** Текст кусков главы подряд (подзаголовки не считаем — это не слова истории). */

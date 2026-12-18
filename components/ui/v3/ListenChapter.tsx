@@ -13,7 +13,7 @@ import type { BookLang } from "@/lib/types";
 
 export function ListenChapter({ items, artist, album, between, lang = "ru" }: { items: ChapterVoiceItem[]; artist: string; album: string; between?: ReactNode; lang?: BookLang }) {
   const t = listenT(lang);
-  const { audio, chain, playable, parts, current, story, started, shares, into, storyLen, goStory, playIndex } = useChapterVoices(items, artist, album);
+  const { audio, chain, playable, parts, current, story, started, shares, into, storyLen, goStory, playIndex } = useChapterVoices(items, artist, album, t);
   const starts = shares.map((_, i) => shares.slice(0, i).reduce((a, b) => a + b, 0));
 
   return (
