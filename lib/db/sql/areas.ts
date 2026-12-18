@@ -108,6 +108,12 @@ export const SQL_AREAS = {
    * сама функция закрыта флагом book_editions.
    */
   voices: { prod: true, chat: "В2b" },
+  /**
+   * А1 (19.12): аудиокнига — audiobooks (дорожка A | B на языке: статус, голос, версия, главы — номера, числа и пути в папке
+   * семьи; файлы шифруются ключом семьи) — lib/db/audiobook. Новая область без прежнего пути — сразу prod: true; сама функция
+   * закрыта флагом audiobook_v1.
+   */
+  audiobook: { prod: true, chat: "А1" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";
