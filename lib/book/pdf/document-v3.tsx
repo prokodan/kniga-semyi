@@ -359,6 +359,12 @@ function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
           <TocRow title={RECIPES_TITLE.ru} page={pages[INSERT_KEY.recipes]} />
         </SectionBox>
       ) : null}
+      {/* В2b (флаг book_editions): «Голоса семьи» — после «Рецептов», перед выходными данными */}
+      {book.inserts.familyVoices?.voices.length ? (
+        <SectionBox>
+          <TocRow title={book.inserts.familyVoices.title} page={pages[INSERT_KEY.voices]} />
+        </SectionBox>
+      ) : null}
     </View>
   );
 }
@@ -904,6 +910,39 @@ function FamilyRecipePages({ book, collect, size }: { book: BookModel; collect?:
   );
 }
 
+/** В2b (#1485, флаг book_editions): «Голоса семьи» — цитаты родных с подписью «Имя, кто» и QR к каждому голосу. */
+function FamilyVoicesPage({ book, collect, size }: { book: BookModel; collect?: Collect } & Sized) {
+  const fv = book.inserts.familyVoices;
+  if (!fv?.voices.length) return null;
+  return (
+    <BookPage size={size} head={pageHead(fv.title)} collect={collect}>
+      <PageMark id={INSERT_KEY.voices} collect={collect} />
+      <View>
+        <Text style={s.kicker}>{book.storyteller.name}</Text>
+        <Text style={{ ...s.h1, marginTop: 4 }}>{fv.title}</Text>
+        <Text style={{ fontSize: 11, color: C.inkSoft, lineHeight: 1.45, marginTop: 4 }}>{fv.lead}</Text>
+        <View style={s.rule} />
+        {fv.voices.map((v) => (
+          <View key={v.id} style={{ marginBottom: 14 }}>
+            <View style={s.quote}>
+              <Text style={{ fontStyle: "italic", fontSize: 13, lineHeight: 1.45, ...(v.lang === "ko" ? { fontFamily: FAMILY_V3_KO } : {}) }}>«{v.text}»</Text>
+            </View>
+            <View wrap={false} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <View style={{ backgroundColor: C.paper, padding: 2, borderRadius: 3, borderWidth: 0.5, borderColor: C.line }}>
+                <QrMark text={v.voiceUrl} size={44} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontWeight: 700, fontSize: 10.5, lineHeight: 1.35 }}>— {v.signature}</Text>
+                <Text style={{ fontSize: 8, color: C.muted, lineHeight: 1.4 }}>{fv.qrLabel}</Text>
+              </View>
+            </View>
+          </View>
+        ))}
+      </View>
+    </BookPage>
+  );
+}
+
 function WordsPage({ book, collect, size }: { book: BookModel; collect?: Collect } & Sized) {
   const words = book.inserts.words;
   if (!words.length) return null;
@@ -1103,6 +1142,8 @@ export function BookDocumentV3({ book, pages = {}, collect, size = "A5" }: BookD
       <BehestPage size={size} book={book} collect={collect} />
       {/* Д8b (флаг family_recipe_v2): «Рецепты нашей семьи» — после «Наказа внукам», перед выходными данными */}
       <FamilyRecipePages size={size} book={book} collect={collect} />
+      {/* В2b (флаг book_editions): «Голоса семьи» — после «Рецептов», перед выходными данными; нет голосов — страницы нет */}
+      <FamilyVoicesPage size={size} book={book} collect={collect} />
       <BookPage size={size} head={pageHead("Выходные данные")} collect={collect}>
         <Colophon book={book} />
       </BookPage>

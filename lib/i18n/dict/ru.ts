@@ -24,7 +24,8 @@ import { tree } from "./ru/tree";
 import { pdfpage } from "./ru/pdfpage";
 import { tale } from "./ru/tale";
 import { acc } from "./ru/acc";
+import { voices } from "./ru/voices";
 
-export const ru = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...acc, ...interview, ...chapter, ...draft, ...decisions, ...names } as const;
+export const ru = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...acc, ...interview, ...chapter, ...draft, ...decisions, ...names, ...voices } as const;
 
 export type Key = keyof typeof ru;

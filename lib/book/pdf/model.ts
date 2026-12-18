@@ -108,6 +108,19 @@ export interface BookInserts {
    * рецепта (voiceUrl). Нет — раздела нет (книга как раньше, байт в байт).
    */
   familyRecipes?: readonly FamilyRecipePage[];
+  /**
+   * В2b (#1485, флаг book_editions): глава «Голоса семьи» — 1–3 цитаты родных с подписью «Имя, кто» и QR к каждому голосу.
+   * Подписи (заголовок, вступление, QR) — готовые строки на основном языке книги. Нет голосов — главы нет (байт в байт).
+   */
+  familyVoices?: FamilyVoicesInsert | null;
+}
+
+/** В2b: глава «Голоса семьи» — заголовок, вступление, подпись QR и голоса по порядку записи. */
+export interface FamilyVoicesInsert {
+  title: string;
+  lead: string;
+  qrLabel: string;
+  voices: readonly { id: string; text: string; signature: string; lang?: string | null; voiceUrl: string }[];
 }
 
 /** Д8b: страница раздела «Рецепты нашей семьи» — карточка с переводами и ссылка QR на голос рецепта. */
@@ -118,7 +131,7 @@ export type FamilyRecipePage = RecipeCard & {
 };
 
 /** Ключи вставок в карте страниц оглавления. */
-export const INSERT_KEY = { words: "insert:words", behest: "insert:behest", recipes: "insert:recipes" } as const;
+export const INSERT_KEY = { words: "insert:words", behest: "insert:behest", recipes: "insert:recipes", voices: "insert:voices" } as const;
 
 /** #464: готовая глава раздела и ссылка одного QR главы (страница голосов главы). */
 export interface SectionInput {
@@ -317,7 +330,7 @@ export interface BookModel {
   /** #340: части на докупленных языках (пусто — книга как раньше) */
   extras: ExtraPart[];
   /** Волна 3a: вставки уровня книги; words пуст и behest null — вставок нет */
-  inserts: { words: FamilyWord[]; behest: { phrases: string[]; voiceUrl: string; translations?: Partial<Record<SecondLang, string>>[] } | null; recipes?: RecipeCard[]; familyRecipes?: FamilyRecipePage[] };
+  inserts: { words: FamilyWord[]; behest: { phrases: string[]; voiceUrl: string; translations?: Partial<Record<SecondLang, string>>[] } | null; recipes?: RecipeCard[]; familyRecipes?: FamilyRecipePage[]; familyVoices?: FamilyVoicesInsert };
   /** Чат D (#850): строка под названием книги; нет — обложка как раньше */
   literary?: string;
 }
@@ -521,6 +534,8 @@ export function composeBook(input: BookInput): BookModel {
       ...(input.inserts?.familyRecipes?.length
         ? { familyRecipes: input.inserts.familyRecipes.map((r) => ({ ...r, ingredients: [...r.ingredients], steps: [...r.steps], tr: { ...r.tr } })) }
         : {}),
+      // В2b: «Голоса семьи» — нет ни одного голоса — ключа нет (модель как раньше)
+      ...(input.inserts?.familyVoices?.voices.length ? { familyVoices: { ...input.inserts.familyVoices, voices: input.inserts.familyVoices.voices.map((v) => ({ ...v })) } } : {}),
     },
     ...(input.literary?.trim() ? { literary: input.literary.trim() } : {}),
   };

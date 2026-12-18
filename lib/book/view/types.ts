@@ -170,6 +170,8 @@ export interface BookView {
    * внукам»); title / note — готовые строки, href — страница рецептов семьи. Нет рецептов с карточкой — поля нет.
    */
   familyRecipes?: { title: string; note: string; href: string; count: number };
+  /** В2b (#1485, флаг book_editions): пункт оглавления «Голоса семьи» — страница голосов родных. Флаг выключен — поля нет. */
+  familyVoices?: { title: string; note: string; href: string };
   /** Записей с голосом — для плитки «Голоса» */
   voices: number;
   hrefs: BookHrefs;
