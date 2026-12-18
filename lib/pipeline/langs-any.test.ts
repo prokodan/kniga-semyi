@@ -56,6 +56,12 @@ describe("языки книги от реестра (Л2b-1)", () => {
     expect(extraLangs(fam(["kk", "en"]), ["kk"], any)).toEqual([]); // одноязычная книга: добавленный язык — второй
   });
 
+  it("ТР3 (#1529): докупленный турецкий — только с lang_tr; базовая пара с tr — как есть", () => {
+    expect(effectiveBookLangs(fam(["ru", "kk", "tr"]), { kk: true, any: true })).toEqual(["ru", "kk"]);
+    expect(effectiveBookLangs(fam(["ru", "kk", "tr"]), { kk: true, any: true, tr: true })).toEqual(["ru", "kk", "tr"]);
+    expect(effectiveBookLangs(fam(["tr", "ru"]), { kk: true, any: true, tr: true })).toEqual(["tr", "ru"]);
+  });
+
   it("каждый язык книги — оригинал или один перевод с оригинала", () => {
     expect(translationTargets(["kk", "en"], "kk")).toEqual(["en"]);
     expect(translationTargets(["ru", "ko"], "kk")).toEqual(["ru", "ko"]);

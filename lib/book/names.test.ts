@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { replaceRu } from "@/lib/entities/replace";
-import { countName, nameSpans, replaceName } from "./names";
+import { countName, mentionsName, nameBase, nameSpans, replaceName } from "./names";
 
 // Л5b (#1375): переименование имени меняет все формы и не задевает похожие слова — по каждому языку рассказа.
 
@@ -92,6 +92,34 @@ describe("replaceName · en — притяжательное 's", () => {
 
   it("часть двойного имени не трогаем", () => {
     expect(replaceName("Mary-Ann and Mary", "Mary", "Maria", "en").text).toBe("Mary-Ann and Maria");
+  });
+});
+
+// ТР3: турецкий — суффикс после имени через апостроф, регистр по правилам tr (İ i / I ı)
+describe("replaceName · tr — суффикс через апостроф", () => {
+  it("находит имя с суффиксом (' и ’), без него и заглавными буквами", () => {
+    const t = "Ahmet geldi. Ahmet'in evi, Ahmet’e mektup. AHMET'İN adı. Ahmetcan ve ahmet kaldı.";
+    expect(countName(t, "Ahmet", "tr")).toBe(4);
+    expect(nameSpans("Kızılorda'da doğdum", "Kızılorda", "tr")).toEqual([{ start: 0, end: 12 }]);
+    expect(countName("İSTANBUL'DA ve İstanbul'dan, istanbul değil", "İstanbul", "tr")).toBe(2);
+    // «I» без точки — другая буква: «ISPARTA» — это не «İsparta»
+    expect(countName("ISPARTA'DA", "İsparta", "tr")).toBe(0);
+    expect(countName("ISPARTA'DA", "Isparta", "tr")).toBe(1);
+    expect(mentionsName("Ayşe'ye çiçek aldım", "Ayşe", "tr")).toBe(true);
+  });
+
+  it("падежный суффикс — по гармонии и последнему звуку нового имени", () => {
+    const t = "Ahmet'in evi. Ahmet'e yazdım. Ahmet'te kaldık. Ahmet'ten aldım. Ahmet'i gördüm. Ahmet'le gittik.";
+    expect(replaceName(t, "Ahmet", "Ayşe", "tr").text).toBe("Ayşe'nin evi. Ayşe'ye yazdım. Ayşe'de kaldık. Ayşe'den aldım. Ayşe'yi gördüm. Ayşe'yle gittik.");
+    expect(replaceName("Ayşe'ye ve Ayşe'nin", "Ayşe", "Mehmet", "tr").text).toBe("Mehmet'e ve Mehmet'in");
+    expect(replaceName("Oğuz'un kitabı", "Oğuz", "Kemal", "tr").text).toBe("Kemal'in kitabı");
+    expect(replaceName("AHMET'İN EVİ", "Ahmet", "Murat", "tr").text).toBe("Murat'IN EVİ");
+  });
+
+  it("другой суффикс: тот же класс слова — как есть, иначе форму не трогаем", () => {
+    expect(replaceName("Ahmet'lerde kaldık", "Ahmet", "Mehmet", "tr").text).toBe("Mehmet'lerde kaldık");
+    expect(replaceName("Ahmet'lerde kaldık", "Ahmet", "Ayşe", "tr").text).toBe("Ahmet'lerde kaldık");
+    expect(nameBase("Ahmet’in", "tr")).toBe("Ahmet");
   });
 });
 

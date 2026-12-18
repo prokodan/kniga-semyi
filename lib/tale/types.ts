@@ -51,8 +51,8 @@ export interface TaleThreshold {
 
 export type TaleStatus = "none" | "writing" | "ready" | "failed";
 
-/** #466: язык сказки (= язык книги); картинки общие для всех языков. Л9b (#1431): en / uk — у книги без русского */
-export type TaleLang = "ru" | "ko" | "kk" | "en" | "uk";
+/** #466: язык сказки (= язык книги); картинки общие для всех языков. Л9b (#1431): en / uk — у книги без русского; ТР3: tr */
+export type TaleLang = "ru" | "ko" | "kk" | "en" | "uk" | "tr";
 
 /** #466: сказка на одном языке */
 export interface TaleText {

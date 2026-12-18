@@ -5,7 +5,7 @@ import type { LifeBlock } from "@/lib/types";
  * Языки, на которых пишутся тексты вопросов. Л2d (#1309): en (тёплое «you») и uk (на «ви») — у всех вопросов костяка;
  * обязателен только ru (resolveBank), остальные — по языку рассказа (тесты content/packs/index.test.ts).
  */
-export type PackLang = "ru" | "ko" | "kk" | "en" | "uk";
+export type PackLang = "ru" | "ko" | "kk" | "en" | "uk" | "tr";
 export type PackText = { ru: string } & Partial<Record<Exclude<PackLang, "ru">, string>>;
 
 /** Вопрос костяка или вопрос, который слой добавляет. */

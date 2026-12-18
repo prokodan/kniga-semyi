@@ -73,8 +73,8 @@ describe("Л3b #1327: «тема уже звучала» — по-английс
 });
 
 describe("Л3b #1327: название раздела на всех языках интерфейса", () => {
-  it("bank.blockTitle — ru, ko, kk, en, uk", () => {
+  it("bank.blockTitle — ru, ko, kk, en, uk, tr", () => {
     const b = createQuestionBank();
-    expect(b.blockTitle("childhood")).toEqual({ ru: "Детство", ko: "어린 시절", kk: "Балалық шақ", en: "Childhood", uk: "Дитинство" });
+    expect(b.blockTitle("childhood")).toEqual({ ru: "Детство", ko: "어린 시절", kk: "Балалық шақ", en: "Childhood", uk: "Дитинство", tr: "Çocukluk" });
   });
 });

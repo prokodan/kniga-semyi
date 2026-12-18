@@ -1,5 +1,5 @@
 // В2a (#1487, флаг book_editions): глава «Внуки спрашивают» — названия и подписи на языках книги. Чистый модуль (книга,
-// онлайн-книга, PDF). kk / ko / en / uk — перевод Claude, на вычитку носителям (как остальные подписи книги, #1176).
+// онлайн-книга, PDF). kk / ko / en / uk / tr — перевод Claude, на вычитку носителям (как остальные подписи книги, #1176).
 import type { BookLang } from "@/lib/types";
 
 export const KIN_TITLE: Readonly<Record<BookLang, string>> = {
@@ -36,6 +36,7 @@ export function kinAsker(by: string, age: number | null | undefined, lang: BookL
   if (lang === "ru") return `${by}, ${ageRu(age)}`;
   if (lang === "uk") return `${by}, ${age}`;
   if (lang === "ko") return `${by} (${age}세)`;
+  if (lang === "tr") return `${by}, ${age} yaşında`; // ТР3: «Elif, 9 yaşında»
   return `${by}, ${age}`;
 }
 

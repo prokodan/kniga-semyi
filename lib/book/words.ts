@@ -7,14 +7,29 @@ import { WORD_RATIO, textLang, type WordLang } from "@/lib/interview/lang-words"
 
 const CYR_WORD = /\p{Script=Cyrillic}[\p{Script=Cyrillic}'’ʼ-]*/gu;
 const KK_LETTERS = /[әғқңөұүһі]/iu;
+const LAT_WORD = /\p{Script=Latin}+/gu;
+/** ТР3: турецкие буквы — в английском тексте их нет (кроме редкого имени или города). */
+const TR_LETTERS = /[çğıöşüÇĞİÖŞÜ]/u;
+
+/**
+ * ТР3: латинский текст по-турецки — слов с ç ğ ı ö ş ü не меньше пятой части («Kızılorda'da doğdum…»). Английский рассказ
+ * с одним турецким именем или городом остаётся английским.
+ */
+export function isTurkishText(text: string): boolean {
+  const words = text.match(LAT_WORD) ?? [];
+  return words.length > 0 && words.filter((w) => TR_LETTERS.test(w)).length * 5 >= words.length;
+}
 
 /**
  * Язык текста для порога, когда язык главы не передан. Хангыль → ko, латиница → en. Кириллица — kk, только если казахских
  * слов (с ә ғ қ ң ө ұ ү һ і) не меньше трети: русская речь с казахскими словами («апа пекла бауырсақ…», C-06) остаётся ru.
- * Украинский порогу не важен (коэффициент 1).
+ * Украинский порогу не важен (коэффициент 1). Турецкий — свой коэффициент (ТР2, WORD_RATIO.tr = 1,25).
  */
 export function thresholdLang(text: string): WordLang {
   const lang = textLang(text);
+  // ТР3: турецкий (латиница) — не английский: коэффициент 0,8 сделал бы главу «тоньше»; textLang знает tr с ТР2,
+  // латиница с турецкими буквами, которую он отдал en, — тоже tr
+  if (lang === "en" && isTurkishText(text)) return "tr";
   if (lang !== "kk") return lang === "uk" ? "ru" : lang;
   const words = text.match(CYR_WORD) ?? [];
   const kk = words.filter((w) => KK_LETTERS.test(w)).length;
@@ -34,8 +49,14 @@ export function fullSentenceWords(lang: string | null | undefined): number {
 
 /**
  * Слова для порога: у английского «father's», «didn't» — одно слово (tokens режет по апострофу, а коэффициент считали по
- * словам через пробел). Остальные языки — `count` как есть (ru — байт в байт).
+ * словам через пробел). ТР3: у турецкого «Ahmet'in», «Kızılorda'da» — тоже одно слово (суффикс после имени через апостроф).
+ * Остальные языки — `count` как есть (ru — байт в байт).
  */
 export function englishWords(text: string): string {
   return text.replace(/(\p{L})['’](\p{L})/gu, "$1$2");
+}
+
+/** ТР2 (#1540): апостроф склеивает слово и у турецкого («Uştobe'de», «Ahmet'in» — одно слово), как у английского. */
+export function joinsApostrophe(lang: string | null | undefined): boolean {
+  return lang === "en" || lang === "tr";
 }

@@ -171,6 +171,12 @@ describe("Л3a: вставки и древо в PDF книги на любом �
     expect(kinIn("мама", "uk")).toBe("мама");
     expect(kinIn("бабушка · вторая жена", "en")).toBe("grandmother");
     expect(kinIn("тётя", "ko")).toBeNull();
+    // ТР3: родство на турецком — у всех строк таблицы
+    expect(kinIn("бабушка · вторая жена", "tr")).toBe("büyükanne");
+    expect(kinIn("мама · жена", "tr")).toBe("anne · eşi");
+    expect(kinIn("тётя", "tr")).toBe("teyze ya da hala");
+    for (const ru of ["мама", "папа", "родитель", "бабушка", "дедушка", "прабабушка", "прадедушка", "прадед", "дочь", "сын", "ребёнок", "внучка", "внук", "правнучка", "правнук", "жена", "муж", "супруг", "сестра", "брат", "тётя", "дядя", "племянница", "племянник", "двоюродная сестра", "двоюродный брат", "невестка", "зять"])
+      expect(kinIn(ru, "tr"), ru).toMatch(/^[a-zçğıöşü ]+$/);
     const t = composeAnyBook(anyInput(["en"])).inserts.tree!;
     const labels = t.rows.flatMap((r) => r.units.flat().map((p) => p.label)).filter(Boolean) as string[];
     expect(labels.length).toBeGreaterThan(0);

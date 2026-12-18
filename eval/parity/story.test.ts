@@ -3,6 +3,7 @@
 // языке, о котором её просят (редактор — на языке рассказа, переводчик — тот же рассказ на языке назначения): так проверяется маршрут
 // текстов в коде продукта, а не качество модели. Ступени языков — «on» у всех (сборка на языке рассказа разрешена).
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { nativeStageDef } from "@/lib/i18n/languages";
 import { LEGACY_BOOK_LANGS } from "@/lib/pipeline/langs";
 import type { BookLang } from "@/lib/types";
 import { BOOK_SETS, ISSUES, SAMPLES, STORY_LANGS, bookLabel, hasNewLang, type StoryLang } from "./dims";
@@ -10,8 +11,12 @@ import { run } from "./pipeline";
 
 beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => {})); // служебный вывод движка — не в отчёт CI
 
-/** Язык, на котором конвейер должен оставить оригинал: язык рассказа (Л8d, A-09: ko тоже — свой оригинал, не через русский). */
-const originOf = (told: StoryLang): BookLang => told;
+/**
+ * Язык, на котором конвейер должен оставить оригинал: язык рассказа (Л8d, A-09: ko тоже — свой оригинал, не через русский).
+ * ТР2 (#1540): язык, у которого лестница book_native в реестре ещё не дотягивает до on (tr до ТР3), идёт прежним путём через
+ * русский — ступени «on» в матрице не выше потолка реестра.
+ */
+const originOf = (told: StoryLang): BookLang => (nativeStageDef(told).ceiling === "on" ? told : "ru");
 
 describe("матрица · история: book_any_lang включён, ступени языков on", () => {
   for (const told of STORY_LANGS) {

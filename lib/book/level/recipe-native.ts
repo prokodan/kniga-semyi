@@ -1,14 +1,16 @@
 // Л6a (#1382, флаг book_any_lang): «Рецепт семьи» у истории на языке рассказа — правила языка для выбора рецепта кодом
 // (lib/book/level/recipe.ts: шаги — предложения истории дословно, продукты и блюдо — слова рассказчика, проверка
-// recipeOutside). Русские правила там же, байт в байт; здесь — аналоги для kk / ko / en / uk:
+// recipeOutside). Русские правила там же, байт в байт; здесь — аналоги для kk / ko / en / uk / tr (ТР3):
 //   • продукты и блюда — слова кухни семей наших пакетов на этом языке, со всеми формами слова (kk — аффиксы падежа,
 //     принадлежности и множественного числа, с чередованием қ → ғ / к → г / п → б; ko — 조사 после слова; uk — падежи;
-//     en — множественное число);
+//     en — множественное число; tr — падежи, принадлежность и множественное число по гармонии, k → ğ / t → d / ç → c);
 //   • слова готовки — основы глаголов («пісір-», «қуыр-», «끓-», «볶-», «вари-», «boil»…), без похожих слов не про еду;
-//   • «кто готовил» — слово родства в начальной форме (kk «апам», ko «할머니» + частица подлежащего, en «grandma», uk «бабуся»).
+//   • «кто готовил» — слово родства в начальной форме (kk «апам», ko «할머니» + частица подлежащего, en «grandma», uk «бабуся»,
+//     tr «ninem», «anneannem»).
 // Все сравнения — после fold (lib/book/assemble/metrics.ts: регистр, ё, казахские буквы → русские), как wordsOf рецепта.
 // Чистый модуль. Списки — черновик для вычитки носителем (как подписи книги на этих языках).
 import type { BookLang } from "@/lib/types";
+import { lowerIn } from "@/lib/i18n/case";
 import { fold } from "../assemble/metrics";
 import type { RecipeLexicon, Term } from "./recipe";
 
@@ -140,6 +142,65 @@ function koKin(raw: string): string | null {
   return null;
 }
 
+// ── tr (ТР3) ───────────────────────────────────────────────────────────────────────────────────────────────────────
+// Слова после fold (toLowerCase без локали): «I» → «i», а «İ» → «i» + точка (точку снимает wordsOf рецепта). Поэтому у слов
+// на «ı» есть и вариант на «i» («Isıttık» в начале фразы → «isıttık»).
+/** Суффиксы после существительного: падежи, принадлежность, множественное число (все ряды гармонии — без выбора). */
+const TR_AFFIXES = [
+  "", "lar", "ler", "ı", "i", "u", "ü", "yı", "yi", "yu", "yü", "a", "e", "ya", "ye", "da", "de", "ta", "te", "dan", "den", "tan", "ten", "ın", "in", "un", "ün",
+  "nın", "nin", "nun", "nün", "la", "le", "yla", "yle", "sı", "si", "su", "sü", "nı", "ni", "nu", "nü", "na", "ne", "nda", "nde", "ndan", "nden", "ım", "im", "um",
+  "üm", "m", "mı", "mi", "ımız", "imiz", "umuz", "ümüz", "ını", "ini", "unu", "ünü", "sını", "sini", "sunu", "sünü", "ına", "ine", "una", "üne", "sına", "sine",
+  "suna", "süne", "ında", "inde", "unda", "ünde", "sında", "sinde", "sunda", "sünde", "ından", "inden", "undan", "ünden", "ıyla", "iyle", "uyla", "üyle", "ları",
+  "leri", "lara", "lere", "larda", "lerde", "lardan", "lerden", "ların", "lerin", "larla", "lerle", "larını", "lerini", "ımı", "imi", "umu", "ümü", "mı", "mi",
+];
+const TR_SOFTEN: Record<string, string> = { k: "ğ", p: "b", t: "d", ç: "c" };
+const trForms: FormsOf = (w) => {
+  const out = TR_AFFIXES.map((a) => w + a);
+  // yoğurt → yoğurdu, sarımsak → sarımsağı, havuç → havucu: перед гласной глухой на конце озвончается
+  const soft = TR_SOFTEN[w.slice(-1)];
+  if (soft) for (const a of TR_AFFIXES) if (/^[aeıioöuü]/u.test(a)) out.push(w.slice(0, -1) + soft + a);
+  // «Isırgan» в начале фразы после fold — «isırgan»
+  return w.startsWith("ı") ? [...out, ...out.map((x) => `i${x.slice(1)}`)] : out;
+};
+
+const TR_FOODS = [
+  "kuzu eti", "dana eti", "koyun eti", "at eti", "tavuk eti", "et suyu", "soya sosu", "kuru üzüm", "pul biber", "toz şeker", "un", "su", "tuz", "şeker", "yağ",
+  "tereyağı", "zeytinyağı", "süt", "yumurta", "et", "kıyma", "soğan", "sarımsak", "pirinç", "bulgur", "mercimek", "domates", "biber", "karabiber", "patates", "maya",
+  "yoğurt", "hamur", "peynir", "kaymak", "bal", "nohut", "fasulye", "havuç", "lahana", "salatalık", "maydanoz", "dereotu", "nane", "kekik", "sirke", "limon",
+  "salça", "tavuk", "balık", "ceviz", "elma", "turp", "zencefil", "susam", "kabak", "patlıcan", "ıspanak", "mantar", "erişte", "kurut", "kımız", "irmik", "tarçın",
+];
+const TR_DISHES = [
+  "içli köfte", "mantı", "pilav", "börek", "dolma", "sarma", "çorba", "köfte", "baklava", "gözleme", "yufka", "ekmek", "beşbarmak", "bauırsak", "bavırsak",
+  "baursak", "kuksi!", "kimçi", "çimçi", "pigodi", "plov", "lağman", "samsa", "pide", "lavaş", "bazlama", "aşure", "helva", "kurabiye", "tarhana", "kısır", "cacık",
+  "turşu", "reçel", "komposto", "hoşaf", "sütlaç", "kebap", "güveç", "kavurma", "poğaça", "pişi",
+];
+/**
+ * Основы глаголов готовки (после fold) и что может стоять после основы: время, деепричастие, повелительное, залог
+ * (pişirdi, pişirirdi, pişiriyor, pişirip, pişirerek, pişirilir, yoğrulur). «bekle-» — только «beklet-» (дать постоять):
+ * «beklemek» — обычное «ждать».
+ */
+const TR_STEMS =
+  "yoğur|yoğr|doğra|kaynat|kayna|pişir|piş|kızart|kızar|haşla|karıştır|ekle|koy|dök|aç|sar|demle|beklet|kavur|katla|kat|rendele|soy|yıka|süz|[ıi]slat|mayala|tuzla|serp|çırp|ez|kıy|buğula|yuvarla|doldur|dinlendir|kes|ser|ov|[ıi]sıt|ufala|sık";
+const TR_COOKING = new RegExp(
+  `^(?:${TR_STEMS})(?:$|r|[dt][ıiuü]|[ıiuü]?yor|[aeıiuü]r|m[ıiuü]ş|[ıiuü]?p|[ae]r[ae]k|[ıiuü]nc[ae]|[ae]l[ıi]m|s[ıi]n|[ıiuü]n|[ıiuü]n[ıi]z|[ae]c[ae]k|m[ae]k|[ae]bil|[ıiuü]?l[ıiuü]?)`,
+  "u",
+);
+/** Основа на гласную перед -yor сужается: ekle → ekliyor, doğra → doğruyor, haşla → haşlıyor. */
+const TR_COOKING_YOR = /^(?:ekli|doğru|haşlı|kaynı|demli|katlı|rendeli|mayalı|tuzlu|buğulu|yuvarlı|ufalı|yıkı)yor/u;
+/** Слова, которые начинаются как глагол готовки, но не про готовку: «koyun» (овца), «kesin» (точно), «serin» (прохладно)… */
+const TR_NOT_COOKING = /^(koyun|kesin$|kesinlik|serin|kat$|katı$|katıl|açık|açıl|açlık|sarı$|sarıya|sarısı|sarıl|soyu$|soyun|soyad|ezan|ezber|ova|kaynak|kaynan|pişman|sıkıntı|sık$|sıkı$|sıkıl|tuzla$|kıyı|kıyafet)/u;
+const TR_MADE = /^(?:yap(?:ar|tı|ardı|mış|ıyor|ardık|tık|ar[dl]ı)|hazırla(?:r|dı|rdı|mış|ardı)|pişirirdi|pişirdi|pişirir)$/u;
+const TR_KIN = new Set([
+  "anne", "annem", "anneciğim", "ana", "anam", "babaanne", "babaannem", "anneanne", "anneannem", "nine", "ninem", "büyükanne", "büyükannem", "baba", "babam", "dede",
+  "dedem", "büyükbaba", "büyükbabam", "teyze", "teyzem", "hala", "halam", "abla", "ablam", "kayınvalide", "kayınvalidem", "kaynana", "kaynanam", "eşim", "karım",
+  "kocam", "omani", "halmoni",
+]);
+/** «Кто готовил» на tr — слово родства как есть (именительный; «annemin», «nineme» в списке нет), строчными по правилам tr. */
+const trKin = (w: string): string | null => {
+  const low = lowerIn(w, "tr");
+  return TR_KIN.has(low) ? low : null;
+};
+
 // ── правила по языку ───────────────────────────────────────────────────────────────────────────────────────────────
 const lower1 = (w: string) => w[0]!.toLowerCase() + w.slice(1);
 
@@ -173,6 +234,17 @@ function build(lang: BookLang): RecipeLexicon | null {
       cased: true,
       kin: (w) => (EN_KIN.has(fold(w)) ? lower1(w) : null),
       forms: (w) => new Set(enForms(w).map(fold)),
+    };
+  if (lang === "tr")
+    // ТР3: те же правила, что у en / uk: продукты и блюда — со всеми формами, слово готовки — основа глагола
+    return {
+      foods: terms(TR_FOODS, trForms),
+      dishes: terms(TR_DISHES, trForms),
+      cooking: (w) => (TR_COOKING.test(w) || TR_COOKING_YOR.test(w)) && !TR_NOT_COOKING.test(w),
+      made: TR_MADE,
+      cased: true,
+      kin: trKin,
+      forms: (w) => new Set(trForms(w).map(fold)),
     };
   if (lang === "ko")
     return {

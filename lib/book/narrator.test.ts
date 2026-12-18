@@ -81,3 +81,14 @@ describe("#550 подписи пунктов костяка на втором я
     expect(itemCaptionIn(null, "ko", "f")).toBeNull();
   });
 });
+
+// ТР3: у турецкого рода глагола нет — пол только по явным словам о себе; без них — null, и ничего не падает
+describe("ТР3: пол рассказчика по турецкому тексту", () => {
+  it("явные слова о себе — пол; обычный рассказ — null; английские правила к турецкому не применяются", () => {
+    expect(genderFromAnswers(["Ben Kızılorda'da doğdum. Kız çocuğuydum, annemle birlikte ekmek pişirirdik.", "Tek kızıydım, babam beni çok severdi."])).toBe("f");
+    expect(genderFromAnswers(["Erkek çocuğuydum, dedemle tarlaya giderdim.", "Askerliğimi Erzurum'da yaptım."])).toBe("m");
+    expect(genderFromAnswers(["Annem her pazar mantı yapardı. Ben çalıştım, okudum, evlendim."])).toBeNull();
+    expect(genderFromAnswers(["KIZ ÇOCUĞUYDUM, İSTANBUL'DA BÜYÜDÜM.", "Kız olarak doğdum, dört ağabeyim vardı."])).toBe("f");
+  });
+});
+

@@ -25,6 +25,7 @@ const off = () => false;
 export class SupabasePipelineRepo implements PipelineRepo {
   private langKk: NonNullable<SupabasePipelineOptions["langKk"]>;
   private bookAny: NonNullable<SupabasePipelineOptions["bookAny"]>;
+  private langTr: NonNullable<SupabasePipelineOptions["langTr"]>;
   private tree: SupabasePipelineOptions["tree"] | null;
   private spokenKk: NonNullable<SupabasePipelineOptions["spokenKk"]>;
   private mixed: NonNullable<SupabasePipelineOptions["mixed"]>;
@@ -36,6 +37,7 @@ export class SupabasePipelineRepo implements PipelineRepo {
   ) {
     this.langKk = opts.langKk ?? off;
     this.bookAny = opts.bookAny ?? off;
+    this.langTr = opts.langTr ?? off;
     this.tree = opts.tree ?? null;
     this.spokenKk = opts.spokenKk ?? off;
     this.mixed = opts.mixed ?? off;
@@ -186,7 +188,7 @@ export class SupabasePipelineRepo implements PipelineRepo {
     const { data, error } = await this.db.from("families").select("*").eq("id", story.family_id).maybeSingle();
     if (error) throw new Error(`семья истории: ${error.message}`);
     const f = (data ?? { id: story.family_id }) as Pick<Family, "id" | "labs" | "source" | "book_langs">;
-    const langs = effectiveBookLangs(f, { kk: this.langKk(f), any: this.bookAny(f) }); // Л8a (A-01): флаги книги целиком
+    const langs = effectiveBookLangs(f, { kk: this.langKk(f), any: this.bookAny(f), tr: this.langTr(f) }); // Л8a (A-01): флаги книги целиком; ТР3: и lang_tr
     if (langs.every((l) => COLUMN_LANGS.includes(l))) return { langs, have: [] }; // ru / ko — по колонкам, без запроса
     const rows = await loadStoryTexts(this.db, [story.id]);
     return { langs, have: rows.filter((r) => r.text != null).map((r) => r.lang) };

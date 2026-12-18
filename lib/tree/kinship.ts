@@ -154,6 +154,22 @@ const TERMS: Term[] = [
   ["아버님", "parent", "m"],
   ["할머니", "grandparent", "f"],
   ["할아버지", "grandparent", "m"],
+  // ТР3: родители и деды на tr — с окончаниями после основы (TR_KIN_TAIL: «annemin», «babamın», «dedemle»). Голые «anne»,
+  // «ana», «nine» не берём: parseKin не знает языка, а это ещё и имена Anne / Ana и английское «nine» — только с «-m» / «-ciğim».
+  ["annem", "parent", "f"],
+  ["anneciğim", "parent", "f"],
+  ["anam", "parent", "f"],
+  ["anacığım", "parent", "f"],
+  ["baba", "parent", "m"],
+  ["babacığım", "parent", "m"],
+  ["babaanne", "grandparent", "f", "father"],
+  ["anneanne", "grandparent", "f", "mother"],
+  ["büyükanne", "grandparent", "f"],
+  ["ninem", "grandparent", "f"],
+  ["nineciğim", "grandparent", "f"],
+  ["dede", "grandparent", "m"],
+  ["dedeciğim", "grandparent", "m"],
+  ["büyükbaba", "grandparent", "m"],
   // свойство
   ["свекровь", "parentInLaw", "f"],
   ["свекор", "parentInLaw", "m"],
@@ -232,6 +248,7 @@ const PLAIN: Record<KinRole, { f: string; m: string; x: string }> = {
 const norm = (s: string) =>
   s
     .toLowerCase()
+    .replace(/i\u0307/g, "i") // ТР3: «İ» без турецкой локали даёт «i̇» — снимаем точку («DEDECİĞİM» → «dedeciğim»)
     .replace(/ё/g, "е")
     .replace(/[«»"“”().,;:!?]/g, " ")
     .replace(/\s+/g, " ")
@@ -243,9 +260,16 @@ const FATHER_SIDE = /(по (папе|отцу|отцовской)|отцовск
 /** Л9a (#1387): корейские частицы после слова родства («엄마가», «아버지는», «어머니께서») — слово то же. */
 export const KO_PARTICLE = "(?:께서|에게|한테|이랑|랑|가|는|은|를|을|와|과|께|도|의|이|님)?";
 
+/**
+ * ТР3: турецкие окончания после слова родства — «мой» (-m, -ciğim), «наш» (-imiz) и падеж («babamın», «dedemle», «anneanneme»).
+ * «-si» («его мать») и «-n» («твоя») не берём: это не родство рассказчика. Список закрытый — «dedektif» не «dede».
+ */
+export const TR_KIN_TAIL = "(?:cığım|ciğim|cuğum|cüğüm|m)?(?:ız|iz|uz|üz)?(?:nın|nin|ın|in|un|ün|yı|yi|ya|ye|yla|yle|la|le|dan|den|da|de|dır|dir|ı|i|a|e)?";
+const TR_KIN = new Set(["annem", "anneciğim", "anam", "anacığım", "baba", "babacığım", "babaanne", "anneanne", "büyükanne", "ninem", "nineciğim", "dede", "dedeciğim", "büyükbaba"]);
+
 function wordAt(text: string, word: string): number {
   const w = norm(word);
-  const tail = /[가-힣]$/u.test(w) ? KO_PARTICLE : "";
+  const tail = /[가-힣]$/u.test(w) ? KO_PARTICLE : TR_KIN.has(w) ? TR_KIN_TAIL : "";
   const m = new RegExp(`(^|[^\\p{L}])(${w})${tail}(?=$|[^\\p{L}])`, "u").exec(text);
   return m ? m.index + (m[1] ?? "").length : -1;
 }

@@ -39,6 +39,8 @@ function getRepo(): PipelineRepo {
     // #231: перевод на казахский — только семьям с флагом lang_kk; Л8a (A-01): en / uk книги — с book_any_lang (bookLangFlags)
     langKk: (f) => bookLangFlags({ familyId: f.id, labs: f.labs, source: f.source }).kk,
     bookAny: (f) => bookLangFlags({ familyId: f.id, labs: f.labs, source: f.source }).any,
+    // ТР3 (#1529): докупленный турецкий — с lang_tr
+    langTr: (f) => bookLangFlags({ familyId: f.id, labs: f.labs, source: f.source }).tr,
     tree: (f) => loadTree(f.id, { write: true }).then(() => undefined),
     // #300: расшифровка по языку рассказа (ru+kk, kk) — только семьям с флагом spoken_kk
     spokenKk: (f) => flagFor("spoken_kk", { familyId: f.id, labs: f.labs, source: f.source }),

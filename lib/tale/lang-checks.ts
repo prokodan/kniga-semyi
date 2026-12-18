@@ -3,6 +3,7 @@
 // их видят сервер (plan.ts → checkPlan / checkText, index.ts), eval (eval/tales.ts, eval/prompt-checks.ts) и тесты.
 // Списки писал Claude по образцам промптов tale*.<lang>.md, носителем не вычитаны (#1351) — ложное срабатывание стоит
 // одного повтора текста, пропуск — того, что поймал бы промпт.
+import { capitalIn, lowerIn } from "@/lib/i18n/case";
 import type { BookLang } from "@/lib/types";
 
 export type TaleCheckLang = Exclude<BookLang, "ru">;
@@ -73,9 +74,13 @@ const UK_TENS: Record<string, number> = {
   двадцять: 20, тридцять: 30, сорок: 40, "п'ятдесят": 50, "п’ятдесят": 50, шістдесят: 60, сімдесят: 70, вісімдесят: 80, "дев'яносто": 90, "дев’яносто": 90, сто: 100,
 };
 
-/** Сроки годами и «масками» (зимы, вёсны) словами на языке сказки: «отыз бес жыл», «тридцять п’ять років», «forty winters». */
+// ТР3: турецкие числительные — как у kk, десятки и единицы раздельно («otuz beş»)
+const TR_UNITS: Record<string, number> = { bir: 1, iki: 2, "üç": 3, "dört": 4, "beş": 5, "altı": 6, yedi: 7, sekiz: 8, dokuz: 9 };
+const TR_TENS: Record<string, number> = { on: 10, yirmi: 20, otuz: 30, "kırk": 40, elli: 50, "altmış": 60, "yetmiş": 70, seksen: 80, doksan: 90, "yüz": 100 };
+
+/** Сроки годами и «масками» (зимы, вёсны) словами на языке сказки: «отыз бес жыл», «тридцять п’ять років», «forty winters», «otuz beş yıl». */
 export function langYearSpans(text: string, lang: TaleCheckLang): { n: number; phrase: string; mask: boolean }[] {
-  const t = text.toLowerCase();
+  const t = lowerIn(text, lang); // ТР3: tr — «KIRK KIŞ» → «kırk kış», не «kirk kiş»
   const out: { n: number; phrase: string; mask: boolean }[] = [];
   const two = (units: Record<string, number>, tens: Record<string, number>, unitRe: string, maskRe: RegExp) => {
     const re = new RegExp(`${B}([\\p{L}'’]+)(?:\\s+([\\p{L}'’]+))?\\s+(${unitRe})${E}`, "gu");
@@ -96,6 +101,8 @@ export function langYearSpans(text: string, lang: TaleCheckLang): { n: number; p
   };
   if (lang === "kk") two(KK_UNITS, KK_TENS, "жыл\\p{L}*|жас\\p{L}*|қыс\\p{L}*|көктем\\p{L}*", /^(?:қыс|көктем)/);
   if (lang === "uk") two(UK_UNITS, UK_TENS, "років|роки|рік|зим|зими|весен|весни|літ", /^(?:зим|весн|весе|літ)/);
+  // ТР3: «otuz beş yıl», «on yedi yaşında», «kırk kış», «otuz bahar»; маски — kış / bahar / yaz («yazar» — не маска)
+  if (lang === "tr") two(TR_UNITS, TR_TENS, "yıl\\p{L}*|yaş\\p{L}*|sene\\p{L}*|kış\\p{L}*|bahar\\p{L}*|yaz(?:lar\\p{L}*|ı)?", /^(?:kış|bahar|yaz)/);
   if (lang === "en") {
     // годами — enYearSpans (plan.ts); здесь только маски: «forty winters», «thirty-five springs»
     const EN: Record<string, number> = { five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100 };
@@ -289,7 +296,7 @@ const KO_NOT_NAMES = new Set(["그래", "이제", "얘", "자", "아가", "애",
 export function neutralizeChildNameLang(text: string, known: ReadonlySet<string>, lang: TaleCheckLang): string {
   const neutral = NEUTRAL_ADDRESS_LANG[lang];
   const isKnown = (w: string) => {
-    const l = w.toLowerCase();
+    const l = lang === "tr" ? lowerIn(w, "tr") : w.toLowerCase(); // ТР3: «İnci» → «inci», не «i̇nci»
     if (known.has(l)) return true;
     const stem = l.slice(0, Math.max(3, l.length - 2));
     for (const k of known) if (k.length >= 3 && k.startsWith(stem)) return true;
@@ -303,8 +310,8 @@ export function neutralizeChildNameLang(text: string, known: ReadonlySet<string>
   }
   const NAME = NAME_LANG[lang];
   const stop = NOT_NAMES_LANG[lang];
-  const invented = (w: string) => !stop.has(w.toLowerCase()) && !isKnown(w);
-  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  const invented = (w: string) => !stop.has(lang === "tr" ? lowerIn(w, "tr") : w.toLowerCase()) && !isKnown(w);
+  const cap = (s: string) => (lang === "tr" ? capitalIn(s, "tr") : s.charAt(0).toUpperCase() + s.slice(1));
   let out = text.replace(new RegExp(`(${DEAR[lang]})\\s+(${NAME})(?![\\p{L}])`, "gu"), (m, adj: string, name: string) =>
     invented(name) ? (adj[0] === adj[0]!.toUpperCase() ? cap(neutral) : neutral) : m,
   );
@@ -318,6 +325,10 @@ export function neutralizeChildNameLang(text: string, known: ReadonlySet<string>
 /** Слова источника любой письменности (истории, рассказчик, герои) — для neutralizeChildNameLang. */
 export function knownWordsAny(...texts: (string | null | undefined)[]): Set<string> {
   const out = new Set<string>();
-  for (const t of texts) for (const w of (t ?? "").toLowerCase().match(/[\p{L}'’]+/gu) ?? []) out.add(w);
+  for (const t of texts) {
+    for (const w of (t ?? "").toLowerCase().match(/[\p{L}'’]+/gu) ?? []) out.add(w);
+    // ТР3: текст с турецкими буквами — ещё и слова в турецком регистре («İnci» → «inci», «ILGAZ» → «ılgaz»)
+    if (/[çğıöşüÇĞİÖŞÜ]/.test(t ?? "")) for (const w of lowerIn(t ?? "", "tr").match(/[\p{L}'’]+/gu) ?? []) out.add(w);
+  }
   return out;
 }

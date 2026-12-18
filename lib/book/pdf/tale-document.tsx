@@ -35,10 +35,10 @@ export interface TalePdfModel {
 const DIM = { A5: { w: 419.53, h: 595.28, k: 1 }, A4: { w: 595.28, h: 841.89, k: 1.4 } } as const;
 
 // Л9b (#1431): en / uk — сказка у книги без русского (бренд — как в PDF книги, Л8b: Family Book / Книга родини)
-const BRAND: Record<TaleLang, string> = { ru: "Книга семьи · сказка", kk: "Отбасы кітабы · ертегі", ko: "우리 이야기 · 동화", en: "Family Book · fairy tale", uk: "Книга родини · казка" };
-const THE_END: Record<TaleLang, string> = { ru: "Конец", kk: "Соңы", ko: "끝", en: "The End", uk: "Кінець" };
-const MORAL: Record<TaleLang, string> = { ru: "Чему учит эта сказка", kk: "Бұл ертегі неге үйретеді", ko: "이 이야기가 들려주는 것", en: "What this tale teaches", uk: "Чого вчить ця казка" };
-const AND: Record<TaleLang, string> = { ru: " и ", kk: " мен ", ko: ", ", en: " and ", uk: " і " };
+const BRAND: Record<TaleLang, string> = { ru: "Книга семьи · сказка", kk: "Отбасы кітабы · ертегі", ko: "우리 이야기 · 동화", en: "Family Book · fairy tale", uk: "Книга родини · казка", tr: "Aile Kitabı · masal" };
+const THE_END: Record<TaleLang, string> = { ru: "Конец", kk: "Соңы", ko: "끝", en: "The End", uk: "Кінець", tr: "Son" };
+const MORAL: Record<TaleLang, string> = { ru: "Чему учит эта сказка", kk: "Бұл ертегі неге үйретеді", ko: "이 이야기가 들려주는 것", en: "What this tale teaches", uk: "Чого вчить ця казка", tr: "Bu masal ne öğretiyor" };
+const AND: Record<TaleLang, string> = { ru: " и ", kk: " мен ", ko: ", ", en: " and ", uk: " і ", tr: " ve " };
 
 /** Посвящение — имена как есть, без склонений (см. lib/tale → dedicationNames) */
 export function dedicationLine(names: readonly string[], lang: TaleLang): string | null {

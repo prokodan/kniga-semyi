@@ -671,7 +671,7 @@ export async function runMixedChapter(ai: Ai, p: LangPersona, ch: LangChapterSou
 
 // ---------------- отчёт ----------------
 
-const LANG_RU: Record<AssembleLang, string> = { kk: "казахский (kk)", ko: "корейский (ko)", en: "английский (en)", uk: "украинский (uk)" };
+const LANG_RU: Record<AssembleLang, string> = { kk: "казахский (kk)", ko: "корейский (ko)", en: "английский (en)", uk: "украинский (uk)", tr: "турецкий (tr)" };
 const pct = (x: number | null) => (x === null ? "—" : `${Math.round(x * 100)} %`);
 const usd = (x: number | null) => (x === null ? "—" : `$${x < 0.01 ? x.toFixed(4) : x.toFixed(3)}`);
 /** Ячейка «доля побед [95 %]»: 81 % [62–100 %] · лучше | мало данных */

@@ -13,6 +13,7 @@
 // истории (шаг — подстрокой, остальное — словом в любой его форме). Не прошёл — рецепт не показываем нигде.
 // Чистые функции, без сервера: их читают страница семьи, страница книги, PDF, админка, ОТК и тесты.
 import { sha256, stableStringify } from "@/lib/ai/util";
+import { capitalIn } from "@/lib/i18n/case";
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import type { BookLang, LifeBlock } from "@/lib/types";
 import type { AssembleLang } from "../assemble/lang-rules";
@@ -69,14 +70,16 @@ export interface FamilyRecipe {
   ingredients: string[];
   /** Шаги — предложения истории дословно, в порядке рассказа */
   steps: string[];
-  /** Л6a (#1382): язык слов карточки — рецепт из истории на языке рассказа; нет — русский. ТР1: языки сборки главы (tr — с ТР3) */
+  /** Л6a (#1382): язык слов карточки — рецепт из истории на языке рассказа; нет — русский. ТР3: правила tr — recipe-native.ts (тип — из lang-rules) */
   lang?: AssembleLang;
 }
 
 // ---------------- слова: формы без ИИ ----------------
 
 const squeeze = (s: string) => s.replace(/\s+/g, " ").trim();
-const wordsOf = (s: string) => fold(s).match(/[\p{L}]+/gu) ?? [];
+// ТР3: fold («İ».toLowerCase() → «i» + U+0307) оставлял точку отдельным знаком, и «İçli» делилось на два слова; у других
+// языков U+0307 в тексте нет — для них ничего не меняется
+const wordsOf = (s: string) => fold(s).replace(/\u0307/gu, "").match(/[\p{L}]+/gu) ?? [];
 
 /** Падежные окончания существительного по последней букве начальной формы (после fold: ё → е). */
 function nounForms(base: string): string[] {
@@ -161,7 +164,7 @@ const isCooking = (w: string) => COOKING.test(w) && !NOT_COOKING.test(w);
 
 /**
  * Л6a (#1382): правила рецепта одного языка — списки продуктов и блюд, слова готовки, «кто готовил». Русские — прежние
- * (байт в байт); kk / ko / en / uk — ./recipe-native.ts. Все слова сравниваются после fold (как wordsOf).
+ * (байт в байт); kk / ko / en / uk / tr — ./recipe-native.ts. Все слова сравниваются после fold (как wordsOf).
  */
 export interface RecipeLexicon {
   foods: readonly Term[];
@@ -315,7 +318,8 @@ export function recipeOf(story: RecipeStory): FamilyRecipe | null {
     const h = s.dishes[0];
     if (!h) continue;
     const said = original(s.text, h.at, h.size);
-    dish = cap(fold(said) === fold(h.term.base) ? said : h.term.base);
+    // ТР3: у турецкого заглавная — по правилам tr («içli köfte» → «İçli köfte»)
+    dish = (String(lang) === "tr" ? (x: string) => capitalIn(x, "tr") : cap)(fold(said) === fold(h.term.base) ? said : h.term.base);
     break;
   }
   const recipe: FamilyRecipe = {
@@ -394,13 +398,14 @@ export interface RecipeTr {
   steps: string[];
 }
 
-export type RecipeLang = "ko" | "kk" | "en" | "uk" | "ru";
+export type RecipeLang = "ko" | "kk" | "en" | "uk" | "tr" | "ru";
 /**
  * Л4b (#1353): языки перевода рецепта — все языки книги, кроме языка самого рецепта (en / uk — для книги на любом языке).
  * Л8b (#1386): и русский — у рецепта из истории на языке рассказа (книга kk, ru): перевод на ru одним переводом с оригинала,
  * как на остальные языки. У русского рецепта русского перевода нет (свой язык) — как раньше.
  */
-export const RECIPE_LANGS: readonly RecipeLang[] = ["ko", "kk", "en", "uk", "ru"];
+// ТР3: tr — как en / uk (перевод без обратного, рецепт из турецкой истории — на языки книги)
+export const RECIPE_LANGS: readonly RecipeLang[] = ["ko", "kk", "en", "uk", "tr", "ru"];
 /** Язык рецепта: слова рассказчика; нет пометки — русский (рецепты до Л6a). */
 const langOf = (r: Pick<FamilyRecipe, "lang">): BookLang => r.lang ?? "ru";
 const isRecipeLang = (l: string): l is RecipeLang => (RECIPE_LANGS as readonly string[]).includes(l);

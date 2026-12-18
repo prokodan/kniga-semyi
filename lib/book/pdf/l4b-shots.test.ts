@@ -42,6 +42,7 @@ const RECIPE = {
     en: { dish: "Baursak", cook: "my mother", ingredients: ["flour", "milk", "yeast"], steps: ["We kneaded the dough and left it for an hour.", "We fried it in oil."] },
     uk: { dish: "Бауирсак", cook: "мама", ingredients: ["борошно", "молоко", "дріжджі"], steps: ["Замісили тісто й залишили на годину.", "Посмажили в олії."] },
     ru: { dish: "Баурсак", cook: "мама", ingredients: ["мука", "молоко", "дрожжи"], steps: ["Замесили тесто и оставили на час.", "Обжарили в масле."] },
+    tr: { dish: "Bauırsak", cook: "annem", ingredients: ["un", "süt", "maya"], steps: ["Hamuru yoğurup bir saat beklettik.", "Yağda kızarttık."] },
   },
   lang: "kk" as const,
   voiceUrl: voiceUrl("r1"),
@@ -88,6 +89,11 @@ const CASES: { name: string; langs: BookLang[]; title: string; must: string[] }[
   { name: "ko", langs: ["ko"], title: "가족의 책: 김", must: ["김철수", "기름에 튀겼어요.", "아버지"] },
   { name: "kk-en", langs: ["kk", "en"], title: "Отбасы кітабы: Ким", must: ["beshbarmak — boiled meat", "We fried it in oil."] },
   { name: "uk-ru", langs: ["uk", "ru"], title: "Книга родини: Ким", must: ["варене м’ясо", "Обжарили в масле."] },
+  // ТР3: турецкий — моно и пары tr | ru, kk | tr, tr | en (ç ğ ı İ ö ş ü в шрифте книги)
+  { name: "tr", langs: ["tr"], title: "Aile Kitabı: Ким", must: ["Yağda kızarttık.", "Hamuru yoğurup bir saat beklettik."] },
+  { name: "tr-ru", langs: ["tr", "ru"], title: "Aile Kitabı: Ким", must: ["Yağda kızarttık.", "Обжарили в масле."] },
+  { name: "kk-tr", langs: ["kk", "tr"], title: "Отбасы кітабы: Ким", must: ["Майға қуырдық.", "Yağda kızarttık."] },
+  { name: "tr-en", langs: ["tr", "en"], title: "Aile Kitabı: Ким", must: ["Yağda kızarttık.", "We fried it in oil."] },
 ];
 
 describe("Л4b: тексты книги на языках книги — обложка, «Слова семьи», рецепт", () => {

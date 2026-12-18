@@ -186,6 +186,6 @@ describe("смешанная речь (#418, флаг spoken_mixed)", () => {
 
   it("eval: кейсы таблицы #418 — слово семьи сохранено во всех", () => {
     for (const c of ASR_CASES) expect(checkAsrCase(c), c.id).toEqual({ id: c.id, ok: true, missing: [] });
-    expect(asrCasesLine()).toMatch(/^🟢 .* 19 из 19$/); // Л2d: + 4 кейса uk и 2 кейса en
+    expect(asrCasesLine()).toMatch(/^🟢 .* 23 из 23$/); // Л2d: + 4 кейса uk и 2 кейса en; ТР2: + 4 кейса tr
   });
 });

@@ -211,7 +211,7 @@ const spineSlots = z.object({
  * Формулировка вопроса (`text`) остаётся по-русски — движок сверяет её с банком. Не задано (ru) — вход, промпт и ключ
  * ai_cache как до Л2a.
  */
-const interviewLang = z.enum(["kk", "ko", "en", "uk"]);
+const interviewLang = z.enum(["kk", "ko", "en", "uk", "tr"]); // ТР2 (#1540): + tr (spoken_tr)
 
 /**
  * #677 A (флаг multi_topic): открытые пункты костяка семьи по ВСЕМ главам — что ещё задел длинный ответ. Компактно и
@@ -389,7 +389,7 @@ const judgeInput = z
     );
 
 /** Л3b (#1328): подсказки языка расшифровки (вход transcribe). en / uk — рассказ целиком на этом языке. */
-export const TRANSCRIBE_HINTS = ["ru", "ko", "kk", "en", "uk", "mixed"] as const;
+export const TRANSCRIBE_HINTS = ["ru", "ko", "kk", "en", "uk", "tr", "mixed"] as const; // ТР2 (#1540): + tr
 export type TranscribeHint = (typeof TRANSCRIBE_HINTS)[number];
 
 export const inputSchemas = {

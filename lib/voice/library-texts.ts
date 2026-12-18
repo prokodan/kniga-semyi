@@ -107,6 +107,8 @@ const BANK_PACKS: Record<LibraryLang, string[][]> = {
   // Л4c (#1343): и слой kz — казахская семья с рассказом по-английски / по-украински
   en: [["general"], ["general", "ua"], ["general", "koryo"], ["general", "kz"]],
   uk: [["general"], ["general", "ua"], ["general", "kz"]],
+  // ТР2 (#1540): тексты tr есть у костяка и всех слоёв; в библиотеку tr попадёт, когда у слоя «вопросы» появится голос (ТР4)
+  tr: [["general"], ["general", "koryo"], ["general", "kz"], ["general", "ua"]],
 };
 
 /**
@@ -254,7 +256,7 @@ export function librarySynthText(text: string): string {
 
 /** Сколько фраз библиотеки на каждом языке (ru — без пометки языка) — для отчёта и /admin/voice. */
 export function libraryCounts(): Record<PhraseLang, number> {
-  const out: Record<PhraseLang, number> = { ru: 0, kk: 0, ko: 0, en: 0, uk: 0 };
+  const out: Record<PhraseLang, number> = { ru: 0, kk: 0, ko: 0, en: 0, uk: 0, tr: 0 };
   for (const t of libraryTexts()) out[t.lang ?? "ru"] += 1;
   return out;
 }

@@ -304,6 +304,8 @@ export class MemoryPipelineRepo implements PipelineRepo {
   langKkOn = true;
   /** Л8a (A-01): флаг book_any_lang в памяти — выключен (как в Production по умолчанию); тесты включают сами. */
   bookAnyOn = false;
+  /** ТР3 (#1529): флаг lang_tr в памяти — выключен (как в Production); тесты включают сами. */
+  langTrOn = false;
   /** #300: язык рассказа по рассказчикам (тесты кладут сами); нет — null. Флаг spoken_kk в памяти включён (как локально). */
   spoken = new Map<string, SpokenLang[]>();
   spokenKkOn = true;
@@ -321,7 +323,7 @@ export class MemoryPipelineRepo implements PipelineRepo {
     return this.packs.get(story.family_id) ?? null;
   }
   async translationPlan(story: Story) {
-    const langs = effectiveBookLangs({ book_langs: this.bookLangs.get(story.family_id) ?? null }, { kk: this.langKkOn, any: this.bookAnyOn });
+    const langs = effectiveBookLangs({ book_langs: this.bookLangs.get(story.family_id) ?? null }, { kk: this.langKkOn, any: this.bookAnyOn, tr: this.langTrOn });
     const have = (this.texts.get(story.id) ?? []).filter((r) => r.text != null).map((r) => r.lang);
     return { langs, have };
   }

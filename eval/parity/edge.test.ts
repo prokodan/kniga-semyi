@@ -42,6 +42,7 @@ describe("пустой или очень короткий ответ", () => {
     ko: "나는 우슈토베에서 태어났어요. 아버지는 작업반장이었어요.",
     en: "I was born in Ushtobe. My father was a foreman.",
     uk: "Я народилася в Уштобе. Батько був бригадиром.",
+    tr: "Uştobe'de doğdum, babam ekip başıydı.",
   };
   for (const [lang, text] of Object.entries(SHORT) as [Exclude<StoryLang, "ru">, string][]) {
     it(`${lang}: короткий ответ (${wordCount(text)} слов) остаётся на языке рассказа, а не уходит русскому редактору · ${ISSUES.A09}`, () => {
@@ -112,7 +113,7 @@ describe("одинаковые имена у двух родственников
   it.todo("дед и внук с одним именем в словаре семьи на kk / ko / en / uk — в mock не проверить без сценария словаря; по-русски ведётся в #789 и #1088");
 });
 
-describe("число словами (год) в речи на пяти языках", () => {
+describe("число словами (год) в речи на шести языках", () => {
   it("год цифрами распознаётся в любом языке", () => {
     for (const l of STORY_LANGS) expect(parseYear(SAMPLES[l].text)).toBe(1941);
   });
@@ -124,6 +125,7 @@ describe("число словами (год) в речи на пяти язык�
     ko: "저는 사십일 년에 태어났어요.",
     en: "I was born in forty-one.",
     uk: "Я народилася в сорок першому році.",
+    tr: "Kırk birinde doğdum.",
   };
   // A-21 (#1411) исправлена в Л8c: числительные kk / ko / en / uk (lib/interview/lang-years.ts)
   for (const [lang, text] of Object.entries(WORDS)) {
@@ -138,6 +140,7 @@ describe("семья без детей и без внуков", () => {
     ko: "우리는 아이가 없었어요.",
     en: "We never had children.",
     uk: "Дітей у нас не було.",
+    tr: "Bizim çocuğumuz olmadı.",
   };
   it("ru: «детей не было» — движок запоминает и не задаёт вопросы о детях", () => expect(childrenFrom(NONE.ru, true)).toBe("none"));
   // A-20 (#1410) исправлена в Л8c: «детей нет» на kk / ko / en / uk (lib/interview/lang-children.ts)
@@ -181,11 +184,11 @@ describe("«да» и «нет» в одном ответе на переспр�
 
 describe("пороги в словах", () => {
   it("один и тот же рассказ — разное число слов: ru 29, uk 28, kk 23, ko 19, en 37", () => {
-    expect(STORY_LANGS.map((l) => [l, wordCount(SAMPLES[l].text)])).toEqual([["ru", 29], ["kk", 23], ["ko", 19], ["en", 37], ["uk", 28]]);
+    expect(STORY_LANGS.map((l) => [l, wordCount(SAMPLES[l].text)])).toEqual([["ru", 29], ["kk", 23], ["ko", 19], ["en", 37], ["uk", 28], ["tr", 23]]);
   });
   // A-12 (#1404) исправлена в Л8c: пороги сравниваются со словами в «русских словах» — answerWords (коэффициент языка,
   // lib/interview/lang-words.ts). Сырые слова по-прежнему разные (тест выше) — сравниваем то, с чем сравнивает движок.
-  it(`пороги «короткий ответ» и «длинный рассказ» одинаково строги на пяти языках (разброс длины ≤ 15 %) · ${ISSUES.A12}`, () => {
+  it(`пороги «короткий ответ» и «длинный рассказ» одинаково строги на шести языках (разброс длины ≤ 15 %) · ${ISSUES.A12}`, () => {
     const n = STORY_LANGS.map((l) => answerWords(SAMPLES[l].text));
     expect(Math.max(...n) / Math.min(...n)).toBeLessThanOrEqual(1.15);
     expect(answerWords(SAMPLES.ru.text)).toBe(wordCount(SAMPLES.ru.text)); // русский — как было

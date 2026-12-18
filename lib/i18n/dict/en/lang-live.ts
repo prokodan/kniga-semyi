@@ -8,6 +8,7 @@ export const langLive: Record<keyof typeof RU, string> = {
   "lang.live.name.en": "English",
   "lang.live.name.uk": "Ukrainian",
   "lang.live.name.ko": "Korean",
+  "lang.live.name.tr": "Turkish",
   "lang.live.sheet.title": "Which language should we ask in?",
   "lang.live.sheet.lead": "It changes from the next question. What is already recorded stays as it is.",
   "lang.live.textOnly": "questions will be text only",

@@ -17,7 +17,7 @@ import { isLadderBlock, isShortList, joinShortList } from "./ladder";
 import { foreignScriptWords, kinLost, kinSwaps, numeralDiff, rulesOf, type ChapterLang } from "./lang-rules";
 import { fold, hasAlias, splitParagraphs, splitSentences, tokens } from "./metrics";
 import { speakerText } from "./speech";
-import { englishWords, fullSentenceWords, ruWords, thresholdLang } from "../words";
+import { englishWords, joinsApostrophe, fullSentenceWords, ruWords, thresholdLang } from "../words";
 
 /** Версия правил сборки: меняется, когда код собирает главу иначе при тех же историях (входит в хэш источников). */
 export const ASSEMBLE_VERSION = 5;
@@ -38,7 +38,7 @@ export function thinChapter(src: Pick<ChapterSource, "stories">, origin?: string
   const answers = src.stories.flatMap((s) => (s.answers.length ? s.answers : [s.text]));
   // Л11b (#1465): пороги — в «русских словах» по языку оригинала главы (не передан — по буквам ответов); ru — как раньше
   const lang = origin ?? thresholdLang(answers.join("\n"));
-  const count = (x: string) => tokens(lang === "en" ? englishWords(x) : x).length;
+  const count = (x: string) => tokens(joinsApostrophe(lang) ? englishWords(x) : x).length;
   const sentences = answers.flatMap((a) => splitParagraphs(a).flatMap(splitSentences));
   const fullMin = lang === "ru" ? FULL_SENTENCE_WORDS : fullSentenceWords(lang);
   const full = sentences.filter((x) => count(x) >= fullMin).length;

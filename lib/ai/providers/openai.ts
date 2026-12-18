@@ -47,9 +47,9 @@ export const openaiProvider: AiProvider = {
       // Л2d (флаги spoken_en / spoken_uk): рассказ целиком по-английски / по-украински — язык модели задаём. Л3b (#1328): из
       // languageHint en / uk; прежний вход (hint mixed + spokenLangs из одного en / uk) — так же, ключ кэша старых записей не меняем
       const own =
-        input.languageHint === "en" || input.languageHint === "uk"
+        input.languageHint === "en" || input.languageHint === "uk" || input.languageHint === "tr"
           ? input.languageHint
-          : input.spokenLangs?.length === 1 && (input.spokenLangs[0] === "en" || input.spokenLangs[0] === "uk")
+          : input.spokenLangs?.length === 1 && (input.spokenLangs[0] === "en" || input.spokenLangs[0] === "uk" || input.spokenLangs[0] === "tr")
             ? input.spokenLangs[0]
             : null;
       if (own) form.append("language", own);
@@ -57,7 +57,10 @@ export const openaiProvider: AiProvider = {
       // prompt у моделей расшифровки — словарь: имена и места семьи пишутся так (≈ 200 токенов максимум)
       const vocab = (input.hints ?? []).slice(0, 45).join(", ");
       // #300 (флаг spoken_kk): рассказ с казахским — свой словарь-подсказка; без spokenLangs — как раньше
-      const about = own === "uk"
+      // ТР2 (#1540): рассказ по-турецки
+      const about = own === "tr"
+        ? "Rusça veya Kazakça kelimeler geçebilir — söylendiği gibi."
+        : own === "uk"
         ? "Рассказ по-украински, возможны русские слова и фразы — как сказаны."
         : own === "en"
           ? "The story is in English; Russian, Korean, Kazakh or Ukrainian words may occur — keep them in their own script."
@@ -66,7 +69,13 @@ export const openaiProvider: AiProvider = {
         : input.languageHint === "mixed" // #418 (флаг spoken_mixed): пакеты kz / ua
           ? "Возможны казахские и украинские слова и фразы — их буквами."
           : "Возможны слова на корё мар.";
-      form.append("prompt", `Пожилой рассказчик вспоминает жизнь. ${about}${vocab ? ` Имена и места: ${vocab}.` : ""}`);
+      // ТР2: у турецкого рассказа подсказка модели целиком по-турецки (русское начало тянет расшифровку к кириллице)
+      form.append(
+        "prompt",
+        own === "tr"
+          ? `Yaşlı bir anlatıcı hayatını Türkçe anlatıyor. ${about}${vocab ? ` İsimler ve yerler: ${vocab}.` : ""}`
+          : `Пожилой рассказчик вспоминает жизнь. ${about}${vocab ? ` Имена и места: ${vocab}.` : ""}`,
+      );
       const json = (await fetchJson("openai", `${BASE}/audio/transcriptions`, {
         method: "POST",
         headers: { authorization: auth() },

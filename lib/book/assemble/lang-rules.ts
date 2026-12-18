@@ -15,7 +15,7 @@
 // (eval «Языки двумя путями»; конвейер — за флагом book_any_lang, подключает Л2b-1). Чистые функции, без сервера.
 import { fold } from "./metrics";
 
-export const CHAPTER_LANGS = ["ru", "kk", "ko", "en", "uk"] as const;
+export const CHAPTER_LANGS = ["ru", "kk", "ko", "en", "uk", "tr"] as const;
 export type ChapterLang = (typeof CHAPTER_LANGS)[number];
 /** Языки, у которых правила — из этого файла (у русского — свои, в checks.ts и link.ts, как были). */
 export type RuleLang = Exclude<ChapterLang, "ru">;
@@ -24,7 +24,7 @@ export type RuleLang = Exclude<ChapterLang, "ru">;
  * Языки, на которых глава собирается из оригинала рассказа (поле `lang` шага assemble; контракт — Л2b-1: любой язык
  * книги, кроме ru). У каждого здесь есть дополнение prompts/assemble.<lang>.md и правила проверок.
  */
-export const ASSEMBLE_LANGS = ["kk", "ko", "en", "uk"] as const satisfies readonly RuleLang[];
+export const ASSEMBLE_LANGS = ["kk", "ko", "en", "uk", "tr"] as const satisfies readonly RuleLang[];
 export type AssembleLang = RuleLang;
 
 export const isChapterLang = (x: unknown): x is ChapterLang => typeof x === "string" && (CHAPTER_LANGS as readonly string[]).includes(x);
@@ -121,6 +121,48 @@ const UK_CONNECTIVES =
   "потім тоді коли після пізніше раніше спочатку спершу також теж тільки лише просто дуже були була було буде цей цього цьому цієї цих того тому тієї такий така такі " +
   "який яка які яких якого звали жили жила жив пам'ятаю пам'ятається ще досі колись якось роки років році рік часи часів мене мені нас нам наш наша наше наші " +
   "мій моя моє мої моєї моїх свій своя своє свої завжди ніколи часто інколи іноді через бо хоча";
+
+// ---------------- турецкий (ТР3) ----------------
+
+// Турецкий агглютинативный, как казахский: основа — первые 5 букв (slice5), окончания и аффиксы после апострофа
+// («Ahmet'in») отрезает разбор на слова (апостроф — не буква). Регистр — fold(): «İ» → «i» до toLowerCase (иначе «i̇» с
+// отдельной точкой рвёт слово); «I» → «i» (не «ı») — одинаково в историях и в главе, сверке не мешает.
+const TR_CONNECTIVES =
+  "ve sonra daha önce ondan sonra ama fakat ancak yine hep her bazen çok bu şu o bunlar onlar bizim benim onun onların bana bize beni bizi ben biz " +
+  "zaman zamanlar yıl yıllar yılı yılında gün günler hatırlıyorum hatırlarım hatırımda aklımda vardı yoktu oldu olmuştu idi diye gibi kadar için ile " +
+  "hem hiç hâlâ artık bile yani işte şey zaten tabii böyle öyle şöyle orada burada";
+
+/** Числительные tr, которые берём только словом целиком: с окончанием они совпадают с другими словами (on → onu «его», altı → altında «под»). */
+const TR_NUM_EXACT = new Set(["on", "altı", "yüz", "bin", "milyon"]);
+/** Числительные tr, у которых окончание (kırk-ında, beş-i, üç-ü) числа не меняет: сверяем по корню. «bir» — ещё и «один какой-то», не берём. */
+const TR_NUM_ROOTS = ["iki", "üç", "dört", "dörd", "beş", "yedi", "sekiz", "dokuz", "yirmi", "otuz", "kırk", "elli", "altmış", "yetmiş", "seksen", "doksan"];
+/** Порядковые: ikinci, üçüncü, dördüncü, onuncu, altıncı, kırkıncı… */
+const TR_ORDINAL = /^(iki|üç|dörd|beş|altı|yedi|sekiz|dokuz|on|yirmi|otuz|kırk|elli|altmış|yetmiş|seksen|doksan|yüz|bin)(?:inci|ıncı|uncu|üncü|nci|ncı|ncu|ncü)/u;
+
+/**
+ * ТР3: числительные словами в турецком тексте — по корню: «kırk birinde» → «kırk», «altmış beş yılında» → «altmış», «beş»,
+ * «dördüncü» → «dört:sıra». Глава, где «kırk birinde» стало «1941'de», теряет «kırk» — это видно. Слова целиком — в
+ * TR_NUM_EXACT, остальные — корень + любое окончание (до 6 букв).
+ */
+export function trNumeralPhrases(text: string): string[] {
+  const out: string[] = [];
+  for (const raw of text.replace(/İ/g, "i").toLocaleLowerCase("tr").match(/[\p{L}]+/gu) ?? []) {
+    const ord = raw.match(TR_ORDINAL);
+    if (ord) {
+      out.push(`${ord[1] === "dörd" ? "dört" : ord[1]}:sıra`);
+      continue;
+    }
+    if (TR_NUM_EXACT.has(raw)) {
+      out.push(raw);
+      continue;
+    }
+    const root = TR_NUM_ROOTS.find((r) => raw.startsWith(r) && raw.length <= r.length + 6);
+    // «yedi» — ещё и «съел»: «yedik», «yediler» — глагол; число — только слово целиком или с падежом
+    if (root === "yedi" && raw !== "yedi" && !/^yedi(?:si|de|den|ye|yi|nin|şer)$/u.test(raw)) continue;
+    if (root) out.push(root === "dörd" ? "dört" : root);
+  }
+  return out;
+}
 
 // Л4a (#1335): корейские числительные словами. Китайские («일 이 삼 … 십 백 천 만») — со своими счётными словами (년, 월, 세,
 // 명, 원…), исконные («한 두 세 네 다섯 … 스무 서른») — со своими (살, 명, 번, 집, 칸…). Число и счётное слово — одна запись
@@ -251,6 +293,37 @@ export const LANG_RULES: Record<RuleLang, LangRules> = {
     editorVoice: /(?<![\p{L}])(розділ\p{L}*|глав[аиіу]|читач\p{L}*|книг[аиіу]|книжк\p{L}*|розповім|розкажу|поговоримо|перейдемо)(?![\p{L}])/iu,
     address: /(?<![\p{L}])(онук[иів]{0,2}|онуки|онуч\p{L}*|внуки|діти\s+мої|діточки|дітки|правнуки)(?![\p{L}])|(?<![\p{L}])[\p{L}]{2,}(?:йте|йтеся|іть|іться|ьте|ьтеся|айте|яйте)(?![\p{L}])/iu,
   },
+  // ТР3: турецкий. Регулярки с флагом i не сводят İ ↔ i и I ↔ ı — где слово может начинать фразу, обе формы явно.
+  tr: {
+    stemOf: slice5,
+    minWord: 4,
+    cased: true,
+    connectives: stems(TR_CONNECTIVES, slice5),
+    // «Şimdi okuldan bahsedeyim.», «Şimdi de işimi anlatayım.», «Okula gelince, …», «Gelelim çocuklara.», «Sırada düğün var.»
+    announce:
+      /^(?:ve\s+|peki\s+)?[şŞ]imdi(?:\s+de)?\s+(?:[\p{L}'’-]+\s+){0,4}(?:anlatay[ıI]m|bahsedeyim|s[öÖ]yleyeyim|ge[çÇ]elim|gelelim|ge[çÇ]eyim)|^(?:[\p{L}'’-]+\s+){0,3}[\p{L}'’-]+(?:a|e|ya|ye)\s+gelince(?:\s|[,.:—–]|$)|^(?:gelelim|ge[çÇ]elim|s[ıI]rada|s[ıI]ra\s+geldi)\s|^(?:[\p{L}'’-]+\s+){1,3}(?:hakk[ıI]nda|konusunda)\s+(?:anlatay[ıI]m|bahsedeyim|konu[şŞ]al[ıI]m)/iu,
+    // слова одной группы — один человек (или старшинство одной ветви): «annem» не становится «anam» или «validem»,
+    // «abim» — «ağabeyim» или «kardeşim», «amca» (брат отца) — «dayı» (брат матери). «hala» не берём: без знака это ещё и «всё ещё».
+    kin: kin(
+      [["anne", 6], ["ana", 3], ["valide", 3]],
+      [["baba", 5], ["peder", 3]],
+      [["babaanne", 4], ["anneanne", 4], ["nine", 5], ["nene", 4], ["büyükanne", 4]],
+      [["dede", 5], ["büyükbaba", 4]],
+      [["abi", 4], ["ağabey", 4], ["abla", 4], ["kardeş", 5], ["bacı", 4]],
+      [["amca", 4], ["dayı", 4], ["teyze", 4]],
+    ),
+    // числительные — по корню (trNumeralPhrases), список не нужен
+    numerals: [],
+    numeralPhrases: trNumeralPhrases,
+    ladderHeader: /(?<![\p{L}])(ben|benim|biliyorum|bilirim|hat[ıI]rl[ıI]yorum|sayay[ıI]m|sayar[ıI]m|ezbere)(?![\p{L}])/iu,
+    firstPerson:
+      /(?<![\p{L}])(ben|beni|bana|benim|bende|benden|biz|bizi|bize|bizim|bizde|bizden|kendim|kendimiz)(?![\p{L}])|[\p{L}]{2,}(?:d[ıI]m|dim|dum|düm|t[ıI]m|tim|tum|d[ıI]k|dik|duk|dük|t[ıI]k|tik|tuk|tük|yordum|yorduk|m[ıI][şŞ]t[ıI]m|mi[şŞ]tim)(?![\p{L}])/iu,
+    linkWords: stems(`${TR_CONNECTIVES} başladı geçti geldi büyüdü yaşadık hayat hayatım çocukluk okul ev köy şehir oradan yıllar sonra ilk`, slice5),
+    editorVoice: /(?<![\p{L}])(b[öÖ]l[üÜ]m\p{L}*|okuyucu\p{L}*|okur(?:lar)?\p{L}*|kitap\p{L}*|anlatay[ıI]m|bahsedeyim|anlataca[ğĞ][ıI]m|ge[çÇ]elim|gelelim)(?![\p{L}])/iu,
+    // обращение к внукам и детям; наставление во множественном «Siz» («unutmayın», «koruyun», «birbirinizi sevin»)
+    address:
+      /(?<![\p{L}])(torunlar[ıI]m\p{L}*|torunum|[çÇ]ocuklar[ıI]m\p{L}*|evlatlar[ıI]m\p{L}*|yavrular[ıI]m|canlar[ıI]m|kuzular[ıI]m|birbirinizi|birbirinize)(?![\p{L}])|(?<![\p{L}])[\p{L}]{2,}(?:may[ıI]n|meyin|may[ıI]n[ıI]z|meyiniz)(?![\p{L}])|(?<![\p{L}])(?:koruyun|sevin|okuyun|[çÇ]al[ıI][şŞ][ıI]n|hat[ıI]rlay[ıI]n|olun|ya[şŞ]ay[ıI]n|sahip\s+[çÇ][ıI]k[ıI]n|sayg[ıI]\s+g[öÖ]sterin|yard[ıI]m\s+edin|unutmay[ıI]n)(?![\p{L}])/iu,
+  },
 };
 
 /** Правила языка: null — русский (его правила живут в checks.ts и link.ts, как до Л2b-2). */
@@ -353,7 +426,7 @@ export function foreignScriptWords(sourceText: string, text: string): string[] {
 }
 
 /** Союз между именами в facts истории: «Ербол и Гүлнар», «Ербол және Гүлнар», «Tom and Mary», «Іван та Марія», «영희와 철수». */
-export const FACT_SPLIT = /\s+(?:и|і|й|та|және|мен|бен|пен|and|및)\s+|(?<=[가-힣])(?:와|과|하고)\s+|,|\/|·/u;
+export const FACT_SPLIT = /\s+(?:и|і|й|та|және|мен|бен|пен|and|ve|ile|및)\s+|(?<=[가-힣])(?:와|과|하고)\s+|,|\/|·/u;
 
 const DIGIT_YEAR = /(?<!\d)(1[89]\d\d|20[0-4]\d)(?!\d)/g;
 
@@ -391,4 +464,4 @@ export function koHumblePronouns(text: string): string[] {
 }
 
 /** Пометка «не разобрали слово» — на языках рассказа (расшифровка ставит русскую; модель может её перевести). */
-export const UNCLEAR_ANY = /\[\s*(неразборчиво|нерозбірливо|түсініксіз|анық\s+емес|inaudible|unclear|unintelligible|알아들을\s*수\s*없음|잘\s*안\s*들림)[^\]]*\]/i;
+export const UNCLEAR_ANY = /\[\s*(неразборчиво|нерозбірливо|түсініксіз|анық\s+емес|inaudible|unclear|unintelligible|알아들을\s*수\s*없음|잘\s*안\s*들림|anlaşılmıyor|anlaşılmayan|anlaşılamadı|duyulmuyor)[^\]]*\]/i;

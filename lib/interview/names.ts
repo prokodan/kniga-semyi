@@ -215,6 +215,8 @@ const STOP = new Set([
   "нет", "да", "так", "правильно", "верно", "это", "было", "там", "мы", "я", "вы", "не", "а", "в", "на", "и", "город", "село", "место", "называется", "назывался", "называлось",
   // Л2a (#1278): «нет» / «да» и служебные слова на kk, ko, en, uk — не «названное слово» в «нет, Бастобе»
   "жоқ", "жок", "иә", "ия", "емес", "no", "nope", "not", "yes", "yeah", "it", "was", "the", "ні", "це", "було", "아니요", "아뇨", "아니에요", "아니", "네", "예",
+  // ТР2 (#1540): турецкие «да / нет» и служебные слова
+  "hayır", "evet", "yok", "değil", "doğru", "yanlış", "öyle", "aynen", "bu", "orası", "adı",
 ]);
 
 /**
@@ -237,7 +239,7 @@ export function resolveName(answer: string, c: UncertainName, o: { anyLetters?: 
       ? levenshtein(w, G) <= (Math.min(w.length, G.length) >= 5 ? 1 : 0)
       : levenshtein(yo(w), G) <= 2 || sameStem(yo(w), G),
   );
-  // Л2a (#1278): «да / нет» и на языке рассказа (kk, ko, en, uk) — saysYesOther / saysNoOther; русские — как было
+  // Л2a (#1278): «да / нет» и на языке рассказа (kk, ko, en, uk; ТР2 — tr) — saysYesOther / saysNoOther; русские — как было
   const yes = YES.test(a) || saysYesOther(a);
   const no = NO.test(a) || saysNoOther(a);
   if (yes && !no) return close && yo(close) !== G && !sameStem(yo(close), G) ? close : c.guess;

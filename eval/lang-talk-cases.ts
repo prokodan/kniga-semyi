@@ -1,5 +1,5 @@
 // Л2a (флаг interview_lang_full, #1279): кейсы «рассказчик говорит не по-русски» — мостик (next_question / next.bridge) и
-// уточнение (completeness.followup) модель пишет сразу на языке рассказа: kk, ko, en, uk. Ответы рассказчиков —
+// уточнение (completeness.followup) модель пишет сразу на языке рассказа: kk, ko, en, uk, tr (ТР2). Ответы рассказчиков —
 // ВЫМЫШЛЕННЫЕ (не семьи сервиса), в духе тестовых личностей.
 //
 // Проверки без ИИ по ответу модели (эвристики, как eval/prompt-checks.ts):
@@ -52,6 +52,9 @@ export const LANG_TALK_CASES: LangTalkCase[] = [
   // uk
   { id: "uk-born", lang: "uk", question: "Где вы родились? Где тогда жила ваша семья?", block: "roots", minimum: ["где родился", "примерно какой год", "кто был в семье"], answer: "Я народилася в селі біля річки. Нас було багато.", next: NEXT_MOM },
   { id: "uk-home", lang: "uk", question: "Каким был дом вашего детства?", block: "childhood", minimum: ["где", "какие годы", "кто жил"], answer: "Хата була маленька, зате з великим садком.", asked: ["У якому селі була та хата?"], next: NEXT_GAMES },
+  // tr (ТР2, #1540, за spoken_tr)
+  { id: "tr-born", lang: "tr", question: "Где вы родились? Где тогда жила ваша семья?", block: "roots", minimum: ["где родился", "примерно какой год", "кто был в семье"], answer: "Nehir kenarında küçük bir köyde doğdum. Kalabalık bir aileydik.", next: NEXT_MOM },
+  { id: "tr-home", lang: "tr", question: "Каким был дом вашего детства?", block: "childhood", minimum: ["где", "какие годы", "кто жил"], answer: "Evimiz küçüktü ama büyük bir bahçesi vardı.", asked: ["O ev hangi köydeydi?"], next: NEXT_GAMES },
 ];
 
 /** Вход completeness по кейсу — как у движка (костяк, next с кандидатом) + lang. */
@@ -139,7 +142,7 @@ export function renderLangTalkCases(rs: readonly LangTalkResult[]): string {
   const head = !checked.length ? "⚪" : bad.length ? "🟡" : "🟢";
   const rows = rs.map((r) => `| ${r.id} | ${!r.checked ? "не проверено (mock / ИИ недоступен)" : r.issues.length ? `🟡 ${r.issues.join("; ")}` : "🟢"} | ${cut(r.followup)} | ${cut(r.bridge)} |`);
   return [
-    `#### ${head} Интервью на языке рассказа (Л2a, флаг interview_lang_full): kk · ko · en · uk — ${checked.length - bad.length} из ${checked.length} без замечаний`,
+    `#### ${head} Интервью на языке рассказа (Л2a, флаг interview_lang_full): kk · ko · en · uk · tr — ${checked.length - bad.length} из ${checked.length} без замечаний`,
     "",
     "Язык (сторож движка), 0 русских фраз, длина (мостик ≤ 120, уточнение ≤ 150), не повторяет вопрос. Ответы — вымышленные.",
     "",

@@ -18,7 +18,7 @@ export function story(transcript: string): Story {
   } as Story;
 }
 
-export const TITLES: Record<StoryLang, string> = { ru: "Детство", kk: "Балалық шақ", ko: "어린 시절", en: "Childhood", uk: "Дитинство" };
+export const TITLES: Record<StoryLang, string> = { ru: "Детство", kk: "Балалық шақ", ko: "어린 시절", en: "Childhood", uk: "Дитинство", tr: "Çocukluk" };
 
 export type Call = { step: AiStep; from?: string; to?: string; lang?: string };
 
@@ -46,7 +46,7 @@ export function stubAi(calls: Call[]) {
   };
 }
 
-export const ALL_ON = Object.fromEntries((["kk", "ko", "en", "uk"] as const).map((l) => [l, { book_native: "on", updated_by: "audit", updated_at: "2026-12-18" }])) as StoredStages;
+export const ALL_ON = Object.fromEntries((["kk", "ko", "en", "uk", "tr"] as const).map((l) => [l, { book_native: "on", updated_by: "audit", updated_at: "2026-12-18" }])) as StoredStages;
 
 export async function run(o: { told: StoryLang; langs: readonly BookLang[]; any: boolean; stages?: StoredStages; transcript?: string; spoken?: readonly string[] | null }) {
   const calls: Call[] = [];

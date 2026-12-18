@@ -1,5 +1,8 @@
 // ТР1 PR 2 (#1528): турецкий — перевод по ключам ru (тёплый тон, на «Siz»; бренд — «Aile Kitabı»). Не вычитан носителем.
 export const PHRASES_TR: Readonly<Record<string, string>> = {
+  // ТР2 (#1540): вариант рассказа на /start и в листе «Вопросы»
+  "По-турецки": "Türkçe",
+  "по-турецки": "Türkçe",
   // каталог и тарифы (lib/payments/catalog.ts, lib/payments/plans.ts)
   "Короткая": "Kısa",
   "Стандарт": "Standart",

@@ -24,7 +24,7 @@ const MAX_HINTS = 150; // лимит hints во входе transcribe (lib/ai/ty
 /**
  * Л9b (#1423): языки рассказа со своей подсказкой расшифровки (languageHint = сам язык) — подсказки контракта
  * (TRANSCRIBE_HINTS), у которых в реестре есть слой «рассказ» (lib/i18n/languages.ts), кроме ru (подсказка по умолчанию)
- * и kk (свой путь #300 с казахскими написаниями). Сейчас: en, uk, ko. Корё мар — не язык подсказки (koryo → прежний путь).
+ * и kk (свой путь #300 с казахскими написаниями). Сейчас: en, uk, ko, tr (ТР2, #1540). Корё мар — не язык подсказки (koryo → прежний путь).
  */
 const SPOKEN_LISTED: readonly string[] = listedLanguages("spoken");
 const OWN_HINTS = TRANSCRIBE_HINTS.filter((h) => h !== "ru" && h !== "kk" && h !== "mixed" && SPOKEN_LISTED.includes(h));
