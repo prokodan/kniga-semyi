@@ -14,7 +14,7 @@
 //      код, а не модель — неверных опор страниц не бывает).
 import type { AiRouter, RunOptions } from "@/lib/ai/router";
 import type { AiInput, AiOutput } from "@/lib/ai/types";
-import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
+import { LIFE_BLOCKS, type BookLang, type LifeBlock } from "@/lib/types";
 import { DIDACTIC_RETRY_MIN, didacticOutsideMoral, latinKnown, latinWords, moralPageIndex } from "./didactic";
 import type { TaleStory } from "./pick";
 import { TALE2_PAGES } from "./types";
@@ -78,7 +78,7 @@ export function planStories(stories: readonly TaleStory[], maxChars = PLAN_STORY
 /** Вход шага tale_plan. retry — повтор: прошлый план и замечания проверки кода. */
 export function planInput(
   stories: readonly PlanStory[],
-  o: { gender: "f" | "m" | null; pages?: number; retry?: { plan: TalePlan; notes: string[] } },
+  o: { gender: "f" | "m" | null; pages?: number; retry?: { plan: TalePlan; notes: string[] }; lang?: BookLang },
 ): AiInput<"tale_plan"> {
   return {
     gender: o.gender,
@@ -88,6 +88,8 @@ export function planInput(
       return { id: s.id, part: rank === null ? "из жизни" : `${rank + 1} · ${PART_RU[s.block as LifeBlock]}`, title: s.title, text_ru: s.text_ru };
     }),
     ...(o.retry ? { retry: { plan: JSON.stringify(o.retry.plan).slice(0, 12_000), notes: o.retry.notes.slice(0, 12).map((n) => n.slice(0, 400)) } } : {}),
+    // Л9b (#1431): язык сказки — только не ru (русский вход и ключ ai_cache прежние)
+    ...(o.lang && o.lang !== "ru" ? { lang: o.lang } : {}),
   };
 }
 
@@ -150,10 +152,39 @@ export function lifeNumberSet(stories: readonly { text_ru: string }[]): Set<numb
  * в сказке сроков в годах нет («долго», «много зим»). «Маска» («тридцать пять зим») — только если это число есть в
  * историях семьи; сказочное «семь зим», которого в историях нет, — не нарушение.
  */
-export function lifeNumbersIn(text: string, life: ReadonlySet<number>): string[] {
-  return yearSpans(text)
+export function lifeNumbersIn(text: string, life: ReadonlySet<number>, lang: BookLang = "ru"): string[] {
+  const ru = yearSpans(text)
     .filter((x) => x.n >= LIFE_NUMBER_MIN && (!x.mask || life.has(x.n)))
     .map((x) => x.phrase);
+  if (lang === "ru") return ru;
+  // Л9b (#1431): сказка на языке книги — сроки и её языка: «35 years», «thirty-five years», «35 жыл», «17 жасында», «35 років», «35년»
+  const own = [...[...text.matchAll(FOREIGN_SPAN)].map((m) => ({ n: Number(m[1]), phrase: m[0] })), ...(lang === "en" ? enYearSpans(text) : [])]
+    .filter((x) => x.n >= LIFE_NUMBER_MIN && x.n < 130)
+    .map((x) => x.phrase.trim());
+  return [...new Set([...ru, ...own])];
+}
+
+const EN_UNITS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13,
+  fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19,
+};
+const EN_TENS: Record<string, number> = { twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+
+/** Л9b: сроки словами по-английски — «thirty-five years», «seventeen years old», «forty winters» не ловим (маски — только по-русски). */
+export function enYearSpans(text: string): { n: number; phrase: string }[] {
+  const out: { n: number; phrase: string }[] = [];
+  const re = /(?<![\p{L}])([a-z]+)(?:([\s-]+)([a-z]+))?\s+(years?)(?![\p{L}])/giu;
+  for (const m of text.toLowerCase().matchAll(re)) {
+    const [, a, sep, b, unit] = m as unknown as [string, string, string | undefined, string | undefined, string];
+    if (b !== undefined && EN_TENS[a] && EN_UNITS[b] && EN_UNITS[b]! < 10) {
+      out.push({ n: EN_TENS[a]! + EN_UNITS[b]!, phrase: `${a}${sep}${b} ${unit}` });
+      continue;
+    }
+    const w = b ?? a; // одно числительное перед «years»: «waited forty years» (слово перед ним — не число)
+    const n = EN_TENS[w] ?? EN_UNITS[w] ?? 0;
+    if (n > 0) out.push({ n, phrase: `${w} ${unit}` });
+  }
+  return out;
 }
 
 // ---------------- настоящие места, даты, трудные темы, люди ----------------
@@ -179,9 +210,15 @@ export function dateIn(text: string): string | null {
 }
 
 /** Настоящая страна, край, город или народ в тексте («корейские песни», «Сибирь») — как сказано; нет — null. */
-export function realWorldIn(text: string): string | null {
-  return text.match(REAL_WORLD)?.[0] ?? null;
+export function realWorldIn(text: string, lang: BookLang = "ru"): string | null {
+  return text.match(lang === "kk" ? REAL_WORLD_KK : REAL_WORLD)?.[0] ?? null;
 }
+
+/**
+ * Л9b (#1431): у казахской сказки «арал» — обычное слово («остров»), а не Аральское море: eval сказок на kk 18.12 дал на нём
+ * ложное «настоящее место». Остальные основы — те же (кириллица общая).
+ */
+const REAL_WORLD_KK = new RegExp(REAL_WORLD.source.replace("|арал|", "|"), REAL_WORLD.flags);
 
 /** Герой-человек: во внешности (по-английски) или в поле kind (по-русски). Герои сказки — звери и сказочные существа */
 // (без kid / king / queen: «a goat kid», «a bee queen» — звери)
@@ -291,6 +328,34 @@ export function foreignNameKeys(stories: readonly { title: string; text_ru: stri
   return new Set(keys.map(nameKey).filter((k): k is string => Boolean(k)));
 }
 
+// ---------------- сказка на языке книги (Л9b, #1431) ----------------
+// Сказка у книги без русского пишется на основном языке книги (решение Данила 18.12). Проверки имён и сроков — по языку
+// сказки: имена латиницей (en), украинские буквы (uk), казахские (kk — как раньше, через foldKz); у корейского больших букв
+// нет — имена хангылем код не ловит (только сроки «35년» и даты). Русская сказка — ровно как раньше (lang = "ru").
+
+const UK_FOLD: Record<string, string> = { І: "И", Ї: "И", Є: "Е", Ґ: "Г", і: "и", ї: "и", є: "е", ґ: "г", "’": "", "'": "" };
+const ukFold = (s: string) => s.replace(/[ІЇЄҐіїєґ’']/g, (c) => UK_FOLD[c] ?? c);
+
+/** Имена собственные в середине фраз — на языке текста. */
+export function nounsIn(text: string, lang: BookLang = "ru"): string[] {
+  if (lang === "en") return latinProperNouns(text);
+  if (lang === "ko") return [];
+  if (lang === "uk") return properNouns(ukFold(text));
+  return properNouns(text);
+}
+
+/**
+ * Проверка «настоящее ли имя» для текста на языке lang: ru — как раньше (realName). Иначе — по основе и по ключу имени
+ * (nameKey) любой письменности историй: «Harold» в истории и «Harold» / «Гарольд» в сказке — одно имя.
+ */
+function realNameFor(lang: BookLang, stories: readonly { title: string; text_ru: string }[], own: readonly string[]): (w: string) => boolean {
+  const real = new Set(stories.flatMap((s) => properNouns(`${s.title}. ${s.text_ru}`)).map(stem));
+  const foreign = foreignNameKeys(stories);
+  if (lang === "ru") return realName(real, foreign, own);
+  const cyr = stories.flatMap((s) => properNouns(`${s.title}. ${s.text_ru}`)).map(nameKey).filter((k): k is string => Boolean(k));
+  return realName(real, new Set([...foreign, ...cyr]), own);
+}
+
 /** Сроки «35 years», «35 жыл», «17 жасында», «35 років» — для сверки сказки с историей на языке рассказа. */
 const FOREIGN_SPAN = /(?<![\p{L}\d])(\d{1,3})\s*(?:-|–)?\s*(?:years?|yrs?|жыл\p{L}*|жас\p{L}*|років|роки|рік|살|년)(?![\p{L}])/giu;
 
@@ -392,8 +457,9 @@ const STAGE_RU = (s: PlanStory) => (s.block ? PART_RU[s.block] : "из жизн�
  * Проверка плана кодом, без ИИ. Нарушение — повод для одного повтора плана с замечанием; после повтора сказка пишется
  * по лучшему из двух планов. Проверку не ослабляем под модель: цель ≥ 90 % планов добиваемся промптом prompts/tale_plan.md.
  */
-export function checkPlan(plan: TalePlan, ctx: { stories: readonly PlanStory[]; pages?: number }): PlanCheck {
+export function checkPlan(plan: TalePlan, ctx: { stories: readonly PlanStory[]; pages?: number; lang?: BookLang }): PlanCheck {
   const pages = ctx.pages ?? TALE2_PAGES;
+  const lang = ctx.lang ?? "ru";
   const v: PlanViolation[] = [];
   const byId = new Map(ctx.stories.map((s) => [s.id.toLowerCase(), s]));
   const steps = plan.steps;
@@ -444,9 +510,10 @@ export function checkPlan(plan: TalePlan, ctx: { stories: readonly PlanStory[]; 
 
   // --- слова плана: числа из жизни, даты, настоящие места и имена, трудные темы
   const life = lifeNumberSet(ctx.stories);
-  const real = new Set(ctx.stories.flatMap((s) => properNouns(`${s.title}. ${s.text_ru}`)).map(stem));
   const heroStems = new Set(heroes.flatMap((h) => h.name.split(/[\s-]+/)).filter(Boolean).map(stem));
-  const isReal = realName(real, foreignNameKeys(ctx.stories), heroes.map((h) => h.name));
+  const isReal = realNameFor(lang, ctx.stories, heroes.map((h) => h.name));
+  // Л9b: у плана сказки не по-русски имена героев и мораль — на языке сказки, остальные поля — по-русски (prompts/tale_plan.<lang>.md)
+  const planNouns = (text: string) => (lang === "ru" ? properNouns(text) : [...new Set([...properNouns(text), ...nounsIn(text, lang)])]);
   const fields: { label: string; step: number | null; text: string }[] = [
     { label: "мир", step: null, text: plan.world },
     { label: "цель", step: null, text: plan.goal },
@@ -457,11 +524,11 @@ export function checkPlan(plan: TalePlan, ctx: { stories: readonly PlanStory[]; 
   ];
   for (const f of fields) {
     const at = f.step === null ? [] : [f.step];
-    for (const phrase of lifeNumbersIn(f.text, life)) v.push({ code: "life_number", steps: at, message: `${f.label}: число из жизни «${phrase}» — в сказке сроков и возраста нет («долго», «много зим»)` });
+    for (const phrase of lifeNumbersIn(f.text, life, lang)) v.push({ code: "life_number", steps: at, message: `${f.label}: число из жизни «${phrase}» — в сказке сроков и возраста нет («долго», «много зим»)` });
     const date = dateIn(f.text);
     if (date) v.push({ code: "date", steps: at, message: `${f.label}: дата «${date}» — в сказке дат нет («давным-давно», «однажды весной»)` });
-    const world = realWorldIn(f.text);
-    const names = [...new Set(properNouns(f.text).filter((w) => isReal(w) && !heroStems.has(stem(w)) && !NOT_REAL.has(stem(w))))];
+    const world = realWorldIn(f.text, lang);
+    const names = [...new Set(planNouns(f.text).filter((w) => isReal(w) && !heroStems.has(stem(w)) && !NOT_REAL.has(stem(w))))];
     if (world || names.length) {
       v.push({ code: "real", steps: at, message: `${f.label}: настоящее имя, место или народ — «${[world, ...names].filter(Boolean).join("», «")}». Мир сказочный: «широкая степь», «далёкий берег»` });
     }
@@ -610,29 +677,30 @@ export interface TextViolation {
  */
 export function checkText(
   pages: readonly string[],
-  ctx: { stories: readonly { title: string; text_ru: string }[]; heroes: readonly { name: string }[]; allowed?: readonly string[] },
+  ctx: { stories: readonly { title: string; text_ru: string }[]; heroes: readonly { name: string }[]; allowed?: readonly string[]; lang?: BookLang },
 ): TextViolation[] {
   const v: TextViolation[] = [];
+  const lang = ctx.lang ?? "ru";
   const life = lifeNumberSet(ctx.stories);
-  const real = new Set(ctx.stories.flatMap((s) => properNouns(`${s.title}. ${s.text_ru}`)).map(stem));
   const names = (list: readonly string[]) => new Set(list.flatMap((n) => n.split(/[\s-]+/)).filter(Boolean).map(stem));
   const heroStems = names(ctx.heroes.map((h) => h.name));
   const allowed = names(ctx.allowed ?? []);
-  const isReal = realName(real, foreignNameKeys(ctx.stories), [...ctx.heroes.map((h) => h.name), ...(ctx.allowed ?? [])]);
+  const isReal = realNameFor(lang, ctx.stories, [...ctx.heroes.map((h) => h.name), ...(ctx.allowed ?? [])]);
   pages.forEach((text, i) => {
     const page = i + 1;
     const last = i === pages.length - 1;
-    for (const phrase of lifeNumbersIn(text, life)) v.push({ code: "life_number", page, message: `стр. ${page}: число из жизни «${phrase}» — в сказке сроков и возраста нет («долго», «много дней»)` });
+    for (const phrase of lifeNumbersIn(text, life, lang)) v.push({ code: "life_number", page, message: `стр. ${page}: число из жизни «${phrase}» — в сказке сроков и возраста нет («долго», «много дней»)` });
     const date = dateIn(text);
     if (date) v.push({ code: "date", page, message: `стр. ${page}: дата «${date}» — в сказке дат нет («давным-давно», «однажды весной»)` });
-    const world = realWorldIn(text);
-    const found = [...new Set(properNouns(text).filter((w) => isReal(w) && !heroStems.has(stem(w)) && !NOT_REAL.has(stem(w)) && !(last && allowed.has(stem(w)))))];
+    const world = realWorldIn(text, lang);
+    const found = [...new Set(nounsIn(text, lang).filter((w) => isReal(w) && !heroStems.has(stem(w)) && !NOT_REAL.has(stem(w)) && !(last && allowed.has(stem(w)))))];
     if (world || found.length) {
       v.push({ code: "real", page, message: `стр. ${page}: настоящее имя, место или народ — «${[world, ...found].filter(Boolean).join("», «")}». В сказке их нет: герои — только из плана, мир сказочный` });
     }
     const hard = text.match(TALE_HARD)?.[0];
     if (hard) v.push({ code: "hard", page, message: `стр. ${page}: трудная тема названа прямо («${hard}…») — только мягкая метафора, и без отрицаний` });
-    const latin = latinWords(text, latinKnown(ctx.stories));
+    // слово латиницей — опечатка у сказки кириллицей и хангылем; у английской сказки латиница — её письмо
+    const latin = lang === "en" ? [] : latinWords(text, latinKnown(ctx.stories));
     if (latin.length) v.push({ code: "latin", page, message: `стр. ${page}: слово латиницей — «${latin.join("», «")}». Это опечатка: напиши его по-русски` });
   });
   const didactic = didacticOutsideMoral(pages);
@@ -677,12 +745,13 @@ type PlanAi = Pick<AiRouter, "run">;
 export async function planAttempt(
   ai: PlanAi,
   stories: readonly PlanStory[],
-  o: { gender: "f" | "m" | null; pages?: number; prev?: PlanAttempt },
+  o: { gender: "f" | "m" | null; pages?: number; prev?: PlanAttempt; lang?: BookLang },
   run: RunOptions = {},
 ): Promise<PlanAttempt> {
   const retry = o.prev ? { retry: { plan: o.prev.plan, notes: planNotes(o.prev.check) } } : {};
-  const plan = await ai.run("tale_plan", planInput(stories, { gender: o.gender, pages: o.pages, ...retry }), run);
-  return { plan, check: checkPlan(plan, { stories, pages: o.pages }) };
+  const lang = o.lang && o.lang !== "ru" ? { lang: o.lang } : {};
+  const plan = await ai.run("tale_plan", planInput(stories, { gender: o.gender, pages: o.pages, ...retry, ...lang }), run);
+  return { plan, check: checkPlan(plan, { stories, pages: o.pages, ...lang }) };
 }
 
 /** Нужен ли повтор плана: первая попытка с нарушениями, второй ещё не было. */
@@ -695,6 +764,7 @@ export function taleV2Input(
   explicit: { storytellerName: string; gender: "f" | "m" | null; grandchildren: string[]; finale: boolean; appearance: string },
   forText: PlanForText,
   retry?: { pages: readonly string[]; violations: readonly TextViolation[] },
+  lang: BookLang = "ru",
 ): AiInput<"tale_v2"> {
   return {
     ...explicit,
@@ -702,5 +772,7 @@ export function taleV2Input(
     stories: forText.stories.length ? forText.stories : [{ title: "Из жизни", text_ru: "—" }],
     plan: forText.plan,
     ...(retry && retry.violations.length ? { retry: { pages: retry.pages.slice(0, 12), notes: textNotes(retry.violations) } } : {}),
+    // Л9b (#1431): язык сказки — только не ru (вход и ключ ai_cache русской сказки прежние)
+    ...(lang !== "ru" ? { lang } : {}),
   };
 }

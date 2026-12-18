@@ -61,9 +61,9 @@ type Illustrated = { page: number; image: string; fallback: boolean; notice: str
 const DRAW_PARALLEL = 4;
 /** #614: шагов задания «Сказки 2.0» — три (сюжет, повтор сюжета, текст); с запасом на повтор зависшего шага */
 const TALE2_STEPS_MAX = 6;
-const BRAND: Record<TaleLang, string> = { ru: "Сказка · 동화", ko: "동화", kk: "Ертегі" }; // i18n-ok: текст сказки на её языке
-const MORAL: Record<TaleLang, string> = { ru: "Чему учит эта сказка", kk: "Бұл ертегі неге үйретеді", ko: "이 이야기가 들려주는 것" }; // i18n-ok: текст сказки на её языке
-const THE_END: Record<TaleLang, string> = { ru: "Конец", kk: "Соңы", ko: "끝" }; // i18n-ok: текст сказки на её языке
+const BRAND: Record<TaleLang, string> = { ru: "Сказка · 동화", ko: "동화", kk: "Ертегі", en: "Fairy tale", uk: "Казка" }; // i18n-ok: текст сказки на её языке
+const MORAL: Record<TaleLang, string> = { ru: "Чему учит эта сказка", kk: "Бұл ертегі неге үйретеді", ko: "이 이야기가 들려주는 것", en: "What this tale teaches", uk: "Чого вчить ця казка" }; // i18n-ok: текст сказки на её языке
+const THE_END: Record<TaleLang, string> = { ru: "Конец", kk: "Соңы", ko: "끝", en: "The End", uk: "Кінець" }; // i18n-ok: текст сказки на её языке
 
 export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: Props) {
   const s = taleLook(v3);
@@ -88,7 +88,8 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
   // #466 (little_story / tales_v2): внуки из древа, финал, язык сказки
   const [excluded, setExcluded] = useState<Set<string>>(() => new Set(initial.base?.grandchildren.filter((g) => !g.checked).map((g) => g.id) ?? []));
   const [finale, setFinale] = useState(initial.base?.finale ?? true);
-  const [lang, setLang] = useState<TaleLang>("ru");
+  // Л9b (#1431): язык по умолчанию — язык оригинала сказки (первый в base.langs): ru, у книги без русского — основной язык книги
+  const [lang, setLang] = useState<TaleLang>(initial.base?.langs[0] ?? "ru");
   const [translating, setTranslating] = useState<TaleLang | null>(null);
   const [langError, setLangError] = useState<string | null>(null);
   const base = tale.base;
@@ -99,11 +100,12 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
       else n.add(id);
       return n;
     });
-  const shown: TaleText | null = lang !== "ru" ? (base?.texts[lang] ?? null) : null;
+  const origin: TaleLang = base?.langs[0] ?? "ru";
+  const shown: TaleText | null = lang !== origin ? (base?.texts[lang] ?? null) : null;
 
   async function pickLang(l: TaleLang) {
     setLangError(null);
-    if (l === "ru" || base?.texts[l]) return setLang(l);
+    if (l === origin || base?.texts[l]) return setLang(l);
     setTranslating(l);
     try {
       const t = await call<TaleText>(token, { action: "translate", kind, lang: l });
@@ -209,7 +211,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
         view = await call<TaleView>(token, { action: "write", kind });
       }
       setTale(view);
-      setLang("ru");
+      setLang(view.base?.langs[0] ?? "ru");
       setCurrent(0);
       scroller.current?.scrollTo({ left: 0 });
     } catch (e) {

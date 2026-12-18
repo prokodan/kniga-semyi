@@ -44,7 +44,7 @@ import {
   type TextViolation,
 } from "@/lib/tale/plan";
 import { TALE2_MIN_SECTIONS, TALE2_MIN_STORIES, TALE2_PAGES } from "@/lib/tale/types";
-import { LIFE_BLOCKS } from "@/lib/types";
+import { LIFE_BLOCKS, type BookLang } from "@/lib/types";
 import { storiesFromScript, type AsmStory } from "./assembler";
 import { BIOGRAPHY, checkTale, checkTale2, pickTaleChapters, type TextIssue } from "./prompt-checks";
 import { SimBudgetError } from "./sim/budget";
@@ -138,7 +138,31 @@ export interface TaleEvalOptions {
   volumes?: readonly number[];
   /** уже готовые истории (тест) — иначе storiesFromScript */
   stories?: AsmStory[];
+  /**
+   * Л9b (#1431): язык сказки — как в продукте у книги без русского (lang во входе tale / tale_plan / tale_v2, проверки по
+   * языку сказки). Нет / ru — как раньше. Истории личностей — русские: проверяется, что сказка пишется на языке книги.
+   */
+  lang?: BookLang;
 }
+
+/** Л9b: письмо языка сказки — страница не на языке сказки (русский текст в казахской / английской сказке) — замечание «язык». */
+const LANG_SCRIPT: Partial<Record<BookLang, { ok: RegExp; name: string }>> = {
+  kk: { ok: /[әғқңөұүһі]/i, name: "казахских букв" },
+  uk: { ok: /[іїєґ]/i, name: "украинских букв" },
+  en: { ok: /^[^\u0400-\u04FF]*$/u, name: "только латиницы" },
+  ko: { ok: /[\uAC00-\uD7AF]/u, name: "хангыля" },
+};
+
+export function langIssues(pages: readonly string[], lang: BookLang | undefined, names: readonly string[] = []): TextIssue[] {
+  const want = lang && lang !== "ru" ? LANG_SCRIPT[lang] : undefined;
+  if (!want) return [];
+  // имена из входа (внуки, рассказчик) пишутся как во входе — их письмо не считаем (у английской сказки «Алина» — не ошибка)
+  const strip = (p: string) => names.filter(Boolean).reduce((t, n) => t.split(n).join(" "), p);
+  return pages.flatMap((p, i) => (want.ok.test(strip(p)) ? [] : [{ text: p.slice(0, 80), issue: `язык: стр. ${i + 1} — нет ${want.name} (сказка не на языке книги)` }]));
+}
+
+/** Л9b: у сказки не по-русски замечание «текст не по-русски» (проверка русской сказки) — не замечание. */
+const notRussianNote = (lang: BookLang | undefined) => (it: TextIssue) => !(lang && lang !== "ru" && /текст не по-русски/.test(it.issue));
 
 export async function runTaleVolumes(o: TaleEvalOptions): Promise<{ runs: TaleVolumeRun[]; available: number; errors: string[] }> {
   const errors: string[] = [];
@@ -156,7 +180,7 @@ export async function runTaleVolumes(o: TaleEvalOptions): Promise<{ runs: TaleVo
   for (const n of o.volumes ?? TALE_VOLUMES) {
     if (done.length < n) continue;
     const chapters = pickTaleChapters(done, n);
-    const source = { ...explicit, stories: chapters };
+    const source = { ...explicit, stories: chapters, ...(o.lang && o.lang !== "ru" ? { lang: o.lang } : {}) };
     const base: TaleVolumeRun = {
       persona: o.persona.key,
       chapters: n,
@@ -181,6 +205,8 @@ export async function runTaleVolumes(o: TaleEvalOptions): Promise<{ runs: TaleVo
     // проверки — с полным именем в источнике: имя героя («Гүлнар») из «Гүлнар (бабушка)» не считается чужим
     const checks = checkTale(tale, { storytellerName: `${o.persona.name} ${firstName(o.persona.name)}`, stories: chapters });
     const all = checks.pages.join("\n");
+    checks.issues.push(...langIssues(checks.pages, o.lang, [explicit.storytellerName, o.persona.name]));
+    checks.issues = checks.issues.filter(notRussianNote(o.lang));
     for (const it of checks.issues) base.flags[flagKind(it.issue)]++;
     runs.push({
       ...base,
@@ -258,10 +284,10 @@ export function lifeNumbers(pages: readonly string[], stories: readonly { text_r
  * #614: настоящие страны, города и народы («корейские песни», «Сибирь») и даты без года («9 мая») в тексте сказки — те же
  * списки, что в проверке плана (lib/tale/plan.ts). Имена и места из глав и годы четырьмя цифрами ловит checkTale2.
  */
-export function realWorldIssues(pages: readonly string[]): TextIssue[] {
+export function realWorldIssues(pages: readonly string[], lang: BookLang = "ru"): TextIssue[] {
   const out: TextIssue[] = [];
   pages.forEach((p, i) => {
-    const world = realWorldIn(p);
+    const world = realWorldIn(p, lang);
     if (world) out.push({ text: p, issue: `стр. ${i + 1}: настоящее место или народ — «${world}»` });
     const date = dateIn(p);
     if (date && !/^\d{4}$/.test(date)) out.push({ text: p, issue: `стр. ${i + 1}: дата «${date}» — в сказке дат нет` });
@@ -525,8 +551,9 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
     let didacticFirst = 0;
     let didactic: { page: number; sentence: string }[] = [];
     try {
-      attempts.push(await planAttempt(o.ai, forPlan, { gender: input.gender, pages: TALE2_PAGES }));
-      if (needsPlanRetry(attempts)) attempts.push(await planAttempt(o.ai, forPlan, { gender: input.gender, pages: TALE2_PAGES, prev: attempts[0]! }));
+      const lang = o.lang && o.lang !== "ru" ? { lang: o.lang } : {};
+      attempts.push(await planAttempt(o.ai, forPlan, { gender: input.gender, pages: TALE2_PAGES, ...lang }));
+      if (needsPlanRetry(attempts)) attempts.push(await planAttempt(o.ai, forPlan, { gender: input.gender, pages: TALE2_PAGES, prev: attempts[0]!, ...lang }));
       const stored = storedPlan(attempts, forPlan);
       if (!stored) throw new AiUnavailableError("tale_plan", [{ provider: "eval", model: "—", reason: "план не получился: нет цели или шагов" }]);
       const rank = (id: string | null) => {
@@ -546,16 +573,16 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
         tau: stored.check.tau.sections,
       };
       const forText = planForText(stored.plan, forPlan, new Map(forPlan.map((p, i) => [p.id, picked[i]!.text_ru ?? ""])));
-      let out = await o.ai.run("tale_v2", taleV2Input(input, forText), {});
+      let out = await o.ai.run("tale_v2", taleV2Input(input, forText, undefined, o.lang ?? "ru"), {});
       // проверка текста кодом и один повтор с замечанием — как в продукте; остаётся текст с меньшим числом нарушений
       const full = picked.map((p) => ({ title: p.title ?? "", text_ru: p.text_ru ?? "" }));
       const textCheck = (t: AiOutput<"tale_v2">): TextViolation[] =>
-        checkText(t.pages.map((p) => p.text.trim()), { stories: full, heroes: forText.plan.heroes, allowed: [input.storytellerName, o.persona.name, ...input.grandchildren] });
+        checkText(t.pages.map((p) => p.text.trim()), { stories: full, heroes: forText.plan.heroes, allowed: [input.storytellerName, o.persona.name, ...input.grandchildren], ...(lang) });
       const firstText = textCheck(out);
       const didacticOf = (t: AiOutput<"tale_v2">) => didacticOutsideMoral(t.pages.map((p) => p.text.trim())).flatMap((p) => p.hits.map((h) => ({ page: p.page, sentence: h.sentence })));
       didacticFirst = didacticOf(out).length;
       if (firstText.length) {
-        const again = await o.ai.run("tale_v2", taleV2Input(input, forText, { pages: out.pages.map((p) => p.text.trim()), violations: firstText }), {});
+        const again = await o.ai.run("tale_v2", taleV2Input(input, forText, { pages: out.pages.map((p) => p.text.trim()), violations: firstText }, o.lang ?? "ru"), {});
         if (textCheck(again).length <= firstText.length) out = again;
       }
       planRun.text = { retried: firstText.length > 0, first: firstText.map((x) => x.message), left: textCheck(out).map((x) => x.message) };
@@ -588,7 +615,8 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       judged = await judgeTaleLadder(o.ai, taleJudgeInput(`${o.persona.key}:${n}:${density}`, tale, stories), judgeOpts, o.judgeNextAi ? { nextAi: o.judgeNextAi } : {});
       if (judged.error) errors.push(`${o.persona.key} × ${n} разделов (${stories.length} историй), оценщик сюжета: ${judged.error}`);
     }
-    checks.issues.push(...lifeNumbers(checks.pages, stories), ...realWorldIssues(checks.pages));
+    checks.issues.push(...lifeNumbers(checks.pages, stories), ...realWorldIssues(checks.pages, o.lang), ...langIssues(checks.pages, o.lang, [input.storytellerName, o.persona.name, ...input.grandchildren]));
+    checks.issues = checks.issues.filter(notRussianNote(o.lang));
     const v = judged?.verdict;
     if (v) {
       // оценщик ответил — «биографию в масках» решает он, а не слова этапов жизни (они остаются числом bioWords)

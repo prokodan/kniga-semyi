@@ -9,7 +9,7 @@ export const maxDuration = 60;
 
 const Query = z.object({
   token: z.string().min(1).max(200),
-  lang: z.enum(["ru", "ko", "kk"]).default("ru"),
+  lang: z.enum(["ru", "ko", "kk", "en", "uk"]).default("ru"), // Л9b (#1431): en / uk — сказка у книги без русского
   kind: z.enum(TALE_KINDS).default("little"),
   size: z.enum(["A5", "A4"]).default("A5"),
   download: z.enum(["0", "1"]).default("0"),
@@ -27,9 +27,9 @@ const STATUS: Record<TaleError["code"], number> = {
   no_rewrites: 409,
   no_redraw: 409,
 };
-const FILE: Record<string, string> = { ru: "skazka", ko: "donghwa", kk: "ertegi" };
+const FILE: Record<string, string> = { ru: "skazka", ko: "donghwa", kk: "ertegi", en: "fairy-tale", uk: "kazka" };
 
-// GET /api/extras/tale/pdf?token=…&kind=little|tale2&lang=ru|ko|kk&size=A5|A4[&download=1] — PDF сказки на языке книги
+// GET /api/extras/tale/pdf?token=…&kind=little|tale2&lang=ru|ko|kk|en|uk&size=A5|A4[&download=1] — PDF сказки на языке книги
 // (флаги little_story / tales_v2): обложка — иллюстрация на всю страницу + название сказочным шрифтом и посвящение внукам,
 // страницы — портретная картинка на всю страницу, текст внизу на бумажной плашке; у «Сказки 2.0» в конце — мораль.
 // Картинки общие для всех языков; текста на языке нет — переводится сейчас (роутер, кэш). Шрифты — по продукту: little —

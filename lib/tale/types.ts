@@ -51,8 +51,8 @@ export interface TaleThreshold {
 
 export type TaleStatus = "none" | "writing" | "ready" | "failed";
 
-/** #466: язык сказки (= язык книги); картинки общие для всех языков */
-export type TaleLang = "ru" | "ko" | "kk";
+/** #466: язык сказки (= язык книги); картинки общие для всех языков. Л9b (#1431): en / uk — у книги без русского */
+export type TaleLang = "ru" | "ko" | "kk" | "en" | "uk";
 
 /** #466: сказка на одном языке */
 export interface TaleText {
@@ -77,9 +77,9 @@ export interface TaleBaseView {
   finale: boolean;
   /** «бабушка» / «дедушка» по полу рассказчика; не знаем — null */
   elder: string | null;
-  /** Языки сказки (первый — ru, оригинал) */
+  /** Языки сказки (первый — язык оригинала: ru, у книги без русского — основной язык книги, Л9b) */
   langs: TaleLang[];
-  /** Готовые тексты по языкам (ru — всегда, когда сказка написана) */
+  /** Готовые тексты по языкам (язык оригинала — всегда, когда сказка написана) */
   texts: Partial<Record<TaleLang, TaleText>>;
   /** Наборы шрифтов PDF, доступные семье */
   fonts: TaleFontSet[];

@@ -129,8 +129,10 @@ export interface TaleData {
   error: string | null;
   /** #466: настройки общей базы; нет — строка старой сказки 1.0 (в проде таких нет, читаем без ошибки) */
   base?: TaleBaseData;
-  /** #466: текст на других языках книги — та же сказка, картинки общие (ru — title / pages выше) */
+  /** #466: текст на других языках книги — та же сказка, картинки общие (язык оригинала — title / pages выше) */
   texts?: Partial<Record<BookLang, TaleText>>;
+  /** Л9b (#1431): язык оригинала (title / pages); нет — ru, как у всех сказок до Л9b */
+  lang?: BookLang;
   /** #475: картинки этой сказки — портрет на всю страницу (нет — квадрат 1.0) */
   portrait?: boolean;
   /** «Сказка 2.0»: мораль одной фразой */
@@ -292,11 +294,40 @@ const fail = (what: string) => (e: unknown): never => {
 
 const EXTRA_TYPE: Record<TaleKind, string> = { little: "tale", tale2: "tale2" };
 
-/** Языки сказки: русский оригинал + языки книги, на которые есть перевод с русского (картинки общие). */
-export function taleLangs(src: TaleSource): TaleLang[] {
+/** Л9b (#1431): языки, на которых сказка пишется сама (prompts/tale*.<lang>.md), а не переводом с русского. */
+export const TALE_WRITE_LANGS = ["kk", "en", "uk", "ko"] as const satisfies readonly BookLang[];
+
+/**
+ * Л9b (#1431, решение Данила 18.12, §2.3 п. 7): на каком языке пишется сказка. Книга с русским (любая пара, ru | ko,
+ * ru | kk, kk | ru…) — по-русски, как раньше. Книга без русского (флаг book_any_lang) — на основном языке книги (первом).
+ */
+export function taleWriteLang(src: TaleSource): BookLang {
+  if (!src.family || !flagFor("book_any_lang", flagCtx(src))) return "ru";
+  const langs = effectiveBookLangs(src.family, bookLangFlags(flagCtx(src)));
+  const main = langs[0];
+  if (!main || langs.includes("ru") || !(TALE_WRITE_LANGS as readonly string[]).includes(main)) return "ru";
+  return main;
+}
+
+/** Название, если модель его не дала, — на языке сказки (ru — «Сказка», как раньше). */
+const TALE_TITLE: Record<BookLang, string> = { ru: "Сказка", kk: "Ертегі", en: "A Fairy Tale", uk: "Казка", ko: "동화" };
+
+/** Язык оригинала готовой сказки: записан в строке (Л9b); нет — ru. */
+const originOf = (data: Pick<TaleData, "lang"> | null | undefined): BookLang => data?.lang ?? "ru";
+
+/**
+ * Языки сказки: оригинал + языки книги, на которые есть перевод с него (картинки общие). Оригинал — русский; у книги без
+ * русского (Л9b) — основной язык книги, без ru. `origin` — язык уже написанной сказки (переписали язык книги — переводим
+ * с того, на чём она написана).
+ */
+export function taleLangs(src: TaleSource, origin: BookLang = taleWriteLang(src)): TaleLang[] {
   const fam = src.family;
   // Л8a (A-02): языки книги с book_any_lang — книга ru | en сказку на корейский не переводит (раньше видела «ru, ko»)
   const langs = effectiveBookLangs(fam, bookLangFlags(flagCtx(src)));
+  if (origin !== "ru") {
+    const own = [origin, ...langs.filter((l) => l !== origin && isTranslatePair(origin, l))];
+    return own.filter((l, i, a): l is TaleLang => a.indexOf(l) === i);
+  }
   // Л2b-1: у сказки свои языки (ru, ko, kk) — en / uk книги сказку не переводят, пока у неё нет своих промптов
   const out: TaleLang[] = ["ru", ...langs.filter((l): l is TaleLang => (l === "ko" || l === "kk") && isTranslatePair("ru", l))];
   return out.filter((l, i, a) => a.indexOf(l) === i);
@@ -595,6 +626,7 @@ function dataOf(extra: Extra | null): TaleData | null {
     error: d.error ?? null,
     ...(d.base ? { base: d.base } : {}),
     ...(d.texts ? { texts: d.texts } : {}),
+    ...(d.lang && d.lang !== "ru" ? { lang: d.lang } : {}),
     ...(d.portrait ? { portrait: true } : {}),
     ...(d.moral ? { moral: d.moral } : {}),
     ...(d.cover?.illustrationPrompt ? { cover: d.cover } : {}),
@@ -616,10 +648,11 @@ async function baseView(familyId: string, src: TaleSource, data: TaleData | null
   if (!taleBaseOn(ctx, kind)) return null;
   const [{ list }, gender] = await Promise.all([grandchildrenOf(familyId, src), genderOf(familyId, src)]);
   const excluded = new Set(data?.base?.excluded ?? []);
-  const langs = taleLangs(src);
+  const origin = data?.title && data.pages.length ? originOf(data) : taleWriteLang(src);
+  const langs = taleLangs(src, origin);
   const texts: Partial<Record<BookLang, TaleText>> = {};
-  if (data?.title && data.pages.length) texts.ru = { title: data.title, pages: data.pages.map((p) => p.text), ...(data.moral ? { moral: data.moral } : {}) };
-  for (const l of langs) if (l !== "ru" && data?.texts?.[l]) texts[l] = data.texts[l];
+  if (data?.title && data.pages.length) texts[origin] = { title: data.title, pages: data.pages.map((p) => p.text), ...(data.moral ? { moral: data.moral } : {}) };
+  for (const l of langs) if (l !== origin && data?.texts?.[l]) texts[l] = data.texts[l];
   return {
     grandchildren: list.map((g) => ({ id: g.id, name: g.name, checked: !excluded.has(g.id), nameKo: g.nameKo })),
     finale: data?.base?.finale ?? true,
@@ -771,6 +804,8 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
   const prev = dataOf(current);
   let childName = opts.childName === undefined ? (prev?.childName ?? null) : cleanChildName(opts.childName);
   const storytellerName = src.storyteller?.name ?? "дедушка";
+  // Л9b (#1431): книга без русского — сказка на основном языке книги; иначе ru (вход и кэш прежние)
+  const lang = taleWriteLang(src);
 
   // #466 / #470: общая база продукта — внуки из древа, пол, финал, внешность (явные поля входа)
   const [gk, gender] = await Promise.all([grandchildrenOf(familyId, src), genderOf(familyId, src)]);
@@ -812,6 +847,7 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
     base: taleBase,
     texts: {},
     portrait: true,
+    ...(lang !== "ru" ? { lang } : {}),
   };
 
   // Прошлую готовую сказку не стираем, пока новая не написана: не вышло — возвращаем её как была.
@@ -842,17 +878,18 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
 
   try {
     // «История для самых маленьких» (явные поля, prompts/tale.md + tale.little.md)
-    const input = { ...explicit, stories: taleInputStories(stories) };
+    const input = { ...explicit, stories: taleInputStories(stories), ...(lang !== "ru" ? { lang } : {}) };
     const tale = await ai.run("tale", input, { noCache: Boolean(opts.again), familyId });
-    let title = tale.title.trim() || "Сказка";
+    let title = tale.title.trim() || TALE_TITLE[lang];
     let pages: TalePage[] = tale.pages
       .filter((p) => p.text.trim())
       .slice(0, TALE_MAX_PAGES)
       .map((p) => ({ text: p.text.trim(), illustrationPrompt: p.illustrationPrompt.trim() || p.text.trim() }));
     if (pages.length === 0) throw new Error("в сказке нет страниц");
     const last = pages.length - 1;
-    if (explicit.grandchildren.length === 0) {
+    if (explicit.grandchildren.length === 0 && lang === "ru") {
       // Имени внука не дали — модель не должна его придумывать (#44): нейтральное обращение «дружок».
+      // Л9b: у сказки не по-русски — только промпт (замена — русскими словами, в чужой текст её не ставим)
       const known = knownWords(storytellerName, ...stories.flatMap((s) => [s.title, s.text_ru]));
       title = neutralizeChildName(title, known);
       pages = pages.map((p, i) => ({ ...p, text: neutralizeChildName(p.text, known, { vocative: i === last }) }));
@@ -926,10 +963,12 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
     if (stories.length < TALE_MIN_STORIES) throw new Error("истории сказки больше не готовы");
     const forPlan = planStories(stories);
     const run = { noCache: job.noCache, familyId, deadline: startedAt + TALE2_STEP_DEADLINE_MS };
+    // Л9b (#1431): язык сказки записан в строке на первом шаге (книга без русского); нет — ru, вход и кэш прежние
+    const lang = originOf(base);
 
     if (job.next === "plan" || job.next === "plan_retry") {
       const prev = job.next === "plan_retry" ? job.attempts[0] : undefined;
-      const attempt = await planAttempt(ai, forPlan, { gender: job.explicit.gender, pages: TALE2_PAGES, ...(prev ? { prev } : {}) }, run);
+      const attempt = await planAttempt(ai, forPlan, { gender: job.explicit.gender, pages: TALE2_PAGES, ...(prev ? { prev } : {}), ...(lang !== "ru" ? { lang } : {}) }, run);
       const attempts = [...job.attempts, attempt];
       const retry = needsPlanRetry(attempts);
       if (!retry && !betterPlan(attempts)) throw new Error("план сказки не получился: нет цели или шагов");
@@ -943,10 +982,10 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
     const texts = new Map(forPlan.map((p, i) => [p.id, stories[i]!.text_ru ?? ""]));
     const forText = planForText(plan.plan, forPlan, texts);
     const prior = job.next === "text_retry" ? job.draft : undefined;
-    const tale = await ai.run("tale_v2", taleV2Input(job.explicit, forText, prior ? { pages: prior.pages.map((p) => p.text), violations: prior.violations } : undefined), run);
+    const tale = await ai.run("tale_v2", taleV2Input(job.explicit, forText, prior ? { pages: prior.pages.map((p) => p.text), violations: prior.violations } : undefined, lang), run);
     // герои — из плана: одни и те же на всех страницах, внешность не меняется (#614)
     const heroes: TaleHero[] = forText.plan.heroes.filter((h) => h.name);
-    const title = fixMixedScript(namesOnly(tale.title.trim() || "Сказка", job.fullNames));
+    const title = fixMixedScript(namesOnly(tale.title.trim() || TALE_TITLE[lang], job.fullNames));
     // #523: промпт картинки — только латиницей (русские имена героев → их внешность из look)
     let pages: TalePage[] = tale.pages
       .filter((p) => p.text.trim())
@@ -955,7 +994,7 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
     if (pages.length === 0) throw new Error("в сказке нет страниц");
     const last = pages.length - 1;
     const storytellerName = base.storytellerName ?? job.explicit.storytellerName;
-    if (job.explicit.grandchildren.length === 0) {
+    if (job.explicit.grandchildren.length === 0 && lang === "ru") {
       // Имени внука не дали — модель не должна его придумывать (#44). Герои носят прозвища («Журавлёнок, послушай…») —
       // их знаем и проверяем только последнюю страницу.
       const known = knownWords(storytellerName, ...stories.flatMap((s) => [s.title, s.text_ru]), ...heroes.map((h) => h.name), title);
@@ -970,7 +1009,7 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
     // текста с замечанием (следующим шагом задания); после повтора семье уходит текст с меньшим числом нарушений.
     const violations = checkText(
       pages.map((p) => p.text),
-      { stories: stories.map((st) => ({ title: st.title ?? "", text_ru: st.text_ru ?? "" })), heroes, allowed: [storytellerName, job.explicit.storytellerName, ...job.explicit.grandchildren] },
+      { stories: stories.map((st) => ({ title: st.title ?? "", text_ru: st.text_ru ?? "" })), heroes, allowed: [storytellerName, job.explicit.storytellerName, ...job.explicit.grandchildren], ...(lang !== "ru" ? { lang } : {}) },
     );
     const current: Tale2Draft = { title, moral: tale.moral.trim(), coverPrompt: tale.coverPrompt.trim(), pages, violations };
     if (!prior && violations.length) {
@@ -1150,14 +1189,16 @@ export async function translateTale(familyId: string, lang: BookLang, kind: Tale
   const data = dataOf(extra);
   if (!extra || !data || extra.status !== "ready" || !data.title) throw new TaleError("not_ready", "Сначала сказке нужен текст");
   const moral = data.moral?.trim() || null;
-  if (lang === "ru") return { title: data.title, pages: data.pages.map((p) => p.text), ...(moral ? { moral } : {}) };
-  if (!(taleLangs(src) as readonly BookLang[]).includes(lang)) throw new TaleError("bad_lang", "Такого языка нет в книге семьи");
+  // Л9b (#1431): оригинал — язык, на котором сказка написана (ru или основной язык книги без русского); перевод — с него
+  const origin = originOf(data);
+  if (lang === origin) return { title: data.title, pages: data.pages.map((p) => p.text), ...(moral ? { moral } : {}) };
+  if (!(taleLangs(src, origin) as readonly BookLang[]).includes(lang)) throw new TaleError("bad_lang", "Такого языка нет в книге семьи");
   const have = data.texts?.[lang];
   if (have && have.pages.length === data.pages.length && Boolean(have.moral) === Boolean(moral)) return have;
 
   const ru = [...data.pages.map((p) => p.text), ...(moral ? [moral] : [])];
   const run = (text: string, title: string) =>
-    ai.run("translate", translateInput("ru", lang, { text_ru: text, title, quote: "" }), { familyId });
+    ai.run("translate", translateInput(origin, lang, { text_ru: text, title, quote: "" }), { familyId });
   let parts: string[];
   let title: string;
   try {

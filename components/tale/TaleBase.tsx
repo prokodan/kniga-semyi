@@ -10,7 +10,7 @@ import { useT } from "@/lib/i18n/client";
 import type { TaleAccessView, TaleBaseView, TaleFontSet, TaleKind, TaleLang, TaleThreshold } from "@/lib/tale/types";
 import { taleLook } from "./tale-look";
 
-export const LANG_LABEL: Record<TaleLang, string> = { ru: "Русский", ko: "한국어", kk: "Қазақша" }; // i18n-ok: название языка на нём самом
+export const LANG_LABEL: Record<TaleLang, string> = { ru: "Русский", ko: "한국어", kk: "Қазақша", en: "English", uk: "Українська" }; // i18n-ok: название языка на нём самом
 
 /** Шрифты сказок (решение Данила 01.12): те же файлы public/fonts/tale, что встраиваются в PDF */
 const FONTS: Record<TaleFontSet, { latin: [string, string]; ko: [string, string]; koScale: number }> = {
@@ -38,12 +38,17 @@ export function TaleFontFaces({ set }: { set: TaleFontSet }) {
   return <style dangerouslySetInnerHTML={{ __html: css }} />;
 }
 
+/** Посвящение en / uk (Л9b): [одному внуку, нескольким] */
+const DEDICATION: Record<"en" | "uk", [string, string]> = { en: ["For you", "For my grandchildren"], uk: ["Для тебе", "Онукам"] }; // i18n-ok: украинский текст, не русский
+
 /** Посвящение на обложке: только имена; по-корейски — хангылем из древа (#474), нет написания — кириллицей. */
 export function dedication(names: readonly { name: string; nameKo?: string | null }[], lang: TaleLang): string {
   if (lang === "ko") return `사랑하는 손주들에게: ${names.map((g) => g.nameKo?.trim() || g.name).join(", ")}`;
   const list = names.map((g) => g.name);
   // посвящение — текст самой сказки на её языке, не интерфейс
   if (lang === "kk") return `Немерелерге: ${list.join(", ")}`; // i18n-ok: текст сказки
+  // Л9b (#1431): сказка у книги без русского — en / uk
+  if (lang === "en" || lang === "uk") return `${DEDICATION[lang][list.length > 1 ? 1 : 0]}: ${list.join(", ")}`;
   return `${list.length > 1 ? "Внукам" : "Для тебя"}: ${list.join(", ")}`; // i18n-ok: см. выше
 }
 

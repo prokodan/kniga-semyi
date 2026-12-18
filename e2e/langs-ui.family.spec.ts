@@ -154,7 +154,8 @@ for (const c of CASES) {
         await expect(page.getByText("Язык добавлен: корейский")).toBeVisible();
 
         await page.goto(`/f/${token}`);
-        await expect(page.getByTestId("lang-chips")).toContainText("한국어");
+        // #1414: после докупки страница семьи могла прийти до записи языка (flaky на iphone) — ждём перезагрузкой
+        await reloadUntil(page, async () => expect(page.getByTestId("lang-chips")).toContainText("한국어", { timeout: 5_000 }), 30_000);
         await noKorean(page, "страница семьи RU + KZ + KO", '[aria-labelledby="book-langs"]');
         await shot(page, "kz-07-family-plus-ko");
 

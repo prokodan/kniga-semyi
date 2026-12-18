@@ -37,7 +37,7 @@ const Body = z.discriminatedUnion("action", [
   // #532: «Сказка 2.0» — демо-покупка (без вызовов ИИ); сказку потом пишет action write
   z.object({ action: z.literal("buy"), kind: z.literal("tale2") }),
   // #466: та же сказка на языке книги (перевод через роутер; картинки общие)
-  z.object({ action: z.literal("translate"), kind, lang: z.enum(["ko", "kk"]) }),
+  z.object({ action: z.literal("translate"), kind, lang: z.enum(["ru", "ko", "kk", "en", "uk"]) }), // Л9b: перевод с языка оригинала сказки
   z.object({
     action: z.literal("illustrate"),
     kind,

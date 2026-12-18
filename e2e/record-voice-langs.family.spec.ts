@@ -1,4 +1,4 @@
-// Л4c (#1352, флаги interview_lang_full + spoken_en / spoken_uk + lang_live — в обычном e2e включены все): экран записи на
+// Л4c (#1352, флаги interview_lang_full + spoken_en / spoken_uk / spoken_ko + lang_live — в обычном e2e включены все): экран записи на
 // ko / en / uk — вопрос звучит голосом на языке рассказа (▶ есть, пометки «вопросы будут текстом» нет), запрос голоса
 // уходит с языком вопроса; смена языка на лету — следующий вопрос и его голос уже на новом языке. AI_MODE=mock: студийных
 // клипов ko / en / uk в локальной базе нет — звучит живой синтез заглушки; клип библиотеки выбирается тем же текстом
@@ -82,6 +82,18 @@ for (const c of [
     await expectVoicedIn(page, log, c.lang);
   });
 }
+
+// Л9b (#1423, флаг spoken_ko — в e2e включён): «По-корейски» на /start (spoken_langs = ["ko"], не корё мар) — вопрос банка
+// по-корейски и голосом на корейском. В проде флаг выключен — там вопросы по-русски (юнит: lib/voice/lang-voice.test.ts).
+test("Л9b: экран записи «По-корейски» (spoken_ko) — вопрос по-корейски и голосом на корейском", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await iosAudio(page);
+  const log = speakLog(page);
+  await page.goto(await newFamily(page, { spoken: "ko", packs: "general", tag: "ko-spoken" }));
+  await startFirstStory(page);
+  await page.waitForURL(/\/record\//);
+  await expectVoicedIn(page, log, "ko");
+});
 
 test("Л4c: экран записи по-корейски (корё мар целиком) — вопрос банка по-корейски и голосом на корейском", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });

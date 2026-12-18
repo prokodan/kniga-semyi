@@ -643,6 +643,11 @@ export const inputSchemas = {
     childName: z.string().optional(),
     storytellerName: z.string(),
     stories: z.array(z.object({ title: z.string(), text_ru: z.string() })).min(1),
+    /**
+     * Л9b (#1431, решение Данила 18.12): язык, на котором писать сказку, — основной язык книги без русского. Нет поля —
+     * по-русски: вход, промпт и ключ ai_cache русских сказок прежние (тест lib/tale/tale-lang.test.ts).
+     */
+    lang: z.enum(BOOK_LANGS).exclude(["ru"]).optional(),
     // #470 (флаг little_story, «История для самых маленьких»): явные поля вместо упаковки в storytellerName / childName.
     // Есть grandchildren (хотя бы []) — к промпту дописывается prompts/tale.little.md (promptAddenda). Сказка 1.0 этих
     // полей не шлёт: вход, prompts/tale.md и ключ ai_cache прежние (тест lib/tale/tales-v2.test.ts).
@@ -657,6 +662,11 @@ export const inputSchemas = {
     appearance: z.string(),
     pages: z.number().int().min(6).max(12).default(10),
     stories: z.array(z.object({ title: z.string(), text_ru: z.string() })).min(1),
+    /**
+     * Л9b (#1431, решение Данила 18.12): язык, на котором писать сказку, — основной язык книги без русского. Нет поля —
+     * по-русски: вход, промпт и ключ ai_cache русских сказок прежние (тест lib/tale/tale-lang.test.ts).
+     */
+    lang: z.enum(BOOK_LANGS).exclude(["ru"]).optional(),
     /**
      * #614: план сказки (шаг tale_plan, проверен кодом — lib/tale/plan.ts): текст пишется строго по нему, страница i =
      * шаг i. `source` шага — номер истории-опоры в `stories` (с 1; с планом `stories` — только истории-опоры),
@@ -840,6 +850,11 @@ export const inputSchemas = {
       .array(z.object({ id: z.string().min(1).max(40), part: z.string().max(60), title: z.string(), text_ru: z.string() }))
       .min(1)
       .max(14),
+    /**
+     * Л9b (#1431, решение Данила 18.12): язык, на котором писать сказку, — основной язык книги без русского. Нет поля —
+     * по-русски: вход, промпт и ключ ai_cache русских сказок прежние (тест lib/tale/tale-lang.test.ts).
+     */
+    lang: z.enum(BOOK_LANGS).exclude(["ru"]).optional(),
     retry: z.object({ plan: z.string().max(12_000), notes: z.array(z.string().max(400)).min(1).max(12) }).optional(),
   }),
 } satisfies Record<AiStep, z.ZodType>;

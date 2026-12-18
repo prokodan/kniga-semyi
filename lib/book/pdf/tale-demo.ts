@@ -9,7 +9,10 @@ import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
 import type { TaleFontSet, TaleLang, TaleText } from "@/lib/tale/types";
 import type { TalePdfModel } from "./tale-document";
 
-export const DEMO_TALE_TEXTS: Record<TaleLang, TaleText> = {
+/** Языки демо-сказки (тексты написаны вручную); en / uk (Л9b) — без демо */
+export type DemoTaleLang = Extract<TaleLang, "ru" | "ko" | "kk">;
+
+export const DEMO_TALE_TEXTS: Record<DemoTaleLang, TaleText> = {
   ru: { title: FIXTURE_TALE.title, pages: FIXTURE_TALE.pages.map((p) => p.text) },
   ko: {
     title: "기다릴 줄 알았던 소년",
@@ -32,7 +35,7 @@ export const DEMO_TALE_TEXTS: Record<TaleLang, TaleText> = {
 };
 
 /** «Сказка 2.0» демо: русский — заглушка tale_v2, корейский и казахский — вручную */
-export const DEMO_TALE2_TEXTS: Record<TaleLang, TaleText> = {
+export const DEMO_TALE2_TEXTS: Record<DemoTaleLang, TaleText> = {
   ru: { title: taleV2.title, pages: taleV2.pages.map((p) => p.text), moral: taleV2.moral },
   kk: {
     title: "Күте білген балапан тырна",
@@ -75,7 +78,7 @@ export const DEMO_TALE_GRANDCHILDREN_KO = ["알리나", "티무르"];
 const svg = (s: string) => ({ data: Buffer.from(s), mime: "image/svg+xml" });
 
 /** Модель PDF демо-сказки: set little — «для самых маленьких» (4 стр.), tale2 — «Сказка 2.0» (10 стр., обложка, мораль). */
-export function demoTaleModel(lang: TaleLang, set: TaleFontSet, size: "A5" | "A4" = "A5"): TalePdfModel {
+export function demoTaleModel(lang: DemoTaleLang, set: TaleFontSet, size: "A5" | "A4" = "A5"): TalePdfModel {
   const little = set === "little";
   const t = (little ? DEMO_TALE_TEXTS : DEMO_TALE2_TEXTS)[lang];
   return {
