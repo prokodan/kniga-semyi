@@ -4,6 +4,12 @@ import path from "node:path";
 import type { BookLang } from "@/lib/types";
 import { isNativeTranslatePair, type AiStep } from "./types";
 import { sha256 } from "./util";
+import { EDITION_PROFILES } from "@/content/editions";
+
+/** В3b: русские названия глав версий из нескольких разделов («Детство и юность»…) — признак объединённой главы для сборки. */
+const MERGED_CHAPTER_TITLES: ReadonlySet<string> = new Set(
+  Object.values(EDITION_PROFILES).flatMap((p) => p.chapters.filter((c) => c.blocks.length > 1).map((c) => c.title.ru)),
+);
 
 // Промпты лежат в prompts/<step>.md — их правит Влад без агента (V1).
 // Версия промпта входит в ключ кэша: правка промпта = новый результат, старый кэш не мешает.
@@ -95,10 +101,15 @@ export function promptAddenda(step: AiStep, input: unknown): string[] {
   // prompts/assemble.kk.md. Без поля — промпт, версия и ключ ai_cache сборки прежние (тест).
   // Л2b-1 (флаг book_any_lang): глава на другом языке рассказа (en, uk, ko) — prompts/assemble.<lang>.md, если он есть
   // (правила языков сборки — Л2b-2); файла нет — основной промпт без дополнения.
+  // В3b (#1509, флаг book_editions): глава Короткой из двух разделов (chapterTitle — русское название объединённой главы,
+  // lib/book/assemble/job.ts) → сразу после основного промпта prompts/assemble.merged.md (правило стыка разделов). Стандарт,
+  // Полная и семьи без версии — промпт, версия и ключ ai_cache прежние (тест).
   if (step === "assemble") {
-    const lang = (input as { lang?: unknown } | null)?.lang;
-    if (lang === "kk") return ["kk"];
-    return typeof lang === "string" && /^[a-z]{2}$/.test(lang) && existsSync(path.join(process.cwd(), "prompts", `assemble.${lang}.md`)) ? [lang] : [];
+    const a = (input ?? {}) as { lang?: unknown; chapterTitle?: unknown };
+    const merged = typeof a.chapterTitle === "string" && MERGED_CHAPTER_TITLES.has(a.chapterTitle) ? ["merged"] : [];
+    const lang = a.lang;
+    if (lang === "kk") return [...merged, "kk"];
+    return [...merged, ...(typeof lang === "string" && /^[a-z]{2}$/.test(lang) && existsSync(path.join(process.cwd(), "prompts", `assemble.${lang}.md`)) ? [lang] : [])];
   }
   // Л2a (флаг interview_lang_full, #1279): язык вопросов ≠ ru → к промпту next_question / completeness (любого варианта)
   // дописывается prompts/<шаг>.<lang>.md: мостик и уточнение — сразу на языке рассказа. Без поля (ru) — промпт, версия и
