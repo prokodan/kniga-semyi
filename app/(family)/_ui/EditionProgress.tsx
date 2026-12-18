@@ -2,8 +2,10 @@
 //   • До оплаты: «Глава «Корни» — бесплатно. Дальше — 5 или 8 глав, по версии книги» (числа — из профилей) и ссылка сравнить версии.
 //   • После оплаты: «Глава 2 из 5» по профилю версии, отметки глав и спокойная строка апгрейда «Хотите полнее? +2 000 ₸ — ещё 3 главы»
 //     (после оплаченной печати строки нет — #1491). Читателю — без ссылок на покупки.
+//   • В3a: после доплаты из хаба оплата возвращает сюда же (?from=hub), и пока на добавленные апгрейдом вопросы нет рассказов —
+//     «В главе «…» добавилось N вопросов» (считается из покупок и рассказов, поэтому видно и в новой сессии).
 import Link from "next/link";
-import { EDITION_PROFILES, FREE_CHAPTER } from "@/content/editions";
+import { EDITION_PROFILES, FREE_CHAPTER, upgradeNotice } from "@/content/editions";
 import { getT } from "@/lib/i18n/server";
 import { formatKzt } from "@/lib/payments/plans";
 import type { LifeBlock } from "@/lib/types";
@@ -15,10 +17,13 @@ export async function EditionProgress({
   state,
   readOnly = false,
   v3 = false,
+  added = [],
 }: {
   token: string;
   covered: readonly LifeBlock[];
   state: EditionSituation;
+  /** В3a: добавленные апгрейдом вопросы без рассказа — по главам (components/edition/edition-view.ts addedLeft) */
+  added?: readonly { block: LifeBlock; count: number }[];
   readOnly?: boolean;
   v3?: boolean;
 }) {
@@ -73,8 +78,13 @@ export async function EditionProgress({
           );
         })}
       </ol>
+      {!readOnly && added.length > 0 && (
+        <p role="note" data-testid="edition-added" className={v3 ? "rounded-card-v3 border border-jade/50 bg-paper p-4 text-walnut" : "rounded-card border border-jade/40 bg-paper p-4 text-ink"}>
+          {upgradeNotice(added, locale)}
+        </p>
+      )}
       {up && (
-        <Link href={`/checkout/${token}?plan=${up.planId}`} data-testid="edition-upgrade" data-to={up.to} className={`${link} flex-wrap gap-x-1`}>
+        <Link href={`/checkout/${token}?plan=${up.planId}&from=hub`} data-testid="edition-upgrade" data-to={up.to} className={`${link} flex-wrap gap-x-1`}>
           <span className="font-normal text-ink-soft">{t("ed.up.lead")}</span>
           <span>{up.moreChapters > 0 ? tp("ed.up.chapters", up.moreChapters, { price: formatKzt(up.diffKzt) }) : t("ed.up.new", { price: formatKzt(up.diffKzt) })}</span>
         </Link>

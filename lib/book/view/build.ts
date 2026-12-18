@@ -18,6 +18,8 @@ import { narratorGender } from "@/lib/book/narrator";
 import { chapterForeign, foreignCaption, orphanPieces, storedPieces, type ForeignPiece } from "@/lib/book/pieces";
 import type { DecisionsView } from "@/lib/decisions/items";
 import type { BookChapter, BookLang, LifeBlock, Story, Storyteller } from "@/lib/types";
+import type { EditionProfile } from "@/content/editions";
+import { editionRows, foldBlock, groupOf, hasMerged, headOf, isFolded } from "@/lib/book/assemble/edition";
 import type { BookCapabilities } from "./capabilities";
 import type { Locale } from "@/lib/i18n/locales";
 import { translate, translatePlural } from "@/lib/i18n/translate";
@@ -73,6 +75,12 @@ export interface BuildBookViewInput {
   display?: BookDisplay;
   /** Л2c: наложить ручные правки семьи на строку главы перед показом (lib/book/assemble/manual.ts) */
   manualEdit?: (row: BookChapter, mains: readonly BookChapter[]) => BookChapter;
+  /**
+   * В3a (#1495 #1504, флаг book_editions): профиль версии книги семьи. У версии с главами из нескольких разделов (Короткая —
+   * 5 глав) разделы книги — главы версии, как в PDF: рассказы вошедших разделов — в главе «головы», название главы — из
+   * профиля на языке показа. Нет профиля, Стандарт и Полная — модель как раньше, байт в байт.
+   */
+  profile?: EditionProfile | null;
 }
 
 /** «1 история», «3 истории», «5 историй» — Л4b (#1304): на языке интерфейса (ключи book.stories.*), по умолчанию ru. */
@@ -124,7 +132,13 @@ export function lifeYearsText(st: Pick<Storyteller, "birth_year" | "death_year">
   return st?.birth_year ? translate(locale, "book.lifeYears", { years: `${st.birth_year}${st.death_year ? `–${st.death_year}` : ""}` }) : null;
 }
 
-export function buildBookView(o: BuildBookViewInput): BookView {
+export function buildBookView(input: BuildBookViewInput): BookView {
+  // В3a (#1495): версия с главами из нескольких разделов — строки глав нужного состава, рассказы — в главе «головы»
+  const profile = hasMerged(input.profile) ? input.profile! : null;
+  const rawBlock = new Map(input.stories.map((s) => [s.id, s.block]));
+  // строки глав другого состава (апгрейд разделил главу, сборщик ещё не пересобрал) — не показываем: раздел рассказами
+  const rows = input.profile ? editionRows(input.rows, input.profile) : input.rows;
+  const o: BuildBookViewInput = profile ? { ...input, rows, stories: input.stories.map((s) => foldBlock(profile, s)) } : input.profile ? { ...input, rows } : input;
   const st = o.storyteller;
   // Д7a: запись-отказ («не хочу отвечать», status skipped) главой не становится — в раздел не попадает: иначе раздел,
   // где пропущены все вопросы, получал номер «Глава N» и вечное «глава собирается…» (в PDF его нет — isBookChapter).
@@ -143,14 +157,16 @@ export function buildBookView(o: BuildBookViewInput): BookView {
     o.rows.filter((r) => st && (any ? isMainRow(r) || r.lang === "ru" : r.lang === "ru") && r.storyteller_id === st.id && (r.status === "assembling" || r.status === "checking")).map((r) => r.block),
   );
   const pieces = st && o.rows.length > 0;
-  const orphans = pieces ? orphanPieces(o.rows, st!.id, own) : new Map<LifeBlock, ForeignPiece[]>();
+  const orphansRaw = pieces ? orphanPieces(o.rows, st!.id, own) : new Map<LifeBlock, ForeignPiece[]>();
+  // В3a: куски раздела, вошедшего в главу другого раздела, — в главе «головы»
+  const orphans = profile ? foldOrphans(orphansRaw, profile) : orphansRaw;
 
   const byBlock = new Map<LifeBlock | null, ViewStory[]>();
   for (const s of [...own].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
     const b = s.block && blockMeta(s.block) ? s.block : null;
     byBlock.set(b, [...(byBlock.get(b) ?? []), s]);
   }
-  const keys: (LifeBlock | null)[] = [...BLOCKS.map((b) => b.id), ...(byBlock.has(null) ? [null] : [])];
+  const keys: (LifeBlock | null)[] = [...BLOCKS.map((b) => b.id).filter((b) => !profile || !isFolded(profile, b)), ...(byBlock.has(null) ? [null] : [])];
   const hasContent = (b: LifeBlock | null) => (byBlock.get(b)?.length ?? 0) > 0 || (b !== null && (assembled.has(b) || (orphans.get(b)?.length ?? 0) > 0));
   const present = keys.filter(hasContent);
 
@@ -178,6 +194,9 @@ export function buildBookView(o: BuildBookViewInput): BookView {
     // Л2c: «ru» — название раздела на основном языке книги (у прежних пар — русское, как было)
     // Л4b (#1304): у прежних пар — на языке интерфейса (у ru — как было: русское название)
     const ru = any ? blockTitle(block, any.main) : blockTitle(block, o.locale ?? "ru");
+    // В3a (#1504): глава версии из нескольких разделов — название главы профиля на языке показа (5 языков)
+    const group = profile && block ? groupOf(profile, block) : null;
+    const merged = group?.title && group.blocks.length > 1 ? group : null;
     const items = byBlock.get(block) ?? [];
     const ready = block ? assembled.get(block) : undefined;
     const number = block && hasContent(block) ? chapterNumber(block, present) : null;
@@ -186,12 +205,13 @@ export function buildBookView(o: BuildBookViewInput): BookView {
     const record: SectionRecord | null = rec?.status && label ? { status: rec.status, label } : null;
     const base = {
       block,
+      ...(merged ? { blocks: [...merged.blocks] } : {}),
       key: block ?? "other",
       number,
-      ru,
+      ru: merged ? editionTitle(merged.title!, any ? any.main : (o.locale ?? "ru")) : ru,
       ...(any
-        ? { second: any.second ? blockTitle(block, any.second) : null, secondLang: any.second, titleLang: any.main }
-        : { second: o.ko && meta ? meta.ko : null, secondLang: o.ko && meta ? ("ko" as const) : null }),
+        ? { second: any.second ? (merged ? editionTitle(merged.title!, any.second) : blockTitle(block, any.second)) : null, secondLang: any.second, titleLang: any.main }
+        : { second: o.ko && meta ? (merged ? merged.title!.ko : meta.ko) : null, secondLang: o.ko && meta ? ("ko" as const) : null }),
       ...(record ? { record } : {}),
     };
     if (ready && block && st) {
@@ -254,7 +274,8 @@ export function buildBookView(o: BuildBookViewInput): BookView {
         }
       : null,
     progress: {
-      covered: BLOCKS.map((b) => b.id).filter((b) => own.some((s) => s.block === b)),
+      // В3a: охват — по разделам карты жизни, как записано (до сведения в главы версии)
+      covered: BLOCKS.map((b) => b.id).filter((b) => own.some((s) => (rawBlock.get(s.id) ?? s.block) === b)),
       stories: own.length,
       bookCount: o.bookCount ?? null,
     },
@@ -270,9 +291,27 @@ export function buildBookView(o: BuildBookViewInput): BookView {
   };
 }
 
-/** Раздел по ключу адреса (/f/<токен>/chapter/<раздел>). */
+/**
+ * Раздел по ключу адреса (/f/<токен>/chapter/<раздел>). В3a: раздел, вошедший в главу версии другого раздела (Короткая), —
+ * эта глава (старые ссылки и QR раздела не ломаются).
+ */
 export function sectionByKey(view: Pick<BookView, "sections">, key: string): SectionView | null {
-  return view.sections.find((s) => s.key === key) ?? null;
+  return view.sections.find((s) => s.key === key) ?? view.sections.find((s) => s.blocks?.includes(key as LifeBlock)) ?? null;
+}
+
+/** В3a (#1504): название главы версии на языке показа; языка нет в профиле — по-русски. */
+function editionTitle(title: Readonly<Record<string, string>>, lang: string): string {
+  return title[lang] ?? title.ru!;
+}
+
+/** В3a (#1495): куски разделов, вошедших в главу другого раздела, — к «голове» главы (порядок кусков сохраняется). */
+function foldOrphans(map: Map<LifeBlock, ForeignPiece[]>, profile: EditionProfile): Map<LifeBlock, ForeignPiece[]> {
+  const out = new Map<LifeBlock, ForeignPiece[]>();
+  for (const [b, list] of map) {
+    const h = headOf(profile, b);
+    out.set(h, [...(out.get(h) ?? []), ...list]);
+  }
+  return out;
 }
 
 /** Следующий раздел, где что-то есть («Следующая глава →»); «пока нет» пропускаем. */

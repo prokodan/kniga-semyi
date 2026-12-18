@@ -157,8 +157,8 @@ const BASE_OTK: EditionOtk = {
  *     между двумя разделами — не повод дописывать от себя;
  *   • «Связность» не ниже 3,0 (порог 2,8 + полоса второй оценки 0,2): у сшитой главы шов — главный риск, и решение не
  *     должно попадать в полосу, где одна оценка решает почти случайно.
- * Тонкий раздел — как у всех. Сейчас пороги Короткой читают ворота eval версий (eval/editions); в проверки сборщика
- * (lib/book/assemble/checks.ts) их проводит отдельная задача — до неё у семьи Короткой действуют общие числа.
+ * Тонкий раздел — как у всех. Одно место правды: пороги читают и ворота eval версий (eval/editions), и проверки живого
+ * сборщика (lib/book/assemble/checks.ts checkChapter по ChapterSource.edition, chapter.ts coherencePasses — В3a, #1508).
  */
 export const OTK_BY_VERSION: Readonly<Record<BookVersion, EditionOtk>> = {
   short: {

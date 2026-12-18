@@ -8,7 +8,7 @@ import { canWriteHere } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
 import { getT } from "@/lib/i18n/server";
 import { toFamilyRegion } from "@/lib/regions/redirect";
-import { voiceLimit, voicesOn } from "@/lib/voices/flag";
+import { voiceLimit } from "@/lib/voices/flag";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { FamilyVoices } from "./FamilyVoices";
 
@@ -25,7 +25,8 @@ export default async function FamilyVoicesPage({ params }: { params: Promise<{ t
   const fv = await getFamilyByToken(token);
   if (!fv) return <LinkNotFound token={token} />;
   const { family } = fv;
-  if (!voicesOn(family)) notFound();
+  const max = await voiceLimit(family);
+  if (!max) notFound();
   const canWrite = await canWriteHere(token, family.id);
   const tk = encodeURIComponent(token);
   return (
@@ -37,7 +38,7 @@ export default async function FamilyVoicesPage({ params }: { params: Promise<{ t
         <h1 className="font-serif text-3xl leading-tight font-semibold">{t("fv.fam.title")}</h1>
         <p className="text-ink-soft">{t("fv.fam.lead")}</p>
       </header>
-      <FamilyVoices token={token} max={voiceLimit(family)} canWrite={canWrite} />
+      <FamilyVoices token={token} max={max} canWrite={canWrite} />
     </main>
   );
 }

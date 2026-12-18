@@ -67,6 +67,7 @@ export function CheckoutForm({
   extras,
   soon = [],
   recordHref,
+  returnHref,
   voice = false,
   v2,
   initialPlan,
@@ -87,6 +88,8 @@ export function CheckoutForm({
   soon?: SoonExtra[];
   /** #488: оплату начали из интервью — после оплаты кнопка «Продолжить запись» (по жесту: iPhone озвучит вопрос) */
   recordHref?: string;
+  /** В3a (флаг book_editions): доплата со строки апгрейда на хабе — после оплаты назад на хаб (/f/<токен>), а не в «Покупки» */
+  returnHref?: string;
   /** #556: флаг question_voice — нажатие «Продолжить запись» разблокирует звук первого вопроса */
   voice?: boolean;
   /**
@@ -296,6 +299,10 @@ export function CheckoutForm({
       if (recordHref) {
         setPaidNow(true);
         setBusy(false);
+        return;
+      }
+      if (returnHref) {
+        router.push(returnHref);
         return;
       }
       router.push(`/extras/${token}?paid=1`);

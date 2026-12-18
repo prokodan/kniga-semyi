@@ -417,6 +417,8 @@ describe("В1b · раскладка правок и строки книги", (
     expect(editionLevel(level, "standard")).toEqual(level);
     expect(editionLevel(level, "full")).toEqual(level);
     expect(editionLevel(level, "short")).toEqual({ ...level, conflicts: [], words: { words: [], missing: [] }, recipes: [], profile: [], unclear: [] });
+    // В3a: «Неясные места» Короткой видны админам, остальное скрытое версией — нет
+    expect(editionLevel(level, "short", { admin: true })).toEqual({ ...level, conflicts: [], words: { words: [], missing: [] }, recipes: [], profile: [] });
     expect(extrasOf("short")).toEqual({ tree: true, nakaz: true, words: false, recipe: false, decisions: false });
     expect(extrasOf(null)).toEqual({ tree: true, nakaz: true, words: true, recipe: true, decisions: true });
   });

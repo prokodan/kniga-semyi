@@ -38,6 +38,7 @@ import { capabilitiesFor, type BookAudience } from "./capabilities";
 import type { Locale } from "@/lib/i18n/locales";
 import { makeT } from "@/lib/i18n/translate";
 import { voicesOn } from "@/lib/voices/flag";
+import { familyProfile } from "@/lib/book/assemble/edition-db";
 import { bookMilestoneText, chapterRecords, chapterSummaryText } from "./record-status";
 import type { BookHrefs, BookView, RecordLoopView } from "./types";
 
@@ -197,6 +198,8 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const withBook = Boolean(storyteller) && own.length > 0;
 
   const rawRows = withBook ? await loadChapterRows(family.id).catch(() => [] as BookChapter[]) : [];
+  // В3a (#1495, флаг book_editions): главы веб-книги — по профилю версии (Короткая — 5, как в PDF); без версии — как было
+  const profile = withBook ? await familyProfile({ id: family.id, labs: family.labs, source: family.source }) : null;
   const [book, level, texts, sp] = await Promise.all([
     withBook ? getBookView(family.id).catch(() => null) : null,
     !withBook ? null : caps.canDecide ? getBookLevel(family.id) : opts.recipes ? getBookLevel(family.id).catch(() => null) : null,
@@ -250,6 +253,7 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
     hrefs,
     storyHref: (id: string) => `/chapter/${id}?token=${encodeURIComponent(token)}`,
     listenHref: (storytellerId: string, block: LifeBlock) => chapterListenPath(storytellerId, block),
+    ...(profile ? { profile } : {}),
   };
   // #894: «книга записана» и пропущенное рассказчиком — оглавление («Пропущено рассказчиком»),
   // «Дополнить рассказ», «Ответить на пропущенное». Сбой — без петли (страница открывается, как раньше).
@@ -266,7 +270,7 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const withRecipes = voiced && caps.showTokens ? { ...named, familyRecipes: { title: RECIPES_TITLE.ru, note: recipesNote(voiced), href: `/f/${encodeURIComponent(token)}/recipes`, count: voiced } } : named;
   // В2b (#1485, флаг book_editions): пункт оглавления «Голоса семьи» — у семьи по её ссылке; флаг выключен — поля нет
   const fvT = makeT(opts.locale ?? "ru");
-  const draft = caps.showTokens && voicesOn(family) ? { ...withRecipes, familyVoices: { title: fvT("fv.fam.title"), note: fvT("fv.fam.hubSub"), href: `/f/${encodeURIComponent(token)}/voices` } } : withRecipes;
+  const draft = caps.showTokens && (await voicesOn(family)) ? { ...withRecipes, familyVoices: { title: fvT("fv.fam.title"), note: fvT("fv.fam.hubSub"), href: `/f/${encodeURIComponent(token)}/voices` } } : withRecipes;
   if (!level || !caps.canDecide) return draft;
   // «Решения» нумеруют главы так же, как оглавление: среди разделов, где что-то есть
   const blocks = draft.sections.filter((s) => s.status !== "none").map((s) => s.block);
