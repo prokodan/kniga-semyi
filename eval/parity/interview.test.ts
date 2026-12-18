@@ -9,6 +9,7 @@ import { bankForPacks } from "@/lib/interview/bank";
 import { readFileSync } from "node:fs";
 import { TOUCH_GRACE_LONG_MS, TOUCH_LONG_WORDS, createInterview, touchGrace, type AnswerResult, type QuestionView, type StartResult } from "@/lib/interview/engine";
 import { resolveName } from "@/lib/interview/names";
+import { detectName, familyPlaces } from "@/lib/interview/spine";
 import type { PhraseLang } from "@/lib/interview/phrases";
 import { detectSignal, griefPause, saysDeath, wordCount } from "@/lib/interview/policy";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
@@ -246,6 +247,51 @@ describe("правило имён: имя отца из ответа о маме
       expect(askedMother).toBe(true);
       expect(slots()["R3.name"]?.value).toBe(MOTHER[lang]);
       expect(slots()["R4.name"]?.value).toBe(SAMPLES[lang].father);
+    });
+  }
+});
+
+// [Л11a] #1444: на «А как звали вашу маму?» ответили без имени — место не ложится в слот имени (ru-путь: правка разрешена, баг данных)
+describe("правило имён: место в ответе на вопрос об имени — не имя (#1444)", () => {
+  /** Ответ без имени: место после предлога (шаблон) — словарь мест семьи не нужен. kk и ko предлогов не имеют — у них только словарь. */
+  const AFTER_PREP: Partial<Record<StoryLang, string>> = { ru: "Я родилась в 1941 году в Уштобе.", en: "I was born in 1941 in Ushtobe.", uk: "Я народилася в 1941 році в Уштобе." };
+  /** Ответ без имени: место отдельным словом — его знает словарь мест семьи (анкета: место рождения). */
+  const BARE: Record<StoryLang, string> = { ru: "Уштобе, там мы и жили.", kk: "Үштөбе, сонда тұрдық.", ko: "우슈토베예요.", en: "Ushtobe, that's where we lived.", uk: "Уштобе, там ми й жили." };
+  const cases = STORY_LANGS.flatMap((lang) => [
+    ...(AFTER_PREP[lang] ? [{ lang, text: AFTER_PREP[lang]!, card: false }] : []),
+    { lang, text: BARE[lang], card: true },
+  ]);
+  it("имя рядом со словом-местом остаётся именем: «Алма» — не «Алматы», «Анна» после «звали»; место с окончанием — место", () => {
+    const places = familyPlaces({ birth_place: "Алматы", slots: {} });
+    expect(detectName("Алма.", true, places)).toBe("Алма");
+    expect(detectName("Её звали Анна, она из Ташкента.", true, places)).toBe("Анна");
+    expect(detectName("В Ташкенте. Анна.", true, places)).toBe("Анна");
+    expect(detectName("Москве.", true, places)).toBeNull(); // Москва — место глоссария, падежная форма
+    expect(detectName("Алматы.", true, places)).toBeNull();
+  });
+  for (const { lang, text, card } of cases) {
+    it(`${lang}: «${text}»${card ? " (место из анкеты)" : ""} — в слоте имени мамы нет места`, async () => {
+      const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
+      const repo = new MemoryInterviewRepo();
+      repo.addFamily("fam-1", "tok-1", ["st-1"]);
+      repo.packs.set("fam-1", packsOf("general"));
+      if (card) repo.cards.set("st-1", { birthPlace: SAMPLES[lang].place } as never);
+      const interview = createInterview({ ai: router, repo, questionLang: async () => lang });
+      const s = await interview.startSession({ familyId: "fam-1", storytellerId: "st-1" });
+      const slots = () => ([...repo.sessions.values()][0]!.state as { spine?: { slots?: Record<string, { value: string }> } }).spine?.slots ?? {};
+      let at = s.question.id;
+      let answered = false;
+      for (let i = 0; i < 10 && !answered; i++) {
+        const r = await interview.submitAnswer(s.sessionId, { text: SAMPLES[lang].text });
+        if (r.type === "followup" && at === "roots-02") {
+          await interview.submitAnswer(s.sessionId, { text });
+          answered = true;
+        }
+        const q = (r as { question?: QuestionView; nextQuestion?: QuestionView | null }).question ?? (r as { nextQuestion?: QuestionView | null }).nextQuestion;
+        if (q) at = q.id;
+      }
+      expect(answered, "вопрос об имени мамы прозвучал").toBe(true);
+      expect(slots()["R3.name"]?.value ?? null).toBeNull();
     });
   }
 });

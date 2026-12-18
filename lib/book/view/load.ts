@@ -20,6 +20,7 @@ import { flagFor } from "@/lib/source-flag";
 import { paymentsV2 } from "@/lib/payments/server";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { effectiveBookLangs, uiHasKorean } from "@/lib/pipeline/langs";
+import { showLangFlags } from "@/lib/book/show-langs";
 import { DEFAULT_CULTURE_PACKS, type BookChapter, type LifeBlock } from "@/lib/types";
 import { bookCompletion, completionLeftText } from "@/lib/book/complete";
 import { loadCompletionInput } from "@/lib/book/complete-db";
@@ -203,8 +204,9 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   ]);
   const rows = sp.active ? rawRows.map((r) => spellChapterRow(r, sp)) : rawRows;
   const loaded: ViewStory[] = view.stories.map((s) => spellStory(texts.has(s.id) ? { ...s, text_ru: texts.get(s.id) ?? null } : s, sp));
-  // Л6a (#1382, флаг book_any_lang): у рассказа на языке рассказа кусок главы и его заголовок — из оригинала (с заменами имён)
-  const originals = rawRows.length && flagFor("book_any_lang", ctx) ? await pieceOriginals(rawRows, loaded) : new Map<string, NonNullable<ViewStory["original"]>>();
+  // Л6a (#1382): у рассказа на языке рассказа кусок главы и его заголовок — из оригинала (с заменами имён).
+  // [Л11a] #1466: без проверки book_any_lang — оригиналы видны и после отката флага; у старых историй строк-оригиналов нет.
+  const originals = rawRows.length ? await pieceOriginals(rawRows, loaded) : new Map<string, NonNullable<ViewStory["original"]>>();
   const stories: ViewStory[] = originals.size
     ? loaded.map((s) => {
         const o = originals.get(s.id);
@@ -219,13 +221,14 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const centerHrefs = opts.audience === "center" ? { ...base, tree: `/center/tree/${encodeURIComponent(family.id)}` } : base;
   // Ф2 (флаг payments_v2): плитка «Тариф и покупки» вместо «Допы»
   const hrefs = caps.showTokens && paymentsV2() ? { ...centerHrefs, purchases: `/checkout/${encodeURIComponent(token)}/plan` } : centerHrefs;
-  // Л2c (флаг book_any_lang): книга на любом языке — языки от реестра, основной первым; без флага — как раньше
+  // Л2c: книга на любом языке — языки от реестра, основной первым. [Л11a] #1466: показ — без проверки book_any_lang
+  // (showLangFlags): книга kk | en и докупленный третий язык видны и после отката; прежние пары — прежним путём (anyView).
+  // Флаг решает только правку абзацев семьёй (edit ниже).
   const anyLang = flagFor("book_any_lang", ctx);
-  const kk = flagFor("lang_kk", ctx);
-  const showLangs = effectiveBookLangs(family, anyLang ? { kk, any: true } : kk);
-  const display = anyLang ? bookDisplay(showLangs, true) : null;
-  // Л2c (#1322): ручные правки семьи — только у страницы раздела и только с флагом
-  const sec = display && opts.section && storyteller ? opts.section : null;
+  const showLangs = effectiveBookLangs(family, showLangFlags(ctx));
+  const display = bookDisplay(showLangs, true);
+  // Л2c (#1322): ручные правки семьи — у страницы раздела; [Л11a] показ сделанных правок — и без флага
+  const sec = opts.section && storyteller ? opts.section : null;
   const manual = sec && storyteller ? await sectionManual(family.id, storyteller.id, sec.block) : {};
   const hasManual = Object.values(manual).some((v) => readManual(v).length > 0);
   const input = {
@@ -253,7 +256,7 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const ux = flagFor("accounts_v1", ctx);
   const builtView = { ...buildBookView({ ...input, ...(opts.locale ? { locale: opts.locale } : {}), ...(ux ? { ux } : {}), ...(loop ? { skippedBlocks: loop.skippedBlocks, ...(loop.chapters ? { records: loop.chapters } : {}) } : {}) }), ...(loop ? { loop } : {}) };
   // Л2c (#1322): абзацы главы раздела для правки семьёй и флажок «ваша правка сохранена — проверьте»
-  const built = sec && display && storyteller ? withSectionEdit(builtView, sec, sectionEdit(manual, rows.filter((r) => r.storyteller_id === storyteller.id && r.block === sec.block), spreadLangs(display))) : builtView;
+  const built = sec && anyLang && storyteller ? withSectionEdit(builtView, sec, sectionEdit(manual, rows.filter((r) => r.storyteller_id === storyteller.id && r.block === sec.block), spreadLangs(display))) : builtView;
   // чат U: PDF собран до правки имён — отметка на плитке «Книга PDF»
   const named = book?.has_pdf && caps.showTokens && (await namesAfter(ctx, book.built_at)) ? { ...built, namesChanged: true } : built;
   // Д8b (флаг family_recipe_v2): пункт оглавления «Рецепты нашей семьи» — есть рецепт с карточкой (у семьи, по ссылке)

@@ -50,6 +50,8 @@ import {
   confirmedSpelling,
   detectHomeWord,
   detectName,
+  familyPlaces,
+  isPlaceWord,
   followupNote,
   freeMustDone,
   heardBefore,
@@ -1292,7 +1294,10 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       if (word) slots[home] = { value: word, sure: true };
     }
     if (!slots[nameSlot]) {
-      const found = nameAnswer ? (detectName(latest, true) ?? koAnswerName(latest)) : ownKinName(answer, item.id);
+      // [Л11a] #1444: в ответе на вопрос об имени место («…в Уштобе») — не имя: словарь мест семьи и предлоги места
+      const places = nameAnswer ? familyPlaces(sp.spine, sp.packs) : [];
+      const ko = nameAnswer ? koAnswerName(latest) : null;
+      const found = nameAnswer ? (detectName(latest, true, places) ?? (ko && !isPlaceWord(ko, "", places) ? ko : null)) : ownKinName(answer, item.id);
       if (found) slots[nameSlot] = { value: found, sure: true };
     }
     sp.spine.slots = slots;

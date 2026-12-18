@@ -10,8 +10,8 @@ import { getFamilyByToken } from "@/lib/db/access";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { addedLine, bookCountLine, conflictLine, langsLine, secondLangName } from "./page-text";
 import { effectiveBookLangs, uiHasKorean } from "@/lib/pipeline/langs";
-import { flagFor } from "@/lib/source-flag";
 import { anyView, bookDisplay, langOwnName, spreadLangs } from "@/lib/book/display";
+import { showLangFlags } from "@/lib/book/show-langs";
 import { heavyOn } from "@/lib/jobs/client";
 import { BookActions } from "./BookActions";
 import { BackLink } from "@/components/ui/AppHeader";
@@ -90,7 +90,8 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   // Л2c (флаг book_any_lang, новая пара): подписи интерфейса — по языку интерфейса, без «우리 이야기»; под обложкой — языки
   // книги «основной | второй» на них самих. Без флага и у ru,ko / ru,kk — как было (#411).
   const anyCtx = { familyId: family.id, labs: family.labs ?? null, source: family.source };
-  const anyShow = flagFor("book_any_lang", anyCtx) ? bookDisplay(effectiveBookLangs(family, { kk: flagFor("lang_kk", anyCtx), any: true }), true) : null;
+  // [Л11a] #1466: показ — без проверки book_any_lang (откат не прячет книгу kk | en); прежние пары — anyView = false
+  const anyShow = bookDisplay(effectiveBookLangs(family, showLangFlags(anyCtx)), true);
   const any = anyShow && anyView(anyShow) ? anyShow : null;
   const ko = any ? false : uiHasKorean(langs); // #411: подписи — по базовой паре, докупленный корейский их не меняет
   const nameKo = any ? spreadLangs(any).includes("ko") : ko;

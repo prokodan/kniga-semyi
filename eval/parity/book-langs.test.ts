@@ -58,7 +58,8 @@ describe("матрица · языки книги: что видят экран�
         .map((line, i) => ({ file, n: i + 1, line: line.trim() }))
         .filter(({ line }) => line.includes("effectiveBookLangs(") && !line.startsWith("//") && !line.startsWith("*") && !line.includes("export function effectiveBookLangs(")),
     );
-    const withFlags = (line: string) => /\bany\b|bookLangFlags\(|\bflags\b/.test(line.slice(line.indexOf("effectiveBookLangs(")));
+    // [Л11a] #1466: показ — showLangFlags (lib/book/show-langs.ts: lang_kk семьи, «любой язык» всегда — показ не зависит от отката)
+    const withFlags = (line: string) => /\bany\b|bookLangFlags\(|showLangFlags\(|\bflags\b/.test(line.slice(line.indexOf("effectiveBookLangs(")));
     // Л9a (#1416): «Тариф и покупки» — через familyBookLangs; исключений (LATER) больше нет
     const bad = calls.filter((c) => !withFlags(c.line)).map((c) => `${c.file}:${c.n}`);
     expect(calls.length).toBeGreaterThan(10); // сторож видит вызовы (пустой список — сломан поиск, а не код чистый)
