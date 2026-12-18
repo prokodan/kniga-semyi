@@ -36,12 +36,12 @@ describe("Л11b · пороги в словах по языку", () => {
     expect(thinChapter(section(t), "ru")).toContain("слов — 29");
   });
 
-  // ТР3: турецкий рассказ (латиница) — не английский порог 0,8: коэффициент 1, как у uk; суффикс через апостроф — одно слово
-  it("tr: язык порога — ru (коэффициент 1), английский с турецким именем — en", () => {
+  // ТР3: турецкий рассказ (латиница) — не английский порог 0,8: свой коэффициент tr (ТР2, 1,25); суффикс через апостроф — одно слово
+  it("tr: язык порога — tr (коэффициент 1,25), английский с турецким именем — en", () => {
     const tr = "Ben Kızılorda'da doğdum. Annem her pazar mantı yapardı, babam da bahçede çalışırdı.";
     expect(isTurkishText(tr)).toBe(true);
-    expect(thresholdLang(tr)).toBe("ru");
-    expect(ruWords(10, "tr")).toBe(10);
+    expect(thresholdLang(tr)).toBe("tr");
+    expect(ruWords(10, "tr")).toBe(12.5);
     const en = "My grandmother was born in Kızılorda and moved to Almaty after the war with her three sisters.";
     expect(isTurkishText(en)).toBe(false);
     expect(thresholdLang(en)).toBe("en");

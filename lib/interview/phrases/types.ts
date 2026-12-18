@@ -1,7 +1,7 @@
 // Л1a: типы каталога фраз движка интервью (lib/interview/phrases). Без server-only: каталог читают и движок, и библиотека голоса.
 
-/** Языки каталога (эпик Л, решение Данила 16.12): ru, kk, ko (ko-рассказ — корё мар, фразы — вежливый стандартный корейский), en, uk. */
-export const PHRASE_LANGS = ["ru", "kk", "ko", "en", "uk"] as const;
+/** Языки каталога (эпик Л, решение Данила 16.12): ru, kk, ko (ko-рассказ — корё мар, фразы — вежливый стандартный корейский), en, uk; ТР2 — tr (на «Siz»). */
+export const PHRASE_LANGS = ["ru", "kk", "ko", "en", "uk", "tr"] as const;
 export type PhraseLang = (typeof PHRASE_LANGS)[number];
 
 export const isPhraseLang = (v: unknown): v is PhraseLang => typeof v === "string" && (PHRASE_LANGS as readonly string[]).includes(v);

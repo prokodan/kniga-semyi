@@ -4,14 +4,16 @@
 // Поэтому слова приводим к «русским» коэффициентом языка и сравниваем с прежними порогами. Одна функция для интервью
 // (policy.ts, multi.ts) и сборки (lib/book/assemble/origin.ts — подключает Л8d). Русский — коэффициент 1: ru-путь байт в байт.
 
-export type WordLang = "ru" | "kk" | "ko" | "en" | "uk";
+export type WordLang = "ru" | "kk" | "ko" | "en" | "uk" | "tr";
 
 /**
  * Сколько «русских слов» в одном слове языка. Откалибровано на параллельных образцах матрицы (ru 29 / слов языка):
  * kk 29/23 ≈ 1.26, ko 29/19 ≈ 1.53, en 29/37 ≈ 0.78, uk 29/28 ≈ 1.04 — округлено до 0.05, uk = ru (разница в одно слово —
- * в пределах шума, а украинский текст без і / ї / є / ґ от русского не отличить). Пересчитать — при новых образцах.
+ * в пределах шума, а украинский текст без і / ї / є / ґ от русского не отличить). ТР2 (#1540): tr 29/23 ≈ 1.26 → 1.25 —
+ * турецкий агглютинативный, как казахский (суффиксы падежей и лица — часть слова: «Uştobe'de», «yaşardık»). Пересчитать —
+ * при новых образцах.
  */
-export const WORD_RATIO: Readonly<Record<WordLang, number>> = { ru: 1, uk: 1, kk: 1.25, ko: 1.5, en: 0.8 };
+export const WORD_RATIO: Readonly<Record<WordLang, number>> = { ru: 1, uk: 1, kk: 1.25, ko: 1.5, en: 0.8, tr: 1.25 };
 
 /** Число слов языка `lang` → в «русских словах» для порогов. Русский и неизвестный язык — как есть. */
 export function wordsFor(count: number, lang: string | null | undefined): number {
@@ -23,6 +25,36 @@ const HANGUL = /[가-힣ᄀ-ᇿ㄰-㆏]/gu;
 const LATIN = /\p{Script=Latin}/gu;
 const CYR = /\p{Script=Cyrillic}/gu;
 const UK_LETTERS = /[іїєґ]/iu;
+/** ТР2 (#1540): слово латиницей с турецкой буквой (ç ğ ı ş ö ü İ) — примета турецкого. */
+const TR_LETTER = /[çğışöüİÇĞŞÖÜ]/u;
+/** Буквы казахской латиницы (2018 / 2021), которых в турецком нет: такой текст — не турецкий. */
+const KK_LATIN_LETTER = /[äñūáǵńóúýÄÑŪÁǴŃÓÚÝ]/u;
+/** Частые турецкие слова без турецких букв (и не английские). */
+const TR_WORDS: ReadonlySet<string> = new Set(
+  (
+    "ve bir bu da de ile ama ben biz sen siz onlar o var yok evet sonra kadar daha en her ne nasıl neden zaman yine hep " +
+    "annem babam anne baba dede nine abla amca dayı hala teyze kardeş okul ev evde köy köyde yaşında yılında yerde geldi gitti " +
+    "oldu olarak oldum etti ettim derdi verdi aldı kaldı biraz sadece hem gibi diye"
+  ).split(/\s+/),
+);
+/** Частые английские служебные слова — примета английского среди латиницы. */
+const EN_WORDS: ReadonlySet<string> = new Set(
+  "the and was were is are of to in on at my our we he she it that with for from had have this they his her i you a an".split(" "),
+);
+const LATIN_WORD = /\p{Script=Latin}[\p{Script=Latin}'’ʼ]*/gu;
+
+/**
+ * Латиница — турецкий или нет (ТР2, #1540): слов с турецкими буквами и частых турецких слов больше, чем английских
+ * служебных, и нет букв казахской латиницы (ä ñ ū á ǵ ń ó ú ý). Сравнение в нижнем регистре только с локалью tr (İ → i).
+ */
+export function latinIsTurkish(text: string): boolean {
+  if (KK_LATIN_LETTER.test(text)) return false;
+  const words = (text.match(LATIN_WORD) ?? []).map((w) => w.toLocaleLowerCase("tr").replace(/['’ʼ].*$/u, ""));
+  if (!words.length) return false;
+  const tr = words.filter((w) => TR_LETTER.test(w) || TR_WORDS.has(w)).length;
+  const en = (text.match(LATIN_WORD) ?? []).filter((w) => EN_WORDS.has(w.toLowerCase().replace(/['’ʼ].*$/u, ""))).length;
+  return tr > 0 && tr > en;
+}
 const RU_LETTERS = /[ыэёъ]/iu;
 
 /** Буква, которая бывает только в казахском (без «і» — она есть и в украинском). */
@@ -67,7 +99,8 @@ function kazakhWordShare(words: readonly string[]): number {
 }
 
 /**
- * Язык текста по буквам — без ИИ: хангыль → ko; латиницы больше кириллицы → en; кириллица — kk, если казахских слов
+ * Язык текста по буквам — без ИИ: хангыль → ko; латиницы больше кириллицы → tr, если по словам он турецкий
+ * (latinIsTurkish, ТР2), иначе en; кириллица — kk, если казахских слов
  * (буква ә ғ қ ң ө ұ ү һ или частое казахское слово) не меньше 40 % — имена и места с большой буквы не считаются (#1463);
  * uk, если слов с і ї є ґ больше, чем слов с ы э ё ъ; иначе ru. Русская фраза с казахскими словами родства и быта
  * («Апа пекла бауырсақ, а көке привозил қымыз…») — ru: коэффициент 1, пороги интервью прежние.
@@ -77,7 +110,7 @@ export function textLang(text: string): WordLang {
   const lat = (text.match(LATIN) ?? []).length;
   const cyr = (text.match(CYR) ?? []).length;
   if (ko > 0 && ko >= lat && ko >= cyr) return "ko";
-  if (lat > cyr) return "en";
+  if (lat > cyr) return latinIsTurkish(text) ? "tr" : "en";
   if (cyr === 0) return "ru";
   const words = cyrWords(text);
   if (kazakhWordShare(words) >= KK_TEXT_SHARE) return "kk";

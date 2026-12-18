@@ -21,6 +21,7 @@ export interface BlockTitle {
   kk?: string;
   en?: string;
   uk?: string;
+  tr?: string;
 }
 
 export interface QuestionBank {
@@ -50,7 +51,7 @@ export function createQuestionBank(
     .map((x) => x.q);
   const byId = new Map(sorted.map((q) => [q.id, q]));
   const titles = new Map<LifeBlock, BlockTitle>(
-    blocks.map((b) => [b.id, { ru: b.ru, ko: b.ko, ...(b.kk ? { kk: b.kk } : {}), ...(b.en ? { en: b.en } : {}), ...(b.uk ? { uk: b.uk } : {}) }]),
+    blocks.map((b) => [b.id, { ru: b.ru, ko: b.ko, ...(b.kk ? { kk: b.kk } : {}), ...(b.en ? { en: b.en } : {}), ...(b.uk ? { uk: b.uk } : {}), ...(b.tr ? { tr: b.tr } : {}) }]),
   );
 
   return {

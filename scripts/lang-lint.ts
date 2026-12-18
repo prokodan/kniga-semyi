@@ -42,10 +42,10 @@ export type LintLang = (typeof LINT_LANGS)[number];
 export const LINT_LAYERS = ["bank", "phrases", "ui", "book", "review"] as const;
 export type LintLayer = (typeof LINT_LAYERS)[number];
 /**
- * ТР1: слои, где языка ещё нет — банк вопросов и фразы движка tr придут с ТР2 (рассказ по-турецки), страница носителя — с ТР4.
+ * ТР1: слои, где языка ещё нет — страница носителя tr придёт с ТР4 (банк вопросов и фразы движка tr — ТР2, #1540).
  * Тест требует, чтобы эти слои были пусты: заполнили слой — уберите его отсюда, и он сразу попадёт под «каждый язык в каждом слое».
  */
-export const LINT_PENDING: Readonly<Partial<Record<LintLang, readonly LintLayer[]>>> = { tr: ["bank", "phrases", "review"] };
+export const LINT_PENDING: Readonly<Partial<Record<LintLang, readonly LintLayer[]>>> = { tr: ["review"] };
 export const LAYER_TITLES: Record<LintLayer, string> = {
   bank: "Банк вопросов и пакеты",
   phrases: "Фразы движка",

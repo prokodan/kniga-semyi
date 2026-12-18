@@ -42,8 +42,8 @@ const SELF_M_TR = /(?<![\p{L}])(?:erkek çocuğu(?:ydum|yken)|küçük (?:bir )?
 /** Признаки пола в тексте на uk / en / ko / tr: [женских, мужских]. Русский и казахский текст — null: их считают правила ниже, как раньше. */
 function otherGenderMarks(text: string): [number, number] | null {
   const lang = textLang(text);
-  // ТР3: турецкий текст (textLang для латиницы отвечает en) — свои слова о себе, английские не ищем
-  if (lang === "en" && isTurkishText(text)) {
+  // ТР3: турецкий текст — свои слова о себе, английские не ищем (textLang знает tr с ТР2; латиница с турецкими буквами — тоже tr)
+  if (lang === "tr" || (lang === "en" && isTurkishText(text))) {
     const t = lowerIn(text, "tr");
     return [2 * (t.match(SELF_F_TR)?.length ?? 0), 2 * (t.match(SELF_M_TR)?.length ?? 0)];
   }

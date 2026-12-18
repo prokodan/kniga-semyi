@@ -13,7 +13,7 @@
 import { spineFor } from "@/content/questions/spine";
 import type { LifeBlock, Question, StoryTouched } from "@/lib/types";
 import { isHeavyItem } from "./gaps";
-import { koKinNames, koNamed, kinItemOther, notNameOther, otherKinWord, placePrepOther } from "./lang-kin";
+import { koKinNames, koNamed, kinItemOther, notNameOther, otherKinWord, placePrepOther, trBareName, trPlaceWord } from "./lang-kin";
 import { textLang, wordsFor } from "./lang-words";
 import { GLOSSARY_KORYO, GLOSSARY_PLACES, GLOSSARY_SURNAMES } from "./names";
 import { addUnique, detectSignal, griefPause, isClosed, kkTopicRefusal, removeValue, saysDeath, wordCount, type SessionState } from "./policy";
@@ -331,13 +331,15 @@ export function personNamed(text: string): boolean {
   const toks = [...text.matchAll(/\p{Lu}[\p{Ll}ʼ'-]*/gu)].map((m) => {
     const at = m.index ?? 0;
     const before = text.slice(0, at);
-    return { low: lowYo(m[0]), start: at, end: at + m[0].length, initial: !before.trim() || STARTS.test(before), place: PLACE_PREP.test(before) || (other && placePrepOther(before)) };
+    // ТР2: по-турецки место — суффикс через апостроф («Uştobe'de»)
+    const place = PLACE_PREP.test(before) || (other && placePrepOther(before)) || (lang === "tr" && trPlaceWord(m[0]));
+    return { low: lowYo(m[0]), start: at, end: at + m[0].length, initial: !before.trim() || STARTS.test(before), place };
   });
   const isName = (t: (typeof toks)[number]) => {
     const base = t.low.split("-")[0]!;
     if (base.length < 2 && !KORYO_SURNAMES.has(base)) return false;
     if (NOT_NAMES.has(base) || NAME_TALK.has(base) || KIN_WORD.test(base) || KORYO_WORDS.has(base)) return false;
-    if (other && (notNameOther(base) || otherKinWord(t.low))) return false;
+    if (other && (notNameOther(base, lang) || otherKinWord(t.low, lang))) return false;
     if (t.place || PLACE_STEMS.has(stem4(base))) return false;
     return true;
   };
@@ -357,9 +359,10 @@ export function personNamed(text: string): boolean {
   }
   // Л8c: «name was San Ir», «аты Сан Ир», «есімі Күләш», «звали / звуть Сан Ір», «на ім'я Ганна» — и в начале фразы
   if (other) {
-    for (const m of apos(text).matchAll(/(?:name\s+(?:was|is)|named|called|аты|атын|есімі|звали|звуть|на\s+ім'я)\s*[—:-]?\s*(\p{Lu}[\p{Ll}'-]*)/gu)) {
+    // ТР2: «adı San İr'di», «ismi Ayşe'ydi»
+    for (const m of apos(text).matchAll(/(?:name\s+(?:was|is)|named|called|аты|атын|есімі|звали|звуть|на\s+ім'я|adı|ismi)\s*[—:-]?\s*(\p{Lu}[\p{Ll}'-]*)/gu)) {
       const low = lowYo(m[1]!).split("-")[0]!;
-      if (!NOT_NAMES.has(low) && !KIN_WORD.test(low) && !notNameOther(low) && !otherKinWord(low)) return true;
+      if (!NOT_NAMES.has(low) && !KIN_WORD.test(low) && !notNameOther(low, lang) && !otherKinWord(low, lang)) return true;
     }
   }
   return false;
@@ -381,12 +384,14 @@ const PRONOUN = /^(ты|тебя|тебе|тобой|вы|вас|вам|вами
 const kinItem = (low: string): string | null => KIN_OF.find(([, re]) => re.test(low))?.[0] ?? null;
 
 /** Слово с большой буквы — имя человека (те же правила, что у personNamed, без «начала фразы»). */
-function nameWord(word: string, before: string, other = false): boolean {
+function nameWord(word: string, before: string, other = false, lang?: string): boolean {
   const base = lowYo(word).split("-")[0]!;
   if (base.length < 2 && !KORYO_SURNAMES.has(base)) return false;
   if (NOT_NAMES.has(base) || NAME_TALK.has(base) || KIN_WORD.test(base) || KORYO_WORDS.has(base) || HOME_WORDS.has(base)) return false;
-  // Л8c (A-07): предложение не по-русски — ещё служебные слова, родня и предлоги места kk / en / uk
-  if (other && (notNameOther(base) || otherKinWord(lowYo(word)) || placePrepOther(before))) return false;
+  // Л8c (A-07): предложение не по-русски — ещё служебные слова, родня и предлоги места kk / en / uk; ТР2 — и tr (место —
+  // суффиксом через апостроф: «Uştobe'de»)
+  if (other && (notNameOther(base, lang) || otherKinWord(lowYo(word), lang) || placePrepOther(before))) return false;
+  if (lang === "tr" && trPlaceWord(word)) return false;
   return !(PLACE_PREP.test(before) || PLACE_STEMS.has(stem4(base)));
 }
 
@@ -422,16 +427,17 @@ export function kinNames(text: string): Record<string, string[]> {
       const word = m[0];
       const at = m.index ?? 0;
       const low = lowYo(word);
-      const kin = kinItem(low) ?? (other ? kinItemOther(apos(low)) : null);
-      if (kin || KIN_WORD.test(low) || (other && otherKinWord(apos(low)))) {
+      const kin = kinItem(low) ?? (other ? kinItemOther(apos(low), lang) : null);
+      if (kin || KIN_WORD.test(low) || (other && otherKinWord(apos(low), lang))) {
         flush();
         if (prev !== "по") {
           owner = kin;
           since = 0;
         }
-      } else if (/^\p{Lu}/u.test(word) && !PRONOUN.test(low) && nameWord(word, sentence.slice(0, at), other) && (run.length > 0 || since <= KIN_REACH)) {
+      } else if (/^\p{Lu}/u.test(word) && !PRONOUN.test(low) && nameWord(word, sentence.slice(0, at), other, lang) && (run.length > 0 || since <= KIN_REACH)) {
         if (run.length && !/^\s+$/u.test(sentence.slice(runEnd, at))) flush();
-        run.push(word);
+        // ТР2: «San İr'di» — имя без суффикса после апострофа
+        run.push(lang === "tr" ? trBareName(word) : word);
         runEnd = at + word.length;
       } else {
         flush();

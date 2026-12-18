@@ -23,13 +23,13 @@ export function isTurkishText(text: string): boolean {
 /**
  * Язык текста для порога, когда язык главы не передан. Хангыль → ko, латиница → en. Кириллица — kk, только если казахских
  * слов (с ә ғ қ ң ө ұ ү һ і) не меньше трети: русская речь с казахскими словами («апа пекла бауырсақ…», C-06) остаётся ru.
- * Украинский порогу не важен (коэффициент 1); турецкий (ТР3) — тоже 1, пока нет образцов.
+ * Украинский порогу не важен (коэффициент 1). Турецкий — свой коэффициент (ТР2, WORD_RATIO.tr = 1,25).
  */
 export function thresholdLang(text: string): WordLang {
   const lang = textLang(text);
-  // ТР3: турецкий (латиница) — не английский: коэффициент 0,8 сделал бы главу «тоньше». Своего коэффициента у tr пока нет
-  // (нет образцов матрицы) — 1, как у uk.
-  if (lang === "en" && isTurkishText(text)) return "ru";
+  // ТР3: турецкий (латиница) — не английский: коэффициент 0,8 сделал бы главу «тоньше»; textLang знает tr с ТР2,
+  // латиница с турецкими буквами, которую он отдал en, — тоже tr
+  if (lang === "en" && isTurkishText(text)) return "tr";
   if (lang !== "kk") return lang === "uk" ? "ru" : lang;
   const words = text.match(CYR_WORD) ?? [];
   const kk = words.filter((w) => KK_LETTERS.test(w)).length;
@@ -54,4 +54,9 @@ export function fullSentenceWords(lang: string | null | undefined): number {
  */
 export function englishWords(text: string): string {
   return text.replace(/(\p{L})['’](\p{L})/gu, "$1$2");
+}
+
+/** ТР2 (#1540): апостроф склеивает слово и у турецкого («Uştobe'de», «Ahmet'in» — одно слово), как у английского. */
+export function joinsApostrophe(lang: string | null | undefined): boolean {
+  return lang === "en" || lang === "tr";
 }

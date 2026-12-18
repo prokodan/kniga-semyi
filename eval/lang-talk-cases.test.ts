@@ -8,11 +8,12 @@ const GOOD: Record<string, { followup: string; bridge: string }> = {
   ko: { followup: "그때가 몇 년도였어요?", bridge: "마을 이야기를 들려주셔서 고마워요." },
   en: { followup: "What year was that, roughly?", bridge: "Thank you for telling me about your village." },
   uk: { followup: "А який це був рік?", bridge: "Дякую, що розповіли про своє село." },
+  tr: { followup: "Bu hangi yıldı?", bridge: "Köyünüzü anlattığınız için teşekkür ederim." },
 };
 
 describe("Л2a eval: кейсы интервью на языке рассказа", () => {
-  it("по два кейса на kk, ko, en, uk; вход проходит схему, к промпту — дополнение своего языка", () => {
-    for (const lang of ["kk", "ko", "en", "uk"]) expect(LANG_TALK_CASES.filter((c) => c.lang === lang).length, lang).toBe(2);
+  it("по два кейса на kk, ko, en, uk, tr; вход проходит схему, к промпту — дополнение своего языка", () => {
+    for (const lang of ["kk", "ko", "en", "uk", "tr"]) expect(LANG_TALK_CASES.filter((c) => c.lang === lang).length, lang).toBe(2);
     for (const c of LANG_TALK_CASES) {
       const input = inputSchemas.completeness.parse(caseInput(c));
       expect(promptAddenda("completeness", input), c.id).toEqual([c.lang]);

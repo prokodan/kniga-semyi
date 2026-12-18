@@ -35,6 +35,8 @@ const RU_KK: SpokenLang[] = ["ru", "kk"];
 const UA = ["general", "ua"];
 const UK: SpokenLang[] = ["uk"];
 const EN: SpokenLang[] = ["en"];
+// ТР2 (#1540): рассказ по-турецки (за spoken_tr) — личность вымышленная, как и выше
+const TR: SpokenLang[] = ["tr"];
 
 export const ASR_CASES: AsrCase[] = [
   { id: "zhalayir", said: "Жалайыр мы, Ұлы жүз", heard: "Жалаерма Улыжуз", persona: "Сәуле · Корни", packs: KZ, spoken: RU_KK, hints: ["Жалайыр", "Ұлы жүз"] },
@@ -55,6 +57,10 @@ export const ASR_CASES: AsrCase[] = [
   { id: "uk-svyatvechir", said: "на Святвечір співали щедрівки", heard: "ожидаемо: «Святвечер», «щедровки»", persona: "Оксана (ua) · Традиции", packs: UA, spoken: UK, hints: ["Святвечір", "щедрівки"] },
   { id: "en-name", said: "my brother Volodya", heard: "ожидаемо: «my brother Walter»", persona: "Michael (en) · Детство", packs: ["general"], spoken: EN, prompt: ["«Volodya» не превращай в «Walter»"] },
   { id: "en-word", said: "we ate кукси every Sunday", heard: "ожидаемо: «we ate cookies»", persona: "Michael (en, корё-сарам) · Традиции", packs: ["general", "koryo"], spoken: EN, hints: ["кукси"], prompt: ["«we ate кукси»"] },
+  { id: "tr-letters", said: "Kızılorda'da ağabeyimle yaşadık", heard: "ожидаемо: «Kizilorda da agabeyimle» — без ı ğ и апострофа", persona: "Ayten (tr) · Корни", packs: ["general"], spoken: TR, prompt: ["ç ğ ı İ ö ş ü", "«Ayşe'ye»"] },
+  { id: "tr-name", said: "abim Volodya", heard: "ожидаемо: «abim Veli»", persona: "Ayten (tr) · Детство", packs: ["general"], spoken: TR, prompt: ["«Volodya» не превращай в «Veli»"] },
+  { id: "tr-word", said: "babaannem кукси yapardı", heard: "ожидаемо: «babaannem kuksi yapardı» — слово семьи латиницей", persona: "Ayten (tr, корё-сарам) · Традиции", packs: ["general", "koryo"], spoken: TR, hints: ["кукси"], prompt: ["«кукси yerdik»"] },
+  { id: "tr-year", said: "bin dokuz yüz altmış yılında", heard: "ожидаемо: «1960 yılında» без суффикса или «60 yılında»", persona: "Ayten (tr) · Юность", packs: ["general"], spoken: TR, prompt: ["«1960'ta»"] },
   { id: "unclear", said: "—", heard: "«[неразборчиво]» в тексте главы", persona: "Николай · праздники в Караганде", packs: KZ, spoken: ["ru"], unclear: "На праздники ездили в Караганду. Там жила [неразборчиво] тётя Валя. Пекли шаньги." },
 ];
 
@@ -65,7 +71,15 @@ export interface AsrCaseResult {
 }
 
 function promptText(spoken: SpokenLang[]): string {
-  const file = spoken.includes("kk") ? "transcribe.kk.md" : spoken.includes("uk") ? "transcribe.uk.md" : spoken.includes("en") ? "transcribe.en.md" : "transcribe.mixed.md";
+  const file = spoken.includes("kk")
+    ? "transcribe.kk.md"
+    : spoken.includes("uk")
+      ? "transcribe.uk.md"
+      : spoken.includes("en")
+        ? "transcribe.en.md"
+        : spoken.includes("tr")
+          ? "transcribe.tr.md"
+          : "transcribe.mixed.md";
   return readFileSync(path.join(process.cwd(), "prompts", file), "utf8");
 }
 
@@ -73,7 +87,7 @@ function promptText(spoken: SpokenLang[]): string {
 export function checkAsrCase(c: AsrCase): AsrCaseResult {
   const missing: string[] = [];
   const hints = nameHints({ storytellerName: c.persona.split(" ")[0] }, c.packs);
-  const own = c.spoken.some((l) => l === "kk" || l === "en" || l === "uk"); // язык рассказа не по-русски — spokenInput (#300, Л2d)
+  const own = c.spoken.some((l) => l === "kk" || l === "en" || l === "uk" || l === "tr"); // язык рассказа не по-русски — spokenInput (#300, Л2d; ТР2 — tr)
   const spoken = spokenInput(own ? c.spoken : null, hints);
   // Л2d: рассказ по-английски без kz / ua — смешанной речи нет, подсказки — из spokenInput
   const input = mixedInput(c.packs, spoken, hints) ?? spoken;

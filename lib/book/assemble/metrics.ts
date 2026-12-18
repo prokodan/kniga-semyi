@@ -7,10 +7,12 @@ import { isShortList, LIST_LADDER_PEOPLE } from "./ladder";
 
 const KK_FOLD: Record<string, string> = { ә: "а", ғ: "г", қ: "к", ң: "н", ө: "о", ұ: "у", ү: "у", һ: "х", і: "и", ё: "е" };
 
-/** Нижний регистр, казахские буквы → русские (Күләш ≈ Кулаш), ё → е: имена в главе и в ответах пишутся по-разному. */
+/**
+ * Нижний регистр, казахские буквы → русские (Күләш ≈ Кулаш), ё → е: имена в главе и в ответах пишутся по-разному.
+ * ТР2 (#1540): турецкая «İ» в toLowerCase даёт «i» + точку сверху (U+0307) — точку снимаем, иначе «İr» режется на два слова.
+ */
 export function fold(s: string): string {
-  // ТР3: «İ» (турецкая прописная с точкой) — сначала в «i»: toLowerCase дал бы «i̇» с отдельной точкой, и слово рвётся
-  return s.replace(/İ/g, "i").toLowerCase().replace(/[әғқңөұүһіё]/g, (c) => KK_FOLD[c] ?? c);
+  return s.toLowerCase().replace(/i\u0307/g, "i").replace(/[әғқңөұүһіё]/g, (c) => KK_FOLD[c] ?? c);
 }
 
 export function tokens(s: string): string[] {

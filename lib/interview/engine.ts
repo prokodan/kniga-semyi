@@ -593,7 +593,7 @@ export function createInterview(deps: InterviewDeps) {
       bank ??= coreBank(packs);
       const q = bank.all().find((x) => x.ru.trim() === ru.trim());
       // Л2d: en / uk живут только в пакетах (контракт Question не меняется) — по id вопроса
-      const t = lang === "kk" ? q?.kk : lang === "ko" ? q?.ko : q && (lang === "en" || lang === "uk") ? packQuestionText(packs, q.id, lang) : undefined;
+      const t = lang === "kk" ? q?.kk : lang === "ko" ? q?.ko : q && (lang === "en" || lang === "uk" || lang === "tr") ? packQuestionText(packs, q.id, lang) : undefined;
       return t?.trim() || null;
     };
     const resolve = (name: string, value: string) => (name === "question" ? questionIn(value) : undefined);
@@ -609,7 +609,8 @@ export function createInterview(deps: InterviewDeps) {
     const question = (v: QuestionView): QuestionView => {
       const hit = matchRu(v.ru);
       // Л4c (#1352): ko — как en / uk: вопрос банка текстом пакета на корейском (раньше звучал по-русски)
-      if (!hit && (lang === "en" || lang === "uk" || lang === "ko")) return bankIn(v, lang);
+      // ТР2 (#1540): tr — так же, текстом пакета (голоса tr нет до ТР4)
+      if (!hit && (lang === "en" || lang === "uk" || lang === "ko" || lang === "tr")) return bankIn(v, lang);
       if (!hit || (hit.def.kind !== "question" && hit.def.kind !== "reask")) return v;
       const out: QuestionView = { ...v, ru: followup(v.ru), kk: undefined };
       delete out.formulated; // текст уже на языке рассказа — строка перевода (#553) под ним не нужна
@@ -620,7 +621,7 @@ export function createInterview(deps: InterviewDeps) {
      * к тексту банка — из каталога; формулировка модели (имя вплетено) — тоже вопрос банка на языке рассказа (смысл тот же,
      * без русской вставки); уточнение к рассказу (detailLine: kk снят явно) — шаблон уточнения каталога. Нет текста — как было.
      */
-    const bankIn = (v: QuestionView, l: "en" | "uk" | "ko"): QuestionView => {
+    const bankIn = (v: QuestionView, l: "en" | "uk" | "ko" | "tr"): QuestionView => {
       const own = packQuestionText(packs, v.id, l);
       const detail = Object.prototype.hasOwnProperty.call(v, "kk") && v.kk === undefined;
       if (detail) return { ...v, ru: followup(v.ru), kk: undefined };

@@ -1,4 +1,4 @@
-// [Л8c] A-21 (#1411): год словами на казахском, корейском, английском и украинском — для parseYear (spine.ts). Русский —
+// [Л8c] A-21 (#1411): год словами на казахском, корейском, английском и украинском (ТР2 — и турецком) — для parseYear (spine.ts). Русский —
 // в spine.ts как был; эти правила зовутся, только если русский путь года не нашёл (ru-путь байт в байт). Только XX век.
 // Как в русском, год, а не возраст и не срок: нужен порядковый («қырық бірінші», «сорок першому», «forty-first») или
 // примета года («жылы», «році», «in forty-one», «nineteen forty-one», «사십일 년에», «천구백사십일 년»). «Қырық жыл»,
@@ -96,7 +96,43 @@ function koYear(text: string): number | null {
   return 1900 + (m[2] ? KO_DIGIT[m[2]]! : 1) * 10 + (m[3] ? KO_DIGIT[m[3]]! : 0);
 }
 
-/** Год словами на kk / uk / en / ko; не нашли — null. Русский — в parseYear (spine.ts). */
+// ── tr (ТР2, #1540; по тексту в нижнем регистре с локалью tr) ──
+// Год: «kırk birinde», «kırk birde», «kırkta», «altmış beş yılında», «kırk birinci yılda», «bin dokuz yüz kırk bir».
+// Не год: «kırk yıl» (сорок лет), «kırk bir yaşında» (возраст), «elli kişi».
+const TR_TENS: readonly [string, number][] = [
+  ["yirmi", 20], ["otuz", 30], ["kırk", 40], ["elli", 50], ["altmış", 60], ["yetmiş", 70], ["seksen", 80], ["doksan", 90],
+];
+const TR_UNITS: readonly [string, number][] = [
+  ["bir", 1], ["iki", 2], ["üç", 3], ["dört", 4], ["beş", 5], ["altı", 6], ["yedi", 7], ["sekiz", 8], ["dokuz", 9],
+];
+/** После числа: местный падеж («-de / -te / -(i)nde») или порядковый («-(i)nci»). */
+const TR_YEAR_TAIL = /^(?:'?(?:n?d[ae]|t[ae]|[ıiuü]nd[ae]|[ıiuü]?nc[ıiuü](?:\s|$|\p{L}*)))$/u;
+/** Следом — слово «год» в местном падеже или с притяжательным: «yılında», «yılı», «senesinde». */
+const TR_YEAR_WORD = /^(?:yılında|yılı|yılda|senesinde|senesi|yılındaydı)$/u;
+
+function trYear(text: string): number | null {
+  const toks = text.toLocaleLowerCase("tr").replace(/[’ʼ`]/g, "'").match(/[\p{L}']+/gu) ?? [];
+  for (let i = 0; i < toks.length; i++) {
+    const tens = TR_TENS.find(([s]) => toks[i]!.startsWith(s));
+    if (!tens) continue;
+    let value = tens[1];
+    let rest = toks[i]!.slice(tens[0].length);
+    let at = i;
+    const unit = !rest && toks[i + 1] ? TR_UNITS.find(([s]) => toks[i + 1]!.startsWith(s)) : undefined;
+    if (unit) {
+      value += unit[1];
+      at = i + 1;
+      rest = toks[at]!.slice(unit[0].length);
+    }
+    const century = toks[i - 1] === "yüz" && toks[i - 2] === "dokuz" && toks[i - 3] === "bin";
+    if (century && /^(?:'?\p{L}*)$/u.test(rest) && !/^yaş/u.test(toks[at + 1] ?? "")) return 1900 + value;
+    if (rest && TR_YEAR_TAIL.test(rest)) return 1900 + value;
+    if (!rest && TR_YEAR_WORD.test(toks[at + 1] ?? "")) return 1900 + value;
+  }
+  return null;
+}
+
+/** Год словами на kk / uk / en / ko / tr; не нашли — null. Русский — в parseYear (spine.ts). */
 export function parseYearOther(text: string): number | null {
-  return kkYear(text) ?? ukYear(text) ?? enYear(text) ?? koYear(text);
+  return kkYear(text) ?? ukYear(text) ?? enYear(text) ?? koYear(text) ?? trYear(text);
 }

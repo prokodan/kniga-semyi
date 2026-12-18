@@ -1,14 +1,14 @@
 // [Л7-аудит] Матрица паритета языков — измерения и общие помощники тестов eval/parity/*.test.ts.
 // Только тесты и документы: кода продукта этот файл не меняет. Отчёт — docs/audit/2026-12-18-languages.md.
 //
-// Измерения (задание Данила 18.12): язык рассказа {ru, kk, ko, en, uk} × языки книги {моно на каждом, ru+X, X+ru,
+// Измерения (задание Данила 18.12; ТР2 #1540 — + tr): язык рассказа {ru, kk, ko, en, uk, tr} × языки книги {моно на каждом, ru+X, X+ru,
 // пары без русского kk|en и uk|ko} × пакет традиций {general, koryo, kz, ua} × флаги (book_any_lang,
 // interview_lang_full, start_v3, lang_live — вкл / выкл). Полное произведение — 5 × 15 × 4 × 16 = 4 800 сценариев;
 // каждый шаг пути гоняет только те измерения, от которых он зависит (иначе один и тот же код проверялся бы сотни раз).
 import type { BookLang } from "@/lib/types";
 
 /** Языки рассказа матрицы. «ko» — рассказ целиком на корё мар (spoken_langs = ["koryo"]): так его знает движок. */
-export const STORY_LANGS = ["ru", "kk", "ko", "en", "uk"] as const;
+export const STORY_LANGS = ["ru", "kk", "ko", "en", "uk", "tr"] as const;
 export type StoryLang = (typeof STORY_LANGS)[number];
 
 /** Языки книги: пять моно, ru+X, X+ru и две пары без русского. Первый — основной. */
@@ -55,7 +55,7 @@ export const spokenOf = (lang: StoryLang): string[] => (lang === "ko" ? ["koryo"
 /** Пакеты семьи в том виде, в каком их хранит families.culture_packs (general — всегда первым). */
 export const packsOf = (pack: Pack): string[] => (pack === "general" ? ["general"] : ["general", pack]);
 
-// ── Образцы речи: один и тот же рассказ на пяти языках. Факты (год, имена, место) — одни и те же: по ним меряем потери. ──
+// ── Образцы речи: один и тот же рассказ на шести языках. Факты (год, имена, место) — одни и те же: по ним меряем потери. ──
 
 export interface Sample {
   /** Ответ рассказчика (расшифровка) */
@@ -99,6 +99,13 @@ export const SAMPLES: Readonly<Record<StoryLang, Sample>> = {
     place: "Уштобе",
     father: "Сан Ір",
   },
+  // ТР2 (#1540): турецкий — те же факты; суффиксы после имён и мест через апостроф (Uştobe'de, San İr'di)
+  tr: {
+    text: "1941 yılında Uştobe'de doğdum. Babamın adı San İr'di, kolhozda ekip başıydı, annem de okulda çocuklara ders verirdi. Büyük bir evde hep birlikte yaşardık.",
+    year: "1941",
+    place: "Uştobe",
+    father: "San İr",
+  },
 };
 
 // ── Сторож «русский текст там, где русского быть не должно» ─────────────────────────────────────────────────────────
@@ -130,7 +137,7 @@ const lettersOf = (s: string): string[] => [...s].filter((c) => /\p{L}/u.test(c)
 
 /**
  * Похоже ли, что строка написана по-русски, хотя должна быть на языке `lang`. ru — всегда false.
- * ko / en: больше трети букв — кириллица (имена и слова семьи в своей графике допустимы).
+ * ko / en / tr: больше трети букв — кириллица (имена и слова семьи в своей графике допустимы).
  * kk: нет ни одной казахской буквы и есть два и больше чисто русских служебных слова.
  * uk: есть ы / э / ё / ъ или два и больше чисто русских служебных слова при отсутствии ї / є / ґ.
  */
@@ -139,7 +146,7 @@ export function looksRussian(text: string | null | undefined, lang: string): boo
   if (!s || lang === "ru") return false;
   const letters = lettersOf(s);
   if (!letters.length) return false;
-  if (lang === "ko" || lang === "en") {
+  if (lang === "ko" || lang === "en" || lang === "tr") {
     const cyr = letters.filter((c) => CYR.test(c)).length;
     return cyr / letters.length > 1 / 3;
   }
@@ -156,10 +163,10 @@ export function looksRussian(text: string | null | undefined, lang: string): boo
   return false;
 }
 
-/** Письменность строки подходит языку: ko — есть хангыль, en — есть латиница и нет кириллицы, kk / uk / ru — кириллица. */
+/** Письменность строки подходит языку: ko — есть хангыль, en / tr — есть латиница и нет кириллицы, kk / uk / ru — кириллица. */
 export function scriptFits(text: string, lang: string): boolean {
   if (lang === "ko") return HANGUL.test(text);
-  if (lang === "en") return /[a-z]/i.test(text) && !CYR.test(text);
+  if (lang === "en" || lang === "tr") return /[a-zçğıöşüİ]/i.test(text) && !CYR.test(text);
   return CYR.test(text);
 }
 

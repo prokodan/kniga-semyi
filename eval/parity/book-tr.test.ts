@@ -1,8 +1,8 @@
 // [ТР3] Матрица паритета, шаги «уровень книги», «PDF» и «история» для шестого языка — турецкого (tr, флаг lang_tr).
 // Те же проверки, что book.test.ts и story.test.ts делают для kk / ko / en / uk: подписи книги не по-русски и латиницей,
 // модель книги без пустых разделов, настоящая сборка PDF (буквы ç ğ ı İ ö ş ü на месте), конвейер истории переводит
-// на турецкий ровно один раз и не теряет год. Общие измерения dims.ts (язык рассказа, интервью, /start, цена) tr
-// пока не содержат: рассказ на турецком — ТР2, общая матрица — ТР4 (хвост в PR ТР3).
+// на турецкий ровно один раз и не теряет год. Язык рассказа tr и образец SAMPLES.tr — в dims.ts (ТР2); наборы книги с tr
+// в общем BOOK_SETS (/start, цена) — хвост #1547.
 import * as mupdf from "mupdf";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EDITION_PROFILES } from "@/content/editions";
@@ -28,14 +28,7 @@ import { ALL_ON, story } from "./pipeline";
 
 beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => {}));
 
-/** Тот же рассказ образцов dims.ts — по-турецки: год, место и имя отца те же. */
-const TR_SAMPLE = {
-  text: "1941'de Uştobe'de doğdum. Babamın adı San İr'di, kolhozda ekip başıydı, annem okulda çocuklara ders verirdi. Büyük bir evde hep birlikte yaşardık.",
-  year: "1941",
-  place: "Uştobe",
-  father: "San İr",
-};
-const sampleOf = (l: BookLang) => (l === "tr" ? TR_SAMPLE : SAMPLES[l as StoryLang]);
+const sampleOf = (l: BookLang) => SAMPLES[l as StoryLang];
 
 /** Наборы книги с турецким: моно, с русским в обе стороны, пары без русского. */
 const TR_SETS: readonly (readonly BookLang[])[] = [["tr"], ["ru", "tr"], ["tr", "ru"], ["kk", "tr"], ["tr", "en"], ["tr", "ko"], ["uk", "tr"]];

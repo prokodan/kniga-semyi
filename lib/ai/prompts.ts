@@ -34,9 +34,11 @@ export function promptVariant(step: AiStep, input: unknown): string | undefined 
   // Л9b (#1423, флаг spoken_ko): рассказ по-корейски («По-корейски» на /start) — prompts/transcribe.ko.md. Корё мар (koryo) —
   // не ko: ru + корё мар — transcribe.md, версия и кэш прежние (тест)
   if (step === "transcribe" && Array.isArray(o.spokenLangs) && o.spokenLangs.includes("ko")) return "ko";
+  // ТР2 (#1540, флаг spoken_tr): рассказ по-турецки («Türkçe» на /start) — prompts/transcribe.tr.md; прежние входы не меняются
+  if (step === "transcribe" && Array.isArray(o.spokenLangs) && o.spokenLangs.includes("tr")) return "tr";
   // Л3b (#1328): подсказка en / uk без spokenLangs (например, «Нас понимают?» носителя) — те же промпты языка
   const hint = (o as { languageHint?: unknown }).languageHint;
-  if (step === "transcribe" && !Array.isArray(o.spokenLangs) && (hint === "en" || hint === "uk")) return hint;
+  if (step === "transcribe" && !Array.isArray(o.spokenLangs) && (hint === "en" || hint === "uk" || hint === "tr")) return hint;
   // #418 (флаг spoken_mixed): пакеты kz / ua без kk в языке рассказа — languageHint mixed → prompts/transcribe.mixed.md.
   // RU+KR никогда не шлёт mixed без spokenLangs — у него transcribe.md, версия и кэш прежние (тест).
   if (step === "transcribe" && (o as { languageHint?: unknown }).languageHint === "mixed" && !Array.isArray(o.spokenLangs)) return "mixed";
@@ -105,7 +107,8 @@ export function promptAddenda(step: AiStep, input: unknown): string[] {
   // ключ ai_cache прежние (тест).
   if (step === "next_question" || step === "completeness") {
     const lang = (input as { lang?: unknown } | null)?.lang;
-    return lang === "kk" || lang === "ko" || lang === "en" || lang === "uk" ? [lang] : [];
+    // ТР2 (#1540, флаг spoken_tr): + tr — prompts/<шаг>.tr.md
+    return lang === "kk" || lang === "ko" || lang === "en" || lang === "uk" || lang === "tr" ? [lang] : [];
   }
   // Флаг asr_v2: во входе edit есть asr_unsure (хотя бы []) → к prompts/edit.v2.md дописывается prompts/edit.asr.md
   // (ошибки распознавания по смыслу). Только у edit v2 (пары followups). Без поля — промпт, версия и ключ ai_cache прежние (тест).

@@ -7,10 +7,9 @@
 // истории). Чистые функции.
 import type { BookLang } from "@/lib/types";
 import { listedLanguages } from "@/lib/i18n/languages";
-import { lowerIn } from "@/lib/i18n/case";
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { rulesOf, type ChapterLang } from "../assemble/lang-rules";
-import { englishWords, ruWords } from "../words";
+import { englishWords, joinsApostrophe, ruWords } from "../words";
 import { splitParagraphs, splitSentences, tokens } from "../assemble/metrics";
 
 export interface BehestStory {
@@ -67,17 +66,10 @@ function isAddress(sentence: string, lang: ChapterLang = "ru"): boolean {
   return [...sentence.matchAll(IMPERATIVE)].some((m) => !NOT_IMPERATIVE.test(m[0]) && !AFTER_PREPOSITION.test(sentence.slice(0, m.index)));
 }
 
-/** ТР3: языки, где апостроф внутри слова не делит его (en «father's», tr «Ahmet'in»). Строка, а не ChapterLang: tr туда добавят в lang-rules. */
-const apostropheWords = (lang: string) => lang === "en" || lang === "tr";
-const isTr = (lang: string) => lang === "tr";
-
 /** Годная фраза: целая, не вопрос, без «[неразборчиво]», 3–28 слов. */
 function fits(phrase: string, lang: ChapterLang = "ru"): boolean {
   // Л11b (#1465): 3–28 «русских слов» по языку рассказа (ru — как раньше)
-  // ТР3: у tr, как у en, слово с апострофом («Ahmet'in», «Kızılorda'da») — одно слово; строчные — по правилам tr, иначе
-  // fold делит «İyi» на два слова («i̇» — буква и отдельная точка)
-  const said = isTr(lang) ? lowerIn(phrase, "tr") : phrase;
-  const n = lang === "ru" ? tokens(phrase).length : ruWords(tokens(apostropheWords(lang) ? englishWords(said) : said).length, lang);
+  const n = lang === "ru" ? tokens(phrase).length : ruWords(tokens(joinsApostrophe(lang) ? englishWords(phrase) : phrase).length, lang);
   // Л2b-2: «целая фраза» — с заглавной буквы; у письма без заглавных (ko) — с любой буквы
   const whole = rulesOf(lang)?.cased === false ? /^[\p{L}\d«"“—–-]/u : /^[\p{Lu}\d«"—–-]/u;
   return n >= MIN_WORDS && n <= MAX_WORDS && !/[?]/.test(phrase) && !/\[\s*неразборчиво/i.test(phrase) && whole.test(phrase);

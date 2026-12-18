@@ -9,6 +9,7 @@ export const langLive: Record<keyof typeof RU, string> = {
   "lang.live.name.en": "İngilizce",
   "lang.live.name.uk": "Ukraynaca",
   "lang.live.name.ko": "Korece",
+  "lang.live.name.tr": "Türkçe",
   "lang.live.sheet.title": "Hangi dilde soralım?",
   "lang.live.sheet.lead": "Bir sonraki sorudan itibaren değişir. Kaydedilenler olduğu gibi kalır.",
   "lang.live.textOnly": "sorular yazılı olacak",
