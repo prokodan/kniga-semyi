@@ -37,6 +37,7 @@ import {
   type RefreshRow,
 } from "./refresh-core";
 import { bookRepoFor } from "@/lib/db/book";
+import { regroupKeys } from "./edition-db";
 import { chapterRefreshEmpty } from "@/lib/db/refresh-queue";
 import { enqueueJob, jobsOn } from "@/lib/jobs/client";
 
@@ -158,6 +159,20 @@ export function markAndFire(origin: string, key: RefreshKey, reason: RefreshReas
     if (!db) return;
     await markDirty(db, key, reason);
     if (secret) await fireRefresh(origin, secret, key);
+  });
+}
+
+/**
+ * В1b (#1493, флаг book_editions): оплачена версия книги или апгрейд — главы, собранные по другому составу разделов
+ * (Короткая → Стандарт: «Детство и юность» станет двумя главами), отметить на пересборку («ready» — сразу). Запускает их
+ * таймер очереди (kick раз в 5 мин): после оплаты origin запроса нет. Пересобираются только такие главы — у остальных
+ * источник тот же, ни одного вызова ИИ. Флаг выключен у семьи или версии нет — ничего не пишется.
+ */
+export function hookEditionChanged(familyId: string) {
+  later("версия книги", async () => {
+    const db = getDbOrNullFor(familyRegion());
+    if (!db) return;
+    for (const key of await regroupKeys(bookRepoFor(db), familyId)) await markDirty(db, key, "ready");
   });
 }
 

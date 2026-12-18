@@ -10,7 +10,7 @@ import { COHERENCE_MIN, checkChapter, compose, readerText, type ChapterChecks, t
 import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { isChapterLang } from "./lang-rules";
 import type { ChapterOrigin } from "./origin";
-import { assembleInput, chapterTitle, orderStories, speakerSource, type ChapterSource } from "./source";
+import { assembleInput, orderStories, sourceTitle, speakerSource, type ChapterSource } from "./source";
 
 type Ai = Pick<AiRouter, "run">;
 /** Оценщику полезно знать, какая модель ответила (runWithMeta): ответившую не по формату исключаем из следующего захода. */
@@ -130,7 +130,7 @@ export interface Coherence {
 }
 
 /** Вход оценщика: глава так, как её читает читатель, и её истории с уточнениями «вопрос → ответ» (как судья в #463). */
-export function coherenceInput(src: Pick<ChapterSource, "block" | "stories" | "birthYear">, text: string) {
+export function coherenceInput(src: Pick<ChapterSource, "block" | "stories" | "birthYear"> & Partial<Pick<ChapterSource, "title">>, text: string) {
   return {
     storytellerName: "",
     manner: "",
@@ -139,7 +139,7 @@ export function coherenceInput(src: Pick<ChapterSource, "block" | "stories" | "b
       chapters: [
         {
           id: src.block,
-          title: chapterTitle(src.block),
+          title: sourceTitle(src),
           text,
           stories: orderStories(src.stories, src.birthYear)
             .slice(0, 20)
@@ -187,7 +187,7 @@ export async function judgeChapter(ai: JudgeAi, src: Pick<ChapterSource, "block"
       const res = ai.runWithMeta ? await ai.runWithMeta("judge", input, o) : { output: await ai.run("judge", input, o), provider: "—", model: "" };
       const c = res.output.coherence?.find((x) => x.id === src.block) ?? res.output.coherence?.[0];
       if (c) return { seams: c.seams, flow: c.flow, order: c.order, consistency: c.consistency, repeats: c.repeats, comment: c.comment, avg: (c.seams + c.flow + c.order + c.consistency + c.repeats) / 5 };
-      log.push({ provider: res.provider, model: res.model || "—", reason: `неверный формат: нет оценки связности для «${chapterTitle(src.block)}»` });
+      log.push({ provider: res.provider, model: res.model || "—", reason: `неверный формат: нет оценки связности для «${sourceTitle(src)}»` });
       if (res.model && res.model !== "cache" && !bad.includes(res.model)) bad.push(res.model);
     } catch (e) {
       if (!(e instanceof AiUnavailableError)) throw e;

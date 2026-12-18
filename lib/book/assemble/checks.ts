@@ -23,7 +23,7 @@ import { digitYears, FACT_SPLIT, foreignScriptWords, kinLost, kinSwaps, koHumble
 import { ANCESTOR_CHAIN, chainLadder, isLadderBlock, isShortList, joinShortList, ladderStep, listLadder } from "./ladder";
 import { dropAdjacent, mergeShort, SHORT_STORY_WORDS, splitGlued } from "./q1";
 import { fold, hasAlias, nameFinder, namesMetric, splitParagraphs, splitSentences, tokens, voiceMetric, type VoiceMetric } from "./metrics";
-import { HOME_WORDS, WEAK_STEMS, familyVocabulary, storyYear, familyWordsIn, homeNamings, isKinWord, looseNames, orderStories, peopleOf, personFinder, shortIds, spineItemOf, standardSwaps, type ChapterSource, type SourceStory } from "./source";
+import { HOME_WORDS, WEAK_STEMS, familyVocabulary, storyYear, familyWordsIn, homeNamings, isKinWord, looseNames, orderStories, peopleOf, personFinder, shortIds, sourceBlocks, spineItemOf, standardSwaps, type ChapterSource, type SourceStory } from "./source";
 
 export { ladderStep };
 export type { ChapterLang };
@@ -829,7 +829,7 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">, lang: Cha
     paragraphs = d.paragraphs;
     if (d.dropped.length) fixed.push(`повтор соседнего абзаца убран: ${d.dropped.map((x) => `«${x}»`).join(", ")}`.slice(0, 300));
     const long = wordCount(paragraphs.map((p) => p.text).join(" ")) > CAPTION_MIN_WORDS;
-    const itemOf = (p: ChapterParagraph) => spineItemOf(byId.get(p.stories[0] ?? "")?.questionId ?? null, src.block)?.id ?? null;
+    const itemOf = (p: ChapterParagraph) => spineItemOf(byId.get(p.stories[0] ?? "")?.questionId ?? null, sourceBlocks(src))?.id ?? null;
     const shortStory = (id: string) => wordCount(byId.get(id)?.text ?? "") < SHORT_STORY_WORDS;
     // одна тема: не «Трудные времена» (там каждый пункт — своё время: война, 1937, девяностые) и не разные годы — у разных
     // времён граница рассказов остаётся (eval Q1: судья предпочёл рассказы, где сведены декабрь 1986-го и девяностые)
@@ -921,10 +921,10 @@ export function compose(src: ChapterSource, out: AiOutput<"assemble">, lang: Cha
     paragraphs.forEach((p, i) => {
       const first = p.stories[0];
       const story = first ? byId.get(first) : undefined;
-      const item = story ? spineItemOf(story.questionId, src.block) : null;
+      const item = story ? spineItemOf(story.questionId, sourceBlocks(src)) : null;
       if (!item || done.has(item.id)) return;
       done.add(item.id);
-      const own = src.stories.filter((s) => spineItemOf(s.questionId, src.block)?.id === item.id).map((s) => s.text);
+      const own = src.stories.filter((s) => spineItemOf(s.questionId, sourceBlocks(src))?.id === item.id).map((s) => s.text);
       const word = item.captionFromSlot ? homeWord(item.caption.f, own) : undefined;
       const slots = item.captionFromSlot && word ? { [item.captionFromSlot]: word } : {};
       const caption = ru ? captionFor(item, src.gender as StorytellerGender | null, slots) : captionIn(item, lang, src.gender as StorytellerGender | null, slots);
