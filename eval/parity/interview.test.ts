@@ -67,6 +67,9 @@ describe("матрица · интервью: interview_lang_full включён
       };
       // слой ua не переведён на kk / ko: вопрос слоя звучит по-русски уже в первых семи вопросах (A-19)
       if (pack === "ua" && (lang === "kk" || lang === "ko")) it.fails(`${name} · ${ISSUES.A19}`, body);
+      // слой kz не переведён на ko (#1365, тот же провал — в «у каждого вопроса банка есть текст» ниже). Раньше разговор до
+      // roots-kz-01 не доходил: два ответа уходили на лишний переспрос имени (A-07); с Л8c доходит — и пробел виден здесь
+      else if (pack === "kz" && lang === "ko") it.fails(`${name} · #1365`, body);
       else it(name, body);
     }
   }
@@ -202,13 +205,12 @@ describe("сигналы ответа на пяти языках", () => {
     for (const t of ["Нет.", "Жоқ.", "아니요.", "No.", "Ні.", "There was no school in our village and no one could read."]) expect(detectSignal(t), t).toBeNull();
   });
 
+  // A-13 (#1405) исправлена в Л8c: uk «Про це не розповідатиму», «Следующий вопрос» — отказ на всех пяти языках
   for (const lang of STORY_LANGS) {
-    const body = () => expect(detectSignal(WONT_TELL[lang])).toBe("refuses");
-    if (lang === "uk") it.fails(`uk: «Про це не розповідатиму.» — отказ, как на остальных языках · ${ISSUES.A13}`, body);
-    else it(`${lang}: «${WONT_TELL[lang]}» — отказ`, body);
+    it(`${lang}: «${WONT_TELL[lang]}» — отказ · ${ISSUES.A13}`, () => expect(detectSignal(WONT_TELL[lang])).toBe("refuses"));
   }
 
-  it.fails(`«Следующий вопрос, пожалуйста» — одинаково на пяти языках (сейчас отказ только на ko / en) · ${ISSUES.A13}`, () => {
+  it(`«Следующий вопрос, пожалуйста» — одинаково на пяти языках · ${ISSUES.A13}`, () => {
     const seen = STORY_LANGS.map((l) => detectSignal(NEXT_PLEASE[l]));
     expect(new Set(seen).size).toBe(1);
   });
@@ -230,9 +232,8 @@ describe("правило имён: имя, названное в ответе, �
       }
       expect(asked).toEqual([]);
     };
-    // kk / ko / en: правило имён видит имя только в русском тексте (A-07)
-    if (lang === "kk" || lang === "ko" || lang === "en") it.fails(`${name} · ${ISSUES.A07}`, body);
-    else it(name, body);
+    // A-07 (#1400) исправлена в Л8c: родство и «имя названо» на kk / ko / en / uk (lib/interview/lang-kin.ts)
+    it(lang === "ru" || lang === "uk" ? name : `${name} · ${ISSUES.A07}`, body);
   }
 });
 
