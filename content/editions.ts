@@ -25,7 +25,7 @@ export type BookExtra = "tree" | "nakaz" | "family_words" | "recipe" | "decision
 /** Новые главы Полной (В2a, В2b). */
 export type NewChapter = "grandkids_ask" | "family_voices";
 
-export type EditionText = { ru: string; ko: string; kk: string; en: string; uk: string };
+export type EditionText = { ru: string; ko: string; kk: string; en: string; uk: string; tr: string };
 
 export interface EditionChapter {
   /** id главы книги: у Стандарта и Полной — id раздела карты жизни, у Короткой объединённые — свои */
@@ -56,23 +56,23 @@ export const LEGACY_FOLLOWUPS = 3;
 
 const blockTitle = (b: LifeBlock): EditionText => {
   const t = BLOCKS.find((x) => x.id === b)!;
-  return { ru: t.ru, ko: t.ko, kk: t.kk, en: t.en, uk: t.uk };
+  return { ru: t.ru, ko: t.ko, kk: t.kk, en: t.en, uk: t.uk, tr: t.tr };
 };
 /** Глава = раздел карты жизни (Стандарт, Полная — «8 глав как сейчас»). */
 const byBlock = (b: LifeBlock): EditionChapter => ({ id: b, blocks: [b], title: blockTitle(b) });
 
-// Тексты kk / ko / en / uk объединённых глав написал Claude — на вычитку носителям (как content/questions/blocks.ts).
+// ТР1: tr — Claude, на вычитку носителю. Тексты kk / ko / en / uk объединённых глав написал Claude — на вычитку носителям (как content/questions/blocks.ts).
 const SHORT_CHAPTERS: readonly EditionChapter[] = [
   byBlock("roots"),
   {
     id: "childhood_youth",
     blocks: ["childhood", "youth"],
-    title: { ru: "Детство и юность", ko: "어린 시절과 청춘", kk: "Балалық пен жастық шақ", en: "Childhood and Youth", uk: "Дитинство і юність" },
+    title: { ru: "Детство и юность", ko: "어린 시절과 청춘", kk: "Балалық пен жастық шақ", en: "Childhood and Youth", uk: "Дитинство і юність", tr: "Çocukluk ve gençlik" },
   },
   {
     id: "work_love",
     blocks: ["work", "love"],
-    title: { ru: "Работа и семья", ko: "일과 가족", kk: "Еңбек пен отбасы", en: "Work and Family", uk: "Робота і родина" },
+    title: { ru: "Работа и семья", ko: "일과 가족", kk: "Еңбек пен отбасы", en: "Work and Family", uk: "Робота і родина", tr: "İş ve aile" },
   },
   {
     id: "hardship_traditions",
@@ -83,6 +83,7 @@ const SHORT_CHAPTERS: readonly EditionChapter[] = [
       kk: "Басымыздан өткен мен сақтағанымыз",
       en: "What We Lived Through and What We Keep",
       uk: "Що пережили і що бережемо",
+      tr: "Yaşadıklarımız ve koruduklarımız",
     },
   },
   byBlock("legacy"),
@@ -93,7 +94,7 @@ const EIGHT: readonly EditionChapter[] = LIFE_BLOCKS.map(byBlock);
 export const EDITION_PROFILES: Readonly<Record<Edition, EditionProfile>> = {
   short: {
     edition: "short",
-    title: { ru: "Короткая", ko: "짧은 책", kk: "Қысқа", en: "Short", uk: "Коротка" },
+    title: { ru: "Короткая", ko: "짧은 책", kk: "Қысқа", en: "Short", uk: "Коротка", tr: "Kısa" },
     chapters: SHORT_CHAPTERS,
     depth: "must",
     followups: 1,
@@ -104,7 +105,7 @@ export const EDITION_PROFILES: Readonly<Record<Edition, EditionProfile>> = {
   },
   standard: {
     edition: "standard",
-    title: { ru: "Стандарт", ko: "표준", kk: "Стандарт", en: "Standard", uk: "Стандарт" },
+    title: { ru: "Стандарт", ko: "표준", kk: "Стандарт", en: "Standard", uk: "Стандарт", tr: "Standart" },
     chapters: EIGHT,
     depth: "must+top",
     followups: 3,
@@ -115,7 +116,7 @@ export const EDITION_PROFILES: Readonly<Record<Edition, EditionProfile>> = {
   },
   full: {
     edition: "full",
-    title: { ru: "Полная", ko: "완전판", kk: "Толық", en: "Full", uk: "Повна" },
+    title: { ru: "Полная", ko: "완전판", kk: "Толық", en: "Full", uk: "Повна", tr: "Tam" },
     chapters: EIGHT,
     depth: "all",
     followups: 3,
@@ -279,6 +280,8 @@ export function upgradeNotice(added: readonly { block: LifeBlock; count: number 
           return `‘${t}’ 장에 질문이 ${n}개 더 생겼어요.`;
         case "en":
           return `The chapter “${t}” now has ${n} more ${n === 1 ? "question" : "questions"}.`;
+        case "tr":
+          return `“${t}” bölümüne ${n} soru daha eklendi.`;
         case "uk":
           return `У розділі «${t}» додалося ${n} ${ruPlural(n, "запитання", "запитання", "запитань")}.`;
         default:

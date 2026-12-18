@@ -103,6 +103,7 @@ export async function POST(req: Request) {
           on("lang_kk"),
           spokenOnFrom((f) => (f === "spoken_kk" ? on(f) : flag(f))),
           flag("book_any_lang"),
+          flag("lang_tr"), // ТР1: турецкий язык книги — только с lang_tr
         );
       } catch (e) {
         if (e instanceof StartChoiceError) return ok({ error: "bad_request", message: startChoiceMessage(e.message, await apiT()) }, 400); // Л5b (#1363)

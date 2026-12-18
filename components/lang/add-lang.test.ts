@@ -35,6 +35,13 @@ describe("Л2d: лист «Добавить язык» (макет LangAdd)", ()
     ]);
   });
 
+  it("ТР1: турецкий — только с флагом lang_tr (без флага его нет даже как «скоро»)", () => {
+    const off = addLangView({ bookLangs: ["ru"], spokenLangs: ["ru"], packs: ["general"], flags: { kk: true, any: true } });
+    expect([...off.recommended, ...off.all].map((x) => x.code)).not.toContain("tr");
+    const on = addLangView({ bookLangs: ["ru"], spokenLangs: ["ru"], packs: ["general"], flags: { kk: true, any: true, tr: true } });
+    expect(on.all.find((x) => x.code === "tr")).toMatchObject({ native: "Türkçe", status: "can" });
+  });
+
   it("поиск — по названию на языке, по-русски и по коду", () => {
     const x = { code: "uk", native: "Українська", ru: "украинский" };
     expect(matchLang(x, "укр")).toBe(true);

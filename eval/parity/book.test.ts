@@ -13,14 +13,14 @@ import { ANY_PDF_TEXT, composeAnyBook, type AnySectionInput } from "@/lib/book/p
 import { DEMO_BOOK } from "@/lib/book/pdf/demo";
 import { renderBook } from "@/lib/book/pdf/render";
 import type { BookLang } from "@/lib/types";
-import { BOOK_SETS, ISSUES, SAMPLES, STORY_LANGS, bookLabel, looksRussian, scriptFits } from "./dims";
+import { BOOK_SETS, ISSUES, SAMPLES, STORY_LANGS, bookLabel, looksRussian, scriptFits, type StoryLang } from "./dims";
 
 const LANGS = STORY_LANGS as readonly BookLang[];
 const voiceUrl = (id: string) => `https://kniga.example/listen/${id}?s=AAAAAAAAAAAAAAAAAAAAAA`;
 const builtAt = new Date("2026-12-18T00:00:00Z");
-const TITLES: Record<BookLang, string> = { ru: "Дом у реки", kk: "Өзен жағасындағы үй", ko: "강가의 집", en: "The House by the River", uk: "Хата біля річки" };
+const TITLES: Record<BookLang, string> = { ru: "Дом у реки", kk: "Өзен жағасындағы үй", ko: "강가의 집", en: "The House by the River", uk: "Хата біля річки", tr: "Nehir kenarındaki ev" };
 
-const text = (lang: BookLang): ChapterText => ({ lang, title: TITLES[lang], epigraph: null, pieces: chapterPieces({ text: SAMPLES[lang].text, captions: [] }) });
+const text = (lang: BookLang): ChapterText => ({ lang, title: TITLES[lang], epigraph: null, pieces: chapterPieces({ text: SAMPLES[lang as StoryLang].text, captions: [] }) });
 const section = (langs: readonly BookLang[]): AnySectionInput => ({
   block: "roots",
   texts: Object.fromEntries(langs.map((l) => [l, text(l)])),

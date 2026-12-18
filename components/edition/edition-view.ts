@@ -7,7 +7,7 @@
 //   • После оплаты: «Глава 2 из 5» по профилю и спокойная строка апгрейда «Хотите полнее? +<разница> ₸ — …».
 //   • Апгрейд — только вверх; после оплаченной печати апгрейда нет (решение Данила по #1491, 18.12): строки не показываем,
 //     карточки выше текущей — «после печати версия не меняется».
-import { addedByUpgrade, EDITION_ESTIMATES, EDITION_PROFILES, EDITIONS, FREE_CHAPTER, editionRank, questionInEdition, type BookExtra, type Edition, type EditionProfile, type NewChapter } from "@/content/editions";
+import { addedByUpgrade, EDITION_ESTIMATES, EDITION_PROFILES, EDITIONS, FREE_CHAPTER, editionRank, questionInEdition, type BookExtra, type Edition, type EditionProfile, type NewChapter, type EditionText } from "@/content/editions";
 import { QUESTIONS } from "@/content/questions/bank";
 import type { LifeBlock } from "@/lib/types";
 
@@ -182,7 +182,7 @@ export function hubChapters(edition: Edition, covered: readonly LifeBlock[]): Hu
 }
 
 /** Название главы версии по id (для строки «Глава 2 из 5 · Детство и юность» на записи). */
-export function chapterTitleOf(id: string, lang: "ru" | "ko" | "kk" | "en" | "uk" = "ru"): string | null {
+export function chapterTitleOf(id: string, lang: keyof EditionText = "ru"): string | null {
   for (const e of EDITIONS) {
     const c = EDITION_PROFILES[e].chapters.find((x) => x.id === id);
     if (c) return c.title[lang];

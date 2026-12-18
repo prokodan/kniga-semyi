@@ -16,7 +16,7 @@ type FamilyLangs = Pick<Family, "id" | "source"> & { book_langs?: readonly strin
 
 /** Л8a: флаги языков книги семьи — lang_kk и book_any_lang (правило источника: киоск и центр закрыты, как у flagFor). */
 export function bookLangFlags(ctx: SourceCtx): Required<BookLangFlags> {
-  return { kk: flagFor("lang_kk", ctx), any: flagFor("book_any_lang", ctx) };
+  return { kk: flagFor("lang_kk", ctx), any: flagFor("book_any_lang", ctx), tr: flagFor("lang_tr", ctx) };
 }
 
 /** Флаги языков книги уже загруженной семьи — для addLangOffers и других правил «что можно добавить» (Л9a, #1416). */

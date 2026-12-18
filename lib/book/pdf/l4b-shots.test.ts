@@ -23,6 +23,7 @@ const BODY: Record<BookLang, string> = {
   en: "Mother baked baursak, and on holidays there was beshbarmak.",
   uk: "Мама пекла бауирсак, а на свято подавали бешбармак.",
   ko: "어머니는 바우르삭을 구우셨고 명절에는 베시바르마크를 차리셨다.",
+  tr: "Annem bauırsak pişirirdi, bayramlarda da beşbarmak yapılırdı.",
 };
 const text = (lang: BookLang): ChapterText => ({ lang, title: null, epigraph: null, pieces: chapterPieces({ text: BODY[lang], captions: [] }) });
 

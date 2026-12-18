@@ -28,36 +28,37 @@ import { LOCALE_NAMES, LOCALES, READY_LOCALES, type Locale } from "./locales";
 const ROOT = path.resolve(__dirname, "../..");
 
 describe("реестр = старые enum (значения до Д1c)", () => {
-  it("BookLang / BOOK_LANGS — ru, ko, kk + en, uk (Л2b-1: слой book ≥ beta, за флагом book_any_lang)", () => {
-    expectTypeOf<BookLang>().toEqualTypeOf<"ru" | "ko" | "kk" | "en" | "uk">();
+  it("BookLang / BOOK_LANGS — ru, ko, kk + en, uk (Л2b-1: слой book ≥ beta, за флагом book_any_lang) + tr (ТР1, за lang_tr)", () => {
+    expectTypeOf<BookLang>().toEqualTypeOf<"ru" | "ko" | "kk" | "en" | "uk" | "tr">();
     // порядок z.enum нигде не виден (нет сериализации схем) — сверяем набор
-    expect([...BOOK_LANGS].sort()).toEqual(["en", "kk", "ko", "ru", "uk"]);
+    expect([...BOOK_LANGS].sort()).toEqual(["en", "kk", "ko", "ru", "tr", "uk"]);
+    expect(LANGUAGES.tr.layers.book.flag).toBe("lang_tr");
     expect(LANGUAGES.en.layers.book.flag).toBe("book_any_lang");
     expect(LANGUAGES.uk.layers.book.flag).toBe("book_any_lang");
     expect(listedLanguages("book")).toEqual(BOOK_LANGS);
   });
 
-  it("SpokenLang и enum spokenLangs во входе transcribe — ru, kk, koryo; Л2d: en, uk; Л8d: ko (за флагами spoken_*)", () => {
-    expectTypeOf<SpokenLang>().toEqualTypeOf<"ru" | "en" | "kk" | "ko" | "koryo" | "uk">();
-    expect([...listedLanguages("spoken")].sort()).toEqual(["en", "kk", "ko", "koryo", "ru", "uk"]);
+  it("SpokenLang и enum spokenLangs во входе transcribe — ru, kk, koryo; Л2d: en, uk; Л8d: ko; ТР1: tr (за флагами spoken_*)", () => {
+    expectTypeOf<SpokenLang>().toEqualTypeOf<"ru" | "en" | "kk" | "ko" | "koryo" | "uk" | "tr">();
+    expect([...listedLanguages("spoken")].sort()).toEqual(["en", "kk", "ko", "koryo", "ru", "tr", "uk"]);
     const spoken = inputSchemas.transcribe.shape.spokenLangs;
-    for (const l of ["ru", "kk", "koryo", "en", "uk", "ko"]) expect(spoken.safeParse([l]).success).toBe(true);
+    for (const l of ["ru", "kk", "koryo", "en", "uk", "ko", "tr"]) expect(spoken.safeParse([l]).success).toBe(true);
     for (const l of ["mixed", "xx"]) expect(spoken.safeParse([l]).success).toBe(false);
   });
 
   it("translate from / to — те же языки книги (Л2b-1: + en, uk)", () => {
     const t = inputSchemas.translate;
-    for (const l of ["ru", "ko", "kk", "en", "uk"]) expect(t.shape.to.safeParse(l).success).toBe(true);
+    for (const l of ["ru", "ko", "kk", "en", "uk", "tr"]) expect(t.shape.to.safeParse(l).success).toBe(true);
     for (const l of ["koryo", "xx"]) expect(t.shape.to.safeParse(l).success).toBe(false);
   });
 
-  it("LOCALES и LOCALE_NAMES — ru · en · kk · ko · uk в том же порядке и с теми же подписями (переключатель)", () => {
-    expectTypeOf<Locale>().toEqualTypeOf<"ru" | "en" | "kk" | "ko" | "uk">();
-    expect([...LOCALES]).toEqual(["ru", "en", "kk", "ko", "uk"]);
-    expect([...READY_LOCALES]).toEqual(["ru", "en", "kk", "ko", "uk"]);
+  it("LOCALES и LOCALE_NAMES — ru · en · kk · ko · uk · tr в том же порядке и с теми же подписями (переключатель)", () => {
+    expectTypeOf<Locale>().toEqualTypeOf<"ru" | "en" | "kk" | "ko" | "uk" | "tr">();
+    expect([...LOCALES]).toEqual(["ru", "en", "kk", "ko", "uk", "tr"]);
+    expect([...READY_LOCALES]).toEqual(["ru", "en", "kk", "ko", "uk", "tr"]);
     expect(uiLocales()).toEqual(LOCALES);
-    expect(LOCALE_NAMES).toEqual({ ru: "Русский", en: "English", kk: "Қазақша", ko: "한국어", uk: "Українська" });
-    expect(Object.keys(LOCALE_NAMES)).toEqual(["ru", "en", "kk", "ko", "uk"]);
+    expect(LOCALE_NAMES).toEqual({ ru: "Русский", en: "English", kk: "Қазақша", ko: "한국어", uk: "Українська", tr: "Türkçe" });
+    expect(Object.keys(LOCALE_NAMES)).toEqual(["ru", "en", "kk", "ko", "uk", "tr"]);
   });
 
   it("/start: пакет второго языка книги — { ko: koryo, kk: kz, uk: ua } (uk — Л2b-1; варианты /start его не предлагают)", () => {
@@ -90,8 +91,8 @@ describe("реестр = старые enum (значения до Д1c)", () => 
 });
 
 describe("реестр честен к репозиторию", () => {
-  it("у каждого языка все шесть слоёв, порядок языков — ru, en, kk, ko, koryo, uk", () => {
-    expect(LANG_CODES).toEqual(["ru", "en", "kk", "ko", "koryo", "uk"]);
+  it("у каждого языка все шесть слоёв, порядок языков — ru, en, kk, ko, koryo, uk, tr", () => {
+    expect(LANG_CODES).toEqual(["ru", "en", "kk", "ko", "koryo", "uk", "tr"]);
     for (const c of LANG_CODES) expect(Object.keys(LANGUAGES[c].layers).sort()).toEqual([...LAYERS].sort());
   });
 
@@ -126,22 +127,29 @@ describe("реестр честен к репозиторию", () => {
 describe("функции реестра", () => {
   it("canTell / canBook", () => {
     expect(["ru", "en", "kk", "ko", "koryo", "uk", "xx"].filter((c) => canTell(c))).toEqual(["ru", "en", "kk", "ko", "koryo", "uk"]); // Л2d: en / uk, Л8d: ko — beta за флагами
-    expect(["ru", "en", "kk", "ko", "koryo", "uk", "xx"].filter((c) => canBook(c))).toEqual(["ru", "en", "kk", "ko", "uk"]);
+    expect(["ru", "en", "kk", "ko", "koryo", "uk", "tr", "xx"].filter((c) => canBook(c))).toEqual(["ru", "en", "kk", "ko", "uk", "tr"]);
     expect(canBook("kk", "on")).toBe(false);
     expect(canBook("ko", "on")).toBe(true);
     expect(canTell("kk", "on")).toBe(false);
   });
 
   it("languagesFor: без статуса — всё, что не off; по статусу — для таблицы «есть / скоро / готовим»", () => {
-    expect(languagesFor("ui")).toEqual(["ru", "en", "kk", "ko", "uk"]);
+    expect(languagesFor("ui")).toEqual(["ru", "en", "kk", "ko", "uk", "tr"]);
     expect(languagesFor("ui", "on")).toEqual(["ru"]);
-    expect(languagesFor("ui", "beta")).toEqual(["en", "kk", "ko", "uk"]);
+    expect(languagesFor("ui", "beta")).toEqual(["en", "kk", "ko", "uk", "tr"]);
     expect(languagesFor("book", ["on"])).toEqual(["ru", "ko"]);
     expect(languagesFor("book", "off")).toEqual(["koryo"]);
   });
 
   it("uk — интерфейс beta (Л1b), книга beta (Л2b-1), рассказ, вопросы и культура beta (Л2d); шрифты off", () => {
     for (const l of LAYERS) expect(layerStatus("uk", l)).toBe(l === "pdfFonts" ? "off" : "beta");
+  });
+
+  it("tr (ТР1) — интерфейс, рассказ, книга, шрифты beta за lang_tr / spoken_tr; вопросы и культура off (тексты — ТР2)", () => {
+    expect(Object.fromEntries(LAYERS.map((l) => [l, layerStatus("tr", l)]))).toEqual({
+      ui: "beta", spoken: "beta", questions: "off", book: "beta", pdfFonts: "beta", culture: "off",
+    });
+    expect([layerOf("tr", "ui").flag, layerOf("tr", "spoken").flag, layerOf("tr", "book").flag]).toEqual(["lang_tr", "spoken_tr", "lang_tr"]);
   });
 });
 

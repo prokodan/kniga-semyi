@@ -14,6 +14,9 @@ async function secure(): Promise<boolean> {
 
 export async function setLocaleAction(locale: string): Promise<{ ok: boolean }> {
   if (!isLocale(locale)) return { ok: false };
+  // ТР1: язык за своим флагом (tr — lang_tr) без флага не сохраняем; импорт внутри — модуль зовут и клиентские компоненты
+  const { localesOn } = await import("./server");
+  if (!localesOn().includes(locale)) return { ok: false };
   (await cookies()).set(LOCALE_COOKIE, locale, {
     path: "/",
     maxAge: LOCALE_COOKIE_MAX_AGE,

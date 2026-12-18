@@ -320,7 +320,7 @@ export function taleWriteLang(src: TaleSource): BookLang {
 }
 
 /** Название, если модель его не дала, — на языке сказки (ru — «Сказка», как раньше). */
-const TALE_TITLE: Record<BookLang, string> = { ru: "Сказка", kk: "Ертегі", en: "A Fairy Tale", uk: "Казка", ko: "동화" };
+const TALE_TITLE: Record<BookLang, string> = { ru: "Сказка", kk: "Ертегі", en: "A Fairy Tale", uk: "Казка", ko: "동화", tr: "Masal" };
 
 /** Язык оригинала готовой сказки: записан в строке (Л9b); нет — ru. */
 const originOf = (data: Pick<TaleData, "lang"> | null | undefined): BookLang => data?.lang ?? "ru";

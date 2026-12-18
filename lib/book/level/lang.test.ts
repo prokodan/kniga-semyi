@@ -67,7 +67,7 @@ describe("Л2b-2: «Наказ внукам» на языке рассказа",
   });
 
   it("заголовок вставки есть на каждом языке", () => {
-    expect(Object.keys(BEHEST_TITLES).sort()).toEqual(["en", "kk", "ko", "ru", "uk"]);
+    expect(Object.keys(BEHEST_TITLES).sort()).toEqual(["en", "kk", "ko", "ru", "tr", "uk"]);
     expect(BEHEST_TITLES.ru).toBe("Наказ внукам");
   });
 });

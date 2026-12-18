@@ -63,6 +63,7 @@ export const OTHER_TITLE: Readonly<Record<BookLang, string>> = {
   kk: "Басқа әңгімелер",
   en: "Other Stories",
   uk: "Інші розповіді",
+  tr: "Diğer hikâyeler",
 };
 
 /** «Рассказ» — подпись истории без раздела (PDF). */
@@ -72,6 +73,7 @@ export const STORY_TITLE: Readonly<Record<BookLang, string>> = {
   kk: "Әңгіме",
   en: "Story",
   uk: "Розповідь",
+  tr: "Hikâye",
 };
 
 /** Название главы-раздела на языке книги; null-блок — «Другие рассказы». */
@@ -104,6 +106,8 @@ export function chapterLabel(n: number, lang: BookLang): string {
       return `Chapter ${n}`;
     case "uk":
       return `Розділ ${n}`;
+    case "tr":
+      return `${n}. Bölüm`; // ТР1
     default:
       return `Глава ${n}`;
   }

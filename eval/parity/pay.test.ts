@@ -190,8 +190,8 @@ describe("права на ручках языков — только через 
 });
 
 describe("матрица · В1c: версии книги и апгрейд одинаковы на всех языках интерфейса", () => {
-  it("пять языков интерфейса", () => {
-    expect([...LOCALES].sort()).toEqual(["en", "kk", "ko", "ru", "uk"]);
+  it("шесть языков интерфейса (ТР1: + tr)", () => {
+    expect([...LOCALES].sort()).toEqual(["en", "kk", "ko", "ru", "tr", "uk"]);
   });
 
   for (const locale of LOCALES) {

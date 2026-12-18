@@ -17,13 +17,18 @@ import {
 const fam = (book_langs: string[]) => ({ book_langs });
 
 describe("языки книги от реестра (Л2b-1)", () => {
-  it("все языки слоя book — ru, en, kk, ko, uk; старые (без book_any_lang) — ru, kk, ko", () => {
-    expect([...ALL_BOOK_LANGS]).toEqual(["ru", "en", "kk", "ko", "uk"]);
+  it("все языки слоя book — ru, en, kk, ko, uk, tr; старые (без book_any_lang) — ru, kk, ko", () => {
+    expect([...ALL_BOOK_LANGS]).toEqual(["ru", "en", "kk", "ko", "uk", "tr"]);
     expect([...LEGACY_BOOK_LANGS]).toEqual(["ru", "kk", "ko"]);
     expect(bookLangAllowed("en", { kk: true })).toBe(false);
     expect(bookLangAllowed("en", { kk: true, any: true })).toBe(true);
     expect(bookLangAllowed("kk", { kk: false, any: true })).toBe(false); // kk — по-прежнему за lang_kk
     expect(bookLangAllowed("koryo", { kk: true, any: true })).toBe(false);
+    // ТР1: турецкий — только с lang_tr и book_any_lang
+    expect(bookLangAllowed("tr", { kk: true, any: true })).toBe(false);
+    expect(bookLangAllowed("tr", { kk: true, tr: true })).toBe(false);
+    expect(bookLangAllowed("tr", { kk: true, any: true, tr: true })).toBe(true);
+    expect(bookLangAllowed("ru", { kk: false })).toBe(true);
   });
 
   it("без book_any_lang — старые языки как было (kk без lang_kk → ru, ko); Л8a (A-10): en / uk в book_langs → языки книги как есть", () => {
