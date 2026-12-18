@@ -13,9 +13,15 @@ import { langUi, retranslateNotice, shownBookLangs } from "@/lib/pipeline/langs"
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { isNativeStory, storyLang, storyTextFor, storyTextIn } from "@/lib/book/texts";
 import type { BookLang } from "@/lib/types";
+import { getT } from "@/lib/i18n/server";
+import { langOwnName } from "@/lib/book/display";
+import { secondLang } from "@/lib/pipeline/langs";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Правка главы · Книга семьи", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("dr.meta"), robots: { index: false, follow: false } };
+}
 
 // Правка черновика /draft/<storyId>?token=<токен семьи>: заголовок, цитата, текст RU.
 // После сохранения перевод (второй язык книги) пересобирается сам (PATCH /api/stories/:id/edit).
@@ -31,6 +37,7 @@ export default async function DraftPage({
 }) {
   const { storyId } = await params;
   const sp = await searchParams;
+  const { t, locale } = await getT();
   const token = sp.token ?? sp.t;
   if (!token) return <LinkNotFound />;
 
@@ -57,7 +64,7 @@ export default async function DraftPage({
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
       <nav className="flex items-center justify-between gap-4">
         <Link href={chapterUrl} className="inline-flex min-h-12 items-center text-ink-soft underline-offset-4 hover:underline">
-          ← К главе
+          {t("dr.back")}
         </Link>
         <Link href={`/f/${token}`} className="inline-flex min-h-12 items-center text-sm text-muted underline-offset-4 hover:underline">
           {family.name}
@@ -65,9 +72,9 @@ export default async function DraftPage({
       </nav>
 
       <header className="flex flex-col gap-2">
-        <h1 className="font-serif text-3xl leading-tight">Исправить главу</h1>
+        <h1 className="font-serif text-3xl leading-tight">{t("dr.title")}</h1>
         <p className="text-elder text-ink-soft">
-          {`ИИ мог ошибиться в именах, названиях мест и датах. Поправьте их здесь${ui ? ` — ${ui.name} перевод обновится сам.` : "."}`}
+          {ui ? t("dr.leadTr", { lang: locale === "ru" ? ui.name : langOwnName(secondLang(all)!) }) : t("dr.lead")}
         </p>
       </header>
 
@@ -75,8 +82,7 @@ export default async function DraftPage({
 
       {hint ? (
         <p data-testid="draft-hint" className={cardCls("paper", "none", "px-4 py-3 text-elder text-ink-soft", "border-jade/50")}>
-          Подсказка из «Решений»: здесь сейчас — «{hint.was}», а в главе «{hint.where}» — «{hint.now}». Если правильно «{hint.now}», поправьте
-          текст и сохраните.
+          {t("dr.hint", { was: hint.was, where: hint.where, now: hint.now })}
         </p>
       ) : null}
 
@@ -88,14 +94,14 @@ export default async function DraftPage({
           initial={initial}
           lang={native?.lang ?? null}
           sources={[story.transcript ?? ""].filter(Boolean)}
-          notice={native && native.lang !== storyLang(story, rows) ? null : retranslateNotice(shown)}
+          notice={native && native.lang !== storyLang(story, rows) ? null : locale === "ru" ? retranslateNotice(shown) : undefined}
           linkQuote
         />
       ) : (
         <section className={cardCls("deep", "lg", "flex flex-col gap-4")}>
-          <p className="text-elder">Глава ещё собирается. Как только она будет готова, здесь можно будет поправить текст.</p>
+          <p className="text-elder">{t("dr.wait")}</p>
           <Link href={chapterUrl} className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}>
-            Открыть главу
+            {t("dr.open")}
           </Link>
         </section>
       )}

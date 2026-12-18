@@ -11,6 +11,7 @@ import { RECIPE_PHRASES } from "@/content/questions/recipe";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { REC_V3 } from "@/components/recorder/record-v3";
+import { useT } from "@/lib/i18n/client";
 import { recipeText } from "@/lib/interview/recipe-lang";
 import { currentSpeechLang, setSpeechLang, speak, stopSpeaking } from "../../_ui/speak";
 
@@ -19,6 +20,7 @@ import { currentSpeechLang, setSpeechLang, speak, stopSpeaking } from "../../_ui
  * (язык речи экрана уже выставил RecordFlow); без `lang` — по-русски, как было.
  */
 export function RecipeInvite({ token, v3 = false, voice = true, lang }: { token: string; v3?: boolean; voice?: boolean; lang?: "ko" | "en" | "uk" }) {
+  const { t } = useT();
   const [hidden, setHidden] = useState(false);
   const invite = recipeText(RECIPE_PHRASES.invite, lang);
   useEffect(() => {
@@ -41,16 +43,16 @@ export function RecipeInvite({ token, v3 = false, voice = true, lang }: { token:
     return (
       <section data-testid="recipe-invite" aria-labelledby="recipe-invite-title" className={REC_V3.card}>
         <h2 id="recipe-invite-title" className={REC_V3.h2}>
-          Запишите рецепт семьи?
+          {t("rcp.inviteTitle")}
         </h2>
         <p className={REC_V3.text} {...(lang ? { lang } : {})}>
           {invite}
         </p>
         <Link href={href} data-testid="recipe-invite-start" className={REC_V3.primary}>
-          Записать рецепт
+          {t("rcp.begin")}
         </Link>
         <button type="button" data-testid="recipe-invite-later" onClick={notNow} className={REC_V3.quiet}>
-          Не сейчас
+          {t("rcp.notNow")}
         </button>
       </section>
     );
@@ -58,16 +60,16 @@ export function RecipeInvite({ token, v3 = false, voice = true, lang }: { token:
   return (
     <section data-testid="recipe-invite" aria-labelledby="recipe-invite-title" className={cardCls("paper", "md", "flex flex-col gap-3")}>
       <h2 id="recipe-invite-title" className="font-serif text-2xl leading-tight">
-        Запишите рецепт семьи?
+        {t("rcp.inviteTitle")}
       </h2>
       <p className="text-elder text-ink-soft" {...(lang ? { lang } : {})}>
         {invite}
       </p>
       <Link href={href} data-testid="recipe-invite-start" className={`button ${buttonCls("primary", "lg", MAIN)}`}>
-        Записать рецепт
+        {t("rcp.begin")}
       </Link>
       <button type="button" data-testid="recipe-invite-later" onClick={notNow} className={buttonCls("quiet", "md")}>
-        Не сейчас
+        {t("rcp.notNow")}
       </button>
     </section>
   );

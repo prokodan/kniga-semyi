@@ -7,6 +7,8 @@ import { chapterVoiceCaption } from "@/lib/book/narrator";
 import { sectionEyebrow } from "@/lib/book/view/build";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView, SectionView } from "@/lib/book/view/types";
+import { RU_TX, type TX } from "@/lib/i18n/ru-t";
+import { byStoriesText, fragmentsLabel, storiesLabel } from "@/components/book/section-labels";
 import { BackLink } from "@/components/ui/AppHeader";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
@@ -14,17 +16,6 @@ import type { FastView } from "@/lib/book/assemble/refresh-core";
 import { ChapterProgress } from "./ChapterProgress";
 import { ChapterText } from "./ChapterText";
 import { FragmentsList, StoriesList } from "./StoriesList";
-
-const LANG_NAME: Partial<Record<string, string>> = { ko: "корейский (한국어)", kk: "казахский (қазақша)" };
-const LANG_TEXT: Partial<Record<string, string>> = { ko: "корейский текст", kk: "казахский текст" };
-
-function plural(n: number, one: string, few: string, many: string): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-  return many;
-}
 
 /** Чат T (флаг chapter_fast): состояние сборки раздела для карточки «Собираем главу…»; нет — страница как без флага. */
 export interface SectionFast {
@@ -57,6 +48,7 @@ export function SectionPage({
   fast,
   any,
   extra,
+  tx = RU_TX,
 }: {
   view: BookView;
   section: SectionView;
@@ -65,6 +57,8 @@ export function SectionPage({
   fast?: SectionFast | null;
   any?: SectionAnyText | null;
   extra?: React.ReactNode;
+  /** Л9c: подписи на языке интерфейса (семья); центр и киоск — без него, по-русски */
+  tx?: TX;
 }) {
   const s = section;
   const hub = view.hrefs.hub ? `${view.hrefs.hub}#toc-${s.key}` : null;
@@ -73,7 +67,7 @@ export function SectionPage({
     <main data-testid="section-page" data-status={s.status} className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-6">
       {hub ? (
         <nav className="flex min-h-14 items-center border-b border-line">
-          <BackLink href={hub}>← Оглавление</BackLink>
+          <BackLink href={hub}>{tx.t("ch.toc")}</BackLink>
         </nav>
       ) : null}
 
@@ -100,27 +94,27 @@ export function SectionPage({
         </p>
       ) : null}
 
-      <SectionBody view={view} section={s} caps={caps} fast={Boolean(fast)} any={any ?? null} />
+      <SectionBody view={view} section={s} caps={caps} fast={Boolean(fast)} any={any ?? null} tx={tx} />
 
       {extra}
 
       {s.status === "none" && caps.canEdit && view.hrefs.record ? (
         <Link href={view.hrefs.record} className={buttonCls("primary", "lg", MAIN)}>
-          Продолжить запись
+          {tx.t("record.continue")}
         </Link>
       ) : null}
 
-      <nav aria-label="Главы" className="mt-2 grid grid-cols-2 gap-3 border-t border-line pt-6">
+      <nav aria-label={tx.t("ch.chaptersAria")} className="mt-2 grid grid-cols-2 gap-3 border-t border-line pt-6">
         {hub ? (
           <Link href={hub} data-testid="back-to-toc" className={buttonCls("secondary")}>
-            ← Оглавление
+            {tx.t("ch.toc")}
           </Link>
         ) : (
           <span />
         )}
         {nextHref && next ? (
           <Link href={nextHref} data-testid="next-chapter" className={buttonCls("secondary", "md", "", "border-ink")}>
-            Следующая глава →
+            {tx.t("ch.next")}
           </Link>
         ) : null}
       </nav>
@@ -138,17 +132,16 @@ export function SectionBody({
   caps,
   fast = false,
   any = null,
+  tx = RU_TX,
 }: {
   view: BookView;
   section: SectionView;
   caps: BookCapabilities;
   fast?: boolean;
   any?: SectionAnyText | null;
+  tx?: TX;
 }) {
   const s = section;
-  const own = s.stories.length > 0;
-  // U5: центр и киоск рассказы не правят — без «поправить»
-  const tail = caps.canEdit ? " — каждый можно открыть, послушать и поправить имена и даты:" : ":";
   return (
     <>
         {s.chapter ? (
@@ -156,24 +149,24 @@ export function SectionBody({
             <ChapterText texts={s.chapter.texts} cards={Boolean(view.ux)} />
             {s.chapter.byStories.map((l) => (
               <p key={l} className="text-sm text-muted">
-                {any?.byStories[l] ?? `Перевод главы целиком на ${LANG_NAME[l] ?? l} ещё проверяем — ${LANG_TEXT[l] ?? "текст"} есть в каждом рассказе главы ниже.`}
+                {any?.byStories[l] ?? byStoriesText(l, tx)}
               </p>
             ))}
           </>
         ) : s.status === "assembling" && !fast ? (
           <p className={cardCls("deep", "md", "text-ink-soft")}>
-            Глава собирается из этих рассказов в один связный текст — обычно это 10–15 минут. Пока рассказы можно читать по одному.
+            {tx.t("ch.assembling")}
           </p>
         ) : s.status === "none" ? (
-          <p className={cardCls("deep", "md", "text-ink-soft")}>В этом разделе пока нет рассказов. Он появится в книге, как только о нём расскажут.</p>
+          <p className={cardCls("deep", "md", "text-ink-soft")}>{tx.t("ch.none")}</p>
         ) : null}
 
         {s.listenHref && s.listenCount > 0 ? (
           <a href={s.listenHref} data-testid="listen-chapter" className={`press flex min-h-14 items-center justify-between gap-3 active:bg-paper-deep ${cardCls()}`}>
             <span className="flex flex-col">
-              <span className="font-semibold">{view.storyteller ? chapterVoiceCaption(view.storyteller.gender) : "Послушать главу"}</span>
+              <span className="font-semibold">{view.storyteller ? chapterVoiceCaption(view.storyteller.gender) : tx.t("ch.listenChapter")}</span>
               <span className="text-sm text-ink-soft">
-                Все голоса главы по порядку · {s.listenCount} {plural(s.listenCount, "рассказ", "рассказа", "рассказов")}
+                {tx.tp("ch.voices", s.listenCount)}
               </span>
             </span>
             <span aria-hidden className="text-seal">
@@ -182,22 +175,18 @@ export function SectionBody({
           </a>
         ) : null}
 
-        <section aria-label="Рассказы раздела" className="flex flex-col gap-4">
+        <section aria-label={tx.t("ch.storiesAria")} className="flex flex-col gap-4">
           <StoriesList
             stories={s.stories}
-            label={s.chapter ? `Рассказы главы${tail}` : own ? `Рассказы раздела${tail}` : undefined}
+            label={storiesLabel(s, caps.canEdit, tx)}
+            t={tx.t}
           />
           <FragmentsList
             fragments={s.fragments}
-            label={
-              own
-                ? "Сюда вошли и слова из других рассказов — полный рассказ и его голос остались на месте:"
-                : s.fragments.length
-                  ? "Этот раздел собран из того, что прозвучало в других рассказах:"
-                  : undefined
-            }
+            label={fragmentsLabel(s, tx)}
+            t={tx.t}
           />
-          <StoriesList stories={s.later} label="Записано после сборки главы — войдёт в неё при следующей сборке:" />
+          <StoriesList stories={s.later} label={tx.t("ch.later")} t={tx.t} />
         </section>
     </>
   );

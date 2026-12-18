@@ -1,4 +1,6 @@
 // #320: плашка «Есть новое дополнение — пересобрать?» — что показать. Без server-only: тест и клиент.
+import { RU_T } from "@/lib/i18n/ru-t";
+import type { T } from "@/lib/i18n/translate";
 import type { Story } from "@/lib/types";
 
 export interface AdditionView {
@@ -29,17 +31,18 @@ export function additionView(
   };
 }
 
-export const ADDITION_TEXT = {
-  title: "Есть новое дополнение",
-  lead: "Рассказчик ответил на уточнение уже после того, как глава была собрана. В тексте главы этого пока нет.",
-  rebuild: "Пересобрать главу с дополнением",
-  plain: "Глава соберётся заново вместе с дополнением — около минуты. Перевод обновится сам.",
-  edited:
-    "Вы уже правили эту главу. При пересборке текст напишется заново вместе с дополнением — ваши правки текста заменятся. " +
-    "Имена и места из словаря семьи сохранятся. Если правки важны — лучше впишите дополнение руками.",
-  editedRebuild: "Всё равно пересобрать",
-  byHand: "Вписать руками",
-  confirm: "Точно пересобрать? Ваши правки текста заменятся.",
-  busy: "Пересобираем…",
-  failed: "Не получилось начать пересборку. Попробуйте ещё раз через минуту.",
-} as const;
+/** Подписи плашки на языке интерфейса; без `t` — русские (как было). */
+export const additionText = (t: T = RU_T) => ({
+  title: t("ch.add.title"),
+  lead: t("ch.add.lead"),
+  rebuild: t("ch.add.rebuild"),
+  plain: t("ch.add.plain"),
+  edited: t("ch.add.edited"),
+  editedRebuild: t("ch.add.editedRebuild"),
+  byHand: t("ch.add.byHand"),
+  confirm: t("ch.add.confirm"),
+  busy: t("ch.add.busy"),
+  failed: t("ch.add.failed"),
+});
+
+export const ADDITION_TEXT = additionText();

@@ -5,15 +5,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
-import { diffDraft, DRAFT_LIMITS, DraftSchema, draftChanged, findSpan, quoteMatch, syncQuoteFromText, syncTextFromQuote, type DraftFields, type DraftSaveResult } from "./draft";
+import { useT } from "@/lib/i18n/client";
+import { diffDraft, DRAFT_LIMITS, draftSchema, draftChanged, findSpan, quoteMatch, syncQuoteFromText, syncTextFromQuote, type DraftFields, type DraftSaveResult } from "./draft";
 
 // Форма правки главы: заголовок, цитата, текст RU. Сохранение — по кнопке и с подтверждением,
 // потом «обновляем перевод» и переход в главу (там видно и RU, и обновлённый KR).
 // #411: пояснение «… перевод соберётся заново» — по языкам книги (`notice`, retranslateNotice); null — без строки (только RU).
 // #412 (флаг family_review, `linkQuote`): цитата и то же предложение в тексте правятся вместе.
 
-/** Как было до #411 — книга RU + KR. */
-const KO_NOTICE = "Корейский перевод соберётся заново — это займёт до минуты.";
 const field = "w-full rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink placeholder:text-muted focus:border-ink focus:outline-none";
 const label = "flex flex-col gap-1.5 text-ink-soft";
 
@@ -25,7 +24,7 @@ export function DraftEditor({
   chapterUrl,
   initial,
   sources = [],
-  notice = KO_NOTICE,
+  notice,
   linkQuote = false,
   lang = null,
 }: {
@@ -35,7 +34,7 @@ export function DraftEditor({
   initial: DraftFields;
   /** Что говорил рассказчик (расшифровка): слова оттуда — не «новое» */
   sources?: string[];
-  /** #411: какие переводы соберутся заново; null — перевода нет */
+  /** #411: какие переводы соберутся заново; null — перевода нет; не задано — «Корейский перевод соберётся заново…» (как до #411) */
   notice?: string | null;
   /** #412: цитата ↔ предложение в тексте */
   linkQuote?: boolean;
@@ -43,14 +42,16 @@ export function DraftEditor({
   lang?: string | null;
 }) {
   const router = useRouter();
+  const { t } = useT();
+  const noticeText = notice === undefined ? t("dr.koNotice") : notice;
   const [saved, setSaved] = useState<DraftFields>(initial);
   const [form, setForm] = useState<DraftFields>(initial);
   const [phase, setPhase] = useState<Phase>("edit");
   const [message, setMessage] = useState<string | null>(null);
 
   const trimmed = useMemo(() => ({ title: form.title.trim(), quote: form.quote.trim(), text_ru: form.text_ru.trim() }), [form]);
-  const check = DraftSchema.safeParse(trimmed);
-  const problem = check.success ? null : check.error.issues[0]?.message ?? "Проверьте поля";
+  const check = useMemo(() => draftSchema(t).safeParse(trimmed), [t, trimmed]);
+  const problem = check.success ? null : check.error.issues[0]?.message ?? t("dr.check");
   const quote = quoteMatch(trimmed.quote, trimmed.text_ru);
   const quoteMissing = quote === "missing";
   const changed = draftChanged(saved, trimmed);
@@ -58,22 +59,21 @@ export function DraftEditor({
   const diff = useMemo(() => {
     const text = diffDraft(saved.text_ru, trimmed.text_ru, sources);
     const q = diffDraft(saved.quote, trimmed.quote, [...sources, saved.text_ru, trimmed.text_ru]);
-    const t = diffDraft(saved.title, trimmed.title, [...sources, saved.text_ru, trimmed.text_ru]);
-    return { spelling: [...text.spelling, ...q.spelling, ...t.spelling], added: [...text.added, ...q.added] };
+    const ti = diffDraft(saved.title, trimmed.title, [...sources, saved.text_ru, trimmed.text_ru]);
+    return { spelling: [...text.spelling, ...q.spelling, ...ti.spelling], added: [...text.added, ...q.added] };
   }, [saved, trimmed, sources]);
   const notes =
     changed && (diff.spelling.length > 0 || diff.added.length > 0 || quote === "spelling") ? (
       <div className="flex flex-col gap-2" aria-live="polite">
         {(diff.spelling.length > 0 || quote === "spelling") && (
           <p role="status" className={cardCls("deep", "none", "px-4 py-3 text-sm text-ink-soft")}>
-            ✓ Исправлено написание
+            {t("dr.spellFixed")}
             {diff.spelling.length > 0 ? `: ${diff.spelling.slice(0, 4).map((s) => `«${s.from}» → «${s.to}»`).join(", ")}` : ""}
           </p>
         )}
         {diff.added.length > 0 && (
           <p role="status" className={cardCls("deep", "none", "px-4 py-3 text-sm text-warning")}>
-            Новое в тексте: {diff.added.slice(0, 3).map((a) => `«${a}»`).join(", ")}. Рассказчик этого не говорил — проверьте, что глава
-            остаётся его словами.
+            {t("dr.added", { list: diff.added.slice(0, 3).map((a) => `«${a}»`).join(", ") })}
           </p>
         )}
       </div>
@@ -108,7 +108,7 @@ export function DraftEditor({
       });
       const data = (await res.json()) as DraftSaveResult & { error?: string; issues?: { message: string }[] };
       if (!res.ok) {
-        setMessage(data.issues?.[0]?.message ?? data.message ?? "Не получилось сохранить. Попробуйте ещё раз.");
+        setMessage(data.issues?.[0]?.message ?? data.message ?? t("dr.saveFail"));
         setPhase("error");
         return;
       }
@@ -118,7 +118,7 @@ export function DraftEditor({
       router.push(data.namesNote ? `${chapterUrl}${chapterUrl.includes("?") ? "&" : "?"}names=${encodeURIComponent(data.namesNote)}` : chapterUrl);
       router.refresh();
     } catch {
-      setMessage("Нет связи. Правки не потерялись — нажмите «Сохранить» ещё раз.");
+      setMessage(t("dr.offline"));
       setPhase("error");
     }
   }
@@ -135,12 +135,12 @@ export function DraftEditor({
       }}
     >
       <label className={label}>
-        Заголовок главы
+        {t("dr.fTitle")}
         <input name="title" value={form.title} onChange={set("title")} maxLength={DRAFT_LIMITS.title} disabled={saving} className={field} autoComplete="off" />
       </label>
 
       <label className={label}>
-        Цитата — главная фраза рассказчика
+        {t("dr.fQuote")}
         <textarea
           name="quote"
           value={form.quote}
@@ -151,16 +151,16 @@ export function DraftEditor({
           className={`${field} font-serif`}
           aria-describedby={quoteMissing ? "quote-warning" : undefined}
         />
-        {linked && <span className="text-sm text-muted">Эта фраза есть и в тексте главы — правка меняет её в обоих местах.</span>}
+        {linked && <span className="text-sm text-muted">{t("dr.linked")}</span>}
         {quoteMissing && (
           <span id="quote-warning" role="status" className={cardCls("deep", "none", "px-4 py-3 text-sm text-warning")}>
-            Этой фразы нет в тексте главы. Цитата должна быть словами рассказчика — поправьте её так же, как в тексте.
+            {t("dr.unlinked")}
           </span>
         )}
       </label>
 
       <label className={label}>
-        Текст главы
+        {t("dr.fText")}
         <textarea
           name="text_ru"
           value={form.text_ru}
@@ -183,23 +183,23 @@ export function DraftEditor({
 
       {phase === "confirm" ? (
         <section className={cardCls("deep", "none", "flex flex-col gap-3 p-5")} aria-live="polite">
-          <p className="text-elder">Сохранить правки?</p>
-          {notice && <p className="text-ink-soft">{notice}</p>}
+          <p className="text-elder">{t("dr.confirm")}</p>
+          {noticeText && <p className="text-ink-soft">{noticeText}</p>}
           {notes}
-          {quoteMissing && <p className="text-warning">Цитаты нет в тексте — всё равно сохранить?</p>}
+          {quoteMissing && <p className="text-warning">{t("dr.quoteMissing")}</p>}
           <div className="flex flex-col gap-3 sm:flex-row">
             <button type="button" onClick={() => void save()} className={buttonCls("primary", "lg", MAIN)}>
-              Да, сохранить
+              {t("dr.yes")}
             </button>
             <button type="button" onClick={() => setPhase("edit")} className={buttonCls("secondary", "lg")}>
-              Ещё поправлю
+              {t("dr.more")}
             </button>
           </div>
         </section>
       ) : saving ? (
         <section className={cardCls("deep", "none", "flex items-center gap-3 p-5")} aria-live="polite">
           <span aria-hidden className="size-4 shrink-0 animate-pulse rounded-full bg-seal" />
-          <p className="text-elder">Сохранили — обновляем перевод…</p>
+          <p className="text-elder">{t("dr.saved")}</p>
         </section>
       ) : (
         <div className="flex flex-col gap-3 sm:flex-row">
@@ -208,10 +208,10 @@ export function DraftEditor({
             disabled={Boolean(problem) || !changed}
             className={buttonCls("primary", "lg", MAIN)}
           >
-            Сохранить
+            {t("bookAny.edit.save")}
           </button>
           <Link href={chapterUrl} className={buttonCls("secondary", "lg", "button")}>
-            {changed ? "Отменить" : "К главе"}
+            {changed ? t("pay.cancel") : t("dr.toChapter")}
           </Link>
         </div>
       )}

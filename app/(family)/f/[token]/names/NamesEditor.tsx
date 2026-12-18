@@ -16,7 +16,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { ConfirmButton } from "@/components/decisions/ConfirmButton";
-import { CONFIRMED_LABEL, ENTITY_CONFIRM_LABEL } from "@/lib/decisions/shared";
+import { useT } from "@/lib/i18n/client";
 import type { FamilyEntity, FamilyEntityKind } from "@/lib/types";
 
 /** Запись словаря (name_kk — #298, в FamilyEntity с #370). */
@@ -30,18 +30,12 @@ export interface ChapterRef {
   title: string;
 }
 
-const KINDS: { kind: FamilyEntityKind; ru: string; ko: string; one: string; empty: string }[] = [
-  { kind: "person", ru: "Люди", ko: "사람", one: "Человек", empty: "Пока никого" },
-  { kind: "place", ru: "Места", ko: "장소", one: "Место", empty: "Пока ни одного места" },
-  { kind: "word", ru: "Слова", ko: "낱말", one: "Слово", empty: "Пока ни одного слова" },
+// Л9c (#1177): подписи видов записей и подсказки полей — ключи nm.kind.* / nm.one.* / nm.empty.* / nm.hint.*; корейская подпись раздела (사람 …) — самоназвание
+const KINDS: { kind: FamilyEntityKind; ko: string }[] = [
+  { kind: "person", ko: "사람" },
+  { kind: "place", ko: "장소" },
+  { kind: "word", ko: "낱말" },
 ];
-
-/** #412: подсказки полей — свои у людей, мест и слов. */
-export const KIND_HINTS: Readonly<Record<FamilyEntityKind, { name: string; about: string; aboutEdit: string }>> = {
-  person: { name: "Как пишется по-русски, например: Анна Петровна", about: "Кто это", aboutEdit: "например: сосед, друг детства" },
-  place: { name: "Как пишется по-русски, например: Уштобе", about: "Что это за место", aboutEdit: "например: посёлок, где жили до войны" },
-  word: { name: "Как пишется по-русски, например: кукси", about: "Что значит это слово", aboutEdit: "например: холодная лапша, летнее блюдо" },
-};
 
 const field = "w-full rounded-card border border-line bg-paper px-4 py-3 text-lg text-ink placeholder:text-muted focus:border-ink focus:outline-none";
 const primary = "min-h-12 rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper active:bg-seal-dark disabled:opacity-50";
@@ -53,13 +47,13 @@ interface Notice {
   book?: boolean;
 }
 
-async function send(url: string, method: string, body: unknown): Promise<{ ok: boolean; data: { message?: string; bookOutdated?: boolean } }> {
+async function send(url: string, method: string, body: unknown): Promise<{ ok: boolean; offline?: boolean; data: { message?: string; bookOutdated?: boolean } }> {
   try {
     const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const data = (await res.json().catch(() => ({}))) as { message?: string; bookOutdated?: boolean };
     return { ok: res.ok, data };
   } catch {
-    return { ok: false, data: { message: "Нет связи. Проверьте интернет и попробуйте ещё раз." } };
+    return { ok: false, offline: true, data: {} };
   }
 }
 
@@ -70,7 +64,7 @@ export function NamesEditor({
   ko = true,
   koUi = ko,
   kk = false,
-  to = "на казахский",
+  to = "на казахский", // i18n-ok: значение по умолчанию для русского интерфейса, как было
   review = false,
   readOnly = false,
 }: {
@@ -89,12 +83,13 @@ export function NamesEditor({
   readOnly?: boolean;
 }) {
   const router = useRouter();
+  const { t } = useT();
   const [notice, setNotice] = useState<Notice | null>(null);
   const api = `/api/families/${encodeURIComponent(token)}/entities`;
   const titles = new Map(chapters.map((c) => [c.id, c.title]));
 
   const done = (r: Awaited<ReturnType<typeof send>>) => {
-    setNotice({ ok: r.ok, text: r.data.message ?? (r.ok ? "Сохранили" : "Не получилось сохранить. Попробуйте ещё раз."), book: r.ok && r.data.bookOutdated });
+    setNotice({ ok: r.ok, text: r.data.message ?? (r.offline ? t("dec.offline") : r.ok ? t("dr.srv.saved") : t("dr.saveFail")), book: r.ok && r.data.bookOutdated });
     if (r.ok) router.refresh();
     return r.ok;
   };
@@ -106,7 +101,7 @@ export function NamesEditor({
           <p>{notice.ok ? "✓ " : ""}{notice.text}</p>
           {notice.book && (
             <Link href={`/book/${token}`} className="inline-flex min-h-12 items-center font-semibold text-seal">
-              Пересобрать книгу →
+              {t("nm.rebuild")}
             </Link>
           )}
         </div>
@@ -114,7 +109,7 @@ export function NamesEditor({
 
       {entities.length === 0 && (
         <p className="rounded-card bg-paper-deep p-4 text-ink-soft">
-          {readOnly ? "Словарь заполняется сам, когда собирается очередная глава. Пока здесь пусто." : "Словарь заполняется сам, когда собирается очередная глава. Пока здесь пусто — можно добавить имена вручную ниже."}
+          {readOnly ? t("nm.emptyRo") : t("nm.empty")}
         </p>
       )}
 
@@ -126,14 +121,14 @@ export function NamesEditor({
             <h2 className="text-sm tracking-widest text-seal uppercase">
               {koUi ? (
                 <>
-                  {k.ru} <span lang="ko">· {k.ko}</span>
+                  {t(`nm.kind.${k.kind}`)} <span lang="ko">· {k.ko}</span>
                 </>
               ) : (
-                k.ru
+                t(`nm.kind.${k.kind}`)
               )}
             </h2>
             {list.length === 0 ? (
-              <p className="text-muted">{k.empty}</p>
+              <p className="text-muted">{t(`nm.empty.${k.kind}`)}</p>
             ) : (
               <ul className="flex flex-col gap-3">
                 {list.map((e) => (
@@ -175,6 +170,7 @@ function EntityCard({
   review: boolean;
   readOnly: boolean;
 }) {
+  const { t } = useT();
   const [mode, setMode] = useState<"view" | "edit" | "merge">("view");
   const initial = () => ({ name_ru: entity.name_ru, name_ko: entity.name_ko ?? "", name_kk: entity.name_kk ?? "", description: entity.description ?? "" });
   const [form, setForm] = useState(initial);
@@ -207,38 +203,38 @@ function EntityCard({
       {mode === "edit" ? (
         <div className="flex flex-col gap-3">
           <label className="flex flex-col gap-1">
-            <span className="text-sm text-muted">По-русски</span>
+            <span className="text-sm text-muted">{t("nm.byRu")}</span>
             <input value={form.name_ru} onChange={set("name_ru")} maxLength={80} className={field} autoComplete="off" disabled={busy} />
           </label>
           {ko && (
             <label className="flex flex-col gap-1">
-              <span className="text-sm text-muted">По-корейски</span>
+              <span className="text-sm text-muted">{t("nm.byKo")}</span>
               <input value={form.name_ko} onChange={set("name_ko")} maxLength={80} className={field} autoComplete="off" lang="ko" disabled={busy} />
             </label>
           )}
           {kkField && (
             <label className="flex flex-col gap-1">
-              <span className="text-sm text-muted">По-казахски</span>
+              <span className="text-sm text-muted">{t("nm.byKk")}</span>
               <input value={form.name_kk} onChange={set("name_kk")} maxLength={80} className={field} autoComplete="off" lang="kk" disabled={busy} />
             </label>
           )}
           <label className="flex flex-col gap-1">
-            <span className="text-sm text-muted">Кто это или что это</span>
-            <input value={form.description} onChange={set("description")} maxLength={200} className={field} autoComplete="off" disabled={busy} placeholder={KIND_HINTS[entity.kind].aboutEdit} />
+            <span className="text-sm text-muted">{t("nm.about")}</span>
+            <input value={form.description} onChange={set("description")} maxLength={200} className={field} autoComplete="off" disabled={busy} placeholder={t(`nm.hint.${entity.kind}.edit`)} />
           </label>
           <p className="text-sm text-muted">
             {entity.kind === "word" && ko
-              ? "Русское написание заменится во всех главах. Корейское слово общее (например, 아버지) — в готовых главах оно не меняется, его возьмёт перевод новых глав."
+              ? t("nm.note.word")
               : kkField
-                ? `Новое написание заменит старое во всех главах книги, а главы с этим именем переведём ${to} заново.`
-                : "Новое написание заменит старое во всех главах книги."}
+                ? t("nm.note.kk", { to })
+                : t("nm.note")}
           </p>
           <div className="flex flex-wrap gap-3">
             <button type="button" onClick={() => void save()} disabled={busy || !form.name_ru.trim()} className={primary}>
-              {busy ? "Сохраняем…" : "Сохранить"}
+              {busy ? t("dec.saving") : t("bookAny.edit.save")}
             </button>
             <button type="button" onClick={() => setMode("view")} disabled={busy} className={secondary}>
-              Отмена
+              {t("nm.cancel")}
             </button>
           </div>
         </div>
@@ -258,7 +254,7 @@ function EntityCard({
             )}
           </p>
           {entity.description && <p className="text-ink-soft">{entity.description}</p>}
-          {entity.source === "family" && <p className="text-sm text-jade">{CONFIRMED_LABEL}</p>}
+          {entity.source === "family" && <p className="text-sm text-jade">{t("nm.confirmed")}</p>}
         </div>
       )}
 
@@ -275,9 +271,9 @@ function EntityCard({
       {mode === "merge" && (
         <div className="flex flex-col gap-3 rounded-card bg-paper-deep p-3">
           <label className="flex flex-col gap-1">
-            <span>«{entity.name_ru}» — это то же, что…</span>
+            <span>{t("nm.mergeQ", { name: entity.name_ru })}</span>
             <select value={into} onChange={(ev) => (setInto(ev.target.value), setSure(false))} className={field} disabled={busy}>
-              <option value="">выберите</option>
+              <option value="">{t("nm.choose")}</option>
               {others.map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.name_ru}
@@ -289,15 +285,15 @@ function EntityCard({
           </label>
           {target && (
             <p className="text-sm text-ink-soft">
-              Во всех главах «{entity.name_ru}» заменится на «{target.name_ru}», останется одна запись.
+              {t("nm.mergeNote", { from: entity.name_ru, to: target.name_ru })}
             </p>
           )}
           <div className="flex flex-wrap gap-3">
             <button type="button" onClick={() => void merge()} disabled={busy || !into} className={primary}>
-              {busy ? "Объединяем…" : sure ? "Да, объединить" : "Объединить"}
+              {busy ? t("nm.merging") : sure ? t("nm.mergeYes") : t("nm.merge")}
             </button>
             <button type="button" onClick={() => (setMode("view"), setSure(false))} disabled={busy} className={secondary}>
-              Отмена
+              {t("nm.cancel")}
             </button>
           </div>
         </div>
@@ -310,19 +306,19 @@ function EntityCard({
             onClick={() => (setForm(initial()), setMode("edit"))}
             className={secondary}
           >
-            ✎ Исправить
+            {t("nm.fix")}
           </button>
           {review && entity.source !== "family" && (
             <ConfirmButton
               token={token}
               refTo={{ type: "entity", id: entity.id }}
-              label={ENTITY_CONFIRM_LABEL[entity.kind]}
+              label={t(`nm.ok.${entity.kind}`)}
               onDone={(ok, text) => void onDone({ ok, data: { message: text } })}
             />
           )}
           {others.length > 0 && (
             <button type="button" onClick={() => setMode("merge")} className={secondary}>
-              Это тот же…
+              {t("nm.same")}
             </button>
           )}
         </div>
@@ -332,6 +328,7 @@ function EntityCard({
 }
 
 function AddForm({ api, onDone, ko, kk }: { api: string; onDone: (r: Awaited<ReturnType<typeof send>>) => boolean; ko: boolean; kk: boolean }) {
+  const { t } = useT();
   const empty = { kind: "person" as FamilyEntityKind, name_ru: "", name_ko: "", name_kk: "", description: "" };
   const [form, setForm] = useState(empty);
   const [busy, setBusy] = useState(false);
@@ -347,8 +344,8 @@ function AddForm({ api, onDone, ko, kk }: { api: string; onDone: (r: Awaited<Ret
   };
   return (
     <section ref={early} className="flex flex-col gap-3 border-t border-line pt-6">
-      <h2 className="font-serif text-2xl">Добавить в словарь</h2>
-      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Что добавляем">
+      <h2 className="font-serif text-2xl">{t("nm.addTitle")}</h2>
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t("nm.addAria")}>
         {KINDS.map((k) => (
           <button
             key={k.kind}
@@ -358,20 +355,20 @@ function AddForm({ api, onDone, ko, kk }: { api: string; onDone: (r: Awaited<Ret
             onClick={() => setForm({ ...form, kind: k.kind })}
             className={`min-h-12 rounded-button border px-4 ${form.kind === k.kind ? "border-ink bg-paper-deep font-semibold" : "border-line bg-paper text-ink-soft"}`}
           >
-            {k.one}
+            {t(`nm.one.${k.kind}`)}
           </button>
         ))}
       </div>
-      <input name="name_ru" value={form.name_ru} onChange={(e) => setForm({ ...form, name_ru: e.target.value })} maxLength={80} className={field} placeholder={KIND_HINTS[form.kind].name} autoComplete="off" disabled={busy} />
+      <input name="name_ru" value={form.name_ru} onChange={(e) => setForm({ ...form, name_ru: e.target.value })} maxLength={80} className={field} placeholder={t(`nm.hint.${form.kind}.name`)} autoComplete="off" disabled={busy} />
       {ko && (
-        <input name="name_ko" value={form.name_ko} onChange={(e) => setForm({ ...form, name_ko: e.target.value })} maxLength={80} className={field} placeholder="По-корейски (если знаете)" lang="ko" autoComplete="off" disabled={busy} />
+        <input name="name_ko" value={form.name_ko} onChange={(e) => setForm({ ...form, name_ko: e.target.value })} maxLength={80} className={field} placeholder={t("nm.phKo")} lang="ko" autoComplete="off" disabled={busy} />
       )}
       {kkField && (
-        <input name="name_kk" value={form.name_kk} onChange={(e) => setForm({ ...form, name_kk: e.target.value })} maxLength={80} className={field} placeholder="По-казахски (если знаете)" lang="kk" autoComplete="off" disabled={busy} />
+        <input name="name_kk" value={form.name_kk} onChange={(e) => setForm({ ...form, name_kk: e.target.value })} maxLength={80} className={field} placeholder={t("nm.phKk")} lang="kk" autoComplete="off" disabled={busy} />
       )}
-      <input name="description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={200} className={field} placeholder={KIND_HINTS[form.kind].about} autoComplete="off" disabled={busy} />
+      <input name="description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={200} className={field} placeholder={t(`nm.hint.${form.kind}.about`)} autoComplete="off" disabled={busy} />
       <button type="button" onClick={() => void add()} disabled={busy || !form.name_ru.trim()} className={`${primary} self-start`}>
-        {busy ? "Добавляем…" : "Добавить"}
+        {busy ? t("nm.adding") : t("nm.add")}
       </button>
     </section>
   );

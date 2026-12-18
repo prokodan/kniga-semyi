@@ -16,5 +16,10 @@ import { bookAny } from "./en/book-any";
 import { bookTexts } from "./en/book-texts";
 import { pay } from "./en/pay";
 import { listen } from "./en/listen";
+import { interview } from "./en/interview";
+import { chapter } from "./en/chapter";
+import { draft } from "./en/draft";
+import { decisions } from "./en/decisions";
+import { names } from "./en/names";
 
-export const en: Record<Key, string> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen };
+export const en: Record<Key, string> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...interview, ...chapter, ...draft, ...decisions, ...names };

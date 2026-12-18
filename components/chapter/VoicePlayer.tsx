@@ -1,5 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { RU_T } from "@/lib/i18n/ru-t";
+import type { T } from "@/lib/i18n/translate";
 
 // Плеер голоса: одна большая кнопка ▶ / ❚❚, полоса прогресса, время. Без библиотек.
 // Глава — несколько записей (основной ответ + ответы на уточнения): играем подряд в одном <audio>,
@@ -188,7 +190,7 @@ export function useVoiceChain(parts: VoicePart[]): [React.RefObject<HTMLAudioEle
 }
 
 /** Большая кнопка ▶ / ❚❚ и полоса перемотки по всей цепочке. */
-export function VoiceControls({ chain, label = "Слушать голос" }: { chain: VoiceChain; label?: string }) {
+export function VoiceControls({ chain, label, t = RU_T }: { chain: VoiceChain; label?: string; t?: T }) {
   const { playing, loading, total, global } = chain;
   const progress = total ? Math.min(1000, Math.round((global / total) * 1000)) : 0;
   return (
@@ -196,7 +198,7 @@ export function VoiceControls({ chain, label = "Слушать голос" }: { 
       <button
         type="button"
         onClick={() => void chain.toggle()}
-        aria-label={playing ? "Пауза" : label}
+        aria-label={playing ? t("listen.pause") : (label ?? t("listen.playVoice"))}
         className="flex size-24 items-center justify-center rounded-full bg-seal text-paper shadow-card transition-transform active:scale-95 active:bg-seal-dark"
       >
         {playing ? (
@@ -218,7 +220,7 @@ export function VoiceControls({ chain, label = "Слушать голос" }: { 
           max={1000}
           value={progress}
           onChange={(e) => total && chain.seekGlobal((Number(e.target.value) / 1000) * total)}
-          aria-label="Перемотка"
+          aria-label={t("listen.seek")}
           className="h-12 flex-1 accent-seal"
           disabled={!total}
         />
@@ -229,29 +231,29 @@ export function VoiceControls({ chain, label = "Слушать голос" }: { 
 }
 
 /** Отказ телефона воспроизвести запись: ссылка на файл текущей записи. */
-export function VoiceFailed({ src }: { src: string }) {
+export function VoiceFailed({ src, t = RU_T }: { src: string; t?: T }) {
   return (
     <div className="flex flex-col items-center gap-2 text-center">
-      <p className="text-ink-soft">Телефон не смог воспроизвести запись здесь.</p>
+      <p className="text-ink-soft">{t("listen.failed")}</p>
       <a href={src} className="inline-flex min-h-12 items-center text-seal underline underline-offset-4">
-        Открыть запись отдельно
+        {t("listen.openRecording")}
       </a>
     </div>
   );
 }
 
-export function VoicePlayer({ parts }: { parts: VoicePart[] }) {
+export function VoicePlayer({ parts, t = RU_T }: { parts: VoicePart[]; t?: T }) {
   const [audio, chain] = useVoiceChain(parts);
-  if (chain.failed) return <VoiceFailed src={parts[chain.index]?.src ?? parts[0]!.src} />;
+  if (chain.failed) return <VoiceFailed src={parts[chain.index]?.src ?? parts[0]!.src} t={t} />;
 
   return (
     <div className="flex w-full flex-col items-center gap-4">
       <audio ref={audio} src={chain.initialSrc} preload="metadata" playsInline />
-      <VoiceControls chain={chain} />
-      {!chain.playing && chain.global === 0 && <p className="text-ink-soft">Нажмите, чтобы услышать живой голос</p>}
+      <VoiceControls chain={chain} t={t} />
+      {!chain.playing && chain.global === 0 && <p className="text-ink-soft">{t("listen.tap")}</p>}
       {recordingOf(parts, chain.index).of > 1 && (
         <p className="text-sm text-muted">
-          Запись {recordingOf(parts, chain.index).n} из {recordingOf(parts, chain.index).of}: рассказ и ответы на уточнения
+          {t("listen.partOf", { n: recordingOf(parts, chain.index).n, of: recordingOf(parts, chain.index).of })}
         </p>
       )}
     </div>

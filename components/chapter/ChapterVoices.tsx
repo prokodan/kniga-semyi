@@ -4,6 +4,8 @@ import { prevStory } from "./voice-chain";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { fmt, VoiceControls, VoiceFailed, type VoicePart } from "./VoicePlayer";
+import { RU_T } from "@/lib/i18n/ru-t";
+import type { T } from "@/lib/i18n/translate";
 
 // #516 (флаг book_assembler — страница /listen/chapter существует только с ним): голоса главы одним плеером.
 // Сверху — какой рассказ звучит («Рассказ 2 из 5» и его название), большая кнопка, перемотка по главе, полоса главы
@@ -28,27 +30,30 @@ export function ChapterVoices({
   artist,
   album,
   between,
+  t = RU_T,
 }: {
   items: ChapterVoiceItem[];
   artist: string;
   album: string;
   /** между плеером и списком рассказов (эпиграф главы) */
   between?: React.ReactNode;
+  /** Л9c: подписи — на языке книги (страница /listen даёт listenT(язык)); по умолчанию русские */
+  t?: T;
 }) {
-  const { audio, chain, playable, parts, current, story, started, shares, into, storyLen, goStory, playIndex } = useChapterVoices(items, artist, album);
+  const { audio, chain, playable, parts, current, story, started, shares, into, storyLen, goStory, playIndex } = useChapterVoices(items, artist, album, t);
 
   return (
     <div className="flex w-full flex-col items-center gap-7">
       {!parts.length ? (
-        <p className={cardCls("deep", "none", "px-5 py-4 text-ink-soft")}>Записи скоро появятся здесь.</p>
+        <p className={cardCls("deep", "none", "px-5 py-4 text-ink-soft")}>{t("listen.soonMany")}</p>
       ) : (
       <div className="flex w-full flex-col items-center gap-4">
         <audio ref={audio} src={chain.initialSrc} preload="metadata" playsInline />
         <div className="flex min-h-20 flex-col items-center gap-1" aria-live="polite" data-testid="chapter-now">
           <p className="text-sm tracking-widest text-seal uppercase">
-            Рассказ {current + 1} из {playable.length}
+            {t("listen.storyOf", { n: current + 1, of: playable.length })}
           </p>
-          <p className="font-serif text-xl leading-snug">{story?.title ?? "Рассказ"}</p>
+          <p className="font-serif text-xl leading-snug">{story?.title ?? t("listen.story")}</p>
           {story?.caption && <p className="text-sm text-muted">{story.caption}</p>}
           {story?.caption && story.captionSecond && (
             <p className="text-sm text-muted" lang={story.captionSecond.lang} data-testid="chapter-now-caption-second">
@@ -58,9 +63,9 @@ export function ChapterVoices({
           {story?.source && <p className="text-sm text-muted">{story.source}</p>}
         </div>
         {chain.failed ? (
-          <VoiceFailed src={parts[chain.index]?.src ?? parts[0]!.src} />
+          <VoiceFailed src={parts[chain.index]?.src ?? parts[0]!.src} t={t} />
         ) : (
-          <VoiceControls chain={chain} label={started ? "Слушать дальше" : "Слушать главу"} />
+          <VoiceControls chain={chain} label={started ? t("listen.playOn") : t("listen.playChapter")} t={t} />
         )}
 
         {playable.length > 1 && (
@@ -84,7 +89,7 @@ export function ChapterVoices({
               disabled={current === 0 && into <= 3}
               className={buttonCls("secondary", "md", "disabled:opacity-40")}
             >
-              ← Предыдущий
+              {t("listen.prev")}
             </button>
             <button
               type="button"
@@ -92,11 +97,11 @@ export function ChapterVoices({
               disabled={current >= playable.length - 1}
               className={buttonCls("secondary", "md", "disabled:opacity-40")}
             >
-              Следующий →
+              {t("listen.next")}
             </button>
           </div>
         ) : null}
-        {!started && <p className="text-ink-soft">Нажмите — рассказы главы прозвучат один за другим</p>}
+        {!started && <p className="text-ink-soft">{t("listen.chapterNote")}</p>}
       </div>
       )}
 
@@ -104,13 +109,13 @@ export function ChapterVoices({
 
       <section className="flex w-full flex-col gap-2 text-left" aria-labelledby="voices-title">
         <h3 id="voices-title" className="text-sm tracking-widest text-muted uppercase">
-          Рассказы главы по порядку
+          {t("listen.order")}
         </h3>
         <ol className="flex flex-col gap-2">
           {items.map((v, n) => {
             const pi = playIndex.get(v.storyId);
             const on = pi === current && pi != null;
-            const label = `${n + 1}. ${v.title ?? "Рассказ"}`;
+            const label = `${n + 1}. ${v.title ?? t("listen.story")}`;
             return (
               <li
                 key={v.storyId}
@@ -122,23 +127,23 @@ export function ChapterVoices({
                   <button
                     type="button"
                     onClick={() => goStory(pi, true)}
-                    aria-label={`Слушать: ${label}`}
+                    aria-label={t("listen.playItem", { label })}
                     className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3 text-left"
                   >
                     <StoryLine caption={v.caption} second={v.captionSecond} label={label} source={v.source} />
                     <span className={`shrink-0 text-sm ${on ? "text-seal" : "text-ink-soft"}`}>
-                      {on && chain.playing ? "звучит" : v.seconds ? `${fmt(v.seconds)} ▶` : "▶"}
+                      {on && chain.playing ? t("listen.playing") : v.seconds ? `${fmt(v.seconds)} ▶` : "▶"}
                     </span>
                   </button>
                 ) : (
                   <div className="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3">
                     <StoryLine caption={v.caption} second={v.captionSecond} label={label} source={v.source} />
-                    <span className="shrink-0 text-sm text-muted">нет записи</span>
+                    <span className="shrink-0 text-sm text-muted">{t("listen.noRecording")}</span>
                   </div>
                 )}
                 <a
                   href={v.href}
-                  aria-label={`Открыть отдельно: ${label}`}
+                  aria-label={t("listen.openItem", { label })}
                   className="flex min-h-12 w-12 shrink-0 items-center justify-center border-l border-line text-ink-soft"
                 >
                   <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} aria-hidden>

@@ -10,9 +10,14 @@ import { langUi, shownBookLangs, translatingTargetsPhrase, translationsUpdate, u
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { NamesEditor, type ChapterRef } from "./NamesEditor";
 import { toFamilyRegion } from "@/lib/regions/redirect";
+import { getT } from "@/lib/i18n/server";
+import { langOwnName } from "@/lib/book/display";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Словарь имён · Книга семьи", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("nm.meta"), robots: { index: false, follow: false } };
+}
 
 // /f/<токен>/names — словарь имён семьи (#104): люди, места и особые слова книги в одном месте.
 // Исправили написание здесь — оно меняется во всех главах, перевод этих глав (второй язык книги) обновляется.
@@ -26,6 +31,7 @@ export const metadata: Metadata = { title: "Словарь имён · Книг�
 // #414 п. 6: «Имя верное» / «Место верное» / «Слово верное».
 export default async function NamesPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  const { t, locale } = await getT();
   await toFamilyRegion(token, `/f/${token}/names`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
@@ -36,12 +42,17 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
   const ko = langs.includes("ko");
   const koUi = uiHasKorean(langs);
   const ui = langUi(langs);
+  // Л9c: на русском — фразы из lib/pipeline/langs, как было; на других языках интерфейса — самоназвания языков перевода
+  const trUpdate = translationsUpdate(langs, "этих глав обновится сам", "этих глав обновятся сами"); // i18n-ok: русская фраза из lib/pipeline/langs
+  const ruTail = `, а ${trUpdate}.`; // i18n-ok: русская связка, как было
+  const targets = langs.slice(1);
+  const ownNames = targets.map((l) => langOwnName(l)).join(", ");
   const svc = entityService();
   const [entities, chapters, book] = await Promise.all([svc.list(family.id), svc.chapters(family.id), getBookView(family.id)]);
   // #166: глава ещё не собрана — «глава собирается…» (ссылка ведёт на экран ожидания /chapter/<id>)
   const refs: ChapterRef[] = chapters.map((c, i) => ({
     id: c.id,
-    title: c.title?.trim() || (c.status === "ready" ? `Глава ${i + 1}` : "глава собирается…"),
+    title: c.title?.trim() || (c.status === "ready" ? t("nm.chapterN", { n: i + 1 }) : t("nm.chapterWait")),
   }));
 
   return (
@@ -56,23 +67,23 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
         {koUi ? (
           <>
             <p className="text-sm tracking-widest text-muted uppercase">
-              Книга семьи · <span lang="ko">우리 이야기</span>
+              {`${t("brand")} · `}<span lang="ko">우리 이야기</span>
             </p>
             <h1 className="font-serif text-3xl leading-tight">
-              Словарь имён <span className="text-ink-soft" lang="ko">· 이름 사전</span>
+              {`${t("nm.title")} `}<span className="text-ink-soft" lang="ko">· 이름 사전</span>
             </h1>
             {/* одна строка — один текстовый узел: у RU + KR разметка байт в байт как раньше */}
             <p className="text-ink-soft">
-              {`Все люди, места и особые слова из глав — в одном месте. Исправьте написание здесь, и оно поменяется во всех главах книги, а ${translationsUpdate(langs, "этих глав обновится сам", "этих глав обновятся сами")}.`}
+              {locale === "ru" ? `${t("nm.leadBase")}${ruTail}` : t("nm.leadTr", { lang: ownNames })}
             </p>
           </>
         ) : (
           <>
-            <p className="text-sm tracking-widest text-muted uppercase">Книга семьи</p>
-            <h1 className="font-serif text-3xl leading-tight">Словарь имён</h1>
+            <p className="text-sm tracking-widest text-muted uppercase">{t("brand")}</p>
+            <h1 className="font-serif text-3xl leading-tight">{t("nm.title")}</h1>
             <p className="text-ink-soft">
-              Все люди, места и особые слова из глав — в одном месте. Исправьте написание здесь, и оно поменяется во всех главах книги
-              {ui ? `, а ${translationsUpdate(langs, "этих глав обновится сам", "этих глав обновятся сами")}.` : "."}
+              {locale === "ru" ? t("nm.leadBase") : ui ? t("nm.leadTr", { lang: ownNames }) : t("nm.lead")}
+              {locale === "ru" ? (ui ? ruTail : ".") : null}
             </p>
           </>
         )}
@@ -80,12 +91,12 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
 
       {book.outdated && (
         <Link href={`/book/${token}`} className="flex min-h-12 items-center justify-between gap-3 rounded-card border border-gold bg-paper-deep px-4 py-3">
-          <span>Имена в главах поправлены — пересоберите книгу, чтобы PDF обновился</span>
+          <span>{t("nm.outdated")}</span>
           <span className="text-seal">→</span>
         </Link>
       )}
 
-      <NamesEditor token={token} entities={entities} chapters={refs} ko={ko} koUi={koUi} kk={langs.includes("kk")} to={translatingTargetsPhrase(langs) ?? undefined} review readOnly={!canWrite} />
+      <NamesEditor token={token} entities={entities} chapters={refs} ko={ko} koUi={koUi} kk={langs.includes("kk")} to={locale === "ru" ? (translatingTargetsPhrase(langs) ?? undefined) : ownNames || undefined} review readOnly={!canWrite} />
     </main>
   );
 }

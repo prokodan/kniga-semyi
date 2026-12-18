@@ -1,14 +1,20 @@
 // Правка черновика главы (I6): поля, лимиты и проверка «цитата — фраза из текста».
 // Без server-only: тот же код проверяет форму в браузере и тело PATCH на сервере.
 import { z } from "zod";
+import { RU_T } from "@/lib/i18n/ru-t";
+import type { T } from "@/lib/i18n/translate";
 
 export const DRAFT_LIMITS = { title: 120, quote: 400, text_ru: 20000 } as const;
 
-export const DraftSchema = z.object({
-  title: z.string().trim().min(1, "Нужен заголовок").max(DRAFT_LIMITS.title, `Заголовок — до ${DRAFT_LIMITS.title} знаков`),
-  quote: z.string().trim().max(DRAFT_LIMITS.quote, `Цитата — до ${DRAFT_LIMITS.quote} знаков`),
-  text_ru: z.string().trim().min(1, "Текст главы не может быть пустым").max(DRAFT_LIMITS.text_ru, "Текст слишком длинный"),
-});
+/** Л9c (#1177): сообщения проверки полей — на языке интерфейса; без `t` — русские, как было. */
+export const draftSchema = (t: T = RU_T) =>
+  z.object({
+    title: z.string().trim().min(1, t("dr.v.title")).max(DRAFT_LIMITS.title, t("dr.v.titleMax", { n: DRAFT_LIMITS.title })),
+    quote: z.string().trim().max(DRAFT_LIMITS.quote, t("dr.v.quoteMax", { n: DRAFT_LIMITS.quote })),
+    text_ru: z.string().trim().min(1, t("dr.v.textMin")).max(DRAFT_LIMITS.text_ru, t("dr.v.textMax")),
+  });
+
+export const DraftSchema = draftSchema();
 
 export type DraftFields = z.infer<typeof DraftSchema>;
 
@@ -16,7 +22,7 @@ export type DraftFields = z.infer<typeof DraftSchema>;
 export function normalizeForMatch(s: string): string {
   return s
     .toLowerCase()
-    .replace(/ё/g, "е")
+    .replace(/ё/g, "е") // i18n-ok: разбор русского текста
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
 }
@@ -161,7 +167,7 @@ export function hunks(a: string[], b: string[]): { removed: string[]; added: str
 }
 
 /** Короткие служебные слова — их добавление не «новый факт». */
-const FILLER = new Set("и а но да же ли бы не ни в во на с со к ко о об от до по за из у я он она мы они это то так вот уже ещё еще тоже".split(" "));
+const FILLER = new Set("и а но да же ли бы не ни в во на с со к ко о об от до по за из у я он она мы они это то так вот уже ещё еще тоже".split(" ")); // i18n-ok: служебные слова русского текста — разбор, не интерфейс
 
 /** Чем отличается новый текст главы от сохранённого: правки написания и действительно новое. */
 export function diffDraft(before: string, after: string, sources: (string | null | undefined)[] = []): DraftDiff {
@@ -197,7 +203,7 @@ interface Token {
 
 function tokens(s: string): Token[] {
   const out: Token[] = [];
-  for (const m of s.matchAll(/[\p{L}\p{N}]+/gu)) out.push({ w: m[0].toLowerCase().replace(/ё/g, "е"), start: m.index, end: m.index + m[0].length });
+  for (const m of s.matchAll(/[\p{L}\p{N}]+/gu)) out.push({ w: m[0].toLowerCase().replace(/ё/g, "е"), start: m.index, end: m.index + m[0].length }); // i18n-ok: разбор русского текста
   return out;
 }
 

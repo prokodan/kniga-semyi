@@ -5,6 +5,7 @@
 // Ф2 (флаг accounts_v1, `cards`): истории главы — карточками «лесенки» (lib/book/layout.ts): у короткой главы выноски
 // нет, выноска не повторяет первое предложение, подряд короткие истории одной темы — одна карточка.
 import { useState } from "react";
+import { useT } from "@/lib/i18n/client";
 import { Quote } from "@/components/chapter/Quote";
 import { LANG_OWN, type ChapterPiece, type ChapterText as Text } from "@/lib/book/chapters";
 import { chapterCards, piecesBody, pullQuote } from "@/lib/book/layout";
@@ -24,6 +25,7 @@ function Piece({ p }: { p: Exclude<ChapterPiece, { kind: "caption" }> }) {
 const captionCls = "mt-2 font-serif text-xl leading-snug font-semibold text-ink";
 
 export function ChapterText({ texts, cards = false }: { texts: Text[]; cards?: boolean }) {
+  const { t } = useT();
   const [lang, setLang] = useState(texts[0]?.lang ?? "ru");
   if (!texts.length) return null;
   // короткая ли глава — по первому языку (русский оригинал): в переводе слов меньше, а история та же
@@ -33,7 +35,7 @@ export function ChapterText({ texts, cards = false }: { texts: Text[]; cards?: b
       {texts.length > 1 && (
         <div
           role="tablist"
-          aria-label="Язык главы"
+          aria-label={t("ch.langAria")}
           data-testid="chapter-langs"
           className={`grid w-full rounded-button border border-line bg-paper p-1 ${texts.length > 2 ? "grid-cols-3" : "grid-cols-2"}`}
         >

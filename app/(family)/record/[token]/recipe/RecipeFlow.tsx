@@ -3,7 +3,7 @@
 // хранилище и шифруется, история — /api/stories с questionId = recipe-<n>-<пункт>) → POST /api/recipe { answered } →
 // следующий вопрос, уточнение или конец рецепта с карточкой. «Пропустить» — вопрос закрыт без ответа; отказ голосом
 // («не хочу об этом», в том числе по-казахски) — тоже. После рецепта — «Записать ещё рецепт» (до трёх) или «К книге».
-// Тексты экрана — по-русски (новый блок; i18n — отдельной задачей, как у остальных экранов записи до I1).
+// Тексты экрана — ключами rcp.* (Л9c, #1177): язык интерфейса; вопросы и приглашение — на языке рассказа (askLang).
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { postJson, Recorder, UploadError, uploadAudio, type Take } from "@/components/recorder";
@@ -17,6 +17,8 @@ import { SiteHeaderV3 } from "@/components/ui/v3/SiteHeaderV3";
 import { RECIPE_PHRASES, type RecipeItem, type RecipeLine } from "@/content/questions/recipe";
 import type { FamilyRecipe } from "@/lib/book/level/recipe";
 import { recipeSay, recipeText, type RecipeAskLang } from "@/lib/interview/recipe-lang";
+import { useT } from "@/lib/i18n/client";
+import type { T } from "@/lib/i18n/translate";
 import { canSpeak, setBrowserFallback, setSpeechLang, speak, stopSpeaking, useQuestionVoice, useSpeechBlocked } from "../../../_ui/speak";
 
 interface Ask {
@@ -35,16 +37,15 @@ interface State {
   pending?: true;
 }
 
-const ITEM_TITLE: Record<RecipeItem, string> = { dish: "Блюдо", need: "Что нужно", steps: "Как готовили", when: "Когда готовили" };
 const ORDER: RecipeItem[] = ["dish", "need", "steps", "when"];
 const POLL_MS = 1500;
 const POLL_TOTAL_MS = 45_000;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function getState(token: string, storytellerId: string): Promise<State> {
+async function getState(token: string, storytellerId: string, t: T): Promise<State> {
   const res = await fetch(`/api/recipe?storytellerId=${encodeURIComponent(storytellerId)}`, { headers: { "x-family-token": token }, cache: "no-store" });
   const data = (await res.json().catch(() => ({}))) as State & { message?: string };
-  if (!res.ok) throw new UploadError(data.message ?? "Не получилось открыть рецепт. Обновите страницу.");
+  if (!res.ok) throw new UploadError(data.message ?? t("rcp.err.open"));
   return data;
 }
 
@@ -79,6 +80,7 @@ export function RecipeFlow({
   /** Пришли с приглашения («Записать рецепт»): сразу первый вопрос следующего рецепта, без второго «Записать?» */
   autoStart?: boolean;
 }) {
+  const { t } = useT();
   useQuestionVoice(true, token);
   const recording = useSpeechBlocked();
   const [state, setState] = useState<State | null>(null);
@@ -88,7 +90,7 @@ export function RecipeFlow({
   const [take, setTake] = useState(0);
 
   useEffect(() => {
-    getState(token, storyteller.id).then(
+    getState(token, storyteller.id, t).then(
       async (s) => {
         if (autoStart && !s.ask && s.nextN) {
           try {
@@ -99,9 +101,9 @@ export function RecipeFlow({
         }
         setState(s);
       },
-      (e: unknown) => setError(e instanceof Error ? e.message : "Не получилось открыть рецепт."),
+      (e: unknown) => setError(e instanceof Error ? e.message : t("rcp.err.open2")),
     );
-  }, [token, storyteller.id, autoStart]);
+  }, [token, storyteller.id, autoStart, t]);
 
   useEffect(() => {
     if (!askLang) return;
@@ -132,25 +134,25 @@ export function RecipeFlow({
       try {
         setState(await postJson<State>("/api/recipe", token, { storytellerId: storyteller.id, ...body }));
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Не получилось. Попробуйте ещё раз.");
+        setError(e instanceof Error ? e.message : t("rcp.err.generic"));
       } finally {
         setBusy(false);
       }
     },
-    [token, storyteller.id],
+    [token, storyteller.id, t],
   );
 
-  async function onSend(t: Take, onProgress: (p: number) => void) {
+  async function onSend(tk: Take, onProgress: (p: number) => void) {
     if (!ask) return;
     stopSpeaking();
     setError(null);
-    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: t, onProgress });
+    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: tk, onProgress });
     const { storyId } = await postJson<{ storyId: string }>("/api/stories", token, {
       storytellerId: storyteller.id,
       path,
       questionId: ask.questionId,
       block: null,
-      durationSec: t.durationSec || null,
+      durationSec: tk.durationSec || null,
       sessionId: null,
     });
     setWaiting(true);
@@ -162,7 +164,7 @@ export function RecipeFlow({
         await sleep(POLL_MS);
         next = await postJson<State>("/api/recipe", token, { storytellerId: storyteller.id, action: "answered", storyId });
       }
-      setState(next.pending ? await getState(token, storyteller.id) : next);
+      setState(next.pending ? await getState(token, storyteller.id, t) : next);
       setTake((n) => n + 1);
     } finally {
       setWaiting(false);
@@ -212,29 +214,29 @@ export function RecipeFlow({
   const body = (
     <>
       {error && <p className={C.error}>{error}</p>}
-      {!state && !error && <p className={C.soft}>Открываем рецепт…</p>}
+      {!state && !error && <p className={C.soft}>{t("rcp.opening")}</p>}
 
       {/* рецепт ещё не начат — приглашение */}
       {state && !ask && !last && (
         <section data-testid="recipe-start" className="flex flex-col gap-4">
-          <h1 className={C.h1}>Запишите рецепт семьи?</h1>
+          <h1 className={C.h1}>{t("rcp.inviteTitle")}</h1>
           <p className={C.text} {...(askLang ? { lang: askLang } : {})}>
             {askLang ? recipeText(RECIPE_PHRASES.invite, askLang) : RECIPE_PHRASES.invite.ru}
           </p>
           {state.nextN ? (
             <button type="button" data-testid="recipe-begin" disabled={busy} onClick={() => void act({ action: "start", n: state.nextN })} className={C.primary}>
-              Записать рецепт
+              {t("rcp.begin")}
             </button>
           ) : null}
           <Link href={`/f/${token}`} className={C.quiet}>
-            Не сейчас
+            {t("rcp.notNow")}
           </Link>
         </section>
       )}
 
       {waiting && (
         <div className={C.card} aria-live="polite">
-          <p className={C.text}>Слушаем запись…</p>
+          <p className={C.text}>{t("rcp.listening")}</p>
         </div>
       )}
 
@@ -243,7 +245,9 @@ export function RecipeFlow({
         <>
           <section data-testid="recipe-question" data-item={ask.item} data-more={ask.more ? "" : undefined} className="flex flex-col gap-3">
             <p className={C.eyebrow}>
-              Рецепт семьи{state.recipes.length > 1 ? ` · ${ask.n}-й` : ""} · {ITEM_TITLE[ask.item]} · {step} из {ORDER.length}
+              {state.recipes.length > 1
+                ? t("rcp.eyebrowN", { n: ask.n, item: t(`rcp.item.${ask.item}`), step, of: ORDER.length })
+                : t("rcp.eyebrow", { item: t(`rcp.item.${ask.item}`), step, of: ORDER.length })}
             </p>
             {bridgeText && <p className={C.bridge}>{bridgeText}</p>}
             <h1 className={C.h1} {...(headIn ? { lang: headIn } : {})}>
@@ -261,15 +265,15 @@ export function RecipeFlow({
             )}
             {canSpeak() && (
               <button type="button" data-testid="recipe-listen" onClick={listen} disabled={recording} className={C.listen}>
-                ▶ Прослушать вопрос
+                {t("rcp.listenQ")}
               </button>
             )}
           </section>
           <div className={v3 ? REC_V3.bottom : "flex flex-col gap-4"}>
             {!v3 && <MicHint />}
-            <Recorder v3={v3} key={`${ask.questionId}-${take}`} onSend={onSend} sendLabel="Отправить ответ" />
+            <Recorder v3={v3} key={`${ask.questionId}-${take}`} onSend={onSend} sendLabel={t("rcp.send")} />
             <button type="button" data-testid="recipe-skip" disabled={busy || recording} onClick={() => void act({ action: "skip", n: ask.n, item: ask.item })} className={C.quiet}>
-              Пропустить вопрос
+              {t("rcp.skip")}
             </button>
           </div>
         </>
@@ -278,27 +282,27 @@ export function RecipeFlow({
       {/* рецепт записан */}
       {state && !ask && last && !waiting && (
         <section data-testid="recipe-done" className="flex flex-col gap-4">
-          <h1 className={C.h1}>Спасибо! Рецепт записан</h1>
+          <h1 className={C.h1}>{t("rcp.doneTitle")}</h1>
           {state.bridge && <p className={C.text}>{state.bridge}</p>}
           {last.card ? (
             <>
-              <p className={C.soft}>Так он будет в книге — словами рассказчика, мы ничего не добавляли:</p>
+              <p className={C.soft}>{t("rcp.doneLead")}</p>
               <RecipeCard recipe={last.card} />
             </>
           ) : (
             <p className={C.text} data-testid="recipe-no-card">
               {last.answered
-                ? "Голос рецепта сохранён. Карточку по шагам собрать не получилось — в книге рецепт будет, только если в ответах хватит слов для него. Его всегда можно послушать по QR-коду."
-                : "Хорошо, рецепт не записываем."}
+                ? t("rcp.noCard")
+                : t("rcp.declined")}
             </p>
           )}
           {state.canMore && state.nextN ? (
             <button type="button" data-testid="recipe-more" disabled={busy} onClick={() => void act({ action: "start", n: state.nextN })} className={C.secondary}>
-              Записать ещё рецепт
+              {t("rcp.more")}
             </button>
           ) : null}
           <Link href={`/f/${token}`} data-testid="recipe-to-book" className={C.primary}>
-            К книге
+            {t("rcp.toBook")}
           </Link>
         </section>
       )}
@@ -311,7 +315,7 @@ export function RecipeFlow({
         <SiteHeaderV3 variant="family" tone="dark" locale={false} />
         <main className={C.main}>
           <Link href={`/f/${token}`} className={REC_V3.back}>
-            ← К книге
+            {t("rcp.back")}
           </Link>
           {body}
         </main>
@@ -320,7 +324,7 @@ export function RecipeFlow({
   }
   return (
     <main className={C.main} data-testid="recipe-flow">
-      <AppHeader back={{ href: `/f/${token}`, label: "← К книге" }} />
+      <AppHeader back={{ href: `/f/${token}`, label: t("rcp.back") }} />
       {body}
     </main>
   );

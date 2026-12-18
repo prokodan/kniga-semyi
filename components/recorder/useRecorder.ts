@@ -14,6 +14,7 @@
 //   после прошлой записи). Не получилось начать следующую часть — мягко завершаем запись с тем, что есть.
 //   Без `partSec` — один рекордер и один файл, как раньше.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useT } from "@/lib/i18n/client";
 import { recorderNow } from "./clock";
 import { clearDraft, loadDraft, startDraft, type DraftMeta } from "./draft";
 import { lastPartSec, partDue } from "./long";
@@ -98,6 +99,11 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta, partSec, onPart
   const [take, setTake] = useState<Take | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const { t } = useT();
+  const tRef = useRef(t); // тексты уведомлений берём в момент события, а не при создании обработчика
+  useEffect(() => {
+    tRef.current = t;
+  });
 
   const rec = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -190,7 +196,7 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta, partSec, onPart
     if (!r || r.state !== "paused") return;
     if (!track || track.readyState === "ended") {
       // iOS забрал микрофон, пока экран был выключен — дописать нельзя, отдаём то, что есть
-      setNotice("Телефон отключил микрофон, пока экран был выключен. Мы сохранили то, что успели записать — прослушайте и отправьте.");
+      setNotice(tRef.current("recr.screenOff"));
       stop("interrupted");
       return;
     }
@@ -205,7 +211,7 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta, partSec, onPart
     setError(null);
     setNotice(null);
     if (typeof window === "undefined" || !navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setError("Этот браузер не умеет записывать звук. Загрузите запись из диктофона кнопкой ниже.");
+      setError(tRef.current("recr.noSupport"));
       setState("error");
       return;
     }
@@ -220,8 +226,8 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta, partSec, onPart
       const name = e instanceof DOMException ? e.name : "";
       setError(
         name === "NotAllowedError"
-          ? "Нет доступа к микрофону. Разрешите его в настройках браузера (Safari: «аА» в адресной строке → Настройки веб-сайта → Микрофон) и нажмите ещё раз."
-          : "Не получилось включить микрофон. Попробуйте ещё раз или загрузите запись файлом.",
+          ? tRef.current("recr.denied")
+          : tRef.current("recr.micFail"),
       );
       setState("error");
       return;
@@ -247,14 +253,14 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta, partSec, onPart
       if (all.length === 0) {
         dropMic(); // пустой файл — следующая попытка только со свежим микрофоном
         if (draftKey) void clearDraft(draftKey);
-        setError("Запись не сохранилась. Попробуйте ещё раз или загрузите файл.");
+        setError(tRef.current("recr.notSaved"));
         setState("error");
         return;
       }
       writer?.finish(durationSec, type);
       setElapsed(durationSec);
       setTake(takeOf(all, durationSec));
-      if (stopReason.current === "limit") setNotice(`Прошло ${Math.round(maxSec / 60)} минут — запись остановлена. Продолжение можно записать следующим рассказом.`);
+      if (stopReason.current === "limit") setNotice(tRef.current("recr.limit", { n: Math.round(maxSec / 60) }));
       setState("stopped");
     };
 
@@ -275,7 +281,7 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta, partSec, onPart
       };
       r.onerror = () => {
         if (rec.current !== r) return; // часть уже закрыта — её данные собраны
-        setNotice("Запись прервалась. Мы сохранили то, что успели — прослушайте и отправьте или запишите заново.");
+        setNotice(tRef.current("recr.interrupted"));
         stop("interrupted");
       };
       r.onstop = () => {
@@ -309,7 +315,7 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta, partSec, onPart
       const at = elapsedMs();
       const giveUp = () => {
         // следующую часть начать не удалось: текущая становится последней, запись мягко завершается
-        setNotice("Телефон не дал продолжить запись. Мы сохранили то, что вы рассказали, — прослушайте и отправьте, а продолжение запишите следующим рассказом.");
+        setNotice(tRef.current("recr.phoneStopped"));
         stop("interrupted");
       };
       let next: ReturnType<typeof spawn>;
@@ -334,7 +340,7 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta, partSec, onPart
           acc.current += now() - segStart.current;
           segStart.current = null;
         }
-        setNotice("Телефон не дал продолжить запись. Мы сохранили то, что вы рассказали, — прослушайте и отправьте, а продолжение запишите следующим рассказом.");
+        setNotice(tRef.current("recr.phoneStopped"));
         return;
       }
       closing.push(new Promise<void>((resolve) => (prev.closed = resolve)));
@@ -352,11 +358,11 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta, partSec, onPart
     if (track) {
       track.onended = () => {
         if (rec.current && rec.current.state !== "inactive") {
-          setNotice("Микрофон отключился (звонок или блокировка экрана). Мы сохранили то, что успели — прослушайте и отправьте.");
+          setNotice(tRef.current("recr.micLost"));
           stop("interrupted");
         }
       };
-      track.onmute = () => pause("Запись на паузе: телефон занял микрофон (звонок или другое приложение). Нажмите «Продолжить».");
+      track.onmute = () => pause(tRef.current("recr.pausedCall"));
     }
 
     r.start(1000);
@@ -396,7 +402,7 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta, partSec, onPart
       setTake(takeOf(raw, d.durationSec, d.meta));
       setElapsed(d.durationSec);
       setNotice(
-        `Нашли запись, которую вы не успели отправить${d.durationSec > 0 ? ` (${formatTime(d.durationSec)})` : ""}. Прослушайте и отправьте — или запишите заново.`,
+        d.durationSec > 0 ? tRef.current("recr.foundDur", { time: formatTime(d.durationSec) }) : tRef.current("recr.found"),
       );
       setState("stopped");
     });
@@ -441,11 +447,11 @@ export function useRecorder({ maxSec = 300, draftKey, draftMeta, partSec, onPart
   useEffect(() => {
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
-        pause("Запись на паузе: экран погас или вы переключились в другое приложение. Всё, что записано, сохранено.");
+        pause(tRef.current("recr.pausedScreen"));
       } else if (rec.current?.state === "paused") {
         const track = stream.current?.getAudioTracks()[0];
         if (!track || track.readyState === "ended") {
-          setNotice("Телефон отключил микрофон, пока экран был выключен. Мы сохранили то, что успели записать — прослушайте и отправьте.");
+          setNotice(tRef.current("recr.screenOff"));
           stop("interrupted");
         }
       }

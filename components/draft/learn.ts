@@ -21,7 +21,7 @@ type Entity = Pick<FamilyEntity, "kind" | "name_ru"> & { same_as?: string | null
 
 /** Сколько слов в куске правки — не больше (заменили фразу целиком — это уже не правка слова). */
 const MAX_PIECE = 3;
-const PLACE_BEFORE = new Set(["в", "во", "из", "на", "под", "под", "до", "через", "возле", "около", "город", "село", "поселок", "посёлок", "деревня", "станция", "колхоз", "совхоз", "аул"]);
+const PLACE_BEFORE = new Set(["в", "во", "из", "на", "под", "под", "до", "через", "возле", "около", "город", "село", "поселок", "посёлок", "деревня", "станция", "колхоз", "совхоз", "аул"]); // i18n-ok: предлоги и слова русского текста — разбор
 
 const all = (t: Texts) => [t.title, t.quote, t.text_ru].join("\n");
 
@@ -33,7 +33,7 @@ function sentenceStart(text: string, at: number): boolean {
 
 function prevWord(text: string, at: number): string {
   const m = /([\p{L}]+)[^\p{L}]*$/u.exec(text.slice(Math.max(0, at - 40), at));
-  return (m?.[1] ?? "").toLowerCase().replace(/ё/g, "е");
+  return (m?.[1] ?? "").toLowerCase().replace(/ё/g, "е"); // i18n-ok: разбор русского текста
 }
 
 /** Какие слова правка руками добавляет в словарь семьи. */

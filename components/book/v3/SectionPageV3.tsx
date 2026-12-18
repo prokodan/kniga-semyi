@@ -9,23 +9,14 @@ import { chapterVoiceCaption } from "@/lib/book/narrator";
 import { sectionEyebrow } from "@/lib/book/view/build";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView, SectionView } from "@/lib/book/view/types";
+import { byStoriesText, fragmentsLabel, storiesLabel } from "@/components/book/section-labels";
+import { RU_TX, type TX } from "@/lib/i18n/ru-t";
 import { ChapterProgress } from "../ChapterProgress";
 import type { SectionAnyText, SectionFast } from "../SectionPage";
 import { FragmentsList, StoriesList } from "../StoriesList";
 import { ChapterLangProvider, ChapterLangTabs } from "./ChapterLang";
 import { ChapterTextV3, type ChapterWordV3 } from "./ChapterTextV3";
 import { BOOK_V3 } from "./classes";
-
-const LANG_NAME: Partial<Record<string, string>> = { ko: "корейский (한국어)", kk: "казахский (қазақша)" };
-const LANG_TEXT: Partial<Record<string, string>> = { ko: "корейский текст", kk: "казахский текст" };
-
-function plural(n: number, one: string, few: string, many: string): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-  return many;
-}
 
 export function SectionPageV3({
   view,
@@ -36,6 +27,7 @@ export function SectionPageV3({
   words = [],
   any = null,
   extra,
+  tx = RU_TX,
 }: {
   view: BookView;
   section: SectionView;
@@ -48,22 +40,21 @@ export function SectionPageV3({
   any?: SectionAnyText | null;
   /** Л2c: правка абзацев главы семьёй */
   extra?: React.ReactNode;
+  /** Л9c: подписи на языке интерфейса (семья); без него — по-русски */
+  tx?: TX;
 }) {
   const s = section;
   const hub = view.hrefs.hub ? `${view.hrefs.hub}#toc-${s.key}` : null;
   const nextHref = next ? view.hrefs.section(next.key) : null;
-  const langs = s.chapter?.texts.map((t) => t.lang) ?? [];
-  const own = s.stories.length > 0;
-  // U5: центр и киоск рассказы не правят — без «поправить»
-  const tail = caps.canEdit ? " — каждый можно открыть, послушать и поправить имена и даты:" : ":";
+  const langs = s.chapter?.texts.map((x) => x.lang) ?? [];
   return (
     <ChapterLangProvider langs={langs}>
       <main data-testid="section-page" data-status={s.status} className={BOOK_V3.main}>
         {hub || langs.length > 1 ? (
-          <nav aria-label="Глава" className={BOOK_V3.topbar}>
+          <nav aria-label={tx.t("listen.chapter")} className={BOOK_V3.topbar}>
             {hub ? (
               <Link href={hub} className={BOOK_V3.back}>
-                ← Оглавление
+                {tx.t("ch.toc")}
               </Link>
             ) : (
               <span />
@@ -98,35 +89,30 @@ export function SectionPageV3({
             <ChapterTextV3 texts={s.chapter.texts} cards={Boolean(view.ux)} words={words} />
             {s.chapter.byStories.map((l) => (
               <p key={l} className={BOOK_V3.hint}>
-                {any?.byStories[l] ?? `Перевод главы целиком на ${LANG_NAME[l] ?? l} ещё проверяем — ${LANG_TEXT[l] ?? "текст"} есть в каждом рассказе главы ниже.`}
+                {any?.byStories[l] ?? byStoriesText(l, tx)}
               </p>
             ))}
             {extra}
           </>
         ) : s.status === "assembling" && !fast ? (
-          <p className={BOOK_V3.inset}>Глава собирается из этих рассказов в один связный текст — обычно это 10–15 минут. Пока рассказы можно читать по одному.</p>
+          <p className={BOOK_V3.inset}>{tx.t("ch.assembling")}</p>
         ) : s.status === "none" ? (
-          <p className={BOOK_V3.inset}>В этом разделе пока нет рассказов. Он появится в книге, как только о нём расскажут.</p>
+          <p className={BOOK_V3.inset}>{tx.t("ch.none")}</p>
         ) : null}
 
-        <section aria-label="Рассказы раздела" className="flex flex-col gap-4">
-          <StoriesList stories={s.stories} label={s.chapter ? `Рассказы главы${tail}` : own ? `Рассказы раздела${tail}` : undefined} />
+        <section aria-label={tx.t("ch.storiesAria")} className="flex flex-col gap-4">
+          <StoriesList stories={s.stories} label={storiesLabel(s, caps.canEdit, tx)} t={tx.t} />
           <FragmentsList
             fragments={s.fragments}
-            label={
-              own
-                ? "Сюда вошли и слова из других рассказов — полный рассказ и его голос остались на месте:"
-                : s.fragments.length
-                  ? "Этот раздел собран из того, что прозвучало в других рассказах:"
-                  : undefined
-            }
+            label={fragmentsLabel(s, tx)}
+            t={tx.t}
           />
-          <StoriesList stories={s.later} label="Записано после сборки главы — войдёт в неё при следующей сборке:" />
+          <StoriesList stories={s.later} label={tx.t("ch.later")} t={tx.t} />
         </section>
 
         {s.status === "none" && caps.canEdit && view.hrefs.record ? (
           <Link href={view.hrefs.record} className={BOOK_V3.primary}>
-            Продолжить запись
+            {tx.t("record.continue")}
           </Link>
         ) : null}
 
@@ -137,25 +123,25 @@ export function SectionPageV3({
               ▶
             </span>
             <span className="flex min-w-0 flex-col">
-              <span className={BOOK_V3.playerTitle}>{view.storyteller ? chapterVoiceCaption(view.storyteller.gender) : "Послушать главу"}</span>
+              <span className={BOOK_V3.playerTitle}>{view.storyteller ? chapterVoiceCaption(view.storyteller.gender) : tx.t("ch.listenChapter")}</span>
               <span className={BOOK_V3.playerNote}>
-                Все голоса главы по порядку · {s.listenCount} {plural(s.listenCount, "рассказ", "рассказа", "рассказов")}
+                {tx.tp("ch.voices", s.listenCount)}
               </span>
             </span>
           </a>
         ) : null}
 
-        <nav aria-label="Главы" className="mt-2 grid grid-cols-2 gap-3 border-t border-line pt-6">
+        <nav aria-label={tx.t("ch.chaptersAria")} className="mt-2 grid grid-cols-2 gap-3 border-t border-line pt-6">
           {hub ? (
             <Link href={hub} data-testid="back-to-toc" className={BOOK_V3.secondary}>
-              ← Оглавление
+              {tx.t("ch.toc")}
             </Link>
           ) : (
             <span />
           )}
           {nextHref && next ? (
             <Link href={nextHref} data-testid="next-chapter" className={BOOK_V3.secondary}>
-              Следующая глава →
+              {tx.t("ch.next")}
             </Link>
           ) : null}
         </nav>

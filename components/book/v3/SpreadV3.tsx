@@ -4,6 +4,7 @@
 // языка (role="tab", подписи — из реестра языков, как у прежних: «Русский», «한국어», «Қазақша»). Обе страницы рендерятся на
 // сервере, скрытая — display:none. Вид v3: лён, заголовок и текст Cormorant (корейский — Noto Serif KR), ≥ 20 px.
 import { useState } from "react";
+import { useT } from "@/lib/i18n/client";
 import type { SpreadPage } from "@/components/chapter/Spread";
 import { paragraphs } from "@/components/chapter/text";
 import { BOOK_V3, bookLangLabel } from "./classes";
@@ -12,12 +13,13 @@ type Second = "ko" | "kk";
 type Lang = "ru" | Second;
 
 export function SpreadV3({ ru, second }: { ru: SpreadPage; second: { lang: Second; page: SpreadPage } | null }) {
+  const { t } = useT();
   const [lang, setLang] = useState<Lang>("ru");
   const two = second && second.page.text ? second : null;
   return (
     <section className="flex flex-col gap-4">
       {two && (
-        <div role="tablist" aria-label="Язык главы" className="sticky top-2 z-10 mx-auto grid w-full max-w-xs grid-cols-2 gap-1 rounded-button bg-linen/95 p-1 backdrop-blur md:hidden">
+        <div role="tablist" aria-label={t("ch.langAria")} className="sticky top-2 z-10 mx-auto grid w-full max-w-xs grid-cols-2 gap-1 rounded-button bg-linen/95 p-1 backdrop-blur md:hidden">
           {(["ru", two.lang] as const).map((l) => (
             <button
               key={l}

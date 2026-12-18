@@ -21,6 +21,7 @@ import { familySpeller, spellStory, spellStoryText } from "@/lib/spelling";
 import { NamesNote } from "./NamesNote";
 import { namesNoteFromQuery } from "./names-note";
 import { ExtraLang } from "./ExtraLang";
+import { getT } from "@/lib/i18n/server";
 import { loadKkChapter } from "./kk";
 import { SpreadKk } from "./SpreadKk";
 import { shortFamilyId } from "@/lib/observability/scrub";
@@ -33,7 +34,10 @@ import { storyNeedsCheck, storyTextFor } from "@/lib/book/texts";
 import { MANUAL_CHECK_NOTE } from "@/lib/book/assemble/manual";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Глава · Книга семьи", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("ch.meta"), robots: { index: false, follow: false } };
+}
 
 // Разворот главы /chapter/<storyId>?token=<токен семьи>: RU | KR, фото, цитата крупно, QR на голос, «отправить семье».
 // Текст — те же поля, что GET /api/stories/:id; пока история не ready — экран ожидания с опросом этой ручки.
@@ -51,6 +55,7 @@ export default async function ChapterPage({
   const token = sp.token ?? sp.t;
   if (!token) return <LinkNotFound />;
 
+  const { t } = await getT();
   const data = await loadChapter(storyId, { token });
   if (!data || data.story.status === "skipped") return <LinkNotFound token={token} />; // ответ-отказ — не глава
   const { storyteller, family } = data;
@@ -83,7 +88,7 @@ export default async function ChapterPage({
   const block = BLOCKS.find((b) => b.id === story.block);
   const ready = story.status === "ready";
   const voice = listenUrl(origin, story.id);
-  const name = storyteller?.name ?? "Рассказчик";
+  const name = storyteller?.name ?? t("listen.storyteller");
   // Ф2 (флаг accounts_v1): у короткой истории выноски нет, выноска не повторяет первое предложение (lib/book/layout.ts);
   // переводы — по тому же правилу; «короткая» — по русскому тексту (в переводе слов меньше, история та же)
   const ux = flag("accounts_v1", { familyId: family.id, labs: family.labs });
@@ -92,7 +97,7 @@ export default async function ChapterPage({
   const meta = [lifeYears(storyteller), storyteller?.birth_place].filter(Boolean).join(" · ");
   // #442: правка имени в /draft попала и в словарь — плашка «В словаре имён тоже поправили…»
   const namesNote = namesNoteFromQuery(sp.names);
-  const sectionBack = { href: `/f/${encodeURIComponent(token)}/chapter/${block?.id ?? "other"}`, label: block ? `Глава «${block.ru}»` : "Другие рассказы" };
+  const sectionBack = { href: `/f/${encodeURIComponent(token)}/chapter/${block?.id ?? "other"}`, label: block ? t("ch.back.block", { title: block.ru }) : t("ch.back.other") };
 
   // Д3b (флаг design_v3): рассказ в виде v3 — шапка семьи, разворот на льне, Cormorant; те же действия, адреса и data-testid
   // («← Глава», QR и страница голоса, «Отправить семье», «✎ Исправить имена и даты», «Словарь имён»). Без флага — как было.
@@ -114,7 +119,7 @@ export default async function ChapterPage({
               ← {sectionBack.label}
             </Link>
             <p className={`hidden sm:block ${BOOK_V3.eyebrow}`}>
-              Книга семьи{ko ? <> · <span lang="ko">우리 이야기</span></> : null}
+              {t("brand")}{ko ? <> · <span lang="ko">우리 이야기</span></> : null}
             </p>
           </nav>
 
@@ -152,9 +157,9 @@ export default async function ChapterPage({
             <>
               <SpreadV3 ru={ruPage} second={second} />
 
-              {extra.includes("kk") && kk?.page && <ExtraLang lang="kk" page={{ block: null, ...kk.page, quote: shownQuote(kk.page.quote, kk.page.text) }} />}
+              {extra.includes("kk") && kk?.page && <ExtraLang t={t} lang="kk" page={{ block: null, ...kk.page, quote: shownQuote(kk.page.quote, kk.page.text) }} />}
               {extra.includes("ko") && story.text_ko && (
-                <ExtraLang lang="ko" page={{ block: null, title: story.title_ko, quote: shownQuote(story.quote_ko, story.text_ko), text: story.text_ko }} />
+                <ExtraLang t={t} lang="ko" page={{ block: null, title: story.title_ko, quote: shownQuote(story.quote_ko, story.text_ko), text: story.text_ko }} />
               )}
 
               <div className="grid gap-6 md:grid-cols-[1fr_minmax(0,22rem)] md:items-center">
@@ -162,15 +167,15 @@ export default async function ChapterPage({
                 <ShareButton
                   url={voice}
                   title={story.title ?? family.name}
-                  text={`Послушайте, как ${name} рассказывает${story.title ? ` «${story.title}»` : ""}:`}
+                  text={story.title ? t("ch.shareTextTitled", { name, title: story.title }) : t("ch.shareText", { name })}
                 />
               </div>
 
               <Link href={`/draft/${story.id}?token=${encodeURIComponent(token)}`} className={BOOK_V3.secondaryAuto}>
-                ✎ Исправить имена и даты
+                {t("ch.fixNames")}
               </Link>
               <Link href={`/f/${token}/names`} className={`-mt-4 ${BOOK_V3.link}`}>
-                Словарь имён: одно имя — сразу во всех главах →
+                {t("ch.namesAll")}
               </Link>
             </>
           ) : (
@@ -196,7 +201,7 @@ export default async function ChapterPage({
           ← {sectionBack.label}
         </BackLink>
         <p className="hidden text-xs tracking-widest text-muted uppercase sm:block">
-          Книга семьи{ko ? <> · <span lang="ko">우리 이야기</span></> : null}
+          {t("brand")}{ko ? <> · <span lang="ko">우리 이야기</span></> : null}
         </p>
       </nav>
 
@@ -244,9 +249,9 @@ export default async function ChapterPage({
             />
           )}
 
-          {extra.includes("kk") && kk?.page && <ExtraLang lang="kk" page={{ block: null, ...kk.page, quote: shownQuote(kk.page.quote, kk.page.text) }} />}
+          {extra.includes("kk") && kk?.page && <ExtraLang t={t} lang="kk" page={{ block: null, ...kk.page, quote: shownQuote(kk.page.quote, kk.page.text) }} />}
           {extra.includes("ko") && story.text_ko && (
-            <ExtraLang lang="ko" page={{ block: null, title: story.title_ko, quote: shownQuote(story.quote_ko, story.text_ko), text: story.text_ko }} />
+            <ExtraLang t={t} lang="ko" page={{ block: null, title: story.title_ko, quote: shownQuote(story.quote_ko, story.text_ko), text: story.text_ko }} />
           )}
 
           <div className="grid gap-6 md:grid-cols-[1fr_minmax(0,22rem)] md:items-center">
@@ -254,7 +259,7 @@ export default async function ChapterPage({
             <ShareButton
               url={voice}
               title={main.title ?? family.name}
-              text={`Послушайте, как ${name} рассказывает${main.title ? ` «${main.title}»` : ""}:`}
+              text={main.title ? t("ch.shareTextTitled", { name, title: main.title }) : t("ch.shareText", { name })}
             />
           </div>
 
@@ -262,13 +267,13 @@ export default async function ChapterPage({
             href={`/draft/${story.id}?token=${encodeURIComponent(token)}`}
             className={buttonCls("secondary", "md", "self-start")}
           >
-            ✎ Исправить имена и даты
+            {t("ch.fixNames")}
           </Link>
           <Link
             href={`/f/${token}/names`}
             className={buttonCls("quiet", "md", "-mt-4 self-start")}
           >
-            Словарь имён: одно имя — сразу во всех главах →
+            {t("ch.namesAll")}
           </Link>
         </>
       ) : (

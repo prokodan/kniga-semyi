@@ -6,8 +6,11 @@ import { useEffect, useMemo, useRef } from "react";
 import { prevStory, secondsIntoStory, storyOfPart, storyShares, storySpans } from "./voice-chain";
 import { useVoiceChain } from "./VoicePlayer";
 import type { ChapterVoiceItem } from "./ChapterVoices";
+import { RU_T } from "@/lib/i18n/ru-t";
+import type { T } from "@/lib/i18n/translate";
 
-export function useChapterVoices(items: ChapterVoiceItem[], artist: string, album: string) {
+export function useChapterVoices(items: ChapterVoiceItem[], artist: string, album: string, t: T = RU_T) {
+  const storyWord = t("listen.story");
   const playable = useMemo(() => items.filter((v) => v.parts.length), [items]);
   const parts = useMemo(() => playable.flatMap((v) => v.parts), [playable]);
   const spans = useMemo(() => storySpans(playable.map((v) => v.parts.length)), [playable]);
@@ -35,9 +38,9 @@ export function useChapterVoices(items: ChapterVoiceItem[], artist: string, albu
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator) || !story) return;
     try {
-      navigator.mediaSession.metadata = new MediaMetadata({ title: story.title ?? "Рассказ", artist, album });
+      navigator.mediaSession.metadata = new MediaMetadata({ title: story.title ?? storyWord, artist, album });
     } catch {}
-  }, [story, artist, album]);
+  }, [story, artist, album, storyWord]);
   useEffect(() => {
     if (typeof navigator === "undefined" || !("mediaSession" in navigator)) return;
     const ms = navigator.mediaSession;

@@ -179,7 +179,7 @@ export default async function ListenPage({ params, searchParams }: Props) {
       )}
 
       {parts.length ? (
-        <VoicePlayer parts={parts} />
+        <VoicePlayer parts={parts} t={t} />
       ) : (
         <p className={cardCls("deep", "none", "px-5 py-4 text-ink-soft")}>{t("listen.soon")}</p>
       )}

@@ -88,7 +88,7 @@ export function renamesFromDraft(before: Texts, after: Texts, entities: readonly
 function baseIn(text: string, lower: string, lang: BookLang): string | null {
   for (const m of text.matchAll(/[\p{L}\p{M}\p{N}]+/gu)) {
     const b = nameBase(m[0], lang);
-    if (b.toLowerCase().replace(/ё/g, "е") === lower) return b;
+    if (b.toLowerCase().replace(/ё/g, "е") === lower) return b; // i18n-ok: разбор имён
   }
   return null;
 }

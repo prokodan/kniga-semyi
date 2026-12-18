@@ -4,16 +4,18 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { decisionBody, type DecisionRef } from "@/lib/decisions/shared";
+import { useT } from "@/lib/i18n/client";
 
 const cls = "min-h-12 rounded-button border border-jade/60 bg-paper px-4 py-3 text-lg text-ink disabled:opacity-50";
 
 export function ConfirmButton({ token, refTo, label, onDone }: { token: string; refTo: DecisionRef; label: string; onDone?: (ok: boolean, message: string) => void }) {
   const router = useRouter();
+  const { t } = useT();
   const [busy, setBusy] = useState(false);
   const confirm = async () => {
     setBusy(true);
     let okRes = false;
-    let message = "Не получилось сохранить. Попробуйте ещё раз.";
+    let message = t("dr.saveFail");
     try {
       const res = await fetch(`/api/families/${encodeURIComponent(token)}/decisions`, {
         method: "POST",
@@ -22,9 +24,9 @@ export function ConfirmButton({ token, refTo, label, onDone }: { token: string; 
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string };
       okRes = res.ok;
-      message = data.message ?? (res.ok ? "Сохранили" : message);
+      message = data.message ?? (res.ok ? t("dr.srv.saved") : message);
     } catch {
-      message = "Нет связи. Проверьте интернет и попробуйте ещё раз.";
+      message = t("dec.offline");
     }
     setBusy(false);
     onDone?.(okRes, message);
@@ -32,7 +34,7 @@ export function ConfirmButton({ token, refTo, label, onDone }: { token: string; 
   };
   return (
     <button type="button" onClick={() => void confirm()} disabled={busy} className={cls}>
-      {busy ? "Сохраняем…" : `✓ ${label}`}
+      {busy ? t("dec.saving") : `✓ ${label}`}
     </button>
   );
 }

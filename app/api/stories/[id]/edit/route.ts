@@ -2,7 +2,7 @@ import { errorResponse as authzError } from "@/app/api/_family/http";
 import { requireFamilyLink } from "@/lib/authz/server";
 import { familyToken, ok, readJson } from "@/lib/interview/http";
 import { pipelineError } from "@/lib/pipeline/http";
-import { DraftSchema } from "@/components/draft/draft";
+import { draftSchema } from "@/components/draft/draft";
 import { planDraftNames } from "@/components/draft/names-sync";
 import { planDraftWords } from "@/components/draft/words-sync";
 import { DraftError, saveDraft, saveStoryTextDraft } from "@/components/draft/save";
@@ -32,16 +32,17 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     // #1016 п. 6: право по ссылке — lib/authz (доменный слой проверяет ссылку ещё раз, как раньше)
     const denied = await requireFamilyLink(token, "edit").then(() => null, authzError);
     if (denied) return denied;
-    const fields = DraftSchema.parse({ title: raw?.title ?? "", quote: raw?.quote ?? "", text_ru: raw?.text_ru ?? "" });
+    const t = await apiT();
+    const fields = draftSchema(t).parse({ title: raw?.title ?? "", quote: raw?.quote ?? "", text_ru: raw?.text_ru ?? "" });
     // Л4e (#1322, флаг book_any_lang): история на языке рассказа — правка строки своего языка (lang). Л5b (#1375): правка
     // имени в оригинале — и в словаре имён (остальные главы — по правилам их языка); правка перевода словарь не трогает.
     // Без lang — как было.
     const lang = typeof raw?.lang === "string" && (ALL_BOOK_LANGS as readonly string[]).includes(raw.lang) ? (raw.lang as BookLang) : null;
     if (lang) {
       const native = await planDraftNames(id, token, fields, lang);
-      const res = await saveStoryTextDraft(id, token, lang, native?.fields ?? fields);
+      const res = await saveStoryTextDraft(id, token, lang, native?.fields ?? fields, t);
       if (res.changed && native) {
-        const note = await native.apply(req);
+        const note = await native.apply(req, t);
         if (note) Object.assign(res, { names: native.renames, namesNote: note, message: `${res.message}. ${note}` });
       }
       if (res.changed) hookStoryDirty(new URL(req.url).origin, id, "edit");
@@ -49,10 +50,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     }
     const names = await planDraftNames(id, token, fields);
     const words = await planDraftWords(id, token);
-    const res = await saveDraft(id, token, names?.fields ?? fields);
+    const res = await saveDraft(id, token, names?.fields ?? fields, t);
     if (res.changed) await markEdited(id); // #149: поздний ответ на уточнение эту главу не пересоберёт
     if (res.changed && names) {
-      const note = await names.apply(req);
+      const note = await names.apply(req, t);
       if (note) Object.assign(res, { names: names.renames, namesNote: note, message: `${res.message}. ${note}` });
     }
     if (res.changed && words) await words.apply(names?.fields ?? fields);
