@@ -1,7 +1,8 @@
 // [Л7-аудит] Матрица паритета, шаг «языки книги семьи»: что видят экраны и конвейер у каждой из 15 книг матрицы.
 // Проверяется код продукта как есть: effectiveBookLangs (правило), familyBookLangs (его зовут ~17 экранов семьи),
 // «Добавить язык» (что можно докупить) и откат флага book_any_lang.
-import { readFileSync } from "node:fs";
+// Л8a (#1415): A-02 и A-10 починены — известные провалы стали обычными тестами; список мест «без флага» заменён сторожем.
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
@@ -38,42 +39,38 @@ describe("матрица · языки книги: правило effectiveBookL
 describe("матрица · языки книги: что видят экраны семьи (familyBookLangs)", () => {
   for (const langs of BOOK_SETS) {
     const name = `книга ${bookLabel(langs)}, book_any_lang включён семье — экраны видят языки семьи`;
-    const body = () => expect(familyBookLangs(family(langs, ["book_any_lang"]))).toEqual(langs);
-    // Книга с en / uk: экраны считают её «ru + ko» — корейская строка под вопросом, корейские имена и переводы (A-02)
-    if (hasNewLang(langs)) it.fails(`${name} · ${ISSUES.A02}`, body);
-    else it(name, body);
+    // Книга с en / uk: экраны считали её «ru + ko» — корейская строка под вопросом, корейские имена и переводы (A-02, Л8a)
+    it(hasNewLang(langs) ? `${name} · ${ISSUES.A02}` : name, () => expect(familyBookLangs(family(langs, ["book_any_lang"]))).toEqual(langs));
   }
 
-  it(`вызовы effectiveBookLangs без book_any_lang — список мест не растёт (сейчас 12 файлов) · ${ISSUES.A02}`, () => {
-    // Места, которые передают правилу только lang_kk: для книги с en / uk они получают «ru, ko». Список закреплён,
-    // чтобы новый экран не добавил ещё одно такое место молча; после исправления A-02 он должен опустеть.
-    const files = [
-      "lib/pipeline/book-langs.ts",
-      "lib/db/pipeline/supabase.ts",
-      "lib/db/pipeline/sql.ts",
-      "lib/pipeline/repo.ts",
-      "lib/tale/index.ts",
-      "lib/book/build.ts",
-      "app/(family)/f/[token]/tree/page.tsx",
-      "app/center/tree/[familyId]/page.tsx",
-      "app/(family)/checkout/[token]/plan/page.tsx",
-      "app/(family)/consent/[token]/langs/page.tsx",
-      "app/(family)/f/[token]/BookHubPage.tsx",
-      "app/(family)/chapter/[storyId]/kk.ts",
-    ];
-    const withoutAny = (file: string) =>
+  it(`сторож: effectiveBookLangs в коде продукта — только с флагами книги целиком (book_any_lang) · ${ISSUES.A02}`, () => {
+    // Л8a: один источник флагов — bookLangFlags / familyBookLangs (lib/pipeline/book-langs.ts). Вызов с одним lang_kk
+    // (true / false / flagFor("lang_kk", …)) видел книгу с en / uk как «ru + ko». Второй аргумент обязан нести book_any_lang:
+    // bookLangFlags(…), объект с any или переменную flags. Новый вызов без флага ломает этот тест.
+    const files = ["app", "lib", "components"].flatMap((dir) =>
+      (readdirSync(path.join(ROOT, dir), { recursive: true }) as string[])
+        .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
+        .map((f) => path.join(dir, f)),
+    );
+    const calls = files.flatMap((file) =>
       readFileSync(path.join(ROOT, file), "utf8")
         .split("\n")
-        .filter((l) => l.includes("effectiveBookLangs(") && !l.includes("export function") && !/any:\s*(true|flagFor|anyOn)|anyOn \?|anyLang \?|, flags\)/.test(l)).length;
-    const found = files.map((f) => [f, withoutAny(f)] as const);
-    expect(found.filter(([, n]) => n === 0).map(([f]) => f)).toEqual([]); // каждое место из списка всё ещё такое
-    expect(found.reduce((a, [, n]) => a + n, 0)).toBeLessThanOrEqual(16);
+        .map((line, i) => ({ file, n: i + 1, line: line.trim() }))
+        .filter(({ line }) => line.includes("effectiveBookLangs(") && !line.startsWith("//") && !line.startsWith("*") && !line.includes("export function effectiveBookLangs(")),
+    );
+    const withFlags = (line: string) => /\bany\b|bookLangFlags\(|\bflags\b/.test(line.slice(line.indexOf("effectiveBookLangs(")));
+    // Страница «Тариф и покупки» — зона Л8e (checkout/**): с A-10 книга en / uk там уже без корейского; флаг целиком — в Л8e (#1416)
+    const LATER = ["app/(family)/checkout/[token]/plan/page.tsx"];
+    const bad = calls.filter((c) => !withFlags(c.line)).map((c) => `${c.file}:${c.n}`);
+    expect(calls.length).toBeGreaterThan(10); // сторож видит вызовы (пустой список — сломан поиск, а не код чистый)
+    expect(bad.filter((b) => !LATER.some((f) => b.startsWith(`${f}:`)))).toEqual([]);
+    for (const f of LATER) expect(bad.some((b) => b.startsWith(`${f}:`)), `${f} уже с флагом — убрать из LATER`).toBe(true);
   });
 });
 
 describe("матрица · языки книги: откат флага book_any_lang", () => {
   for (const langs of BOOK_SETS.filter(hasNewLang)) {
-    it.fails(`книга ${bookLabel(langs)}: флаг выключили — книга не получает язык, которого семья не выбирала · ${ISSUES.A10}`, () => {
+    it(`книга ${bookLabel(langs)}: флаг выключили — книга не получает язык, которого семья не выбирала · ${ISSUES.A10}`, () => {
       const after = effectiveBookLangs({ book_langs: langs }, { kk: true, any: false });
       for (const l of after) expect(langs, `в книге появился ${l}`).toContain(l);
     });

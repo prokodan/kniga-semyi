@@ -1,18 +1,27 @@
 import "server-only";
 // #299: языки книги семьи для подписей интерфейса (сервер). Тот же расчёт, что в конвейере и PDF:
-// families.book_langs с учётом флага lang_kk (effectiveBookLangs). Сбой / нет колонки — как до v2 (ru, ko):
+// families.book_langs с учётом флагов (effectiveBookLangs). Сбой / нет колонки — как до v2 (ru, ko):
 // подписи остаются прежними, страница не падает.
+// Л8a (#1415, A-01 / A-02): одно место для флагов языков книги — lang_kk и book_any_lang по правилу источника (bookLangFlags).
+// Экраны, конвейер и сборка берут языки книги через familyBookLangs или effectiveBookLangs(…, bookLangFlags(…)); вызов
+// без book_any_lang видел книгу с en / uk как «ru + ko». Сторож — eval/parity/book-langs.test.ts.
 import { pipelineOpsOrNull } from "@/lib/db/pipeline";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
+import type { SourceCtx } from "@/lib/source-rules";
 import { DEFAULT_BOOK_LANGS, type BookLang, type Family } from "@/lib/types";
-import { effectiveBookLangs } from "./langs";
+import { effectiveBookLangs, type BookLangFlags } from "./langs";
 
 type FamilyLangs = Pick<Family, "id" | "source"> & { book_langs?: readonly string[] | null; labs?: string[] | null };
 
-/** Языки книги уже загруженной семьи (страницы по токену). */
+/** Л8a: флаги языков книги семьи — lang_kk и book_any_lang (правило источника: киоск и центр закрыты, как у flagFor). */
+export function bookLangFlags(ctx: SourceCtx): Required<BookLangFlags> {
+  return { kk: flagFor("lang_kk", ctx), any: flagFor("book_any_lang", ctx) };
+}
+
+/** Языки книги уже загруженной семьи (страницы по токену). Л8a: с book_any_lang — языки семьи (en / uk тоже). */
 export function familyBookLangs(family: FamilyLangs): BookLang[] {
-  return effectiveBookLangs(family, flagFor("lang_kk", { familyId: family.id, labs: family.labs ?? null, source: family.source }));
+  return effectiveBookLangs(family, bookLangFlags({ familyId: family.id, labs: family.labs ?? null, source: family.source }));
 }
 
 /** Языки книги по id семьи (страница голоса /listen — без токена). */

@@ -583,6 +583,17 @@ describe("SqlPipelineRepo: то, чего нет у памяти", () => {
     expect(await off.mixedPacks!(s)).toBeNull();
   });
 
+  it("Л8a (A-01): план перевода видит book_any_lang из опций — книга ru | en переводится на en, без корейского", async () => {
+    const w = sqlWorld();
+    const f = await w.family({ book_langs: ["ru", "en", "uk"] });
+    const t = await w.teller(f);
+    const s = await w.story({ family_id: f, storyteller_id: t });
+    const any = new SqlPipelineRepo(db, "audio", { langKk: () => true, bookAny: () => true });
+    expect(norm((await any.translationPlan!(s)).langs)).toEqual(norm(["ru", "en", "uk"])); // докупленный uk — с флагом
+    // без опции (флаг выключен, откат): языки книги как есть, без докупленного и без корейского (A-10)
+    expect(norm((await w.repo.translationPlan!(s)).langs)).toEqual(norm(["ru", "en"]));
+  });
+
   it("loadAudio: из хранилища по пути (с префиксом бакета и без), пустой и отсутствующий файл — понятные ошибки", async () => {
     const w = sqlWorld();
     await store.put("audio", "fam/story.webm", new Uint8Array([1, 2, 3, 4]), { contentType: "audio/webm;codecs=opus" });

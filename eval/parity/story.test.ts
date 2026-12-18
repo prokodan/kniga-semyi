@@ -17,7 +17,7 @@ describe("матрица · история: book_any_lang включён, сту
   for (const told of STORY_LANGS) {
     for (const langs of BOOK_SETS) {
       const origin = originOf(told);
-      // История «через русский» в книге с en / uk: план перевода не видит флага (A-01) — известный провал
+      // История «через русский» в книге с en / uk: план перевода не видел флага (A-01, починено Л8a)
       const knownA01 = origin === "ru" && hasNewLang(langs);
       const name = `рассказ ${told}, книга ${bookLabel(langs)}: текст на каждом языке книги, чужих переводов нет, год цел`;
       const body = async () => {
@@ -36,8 +36,7 @@ describe("матрица · история: book_any_lang включён, сту
         // 5) редактор — один вызов, на языке оригинала
         expect(r.calls.filter((c) => c.step === "edit").map((c) => c.lang)).toEqual([origin]);
       };
-      if (knownA01) it.fails(`${name} · ${ISSUES.A01}`, body);
-      else it(name, body);
+      it(knownA01 ? `${name} · ${ISSUES.A01}` : name, body);
     }
   }
 });
@@ -46,15 +45,18 @@ describe("матрица · история: book_any_lang выключен — �
   const legacy = (langs: readonly BookLang[]) => langs.every((l) => (LEGACY_BOOK_LANGS as readonly string[]).includes(l));
   for (const told of STORY_LANGS) {
     for (const langs of BOOK_SETS) {
-      it(`рассказ ${told}, книга ${bookLabel(langs)}: история пишется по-русски, перевод — только на ko / kk из книги`, async () => {
+      const name = legacy(langs)
+        ? `рассказ ${told}, книга ${bookLabel(langs)}: история пишется по-русски, перевод — только на ko / kk из книги`
+        : `рассказ ${told}, книга ${bookLabel(langs)} (откат флага): история пишется по-русски, перевод — на языки книги, корейского сверх них нет · ${ISSUES.A10}`;
+      it(name, async () => {
         const r = await run({ told, langs, any: false });
         expect(r.status).toBe("ready");
         expect(r.calls.filter((c) => c.step === "edit").map((c) => c.lang)).toEqual(["ru"]);
         expect(r.s.text_ru).toBeTruthy();
         expect(r.rows.some((x) => x.is_original)).toBe(false);
-        // языки за флагом (en / uk) без флага семье недоступны: книга — как у всех сейчас (ru, ko)
-        const effective = legacy(langs) ? langs : (["ru", "ko"] as BookLang[]);
-        expect([...new Set(r.translatedTo)].sort()).toEqual(effective.filter((l) => l !== "ru").sort());
+        // Л8a (A-10): книга с en / uk после отката флага — её языки как есть (раньше — «ru, ko»: перевод на корейский,
+        // которого семья не выбирала); языки старого набора — как до Л2b-1
+        expect([...new Set(r.translatedTo)].sort()).toEqual(langs.filter((l) => l !== "ru").sort());
       });
     }
   }
@@ -71,7 +73,7 @@ describe("матрица · история: ступени языков по у�
     }
   });
 
-  it.fails(`en / uk через русский, книга «только en» / «только uk»: у истории есть текст на языке книги · ${ISSUES.A01}`, async () => {
+  it(`en / uk через русский, книга «только en» / «только uk»: у истории есть текст на языке книги · ${ISSUES.A01}`, async () => {
     for (const told of ["en", "uk"] as const) {
       const r = await run({ told, langs: [told], any: true, stages: {} });
       expect(r.textIn(told)).toBeTruthy();
