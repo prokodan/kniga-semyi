@@ -18,7 +18,7 @@ import { PERSONA_PREFIX, langPersonas, personaByKey, personaLabel, personaSource
 export class TwoWaysError extends Error {}
 
 /** Языки, где есть что сравнивать: у ru «через русский» = «на языке рассказа». */
-export const TWO_WAY_LANGS: readonly ReviewTaskLang[] = ["kk", "ko", "en", "uk"];
+export const TWO_WAY_LANGS: readonly ReviewTaskLang[] = ["kk", "ko", "en", "uk", "tr"]; // ТР4 (#1549): и tr
 export const DEMO_PREFIX = "d:";
 
 export interface SandboxSubject {
@@ -31,7 +31,7 @@ export interface SandboxSubject {
 }
 
 export function personaSubjects(): SandboxSubject[] {
-  // ТР3: персонажи tr в песочницу не попадают, пока у ревью нет tr (ReviewTaskLang — lib/types, зона Z6; хвост ТР4)
+  // ТР4 (#1549): у ревью есть tr — персонажи tr тоже в песочнице; язык вне REVIEW_TASK_LANGS по-прежнему не попадает
   const reviewable = (l: string): l is ReviewTaskLang => (REVIEW_TASK_LANGS as readonly string[]).includes(l);
   return langPersonas().flatMap((p) => (reviewable(p.lang) ? [{ ...p, lang: p.lang }] : [])).map((p) => ({
     key: `${PERSONA_PREFIX}${p.key}`,

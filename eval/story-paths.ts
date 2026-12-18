@@ -219,7 +219,7 @@ export async function runStoryPaths(
   return { langs, chapters, skipped };
 }
 
-const LANG_RU: Record<string, string> = { kk: "казахский", ko: "корейский", en: "английский", uk: "украинский" };
+const LANG_RU: Record<string, string> = { kk: "казахский", ko: "корейский", en: "английский", uk: "украинский", tr: "турецкий" };
 const pct = (x: number | null) => (x === null ? "—" : `${Math.round(x * 100)} %`);
 
 export function renderStoryPaths(r: StoryPathsReport, mock = false): string {

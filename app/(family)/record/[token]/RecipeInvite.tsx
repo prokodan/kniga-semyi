@@ -16,10 +16,10 @@ import { recipeText } from "@/lib/interview/recipe-lang";
 import { currentSpeechLang, setSpeechLang, speak, stopSpeaking } from "../../_ui/speak";
 
 /**
- * Л5a (#1362): `lang` — язык вопросов рассказчика (ko / en / uk): приглашение на нём (каталог Л4b) и голосом на нём
+ * Л5a (#1362): `lang` — язык вопросов рассказчика (ko / en / uk; ТР4 — tr): приглашение на нём (каталог Л4b) и голосом на нём
  * (язык речи экрана уже выставил RecordFlow); без `lang` — по-русски, как было.
  */
-export function RecipeInvite({ token, v3 = false, voice = true, lang }: { token: string; v3?: boolean; voice?: boolean; lang?: "ko" | "en" | "uk" }) {
+export function RecipeInvite({ token, v3 = false, voice = true, lang }: { token: string; v3?: boolean; voice?: boolean; lang?: "ko" | "en" | "uk" | "tr" }) {
   const { t } = useT();
   const [hidden, setHidden] = useState(false);
   const invite = recipeText(RECIPE_PHRASES.invite, lang);

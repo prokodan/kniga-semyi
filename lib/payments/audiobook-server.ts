@@ -8,6 +8,7 @@ import "server-only";
 // Продаётся только при payments_v2 и audiobook_v1 у семьи; языки — языки книги семьи из реестра (familyBookLangs).
 import { flagFor } from "@/lib/source-flag";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { hasVoice } from "@/lib/i18n/languages";
 import type { Family } from "@/lib/types";
 import {
   AUDIOBOOK_LANG_SKU,
@@ -139,7 +140,8 @@ async function sellableItem(family: FamilyLike, kind: AudiobookKind, lang: strin
     // основной язык — первый язык книги семьи
     if (lang !== bookLangs[0]) throw PaymentError.of("not_sellable", "api.ab.badLang");
   } else if (kind === "lang") {
-    if (!bookLangs.includes(lang)) throw PaymentError.of("not_sellable", "api.ab.badLang");
+    // ТР4 (#1524): язык без диктора (слой голоса реестра) дорожку A не продаёт
+    if (!bookLangs.includes(lang) || !hasVoice(lang)) throw PaymentError.of("not_sellable", "api.ab.badLang");
   } else {
     // переозвучка — только на языке, где первичная озвучка A уже готова (порт А1); «нет первичной покупки» решает сервис
     const rights = await audiobookRights(family.id, bookLangs[0] ?? null);

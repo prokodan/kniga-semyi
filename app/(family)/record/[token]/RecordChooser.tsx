@@ -32,7 +32,7 @@ export async function RecordChooser({
   /** Д8b (флаг family_recipe_v2): приглашение записать рецепт семьи */
   recipe?: boolean;
   /** Л5a (#1362): язык вопросов рассказчика (ko / en / uk) — приглашение на нём */
-  recipeLang?: "ko" | "en" | "uk";
+  recipeLang?: "ko" | "en" | "uk" | "tr";
 }) {
   const t = encodeURIComponent(token);
   const { t: tr, locale } = await getT();

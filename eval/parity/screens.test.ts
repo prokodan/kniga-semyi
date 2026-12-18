@@ -1,6 +1,7 @@
 // [Л7-аудит] Матрица паритета, экраны: что на пути семьи остаётся по-русски при любом языке интерфейса и книги.
 // На каждый шаг сценария — потолок (число русских строк вне словаря на 18.12): расти не должно; цель «0» стоит известным
 // провалом со ссылкой на issue. Киоск, центр и админка — только по-русски по решению (docs/LANGUAGES.md §5), их здесь нет.
+// Счётчик от языка не зависит: потолок 0 — значит, и турецкий интерфейс (ТР1) на этих шагах русских строк вне словаря не видит.
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -102,8 +103,10 @@ describe("даты и числа на экранах семьи", () => {
   it("страница сборки PDF: дата «собрано …» — по языку интерфейса (Л8e, #1177)", () => {
     expect(readFileSync(path.join(ROOT, "app/book/[token]/page.tsx"), "utf8")).not.toContain('toLocaleString("ru-RU"');
   });
-  it("формы числа и названия месяцев есть у среды для всех пяти языков (Intl)", () => {
-    expect(Intl.DateTimeFormat.supportedLocalesOf(["ru", "kk", "ko", "en", "uk"])).toEqual(["ru", "kk", "ko", "en", "uk"]);
+  it("формы числа и названия месяцев есть у среды для всех шести языков (Intl; ТР4 — + tr)", () => {
+    expect(Intl.DateTimeFormat.supportedLocalesOf(["ru", "kk", "ko", "en", "uk", "tr"])).toEqual(["ru", "kk", "ko", "en", "uk", "tr"]);
+    expect(new Intl.PluralRules("tr").select(3)).toBe("other");
+    expect(new Date(Date.UTC(2026, 11, 18)).toLocaleDateString("tr", { month: "long", timeZone: "UTC" })).toBe("Aralık");
     expect(new Intl.PluralRules("uk").select(3)).toBe("few");
     expect(new Intl.PluralRules("kk").select(1)).toBe("one");
   });

@@ -107,12 +107,12 @@ describe("Н2: итоги", () => {
 });
 
 describe("Н2: каталог (ru-диалог, подсказки); сборка и симуляция — lib/review/n2 (Л4d)", () => {
-  it("сравнение — для kk, ko, en, uk; у ru нет", () => {
-    expect([...COMPARE_LANGS]).toEqual(["kk", "ko", "en", "uk"]);
+  it("сравнение — для kk, ko, en, uk, tr; у ru нет", () => {
+    expect([...COMPARE_LANGS]).toEqual(["kk", "ko", "en", "uk", "tr"]);
   });
 
   it("диалог и подсказки — реплики каталога на языке, без повторов", () => {
-    for (const l of ["ru", "kk", "ko", "en", "uk"] as const) {
+    for (const l of ["ru", "kk", "ko", "en", "uk", "tr"] as const) {
       const d = dialogScript(l);
       expect(d.length, l).toBeGreaterThanOrEqual(6);
       expect(new Set(d.map((x) => x.ref)).size).toBe(d.length);
@@ -121,12 +121,17 @@ describe("Н2: каталог (ru-диалог, подсказки); сборк�
     expect(dialogScript("en", 1)[1]!.ref).not.toBe(dialogScript("en", 0)[1]!.ref);
   });
 
-  it("подписи на 5 языках — все ключи заполнены", () => {
+  it("подписи на 6 языках (ТР4: + tr) — все ключи заполнены", () => {
+    expect(Object.keys(N2_STRINGS).sort()).toEqual(["en", "kk", "ko", "ru", "tr", "uk"]);
     const keys = Object.keys(N2_STRINGS.ru);
     for (const [l, s] of Object.entries(N2_STRINGS)) {
       expect(Object.keys(s), l).toEqual(keys);
       for (const [k, v] of Object.entries(s)) if (typeof v === "string") expect(v.trim(), `${l}.${k}`).not.toBe("");
     }
+    // ТР4: tr — без кириллицы, на «Siz» (без sen / senin / sana)
+    const tr = JSON.stringify(N2_STRINGS.tr);
+    expect(tr).not.toMatch(/[\u0400-\u04FF]/);
+    expect(tr).not.toMatch(/(?<![\p{L}])(sen|senin|sana)(?![\p{L}])/iu);
   });
 
   it("модули Н2 и экраны «Языков» не читают рассказы семей и не ходят в базу семей", () => {

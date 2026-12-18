@@ -11,7 +11,7 @@ vi.mock("server-only", () => ({}));
 
 describe("«Живой диалог»: симуляция Л2a", () => {
   it("заглушка ИИ: на 4 языках реплики ведущего на языке, ответы персонажа, без повторов", async () => {
-    for (const lang of ["kk", "ko", "en", "uk"] as const) {
+    for (const lang of ["kk", "ko", "en", "uk", "tr"] as const) {
       const p = personasOf(lang)[0]!;
       const d = await simulateDialog(p, { ai: mockAi(), real: false });
       expect(d.mode).toBe("mock");

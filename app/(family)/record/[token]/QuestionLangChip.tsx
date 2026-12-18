@@ -20,7 +20,7 @@ export interface QuestionLangChipProps {
   /** варианты листа — те же, что на /start (реестр языков и spoken_kk), подписи по-русски */
   choices: readonly { id: string; label: string }[];
   /** ▶ образцы голоса по языку вопросов (готовые клипы библиотеки); нет — «вопросы будут текстом» */
-  voice: Partial<Record<"ru" | "kk" | "en" | "uk", string>>;
+  voice: Partial<Record<"ru" | "kk" | "en" | "uk" | "tr", string>>;
   /**
    * Л4c (#1352): языки вопросов, у которых голос есть и без готового образца (клипы библиотеки и живой синтез — en / uk):
    * у них без ▶ нет и пометки «вопросы будут текстом». Не задано — как раньше.
@@ -41,7 +41,7 @@ export function QuestionLangChip({ token, storytellerId, spoken, choices, voice,
   const nameOf = (id: string) => t(`lang.live.name.${askLangOf(id)}` as "lang.live.name.ru");
   const options: LangChoiceOption[] = choices.map((c) => {
     const lang = askLangOf(c.id);
-    const sample = (voice as Partial<Record<string, string>>)[lang]; // Л4c: en / uk — образец из библиотеки, если клип готов
+    const sample = (voice as Partial<Record<string, string>>)[lang]; // Л4c: en / uk (ТР4 — tr) — образец из библиотеки, если клип готов
     const note = sample || voiced.includes(lang) ? {} : { noSample: t("lang.live.textOnly") };
     return { id: c.id, label: phrase(locale, c.label), ...(sample ? { sample } : note) };
   });

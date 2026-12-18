@@ -36,7 +36,8 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
-const LANG_KEYS = ["ru", "ko", "kk", "en", "uk"] as const;
+// ТР4 (#1547): + tr — названия версий и глав на шести языках
+const LANG_KEYS = ["ru", "ko", "kk", "en", "uk", "tr"] as const;
 
 // ── Профиль ─────────────────────────────────────────────────────────────────────────────────────
 
@@ -206,7 +207,7 @@ async function walk(w: ReturnType<typeof world>, limit = 80) {
   return { asked, progress, sessionId: s.sessionId, start: s };
 }
 
-describe("В1a · интервью по версии на пяти языках", () => {
+describe("В1a · интервью по версии на шести языках", () => {
   for (const lang of STORY_LANGS) {
     for (const edition of EDITIONS) {
       it(`${lang} · ${edition}: звучат ровно вопросы версии, «сколько глав» и «Глава N из M» — по профилю`, async () => {

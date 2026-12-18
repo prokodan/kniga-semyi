@@ -43,14 +43,32 @@ export function splitSpoken(res: unknown): { bridge: string; question: string } 
 
 /**
  * Л4c (#1352): язык речи по самому тексту — только для заблаговременного синтеза (ошибка стоит лишь повторного синтеза:
- * экран всё равно спросит со своим языком). Без кириллицы, с латиницей — en; с хангылем — ko; украинские буквы (ї, є, ґ
- * или і без казахских букв) — uk. Иначе — ru (undefined): русские правила произношения, как было.
+ * экран всё равно спросит со своим языком). Без кириллицы, с латиницей — en (ТР4: турецкие буквы ç ğ ı İ ş или ö / ü
+ * с частыми турецкими словами — tr); с хангылем — ko; украинские буквы (ї, є, ґ или і без казахских букв) — uk.
+ * Иначе — ru (undefined): русские правила произношения, как было.
  */
-export function speechLangOfText(text: string): "ko" | "en" | "uk" | undefined {
+export function speechLangOfText(text: string): "ko" | "en" | "uk" | "tr" | undefined {
   if (/[\uAC00-\uD7AF]/u.test(text)) return "ko";
   const cyr = /[\u0400-\u04FF]/u.test(text);
-  if (!cyr) return /[A-Za-z]/.test(text) ? "en" : undefined;
+  if (!cyr) {
+    if (!/[A-Za-z]/.test(text)) return undefined;
+    return looksTurkish(text) ? "tr" : "en";
+  }
   if (/[їєґЇЄҐ]/u.test(text)) return "uk";
   if (/[іІ]/u.test(text) && !/[әөүұқғңһӘӨҮҰҚҒҢҺ]/u.test(text) && !/[ыэъё]/iu.test(text)) return "uk";
   return undefined;
+}
+
+/** ТР4: частые турецкие слова, которых нет в английской речи интервью (служебные слова и обороты вопросов на «Siz»). */
+const TR_WORDS: ReadonlySet<string> = new Set([
+  "ve", "bir", "bu", "ne", "mi", "mı", "mu", "mü", "ile", "için", "gibi", "nasıl", "neler", "peki", "evet", "hayır",
+  "sizin", "siz", "size", "daha", "sonra", "önce", "devam", "edelim", "teşekkürler", "teşekkür", "ederiz", "lütfen",
+]);
+
+/** ТР4: латиница по-турецки — буквы ç ğ ı İ ş (в английском их нет) или ö / ü с турецким словом, или два турецких слова. */
+function looksTurkish(text: string): boolean {
+  if (/[çğışÇĞŞİ]/u.test(text)) return true;
+  const words = text.toLocaleLowerCase("tr").match(/\p{L}+/gu) ?? [];
+  const hits = new Set(words.filter((w) => TR_WORDS.has(w))).size;
+  return hits >= 2 || (hits >= 1 && /[öüÖÜ]/u.test(text));
 }

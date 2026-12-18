@@ -24,6 +24,7 @@ import { en } from "@/lib/i18n/dict/en";
 import { kk } from "@/lib/i18n/dict/kk";
 import { ko } from "@/lib/i18n/dict/ko";
 import { ru } from "@/lib/i18n/dict/ru";
+import { tr } from "@/lib/i18n/dict/tr";
 import { uk } from "@/lib/i18n/dict/uk";
 import { JOSA_PAIRS } from "@/lib/i18n/ko-josa";
 import { textLang } from "@/lib/interview/lang-words";
@@ -176,24 +177,25 @@ describe("Л10 · киоск и центр остаются по-русски (�
 
 // ── 3. Словари ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const DICT_LANGS = ["ru", "en", "kk", "ko", "uk"] as const;
-const DICTS: Record<(typeof DICT_LANGS)[number], Record<string, string | undefined>> = { ru, en, kk, ko, uk };
+// ТР4 (#1547): + tr — словарь турецкого сверяется так же, как en / kk / ko / uk
+const DICT_LANGS = ["ru", "en", "kk", "ko", "uk", "tr"] as const;
+const DICTS: Record<(typeof DICT_LANGS)[number], Record<string, string | undefined>> = { ru, en, kk, ko, uk, tr };
 const dictFiles = (lang: string) => readdirSync(path.join(ROOT, "lib/i18n/dict", lang)).filter((f) => f.endsWith(".ts")).sort();
 const dictRows = (lang: string, file: string) => [...read(path.join("lib/i18n/dict", lang, file)).matchAll(/^\s*"([\w.-]+)":\s*(.*)$/gm)].map((m) => ({ key: m[1]!, value: m[2]! }));
 
 describe("Л10 · словари после слияния девяти PR", () => {
-  it("у en / kk / ko / uk есть каждый ключ русского словаря (запасного русского на экране нет), лишних ключей нет", () => {
+  it("у en / kk / ko / uk / tr есть каждый ключ русского словаря (запасного русского на экране нет), лишних ключей нет", () => {
     const keys = Object.keys(ru);
     expect(keys.length).toBeGreaterThan(1400);
-    for (const lang of ["en", "kk", "ko", "uk"] as const) {
+    for (const lang of ["en", "kk", "ko", "uk", "tr"] as const) {
       expect(keys.filter((k) => typeof DICTS[lang][k] !== "string"), lang).toEqual([]);
       expect(Object.keys(DICTS[lang]).filter((k) => !(k in ru)), lang).toEqual([]);
     }
   });
 
-  it("английский и корейский словари — без кириллицы (кроме образцов текста на главной v3)", () => {
+  it("английский, корейский и турецкий словари — без кириллицы (кроме образцов текста на главной v3)", () => {
     const SAMPLES_OK = new Set(["v3home.langs.1.text", "v3home.langs.2.text"]);
-    for (const lang of ["en", "ko"] as const) {
+    for (const lang of ["en", "ko", "tr"] as const) {
       expect(Object.entries(DICTS[lang]).filter(([k, v]) => !SAMPLES_OK.has(k) && /[А-Яа-яЁё]{3,}/.test(v ?? "")).map(([k]) => k), lang).toEqual([]);
     }
   });
@@ -240,10 +242,10 @@ describe("Л10 · словари после слияния девяти PR", () 
     expect(handled).toBeGreaterThan(20); // пары после подстановки есть — fillKo работает на живых ключах
   });
 
-  it("подписи /listen и QR есть на четырёх языках и не русские (A-08: язык — основной язык книги)", () => {
+  it("подписи /listen и QR есть на пяти языках и не русские (A-08: язык — основной язык книги)", () => {
     const keys = Object.keys(ru).filter((k) => k.startsWith("listen.") || k.startsWith("qr."));
     expect(keys.length).toBeGreaterThan(20);
-    for (const lang of ["en", "kk", "ko", "uk"] as const) {
+    for (const lang of ["en", "kk", "ko", "uk", "tr"] as const) {
       expect(keys.filter((k) => looksRussian(DICTS[lang][k], lang)), lang).toEqual([]);
     }
   });
@@ -307,7 +309,7 @@ describe("Л11a · откат book_any_lang: включили → создали
 describe("Л10 · сказка: языки по языкам книги (book_any_lang)", () => {
   const src = (book_langs: readonly string[]) => ({ family: { id: "f-1", name: "x", labs: [], source: "family", book_langs, culture_packs: null }, storyteller: null, stories: [] }) as never;
   const tale = async () => {
-    vi.stubEnv("FLAGS_ON", "book_any_lang,lang_kk");
+    vi.stubEnv("FLAGS_ON", "book_any_lang,lang_kk,lang_tr"); // ТР4: книги матрицы с tr — с lang_tr
     return import("@/lib/tale/index");
   };
 

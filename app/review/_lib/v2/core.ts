@@ -1,7 +1,7 @@
 // Л1e (#1273, флаг review_v2): проверка носителями v2 — чистая логика ядра. Без server-only и без node:* — модуль читают
 // страница носителя (клиент), админка, разбор находок и тесты.
 //
-// Задание = целевой язык (ru, kk, ko, en, uk) + тип (phrases | ui | book) + размер (S / M / L). Хранится в review_links
+// Задание = целевой язык (ru, kk, ko, en, uk, tr — ТР4) + тип (phrases | ui | book) + размер (S / M / L). Хранится в review_links
 // (#232 / #353): pair = «ru-<язык>», kind = тип, ui_lang = язык носителя, items_set = «v2:<размер>:<карточек>».
 // Карточка — строка review_items: persona = «v2:<ref>» (ref — что именно проверяем: файл и ключ, никогда не семья),
 // title = группа, source_text = русский исходник, model_text = текст на целевом языке, prompt_version = «control:ok|fix» у
@@ -356,8 +356,9 @@ export function sessionSummary(cards: readonly SessionCard[]): SessionSummary {
 /**
  * Подсказка расшифровки для надиктованной правки и «Нас понимают?» (вход transcribe). Л4c (#1343): en / uk — сам язык
  * (контракт transcribe знает их с #1328, промпты transcribe.en / .uk), а не mixed; ключ кэша en / uk меняется.
+ * ТР4: tr — тоже сам язык (подсказка tr и prompts/transcribe.tr.md — ТР2, #1540).
  */
-const OWN_HINTS = ["ru", "ko", "kk", "en", "uk"] as const satisfies readonly TranscribeHint[]; // core.ts идёт и в браузер — без zod
+const OWN_HINTS = ["ru", "ko", "kk", "en", "uk", "tr"] as const satisfies readonly TranscribeHint[]; // core.ts идёт и в браузер — без zod
 export function languageHint(lang: ReviewTaskLang): TranscribeHint {
   return (OWN_HINTS as readonly string[]).includes(lang) ? (lang as TranscribeHint) : "mixed";
 }

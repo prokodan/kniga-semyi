@@ -2,6 +2,9 @@
 import { describe, expect, it } from "vitest";
 import baselineReport from "@/eval/baseline/langs-two-ways.json";
 import {
+  LANG_RU,
+  LANGS,
+  LAYERS,
   agreeing,
   canMove,
   candidatesOf,
@@ -37,6 +40,16 @@ describe("клетка матрицы", () => {
     expect(cellOf({ ...base, reviewed: 5 }).label).toBe("готово ✓");
     expect(cellOf(base).label).toBe("не начато");
     expect(cellOf({ ...base, applies: false, findings: 2 }).kind).toBe("na");
+  });
+
+  it("ТР4: шестой язык tr — в матрице, слои применимы, нет отчёта eval — «ждём», а не падение", () => {
+    expect([...LANGS]).toEqual(["ru", "kk", "ko", "en", "uk", "tr"]);
+    expect(LANG_RU.tr).toBe("Турецкий");
+    for (const l of LAYERS) expect(layerApplies("tr", l)).toBe(true);
+    const r = parseLangReport({ version: 1, at: "2026-12-19", langs: { kk: { wins: 4, ties: 0, losses: 0, factsRed: 0, chapters: 4 }, tr: { wins: "?" } } });
+    expect(r?.langs.tr).toBeUndefined();
+    expect(evalGate(r?.langs.tr, r?.overall)).toMatchObject({ state: "wait" });
+    expect(langOfFindingPair("ru-tr")).toBe("tr");
   });
 
   it("книга ru → ru и «на языке рассказа» для ru — неприменимы", () => {

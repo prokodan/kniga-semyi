@@ -330,9 +330,17 @@ export const LANGUAGES = {
       questions: {
         status: "beta",
         flag: "spoken_tr",
-        files: ["content/packs/general/questions.ts", "content/packs/koryo/pack.ts", "content/packs/kz/pack.ts", "content/packs/ua/pack.ts", "content/questions/recipe.ts", "lib/interview/phrases/catalog.ts"],
-        issues: [1540],
-        note: "ТР2: тексты tr (на «Siz») у всех 45 вопросов костяка, слоёв koryo / kz / ua, «Рецепта семьи» и фраз движка — Claude, вычитка носителем (система Н); вопросы текстом без голоса — клипы библиотеки на staging в ТР4",
+        files: [
+          "content/packs/general/questions.ts",
+          "content/packs/koryo/pack.ts",
+          "content/packs/kz/pack.ts",
+          "content/packs/ua/pack.ts",
+          "content/questions/recipe.ts",
+          "lib/interview/phrases/catalog.ts",
+          "lib/voice/library-texts.ts",
+        ],
+        issues: [1540, 1544],
+        note: "ТР2: тексты tr (на «Siz») у всех 45 вопросов костяка, слоёв koryo / kz / ua, «Рецепта семьи» и фраз движка — Claude, вычитка носителем (система Н); ТР4: голос — клипы библиотеки на staging (voice-library), в прод не перенесён; на экране записи и в «Рецепте семьи» — голосом (как en / uk)",
       },
       book: {
         status: "beta",
@@ -412,6 +420,21 @@ export function canTell(code: string, min: Exclude<LayerStatus, "off"> = "beta")
 /** Можно ли получить книгу на языке (слой book не off; `min: "on"` — только проверенное). Незнакомый код — false. */
 export function canBook(code: string, min: Exclude<LayerStatus, "off"> = "beta"): boolean {
   return atLeast(code, "book", min);
+}
+
+/**
+ * ТР4: у языка есть голос вопросов — ru всегда; иначе слой «вопросы» реестра ссылается на файл голоса lib/voice/*
+ * (kk — lib/voice/kk.ts; ko, en, uk, tr — lib/voice/library-texts.ts). Чистая функция без server-only: её читают
+ * библиотека голоса (voicedLangs) и оплата «Книги вслух» (#1524). Незнакомый код — false.
+ */
+export function hasVoice(code: string): boolean {
+  if (code === "ru") return true;
+  return isLangCode(code) && DEFS[code].layers.questions.files.some((f) => f.startsWith("lib/voice/"));
+}
+
+/** ТР4: языки с голосом вопросов, в порядке реестра (ru первым). */
+export function voiceLangs(): LangCode[] {
+  return LANG_CODES.filter(hasVoice);
 }
 
 /** Языки интерфейса (= LOCALES: ru · en · kk · ko · uk; Л1b — у всех полный словарь, ui ≥ beta, за флагом i18n_v1). */

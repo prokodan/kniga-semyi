@@ -109,7 +109,7 @@ export default async function RecordPage({
       .catch(() => false));
   if (!target && sp.resume !== "1") {
     const loop = await recordLoopView(view, (await getT()).locale).catch(() => null);
-    // Л5a (#1362): приглашение рецепта — на языке вопросов рассказчика (ko / en / uk), если у языка есть голос
+    // Л5a (#1362): приглашение рецепта — на языке вопросов рассказчика (ko / en / uk; ТР4 — tr), если у языка есть голос
     const chooserAsk = recordAskLang(st.spoken_langs, (f) => flagFor(f, { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source }));
     const recipeLang = isNativeAskLang(chooserAsk) && askVoiced(chooserAsk) ? chooserAsk : undefined;
     if (loop && (loop.complete || (sp.skipped === "1" && loop.skippedQuestions.length > 0)))
@@ -123,8 +123,8 @@ export default async function RecordPage({
   // Л1d (флаг lang_live): чип «Вопросы: <язык> ▾» — язык вопросов меняется со следующего вопроса; варианты — как на /start
   const langCtx = { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source };
   const chipChoices = v3 && flagFor("lang_live", langCtx) ? spokenChoicesV3(spokenOnFrom((f) => flagFor(f, langCtx))) : null;
-  // Л4c (#1352): ▶ образцы ko / en / uk в листе — первый вопрос банка с готовым клипом библиотеки
-  const sampleLangs = (["en", "uk"] as const).filter((l) => chipChoices?.some((c) => c.id === l) && askVoiced(l));
+  // Л4c (#1352): ▶ образцы ko / en / uk в листе — первый вопрос банка с готовым клипом библиотеки; ТР4 — и tr
+  const sampleLangs = (["en", "uk", "tr"] as const).filter((l) => chipChoices?.some((c) => c.id === l) && askVoiced(l));
   const [baseSamples, langSamples] = chipChoices ? await Promise.all([startVoiceSamples(), langVoiceSamples(sampleLangs)]) : [{}, {}];
   const langChip = chipChoices ? (
     <QuestionLangChip
@@ -133,7 +133,7 @@ export default async function RecordPage({
       spoken={spokenIdOf(st.spoken_langs)}
       choices={chipChoices}
       voice={{ ...baseSamples, ...langSamples }}
-      // Л4c: у ko / en / uk голос есть (клипы библиотеки и живой синтез) — без образца пометки «вопросы будут текстом» нет
+      // Л4c: у ko / en / uk (ТР4 — tr) голос есть (клипы библиотеки и живой синтез) — без образца пометки «вопросы будут текстом» нет
       voiced={sampleLangs}
       v3
     />
@@ -143,7 +143,7 @@ export default async function RecordPage({
   // клипы библиотеки на этом языке, остальное живым синтезом, как у ru. Только текстом — когда у языка голоса нет (реестр).
   const askLang = recordAskLang(st.spoken_langs, (f) => flagFor(f, langCtx));
   const nativeAsk = isNativeAskLang(askLang) ? askLang : null;
-  // ТР2 (#1540): tr — вопросы на турецком, но только текстом (голос — ТР4)
+  // ТР2 (#1540) → ТР4: tr — вопросы на турецком голосом, как en / uk (TEXT_ONLY_ASK_LANGS теперь пуст — для следующего языка)
   const textOnly = (nativeAsk !== null && !askVoiced(nativeAsk)) || isTextOnlyAskLang(askLang);
 
   // В1d (флаг book_editions): версии ещё нет — стена оплаты после «Корней» показывает три версии книги
@@ -170,7 +170,7 @@ export default async function RecordPage({
       {...(recipeOn ? { recipeInvite: true } : {})}
       {...(langChip ? { langChip } : {})}
       {...(editionWall ? { editionWall } : {})}
-      // Л2d: рассказ на языке без голоса — вопросы только текстом; Л4c: ko / en / uk с голосом — речь на этом языке
+      // Л2d: рассказ на языке без голоса — вопросы только текстом; Л4c: ko / en / uk (ТР4 — tr) с голосом — речь на этом языке
       {...(textOnly ? { textOnly: true } : nativeAsk ? { askLang: nativeAsk } : {})}
       />
       {/* Л3 (#1185, флаг accounts_v1): «Сообщить о проблеме» под записью; киоску не показываем — там волонтёр рядом */}

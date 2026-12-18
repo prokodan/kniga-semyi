@@ -125,7 +125,7 @@ describe("матрица · интервью: lang_live — смена язык�
 
 describe("матрица · интервью: у каждого вопроса банка есть текст на языке рассказа", () => {
   const textOf = (packs: string[], q: { id: string; kk?: string; ko?: string }, lang: StoryLang) =>
-    lang === "kk" ? q.kk : lang === "ko" ? (packQuestionText(packs, q.id, "ko") ?? q.ko) : packQuestionText(packs, q.id, lang as "en" | "uk");
+    lang === "kk" ? q.kk : lang === "ko" ? (packQuestionText(packs, q.id, "ko") ?? q.ko) : packQuestionText(packs, q.id, lang as "en" | "uk" | "tr");
   for (const lang of STORY_LANGS.filter((l) => l !== "ru")) {
     for (const pack of PACKS) {
       const packs = packsOf(pack);
@@ -256,7 +256,7 @@ describe("правило имён: имя отца из ответа о маме
 
 // [Л11a] #1444: на «А как звали вашу маму?» ответили без имени — место не ложится в слот имени (ru-путь: правка разрешена, баг данных)
 describe("правило имён: место в ответе на вопрос об имени — не имя (#1444)", () => {
-  /** Ответ без имени: место после предлога (шаблон) — словарь мест семьи не нужен. kk и ko предлогов не имеют — у них только словарь. */
+  /** Ответ без имени: место после предлога (шаблон) — словарь мест семьи не нужен. kk, ko и tr предлогов не имеют (место — с окончанием) — у них только словарь. */
   const AFTER_PREP: Partial<Record<StoryLang, string>> = { ru: "Я родилась в 1941 году в Уштобе.", en: "I was born in 1941 in Ushtobe.", uk: "Я народилася в 1941 році в Уштобе." };
   /** Ответ без имени: место отдельным словом — его знает словарь мест семьи (анкета: место рождения). */
   const BARE: Record<StoryLang, string> = { ru: "Уштобе, там мы и жили.", kk: "Үштөбе, сонда тұрдық.", ko: "우슈토베예요.", en: "Ushtobe, that's where we lived.", uk: "Уштобе, там ми й жили.", tr: "Uştobe, orada yaşadık." };

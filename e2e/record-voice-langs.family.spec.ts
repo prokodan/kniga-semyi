@@ -2,7 +2,7 @@
 // ko / en / uk — вопрос звучит голосом на языке рассказа (▶ есть, пометки «вопросы будут текстом» нет), запрос голоса
 // уходит с языком вопроса; смена языка на лету — следующий вопрос и его голос уже на новом языке. AI_MODE=mock: студийных
 // клипов ko / en / uk в локальной базе нет — звучит живой синтез заглушки; клип библиотеки выбирается тем же текстом
-// (юнит: lib/voice/lang-voice.test.ts). Тексты и имена — вымышленные.
+// (юнит: lib/voice/lang-voice.test.ts). ТР4 (флаг spoken_tr — в e2e включён): tr — так же, голосом. Тексты и имена — вымышленные.
 import { expect, test, type Page, type Request } from "@playwright/test";
 import { familyIdByToken, iosAudio, startFirstStory } from "./support";
 
@@ -47,13 +47,16 @@ async function tellInKoryoOnly(url: string): Promise<void> {
   expect(error?.message ?? null).toBeNull();
 }
 
-const LANG_TEXT: Record<"ko" | "en" | "uk", RegExp> = {
+type AskLang = "ko" | "en" | "uk" | "tr";
+
+const LANG_TEXT: Record<AskLang, RegExp> = {
   ko: /[\uAC00-\uD7AF]/u,
   en: /^[^\u0400-\u04FF]*[A-Za-z][^\u0400-\u04FF]*$/u,
   uk: /[іїєґ’]|ви/iu,
+  tr: /^[^\u0400-\u04FF]*[çğıİşöüÇĞŞÖÜ][^\u0400-\u04FF]*$/u, // ТР4: латиница с турецкими буквами, без кириллицы
 };
 
-async function expectVoicedIn(page: Page, log: SpeakBody[], lang: "ko" | "en" | "uk") {
+async function expectVoicedIn(page: Page, log: SpeakBody[], lang: AskLang) {
   const heading = page.getByRole("heading", { level: 1 });
   await expect(heading).toBeVisible({ timeout: 30_000 });
   await expect(heading).toHaveText(LANG_TEXT[lang], { timeout: 30_000 });
@@ -68,11 +71,14 @@ async function expectVoicedIn(page: Page, log: SpeakBody[], lang: "ko" | "en" | 
   expect(mine().every((b) => b.lang === lang), JSON.stringify(mine())).toBe(true);
 }
 
+const LANG_NAME: Record<"en" | "uk" | "tr", string> = { en: "английски", uk: "украински", tr: "турецки" };
+
 for (const c of [
   { lang: "en" as const, spoken: "en", packs: "general" },
   { lang: "uk" as const, spoken: "uk", packs: "ua" },
+  { lang: "tr" as const, spoken: "tr", packs: "general" }, // ТР4: вопросы tr — голосом (в ТР2 были только текстом)
 ]) {
-  test(`Л4c: экран записи по-${c.lang === "en" ? "английски" : "украински"} — вопрос голосом на языке рассказа`, async ({ page }) => {
+  test(`Л4c: экран записи по-${LANG_NAME[c.lang]} — вопрос голосом на языке рассказа`, async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await iosAudio(page);
     const log = speakLog(page);

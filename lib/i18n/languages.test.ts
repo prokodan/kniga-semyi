@@ -13,6 +13,7 @@ import {
   canBook,
   canTell,
   culturePackOf,
+  hasVoice,
   LANG_CODES,
   LANGUAGES,
   languageMatrixMarkdown,
@@ -22,6 +23,7 @@ import {
   layerStatus,
   listedLanguages,
   uiLocales,
+  voiceLangs,
 } from "./languages";
 import { LOCALE_NAMES, LOCALES, READY_LOCALES, type Locale } from "./locales";
 
@@ -150,6 +152,15 @@ describe("функции реестра", () => {
       ui: "beta", spoken: "beta", questions: "beta", book: "beta", pdfFonts: "beta", culture: "off",
     });
     expect([layerOf("tr", "ui").flag, layerOf("tr", "spoken").flag, layerOf("tr", "questions").flag, layerOf("tr", "book").flag]).toEqual(["lang_tr", "spoken_tr", "spoken_tr", "lang_tr"]);
+  });
+
+  it("ТР4: голос вопросов — ru всегда; у остальных — слой «вопросы» ссылается на lib/voice/* (tr — с ТР4); корё мар и незнакомый код — нет", () => {
+    expect(voiceLangs()).toEqual(["ru", "en", "kk", "ko", "uk", "tr"]);
+    expect(hasVoice("ru")).toBe(true);
+    expect(hasVoice("tr")).toBe(true);
+    expect(hasVoice("koryo")).toBe(false);
+    expect(hasVoice("xx")).toBe(false);
+    for (const c of LANG_CODES) if (c !== "ru") expect(hasVoice(c), c).toBe(layerOf(c, "questions").files.some((f) => f.startsWith("lib/voice/")));
   });
 });
 

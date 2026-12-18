@@ -509,9 +509,9 @@ export type ReviewRatings = Partial<Record<ReviewAxis, number>>;
 
 // Л1e (#1273, флаг review_v2): проверка носителями v2 — задание проверяет СЛОЙ ЯЗЫКА (а не пару перевода).
 // Исходник всегда ru; в review_links.pair — «ru-<целевой язык>», в review_links.kind — тип задания (docs/LANGUAGES.md §5).
-/** Целевой язык задания v2 (реестр языков: ru, kk, ko, en, uk). */
-export type ReviewTaskLang = "ru" | "kk" | "ko" | "en" | "uk";
-export const REVIEW_TASK_LANGS: readonly ReviewTaskLang[] = ["ru", "kk", "ko", "en", "uk"];
+/** Целевой язык задания v2 (реестр языков: ru, kk, ko, en, uk, tr — ТР4). */
+export type ReviewTaskLang = "ru" | "kk" | "ko" | "en" | "uk" | "tr";
+export const REVIEW_TASK_LANGS: readonly ReviewTaskLang[] = ["ru", "kk", "ko", "en", "uk", "tr"];
 /** Что проверить: phrases — фразы (текст + голос), ui — строки интерфейса, book — перевод книги (исходник ru). */
 export type ReviewTaskType = "phrases" | "ui" | "book";
 export const REVIEW_TASK_TYPES: readonly ReviewTaskType[] = ["phrases", "ui", "book"];

@@ -6,7 +6,7 @@ import type { ReviewTaskLang } from "@/lib/types";
 import { phraseCards } from "../v2/materials";
 
 /** Языки, где есть что сравнивать: у ru «через русский» = «на языке рассказа». */
-export const COMPARE_LANGS: readonly ReviewTaskLang[] = ["kk", "ko", "en", "uk"];
+export const COMPARE_LANGS: readonly ReviewTaskLang[] = ["kk", "ko", "en", "uk", "tr"]; // ТР4 (#1549): и tr
 
 export interface DialogTurn {
   ref: string;

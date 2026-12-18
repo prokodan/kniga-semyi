@@ -4,10 +4,11 @@
 import type { AiInput, AiOutput, AiStep } from "@/lib/ai/types";
 import type { StoredStages } from "@/lib/book/assemble/native-stage";
 import { createPipeline } from "@/lib/pipeline/engine";
+import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import type { NativeStoryCtx } from "@/lib/pipeline/native";
 import { MemoryPipelineRepo } from "@/lib/pipeline/repo";
 import type { BookLang, Story } from "@/lib/types";
-import { SAMPLES, spokenOf, type StoryLang } from "./dims";
+import { SAMPLES, hasTr, spokenOf, type StoryLang } from "./dims";
 
 export function story(transcript: string): Story {
   const at = new Date(Date.UTC(2026, 11, 18, 10, 0)).toISOString();
@@ -48,13 +49,20 @@ export function stubAi(calls: Call[]) {
 
 export const ALL_ON = Object.fromEntries((["kk", "ko", "en", "uk", "tr"] as const).map((l) => [l, { book_native: "on", updated_by: "audit", updated_at: "2026-12-18" }])) as StoredStages;
 
-export async function run(o: { told: StoryLang; langs: readonly BookLang[]; any: boolean; stages?: StoredStages; transcript?: string; spoken?: readonly string[] | null }) {
+/**
+ * Прогон истории через настоящий конвейер. `tr` — флаг lang_tr семьи (ТР4 #1547): по умолчанию включён, если в книге есть
+ * турецкий (семья с tr его выбрала под флагом). Языки книги для сборки на языке рассказа — как в проде (lib/pipeline/index.ts):
+ * effectiveBookLangs с флагами семьи; у наборов матрицы (1–2 разрешённых языка) это ровно o.langs.
+ */
+export async function run(o: { told: StoryLang; langs: readonly BookLang[]; any: boolean; tr?: boolean; stages?: StoredStages; transcript?: string; spoken?: readonly string[] | null }) {
   const calls: Call[] = [];
   const repo = new MemoryPipelineRepo();
   repo.bookLangs.set("fam-1", [...o.langs]);
   repo.bookAnyOn = o.any; // Л8a (A-01): хранилище видит book_any_lang семьи, как в проде (опция bookAny ← bookLangFlags)
+  repo.langTrOn = o.tr ?? hasTr(o.langs); // ТР4: и lang_tr семьи (ТР3 #1529)
   repo.add(story(o.transcript ?? SAMPLES[o.told].text));
-  const ctx: NativeStoryCtx = { any: o.any, pilot: false, stages: o.stages ?? ALL_ON, langs: [...o.langs], spoken: o.spoken === undefined ? spokenOf(o.told) : o.spoken };
+  const langs = effectiveBookLangs({ book_langs: [...o.langs] }, { kk: repo.langKkOn, any: o.any, tr: repo.langTrOn });
+  const ctx: NativeStoryCtx = { any: o.any, pilot: false, stages: o.stages ?? ALL_ON, langs, spoken: o.spoken === undefined ? spokenOf(o.told) : o.spoken };
   const pipeline = createPipeline({ ai: stubAi(calls), repo, native: async () => (o.any ? ctx : null) });
   const r = await pipeline.processStory("s-1");
   const s = repo.stories.get("s-1")!;

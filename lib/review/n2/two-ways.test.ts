@@ -17,7 +17,7 @@ describe("персонажи eval в бандле", () => {
     expect(readFileSync(GEN_PATH, "utf8") === renderPersonas(), "personas.gen.ts устарел").toBe(true);
   });
   it("по два персонажа на kk, ko, en, uk, у каждого — главы с ответами", () => {
-    for (const l of ["kk", "ko", "en", "uk"] as const) expect(personasOf(l).length, l).toBeGreaterThanOrEqual(2);
+    for (const l of ["kk", "ko", "en", "uk", "tr"] as const) expect(personasOf(l).length, l).toBeGreaterThanOrEqual(2);
     for (const p of langPersonas()) expect(p.chapters.length, p.key).toBeGreaterThan(0);
     expect(personaSubjects().every((s) => s.key.startsWith("p:") && s.langs.length === 1)).toBe(true);
   });

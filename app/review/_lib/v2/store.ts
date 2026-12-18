@@ -37,6 +37,7 @@ import {
   type ControlCard,
   type Reliability,
 } from "./core";
+import { seedControls } from "./controls";
 import { phraseCards, uiCards } from "./materials";
 
 /** Находка про перевод (глоссарий, промпт, проверки, имена, маршрут), а не про банк или фразы интерфейса. */
@@ -137,6 +138,7 @@ const COMPONENT_OF: Readonly<Record<ReviewTaskType, string>> = {
  *     текст (ждём ✏️ или ❓), а если правка уже в каталоге (текст = правильный) — правильный (ждём 👍);
  *   • согласие: карточку ≥ 2 надёжных носителя отметили 👍, ✏️ не было, текст с тех пор не менялся (ждём 👍).
  * Книга (Л4c, #1287) — абзац с известной принятой правкой перевода по словам (bookFixControls) и согласие носителей.
+ * ТР4: и стартовые (controls.ts) — у нового языка без правок и сессий надёжность иначе не посчитать.
  */
 async function controlsFor(
   lang: ReviewTaskLang,
@@ -202,6 +204,12 @@ async function controlsFor(
     if (!card || seen.has(ref) || v.fix || v.ok.size < 2 || card.text !== v.text) continue;
     out.push({ ...card, expect: "ok" });
     seen.add(ref);
+  }
+  // ТР4: стартовые контрольные языка (вымышленные фразы с намеренной ошибкой) — последними: точные из правок и согласия первее
+  for (const c of seedControls(lang, type, rows.length)) {
+    if (seen.has(c.ref)) continue;
+    out.push(c);
+    seen.add(c.ref);
   }
   return out;
 }

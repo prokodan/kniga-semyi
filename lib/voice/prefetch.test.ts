@@ -58,4 +58,18 @@ describe("Л4c (#1352): язык заблаговременного синтез
     expect(speechLangOfText("Сіз қай жерде тудыңыз?")).toBeUndefined();
     expect(speechLangOfText("…")).toBeUndefined();
   });
+
+  it("ТР4: турецкий — по буквам ç ğ ı İ ş или ö / ü с турецким словом; обычный английский остаётся en", async () => {
+    const { speechLangOfText } = await import("./prefetch");
+    expect(speechLangOfText("Nerede doğdunuz? O zaman aileniz nerede yaşıyordu?")).toBe("tr");
+    expect(speechLangOfText("Annenizden bahseder misiniz? Nasıl biriydi?")).toBe("tr");
+    expect(speechLangOfText("İstanbul'da mı büyüdünüz?")).toBe("tr");
+    expect(speechLangOfText("Peki, devam edelim.")).toBe("tr"); // без особых букв — два частых слова
+    expect(speechLangOfText("Bu yemeği kim yapardı?")).toBe("tr"); // ğ
+    expect(speechLangOfText("Ne zaman, hangi gün?")).toBe("tr"); // ü и частое слово
+    expect(speechLangOfText("Ne zaman?")).toBe("en"); // одно слово без особых букв — en (ошибка стоит лишь повтора синтеза)
+    expect(speechLangOfText("Where were you born? Tell me about your village.")).toBe("en");
+    expect(speechLangOfText("I remember the bridge and the river.")).toBe("en");
+    expect(speechLangOfText("Thank you. What did you do next?")).toBe("en");
+  });
 });

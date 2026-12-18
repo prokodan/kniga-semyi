@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { nativeStageDef } from "@/lib/i18n/languages";
 import { LEGACY_BOOK_LANGS } from "@/lib/pipeline/langs";
 import type { BookLang } from "@/lib/types";
-import { BOOK_SETS, ISSUES, SAMPLES, STORY_LANGS, bookLabel, hasNewLang, type StoryLang } from "./dims";
+import { BOOK_SETS, ISSUES, SAMPLES, STORY_LANGS, TR_EXTRA_SETS, TR_LETTERS, bookLabel, hasNewLang, type StoryLang } from "./dims";
 import { run } from "./pipeline";
 
 beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => {})); // служебный вывод движка — не в отчёт CI
@@ -18,9 +18,10 @@ beforeEach(() => void vi.spyOn(console, "warn").mockImplementation(() => {})); /
  */
 const originOf = (told: StoryLang): BookLang => (nativeStageDef(told).ceiling === "on" ? told : "ru");
 
-describe("матрица · история: book_any_lang включён, ступени языков on", () => {
+describe("матрица · история: book_any_lang включён (у книги с tr — и lang_tr), ступени языков on", () => {
   for (const told of STORY_LANGS) {
-    for (const langs of BOOK_SETS) {
+    // ТР4 (#1547): + пары tr | ko и uk | tr (были в book-tr.test.ts, ТР3)
+    for (const langs of [...BOOK_SETS, ...TR_EXTRA_SETS]) {
       const origin = originOf(told);
       // История «через русский» в книге с en / uk: план перевода не видел флага (A-01, починено Л8a)
       const knownA01 = origin === "ru" && hasNewLang(langs);
@@ -40,6 +41,8 @@ describe("матрица · история: book_any_lang включён, сту
         for (const l of langs) expect(r.textIn(l)).toContain(SAMPLES[told].year);
         // 5) редактор — один вызов, на языке оригинала
         expect(r.calls.filter((c) => c.step === "edit").map((c) => c.lang)).toEqual([origin]);
+        // 6) ТР3: турецкий текст — по-турецки (свои буквы), а не пометка или латиница «как по-английски»
+        if (langs.includes("tr")) expect(r.textIn("tr")).toMatch(TR_LETTERS);
       };
       it(knownA01 ? `${name} · ${ISSUES.A01}` : name, body);
     }
@@ -78,12 +81,43 @@ describe("матрица · история: ступени языков по у�
     }
   });
 
+  it("ТР4: tr — по умолчанию реестра (ступень book_native из lib/i18n/languages.ts): on — на турецком, ниже — через русский", async () => {
+    const origin = nativeStageDef("tr").default === "on" ? "tr" : "ru";
+    for (const langs of [["tr"], ["tr", "ru"], ["ru", "tr"]] as BookLang[][]) {
+      const r = await run({ told: "tr", langs, any: true, stages: {} });
+      expect(r.status, bookLabel(langs)).toBe("ready");
+      expect(r.original, bookLabel(langs)).toBe(origin);
+      expect(r.calls.filter((c) => c.step === "edit").map((c) => c.lang)).toEqual([origin]);
+      expect(r.textIn("tr"), bookLabel(langs)).toMatch(TR_LETTERS);
+      expect(r.translatedTo).not.toContain("ko");
+    }
+  });
+
   it(`en / uk через русский, книга «только en» / «только uk»: у истории есть текст на языке книги · ${ISSUES.A01}`, async () => {
     for (const told of ["en", "uk"] as const) {
       const r = await run({ told, langs: [told], any: true, stages: {} });
       expect(r.textIn(told)).toBeTruthy();
       expect(r.translatedTo).not.toContain("ko");
     }
+  });
+});
+
+describe("ТР3 · история: флаг lang_tr сторожит докупленный турецкий", () => {
+  it("lang_tr выключен: докупленный турецкий (третьим языком) не переводится; включён — один перевод на tr", async () => {
+    // база книги с tr при откате флага остаётся как есть (как en / uk, Л8a A-10) — флаг сторожит докупленный язык (#1529)
+    const off = await run({ told: "ru", langs: ["ru", "kk", "tr"], any: true, tr: false });
+    expect(off.status).toBe("ready");
+    expect(off.translatedTo).toEqual(["kk"]);
+    expect(off.textIn("tr")).toBeNull();
+    const on = await run({ told: "ru", langs: ["ru", "kk", "tr"], any: true, tr: true });
+    expect([...on.translatedTo].sort()).toEqual(["kk", "tr"]);
+    expect(on.textIn("tr")).toContain("1941");
+  });
+
+  it("база книги с tr при выключенном lang_tr — языки как есть: перевод на tr один, корейского сверх книги нет", async () => {
+    const r = await run({ told: "ru", langs: ["ru", "tr"], any: true, tr: false });
+    expect(r.status).toBe("ready");
+    expect(r.translatedTo).toEqual(["tr"]);
   });
 });
 

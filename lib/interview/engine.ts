@@ -609,7 +609,7 @@ export function createInterview(deps: InterviewDeps) {
     const question = (v: QuestionView): QuestionView => {
       const hit = matchRu(v.ru);
       // Л4c (#1352): ko — как en / uk: вопрос банка текстом пакета на корейском (раньше звучал по-русски)
-      // ТР2 (#1540): tr — так же, текстом пакета (голоса tr нет до ТР4)
+      // ТР2 (#1540): tr — так же, текстом пакета (ТР4: и голосом — клипы библиотеки tr, как en / uk)
       if (!hit && (lang === "en" || lang === "uk" || lang === "ko" || lang === "tr")) return bankIn(v, lang);
       if (!hit || (hit.def.kind !== "question" && hit.def.kind !== "reask")) return v;
       const out: QuestionView = { ...v, ru: followup(v.ru), kk: undefined };

@@ -175,10 +175,10 @@ export function RecordFlow(props: {
   /** Л2d (флаги spoken_en / spoken_uk): вопросы только текстом — у языка нет голоса (реестр). Не задан — как раньше. */
   textOnly?: boolean;
   /**
-   * Л4c (#1352): язык вопросов рассказчика ko / en / uk с голосом — вопрос, отклики и ожидания звучат на нём (клипы
+   * Л4c (#1352): язык вопросов рассказчика ko / en / uk (ТР4 — tr) с голосом — вопрос, отклики и ожидания звучат на нём (клипы
    * библиотеки, остальное живым синтезом — как у ru, тот же порог ожидания). Не задан — ru, как раньше.
    */
-  askLang?: "ko" | "en" | "uk";
+  askLang?: "ko" | "en" | "uk" | "tr";
   /** Л1d (флаг lang_live): чип «Вопросы: <язык> ▾» с листом выбора (QuestionLangChip). Не задан — как раньше. */
   langChip?: React.ReactNode;
   /**
@@ -995,7 +995,7 @@ export function RecordFlow(props: {
 }
 
 /** Л4c (#1352): язык речи экрана записи — пока экран открыт; ушли с экрана — снова ru (другие экраны говорят по-русски). */
-function useSpeechLangOf(lang: "ko" | "en" | "uk" | undefined): void {
+function useSpeechLangOf(lang: "ko" | "en" | "uk" | "tr" | undefined): void {
   useEffect(() => {
     setSpeechLang(lang ?? "ru");
     return () => setSpeechLang("ru");

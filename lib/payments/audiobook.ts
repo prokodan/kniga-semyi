@@ -8,7 +8,7 @@
 //   extra.audiobook.redo   — переозвучка дорожки A на языке (meta.lang); право — extra.audiobook.redo.<код> (на каждый заказ своё).
 // Коды языков — языки книги семьи из реестра (lib/i18n/languages, слой book), список не зашит.
 import type { Locale } from "@/lib/i18n/locales";
-import { isLangCode, language } from "@/lib/i18n/languages";
+import { hasVoice, isLangCode, language } from "@/lib/i18n/languages";
 import { hasOwn, makeT, type Key } from "@/lib/i18n/translate";
 import { formatKzt } from "./plans";
 import type { ShopRow } from "./shop";
@@ -167,6 +167,8 @@ export function audiobookOffers(i: AudiobookOffersInput): AudiobookOffer[] {
   const out: AudiobookOffer[] = [{ kind: "base", lang: main, state: "owned", priceKzt: i.prices.base }];
   for (const l of i.bookLangs) {
     if (l === main) continue;
+    // ТР4 (#1524): следующий язык дорожки A — только где у языка есть диктор (слой голоса реестра, hasVoice)
+    if (!hasVoice(l) && !(l in i.rights.extra)) continue;
     out.push({ kind: "lang", lang: l, state: l in i.rights.extra ? "owned" : "buy", priceKzt: i.prices.lang });
   }
   // язык A, купленный когда-то, но выпавший из языков книги, — всё равно «есть»

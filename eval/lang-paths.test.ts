@@ -65,18 +65,17 @@ function fakeAi(o: { assemble?: (i: AiInput<"assemble">) => AiOutput<"assemble">
 
 const models = { main: "flash-lite", alt: "flash", judge: "gpt" };
 
-describe("персонажи набора: по четыре на kk, ko, en, uk — восемь глав на язык (Л3c, #1335)", () => {
+describe("персонажи набора: по четыре на kk, ko, en, uk, tr — восемь глав на язык (Л3c, #1335; tr — ТР4)", () => {
   const personas = listLangPersonas().map((k) => loadLangPersona(k));
 
   it("у каждого языка сборки четыре персонажа, у каждого — две главы по три рассказа с эталоном фактов", () => {
     for (const lang of ASSEMBLE_LANGS) {
       const own = personas.filter((p) => p.lang === lang);
-      // ТР3: tr — пилот, два персонажа (четыре главы, четыре разных блока)
-      const n = lang === "tr" ? 2 : 4;
-      expect(own.map((p) => p.key), lang).toHaveLength(n);
+      // ТР4: у tr тоже четыре персонажа (ТР3 — пилот из двух)
+      expect(own.map((p) => p.key), lang).toHaveLength(4);
       // восемь глав на язык: «Корни» и «Детство» (Л2b-2) и, с Л3c, юность, трудные времена, традиции, слова внукам
-      expect(own.flatMap((p) => p.chapters), lang).toHaveLength(n * 2);
-      expect(new Set(own.flatMap((p) => p.chapters.map((c) => c.block))).size, lang).toBeGreaterThanOrEqual(lang === "tr" ? 4 : 5);
+      expect(own.flatMap((p) => p.chapters), lang).toHaveLength(8);
+      expect(new Set(own.flatMap((p) => p.chapters.map((c) => c.block))).size, lang).toBeGreaterThanOrEqual(5);
       // разные люди: оба пола, разброс по году рождения не меньше десяти лет
       expect(new Set(own.map((p) => p.gender)), lang).toEqual(new Set(["f", "m"]));
       const years = own.map((p) => p.birthYear!);
@@ -103,10 +102,10 @@ describe("персонажи набора: по четыре на kk, ko, en, uk
 });
 
 describe("два пути", () => {
-  it("глава слово в слово из рассказов проходит проверки своего языка у всех 36 глав (ТР3: +4 главы tr) (нет ложных тревог)", async () => {
+  it("глава слово в слово из рассказов проходит проверки своего языка у всех 40 глав (ТР3–ТР4: +8 глав tr) (нет ложных тревог)", async () => {
     const { ai } = fakeAi();
     const r = await runLangPaths({ main: ai, judge: ai, models }, {});
-    expect(r.chapters).toHaveLength(36);
+    expect(r.chapters).toHaveLength(40);
     for (const c of r.chapters) {
       expect(c.native.status, `${c.persona}:${c.block} — ${c.native.reason}`).toBe("ok");
       expect(c.native.factsLost, `${c.persona}:${c.block}`).toEqual([]);

@@ -1,10 +1,10 @@
 // Л4c (#1352): голос вопросов на языке рассказа — какой язык у экрана записи, есть ли у него голос, ▶ образцы, живой
-// синтез ko / en / uk без русских правил произношения и корейский «Рецепт семьи». Тексты — вымышленные.
+// синтез ko / en / uk без русских правил произношения и корейский «Рецепт семьи». ТР4: tr — так же, голосом. Тексты — вымышленные.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { RECIPE_QUESTIONS } from "@/content/questions/recipe";
-import { askVoiced, isNativeAskLang, langVoiceSamples, recipeVoiceIn, recordAskLang } from "./lang-voice";
+import { askVoiced, isNativeAskLang, isTextOnlyAskLang, langVoiceSamples, recipeVoiceIn, recordAskLang, TEXT_ONLY_ASK_LANGS } from "./lang-voice";
 import { bankQuestionsIn } from "./library-texts";
 import { MemoryVoiceStore } from "./store";
 import { currentSpec, generateLibraryBatch, planSpeech, resetVoiceCaches } from "./synth";
@@ -41,10 +41,19 @@ describe("Л4c: язык вопросов экрана записи", () => {
     expect(askVoiced("ru", [])).toBe(true);
     expect(askVoiced("en", ["kk", "en"])).toBe(true);
     expect(askVoiced("uk", ["kk", "en"])).toBe(false);
-    for (const l of ["en", "uk", "ko"]) expect(askVoiced(l as "en"), l).toBe(true); // реестр 17.12 — голос у всех пяти
+    for (const l of ["en", "uk", "ko", "tr"]) expect(askVoiced(l as "en"), l).toBe(true); // реестр: голос у всех шести (ТР4 — tr)
     expect(isNativeAskLang("en")).toBe(true);
     expect(isNativeAskLang("kk")).toBe(false);
     expect(isNativeAskLang(null)).toBe(false);
+  });
+
+  it("ТР4: tr — при spoken_tr вопросы по-турецки и голосом (не «только текстом», как было в ТР2)", () => {
+    expect(recordAskLang(["tr"], only("interview_lang_full", "spoken_tr"))).toBe("tr");
+    expect(recordAskLang(["tr"], only("interview_lang_full"))).toBe("ru");
+    expect(isNativeAskLang("tr")).toBe(true);
+    expect(askVoiced("tr")).toBe(true);
+    expect(isTextOnlyAskLang("tr")).toBe(false);
+    expect(TEXT_ONLY_ASK_LANGS).toEqual([]); // языков «вопросы есть, голоса нет» сейчас нет
   });
 });
 
@@ -74,6 +83,22 @@ describe("Л4c: клипы и живой синтез ko / en / uk", () => {
     expect(ruRule(said)).not.toBe(said); // русское правило испортило бы украинское «і»
     const spec = await currentSpec(store);
     const live = await planSpeech(said, { waitMs: 5_000, lang: "uk" }, store);
+    expect(live.parts.map((p) => p.kind)).toEqual(["live"]);
+    expect(store.clips.has(clipHash(said, spec, 0))).toBe(true);
+    expect(store.clips.has(clipHash(ruRule(said), spec, 0))).toBe(false);
+  });
+
+  it("ТР4: вопрос по-турецки из библиотеки — клип; живой кусок по-турецки — текст как есть, без русского правила", async () => {
+    const first = bankQuestionsIn("tr")[0]!;
+    await generateLibraryBatch({ only: textKey(first.text) }, store);
+    const lib = await planSpeech(first.text, { waitMs: 0, lang: "tr" }, store);
+    expect(lib.parts.map((p) => p.kind)).toEqual(["library"]);
+    expect((await langVoiceSamples(["tr"], store)).tr).toBeTruthy(); // ▶ образец в листе «Вопросы»
+
+    const said = "Teşekkürler, Күләш teyze hakkında anlattıklarınız çok güzeldi.";
+    expect(ruRule(said)).not.toBe(said); // русское правило заменило бы казахские буквы в имени
+    const spec = await currentSpec(store);
+    const live = await planSpeech(said, { waitMs: 5_000, lang: "tr" }, store);
     expect(live.parts.map((p) => p.kind)).toEqual(["live"]);
     expect(store.clips.has(clipHash(said, spec, 0))).toBe(true);
     expect(store.clips.has(clipHash(ruRule(said), spec, 0))).toBe(false);

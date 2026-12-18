@@ -1,4 +1,5 @@
-// [Л7-аудит] Матрица паритета, шаг «языки книги семьи»: что видят экраны и конвейер у каждой из 15 книг матрицы.
+// [Л7-аудит] Матрица паритета, шаг «языки книги семьи»: что видят экраны и конвейер у каждой из 20 книг матрицы
+// (ТР4 #1547: + пять наборов с tr; у семьи с турецким включён и lang_tr — bookFlagsFor / labsFor в dims.ts).
 // Проверяется код продукта как есть: effectiveBookLangs (правило), familyBookLangs (его зовут ~17 экранов семьи),
 // «Добавить язык» (что можно докупить) и откат флага book_any_lang.
 // Л8a (#1415): A-02 и A-10 починены — известные провалы стали обычными тестами; список мест «без флага» заменён сторожем.
@@ -14,14 +15,14 @@ import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { ALL_BOOK_LANGS, effectiveBookLangs } from "@/lib/pipeline/langs";
 import { flagFor } from "@/lib/source-flag";
 import type { BookLang } from "@/lib/types";
-import { BOOK_SETS, ISSUES, bookLabel, hasNewLang } from "./dims";
+import { BOOK_SETS, ISSUES, bookFlagsFor, bookLabel, hasNewLang, hasTr, labsFor } from "./dims";
 
 const ROOT = process.cwd();
 const family = (langs: readonly BookLang[], labs: string[]) => ({ id: "fam-1", source: "family" as const, labs, book_langs: [...langs] });
 
 describe("матрица · языки книги: правило effectiveBookLangs", () => {
   it.each(BOOK_SETS.map((langs) => ({ langs, name: bookLabel(langs) })))("книга $name с book_any_lang — ровно языки семьи, порядок сохранён", ({ langs }) => {
-    expect(effectiveBookLangs({ book_langs: langs }, { kk: true, any: true })).toEqual(langs);
+    expect(effectiveBookLangs({ book_langs: langs }, bookFlagsFor(langs))).toEqual(langs);
   });
 
   it.each(BOOK_SETS.filter((l) => !hasNewLang(l)).map((langs) => ({ langs, name: bookLabel(langs) })))(
@@ -40,7 +41,7 @@ describe("матрица · языки книги: что видят экран�
   for (const langs of BOOK_SETS) {
     const name = `книга ${bookLabel(langs)}, book_any_lang включён семье — экраны видят языки семьи`;
     // Книга с en / uk: экраны считали её «ru + ko» — корейская строка под вопросом, корейские имена и переводы (A-02, Л8a)
-    it(hasNewLang(langs) ? `${name} · ${ISSUES.A02}` : name, () => expect(familyBookLangs(family(langs, ["book_any_lang"]))).toEqual(langs));
+    it(hasNewLang(langs) ? `${name} · ${ISSUES.A02}` : name, () => expect(familyBookLangs(family(langs, labsFor(langs)))).toEqual(langs));
   }
 
   it(`сторож: effectiveBookLangs в коде продукта — только с флагами книги целиком (book_any_lang) · ${ISSUES.A02}`, () => {
@@ -83,6 +84,19 @@ describe("матрица · языки книги: откат флага book_an
       for (const l of after) expect(langs, `в книге появился ${l}`).toContain(l);
     });
   }
+
+  // ТР4 (#1547): откат lang_tr при включённом book_any_lang — та же защита: база книги с tr как есть, без подмены на «ru, ko»;
+  // докупленный турецкий (третьим) конвейер не видит, пока флаг выключен
+  for (const langs of BOOK_SETS.filter(hasTr)) {
+    it(`книга ${bookLabel(langs)}: lang_tr выключили — языки книги как есть, чужого языка нет`, () => {
+      expect(effectiveBookLangs({ book_langs: langs }, { kk: true, any: true, tr: false })).toEqual(langs);
+      expect(familyBookLangs(family(langs, ["book_any_lang"]))).toEqual(langs);
+    });
+  }
+  it("книга ru | kk + докупленный tr: без lang_tr — ru | kk, с ним — ru | kk | tr", () => {
+    expect(effectiveBookLangs({ book_langs: ["ru", "kk", "tr"] }, { kk: true, any: true })).toEqual(["ru", "kk"]);
+    expect(effectiveBookLangs({ book_langs: ["ru", "kk", "tr"] }, bookFlagsFor(["tr"]))).toEqual(["ru", "kk", "tr"]);
+  });
 });
 
 describe("матрица · языки книги: показ (прежний вид / вид «любой язык»)", () => {
