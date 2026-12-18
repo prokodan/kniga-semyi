@@ -146,9 +146,9 @@ describe("uk → en / uk → ko", () => {
 describe("#1391 имена словаря у оригинала латиницей", () => {
   it("ключ через письменность: латиница = кириллица, диакритика не мешает, разные имена — разные", async () => {
     const { sameAcrossScripts, scriptKey } = await import("./name-script");
-    for (const [a, b] of [["Tom", "Том"], ["Harold", "Гарольд"], ["Smith", "Смит"], ["John", "Джон"], ["Anna", "Анна"], ["Säule", "Сәуле"], ["José", "Jose"], ["Zoë", "Zoe"], ["Harold Smith", "Гарольд Смит"]])
+    for (const [a, b] of [["Tom", "Том"], ["Harold", "Гарольд"], ["Smith", "Смит"], ["John", "Джон"], ["Anna", "Анна"], ["Säule", "Сәуле"], ["José", "Jose"], ["Zoë", "Zoe"], ["Harold Smith", "Гарольд Смит"]] as [string, string][])
       expect(sameAcrossScripts(a, b), `${a} = ${b}`).toBe(true);
-    for (const [a, b] of [["Tom", "Тим"], ["Tim", "Том"], ["Anna", "Ания"], ["Harold", "Гарри"], ["Tom", "Том Смит"]]) expect(sameAcrossScripts(a, b), `${a} ≠ ${b}`).toBe(false);
+    for (const [a, b] of [["Tom", "Тим"], ["Tim", "Том"], ["Anna", "Ания"], ["Harold", "Гарри"], ["Tom", "Том Смит"]] as [string, string][]) expect(sameAcrossScripts(a, b), `${a} ≠ ${b}`).toBe(false);
     expect(scriptKey("I")).toBeNull();
   });
 
