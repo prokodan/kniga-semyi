@@ -48,7 +48,7 @@ import {
   staleHeads,
 } from "@/lib/book/assemble/edition";
 import { loadChapterSource, runChapterUnit, type ChapterKey } from "@/lib/book/assemble/job";
-import { readManual, type ManualEdit } from "@/lib/book/assemble/manual";
+import { applyManual, needsCheck, originWithManual, paraHash, readManual, type ManualEdit } from "@/lib/book/assemble/manual";
 import { assembleInput, sourceHash } from "@/lib/book/assemble/source";
 import { readyChapters } from "@/lib/book/chapters";
 import { composeBook } from "@/lib/book/pdf/model";
@@ -385,6 +385,138 @@ describe("В1b · сборка Короткой и апгрейд до Стан�
     calls.length = 0;
     for (const b of LIFE_BLOCKS) await drive(db, ai, b);
     expect(calls).toEqual([]);
+  });
+});
+
+// ── В3b (#1496): правки семьи в переводах при пересборке и апгрейде ──────────────────────────────
+
+/** Сценарный ИИ с переводом на корейский: перевод — абзац в абзац (номер абзаца и хангыль), остальное — как scriptedAi. */
+function withKoTranslate(calls: Call[]) {
+  const base = scriptedAi(calls);
+  const ko = (t: string) =>
+    t
+      .split(/\n{2,}/)
+      .map((p) => `번역된 문단입니다 ${(p.match(/\d+/g) ?? []).join(" ")}`.trim())
+      .join("\n\n");
+  const run = async (step: string, input: Record<string, unknown>) => {
+    if (step === "translate") {
+      calls.push({ step, blocks: [] });
+      return { text_ko: ko(String(input.text_ru)), title_ko: "", quote_ko: "", names: [] };
+    }
+    return base.run(step as never, input as never);
+  };
+  return { run, runWithMeta: async (step: string, input: Record<string, unknown>) => ({ output: await run(step, input), model: `mock-${step}`, provider: "mock", cached: false }) } as unknown as Pick<AiRouter, "run" | "runWithMeta">;
+}
+
+describe("В3b · правки семьи в переводах не теряются при пересборке главы (#1496)", () => {
+  const koRow = (tables: Record<string, Row[]>, block: LifeBlock) => tables.book_chapters!.find((r) => r.block === block && r.lang === "ko");
+  const koEdit = (paragraph: number, text: string): ManualEdit => ({ paragraph, text, origin: "h-old", at: "2026-12-18T12:00:00Z" });
+
+  it("пересборка главы (рассказ изменился): строка перевода с правкой остаётся, перевод пишется заново, правка — с флажком «проверьте»", async () => {
+    const { db, tables } = family("ru", LONGER);
+    tables.families![0]!.book_langs = ["ru", "ko"];
+    const calls: Call[] = [];
+    const ai = withKoTranslate(calls);
+    holder.edition = "standard";
+    await drive(db, ai, "work");
+    const before = koRow(tables, "work");
+    expect(before?.status).toBe("ready");
+    // семья поправила корейский абзац (Л2b-1): правка помнит абзац оригинала
+    const main = tables.book_chapters!.find((r) => r.block === "work" && r.lang === "ru") as unknown as BookChapter;
+    const origin = originWithManual(main, []);
+    const edit: ManualEdit = { paragraph: 0, text: "가족이 고친 문단.", origin: paraHash(origin[0]!), at: "2026-12-18T12:00:00Z" };
+    before!.manual = [edit];
+    // рассказ раздела изменился — глава пересобирается, прежний перевод больше не годится
+    const story = tables.stories!.find((s) => s.block === "work")!;
+    story.text_ru = `${LONGER.work} Потом я ещё десять лет учила молодых мастеров.`;
+    story.transcript = story.text_ru;
+    story.updated_at = "2026-12-18T13:00:00Z";
+    await runChapterUnit(db, ai as never, key("work"));
+    // сразу после пересборки: текст перевода снят, правка на месте, строку не показывают
+    const kept = koRow(tables, "work")!;
+    expect(kept).toMatchObject({ status: "failed", text: null, source_hash: "" });
+    expect(readManual(kept.manual)).toEqual([edit]);
+    // цепочка доходит до перевода: новый текст, правка жива и накладывается с флажком (абзац оригинала изменился)
+    await drive(db, ai, "work");
+    const after = koRow(tables, "work") as unknown as BookChapter & { manual: unknown };
+    expect(after.status).toBe("ready");
+    expect(after.text).toBeTruthy();
+    expect(readManual(after.manual)).toEqual([edit]);
+    const newMain = tables.book_chapters!.find((r) => r.block === "work" && r.lang === "ru") as unknown as BookChapter;
+    const shown = applyManual(after.text!.split(/\n{2,}/), readManual(after.manual), originWithManual(newMain, []));
+    expect(shown[0]).toEqual({ text: edit.text, manual: true, check: true });
+    expect(needsCheck(shown)).toBe(true);
+  });
+
+  it("без правок в переводе — как раньше: строки перевода удаляются при пересборке (байт в байт)", async () => {
+    const { db, tables } = family("ru", LONGER);
+    tables.families![0]!.book_langs = ["ru", "ko"];
+    const ai = withKoTranslate([]);
+    holder.edition = "standard";
+    await drive(db, ai, "work");
+    const story = tables.stories!.find((s) => s.block === "work")!;
+    story.text_ru = `${LONGER.work} Потом я ещё десять лет учила молодых мастеров.`;
+    story.transcript = story.text_ru;
+    story.updated_at = "2026-12-18T13:00:00Z";
+    await runChapterUnit(db, ai as never, key("work"));
+    expect(koRow(tables, "work")).toBeUndefined();
+  });
+
+  it("семья без версии купила Короткую: правки прежней главы «Юность» (оригинал и перевод) переезжают в «Детство и юность»", async () => {
+    const { db, tables } = family("ru", LONGER);
+    tables.families![0]!.book_langs = ["ru", "ko"];
+    const ai = withKoTranslate([]);
+    for (const b of ["childhood", "youth"] as const) await drive(db, ai, b);
+    const ruYouth = tables.book_chapters!.find((r) => r.block === "youth" && r.lang === "ru")!;
+    const ruEdit: ManualEdit = { paragraph: 0, text: "Правка семьи про юность.", origin: "h-y", at: "2026-12-18T12:00:00Z" };
+    const kEdit = koEdit(0, "젊은 시절, 가족의 수정.");
+    ruYouth.manual = [ruEdit];
+    koRow(tables, "youth")!.manual = [kEdit];
+
+    holder.edition = "short";
+    await drive(db, ai, "childhood");
+    const head = tables.book_chapters!.filter((r) => r.block === "childhood");
+    const ruHead = head.find((r) => r.lang === "ru")!;
+    const paras = readStoredEdition(ruHead.scores)!.paras;
+    const at = paras.indexOf("youth");
+    expect(at).toBeGreaterThan(0);
+    expect(readManual(ruHead.manual)).toEqual([{ ...ruEdit, paragraph: at }]);
+    expect(readManual(head.find((r) => r.lang === "ko")!.manual)).toEqual([{ ...kEdit, paragraph: at }]);
+    // у прежней главы «Юность» правок не осталось — ничего не задвоено
+    expect(tables.book_chapters!.filter((r) => r.block === "youth").flatMap((r) => readManual(r.manual))).toEqual([]);
+  });
+
+  it("апгрейд Короткая → Стандарт: правка корейского абзаца «Юности» уходит в главу «Юность», правка «Детства» остаётся", async () => {
+    const { db, tables } = family("ru", LONGER);
+    tables.families![0]!.book_langs = ["ru", "ko"];
+    const calls: Call[] = [];
+    const ai = withKoTranslate(calls);
+    holder.edition = "short";
+    for (const g of bookGroups(profileFor("short"))) await drive(db, ai, g.head);
+    const child = koRow(tables, "childhood")!;
+    expect(child.status).toBe("ready");
+    expect(String(child.text).split(/\n{2,}/)).toHaveLength(2);
+    const childEdit = koEdit(0, "어린 시절, 가족의 수정.");
+    const youthEdit = koEdit(1, "젊은 시절, 가족의 수정.");
+    child.manual = [childEdit, youthEdit];
+
+    holder.edition = "standard";
+    for (const b of staleHeads(tables.book_chapters as unknown as BookChapter[], profileFor("standard"))) for (const w of (await drive(db, ai, b)).woken) await drive(db, ai, w);
+    for (const b of LIFE_BLOCKS) await drive(db, ai, b);
+
+    expect(readManual(koRow(tables, "childhood")!.manual)).toEqual([childEdit]);
+    expect(readManual(koRow(tables, "youth")!.manual)).toEqual([{ ...youthEdit, paragraph: 0 }]);
+    for (const b of ["childhood", "youth"] as const) {
+      const r = koRow(tables, b)! as unknown as BookChapter & { manual: unknown };
+      expect(r.status, b).toBe("ready");
+      const main = tables.book_chapters!.find((x) => x.block === b && x.lang === "ru") as unknown as BookChapter;
+      const shown = applyManual(r.text!.split(/\n{2,}/), readManual(r.manual), originWithManual(main, []));
+      // правка жива; её абзац оригинала сохранился при раскладке — флажка нет, иначе — «проверьте»
+      expect(shown[0]!.manual, b).toBe(true);
+    }
+    // ни одна правка не потерялась
+    const all = tables.book_chapters!.filter((r) => r.lang === "ko").flatMap((r) => readManual(r.manual).map((e) => e.text));
+    expect(all.sort()).toEqual([childEdit.text, youthEdit.text].sort());
   });
 });
 

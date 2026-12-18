@@ -51,7 +51,7 @@ import { isChapterLang, type ChapterLang } from "./lang-rules";
 import type { ChapterChecks, CheckIssue, Composed } from "./checks";
 import { chapterOrigin, detectOrigin, originalText, type ChapterOrigin } from "./origin";
 import { effectiveOrigin, readStages, stageOf } from "./native-stage";
-import { manualKey, originWithManual, readManual, type ManualEdit } from "./manual";
+import { mainRowOf, manualKey, originWithManual, readManual, type ManualEdit } from "./manual";
 import { groupOf, hasMerged, headOf, paragraphBlocks, readStoredEdition, rowFitsGroup, splitManual, type AssemblyGroup, type EditionProfile } from "./edition";
 import { familyProfile } from "./edition-db";
 import { BUCKETS } from "@/lib/db";
@@ -439,8 +439,7 @@ async function hideEmptied(repo: BookRepo, key: ChapterKey, loaded: Loaded): Pro
       scores: { ...(loaded.fragments ? { fragments: loaded.fragments } : {}), ...editionMark(loaded) },
     });
   }
-  const old = rows.filter((r) => !isMainRow(r)).map((r) => r.id);
-  if (old.length) await repo.deleteChapters(old);
+  await dropTranslations(repo, key, rows.filter((r) => !isMainRow(r)));
   const ruRows = await repo.tellerRuChapters(key.familyId, key.storytellerId);
   const next = nextChapter(key.block, ruRows, ORDER);
   const stale = Boolean(next && linkable(next.block) && isShownChapter(next) && next.text?.trim() && (next.link_hash ?? null) !== NO_LINK);
@@ -468,17 +467,26 @@ async function splitRegrouped(repo: BookRepo, key: ChapterKey, loaded: Pick<Load
   const was = rows.map((r) => ({ r, e: readStoredEdition(r.scores) })).find((x) => x.e && x.e.blocks.length > 1 && !rowFitsGroup(x.r.scores, loaded.group));
   if (!was?.e) return [];
   const away = was.e.blocks.filter((b) => !loaded.group.blocks.includes(b));
-  const lang = was.r.lang as BookLang;
+  const main = was.r.lang as BookLang;
   try {
-    const edits = readManual((await repo.chapterManual(key))[lang]);
-    if (edits.length) {
+    const manual = await repo.chapterManual(key);
+    // В3b (#1496): правки семьи в переводах главы — так же, как правки оригинала: абзац перевода — тот же абзац оригинала
+    // (перевод главы идёт абзац в абзац), раздел абзаца — по отметке состава главной строки
+    const langs = [main, ...Object.keys(manual).filter((l) => l !== main)] as BookLang[];
+    for (const lang of langs) {
+      const edits = readManual(manual[lang]);
+      if (!edits.length) continue;
       const byBlock = splitManual(edits, was.e.paras, key.block);
       for (const b of away) {
         const mine = byBlock.get(b) ?? [];
         if (!mine.length) continue;
         const k = { ...key, block: b };
         const prev = readManual((await repo.chapterManual(k))[lang]);
-        if (!(await repo.blockChapters(k)).some((r) => r.lang === lang)) await upsert(repo, k, lang, { source_hash: "", status: "assembling", attempts: 0, scores: lang !== "ru" ? { origin: lang } : {} });
+        if (!(await repo.blockChapters(k)).some((r) => r.lang === lang)) {
+          // оригинал — «собирается» (первый же заход соберёт главу); перевод — заготовка с правками, ждёт перевода
+          if (lang === main) await upsert(repo, k, lang, { source_hash: "", status: "assembling", attempts: 0, scores: lang !== "ru" ? { origin: lang } : {} });
+          else await upsert(repo, k, lang, keptTranslation(main));
+        }
         await repo.saveChapterManual(k, lang, [...prev, ...mine.filter((e) => !prev.some((p) => p.paragraph === e.paragraph))]);
       }
       // у самой главы остаются правки абзацев её разделов (номера — среди них)
@@ -489,6 +497,72 @@ async function splitRegrouped(repo: BookRepo, key: ChapterKey, loaded: Pick<Load
     console.warn(`[assemble] ${key.familyId.slice(0, 8)}/${key.block}: раскладка правок по главам — ${errorText(e)}`);
   }
   return away.map((block) => ({ ...key, block }));
+}
+
+/**
+ * В3b (#1496): строка перевода, у которой текст снят, а ручные правки семьи (Л2b-1, колонка manual) остались. Статус
+ * failed — показ берёт переводы историй, как без строки, и таймер её не будит; source_hash пуст — следующий же перевод
+ * главы перепишет текст, правки наложатся при показе (абзац оригинала изменился — флажок «ваша правка сохранена — проверьте»).
+ */
+function keptTranslation(base: BookLang): Partial<BookChapter> {
+  return { title: null, text: null, captions: [], epigraph: null, link: null, link_hash: null, checks: [], error: null, source_hash: "", attempts: 0, status: "failed", scores: { keptManual: true, ...(base !== "ru" ? { from: base } : {}) } };
+}
+
+/**
+ * Переводы главы больше не годятся (пересборка, глава снята с показа). Строки без правок семьи удаляем, как раньше (байт
+ * в байт); В3b (#1496): у строки с ручными правками перевода текст снимаем, правки оставляем (keptTranslation) — раньше
+ * они пропадали вместе со строкой при любой пересборке главы.
+ */
+async function dropTranslations(repo: BookRepo, key: ChapterKey, stale: readonly BookChapter[]): Promise<void> {
+  if (!stale.length) return;
+  const manual = await repo.chapterManual(key).catch(() => ({}) as Partial<Record<string, unknown>>);
+  const keep = stale.filter((r) => readManual(manual[r.lang]).length > 0);
+  const drop = stale.filter((r) => !keep.includes(r)).map((r) => r.id);
+  if (drop.length) await repo.deleteChapters(drop);
+  const base = mainRowOf(await rowsOf(repo, key))?.lang ?? "ru";
+  for (const r of keep) await upsert(repo, key, r.lang, keptTranslation(base));
+}
+
+/**
+ * В3b (#1496, п. 2): раздел вошёл в главу версии другого раздела (семья без версии купила Короткую — «Юность» теперь в
+ * «Детстве и юности»), а у его прежней главы есть ручные правки семьи (Л2b-1). Своей главы у раздела больше нет — правки
+ * переезжают в главу «головы»: правка k-го абзаца раздела — на k-й абзац этого раздела в новой главе (последний, если
+ * абзацев стало меньше; занят правкой «головы» — ближайший свободный абзац раздела); абзац оригинала другой — флажок
+ * «проверьте», как обычно. Только у глав из нескольких разделов: у всех остальных ничего не читаем и не пишем.
+ */
+async function foldManual(repo: BookRepo, key: ChapterKey, loaded: Pick<Loaded, "group" | "origin">, paras: readonly LifeBlock[] | null): Promise<void> {
+  if (loaded.group.blocks.length < 2 || !paras?.length) return;
+  try {
+    for (const b of loaded.group.blocks) {
+      if (b === key.block) continue;
+      const k = { ...key, block: b };
+      const theirs = await repo.chapterManual(k);
+      for (const [lang, raw] of Object.entries(theirs)) {
+        const edits = readManual(raw);
+        if (!edits.length) continue;
+        const slots = paras.flatMap((x, i) => (x === b ? [i] : []));
+        if (!slots.length) continue;
+        const rows = await rowsOf(repo, key);
+        if (!rows.some((r) => r.lang === lang)) await upsert(repo, key, lang as BookLang, keptTranslation(loaded.origin));
+        const mine = readManual((await repo.chapterManual(key))[lang]);
+        const taken = new Set(mine.map((e) => e.paragraph));
+        const moved: ManualEdit[] = [];
+        for (const e of edits) {
+          const want = slots[Math.min(e.paragraph, slots.length - 1)]!;
+          const at = taken.has(want) ? [...slots.filter((x) => x >= want), ...slots.filter((x) => x < want).reverse()].find((x) => !taken.has(x)) : want;
+          if (at === undefined) continue; // все абзацы раздела уже с правками — правка остаётся в прежней строке
+          taken.add(at);
+          moved.push({ ...e, paragraph: at });
+        }
+        if (!moved.length) continue;
+        await repo.saveChapterManual(key, lang as BookLang, [...mine, ...moved].sort((a, c) => a.paragraph - c.paragraph));
+        const left = edits.filter((e) => !moved.some((m) => m.text === e.text && m.at === e.at));
+        await repo.saveChapterManual(k, lang as BookLang, left);
+      }
+    }
+  } catch (e) {
+    console.warn(`[assemble] ${key.familyId.slice(0, 8)}/${key.block}: перенос правок вошедших разделов — ${errorText(e)}`);
+  }
 }
 
 /** Один шаг сборки главы. Идемпотентен: те же истории → тот же хэш → шаг берётся из кэша или пропускается. */
@@ -543,8 +617,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
           status: "rejected",
           scores: { ...(loaded.fragments ? { fragments: loaded.fragments } : {}), ...editionMark(loaded) },
         });
-        const old = rows.filter((r) => r.lang !== base).map((r) => r.id);
-        if (old.length) await repo.deleteChapters(old);
+        await dropTranslations(repo, key, rows.filter((r) => r.lang !== base));
         // #548: у раздела «Слова внукам» дальше — перевод «Наказа» (фразы берутся из историй, глава для этого не нужна)
         return woken({ unit: "assemble", status: "rejected", more: key.block === "legacy", note: "мало слов рассказчика — без модели", ...receiversOf(key, loaded) });
       }
@@ -563,8 +636,8 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
         }),
       );
       // переводы старого текста главы больше не годятся (и прежняя главная строка, если язык оригинала сменился)
-      const stale = rows.filter((r) => r.lang !== base).map((r) => r.id);
-      if (stale.length) await repo.deleteChapters(stale);
+      await dropTranslations(repo, key, rows.filter((r) => r.lang !== base));
+      await foldManual(repo, key, loaded, editionMark(loaded, res.composed.paragraphs).edition?.paras ?? null);
       return woken({ unit: "assemble", status, more: status !== "rejected" || key.block === "legacy", ...receiversOf(key, loaded) });
     }
     // 2. повтор с замечанием проверок (один)

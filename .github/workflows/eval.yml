@@ -82,6 +82,10 @@ on:
         description: "Сказки (tales ✓): язык сказки kk | en | uk | ko — как у книги без русского (Л9b, #1431); пусто — по-русски"
         type: string
         default: ""
+      editions_live:
+        description: "В3b (#1509): живой прогон Короткой — сшитые главы, 10 вымышленных рассказчиков, ≈ $1–2"
+        type: boolean
+        default: false
       talkers:
         description: "#677 E: «рассказчик-говорун» kim-talker — переспросы, разметка, углубления, экскурсии (вместо обычного eval; поля label и pace_ms — те же)"
         type: boolean
@@ -124,7 +128,7 @@ on:
 # По ветке (PR — по номеру): новый прогон того же вида отменяет старый. Сборщик, сказки и обычный eval — разные группы.
 # z6/p2-ci-diet: событие, после которого все job пропускаются (чужая метка, пуш без метки eval), — в свою группу, чтобы не отменять идущий eval.
 concurrency:
-  group: eval-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && (inputs.assembler && '-assembler' || inputs.tales && '-tales' || inputs.talkers && '-talkers' || '') || '' }}${{ github.event_name == 'schedule' && '-calibrate' || '' }}${{ ((github.event.action == 'labeled' && github.event.label.name != 'eval') || (github.event.action == 'synchronize' && !contains(github.event.pull_request.labels.*.name, 'eval'))) && format('-noop-{0}', github.run_id) || '' }}
+  group: eval-${{ github.event.pull_request.number || github.ref }}${{ github.event_name == 'workflow_dispatch' && (inputs.assembler && '-assembler' || inputs.tales && '-tales' || inputs.talkers && '-talkers' || inputs.editions_live && '-editions-live' || '') || '' }}${{ github.event_name == 'schedule' && '-calibrate' || '' }}${{ ((github.event.action == 'labeled' && github.event.label.name != 'eval') || (github.event.action == 'synchronize' && !contains(github.event.pull_request.labels.*.name, 'eval'))) && format('-noop-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -142,7 +146,7 @@ jobs:
     # `labeled` — только метка eval; `synchronize` — только если на PR стоит метка eval (иначе eval не на каждый пуш).
     if: >-
       github.event.action != 'closed' && github.event_name != 'schedule' &&
-      !(github.event_name == 'workflow_dispatch' && (inputs.assembler || inputs.tales || inputs.talkers)) &&
+      !(github.event_name == 'workflow_dispatch' && (inputs.assembler || inputs.tales || inputs.talkers || inputs.editions_live)) &&
       (github.event.action != 'labeled' || github.event.label.name == 'eval') &&
       (github.event.action != 'synchronize' || contains(github.event.pull_request.labels.*.name, 'eval'))
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-slim' || (vars.LIGHT_RUNNER || 'ubuntu-slim') }} # z6/p2b: LIGHT_RUNNER (docs/RUNNER.md); пусто — облако
@@ -170,7 +174,7 @@ jobs:
 
   eval:
     needs: scope
-    if: needs.scope.outputs.run == '1' && !inputs.assembler && !inputs.tales && !inputs.talkers
+    if: needs.scope.outputs.run == '1' && !inputs.assembler && !inputs.tales && !inputs.talkers && !inputs.editions_live
     runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.HEAVY_RUNNER || 'ubuntu-latest') }}
     timeout-minutes: 30
     env:
@@ -750,6 +754,75 @@ jobs:
         if: always()
         with:
           name: eval-tales-${{ github.run_number }}
+          path: |
+            eval-out/
+            !eval-out/routes.json
+          if-no-files-found: ignore
+
+
+  # В3b (#1509, флаг book_editions): живой прогон Короткой — только вручную, editions_live ✓. Сшитые главы Короткой
+  # («Детство и юность», «Работа и семья», «Что пережили и что храним») и «Слова внукам» у 10 вымышленных рассказчиков
+  # (5 языков × 2) настоящим сборщиком глав на маршрутах прода (ai_routes; попарный судья ОТК — OpenAI, как у семьи).
+  # Меряет шов (судья ОТК), хронологию, потери фактов. Потолок — EVAL_LIVE_USD (2 $); кэш — общий кэш eval (повтор бесплатен).
+  # Отчёт — summary и группа report.md в логе (её читает агент). Только вымышленные личности eval.
+  editions-live:
+    if: github.event_name == 'workflow_dispatch' && inputs.editions_live
+    runs-on: ${{ vars.HEAVY_RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 120
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      EVAL_DB_URL: ${{ secrets.EVAL_DB_URL }}
+      EVAL_LIVE_PERSONAS: ${{ inputs.personas != 'kim,pak,tsoi' && inputs.personas || '' }}
+      EVAL_LIVE_USD: "2"
+      OUT: ${{ github.workspace }}/eval-out
+      EVAL_LIVE_OUT: ${{ github.workspace }}/eval-out/editions-live.md
+      EVAL_ROUTES_FILE: ${{ github.workspace }}/eval-out/routes.json
+      EVAL_CACHE_FILE: ${{ github.workspace }}/eval-cache/cache.json
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Режим
+        run: |
+          mkdir -p "$OUT" eval-cache
+          if [ -n "$GEMINI_API_KEY" ]; then echo "AI_MODE=gemini" >> "$GITHUB_ENV"; else echo "AI_MODE=mock" >> "$GITHUB_ENV"; fi
+      - name: Модели из ai_routes прода
+        if: env.EVAL_DB_URL != '' && env.GEMINI_API_KEY != ''
+        run: |
+          command -v psql > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client)
+          psql "$EVAL_DB_URL" -tA -v ON_ERROR_STOP=1 \
+            -c "select coalesce(json_object_agg(step, providers), '{}'::json) from ai_routes" > "$EVAL_ROUTES_FILE" \
+            || { echo "::warning::ai_routes не прочитаны — модели из lib/ai/config.ts"; rm -f "$EVAL_ROUTES_FILE"; }
+      - name: Кэш ответов
+        uses: actions/cache/restore@v5
+        with:
+          path: eval-cache
+          key: eval-cache-${{ github.run_id }}
+          restore-keys: eval-cache-
+      - name: Короткая — живой прогон
+        run: |
+          set -o pipefail
+          npx vitest run -c eval/editions/vitest.live.config.ts 2>&1 | tee "$OUT/editions-live.log"
+      - name: Отчёт в summary и лог
+        if: always()
+        run: |
+          if [ -f "$EVAL_LIVE_OUT" ]; then cat "$EVAL_LIVE_OUT" >> "$GITHUB_STEP_SUMMARY"; else echo "## 🔴 живой прогон Короткой: отчёт не создан — см. лог" >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f "$EVAL_LIVE_OUT" ]; then echo "::group::report.md"; cat "$EVAL_LIVE_OUT"; echo "::endgroup::"; fi
+      - name: Сохранить кэш
+        if: always() && hashFiles('eval-cache/*.json') != ''
+        uses: actions/cache/save@v5
+        with:
+          path: eval-cache
+          key: eval-cache-${{ github.run_id }}
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: eval-editions-live-${{ github.run_number }}
           path: |
             eval-out/
             !eval-out/routes.json

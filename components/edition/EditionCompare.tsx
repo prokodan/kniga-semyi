@@ -97,8 +97,8 @@ export function EditionCompare(props: LinkMode | RadioMode) {
             {stateLine && <span className={c.state(on)}>{stateLine}</span>}
             <ul className={`flex flex-col gap-1 ${c.soft(on)}`}>
               <li data-testid="edition-chapters">{tp("ed.card.chapters", card.chapters)}</li>
-              <li>{t("ed.card.time", { h: hours.format(card.hours) })}</li>
-              <li>{t("ed.card.pages", { n: card.pages })}</li>
+              <li>{t("ed.card.time", { from: hours.format(card.hours[0]), to: hours.format(card.hours[1]) })}</li>
+              <li>{t("ed.card.pages", { from: card.pages[0], to: card.pages[1] })}</li>
             </ul>
             <ul className={`flex list-disc flex-col gap-1 pl-5 ${c.soft(on)}`}>
               {card.includes.map((k) => (
