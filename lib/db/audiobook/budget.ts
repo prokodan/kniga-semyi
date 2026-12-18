@@ -3,7 +3,6 @@
 // одним insert … on conflict do update (два вызова одновременно не теряют расход), тревога — update … where alerted_at is null.
 import type { TtsBudgetStore, TtsDay } from "@/lib/audiobook/budget";
 import { now as sqlNow, type DbOrTx } from "@/lib/db/sql/core";
-import { sql } from "kysely";
 
 const asDay = (day: string, r: Record<string, unknown> | undefined): TtsDay => ({
   day,
@@ -29,12 +28,12 @@ export class SqlTtsBudgetStore implements TtsBudgetStore {
       .insertInto("audiobook_tts_days")
       .values({ day, spent_usd: add, calls: 1, chars: ch })
       .onConflict((oc) =>
-        oc.column("day").doUpdateSet({
-          spent_usd: sql`audiobook_tts_days.spent_usd + excluded.spent_usd`,
-          calls: sql`audiobook_tts_days.calls + 1`,
-          chars: sql`audiobook_tts_days.chars + excluded.chars`,
+        oc.column("day").doUpdateSet((eb) => ({
+          spent_usd: eb("audiobook_tts_days.spent_usd", "+", eb.ref("excluded.spent_usd")),
+          calls: eb("audiobook_tts_days.calls", "+", 1),
+          chars: eb("audiobook_tts_days.chars", "+", eb.ref("excluded.chars")),
           updated_at: sqlNow(),
-        }),
+        })),
       )
       .returningAll()
       .executeTakeFirstOrThrow();
