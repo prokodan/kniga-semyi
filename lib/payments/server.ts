@@ -121,6 +121,8 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
         mailReceipt: (params) => mailOwner(order.family_id, "receipt", params),
         ping: (text) => sendAccessAlert(text),
       });
+      // В1b (#1493, флаг book_editions): версия книги могла смениться (апгрейд) — главы другого состава на пересборку
+      void import("@/lib/book/assemble/refresh").then((m) => m.hookEditionChanged(order.family_id)).catch(() => undefined);
     },
     alert: async (_key, text) => void (await sendAccessAlert(text)),
   });
