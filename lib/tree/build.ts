@@ -10,7 +10,8 @@
 import { factPeople, sameEntity } from "@/lib/pipeline/entities";
 import { genderFromAnswers } from "@/lib/book/narrator";
 import type { FamilyEntity, FamilyRelation, FamilyRelationKind, StoryFact, Storyteller, TreeGender } from "@/lib/types";
-import { isKinOnlyName, parseKin, plainName, type Kin } from "./kinship";
+import { isKinOnlyName, KO_PARTICLE, parseKin, plainName, type Kin } from "./kinship";
+import { textLang } from "@/lib/interview/lang-words";
 
 export type TreePerson = Pick<
   FamilyEntity,
@@ -38,6 +39,32 @@ export const SPOUSE_QUESTIONS = new Set(["love-01", "love-02"]);
 
 /** #416: обращения к родителям без имени, которые ищем в тексте глав (только если мамы / папы на древе ещё нет) */
 const PARENT_ADDRESS = ["апа", "апам", "анам", "омани", "оммани", "аммони", "аппади", "абоди", "көке", "коке", "көкем", "әкем", "мама", "папа"];
+/**
+ * Л9a (#1387): обращения к родителям в главе на uk / en / ko (Л6a: древо читает главу на языке рассказа) → слово родства
+ * parseKin. Русский и казахский текст — только PARENT_ADDRESS, как раньше. en «my mother» — как «мама» (так о маме и пишут).
+ */
+const OTHER_ADDRESS: Readonly<Record<"uk" | "en" | "ko", readonly [RegExp, string][]>> = {
+  uk: [
+    [/(?:^|[^\p{L}'’])(?:тато|тату|тата|татко|татові|батько|батька|батькові)(?=$|[^\p{L}'’])/iu, "тато"],
+    [/(?:^|[^\p{L}'’])(?:мама|мамо|мами|мамі|маму|ненька|неньку)(?=$|[^\p{L}'’])/iu, "мама"],
+  ],
+  en: [
+    [/\b(?:mom|mum|mommy|mummy|mama|my mother)\b/iu, "mother"],
+    [/\b(?:dad|daddy|papa|my father)\b/iu, "father"],
+  ],
+  ko: [
+    [new RegExp(`(?:^|[^가-힣])(?:엄마|어머니|어머님)${KO_PARTICLE}(?=$|[^가-힣])`, "u"), "어머니"],
+    [new RegExp(`(?:^|[^가-힣])(?:아빠|아버지|아버님)${KO_PARTICLE}(?=$|[^가-힣])`, "u"), "아버지"],
+  ],
+};
+
+/** Слова родителей, к которым обращается глава: русская / казахская — PARENT_ADDRESS по словам, uk / en / ko — OTHER_ADDRESS. */
+function parentAddresses(text: string): string[] {
+  const lang = textLang(text);
+  if (lang === "uk" || lang === "en" || lang === "ko") return OTHER_ADDRESS[lang].filter(([re]) => re.test(text)).map(([, w]) => w);
+  const words = new Set(text.toLowerCase().replace(/ё/g, "е").split(/[^\p{L}]+/u));
+  return PARENT_ADDRESS.filter((w) => words.has(w));
+}
 
 export interface TreeSource {
   familyId: string;
@@ -211,9 +238,7 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
   for (const ch of src.chapters) {
     const narrator = chapterNarrator.get(ch.id) ?? null;
     if (!narrator || !ch.text_ru) continue;
-    const words = new Set(ch.text_ru.toLowerCase().replace(/ё/g, "е").split(/[^\p{L}]+/u));
-    for (const w of PARENT_ADDRESS) {
-      if (!words.has(w)) continue;
+    for (const w of parentAddresses(ch.text_ru)) {
       const kin = parseKin(w);
       if (!kin || kin.role !== "parent" || hasRole(narrator, kin)) continue;
       const name = plainName(kin.role, kin.gender);

@@ -59,12 +59,19 @@ describe("матрица · языки книги: что видят экран�
         .filter(({ line }) => line.includes("effectiveBookLangs(") && !line.startsWith("//") && !line.startsWith("*") && !line.includes("export function effectiveBookLangs(")),
     );
     const withFlags = (line: string) => /\bany\b|bookLangFlags\(|\bflags\b/.test(line.slice(line.indexOf("effectiveBookLangs(")));
-    // Страница «Тариф и покупки» — зона Л8e (checkout/**): с A-10 книга en / uk там уже без корейского; флаг целиком — в Л8e (#1416)
-    const LATER = ["app/(family)/checkout/[token]/plan/page.tsx"];
+    // Л9a (#1416): «Тариф и покупки» — через familyBookLangs; исключений (LATER) больше нет
     const bad = calls.filter((c) => !withFlags(c.line)).map((c) => `${c.file}:${c.n}`);
     expect(calls.length).toBeGreaterThan(10); // сторож видит вызовы (пустой список — сломан поиск, а не код чистый)
-    expect(bad.filter((b) => !LATER.some((f) => b.startsWith(`${f}:`)))).toEqual([]);
-    for (const f of LATER) expect(bad.some((b) => b.startsWith(`${f}:`)), `${f} уже с флагом — убрать из LATER`).toBe(true);
+    expect(bad).toEqual([]);
+    // предложения «Добавить язык» — тоже с флагами семьи: без них у книги en / uk лист предлагает только kk / ko
+    const offers = files.flatMap((file) =>
+      readFileSync(path.join(ROOT, file), "utf8")
+        .split("\n")
+        .map((line, i) => ({ file, n: i + 1, line: line.trim() }))
+        .filter(({ line }) => line.includes("addLangOffers(") && !line.startsWith("//") && !line.startsWith("*") && !line.includes("export function addLangOffers(")),
+    );
+    expect(offers.length).toBeGreaterThan(0);
+    expect(offers.filter((c) => !/Flags\(|\bflags\b/.test(c.line.slice(c.line.indexOf("addLangOffers(")))).map((c) => `${c.file}:${c.n}`)).toEqual([]);
   });
 });
 

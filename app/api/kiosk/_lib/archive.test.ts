@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 import { buildShow, pickShowRows, viewSlides } from "./archive";
+import { toShowBooks } from "./show2-core";
 import { buildBookView } from "@/lib/book/view/build";
 import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import type { Family, Story, Storyteller } from "@/lib/types";
@@ -194,5 +195,33 @@ describe("Л6b (#1382): история на языке рассказа в ки�
     const slides = viewSlides({ ...(view as object), sections: [{ status: "ready", block: "roots", key: "roots", chapter: null, stories: [{ id: "n1" }], later: [], fragments: [] }] } as never, pickShowRows(base).stories, {}, texts);
     expect(slides).toHaveLength(1);
     expect(slides[0]).toMatchObject({ id: "n1", title: "Үштөбе", textRu: "Мен Үштөбеде тудым.", titleKo: "우슈토베", textKo: "나는 우슈토베에서 태어났다." });
+  });
+
+  // Л9a (#1390): второй язык разворота — любой язык книги (en / uk / ru), подписи раздела на нём, lang у основного текста
+  const any = (langs: string[], main: string, second: string | null) =>
+    ({ display: { any: true, langs, main, second, mode: "spread" }, storyteller: null, sections: [{ status: "ready", block: "roots", key: "roots", chapter: null, stories: [{ id: "n1" }], later: [], fragments: [] }] }) as never;
+  const textsRu = [...texts, { story_id: "n1", lang: "ru" as const, title: "Уштобе", text: "Я родилась в Уштобе.", quote: "Корень один" }];
+
+  it("книга kk,ru: основной — казахский, второй — русский; раздел «Тамырлар | Корни»; витрина — lang kk, lang2 ru", () => {
+    const slides = viewSlides(any(["kk", "ru"], "kk", "ru"), pickShowRows(base).stories, {}, textsRu);
+    expect(slides[0]).toMatchObject({ section: "Тамырлар", section2: "Корни", lang: "kk", lang2: "ru", textRu: "Мен Үштөбеде тудым.", textKo: "Я родилась в Уштобе." });
+    const books = toShowBooks([{ id: "k1", isDemo: false, name: "Пак Анна", nameKo: "박안나", birthYear: null, birthPlace: null, chapters: slides }], new Map([["k1", "archive"]]));
+    expect(books[0]).toMatchObject({ lang: "kk", lang2: "ru", nameKo: null });
+    expect(books[0]!.chapters[0]).toMatchObject({ section: "Тамырлар", section2: "Корни", second: "Я родилась в Уштобе." });
+  });
+
+  it("книга en,ko и uk,ru: второй язык — свой, основной — с lang", () => {
+    const en = [{ story_id: "n1", lang: "en" as const, title: "Ushtobe", text: "I was born in Ushtobe.", quote: "", is_original: true }, { story_id: "n1", lang: "ko" as const, title: "우슈토베", text: "나는 우슈토베에서 태어났다.", quote: "" }];
+    expect(viewSlides(any(["en", "ko"], "en", "ko"), pickShowRows(base).stories, {}, en)[0]).toMatchObject({ section: "Roots", section2: "뿌리", lang: "en", textKo: "나는 우슈토베에서 태어났다." });
+    const uk = [{ story_id: "n1", lang: "uk" as const, title: "Уштобе", text: "Я народилася в Уштобе.", quote: "", is_original: true }, { story_id: "n1", lang: "ru" as const, title: "Уштобе", text: "Я родилась в Уштобе.", quote: "" }];
+    expect(viewSlides(any(["uk", "ru"], "uk", "ru"), pickShowRows(base).stories, {}, uk)[0]).toMatchObject({ section: "Коріння", section2: "Корни", lang: "uk", lang2: "ru" });
+  });
+
+  it("прежние книги RU | KR и RU | KZ — без новых полей (байт в байт)", () => {
+    const books = toShowBooks(buildShow(pickShowRows({ ...base, stories: [story("c2", "k1", "work", "2026-11-21T12:00:00Z")] })), new Map([["k1", "archive"]]));
+    for (const b of books) {
+      expect(b.lang).toBeUndefined();
+      expect(["ko", "kk", null]).toContain(b.lang2);
+    }
   });
 });

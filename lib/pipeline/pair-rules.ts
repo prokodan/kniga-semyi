@@ -14,6 +14,7 @@ import { finishKinshipKk, finishKk, kkLeftCount, kkRetryNote, type KkResult } fr
 import { fixKoOut, koGuardFlags, koRetryNote } from "./ko-guard";
 import { dictNameNote, enforceDictNames, type DictNameIssue } from "./name-dict";
 import { applySpellings, type NamePair } from "./names";
+import { fixLatinNames, withLatinAliases } from "./name-script";
 
 type Out = AiOutput<"translate">;
 export type PairRun = (input: AiInput<"translate">) => Promise<Out>;
@@ -90,6 +91,10 @@ export function finishPair(from: BookLang, to: BookLang, src: PairSource, raw: O
     const cyr = fixCyrillic(out, dict.required);
     out = cyr.out;
     fixed.push(...cyr.fixed.map((f) => `кириллица ${f.from} → ${f.to}`));
+    // Л9a (#1391): у оригинала по-английски — имена словаря латиницей («Tom은») → словарным написанием
+    const lat = fixLatinNames(out, dict.required);
+    out = lat.out;
+    fixed.push(...lat.fixed.map((f) => `латиница ${f.from} → ${f.to}`));
     const names = [...dict.required, ...(out.names ?? []), ...dict.names];
     // #468: замечание — по тому, что вернула модель; исправления без ИИ — после
     const before = koGuardFlags(srcAll, all(out), names, from);
@@ -141,9 +146,11 @@ export interface PairTranslated extends PairFinished {
  * словарь names у kk) → исправления без ИИ → есть замечание — ОДИН повтор с retry_note (свой ключ кэша) → берём попытку,
  * где осталось меньше; повтор упал — первая. kk: родство #343 — последним шагом, как у ru → kk.
  */
-export async function translatePair(run: PairRun, from: BookLang, to: BookLang, src: PairSource, dict: PairDict): Promise<PairTranslated> {
-  const base = { text_ru: src.text, title: src.title, quote: src.quote, ...(dict.names.length ? { names: dict.names.slice(0, 80) } : {}) };
+export async function translatePair(run: PairRun, from: BookLang, to: BookLang, src: PairSource, dictIn: PairDict): Promise<PairTranslated> {
   const srcAll = `${src.title}\n${src.text}\n${src.quote}`;
+  // Л9a (#1391): оригинал по-английски — имена словаря (по-русски) ещё и под написанием оригинала («Tom» → 톰, как «Том»)
+  const dict = withLatinAliases(from, srcAll, dictIn);
+  const base = { text_ru: src.text, title: src.title, quote: src.quote, ...(dict.names.length ? { names: dict.names.slice(0, 80) } : {}) };
   const kin = (f: PairFinished): PairFinished => {
     if (!f.kk?.left.kinship?.length) return f;
     const k = finishKinshipKk(f.kk, srcAll, from);

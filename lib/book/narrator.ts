@@ -3,6 +3,7 @@
 // ответах («родилась / родился», «я работала / я работал») → явное отчество или «бабушка / дедушка» в имени → не знаем
 // (подписи нейтральные: «голосом рассказчика»). Без сервера — тестируется напрямую.
 import type { TreeGender } from "@/lib/types";
+import { textLang } from "@/lib/interview/lang-words";
 
 export type NarratorGender = TreeGender | null;
 
@@ -15,6 +16,39 @@ const PAST_F = new RegExp(`^\\p{L}{1,}[${VOWEL}]ла(сь)?$`, "u");
 const PAST_M = new RegExp(`^\\p{L}{1,}[${VOWEL}]л(ся)?$`, "u");
 /** Не глаголы, похожие на прошедшее время */
 const NOT_VERB = new Set(["сила", "мила", "мала", "игла", "пила", "дела", "села", "тела", "школа", "пчела", "скала", "метла", "стрела", "стол", "зал", "вокзал", "футбол", "орел", "котел", "посол"]);
+
+// ── Л9a (#1387, A-16): пол по речи на uk / en / ko. Русский текст — прежними правилами выше, байт в байт. ──
+/** uk: «народилася / народився» — как «родилась / родился» */
+const BORN_F_UK = /(^|[^\p{L}])народилася([^\p{L}]|$)/giu;
+const BORN_M_UK = /(^|[^\p{L}])народився([^\p{L}]|$)/giu;
+/** uk: прошедшее время — женский -ла / -лася, мужской -в / -вся после гласной («працював», «жив», «навчався») */
+const PAST_F_UK = /^\p{L}+[аеиоуіїєюя]ла(ся)?$/u;
+const PAST_M_UK = /^\p{L}+[аеиоуіїєюя]в(ся)?$/u;
+/** uk: слова на -в / -ла рядом с «я», которые не глаголы: родительный множественного, города, местоимения */
+const NOT_VERB_UK = new Set(["років", "днів", "братів", "батьків", "синів", "дідів", "онуків", "дітей", "львів", "київ", "харків", "чернігів", "свій", "сила", "школа", "мала", "бджола", "стріла", "голова", "була"]);
+/** en / ko: род глагол не несёт — только явные слова о себе («I was a little girl», «딸로 태어났어요») */
+const SELF_F_OTHER = /\b(?:i was (?:a |the )?(?:little |young |only )?(?:girl|daughter)|as a (?:little |young )?girl|i'?m (?:a |the )?(?:only )?daughter)\b|딸로 태어|여자아이였|소녀 시절|외동딸이/giu;
+const SELF_M_OTHER = /\b(?:i was (?:a |the )?(?:little |young |only )?(?:boy|son)|as a (?:little |young )?boy|i'?m (?:a |the )?(?:only )?son)\b|아들로 태어|남자아이였|소년 시절|외아들이/giu;
+
+/** Признаки пола в тексте на uk / en / ko: [женских, мужских]. Русский и казахский текст — null: их считают правила ниже, как раньше. */
+function otherGenderMarks(text: string): [number, number] | null {
+  const lang = textLang(text);
+  if (lang === "en" || lang === "ko") return [2 * (text.match(SELF_F_OTHER)?.length ?? 0), 2 * (text.match(SELF_M_OTHER)?.length ?? 0)];
+  if (lang !== "uk") return null;
+  let f = 2 * (text.match(BORN_F_UK)?.length ?? 0);
+  let m = 2 * (text.match(BORN_M_UK)?.length ?? 0);
+  const w = text.toLowerCase().split(/[^\p{L}'’-]+/u).filter(Boolean);
+  for (let i = 0; i < w.length; i++) {
+    if (w[i] !== "я") continue;
+    const near = [w[i - 1], w[i + 1], w[i + 2], w[i + 3]].filter((x): x is string => !!x && x !== "народилася" && x !== "народився");
+    for (const x of near) {
+      if (x.length < 3 || NOT_VERB_UK.has(x)) continue;
+      if (PAST_F_UK.test(x)) f++;
+      else if (PAST_M_UK.test(x)) m++;
+    }
+  }
+  return [f, m];
+}
 
 function words(text: string): string[] {
   return text
@@ -34,6 +68,13 @@ export function genderFromAnswers(texts: readonly (string | null | undefined)[])
   let m = 0;
   for (const raw of texts) {
     if (!raw) continue;
+    // Л9a (#1387): текст не по-русски (uk / en / ko) — свои правила; русский — как раньше
+    const other = otherGenderMarks(raw);
+    if (other) {
+      f += other[0];
+      m += other[1];
+      continue;
+    }
     const text = raw.replace(/ё/g, "е");
     f += 2 * (text.match(BORN_F)?.length ?? 0);
     m += 2 * (text.match(BORN_M)?.length ?? 0);

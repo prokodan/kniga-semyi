@@ -32,7 +32,7 @@ import {
   pushRecent,
   REFUSE_STORY_WORDS,
   removeValue,
-  wordCount,
+  answerWords,
   type SessionState,
 } from "./policy";
 import { applyName, confirmKey, confirmText, findUncertain, isCommonWord, resolveName, soundUncertain } from "./names";
@@ -76,8 +76,9 @@ import {
   type SpineState,
 } from "./spine";
 import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type GapAsk, type GapKind } from "./gaps";
-import { applyTouched, countExcursion, followupTopic, guardNames, keepUnnamed, mergeTouched, nameKnown, reconcileSlots, slotsTold, namesFromWords, withTopic, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
+import { applyTouched, countExcursion, followupTopic, guardNames, keepUnnamed, kinNames, mergeTouched, nameKnown, reconcileSlots, slotsTold, namesFromWords, withTopic, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
 import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
+import { koAnswerName } from "./lang-kin";
 import { nativeOwn, settledChapter } from "./edited";
 import { familyAlias, inventsFacts } from "./fact-check";
 import { isResumable, type DeferredAsk, type InterviewRepo, type PastProgress } from "./repo";
@@ -285,7 +286,7 @@ export const TOUCH_GRACE_MS = 700;
 export const TOUCH_LONG_WORDS = 80;
 export const TOUCH_GRACE_LONG_MS = 1500;
 /** Сколько ждать touch сверх проверки полноты после реплики `latest`. */
-export const touchGrace = (latest: string): number => (wordCount(latest) >= TOUCH_LONG_WORDS ? TOUCH_GRACE_LONG_MS : TOUCH_GRACE_MS);
+export const touchGrace = (latest: string): number => (answerWords(latest) >= TOUCH_LONG_WORDS ? TOUCH_GRACE_LONG_MS : TOUCH_GRACE_MS);
 
 /** #711: сколько ходов ждём опоздавшую разметку (ответ берём из кэша ИИ), потом забываем. */
 export const TOUCH_WAIT_TURNS = 2;
@@ -1291,7 +1292,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       if (word) slots[home] = { value: word, sure: true };
     }
     if (!slots[nameSlot]) {
-      const found = nameAnswer ? detectName(latest, true) : detectName(answer, false);
+      const found = nameAnswer ? (detectName(latest, true) ?? koAnswerName(latest)) : ownKinName(answer, item.id);
       if (found) slots[nameSlot] = { value: found, sure: true };
     }
     sp.spine.slots = slots;
@@ -1299,6 +1300,22 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
   }
 
   const isPersonItem = (id: string | undefined) => id === "R3" || id === "R4" || id === "L1";
+
+  /**
+   * [Л9a] #1428: имя близкого из ответа о нём — сначала по родству (kinNames, правила языков Л8c): «Отца звали Сан Ир» в
+   * ответе о маме — имя отца, не мамы. Явное «звали X» без родства (detectName) берём, только если это имя не досталось
+   * другому родственнику: так «Её звали Анна» по-прежнему даёт имя мамы, а мама без имени потом спрашивается.
+   */
+  function ownKinName(answer: string, itemId: string): string | null {
+    const kin = kinNames(answer);
+    const own = kin[itemId]?.[0];
+    if (own) return own;
+    const found = detectName(answer, false);
+    if (!found) return null;
+    const key = (s: string) => s.normalize("NFC").toLowerCase().replace(/ё/g, "е");
+    const others = Object.entries(kin).filter(([k]) => k !== itemId).flatMap(([, names]) => names.map(key));
+    return others.includes(key(found)) ? null : found;
+  }
 
   /** #432: это имя / место уже переспрашивали в сессии — второй раз не спрашиваем (без давления). */
   const unsureAsked = (spine: SpineState, guess: string) => (spine.unsure_asked ?? []).includes(confirmKey(guess));
@@ -1430,7 +1447,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       if (decision.kind === "followup" && asksAnketa(decision.text, anketa, question.id)) {
         const already = state.asked_followups ?? [];
         const alt = fallbackFollowups(question, res.covered).find((t) => !asksAnketa(t, anketa, question.id) && !isRepeatFollowup(t, already));
-        decision = alt && wordCount(answer) < SHORT_ANSWER_WORDS ? { kind: "followup", text: alt } : { kind: "accept" };
+        decision = alt && answerWords(answer) < SHORT_ANSWER_WORDS ? { kind: "followup", text: alt } : { kind: "accept" };
       }
       // #677 B1: разметка по всем главам — full больше не спрашиваем, partial углубим в своей главе; в stories.touched
       // #711: сначала опоздавшая разметка прошлого ответа, потом — этого (touch, если успел; иначе проверки полноты)
@@ -1475,7 +1492,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           else if (!allowed(decision.text)) {
             const already = state.asked_followups ?? [];
             const alt = fallbackFollowups(question, res.covered).find((t) => allowed(t) && !asksName(t) && !asksPlace(t) && !isRepeatFollowup(t, already));
-            decision = alt && wordCount(answer) < SHORT_ANSWER_WORDS ? { kind: "followup", text: alt } : { kind: "accept" };
+            decision = alt && answerWords(answer) < SHORT_ANSWER_WORDS ? { kind: "followup", text: alt } : { kind: "accept" };
           }
         }
 
@@ -2143,7 +2160,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
 
       // Отказ от темы — сразу дальше, без уточнений и без проверки полноты. Длинный рассказ с отказом
       // только в конце («…а про войну не хочу») — это рассказ: засчитываем ниже, но не уточняем.
-      const refusesWhole = signal === "refuses" && (answeringFollowup || wordCount(text) <= REFUSE_STORY_WORDS);
+      const refusesWhole = signal === "refuses" && (answeringFollowup || answerWords(text) <= REFUSE_STORY_WORDS);
       if (refusesWhole) {
         state.recent_answers = pushRecent(state, text);
         let storyId: string | null;

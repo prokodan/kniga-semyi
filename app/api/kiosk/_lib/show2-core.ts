@@ -72,12 +72,15 @@ export function toShowBooks(families: readonly ShowFamily[], kinds: ReadonlyMap<
     const kind = kinds.get(f.id);
     if (!kind) return [];
     const kk = f.chapters.some((c) => c.lang2 === "kk");
+    // Л9a (#1390): второй язык книги на любом языке (en / uk / ru) и основной не русский — из слайдов (archive.ts)
+    const other = f.chapters.find((c) => c.lang2 && c.lang2 !== "kk")?.lang2 ?? null;
+    const main = f.chapters.find((c) => c.lang)?.lang ?? null;
     const chapters = f.chapters.slice(0, SHOW2_MAX_CHAPTERS).map(
       (c): ShowBookChapter => ({
         id: c.id,
         section: c.section,
-        // корейское имя раздела — только у книги с корейским; у RU | KZ его не показываем
-        section2: kk ? null : c.sectionKo || null,
+        // корейское имя раздела — только у книги с корейским; у RU | KZ его не показываем; Л9a — имя на втором языке слайда
+        section2: c.section2 ?? (kk || other ? null : c.sectionKo || null),
         title: c.title,
         title2: c.titleKo,
         quote: cut(c.quote, 300),
@@ -86,7 +89,7 @@ export function toShowBooks(families: readonly ShowFamily[], kinds: ReadonlyMap<
         second: cut(c.textKo, SHOW2_MAX_TEXT),
       }),
     );
-    const lang2 = kk ? "kk" : chapters.some((c) => c.second || c.title2) ? "ko" : null;
+    const lang2 = kk ? "kk" : other ?? (chapters.some((c) => c.second || c.title2) ? "ko" : null);
     if (!chapters.some((c) => c.ru)) return [];
     return [
       {
@@ -95,9 +98,10 @@ export function toShowBooks(families: readonly ShowFamily[], kinds: ReadonlyMap<
         // Д1: вымышленная книга (фикстура, примеры staging) — на обложке «Книга семьи <фамилия>» и пометка «пример»
         ...(kind === "demo" && isExampleBook(f.id) ? { example: true, surname: surnameOf(f.name) } : {}),
         name: f.name,
-        nameKo: kk ? null : f.nameKo,
+        nameKo: kk || other ? null : f.nameKo,
         meta: [f.birthYear ? `${f.birthYear} г. р.` : null, f.birthPlace].filter(Boolean).join(" · "),
         lang2,
+        ...(main && main !== "ru" ? { lang: main } : {}),
         chapters: chapters.filter((c) => c.ru),
       },
     ];

@@ -6,7 +6,8 @@ import { packQuestionText } from "@/content/packs";
 import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
 import { bankForPacks } from "@/lib/interview/bank";
-import { createInterview, type AnswerResult, type QuestionView, type StartResult } from "@/lib/interview/engine";
+import { readFileSync } from "node:fs";
+import { TOUCH_GRACE_LONG_MS, TOUCH_LONG_WORDS, createInterview, touchGrace, type AnswerResult, type QuestionView, type StartResult } from "@/lib/interview/engine";
 import { resolveName } from "@/lib/interview/names";
 import type { PhraseLang } from "@/lib/interview/phrases";
 import { detectSignal, griefPause, saysDeath, wordCount } from "@/lib/interview/policy";
@@ -221,6 +222,34 @@ describe("правило имён: имя, названное в ответе, �
   }
 });
 
+describe("правило имён: имя отца из ответа о маме — не имя мамы (#1428)", () => {
+  const MOTHER: Record<StoryLang, string> = { ru: "Анна", kk: "Күләш", ko: "순옥", en: "Anna", uk: "Ганна" };
+  for (const lang of STORY_LANGS) {
+    it(`${lang}: ответ о маме называет отца — в слоте мамы не его имя, маму спрашивают`, async () => {
+      const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
+      const repo = new MemoryInterviewRepo();
+      repo.addFamily("fam-1", "tok-1", ["st-1"]);
+      repo.packs.set("fam-1", packsOf("general"));
+      const interview = createInterview({ ai: router, repo, questionLang: async () => lang });
+      const s = await interview.startSession({ familyId: "fam-1", storytellerId: "st-1" });
+      const slots = () => ([...repo.sessions.values()][0]!.state as { spine?: { slots?: Record<string, { value: string }> } }).spine?.slots ?? {};
+      let at = s.question.id;
+      let askedMother = false;
+      for (let i = 0; i < 10 && at !== "roots-03"; i++) {
+        const text = askedMother ? MOTHER[lang] : SAMPLES[lang].text;
+        const r = await interview.submitAnswer(s.sessionId, { text });
+        expect(slots()["R3.name"]?.value, `шаг ${i}, вопрос ${at}`).not.toBe(SAMPLES[lang].father);
+        if (r.type === "followup" && at === "roots-02" && !askedMother) askedMother = true;
+        const q = (r as { question?: QuestionView; nextQuestion?: QuestionView | null }).question ?? (r as { nextQuestion?: QuestionView | null }).nextQuestion;
+        if (q) at = q.id;
+      }
+      expect(askedMother).toBe(true);
+      expect(slots()["R3.name"]?.value).toBe(MOTHER[lang]);
+      expect(slots()["R4.name"]?.value).toBe(SAMPLES[lang].father);
+    });
+  }
+});
+
 describe("пустой и очень короткий ответ", () => {
   it.each(STORY_LANGS)("%s: ответ из одного слова — движок отвечает на языке рассказа; пустой ответ не принимается", async (lang) => {
     const one: Record<StoryLang, string> = { ru: "Да.", kk: "Иә.", ko: "네.", en: "Yes.", uk: "Так." };
@@ -238,5 +267,20 @@ describe("пустой и очень короткий ответ", () => {
     expect(wordCount("Не пам'ятаю, що було")).toBe(4);
     expect(wordCount("기억이 안 나요")).toBe(3);
     expect(wordCount("I don't remember")).toBe(3);
+  });
+});
+
+describe("пороги в словах движка — с коэффициентом языка (#1426)", () => {
+  it("в engine.ts пороги не сравниваются с сырым числом слов: только answerWords (wordsFor)", () => {
+    const src = readFileSync("lib/interview/engine.ts", "utf8");
+    expect(src.match(/wordCount\(/g) ?? []).toEqual([]);
+  });
+
+  it("длинная реплика: одинаковый по смыслу рассказ — одна и та же пауза touch на ru и на ko", () => {
+    const ru = Array.from({ length: TOUCH_LONG_WORDS }, () => "слово").join(" ");
+    const ko = Array.from({ length: Math.ceil(TOUCH_LONG_WORDS / 1.5) }, () => "이야기").join(" ");
+    expect(touchGrace(ru)).toBe(TOUCH_GRACE_LONG_MS);
+    expect(touchGrace(ko)).toBe(TOUCH_GRACE_LONG_MS);
+    expect(touchGrace(Array.from({ length: TOUCH_LONG_WORDS - 1 }, () => "слово").join(" "))).not.toBe(TOUCH_GRACE_LONG_MS); // ru — как было
   });
 });

@@ -9,6 +9,7 @@ import { fixKoOut, retryKoIfFlagged } from "../ko-guard";
 import { dictNameNote, enforceDictNames, guardSpelling } from "../name-dict";
 import { applySpellings, learnSpellings, requiredSpellings } from "../names";
 import { pairLogLines, translatePair } from "../pair-rules";
+import { namesToDict } from "../name-script";
 import { textHash } from "@/lib/book/texts";
 import type { BookLang } from "@/lib/types";
 import type { PipelinePatch } from "../repo";
@@ -178,6 +179,27 @@ async function fromOriginal(ctx: StepContext, from: BookLang): Promise<PipelineP
     for (const l of lines.warn) console.warn(l);
     const out = t.out;
     await repo.saveText(story, to, { title: out.title_ko || null, text: out.text_ko, quote: out.quote_ko || null }, { sourceHash: textHash(own.text) });
+    await learnFromOriginal(ctx, to, out, entities);
   }
   return {};
+}
+
+/**
+ * Л9a (#1391): перевод с оригинала запоминает новые написания, как ru → ko (#121) и ru → kk (#298): первая история задаёт
+ * написание имени для всей книги. У оригинала по-английски имя из ответа переводчика («Tom») — под именем словаря («Том»).
+ * Словарь — помощник: его сбой перевод не роняет.
+ */
+async function learnFromOriginal(ctx: StepContext, to: BookLang, out: { text_ko: string; names?: { ru: string; ko: string }[] }, entities: Awaited<ReturnType<NonNullable<StepContext["repo"]["familyEntities"]>>>): Promise<void> {
+  const { story, repo } = ctx;
+  try {
+    if (to === "ko" && repo.saveSpellings) {
+      const learn = learnSpellings(entities, namesToDict(out.names, entities.map((e) => e.name_ru)), story.id, guardSpelling);
+      if (learn.length) await repo.saveSpellings(story, learn);
+    } else if (to === "kk" && repo.saveSpellingsKk) {
+      const learn = learnSpellingsKk(entities, out.text_ko, story.id);
+      if (learn.length) await repo.saveSpellingsKk(story, learn);
+    }
+  } catch (e) {
+    console.warn(`[pipeline] написание имён ${to} с оригинала ${story.id.slice(0, 8)}:`, (e as Error).message);
+  }
 }
