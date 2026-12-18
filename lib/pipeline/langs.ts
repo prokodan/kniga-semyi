@@ -39,13 +39,19 @@ export function bookLangAllowed(lang: string, flags: boolean | BookLangFlags): l
 
 /**
  * Языки книги семьи с учётом флагов. Второй аргумент — включён ли lang_kk (как раньше) или флаги целиком { kk, any }.
- * Без book_any_lang — поведение до Л2b-1 байт в байт: в book_langs язык, которого семье сейчас нельзя (kk без lang_kk,
- * en / uk без book_any_lang), → книга как сейчас (ru, ko).
+ * Код продукта зовёт её только с флагами целиком: familyBookLangs / bookLangFlags (lib/pipeline/book-langs.ts), сторож —
+ * eval/parity/book-langs.test.ts. Книга старых языков (ru, kk, ko) — как до Л2b-1 байт в байт: kk без lang_kk → книга
+ * как сейчас (ru, ko).
+ * Л8a (A-10, #1403): книга с языком вне старого набора (en / uk), которого семье сейчас нельзя (откат book_any_lang), —
+ * её базовые языки как есть, без подмены на «ru, ko»: семья не получает корейский, которого не выбирала, и конвейер не
+ * заказывает на него перевод.
  */
 export function effectiveBookLangs(family: FamilyLangs, flags: boolean | BookLangFlags): BookLang[] {
   const f = flagsOf(flags);
   const langs = bookLangs(family);
-  if (langs.some((l) => !bookLangAllowed(l, f))) return [...DEFAULT_BOOK_LANGS];
+  if (langs.some((l) => !bookLangAllowed(l, f))) {
+    return langs.some((l) => !(LEGACY_BOOK_LANGS as readonly string[]).includes(l)) ? langs : [...DEFAULT_BOOK_LANGS];
+  }
   // #306: докупленный язык («Добавить язык») — третьим в book_langs, после базовой пары; только с lang_kk
   if (!f.kk) return langs;
   return [...langs, ...(f.any ? extraLangs(family, langs, f) : extraBookLangs(family, langs))];

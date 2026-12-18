@@ -26,10 +26,15 @@ describe("языки книги от реестра (Л2b-1)", () => {
     expect(bookLangAllowed("koryo", { kk: true, any: true })).toBe(false);
   });
 
-  it("без book_any_lang — как было: en / uk в book_langs → книга ru, ko; kk без lang_kk → ru, ko", () => {
+  it("без book_any_lang — старые языки как было (kk без lang_kk → ru, ko); Л8a (A-10): en / uk в book_langs → языки книги как есть", () => {
     expect(effectiveBookLangs(fam(["ru", "kk"]), true)).toEqual(["ru", "kk"]);
     expect(effectiveBookLangs(fam(["ru", "kk"]), false)).toEqual(["ru", "ko"]);
-    expect(effectiveBookLangs(fam(["kk", "en"]), true)).toEqual(["ru", "ko"]);
+    // A-10 (#1403): откат book_any_lang не делает книгу русско-корейской (раньше — ["ru", "ko"])
+    expect(effectiveBookLangs(fam(["kk", "en"]), true)).toEqual(["kk", "en"]);
+    expect(effectiveBookLangs(fam(["kk", "en"]), false)).toEqual(["kk", "en"]);
+    expect(effectiveBookLangs(fam(["en"]), { kk: true, any: false })).toEqual(["en"]);
+    expect(effectiveBookLangs(fam(["ru", "uk"]), { kk: false, any: false })).toEqual(["ru", "uk"]);
+    expect(effectiveBookLangs(fam(["kk", "en"]), { kk: false, any: true })).toEqual(["kk", "en"]); // kk без lang_kk у новой книги — без подмены
     expect(effectiveBookLangs(fam(["ru", "ko", "kk"]), true)).toEqual(["ru", "ko", "kk"]);
     expect(effectiveBookLangs(fam(["ru", "ko", "en"]), true)).toEqual(["ru", "ko"]); // en третьим без флага не берём
     expect(effectiveBookLangs(fam([]), true)).toEqual(["ru", "ko"]);
