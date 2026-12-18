@@ -22,6 +22,8 @@ describe("Л11b · трудные темы и настоящий мир на я�
   it("трудная тема названа прямо — на каждом языке; «죽» (каша) и «blood orange» не путаем с «죽었», а «кровать» — по-прежнему не кровь", () => {
     expect(hardIn("Then the war came to the valley.", "en")).toBe("war");
     expect(hardIn("Соғыс басталды.", "kk")).toBe("Соғыс");
+    expect(hardIn("Үйдің қаны өте жылы болатын.", "kk")).toBeNull(); // идиома «қаны жылы» — уютный, не кровь (eval kk 18.12)
+    expect(hardIn("Аяғынан қан ағып тұрды.", "kk")).toBe("қан ағ");
     expect(hardIn("Почалася війна.", "uk")).toBe("війн");
     expect(hardIn("할아버지가 죽었어요.", "ko")).toBe("죽었");
     expect(hardIn("아침에 죽을 먹었어요.", "ko")).toBeNull();
