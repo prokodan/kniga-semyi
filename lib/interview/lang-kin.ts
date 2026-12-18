@@ -100,6 +100,23 @@ export function koKinNames(text: string): Record<string, string[]> {
   return out;
 }
 
+/** «Не знаю / не помню / нет» — не имя. */
+const KO_NOT_NAME = /(?:몰라|모르|기억|생각이\s*안|없어|없습|글쎄|아니|네)/u;
+
+/**
+ * [Л9a] #1428: ответ на наш вопрос «어머님 성함은 어떻게 되세요?» — имя без ИИ (у detectName — заглавные буквы, в хангыле
+ * их нет). «이름은 / 성함은 X» — X; иначе короткий ответ (одно-два слова: «순옥이에요», «김 순옥») — он сам. Не корейский
+ * текст, длинный рассказ или «몰라요» — null.
+ */
+export function koAnswerName(text: string): string | null {
+  if (!/[가-힣]/u.test(text) || KO_NOT_NAME.test(text)) return null;
+  const toks = text.split(/[\s,.!?…]+/u).filter((t) => /[가-힣]/u.test(t));
+  const mark = toks.findIndex((t) => KO_NAME_MARK.test(t.replace(/[^가-힣]/gu, "")));
+  if (mark >= 0) return mark + 1 < toks.length ? koName(toks[mark + 1]!) : null;
+  if (toks.length === 0 || toks.length > 2) return null;
+  return koName(toks.join(""));
+}
+
 /** В корейской речи названо имя («이름은 산일이고», «성함은 김영희») — для personNamed: заглавных букв в хангыле нет. */
 export function koNamed(text: string): boolean {
   const toks = text.split(/[\s,.!?…]+/u).filter(Boolean);
