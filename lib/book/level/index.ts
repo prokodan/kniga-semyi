@@ -13,6 +13,7 @@ import { factConflicts, type FactConflict } from "./conflicts";
 import { profileConflicts, type Profile, type ProfileConflict } from "./profile";
 import { familyRecipes, type FamilyRecipe } from "./recipe";
 import { unclearPlaces, type UnclearPlace } from "./unclear";
+import { byAlphabet } from "./alphabet";
 import { familyWords, type FamilyWords } from "./words";
 
 export type LevelStory = Pick<Story, "id" | "block" | "title" | "quote" | "text_ru" | "facts" | "status" | "parent_story_id" | "created_at"> &
@@ -155,7 +156,8 @@ function bookLevelAny(o: BookLevelInput): BookLevel {
     for (const w of one.words) if (!words.words.some((x) => x.word.toLowerCase() === w.word.toLowerCase())) words.words.push(w);
     for (const m of one.missing) if (!words.missing.includes(m)) words.missing.push(m);
   }
-  words.missing.sort((a, b) => a.localeCompare(b, "ru"));
+  // A-15 (#1407): алфавит языка книги — первого языка историй (книга одного языка — её язык; русская — как раньше)
+  words.missing.sort(byAlphabet(langsOf(stories)[0]));
 
   // «Наказ внукам»: истории раздела по порядку главы; язык — самый частый среди них (при равенстве — первый)
   const legacy = stories.filter((n) => n.s.block === "legacy");
