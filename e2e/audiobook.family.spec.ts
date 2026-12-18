@@ -105,7 +105,9 @@ test("покупка (мок) → статусы → подтверждение 
     await fits(page, "подтверждение");
     await go.click();
     await expect(page).toHaveURL(new RegExp(`/f/${token}/audiobook$`));
-    await expect(page.getByTestId(`ab-status-A-ru`)).toHaveAttribute("data-status", /^(queued|building|ready)$/);
+    // после подтверждения A уходит в сборку (А2, #1558); у новой семьи без глав сборщик честно завершает её «ошибкой»
+    // (нет текста) — экран показывает итог, а не вечное «ждёт проверки»
+    await expect(page.getByTestId(`ab-status-A-ru`)).toHaveAttribute("data-status", /^(queued|building|ready|failed)$/);
   });
 
   await test.step("повторное подтверждение — не ошибка; хаб ведёт на аудиокнигу", async () => {
