@@ -21,6 +21,8 @@ import { extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
+import { audiobookHref, audiobookLangName } from "@/lib/payments/audiobook";
+import { audiobookOn, audiobookShop } from "@/lib/payments/audiobook-server";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -68,6 +70,24 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
   // Ф2 (флаг payments_v2): «Дополнения» — только купленное и открытое; купить — на экране «Тариф и покупки»
   if (v2) {
     const little = await getTaleView(view.family.id, "little").catch(() => null);
+    // А4 (флаг audiobook_v1, #1518): аудиокнига — купленная (языки) или предложение владельцу; при любой версии книги и без версии
+    const ab = audiobookOn(view.family)
+      ? await audiobookShop(view.family).catch((e: unknown) => (console.warn(`[extras] аудиокнига: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`), null))
+      : null;
+    const abBase = ab?.offers.find((o) => o.kind === "base");
+    const audiobook: AudiobookItem | null = !ab || !abBase
+      ? null
+      : ab.rights.main
+        ? { owned: ab.langs.map((l) => audiobookLangName(locale, l)) }
+        : ownerPays
+          ? null
+          : {
+              buy: {
+                href: audiobookHref(token, "base", abBase.lang),
+                note: t("ab.sale.base.note", { lang: audiobookLangName(locale, abBase.lang) }),
+                cta: t("ab.sale.base.cta", { price: formatKzt(abBase.priceKzt) }),
+              },
+            };
     return (
       <Additions
         token={token}
@@ -77,6 +97,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
         justPaid={sp.paid === "1"}
         little={Boolean(little?.access?.open)}
         langs={extraBookLangs(view.family).map((l) => LANG_UI[l].name)}
+        audiobook={audiobook}
         ownerPays={ownerPays}
         v3={v3}
         t={t}
@@ -241,6 +262,9 @@ const EXTRAS_V3: typeof EXTRAS = {
   book: SHOP_V3.secondary,
 };
 
+/** А4: аудиокнига в «Дополнениях» — купленная (названия языков) или кнопка оформить. */
+type AudiobookItem = { owned: string[] } | { buy: { href: string; note: string; cta: string } };
+
 /**
  * Ф2 (флаг payments_v2): «Дополнения» — только то, что у книги уже есть: оплаченная книга, оформленная «Сказка»,
  * открытый подарок «История для самых маленьких», докупленные языки. Купить что-то ещё — «Тариф и покупки».
@@ -253,6 +277,7 @@ function Additions({
   justPaid,
   little,
   langs,
+  audiobook = null,
   ownerPays,
   v3,
   t,
@@ -268,10 +293,13 @@ function Additions({
   justPaid: boolean;
   little: boolean;
   langs: string[];
+  /** А4 (флаг audiobook_v1) */
+  audiobook?: AudiobookItem | null;
   /** Т10 (#1098): не владелец — вместо «Тариф и покупки» тёплый текст «оплачивает владелец». */
   ownerPays: { masked: string | null } | null;
 }) {
-  const empty = !order && !tale && !little && langs.length === 0;
+  const abOwned = audiobook && "owned" in audiobook ? audiobook.owned : null;
+  const empty = !order && !tale && !little && langs.length === 0 && !abOwned;
   const item = v3 ? SHOP_V3.cardOwned : cardCls("paper", "md", "flex flex-col gap-3", "border-jade/40");
   const name = v3 ? SHOP_V3.h3 : "font-serif text-xl";
   const main = v3 ? SHOP_V3.primary : buttonCls("primary", "md", `w-full ${MAIN}`);
@@ -335,8 +363,28 @@ function Additions({
               <p className="text-sm text-ink-soft">{t("tale.extras.langNote")}</p>
             </li>
           ))}
+          {abOwned ? (
+            <li id="audiobook" data-testid="addition" data-item="audiobook" className={`${item} scroll-mt-4`}>
+              <div className="flex items-baseline justify-between gap-3">
+                <p className={name}>{t("ab.extras.title")}</p>
+                <span className="whitespace-nowrap text-jade">{t("tale.extras.done")}</span>
+              </div>
+              <p className="text-ink-soft">{t("ab.extras.langs", { langs: abOwned.join(", ") })}</p>
+              <p className="text-sm text-ink-soft">{t("ab.extras.note")}</p>
+            </li>
+          ) : null}
         </ul>
       )}
+
+      {audiobook && "buy" in audiobook ? (
+        <section id="audiobook" data-testid="audiobook-offer" className={v3 ? SHOP_V3.note : cardCls("deep", "md", "flex flex-col gap-3")}>
+          <p className={name}>{t("ab.extras.title")}</p>
+          <p className="text-ink-soft">{audiobook.buy.note}</p>
+          <Link href={audiobook.buy.href} className={quiet}>
+            {audiobook.buy.cta}
+          </Link>
+        </section>
+      ) : null}
 
       {ownerPays ? (
         <OwnerPaysNote token={token} masked={ownerPays.masked} next={`/checkout/${token}/plan`} />

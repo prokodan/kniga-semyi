@@ -3,7 +3,7 @@
 // допов и разницы цен здесь НЕ зашиты. Экраны: стена оплаты после «Корней» (запись), карточки версий на оплате, хаб книги.
 //
 //   • До оплаты версии нет: «Глава «Корни» — бесплатно. Дальше — 5 или 8 глав, по версии книги» (числа — из профилей).
-//   • Стена оплаты и оплата: три карточки (главы, примерное время записи, страницы, что входит), Стандарт — «Советуем».
+//   • Стена оплаты и оплата: три карточки (главы, вопросы, время записи, что входит; страниц нет до #1515), Стандарт — «Советуем».
 //   • После оплаты: «Глава 2 из 5» по профилю и спокойная строка апгрейда «Хотите полнее? +<разница> ₸ — …».
 //   • Апгрейд — только вверх; после оплаченной печати апгрейда нет (решение Данила по #1491, 18.12): строки не показываем,
 //     карточки выше текущей — «после печати версия не меняется».
@@ -26,10 +26,12 @@ export interface EditionFacts {
   planId: string;
   chapters: number;
   questions: number;
-  /** часы записи «около от–до» — из таблицы оценок версии (content/editions.ts EDITION_ESTIMATES, В3b #1505) */
+  /** вопросов рассказчику всего, вместе с «Корнями» (стена: «около N вопросов», В3b #1505) */
+  asked: number;
+  /** главы родных сверх глав рассказчика (Полная: «Внуки спрашивают», «Голоса семьи») */
+  kinChapters: number;
+  /** часы записи [от, до] без пересечений между версиями — content/editions.ts EDITION_ESTIMATES (В3b #1505); страниц нет до #1515 */
   hours: readonly [number, number];
-  /** страниц книги «около от–до» — оттуда же */
-  pages: readonly [number, number];
   includes: IncludeKey[];
 }
 
@@ -48,8 +50,9 @@ export function editionFacts(edition: Edition, packs: readonly string[] = []): E
     planId: EDITION_PLAN[edition],
     chapters: p.chapters.length,
     questions,
+    asked: questions + QUESTIONS.filter((q) => q.block === FREE_CHAPTER && questionInEdition(p, q, packs)).length,
+    kinChapters: p.newChapters.length,
     hours: est.hours,
-    pages: est.pages,
     includes: [`ed.inc.${p.depth}`, ...p.extras.map((x) => `ed.inc.${x}` as const), ...p.newChapters.map((x) => `ed.inc.${x}` as const)],
   };
 }

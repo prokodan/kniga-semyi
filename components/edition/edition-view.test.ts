@@ -37,21 +37,23 @@ describe("версии книги: числа карточек — из проф
     expect(editionFacts("full").chapters).toBe(8);
     expect(chapterCounts()).toEqual([5, 8]);
   });
-  it("время записи и страницы растут от Короткой к Полной", () => {
+  it("вопросы и время записи растут от Короткой к Полной; время без пересечений, страниц на стене нет (В3b #1505)", () => {
     const f = EDITIONS.map((e) => editionFacts(e));
     expect(f[0]!.questions).toBeLessThan(f[1]!.questions);
     expect(f[1]!.questions).toBeLessThan(f[2]!.questions);
-    expect(f[0]!.hours[1]).toBeLessThan(f[2]!.hours[1]);
-    expect(f[0]!.pages[1]).toBeLessThan(f[2]!.pages[1]);
+    // стена: «около N вопросов» — вместе с «Корнями»
+    for (const x of f) expect(x.asked).toBeGreaterThan(x.questions);
+    expect(f.map((x) => x.asked)).toEqual([...f.map((x) => x.asked)].sort((a, b) => a - b));
+    // решение Данила 18.12: «до 1 ч» / «1–2 ч» / «2–3,5 ч» — у следующей версии «от» не меньше «до» предыдущей
+    expect(f.map((x) => x.hours)).toEqual([[0, 1], [1, 2], [2, 3.5]]);
+    for (let i = 1; i < f.length; i++) expect(f[i]!.hours[0]).toBeGreaterThanOrEqual(f[i - 1]!.hours[1]);
     for (const x of f) {
-      // В3b (#1505): диапазон «около от–до» из таблицы оценок версии (content/editions.ts), стена её только читает
       expect(x.hours).toEqual(EDITION_ESTIMATES[x.edition].hours);
-      expect(x.pages).toEqual(EDITION_ESTIMATES[x.edition].pages);
-      expect(x.hours[0]).toBeLessThanOrEqual(x.hours[1]);
-      expect(x.pages[0]).toBeLessThanOrEqual(x.pages[1]);
+      expect("pages" in x).toBe(false);
       for (const h of x.hours) expect(h * 2).toBe(Math.round(h * 2));
-      for (const n of x.pages) expect(n % 5).toBe(0);
     }
+    // главы родных — только у Полной: «8 глав + 2 главы родных»
+    expect(f.map((x) => x.kinChapters)).toEqual([0, 0, 2]);
   });
   it("что входит: глубина, допы и новые главы Полной", () => {
     expect(editionFacts("short").includes[0]).toBe("ed.inc.must");

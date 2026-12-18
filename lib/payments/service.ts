@@ -23,7 +23,10 @@
 //   В1c (флаг book_editions): версия книги — SKU book.short / book.standard / book.full; апгрейд upgrade.<от>.<до> выдаёт право
 //   на версию «до» (grantSkuOf), доплата — разница цен каталога; книга и её апгрейд — один товар (один открытый заказ, зачёт,
 //   возврат «сначала позднейший»); editionOfRights / editionOf — версия книги семьи по действующим правам.
+//   А4 (флаг audiobook_v1): аудиокнига — extra.audiobook (основной язык), extra.audiobook.lang / .redo (meta.lang) с правом
+//   на язык; «уже есть», «сначала основной язык», «переозвучка — после первичной» — правила lib/payments/audiobook.ts.
 import { createHash } from "node:crypto";
+import { AUDIOBOOK_SKU, audiobookBlock, audiobookRightsOf, isAudiobookSku } from "./audiobook";
 import { translate, type Key, type Vars } from "@/lib/i18n/translate";
 import { bookRelation, digitalRank, distinctBooks, upgradeRelation, type OwnedBook } from "./books";
 import { editionOfSku, findSku, grantSkuOf, isBookLineSku, isBookSku, isUpgradeSku, planOfSku, rightsOf, sellable, skuTitle, type Edition, type PriceBook, type Right } from "./catalog";
@@ -158,6 +161,8 @@ const keyPart = (s: string) => s.toLowerCase().replace(/[^a-z0-9_.-]+/g, "_").sl
 export function productKey(it: { sku: string; meta?: Record<string, string> }): string {
   if (isBookLineSku(it.sku)) return `book:${it.meta?.storyteller ? keyPart(it.meta.storyteller) : "main"}`;
   if (it.sku === "extra.lang") return `extra.lang.${keyPart(it.meta?.lang ?? "x")}`;
+  // А4: дорожка A на языке и переозвучка — товар на язык (основной язык — один товар extra.audiobook)
+  if (isAudiobookSku(it.sku) && it.sku !== AUDIOBOOK_SKU) return `${keyPart(it.sku)}.${keyPart(it.meta?.lang ?? "x")}`;
   return keyPart(it.sku);
 }
 
@@ -306,6 +311,23 @@ export function createPayments(deps: PaymentsDeps) {
       const ent = ents.find((e) => e.sku === `extra.lang.${lang}` && isActive(e, at) && e.order_id);
       const order = ent?.order_id ? await store.getOrder(ent.order_id) : null;
       if (order) return { order, created: false };
+    }
+    // А4 (флаг audiobook_v1): аудиокнига — основной язык и язык дорожки A второй раз не продаём (прежний заказ); следующий
+    // язык — только после основного (или в той же корзине); переозвучка — только после первичной озвучки на этом языке.
+    if (i.items.some((it) => isAudiobookSku(it.sku))) {
+      const rights = audiobookRightsOf(ents, await store.ordersOf(i.familyId), at);
+      const baseInCart = i.items.some((it) => it.sku === AUDIOBOOK_SKU);
+      for (const it of i.items.filter((x) => isAudiobookSku(x.sku))) {
+        const b = audiobookBlock(rights, it, baseInCart);
+        if (!b) continue;
+        if (b.kind === "bad_lang") throw PaymentError.of("not_sellable", "api.pay.noBookLang");
+        if (b.kind === "first") throw PaymentError.of("not_sellable", "api.pay.audiobookFirst");
+        if (b.kind === "redo_first") throw PaymentError.of("not_sellable", "api.pay.audiobookRedoFirst");
+        if (i.items.length > 1) throw PaymentError.of("already_owned", "api.pay.audiobookOwned");
+        const order = b.orderId ? await store.getOrder(b.orderId) : null;
+        if (order) return { order, created: false };
+        throw PaymentError.of("already_owned", "api.pay.audiobookOwned");
+      }
     }
     const org = i.orgRef ? { ref: i.orgRef, prices: await store.orgPrices(i.orgRef, at.toISOString()) } : null;
     const q = quote({ items: i.items, book, paidBooks: distinctBooks(owned) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null });

@@ -8,9 +8,11 @@ import { DEFAULT_ORG_PRICES, DEFAULT_PRICES, defaultPriceBook, PLAN_SKU, PRICE_V
 const SQL = readFileSync(path.join(process.cwd(), "supabase/migrations/20261210230000_payments_v2.sql"), "utf8");
 /** В1c: версии книги — строки prices отдельной миграции */
 const SQL_EDITIONS = readFileSync(path.join(process.cwd(), "supabase/migrations/20261218150000_b1c_book_editions.sql"), "utf8");
+/** А4: аудиокнига — строки prices отдельной миграции */
+const SQL_AUDIOBOOK = readFileSync(path.join(process.cwd(), "supabase/migrations/20261219010000_a4_audiobook_prices.sql"), "utf8");
 
 function seeded(table: "prices" | "org_prices"): string[][] {
-  const sqls = table === "prices" ? [SQL, SQL_EDITIONS] : [SQL];
+  const sqls = table === "prices" ? [SQL, SQL_EDITIONS, SQL_AUDIOBOOK] : [SQL];
   return sqls.flatMap((sql) => rows(sql.split(`insert into public.${table}`)[1]!.split("on conflict")[0]!));
 }
 
