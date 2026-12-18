@@ -250,6 +250,13 @@ function Cover({ book, size }: { book: AnyBookModel; size: BookSize }) {
       ))}
     </Text>
   );
+  // А3 (#1552, флаг audiobook_v1): QR аудиокниги с подписью на основном языке — только когда она куплена; нет — как раньше
+  const audiobook = book.audiobook ? (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", marginBottom: book.v3 ? 10 : 0, marginTop: book.v3 ? 0 : 10 }}>
+      <QrMark text={book.audiobook.url} size={48} color={th.ink} />
+      <Text style={{ fontSize: 8, color: th.muted, marginLeft: 8, maxWidth: 150, fontFamily: fontOf(th, book.main) }}>{book.audiobook.label}</Text>
+    </View>
+  ) : null;
   if (book.v3) {
     // как обложка прежней книги v3: эмблема, «Семья <фамилия>» (из данных книги, без догадок), фото, имя, языки книги
     const family = book.main === "ru" ? coverFamilyLine(book.title, st.name) : null;
@@ -274,6 +281,7 @@ function Cover({ book, size }: { book: AnyBookModel; size: BookSize }) {
           {meta ? <Text style={{ fontSize: 11, color: th.muted, marginTop: 5, textAlign: "center" }}>{meta}</Text> : null}
           {langs}
         </View>
+        {audiobook}
         <View style={{ alignItems: "center" }}>
           <Mark mark={MEMOROOTS} width={74} color={th.muted} />
         </View>
@@ -294,6 +302,7 @@ function Cover({ book, size }: { book: AnyBookModel; size: BookSize }) {
         <Text style={{ fontSize: 14 }}>{book.title}</Text>
         {langs}
       </View>
+      {audiobook}
     </Page>
   );
 }

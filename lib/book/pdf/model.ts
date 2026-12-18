@@ -92,6 +92,17 @@ export interface BookInput {
    * Не задано — названия разделов, как раньше (байт в байт).
    */
   chapterTitles?: Partial<Record<LifeBlock, Readonly<Record<BookLang, string>>>>;
+  /**
+   * А3 (#1552, флаг audiobook_v1): QR «Аудиокнига» на обложке — подписанная ссылка /listen/audiobook/<семья>?s= и подпись на
+   * основном языке книги. Только когда аудиокнига куплена; не задано — обложка как раньше (байт в байт).
+   */
+  audiobook?: CoverAudiobook | null;
+}
+
+/** А3: QR аудиокниги на обложке. */
+export interface CoverAudiobook {
+  url: string;
+  label: string;
 }
 
 /** Раздел карты жизни для подписи главы: у главы версии из нескольких разделов — её название (В1b), иначе — раздела. */
@@ -334,6 +345,8 @@ export interface TocGroup {
 
 export interface BookModel {
   title: string;
+  /** А3: QR аудиокниги на обложке (нет — обложка как раньше) */
+  audiobook: CoverAudiobook | null;
   storyteller: BookInput["storyteller"];
   years: string | null;
   photo: Buffer | null;
@@ -531,6 +544,7 @@ export function composeBook(input: BookInput): BookModel {
 
   return {
     title: input.title,
+    audiobook: input.audiobook ?? null,
     storyteller: input.storyteller,
     years: bookYears(input.storyteller),
     photo: input.photo,

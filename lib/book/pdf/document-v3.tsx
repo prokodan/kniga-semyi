@@ -255,6 +255,13 @@ function Cover({ book, size = "A5" }: { book: BookModel } & Sized) {
         {book.literary && <Text style={{ ...s.small, marginTop: 6, textAlign: "center", maxWidth: 280 }}>{book.literary}</Text>}
       </View>
 
+      {/* А3 (#1552, флаг audiobook_v1): QR аудиокниги — только когда она куплена; нет — обложка как раньше */}
+      {book.audiobook && (
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", marginBottom: 10 }}>
+          <QrMark text={book.audiobook.url} size={48} />
+          <Text style={{ fontSize: 8, color: C.muted, marginLeft: 8, maxWidth: 150 }}>{book.audiobook.label}</Text>
+        </View>
+      )}
       <View style={{ alignItems: "center" }}>
         <Mark mark={MEMOROOTS} width={74} color={C.muted} />
       </View>

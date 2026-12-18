@@ -1,0 +1,109 @@
+"use client";
+// А3 (флаг audiobook_v1, #1552): статусы сборки дорожек — «В очереди», «Собирается: N из M глав», «Готово», ошибка. Пока хоть
+// одна дорожка в очереди или собирается, экран раз в 8 с спрашивает статус (GET /api/families/<токен>/audiobook) и при
+// изменении перерисовывает страницу (новые главы попадают в плеер). Без вечной «загрузки»: 15 мин без движения — честная
+// строка «идёт дольше обычного», ошибка — своя строка; страницу можно закрыть.
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { buttonCls } from "@/components/ui/v3/Button";
+import { building } from "./order";
+import type { ProgressRow } from "./types";
+
+export type ProgressLabels = Record<
+  "trackB" | "trackA" | "awaiting_payment" | "awaiting_confirm" | "queued" | "building" | "buildingStart" | "ready" | "failed" | "slow" | "note" | "confirmCta",
+  string
+>;
+
+export const POLL_MS = 8_000;
+export const SLOW_MS = 15 * 60_000;
+
+/** Строка статуса дорожки (чистая — тест без браузера). */
+export function statusLine(r: ProgressRow, l: ProgressLabels): string {
+  if (r.status === "building") return r.chaptersTotal > 0 ? l.building.replace("{done}", String(r.chaptersDone)).replace("{total}", String(r.chaptersTotal)) : l.buildingStart;
+  return l[r.status];
+}
+
+const sig = (rows: readonly ProgressRow[]) => rows.map((r) => `${r.id}:${r.status}:${r.chaptersDone}:${r.chaptersTotal}`).join("|");
+
+export function AudiobookProgress({
+  token,
+  rows: initial,
+  langNames,
+  labels,
+  confirmBase,
+}: {
+  token: string;
+  rows: ProgressRow[];
+  langNames: Record<string, string>;
+  labels: ProgressLabels;
+  /** Начало ссылки на проверку перед озвучкой (`/f/<токен>/audiobook/confirm`) — только тому, кто может её подтвердить */
+  confirmBase: string | null;
+}) {
+  const router = useRouter();
+  // опрос сервера сменяет строки страницы; пока не опрашивали — строки, которые отдала страница
+  const [polled, setRows] = useState<ProgressRow[] | null>(null);
+  const rows = polled ?? initial;
+  const [slow, setSlow] = useState(false);
+  const changed = useRef(0);
+  const last = useRef(sig(initial));
+
+  const active = rows.some(building);
+  useEffect(() => {
+    if (!active) return;
+    let stop = false;
+    changed.current = Date.now();
+    const tick = async () => {
+      try {
+        const res = await fetch(`/api/families/${encodeURIComponent(token)}/audiobook`, { cache: "no-store" });
+        if (!res.ok || stop) return;
+        const next = ((await res.json()) as { audiobooks?: ProgressRow[] }).audiobooks ?? [];
+        const s = sig(next);
+        if (s !== last.current) {
+          last.current = s;
+          changed.current = Date.now();
+          setSlow(false);
+          setRows(next);
+          router.refresh(); // готовые главы — в плеер (новые ссылки подписывает сервер)
+        } else if (Date.now() - changed.current > SLOW_MS) setSlow(true);
+      } catch {
+        /* сеть пропала — спросим в следующий раз */
+      }
+    };
+    const id = window.setInterval(() => void tick(), POLL_MS);
+    return () => {
+      stop = true;
+      window.clearInterval(id);
+    };
+  }, [active, token, router]);
+
+  const shown = rows.filter((r) => r.status !== "ready" || r.chaptersTotal === 0);
+  if (!shown.length) return null;
+  return (
+    <section className="flex flex-col gap-3" data-testid="ab-progress" aria-live="polite">
+      {shown.map((r) => {
+        const pct = r.chaptersTotal ? Math.round((r.chaptersDone / r.chaptersTotal) * 100) : 0;
+        const confirm = r.track === "A" && r.status === "awaiting_confirm" && confirmBase ? `${confirmBase}/${r.id}` : null;
+        return (
+          <div key={r.id} className="flex flex-col gap-3 rounded-card-v3 border border-line bg-paper p-5 text-walnut" data-testid={`ab-status-${r.track}-${r.lang}`} data-status={r.status}>
+            <p className="font-semibold">
+              {r.track === "B" ? labels.trackB : labels.trackA} · {langNames[r.lang] ?? r.lang}
+            </p>
+            <p className={r.status === "failed" ? "text-danger" : "text-ink-soft"}>{statusLine(r, labels)}</p>
+            {building(r) && (
+              <div className="h-2 w-full overflow-hidden rounded-full bg-linen" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+                <div className="h-full rounded-full bg-copper transition-all" style={{ width: `${Math.max(4, pct)}%` }} />
+              </div>
+            )}
+            {confirm && (
+              <Link href={confirm} className={buttonCls("primary", "lg", "light", "w-full")} data-testid="ab-confirm-link">
+                {labels.confirmCta}
+              </Link>
+            )}
+          </div>
+        );
+      })}
+      {active && <p className="text-ink-soft">{slow ? labels.slow : labels.note}</p>}
+    </section>
+  );
+}

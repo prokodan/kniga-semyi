@@ -106,6 +106,8 @@ export interface AnyChapter {
 
 export interface AnyBookModel {
   title: string;
+  /** А3 (#1552): QR аудиокниги на обложке (нет — обложка как раньше) */
+  audiobook: import("./model").CoverAudiobook | null;
   storyteller: BookInput["storyteller"];
   years: string | null;
   photo: Buffer | null;
@@ -181,6 +183,7 @@ export function composeAnyBook(input: BookInput & { any: AnyBookInput }): AnyBoo
   const ownName = main === "ko" ? st.name_ko?.trim() || nameIn(st.name, main, names) : nameIn(st.name, main, names);
   return {
     title: titleIn(input.title, main, names),
+    audiobook: input.audiobook ?? null,
     storyteller: { ...st, name: ownName, name_ko: ownName === st.name_ko ? null : st.name_ko },
     years: bookYears(input.storyteller),
     photo: input.photo ?? null,

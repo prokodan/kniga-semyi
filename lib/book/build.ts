@@ -9,7 +9,7 @@ import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { isEncryptedStore } from "@/lib/db/storage";
 import { objectStoreOrNull } from "@/lib/db/storage/server";
 import { photoSignedUrl } from "./chapter";
-import { chapterListenPath, chapterListenUrl, listenPath, listenUrl } from "./qr";
+import { audiobookListenUrl, chapterListenPath, chapterListenUrl, listenPath, listenUrl } from "./qr";
 import { readyChapters, readyChaptersAny } from "./chapters";
 import { anyView, bookDisplay } from "./display";
 import { withManual } from "./manual-show";
@@ -655,6 +655,8 @@ export async function composeInput(
     // В2b (#1485, флаг book_editions): «Голоса семьи» — готовые голоса родных; флаг выключен или голосов нет — как раньше
     const familyVoices = await familyVoicesInsert(src.family, langs[0] ?? "ru", origin);
     if (familyVoices) inserts = { ...(inserts ?? { words: [], behest: null }), familyVoices };
+    // А3 (#1552, флаг audiobook_v1): QR «Аудиокнига» на обложке — только когда аудиокнига куплена; нет — поля нет (как раньше)
+    const audiobook = await coverAudiobook(src.family, langs[0] ?? "ru", origin);
   const input: BookInput = {
       title,
       storyteller: {
@@ -686,6 +688,7 @@ export async function composeInput(
       ...(st ? await anyBookInput(src, st.id, origin, spell, anyBehest, ed?.profile) : {}),
       // В1b: названия глав версии из нескольких разделов; без таких глав поля нет (хэш состава книги прежний)
       ...(hasMerged(ed?.profile) ? { chapterTitles: mergedTitles(ed!.profile) } : {}),
+      ...(audiobook ? { audiobook } : {}),
     };
   return { input, assembled };
 }
@@ -794,6 +797,23 @@ export function demoBookPdf(origin: string): Promise<Buffer> {
  * В2b (#1485, флаг book_editions): глава «Голоса семьи» для книги — готовые голоса родных (до лимита, по времени записи),
  * подписи на основном языке книги, QR — страница голоса. Флаг выключен, голосов нет или сбой чтения — null (книга как раньше).
  */
+/**
+ * А3 (#1552, флаг audiobook_v1): QR аудиокниги на обложке — подписанная ссылка для родных (/listen/audiobook/<семья>?s=) и
+ * подпись на основном языке книги. Флаг выключен, аудиокнига не куплена или сбой чтения — null (обложка как раньше).
+ */
+async function coverAudiobook(family: import("@/lib/voices/flag").FamilyCtx, lang: string, origin: string): Promise<{ url: string; label: string } | null> {
+  if (!flagFor("audiobook_v1", { familyId: family.id, labs: family.labs, source: family.source })) return null;
+  try {
+    const { status } = await import("@/lib/audiobook");
+    const rows = await status(family.id);
+    if (!rows.some((r) => r.status !== "awaiting_payment")) return null;
+    return { url: audiobookListenUrl(origin, family.id), label: makeT(lang as Locale)("abu.qr.pdf") };
+  } catch (e) {
+    console.warn(`[book] ${family.id.slice(0, 8)}: аудиокнига для обложки не прочиталась — ${e instanceof Error ? e.message.slice(0, 80) : e}`);
+    return null;
+  }
+}
+
 async function familyVoicesInsert(family: import("@/lib/voices/flag").FamilyCtx, lang: string, origin: string): Promise<FamilyVoicesInsert | null> {
   const max = await voiceLimit(family);
   if (!max) return null;
