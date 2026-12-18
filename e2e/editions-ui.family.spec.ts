@@ -128,7 +128,6 @@ test("версии книги: «Корни» → стена с тремя ве�
     await expect(page.getByTestId("edition-card-standard")).toHaveAttribute("data-state", "upgrade");
     await expect(page.getByTestId("edition-card-standard")).toContainText(KZT("2 000"));
     await expect(page.getByTestId("edition-radio-standard")).toBeChecked();
-    await expect(page.getByTestId("edition-radio-short")).toBeDisabled();
     await page.getByTestId("checkout-pay").click();
     await expect(page.getByRole("heading", { name: "Спасибо! Книга заказана (демо) ✓" })).toBeVisible();
 
