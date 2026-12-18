@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { parseStartChoices, spokenChoicesV3, startDefaultsFor, StartChoiceError } from "@/lib/interview/start-choices";
+import { parseStartChoices, spokenChoices, spokenChoicesV3, startDefaultsFor, StartChoiceError } from "@/lib/interview/start-choices";
 import { questionLangOf } from "@/lib/interview/phrases/lang";
 import { detectOrigin } from "@/lib/book/assemble/origin";
 import { ALL_BOOK_LANGS } from "@/lib/pipeline/langs";
@@ -80,6 +80,9 @@ describe("матрица · /start: рассказ по-корейски (Л8d, 
     const r = parseStartChoices({ packs: [], spoken: "ko", book: "ko,ru" }, true, SPOKEN_ON, true);
     expect(r).toMatchObject({ culture_packs: ["general"], spoken_langs: ["ko"], book_langs: ["ko", "ru"] });
     expect(questionLangOf(r.spoken_langs)).toBe("ko");
+    // прежняя форма /start (без start_v3): вариант уместен только корё-сарам, как «ru,koryo» (e2e start-v2: казахской — без корейского)
+    expect(spokenChoices(["general", "kz"], SPOKEN_ON).map((c) => c.id)).not.toContain("ko");
+    expect(spokenChoices(["general", "koryo"], SPOKEN_ON).map((c) => c.id)).toContain("ko");
   });
   it("рассказ по-корейски проходит весь путь: оригинал — корейский (и короткий ответ тоже), перевод — на остальные языки книги", async () => {
     expect(detectOrigin([{ answers: [SAMPLES.ko.text] }], { spokenLangs: ["ko"], known: ALL_BOOK_LANGS })).toBe("ko");
