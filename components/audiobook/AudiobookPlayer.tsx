@@ -234,6 +234,7 @@ export function AudiobookPlayer({ tracks, labels }: { tracks: PlayerTrack[]; lab
           data-testid="ab-speed"
           onClick={() => {
             const r = nextRate(rate);
+            if (audio.current) audio.current.playbackRate = r; // идущая глава — сразу, новая — в onLoadedMetadata
             setRate(r);
             store.set(RATE_KEY, String(r));
           }}

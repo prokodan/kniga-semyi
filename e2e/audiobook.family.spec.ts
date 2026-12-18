@@ -1,11 +1,14 @@
 // А3 (флаг audiobook_v1 — в обычном e2e включены все флаги): экраны аудиокниги глазами семьи на iPhone-ширине.
 // Своя свежая семья: до покупки — «Аудиокниги у этой книги пока нет» и кнопка покупки; ручки отвечают без ссылок на файлы; ссылка для
 // родных с чужой подписью — 404. Покупка (демо-оплата, мок) → статусы на экране (B в очереди / собирается, A ждёт проверки) →
-// экран подтверждения (чек-лист, «Прослушать имена», кнопка только после всех галочек) → A в очереди.
-// Сквозная часть ждёт настоящего порта продажи (#1523 / PR А4): пока покупка идёт в заглушку и строк аудиокниги нет — пропуск
-// с причиной (после слияния PR А4 пропуск убирается, хвост — в PR А3).
+// экран подтверждения (чек-лист, «Прослушать имена», кнопка только после всех галочек) → A в очереди → плеер.
+// Покупка идёт настоящим портом А1 (#1523): строки audiobooks создаёт продажа. Сборщик (ffmpeg, синтез) в e2e не гоняем —
+// для плеера кладём в базу готовую дорожку с одной главой (файл без шифрования: хранилище отдаёт такой как есть) на языке вне
+// книги, чтобы ни одно задание сборки её не трогало.
+import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
-import { skipWelcome } from "./support";
+import { chapterPaths } from "../lib/audiobook/types";
+import { familyIdByToken, skipWelcome, wav } from "./support";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -56,16 +59,15 @@ test("аудиокнига до покупки: пустой экран, руч�
   expect(listen?.status()).toBe(404);
 });
 
-test("покупка (мок) → статусы → подтверждение «Книги вслух» → в очереди", async ({ page }) => {
+test("покупка (мок) → статусы → подтверждение «Книги вслух» → в очереди → плеер", async ({ page }) => {
   test.setTimeout(3 * 60_000);
   const token = await newFamily(page);
 
   const buy = await page.request.post(`/api/families/${token}/audiobook/buy`, { data: { kind: "base", lang: "ru" } });
-  test.skip(buy.status() === 400 || buy.status() === 403, `покупка недоступна этой семье: ${buy.status()}`);
-  expect(buy.status(), await buy.text()).toBeLessThan(300);
+  expect(buy.status(), await buy.text()).toBe(201);
 
   const { audiobooks } = (await (await page.request.get(`/api/families/${token}/audiobook`)).json()) as { audiobooks: { id: string; track: string; status: string }[] };
-  test.skip(audiobooks.length === 0, "порт продажи ещё заглушка (#1523, PR А4) — строк аудиокниги нет");
+  expect(audiobooks.map((x) => x.track).sort(), "после покупки — обе дорожки").toEqual(["A", "B"]);
   const a = audiobooks.find((x) => x.track === "A");
   expect(a, "дорожка A после покупки").toBeTruthy();
 
@@ -102,5 +104,54 @@ test("покупка (мок) → статусы → подтверждение 
     expect(again.status()).toBe(200);
     await page.goto(`/f/${token}`);
     await expect(page.getByTestId("hub-audiobook")).toHaveAttribute("href", `/f/${token}/audiobook`);
+  });
+
+  await test.step("плеер: готовая дорожка — глава, play, скорость, zip", async () => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    expect(url && key, "e2e: нужны NEXT_PUBLIC_SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY (локальный supabase)").toBeTruthy();
+    const db = createClient(url!, key!, { auth: { persistSession: false } });
+    const familyId = await familyIdByToken(token);
+    const files = chapterPaths(familyId, "en", "A", 1);
+    for (const path of [files.m4a, files.mp3]) {
+      const up = await db.storage.from("audio").upload(path, wav(2), { contentType: "audio/wav", upsert: true });
+      expect(up.error, `загрузка главы: ${up.error?.message}`).toBeNull();
+    }
+    const ins = await db.from("audiobooks").insert({
+      family_id: familyId,
+      lang: "en",
+      track: "A",
+      status: "ready",
+      confirmed_at: new Date().toISOString(),
+      ready_at: new Date().toISOString(),
+      chapters: [{ n: 1, id: "e2e", blocks: [], items: 1, done: true, duration_sec: 2, m4a: files.m4a, mp3: files.mp3 }],
+      chapters_total: 1,
+      chapters_done: 1,
+      duration_sec: 2,
+    });
+    expect(ins.error, `строка аудиокниги: ${ins.error?.message}`).toBeNull();
+
+    await page.goto(`/f/${token}/audiobook`);
+    await expect(page.getByTestId("ab-player")).toBeVisible();
+    await expect(page.getByTestId("ab-now")).not.toBeEmpty();
+    await expect(page.getByTestId("ab-chapters").getByRole("button")).toHaveCount(1);
+    const audio = page.getByTestId("ab-player").locator("audio");
+    await expect(audio).toHaveAttribute("src", /.+/);
+    await page.getByTestId("ab-play").click();
+    await expect.poll(() => audio.evaluate((el: HTMLAudioElement) => !el.paused || el.currentTime > 0 || el.ended), { timeout: 15_000 }).toBe(true);
+    await page.getByTestId("ab-speed").click();
+    await expect.poll(() => audio.evaluate((el: HTMLAudioElement) => el.playbackRate)).toBe(1.25);
+    await expect(page.getByTestId("ab-share-url")).toHaveValue(/\/listen\/audiobook\//);
+    await fits(page, "плеер");
+
+    const zipHref = await page.getByTestId("ab-zip-A-en").getAttribute("href");
+    const zip = await page.request.get(zipHref!);
+    expect(zip.status()).toBe(200);
+    expect(zip.headers()["content-type"]).toMatch(/zip/);
+    expect((await zip.body()).subarray(0, 2).toString("latin1")).toBe("PK");
+
+    const share = await page.getByTestId("ab-share-url").inputValue();
+    await page.goto(new URL(share).pathname + new URL(share).search);
+    await expect(page.getByTestId("ab-player")).toBeVisible();
   });
 });
