@@ -27,7 +27,7 @@ export const DANGEROUS: ReadonlySet<FamilyAction> = new Set<FamilyAction>([
 ]);
 
 /** Ссылка семьи у книги без владельца — переходный период (Р7): права как раньше, включая оплату. */
-const LINK_LEGACY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit", "pay"]);
+const LINK_LEGACY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit", "pay", "kin_manage"]);
 /**
  * Т9 (решение Данила 11.12): ссылка семьи у книги с владельцем — роль «рассказчик»: запись, чтение, правка своих историй и
  * написания имён. Оплата, приглашения, новая ссылка, удаление, экспорт — аккаунт (владелец; соавтор — без оплаты и удаления).
@@ -37,7 +37,7 @@ const NARRATOR: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "reco
 const COAUTHOR: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit", "manage_links", "manage_members", "export"]);
 const VIEWER: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read"]);
 /** Что может только владелец (без опасных): решает «войдите как владелец», а не «роли не хватает». */
-const OWNER_ONLY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["settings", "view_access_log", ...DANGEROUS]);
+const OWNER_ONLY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["settings", "view_access_log", "kin_manage", ...DANGEROUS]);
 
 /** Оператор поддержки: действия без содержимого (ADR 0003 §2, AUTH.md §6–§7). */
 const OPERATOR_FAMILY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["manage_links", "transfer_owner", "delete"]);
@@ -65,6 +65,7 @@ const isServiceAction = (a: string): a is ServiceAction => (SERVICE_ACTIONS as r
 export type FamilyAccess = { via: "link"; narrator?: boolean } | { via: "account"; role: FamilyRole; fresh: boolean };
 
 export function familyVerdict(a: FamilyAccess, action: FamilyAction): Verdict {
+  if (action === "kin_ask") return "forbidden"; // В2a: вопрос родных — только по ссылке родных (actor kin)
   if (a.via === "link") return (a.narrator ? NARRATOR : LINK_LEGACY).has(action) ? "ok" : "need_owner";
   if (a.role === "owner") return DANGEROUS.has(action) && !a.fresh ? "need_reauth" : "ok";
   const allowed = a.role === "editor" ? COAUTHOR : VIEWER;
@@ -99,6 +100,9 @@ function onFamily(actor: Actor, action: FamilyAction, family: FamilyRef): Verdic
       return "forbidden"; // В2b: родной по ссылке «Расскажите о…» — ни одного действия семьи
     case "system":
       return SYSTEM_FAMILY.has(action) ? "ok" : "forbidden";
+    case "kin":
+      // В2a: ссылка родных — одно право своей семьи; рассказов, книги, оплаты нет
+      return actor.familyId === family.id && actor.scope === "ask" && action === "kin_ask" ? "ok" : "forbidden";
   }
 }
 

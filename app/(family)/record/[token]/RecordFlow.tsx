@@ -65,6 +65,8 @@ interface QuestionView {
   formulated?: boolean;
   /** #553: вопрос банка по-казахски */
   kk?: string;
+  /** В2a (#1487, флаг book_editions): вопрос прислали родные — подпись «спрашивает <имя>» */
+  kin?: { by: string; age: number | null };
 }
 
 /** В1a (флаг book_editions): версию книги повысили — заметка «В главе «…» добавилось N вопросов» (один раз, к ответу). */
@@ -195,6 +197,7 @@ export function RecordFlow(props: {
   useQuestionVoice(!props.textOnly, token); // #572
   useVoiceSync(!props.textOnly); // U2
   const { t: tr, locale } = useT();
+  const kinBy = (k: { by: string; age: number | null }) => (k.age ? tr("kin.byAge", { name: k.by, age: k.age }) : tr("kin.by", { name: k.by }));
   const postJson = usePostJson(); // Л11c (#1459): ошибки загрузки — на языке экрана
   // связка перед уточнением звучит вместе с вопросом — на языке, на котором его задают (ru, если язык вопросов не выбран)
   // через ref: смена языка вопросов на лету не должна пересоздавать обработчики ответа (иначе экран перезапустится)
@@ -756,6 +759,7 @@ export function RecordFlow(props: {
                 {current.bridge && <p className={REC_V3.bridge}>{current.bridge}</p>}
                 {current.pause && <p className={REC_V3.note}>{tr("record.pause")}</p>}
                 <h1 className={REC_V3.h1}>{current.prompt}</h1>
+                {current.kind === "question" && current.question.kin && <p className={REC_V3.line} data-testid="record-kin">{kinBy(current.question.kin)}</p>}
                 {current.kind === "question" && <QuestionLines question={current.question} line={line} langs={lineLangs} className={REC_V3.line} />}
                 {/* Л2d: en / uk — вопросы только текстом (голоса нет до Л3): вместо «Прослушать» — пометка */}
                 {props.textOnly && <p className={REC_V3.soft} data-testid="record-text-only">{tr("lang.live.textOnly")}</p>}
@@ -916,6 +920,7 @@ export function RecordFlow(props: {
               </p>
             )}
             <h1 className="font-serif text-elder leading-snug sm:text-kiosk">{current.prompt}</h1>
+            {current.kind === "question" && current.question.kin && <p className="text-ink-soft" data-testid="record-kin">{kinBy(current.question.kin)}</p>}
             {/* #233: корейская строка — только у семей с пакетом корё-сарам (у остальных банк отдаёт ko пустым); #304 — и с корейским в книге */}
             {/* #553: вопрос звучит формулировкой — сначала «≈» и вопрос банка, потом перевод самой формулировки */}
             {current.kind === "question" && <QuestionLines question={current.question} line={line} langs={lineLangs} />}

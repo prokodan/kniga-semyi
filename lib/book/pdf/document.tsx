@@ -8,6 +8,7 @@ import { INSERT_KEY, paragraphs } from "./model";
 import { BEHEST_TITLE } from "../level/behest";
 import { WORDS_TITLE, wordLine } from "../level/words";
 import { RECIPE_LABELS, RECIPE_TITLE, RECIPES_TITLE, recipeAnchor, type RecipeCard, type RecipeTr } from "../level/recipe";
+import { KIN_LEAD, KIN_TITLE, kinAsker } from "../level/kin";
 import type { BookLang } from "@/lib/types";
 import type { ChapterPiece } from "../chapters";
 import { chapterVoiceCaption, voiceCaption, type NarratorGender } from "../narrator";
@@ -354,6 +355,12 @@ function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
       {book.inserts.familyRecipes?.length ? (
         <View style={{ marginTop: 6, borderTopWidth: 0.5, borderTopColor: COLOR.line, paddingTop: 10 }}>
           <TocInsertLine title={RECIPES_TITLE.ru} page={pages[INSERT_KEY.recipes]} />
+        </View>
+      ) : null}
+      {/* В2a (флаг book_editions): «Внуки спрашивают» — после «Рецептов нашей семьи» */}
+      {book.inserts.kinAsks?.length ? (
+        <View style={{ marginTop: 6, borderTopWidth: 0.5, borderTopColor: COLOR.line, paddingTop: 10 }}>
+          <TocInsertLine title={KIN_TITLE.ru} page={pages[INSERT_KEY.kin]} />
         </View>
       ) : null}
       {/* В2b (флаг book_editions): «Голоса семьи» — после «Рецептов», перед выходными данными */}
@@ -999,6 +1006,39 @@ function FamilyRecipePages({ book, collect, size }: { book: BookModel; collect?:
   );
 }
 
+/** В2a (#1487, флаг book_editions): «Внуки спрашивают» — вопрос цитатой (кто спросил), ответ словами рассказчика, QR ответа. */
+function KinAskPages({ book, collect, size }: { book: BookModel; collect?: BookDocumentProps["collect"] } & Sized) {
+  const list = book.inserts.kinAsks ?? [];
+  if (!list.length) return null;
+  const ko = book.second === "ko";
+  const second = book.second;
+  const caption = book.gender === "f" ? "Послушайте этот ответ её голосом" : book.gender === "m" ? "Послушайте этот ответ его голосом" : "Послушайте этот ответ голосом рассказчика";
+  return (
+    <>
+      {list.map((k, i) => (
+        <BookPage size={size} key={k.id} title={book.title} collect={collect} ko={ko}>
+          {i === 0 && <PageMark id={INSERT_KEY.kin} collect={collect} />}
+          <View>
+            {i === 0 ? (
+              <>
+                <Text style={s.kicker}>{book.storyteller.name}</Text>
+                <Text style={s.h1}>{KIN_TITLE.ru}</Text>
+                {second ? <Text style={second === "ko" ? s.h1ko : { ...s.h1ko, fontFamily: secondFont(second) }}>{KIN_TITLE[second]}</Text> : null}
+                <View style={s.rule} />
+                <Text style={{ fontSize: 10, color: COLOR.inkSoft, lineHeight: 1.45, marginBottom: 10 }}>{KIN_LEAD.ru}</Text>
+              </>
+            ) : null}
+            <Text style={{ fontSize: 13, fontStyle: "italic", lineHeight: 1.4 }}>{`«${k.question}»`}</Text>
+            <Text style={{ fontSize: 9, color: COLOR.inkSoft, marginTop: 2, marginBottom: 10 }}>{`— ${kinAsker(k.by, k.age)}`}</Text>
+            <Text style={{ fontSize: 11, lineHeight: 1.55, marginBottom: 10 }}>{k.answer}</Text>
+            {k.voiceUrl ? <VoiceBox url={k.voiceUrl} gender={book.gender} ko={ko} caption={caption} /> : null}
+          </View>
+        </BookPage>
+      ))}
+    </>
+  );
+}
+
 /**
  * В2b (#1485, флаг book_editions): «Голоса семьи» — 1–3 цитаты родных о рассказчике, подпись «Имя, кто» и QR к каждому
  * голосу (страница голоса /listen/voice). Это голоса живых людей их словами — без пересказа и без «цифровых двойников».
@@ -1232,6 +1272,8 @@ export function BookDocument({ book, pages = {}, collect, size = "A5" }: BookDoc
       <BehestPage size={size} book={book} collect={collect} />
       {/* Д8b (флаг family_recipe_v2): «Рецепты нашей семьи» — после «Наказа внукам», перед выходными данными */}
       <FamilyRecipePages size={size} book={book} collect={collect} />
+      {/* В2a (флаг book_editions): «Внуки спрашивают» — вопрос родных и ответ словами рассказчика, QR на голос ответа */}
+      <KinAskPages size={size} book={book} collect={collect} />
       {/* В2b (флаг book_editions): «Голоса семьи» — после «Рецептов», перед выходными данными; нет голосов — страницы нет */}
       <FamilyVoicesPage size={size} book={book} collect={collect} />
       <BookPage size={size} title={book.title} collect={collect} ko={ko}>

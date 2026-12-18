@@ -3,6 +3,7 @@
 // чтобы ответ из /api/sessions сразу обрабатывался). А3-3: прод-адаптеры — lib/db/pipeline (supabase.ts прежний, sql.ts на Kysely),
 // выбор — pipelineRepoOrNull() оттуда; доступа к базе в этом файле больше нет.
 import { isRecipeAnswer } from "@/content/questions/recipe";
+import { isKinAnswer } from "@/content/questions/kin";
 import { nameHints } from "@/lib/interview/names";
 import type { BookLang, FamilyEntity, SpokenLang, Story } from "@/lib/types";
 import { mirrorRows, withStoryTexts, type StoryTextRow } from "@/lib/book/texts";
@@ -123,7 +124,7 @@ export const COLUMN_LANGS: readonly string[] = ["ru", "ko"];
 /** Более ранние основные истории рассказчика: не уточнения, не пропуски, создана раньше. */
 export function isEarlier(s: Pick<Story, "id" | "storyteller_id" | "parent_story_id" | "status" | "created_at"> & Partial<Pick<Story, "question_id">>, story: Story): boolean {
   // Д8b: ответы блока «Рецепт семьи» — не прошлые рассказы (в контекст расшифровки главы не идут)
-  return s.id !== story.id && s.storyteller_id === story.storyteller_id && !s.parent_story_id && !isRecipeAnswer(s.question_id) && s.status !== "skipped" && s.created_at < story.created_at;
+  return s.id !== story.id && s.storyteller_id === story.storyteller_id && !s.parent_story_id && !isRecipeAnswer(s.question_id) && !isKinAnswer(s.question_id) && s.status !== "skipped" && s.created_at < story.created_at;
 }
 
 /**

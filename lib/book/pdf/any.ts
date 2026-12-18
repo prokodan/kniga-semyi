@@ -11,7 +11,8 @@ import type { BookLang, LifeBlock } from "@/lib/types";
 import { BEHEST_TITLES } from "../level/behest";
 import { RECIPE_LABELS, RECIPE_TITLE, RECIPES_TITLE, type RecipeTr } from "../level/recipe";
 import { wordLine, WORDS_TITLE, type FamilyWord } from "../level/words";
-import type { BookTree, BookTreePerson, FamilyRecipePage, FamilyVoicesInsert } from "./model";
+import type { BookTree, BookTreePerson, FamilyRecipePage, FamilyVoicesInsert, KinAskPage } from "./model";
+import { KIN_TITLE } from "../level/kin";
 import { BLOCKS } from "@/content/questions/blocks";
 import { chapterNumber, chapterPieces, type ChapterPiece, type ChapterText } from "../chapters";
 import { blockTitle, chapterLabel, type BookShowMode } from "../display";
@@ -78,6 +79,8 @@ export interface AnyInserts {
   behest: { phrases: AnyLine[][]; voiceUrl: string } | null;
   recipes: AnyRecipe[];
   tree: { title: AnyLine[]; rows: AnyTreeRow[]; note: string } | null;
+  /** В2a (флаг book_editions): «Внуки спрашивают» — вопросы и ответы как прозвучали (без перевода). Нет — раздела нет. */
+  kin?: KinAskPage[];
   /** В2b (#1485, флаг book_editions): «Голоса семьи» — подписи на основном языке; нет голосов — ключа нет (как раньше) */
   voices?: FamilyVoicesInsert;
 }
@@ -118,10 +121,11 @@ export interface AnyBookModel {
   v3: boolean;
 }
 
-const body = (lang: BookLang, block: LifeBlock | null, number: number, t: Pick<ChapterText, "title" | "epigraph" | "pieces">): AnyBody => ({
+const body = (lang: BookLang, block: LifeBlock | null, number: number, t: Pick<ChapterText, "title" | "epigraph" | "pieces">, titles?: BookInput["chapterTitles"]): AnyBody => ({
   lang,
   label: chapterLabel(number, lang),
-  heading: blockTitle(block, lang),
+  // В1b (флаг book_editions): глава версии из нескольких разделов — своё название; без поля — раздела, как было
+  heading: (block && titles?.[block]?.[lang]) || blockTitle(block, lang),
   title: t.title,
   epigraph: t.epigraph,
   pieces: t.pieces,
@@ -159,13 +163,13 @@ export function composeAnyBook(input: BookInput & { any: AnyBookInput }): AnyBoo
     const number = g.block ? chapterNumber(g.block, present) : present.filter(Boolean).length + 1;
     const key = g.block ? `section:${g.block}` : "stories:other";
     if (g.sec) {
-      const bodies = shown.flatMap((l) => (g.sec!.texts[l] ? [body(l, g.block, number, g.sec!.texts[l]!)] : []));
+      const bodies = shown.flatMap((l) => (g.sec!.texts[l] ? [body(l, g.block, number, g.sec!.texts[l]!, input.chapterTitles)] : []));
       chapters.push({ key, block: g.block, number, bodies, voiceUrl: g.sec.voiceUrl });
       continue;
     }
     const bodies = shown.flatMap((l) => {
       const t = storiesBody(g.rest, input, l);
-      return t ? [body(l, g.block, number, t)] : [];
+      return t ? [body(l, g.block, number, t, input.chapterTitles)] : [];
     });
     // раздел печатаем, только если на основном языке книги есть текст (русский посредник книгу без русского не заменяет)
     if (bodies[0]?.lang !== main) continue;
@@ -237,6 +241,7 @@ export function anyInserts(input: BookInput & { any: AnyBookInput }, shown: read
     behest: b && phrases.length ? { phrases, voiceUrl: b.voiceUrl } : null,
     recipes,
     tree: anyTree(input.tree ?? null, shown),
+    ...(ins?.kinAsks?.length ? { kin: ins.kinAsks.map((k) => ({ ...k })) } : {}),
     ...(ins?.familyVoices?.voices.length ? { voices: { ...ins.familyVoices, voices: ins.familyVoices.voices.map((v) => ({ ...v })) } } : {}),
   };
 }
@@ -332,6 +337,7 @@ export const ANY_INSERT_TITLE = {
   words: WORDS_TITLE,
   behest: BEHEST_TITLES,
   recipes: RECIPES_TITLE,
+  kin: KIN_TITLE,
   recipe: RECIPE_TITLE,
   recipeLabels: RECIPE_LABELS,
   tree: TREE_TITLE,

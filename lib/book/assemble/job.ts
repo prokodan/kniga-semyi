@@ -52,6 +52,8 @@ import type { ChapterChecks, CheckIssue, Composed } from "./checks";
 import { chapterOrigin, detectOrigin, originalText, type ChapterOrigin } from "./origin";
 import { effectiveOrigin, readStages, stageOf } from "./native-stage";
 import { manualKey, originWithManual, readManual, type ManualEdit } from "./manual";
+import { groupOf, hasMerged, headOf, paragraphBlocks, readStoredEdition, rowFitsGroup, splitManual, type AssemblyGroup, type EditionProfile } from "./edition";
+import { familyProfile } from "./edition-db";
 import { BUCKETS } from "@/lib/db";
 import { bookRepoFor, type BookRepo } from "@/lib/db/book";
 import { getBytes, getObjectStore } from "@/lib/db/storage";
@@ -175,6 +177,12 @@ interface Loaded {
   fragments?: { in: MovedPiece[]; out: MovedPiece[]; kept: ChapterPieces["kept"] };
   /** #894: вопросы, пропущенные рассказчиком во всех сессиях, — не пробелы главы */
   skipped: string[];
+  /**
+   * В1b (флаг book_editions): глава версии — её разделы («голова» — строка book_chapters); у главы одного раздела — он сам.
+   * storyBlock — раздел каждого рассказа главы (для отметки абзацев scores.edition). Нет версии — группа из одного раздела.
+   */
+  group: AssemblyGroup;
+  storyBlock: Map<string, LifeBlock>;
 }
 
 /**
@@ -201,9 +209,15 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
   const teller = st as { name: string; gender?: "f" | "m" | null; entity_id?: string | null; birth_year?: number | null };
   // #677: глава собирается из всех рассказов рассказчика — свои истории минус унесённые куски + чужие куски о главе
   // (multi-topic.ts)
+  // В1b (флаг book_editions): глава версии из нескольких разделов собирается в строку своего первого раздела — из рассказов
+  // всех её разделов. Нет версии / флаг выключен / Стандарт и Полная — группа из одного раздела: всё как было
+  const profile = await familyProfile({ id: fam.id, labs: fam.labs, source: fam.source });
+  const group = groupOf(profile, key.block);
+  const head = group.head;
+  const inGroup = (b: LifeBlock | null | undefined): boolean => Boolean(b) && group.blocks.includes(b!);
   const fetched = await repo.tellerStories(key.familyId, key.storytellerId);
   const top = fetched.filter((s) => !s.parent_story_id && s.block);
-  const all = top.filter((s) => s.block === key.block);
+  const all = top.filter((s) => inGroup(s.block));
   const ready = all.filter((s) => s.status === "ready");
   const readyAll = top.filter((s) => s.status === "ready");
   const texts = await repo.storyTexts(readyAll.map((s) => s.id));
@@ -213,7 +227,7 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
   // Л4e (#1323): история на языке рассказа — без русского текста; её текст — оригинал (строка is_original)
   const ownOf = new Map(readyAll.map((raw) => [raw.id, storyOriginal(withStoryTexts(raw, texts), texts)]));
   const textsAll = readyAll.map((raw) => withStoryTexts(raw, texts)).filter((s) => s.text_ru?.trim() || ownOf.get(s.id)?.text?.trim());
-  const withTexts = textsAll.filter((s) => s.block === key.block);
+  const withTexts = textsAll.filter((s) => inGroup(s.block));
   const answersOf = (s: Story) => [s.transcript ?? "", ...(s.followups ?? []).map((f) => f.answer)].map((a) => (a ?? "").trim()).filter(Boolean);
   // #495: рассказ раздела в основном казахский — глава собирается из оригинала (слов рассказчика), а не из русской версии.
   // Л2b-1 (флаг book_any_lang): язык рассказа — любой (spoken_langs + доля слов, detectOrigin); собирать ли на нём главу
@@ -268,7 +282,7 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
   };
   const byBlock = new Map<string, Story[]>();
   for (const s of textsAll) byBlock.set(s.block!, [...(byBlock.get(s.block!) ?? []), s]);
-  const origins = new Map([...byBlock].map(([b, xs]) => [b, b === key.block ? origin : originOfStories(xs)]));
+  const origins = new Map([...byBlock].map(([b, xs]) => [b, inGroup(b as LifeBlock) ? origin : originOfStories(xs)]));
   const originOf = (b: LifeBlock) => origins.get(b) ?? "ru";
   // разметка рассказа и его уточнений: ответ на экскурсию — уточнение к той же истории со своей разметкой (#677 B.2)
   const touchedOf = (id: string) => {
@@ -279,13 +293,15 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
   const tellerStories: TellerStory[] = textsAll.map((s) => ({ ...toSource(s, originOf(s.block!)), block: s.block!, touched: touchedOf(s.id) }));
   // Чат Q1 (флаг assembler_q1, #1083 #1084 #1085): раздел по субъекту истории и правки главы кодом (q1.ts, subject.ts)
   const q1 = flag("assembler_q1", { familyId: fam.id, labs: fam.labs });
-  const pieces = chapterPieces(key.block, tellerStories, { question: (q) => bank.get(q) ?? "", originOf, ...(q1 ? { q1 } : {}) });
+  // В1b: у версии с главами из нескольких разделов куски и переносы — между главами версии (раздел → «голова»)
+  const fold = hasMerged(profile) ? { fold: (b: LifeBlock) => headOf(profile, b) } : {};
+  const pieces = chapterPieces(head, tellerStories, { question: (q) => bank.get(q) ?? "", originOf, ...(q1 ? { q1 } : {}), ...fold });
   const stories: SourceStory[] = pieces.stories;
   const fragments: Loaded["fragments"] = pieces.in.length || pieces.out.length || pieces.kept.length ? { in: pieces.in, out: pieces.out, kept: pieces.kept.slice(0, 20) } : undefined;
   const self = teller.entity_id ? entities.find((e) => e.id === teller.entity_id) : undefined;
   const gender = narratorGender({ storyteller: teller.gender ?? null, entity: self?.gender ?? null, answers: stories.map((s) => s.text), name: teller.name });
   return {
-    src: { block: key.block, storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin !== "ru" ? { lang: origin } : {}), ...(q1 ? { q1 } : {}), ...(anyLang && origin !== "ru" ? { langRules: true } : {}) },
+    src: { block: head, ...(group.blocks.length > 1 ? { blocks: group.blocks, title: group.title?.ru } : {}), storytellerName: teller.name, gender, packs, stories, entities, birthYear: teller.birth_year ?? null, ...(origin !== "ru" ? { lang: origin } : {}), ...(q1 ? { q1 } : {}), ...(anyLang && origin !== "ru" ? { langRules: true } : {}) },
     origin,
     ...(anyLang ? { anyLang: true } : {}),
     langs: chapterLangs(fam),
@@ -294,6 +310,8 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
     newest: ready.map((s) => s.updated_at).sort().at(-1) ?? "",
     ...(fragments ? { fragments } : {}),
     skipped: await skippedOf(repo, key.storytellerId),
+    group,
+    storyBlock: new Map(tellerStories.filter((s) => inGroup(s.block)).map((s) => [s.id, s.block])),
   };
 }
 
@@ -418,7 +436,7 @@ async function hideEmptied(repo: BookRepo, key: ChapterKey, loaded: Loaded): Pro
       gaps,
       attempts: 0,
       status: "rejected",
-      scores: loaded.fragments ? { fragments: loaded.fragments } : {},
+      scores: { ...(loaded.fragments ? { fragments: loaded.fragments } : {}), ...editionMark(loaded) },
     });
   }
   const old = rows.filter((r) => !isMainRow(r)).map((r) => r.id);
@@ -429,6 +447,50 @@ async function hideEmptied(repo: BookRepo, key: ChapterKey, loaded: Loaded): Pro
   return { unit: "assemble", status: "rejected", more: false, note: "рассказов в разделе не осталось — глава снята с показа", ...(stale && next ? { also: { ...key, block: next.block } } : {}), ...receiversOf(key, loaded) };
 }
 
+/**
+ * В1b (флаг book_editions): отметка состава главы версии из нескольких разделов — scores.edition (разделы главы и раздел
+ * каждого абзаца). Только у таких глав: у глав одного раздела scores прежние (байт в байт).
+ */
+function editionMark(loaded: Pick<Loaded, "group" | "storyBlock">, paragraphs?: readonly { stories: readonly string[] }[]): { edition?: { blocks: LifeBlock[]; paras: LifeBlock[] } } {
+  const g = loaded.group;
+  if (g.blocks.length < 2) return {};
+  return { edition: { blocks: [...g.blocks], paras: paragraphs ? paragraphBlocks(paragraphs, loaded.storyBlock, g.head) : [] } };
+}
+
+/**
+ * В1b: глава собрана по другому составу разделов, чем сейчас требует версия (апгрейд Короткая → Стандарт разделил «Детство
+ * и юность» на две главы), — ручные правки семьи (Л2b-1) из прежней главы раскладываются по главам их разделов (splitManual:
+ * абзац помнит свой раздел, scores.edition.paras). У раздела, к которому ушла правка, строки главы ещё нет — заводим пустую
+ * («собирается», источник пуст — первый же заход соберёт её, правка сохранится: колонку manual сборка не трогает). Вернуть
+ * разделы, вышедшие из главы: их будим сразу. Состав не менялся — пусто, ничего не пишем (все семьи без версии).
+ */
+async function splitRegrouped(repo: BookRepo, key: ChapterKey, loaded: Pick<Loaded, "group">, rows: readonly BookChapter[]): Promise<ChapterKey[]> {
+  const was = rows.map((r) => ({ r, e: readStoredEdition(r.scores) })).find((x) => x.e && x.e.blocks.length > 1 && !rowFitsGroup(x.r.scores, loaded.group));
+  if (!was?.e) return [];
+  const away = was.e.blocks.filter((b) => !loaded.group.blocks.includes(b));
+  const lang = was.r.lang as BookLang;
+  try {
+    const edits = readManual((await repo.chapterManual(key))[lang]);
+    if (edits.length) {
+      const byBlock = splitManual(edits, was.e.paras, key.block);
+      for (const b of away) {
+        const mine = byBlock.get(b) ?? [];
+        if (!mine.length) continue;
+        const k = { ...key, block: b };
+        const prev = readManual((await repo.chapterManual(k))[lang]);
+        if (!(await repo.blockChapters(k)).some((r) => r.lang === lang)) await upsert(repo, k, lang, { source_hash: "", status: "assembling", attempts: 0, scores: lang !== "ru" ? { origin: lang } : {} });
+        await repo.saveChapterManual(k, lang, [...prev, ...mine.filter((e) => !prev.some((p) => p.paragraph === e.paragraph))]);
+      }
+      // у самой главы остаются правки абзацев её разделов (номера — среди них)
+      const own = loaded.group.blocks.flatMap((b) => byBlock.get(b) ?? []);
+      await repo.saveChapterManual(key, lang, own);
+    }
+  } catch (e) {
+    console.warn(`[assemble] ${key.familyId.slice(0, 8)}/${key.block}: раскладка правок по главам — ${errorText(e)}`);
+  }
+  return away.map((block) => ({ ...key, block }));
+}
+
 /** Один шаг сборки главы. Идемпотентен: те же истории → тот же хэш → шаг берётся из кэша или пропускается. */
 export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: ChapterKey, o: { deadline?: number } = {}): Promise<UnitResult> {
   if (!(LIFE_BLOCKS as readonly string[]).includes(key.block)) return { unit: "—", status: "нет такого раздела", more: false };
@@ -436,11 +498,17 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
   const repo = bookRepoFor(db);
   const loaded = await loadSource(repo, key);
   if (!loaded) return { unit: "—", status: "нет семьи или рассказчика", more: false };
+  // В1b (флаг book_editions): раздел входит в главу версии другого раздела (Короткая: «Юность» — в «Детстве и юности») —
+  // своей главы у него нет: будим главу «головы», она собирается из рассказов всех своих разделов
+  if (loaded.group.head !== key.block) return { unit: "—", status: `раздел в главе раздела ${loaded.group.head}`, more: false, wake: [{ ...key, block: loaded.group.head }] };
   const { src } = loaded;
   if (!src.stories.length) {
     // Q2 (#1142, флаг assembler_q1): все рассказы раздела ушли в другие разделы (по субъекту) — прежняя глава не показывается
     const emptied = loaded.active ? null : await hideEmptied(repo, key, loaded);
-    return emptied ?? { unit: "—", status: "нет готовых историй", more: false, ...(loaded.active ? { waiting: true as const } : {}) };
+    // В1b: апгрейд разделил главу версии, а у «головы» своих рассказов нет — главы вышедших разделов всё равно будим
+    // (прежняя глава из нескольких разделов не показывается: rowFitsGroup)
+    const split = loaded.active || emptied ? [] : await splitRegrouped(repo, key, loaded, await rowsOf(repo, key));
+    return emptied ?? { unit: "—", status: "нет готовых историй", more: false, ...(loaded.active ? { waiting: true as const } : {}), ...(split.length ? { wake: split } : {}) };
   }
   if (loaded.active) return { unit: "—", status: "история раздела ещё в конвейере", more: false, waiting: true };
   const hash = sourceHash(src);
@@ -455,6 +523,9 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
   try {
     // 1. сборка (первая попытка) — историй не было или они изменились
     if (!ru || ru.source_hash !== hash) {
+      // В1b: апгрейд разделил главу версии — правки семьи уходят в главы своих разделов, их главы будим сразу
+      const split = await splitRegrouped(repo, key, loaded, rows);
+      const woken = (r: UnitResult): UnitResult => (split.length ? { ...r, wake: [...new Map([...(r.wake ?? []), ...split].map((k) => [k.block, k])).values()] } : r);
       // #530: рассказчик отвечает одним-двумя словами — связывать нечего: сразу рассказами, без расхода на модель
       const thin = thinChapter(src, base);
       if (thin) {
@@ -470,12 +541,12 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
           gaps,
           attempts: 0,
           status: "rejected",
-          scores: loaded.fragments ? { fragments: loaded.fragments } : {},
+          scores: { ...(loaded.fragments ? { fragments: loaded.fragments } : {}), ...editionMark(loaded) },
         });
         const old = rows.filter((r) => r.lang !== base).map((r) => r.id);
         if (old.length) await repo.deleteChapters(old);
         // #548: у раздела «Слова внукам» дальше — перевод «Наказа» (фразы берутся из историй, глава для этого не нужна)
-        return { unit: "assemble", status: "rejected", more: key.block === "legacy", note: "мало слов рассказчика — без модели", ...receiversOf(key, loaded) };
+        return woken({ unit: "assemble", status: "rejected", more: key.block === "legacy", note: "мало слов рассказчика — без модели", ...receiversOf(key, loaded) });
       }
       const res = await assembleOnce(rec.ai, src, null, opts);
       const status = res.checks.ok ? "checking" : res.checks.retryNote ? "assembling" : "rejected";
@@ -488,13 +559,13 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
           gaps,
           attempts: 1,
           status,
-          scores: { ...res.checks.scores, models: { assemble: rec.models.assemble }, attempts: 1, ...(base !== "ru" ? { origin: base } : {}), ...(loaded.fragments ? { fragments: loaded.fragments } : {}) },
+          scores: { ...res.checks.scores, models: { assemble: rec.models.assemble }, attempts: 1, ...(base !== "ru" ? { origin: base } : {}), ...(loaded.fragments ? { fragments: loaded.fragments } : {}), ...editionMark(loaded, res.composed.paragraphs) },
         }),
       );
       // переводы старого текста главы больше не годятся (и прежняя главная строка, если язык оригинала сменился)
       const stale = rows.filter((r) => r.lang !== base).map((r) => r.id);
       if (stale.length) await repo.deleteChapters(stale);
-      return { unit: "assemble", status, more: status !== "rejected" || key.block === "legacy", ...receiversOf(key, loaded) };
+      return woken({ unit: "assemble", status, more: status !== "rejected" || key.block === "legacy", ...receiversOf(key, loaded) });
     }
     // 2. повтор с замечанием проверок (один)
     if (ru.status === "assembling") {
@@ -514,7 +585,7 @@ export async function runChapterUnit(db: SupabaseClient, baseAi: Ai, key: Chapte
         gaps,
         attempts: 2,
         status,
-        scores: { ...(better ? res.checks.scores : ru.scores), models: { assemble: rec.models.assemble }, attempts: 2, ...(base !== "ru" ? { origin: base } : {}), ...(loaded.fragments ? { fragments: loaded.fragments } : {}) },
+        scores: { ...(better ? res.checks.scores : ru.scores), models: { assemble: rec.models.assemble }, attempts: 2, ...(base !== "ru" ? { origin: base } : {}), ...(loaded.fragments ? { fragments: loaded.fragments } : {}), ...(better ? editionMark(loaded, res.composed.paragraphs) : {}) },
       });
       return { unit: "retry", status, more: status === "checking" || key.block === "legacy", ...receiversOf(key, loaded) };
     }
@@ -1180,6 +1251,18 @@ async function addFragmentNeighbours(repo: BookRepo, newest: Map<string, { key: 
   }
 }
 
+/** В1b: разделы, вошедшие в главу другого раздела (версия семьи), — к «голове» главы; время — последнее изменение группы. */
+function foldDue(newest: Map<string, { key: ChapterKey; at: string }>, profiles: ReadonlyMap<string, EditionProfile>, keyOf: (k: ChapterKey) => string): void {
+  for (const [id, v] of [...newest]) {
+    const head = headOf(profiles.get(v.key.familyId), v.key.block);
+    if (head === v.key.block) continue;
+    newest.delete(id);
+    const k = { ...v.key, block: head };
+    const was = newest.get(keyOf(k));
+    if (!was || was.at < v.at) newest.set(keyOf(k), { key: k, at: v.at });
+  }
+}
+
 /** Разделы, которым пора сделать шаг: главы в работе (шаг завис) и разделы с готовой историей, отлежавшейся ASSEMBLE_DELAY_MS. */
 /**
  * Раздел, которому пора, и с какого изменения (А2б, только для идемпотентности таймера в lib/jobs): время последнего
@@ -1219,16 +1302,22 @@ export async function dueChapterStamps(db: SupabaseClient, now = Date.now()): Pr
   const families = [...new Set([...newest.values()].map((v) => v.key.familyId))];
   const langs = new Map<string, BookLang[]>();
   const labs = new Map<string, readonly string[]>();
+  const profiles = new Map<string, EditionProfile>();
   if (families.length) {
     // labs и источник — для chapterLangs (подфлаг third_lang, языки kk / смена языков — правило по источнику 2C-5)
     for (const f of await repo.familiesLangs(families)) {
       langs.set(f.id, chapterLangs(f));
       labs.set(f.id, f.labs ?? []);
+      // В1b (флаг book_editions): версия с главами из нескольких разделов — раздел ведёт к главе своей «головы»
+      const p = await familyProfile({ id: f.id, labs: f.labs, source: f.source });
+      if (hasMerged(p)) profiles.set(f.id, p!);
     }
   }
   // #677: глава зависит и от чужих рассказов — кусок из «Корней» о юности меняет главу «Юность»,
   // а первый свой рассказ в «Юности» позволяет унести кусок из «Корней». Такие разделы — тоже «история изменилась».
   await addFragmentNeighbours(repo, newest, now, labs);
+  // В1b: у раздела, вошедшего в главу другого раздела, своей главы нет — «пора» его главе («голове»), с последним изменением
+  if (profiles.size) foldDue(newest, profiles, keyOf);
   const delay = new Date(now - ASSEMBLE_DELAY_MS).toISOString();
   for (const [id, v] of newest) {
     if (out.has(id) || v.at > delay) continue; // история только что готова — ждём, вдруг сессия продолжается

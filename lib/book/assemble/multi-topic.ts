@@ -51,6 +51,11 @@ export interface TellerOptions {
    * в пункт этого родственника («Папа» — «Корни», «Муж или жена» — «Любовь и семья»). Нет поля — как было.
    */
   q1?: boolean;
+  /**
+   * В1b (#1493, флаг book_editions): глава версии из нескольких разделов — раздел → «голова» главы (edition.ts headOf).
+   * Рассказы и куски разделов одной главы — в одной главе: между ними ничего не переносится. Нет поля — как было.
+   */
+  fold?: (block: LifeBlock) => LifeBlock;
 }
 
 /** Причина в kept: кусок о родственнике, а пункт — о самом рассказчике (#1084). */
@@ -114,10 +119,17 @@ export function chapterPieces(block: LifeBlock, all: readonly TellerStory[], o: 
   const into: MovedPiece[] = [];
   const kept: ChapterPieces["kept"] = [];
   const plain = ({ block: _b, touched: _t, ...rest }: TellerStory): SourceStory => (void _b, void _t, rest);
+  // В1b: раздел → глава версии (без поля — сам раздел, всё как было)
+  const fold = o.fold ?? ((b: LifeBlock) => b);
 
-  for (const s of all) {
-    const cut = cuts.get(s.id);
-    const away = rehomeOf(s, cut, o);
+  for (const s0 of all) {
+    const own = fold(s0.block);
+    const s: TellerStory = own === s0.block ? s0 : { ...s0, block: own };
+    const raw = cuts.get(s.id);
+    // В1b: кусок в раздел той же главы версии — не перенос, он и так в главе
+    const cut = raw && o.fold ? { ...raw, fragments: raw.fragments.filter((f) => fold(f.block) !== own).map((f) => ({ ...f, block: fold(f.block) })) } : raw;
+    const rehome = rehomeOf(s0, raw, o);
+    const away = rehome && fold(rehome.block) !== own ? { ...rehome, block: fold(rehome.block) } : null;
     if (away && s.block === block) {
       out.push({ storyId: s.id, block: away.block, items: [away.item], sentences: sentencesOf(s.text).map((_, i) => i) });
       continue;
@@ -125,7 +137,7 @@ export function chapterPieces(block: LifeBlock, all: readonly TellerStory[], o: 
     if (away && away.block === block) {
       // Q1 (#1084): рассказ о родственнике целиком — как чужой кусок о его пункте (ссылка на исходный рассказ, весь голос)
       const qid = SPINE_ITEM_QUESTION(away.item);
-      into.push({ storyId: s.id, block: s.block, items: [away.item], sentences: sentencesOf(s.text).map((_, i) => i), spans: s.answers.map((a, index) => ({ index, from: 0, to: a.length })) });
+      into.push({ storyId: s.id, block: s0.block, items: [away.item], sentences: sentencesOf(s.text).map((_, i) => i), spans: s.answers.map((a, index) => ({ index, from: 0, to: a.length })) });
       stories.push({
         id: s.id,
         questionId: qid,
@@ -137,7 +149,7 @@ export function chapterPieces(block: LifeBlock, all: readonly TellerStory[], o: 
         answers: s.answers,
         followups: [],
         createdAt: s.createdAt,
-        from: { block: s.block, items: [away.item], level: "full" },
+        from: { block: s0.block, items: [away.item], level: "full" },
       });
       continue;
     }
@@ -145,7 +157,7 @@ export function chapterPieces(block: LifeBlock, all: readonly TellerStory[], o: 
       for (const k of cut?.kept ?? []) kept.push({ storyId: s.id, ...k });
       const frags = cut?.fragments ?? [];
       if (!frags.length) {
-        stories.push(plain(s));
+        stories.push(plain(s0));
         continue;
       }
       const drop = new Set(frags.flatMap((f) => f.sentences));
@@ -156,7 +168,7 @@ export function chapterPieces(block: LifeBlock, all: readonly TellerStory[], o: 
         out.push({ storyId: s.id, block: b, items: [...new Set(mine.map((f) => f.item))], sentences: [...new Set(mine.flatMap((f) => f.sentences))].sort((x, y) => x - y) });
       }
       stories.push({
-        ...plain(s),
+        ...plain(s0),
         text,
         quote: s.quote && !quoteFits(s.quote, text) ? "" : s.quote,
         answers: answersWithout(s.answers, frags.flatMap(spansOf)).filter(Boolean),
@@ -179,7 +191,7 @@ export function chapterPieces(block: LifeBlock, all: readonly TellerStory[], o: 
     const pieces = mergeSpans(mine.flatMap(spansOf), s.answers);
     const items = [...new Set(mine.map((f) => f.item))];
     const spans = pieces.map(({ index, from, to }) => ({ index, from, to }));
-    into.push({ storyId: s.id, block: s.block, items, sentences: [...take].sort((x, y) => x - y), spans });
+    into.push({ storyId: s.id, block: s0.block, items, sentences: [...take].sort((x, y) => x - y), spans });
     stories.push({
       id: s.id,
       questionId: lead.questionId,
@@ -191,7 +203,7 @@ export function chapterPieces(block: LifeBlock, all: readonly TellerStory[], o: 
       answers: pieces.map((a) => a.text).filter(Boolean),
       followups: [],
       createdAt: s.createdAt,
-      from: { block: s.block, items, level: mine.some((f) => f.level === "full") ? "full" : "partial" },
+      from: { block: s0.block, items, level: mine.some((f) => f.level === "full") ? "full" : "partial" },
     });
   }
   return { stories, out, in: into, kept };

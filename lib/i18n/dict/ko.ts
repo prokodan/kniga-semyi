@@ -27,7 +27,8 @@ import { tree } from "./ko/tree";
 import { pdfpage } from "./ko/pdfpage";
 import { tale } from "./ko/tale";
 import { acc } from "./ko/acc";
+import { kin } from "./ko/kin";
 import { voices } from "./ko/voices";
 import { edition } from "./ko/edition";
 
-export const ko: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...acc, ...interview, ...chapter, ...draft, ...decisions, ...names, ...voices, ...edition };
+export const ko: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...acc, ...interview, ...chapter, ...draft, ...decisions, ...names, ...voices, ...kin, ...edition };

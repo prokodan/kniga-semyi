@@ -508,6 +508,31 @@ export interface Jobs {
   finished_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
+export interface KinLinks {
+  id: Generated<string>;
+  family_id: string;
+  token_hash: string;
+  scope: Generated<string>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  revoked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  last_used_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface KinQuestions {
+  id: Generated<string>;
+  family_id: string;
+  storyteller_id: string | null;
+  question_enc: string;
+  asker_enc: string;
+  asker_age: number | null;
+  lang: string | null;
+  status: Generated<string>;
+  verdict: Generated<string>;
+  answer_story_id: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  removed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
 export interface KioskVolunteers {
   id: Generated<string>;
   name: string;
@@ -1116,6 +1141,8 @@ export interface DB {
   family_word_voice: FamilyWordVoice;
   feedback: Feedback;
   jobs: Jobs;
+  kin_links: KinLinks;
+  kin_questions: KinQuestions;
   kiosk_volunteers: KioskVolunteers;
   mail_lifecycle: MailLifecycle;
   mail_log: MailLog;

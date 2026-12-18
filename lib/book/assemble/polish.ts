@@ -18,7 +18,7 @@ import { OTK_THRESHOLDS } from "@/lib/otk/spec";
 import { JudgeUnratedError } from "./chapter";
 import { readerText, type ChapterCaption, type ChapterParagraph, type Composed } from "./checks";
 import { fold, tokens } from "./metrics";
-import { chapterTitle, familyVocabulary, familyWordsIn, type ChapterSource } from "./source";
+import { chapterTitle, familyVocabulary, sourceTitle, familyWordsIn, type ChapterSource } from "./source";
 
 type Ai = Pick<AiRouter, "run"> & Partial<Pick<AiRouter, "runWithMeta">>;
 type RunOpts = Parameters<AiRouter["run"]>[2];
@@ -99,7 +99,7 @@ export function parseBody(text: string, known: readonly ChapterCaption[] = []): 
 // ---------------- вход шага ----------------
 
 /** Вход шага polish: глава так, как её читает читатель, слова семьи и написание имён из словаря семьи. */
-export function polishInput(src: Pick<ChapterSource, "block" | "storytellerName" | "gender" | "entities">, chapter: ChapterBody, retryNote?: string): AiInput<"polish"> {
+export function polishInput(src: Pick<ChapterSource, "block" | "storytellerName" | "gender" | "entities"> & Partial<Pick<ChapterSource, "title">>, chapter: ChapterBody, retryNote?: string): AiInput<"polish"> {
   const text = readerText(chapter);
   const words = [...familyWordsIn(text, familyVocabulary(src)).values()].slice(0, 120);
   const spellings = [...new Set(src.entities.filter((e) => e.kind === "person" || e.kind === "place").map((e) => e.name_ru.trim()).filter((n) => n && namesIn(n).some((w) => fold(text).includes(fold(w)))))].slice(0, 80);
@@ -107,7 +107,7 @@ export function polishInput(src: Pick<ChapterSource, "block" | "storytellerName"
     storytellerName: src.storytellerName,
     gender: src.gender,
     block: src.block,
-    chapterTitle: chapterTitle(src.block),
+    chapterTitle: sourceTitle(src),
     text,
     ...(words.length ? { familyWords: words } : {}),
     ...(spellings.length ? { spellings } : {}),

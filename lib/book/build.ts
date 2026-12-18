@@ -21,6 +21,7 @@ import { behestView, storedBehestOf } from "./level/behest";
 import { familyWords, type FamilyWord } from "./level/words";
 import { loadProfile } from "./level/profile-db";
 import { recipeCards, type RecipeCard } from "./level/recipe";
+import { kinPages } from "./level/kin";
 import { recipeLangOf, voiceRecipes, type VoiceRecipe } from "@/lib/interview/recipe-server";
 import { loadDecisions } from "@/lib/decisions/store";
 import type { BookInserts, FamilyVoicesInsert } from "./pdf/model";
@@ -44,6 +45,9 @@ import type { NarratorGender } from "./narrator";
 import { isPolished } from "./assemble/polish";
 import { literaryLine } from "./literary";
 import { bookProgress, buildStalled, type BookProgress } from "./progress";
+import { profileOf, type Edition, type EditionProfile } from "@/content/editions";
+import { editionLevel, editionRows, extrasOf, foldBlock, hasMerged, mergedTitles } from "./assemble/edition";
+import { familyEdition } from "./assemble/edition-db";
 
 /** Минимум глав, с которого книга «как настоящая» (собрать можно и раньше — экран предупредит). */
 export const BOOK_MIN_CHAPTERS = 5;
@@ -293,6 +297,21 @@ export interface VoiceRecipeCard extends RecipeCard {
 
 const ctxOf = (src: BookSource) => ({ familyId: src.family.id, labs: src.family.labs, source: src.family.source });
 
+/**
+ * В1b (#1493, флаг book_editions): версия книги семьи — главы из нескольких разделов (Короткая — 5 глав), строки глав нужного
+ * состава, допы версии. Флаг выключен / версии нет — null: книга как раньше (байт в байт).
+ */
+async function bookEdition(src: BookSource): Promise<{ edition: Edition; profile: EditionProfile } | null> {
+  const edition = await familyEdition(src.family);
+  const profile = profileOf(edition);
+  return edition && profile ? { edition, profile } : null;
+}
+
+/** В1b: рассказы разделов, вошедших в главу другого раздела, — в главе «головы» (оглавление и счёт глав — по версии). */
+function foldStories<S extends BookSource>(src: S, profile: EditionProfile | null | undefined): S {
+  return hasMerged(profile) ? { ...src, stories: src.stories.map((s) => foldBlock(profile, s)) } : src;
+}
+
 /** Д8b: рецепты блока «Рецепт семьи» (флаг family_recipe_v2) — сохранённые карточки; `run` — разложить новые (ИИ). */
 export async function loadVoiceRecipes(src: BookSource, opts: { run?: boolean } = {}): Promise<VoiceRecipe[]> {
   if (!src.storyteller || !flagFor("family_recipe_v2", ctxOf(src))) return [];
@@ -322,6 +341,18 @@ async function loadVoiceRecipeCards(src: BookSource, list: readonly VoiceRecipe[
 }
 
 /** #452: карточки рецептов книги — решения семьи и переводы из family_decisions; сбой чтения — рецепты без переводов. */
+/** В2a (#1487): пары «вопрос родных → ответ» рассказчика. Флаг выключен / таблицы нет / сбой — пусто (книга как раньше). */
+async function loadKinPages(src: BookSource, storytellerId: string, origin: string) {
+  try {
+    const { kinOn, kinQuestions } = await import("@/lib/db/kin");
+    if (!(await kinOn(src.family))) return [];
+    return kinPages(await kinQuestions(src.family.id), src.stories, storytellerId, (id) => listenUrl(origin, id));
+  } catch (e) {
+    console.warn(`[book] вопросы родных: ${e instanceof Error ? e.message : e}`);
+    return [];
+  }
+}
+
 async function loadRecipeCards(src: BookSource, level: BookLevel): Promise<RecipeCard[]> {
   if (!level.recipes.length) return [];
   const langs = effectiveBookLangs(src.family, showLangFlags(ctxOf(src))); // Л8a (A-02): книга en / uk — без корейских карточек
@@ -359,22 +390,28 @@ function behestVoice(level: BookLevel, storytellerId: string): string | null {
  */
 export async function getBookLevel(familyId: string): Promise<BookLevelView | null> {
   try {
-    const src = await loadSource(familyId);
-    if (!src?.storyteller) return null;
-    const [rows, entities] = await Promise.all([loadChapterRows(familyId), loadEntities(familyId)]);
-    const level = bookLevel({
+    const raw = await loadSource(familyId);
+    const st = raw?.storyteller;
+    if (!raw || !st) return null;
+    // В1b (флаг book_editions): уровень книги версии — главы версии, допы версии (в Короткой нет «Слов», «Рецепта», «Решений»)
+    const ed = await bookEdition(raw);
+    const src = foldStories(raw, ed?.profile);
+    const [allRows, entities] = await Promise.all([loadChapterRows(familyId), loadEntities(familyId)]);
+    const rows = ed ? editionRows(allRows, ed.profile) : allRows;
+    const full = bookLevel({
       stories: src.stories,
-      ...levelLangs(src, rows, src.storyteller.id, readyChapters(rows, src.storyteller.id)),
+      ...levelLangs(src, rows, st.id, readyChapters(rows, st.id)),
       packs: src.family.culture_packs?.length ? src.family.culture_packs : [...DEFAULT_CULTURE_PACKS],
       entities,
-      behestStored: storedBehestOf(rows, src.storyteller.id),
+      behestStored: storedBehestOf(rows, st.id),
       recipes: flag("family_recipe", { familyId: src.family.id, labs: src.family.labs }),
-      profile: await loadProfile(familyId, src.storyteller),
+      profile: await loadProfile(familyId, st),
     });
-    const voice = await loadVoiceRecipes(src);
+    const level = ed ? editionLevel(full, ed.edition) : full;
+    const voice = !ed || extrasOf(ed.edition).recipe ? await loadVoiceRecipes(src) : [];
     return {
       ...level,
-      behestVoicePath: behestVoice(level, src.storyteller.id),
+      behestVoicePath: behestVoice(level, st.id),
       recipeCards: await loadRecipeCards(src, level),
       voiceRecipes: voice,
       voiceRecipeCards: await loadVoiceRecipeCards(src, voice),
@@ -402,8 +439,10 @@ export async function getBookView(familyId: string): Promise<BookView> {
     chapters_updated = chaptersUpdated(await loadChapterRows(familyId), src.storyteller.id, { builtAt: book.built_at, signature: typeof signature === "string" ? signature : null });
   }
   // #784: глава из одних перенесённых кусков (#735) — в PDF она есть, значит и в числе глав экрана
-  const bookStories = src ? src.stories.filter(isBookChapter) : [];
-  const extra = src?.storyteller ? await piecesOnlyChapters(familyId, src.storyteller.id, bookStories) : [];
+  // В1b (флаг book_editions): глава версии из нескольких разделов — одна глава и на экране
+  const ed = src ? await bookEdition(src) : null;
+  const bookStories = src ? foldStories(src, ed?.profile).stories.filter(isBookChapter) : [];
+  const extra = src?.storyteller ? await piecesOnlyChapters(familyId, src.storyteller.id, bookStories, ed?.profile) : [];
   // «Повисшая» сборка (функция упала по таймауту) — показываем как неудачную, кнопка снова доступна
   // Фоновая сборка (А2д) ждёт очередь дольше 2 минут — это нормально: у неё своя отметка прогресса (15 минут без движения)
   const progress = bookProgress(book);
@@ -428,9 +467,9 @@ export async function getBookView(familyId: string): Promise<BookView> {
 }
 
 /** #784: показанные главы разделов без своих рассказов (строка RU главы — её created_at). Сбой чтения — нет таких. */
-async function piecesOnlyChapters(familyId: string, storytellerId: string, stories: readonly Pick<Story, "block">[]): Promise<{ block: string; created_at: string }[]> {
+async function piecesOnlyChapters(familyId: string, storytellerId: string, stories: readonly Pick<Story, "block">[], profile?: EditionProfile | null): Promise<{ block: string; created_at: string }[]> {
   try {
-    const rows = await loadChapterRows(familyId);
+    const rows = editionRows(await loadChapterRows(familyId), profile);
     const shown = [...readyChapters(rows, storytellerId).keys()].map((block) => ({
       block: block as string,
       created_at: rows.find((r) => r.block === block && r.lang === "ru" && r.storyteller_id === storytellerId)?.created_at ?? "",
@@ -462,12 +501,13 @@ type Spell = Awaited<ReturnType<typeof familySpeller>>;
  * Л2c (#1336, флаг book_any_lang): вход PDF книги на любом языке — языки показа (основной первым) и готовые главы на них
  * (readyChaptersAny, с ручными правками семьи). Флаг выключен или пара прежняя (ru,ko / ru,kk / ru) — пусто: PDF как раньше.
  */
-async function anyBookInput(src: BookSource, storytellerId: string, origin: string, spell: Spell, behest?: AnyBookInput["behest"]): Promise<{ any: AnyBookInput } | Record<string, never>> {
+async function anyBookInput(src: BookSource, storytellerId: string, origin: string, spell: Spell, behest?: AnyBookInput["behest"], profile?: EditionProfile | null): Promise<{ any: AnyBookInput } | Record<string, never>> {
   const ctx = { familyId: src.family.id, labs: src.family.labs, source: src.family.source };
   // [Л11a] #1466: без проверки book_any_lang — PDF книги на любом языке и после отката флага; прежние пары — {} (anyView)
   const display = bookDisplay(effectiveBookLangs(src.family, showLangFlags(ctx)), true);
   if (!anyView(display)) return {};
-  const raw = await loadChapterRows(src.family.id);
+  // В1b (флаг book_editions): строки глав нужного состава версии; без версии — все, как было
+  const raw = editionRows(await loadChapterRows(src.family.id), profile);
   // чат U: правки имён семьи — в тексты глав, как у прежней книги
   const rows = spell.active ? raw.map((r) => spellChapterRow(r, spell)) : raw;
   const repo = bookRepoOrNull();
@@ -517,12 +557,17 @@ export function bookHead(src: BookSource, book: Book | null): { title: string; e
  * assembled — подпись глав сборщика для books.cover.assembled (#517).
  */
 export async function composeInput(
-  src: BookSource,
+  given: BookSource,
   spell: Spell,
   familyId: string,
   o: { origin: string; title: string; elder: Elder | undefined },
 ): Promise<{ input: BookInput; assembled: string | null }> {
   const { title, elder } = o;
+    // В1b (флаг book_editions): книга версии — главы из нескольких разделов (рассказы вошедших разделов — в главе «головы»),
+    // строки глав нужного состава, допы версии. Нет версии — всё как было (вход и хэш состава книги прежние)
+    const ed = given.storyteller ? await bookEdition(given) : null;
+    const extras = extrasOf(ed?.edition);
+    const src = foldStories(given, ed?.profile);
     const origin = env.prodUrl() ?? o.origin;
     const st = src.storyteller;
     // #231: казахский — только с флагом lang_kk (семье выключили — книга как сейчас, ru + ko); Л8a (A-02): en / uk — с book_any_lang
@@ -532,7 +577,7 @@ export async function composeInput(
     const extraLangs = flagFor("lang_change", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? langs.slice(2) : [];
     // #235: страница древа; сбой древа книгу не роняет
     let tree: BookTree | null = null;
-    try {
+    if (extras.tree) try {
       // #415: вариант 4 «ядро + ветви + лесенка» — печатные карточки без фото
       const { model, source } = await loadTree(familyId, { write: true, viewer: st?.id ?? null });
       tree = treeForBook(model, langs, { source });
@@ -552,7 +597,7 @@ export async function composeInput(
     // Л3a (#1337): «Наказ» для книги на любом языке — фразы на языке рассказа и переводы (behestView)
     let anyBehest: AnyBookInput["behest"] = null;
     if (st) {
-      const rawRows = await loadChapterRows(familyId);
+      const rawRows = editionRows(await loadChapterRows(familyId), ed?.profile);
       // подпись сборки (#517) — по главам как в базе: правка имён главы не «обновляет»
       const rows = spell.active ? rawRows.map((r) => spellChapterRow(r, spell)) : rawRows;
       const ready = readyChapters(rows, st.id);
@@ -571,7 +616,7 @@ export async function composeInput(
       });
       assembled = chaptersSignature(rawRows, st.id);
       try {
-        const level = bookLevel({
+        const full = bookLevel({
           stories: src.stories,
           ...levelLangs(src, rows, st.id, ready),
           packs: src.family.culture_packs?.length ? src.family.culture_packs : [...DEFAULT_CULTURE_PACKS],
@@ -579,10 +624,14 @@ export async function composeInput(
           behestStored: storedBehestOf(rows, st.id),
           recipes: flag("family_recipe", { familyId: src.family.id, labs: src.family.labs }),
         });
+        // В1b: в Короткой нет «Слов нашей семьи» и «Рецепта» (content/editions.ts extras)
+        const level = ed ? editionLevel(full, ed.edition) : full;
         // #452: «Рецепт семьи» — рядом с главой о блюде; семья сняла рецепт в «Решениях» или рецепта нет — карточки нет
         const recipes = await loadRecipeCards(src, level);
         // Д8b (флаг family_recipe_v2): «Рецепты нашей семьи» — после «Наказа внукам», страница на рецепт, QR — голос рецепта
-        const own = await loadVoiceRecipeCards(src, await loadVoiceRecipes(src));
+        const own = extras.recipe ? await loadVoiceRecipeCards(src, await loadVoiceRecipes(src)) : [];
+        // В2a (флаг book_editions, Полная): «Внуки спрашивают» — ответы рассказчика на вопросы родных, QR на голос ответа
+        const kin = await loadKinPages(src, st.id, origin);
         const voice = behestVoice(level, st.id);
         const lines = level.behestLines;
         if (voice) {
@@ -596,6 +645,7 @@ export async function composeInput(
           behest: voice && lines.length ? { phrases: lines.map((p) => p.text), voiceUrl: `${origin.replace(/\/+$/, "")}${voice}`, ...(translated ? { translations: lines.map((l) => ({ ...l.tr })) } : {}) } : null,
           ...(recipes.length ? { recipes } : {}),
           ...(own.length ? { familyRecipes: own.map((r) => ({ ...r, voiceUrl: listenUrl(origin, r.voiceStoryId) })) } : {}),
+          ...(kin.length ? { kinAsks: kin } : {}),
         };
       } catch (e) {
         console.warn(`[book] ${familyId}: вставки не собрались — ${e instanceof Error ? e.message : e}`);
@@ -632,7 +682,9 @@ export async function composeInput(
       // Д4b (флаг design_v3): PDF в стиле v3; выключен — поля нет, книга и хэш состава как раньше
       ...(flagFor("design_v3", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? { design: "v3" as const } : {}),
       // Л2c (флаг book_any_lang): книга на любых 1–2 языках, которую прежняя модель не умеет, — своим документом
-      ...(st ? await anyBookInput(src, st.id, origin, spell, anyBehest) : {}),
+      ...(st ? await anyBookInput(src, st.id, origin, spell, anyBehest, ed?.profile) : {}),
+      // В1b: названия глав версии из нескольких разделов; без таких глав поля нет (хэш состава книги прежний)
+      ...(hasMerged(ed?.profile) ? { chapterTitles: mergedTitles(ed!.profile) } : {}),
     };
   return { input, assembled };
 }

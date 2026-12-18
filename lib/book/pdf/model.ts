@@ -86,6 +86,19 @@ export interface BookInput {
    * второй en / uk) — печатается своим документом (./any.ts, ./document-any.tsx). Не задано — книга как раньше (байт в байт).
    */
   any?: import("./any").AnyBookInput;
+  /**
+   * В1b (#1493, флаг book_editions): названия глав версии из нескольких разделов по разделу-«голове» (Короткая: «Детство и
+   * юность»…) — в заголовке главы и оглавлении; рассказы вошедших разделов приходят с разделом «головы» (lib/book/build.ts).
+   * Не задано — названия разделов, как раньше (байт в байт).
+   */
+  chapterTitles?: Partial<Record<LifeBlock, Readonly<Record<BookLang, string>>>>;
+}
+
+/** Раздел карты жизни для подписи главы: у главы версии из нескольких разделов — её название (В1b), иначе — раздела. */
+function blockMeta(input: Pick<BookInput, "chapterTitles">, id: LifeBlock | null | undefined): (typeof BLOCKS)[number] | undefined {
+  const b = id ? BLOCKS.find((x) => x.id === id) : undefined;
+  const t = id ? input.chapterTitles?.[id] : undefined;
+  return b && t ? { ...b, ...t, id: b.id } : b;
 }
 
 /** Волна 3a: вставки уровня книги (lib/book/level). */
@@ -109,10 +122,25 @@ export interface BookInserts {
    */
   familyRecipes?: readonly FamilyRecipePage[];
   /**
+   * В2a (#1487, флаг book_editions): «Внуки спрашивают» — вопрос родных (цитата, имя, возраст) и ответ словами рассказчика
+   * (без перестановок и мостиков), QR на голос ответа. Раздел после «Рецептов нашей семьи». Нет — раздела нет (как раньше).
+   */
+  kinAsks?: readonly KinAskPage[];
+  /**
    * В2b (#1485, флаг book_editions): глава «Голоса семьи» — 1–3 цитаты родных с подписью «Имя, кто» и QR к каждому голосу.
    * Подписи (заголовок, вступление, QR) — готовые строки на основном языке книги. Нет голосов — главы нет (байт в байт).
    */
   familyVoices?: FamilyVoicesInsert | null;
+}
+
+/** В2a: одна пара «вопрос → ответ» главы «Внуки спрашивают». voiceUrl — у ответа голосом (у текстового ответа QR нет). */
+export interface KinAskPage {
+  id: string;
+  question: string;
+  by: string;
+  age: number | null;
+  answer: string;
+  voiceUrl?: string;
 }
 
 /** В2b: глава «Голоса семьи» — заголовок, вступление, подпись QR и голоса по порядку записи. */
@@ -131,7 +159,7 @@ export type FamilyRecipePage = RecipeCard & {
 };
 
 /** Ключи вставок в карте страниц оглавления. */
-export const INSERT_KEY = { words: "insert:words", behest: "insert:behest", recipes: "insert:recipes", voices: "insert:voices" } as const;
+export const INSERT_KEY = { words: "insert:words", behest: "insert:behest", recipes: "insert:recipes", voices: "insert:voices", kin: "insert:kin" } as const;
 
 /** #464: готовая глава раздела и ссылка одного QR главы (страница голосов главы). */
 export interface SectionInput {
@@ -330,7 +358,7 @@ export interface BookModel {
   /** #340: части на докупленных языках (пусто — книга как раньше) */
   extras: ExtraPart[];
   /** Волна 3a: вставки уровня книги; words пуст и behest null — вставок нет */
-  inserts: { words: FamilyWord[]; behest: { phrases: string[]; voiceUrl: string; translations?: Partial<Record<SecondLang, string>>[] } | null; recipes?: RecipeCard[]; familyRecipes?: FamilyRecipePage[]; familyVoices?: FamilyVoicesInsert };
+  inserts: { words: FamilyWord[]; behest: { phrases: string[]; voiceUrl: string; translations?: Partial<Record<SecondLang, string>>[] } | null; recipes?: RecipeCard[]; familyRecipes?: FamilyRecipePage[]; familyVoices?: FamilyVoicesInsert; kinAsks?: KinAskPage[] };
   /** Чат D (#850): строка под названием книги; нет — обложка как раньше */
   literary?: string;
 }
@@ -414,7 +442,7 @@ function composeSections(input: BookInput, all: readonly BookChapter[], second: 
     if (out.some((x) => x.block === sec.block)) continue;
     const inBook = sec.storyOrder.map((id) => all.find((c) => c.id === id && c.block === sec.block)).filter((c): c is BookChapter => Boolean(c));
     if (!inBook.length && !piecesInBook(sec, all).length) continue;
-    const block = BLOCKS.find((b) => b.id === sec.block);
+    const block = blockMeta(input, sec.block);
     const tr = second ? sec.texts[second] : undefined;
     out.push({
       key: sectionKey(sec.block),
@@ -439,7 +467,7 @@ export function composeBook(input: BookInput): BookModel {
   const second: SecondLang | null = langs.length > 1 && (langs[1] === "ko" || langs[1] === "kk") ? langs[1] : null;
   const ko = second === "ko";
   const all: BookChapter[] = orderChapters(input.stories.filter(isBookChapter)).map((s, i) => {
-    const block = BLOCKS.find((b) => b.id === s.block);
+    const block = blockMeta(input, s.block);
     // второй язык: ko — колонки (как сейчас), kk — строка story_texts (#231); нет перевода — глава только по-русски
     const tr = second === "kk" ? chapterText(s, input.texts ?? [], "kk") : { title: s.title_ko, text: s.text_ko, quote: s.quote_ko };
     return {
@@ -534,6 +562,8 @@ export function composeBook(input: BookInput): BookModel {
       ...(input.inserts?.familyRecipes?.length
         ? { familyRecipes: input.inserts.familyRecipes.map((r) => ({ ...r, ingredients: [...r.ingredients], steps: [...r.steps], tr: { ...r.tr } })) }
         : {}),
+      // В2a: «Внуки спрашивают» — нет ни одного ответа — ключа нет (модель как раньше)
+      ...(input.inserts?.kinAsks?.length ? { kinAsks: input.inserts.kinAsks.map((k) => ({ ...k })) } : {}),
       // В2b: «Голоса семьи» — нет ни одного голоса — ключа нет (модель как раньше)
       ...(input.inserts?.familyVoices?.voices.length ? { familyVoices: { ...input.inserts.familyVoices, voices: input.inserts.familyVoices.voices.map((v) => ({ ...v })) } } : {}),
     },
@@ -564,7 +594,7 @@ function extraParts(input: BookInput, langs: readonly BookLang[], second: Second
       const tr = chapterText(s, input.texts ?? [], lang);
       const text = tr.text?.trim();
       if (!text) return;
-      const block = BLOCKS.find((b) => b.id === s.block);
+      const block = blockMeta(input, s.block);
       const legacy = s.block === "legacy";
       chapters.push({
         id,
@@ -585,7 +615,7 @@ function extraParts(input: BookInput, langs: readonly BookLang[], second: Second
         for (const id of sec.storyIds) story(id, stories.get(id)?.title?.trim() || sec.blockRu);
         continue;
       }
-      const block = BLOCKS.find((b) => b.id === sec.block);
+      const block = blockMeta(input, sec.block);
       const label = lang === "ko" ? (block?.ko ?? "이야기") : sec.blockRu;
       chapters.push({ id: sec.key, block: label, title: tr.title ?? label, quote: tr.epigraph, text: piecesText(tr.pieces), pieces: tr.pieces });
     }

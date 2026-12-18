@@ -12,12 +12,12 @@
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError, type AiInput, type AiOutput } from "@/lib/ai/types";
 import { JudgeUnratedError } from "@/lib/book/assemble/chapter";
-import { chapterTitle, orderStories, type ChapterSource } from "@/lib/book/assemble/source";
+import { orderStories, sourceTitle, type ChapterSource } from "@/lib/book/assemble/source";
 import { PAIRWISE_AXES, type PairwiseResult, type PairwiseVerdict } from "./result";
 
 type Ai = Pick<AiRouter, "run"> & Partial<Pick<AiRouter, "runWithMeta">>;
 type RunOpts = Parameters<AiRouter["run"]>[2];
-type Src = Pick<ChapterSource, "block" | "stories" | "birthYear">;
+type Src = Pick<ChapterSource, "block" | "stories" | "birthYear"> & Partial<Pick<ChapterSource, "title">>;
 type Side = "chapter" | "stories";
 type Choice = "A" | "B" | "tie";
 
@@ -40,7 +40,7 @@ export function pairwiseInput(src: Src, texts: { chapter: string; stories: strin
     chapters: [],
     pairwise: {
       id: src.block,
-      title: chapterTitle(src.block),
+      title: sourceTitle(src),
       a,
       b,
       stories: orderStories(src.stories, src.birthYear)
