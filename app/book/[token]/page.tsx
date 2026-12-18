@@ -2,15 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { LinkNotFound } from "@/app/(family)/_ui/LinkNotFound";
 import { BOOK_MIN_CHAPTERS, getBookLevel, getBookView } from "@/lib/book/build";
-import { BEHEST_TITLE } from "@/lib/book/level/behest";
+import { BEHEST_TITLES } from "@/lib/book/level/behest";
 import { RECIPES_TITLE } from "@/lib/book/level/recipe";
-import { conflictText } from "@/lib/book/level/conflicts";
 import { WORDS_TITLE, wordLine } from "@/lib/book/level/words";
 import { lifeYears } from "@/lib/book/chapter";
 import { getFamilyByToken } from "@/lib/db/access";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
-import { addedNote, bookCountText } from "@/lib/book/added";
-import { bookLangsPhrase, effectiveBookLangs, langUi, uiHasKorean } from "@/lib/pipeline/langs";
+import { addedLine, bookCountLine, conflictLine, langsLine, secondLangName } from "./page-text";
+import { effectiveBookLangs, uiHasKorean } from "@/lib/pipeline/langs";
 import { flagFor } from "@/lib/source-flag";
 import { anyView, bookDisplay, langOwnName, spreadLangs } from "@/lib/book/display";
 import { heavyOn } from "@/lib/jobs/client";
@@ -21,17 +20,20 @@ import { cardCls } from "@/components/ui/Card";
 import { RecipeCard } from "@/components/book/RecipeCard";
 import { conflictKey } from "@/lib/decisions/items";
 import { loadDecisions } from "@/lib/decisions/store";
-import { lastSpellingAt, NAMES_CHANGED_NOTE } from "@/lib/spelling";
+import { lastSpellingAt } from "@/lib/spelling";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
 import { BookShellV3 } from "@/components/book/v3/BookShellV3";
 import { BOOK_V3 } from "@/components/book/v3/classes";
 import { designV3For } from "@/lib/flags/preview";
-import { getLocale } from "@/lib/i18n/server";
+import { getT } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Книга · Книга семьи", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("pdf.meta"), robots: { index: false, follow: false } };
+}
 
 // Д3b (флаг design_v3): классы экрана — прежние (без флага, строки те же, что были) или v3: шапка семьи, обложка тёмным орехом,
 // карточки v3, заголовки Cormorant. Содержимое, кнопки PDF (BookActions — без изменений, PDF — волна Д4) и ссылки — те же.
@@ -77,14 +79,14 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   // #558: «Готово для книги» — главы-разделы, как в оглавлении PDF; рассказы — в подсказке
   const sections = book.sections_ready;
   // Л8e (#1177): дата «собрано …» — по языку интерфейса (без i18n_v1 — ru, как было)
-  const locale = await getLocale();
+  const { locale, t, tp } = await getT();
   const builtAt = book.built_at
     ? new Date(book.built_at).toLocaleString(locale === "ru" ? "ru-RU" : locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Almaty" })
     : null;
   const meta = [lifeYears(storyteller), storyteller?.birth_place].filter(Boolean).join(" · ");
   // #299: подписи по языкам книги — RU + KR как было, RU + KZ / только RU без корейского
   const langs = familyBookLangs(family);
-  const ui = langUi(langs);
+  const secondName = secondLangName(t, langs);
   // Л2c (флаг book_any_lang, новая пара): подписи интерфейса — по языку интерфейса, без «우리 이야기»; под обложкой — языки
   // книги «основной | второй» на них самих. Без флага и у ru,ko / ru,kk — как было (#411).
   const anyCtx = { familyId: family.id, labs: family.labs ?? null, source: family.source };
@@ -101,7 +103,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   // чат U (флаг name_spelling): имена поправили после сборки PDF — в PDF старое написание, просим собрать заново
   const lastName = book.has_pdf ? await lastSpellingAt({ familyId: family.id, labs: family.labs }) : null;
   const namesChanged = Boolean(lastName && (!book.built_at || Date.parse(lastName) > Date.parse(book.built_at)));
-  const added = addedNote(book.added_since_build, book.added_stories_since_build);
+  const added = addedLine(t, tp, book.added_since_build, book.added_stories_since_build);
   const v3 = await designV3For(family);
   const c = v3 ? V3 : LEGACY;
 
@@ -115,10 +117,10 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
       <p className={c.eyebrow}>
         {ko ? (
           <>
-            Книга семьи · <span lang="ko">우리 이야기</span>
+            {t("brand")} · <span lang="ko">우리 이야기</span>
           </>
         ) : (
-          "Книга семьи"
+          t("brand")
         )}
       </p>
 
@@ -148,39 +150,41 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
       <section className={c.status}>
         {book.status === "ready" && (
           <p>
-            Книга готова: <b>{book.page_count}</b> стр. формата A5{builtAt ? `, собрана ${builtAt}` : ""}.
+            {t("pdf.ready.lead")} <b>{book.page_count}</b> {t("pdf.ready.pages")}
+            {builtAt ? t("pdf.ready.built", { at: builtAt }) : ""}.
           </p>
         )}
         {/* #517: главы сборщика собраны или пересобраны после последнего PDF */}
         {book.chapters_updated && book.status !== "building" && (
-          <p className="text-warning">Главы обновились — пересоберите книгу, чтобы в PDF был новый текст.</p>
+          <p className="text-warning">{t("pdf.chaptersUpdated")}</p>
         )}
         {namesChanged && book.status !== "building" && (
           <p className="text-warning" data-testid="names-changed">
-            {NAMES_CHANGED_NOTE}.
+            {t("pdf.namesChanged")}.
           </p>
         )}
         {book.outdated && !book.chapters_updated && (
           <p>
-            В главах поправили имена{builtAt ? ` после сборки ${builtAt}` : ""}
-            {`. Нажмите «Пересобрать», чтобы PDF обновился${ui ? ` — когда ${ui.name} перевод исправленных глав будет готов (обычно пара минут).` : "."}`}
+            {t("pdf.outdated.a")}
+            {builtAt ? t("pdf.outdated.afterBuild", { at: builtAt }) : ""}
+            {`${t("pdf.outdated.b")}${secondName ? t("pdf.outdated.wait", { name: secondName }) : "."}`}
           </p>
         )}
         {added && book.status !== "building" && <p className="text-warning">{added}.</p>}
-        {book.status === "building" && <p>Книга собирается — это меньше минуты.</p>}
+        {book.status === "building" && <p>{t("pdf.building")}</p>}
         {book.status === "failed" && (
           <p className="text-danger">
-            В прошлый раз собрать не получилось. Нажмите «{book.has_pdf ? "Пересобрать" : "Собрать книгу"}» ещё раз — обычно это помогает.
+            {t("pdf.failed", { btn: book.has_pdf ? t("pdf.btn.rebuildShort") : t("pdf.btn.build") })}
           </p>
         )}
         <p className="text-ink-soft">
           {/* #673: те же слова счёта, что на /f (bookCountText) */}
-          Готово для книги: {bookCountText(sections, ready)}.{" "}
+          {t("pdf.readyFor")} {bookCountLine(t, tp, sections, ready)}.{" "}
           {ready === 0
-            ? "Запишите первый рассказ — и здесь появится книга."
+            ? t("pdf.ready.none")
             : ready < BOOK_MIN_CHAPTERS
-              ? `Книга будет полнее с ${BOOK_MIN_CHAPTERS} рассказами, но собрать можно уже сейчас.`
-              : `В книге будут обложка, оглавление, главы ${bookLangsPhrase(langs)}, QR-коды на голос.`}
+              ? t("pdf.ready.fewer", { min: BOOK_MIN_CHAPTERS })
+              : t("pdf.ready.full", { langs: langsLine(t, langs) })}
         </p>
       </section>
 
@@ -191,16 +195,16 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
         <section aria-labelledby="book-check" className={c.card}>
           <div className="flex flex-col gap-1">
             <h2 id="book-check" className={c.h2}>
-              Проверьте, пожалуйста
+              {t("pdf.check.title")}
             </h2>
-            <p className="text-ink-soft">
-              В разных главах одно и то же названо по-разному. Мы ничего не меняли — посмотрите оба рассказа и поправьте тот, где закралась неточность.
-            </p>
+            <p className="text-ink-soft">{t("pdf.check.lead")}</p>
           </div>
           <ul className="flex flex-col gap-4">
             {conflicts.map((c, i) => (
               <li key={i} className="flex flex-col gap-2 border-t border-line pt-4 first:border-t-0 first:pt-0">
-                <p className="text-elder">Проверьте: {conflictText(c)}</p>
+                <p className="text-elder">
+                  {t("pdf.check.prefix")} {conflictLine(t, c)}
+                </p>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   {[c.a, c.b].map((side) => (
                     <Link
@@ -217,7 +221,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
           </ul>
           {/* #452: ответить «так и было — оставить как есть» можно в блоке «Решения» на странице семьи */}
           <Link href={`/f/${token}/decisions`} data-testid="book-decisions" className={buttonCls("quiet", "md", "justify-start self-start text-left")}>
-            Если всё так и было — ответьте в «Решениях» на странице семьи →
+            {t("pdf.check.decisions")}
           </Link>
         </section>
       )}
@@ -227,9 +231,9 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
         <section aria-labelledby="book-recipe" className={c.card}>
           <div className="flex flex-col gap-1">
             <h2 id="book-recipe" className={c.h2}>
-              {level.recipeCards.length > 1 ? "Рецепты нашей семьи" : "Рецепт нашей семьи"}
+              {level.recipeCards.length > 1 ? RECIPES_TITLE[locale] : t("pdf.recipe.one")}
             </h2>
-            <p className="text-ink-soft">Собран из рассказа — словами рассказчика, мы ничего не добавляли. В книге он встанет рядом с главой, где о нём рассказано.</p>
+            <p className="text-ink-soft">{t("pdf.recipe.lead")}</p>
           </div>
           {level.recipeCards.map((r) => (
             <div key={r.storyId} className="flex flex-col gap-3">
@@ -248,16 +252,16 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
         <section aria-labelledby="book-words" className={c.deep}>
           <div className="flex flex-col gap-1">
             <h2 id="book-words" className={c.h2}>
-              {WORDS_TITLE.ru}
+              {WORDS_TITLE[locale]}
             </h2>
             {pair
-              .filter((l) => l !== "ru")
+              .filter((l) => l !== locale && l !== "ru")
               .map((l) => (
                 <p key={l} className="font-serif text-ink-soft" lang={l}>
                   {WORDS_TITLE[l]}
                 </p>
               ))}
-            <p className="text-ink-soft">Эти слова стоят в книге так, как их говорят у вас дома. В книге они будут отдельной страницей — со значением.</p>
+            <p className="text-ink-soft">{t("pdf.words.lead")}</p>
           </div>
           <dl className="flex flex-col gap-3">
             {level.words.words.map((w) => (
@@ -288,9 +292,9 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
         <section aria-labelledby="book-behest" className={c.deep}>
           <div className="flex flex-col gap-1">
             <h2 id="book-behest" className={c.h2}>
-              {BEHEST_TITLE}
+              {BEHEST_TITLES[locale]}
             </h2>
-            <p className="text-ink-soft">Этими словами книга закончится — они взяты из рассказов дословно.</p>
+            <p className="text-ink-soft">{t("pdf.behest.lead")}</p>
           </div>
           <ul className="flex flex-col gap-3">
             {level.behestLines.map((p, i) => (
@@ -311,7 +315,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
           </ul>
           {level.behestVoicePath && (
             <a href={level.behestVoicePath} className={buttonCls("secondary", "md", "button")}>
-              Послушать эти слова
+              {t("pdf.behest.listen")}
             </a>
           )}
         </section>
@@ -322,14 +326,15 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
         <section aria-labelledby="book-recipes" data-testid="book-recipes" className={c.card}>
           <div className="flex flex-col gap-1">
             <h2 id="book-recipes" className={c.h2}>
-              {RECIPES_TITLE.ru}
+              {RECIPES_TITLE[locale]}
             </h2>
             <p className="text-ink-soft">
-              {level.voiceRecipeCards.map((r) => r.dish ?? "Рецепт").join(" · ")} — в книге после «Наказа внукам», страница на рецепт и QR-код с голосом.
+              {level.voiceRecipeCards.map((r) => r.dish ?? t("pdf.recipes.dish")).join(" · ")}
+              {t("pdf.recipes.lead")}
             </p>
           </div>
           <Link href={`/f/${token}/recipes`} className={buttonCls("secondary", "md", "button self-start")}>
-            Открыть рецепты
+            {t("pdf.recipes.open")}
           </Link>
         </section>
       )}

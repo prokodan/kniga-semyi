@@ -88,4 +88,8 @@ export const PHRASES_EN: Readonly<Record<string, string>> = {
   "Добавить корейский": "Add Korean",
   "Добавить казахский": "Add Kazakh",
   "Добавить русский": "Add Russian",
+  "английский": "English",
+  "украинский": "Ukrainian",
+  "Добавить английский": "Add English",
+  "Добавить украинский": "Add Ukrainian",
 };

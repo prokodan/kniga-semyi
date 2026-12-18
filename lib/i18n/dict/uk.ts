@@ -18,5 +18,8 @@ import { bookAny } from "./uk/book-any";
 import { bookTexts } from "./uk/book-texts";
 import { pay } from "./uk/pay";
 import { listen } from "./uk/listen";
+import { tree } from "./uk/tree";
+import { pdfpage } from "./uk/pdfpage";
+import { tale } from "./uk/tale";
 
-export const uk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen };
+export const uk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale };

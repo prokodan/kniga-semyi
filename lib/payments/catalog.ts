@@ -2,6 +2,8 @@
 // 20261210230000_payments_v2.sql); здесь их зеркало DEFAULT_PRICES для работы без базы (mock, тесты, локально) —
 // тест сверяет зеркало с миграцией. Без server-only: каталог читают и страницы, и клиентские компоненты.
 // Экономика 05.12 (claude/06-economics-gtm.md §3, решения Данила 10.12). Пометка verify — «сверить» (Р11).
+import type { Locale } from "@/lib/i18n/locales";
+import { phrase } from "@/lib/i18n/phrases";
 
 /** Версия прайса = дата экономики. Заказ хранит её снимком (orders.price_version). */
 export const PRICE_VERSION = "2026-12-05";
@@ -143,13 +145,25 @@ export function skuOfPlan(planId: string): string | undefined {
   return (PLAN_SKU as Record<string, string>)[planId];
 }
 
-/** «Цифровая · Стандарт» — для чека, «Оплачено» и админки. */
-export function skuTitle(sku: string): string {
+/**
+ * «Цифровая · Стандарт» — для чека, «Оплачено» и админки. Л9d (#1419): `locale` — язык интерфейса, подписи через phrase();
+ * без него (админка, письма, тесты) — по-русски, как было. Заказ хранит SKU, поэтому название строки берём по нему,
+ * а не из сохранённого русского `items[].title`.
+ */
+export function skuTitle(sku: string, locale: Locale = "ru"): string {
   const s = findSku(sku);
-  if (!s) return sku === "extra.tale" ? "Сказка для внуков" : sku;
-  if (s.kind === "book") return `Цифровая · ${s.title}`;
-  if (s.kind === "print") return `Печатная · ${s.title}`;
-  return s.title;
+  if (!s) return sku === "extra.tale" ? phrase(locale, "Сказка для внуков") : sku;
+  if (s.kind === "book") return `${phrase(locale, "Цифровая")} · ${phrase(locale, s.title)}`;
+  if (s.kind === "print") return `${phrase(locale, "Печатная")} · ${phrase(locale, s.title)}`;
+  return phrase(locale, s.title);
+}
+
+/**
+ * Название строки заказа для семьи. ru — как сохранено в заказе (там бывает «… — доплата с «Стандарт»»), остальные языки —
+ * по SKU: заказ хранит SKU, а русский title — только снимок на момент оплаты.
+ */
+export function lineTitle(line: { sku: string; title: string }, locale: Locale = "ru"): string {
+  return locale === "ru" ? line.title : skuTitle(line.sku, locale);
 }
 
 /** Прайс на момент расчёта: цена и «продаётся ли» по SKU + версия. */

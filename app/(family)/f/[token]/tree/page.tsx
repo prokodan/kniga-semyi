@@ -13,9 +13,13 @@ import { pageCapabilities } from "@/lib/book/view/capabilities";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { treeAction, treePhotoAction } from "./actions";
 import { toFamilyRegion } from "@/lib/regions/redirect";
+import { getT } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Древо семьи · Книга семьи", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("tree.meta"), robots: { index: false, follow: false } };
+}
 
 // /f/<токен>/tree — древо семьи (#235 → #277 древо 2.0). Строится само из глав (словарь имён + родство из рассказов,
 // без ИИ), правится здесь. На древе — книга рассказчика и «Записать историю мамы» (вторая книга в семье).
@@ -27,6 +31,7 @@ export default async function TreePage({
   searchParams: Promise<{ book?: string; open?: string; focus?: string }>;
 }) {
   const { token } = await params;
+  const { t } = await getT();
   await toFamilyRegion(token, `/f/${token}/tree`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const { book, open, focus } = await searchParams;
   const view = await getFamilyByToken(token);
@@ -48,7 +53,7 @@ export default async function TreePage({
     if (url) photos[n.id] = url;
   }
 
-  const titles = new Map(stories.map((s) => [s.id, s.title?.trim() || "Глава без названия"]));
+  const titles = new Map(stories.map((s) => [s.id, s.title?.trim() || t("tree.untitled")]));
   const chapterTitles: Record<string, string> = {};
   for (const n of everyone) for (const id of n.storyIds) if (titles.has(id)) chapterTitles[id] = titles.get(id)!;
 
@@ -69,19 +74,19 @@ export default async function TreePage({
 
       <header className="flex max-w-xl flex-col gap-2">
         <p className="text-sm tracking-widest text-muted uppercase">
-          Книга семьи{showKo && <span lang="ko"> · 우리 이야기</span>}
+          {t("brand")}{showKo && <span lang="ko"> · 우리 이야기</span>}
         </p>
         <h1 className="font-serif text-3xl leading-tight">
-          Древо семьи{showKo && <span className="text-ink-soft" lang="ko"> · 가계도</span>}
+          {t("tree.title")}{showKo && <span className="text-ink-soft" lang="ko"> · 가계도</span>}
         </h1>
         <p className="text-ink-soft">
-          Древо складывается само из рассказов. Нажмите на человека — имя, годы, фото, главы, где его вспоминают. Двумя пальцами — крупнее или мельче.
+          {t("tree.lead")}
         </p>
       </header>
 
       {storytellers.length > 1 && (
-        <div className="flex flex-wrap items-center gap-2" aria-label="Чья книга">
-          <span className="text-sm text-muted">Родство от:</span>
+        <div className="flex flex-wrap items-center gap-2" aria-label={t("tree.whose")}>
+          <span className="text-sm text-muted">{t("tree.kinFrom")}</span>
           {storytellers.map((s) => (
             <Link
               key={s.id}

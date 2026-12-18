@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { AccessError } from "@/lib/db/access";
+import { getT } from "@/lib/i18n/server";
 import { findSku, skuTitle } from "@/lib/payments/catalog";
-import { PRODUCT_TITLES } from "@/lib/payments/plans";
 import { orderWithPromo, startPromo } from "@/lib/payments/promo/checkout";
 import { serverPayments } from "@/lib/payments/server";
 import { PaymentError } from "@/lib/payments/service";
@@ -16,20 +16,12 @@ const Body = z.object({
   preview: z.boolean().optional(),
 });
 
-/** «Цифровая · Стандарт» */
-function giftTitle(sku: string): string {
-  const s = findSku(sku);
-  if (!s) return skuTitle(sku);
-  if (s.kind === "book") return `${PRODUCT_TITLES.digital.short} · ${s.title}`;
-  if (s.kind === "print") return `${PRODUCT_TITLES.print.short} · ${s.title}`;
-  return s.title;
-}
-
 // POST /api/checkout/gift — Л1f (флаг promo_v1): «Активировать подарок» по ссылке семьи: { token, code, preview? }.
 // Подарок 100 % — заказ на 0 ₸ тем же путём, что оплата (orders → права → чек), режим promo, без провайдера. Только аккаунту с
 // подтверждённой почтой (проверка кода); подарок печати — только если кампания разрешила 100 % на печать. Не подошёл — «Код не подошёл».
 export async function POST(req: Request) {
   const t = await apiT();
+  const { locale } = await getT().catch(() => ({ locale: "ru" as const }));
   try {
     const raw = await readJson(req);
     const view = await requireFamily(familyToken(req, raw), "pay");
@@ -41,7 +33,7 @@ export async function POST(req: Request) {
     // книга уже есть в том же или более полном виде — подарок ей не нужен (код не тратим)
     const q = await p.preview({ familyId: view.family.id, items: [{ sku }], promo: promo.offer });
     if (q.lines[0]?.rule === "owned") throw new AccessError("bad_request", t("api.gift.owned"));
-    if (body.preview) return ok({ gift: { sku, title: giftTitle(sku), code: promo.shown } });
+    if (body.preview) return ok({ gift: { sku, title: skuTitle(sku, locale), code: promo.shown } });
 
     const r = await orderWithPromo(p, promo, {
       familyId: view.family.id,
@@ -56,7 +48,7 @@ export async function POST(req: Request) {
       order = start.order;
     }
     if (order.status !== "paid") throw new AccessError("bad_request", t("api.gift.failed"));
-    return ok({ orderId: order.id, number: order.number, status: order.status, sku, title: giftTitle(sku) }, r.created ? 201 : 200);
+    return ok({ orderId: order.id, number: order.number, status: order.status, sku, title: skuTitle(sku, locale) }, r.created ? 201 : 200);
   } catch (e) {
     if (e instanceof PaymentError) return errorResponse(new AccessError("bad_request", e.code === "already_owned" ? t("api.gift.owned") : paymentText(t, e)));
     return errorResponse(e);

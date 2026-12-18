@@ -94,6 +94,23 @@ export const TRANSLATED = [
   "app/account/page.tsx",
   "app/account/_ui/OwnerBanner.tsx",
   "app/account/_ui/LogoutButton.tsx",
+  // Л9d (#1177): древо, страница сборки PDF, сказки и допы, плеер /listen без v3
+  "app/(family)/f/[token]/tree/page.tsx",
+  "app/(family)/f/[token]/tree/actions.ts",
+  "components/book/TreeView.tsx",
+  "app/book/[token]/page.tsx",
+  "app/book/[token]/BookActions.tsx",
+  "app/book/[token]/page-text.ts",
+  "app/(family)/f/[token]/tales/page.tsx",
+  "app/(family)/f/[token]/tales/TalesCards.tsx",
+  "app/(family)/extras/[token]/page.tsx",
+  "app/(family)/extras/[token]/little-story/page.tsx",
+  "app/(family)/extras/[token]/tale2/page.tsx",
+  "components/tale/TaleBook.tsx",
+  "components/tale/TaleBase.tsx",
+  "components/chapter/VoicePlayer.tsx",
+  "components/chapter/ChapterVoices.tsx",
+  "app/(family)/checkout/[token]/pay/page.tsx",
 ] as const;
 
 /** Строки кода с кириллицей вне комментариев, console.* и помеченных `i18n-ok`. */
