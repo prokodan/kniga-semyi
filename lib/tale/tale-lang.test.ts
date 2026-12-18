@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { promptAddenda } from "@/lib/ai/prompts";
 vi.mock("server-only", () => ({}));
-import { checkPlan, checkText, enYearSpans, lifeNumbersIn, nounsIn, planInput, planStories, taleV2Input, type TalePlan } from "./plan";
+import { checkPlan, checkText, enYearSpans, lifeNumbersIn, nounsIn, planInput, planStories, realWorldIn, taleV2Input, type TalePlan } from "./plan";
 
 const STORIES = planStories([
   { id: "a", title: "Home", text_ru: "My father Harold Smith built a house by the river. He worked at the mill for 35 years.", block: "roots" },
@@ -52,6 +52,12 @@ describe("проверки сказки по её языку", () => {
     const stories = [{ title: "Ауыл", text_ru: "Біздің ауылда Сейітқали ата тұрды. Ол зауытта 35 жыл істеді." }];
     const v = checkText(["Ертеде бір кірпі өмір сүріпті.", "Бір күні Сейітқали өзенге келді. Ол 35 жыл күтті."], { stories, heroes: [{ name: "Кірпі" }], lang: "kk" });
     expect(v.map((x) => x.code).sort()).toEqual(["life_number", "real"]);
+  });
+
+  it("kk: «арал» — «остров», не Аральское море; по-русски «Арал» — настоящее место, как раньше", () => {
+    expect(realWorldIn("Олар кішкентай аралға жетті.", "kk")).toBeNull();
+    expect(realWorldIn("Олар Аралға жетті.")).not.toBeNull();
+    expect(realWorldIn("Ертеде Қазақстанда… нет, в Сибири", "kk")).not.toBeNull();
   });
 
   it("uk: украинские буквы в именах (Світлана) ловятся; герой из плана — не нарушение", () => {

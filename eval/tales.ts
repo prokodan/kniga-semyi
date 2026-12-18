@@ -278,10 +278,10 @@ export function lifeNumbers(pages: readonly string[], stories: readonly { text_r
  * #614: настоящие страны, города и народы («корейские песни», «Сибирь») и даты без года («9 мая») в тексте сказки — те же
  * списки, что в проверке плана (lib/tale/plan.ts). Имена и места из глав и годы четырьмя цифрами ловит checkTale2.
  */
-export function realWorldIssues(pages: readonly string[]): TextIssue[] {
+export function realWorldIssues(pages: readonly string[], lang: BookLang = "ru"): TextIssue[] {
   const out: TextIssue[] = [];
   pages.forEach((p, i) => {
-    const world = realWorldIn(p);
+    const world = realWorldIn(p, lang);
     if (world) out.push({ text: p, issue: `стр. ${i + 1}: настоящее место или народ — «${world}»` });
     const date = dateIn(p);
     if (date && !/^\d{4}$/.test(date)) out.push({ text: p, issue: `стр. ${i + 1}: дата «${date}» — в сказке дат нет` });
@@ -609,7 +609,7 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       judged = await judgeTaleLadder(o.ai, taleJudgeInput(`${o.persona.key}:${n}:${density}`, tale, stories), judgeOpts, o.judgeNextAi ? { nextAi: o.judgeNextAi } : {});
       if (judged.error) errors.push(`${o.persona.key} × ${n} разделов (${stories.length} историй), оценщик сюжета: ${judged.error}`);
     }
-    checks.issues.push(...lifeNumbers(checks.pages, stories), ...realWorldIssues(checks.pages), ...langIssues(checks.pages, o.lang));
+    checks.issues.push(...lifeNumbers(checks.pages, stories), ...realWorldIssues(checks.pages, o.lang), ...langIssues(checks.pages, o.lang));
     const v = judged?.verdict;
     if (v) {
       // оценщик ответил — «биографию в масках» решает он, а не слова этапов жизни (они остаются числом bioWords)

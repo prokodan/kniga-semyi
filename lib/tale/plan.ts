@@ -210,9 +210,15 @@ export function dateIn(text: string): string | null {
 }
 
 /** Настоящая страна, край, город или народ в тексте («корейские песни», «Сибирь») — как сказано; нет — null. */
-export function realWorldIn(text: string): string | null {
-  return text.match(REAL_WORLD)?.[0] ?? null;
+export function realWorldIn(text: string, lang: BookLang = "ru"): string | null {
+  return text.match(lang === "kk" ? REAL_WORLD_KK : REAL_WORLD)?.[0] ?? null;
 }
+
+/**
+ * Л9b (#1431): у казахской сказки «арал» — обычное слово («остров»), а не Аральское море: eval сказок на kk 18.12 дал на нём
+ * ложное «настоящее место». Остальные основы — те же (кириллица общая).
+ */
+const REAL_WORLD_KK = new RegExp(REAL_WORLD.source.replace("|арал|", "|"), REAL_WORLD.flags);
 
 /** Герой-человек: во внешности (по-английски) или в поле kind (по-русски). Герои сказки — звери и сказочные существа */
 // (без kid / king / queen: «a goat kid», «a bee queen» — звери)
@@ -521,7 +527,7 @@ export function checkPlan(plan: TalePlan, ctx: { stories: readonly PlanStory[]; 
     for (const phrase of lifeNumbersIn(f.text, life, lang)) v.push({ code: "life_number", steps: at, message: `${f.label}: число из жизни «${phrase}» — в сказке сроков и возраста нет («долго», «много зим»)` });
     const date = dateIn(f.text);
     if (date) v.push({ code: "date", steps: at, message: `${f.label}: дата «${date}» — в сказке дат нет («давным-давно», «однажды весной»)` });
-    const world = realWorldIn(f.text);
+    const world = realWorldIn(f.text, lang);
     const names = [...new Set(planNouns(f.text).filter((w) => isReal(w) && !heroStems.has(stem(w)) && !NOT_REAL.has(stem(w))))];
     if (world || names.length) {
       v.push({ code: "real", steps: at, message: `${f.label}: настоящее имя, место или народ — «${[world, ...names].filter(Boolean).join("», «")}». Мир сказочный: «широкая степь», «далёкий берег»` });
@@ -686,7 +692,7 @@ export function checkText(
     for (const phrase of lifeNumbersIn(text, life, lang)) v.push({ code: "life_number", page, message: `стр. ${page}: число из жизни «${phrase}» — в сказке сроков и возраста нет («долго», «много дней»)` });
     const date = dateIn(text);
     if (date) v.push({ code: "date", page, message: `стр. ${page}: дата «${date}» — в сказке дат нет («давным-давно», «однажды весной»)` });
-    const world = realWorldIn(text);
+    const world = realWorldIn(text, lang);
     const found = [...new Set(nounsIn(text, lang).filter((w) => isReal(w) && !heroStems.has(stem(w)) && !NOT_REAL.has(stem(w)) && !(last && allowed.has(stem(w)))))];
     if (world || found.length) {
       v.push({ code: "real", page, message: `стр. ${page}: настоящее имя, место или народ — «${[world, ...found].filter(Boolean).join("», «")}». В сказке их нет: герои — только из плана, мир сказочный` });
