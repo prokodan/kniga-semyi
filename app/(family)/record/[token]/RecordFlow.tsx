@@ -188,7 +188,12 @@ export function RecordFlow(props: {
   useVoiceSync(!props.textOnly); // U2
   const { t: tr, locale } = useT();
   // связка перед уточнением звучит вместе с вопросом — на языке, на котором его задают (ru, если язык вопросов не выбран)
+  // через ref: смена языка вопросов на лету не должна пересоздавать обработчики ответа (иначе экран перезапустится)
   const askT = useMemo(() => makeT(props.askLang ?? "ru"), [props.askLang]);
+  const askTRef = useRef(askT);
+  useEffect(() => {
+    askTRef.current = askT;
+  });
   const listening = useVoiceListening(); // U2: фразы-ожидания кончились — тихое «Слушаю…»
   const long = useLongRecord({ token, storytellerId: storyteller.id }); // #677 D
   // Л4c: вопросы по-корейски — корейская строка под вопросом повторила бы сам вопрос
@@ -300,7 +305,7 @@ export function RecordFlow(props: {
             mainStoryId: r.storyId ?? prev.mainStoryId ?? null,
             progress: r.progress ?? prev.progress,
             root,
-            bridge: followupBridge(root, askT),
+            bridge: followupBridge(root, askTRef.current),
           });
         }
         case "nextQuestion":
@@ -312,7 +317,7 @@ export function RecordFlow(props: {
           return show(null, r.message, r.progress);
       }
     },
-    [show, showPaywall, askT],
+    [show, showPaywall],
   );
 
   /**
