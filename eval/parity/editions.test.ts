@@ -69,8 +69,8 @@ describe("В1a · профиль версии — данные", () => {
 
   it("«~10 лучших дополнительных» Стандарта — пометка standardPick только у nice-пунктов вне «Корней»", () => {
     const picks = spineFor(["general", "koryo", "kz", "ua"]).filter((i) => i.standardPick);
-    expect(picks.length).toBeGreaterThanOrEqual(9);
-    expect(picks.length).toBeLessThanOrEqual(12);
+    // #1489: список утвердил Данил 18.12 — ровно 12 пунктов (L4 и H2 сняты)
+    expect(picks.map((p) => p.id).sort()).toEqual(["C3", "G2", "G4", "H3", "H4", "L3", "L6", "T3", "T4", "W4", "Y3", "Y5"]);
     for (const p of picks) {
       expect(p.block).not.toBe("roots");
     }
