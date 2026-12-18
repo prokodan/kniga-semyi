@@ -13,7 +13,12 @@
 // пришло целиком) до сообщения на экране. Время сервера меряется на том же раннере в том же нажатии и из порога
 // вычитается — это и есть «порог от базового замера на том же раннере», только база — у каждого нажатия своя. Смысл #1064
 // сохранён: регрессия была в перерисовке 13 700 узлов DOM (9,7 с при ×4) — это клиентская часть, её порог ловит, как раньше.
-// Полное время и время сервера — в отчёт; полное — ещё и в потолок «не зависла» (FLAG_CLICK_CEILING_MS).
+// Полное время и время сервера — в отчёт; полное — ещё и в потолок «не зависло» (FLAG_CLICK_CEILING_MS).
+// Второй прогон CI показал, что и часть телефона зависит от раннера (медиана 2,2 с и 2,9 с на одном коде): CPU ×4 — это ×4 от
+// процессора ВМ, а он бывает разным. Поэтому (4) скорость раннера меряется в той же вкладке тем же ×4 — фиксированная работа JS
+// (RUNNER_BENCH): раннер медленнее опорного — порог растёт пропорционально, но не больше чем вдвое (RUNNER_SLACK_MAX: регрессия
+// #1064 — 9,7 с — ловится и на самом медленном раннере); быстрее — порог 3 с, не меньше. (5) Причина #1064 — размер страницы, и он
+// от раннера не зависит: узлов DOM не больше DOM_NODES_MAX (сейчас ≈ 3 300, до правки — 13 700) — детерминированно.
 import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
 import { adminLogin } from "./support";
@@ -30,6 +35,27 @@ const FLAG_CLICK_CEILING_MS = 15_000;
 const WARMUP_ROUNDS = 1;
 const ROUNDS = 4;
 const OPEN_CEILING_MS = 30_000;
+/** #1414: узлов DOM на странице — детерминированная часть #1064 (до правки 13 700, после ≈ 3 300) */
+const DOM_NODES_MAX = 5_000;
+/**
+ * #1414: опорное время RUNNER_BENCH при CPU ×4, мс — на раннере, где медиана телефона была ≈ 2,2 с (CI 18.12). null — опоры ещё
+ * нет: порог без поправки (3 с), время бенча — в отчёт.
+ */
+const RUNNER_BENCH_REF_MS: number | null = null;
+/** #1414: поправка порога на медленный раннер — не больше чем вдвое */
+const RUNNER_SLACK_MAX = 2;
+
+/** #1414: фиксированная работа JS в странице (без DOM и сети) — сколько мс она идёт при текущем замедлении CPU; медиана 5 */
+const RUNNER_BENCH = () => {
+  const out: number[] = [];
+  let x = 0;
+  for (let k = 0; k < 5; k++) {
+    const t = performance.now();
+    for (let i = 1; i < 2_000_000; i++) x += Math.sqrt(i) % 7;
+    out.push(performance.now() - t);
+  }
+  return x < 0 ? -1 : out.sort((a, b) => a - b)[2]!; // x — чтобы движок не выбросил цикл
+};
 const NAME = "Perf1064";
 
 const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)]!;
@@ -71,6 +97,9 @@ test(`#1064: /admin/families на ${FAMILIES}+ семьях при CPU ×${CPU_R
     const card = page.locator(`[data-family="${target}"]`);
     await card.locator("[data-labs] > summary").click();
     const short = target.slice(0, 8);
+    const bench = Math.round(await page.evaluate(RUNNER_BENCH));
+    const slack = RUNNER_BENCH_REF_MS ? Math.min(RUNNER_SLACK_MAX, Math.max(1, bench / RUNNER_BENCH_REF_MS)) : 1;
+    const budget = Math.round(FLAG_CLICK_BUDGET_MS * slack);
     /**
      * Одно нажатие: полное время, время сервера (от нажатия до последнего байта ответа серверного действия — запрос POST с
      * заголовком Next-Action) и часть телефона (остальное: разбор ответа и перерисовка). Ответ не поймали — вся задержка
@@ -107,13 +136,14 @@ test(`#1064: /admin/families на ${FAMILIES}+ семьях при CPU ×${CPU_R
     const med = median(phone);
     const caught = runs.filter((r) => r.server > 0).length;
     const nodes = await page.evaluate(() => document.getElementsByTagName("*").length);
-    const report = `CPU ×${CPU_RATE}: открытие ${openMs} мс; нажатие флага (${runs.length} замеров после прогрева ${WARMUP_ROUNDS * 2}): телефон — медиана ${med} мс [${phone.join(", ")}], сервер — медиана ${median(server)} мс (пойман в ${caught} из ${runs.length}), полное — медиана ${median(total)} мс [${total.join(", ")}]; узлов DOM ${nodes}, карточек на странице ${shown}`;
+    const report = `CPU ×${CPU_RATE}: бенч раннера ${bench} мс (опора ${RUNNER_BENCH_REF_MS ?? "—"}, порог телефона ${budget} мс); открытие ${openMs} мс; нажатие флага (${runs.length} замеров после прогрева ${WARMUP_ROUNDS * 2}): телефон — медиана ${med} мс [${phone.join(", ")}], сервер — медиана ${median(server)} мс (пойман в ${caught} из ${runs.length}), полное — медиана ${median(total)} мс [${total.join(", ")}]; узлов DOM ${nodes}, карточек на странице ${shown}`;
     test.info().annotations.push({ type: "perf", description: report });
     console.log(`[#1064] ${report}`);
 
     expect(openMs, "страница открывается").toBeLessThan(OPEN_CEILING_MS);
+    expect(nodes, "узлов DOM на /admin/families (#1064: до правки 13 700)").toBeLessThanOrEqual(DOM_NODES_MAX);
     expect(median(total), `нажатие флага целиком (мс): ${total.join(", ")} — зависло`).toBeLessThanOrEqual(FLAG_CLICK_CEILING_MS);
-    expect(med, `нажатие флага при CPU ×${CPU_RATE}, часть телефона (мс): ${phone.join(", ")} — выше порога нужна пагинация / ленивые флаги (#1064)`).toBeLessThanOrEqual(FLAG_CLICK_BUDGET_MS);
+    expect(med, `нажатие флага при CPU ×${CPU_RATE}, часть телефона (мс): ${phone.join(", ")} — выше порога нужна пагинация / ленивые флаги (#1064)`).toBeLessThanOrEqual(budget);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
   } finally {
     // убрать за собой (лучшее усилие: связанные строки могут держать семью — тогда остаётся, как у других спеков)
