@@ -4,12 +4,14 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
-import { ADDITION_TEXT as T, type AdditionView } from "./addition";
+import { useT } from "@/lib/i18n/client";
+import { additionText, type AdditionView } from "./addition";
 
 // #320: кнопка плашки → POST /api/stories/:id/process { from: "edit" } → страница обновляется и показывает сборку.
 export function AdditionBannerClient(props: { storyId: string; token: string; place: "chapter" | "draft"; view: AdditionView }) {
   const { storyId, token, place, view } = props;
   const router = useRouter();
+  const T = additionText(useT().t);
   const [state, setState] = useState<"idle" | "confirm" | "busy" | "failed">("idle");
 
   async function rebuild() {

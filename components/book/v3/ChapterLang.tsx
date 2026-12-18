@@ -5,6 +5,7 @@
 // выбранный язык из того же контекста. Все языки отрисованы на сервере — переключение мгновенное, без запросов.
 // role="tab", aria-selected, lang и data-testid="chapter-langs" — как у прежнего переключателя (components/book/ChapterText.tsx).
 import { createContext, useContext, useState, type ReactNode } from "react";
+import { useT } from "@/lib/i18n/client";
 import { BOOK_V3, bookLangLabel } from "./classes";
 
 interface ChapterLangState {
@@ -27,9 +28,10 @@ export function useChapterLang(): string | null {
 
 export function ChapterLangTabs() {
   const ctx = useContext(ChapterLangContext);
+  const { t } = useT();
   if (!ctx || ctx.langs.length < 2) return null;
   return (
-    <div role="tablist" aria-label="Язык главы" data-testid="chapter-langs" className={BOOK_V3.tabs}>
+    <div role="tablist" aria-label={t("ch.langAria")} data-testid="chapter-langs" className={BOOK_V3.tabs}>
       {ctx.langs.map((l) => (
         <button
           key={l}

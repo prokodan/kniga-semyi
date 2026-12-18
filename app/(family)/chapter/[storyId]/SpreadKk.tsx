@@ -3,19 +3,21 @@
 // на планшете и десктопе две страницы, на телефоне переключатель «Русский / Қазақша»; Spread для ru,ko не меняется.
 // Казахский набирается тем же Noto Serif (кириллица + cyrillic-ext: әіңғүұқөһ), как в PDF книги.
 import { useState } from "react";
+import { useT } from "@/lib/i18n/client";
 import { paragraphs } from "@/components/chapter/text";
 import type { SpreadPage } from "@/components/chapter/Spread";
 
 type Lang = "ru" | "kk";
 
 export function SpreadKk({ ru, kk }: { ru: SpreadPage; kk: SpreadPage | null }) {
+  const { t } = useT();
   const [lang, setLang] = useState<Lang>("ru");
   const hasKk = Boolean(kk?.text);
 
   return (
     <section className="flex flex-col gap-4">
       {hasKk && (
-        <div role="tablist" aria-label="Язык главы" className="sticky top-2 z-10 mx-auto grid w-full max-w-xs grid-cols-2 rounded-button border border-line bg-paper/95 p-1 backdrop-blur md:hidden">
+        <div role="tablist" aria-label={t("ch.langAria")} className="sticky top-2 z-10 mx-auto grid w-full max-w-xs grid-cols-2 rounded-button border border-line bg-paper/95 p-1 backdrop-blur md:hidden">
           {(["ru", "kk"] as const).map((l) => (
             <button
               key={l}
@@ -26,7 +28,7 @@ export function SpreadKk({ ru, kk }: { ru: SpreadPage; kk: SpreadPage | null }) 
               className={`press min-h-12 rounded-button px-4 py-2 text-lg ${lang === l ? "bg-ink text-paper" : "text-ink-soft"}`}
               lang={l}
             >
-              {l === "ru" ? "Русский" : "Қазақша"}
+              {l === "ru" ? "Русский" : "Қазақша"}{/* i18n-ok: самоназвания языков */}
             </button>
           ))}
         </div>

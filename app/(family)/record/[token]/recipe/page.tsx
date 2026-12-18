@@ -4,6 +4,7 @@
 // «Рецепты нашей семьи» после «Наказа внукам». Права — как у записи: ссылка с правом записи и согласие рассказчика.
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { getT } from "@/lib/i18n/server";
 import { canWriteHere } from "@/lib/authz/server";
 import { recordingAllowed } from "@/lib/consent";
 import { getFamilyByToken } from "@/lib/db/access";
@@ -20,7 +21,10 @@ import { recipeVoiceIn, recordAskLang } from "@/lib/voice/lang-voice";
 import { isRecipeAskLang } from "@/lib/interview/recipe-lang";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Рецепт семьи · Книга семьи", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("rcp.meta"), robots: { index: false, follow: false } };
+}
 
 export default async function RecipePage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ start?: string }> }) {
   const [{ token }, sp] = await Promise.all([params, searchParams]);

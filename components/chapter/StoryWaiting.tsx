@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { waitTitle } from "@/lib/interview/wait-text";
+import { useT } from "@/lib/i18n/client";
+import type { T } from "@/lib/i18n/translate";
 import { pollDelay } from "@/lib/poll/backoff";
 import { onceVisible, tabHidden } from "@/lib/poll/visibility";
 import { translatingStep } from "@/lib/pipeline/langs";
@@ -21,12 +22,12 @@ import { STORY_PIPELINE, type BookLang, type StoryStatus } from "@/lib/types";
 // #340 / #373 (флаг lang_change): докупленный язык («Добавить язык» — третий в языках книги) конвейер переводит вместе со
 // вторым — шаг называет оба: «Переводим на корейский и казахский» (translatingStep); сообщение — с сервера
 // (statusMessage → translatingMessage), без переопределения здесь. Два языка — подписи прежние, байт в байт.
-function steps(langs?: readonly BookLang[]): { status: StoryStatus; label: string }[] {
-  const translating = langs ? translatingStep(langs) : "Переводим на корейский";
+function steps(t: T, langs?: readonly BookLang[]): { status: StoryStatus; label: string }[] {
+  const translating = langs ? translatingStep(langs) : t("ch.sw.toKo");
   return [
-    { status: "uploaded", label: "Запись получена" },
-    { status: "transcribing", label: "Слушаем и записываем" },
-    { status: "editing", label: "Собираем главу" },
+    { status: "uploaded", label: t("ch.sw.uploaded") },
+    { status: "transcribing", label: t("ch.sw.transcribing") },
+    { status: "editing", label: t("ch.sw.editing") },
     ...(translating ? [{ status: "translating" as const, label: translating }] : []),
   ];
 }
@@ -52,6 +53,7 @@ interface View {
 // Флаг poll_backoff (хвост А1г № 6, чат Т1): `pollBackoff` — решает сервер страницы; шаг 3 → 5 → 10 с по времени без изменений.
 export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = false }: { storyId: string; token: string; initial: View; langs?: readonly BookLang[]; pollBackoff?: boolean }) {
   const router = useRouter();
+  const { t, tp } = useT();
   const [view, setView] = useState<View>(initial);
   const [busy, setBusy] = useState(false);
   const [stalled, setStalled] = useState(false);
@@ -96,7 +98,7 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
       await fetch(`/api/stories/${storyId}/followup`, { method: "POST", headers: { "content-type": "application/json", "x-family-token": token }, body: "{}" });
       setWait(null);
       last.current.changed = Date.now();
-      setView((v) => ({ ...v, message: "Собираем главу без ответа на уточнение. Ответите позже — глава дополнится." }));
+      setView((v) => ({ ...v, message: t("ch.sw.released") }));
     } catch {
       /* сеть — кнопка останется */
     } finally {
@@ -158,18 +160,18 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
 
   return (
     <section className={cardCls("deep", "lg", "flex flex-col gap-5")} aria-live="polite">
-      <h2 className="font-serif text-2xl">{failed ? "Глава пока не собралась" : "Глава готовится"}</h2>
+      <h2 className="font-serif text-2xl">{failed ? t("ch.sw.failedTitle") : t("ch.sw.title")}</h2>
       <p className="text-elder text-ink-soft">
-        {failed ? "Запись сохранена — ничего не потерялось. Попробуем ещё раз?" : waiting ? waitTitle(waiting.minutes) : view.message}
+        {failed ? t("ch.sw.failedText") : waiting ? tp("ch.sw.wait", waiting.minutes) : view.message}
       </p>
       {waiting && (
         <div className={cardCls("paper", "md", "flex flex-col gap-3")} role="status">
-          <p className="text-sm text-muted">Уточнение, на которое ещё нет ответа:</p>
+          <p className="text-sm text-muted">{t("ch.sw.unanswered")}</p>
           <p className="font-serif text-xl">«{waiting.text}»</p>
-          <p className="text-ink-soft">Ничего не зависло: глава подождёт ответа, чтобы рассказ был полнее. Если отвечать не хочется — глава соберётся сама.</p>
+          <p className="text-ink-soft">{t("ch.sw.calm")}</p>
           <div className="flex flex-wrap gap-3">
             <Link href={waiting.recordUrl} className={buttonCls("primary", "lg", `button ${MAIN}`)}>
-              Ответить
+              {t("ch.sw.answer")}
             </Link>
             {waiting.canRelease && (
               <button
@@ -178,7 +180,7 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
                 onClick={() => void release()}
                 className={buttonCls("secondary", "lg")}
               >
-                {releasing ? "Собираем…" : "Собрать без ответа"}
+                {releasing ? t("ch.sw.releasing") : t("ch.sw.release")}
               </button>
             )}
           </div>
@@ -186,7 +188,7 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
       )}
       {!failed && (
         <ol className="flex flex-col gap-3">
-          {steps(langs).map((s, i) => {
+          {steps(t, langs).map((s, i) => {
             const state = i < current ? "done" : i === current ? "now" : "later";
             return (
               <li key={s.status} className={`flex items-center gap-3 ${state === "later" ? "text-muted" : "text-ink"}`}>
@@ -213,15 +215,15 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
             void kick(true).then(() => {
               last.current.changed = Date.now();
               setStalled(false);
-              setView((v) => ({ ...v, status: v.status === "failed" ? "uploaded" : v.status, message: "Пробуем ещё раз…" }));
+              setView((v) => ({ ...v, status: v.status === "failed" ? "uploaded" : v.status, message: t("ch.sw.retrying") }));
             })
           }
           className={buttonCls("primary", "lg", `button ${MAIN}`)}
         >
-          {busy ? "Запускаем…" : "Перезапустить сборку"}
+          {busy ? t("ch.sw.starting") : t("ch.sw.restart")}
         </button>
       )}
-      <p className="text-sm text-muted">Обычно это 1–3 минуты. Страницу можно закрыть — глава соберётся сама.</p>
+      <p className="text-sm text-muted">{t("ch.sw.usually")}</p>
     </section>
   );
 }

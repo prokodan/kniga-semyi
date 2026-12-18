@@ -4,13 +4,15 @@ import Link from "next/link";
 import { cardCls } from "@/components/ui/Card";
 import { groupListCls, groupRowCls } from "@/components/ui/GroupList";
 import type { FragmentView, StoryRef } from "@/lib/book/view/types";
+import { RU_T } from "@/lib/i18n/ru-t";
+import type { T } from "@/lib/i18n/translate";
 
-const STATE_TEXT = { ready: "читать →", failed: "нужна помощь", pending: "готовится…" } as const;
+const STATE_KEY = { ready: "ch.read", failed: "ch.needHelp", pending: "ch.pending" } as const;
 const STATE_CLS = { ready: "text-jade", failed: "text-danger", pending: "text-muted" } as const;
 // D2: рассказы — сгруппированным списком (одна карточка, строки через линию)
 const row = groupRowCls("md", "justify-between px-4");
 
-export function StoriesList({ stories, label }: { stories: readonly StoryRef[]; label?: string }) {
+export function StoriesList({ stories, label, t = RU_T }: { stories: readonly StoryRef[]; label?: string; t?: T }) {
   if (!stories.length) return null;
   return (
     <div className="flex flex-col gap-2">
@@ -21,7 +23,7 @@ export function StoriesList({ stories, label }: { stories: readonly StoryRef[]; 
             {s.href ? (
               <Link href={s.href} className={`press ${row} active:bg-paper-deep`}>
                 <span>{s.title}</span>
-                <span className={`shrink-0 text-sm ${STATE_CLS[s.state]}`}>{STATE_TEXT[s.state]}</span>
+                <span className={`shrink-0 text-sm ${STATE_CLS[s.state]}`}>{t(STATE_KEY[s.state])}</span>
               </Link>
             ) : (
               <div className={row}>
@@ -36,7 +38,7 @@ export function StoriesList({ stories, label }: { stories: readonly StoryRef[]; 
 }
 
 /** Куски из рассказов других глав — ТЕКСТОМ, с пометкой «Из рассказа «…» (глава «…»)» и ссылкой на весь рассказ. */
-export function FragmentsList({ fragments, label }: { fragments: readonly FragmentView[]; label?: string }) {
+export function FragmentsList({ fragments, label, t = RU_T }: { fragments: readonly FragmentView[]; label?: string; t?: T }) {
   if (!fragments.length) return null;
   return (
     <div className="flex flex-col gap-2">
@@ -54,7 +56,7 @@ export function FragmentsList({ fragments, label }: { fragments: readonly Fragme
             {f.href ? (
               <Link href={f.href} className="flex min-h-12 items-center justify-between gap-3 text-ink-soft">
                 <span data-testid="fragment-caption">{f.caption}</span>
-                <span className="shrink-0 text-sm text-jade">весь рассказ →</span>
+                <span className="shrink-0 text-sm text-jade">{t("ch.readAll")}</span>
               </Link>
             ) : (
               <p data-testid="fragment-caption" className="text-ink-soft">

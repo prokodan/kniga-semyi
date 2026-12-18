@@ -4,11 +4,12 @@
 // пока next !== null и не queued. Очередь вопросов ведёт интервью-агент I10 (/api/sessions): ему нужна
 // расшифровка — ждём её недолго и идём дальше (рассказ уже сохранён). Без API интервью — идём по банку сами.
 import { useT } from "@/lib/i18n/client";
+import { makeT } from "@/lib/i18n/translate";
 import Link from "next/link";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { QUESTIONS } from "@/content/questions/bank";
 import { BLOCKS } from "@/content/questions/blocks";
 import { clearDraft, postJson, Recorder, UploadError, useLongRecord, type DraftMeta, type Take } from "@/components/recorder";
@@ -41,7 +42,7 @@ import { setBrowserFallback,
 import { spokenOfAnswer } from "@/components/recorder/voice-sync";
 import { WaitSkip } from "../../_ui/WaitSkip";
 import { finishedChapter, type ChapterUnit } from "./chapter-unit";
-import { SAVED_SHORT, followupBridge, rootQuestion, savedFull } from "./followup-line";
+import { savedShort, followupBridge, rootQuestion, savedFull } from "./followup-line";
 import { createLeaveOnce } from "./leave-once";
 import { spokenPrompt } from "./kk-voice";
 import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
@@ -186,6 +187,13 @@ export function RecordFlow(props: {
   useQuestionVoice(!props.textOnly, token); // #572
   useVoiceSync(!props.textOnly); // U2
   const { t: tr, locale } = useT();
+  // связка перед уточнением звучит вместе с вопросом — на языке, на котором его задают (ru, если язык вопросов не выбран)
+  // через ref: смена языка вопросов на лету не должна пересоздавать обработчики ответа (иначе экран перезапустится)
+  const askT = useMemo(() => makeT(props.askLang ?? "ru"), [props.askLang]);
+  const askTRef = useRef(askT);
+  useEffect(() => {
+    askTRef.current = askT;
+  });
   const listening = useVoiceListening(); // U2: фразы-ожидания кончились — тихое «Слушаю…»
   const long = useLongRecord({ token, storytellerId: storyteller.id }); // #677 D
   // Л4c: вопросы по-корейски — корейская строка под вопросом повторила бы сам вопрос
@@ -297,7 +305,7 @@ export function RecordFlow(props: {
             mainStoryId: r.storyId ?? prev.mainStoryId ?? null,
             progress: r.progress ?? prev.progress,
             root,
-            bridge: followupBridge(root),
+            bridge: followupBridge(root, askTRef.current),
           });
         }
         case "nextQuestion":
@@ -321,7 +329,7 @@ export function RecordFlow(props: {
       if (r.type !== "followup") {
         const unit = finishedChapter(
           { type: r.type, pause: r.type === "nextQuestion" ? r.pause : false, block: r.type === "blockDone" ? (r.block ?? prev.question.block) : undefined, blockTitle: r.type === "blockDone" ? (r.blockTitle ?? prev.question.blockTitle) : undefined },
-          { token },
+          { token, t: tr },
         );
         if (unit) {
           stopSpeaking();
@@ -336,7 +344,7 @@ export function RecordFlow(props: {
       if (spoken) return void voiceSyncGate(spoken.text, spoken.bridge).then(() => applyNow(r, prev));
       applyNow(r, prev);
     },
-    [applyNow, token],
+    [applyNow, token, tr],
   );
 
   const sessionCall = useCallback(
@@ -499,7 +507,7 @@ export function RecordFlow(props: {
     void drive(storyId);
     if (!session.current) {
       local.current.done.add(prev.question.id);
-      setSaved(savedFull(prev.kind));
+      setSaved(savedFull(prev.kind, tr));
       return nextLocal();
     }
     dontWait.current = false;
@@ -511,7 +519,7 @@ export function RecordFlow(props: {
           const r = await sessionCall("answer", { storyId, waitMs: ANSWER_WAIT_MS });
           voiceStage("text"); // замер: ответ интервью пришёл; фразы-ожидания «до текста» больше не нужны
           // #851 п. 3: перед уточнением — «Записали.», перед новым вопросом — полная плашка
-          setSaved(r.type === "followup" ? SAVED_SHORT : savedFull(prev.kind));
+          setSaved(r.type === "followup" ? savedShort(tr) : savedFull(prev.kind, tr));
           return apply(r, prev, true);
         } catch (e) {
           if ((e as { code?: string }).code !== "not_ready") throw e;
@@ -521,7 +529,7 @@ export function RecordFlow(props: {
       // Расшифровки пока нет (I2) — рассказ сохранён: засчитываем его ответом (#107) и идём дальше без уточнений.
       const skipped = await sessionCall("skip", { action: "skip", storyId });
       voiceStage("text");
-      setSaved(savedFull(prev.kind));
+      setSaved(savedFull(prev.kind, tr));
       apply(skipped, prev, true);
     } catch (e) {
       if (isGone(e)) {
@@ -532,7 +540,7 @@ export function RecordFlow(props: {
         return void start();
       }
       console.warn("[record] агент не ответил, идём по банку:", e instanceof Error ? e.message : e);
-      setSaved(savedFull(prev.kind));
+      setSaved(savedFull(prev.kind, tr));
       session.current = null;
       local.current.done.add(prev.question.id);
       nextLocal();

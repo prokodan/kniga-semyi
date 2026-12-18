@@ -38,13 +38,18 @@ import type { Family } from "@/lib/types";
 import { designV3For } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Глава · Книга семьи", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("ch.meta"), robots: { index: false, follow: false } };
+}
 
 export default async function SectionRoute({ params }: { params: Promise<{ token: string; section: string }> }) {
   const { token, section: key } = await params;
   await toFamilyRegion(token, `/f/${token}/chapter/${encodeURIComponent(key)}`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const fv = await getFamilyByToken(token);
   if (!fv) return <LinkNotFound token={token} />;
+  const { t, tp } = await getT();
+  const tx = { t, tp };
   const canWrite = await canWriteHere(token, fv.family.id); // А5-2 (#1108, флаг accounts_v1): читатель — без «поправить» и «Продолжить запись»
   // Л2c (флаг book_any_lang, #1322): ручные правки главы этого раздела; право правки — абзацы для «Поправить»
   const block = BLOCKS.find((b) => b.id === key)?.id;
@@ -72,14 +77,14 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
     return (
       <BookShellV3>
         <ClientFamily id={shortFamilyId(fv.family.id)} />
-        <SectionPageV3 view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} words={words} any={any} extra={extra} />
+        <SectionPageV3 view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} words={words} any={any} extra={extra} tx={tx} />
       </BookShellV3>
     );
   }
   return (
     <>
       <ClientFamily id={shortFamilyId(fv.family.id)} />
-      <SectionPage view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} any={any} extra={extra} />
+      <SectionPage view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} any={any} extra={extra} tx={tx} />
     </>
   );
 }

@@ -1,10 +1,12 @@
 "use client";
 import { useState } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
+import { useT } from "@/lib/i18n/client";
 
 // «Отправить семье»: меню «Поделиться» телефона (Web Share API), запасной вариант — копирование,
 // WhatsApp и Telegram. Отправляется публичная ссылка на голос (без токена семьи — её нельзя использовать для записи).
 export function ShareButton({ url, title, text }: { url: string; title: string; text: string }) {
+  const { t } = useT();
   const [copied, setCopied] = useState(false);
   const [more, setMore] = useState(false);
 
@@ -12,7 +14,7 @@ export function ShareButton({ url, title, text }: { url: string; title: string; 
     try {
       await navigator.clipboard.writeText(url);
     } catch {
-      window.prompt("Скопируйте ссылку:", url);
+      window.prompt(t("share.prompt"), url);
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2500);
@@ -37,11 +39,11 @@ export function ShareButton({ url, title, text }: { url: string; title: string; 
   return (
     <div className="flex flex-col gap-3">
       <button type="button" onClick={() => void share()} className={buttonCls("primary", "lg", `button w-full ${MAIN}`)}>
-        Отправить семье
+        {t("share.send")}
       </button>
       {!more && (
         <button type="button" onClick={() => setMore(true)} className={buttonCls("quiet")}>
-          Другие способы
+          {t("ch.share.more")}
         </button>
       )}
       {more && (
@@ -58,7 +60,7 @@ export function ShareButton({ url, title, text }: { url: string; title: string; 
             Telegram
           </a>
           <button type="button" onClick={() => void copy()} className={`${link} min-h-12`}>
-            {copied ? "Готово ✓" : "Ссылка"}
+            {copied ? t("ch.share.done") : t("ch.share.link")}
           </button>
         </div>
       )}

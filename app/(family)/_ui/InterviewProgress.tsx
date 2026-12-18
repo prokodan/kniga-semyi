@@ -1,8 +1,14 @@
+"use client";
 import { BLOCKS } from "@/content/questions/blocks";
+import { useT } from "@/lib/i18n/client";
+import type { T } from "@/lib/i18n/translate";
 import type { LifeBlock } from "@/lib/types";
 import { blockState, progressLine, questionSteps, type InterviewProgressView } from "./progress-line";
 
 const ORDER = BLOCKS.map((b) => b.id);
+
+/** Состояние раздела словами — для подписи полосы (экранный диктор). */
+const stateWord = (t: T, st: "done" | "current" | "future") => t(st === "current" ? "iv.st.current" : st === "done" ? "iv.st.done" : "iv.st.future");
 
 // #101: полоса разделов интервью — текущий раздел жёлтым акцентом (gold), пройденные ✓, будущие приглушённо;
 // под ней строка «Вопрос 2 из 5 в разделе „Детство“ · уточнение 1 из 3». large — крупно для киоска.
@@ -23,12 +29,13 @@ export function InterviewProgress({
   /** Д3a (флаг design_v3): тёмный экран записи — полоса вопросов темы; без флага — прежняя разметка ниже */
   v3?: boolean;
 }) {
+  const { t } = useT();
   const done = progress?.doneBlocks ?? [];
-  const line = current && showLine ? progressLine(progress, kind, current.title) : null;
+  const line = current && showLine ? progressLine(progress, kind, current.title, t) : null;
   if (v3) return <InterviewProgressV3 current={current} progress={progress} done={done} line={line} />;
   return (
     <div className="flex flex-col gap-2">
-      <ol className="flex gap-1" aria-label="Разделы книги">
+      <ol className="flex gap-1" aria-label={t("book.sections.aria")}>
         {BLOCKS.map((b) => {
           const st = blockState(b.id, ORDER, current?.block ?? null, done);
           const cls =
@@ -42,7 +49,7 @@ export function InterviewProgress({
               key={b.id}
               title={b.ru}
               aria-current={st === "current" ? "step" : undefined}
-              aria-label={`${b.ru}: ${st === "current" ? "сейчас" : st === "done" ? "пройден" : "впереди"}`}
+              aria-label={`${b.ru}: ${stateWord(t, st)}`}
               className={`flex flex-1 items-center justify-center rounded-full ${large ? "h-9 text-lg" : "h-6 text-sm"} ${cls}`}
             >
               {st === "done" ? "✓" : st === "current" ? ORDER.indexOf(b.id) + 1 : ""}
@@ -74,6 +81,7 @@ function InterviewProgressV3({
   done: readonly LifeBlock[];
   line: string | null;
 }) {
+  const { t } = useT();
   const steps = current ? questionSteps(progress) : null;
   return (
     <div className="flex flex-col gap-3" data-testid="record-progress-v3">
@@ -88,7 +96,7 @@ function InterviewProgressV3({
           ))}
         </div>
       ) : (
-        <ol className="flex gap-1.5" aria-label="Разделы книги">
+        <ol className="flex gap-1.5" aria-label={t("book.sections.aria")}>
           {BLOCKS.map((b) => {
             const st = blockState(b.id, ORDER, current?.block ?? null, done);
             const cls =
@@ -102,7 +110,7 @@ function InterviewProgressV3({
                 key={b.id}
                 title={b.ru}
                 aria-current={st === "current" ? "step" : undefined}
-                aria-label={`${b.ru}: ${st === "current" ? "сейчас" : st === "done" ? "пройден" : "впереди"}`}
+                aria-label={`${b.ru}: ${stateWord(t, st)}`}
                 className={`flex h-8 flex-1 items-center justify-center rounded-full text-lg ${cls}`}
               >
                 {st === "done" ? "✓" : st === "current" ? ORDER.indexOf(b.id) + 1 : ""}

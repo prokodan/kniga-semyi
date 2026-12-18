@@ -8,6 +8,8 @@ import { bookRepoOrNull } from "@/lib/db/book";
 import { entityService } from "@/lib/entities";
 import { pipeline } from "@/lib/pipeline";
 import type { BookLang } from "@/lib/types";
+import { RU_T } from "@/lib/i18n/ru-t";
+import type { T } from "@/lib/i18n/translate";
 import type { DraftFields } from "./draft";
 import { applyRenames, renamesFromDraft, type DraftRename } from "./names";
 
@@ -16,7 +18,7 @@ export interface DraftNames {
   fields: DraftFields;
   renames: DraftRename[];
   /** После сохранения главы: переименовать записи словаря (замена в других главах + перевод в фоне) */
-  apply(req: Request): Promise<string | null>;
+  apply(req: Request, t?: T): Promise<string | null>;
 }
 
 /**
@@ -56,7 +58,7 @@ async function plan(storyId: string, token: string, fields: DraftFields, lang?: 
   return {
     fields: applyRenames(fields, renames, textLang),
     renames,
-    async apply(req) {
+    async apply(req, t = RU_T) {
       const { langs, opts: book } = bookOf(family);
       // правка текста главы (/draft) — не правка древа / словаря: остальные главы — как раньше, без слоя name_spelling
       const opts = { ...book, spelling: false };
@@ -66,12 +68,12 @@ async function plan(storyId: string, token: string, fields: DraftFields, lang?: 
           const change = await svc.edit(family.id, r.id, { [r.field ?? "name_ru"]: r.to }, opts);
           translateInBackground(req, token, change, langs);
           const others = change.retranslate.filter((id) => id !== storyId).length;
-          done.push(`«${r.from}» → «${r.to}»${others ? ` (ещё в ${others} ${others === 1 ? "главе" : "главах"})` : ""}`);
+          done.push(`«${r.from}» → «${r.to}»${others ? ` ${t(others === 1 ? "ch.alsoIn.one" : "ch.alsoIn.other", { n: others })}` : ""}`);
         } catch (e) {
           console.warn(`[draft] словарь «${r.from}» → «${r.to}»:`, (e as Error).message);
         }
       }
-      return done.length ? `В словаре имён тоже поправили: ${done.join(", ")}.` : null;
+      return done.length ? t("ch.namesFixed", { list: done.join(", ") }) : null;
     },
   };
 }

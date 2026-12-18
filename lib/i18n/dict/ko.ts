@@ -18,8 +18,13 @@ import { bookAny } from "./ko/book-any";
 import { bookTexts } from "./ko/book-texts";
 import { pay } from "./ko/pay";
 import { listen } from "./ko/listen";
+import { interview } from "./ko/interview";
+import { chapter } from "./ko/chapter";
+import { draft } from "./ko/draft";
+import { decisions } from "./ko/decisions";
+import { names } from "./ko/names";
 import { tree } from "./ko/tree";
 import { pdfpage } from "./ko/pdfpage";
 import { tale } from "./ko/tale";
 
-export const ko: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale };
+export const ko: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...interview, ...chapter, ...draft, ...decisions, ...names };

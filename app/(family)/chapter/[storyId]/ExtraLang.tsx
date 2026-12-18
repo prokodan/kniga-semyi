@@ -3,15 +3,16 @@
 import { paragraphs } from "@/components/chapter/text";
 import { cardCls } from "@/components/ui/Card";
 import type { SpreadPage } from "@/components/chapter/Spread";
+import type { T } from "@/lib/i18n/translate";
 
 const LABEL: Record<"ko" | "kk", string> = { ko: "한국어", kk: "Қазақша" };
 
-export function ExtraLang({ lang, page }: { lang: "ko" | "kk"; page: SpreadPage }) {
+export function ExtraLang({ lang, page, t }: { lang: "ko" | "kk"; page: SpreadPage; t: T }) {
   const quote = page.quote?.replace(/^[«"“„]+|[»"”]+$/g, "").trim();
   return (
-    <section className="flex flex-col gap-3" aria-label={`Перевод главы: ${LABEL[lang]}`}>
+    <section className="flex flex-col gap-3" aria-label={t("ch.extra.aria", { lang: LABEL[lang] })}>
       <p className="text-sm tracking-widest text-muted uppercase">
-        Ещё один язык книги · <span lang={lang}>{LABEL[lang]}</span>
+        {t("ch.extra.lead")} <span lang={lang}>{LABEL[lang]}</span>
       </p>
       <article lang={lang} data-testid={`chapter-extra-${lang}`} className={cardCls("deep", "none", "flex flex-col gap-5 px-6 py-8 md:px-10 md:py-12")}>
         {page.title && <h2 className="font-serif text-3xl leading-tight text-ink md:text-4xl">{page.title}</h2>}

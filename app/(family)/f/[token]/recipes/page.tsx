@@ -22,14 +22,19 @@ import { recipeState } from "@/lib/interview/recipe-server";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { flagFor } from "@/lib/source-flag";
+import { getT } from "@/lib/i18n/server";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { decidePageAction } from "../decisions/actions";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Рецепты нашей семьи · Книга семьи", robots: { index: false, follow: false } };
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getT();
+  return { title: t("rcp.page.meta"), robots: { index: false, follow: false } };
+}
 
 export default async function FamilyRecipesPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  const { t } = await getT();
   await toFamilyRegion(token, `/f/${token}/recipes`);
   const fv = await getFamilyByToken(token);
   if (!fv) return <LinkNotFound token={token} />;
@@ -47,12 +52,12 @@ export default async function FamilyRecipesPage({ params }: { params: Promise<{ 
     after(() => fetch(`${origin}/f/${encodeURIComponent(token)}/recipe`, { method: "POST", signal: AbortSignal.timeout(2_500) }).catch(() => undefined));
   }
   const more = canWrite ? await recipeState(family.id, fv.stories, storyteller.id).then((s) => Boolean(s.ask || s.canMore), () => false) : false;
-  const t = encodeURIComponent(token);
+  const tk = encodeURIComponent(token);
 
   return (
     <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-8" data-testid="family-recipes">
       <nav className="flex min-h-14 items-center border-b border-line">
-        <BackLink href={`/f/${t}`}>← {family.name}</BackLink>
+        <BackLink href={`/f/${tk}`}>← {family.name}</BackLink>
       </nav>
       <header className="flex flex-col gap-1">
         <h1 className="font-serif text-3xl leading-tight font-semibold">{RECIPES_TITLE.ru}</h1>
@@ -62,12 +67,11 @@ export default async function FamilyRecipesPage({ params }: { params: Promise<{ 
           </p>
         )}
         <p className="text-ink-soft">
-          Рецепты, которые {storyteller.name} {storyteller.gender === "f" ? "записала" : storyteller.gender === "m" ? "записал" : "записал(а)"} голосом, — разложены по шагам словами рассказчика, мы ничего не добавляли. В книге этот раздел идёт после «Наказа
-          внукам»: страница на рецепт и QR-код, по которому его можно послушать.
+          {t(storyteller.gender === "f" ? "rcp.page.leadF" : storyteller.gender === "m" ? "rcp.page.leadM" : "rcp.page.leadN", { name: storyteller.name })}
         </p>
       </header>
 
-      {all.length === 0 && <p className="text-elder text-ink-soft">Пока здесь пусто — запишите рецепт, и он появится в книге.</p>}
+      {all.length === 0 && <p className="text-elder text-ink-soft">{t("rcp.page.empty")}</p>}
 
       {all.map((r) => {
         const card = cards.get(r.storyId);
@@ -77,9 +81,9 @@ export default async function FamilyRecipesPage({ params }: { params: Promise<{ 
             <RecipeCard recipe={r} />
             {second && card?.tr[second] ? <RecipeCard recipe={card.tr[second]!} lang={second} /> : null}
             <a href={listenPath(r.voiceStoryId)} className={buttonCls("secondary", "md", "button self-start")}>
-              Послушать рецепт
+              {t("rcp.page.listen")}
             </a>
-            {hidden && <p className="text-ink-soft">Этот рецепт в книге не печатаем.</p>}
+            {hidden && <p className="text-ink-soft">{t("rcp.page.hidden")}</p>}
             {canWrite && (
               <form action={decidePageAction}>
                 <input type="hidden" name="token" value={token} />
@@ -87,7 +91,7 @@ export default async function FamilyRecipesPage({ params }: { params: Promise<{ 
                 <input type="hidden" name="id" value={r.storyId} />
                 <input type="hidden" name="choice" value={hidden ? "show" : "hide"} />
                 <button type="submit" data-testid={hidden ? "recipe-show" : "recipe-hide"} className={buttonCls("quiet", "md", "self-start")}>
-                  {hidden ? "Печатать в книге" : "Не печатать этот рецепт"}
+                  {hidden ? t("rcp.page.show") : t("rcp.page.hide")}
                 </button>
               </form>
             )}
@@ -96,8 +100,8 @@ export default async function FamilyRecipesPage({ params }: { params: Promise<{ 
       })}
 
       {more && (
-        <Link href={`/record/${t}/recipe?start=1`} data-testid="family-recipes-record" className={`button ${buttonCls("primary", "lg", MAIN)}`}>
-          {all.length ? "Записать ещё рецепт" : "Записать рецепт"}
+        <Link href={`/record/${tk}/recipe?start=1`} data-testid="family-recipes-record" className={`button ${buttonCls("primary", "lg", MAIN)}`}>
+          {all.length ? t("rcp.page.more") : t("rcp.page.first")}
         </Link>
       )}
     </main>

@@ -1,6 +1,7 @@
 "use client";
 // Загрузка аудио прямо в Storage: /api/upload-url → PUT по подписанной ссылке (мимо функции Vercel).
 // А4-1 (флаг files_enc): ссылка ведёт в приложение — сервер шифрует запись; большой файл — частями (`chunkBytes`).
+import { browserT } from "@/lib/i18n/browser";
 import type { Take } from "./useRecorder";
 
 export class UploadError extends Error {}
@@ -13,7 +14,7 @@ export async function postJson<T>(url: string, token: string, body: Record<strin
   });
   const data = (await res.json().catch(() => ({}))) as T & { message?: string; error?: string };
   if (!res.ok) {
-    const err = new UploadError(data.message ?? "Не получилось отправить. Проверьте интернет и попробуйте ещё раз.");
+    const err = new UploadError(data.message ?? browserT()("up.fail"));
     (err as UploadError & { status?: number; code?: string }).status = res.status;
     (err as UploadError & { code?: string }).code = data.error;
     throw err;
@@ -46,9 +47,9 @@ function put(url: string, blob: Blob, mime: string, onProgress?: (p: number) => 
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
     };
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new UploadError(`Хранилище ответило ${xhr.status}. Попробуйте ещё раз.`)));
-    xhr.onerror = () => reject(new UploadError("Пропал интернет во время отправки. Запись у вас — нажмите «Отправить» ещё раз."));
-    xhr.ontimeout = () => reject(new UploadError("Отправка заняла слишком долго. Попробуйте ещё раз."));
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new UploadError(browserT()("up.store", { status: xhr.status }))));
+    xhr.onerror = () => reject(new UploadError(browserT()("up.offline")));
+    xhr.ontimeout = () => reject(new UploadError(browserT()("up.timeout")));
     xhr.timeout = 5 * 60_000;
     xhr.send(blob);
   });

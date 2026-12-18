@@ -10,8 +10,9 @@ import type { ReactNode } from "react";
 import type { ChapterPiece } from "@/lib/book/chapters";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView } from "@/lib/book/view/types";
-import { decisionsCountText, type DecisionItem } from "@/lib/decisions/items";
-import { wordsCountText, type WordCheck } from "@/lib/decisions/words";
+import type { DecisionItem } from "@/lib/decisions/items";
+import type { WordCheck } from "@/lib/decisions/words";
+import { RU_TX, type TX } from "@/lib/i18n/ru-t";
 import { BackLink } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
@@ -51,7 +52,7 @@ function Choice({ action, hidden, item, choice, label, cls }: { action: Action; 
   );
 }
 
-function Change({ item }: { item: DecisionItem }) {
+function Change({ item, tx }: { item: DecisionItem; tx: TX }) {
   const c = item.change;
   if (!c) return null;
   return (
@@ -64,7 +65,7 @@ function Change({ item }: { item: DecisionItem }) {
           </span>
           <span className="text-sm text-muted">{c.wasWhere}</span>
         </span>
-        <span aria-label="стало" className="text-seal">
+        <span aria-label={tx.t("dec.becomes")} className="text-seal">
           →
         </span>
         <span className="flex flex-col">
@@ -96,7 +97,7 @@ function Marked({ w }: { w: WordCheck }) {
  * Чат C (флаг asr_review): «Проверьте слово» — сомнительное место расшифровки. Варианты: как, вероятно, сказано; как
  * услышали; свой. Ответ — обычная форма (работает и без JS): слово в тексте рассказа, в словаре семьи, карточка уходит.
  */
-function WordCard({ w, action, hidden, canDecide }: { w: WordCheck; action: Action; hidden: Record<string, string>; canDecide: boolean }) {
+function WordCard({ w, action, hidden, canDecide, tx }: { w: WordCheck; action: Action; hidden: Record<string, string>; canDecide: boolean; tx: TX }) {
   const fields = (pick: string) => (
     <>
       {Object.entries(hidden).map(([k, v]) => (
@@ -111,7 +112,7 @@ function WordCard({ w, action, hidden, canDecide }: { w: WordCheck; action: Acti
   );
   return (
     <li data-testid="word-check" data-key={w.key} className={cardCls("paper", "md", "flex flex-col gap-3")}>
-      <p className="text-sm tracking-widest text-seal uppercase">{w.storyTitle ? `Рассказ «${w.storyTitle}»` : "Рассказ"}</p>
+      <p className="text-sm tracking-widest text-seal uppercase">{w.storyTitle ? tx.t("dec.storyOf", { title: w.storyTitle }) : tx.t("dec.story")}</p>
       <p data-testid="word-sentence" className="font-serif text-lg text-ink">
         <Marked w={w} />
       </p>
@@ -129,17 +130,17 @@ function WordCard({ w, action, hidden, canDecide }: { w: WordCheck; action: Acti
           <form action={action}>
             {fields("heard")}
             <button type="submit" data-testid="word-keep" className={w.suggestion ? secondary : primary}>
-              как услышали: {w.heard}
+              {tx.t("dec.heard", { word: w.heard })}
             </button>
           </form>
           <form action={action} className="flex flex-col gap-2">
             {fields("own")}
             <label className="flex flex-col gap-1">
-              <span className="text-sm text-ink-soft">Свой вариант</span>
-              <input name="word" required maxLength={60} autoComplete="off" placeholder="Как должно быть в книге" data-testid="word-own" className={field} />
+              <span className="text-sm text-ink-soft">{tx.t("dec.own")}</span>
+              <input name="word" required maxLength={60} autoComplete="off" placeholder={tx.t("dec.ownPh")} data-testid="word-own" className={field} />
             </label>
             <button type="submit" data-testid="word-own-save" className={secondary}>
-              Так верно
+              {tx.t("dec.ownOk")}
             </button>
           </form>
         </div>
@@ -148,11 +149,11 @@ function WordCard({ w, action, hidden, canDecide }: { w: WordCheck; action: Acti
   );
 }
 
-function Fact({ item, caps, action, hidden, treeHref }: { item: DecisionItem; caps: BookCapabilities; action: Action; hidden: Record<string, string>; treeHref: string | null }) {
+function Fact({ item, caps, action, hidden, treeHref, tx }: { item: DecisionItem; caps: BookCapabilities; action: Action; hidden: Record<string, string>; treeHref: string | null; tx: TX }) {
   const keep = item.actions[0];
   const isProfile = item.ref.type === "profile";
   // «Исправить»: анкетный вопрос о родителях — на древе; остальное — в рассказе
-  const fixLinks = isProfile && (item.onTree || !item.fromStory) && treeHref ? [{ href: treeHref, label: "Исправить на древе" }] : item.links.map((l) => ({ href: l.href, label: `Исправить: ${l.label}` }));
+  const fixLinks = isProfile && (item.onTree || !item.fromStory) && treeHref ? [{ href: treeHref, label: tx.t("dec.fixTree") }] : item.links.map((l) => ({ href: l.href, label: tx.t("dec.fix", { label: l.label }) }));
   return (
     <li>
       <details data-testid={`fact-${item.ref.type}`} className={details}>
@@ -172,7 +173,7 @@ function Fact({ item, caps, action, hidden, treeHref }: { item: DecisionItem; ca
         </summary>
         <div className="disclosure-body">
         <div className="flex flex-col gap-3 px-4 pb-4">
-          <Change item={item} />
+          <Change item={item} tx={tx} />
           <p className="text-ink-soft">{item.text}</p>
           {caps.canDecide ? (
             <div className="flex flex-col gap-2">
@@ -180,7 +181,7 @@ function Fact({ item, caps, action, hidden, treeHref }: { item: DecisionItem; ca
                 keep ? <Choice action={action} hidden={hidden} item={item} choice={keep.choice} label={keep.label} cls={secondary} /> : null
               ) : (
                 <>
-                  {isProfile && item.fromStory ? <Choice action={action} hidden={hidden} item={item} choice="story" label="Как в рассказе" cls={primary} /> : null}
+                  {isProfile && item.fromStory ? <Choice action={action} hidden={hidden} item={item} choice="story" label={tx.t("dec.asStory")} cls={primary} /> : null}
                   {/* #772: расхождение между главами — правка другого рассказа с подсказкой значения */}
                   {caps.canEdit
                     ? (item.asIn ?? []).map((l) => (
@@ -189,7 +190,7 @@ function Fact({ item, caps, action, hidden, treeHref }: { item: DecisionItem; ca
                         </Link>
                       ))
                     : null}
-                  {keep ? <Choice action={action} hidden={hidden} item={item} choice={keep.choice} label={isProfile ? "Как в анкете" : keep.label} cls={secondary} /> : null}
+                  {keep ? <Choice action={action} hidden={hidden} item={item} choice={keep.choice} label={isProfile ? tx.t("dec.asProfile") : keep.label} cls={secondary} /> : null}
                 </>
               )}
             </div>
@@ -208,7 +209,7 @@ function Fact({ item, caps, action, hidden, treeHref }: { item: DecisionItem; ca
   );
 }
 
-function ViewChoice({ item, view, caps, action, hidden }: { item: DecisionItem; view: BookView; caps: BookCapabilities; action: Action; hidden: Record<string, string> }) {
+function ViewChoice({ item, view, caps, action, hidden, tx }: { item: DecisionItem; view: BookView; caps: BookCapabilities; action: Action; hidden: Record<string, string>; tx: TX }) {
   const section = view.sections.find((s) => s.block === item.block);
   const chapterParas = section?.chapter ? paras(section.chapter.texts[0]?.pieces ?? []) : [];
   const chapterPreview = cut((chapterParas.length ? chapterParas.slice(0, 2).join(" ") : (item.chapterText ?? item.preview ?? "")).replace(/\s+/g, " ").trim());
@@ -231,7 +232,7 @@ function ViewChoice({ item, view, caps, action, hidden }: { item: DecisionItem; 
         <summary className={summary}>
           <span className="flex min-w-0 flex-col">
             <span className="font-semibold text-ink">{item.title}</span>
-            <span className="text-sm text-ink-soft">{asChapter ? "сейчас — главой" : "сейчас — рассказами"}</span>
+            <span className="text-sm text-ink-soft">{asChapter ? tx.t("dec.nowChapter") : tx.t("dec.nowStories")}</span>
           </span>
           <span aria-hidden className="shrink-0 text-seal transition-transform group-open:rotate-90">
             ›
@@ -241,29 +242,29 @@ function ViewChoice({ item, view, caps, action, hidden }: { item: DecisionItem; 
         <div className="flex flex-col gap-3 px-4 pb-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className={`flex flex-col gap-2 rounded-card px-4 py-3 ${asChapter ? "border border-jade/50 bg-paper-deep" : "bg-paper-deep"}`}>
-              <p className="text-sm tracking-widest text-seal uppercase">Главой</p>
+              <p className="text-sm tracking-widest text-seal uppercase">{tx.t("dec.asChapter")}</p>
               <p data-testid="preview-chapter" className="font-serif text-ink-soft">
-                {chapterPreview || "Текст главы появится после сборки."}
+                {chapterPreview || tx.t("dec.noChapter")}
               </p>
             </div>
             <div className={`flex flex-col gap-2 rounded-card px-4 py-3 ${!asChapter ? "border border-jade/50 bg-paper-deep" : "bg-paper-deep"}`}>
-              <p className="text-sm tracking-widest text-seal uppercase">Рассказами</p>
+              <p className="text-sm tracking-widest text-seal uppercase">{tx.t("dec.asStories")}</p>
               {titles.length ? (
                 <ul data-testid="preview-stories" className="flex list-disc flex-col gap-1 pl-5 text-ink-soft">
-                  {titles.slice(0, 5).map((t, i) => (
-                    <li key={i}>{t}</li>
+                  {titles.slice(0, 5).map((title, i) => (
+                    <li key={i}>{title}</li>
                   ))}
-                  {titles.length > 5 ? <li>и ещё {titles.length - 5}</li> : null}
+                  {titles.length > 5 ? <li>{tx.t("dec.more", { n: titles.length - 5 })}</li> : null}
                 </ul>
               ) : (
-                <p className="text-ink-soft">Каждый рассказ — отдельно, как записан.</p>
+                <p className="text-ink-soft">{tx.t("dec.each")}</p>
               )}
             </div>
           </div>
           <p className="text-sm text-muted">{item.text}</p>
-          <div role="group" aria-label="Как показывать главу" className="grid grid-cols-2 gap-2">
-            {option(asChapter, "Главой")}
-            {option(!asChapter, "Рассказами")}
+          <div role="group" aria-label={tx.t("dec.groupAria")} className="grid grid-cols-2 gap-2">
+            {option(asChapter, tx.t("dec.asChapter"))}
+            {option(!asChapter, tx.t("dec.asStories"))}
           </div>
         </div>
         </div>
@@ -279,6 +280,7 @@ export function DecisionsPage({
   hidden,
   message,
   top,
+  tx = RU_TX,
 }: {
   view: BookView;
   caps: BookCapabilities;
@@ -287,6 +289,8 @@ export function DecisionsPage({
   hidden: Record<string, string>;
   message?: { text: string; ok: boolean } | null;
   top?: ReactNode;
+  /** Л9c: подписи на языке интерфейса (семья); центр и киоск — без него, по-русски */
+  tx?: TX;
 }) {
   const d = view.decisions;
   const hub = view.hrefs.hub;
@@ -296,13 +300,13 @@ export function DecisionsPage({
     <main data-testid="decisions-page" className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-6">
       {hub ? (
         <nav className="flex min-h-14 items-center border-b border-line">
-          <BackLink href={`${hub}#tile-decisions`}>← Оглавление</BackLink>
+          <BackLink href={`${hub}#tile-decisions`}>{tx.t("ch.toc")}</BackLink>
         </nav>
       ) : null}
       {top}
       <header className="flex flex-col gap-2">
         <h1 className="flex items-center gap-3 font-serif text-3xl">
-          Решения
+          {tx.t("dec.title")}
           {d && d.count > 0 ? (
             <span data-testid="decisions-count" className="rounded-full bg-seal px-3 py-1 font-sans text-sm font-semibold text-paper">
               {d.count}
@@ -310,7 +314,7 @@ export function DecisionsPage({
           ) : null}
         </h1>
         <p className="text-ink-soft">
-          {d && d.count > 0 ? `${decisionsCountText(d.count)}. ` : "Вопросов к вам сейчас нет. "}В книге мы сами ничего не меняем — решаете вы. В PDF эта страница не попадает.
+          {d && d.count > 0 ? `${tx.tp("dec.count", d.count)}. ` : `${tx.t("dec.none")} `}{tx.t("dec.lead")}
         </p>
       </header>
 
@@ -323,14 +327,14 @@ export function DecisionsPage({
       {d?.words.length ? (
         <section aria-labelledby="words-title" data-testid="word-checks" className="flex flex-col gap-3">
           <h2 id="words-title" className="font-serif text-2xl">
-            Проверьте слово
+            {tx.t("dec.words")}
           </h2>
           <p className="text-ink-soft">
-            {`${wordsCountText(d.words.length)} мы расслышали неуверенно. Выберите, как верно, — поправим в рассказе и запомним для следующих записей.`}
+            {tx.tp("dec.wordsLead", d.words.length)}
           </p>
           <ul className="flex flex-col gap-3">
             {d.words.map((w) => (
-              <WordCard key={w.key} w={w} action={action} hidden={hidden} canDecide={caps.canDecide} />
+              <WordCard key={w.key} w={w} action={action} hidden={hidden} canDecide={caps.canDecide} tx={tx} />
             ))}
           </ul>
         </section>
@@ -338,21 +342,21 @@ export function DecisionsPage({
 
       <section aria-labelledby="facts-title" className="flex flex-col gap-3">
         <h2 id="facts-title" className="font-serif text-2xl">
-          Факты
+          {tx.t("dec.facts")}
         </h2>
         {open.length ? (
           <ul data-testid="facts" className="flex flex-col gap-3">
             {open.map((item) => (
-              <Fact key={`${item.ref.type}:${item.ref.id}`} item={item} caps={caps} action={action} hidden={hidden} treeHref={view.hrefs.tree} />
+              <Fact key={`${item.ref.type}:${item.ref.id}`} item={item} caps={caps} action={action} hidden={hidden} treeHref={view.hrefs.tree} tx={tx} />
             ))}
           </ul>
         ) : (
-          <p className={cardCls("deep", "md", "text-ink-soft")}>Анкета, рассказы и древо друг с другом не спорят.</p>
+          <p className={cardCls("deep", "md", "text-ink-soft")}>{tx.t("dec.noFacts")}</p>
         )}
         {done.length ? (
           <details className={details}>
             <summary className={summary}>
-              <span className="font-semibold text-ink">Решённые — {done.length}</span>
+              <span className="font-semibold text-ink">{tx.t("dec.doneN", { n: done.length })}</span>
               <span aria-hidden className="text-seal transition-transform group-open:rotate-90">
                 ›
               </span>
@@ -360,7 +364,7 @@ export function DecisionsPage({
             <div className="disclosure-body">
             <ul className="flex flex-col gap-3 px-4 pb-4">
               {done.map((item) => (
-                <Fact key={`${item.ref.type}:${item.ref.id}`} item={item} caps={caps} action={action} hidden={hidden} treeHref={view.hrefs.tree} />
+                <Fact key={`${item.ref.type}:${item.ref.id}`} item={item} caps={caps} action={action} hidden={hidden} treeHref={view.hrefs.tree} tx={tx} />
               ))}
             </ul>
             </div>
@@ -370,17 +374,17 @@ export function DecisionsPage({
 
       <section aria-labelledby="views-title" className="flex flex-col gap-3">
         <h2 id="views-title" className="font-serif text-2xl">
-          Как показывать главы
+          {tx.t("dec.views")}
         </h2>
-        <p className="text-ink-soft">Глава — рассказы раздела одним связным текстом. Если так нравится меньше, раздел можно показывать рассказами по отдельности — и здесь, и в новом PDF.</p>
+        <p className="text-ink-soft">{tx.t("dec.viewsLead")}</p>
         {d?.views.length ? (
           <ul data-testid="views" className="flex flex-col gap-3">
             {d.views.map((item) => (
-              <ViewChoice key={item.ref.id} item={item} view={view} caps={caps} action={action} hidden={hidden} />
+              <ViewChoice key={item.ref.id} item={item} view={view} caps={caps} action={action} hidden={hidden} tx={tx} />
             ))}
           </ul>
         ) : (
-          <p className={cardCls("deep", "md", "text-ink-soft")}>Выбирать пока не из чего: собранных глав ещё нет.</p>
+          <p className={cardCls("deep", "md", "text-ink-soft")}>{tx.t("dec.noViews")}</p>
         )}
         {d?.recipes.length ? (
           <ul className="flex flex-col gap-3">

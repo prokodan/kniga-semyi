@@ -5,6 +5,8 @@ import "server-only";
 import { bookRepoOrNull } from "@/lib/db/book";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { dropStaleTranslations, pipeline, PipelineError, runStep, STATUS_MESSAGE } from "@/lib/pipeline";
+import { RU_T } from "@/lib/i18n/ru-t";
+import type { T } from "@/lib/i18n/translate";
 import type { BookLang, Story } from "@/lib/types";
 import { draftChanged, quoteMatch, type DraftFields, type DraftSaveResult } from "./draft";
 
@@ -12,7 +14,7 @@ type DraftPatch = Pick<Story, "title" | "quote" | "text_ru" | "title_ko" | "quot
 
 const g = globalThis as { __interviewMemoryRepo?: MemoryInterviewRepo };
 
-async function writeStory(storyId: string, patch: DraftPatch): Promise<void> {
+async function writeStory(storyId: string, patch: DraftPatch, t: T = RU_T): Promise<void> {
   const repo = bookRepoOrNull(); // А3-5: область book
   if (repo) {
     // #246: правка семьи → story_texts.origin = family в той же записи (зеркало читает заголовок, миграция 20261128213000)
@@ -22,7 +24,7 @@ async function writeStory(storyId: string, patch: DraftPatch): Promise<void> {
   // Локально без базы — та же карта историй, что у конвейера и интервью-агента (lib/pipeline/index.ts).
   g.__interviewMemoryRepo ??= new MemoryInterviewRepo();
   const s = g.__interviewMemoryRepo.stories.get(storyId);
-  if (!s) throw new PipelineError("not_found", "История не найдена");
+  if (!s) throw new PipelineError("not_found", t("dr.srv.notFound"));
   Object.assign(s, patch, { updated_at: new Date().toISOString() });
 }
 
@@ -33,11 +35,12 @@ export class DraftError extends Error {
   }
 }
 
-export async function saveDraft(storyId: string, token: string, fields: DraftFields): Promise<DraftSaveResult> {
+/** Л9c (#1177): `t` — язык интерфейса для сообщений семье; без него — русский, как было. */
+export async function saveDraft(storyId: string, token: string, fields: DraftFields, t: T = RU_T): Promise<DraftSaveResult> {
   const story = await pipeline.view(storyId, { token }); // not_found / forbidden → PipelineError
-  if (story.isFollowup) throw new DraftError("Это ответ на уточнение — правьте основную главу");
+  if (story.isFollowup) throw new DraftError(t("dr.srv.followup"));
   if (!story.text_ru || story.status === "transcribing" || story.status === "editing") {
-    throw new DraftError("Глава ещё собирается — откройте правку, когда она будет готова");
+    throw new DraftError(t("dr.srv.building"));
   }
 
   // Цитата расходится с текстом только написанием («У штабе» / «Уштобе») — не предупреждение.
@@ -45,7 +48,7 @@ export async function saveDraft(storyId: string, token: string, fields: DraftFie
   const quoteWarning = match === "missing";
   const quoteSpelling = match === "spelling";
   if (!draftChanged(story, fields)) {
-    return { storyId, changed: false, quoteWarning, quoteSpelling, status: story.status, done: story.done, queued: false, message: "Правок нет — всё как было" };
+    return { storyId, changed: false, quoteWarning, quoteSpelling, status: story.status, done: story.done, queued: false, message: t("dr.srv.noChange") };
   }
 
   // Новый русский текст → старый перевод больше не верен: очищаем KR, следующий шаг по данным — translate.
@@ -58,7 +61,7 @@ export async function saveDraft(storyId: string, token: string, fields: DraftFie
     text_ko: null,
     status: "translating",
     error: null,
-  });
+  }, t);
   // #298: и казахский перевод (story_texts) — заново, даже если поменялись только заголовок или цитата
   try {
     await dropStaleTranslations(storyId);
@@ -77,7 +80,7 @@ export async function saveDraft(storyId: string, token: string, fields: DraftFie
       done: res.done,
       queued: res.queued,
       retryInMinutes: res.retryInMinutes,
-      message: res.done ? "Сохранили, перевод обновлён" : res.message,
+      message: res.done ? t("dr.srv.savedTr") : res.message,
     };
   } catch (e) {
     // Правка уже сохранена; перевод догонит экран главы (он сам двигает /process).
@@ -91,10 +94,10 @@ export async function saveDraft(storyId: string, token: string, fields: DraftFie
  * правка семьи не перетирается переводом ИИ; правка оригинала — переводы заново, правки других языков остаются с флажком
  * «ваша правка сохранена — проверьте». Русская история (оригинал — text_ru) сюда не идёт — saveDraft выше.
  */
-export async function saveStoryTextDraft(storyId: string, token: string, lang: BookLang, fields: DraftFields): Promise<DraftSaveResult> {
+export async function saveStoryTextDraft(storyId: string, token: string, lang: BookLang, fields: DraftFields, t: T = RU_T): Promise<DraftSaveResult> {
   const match = quoteMatch(fields.quote, fields.text_ru);
   const res = await pipeline.editText(storyId, lang, { title: fields.title, text: fields.text_ru, quote: fields.quote || null }, { token });
   const base = { storyId, changed: res.changed, quoteWarning: match === "missing", quoteSpelling: match === "spelling", status: res.status, done: res.done, queued: res.queued };
-  if (!res.changed) return { ...base, message: "Правок нет — всё как было" };
-  return { ...base, ...(res.retryInMinutes ? { retryInMinutes: res.retryInMinutes } : {}), message: res.done ? "Сохранили" : res.message };
+  if (!res.changed) return { ...base, message: t("dr.srv.noChange") };
+  return { ...base, ...(res.retryInMinutes ? { retryInMinutes: res.retryInMinutes } : {}), message: res.done ? t("dr.srv.saved") : res.message };
 }

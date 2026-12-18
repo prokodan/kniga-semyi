@@ -15,7 +15,7 @@ const STEPS: Step[] = [
   {
     step: "интервью: экран записи, «Рецепт семьи», диктофон",
     paths: ["app/(family)/record", "components/recorder", "app/(family)/_ui/InterviewProgress.tsx", "app/(family)/_ui/progress-line.ts"],
-    now: 62,
+    now: 0, // Л9c: было 62 (18.12) — ключи rcp.* / recr.* / up.* / iv.* словаря interview.ts
     issue: "#1177",
   },
   {
@@ -25,11 +25,11 @@ const STEPS: Step[] = [
       "components/book/SectionPage.tsx", "components/book/v3/SectionPageV3.tsx", "components/book/ChapterProgress.tsx", "components/book/ChapterText.tsx",
       "components/book/StoriesList.tsx", "components/book/v3/ChapterLang.tsx", "components/book/v3/SpreadV3.tsx",
     ],
-    now: 146, // Л9d: −23 — плеер /listen (VoicePlayer, ChapterVoices) переехал в шаг «/listen и QR» (#1433); было 169
+    now: 0, // Л9c: было 169 (18.12) — ключи ch.* / dr.* словарей chapter.ts / draft.ts
     issue: "#1177",
   },
-  { step: "уровень книги: «Решения», «Рецепты»", paths: ["app/(family)/f/[token]/decisions", "app/(family)/f/[token]/recipes", "components/book/DecisionsPage.tsx", "components/decisions"], now: 46, issue: "#1177" },
-  { step: "словарь имён и «Проверьте слово»", paths: ["app/(family)/f/[token]/names"], now: 42, issue: "#1177" },
+  { step: "уровень книги: «Решения», «Рецепты»", paths: ["app/(family)/f/[token]/decisions", "app/(family)/f/[token]/recipes", "components/book/DecisionsPage.tsx", "components/decisions"], now: 0, issue: "" }, // Л9c: было 46 — ключи dec.* / rcp.page.*
+  { step: "словарь имён и «Проверьте слово»", paths: ["app/(family)/f/[token]/names"], now: 0, issue: "" }, // Л9c: было 42 — ключи nm.*
   { step: "PDF: страница сборки книги", paths: ["app/book"], now: 0, issue: "" },
   {
     step: "/listen и QR (экран читателя)",
@@ -62,8 +62,8 @@ describe("экраны пути семьи: русские строки вне �
     if (s.now > 0) it.fails(`${s.step}: переведён целиком (сейчас ${s.now} строк по-русски) · ${s.issue}`, () => expect(count(ROOT, s.paths).total).toBe(0));
   }
 
-  it("итог: 296 строк на 4 шагах (18.12: было 808 на 10; Л8e −125; Л8b −55; Л9d −332 — PDF, древо, сказки, плеер /listen) — число для отчёта", () => {
-    expect(STEPS.reduce((a, s) => a + count(ROOT, s.paths).total, 0)).toBeLessThanOrEqual(296);
+  it("итог: 0 строк на 4 шагах (18.12: было 808 на 10; Л8e −125 — «Добавить язык» и подарок; Л8b −55 — /listen; Л9d −332 — PDF, древо, сказки, плеер; Л9c −319 — интервью, история и глава, «Решения»/«Рецепты», словарь имён) — число для отчёта", () => {
+    expect(STEPS.reduce((a, s) => a + count(ROOT, s.paths).total, 0)).toBeLessThanOrEqual(0);
   });
 
   it("счётчик видит русскую строку и не считает комментарии, таблицы подписей по языкам и казахский / украинский текст", () => {

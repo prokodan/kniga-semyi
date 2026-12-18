@@ -8,14 +8,16 @@ import { useEffect, useRef, useState } from "react";
 import { cardCls } from "@/components/ui/Card";
 import { pollDelay } from "@/lib/poll/backoff";
 import { onceVisible, tabHidden } from "@/lib/poll/visibility";
+import { useT } from "@/lib/i18n/client";
+import type { Key } from "@/lib/i18n/translate";
 import type { FastStage, FastView } from "@/lib/book/assemble/refresh-core";
 
 export const POLL_MS = 5_000;
 
-const STAGES: readonly { id: FastStage; label: string }[] = [
-  { id: "assemble", label: "собираем" },
-  { id: "check", label: "проверяем" },
-  { id: "translate", label: "переводим" },
+const STAGES: readonly { id: FastStage; label: Key }[] = [
+  { id: "assemble", label: "ch.pr.assemble" },
+  { id: "check", label: "ch.pr.check" },
+  { id: "translate", label: "ch.pr.translate" },
 ];
 
 // Флаг poll_backoff (хвост А1г № 6, чат Т1): `pollBackoff` — решает сервер страницы; 5 с, после двух минут без изменений 10 с.
@@ -36,6 +38,7 @@ export function ChapterProgress({
   multi?: boolean;
 }) {
   const router = useRouter();
+  const { t } = useT();
   const [view, setView] = useState<FastView>(initial);
   const version = useRef(initial.version);
   const viewStage = useRef(initial.stage);
@@ -98,18 +101,18 @@ export function ChapterProgress({
   return (
     <div role="status" aria-live="polite" data-testid="chapter-progress" data-stage={view.stage} className={cardCls("deep", "md", "flex flex-col gap-3 text-ink-soft")}>
       <p className="text-ink">
-        {view.kind === "update" ? "Обновляем главу после вашей правки…" : "Собираем главу из ваших рассказов… обычно 1–2 минуты."}
+        {view.kind === "update" ? t("ch.pr.update") : t("ch.pr.build")}
       </p>
-      <ol className="flex flex-wrap items-center gap-2 text-sm" aria-label="Этапы">
+      <ol className="flex flex-wrap items-center gap-2 text-sm" aria-label={t("ch.pr.stages")}>
         {stages.map((s, i) => (
           <li key={s.id} data-done={i < at || undefined} data-current={i === at || undefined} className={i === at ? "font-semibold text-seal" : i < at ? "text-ink" : "text-muted"}>
             {i < at ? "✓ " : ""}
-            {s.label}
+            {t(s.label)}
             {i < stages.length - 1 ? <span aria-hidden className="text-muted"> →</span> : null}
           </li>
         ))}
       </ol>
-      <p className="text-sm text-muted">Пока можно читать рассказы ниже — глава появится здесь сама.</p>
+      <p className="text-sm text-muted">{t("ch.pr.readBelow")}</p>
     </div>
   );
 }

@@ -15,10 +15,15 @@ import { bookAny } from "./ru/book-any";
 import { bookTexts } from "./ru/book-texts";
 import { pay } from "./ru/pay";
 import { listen } from "./ru/listen";
+import { interview } from "./ru/interview";
+import { chapter } from "./ru/chapter";
+import { draft } from "./ru/draft";
+import { decisions } from "./ru/decisions";
+import { names } from "./ru/names";
 import { tree } from "./ru/tree";
 import { pdfpage } from "./ru/pdfpage";
 import { tale } from "./ru/tale";
 
-export const ru = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale } as const;
+export const ru = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...interview, ...chapter, ...draft, ...decisions, ...names } as const;
 
 export type Key = keyof typeof ru;

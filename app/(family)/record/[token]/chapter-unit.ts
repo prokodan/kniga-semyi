@@ -2,7 +2,10 @@
 // Глава = раздел карты жизни (сборщик книги #407). Закончена, когда раздел пройден (blockDone). Кнопка → глава раздела на
 // странице семьи, «Посмотреть главу «Корни»». (2C-2: режим «глава = история» v1 удалён.)
 // Чистые функции без React — проверяются тестом.
+import { makeT, type T } from "@/lib/i18n/translate";
 import type { LifeBlock } from "@/lib/types";
+
+const RU = makeT("ru");
 
 export interface ChapterUnit {
   label: string;
@@ -14,7 +17,7 @@ export interface ChapterUnit {
 }
 
 /** Чат T: раздел закрыт — глава собирается сразу, как готов последний рассказ. */
-export const SECTION_NOTE = "Рассказы главы уже можно открыть и прочитать. В один связный текст глава соберётся сама — обычно за 1–2 минуты.";
+export const SECTION_NOTE = RU("iv.cu.note");
 
 /** Что интервью ответило после рассказа (подмножество AnswerResult экрана записи). */
 export interface AfterAnswer {
@@ -31,14 +34,15 @@ export function sectionChapterHref(token: string, block: LifeBlock): string {
 }
 
 /** Глава, законченная этим ответом, или null — экран сразу идёт к следующему вопросу. */
-export function finishedChapter(r: AfterAnswer, ctx: { token: string }): ChapterUnit | null {
+export function finishedChapter(r: AfterAnswer, ctx: { token: string; t?: T }): ChapterUnit | null {
+  const t = ctx.t ?? RU;
   if (r.type === "followup" || r.pause) return null; // ещё уточняем / трудная тема — не останавливаем разговор кнопкой
   if (r.type !== "blockDone" || !r.block) return null;
   const title = r.blockTitle?.ru ?? "";
   return {
-    label: title ? `Посмотреть главу «${title}»` : "Посмотреть главу",
+    label: title ? t("iv.cu.view", { title }) : t("iv.cu.viewNo"),
     href: sectionChapterHref(ctx.token, r.block),
-    lead: title ? `Глава «${title}» записана.` : "Глава записана.",
-    note: SECTION_NOTE,
+    lead: title ? t("iv.cu.lead", { title }) : t("iv.cu.leadNo"),
+    note: t("iv.cu.note"),
   };
 }

@@ -6,25 +6,27 @@
 import Link from "next/link";
 import { cardCls } from "@/components/ui/Card";
 import { foreignCaption, type ForeignPiece } from "@/lib/book/pieces";
+import { RU_T } from "@/lib/i18n/ru-t";
+import type { T } from "@/lib/i18n/translate";
 
 const href = (token: string, id: string) => `/chapter/${id}?token=${token}`;
 
 /** alone (#735): глава собрана из одних кусков — своих рассказов у раздела нет, подпись другая. */
-export function ForeignLinks({ token, pieces, alone = false }: { token: string; pieces: readonly ForeignPiece[]; alone?: boolean }) {
+export function ForeignLinks({ token, pieces, alone = false, t = RU_T }: { token: string; pieces: readonly ForeignPiece[]; alone?: boolean; t?: T }) {
   if (!pieces.length) return null;
   return (
     <>
       <p className="mt-1 text-sm text-muted">
         {alone
-          ? "Глава собрана из того, что прозвучало в других рассказах, — каждый можно открыть, послушать и поправить имена и даты:"
-          : "В главу вошли и слова из других рассказов — полный рассказ и его голос остались на месте:"}
+          ? t("ch.foreignAlone")
+          : t("ch.foreignSome")}
       </p>
       <ul className="flex flex-col gap-2">
         {pieces.map((p) => (
           <li key={p.storyId} data-testid="foreign-piece-link">
             <Link href={href(token, p.storyId)} className={`press flex min-h-12 items-center justify-between gap-3 active:bg-paper-deep ${cardCls("paper", "none", "px-4 py-3")}`}>
               <span>{foreignCaption(p)}</span>
-              <span className="shrink-0 text-sm text-jade">читать →</span>
+              <span className="shrink-0 text-sm text-jade">{t("ch.read")}</span>
             </Link>
           </li>
         ))}
@@ -33,7 +35,7 @@ export function ForeignLinks({ token, pieces, alone = false }: { token: string; 
   );
 }
 
-export function OrphanPieces({ token, pieces }: { token: string; pieces: readonly ForeignPiece[] }) {
+export function OrphanPieces({ token, pieces, t = RU_T }: { token: string; pieces: readonly ForeignPiece[]; t?: T }) {
   if (!pieces.length) return null;
   return (
     <ul className="flex flex-col gap-2">
@@ -48,7 +50,7 @@ export function OrphanPieces({ token, pieces }: { token: string; pieces: readonl
             : null}
           <Link href={href(token, p.storyId)} className="flex min-h-12 items-center justify-between gap-3 text-sm text-ink-soft">
             <span>{foreignCaption(p)}</span>
-            <span className="shrink-0 text-jade">весь рассказ →</span>
+            <span className="shrink-0 text-jade">{t("ch.readAll")}</span>
           </Link>
         </li>
       ))}
