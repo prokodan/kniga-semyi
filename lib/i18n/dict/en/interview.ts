@@ -41,7 +41,7 @@ export const interview: Record<keyof typeof RU, string> = {
   "recr.found": "We found a recording you didn't get to send. Listen to it and send it — or record again.",
   "recr.foundDur": "We found a recording you didn't get to send ({time}). Listen to it and send it — or record again.",
   "up.fail": "We couldn't send it. Check your internet connection and try again.",
-  "up.storage": "The storage replied with {status}. Please try again.",
+  "up.store": "The storage replied with {status}. Please try again.",
   "up.offline": "The internet dropped while sending. Your recording is safe — tap “Send” again.",
   "up.timeout": "Sending took too long. Please try again.",
   "iv.st.current": "current",

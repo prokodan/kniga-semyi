@@ -47,7 +47,7 @@ function put(url: string, blob: Blob, mime: string, onProgress?: (p: number) => 
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
     };
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new UploadError(browserT()("up.storage", { status: xhr.status }))));
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new UploadError(browserT()("up.store", { status: xhr.status }))));
     xhr.onerror = () => reject(new UploadError(browserT()("up.offline")));
     xhr.ontimeout = () => reject(new UploadError(browserT()("up.timeout")));
     xhr.timeout = 5 * 60_000;

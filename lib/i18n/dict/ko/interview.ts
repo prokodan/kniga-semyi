@@ -41,7 +41,7 @@ export const interview: Record<keyof typeof RU, string> = {
   "recr.found": "보내지 못한 녹음을 찾았어요. 들어 보시고 보내 주시거나 다시 녹음해 주세요.",
   "recr.foundDur": "보내지 못한 녹음({time})을 찾았어요. 들어 보시고 보내 주시거나 다시 녹음해 주세요.",
   "up.fail": "보내지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.",
-  "up.storage": "저장소가 {status} 오류로 응답했어요. 다시 해 주세요.",
+  "up.store": "저장소가 {status} 오류로 응답했어요. 다시 해 주세요.",
   "up.offline": "보내는 중에 인터넷이 끊겼어요. 녹음은 그대로 있으니 「보내기」를 다시 눌러 주세요.",
   "up.timeout": "보내는 데 시간이 너무 오래 걸렸어요. 다시 해 주세요.",
   "iv.st.current": "지금",
