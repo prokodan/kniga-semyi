@@ -153,11 +153,16 @@ const LANG_SCRIPT: Partial<Record<BookLang, { ok: RegExp; name: string }>> = {
   ko: { ok: /[\uAC00-\uD7AF]/u, name: "хангыля" },
 };
 
-export function langIssues(pages: readonly string[], lang: BookLang | undefined): TextIssue[] {
+export function langIssues(pages: readonly string[], lang: BookLang | undefined, names: readonly string[] = []): TextIssue[] {
   const want = lang && lang !== "ru" ? LANG_SCRIPT[lang] : undefined;
   if (!want) return [];
-  return pages.flatMap((p, i) => (want.ok.test(p) ? [] : [{ text: p.slice(0, 80), issue: `язык: стр. ${i + 1} — нет ${want.name} (сказка не на языке книги)` }]));
+  // имена из входа (внуки, рассказчик) пишутся как во входе — их письмо не считаем (у английской сказки «Алина» — не ошибка)
+  const strip = (p: string) => names.filter(Boolean).reduce((t, n) => t.split(n).join(" "), p);
+  return pages.flatMap((p, i) => (want.ok.test(strip(p)) ? [] : [{ text: p.slice(0, 80), issue: `язык: стр. ${i + 1} — нет ${want.name} (сказка не на языке книги)` }]));
 }
+
+/** Л9b: у сказки не по-русски замечание «текст не по-русски» (проверка русской сказки) — не замечание. */
+const notRussianNote = (lang: BookLang | undefined) => (it: TextIssue) => !(lang && lang !== "ru" && /текст не по-русски/.test(it.issue));
 
 export async function runTaleVolumes(o: TaleEvalOptions): Promise<{ runs: TaleVolumeRun[]; available: number; errors: string[] }> {
   const errors: string[] = [];
@@ -200,7 +205,8 @@ export async function runTaleVolumes(o: TaleEvalOptions): Promise<{ runs: TaleVo
     // проверки — с полным именем в источнике: имя героя («Гүлнар») из «Гүлнар (бабушка)» не считается чужим
     const checks = checkTale(tale, { storytellerName: `${o.persona.name} ${firstName(o.persona.name)}`, stories: chapters });
     const all = checks.pages.join("\n");
-    checks.issues.push(...langIssues(checks.pages, o.lang));
+    checks.issues.push(...langIssues(checks.pages, o.lang, [explicit.storytellerName, o.persona.name]));
+    checks.issues = checks.issues.filter(notRussianNote(o.lang));
     for (const it of checks.issues) base.flags[flagKind(it.issue)]++;
     runs.push({
       ...base,
@@ -609,7 +615,8 @@ export async function runTale2Volumes(o: TaleEvalOptions): Promise<{ runs: Tale2
       judged = await judgeTaleLadder(o.ai, taleJudgeInput(`${o.persona.key}:${n}:${density}`, tale, stories), judgeOpts, o.judgeNextAi ? { nextAi: o.judgeNextAi } : {});
       if (judged.error) errors.push(`${o.persona.key} × ${n} разделов (${stories.length} историй), оценщик сюжета: ${judged.error}`);
     }
-    checks.issues.push(...lifeNumbers(checks.pages, stories), ...realWorldIssues(checks.pages, o.lang), ...langIssues(checks.pages, o.lang));
+    checks.issues.push(...lifeNumbers(checks.pages, stories), ...realWorldIssues(checks.pages, o.lang), ...langIssues(checks.pages, o.lang, [input.storytellerName, o.persona.name, ...input.grandchildren]));
+    checks.issues = checks.issues.filter(notRussianNote(o.lang));
     const v = judged?.verdict;
     if (v) {
       // оценщик ответил — «биографию в масках» решает он, а не слова этапов жизни (они остаются числом bioWords)
