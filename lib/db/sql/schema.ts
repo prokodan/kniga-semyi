@@ -95,6 +95,27 @@ export interface AppSettings {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface Audiobooks {
+  id: Generated<string>;
+  family_id: string;
+  lang: string;
+  track: string;
+  status: Generated<string>;
+  voice: string | null;
+  edition: string | null;
+  confirmed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  chapters: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  chapters_total: Generated<number>;
+  chapters_done: Generated<number>;
+  duration_sec: number | null;
+  redo_count: Generated<number>;
+  attempts: Generated<number>;
+  error: string | null;
+  ready_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface AuthCodes {
   id: Generated<string>;
   email_hmac: string;
@@ -1110,6 +1131,7 @@ export interface DB {
   ai_routes: AiRoutes;
   ai_usage: AiUsage;
   app_settings: AppSettings;
+  audiobooks: Audiobooks;
   auth_codes: AuthCodes;
   auth_rate: AuthRate;
   auth_sessions: AuthSessions;

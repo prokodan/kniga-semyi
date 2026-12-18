@@ -14,6 +14,7 @@ import { LIFE_BLOCKS } from "@/lib/types";
 import { isLangCode, layerOf } from "@/lib/i18n/languages";
 import { fixedTexts, group, phrase, PHRASE_LANGS, templatePatterns, type PhraseDef, type PhraseLang } from "@/lib/interview/phrases";
 import { RECIPE_CLARIFY, RECIPE_PHRASES, RECIPE_QUESTIONS } from "@/content/questions/recipe";
+import { introTexts } from "@/lib/audiobook/intro";
 import { ruRule } from "./pronounce";
 import { normalizeText, splitSentences, textKey } from "./text";
 
@@ -216,6 +217,10 @@ export function libraryTexts(): LibraryText[] {
     }
     for (const { def, text } of fixedTexts(lang)) add(text, def.kind as LibraryKind, catalogRef(lang, def), lang);
   }
+  // А1 (#1519, флаг audiobook_v1): заставки глав аудиокниги — «Глава N.» и названия глав версий книги, по-русски и на языках
+  // с голосом. В конце списка: порядок прежних клипов не меняется. Новые клипы — staging (workflow voice-library).
+  for (const t of introTexts("ru")) add(t.text, "bridge", t.ref);
+  for (const lang of voiced) for (const t of introTexts(lang)) add(t.text, "bridge", `${lang}:${t.ref}`, lang);
   cached = [...out.values()];
   return cached;
 }

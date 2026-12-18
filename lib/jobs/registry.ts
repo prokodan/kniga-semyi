@@ -222,6 +222,20 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       },
     },
     {
+      name: "audiobook.build",
+      description:
+        "А1 (#1519, флаг audiobook_v1): аудиокнига, дорожка B «голос рассказчика» — шаг сборки: ответы чистятся (шум, паузы > 1,5 с) " +
+        "по одному с кэшем, глава = заставка + вопрос-клип + ответы → −16 LUFS → m4a + mp3, в конце .m4b с главами; файлы шифруются ключом семьи; " +
+        "продолжение — then с тем же ключом; дорожка A — А2",
+      timeoutMs: heavyStepBudgetMs(), // ≤ бюджета тика (S3b): шаг сам укладывается в срок и отдаёт «ещё»
+      maxAttempts: 4,
+      backoff: { baseMs: 2 * 60_000, capMs: 30 * 60_000 },
+      async run(p, ctx) {
+        const { runAudiobookJob } = await import("@/lib/audiobook/job");
+        return runAudiobookJob(p, ctx);
+      },
+    },
+    {
       name: "audio.compat",
       description:
         "А4-4 (#1043): копия зашифрованной записи для iPhone < iOS 17 (`*.aac.m4a`) — расшифровка ключом семьи → ffmpeg (AAC) → " +
