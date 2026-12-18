@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import { parseStartChoices, spokenChoices, spokenChoicesV3, startDefaultsFor, StartChoiceError } from "@/lib/interview/start-choices";
 import { questionLangOf } from "@/lib/interview/phrases/lang";
 import { detectOrigin } from "@/lib/book/assemble/origin";
+import { nativeStageDef } from "@/lib/i18n/languages";
 import { ALL_BOOK_LANGS } from "@/lib/pipeline/langs";
 import { spokenIdOf, spokenLangsOf } from "@/app/(family)/record/[token]/question-lang";
 import { BOOK_SETS, ISSUES, PACKS, SAMPLES, STORY_LANGS, bookLabel, hasNewLang, type Pack, type StoryLang } from "./dims";
@@ -74,7 +75,7 @@ describe("матрица · /start: рассказ по-корейски (Л8d, 
     expect(questionLangOf(["ru", "koryo"])).toBe("ru");
   });
   it("со spoken_ko — вариант на /start и в листе «Вопросы»; пакет традиций не добавляется; вопросы по-корейски", () => {
-    expect(spokenChoicesV3(SPOKEN_ON).map((c) => c.id)).toEqual(["ru,koryo", "ru", "ru,kk", "kk", "en", "uk", "ko"]);
+    expect(spokenChoicesV3({ ...SPOKEN_ON, tr: false }).map((c) => c.id)).toEqual(["ru,koryo", "ru", "ru,kk", "kk", "en", "uk", "ko"]);
     expect(spokenLangsOf("ko", SPOKEN_ON)).toEqual(["ko"]);
     expect(spokenIdOf(["ko"])).toBe("ko");
     const r = parseStartChoices({ packs: [], spoken: "ko", book: "ko,ru" }, true, SPOKEN_ON, true);
@@ -98,6 +99,31 @@ describe("матрица · /start: рассказ по-корейски (Л8d, 
       expect(r.original, lang).toBe("ru");
       expect(r.calls.filter((c) => c.step === "edit").map((c) => c.lang), lang).toEqual(["ru"]);
     }
+  });
+});
+
+describe("матрица · /start: рассказ по-турецки (ТР2, решение Данила 19.12, #1540 — за spoken_tr)", () => {
+  const OFF_TR = { kk: true, en: true, uk: true, ko: true, tr: false };
+  it("без spoken_tr варианта «Türkçe» на /start и в листе «Вопросы» нет — как раньше", () => {
+    expect(spokenChoicesV3(OFF_TR).map((c) => c.id)).not.toContain("tr");
+    expect(spokenLangsOf("tr", OFF_TR)).toBeNull();
+  });
+  it("со spoken_tr — вариант на /start и в листе «Вопросы»; пакет традиций не добавляется; вопросы по-турецки", () => {
+    expect(spokenChoicesV3(SPOKEN_ON).map((c) => c.id)).toEqual(["ru,koryo", "ru", "ru,kk", "kk", "en", "uk", "ko", "tr"]);
+    expect(spokenLangsOf("tr", SPOKEN_ON)).toEqual(["tr"]);
+    expect(spokenIdOf(["tr"])).toBe("tr");
+    const r = parseStartChoices({ packs: [], spoken: "tr", book: "tr,ru" }, true, SPOKEN_ON, true, true);
+    expect(r).toMatchObject({ culture_packs: ["general"], spoken_langs: ["tr"], book_langs: ["tr", "ru"] });
+    expect(questionLangOf(r.spoken_langs)).toBe("tr");
+  });
+  it("рассказ по-турецки проходит весь путь: язык слов — турецкий; оригинал — турецкий, когда лестница tr на on (до ТР3 — через русский)", async () => {
+    expect(detectOrigin([{ answers: [SAMPLES.tr.text] }], { spokenLangs: ["tr"], known: ALL_BOOK_LANGS })).toBe("tr");
+    const native = nativeStageDef("tr").ceiling === "on";
+    const r = await run({ told: "tr", langs: ["tr", "ru"], any: true, spoken: ["tr"] });
+    expect(r.status).toBe("ready");
+    expect(r.original).toBe(native ? "tr" : "ru");
+    expect(r.translatedTo).toEqual([native ? "ru" : "tr"]);
+    expect(r.textIn("tr")).toBeTruthy();
   });
 });
 

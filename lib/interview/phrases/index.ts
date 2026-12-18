@@ -173,6 +173,8 @@ export function templatePatterns(lang: PhraseLang): RegExp[] {
       let src = escape(norm(p.text[lang])).replace(/\\\{(\w+)\\\}/g, ".+?");
       // Л5a (#1361): ko — частица после подстановки выбирается по 받침, в регулярке — любая из пары
       if (lang === "ko") src = src.replace(KO_PARTICLE_AFTER_VAR, (_m, q: string, j: string) => `.+?${q}(?:${josaAlt(j)})`);
+      // ТР2 (#1540): tr — суффикс после подстановки через апостроф и частица mı / mi / mu / mü по гармонии (fillTr), в регулярке — любые
+      if (lang === "tr") src = src.replace(/\.\+\?['’]\p{L}+/gu, ".+?['’]\\p{L}+").replace(/\.\+\? m[ıiuü](?!\p{L})/gu, ".+? m(?:ı|i|u|ü)");
       return new RegExp(`^${src}$`, "u");
     },
   );
