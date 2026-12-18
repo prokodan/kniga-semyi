@@ -39,6 +39,8 @@ import { addLangView } from "@/components/lang/add-lang";
 import { familyForAction } from "@/lib/authz/server";
 import { LANG_EXTRA_KZT } from "@/lib/payments";
 import { StorytellerPhoto } from "./StorytellerPhoto";
+import { audiobookRows } from "@/components/audiobook/server";
+import { hubState } from "@/components/audiobook/order";
 
 // D2: главное действие хаба — primary (печать + тень), ≥ 56 px
 const cta = `button ${buttonCls("primary", "lg", `w-full ${MAIN}`)}`;
@@ -107,7 +109,9 @@ export async function BookHubPage({
   const anyLang = flagFor("book_any_lang", ctx);
   const langSheet = v3 && !readOnly && langChange && anyLang && langsLocked(fv.stories) && Boolean(await familyForAction(token, "pay"));
   const { locale, t } = await getT();
-  const [view, photo, gift, langPrice, owned] = await Promise.all([
+  // А3 (флаг audiobook_v1, #1552): карточка «Аудиокнига» — после покупки допа (без покупки строк нет — карточки нет)
+  const audiobookFlag = flagFor("audiobook_v1", ctx);
+  const [view, photo, gift, langPrice, owned, audiobook] = await Promise.all([
     loadBookView(family.id, { audience: "family", family: fv, locale }),
     storytellerPhoto(fv),
     storyteller ? loadBookCompletion(family, storyteller.id).catch(() => null) : null,
@@ -115,6 +119,7 @@ export async function BookHubPage({
     langChange ? langPriceKzt().catch(() => undefined) : undefined,
     // #997 (payments_v2): после оплаченной книги — «Записать книгу для ещё одного родственника» со скидкой на вторую книгу
     paymentsV2() ? ownedBooks(family.id).catch(() => []) : [],
+    audiobookFlag ? audiobookRows(family.id).then(hubState) : null,
   ]);
   const hasPaidBook = owned.length > 0;
   // В1d (флаг book_editions): режим версий — «Глава «Корни» бесплатно…» до оплаты, «Глава 2 из 5» и строка апгрейда после;
@@ -197,6 +202,15 @@ export async function BookHubPage({
 
   const bottom = (
     <>
+      {audiobook ? (
+        <Link href={`/f/${token}/audiobook`} className={c.second} data-testid="hub-audiobook" data-state={audiobook}>
+          <span className="flex flex-col">
+            <span className="font-semibold">{t("abu.title")}</span>
+            <span className={c.cardNote}>{t(audiobook === "ready" ? "abu.hub.note.ready" : audiobook === "confirm" && !readOnly ? "abu.hub.note.confirm" : "abu.hub.note.wait")}</span>
+          </span>
+          <span className="text-seal">→</span>
+        </Link>
+      ) : null}
       {gift ? (
         <Link href={`/extras/${token}/little-story`} className={c.gift}>
           <span className="flex flex-col">

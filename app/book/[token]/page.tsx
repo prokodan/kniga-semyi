@@ -30,6 +30,11 @@ import { designV3For } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
 import { kinOn } from "@/lib/db/kin";
 import { familyForAction } from "@/lib/authz/server";
+import { flagFor } from "@/lib/source-flag";
+import { env } from "@/lib/env";
+import { requestOrigin } from "@/lib/book/chapter";
+import { audiobookListenUrl, qrSvg } from "@/lib/book/qr";
+import { audiobookRows } from "@/components/audiobook/server";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -84,6 +89,11 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   const sections = book.sections_ready;
   // Л8e (#1177): дата «собрано …» — по языку интерфейса (без i18n_v1 — ru, как было)
   const { locale, t, tp } = await getT();
+  // А3 (флаг audiobook_v1, #1552): QR «Аудиокнига» — только когда аудиокнига куплена; ведёт на страницу родных (без токена)
+  const audiobookQr =
+    flagFor("audiobook_v1", { familyId: family.id, labs: family.labs ?? [], source: family.source }) && (await audiobookRows(family.id)).length
+      ? await qrSvg(audiobookListenUrl(env.prodUrl() ?? (await requestOrigin()), family.id), t("abu.qr.alt"))
+      : null;
   const builtAt = book.built_at
     ? new Date(book.built_at).toLocaleString(locale === "ru" ? "ru-RU" : locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Almaty" })
     : null;
@@ -340,6 +350,23 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
           </div>
           <Link href={`/f/${token}/recipes`} className={buttonCls("secondary", "md", "button self-start")}>
             {t("pdf.recipes.open")}
+          </Link>
+        </section>
+      )}
+
+      {audiobookQr && (
+        <section aria-labelledby="book-audiobook" data-testid="book-audiobook" className={c.card}>
+          <div className="flex items-center gap-4">
+            <div className="size-28 shrink-0 rounded-card-v3 bg-paper p-2 text-walnut" dangerouslySetInnerHTML={{ __html: audiobookQr }} />
+            <div className="flex flex-col gap-1">
+              <h2 id="book-audiobook" className={c.h2}>
+                {t("abu.title")}
+              </h2>
+              <p className="text-ink-soft">{t("abu.qr.note")}</p>
+            </div>
+          </div>
+          <Link href={`/f/${token}/audiobook`} className={buttonCls("secondary", "md", "button self-start")}>
+            {t("abu.hub.note.ready")}
           </Link>
         </section>
       )}

@@ -93,15 +93,36 @@ export function verifyChapterListen(storytellerId: string, block: LifeBlock, sig
  * QR в SVG. Цвет модулей — currentColor, фон прозрачный: цвет задаётся классами токенов (text-ink, bg-paper).
  * Коррекция ошибок M + поле 2 модуля: надёжно сканируется с проектора и с экрана телефона.
  */
-export async function qrSvg(text: string): Promise<string> {
+export async function qrSvg(text: string, label = "QR-код: голос рассказчика"): Promise<string> {
   const svg = await QRCode.toString(text, { type: "svg", errorCorrectionLevel: "M", margin: 2 });
+  const aria = label.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   return svg
     .replace(/fill="#ffffff"/gi, 'fill="none"')
     .replace(/stroke="#000000"/gi, 'stroke="currentColor"')
-    .replace("<svg ", '<svg role="img" aria-label="QR-код: голос рассказчика" ');
+    .replace("<svg ", `<svg role="img" aria-label="${aria}" `);
 }
 
 /** Тот же QR для скачивания (на слайд): чёрный на белом, без currentColor — открывается в любом редакторе. */
 export async function qrSvgFile(text: string): Promise<string> {
   return QRCode.toString(text, { type: "svg", errorCorrectionLevel: "M", margin: 4, width: 1024 });
+}
+
+// А3 (#1552, флаг audiobook_v1): аудиокнига семьи — /listen/audiobook/<семья>?s=<подпись>. Одна ссылка на QR обложки PDF,
+// QR страницы книги и «Поделиться с родными»: открывает только прослушивание готовых глав (без скачивания, правок, оплаты).
+// Подпись — тот же HMAC и те же секреты, что у голоса истории, от ключа «audiobook:<семья>».
+const audiobookKey = (familyId: string) => `audiobook:${familyId.toLowerCase()}`;
+
+/** Путь страницы аудиокниги для родных. */
+export function audiobookListenPath(familyId: string, key?: string): string {
+  return `/listen/audiobook/${encodeURIComponent(familyId.toLowerCase())}?s=${signListen(audiobookKey(familyId), key)}`;
+}
+
+/** Абсолютная ссылка (QR и «Поделиться»). */
+export function audiobookListenUrl(origin: string, familyId: string, key?: string): string {
+  return `${origin.replace(/\/+$/, "")}${audiobookListenPath(familyId, key)}`;
+}
+
+/** Проверка подписи ссылки аудиокниги (оба секрета, как у истории). */
+export function verifyAudiobookListen(familyId: string, sig: string | null | undefined, key?: string | string[]): boolean {
+  return verifyListen(audiobookKey(familyId), sig, key);
 }
