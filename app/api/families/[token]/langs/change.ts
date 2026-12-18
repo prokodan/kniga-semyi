@@ -5,6 +5,8 @@ import { randomUUID } from "node:crypto";
 import { continueInBackground } from "@/lib/pipeline/chain";
 import { isNativeStory, loadStoryTexts, storyLang, type StoryTextRow } from "@/lib/book/texts";
 import { getDbOrNullFor } from "@/lib/db";
+import { bookRepoFor } from "@/lib/db/book";
+import { markLangRefresh } from "@/lib/book/assemble/lang-refresh";
 import { familyRegion } from "@/lib/db/region-scope";
 import { langsDbRepo } from "@/lib/db/api";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
@@ -45,6 +47,8 @@ export async function writeBookLangs(familyId: Uuid, langs: BookLang[], flags: b
     const target = effectiveBookLangs({ book_langs: langs }, flags); // Л3a: с book_any_lang — { kk, any }, иначе en / uk → ru,ko
     queued = stories.filter((s) => missingLangs(s, target, rows, Boolean(db)).length > 0).map((s) => s.id);
     if (queued.length) await repo.markTranslating(queued);
+    // Л9a (#1417): собранные главы без строки на новом языке — на пересборку (только перевод недостающих языков)
+    if (db) await markChapterLangs(familyId, db, target);
   } else {
     const store = getFamilyStore();
     if (store instanceof MemoryFamilyStore) {
@@ -54,6 +58,16 @@ export async function writeBookLangs(familyId: Uuid, langs: BookLang[], flags: b
     (globalThis as { __pipelineMemoryRepo?: MemoryPipelineRepo }).__pipelineMemoryRepo?.bookLangs.set(familyId, langs);
   }
   return queued;
+}
+
+/** Л9a (#1417): отметить разделы с готовой главой без нового языка. Сбой очереди не мешает записи языков — глава дождётся таймера. */
+async function markChapterLangs(familyId: Uuid, db: NonNullable<ReturnType<typeof getDbOrNullFor>>, target: BookLang[]): Promise<void> {
+  try {
+    const book = bookRepoFor(db);
+    await markLangRefresh(book.refreshStore(), await book.chapterRows(familyId), target);
+  } catch (e) {
+    console.warn("[langs] отметка глав на пересборку:", (e as Error).message);
+  }
 }
 
 /** Перевод первых глав — сразу (каждая своим /process), остальные доведут открытие /f и kick-stuck. */
