@@ -11,7 +11,9 @@ import { cardCls } from "@/components/ui/Card";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { DEFAULT_PLAN_ID, formatKzt, PRODUCT_TITLES, type ExtraOption, type Plan, type SoonExtra } from "@/lib/payments/plans";
 import { COMMUNITY_PCT, skuOfPlan, type PriceBook } from "@/lib/payments/catalog";
-import type { OwnedBook } from "@/lib/payments/books";
+import { editionItemFor, type OwnedBook } from "@/lib/payments/books";
+import { EditionCompare } from "@/components/edition/EditionCompare";
+import { selectable, RECOMMENDED, EDITION_PLAN, type EditionCard } from "@/components/edition/edition-view";
 import { quote } from "@/lib/payments/pricing";
 import { useT } from "@/lib/i18n/client";
 import { phrase } from "@/lib/i18n/phrases";
@@ -70,6 +72,7 @@ export function CheckoutForm({
   initialPlan,
   initialCommunity,
   promo,
+  editions,
   v3 = false,
 }: {
   /** Д3c: флаг design_v3 — вид v3; поля, кнопки и поток оплаты те же */
@@ -96,12 +99,18 @@ export function CheckoutForm({
    * (подставляется и проверяется сервером при открытии); giftHref — экран «Активировать подарок».
    */
   promo?: { initial?: string; giftHref: string };
+  /**
+   * В1d (флаг book_editions): вместо трёх цифровых тарифов — карточки версий книги (главы, время записи, страницы, что входит).
+   * Тарифы те же (digital-1…3 → short / standard / full), итог — версия или апгрейд по разнице цен (тот же quote, что сервер).
+   * Нет — экран как сейчас.
+   */
+  editions?: { cards: EditionCard[] };
 }) {
   const c = v3 ? V3 : LEGACY;
   const { t, locale } = useT();
   const router = useRouter();
-  const [planId, setPlanId] = useState(
-    initialPlan && plans.some((p) => p.id === initialPlan) ? initialPlan : plans.some((p) => p.id === DEFAULT_PLAN_ID) ? DEFAULT_PLAN_ID : (plans[0]?.id ?? ""),
+  const [planId, setPlanId] = useState(() => (editions ? editionStartPlan(editions.cards, plans, initialPlan) : null) ??
+    (initialPlan && plans.some((p) => p.id === initialPlan) ? initialPlan : plans.some((p) => p.id === DEFAULT_PLAN_ID) ? DEFAULT_PLAN_ID : (plans[0]?.id ?? "")),
   );
   // Допы платные — по умолчанию не отмечены: итог = выбранная книга.
   const [chosen, setChosen] = useState<string[]>([]);
@@ -137,7 +146,8 @@ export function CheckoutForm({
   }, [paidNow]);
 
   const plan = plans.find((p) => p.id === planId);
-  const sku = plan ? skuOfPlan(plan.id) : undefined;
+  // В1d: версия книги или апгрейд по тарифу (как на сервере, lib/payments/books.ts editionItemFor)
+  const sku = plan ? ((editions && v2?.ownedBooks ? editionItemFor(plan.id, v2.ownedBooks) : null) ?? skuOfPlan(plan.id)) : undefined;
   const q =
     v2 && sku
       ? // Т3: что куплено — по нему повышение тарифа считается доплатой, печать после цифры — зачётом, а не «второй книгой»
@@ -328,7 +338,9 @@ export function CheckoutForm({
             <legend className={c.legend}>
               {phrase(locale, g.title)} <span className={c.legendKo} lang="ko">{g.titleKo}</span>
             </legend>
-            {v3 ? (
+            {editions && g.product === "digital" ? (
+              <EditionCompare mode="radio" v3={v3} cards={editions.cards} selected={planId} onSelect={choose} />
+            ) : v3 ? (
               <PlanCardsV3 product={g.product} plans={list} planId={planId} onChoose={choose} />
             ) : (
               list.map((p) => {
@@ -515,6 +527,18 @@ export function CheckoutForm({
       </div>
     </div>
   );
+}
+
+/**
+ * В1d: с какого тарифа открыть оплату в режиме версий. Тариф из ссылки — если его можно выбрать (версия не ниже текущей или
+ * печать); иначе рекомендуемая версия (Стандарт), если её можно выбрать, затем первая доступная, затем печать.
+ */
+function editionStartPlan(cards: EditionCard[], plans: Plan[], initial?: string): string | null {
+  const open = cards.filter((c) => selectable(c) && plans.some((p) => p.id === c.planId)).map((c) => c.planId);
+  const isEdition = (id: string) => cards.some((c) => c.planId === id);
+  if (initial && plans.some((p) => p.id === initial) && (!isEdition(initial) || open.includes(initial))) return initial;
+  if (open.includes(EDITION_PLAN[RECOMMENDED])) return EDITION_PLAN[RECOMMENDED];
+  return open[0] ?? plans.find((p) => p.product === "print")?.id ?? null;
 }
 
 type PromoState = PromoView & { input: string; plan: string; community: string | null; amountKzt: number };

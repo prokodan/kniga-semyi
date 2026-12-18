@@ -27,6 +27,8 @@ import { familyBookLangs, familyLangFlags } from "@/lib/pipeline/book-langs";
 import { choiceOf, extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
 import { entityPhotoPath } from "@/lib/tree";
 import { BlockProgress } from "../../_ui/BlockProgress";
+import { EditionProgress } from "../../_ui/EditionProgress";
+import { familyEditionState } from "../../_ui/edition-server";
 import { ShareLink } from "../../_ui/ShareLink";
 import { WelcomeLink } from "../../_ui/WelcomeLink";
 import { BookLangs } from "./BookLangs";
@@ -103,15 +105,19 @@ export async function BookHubPage({
   const anyLang = flagFor("book_any_lang", ctx);
   const langSheet = v3 && !readOnly && langChange && anyLang && langsLocked(fv.stories) && Boolean(await familyForAction(token, "pay"));
   const { locale, t } = await getT();
-  const [view, photo, gift, langPrice, hasPaidBook] = await Promise.all([
+  const [view, photo, gift, langPrice, owned] = await Promise.all([
     loadBookView(family.id, { audience: "family", family: fv, locale }),
     storytellerPhoto(fv),
     storyteller ? loadBookCompletion(family, storyteller.id).catch(() => null) : null,
     // #998: цена доп. языка — из каталога prices (payments_v2), как на странице оплаты; сбой — константа старого пути
     langChange ? langPriceKzt().catch(() => undefined) : undefined,
     // #997 (payments_v2): после оплаченной книги — «Записать книгу для ещё одного родственника» со скидкой на вторую книгу
-    paymentsV2() ? ownedBooks(family.id).then((b) => b.length > 0, () => false) : false,
+    paymentsV2() ? ownedBooks(family.id).catch(() => []) : [],
   ]);
+  const hasPaidBook = owned.length > 0;
+  // В1d (флаг book_editions): режим версий — «Глава «Корни» бесплатно…» до оплаты, «Глава 2 из 5» и строка апгрейда после;
+  // флаг выключен или книга куплена без версии — null, прежняя «Глав начато: N из 8»
+  const editions = await familyEditionState(family, owned);
   if (!view) return null;
   // перевод «Рецепта семьи» на второй язык книги — своей функцией после ответа страницы (как прежняя страница)
   if (view.pendingRecipes) {
@@ -150,7 +156,11 @@ export async function BookHubPage({
         </section>
       ) : null}
       <section>
-        <BlockProgress covered={progress.covered} />
+        {editions ? (
+          <EditionProgress token={token} covered={progress.covered} state={editions} readOnly={readOnly} v3={v3} />
+        ) : (
+          <BlockProgress covered={progress.covered} />
+        )}
         <p className={c.count}>
           {progress.bookCount ? t("book.readyCount", { n: progress.bookCount }) : t("book.storiesCount", { n: progress.stories })}
           {family.gift_date ? t("book.giftBy", { date: new Date(family.gift_date).toLocaleDateString(locale === "ru" ? "ru-RU" : locale, { day: "numeric", month: "long" }) }) : ""}

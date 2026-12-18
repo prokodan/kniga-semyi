@@ -26,7 +26,8 @@ import { tale } from "./ru/tale";
 import { acc } from "./ru/acc";
 import { kin } from "./ru/kin";
 import { voices } from "./ru/voices";
+import { edition } from "./ru/edition";
 
-export const ru = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...acc, ...interview, ...chapter, ...draft, ...decisions, ...names, ...voices, ...kin } as const;
+export const ru = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...acc, ...interview, ...chapter, ...draft, ...decisions, ...names, ...voices, ...kin, ...edition } as const;
 
 export type Key = keyof typeof ru;

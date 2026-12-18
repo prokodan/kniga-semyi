@@ -9,6 +9,8 @@ export interface InterviewProgressView {
   doneBlocks?: LifeBlock[];
   block?: { id: LifeBlock; position: number; total: number } | null;
   followups?: { asked: number; max: number };
+  /** В1a (флаг book_editions): глава версии книги — «Глава 2 из 5»; без версии поля нет */
+  chapter?: { id: string; number: number; total: number };
 }
 
 /**

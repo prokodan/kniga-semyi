@@ -19,6 +19,8 @@ import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
 import { promoFromCookie, promoFromInput, promoOn } from "@/lib/payments/promo/server";
 import { getT } from "@/lib/i18n/server";
+import { familyEditionState } from "../../_ui/edition-server";
+import { editionCards } from "@/components/edition/edition-view";
 import type { Locale } from "@/lib/i18n/locales";
 import type { T } from "@/lib/i18n/translate";
 
@@ -58,6 +60,9 @@ export default async function CheckoutPage({
   const legacyPaid = v2 ? null : await getDemoOrderStore().latestPaid(view.family.id);
   // Л3 (#1185, флаг accounts_v1): книга по ссылке-приглашению центра — код общины центра (−15 %) подставлен в поле
   const orgCode = offer ? await orgCodeForFamily(view.family.id) : null;
+  // В1d (флаг book_editions): цифровые тарифы — карточками версий книги; книга без версии или флаг выключен — как сейчас
+  const editionState = offer ? await familyEditionState(view.family, offer.ownedBooks) : null;
+  const editions = editionState ? { cards: editionCards(editionState, view.family.culture_packs ?? []) } : null;
   const paid = offer
     ? offer.paid && { title: offer.paid.title, amountKzt: offer.paid.amountKzt }
     : legacyPaid && { title: planOfOrder(legacyPaid)?.fullTitle ?? t("pay.fallbackBook"), amountKzt: legacyPaid.amount_kzt };
@@ -112,6 +117,7 @@ export default async function CheckoutPage({
           v2={{ priceBook: offer.priceBook, paidBooks: offer.paidBooks, owned: offer.owned, ownedBooks: offer.ownedBooks, gift: offer.gift }}
           {...(initialPlan ? { initialPlan } : {})}
           {...(orgCode ? { initialCommunity: orgCode } : {})}
+          {...(editions ? { editions } : {})}
           {...(promo ? { promo: promo.initial ? promo : { giftHref: promo.giftHref } } : {})}
           {...(recordHref ? { recordHref, voice: true } : {})}
         />

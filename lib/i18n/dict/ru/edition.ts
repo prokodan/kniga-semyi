@@ -1,0 +1,62 @@
+// В1d (флаг book_editions): версии книги на экранах семьи — строка «до оплаты», стена оплаты после «Корней» (карточки версий,
+// пример разворота), карточки на оплате, хаб «Глава 2 из 5» и строка апгрейда. Числа глав, цены и разница — из профилей версий
+// (content/editions.ts) и каталога (lib/payments/catalog.ts), здесь только слова. Переводы kk / ko / en / uk — Claude, на вычитку носителям.
+// Формы числа — ключи «….one / .few / .many / .other» (tp, lib/i18n/translate.ts translatePlural).
+export const edition = {
+  // до оплаты (хаб)
+  "ed.pre.free": "Глава «Корни» — бесплатно.",
+  "ed.pre.next": "Дальше — {a} или {b} глав, по версии книги.",
+  "ed.pre.compare": "Сравнить версии книги",
+  "ed.pre.aria": "Бесплатная глава",
+  // после оплаты (хаб)
+  "ed.hub.chapter": "Глава {n} из {total}",
+  "ed.hub.edition": "Версия книги — «{title}»",
+  "ed.hub.aria": "Главы книги",
+  "ed.ch.done": "записана",
+  "ed.ch.started": "начата",
+  "ed.ch.future": "впереди",
+  // строка апгрейда
+  "ed.up.lead": "Хотите полнее?",
+  "ed.up.chapters.one": "+{price} — ещё {n} глава",
+  "ed.up.chapters.few": "+{price} — ещё {n} главы",
+  "ed.up.chapters.many": "+{price} — ещё {n} глав",
+  "ed.up.chapters.other": "+{price} — ещё {n} главы",
+  "ed.up.new": "+{price} — «Внуки спрашивают» и «Голоса семьи»",
+  // стена оплаты после «Корней» и карточки версий
+  "ed.wall.title": "Выберите версию книги",
+  "ed.wall.lead": "«Корни» остаются у вас. Дальше — столько глав, сколько хочется рассказать; дополнить версию можно, пока книга не ушла в печать.",
+  "ed.wall.aria": "Версии книги",
+  "ed.card.chapters.one": "{n} глава",
+  "ed.card.chapters.few": "{n} главы",
+  "ed.card.chapters.many": "{n} глав",
+  "ed.card.chapters.other": "{n} главы",
+  "ed.card.time": "≈ {h} ч записи",
+  "ed.card.pages": "≈ {n} стр. в книге",
+  "ed.card.recommended": "Советуем",
+  "ed.card.choose": "Выбрать «{title}» · {price}",
+  "ed.card.upgrade": "Перейти на «{title}» · +{price}",
+  "ed.card.diff": "доплата {price}",
+  "ed.card.owned": "Ваша версия",
+  "ed.card.lower": "Уже входит в вашу версию",
+  "ed.card.print": "После заказа печати версия не меняется",
+  "ed.card.off": "Скоро",
+  "ed.inc.must": "Главные вопросы о жизни",
+  "ed.inc.must+top": "Главные вопросы и лучшие дополнительные",
+  "ed.inc.all": "Все вопросы, и о традициях семьи",
+  "ed.inc.tree": "Семейное древо",
+  "ed.inc.nakaz": "«Наказ внукам»",
+  "ed.inc.family_words": "«Слова нашей семьи»",
+  "ed.inc.recipe": "«Рецепт семьи»",
+  "ed.inc.decisions": "«Решения»",
+  "ed.inc.grandkids_ask": "Глава «Внуки спрашивают»",
+  "ed.inc.family_voices": "Глава «Голоса семьи»",
+  // пример разворота (вымышленный текст, не из книги семьи)
+  "ed.spread.title": "Так выглядит разворот",
+  "ed.spread.caption": "Слова рассказчика без пересказа, главная фраза — цитатой, QR-код — чтобы услышать голос.",
+  "ed.spread.block": "Детство",
+  "ed.spread.heading": "Дом у реки",
+  "ed.spread.quote": "Мы бегали босиком до самой осени.",
+  "ed.spread.qr": "Слушать голос",
+  // запись: глава по версии
+  "ed.record.chapter": "Глава {n} из {total} · {title}",
+} as const;
