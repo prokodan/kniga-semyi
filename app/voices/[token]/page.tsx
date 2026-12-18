@@ -9,6 +9,7 @@ import { getT } from "@/lib/i18n/server";
 import { RELATIONS } from "@/lib/voices/core";
 import { familyForVoices, voiceLimit, voicesLeftFor, voicesOn } from "@/lib/voices/server";
 import { FamilyMovingError } from "@/lib/regions/move/lock";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 import { VoiceRecordFlow } from "./VoiceRecordFlow";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +33,8 @@ async function load(token: string) {
 
 export default async function VoiceLinkPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
+  // ссылка родных тоже в token_index (issueVoiceLink): семья другого региона — на хост её региона
+  await toFamilyRegion(token, `/voices/${token}`);
   const { t } = await getT();
   const data = await load(token);
   if (!data) notFound();
