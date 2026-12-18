@@ -21,6 +21,7 @@ import { DEFAULT_PROVIDERS } from "@/lib/ai/config";
 import { estimateCostUsd } from "@/lib/ai/util";
 import { createRouter, type AiRouter } from "@/lib/ai/router";
 import { getAiMode } from "@/lib/env";
+import type { BookLang } from "@/lib/types";
 
 async function main() {
   const { values } = parseArgs({
@@ -37,6 +38,8 @@ async function main() {
       // для флага нет: то же включает метка прогона со словами «без кэша оценщика» (поле label)
       "judge-fresh": { type: "boolean", default: false },
       label: { type: "string", default: "до" },
+      // Л9b (#1431): язык сказки (kk | en | uk | ko) — как у книги без русского; нет — по-русски, как раньше
+      lang: { type: "string" },
       out: { type: "string" },
       json: { type: "string" },
     },
@@ -90,12 +93,15 @@ async function main() {
   console.log(`Оценщик сюжета, следующая модель после «не JSON»: ${judgeNext ? judgeOpenai!.model : "нет (нет OPENAI_API_KEY) — повторы той же моделью"}`);
   console.log(`Режим ИИ: ${mode}; личности: ${personas.join(", ")}; объёмы: ${volumes.join(" / ")}`);
 
-  const summary: TaleEvalSummary = { startedAt: new Date().toISOString(), mode, label: values.label!, commit: process.env.GITHUB_SHA, models: [], personas: [] };
+  const lang = values.lang?.trim() || undefined;
+  if (lang && !["kk", "en", "uk", "ko"].includes(lang)) throw new Error(`--lang ${lang}: язык сказки — kk, en, uk или ko`);
+  const langOpt = lang ? { lang: lang as BookLang } : {};
+  const summary: TaleEvalSummary = { startedAt: new Date().toISOString(), mode, label: lang ? `${values.label!} · сказка: ${lang}` : values.label!, commit: process.env.GITHUB_SHA, models: [], personas: [] };
   for (const key of personas) {
     const persona = loadPersona(key);
-    const r = values["skip-little"] ? { runs: [], available: 0, errors: [] } : await runTaleVolumes({ persona, ai: inst.ai, volumes });
+    const r = values["skip-little"] ? { runs: [], available: 0, errors: [] } : await runTaleVolumes({ persona, ai: inst.ai, volumes, ...langOpt });
     // «Сказка 2.0» (prompts/tale_v2.md): порог в разделах и историях — те же истории (кэш edit общий)
-    const r2 = values["skip-v2"] ? null : await runTale2Volumes({ persona, ai: inst.ai, volumes: sections, judge: !values["no-judge"], judgeFresh, writer: () => tale2Writer, ...(judgeNext ? { judgeNextAi: judgeNext.ai } : {}) });
+    const r2 = values["skip-v2"] ? null : await runTale2Volumes({ persona, ai: inst.ai, volumes: sections, judge: !values["no-judge"], judgeFresh, writer: () => tale2Writer, ...langOpt, ...(judgeNext ? { judgeNextAi: judgeNext.ai } : {}) });
     summary.personas.push({ key, ...r, errors: [...r.errors, ...(r2?.errors ?? [])], ...(r2 ? { runs2: r2.runs, sections: r2.sections } : {}) });
     for (const run of r2?.runs ?? []) {
       console.log(`${key} × ${run.sections} разделов (${run.stories} историй), «Сказка 2.0»: ${run.error ? `⚠️ ${run.error}` : `план ${run.plan ? (run.plan.passed ? (run.plan.retried ? "прошёл после повтора" : "прошёл") : "не прошёл") : "—"}, ${run.pages.length} стр., без опоры ${run.unanchored}, флажков ${run.issues.length}, повторы ${run.repeats}, сюжет ${run.judge ? `${run.judge.plot} из 5` : "не оценён"}`}`);

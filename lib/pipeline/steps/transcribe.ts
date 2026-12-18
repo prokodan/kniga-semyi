@@ -1,7 +1,8 @@
 // Шаг 1: расшифровка аудио. Текстовый ответ (transcript уже есть) этот шаг пропускает — решает движок.
 import { KZ_HINTS_KK, KZ_HINTS_RU_WORDS } from "@/content/packs/kz/pack";
 import { errorText } from "@/lib/ai/error-code";
-import type { AiInput } from "@/lib/ai/types";
+import { TRANSCRIBE_HINTS, type AiInput, type TranscribeHint } from "@/lib/ai/types";
+import { listedLanguages } from "@/lib/i18n/languages";
 import { reconcileNames } from "@/lib/interview/names";
 import type { SpokenLang, Story, StoryAudioPart } from "@/lib/types";
 import type { StepContext, StepFn } from "./context";
@@ -21,6 +22,16 @@ export function estimateDurationSec(bytes: number): number {
 const MAX_HINTS = 150; // лимит hints во входе transcribe (lib/ai/types.ts)
 
 /**
+ * Л9b (#1423): языки рассказа со своей подсказкой расшифровки (languageHint = сам язык) — подсказки контракта
+ * (TRANSCRIBE_HINTS), у которых в реестре есть слой «рассказ» (lib/i18n/languages.ts), кроме ru (подсказка по умолчанию)
+ * и kk (свой путь #300 с казахскими написаниями). Сейчас: en, uk, ko. Корё мар — не язык подсказки (koryo → прежний путь).
+ */
+const SPOKEN_LISTED: readonly string[] = listedLanguages("spoken");
+const OWN_HINTS = TRANSCRIBE_HINTS.filter((h) => h !== "ru" && h !== "kk" && h !== "mixed" && SPOKEN_LISTED.includes(h));
+type OwnHint = Exclude<TranscribeHint, "ru" | "kk" | "mixed">;
+const isOwnHint = (l: string): l is OwnHint => (OWN_HINTS as readonly string[]).includes(l);
+
+/**
  * #300 (флаг spoken_kk): что добавить ко входу расшифровки по языку рассказа. Нет kk в языке рассказа (ru, ru + корё мар,
  * флаг выключен) — null: вход, промпт и ключ кэша ровно как до #300. С kk: `spokenLangs` (→ prompts/transcribe.kk.md),
  * languageHint kk (по-казахски) или mixed (по-русски с казахскими словами), подсказки — казахские написания пакета kz
@@ -31,15 +42,18 @@ const MAX_HINTS = 150; // лимит hints во входе transcribe (lib/ai/ty
 export function spokenInput(
   langs: readonly SpokenLang[] | null | undefined,
   hints: readonly string[] | undefined,
-): { languageHint: "kk" | "en" | "uk" | "mixed"; spokenLangs: SpokenLang[]; hints: string[]; reconcile: string[] } | null {
+): { languageHint: OwnHint | "kk" | "mixed"; spokenLangs: SpokenLang[]; hints: string[]; reconcile: string[] } | null {
   // Л2d (флаги spoken_en / spoken_uk; вариант на /start есть только при флаге): рассказ по-английски / по-украински —
   // `spokenLangs` (→ prompts/transcribe.en.md / transcribe.uk.md), подсказки — как есть. Л3b (#1328): languageHint — сам язык
   // (en / uk), если рассказ на одном из них без русского; вместе с русским (или en + uk) — mixed, как было. Ни у кого из прежних
   // семей en / uk в языке рассказа нет — их вход и ключ кэша не меняются (тест).
-  if (!langs?.includes("kk") && (langs?.includes("en") || langs?.includes("uk"))) {
-    const own = langs.filter((l) => l === "en" || l === "uk");
-    const languageHint = own.length === 1 && !langs.includes("ru") ? own[0]! : "mixed";
-    return { languageHint, spokenLangs: [...langs], hints: [...(hints ?? [])].slice(0, MAX_HINTS), reconcile: [...(hints ?? [])] };
+  // Л9b (#1423, флаг spoken_ko — вариант «По-корейски» на /start): ko — так же (→ prompts/transcribe.ko.md, languageHint ko).
+  // Языки со своей подсказкой — из контракта (TRANSCRIBE_HINTS) и реестра (слой spoken), а не списком здесь. Корё мар (koryo)
+  // — не ko: ru + корё мар идёт прежним путём (null), вход и ключ кэша как раньше (тест).
+  const ownLangs = (langs ?? []).filter(isOwnHint);
+  if (!langs?.includes("kk") && ownLangs.length) {
+    const languageHint = ownLangs.length === 1 && !langs!.includes("ru") ? ownLangs[0]! : "mixed";
+    return { languageHint, spokenLangs: [...langs!], hints: [...(hints ?? [])].slice(0, MAX_HINTS), reconcile: [...(hints ?? [])] };
   }
   if (!langs?.includes("kk")) return null;
   const ruSpellings = new Set(KZ_HINTS_RU_WORDS);

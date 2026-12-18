@@ -94,8 +94,18 @@ async function questionLang(familyId: string, storytellerId: string): Promise<Ph
   const view = await getFamilyStore().getFamilyById(familyId);
   const st = view?.storytellers.find((s) => s.id === storytellerId);
   // Л2d: en / uk — только с флагами spoken_en / spoken_uk (выключили флаг — вопросы снова по-русски)
+  // Л9b (#1423): «По-корейски» (spoken_langs = ["ko"]) — только с флагом spoken_ko; корё мар целиком (["koryo"]) → ko, как раньше
+  const koryo = Boolean(st?.spoken_langs?.includes("koryo"));
   return questionLangOf(st?.spoken_langs, (lang) =>
-    lang === "kk" ? flagFor("spoken_kk", ctx) : lang === "en" ? flagFor("spoken_en", ctx) : lang === "uk" ? flagFor("spoken_uk", ctx) : true,
+    lang === "kk"
+      ? flagFor("spoken_kk", ctx)
+      : lang === "en"
+        ? flagFor("spoken_en", ctx)
+        : lang === "uk"
+          ? flagFor("spoken_uk", ctx)
+          : lang === "ko"
+            ? koryo || flagFor("spoken_ko", ctx)
+            : true,
   );
 }
 

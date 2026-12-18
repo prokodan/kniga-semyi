@@ -67,14 +67,19 @@ export function transcribeModelBody(input: { mimeType: string; audioBase64: stri
   // #300 (флаг spoken_kk): рассказ с казахским — казахские слова казахскими буквами; без spokenLangs — как раньше
   // Л2d (флаги spoken_en / spoken_uk): рассказ по-английски / по-украински — своя инструкция, слова других языков без перевода
   // Л3b (#1328): languageHint en / uk — тот же язык, что spokenLangs (подсказка честнее; прежний вход mixed + spokenLangs — как был)
+  // Л9b (#1423, флаг spoken_ko): рассказ по-корейски — только по spokenLangs (подсказка ko без него — прежний вход, кэш не меняем)
   const own = input.spokenLangs?.includes("kk")
     ? null
     : input.languageHint === "uk" || input.spokenLangs?.includes("uk")
       ? "uk"
       : input.languageHint === "en" || input.spokenLangs?.includes("en")
         ? "en"
-        : null;
-  const lang = own === "uk"
+        : input.spokenLangs?.includes("ko")
+          ? "ko"
+          : null;
+  const lang = own === "ko"
+    ? "Расшифруй запись дословно, на языке речи: корейская речь — хангылем, с обычными пробелами между словами и корейской пунктуацией; русские слова и слова корё мар — как сказаны, кириллицей, без перевода. Имена людей не переводи и не заменяй корейскими. "
+    : own === "uk"
     ? "Расшифруй запись дословно, на языке речи: украинская речь — по-украински (і, ї, є, ґ, апостроф), русские слова и фразы — по-русски, как сказаны, без перевода и без исправления суржика. "
     : own === "en"
       ? "Transcribe the recording verbatim in the language spoken: English speech in English; words in Russian, Korean (Koryo-mar), Kazakh or Ukrainian — in their own script, as said, without translation. Do not anglicize names. "

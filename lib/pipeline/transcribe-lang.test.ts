@@ -166,3 +166,30 @@ describe("Л2d: инструкция Gemini для en / uk", () => {
     expect(text(transcribeModelBody({ ...base, languageHint: "en" }))).toMatch(/English speech in English/);
   });
 });
+
+describe("Л9b (#1423, флаг spoken_ko): рассказ по-корейски", () => {
+  it("spokenInput: ko — languageHint ko и spokenLangs; ru + ko — mixed; корё мар (ru + koryo, koryo) — прежний путь (null)", () => {
+    expect(spokenInput(["ko"], ["Володя"])).toEqual({ languageHint: "ko", spokenLangs: ["ko"], hints: ["Володя"], reconcile: ["Володя"] });
+    expect(spokenInput(["ru", "ko"], undefined)?.languageHint).toBe("mixed");
+    expect(spokenInput(["ru", "koryo"], ["Уштобе"])).toBeNull();
+    expect(spokenInput(["koryo"], undefined)).toBeNull();
+    // en / uk — как были
+    expect(spokenInput(["en"], undefined)?.languageHint).toBe("en");
+    expect(spokenInput(["uk"], undefined)?.languageHint).toBe("uk");
+  });
+
+  it("вход шага: рассказчик «По-корейски» — languageHint ko, prompts/transcribe.ko.md", async () => {
+    const { input } = await run({ spoken: ["ko"] });
+    expect(input).toMatchObject({ languageHint: "ko", spokenLangs: ["ko"] });
+    expect(path.basename(promptPath("transcribe", undefined, promptVariant("transcribe", input)))).toBe("transcribe.ko.md");
+  });
+
+  it("промпт и инструкция Gemini: ko по spokenLangs; подсказка ko без spokenLangs — прежний вход (transcribe.md)", () => {
+    const base = { audioBase64: "x", mimeType: "audio/webm", durationSec: 3 };
+    expect(promptVariant("transcribe", { ...base, languageHint: "ko", spokenLangs: ["ko"] })).toBe("ko");
+    expect(promptVariant("transcribe", { ...base, languageHint: "ko" })).toBeUndefined();
+    const text = (b: unknown) => (b as { contents: { parts: { text?: string }[] }[] }).contents[0]!.parts[0]!.text!;
+    expect(text(transcribeModelBody({ mimeType: "audio/webm", audioBase64: "AA", languageHint: "ko", spokenLangs: ["ko"] }))).toMatch(/корейская речь — хангылем/);
+    expect(text(transcribeModelBody({ mimeType: "audio/webm", audioBase64: "AA", languageHint: "ko" }))).toMatch(/корё мар/);
+  });
+});

@@ -22,7 +22,7 @@ export const DEFAULT_TRANSLATE_TO = "ko";
 
 /**
  * Вариант промпта по входу шага: перевод — язык `to` (нет — ko, как до v2); completeness с `next` (#105 п. 1,
- * флаг lang_kk) — completeness.next.md; transcribe с kk в `spokenLangs` (#300) — transcribe.kk.md, с uk / en (Л2d) — transcribe.uk.md / transcribe.en.md, mixed без spokenLangs (#418) — transcribe.mixed.md; judge с `golden` (#256) — eval/judge.golden.md; judge с `coherence` (#425) — eval/judge.coherence.md; judge с `tale` (#541) — eval/judge.tale.md; next_question / completeness со `spine` (#446, флаг book_assembler) — next_question.v2.md, completeness.v2.md, completeness.nextv2.md. undefined — обычный prompts/<step>.md (версия и кэш как раньше).
+ * флаг lang_kk) — completeness.next.md; transcribe с kk в `spokenLangs` (#300) — transcribe.kk.md, с uk / en (Л2d) — transcribe.uk.md / transcribe.en.md, с ko (Л9b) — transcribe.ko.md, mixed без spokenLangs (#418) — transcribe.mixed.md; judge с `golden` (#256) — eval/judge.golden.md; judge с `coherence` (#425) — eval/judge.coherence.md; judge с `tale` (#541) — eval/judge.tale.md; next_question / completeness со `spine` (#446, флаг book_assembler) — next_question.v2.md, completeness.v2.md, completeness.nextv2.md. undefined — обычный prompts/<step>.md (версия и кэш как раньше).
  */
 export function promptVariant(step: AiStep, input: unknown): string | undefined {
   const o = (input && typeof input === "object" ? input : {}) as { to?: unknown; next?: unknown; golden?: unknown; coherence?: unknown; spokenLangs?: unknown };
@@ -31,6 +31,9 @@ export function promptVariant(step: AiStep, input: unknown): string | undefined 
   // Л2d (флаги spoken_en / spoken_uk): рассказ по-украински / по-английски — prompts/transcribe.uk.md / transcribe.en.md
   if (step === "transcribe" && Array.isArray(o.spokenLangs) && o.spokenLangs.includes("uk")) return "uk";
   if (step === "transcribe" && Array.isArray(o.spokenLangs) && o.spokenLangs.includes("en")) return "en";
+  // Л9b (#1423, флаг spoken_ko): рассказ по-корейски («По-корейски» на /start) — prompts/transcribe.ko.md. Корё мар (koryo) —
+  // не ko: ru + корё мар — transcribe.md, версия и кэш прежние (тест)
+  if (step === "transcribe" && Array.isArray(o.spokenLangs) && o.spokenLangs.includes("ko")) return "ko";
   // Л3b (#1328): подсказка en / uk без spokenLangs (например, «Нас понимают?» носителя) — те же промпты языка
   const hint = (o as { languageHint?: unknown }).languageHint;
   if (step === "transcribe" && !Array.isArray(o.spokenLangs) && (hint === "en" || hint === "uk")) return hint;
@@ -80,7 +83,14 @@ export function promptAddenda(step: AiStep, input: unknown): string[] {
   // #470 (флаг little_story): у сказки есть явные поля (grandchildren — хотя бы []) → к prompts/tale.md дописывается
   // prompts/tale.little.md («История для самых маленьких»: все внуки, пол, финал по выбору, внешность, портрет на страницу).
   // Сказка 1.0 этих полей не шлёт — промпт, версия и ключ ai_cache прежние (тест).
-  if (step === "tale") return Array.isArray((input as { grandchildren?: unknown } | null)?.grandchildren) ? ["little"] : [];
+  // Л9b (#1431, решение Данила 18.12): сказка у книги без русского — `lang` во входе (не ru) → в конце prompts/<шаг>.<lang>.md
+  // (tale, tale_v2, tale_plan): пиши на языке книги. Без поля — промпт, версия и ключ ai_cache прежние (тест).
+  if (step === "tale" || step === "tale_v2" || step === "tale_plan") {
+    const lang = (input as { lang?: unknown } | null)?.lang;
+    const own = typeof lang === "string" && lang !== "ru" && /^[a-z]{2}$/.test(lang) && existsSync(path.join(process.cwd(), "prompts", `${step}.${lang}.md`)) ? [lang] : [];
+    if (step !== "tale") return own;
+    return [...(Array.isArray((input as { grandchildren?: unknown } | null)?.grandchildren) ? ["little"] : []), ...own];
+  }
   // #495 (флаг book_assembler): глава из казахского оригинала (`lang: "kk"`) → к prompts/assemble.md дописывается
   // prompts/assemble.kk.md. Без поля — промпт, версия и ключ ai_cache сборки прежние (тест).
   // Л2b-1 (флаг book_any_lang): глава на другом языке рассказа (en, uk, ko) — prompts/assemble.<lang>.md, если он есть

@@ -16,15 +16,19 @@ export const NATIVE_ASK_LANGS = ["ko", "en", "uk"] as const;
 export type NativeAskLang = (typeof NATIVE_ASK_LANGS)[number];
 export const isNativeAskLang = (l: string | null | undefined): l is NativeAskLang => (NATIVE_ASK_LANGS as readonly string[]).includes(l ?? "");
 
-type LangFlag = "interview_lang_full" | "spoken_kk" | "spoken_en" | "spoken_uk";
+type LangFlag = "interview_lang_full" | "spoken_kk" | "spoken_en" | "spoken_uk" | "spoken_ko";
 
 /**
  * Язык вопросов рассказчика на экране записи — то же решение, что у движка (lib/interview/index.ts → questionLang):
- * без interview_lang_full — ru; kk / en / uk — только при флаге языка рассказа; корё мар целиком → ko.
+ * без interview_lang_full — ru; kk / en / uk / ko («По-корейски», Л9b #1423) — только при флаге языка рассказа;
+ * корё мар целиком → ko без флага, как раньше.
  */
 export function recordAskLang(spoken: readonly string[] | null | undefined, on: (flag: LangFlag) => boolean): PhraseLang {
   if (!on("interview_lang_full")) return "ru";
-  return questionLangOf(spoken, (l) => (l === "kk" ? on("spoken_kk") : l === "en" ? on("spoken_en") : l === "uk" ? on("spoken_uk") : true));
+  const koryo = Boolean(spoken?.includes("koryo"));
+  return questionLangOf(spoken, (l) =>
+    l === "kk" ? on("spoken_kk") : l === "en" ? on("spoken_en") : l === "uk" ? on("spoken_uk") : l === "ko" ? koryo || on("spoken_ko") : true,
+  );
 }
 
 /**

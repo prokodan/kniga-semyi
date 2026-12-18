@@ -207,9 +207,9 @@ export const LANGUAGES = {
         status: "beta",
         listed: true,
         flag: "spoken_ko",
-        files: ["lib/interview/start-choices.ts", "lib/book/assemble/origin.ts"],
-        issues: [1201],
-        note: "Л8d (решение Данила 18.12): «По-корейски» на /start и в листе «Вопросы» за spoken_ko; оригинал главы — корейский (лестница book_native, как en / uk); расшифровки ko (prompts/transcribe.ko.md) ещё нет — до включения флага; корё мар — отдельный язык koryo",
+        files: ["lib/interview/start-choices.ts", "lib/book/assemble/origin.ts", "prompts/transcribe.ko.md", "lib/pipeline/steps/transcribe.ts"],
+        issues: [1201, 1423],
+        note: "Л8d (решение Данила 18.12): «По-корейски» на /start и в листе «Вопросы» за spoken_ko; оригинал главы — корейский (лестница book_native, как en / uk); Л9b (#1423): расшифровка ko — languageHint ko + prompts/transcribe.ko.md (Claude, вычитка — Влад), вопросы и голос — за spoken_ko; живые записи с носителем — до включения; корё мар — отдельный язык koryo",
       },
       questions: {
         status: "beta",

@@ -29,6 +29,14 @@ describe("Л4c: язык вопросов экрана записи", () => {
     expect(recordAskLang(["kk"], only("interview_lang_full"))).toBe("ru");
   });
 
+  it("Л9b (#1423): «По-корейски» (ko) — только с spoken_ko; корё мар целиком → ko без флага, как раньше", () => {
+    expect(recordAskLang(["ko"], only("interview_lang_full"))).toBe("ru");
+    expect(recordAskLang(["ko"], only("interview_lang_full", "spoken_ko"))).toBe("ko");
+    expect(recordAskLang(["ko"], only("spoken_ko"))).toBe("ru");
+    expect(recordAskLang(["koryo"], only("interview_lang_full"))).toBe("ko");
+    expect(recordAskLang(["ru", "koryo"], all)).toBe("ru");
+  });
+
   it("голос есть у языков реестра с голосом; ko / en / uk — языки, которые движок переводит сам", () => {
     expect(askVoiced("ru", [])).toBe(true);
     expect(askVoiced("en", ["kk", "en"])).toBe(true);

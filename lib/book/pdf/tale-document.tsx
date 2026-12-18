@@ -34,16 +34,20 @@ export interface TalePdfModel {
 /** Размер страницы react-pdf в pt (A5 = 419,53 × 595,28). Картинка «на всю страницу» не должна выйти за него ни на долю pt — иначе react-pdf переносит её на новую страницу. */
 const DIM = { A5: { w: 419.53, h: 595.28, k: 1 }, A4: { w: 595.28, h: 841.89, k: 1.4 } } as const;
 
-const BRAND: Record<TaleLang, string> = { ru: "Книга семьи · сказка", kk: "Отбасы кітабы · ертегі", ko: "우리 이야기 · 동화" };
-const THE_END: Record<TaleLang, string> = { ru: "Конец", kk: "Соңы", ko: "끝" };
-const MORAL: Record<TaleLang, string> = { ru: "Чему учит эта сказка", kk: "Бұл ертегі неге үйретеді", ko: "이 이야기가 들려주는 것" };
+// Л9b (#1431): en / uk — сказка у книги без русского (бренд — как в PDF книги, Л8b: Family Book / Книга родини)
+const BRAND: Record<TaleLang, string> = { ru: "Книга семьи · сказка", kk: "Отбасы кітабы · ертегі", ko: "우리 이야기 · 동화", en: "Family Book · fairy tale", uk: "Книга родини · казка" };
+const THE_END: Record<TaleLang, string> = { ru: "Конец", kk: "Соңы", ko: "끝", en: "The End", uk: "Кінець" };
+const MORAL: Record<TaleLang, string> = { ru: "Чему учит эта сказка", kk: "Бұл ертегі неге үйретеді", ko: "이 이야기가 들려주는 것", en: "What this tale teaches", uk: "Чого вчить ця казка" };
+const AND: Record<TaleLang, string> = { ru: " и ", kk: " мен ", ko: ", ", en: " and ", uk: " і " };
 
 /** Посвящение — имена как есть, без склонений (см. lib/tale → dedicationNames) */
 export function dedicationLine(names: readonly string[], lang: TaleLang): string | null {
   if (!names.length) return null;
-  const list = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")}${lang === "kk" ? " мен " : lang === "ko" ? ", " : " и "}${names.at(-1)}`;
+  const list = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(", ")}${AND[lang]}${names.at(-1)}`;
   if (lang === "kk") return `Немерелерге: ${list}`;
   if (lang === "ko") return `사랑하는 손주들에게: ${list}`;
+  if (lang === "en") return `${names.length > 1 ? "For my grandchildren" : "For you"}: ${list}`;
+  if (lang === "uk") return `${names.length > 1 ? "Онукам" : "Для тебе"}: ${list}`;
   return `${names.length > 1 ? "Внукам" : "Для тебя"}: ${list}`;
 }
 

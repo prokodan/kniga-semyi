@@ -78,6 +78,10 @@ on:
         description: "#466: сказки — порог и объём (3 / 5 / 8 глав) на тестовых личностях (вместо обычного eval; personas: saule,lyudmila,nikolai,oksana)"
         type: boolean
         default: false
+      tales_lang:
+        description: "Сказки (tales ✓): язык сказки kk | en | uk | ko — как у книги без русского (Л9b, #1431); пусто — по-русски"
+        type: string
+        default: ""
       talkers:
         description: "#677 E: «рассказчик-говорун» kim-talker — переспросы, разметка, углубления, экскурсии (вместо обычного eval; поля label и pace_ms — те же)"
         type: boolean
@@ -695,6 +699,7 @@ jobs:
       EVAL_DB_URL: ${{ secrets.EVAL_DB_URL }}
       PERSONAS: ${{ inputs.personas }}
       LABEL: ${{ inputs.label || 'до' }}
+      TALES_LANG: ${{ inputs.tales_lang }}
       OUT: ${{ github.workspace }}/eval-out
       EVAL_ROUTES_FILE: ${{ github.workspace }}/eval-out/routes.json
       EVAL_CACHE_FILE: ${{ github.workspace }}/eval-cache/cache.json
@@ -727,7 +732,8 @@ jobs:
           set -o pipefail
           # personas по умолчанию у eval — kim,pak,tsoi (без таблиц ответов) → тестовые личности
           case "$PERSONAS" in ""|"kim,pak,tsoi") P="" ;; *) P="--personas $PERSONAS" ;; esac
-          npx tsx scripts/eval-tales.ts $P --label "$LABEL" --out "$OUT/tales.md" --json "$OUT/tales.json" 2>&1 | tee "$OUT/tales.log"
+          case "$TALES_LANG" in kk|en|uk|ko) L="--lang $TALES_LANG" ;; *) L="" ;; esac # Л9b (#1431)
+          npx tsx scripts/eval-tales.ts $P $L --label "$LABEL" --out "$OUT/tales.md" --json "$OUT/tales.json" 2>&1 | tee "$OUT/tales.log"
       - name: Отчёт в summary и лог
         if: always()
         run: |
