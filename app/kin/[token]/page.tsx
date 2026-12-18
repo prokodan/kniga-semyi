@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { requireKinLink } from "@/lib/authz/server";
 import { kinOn, kinTarget } from "@/lib/db/kin";
 import { getT } from "@/lib/i18n/server";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 import { KinAskForm } from "./KinAskForm";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function KinAskPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
   const { t, locale } = await getT();
+  await toFamilyRegion(token, `/kin/${token}`); // А2г-2: ссылка родных тоже в индексе регионов — семья другого региона → 307 на его хост
   const familyId = await requireKinLink(token)
     .then((r) => r.familyId)
     .catch(() => null);
