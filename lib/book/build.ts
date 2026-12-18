@@ -34,7 +34,7 @@ import { treeForBook } from "@/lib/tree/book";
 import { storytellerPhotoPath } from "./photo";
 import { renderBook } from "./pdf/render";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
-import { bookLangFlags } from "@/lib/pipeline/book-langs";
+import { hasNativeRows, showLangFlags } from "./show-langs";
 import { nativeOriginal, withStoryTexts, type StoryTextRow } from "./texts";
 import { orphanPieces, orphanStories } from "./pieces";
 import type { NarratorGender } from "./narrator";
@@ -309,7 +309,7 @@ export async function loadVoiceRecipes(src: BookSource, opts: { run?: boolean } 
 async function loadVoiceRecipeCards(src: BookSource, list: readonly VoiceRecipe[]): Promise<VoiceRecipeCard[]> {
   if (!list.length) return [];
   // Л4b (#1353): с book_any_lang — языки книги как у показа (en / uk тоже), иначе как раньше
-  const langs = effectiveBookLangs(src.family, bookLangFlags(ctxOf(src)));
+  const langs = effectiveBookLangs(src.family, showLangFlags(ctxOf(src)));
   const cards = recipeCards(list, await loadDecisions(src.family.id).catch(() => []), langs);
   return cards.map((c) => {
     const r = list.find((x) => x.storyId === c.storyId)!;
@@ -321,7 +321,7 @@ async function loadVoiceRecipeCards(src: BookSource, list: readonly VoiceRecipe[
 /** #452: карточки рецептов книги — решения семьи и переводы из family_decisions; сбой чтения — рецепты без переводов. */
 async function loadRecipeCards(src: BookSource, level: BookLevel): Promise<RecipeCard[]> {
   if (!level.recipes.length) return [];
-  const langs = effectiveBookLangs(src.family, bookLangFlags(ctxOf(src))); // Л8a (A-02): книга en / uk — без корейских карточек
+  const langs = effectiveBookLangs(src.family, showLangFlags(ctxOf(src))); // Л8a (A-02): книга en / uk — без корейских карточек
   return recipeCards(level.recipes, await loadDecisions(src.family.id).catch(() => []), langs);
 }
 
@@ -336,8 +336,10 @@ function levelLangs(
   ready: Parameters<typeof bookLevel>[0]["chapters"],
 ): Pick<Parameters<typeof bookLevel>[0], "anyLang" | "texts" | "chapters"> {
   const ctx = ctxOf(src);
-  if (!flagFor("book_any_lang", ctx)) return { chapters: ready };
-  const langs = effectiveBookLangs(src.family, { kk: flagFor("lang_kk", ctx), any: true });
+  const langs = effectiveBookLangs(src.family, showLangFlags(ctx));
+  // [Л11a] #1466: показ не зависит от флага — уровень по оригиналам и у книги, у которой они уже есть (истории на языке
+  // рассказа или пара не прежняя); старые семьи без строк-оригиналов — как раньше
+  if (!flagFor("book_any_lang", ctx) && !hasNativeRows(src.texts) && !anyView(bookDisplay(langs, true))) return { chapters: ready };
   return { anyLang: true, texts: src.texts ?? [], chapters: readyChaptersAny(rows, storytellerId, langs) };
 }
 
@@ -459,8 +461,8 @@ type Spell = Awaited<ReturnType<typeof familySpeller>>;
  */
 async function anyBookInput(src: BookSource, storytellerId: string, origin: string, spell: Spell, behest?: AnyBookInput["behest"]): Promise<{ any: AnyBookInput } | Record<string, never>> {
   const ctx = { familyId: src.family.id, labs: src.family.labs, source: src.family.source };
-  if (!flagFor("book_any_lang", ctx)) return {};
-  const display = bookDisplay(effectiveBookLangs(src.family, { kk: flagFor("lang_kk", ctx), any: true }), true);
+  // [Л11a] #1466: без проверки book_any_lang — PDF книги на любом языке и после отката флага; прежние пары — {} (anyView)
+  const display = bookDisplay(effectiveBookLangs(src.family, showLangFlags(ctx)), true);
   if (!anyView(display)) return {};
   const raw = await loadChapterRows(src.family.id);
   // чат U: правки имён семьи — в тексты глав, как у прежней книги
@@ -521,7 +523,7 @@ export async function composeInput(
     const origin = env.prodUrl() ?? o.origin;
     const st = src.storyteller;
     // #231: казахский — только с флагом lang_kk (семье выключили — книга как сейчас, ru + ko); Л8a (A-02): en / uk — с book_any_lang
-    const langs = effectiveBookLangs(src.family, bookLangFlags(ctxOf(src)));
+    const langs = effectiveBookLangs(src.family, showLangFlags(ctxOf(src)));
     // #340 (флаг lang_change): докупленный язык («Добавить язык», третий в book_langs) — отдельной частью книги;
     // флаг выключен — печатаем только базовую пару, как раньше
     const extraLangs = flagFor("lang_change", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? langs.slice(2) : [];

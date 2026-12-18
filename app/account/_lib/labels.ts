@@ -1,112 +1,165 @@
 // S2d: подписи кабинета книги — чистые функции (тест — labels.test.ts). Журнал доступа семья видит так: кто — роль, не имя
 // сотрудника; когда; что сделал; причина. Коды, которых здесь нет, показываются нейтрально («действие сервиса»).
-import { REASON_RU, type ReasonCode } from "@/lib/privacy/config";
-import { READ_PAGE_RU, READ_PAGES, type ReadPage } from "@/lib/privacy/reads";
-import { REFUND_REASON_RU, type RefundReason } from "@/app/admin/families/_lib/refund";
+// Л11c (#1467): тексты — ключами словаря acc.* (lib/i18n/dict/*/acc.ts) на языке интерфейса; русский — дословно прежний
+// (тест acc-text.test.ts сверяет его с таблицами lib/*). Таблицы *_RU ниже — для админки (она русская): берутся из ru-словаря.
+import { ru } from "@/lib/i18n/dict/ru";
+import type { Locale } from "@/lib/i18n/locales";
+import type { Key, T } from "@/lib/i18n/translate";
+import type { ReasonCode } from "@/lib/privacy/config";
+import { READ_PAGES, type ReadPage } from "@/lib/privacy/reads";
+import type { RefundReason } from "@/app/admin/families/_lib/refund";
 import type { RefundRequestReason } from "@/lib/db/cabinet/sql";
-import { PRINT_STATUS_RU } from "@/lib/payments/print";
+import type { PrintStatus } from "@/lib/payments/print";
 
-export const ACTOR_RU: Record<string, string> = {
-  operator: "Сотрудник поддержки",
-  superadmin: "Администратор сервиса",
+/** Кто — роль сотрудника, не имя. Неизвестная роль — «Сервис». */
+const ACTOR_KEY: Record<string, Key> = {
+  operator: "acc.actor.operator",
+  superadmin: "acc.actor.superadmin",
   // Т10 (#1099): приглашения и снятие доступа — действия участников книги (кто именно — не показываем)
-  family: "Участник книги",
+  family: "acc.actor.family",
 };
+export const actorText = (t: T, kind: string): string => t(ACTOR_KEY[kind] ?? "acc.actor.service");
 
-export const LOG_ACTION_RU: Record<string, string> = {
-  reveal: "открыл данные книги (имена, ссылки, тексты) на 15 минут",
-  refund: "оформил возврат денег",
-  print_stage: "отметил печать книги",
-  reissue: "выпустил новую ссылку на книгу",
+const LOG_ACTION_KEY: Record<string, Key> = {
+  reveal: "acc.log.reveal",
+  refund: "acc.log.refund",
+  print_stage: "acc.log.print_stage",
+  reissue: "acc.log.reissue",
   // Т7а: так пишет действие «Перевыпустить ссылку» в /admin/families (REISSUE_ACTION) — раньше в журнале было «действие сервиса»
-  reissue_link: "выпустил новую ссылку на книгу",
-  manage_links: "выпустил новую ссылку на книгу",
-  delete_request: "запустил удаление книги по обращению",
-  delete_cancel: "отменил удаление книги",
-  export: "собрал архив книги",
-  open_grant: "открыл данные книги",
+  reissue_link: "acc.log.reissue",
+  manage_links: "acc.log.reissue",
+  delete_request: "acc.log.delete_request",
+  delete_cancel: "acc.log.delete_cancel",
+  export: "acc.log.export",
+  open_grant: "acc.log.open_grant",
   // А5-1 (staff_v1): break-glass — запрос, открытие на 60 минут после подтверждения, закрытие; переезд в другой регион
-  grant_request: "запросил доступ к данным книги",
-  grant_open: "открыл данные книги (имена, ссылки, тексты) на 60 минут — с подтверждением",
-  grant_close: "закрыл доступ к данным книги",
-  grant_cancel: "запрос доступа отменён — данные не открывались",
-  move_request: "запустил переезд книги в другой регион хранения",
+  grant_request: "acc.log.grant_request",
+  grant_open: "acc.log.grant_open",
+  grant_close: "acc.log.grant_close",
+  grant_cancel: "acc.log.grant_cancel",
+  move_request: "acc.log.move_request",
   // А5-2 (#1120): сотрудник смотрел данные книги в админке, пока доступ был открыт (одна запись на показ раздела)
-  read: "просмотрел данные книги в админке при открытом доступе",
-  move_rollback: "отменил переезд книги — она возвращается в прежний регион",
+  read: "acc.log.read",
+  move_rollback: "acc.log.move_rollback",
   // Т10 (#1099): журнал приглашений и доступа
-  invite: "отправил приглашение в книгу",
-  invite_accept: "принял приглашение в книгу",
-  invite_revoke: "отменил приглашение в книгу",
-  member_remove: "снял доступ к книге",
-  member_leave: "вышел из книги",
+  invite: "acc.log.invite",
+  invite_accept: "acc.log.invite_accept",
+  invite_revoke: "acc.log.invite_revoke",
+  member_remove: "acc.log.member_remove",
+  member_leave: "acc.log.member_leave",
   // А5-2 (#1112): владелец сменил роль участника без снятия доступа и нового приглашения
-  member_role: "сменил роль участника книги",
+  member_role: "acc.log.member_role",
 };
+/** Что сделал сотрудник; код, которого здесь нет, — нейтральное «выполнил действие сервиса». */
+export const logActionText = (t: T, action: string): string => t(LOG_ACTION_KEY[action] ?? "acc.log.unknown");
+/** Есть ли подпись у действия журнала (тесты). */
+export const hasLogAction = (action: string): boolean => action in LOG_ACTION_KEY;
 
 /** Причины удаления по обращению (оператор в /admin) — коды access_log.reason_code. */
 export const DELETE_REASONS = ["family_request", "consent_withdrawn", "legal"] as const;
 export type DeleteReason = (typeof DELETE_REASONS)[number];
+const DELETE_REASON_KEY: Record<DeleteReason, Key> = {
+  family_request: "acc.delReason.family_request",
+  consent_withdrawn: "acc.delReason.consent_withdrawn",
+  legal: "acc.delReason.legal",
+};
 export const DELETE_REASON_RU: Record<DeleteReason, string> = {
-  family_request: "просьба семьи",
-  consent_withdrawn: "отзыв согласия",
-  legal: "запрос по закону",
+  family_request: ru["acc.delReason.family_request"],
+  consent_withdrawn: ru["acc.delReason.consent_withdrawn"],
+  legal: ru["acc.delReason.legal"],
 };
 
+const REFUND_REQUEST_KEY: Record<RefundRequestReason, Key> = {
+  changed_mind: "acc.refReason.changed_mind",
+  not_as_expected: "acc.refReason.not_as_expected",
+  duplicate: "acc.refReason.duplicate",
+  other: "acc.refReason.other",
+};
+export const refundRequestText = (t: T, r: RefundRequestReason): string => t(REFUND_REQUEST_KEY[r]);
 export const REFUND_REQUEST_RU: Record<RefundRequestReason, string> = {
-  changed_mind: "передумали",
-  not_as_expected: "книга получилась не такой, как ждали",
-  duplicate: "оплатили дважды",
-  other: "другое — расскажем в письме",
+  changed_mind: ru["acc.refReason.changed_mind"],
+  not_as_expected: ru["acc.refReason.not_as_expected"],
+  duplicate: ru["acc.refReason.duplicate"],
+  other: ru["acc.refReason.other"],
 };
 
-export function reasonRu(code: string | null): string | null {
+/** Причины раскрытия (lib/privacy/config), возврата (/admin) — те же коды, что в журнале. */
+const REASON_KEY: Record<ReasonCode, Key> = {
+  support_request: "acc.reason.support_request",
+  incident: "acc.reason.incident",
+  legal: "acc.delReason.legal",
+  data_repair: "acc.reason.data_repair",
+};
+const REFUND_REASON_KEY: Record<RefundReason, Key> = {
+  family_request: "acc.delReason.family_request",
+  defect: "acc.refReason.defect",
+  duplicate: "acc.refReason.dup_payment",
+  test: "acc.refReason.test",
+};
+const PRINT_KEY: Record<string, Key> = { sent_to_print: "acc.print.sent_to_print", shipped: "acc.print.shipped" };
+
+export function reasonText(t: T, code: string | null): string | null {
   if (!code) return null;
-  return (
-    REASON_RU[code as ReasonCode] ??
-    REFUND_REASON_RU[code as RefundReason] ??
-    DELETE_REASON_RU[code as DeleteReason] ??
-    REFUND_REQUEST_RU[code as RefundRequestReason] ??
-    (code === "sent_to_print" || code === "shipped" ? PRINT_STATUS_RU[code] : undefined) ??
-    code
-  );
+  const key =
+    REASON_KEY[code as ReasonCode] ??
+    REFUND_REASON_KEY[code as RefundReason] ??
+    DELETE_REASON_KEY[code as DeleteReason] ??
+    REFUND_REQUEST_KEY[code as RefundRequestReason] ??
+    PRINT_KEY[code];
+  return key ? t(key) : code;
 }
 
 /** Что затронуто — без внутренних путей: заказ № N, книга целиком. */
-export function resourceRu(resource: string | null): string | null {
+export function resourceText(t: T, resource: string | null): string | null {
   if (!resource) return null;
   const order = /^order:(\d+)$/.exec(resource);
-  if (order) return `заказ № ${order[1]}`;
-  if (resource === "family") return "книга целиком";
+  if (order) return t("acc.res.order", { n: order[1]! });
+  if (resource === "family") return t("acc.res.family");
   // Т10 (#1099): роль в приглашении и в снятии доступа
   const role = /^(?:invite|member):(editor|viewer)$/.exec(resource);
-  if (role) return role[1] === "viewer" ? "читатель" : "соавтор";
+  if (role) return t(role[1] === "viewer" ? "account.role.viewer" : "account.role.editor");
   // А5-2 (#1112): смена роли — «соавтор → читатель»
   const change = /^role:(editor|viewer)->(editor|viewer)$/.exec(resource);
-  if (change) return `${change[1] === "viewer" ? "читатель" : "соавтор"} → ${change[2] === "viewer" ? "читатель" : "соавтор"}`;
+  if (change) return `${t(change[1] === "viewer" ? "account.role.viewer" : "account.role.editor")} → ${t(change[2] === "viewer" ? "account.role.viewer" : "account.role.editor")}`;
   // А5-2 (#1120): раздел админки, который сотрудник открыл (page:chapters)
   const page = /^page:([a-z]+)$/.exec(resource);
-  if (page && (READ_PAGES as readonly string[]).includes(page[1]!)) return `раздел «${READ_PAGE_RU[page[1] as ReadPage]}»`;
-  if (resource.startsWith("admin:") || resource.startsWith("break-glass:")) return "имена, ссылки и тексты книги";
+  if (page && (READ_PAGES as readonly string[]).includes(page[1]!)) return t("acc.res.page", { name: t(`acc.readPage.${page[1] as ReadPage}`) });
+  if (resource.startsWith("admin:") || resource.startsWith("break-glass:")) return t("acc.res.admin");
   const move = /^region:([a-z0-9]+)->([a-z0-9]+)$/.exec(resource);
-  if (move) return `регион хранения ${move[1]} → ${move[2]}`;
+  if (move) return t("acc.res.region", { from: move[1]!, to: move[2]! });
   return null;
 }
 
-export const ORDER_STATUS_RU: Record<string, string> = {
-  paid: "оплачен",
-  partially_refunded: "возвращена часть денег",
-  refunded: "деньги возвращены",
-  pending: "ждёт оплаты",
+const ORDER_STATUS_KEY: Record<string, Key> = {
+  paid: "acc.order.paid",
+  partially_refunded: "acc.order.partially_refunded",
+  refunded: "acc.order.refunded",
+  pending: "acc.order.pending",
 };
+export const orderStatusText = (t: T, status: string): string => (ORDER_STATUS_KEY[status] ? t(ORDER_STATUS_KEY[status]!) : status);
 
-export function orderTitle(items: { title?: string }[]): string {
+export function orderTitle(t: T, items: { title?: string }[]): string {
   const titles = items.map((i) => i.title?.trim()).filter(Boolean) as string[];
-  return titles.length ? titles.join(", ") : "Заказ";
+  return titles.length ? titles.join(", ") : t("acc.order.title");
 }
 
-export const dayRu = (iso: string | Date) =>
-  new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "numeric", month: "long", year: "numeric" }).format(new Date(iso));
+/** Статус печатной книги на языке интерфейса (draft — «ждёт оплаты», как у заказа). */
+const PRINT_STATUS_KEY: Record<PrintStatus, Key> = {
+  draft: "acc.order.pending",
+  paid: "acc.print.paid",
+  sent_to_print: "acc.print.sent_to_print",
+  shipped: "acc.print.shipped",
+};
+export const printStatusText = (t: T, s: PrintStatus): string => t(PRINT_STATUS_KEY[s]);
 
-export const dateTimeRu = (iso: string) =>
-  new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
+export const ROLE_KEY = { owner: "account.role.owner", editor: "account.role.editor", viewer: "account.role.viewer" } as const satisfies Record<string, Key>;
+
+/** Язык для Intl: ru — как раньше (ru-RU), остальные — свои. */
+const INTL: Record<Locale, string> = { ru: "ru-RU", en: "en-GB", kk: "kk-KZ", ko: "ko-KR", uk: "uk-UA" };
+export const intlLocale = (locale: Locale): string => INTL[locale];
+
+export const dayText = (iso: string | Date, locale: Locale = "ru") =>
+  new Intl.DateTimeFormat(INTL[locale], { timeZone: "Asia/Almaty", day: "numeric", month: "long", year: "numeric" }).format(new Date(iso));
+
+export const dateTimeText = (iso: string, locale: Locale = "ru") =>
+  new Intl.DateTimeFormat(INTL[locale], { timeZone: "Asia/Almaty", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));

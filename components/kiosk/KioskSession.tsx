@@ -9,7 +9,7 @@
 // и интервью по костяку (#587) у всех; голосового согласия и банка v1 на планшете больше нет.
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { postJson, Recorder, useLongRecord, type Take } from "@/components/recorder";
+import { Recorder, useLongRecord, usePostJson, type Take } from "@/components/recorder";
 import type { LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "@/app/(family)/_ui/InterviewProgress";
 import type { InterviewProgressView } from "@/app/(family)/_ui/progress-line";
@@ -106,6 +106,7 @@ export interface KioskSessionProps {
 
 export function KioskSession(props: KioskSessionProps) {
   const { token, familyId, storyteller } = props;
+  const postJson = usePostJson(); // Л11c (#1459): ошибки загрузки — на языке киоска (провайдер ru), не браузера планшета
   useQuestionVoice(true, token); // #572: вопрос звучит хорошим голосом (аудио с сервера)
   useVoiceSync(true); // U2: экран следующего вопроса — под голос (та же очередь звука, что у семьи)
   const listening = useVoiceListening(); // #775: фразы-ожидания кончились — тихое «Слушаю…», как у семьи
@@ -190,7 +191,7 @@ export function KioskSession(props: KioskSessionProps) {
 
   const sessionCall = useCallback(
     (path: string, body: Record<string, unknown>) => postJson<AnswerResult>(`/api/sessions/${session.current}/${path}`, token, body),
-    [token],
+    [postJson, token],
   );
 
   const startInterview = useCallback(async () => {
@@ -229,7 +230,7 @@ export function KioskSession(props: KioskSessionProps) {
       session.current = null;
       agentDown();
     }
-  }, [agentDown, apply, familyId, props.volunteerId, sessionCall, show, storageKey, storyteller.id, token]);
+  }, [agentDown, apply, familyId, postJson, props.volunteerId, sessionCall, show, storageKey, storyteller.id, token]);
 
   useEffect(() => {
     if (phase !== "loading" || started.current) return;
@@ -307,7 +308,7 @@ export function KioskSession(props: KioskSessionProps) {
         }
       }
     },
-    [token],
+    [postJson, token],
   );
 
   function rebuildIfFollowups(prev: Current, r: AnswerResult) {

@@ -22,19 +22,55 @@ export function wordsFor(count: number, lang: string | null | undefined): number
 const HANGUL = /[가-힣ᄀ-ᇿ㄰-㆏]/gu;
 const LATIN = /\p{Script=Latin}/gu;
 const CYR = /\p{Script=Cyrillic}/gu;
-const KK_LETTERS = /[әғқңөұүһ]/iu;
 const UK_LETTERS = /[іїєґ]/iu;
 const RU_LETTERS = /[ыэёъ]/iu;
-/** Служебные слова, которые бывают только в русской речи (в казахской их нет): по ним русская фраза с казахским словом — ru. */
-const RU_FUNC = new Set(
-  ("и в во на что это был была было были мы я он она они а но не с со к по из у за от как так же ещё еще уже тоже очень " +
-    "наш наша наше наши мой моя моё мое мои его её ее их там тут когда где потом тогда все всё вот бы ли для про при").split(" "),
+
+/** Буква, которая бывает только в казахском (без «і» — она есть и в украинском). */
+export const KK_ONLY_LETTER = /[әғқңөұүһ]/iu;
+/** Частые казахские слова без казахских букв (и не русские): по ним узнаём казахскую фразу без «ә ғ қ ң ө ұ ү һ і» (#495). */
+export const KK_WORDS: ReadonlySet<string> = new Set(
+  (
+    "мен сен ол сол мына осы олар бар жоқ еді екен емес деп деген дейді деді және бірақ содан сосын тағы ғой неге қалай қашан қайда " +
+    "болды болған болып болатын келді келген кетті кеткен айтты берді алды қалды тұрды жүрді отыр жатыр жылы жылдары жаста жасымда " +
+    "бала балам балалар апам атам анам туған тудым адам жер мал ауыл ауылда мектеп мектепте оқыдым жұмыс істедім жақсы жаман " +
+    "үлкен кішкентай көп аз бәрі барлық сонда қазір бұрын кейде ешқашан әрқашан"
+  ).split(/\s+/),
 );
+/**
+ * [Л11a] #1463: казахская фраза — по доле слов, а не по наличию. Порог — тот же, что у казахского оригинала главы
+ * (ORIGIN_KK_SHARE в lib/book/assemble/origin.ts, #495): казахская речь даёт 0,45–0,7, русская со вставками — 0,05–0,25.
+ */
+export const KK_TEXT_SHARE = 0.4;
+
+const CYR_WORD = /\p{Script=Cyrillic}[\p{Script=Cyrillic}'’ʼ-]*/gu;
 
 /**
- * Язык текста по буквам — без ИИ: хангыль → ko; латиницы больше кириллицы → en; кириллица — kk, если слов с ә ғ қ ң ө ұ ү һ
- * не меньше, чем русских служебных слов; uk, если слов с і ї є ґ больше, чем слов с ы э ё ъ; иначе ru. Грубо, но русский
- * текст (русские буквы, а казахское слово — среди русских служебных) — всегда ru: правила других языков его не трогают.
+ * Кириллические слова текста в нижнем регистре — без имён и мест: слово с большой буквы не в начале фразы («жила в
+ * Үштөбе», «Апа Сауле») языка не задаёт, по нему русскую фразу казахской не считаем.
+ */
+function cyrWords(text: string): string[] {
+  const out: string[] = [];
+  for (const m of text.matchAll(CYR_WORD)) {
+    const at = m.index ?? 0;
+    const initial = !text.slice(0, at).trim() || /[.!?…:;«"„—–-]\s*$/u.test(text.slice(0, at));
+    if (!initial && /^\p{Lu}/u.test(m[0])) continue;
+    out.push(m[0].toLowerCase());
+  }
+  return out;
+}
+
+/** Доля казахских слов среди кириллических: казахская буква, частое казахское слово; «і» — только если в тексте есть казахская буква. */
+function kazakhWordShare(words: readonly string[]): number {
+  if (!words.length) return 0;
+  const kkText = words.some((w) => KK_ONLY_LETTER.test(w));
+  return words.filter((w) => KK_ONLY_LETTER.test(w) || KK_WORDS.has(w) || (kkText && /і/u.test(w))).length / words.length;
+}
+
+/**
+ * Язык текста по буквам — без ИИ: хангыль → ko; латиницы больше кириллицы → en; кириллица — kk, если казахских слов
+ * (буква ә ғ қ ң ө ұ ү һ или частое казахское слово) не меньше 40 % — имена и места с большой буквы не считаются (#1463);
+ * uk, если слов с і ї є ґ больше, чем слов с ы э ё ъ; иначе ru. Русская фраза с казахскими словами родства и быта
+ * («Апа пекла бауырсақ, а көке привозил қымыз…») — ru: коэффициент 1, пороги интервью прежние.
  */
 export function textLang(text: string): WordLang {
   const ko = (text.match(HANGUL) ?? []).length;
@@ -43,10 +79,10 @@ export function textLang(text: string): WordLang {
   if (ko > 0 && ko >= lat && ko >= cyr) return "ko";
   if (lat > cyr) return "en";
   if (cyr === 0) return "ru";
-  const words = text.toLowerCase().match(/\p{Script=Cyrillic}[\p{Script=Cyrillic}'’ʼ-]*/gu) ?? [];
-  const kk = words.filter((w) => KK_LETTERS.test(w)).length;
-  if (kk > 0 && kk >= words.filter((w) => RU_FUNC.has(w)).length) return "kk";
-  const uk = words.filter((w) => UK_LETTERS.test(w)).length;
-  if (uk > 0 && uk > words.filter((w) => RU_LETTERS.test(w)).length) return "uk";
+  const words = cyrWords(text);
+  if (kazakhWordShare(words) >= KK_TEXT_SHARE) return "kk";
+  const all = text.toLowerCase().match(CYR_WORD) ?? [];
+  const uk = all.filter((w) => UK_LETTERS.test(w)).length;
+  if (uk > 0 && uk > all.filter((w) => RU_LETTERS.test(w)).length) return "uk";
   return "ru";
 }

@@ -26,5 +26,6 @@ import { names } from "./uk/names";
 import { tree } from "./uk/tree";
 import { pdfpage } from "./uk/pdfpage";
 import { tale } from "./uk/tale";
+import { acc } from "./uk/acc";
 
-export const uk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...interview, ...chapter, ...draft, ...decisions, ...names };
+export const uk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...acc, ...interview, ...chapter, ...draft, ...decisions, ...names };

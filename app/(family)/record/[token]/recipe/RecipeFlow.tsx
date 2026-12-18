@@ -6,7 +6,7 @@
 // Тексты экрана — ключами rcp.* (Л9c, #1177): язык интерфейса; вопросы и приглашение — на языке рассказа (askLang).
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
-import { postJson, Recorder, UploadError, uploadAudio, type Take } from "@/components/recorder";
+import { Recorder, UploadError, uploadAudio, usePostJson, type Take } from "@/components/recorder";
 import { MicHint } from "@/components/recorder/MicHint";
 import { REC_V3 } from "@/components/recorder/record-v3";
 import { RecipeCard } from "@/components/book/RecipeCard";
@@ -81,6 +81,7 @@ export function RecipeFlow({
   autoStart?: boolean;
 }) {
   const { t } = useT();
+  const postJson = usePostJson(); // Л11c (#1459)
   useQuestionVoice(true, token);
   const recording = useSpeechBlocked();
   const [state, setState] = useState<State | null>(null);
@@ -103,7 +104,7 @@ export function RecipeFlow({
       },
       (e: unknown) => setError(e instanceof Error ? e.message : t("rcp.err.open2")),
     );
-  }, [token, storyteller.id, autoStart, t]);
+  }, [token, storyteller.id, autoStart, t, postJson]);
 
   useEffect(() => {
     if (!askLang) return;
@@ -139,14 +140,14 @@ export function RecipeFlow({
         setBusy(false);
       }
     },
-    [token, storyteller.id, t],
+    [postJson, token, storyteller.id, t],
   );
 
   async function onSend(tk: Take, onProgress: (p: number) => void) {
     if (!ask) return;
     stopSpeaking();
     setError(null);
-    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: tk, onProgress });
+    const path = await uploadAudio({ token, storytellerId: storyteller.id, kind: "story", take: tk, t, onProgress });
     const { storyId } = await postJson<{ storyId: string }>("/api/stories", token, {
       storytellerId: storyteller.id,
       path,

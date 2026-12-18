@@ -22,7 +22,8 @@ import {
 } from "@/content/questions/spine";
 import { DEFAULT_CULTURE_PACKS, type LifeBlock, type Question } from "@/lib/types";
 import type { QuestionBank } from "./bank";
-import { CONFIRM_TAIL } from "./names";
+import { CONFIRM_TAIL, GLOSSARY_PLACES } from "./names";
+import { placePrepOther } from "./lang-kin";
 import { noChildrenOther } from "./lang-children";
 import { parseYearOther } from "./lang-years";
 import { BLOCK_ORDER, detectSignal, griefPause, isClosed, saysDeath, type SessionState } from "./policy";
@@ -717,11 +718,59 @@ export function detectHomeWord(text: string, who?: "mother" | "father"): string 
 }
 const HOME_OF: Record<string, "mother" | "father"> = { апа: "mother", омани: "mother", көке: "father", аппади: "father" };
 
+// ---------------- [Л11a] #1444: место — не имя человека ----------------
+
+/** Предлог места перед словом с большой буквы: «в Уштобе», «из Ташкента», «in Ushtobe», «з Уштобе» — место, не человек. */
+const PLACE_BEFORE_RU = /(?:^|[^\p{L}-])(?:в|во|из|из-под|под|на|через|около|возле)\s+$/iu;
+const placeKey = (s: string) => s.normalize("NFC").toLowerCase().replace(/ё/g, "е");
+
+/**
+ * Словарь мест семьи: место рождения из анкеты, заполненные слоты-места костяка (R1.place и др.) и места глоссария
+ * (names.ts). Из многословных мест («Дальний Восток») — ещё каждое слово от пяти букв.
+ */
+export function familyPlaces(spine: SpineState | null | undefined, packs: readonly string[] = DEFAULT_CULTURE_PACKS): string[] {
+  const filled = spine?.slots ?? {};
+  const own = slotDefs(packs)
+    .filter((d) => d.slot.kind === "place" && filled[d.id]?.value)
+    .map((d) => filled[d.id]!.value);
+  const all = [...(spine?.birth_place ? [spine.birth_place] : []), ...own, ...GLOSSARY_PLACES];
+  const out = new Set<string>();
+  for (const p of all) {
+    for (const part of p.split(/[,;]/)) {
+      const k = placeKey(part.trim());
+      if (k.length >= 4) out.add(k);
+      for (const w of k.split(/\s+/)) if (w.length >= 5) out.add(w);
+    }
+  }
+  return [...out];
+}
+
+/**
+ * Слово — место из словаря: то же слово с падежным или казахским окончанием («Уштобе», «Ташкенте», «Москве», «Үштөбеде»).
+ * Общее начало — всё место без двух последних букв (не меньше четырёх), слово не короче места без одной: «Алма» — не «Алматы».
+ */
+function inPlaces(word: string, places: readonly string[]): boolean {
+  const w = placeKey(word);
+  return places.some((p) => {
+    if (w.length < p.length - 1) return false;
+    let i = 0;
+    while (i < p.length && i < w.length && p[i] === w[i]) i++;
+    return i >= Math.max(4, p.length - 2);
+  });
+}
+
+/** [Л11a] #1444: слово с большой буквы — место, а не имя: после предлога места (ru и kk / en / uk) или из словаря мест семьи. */
+export function isPlaceWord(word: string, before: string, places: readonly string[]): boolean {
+  return PLACE_BEFORE_RU.test(before) || placePrepOther(before) || inPlaces(word, places);
+}
+
 /**
  * Имя из ответа без ИИ (запасной путь: модель не вернула слоты). `explicit` — это ответ на наш вопрос об имени: берём первое
  * слово с заглавной (до двух подряд: «Ахмет Жақсыбекұлы»). Иначе — только явные формы «звали Күләш», «Күләш-апа».
+ * [Л11a] #1444: в ответе на вопрос об имени место — не имя («Я родилась в 1941 году в Уштобе.»): слово после предлога
+ * места или из словаря мест семьи (`places`, familyPlaces) пропускаем.
  */
-export function detectName(text: string, explicit: boolean): string | null {
+export function detectName(text: string, explicit: boolean, places: readonly string[] = []): string | null {
   const cap = "\\p{Lu}[\\p{L}’'-]+";
   const ok = (w: string) => !NAME_STOP.has(w.toLowerCase().replace(/ё/g, "е")) && !isHomeWordOnly(w);
   if (!explicit) {
@@ -740,7 +789,8 @@ export function detectName(text: string, explicit: boolean): string | null {
     const next = tokens[k + 1];
     const after = text.slice(t.i + t.w.length);
     const before = text.slice(0, t.i);
-    const adjacent = Boolean(next && /^\s+$/.test(text.slice(t.i + t.w.length, next.i)) && ok(next.w));
+    if (isPlaceWord(t.w, before, places)) continue;
+    const adjacent = Boolean(next && /^\s+$/.test(text.slice(t.i + t.w.length, next.i)) && ok(next.w) && !inPlaces(next.w, places));
     const asName = adjacent || /^\s*([.,!;:—-]|$)/.test(after) || /^\s+(?:её|ее|его)?\s*(?:звали|зовут)/i.test(after) || /(?:звали|зовут|имя)\s*[—:-]?\s*$/i.test(before);
     if (!asName) return null;
     const name = t.w.replace(/-(апа|көке|аппади|омани)$/iu, "");

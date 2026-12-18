@@ -10,7 +10,7 @@ import { LIFE_BLOCKS, type BookChapter as ChapterRow, type BookLang, type LifeBl
 import { chapterAudioParts, playableSignedUrls, type AudioPart } from "./chapter";
 import { readyChapters, readyChaptersAny, storiesInChapterOrder, type AnyReadyChapter, type ReadyChapter } from "./chapters";
 import { anyView, bookDisplay, type BookDisplay } from "./display";
-import { flagFor } from "@/lib/source-flag";
+import { showLangFlags } from "./show-langs";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { itemCaptionIn, narratorGender } from "./narrator";
 import { foreignCaption } from "./pieces";
@@ -131,8 +131,8 @@ export async function loadChapterVoices(storytellerId: string, block: LifeBlock)
   const chapter = readyChapters(rows, storytellerId).get(block) ?? null;
   // Л2c (флаг book_any_lang): книга без русского или с en / uk — глава на основном языке книги (русская строка служебная)
   const ctx = f.source ? { familyId: f.id, labs: f.labs ?? null, source: f.source } : null;
-  const anyOn = ctx ? flagFor("book_any_lang", ctx) : false;
-  const shown = anyOn ? bookDisplay(effectiveBookLangs(f, { kk: flagFor("lang_kk", ctx!), any: true }), true) : null;
+  // [Л11a] #1466: показ не зависит от book_any_lang — глава книги kk | en видна и после отката; прежние пары — anyView = false
+  const shown = ctx ? bookDisplay(effectiveBookLangs(f, showLangFlags(ctx)), true) : null;
   const display = shown && anyView(shown) ? shown : null;
   const anyChapter = display ? (readyChaptersAny(rows, storytellerId, display.langs).get(block) ?? null) : null;
   if (!raw.length && !chapter && !anyChapter) return null;

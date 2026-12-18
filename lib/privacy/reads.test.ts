@@ -1,6 +1,7 @@
 // А5-2 (#1120): `read` в журнале на показ страницы админки с данными открытой семьи — по странице, без содержимого.
 import { describe, expect, it } from "vitest";
-import { LOG_ACTION_RU, resourceRu } from "@/app/account/_lib/labels";
+import { logActionText, resourceText } from "@/app/account/_lib/labels";
+import { makeT } from "@/lib/i18n/translate";
 import type { AccessLogRow } from "@/lib/db/access-log";
 import { logPageReads, READ_DEDUP_MIN, READ_PAGES, READ_PAGE_RU, readResource, type ReadDeps } from "./reads";
 
@@ -51,10 +52,10 @@ describe("read: журнал чтений данных открытой семь
   it("каждый раздел подписан по-русски, а семья читает запись понятным языком, без внутренних путей", () => {
     for (const p of READ_PAGES) {
       expect(READ_PAGE_RU[p], p).toBeTruthy();
-      expect(resourceRu(readResource(p)), p).toBe(`раздел «${READ_PAGE_RU[p]}»`);
+      expect(resourceText(makeT("ru"), readResource(p)), p).toBe(`раздел «${READ_PAGE_RU[p]}»`);
     }
-    expect(LOG_ACTION_RU.read).toContain("просмотрел");
-    expect(resourceRu("page:secret")).toBeNull();
+    expect(logActionText(makeT("ru"), "read")).toContain("просмотрел");
+    expect(resourceText(makeT("ru"), "page:secret")).toBeNull();
   });
 });
 

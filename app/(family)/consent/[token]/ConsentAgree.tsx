@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { ConsentCheck, ConsentHint } from "@/components/legal/ConsentCheck";
-import { postJson } from "@/components/recorder";
+import { usePostJson } from "@/components/recorder";
+import { useT } from "@/lib/i18n/client";
 
 /** gender — пол рассказчика (если указан): галочка «её… согласна» / «его… согласен» */
 export function ConsentAgree({
@@ -21,6 +22,8 @@ export function ConsentAgree({
   gender?: "f" | "m" | null;
 }) {
   const router = useRouter();
+  const postJson = usePostJson();
+  const { t } = useT();
   const [agreed, setAgreed] = useState(false);
   // #1243: галочка, поставленная до гидрации, — в состояние (кнопка «Продолжить» включается по ней)
   const early = useEarlyFields((_, value) => setAgreed(value === "true"));
@@ -36,7 +39,7 @@ export function ConsentAgree({
       await postJson("/api/consent/agree", token, { storytellerId, agree: true });
       router.push(href);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не получилось сохранить. Попробуйте ещё раз.");
+      setError(e instanceof Error ? e.message : t("acc.consent.saveFail"));
       setBusy(false);
     }
   }
@@ -52,7 +55,7 @@ export function ConsentAgree({
         aria-describedby={!agreed ? "consent-hint" : undefined}
         className="min-h-12 rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60"
       >
-        {busy ? "Сохраняем…" : next === "record" ? "Продолжить к записи" : "Продолжить"}
+        {busy ? t("acc.consent.saving") : next === "record" ? t("acc.consent.toRecord") : t("acc.consent.next")}
       </button>
       {!agreed && <ConsentHint id="consent-hint" screen />}
     </div>
@@ -61,14 +64,15 @@ export function ConsentAgree({
 
 /** Согласие уже есть (вернулись на старую ссылку /consent/…) — просто дальше. */
 export function ConsentDone({ token }: { token: string }) {
+  const { t } = useT();
   return (
     <div className="flex flex-col gap-3">
-      <p className="rounded-card border border-success/40 bg-paper p-4 text-success">Согласие есть ✓ Спасибо!</p>
+      <p className="rounded-card border border-success/40 bg-paper p-4 text-success">{t("acc.consent.done")}</p>
       <Link href={`/record/${token}`} className="button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper">
-        Записать рассказ
+        {t("acc.consent.record")}
       </Link>
       <Link href={`/f/${token}`} className="flex min-h-12 items-center justify-center text-ink-soft underline underline-offset-4">
-        На страницу книги
+        {t("acc.consent.toBook")}
       </Link>
     </div>
   );

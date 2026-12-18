@@ -9,6 +9,7 @@ import { type FamilySource, type SourceCtx } from "@/lib/source-rules";
 import { familyBookLangsById } from "@/lib/pipeline/book-langs";
 import { effectiveBookLangs, shownBookLangs } from "@/lib/pipeline/langs";
 import { anyView, bookDisplay } from "@/lib/book/display";
+import { showLangFlags } from "@/lib/book/show-langs";
 import type { BookLang } from "@/lib/types";
 
 export async function listenLangs(familyId: string): Promise<BookLang[]> {
@@ -39,11 +40,11 @@ async function familyCtx(familyId: string): Promise<SourceCtx> {
 export async function listenAnyLangs(familyId: string): Promise<BookLang[] | null> {
   try {
     const ctx = await familyCtx(familyId);
-    if (!flagFor("book_any_lang", ctx)) return null;
+    // [Л11a] #1466: без проверки book_any_lang — книга на любом языке слышна и после отката; прежние пары — null (anyView)
     const repo = bookRepoOrNull();
     const f = repo ? await repo.bookFamily(familyId) : ((getFamilyStore() as Partial<MemoryFamilyStore>).families?.get(familyId) ?? null);
     if (!f) return null;
-    const langs = effectiveBookLangs(f, { kk: flagFor("lang_kk", ctx), any: true });
+    const langs = effectiveBookLangs(f, showLangFlags(ctx));
     return anyView(bookDisplay(langs, true)) ? langs : null;
   } catch {
     return null;

@@ -4,9 +4,11 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useEntryV3 } from "@/app/_ui/EntryV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { useT } from "@/lib/i18n/client";
 
 export function SessionButton({ id, label }: { id: string; label: string }) {
   const router = useRouter();
+  const { t } = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const v3 = useEntryV3(); // Д2d (флаг design_v3): вид v3, действие то же
@@ -16,7 +18,7 @@ export function SessionButton({ id, label }: { id: string; label: string }) {
         type="button"
         disabled={busy}
         data-testid="session-revoke"
-        aria-label={`Выйти на устройстве: ${label}`}
+        aria-label={t("acc.sec.session.aria", { label })}
         className={v3 ? ENTRY_V3.secondary : "min-h-12 rounded-button border border-line bg-paper px-6 py-3 text-ink disabled:opacity-60"}
         onClick={async () => {
           setBusy(true);
@@ -26,11 +28,11 @@ export function SessionButton({ id, label }: { id: string; label: string }) {
             router.refresh();
             return;
           }
-          setError("Не получилось. Попробуйте ещё раз.");
+          setError(t("acc.err.tryAgain"));
           setBusy(false);
         }}
       >
-        {busy ? "Выходим…" : "Выйти на этом устройстве"}
+        {busy ? t("acc.sec.signingOut") : t("acc.sec.session.out")}
       </button>
       {error && <p className={v3 ? "text-body-v3 text-danger" : "text-sm text-danger"}>{error}</p>}
     </div>

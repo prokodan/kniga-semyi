@@ -2,6 +2,7 @@
 // А6-1: вернуться туда, откуда увели (путь — во фрагменте адреса, только свой сайт), — сама через минуту или кнопкой.
 import { useEffect } from "react";
 import { Button, MAIN } from "@/components/ui";
+import { useT } from "@/lib/i18n/client";
 
 /** Путь назад из фрагмента: только относительный путь своего сайта (не «//чужой.хост»). */
 export function backPath(hash: string): string {
@@ -17,13 +18,14 @@ export function backPath(hash: string): string {
 const goBack = () => window.location.replace(backPath(window.location.hash));
 
 export function MovingReturn() {
+  const { t } = useT();
   useEffect(() => {
-    const t = setTimeout(goBack, 60_000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(goBack, 60_000);
+    return () => clearTimeout(timer);
   }, []);
   return (
     <Button variant="primary" size="lg" className={MAIN} onClick={goBack}>
-      Проверить ещё раз
+      {t("acc.moving.again")}
     </Button>
   );
 }

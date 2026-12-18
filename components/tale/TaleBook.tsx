@@ -69,7 +69,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
   const s = taleLook(v3);
   const { t: tt } = useT();
   const msgs = useRef<CallMsgs>({ net: "", timeout: "" });
-  msgs.current = { net: tt("tale.err.net"), timeout: tt("tale.err.timeout") };
+  msgs.current = { net: tt("tale.book.err.net"), timeout: tt("tale.err.timeout") };
   const call = useCallback(<T,>(tk: string, body: Record<string, unknown>) => callRaw<T>(tk, body, msgs.current), []);
   const kind: TaleKind = initial.kind ?? "little";
   const [tale, setTale] = useState<TaleView>(initial);
@@ -233,7 +233,7 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
       const view = await call<TaleView>(token, { action: "buy", kind });
       setTale(view);
     } catch (e) {
-      setError(e instanceof Error ? e.message : tt("tale.err.buy"));
+      setError(e instanceof Error ? e.message : tt("tale.book.err.buy"));
       setBusy(false);
       return;
     }
