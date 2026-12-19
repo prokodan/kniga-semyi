@@ -3,7 +3,7 @@
 // промокод и код общины на апгрейд — одна лучшая скидка; возврат — по правилам зачёта; гонка двух оплат — одно списание.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PRICES, defaultPriceBook, EDITION_SKU, EDITIONS, editionOfSku, findSku, grantSkuOf, parseUpgrade, planOfSku, rightsOf, sellable, upgradeSku, type PriceBook } from "./catalog";
-import { editionItemFor, editionOfOwned, usesEditions, type OwnedBook } from "./books";
+import { bookRelation, editionItemFor, editionOfOwned, upgradeRelation, usesEditions, type OwnedBook } from "./books";
 import { quote } from "./pricing";
 import { promoCovers, type PromoOffer } from "./promo/rules";
 import { createDemoProvider } from "./providers/demo";
@@ -95,6 +95,17 @@ describe("каталог: версии книги и товар апгрейда
     expect(usesEditions(own("book.digital.short"))).toBe(false); // оплачена до флага — без версии
     expect(usesEditions(own("book.print.standard"))).toBe(false);
     expect(editionOfOwned([...own("book.short"), ...own("book.full")])).toBe("full");
+  });
+
+  it("Х3 #1537: версия — на книгу (семью): версия другого рассказчика той же семьи — та же книга, не «вторая книга»", () => {
+    const grandma: OwnedBook[] = [{ sku: "book.full", paidKzt: 16_900, book: "st-grandma" }];
+    // Короткая дедушке в той же семье — уже есть (Полная семьи), второй раз не продаём и «−20 %» не даём
+    expect(bookRelation(grandma, "book.short", "st-grandpa")).toEqual({ kind: "owned", sku: "book.full" });
+    expect(bookRelation([{ sku: "book.short", paidKzt: 12_900, book: "st-grandma" }], "book.full", "st-grandpa")).toEqual({ kind: "upgrade", from: "book.short" });
+    expect(upgradeRelation([{ sku: "book.short", paidKzt: 12_900, book: "st-grandma" }], "upgrade.short.full", "st-grandpa")).toEqual({ kind: "upgrade", from: "book.short" });
+    expect(editionOfOwned(grandma)).toBe("full");
+    // книги без версии по-прежнему делятся по рассказчику (как до В1)
+    expect(bookRelation([{ sku: "book.digital.full", paidKzt: 0, book: "st-grandma" }], "book.digital.short", "st-grandpa")).toEqual({ kind: "new" });
   });
 
   it("промокод на «Тарифы (цифровая книга)» действует на версии и апгрейд; на печать — нет", () => {

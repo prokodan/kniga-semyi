@@ -391,6 +391,17 @@ describe("В1a · апгрейд посреди интервью", () => {
     expect(stateOf(w.repo, s.sessionId).edition).toBe("standard");
   });
 
+  it("Х3 #1537: версия — на книгу (семью): оба рассказчика книги записываются по её версии", async () => {
+    const w = world({ edition: () => ({ on: true, edition: "short" }) });
+    w.repo.addFamily("fam-1", "tok-1", ["st-1", "st-2"]);
+    const a = await w.interview.startSession({ familyId: "fam-1", storytellerId: "st-1" });
+    const b = await w.interview.startSession({ familyId: "fam-1", storytellerId: "st-2" });
+    for (const s of [a, b]) {
+      expect(stateOf(w.repo, s.sessionId).edition).toBe("short");
+      expect(s.progress.blocksTotal).toBe(5);
+    }
+  });
+
   it("флаг выключили — сессия возвращается к поведению без версии (откат)", async () => {
     let on = true;
     const w = world({ edition: () => ({ on, edition: on ? "short" : null }) });
