@@ -41,9 +41,13 @@ describe("ТР2: турецкие суффиксы после имени (гар
     expect(trCase("Тен", "gen")).toBe("Тен'in");
     expect(trCase("Ольга", "dat")).toBe("Ольга'ya");
   });
-  it("без гласных — суффикс не трогаем", () => {
-    expect(trSuffix("THY", "loc")).toBeNull();
-    expect(trCase("THY", "loc")).toBe("THY");
+  it("Х2 (#1573): аббревиатура без гласных — по названию последней буквы (THY → «te-he-ye»)", () => {
+    expect(trSuffix("THY", "loc")).toBe("de");
+    expect(trCase("THY", "loc")).toBe("THY'de");
+  });
+  it("без гласных и не аббревиатура — суффикс не трогаем", () => {
+    expect(trSuffix("brr", "loc")).toBeNull();
+    expect(trCase("brr", "loc")).toBe("brr");
   });
   it("fillTr: суффикс шаблона подстраивается под слово", () => {
     expect(fillTr("{name}'in annesi", { name: "Ayşe" })).toBe("Ayşe'nin annesi");

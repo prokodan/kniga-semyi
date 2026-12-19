@@ -332,6 +332,8 @@ const TR_SPEAK = String.raw`(?:anlatmak|konuşmak|bahsetmek|söylemek|cevap\s+ve
 const REFUSE_TR_TOPIC = [
   // «bunu anlatmak istemiyorum», «bu konuda konuşmak istemiyoruz» (не «istemiyordu» — рассказ о другом)
   new RegExp(String.raw`(?<![\p{L}])${TR_SPEAK}\s+(?:hiç\s+)?istemiyor(?:um|uz)(?![\p{L}])`, "u"),
+  // Х2 (#1573): «Anlatmak istemem.», «bunu konuşmak istemeyiz» — отрицательный широкий 1-го лица
+  new RegExp(String.raw`(?<![\p{L}])${TR_SPEAK}\s+(?:hiç\s+)?(?:istemem|istemeyiz)(?![\p{L}])`, "u"),
   // «anlatmayacağım», «anlatmayayım», «konuşmayacağım», «söylemeyeceğim» — 1-е лицо будущего / желательного
   /(?<![\p{L}])(?:anlatmaya(?:cağım|yım)|konuşmaya(?:cağım|yım)|söylemeye(?:ceğim|yim)|bahsetmeye(?:ceğim|yim)|cevap\s+vermeye(?:ceğim|yim))(?![\p{L}])/u,
   // «o konuya girmeyelim», «oraya girmek istemiyorum»

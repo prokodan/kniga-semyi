@@ -223,11 +223,11 @@ describe("Л2d (#1309): рассказ по-английски и по-укра�
     expect(startDefaultPacks("ua")).toEqual([]);
   });
 
-  it("сайт по-украински — рассказ по-украински и традиции ua; вопросы en / uk — текстом, без голоса", () => {
+  it("сайт по-украински — рассказ по-украински и традиции ua; вопросы en / uk — с голосом (Х2), без подписи «текстом»", () => {
     expect(startDefaultsFor({ packs: [], locale: "uk", country: "UA" }, { kkOn: true, spokenKkOn: ALL })).toMatchObject({ packs: ["ua"], spoken: "uk", book: "ru" });
     expect(startDefaultsFor({ packs: [], locale: "uk", country: "UA" }, { kkOn: true, spokenKkOn: true })).toMatchObject({ packs: [], spoken: "ru" });
     expect(questionVoiceLang("en")).toBe("en");
-    expect(textOnlyQuestions("uk")).toBe(true);
+    expect(textOnlyQuestions("uk")).toBe(false); // Х2: у uk голос вопросов есть — подписи «текстом» нет
     expect(textOnlyQuestions("tr")).toBe(textOnlyQuestions("en")); // ТР4: tr — в одном ряду с en / uk
     expect(questionVoiceLang("tr")).toBe("tr");
     expect(textOnlyQuestions("kk")).toBe(false);

@@ -15,6 +15,7 @@ import { familyRecipes, type FamilyRecipe } from "./recipe";
 import { unclearPlaces, type UnclearPlace } from "./unclear";
 import { byAlphabet } from "./alphabet";
 import { familyWords, type FamilyWords } from "./words";
+import { sameAny } from "@/lib/i18n/case";
 
 export type LevelStory = Pick<Story, "id" | "block" | "title" | "quote" | "text_ru" | "facts" | "status" | "parent_story_id" | "created_at"> &
   // волна 5 (чат E): вопрос банка — для «Рецепта семьи», расшифровка и ответы на уточнения — для «неразборчивого места»
@@ -153,7 +154,7 @@ function bookLevelAny(o: BookLevelInput): BookLevel {
   for (const lang of langsOf(stories)) {
     const texts = [...chapters.map((c) => textOfChapter(c.texts[lang])), ...stories.filter((n) => n.lang === lang).map((n) => n.text)];
     const one = familyWords({ texts, packs: o.packs, entities: o.entities, ...(lang !== "ru" ? { lang } : {}) });
-    for (const w of one.words) if (!words.words.some((x) => x.word.toLowerCase() === w.word.toLowerCase())) words.words.push(w);
+    for (const w of one.words) if (!words.words.some((x) => sameAny(x.word, w.word))) words.words.push(w);
     for (const m of one.missing) if (!words.missing.includes(m)) words.missing.push(m);
   }
   // A-15 (#1407): алфавит языка книги — первого языка историй (книга одного языка — её язык; русская — как раньше)

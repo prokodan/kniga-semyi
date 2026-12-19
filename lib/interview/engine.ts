@@ -2330,7 +2330,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         let main = await repo.getStory(check.storyId);
         if (!main) throw new InterviewError("not_found", "История текущего вопроса не найдена");
         // #446: переспрос имени из слота («Правильно ли я поняла: Кулаш?» — «Нет, Күләш») — берём названное имя
-        const chosen = check.heard === check.guess ? confirmedSpelling(text, check.guess) : resolveName(text, check, { anyLetters: true });
+        const chosen = check.heard === check.guess ? confirmedSpelling(text, check.guess) : resolveName(text, check, { anyLetters: true, lang: state.phrase_lang });
         const transcript = applyName(main.transcript ?? "", check.heard, chosen);
         const followups = (main.followups ?? []).map((f) => ({ ...f, answer: applyName(f.answer, check.heard, chosen) }));
         await repo.updateStory(main.id, { transcript, followups });
