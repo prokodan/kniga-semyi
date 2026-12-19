@@ -1,0 +1,67 @@
+name: labs-set
+
+# П4: включить / выключить флаги ОДНОЙ семье (families.labs) по короткому id (scripts/labs-set.ts). Summary — «было → стало».
+# add: «имя» — включить семье (снимает и «!имя»); «!имя» — выключить семье поверх окружения. remove: убрать запись из labs.
+# По умолчанию dry run (только чтение). Запись в прод — только dry_run=false и только после «подтверждаю» Данила.
+# В лог и Summary — короткий id семьи (8 символов) и имена флагов; без имён семей и токенов (приватность №1).
+# Секреты: SUPABASE_DB_URL (прод), STAGING_SUPABASE_DB_URL (staging) — те же, что у migrate.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Где: staging или prod (запись в прод — только после «подтверждаю» Данила)"
+        type: choice
+        options: [staging, prod]
+        default: staging
+      family_id:
+        description: "Короткий id семьи (первые 8+ символов uuid)"
+        required: true
+        type: string
+      add:
+        description: "Включить семье: имена через запятую; «!имя» — выключить поверх окружения"
+        type: string
+        default: ""
+      remove:
+        description: "Убрать записи из labs: «имя» или «!имя» через запятую"
+        type: string
+        default: ""
+      dry_run:
+        description: "Только показать план (снимите галочку, чтобы записать)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: labs-set-${{ inputs.target }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  set:
+    name: labs-set (${{ inputs.target }} · ${{ inputs.dry_run && 'dry run' || 'запись' }})
+    runs-on: ubuntu-latest # прод-секреты — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
+    timeout-minutes: 10
+    env:
+      LABS_TARGET: ${{ inputs.target }}
+      LABS_FAMILY: ${{ inputs.family_id }}
+      LABS_ADD: ${{ inputs.add }}
+      LABS_REMOVE: ${{ inputs.remove }}
+      LABS_APPLY: ${{ inputs.dry_run && '0' || '1' }}
+      PROD_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      STG_DB_URL: ${{ secrets.STAGING_SUPABASE_DB_URL }}
+    steps:
+      - name: База
+        run: |
+          if [ "$LABS_TARGET" = "prod" ]; then db="$PROD_DB_URL"; n=SUPABASE_DB_URL; else db="$STG_DB_URL"; n=STAGING_SUPABASE_DB_URL; fi
+          [ -n "$db" ] || { echo "::error::Нужен секрет $n"; exit 1; }
+          echo "::add-mask::$db"
+          echo "LABS_DB_URL=$db" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: labs семьи (${{ inputs.target }})
+        run: npx tsx scripts/labs-set.ts

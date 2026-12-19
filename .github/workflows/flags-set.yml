@@ -1,0 +1,68 @@
+name: flags-set
+
+# П4: включить / выключить флаги ОКРУЖЕНИЕМ одной командой (scripts/flags-set.ts). Через Vercel API меняет FLAGS_ON:
+# prod — Production; staging — Preview ветки `staging` (своя переменная ветки; общую Preview `*` для превью PR не трогаем).
+# Затем redeploy последней готовой выкладки, ожидание READY и проверка /api/health → flags_on. Summary — «было → стало».
+# По умолчанию dry run (только чтение и план). Прод — только по команде Данила («включаем этап N»).
+# Защиты: book_native_lang в FLAGS_ON не добавляется никогда; «*» в прод — отказ; неизвестное имя флага — отказ.
+# Секреты (добавляет Данил, docs/HANDOFF.md «Как включить флаг»): VERCEL_TOKEN, VERCEL_PROJECT_ID, VERCEL_TEAM_ID;
+# адреса — PROD_URL / STAGING_URL. Флаги одной семье — workflow labs-set.
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Где: staging — превью ветки staging, prod — боевой (только по команде Данила)"
+        type: choice
+        options: [staging, prod]
+        default: staging
+      add:
+        description: "Включить: имена флагов через запятую (например book_editions,family_recipe)"
+        type: string
+        default: ""
+      remove:
+        description: "Выключить: имена флагов через запятую"
+        type: string
+        default: ""
+      dry_run:
+        description: "Только показать план (снимите галочку, чтобы записать)"
+        type: boolean
+        default: true
+
+concurrency:
+  group: flags-set-${{ inputs.target }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  set:
+    name: flags-set (${{ inputs.target }} · ${{ inputs.dry_run && 'dry run' || 'запись' }})
+    runs-on: ubuntu-latest # прод-секреты — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
+    timeout-minutes: 30
+    env:
+      FLAGS_VC_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      FLAGS_VC_PROJECT: ${{ secrets.VERCEL_PROJECT_ID }}
+      FLAGS_VC_TEAM: ${{ secrets.VERCEL_TEAM_ID }}
+      FLAGS_TARGET: ${{ inputs.target }}
+      FLAGS_ADD: ${{ inputs.add }}
+      FLAGS_REMOVE: ${{ inputs.remove }}
+      FLAGS_APPLY: ${{ inputs.dry_run && '0' || '1' }}
+      PROD_URL: ${{ secrets.PROD_URL }}
+      STAGING_URL: ${{ secrets.STAGING_URL }}
+    steps:
+      - name: Секреты
+        run: |
+          [ -n "$FLAGS_VC_TOKEN" ] || { echo "::error::Нужен секрет VERCEL_TOKEN (docs/HANDOFF.md, «Как включить флаг»)"; exit 1; }
+          [ -n "$FLAGS_VC_PROJECT" ] || { echo "::error::Нужен секрет VERCEL_PROJECT_ID (docs/HANDOFF.md, «Как включить флаг»)"; exit 1; }
+          if [ "$FLAGS_TARGET" = "prod" ]; then site="$PROD_URL"; else site="$STAGING_URL"; fi
+          [ -n "$site" ] || { echo "::error::Нужен секрет адреса сайта ($FLAGS_TARGET)"; exit 1; }
+          echo "SITE_URL=$site" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: FLAGS_ON (${{ inputs.target }})
+        run: npx tsx scripts/flags-set.ts

@@ -5,6 +5,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ClipRow, LibraryRow } from "@/lib/voice/store";
 
+/** Страница чтения библиотеки: меньше предела PostgREST (1000), чтобы короткая страница всегда значила «дальше пусто». */
+export const LIBRARY_PAGE = 500;
+
 export class VoicePromoteDb {
   constructor(private db: SupabaseClient) {}
 
@@ -27,11 +30,25 @@ export class VoicePromoteDb {
     return out;
   }
 
-  /** Строки библиотеки фраз для голоса (spec_key). */
+  /**
+   * Строки библиотеки фраз для голоса (spec_key) — все, страницами. П4: PostgREST отдаёт не больше 1000 строк на запрос
+   * (max-rows Supabase), а в библиотеке staging их больше 1300 — без страниц voice-promote «не видел» последние 359 строк
+   * (kk и tr — 252) и писал «нет строки в staging», хотя voice-library видел их готовыми.
+   */
   async library(specKey: string, label = ""): Promise<LibraryRow[]> {
-    const lib = await this.db.from("voice_library").select("*").eq("spec_key", specKey);
-    if (lib.error) throw new Error(`voice_library${label}: ${lib.error.message}`);
-    return (lib.data ?? []) as LibraryRow[];
+    const out: LibraryRow[] = [];
+    for (let from = 0; ; from += LIBRARY_PAGE) {
+      const lib = await this.db
+        .from("voice_library")
+        .select("*")
+        .eq("spec_key", specKey)
+        .order("text_key", { ascending: true })
+        .range(from, from + LIBRARY_PAGE - 1);
+      if (lib.error) throw new Error(`voice_library${label}: ${lib.error.message}`);
+      const page = (lib.data ?? []) as LibraryRow[];
+      out.push(...page);
+      if (page.length < LIBRARY_PAGE) return out;
+    }
   }
 
   /** Записать дубли озвучки пачками по 100 (upsert по hash). */
