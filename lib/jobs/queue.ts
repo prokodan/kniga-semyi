@@ -93,10 +93,11 @@ export async function enqueueWith(store: JobStore, reg: JobRegistry, spec: Enque
   return store.enqueue(toRow(spec, now, def), now);
 }
 
-/** Поставить созревшие минуты расписания (каждая — один раз). Возвращает имена поставленных. */
-export async function scheduleDue(store: JobStore, reg: JobRegistry, now: number): Promise<string[]> {
+/** Поставить созревшие минуты расписания (каждая — один раз). Возвращает имена поставленных. only — только эти задания. */
+export async function scheduleDue(store: JobStore, reg: JobRegistry, now: number, only?: readonly string[]): Promise<string[]> {
   const out: string[] = [];
   for (const d of reg.enabled()) {
+    if (only && !only.includes(d.name)) continue;
     const c = reg.cron(d.name);
     if (!c) continue;
     const slot = latestSlot(c, now, d.catchUpMs ?? DEFAULT_CATCHUP_MS);
@@ -117,8 +118,11 @@ export interface TickOptions {
   sleep?: (ms: number) => Promise<void>;
   parallel?: number;
   waitMs?: number;
-  /** false — не ставить расписание (подталкивание после события: только разобрать очередь) */
-  schedule?: boolean;
+  /**
+   * false — не ставить расписание (подталкивание после события: только разобрать очередь); список имён — ставить только эти
+   * задания расписания (П4, #1608: тик превью из kick — сторожа и сверки staging без сводок и писем бота).
+   */
+  schedule?: boolean | readonly string[];
   log?: (line: string) => void;
   /**
    * А2ж (#1070, решение Данила 11.12): чьё это задание. Задание семьи ДРУГОГО региона в очереди этой выкладки не выполняется
@@ -167,7 +171,7 @@ export async function runTick(o: TickOptions): Promise<TickReport> {
   const reg = o.registry;
   const r: TickReport = { scheduled: [], ran: 0, ok: 0, retried: 0, deferred: 0, dead: 0, lost: 0, forwarded: 0, waiting: 0, kinds: {}, more: false, ms: 0 };
 
-  if (o.schedule !== false) r.scheduled = await scheduleDue(o.store, reg, started);
+  if (o.schedule !== false) r.scheduled = await scheduleDue(o.store, reg, started, Array.isArray(o.schedule) ? o.schedule : undefined);
 
   const enabled = reg.enabled();
   const fitting = () => {

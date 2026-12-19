@@ -158,6 +158,20 @@ describe("тик: идемпотентность", () => {
     expect([...store.rows.values()].map((r) => r.key).sort()).toEqual([slotKey("every5", Date.parse("2026-12-10T10:00:00Z")), slotKey("every5", Date.parse("2026-12-10T10:05:00Z"))]);
   });
 
+  it("П4 (#1608): список имён — ставятся только эти задания расписания (тик превью из kick)", async () => {
+    const store = memoryJobStore();
+    const ran: string[] = [];
+    const reg = new JobRegistry([
+      def("audiobook.sweep", async () => void ran.push("sweep"), { schedule: "*/20 * * * *" }),
+      def("bot.alerts", async () => void ran.push("alerts"), { schedule: "*/5 * * * *" }),
+    ]);
+    const c = clock(Date.parse("2026-12-10T10:04:00Z")); // 10:00 — слот обоих, в окне догона
+    const r = await runTick({ store, registry: reg, origin: "https://site.test", budgetMs: 50_000, now: c.now, sleep: c.sleep, schedule: ["audiobook.sweep"] });
+    expect(r.scheduled).toEqual(["audiobook.sweep"]);
+    expect(ran).toEqual(["sweep"]);
+    expect(await scheduleDue(store, reg, c.now(), ["audiobook.sweep"])).toEqual([]); // слот уже стоял
+  });
+
   it("выключенное задание (enabled: false) не ставится и не берётся", async () => {
     const store = memoryJobStore();
     let runs = 0;

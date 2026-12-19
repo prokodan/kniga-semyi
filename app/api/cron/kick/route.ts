@@ -11,7 +11,7 @@ import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { fireTale, writingTales2 } from "@/lib/tale/fire";
 import { jsonResponse } from "@/lib/http/json";
 import { appEnv } from "@/lib/hosting";
-import { tickOnce } from "@/lib/jobs/tick-run";
+import { PREVIEW_SCHEDULE, tickOnce } from "@/lib/jobs/tick-run";
 import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
@@ -28,13 +28,14 @@ async function handle(req: Request) {
   if (!cronAuthorized(req.headers.get("authorization"), secret)) return json({ error: "forbidden" }, 401);
   const legacySilent = jobsOn() && new URL(req.url).searchParams.get("dry") !== "1";
   // #1577: на превью (staging) Vercel Cron не ходит, а самоподталкивание тика может не дойти — pg_cron kick-stuck (раз в
-  // 5 мин) на превью сам делает тик очереди (только очередь, без минут расписания: расписание staging не ведём, чтобы
-  // сводки и тревоги бота не дублировались с продом). В проде — как раньше: молчит, работу ведёт /api/cron/tick.
+  // 5 мин) на превью сам делает тик очереди. П4 (#1608): и ставит часть расписания — сторожа и уборку (PREVIEW_SCHEDULE:
+  // audiobook.sweep, payments.reconcile…), без сводок и тревог бота (они дублировались бы с продом) и без писем.
+  // В проде — как раньше: молчит, работу ведёт /api/cron/tick.
   if (legacySilent && appEnv() !== "preview") return json(LEGACY_SILENT);
   if (!isSupabaseConfigured()) return json({ error: "not_configured", message: "Supabase не настроен" }, 503);
   if (legacySilent) {
     try {
-      const { ok: done, ...rest } = await tickOnce({ origin: new URL(req.url).origin, depth: 0, schedule: false, source: "kick→tick" });
+      const { ok: done, ...rest } = await tickOnce({ origin: new URL(req.url).origin, depth: 0, schedule: PREVIEW_SCHEDULE, source: "kick→tick" });
       return json({ ok: true, via: "tick", done, ...rest });
     } catch (e) {
       console.error("[kick→tick]", (e as Error).message.slice(0, 200));

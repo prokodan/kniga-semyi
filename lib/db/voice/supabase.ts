@@ -108,9 +108,14 @@ export class SupabaseVoiceStore implements VoiceStore {
   }
 
   async listLibrary(specKey: string) {
-    const { data, error } = await this.db.from("voice_library").select("*").eq("spec_key", specKey);
-    if (error) throw new Error(`voice_library: ${error.message}`);
-    return (data ?? []) as LibraryRow[];
+    // П4: PostgREST отдаёт не больше 1000 строк — библиотека больше (1300+), читаем страницами (как voice-promote)
+    const out: LibraryRow[] = [];
+    for (let from = 0; ; from += 500) {
+      const { data, error } = await this.db.from("voice_library").select("*").eq("spec_key", specKey).order("text_key", { ascending: true }).range(from, from + 499);
+      if (error) throw new Error(`voice_library: ${error.message}`);
+      out.push(...((data ?? []) as LibraryRow[]));
+      if ((data ?? []).length < 500) return out;
+    }
   }
 
   async upsertLibrary(rows: readonly LibraryRow[]) {

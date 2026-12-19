@@ -1,6 +1,16 @@
 // #762 «Пересинтезировать только их»: фразы с «чужим» играющим дублем получают новый раунд, остальные не трогаются.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({})); // в тестах нет сборки Next с условием react-server
+// П4 (#1607): тест проверяет механику пересинтеза, а не размер библиотеки. Раньше он синтезировал заглушкой всю студийную
+// библиотеку (1308 фраз × 3 дубля ≈ 3900 клипов, ~4,5 мс на клип) дважды — ≈ 17 с на тест локально и больше 30 с в CI под
+// нагрузкой: с турецким и заставками аудиокниги (ТР4, А1) время подошло к пределу. Теперь — первые 60 фраз настоящей
+// библиотеки (ru, разные виды); всё остальное в synth / library-job — настоящее.
+vi.mock("./library-texts", async (orig) => {
+  const real = await orig<typeof import("./library-texts")>();
+  const head = real.libraryTexts().slice(0, 60); // = LIB_SIZE (vi.mock поднимается выше объявлений)
+  return { ...real, libraryTexts: () => head };
+});
+const LIB_SIZE = 60;
 
 import { jobView, runLibraryBatch, startLibraryJob, ttsFirstProvider } from "./library-job";
 import { MemoryVoiceStore } from "./store";
@@ -25,6 +35,7 @@ describe("#762 единый голос: пересинтез только отл
     const first = await unityNow();
     expect(first.unity).toMatchObject({ ok: true, missing: 0, provider: "mock" });
     expect(first.unity.checked).toBe(first.view.items.length);
+    expect(first.view.items).toHaveLength(LIB_SIZE);
 
     // играющие дубли двух фраз сделаны другим путём (как дубли до Vertex); у третьей «чужой» — не играющий дубль
     const [a, b, c] = first.view.items;

@@ -9,6 +9,7 @@ vi.mock("server-only", () => ({}));
 import { heavyStepBudgetMs, tickBudgetMs } from "@/lib/hosting";
 import { memoryJobStore } from "./memory-store";
 import { jobRegistry } from "./registry";
+import { PREVIEW_SCHEDULE } from "./tick-run";
 
 // А2д: бюджет тика зависит от хостинга (Vercel — 52 с, контейнер — шаг + запас). Сторож проверяет Vercel-значение (то, что в проде)
 // и что ручка берёт бюджет именно из порта Hosting, а не из числа в коде.
@@ -17,6 +18,14 @@ const route = readFileSync(path.join(process.cwd(), "lib/jobs/tick-run.ts"), "ut
 const budget = tickBudgetMs({ VERCEL: "1" });
 
 describe("реестр заданий", () => {
+  it("П4 (#1608): расписание превью — настоящие задания с расписанием; сторож аудиокниг и сверка оплат есть, бота и писем нет", () => {
+    const store = memoryJobStore();
+    const reg = jobRegistry(() => store);
+    for (const name of PREVIEW_SCHEDULE) expect(reg.get(name)?.schedule, name).toBeTruthy();
+    expect(PREVIEW_SCHEDULE).toEqual(expect.arrayContaining(["audiobook.sweep", "payments.reconcile"]));
+    expect(PREVIEW_SCHEDULE.filter((n) => /^(bot\.|quality\.digest|mail\.|keys\.)/.test(n))).toEqual([]);
+  });
+
   it("бюджет тика — из порта Hosting (ручка не держит своё число)", () => {
     expect(budget).toBeGreaterThan(10_000);
     expect(route).toMatch(/budgetMs: tickBudgetMs\(\),/);

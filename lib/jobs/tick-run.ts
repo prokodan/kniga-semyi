@@ -9,10 +9,11 @@ import { jobRegistry } from "./registry";
 
 /**
  * Разобрать очередь до бюджета тика; осталось готовое — подтолкнуть следующее звено (depth + 1, не глубже TICK_MAX_CHAIN).
- * schedule: false — только очередь, без минут расписания (подталкивание после события, тик превью из kick).
+ * schedule: false — только очередь, без минут расписания (подталкивание после события); список — только эти задания
+ * расписания (тик превью из kick, PREVIEW_SCHEDULE).
  * Ответ — только числа, виды и коды.
  */
-export async function tickOnce(o: { origin: string; depth: number; schedule: boolean; source: string }) {
+export async function tickOnce(o: { origin: string; depth: number; schedule: boolean | readonly string[]; source: string }) {
   const store = jobStore();
   if (o.depth > 0) console.log(`[tick] звено ${o.depth} цепочки пришло`);
   const report = await runTick({
@@ -32,3 +33,20 @@ export async function tickOnce(o: { origin: string; depth: number; schedule: boo
   if (report.more) afterResponse(async () => void (await nudgeTick(o.origin, o.depth + 1)));
   return report;
 }
+
+/**
+ * П4 (#1608): что расписание ставит на превью (staging) из тика kick-stuck (раз в 5 мин; окно догона — 15 мин, так что и
+ * минуты раз в 20 мин не теряются). Сторожа и уборка — чтобы на staging вживую работали сторож аудиокниг, сверка оплат, удаление
+ * книг по сроку и т. п. Не ставим: сводки и тревоги бота (bot.*, quality.digest — дублировали бы прод), письма жизненного
+ * цикла (mail.lifecycle) и ротацию ключей (keys.*, ведёт Данил). Новое задание расписания на staging — сюда, с тестом.
+ */
+export const PREVIEW_SCHEDULE: readonly string[] = [
+  "stories.stuck",
+  "tales.due",
+  "payments.reconcile",
+  "audiobook.sweep",
+  "families.deletion_due",
+  "ai_cache.purge",
+  "auth.cleanup",
+  "jobs.cleanup",
+];
