@@ -47,6 +47,7 @@ export const kin: Partial<Record<keyof typeof RU, string>> = {
   "kin.manage.back": "책으로",
   "kin.manage.card": "손주들이 묻습니다",
   "kin.manage.cardNote": "가족이 질문을 보내는 링크",
+  "kin.book.listen": "대답 듣기",
   "kin.by": "{name}의 질문",
   "kin.byAge": "{name}({age})의 질문",
 };

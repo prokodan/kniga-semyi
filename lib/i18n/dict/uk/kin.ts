@@ -47,6 +47,7 @@ export const kin: Partial<Record<keyof typeof RU, string>> = {
   "kin.manage.back": "До книги",
   "kin.manage.card": "Онуки питають",
   "kin.manage.cardNote": "Посилання, за яким рідні ставлять запитання",
+  "kin.book.listen": "Послухати відповідь",
   "kin.by": "питає {name}",
   "kin.byAge": "питає {name}, {age}",
 };

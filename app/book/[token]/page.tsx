@@ -4,6 +4,7 @@ import { LinkNotFound } from "@/app/(family)/_ui/LinkNotFound";
 import { BOOK_MIN_CHAPTERS, getBookLevel, getBookView } from "@/lib/book/build";
 import { BEHEST_TITLES } from "@/lib/book/level/behest";
 import { RECIPES_TITLE } from "@/lib/book/level/recipe";
+import { KIN_LEAD, KIN_TITLE, kinAsker } from "@/lib/book/level/kin";
 import { WORDS_TITLE, wordLine } from "@/lib/book/level/words";
 import { lifeYears } from "@/lib/book/chapter";
 import { getFamilyByToken } from "@/lib/db/access";
@@ -333,6 +334,32 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
               {t("pdf.behest.listen")}
             </a>
           )}
+        </section>
+      )}
+
+      {/* Х3 (#1498, флаг book_editions, Полная): «Внуки спрашивают» — пары «вопрос родных → ответ рассказчика», как в PDF */}
+      {level && level.kinPairs.length > 0 && (
+        <section aria-labelledby="book-kin-pairs" data-testid="book-kin-pairs" className={c.card}>
+          <div className="flex flex-col gap-1">
+            <h2 id="book-kin-pairs" className={c.h2}>
+              {KIN_TITLE[locale]}
+            </h2>
+            <p className="text-ink-soft">{KIN_LEAD[locale]}</p>
+          </div>
+          <ul className="flex flex-col gap-5">
+            {level.kinPairs.map((k) => (
+              <li key={k.id} data-testid="book-kin-pair" className="flex flex-col gap-2">
+                <p className="font-semibold">«{k.question}»</p>
+                <p className="text-sm text-muted">{kinAsker(k.by, k.age, locale)}</p>
+                <p className="border-l-2 border-seal pl-3 font-serif text-lg">{k.answer}</p>
+                {k.voiceUrl && (
+                  <a href={k.voiceUrl} className={buttonCls("secondary", "md", "button self-start")}>
+                    {t("kin.book.listen")}
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

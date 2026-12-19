@@ -169,7 +169,7 @@ describe("В1a · банк версии × пакет × язык рассказ
 
 type Override = { [S in AiStep]?: (input: AiInput<S>) => AiOutput<S> | Promise<AiOutput<S>> };
 
-function world(o: { pack?: Pack; lang?: PhraseLang; edition?: () => { on: boolean; edition: Edition | null }; override?: Override } = {}) {
+function world(o: { pack?: Pack; lang?: PhraseLang; edition?: () => { on: boolean; edition: Edition | null; refunded?: boolean }; override?: Override } = {}) {
   const router = createRouter({ store: new MemoryStore(), mode: () => "mock" });
   const ai = {
     async run<S extends AiStep>(step: S, input: AiInput<S>, opt?: Parameters<typeof router.run>[2]): Promise<AiOutput<S>> {
@@ -364,6 +364,42 @@ describe("В1a · апгрейд посреди интервью", () => {
     edition = "short";
     await w.interview.skip(s.sessionId, "skip");
     expect(stateOf(w.repo, s.sessionId).edition).toBe("standard");
+  });
+
+  it("Х3 #1534: возврат доплаты посреди сессии — со следующего вопроса прежняя версия (5 глав, вопросы младшей)", async () => {
+    let ed: { on: boolean; edition: Edition | null; refunded?: boolean } = { on: true, edition: "standard" };
+    const w = world({ edition: () => ed });
+    const s = await w.interview.startSession({ familyId: "fam-1", storytellerId: "st-1" });
+    expect(s.progress.blocksTotal).toBe(8);
+    ed = { on: true, edition: "short", refunded: true }; // доплату short → standard вернули
+    const r = await w.interview.skip(s.sessionId, "skip");
+    expect(stateOf(w.repo, s.sessionId).edition).toBe("short");
+    expect(r.progress.blocksTotal).toBe(5);
+    expect(r.progress.chapter?.total).toBe(5);
+    // дальше звучат только вопросы Короткой
+    const shortBank = new Set(bankForEdition(bankForPacks(packsOf("koryo"), "ru", { bookAssembler: true }), "short", packsOf("koryo")).all().map((q) => q.id));
+    let last: AnswerResult = r;
+    for (let i = 0; i < 6; i++) {
+      const id = qid(last);
+      if (!id) break;
+      expect(shortBank.has(id), id).toBe(true);
+      last = await w.interview.skip(s.sessionId, "skip");
+    }
+    // снова купили доплату — версия растёт, как обычный апгрейд
+    ed = { on: true, edition: "standard" };
+    await w.interview.skip(s.sessionId, "skip");
+    expect(stateOf(w.repo, s.sessionId).edition).toBe("standard");
+  });
+
+  it("Х3 #1537: версия — на книгу (семью): оба рассказчика книги записываются по её версии", async () => {
+    const w = world({ edition: () => ({ on: true, edition: "short" }) });
+    w.repo.addFamily("fam-1", "tok-1", ["st-1", "st-2"]);
+    const a = await w.interview.startSession({ familyId: "fam-1", storytellerId: "st-1" });
+    const b = await w.interview.startSession({ familyId: "fam-1", storytellerId: "st-2" });
+    for (const s of [a, b]) {
+      expect(stateOf(w.repo, s.sessionId).edition).toBe("short");
+      expect(s.progress.blocksTotal).toBe(5);
+    }
   });
 
   it("флаг выключили — сессия возвращается к поведению без версии (откат)", async () => {

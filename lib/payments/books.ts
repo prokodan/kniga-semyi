@@ -55,7 +55,10 @@ export function digitalRank(sku: string): number {
  */
 export function bookRelation(owned: readonly OwnedBook[], sku: string, key: string | null = null): BookRelation {
   if (!isBookSku(sku) || !findSku(sku)) return { kind: "new" };
-  const mine = owned.filter((b) => isBookSku(b.sku) && b.book === key);
+  // Х3 (#1537, решение Данила 19.12): версия книги — на книгу (семью), все рассказчики пользуются ею. Версия другого
+  // рассказчика той же семьи — та же книга (апгрейд или «уже есть»), а не «вторая книга −20 %».
+  const familyWide = editionOfSku(sku) !== null;
+  const mine = owned.filter((b) => isBookSku(b.sku) && (b.book === key || (familyWide && editionOfSku(b.sku) !== null)));
   if (mine.length === 0) return { kind: "new" };
 
   const print = mine.find((b) => isPrintSku(b.sku));
@@ -91,9 +94,12 @@ export function upgradeRelation(owned: readonly OwnedBook[], sku: string, key: s
   return { kind: "stale" };
 }
 
-/** В1c: текущая версия книги `key` по купленному (самая полная действующая); книги без версии — null. */
-export function editionOfOwned(owned: readonly OwnedBook[], key: string | null = null): ReturnType<typeof editionOfSku> {
-  const mine = owned.filter((b) => b.book === key && editionOfSku(b.sku) !== null);
+/**
+ * В1c: текущая версия книги по купленному (самая полная действующая); книги без версии — null. Х3 (#1537): версия — на
+ * книгу (семью), ключ рассказчика не делит её — как content/editions.ts editionOf у интервью и сборщика.
+ */
+export function editionOfOwned(owned: readonly OwnedBook[]): ReturnType<typeof editionOfSku> {
+  const mine = owned.filter((b) => editionOfSku(b.sku) !== null);
   if (mine.length === 0) return null;
   return editionOfSku(mine.reduce((a, b) => (digitalRank(b.sku) > digitalRank(a.sku) ? b : a)).sku);
 }
@@ -112,10 +118,10 @@ export function usesEditions(owned: readonly OwnedBook[], key: string | null = n
  * upgrade.<сейчас>.<до>; та же или полнее — book.<версия> (заказ вернёт уже оплаченное: повторно не продаём, понижения нет).
  * Не цифровой тариф (печать) — null: SKU тарифа как есть.
  */
-export function editionItemFor(planId: string, owned: readonly OwnedBook[], key: string | null = null): string | null {
+export function editionItemFor(planId: string, owned: readonly OwnedBook[]): string | null {
   const to = PLAN_EDITION[planId];
   if (!to) return null;
-  const cur = editionOfOwned(owned, key);
+  const cur = editionOfOwned(owned);
   if (cur && editionRank(cur) < editionRank(to)) return upgradeSku(cur, to);
   return EDITION_SKU[to];
 }

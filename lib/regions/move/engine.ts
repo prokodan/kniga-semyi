@@ -26,9 +26,11 @@ import {
   readRows,
   setWriteLock,
   soleAccounts,
+  relativeLinkHmacs,
   tableDigest,
   tokenHashes,
 } from "@/lib/db/move/rows";
+import { tokenConfig } from "@/lib/db/token-service";
 import type { MovePatch, MoveRow, SqlMoveStore } from "@/lib/db/move/store";
 import { MOVE_TABLES, ROW_BATCH, SINGLE_MAX_ROWS } from "@/lib/db/move/tables";
 import type { DbOrTx } from "@/lib/db/sql/core";
@@ -352,7 +354,8 @@ async function doSwitch(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   // аккаунты, у которых в источнике больше нет других семей, переезжают целиком (вход → новый регион)
   const sole = await soleAccounts(src.db, await accountIds(src.db, F), F);
   const loginHmacs = await accountHmacs(src.db, sole);
-  const tokenHmacs = await tokenHashes(src.db, F);
+  // Х3 (#1532): и ссылки родных — иначе после переезда индекс ведёт их в старый регион, где строк уже нет
+  const tokenHmacs = [...(await tokenHashes(src.db, F)), ...(await relativeLinkHmacs(src.db, F, tokenConfig().pepper))];
   await linkPayers(d, m, src, dst, srcId, dstId);
   let cur = await d.index.family(F);
   if (!cur) {

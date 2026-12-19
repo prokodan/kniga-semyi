@@ -5,7 +5,7 @@ import "server-only";
 //   • Вопрос и имя — шифртекстом ключом семьи (lib/db/kin/fields.ts), если шифрование файлов настроено; иначе открыто, как
 //     остальное содержимое семьи до А4.
 //   • Без базы — память процесса (тесты, локальный запуск).
-import { createHmac, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { getDbOrNullFor } from "../index";
 import { familyRegion, openRegionScope, setFamilyRegion } from "../region-scope";
 import { indexTokenHash, regionForToken, regionIndexOn, tokenHmac } from "../region-index";
@@ -14,7 +14,7 @@ import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import type { FamilySource } from "@/lib/source-rules";
 import { tokenConfig } from "../token-service";
-import { hashToken } from "../token-core";
+import { hashToken, kinLinkTokenOf } from "../token-core";
 import { isTokenShape } from "../family/types";
 import { filesEncState } from "../storage/files-enc";
 import { deletionScheduledAt } from "../cabinet";
@@ -48,7 +48,7 @@ export function kinStore(): KinStore {
 
 /** Токен ссылки родных из id строки kin_links. */
 export function kinLinkToken(rowId: string, p: string = pepper()): string {
-  return createHmac("sha256", p).update(`kin-link:${rowId.toLowerCase()}`, "utf8").digest("hex");
+  return kinLinkTokenOf(rowId, p);
 }
 
 // ---------------- ссылка ----------------

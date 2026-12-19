@@ -285,6 +285,11 @@ export interface BookLevelView extends BookLevel {
   voiceRecipes: VoiceRecipe[];
   /** Д8b: рецепты блока, которые идут в книгу (раздел «Рецепты нашей семьи»), с годными переводами */
   voiceRecipeCards: VoiceRecipeCard[];
+  /**
+   * Х3 (#1498, флаг book_editions, только Полная): «Внуки спрашивают» в онлайн-книге — пары «вопрос родных → ответ рассказчика»,
+   * как в PDF (kinPages); voiceUrl — путь страницы голоса ответа (/listen/…). Не Полная, флаг выключен, сбой — пусто.
+   */
+  kinPairs: ReturnType<typeof kinPages>;
 }
 
 /** Д8b: карточка рецепта блока «Рецепт семьи» в книге — номер рецепта и чей голос по QR. */
@@ -416,6 +421,7 @@ export async function getBookLevel(familyId: string, opts: { admin?: boolean } =
       recipeCards: await loadRecipeCards(src, level),
       voiceRecipes: voice,
       voiceRecipeCards: await loadVoiceRecipeCards(src, voice),
+      kinPairs: await loadKinPages(src, st.id, ""), // Х3 (#1498): пути /listen/… — относительные, как behestVoicePath
     };
   } catch (e) {
     console.warn(`[book] ${familyId.slice(0, 8)}: уровень книги не собрался — ${e instanceof Error ? e.message : e}`);

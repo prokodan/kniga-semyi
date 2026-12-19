@@ -3,7 +3,7 @@
 // Цены — из каталога (PriceBook) и того же quote(), что считает сервер; здесь только подписи и состояния строк.
 // Чистый модуль без сервера: его читают страница /checkout/<токен>/plan и тесты.
 import type { OwnedBook } from "./books";
-import { bookRelation, isDigitalSku, isPrintSku } from "./books";
+import { bookRelation, editionItemFor, isDigitalSku, isPrintSku } from "./books";
 import { skuOfPlan, type PriceBook } from "./catalog";
 import type { AddLangOffer } from "./langs";
 import { formatKzt, type Plan } from "./plans";
@@ -45,6 +45,21 @@ function priced(i: TariffInput, sku: string): { total: number; credit: number; r
   const q = quote({ items: [{ sku }], book: i.book, paidBooks: i.paidBooks, owned: i.owned });
   const line = q.lines[0]!;
   return { total: line.totalKzt, credit: line.creditKzt ?? 0, rule: line.rule };
+}
+
+/**
+ * Х3 (#1503, флаг book_editions): карточки версий — «к оплате» тем же quote(), что итог оплаты: товар версии или апгрейда
+ * (editionItemFor, как сервер), «вторая книга −20 %», зачёт уплаченного. Без этого карточка показала бы цену каталога, а
+ * итог — со скидкой. Карточки, которые нельзя выбрать (своя, ниже, после печати, «скоро»), — как есть.
+ */
+export function pricedEditionCards<C extends { planId: string; state: string; payKzt: number }>(cards: readonly C[], i: Pick<TariffInput, "book" | "owned" | "paidBooks">): C[] {
+  return cards.map((c) => {
+    if (c.state !== "buy" && c.state !== "upgrade") return c;
+    const sku = editionItemFor(c.planId, i.owned);
+    if (!sku) return c;
+    const line = quote({ items: [{ sku }], book: i.book, paidBooks: i.paidBooks, owned: i.owned }).lines[0];
+    return line ? { ...c, payKzt: line.totalKzt, secondBook: line.rule === "second_book" } : c;
+  });
 }
 
 /** Цифровая книга: ваш тариф, повышение с доплатой или выбор тарифа. Печать уже есть — цифровая версия входит в неё. */

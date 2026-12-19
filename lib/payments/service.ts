@@ -204,7 +204,7 @@ export function stateOf(rows: readonly EntitlementRow[], right: Right, at: Date)
 /**
  * В1c: версия книги по правам семьи — самая полная из действующих прав версии (book.short / book.standard / book.full).
  * Нет таких прав (семья без версии: book.digital.*, печать, demo_orders) или все сняты возвратом — null.
- * Для одной книги на семью (основная); книги других рассказчиков — editionOfOwned(ownedBooksOf, ключ).
+ * Версия — на книгу (семью): все рассказчики книги пользуются ею (решение Данила 19.12, #1537).
  */
 export function editionOfRights(rows: readonly EntitlementRow[], at: Date): Edition | null {
   const best = rows

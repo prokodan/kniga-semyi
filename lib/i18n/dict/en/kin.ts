@@ -47,6 +47,7 @@ export const kin: Record<keyof typeof RU, string> = {
   "kin.manage.back": "Back to the book",
   "kin.manage.card": "The grandchildren ask",
   "kin.manage.cardNote": "A link for relatives to send their questions",
+  "kin.book.listen": "Listen to the answer",
   "kin.by": "asked by {name}",
   "kin.byAge": "asked by {name}, {age}",
 };

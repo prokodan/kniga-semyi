@@ -5,7 +5,7 @@ import "server-only";
 // Ссылка для родных: токен выводится из id строки voice_links и перца ссылок (TOKEN_PEPPER) — показать её семье снова можно,
 // хранить открытым текстом не нужно; в базе — HMAC токена (та же формула, что у ссылок семьи) и запись в token_index (регион).
 // Права ссылки — только «записать свой голос» (lib/authz: requireVoiceLink → действие voice_add).
-import { createHash, createHmac, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { familyRegion, setFamilyRegion, openRegionScope } from "@/lib/db/region-scope";
 import { indexTokenHash, regionForFamily, regionForToken, regionIndexOn, tokenHmac } from "@/lib/db/region-index";
 import { getFamilyStore, type FamilyView } from "@/lib/db/access";
@@ -16,8 +16,11 @@ import { readBytes } from "@/lib/db/storage/types";
 import { BUCKETS } from "@/lib/db";
 import { DEFAULT_DATA_REGION } from "@/lib/regions";
 import { tokenConfig } from "@/lib/db/token-service";
+import { voiceLinkTokenOf } from "@/lib/db/token-core";
 import { appEnvRaw } from "@/lib/hosting";
 import { voiceLimit } from "./flag";
+import { flag } from "@/lib/flags";
+import { deletionScheduledAt } from "@/lib/db/cabinet";
 export { voiceLimit, voicesOn } from "./flag";
 import { signListen, verifyListen } from "@/lib/book/qr";
 import { transcribeFamilyVoice } from "@/lib/pipeline/family-voice";
@@ -76,7 +79,7 @@ const LOCAL_SECRET = "kniga-semyi-local-voice-link";
 
 /** Токен ссылки «Расскажите о…» — из id строки и перца (как ссылка киоска: derivedLinkToken). */
 export function voiceLinkToken(rowId: string, pepper: string | null = tokenConfig().pepper): string {
-  return createHmac("sha256", pepper ?? LOCAL_SECRET).update(`voice-link:${rowId}`, "utf8").digest("hex");
+  return voiceLinkTokenOf(rowId, pepper ?? LOCAL_SECRET);
 }
 
 /** Хэш токена в базе: HMAC перцем (= token_index), без перца (локально) — sha256. */
@@ -107,7 +110,7 @@ export async function issueVoiceLink(family: Pick<FamilyView["family"], "id" | "
   return token;
 }
 
-/** Ссылка по токену: id строки и семьи. Регион ставится по token_index (как у ссылки семьи). null — нет / отозвана. */
+/** Ссылка по токену: id строки и семьи. Регион ставится по token_index (как у ссылки семьи). null — нет / отозвана / книга к удалению. */
 export async function resolveVoiceLink(token: string | null | undefined): Promise<{ linkId: string; familyId: string } | null> {
   const box = openRegionScope();
   if (!token || !TOKEN_RE.test(token)) return null;
@@ -115,7 +118,10 @@ export async function resolveVoiceLink(token: string | null | undefined): Promis
   const s = voiceStore();
   if (!s) return null;
   const l = await s.linkByHash(voiceTokenHash(token));
-  return l ? { linkId: l.id, familyId: l.family_id } : null;
+  if (!l) return null;
+  // Х3 (#1533): книга назначена к удалению (S2d) — голоса не принимаем, как у ссылки «Задайте вопрос» (kinFamilyByToken)
+  if (flag("accounts_v1") && (await deletionScheduledAt(l.family_id).catch(() => null))) return null;
+  return { linkId: l.id, familyId: l.family_id };
 }
 
 /** Регион семьи по id (страница QR голоса и файл голоса: токена нет, есть только id семьи из подписанной ссылки). */

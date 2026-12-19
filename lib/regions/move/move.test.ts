@@ -37,6 +37,7 @@ import { countRows } from "@/lib/db/move/rows";
 import { SqlMoveStore } from "@/lib/db/move/store";
 import { MOVE_TABLES } from "@/lib/db/move/tables";
 import { MemoryRegionIndex, payerHmac, SqlPayerIndex, SqlRegionIndex, setRegionIndexForTests, tokenHmac } from "@/lib/db/region-index";
+import { hashToken, kinLinkTokenOf, voiceLinkTokenOf } from "@/lib/db/token-core";
 import { outsideRegionScopeForTests } from "@/lib/db/region-scope";
 import { setRegionSqlForTests, type Db } from "@/lib/db/sql";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
@@ -184,6 +185,8 @@ interface Seeded {
   sharedAccount: string;
   other: string;
   files: { bucket: string; path: string; body: Uint8Array }[];
+  /** Х3 (#1532): HMAC токенов ссылок родных («Задайте вопрос», «Расскажите о…») — ключи token_index */
+  linkHmacs: string[];
 }
 
 /** Семья в eu: строки во всех таблицах переезда, файлы (зашифрованы ключом eu), аккаунты — свой и общий с другой семьёй. */
@@ -232,7 +235,16 @@ async function seed(): Promise<Seeded> {
     { bucket: "voice-public", path: `pub/${F}.mp3`, body: new Uint8Array(randomBytes(500)) },
   ];
   for (const f of files) await regions.eu!.store.put(f.bucket, f.path, f.body, { contentType: "application/octet-stream" });
-  return { id: F, token, soleAccount: a1, soleHmac: h1, sharedAccount: a2, other, files };
+  // Х3 (#1532): ссылки родных — строки и индекс по токену, как при выдаче (kinLinkFor / issueVoiceLink)
+  const [kl, vl] = [randomUUID(), randomUUID()];
+  const kinH = hashToken(kinLinkTokenOf(kl, PEPPER), PEPPER);
+  const voiceH = hashToken(voiceLinkTokenOf(vl, PEPPER), PEPPER);
+  await pgEu.exec(`
+    insert into kin_links (id, family_id, token_hash, scope) values ('${kl}', '${F}', '${hex()}', 'ask');
+    insert into voice_links (id, family_id, token_hash) values ('${vl}', '${F}', '${voiceH}');
+  `);
+  await new SqlRegionIndex(eu).putTokens([kinH, voiceH], "eu");
+  return { id: F, token, soleAccount: a1, soleHmac: h1, sharedAccount: a2, other, files, linkHmacs: [kinH, voiceH] };
 }
 
 const q1 = async (pg: PGlite, sql: string, params: unknown[] = []) => (await pg.query<Record<string, unknown>>(sql, params)).rows[0] ?? null;
@@ -313,6 +325,8 @@ describe("переезд семьи eu → kz1 (А6-1)", () => {
     expect(await idx.family(F)).toMatchObject({ region: "kz1", epoch: 1 });
     const th = (await q1(pgKz, "select token_hash from family_tokens where family_id = $1 and kind <> 'member'", [F]))!.token_hash as string;
     expect(await idx.token(th)).toBe("kz1");
+    // Х3 (#1532): ссылки родных тоже ведут в новый регион (раньше — в старый, где строк уже нет)
+    for (const h of s.linkHmacs) expect(await idx.token(h)).toBe("kz1");
     expect(await idx.account(s.soleHmac)).toBe("kz1");
     // вход по ссылке читает базу kz1 (страница семьи после 307 на хост региона)
     const view = await outsideRegionScopeForTests(() => getFamilyStore().getFamilyByToken(s.token));

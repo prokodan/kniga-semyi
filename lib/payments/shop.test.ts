@@ -5,7 +5,9 @@ import type { OwnedBook } from "./books";
 import { defaultPriceBook } from "./catalog";
 import { addLangOffers } from "./langs";
 import { plansFrom } from "./server";
-import { digitalRows, hasBook, langRows, printRows, taleRow } from "./shop";
+import { digitalRows, hasBook, langRows, pricedEditionCards, printRows, taleRow } from "./shop";
+import { quote } from "./pricing";
+import { editionCards, editionPrices } from "@/components/edition/edition-view";
 
 const book = defaultPriceBook();
 const plans = plansFrom(book);
@@ -97,5 +99,32 @@ describe("сказка", () => {
   it("порог пройден — «Оформить сказку · цена»; оформлена — «Открыть сказку»", () => {
     expect(flat(taleRow({ token: T, priceKzt: 6_900, open: false, threshold: th(12) }).cta)).toBe(`Оформить сказку · ${kzt(6_900)}`);
     expect(taleRow({ token: T, priceKzt: 6_900, open: true, threshold: th(12) })).toMatchObject({ state: "owned", cta: "Открыть сказку", href: "/extras/tok/tale2" });
+  });
+});
+
+describe("Х3 #1503: карточки версий — цена тем же расчётом, что итог оплаты", () => {
+  const situation = (owned: OwnedBook[], current: "short" | "standard" | "full" | null) => ({ current, printPaid: false, prices: editionPrices(book.amounts), owned });
+  const totalOf = (sku: string, owned: OwnedBook[], paidBooks: number) => quote({ items: [{ sku }], book, paidBooks, owned }).lines[0]!.totalKzt;
+
+  it("вторая книга плательщика: на карточке — со скидкой, ровно как итог оплаты", () => {
+    const cards = pricedEditionCards(editionCards(situation([], null)), { book, owned: [], paidBooks: 1 });
+    for (const c of cards) {
+      expect(c.payKzt, c.edition).toBe(totalOf(`book.${c.edition}`, [], 1));
+      expect(c.payKzt, c.edition).toBe(Math.round(amount(`book.${c.edition}`) * 0.8));
+      expect(c.secondBook).toBe(true);
+    }
+  });
+
+  it("первая книга — цена каталога; апгрейд — доплата, как итог; своя и ниже — без цены", () => {
+    expect(pricedEditionCards(editionCards(situation([], null)), { book, owned: [], paidBooks: 0 }).map((c) => [c.payKzt, Boolean(c.secondBook)])).toEqual(
+      ["short", "standard", "full"].map((e) => [amount(`book.${e}`), false]),
+    );
+    const owned: OwnedBook[] = [{ sku: "book.short", paidKzt: amount("book.short"), book: null }];
+    const cards = pricedEditionCards(editionCards(situation(owned, "short")), { book, owned, paidBooks: 1 });
+    expect(cards.map((c) => c.state)).toEqual(["owned", "upgrade", "upgrade"]);
+    expect(cards[0]!.payKzt).toBe(0);
+    expect(cards[1]!.payKzt).toBe(totalOf("upgrade.short.standard", owned, 1));
+    expect(cards[2]!.payKzt).toBe(totalOf("upgrade.short.full", owned, 1));
+    expect(cards[1]!.secondBook).toBe(false); // на апгрейде «второй книги» нет
   });
 });
