@@ -7,7 +7,9 @@ import { AccessError } from "@/lib/db/access";
 import { AuthzError, requireVoiceLink } from "@/lib/authz/server";
 import { getT } from "@/lib/i18n/server";
 import { RELATIONS } from "@/lib/voices/core";
-import { familyForVoices, voiceLimit, voicesLeftFor } from "@/lib/voices/server";
+import { familyForVoices, listVoices, voiceLimit, voicesLeftFor } from "@/lib/voices/server";
+import { awaitsAudiobookConsent } from "@/lib/voices/core";
+import { flagFor } from "@/lib/source-flag";
 import { FamilyMovingError } from "@/lib/regions/move/lock";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { VoiceRecordFlow } from "./VoiceRecordFlow";
@@ -26,7 +28,11 @@ async function load(token: string) {
     if (!view) return null;
     const max = await voiceLimit(view.family);
     if (!max) return null;
-    return { storyteller: view.storyteller?.name ?? "", max, left: await voicesLeftFor(view.family) };
+    // П1 (#1591): записи со старым согласием (только книга) — записавший может одним нажатием разрешить и аудиокнигу;
+    // отдаём только id (свои записи браузер узнаёт по ключу в localStorage, чужие кнопок не получают)
+    const ab = flagFor("audiobook_v1", { familyId: view.family.id, labs: view.family.labs ?? [], source: view.family.source });
+    const needAb = ab ? (await listVoices(view.family.id).catch(() => [])).filter((v) => awaitsAudiobookConsent(v.row.consent_version)).map((v) => v.row.id) : [];
+    return { storyteller: view.storyteller?.name ?? "", max, left: await voicesLeftFor(view.family), needAb };
   } catch (e) {
     if (e instanceof AccessError || e instanceof AuthzError || e instanceof FamilyMovingError) return { gone: true as const };
     throw e;
@@ -57,7 +63,7 @@ export default async function VoiceLinkPage({ params }: { params: Promise<{ toke
         <p className="text-elder text-ink-soft">{t("fv.lead")}</p>
         <p className="text-ink-soft">{t("fv.honest")}</p>
       </header>
-      <VoiceRecordFlow token={token} max={data.max} left={data.left} relations={[...RELATIONS]} />
+      <VoiceRecordFlow token={token} max={data.max} left={data.left} relations={[...RELATIONS]} needAb={data.needAb} />
     </main>
   );
 }

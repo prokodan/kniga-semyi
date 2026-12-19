@@ -5,7 +5,8 @@
 import { after } from "next/server";
 import { makeT } from "@/lib/i18n/translate";
 import { getT } from "@/lib/i18n/server";
-import { isVoiceId, voiceSignature, voicesLeft, voiceText } from "@/lib/voices/core";
+import { awaitsAudiobookConsent, isVoiceId, voiceSignature, voicesLeft, voiceText } from "@/lib/voices/core";
+import { flagFor } from "@/lib/source-flag";
 import { listVoices, needsProcessing, processVoice, removeVoice, voiceAudioPath, voiceLimit, voiceListenPath } from "@/lib/voices/server";
 import { familyToken, ok, requireFamily } from "../_family/http";
 import { voicesError, voicesGate } from "./_lib/common";
@@ -27,6 +28,8 @@ export async function GET(req: Request) {
         for (const r of late) await processVoice(view.family.id, r.id, { storytellerName: name }).catch(() => undefined);
       });
     }
+    // П1 (#1591): голос со старым согласием в аудиокнигу не идёт — владельцу метка «ждёт согласия на аудиокнигу»
+    const ab = flagFor("audiobook_v1", { familyId: view.family.id, labs: view.family.labs ?? [], source: view.family.source });
     return ok({
       max,
       left: voicesLeft(items.map((i) => i.row), max),
@@ -39,6 +42,7 @@ export async function GET(req: Request) {
         text: content ? voiceText(content) : "",
         audioUrl: voiceAudioPath(view.family.id, row.id),
         listenUrl: voiceListenPath(view.family.id, row.id),
+        abWaiting: ab && awaitsAudiobookConsent(row.consent_version),
       })),
     });
   } catch (e) {

@@ -47,7 +47,7 @@ export function statusLine(r: ProgressRow, l: ProgressLabels): string {
 const sig = (rows: readonly ProgressRow[]) => rows.map((r) => `${r.id}:${r.status}:${r.chaptersDone}:${r.chaptersTotal}:${r.error ?? ""}`).join("|");
 
 /** Х1 (#1567, #1568): бесплатный «Повторить» — только у ошибки сборки (после возврата денег — нет). */
-export const canRetry = (r: ProgressRow) => r.status === "failed" && r.error !== "refunded";
+export const canRetry = (r: ProgressRow) => r.status === "failed" && r.error !== "refunded" && r.error !== "redo_refunded"; // П1 (#1603): возврат переозвучки — без бесплатного повтора
 
 export function AudiobookProgress({
   token,

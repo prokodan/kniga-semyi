@@ -7,6 +7,7 @@ import "server-only";
 //   redo — extra.audiobook.redo на языке, где первичная озвучка A готова (порт: narrated).
 // Продаётся только при payments_v2 и audiobook_v1 у семьи; языки — языки книги семьи из реестра (familyBookLangs).
 import { flagFor } from "@/lib/source-flag";
+import { env } from "@/lib/env";
 import { familyBookLangs } from "@/lib/pipeline/book-langs";
 import { hasVoice } from "@/lib/i18n/languages";
 import type { Family } from "@/lib/types";
@@ -26,7 +27,7 @@ import {
 } from "./audiobook";
 import type { AudiobookSalePort } from "./audiobook-port";
 import { orderWithPromo, promoView, type PromoCtx, type PromoView } from "./promo/checkout";
-import { loadPriceBook, paymentsV2, serverPayments } from "./server";
+import { familyDataRegion, loadPriceBook, paymentsV2, serverPayments } from "./server";
 import { PaymentError } from "./service";
 import type { OrderRow } from "./store";
 
@@ -45,7 +46,9 @@ export function audiobookOn(family: FamilyLike): boolean {
  *   redo_count строки (повторный вызов той же покупки — ничего);
  *   narrated — языки, где строка A «готово» (переозвучка не ждёт).
  */
-export function a1AudiobookSale(o: { origin?: string } = {}): AudiobookSalePort {
+export function a1AudiobookSale(opts: { origin?: string } = {}): AudiobookSalePort {
+  // П1 (#1597): без origin запроса (оплата уведомлением) — адрес сайта: пересборка PDF с QR аудиокниги толкает тик
+  const o = { origin: opts.origin || env.prodUrl() || undefined };
   return {
     async open(i) {
       const ab = await import("@/lib/audiobook");
@@ -76,8 +79,8 @@ async function redoCountOf(familyId: string, id: string): Promise<number | null>
 
 // Тесты правил продажи подменяют порт памятью (memoryAudiobookSale); в приложении — адаптер А1.
 const g = globalThis as unknown as { __audiobookSale?: AudiobookSalePort };
-export function audiobookSalePort(): AudiobookSalePort {
-  return g.__audiobookSale ?? a1AudiobookSale();
+export function audiobookSalePort(o: { origin?: string } = {}): AudiobookSalePort {
+  return g.__audiobookSale ?? a1AudiobookSale(o);
 }
 /** Только тесты: подменить порт (null — вернуть адаптер А1). */
 export function setAudiobookSalePort(port: AudiobookSalePort | null): void {
@@ -117,6 +120,23 @@ export async function syncAudiobooks(familyId: string, port: AudiobookSalePort =
 export async function audiobookAfterPaid(order: Pick<OrderRow, "family_id" | "items">): Promise<void> {
   if (!order.items.some((l) => isAudiobookSku(l.sku))) return;
   await syncAudiobooks(order.family_id);
+}
+
+/**
+ * П1 (#1602): после оплаты и после возврата — аудиокнига следует за текущей версией книги (апгрейд — новые главы бесплатно,
+ * возврат доплаты — главы убираются). Без строк аудиокниги / без версии — ничего. Сбой не ломает оплату и возврат.
+ */
+export async function audiobookFollowEdition(familyId: string, origin?: string): Promise<number> {
+  const edition = await serverPayments()
+    .editionOf(familyId)
+    .catch(() => null);
+  if (!edition) return 0;
+  const ab = await import("@/lib/audiobook");
+  const region = await familyDataRegion(familyId);
+  return ab.followEdition(familyId, edition, { region, origin: origin || env.prodUrl() || undefined }).catch((e: unknown) => {
+    console.warn(`[audiobook] версия книги: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`);
+    return 0;
+  });
 }
 
 /** Экран «Тариф и покупки» / «Дополнения»: что у семьи есть и что можно докупить. */
@@ -190,7 +210,7 @@ export async function buyAudiobook(i: {
   }
   if (order.status !== "paid") throw PaymentError.of("not_paid", "api.pay.failed");
   // права — правда: запись аудиокниги досоздаётся и при повторе (onPaid мог не дойти до порта)
-  await syncAudiobooks(i.family.id).catch((e: unknown) => console.warn(`[audiobook] записи после оплаты: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`));
+  await syncAudiobooks(i.family.id, audiobookSalePort({ origin: i.origin })).catch((e: unknown) => console.warn(`[audiobook] записи после оплаты: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`));
   return { orderId: order.id, amountKzt: order.amount_kzt, demo: order.mode === "demo", repeated: !r.created, ...("promo" in r && r.promo ? { promo: r.promo as PromoView } : {}) };
 }
 

@@ -40,4 +40,8 @@ export class SqlAudiobookShares implements AudiobookShares {
       .executeTakeFirstOrThrow();
     return Number(r.rev);
   }
+
+  async remove(familyId: string) {
+    await this.db.deleteFrom("audiobook_shares").where("family_id", "=", familyId).execute();
+  }
 }

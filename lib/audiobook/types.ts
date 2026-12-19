@@ -32,6 +32,11 @@ export interface AudiobookChapter {
    * Пересборка после новых рассказов оставляет готовыми главы с тем же отпечатком. Старые строки — без него.
    */
   sig?: string;
+  /**
+   * П1 (#1601): сколько клипов библиотеки (заставка, вопрос) не нашлось при сборке главы B — глава звучала без них. Голос
+   * перенесли (клипы появились) — сторож пересобирает главу. Нет поля / 0 — всё было.
+   */
+  noclip?: number;
 }
 
 /** Строка таблицы audiobooks. В ней нет имён и текстов: только номера, коды, числа и пути в папке семьи. */
@@ -54,12 +59,14 @@ export interface AudiobookRow {
   attempts: number;
   error: string | null;
   ready_at: string | null;
+  /** П1 (#1602): когда в аудиокнигу добавились главы после апгрейда версии книги (семья видит отметку); null — не было */
+  added_at?: string | null;
   created_at: string;
   updated_at: string;
 }
 
 export type AudiobookPatch = Partial<
-  Pick<AudiobookRow, "status" | "voice" | "edition" | "confirmed_at" | "chapters" | "chapters_total" | "chapters_done" | "duration_sec" | "redo_count" | "attempts" | "error" | "ready_at" | "lang">
+  Pick<AudiobookRow, "status" | "voice" | "edition" | "confirmed_at" | "chapters" | "chapters_total" | "chapters_done" | "duration_sec" | "redo_count" | "attempts" | "error" | "ready_at" | "lang" | "added_at">
 >;
 
 export interface NewAudiobook {
@@ -90,7 +97,12 @@ export const TRANSITIONS: Readonly<Record<AudiobookStatus, readonly AudiobookSta
 export const WAIT_BOOK = "wait_book";
 export const REFUNDED = "refunded";
 /** Можно ли семье / поддержке бесплатно перезапустить упавшую строку. */
-export const retryable = (r: Pick<AudiobookRow, "status" | "error">): boolean => r.status === "failed" && r.error !== REFUNDED;
+export const retryable = (r: Pick<AudiobookRow, "status" | "error">): boolean => r.status === "failed" && r.error !== REFUNDED && r.error !== REDO_REFUNDED;
+/**
+ * П1 (#1603): вернули деньги за переозвучку до её подтверждения — строка остановлена (бесплатного повтора нет: иначе
+ * переозвучка без оплаты). Первичная озвучка остаётся оплаченной — что показать семье, решает Данил (хвост П1).
+ */
+export const REDO_REFUNDED = "redo_refunded";
 
 export const canMove = (from: AudiobookStatus, to: AudiobookStatus) => TRANSITIONS[from].includes(to);
 

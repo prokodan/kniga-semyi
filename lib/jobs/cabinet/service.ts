@@ -36,6 +36,8 @@ export interface CabinetDeps {
     linkReissued?(familyId: string): Promise<unknown>;
   };
   log?: (line: string) => void;
+  /** П1 (#1606): семья удалена целиком — подчистить строки без FK на семью (ссылка родных на аудиокнигу) */
+  onDeleted?(familyId: string): Promise<unknown>;
 }
 
 const short = (id: string) => id.slice(0, 8);
@@ -176,8 +178,10 @@ export async function runDueDeletions(d: CabinetDeps, o: { limit?: number; deadl
       }
       await d.store.appendLog({ actor_kind: "system", actor_id: "job:families.deletion_due", family_id: id, action: "delete", resource: "family" });
       const res = await deleteFamilyCompletely(d.files, d.rows, id);
-      if (res.status === "deleted") report.deleted++;
-      else report.partial++;
+      if (res.status === "deleted") {
+        report.deleted++;
+        await d.onDeleted?.(id).catch((e: unknown) => d.log?.(`[cabinet] удаление ${short(id)}: подчистка — ${e instanceof Error ? e.message.slice(0, 80) : "ошибка"}`));
+      } else report.partial++;
       d.log?.(`[cabinet] удаление ${short(id)}: ${res.status === "deleted" ? "удалена" : `частично (${res.failedStep})`}, ключей ${res.keys}, файлов ${res.removedFiles}`);
     }
   }

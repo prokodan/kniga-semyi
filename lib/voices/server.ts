@@ -26,6 +26,8 @@ import { signListen, verifyListen } from "@/lib/book/qr";
 import { transcribeFamilyVoice } from "@/lib/pipeline/family-voice";
 import {
   CONSENT_VERSION,
+  CONSENT_AUDIOBOOK_LATER,
+  awaitsAudiobookConsent,
   durationOk,
   isVoiceId,
   newOwnerKey,
@@ -228,6 +230,18 @@ export async function removeOwnVoice(familyId: string, id: string, ownerKey: str
   const row = await store().get(familyId, id);
   if (!row || !ownerKeyMatches(ownerKey, row.owner_key_hash)) return false;
   return removeVoice(familyId, id);
+}
+
+/**
+ * П1 (#1591): записавший по своей ссылке и ключу своей записи разрешает голосу звучать в аудиокниге (было согласие fv-1 —
+ * только книга). Чужой ключ или чужая запись — false. Уже разрешено (или согласие новое) — true без изменений.
+ */
+export async function allowOwnVoiceAudiobook(familyId: string, id: string, ownerKey: string | null | undefined): Promise<boolean> {
+  const s = store();
+  const row = await s.get(familyId, id);
+  if (!row || !ownerKeyMatches(ownerKey, row.owner_key_hash)) return false;
+  if (awaitsAudiobookConsent(row.consent_version)) await s.update(familyId, id, { consent_version: CONSENT_AUDIOBOOK_LATER });
+  return true;
 }
 
 /** Голос записи (байты и тип) — для страницы голоса и плеера; файл семьи расшифровывается прозрачно. */

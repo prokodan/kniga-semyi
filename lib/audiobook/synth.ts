@@ -17,6 +17,9 @@ import { alertText, EST_CHARS_PER_SEC, gate, msToNextUtcDay, needsAlert, RATE_LI
 import { NarratorUnavailableError, type BuildADeps, type SynthOut } from "./build-a";
 import { NARRATOR_STYLE, narratorVoiceFor, parseAudiobookSetting, type AudiobookVoiceSetting, type NarratorGender } from "./narrator";
 
+/** П1 (#1596): причины отказа роутера «бюджет / квота провайдера» (lib/ai/router.ts) — пауза до следующих суток. */
+export const PROVIDER_BUDGET = /бюджет (дня|месяца)|квота \d/;
+
 /** Провайдер аудиокниги — только Vertex (волна А: «синтез A — только Vertex»). */
 export const AUDIOBOOK_PROVIDER = "vertex";
 
@@ -44,6 +47,9 @@ export async function narratorSynth(text: string, v: { model: string; voice: str
   } catch (e) {
     if (e instanceof AiUnavailableError) {
       const limited = e.attempts.some((a) => /rate_limited|остывает/.test(a.reason));
+      // П1 (#1596): роутер отказал по бюджету провайдера (дня / месяца) или дневной квоте — это ожидание, а не сбой:
+      // пауза до следующих суток UTC без счёта неудачи (как собственный дневной бюджет аудиокниг)
+      if (!limited && e.attempts.length > 0 && e.attempts.every((a) => PROVIDER_BUDGET.test(a.reason))) throw new NarratorUnavailableError("budget");
       // Х1 (#1568): «плохой ответ» (Vertex вернул слишком короткое аудио и т. п.) — сбой абзаца, а не «провайдер недоступен»
       const bad = !limited && e.attempts.some((a) => /bad_output/.test(a.reason));
       // bad_output — провайдер ответил (вызов оплачен: считаем вход); mock денег не стоит
@@ -82,6 +88,14 @@ export function audiobookBudget(o: { store?: TtsBudgetStore | null; now?: () => 
       const held: Held = { day: utcDay(t), usd: mock ? 0 : estimateUsd(est.model, est.chars, t) };
       if (!(await store.reserve(held.day, held.usd, s.dailyUsd))) return { ok: false, why: "budget", retryInMs: msToNextUtcDay(t) };
       return { ok: true, held };
+    },
+    async providerExhausted() {
+      // П1 (#1596): бюджет провайдера исчерпан — одна тревога в сутки UTC (только числа: без семьи и текстов)
+      if (!store) return;
+      const t = now();
+      if (await store.markProviderAlerted(utcDay(t), t).catch(() => false)) {
+        await alert(`Аудиокнига: бюджет провайдера ${AUDIOBOOK_PROVIDER} на сегодня исчерпан — синтез дорожки A на паузе до следующих суток UTC. Поднять лимит — /admin/ai.`).catch(() => undefined);
+      }
     },
     async spend(c) {
       if (!store) return;

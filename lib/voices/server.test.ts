@@ -12,6 +12,7 @@ import {
   listVoices,
   processVoice,
   removeOwnVoice,
+  allowOwnVoiceAudiobook,
   removeVoice,
   resolveVoiceLink,
   saveVoice,
@@ -107,6 +108,22 @@ describe("запись голоса", () => {
     expect((await listVoices(FAM)).map((v) => v.row.id)).toEqual([b.id]);
     expect(await removeVoice(FAM, b.id)).toBe(true);
     expect(await listVoices(FAM)).toEqual([]);
+  });
+
+  it("П1 #1591: голос со старым согласием (только книга) — записавший своим ключом разрешает аудиокнигу; чужой ключ — нет", async () => {
+    const { linkId } = await linkOf();
+    const base = { familyId: FAM, linkId, limit: 3, consent, audio, mime: "audio/webm", durationSec: 30, hint: null };
+    const a = await saveVoice(base);
+    const b = await saveVoice(base);
+    g.__voicesMemory!.voices.get(a.id)!.consent_version = "fv-1"; // запись до fv-2
+    expect(await allowOwnVoiceAudiobook(FAM, a.id, b.ownerKey)).toBe(false);
+    expect(await allowOwnVoiceAudiobook(OTHER, a.id, a.ownerKey)).toBe(false);
+    expect((await listVoices(FAM)).find((v) => v.row.id === a.id)!.row.consent_version).toBe("fv-1");
+    expect(await allowOwnVoiceAudiobook(FAM, a.id, a.ownerKey)).toBe(true);
+    expect((await listVoices(FAM)).find((v) => v.row.id === a.id)!.row.consent_version).toBe("fv-1+ab");
+    // новое согласие (fv-2) не меняется
+    expect(await allowOwnVoiceAudiobook(FAM, b.id, b.ownerKey)).toBe(true);
+    expect((await listVoices(FAM)).find((v) => v.row.id === b.id)!.row.consent_version).toBe("fv-2");
   });
 
   it("расшифровка и правка → готовый голос с текстом; имя записавшего — в файле семьи, не в базе", async () => {

@@ -3,8 +3,11 @@ import type { AudiobookStatus, AudiobookTrack } from "@/lib/audiobook/types";
 
 type Row = { track: AudiobookTrack; lang: string; status: AudiobookStatus };
 
-/** Оплаченная строка (экрану «ждёт оплаты» не показываем: это корзина, а не аудиокнига). */
-export const purchased = (r: Pick<Row, "status">) => r.status !== "awaiting_payment";
+/**
+ * Оплаченная строка (экрану «ждёт оплаты» не показываем: это корзина, а не аудиокнига). П1 (#1603): строка после возврата
+ * денег (failed · refunded) — тоже нет: возврат снимает доступ (плеер, скачивание, страница родных, плитка на главной).
+ */
+export const purchased = (r: Pick<Row, "status"> & { error?: string | null }) => r.status !== "awaiting_payment" && !(r.status === "failed" && r.error === "refunded");
 
 /** B первой (голос рассказчика — главное), потом A по порядку языков книги, языки вне книги — в конце по коду. */
 export function orderTracks<T extends Row>(rows: readonly T[], bookLangs: readonly string[]): T[] {
@@ -22,7 +25,7 @@ export const building = (r: Pick<Row, "status">) => r.status === "queued" || r.s
 export const awaitingConfirm = (r: Pick<Row, "track" | "status">) => r.track === "A" && r.status === "awaiting_confirm";
 
 /** Вид плитки на главной семьи: готово (есть что слушать) → проверка → собирается. Нет оплаченных — плитки нет. */
-export function hubState(rows: readonly Pick<Row, "track" | "status">[]): "ready" | "confirm" | "wait" | null {
+export function hubState(rows: readonly (Pick<Row, "track" | "status"> & { error?: string | null })[]): "ready" | "confirm" | "wait" | null {
   const paid = rows.filter(purchased);
   if (!paid.length) return null;
   if (paid.some((r) => r.status === "ready")) return "ready";

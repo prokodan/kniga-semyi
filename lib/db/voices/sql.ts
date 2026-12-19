@@ -69,7 +69,7 @@ export class SqlVoiceStore implements VoiceStore {
     });
   }
 
-  async update(familyId: string, id: string, patch: Partial<Pick<VoiceRow, "status" | "lang" | "attempts" | "error">>) {
+  async update(familyId: string, id: string, patch: Partial<Pick<VoiceRow, "status" | "lang" | "attempts" | "error" | "consent_version">>) {
     await this.db
       .updateTable("family_voices")
       .set({ ...patch, updated_at: new Date().toISOString() })

@@ -10,7 +10,7 @@ import { objectStoreFor } from "@/lib/db/storage/server";
 import { familyRegion } from "@/lib/db/region-scope";
 import { enqueueJob } from "@/lib/jobs/client";
 import type { Edition } from "@/content/editions";
-import { AUDIOBOOK_BUCKET, bookPath, canMove, paidStatus, REFUNDED, retryable, type AudiobookChapter, type AudiobookRow, type AudiobookStatus, type AudiobookTrack } from "./types";
+import { AUDIOBOOK_BUCKET, bookPath, canMove, paidStatus, REDO_REFUNDED, REFUNDED, retryable, type AudiobookChapter, type AudiobookPatch, type AudiobookRow, type AudiobookStatus, type AudiobookTrack } from "./types";
 
 export * from "./types";
 
@@ -40,6 +40,8 @@ export interface AudiobookView {
   durationSec: number | null;
   readyAt: string | null;
   error: string | null;
+  /** П1 (#1602): когда в аудиокнигу добавились главы после апгрейда версии (баннер семье); null — не добавлялись */
+  addedAt?: string | null;
 }
 
 export const toView = (r: AudiobookRow): AudiobookView => ({
@@ -54,7 +56,13 @@ export const toView = (r: AudiobookRow): AudiobookView => ({
   durationSec: r.duration_sec,
   readyAt: r.ready_at,
   error: r.error,
+  addedAt: r.added_at ?? null,
 });
+
+/** П1 (#1602): баннер «в аудиокнигу добавились главы» показываем столько после апгрейда. */
+export const ADDED_NOTICE_MS = 14 * 24 * 60 * 60_000;
+export const chaptersAddedRecently = (rows: readonly Pick<AudiobookView, "addedAt">[], now = Date.now()): boolean =>
+  rows.some((r) => r.addedAt && now - Date.parse(r.addedAt) < ADDED_NOTICE_MS);
 
 function store(region?: string | null) {
   const s = audiobookStore(region);
@@ -69,7 +77,10 @@ async function familyCtx(familyId: string) {
 
 /** Х1 (#1570): флаг семьи для задания сборки (выключили — шаги не идут). */
 export async function audiobookFlagOn(familyId: string): Promise<boolean> {
-  return flagFor("audiobook_v1", await familyCtx(familyId));
+  if (!flagFor("audiobook_v1", await familyCtx(familyId))) return false;
+  // П1 (#1606): в окне удаления книги сборка не идёт (задание и сторож видят «флаг выключен»); отменят удаление — продолжит сторож
+  const { deletionScheduledAt } = await import("@/lib/db/cabinet");
+  return !(await deletionScheduledAt(familyId));
 }
 
 /**
@@ -112,7 +123,8 @@ export interface AudiobookUrls {
 /** Ссылки на файлы (на час). Главы — по мере готовности, книга целиком — при «готово». */
 export async function urls(familyId: string, id: string, o: { region?: string | null; downloadName?: string } = {}): Promise<AudiobookUrls | null> {
   const r = await store(o.region).get(familyId, id);
-  if (!r) return null;
+  // П1 (#1603): после возврата денег ссылок на файлы нет (ни плеера, ни скачивания)
+  if (!r || (r.status === "failed" && r.error === REFUNDED)) return null;
   const files = objectStoreFor(o.region ?? familyRegion()); // Х1 (#1570): файлы — в регионе семьи запроса
   const paths = r.chapters.flatMap((c) => (c.done ? [c.m4a, c.mp3].filter((p): p is string => Boolean(p)) : []));
   const signed = paths.length ? await files.signGetMany(AUDIOBOOK_BUCKET, paths, AUDIOBOOK_URL_TTL_SEC) : new Map<string, string>();
@@ -150,19 +162,23 @@ export async function paid(familyId: string, id: string, o: { region?: string | 
   if (!r) throw new AudiobookError("not_found");
   const again = r.status === "failed" && r.error === REFUNDED;
   const v = await move(familyId, id, paidStatus(r.track), o, again ? { error: null, attempts: 0, confirmed_at: null } : {});
-  if (o.origin) await requeueCoverPdf(familyId, o.origin);
+  // П1 (#1597): пересборка PDF — и без origin (оплата пришла уведомлением): задание встанет в очередь, тик его разберёт
+  await requeueCoverPdf(familyId, o.origin);
   return v;
 }
 
-/** Х1 (#1562): PDF уже собирали — поставить пересборку (обложка получит QR аудиокниги). PDF нет — ничего: соберётся с QR сам. */
-export async function requeueCoverPdf(familyId: string, origin: string): Promise<boolean> {
+/**
+ * Х1 (#1562): PDF уже собирали — поставить пересборку (обложка получит QR аудиокниги). PDF нет — ничего: соберётся с QR сам.
+ * П1 (#1597): origin — только толчок тика; без него задание book.pdf всё равно ставится (разберёт тик по расписанию).
+ */
+export async function requeueCoverPdf(familyId: string, origin?: string | null): Promise<boolean> {
   try {
     const { latestBook } = await import("@/lib/book/build");
     const book = await latestBook(familyId);
     if (!book?.pdf_url) return false;
     const { queueBookPdf } = await import("@/lib/book/background");
-    await queueBookPdf(familyId, origin);
-    return true;
+    const r = await queueBookPdf(familyId, origin ?? "");
+    return r.state !== "inline";
   } catch (e) {
     console.warn(`[audiobook] ${familyId.slice(0, 8)}: пересборка PDF для QR не поставилась — ${e instanceof Error ? e.message.slice(0, 80) : "ошибка"}`);
     return false;
@@ -193,23 +209,46 @@ export async function retryFamily(familyId: string, o: { region?: string | null;
 }
 
 /**
- * Х1 (#1526): возврат денег за аудиокнигу останавливает сборку — строки семьи (ещё не готовые) → failed refunded.
- * Готовую не трогаем (её файлы уже у семьи; права снимает заказ). lang — только строки этого языка (null — все).
+ * Х1 (#1526): возврат денег за аудиокнигу останавливает сборку — строки семьи → failed refunded.
+ * П1 (#1603): и готовые тоже — возврат снимает доступ к дорожке (плеер, скачивание, ссылка родных смотрят на строку:
+ * refunded им не видна). Файлы остаются в папке семьи (повторная покупка соберёт быстро, удаление книги их уберёт).
+ * П1 (#1598): lang и tracks — только строки этого языка и этих дорожек (null / нет — все); регион — регион семьи.
  */
-export async function stopRefunded(familyId: string, o: { region?: string | null; lang?: string | null } = {}): Promise<number> {
+export async function stopRefunded(
+  familyId: string,
+  o: { region?: string | null; lang?: string | null; tracks?: readonly AudiobookTrack[]; redo?: boolean } = {},
+): Promise<number> {
   const s = store(o.region);
   let n = 0;
   for (const r of await s.list(familyId)) {
     if (o.lang && r.lang !== o.lang) continue;
-    if (!["awaiting_confirm", "queued", "building", "failed"].includes(r.status)) continue;
+    if (o.tracks && !o.tracks.includes(r.track)) continue;
+    if (r.error === REFUNDED) continue;
+    if (o.redo) {
+      // переозвучка ещё не подтверждена (иначе возврат закрыт) — строку останавливаем без бесплатного повтора
+      if (r.track !== "A" || r.status !== "awaiting_confirm" || r.redo_count < 1) continue;
+      if (await s.update(familyId, r.id, { status: "failed", error: REDO_REFUNDED }, ["awaiting_confirm"])) n++;
+      continue;
+    }
+    if (!["awaiting_confirm", "queued", "building", "failed", "ready"].includes(r.status)) continue;
     if (await s.update(familyId, r.id, { status: "failed", error: REFUNDED }, [r.status])) n++;
   }
   return n;
 }
 
-/** Х1 (#1526): после подтверждения «Книга вслух» (диктор начал работу) возврат не делаем — только через поддержку. */
-export async function narratorStarted(familyId: string, o: { region?: string | null; lang?: string | null } = {}): Promise<boolean> {
-  return (await store(o.region).list(familyId)).some((r) => r.track === "A" && !!r.confirmed_at && (!o.lang || r.lang === o.lang) && r.error !== REFUNDED);
+/** П1 (#1603): строка после возврата денег (доступа нет, повтора нет). */
+export const isRefunded = (r: Pick<AudiobookRow, "status" | "error">): boolean => r.status === "failed" && r.error === REFUNDED;
+
+/**
+ * Х1 (#1526): после подтверждения «Книга вслух» (диктор начал работу) возврат не делаем — только через поддержку.
+ * П1 (#1603): «начал» — по первой подтверждённой озвучке: оплаченная переозвучка сбрасывает confirmed_at, но redo_count > 0
+ * значит, что первичная уже была озвучена, — возврат исходного заказа это не открывает. redo — возврат самой переозвучки:
+ * закрыт, когда подтверждена она (текущий confirmed_at). П1 (#1598): lang — только этот язык (null — любой).
+ */
+export async function narratorStarted(familyId: string, o: { region?: string | null; lang?: string | null; redo?: boolean } = {}): Promise<boolean> {
+  return (await store(o.region).list(familyId)).some(
+    (r) => r.track === "A" && (!o.lang || r.lang === o.lang) && !isRefunded(r) && (o.redo ? !!r.confirmed_at : !!r.confirmed_at || r.redo_count > 0),
+  );
 }
 
 /** Подтверждение дорожки A (семья прослушала образец голоса) → в очередь. */
@@ -233,6 +272,41 @@ export async function rebuild(familyId: string, id: string, o: { region?: string
     ...(o.edition !== undefined ? { edition: o.edition } : {}),
   });
 }
+
+/**
+ * П1 (#1602, решение Данила 19.12): аудиокнига следует за версией книги. Апгрейд (Стандарт → Полная) — бесплатная пересборка
+ * обеих дорожек: заново только новые главы (готовые остаются по номеру и id главы; абзацы диктора — из кэша), без повторного
+ * подтверждения «Книги вслух»; семья видит «В аудиокнигу добавились главы» (added_at). Возврат доплаты — те же строки
+ * по прежней версии: лишние главы уходят, отметка снимается. Строки после возврата аудиокниги, «ждёт оплаты» и строки с той же
+ * версией не трогаем; A без подтверждения — только версия (сборку поставит подтверждение). Сколько строк изменено.
+ */
+export async function followEdition(familyId: string, edition: Edition | null, o: { region?: string | null; origin?: string; now?: Date } = {}): Promise<number> {
+  if (!edition) return 0;
+  const s = store(o.region);
+  const { audiobookChapters } = await import("./intro");
+  const { profileOf } = await import("@/content/editions");
+  // главы версии и её новые главы (Полная: «Внуки спрашивают», «Голоса семьи» — звучат, если есть записи)
+  const ids = (e: string | null) => {
+    const ed = e && isEditionId(e) ? e : null;
+    return [...audiobookChapters(ed).map((c) => c.id), ...(profileOf(ed)?.newChapters ?? [])];
+  };
+  let n = 0;
+  for (const r of await s.list(familyId)) {
+    if (r.edition === edition || isRefunded(r)) continue;
+    const before = ids(r.edition);
+    const added = ids(edition).some((id) => !before.includes(id));
+    const patch: AudiobookPatch = { edition, added_at: added ? (o.now ?? new Date()).toISOString() : null };
+    if (r.status === "ready" && (r.track === "B" || r.confirmed_at)) {
+      // готовая — снова в очередь: сборка дособерёт новые главы и пересоберёт .m4b
+      if (!(await s.update(familyId, r.id, { ...patch, status: "queued", error: null, attempts: 0 }, ["ready"]))) continue;
+      await enqueueBuild(familyId, r.id, o);
+    } else if (!(await s.update(familyId, r.id, patch, [r.status]))) continue;
+    n++;
+  }
+  return n;
+}
+
+const isEditionId = (e: string): e is Edition => e === "short" || e === "standard" || e === "full";
 
 /**
  * А4 (#1523): оплаченная переозвучка дорожки A (готово / ошибка → ждёт подтверждения семьи, как первичная после оплаты).
@@ -269,6 +343,6 @@ export async function revokeShare(familyId: string, o: { origin?: string } = {})
   const s = audiobookShares();
   if (!s) throw new AudiobookError("no_db");
   const rev = await s.bump(familyId);
-  if (o.origin) await requeueCoverPdf(familyId, o.origin);
+  await requeueCoverPdf(familyId, o.origin);
   return rev;
 }

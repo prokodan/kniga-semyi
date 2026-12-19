@@ -25,6 +25,7 @@ const asRow = (r: Record<string, unknown>): AudiobookRow => ({
   attempts: Number(r.attempts),
   error: (r.error as string | null) ?? null,
   ready_at: iso(r.ready_at as string | null),
+  added_at: iso(r.added_at as string | null),
   created_at: iso(r.created_at as string)!,
   updated_at: iso(r.updated_at as string)!,
 });

@@ -90,7 +90,8 @@ export interface PaymentsDeps {
    * (наша ошибка — промокод через поддержку); stopped — возврат прошёл: незаконченная сборка останавливается. Ошибка stopped
    * возврат не ломает.
    */
-  audiobookRefund?: { blocked(order: OrderRow): Promise<boolean>; stopped(order: OrderRow): Promise<void> };
+  /** after — П1 (#1602): после любого возврата (версия книги могла смениться: аудиокнига следует за ней); сбой не ломает возврат */
+  audiobookRefund?: { blocked(order: OrderRow): Promise<boolean>; stopped(order: OrderRow): Promise<void>; after?(order: OrderRow): Promise<void> };
 }
 
 export interface CartInput {
@@ -596,6 +597,7 @@ export function createPayments(deps: PaymentsDeps) {
     if (audio && (await deps.audiobookRefund!.blocked(order))) throw PaymentError.of("not_refundable", "api.pay.refundAudiobook");
     const done = await providerRefund(order, reason, want, by);
     if (audio && want === left) await deps.audiobookRefund!.stopped(order).catch((e: unknown) => console.error("[payments] аудиокнига после возврата:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
+    if (done.status === "refunded") await deps.audiobookRefund?.after?.(done).catch((e: unknown) => console.error("[payments] аудиокнига после возврата (версия):", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
     return done;
   }
 

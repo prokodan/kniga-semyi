@@ -17,7 +17,7 @@ import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { AudiobookPlayer } from "@/components/audiobook/AudiobookPlayer";
 import { AudiobookProgress } from "@/components/audiobook/AudiobookProgress";
 import { ShareAudiobook } from "@/components/audiobook/ShareAudiobook";
-import { shareRev } from "@/lib/audiobook";
+import { chaptersAddedRecently, shareRev } from "@/lib/audiobook";
 import { playerLabels, progressLabels } from "@/components/audiobook/labels";
 import { audiobookRows, loadTracks, toProgress } from "@/components/audiobook/server";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
@@ -67,6 +67,11 @@ export default async function AudiobookPage({ params }: { params: Promise<{ toke
 
   return (
     <FamilyScreen eyebrow={t("abu.eyebrow")} title={t("abu.title")} lead={t("abu.lead")} back={back} locale>
+      {chaptersAddedRecently(rows) && (
+        <p className={SHOP_V3.note} data-testid="ab-added">
+          {t("abu.added")}
+        </p>
+      )}
       <AudiobookProgress token={token} rows={rows.map(toProgress)} langNames={langNames} labels={progressLabels(t, !canConfirm)} confirmBase={canConfirm ? `/f/${token}/audiobook/confirm` : null} />
 
       {anyReady && <AudiobookPlayer tracks={tracks} labels={playerLabels(t)} />}

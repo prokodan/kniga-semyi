@@ -4,6 +4,7 @@ import type { audiobookUi as RU } from "../ru/audiobook-ui";
 export const audiobookUi: Record<keyof typeof RU, string> = {
   "abu.meta": "Audiobook · Family Book",
   "abu.eyebrow": "Audiobook",
+  "abu.added": "Chapters from the new edition of the book have been added to the audiobook. We're voicing them free of charge; finished chapters will appear here.",
   "abu.title": "Audiobook",
   "abu.lead": "The storyteller's own voice and the book read aloud, chapter by chapter.",
   "abu.back": "← Back to the book",

@@ -113,6 +113,7 @@ export interface AudiobookTtsDays {
   chars: Generated<number>;
   alerted_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  provider_alerted_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface Audiobooks {
@@ -134,6 +135,7 @@ export interface Audiobooks {
   ready_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+  added_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface AuthCodes {
