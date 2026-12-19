@@ -75,8 +75,8 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
   ]);
   const tariff = { token, plans: plansFrom(book), book, owned, paidBooks };
   const digital = digitalRows(tariff, locale);
-  // Х3 (#1503, флаг book_editions): цифровая книга — карточками версий (как стена и оплата), цена — тем же расчётом, что итог;
-  // после печати карточек нет (цифра входит в печать — строка ниже), книга без версии — прежние тарифы
+  // Х3 (#1503, флаг book_editions): над строками тарифа — карточки версий (как стена и оплата), цена — тем же расчётом, что итог;
+  // после печати карточек нет (цифра входит в печать), книга без версии — только прежние строки тарифа
   const editionState = await familyEditionState(family, owned);
   const edCards = editionState && !editionState.printPaid ? pricedEditionCards(editionCards(editionState, family.culture_packs ?? []), tariff) : null;
   const print = printRows(tariff, locale);
@@ -103,15 +103,14 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
       {orgCode ? <OrgCodeNote title={orgCode.title} /> : null}
 
       {edCards ? (
-        <section id="tariff" aria-labelledby="tariff-title" data-testid="shop-tariff" data-editions="1" className="flex scroll-mt-4 flex-col gap-3">
-          <h2 id="tariff-title" className={v3 ? SHOP_V3.h2 : "font-serif text-2xl"}>
-            {t("plan.digital")}
+        <section aria-labelledby="editions-title" data-testid="shop-editions" className="flex flex-col gap-3">
+          <h2 id="editions-title" className={v3 ? SHOP_V3.h2 : "font-serif text-2xl"}>
+            {t("ed.wall.title")}
           </h2>
           <EditionCards token={token} cards={edCards} v3={v3} />
         </section>
-      ) : (
-        <Section id="tariff" title={t("plan.digital")} rows={digital} t={t} />
-      )}
+      ) : null}
+      <Section id="tariff" title={t("plan.digital")} rows={digital} t={t} />
       <Section id="print" title={t("plan.print")} rows={print} t={t} />
       {langList.length ? <Section id="langs" title={t("plan.langs")} rows={langList} t={t} /> : null}
       {abList.length ? <Section id="audiobook" title={t("plan.audiobook")} rows={abList} t={t} /> : null}
