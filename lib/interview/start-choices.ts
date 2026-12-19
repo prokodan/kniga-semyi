@@ -365,12 +365,12 @@ export const textOnlyQuestions = (spoken: string): boolean =>
   (spoken === "en" || spoken === "uk" || spoken === "ko" || spoken === "tr") && !hasVoice(questionVoiceLang(spoken));
 
 /**
- * Х2: подпись рядом с языком рассказа без ▶ образца на /start: голос есть — без подписи (null), языка без голоса из en / uk /
- * ko / tr — «вопросы будут текстом», иначе — «голос скоро».
+ * Х2: подпись рядом с языком рассказа без ▶ образца на /start. en / uk / ko / tr: голос вопросов есть — без подписи (null), нет —
+ * «вопросы будут текстом». ru / kk (и корё мар) — как раньше: образца нет — «голос скоро» (клип ещё не готов).
  */
 export function startVoiceNote(spoken: string): "lang.live.textOnly" | "start.v3.voiceSoon" | null {
-  if (hasVoice(questionVoiceLang(spoken))) return null;
-  return textOnlyQuestions(spoken) ? "lang.live.textOnly" : "start.v3.voiceSoon";
+  if (spoken === "en" || spoken === "uk" || spoken === "ko" || spoken === "tr") return textOnlyQuestions(spoken) ? "lang.live.textOnly" : null;
+  return "start.v3.voiceSoon";
 }
 
 /** Короткое имя традиций для строки карточки: general / пусто — «без особых», иначе названия слоёв через «, ». */

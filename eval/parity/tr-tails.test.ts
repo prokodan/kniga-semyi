@@ -141,8 +141,9 @@ describe("Х2 · /start: подпись «вопросы будут тексто
       expect(textOnlyQuestions(l)).toBe(false);
       expect(startVoiceNote(l)).toBeNull();
     }
-    expect(startVoiceNote("kk")).toBeNull();
-    expect(startVoiceNote("ru")).toBeNull();
+    // ru / kk — как раньше: образца нет — «голос скоро»
+    expect(startVoiceNote("kk")).toBe("start.v3.voiceSoon");
+    expect(startVoiceNote("ru")).toBe("start.v3.voiceSoon");
   });
 });
 
