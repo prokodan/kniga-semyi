@@ -61,8 +61,8 @@ export function promoView(ctx: PromoCtx, q: Quote, o: { giftScreen?: boolean } =
   if (ctx.campaign.kind === "gift" && !o.giftScreen) return { code: ctx.shown, label: discountLabel(ctx.campaign), applied: false, discountKzt: 0, kept: false, message: null, gift: true };
   const p = q.promo;
   if (!p || p.bestKzt === 0) throw notValid(ctx.t);
-  // 100 % (в том числе скидка в ₸ на всю цену) — только аккаунту с подтверждённой почтой
-  if (p.applied && q.amountKzt === 0 && !ctx.who.account) throw notValid(ctx.t);
+  // 100 % (в том числе скидка в ₸ на всю цену заказа или одной позиции, П2 #1605) — только аккаунту с подтверждённой почтой
+  if (p.applied && (q.amountKzt === 0 || p.zeroesLine) && !ctx.who.account) throw notValid(ctx.t);
   return {
     code: ctx.shown,
     label: discountLabel(ctx.campaign),
@@ -83,7 +83,7 @@ export async function orderWithPromo(p: Payments, ctx: PromoCtx, cart: CartInput
   // подарок оформляется только экраном «Активировать подарок» (/api/checkout/gift); на обычной оплате он сюда не доходит
   const view = promoView(ctx, q, { giftScreen: true });
   if (!view.applied) return { ...(await p.createOrder({ ...cart, promo: null })), promo: view };
-  if (isFullOffer(ctx.campaign) && !ctx.who.account) throw notValid(ctx.t);
+  if ((isFullOffer(ctx.campaign) || q.promo?.zeroesLine) && !ctx.who.account) throw notValid(ctx.t);
   const r = await ctx.promo.reserve({ codeId: ctx.codeId, campaignId: ctx.campaign.id }, ctx.who, view.discountKzt);
   if (!r.ok) throw notValid(ctx.t);
   try {

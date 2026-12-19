@@ -49,8 +49,10 @@ export interface Quote {
   /**
    * Л1f: промокод передан — сколько он дал (applied: хоть одна позиция взяла его) и сколько дал бы без других скидок (best).
    * applied = false и best > 0 — «У вас уже скидка больше — оставили её»; best = 0 — код к этой корзине не подходит.
+   * П2 (#1605): zeroesLine — код обнулил хотя бы одну позицию (скидка суммой ≥ цены, 100 %): то же правило, что у 100 % —
+   * только аккаунту с подтверждённой почтой (promo/checkout.ts → promoView).
    */
-  promo?: { applied: boolean; discountKzt: number; bestKzt: number };
+  promo?: { applied: boolean; discountKzt: number; bestKzt: number; zeroesLine?: true };
 }
 
 export interface QuoteInput {
@@ -91,6 +93,7 @@ export function quote(input: QuoteInput): Quote {
   let promoKztLeft = input.promo?.kind === "kzt";
   let promoApplied = 0;
   let promoBest = 0;
+  let promoZeroes = false;
   const takePromo = (sku: string, price: number): number => {
     if (!input.promo) return 0;
     const d = promoDiscountOn(input.promo, sku, price);
@@ -98,8 +101,9 @@ export function quote(input: QuoteInput): Quote {
     else promoBest += d;
     return input.promo.kind === "kzt" && !promoKztLeft ? 0 : d;
   };
-  const promoUsed = (d: number) => {
+  const promoUsed = (d: number, price: number) => {
     promoApplied += d;
+    if (price > 0 && d >= price) promoZeroes = true;
     if (input.promo?.kind === "kzt") promoKztLeft = false;
   };
   const lines = input.items.map((it): QuoteLine => {
@@ -126,7 +130,7 @@ export function quote(input: QuoteInput): Quote {
       const communityKzt = input.community ? Math.min(pct(rest, input.community.pct), rest) : 0;
       const promoKzt = takePromo(it.sku, rest);
       const usePromo = promoKzt > communityKzt;
-      if (usePromo) promoUsed(promoKzt);
+      if (usePromo) promoUsed(promoKzt, rest);
       const community = usePromo ? promoKzt : communityKzt;
       const discount = credit + community;
       const restRule = community > 0 ? (usePromo ? promoRule(input.promo!.codeId) : `community:${input.community!.ref}`) : null;
@@ -143,13 +147,13 @@ export function quote(input: QuoteInput): Quote {
     if (promoKzt > 0) candidates.push({ rule: promoRule(input.promo!.codeId), discount: promoKzt });
     const best = candidates.reduce<{ rule: string; discount: number } | null>((b, c) => (!b || c.discount > b.discount ? c : b), null);
     if (best?.rule === "second_book") secondBookLeft = false;
-    if (best && best.discount > 0 && best.rule.startsWith("promo:")) promoUsed(Math.min(best.discount, unit));
+    if (best && best.discount > 0 && best.rule.startsWith("promo:")) promoUsed(Math.min(best.discount, unit), unit);
     const discount = best && best.discount > 0 ? Math.min(best.discount, unit) : 0;
     return { sku: it.sku, title: skuTitle(it.sku), unitKzt: unit, discountKzt: discount, totalKzt: unit - discount, rule: discount > 0 ? best!.rule : null, ...meta };
   });
   const amountKzt = lines.reduce((s, l) => s + l.totalKzt, 0);
   const discountKzt = lines.reduce((s, l) => s + l.discountKzt, 0);
-  const promo = input.promo ? { promo: { applied: promoApplied > 0, discountKzt: promoApplied, bestKzt: promoBest } } : {};
+  const promo = input.promo ? { promo: { applied: promoApplied > 0, discountKzt: promoApplied, bestKzt: promoBest, ...(promoZeroes ? { zeroesLine: true as const } : {}) } } : {};
   return { lines, amountKzt, discountKzt, version: input.book.version, rule: lines.find((l) => l.rule)?.rule ?? null, ...promo };
 }
 
@@ -162,7 +166,7 @@ function upgradeLine(
   up: { from: keyof typeof EDITION_SKU; to: keyof typeof EDITION_SKU },
   input: QuoteInput,
   takePromo: (sku: string, price: number) => number,
-  promoUsed: (d: number) => void,
+  promoUsed: (d: number, price: number) => void,
 ): QuoteLine {
   const meta = it.meta ? { meta: it.meta } : {};
   const toSku = EDITION_SKU[up.to];
@@ -180,7 +184,7 @@ function upgradeLine(
   const communityKzt = input.community ? Math.min(pct(rest, input.community.pct), rest) : 0;
   const promoKzt = takePromo(it.sku, rest);
   const usePromo = promoKzt > communityKzt;
-  if (usePromo) promoUsed(promoKzt);
+  if (usePromo) promoUsed(promoKzt, rest);
   const extra = usePromo ? promoKzt : communityKzt;
   const discount = credit + extra;
   const title = `${skuTitle(toSku)} — доплата с «${findSku(fromSku)!.title}»`;

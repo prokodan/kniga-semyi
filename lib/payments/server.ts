@@ -128,6 +128,11 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
         .then((m) => m.audiobookAfterPaid(order))
         .catch((e: unknown) => console.warn(`[payments] аудиокнига после оплаты № ${order.number}: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`));
     },
+    // П2 (#1604): возврат доплаты или версии — версия книги сменилась: главы всех рассказчиков на пересборку (тот же хук, что у onPaid)
+    onRefunded: async (order) => {
+      if (!order.items.some((l) => /^(?:book\.(?:short|standard|full)|upgrade\.[a-z]+\.[a-z]+)$/.test(l.sku))) return;
+      void import("@/lib/book/assemble/refresh").then((m) => m.hookEditionChanged(order.family_id)).catch(() => undefined);
+    },
     alert: async (_key, text) => void (await sendAccessAlert(text)),
     // Х1 (#1526): возврат аудиокниги — до подтверждения «Книги вслух»; возврат прошёл — сборка останавливается
     audiobookRefund: {
