@@ -125,7 +125,7 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
       // В1b (#1493, флаг book_editions): версия книги могла смениться (апгрейд) — главы другого состава на пересборку
       void import("@/lib/book/assemble/refresh").then((m) => m.hookEditionChanged(order.family_id)).catch(() => undefined);
       // А4 (флаг audiobook_v1): аудиокнига оплачена — записи через порт А1 (A ждёт подтверждения, B в очереди);
-      // П1 (#1602): апгрейд версии — аудиокнига пересобирается бесплатно с новыми главами
+      // П1 (#1602): апгрейд версии — аудиокнига пересобирается бесплатно с новыми главами (возврат — в onRefunded)
       await import("./audiobook-server")
         .then(async (m) => {
           await m.audiobookAfterPaid(order);
