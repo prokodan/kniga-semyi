@@ -45,10 +45,35 @@ jobs:
             exit 0
           fi
           node scripts/ai-config-sync.mjs
-      - name: Telegram — staging не обновился
+      # #1535: сначала событие в бота (он учитывает настройки 🔔), не ответил 200 — напрямую в Telegram. Оба шага без checkout.
+      - name: Бот — staging не обновился
+        id: bot
         if: failure()
-        uses: ./.github/actions/telegram
-        with:
-          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
-          text: "🟡 Ветка staging не подтянулась к main: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        env:
+          NOTIFY_URL: ${{ secrets.PROD_URL }}
+          NOTIFY_SECRET: ${{ secrets.BOT_NOTIFY_SECRET }}
+          TEXT: "🟡 Ветка staging не подтянулась к main"
+          URL: "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          sent=false
+          if [ -n "$NOTIFY_URL" ] && [ -n "$NOTIFY_SECRET" ]; then
+            payload=$(jq -n --arg t "$TEXT" --arg u "$URL" '{event:"ci_failed", status:"failed", text:$t, url:$u}')
+            code=$(curl -sS --retry 2 --retry-all-errors --max-time 15 -o bot.json -w '%{http_code}' -X POST "${NOTIFY_URL%/}/api/telegram/notify" \
+              -H "content-type: application/json" -H "x-bot-notify-secret: $NOTIFY_SECRET" --data "$payload" || true)
+            echo "бот: HTTP $code $(jq -c '{delivered, reason}' bot.json 2>/dev/null || true)"
+            [ "$code" = "200" ] && sent=true
+          fi
+          echo "sent=$sent" >> "$GITHUB_OUTPUT"
+      - name: Telegram — staging не обновился
+        if: failure() && steps.bot.outputs.sent != 'true'
+        # #1535: без локального action — его файла нет, если упал сам checkout (сеть раннера); curl к Telegram с повтором.
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TG_TEXT: "🟡 Ветка staging не подтянулась к main: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then echo "Telegram-секреты не заданы — уведомление пропущено"; exit 0; fi
+          curl -sS --fail-with-body --retry 3 --retry-all-errors --max-time 20 -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=${TG_TEXT}" \
+            --data-urlencode "disable_web_page_preview=true" > /dev/null \
+            || echo "::warning::Не удалось отправить сообщение в Telegram"

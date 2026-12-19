@@ -19,7 +19,14 @@ describe("шифрование почты аккаунта (ADR 0002 §3)", () =
     const a = encryptField(key, "anna@mail.ru", emailAad("h1"));
     expect(decryptField(randomBytes(32), a, emailAad("h1"))).toBeNull();
     expect(decryptField(key, a, emailAad("h2"))).toBeNull();
-    expect(decryptField(key, a.slice(0, -2) + "AA", emailAad("h1"))).toBeNull();
+    // Порча детерминированная (#1543): инвертируем первый байт шифртекста. Замена хвоста строки на «AA» иногда
+    // ничего не меняла (шифртекст уже кончался на «AA» или менялись только неиспользуемые биты base64url).
+    const parts = a.split(".");
+    const ct = Buffer.from(parts[3]!, "base64url");
+    ct[0] = ct[0]! ^ 0xff;
+    const tampered = [...parts.slice(0, 3), ct.toString("base64url")].join(".");
+    expect(tampered).not.toBe(a);
+    expect(decryptField(key, tampered, emailAad("h1"))).toBeNull();
     expect(decryptField(key, "anna@mail.ru", emailAad("h1"))).toBeNull();
   });
 

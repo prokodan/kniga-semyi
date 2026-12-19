@@ -158,8 +158,14 @@ jobs:
           text: "🎭 ${{ inputs.mode == 'examples' && 'Книги-примеры собраны' || 'Демо-семья пересоздана' }} (staging): ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
       - name: Telegram — сброс демо упал
         if: failure()
-        uses: ./.github/actions/telegram
-        with:
-          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
-          text: "🔴 Сброс демо (staging) упал: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        # #1535: без локального action — его файла нет, если упал сам checkout (сеть раннера); curl к Telegram с повтором.
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TG_TEXT: "🔴 Сброс демо (staging) упал: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then echo "Telegram-секреты не заданы — уведомление пропущено"; exit 0; fi
+          curl -sS --fail-with-body --retry 3 --retry-all-errors --max-time 20 -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=${TG_TEXT}" \
+            --data-urlencode "disable_web_page_preview=true" > /dev/null \
+            || echo "::warning::Не удалось отправить сообщение в Telegram"

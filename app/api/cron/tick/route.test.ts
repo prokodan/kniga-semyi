@@ -16,9 +16,9 @@ type Handler = (req: Request) => Promise<Response>;
 const call = (h: Handler, p: string, secret = "s3cret") =>
   h(new Request(`https://site.test/api/cron/${p}`, { method: "POST", headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" }, body: "{}" }));
 
-function env(o: { flags: string; bot?: boolean }) {
+function env(o: { flags: string; bot?: boolean; vercelEnv?: string }) {
   vi.stubEnv("CRON_SECRET", "s3cret");
-  vi.stubEnv("VERCEL_ENV", "production");
+  vi.stubEnv("VERCEL_ENV", o.vercelEnv ?? "production");
   vi.stubEnv("FLAGS_ON", o.flags);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
@@ -66,5 +66,18 @@ describe.each(LEGACY)("старая ручка %s", (_name, h, p) => {
     const res = await call(h, p);
     const body = (await res.json().catch(() => ({}))) as { skipped?: string };
     expect(body.skipped ?? "").not.toMatch(/jobs_v2/);
+  });
+});
+
+describe("#1577: kick на превью (staging) — сам тик очереди", () => {
+  it("jobs_v2 включён, превью — kick идёт работать тиком (без базы — 503, а не тишина)", async () => {
+    env({ flags: "jobs_v2", vercelEnv: "preview" });
+    const res = await call(kick, "kick");
+    expect(res.status).toBe(503);
+  });
+
+  it("прод — kick молчит, как раньше", async () => {
+    env({ flags: "jobs_v2", vercelEnv: "production" });
+    expect(await (await call(kick, "kick")).json()).toEqual({ ok: true, skipped: "jobs_v2: фон ведёт очередь (/api/cron/tick)" });
   });
 });

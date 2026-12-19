@@ -149,6 +149,17 @@ export function isVercel(src: Source = process.env): boolean {
 }
 
 /**
+ * #1577: заголовки запроса сайта к самому себе (подталкивание тика /api/cron/tick). Превью Vercel может стоять за
+ * Deployment Protection — запрос функции к своему адресу без обхода получает 401 от Vercel и до ручки не доходит. Включённый
+ * в проекте «Protection Bypass for Automation» Vercel кладёт в окружение `VERCEL_AUTOMATION_BYPASS_SECRET`; с ним —
+ * заголовок `x-vercel-protection-bypass`. Нет переменной (прод, контейнер, локально) — пусто. Значение — секрет: не логировать.
+ */
+export function selfRequestHeaders(src: Source = process.env): Record<string, string> {
+  const bypass = read(src, "VERCEL_AUTOMATION_BYPASS_SECRET");
+  return bypass ? { "x-vercel-protection-bypass": bypass } : {};
+}
+
+/**
  * Заголовки со страной клиента, в порядке проверки. Первым — `GEO_COUNTRY_HEADER` (свой заголовок прокси / балансировщика),
  * дальше: Vercel, Cloudflare, типовые имена nginx/ingress.
  */

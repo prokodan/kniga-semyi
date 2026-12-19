@@ -167,9 +167,6 @@ jobs:
           for r in "$TESTS" "$STATIC" "$BUILD"; do
             [ "$r" = "success" ] || { echo "::error::ci не зелёный — см. jobs ci-tests, ci-static, ci-build"; exit 1; }
           done
-      # Для локального action telegram нужен checkout (как в job e2e)
-      - uses: actions/checkout@v7
-        if: failure() && contains(needs.*.result, 'failure')
       # Сначала событие в бота (I16): он учитывает настройки уведомлений. Не ответил 200 — шлём напрямую, как раньше.
       - name: Бот — CI упал
         id: bot
@@ -194,18 +191,30 @@ jobs:
 
       - name: Telegram — CI упал на main
         if: failure() && contains(needs.*.result, 'failure') && github.event_name == 'push' && steps.bot.outputs.sent != 'true'
-        uses: ./.github/actions/telegram
-        with:
-          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
-          text: "🔴 CI упал на main: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        # #1535: без локального action — его файла нет, если упал сам checkout (сеть раннера); curl к Telegram с повтором.
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TG_TEXT: "🔴 CI упал на main: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then echo "Telegram-секреты не заданы — уведомление пропущено"; exit 0; fi
+          curl -sS --fail-with-body --retry 3 --retry-all-errors --max-time 20 -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=${TG_TEXT}" \
+            --data-urlencode "disable_web_page_preview=true" > /dev/null \
+            || echo "::warning::Не удалось отправить сообщение в Telegram"
       - name: Telegram — CI упал в PR
         if: failure() && contains(needs.*.result, 'failure') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.bot.outputs.sent != 'true'
-        uses: ./.github/actions/telegram
-        with:
-          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
-          text: "🟠 CI упал в PR #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.html_url }}"
+        # #1535: без локального action — его файла нет, если упал сам checkout (сеть раннера); curl к Telegram с повтором.
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TG_TEXT: "🟠 CI упал в PR #${{ github.event.pull_request.number }}: ${{ github.event.pull_request.html_url }}"
+        run: |
+          if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then echo "Telegram-секреты не заданы — уведомление пропущено"; exit 0; fi
+          curl -sS --fail-with-body --retry 3 --retry-all-errors --max-time 20 -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=${TG_TEXT}" \
+            --data-urlencode "disable_web_page_preview=true" > /dev/null \
+            || echo "::warning::Не удалось отправить сообщение в Telegram"
 
   # I13: главные пути в браузере на локальной базе Supabase (Docker на раннере) в AI_MODE=mock.
   # Отдельный job параллельно с ci — PR ждёт дольше не больше чем на пару минут. Профили: iPhone + iPad (WebKit),
@@ -412,11 +421,17 @@ jobs:
         if: failure() && github.event_name == 'schedule'
       - name: Telegram — ночной e2e упал на main
         if: failure() && github.event_name == 'schedule'
-        uses: ./.github/actions/telegram
-        with:
-          token: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          chat_id: ${{ secrets.TELEGRAM_CHAT_ID }}
-          text: "🔴 Ночной e2e упал на main: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        # #1535: без локального action — его файла нет, если упал сам checkout (сеть раннера); curl к Telegram с повтором.
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TG_CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TG_TEXT: "🔴 Ночной e2e упал на main: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          if [ -z "$TG_TOKEN" ] || [ -z "$TG_CHAT" ]; then echo "Telegram-секреты не заданы — уведомление пропущено"; exit 0; fi
+          curl -sS --fail-with-body --retry 3 --retry-all-errors --max-time 20 -X POST "https://api.telegram.org/bot${TG_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TG_CHAT}" --data-urlencode "text=${TG_TEXT}" \
+            --data-urlencode "disable_web_page_preview=true" > /dev/null \
+            || echo "::warning::Не удалось отправить сообщение в Telegram"
 
   # #518: тот же сайт БЕЗ флагов — как Production (FLAGS_ON=none → /api/health flags_on = []). Обычный e2e идёт со всеми
   # флагами, поэтому экран, который флаг меняет, там проверяется только в новом виде; здесь — v2+ как в проде (с 07.12

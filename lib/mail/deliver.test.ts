@@ -136,7 +136,11 @@ describe("запечатанное письмо для очереди", () => {
   it("чужой ключ, порча, не строка — null", () => {
     const s = sealMail(key, { template: "owner_claimed", to: ADDR, params: CLAIMED });
     expect(unsealMail(randomBytes(32), s)).toBeNull();
-    expect(unsealMail(key, s.slice(0, -4) + "AAAA")).toBeNull();
+    // Порча детерминированная (#1543): инвертируем первый байт шифртекста, а не подменяем хвост строки.
+    const parts = s.split(".");
+    const ct = Buffer.from(parts[3]!, "base64url");
+    ct[0] = ct[0]! ^ 0xff;
+    expect(unsealMail(key, [...parts.slice(0, 3), ct.toString("base64url")].join("."))).toBeNull();
     expect(unsealMail(key, undefined)).toBeNull();
     expect(unsealMail(key, 42)).toBeNull();
   });
