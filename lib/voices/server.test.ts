@@ -3,6 +3,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+const deletion = vi.hoisted(() => ({ at: null as string | null }));
+vi.mock("@/lib/db/cabinet", () => ({ deletionScheduledAt: async () => deletion.at }));
 
 import { MemoryVoiceStore } from "./store";
 import {
@@ -27,6 +29,8 @@ const consent = { name: "Анна", relation: "granddaughter" as const };
 const g = globalThis as { __voicesMemory?: MemoryVoiceStore };
 beforeEach(() => {
   g.__voicesMemory = new MemoryVoiceStore();
+  deletion.at = null;
+  vi.unstubAllEnvs();
 });
 
 async function linkOf(familyId = FAM) {
@@ -50,6 +54,15 @@ describe("ссылка «Расскажите о…»", () => {
   it("не открывает книгу: это не ссылка семьи", async () => {
     const { token } = await linkOf();
     expect(await linkByToken(token)).toBeNull();
+  });
+
+  it("Х3 #1533: книга назначена к удалению — ссылка не принимает голоса (как «Задайте вопрос»)", async () => {
+    const { token } = await linkOf();
+    vi.stubEnv("FLAGS_ON", "accounts_v1");
+    deletion.at = "2026-12-30T00:00:00.000Z";
+    expect(await resolveVoiceLink(token)).toBeNull();
+    deletion.at = null; // удаление отменили — ссылка снова работает
+    expect(await resolveVoiceLink(token)).toMatchObject({ familyId: FAM });
   });
 
   it("мусор и чужие токены — null", async () => {

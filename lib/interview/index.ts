@@ -11,7 +11,7 @@ import { after } from "next/server";
 import { ai } from "@/lib/ai";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { interviewRepo } from "@/lib/db/interview";
-import { editionOf, profileOf, type Edition } from "@/content/editions";
+import { editionOf, editionRefunded, profileOf, type Edition } from "@/content/editions";
 import { hasRight, paymentsV2, serverPayments } from "@/lib/payments/server";
 import { flagFor } from "@/lib/source-flag";
 import type { KinAsk } from "./kin";
@@ -137,10 +137,12 @@ async function kinAnswered(familyId: string, kinId: string, storyId: string | nu
  * каталог В1c). Флаг выключен — версии нет, интервью как до В1. Сбой чтения прав — версии нет (как до оплаты: «Корни»
  * одинаковы для всех, дальше стена оплаты решает по праву book), флаг остаётся.
  */
-async function edition(familyId: string): Promise<{ on: boolean; edition: Edition | null }> {
+async function edition(familyId: string): Promise<{ on: boolean; edition: Edition | null; refunded?: boolean }> {
   if (!flagFor("book_editions", await sourceCtxOf(familyId))) return { on: false, edition: null };
   try {
-    return { on: true, edition: editionOf({ entitlements: await serverPayments().store.entitlementsOf(familyId) }) };
+    const rights = { entitlements: await serverPayments().store.entitlementsOf(familyId) };
+    // Х3 (#1534): старшее право снято возвратом — открытая сессия понижает версию
+    return { on: true, edition: editionOf(rights), refunded: editionRefunded(rights) };
   } catch (e) {
     console.warn("[interview] версия книги:", e instanceof Error ? e.message : e);
     return { on: true, edition: null };

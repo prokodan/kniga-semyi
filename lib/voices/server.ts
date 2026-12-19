@@ -18,6 +18,8 @@ import { DEFAULT_DATA_REGION } from "@/lib/regions";
 import { tokenConfig } from "@/lib/db/token-service";
 import { appEnvRaw } from "@/lib/hosting";
 import { voiceLimit } from "./flag";
+import { flag } from "@/lib/flags";
+import { deletionScheduledAt } from "@/lib/db/cabinet";
 export { voiceLimit, voicesOn } from "./flag";
 import { signListen, verifyListen } from "@/lib/book/qr";
 import { transcribeFamilyVoice } from "@/lib/pipeline/family-voice";
@@ -107,7 +109,7 @@ export async function issueVoiceLink(family: Pick<FamilyView["family"], "id" | "
   return token;
 }
 
-/** Ссылка по токену: id строки и семьи. Регион ставится по token_index (как у ссылки семьи). null — нет / отозвана. */
+/** Ссылка по токену: id строки и семьи. Регион ставится по token_index (как у ссылки семьи). null — нет / отозвана / книга к удалению. */
 export async function resolveVoiceLink(token: string | null | undefined): Promise<{ linkId: string; familyId: string } | null> {
   const box = openRegionScope();
   if (!token || !TOKEN_RE.test(token)) return null;
@@ -115,7 +117,10 @@ export async function resolveVoiceLink(token: string | null | undefined): Promis
   const s = voiceStore();
   if (!s) return null;
   const l = await s.linkByHash(voiceTokenHash(token));
-  return l ? { linkId: l.id, familyId: l.family_id } : null;
+  if (!l) return null;
+  // Х3 (#1533): книга назначена к удалению (S2d) — голоса не принимаем, как у ссылки «Задайте вопрос» (kinFamilyByToken)
+  if (flag("accounts_v1") && (await deletionScheduledAt(l.family_id).catch(() => null))) return null;
+  return { linkId: l.id, familyId: l.family_id };
 }
 
 /** Регион семьи по id (страница QR голоса и файл голоса: токена нет, есть только id семьи из подписанной ссылки). */

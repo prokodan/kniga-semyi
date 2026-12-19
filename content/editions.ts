@@ -195,6 +195,15 @@ export function editionOf(family: { entitlements?: readonly EditionRight[] | nul
   return best;
 }
 
+/**
+ * Х3 (#1534): снято ли возвратом право на версию старше нынешней (без возвратов версия была бы старше). Истёкшие права
+ * возвратом не считаются. Нужно интервью: открытая сессия понижает версию только после возврата, не после покупки.
+ */
+export function editionRefunded(family: { entitlements?: readonly EditionRight[] | null } | null | undefined, now: Date = new Date()): boolean {
+  const all = (family?.entitlements ?? []).map((r) => ({ ...r, revoked_at: null }));
+  return editionRank(editionOf({ entitlements: all }, now)) > editionRank(editionOf(family, now));
+}
+
 // ── Главы и вопросы по профилю ──
 
 /** Глава профиля, в которую входит раздел карты жизни. */

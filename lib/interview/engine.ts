@@ -279,9 +279,10 @@ export interface InterviewDeps {
   /**
    * В1a (флаг book_editions): включён ли флаг у семьи и версия книги из права на заказ (content/editions.ts editionOf).
    * Читается на старте и на каждом ходу — апгрейд посреди интервью меняет банк сессии. Нет зависимости / ошибка / флаг
-   * выключен — как до В1 (банк, уточнения и прогресс без версии).
+   * выключен — как до В1 (банк, уточнения и прогресс без версии). refunded (Х3, #1534) — старшее право снято возвратом:
+   * открытая сессия переходит на версию edition со следующего вопроса (без refunded понижения нет).
    */
-  edition?: (familyId: string) => Promise<{ on: boolean; edition: Edition | null }>;
+  edition?: (familyId: string) => Promise<{ on: boolean; edition: Edition | null; refunded?: boolean }>;
   /**
    * В2a (#1487, флаг book_editions, версия Full): вопросы родных, одобренные владельцем книги и ещё без ответа, — звучат
    * ближе к концу интервью (перед «Словами внукам» и перед завершением). Нет зависимости / пусто / ошибка — как до В2a.
@@ -449,7 +450,7 @@ export function createInterview(deps: InterviewDeps) {
   }
 
   /** В1a: флаг book_editions и версия книги семьи. Нет зависимости / сбой — null: всё как до В1. */
-  async function editionNow(familyId: string): Promise<{ on: boolean; edition: Edition | null } | null> {
+  async function editionNow(familyId: string): Promise<{ on: boolean; edition: Edition | null; refunded?: boolean } | null> {
     if (!deps.edition) return null;
     try {
       return await deps.edition(familyId);
@@ -462,7 +463,9 @@ export function createInterview(deps: InterviewDeps) {
   /**
    * В1a: версия книги — на каждом ходу заново (оплата и апгрейд посреди интервью). Флаг выключен — поля версии снимаются
    * (откат: сессия как до В1). Версия выросла — банк сессии больше: вопросы появляются и в начатых главах (записанное не
-   * трогаем: пройденное остаётся пройденным), рассказчику один раз скажем, где добавилось. Понижения нет.
+   * трогаем: пройденное остаётся пройденным), рассказчику один раз скажем, где добавилось. Понижения нет — кроме возврата
+   * доплаты (Х3, #1534): старшее право снято возвратом — сессия переходит на прежнюю версию со следующего вопроса (рассказы
+   * не теряются: лишние ответы ложатся в главы младшей версии, как в сборщике).
    */
   async function refreshEdition(session: Session | null): Promise<void> {
     if (!session) return;
@@ -493,6 +496,9 @@ export function createInterview(deps: InterviewDeps) {
       // главы, где появились новые вопросы, снова открыты
       const now = bankForEdition(coreBank(st.packs), st.edition, st.packs);
       st.covered_blocks = (st.covered_blocks ?? []).filter((b) => isBlockDone(now, st, b));
+    } else if (got.refunded && got.edition && prev && canUpgrade(got.edition, prev)) {
+      st.edition = got.edition; // Х3 (#1534): возврат доплаты — версия книги снова прежняя, банк сессии тоже
+      st.edition_added = null; // заметка об апгрейде, которую ещё не сказали, больше не верна
     }
     session.state = st;
   }
