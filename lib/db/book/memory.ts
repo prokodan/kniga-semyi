@@ -213,6 +213,10 @@ export class MemoryBookRepo implements BookRepo {
     return r ? clone(r as unknown as Storyteller) : null;
   }
 
+  async storytellerIds(familyId: string) {
+    return this.t.storytellers.filter((s) => s.family_id === familyId).sort(byAt("created_at")).map((s) => s.id as string);
+  }
+
   async readyBookStories(familyId: string) {
     return clone(this.t.stories.filter((s) => s.family_id === familyId && s.status === "ready" && s.parent_story_id == null)) as unknown as Story[];
   }

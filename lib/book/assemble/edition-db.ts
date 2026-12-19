@@ -34,16 +34,22 @@ export async function familyProfile(fam: EditionFamily): Promise<EditionProfile 
 }
 
 /**
- * Главы семьи, которые надо пересобрать после смены версии (staleHeads): ключи разделов-«голов». Флаг выключен, версии
- * нет, рассказчика нет — пусто. Только чтение.
+ * Главы семьи, которые надо пересобрать после смены версии (staleHeads): ключи разделов-«голов» — у КАЖДОГО рассказчика
+ * (П2 #1604, решение Данила по #1537: версия покупается на книгу, все рассказчики пользуются ею). Флаг выключен, версии нет,
+ * рассказчиков нет — пусто. Только чтение.
  */
-export async function regroupKeys(repo: Pick<BookRepo, "assembleFamily" | "firstStoryteller" | "tellerChapterScores">, familyId: string): Promise<ChapterKey[]> {
+export async function regroupKeys(repo: Pick<BookRepo, "assembleFamily" | "storytellerIds" | "tellerChapterScores">, familyId: string): Promise<ChapterKey[]> {
   const fam = await repo.assembleFamily(familyId);
   if (!fam) return [];
   const profile = await familyProfile({ id: fam.id, labs: fam.labs, source: fam.source });
   if (!profile) return [];
-  const st = await repo.firstStoryteller(familyId);
-  if (!st) return [];
-  const rows = (await repo.tellerChapterScores([st.id])).filter((r) => r.family_id === familyId);
-  return staleHeads(rows, profile).map((block) => ({ familyId, storytellerId: st.id, block }));
+  const ids = await repo.storytellerIds(familyId);
+  if (!ids.length) return [];
+  const rows = (await repo.tellerChapterScores(ids)).filter((r) => r.family_id === familyId);
+  return ids.flatMap((id) =>
+    staleHeads(
+      rows.filter((r) => r.storyteller_id === id),
+      profile,
+    ).map((block) => ({ familyId, storytellerId: id, block })),
+  );
 }

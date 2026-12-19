@@ -32,6 +32,8 @@ export async function familyEditionState(
       from: upgradedFromOf(books, current),
       printPaid: books.some((b) => b.book === null && isPrintSku(b.sku)),
       prices: editionPrices(priceBook.amounts),
+      // П2 (#1600): «Рецепт семьи» в составе версий — только когда рецепт у семьи включён
+      recipe: flag("family_recipe", { familyId: family.id, labs: family.labs ?? null }),
     };
   } catch (e) {
     console.warn("[editions] положение семьи:", e instanceof Error ? e.message : e);

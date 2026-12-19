@@ -134,6 +134,12 @@ export class SupabaseBookRepo implements BookRepo {
     return (st.data?.[0] as Storyteller) ?? null;
   }
 
+  async storytellerIds(familyId: string) {
+    const st = await this.db.from("storytellers").select("id").eq("family_id", familyId).order("created_at", { ascending: true });
+    if (st.error) throw new Error(`рассказчики: ${st.error.message}`);
+    return (st.data ?? []).map((r) => (r as { id: string }).id);
+  }
+
   async readyBookStories(familyId: string) {
     const stories = await this.db.from("stories").select("*").eq("family_id", familyId).eq("status", "ready").is("parent_story_id", null);
     if (stories.error) throw new Error(`главы: ${stories.error.message}`);

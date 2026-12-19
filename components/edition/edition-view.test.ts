@@ -61,6 +61,16 @@ describe("версии книги: числа карточек — из проф
     expect(editionFacts("full").includes).toContain("ed.inc.family_voices");
     expect(editionFacts("standard").includes).not.toContain("ed.inc.grandkids_ask");
   });
+  it("П2 (#1600): «Рецепт семьи» — только когда рецепт у семьи включён (family_recipe); без признака — как раньше", () => {
+    expect(editionFacts("standard").includes).toContain("ed.inc.recipe");
+    expect(editionFacts("standard", [], { recipe: true }).includes).toContain("ed.inc.recipe");
+    for (const e of EDITIONS) expect(editionFacts(e, [], { recipe: false }).includes).not.toContain("ed.inc.recipe");
+    // остальной состав не меняется
+    expect(editionFacts("full", [], { recipe: false }).includes).toEqual(editionFacts("full").includes.filter((k) => k !== "ed.inc.recipe"));
+    // карточки стены и оплаты читают признак из положения семьи
+    for (const c of editionCards({ ...at(null), recipe: false })) expect(c.includes).not.toContain("ed.inc.recipe");
+    expect(editionCards({ ...at(null), recipe: true }).find((c) => c.edition === "standard")!.includes).toContain("ed.inc.recipe");
+  });
   it("тарифы оплаты — те же, что у сервера (PLAN_EDITION)", () => {
     for (const e of EDITIONS) {
       expect(PLAN_EDITION[EDITION_PLAN[e]]).toBe(e);

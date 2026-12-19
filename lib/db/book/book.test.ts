@@ -191,6 +191,10 @@ describe("BookRepo: память = Kysely (PGlite)", () => {
     const [t1, t2] = await both(w, (r) => r.firstStoryteller(w.F));
     expect(t2).toEqual(t1);
     expect(t2!.id).toBe(w.ST);
+    const [ids1, ids2] = await both(w, (r) => r.storytellerIds(w.F));
+    expect(ids2).toEqual(ids1);
+    expect(ids2[0]).toBe(w.ST);
+    expect(await w.sql.storytellerIds(randomUUID())).toEqual([]);
 
     const [s1, s2] = await both(w, (r) => r.readyBookStories(w.F));
     expect(sortBy("id")(s2)).toEqual(sortBy("id")(s1));
