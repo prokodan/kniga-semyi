@@ -121,4 +121,19 @@ describe("Г2 voice-library: проверка и повтор", () => {
     // повторный вызов уже проверенные не трогает
     expect((await runCheckBatch({ hashes }, store)).checked).toBe(0);
   });
+
+  it("распознавание недоступно пачку за пачкой — проверки выключаются до конца запуска, синтез не стоит, дубли «не проверено»", async () => {
+    const hear = vi.fn<HearFn>(async () => {
+      throw new Error("ai_unavailable: transcribe cooling_down");
+    });
+    const keys = TEXTS.filter((t) => t.lang === "uk").slice(0, 6).map((t) => t.key);
+    const before = ttsCalls();
+    const r = await runAll(keys, hear);
+    expect(r.job.status).toBe("done");
+    expect(ttsCalls() - before).toBe(6);
+    expect(r.job.checks?.uk).toMatchObject({ phrases: 6, failed: 0, unverified: 6, pending: 0 });
+    // в пачке — не больше одной неудачной проверки (дальше пачка не тратит время на распознавание)
+    expect(hear.mock.calls.length).toBeLessThanOrEqual(6);
+    expect(r.job.message).toMatch(/Не проверено \(распознавание недоступно\): 6/);
+  });
 });

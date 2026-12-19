@@ -25,7 +25,7 @@ import { AUDIO_VERSION } from "./audio";
 import { CHECK_ATTEMPTS, retakeIndex, retakeNumber } from "./check";
 import { checkClip, type HearFn } from "./check-run";
 import { libraryTexts, librarySynthText, type LibraryLang } from "./library-texts";
-import { specKey, takeNumbers, TAKES } from "./settings";
+import { specForLang, specKey, takeNumbers, TAKES } from "./settings";
 import { textKey } from "./text";
 import { getVoiceStore, type ClipRow, type LibraryRow, type VoiceStore } from "./store";
 import {
@@ -169,6 +169,11 @@ export type SlotCheck = "none" | "ok" | "pending" | "retake" | "failed" | "unver
 
 /** Ключ счётчика неудавшихся проверок в attempts запуска. */
 const chkKey = (hash: string) => `chk:${hash.slice(0, 16)}`;
+/** Пачек подряд, где проверка не выполнилась ни разу удачно (распознавание недоступно) — в attempts запуска */
+const CHK_DOWN = "chk:down";
+/** Распознавание недоступно CHECK_DOWN_BATCHES пачек подряд — до конца запуска не проверяем (дубли — «не проверено») */
+const CHK_OFF = "chk:off";
+export const CHECK_DOWN_BATCHES = 3;
 
 export function slotCheck(
   it: { lang?: LibraryLang | undefined },
@@ -179,7 +184,7 @@ export function slotCheck(
   if (!it.lang || clip?.status !== "ready") return "none";
   if (clip.check_status === "ok") return "ok";
   if (clip.check_status === "fail") return retakeIndex(clip.take, baseTake) >= CHECK_ATTEMPTS - 1 ? "failed" : "retake";
-  return (attempts[chkKey(clip.hash)] ?? 0) > MAX_RETRIES ? "unverified" : "pending";
+  return (attempts[chkKey(clip.hash)] ?? 0) > MAX_RETRIES || attempts[CHK_OFF] ? "unverified" : "pending";
 }
 
 export interface LibraryJob extends LibraryProgress {
@@ -531,7 +536,11 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
   let lastStart = 0;
   let checked = 0;
   let checkFailed = 0;
+  let checkErrors = 0;
+  let checkDone = 0;
   let retakes = 0;
+  /** Распознавание отказало в этой пачке — дальше в ней не проверяем (синтез идёт), следующая пачка попробует снова */
+  let checksDown = Boolean(attempts[CHK_OFF]);
   /** Синтез одного дубля по темпу; null — не вышло (падение / лимит / не уложился), счётчики пачки обновлены. */
   const synthOne = async (req: ClipRequest, hash: string): Promise<ClipRow | null | "time"> => {
     const wait = lastStart + pace - clock();
@@ -573,14 +582,17 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
     let cur = first;
     for (;;) {
       if (cur.check_status !== "fail") {
-        if (clock() >= startUntil) return;
-        const res = await checkClip(cur, { lang: it.lang, text: it.text, style: snap.spec.style, ...(opts.hear ? { hear: opts.hear } : {}) }, store);
+        if (checksDown || clock() >= startUntil) return;
+        const res = await checkClip(cur, { lang: it.lang, text: it.text, style: specForLang(snap.spec, it.lang).style, ...(opts.hear ? { hear: opts.hear } : {}) }, store);
         checked++;
         if (res.check_status === "error") {
           attempts[chkKey(cur.hash)] = (attempts[chkKey(cur.hash)] ?? 0) + 1;
           lastError = res.check_note;
+          checkErrors++;
+          checksDown = true;
           return;
         }
+        checkDone++;
         if (res.check_status === "ok") return;
         checkFailed++;
       }
@@ -618,9 +630,13 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
   // темп на следующую пачку: упёрлись в лимит — реже; прошли чисто — чуть чаще
   const nextPace = limited > 0 ? Math.min(PACE_MAX_MS, Math.round(basePace * 1.5)) : synthesized >= 3 && failed === 0 ? Math.max(paceMin, Math.round(basePace * 0.9)) : basePace;
 
+  // распознавание недоступно пачку за пачкой — не крутить запуск ради проверок: дубли «не проверено» (повтор — mode check)
+  if (checkErrors && !checkDone) attempts[CHK_DOWN] = (attempts[CHK_DOWN] ?? 0) + 1;
+  else if (checkDone) attempts[CHK_DOWN] = 0;
+  if ((attempts[CHK_DOWN] ?? 0) >= CHECK_DOWN_BATCHES) attempts[CHK_OFF] = 1;
   const after = await snapshot(store, opts.only);
   const p = progressOf(after.items, after.clips, attempts, after.spec, depth);
-  const stalls = synthesized === 0 && failed === 0 && limited === 0 && p.remaining > 0 ? job.stalls + (waiting ? 0 : 1) : 0;
+  const stalls = synthesized === 0 && failed === 0 && limited === 0 && checked === 0 && p.remaining > 0 ? job.stalls + (waiting ? 0 : 1) : 0;
   const limitedRuns = limited > 0 && synthesized === 0 ? (job.limited ?? 0) + 1 : 0;
   let status: JobStatus = "running";
   let message: string | null = null;
@@ -809,6 +825,8 @@ export interface CheckBatchResult {
   failed: { ref: string; lang: LibraryLang; hash: string; reason: string }[];
   /** Хэши без строки или без фразы библиотеки — пропущены */
   unknown: number;
+  /** Проверка не выполнилась (распознавание недоступно) — пачка остановилась на первой такой */
+  down?: boolean;
   ms: number;
 }
 
@@ -823,7 +841,6 @@ export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceSt
   const byKey = new Map(libraryTexts().map((t) => [t.key, t]));
   let pairs: { clip: ClipRow; lang: LibraryLang; text: string; ref: string }[] = [];
   let unknown = 0;
-  let style = "";
   if (opts.hashes?.length) {
     const clips = await store.getClips(opts.hashes);
     for (const h of new Set(opts.hashes)) {
@@ -837,7 +854,6 @@ export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceSt
     }
   } else {
     const snap = await snapshot(store);
-    style = snap.spec.style;
     const langs = new Set(opts.langs?.length ? opts.langs : undefined);
     for (const it of snap.items) {
       if (!it.lang || (langs.size && !langs.has(it.lang))) continue;
@@ -850,13 +866,18 @@ export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceSt
   const checks = await store.getChecks(pairs.map((p) => p.clip.hash));
   pairs = pairs.map((p) => ({ ...p, clip: { ...p.clip, ...(checks.get(p.clip.hash) ?? {}) } }));
   let checked = 0;
+  let down = false;
   for (const p of pairs) {
     if (clock() >= until) break;
     const st = p.clip.check_status;
     if (st && st !== "error") continue;
-    const res = await checkClip(p.clip, { lang: p.lang, text: p.text, style: style || p.clip.style, ...(opts.hear ? { hear: opts.hear } : {}) }, store);
+    const res = await checkClip(p.clip, { lang: p.lang, text: p.text, style: p.clip.style, ...(opts.hear ? { hear: opts.hear } : {}) }, store);
     p.clip = { ...p.clip, ...res };
     checked++;
+    if (res.check_status === "error") {
+      down = true; // распознавание недоступно — не крутить пачку впустую
+      break;
+    }
   }
   const byLang: CheckBatchResult["byLang"] = {};
   const failed: CheckBatchResult["failed"] = [];
@@ -873,5 +894,5 @@ export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceSt
     else b.unchecked++;
     if (!st || st === "error") left++;
   }
-  return { checked, left, byLang, failed, unknown, ms: clock() - t0 };
+  return { checked, left, byLang, failed, unknown, ...(down ? { down } : {}), ms: clock() - t0 };
 }

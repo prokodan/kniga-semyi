@@ -200,6 +200,7 @@ export async function driveCheck(o: CheckDriveOptions, d: DriveDeps): Promise<Ch
   for (const [i, chunk] of chunks.entries()) {
     let idle = 0;
     let errors = 0;
+    let down = 0;
     for (;;) {
       if (d.now() > deadline) return { ...res, reason: `не уложились в ${o.maxMinutes} мин — запустите ещё раз, продолжит с места` };
       let r: { status: number; body: Reply };
@@ -220,6 +221,12 @@ export async function driveCheck(o: CheckDriveOptions, d: DriveDeps): Promise<Ch
       res.checked += c.checked;
       d.log(`часть ${i + 1} из ${chunks.length}: проверено +${c.checked}, осталось ${c.left}`);
       idle = c.checked === 0 ? idle + 1 : 0;
+      down = c.down ? down + 1 : 0;
+      if (down >= 3) {
+        res.byLang = c.byLang;
+        return { ...res, reason: "распознавание недоступно (шаг transcribe: все модели маршрута отказали 3 раза подряд) — проверки не выполнены" };
+      }
+      if (c.down) await d.sleep(20_000);
       if (c.left === 0 || idle >= 2) {
         for (const [l, b] of Object.entries(c.byLang)) {
           if (!b) continue;
