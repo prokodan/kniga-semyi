@@ -17,6 +17,7 @@ import { measureLufs, mp4Duration } from "@/lib/media/audiobook";
 import { findFfmpeg, resetFfmpegForTests, runFfmpeg, scratchDir } from "@/lib/media/ffmpeg";
 import { buildStepB, chapterSig, chapterSkeleton, pathTag, WAIT_BOOK_MS, type BuildBDeps } from "./build-b";
 import { chapterLabel, chapterTitleText } from "./intro";
+import { appendExtraB } from "./extra";
 import { planTrackB, type PlanStory } from "./plan";
 import { MemoryAudiobookStore } from "./store";
 import { bookPath, chapterPaths, isAudiobookPath, workPath } from "./types";
@@ -283,4 +284,46 @@ describe("А1 сборка дорожки B (ffmpeg, шифрование)", () 
     const a = await s.store.ensure({ family_id: FAM, lang: "ru", track: "A", status: "queued" });
     expect((await buildStepB(deps(s), FAM, a.row.id)).state).toBe("skipped");
   });
+  withFfmpeg("Х1 #1574: Полная — «Внуки спрашивают» и «Голоса семьи»: фраза диктора, затем живая запись; пауза бюджета фразы — пауза шага", async () => {
+    const s = setup();
+    await fixtures(s);
+    const kinAns = rec(S.a, "kin.webm");
+    const voice = `${FAM}/voices/${S.c}.webm`;
+    await putFile(s.files, kinAns, join(dir, "p1.webm"), "audio/webm");
+    await putFile(s.files, voice, join(dir, "p2.webm"), "audio/webm");
+    const extra = {
+      kin: [{ id: "q1", question: "Как вы познакомились", asker: "Аня, 9 лет", storyId: S.a, files: [{ path: kinAns, durationSec: 1 }] }],
+      voices: [{ id: S.c, signature: "Аня, внучка", file: { path: voice, durationSec: 1 } }],
+      titles: { grandkids_ask: "Внуки спрашивают", family_voices: "Голоса семьи" },
+    };
+    const sayFile = join(dir, "say.m4a");
+    await makeAudio(bin, sayFile, [{ tone: 900, sec: 0.5 }]);
+    const said: string[] = [];
+    let pause = true;
+    const d = deps(s, {
+      plan: async (row) => appendExtraB(planTrackB(std, stories(), { bankText: (id) => bank[id] ?? null, lang: row.lang }), "full", extra, row.lang),
+      say: async (_row, text) => {
+        if (pause && text.startsWith("Спрашивает")) {
+          pause = false;
+          return { pauseMs: 60_000 };
+        }
+        const path = `${FAM}/say/${said.length}.m4a`;
+        said.push(text);
+        await putFile(s.files, path, sayFile, "audio/mp4");
+        return { path };
+      },
+    });
+    const { row } = await s.store.ensure({ family_id: FAM, lang: "ru", track: "B", status: "queued" });
+    const first = await runAll(d, row.id);
+    expect(first.last).toMatchObject({ state: "paused", retryInMs: 60_000 });
+    const { last } = await runAll(d, row.id);
+    expect(last.state).toBe("ready");
+    expect(said).toEqual(expect.arrayContaining(["Внуки спрашивают.", "Спрашивает Аня, 9 лет. Как вы познакомились.", "Голоса семьи.", "Аня, внучка."]));
+    const done = (await s.store.get(FAM, row.id))!;
+    expect(done.status).toBe("ready");
+    expect(done.chapters!.map((c) => c.n)).toEqual([1, 2, 3, 4]);
+    expect(done.chapters!.map((c) => c.id).slice(2)).toEqual(["grandkids_ask", "family_voices"]);
+    expect(done.chapters![2]!.duration_sec!).toBeGreaterThan(1.2);
+  }, 60_000);
 });
+

@@ -15,23 +15,21 @@
 //   4. все главы готовы → .m4b с метками глав → ready
 // В лог и заметку — только числа и коды (без текста книги, имён и голосов).
 import { createHash } from "node:crypto";
-import { rm, stat, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { buildChapterAudio, buildM4b, cleanAnswer, type Piece } from "@/lib/media/audiobook";
+import { buildM4b, cleanAnswer } from "@/lib/media/audiobook";
 import { scratchDir, TranscodeError } from "@/lib/media/ffmpeg";
 import type { ObjectStore } from "@/lib/db/storage/types";
 import { BUILD_STALE_MS, download, headMany, pathTag, upload, WAIT_BOOK_MS, type StepResult } from "./build-b";
+import { assembleChapter, type Seg } from "./assemble";
 import type { Gate, Held } from "./budget";
 import { NARRATOR_MODEL, NARRATOR_STYLE, parseVoice, voiceString, type NarratorGender } from "./narrator";
 import type { AudiobookStore } from "./store";
 import type { TrackAChapter, TrackAPlan } from "./text";
-import { AUDIOBOOK_BUCKET, bookPath, chapterPaths, liveWorkPath, paraPath, WAIT_BOOK, type AudiobookChapter, type AudiobookRow } from "./types";
+import { AUDIOBOOK_BUCKET, bookPath, liveWorkPath, paraPath, WAIT_BOOK, type AudiobookChapter, type AudiobookRow } from "./types";
 
 /** Не начинать синтез абзаца, если до срока меньше (вызов TTS длинного абзаца — до ~25 с, плюс ffmpeg и загрузка). */
 export const SYNTH_RESERVE_MS = 40_000;
-/** Оценка склейки главы: база + мс на секунду звука (как у B). */
-export const ASSEMBLE_BASE_MS = 8_000;
-export const ASSEMBLE_MS_PER_SEC = 15;
 /** Оценка длины речи диктора: символов в секунду (≈ 150 слов в минуту по-русски). */
 export const CHARS_PER_SEC = 15;
 
@@ -316,32 +314,30 @@ async function buildChapter(d: BuildADeps, row: AudiobookRow, ch: TrackAChapter,
       note.live++;
     }
 
-    // 3. склейка главы
-    const estSec = ch.paras.reduce((a, t) => a + t.length / CHARS_PER_SEC, 0) + lives.reduce((a, l) => a + (l.durationSec ?? 60), 0);
-    if (worked && d.deadline - d.now() < ASSEMBLE_BASE_MS + estSec * ASSEMBLE_MS_PER_SEC) return { state: "more", note };
-    const pieces: Piece[] = [];
-    const addLive = async (at: number) => {
+    // 3. склейка главы (Х1 #1521: длинная — частями по шагам, lib/audiobook/assemble.ts)
+    const fileSeg = (path: string, est: number, local: string, why: string): Seg => ({
+      est,
+      key: path,
+      load: async (dir) => {
+        const f = join(dir, local);
+        if (!(await download(d.files, path, f))) throw new Error(why);
+        return [{ kind: "answer", file: f }];
+      },
+    });
+    const segs: Seg[] = [];
+    const addLive = (at: number) => {
       for (let k = 0; k < lives.length; k++) {
-        if (lives[k]!.at !== at || !liveWork.has(k)) continue;
-        const f = join(dir, `l${k}.m4a`);
-        if (!(await download(d.files, liveWork.get(k)!, f))) throw new Error("audiobook: нет живой записи");
-        pieces.push({ kind: "answer", file: f });
+        if (lives[k]!.at === at && liveWork.has(k)) segs.push(fileSeg(liveWork.get(k)!, lives[k]!.durationSec ?? 60, `l${k}.m4a`, "audiobook: нет живой записи"));
       }
     };
     for (let k = 0; k < paths.length; k++) {
-      await addLive(k);
-      const f = join(dir, `p${k}.m4a`);
-      if (!(await download(d.files, paths[k]!, f))) throw new Error("audiobook: нет озвученного абзаца");
-      pieces.push({ kind: "answer", file: f });
+      addLive(k);
+      segs.push(fileSeg(paths[k]!, ch.paras[k]!.length / CHARS_PER_SEC, `p${k}.m4a`, "audiobook: нет озвученного абзаца"));
     }
-    await addLive(paths.length);
-    const out = { m4a: join(dir, "ch.m4a"), mp3: join(dir, "ch.mp3") };
-    const durationSec = await buildChapterAudio(pieces, out, { title: ch.label, track: ch.n }, { timeoutMs: Math.max(5_000, d.deadline - d.now() - 3_000), bin: d.bin });
-    if (!(await stat(out.mp3).catch(() => null))?.size) throw new TranscodeError("empty");
-    const cp = chapterPaths(fam, row.lang, "A", ch.n);
-    await upload(d.files, out.m4a, cp.m4a, "audio/mp4");
-    await upload(d.files, out.mp3, cp.mp3, "audio/mpeg");
-    return { state: "done", durationSec: Math.round(durationSec * 10) / 10, m4a: cp.m4a, mp3: cp.mp3, note };
+    addLive(paths.length);
+    const r = await assembleChapter({ files: d.files, now: d.now, deadline: d.deadline, bin: d.bin }, { familyId: fam, lang: row.lang, track: "A", n: ch.n, title: ch.label }, segs, dir, worked);
+    if (r.state === "more") return { state: "more", note };
+    return { state: "done", durationSec: r.durationSec, m4a: r.m4a, mp3: r.mp3, note: { ...note, ...(r.parts > 1 ? { parts: r.parts } : {}) } };
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }

@@ -181,6 +181,17 @@ export async function retry(familyId: string, id: string, o: { region?: string |
   return move(familyId, id, to, o, { error: null, attempts: 0 });
 }
 
+/** Х1 (#1567): повтор поддержкой — все остановившиеся сборки семьи (кроме возврата денег). Сколько строк поставлено. */
+export async function retryFamily(familyId: string, o: { region?: string | null; origin?: string } = {}): Promise<number> {
+  let n = 0;
+  for (const r of await store(o.region).list(familyId)) {
+    if (!retryable(r)) continue;
+    await retry(familyId, r.id, o);
+    n++;
+  }
+  return n;
+}
+
 /**
  * Х1 (#1526): возврат денег за аудиокнигу останавливает сборку — строки семьи (ещё не готовые) → failed refunded.
  * Готовую не трогаем (её файлы уже у семьи; права снимает заказ). lang — только строки этого языка (null — все).

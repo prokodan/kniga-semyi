@@ -8,6 +8,7 @@ import { audiobookStore } from "@/lib/db/audiobook";
 import { objectStoreFor } from "@/lib/db/storage/server";
 import { buildStepA } from "./build-a";
 import { buildStepB } from "./build-b";
+import { narratorSay } from "./say";
 import { libraryClipLoader } from "./clips";
 import { loadTrackBPlan } from "./source";
 import { audiobookBudget, narratorSynth, voiceForGender } from "./synth";
@@ -52,7 +53,20 @@ export async function runAudiobookJob(p: Record<string, unknown>, ctx: JobCtx): 
             p.family,
             p.id,
           )
-        : await buildStepB({ store, files, plan: loadTrackBPlan, clip: libraryClipLoader(), now: ctx.now, deadline: ctx.deadline }, p.family, p.id);
+        : await buildStepB(
+            {
+              store,
+              files,
+              plan: loadTrackBPlan,
+              clip: libraryClipLoader(),
+              now: ctx.now,
+              deadline: ctx.deadline,
+              // Х1 (#1574): фразы диктора новых глав Полной (вопрос родного, подпись голоса, название главы)
+              say: narratorSay({ store, files, synth: narratorSynth, budget: audiobookBudget(), voice: voiceForGender, gender: storytellerGender, now: ctx.now, deadline: ctx.deadline }),
+            },
+            p.family,
+            p.id,
+          );
     // пауза (бюджет суток, квота занята живым интервью, отказ провайдера): то же задание позже, без счёта попытки
     // Х1 (#1568): неудача абзаца — продолжение then со счётом в payload (retryIn вернул бы прежний payload)
     if (r.state === "paused" && "fail" in r && r.fail) {
@@ -76,5 +90,13 @@ export async function runAudiobookJob(p: Record<string, unknown>, ctx: JobCtx): 
 
 /** Х1 (#1568): сборка остановилась ошибкой — поддержке в бот (без id семьи и текстов: только дорожка и код). */
 async function alertFailed(track: string, code: string): Promise<void> {
-  await sendBudgetAlert(`Аудиокнига: сборка дорожки ${track} остановилась (${code.slice(0, 60)}). Семья видит «Повторить»; поддержка — POST /api/admin/audiobook/retry.`).catch(() => undefined);
+  await sendBudgetAlert(`Аудиокнига: сборка дорожки ${track} остановилась (${code.slice(0, 60)}). Семья видит «Повторить»; поддержка — /admin/families → «Аудиокнига: повторить сборку».`).catch(() => undefined);
+}
+
+/** Пол рассказчика для голоса диктора фраз дорожки B: поле рассказчика, иначе человек древа; не указан — null. */
+async function storytellerGender(familyId: string): Promise<"f" | "m" | null> {
+  const { loadSource } = await import("@/lib/book/build");
+  const src = await loadSource(familyId);
+  const g = src?.storyteller?.gender;
+  return g === "f" || g === "m" ? g : (src?.entityGender ?? null);
 }

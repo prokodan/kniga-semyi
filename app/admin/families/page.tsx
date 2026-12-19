@@ -25,6 +25,7 @@ import { cancelFamilyDeletionAction, deleteFamilyByRequestAction } from "./delet
 import { CabinetQueue } from "./_ui/CabinetQueue";
 import { PrintQueue } from "./_ui/PrintQueue";
 import { printStageAction } from "./print-action";
+import { audiobookRetryAction } from "./audiobook-action";
 import { paymentsV2, serverPayments } from "@/lib/payments/server";
 import { cabinetStore } from "@/lib/db/cabinet";
 import { flag } from "@/lib/flags";
@@ -281,6 +282,15 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
           <PrintQueue orders={prints} returnTo={returnTo} stageAction={printStageAction} />
         </div>
       ) : null}
+
+      {/* Х1 (#1567): повтор остановившейся аудиокниги поддержкой (по id семьи; возврат денег не повторяется) */}
+      <section id="audiobook" className="scroll-mt-4 flex flex-col gap-2 rounded-card border border-line bg-paper p-4 text-sm" aria-label="Аудиокнига: повтор сборки">
+        <h2 className="font-semibold text-ink">Аудиокнига: повторить сборку</h2>
+        <form action={audiobookRetryAction} className="flex flex-wrap items-center gap-2">
+          <input name="family" required placeholder="id семьи" className="min-h-12 flex-1 rounded-card border border-line bg-paper px-3" aria-label="id семьи" />
+          <button type="submit" className="min-h-12 rounded-card bg-ink px-4 text-paper">Повторить</button>
+        </form>
+      </section>
 
       {all ? <FlagsSection counts={labsCount(all)} /> : null}
 

@@ -46,6 +46,8 @@ export interface PlanItem {
   lang: string;
   /** Тексты вопроса для поиска клипа по порядку предпочтения; пусто — без вопроса */
   question: string[];
+  /** Х1 (#1574): фраза диктора вместо клипа вопроса (вопрос родного, подпись голоса) — синтез с кэшем, BuildBDeps.say */
+  say?: string;
   answers: PlanAnswer[];
 }
 
@@ -57,6 +59,8 @@ export interface PlanChapter {
   label: string;
   /** Тексты заставки (клипы): «Глава N.», «Название.» */
   intro: string[];
+  /** Х1 (#1574): название новой главы читает диктор (клипа в библиотеке нет) */
+  sayIntro?: string;
   items: PlanItem[];
 }
 
