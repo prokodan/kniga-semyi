@@ -25,7 +25,7 @@ import { AUDIO_VERSION } from "./audio";
 import { CHECK_ATTEMPTS, retakeIndex, retakeNumber } from "./check";
 import { checkClip, type HearFn } from "./check-run";
 import { libraryTexts, librarySynthText, type LibraryLang } from "./library-texts";
-import { clipHash, specKey, takeNumbers, TAKES } from "./settings";
+import { specKey, takeNumbers, TAKES } from "./settings";
 import { textKey } from "./text";
 import { getVoiceStore, type ClipRow, type LibraryRow, type VoiceStore } from "./store";
 import {
@@ -35,6 +35,7 @@ import {
   libraryView,
   promoteClip,
   realModel,
+  requestHash,
   resetVoiceCaches,
   STALE_PENDING_MS,
   upgradeClip,
@@ -583,10 +584,11 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
       const n = retakeIndex(cur.take, base);
       if (n >= CHECK_ATTEMPTS - 1 || failed >= BATCH_MAX_FAILS || limited > 0 || clock() >= startUntil) return;
       const take = retakeNumber(base, n + 1);
-      const synthText = librarySynthText(it.text);
-      const hash = clipHash(synthText, snap.spec, take);
+      // Г1: стиль — на языке фразы (ClipRequest.lang): тот же, что у первого дубля слота; хэш — как у ensureClip
+      const req: ClipRequest = { kind: "library", text: it.text, synthText: librarySynthText(it.text), spec: snap.spec, take, deadline: hardStop, lang: it.lang };
+      const hash = requestHash(req).hash;
       if (exhausted(attempts, hash)) return;
-      const clip = await synthOne({ kind: "library", text: it.text, synthText, spec: snap.spec, take, deadline: hardStop }, hash);
+      const clip = await synthOne(req, hash);
       if (!clip || clip === "time") return;
       retakes++;
       entry.row.takes[slot] = hash;

@@ -6,6 +6,7 @@ import "server-only";
 import { ai, getAiMode, getAiStore } from "@/lib/ai";
 import { errorText } from "@/lib/ai/error-code";
 import { AUDIO_VERSION, processVoice } from "./audio";
+import { CHECK_ATTEMPTS, retakeNumber } from "./check";
 import { isKkLibraryText, libraryKeySet, librarySynthText, libraryTexts, nativeLangOf, type LibraryLang, type LibraryText } from "./library-texts";
 import { acceptSay, pronounceText, ruRule, wordKey, wordsInText, type WordSay } from "./pronounce";
 import { filesEncActive, familyOfPath } from "@/lib/db/storage";
@@ -388,8 +389,12 @@ export function libraryTakeHashes(text: string, spec: VoiceSpec, round: number, 
 export function freshLibraryRow<R extends Pick<LibraryRow, "takes" | "round">>(t: Pick<LibraryText, "text" | "lang">, row: R | undefined | null, spec: VoiceSpec): R | null {
   if (!row) return null;
   if (!t.lang) return row; // русская фраза — как раньше
-  const want = libraryTakeHashes(t.text, spec, row.round, t.lang);
-  return row.takes.length === want.length && row.takes.every((h, i) => h === want[i]) ? row : null;
+  // Г2: слот дубля мог перейти на повтор (не прошёл автопроверку → номер дубля + RETAKE_STRIDE × n) — тоже стиль на языке фразы
+  const s = specForLang(spec, t.lang);
+  const synth = librarySynthText(t.text);
+  const base = takeNumbers(row.round);
+  const ok = (h: string, i: number) => Array.from({ length: CHECK_ATTEMPTS }, (_, n) => clipHash(synth, s, retakeNumber(base[i]!, n))).includes(h);
+  return row.takes.length === base.length && row.takes.every(ok) ? row : null;
 }
 
 /** Какой дубль играет продукт: выбранный, иначе первый. */

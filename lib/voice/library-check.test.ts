@@ -9,7 +9,7 @@ import { RETAKE_STRIDE } from "./check";
 import type { HearFn } from "./check-run";
 import { runCheckBatch, runLibraryBatch, type BatchResult } from "./library-job";
 import { libraryTexts } from "./library-texts";
-import { specKey } from "./settings";
+import { LANG_STYLES, specKey } from "./settings";
 import { MemoryVoiceStore } from "./store";
 import { currentSpec, resetVoiceCaches } from "./synth";
 
@@ -55,6 +55,13 @@ describe("Г2 voice-library: проверка и повтор", () => {
     const clip = store.clips.get(lib.takes[0]!)!;
     expect(clip.take).toBe(RETAKE_STRIDE);
     expect(clip.check_status).toBe("ok");
+    // Г1: повтор — тем же стилем на языке фразы, что и первый дубль; строка с повтором не считается устаревшей
+    expect(clip.style).toBe(LANG_STYLES.en);
+    expect([...store.clips.values()].find((c) => c.text === EN.text && c.take === 0)!.style).toBe(LANG_STYLES.en);
+    expect(r.job.checks?.en?.phrases).toBe(1);
+    const again = await runAll([EN.key], hear);
+    expect(again.batch.synthesized).toBe(0);
+    expect((await row(EN.key)).takes[0]).toBe(lib.takes[0]);
     // прежний (бракованный) дубль остаётся в базе с причиной — его видно в истории, но слот указывает на новый
     const old = [...store.clips.values()].find((c) => c.text === EN.text && c.take === 0)!;
     expect(old.check_status).toBe("fail");
