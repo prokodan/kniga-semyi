@@ -12,6 +12,10 @@ name: voice-library
 # команде Данила; обычно библиотеку в прод не генерируем, а переносим со staging (workflow voice-promote).
 # Секрет — тот же, что у /api/cron/* (CRON_SECRET): GitHub Secret CRON_SECRET, а если его нет — из Supabase Vault этой
 # базы (cron_secret, оттуда же его берёт таймер pg_cron). Нового секрета не заводим; в лог он не попадает.
+# Г2: дубль фразы не по-русски после синтеза проверяется (распознавание шагом transcribe: язык, совпадение слов ≥ 90 %, без
+# лишних слов); не прошёл — новый дубль, до 3 попыток; в Summary — по языкам. langs — только фразы этих языков.
+# mode: check — только проверка готовых дублей, без синтеза (деньги — только расшифровка). prod_langs — проверить дубли,
+# которые играет прод на этих языках: хэши читаются из прод-базы (только чтение), проверяются на staging (там те же файлы).
 on:
   workflow_dispatch:
     inputs:
@@ -25,6 +29,19 @@ on:
         type: choice
         options: ["3", "2", "1"]
         default: "3"
+      mode:
+        description: "generate — синтез недостающих дублей (с проверкой); check — только проверка готовых, без синтеза"
+        type: choice
+        options: [generate, check]
+        default: generate
+      langs:
+        description: "Только фразы этих языков (через запятую: kk,ko,en,uk,tr); пусто — вся библиотека"
+        type: string
+        default: ""
+      prod_langs:
+        description: "mode check: проверить дубли, которые играет прод на этих языках (kk,tr); пусто — библиотеку текущего голоса"
+        type: string
+        default: ""
       max_minutes:
         description: "Не дольше стольких минут (не успели — запустить ещё раз, продолжит с места)"
         type: string
@@ -39,7 +56,7 @@ permissions:
 
 jobs:
   generate:
-    name: voice-library (${{ inputs.target }})
+    name: voice-library (${{ inputs.target }} · ${{ inputs.mode }}${{ inputs.langs != '' && format(' · {0}', inputs.langs) || '' }})
     runs-on: ubuntu-latest # z6/t1: прод-секреты — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
     timeout-minutes: 60
     env:
@@ -47,6 +64,9 @@ jobs:
       VOICE_TARGET: ${{ inputs.target }}
       VOICE_MAX_MINUTES: ${{ inputs.max_minutes }}
       VOICE_TAKES: ${{ inputs.takes }}
+      VOICE_MODE: ${{ inputs.mode }}
+      VOICE_LANGS: ${{ inputs.langs }}
+      VOICE_PROD_LANGS: ${{ inputs.prod_langs }}
     steps:
       - name: Сайт и секрет
         env:
@@ -75,5 +95,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: Генерация библиотеки (${{ inputs.target }})
+      - name: ${{ inputs.mode == 'check' && 'Проверка' || 'Генерация' }} библиотеки (${{ inputs.target }})
+        env:
+          # только для prod_langs: чтение хэшей, которые играет прод (как dry run voice-promote); пусто — не нужны
+          PROD_SB_URL: ${{ inputs.prod_langs != '' && secrets.NEXT_PUBLIC_SUPABASE_URL || '' }}
+          PROD_SB_KEY: ${{ inputs.prod_langs != '' && secrets.SUPABASE_SERVICE_ROLE_KEY || '' }}
         run: npx tsx scripts/voice-library-run.ts

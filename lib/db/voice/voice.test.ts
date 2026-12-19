@@ -51,6 +51,18 @@ function contract(name: string, make: () => World) {
       expect(await s.getSetting(k)).toBe(0);
     });
 
+    it("Г2 проверка дубля: нет итога — нет в ответе; запись и чтение отдельно от getClips", async () => {
+      const c = clip();
+      await s.claimClip(c, 60_000);
+      await s.updateClip(c.hash, { status: "ready" });
+      expect((await s.getChecks([c.hash])).size).toBe(0);
+      await s.setCheck(c.hash, { check_status: "fail", check_score: null, check_note: "язык: ru вместо en · распознано: «Привет»" });
+      expect((await s.getChecks([c.hash, "нет-такого"])).get(c.hash)).toEqual({ check_status: "fail", check_score: null, check_note: "язык: ru вместо en · распознано: «Привет»" });
+      await s.setCheck(c.hash, { check_status: "ok", check_score: 4, check_note: "ok" });
+      expect((await s.getChecks([c.hash])).get(c.hash)).toMatchObject({ check_status: "ok", check_score: 4 });
+      expect((await s.getClips([c.hash])).get(c.hash)?.status).toBe("ready");
+    });
+
     it("фразы: захват один раз; готовая и свежая pending не перезахватываются; неудачная и зависшая — да", async () => {
       const c = clip();
       expect(await s.claimClip(c, 60_000)).toBe(true);

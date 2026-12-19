@@ -4,6 +4,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BUCKETS } from "@/lib/db";
 import { getBytes, getObjectStore } from "@/lib/db/storage";
+import type { ClipCheck } from "@/lib/voice/check";
 import type { EventRow } from "@/lib/voice/metrics";
 import type { SessionBrief, VoiceReads } from "./types";
 import { aggregate, AUDIO_CACHE_SEC, synthTimes, type Bucket, type ClipRow, type FamilyWord, type LibraryRow, type VoiceEvent, type VoiceStore, type WordRow } from "@/lib/voice/store-types";
@@ -56,6 +57,28 @@ export class SupabaseVoiceStore implements VoiceStore {
       .select("hash");
     if (upd.error) throw new Error(`voice_clips: ${upd.error.message}`);
     return (upd.data ?? []).length > 0;
+  }
+
+  // Г2: итоги автопроверки — отдельным запросом (колонок нет до миграции 20261220010000 — пустой ответ, не ошибка)
+  async getChecks(hashes: readonly string[]) {
+    const out = new Map<string, ClipCheck>();
+    const list = [...new Set(hashes)];
+    for (let i = 0; i < list.length; i += 50) {
+      const { data, error } = await this.db.from("voice_clips").select("hash,check_status,check_score,check_note").in("hash", list.slice(i, i + 50));
+      if (error) {
+        if (error.code === "42703" || /check_status/.test(error.message)) return out;
+        throw new Error(`voice_clips: ${error.message}`);
+      }
+      for (const r of (data ?? []) as (ClipCheck & { hash: string })[]) {
+        if (r.check_status !== null) out.set(r.hash, { check_status: r.check_status, check_score: r.check_score === null ? null : Number(r.check_score), check_note: r.check_note });
+      }
+    }
+    return out;
+  }
+
+  async setCheck(hash: string, check: ClipCheck) {
+    const { error } = await this.db.from("voice_clips").update({ ...check }).eq("hash", hash);
+    if (error) throw new Error(`voice_clips: ${error.message}`);
   }
 
   async updateClip(hash: string, patch: Partial<ClipRow>) {

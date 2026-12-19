@@ -1,5 +1,6 @@
 // #572: типы хранилища озвучки и чистые помощники — без server-only и без базы: их берут и lib/voice/store.ts (память), и
 // lib/db/voice (А3-6: supabase.ts и sql.ts). Прежний путь импорта @/lib/voice/store остаётся реэкспортом.
+import type { ClipCheck } from "./check";
 import type { EventRow } from "./metrics";
 
 /** Итоговые файлы живут вечно под хэшем: кэш браузера и CDN — год (immutable по смыслу: новый звук — новый хэш). */
@@ -34,6 +35,10 @@ export interface ClipRow {
   family_id?: string | null;
   created_at?: string;
   updated_at?: string;
+  /** Г2: автопроверка дубля (lib/voice/check.ts) — только у фраз библиотеки не по-русски; null — не проверен */
+  check_status?: ClipCheck["check_status"];
+  check_score?: number | null;
+  check_note?: string | null;
 }
 
 export interface LibraryRow {
@@ -92,6 +97,12 @@ export interface VoiceStore {
   /** Занять синтез фразы: true — мы синтезируем; false — уже готова или синтезирует другой (свежий pending). */
   claimClip(row: ClipRow, staleMs: number): Promise<boolean>;
   updateClip(hash: string, patch: Partial<ClipRow>): Promise<void>;
+  /**
+   * Г2: итоги автопроверки дублей (check_status / check_score / check_note). Отдельно от getClips: горячий путь озвучки
+   * колонки проверки не читает (новая колонка не ломает его, пока миграция не применена). Колонок ещё нет — пустой ответ.
+   */
+  getChecks(hashes: readonly string[]): Promise<Map<string, ClipCheck>>;
+  setCheck(hash: string, check: ClipCheck): Promise<void>;
   upload(bucket: Bucket, path: string, bytes: Buffer, mime: string): Promise<void>;
   download(bucket: Bucket, path: string): Promise<Buffer>;
   /** Ссылки: публичный бакет — постоянная ссылка (кэш по хэшу), приватный — подписанная на час; путь → ссылка */

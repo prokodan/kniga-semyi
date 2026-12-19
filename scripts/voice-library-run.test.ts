@@ -1,7 +1,7 @@
 // #578: workflow voice-library — цикл «пачка за пачкой» по ответам ручки /api/voice/library (сеть — заглушка).
 import { describe, expect, it } from "vitest";
 import type { JobView } from "../lib/voice/library-job";
-import { drive, line, summary, type DriveDeps } from "./voice-library-run";
+import { checkSummary, checksMd, drive, driveCheck, line, summary, type DriveDeps } from "./voice-library-run";
 
 const job = (p: Partial<JobView>): JobView => ({
   takes: 3,
@@ -133,5 +133,37 @@ describe("#578 voice-library: цикл генерации", () => {
     expect(md).toContain("| Фраз готово (по 1 дубл. — как просили) | **118 из 118** |");
     expect(md).toContain("| Фраз уже звучит из библиотеки (готов играющий дубль) | **118 из 118** |");
     expect(md).toContain("| Фраз со всеми тремя дублями | 30 из 118 |");
+  });
+});
+
+describe("Г2 voice-library: проверка по языкам", () => {
+  it("Summary генерации — таблица по языкам: с 1-го раза / после повтора / не прошли", () => {
+    const md = summary(O, { ok: true, reason: null, calls: 3, job: job({ status: "done", checks: { en: { phrases: 228, okFirst: 220, okRetry: 6, failed: 2, pending: 0, takesOk: 680, takesFailed: 4 } } }) });
+    expect(md).toMatch(/Автопроверка дублей/);
+    expect(md).toMatch(/\| en \| 228 \| 220 \| 6 \| \*\*2\*\* \| 0 \| 680 \/ 4 \|/);
+    expect(checksMd(undefined)).toEqual([]);
+  });
+
+  it("только проверка: пачки по хэшам, пока в части есть непроверенные; итог складывается", async () => {
+    const check = (left: number, checked: number) => () => ({
+      status: 200,
+      body: { ok: true, check: { checked, left, unknown: 0, ms: 1000, failed: left ? [] : [{ ref: "kk:A1", lang: "kk", hash: "abc", reason: "язык: ru вместо kk" }], byLang: { kk: { takes: 2, ok: 1, fail: 1, error: 0, unchecked: left } } } },
+    });
+    const { d, calls } = deps([status(), check(1, 1), check(0, 1)]);
+    const r = await driveCheck({ ...O, hashes: ["a".repeat(64), "b".repeat(64)] }, d);
+    expect(r.ok).toBe(true);
+    expect(r.checked).toBe(2);
+    expect(r.byLang.kk).toMatchObject({ takes: 2, ok: 1, fail: 1 });
+    expect(calls[1]!.url).toMatch(/mode=check/);
+    const md = checkSummary({ target: "staging", source: "дубли прода (kk)" }, r);
+    expect(md).toMatch(/\| kk \| 2 \| 1 \| \*\*1\*\* \|/);
+    expect(md).toMatch(/kk:A1/);
+  });
+
+  it("только проверка: адрес отвечает не той базой — отказ без вызовов проверки", async () => {
+    const { d, calls } = deps([() => ({ status: 200, body: { ok: true, env: "prod", mode: "auto", job: job({}) } })]);
+    const r = await driveCheck({ ...O }, d);
+    expect(r.ok).toBe(false);
+    expect(calls).toHaveLength(1);
   });
 });

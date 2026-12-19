@@ -26,7 +26,8 @@ import { getVoiceStore } from "@/lib/voice/store";
 import { auditionView, fileOf, libraryView } from "@/lib/voice/synth";
 import { isLab, isAdminConfigured } from "../ai/_lib/session";
 import { familiesWithWords, familyWordsView, voiceCost, type FamilyWithWords, type VoiceCost, type WordView } from "./_lib/data";
-import { BAD_MARKS, filterItems, filterQuery, LISTEN_LANG_NAMES, LISTEN_LAYERS, listenCounts, listenFilter } from "./_lib/listen";
+import { checkHeard, checkReason } from "@/lib/voice/check";
+import { BAD_MARKS, filterItems, filterQuery, hasFailedCheck, LISTEN_LANG_NAMES, LISTEN_LAYERS, listenCounts, listenFilter } from "./_lib/listen";
 import { chooseVoiceAction, fillWordsAction, markBadAction, regenerateAction, saveStyleAction, upgradeAudioAction } from "./actions";
 import { CandidateRunner, MeasureButton } from "./_ui/CandidateRunner";
 import { LibraryRunner } from "./_ui/LibraryRunner";
@@ -73,7 +74,7 @@ function AudioFacts({ audio, bytes }: { audio: Record<string, unknown> | null; b
   );
 }
 
-export default async function VoicePage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; family?: string; lang?: string; layer?: string }> }) {
+export default async function VoicePage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; family?: string; lang?: string; layer?: string; check?: string }> }) {
   if (!isAdminConfigured() || !(await isLab())) redirect("/admin");
   const sp = await searchParams;
   const store = getVoiceStore();
@@ -137,9 +138,10 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
 
   // Л3c: фильтр «язык × слой» — только что показано в разделе 2 (счётчики, «единый голос», сравнение — по всей библиотеке)
   const filter = listenFilter(sp);
-  const filtered = Boolean(filter.lang || filter.layer);
+  const filtered = Boolean(filter.lang || filter.layer || filter.failedCheck);
   const shown = filterItems(items, filter);
   const counts = listenCounts(items);
+  const failedChecks = items.filter(hasFailedCheck).length;
   const query = filterQuery(filter);
   /** Файл дубля, который играет продукт: выбранный, не выбран — первый */
   const playingUrl = (it: (typeof items)[number]) => {
@@ -164,6 +166,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
             url: c?.status === "ready" && c.path ? (takeUrls.get(c.path) ?? null) : null,
             via: c?.status === "ready" ? providerLabel(c) : null,
             viaKey: clipProvider(c),
+            check: c?.check_status ? { status: c.check_status, reason: checkReason(c.check_note), heard: checkHeard(c.check_note) } : null,
           }))}
         />
       ) : (
@@ -425,6 +428,11 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
                 ))}
               </select>
             </label>
+            {/* Г2: только фразы с дублем, не прошедшим автопроверку (распознавание: язык, слова, лишнее) */}
+            <label className="flex min-h-12 items-center gap-2 text-sm">
+              <input type="checkbox" name="check" value="fail" defaultChecked={Boolean(filter.failedCheck)} className="size-5" />
+              не прошли проверку · {failedChecks}
+            </label>
             <button type="submit" className={btnGhostCls}>
               Показать
             </button>
@@ -436,7 +444,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
           </form>
           <p className="mt-2 text-sm text-muted" data-listen-shown={shown.length}>
             Показано фраз: <b>{shown.length}</b> из {items.length}
-            {filtered ? ` · ${filter.lang ? LISTEN_LANG_NAMES[filter.lang] : "все языки"} · ${filter.layer ? (KIND[filter.layer] ?? filter.layer) : "все слои"}` : ""}. «👎 Плохо» у фразы
+            {filtered ? ` · ${filter.lang ? LISTEN_LANG_NAMES[filter.lang] : "все языки"} · ${filter.layer ? (KIND[filter.layer] ?? filter.layer) : "все слои"}${filter.failedCheck ? " · не прошли проверку" : ""}` : ""}. «👎 Плохо» у фразы
             заводит карточку в{" "}
             <Link href="/admin/languages/decisions" className="underline underline-offset-4">
               «Решениях»

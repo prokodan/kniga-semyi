@@ -10,6 +10,8 @@ export interface TakeView {
   /** Чем синтезирован: «Vertex», «прежний ключ, до Vertex»… */
   via: string | null;
   viaKey: string | null;
+  /** Г2: автопроверка дубля (фразы не по-русски): ok / fail / error и причина; null — не проверяли */
+  check?: { status: "ok" | "fail" | "error"; reason: string; heard: string | null } | null;
 }
 
 async function send(key: string, take: number): Promise<{ ok: boolean; message?: string }> {
@@ -60,6 +62,16 @@ export function TakePicker({ textKey, chosen: initial, takes }: { textKey: strin
           ) : (
             <span className="text-sm text-muted">{c.status === "failed" ? "не вышло" : c.status === "pending" ? "синтезируется…" : "нет"}</span>
           )}
+          {c.status === "ready" && c.check ? (
+            <span
+              className={`basis-full pl-7 text-xs ${c.check.status === "fail" ? "text-danger" : "text-muted"}`}
+              data-check={c.check.status}
+              title={c.check.heard ? `Распознано: ${c.check.heard}` : undefined}
+            >
+              {c.check.status === "ok" ? "проверка ✓" : c.check.status === "fail" ? `проверка ✗ — ${c.check.reason}` : `проверка не выполнена — ${c.check.reason}`}
+              {c.check.status !== "ok" && c.check.heard ? ` · распознано: «${c.check.heard}»` : ""}
+            </span>
+          ) : null}
         </label>
       ))}
       <p className={`min-h-6 text-sm ${state.status === "error" ? "text-danger" : "text-muted"}`} data-take-state={state.status} role="status">

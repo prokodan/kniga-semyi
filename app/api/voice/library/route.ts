@@ -2,7 +2,8 @@ import { after, NextResponse } from "next/server";
 import { getAiMode } from "@/lib/ai";
 import { env, isSupabaseConfigured, usageEnv } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
-import { fireLibraryBatch, getLibraryJob, jobView, runLibraryBatch } from "@/lib/voice/library-job";
+import { fireLibraryBatch, getLibraryJob, jobView, runCheckBatch, runLibraryBatch } from "@/lib/voice/library-job";
+import { libraryTexts, type LibraryLang } from "@/lib/voice/library-texts";
 import { jsonResponse } from "@/lib/http/json";
 import { reportServerError } from "@/lib/observability/server";
 
@@ -32,18 +33,45 @@ function guard(req: Request): NextResponse | string {
 //   POST ?start=1       — новый запуск: упавшим дублям — попытки заново (workflow voice-library первым вызовом);
 //        &takes=1|2|3   — сколько дублей на фразу делает этот запуск (по умолчанию 3; сначала первые у всех фраз);
 //   POST ?chain=1       — после пачки сама позвать следующую (кнопка «Запустить на сервере» в /admin/voice);
+//   POST ?langs=kk,tr   — Г2: только фразы этих языков (перегенерация языков, не трогая русскую библиотеку);
+//   POST ?mode=check    — Г2: только автопроверка готовых дублей, без синтеза; тело {"hashes": [...]} — эти дубли (например,
+//                         перенесённые в прод: те же хэши лежат в staging), иначе — библиотека текущего голоса (langs);
 //   GET                 — только состояние.
 // Ответ — цифры (готово / упало / осталось / $), без текстов фраз и без ключей. more = звать ещё; busy = идёт другая
 // пачка, подождать; backoff_ms = подождать столько перед следующей (падения — 15 с, лимит провайдера в минуту — 60 с).
 // env — чья база: prod | staging.
+const LANGS: readonly LibraryLang[] = ["kk", "ko", "en", "uk", "tr"];
+/** Г2: языки из ?langs= (только известные языки библиотеки не по-русски). */
+function langsOf(url: URL): LibraryLang[] {
+  return (url.searchParams.get("langs") ?? "")
+    .split(/[\s,]+/)
+    .filter((l): l is LibraryLang => (LANGS as readonly string[]).includes(l));
+}
+
 export async function POST(req: Request) {
   const secret = guard(req);
   if (typeof secret !== "string") return secret;
   const started = Date.now();
   const url = new URL(req.url);
+  const langs = langsOf(url);
+  if (url.searchParams.get("mode") === "check") {
+    try {
+      const body = (await req.json().catch(() => ({}))) as { hashes?: unknown };
+      const hashes = Array.isArray(body.hashes) ? body.hashes.filter((h): h is string => typeof h === "string" && /^[0-9a-f]{64}$/.test(h)).slice(0, 2000) : undefined;
+      const r = await runCheckBatch({ ...(hashes?.length ? { hashes } : {}), ...(langs.length ? { langs } : {}) });
+      console.log(`[voice-check] проверено ${r.checked}, осталось ${r.left}, пропущено ${r.unknown}`);
+      return json({ ok: true, env: usageEnv(), mode: getAiMode(), check: r, ms: Date.now() - started });
+    } catch (e) {
+      console.error("[voice-check]", (e as Error).message);
+      reportServerError(e, "voice-library", { route: "/api/voice/library" });
+      return json({ error: "internal", message: (e as Error).message.slice(0, 200) }, 500);
+    }
+  }
   try {
     const depth = Number(req.headers.get("x-voice-chain") ?? 0) || 0;
+    const only = langs.length ? libraryTexts().filter((t) => t.lang && langs.includes(t.lang)).map((t) => t.key) : undefined;
     const r = await runLibraryBatch({
+      ...(only ? { only } : {}),
       start: url.searchParams.get("start") === "1",
       takes: Number(url.searchParams.get("takes")) || undefined,
       by: url.searchParams.get("by") === "workflow" ? "workflow" : "admin",
