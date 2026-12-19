@@ -154,6 +154,8 @@ export interface LangCheck {
   okRetry: number;
   failed: number;
   pending: number;
+  /** Проверка не выполнилась MAX_RETRIES + 1 раз (распознавание недоступно) — не брак, но и не ok: в прод не едет */
+  unverified?: number;
   takesOk: number;
   takesFailed: number;
 }
@@ -163,7 +165,7 @@ export interface LangCheck {
  * проверки (или проверка не выполнилась — повторим); retake — не прошёл, будет новый дубль; failed — не прошёл после всех
  * попыток (или проверка не выполнилась MAX_RETRIES + 1 раз).
  */
-export type SlotCheck = "none" | "ok" | "pending" | "retake" | "failed";
+export type SlotCheck = "none" | "ok" | "pending" | "retake" | "failed" | "unverified";
 
 /** Ключ счётчика неудавшихся проверок в attempts запуска. */
 const chkKey = (hash: string) => `chk:${hash.slice(0, 16)}`;
@@ -177,7 +179,7 @@ export function slotCheck(
   if (!it.lang || clip?.status !== "ready") return "none";
   if (clip.check_status === "ok") return "ok";
   if (clip.check_status === "fail") return retakeIndex(clip.take, baseTake) >= CHECK_ATTEMPTS - 1 ? "failed" : "retake";
-  return (attempts[chkKey(clip.hash)] ?? 0) > MAX_RETRIES ? "failed" : "pending";
+  return (attempts[chkKey(clip.hash)] ?? 0) > MAX_RETRIES ? "unverified" : "pending";
 }
 
 export interface LibraryJob extends LibraryProgress {
@@ -279,6 +281,7 @@ export function progressOf(
         else c.okRetry++;
       }
       else if (st === "failed") c.failed++;
+      else if (st === "unverified") c.unverified = (c.unverified ?? 0) + 1;
       else c.pending++;
     }
     p.takesReady += ready;
@@ -627,6 +630,8 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
     if (!p.failed && depth < TAKES) message = `Готово по ${depth} дубл. на фразу. Остальные дубли — запуском с «3 дубля».`;
     const notPassed = Object.values(p.checks ?? {}).reduce((n, c) => n + (c?.failed ?? 0), 0);
     if (notPassed) message = [message, `Не прошли автопроверку (играющий дубль): ${notPassed} фраз — /admin/voice, фильтр «не прошли проверку».`].filter(Boolean).join(" ");
+    const unverified = Object.values(p.checks ?? {}).reduce((n, c) => n + (c?.unverified ?? 0), 0);
+    if (unverified) message = [message, `Не проверено (распознавание недоступно): ${unverified} фраз — в прод не едут; повторить: voice-library, mode check.`].filter(Boolean).join(" ");
   } else if (stalls >= MAX_STALLS) {
     status = "stalled";
     message = `Нет движения ${MAX_STALLS} пачки подряд — смотрите /admin/ai (шаг tts) и запустите ещё раз.`;

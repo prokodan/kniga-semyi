@@ -90,7 +90,7 @@ describe("Г2 voice-library: проверка и повтор", () => {
     expect(r.job.checks).toBeUndefined();
   });
 
-  it("проверка не выполнилась (распознавание недоступно) — не брак: дубль ждёт, после попыток — «не прошёл», без нового синтеза", async () => {
+  it("проверка не выполнилась (распознавание недоступно) — не брак: дубль ждёт, после попыток — «не проверено», без нового синтеза", async () => {
     const hear: HearFn = async () => {
       throw new Error("распознавание недоступно");
     };
@@ -98,7 +98,7 @@ describe("Г2 voice-library: проверка и повтор", () => {
     const r = await runAll([KK.key], hear);
     expect(ttsCalls() - before).toBe(1);
     expect(r.job.status).toBe("done");
-    expect(r.job.checks?.kk?.failed).toBe(1);
+    expect(r.job.checks?.kk).toMatchObject({ failed: 0, unverified: 1 });
     const clip = store.clips.get((await row(KK.key)).takes[0]!)!;
     expect(clip.check_status).toBe("error");
   });

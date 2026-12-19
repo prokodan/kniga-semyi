@@ -157,10 +157,10 @@ export function checksMd(checks: Partial<Record<string, LangCheck>> | undefined)
   const out = [
     "### Автопроверка дублей (распознавание) — по языкам",
     "",
-    "| Язык | Фраз | Прошли с 1-го раза | После повтора | Не прошли | Ждут проверки | Дублей ok / не прошли |",
-    "| --- | --- | --- | --- | --- | --- | --- |",
+    "| Язык | Фраз | Прошли с 1-го раза | После повтора | Не прошли | Не проверено (распознавание недоступно) | Ждут проверки | Дублей ok / не прошли |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
-  for (const [l, c] of langs) out.push(`| ${l} | ${c.phrases} | ${c.okFirst} | ${c.okRetry} | ${c.failed ? `**${c.failed}**` : 0} | ${c.pending} | ${c.takesOk} / ${c.takesFailed} |`);
+  for (const [l, c] of langs) out.push(`| ${l} | ${c.phrases} | ${c.okFirst} | ${c.okRetry} | ${c.failed ? `**${c.failed}**` : 0} | ${c.unverified ?? 0} | ${c.pending} | ${c.takesOk} / ${c.takesFailed} |`);
   out.push("", "По фразе — играющий дубль (выбранный, без выбора — первый). Не прошедшие — /admin/voice, фильтр «не прошли проверку».", "");
   return out;
 }
