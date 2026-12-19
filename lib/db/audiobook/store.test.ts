@@ -74,4 +74,17 @@ describe.each(stores)("AudiobookStore (%s)", (_name, make) => {
     const wait = await s.ensure({ family_id: fam, lang: "ru", track: "A", status: "awaiting_confirm" });
     expect(await s.claim(fam, wait.row.id, 0)).toBeNull(); // A без подтверждения не собирается
   });
+
+  it("scan (Х1, #1569): строки в статусах, не менявшиеся с момента, — старые первыми, не больше limit", async () => {
+    const s = make();
+    const fam = await newFamily();
+    const q = await s.ensure({ family_id: fam, lang: "ru", track: "B", status: "queued" });
+    const r = await s.ensure({ family_id: fam, lang: "kk", track: "B", status: "ready" });
+    await s.ensure({ family_id: fam, lang: "ru", track: "A", status: "awaiting_confirm" });
+    const future = new Date(Date.now() + 60_000);
+    const got = (await s.scan(["queued", "ready"], future, 100)).filter((x) => x.family_id === fam);
+    expect(got.map((x) => x.id).sort()).toEqual([q.row.id, r.row.id].sort());
+    expect((await s.scan(["queued"], new Date(Date.now() - 60_000), 100)).some((x) => x.family_id === fam)).toBe(false);
+    expect(await s.scan(["queued"], future, 0)).toEqual([]);
+  });
 });

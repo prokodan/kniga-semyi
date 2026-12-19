@@ -22,7 +22,7 @@ import { scratchDir, TranscodeError } from "@/lib/media/ffmpeg";
 import type { ObjectStore } from "@/lib/db/storage/types";
 import type { PlanChapter, TrackBPlan } from "./plan";
 import type { AudiobookStore } from "./store";
-import { AUDIOBOOK_BUCKET, bookPath, chapterPaths, workPath, type AudiobookChapter, type AudiobookRow } from "./types";
+import { AUDIOBOOK_BUCKET, bookPath, chapterPaths, WAIT_BOOK, workPath, type AudiobookChapter, type AudiobookRow } from "./types";
 
 /** Сборка «building» без движения дольше — умерла (функцию убили), следующий шаг перехватывает. */
 export const BUILD_STALE_MS = 15 * 60_000;
@@ -49,19 +49,32 @@ export interface BuildBDeps {
 
 export type StepState = "skipped" | "more" | "ready" | "failed";
 
-export interface StepResult {
-  state: StepState;
-  note: Record<string, number | string>;
+export type StepResult =
+  | { state: StepState; note: Record<string, number | string> }
+  /** Х1 (#1567): ответов ещё нет — строка ждёт книгу (queued, wait_book), задание смотрит снова через retryInMs */
+  | { state: "paused"; retryInMs: number; note: Record<string, number | string> };
+
+/** Х1 (#1567, #1569): отпечаток состава главы B — новые / изменённые / убранные ответы меняют его (глава пересобирается). */
+export function chapterSig(c: Pick<PlanChapter, "intro" | "items">): string {
+  const h = createHash("sha256");
+  h.update(JSON.stringify([c.intro, c.items.map((i) => [i.storyId, i.question[0] ?? "", i.answers.map((a) => a.path)])]));
+  return h.digest("hex").slice(0, 12);
 }
 
-/** Скелет глав строки по плану: те же главы (номер и id) — оставляем готовые, иначе заново. */
+/**
+ * Скелет глав строки по плану: глава с тем же номером, id и составом (sig) остаётся готовой, остальные — заново.
+ * Х1 (#1567): так готовая аудиокнига дособирается после новых рассказов — заново только изменённые главы.
+ */
 export function chapterSkeleton(row: Pick<AudiobookRow, "chapters">, plan: TrackBPlan): { chapters: AudiobookChapter[]; changed: boolean } {
-  const same = row.chapters.length === plan.chapters.length && plan.chapters.every((c, i) => row.chapters[i]?.id === c.id && row.chapters[i]?.n === c.n);
-  if (same) return { chapters: row.chapters, changed: false };
-  return {
-    chapters: plan.chapters.map((c) => ({ n: c.n, id: c.id, blocks: c.blocks, items: c.items.length, done: false, duration_sec: null, m4a: null, mp3: null })),
-    changed: true,
-  };
+  let changed = row.chapters.length !== plan.chapters.length;
+  const chapters = plan.chapters.map((c, i) => {
+    const sig = chapterSig(c);
+    const old = row.chapters[i];
+    if (old && old.id === c.id && old.n === c.n && (old.sig === undefined || old.sig === sig)) return old.sig ? old : { ...old, sig };
+    changed = true;
+    return { n: c.n, id: c.id, blocks: c.blocks, items: c.items.length, done: false, duration_sec: null, m4a: null, mp3: null, sig };
+  });
+  return { chapters, changed };
 }
 
 export async function download(files: ObjectStore, path: string, to: string): Promise<boolean> {
@@ -73,6 +86,18 @@ export async function download(files: ObjectStore, path: string, to: string): Pr
 
 export async function upload(files: ObjectStore, file: string, path: string, contentType: string): Promise<void> {
   await files.putStream(AUDIOBOOK_BUCKET, path, Readable.toWeb(createReadStream(file)) as unknown as ReadableStream<Uint8Array>, { contentType, upsert: true });
+}
+
+/** Х1 (#1567): книги ещё нет — ждём и смотрим снова через это время (строка остаётся queued, error wait_book). */
+export const WAIT_BOOK_MS = 30 * 60_000;
+
+/** Есть ли файлы в бакете — параллельно, пачками по 10 (длинная глава не тратит шаг на последовательные HEAD). */
+export async function headMany(files: ObjectStore, paths: readonly string[]): Promise<boolean[]> {
+  const out: boolean[] = [];
+  for (let i = 0; i < paths.length; i += 10) {
+    out.push(...(await Promise.all(paths.slice(i, i + 10).map((p) => files.head(AUDIOBOOK_BUCKET, p).then(Boolean)))));
+  }
+  return out;
 }
 
 /** Отпечаток пути записи для имени промежуточного файла. */
@@ -93,13 +118,14 @@ export async function buildStepB(d: BuildBDeps, familyId: string, id: string): P
 
   const plan = await d.plan(row);
   if (!plan.chapters.length) {
-    await d.store.update(familyId, id, { status: "failed", error: "no_answers" }, ["building"]);
-    return { state: "failed", note: { why: "no_answers" } };
+    // Х1 (#1567): купили раньше, чем появились рассказы, — не ошибка: ждём книгу, сборка начнётся сама
+    await d.store.update(familyId, id, { status: "queued", error: WAIT_BOOK }, ["building"]);
+    return { state: "paused", retryInMs: WAIT_BOOK_MS, note: { why: WAIT_BOOK } };
   }
   const sk = chapterSkeleton(row, plan);
   let chapters = sk.chapters;
   if (sk.changed) {
-    await d.store.update(familyId, id, { chapters, chapters_total: chapters.length, chapters_done: 0, duration_sec: null, error: null }, ["building"]);
+    await d.store.update(familyId, id, { chapters, chapters_total: chapters.length, chapters_done: chapters.filter((c) => c.done).length, duration_sec: null, error: null }, ["building"]);
   }
 
   const idx = chapters.findIndex((c) => !c.done);

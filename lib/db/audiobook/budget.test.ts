@@ -53,4 +53,21 @@ describe.each(stores)("TtsBudgetStore (%s)", (_name, make) => {
     expect(res.filter(Boolean)).toHaveLength(1);
     expect((await s.get(day)).alerted_at).toBe(at.toISOString());
   });
+
+  it("Х1 (#1570): reserve атомарен — параллельные сборки не займут больше лимита; settle досчитывает факт и вызов", async () => {
+    const s = make();
+    const day = freshDay();
+    const res = await Promise.all(Array.from({ length: 10 }, () => s.reserve(day, 0.3, 1)));
+    expect(res.filter(Boolean)).toHaveLength(3);
+    expect((await s.get(day)).spent_usd).toBeCloseTo(0.9, 4);
+    expect(await s.reserve(day, 2, 1)).toBe(false);
+    const d = await s.settle(day, -0.1, 500);
+    expect(d.spent_usd).toBeCloseTo(0.8, 4);
+    expect(d.calls).toBe(1);
+    expect((await s.settle(day, -5, 0)).spent_usd).toBe(0);
+    const fresh = freshDay();
+    expect(await s.reserve(fresh, 0.5, 0.4)).toBe(false);
+    expect((await s.get(fresh)).spent_usd).toBe(0);
+  });
 });
+

@@ -11,6 +11,7 @@ import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { AudiobookPlayer } from "@/components/audiobook/AudiobookPlayer";
 import { playerLabels } from "@/components/audiobook/labels";
 import { audiobookRows, loadTracks } from "@/components/audiobook/server";
+import { shareRev } from "@/lib/audiobook";
 
 export const dynamic = "force-dynamic";
 
@@ -22,7 +23,8 @@ type Props = { params: Promise<{ familyId: string }>; searchParams: Promise<{ s?
 const ID = /^[0-9a-f-]{8,64}$/i;
 
 const load = cache(async (familyId: string, sig: string | undefined) => {
-  if (!ID.test(familyId) || !verifyAudiobookListen(familyId, sig)) return null;
+  // Х1 (#1570): подпись — только действующего номера ссылки (после «Отозвать ссылку» старые не открываются)
+  if (!ID.test(familyId) || !verifyAudiobookListen(familyId, sig, undefined, await shareRev(familyId))) return null;
   const view = await familyById(familyId, false).catch(() => null);
   if (!view) return null;
   const { family } = view;

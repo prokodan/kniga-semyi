@@ -806,8 +806,10 @@ async function coverAudiobook(family: import("@/lib/voices/flag").FamilyCtx, lan
   try {
     const { status } = await import("@/lib/audiobook");
     const rows = await status(family.id);
-    if (!rows.some((r) => r.status !== "awaiting_payment")) return null;
-    return { url: audiobookListenUrl(origin, family.id), label: makeT(lang as Locale)("abu.qr.pdf") };
+    // Х1 (#1526): после возврата QR аудиокниги на обложке нет
+    if (!rows.some((r) => r.status !== "awaiting_payment" && !(r.status === "failed" && r.error === "refunded"))) return null;
+    const { shareRev } = await import("@/lib/audiobook");
+    return { url: audiobookListenUrl(origin, family.id, undefined, await shareRev(family.id)), label: makeT(lang as Locale)("abu.qr.pdf") };
   } catch (e) {
     console.warn(`[book] ${family.id.slice(0, 8)}: аудиокнига для обложки не прочиталась — ${e instanceof Error ? e.message.slice(0, 80) : e}`);
     return null;

@@ -138,6 +138,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "api.pay.refundedAll": "Siparişin tamamı zaten iade edildi",
   "api.pay.refundOnlyPaid": "Yalnızca ödenmiş bir sipariş iade edilebilir",
   "api.pay.refundPromo": "Siparişin tamamı promosyon koduyla ödendi — iade edilecek bir şey yok",
+  "api.pay.refundAudiobook": "Seslendirmen sesli kitabı okumaya başladı — ses onaylandıktan sonra sesli kitap için iade yapılmaz. Hata bizdeyse destek ekibi promosyon kodu verir.",
   "api.pay.refundAmount": "İade tutarı sıfırdan büyük, tam sayı tenge olmalı",
   "api.pay.refundTooMuch": "Tutar siparişte kalan miktardan fazla: en çok {left} ₸ iade edilebilir",
   "api.pay.refundMin": "En küçük kısmi iade — {min} ₸",

@@ -16,7 +16,7 @@ export async function audiobookRows(familyId: string): Promise<AudiobookView[]> 
   return rows.filter(purchased);
 }
 
-export const toProgress = (v: AudiobookView): ProgressRow => ({ id: v.id, track: v.track, lang: v.lang, status: v.status, chaptersDone: v.chaptersDone, chaptersTotal: v.chaptersTotal });
+export const toProgress = (v: AudiobookView): ProgressRow => ({ id: v.id, track: v.track, lang: v.lang, status: v.status, chaptersDone: v.chaptersDone, chaptersTotal: v.chaptersTotal, error: v.error });
 
 /** Имя файла .m4b для скачивания — без имён семьи (приватность №1): «audiobook-ru-a.m4b». */
 export const m4bName = (v: Pick<AudiobookView, "lang" | "track">) => `audiobook-${v.lang}-${v.track.toLowerCase()}.m4b`;

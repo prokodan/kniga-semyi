@@ -2,19 +2,37 @@
 // А3 (флаг audiobook_v1, #1552): «Поделиться с родными» — ссылка только на прослушивание (/listen/audiobook/<семья>?s=…, та же,
 // что в QR книги) и QR на экране. Кнопка «Отправить» — системное меню телефона (navigator.share), иначе копирование.
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 import { buttonCls } from "@/components/ui/v3/Button";
 
 export function ShareAudiobook({
   url,
   qr,
   labels,
+  revokeUrl,
 }: {
   url: string;
+  /** Х1 (#1570): POST — отозвать ссылку (старые ссылки и QR прежнего PDF перестают открываться); null — кнопки нет (нет права) */
+  revokeUrl?: string | null;
   /** SVG QR (lib/book/qr.qrSvg — свой вывод, без внешних данных) */
   qr: string;
-  labels: { title: string; note: string; copy: string; copied: string; send: string; qrNote: string };
+  labels: { title: string; note: string; copy: string; copied: string; send: string; qrNote: string; revoke?: string; revokeAsk?: string; revokeFailed?: string };
 }) {
   const [copied, setCopied] = useState(false);
+  const [revoking, setRevoking] = useState<"idle" | "busy" | "failed">("idle");
+  const router = useRouter();
+  const revoke = async () => {
+    if (!revokeUrl || !window.confirm(labels.revokeAsk ?? "")) return;
+    setRevoking("busy");
+    try {
+      const r = await fetch(revokeUrl, { method: "POST" });
+      if (!r.ok) throw new Error(String(r.status));
+      setRevoking("idle");
+      router.refresh();
+    } catch {
+      setRevoking("failed");
+    }
+  };
   const canShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
   const copy = async () => {
     try {
@@ -44,6 +62,14 @@ export function ShareAudiobook({
           {copied ? labels.copied : labels.copy}
         </button>
       </div>
+      {revokeUrl && labels.revoke && (
+        <div className="flex flex-col gap-1">
+          <button type="button" className={buttonCls("secondary", "md", "light", "w-full")} onClick={() => void revoke()} disabled={revoking === "busy"} data-testid="ab-share-revoke">
+            {labels.revoke}
+          </button>
+          {revoking === "failed" && <p className="text-ink-soft" role="status">{labels.revokeFailed}</p>}
+        </div>
+      )}
     </section>
   );
 }

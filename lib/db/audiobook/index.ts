@@ -10,10 +10,36 @@ import { SqlAudiobookStore } from "./sql";
 import { MemoryTtsBudgetStore, type TtsBudgetStore } from "@/lib/audiobook/budget";
 import { DEFAULT_DATA_REGION } from "@/lib/regions/registry";
 import { SqlTtsBudgetStore } from "./budget";
+import { MemoryAudiobookLocks, MemoryAudiobookShares, type AudiobookLocks, type AudiobookShares } from "@/lib/audiobook/aux";
+import { SqlAudiobookLocks, SqlAudiobookShares } from "./aux";
 
 export { SqlAudiobookStore, SqlTtsBudgetStore };
 
-const g = globalThis as { __audiobookMemory?: MemoryAudiobookStore; __ttsBudgetMemory?: MemoryTtsBudgetStore };
+const g = globalThis as {
+  __audiobookMemory?: MemoryAudiobookStore;
+  __ttsBudgetMemory?: MemoryTtsBudgetStore;
+  __abLocksMemory?: MemoryAudiobookLocks;
+  __abSharesMemory?: MemoryAudiobookShares;
+};
+
+/** Х1 (#1570): замки аудиокниги — в базе региона по умолчанию (как бюджет: синтез общий). */
+export function audiobookLocks(): AudiobookLocks | null {
+  const db = sqlFor("audiobook", DEFAULT_DATA_REGION);
+  if (db) return new SqlAudiobookLocks(db);
+  if (appEnvRaw() === "production") return null;
+  return (g.__abLocksMemory ??= new MemoryAudiobookLocks());
+}
+
+/**
+ * Х1 (#1570): номер ссылки родных — в базе региона по умолчанию: страница родных открывается без токена и без области семьи,
+ * а в строке только id семьи и число (без содержимого).
+ */
+export function audiobookShares(): AudiobookShares | null {
+  const db = sqlFor("audiobook", DEFAULT_DATA_REGION);
+  if (db) return new SqlAudiobookShares(db);
+  if (appEnvRaw() === "production") return null;
+  return (g.__abSharesMemory ??= new MemoryAudiobookShares());
+}
 
 /**
  * А2 (#1553): сутки бюджета синтеза аудиокниг — одна таблица на сервис (Vertex один), в базе региона по умолчанию (eu),

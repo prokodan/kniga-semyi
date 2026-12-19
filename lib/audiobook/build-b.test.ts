@@ -15,7 +15,7 @@ import { readBytes } from "@/lib/db/storage/types";
 import { makeAudio } from "@/lib/media/audiobook-fixtures";
 import { measureLufs, mp4Duration } from "@/lib/media/audiobook";
 import { findFfmpeg, resetFfmpegForTests, runFfmpeg, scratchDir } from "@/lib/media/ffmpeg";
-import { buildStepB, chapterSkeleton, pathTag, type BuildBDeps } from "./build-b";
+import { buildStepB, chapterSig, chapterSkeleton, pathTag, WAIT_BOOK_MS, type BuildBDeps } from "./build-b";
 import { chapterLabel, chapterTitleText } from "./intro";
 import { planTrackB, type PlanStory } from "./plan";
 import { MemoryAudiobookStore } from "./store";
@@ -161,6 +161,18 @@ describe("А1 план дорожки B", () => {
     expect(chapterSkeleton({ chapters: done }, fewer).changed).toBe(true);
   });
 
+  it("Х1 #1567: новый ответ в главе — заново только эта глава, остальные готовые остаются", () => {
+    const plan = planTrackB(std, stories(), { bankText: () => null, lang: "ru" });
+    const built = chapterSkeleton({ chapters: [] }, plan).chapters.map((c) => ({ ...c, done: true, m4a: `m${c.n}`, mp3: null, duration_sec: 10 }));
+    expect(built.every((c) => c.sig === chapterSig(plan.chapters[built.indexOf(c)]!))).toBe(true);
+    const grown = structuredClone(plan);
+    grown.chapters[0]!.items[0]!.answers.push({ ...grown.chapters[0]!.items[0]!.answers[0]!, path: rec(S.a, "new.webm"), part: 9 });
+    const next = chapterSkeleton({ chapters: built }, grown);
+    expect(next.changed).toBe(true);
+    expect(next.chapters[0]!.done).toBe(false);
+    expect(next.chapters.slice(1)).toEqual(built.slice(1));
+  });
+
   it("пути: папка семьи / audiobook / язык / дорожка; работа — по отпечатку пути записи", () => {
     expect(chapterPaths(FAM, "ru", "B", 2)).toEqual({ m4a: `${FAM}/audiobook/ru/b/ch-02.m4a`, mp3: `${FAM}/audiobook/ru/b/ch-02.mp3` });
     expect(bookPath(FAM, "ko", "A")).toBe(`${FAM}/audiobook/ko/a/book.m4b`);
@@ -262,12 +274,12 @@ describe("А1 сборка дорожки B (ffmpeg, шифрование)", () 
     180_000,
   );
 
-  it("нет ответов — ошибка no_answers; дорожка A — не эта сборка", async () => {
+  it("Х1 #1567: ответов ещё нет — ждём книгу (queued, wait_book), не ошибка; дорожка A — не эта сборка", async () => {
     const s = setup();
     const { row } = await s.store.ensure({ family_id: FAM, lang: "ru", track: "B", status: "queued" });
     const r = await buildStepB(deps(s, { plan: async () => ({ lang: "ru", chapters: [], answers: 0 }) }), FAM, row.id);
-    expect(r).toEqual({ state: "failed", note: { why: "no_answers" } });
-    expect((await s.store.get(FAM, row.id))!).toMatchObject({ status: "failed", error: "no_answers" });
+    expect(r).toEqual({ state: "paused", retryInMs: WAIT_BOOK_MS, note: { why: "wait_book" } });
+    expect((await s.store.get(FAM, row.id))!).toMatchObject({ status: "queued", error: "wait_book" });
     const a = await s.store.ensure({ family_id: FAM, lang: "ru", track: "A", status: "queued" });
     expect((await buildStepB(deps(s), FAM, a.row.id)).state).toBe("skipped");
   });

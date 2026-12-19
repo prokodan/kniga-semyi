@@ -132,6 +132,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "api.pay.refundedAll": "이미 전액 환불된 주문이에요",
   "api.pay.refundOnlyPaid": "결제된 주문만 환불할 수 있어요",
   "api.pay.refundPromo": "프로모션 코드로 전액 결제된 주문이라 환불할 금액이 없어요",
+  "api.pay.refundAudiobook": "성우가 이미 오디오북 낭독을 시작했어요. 목소리를 확인한 뒤에는 오디오북 환불이 되지 않아요. 저희 쪽 오류라면 고객지원에서 프로모션 코드를 드려요.",
   "api.pay.refundAmount": "환불 금액은 0보다 큰 정수(텡게)여야 해요",
   "api.pay.refundTooMuch": "주문 잔액보다 많아요. 최대 {left} ₸까지 환불할 수 있어요",
   "api.pay.refundMin": "부분 환불은 최소 {min} ₸부터예요",

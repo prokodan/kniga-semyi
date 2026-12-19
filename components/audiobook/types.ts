@@ -33,4 +33,6 @@ export interface ProgressRow {
   status: AudiobookStatus;
   chaptersDone: number;
   chaptersTotal: number;
+  /** Х1: код строки для экрана (wait_book, synth:<код>, refunded, build:<код>) — без текста модели */
+  error?: string | null;
 }

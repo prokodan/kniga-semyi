@@ -237,6 +237,38 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       },
     },
     {
+      name: "audiobook.sweep",
+      description:
+        "Х1 (#1569, #1567, флаг audiobook_v1): сторож аудиокниг — строки «в очереди» / «собирается» без движения > 45 мин снова ставятся " +
+        "на сборку (ключ тот же, дубль не страшен); готовая дорожка B раз в 6 ч сверяется с рассказами: новые ответы — пересборка только изменённых глав",
+      schedule: "*/20 * * * *",
+      timeoutMs: 40_000,
+      maxAttempts: 2,
+      async run(_p, ctx) {
+        const { REGION_IDS } = await import("@/lib/regions/registry");
+        const { audiobookStore } = await import("@/lib/db/audiobook");
+        const { sweepAudiobooks } = await import("@/lib/audiobook/sweep");
+        const { AUDIOBOOK_JOB, audiobookFlagOn, audiobookJobKey } = await import("@/lib/audiobook");
+        const { loadTrackBPlan } = await import("@/lib/audiobook/source");
+        let requeued = 0;
+        let refreshed = 0;
+        for (const region of REGION_IDS) {
+          let store: ReturnType<typeof audiobookStore> = null;
+          try {
+            store = audiobookStore(region);
+          } catch {
+            store = null;
+          }
+          if (!store) continue;
+          const r = await sweepAudiobooks({ store, region, now: ctx.now(), flagOn: audiobookFlagOn, plan: loadTrackBPlan, enqueue: (s) => ctx.enqueue(s), jobKind: AUDIOBOOK_JOB, jobKey: audiobookJobKey });
+          requeued += r.requeued;
+          refreshed += r.refreshed;
+        }
+        if (requeued || refreshed) console.log(`[jobs] аудиокниги: снова в очереди ${requeued}, дособрать ${refreshed}`);
+        return { note: { requeued, refreshed } };
+      },
+    },
+    {
       name: "audio.compat",
       description:
         "А4-4 (#1043): копия зашифрованной записи для iPhone < iOS 17 (`*.aac.m4a`) — расшифровка ключом семьи → ffmpeg (AAC) → " +

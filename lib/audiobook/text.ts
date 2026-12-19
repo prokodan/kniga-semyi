@@ -33,6 +33,8 @@ export interface TrackAChapter {
   /** Фразы по порядку чтения: сначала заставка (intro штук), потом текст главы */
   paras: string[];
   intro: number;
+  /** Х1 (#1574): живые записи главы (ответ рассказчика, голос родного) — звучат перед фразой с индексом at */
+  live?: { key: string; part: number; path: string; durationSec: number | null; at: number }[];
 }
 
 export interface TrackAPlan {

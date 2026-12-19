@@ -104,6 +104,17 @@ export interface AudiobookTtsDays {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface AudiobookLocks {
+  key: string;
+  until: ColumnType<string, string | Date, string | Date>;
+}
+
+export interface AudiobookShares {
+  family_id: string;
+  rev: Generated<number>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface Audiobooks {
   id: Generated<string>;
   family_id: string;
@@ -1142,6 +1153,8 @@ export interface DB {
   app_settings: AppSettings;
   audiobook_tts_days: AudiobookTtsDays;
   audiobooks: Audiobooks;
+  audiobook_locks: AudiobookLocks;
+  audiobook_shares: AudiobookShares;
   auth_codes: AuthCodes;
   auth_rate: AuthRate;
   auth_sessions: AuthSessions;

@@ -11,7 +11,24 @@ import { building } from "./order";
 import type { ProgressRow } from "./types";
 
 export type ProgressLabels = Record<
-  "trackB" | "trackA" | "awaiting_payment" | "awaiting_confirm" | "queued" | "building" | "buildingStart" | "ready" | "failed" | "slow" | "note" | "confirmCta",
+  | "trackB"
+  | "trackA"
+  | "awaiting_payment"
+  | "awaiting_confirm"
+  | "queued"
+  | "building"
+  | "buildingStart"
+  | "ready"
+  | "failed"
+  | "slow"
+  | "note"
+  | "confirmCta"
+  // Х1 (#1567, #1568, #1526): ждём книгу, диктор не смог прочитать абзац, возврат, «Повторить»
+  | "waitBook"
+  | "failedSynth"
+  | "refunded"
+  | "retry"
+  | "retryFailed",
   string
 >;
 
@@ -20,11 +37,17 @@ export const SLOW_MS = 15 * 60_000;
 
 /** Строка статуса дорожки (чистая — тест без браузера). */
 export function statusLine(r: ProgressRow, l: ProgressLabels): string {
+  if (r.status === "queued" && r.error === "wait_book") return l.waitBook;
+  if (r.status === "failed" && r.error === "refunded") return l.refunded;
+  if (r.status === "failed" && r.error?.startsWith("synth:")) return l.failedSynth;
   if (r.status === "building") return r.chaptersTotal > 0 ? l.building.replace("{done}", String(r.chaptersDone)).replace("{total}", String(r.chaptersTotal)) : l.buildingStart;
   return l[r.status];
 }
 
-const sig = (rows: readonly ProgressRow[]) => rows.map((r) => `${r.id}:${r.status}:${r.chaptersDone}:${r.chaptersTotal}`).join("|");
+const sig = (rows: readonly ProgressRow[]) => rows.map((r) => `${r.id}:${r.status}:${r.chaptersDone}:${r.chaptersTotal}:${r.error ?? ""}`).join("|");
+
+/** Х1 (#1567, #1568): бесплатный «Повторить» — только у ошибки сборки (после возврата денег — нет). */
+export const canRetry = (r: ProgressRow) => r.status === "failed" && r.error !== "refunded";
 
 export function AudiobookProgress({
   token,
@@ -45,6 +68,7 @@ export function AudiobookProgress({
   const [polled, setRows] = useState<ProgressRow[] | null>(null);
   const rows = polled ?? initial;
   const [slow, setSlow] = useState(false);
+  const [retrying, setRetrying] = useState<Record<string, "busy" | "failed">>({});
   const changed = useRef(0);
   const last = useRef(sig(initial));
 
@@ -77,6 +101,23 @@ export function AudiobookProgress({
     };
   }, [active, token, router]);
 
+  const retry = async (id: string) => {
+    setRetrying((m) => ({ ...m, [id]: "busy" }));
+    try {
+      const res = await fetch(`/api/families/${encodeURIComponent(token)}/audiobook/${encodeURIComponent(id)}/retry`, { method: "POST" });
+      if (!res.ok) throw new Error(String(res.status));
+      const row = ((await res.json()) as { audiobook?: ProgressRow }).audiobook;
+      if (row) setRows(rows.map((x) => (x.id === id ? row : x)));
+      setRetrying((m) => {
+        const { [id]: _done, ...rest } = m;
+        void _done;
+        return rest;
+      });
+    } catch {
+      setRetrying((m) => ({ ...m, [id]: "failed" }));
+    }
+  };
+
   const shown = rows.filter((r) => r.status !== "ready" || r.chaptersTotal === 0);
   if (!shown.length) return null;
   return (
@@ -95,6 +136,12 @@ export function AudiobookProgress({
                 <div className="h-full rounded-full bg-copper transition-all" style={{ width: `${Math.max(4, pct)}%` }} />
               </div>
             )}
+            {canRetry(r) && (
+              <button type="button" className={buttonCls("secondary", "md", "light", "w-full")} onClick={() => void retry(r.id)} disabled={retrying[r.id] === "busy"} data-testid={`ab-retry-${r.track}-${r.lang}`}>
+                {labels.retry}
+              </button>
+            )}
+            {retrying[r.id] === "failed" && <p className="text-ink-soft" role="status">{labels.retryFailed}</p>}
             {confirm && (
               <Link href={confirm} className={buttonCls("primary", "lg", "light", "w-full")} data-testid="ab-confirm-link">
                 {labels.confirmCta}

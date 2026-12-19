@@ -20,12 +20,12 @@ import { join } from "node:path";
 import { buildChapterAudio, buildM4b, cleanAnswer, type Piece } from "@/lib/media/audiobook";
 import { scratchDir, TranscodeError } from "@/lib/media/ffmpeg";
 import type { ObjectStore } from "@/lib/db/storage/types";
-import { BUILD_STALE_MS, download, upload, type StepResult } from "./build-b";
-import type { Gate } from "./budget";
+import { BUILD_STALE_MS, download, headMany, pathTag, upload, WAIT_BOOK_MS, type StepResult } from "./build-b";
+import type { Gate, Held } from "./budget";
 import { NARRATOR_MODEL, NARRATOR_STYLE, parseVoice, voiceString, type NarratorGender } from "./narrator";
 import type { AudiobookStore } from "./store";
 import type { TrackAChapter, TrackAPlan } from "./text";
-import { AUDIOBOOK_BUCKET, bookPath, chapterPaths, paraPath, type AudiobookChapter, type AudiobookRow } from "./types";
+import { AUDIOBOOK_BUCKET, bookPath, chapterPaths, liveWorkPath, paraPath, WAIT_BOOK, type AudiobookChapter, type AudiobookRow } from "./types";
 
 /** Не начинать синтез абзаца, если до срока меньше (вызов TTS длинного абзаца — до ~25 с, плюс ffmpeg и загрузка). */
 export const SYNTH_RESERVE_MS = 40_000;
@@ -45,10 +45,41 @@ export interface SynthOut {
 
 /** Синтез недоступен сейчас (провайдер отказал / остывает) — пауза и продолжение позже тем же голосом. */
 export class NarratorUnavailableError extends Error {
-  constructor(readonly code: string) {
+  /** paid — провайдер, вероятно, списал за вызов (bad_output у Vertex): в бюджет идёт вход */
+  constructor(
+    readonly code: string,
+    readonly paid = false,
+  ) {
     super(`narrator: ${code}`);
     this.name = "NarratorUnavailableError";
   }
+}
+
+/** Х1 (#1569): меньше этого до срока в начале шага — даже первый абзац не начинаем (новый шаг получит полный срок). */
+export const SYNTH_MIN_MS = 20_000;
+/** Х1 (#1569): пауза перед новым шагом, когда этот не успел ничего синтезировать. */
+export const IDLE_PAUSE_MS = 5_000;
+/**
+ * Х1 (#1568): сколько подряд сбоев одного абзаца терпим, потом строка → failed `synth:<код>` (повтор — бесплатно, кнопкой).
+ * bad_output (Vertex вернул слишком короткое аудио) — почти наверняка повторится: 3; провайдер недоступен (402, сеть) — 8,
+ * паузы растут 2 → 4 → … → 30 мин (≈ 2 ч всего). rate_limited (квота) — пауза без счёта, как бюджет.
+ */
+export const PARA_FAIL_MAX: Readonly<Record<string, number>> = { bad_output: 3, unavailable: 8 };
+export const failPauseMs = (n: number) => Math.min(30 * 60_000, 2 * 60_000 * 2 ** Math.max(0, n - 1));
+/** Х1 (#1568): сбой абзаца, который считаем: отпечаток абзаца и сколько раз подряд. */
+export interface ParaFail {
+  hash: string;
+  n: number;
+}
+
+/** Х1 (#1574): живая запись в главе A — почищенная копия кэшируется (liveWorkPath). */
+export interface LiveAudio {
+  /** id рассказа / голоса (uuid) */
+  key: string;
+  part: number;
+  /** Путь записи в бакете audio (папка семьи) */
+  path: string;
+  durationSec: number | null;
 }
 
 export interface BuildADeps {
@@ -60,15 +91,25 @@ export interface BuildADeps {
   voice(gender: NarratorGender): Promise<string>;
   /** Синтез одного абзаца выбранным голосом и моделью; недоступен — NarratorUnavailableError */
   synth(text: string, v: { model: string; voice: string }, o: { familyId: string; lang: string; deadline: number }): Promise<SynthOut>;
-  /** Бюджет и квота: можно ли звать синтез; учёт расхода вызова */
-  budget: { check(): Promise<Gate>; spend(o: { model: string; chars: number; durationSec: number; paid: boolean }): Promise<void> };
+  /**
+   * Бюджет и квота: можно ли звать синтез (с est — атомарно занять оценку вызова, Х1 #1570); учёт расхода вызова
+   * (held — занятое досчитывается до факта; failed — неудачный вызов: считается вызовом, деньги — только входа, если платный).
+   */
+  budget: BudgetPort;
   now(): number;
   deadline: number;
   bin?: string;
   title?: string;
+  /** Х1 (#1568): прошлый сбой абзаца (из задания) — счёт подряд */
+  fail?: ParaFail | null;
 }
 
-export type StepAResult = StepResult | { state: "paused"; retryInMs: number; note: Record<string, number | string> };
+export interface BudgetPort {
+  check(est?: { model: string; chars: number }): Promise<Gate & { held?: Held }>;
+  spend(o: { model: string; chars: number; durationSec: number; paid: boolean; held?: Held; failed?: boolean }): Promise<void>;
+}
+
+export type StepAResult = StepResult | { state: "paused"; retryInMs: number; note: Record<string, number | string>; fail?: ParaFail };
 
 /** Отпечаток абзаца: текст для голоса + модель + голос + стиль + язык. */
 export function paraHash(text: string, v: { model: string; voice: string }, lang: string, style = NARRATOR_STYLE): string {
@@ -108,8 +149,9 @@ export async function buildStepA(d: BuildADeps, familyId: string, id: string): P
   }
   const plan = text.plan;
   if (!plan.chapters.length) {
-    await d.store.update(familyId, id, { status: "failed", error: "no_text" }, ["building"]);
-    return { state: "failed", note: { why: "no_text" } };
+    // Х1 (#1567): книга ещё не готова (купили заранее) — строка ждёт в очереди, задание заглянет позже; не «ошибка навсегда»
+    await d.store.update(familyId, id, { status: "queued", error: WAIT_BOOK }, ["building"]);
+    return { state: "paused", retryInMs: WAIT_BOOK_MS, note: { why: WAIT_BOOK } };
   }
   const sk = chapterSkeletonA(row, plan);
   let chapters = sk.chapters;
@@ -120,7 +162,11 @@ export async function buildStepA(d: BuildADeps, familyId: string, id: string): P
   const idx = chapters.findIndex((c) => !c.done);
   if (idx >= 0) {
     const r = await buildChapter(d, row, plan.chapters[idx]!, v, text.speak);
-    if (r.state === "paused") return { state: "paused", retryInMs: r.retryInMs, note: { chapter: idx + 1, ...r.note } };
+    if (r.state === "failed") {
+      await d.store.update(familyId, id, { status: "failed", error: `synth:${r.code}` }, ["building"]);
+      return { state: "failed", note: { chapter: idx + 1, why: `synth:${r.code}`, ...r.note } };
+    }
+    if (r.state === "paused") return { state: "paused", retryInMs: r.retryInMs, note: { chapter: idx + 1, ...r.note }, ...(r.fail ? { fail: r.fail } : {}) };
     if (r.state !== "done") return { state: "more", note: { chapter: idx + 1, ...r.note } };
     chapters = chapters.map((c, i) => (i === idx ? { ...c, done: true, duration_sec: r.durationSec, m4a: r.m4a, mp3: r.mp3 } : c));
     const doneN = chapters.filter((c) => c.done).length;
@@ -155,62 +201,140 @@ export async function buildStepA(d: BuildADeps, familyId: string, id: string): P
 type ChapterResult =
   | { state: "done"; durationSec: number | null; m4a: string | null; mp3: string | null; note: Record<string, number> }
   | { state: "more"; note: Record<string, number> }
-  | { state: "paused"; retryInMs: number; note: Record<string, number | string> };
+  | { state: "paused"; retryInMs: number; note: Record<string, number | string>; fail?: ParaFail }
+  | { state: "failed"; code: string; note: Record<string, number> };
+
+/** Сырой ответ синтеза абзаца (до чистки): упала чистка или загрузка — следующий шаг чистит его, не синтезируя заново. */
+const rawPath = (p: string) => p.replace(/\.m4a$/, ".raw.wav");
 
 async function buildChapter(d: BuildADeps, row: AudiobookRow, ch: TrackAChapter, v: { model: string; voice: string }, speak: (t: string) => string): Promise<ChapterResult> {
   const fam = row.family_id;
   const dir = await scratchDir("ab-ch-a");
-  const note = { synth: 0, cached: 0 };
+  const note = { synth: 0, cached: 0, live: 0, liveMissing: 0 };
   let worked = false;
+  const clean = async (wav: string, to: string) => {
+    const m4a = join(dir, "para.m4a");
+    try {
+      // паузы > 1,5 с ужимаются; шумоподавления нет — у диктора нечего давить
+      await cleanAnswer(wav, m4a, { timeoutMs: Math.max(5_000, d.deadline - d.now() - 3_000), bin: d.bin, denoise: false });
+    } finally {
+      await rm(wav, { force: true });
+    }
+    await upload(d.files, m4a, to, "audio/mp4");
+    await rm(m4a, { force: true });
+  };
   try {
-    // 1. абзацы (кэш work/ по отпечатку)
-    const paths: string[] = [];
-    for (const para of ch.paras) {
-      const say = speak(para);
-      const p = paraPath(fam, row.lang, paraHash(say, v, row.lang));
-      paths.push(p);
-      if (await d.files.head(AUDIOBOOK_BUCKET, p)) {
+    // 1. абзацы (кэш work/ по отпечатку); наличие — одним проходом параллельно (Х1 #1569: head по одному съедал шаг)
+    const says = ch.paras.map((para) => speak(para));
+    const paths = says.map((say) => paraPath(fam, row.lang, paraHash(say, v, row.lang)));
+    const have = await headMany(d.files, paths);
+    for (let k = 0; k < paths.length; k++) {
+      const p = paths[k]!;
+      const say = says[k]!;
+      if (have[k]) {
         note.cached++;
         continue;
       }
-      if (d.deadline - d.now() < SYNTH_RESERVE_MS) return { state: "more", note };
-      const g = await d.budget.check();
+      // Х1 (#1570): сырой ответ прошлого шага есть (упала чистка / загрузка) — чистим его, синтез не повторяем
+      const raw = rawPath(p);
+      const wav = join(dir, "para.wav");
+      if (await download(d.files, raw, wav)) {
+        await clean(wav, p);
+        await d.files.delete(AUDIOBOOK_BUCKET, [raw]).catch(() => undefined);
+        note.synth++;
+        worked = true;
+        continue;
+      }
+      // Х1 (#1569): первый абзац шага начинаем при меньшем запасе — шаг без прогресса не уходит в цепочку «ещё»
+      const left = d.deadline - d.now();
+      if (left < (worked ? SYNTH_RESERVE_MS : SYNTH_MIN_MS)) return worked ? { state: "more", note } : { state: "paused", retryInMs: IDLE_PAUSE_MS, note: { ...note, pause: "idle" } };
+      const hash = p.slice(p.lastIndexOf("/p-") + 3, -4);
+      const g = await d.budget.check({ model: v.model, chars: say.length });
       if (!g.ok) return worked ? { state: "more", note } : { state: "paused", retryInMs: g.retryInMs, note: { ...note, pause: g.why } };
       let out: SynthOut;
       try {
         out = await d.synth(say, v, { familyId: fam, lang: row.lang, deadline: d.deadline - 10_000 });
       } catch (e) {
         if (e instanceof NarratorUnavailableError) {
-          if (d.deadline - d.now() < SYNTH_RESERVE_MS) return { state: "more", note };
-          return { state: "paused", retryInMs: e.code === "rate_limited" ? 3 * 60_000 : 2 * 60_000, note: { ...note, pause: e.code } };
+          // Х1 (#1568): неудачный вызов — в бюджет (вызов; вход — если провайдер, вероятно, списал), занятое — назад
+          await d.budget.spend({ model: v.model, chars: say.length, durationSec: 0, paid: e.paid, held: g.held, failed: true });
+          if (e.code === "rate_limited") return worked ? { state: "more", note } : { state: "paused", retryInMs: 3 * 60_000, note: { ...note, pause: e.code } };
+          const code = e.code === "bad_output" ? "bad_output" : "unavailable";
+          const n = d.fail?.hash === hash ? d.fail.n + 1 : 1;
+          if (n >= (PARA_FAIL_MAX[code] ?? 8)) return { state: "failed", code, note: { ...note, fails: n } };
+          return { state: "paused", retryInMs: failPauseMs(n), note: { ...note, pause: code, fails: n }, fail: { hash, n } };
         }
+        await d.budget.spend({ model: v.model, chars: say.length, durationSec: 0, paid: false, held: g.held, failed: true });
         throw e;
       }
-      await d.budget.spend({ model: out.model, chars: say.length, durationSec: out.durationSec, paid: out.paid });
+      await d.budget.spend({ model: out.model, chars: say.length, durationSec: out.durationSec, paid: out.paid, held: g.held });
       worked = true;
-      const wav = join(dir, "para.wav");
-      const m4a = join(dir, "para.m4a");
       await writeFile(wav, out.wav, { mode: 0o600 });
-      try {
-        // паузы > 1,5 с ужимаются; шумоподавления нет — у диктора нечего давить
-        await cleanAnswer(wav, m4a, { timeoutMs: Math.max(5_000, d.deadline - d.now() - 3_000), bin: d.bin, denoise: false });
-      } finally {
-        await rm(wav, { force: true });
-      }
-      await upload(d.files, m4a, p, "audio/mp4");
-      await rm(m4a, { force: true });
+      // сырой ответ — сразу в хранилище: упадёт чистка — следующий шаг не платит за синтез второй раз
+      await upload(d.files, wav, raw, "audio/wav");
+      await clean(wav, p);
+      await d.files.delete(AUDIOBOOK_BUCKET, [raw]).catch(() => undefined);
       note.synth++;
     }
 
-    // 2. склейка главы
-    const estSec = ch.paras.reduce((a, t) => a + t.length / CHARS_PER_SEC, 0);
+    // 2. живые записи главы (Х1 #1574: ответы рассказчика на вопросы родных, голоса родных) — чистка с кэшем, как у B
+    const lives = ch.live ?? [];
+    const liveWork = new Map<number, string>();
+    const liveHave = await headMany(
+      d.files,
+      lives.map((l) => liveWorkPath(fam, row.lang, l.key, l.part, pathTag(l.path))),
+    );
+    for (let k = 0; k < lives.length; k++) {
+      const l = lives[k]!;
+      const wp = liveWorkPath(fam, row.lang, l.key, l.part, pathTag(l.path));
+      if (liveHave[k]) {
+        liveWork.set(k, wp);
+        continue;
+      }
+      if (worked && d.deadline - d.now() < SYNTH_RESERVE_MS) return { state: "more", note };
+      worked = true;
+      const src = join(dir, `live-src.${/\.([a-z0-9]{2,5})$/i.exec(l.path)?.[1] ?? "bin"}`);
+      if (!(await download(d.files, l.path, src))) {
+        note.liveMissing++;
+        continue;
+      }
+      const out = join(dir, "live.m4a");
+      try {
+        await cleanAnswer(src, out, { timeoutMs: Math.max(5_000, d.deadline - d.now() - 3_000), bin: d.bin, denoise: true });
+      } catch (e) {
+        if (e instanceof TranscodeError && (e.code === "ffmpeg" || e.code === "empty")) {
+          note.liveMissing++;
+          continue;
+        }
+        throw e;
+      } finally {
+        await rm(src, { force: true });
+      }
+      await upload(d.files, out, wp, "audio/mp4");
+      await rm(out, { force: true });
+      liveWork.set(k, wp);
+      note.live++;
+    }
+
+    // 3. склейка главы
+    const estSec = ch.paras.reduce((a, t) => a + t.length / CHARS_PER_SEC, 0) + lives.reduce((a, l) => a + (l.durationSec ?? 60), 0);
     if (worked && d.deadline - d.now() < ASSEMBLE_BASE_MS + estSec * ASSEMBLE_MS_PER_SEC) return { state: "more", note };
     const pieces: Piece[] = [];
+    const addLive = async (at: number) => {
+      for (let k = 0; k < lives.length; k++) {
+        if (lives[k]!.at !== at || !liveWork.has(k)) continue;
+        const f = join(dir, `l${k}.m4a`);
+        if (!(await download(d.files, liveWork.get(k)!, f))) throw new Error("audiobook: нет живой записи");
+        pieces.push({ kind: "answer", file: f });
+      }
+    };
     for (let k = 0; k < paths.length; k++) {
+      await addLive(k);
       const f = join(dir, `p${k}.m4a`);
       if (!(await download(d.files, paths[k]!, f))) throw new Error("audiobook: нет озвученного абзаца");
       pieces.push({ kind: "answer", file: f });
     }
+    await addLive(paths.length);
     const out = { m4a: join(dir, "ch.m4a"), mp3: join(dir, "ch.mp3") };
     const durationSec = await buildChapterAudio(pieces, out, { title: ch.label, track: ch.n }, { timeoutMs: Math.max(5_000, d.deadline - d.now() - 3_000), bin: d.bin });
     if (!(await stat(out.mp3).catch(() => null))?.size) throw new TranscodeError("empty");

@@ -85,6 +85,12 @@ export interface PaymentsDeps {
   onPaid?(order: OrderRow): Promise<void>;
   /** S3d: тревога в бот — только № заказа, сумма и коды (без id семьи и имён). */
   alert?(key: "payments_duplicate", text: string): Promise<void>;
+  /**
+   * Х1 (#1526): правила возврата аудиокниги. blocked — диктор уже начал (семья подтвердила «Книгу вслух»): возврата нет
+   * (наша ошибка — промокод через поддержку); stopped — возврат прошёл: незаконченная сборка останавливается. Ошибка stopped
+   * возврат не ломает.
+   */
+  audiobookRefund?: { blocked(order: OrderRow): Promise<boolean>; stopped(order: OrderRow): Promise<void> };
 }
 
 export interface CartInput {
@@ -586,7 +592,11 @@ export function createPayments(deps: PaymentsDeps) {
     // S3d (#1015, Р13): печать — только до типографии. После отметки «передано в типографию» вернуть можно лишь по браку.
     const ps = printStatusOf(order);
     if ((ps === "sent_to_print" || ps === "shipped") && reason !== "defect") throw new PaymentError("not_refundable", IN_PRINT_REFUND_RU);
-    return providerRefund(order, reason, want, by);
+    const audio = deps.audiobookRefund && order.items.some((l) => l.sku.startsWith("extra.audiobook"));
+    if (audio && (await deps.audiobookRefund!.blocked(order))) throw PaymentError.of("not_refundable", "api.pay.refundAudiobook");
+    const done = await providerRefund(order, reason, want, by);
+    if (audio && want === left) await deps.audiobookRefund!.stopped(order).catch((e: unknown) => console.error("[payments] аудиокнига после возврата:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
+    return done;
   }
 
   /**
