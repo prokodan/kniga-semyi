@@ -34,7 +34,7 @@ export interface AudiobookVoiceSetting {
   perMin: number;
 }
 
-/** Бюджет по умолчанию, $ в сутки (UTC): ≈ 12 Стандартных книг по ценам 2026 и ≈ 6 — с 01.01.2027 (верх оценки; таблица — PR А2). */
+/** Бюджет по умолчанию, $ в сутки (UTC): ≈ 10 Стандартных книг по ценам 2026 и ≈ 5 — с 01.01.2027 (верх оценки, живой замер #1557 — docs/v3/AUDIOBOOK.md). */
 export const DEFAULT_DAILY_USD = 15;
 
 /** Вызовов TTS в минуту у Vertex по умолчанию (всего; резерв живому интервью — lib/audiobook/budget.ts LIVE_RESERVE_PER_MIN). */
