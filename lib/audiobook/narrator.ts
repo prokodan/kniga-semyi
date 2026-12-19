@@ -23,6 +23,35 @@ export const NARRATOR_STYLE =
   "Читайте как диктор аудиокниги воспоминаний: спокойно, тепло и ровно, неспешным темпом, с естественными паузами между " +
   "предложениями, без театральности. Читайте на языке текста.";
 
+/**
+ * Г1 (баг 19.12): стиль диктора — на языке дорожки. Русская инструкция «Читайте на языке текста» для en / uk / ko давала русский
+ * акцент; здесь тот же смысл на самом языке и первой фразой — язык и произношение. ru — NARRATOR_STYLE как есть (хэши абзацев
+ * ru-дорожек не меняются). Тексты — на утверждение Данилу (PR Г1); сторож — lib/voice/lang-style.test.ts.
+ */
+export const NARRATOR_STYLES: Readonly<Record<string, string>> = {
+  ru: NARRATOR_STYLE,
+  kk:
+    "Қазақ әдеби тілінде, қазақ тілі ана тілі болып табылатын адамның табиғи айтылымымен оқыңыз, орыс екпінінсіз. " +
+    "Естеліктер аудиокітабының дикторы сияқты оқыңыз: байсалды, жылы әрі бірқалыпты, асықпай, сөйлемдер арасында табиғи үзіліс жасап, әртістіксіз.",
+  ko:
+    "자연스러운 표준 한국어로, 한국어 원어민의 발음으로 읽어 주세요. 러시아어 억양 없이. " +
+    "회고록 오디오북 성우처럼 읽어 주세요: 차분하고 따뜻하고 고르게, 서두르지 않는 속도로, 문장 사이에 자연스러운 쉼을 두고, 과장된 연기 없이.",
+  en:
+    "Read in natural American English with native pronunciation and no foreign accent. " +
+    "Read like the narrator of a memoir audiobook: calm, warm and even, at an unhurried pace, with natural pauses between sentences, never theatrical.",
+  uk:
+    "Читайте природною літературною українською мовою з рідною вимовою, без російського акценту. " +
+    "Читайте як диктор аудіокниги спогадів: спокійно, тепло й рівно, неквапливим темпом, з природними паузами між реченнями, без театральності.",
+  tr:
+    "Doğal, standart Türkçeyle, anadili Türkçe olan birinin telaffuzuyla okuyun; yabancı aksan olmadan. " +
+    "Bir anı sesli kitabının anlatıcısı gibi okuyun: sakin, sıcak ve dengeli, acele etmeden, cümleler arasında doğal duraklamalarla, abartılı oyunculuk olmadan.",
+};
+
+/** Стиль диктора дорожки на языке lang (язык без своего стиля — прежний NARRATOR_STYLE). */
+export function narratorStyle(lang: string | null | undefined): string {
+  return NARRATOR_STYLES[lang ?? "ru"] ?? NARRATOR_STYLE;
+}
+
 export type NarratorGender = "f" | "m" | null | undefined;
 
 export interface AudiobookVoiceSetting {

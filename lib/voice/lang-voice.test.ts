@@ -8,7 +8,7 @@ import { askVoiced, isNativeAskLang, isTextOnlyAskLang, langVoiceSamples, recipe
 import { bankQuestionsIn } from "./library-texts";
 import { MemoryVoiceStore } from "./store";
 import { currentSpec, generateLibraryBatch, planSpeech, resetVoiceCaches } from "./synth";
-import { clipHash } from "./settings";
+import { clipHash, specForLang } from "./settings";
 import { ruRule } from "./pronounce";
 import { textKey } from "./text";
 
@@ -84,8 +84,9 @@ describe("Л4c: клипы и живой синтез ko / en / uk", () => {
     const spec = await currentSpec(store);
     const live = await planSpeech(said, { waitMs: 5_000, lang: "uk" }, store);
     expect(live.parts.map((p) => p.kind)).toEqual(["live"]);
-    expect(store.clips.has(clipHash(said, spec, 0))).toBe(true);
-    expect(store.clips.has(clipHash(ruRule(said), spec, 0))).toBe(false);
+    // Г1: стиль — на языке фразы (uk)
+    expect(store.clips.has(clipHash(said, specForLang(spec, "uk"), 0))).toBe(true);
+    expect(store.clips.has(clipHash(ruRule(said), specForLang(spec, "uk"), 0))).toBe(false);
   });
 
   it("ТР4: вопрос по-турецки из библиотеки — клип; живой кусок по-турецки — текст как есть, без русского правила", async () => {
@@ -100,8 +101,9 @@ describe("Л4c: клипы и живой синтез ko / en / uk", () => {
     const spec = await currentSpec(store);
     const live = await planSpeech(said, { waitMs: 5_000, lang: "tr" }, store);
     expect(live.parts.map((p) => p.kind)).toEqual(["live"]);
-    expect(store.clips.has(clipHash(said, spec, 0))).toBe(true);
-    expect(store.clips.has(clipHash(ruRule(said), spec, 0))).toBe(false);
+    // Г1: стиль — на языке фразы (tr)
+    expect(store.clips.has(clipHash(said, specForLang(spec, "tr"), 0))).toBe(true);
+    expect(store.clips.has(clipHash(ruRule(said), specForLang(spec, "tr"), 0))).toBe(false);
   });
 
   it("«Рецепт семьи» по-корейски: русская фраза → корейская, только с готовым клипом", async () => {

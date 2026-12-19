@@ -76,6 +76,50 @@ export const DEFAULT_STYLE =
 
 export const DEFAULT_CHOICE: VoiceChoice = { model: CANDIDATES[0]!.model, voice: CANDIDATES[0]!.voice, style: DEFAULT_STYLE };
 
+/** Языки голоса, кроме русского, — у каждого свой стиль на своём языке (Г1). */
+export type StyleLang = "kk" | "ko" | "en" | "uk" | "tr";
+
+/**
+ * Г1 (баг 19.12): стиль — на языке фразы. Раньше русский DEFAULT_STYLE уходил в speech_metadata.style для ВСЕХ языков, а языка
+ * фразы модель не получала: en / uk / ko звучали с сильным русским акцентом и местами переходили на русский. Здесь — тот же
+ * смысл, что у DEFAULT_STYLE, написанный на самом языке, и первой фразой — на каком языке и с каким произношением говорить.
+ * Русский путь не меняется: у ru — стиль выбора Данила (voice_settings), как раньше, и прежние хэши клипов.
+ * Тексты — на утверждение Данилу (PR Г1); сторож — lib/voice/lang-style.test.ts (у каждого языка с голосом есть стиль, и он
+ * на своём языке).
+ */
+export const LANG_STYLES: Readonly<Record<StyleLang, string>> = {
+  kk:
+    "Қазақ әдеби тілінде, қазақ тілі ана тілі болып табылатын адамның табиғи айтылымымен сөйлеңіз, орыс екпінінсіз. " +
+    "Жылы әрі асықпай, 70–90 жастағы адаммен әңгімелесіп отырған мейірімді сұхбаттасыңыз сияқты: байсалды, анық, сөйлемдер арасында үзіліс жасап, әртістіксіз.",
+  ko:
+    "자연스러운 표준 한국어로, 한국어 원어민의 발음으로 말해 주세요. 러시아어 억양 없이. " +
+    "70~90세 어르신과 이야기하는 다정한 대화 상대처럼 따뜻하고 천천히: 차분하고 또렷하게, 문장 사이에 쉼을 두고, 과장된 연기 없이 말해 주세요.",
+  en:
+    "Speak natural American English with native pronunciation and no foreign accent. " +
+    "Warm and unhurried, like a kind companion talking with a person aged 70 to 90: calm, clear, with pauses between phrases, never theatrical.",
+  uk:
+    "Говоріть природною літературною українською мовою з рідною вимовою, без російського акценту. " +
+    "Тепло й неквапливо, як добра співрозмовниця, що говорить з людиною 70–90 років: спокійно, чітко, з паузами між фразами, без театральності.",
+  tr:
+    "Doğal, standart Türkçeyle, anadili Türkçe olan birinin telaffuzuyla konuşun; yabancı aksan olmadan. " +
+    "70-90 yaşındaki biriyle konuşan sevecen bir sohbet arkadaşı gibi sıcak ve acele etmeden: sakin, net, cümleler arasında duraklamalarla, abartılı oyunculuk olmadan.",
+};
+
+/** BCP-47 код языка фразы — для speechConfig.languageCode (Vertex), если модель его принимает (проба Г1). ru — не передаём. */
+export const LANG_CODES: Readonly<Record<StyleLang, string>> = { kk: "kk-KZ", ko: "ko-KR", en: "en-US", uk: "uk-UA", tr: "tr-TR" };
+
+export const isStyleLang = (l: string | null | undefined): l is StyleLang => Boolean(l) && Object.hasOwn(LANG_STYLES, l!);
+
+/** Стиль фразы на языке lang: ru / без языка — стиль выбора (ruStyle) как есть; язык с голосом — свой стиль. */
+export function styleFor(lang: string | null | undefined, ruStyle: string): string {
+  return isStyleLang(lang) ? LANG_STYLES[lang] : ruStyle;
+}
+
+/** Спецификация голоса для фразы на языке lang: тот же голос и модель, стиль — на языке фразы (ru — тот же объект). */
+export function specForLang<T extends VoiceSpec>(spec: T, lang: string | null | undefined): T {
+  return isStyleLang(lang) ? { ...spec, style: LANG_STYLES[lang] } : spec;
+}
+
 /** Из любого значения настройки — корректный выбор (пустое / битое / неизвестный кандидат → умолчание). */
 export function parseChoice(v: unknown): VoiceChoice {
   const o = (v && typeof v === "object" ? v : {}) as Partial<VoiceChoice>;

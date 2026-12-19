@@ -4,6 +4,7 @@
 // (прежний ключ Gemini API) или запасной моделью. Здесь — проверка играющего дубля каждой фразы. Чистые функции:
 // страница /admin/voice, действие «Пересинтезировать только их» и тесты.
 import { clipProvider } from "./compare";
+import { styleFor } from "./settings";
 
 const PROVIDER_NAMES: Record<string, string> = { vertex: "Vertex", gemini: "ключ Gemini API", openai: "OpenAI", mock: "заглушка" };
 const nameOf = (p: string) => PROVIDER_NAMES[p] ?? p;
@@ -20,6 +21,8 @@ interface ClipLike {
 interface ItemLike {
   key: string;
   text: string;
+  /** Г1: язык фразы не ru — стиль дубля на этом языке */
+  lang?: string | null;
   row: { chosen: number | null } | null;
   takes: readonly (ClipLike | null)[];
 }
@@ -68,7 +71,7 @@ export function voiceUnity(items: readonly ItemLike[], spec: { model: string; vo
     // заглушка ИИ отвечает моделью «mock» — сверяем только модель хэша
     if (clip.model !== spec.model || (!mock && clip.used_model && clip.used_model !== real)) reasons.push(`модель ${clip.used_model ?? clip.model ?? "—"}`);
     if (clip.voice !== spec.voice) reasons.push(`голос ${clip.voice ?? "—"}`);
-    if ((clip.style ?? "") !== spec.style) reasons.push("другой стиль");
+    if ((clip.style ?? "") !== styleFor(it.lang, spec.style)) reasons.push("другой стиль");
     const via = clipProvider(clip) ?? "gemini";
     if (provider && via !== provider) reasons.push(`сделан через ${nameOf(via)}`);
     if (reasons.length) mismatched.push({ key: it.key, text: it.text, take: take + 1, reasons });

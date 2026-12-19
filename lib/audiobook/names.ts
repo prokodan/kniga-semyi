@@ -21,7 +21,7 @@ import { cleanAnswer } from "@/lib/media/audiobook";
 import { scratchDir } from "@/lib/media/ffmpeg";
 import { NarratorUnavailableError } from "./build-a";
 import { upload } from "./build-b";
-import { NARRATOR_MODEL, NARRATOR_STYLE, parseVoice, voiceString } from "./narrator";
+import { NARRATOR_MODEL, narratorStyle, parseVoice, voiceString } from "./narrator";
 import { namesForLang, namesSpeech } from "./names-list";
 import { audiobookBudget, narratorSynth, voiceForGender } from "./synth";
 import { loadTrackAText } from "./text-source";
@@ -39,7 +39,7 @@ export const NAMES_URL_TTL_SEC = 3600;
 const SYNTH_BUDGET_MS = 45_000;
 
 const fileHash = (text: string, v: { model: string; voice: string }, lang: string) =>
-  createHash("sha256").update(`a2-names|${v.model}|${v.voice}|${lang}|${NARRATOR_STYLE}|${text}`).digest("hex").slice(0, 32);
+  createHash("sha256").update(`a2-names|${v.model}|${v.voice}|${lang}|${narratorStyle(lang)}|${text}`).digest("hex").slice(0, 32); // Г1: стиль на языке дорожки
 
 /** «Прослушать имена»: звук списка имён и мест голосом диктора книги. */
 export async function namesPreview(familyId: string, audiobookId: string, o: { region?: string | null } = {}): Promise<NamesPreview> {
@@ -82,7 +82,7 @@ export async function namesPreview(familyId: string, audiobookId: string, o: { r
       if (!g.ok) return { state: "busy", retryInSec: Math.max(5, Math.ceil(Math.min(g.retryInMs, 3_600_000) / 1000)) };
       let out;
       try {
-        out = await narratorSynth(say, v, { familyId, deadline: Date.now() + SYNTH_BUDGET_MS });
+        out = await narratorSynth(say, v, { familyId, lang: row.lang, deadline: Date.now() + SYNTH_BUDGET_MS });
       } catch (e) {
         if (e instanceof NarratorUnavailableError) {
           await budget.spend({ model: v.model, chars: say.length, durationSec: 0, paid: e.paid, held: g.held, failed: true });

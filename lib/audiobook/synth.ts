@@ -15,7 +15,7 @@ import { ttsBudgetStore } from "@/lib/db/audiobook";
 import { getVoiceStore, type VoiceStore } from "@/lib/voice/store";
 import { alertText, EST_CHARS_PER_SEC, gate, msToNextUtcDay, needsAlert, RATE_LIMIT_PAUSE_MS, ttsCostUsd, utcDay, type Gate, type Held, type TtsBudgetStore } from "./budget";
 import { NarratorUnavailableError, type BuildADeps, type SynthOut } from "./build-a";
-import { NARRATOR_STYLE, narratorVoiceFor, parseAudiobookSetting, type AudiobookVoiceSetting, type NarratorGender } from "./narrator";
+import { NARRATOR_STYLE, narratorStyle, narratorVoiceFor, parseAudiobookSetting, type AudiobookVoiceSetting, type NarratorGender } from "./narrator";
 
 /** П1 (#1596): причины отказа роутера «бюджет / квота провайдера» (lib/ai/router.ts) — пауза до следующих суток. */
 export const PROVIDER_BUDGET = /бюджет (дня|месяца)|квота \d/;
@@ -34,12 +34,12 @@ async function otherModels(model: string): Promise<string[]> {
   return route.providers.map((e) => e.model).filter((m) => m !== model);
 }
 
-/** Синтез одного куска текста диктором (WAV). */
-export async function narratorSynth(text: string, v: { model: string; voice: string }, o: { familyId: string; deadline: number }): Promise<SynthOut> {
+/** Синтез одного куска текста диктором (WAV). Г1: стиль — на языке дорожки `o.lang` (нет / ru — прежний NARRATOR_STYLE). */
+export async function narratorSynth(text: string, v: { model: string; voice: string }, o: { familyId: string; deadline: number; lang?: string }): Promise<SynthOut> {
   try {
     const r = await ai.runWithMeta(
       "tts",
-      { text, voice: v.voice, style: NARRATOR_STYLE },
+      { text, voice: v.voice, style: narratorStyle(o.lang) },
       { familyId: o.familyId, deadline: o.deadline, onlyProviders: [AUDIOBOOK_PROVIDER], avoidModels: await otherModels(v.model) },
     );
     const wav = Buffer.from(r.output.audioBase64, "base64");

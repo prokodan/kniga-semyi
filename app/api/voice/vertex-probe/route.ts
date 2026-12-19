@@ -7,7 +7,8 @@ import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { isProbeClip, PROBE_TAKES } from "@/lib/voice/compare";
 import { getVoiceChoice, currentSpec } from "@/lib/voice/synth";
 import { processVoice } from "@/lib/voice/audio";
-import { FEMALE_VOICE, MALE_CANDIDATES, NARRATOR_STYLE } from "@/lib/audiobook/narrator";
+import { FEMALE_VOICE, MALE_CANDIDATES, narratorStyle } from "@/lib/audiobook/narrator";
+import { LANG_CODES, isStyleLang, styleFor } from "@/lib/voice/settings";
 import { getAiMode, getAiStore } from "@/lib/ai";
 import { schemaFor, VERTEX_SCHEMAS, vertexEnv, vertexToken, vertexTts, type VertexCall, type VertexSchema } from "@/lib/ai/providers/vertex";
 import { jsonResponse } from "@/lib/http/json";
@@ -159,7 +160,7 @@ async function cleanup() {
 
 
 export const SAMPLE_MAX = 5;
-const SAMPLE_LANGS = ["kk", "ru", "ko", "en"] as const;
+const SAMPLE_LANGS = ["kk", "ru", "ko", "en", "uk", "tr"] as const; // Г1: и uk, tr
 const SAMPLE_CHARS = 400;
 const NARRATOR_VOICES: readonly string[] = [FEMALE_VOICE, ...MALE_CANDIDATES];
 
@@ -182,7 +183,10 @@ async function sample(req: Request, started: number) {
   if (!creds || !project) return json({ ok: false, env: usageEnv(), stage: "env", message: "Нет GOOGLE_VERTEX_CREDENTIALS или GOOGLE_VERTEX_PROJECT в окружении этой выкладки" });
   try {
     const library = await getVoiceChoice(); // тот же выбор, что у библиотеки (voice_settings), без записи
-    const choice = narrator ? { ...library, voice: narrator, style: NARRATOR_STYLE } : library;
+    // Г1: стиль — на языке строк (как у клипов библиотеки и диктора после Г1); ru — стиль выбора / диктора, как раньше
+    const choice = narrator ? { ...library, voice: narrator, style: narratorStyle(lang) } : { ...library, style: styleFor(lang, library.style) };
+    // Г1: проба speechConfig.languageCode — сначала с кодом языка; Google отказал (400) — та же строка без кода, причина в ответе
+    const languageCode = isStyleLang(lang) ? LANG_CODES[lang] : undefined;
     const route = (await getAiStore().getRoute("tts")).providers.filter((e) => e.model === choice.model).map((e) => e.provider);
     if (!route.includes("vertex")) {
       return json({ ok: false, env: usageEnv(), stage: "route", model: choice.model, route, message: "Рабочая модель в маршруте tts идёт не через vertex — проба повторяет только vertex" });
@@ -191,18 +195,29 @@ async function sample(req: Request, started: number) {
     const schema = schemaFor(choice.model);
     const items = await Promise.all(
       texts.map(async (text, i) => {
-        const { wav, ...c } = await vertexTts({ project, token, model: choice.model, location, schema, text, voice: choice.voice, style: choice.style, timeoutMs: Math.max(5_000, BUDGET_MS - (Date.now() - started) - 2_000) });
-        if (!c.ok || !wav) return { n: i + 1, ok: false, status: c.status, error: c.error, ms: c.ms, seconds: null, bytes: null, mp3: null };
+        const call = (code?: string) =>
+          vertexTts({ project, token, model: choice.model, location, schema, text, voice: choice.voice, style: choice.style, ...(code ? { languageCode: code } : {}), timeoutMs: Math.max(5_000, BUDGET_MS - (Date.now() - started) - 2_000) });
+        let r = await call(languageCode);
+        let langCode: { code: string; accepted: boolean; error: string | null } | null = null;
+        if (languageCode) {
+          langCode = { code: languageCode, accepted: r.ok, error: r.ok ? null : r.error };
+          if (!r.ok && r.status === 400) r = await call(); // код языка не принят — та же строка без него
+        }
+        const { wav, ...c } = r;
+        if (!c.ok || !wav) return { n: i + 1, ok: false, status: c.status, error: c.error, ms: c.ms, seconds: null, bytes: null, mp3: null, language_code: langCode };
         try {
           const p = await processVoice(wav); // та же чистка, громкость и MP3, что у клипов библиотеки
-          return { n: i + 1, ok: true, status: c.status, error: null, ms: c.ms, seconds: p.stats.durationSec, bytes: p.bytes.length, mp3: p.bytes.toString("base64") };
+          return { n: i + 1, ok: true, status: c.status, error: null, ms: c.ms, seconds: p.stats.durationSec, bytes: p.bytes.length, mp3: p.bytes.toString("base64"), language_code: langCode };
         } catch (e) {
-          return { n: i + 1, ok: false, status: c.status, error: `обработка: ${(e as Error).message.slice(0, 200)}`, ms: c.ms, seconds: c.seconds, bytes: null, mp3: null };
+          return { n: i + 1, ok: false, status: c.status, error: `обработка: ${(e as Error).message.slice(0, 200)}`, ms: c.ms, seconds: c.seconds, bytes: null, mp3: null, language_code: langCode };
         }
       }),
     );
     console.log(`[vertex-probe] sample: строк ${texts.length}, удачно ${items.filter((i) => i.ok).length}, lang ${lang}`);
-    return json({ ok: true, env: usageEnv(), mode: "sample", lang, provider: "vertex", model: choice.model, voice: choice.voice, location, schema, route, items, ms: Date.now() - started });
+    // Г1: принимает ли модель speechConfig.languageCode — по всем строкам (null — ru, код не передавали)
+    const codes = items.map((i) => i.language_code).filter((x): x is NonNullable<typeof x> => Boolean(x));
+    const language_code = codes.length ? { code: codes[0]!.code, accepted: codes.every((x) => x.accepted), error: codes.find((x) => !x.accepted)?.error ?? null } : null;
+    return json({ ok: true, env: usageEnv(), mode: "sample", lang, provider: "vertex", model: choice.model, voice: choice.voice, location, schema, route, language_code, items, ms: Date.now() - started });
   } catch (e) {
     console.error("[vertex-probe] sample:", (e as Error).message.slice(0, 200));
     return json({ ok: false, env: usageEnv(), stage: "sample", message: (e as Error).message.slice(0, 300) }, 500);
