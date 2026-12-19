@@ -6,6 +6,7 @@
 import { sql, type RawBuilder } from "kysely";
 import { ACCOUNT_REFS, MOVE_TABLES, EXCLUDED, ROW_BATCH, type MoveTable } from "../move/tables";
 import { withTx, type DbOrTx } from "./core";
+import { hashToken, kinLinkTokenOf, voiceLinkTokenOf } from "../token-core";
 
 const T = (name: string) => sql.table(`public.${name}`);
 const fam = (familyId: string) => sql`cast(${familyId} as uuid)`;
@@ -287,6 +288,21 @@ export async function linkedFamilies(db: DbOrTx, familyId: string): Promise<stri
 export async function tokenHashes(db: DbOrTx, familyId: string): Promise<string[]> {
   const r = await sql<{ h: string }>`select token_hash as h from public.family_tokens where family_id = ${fam(familyId)}`.execute(db);
   return r.rows.map((x) => x.h).filter((h) => /^[0-9a-f]{64}$/.test(h));
+}
+
+/**
+ * Х3 (#1532): HMAC токенов ссылок родных семьи — ключи token_index, как у family_tokens: «Задайте вопрос» (kin_links)
+ * и «Расскажите о…» (voice_links), все, и отозванные. Токены выводятся из id строки и перца (token-core); kin_links.token_hash
+ * — другой хэш, его не берём. Без перца индекса по токенам нет — пусто.
+ */
+export async function relativeLinkHmacs(db: DbOrTx, familyId: string, pepper: string | null): Promise<string[]> {
+  if (!pepper) return [];
+  const kin = await sql<{ id: string }>`select id::text as id from public.kin_links where family_id = ${fam(familyId)}`.execute(db);
+  const voice = await sql<{ id: string }>`select id::text as id from public.voice_links where family_id = ${fam(familyId)}`.execute(db);
+  return [
+    ...kin.rows.map((r) => hashToken(kinLinkTokenOf(r.id, pepper), pepper)),
+    ...voice.rows.map((r) => hashToken(voiceLinkTokenOf(r.id, pepper), pepper)),
+  ];
 }
 
 /** Число строк семьи по таблицам (dry run, отчёт) — только числа. */

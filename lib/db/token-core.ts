@@ -74,3 +74,16 @@ export function sameSecret(a: string, b: string): boolean {
   const y = Buffer.from(b, "utf8");
   return x.length === y.length && timingSafeEqual(x, y);
 }
+
+/**
+ * Х3 (#1532): токены ссылок родных выводятся из id строки и перца — одна формула на сайт и переезд региона (индексу
+ * регионов при переезде нужен HMAC этих токенов, а открытого текста в базе нет).
+ *   «Задайте вопрос» (kin_links): kin-link:<id в нижнем регистре>; «Расскажите о…» (voice_links): voice-link:<id>.
+ */
+export function kinLinkTokenOf(rowId: string, pepper: string): string {
+  return createHmac("sha256", pepper).update(`kin-link:${rowId.toLowerCase()}`, "utf8").digest("hex");
+}
+
+export function voiceLinkTokenOf(rowId: string, pepper: string): string {
+  return createHmac("sha256", pepper).update(`voice-link:${rowId}`, "utf8").digest("hex");
+}
