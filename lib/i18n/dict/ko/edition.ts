@@ -39,6 +39,7 @@ export const edition: Record<keyof typeof RU, string> = {
   "ed.card.diffOf": "지금 버전과의 차액 · 정가 {price}",
   "ed.card.owned": "지금 구성",
   "ed.card.lower": "지금 구성에 이미 들어 있어요",
+  "ed.card.second": "두 번째 책 할인 적용",
   "ed.card.print": "인쇄를 주문하면 구성은 바뀌지 않아요",
   "ed.card.off": "곧 출시",
   "ed.inc.must": "삶에 대한 핵심 질문",

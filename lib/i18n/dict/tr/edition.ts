@@ -39,6 +39,7 @@ export const edition: Record<keyof typeof RU, string> = {
   "ed.card.diffOf": "sürümünüze ek ödeme · tam fiyat {price}",
   "ed.card.owned": "Sizin sürümünüz",
   "ed.card.lower": "Sürümünüzde zaten var",
+  "ed.card.second": "İkinci kitap indirimiyle",
   "ed.card.print": "Baskı siparişinden sonra sürüm değişmez",
   "ed.card.off": "Yakında",
   "ed.inc.must": "Hayata dair ana sorular",

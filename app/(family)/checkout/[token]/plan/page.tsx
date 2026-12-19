@@ -30,6 +30,10 @@ import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
 import { audiobookLangName, audiobookRows } from "@/lib/payments/audiobook";
 import { audiobookOn, audiobookShop } from "@/lib/payments/audiobook-server";
+import { pricedEditionCards } from "@/lib/payments/shop";
+import { editionCards } from "@/components/edition/edition-view";
+import { familyEditionState } from "../../../_ui/edition-server";
+import { EditionCards } from "./EditionCards";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -71,6 +75,10 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
   ]);
   const tariff = { token, plans: plansFrom(book), book, owned, paidBooks };
   const digital = digitalRows(tariff, locale);
+  // Х3 (#1503, флаг book_editions): цифровая книга — карточками версий (как стена и оплата), цена — тем же расчётом, что итог;
+  // после печати карточек нет (цифра входит в печать — строка ниже), книга без версии — прежние тарифы
+  const editionState = await familyEditionState(family, owned);
+  const edCards = editionState && !editionState.printPaid ? pricedEditionCards(editionCards(editionState, family.culture_packs ?? []), tariff) : null;
   const print = printRows(tariff, locale);
   // Л9a (#1416): языки книги и предложения «Добавить язык» — по флагам семьи (book_any_lang: докупленный en / uk виден)
   const langs = familyBookLangs(family);
@@ -94,7 +102,16 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
       </p>
       {orgCode ? <OrgCodeNote title={orgCode.title} /> : null}
 
-      <Section id="tariff" title={t("plan.digital")} rows={digital} t={t} />
+      {edCards ? (
+        <section id="tariff" aria-labelledby="tariff-title" data-testid="shop-tariff" data-editions="1" className="flex scroll-mt-4 flex-col gap-3">
+          <h2 id="tariff-title" className={v3 ? SHOP_V3.h2 : "font-serif text-2xl"}>
+            {t("plan.digital")}
+          </h2>
+          <EditionCards token={token} cards={edCards} v3={v3} />
+        </section>
+      ) : (
+        <Section id="tariff" title={t("plan.digital")} rows={digital} t={t} />
+      )}
       <Section id="print" title={t("plan.print")} rows={print} t={t} />
       {langList.length ? <Section id="langs" title={t("plan.langs")} rows={langList} t={t} /> : null}
       {abList.length ? <Section id="audiobook" title={t("plan.audiobook")} rows={abList} t={t} /> : null}

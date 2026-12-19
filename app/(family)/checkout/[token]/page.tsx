@@ -21,6 +21,7 @@ import { promoFromCookie, promoFromInput, promoOn } from "@/lib/payments/promo/s
 import { getT } from "@/lib/i18n/server";
 import { familyEditionState } from "../../_ui/edition-server";
 import { editionCards } from "@/components/edition/edition-view";
+import { pricedEditionCards } from "@/lib/payments/shop";
 import type { Locale } from "@/lib/i18n/locales";
 import type { T } from "@/lib/i18n/translate";
 
@@ -64,7 +65,8 @@ export default async function CheckoutPage({
   const orgCode = offer ? await orgCodeForFamily(view.family.id) : null;
   // В1d (флаг book_editions): цифровые тарифы — карточками версий книги; книга без версии или флаг выключен — как сейчас
   const editionState = offer ? await familyEditionState(view.family, offer.ownedBooks) : null;
-  const editions = editionState ? { cards: editionCards(editionState, view.family.culture_packs ?? []) } : null;
+  // Х3 (#1503): «к оплате» на карточках — тем же расчётом, что итог (вторая книга, зачёт)
+  const editions = editionState && offer ? { cards: pricedEditionCards(editionCards(editionState, view.family.culture_packs ?? []), { book: offer.priceBook, owned: offer.ownedBooks, paidBooks: offer.paidBooks }) } : null;
   const paid = offer
     ? offer.paid && { title: offer.paid.title, amountKzt: offer.paid.amountKzt }
     : legacyPaid && { title: planOfOrder(legacyPaid)?.fullTitle ?? t("pay.fallbackBook"), amountKzt: legacyPaid.amount_kzt };

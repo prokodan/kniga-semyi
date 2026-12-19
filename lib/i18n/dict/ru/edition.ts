@@ -44,6 +44,7 @@ export const edition = {
   "ed.card.diffOf": "доплата к вашей версии · полная цена {price}",
   "ed.card.owned": "Ваша версия",
   "ed.card.lower": "Уже входит в вашу версию",
+  "ed.card.second": "Со скидкой на вторую книгу",
   "ed.card.print": "После заказа печати версия не меняется",
   "ed.card.off": "Скоро",
   "ed.inc.must": "Главные вопросы о жизни",

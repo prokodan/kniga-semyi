@@ -39,6 +39,7 @@ export const edition: Record<keyof typeof RU, string> = {
   "ed.card.diffOf": "доплата до вашої версії · повна ціна {price}",
   "ed.card.owned": "Ваша версія",
   "ed.card.lower": "Уже входить у вашу версію",
+  "ed.card.second": "Зі знижкою на другу книгу",
   "ed.card.print": "Після замовлення друку версія не змінюється",
   "ed.card.off": "Незабаром",
   "ed.inc.must": "Головні питання про життя",

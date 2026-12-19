@@ -90,6 +90,8 @@ export interface EditionCard extends EditionFacts {
   payKzt: number;
   priceKzt: number | null;
   recommended: boolean;
+  /** Х3 (#1503): «к оплате» со скидкой «вторая книга» (lib/payments/shop.ts pricedEditionCards — тот же расчёт, что итог) */
+  secondBook?: boolean;
 }
 
 export interface EditionSituation {
