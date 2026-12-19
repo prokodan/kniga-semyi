@@ -11,6 +11,7 @@ import { flagFor } from "@/lib/source-flag";
 import type { SourceCtx } from "@/lib/source-rules";
 import { DEFAULT_BOOK_LANGS, type BookLang, type Family } from "@/lib/types";
 import { effectiveBookLangs, type BookLangFlags } from "./langs";
+import { showLangFlags } from "@/lib/book/show-langs";
 
 type FamilyLangs = Pick<Family, "id" | "source"> & { book_langs?: readonly string[] | null; labs?: string[] | null };
 
@@ -28,6 +29,16 @@ export function familyLangFlags(family: FamilyLangs): Required<BookLangFlags> {
 export function familyBookLangs(family: FamilyLangs): BookLang[] {
   const flags = familyLangFlags(family);
   return effectiveBookLangs(family, flags);
+}
+
+/**
+ * П3 (#1475): языки книги для ПОКАЗА (хаб — чипы языков, древо, словарь имён, черновик, рецепты, глава, онлайн-книга):
+ * как у страницы книги и PDF (showLangFlags, Л11a) — докупленный при book_any_lang третий язык (en / uk, ru третьим у
+ * kk | en) виден и после отката флага. Для нового (перевод рецептов и имён, «что можно добавить», конвейер) —
+ * familyBookLangs: флаг решает только создание. У прежних семей (ru; ru | ko; ru | kk) — те же языки, что familyBookLangs.
+ */
+export function familyShowLangs(family: FamilyLangs): BookLang[] {
+  return effectiveBookLangs(family, showLangFlags({ familyId: family.id, labs: family.labs ?? null, source: family.source }));
 }
 
 /** Языки книги по id семьи (страница голоса /listen — без токена). */

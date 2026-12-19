@@ -18,7 +18,7 @@ import { loadDecisions } from "@/lib/decisions/store";
 import { loadWordChecks } from "@/lib/decisions/words-db";
 import { flagFor } from "@/lib/source-flag";
 import { paymentsV2 } from "@/lib/payments/server";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import { effectiveBookLangs, uiHasKorean } from "@/lib/pipeline/langs";
 import { showLangFlags } from "@/lib/book/show-langs";
 import { DEFAULT_CULTURE_PACKS, type BookChapter, type LifeBlock } from "@/lib/types";
@@ -193,7 +193,7 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const { family, storyteller } = view;
   const caps = capabilitiesFor(opts.audience);
   const ctx = { familyId: family.id, labs: family.labs, source: family.source };
-  const langs = familyBookLangs(family);
+  const langs = familyShowLangs(family); // П3 (#1475): онлайн-книга — показ, и после отката book_any_lang
   const own = view.stories.filter((s) => !s.parent_story_id && s.storyteller_id === storyteller?.id);
   const withBook = Boolean(storyteller) && own.length > 0;
 

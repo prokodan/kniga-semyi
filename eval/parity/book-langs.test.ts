@@ -11,7 +11,7 @@ vi.mock("server-only", () => ({})); // в тестах нет сборки Next 
 
 import { anyView, bookDisplay, legacyShape } from "@/lib/book/display";
 import { addableLangs, withAddedLang } from "@/lib/payments/langs";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyBookLangs, familyShowLangs } from "@/lib/pipeline/book-langs";
 import { ALL_BOOK_LANGS, effectiveBookLangs } from "@/lib/pipeline/langs";
 import { flagFor } from "@/lib/source-flag";
 import type { BookLang } from "@/lib/types";
@@ -96,6 +96,28 @@ describe("матрица · языки книги: откат флага book_an
   it("книга ru | kk + докупленный tr: без lang_tr — ru | kk, с ним — ru | kk | tr", () => {
     expect(effectiveBookLangs({ book_langs: ["ru", "kk", "tr"] }, { kk: true, any: true })).toEqual(["ru", "kk"]);
     expect(effectiveBookLangs({ book_langs: ["ru", "kk", "tr"] }, bookFlagsFor(["tr"]))).toEqual(["ru", "kk", "tr"]);
+  });
+});
+
+describe("матрица · языки книги: откат book_any_lang — экраны показа (П3, #1475)", () => {
+  // «выключить семье» поверх окружения (P4: "!имя" в labs) — в тестах флаги иначе включены все
+  const OFF = ["!book_any_lang", "!lang_tr"];
+  for (const langs of BOOK_SETS) {
+    it(`книга ${bookLabel(langs)}: флаги сняли — хаб, древо, словарь, черновик, рецепты видят все языки книги`, () => {
+      expect(familyShowLangs(family(langs, OFF))).toEqual(langs);
+      // с флагами — то же, что familyBookLangs (новое по флагу)
+      expect(familyShowLangs(family(langs, labsFor(langs)))).toEqual(familyBookLangs(family(langs, labsFor(langs))));
+    });
+  }
+  for (const langs of BOOK_SETS.filter((l) => !hasNewLang(l))) {
+    it(`прежняя книга ${bookLabel(langs)}: показ без флага — те же языки, что familyBookLangs (ru-путь не меняется)`, () => {
+      expect(familyShowLangs(family(langs, OFF))).toEqual(familyBookLangs(family(langs, OFF)));
+    });
+  }
+  it("книга ru | kk с докупленным en третьим: без флага — en виден на экранах показа, «новое» по-прежнему без него", () => {
+    const f = family(["ru", "kk", "en"], OFF);
+    expect(familyShowLangs(f)).toEqual(["ru", "kk", "en"]);
+    expect(familyBookLangs(f)).toEqual(["ru", "kk"]);
   });
 });
 

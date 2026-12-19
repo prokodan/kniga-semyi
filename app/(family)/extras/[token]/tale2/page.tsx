@@ -5,7 +5,7 @@ import { TaleBook } from "@/components/tale/TaleBook";
 import { getFamilyByToken } from "@/lib/db/access";
 import { getT } from "@/lib/i18n/server";
 import { flagFor } from "@/lib/source-flag";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import { uiHasKorean } from "@/lib/pipeline/langs";
 import { getTaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
@@ -33,7 +33,7 @@ export default async function Tale2Page({ params }: { params: Promise<{ token: s
   if (!flagFor("tales_v2", ctx)) redirect(`/extras/${token}`);
   // D1: покупка — только в допах («Оформить в допах →»), «назад» — к «Сказкам и историям»
   const tale = await getTaleView(view.family.id, "tale2");
-  const ko = uiHasKorean(familyBookLangs(view.family));
+  const ko = uiHasKorean(familyShowLangs(view.family));
   const v3 = await designV3For(view.family);
   const { t } = await getT();
   const kicker = t(tale.access?.open ? "tale.kicker.tale2.open" : "tale.kicker.tale2.buy");

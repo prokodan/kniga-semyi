@@ -7,7 +7,7 @@ import { chapterText, loadStoryTexts } from "@/lib/book/texts";
 import { getDbOrNullFor } from "@/lib/db";
 import { familyRegion } from "@/lib/db/region-scope";
 import { getFamilyByToken } from "@/lib/db/access";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import type { Story } from "@/lib/types";
 
 export interface KkChapter {
@@ -21,7 +21,7 @@ export async function loadKkChapter(story: Story, token: string): Promise<KkChap
     const view = await getFamilyByToken(token);
     if (!view || view.family.id !== story.family_id) return null;
     const { family } = view;
-    if (!familyBookLangs(family).includes("kk")) return null; // Л8a (A-02): lang_kk и book_any_lang — bookLangFlags
+    if (!familyShowLangs(family).includes("kk")) return null; // Л8a (A-02): lang_kk; П3 (#1475): показ — без book_any_lang
     const db = getDbOrNullFor(familyRegion());
     const rows = db ? await loadStoryTexts(db, [story.id]) : [];
     const kk = chapterText(story, rows, "kk");

@@ -7,7 +7,7 @@ import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
 import { getT } from "@/lib/i18n/server";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import { uiHasKorean } from "@/lib/pipeline/langs";
 import { getTaleView, type TaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
@@ -57,7 +57,7 @@ export default async function TalesRoute({ params }: { params: Promise<{ token: 
     <TalesCards
       familyName={fv.family.name}
       hubHref={`/f/${t}`}
-      ko={uiHasKorean(familyBookLangs(fv.family))}
+      ko={uiHasKorean(familyShowLangs(fv.family))}
       little={littleCard}
       tale2={tale2Card}
     />

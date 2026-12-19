@@ -4,7 +4,7 @@
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import type { BookLang } from "@/lib/types";
 import { ListenEmpty, ListenFooter, ListenHeading, ListenQuote, ListenQuotes, ListenScreen, listenT } from "@/components/ui/v3/ListenParts";
 import { ListenPlayer } from "@/components/ui/v3/ListenPlayer";
@@ -24,7 +24,7 @@ const load = cache(async (familyId: string, id: string, sig: string | undefined)
   if (!fam || !(await voicesOn(fam.family))) return null;
   const v = await voiceById(familyId, id);
   if (!v || !v.content) return null;
-  const lang: BookLang = familyBookLangs(fam.family)[0] ?? "ru";
+  const lang: BookLang = familyShowLangs(fam.family)[0] ?? "ru";
   const t = listenT(lang);
   return {
     lang,

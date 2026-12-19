@@ -3,7 +3,7 @@ import { TaleBackLinks, TaleFontFaces, TaleHeading, TaleLead } from "@/component
 import { TaleBook } from "@/components/tale/TaleBook";
 import { getFamilyByToken } from "@/lib/db/access";
 import { getT } from "@/lib/i18n/server";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import { uiHasKorean } from "@/lib/pipeline/langs";
 import { getTaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
@@ -27,7 +27,7 @@ export default async function LittleStoryPage({ params }: { params: Promise<{ to
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   const tale = await getTaleView(view.family.id, "little");
-  const ko = uiHasKorean(familyBookLangs(view.family));
+  const ko = uiHasKorean(familyShowLangs(view.family));
   const { t } = await getT();
   const kicker = t("tale.kicker.little");
   const lead = t("tale.lead.little");

@@ -8,7 +8,7 @@ import { KIN_LEAD, KIN_TITLE, kinAsker } from "@/lib/book/level/kin";
 import { WORDS_TITLE, wordLine } from "@/lib/book/level/words";
 import { lifeYears } from "@/lib/book/chapter";
 import { getFamilyByToken } from "@/lib/db/access";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import { addedLine, bookCountLine, conflictLine, langsLine, secondLangName } from "./page-text";
 import { effectiveBookLangs, uiHasKorean } from "@/lib/pipeline/langs";
 import { anyView, bookDisplay, langOwnName, spreadLangs } from "@/lib/book/display";
@@ -100,7 +100,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
     : null;
   const meta = [lifeYears(storyteller), storyteller?.birth_place].filter(Boolean).join(" · ");
   // #299: подписи по языкам книги — RU + KR как было, RU + KZ / только RU без корейского
-  const langs = familyBookLangs(family);
+  const langs = familyShowLangs(family); // П3 (#1475): показ — и после отката book_any_lang
   const secondName = secondLangName(t, langs);
   // Л2c (флаг book_any_lang, новая пара): подписи интерфейса — по языку интерфейса, без «우리 이야기»; под обложкой — языки
   // книги «основной | второй» на них самих. Без флага и у ru,ko / ru,kk — как было (#411).

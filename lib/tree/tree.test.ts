@@ -209,6 +209,19 @@ describe("правка семьи", () => {
     expect(model().nodes.some((n) => n.id === id)).toBe(false);
   });
 
+  it("П3 (#1583): «İsmail» и «ismail» — одно лицо (турецкая семья); русские имена — как раньше", async () => {
+    const { ed, model } = setup();
+    const me = model().nodes.find((n) => n.isViewer)!;
+    await ed.add(FIXTURE_FAMILY.id, { name: "İsmail", role: "son", other: me.id });
+    await expect(ed.add(FIXTURE_FAMILY.id, { name: "ismail", role: "son", other: me.id })).rejects.toThrow(/уже есть/);
+    await expect(ed.add(FIXTURE_FAMILY.id, { name: "ISMAIL", role: "son", other: me.id })).rejects.toThrow(/уже есть/);
+    await ed.add(FIXTURE_FAMILY.id, { name: "Олег", role: "son", other: me.id });
+    await expect(ed.add(FIXTURE_FAMILY.id, { name: "ОЛЕГ", role: "son", other: me.id })).rejects.toThrow(/уже есть/);
+    // разные имена не склеиваются: «Isık» и «Işık» — разные слова (ş ≠ s)
+    await ed.add(FIXTURE_FAMILY.id, { name: "Işık", role: "daughter", other: me.id });
+    await ed.add(FIXTURE_FAMILY.id, { name: "Isak", role: "son", other: me.id });
+  });
+
   it("неверный год — понятная ошибка", async () => {
     const { ed, model } = setup();
     const me = model().nodes.find((n) => n.isViewer)!;

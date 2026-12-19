@@ -4,6 +4,7 @@ import type { FamilyRelationKind, TreeGender } from "@/lib/types";
 import { canonical, type TreeEdge, type TreePerson, type TreeSource } from "./build";
 import type { TreeRepo } from "./store";
 import { spellingEditOf } from "@/lib/spelling/apply";
+import { sameAny } from "@/lib/i18n/case";
 import type { SpellingEdit } from "@/lib/spelling/match";
 
 export class TreeEditError extends Error {
@@ -171,8 +172,8 @@ export function createTreeEditor(deps: {
         return spelled ? { id: to, spelled: true } : { id: to };
       };
       if (input.gender !== undefined) await syncStoryteller(p.id, patch.gender);
-      if (nm && nm.toLowerCase() !== p.name_ru.toLowerCase()) {
-        const same = src.entities.find((e) => e.id !== p.id && e.name_ru.trim().toLowerCase() === nm.toLowerCase());
+      if (nm && !sameAny(nm, p.name_ru)) {
+        const same = src.entities.find((e) => e.id !== p.id && sameAny(e.name_ru.trim(), nm));
         if (same && same.kind !== "person") throw new TreeEditError(`«${nm}» уже есть в словаре как место или слово — выберите другое написание`);
         if (same) {
           // вдруг это прежнее имя этого же человека: запись с этим именем — главная, рассказы переезжают к ней, эта — псевдоним
@@ -244,7 +245,7 @@ export function createTreeEditor(deps: {
       const { src, person, edgesFor } = await ctx(familyId);
       const nm = name(input.name, true)!;
       const y = person(input.other);
-      const same = src.entities.find((e) => e.name_ru.trim().toLowerCase() === nm.toLowerCase());
+      const same = src.entities.find((e) => sameAny(e.name_ru.trim(), nm));
       if (same) throw new TreeEditError(`«${nm}» уже есть — найдите на древе или в «Ещё в рассказах» и нажмите «Поставить на место»`);
       const b = year(input.birthYear, "Год рождения");
       const d = year(input.deathYear, "Год смерти");

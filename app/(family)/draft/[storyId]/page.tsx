@@ -8,7 +8,7 @@ import { AdditionBanner } from "@/components/chapter/AdditionBanner";
 import { DraftEditor } from "@/components/draft/DraftEditor";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
-import { familyBookLangs, familyBookLangsById } from "@/lib/pipeline/book-langs";
+import { familyBookLangsById, familyShowLangs } from "@/lib/pipeline/book-langs";
 import { langUi, retranslateNotice, shownBookLangs } from "@/lib/pipeline/langs";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { isNativeStory, storyLang, storyTextFor, storyTextIn } from "@/lib/book/texts";
@@ -48,7 +48,7 @@ export default async function DraftPage({
 
   const chapterUrl = `/chapter/${story.id}?token=${encodeURIComponent(token)}`;
   const fam = (await getFamilyByToken(token))?.family ?? null;
-  const all = fam ? familyBookLangs(fam) : await familyBookLangsById(story.family_id);
+  const all = fam ? familyShowLangs(fam) : await familyBookLangsById(story.family_id);
   // Л4e (#1322): история на языке рассказа — правка на любом её языке (?lang=…), по умолчанию — первый язык книги с текстом;
   // русской истории — как было (text_ru)
   const rows = data.texts ?? [];

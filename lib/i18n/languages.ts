@@ -296,7 +296,7 @@ export const LANGUAGES = {
         note: "Л2b-1: перевод с языка оригинала (translate.uk.md), не вычитан носителем; глава на украинском рассказе — по лестнице lang_stages",
         native: { default: "off", ceiling: "on", note: "Л2b-2 (#1305): промпт prompts/assemble.uk.md и проверки главы по языку есть; eval «Языки двумя путями» 16.12 — ворота пройдены. Л3b: потолок on — включает Данил кнопкой в /admin/languages по воротам (носители, пилот)" },
       },
-      pdfFonts: { status: "off", files: [], issues: [1203], note: "Ґ Є І Ї в NotoSerif есть, в PDF не проверено" },
+      pdfFonts: { status: "on", files: ["public/fonts/NotoSerif-Regular.ttf"], note: "П3 (#1203, аудит Л7): Ґ Є І Ї проверены сборкой PDF — lib/book/pdf/any.test.ts (uk | ru, «Ґанок, Єва, їжак») и матрица eval/parity/book.test.ts (uk, uk | ko)" },
       culture: {
         status: "beta",
         pack: "ua",

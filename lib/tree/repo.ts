@@ -6,6 +6,7 @@ import "server-only";
 import { entityPhotoFromDb, treeRepo } from "@/lib/db/tree";
 import type { FamilyEntity, FamilyRelation, Story, Storyteller } from "@/lib/types";
 import type { TreeChapter, TreeEdge, TreeSource } from "./build";
+import { sameAny } from "@/lib/i18n/case";
 import { TreeConflictError, type NewPerson, type PersonPatch, type TreeRepo } from "./store";
 
 export { applyPlanToRepo, TreeConflictError, type TreeRepo } from "./store";
@@ -43,7 +44,7 @@ export class MemoryTreeRepo implements TreeRepo {
   async insertPeople(rows: NewPerson[]): Promise<string[]> {
     const ok: string[] = [];
     for (const row of rows) {
-      const clash = [...this.entities.values()].some((e) => e.family_id === row.family_id && e.name_ru.toLowerCase() === row.name_ru.toLowerCase());
+      const clash = [...this.entities.values()].some((e) => e.family_id === row.family_id && sameAny(e.name_ru, row.name_ru));
       if (clash) {
         if (rows.length === 1) throw new TreeConflictError();
         continue;
@@ -57,7 +58,7 @@ export class MemoryTreeRepo implements TreeRepo {
   async updatePerson(familyId: string, id: string, patch: PersonPatch): Promise<void> {
     const cur = this.entities.get(id);
     if (!cur || cur.family_id !== familyId) return;
-    if (patch.name_ru && [...this.entities.values()].some((e) => e.id !== id && e.family_id === familyId && e.name_ru.toLowerCase() === patch.name_ru!.toLowerCase())) {
+    if (patch.name_ru && [...this.entities.values()].some((e) => e.id !== id && e.family_id === familyId && sameAny(e.name_ru, patch.name_ru!))) {
       throw new TreeConflictError();
     }
     this.entities.set(id, { ...cur, ...patch, updated_at: new Date().toISOString() });
