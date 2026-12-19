@@ -32,7 +32,7 @@ export const voices: Record<keyof typeof RU, string> = {
   "fv.consent.relationPick": "Seçin",
   "fv.consent.relationText": "Sizi nasıl yazalım",
   "fv.consent.relationTextPh": "Örneğin, vaftiz annesi",
-  "fv.consent.agree": "Sesimin ve yazıya dökülmüş hâlinin bu ailenin kitabına girmesini kabul ediyorum. Kaydı bu sayfada istediğim zaman silebilirim.",
+  "fv.consent.agree": "Sesimin ve yazıya dökülmüş hâlinin bu ailenin kitabına girmesini kabul ediyorum: sesim kitapta ve sesli kitapta duyulacak. Kaydı bu sayfada istediğim zaman silebilirim.",
   "fv.consent.next": "Kayda geçin",
   "fv.rec.title": "Sesiniz",
   "fv.rec.hint": "5 saniyeden 2 dakikaya kadar. Göndermeden önce dinleyip yeniden kaydedebilirsiniz.",

@@ -36,4 +36,9 @@ export const progressLabels = (t: T, reader: boolean): ProgressLabels => ({
   slow: t("abu.status.slow"),
   note: t("abu.status.note"),
   confirmCta: t("abu.confirm.cta"),
+  waitBook: t("abu.status.waitBook"),
+  failedSynth: t("abu.status.failedSynth"),
+  refunded: t("abu.status.refunded"),
+  retry: t("abu.retry"),
+  retryFailed: t("abu.retryFailed"),
 });

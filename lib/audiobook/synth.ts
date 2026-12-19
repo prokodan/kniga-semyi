@@ -13,7 +13,7 @@ import { createTelegram, escapeHtml } from "@/lib/bot/telegram";
 import { botStore } from "@/lib/db/bot";
 import { ttsBudgetStore } from "@/lib/db/audiobook";
 import { getVoiceStore, type VoiceStore } from "@/lib/voice/store";
-import { alertText, gate, needsAlert, RATE_LIMIT_PAUSE_MS, ttsCostUsd, utcDay, type Gate, type TtsBudgetStore } from "./budget";
+import { alertText, EST_CHARS_PER_SEC, gate, msToNextUtcDay, needsAlert, RATE_LIMIT_PAUSE_MS, ttsCostUsd, utcDay, type Gate, type Held, type TtsBudgetStore } from "./budget";
 import { NarratorUnavailableError, type BuildADeps, type SynthOut } from "./build-a";
 import { NARRATOR_STYLE, narratorVoiceFor, parseAudiobookSetting, type AudiobookVoiceSetting, type NarratorGender } from "./narrator";
 
@@ -44,7 +44,11 @@ export async function narratorSynth(text: string, v: { model: string; voice: str
   } catch (e) {
     if (e instanceof AiUnavailableError) {
       const limited = e.attempts.some((a) => /rate_limited|остывает/.test(a.reason));
-      throw new NarratorUnavailableError(limited ? "rate_limited" : "unavailable");
+      // Х1 (#1568): «плохой ответ» (Vertex вернул слишком короткое аудио и т. п.) — сбой абзаца, а не «провайдер недоступен»
+      const bad = !limited && e.attempts.some((a) => /bad_output/.test(a.reason));
+      // bad_output — провайдер ответил (вызов оплачен: считаем вход); mock денег не стоит
+      const paid = bad && e.attempts.some((a) => !/mock/.test(a.provider ?? ""));
+      throw new NarratorUnavailableError(limited ? "rate_limited" : bad ? "bad_output" : "unavailable", paid);
     }
     throw e;
   }
@@ -56,29 +60,44 @@ export function audiobookBudget(o: { store?: TtsBudgetStore | null; now?: () => 
   const now = o.now ?? (() => new Date());
   const alert = o.alert ?? sendBudgetAlert;
   return {
-    async check(): Promise<Gate> {
+    async check(est): Promise<Gate & { held?: Held }> {
       if (!store) return { ok: false, why: "budget", retryInMs: 60 * 60_000 };
       const t = now();
       const s = await audiobookSetting();
-      if (getAiMode() === "mock") return gate({ spent: (await store.get(utcDay(t))).spent_usd, limitUsd: s.dailyUsd, recentCalls: 0, perMin: s.perMin, rateLimited: false, now: t });
-      const ai = getAiStore();
-      const model = (await ai.getRoute("tts")).providers.find((e) => e.provider === AUDIOBOOK_PROVIDER)?.model ?? "gemini-3.8-flash-tts";
-      const [day, recent, limited] = await Promise.all([
-        store.get(utcDay(t)),
-        ai.countCalls(AUDIOBOOK_PROVIDER, model, new Date(t.getTime() - 60_000)),
-        ai.hadFailureSince(AUDIOBOOK_PROVIDER, model, new Date(t.getTime() - RATE_LIMIT_PAUSE_MS), ["rate_limited"]),
-      ]);
-      return gate({ spent: day.spent_usd, limitUsd: s.dailyUsd, recentCalls: recent, perMin: s.perMin, rateLimited: limited, now: t });
+      const mock = getAiMode() === "mock";
+      let g: Gate;
+      if (mock) g = gate({ spent: (await store.get(utcDay(t))).spent_usd, limitUsd: s.dailyUsd, recentCalls: 0, perMin: s.perMin, rateLimited: false, now: t });
+      else {
+        const ai = getAiStore();
+        const model = (await ai.getRoute("tts")).providers.find((e) => e.provider === AUDIOBOOK_PROVIDER)?.model ?? "gemini-3.8-flash-tts";
+        const [day, recent, limited] = await Promise.all([
+          store.get(utcDay(t)),
+          ai.countCalls(AUDIOBOOK_PROVIDER, model, new Date(t.getTime() - 60_000)),
+          ai.hadFailureSince(AUDIOBOOK_PROVIDER, model, new Date(t.getTime() - RATE_LIMIT_PAUSE_MS), ["rate_limited"]),
+        ]);
+        g = gate({ spent: day.spent_usd, limitUsd: s.dailyUsd, recentCalls: recent, perMin: s.perMin, rateLimited: limited, now: t });
+      }
+      if (!g.ok || !est) return g;
+      // Х1 (#1570): занять оценку вызова атомарно — параллельные сборки разных семей не перейдут дневной лимит
+      const held: Held = { day: utcDay(t), usd: mock ? 0 : estimateUsd(est.model, est.chars, t) };
+      if (!(await store.reserve(held.day, held.usd, s.dailyUsd))) return { ok: false, why: "budget", retryInMs: msToNextUtcDay(t) };
+      return { ok: true, held };
     },
     async spend(c) {
       if (!store) return;
       const t = now();
-      const usd = c.paid ? ttsCostUsd(c.model, { chars: c.chars, styleChars: NARRATOR_STYLE.length, durationSec: c.durationSec }, t) : 0;
-      const day = await store.add(utcDay(t), usd, c.chars);
+      // неудачный платный вызов (например, bad_output у Vertex) — считаем только вход: звук не пришёл
+      const usd = !c.paid ? 0 : ttsCostUsd(c.model, { chars: c.chars, styleChars: NARRATOR_STYLE.length, durationSec: c.failed ? 0 : c.durationSec }, t);
+      const day = c.held ? await store.settle(c.held.day, usd - c.held.usd, c.chars) : await store.add(utcDay(t), usd, c.chars);
       const s = await audiobookSetting();
       if (needsAlert(day, s.dailyUsd) && (await store.markAlerted(day.day, t))) await alert(alertText(day, s.dailyUsd)).catch(() => undefined);
     },
   };
+}
+
+/** Х1 (#1570): оценка вызова до ответа (звук — по символам с запасом). */
+export function estimateUsd(model: string, chars: number, at: Date): number {
+  return ttsCostUsd(model, { chars, styleChars: NARRATOR_STYLE.length, durationSec: chars / EST_CHARS_PER_SEC }, at);
 }
 
 /** Тревога «80 % бюджета озвучки» в бот (тот же чат и настройки «Тревоги сервиса», что у access_log). */

@@ -105,3 +105,11 @@ export const sameInstantMs = (column: string, iso: string): RawBuilder<boolean> 
  */
 export const jsonArrayHasPrefix = (column: string, key: string, prefix: string): RawBuilder<boolean> =>
   sql<boolean>`exists (select 1 from jsonb_array_elements(case when jsonb_typeof(${sql.ref(column)}) = 'array' then ${sql.ref(column)} else '[]'::jsonb end) i where i ->> ${key} like ${`${prefix}%`})`;
+
+/** Х1 (#1570): upsert с потолком — `<table>.<column> + excluded.<column> <= limit` (атомарный резерв бюджета). */
+export const sumWithin = (table: string, column: string, limit: number): RawBuilder<boolean> =>
+  sql<boolean>`${sql.ref(`${table}.${column}`)} + ${sql.ref(`excluded.${column}`)} <= ${limit}`;
+
+/** Х1 (#1570): `<table>.<column> + delta` (floor0 — не меньше нуля) в update / upsert. */
+export const plus = (table: string, column: string, delta: number, o: { floor0?: boolean } = {}): RawBuilder<number> =>
+  o.floor0 ? sql<number>`greatest(0, ${sql.ref(`${table}.${column}`)} + ${delta})` : sql<number>`${sql.ref(`${table}.${column}`)} + ${delta}`;

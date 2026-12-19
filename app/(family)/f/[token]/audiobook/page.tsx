@@ -17,6 +17,7 @@ import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { AudiobookPlayer } from "@/components/audiobook/AudiobookPlayer";
 import { AudiobookProgress } from "@/components/audiobook/AudiobookProgress";
 import { ShareAudiobook } from "@/components/audiobook/ShareAudiobook";
+import { shareRev } from "@/lib/audiobook";
 import { playerLabels, progressLabels } from "@/components/audiobook/labels";
 import { audiobookRows, loadTracks, toProgress } from "@/components/audiobook/server";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
@@ -61,7 +62,7 @@ export default async function AudiobookPage({ params }: { params: Promise<{ toke
   const tracks = await loadTracks(family.id, locale, { bookLangs, withBook: true, rows });
   const langNames = Object.fromEntries(rows.map((r) => [r.lang, audiobookLangName(locale, r.lang)]));
   const anyReady = tracks.some((x) => x.chapters.some((c) => c.done && c.src));
-  const shareUrl = audiobookListenUrl(env.prodUrl() ?? (await requestOrigin()), family.id);
+  const shareUrl = audiobookListenUrl(env.prodUrl() ?? (await requestOrigin()), family.id, undefined, await shareRev(family.id));
   const ready = tracks.filter((x) => x.status === "ready");
 
   return (
@@ -95,7 +96,8 @@ export default async function AudiobookPage({ params }: { params: Promise<{ toke
         <ShareAudiobook
           url={shareUrl}
           qr={await qrSvg(shareUrl, t("abu.qr.alt"))}
-          labels={{ title: t("abu.share.title"), note: t("abu.share.note"), copy: t("abu.share.copy"), copied: t("abu.share.copied"), send: t("abu.share.send"), qrNote: t("abu.qr.note") }}
+          labels={{ title: t("abu.share.title"), note: t("abu.share.note"), copy: t("abu.share.copy"), copied: t("abu.share.copied"), send: t("abu.share.send"), qrNote: t("abu.qr.note"), revoke: t("abu.share.revoke"), revokeAsk: t("abu.share.revokeAsk"), revokeFailed: t("abu.share.revokeFailed") }}
+          revokeUrl={canConfirm ? `/api/families/${encodeURIComponent(token)}/audiobook/share` : null}
         />
       )}
     </FamilyScreen>

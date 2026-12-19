@@ -82,6 +82,20 @@ export class SqlAudiobookStore implements AudiobookStore {
     return Number(res.numUpdatedRows ?? 0) > 0;
   }
 
+  async scan(statuses: readonly AudiobookStatus[], before: Date, limit: number) {
+    if (!statuses.length || limit <= 0) return [];
+    const rows = await this.db
+      .selectFrom("audiobooks")
+      .selectAll()
+      .where("status", "in", [...statuses])
+      .where("updated_at", "<", before.toISOString())
+      .orderBy("updated_at", "asc")
+      .orderBy("id", "asc")
+      .limit(limit)
+      .execute();
+    return rows.map(asRow);
+  }
+
   async claim(familyId: string, id: string, staleMs: number, now = new Date()) {
     const staleBefore = new Date(now.getTime() - staleMs).toISOString();
     const r = await this.db

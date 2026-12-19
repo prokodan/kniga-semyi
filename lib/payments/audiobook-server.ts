@@ -50,7 +50,8 @@ export function a1AudiobookSale(o: { origin?: string } = {}): AudiobookSalePort 
     async open(i) {
       const ab = await import("@/lib/audiobook");
       const row = await ab.create({ familyId: i.familyId, track: i.track, lang: i.lang, edition: i.edition });
-      if (row.status === "awaiting_payment") {
+      // Х1 (#1526): после возврата та же строка оплачивается заново
+      if (row.status === "awaiting_payment" || (row.status === "failed" && row.error === "refunded")) {
         await ab.paid(i.familyId, row.id, o);
         return;
       }

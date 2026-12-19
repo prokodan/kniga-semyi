@@ -2,7 +2,7 @@
 // Контракт — TtsBudgetStore (lib/audiobook/budget.ts); контрактный тест с памятью — ./budget.test.ts (PGlite). Прибавка —
 // одним insert … on conflict do update (два вызова одновременно не теряют расход), тревога — update … where alerted_at is null.
 import type { TtsBudgetStore, TtsDay } from "@/lib/audiobook/budget";
-import { now as sqlNow, type DbOrTx } from "@/lib/db/sql/core";
+import { now as sqlNow, plus, sumWithin, type DbOrTx } from "@/lib/db/sql/core";
 
 const asDay = (day: string, r: Record<string, unknown> | undefined): TtsDay => ({
   day,
@@ -48,5 +48,42 @@ export class SqlTtsBudgetStore implements TtsBudgetStore {
       .where("alerted_at", "is", null)
       .executeTakeFirst();
     return Number(res.numUpdatedRows ?? 0) > 0;
+  }
+
+  async reserve(day: string, usd: number, limitUsd: number) {
+    const add = Math.max(0, Math.round(usd * 1e4) / 1e4);
+    if (add > limitUsd) return false;
+    // Х1 (#1570): одно условное обновление — две сборки одновременно не займут больше лимита
+    const r = await this.db
+      .insertInto("audiobook_tts_days")
+      .values({ day, spent_usd: add, calls: 0, chars: 0 })
+      .onConflict((oc) =>
+        oc
+          .column("day")
+          .doUpdateSet((eb) => ({ spent_usd: eb("audiobook_tts_days.spent_usd", "+", eb.ref("excluded.spent_usd")), updated_at: sqlNow() }))
+          .where(sumWithin("audiobook_tts_days", "spent_usd", limitUsd)),
+      )
+      .returning("day")
+      .executeTakeFirst();
+    return Boolean(r);
+  }
+
+  async settle(day: string, deltaUsd: number, chars: number) {
+    const delta = Math.round(deltaUsd * 1e4) / 1e4;
+    const ch = Math.max(0, Math.round(chars));
+    const r = await this.db
+      .insertInto("audiobook_tts_days")
+      .values({ day, spent_usd: Math.max(0, delta), calls: 1, chars: ch })
+      .onConflict((oc) =>
+        oc.column("day").doUpdateSet(() => ({
+          spent_usd: plus("audiobook_tts_days", "spent_usd", delta, { floor0: true }),
+          calls: plus("audiobook_tts_days", "calls", 1),
+          chars: plus("audiobook_tts_days", "chars", ch),
+          updated_at: sqlNow(),
+        })),
+      )
+      .returningAll()
+      .executeTakeFirstOrThrow();
+    return asDay(day, r);
   }
 }

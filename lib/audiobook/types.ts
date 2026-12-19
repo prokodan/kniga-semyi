@@ -27,6 +27,11 @@ export interface AudiobookChapter {
   /** Пути файлов главы в бакете audio (папка семьи), когда глава готова */
   m4a: string | null;
   mp3: string | null;
+  /**
+   * Х1 (#1567): отпечаток состава главы (B — пути ответов и тексты вопросов; A — отпечатки абзацев и живых вставок).
+   * Пересборка после новых рассказов оставляет готовыми главы с тем же отпечатком. Старые строки — без него.
+   */
+  sig?: string;
 }
 
 /** Строка таблицы audiobooks. В ней нет имён и текстов: только номера, коды, числа и пути в папке семьи. */
@@ -69,12 +74,23 @@ export interface NewAudiobook {
 /** Куда можно перейти из статуса (порт и задание проверяют; гонка двух оплат не откатывает готовую дорожку назад). */
 export const TRANSITIONS: Readonly<Record<AudiobookStatus, readonly AudiobookStatus[]>> = {
   awaiting_payment: ["awaiting_confirm", "queued"],
-  awaiting_confirm: ["queued"],
+  awaiting_confirm: ["queued", "failed"], // Х1 (#1526): возврат до подтверждения останавливает строку
   queued: ["building", "failed"],
   building: ["building", "ready", "failed", "queued"],
   ready: ["awaiting_confirm", "queued"], // переозвучка A (оплачена) / пересборка B после правки книги
   failed: ["queued", "awaiting_confirm"],
 };
+
+/**
+ * Х1 (#1567, #1568, #1526): коды строки, которые видит экран (без текста модели):
+ *   wait_book — книга ещё не готова (нет готовых рассказов / текста): строка в очереди, сборка начнётся сама;
+ *   synth:<код> — диктор не смог прочитать абзац после нескольких попыток (повтор — бесплатно, кнопкой);
+ *   refunded — оформлен возврат: сборка остановлена, повтора нет.
+ */
+export const WAIT_BOOK = "wait_book";
+export const REFUNDED = "refunded";
+/** Можно ли семье / поддержке бесплатно перезапустить упавшую строку. */
+export const retryable = (r: Pick<AudiobookRow, "status" | "error">): boolean => r.status === "failed" && r.error !== REFUNDED;
 
 export const canMove = (from: AudiobookStatus, to: AudiobookStatus) => TRANSITIONS[from].includes(to);
 
@@ -123,6 +139,23 @@ export function paraPath(familyId: string, lang: string, hash: string): string {
 export function namesPath(familyId: string, lang: string, hash: string): string {
   if (!/^[0-9a-f]{16,64}$/.test(hash)) throw new Error("audiobook: неверный отпечаток списка имён");
   return `${trackDir(familyId, lang, "A")}/names-${hash}.m4a`;
+}
+
+/**
+ * Х1 (#1574): живая запись в дорожке A (ответ рассказчика на вопрос родных, голос родных) — почищенная копия:
+ * `<папка A>/work/live-<ключ>-<отпечаток пути>.m4a`. key — id рассказа / голоса (uuid).
+ */
+export function liveWorkPath(familyId: string, lang: string, key: string, part: number, tag: string): string {
+  if (!UUID.test(key)) throw new Error("audiobook: неверный id записи");
+  if (!/^[0-9a-f]{6,16}$/.test(tag) || !Number.isInteger(part) || part < 0) throw new Error("audiobook: неверный кусок записи");
+  return `${trackDir(familyId, lang, "A")}/work/live-${key.toLowerCase()}-${part}-${tag}.m4a`;
+}
+
+/** Х1 (#1521): часть длинной главы (склейка частями): `<папка>/work/ch-01-p2-<отпечаток>.{m4a,mp3}`. */
+export function chapterPartPaths(familyId: string, lang: string, track: AudiobookTrack, n: number, part: number, sig: string): { m4a: string; mp3: string } {
+  if (!/^[0-9a-f]{6,32}$/.test(sig) || !Number.isInteger(part) || part < 0) throw new Error("audiobook: неверная часть главы");
+  const base = `${trackDir(familyId, lang, track)}/work/ch-${String(n).padStart(2, "0")}-p${part}-${sig}`;
+  return { m4a: `${base}.m4a`, mp3: `${base}.mp3` };
 }
 
 /** Файл аудиокниги семьи (для проверки ссылок и уборки): папка семьи / audiobook / …. */

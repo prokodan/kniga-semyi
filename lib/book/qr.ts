@@ -110,19 +110,21 @@ export async function qrSvgFile(text: string): Promise<string> {
 // А3 (#1552, флаг audiobook_v1): аудиокнига семьи — /listen/audiobook/<семья>?s=<подпись>. Одна ссылка на QR обложки PDF,
 // QR страницы книги и «Поделиться с родными»: открывает только прослушивание готовых глав (без скачивания, правок, оплаты).
 // Подпись — тот же HMAC и те же секреты, что у голоса истории, от ключа «audiobook:<семья>».
-const audiobookKey = (familyId: string) => `audiobook:${familyId.toLowerCase()}`;
+// Х1 (#1570): rev — номер ссылки (audiobook_shares): после «Отозвать ссылку» подпись считается от «audiobook:<семья>:r<rev>»,
+// старые ссылки и QR старого PDF не проходят. rev 0 — ключ как до Х1 (выданные ссылки не меняются, пока не отозвали).
+const audiobookKey = (familyId: string, rev = 0) => `audiobook:${familyId.toLowerCase()}${rev > 0 ? `:r${rev}` : ""}`;
 
 /** Путь страницы аудиокниги для родных. */
-export function audiobookListenPath(familyId: string, key?: string): string {
-  return `/listen/audiobook/${encodeURIComponent(familyId.toLowerCase())}?s=${signListen(audiobookKey(familyId), key)}`;
+export function audiobookListenPath(familyId: string, key?: string, rev = 0): string {
+  return `/listen/audiobook/${encodeURIComponent(familyId.toLowerCase())}?s=${signListen(audiobookKey(familyId, rev), key)}`;
 }
 
 /** Абсолютная ссылка (QR и «Поделиться»). */
-export function audiobookListenUrl(origin: string, familyId: string, key?: string): string {
-  return `${origin.replace(/\/+$/, "")}${audiobookListenPath(familyId, key)}`;
+export function audiobookListenUrl(origin: string, familyId: string, key?: string, rev = 0): string {
+  return `${origin.replace(/\/+$/, "")}${audiobookListenPath(familyId, key, rev)}`;
 }
 
-/** Проверка подписи ссылки аудиокниги (оба секрета, как у истории). */
-export function verifyAudiobookListen(familyId: string, sig: string | null | undefined, key?: string | string[]): boolean {
-  return verifyListen(audiobookKey(familyId), sig, key);
+/** Проверка подписи ссылки аудиокниги (оба секрета, как у истории) — только действующего номера rev. */
+export function verifyAudiobookListen(familyId: string, sig: string | null | undefined, key?: string | string[], rev = 0): boolean {
+  return verifyListen(audiobookKey(familyId, rev), sig, key);
 }

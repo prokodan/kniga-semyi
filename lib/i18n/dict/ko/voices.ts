@@ -32,7 +32,7 @@ export const voices: Record<keyof typeof RU, string> = {
   "fv.consent.relationPick": "선택하세요",
   "fv.consent.relationText": "어떻게 표기할까요",
   "fv.consent.relationTextPh": "예: 대모",
-  "fv.consent.agree": "제 목소리와 그 녹취록이 이 가족의 책에 실리는 것에 동의해요. 녹음은 이 페이지에서 언제든 삭제할 수 있어요.",
+  "fv.consent.agree": "제 목소리와 그 녹취록이 이 가족의 책에 실리는 것에 동의해요. 목소리는 책과 오디오북에서 들려요. 녹음은 이 페이지에서 언제든 삭제할 수 있어요.",
   "fv.consent.next": "녹음하러 가기",
   "fv.rec.title": "나의 목소리",
   "fv.rec.hint": "5초에서 2분까지. 보내기 전에 들어 보고 다시 녹음할 수 있어요.",

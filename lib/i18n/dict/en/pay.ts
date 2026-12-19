@@ -132,6 +132,7 @@ export const pay: Record<keyof typeof RU, string> = {
   "api.pay.refundedAll": "The order has already been fully refunded",
   "api.pay.refundOnlyPaid": "Only a paid order can be refunded",
   "api.pay.refundPromo": "The order was fully paid with a promo code — nothing to refund",
+  "api.pay.refundAudiobook": "The narrator has already started reading the audiobook — after the voice is confirmed, the audiobook is not refunded. If the mistake is ours, support will issue a promo code.",
   "api.pay.refundAmount": "The refund amount must be a whole number of tenge above zero",
   "api.pay.refundTooMuch": "The amount is more than what's left on the order: you can refund at most {left} ₸",
   "api.pay.refundMin": "The minimum partial refund is {min} ₸",

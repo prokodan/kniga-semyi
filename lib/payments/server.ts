@@ -129,6 +129,11 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
         .catch((e: unknown) => console.warn(`[payments] аудиокнига после оплаты № ${order.number}: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`));
     },
     alert: async (_key, text) => void (await sendAccessAlert(text)),
+    // Х1 (#1526): возврат аудиокниги — до подтверждения «Книги вслух»; возврат прошёл — сборка останавливается
+    audiobookRefund: {
+      blocked: async (order) => (await import("@/lib/audiobook")).narratorStarted(order.family_id),
+      stopped: async (order) => void (await (await import("@/lib/audiobook")).stopRefunded(order.family_id)),
+    },
   });
   return { ...svc, store, demo };
 }

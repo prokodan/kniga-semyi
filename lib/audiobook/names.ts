@@ -15,7 +15,7 @@ import { createHash } from "node:crypto";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { bookRepoOrNull } from "@/lib/db/book";
-import { audiobookStore } from "@/lib/db/audiobook";
+import { audiobookLocks, audiobookStore } from "@/lib/db/audiobook";
 import { objectStoreFor } from "@/lib/db/storage/server";
 import { cleanAnswer } from "@/lib/media/audiobook";
 import { scratchDir } from "@/lib/media/ffmpeg";
@@ -71,26 +71,38 @@ export async function namesPreview(familyId: string, audiobookId: string, o: { r
     const sign = async () => ({ state: "ready" as const, url: await files.signGet(AUDIOBOOK_BUCKET, path, NAMES_URL_TTL_SEC), names: list.names });
     if (await files.head(AUDIOBOOK_BUCKET, path)) return await sign();
 
-    const budget = audiobookBudget();
-    const g = await budget.check();
-    if (!g.ok) return { state: "busy", retryInSec: Math.max(5, Math.ceil(Math.min(g.retryInMs, 3_600_000) / 1000)) };
-    let out;
+    // Х1 (#1570): двойное нажатие — один синтез: второй запрос видит замок и ждёт готовый файл
+    const locks = audiobookLocks();
+    const lockKey = `names:${audiobookId}`;
+    if (locks && !(await locks.lock(lockKey, SYNTH_BUDGET_MS + 15_000, new Date()))) return { state: "busy", retryInSec: 10 };
     try {
-      out = await narratorSynth(say, v, { familyId, deadline: Date.now() + SYNTH_BUDGET_MS });
-    } catch (e) {
-      if (e instanceof NarratorUnavailableError) return { state: "busy", retryInSec: 120 };
-      throw e;
-    }
-    await budget.spend({ model: out.model, chars: say.length, durationSec: out.durationSec, paid: out.paid });
-    const dir = await scratchDir("ab-names");
-    try {
-      const wav = join(dir, "names.wav");
-      const m4a = join(dir, "names.m4a");
-      await writeFile(wav, out.wav, { mode: 0o600 });
-      await cleanAnswer(wav, m4a, { timeoutMs: 20_000, denoise: false });
-      await upload(files, m4a, path, "audio/mp4");
+      if (await files.head(AUDIOBOOK_BUCKET, path)) return await sign();
+      const budget = audiobookBudget();
+      const g = await budget.check({ model: v.model, chars: say.length });
+      if (!g.ok) return { state: "busy", retryInSec: Math.max(5, Math.ceil(Math.min(g.retryInMs, 3_600_000) / 1000)) };
+      let out;
+      try {
+        out = await narratorSynth(say, v, { familyId, deadline: Date.now() + SYNTH_BUDGET_MS });
+      } catch (e) {
+        if (e instanceof NarratorUnavailableError) {
+          await budget.spend({ model: v.model, chars: say.length, durationSec: 0, paid: e.paid, held: g.held, failed: true });
+          return { state: "busy", retryInSec: 120 };
+        }
+        throw e;
+      }
+      await budget.spend({ model: out.model, chars: say.length, durationSec: out.durationSec, paid: out.paid, held: g.held });
+      const dir = await scratchDir("ab-names");
+      try {
+        const wav = join(dir, "names.wav");
+        const m4a = join(dir, "names.m4a");
+        await writeFile(wav, out.wav, { mode: 0o600 });
+        await cleanAnswer(wav, m4a, { timeoutMs: 20_000, denoise: false });
+        await upload(files, m4a, path, "audio/mp4");
+      } finally {
+        await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      }
     } finally {
-      await rm(dir, { recursive: true, force: true }).catch(() => undefined);
+      await locks?.unlock(lockKey).catch(() => undefined);
     }
     return await sign();
   } catch (e) {

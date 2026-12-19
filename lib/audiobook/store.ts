@@ -19,6 +19,11 @@ export interface AudiobookStore {
   update(familyId: string, id: string, patch: AudiobookPatch, from?: readonly AudiobookStatus[]): Promise<boolean>;
   /** Взять сборку: queued (или building старше staleMs) → building, attempts + 1. null — уже собирает другой / не в очереди. */
   claim(familyId: string, id: string, staleMs: number, now?: Date): Promise<AudiobookRow | null>;
+  /**
+   * Х1 (#1569): строки всех семей региона в статусах `statuses`, не менявшиеся с `before` (старые первыми), не больше limit —
+   * для сторожа очереди (строка «в очереди» без задания, брошенная сборка, готовая B после новых рассказов).
+   */
+  scan(statuses: readonly AudiobookStatus[], before: Date, limit: number): Promise<AudiobookRow[]>;
 }
 
 const iso = (d = new Date()) => d.toISOString();
@@ -78,6 +83,14 @@ export class MemoryAudiobookStore implements AudiobookStore {
     if (from && !from.includes(r.status)) return false;
     Object.assign(r, structuredClone(patch), { updated_at: iso() });
     return true;
+  }
+
+  async scan(statuses: readonly AudiobookStatus[], before: Date, limit: number) {
+    return [...this.rows.values()]
+      .filter((r) => statuses.includes(r.status) && Date.parse(r.updated_at) < before.getTime())
+      .sort((a, b) => a.updated_at.localeCompare(b.updated_at) || a.id.localeCompare(b.id))
+      .slice(0, limit)
+      .map((r) => structuredClone(r));
   }
 
   async claim(familyId: string, id: string, staleMs: number, now = new Date()) {

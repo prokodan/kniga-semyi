@@ -20,7 +20,10 @@ export const VOICE_MIN_SEC = 5;
 /** Файл записи: 2 минуты opus / aac — меньше мегабайта; 8 МБ — с большим запасом (и под предел тела запроса Vercel). */
 export const VOICE_MAX_BYTES = 8 * 1024 * 1024;
 /** Версия текста согласия (меняется вместе с текстом fv.consent.* — старые записи остаются со своей версией). */
-export const CONSENT_VERSION = "fv-1";
+/** Версия текста согласия: fv-2 (Х1 #1574) — голос звучит в книге и в аудиокниге; fv-1 — только книга. */
+export const CONSENT_VERSION = "fv-2";
+/** Х1 (#1574): в аудиокнигу идут только голоса с согласием на аудиокнигу (fv-1 — только книга). */
+export const audiobookConsent = (v: string | null | undefined): boolean => Boolean(v) && v !== "fv-1";
 
 /** Кто записывающий рассказчику. other — своими словами (relationText). */
 export const RELATIONS = [

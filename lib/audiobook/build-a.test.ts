@@ -15,11 +15,13 @@ import { readBytes } from "@/lib/db/storage/types";
 import { makeAudio } from "@/lib/media/audiobook-fixtures";
 import { measureLufs, mp4Duration } from "@/lib/media/audiobook";
 import { findFfmpeg, resetFfmpegForTests, runFfmpeg, scratchDir } from "@/lib/media/ffmpeg";
-import { buildStepA, NarratorUnavailableError, paraHash, type BuildADeps, type StepAResult } from "./build-a";
+import { buildStepA, failPauseMs, NarratorUnavailableError, PARA_FAIL_MAX, paraHash, type BuildADeps, type StepAResult } from "./build-a";
 import type { Gate } from "./budget";
+import { WAIT_BOOK_MS } from "./build-b";
 import { chapterLabel } from "./intro";
 import { NARRATOR_MODEL, parseVoice } from "./narrator";
 import { MemoryAudiobookStore } from "./store";
+import { appendExtraA } from "./extra";
 import { planTrackA, type SourceSection } from "./text";
 import { bookPath, isAudiobookPath, paraPath } from "./types";
 
@@ -226,13 +228,69 @@ describe("А2 сборка дорожки A (ffmpeg, шифрование)", () 
     120_000,
   );
 
-  withFfmpeg("нет текста на языке дорожки — failed no_text (без синтеза)", async () => {
+  withFfmpeg("Х1 #1568: абзац упорно не синтезируется — паузы с растущим сроком, после лимита failed synth:bad_output", async () => {
+    const s = setup();
+    const id = await confirmedRow(s, "ru");
+    const spent: number[] = [];
+    const fail = { left: 100, code: "bad_output" };
+    let d = deps(s, { fail, spent });
+    const pauses: number[] = [];
+    let last: StepAResult | null = null;
+    for (let i = 0; i < 5; i++) {
+      last = await buildStepA(d, FAM, id);
+      if (last.state !== "paused") break;
+      pauses.push(last.retryInMs);
+      d = { ...d, fail: ("fail" in last && last.fail) || null };
+    }
+    expect(pauses).toEqual([failPauseMs(1), failPauseMs(2)]);
+    expect(last).toMatchObject({ state: "failed" });
+    const row = (await s.store.get(FAM, id))!;
+    expect(row.status).toBe("failed");
+    expect(row.error).toBe("synth:bad_output");
+    // каждая неудачная попытка учтена в бюджете
+    expect(spent).toHaveLength(PARA_FAIL_MAX.bad_output!);
+  });
+
+  withFfmpeg("Х1 #1567: текста на языке дорожки ещё нет — ждём книгу (queued, wait_book), без синтеза и без ошибки", async () => {
     const s = setup();
     const id = await confirmedRow(s, "ko");
     const log: { text: string; voice: string; model: string }[] = [];
     const r = await buildStepA(deps(s, { log, text: new Map() }), FAM, id);
-    expect(r).toMatchObject({ state: "failed", note: { why: "no_text" } });
+    expect(r).toMatchObject({ state: "paused", retryInMs: WAIT_BOOK_MS, note: { why: "wait_book" } });
     expect(log).toHaveLength(0);
-    expect((await s.store.get(FAM, id))!.error).toBe("no_text");
+    const row = (await s.store.get(FAM, id))!;
+    expect(row.status).toBe("queued");
+    expect(row.error).toBe("wait_book");
   });
+  withFfmpeg("Х1 #1574: Полная — «Внуки спрашивают» и «Голоса семьи»: вопрос и подпись читает диктор, живые записи звучат после них", async () => {
+    const s = setup();
+    const id = await confirmedRow(s);
+    const kinId = randomUUID();
+    const voiceId = randomUUID();
+    const ans = `${FAM}/${kinId}/a.webm`;
+    const voice = `${FAM}/voices/${voiceId}.webm`;
+    for (const [path, tone] of [[ans, 500], [voice, 600]] as const) {
+      const f = join(dir, `live-${tone}.webm`);
+      await makeAudio(bin, f, [{ tone, sec: 2 }]);
+      await s.files.put("audio", path, new Uint8Array(await readFile(f)), { contentType: "audio/webm", upsert: true });
+    }
+    const extra = {
+      kin: [{ id: "q1", question: "Как вы познакомились", asker: "Аня, 9 лет", storyId: kinId, files: [{ path: ans, durationSec: 2 }, { path: `${FAM}/${kinId}/gone.webm`, durationSec: 1 }] }],
+      voices: [{ id: voiceId, signature: "Аня, внучка", file: { path: voice, durationSec: 2 } }],
+      titles: { grandkids_ask: "Внуки спрашивают", family_voices: "Голоса семьи" },
+    };
+    const log: { text: string; voice: string; model: string }[] = [];
+    const base = deps(s, { log });
+    const d: BuildADeps = { ...base, text: async (row) => { const t = await base.text(row); return { ...t, plan: appendExtraA(t.plan, "full", extra, row.lang) }; } };
+    const { last } = await runAll(d, id);
+    expect(last.state).toBe("ready");
+    expect(log.map((l) => l.text)).toEqual(expect.arrayContaining(["Внуки спрашивают.", "Спрашивает Аня, 9 лет. Как вы познакомились.", "Голоса семьи.", "Аня, внучка."]));
+    const row = (await s.store.get(FAM, id))!;
+    const n = row.chapters!.length;
+    expect(row.chapters!.slice(n - 2).map((c) => c.id)).toEqual(["grandkids_ask", "family_voices"]);
+    // живая запись 2 с + фразы диктора: глава дольше двух секунд
+    expect(row.chapters![n - 2]!.duration_sec!).toBeGreaterThan(2);
+    expect(row.chapters![n - 1]!.duration_sec!).toBeGreaterThan(2);
+  }, 60_000);
 });
+

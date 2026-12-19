@@ -21,6 +21,8 @@ import { pronounceText } from "@/lib/voice/pronounce";
 import { familySays } from "@/lib/voice/synth";
 import type { BookLang } from "@/lib/types";
 import { audiobookChapters } from "./intro";
+import { appendExtraA } from "./extra";
+import { loadExtraSource } from "./extra-source";
 import { planTrackA, type SourceSection, type TrackAPlan } from "./text";
 import type { AudiobookRow } from "./types";
 import type { NarratorGender } from "./narrator";
@@ -86,8 +88,11 @@ export async function loadTrackAText(row: Pick<AudiobookRow, "family_id" | "lang
   for (const [b, l] of fromStories) byBlock.set(b, l);
 
   const words = lang === "ru" ? await familySays(row.family_id) : [];
+  // Х1 (#1574): новые главы Полной — после глав разделов, только если в книге есть главы разделов
+  const base = planTrackA(chapters, byBlock, lang);
+  const plan = base.chapters.length ? appendExtraA(base, edition, await loadExtraSource(src, lang, edition), lang) : base;
   return {
-    plan: planTrackA(chapters, byBlock, lang),
+    plan,
     gender: st.gender === "f" || st.gender === "m" ? st.gender : (src.entityGender ?? null),
     speak: (t) => (words.length ? pronounceText(t, words) : t),
   };

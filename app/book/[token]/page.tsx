@@ -93,7 +93,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   // А3 (флаг audiobook_v1, #1552): QR «Аудиокнига» — только когда аудиокнига куплена; ведёт на страницу родных (без токена)
   const audiobookQr =
     flagFor("audiobook_v1", { familyId: family.id, labs: family.labs ?? [], source: family.source }) && (await audiobookRows(family.id)).length
-      ? await qrSvg(audiobookListenUrl(env.prodUrl() ?? (await requestOrigin()), family.id), t("abu.qr.alt"))
+      ? await qrSvg(audiobookListenUrl(env.prodUrl() ?? (await requestOrigin()), family.id, undefined, await (await import("@/lib/audiobook")).shareRev(family.id)), t("abu.qr.alt"))
       : null;
   const builtAt = book.built_at
     ? new Date(book.built_at).toLocaleString(locale === "ru" ? "ru-RU" : locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Almaty" })

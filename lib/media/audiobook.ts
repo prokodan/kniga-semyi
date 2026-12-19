@@ -110,6 +110,21 @@ export function m4bArgs(list: string, meta: string, out: string): string[] {
   ];
 }
 
+/**
+ * Х1 (#1521): аргументы склейки частей длинной главы без перекодирования (concat, -c copy): части уже выровнены по
+ * громкости и в нужных кодеках, склейка укладывается в шаг функции при любой длине главы.
+ */
+export function partsArgs(list: string, out: string, kind: "m4a" | "mp3", meta: { title: string; track: number }): string[] {
+  const md = ["-metadata", `title=${meta.title}`, "-metadata", `track=${meta.track}`];
+  return [
+    ...quiet,
+    "-f", "concat", "-safe", "0", "-protocol_whitelist", "file", "-i", list,
+    "-map", "0:a", "-c", "copy", ...md,
+    ...(kind === "m4a" ? ["-movflags", "+faststart", "-f", "mp4"] : ["-id3v2_version", "3", "-f", "mp3"]),
+    "-y", out,
+  ];
+}
+
 /** Строка файла списка concat: путь в одинарных кавычках, кавычка внутри — `'\''`. */
 export const concatLine = (file: string) => `file '${file.replace(/'/g, "'\\''")}'`;
 
@@ -140,6 +155,24 @@ export async function buildChapterAudio(
   o: { timeoutMs: number; bin?: string },
 ): Promise<number> {
   await runFfmpeg(await bin(o), chapterArgs(pieces, out, meta), o.timeoutMs);
+  return mp4Duration(out.m4a);
+}
+
+/** Х1 (#1521): склеить готовые части главы (m4a и mp3) без перекодирования; длительность — по m4a. */
+export async function joinChapterParts(
+  dir: string,
+  parts: readonly { m4a: string; mp3: string }[],
+  out: { m4a: string; mp3: string },
+  meta: { title: string; track: number },
+  o: { timeoutMs: number; bin?: string },
+): Promise<number> {
+  if (!parts.length) throw new Error("joinChapterParts: нет частей");
+  const b = await bin(o);
+  for (const kind of ["m4a", "mp3"] as const) {
+    const list = join(dir, `parts-${kind}.txt`);
+    await writeFile(list, `${parts.map((p) => concatLine(p[kind])).join("\n")}\n`, { mode: 0o600 });
+    await runFfmpeg(b, partsArgs(list, out[kind], kind, meta), o.timeoutMs);
+  }
   return mp4Duration(out.m4a);
 }
 

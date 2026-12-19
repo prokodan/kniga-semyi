@@ -12,25 +12,23 @@
 // в памяти (/dev/shm), удаляется в finally. В лог и заметку — только числа и коды.
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { rm, stat, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
-import { buildChapterAudio, buildM4b, cleanAnswer, type Piece } from "@/lib/media/audiobook";
+import { buildM4b, cleanAnswer } from "@/lib/media/audiobook";
 import { scratchDir, TranscodeError } from "@/lib/media/ffmpeg";
 import type { ObjectStore } from "@/lib/db/storage/types";
+import { assembleChapter, type Seg } from "./assemble";
 import type { PlanChapter, TrackBPlan } from "./plan";
 import type { AudiobookStore } from "./store";
-import { AUDIOBOOK_BUCKET, bookPath, chapterPaths, workPath, type AudiobookChapter, type AudiobookRow } from "./types";
+import { AUDIOBOOK_BUCKET, bookPath, WAIT_BOOK, workPath, type AudiobookChapter, type AudiobookRow } from "./types";
 
 /** Сборка «building» без движения дольше — умерла (функцию убили), следующий шаг перехватывает. */
 export const BUILD_STALE_MS = 15 * 60_000;
 /** Не начинать чистку ответа, если до срока меньше. */
 export const CLEAN_RESERVE_MS = 25_000;
-/** Оценка склейки главы: база + мс на секунду звука (loudnorm + AAC + MP3 на одном ядре; замер — в PR). */
-export const ASSEMBLE_BASE_MS = 8_000;
-export const ASSEMBLE_MS_PER_SEC = 15;
 
 export interface BuildBDeps {
   store: AudiobookStore;
@@ -45,23 +43,41 @@ export interface BuildBDeps {
   bin?: string;
   /** Название книги в метаданных .m4b */
   title?: string;
+  /**
+   * Х1 (#1574): фраза диктора (вопрос родного, подпись голоса, название новой главы) → путь почищенного m4a в бакете (кэш по
+   * тексту и голосу); pauseMs — бюджет / квота / провайдер (шаг на паузу); null — синтеза нет (фраза пропускается).
+   */
+  say?(row: AudiobookRow, text: string): Promise<{ path: string } | { pauseMs: number } | null>;
 }
 
 export type StepState = "skipped" | "more" | "ready" | "failed";
 
-export interface StepResult {
-  state: StepState;
-  note: Record<string, number | string>;
+export type StepResult =
+  | { state: StepState; note: Record<string, number | string> }
+  /** Х1 (#1567): ответов ещё нет — строка ждёт книгу (queued, wait_book), задание смотрит снова через retryInMs */
+  | { state: "paused"; retryInMs: number; note: Record<string, number | string> };
+
+/** Х1 (#1567, #1569): отпечаток состава главы B — новые / изменённые / убранные ответы меняют его (глава пересобирается). */
+export function chapterSig(c: Pick<PlanChapter, "intro" | "items" | "sayIntro">): string {
+  const h = createHash("sha256");
+  h.update(JSON.stringify([c.intro, c.sayIntro ?? "", c.items.map((i) => [i.storyId, i.question[0] ?? "", i.say ?? "", i.answers.map((a) => a.path)])]));
+  return h.digest("hex").slice(0, 12);
 }
 
-/** Скелет глав строки по плану: те же главы (номер и id) — оставляем готовые, иначе заново. */
+/**
+ * Скелет глав строки по плану: глава с тем же номером, id и составом (sig) остаётся готовой, остальные — заново.
+ * Х1 (#1567): так готовая аудиокнига дособирается после новых рассказов — заново только изменённые главы.
+ */
 export function chapterSkeleton(row: Pick<AudiobookRow, "chapters">, plan: TrackBPlan): { chapters: AudiobookChapter[]; changed: boolean } {
-  const same = row.chapters.length === plan.chapters.length && plan.chapters.every((c, i) => row.chapters[i]?.id === c.id && row.chapters[i]?.n === c.n);
-  if (same) return { chapters: row.chapters, changed: false };
-  return {
-    chapters: plan.chapters.map((c) => ({ n: c.n, id: c.id, blocks: c.blocks, items: c.items.length, done: false, duration_sec: null, m4a: null, mp3: null })),
-    changed: true,
-  };
+  let changed = row.chapters.length !== plan.chapters.length;
+  const chapters = plan.chapters.map((c, i) => {
+    const sig = chapterSig(c);
+    const old = row.chapters[i];
+    if (old && old.id === c.id && old.n === c.n && (old.sig === undefined || old.sig === sig)) return old.sig ? old : { ...old, sig };
+    changed = true;
+    return { n: c.n, id: c.id, blocks: c.blocks, items: c.items.length, done: false, duration_sec: null, m4a: null, mp3: null, sig };
+  });
+  return { chapters, changed };
 }
 
 export async function download(files: ObjectStore, path: string, to: string): Promise<boolean> {
@@ -73,6 +89,18 @@ export async function download(files: ObjectStore, path: string, to: string): Pr
 
 export async function upload(files: ObjectStore, file: string, path: string, contentType: string): Promise<void> {
   await files.putStream(AUDIOBOOK_BUCKET, path, Readable.toWeb(createReadStream(file)) as unknown as ReadableStream<Uint8Array>, { contentType, upsert: true });
+}
+
+/** Х1 (#1567): книги ещё нет — ждём и смотрим снова через это время (строка остаётся queued, error wait_book). */
+export const WAIT_BOOK_MS = 30 * 60_000;
+
+/** Есть ли файлы в бакете — параллельно, пачками по 10 (длинная глава не тратит шаг на последовательные HEAD). */
+export async function headMany(files: ObjectStore, paths: readonly string[]): Promise<boolean[]> {
+  const out: boolean[] = [];
+  for (let i = 0; i < paths.length; i += 10) {
+    out.push(...(await Promise.all(paths.slice(i, i + 10).map((p) => files.head(AUDIOBOOK_BUCKET, p).then(Boolean)))));
+  }
+  return out;
 }
 
 /** Отпечаток пути записи для имени промежуточного файла. */
@@ -93,18 +121,20 @@ export async function buildStepB(d: BuildBDeps, familyId: string, id: string): P
 
   const plan = await d.plan(row);
   if (!plan.chapters.length) {
-    await d.store.update(familyId, id, { status: "failed", error: "no_answers" }, ["building"]);
-    return { state: "failed", note: { why: "no_answers" } };
+    // Х1 (#1567): купили раньше, чем появились рассказы, — не ошибка: ждём книгу, сборка начнётся сама
+    await d.store.update(familyId, id, { status: "queued", error: WAIT_BOOK }, ["building"]);
+    return { state: "paused", retryInMs: WAIT_BOOK_MS, note: { why: WAIT_BOOK } };
   }
   const sk = chapterSkeleton(row, plan);
   let chapters = sk.chapters;
   if (sk.changed) {
-    await d.store.update(familyId, id, { chapters, chapters_total: chapters.length, chapters_done: 0, duration_sec: null, error: null }, ["building"]);
+    await d.store.update(familyId, id, { chapters, chapters_total: chapters.length, chapters_done: chapters.filter((c) => c.done).length, duration_sec: null, error: null }, ["building"]);
   }
 
   const idx = chapters.findIndex((c) => !c.done);
   if (idx >= 0) {
     const r = await buildChapter(d, row, plan.chapters[idx]!);
+    if (r.state === "paused") return { state: "paused", retryInMs: r.retryInMs, note: { chapter: idx + 1, ...r.note, pause: "say" } };
     if (r.state !== "done") return { state: "more", note: { chapter: idx + 1, ...r.note } };
     chapters = chapters.map((c, i) => (i === idx ? { ...c, done: true, duration_sec: r.durationSec, m4a: r.m4a, mp3: r.mp3 } : c));
     const doneN = chapters.filter((c) => c.done).length;
@@ -137,7 +167,10 @@ export async function buildStepB(d: BuildBDeps, familyId: string, id: string): P
   }
 }
 
-type ChapterResult = { state: "done"; durationSec: number | null; m4a: string | null; mp3: string | null; note: Record<string, number> } | { state: "more"; note: Record<string, number> };
+type ChapterResult =
+  | { state: "done"; durationSec: number | null; m4a: string | null; mp3: string | null; note: Record<string, number> }
+  | { state: "more"; note: Record<string, number> }
+  | { state: "paused"; retryInMs: number; note: Record<string, number> };
 
 async function buildChapter(d: BuildBDeps, row: AudiobookRow, ch: PlanChapter): Promise<ChapterResult> {
   const fam = row.family_id;
@@ -180,40 +213,64 @@ async function buildChapter(d: BuildBDeps, row: AudiobookRow, ch: PlanChapter): 
       }
     }
 
-    // 2. склейка главы
+    // 1б. фразы диктора новых глав Полной (Х1 #1574): синтез с кэшем, пауза бюджета — шаг на паузу
+    const said = new Map<string, string>();
+    for (const text of [ch.sayIntro, ...ch.items.map((i) => (i.answers.some((a) => work.has(a.path)) ? i.say : undefined))]) {
+      if (!text || said.has(text) || !d.say) continue;
+      if (worked && d.deadline - d.now() < CLEAN_RESERVE_MS) return { state: "more", note };
+      const r = await d.say(row, text);
+      if (!r) continue;
+      if ("pauseMs" in r) return { state: "paused", retryInMs: r.pauseMs, note };
+      said.set(text, r.path);
+      worked = true;
+    }
+
+    // 2. склейка главы (Х1 #1521: длинная — частями по шагам, lib/audiobook/assemble.ts)
     const answers = ch.items.flatMap((i) => i.answers.filter((a) => work.has(a.path)));
-    // оценка по длительностям записей (нет — минута на ответ); замер: глава 20 мин ≈ 15,5 с на одном ядре
-    const estSec = answers.reduce((a, x) => a + (x.durationSec ?? 60), 0);
-    if (worked && d.deadline - d.now() < ASSEMBLE_BASE_MS + estSec * ASSEMBLE_MS_PER_SEC) return { state: "more", note };
     if (!answers.length) return { state: "done", durationSec: 0, m4a: null, mp3: null, note };
 
-    const pieces: Piece[] = [];
     let k = 0;
-    const addClip = async (bytes: Uint8Array | null) => {
-      if (!bytes) return false;
-      const f = join(dir, `p${k++}.mp3`);
-      await writeFile(f, bytes, { mode: 0o600 });
-      pieces.push({ kind: "clip", file: f });
-      return true;
-    };
-    for (const t of ch.intro) await addClip(await d.clip([t], row.lang));
+    const clipSeg = (texts: readonly string[], lang: string, missed?: () => void): Seg => ({
+      est: 3,
+      key: `c:${lang}:${texts.join("/")}`,
+      load: async (dir) => {
+        const bytes = texts.length ? await d.clip(texts, lang) : null;
+        if (!bytes) {
+          missed?.();
+          return [];
+        }
+        const f = join(dir, `p${k++}.mp3`);
+        await writeFile(f, bytes, { mode: 0o600 });
+        return [{ kind: "clip", file: f }];
+      },
+    });
+    const fileSeg = (path: string, est: number, missed?: () => void, must = false): Seg => ({
+      est,
+      key: `f:${path}`,
+      load: async (dir) => {
+        const f = join(dir, `p${k++}.m4a`);
+        if (await download(d.files, path, f)) return [{ kind: "answer", file: f }];
+        if (must) throw new Error("audiobook: нет промежуточного файла");
+        missed?.();
+        return [];
+      },
+    });
+    const segs: Seg[] = ch.intro.map((t) => clipSeg([t], row.lang));
+    if (ch.sayIntro && said.has(ch.sayIntro)) segs.push(fileSeg(said.get(ch.sayIntro)!, 3));
     for (const item of ch.items) {
       const mine = item.answers.filter((a) => work.has(a.path));
       if (!mine.length) continue;
-      if (!item.question.length || !(await addClip(await d.clip(item.question, item.lang)))) note.noQuestion++;
-      for (const a of mine) {
-        const f = join(dir, `p${k++}.m4a`);
-        if (!(await download(d.files, work.get(a.path)!, f))) throw new Error("audiobook: нет промежуточного файла");
-        pieces.push({ kind: "answer", file: f });
-      }
+      const missed = () => void note.noQuestion++;
+      if (item.say) {
+        if (said.has(item.say)) segs.push(fileSeg(said.get(item.say)!, 6, missed));
+        else missed();
+      } else segs.push(clipSeg(item.question, item.lang, missed));
+      // оценка по длительностям записей (нет — минута на ответ); замер: глава 20 мин ≈ 15,5 с на одном ядре
+      for (const a of mine) segs.push(fileSeg(work.get(a.path)!, a.durationSec ?? 60, undefined, true));
     }
-    const out = { m4a: join(dir, "ch.m4a"), mp3: join(dir, "ch.mp3") };
-    const durationSec = await buildChapterAudio(pieces, out, { title: ch.label, track: ch.n }, { timeoutMs: Math.max(5_000, d.deadline - d.now() - 3_000), bin: d.bin });
-    if (!(await stat(out.mp3).catch(() => null))?.size) throw new TranscodeError("empty");
-    const paths = chapterPaths(fam, row.lang, "B", ch.n);
-    await upload(d.files, out.m4a, paths.m4a, "audio/mp4");
-    await upload(d.files, out.mp3, paths.mp3, "audio/mpeg");
-    return { state: "done", durationSec: Math.round(durationSec * 10) / 10, m4a: paths.m4a, mp3: paths.mp3, note };
+    const r = await assembleChapter({ files: d.files, now: d.now, deadline: d.deadline, bin: d.bin }, { familyId: fam, lang: row.lang, track: "B", n: ch.n, title: ch.label }, segs, dir, worked);
+    if (r.state === "more") return { state: "more", note };
+    return { state: "done", durationSec: r.durationSec, m4a: r.m4a, mp3: r.mp3, note: { ...note, ...(r.parts > 1 ? { parts: r.parts } : {}) } };
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }

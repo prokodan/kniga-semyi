@@ -25,11 +25,13 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string;
     const { family } = await requireFamily(token, "read");
     if (!flagFor("audiobook_v1", { familyId: family.id, labs: family.labs ?? [], source: family.source })) throw new AccessError("not_found", t("api.abu.notFound"));
     if (!ID.test(id)) throw new AccessError("not_found", t("api.abu.notFound"));
-    const row = await audiobookStore()?.get(family.id, id);
+    // Х1 (#1570): строка и файлы — в регионе данных семьи (раньше файлы брались из основного хранилища)
+    const region = family.data_region ?? null;
+    const row = await audiobookStore(region)?.get(family.id, id);
     if (!row) throw new AccessError("not_found", t("api.abu.notFound"));
     if (row.status !== "ready") throw new AccessError("bad_request", t("api.abu.notReady"));
     const list = audiobookChapters(isEdition(row.edition) ? row.edition : null);
-    const files = objectStoreFor(null);
+    const files = objectStoreFor(region);
     const done = row.chapters.filter((c) => c.done && c.mp3).sort((a, b) => a.n - b.n);
     const width = String(done.length).length < 2 ? 2 : String(done.length).length;
     const body = zipStream(

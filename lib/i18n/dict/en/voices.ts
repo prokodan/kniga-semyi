@@ -32,7 +32,7 @@ export const voices: Record<keyof typeof RU, string> = {
   "fv.consent.relationPick": "Choose",
   "fv.consent.relationText": "How should we sign your words",
   "fv.consent.relationTextPh": "For example, godmother",
-  "fv.consent.agree": "I agree that my voice and its transcript will be included in this family's book. I can delete the recording on this page at any time.",
+  "fv.consent.agree": "I agree that my voice and its transcript will be included in this family's book: my voice will be heard in the book and in the audiobook. I can delete the recording on this page at any time.",
   "fv.consent.next": "Go to recording",
   "fv.rec.title": "Your voice",
   "fv.rec.hint": "From 5 seconds to 2 minutes. You can listen back and record again before sending.",
