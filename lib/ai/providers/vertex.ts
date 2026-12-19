@@ -93,14 +93,23 @@ export function vertexUrl(project: string, location: string, model: string): str
 export const VERTEX_SCHEMAS = ["v38", "v38-named", "legacy"] as const;
 export type VertexSchema = (typeof VERTEX_SCHEMAS)[number];
 
-export function vertexTtsBody(schema: VertexSchema, input: { text: string; voice: string; style?: string }) {
+/**
+ * Г1: languageCode — BCP-47 язык фразы (en-US, kk-KZ…) в speechConfig.languageCode. Передаётся, только если задан: русский путь
+ * и всё, что зовёт без него, шлёт прежнее тело байт в байт. Принимает ли его gemini-3.8-flash-tts на Vertex — проба
+ * voice-vertex-probe mode=sample (заметки PR Г1); у legacy (2.5 / 3.1) — не передаём.
+ */
+export function vertexTtsBody(schema: VertexSchema, input: { text: string; voice: string; style?: string; languageCode?: string }) {
   if (schema === "legacy") return generateContentTtsBody(input);
   const style = input.style?.trim();
+  const languageCode = input.languageCode?.trim();
   return {
     contents: [{ role: "user", parts: [{ text: input.text, ...(style ? { speech_metadata: { style } } : {}) }] }],
     generationConfig: {
       responseModalities: ["AUDIO"],
-      speechConfig: { voiceConfig: schema === "v38" ? { voice: input.voice } : { prebuiltVoiceConfig: { voiceName: input.voice } } },
+      speechConfig: {
+        voiceConfig: schema === "v38" ? { voice: input.voice } : { prebuiltVoiceConfig: { voiceName: input.voice } },
+        ...(languageCode ? { languageCode } : {}),
+      },
     },
   };
 }
@@ -126,7 +135,7 @@ export interface VertexCall {
 
 /** Один вызов синтеза через Vertex AI. Возвращает замер и, если получилось, WAV. Не бросает. */
 export async function vertexTts(
-  o: { project: string; token: string; model: string; location: string; schema: VertexSchema; text: string; voice: string; style?: string; timeoutMs?: number },
+  o: { project: string; token: string; model: string; location: string; schema: VertexSchema; text: string; voice: string; style?: string; languageCode?: string; timeoutMs?: number },
   f: typeof fetch = fetch,
 ): Promise<VertexCall & { wav: Buffer | null }> {
   const t0 = Date.now();

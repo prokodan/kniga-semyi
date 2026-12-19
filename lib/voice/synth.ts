@@ -6,10 +6,10 @@ import "server-only";
 import { ai, getAiMode, getAiStore } from "@/lib/ai";
 import { errorText } from "@/lib/ai/error-code";
 import { AUDIO_VERSION, processVoice } from "./audio";
-import { isKkLibraryText, libraryKeySet, librarySynthText, libraryTexts, type LibraryText } from "./library-texts";
+import { isKkLibraryText, libraryKeySet, librarySynthText, libraryTexts, nativeLangOf, type LibraryLang, type LibraryText } from "./library-texts";
 import { acceptSay, pronounceText, ruRule, wordKey, wordsInText, type WordSay } from "./pronounce";
 import { filesEncActive, familyOfPath } from "@/lib/db/storage";
-import { CANDIDATES, clipHash, familyClipHash, parseChoice, SAMPLE_QUESTIONS, specKey, takeNumbers, type Candidate, type VoiceChoice, type VoiceSpec } from "./settings";
+import { CANDIDATES, clipHash, familyClipHash, parseChoice, SAMPLE_QUESTIONS, specForLang, specKey, takeNumbers, type Candidate, type VoiceChoice, type VoiceSpec } from "./settings";
 import { percentile } from "./metrics";
 import { mockLiveDelay, mockLiveTake } from "./testing";
 import { getVoiceStore, type ClipKind, type ClipRow, type LibraryRow, type VoiceStore, type WordRow } from "./store";
@@ -80,7 +80,15 @@ export interface ClipRequest {
   familyId?: string | null;
   /** Крайний срок синтеза (мс эпохи): серверная пачка библиотеки не ждёт дольше своей функции. По умолчанию — 55 с. */
   deadline?: number;
+  /**
+   * Г1: язык фразы не ru — стиль синтеза на этом языке (settings.ts → LANG_STYLES) вместо русского стиля выбора; он же — в хэше
+   * клипа. Нет / ru — как раньше (русский путь не меняется).
+   */
+  lang?: LibraryLang | null;
 }
+
+/** Г1: спецификация голоса запроса — стиль на языке фразы (ru — spec как есть). */
+export const reqSpec = (req: Pick<ClipRequest, "spec" | "lang">): VoiceSpec => specForLang(req.spec, req.lang);
 
 /**
  * Итоговый MP3 (публичный или приватный бакет — по kind) и оригинал провайдера (только приватный). А4-2 (#1021): клип семьи —
@@ -108,7 +116,7 @@ export function clipFamily(req: Pick<ClipRequest, "kind" | "familyId">): string 
 
 /** Хэш клипа запроса: общий — по фразе; клип семьи — по фразе и семье. */
 export function requestHash(req: ClipRequest): { hash: string; legacy: string | null; family: string | null } {
-  const base = clipHash(req.synthText, req.spec, req.take ?? 0);
+  const base = clipHash(req.synthText, reqSpec(req), req.take ?? 0);
   const family = clipFamily(req);
   return family ? { hash: familyClipHash(base, family), legacy: base, family } : { hash: base, legacy: null, family: null };
 }
@@ -187,15 +195,16 @@ export function fileOf(c: Pick<ClipRow, "path" | "public">): { bucket: "public" 
 function synthesize(store: VoiceStore, req: ClipRequest, hash: string, family: string | null = null): Promise<ClipRow | null> {
   const running = inflight.get(hash);
   if (running) return running;
+  const spec = reqSpec(req);
   const p = (async () => {
     const row: ClipRow = {
       hash,
       kind: req.kind,
       text: req.text,
       synth_text: req.synthText,
-      voice: req.spec.voice,
-      style: req.spec.style,
-      model: req.spec.model,
+      voice: spec.voice,
+      style: spec.style,
+      model: spec.model,
       take: req.take ?? 0,
       status: "pending",
       family_id: req.familyId ?? null,
@@ -206,7 +215,7 @@ function synthesize(store: VoiceStore, req: ClipRequest, hash: string, family: s
       await mockLiveDelay(req);
       const res = await ai.runWithMeta(
         "tts",
-        { text: req.synthText, voice: req.spec.voice, style: req.spec.style },
+        { text: req.synthText, voice: spec.voice, style: spec.style },
         { ...(req.familyId ? { familyId: req.familyId } : {}), deadline: Math.min(Date.now() + 55_000, req.deadline ?? Infinity), avoidModels: await onlyModel(req.spec.model) },
       );
       const wav = Buffer.from(res.output.audioBase64, "base64");
@@ -362,9 +371,25 @@ async function libraryRows(spec: VoiceSpec, store: VoiceStore, fresh = false): P
   return rows;
 }
 
-/** Хэши дублей фразы библиотеки в раунде. Текст для синтеза — по правилу букв (как у живого синтеза без слов семьи). */
-export function libraryTakeHashes(text: string, spec: VoiceSpec, round: number): string[] {
-  return takeNumbers(round).map((t) => clipHash(librarySynthText(text), spec, t));
+/**
+ * Хэши дублей фразы библиотеки в раунде. Текст для синтеза — по правилу букв (как у живого синтеза без слов семьи).
+ * Г1: стиль — на языке фразы (`lang`; не задан — по тексту, nativeLangOf; русская фраза — стиль выбора, прежние хэши).
+ */
+export function libraryTakeHashes(text: string, spec: VoiceSpec, round: number, lang: LibraryLang | null = nativeLangOf(text)): string[] {
+  const s = specForLang(spec, lang);
+  return takeNumbers(round).map((t) => clipHash(librarySynthText(text), s, t));
+}
+
+/**
+ * Г1: строка библиотеки фразы не по-русски, сделанная до стиля на языке фразы (дубли — с русским стилем), — устарела: для
+ * генерации и админки её нет (будет новый раунд 0 с новыми дублями). Продукт (planSpeech, libraryLinks, аудиокнига) играет
+ * её прежний дубль, пока новая строка не заменит её (staging — voice-library, прод — voice-promote по команде Данила).
+ */
+export function freshLibraryRow<R extends Pick<LibraryRow, "takes" | "round">>(t: Pick<LibraryText, "text" | "lang">, row: R | undefined | null, spec: VoiceSpec): R | null {
+  if (!row) return null;
+  if (!t.lang) return row; // русская фраза — как раньше
+  const want = libraryTakeHashes(t.text, spec, row.round, t.lang);
+  return row.takes.length === want.length && row.takes.every((h, i) => h === want[i]) ? row : null;
 }
 
 /** Какой дубль играет продукт: выбранный, иначе первый. */
@@ -423,7 +448,9 @@ export async function planSpeech(
       }
       // живой синтез (или дубль библиотеки ещё не готов — тот же текст первым дублем)
       const synthText = opts.lang || isKkLibraryText(s.text) ? s.text : pronounceText(s.text, says);
-      const req: ClipRequest = { kind: "live", text: s.text, synthText, spec, take: liveTake, familyId: opts.familyId ?? null };
+      // Г1: язык фразы — язык вопросов рассказчика; без него — по тексту (kk и фразы каталога с подстановкой), русская — null
+      const lang = opts.lang ?? nativeLangOf(s.text);
+      const req: ClipRequest = { kind: "live", text: s.text, synthText, spec, take: liveTake, familyId: opts.familyId ?? null, ...(lang ? { lang } : {}) };
       const r = await ensureClip(req, waitMs, store);
       if (r.background) background.push(r.background);
       const ready = r.clip?.status === "ready" ? await upgradeClip(r.clip, store) : null;
@@ -519,7 +546,7 @@ export async function libraryView(store: VoiceStore = getVoiceStore()): Promise<
   return {
     spec,
     items: texts.map((t) => {
-      const row = rows.get(t.key) ?? null;
+      const row = freshLibraryRow(t, rows.get(t.key), spec); // Г1: дубли с русским стилем у фразы не по-русски — устарели
       return { ...t, row, takes: (row?.takes ?? []).map((h) => clips.get(h) ?? null) };
     }),
   };
@@ -548,20 +575,20 @@ export async function generateLibraryBatch(
   const all = texts.flatMap((t) => rows.get(t.key)?.takes ?? []);
   const clips = all.length ? await store.getClips(all) : new Map<string, ClipRow>();
   const isDone = (t: LibraryText) => {
-    const r = rows.get(t.key);
+    const r = freshLibraryRow(t, rows.get(t.key), spec);
     return Boolean(r && r.takes.length === 3 && r.takes.every((h) => clips.get(h)?.status === "ready"));
   };
   const todo = texts.filter((t) => !isDone(t)).slice(0, opts.maxTexts ?? 4);
   const newRows: LibraryRow[] = [];
   const jobs: ClipRequest[] = [];
   for (const t of todo) {
-    let row = rows.get(t.key);
+    let row = freshLibraryRow(t, rows.get(t.key), spec) ?? undefined;
     if (!row || row.takes.length !== 3) {
-      row = { text_key: t.key, spec_key: specKey(spec), text: t.text, kind: t.kind, ref: t.ref, takes: libraryTakeHashes(t.text, spec, 0), round: 0, chosen: null };
+      row = { text_key: t.key, spec_key: specKey(spec), text: t.text, kind: t.kind, ref: t.ref, takes: libraryTakeHashes(t.text, spec, 0, t.lang ?? null), round: 0, chosen: null };
       newRows.push(row);
     }
     takeNumbers(row.round).forEach((take, i) => {
-      if (clips.get(row!.takes[i]!)?.status !== "ready") jobs.push({ kind: "library", text: t.text, synthText: librarySynthText(t.text), spec, take });
+      if (clips.get(row!.takes[i]!)?.status !== "ready") jobs.push({ kind: "library", text: t.text, synthText: librarySynthText(t.text), spec, take, ...(t.lang ? { lang: t.lang } : {}) });
     });
   }
   await store.upsertLibrary(newRows);
@@ -577,7 +604,7 @@ export async function generateLibraryBatch(
   const after = await libraryRows(spec, store, true);
   const afterClips = await store.getClips(texts.flatMap((t) => after.get(t.key)?.takes ?? []));
   const ready = texts.filter((t) => {
-    const r = after.get(t.key);
+    const r = freshLibraryRow(t, after.get(t.key), spec);
     return Boolean(r && r.takes.length === 3 && r.takes.every((h) => afterClips.get(h)?.status === "ready"));
   }).length;
   return { total: texts.length, ready, remaining: texts.length - ready, failed };
@@ -591,7 +618,7 @@ export async function regenerateLibraryText(key: string, store: VoiceStore = get
   const old = (await libraryRows(spec, store, true)).get(key);
   const round = old ? old.round + 1 : 0;
   await store.upsertLibrary([
-    { text_key: key, spec_key: specKey(spec), text: t.text, kind: t.kind, ref: t.ref, takes: libraryTakeHashes(t.text, spec, round), round, chosen: null },
+    { text_key: key, spec_key: specKey(spec), text: t.text, kind: t.kind, ref: t.ref, takes: libraryTakeHashes(t.text, spec, round, t.lang ?? null), round, chosen: null },
   ]);
   libCache.delete(specKey(spec));
   const r = await generateLibraryBatch({ only: key, maxTexts: 1 }, store);
@@ -611,7 +638,7 @@ export async function nextRoundFor(keys: readonly string[], store: VoiceStore = 
     .filter((t) => want.has(t.key))
     .map((t) => {
       const round = (rows.get(t.key)?.round ?? -1) + 1;
-      return { text_key: t.key, spec_key: specKey(spec), text: t.text, kind: t.kind, ref: t.ref, takes: libraryTakeHashes(t.text, spec, round), round, chosen: null };
+      return { text_key: t.key, spec_key: specKey(spec), text: t.text, kind: t.kind, ref: t.ref, takes: libraryTakeHashes(t.text, spec, round, t.lang ?? null), round, chosen: null };
     });
   if (next.length) await store.upsertLibrary(next);
   libCache.delete(specKey(spec));

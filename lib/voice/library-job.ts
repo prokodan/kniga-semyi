@@ -233,7 +233,8 @@ export const exhausted = (attempts: Readonly<Record<string, number>>, hash: stri
 
 /** Хэши трёх дублей фразы: из строки библиотеки, а если её ещё нет — первый раунд. */
 function takeHashes(item: LibraryItemView, spec: { voice: string; style: string; model: string }): string[] {
-  return item.row && item.row.takes.length === TAKES ? item.row.takes : libraryTakeHashes(item.text, spec, 0);
+  // Г1: дубли фразы не по-русски — со стилем на её языке (строка с русским стилем устарела: libraryView отдаёт её как null)
+  return item.row && item.row.takes.length === TAKES ? item.row.takes : libraryTakeHashes(item.text, spec, 0, item.lang ?? null);
 }
 
 /** Сколько дублей на фразу просили: 1–3. */
@@ -483,7 +484,7 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
       }
       if (i >= depth || exhausted(attempts, hashes[i]!)) continue;
       if (c?.status === "pending" && t0 - Date.parse(c.updated_at ?? "") < STALE_PENDING_MS) continue; // синтезирует другой
-      jobs.push({ req: { kind: "library", text: it.text, synthText: librarySynthText(it.text), spec: snap.spec, take: takeNumbers(round)[i]!, deadline: hardStop }, hash: hashes[i]! });
+      jobs.push({ req: { kind: "library", text: it.text, synthText: librarySynthText(it.text), spec: snap.spec, take: takeNumbers(round)[i]!, deadline: hardStop, ...(it.lang ? { lang: it.lang } : {}) }, hash: hashes[i]! });
     }
   }
   await store.upsertLibrary(newRows);

@@ -259,6 +259,30 @@ export function isNativeLibraryText(text: string): boolean {
   return nativeTemplates.some((r) => r.test(t));
 }
 
+let langCached: Map<string, LibraryLang> | null = null;
+let langTemplates: { lang: LibraryLang; re: RegExp }[] | null = null;
+
+/**
+ * Г1: на каком языке фраза библиотеки (или предложение из неё, или фраза каталога с подстановкой) — для стиля синтеза на языке
+ * фразы. Русская фраза библиотеки (и её предложения) — всегда null: русский путь (стиль и хэши клипов) не меняется.
+ */
+export function nativeLangOf(text: string): LibraryLang | null {
+  if (!langCached) {
+    const all = libraryTexts();
+    const ruKeys = new Set(all.flatMap((t) => (t.lang ? [] : [t.key, ...splitSentences(t.text).map(textKey)])));
+    langCached = new Map();
+    for (const t of all) {
+      if (!t.lang) continue;
+      for (const k of [t.key, ...splitSentences(t.text).map(textKey)]) if (!ruKeys.has(k) && !langCached.has(k)) langCached.set(k, t.lang);
+    }
+  }
+  const hit = langCached.get(textKey(text));
+  if (hit) return hit;
+  langTemplates ??= voicedLangs().flatMap((lang) => templatePatterns(lang).map((re) => ({ lang, re })));
+  const t = text.replace(/\s+/g, " ").trim();
+  return langTemplates.find((x) => x.re.test(t))?.lang ?? null;
+}
+
 /** Прежнее имя (lib/voice/synth.ts): «текст на языке рассказа — как есть». */
 export const isKkLibraryText = isNativeLibraryText;
 

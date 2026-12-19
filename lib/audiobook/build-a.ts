@@ -23,7 +23,7 @@ import type { ObjectStore } from "@/lib/db/storage/types";
 import { BUILD_STALE_MS, download, headMany, pathTag, upload, WAIT_BOOK_MS, type StepResult } from "./build-b";
 import { assembleChapter, type Seg } from "./assemble";
 import { msToNextUtcDay, type Gate, type Held } from "./budget";
-import { NARRATOR_MODEL, NARRATOR_STYLE, parseVoice, voiceString, type NarratorGender } from "./narrator";
+import { NARRATOR_MODEL, narratorStyle, parseVoice, voiceString, type NarratorGender } from "./narrator";
 import type { AudiobookStore } from "./store";
 import type { TrackAChapter, TrackAPlan } from "./text";
 import { AUDIOBOOK_BUCKET, bookPath, liveWorkPath, paraPath, WAIT_BOOK, type AudiobookChapter, type AudiobookRow } from "./types";
@@ -111,8 +111,8 @@ export interface BudgetPort {
 
 export type StepAResult = StepResult | { state: "paused"; retryInMs: number; note: Record<string, number | string>; fail?: ParaFail };
 
-/** Отпечаток абзаца: текст для голоса + модель + голос + стиль + язык. */
-export function paraHash(text: string, v: { model: string; voice: string }, lang: string, style = NARRATOR_STYLE): string {
+/** Отпечаток абзаца: текст для голоса + модель + голос + стиль + язык. Г1: стиль — на языке дорожки (ru — прежний NARRATOR_STYLE). */
+export function paraHash(text: string, v: { model: string; voice: string }, lang: string, style = narratorStyle(lang)): string {
   return createHash("sha256").update(`a2|${v.model}|${v.voice}|${lang}|${style}|${text}`).digest("hex").slice(0, 32);
 }
 
