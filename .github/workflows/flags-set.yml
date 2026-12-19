@@ -41,9 +41,9 @@ jobs:
     runs-on: ubuntu-latest # прод-секреты — всегда облако, не LIGHT_RUNNER (docs/RUNNER.md §7)
     timeout-minutes: 30
     env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-      VERCEL_TEAM_ID: ${{ secrets.VERCEL_TEAM_ID }}
+      FLAGS_VC_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+      FLAGS_VC_PROJECT: ${{ secrets.VERCEL_PROJECT_ID }}
+      FLAGS_VC_TEAM: ${{ secrets.VERCEL_TEAM_ID }}
       FLAGS_TARGET: ${{ inputs.target }}
       FLAGS_ADD: ${{ inputs.add }}
       FLAGS_REMOVE: ${{ inputs.remove }}
@@ -53,9 +53,8 @@ jobs:
     steps:
       - name: Секреты
         run: |
-          for n in VERCEL_TOKEN VERCEL_PROJECT_ID; do
-            [ -n "${!n}" ] || { echo "::error::Нужен секрет $n (docs/HANDOFF.md, «Как включить флаг»)"; exit 1; }
-          done
+          [ -n "$FLAGS_VC_TOKEN" ] || { echo "::error::Нужен секрет VERCEL_TOKEN (docs/HANDOFF.md, «Как включить флаг»)"; exit 1; }
+          [ -n "$FLAGS_VC_PROJECT" ] || { echo "::error::Нужен секрет VERCEL_PROJECT_ID (docs/HANDOFF.md, «Как включить флаг»)"; exit 1; }
           if [ "$FLAGS_TARGET" = "prod" ]; then site="$PROD_URL"; else site="$STAGING_URL"; fi
           [ -n "$site" ] || { echo "::error::Нужен секрет адреса сайта ($FLAGS_TARGET)"; exit 1; }
           echo "SITE_URL=$site" >> "$GITHUB_ENV"

@@ -7,6 +7,7 @@
 import { appendFileSync, writeFileSync } from "node:fs";
 import { isFlagName } from "../lib/flags/registry";
 import { LAB_OFF, toggleLab } from "../lib/flags/core";
+import { LabsSetDb } from "../lib/db/scripts/labs-set";
 import { splitList } from "./flags-set.plan";
 
 export interface LabsPlan {
@@ -85,21 +86,18 @@ async function main() {
   const url = process.env.LABS_DB_URL;
   if (!url) return out(`## labs-set — 🔴 нет секрета базы (${target})\n`, "нет секрета базы");
   const apply = process.env.LABS_APPLY === "1";
-  const { Client } = await import("pg");
-  const db = new Client({ connectionString: url, ssl: { rejectUnauthorized: false } });
-  await db.connect();
+  const db = await LabsSetDb.connect(url);
   try {
-    const found = await db.query<{ id: string; labs: string[] | null }>("select id, labs from public.families where id::text like $1 || '%' order by id limit 2", [prefix]);
-    if (found.rows.length !== 1) return out(`## labs-set · ${target} — 🔴 семья ${short}: ${found.rows.length ? "id подходит нескольким семьям — дайте длиннее" : "не найдена"}\n`, "семья не найдена однозначно");
-    const fam = found.rows[0]!;
+    const found = await db.byPrefix(prefix);
+    if (found.length !== 1) return out(`## labs-set · ${target} — 🔴 семья ${short}: ${found.length ? "id подходит нескольким семьям — дайте длиннее" : "не найдена"}\n`, "семья не найдена однозначно");
+    const fam = found[0]!;
     const plan = planLabs(fam.labs ?? [], process.env.LABS_ADD, process.env.LABS_REMOVE);
     if (plan.error || !apply || !plan.changed) return out(labsSummary(plan, { target, family: short, dryRun: !apply }), plan.error ?? undefined);
     // запись только если labs не поменяли между чтением и записью (кнопка в админке в ту же секунду)
-    const upd = await db.query("update public.families set labs = $2 where id = $1 and labs is not distinct from $3", [fam.id, plan.after, fam.labs]);
-    const written = upd.rowCount === 1;
+    const written = await db.setLabs(fam.id, plan.after, fam.labs);
     return out(labsSummary(plan, { target, family: short, dryRun: false, written }), written ? undefined : "labs поменялись во время записи — запустите ещё раз");
   } finally {
-    await db.end();
+    await db.close();
   }
 }
 

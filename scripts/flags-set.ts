@@ -2,7 +2,7 @@
 // окружении (prod — Production; staging — Preview ветки `staging`), делает redeploy последней готовой выкладки, ждёт
 // готовности и проверяет /api/health → flags_on. В Summary — «было → стало». По умолчанию dry run: только чтение и план.
 // Защиты — scripts/flags-set.plan.ts (book_native_lang — никогда, `*` в прод — никогда, неизвестное имя — отказ).
-//   VERCEL_TOKEN VERCEL_PROJECT_ID [VERCEL_TEAM_ID] SITE_URL FLAGS_TARGET=prod|staging FLAGS_ADD=a,b FLAGS_REMOVE=c
+//   FLAGS_VC_TOKEN FLAGS_VC_PROJECT [FLAGS_VC_TEAM] SITE_URL FLAGS_TARGET=prod|staging FLAGS_ADD=a,b FLAGS_REMOVE=c
 //   [FLAGS_APPLY=1] npx tsx scripts/flags-set.ts
 // В лог — имена флагов, id выкладки и коды ответа; без токена и значений других переменных.
 import { appendFileSync, writeFileSync } from "node:fs";
@@ -211,9 +211,10 @@ async function main() {
   if (!target) throw new Error("FLAGS_TARGET — prod или staging");
   const r = await run(
     {
-      token: need("VERCEL_TOKEN"),
-      projectId: need("VERCEL_PROJECT_ID"),
-      ...(process.env.VERCEL_TEAM_ID ? { teamId: process.env.VERCEL_TEAM_ID } : {}),
+      // секреты VERCEL_TOKEN / VERCEL_PROJECT_ID / VERCEL_TEAM_ID приходят под своими именами (VERCEL_* читает только lib/hosting)
+      token: need("FLAGS_VC_TOKEN"),
+      projectId: need("FLAGS_VC_PROJECT"),
+      ...(process.env.FLAGS_VC_TEAM ? { teamId: process.env.FLAGS_VC_TEAM } : {}),
       target,
       siteUrl: need("SITE_URL"),
       add: process.env.FLAGS_ADD ?? "",
