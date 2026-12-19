@@ -97,10 +97,10 @@ describe("ворота «Книга · <язык>»", () => {
     expect(evalGate({ wins: 3, ties: 1, losses: 3, factsRed: 0, chapters: 7 }, { n: 8, share: 0.8, lo: 0.6, hi: 0.95 }).state).toBe("few");
   });
 
-  it("снимок в репозитории: доля побед по набору прочитана, все четыре языка зелёные", () => {
+  it("снимок в репозитории: доля побед по набору прочитана, все пять языков зелёные (ТР4: с tr)", () => {
     const r = parseLangReport(baselineReport);
-    expect(r?.overall).toMatchObject({ n: 32 });
-    for (const l of ["kk", "ko", "en", "uk"] as const) expect(evalGate(r?.langs[l], r?.overall).state).toBe("ok");
+    expect(r?.overall).toMatchObject({ n: 40 });
+    for (const l of ["kk", "ko", "en", "uk", "tr"] as const) expect(evalGate(r?.langs[l], r?.overall).state).toBe("ok");
   });
 
   it("носители: меньше 3 сравнений — мало данных", () => {
