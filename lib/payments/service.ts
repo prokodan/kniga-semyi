@@ -90,8 +90,12 @@ export interface PaymentsDeps {
    * (наша ошибка — промокод через поддержку); stopped — возврат прошёл: незаконченная сборка останавливается. Ошибка stopped
    * возврат не ломает.
    */
-  /** after — П1 (#1602): после любого возврата (версия книги могла смениться: аудиокнига следует за ней); сбой не ломает возврат */
-  audiobookRefund?: { blocked(order: OrderRow): Promise<boolean>; stopped(order: OrderRow): Promise<void>; after?(order: OrderRow): Promise<void> };
+  audiobookRefund?: { blocked(order: OrderRow): Promise<boolean>; stopped(order: OrderRow): Promise<void> };
+  /**
+   * П2 (#1604): заказ вернули ПОЛНОСТЬЮ (права сняты) — нами или уведомлением банка. Сервер: версия книги могла смениться
+   * (возврат доплаты) — главы всех рассказчиков на пересборку. Ошибка не ломает возврат. Частичный возврат прав не снимает — сюда не приходит.
+   */
+  onRefunded?(order: OrderRow): Promise<void>;
 }
 
 export interface CartInput {
@@ -433,7 +437,15 @@ export function createPayments(deps: PaymentsDeps) {
     await store.recordEvent({ provider: p.name, event_id: r.providerRefundId, order_id: order.id, kind: "refunded", amount_kzt: amountKzt, body_hash: sha256(r.providerRefundId) });
     if (r.status === "requested") return (await store.getOrder(order.id)) ?? order; // настоящий провайдер пришлёт уведомление «refunded»
     const done = await store.settleRefund(row.id, r.providerRefundId, now().toISOString(), reason);
-    return done ?? (await store.getOrder(order.id)) ?? order;
+    const cur = done ?? (await store.getOrder(order.id)) ?? order;
+    await afterRefund(cur);
+    return cur;
+  }
+
+  /** П2 (#1604): полный возврат прошёл (права сняты) — onRefunded; сбой не ломает возврат. */
+  async function afterRefund(row: OrderRow | null): Promise<void> {
+    if (row?.status !== "refunded" || !deps.onRefunded) return;
+    await deps.onRefunded(row).catch((e: unknown) => console.error("[payments] после возврата:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
   }
 
   /** «Двойная оплата»: заказ уже помечен duplicate (без прав) — возврат у провайдера и тревога. */
@@ -555,7 +567,8 @@ export function createPayments(deps: PaymentsDeps) {
     if (known.some((r) => r.provider_refund_id === eventId && r.status === "done")) return;
     const open = known.find((r) => r.status === "requested" && r.amount_kzt === amt);
     const row = open ?? (await store.openRefund({ order_id: order.id, amount_kzt: amt, reason_code: "provider", requested_by: by })).refund;
-    await store.settleRefund(row.id, eventId, at, "refund");
+    const done = await store.settleRefund(row.id, eventId, at, "refund");
+    await afterRefund(done ?? (await store.getOrder(order.id)));
   }
 
   async function getStatus(orderId: string): Promise<OrderRow | null> {
@@ -597,7 +610,6 @@ export function createPayments(deps: PaymentsDeps) {
     if (audio && (await deps.audiobookRefund!.blocked(order))) throw PaymentError.of("not_refundable", "api.pay.refundAudiobook");
     const done = await providerRefund(order, reason, want, by);
     if (audio && want === left) await deps.audiobookRefund!.stopped(order).catch((e: unknown) => console.error("[payments] аудиокнига после возврата:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
-    if (done.status === "refunded") await deps.audiobookRefund?.after?.(done).catch((e: unknown) => console.error("[payments] аудиокнига после возврата (версия):", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
     return done;
   }
 

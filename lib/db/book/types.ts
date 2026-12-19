@@ -106,6 +106,8 @@ export interface BookRepo {
   entityGender(familyId: string, entityId: string): Promise<unknown>;
   /** Первый рассказчик семьи (по created_at). Ошибка — «рассказчик: …». */
   firstStoryteller(familyId: string): Promise<Storyteller | null>;
+  /** П2 (#1604): id всех рассказчиков семьи (по created_at) — версия книги общая, главы пересобираются у каждого. Ошибка — «рассказчики: …». */
+  storytellerIds(familyId: string): Promise<string[]>;
   /** Готовые основные рассказы семьи (главы книги). Ошибка — «главы: …». */
   readyBookStories(familyId: string): Promise<Story[]>;
   /** Последняя строка books семьи. Ошибка — «книга: …». */

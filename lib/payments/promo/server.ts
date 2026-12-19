@@ -83,9 +83,13 @@ export async function whoFor(familyId: string, o: { setDevice: boolean; paidOrde
   };
 }
 
-/** Заказ оплачен (service.settlePaid → onPaid): активация «оплачено». Сбой не ломает оплату. */
+/**
+ * Заказ оплачен (service.settlePaid → onPaid): активация «оплачено». Сбой не ломает оплату.
+ * П2 (#1599): флаг promo_v1 здесь не читаем — бронь у заказа есть, только если код приняли на оплате (там флаг читается с
+ * семьёй и labs). Раньше проверка без семьи пропускала «оплачено» у семей с promo_v1 в labs: бронь через 30 минут
+ * освобождалась, одноразовый код снова работал, лимит и бюджет кампании не уменьшались. Нет брони — consume ничего не делает.
+ */
 export async function consumePromoFor(orderId: string): Promise<void> {
-  if (!flag("promo_v1")) return;
   try {
     await promoService()?.consume(orderId);
   } catch (e) {

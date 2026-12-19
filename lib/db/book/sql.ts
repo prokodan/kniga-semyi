@@ -266,6 +266,11 @@ export class SqlBookRepo implements BookRepo {
     return (row as Storyteller | undefined) ?? null;
   }
 
+  async storytellerIds(familyId: string) {
+    const rows = await step("рассказчики", () => this.db.selectFrom("storytellers").select("id").where("family_id", "=", familyId).orderBy("created_at", "asc").execute());
+    return rows.map((r) => r.id as string);
+  }
+
   async readyBookStories(familyId: string) {
     const rows = await step("главы", () =>
       this.db.selectFrom("stories").select(STORY_COLS).where("family_id", "=", familyId).where("status", "=", "ready").where("parent_story_id", "is", null).execute(),

@@ -41,8 +41,17 @@ export function questionsOf(edition: Edition, packs: readonly string[] = []): nu
   return QUESTIONS.filter((q) => q.block !== FREE_CHAPTER && questionInEdition(p, q, packs)).length;
 }
 
-export function editionFacts(edition: Edition, packs: readonly string[] = []): EditionFacts {
+/**
+ * П2 (#1600, решение Данила 19.12): «Рецепт семьи» в составе версии — только когда рецепт у семьи включён (флаг family_recipe;
+ * рецепт включаем вместе с версиями). recipe не передан — как раньше (строка есть).
+ */
+export interface FactsOptions {
+  recipe?: boolean;
+}
+
+export function editionFacts(edition: Edition, packs: readonly string[] = [], o: FactsOptions = {}): EditionFacts {
   const p = EDITION_PROFILES[edition];
+  const extras = o.recipe === false ? p.extras.filter((x) => x !== "recipe") : p.extras;
   const questions = questionsOf(edition, packs);
   const est = EDITION_ESTIMATES[edition];
   return {
@@ -53,7 +62,7 @@ export function editionFacts(edition: Edition, packs: readonly string[] = []): E
     asked: questions + QUESTIONS.filter((q) => q.block === FREE_CHAPTER && questionInEdition(p, q, packs)).length,
     kinChapters: p.newChapters.length,
     hours: est.hours,
-    includes: [`ed.inc.${p.depth}`, ...p.extras.map((x) => `ed.inc.${x}` as const), ...p.newChapters.map((x) => `ed.inc.${x}` as const)],
+    includes: [`ed.inc.${p.depth}`, ...extras.map((x) => `ed.inc.${x}` as const), ...p.newChapters.map((x) => `ed.inc.${x}` as const)],
   };
 }
 
@@ -102,11 +111,13 @@ export interface EditionSituation {
   prices: EditionPrices;
   /** В3a: с какой версии семья доплатила до текущей (первая версия до апгрейдов); апгрейда не было — null / нет */
   from?: Edition | null;
+  /** П2 (#1600): рецепт у семьи включён (флаг family_recipe); false — строки «Рецепт семьи» в составе версий нет */
+  recipe?: boolean;
 }
 
 export function editionCards(s: EditionSituation, packs: readonly string[] = []): EditionCard[] {
   return EDITIONS.map((e): EditionCard => {
-    const facts = editionFacts(e, packs);
+    const facts = editionFacts(e, packs, { recipe: s.recipe });
     const price = s.prices[e] ?? null;
     const base = { ...facts, priceKzt: price, recommended: e === RECOMMENDED };
     if (s.current === e) return { ...base, state: "owned", payKzt: 0 };

@@ -249,6 +249,21 @@ describe("возврат апгрейда — по правилам зачёта
     expect(await s.p.rightState(FAM, "book")).toBe("revoked");
   });
 
+  it("П2 (#1604): полный возврат доплаты — onRefunded (версия сменилась, главы всех рассказчиков на пересборку); частичный — нет", async () => {
+    const store = new MemoryPaymentsStore();
+    const demo = createDemoProvider({ secret: SECRET, flow: "instant" });
+    const seen: string[] = [];
+    const p = createPayments({ store, providers: { demo }, defaultProvider: "demo", priceBook: async () => defaultPriceBook(), onRefunded: async (o) => void seen.push(o.id) });
+    const s = { store, demo, p, advance: () => undefined } as unknown as ReturnType<typeof world>;
+    await buy(s, "book.short");
+    const up = await buy(s, "upgrade.short.standard");
+    await p.refund(up.order.id, "goodwill", 500);
+    expect(seen).toEqual([]);
+    await p.refund(up.order.id, "request");
+    expect(seen).toEqual([up.order.id]);
+    expect(await p.editionOf(FAM)).toBe("short");
+  });
+
   it("частичный возврат доплаты: версия остаётся, зачёт при печати — по остатку", async () => {
     const s = world();
     await buy(s, "book.short");
