@@ -3,6 +3,7 @@ import "server-only";
 // voice_settings / voice_clips / voice_library / family_word_voice / voice_events и бакеты voice (миграция 20261202120000);
 // словарь семьи family_entities — только чтение. Память — без базы (локально, unit-тесты): файлы отдаём data:-ссылками.
 import { voiceStoreDb } from "@/lib/db/voice";
+import type { ClipCheck } from "./check";
 import { aggregate, synthTimes, type Bucket, type ClipRow, type FamilyWord, type LibraryRow, type VoiceEvent, type VoiceStore, type WordRow } from "./store-types";
 
 export * from "./store-types";
@@ -36,6 +37,18 @@ export class MemoryVoiceStore implements VoiceStore {
     if (old && (old.status === "ready" || (old.status === "pending" && Date.now() - Date.parse(old.updated_at ?? now) < staleMs))) return false;
     this.clips.set(row.hash, { ...row, status: "pending", error: null, created_at: old?.created_at ?? now, updated_at: now });
     return true;
+  }
+  async getChecks(hashes: readonly string[]) {
+    const out = new Map<string, ClipCheck>();
+    for (const h of hashes) {
+      const r = this.clips.get(h);
+      if (r && r.check_status !== undefined) out.set(h, { check_status: r.check_status ?? null, check_score: r.check_score ?? null, check_note: r.check_note ?? null });
+    }
+    return out;
+  }
+  async setCheck(hash: string, check: ClipCheck) {
+    const old = this.clips.get(hash);
+    if (old) this.clips.set(hash, { ...old, ...check });
   }
   async updateClip(hash: string, patch: Partial<ClipRow>) {
     const old = this.clips.get(hash);

@@ -140,3 +140,40 @@ describe("#578 перенос staging → прод: план", () => {
     expect(reportMd(other, { apply: false, files: null })).toContain("перенос по выбору голос не меняет");
   });
 });
+
+describe("Г2 перенос: только дубли, прошедшие автопроверку", () => {
+  const EN = { key: "k-en", kind: "question", ref: "en:A1", text: "Where were you born?", lang: "en" };
+  const RU = TEXTS[0]!;
+
+  function setup(checks: (ClipRow["check_status"] | undefined)[], chosen: number | null = null) {
+    const r = row(EN, chosen);
+    const ru = row(RU, null);
+    const clips = new Map([...ready([ru])]);
+    r.takes.forEach((h, i) => clips.set(h, clip(h, checks[i] === undefined ? {} : { check_status: checks[i] })));
+    return planPromote({ stagingVoice: GACRUX, prodVoice: GACRUX, texts: [RU, EN], rows: [ru, r], clips, audioVersion: V, selective: true });
+  }
+
+  it("играющий дубль ok — фраза едет, запасные без ok — нет; русская — как раньше, без проверки", () => {
+    const plan = setup(["ok", "fail", undefined]);
+    expect(plan.rows.map((r) => r.text_key)).toEqual([RU.key, EN.key]);
+    expect(plan.files.filter((f) => plan.rows[1]!.takes.includes(f.hash))).toHaveLength(1);
+    expect(plan.sparesUnchecked).toBe(2);
+    expect(plan.missing).toEqual([]);
+    expect(reportMd(plan, { apply: false, files: null })).toMatch(/без автопроверки ok \| 2/);
+  });
+
+  it("играющий дубль не прошёл / не проверен — фраза в «не готово» (и с partial: в план не попадает)", () => {
+    expect(setup(["fail", "ok", "ok"]).missing).toEqual([{ key: EN.key, kind: "question", ref: "en:A1", why: "не прошёл проверку" }]);
+    expect(setup([undefined, "ok", "ok"]).missing[0]?.why).toBe("не проверен");
+    expect(setup(["error", "ok", "ok"]).missing[0]?.why).toBe("не прошёл проверку");
+    // выбран на слух второй дубль, он прошёл — едет
+    const p = setup(["fail", "ok", "fail"], 1);
+    expect(p.missing).toEqual([]);
+    expect(p.files.find((f) => f.playing && p.rows[1]!.takes.includes(f.hash))?.hash).toBe(p.rows[1]!.takes[1]);
+  });
+
+  it("строка дубля для прода — без полей проверки (колонки прода не нужны переносу)", () => {
+    const c = prodClip(clip("h".repeat(64), { check_status: "ok", check_note: "ok" }), "2026-12-20T00:00:00Z");
+    expect("check_status" in c).toBe(false);
+  });
+});

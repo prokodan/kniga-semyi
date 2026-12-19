@@ -508,6 +508,14 @@ export async function libraryView(store: VoiceStore = getVoiceStore()): Promise<
   const texts = libraryTexts();
   const hashes = texts.flatMap((t) => rows.get(t.key)?.takes ?? []);
   const clips = hashes.length ? await store.getClips(hashes) : new Map<string, ClipRow>();
+  // Г2: итоги автопроверки дублей фраз не по-русски (отдельный запрос — горячий путь озвучки их не читает)
+  const langHashes = texts.filter((t) => t.lang).flatMap((t) => rows.get(t.key)?.takes ?? []);
+  if (langHashes.length) {
+    for (const [h, chk] of await store.getChecks(langHashes)) {
+      const c = clips.get(h);
+      if (c) clips.set(h, { ...c, ...chk });
+    }
+  }
   return {
     spec,
     items: texts.map((t) => {

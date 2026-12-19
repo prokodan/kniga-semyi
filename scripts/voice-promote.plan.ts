@@ -2,6 +2,8 @@
 // Переносим ровно то, что Данил выбрал на слух на staging: голос и стиль (voice_settings), строки библиотеки текущего
 // голоса с выбранными дублями (voice_library), строки и файлы этих дублей (voice_clips, бакет voice-public по хэшу).
 // Новой генерации в проде нет: хэш дубля = «текст + голос + стиль + модель + номер дубля», он одинаков в обеих базах.
+// Г2: у фраз не по-русски в прод уходят только дубли, прошедшие автопроверку (check_status = ok, lib/voice/check.ts), — и в
+// режиме partial тоже. Играющий дубль не прошёл (или не проверен) — фраза в «не готово»; запасные без ok не переносятся.
 import { parseChoice, specKey, type VoiceChoice } from "../lib/voice/settings";
 import type { ClipRow, LibraryRow } from "../lib/voice/store";
 
@@ -9,8 +11,8 @@ export interface PromoteInput {
   /** voice_settings.voice в staging и в проде (как лежит в базе) */
   stagingVoice: unknown;
   prodVoice: unknown;
-  /** Фразы библиотеки по коду (lib/voice/library-texts.ts): ключ, вид, имя */
-  texts: readonly { key: string; kind: string; ref: string }[];
+  /** Фразы библиотеки по коду (lib/voice/library-texts.ts): ключ, вид, имя; lang — язык фразы (нет — русская) */
+  texts: readonly { key: string; kind: string; ref: string; lang?: string | null }[];
   /** Строки voice_library staging для spec_key выбранного голоса и их дубли */
   rows: readonly LibraryRow[];
   clips: ReadonlyMap<string, ClipRow>;
@@ -50,15 +52,20 @@ export interface PromotePlan {
   chosenByEar: number;
   defaultFirst: number;
   /** Фразы кода, которых нет в библиотеке staging (или их играющий дубль не готов) — в проде пойдут живым синтезом */
-  missing: { key: string; kind: string; ref: string; why: "нет строки" | "дубль не готов" | "старая обработка" }[];
+  missing: { key: string; kind: string; ref: string; why: "нет строки" | "дубль не готов" | "старая обработка" | "не прошёл проверку" | "не проверен" }[];
   /** Строки staging со старым текстом (фразу поменяли в банке) — не переносим: их никто не запросит */
   outdated: number;
   /** Готовые дубли, кроме играющего, которых не хватает (не мешает: продукт играет выбранный) */
   sparesMissing: number;
+  /** Г2: запасные дубли фраз не по-русски без check_status = ok — не переносим (не мешает: играет выбранный) */
+  sparesUnchecked: number;
 }
 
 const usable = (c: ClipRow | undefined, audioVersion: number): boolean =>
   Boolean(c && c.status === "ready" && c.path && c.public && (c.audio_version ?? 0) >= audioVersion);
+
+/** Г2: дубль фразы не по-русски прошёл автопроверку; русская библиотека — без проверки (путь ru не меняется). */
+export const passedCheck = (lang: string | null | undefined, c: Pick<ClipRow, "check_status"> | undefined): boolean => !lang || lang === "ru" || c?.check_status === "ok";
 
 /** Какой дубль играет продукт — как lib/voice/synth.ts → playingTake. */
 export const playingHash = (row: Pick<LibraryRow, "takes" | "chosen">): string | null => row.takes[row.chosen ?? 0] ?? row.takes[0] ?? null;
@@ -86,6 +93,7 @@ export function planPromote(input: PromoteInput): PromotePlan {
     missing: [],
     outdated: input.selective ? 0 : [...byKey.keys()].filter((k) => !known.has(k)).length,
     sparesMissing: 0,
+    sparesUnchecked: 0,
   };
   const seen = new Set<string>();
   for (const t of input.texts) {
@@ -101,6 +109,10 @@ export function planPromote(input: PromoteInput): PromotePlan {
       plan.missing.push({ key: t.key, kind: t.kind, ref: t.ref, why: old ? "старая обработка" : "дубль не готов" });
       continue;
     }
+    if (!passedCheck(t.lang, playing)) {
+      plan.missing.push({ key: t.key, kind: t.kind, ref: t.ref, why: playing?.check_status ? "не прошёл проверку" : "не проверен" });
+      continue;
+    }
     plan.rows.push(row);
     if (row.chosen === null || row.chosen === undefined) plan.defaultFirst++;
     else plan.chosenByEar++;
@@ -108,6 +120,10 @@ export function planPromote(input: PromoteInput): PromotePlan {
       const c = input.clips.get(h);
       if (!c || !usable(c, input.audioVersion)) {
         plan.sparesMissing++;
+        continue;
+      }
+      if (!passedCheck(t.lang, c)) {
+        plan.sparesUnchecked++;
         continue;
       }
       if (seen.has(h)) continue;
@@ -191,6 +207,7 @@ export function reportMd(
   }
   if (plan.outdated) out.push(`| Фраз со старым текстом в staging | ${plan.outdated} — не переносим (их не запросят) |`);
   if (plan.sparesMissing) out.push(`| Запасных дублей не готово | ${plan.sparesMissing} (не мешает: играет выбранный) |`);
+  if (plan.sparesUnchecked) out.push(`| Запасных дублей без автопроверки ok | ${plan.sparesUnchecked} — не переносим (не мешает: играет выбранный) |`);
   if (o.verified) out.push(`| Проверка после записи | в проде играет тот же файл, что в staging: **${o.verified.ok} из ${o.verified.total}** |`);
   out.push("");
   if (plan.missing.length) {

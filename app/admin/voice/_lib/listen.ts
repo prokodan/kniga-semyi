@@ -14,18 +14,23 @@ export const LISTEN_LANG_NAMES: Record<PhraseLang, string> = { ru: "русски
 export interface ListenFilter {
   lang: PhraseLang | null;
   layer: ListenLayer | null;
+  /** Г2: только фразы, у которых хотя бы один дубль не прошёл автопроверку (?check=fail) */
+  failedCheck?: boolean;
 }
 
-/** Фильтр из адреса страницы (?lang=ko&layer=question); мусор — «всё». */
-export function listenFilter(sp: { lang?: string | undefined; layer?: string | undefined }): ListenFilter {
-  return { lang: isPhraseLang(sp.lang) ? sp.lang : null, layer: isListenLayer(sp.layer) ? sp.layer : null };
+/** Фильтр из адреса страницы (?lang=ko&layer=question&check=fail); мусор — «всё». */
+export function listenFilter(sp: { lang?: string | undefined; layer?: string | undefined; check?: string | undefined }): ListenFilter {
+  return { lang: isPhraseLang(sp.lang) ? sp.lang : null, layer: isListenLayer(sp.layer) ? sp.layer : null, ...(sp.check === "fail" ? { failedCheck: true } : {}) };
 }
 
-type Phrase = { kind: string; lang?: string | undefined };
+type Phrase = { kind: string; lang?: string | undefined; takes?: readonly ({ check_status?: string | null } | null)[] };
 const langOf = (t: { lang?: string | undefined }): PhraseLang => (isPhraseLang(t.lang) ? t.lang : "ru");
 
+/** Г2: у фразы есть дубль, не прошедший автопроверку. */
+export const hasFailedCheck = (t: Phrase) => (t.takes ?? []).some((c) => c?.check_status === "fail");
+
 export function filterItems<T extends Phrase>(items: readonly T[], f: ListenFilter): T[] {
-  return items.filter((t) => (!f.lang || langOf(t) === f.lang) && (!f.layer || t.kind === f.layer));
+  return items.filter((t) => (!f.lang || langOf(t) === f.lang) && (!f.layer || t.kind === f.layer) && (!f.failedCheck || hasFailedCheck(t)));
 }
 
 /** Сколько фраз на языке и в слое — подписи вариантов фильтра (считаются по всей библиотеке). */
@@ -41,7 +46,7 @@ export function listenCounts(items: readonly Phrase[]): { langs: Record<PhraseLa
 
 /** Параметры адреса для ссылок и возврата после действия: только выбранное. */
 export function filterQuery(f: ListenFilter): Record<string, string> {
-  return { ...(f.lang ? { lang: f.lang } : {}), ...(f.layer ? { layer: f.layer } : {}) };
+  return { ...(f.lang ? { lang: f.lang } : {}), ...(f.layer ? { layer: f.layer } : {}), ...(f.failedCheck ? { check: "fail" } : {}) };
 }
 
 /** Что не так с голосом: «плохо» целиком или одна из отметок носителя (те же слова, что на странице носителя). */

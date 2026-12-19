@@ -4,7 +4,7 @@ import { decide, needsDecision, type QualityFinding } from "@/lib/quality/findin
 import { MemoryDigestRepo } from "@/lib/quality/digest-repo";
 import { libraryTexts } from "@/lib/voice/library-texts";
 import { langOfFindingPair, layerOfComponent } from "../../languages/_lib/model";
-import { badVoiceDraft, filterItems, filterQuery, listenCounts, listenFilter, LISTEN_LAYERS } from "./listen";
+import { badVoiceDraft, filterItems, filterQuery, hasFailedCheck, listenCounts, listenFilter, LISTEN_LAYERS } from "./listen";
 
 describe("фильтр библиотеки по языку и слою", () => {
   const items = libraryTexts();
@@ -56,5 +56,26 @@ describe("«плохо» → карточка в «Решениях»", () => {
     expect(langOfFindingPair(badVoiceDraft(ru, "bad", at).pair)).toBe("ru");
     expect(badVoiceDraft(phrase, "bad", at).fingerprint).toBe(badVoiceDraft(phrase, "bad", "2026-12-18T00:00:00.000Z").fingerprint);
     expect(badVoiceDraft(phrase, "bad", at).fingerprint).not.toBe(badVoiceDraft(phrase, "tempo", at).fingerprint);
+  });
+});
+
+describe("Г2 фильтр «не прошли проверку»", () => {
+  const items = [
+    { key: "a", kind: "question", lang: "en", takes: [{ check_status: "ok" }, { check_status: "fail" }, null] },
+    { key: "b", kind: "question", lang: "en", takes: [{ check_status: "ok" }, { check_status: "ok" }, { check_status: "ok" }] },
+    { key: "c", kind: "ack", lang: "kk", takes: [{ check_status: "fail" }] },
+    { key: "d", kind: "ack", takes: [{}] },
+  ];
+
+  it("адрес ?check=fail → фильтр; ссылка и возврат после действия его сохраняют", () => {
+    expect(listenFilter({ check: "fail" })).toEqual({ lang: null, layer: null, failedCheck: true });
+    expect(listenFilter({ check: "ok" })).toEqual({ lang: null, layer: null });
+    expect(filterQuery({ lang: "en", layer: null, failedCheck: true })).toEqual({ lang: "en", check: "fail" });
+  });
+
+  it("только фразы с дублем, не прошедшим проверку; вместе с языком", () => {
+    expect(filterItems(items, { lang: null, layer: null, failedCheck: true }).map((t) => t.key)).toEqual(["a", "c"]);
+    expect(filterItems(items, { lang: "kk", layer: null, failedCheck: true }).map((t) => t.key)).toEqual(["c"]);
+    expect(items.filter(hasFailedCheck)).toHaveLength(2);
   });
 });

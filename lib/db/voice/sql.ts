@@ -5,6 +5,7 @@ import "server-only";
 // — только json(), null остаётся SQL NULL; ошибки — «<таблица>: <текст>»; «колонки stages нет» — код 42703; файлы —
 // порт ObjectStore (objectStore()), не клиент supabase-js; колонки перечислены явно (§2 п. 7).
 import { BUCKETS } from "@/lib/db";
+import type { ClipCheck } from "@/lib/voice/check";
 import type { EventRow } from "@/lib/voice/metrics";
 import { aggregate, AUDIO_CACHE_SEC, synthTimes, type Bucket, type ClipRow, type FamilyWord, type LibraryRow, type VoiceEvent, type VoiceStore, type WordRow } from "@/lib/voice/store-types";
 import { json, type DbOrTx } from "../sql/core";
@@ -114,6 +115,26 @@ export class SqlVoiceStore implements VoiceStore {
         .execute(),
     );
     return got.length > 0;
+  }
+
+  // Г2: итоги автопроверки — отдельным запросом, не в CLIP_COLS (горячий путь не зависит от миграции 20261220010000)
+  async getChecks(hashes: readonly string[]) {
+    const out = new Map<string, ClipCheck>();
+    for (const part of chunks([...new Set(hashes)], 500)) {
+      let rows: { hash: string; check_status: string | null; check_score: number | null; check_note: string | null }[];
+      try {
+        rows = await this.db.selectFrom("voice_clips").select(["hash", "check_status", "check_score", "check_note"]).where("hash", "in", part).where("check_status", "is not", null).execute();
+      } catch (e) {
+        if (code(e) === "42703") return out;
+        throw new Error(`voice_clips: ${msg(e)}`);
+      }
+      for (const r of rows) out.set(r.hash, { check_status: r.check_status as ClipCheck["check_status"], check_score: r.check_score, check_note: r.check_note });
+    }
+    return out;
+  }
+
+  async setCheck(hash: string, check: ClipCheck) {
+    await tagged("voice_clips", () => this.db.updateTable("voice_clips").set({ ...check }).where("hash", "=", hash).execute());
   }
 
   async updateClip(hash: string, patch: Partial<ClipRow>) {

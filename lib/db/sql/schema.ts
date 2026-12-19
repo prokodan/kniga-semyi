@@ -1102,6 +1102,9 @@ export interface VoiceClips {
   orig_path: string | null;
   audio_version: Generated<number>;
   audio: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+  check_status: string | null;
+  check_score: number | null;
+  check_note: string | null;
 }
 
 export interface VoiceEvents {

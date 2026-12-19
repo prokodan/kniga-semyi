@@ -4,6 +4,7 @@
 // По умолчанию dry run (только отчёт). PROMOTE_APPLY=1 — записать: файлы → дубли → библиотека → голос (голос последним:
 // прод не переключится на голос, для которого библиотека ещё не лежит). Повторный запуск безопасен (всё — upsert).
 // Ничего не удаляет ни в staging, ни в проде. В лог — числа и имена фраз (ref), без ключей и без текстов.
+// Г2: фразы не по-русски — только дубли с check_status = ok (voice-promote.plan.ts → passedCheck), и с partial тоже.
 // Л3b (#1341): переносим ПО ВЫБОРУ — PROMOTE_LANGS (языки фраз: ru, kk, ko, en, uk) и / или PROMOTE_IDS (ключи или имена фраз);
 // по умолчанию ничего; вся библиотека — только явным `all`. По выбору голос прода не меняется (должен совпадать со staging);
 // сменить голос — только переносом всего (all).
@@ -71,7 +72,7 @@ async function main() {
   const prodDb = new VoicePromoteDb(prod);
   const stagingVoice = await stgDb.setting("voice");
   const prodVoice = await prodDb.setting("voice");
-  const texts = picked.texts.map((t) => ({ key: t.key, kind: t.kind, ref: t.ref }));
+  const texts = picked.texts.map((t) => ({ key: t.key, kind: t.kind, ref: t.ref, lang: t.lang ?? null })); // Г2: язык — для автопроверки
   const first = planPromote({ stagingVoice, prodVoice, texts, rows: [], clips: new Map(), audioVersion: AUDIO_VERSION, selective });
   const keys = new Set(texts.map((t) => t.key));
   const rows = (await stgDb.library(first.specKey, " (staging)")).filter((r) => !selective || keys.has(r.text_key));
