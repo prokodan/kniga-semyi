@@ -2,8 +2,7 @@
 // Контракт — TtsBudgetStore (lib/audiobook/budget.ts); контрактный тест с памятью — ./budget.test.ts (PGlite). Прибавка —
 // одним insert … on conflict do update (два вызова одновременно не теряют расход), тревога — update … where alerted_at is null.
 import type { TtsBudgetStore, TtsDay } from "@/lib/audiobook/budget";
-import { sql } from "kysely";
-import { now as sqlNow, type DbOrTx } from "@/lib/db/sql/core";
+import { now as sqlNow, plus, sumWithin, type DbOrTx } from "@/lib/db/sql/core";
 
 const asDay = (day: string, r: Record<string, unknown> | undefined): TtsDay => ({
   day,
@@ -62,7 +61,7 @@ export class SqlTtsBudgetStore implements TtsBudgetStore {
         oc
           .column("day")
           .doUpdateSet((eb) => ({ spent_usd: eb("audiobook_tts_days.spent_usd", "+", eb.ref("excluded.spent_usd")), updated_at: sqlNow() }))
-          .where(sql<boolean>`audiobook_tts_days.spent_usd + excluded.spent_usd <= ${limitUsd}`),
+          .where(sumWithin("audiobook_tts_days", "spent_usd", limitUsd)),
       )
       .returning("day")
       .executeTakeFirst();
@@ -77,9 +76,9 @@ export class SqlTtsBudgetStore implements TtsBudgetStore {
       .values({ day, spent_usd: Math.max(0, delta), calls: 1, chars: ch })
       .onConflict((oc) =>
         oc.column("day").doUpdateSet(() => ({
-          spent_usd: sql<number>`greatest(0, audiobook_tts_days.spent_usd + ${delta})`,
-          calls: sql<number>`audiobook_tts_days.calls + 1`,
-          chars: sql<number>`audiobook_tts_days.chars + ${ch}`,
+          spent_usd: plus("audiobook_tts_days", "spent_usd", delta, { floor0: true }),
+          calls: plus("audiobook_tts_days", "calls", 1),
+          chars: plus("audiobook_tts_days", "chars", ch),
           updated_at: sqlNow(),
         })),
       )

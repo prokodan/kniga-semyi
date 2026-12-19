@@ -107,6 +107,7 @@ export const MOVE_TABLES: readonly MoveTable[] = [
  * копией (и при очистке приёмника); иначе таблица не трогается вовсе.
  */
 export const EXCLUDED: Readonly<Record<string, { why: string; purge: boolean }>> = {
+  audiobook_shares: { why: "Х1 (#1570): ревизия ссылки аудиокниги для родных — в регионе по умолчанию (страница по QR открывается без семьи); id семьи при переезде не меняется", purge: false },
   ai_cache: { why: "кэш ответов ИИ: пересчитывается; файлы кэша в папке семьи переезжают вместе с файлами", purge: true },
   break_glass_grants: { why: "журнал break-glass сотрудников (ADR 0003 §5, глобальная часть, ссылки на staff): id семьи не меняется при переезде — запись остаётся", purge: false },
   auth_codes: { why: "одноразовые коды (минуты жизни): после переезда — новый код в регионе семьи", purge: true },
