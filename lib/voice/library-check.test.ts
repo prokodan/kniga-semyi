@@ -9,7 +9,7 @@ import { RETAKE_STRIDE } from "./check";
 import type { HearFn } from "./check-run";
 import { runCheckBatch, runLibraryBatch, type BatchResult } from "./library-job";
 import { libraryTexts } from "./library-texts";
-import { specKey } from "./settings";
+import { LANG_STYLES, specKey } from "./settings";
 import { MemoryVoiceStore } from "./store";
 import { currentSpec, resetVoiceCaches } from "./synth";
 
@@ -55,6 +55,13 @@ describe("Г2 voice-library: проверка и повтор", () => {
     const clip = store.clips.get(lib.takes[0]!)!;
     expect(clip.take).toBe(RETAKE_STRIDE);
     expect(clip.check_status).toBe("ok");
+    // Г1: повтор — тем же стилем на языке фразы, что и первый дубль; строка с повтором не считается устаревшей
+    expect(clip.style).toBe(LANG_STYLES.en);
+    expect([...store.clips.values()].find((c) => c.text === EN.text && c.take === 0)!.style).toBe(LANG_STYLES.en);
+    expect(r.job.checks?.en?.phrases).toBe(1);
+    const again = await runAll([EN.key], hear);
+    expect(again.batch.synthesized).toBe(0);
+    expect((await row(EN.key)).takes[0]).toBe(lib.takes[0]);
     // прежний (бракованный) дубль остаётся в базе с причиной — его видно в истории, но слот указывает на новый
     const old = [...store.clips.values()].find((c) => c.text === EN.text && c.take === 0)!;
     expect(old.check_status).toBe("fail");
@@ -83,7 +90,7 @@ describe("Г2 voice-library: проверка и повтор", () => {
     expect(r.job.checks).toBeUndefined();
   });
 
-  it("проверка не выполнилась (распознавание недоступно) — не брак: дубль ждёт, после попыток — «не прошёл», без нового синтеза", async () => {
+  it("проверка не выполнилась (распознавание недоступно) — не брак: дубль ждёт, после попыток — «не проверено», без нового синтеза", async () => {
     const hear: HearFn = async () => {
       throw new Error("распознавание недоступно");
     };
@@ -91,7 +98,7 @@ describe("Г2 voice-library: проверка и повтор", () => {
     const r = await runAll([KK.key], hear);
     expect(ttsCalls() - before).toBe(1);
     expect(r.job.status).toBe("done");
-    expect(r.job.checks?.kk?.failed).toBe(1);
+    expect(r.job.checks?.kk).toMatchObject({ failed: 0, unverified: 1 });
     const clip = store.clips.get((await row(KK.key)).takes[0]!)!;
     expect(clip.check_status).toBe("error");
   });
@@ -113,5 +120,20 @@ describe("Г2 voice-library: проверка и повтор", () => {
     expect(r.failed[0]).toMatchObject({ ref: EN.ref, lang: "en" });
     // повторный вызов уже проверенные не трогает
     expect((await runCheckBatch({ hashes }, store)).checked).toBe(0);
+  });
+
+  it("распознавание недоступно пачку за пачкой — проверки выключаются до конца запуска, синтез не стоит, дубли «не проверено»", async () => {
+    const hear = vi.fn<HearFn>(async () => {
+      throw new Error("ai_unavailable: transcribe cooling_down");
+    });
+    const keys = TEXTS.filter((t) => t.lang === "uk").slice(0, 6).map((t) => t.key);
+    const before = ttsCalls();
+    const r = await runAll(keys, hear);
+    expect(r.job.status).toBe("done");
+    expect(ttsCalls() - before).toBe(6);
+    expect(r.job.checks?.uk).toMatchObject({ phrases: 6, failed: 0, unverified: 6, pending: 0 });
+    // в пачке — не больше одной неудачной проверки (дальше пачка не тратит время на распознавание)
+    expect(hear.mock.calls.length).toBeLessThanOrEqual(6);
+    expect(r.job.message).toMatch(/Не проверено \(распознавание недоступно\): 6/);
   });
 });
