@@ -46,6 +46,7 @@ export const kin = {
   "kin.manage.back": "К книге",
   "kin.manage.card": "Внуки спрашивают",
   "kin.manage.cardNote": "Ссылка, по которой родные задают вопросы",
+  "kin.book.listen": "Послушать ответ",
   "kin.by": "спрашивает {name}",
   "kin.byAge": "спрашивает {name}, {age}",
 } as const;
