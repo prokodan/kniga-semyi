@@ -7,6 +7,7 @@ import { familyRegion } from "@/lib/db/region-scope";
 import { restJobStore } from "@/lib/db/jobs";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
+import { selfRequestHeaders } from "@/lib/hosting";
 import { toRow } from "./queue";
 import type { EnqueueSpec, JobStore } from "./types";
 
@@ -36,20 +37,33 @@ export const TICK_MAX_CHAIN = 20;
  * ждём — 2,5 с, запрос дошёл. Не дошёл — задание возьмёт следующий тик по расписанию. В контейнере (kz1) вместо этого —
  * воркер в процессе (docs/JOBS.md).
  */
-export async function nudgeTick(origin: string, depth = 0): Promise<void> {
+export async function nudgeTick(origin: string, depth = 0, log: (line: string) => void = (l) => console.warn(l)): Promise<NudgeOutcome> {
   const secret = env.cronSecret();
-  if (!secret || depth > TICK_MAX_CHAIN) return;
+  if (!secret) return "no_secret";
+  if (depth > TICK_MAX_CHAIN) return "max_chain";
   try {
-    await fetch(`${origin}/api/cron/tick?nudge=1`, {
+    const res = await fetch(`${origin}/api/cron/tick?nudge=1`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${secret}`, [TICK_CHAIN_HEADER]: String(depth) },
+      // #1577: на превью за Deployment Protection — заголовок обхода (lib/hosting), иначе 401 от Vercel до ручки
+      headers: { "content-type": "application/json", authorization: `Bearer ${secret}`, [TICK_CHAIN_HEADER]: String(depth), ...selfRequestHeaders() },
       body: "{}",
       signal: AbortSignal.timeout(2_500),
     });
+    // Тик отвечает в конце своей работы (десятки секунд), поэтому быстрый ответ — почти всегда отказ до ручки
+    // (защита превью, 404 / 508 платформы, 401 секрета). Раньше он молча терялся (#1577) — теперь виден в логах.
+    if (!res.ok) {
+      log(`[tick] подталкивание звена ${depth} не дошло: HTTP ${res.status}`);
+      return "refused";
+    }
+    return "sent";
   } catch {
-    // таймаут ожидания ответа — нормально
+    // таймаут ожидания ответа — нормально: тик принял запрос и работает
+    return "sent";
   }
 }
+
+/** Чем кончилось подталкивание: ушло (или тик ещё работает), отказ до ручки, нечего (нет секрета / предел цепочки). */
+export type NudgeOutcome = "sent" | "refused" | "no_secret" | "max_chain";
 
 /** Выполнить после ответа (вне запроса Next — сразу). */
 export function afterResponse(fn: () => Promise<void>): void {

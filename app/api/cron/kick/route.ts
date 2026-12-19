@@ -10,6 +10,8 @@ import { flag } from "@/lib/flags";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { fireTale, writingTales2 } from "@/lib/tale/fire";
 import { jsonResponse } from "@/lib/http/json";
+import { appEnv } from "@/lib/hosting";
+import { tickOnce } from "@/lib/jobs/tick-run";
 import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
@@ -24,8 +26,22 @@ async function handle(req: Request) {
   const secret = env.cronSecret();
   if (!secret) return json({ error: "not_configured", message: "CRON_SECRET не задан" }, 503);
   if (!cronAuthorized(req.headers.get("authorization"), secret)) return json({ error: "forbidden" }, 401);
-  if (jobsOn() && new URL(req.url).searchParams.get("dry") !== "1") return json(LEGACY_SILENT);
+  const legacySilent = jobsOn() && new URL(req.url).searchParams.get("dry") !== "1";
+  // #1577: на превью (staging) Vercel Cron не ходит, а самоподталкивание тика может не дойти — pg_cron kick-stuck (раз в
+  // 5 мин) на превью сам делает тик очереди (только очередь, без минут расписания: расписание staging не ведём, чтобы
+  // сводки и тревоги бота не дублировались с продом). В проде — как раньше: молчит, работу ведёт /api/cron/tick.
+  if (legacySilent && appEnv() !== "preview") return json(LEGACY_SILENT);
   if (!isSupabaseConfigured()) return json({ error: "not_configured", message: "Supabase не настроен" }, 503);
+  if (legacySilent) {
+    try {
+      const { ok: done, ...rest } = await tickOnce({ origin: new URL(req.url).origin, depth: 0, schedule: false, source: "kick→tick" });
+      return json({ ok: true, via: "tick", done, ...rest });
+    } catch (e) {
+      console.error("[kick→tick]", (e as Error).message.slice(0, 200));
+      reportServerError(e, "cron-kick-tick", { route: "/api/cron/kick" });
+      return json({ error: "internal" }, 500);
+    }
+  }
   const started = Date.now();
   try {
     const dryRun = new URL(req.url).searchParams.get("dry") === "1";

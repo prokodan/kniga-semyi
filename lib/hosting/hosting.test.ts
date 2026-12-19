@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
-import { appEnv, appEnvRaw, canonicalHostRedirects, commit, exportMaxBytes, geoCountry, geoCountryHeaders, heavyStepBudgetMs, isVercel, region, parseOrigin, siteUrl, siteUrlSource, tickBudgetMs, VERCEL_EXPORT_MAX_BYTES, VERCEL_STEP_BUDGET_MS, VERCEL_TICK_BUDGET_MS, ZIP_MAX_BYTES } from "./index";
+import { appEnv, appEnvRaw, canonicalHostRedirects, commit, exportMaxBytes, geoCountry, geoCountryHeaders, heavyStepBudgetMs, isVercel, region, parseOrigin, selfRequestHeaders, siteUrl, siteUrlSource, tickBudgetMs, VERCEL_EXPORT_MAX_BYTES, VERCEL_STEP_BUDGET_MS, VERCEL_TICK_BUDGET_MS, ZIP_MAX_BYTES } from "./index";
 
 const h = (o: Record<string, string>) => ({ get: (n: string) => o[n.toLowerCase()] ?? null });
 
@@ -177,5 +177,13 @@ describe("lib/hosting: бюджеты тяжёлых заданий (А2д, jobs
     expect(exportMaxBytes({ EXPORT_MAX_BYTES: "10" })).toBe(1024 * 1024);
     expect(exportMaxBytes({ EXPORT_MAX_BYTES: "9999999999999" })).toBe(ZIP_MAX_BYTES);
     expect(exportMaxBytes({ EXPORT_MAX_BYTES: "oops" })).toBe(VERCEL_EXPORT_MAX_BYTES);
+  });
+});
+
+describe("selfRequestHeaders (#1577)", () => {
+  it("обход защиты превью — только если Vercel выдал переменную", () => {
+    expect(selfRequestHeaders({ VERCEL_AUTOMATION_BYPASS_SECRET: "abc" })).toEqual({ "x-vercel-protection-bypass": "abc" });
+    expect(selfRequestHeaders({ VERCEL_AUTOMATION_BYPASS_SECRET: "  " })).toEqual({});
+    expect(selfRequestHeaders({})).toEqual({});
   });
 });

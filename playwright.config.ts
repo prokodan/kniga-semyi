@@ -13,6 +13,10 @@ const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
 // остаётся только без DATABASE_URL — путь отката, его держат тесты lib/db).
 const SQL_OFF_PORT = PORT + 1;
 const sqlOffURL = `http://localhost:${SQL_OFF_PORT}`;
+// #1564: page.request (APIRequestContext) держит соединения keep-alive, а next start закрывает простаивающие через 5 с
+// (умолчание Node). Запрос, ушедший в сокет в момент закрытия, ловит `read ECONNRESET` — так падала покупка сказки.
+// Сайт тестов держит соединение дольше любой паузы между шагами одного теста.
+const KEEP_ALIVE_MS = 75_000;
 
 /** Проекты из командной строки (`--project=a`, `--project a`); пусто — все. */
 function cliProjects(): string[] {
@@ -161,7 +165,7 @@ export default defineConfig({
   webServer: [
     {
       // В CI сайт уже собран шагом «Сборка»; локально — npm run build заранее (или E2E_SERVER="npm run dev").
-      command: process.env.E2E_SERVER ?? `npm run start -- -p ${PORT}`,
+      command: process.env.E2E_SERVER ?? `npm run start -- -p ${PORT} --keepAliveTimeout ${KEEP_ALIVE_MS}`,
       url: `${baseURL}/api/health`,
       reuseExistingServer: !ci,
       timeout: 120_000,
@@ -173,7 +177,7 @@ export default defineConfig({
     ...(wantSqlOff
       ? [
           {
-            command: `npm run start -- -p ${SQL_OFF_PORT}`,
+            command: `npm run start -- -p ${SQL_OFF_PORT} --keepAliveTimeout ${KEEP_ALIVE_MS}`,
             url: `${sqlOffURL}/api/health`,
             reuseExistingServer: !ci,
             timeout: 120_000,

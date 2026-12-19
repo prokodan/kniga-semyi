@@ -12,13 +12,14 @@ import { jobRegistry } from "./registry";
 
 // А2д: бюджет тика зависит от хостинга (Vercel — 52 с, контейнер — шаг + запас). Сторож проверяет Vercel-значение (то, что в проде)
 // и что ручка берёт бюджет именно из порта Hosting, а не из числа в коде.
-const route = readFileSync(path.join(process.cwd(), "app/api/cron/tick/route.ts"), "utf8");
+// #1577: тик вынесен в lib/jobs/tick-run.ts (общий для /api/cron/tick и тика превью из /api/cron/kick)
+const route = readFileSync(path.join(process.cwd(), "lib/jobs/tick-run.ts"), "utf8");
 const budget = tickBudgetMs({ VERCEL: "1" });
 
 describe("реестр заданий", () => {
   it("бюджет тика — из порта Hosting (ручка не держит своё число)", () => {
     expect(budget).toBeGreaterThan(10_000);
-    expect(route).toMatch(/const BUDGET_MS = tickBudgetMs\(\);/);
+    expect(route).toMatch(/budgetMs: tickBudgetMs\(\),/);
   });
 
   it("каждое задание помещается в бюджет одного тика", () => {
