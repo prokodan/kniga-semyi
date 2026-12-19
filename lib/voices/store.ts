@@ -29,7 +29,7 @@ export interface VoiceStore {
    * семьи: две записи одновременно не обойдут лимит. null — лимит.
    */
   insertWithin(v: NewVoice, max: number): Promise<VoiceRow | null>;
-  update(familyId: string, id: string, patch: Partial<Pick<VoiceRow, "status" | "lang" | "attempts" | "error">>): Promise<void>;
+  update(familyId: string, id: string, patch: Partial<Pick<VoiceRow, "status" | "lang" | "attempts" | "error" | "consent_version">>): Promise<void>;
   /** Взять запись в работу: uploaded / failed (или processing старше staleMs) → processing, attempts + 1. false — уже в работе. */
   claim(familyId: string, id: string, staleMs: number, now?: Date): Promise<boolean>;
   delete(familyId: string, id: string): Promise<boolean>;
@@ -85,7 +85,7 @@ export class MemoryVoiceStore implements VoiceStore {
     return { ...row };
   }
 
-  async update(familyId: string, id: string, patch: Partial<Pick<VoiceRow, "status" | "lang" | "attempts" | "error">>) {
+  async update(familyId: string, id: string, patch: Partial<Pick<VoiceRow, "status" | "lang" | "attempts" | "error" | "consent_version">>) {
     const v = this.voices.get(id);
     if (v && v.family_id === familyId) Object.assign(v, patch, { updated_at: iso() });
   }

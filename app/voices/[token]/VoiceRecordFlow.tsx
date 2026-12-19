@@ -31,7 +31,7 @@ function writeMine(token: string, list: Mine[]) {
   }
 }
 
-export function VoiceRecordFlow({ token, max, left: left0, relations }: { token: string; max: number; left: number; relations: string[] }) {
+export function VoiceRecordFlow({ token, max, left: left0, relations, needAb = [] }: { token: string; max: number; left: number; relations: string[]; needAb?: string[] }) {
   const { t } = useT();
   const [step, setStep] = useState<Step>("consent");
   const [left, setLeft] = useState(left0);
@@ -43,6 +43,8 @@ export function VoiceRecordFlow({ token, max, left: left0, relations }: { token:
   const [note, setNote] = useState<string | null>(null);
   const [mine, setMine] = useState<Mine[]>([]);
   const [take, setTake] = useState(0);
+  // П1 (#1591): свои записи со старым согласием — кнопка «разрешить в аудиокниге»; разрешённые убираем из списка
+  const [abLeft, setAbLeft] = useState<string[]>(needAb);
 
   // свои записи — из этого браузера (localStorage), уже после гидратации: на сервере списка нет
   useEffect(() => {
@@ -95,6 +97,14 @@ export function VoiceRecordFlow({ token, max, left: left0, relations }: { token:
       setMine(list);
       if (res.ok) setLeft((n) => Math.min(max, n + 1));
       setNote(t("fv.mine.deleted"));
+    } else setNote(t("fv.err.generic"));
+  };
+
+  const allowAudiobook = async (m: Mine) => {
+    const res = await fetch(`/api/voices/r/${encodeURIComponent(token)}/${m.id}`, { method: "PATCH", headers: { "x-voice-key": m.key } }).catch(() => null);
+    if (res?.ok) {
+      setAbLeft((l) => l.filter((x) => x !== m.id));
+      setNote(t("fv.mine.abDone"));
     } else setNote(t("fv.err.generic"));
   };
 
@@ -209,6 +219,14 @@ export function VoiceRecordFlow({ token, max, left: left0, relations }: { token:
               <button type="button" className={buttonCls("quiet", "md")} onClick={() => void remove(m)} data-testid="voice-delete">
                 {t("fv.mine.delete")}
               </button>
+              {abLeft.includes(m.id) && (
+                <div className="flex w-full flex-col gap-2" data-testid="voice-ab">
+                  <p className="text-ink-soft">{t("fv.mine.abNote")}</p>
+                  <button type="button" className={buttonCls("secondary", "md", "self-start")} onClick={() => void allowAudiobook(m)} data-testid="voice-ab-allow">
+                    {t("fv.mine.ab")}
+                  </button>
+                </div>
+              )}
             </div>
           ))}
           {note && <p className="text-ink-soft" aria-live="polite">{note}</p>}

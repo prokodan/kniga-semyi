@@ -33,3 +33,21 @@ export function libraryClipLoader(store: VoiceStore = getVoiceStore()): (texts: 
     return null;
   };
 }
+
+/** П1 (#1601): есть ли готовый клип библиотеки хотя бы для одного текста — без скачивания (сборка и сторож меряют noclip). */
+export function libraryClipCheck(store: VoiceStore = getVoiceStore()): (texts: readonly string[], lang: string) => Promise<boolean> {
+  let rows: Promise<Map<string, LibraryRow>> | null = null;
+  const lib = () =>
+    (rows ??= currentSpec(store).then(async (spec) => new Map((await store.listLibrary(specKey(spec))).map((r) => [r.text_key, r]))));
+  return async (texts) => {
+    const map = await lib();
+    for (const t of texts) {
+      const row = map.get(textKey(normalizeText(t)));
+      const hash = row ? playingTake(row) : null;
+      if (!hash) continue;
+      const clip = (await store.getClips([hash])).get(hash);
+      if (clip?.status === "ready" && (clip.audio_version ?? 0) >= AUDIO_VERSION && fileOf(clip)) return true;
+    }
+    return false;
+  };
+}

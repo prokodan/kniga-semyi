@@ -50,6 +50,17 @@ export class SqlTtsBudgetStore implements TtsBudgetStore {
     return Number(res.numUpdatedRows ?? 0) > 0;
   }
 
+  async markProviderAlerted(day: string, at: Date) {
+    // П1 (#1596): строки суток может ещё не быть — вставка или отметка, только если отметки не было (одна тревога в сутки)
+    const r = await this.db
+      .insertInto("audiobook_tts_days")
+      .values({ day, spent_usd: 0, calls: 0, chars: 0, provider_alerted_at: at.toISOString() })
+      .onConflict((oc) => oc.column("day").doUpdateSet({ provider_alerted_at: at.toISOString(), updated_at: sqlNow() }).where("audiobook_tts_days.provider_alerted_at", "is", null))
+      .returning("day")
+      .executeTakeFirst();
+    return Boolean(r);
+  }
+
   async reserve(day: string, usd: number, limitUsd: number) {
     const add = Math.max(0, Math.round(usd * 1e4) / 1e4);
     if (add > limitUsd) return false;

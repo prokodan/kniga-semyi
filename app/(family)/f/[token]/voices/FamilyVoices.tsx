@@ -5,7 +5,7 @@ import { Button, buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { useT } from "@/lib/i18n/client";
 
-type Voice = { id: string; status: "uploaded" | "processing" | "ready" | "failed"; signature: string; text: string; lang: string | null; audioUrl: string };
+type Voice = { id: string; status: "uploaded" | "processing" | "ready" | "failed"; signature: string; text: string; lang: string | null; audioUrl: string; abWaiting?: boolean };
 
 export function FamilyVoices({ token, max, canWrite }: { token: string; max: number; canWrite: boolean }) {
   const { t } = useT();
@@ -145,6 +145,11 @@ export function FamilyVoices({ token, max, canWrite }: { token: string; max: num
             <p className="text-ink-soft">{v.status === "failed" ? t("fv.fam.failed") : t("fv.fam.processing")}</p>
           )}
           {v.signature && <p className="text-ink-soft">— {v.signature}</p>}
+          {v.abWaiting && (
+            <p className="text-ink-soft" data-testid="family-voice-ab-waiting">
+              {t("fv.fam.abWaiting")}
+            </p>
+          )}
           <audio controls preload="none" src={v.audioUrl} className="w-full" aria-label={t("fv.fam.listen")} />
           {canWrite && (
             <button type="button" className={buttonCls("quiet", "md", "self-start")} onClick={() => void remove(v)} data-testid="family-voice-remove">

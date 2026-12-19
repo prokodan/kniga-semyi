@@ -22,7 +22,7 @@ import { scratchDir, TranscodeError } from "@/lib/media/ffmpeg";
 import type { ObjectStore } from "@/lib/db/storage/types";
 import { BUILD_STALE_MS, download, headMany, pathTag, upload, WAIT_BOOK_MS, type StepResult } from "./build-b";
 import { assembleChapter, type Seg } from "./assemble";
-import type { Gate, Held } from "./budget";
+import { msToNextUtcDay, type Gate, type Held } from "./budget";
 import { NARRATOR_MODEL, NARRATOR_STYLE, parseVoice, voiceString, type NarratorGender } from "./narrator";
 import type { AudiobookStore } from "./store";
 import type { TrackAChapter, TrackAPlan } from "./text";
@@ -105,6 +105,8 @@ export interface BuildADeps {
 export interface BudgetPort {
   check(est?: { model: string; chars: number }): Promise<Gate & { held?: Held }>;
   spend(o: { model: string; chars: number; durationSec: number; paid: boolean; held?: Held; failed?: boolean }): Promise<void>;
+  /** П1 (#1596): провайдер отказал по своему бюджету / квоте — тревога (одна в сутки); нет — без тревоги */
+  providerExhausted?(): Promise<void>;
 }
 
 export type StepAResult = StepResult | { state: "paused"; retryInMs: number; note: Record<string, number | string>; fail?: ParaFail };
@@ -117,11 +119,27 @@ export function paraHash(text: string, v: { model: string; voice: string }, lang
 /** Скелет глав строки по плану: те же главы (номер и id) — оставляем готовые, иначе заново. */
 export function chapterSkeletonA(row: Pick<AudiobookRow, "chapters">, plan: TrackAPlan): { chapters: AudiobookChapter[]; changed: boolean } {
   const same = row.chapters.length === plan.chapters.length && plan.chapters.every((c, i) => row.chapters[i]?.id === c.id && row.chapters[i]?.n === c.n);
-  if (same) return { chapters: row.chapters, changed: false };
-  return {
-    chapters: plan.chapters.map((c) => ({ n: c.n, id: c.id, blocks: c.blocks, items: c.paras.length, done: false, duration_sec: null, m4a: null, mp3: null })),
-    changed: true,
-  };
+  const sigs = plan.chapters.map(chapterSigA);
+  // прежнее поведение: тот же список глав и у строки нет отпечатков (старые строки) — как есть
+  if (same && row.chapters.every((c) => !c.sig)) return { chapters: row.chapters, changed: false };
+  // П1 (#1602): после смены версии (апгрейд / возврат доплаты) готовой остаётся глава с тем же номером, id и составом —
+  // заново звучат только новые и изменённые главы (абзацы диктора всё равно из кэша по хэшу)
+  let changed = row.chapters.length !== plan.chapters.length;
+  const chapters = plan.chapters.map((c, i) => {
+    const old = row.chapters[i];
+    const keep = old && old.done && old.id === c.id && old.n === c.n && (old.sig ? old.sig === sigs[i] : old.items === c.paras.length);
+    if (keep) return old.sig ? old : { ...old, sig: sigs[i] };
+    if (!old || old.done || old.id !== c.id || old.n !== c.n || old.sig !== sigs[i]) changed = true;
+    return { n: c.n, id: c.id, blocks: c.blocks, items: c.paras.length, done: false, duration_sec: null, m4a: null, mp3: null, sig: sigs[i] };
+  });
+  return { chapters, changed };
+}
+
+/** П1 (#1602): отпечаток главы A — фразы и живые вставки (что именно прозвучит). */
+export function chapterSigA(c: Pick<TrackAChapter, "paras" | "live">): string {
+  const h = createHash("sha256");
+  h.update(JSON.stringify([c.paras, (c.live ?? []).map((l) => [l.key, l.part, l.path, l.at])]));
+  return h.digest("hex").slice(0, 12);
 }
 
 /** Один шаг сборки дорожки A семьи. */
@@ -154,7 +172,7 @@ export async function buildStepA(d: BuildADeps, familyId: string, id: string): P
   const sk = chapterSkeletonA(row, plan);
   let chapters = sk.chapters;
   if (sk.changed) {
-    await d.store.update(familyId, id, { chapters, chapters_total: chapters.length, chapters_done: 0, duration_sec: null, error: null }, ["building"]);
+    await d.store.update(familyId, id, { chapters, chapters_total: chapters.length, chapters_done: chapters.filter((c) => c.done).length, duration_sec: null, error: null }, ["building"]);
   }
 
   const idx = chapters.findIndex((c) => !c.done);
@@ -257,6 +275,11 @@ async function buildChapter(d: BuildADeps, row: AudiobookRow, ch: TrackAChapter,
           // Х1 (#1568): неудачный вызов — в бюджет (вызов; вход — если провайдер, вероятно, списал), занятое — назад
           await d.budget.spend({ model: v.model, chars: say.length, durationSec: 0, paid: e.paid, held: g.held, failed: true });
           if (e.code === "rate_limited") return worked ? { state: "more", note } : { state: "paused", retryInMs: 3 * 60_000, note: { ...note, pause: e.code } };
+          // П1 (#1596): бюджет провайдера исчерпан — пауза до следующих суток UTC, неудача не считается, одна тревога
+          if (e.code === "budget") {
+            await d.budget.providerExhausted?.().catch(() => undefined);
+            return worked ? { state: "more", note } : { state: "paused", retryInMs: msToNextUtcDay(new Date(d.now())), note: { ...note, pause: "provider_budget" } };
+          }
           const code = e.code === "bad_output" ? "bad_output" : "unavailable";
           const n = d.fail?.hash === hash ? d.fail.n + 1 : 1;
           if (n >= (PARA_FAIL_MAX[code] ?? 8)) return { state: "failed", code, note: { ...note, fails: n } };

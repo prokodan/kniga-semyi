@@ -48,6 +48,29 @@ interface OrderLike {
   items: readonly { sku: string; meta?: Record<string, string> }[];
 }
 
+/**
+ * П1 (#1598): что возвращает заказ аудиокниги — по позициям заказа: язык (meta.lang) и дорожки.
+ *   extra.audiobook        — обе дорожки основного языка (lang null — позиция без языка: все языки семьи, как до П1);
+ *   extra.audiobook.lang   — дорожка A этого языка;
+ *   extra.audiobook.redo   — переозвучка дорожки A этого языка.
+ */
+export interface AudiobookRefundScope {
+  kind: AudiobookKind;
+  lang: string | null;
+  tracks: readonly AudiobookTrack[];
+}
+
+export function audiobookRefundScopes(items: readonly { sku: string; meta?: Record<string, string> | null }[]): AudiobookRefundScope[] {
+  const out: AudiobookRefundScope[] = [];
+  for (const l of items) {
+    const lang = isLangCodeShape(l.meta?.lang) ? l.meta!.lang : null;
+    if (l.sku === AUDIOBOOK_SKU) out.push({ kind: "base", lang, tracks: ["A", "B"] });
+    else if (l.sku === AUDIOBOOK_LANG_SKU) out.push({ kind: "lang", lang, tracks: ["A"] });
+    else if (l.sku === AUDIOBOOK_REDO_SKU) out.push({ kind: "redo", lang, tracks: ["A"] });
+  }
+  return out;
+}
+
 /** Права аудиокниги семьи (только действующие: возврат снимает право). */
 export interface AudiobookRights {
   /** Основной язык (куплено extra.audiobook): обе дорожки; null — аудиокниги нет */

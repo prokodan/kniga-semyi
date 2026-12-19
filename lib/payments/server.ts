@@ -16,6 +16,7 @@ import { paymentsStore } from "@/lib/db/payments";
 import { mailOwner } from "@/lib/mail/recipient";
 import { sendAccessAlert } from "@/lib/privacy/server";
 import { afterPaid } from "./after-paid";
+import { audiobookRefundScopes } from "./audiobook";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { listedLanguages } from "@/lib/i18n/languages";
@@ -123,24 +124,49 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
       });
       // В1b (#1493, флаг book_editions): версия книги могла смениться (апгрейд) — главы другого состава на пересборку
       void import("@/lib/book/assemble/refresh").then((m) => m.hookEditionChanged(order.family_id)).catch(() => undefined);
-      // А4 (флаг audiobook_v1): аудиокнига оплачена — записи через порт А1 (A ждёт подтверждения, B в очереди)
+      // А4 (флаг audiobook_v1): аудиокнига оплачена — записи через порт А1 (A ждёт подтверждения, B в очереди);
+      // П1 (#1602): апгрейд версии — аудиокнига пересобирается бесплатно с новыми главами (возврат — в onRefunded)
       await import("./audiobook-server")
-        .then((m) => m.audiobookAfterPaid(order))
+        .then(async (m) => {
+          await m.audiobookAfterPaid(order);
+          await m.audiobookFollowEdition(order.family_id);
+        })
         .catch((e: unknown) => console.warn(`[payments] аудиокнига после оплаты № ${order.number}: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`));
     },
     // П2 (#1604): возврат доплаты или версии — версия книги сменилась: главы всех рассказчиков на пересборку (тот же хук, что у onPaid)
     onRefunded: async (order) => {
       if (!order.items.some((l) => /^(?:book\.(?:short|standard|full)|upgrade\.[a-z]+\.[a-z]+)$/.test(l.sku))) return;
       void import("@/lib/book/assemble/refresh").then((m) => m.hookEditionChanged(order.family_id)).catch(() => undefined);
+      // П1 (#1602): аудиокнига следует за версией книги — главы Полной убираются, отметка «добавились главы» снимается
+      await (await import("./audiobook-server")).audiobookFollowEdition(order.family_id);
     },
     alert: async (_key, text) => void (await sendAccessAlert(text)),
     // Х1 (#1526): возврат аудиокниги — до подтверждения «Книги вслух»; возврат прошёл — сборка останавливается
+    // П1 (#1598): по позициям заказа — язык и дорожки (возврат за второй язык не трогает первый), регион — семьи;
+    // П1 (#1603): «диктор начал» — по первой подтверждённой озвучке (переозвучка возврат заново не открывает)
     audiobookRefund: {
-      blocked: async (order) => (await import("@/lib/audiobook")).narratorStarted(order.family_id),
-      stopped: async (order) => void (await (await import("@/lib/audiobook")).stopRefunded(order.family_id)),
+      blocked: async (order) => {
+        const ab = await import("@/lib/audiobook");
+        const region = await familyDataRegion(order.family_id);
+        for (const x of audiobookRefundScopes(order.items)) if (await ab.narratorStarted(order.family_id, { region, lang: x.lang, redo: x.kind === "redo" })) return true;
+        return false;
+      },
+      stopped: async (order) => {
+        const ab = await import("@/lib/audiobook");
+        const region = await familyDataRegion(order.family_id);
+        for (const x of audiobookRefundScopes(order.items)) await ab.stopRefunded(order.family_id, { region, lang: x.lang, tracks: x.tracks, redo: x.kind === "redo" });
+      },
     },
   });
   return { ...svc, store, demo };
+}
+
+/** П1 (#1598): регион данных семьи для порта аудиокниги (без regions_v1 / не в индексе — null: регион по умолчанию). */
+export async function familyDataRegion(familyId: string): Promise<string | null> {
+  const { regionsRouting } = await import("@/lib/db");
+  if (!regionsRouting()) return null;
+  const { regionForFamily } = await import("@/lib/db/region-index");
+  return regionForFamily(familyId).catch(() => null);
 }
 
 /** Провайдер новых заказов сейчас: выбор суперадминки → PAY_PROVIDER → demo (lib/payments/registry.ts). */

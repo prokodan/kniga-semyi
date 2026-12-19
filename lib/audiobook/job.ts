@@ -9,7 +9,7 @@ import { objectStoreFor } from "@/lib/db/storage/server";
 import { buildStepA } from "./build-a";
 import { buildStepB } from "./build-b";
 import { narratorSay } from "./say";
-import { libraryClipLoader } from "./clips";
+import { libraryClipCheck, libraryClipLoader } from "./clips";
 import { loadTrackBPlan } from "./source";
 import { audiobookBudget, narratorSynth, voiceForGender } from "./synth";
 import { loadTrackAText } from "./text-source";
@@ -59,6 +59,7 @@ export async function runAudiobookJob(p: Record<string, unknown>, ctx: JobCtx): 
               files,
               plan: loadTrackBPlan,
               clip: libraryClipLoader(),
+              clipReady: libraryClipCheck(),
               now: ctx.now,
               deadline: ctx.deadline,
               // Х1 (#1574): фразы диктора новых глав Полной (вопрос родного, подпись голоса, название главы)

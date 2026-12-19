@@ -4,6 +4,7 @@ import type { audiobookUi as RU } from "../ru/audiobook-ui";
 export const audiobookUi: Record<keyof typeof RU, string> = {
   "abu.meta": "오디오북 · 가족의 책",
   "abu.eyebrow": "오디오북",
+  "abu.added": "오디오북에 새 판의 장이 추가됐어요. 무료로 녹음하고 있고, 완성된 장은 여기에 나타나요.",
   "abu.title": "오디오북",
   "abu.lead": "이야기하는 분의 생생한 목소리와 소리 내어 읽은 책을 장별로 들어요.",
   "abu.back": "← 책으로",

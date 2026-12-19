@@ -12,6 +12,8 @@ export interface AudiobookShares {
   rev(familyId: string): Promise<number>;
   /** Отозвать: номер +1, старые ссылки не открываются. Возвращает новый номер. */
   bump(familyId: string): Promise<number>;
+  /** П1 (#1606): книга удалена — строка номера ссылки родных тоже (без FK: таблица в регионе по умолчанию) */
+  remove(familyId: string): Promise<void>;
 }
 
 export class MemoryAudiobookLocks implements AudiobookLocks {
@@ -36,5 +38,8 @@ export class MemoryAudiobookShares implements AudiobookShares {
     const n = (this.revs.get(familyId) ?? 0) + 1;
     this.revs.set(familyId, n);
     return n;
+  }
+  async remove(familyId: string) {
+    this.revs.delete(familyId);
   }
 }

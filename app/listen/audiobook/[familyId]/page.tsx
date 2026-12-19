@@ -12,6 +12,7 @@ import { AudiobookPlayer } from "@/components/audiobook/AudiobookPlayer";
 import { playerLabels } from "@/components/audiobook/labels";
 import { audiobookRows, loadTracks } from "@/components/audiobook/server";
 import { shareRev } from "@/lib/audiobook";
+import { deletionScheduledAt } from "@/lib/db/cabinet";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,8 @@ const load = cache(async (familyId: string, sig: string | undefined) => {
   if (!view) return null;
   const { family } = view;
   if (!flagFor("audiobook_v1", { familyId: family.id, labs: family.labs ?? [], source: family.source })) return null;
+  // П1 (#1606): владелец запросил удаление книги — в окне удаления страница родных закрыта (как и сама книга)
+  if (await deletionScheduledAt(family.id)) return null;
   const rows = await audiobookRows(family.id);
   if (!rows.length) return null;
   return { family, rows };

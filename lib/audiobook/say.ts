@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { cleanAnswer } from "@/lib/media/audiobook";
 import { scratchDir } from "@/lib/media/ffmpeg";
 import type { ObjectStore } from "@/lib/db/storage/types";
+import { msToNextUtcDay } from "./budget";
 import { failPauseMs, NarratorUnavailableError, paraHash, type BuildADeps } from "./build-a";
 import { headMany, upload, type BuildBDeps } from "./build-b";
 import { NARRATOR_MODEL, parseVoice, type NarratorGender } from "./narrator";
@@ -46,6 +47,11 @@ export function narratorSay(d: SayDeps): NonNullable<BuildBDeps["say"]> {
       await d.budget.spend({ model: v.model, chars: text.length, durationSec: 0, paid: e instanceof NarratorUnavailableError ? e.paid : false, held: g.held, failed: true });
       if (!(e instanceof NarratorUnavailableError)) throw e;
       if (e.code === "bad_output") return null;
+      // П1 (#1596): бюджет провайдера — пауза до следующих суток UTC и одна тревога
+      if (e.code === "budget") {
+        await d.budget.providerExhausted?.().catch(() => undefined);
+        return { pauseMs: msToNextUtcDay(new Date(d.now())) };
+      }
       return { pauseMs: e.code === "rate_limited" ? 3 * 60_000 : failPauseMs(1) };
     }
     await d.budget.spend({ model: out.model, chars: text.length, durationSec: out.durationSec, paid: out.paid, held: g.held });

@@ -24,6 +24,13 @@ export const VOICE_MAX_BYTES = 8 * 1024 * 1024;
 export const CONSENT_VERSION = "fv-2";
 /** Х1 (#1574): в аудиокнигу идут только голоса с согласием на аудиокнигу (fv-1 — только книга). */
 export const audiobookConsent = (v: string | null | undefined): boolean => Boolean(v) && v !== "fv-1";
+/**
+ * П1 (#1591, решение Данила 19.12): голос со старым согласием (fv-1 — только книга) остаётся в книге, а в аудиокнигу идёт, когда
+ * записавший сам одним нажатием по своей ссылке разрешил: версия становится fv-1+ab (книга по fv-1 + отдельно аудиокнига).
+ */
+export const CONSENT_AUDIOBOOK_LATER = "fv-1+ab";
+/** Голос ждёт согласия записавшего на аудиокнигу (метка у владельца, кнопка у записавшего). */
+export const awaitsAudiobookConsent = (v: string | null | undefined): boolean => v === "fv-1";
 
 /** Кто записывающий рассказчику. other — своими словами (relationText). */
 export const RELATIONS = [

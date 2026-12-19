@@ -48,6 +48,19 @@ export interface BuildBDeps {
    * тексту и голосу); pauseMs — бюджет / квота / провайдер (шаг на паузу); null — синтеза нет (фраза пропускается).
    */
   say?(row: AudiobookRow, text: string): Promise<{ path: string } | { pauseMs: number } | null>;
+  /** П1 (#1601): есть ли в библиотеке готовый клип хотя бы для одного текста (без скачивания); нет — глава помечается noclip */
+  clipReady?(texts: readonly string[], lang: string): Promise<boolean>;
+}
+
+/**
+ * П1 (#1601): сколько клипов библиотеки (заставки, вопросы без фразы диктора) главе B сейчас не хватает. Та же мера при сборке
+ * (поле noclip главы) и у сторожа: стало меньше — голос перенесли, главу пересобираем.
+ */
+export async function chapterNoclip(ch: Pick<PlanChapter, "intro" | "items">, lang: string, ready: (texts: readonly string[], lang: string) => Promise<boolean>): Promise<number> {
+  let n = 0;
+  for (const t of ch.intro) if (!(await ready([t], lang))) n++;
+  for (const i of ch.items) if (!i.say && i.question.length && !(await ready(i.question, i.lang))) n++;
+  return n;
 }
 
 export type StepState = "skipped" | "more" | "ready" | "failed";
@@ -136,11 +149,17 @@ export async function buildStepB(d: BuildBDeps, familyId: string, id: string): P
     const r = await buildChapter(d, row, plan.chapters[idx]!);
     if (r.state === "paused") return { state: "paused", retryInMs: r.retryInMs, note: { chapter: idx + 1, ...r.note, pause: "say" } };
     if (r.state !== "done") return { state: "more", note: { chapter: idx + 1, ...r.note } };
-    chapters = chapters.map((c, i) => (i === idx ? { ...c, done: true, duration_sec: r.durationSec, m4a: r.m4a, mp3: r.mp3 } : c));
+    const noclip = d.clipReady ? await chapterNoclip(plan.chapters[idx]!, row.lang, d.clipReady).catch(() => 0) : 0;
+    chapters = chapters.map((c, i) => {
+      if (i !== idx) return c;
+      const { noclip: _old, ...rest } = c;
+      void _old;
+      return { ...rest, done: true, duration_sec: r.durationSec, m4a: r.m4a, mp3: r.mp3, ...(noclip ? { noclip } : {}) };
+    });
     const doneN = chapters.filter((c) => c.done).length;
     const ok = await d.store.update(familyId, id, { chapters, chapters_done: doneN }, ["building"]);
     if (!ok) return { state: "skipped", note: { why: "moved" } };
-    return { state: "more", note: { chapter: idx + 1, done: doneN, total: chapters.length, ...r.note } };
+    return { state: "more", note: { chapter: idx + 1, done: doneN, total: chapters.length, ...r.note, ...(noclip ? { noclip } : {}) } };
   }
 
   // все главы готовы → .m4b

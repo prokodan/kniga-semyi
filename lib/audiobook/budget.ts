@@ -23,6 +23,8 @@ export interface TtsBudgetStore {
   add(day: string, usd: number, chars: number): Promise<TtsDay>;
   /** Отметить тревогу; true — только у первого (ровно одна тревога в сутки). */
   markAlerted(day: string, at: Date): Promise<boolean>;
+  /** П1 (#1596): отметить тревогу «бюджет провайдера исчерпан»; true — только у первого (одна в сутки). */
+  markProviderAlerted(day: string, at: Date): Promise<boolean>;
   /**
    * Х1 (#1570): атомарно занять usd под вызов, только если расход суток после этого не больше limitUsd (одним
    * insert … on conflict do update … where): параллельные сборки разных семей не превысят дневной лимит. false — не влезло.
@@ -56,6 +58,12 @@ export class MemoryTtsBudgetStore implements TtsBudgetStore {
     const r = this.row(day);
     if (r.alerted_at) return false;
     r.alerted_at = at.toISOString();
+    return true;
+  }
+  readonly providerAlerted = new Set<string>();
+  async markProviderAlerted(day: string) {
+    if (this.providerAlerted.has(day)) return false;
+    this.providerAlerted.add(day);
     return true;
   }
   async reserve(day: string, usd: number, limitUsd: number) {
