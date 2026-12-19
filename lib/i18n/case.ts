@@ -35,3 +35,11 @@ export function compareIn(lang?: string | null): (a: string, b: string) => numbe
 
 /** Одинаковы ли слова без учёта регистра по правилам языка (tr: «İstanbul» = «istanbul», «ISPARTA» ≠ «isparta»). */
 export const sameIn = (a: string, b: string, lang?: string | null): boolean => lowerIn(a, lang) === lowerIn(b, lang);
+
+/**
+ * Х2 (#1572): одно ли это слово без учёта регистра, когда язык слов неизвестен или разный (слова семьи из разных языков,
+ * сравнение имён): «İsmail» = «ismail» = «ISMAIL». Регистр — по tr (у «İ» нет лишней точки), затем «ı» → «i»: так и
+ * турецкое, и английское прописное «I» совпадают со строчным. Кириллицу и хангыль не трогает.
+ */
+export const foldAny = (s: string): string => s.toLocaleLowerCase("tr").replace(/ı/g, "i");
+export const sameAny = (a: string, b: string): boolean => foldAny(a) === foldAny(b);

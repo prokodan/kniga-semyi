@@ -19,7 +19,7 @@ import {
   ROOTS_TITLE,
   spokenChoicesV3,
   startSummaryParts,
-  textOnlyQuestions,
+  startVoiceNote,
   traditionChoices,
   traditionsShort,
   type SpokenOn,
@@ -61,7 +61,7 @@ export function BookSetupCard(p: BookSetupProps) {
   // один плеер образцов на карточку и листы; Л3a (баг ▶): «играет» — по id варианта, а не по адресу клипа (общий клип у ru-вариантов)
   const player = useSamplePlayer();
 
-  // Л2d: en / uk — клипов нет, вопросы текстом (textOnlyQuestions)
+  // Л2d: en / uk — клипов нет; Х2: подпись под языком без образца — startVoiceNote (у языка с голосом её нет)
   const sampleFor = (spoken: string): string | undefined => (p.voice as Partial<Record<string, string>>)[questionVoiceLang(spoken)];
   const parts = startSummaryParts(p.spoken, p.book);
   const spokenText = phrase(locale, parts.spoken);
@@ -70,6 +70,7 @@ export function BookSetupCard(p: BookSetupProps) {
   const bookText = p.anyLangs && parts.book === p.book ? p.book.split(",").map((l) => langOwnName(l as BookLang)).join(" | ") : phrase(locale, parts.book);
   const packsText = p.packs.length ? phrase(locale, traditionsShort(p.packs)) : t("start.v3.packs.none");
   const sample = sampleFor(p.spoken);
+  const voiceNote = startVoiceNote(p.spoken);
 
   const play = (url: string, testId: string) => {
     const on = player.isOn(testId);
@@ -152,10 +153,11 @@ export function BookSetupCard(p: BookSetupProps) {
             what: "spoken",
             testId: "start-row-spoken",
             lead: sample ? play(sample, "start-voice-play") : undefined,
-            tail: sample ? undefined : (
+            // Х2: у языка с голосом вопросов подписи нет (голос — на экране записи)
+            tail: sample || !voiceNote ? undefined : (
               <span className="text-muted" data-testid="start-voice-soon">
                 {" · "}
-                {t(textOnlyQuestions(p.spoken) ? "lang.live.textOnly" : "start.v3.voiceSoon")}
+                {t(voiceNote)}
               </span>
             ),
           })}
@@ -186,7 +188,7 @@ export function BookSetupCard(p: BookSetupProps) {
                 {url ? (
                   play(url, `sheet-play-${c.id}`)
                 ) : (
-                  <span className="w-16 shrink-0 text-center text-body-v3 leading-tight text-muted">{t(textOnlyQuestions(c.id) ? "lang.live.textOnly" : "start.v3.voiceSoon")}</span>
+                  <span className="w-16 shrink-0 text-center text-body-v3 leading-tight text-muted">{startVoiceNote(c.id) ? t(startVoiceNote(c.id)!) : null}</span>
                 )}
               </div>
             );

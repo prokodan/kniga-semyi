@@ -8,6 +8,7 @@ import { uk } from "./dict/uk";
 import { tr } from "./dict/tr";
 import { ru, type Key } from "./dict/ru";
 import { fillKo } from "./ko-josa";
+import { fillTr } from "./tr-suffix";
 import type { Locale } from "./locales";
 
 export type { Key } from "./dict/ru";
@@ -23,6 +24,8 @@ function fill(s: string, vars?: Vars, locale?: Locale): string {
   if (!vars) return s;
   // Л6b (#1380): у ko частица сразу после подстановки — по 받침 подставленного слова («「{name}」를» → «「…」을»)
   if (locale === "ko") return fillKo(s, Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, String(v)])));
+  // Х2 (#1571): у tr суффикс после подстановки — по гармонии подставленного слова («{name}'in» → «Ayşe'nin», «Murat'ın»)
+  if (locale === "tr") return fillTr(s, Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, String(v)])));
   return s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
 }
 

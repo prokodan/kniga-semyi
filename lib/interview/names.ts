@@ -7,6 +7,7 @@ import { stripKoCopula } from "./ko-josa";
 import { packLayers } from "@/content/packs";
 import type { StoryFact } from "@/lib/types";
 import { saysNoOther, saysYesOther } from "./policy";
+import { capitalIn } from "@/lib/i18n/case";
 
 /** Топонимы из глоссария content/packs/koryo/glossary.ts в основной форме (в словаре — основа со «*»). */
 export const GLOSSARY_PLACES = [
@@ -225,7 +226,7 @@ const STOP = new Set([
  * или карточки — контекст за него).
  */
 const HANGUL = /[가-힣]/u;
-export function resolveName(answer: string, c: UncertainName, o: { anyLetters?: boolean } = {}): string {
+export function resolveName(answer: string, c: UncertainName, o: { anyLetters?: boolean; lang?: string | null } = {}): string {
   const a = answer.trim();
   // #446 (флаг book_assembler): `anyLetters` — имена с казахскими буквами («Күләш») целым словом; без него — как раньше
   const words = [...a.matchAll(o.anyLetters ? /\p{L}[\p{L}-]*/gu : /[А-Яа-яЁё][А-Яа-яЁё-]*/g)].map((m) => m[0])
@@ -255,7 +256,8 @@ export function resolveName(answer: string, c: UncertainName, o: { anyLetters?: 
   if (no) {
     const named = words.filter((w) => w.length >= (HANGUL.test(w) ? 2 : 3) && !STOP.has(yo(w))); // ko: имя из 2 слогов — норма
     const cap = named.find((w) => (o.anyLetters ? /^\p{Lu}/u : /^[А-ЯЁ]/).test(w)) ?? named[0];
-    if (cap) return cap[0]!.toUpperCase() + cap.slice(1);
+    // Х2 (#1572): прописная — по правилам языка сессии (tr: «Hayır, izmir.» → «İzmir»)
+    if (cap) return capitalIn(cap, o.lang);
   }
   return c.guess;
 }

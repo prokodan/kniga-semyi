@@ -20,6 +20,7 @@
 import { countRu, replaceRu } from "@/lib/entities/replace";
 import { JOSA_PAIRS, pickJosa } from "@/lib/interview/ko-josa";
 import { lowerIn, upperIn } from "@/lib/i18n/case";
+import { trSuffix } from "@/lib/i18n/tr-suffix";
 
 const LETTER = "\\p{L}\\p{M}\\p{N}";
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -250,34 +251,9 @@ function enHits(text: string, name: string): Hit[] {
 }
 
 // ── tr (ТР3) ─────────────────────────────────────────────────────────────────────────────────────────────────────
-const TR_VOWELS = "aıoueiöü";
-const TR_VOICELESS = "fstkçşhp";
-/** Имена, у которых после «a» мягкое «l» — суффикс переднего ряда (Kemal'in, Celal'e). */
-const TR_SOFT_L = new Set(["kemal", "cemal", "celal", "bilal", "hilal", "iclal", "nihal", "ikbal"]);
-/** Класс слова для суффикса: гласная гармонии (a / e / o / ö), на гласную ли конец, глухой ли последний согласный. */
-function trClass(word: string): { v: "a" | "e" | "o" | "ö"; vowelEnd: boolean; voiceless: boolean } | null {
-  const w = lowerIn(word.split(/[\s-]/).at(-1) ?? "", "tr");
-  const last = [...w].reverse().find((c) => TR_VOWELS.includes(c));
-  if (!last || !/\p{L}$/u.test(w)) return null;
-  let v: "a" | "e" | "o" | "ö" = "aı".includes(last) ? "a" : "ei".includes(last) ? "e" : "ou".includes(last) ? "o" : "ö";
-  if (TR_SOFT_L.has(w)) v = "e";
-  const end = w.at(-1)!;
-  return { v, vowelEnd: TR_VOWELS.includes(end), voiceless: TR_VOICELESS.includes(end) };
-}
+// Х2 (#1573): суффиксы — одна реализация на интерфейс, интервью и словарь имён: `trSuffix` (`lib/i18n/tr-suffix.ts`; там же
+// мягкое «l» — Kemal'in — и аббревиатуры — ABD'nin).
 const TR_SLOTS = ["gen", "acc", "dat", "loc", "abl", "ins"] as const;
-/** Падежный суффикс для слова: gen «'in / 'nin», acc «'i / 'yi», dat «'e / 'ye», loc «'de / 'te», abl «'den / 'ten», ins «'le / 'yle». */
-function trCase(c: NonNullable<ReturnType<typeof trClass>>, slot: (typeof TR_SLOTS)[number]): string {
-  const a2 = c.v === "a" || c.v === "o" ? "a" : "e";
-  const i4 = { a: "ı", e: "i", o: "u", ö: "ü" }[c.v];
-  const buf = (x: string) => (c.vowelEnd ? x : "");
-  const d = c.voiceless ? "t" : "d";
-  if (slot === "gen") return `${buf("n")}${i4}n`;
-  if (slot === "acc") return `${buf("y")}${i4}`;
-  if (slot === "dat") return `${buf("y")}${a2}`;
-  if (slot === "loc") return `${d}${a2}`;
-  if (slot === "abl") return `${d}${a2}n`;
-  return `${buf("y")}l${a2}`;
-}
 /** Имя → шаблон без учёта регистра по правилам tr: «i» ↔ «İ», «ı» ↔ «I» (флаг i у RegExp путает их). */
 function trPattern(name: string): string {
   return [...name]
@@ -291,7 +267,6 @@ function trPattern(name: string): string {
 }
 
 function trHits(text: string, name: string): Hit[] {
-  const from = trClass(name);
   const hits: Hit[] = [];
   for (const m of text.matchAll(new RegExp(`${BEFORE}(${trPattern(name)})(?:(['’])([\\p{L}]+))?${AFTER}`, "gu"))) {
     if (!sameCase(m[1]!, name)) continue;
@@ -303,14 +278,13 @@ function trHits(text: string, name: string): Hit[] {
       end: start + m[0].length,
       replace: (to) => {
         if (!ap) return to;
-        const next = trClass(to);
-        if (!from || !next) return undefined;
+        if (trSuffix(name, "gen") === null || trSuffix(to, "gen") === null) return undefined;
         const low = lowerIn(suffix, "tr");
         const caps = suffix === upperIn(suffix, "tr") && suffix !== low;
-        const slot = TR_SLOTS.find((x) => trCase(from, x) === low);
-        // падеж узнали — строим его для нового имени; нет — суффикс как есть только у того же класса слова
-        const same = from.v === next.v && from.vowelEnd === next.vowelEnd && from.voiceless === next.voiceless;
-        const out = slot ? trCase(next, slot) : same ? low : undefined;
+        const slot = TR_SLOTS.find((x) => trSuffix(name, x) === low);
+        // падеж узнали — строим его для нового имени; нет — суффикс как есть только у слова, что звучит так же
+        const same = TR_SLOTS.every((x) => trSuffix(name, x) === trSuffix(to, x)) && trSuffix(name, "rel") === trSuffix(to, "rel");
+        const out = slot ? trSuffix(to, slot) ?? undefined : same ? low : undefined;
         if (out === undefined) return undefined;
         return `${to}${ap}${caps ? upperIn(out, "tr") : out}`;
       },

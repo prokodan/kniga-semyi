@@ -2,7 +2,7 @@
 // «На каких языках книга?» и разбор ответа формы. Чистые функции без server-only: их зовут и страница /start
 // (варианты пропсом в форму), и POST /api/families (проверка), и тесты.
 import { CULTURE_PACKS, normalizePacks, packOnStart } from "@/content/packs";
-import { canBook, canTell, culturePackOf, listedLanguages } from "@/lib/i18n/languages";
+import { canBook, canTell, culturePackOf, hasVoice, listedLanguages } from "@/lib/i18n/languages";
 import { ALL_BOOK_LANGS, anyBookLangChoices, BOOK_LANG_CHOICES, bookLangAllowed } from "@/lib/pipeline/langs";
 import type { BookLang, SpokenLang } from "@/lib/types";
 
@@ -357,11 +357,21 @@ export function questionVoiceLang(spoken: string): "ru" | "kk" | "en" | "uk" | "
 }
 
 /**
- * Л2d: подпись /start без ▶ образца — «вопросы будут текстом» (en / uk до волны Л3; Л8d: ko — так же). Л4c / ТР4: у en / uk /
- * ko / tr голос на экране записи уже есть, но образцов этих языков на /start нет (startVoiceSamples — только ru / kk), и
- * подпись осталась прежней; tr — в одном ряду с en / uk (решение о подписи — вместе для всех четырёх).
+ * Л2d: подпись /start без ▶ образца — «вопросы будут текстом» (en / uk до волны Л3; Л8d: ko — так же). Х2 (решение 19.12): у
+ * языка с голосом вопросов (слой «вопросы» реестра, `hasVoice`) подписи нет — голос звучит на экране записи, хотя образца на
+ * /start нет (startVoiceSamples — только ru / kk). Сейчас голос есть у всех четырёх, и «текстом» не показывается никому.
  */
-export const textOnlyQuestions = (spoken: string): boolean => spoken === "en" || spoken === "uk" || spoken === "ko" || spoken === "tr";
+export const textOnlyQuestions = (spoken: string): boolean =>
+  (spoken === "en" || spoken === "uk" || spoken === "ko" || spoken === "tr") && !hasVoice(questionVoiceLang(spoken));
+
+/**
+ * Х2: подпись рядом с языком рассказа без ▶ образца на /start. en / uk / ko / tr: голос вопросов есть — без подписи (null), нет —
+ * «вопросы будут текстом». ru / kk (и корё мар) — как раньше: образца нет — «голос скоро» (клип ещё не готов).
+ */
+export function startVoiceNote(spoken: string): "lang.live.textOnly" | "start.v3.voiceSoon" | null {
+  if (spoken === "en" || spoken === "uk" || spoken === "ko" || spoken === "tr") return textOnlyQuestions(spoken) ? "lang.live.textOnly" : null;
+  return "start.v3.voiceSoon";
+}
 
 /** Короткое имя традиций для строки карточки: general / пусто — «без особых», иначе названия слоёв через «, ». */
 export function traditionsShort(packs: readonly string[]): string {

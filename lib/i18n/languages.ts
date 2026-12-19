@@ -348,7 +348,7 @@ export const LANGUAGES = {
         flag: "lang_tr",
         files: ["lib/i18n/languages.ts", "prompts/translate.tr.md", "prompts/translate.pair.md", "prompts/assemble.tr.md"],
         note: "ТР1: в списке кода (BookLang); выбор языка книги — только с флагом lang_tr. ТР3: перевод на tr (translate.tr.md) и с tr на любой язык (translate.pair.md), уровень книги, древо, сказка и PDF на tr; тексты Claude, не вычитаны носителем",
-        native: { default: "off", ceiling: "pilot", note: "ТР3: промпт prompts/assemble.tr.md и проверки главы по языку (lang-rules tr: числа словами, родство и старшинство) есть; eval «Языки двумя путями» — 2 персонажа tr; потолок pilot — включает Данил в /admin/languages по воротам (носители)" },
+        native: { default: "off", ceiling: "pilot", note: "ТР3: промпт prompts/assemble.tr.md и проверки главы по языку (lang-rules tr: числа словами, родство и старшинство) есть; eval «Языки двумя путями» — 2 персонажа tr; сборка — маршрут assemble:tr (Flash первым, Х2, решение Данила 19.12); потолок pilot — включает Данил в /admin/languages по воротам (носители)" },
       },
       pdfFonts: { status: "beta", files: ["public/fonts/NotoSerif-Regular.ttf"], note: "ТР1: ç ğ ı İ ö ş ü — проверка шрифтов книги и сказки в PR 2" },
       culture: { status: "off", files: [], note: "своего культурного пакета у турецкого нет (как у en): костяк general; родство tr — ТР2 / ТР3" },

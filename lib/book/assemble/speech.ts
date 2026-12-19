@@ -10,6 +10,7 @@
 //   «нет нет» и их пар — это интонация; через запятую («что, что поздно») — смысл, не трогаем.
 // Слова, числа, имена и порядок слов не меняются.
 import type { ChapterLang } from "./lang-rules";
+import { upperIn } from "@/lib/i18n/case";
 
 /** Паразиты по языку — только отдельным кусочком (между запятыми / в начале предложения перед запятой). */
 const FILLERS: Partial<Record<string, readonly string[]>> = {
@@ -67,7 +68,8 @@ function onlyFillers(seg: string, list: readonly string[]): boolean {
   return re.test(words);
 }
 
-const upperFirst = (s: string) => s.replace(/^(\s*["«“(]*)(\p{Ll})/u, (_, pre: string, ch: string) => pre + ch.toUpperCase());
+// Х2 (#1572): прописная — по правилам языка (tr: «ilk» → «İlk», а не «Ilk»)
+const upperFirst = (s: string, lang: string) => s.replace(/^(\s*["«“(]*)(\p{Ll})/u, (_, pre: string, ch: string) => pre + upperIn(ch, lang));
 
 /** Одно предложение (с его концом): выкинуть кусочки между запятыми, состоящие из одних паразитов. */
 function cleanSentence(sent: string, lang: string, list: readonly string[]): string {
@@ -102,7 +104,7 @@ function cleanSentence(sent: string, lang: string, list: readonly string[]): str
     gap = false;
   });
   // убрали начало предложения — первая буква как была у предложения (заглавная)
-  if (drop[0] && /^\s*["«“(]*\p{Lu}/u.test(body)) out = upperFirst(out);
+  if (drop[0] && /^\s*["«“(]*\p{Lu}/u.test(body)) out = upperFirst(out, lang);
   return lead + out + end;
 }
 
@@ -130,7 +132,7 @@ export function cleanSpeech(text: string, lang: ChapterLang | string): string {
         const before = t;
         t = dropAlways(t, always);
         // заминка стояла в начале предложения — оно снова с заглавной
-        if (t !== before) t = t.replace(/(^|[.!?…]\s+)(\p{Ll})/gu, (_, pre: string, ch: string) => pre + ch.toUpperCase());
+        if (t !== before) t = t.replace(/(^|[.!?…]\s+)(\p{Ll})/gu, (_, pre: string, ch: string) => pre + upperIn(ch, lang));
       }
       return dropStutter(t, KEEP_TWICE[lang] ?? []);
     })

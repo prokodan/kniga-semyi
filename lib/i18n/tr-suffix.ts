@@ -63,12 +63,41 @@ function numberWord(digits: string): string {
 
 const TRAIL = /[\s"'’“”«»()[\].,!?;:…-]+$/u;
 
+/**
+ * Х2 (#1573): имена с мягким «l» после «a» — суффикс переднего ряда: «Kemal'in», «Celal'e» (а не «Kemal'ın»). Один список
+ * для интерфейса, интервью и словаря имён (`lib/book/names.ts` берёт суффиксы отсюда).
+ */
+export const TR_SOFT_L: ReadonlySet<string> = new Set(["kemal", "cemal", "celal", "bilal", "hilal", "iclal", "nihal", "ikbal", "helal", "celâl", "kemâl"]);
+
+/** Названия букв (аббревиатура читается по буквам: ABD → «a-be-de», THY → «te-he-ye»). */
+const LETTER_NAME: Readonly<Record<string, string>> = {
+  b: "be", c: "ce", ç: "çe", d: "de", f: "fe", g: "ge", ğ: "ge", h: "he", j: "je", k: "ke", l: "le", m: "me", n: "ne", p: "pe",
+  r: "re", s: "se", ş: "şe", t: "te", v: "ve", y: "ye", z: "ze", w: "ve", x: "iks", q: "kü",
+};
+
+/**
+ * Х2 (#1573): аббревиатура — 2–4 прописные буквы, последняя согласная: читается по буквам, суффикс — по названию последней
+ * буквы («ABD'nin», «ABD'de», «THY'nin», «AKP'ye»). Кончается на гласную (NATO) — читается словом, как обычно.
+ */
+function abbrevTail(w: string): string | null {
+  if (!/^\p{Lu}{2,4}$/u.test(w) || w !== w.toLocaleUpperCase("tr")) return null;
+  const last = [...w.toLocaleLowerCase("tr")].at(-1)!;
+  return LETTER_NAME[last] ?? null;
+}
+
 function soundOf(word: string): Sound | null {
   let w = word.replace(TRAIL, "");
   const num = w.match(/(\d+)$/);
   if (num) w = numberWord(num[1]!);
+  const tail = w.split(/[\s-]/).at(-1) ?? w;
+  const abbr = abbrevTail(tail);
+  if (abbr) w = abbr;
   const letters = [...w.toLocaleLowerCase("tr")].map((ch) => TRANSLIT[ch] ?? ch).filter((ch) => /\p{L}/u.test(ch));
   if (!letters.length) return null;
+  if (!abbr && TR_SOFT_L.has(tail.toLocaleLowerCase("tr"))) {
+    const last = letters[letters.length - 1]!;
+    return { vowel: "e", endsVowel: false, voiceless: VOICELESS.has(last) };
+  }
   const vowel = [...letters].reverse().find((ch) => VOWELS.has(ch));
   if (!vowel) return null; // аббревиатура без гласных (THY) — читаем буквами, это редкость: суффикс не трогаем
   const last = letters[letters.length - 1]!;

@@ -124,7 +124,7 @@ export function turkishShare(text: string): number {
   const lettered = latin.filter((x) => /[çğıöşü]/u.test(x)).length;
   const signal = lettered + latin.filter((x) => TR_WORDS.has(x)).length;
   // английские слова — обычным toLowerCase: с локалью tr «I», «In» стали бы «ı», «ın»
-  const en = words(text).filter((x) => EN_WORDS.has(x)).length;
+  const en = words(text.replace(/İ/g, "i")).filter((x) => EN_WORDS.has(x)).length; // Х2: «İ» → «i», иначе «İstanbul» дал бы en-слово «i»
   if (!signal || en >= signal) return 0;
   // без турецких букв — только по частым словам, и они должны быть заметной частью ответа
   if (!lettered && signal / w.length < 0.3) return 0;
@@ -181,12 +181,25 @@ export function originCandidates(spokenLangs: readonly string[] | null | undefin
   return [...new Set<BookLang>(["kk" as BookLang, ...spokenAsBook(spokenLangs, known), ...measurable])].filter((l) => known.includes(l));
 }
 
+/** Короткий ответ латиницей, который может быть только турецким в сессии tr (см. shortOrigin). */
+function shortTurkish(text: string): boolean {
+  if (/\p{Script=Cyrillic}/u.test(text)) return false;
+  const w = text.replace(/İ/g, "i").toLocaleLowerCase("tr").match(/[\p{L}]+/gu) ?? [];
+  if (!w.length || !w.every((x) => /^\p{Script=Latin}+$/u.test(x))) return false;
+  if (w.some((x) => KK_LATIN.test(x))) return false;
+  // английские слова — обычным toLowerCase («I» → «i»), но «İ» сначала в «i»: иначе «İstanbul» дал бы «i» + «stanbul»
+  return !words(text.replace(/İ/g, "i")).some((x) => EN_WORDS.has(x));
+}
+
 /**
  * Л8d (A-09): язык короткого ответа. Язык вопросов сессии (не ru), если его доля в ответе ≥ ORIGIN_SHARE; иначе язык рассказа
  * с однозначной письменностью (ko — хангыль, en — латиница) при той же доле; иначе ru (не судим — «Иә, балам» у русского
  * рассказчика с казахскими словами остаётся русским).
  */
 function shortOrigin(text: string, session: string, spokenLangs: readonly string[] | null | undefined, known: readonly BookLang[]): BookLang {
+  // Х2 (#1573): в сессии tr короткий ответ латиницей без турецких букв («Bilmiyorum.», «Ahmet.», «İstanbul.») — турецкий,
+  // если в нём нет кириллицы, букв казахской латиницы и английских служебных слов (как «Ahmet.» у en → en)
+  if (session === "tr" && (known as readonly string[]).includes("tr") && shortTurkish(text)) return "tr";
   if (session !== "ru" && (known as readonly string[]).includes(session) && langShare(text, session as BookLang) >= ORIGIN_SHARE) return session as BookLang;
   for (const lang of spokenAsBook(spokenLangs, known)) if (SCRIPT_LANGS.includes(lang) && langShare(text, lang) >= ORIGIN_SHARE) return lang;
   return "ru";

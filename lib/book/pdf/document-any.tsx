@@ -10,6 +10,7 @@ import type { ReactNode } from "react";
 import { Document, G, Image, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import QRCode from "qrcode";
 import type { BookLang } from "@/lib/types";
+import { upperIn } from "@/lib/i18n/case";
 import type { ChapterPiece } from "../chapters";
 import { langOwnName, pdfFontKind } from "../display";
 import { ANY_INSERT_TITLE, ANY_PDF_TEXT, type AnyBody, type AnyBookModel, type AnyChapter, type AnyLine, type AnyTreePerson } from "./any";
@@ -234,7 +235,7 @@ function VoiceRow({ th, s, url, lang }: { th: Theme; s: S; url: string; lang: Bo
 // ---------------- обложка и содержание ----------------
 
 /** Подпись «КНИГА СЕМЬИ» над / под названием — заглавными по правилам языка (у ko заглавных нет). */
-const brandCaps = (lang: BookLang) => ANY_PDF_TEXT[lang].brand.toLocaleUpperCase(lang);
+const brandCaps = (lang: BookLang) => upperIn(ANY_PDF_TEXT[lang].brand, lang);
 
 function Cover({ book, size }: { book: AnyBookModel; size: BookSize }) {
   const th = themeOf(book);
@@ -365,7 +366,7 @@ function Body({ b, voiceUrl, first, number, th, s }: { b: AnyBody; voiceUrl: str
     <View style={{ fontFamily: fontOf(th, b.lang) }} break={!first}>
       {/* v3: номер главы крупно — печатью на основном языке, нефритом на втором (как у прежней книги v3) */}
       {th === V3 ? <Text style={{ ...s.number, color: first ? th.seal : th.jade }}>{number}</Text> : null}
-      <Text style={s.kicker}>{b.label.toUpperCase()}</Text>
+      <Text style={s.kicker}>{upperIn(b.label, b.lang)}</Text>
       <Text style={s.h1}>{b.heading}</Text>
       {b.title ? <Text style={s.sub}>{b.title}</Text> : null}
       {b.epigraph ? <Text style={s.epigraph}>{b.epigraph}</Text> : null}
@@ -500,7 +501,7 @@ function RecipeBox({ recipe, lang, th }: { recipe: RecipeTr; lang: BookLang; th:
   const body = { fontFamily: font, fontSize: ko ? 10 : th === V3 ? 11.5 : 10, lineHeight: ko ? 1.6 : 1.4 };
   return (
     <View wrap={false} style={{ backgroundColor: th.cover, borderLeftWidth: 2, borderLeftColor: th.gold, paddingVertical: 9, paddingHorizontal: 11, marginTop: 3, marginBottom: 11 }}>
-      <Text style={{ fontFamily: font, fontSize: th.kicker, color: th.sealDark, letterSpacing: ko ? 0 : 1.2 }}>{ko ? ANY_INSERT_TITLE.recipe[lang] : ANY_INSERT_TITLE.recipe[lang].toUpperCase()}</Text>
+      <Text style={{ fontFamily: font, fontSize: th.kicker, color: th.sealDark, letterSpacing: ko ? 0 : 1.2 }}>{ko ? ANY_INSERT_TITLE.recipe[lang] : upperIn(ANY_INSERT_TITLE.recipe[lang], lang)}</Text>
       {recipe.dish ? <Text style={{ fontFamily: font, fontSize: ko ? 12 : 15, fontWeight: 700, lineHeight: 1.3, marginTop: 3 }}>{recipe.dish}</Text> : null}
       {recipe.cook ? <Text style={{ ...small, marginTop: 2 }}>{`${L.cook}: ${recipe.cook}`}</Text> : null}
       <Text style={{ ...body, marginTop: 6 }}>
