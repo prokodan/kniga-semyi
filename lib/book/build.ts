@@ -22,7 +22,7 @@ import { familyWords, type FamilyWord } from "./level/words";
 import { loadProfile } from "./level/profile-db";
 import { recipeCards, type RecipeCard } from "./level/recipe";
 import { kinPages } from "./level/kin";
-import { recipeLangOf, voiceRecipes, type VoiceRecipe } from "@/lib/interview/recipe-server";
+import { recipeLangs, voiceRecipes, type VoiceRecipe } from "@/lib/interview/recipe-server";
 import { loadDecisions } from "@/lib/decisions/store";
 import type { BookInserts, FamilyVoicesInsert } from "./pdf/model";
 import { voiceLimit } from "@/lib/voices/flag";
@@ -324,8 +324,9 @@ export async function loadVoiceRecipes(src: BookSource, opts: { run?: boolean } 
     // ответы блока — только расшифровка (в readyBookStories их нет): сводка историй семьи, расшифровки дочитает блок
     const view = await getFamilyStore().getFamilyById(src.family.id);
     // Л3a (#1334, флаг book_any_lang): рассказ не по-русски — карточка на языке рассказа (тот же ключ, что у ручки блока)
-    const lang = recipeLangOf(src.storyteller.spoken_langs, flagFor("book_any_lang", ctxOf(src)));
-    return await voiceRecipes(src.family.id, view?.stories ?? [], src.storyteller.id, { ...opts, ...(lang ? { lang } : {}) });
+    // П3 (#1474): после отката флага сохранённая карточка на языке рассказа остаётся в PDF и на странице (keptLang)
+    const langs = recipeLangs(src.storyteller.spoken_langs, flagFor("book_any_lang", ctxOf(src)));
+    return await voiceRecipes(src.family.id, view?.stories ?? [], src.storyteller.id, { ...opts, ...langs });
   } catch (e) {
     console.warn(`[book] ${src.family.id.slice(0, 8)}: рецепты блока — ${e instanceof Error ? e.message : e}`);
     return [];

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { errorResponse, ok, requireFamily } from "@/app/api/_family/http";
 import { EntityError, type EntityChange, type EntityOptions } from "@/lib/entities";
 import { flagFor } from "@/lib/source-flag";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyBookLangs, familyShowLangs } from "@/lib/pipeline/book-langs";
 import { shownBookLangs, translationsUpdate } from "@/lib/pipeline/langs";
 import { SPELLING_SAVED } from "@/lib/spelling";
 import type { BookLang } from "@/lib/types";
@@ -20,7 +20,8 @@ export { ok, requireFamily };
  */
 export function bookOf(family: Parameters<typeof familyBookLangs>[0]): { langs: BookLang[]; shown: BookLang[]; opts: EntityOptions } {
   const langs = familyBookLangs(family);
-  const shown = langs.length > 2 ? shownBookLangs(langs, flagFor("lang_change", { familyId: family.id, labs: family.labs ?? null, source: family.source })) : langs;
+  const show = familyShowLangs(family); // П3 (#1475): что называем семье — показ; langs (перевод) — по флагу
+  const shown = show.length > 2 ? shownBookLangs(show, flagFor("lang_change", { familyId: family.id, labs: family.labs ?? null, source: family.source })) : show;
   // U3: правка написания склоняет от основы прежнего («Посьета» → «Посьет» не даёт «из Посьет»);
   // чат U: написание — заменой при показе, без переписывания глав и перевода (чат 2C-7: у всех)
   return { langs, shown, opts: { ...(langs.includes("kk") ? { kk: true } : {}), inflect: true, spelling: true } };

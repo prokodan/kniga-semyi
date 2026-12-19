@@ -19,7 +19,7 @@ import { listenPath } from "@/lib/book/qr";
 import { getFamilyByToken } from "@/lib/db/access";
 import { loadDecisions } from "@/lib/decisions/store";
 import { recipeState } from "@/lib/interview/recipe-server";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { flagFor } from "@/lib/source-flag";
 import { getT } from "@/lib/i18n/server";
@@ -44,7 +44,7 @@ export default async function FamilyRecipesPage({ params }: { params: Promise<{ 
   const all = level?.voiceRecipes ?? [];
   const printed = new Set((level?.voiceRecipeCards ?? []).map((r) => r.storyId));
   const cards = new Map((level?.voiceRecipeCards ?? []).map((r) => [r.storyId, r]));
-  const pair = familyBookLangs(family).slice(0, 2);
+  const pair = familyShowLangs(family).slice(0, 2); // П3 (#1475): показ
   const second = pair.find((l): l is "ko" | "kk" => l === "ko" || l === "kk") ?? null;
   // перевод рецептов на второй язык книги — своей функцией после ответа страницы (как на странице семьи)
   if (recipesToTranslate(all, stored, pair).length) {

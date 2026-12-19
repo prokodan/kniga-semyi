@@ -7,7 +7,7 @@
 import { z } from "zod";
 import { RECIPE_ITEMS, RECIPE_PHRASES } from "@/content/questions/recipe";
 import { AccessError, findStoryteller } from "@/lib/db/access";
-import { recipeLangOf, recipeState, skipRecipeItem, startRecipe, transcriptPending, voiceRecipes } from "@/lib/interview/recipe-server";
+import { recipeLangs, recipeState, skipRecipeItem, startRecipe, transcriptPending, voiceRecipes } from "@/lib/interview/recipe-server";
 import type { RecipeFlowState } from "@/lib/interview/recipe";
 import { flagFor } from "@/lib/source-flag";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_family/http";
@@ -38,8 +38,9 @@ async function reply(view: View, st: ReturnType<typeof findStoryteller>, state: 
   const ru = spokenRu(st);
   const doneN = state.recipes.filter((r) => r.done && r.answered).map((r) => r.n);
   // Л3a (#1334, флаг book_any_lang): рассказ не по-русски — карточка на языке рассказа
-  const lang = recipeLangOf(st.spoken_langs, flagFor("book_any_lang", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source }));
-  const cards = doneN.length ? await voiceRecipes(view.family.id, view.stories, st.id, { run: Boolean(o.run), spokenRu: ru, ...(lang ? { lang } : {}) }) : [];
+  // П3 (#1474): карточка, сохранённая при флаге, видна и после его отката (keptLang); флаг решает только новую
+  const langs = recipeLangs(st.spoken_langs, flagFor("book_any_lang", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source }));
+  const cards = doneN.length ? await voiceRecipes(view.family.id, view.stories, st.id, { run: Boolean(o.run), spokenRu: ru, ...langs }) : [];
   return ok({
     ask: state.ask,
     canMore: state.canMore,

@@ -76,3 +76,16 @@ describe("PDF книги с правками имён (name_spelling)", () => {
     expect([...store.stories.values()].find((s) => s.family_id === id)!.text_ru).toContain("Галю Тэнг");
   }, 60_000);
 });
+
+describe("П3 (#1474): откат book_any_lang — правки имён в оригинале на языке рассказа применяются", () => {
+  it("флаг выключен: оригинал kk — формы по правилам языка; перевод и русский — прежней заменой", async () => {
+    vi.stubEnv("FLAGS_ON", "none");
+    const id = await family();
+    await saveSpelling(id, { entity_id: null, source: "names", from_ru: "Асан", to_ru: "Әлібек" });
+    const sp = await familySpeller({ familyId: id, labs: [] });
+    expect(sp.native).toBeTypeOf("function");
+    expect(sp.native!("Асанға хат жаздым.", "kk")).toBe("Әлібекке хат жаздым.");
+    // русский текст и перевод — тем же путём, что и до П3 (text)
+    expect(sp.native!("Письмо Асану.", "ru")).toBe(sp.text("Письмо Асану.", "ru"));
+  });
+});

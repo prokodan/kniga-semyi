@@ -8,7 +8,7 @@ import { getT } from "@/lib/i18n/server";
 import { canWriteHere } from "@/lib/authz/server";
 import { recordingAllowed } from "@/lib/consent";
 import { getFamilyByToken } from "@/lib/db/access";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import { flagFor } from "@/lib/source-flag";
 import { designV3For } from "@/lib/flags/preview";
 import { toFamilyRegion } from "@/lib/regions/redirect";
@@ -57,7 +57,7 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
         token={token}
         storyteller={{ id: st.id, name: st.name }}
         v3={v3}
-        showKo={familyBookLangs(view.family).includes("ko")}
+        showKo={familyShowLangs(view.family).includes("ko")}
         showKk={showKk}
         {...(kkVoice ? { kkVoice } : {})}
         {...(nativeAsk ? { askLang: nativeAsk } : {})}

@@ -4,7 +4,7 @@ import { chapterText, loadStoryTexts } from "@/lib/book/texts";
 import { getDbOrNullFor } from "@/lib/db";
 import { familyRegion } from "@/lib/db/region-scope";
 import { getFamilyByToken } from "@/lib/db/access";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import { statusMessage } from "@/lib/pipeline/engine";
 import { familyToken, ok } from "@/lib/interview/http";
 import { pipeline } from "@/lib/pipeline";
@@ -39,7 +39,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 async function bookLangsFor(token: string): Promise<BookLang[] | null> {
   try {
     const fam = await getFamilyByToken(token);
-    return fam ? familyBookLangs(fam.family) : null;
+    return fam ? familyShowLangs(fam.family) : null; // П3 (#1475): показ
   } catch {
     return null;
   }

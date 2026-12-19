@@ -7,7 +7,7 @@ import { recordLoopView } from "@/lib/book/view/load";
 import { blockProgress, getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
 import { after } from "next/server";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
 import { markWelcome, welcomeState } from "@/lib/welcome/server";
 import { getT } from "@/lib/i18n/server";
@@ -163,7 +163,7 @@ export default async function RecordPage({
       storyteller={{ id: st.id, name: st.name }}
       initialCovered={blockProgress(view.stories, st.id).covered}
       answeredQuestionIds={answeredQuestionIds(view.stories, st.id)}
-      showKo={familyBookLangs(view.family).includes("ko")}
+      showKo={familyShowLangs(view.family).includes("ko")}
       // #553: казахская строка под вопросом — рассказчик говорит по-казахски (флаг spoken_kk; киоск и центр — правило источника)
       showKk={showKk}
       {...(kkVoice ? { kkVoice } : {})}

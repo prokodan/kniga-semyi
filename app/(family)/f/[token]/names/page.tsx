@@ -5,7 +5,7 @@ import { getBookView } from "@/lib/book/build";
 import { getFamilyByToken } from "@/lib/db/access";
 import { entityService } from "@/lib/entities";
 import { flagFor } from "@/lib/source-flag";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import { langUi, shownBookLangs, translatingTargetsPhrase, translationsUpdate, uiHasKorean } from "@/lib/pipeline/langs";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { NamesEditor, type ChapterRef } from "./NamesEditor";
@@ -37,7 +37,7 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
   if (!view) return <LinkNotFound token={token} />;
   const { family } = view;
   const canWrite = await canWriteHere(token, family.id); // А5-2 (#1108, флаг accounts_v1): читатель видит словарь без правок
-  const all = familyBookLangs(family);
+  const all = familyShowLangs(family); // П3 (#1475): показ словаря — и после отката book_any_lang
   const langs = all.length > 2 ? shownBookLangs(all, flagFor("lang_change", { familyId: family.id, labs: family.labs ?? null, source: family.source })) : all;
   const ko = langs.includes("ko");
   const koUi = uiHasKorean(langs);

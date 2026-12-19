@@ -3,7 +3,7 @@ import Link from "next/link";
 import { getFamilyByToken } from "@/lib/db/access";
 import { photoUrls } from "@/lib/db/photos";
 import { bookLangs } from "@/lib/book/texts";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import { uiLangs } from "@/lib/pipeline/langs";
 import { loadTree } from "@/lib/tree";
 import { rowLang } from "@/lib/tree/rows";
@@ -59,7 +59,7 @@ export default async function TreePage({
 
   // #439: подписи — по базовой паре языков книги: докупленный корейский у RU + KZ не уводит древо на корейский
   // Л8a (A-02): языки книги с book_any_lang — у книги ru | en нет корейской строки
-  const langs = uiLangs(familyBookLangs(family));
+  const langs = uiLangs(familyShowLangs(family));
   const showKo = langs.includes("ko");
   // #341: «Записать историю мамы» → /start с пакетами и языками этой семьи (иначе вторая книга начнётся с пустой анкеты)
   const startQuery = recordStartQuery(family, storytellers.find((s) => s.id === viewer) ?? null);

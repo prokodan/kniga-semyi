@@ -10,7 +10,7 @@ import { RECIPE_ITEMS, isRecipeAnswer, type RecipeItem } from "@/content/questio
 import { extractRecipe, recipeSourceText, type ExtractReason, type RecipeSource } from "@/lib/book/level/recipe-extract";
 import type { FamilyRecipe } from "@/lib/book/level/recipe";
 import type { AssembleLang } from "@/lib/book/assemble/lang-rules";
-export { recipeLangOf } from "@/lib/book/level/recipe-extract";
+export { recipeLangOf, recipeLangs } from "@/lib/book/level/recipe-extract";
 import { loadDecisions, saveDecision, type StoredDecision } from "@/lib/decisions/store";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { interviewRepo } from "@/lib/db/interview";
@@ -125,8 +125,12 @@ export async function voiceRecipes(
   familyId: string,
   stories: readonly StoryRef[],
   storytellerId: string,
-  /** Л3a (#1334): lang — язык рассказа для карточки (recipeLangOf); нет — русский, как всегда */
-  o: { run?: boolean; spokenRu?: boolean; lang?: AssembleLang } = {},
+  /**
+   * Л3a (#1334): lang — язык рассказа для карточки (recipeLangOf); нет — русский, как всегда. П3 (#1474): keptLang —
+   * язык карточки, сохранённой при book_any_lang (recipeLangs): она показывается и после отката флага и не разбирается
+   * заново по-русски.
+   */
+  o: { run?: boolean; spokenRu?: boolean; lang?: AssembleLang; keptLang?: AssembleLang } = {},
 ): Promise<VoiceRecipe[]> {
   const rows = await recipeRows(stories, storytellerId);
   if (!rows.length) return [];
@@ -135,10 +139,15 @@ export async function voiceRecipes(
   const flow = recipeFlow(rows, marks, o.spokenRu === false ? { spokenRu: false } : {});
   const out: VoiceRecipe[] = [];
   for (const p of flow.recipes) {
-    const src = recipeSource(p, o.lang);
+    let src = recipeSource(p, o.lang);
     if (!src) continue;
-    const hash = sourceHash(src);
+    let hash = sourceHash(src);
     let ex = marks[p.n]?.extracted;
+    if (!o.lang && o.keptLang && ex?.recipe && ex.hash !== hash) {
+      const kept = recipeSource(p, o.keptLang)!;
+      const keptHash = sourceHash(kept);
+      if (ex.hash === keptHash) [src, hash] = [kept, keptHash];
+    }
     if ((!ex || ex.hash !== hash || ex.reason === "unavailable") && o.run) {
       const got = await extractRecipe(ai, src, { familyId });
       ex = { hash, recipe: got.recipe, reason: got.reason, confidence: got.confidence };

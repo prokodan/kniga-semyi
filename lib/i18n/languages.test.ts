@@ -143,8 +143,8 @@ describe("функции реестра", () => {
     expect(languagesFor("book", "off")).toEqual(["koryo"]);
   });
 
-  it("uk — интерфейс beta (Л1b), книга beta (Л2b-1), рассказ, вопросы и культура beta (Л2d); шрифты off", () => {
-    for (const l of LAYERS) expect(layerStatus("uk", l)).toBe(l === "pdfFonts" ? "off" : "beta");
+  it("uk — интерфейс beta (Л1b), книга beta (Л2b-1), рассказ, вопросы и культура beta (Л2d); шрифты on (П3, #1203)", () => {
+    for (const l of LAYERS) expect(layerStatus("uk", l)).toBe(l === "pdfFonts" ? "on" : "beta");
   });
 
   it("tr (ТР1, ТР2) — интерфейс, рассказ, вопросы, книга, шрифты beta за lang_tr / spoken_tr; культура off (своего пакета нет)", () => {

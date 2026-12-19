@@ -12,7 +12,7 @@ import { genderFromAnswers } from "@/lib/book/narrator";
 import type { FamilyEntity, FamilyRelation, FamilyRelationKind, StoryFact, Storyteller, TreeGender } from "@/lib/types";
 import { isKinOnlyName, KO_PARTICLE, parseKin, plainName, TR_KIN_TAIL, type Kin } from "./kinship";
 import { textLang } from "@/lib/interview/lang-words";
-import { lowerIn } from "@/lib/i18n/case";
+import { lowerIn, sameAny } from "@/lib/i18n/case";
 
 export type TreePerson = Pick<
   FamilyEntity,
@@ -153,7 +153,7 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
   const persons = () => all.filter((e) => e.kind === "person");
   const canon = (id: string) => canonical(byId, id);
   const findPerson = (name: string) => persons().find((e) => sameEntity(e.name_ru, name)) ?? null;
-  const nameTaken = (name: string) => all.some((e) => e.name_ru.trim().toLowerCase() === name.trim().toLowerCase());
+  const nameTaken = (name: string) => all.some((e) => sameAny(e.name_ru.trim(), name.trim()));
 
   const addPerson = (p: { name_ru: string; name_ko?: string | null; description: string | null; story_ids: string[]; gender: TreeGender | null; birth_year?: number | null; death_year?: number | null }): TreePerson | null => {
     if (!p.name_ru.trim() || nameTaken(p.name_ru)) return null;

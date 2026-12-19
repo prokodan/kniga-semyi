@@ -93,3 +93,15 @@ export function recipeLangOf(spoken: readonly string[] | null | undefined, anyOn
   if (!anyOn || !spoken?.length || spoken.includes("ru")) return undefined;
   return spoken.find((l): l is AssembleLang => (ASSEMBLE_LANGS as readonly string[]).includes(l));
 }
+
+/**
+ * П3 (#1474): язык карточки для показа и для создания. `lang` — новая карточка (флагом, как recipeLangOf); `keptLang` —
+ * язык уже сохранённой карточки, которую показываем и после отката book_any_lang (есть kk-карточка — она, без нового
+ * разбора). Без флага у ru-рассказчика оба пусты; у рассказчика не по-русски, у которого карточки на его языке нет,
+ * сохранённая — русская, и всё идёт как раньше (ru-путь и ключ кэша прежние).
+ */
+export function recipeLangs(spoken: readonly string[] | null | undefined, anyOn: boolean): { lang?: AssembleLang; keptLang?: AssembleLang } {
+  const lang = recipeLangOf(spoken, anyOn);
+  const keptLang = lang ? undefined : recipeLangOf(spoken, true);
+  return { ...(lang ? { lang } : {}), ...(keptLang ? { keptLang } : {}) };
+}

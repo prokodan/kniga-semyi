@@ -26,7 +26,7 @@ vi.mock("@/lib/db/access", () => ({
 
 vi.mock("@/lib/book/view/load", () => ({ recordLoopView: async () => null }));
 vi.mock("@/lib/source-flag", () => ({ flagFor: () => false }));
-vi.mock("@/lib/pipeline/book-langs", () => ({ familyBookLangs: () => ["ru"] }));
+vi.mock("@/lib/pipeline/book-langs", () => ({ familyBookLangs: () => ["ru"], familyShowLangs: () => ["ru"] }));
 vi.mock("@/lib/welcome/server", () => ({
   markWelcome: async () => {},
   welcomeState: (view: { stories: unknown[] }) => ({
