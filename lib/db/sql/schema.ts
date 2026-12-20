@@ -651,6 +651,19 @@ export interface OrgPrices {
   note: string | null;
 }
 
+export interface OwnerTransfers {
+  id: Generated<string>;
+  family_id: string;
+  from_account: string;
+  to_account: string;
+  token_hmac: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  expires_at: Timestamp;
+  confirmed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  cancelled_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  cancel_reason: string | null;
+}
+
 export interface PayerIndex {
   family_id: string;
   payer_hmac: string;
@@ -1207,6 +1220,7 @@ export interface DB {
   orders: Orders;
   org_families: OrgFamilies;
   org_prices: OrgPrices;
+  owner_transfers: OwnerTransfers;
   payer_index: PayerIndex;
   payment_events: PaymentEvents;
   pin_attempts: PinAttempts;

@@ -91,7 +91,18 @@ export const FAMILY_VISIBLE_ACTORS = ["operator", "superadmin"] as const;
  * Т10 (#1099, решение Данила 11.12): и участники книги — приглашения и снятие доступа видны владельцу. Только эти действия:
  * «claim» (привязка владельца) и прочее служебное в журнал семьи не попадает. Кто именно (actor_id) и почты — не показываем.
  */
-export const FAMILY_VISIBLE_MEMBER_ACTIONS = ["invite", "invite_accept", "invite_revoke", "member_remove", "member_leave", "member_role"] as const;
+export const FAMILY_VISIBLE_MEMBER_ACTIONS = [
+  "invite",
+  "invite_accept",
+  "invite_revoke",
+  "member_remove",
+  "member_leave",
+  "member_role",
+  // А2 (#1667, флаг account_nav): передача владения книгой — начата, состоялась, отменена
+  "owner_transfer_ask",
+  "owner_transfer",
+  "owner_transfer_cancel",
+] as const;
 
 const isUuid = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 

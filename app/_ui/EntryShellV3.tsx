@@ -20,15 +20,17 @@ interface Props {
   hero?: ReactNode;
   /** переключатель языка в шапке; в /account он ниже, во всю ширину — там шапка без него */
   locale?: boolean;
+  /** А2 (#1665, флаг account_nav): правый край шапки — дверь в аккаунт (components/account-nav/AccountPageNav); нет — шапка как раньше */
+  aside?: ReactNode;
   /** data-testid у <main> — тот же, что был у прежнего <main> */
   testId?: string;
   children: ReactNode;
 }
 
-export function EntryShellV3({ title, eyebrow, lead, back, hero, locale = true, testId, children }: Props) {
+export function EntryShellV3({ title, eyebrow, lead, back, hero, locale = true, aside = null, testId, children }: Props) {
   return (
     <div className={ENTRY_V3.page} data-testid="entry-v3">
-      <SiteHeaderV3 variant="family" tone="dark" locale={locale} />
+      <SiteHeaderV3 variant="family" tone="dark" locale={locale} aside={aside} />
       <section className={ENTRY_V3.hero} data-testid="entry-v3-hero">
         <div className={ENTRY_V3.heroInner}>
           {back && (

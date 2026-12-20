@@ -13,6 +13,7 @@ import { getT } from "@/lib/i18n/server";
 import type { OrderRow } from "@/lib/payments/store";
 import { formatKzt } from "@/lib/payments/plans";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
+import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { dayText, orderStatusText } from "../_lib/labels";
 import { resendReceiptAction } from "./actions";
@@ -86,6 +87,11 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
           {t("an.orders.receipt.sent")}
         </p>
       )}
+      {sp.receipt === "limit" && (
+        <p role="status" className={c.note} data-testid="orders-receipt-limit">
+          {t("at.receipt.limit")}
+        </p>
+      )}
       {sp.receipt === "fail" && (
         <p role="alert" className={c.error} data-testid="orders-receipt-fail">
           {t("an.orders.receipt.fail")}
@@ -144,7 +150,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
   );
   if (v3) {
     return (
-      <EntryShellV3 eyebrow={t("brand")} title={t("an.orders.title")} lead={t("an.orders.lead")} back={{ href: "/account", label: t("an.back") }} testId="account-orders">
+      <EntryShellV3 aside={<AccountPageNav next="/account/orders" />} eyebrow={t("brand")} title={t("an.orders.title")} lead={t("an.orders.lead")} back={{ href: "/account", label: t("an.back") }} testId="account-orders">
         {body}
       </EntryShellV3>
     );

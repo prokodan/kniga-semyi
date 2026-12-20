@@ -15,8 +15,10 @@ import type { FamilyAction } from "@/lib/authz";
 import { cabinetDeps, cabinetOn, queueExport } from "@/lib/jobs/cabinet/server";
 import { CabinetError, cancelDeletion, markExportRequested, REFUND_REQUEST_NEED, reissueOwnerLink, requestRefund, scheduleDeletion, type Actor } from "@/lib/jobs/cabinet/service";
 import { reissueFamilyLink, revokeMemberLinks } from "@/lib/db/access";
+import { flag } from "@/lib/flags";
 import type { InviteState } from "./_ui/InviteForm";
 import type { OwnerLinkState } from "./_ui/OwnerLinkForm";
+import type { TransferState } from "./_ui/TransferForm";
 
 const isId = (s: string) => /^[0-9a-f-]{36}$/i.test(s);
 
@@ -228,4 +230,50 @@ export async function setMemberRoleAction(fd: FormData) {
   if (done !== "ok") back(id, "err", t("acc.act.roleDenied"), "members");
   revalidatePath(`/account/books/${id}`);
   back(id, "ok", t(String(fd.get("role")) === "viewer" ? "acc.act.roleViewer" : "acc.act.roleEditor"), "members");
+}
+
+// ── А2 (#1667, решение Данила 20.12, флаг account_nav): передача владения книгой ──
+
+/**
+ * Передать книгу соавтору: только владелец со свежим кодом (transfer_owner через lib/authz; нет кода — экран «подтвердите кодом»).
+ * Получателю — письмо со ссылкой подтверждения (7 дней); книга перейдёт, когда он подтвердит. В журнал книги — «начал передачу».
+ * Ссылка на экране — только тестовый адаптер писем (dev), не в Production; в адрес страницы и журнал она не попадает.
+ */
+export async function requestTransferAction(_prev: TransferState, fd: FormData): Promise<TransferState> {
+  const t = await apiT();
+  const raw = String(fd.get("family") ?? "");
+  if (!isId(raw) || !flag("account_nav", { familyId: raw })) redirect("/account");
+  if (fd.get("confirm") !== "yes") return { ok: false, message: t("at.tr.err.confirm") };
+  const { id } = await gate(t, fd, "transfer_owner", "transfer");
+  const to = String(fd.get("to") ?? "");
+  const me = await currentAccount();
+  if (!me || !isId(to)) return { ok: false, message: t("at.tr.err.not_editor") };
+  let r: Awaited<ReturnType<typeof me.service.requestTransfer>>;
+  try {
+    const o = await origin();
+    r = await me.service.requestTransfer({ session: me, familyId: id, toAccountId: to, url: (token) => `${o}/account/transfer/${token}` });
+  } catch (e) {
+    console.error("[cabinet] передача книги:", e instanceof Error ? e.message.slice(0, 160) : "ошибка");
+    return { ok: false, message: t("acc.err.generic") };
+  }
+  if (!r.ok) {
+    if (r.error === "need_reauth") back(id, "reauth", t("acc.act.reauth"), "transfer");
+    if (r.error === "rate_limited") return { ok: false, message: t("at.tr.err.rate") };
+    if (r.error === "mail_failed") return { ok: false, message: t("at.tr.err.mail") };
+    if (r.error === "owner_only") return { ok: false, message: t("acc.act.ownerOnly") };
+    return { ok: false, message: t("at.tr.err.not_editor") };
+  }
+  return { ok: true, message: t("at.tr.sent", { email: r.masked ?? "—" }), ...(r.shown && devCodeAllowed() ? { shown: r.shown } : {}) };
+}
+
+/** Отменить передачу, которую ещё не подтвердили, — владелец (не опасное действие: код ещё раз не нужен). */
+export async function cancelTransferAction(fd: FormData) {
+  const t = await apiT();
+  const raw = String(fd.get("family") ?? "");
+  if (!isId(raw) || !flag("account_nav", { familyId: raw })) redirect("/account");
+  const { id } = await gate(t, fd, "settings", "transfer");
+  const me = await currentAccount();
+  const done = me ? await me.service.cancelTransfer(me, id).catch(() => false) : false;
+  revalidatePath(`/account/books/${id}`);
+  back(id, done ? "ok" : "err", done ? t("at.tr.cancelled") : t("at.trp.gone"), "transfer");
 }

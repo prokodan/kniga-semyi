@@ -108,6 +108,35 @@ export interface InviteRow {
 
 export type AcceptOutcome = "ok" | "already" | "gone";
 
+/**
+ * А2 (#1667, флаг account_nav): передача владения книгой — от владельца соавтору; подтверждает получатель по ссылке из письма
+ * (в базе — только HMAC ссылки). Открыта — пока не подтверждена, не отменена и срок (7 дней) не вышел.
+ */
+export interface OwnerTransferRow {
+  id: string;
+  family_id: string;
+  from_account: string;
+  to_account: string;
+  token_hmac: string;
+  created_at: string;
+  expires_at: string;
+  confirmed_at: string | null;
+  cancelled_at: string | null;
+  cancel_reason: TransferCancelReason | null;
+}
+
+/** owner — отменил владелец; expired — 7 дней без подтверждения; replaced — владелец начал новую; gone — получатель больше не соавтор. */
+export type TransferCancelReason = "owner" | "expired" | "replaced" | "gone";
+
+/** Итог подтверждения передачи: not_owner — отправитель уже не владелец; not_member — получатель уже не соавтор книги. */
+export type FinishTransferOutcome = "ok" | "gone" | "expired" | "not_owner" | "not_member";
+
+/** Короткий id для журнала (первые 8 знаков uuid): журнал сотрудников — без почты и имён. */
+export const shortId = (id: string) => id.replace(/-/g, "").slice(0, 8);
+
+/** А2 (#1667): удаление аккаунта — итог и книги, из которых аккаунт вышел (для писем и отчёта; почты здесь нет). */
+export type DeleteAccountOutcome = { kind: "ok"; left: { familyId: string; role: FamilyRole }[] } | { kind: "owner" } | { kind: "gone" };
+
 export interface AuthStore {
   rateTimes(scope: RateScope, keyHash: string, since: string): Promise<string[]>;
   addRate(scope: RateScope, keyHash: string, at: string): Promise<void>;
@@ -143,10 +172,13 @@ export interface AuthStore {
   setName(accountId: string, nameEnc: string | null): Promise<void>;
   /**
    * А-шапка (#1663): удалить аккаунт насовсем — строка accounts и всё, что на неё ссылается (сессии, участие в книгах, личные
-   * ссылки участника, заявки на смену почты — каскадом). «owner» — аккаунт владеет книгой: не удаляем (книга осталась бы без
-   * владельца, а ссылка семьи снова получила бы оплату — Р7). «gone» — аккаунта уже нет.
+   * ссылки участника, заявки на смену почты, передачи владения — каскадом). «owner» — аккаунт владеет книгой: не удаляем (книга
+   * осталась бы без владельца, а ссылка семьи снова получила бы оплату — Р7). «gone» — аккаунта уже нет.
+   * А2 (#1667, решение Данила 20.12) — той же транзакцией: участие в каждой чужой книге снимается записью «member_leave» в журнал
+   * книги; заказы остаются у книг обезличенно (orders.account_id = null); в журнал — «account_delete» (без семьи, почты и имени,
+   * в resource — короткий id и число книг).
    */
-  deleteAccount(accountId: string): Promise<"ok" | "owner" | "gone">;
+  deleteAccount(accountId: string, at: string): Promise<DeleteAccountOutcome>;
   /**
    * Т7а (#1036): почта с этим HMAC не принимает письма (at — пометить, если ещё не помечена) или снова принимает (null — снять).
    * Аккаунта с такой почтой нет — ничего.
@@ -230,6 +262,28 @@ export interface AuthStore {
    * проверяет AuthService.setMemberRole.
    */
   setMemberRole(familyId: string, accountId: string, role: InviteRole, at: string, by: string): Promise<boolean>;
+
+  // ── А2 (#1667, флаг account_nav): передача владения ──
+  /** Последняя не подтверждённая и не отменённая передача книги (срок мог выйти — это решает сервис). */
+  openTransfer(familyId: string): Promise<OwnerTransferRow | null>;
+  /** Передача по HMAC ссылки из письма (любая — открытая, подтверждённая, отменённая). */
+  transferByToken(tokenHmac: string): Promise<OwnerTransferRow | null>;
+  /**
+   * Новая передача; прежняя открытая передача книги гаснет (cancelled_at, «replaced»). Той же транзакцией — запись
+   * «owner_transfer_ask» в журнал книги (actor — владелец, resource — «to:<короткий id>»).
+   */
+  insertTransfer(row: Omit<OwnerTransferRow, "confirmed_at" | "cancelled_at" | "cancel_reason">, at: string): Promise<void>;
+  /**
+   * Отменить открытую передачу; false — её уже подтвердили или отменили. Журнал — «owner_transfer_cancel» (actor — by, resource
+   * «to:<короткий id>;<причина>»).
+   */
+  cancelTransfer(id: string, reason: TransferCancelReason, at: string, by: string): Promise<boolean>;
+  /**
+   * Подтвердить одной транзакцией: передача открыта и срок не вышел, отправитель всё ещё владелец, получатель — участник книги →
+   * отправитель — соавтор (editor), получатель — владелец, передача подтверждена, в журнал — «owner_transfer» (actor — получатель,
+   * resource «from:<id>-to:<id>», короткие id). Иначе — ничего не меняется (причина в ответе; not_owner / not_member — передача гаснет).
+   */
+  finishTransfer(id: string, at: string): Promise<FinishTransferOutcome>;
 }
 
 /** Память процесса: тесты и локальный запуск без DATABASE_URL. Правила — те же, что в sql.ts. */
@@ -324,14 +378,18 @@ export class MemoryAuthStore implements AuthStore {
     const a = this.accounts.find((x) => x.id === accountId);
     if (a) a.name_enc = nameEnc;
   }
-  async deleteAccount(accountId: string) {
-    if (!this.accounts.some((x) => x.id === accountId)) return "gone" as const;
-    if (this.members.some((m) => m.account_id === accountId && m.role === "owner")) return "owner" as const;
+  async deleteAccount(accountId: string, at: string): Promise<DeleteAccountOutcome> {
+    if (!this.accounts.some((x) => x.id === accountId)) return { kind: "gone" };
+    if (this.members.some((m) => m.account_id === accountId && m.role === "owner")) return { kind: "owner" };
+    const left = this.members.filter((m) => m.account_id === accountId).map((m) => ({ familyId: m.family_id, role: m.role }));
+    for (const l of left) this.accessLog.push({ family_id: l.familyId, actor_id: accountId, action: "member_leave", resource: `member:${l.role}`, at });
+    this.accessLog.push({ family_id: null, actor_id: accountId, action: "account_delete", resource: `account:${shortId(accountId)};books:${left.length}`, at });
     this.members = this.members.filter((m) => m.account_id !== accountId);
     this.sessions = this.sessions.filter((x) => x.account_id !== accountId);
     this.changes = this.changes.filter((c) => c.account_id !== accountId);
+    this.transfers = this.transfers.filter((x) => x.from_account !== accountId && x.to_account !== accountId);
     this.accounts = this.accounts.filter((x) => x.id !== accountId);
-    return "ok" as const;
+    return { kind: "ok", left };
   }
 
   async insertSession(row: Omit<SessionRow, "id" | "revoked_at" | "last_seen_at"> & { token_hash: string }) {
@@ -534,6 +592,50 @@ export class MemoryAuthStore implements AuthStore {
     this.accessLog.push({ family_id: familyId, actor_id: by, action: "member_role", resource: `role:${m.role}->${role}`, at });
     m.role = role;
     return true;
+  }
+
+  transfers: OwnerTransferRow[] = [];
+  async openTransfer(familyId: string) {
+    const rows = this.transfers.filter((x) => x.family_id === familyId && !x.confirmed_at && !x.cancelled_at).sort((a, b) => b.created_at.localeCompare(a.created_at));
+    return rows[0] ? { ...rows[0] } : null;
+  }
+  async transferByToken(tokenHmac: string) {
+    const r = this.transfers.find((x) => x.token_hmac === tokenHmac);
+    return r ? { ...r } : null;
+  }
+  async insertTransfer(row: Omit<OwnerTransferRow, "confirmed_at" | "cancelled_at" | "cancel_reason">, at: string) {
+    for (const x of this.transfers) {
+      if (x.family_id === row.family_id && !x.confirmed_at && !x.cancelled_at) Object.assign(x, { cancelled_at: at, cancel_reason: "replaced" });
+    }
+    this.transfers.push({ ...row, confirmed_at: null, cancelled_at: null, cancel_reason: null });
+    this.accessLog.push({ family_id: row.family_id, actor_id: row.from_account, action: "owner_transfer_ask", resource: `to:${shortId(row.to_account)}`, at });
+  }
+  async cancelTransfer(id: string, reason: TransferCancelReason, at: string, by: string) {
+    const x = this.transfers.find((r) => r.id === id && !r.confirmed_at && !r.cancelled_at);
+    if (!x) return false;
+    Object.assign(x, { cancelled_at: at, cancel_reason: reason });
+    this.accessLog.push({ family_id: x.family_id, actor_id: by, action: "owner_transfer_cancel", resource: `to:${shortId(x.to_account)};${reason}`, at });
+    return true;
+  }
+  async finishTransfer(id: string, at: string): Promise<FinishTransferOutcome> {
+    const x = this.transfers.find((r) => r.id === id);
+    if (!x || x.confirmed_at || x.cancelled_at) return "gone";
+    if (x.expires_at <= at) return "expired";
+    const from = this.members.find((m) => m.family_id === x.family_id && m.account_id === x.from_account);
+    const to = this.members.find((m) => m.family_id === x.family_id && m.account_id === x.to_account);
+    if (!from || from.role !== "owner") {
+      await this.cancelTransfer(x.id, "gone", at, x.to_account);
+      return "not_owner";
+    }
+    if (!to || to.role !== "editor") {
+      await this.cancelTransfer(x.id, "gone", at, x.to_account);
+      return "not_member";
+    }
+    from.role = "editor";
+    to.role = "owner";
+    x.confirmed_at = at;
+    this.accessLog.push({ family_id: x.family_id, actor_id: x.to_account, action: "owner_transfer", resource: `from:${shortId(x.from_account)}-to:${shortId(x.to_account)}`, at });
+    return "ok";
   }
 }
 

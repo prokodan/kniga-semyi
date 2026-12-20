@@ -7,6 +7,7 @@ import { ChangeEmailForm } from "./_ui/ChangeEmailForm";
 import { LogoutAllButton } from "./_ui/LogoutAllButton";
 import { SessionButton } from "./_ui/SessionButton";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
+import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
@@ -116,6 +117,7 @@ export default async function SecurityPage() {
       <EntryShellV3
         eyebrow={t("acc.eyebrow")}
         title={t("acc.sec.title")}
+        aside={<AccountPageNav next="/account/security" />}
         back={{ href: "/account", label: t("acc.back.books") }}
         hero={masked && <p className={ENTRY_V3.lead} data-testid="security-email">{t("acc.sec.yourMail", { email: masked })}</p>}
       >

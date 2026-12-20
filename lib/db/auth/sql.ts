@@ -1,7 +1,24 @@
 // S1б: хранилище входа на Kysely (новая область — сразу на обычном Postgres, без supabase-js; docs/REPOSITORY.md).
 // Контракт — AuthStore (lib/auth/store.ts), тот же, что у MemoryAuthStore; контрактный тест — store.test.ts (PGlite).
 // Ошибки — «<таблица>: <текст>», без почт и кодов (в базе их и нет — только HMAC и шифртекст).
-import type { AcceptOutcome, AccountRow, AuthStore, CodeRow, EmailChangeRow, FamilyBrief, InviteRow, MemberRow, MyFamily, PurgeCounts, SessionRow } from "@/lib/auth/store";
+import {
+  shortId,
+  type AcceptOutcome,
+  type AccountRow,
+  type AuthStore,
+  type CodeRow,
+  type DeleteAccountOutcome,
+  type EmailChangeRow,
+  type FamilyBrief,
+  type FinishTransferOutcome,
+  type InviteRow,
+  type MemberRow,
+  type MyFamily,
+  type OwnerTransferRow,
+  type PurgeCounts,
+  type SessionRow,
+  type TransferCancelReason,
+} from "@/lib/auth/store";
 import type { RateScope } from "@/lib/auth/core";
 import type { FamilyRole, InviteRole } from "@/lib/auth/roles";
 import { withTx, type DbOrTx } from "@/lib/db/sql/core";
@@ -19,6 +36,8 @@ const ACCOUNT_COLS = ["id", "email_hmac", "email_enc", "created_at", "last_login
 const SESSION_COLS = ["id", "account_id", "device", "created_at", "last_seen_at", "reauth_at", "expires_at", "max_expires_at", "revoked_at"] as const;
 
 const CHANGE_COLS = ["id", "account_id", "session_id", "new_email_hmac", "new_email_enc", "old_code_hmac", "new_code_hmac", "attempts", "created_at", "expires_at", "used_at"] as const;
+
+const TRANSFER_COLS = ["id", "family_id", "from_account", "to_account", "token_hmac", "created_at", "expires_at", "confirmed_at", "cancelled_at", "cancel_reason"] as const;
 
 const INVITE_COLS = ["id", "family_id", "email_hmac", "email_enc", "code_hmac", "role", "invited_by", "attempts", "created_at", "expires_at", "accepted_at", "revoked_at"] as const;
 
@@ -182,20 +201,29 @@ export class SqlAuthStore implements AuthStore {
   }
 
   /** А-шапка (#1663): владелец книги — отказ; иначе строка удаляется, остальное — каскадом (FK on delete cascade / set null). */
-  async deleteAccount(accountId: string) {
+  async deleteAccount(accountId: string, at: string): Promise<DeleteAccountOutcome> {
     return tagged("accounts", () =>
       withTx(this.db, async (tx) => {
         const a = await tx.selectFrom("accounts").select("id").where("id", "=", accountId).forUpdate().executeTakeFirst();
-        if (!a) return "gone" as const;
-        const own = await tx
-          .selectFrom("family_members")
-          .select("family_id")
-          .where("account_id", "=", accountId)
-          .where("role", "=", "owner")
-          .executeTakeFirst();
-        if (own) return "owner" as const;
+        if (!a) return { kind: "gone" as const };
+        const mine = await tx.selectFrom("family_members").select(["family_id", "role"]).where("account_id", "=", accountId).forUpdate().execute();
+        if (mine.some((m) => m.role === "owner")) return { kind: "owner" as const };
+        const left = mine.map((m) => ({ familyId: m.family_id, role: m.role as FamilyRole }));
+        // А2 (#1667): участие в чужих книгах снимается — в журнал каждой книги «вышел из книги» (как сам участник)
+        if (left.length) {
+          await tx
+            .insertInto("access_log")
+            .values(left.map((l) => ({ at, actor_kind: "family" as const, actor_id: accountId, family_id: l.familyId, action: "member_leave", resource: `member:${l.role}` })))
+            .execute();
+        }
+        // заказы остаются у книг — обезличенно (ссылка на аккаунт снимается; суммы и позиции — у книги)
+        await tx.updateTable("orders").set({ account_id: null }).where("account_id", "=", accountId).execute();
+        await tx
+          .insertInto("access_log")
+          .values({ at, actor_kind: "family", actor_id: accountId, family_id: null, action: "account_delete", resource: `account:${shortId(accountId)};books:${left.length}` })
+          .execute();
         await tx.deleteFrom("accounts").where("id", "=", accountId).execute();
-        return "ok" as const;
+        return { kind: "ok" as const, left };
       }),
     );
   }
@@ -613,6 +641,105 @@ export class SqlAuthStore implements AuthStore {
           .values({ at, actor_kind: "family", actor_id: by, family_id: familyId, action: "member_role", resource: `role:${cur.role}->${role}` })
           .execute();
         return true;
+      }),
+    );
+  }
+
+  // ── А2 (#1667, флаг account_nav): передача владения ──
+
+  async openTransfer(familyId: string) {
+    const row = await tagged("owner_transfers", () =>
+      this.db
+        .selectFrom("owner_transfers")
+        .select(TRANSFER_COLS)
+        .where("family_id", "=", familyId)
+        .where("confirmed_at", "is", null)
+        .where("cancelled_at", "is", null)
+        .orderBy("created_at", "desc")
+        .executeTakeFirst(),
+    );
+    return (row as OwnerTransferRow | undefined) ?? null;
+  }
+
+  async transferByToken(tokenHmac: string) {
+    const row = await tagged("owner_transfers", () => this.db.selectFrom("owner_transfers").select(TRANSFER_COLS).where("token_hmac", "=", tokenHmac).executeTakeFirst());
+    return (row as OwnerTransferRow | undefined) ?? null;
+  }
+
+  async insertTransfer(row: Omit<OwnerTransferRow, "confirmed_at" | "cancelled_at" | "cancel_reason">, at: string) {
+    await tagged("owner_transfers", () =>
+      withTx(this.db, async (tx) => {
+        await tx
+          .updateTable("owner_transfers")
+          .set({ cancelled_at: at, cancel_reason: "replaced" })
+          .where("family_id", "=", row.family_id)
+          .where("confirmed_at", "is", null)
+          .where("cancelled_at", "is", null)
+          .execute();
+        await tx.insertInto("owner_transfers").values(row).execute();
+        await tx
+          .insertInto("access_log")
+          .values({ at, actor_kind: "family", actor_id: row.from_account, family_id: row.family_id, action: "owner_transfer_ask", resource: `to:${shortId(row.to_account)}` })
+          .execute();
+      }),
+    );
+  }
+
+  async cancelTransfer(id: string, reason: TransferCancelReason, at: string, by: string) {
+    return tagged("owner_transfers", () =>
+      withTx(this.db, async (tx) => {
+        const r = await tx
+          .updateTable("owner_transfers")
+          .set({ cancelled_at: at, cancel_reason: reason })
+          .where("id", "=", id)
+          .where("confirmed_at", "is", null)
+          .where("cancelled_at", "is", null)
+          .returning(["family_id", "to_account"])
+          .executeTakeFirst();
+        if (!r) return false;
+        await tx
+          .insertInto("access_log")
+          .values({ at, actor_kind: "family", actor_id: by, family_id: r.family_id, action: "owner_transfer_cancel", resource: `to:${shortId(r.to_account)};${reason}` })
+          .execute();
+        return true;
+      }),
+    );
+  }
+
+  /** Строки передачи и обоих участников блокируются: гонка «подтвердить» с «отменить» / «снять соавтора» — по очереди. */
+  async finishTransfer(id: string, at: string): Promise<FinishTransferOutcome> {
+    return tagged("owner_transfers", () =>
+      withTx(this.db, async (tx) => {
+        const x = await tx.selectFrom("owner_transfers").select(TRANSFER_COLS).where("id", "=", id).forUpdate().executeTakeFirst();
+        if (!x || x.confirmed_at || x.cancelled_at) return "gone" as const;
+        if (Date.parse(x.expires_at) <= Date.parse(at)) return "expired" as const;
+        const roles = await tx
+          .selectFrom("family_members")
+          .select(["account_id", "role"])
+          .where("family_id", "=", x.family_id)
+          .where("account_id", "in", [x.from_account, x.to_account])
+          .forUpdate()
+          .execute();
+        const from = roles.find((r) => r.account_id === x.from_account)?.role;
+        const to = roles.find((r) => r.account_id === x.to_account)?.role;
+        const bad: FinishTransferOutcome | null = from !== "owner" ? "not_owner" : to !== "editor" ? "not_member" : null;
+        if (bad) {
+          await tx.updateTable("owner_transfers").set({ cancelled_at: at, cancel_reason: "gone" }).where("id", "=", id).execute();
+          await tx
+            .insertInto("access_log")
+            .values({ at, actor_kind: "family", actor_id: x.to_account, family_id: x.family_id, action: "owner_transfer_cancel", resource: `to:${shortId(x.to_account)};gone` })
+            .execute();
+          return bad;
+        }
+        // порядок важен: в книге один владелец (частичный уникальный индекс) — сначала прежний становится соавтором
+        await tx.updateTable("family_members").set({ role: "editor" }).where("family_id", "=", x.family_id).where("account_id", "=", x.from_account).execute();
+        await tx.updateTable("family_members").set({ role: "owner" }).where("family_id", "=", x.family_id).where("account_id", "=", x.to_account).execute();
+        await tx.updateTable("owner_transfers").set({ confirmed_at: at }).where("id", "=", id).execute();
+        await tx
+          .insertInto("access_log")
+          .values({ at, actor_kind: "family", actor_id: x.to_account, family_id: x.family_id, action: "owner_transfer", resource: `from:${shortId(x.from_account)}-to:${shortId(x.to_account)}` })
+          .execute();
+        return "ok" as const;
       }),
     );
   }

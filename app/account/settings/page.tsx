@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
+import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { NAME_MAX } from "@/lib/account/profile";
@@ -75,7 +76,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
     me.service.myFamilies(me.accountId).catch(() => []),
     remindersShown ? (lifecycleStore()?.remindersOff(me.accountId) ?? Promise.resolve(false)).catch(() => false) : Promise.resolve(false),
   ]);
-  const owns = books.some((b) => b.role === "owner");
+  const owned = books.filter((b) => b.role === "owner");
+  const owns = owned.length > 0;
   const v3 = await designV3();
   const c = v3 ? V3 : LEGACY;
   const nameNote = sp.name && sp.name in NAME_NOTE ? NAME_NOTE[sp.name as keyof typeof NAME_NOTE] : null;
@@ -144,7 +146,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
 
       <section id="delete" className={c.danger} aria-labelledby="del-h" data-testid="settings-delete">
         <h2 id="del-h" className={c.dangerTitle}>{t("an.set.delete.title")}</h2>
-        <p className={c.text}>{t("an.set.delete.text")}</p>
+        <p className={c.text}>{t("at.del.text")}</p>
         {sp.del === "err" && (
           <p role="alert" className={c.error} data-testid="settings-delete-err">
             {t("an.set.delete.err")}
@@ -156,9 +158,15 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
           </p>
         )}
         {owns || sp.del === "owner" ? (
-          <p className={c.note} data-testid="settings-delete-owner">
-            {t("an.set.delete.owner")}
-          </p>
+          // А2 (#1667, решение 20.12): владельцу — отказ с объяснением и дверью к передаче книги (или удалению) в её кабинете
+          <div className={`${c.note} flex flex-col gap-2`} data-testid="settings-delete-owner">
+            <p>{t("at.del.owner")}</p>
+            {owned.map((b) => (
+              <Link key={b.family_id} href={`/account/books/${b.family_id}#transfer`} className="flex min-h-12 items-center underline underline-offset-4" data-testid="settings-delete-transfer">
+                {t("at.del.ownerBook", { name: b.name })}
+              </Link>
+            ))}
+          </div>
         ) : !me.fresh || sp.del === "reauth" ? (
           <>
             <p className={c.soft} data-testid="settings-delete-reauth">{t("an.set.delete.reauth")}</p>
@@ -180,7 +188,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Sea
   );
   if (v3) {
     return (
-      <EntryShellV3 eyebrow={t("brand")} title={t("an.set.title")} back={{ href: "/account", label: t("an.back") }} locale={false} testId="account-settings">
+      <EntryShellV3 aside={<AccountPageNav next="/account/settings" />} eyebrow={t("brand")} title={t("an.set.title")} back={{ href: "/account", label: t("an.back") }} locale={false} testId="account-settings">
         {body}
       </EntryShellV3>
     );

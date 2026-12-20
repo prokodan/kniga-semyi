@@ -11,7 +11,7 @@
 //    письмо пометку снимает; пока пометка стоит, письма без кода на этот адрес не шлём (в журнале — skipped / bounced).
 import { randomUUID } from "node:crypto";
 import { safeCode, type MailLogStore, type MailStatus } from "./log";
-import { CODE_TEMPLATES, hashTag, REMINDER_TEMPLATES, MailError, render, type MailParams, type MailTemplate, type Mailer, type Rendered, type SendResult } from "./port";
+import { CODE_TEMPLATES, hashTag, NO_RETRY_TEMPLATES, REMINDER_TEMPLATES, MailError, render, type MailParams, type MailTemplate, type Mailer, type Rendered, type SendResult } from "./port";
 import { addressDomain, listUnsubscribeFor, type Delivery, type Transport } from "./transport";
 
 export interface DeliverDeps {
@@ -106,7 +106,8 @@ export class TransportMailer implements Mailer {
         return {};
       }
     }
-    const queueable = !CODE_TEMPLATES.has(template) && Boolean(this.d.retryLater);
+    // А2 (#1667): ссылка подтверждения передачи и «аккаунт удалён» в очередь не идут (NO_RETRY_TEMPLATES)
+    const queueable = !CODE_TEMPLATES.has(template) && !NO_RETRY_TEMPLATES.has(template) && Boolean(this.d.retryLater);
     let queued = false;
     const { delivery } = await deliverLogged(this.d, template, to, rendered, {
       attempt: 1,
