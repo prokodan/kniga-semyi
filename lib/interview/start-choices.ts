@@ -359,7 +359,7 @@ export function questionVoiceLang(spoken: string): "ru" | "kk" | "en" | "uk" | "
 /**
  * Л2d: подпись /start без ▶ образца — «вопросы будут текстом» (en / uk до волны Л3; Л8d: ko — так же). Х2 (решение 19.12): у
  * языка с голосом вопросов (слой «вопросы» реестра, `hasVoice`) подписи нет — голос звучит на экране записи, хотя образца на
- * /start нет (startVoiceSamples — только ru / kk). Сейчас голос есть у всех четырёх, и «текстом» не показывается никому.
+ * /start нет. А2-доп (20.12): образцы ▶ — у всех языков с голосом (lib/voice/start-samples.ts); «текстом» — только без голоса.
  */
 export const textOnlyQuestions = (spoken: string): boolean =>
   (spoken === "en" || spoken === "uk" || spoken === "ko" || spoken === "tr") && !hasVoice(questionVoiceLang(spoken));
@@ -371,6 +371,36 @@ export const textOnlyQuestions = (spoken: string): boolean =>
 export function startVoiceNote(spoken: string): "lang.live.textOnly" | "start.v3.voiceSoon" | null {
   if (spoken === "en" || spoken === "uk" || spoken === "ko" || spoken === "tr") return textOnlyQuestions(spoken) ? "lang.live.textOnly" : null;
   return "start.v3.voiceSoon";
+}
+
+/**
+ * А2-доп (флаг start_v3, решение Данила 20.12): строка «Что изменится» о вопросах в листе «На каком языке рассказывать?».
+ * ru / kk / корё мар / ru,kk — прежние фразы; рассказ целиком на другом языке (en, uk, ko, tr…) — по реестру языков: есть голос
+ * вопросов (hasVoice) — «звучат и показываются по-<языку>», нет — «показываются текстом по-<языку>». lang — код языка для
+ * подстановки названия (словари: start.v3.lang.<код>). voiced — для тестов (по умолчанию реестр).
+ */
+export type AskLine =
+  | { key: "start.v3.changes.askRu" | "start.v3.changes.askKk" | "start.v3.changes.askKoryo" | "start.v3.changes.askRuKk" }
+  | { key: "start.v3.changes.askVoiced" | "start.v3.changes.askText"; lang: AskLang };
+
+/** Языки рассказа целиком, у которых строка «Что изменится» идёт по реестру (названия — в словарях на 6 языках). */
+export const ASK_LANGS = ["en", "uk", "ko", "tr"] as const;
+export type AskLang = (typeof ASK_LANGS)[number];
+/** Название языка вопросов в строке «Что изменится» («по-английски», «in English»…) — словари start.ts на 6 языках. */
+export const ASK_LANG_KEY = {
+  en: "start.v3.lang.en",
+  uk: "start.v3.lang.uk",
+  ko: "start.v3.lang.ko",
+  tr: "start.v3.lang.tr",
+} as const satisfies Record<AskLang, string>;
+const isAskLang = (s: string): s is AskLang => (ASK_LANGS as readonly string[]).includes(s);
+
+export function startAskLine(spoken: string, voiced: (code: string) => boolean = hasVoice): AskLine {
+  if (spoken === "kk") return { key: "start.v3.changes.askKk" };
+  if (spoken === "ru,koryo") return { key: "start.v3.changes.askKoryo" };
+  if (spoken === "ru,kk") return { key: "start.v3.changes.askRuKk" };
+  if (isAskLang(spoken)) return { key: voiced(spoken) ? "start.v3.changes.askVoiced" : "start.v3.changes.askText", lang: spoken };
+  return { key: "start.v3.changes.askRu" };
 }
 
 /** Короткое имя традиций для строки карточки: general / пусто — «без особых», иначе названия слоёв через «, ». */
