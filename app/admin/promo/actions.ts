@@ -85,7 +85,7 @@ export async function createPromoAction(_prev: CreatePromoState | null, fd: Form
     const emailHash = email ? await promoEmailHash(email) : null;
     const codes: string[] = [];
     for (let i = 0; i < count; i++) codes.push((await promo.issueCode({ campaign, emailHash })).code);
-    const mailed = email && fd.get("sendMail") === "on" ? await mailPromoCode(email, codes[0]!, campaign) : false;
+    const mailed = email && fd.get("sendMail") === "on" ? await mailPromoCode(email, codes[0]!, campaign, str(fd.get("mailLang"))) : false;
     return {
       ok: true,
       message: `Кампания «${campaign.title}» создана, кодов: ${codes.length}. Скопируйте их сейчас — больше они не покажутся.`,

@@ -9,7 +9,7 @@ import { flag } from "@/lib/flags";
 import { requireActor, STAFF_VIEW } from "@/lib/authz/server";
 import { siteUrl } from "@/lib/hosting";
 import type { MailTemplate } from "@/lib/mail/port";
-import { renderV3, RU_ONLY, mailLang } from "@/lib/mail/v3/content";
+import { renderV3, mailLang } from "@/lib/mail/v3/content";
 import { sampleParams } from "@/lib/mail/v3/samples";
 
 export const dynamic = "force-dynamic";
@@ -70,7 +70,6 @@ export default async function MailPreviewPage({ searchParams }: { searchParams: 
           <section key={t} className="flex flex-col gap-2" data-mail-preview={t}>
             <h2 className="text-sm text-muted">
               {t}
-              {lang !== "ru" && RU_ONLY.has(t) ? " · пока только по-русски" : ""}
             </h2>
             <p className="text-base text-ink">Тема: {m.subject}</p>
             <iframe title={t} srcDoc={m.html} sandbox="" className="h-[760px] w-full rounded-card border border-line" />

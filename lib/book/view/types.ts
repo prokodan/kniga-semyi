@@ -217,5 +217,6 @@ export interface RecordLoopView {
   leftText: string;
   skippedBlocks: LifeBlock[];
   /** Пропущенные вопросы по порядку книги: id (как в сессии), раздел, текст вопроса банка */
-  skippedQuestions: { id: string; block: LifeBlock; ru: string }[];
+  /** `text` — вопрос на языке интервью рассказчика (Ф2, #1649); нет — вопрос по-русски (`ru`), как раньше */
+  skippedQuestions: { id: string; block: LifeBlock; ru: string; text?: string }[];
 }

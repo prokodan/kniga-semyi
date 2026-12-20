@@ -102,7 +102,8 @@ export async function upcomingVoice(
   // #593: отклики, фразы-ожидания и нейтральные мостики — всегда, их держим в памяти браузера с открытия экрана
   const pools = rolePools(lang, Boolean(opts.sync));
   const roles = new Map<string, VoiceRole>(pools.map((p) => [p.text, p.role] as const));
-  const common = lang === "ru" ? COMMON : (["saved", "skip", "later"] as const).map((n) => phrase(`engine:${n}`, lang));
+  // Ф2 (#1649): бережная приписка — и на языке сессии (раньше в частых мостиках была только русская)
+  const common = lang === "ru" ? COMMON : [...(["saved", "skip", "later"] as const).map((n) => phrase(`engine:${n}`, lang)), phrase("gentle:skip", lang)];
   const ru = lang === "ru";
   // порядок прежний: отклики, частые мостики, фразы-ожидания, нейтральные; U2 — фразы одной очереди в конце
   const texts = [

@@ -2,14 +2,17 @@
 //  • у каждого языка с голосом (voicedLangs) есть свой стиль, и он на своём языке (не русский);
 //  • у диктора аудиокниги — то же для каждого языка дорожки;
 //  • русский путь не меняется: стиль ru, хэши клипов ru и абзацев ru-дорожки — прежние.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash, generateKeyPairSync } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({})); // в тестах нет сборки Next с условием react-server
 
 import { ai } from "@/lib/ai";
-import { VERTEX_LANGUAGE_CODES, vertexTtsBody } from "@/lib/ai/providers/vertex";
+import { generateContentTtsBody, interactionsTtsBody } from "@/lib/ai/providers/gemini";
+import { VERTEX_LANGUAGE_CODES, vertexProvider, vertexTtsBody } from "@/lib/ai/providers/vertex";
 import { silentWav } from "@/lib/ai/providers/wav";
 import { paraHash } from "@/lib/audiobook/build-a";
 import { NARRATOR_NOTE_LANGS, NARRATOR_STYLE, narratorStyle } from "@/lib/audiobook/narrator";
+import { narratorSynth } from "@/lib/audiobook/synth";
 import { librarySynthText, libraryTexts, nativeLangOf, voicedLangs } from "./library-texts";
 import { clipHash, DEFAULT_CHOICE, DEFAULT_STYLE, isStyleLang, LANG_CODES, LANG_STYLES, specForLang, specKey, styleFor } from "./settings";
 import { MemoryVoiceStore } from "./store";
@@ -182,5 +185,88 @@ describe("Г1: Vertex — languageCode только если задан", () => 
     expect(coded.generationConfig.speechConfig).toEqual({ voiceConfig: { voice: "Gacrux" }, languageCode: "en-US" });
     const named = vertexTtsBody("v38-named", { ...input, languageCode: "kk-KZ" }) as typeof plain;
     expect(named.generationConfig.speechConfig.languageCode).toBe("kk-KZ");
+  });
+});
+
+// Г3-хвост (#1639, #1640): язык дорожки аудиокниги — во вход tts, в тело Vertex и в отпечаток абзаца; запасной Gemini — только стиль.
+describe("Г3-хвост (#1639): диктор аудиокниги передаёт код языка дорожки", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+  const V = { model: "gemini-3.8-flash-tts", voice: "Gacrux" };
+  const NON_RU = ["kk", "ko", "en", "uk", "tr"] as const;
+
+  /** Вход, с которым диктор позвал роутер (роутер — заглушка, сеть не нужна). */
+  async function narratorInput(lang: string | undefined): Promise<Record<string, unknown>> {
+    let seen: Record<string, unknown> | null = null;
+    vi.spyOn(ai, "runWithMeta").mockImplementation((async (_step: string, input: Record<string, unknown>) => {
+      seen = input;
+      return { output: { audioBase64: silentWav(1).toString("base64"), mimeType: "audio/wav", durationSec: 1 }, provider: "mock", model: "m" };
+    }) as never);
+    await narratorSynth("Текст абзаца.", V, { familyId: "f", deadline: Date.now() + 5_000, ...(lang ? { lang } : {}) });
+    return seen!;
+  }
+
+  it("narratorSynth: у не-ru дорожки во вход tts идёт lang (и стиль своего языка); ru / нет языка / неизвестный — вход прежний, без lang", async () => {
+    for (const lang of NON_RU) expect(await narratorInput(lang), lang).toEqual({ text: "Текст абзаца.", voice: "Gacrux", style: narratorStyle(lang), lang });
+    const before = { text: "Текст абзаца.", voice: "Gacrux", style: NARRATOR_STYLE }; // вход до Г3-хвоста, записан вручную
+    expect(JSON.stringify(await narratorInput("ru"))).toBe(JSON.stringify(before));
+    expect(JSON.stringify(await narratorInput(undefined))).toBe(JSON.stringify(before));
+    expect("lang" in (await narratorInput("xx"))).toBe(false);
+  });
+
+  it("paraHash: у не-ru дорожки в отпечатке — код языка (абзац без кода не переиспользуется как «с кодом»); ru — прежний", () => {
+    const text = "Я родилась в Уштобе.";
+    const before = (lang: string) => createHash("sha256").update(`a2|${V.model}|${V.voice}|${lang}|${narratorStyle(lang)}|${text}`).digest("hex").slice(0, 32); // как до #1639
+    expect(paraHash(text, V, "ru")).toBe(before("ru"));
+    expect(paraHash(text, V, "ru")).toBe("3494d81b0bd3e6f411fd55c20ae79ab0");
+    const all = new Set<string>();
+    for (const lang of NON_RU) {
+      expect(paraHash(text, V, lang), lang).not.toBe(before(lang));
+      expect(paraHash(text, V, lang), lang).toBe(createHash("sha256").update(`a2|${V.model}|${V.voice}|${lang}|${narratorStyle(lang)}|${text}|lc:${LANG_CODES[lang]}`).digest("hex").slice(0, 32));
+      all.add(paraHash(text, V, lang));
+    }
+    expect(all.size).toBe(NON_RU.length);
+    expect(paraHash(text, V, "xx"), "язык вне списка — без кода").toBe(before("xx"));
+  });
+
+  it("тело Vertex у абзаца kk — speechConfig.languageCode kk-KZ; у ru — тело прежнее, байт в байт", async () => {
+    const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+    vi.stubEnv("GOOGLE_VERTEX_CREDENTIALS", JSON.stringify({ type: "service_account", project_id: "p", client_email: "z2-tail@p.iam.gserviceaccount.com", private_key: privateKey.export({ type: "pkcs8", format: "pem" }).toString() }));
+    vi.stubEnv("GOOGLE_VERTEX_PROJECT", "p");
+    const bodies: unknown[] = [];
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (String(url).includes("oauth2.googleapis.com")) return new Response(JSON.stringify({ access_token: "tok", expires_in: 3600 }));
+      bodies.push(JSON.parse(String(init?.body)));
+      const part = { inlineData: { data: silentWav(1).toString("base64"), mimeType: "audio/wav" } };
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [part] } }] }));
+    });
+    const speech = (b: unknown) => (b as { generationConfig: { speechConfig: Record<string, unknown> } }).generationConfig.speechConfig;
+    for (const lang of NON_RU) {
+      const input = await narratorInput(lang);
+      await vertexProvider.call({ step: "tts", input, model: V.model, systemPrompt: "", signal: new AbortController().signal } as never);
+      expect(speech(bodies.at(-1)), lang).toEqual({ voiceConfig: { voice: "Gacrux" }, languageCode: LANG_CODES[lang] });
+    }
+    await vertexProvider.call({ step: "tts", input: await narratorInput("ru"), model: V.model, systemPrompt: "", signal: new AbortController().signal } as never);
+    const before = { contents: [{ role: "user", parts: [{ text: "Текст абзаца.", speech_metadata: { style: NARRATOR_STYLE } }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { voice: "Gacrux" } } } };
+    expect(JSON.stringify(bodies.at(-1))).toBe(JSON.stringify(before));
+  });
+});
+
+describe("Г3-хвост (#1640): запасной Gemini API — только стиль, код языка не передаём", () => {
+  it("тела Gemini API (3.8 — Interactions; 2.5 / 3.1 — generateContent) не содержат языка; ru — байт в байт прежние", () => {
+    const input = { text: "Hello.", voice: "Gacrux", style: LANG_STYLES.en };
+    const has = (v: unknown) => /languageCode|language_code|"language"/i.test(JSON.stringify(v));
+    expect(has(interactionsTtsBody("gemini-3.8-flash-tts", input))).toBe(false);
+    expect(has(generateContentTtsBody(input))).toBe(false);
+    // 3.8 на Gemini API: стиль языка уходит в speech_metadata — это и есть «только стиль»
+    expect(JSON.stringify(interactionsTtsBody("gemini-3.8-flash-tts", input))).toContain(JSON.stringify(LANG_STYLES.en).slice(1, 40));
+    // тело ru — как записано до Г3-хвоста
+    const ru = { text: "Где вы родились?", voice: "Sulafat", style: "тепло" };
+    expect(JSON.stringify(interactionsTtsBody("gemini-3.8-flash-tts", ru))).toBe(
+      '{"model":"gemini-3.8-flash-tts","input":[{"type":"user_input","content":[{"type":"text","text":"Где вы родились?","annotations":[{"type":"speech_metadata","style":"тепло"}]}]}],"response_format":{"type":"audio","mime_type":"audio/wav","sample_rate":24000},"generation_config":{"speech_config":[{"voice":"Sulafat"}]}}',
+    );
   });
 });

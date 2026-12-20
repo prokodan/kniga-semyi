@@ -13,6 +13,7 @@ import { promoStore } from "@/lib/db/promo";
 import { flag } from "@/lib/flags";
 import { appEnv, siteUrl } from "@/lib/hosting";
 import { getMailer } from "@/lib/mail";
+import { recipientMailLang, withMailLang } from "@/lib/mail/lang";
 import { sendAccessAlert } from "@/lib/privacy/server";
 import { findSku } from "../catalog";
 import { isPaidStatus } from "../store";
@@ -112,15 +113,18 @@ export function promoLink(code: string, origin: string | undefined = siteUrl()):
 }
 
 /** Письмо с кодом (шаблон promo_code) — сразу через порт почты, не в очередь jobs. false — не ушло. */
-export async function mailPromoCode(to: string, code: string, campaign: PromoCampaign): Promise<boolean> {
+export async function mailPromoCode(to: string, code: string, campaign: PromoCampaign, lang?: string | null): Promise<boolean> {
   try {
-    await getMailer().send("promo_code", to, {
-      code: prettyCode(code),
-      label: discountLabel(campaign),
-      what: promoWhat(campaign),
-      until: campaign.ends_at ? dayRu(campaign.ends_at) : null,
-      url: promoLink(code),
-    });
+    await withMailLang(recipientMailLang(lang), () =>
+      getMailer().send("promo_code", to, {
+        code: prettyCode(code),
+        label: discountLabel(campaign),
+        what: promoWhat(campaign),
+        until: campaign.ends_at ? dayRu(campaign.ends_at) : null,
+        url: promoLink(code),
+        scope: campaign.kind === "gift" && campaign.gift_sku ? { gift: campaign.gift_sku } : { skus: campaign.skus },
+      }),
+    );
     return true;
   } catch (e) {
     console.warn("[promo] письмо с кодом:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");

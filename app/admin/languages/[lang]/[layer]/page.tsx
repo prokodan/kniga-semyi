@@ -293,6 +293,7 @@ export default async function LayerPage({ params, searchParams }: { params: Prom
                   {t.status === "done" && rw?.status !== "sent" ? (
                     <form action={acceptSessionAction}>
                       <input type="hidden" name="link" value={t.linkId} />
+                      <input type="hidden" name="lang" value={t.lang} />
                       <input type="hidden" name="back" value={backTo} />
                       <button type="submit" className={btnGhostCls} data-testid="accept-session">
                         Принять сессию

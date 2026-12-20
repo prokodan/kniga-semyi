@@ -8,7 +8,7 @@ import { TransportMailer, type DeliverDeps } from "../deliver";
 import { MemoryMailLog } from "../log";
 import type { MailTemplate } from "../port";
 import type { Envelope, Transport } from "../transport";
-import { mailLang, MAIL_LANGS, parseMailDate, renderV3, RU_ONLY } from "./content";
+import { mailLang, MAIL_LANGS, parseMailDate, renderV3 } from "./content";
 import { sampleParams } from "./samples";
 
 const ORIGIN = "https://example.kz";
@@ -22,10 +22,6 @@ describe("письма v3 на kk / ko / uk / tr", () => {
   it.each(ALL.flatMap((t) => OTHER.map((lang) => [t, lang] as const)))("%s (%s): язык письма, тема и текст не русские", (t, lang) => {
     const m = renderV3(t, samples[t], { origin: ORIGIN, lang });
     const ru = renderV3(t, samples[t], { origin: ORIGIN, lang: "ru" });
-    if (RU_ONLY.has(t)) {
-      expect(m.lang).toBe("ru");
-      return;
-    }
     expect(m.lang).toBe(lang);
     expect(m.html).toContain(`<html lang="${lang}">`);
     expect(m.text).toContain(STEPS[lang]);

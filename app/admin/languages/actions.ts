@@ -168,7 +168,7 @@ export async function acceptSessionAction(fd: FormData): Promise<void> {
   if (!UUID.test(id)) back(to, "Нет такой сессии.", "err");
   let r: Awaited<ReturnType<typeof acceptSession>>;
   try {
-    r = await acceptSession(id, by);
+    r = await acceptSession(id, by, undefined, str(fd, "lang") || null);
   } catch (e) {
     back(to, e instanceof Error ? e.message.slice(0, 200) : "Не удалось принять сессию.", "err");
   }

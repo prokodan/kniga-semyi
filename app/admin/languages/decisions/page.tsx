@@ -182,6 +182,7 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Se
                 </span>
                 <form action={acceptSessionAction}>
                   <input type="hidden" name="link" value={t.linkId} />
+                  <input type="hidden" name="lang" value={t.lang} />
                   <input type="hidden" name="back" value={back} />
                   <button type="submit" className={btnGhostCls} data-testid="accept-session">
                     Принять сессию

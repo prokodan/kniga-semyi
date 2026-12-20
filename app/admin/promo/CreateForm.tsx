@@ -140,6 +140,17 @@ export function CreateForm({ groups, gifts }: { groups: readonly { id: string; t
             <input type="checkbox" name="sendMail" defaultChecked className="size-5 accent-seal" />
             Отправить код на эту почту
           </label>
+          <label className={label}>
+            Язык письма с кодом
+            <select name="mailLang" defaultValue="ru" className={inputCls}>
+              <option value="ru">Русский</option>
+              <option value="en">English</option>
+              <option value="kk">Қазақша</option>
+              <option value="ko">한국어</option>
+              <option value="uk">Українська</option>
+              <option value="tr">Türkçe</option>
+            </select>
+          </label>
         </div>
       )}
 

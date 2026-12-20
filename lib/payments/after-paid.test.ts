@@ -67,6 +67,8 @@ describe("после оплаты", () => {
     await afterPaid(order(), s);
     expect(calls.track).toHaveLength(1);
     expect(calls.mail).toEqual([receiptParams(order())]);
+    // Х-финал (#1650): у строки чека — SKU заказа, чтобы письмо назвало позицию на языке получателя
+    expect(receiptParams(order()).lines.every((l) => typeof l.sku === "string" && l.sku.length > 0)).toBe(true);
     const r = render("receipt", receiptParams(order()));
     expect(r.subject).toContain("1042");
     expect(r.text).toContain("10.12.2026");

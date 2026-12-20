@@ -80,7 +80,7 @@ export async function RecordChooser({
                   b.questions.map((q) => (
                     <li key={q.id}>
                       <Link href={`/record/${t}?q=${encodeURIComponent(q.id)}`} className={REC_V3.row} data-testid={`skipped-q-${q.id}`}>
-                        <span className="min-w-0 flex-1">{q.ru}</span>
+                        <span className="min-w-0 flex-1">{q.text ?? q.ru}</span>
                         {chevron}
                       </Link>
                     </li>
@@ -156,7 +156,7 @@ export async function RecordChooser({
                   b.questions.map((q) => (
                     <li key={q.id}>
                       <Link href={`/record/${t}?q=${encodeURIComponent(q.id)}`} className={row} data-testid={`skipped-q-${q.id}`}>
-                        <span className="min-w-0 flex-1 text-ink">{q.ru}</span>
+                        <span className="min-w-0 flex-1 text-ink">{q.text ?? q.ru}</span>
                         <Chevron />
                       </Link>
                     </li>

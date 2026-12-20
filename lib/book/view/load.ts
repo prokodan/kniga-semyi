@@ -25,6 +25,9 @@ import { DEFAULT_CULTURE_PACKS, type BookChapter, type LifeBlock } from "@/lib/t
 import { bookCompletion, completionLeftText } from "@/lib/book/complete";
 import { loadCompletionInput } from "@/lib/book/complete-db";
 import { bankForPacks } from "@/lib/interview/bank";
+import { loopQuestionText } from "./loop-lang";
+import type { PhraseLang } from "@/lib/interview/phrases";
+import { allowedQuestionLangs, questionLangOf } from "@/lib/interview/phrases/lang";
 import { familySpeller, lastSpellingAt, spellChapterRow, spellStory } from "@/lib/spelling";
 import { spellNative } from "@/lib/spelling/match";
 import { nativeOriginal } from "@/lib/book/texts";
@@ -128,6 +131,15 @@ async function namesAfter(ctx: { familyId: string; labs: readonly string[] | nul
   return Boolean(last && (!builtAt || Date.parse(last) > Date.parse(builtAt)));
 }
 
+/** Ф2 (#1649): язык вопросов рассказчика для экранов (ru, пока интервью не звучит на другом: флаги — как в lib/interview/index.ts). */
+function loopLang(view: FamilyView): PhraseLang {
+  const { family, storyteller } = view;
+  const ctx = { familyId: family.id, labs: family.labs, source: family.source };
+  if (!storyteller || !flagFor("interview_lang_full", ctx)) return "ru";
+  const koryo = Boolean(storyteller.spoken_langs?.includes("koryo"));
+  return questionLangOf(storyteller.spoken_langs, allowedQuestionLangs((flag) => flagFor(flag, ctx), koryo));
+}
+
 /** #894: петля записи по рассказам семьи (уже прочитаны) и сессиям рассказчика (lib/book/complete-db.ts). */
 export async function recordLoopView(view: FamilyView, locale: Locale = "ru"): Promise<RecordLoopView | null> {
   const { family, storyteller } = view;
@@ -138,12 +150,15 @@ export async function recordLoopView(view: FamilyView, locale: Locale = "ru"): P
   const chapters = chapterRecords({ ...input, complete: c.complete });
   const packs = family.culture_packs?.length ? family.culture_packs : [...DEFAULT_CULTURE_PACKS];
   const bank = bankForPacks(packs, "ru", { bookAssembler: true });
+  // Ф2 (#1649): вопросы петли — на языке интервью рассказчика (то же правило и те же флаги, что у движка); русский — ru, как было
+  const lang = loopLang(view);
+  const textIn = (q: { id: string; kk?: string | null; ko?: string | null }): string | null => loopQuestionText(lang, packs, q);
   const order = (id: string) => bank.all().findIndex((q) => q.id === id);
   const skippedQuestions = c.skippedQuestions
     .map((id) => bank.get(id))
     .filter((q): q is NonNullable<typeof q> => Boolean(q))
     .sort((a, b) => order(a.id) - order(b.id))
-    .map((q) => ({ id: q.id, block: q.block, ru: q.ru }));
+    .map((q) => ({ id: q.id, block: q.block, ru: q.ru, ...(textIn(q) ? { text: textIn(q)! } : {}) }));
   return {
     complete: c.complete,
     chapters,

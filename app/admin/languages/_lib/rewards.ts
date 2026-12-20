@@ -12,6 +12,7 @@ import { emailHmac, isEmail, normalizeEmail } from "@/lib/auth/core";
 import { decryptField, encryptField } from "@/lib/auth/crypto";
 import { siteUrl } from "@/lib/hosting";
 import { getMailer } from "@/lib/mail";
+import { recipientMailLang, withMailLang } from "@/lib/mail/lang";
 import { rewardReviewer } from "@/lib/payments/promo/server";
 import { langsStore, type LangsStore, type RewardRec, type RewardStatus } from "@/lib/db/langs";
 import { isFullReward, rewardLabel, rewardSessions } from "./model";
@@ -82,7 +83,7 @@ export async function hasContact(linkId: string, store: LangsStore | null = lang
  * «Принять сессию» (Данил): отметить принятой → rewardReviewer() → письмо с кодом. Повтор — ничего не делает.
  * Нет почты — сессия принята, награда «ждёт почты» (носитель оставит её на итоговом экране; повторное нажатие выдаст код).
  */
-export async function acceptSession(linkId: string, by: string, store: LangsStore | null = langsStore()): Promise<RewardRow> {
+export async function acceptSession(linkId: string, by: string, store: LangsStore | null = langsStore(), lang?: string | null): Promise<RewardRow> {
   if (!store) throw new Error("Учёт наград не настроен на этом окружении: задайте DATABASE_URL в Vercel Env (Preview / Production) и перезапустите деплой.");
   const rec = await store.reward(linkId);
   const was = rowOf(rec);
@@ -106,13 +107,17 @@ export async function acceptSession(linkId: string, by: string, store: LangsStor
         if (!r) row.status = "not_configured";
         else {
           row.label = rewardLabel(sessions);
-          await getMailer().send("reviewer_reward", addr, {
-            code: r.code,
-            label: isFullReward(sessions) ? "100 %" : "−50 %",
-            what: isFullReward(sessions) ? "цифровая книга «Стандарт»" : "тарифы, язык книги и сказка (печать не входит)",
-            sessions,
-            url: `${(siteUrl() ?? "").replace(/\/+$/, "")}/`,
-          });
+          // Х-финал (#1650): письмо — на языке сессии носителя (i18n_v1); what — русская строка для ru, на других языках письмо
+          // называет награду само по sessions
+          await withMailLang(recipientMailLang(lang), () =>
+            getMailer().send("reviewer_reward", addr, {
+              code: r.code,
+              label: isFullReward(sessions) ? "100 %" : "−50 %",
+              what: isFullReward(sessions) ? "цифровая книга «Стандарт»" : "тарифы, язык книги и сказка (печать не входит)",
+              sessions,
+              url: `${(siteUrl() ?? "").replace(/\/+$/, "")}/`,
+            }),
+          );
           row.status = "sent";
           await store.saveHolder({
             holder: mail.h,

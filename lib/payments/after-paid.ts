@@ -43,7 +43,7 @@ export function receiptParams(o: Pick<OrderRow, "number" | "number_region" | "pa
     ...(promo ? { discountLabel: o.items.some((l) => (l.creditKzt ?? 0) > 0) ? "Скидка по промокоду и зачёт" : "Скидка по промокоду" } : {}),
     ref: orderNumberLabel(o),
     paidOn: dayRu(o.paid_at),
-    lines: o.items.map((l) => ({ title: l.title, amountKzt: l.totalKzt })),
+    lines: o.items.map((l) => ({ title: l.title, amountKzt: l.totalKzt, sku: l.sku })),
     discountKzt: o.discount_kzt,
     totalKzt: o.amount_kzt,
   };
