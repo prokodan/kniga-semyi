@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import type { FamilyAction } from "@/lib/authz";
-import { accountsOn, requireAccount } from "@/lib/auth/server";
+import { accountsOn, currentAccount, requireAccount } from "@/lib/auth/server";
 import type { Participant, PendingInvite } from "@/lib/auth/service";
 import { can } from "@/lib/authz";
 import { memberActor } from "@/lib/authz/server";
@@ -22,19 +22,23 @@ import { actorText, dateTimeText, dayText, logActionText, orderStatusText, order
 import { rich } from "../../_lib/rich";
 import {
   cancelDeletionAction,
+  cancelTransferAction,
   inviteAction,
   reissueOwnerLinkAction,
   removeMemberAction,
   setMemberRoleAction,
   requestExportAction,
   requestRefundAction,
+  requestTransferAction,
   revokeInviteAction,
   scheduleDeletionAction,
 } from "./actions";
 import { ReportProblem } from "@/components/feedback/ReportProblem";
 import { InviteForm } from "./_ui/InviteForm";
 import { OwnerLinkForm } from "./_ui/OwnerLinkForm";
+import { TransferForm } from "./_ui/TransferForm";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
+import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { designV3 } from "@/lib/flags/preview";
 
@@ -189,6 +193,7 @@ export default async function BookCabinetPage({ params, searchParams }: { params
       <EntryShellV3
         eyebrow={t("acc.book.eyebrow")}
         title={book?.name ?? t("acc.book.fallback")}
+        aside={<AccountPageNav next={`/account/books/${id}`} />}
         back={{ href: "/account", label: t("acc.back.books") }}
         testId="book-cabinet"
         hero={
@@ -408,6 +413,8 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
         </section>
       ) : null}
 
+      {owner && flag("account_nav", { familyId: id }) ? <TransferSection id={id} fresh={fresh} /> : null}
+
       <section id="delete" className={c.dangerSection} aria-labelledby="delete-h" data-testid="cabinet-delete">
         <h2 id="delete-h" className={c.dangerTitle}>
           {t("acc.book.del.title")}
@@ -483,6 +490,46 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
         </section>
       )}
     </>
+  );
+}
+
+/**
+ * А2 (#1667, решение Данила 20.12, флаг account_nav): «Передать книгу» — владелец выбирает соавтора → свежий код → письмо получателю
+ * → он подтверждает по ссылке (7 дней) → он владелец, вы — соавтор. Открытая передача — кому и до какого дня, «Отменить».
+ * Соавторов нет — подсказка «Пригласите соавтора, чтобы передать книгу, или удалите книгу». Почта — только маской.
+ */
+async function TransferSection({ id, fresh }: { id: string; fresh: boolean }) {
+  const c = await cls();
+  const { t, locale } = await getT();
+  const me = await currentAccount();
+  if (!me) return null;
+  const [open, candidates] = await Promise.all([me.service.openTransfer(id).catch(() => null), me.service.transferCandidates(id).catch(() => [])]);
+  return (
+    <section id="transfer" className={c.card} aria-labelledby="transfer-h" data-testid="cabinet-transfer">
+      <h2 id="transfer-h" className={c.h2}>
+        {t("at.tr.title")}
+      </h2>
+      <p className={c.soft}>{t("at.tr.text")}</p>
+      {open ? (
+        <>
+          <p className={c.inset} data-testid="transfer-pending">
+            {t("at.tr.pending", { email: open.toMasked ?? "—", date: dayText(open.expiresAt, locale) })}
+          </p>
+          <form action={cancelTransferAction}>
+            <input type="hidden" name="family" value={id} />
+            <button type="submit" className={c.secondary} data-testid="transfer-cancel">
+              {t("at.tr.cancel")}
+            </button>
+          </form>
+        </>
+      ) : candidates.length === 0 ? (
+        <p className={c.inset} data-testid="transfer-none">
+          {t("at.tr.none")}
+        </p>
+      ) : (
+        <TransferForm familyId={id} candidates={candidates} fresh={fresh} action={requestTransferAction} />
+      )}
+    </section>
   );
 }
 

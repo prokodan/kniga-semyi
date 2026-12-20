@@ -30,3 +30,19 @@ export function navState(i: NavInput): NavState {
 export function navHrefs(token: string): { save: string; login: string } {
   return { save: `/account/claim/${token}`, login: `/login?next=${encodeURIComponent(`/f/${token}`)}` };
 }
+
+/**
+ * А2 (#1665, флаг account_nav): та же дверь на экранах аккаунта (/account, «Покупки», «Настройки», «Безопасность», приглашение,
+ * кабинет книги) — в шапке v3 (EntryShellV3). Вошёл — кружок и меню; не вошёл (сессия кончилась) — «Войти» с возвратом сюда.
+ * «Сохранить книгу» здесь не бывает: книги в адресе нет. Флаг выключен, вход не настроен — ничего (шапка как раньше).
+ */
+export function accountPageNav(i: Pick<NavInput, "flagOn" | "accountsReady" | "signedIn">): NavState {
+  if (!i.flagOn || !i.accountsReady) return null;
+  return i.signedIn ? { kind: "menu", initial: i.signedIn.initial, photo: i.signedIn.photo ?? null } : { kind: "login" };
+}
+
+/** «Войти» с экрана аккаунта: next — только свой путь /account… (иначе /account). */
+export function accountLoginHref(next: string): string {
+  const safe = /^\/account(\/[A-Za-z0-9/_-]*)?$/.test(next) ? next : "/account";
+  return `/login?next=${encodeURIComponent(safe)}`;
+}

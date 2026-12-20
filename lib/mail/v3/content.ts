@@ -984,6 +984,214 @@ const BUILD: { [T in MailTemplate]: (p: MailParams[T], c: Ctx) => Body } = {
     footerLinks: c.settings(),
   }),
 
+  // А2 (#1667, флаг account_nav): передача владения книгой и удаление аккаунта. kk / ko / uk / tr — Claude, на вычитку носителям.
+  owner_transfer_ask: (p, c) => ({
+    subject: {
+      en: "A family book is being handed over to you — Family Book",
+      kk: "Сізге отбасылық кітапты беріп жатыр — «Отбасы кітабы»",
+      ko: "가족 책을 넘겨받으실 차례예요 — 가족의 책",
+      uk: "Вам передають родинну книгу — «Книга родини»",
+      tr: "Bir aile kitabı size devrediliyor — Aile Kitabı",
+    },
+    preheader: c.l(`Подтвердите в течение ${p.days} дней`, `Confirm within ${p.days} days`, {
+      kk: `${p.days} күн ішінде растаңыз`,
+      ko: `${p.days}일 안에 확인해 주세요`,
+      uk: `Підтвердьте протягом ${p.days} днів`,
+      tr: `${p.days} gün içinde onaylayın`,
+    }),
+    heading: c.l("Вам передают семейную книгу", "A family book is being handed over to you", {
+      kk: "Сізге отбасылық кітапты беріп жатыр",
+      ko: "가족 책을 넘겨받으실 차례예요",
+      uk: "Вам передають родинну книгу",
+      tr: "Bir aile kitabı size devrediliyor",
+    }),
+    body: [
+      p.masked
+        ? c.l(
+            `Здравствуйте! ${p.masked}, владелец семейной книги, хочет передать её вам. Вы станете владельцем, а прежний владелец — соавтором.`,
+            `Hello! ${p.masked}, the owner of a family book, wants to hand it over to you. You will become the owner, and the current owner will become a co-author.`,
+            {
+              kk: `Сәлеметсіз бе! Отбасылық кітаптың иесі ${p.masked} оны сізге бергісі келеді. Сіз кітаптың иесі боласыз, ал бұрынғы иесі тең автор болып қалады.`,
+              ko: `안녕하세요! 가족 책의 소유자 ${p.masked} 님이 책을 넘겨주려고 해요. 받으시면 소유자가 되고, 지금 소유자는 공동 작성자가 돼요.`,
+              uk: `Вітаємо! ${p.masked}, власник родинної книги, хоче передати її вам. Ви станете власником, а колишній власник — співавтором.`,
+              tr: `Merhaba! Bir aile kitabının sahibi ${p.masked}, kitabı size devretmek istiyor. Siz kitabın sahibi olacaksınız, şimdiki sahip ise ortak yazar olacak.`,
+            },
+          )
+        : c.l(
+            "Здравствуйте! Владелец семейной книги хочет передать её вам. Вы станете владельцем, а прежний владелец — соавтором.",
+            "Hello! The owner of a family book wants to hand it over to you. You will become the owner, and the current owner will become a co-author.",
+            {
+              kk: "Сәлеметсіз бе! Отбасылық кітаптың иесі оны сізге бергісі келеді. Сіз кітаптың иесі боласыз, ал бұрынғы иесі тең автор болып қалады.",
+              ko: "안녕하세요! 가족 책의 소유자가 책을 넘겨주려고 해요. 받으시면 소유자가 되고, 지금 소유자는 공동 작성자가 돼요.",
+              uk: "Вітаємо! Власник родинної книги хоче передати її вам. Ви станете власником, а колишній власник — співавтором.",
+              tr: "Merhaba! Bir aile kitabının sahibi kitabı size devretmek istiyor. Siz kitabın sahibi olacaksınız, şimdiki sahip ise ortak yazar olacak.",
+            },
+          ),
+    ],
+    button: c.button("Принять книгу", "Accept the book", p.url, { kk: "Кітапты қабылдау", ko: "책 받기", uk: "Прийняти книгу", tr: "Kitabı kabul et" }),
+    steps: [
+      c.l("Откройте страницу по кнопке и войдите по этой почте.", "Open the page with the button and sign in with this email.", {
+        kk: "Түйме арқылы бетті ашып, осы поштамен кіріңіз.",
+        ko: "버튼으로 페이지를 열고 이 이메일로 로그인하세요.",
+        uk: "Відкрийте сторінку кнопкою й увійдіть за цією поштою.",
+        tr: "Düğmeyle sayfayı açın ve bu e-postayla giriş yapın.",
+      }),
+      c.l("Нажмите «Принять книгу» — оплата, приглашения и удаление книги перейдут к вам.", "Tap “Accept the book” — payment, invitations and deleting the book will be yours.", {
+        kk: "«Кітапты қабылдау» түймесін басыңыз — төлем, шақырулар және кітапты жою сізге өтеді.",
+        ko: "「책 받기」를 누르면 결제, 초대, 책 삭제 권한이 넘어와요.",
+        uk: "Натисніть «Прийняти книгу» — оплата, запрошення й видалення книги перейдуть до вас.",
+        tr: "“Kitabı kabul et”e dokunun — ödeme, davetler ve kitabı silme size geçer.",
+      }),
+      c.l(`Не подтвердите за ${p.days} дней — передача отменится сама.`, `If you don't confirm within ${p.days} days, the handover is cancelled.`, {
+        kk: `${p.days} күн ішінде растамасаңыз — беру өзі тоқтатылады.`,
+        ko: `${p.days}일 안에 확인하지 않으면 넘겨주기가 취소돼요.`,
+        uk: `Не підтвердите за ${p.days} днів — передачу буде скасовано.`,
+        tr: `${p.days} gün içinde onaylamazsanız devir iptal edilir.`,
+      }),
+    ],
+    note: c.l("Не ждали этого письма — просто удалите его: без входа по вашей почте ничего не изменится.", "Weren't expecting this email? Just delete it — nothing changes without signing in with your email.", {
+      kk: "Бұл хатты күтпеген болсаңыз — жай ғана өшіріңіз: поштаңызбен кірмейінше ештеңе өзгермейді.",
+      ko: "기다리던 메일이 아니라면 삭제하세요. 이 이메일로 로그인하지 않으면 아무것도 바뀌지 않아요.",
+      uk: "Не чекали цього листа — просто видаліть його: без входу за вашою поштою нічого не зміниться.",
+      tr: "Bu e-postayı beklemiyor muydunuz? Silmeniz yeterli — e-postanızla giriş yapılmadan hiçbir şey değişmez.",
+    }),
+  }),
+
+  owner_transferred: (p, c) => {
+    const old = p.side === "old";
+    return {
+      subject: old
+        ? { en: "You have handed over the book — Family Book", kk: "Сіз кітапты бердіңіз — «Отбасы кітабы»", ko: "책을 넘겨줬어요 — 가족의 책", uk: "Ви передали книгу — «Книга родини»", tr: "Kitabı devrettiniz — Aile Kitabı" }
+        : { en: "You are now the owner of the book — Family Book", kk: "Енді сіз кітаптың иесісіз — «Отбасы кітабы»", ko: "이제 책의 소유자예요 — 가족의 책", uk: "Тепер ви власник книги — «Книга родини»", tr: "Artık kitabın sahibisiniz — Aile Kitabı" },
+      preheader: old
+        ? c.l("Теперь вы соавтор книги", "You are now a co-author of the book", { kk: "Енді сіз кітаптың тең авторысыз", ko: "이제 책의 공동 작성자예요", uk: "Тепер ви співавтор книги", tr: "Artık kitabın ortak yazarısınız" })
+        : c.l("Оплата, приглашения и удаление — теперь у вас", "Payment, invitations and deletion are now yours", {
+            kk: "Төлем, шақырулар және жою — енді сізде",
+            ko: "결제, 초대, 삭제 권한이 이제 당신에게 있어요",
+            uk: "Оплата, запрошення й видалення — тепер у вас",
+            tr: "Ödeme, davetler ve silme artık sizde",
+          }),
+      heading: old
+        ? c.l("Вы передали книгу", "You have handed over the book", { kk: "Сіз кітапты бердіңіз", ko: "책을 넘겨줬어요", uk: "Ви передали книгу", tr: "Kitabı devrettiniz" })
+        : c.l("Теперь вы владелец книги", "You are now the owner of the book", { kk: "Енді сіз кітаптың иесісіз", ko: "이제 책의 소유자예요", uk: "Тепер ви власник книги", tr: "Artık kitabın sahibisiniz" }),
+      body: [
+        old
+          ? c.l(
+              `Здравствуйте! Семейная книга передана${p.masked ? `: новый владелец — ${p.masked}` : ""}. Теперь вы соавтор.`,
+              `Hello! The family book has been handed over${p.masked ? `: the new owner is ${p.masked}` : ""}. You are now a co-author.`,
+              {
+                kk: `Сәлеметсіз бе! Отбасылық кітап берілді${p.masked ? `: жаңа иесі — ${p.masked}` : ""}. Енді сіз тең автор.`,
+                ko: `안녕하세요! 가족 책을 넘겨줬어요${p.masked ? `. 새 소유자: ${p.masked}` : ""}. 이제 공동 작성자예요.`,
+                uk: `Вітаємо! Родинну книгу передано${p.masked ? `: новий власник — ${p.masked}` : ""}. Тепер ви співавтор.`,
+                tr: `Merhaba! Aile kitabı devredildi${p.masked ? `: yeni sahibi ${p.masked}` : ""}. Artık ortak yazarsınız.`,
+              },
+            )
+          : c.l(
+              `Здравствуйте! Теперь вы владелец семейной книги${p.masked ? `, её передал(а) ${p.masked}` : ""}. Прежний владелец остался соавтором.`,
+              `Hello! You are now the owner of the family book${p.masked ? `, handed over by ${p.masked}` : ""}. The previous owner stays on as a co-author.`,
+              {
+                kk: `Сәлеметсіз бе! Енді сіз отбасылық кітаптың иесісіз${p.masked ? `, оны ${p.masked} берді` : ""}. Бұрынғы иесі тең автор болып қалды.`,
+                ko: `안녕하세요! 이제 가족 책의 소유자예요${p.masked ? `. 넘겨준 분: ${p.masked}` : ""}. 이전 소유자는 공동 작성자로 남아요.`,
+                uk: `Вітаємо! Тепер ви власник родинної книги${p.masked ? `, її передав(ла) ${p.masked}` : ""}. Колишній власник залишився співавтором.`,
+                tr: `Merhaba! Artık aile kitabının sahibisiniz${p.masked ? `; kitabı size ${p.masked} devretti` : ""}. Önceki sahip ortak yazar olarak kalıyor.`,
+              },
+            ),
+      ],
+      button: c.button("Открыть кабинет книги", "Open the book's page", p.url, { kk: "Кітап кабинетін ашу", ko: "책 페이지 열기", uk: "Відкрити кабінет книги", tr: "Kitabın sayfasını aç" }),
+      steps: old
+        ? [
+            c.l("Записывать рассказы и править главы можно как раньше.", "You can record stories and edit chapters as before.", {
+              kk: "Әңгіме жазып, тарауларды бұрынғыдай түзете бересіз.",
+              ko: "이야기 녹음과 장 수정은 예전처럼 할 수 있어요.",
+              uk: "Записувати розповіді й правити розділи можна як раніше.",
+              tr: "Anlatım kaydetmeye ve bölümleri düzenlemeye eskisi gibi devam edebilirsiniz.",
+            }),
+            c.l("Оплата, приглашения и удаление книги — теперь у нового владельца.", "Payment, invitations and deleting the book are now up to the new owner.", {
+              kk: "Төлем, шақырулар және кітапты жою — енді жаңа иесінде.",
+              ko: "결제, 초대, 책 삭제는 이제 새 소유자가 해요.",
+              uk: "Оплата, запрошення й видалення книги — тепер у нового власника.",
+              tr: "Ödeme, davetler ve kitabı silme artık yeni sahibin elinde.",
+            }),
+          ]
+        : [
+            c.l("Откройте кабинет книги — там оплата, участники и архив.", "Open the book's page — payment, members and the archive are there.", {
+              kk: "Кітап кабинетін ашыңыз — онда төлем, қатысушылар және мұрағат бар.",
+              ko: "책 페이지를 열어 보세요. 결제, 참여자, 보관 파일이 있어요.",
+              uk: "Відкрийте кабінет книги — там оплата, учасники й архів.",
+              tr: "Kitabın sayfasını açın — ödeme, katılımcılar ve arşiv orada.",
+            }),
+            c.l("Пригласите родных соавторами или читателями, если нужно.", "Invite your family as co-authors or readers if you like.", {
+              kk: "Қажет болса, туыстарыңызды тең автор немесе оқырман ретінде шақырыңыз.",
+              ko: "필요하면 가족을 공동 작성자나 독자로 초대하세요.",
+              uk: "Запросіть рідних співавторами або читачами, якщо потрібно.",
+              tr: "İsterseniz ailenizi ortak yazar ya da okur olarak davet edin.",
+            }),
+          ],
+      note: c.l("Если это были не вы — ответьте на это письмо как можно скорее, мы поможем.", "If this wasn't you, reply to this email as soon as you can and we will help.", {
+        kk: "Бұл сіз болмасаңыз — хатқа мүмкіндігінше тез жауап беріңіз, біз көмектесеміз.",
+        ko: "본인이 아니라면 최대한 빨리 이 메일에 답장해 주세요. 도와드릴게요.",
+        uk: "Якщо це були не ви — відповідайте на цей лист якомога швидше, ми допоможемо.",
+        tr: "Bu siz değilseniz bu e-postayı en kısa sürede yanıtlayın, yardımcı olalım.",
+      }),
+    };
+  },
+
+  account_deleted: (p, c) => ({
+    subject: {
+      en: "Your account has been deleted — Family Book",
+      kk: "Аккаунтыңыз жойылды — «Отбасы кітабы»",
+      ko: "계정이 삭제됐어요 — 가족의 책",
+      uk: "Ваш акаунт видалено — «Книга родини»",
+      tr: "Hesabınız silindi — Aile Kitabı",
+    },
+    preheader: c.l("Почта, имя и вход удалены", "Your email, name and sign-in are deleted", {
+      kk: "Пошта, есім және кіру жойылды",
+      ko: "이메일, 이름, 로그인 정보가 삭제됐어요",
+      uk: "Пошту, ім’я та вхід видалено",
+      tr: "E-postanız, adınız ve girişiniz silindi",
+    }),
+    heading: c.l("Аккаунт удалён", "Your account has been deleted", { kk: "Аккаунт жойылды", ko: "계정이 삭제됐어요", uk: "Акаунт видалено", tr: "Hesabınız silindi" }),
+    body: [
+      c.l(
+        "Здравствуйте! Ваш аккаунт удалён по вашей просьбе: почта, имя и вход на всех устройствах. Из книг, где вы были соавтором или читателем, вы вышли.",
+        "Hello! Your account has been deleted at your request: your email, name and sign-in on all devices. You have left the books where you were a co-author or reader.",
+        {
+          kk: "Сәлеметсіз бе! Аккаунтыңыз өтінішіңіз бойынша жойылды: пошта, есім және барлық құрылғыдағы кіру. Тең автор не оқырман болған кітаптардан шықтыңыз.",
+          ko: "안녕하세요! 요청하신 대로 계정을 삭제했어요. 이메일, 이름, 모든 기기의 로그인이 지워졌고, 공동 작성자나 독자로 있던 책에서도 나갔어요.",
+          uk: "Вітаємо! Ваш акаунт видалено на ваше прохання: пошту, ім’я та вхід на всіх пристроях. Із книг, де ви були співавтором або читачем, ви вийшли.",
+          tr: "Merhaba! Hesabınız isteğiniz üzerine silindi: e-postanız, adınız ve tüm cihazlardaki girişiniz. Ortak yazar ya da okur olduğunuz kitaplardan çıktınız.",
+        },
+      ),
+    ],
+    button: c.button("Открыть сайт", "Open the website", p.url, { kk: "Сайтты ашу", ko: "웹사이트 열기", uk: "Відкрити сайт", tr: "Siteyi aç" }),
+    steps: [
+      c.l("Книги семей остаются у их владельцев.", "Family books stay with their owners.", {
+        kk: "Отбасы кітаптары иелерінде қалады.",
+        ko: "가족 책은 소유자에게 그대로 남아요.",
+        uk: "Книги родин залишаються в їхніх власників.",
+        tr: "Aile kitapları sahiplerinde kalır.",
+      }),
+      c.l("Оплаченные заказы остаются у книг — без ваших данных.", "Paid orders stay with the books — without your details.", {
+        kk: "Төленген тапсырыстар кітаптарда қалады — сіздің деректеріңізсіз.",
+        ko: "결제된 주문은 책에 남지만 개인 정보는 없어요.",
+        uk: "Оплачені замовлення залишаються в книг — без ваших даних.",
+        tr: "Ödenmiş siparişler kitaplarda kalır — bilgileriniz olmadan.",
+      }),
+      c.l("Захотите вернуться — войдите по почте, это будет новый аккаунт.", "If you want to come back, sign in with your email — it will be a new account.", {
+        kk: "Қайта оралғыңыз келсе — поштамен кіріңіз, бұл жаңа аккаунт болады.",
+        ko: "돌아오고 싶으면 이메일로 로그인하세요. 새 계정이 만들어져요.",
+        uk: "Захочете повернутися — увійдіть за поштою, це буде новий акаунт.",
+        tr: "Geri dönmek isterseniz e-postanızla giriş yapın — yeni bir hesap olacak.",
+      }),
+    ],
+    note: c.l("Если это были не вы — ответьте на это письмо как можно скорее, мы поможем.", "If this wasn't you, reply to this email as soon as you can and we will help.", {
+      kk: "Бұл сіз болмасаңыз — хатқа мүмкіндігінше тез жауап беріңіз, біз көмектесеміз.",
+      ko: "본인이 아니라면 최대한 빨리 이 메일에 답장해 주세요. 도와드릴게요.",
+      uk: "Якщо це були не ви — відповідайте на цей лист якомога швидше, ми допоможемо.",
+      tr: "Bu siz değilseniz bu e-postayı en kısa sürede yanıtlayın, yardımcı olalım.",
+    }),
+  }),
+
   lc_book_ready: (p, c) => ({
     subject: {
       en: "Your book is assembled — the PDF is ready",

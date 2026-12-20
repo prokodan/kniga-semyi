@@ -43,8 +43,6 @@ export const accountNav: Record<keyof typeof RU, string> = {
   "an.set.security.text": "로그인한 기기, 이메일 변경, ‘모든 기기에서 로그아웃’.",
   "an.set.security.link": "‘보안’ 열기",
   "an.set.delete.title": "계정 삭제",
-  "an.set.delete.text": "계정이 영구히 삭제돼요. 이 이메일로 로그인, 책 참여, 책 개인 링크가 모두 사라져요. 가족의 책은 남고, 가족 링크로 계속 열 수 있어요.",
-  "an.set.delete.owner": "책의 소유자이고, 책은 소유자 없이 남을 수 없어요. 먼저 책 관리에서 책을 삭제해 주세요: ‘내 책’ → ‘결제, 보관, 삭제’.",
   "an.set.delete.reauth": "삭제는 중요한 작업이라 이메일로 받은 새 코드가 필요해요. 코드를 입력하면 10분 동안 확인이 유지돼요.",
   "an.set.delete.confirm": "계정이 영구히 삭제되고 되돌릴 수 없다는 것을 이해했어요",
   "an.set.delete.btn": "계정 삭제",

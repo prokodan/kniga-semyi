@@ -36,11 +36,14 @@ import {
   normalizeEmail,
   rateCheck,
   rateWindowMs,
+  rateKeyHmac,
   reauthFresh,
   sessionAlive,
   sessionHash,
   sessionTimes,
   slideSession,
+  TRANSFER_TTL_MS,
+  transferHmac,
   type RateScope,
 } from "./core";
 import type { AuthKeys } from "./config";
@@ -48,7 +51,7 @@ import { decryptField, emailAad, encryptField, nameAad } from "./crypto";
 import { cleanDisplayName } from "@/lib/account/profile";
 import { HANDOFF_SESSION_MAX_AGE_MS, HANDOFF_TTL_MS, handoffBinding, openHandoff, sealHandoff } from "./handoff";
 import { claimDecision, INVITE_ROLES, isInviteRole, type ClaimVerdict, type FamilyRole, type InviteRole } from "./roles";
-import type { AuthStore, FamilyBrief } from "./store";
+import type { AuthStore, FamilyBrief, FinishTransferOutcome, OwnerTransferRow } from "./store";
 
 export type Purpose = "login" | "claim" | "reauth";
 
@@ -156,6 +159,30 @@ export type RemoveMemberResult = "ok" | "owner_only" | "not_found";
  * нет или это владелец (его роль меняет только поддержка); same — роль уже такая; bad_role — не «соавтор» и не «читатель».
  */
 export type SetMemberRoleResult = "ok" | "owner_only" | "not_found" | "same" | "bad_role";
+
+/** А2 (#1667): передача владения — начать. shown — ссылка на экране (только адаптер dev, не в Production). */
+export type TransferRequest =
+  | { ok: true; masked: string | null; expiresAt: string; shown?: string }
+  | { ok: false; error: "need_reauth" | "owner_only" | "not_editor" | "self" | "rate_limited" }
+  | { ok: false; error: "mail_failed"; kind: "rejected" | "temporary" | "failed" };
+
+/** А2 (#1667): что видит получатель по ссылке из письма. */
+export type TransferView =
+  | { ok: true; familyId: string; fromMasked: string | null; expiresAt: string }
+  | { ok: false; error: "gone" | "expired" | "done" | "other_account" };
+
+/** А2 (#1667): открытая передача — для кабинета книги владельца. */
+export interface OpenTransfer {
+  id: string;
+  toAccountId: string;
+  toMasked: string | null;
+  expiresAt: string;
+}
+
+export type ConfirmTransferResult = { ok: true; familyId: string } | { ok: false; error: Exclude<FinishTransferOutcome, "ok"> | "other_account" };
+
+/** А2 (#1666): повторный чек — можно ли сейчас; order — тот же заказ раньше 10 минут, account — 5 в сутки. */
+export type ReceiptRate = { ok: true } | { ok: false; scope: "order" | "account"; retryAfterSec: number };
 
 /** Т9: сколько открытых приглашений может быть у книги одновременно. */
 export const MAX_OPEN_INVITES = 10;
@@ -539,11 +566,40 @@ export class AuthService {
 
   /**
    * А-шапка: удалить аккаунт — опасное действие, только с кодом не старше 10 минут (me.fresh). Владелец книги — отказ: сначала
-   * удалить книгу в её кабинете (своя отмена 7 дней). Сессии, участие в книгах и личные ссылки уходят вместе с аккаунтом.
+   * передать книгу соавтору или удалить её (А2, #1667). Решение Данила 20.12: участие в чужих книгах снимается (в журнал каждой
+   * книги — «вышел из книги»), аккаунт удаляется полностью (почта, имя, сессии), заказы остаются у книг обезличенно. На почту —
+   * письмо «аккаунт удалён» (адрес расшифровываем до удаления; сбой письма удаление не отменяет).
    */
-  async deleteAccount(me: CurrentSession): Promise<"ok" | "need_reauth" | "owner" | "gone"> {
+  async deleteAccount(me: CurrentSession, o: { url?: string } = {}): Promise<"ok" | "need_reauth" | "owner" | "gone"> {
     if (!me.fresh) return "need_reauth";
-    return this.d.store.deleteAccount(me.accountId);
+    const account = await this.d.store.accountById(me.accountId);
+    const email = account ? decryptField(this.d.keys.key, account.email_enc, emailAad(account.email_hmac)) : null;
+    const r = await this.d.store.deleteAccount(me.accountId, this.now().toISOString());
+    if (r.kind !== "ok") return r.kind;
+    if (email) await this.d.mailer.send("account_deleted", email, { url: o.url ?? "/" }).catch(() => undefined);
+    return "ok";
+  }
+
+  // ── А2 (#1666): лимит повторного чека ──
+
+  /** Можно ли отправить чек ещё раз: не чаще раза в 10 минут на заказ и не больше 5 в сутки на аккаунт. Только проверка. */
+  async receiptRate(accountId: string, orderId: string): Promise<ReceiptRate> {
+    const now = this.now();
+    for (const [scope, kind, id] of [
+      ["receipt_order", "order", orderId],
+      ["receipt_account", "account", accountId],
+    ] as const) {
+      const r = await this.limited(scope, rateKeyHmac(this.pepper, kind, id), now);
+      if (!r.ok) return { ok: false, scope: kind, retryAfterSec: r.retryAfterSec };
+    }
+    return { ok: true };
+  }
+
+  /** Чек ушёл — учесть в обоих лимитах (ключи — HMAC id, без самих id). */
+  async noteReceipt(accountId: string, orderId: string): Promise<void> {
+    const at = this.now().toISOString();
+    await this.d.store.addRate("receipt_order", rateKeyHmac(this.pepper, "order", orderId), at);
+    await this.d.store.addRate("receipt_account", rateKeyHmac(this.pepper, "account", accountId), at);
   }
 
   /** «Выйти везде»: все сессии аккаунта, включая эту. Сколько отозвано. */
@@ -899,5 +955,112 @@ export class AuthService {
     if (target === role) return "same";
     const done = await this.d.store.setMemberRole(familyId, accountId, role, this.now().toISOString(), by);
     return done ? "ok" : "not_found";
+  }
+
+  // ── А2 (#1667, решение Данила 20.12, флаг account_nav): передача владения книгой ──
+
+  private mask(enc: string, h: string): string | null {
+    const plain = decryptField(this.d.keys.key, enc, emailAad(h));
+    return plain ? maskEmail(plain) : null;
+  }
+
+  /** Кому можно передать книгу: соавторы (участники с аккаунтом и ролью editor), без самого владельца. */
+  async transferCandidates(familyId: string): Promise<Participant[]> {
+    const rows = await this.d.store.familyMembers(familyId);
+    return rows.filter((m) => m.role === "editor").map((m) => ({ accountId: m.account_id, role: m.role, masked: this.mask(m.email_enc, m.email_hmac), me: false }));
+  }
+
+  /** Открытая передача книги (для кабинета владельца). Срок вышел — передача отменяется («expired», журнал) и её нет. */
+  async openTransfer(familyId: string): Promise<OpenTransfer | null> {
+    const x = await this.liveTransfer(await this.d.store.openTransfer(familyId));
+    if (!x) return null;
+    const to = await this.d.store.accountById(x.to_account);
+    return { id: x.id, toAccountId: x.to_account, toMasked: to ? this.mask(to.email_enc, to.email_hmac) : null, expiresAt: x.expires_at };
+  }
+
+  /** Передача открыта и срок не вышел; срок вышел — отменить с причиной expired (без исключения). */
+  private async liveTransfer(x: OwnerTransferRow | null): Promise<OwnerTransferRow | null> {
+    if (!x || x.confirmed_at || x.cancelled_at) return null;
+    const now = this.now();
+    if (Date.parse(x.expires_at) > now.getTime()) return x;
+    await this.d.store.cancelTransfer(x.id, "expired", now.toISOString(), x.from_account).catch(() => false);
+    return null;
+  }
+
+  /**
+   * Начать передачу: владелец (роль из базы) со свежим кодом выбирает соавтора книги → письмо получателю со ссылкой подтверждения
+   * (7 дней; в базе — HMAC ссылки). Права (transfer_owner, свежий код) проверяет и вызывающий через lib/authz — здесь та же
+   * проверка ещё раз, по базе. Новая передача гасит прежнюю. Повтор письма тому же получателю — не раньше чем через минуту.
+   * url(token) — адрес страницы подтверждения (/account/transfer/<token>) на сайте запроса.
+   */
+  async requestTransfer(i: { session: CurrentSession; familyId: string; toAccountId: string; url: (token: string) => string }): Promise<TransferRequest> {
+    if (!i.session.fresh) return { ok: false, error: "need_reauth" };
+    if (i.toAccountId === i.session.accountId) return { ok: false, error: "self" };
+    if ((await this.d.store.role(i.familyId, i.session.accountId)) !== "owner") return { ok: false, error: "owner_only" };
+    if ((await this.d.store.role(i.familyId, i.toAccountId)) !== "editor") return { ok: false, error: "not_editor" };
+    const [me, to] = await Promise.all([this.d.store.accountById(i.session.accountId), this.d.store.accountById(i.toAccountId)]);
+    const toEmail = to ? decryptField(this.d.keys.key, to.email_enc, emailAad(to.email_hmac)) : null;
+    if (!me || !to || !toEmail) return { ok: false, error: "not_editor" };
+    const now = this.now();
+    const prev = await this.liveTransfer(await this.d.store.openTransfer(i.familyId));
+    if (prev && prev.to_account === i.toAccountId && now.getTime() - Date.parse(prev.created_at) < RESEND_AFTER_MS) return { ok: false, error: "rate_limited" };
+
+    const token = newSecret();
+    const at = now.toISOString();
+    const expiresAt = new Date(now.getTime() + TRANSFER_TTL_MS).toISOString();
+    await this.d.store.insertTransfer(
+      { id: randomUUID(), family_id: i.familyId, from_account: me.id, to_account: to.id, token_hmac: transferHmac(this.pepper, token), created_at: at, expires_at: expiresAt },
+      at,
+    );
+    let sent;
+    try {
+      sent = await this.d.mailer.send("owner_transfer_ask", toEmail, { url: i.url(token), days: TRANSFER_TTL_MS / (24 * 3600_000), masked: this.mask(me.email_enc, me.email_hmac) });
+    } catch (e) {
+      if (e instanceof MailError) return { ok: false, error: "mail_failed", kind: e.kind };
+      throw e;
+    }
+    return { ok: true, masked: this.mask(to.email_enc, to.email_hmac), expiresAt, ...(sent.shown ? { shown: sent.shown } : {}) };
+  }
+
+  /** Отменить открытую передачу — только владелец (роль из базы). false — отменять нечего. */
+  async cancelTransfer(session: CurrentSession, familyId: string): Promise<boolean> {
+    if ((await this.d.store.role(familyId, session.accountId)) !== "owner") return false;
+    const x = await this.d.store.openTransfer(familyId);
+    if (!x) return false;
+    return this.d.store.cancelTransfer(x.id, "owner", this.now().toISOString(), session.accountId);
+  }
+
+  /** Получатель открыл ссылку: какая книга и от кого. Чужой аккаунт — other_account (ничего о книге не говорим). */
+  async transferForToken(session: CurrentSession, token: string): Promise<TransferView> {
+    const x = /^[0-9a-f]{64}$/.test(token ?? "") ? await this.d.store.transferByToken(transferHmac(this.pepper, token)) : null;
+    if (!x) return { ok: false, error: "gone" };
+    if (x.to_account !== session.accountId) return { ok: false, error: "other_account" };
+    if (x.confirmed_at) return { ok: false, error: "done" };
+    if (x.cancelled_at) return { ok: false, error: x.cancel_reason === "expired" ? "expired" : "gone" };
+    if (!(await this.liveTransfer(x))) return { ok: false, error: "expired" };
+    const from = await this.d.store.accountById(x.from_account);
+    return { ok: true, familyId: x.family_id, fromMasked: from ? this.mask(from.email_enc, from.email_hmac) : null, expiresAt: x.expires_at };
+  }
+
+  /**
+   * Получатель подтверждает: он — владелец, прежний владелец — соавтор (одной транзакцией, журнал «owner_transfer»). Письма обоим:
+   * прежнему — «книга передана», новому — «вы владелец». cabinetUrl(familyId) — вход с возвратом в кабинет книги. Сбой письма
+   * передачу не отменяет.
+   */
+  async confirmTransfer(session: CurrentSession, token: string, cabinetUrl: (familyId: string) => string): Promise<ConfirmTransferResult> {
+    const x = /^[0-9a-f]{64}$/.test(token ?? "") ? await this.d.store.transferByToken(transferHmac(this.pepper, token)) : null;
+    if (!x) return { ok: false, error: "gone" };
+    if (x.to_account !== session.accountId) return { ok: false, error: "other_account" };
+    if (x.cancelled_at && x.cancel_reason === "expired") return { ok: false, error: "expired" };
+    const done = await this.d.store.finishTransfer(x.id, this.now().toISOString());
+    if (done === "expired") await this.d.store.cancelTransfer(x.id, "expired", this.now().toISOString(), x.from_account).catch(() => false);
+    if (done !== "ok") return { ok: false, error: done };
+    const [from, to] = await Promise.all([this.d.store.accountById(x.from_account), this.d.store.accountById(x.to_account)]);
+    const fromEmail = from ? decryptField(this.d.keys.key, from.email_enc, emailAad(from.email_hmac)) : null;
+    const toEmail = to ? decryptField(this.d.keys.key, to.email_enc, emailAad(to.email_hmac)) : null;
+    const url = cabinetUrl(x.family_id);
+    if (fromEmail) await this.d.mailer.send("owner_transferred", fromEmail, { side: "old", masked: toEmail ? maskEmail(toEmail) : null, url }).catch(() => undefined);
+    if (toEmail) await this.d.mailer.send("owner_transferred", toEmail, { side: "new", masked: fromEmail ? maskEmail(fromEmail) : null, url }).catch(() => undefined);
+    return { ok: true, familyId: x.family_id };
   }
 }

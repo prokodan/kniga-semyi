@@ -11,6 +11,7 @@ import { lifecycleStore } from "@/lib/db/cabinet";
 import { setRemindersAction } from "./actions";
 import { LogoutButton } from "./_ui/LogoutButton";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
+import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { designV3 } from "@/lib/flags/preview";
 
@@ -282,6 +283,7 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
         eyebrow={t("brand")}
         title={t("account.title")}
         locale={false}
+        aside={<AccountPageNav next="/account" />}
         hero={masked && <p className={ENTRY_V3.lead} data-testid="account-email">{t("account.signedInAs", { email: masked })}</p>}
       >
         {body}

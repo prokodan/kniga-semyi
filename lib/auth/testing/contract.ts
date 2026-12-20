@@ -658,6 +658,164 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
       expect(again.accountId).not.toBe(co.accountId);
     });
 
+    // ── А2 (#1666, #1667, флаг account_nav): лимит чека, передача владения, удаление аккаунта ──
+
+    it("А2: повторный чек — раз в 10 минут на заказ и не больше 5 в сутки на аккаунт; в базе — только HMAC id", async () => {
+      const a = await sessionOf("rc@a2.kz");
+      const o1 = "11111111-1111-4111-8111-111111111111";
+      expect(await svc.receiptRate(a.accountId, o1)).toEqual({ ok: true });
+      await svc.noteReceipt(a.accountId, o1);
+      const again = await svc.receiptRate(a.accountId, o1);
+      expect(again.ok).toBe(false);
+      if (!again.ok) {
+        expect(again.scope).toBe("order");
+        expect(again.retryAfterSec).toBe(600);
+      }
+      tick(10 * 60_000);
+      expect(await svc.receiptRate(a.accountId, o1)).toEqual({ ok: true });
+      // ещё 4 разных заказа — всего 5 за сутки; шестой — «на аккаунт», даже для нового заказа
+      for (let i = 2; i <= 5; i++) await svc.noteReceipt(a.accountId, `${i}`.repeat(8) + "-1111-4111-8111-111111111111");
+      const sixth = await svc.receiptRate(a.accountId, "66666666-1111-4111-8111-111111111111");
+      expect(sixth.ok).toBe(false);
+      if (!sixth.ok) expect(sixth.scope).toBe("account");
+      // другой аккаунт — свой счёт
+      const b = await sessionOf("rc2@a2.kz");
+      expect(await svc.receiptRate(b.accountId, o1)).toEqual({ ok: true });
+      tick(24 * H);
+      expect(await svc.receiptRate(a.accountId, "66666666-1111-4111-8111-111111111111")).toEqual({ ok: true });
+      const all = await h.dump();
+      expect(all).not.toContain(o1);
+    });
+
+    /** Книга: владелец, соавтор и читатель (все вошли). */
+    async function bookWithPeople(tag: string) {
+      const owner = await sessionOf(`own-${tag}@a2.kz`);
+      const fam = await h.addFamily();
+      await h.store.claimOwner(fam, owner.accountId, new Date(t).toISOString());
+      const join = async (email: string, role: "editor" | "viewer") => {
+        await svc.invite({ session: owner, familyId: fam, email, url: "u", role });
+        tick(2 * 60_000);
+        const s = await sessionOf(email);
+        const r = await svc.acceptInvite({ session: s, code: mail.lastInviteCode(email)!, ip });
+        if (!r.ok) throw new Error(`acceptInvite: ${r.error}`);
+        return s;
+      };
+      const co = await join(`co-${tag}@a2.kz`, "editor");
+      const reader = await join(`rd-${tag}@a2.kz`, "viewer");
+      return { owner: { ...owner, fresh: true }, fam, co, reader };
+    }
+
+    const tokenFrom = () => {
+      const m = [...mail.sent].reverse().find((s) => s.template === "owner_transfer_ask")!;
+      return (m.params as { url: string }).url.split("/").pop()!;
+    };
+
+    it("А2: передача владения целиком — соавтору, свежий код, письмо-ссылка, подтверждение → роли поменялись, письма обоим, журнал без почт", async () => {
+      const { owner, fam, co, reader } = await bookWithPeople("tr");
+      // кому можно — только соавторы
+      expect((await svc.transferCandidates(fam)).map((p) => p.accountId)).toEqual([co.accountId]);
+      // без свежего кода, читателю, себе, не владельцем — отказ
+      const url = (token: string) => `https://x/account/transfer/${token}`;
+      expect(await svc.requestTransfer({ session: { ...owner, fresh: false }, familyId: fam, toAccountId: co.accountId, url })).toEqual({ ok: false, error: "need_reauth" });
+      expect(await svc.requestTransfer({ session: owner, familyId: fam, toAccountId: reader.accountId, url })).toEqual({ ok: false, error: "not_editor" });
+      expect(await svc.requestTransfer({ session: owner, familyId: fam, toAccountId: owner.accountId, url })).toEqual({ ok: false, error: "self" });
+      expect(await svc.requestTransfer({ session: { ...co, fresh: true }, familyId: fam, toAccountId: reader.accountId, url })).toEqual({ ok: false, error: "owner_only" });
+
+      const r = await svc.requestTransfer({ session: owner, familyId: fam, toAccountId: co.accountId, url });
+      expect(r.ok).toBe(true);
+      const sent = mail.sent.at(-1)!;
+      expect(sent.template).toBe("owner_transfer_ask");
+      expect(sent.to).toBe("co-tr@a2.kz");
+      expect((sent.params as { masked: string }).masked).toBe("o•••@a•••.kz");
+      const token = tokenFrom();
+      expect(token).toMatch(/^[0-9a-f]{64}$/);
+      expect(await h.dump()).not.toContain(token); // в базе — только HMAC ссылки
+      expect((await svc.openTransfer(fam))?.toAccountId).toBe(co.accountId);
+      // повтор тому же получателю — не раньше чем через минуту
+      expect(await svc.requestTransfer({ session: owner, familyId: fam, toAccountId: co.accountId, url })).toEqual({ ok: false, error: "rate_limited" });
+
+      // чужой аккаунт по ссылке ничего не узнаёт и подтвердить не может
+      expect(await svc.transferForToken(reader, token)).toEqual({ ok: false, error: "other_account" });
+      expect(await svc.confirmTransfer(reader, token, () => "u")).toEqual({ ok: false, error: "other_account" });
+      expect(await svc.role(fam, owner.accountId)).toBe("owner");
+
+      const view = await svc.transferForToken(co, token);
+      expect(view).toMatchObject({ ok: true, familyId: fam, fromMasked: "o•••@a•••.kz" });
+      const before = mail.sent.length;
+      expect(await svc.confirmTransfer(co, token, (id) => `https://x/login?next=/account/books/${id}`)).toEqual({ ok: true, familyId: fam });
+      expect(await svc.role(fam, co.accountId)).toBe("owner");
+      expect(await svc.role(fam, owner.accountId)).toBe("editor");
+      expect(await svc.role(fam, reader.accountId)).toBe("viewer");
+      const after = mail.sent.slice(before);
+      expect(after.map((m) => [m.template, m.to, (m.params as { side: string }).side])).toEqual([
+        ["owner_transferred", "own-tr@a2.kz", "old"],
+        ["owner_transferred", "co-tr@a2.kz", "new"],
+      ]);
+      // повтор ссылки — уже не действует; открытой передачи нет
+      expect(await svc.transferForToken(co, token)).toEqual({ ok: false, error: "done" });
+      expect(await svc.confirmTransfer(co, token, () => "u")).toEqual({ ok: false, error: "gone" });
+      expect(await svc.openTransfer(fam)).toBeNull();
+
+      const logs = (await h.memberLogs(fam)).filter((l) => l.action.startsWith("owner_transfer"));
+      const short = (id: string) => id.replace(/-/g, "").slice(0, 8);
+      expect(logs).toEqual([
+        { actor: owner.accountId, action: "owner_transfer_ask", resource: `to:${short(co.accountId)}` },
+        { actor: co.accountId, action: "owner_transfer", resource: `from:${short(owner.accountId)}-to:${short(co.accountId)}` },
+      ]);
+      expect(JSON.stringify(logs)).not.toContain("@");
+      // прежний владелец теперь может удалить аккаунт (книг во владении нет); новый — нет
+      expect(await svc.deleteAccount({ ...co, fresh: true })).toBe("owner");
+      expect(await svc.deleteAccount(owner)).toBe("ok");
+    });
+
+    it("А2: передача — без подтверждения 7 дней отменяется; владелец может отменить; новая передача гасит прежнюю; снятый соавтор — не владелец", async () => {
+      const { owner, fam, co, reader } = await bookWithPeople("tx");
+      const url = (token: string) => `https://x/t/${token}`;
+      await svc.requestTransfer({ session: owner, familyId: fam, toAccountId: co.accountId, url });
+      const t1 = tokenFrom();
+      tick(7 * 24 * H + 1000);
+      expect(await svc.transferForToken(co, t1)).toEqual({ ok: false, error: "expired" });
+      expect(await svc.confirmTransfer(co, t1, () => "u")).toEqual({ ok: false, error: "expired" });
+      expect(await svc.openTransfer(fam)).toBeNull();
+      expect(await svc.role(fam, owner.accountId)).toBe("owner");
+      expect((await h.memberLogs(fam)).some((l) => l.action === "owner_transfer_cancel" && l.resource?.endsWith(";expired"))).toBe(true);
+
+      // отмена владельцем
+      await svc.requestTransfer({ session: owner, familyId: fam, toAccountId: co.accountId, url });
+      const t2 = tokenFrom();
+      expect(await svc.cancelTransfer(co, fam)).toBe(false); // не владелец
+      expect(await svc.cancelTransfer(owner, fam)).toBe(true);
+      expect(await svc.transferForToken(co, t2)).toEqual({ ok: false, error: "gone" });
+      expect(await svc.cancelTransfer(owner, fam)).toBe(false);
+
+      // новая передача гасит прежнюю: старая ссылка не действует
+      await svc.setMemberRole(fam, reader.accountId, "editor", owner.accountId);
+      tick(2 * 60_000);
+      await svc.requestTransfer({ session: owner, familyId: fam, toAccountId: co.accountId, url });
+      const t3 = tokenFrom();
+      tick(2 * 60_000);
+      await svc.requestTransfer({ session: owner, familyId: fam, toAccountId: reader.accountId, url });
+      const t4 = tokenFrom();
+      expect(await svc.confirmTransfer(co, t3, () => "u")).toEqual({ ok: false, error: "gone" });
+      // соавтора сняли до подтверждения — передача гаснет, владелец прежний
+      expect(await svc.removeMember(fam, reader.accountId, owner.accountId)).toBe("ok");
+      expect(await svc.confirmTransfer(reader, t4, () => "u")).toEqual({ ok: false, error: "not_member" });
+      expect(await svc.role(fam, owner.accountId)).toBe("owner");
+      expect(await svc.openTransfer(fam)).toBeNull();
+    });
+
+    it("А2: удаление аккаунта без книг во владении — участие снято с записью в журнал книги, письмо «аккаунт удалён»; владельцу — отказ", async () => {
+      const { owner, fam, reader } = await bookWithPeople("del");
+      expect(await svc.deleteAccount(owner)).toBe("owner");
+      const before = mail.sent.length;
+      expect(await svc.deleteAccount({ ...reader, fresh: true }, { url: "https://x/" })).toBe("ok");
+      expect(await svc.role(fam, reader.accountId)).toBeNull();
+      expect(mail.sent.slice(before).map((m) => [m.template, m.to])).toEqual([["account_deleted", "rd-del@a2.kz"]]);
+      const leave = (await h.memberLogs(fam)).filter((l) => l.actor === reader.accountId && l.action === "member_leave");
+      expect(leave).toEqual([{ actor: reader.accountId, action: "member_leave", resource: "member:viewer" }]);
+      expect(await h.dump()).not.toContain("rd-del");
+    });
+
     // ── S1в (#978): безопасность аккаунта ──
 
     it("мои сессии: устройство, текущая помечена; выйти на одном; чужую не тронуть; выйти везде", async () => {

@@ -23,13 +23,22 @@ export type MailTemplate =
   | "lc_roots_ready"
   | "lc_book_ready"
   | "promo_code"
-  | "reviewer_reward";
+  | "reviewer_reward"
+  | "owner_transfer_ask"
+  | "owner_transferred"
+  | "account_deleted";
 
 /** Т15 (#1179): письма с отпиской — только напоминания; служебные (код, чек, удаление, архив) и вехи заголовков отписки не имеют. */
 export const REMINDER_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["lc_inactive", "lc_roots_ready"]);
 
 /** Шаблоны с одноразовым кодом: в очередь повторов не попадают (код живёт 10 минут, человек запросит новый сам). */
 export const CODE_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["login_code", "email_change_code", "invite", "promo_code", "reviewer_reward"]);
+
+/**
+ * А2 (#1667): письма, которые в очередь повторов не кладём — со ссылкой подтверждения (ссылка — секрет, как код; в задании
+ * повтора её не храним) и итог необратимого действия (аккаунта уже нет). Кода для экрана у них нет — DevMailer его не отдаёт.
+ */
+export const NO_RETRY_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["owner_transfer_ask", "account_deleted"]);
 
 export interface MailParams {
   login_code: { code: string; minutes: number; purpose: "login" | "claim" | "reauth" };
@@ -88,6 +97,16 @@ export interface MailParams {
    * Без ссылки с кодом: url — главная сайта; код носитель вводит на странице оплаты сам (ссылка с кодом — лишний носитель кода).
    */
   reviewer_reward: { code: string; label: string; what: string; sessions: number; url: string };
+  /**
+   * А2 (#1667, флаг account_nav): владелец книги передаёт её получателю (соавтору). url — страница подтверждения
+   * /account/transfer/<секрет>: открывается только после входа тем же аккаунтом, перехваченное письмо книгу не открывает.
+   * days — сколько ждём подтверждения (7); masked — маска почты владельца. Без названия книги и имён.
+   */
+  owner_transfer_ask: { url: string; days: number; masked: string | null };
+  /** А2: передача состоялась. side old — прежнему владельцу (он теперь соавтор), new — новому; masked — маска почты другой стороны. url — вход в кабинет книги. */
+  owner_transferred: { side: "old" | "new"; masked: string | null; url: string };
+  /** А2: аккаунт удалён по просьбе владельца аккаунта. url — главная сайта. Без имён и книг. */
+  account_deleted: { url: string };
 }
 
 /**
@@ -312,6 +331,67 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
       ].join("\n"),
     };
   }
+  if (template === "owner_transfer_ask") {
+    const p = params as MailParams["owner_transfer_ask"];
+    return {
+      subject: "Вам передают семейную книгу — «Книга семьи»",
+      text: [
+        "Здравствуйте!",
+        "",
+        p.masked
+          ? `${p.masked}, владелец семейной книги в «Книге семьи», хочет передать её вам. Вы станете владельцем, а прежний владелец — соавтором.`
+          : "Владелец семейной книги в «Книге семьи» хочет передать её вам. Вы станете владельцем, а прежний владелец — соавтором.",
+        "Владелец оплачивает книгу, приглашает родных и решает, удалять ли её.",
+        "",
+        `Чтобы принять книгу, откройте страницу ниже, войдите по этой почте и нажмите «Принять книгу». Ждём ${p.days} дней — потом передача отменится.`,
+        p.url,
+        "",
+        "Если вы не ждали этого письма — просто удалите его: без входа по вашей почте ничего не изменится.",
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
+  if (template === "owner_transferred") {
+    const p = params as MailParams["owner_transferred"];
+    const old = p.side === "old";
+    return {
+      subject: old ? "Вы передали книгу — «Книга семьи»" : "Теперь вы владелец книги — «Книга семьи»",
+      text: [
+        "Здравствуйте!",
+        "",
+        old
+          ? `Вы передали семейную книгу${p.masked ? ` — новый владелец ${p.masked}` : ""}. Теперь вы соавтор: записывать рассказы и править главы можно как раньше, а оплата, приглашения и удаление — у нового владельца.`
+          : `Теперь вы владелец семейной книги${p.masked ? ` — её передал(а) вам ${p.masked}` : ""}. Прежний владелец остался соавтором. Оплата, приглашения и удаление книги теперь у вас.`,
+        "",
+        "Кабинет книги:",
+        p.url,
+        "",
+        "Если это были не вы — ответьте на это письмо как можно скорее, мы поможем.",
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
+  if (template === "account_deleted") {
+    const p = params as MailParams["account_deleted"];
+    return {
+      subject: "Ваш аккаунт удалён — «Книга семьи»",
+      text: [
+        "Здравствуйте!",
+        "",
+        "Ваш аккаунт в «Книге семьи» удалён по вашей просьбе: почта, имя и вход на всех устройствах. Из книг, где вы были соавтором или читателем, вы вышли.",
+        "Книги семей остаются у их владельцев, оплаченные заказы — у книг, без ваших данных.",
+        "",
+        "Захотите вернуться — войдите по почте на сайте, это будет новый аккаунт:",
+        p.url,
+        "",
+        "Если это были не вы — ответьте на это письмо как можно скорее, мы поможем.",
+        "",
+        "Книга семьи",
+      ].join("\n"),
+    };
+  }
   if (template === "lc_welcome") {
     const p = params as MailParams["lc_welcome"];
     return {
@@ -494,7 +574,10 @@ export class DevMailer extends LogMailer {
   override readonly mode = "dev" as const;
   override async send<T extends MailTemplate>(template: T, to: string, params: MailParams[T]): Promise<SendResult> {
     await super.send(template, to, params);
-    return CODE_TEMPLATES.has(template) ? { shown: (params as MailParams["login_code"]).code } : {};
+    if (CODE_TEMPLATES.has(template)) return { shown: (params as MailParams["login_code"]).code };
+    // А2 (#1667): ссылка подтверждения передачи книги — на экран владельца (только dev: staging / локально, e2e)
+    if (template === "owner_transfer_ask") return { shown: (params as MailParams["owner_transfer_ask"]).url };
+    return {};
   }
 }
 

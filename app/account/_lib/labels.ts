@@ -49,6 +49,10 @@ const LOG_ACTION_KEY: Record<string, Key> = {
   member_leave: "acc.log.member_leave",
   // А5-2 (#1112): владелец сменил роль участника без снятия доступа и нового приглашения
   member_role: "acc.log.member_role",
+  // А2 (#1667, флаг account_nav): передача владения — начата, состоялась, отменена
+  owner_transfer_ask: "acc.log.owner_transfer_ask",
+  owner_transfer: "acc.log.owner_transfer",
+  owner_transfer_cancel: "acc.log.owner_transfer_cancel",
 };
 /** Что сделал сотрудник; код, которого здесь нет, — нейтральное «выполнил действие сервиса». */
 export const logActionText = (t: T, action: string): string => t(LOG_ACTION_KEY[action] ?? "acc.log.unknown");
@@ -127,6 +131,9 @@ export function resourceText(t: T, resource: string | null): string | null {
   if (resource.startsWith("admin:") || resource.startsWith("break-glass:")) return t("acc.res.admin");
   const move = /^region:([a-z0-9]+)->([a-z0-9]+)$/.exec(resource);
   if (move) return t("acc.res.region", { from: move[1]!, to: move[2]! });
+  // А2 (#1667): почему передача отменена — «to:<id>;expired» (короткие id семье не показываем)
+  const cancel = /^to:[0-9a-f]{8};(owner|expired|replaced|gone)$/.exec(resource);
+  if (cancel) return t(`at.res.cancel.${cancel[1] as "owner" | "expired" | "replaced" | "gone"}`);
   return null;
 }
 

@@ -106,6 +106,9 @@ const PARAMS: { [T in MailTemplate]: MailParams[T] } = {
   lc_book_ready: { url: BOOK },
   promo_code: { code: "ABCDE-FGHJK", label: "−50 %", what: "цифровая книга", until: null, url: BOOK },
   reviewer_reward: { code: "ABCDE-FGHJK", label: "−50 %", what: "тарифы", sessions: 1, url: BOOK },
+  owner_transfer_ask: { url: BOOK, days: 7, masked: null },
+  owner_transferred: { side: "old", masked: "a•••@m•••.ru", url: BOOK },
+  account_deleted: { url: BOOK },
 };
 const REMINDERS: MailTemplate[] = ["lc_inactive", "lc_roots_ready"];
 const OTHERS = (Object.keys(PARAMS) as MailTemplate[]).filter((t) => !REMINDERS.includes(t));

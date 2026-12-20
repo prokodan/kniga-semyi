@@ -36,6 +36,12 @@ export const RATE_LIMITS = {
     { max: 10, windowMs: 10 * 60_000 },
     { max: 40, windowMs: HOUR },
   ],
+  /**
+   * А2 (#1666, флаг account_nav): «Отправить чек на почту» в «Покупках» — не чаще раза в 10 минут на заказ (ключ — HMAC id
+   * заказа) и не больше 5 в сутки на аккаунт (ключ — HMAC id аккаунта). Окно — не длиннее суток: события чистит auth.cleanup.
+   */
+  receipt_order: [{ max: 1, windowMs: 10 * 60_000 }],
+  receipt_account: [{ max: 5, windowMs: DAY }],
 } as const;
 export type RateScope = keyof typeof RATE_LIMITS;
 
@@ -96,6 +102,13 @@ export const sessionHash = (pepper: string, token: string) => mac(pepper, `sessi
 export const ipHash = (pepper: string, ip: string) => mac(pepper, `ip:${ip}`);
 /** Т14 (#1171): Google-аккаунт (sub из id_token), подтвердивший ящик кодом. Открытый sub в базу и cookie не идёт. */
 export const googleSubHmac = (pepper: string, sub: string) => mac(pepper, `google-sub:${sub}`);
+/** А2 (#1667): ссылка подтверждения передачи владения из письма — в базе только HMAC. */
+export const transferHmac = (pepper: string, token: string) => mac(pepper, `owner-transfer:${token}`);
+/** А2 (#1666): ключ лимита повторного чека — HMAC id (заказа или аккаунта), чтобы в auth_rate не лежали id открыто. */
+export const rateKeyHmac = (pepper: string, kind: "order" | "account", id: string) => mac(pepper, `rate:${kind}:${id}`);
+
+/** А2 (#1667): сколько ждём подтверждения передачи владения получателем — потом передача отменяется. */
+export const TRANSFER_TTL_MS = 7 * DAY;
 
 /** Перец из окружения: пусто или короче PEPPER_MIN_LENGTH — null. */
 export function parsePepper(raw: string | undefined | null): string | null {

@@ -43,8 +43,6 @@ export const accountNav: Record<keyof typeof RU, string> = {
   "an.set.security.text": "Where you're signed in, changing your email and “Sign out everywhere”.",
   "an.set.security.link": "Open “Security”",
   "an.set.delete.title": "Delete account",
-  "an.set.delete.text": "The account will be deleted for good: signing in with this email, membership in books and your personal links to them. Family books stay — the family link still opens them.",
-  "an.set.delete.owner": "You own a book, and a book can't be left without an owner. First delete it in the book's settings: “My books” → “Payment, archive and deletion”.",
   "an.set.delete.reauth": "Deleting is a sensitive action, so we need a fresh code from your email. Enter it — the confirmation lasts 10 minutes.",
   "an.set.delete.confirm": "I understand: the account will be deleted for good and can't be restored",
   "an.set.delete.btn": "Delete account",

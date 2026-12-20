@@ -43,8 +43,6 @@ export const accountNav: Record<keyof typeof RU, string> = {
   "an.set.security.text": "Nerede giriş yaptığınız, e-posta değişikliği ve “Her yerden çıkış yap”.",
   "an.set.security.link": "“Güvenlik”i aç",
   "an.set.delete.title": "Hesabı sil",
-  "an.set.delete.text": "Hesap kalıcı olarak silinir: bu e-postayla giriş, kitaplara katılım ve onlara giden kişisel bağlantılar. Aile kitapları kalır — onları yine aile bağlantısı açar.",
-  "an.set.delete.owner": "Bir kitabın sahibisiniz ve kitap sahipsiz kalamaz. Önce kitabı kendi panelinde silin: “Kitaplarım” → “Ödeme, arşiv ve silme”.",
   "an.set.delete.reauth": "Silme hassas bir işlem, bu yüzden e-postanıza gelen yeni bir kod gerekir. Kodu girin — onay 10 dakika geçerlidir.",
   "an.set.delete.confirm": "Anladım: hesap kalıcı olarak silinecek ve geri getirilemeyecek",
   "an.set.delete.btn": "Hesabı sil",
