@@ -19,7 +19,12 @@ function bodyCodes(message: string): string[] {
   const out = new Set<string>();
   for (const m of message.matchAll(/\b[A-Z][A-Z]+(?:_[A-Z]+)+\b/g)) out.add(m[0]);
   for (const m of message.matchAll(/"(?:code|type|status)"\s*:\s*"([a-z][a-z0-9_]{2,40})"/g)) out.add(m[1]!);
-  return [...out].slice(0, 3);
+  const codes = [...out].slice(0, 3);
+  // Г3 (#1637): имя неверного поля запроса (OpenAI "param": "file" / "language" / "prompt") — без значения; раньше в
+  // ai_usage было видно только «invalid_value», а какое поле — нет
+  const param = /"param"\s*:\s*"([A-Za-z_][A-Za-z0-9_.\[\]]{0,40})"/.exec(message)?.[1];
+  if (param) codes.push(`param:${param.replace(/[[\]]/g, "")}`);
+  return codes;
 }
 
 /** ProviderError → код и описание: «openai HTTP 403 PERMISSION_DENIED». Тело ответа — только коды из него. */

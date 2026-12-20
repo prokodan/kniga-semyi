@@ -397,6 +397,9 @@ const judgeInput = z
 export const TRANSCRIBE_HINTS = ["ru", "ko", "kk", "en", "uk", "tr", "mixed"] as const; // ТР2 (#1540): + tr
 export type TranscribeHint = (typeof TRANSCRIBE_HINTS)[number];
 
+/** Г3 (#1631): языки входа шага tts (ru — русский путь, без speechConfig.languageCode). */
+export const TTS_LANGS = ["ru", "kk", "ko", "en", "uk", "tr"] as const;
+export type TtsLang = (typeof TTS_LANGS)[number];
 /** Г4 (#1634): языки фраз библиотеки озвучки, которые оценивает voice_judge (ru — для калибровки). */
 export const VOICE_JUDGE_LANGS = ["ru", "kk", "ko", "en", "uk", "tr"] as const;
 /** Г4: проблемы дубля, которые называет судья голоса (prompts/voice_judge.md). */
@@ -842,7 +845,11 @@ export const inputSchemas = {
     voice: z.string().min(1).max(60),
     /** Инструкция стиля: «тепло, неспешно, для человека 70–90 лет, паузы между фразами» */
     style: z.string().max(600).default(""),
-    lang: z.enum(["ru"]).default("ru"),
+    /**
+     * Г3 (#1631, решение Данила 20.12): язык фразы. Не ru — Vertex передаёт speechConfig.languageCode (en-US, kk-KZ, uk-UA, ko-KR,
+     * tr-TR; проба Г1 19.12 — код принят всеми пятью). ru / не задан — тело запроса байт в байт прежнее.
+     */
+    lang: z.enum(TTS_LANGS).default("ru"),
   }),
   // #572: ударение в словах словаря семьи. hint — форма по правилу букв (ү→у, ө→о…): модель только ставит ударение.
   pronounce: z.object({
