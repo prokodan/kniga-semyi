@@ -50,9 +50,10 @@ const V3: typeof LEGACY = {
   link: `self-start ${ENTRY_V3.link}`,
 };
 
-export default async function TransferPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Search }) {
+export default async function TransferPage({ params, searchParams }: { params: Promise<{ secret: string }>; searchParams: Search }) {
   if (!accountsOn() || !flag("account_nav")) notFound();
-  const { token } = await params;
+  // секрет передачи из письма (не ссылка семьи: toFamilyRegion здесь не нужен — книга по id из передачи)
+  const { secret: token } = await params;
   if (!/^[0-9a-f]{64}$/.test(token)) notFound();
   const here = `/account/transfer/${token}`;
   const me = await requireAccount(here);
