@@ -5,7 +5,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({})); // в тестах нет сборки Next с условием react-server
 
-import { vertexTtsBody } from "@/lib/ai/providers/vertex";
+import { ai } from "@/lib/ai";
+import { VERTEX_LANGUAGE_CODES, vertexTtsBody } from "@/lib/ai/providers/vertex";
+import { silentWav } from "@/lib/ai/providers/wav";
 import { paraHash } from "@/lib/audiobook/build-a";
 import { NARRATOR_NOTE_LANGS, NARRATOR_STYLE, narratorStyle } from "@/lib/audiobook/narrator";
 import { librarySynthText, libraryTexts, nativeLangOf, voicedLangs } from "./library-texts";
@@ -78,7 +80,9 @@ describe("Г1: русский путь не меняется", () => {
       } else {
         expect(nativeLangOf(t.text), t.ref).toBe(t.lang);
         const s = { ...DEFAULT_CHOICE, style: LANG_STYLES[t.lang] };
-        expect(libraryTakeHashes(t.text, DEFAULT_CHOICE, 0)).toEqual(libraryTakeHashes(t.text, s, 0, null));
+        // Г3 (#1631, вариант А): стиль своего языка и код языка (speechConfig.languageCode) — в хэше не-ru дубля
+        expect(libraryTakeHashes(t.text, DEFAULT_CHOICE, 0)[0]).toBe(clipHash(librarySynthText(t.text), s, 0, LANG_CODES[t.lang]));
+        expect(libraryTakeHashes(t.text, DEFAULT_CHOICE, 0)[0]).not.toBe(clipHash(librarySynthText(t.text), s, 0)); // дубль Г1 без кода
       }
     }
   });
@@ -131,6 +135,41 @@ describe("Г1: синтез не-ru фразы — стиль на её язык
     // «единый голос»: дубль kk со стилем kk — без замечаний
     expect(voiceUnity([item], spec, null).ok).toBe(true);
     expect(voiceUnity([{ ...item, takes: [{ ...item.takes[0]!, style: DEFAULT_STYLE }] }], spec, null).mismatched[0]?.reasons).toContain("другой стиль");
+  });
+});
+
+describe("Г3 (#1631): код языка — в синтезе и в хэше не-ru дубля", () => {
+  it("коды роутера (Vertex) = коды голоса (settings.LANG_CODES)", () => {
+    expect(VERTEX_LANGUAGE_CODES).toEqual(LANG_CODES);
+  });
+
+  it("строка kk с дублями стиля Г1 без кода языка — устарела (перегенерация с кодом); с кодом — свежая", () => {
+    const spec = DEFAULT_CHOICE;
+    for (const lang of ["kk", "ko", "en", "uk", "tr"] as const) {
+      const t = libraryTexts().find((x) => x.lang === lang)!;
+      const s = specForLang(spec, lang);
+      const g1 = [0, 1, 2].map((i) => clipHash(librarySynthText(t.text), s, i)); // Г1: стиль языка, без кода
+      expect(freshLibraryRow(t, { takes: g1, round: 0 }, spec), lang).toBeNull();
+      expect(freshLibraryRow(t, { takes: libraryTakeHashes(t.text, spec, 0, lang), round: 0 }, spec), lang).not.toBeNull();
+    }
+  });
+
+  it("синтез не-ru фразы: во вход tts — lang; ru — вход прежний (без lang)", async () => {
+    const seen: unknown[] = [];
+    const spy = vi.spyOn(ai, "runWithMeta").mockImplementation((async (_step: string, input: unknown) => {
+      seen.push(input);
+      return { output: { audioBase64: silentWav(1).toString("base64"), mimeType: "audio/wav", durationSec: 1 }, provider: "mock", model: "m" };
+    }) as never);
+    try {
+      const store = new MemoryVoiceStore();
+      const spec = await currentSpec(store);
+      await ensureClip({ kind: "live", text: "Where did you grow up?", synthText: "Where did you grow up?", spec, lang: "en" }, 5_000, store);
+      await ensureClip({ kind: "live", text: "Где вы выросли?", synthText: "Где вы выросли?", spec }, 5_000, store);
+      expect(seen[0]).toMatchObject({ lang: "en", style: LANG_STYLES.en });
+      expect(seen[1]).toEqual({ text: "Где вы выросли?", voice: spec.voice, style: spec.style });
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

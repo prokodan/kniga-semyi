@@ -138,9 +138,18 @@ export function specKey(spec: VoiceSpec): string {
   return sha(`voice|${spec.voice}|${spec.style}|${spec.model}`).slice(0, 24);
 }
 
-/** Хэш фразы: «текст (для синтеза) + голос + стиль + модель + дубль». Повтор — тот же файл, без денег. */
-export function clipHash(synthText: string, spec: VoiceSpec, take = 0): string {
-  return sha(`tts|v1|${synthText}|${spec.voice}|${spec.style}|${spec.model}|${take}`);
+/**
+ * Хэш фразы: «текст (для синтеза) + голос + стиль + модель + дубль». Повтор — тот же файл, без денег.
+ * Г3 (#1631, осознанно): у фразы не по-русски синтез идёт с speechConfig.languageCode — код языка входит в хэш (это другой
+ * файл, чем дубль без кода). Без кода (ru и всё прежнее) — строка хэша байт в байт прежняя.
+ */
+export function clipHash(synthText: string, spec: VoiceSpec, take = 0, languageCode?: string): string {
+  return sha(`tts|v1|${synthText}|${spec.voice}|${spec.style}|${spec.model}|${take}${languageCode ? `|lc:${languageCode}` : ""}`);
+}
+
+/** Г3 (#1631): код языка фразы для синтеза и хэша; ru / без языка — undefined (русский путь не меняется). */
+export function langCodeOf(lang: string | null | undefined): string | undefined {
+  return isStyleLang(lang) ? LANG_CODES[lang] : undefined;
 }
 
 /**

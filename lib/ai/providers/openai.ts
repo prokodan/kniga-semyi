@@ -21,6 +21,39 @@ export function sniffImageMime(b64: string): "image/png" | "image/jpeg" | "image
   return null;
 }
 
+/** Форматы, которые OpenAI принимает в /audio/transcriptions (имя файла решает, каким декодером читать). */
+const OPENAI_AUDIO_EXT: Record<string, string> = {
+  "audio/mpeg": "mp3",
+  "audio/mp3": "mp3",
+  "audio/mpeg3": "mp3",
+  "audio/x-mpeg": "mp3",
+  "audio/x-mp3": "mp3",
+  "audio/mpga": "mp3",
+  "audio/wav": "wav",
+  "audio/wave": "wav",
+  "audio/x-wav": "wav",
+  "audio/vnd.wave": "wav",
+  "audio/webm": "webm",
+  "video/webm": "webm",
+  "audio/ogg": "ogg",
+  "audio/opus": "ogg",
+  "application/ogg": "ogg",
+  "audio/flac": "flac",
+  "audio/x-flac": "flac",
+};
+
+/**
+ * Г3 (#1637): имя и тип файла для /audio/transcriptions по mimeType. Раньше расширение бралось из подтипа как есть, и MP3
+ * (audio/mpeg — дубли библиотеки голоса, загруженные .mp3) уходил как «audio.mpeg»: gpt-4o-transcribe читает его
+ * не как MP3 и отвечает 400 invalid_request_error invalid_value на каждый такой файл (staging с 10.12: 16 из 16 .mp3 — отказ,
+ * 16 из 16 .m4a — успех; 566 дублей голоса 19.12 — отказ). Теперь audio/mpeg → audio.mp3. mp4 / m4a / webm — имя прежнее (audio.m4a, audio.webm).
+ */
+export function openaiAudioFile(mimeType: string): { name: string; type: string } {
+  const base = mimeType.split(";")[0]!.trim().toLowerCase();
+  const ext = base.includes("mp4") || base.includes("m4a") ? "m4a" : (OPENAI_AUDIO_EXT[base] ?? (/^[a-z0-9]{2,5}$/.test(base.split("/")[1] ?? "") ? base.split("/")[1]! : "webm"));
+  return { name: `audio.${ext}`, type: mimeType };
+}
+
 function auth(): string {
   const key = env.openaiApiKey();
   if (!key) throw new ProviderError("OPENAI_API_KEY не задан", "unsupported", "openai");
@@ -40,8 +73,8 @@ export const openaiProvider: AiProvider = {
     if (req.step === "transcribe") {
       const input = req.input as ProviderCall<"transcribe">["input"];
       const form = new FormData();
-      const ext = input.mimeType.includes("mp4") ? "m4a" : input.mimeType.split("/")[1]?.split(";")[0] ?? "webm";
-      form.append("file", new Blob([Buffer.from(input.audioBase64, "base64")], { type: input.mimeType }), `audio.${ext}`);
+      const file = openaiAudioFile(input.mimeType);
+      form.append("file", new Blob([Buffer.from(input.audioBase64, "base64")], { type: file.type }), file.name);
       form.append("model", req.model);
       form.append("response_format", "json");
       // Л2d (флаги spoken_en / spoken_uk): рассказ целиком по-английски / по-украински — язык модели задаём. Л3b (#1328): из
@@ -89,8 +122,8 @@ export const openaiProvider: AiProvider = {
     if (req.step === "align") {
       const input = req.input as ProviderCall<"align">["input"];
       const form = new FormData();
-      const ext = input.mimeType.includes("mp4") ? "m4a" : input.mimeType.split("/")[1]?.split(";")[0] ?? "webm";
-      form.append("file", new Blob([Buffer.from(input.audioBase64, "base64")], { type: input.mimeType }), `audio.${ext}`);
+      const file = openaiAudioFile(input.mimeType);
+      form.append("file", new Blob([Buffer.from(input.audioBase64, "base64")], { type: file.type }), file.name);
       form.append("model", req.model);
       form.append("response_format", "verbose_json");
       form.append("timestamp_granularities[]", "word");
