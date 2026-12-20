@@ -11,7 +11,7 @@ import type { EnqueueSpec } from "@/lib/jobs/types";
 import { chapterNoclip, chapterSkeleton } from "./build-b";
 import type { TrackBPlan } from "./plan";
 import type { AudiobookStore } from "./store";
-import type { AudiobookChapter, AudiobookRow } from "./types";
+import { versionPatch, type AudiobookChapter, type AudiobookRow } from "./types";
 
 /** Строка без движения дольше этого — потерялась (шаг сборки ≤ 15 мин, пауза ожидания книги — 30 мин). */
 export const SWEEP_STALE_MS = 45 * 60_000;
@@ -70,7 +70,14 @@ export async function sweepAudiobooks(d: SweepDeps): Promise<{ requeued: number;
       if (reset) sk = { chapters, changed: true };
     }
     if (sk?.changed) {
-      const patch = { status: "queued" as const, error: null, attempts: 0, ...(sk.chapters !== r.chapters ? { chapters: sk.chapters, chapters_done: sk.chapters.filter((c) => c.done).length } : {}) };
+      // Ф1 (#1620): новая версия собирается рядом, готовая прежняя слушается до подмены
+      const patch = {
+        ...versionPatch(r),
+        status: "queued" as const,
+        error: null,
+        attempts: 0,
+        ...(sk.chapters !== r.chapters ? { chapters: sk.chapters, chapters_done: sk.chapters.filter((c) => c.done).length } : {}),
+      };
       if (await d.store.update(r.family_id, r.id, patch, ["ready"])) {
         await d.enqueue({ kind: d.jobKind, key: d.jobKey(r.id), payload: payload(r) });
         refreshed++;

@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { buildM4b, cleanAnswer } from "@/lib/media/audiobook";
 import { scratchDir, TranscodeError } from "@/lib/media/ffmpeg";
 import type { ObjectStore } from "@/lib/db/storage/types";
-import { BUILD_STALE_MS, download, headMany, pathTag, upload, WAIT_BOOK_MS, type StepResult } from "./build-b";
+import { BUILD_STALE_MS, download, headMany, pathTag, retireOf, upload, WAIT_BOOK_MS, type StepResult } from "./build-b";
 import { assembleChapter, type Seg } from "./assemble";
 import { msToNextUtcDay, type Gate, type Held } from "./budget";
 import { NARRATOR_MODEL, narratorStyle, parseVoice, voiceString, type NarratorGender } from "./narrator";
@@ -206,9 +206,12 @@ export async function buildStepA(d: BuildADeps, familyId: string, id: string): P
     }
     const out = join(dir, "book.m4b");
     const total = await buildM4b(dir, marks, d.title ?? "Книга семьи", out, { timeoutMs: Math.max(5_000, d.deadline - d.now()), bin: d.bin });
-    await upload(d.files, out, bookPath(familyId, row.lang, "A"), "audio/mp4");
-    await d.store.update(familyId, id, { status: "ready", duration_sec: Math.round(total), ready_at: new Date(d.now()).toISOString(), error: null }, ["building"]);
-    return { state: "ready", note: { chapters: withAudio.length, sec: Math.round(total) } };
+    await upload(d.files, out, bookPath(familyId, row.lang, "A", row.ver ?? 0), "audio/mp4");
+    // Ф1 (#1620): новая версия готова целиком — подменяет прежнюю (live → null); файлы прежней — через 7 дней
+    if (!(await d.store.update(familyId, id, { status: "ready", duration_sec: Math.round(total), ready_at: new Date(d.now()).toISOString(), error: null, live: null }, ["building"]))) {
+      return { state: "skipped", note: { why: "moved" } };
+    }
+    return { state: "ready", note: { chapters: withAudio.length, sec: Math.round(total) }, ...retireOf(row, chapters) };
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
@@ -358,7 +361,7 @@ async function buildChapter(d: BuildADeps, row: AudiobookRow, ch: TrackAChapter,
       segs.push(fileSeg(paths[k]!, ch.paras[k]!.length / CHARS_PER_SEC, `p${k}.m4a`, "audiobook: нет озвученного абзаца"));
     }
     addLive(paths.length);
-    const r = await assembleChapter({ files: d.files, now: d.now, deadline: d.deadline, bin: d.bin }, { familyId: fam, lang: row.lang, track: "A", n: ch.n, title: ch.label }, segs, dir, worked);
+    const r = await assembleChapter({ files: d.files, now: d.now, deadline: d.deadline, bin: d.bin }, { familyId: fam, lang: row.lang, track: "A", n: ch.n, title: ch.label, ver: row.ver ?? 0 }, segs, dir, worked);
     if (r.state === "more") return { state: "more", note };
     return { state: "done", durationSec: r.durationSec, m4a: r.m4a, mp3: r.mp3, note: { ...note, ...(r.parts > 1 ? { parts: r.parts } : {}) } };
   } finally {

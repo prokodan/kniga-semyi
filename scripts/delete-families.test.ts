@@ -3,6 +3,7 @@
 // 2B: защищены только демо v2+ «Пак» и «Хан»; include_demo разрешает is_demo (старые демо v1) с «УДАЛИТЬ ДЕМО <N>».
 import { describe, expect, it } from "vitest";
 import { FIXTURE_FAMILY, FIXTURE_KIOSK_FAMILY } from "@/fixtures/sample/family";
+import { deleteUnlinked, UNLINKED } from "./delete-families.unlinked";
 import {
   cacheFileRefs,
   PROTECTED_IDS,
@@ -239,5 +240,21 @@ describe("delete-families: файлы", () => {
         { hash: "d", path: "live/a.mp3", orig_path: "orig/a.wav", public: null },
       ]),
     ).toEqual({ voice: ["live/a.mp3", "orig/a.wav"], voicePublic: ["pub/b.mp3"] });
+  });
+});
+
+describe("Ф1 #1621 · строки без FK (ссылка родных на аудиокнигу)", () => {
+  const ID = "33333333-3333-4333-8333-333333333333";
+
+  it("audiobook_shares удаляется по family_id той семьи", async () => {
+    const calls: string[] = [];
+    expect(await deleteUnlinked(async (t, f) => void calls.push(`${t}?${f}`), ID)).toEqual(["audiobook_shares"]);
+    expect(calls).toEqual([`audiobook_shares?family_id=eq.${ID}`]);
+    expect(UNLINKED).toContain("audiobook_shares");
+  });
+
+  it("таблицы ещё нет (до migrate) — пропуск без ошибки; другая ошибка — наружу", async () => {
+    expect(await deleteUnlinked(async () => Promise.reject(new Error("/rest/v1/audiobook_shares: HTTP 404 PGRST205")), ID)).toEqual([]);
+    await expect(deleteUnlinked(async () => Promise.reject(new Error("HTTP 500 boom")), ID)).rejects.toThrow("HTTP 500");
   });
 });

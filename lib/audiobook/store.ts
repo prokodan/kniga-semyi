@@ -71,6 +71,8 @@ export class MemoryAudiobookStore implements AudiobookStore {
       error: null,
       ready_at: null,
       added_at: null,
+      ver: 0,
+      live: null,
       created_at: at,
       updated_at: at,
     };

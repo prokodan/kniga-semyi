@@ -49,6 +49,8 @@ export const audiobookUi: Record<keyof typeof RU, string> = {
   "abu.status.waitBook": "Waiting for the book: we'll start as soon as finished stories appear. Nothing to do.",
   "abu.status.failedSynth": "The narrator couldn't read part of the text. Tap “Try again” — it's free, finished chapters are kept.",
   "abu.status.refunded": "The audiobook was refunded, the build has stopped.",
+  // Ф1 (#1620): новая версия собирается рядом — прежняя слушается (Claude; на вычитку носителю)
+  "abu.status.prev": "While the new narration is being prepared, keep listening to the previous one: it's still here, and the family link and QR code work as before.",
   "abu.retry": "Try again",
   "abu.retryFailed": "Couldn't restart. Refresh the page and try again.",
   "abu.share.revoke": "Revoke link",

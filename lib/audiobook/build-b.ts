@@ -23,10 +23,20 @@ import type { ObjectStore } from "@/lib/db/storage/types";
 import { assembleChapter, type Seg } from "./assemble";
 import type { PlanChapter, TrackBPlan } from "./plan";
 import type { AudiobookStore } from "./store";
-import { AUDIOBOOK_BUCKET, bookPath, WAIT_BOOK, workPath, type AudiobookChapter, type AudiobookRow } from "./types";
+import { AUDIOBOOK_BUCKET, bookPath, retirePaths, WAIT_BOOK, workPath, type AudiobookChapter, type AudiobookRow } from "./types";
 
 /** Сборка «building» без движения дольше — умерла (функцию убили), следующий шаг перехватывает. */
 export const BUILD_STALE_MS = 15 * 60_000;
+
+/**
+ * Ф1 (#1620): новая версия подменила прежнюю — какие файлы прежней удалить позже (её главы и .m4b, кроме глав, которые
+ * новая версия оставила себе по прежним путям). Прежней версии не было — ничего.
+ */
+export function retireOf(row: AudiobookRow, chapters: AudiobookChapter[]): { retire?: string[]; retireVer?: number } {
+  if (!row.live) return {};
+  const retire = retirePaths({ ...row, chapters, live: null }, row.live);
+  return retire.length ? { retire, retireVer: row.live.ver } : {};
+}
 /** Не начинать чистку ответа, если до срока меньше. */
 export const CLEAN_RESERVE_MS = 25_000;
 
@@ -66,7 +76,8 @@ export async function chapterNoclip(ch: Pick<PlanChapter, "intro" | "items">, la
 export type StepState = "skipped" | "more" | "ready" | "failed";
 
 export type StepResult =
-  | { state: StepState; note: Record<string, number | string> }
+  /** Ф1 (#1620): retire — файлы прежней версии после подмены (удаляет задание через RETIRE_AFTER_MS), retireVer — её номер */
+  | { state: StepState; note: Record<string, number | string>; retire?: string[]; retireVer?: number }
   /** Х1 (#1567): ответов ещё нет — строка ждёт книгу (queued, wait_book), задание смотрит снова через retryInMs */
   | { state: "paused"; retryInMs: number; note: Record<string, number | string> };
 
@@ -178,9 +189,12 @@ export async function buildStepB(d: BuildBDeps, familyId: string, id: string): P
     }
     const out = join(dir, "book.m4b");
     const total = await buildM4b(dir, marks, d.title ?? "Книга семьи", out, { timeoutMs: Math.max(5_000, d.deadline - d.now()), bin: d.bin });
-    await upload(d.files, out, bookPath(familyId, row.lang, "B"), "audio/mp4");
-    await d.store.update(familyId, id, { status: "ready", duration_sec: Math.round(total), ready_at: new Date(d.now()).toISOString(), error: null }, ["building"]);
-    return { state: "ready", note: { chapters: withAudio.length, sec: Math.round(total) } };
+    await upload(d.files, out, bookPath(familyId, row.lang, "B", row.ver ?? 0), "audio/mp4");
+    // Ф1 (#1620): новая версия готова целиком — подменяет прежнюю (live → null); файлы прежней — через 7 дней
+    if (!(await d.store.update(familyId, id, { status: "ready", duration_sec: Math.round(total), ready_at: new Date(d.now()).toISOString(), error: null, live: null }, ["building"]))) {
+      return { state: "skipped", note: { why: "moved" } };
+    }
+    return { state: "ready", note: { chapters: withAudio.length, sec: Math.round(total) }, ...retireOf(row, chapters) };
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => undefined);
   }
@@ -287,7 +301,7 @@ async function buildChapter(d: BuildBDeps, row: AudiobookRow, ch: PlanChapter): 
       // оценка по длительностям записей (нет — минута на ответ); замер: глава 20 мин ≈ 15,5 с на одном ядре
       for (const a of mine) segs.push(fileSeg(work.get(a.path)!, a.durationSec ?? 60, undefined, true));
     }
-    const r = await assembleChapter({ files: d.files, now: d.now, deadline: d.deadline, bin: d.bin }, { familyId: fam, lang: row.lang, track: "B", n: ch.n, title: ch.label }, segs, dir, worked);
+    const r = await assembleChapter({ files: d.files, now: d.now, deadline: d.deadline, bin: d.bin }, { familyId: fam, lang: row.lang, track: "B", n: ch.n, title: ch.label, ver: row.ver ?? 0 }, segs, dir, worked);
     if (r.state === "more") return { state: "more", note };
     return { state: "done", durationSec: r.durationSec, m4a: r.m4a, mp3: r.mp3, note: { ...note, ...(r.parts > 1 ? { parts: r.parts } : {}) } };
   } finally {

@@ -28,7 +28,9 @@ export type ProgressLabels = Record<
   | "failedSynth"
   | "refunded"
   | "retry"
-  | "retryFailed",
+  | "retryFailed"
+  // Ф1 (#1620): новая версия собирается рядом — прежняя слушается
+  | "prev",
   string
 >;
 
@@ -44,7 +46,7 @@ export function statusLine(r: ProgressRow, l: ProgressLabels): string {
   return l[r.status];
 }
 
-const sig = (rows: readonly ProgressRow[]) => rows.map((r) => `${r.id}:${r.status}:${r.chaptersDone}:${r.chaptersTotal}:${r.error ?? ""}`).join("|");
+const sig = (rows: readonly ProgressRow[]) => rows.map((r) => `${r.id}:${r.status}:${r.chaptersDone}:${r.chaptersTotal}:${r.error ?? ""}:${r.prev ? 1 : 0}`).join("|");
 
 /** Х1 (#1567, #1568): бесплатный «Повторить» — только у ошибки сборки (после возврата денег — нет). */
 export const canRetry = (r: ProgressRow) => r.status === "failed" && r.error !== "refunded" && r.error !== "redo_refunded"; // П1 (#1603): возврат переозвучки — без бесплатного повтора
@@ -131,6 +133,11 @@ export function AudiobookProgress({
               {r.track === "B" ? labels.trackB : labels.trackA} · {langNames[r.lang] ?? r.lang}
             </p>
             <p className={r.status === "failed" ? "text-danger" : "text-ink-soft"}>{statusLine(r, labels)}</p>
+            {r.prev && (
+              <p className="text-ink-soft" data-testid={`ab-prev-${r.track}-${r.lang}`}>
+                {labels.prev}
+              </p>
+            )}
             {building(r) && (
               <div className="h-2 w-full overflow-hidden rounded-full bg-linen" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
                 <div className="h-full rounded-full bg-copper transition-all" style={{ width: `${Math.max(4, pct)}%` }} />

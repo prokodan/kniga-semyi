@@ -136,6 +136,8 @@ export interface Audiobooks {
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
   added_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  ver: Generated<number>;
+  live: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
 }
 
 export interface AuthCodes {

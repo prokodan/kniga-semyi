@@ -41,4 +41,5 @@ export const progressLabels = (t: T, reader: boolean): ProgressLabels => ({
   refunded: t("abu.status.refunded"),
   retry: t("abu.retry"),
   retryFailed: t("abu.retryFailed"),
+  prev: t("abu.status.prev"),
 });

@@ -24,11 +24,14 @@ export const building = (r: Pick<Row, "status">) => r.status === "queued" || r.s
 /** Что ждёт семью: A ждёт проверки. */
 export const awaitingConfirm = (r: Pick<Row, "track" | "status">) => r.track === "A" && r.status === "awaiting_confirm";
 
-/** Вид плитки на главной семьи: готово (есть что слушать) → проверка → собирается. Нет оплаченных — плитки нет. */
-export function hubState(rows: readonly (Pick<Row, "track" | "status"> & { error?: string | null })[]): "ready" | "confirm" | "wait" | null {
+/**
+ * Вид плитки на главной семьи: готово (есть что слушать) → проверка → собирается. Нет оплаченных — плитки нет.
+ * Ф1 (#1620): новая версия собирается, а прежняя слушается — тоже «готово».
+ */
+export function hubState(rows: readonly (Pick<Row, "track" | "status"> & { error?: string | null; listen?: { previous: boolean } })[]): "ready" | "confirm" | "wait" | null {
   const paid = rows.filter(purchased);
   if (!paid.length) return null;
-  if (paid.some((r) => r.status === "ready")) return "ready";
+  if (paid.some((r) => r.status === "ready" || r.listen?.previous)) return "ready";
   if (paid.some(awaitingConfirm)) return "confirm";
   return "wait";
 }

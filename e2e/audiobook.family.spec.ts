@@ -8,7 +8,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 import { chapterPaths } from "../lib/audiobook/types";
-import { familyIdByToken, skipWelcome, wav } from "./support";
+import { adminLogin, familyIdByToken, skipWelcome, wav } from "./support";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
@@ -166,3 +166,86 @@ test("покупка (мок) → статусы → подтверждение 
     await expect(page.getByTestId("ab-player")).toBeVisible();
   });
 });
+
+// Ф1 (#1620, решение Данила 20.12): переозвучка «Книги вслух» → возврат до подтверждения. Пока новая версия не собрана,
+// семья слушает и скачивает прежнюю, ссылка родных та же; возврат переозвучки (админка, демо) — прежняя снова «готово».
+// Сборщик не гоняем: готовую первичную озвучку (одна глава) кладём в строку A из покупки.
+test("переозвучка → прежняя версия слушается → возврат до подтверждения → прежняя на месте, ссылка родных та же", async ({ page, browser }) => {
+  test.setTimeout(3 * 60_000);
+  const token = await newFamily(page);
+  const buy = await page.request.post(`/api/families/${token}/audiobook/buy`, { data: { kind: "base", lang: "ru" } });
+  expect(buy.status(), await buy.text()).toBe(201);
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  expect(url && key, "e2e: нужны NEXT_PUBLIC_SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY (локальный supabase)").toBeTruthy();
+  const db = createClient(url!, key!, { auth: { persistSession: false } });
+  const familyId = await familyIdByToken(token);
+  const { audiobooks } = (await (await page.request.get(`/api/families/${token}/audiobook`)).json()) as { audiobooks: { id: string; track: string }[] };
+  const a = audiobooks.find((x) => x.track === "A")!;
+  const files = chapterPaths(familyId, "ru", "A", 1);
+  for (const path of [files.m4a, files.mp3]) {
+    const up = await db.storage.from("audio").upload(path, wav(2), { contentType: "audio/wav", upsert: true });
+    expect(up.error, `загрузка главы: ${up.error?.message}`).toBeNull();
+  }
+  const at = new Date().toISOString();
+  const upd = await db
+    .from("audiobooks")
+    .update({ status: "ready", confirmed_at: at, ready_at: at, chapters: [{ n: 1, id: "e2e", blocks: [], items: 1, done: true, duration_sec: 2, m4a: files.m4a, mp3: files.mp3 }], chapters_total: 1, chapters_done: 1, duration_sec: 2 })
+    .eq("id", a.id);
+  expect(upd.error, `строка A: ${upd.error?.message}`).toBeNull();
+
+  const zipOk = async () => {
+    const r = await page.request.get(`/api/families/${token}/audiobook/${a.id}/zip`);
+    expect(r.status()).toBe(200);
+    expect((await r.body()).subarray(0, 2).toString("latin1")).toBe("PK");
+  };
+
+  await page.goto(`/f/${token}/audiobook`);
+  await expect(page.getByTestId("ab-player")).toBeVisible();
+  const share = await page.getByTestId("ab-share-url").inputValue();
+
+  let redoOrder = "";
+  await test.step("покупка переозвучки: новая ждёт проверки, прежняя слушается и скачивается", async () => {
+    const redo = await page.request.post(`/api/families/${token}/audiobook/buy`, { data: { kind: "redo", lang: "ru" } });
+    expect(redo.status(), await redo.text()).toBe(201);
+    redoOrder = ((await redo.json()) as { orderId: string }).orderId;
+    await page.goto(`/f/${token}/audiobook`);
+    await expect(page.getByTestId("ab-status-A-ru")).toHaveAttribute("data-status", "awaiting_confirm");
+    await expect(page.getByTestId("ab-prev-A-ru")).toContainText("слушайте прежнюю");
+    await expect(page.getByTestId("ab-player")).toBeVisible();
+    await expect(page.getByTestId("ab-player").locator("audio")).toHaveAttribute("src", /.+/);
+    await expect(page.getByTestId("ab-zip-A-ru")).toBeVisible();
+    await zipOk();
+    expect(await page.getByTestId("ab-share-url").inputValue(), "ссылка родных не меняется").toBe(share);
+    await fits(page, "переозвучка: прежняя версия");
+    await page.goto(new URL(share).pathname + new URL(share).search);
+    await expect(page.getByTestId("ab-player")).toBeVisible();
+  });
+
+  await test.step("возврат переозвучки в админке (демо) — прежняя «Книга вслух» снова готова", async () => {
+    const { data: ord, error } = await db.from("orders").select("number").eq("id", redoOrder).single();
+    expect(error, `заказ переозвучки: ${error?.message}`).toBeNull();
+    const staff = await browser.newContext();
+    const adm = await staff.newPage();
+    await adminLogin(adm, "/admin");
+    await adm.goto(`/admin/families?source=family&lab=${familyId.slice(0, 8)}`);
+    const card = adm.locator(`[data-family="${familyId}"]`);
+    await card.getByText(`Вернуть заказ № ${ord!.number}`, { exact: true }).click();
+    const form = card.locator("details[open] form").filter({ has: adm.getByRole("button", { name: "Вернуть и снять права" }) });
+    await form.locator('select[name="reason"]').selectOption("test");
+    await form.getByRole("button", { name: "Вернуть и снять права" }).click();
+    await expect(adm.getByText(`Заказ № ${ord!.number}: возврат проведён, права сняты`)).toBeVisible();
+    await staff.close();
+
+    const { audiobooks: after } = (await (await page.request.get(`/api/families/${token}/audiobook`)).json()) as { audiobooks: { id: string; status: string; prev?: boolean }[] };
+    expect(after.find((x) => x.id === a.id)).toMatchObject({ status: "ready" });
+    expect(after.find((x) => x.id === a.id)?.prev ?? false).toBe(false);
+    await page.goto(`/f/${token}/audiobook`);
+    await expect(page.getByTestId("ab-prev-A-ru")).toHaveCount(0);
+    await expect(page.getByTestId("ab-player")).toBeVisible();
+    await zipOk();
+    expect(await page.getByTestId("ab-share-url").inputValue()).toBe(share);
+  });
+});
+

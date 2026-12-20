@@ -16,6 +16,7 @@ import { loadTrackAText } from "./text-source";
 import { AUDIOBOOK_JOB, audiobookFlagOn, audiobookJobKey } from "./index";
 import { sendBudgetAlert } from "./synth";
 import type { ParaFail } from "./build-a";
+import { isRetirePayload, retireSpec, retireVersion } from "./versions";
 
 export const AUDIOBOOK_JOB_ATTEMPTS = 4;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -39,6 +40,13 @@ export async function runAudiobookJob(p: Record<string, unknown>, ctx: JobCtx): 
   if (!isAudiobookPayload(p)) return { note: { skipped: "payload" } };
   const store = audiobookStore(p.region ?? null);
   if (!store) return { note: { skipped: "no_db" } };
+  // Ф1 (#1620): уборка прежней версии через 7 дней после подмены — файлы в хранилище региона семьи; флаг не нужен
+  // (удаляем только своё, что уже не слушают)
+  if ("retire" in p) {
+    if (!isRetirePayload(p)) return { note: { skipped: "retire_payload" } };
+    const r = await retireVersion({ store, files: objectStoreFor(p.region ?? null) }, p);
+    return { note: { state: "retired", ver: p.ver, ...r } };
+  }
   const row = await store.get(p.family, p.id);
   if (!row) return { note: { skipped: "row" } };
   // Х1 (#1570): флаг выключили — новые шаги не идут, цепочка обрывается; включат — продолжит сторож (audiobook.sweep)
@@ -78,6 +86,13 @@ export async function runAudiobookJob(p: Record<string, unknown>, ctx: JobCtx): 
       return { note: { state: r.state, ...r.note }, then: [{ kind: AUDIOBOOK_JOB, key: audiobookJobKey(p.id), payload: base, maxAttempts: AUDIOBOOK_JOB_ATTEMPTS }] };
     }
     if (r.state === "failed") await alertFailed(row.track, String((r.note as Record<string, unknown>).why ?? "failed"));
+    // Ф1 (#1620): новая версия подменила прежнюю — файлы прежней удалит задание через 7 дней
+    if (r.state === "ready" && "retire" in r && r.retire?.length) {
+      return {
+        note: { state: r.state, ...r.note, retire: r.retire.length },
+        then: [retireSpec(AUDIOBOOK_JOB, audiobookJobKey(p.id), { ...base, ver: r.retireVer ?? 0, retire: r.retire }, ctx.now())],
+      };
+    }
     return { note: { state: r.state, ...r.note } };
   } catch (e) {
     const code = e instanceof Error && "code" in e && typeof (e as { code: unknown }).code === "string" ? (e as { code: string }).code : "error";
