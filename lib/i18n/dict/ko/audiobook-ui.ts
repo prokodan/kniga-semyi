@@ -49,6 +49,8 @@ export const audiobookUi: Record<keyof typeof RU, string> = {
   "abu.status.waitBook": "책을 기다리고 있어요. 완성된 이야기가 생기면 바로 시작해요. 따로 하실 일은 없어요.",
   "abu.status.failedSynth": "성우가 일부 문장을 읽지 못했어요. «다시 시도»를 눌러 주세요. 무료이고 완성된 장은 그대로 남아요.",
   "abu.status.refunded": "오디오북 금액을 환불했고 제작을 멈췄어요.",
+  // Ф1 (#1620): новая версия собирается рядом — прежняя слушается (Claude; на вычитку носителю)
+  "abu.status.prev": "새 낭독이 준비되는 동안 이전 낭독을 계속 들으실 수 있어요. 가족용 링크와 QR도 그대로 작동해요.",
   "abu.retry": "다시 시도",
   "abu.retryFailed": "다시 시작하지 못했어요. 페이지를 새로고침한 뒤 다시 시도해 주세요.",
   "abu.share.revoke": "링크 취소",

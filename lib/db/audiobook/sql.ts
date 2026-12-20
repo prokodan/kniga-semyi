@@ -2,7 +2,7 @@
 // AudiobookStore (lib/audiobook/store.ts), один контрактный тест с памятью — ./store.test.ts (PGlite). Уникальность дорожки
 // (семья, дорожка, язык) — в базе: insert … on conflict do nothing, затем чтение — две оплаты одновременно дают одну строку.
 import type { AudiobookStore } from "@/lib/audiobook/store";
-import type { AudiobookChapter, AudiobookPatch, AudiobookRow, AudiobookStatus, AudiobookTrack, NewAudiobook } from "@/lib/audiobook/types";
+import type { AudiobookChapter, AudiobookLive, AudiobookPatch, AudiobookRow, AudiobookStatus, AudiobookTrack, NewAudiobook } from "@/lib/audiobook/types";
 import { json, now as sqlNow, type DbOrTx } from "@/lib/db/sql/core";
 
 const iso = (t: string | Date | null | undefined): string | null => (t ? new Date(t).toISOString() : null);
@@ -26,6 +26,8 @@ const asRow = (r: Record<string, unknown>): AudiobookRow => ({
   error: (r.error as string | null) ?? null,
   ready_at: iso(r.ready_at as string | null),
   added_at: iso(r.added_at as string | null),
+  ver: Number(r.ver ?? 0),
+  live: r.live && typeof r.live === "object" && !Array.isArray(r.live) ? (r.live as AudiobookLive) : null,
   created_at: iso(r.created_at as string)!,
   updated_at: iso(r.updated_at as string)!,
 });
@@ -35,7 +37,8 @@ function values(patch: AudiobookPatch): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(patch)) {
     if (v === undefined) continue;
-    out[k] = k === "chapters" ? json(v) : v;
+    // Ф1 (#1620): live — jsonb (null — колонка null)
+    out[k] = k === "chapters" || (k === "live" && v !== null) ? json(v) : v;
   }
   return out;
 }

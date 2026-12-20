@@ -13,6 +13,7 @@
 //   г) delete from families — каскад делает остальное (storytellers, sessions, stories, story_texts, books, book_chapters,
 //      extras, demo_orders, tale_access, family_entities, family_relations, family_spellings, family_word_voice,
 //      family_consents, family_decisions, voice_events, chapter_refresh, book_lang_consents).
+//   д) Ф1 (#1621): после строки семьи — строки без FK (audiobook_shares — номер ссылки родных на аудиокнигу), как у задания кабинета.
 // Ошибка на а)–в) — семью в базе не удаляем, в отчёте «частично» (повторный запуск доделает).
 // Отказывается удалять демо (is_demo, защищённые id) и неоднозначные / неизвестные короткие id; любой отказ — не удаляет ничего.
 // При apply = true нужен confirm «УДАЛИТЬ <N>», N — число семей в плане; иначе отказ без изменений.
@@ -27,6 +28,7 @@ import type { SqlKeyStore } from "../lib/db/keys/sql";
 import { collectFamilyFiles, executeFamilyDeletion, FAMILY_BUCKETS, listFamilyFolder, type FamilyDeleteRows, type FamilyFiles } from "../lib/db/family-delete/core";
 import { getObjectStore, type ObjectStore } from "../lib/db/storage";
 import { checkConfirm, confirmPhrase, familyDeleteFilter, parsePrefixes, selectFamilies, type FamilyRow, type VoiceClipRow } from "../lib/db/family-delete/plan";
+import { deleteUnlinked, UNLINKED } from "./delete-families.unlinked";
 
 const SB = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
 const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
@@ -81,6 +83,9 @@ async function count(table: string, filter: string): Promise<number> {
   const total = res.headers.get("content-range")?.split("/")[1];
   return total && total !== "*" ? Number(total) : 0;
 }
+
+/** Ф1 (#1621): таблица без FK может ещё не существовать (до migrate) — тогда 0. */
+const countOr0 = (table: string, filter: string) => count(table, filter).catch(() => 0);
 
 /** Файлы — через порт ObjectStore (А3а): STORAGE_DRIVER=supabase (по умолчанию, тот же проект) | s3. */
 let objects: ObjectStore | null = null;
@@ -193,7 +198,7 @@ async function planFor(f: FamilyRow): Promise<Plan> {
 /** Что осталось после удаления семьи: строки (по family_id и story_texts не проверяем — ушли вместе с историями) и файлы. */
 async function leftovers(p: Plan): Promise<{ rows: number; files: number }> {
   const id = p.family.id;
-  const left = await Promise.all([...CHILDREN.map((t) => count(t, `family_id=eq.${id}`)), count("voice_clips", `family_id=eq.${id}`)]);
+  const left = await Promise.all([...CHILDREN.map((t) => count(t, `family_id=eq.${id}`)), count("voice_clips", `family_id=eq.${id}`), ...UNLINKED.map((t) => countOr0(t, `family_id=eq.${id}`))]);
   const stray = await Promise.all(chunks(p.files.storyIds, 100).map((part) => count("story_texts", `story_id=in.(${part.join(",")})`)));
   const leftFiles = (await Promise.all(BUCKETS.map((b) => listFamilyFolder(files(), b, id)))).flat().length;
   return { rows: left.reduce((a, b) => a + b, 0) + stray.reduce((a, b) => a + b, 0), files: leftFiles };
@@ -267,6 +272,12 @@ async function main() {
       log(`- \`${id.slice(0, 8)}\` ⚠️ **частично**: остановились на шаге «${res.failedStep}» (${res.error}); выполнено: ${res.done.join(", ") || "—"}; файлов удалено ${removed}; семья в базе осталась — повторите запуск`);
       continue;
     }
+    // д) Ф1 (#1621): строки без FK (ссылка родных на аудиокнигу) — каскад их не уносит
+    const unlinked = await deleteUnlinked((t, filter) => rest(`${t}?${filter}`, { method: "DELETE", headers: minimal }), id).catch((e: unknown) => {
+      log(`- \`${id.slice(0, 8)}\` ⚠️ строки без FK не удалены (${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}) — повторите запуск`);
+      return [];
+    });
+    if (unlinked.length) console.log(`${id.slice(0, 8)}: строки без FK удалены — ${unlinked.join(", ")}`);
     // проверка: каскад сработал
     const left = await leftovers(p);
     const ok = left.rows === 0 && left.files === 0;

@@ -240,7 +240,14 @@ export async function allowOwnVoiceAudiobook(familyId: string, id: string, owner
   const s = store();
   const row = await s.get(familyId, id);
   if (!row || !ownerKeyMatches(ownerKey, row.owner_key_hash)) return false;
-  if (awaitsAudiobookConsent(row.consent_version)) await s.update(familyId, id, { consent_version: CONSENT_AUDIOBOOK_LATER });
+  if (awaitsAudiobookConsent(row.consent_version)) {
+    await s.update(familyId, id, { consent_version: CONSENT_AUDIOBOOK_LATER });
+    // Ф1 (#1622): готовая «Книга вслух» с главой «Голоса семьи» — пересборка затронутых глав (бесплатно, без повторного
+    // подтверждения). Сбой постановки не мешает разрешению: голос подхватит следующая пересборка.
+    await import("@/lib/audiobook")
+      .then((m) => m.voicesChanged(familyId))
+      .catch((e: unknown) => console.warn(`[voices] аудиокнига после разрешения голоса: ${e instanceof Error ? e.message.slice(0, 80) : "ошибка"}`));
+  }
   return true;
 }
 

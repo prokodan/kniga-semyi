@@ -61,13 +61,34 @@ export interface AudiobookRow {
   ready_at: string | null;
   /** П1 (#1602): когда в аудиокнигу добавились главы после апгрейда версии книги (семья видит отметку); null — не было */
   added_at?: string | null;
+  /** Ф1 (#1620): номер версии, которая собирается / готова (0 — прежняя папка дорожки, N — `…/vN/`). Старые строки — 0 */
+  ver?: number;
+  /** Ф1 (#1620): прежняя готовая версия, пока новая не собрана целиком (её слушают семья и родные); null — нет */
+  live?: AudiobookLive | null;
   created_at: string;
   updated_at: string;
 }
 
 export type AudiobookPatch = Partial<
-  Pick<AudiobookRow, "status" | "voice" | "edition" | "confirmed_at" | "chapters" | "chapters_total" | "chapters_done" | "duration_sec" | "redo_count" | "attempts" | "error" | "ready_at" | "lang" | "added_at">
+  Pick<AudiobookRow, "status" | "voice" | "edition" | "confirmed_at" | "chapters" | "chapters_total" | "chapters_done" | "duration_sec" | "redo_count" | "attempts" | "error" | "ready_at" | "lang" | "added_at" | "ver" | "live">
 >;
+
+/**
+ * Ф1 (#1620, решение Данила 20.12): опубликованная версия дорожки, пока рядом собирается новая (переозвучка A, пересборка B).
+ * Только номера, числа, коды и пути в папке семьи.
+ */
+export interface AudiobookLive {
+  ver: number;
+  chapters: AudiobookChapter[];
+  chapters_total: number;
+  chapters_done: number;
+  duration_sec: number | null;
+  ready_at: string | null;
+  confirmed_at: string | null;
+  edition: Edition | null;
+  voice: string | null;
+  redo_count: number;
+}
 
 export interface NewAudiobook {
   family_id: string;
@@ -81,7 +102,8 @@ export interface NewAudiobook {
 /** Куда можно перейти из статуса (порт и задание проверяют; гонка двух оплат не откатывает готовую дорожку назад). */
 export const TRANSITIONS: Readonly<Record<AudiobookStatus, readonly AudiobookStatus[]>> = {
   awaiting_payment: ["awaiting_confirm", "queued"],
-  awaiting_confirm: ["queued", "failed"], // Х1 (#1526): возврат до подтверждения останавливает строку
+  // Х1 (#1526): возврат до подтверждения останавливает строку; Ф1 (#1620): возврат переозвучки — прежняя версия снова «готово»
+  awaiting_confirm: ["queued", "failed", "ready"],
   queued: ["building", "failed"],
   building: ["building", "ready", "failed", "queued"],
   ready: ["awaiting_confirm", "queued"], // переозвучка A (оплачена) / пересборка B после правки книги
@@ -100,7 +122,8 @@ export const REFUNDED = "refunded";
 export const retryable = (r: Pick<AudiobookRow, "status" | "error">): boolean => r.status === "failed" && r.error !== REFUNDED && r.error !== REDO_REFUNDED;
 /**
  * П1 (#1603): вернули деньги за переозвучку до её подтверждения — строка остановлена (бесплатного повтора нет: иначе
- * переозвучка без оплаты). Первичная озвучка остаётся оплаченной — что показать семье, решает Данил (хвост П1).
+ * переозвучка без оплаты). Ф1 (#1620): есть прежняя готовая версия — возврат возвращает её (строка снова «готово»); этот код
+ * остаётся только у строки без прежней версии.
  */
 export const REDO_REFUNDED = "redo_refunded";
 
@@ -121,14 +144,21 @@ export function trackDir(familyId: string, lang: string, track: AudiobookTrack):
   return `${familyId.toLowerCase()}/audiobook/${lang}/${track.toLowerCase()}`;
 }
 
-/** Файлы главы: `<папка>/ch-01.m4a`, `<папка>/ch-01.mp3`. */
-export function chapterPaths(familyId: string, lang: string, track: AudiobookTrack, n: number): { m4a: string; mp3: string } {
-  const base = `${trackDir(familyId, lang, track)}/ch-${String(n).padStart(2, "0")}`;
+/** Ф1 (#1620): папка версии — 0: папка дорожки (как до версий), N > 0: `<папка>/vN` (рядом, прежняя не перезаписывается). */
+export function verDir(familyId: string, lang: string, track: AudiobookTrack, ver = 0): string {
+  if (!Number.isInteger(ver) || ver < 0) throw new Error("audiobook: неверная версия");
+  const dir = trackDir(familyId, lang, track);
+  return ver > 0 ? `${dir}/v${ver}` : dir;
+}
+
+/** Файлы главы версии: `<папка версии>/ch-01.m4a`, `<папка версии>/ch-01.mp3`. */
+export function chapterPaths(familyId: string, lang: string, track: AudiobookTrack, n: number, ver = 0): { m4a: string; mp3: string } {
+  const base = `${verDir(familyId, lang, track, ver)}/ch-${String(n).padStart(2, "0")}`;
   return { m4a: `${base}.m4a`, mp3: `${base}.mp3` };
 }
 
-/** Книга целиком с метками глав: `<папка>/book.m4b`. */
-export const bookPath = (familyId: string, lang: string, track: AudiobookTrack) => `${trackDir(familyId, lang, track)}/book.m4b`;
+/** Книга целиком с метками глав: `<папка версии>/book.m4b`. */
+export const bookPath = (familyId: string, lang: string, track: AudiobookTrack, ver = 0) => `${verDir(familyId, lang, track, ver)}/book.m4b`;
 
 /** Промежуточный файл: почищенный ответ B (кэш по истории и части записи) — `<папка>/work/<история>-<часть>.m4a`. */
 export function workPath(familyId: string, lang: string, storyId: string, part: number, tag: string): string {
@@ -173,4 +203,92 @@ export function chapterPartPaths(familyId: string, lang: string, track: Audioboo
 /** Файл аудиокниги семьи (для проверки ссылок и уборки): папка семьи / audiobook / …. */
 export function isAudiobookPath(familyId: string, path: string): boolean {
   return path.startsWith(`${familyId.toLowerCase()}/audiobook/`) && !path.includes("..");
+}
+
+// ── Ф1 (#1620, решение Данила 20.12): версии ─────────────────────────────────────────────────────────────────────────
+// Готовая дорожка уходит на пересборку (переозвучка A, пересборка B, новые главы) — прежняя версия остаётся в live, новая
+// собирается рядом (ver + 1) и подменяет прежнюю только целиком готовой. Файлы прежней — через RETIRE_AFTER_MS после подмены.
+
+/** Файлы прежней версии удаляются через столько после подмены. */
+export const RETIRE_AFTER_MS = 7 * 24 * 60 * 60_000;
+
+/** Снимок готовой строки — прежняя версия. */
+export const liveOf = (r: AudiobookRow): AudiobookLive => ({
+  ver: r.ver ?? 0,
+  chapters: r.chapters,
+  chapters_total: r.chapters_total,
+  chapters_done: r.chapters_done,
+  duration_sec: r.duration_sec,
+  ready_at: r.ready_at,
+  confirmed_at: r.confirmed_at,
+  edition: r.edition,
+  voice: r.voice,
+  redo_count: r.redo_count,
+});
+
+/**
+ * Патч «начать новую версию»: готовая строка без прежней версии — снимок в live и ver + 1. Строка не готова (ещё / уже
+ * собирается, упала) или прежняя версия уже есть — ничего: продолжаем ту же новую версию, прежняя остаётся прежней.
+ */
+export function versionPatch(r: AudiobookRow): AudiobookPatch {
+  if (r.status !== "ready" || r.live) return {};
+  return { live: liveOf(r), ver: (r.ver ?? 0) + 1 };
+}
+
+/** Патч «вернуть прежнюю версию» (возврат переозвучки до подтверждения): строка снова «готово», как до покупки. */
+export function restorePatch(r: AudiobookRow): AudiobookPatch | null {
+  const l = r.live;
+  if (!l) return null;
+  return {
+    status: "ready",
+    ver: l.ver,
+    live: null,
+    chapters: l.chapters,
+    chapters_total: l.chapters_total,
+    chapters_done: l.chapters_done,
+    duration_sec: l.duration_sec,
+    ready_at: l.ready_at,
+    confirmed_at: l.confirmed_at,
+    edition: l.edition,
+    voice: l.voice,
+    redo_count: l.redo_count,
+    error: null,
+    attempts: 0,
+  };
+}
+
+/** Что слушать сейчас: готовая строка — её версия; новая ещё собирается / упала, а прежняя есть — прежняя; иначе — текущая. */
+export interface ServedVersion {
+  ver: number;
+  chapters: AudiobookChapter[];
+  /** Вся книга готова (.m4b и zip) */
+  complete: boolean;
+  edition: Edition | null;
+  durationSec: number | null;
+  readyAt: string | null;
+  /** Это прежняя версия (новая рядом ещё не готова) */
+  previous: boolean;
+}
+
+export function servedVersion(r: AudiobookRow): ServedVersion {
+  if (r.status !== "ready" && r.live) {
+    const l = r.live;
+    return { ver: l.ver, chapters: l.chapters, complete: true, edition: l.edition, durationSec: l.duration_sec, readyAt: l.ready_at, previous: true };
+  }
+  return { ver: r.ver ?? 0, chapters: r.chapters, complete: r.status === "ready", edition: r.edition, durationSec: r.duration_sec, readyAt: r.ready_at, previous: false };
+}
+
+/** Пути файлов версии (главы и .m4b), без кэша work/. */
+export function versionFiles(familyId: string, lang: string, track: AudiobookTrack, v: { ver: number; chapters: readonly AudiobookChapter[] }): string[] {
+  return [...v.chapters.flatMap((c) => [c.m4a, c.mp3].filter((p): p is string => Boolean(p))), bookPath(familyId, lang, track, v.ver)];
+}
+
+/**
+ * Файлы прежней версии, которые можно удалить после подмены: её главы и .m4b, кроме тех, что новая версия взяла себе
+ * (неизменённые главы пересборки остаются по прежним путям) и кроме кэша work/.
+ */
+export function retirePaths(r: Pick<AudiobookRow, "family_id" | "lang" | "track" | "chapters"> & { ver?: number; live?: AudiobookLive | null }, old: AudiobookLive): string[] {
+  const keep = new Set(versionFiles(r.family_id, r.lang, r.track, { ver: r.ver ?? 0, chapters: r.chapters }));
+  if (r.live) for (const p of versionFiles(r.family_id, r.lang, r.track, r.live)) keep.add(p);
+  return [...new Set(versionFiles(r.family_id, r.lang, r.track, old))].filter((p) => !keep.has(p) && isAudiobookPath(r.family_id, p) && !p.includes("/work/"));
 }

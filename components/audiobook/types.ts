@@ -21,6 +21,8 @@ export interface PlayerTrack {
   chaptersTotal: number;
   durationSec: number | null;
   chapters: PlayerChapter[];
+  /** Ф1 (#1620): версия, которую слушают, готова целиком (скачивание .m4b и zip) — и пока рядом собирается новая */
+  complete: boolean;
   /** .m4b целиком (с именем файла для скачивания) — только у готовой и только на странице семьи */
   book: string | null;
 }
@@ -35,4 +37,6 @@ export interface ProgressRow {
   chaptersTotal: number;
   /** Х1: код строки для экрана (wait_book, synth:<код>, refunded, build:<код>) — без текста модели */
   error?: string | null;
+  /** Ф1 (#1620): пока новая версия не готова, слушают прежнюю */
+  prev?: boolean;
 }

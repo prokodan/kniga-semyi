@@ -62,6 +62,18 @@ describe.each(stores)("AudiobookStore (%s)", (_name, make) => {
     expect(await s.get(await newFamily(), row.id)).toBeNull();
   });
 
+  it("Ф1 (#1620): версия и прежняя версия (live jsonb) — запись, чтение и сброс в null", async () => {
+    const s = make();
+    const fam = await newFamily();
+    const { row } = await s.ensure({ family_id: fam, lang: "ru", track: "A", status: "ready" });
+    expect(row).toMatchObject({ ver: 0, live: null });
+    const live = { ver: 0, chapters: [{ n: 1, id: "roots", blocks: ["roots"], items: 1, done: true, duration_sec: 3, m4a: "x/ch-01.m4a", mp3: "x/ch-01.mp3" }], chapters_total: 1, chapters_done: 1, duration_sec: 3, ready_at: null, confirmed_at: null, edition: null, voice: null, redo_count: 0 };
+    expect(await s.update(fam, row.id, { status: "awaiting_confirm", ver: 1, live }, ["ready"])).toBe(true);
+    expect(await s.get(fam, row.id)).toMatchObject({ ver: 1, live });
+    expect(await s.update(fam, row.id, { live: null })).toBe(true);
+    expect((await s.get(fam, row.id))!.live).toBeNull();
+  });
+
   it("claim: одна сборка за раз; зависшая (дольше staleMs) — перехват, попытки считаются", async () => {
     const s = make();
     const fam = await newFamily();

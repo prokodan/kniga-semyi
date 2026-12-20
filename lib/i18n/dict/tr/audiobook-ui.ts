@@ -49,6 +49,8 @@ export const audiobookUi: Record<keyof typeof RU, string> = {
   "abu.status.waitBook": "Kitabı bekliyoruz: hazır hikâyeler gelir gelmez başlayacağız. Yapmanız gereken bir şey yok.",
   "abu.status.failedSynth": "Seslendirmen metnin bir kısmını okuyamadı. «Tekrar dene»ye dokunun — ücretsizdir, hazır bölümler korunur.",
   "abu.status.refunded": "Sesli kitap ücreti iade edildi, hazırlık durduruldu.",
+  // Ф1 (#1620): новая версия собирается рядом — прежняя слушается (Claude; на вычитку носителю)
+  "abu.status.prev": "Yeni seslendirme hazırlanırken öncekini dinlemeye devam edin: yerinde duruyor, aile bağlantısı ve QR kod eskisi gibi çalışıyor.",
   "abu.retry": "Tekrar dene",
   "abu.retryFailed": "Yeniden başlatılamadı. Sayfayı yenileyip tekrar deneyin.",
   "abu.share.revoke": "Bağlantıyı iptal et",

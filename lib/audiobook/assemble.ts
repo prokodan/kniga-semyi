@@ -72,14 +72,15 @@ async function render(d: AssembleDeps, dir: string, segs: readonly Seg[], out: {
  */
 export async function assembleChapter(
   d: AssembleDeps,
-  c: { familyId: string; lang: string; track: AudiobookTrack; n: number; title: string },
+  c: { familyId: string; lang: string; track: AudiobookTrack; n: number; title: string; ver?: number },
   segs: readonly Seg[],
   dir: string,
   worked: boolean,
   o: { partSec?: number } = {},
 ): Promise<AssembleResult> {
   const meta = { title: c.title, track: c.n };
-  const final = chapterPaths(c.familyId, c.lang, c.track, c.n);
+  // Ф1 (#1620): глава новой версии — в папке версии (прежняя версия рядом не перезаписывается)
+  const final = chapterPaths(c.familyId, c.lang, c.track, c.n, c.ver ?? 0);
   const parts = splitParts(segs, o.partSec);
   const out = { m4a: join(dir, "ch.m4a"), mp3: join(dir, "ch.mp3") };
   if (parts.length <= 1) {

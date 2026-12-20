@@ -63,7 +63,8 @@ export default async function AudiobookPage({ params }: { params: Promise<{ toke
   const langNames = Object.fromEntries(rows.map((r) => [r.lang, audiobookLangName(locale, r.lang)]));
   const anyReady = tracks.some((x) => x.chapters.some((c) => c.done && c.src));
   const shareUrl = audiobookListenUrl(env.prodUrl() ?? (await requestOrigin()), family.id, undefined, await shareRev(family.id));
-  const ready = tracks.filter((x) => x.status === "ready");
+  // Ф1 (#1620): скачать можно и прежнюю версию, пока новая собирается рядом
+  const ready = tracks.filter((x) => x.complete);
 
   return (
     <FamilyScreen eyebrow={t("abu.eyebrow")} title={t("abu.title")} lead={t("abu.lead")} back={back} locale>

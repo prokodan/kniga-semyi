@@ -7,7 +7,7 @@ import { apiT } from "@/app/api/_lib/t";
 import { AccessError } from "@/lib/db/access";
 import { audiobookStore } from "@/lib/db/audiobook";
 import { objectStoreFor } from "@/lib/db/storage/server";
-import { AUDIOBOOK_BUCKET } from "@/lib/audiobook";
+import { AUDIOBOOK_BUCKET, servedVersion } from "@/lib/audiobook";
 import { audiobookChapters, chapterLabel } from "@/lib/audiobook/intro";
 import { isEdition } from "@/content/editions";
 import { flagFor } from "@/lib/source-flag";
@@ -29,10 +29,12 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string;
     const region = family.data_region ?? null;
     const row = await audiobookStore(region)?.get(family.id, id);
     if (!row) throw new AccessError("not_found", t("api.abu.notFound"));
-    if (row.status !== "ready") throw new AccessError("bad_request", t("api.abu.notReady"));
-    const list = audiobookChapters(isEdition(row.edition) ? row.edition : null);
+    // Ф1 (#1620): новая версия ещё собирается — архив прежней готовой (её слушают все); после возврата — нет
+    const v = servedVersion(row);
+    if (!v.complete || (row.status === "failed" && row.error === "refunded")) throw new AccessError("bad_request", t("api.abu.notReady"));
+    const list = audiobookChapters(isEdition(v.edition) ? v.edition : null);
     const files = objectStoreFor(region);
-    const done = row.chapters.filter((c) => c.done && c.mp3).sort((a, b) => a.n - b.n);
+    const done = v.chapters.filter((c) => c.done && c.mp3).sort((a, b) => a.n - b.n);
     const width = String(done.length).length < 2 ? 2 : String(done.length).length;
     const body = zipStream(
       done.map((c) => {
@@ -40,7 +42,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ token: string;
         return {
           name: chapterFileName(c.n, ch ? chapterLabel(ch, row.lang, c.n) : String(c.n), width),
           open: async () => (await files.get(AUDIOBOOK_BUCKET, c.mp3!))?.body ?? null,
-          mtime: row.ready_at ? new Date(row.ready_at) : undefined,
+          mtime: v.readyAt ? new Date(v.readyAt) : undefined,
         };
       }),
     );

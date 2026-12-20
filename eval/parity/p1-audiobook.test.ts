@@ -130,7 +130,8 @@ describe("П1 #1603 · возврат закрывает обе дорожки",
     expect(await a1.retryFamily(f.id)).toBe(0);
   });
 
-  it("оплаченная переозвучка не открывает возврат исходного заказа; саму переозвучку до её подтверждения вернуть можно — без бесплатного повтора", async () => {
+  // Ф1 (#1620, решение 20.12): возврат переозвучки до подтверждения — прежняя «Книга вслух» снова «готово» (была: failed redo_refunded)
+  it("оплаченная переозвучка не открывает возврат исходного заказа; саму переозвучку до её подтверждения вернуть можно — прежняя озвучка снова доступна", async () => {
     const f = family(["ru"]);
     const base = await buy(f, "base", "ru");
     const a = await rowOf(f.id, "ru", "A");
@@ -140,7 +141,9 @@ describe("П1 #1603 · возврат закрывает обе дорожки",
     expect(await a1.get(f.id, a.id)).toMatchObject({ status: "awaiting_confirm" });
     await expect(serverPayments().refund(base.orderId, "family_request")).rejects.toMatchObject({ code: "not_refundable" });
     expect((await serverPayments().refund(redo.orderId, "family_request")).status).toBe("refunded");
-    expect(await a1.get(f.id, a.id)).toMatchObject({ status: "failed", error: a1.REDO_REFUNDED });
+    expect(await a1.get(f.id, a.id)).toMatchObject({ status: "ready", error: null, listen: { previous: false, complete: true } });
+    expect((await store().get(f.id, a.id))!).toMatchObject({ redo_count: 0, ver: 0, live: null });
+    await expect(serverPayments().refund(base.orderId, "family_request")).rejects.toMatchObject({ code: "not_refundable" });
     await expect(a1.retry(f.id, a.id)).rejects.toMatchObject({ code: "status" });
     expect(await view(f.id)).toContainEqual(["ru", "B", "queued", null]);
   });
