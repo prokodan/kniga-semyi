@@ -16,7 +16,8 @@ import { randomUUID } from "node:crypto";
 import { TransportMailer, type DeliverDeps } from "./deliver";
 import { MAIL_JOB, MAIL_JOB_ATTEMPTS } from "./retry";
 import { sealMail } from "./retry";
-import { mailLang, renderV3 } from "./v3/content";
+import { mailLang, renderV3, type MailLang } from "./v3/content";
+import { scopedMailLang } from "./lang";
 import { DevMailer, LogMailer, type Mailer, type MailParams, type MailTemplate, type Rendered } from "./port";
 import { parseSmtpUrl, SmtpTransport, type SmtpConfig } from "./smtp";
 import { addressDomain, parseSender, safeAddress, type Transport } from "./transport";
@@ -110,9 +111,12 @@ export function mailDriver(): MailDriver {
 
 /**
  * Язык письма v3 — язык интерфейса запроса, из которого письмо уходит (getLocale: без i18n_v1 всегда ru).
- * Вне запроса (фоновые задания) cookies нет — ru.
+ * Ф2 (#1198): письмо о книге владельцу — язык семьи (withMailLang, lib/mail/lang.ts), в том числе вне запроса.
+ * Вне запроса и без языка семьи cookies нет — ru.
  */
-async function requestMailLang(): Promise<"ru" | "en"> {
+async function requestMailLang(): Promise<MailLang> {
+  const scoped = scopedMailLang(); // язык семьи уже проверил флаг i18n_v1 с выкаткой по семье
+  if (scoped) return scoped;
   if (!flag("i18n_v1")) return "ru";
   try {
     const { getLocale } = await import("@/lib/i18n/server");

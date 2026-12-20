@@ -98,7 +98,7 @@ export interface Rendered {
   /** Дизайн v3 (флаг design_v3, lib/mail/v3): HTML-версия письма; нет — письмо только текстом, как раньше. */
   html?: string;
   /** Язык письма v3 — сохраняется в задании повтора, где запроса пользователя уже нет. */
-  lang?: "ru" | "en";
+  lang?: "ru" | "en" | "kk" | "ko" | "uk" | "tr";
 }
 
 export interface SendResult {
