@@ -55,7 +55,7 @@ export default async function ChapterPage({
   const token = sp.token ?? sp.t;
   if (!token) return <LinkNotFound />;
 
-  const { t } = await getT();
+  const { t, locale } = await getT();
   const data = await loadChapter(storyId, { token });
   if (!data || data.story.status === "skipped") return <LinkNotFound token={token} />; // ответ-отказ — не глава
   const { storyteller, family } = data;
@@ -97,7 +97,7 @@ export default async function ChapterPage({
   const meta = [lifeYears(storyteller), storyteller?.birth_place].filter(Boolean).join(" · ");
   // #442: правка имени в /draft попала и в словарь — плашка «В словаре имён тоже поправили…»
   const namesNote = namesNoteFromQuery(sp.names);
-  const sectionBack = { href: `/f/${encodeURIComponent(token)}/chapter/${block?.id ?? "other"}`, label: block ? t("ch.back.block", { title: block.ru }) : t("ch.back.other") };
+  const sectionBack = { href: `/f/${encodeURIComponent(token)}/chapter/${block?.id ?? "other"}`, label: block ? t("ch.back.block", { title: block[locale] ?? block.ru }) : t("ch.back.other") };
 
   // Д3b (флаг design_v3): рассказ в виде v3 — шапка семьи, разворот на льне, Cormorant; те же действия, адреса и data-testid
   // («← Глава», QR и страница голоса, «Отправить семье», «✎ Исправить имена и даты», «Словарь имён»). Без флага — как было.

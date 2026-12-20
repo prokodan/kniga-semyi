@@ -5,7 +5,7 @@ import type { LifeBlock } from "@/lib/types";
 // Прогресс по блокам карты жизни: «3 из 8» + восемь отметок.
 export async function BlockProgress({ covered, compact = false }: { covered: readonly LifeBlock[]; compact?: boolean }) {
   const set = new Set(covered);
-  const { t } = await getT();
+  const { t, locale } = await getT(); // Ф2 (#1450): названия разделов — на языке интерфейса
   return (
     <div className="flex flex-col gap-2">
       <p className={compact ? "text-sm text-muted" : "text-ink-soft"}>
@@ -15,9 +15,9 @@ export async function BlockProgress({ covered, compact = false }: { covered: rea
         {BLOCKS.map((b) => (
           <li
             key={b.id}
-            title={b.ru}
+            title={b[locale] ?? b.ru}
             className={`h-2 flex-1 rounded-full ${set.has(b.id) ? "bg-jade" : "bg-line"}`}
-            aria-label={`${b.ru}: ${set.has(b.id) ? t("book.block.has") : t("book.block.none")}`}
+            aria-label={`${b[locale] ?? b.ru}: ${set.has(b.id) ? t("book.block.has") : t("book.block.none")}`}
           />
         ))}
       </ol>
@@ -26,7 +26,7 @@ export async function BlockProgress({ covered, compact = false }: { covered: rea
           {BLOCKS.map((b) => (
             <li key={b.id} className={set.has(b.id) ? "text-ink" : "text-muted"}>
               {set.has(b.id) ? "✓ " : "○ "}
-              {b.ru}
+              {b[locale] ?? b.ru}
             </li>
           ))}
         </ul>

@@ -5,7 +5,7 @@
 // пояснение), «Послушать главу» — плеер внизу экрана (тёмная плашка с медной кнопкой ▶, прилипает к низу, пока читаете).
 // Получает модель и capabilities, в базу не ходит. data-testid, адреса и подписи — те же (спеки раздела и опись e2e/ui-inventory).
 import Link from "next/link";
-import { chapterVoiceCaption } from "@/lib/book/narrator";
+import { chapterVoiceIn } from "@/lib/i18n/tails"; // Ф2 (#1450): подпись голоса главы — на языке интерфейса
 import { sectionEyebrow } from "@/lib/book/view/build";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView, SectionView } from "@/lib/book/view/types";
@@ -123,7 +123,7 @@ export function SectionPageV3({
               ▶
             </span>
             <span className="flex min-w-0 flex-col">
-              <span className={BOOK_V3.playerTitle}>{view.storyteller ? chapterVoiceCaption(view.storyteller.gender) : tx.t("ch.listenChapter")}</span>
+              <span className={BOOK_V3.playerTitle}>{view.storyteller ? chapterVoiceIn(view.locale ?? "ru", view.storyteller.gender) : tx.t("ch.listenChapter")}</span>
               <span className={BOOK_V3.playerNote}>
                 {tx.tp("ch.voices", s.listenCount)}
               </span>

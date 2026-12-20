@@ -2,11 +2,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { statusTextIn, translatingStepIn } from "@/lib/i18n/tails";
+import type { Locale } from "@/lib/i18n/locales";
 import type { T } from "@/lib/i18n/translate";
 import { pollDelay } from "@/lib/poll/backoff";
 import { onceVisible, tabHidden } from "@/lib/poll/visibility";
-import { translatingStep } from "@/lib/pipeline/langs";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { STORY_PIPELINE, type BookLang, type StoryStatus } from "@/lib/types";
@@ -22,8 +23,9 @@ import { STORY_PIPELINE, type BookLang, type StoryStatus } from "@/lib/types";
 // #340 / #373 (флаг lang_change): докупленный язык («Добавить язык» — третий в языках книги) конвейер переводит вместе со
 // вторым — шаг называет оба: «Переводим на корейский и казахский» (translatingStep); сообщение — с сервера
 // (statusMessage → translatingMessage), без переопределения здесь. Два языка — подписи прежние, байт в байт.
-function steps(t: T, langs?: readonly BookLang[]): { status: StoryStatus; label: string }[] {
-  const translating = langs ? translatingStep(langs) : t("ch.sw.toKo");
+function steps(t: T, locale: Locale, langs?: readonly BookLang[]): { status: StoryStatus; label: string }[] {
+  // Ф2 (#1450): шаг перевода — на языке интерфейса (на русском — как было)
+  const translating = langs ? translatingStepIn(locale, langs) : t("ch.sw.toKo");
   return [
     { status: "uploaded", label: t("ch.sw.uploaded") },
     { status: "transcribing", label: t("ch.sw.transcribing") },
@@ -54,6 +56,7 @@ interface View {
 export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = false }: { storyId: string; token: string; initial: View; langs?: readonly BookLang[]; pollBackoff?: boolean }) {
   const router = useRouter();
   const { t, tp } = useT();
+  const { locale } = useLocale();
   const [view, setView] = useState<View>(initial);
   const [busy, setBusy] = useState(false);
   const [stalled, setStalled] = useState(false);
@@ -158,11 +161,15 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
   const failed = view.status === "failed";
   const waiting = !failed && wait;
 
+  // Ф2 (#1450): сообщение сервера — по-русски (statusMessage); на другом языке интерфейса — то же по статусу из словаря.
+  // Свои подписи экрана («собираем без ответа», «пробуем ещё раз») уже на языке интерфейса — их не подменяем.
+  const own = view.message === t("ch.sw.released") || view.message === t("ch.sw.retrying");
+  const shownMessage = locale === "ru" || own ? view.message : statusTextIn(locale, view.status, langs);
   return (
     <section className={cardCls("deep", "lg", "flex flex-col gap-5")} aria-live="polite">
       <h2 className="font-serif text-2xl">{failed ? t("ch.sw.failedTitle") : t("ch.sw.title")}</h2>
       <p className="text-elder text-ink-soft">
-        {failed ? t("ch.sw.failedText") : waiting ? tp("ch.sw.wait", waiting.minutes) : view.message}
+        {failed ? t("ch.sw.failedText") : waiting ? tp("ch.sw.wait", waiting.minutes) : shownMessage}
       </p>
       {waiting && (
         <div className={cardCls("paper", "md", "flex flex-col gap-3")} role="status">
@@ -188,7 +195,7 @@ export function StoryWaiting({ storyId, token, initial, langs, pollBackoff = fal
       )}
       {!failed && (
         <ol className="flex flex-col gap-3">
-          {steps(t, langs).map((s, i) => {
+          {steps(t, locale, langs).map((s, i) => {
             const state = i < current ? "done" : i === current ? "now" : "later";
             return (
               <li key={s.status} className={`flex items-center gap-3 ${state === "later" ? "text-muted" : "text-ink"}`}>

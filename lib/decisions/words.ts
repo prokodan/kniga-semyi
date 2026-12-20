@@ -4,6 +4,7 @@
 // [{heard, suggestion, reason, sentence}]. Здесь — какие из них показать семье карточками и как заменить слово в тексте
 // рассказа. Карточек не больше 5 на рассказ, имена и места — первыми; решённая карточка уходит (family_decisions,
 // kind = asr). Сам текст и перевод меняет штатная правка рассказа (components/draft/save.ts), словарь — lib/decisions/words-db.ts.
+import { wordsCountIn } from "@/lib/i18n/tails";
 import { sha256, stableStringify } from "@/lib/ai/util";
 import { nameSpans, replaceName } from "@/lib/book/names";
 import { storyOriginal, type StoryTextRow } from "@/lib/book/texts";
@@ -219,9 +220,5 @@ export function wordChecks(stories: readonly WordStory[], stored: readonly WordS
 
 /** «Проверьте слово · 2 слова» — подпись счётчика. */
 export function wordsCountText(n: number): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return `${n} слово`;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return `${n} слова`;
-  return `${n} слов`;
+  return wordsCountIn("ru", n);
 }

@@ -96,7 +96,7 @@ export default async function NamesPage({ params }: { params: Promise<{ token: s
         </Link>
       )}
 
-      <NamesEditor token={token} entities={entities} chapters={refs} ko={ko} koUi={koUi} kk={langs.includes("kk")} to={locale === "ru" ? (translatingTargetsPhrase(langs) ?? undefined) : ownNames || undefined} review readOnly={!canWrite} />
+      <NamesEditor token={token} entities={entities} chapters={refs} ko={ko} koUi={koUi} kk={langs.includes("kk")} to={locale === "ru" ? (translatingTargetsPhrase(langs) ?? undefined) : ownNames || undefined} review readOnly={!canWrite} langs={langs} />
     </main>
   );
 }

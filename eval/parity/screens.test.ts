@@ -111,3 +111,106 @@ describe("даты и числа на экранах семьи", () => {
     expect(new Intl.PluralRules("kk").select(1)).toBe("one");
   });
 });
+
+// Ф2 (#1450, Л9c хвосты): строки экранов семьи, которые собирает lib, — на языке интерфейса. Счётчик выше смотрит исходники
+// экранов; здесь — то, что lib отдаёт экранам: ожидание главы и перевода, подпись голоса главы, ответ словаря имён, «Решения»
+// (вопросы, рецепты, показ глав, ответы, счётчики) и названия разделов. На каждом языке, кроме русского: ни одной строки,
+// совпадающей с русской, а у en / ko / tr — ни одной кириллической буквы (данные фикстуры — латиницей).
+describe("Ф2 (#1450): фразы lib на экранах семьи — на языке интерфейса", () => {
+  const LOCALES = ["kk", "ko", "en", "uk", "tr"] as const;
+  const STATUSES = ["uploaded", "transcribing", "editing", "translating", "ready", "failed", "skipped"] as const;
+  const side = (storyId: string, chapter: string, value: string) => ({ storyId, block: "roots" as const, chapter, title: `Story ${storyId}`, said: value, value });
+  const level = {
+    conflicts: [
+      { kind: "year", subject: "born", a: side("s1", "Корни", "1949"), b: { ...side("s2", "Юность и учёба", "1948"), block: "youth" } },
+      { kind: "place", subject: "lived", a: side("s1", "Корни", "Ushtobe"), b: side("s4", "Детство", "Almaty") },
+    ],
+    profile: [
+      { field: "birth_year", profile: "1948", story: side("s1", "Корни", "1949") },
+      { field: "mother", profile: "Anna", story: side("s1", "Корни", "Maria") },
+    ],
+    unclear: [
+      { storyId: "s3", block: "childhood", title: "Road", count: 1, around: ["went to"], inText: false },
+      { storyId: "s5", block: "childhood", title: null, count: 3, around: [], inText: true },
+    ],
+    recipes: [
+      { storyId: "00000000-0000-4000-8000-000000000001", block: "traditions", storyTitle: "Kuksi", dish: "Kuksi", cook: "mom", ingredients: [], steps: [] },
+      { storyId: "00000000-0000-4000-8000-000000000002", block: "traditions", storyTitle: null, dish: null, cook: null, ingredients: [], steps: [] },
+      { storyId: "00000000-0000-4000-8000-000000000003", voiceStoryId: "v", block: "traditions", storyTitle: null, dish: "He", cook: null, ingredients: [], steps: [] },
+    ],
+  };
+  const row = (o: Record<string, unknown>) =>
+    ({ id: "11111111-1111-4111-8111-111111111111", family_id: "f", storyteller_id: "t", block: "roots", lang: "ru", title: null, text: "Text.", story_order: [], captions: [], epigraph: null, source_hash: "h1", scores: {}, checks: [], gaps: [], status: "ready", error: null, attempts: 1, created_at: "", updated_at: "", ...o }) as never;
+  const rows = [
+    row({}),
+    row({ id: "22222222-2222-4222-8222-222222222222", block: "youth", review: { show: "stories", by: "семья", at: "", hash: "h1" } }),
+    row({ id: "33333333-3333-4333-8333-333333333333", block: "work", status: "rejected", checks: [{ check: "voice", severity: "fail", detail: "50 %" }] }),
+  ];
+
+  /** Все видимые строки «Решений» — по порядку (одинаковому на любом языке). */
+  async function decisionStrings(locale: "ru" | (typeof LOCALES)[number]): Promise<string[]> {
+    const { decisionsView } = await import("@/lib/decisions/items");
+    const stored = [{ kind: "recipe" as const, key: "00000000-0000-4000-8000-000000000002", choice: "hide" }];
+    const v = decisionsView({ token: "tok", level: level as never, rows, storytellerId: "t", blocks: ["roots", "youth", "work"], stored, locale });
+    const kept = decisionsView({ token: "tok", level: level as never, rows, storytellerId: "t", blocks: ["roots", "youth", "work"], stored: [{ kind: "conflict", key: v.open[0]!.ref.id, choice: "keep" }], locale });
+    return [...v.open, ...v.recipes, ...v.views, ...kept.done].flatMap((i) => [
+      i.title,
+      i.text,
+      i.done ?? "",
+      ...i.links.map((l) => l.label),
+      ...i.actions.map((a) => a.label),
+      ...(i.asIn ?? []).map((l) => l.label),
+      ...(i.change ? [i.change.what, i.change.was, i.change.wasWhere, i.change.now, i.change.nowWhere] : []),
+    ]);
+  }
+
+  async function strings(locale: "ru" | (typeof LOCALES)[number]): Promise<string[]> {
+    const tl = await import("@/lib/i18n/tails");
+    const { translate } = await import("@/lib/i18n/translate");
+    const { tails } = await import("@/lib/i18n/dict/ru/tails");
+    const { BLOCKS } = await import("@/content/questions/blocks");
+    const langs: ["ru", "ko"] = ["ru", "ko"];
+    const three = ["ru", "kk", "ko"] as never;
+    return [
+      tl.translatingStepIn(locale, langs) ?? "",
+      tl.translatingStepIn(locale, three) ?? "",
+      tl.retranslateNoticeIn(locale, langs) ?? "",
+      ...STATUSES.map((s) => tl.statusTextIn(locale, s, langs)),
+      tl.statusTextIn(locale, "translating", ["ru"]),
+      tl.namesSavedIn(locale, { chapters: 2, retranslate: [1] }, langs),
+      tl.namesSavedIn(locale, { chapters: 0 }, langs),
+      tl.namesSavedIn(locale, { spelled: true }, langs),
+      ...(["f", "m", null] as const).map((g) => tl.chapterVoiceIn(locale, g)),
+      ...[1, 2, 5].map((n) => tl.decisionsCountIn(locale, n)),
+      ...[1, 2, 5].map((n) => tl.wordsCountIn(locale, n)),
+      ...BLOCKS.map((b) => tl.blockNameIn(locale, b.ru)),
+      // ответы на решения и «Проверьте слово» — ключи tl.dec.done / tl.dec.err / tl.word
+      ...Object.keys(tails)
+        .filter((k) => /^tl\.(dec\.(done|err)|word)\./.test(k))
+        .map((k) => translate(locale, k as never, { word: "Kuksi" })),
+      ...(await decisionStrings(locale)),
+    ];
+  }
+
+  for (const locale of LOCALES) {
+    it(`${locale}: ни одной строки, совпадающей с русской${locale === "kk" || locale === "uk" ? "" : ", и без кириллицы"}`, async () => {
+      const [ru, own] = [await strings("ru"), await strings(locale)];
+      expect(own.length).toBe(ru.length);
+      // одинаково пишется и по-русски, и на языке (uk «1 слово», «2 слова») — не хвост
+      const SAME_WORD: Readonly<Record<string, readonly string[]>> = { uk: ["1 слово", "2 слова"] };
+      const same = own.flatMap((s, i) => (s && s === ru[i] && /[А-Яа-яЁё]/.test(s) && !SAME_WORD[locale]?.includes(s) ? [s] : []));
+      expect(same, same.slice(0, 5).join("\n")).toEqual([]);
+      if (locale !== "kk" && locale !== "uk") {
+        const cyr = own.filter((s) => /[А-Яа-яЁё]/.test(s));
+        expect(cyr, cyr.slice(0, 5).join("\n")).toEqual([]);
+      }
+    });
+  }
+
+  it("ключи tl.* есть у всех языков (не падают на русский)", async () => {
+    const { tails } = await import("@/lib/i18n/dict/ru/tails");
+    const { hasOwn } = await import("@/lib/i18n/translate");
+    const missing = LOCALES.flatMap((l) => Object.keys(tails).filter((k) => !hasOwn(l, k as never)).map((k) => `${l}: ${k}`));
+    expect(missing).toEqual([]);
+  });
+});

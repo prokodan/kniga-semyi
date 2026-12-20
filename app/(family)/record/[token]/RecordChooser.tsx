@@ -68,7 +68,7 @@ export async function RecordChooser({
                 <li>
                   <Link href={`/record/${t}?block=${b.id}&skipped=1`} className={REC_V3.row} data-testid={`skipped-block-${b.id}`}>
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="font-semibold">{b.ru}</span>
+                      <span className="font-semibold">{b[locale] ?? b.ru}</span>
                       <span className="text-on-dark-muted">
                         {b.questions.length > 1 ? tr("record.chooser.answerAll", { n: b.questions.length }) : tr("record.chooser.answerOne")}
                       </span>
@@ -100,7 +100,7 @@ export async function RecordChooser({
                 <li key={b.id}>
                   <Link href={`/record/${t}?block=${b.id}`} className={REC_V3.row} data-testid={`add-${b.id}`}>
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span>{b.ru}</span>
+                      <span>{b[locale] ?? b.ru}</span>
                       {loop.skippedBlocks.includes(b.id) ? <span className="text-on-dark-muted italic">{skipped}</span> : null}
                     </span>
                     {chevron}
@@ -146,7 +146,7 @@ export async function RecordChooser({
                 <li>
                   <Link href={`/record/${t}?block=${b.id}&skipped=1`} className={row} data-testid={`skipped-block-${b.id}`}>
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="font-semibold text-ink">{b.ru}</span>
+                      <span className="font-semibold text-ink">{b[locale] ?? b.ru}</span>
                       <span className="text-sm text-ink-soft">{b.questions.length > 1 ? tr("record.chooser.answerAll", { n: b.questions.length }) : tr("record.chooser.answerOne")}</span>
                     </span>
                     <Chevron />
@@ -177,7 +177,7 @@ export async function RecordChooser({
               <li key={b.id}>
                 <Link href={`/record/${t}?block=${b.id}`} className={row} data-testid={`add-${b.id}`}>
                   <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="text-ink">{b.ru}</span>
+                    <span className="text-ink">{b[locale] ?? b.ru}</span>
                     {loop.skippedBlocks.includes(b.id) ? <span className="font-serif text-sm text-ink-soft italic">{skipped}</span> : null}
                   </span>
                   <Chevron />
