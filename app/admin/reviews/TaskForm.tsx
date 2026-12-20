@@ -18,7 +18,7 @@ const TYPES = [
     label: "Фразы — текст и голос (вопросы банка, фразы движка)",
   },
   { id: "ui", label: "Интерфейс — строки сайта по экранам" },
-  { id: "book", label: "Книга — перевод с русского" },
+  { id: "book", label: "Книга — главы целиком" },
 ] as const;
 
 const SIZES = [
@@ -67,6 +67,14 @@ export function TaskForm({ langs }: { langs: LangOption[] }) {
               </option>
             ))}
           </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Кому — имя носителя (в базе останутся только инициалы)
+          <input name="reviewer" required maxLength={60} autoComplete="off" className={inputCls} placeholder="Айгерим К." />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Срок, дней
+          <input name="days" type="number" inputMode="numeric" min={1} max={90} defaultValue={14} className={inputCls} />
         </label>
         <button type="submit" className={btnCls} disabled={pending || empty}>
           {pending ? "Создаю…" : "Создать задание"}

@@ -17,6 +17,8 @@ async function createTask(page: Page): Promise<string> {
   await form.locator("select[name=lang]").selectOption("kk");
   await form.locator("select[name=type]").selectOption("phrases");
   await form.locator("select[name=size]").selectOption("S");
+  await form.locator("input[name=reviewer]").fill("Тест Носитель"); // «Кому» обязательно
+  await expect(form.locator("input[name=days]")).toHaveValue("14");
   const submit = form.getByRole("button", { name: "Создать задание" });
   await expect(submit).toBeEnabled();
   await submit.click();

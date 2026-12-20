@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requestOrigin } from "@/lib/book/chapter";
 import { env } from "@/lib/env";
 import { isLab } from "../ai/_lib/session";
-import { MODES, isReviewPair } from "./_lib/core";
+import { MODES, isReviewPair, reviewerLabel } from "./_lib/core";
 import { ReviewLinkError, createReviewLink, reviewStore } from "./_lib/store";
 import { flag } from "@/lib/flags";
 import { isTaskLang, isTaskSize, isTaskType } from "@/app/review/_lib/v2/core";
@@ -69,8 +69,13 @@ export async function createTaskAction(_prev: TaskState, fd: FormData): Promise<
   if (!isTaskLang(lang)) return { kind: "err", message: "Выберите язык." };
   if (!isTaskType(type)) return { kind: "err", message: "Выберите, что проверить." };
   if (!isTaskSize(size)) return { kind: "err", message: "Выберите размер." };
+  // дополнение Данила: «Кому» обязательно (хранятся только инициалы), срок — как у ссылок v1 (по умолчанию 14 дней, 1–90)
+  const reviewer = str(fd, "reviewer");
+  if (!reviewerLabel(reviewer)) return { kind: "err", message: "Укажите, кому ссылка — имя носителя (сохраним только инициалы)." };
+  const days = Number(str(fd, "days") || 14);
+  if (!Number.isFinite(days) || days < 1) return { kind: "err", message: "Срок — число дней от 1 до 90." };
   try {
-    const r = await createTask({ lang, type, size });
+    const r = await createTask({ lang, type, size, reviewer, days });
     const origin = (env.prodUrl() ?? (await requestOrigin())).replace(/\/+$/, "");
     revalidatePath("/admin/reviews");
     return { kind: "ok", url: `${origin}/review/${r.token}`, cards: r.cards, controls: r.controls, lang, type };

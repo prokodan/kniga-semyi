@@ -39,6 +39,7 @@ import {
 } from "./core";
 import { seedControls } from "./controls";
 import { phraseCards, uiCards } from "./materials";
+import { nativeBookCards } from "./native-book";
 
 /** Находка про перевод (глоссарий, промпт, проверки, имена, маршрут), а не про банк или фразы интерфейса. */
 const isTranslationComponent = (c: string) => (FINDING_COMPONENTS as readonly string[]).includes(c);
@@ -47,8 +48,12 @@ export class TaskError extends Error {}
 
 // ---------------- каталог ----------------
 
-/** Книга: материал «Проверок» (банк качества или наборы eval / демо) — только пары ru-ko и ru-kk. Брак банка не выдаём. */
+/**
+ * Книга: kk и ko — материал «Проверок» (банк качества или наборы eval / демо) с русским оригиналом, брак банка не выдаём;
+ * en, uk, tr — главы вымышленных eval-персонажей на языке рассказа (родной текст, без перевода; native-book.ts); ru — нет.
+ */
 async function bookCards(lang: ReviewTaskLang): Promise<CatalogCard[]> {
+  if (lang === "en" || lang === "uk" || lang === "tr") return nativeBookCards(lang);
   if (lang !== "ko" && lang !== "kk") return [];
   const { materials } = await loadMaterials(`ru-${lang}` as ReviewPair);
   return materials
