@@ -204,6 +204,12 @@ export function RecordFlow(props: {
   const { t: tr, locale } = useT();
   const kinBy = (k: { by: string; age: number | null }) => (k.age ? tr("kin.byAge", { name: k.by, age: k.age }) : tr("kin.by", { name: k.by }));
   const postJson = usePostJson(); // Л11c (#1459): ошибки загрузки — на языке экрана
+  // З1: язык экрана рассказчика меняется на лету вместе с чипом «Вопросы» (router.refresh) — обработчики сессии читают словарь
+  // через ref, иначе смена языка пересоздала бы start() и экран записи начал бы сессию заново
+  const trRef = useRef(tr);
+  useEffect(() => {
+    trRef.current = tr;
+  });
   const listening = useVoiceListening(); // U2: фразы-ожидания кончились — тихое «Слушаю…»
   const long = useLongRecord({ token, storytellerId: storyteller.id }); // #677 D
   // Л4c: вопросы по-корейски — корейская строка под вопросом повторила бы сам вопрос
@@ -301,11 +307,11 @@ export function RecordFlow(props: {
       if (q) local.current.later = later.filter((id) => id !== q.id);
       show(
         q ? asQuestion(bankView(q), { progress: localProgress(QUESTIONS, done, q) }) : null,
-        msg ?? (q ? null : tr("record.allDone")),
+        msg ?? (q ? null : trRef.current("record.allDone")),
         q ? null : { doneBlocks: localDoneBlocks(QUESTIONS, done) },
       );
     },
-    [show, tr],
+    [show],
   );
 
   const applyNow = useCallback(
@@ -350,7 +356,7 @@ export function RecordFlow(props: {
       if (r.type !== "followup") {
         const unit = finishedChapter(
           { type: r.type, pause: r.type === "nextQuestion" ? r.pause : false, block: r.type === "blockDone" ? (r.block ?? prev.question.block) : undefined, blockTitle: r.type === "blockDone" ? (r.blockTitle ?? prev.question.blockTitle) : undefined },
-          { token, t: tr },
+          { token, t: trRef.current },
         );
         if (unit) {
           stopSpeaking();
@@ -365,7 +371,7 @@ export function RecordFlow(props: {
       if (spoken) return void voiceSyncGate(spoken.text, spoken.bridge).then(() => applyNow(r, prev));
       applyNow(r, prev);
     },
-    [applyNow, token, tr],
+    [applyNow, token],
   );
 
   const sessionCall = useCallback(

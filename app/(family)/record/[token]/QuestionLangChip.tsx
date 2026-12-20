@@ -62,8 +62,9 @@ export function QuestionLangChip({ token, storytellerId, spoken, choices, voice,
   };
 
   const chip = v3
-    ? // З1 (#3): чип — в строке «← К книге», справа, компактнее (касание 48 px, текст 18 px; длинная подпись — с многоточием)
-      "inline-flex min-h-12 min-w-0 max-w-[62%] shrink items-center gap-1 rounded-full border border-on-dark/40 px-3 text-lg font-semibold text-on-dark"
+    ? // З1 (#3): чип — в строке «← К книге», справа, компактнее по ширине (касание 56 px — правило v3 для пожилых, ≥ 48; текст 18 px;
+      // длинная подпись — с многоточием)
+      "inline-flex min-h-14 min-w-0 max-w-[62%] shrink items-center gap-1 rounded-full border border-on-dark/40 px-3 text-lg font-semibold text-on-dark"
     : "inline-flex min-h-12 items-center gap-1 rounded-button border border-line bg-paper px-4 text-base font-semibold text-ink";
   return (
     <>
