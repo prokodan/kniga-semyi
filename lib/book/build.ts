@@ -30,7 +30,7 @@ import { makeT } from "@/lib/i18n/translate";
 import type { Locale } from "@/lib/i18n/locales";
 import { DEMO_BOOK } from "./pdf/demo";
 import { countAddedSections, countAddedSince, countSections, piecesOnlySections } from "./added";
-import { isBookChapter, type BookInput, type BookTree, type Elder, type SectionInput } from "./pdf/model";
+import { isBookChapter, type BookInput, type BookTree, type Elder, type NarratorInput, type SectionInput } from "./pdf/model";
 import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { loadTree } from "@/lib/tree";
@@ -40,7 +40,8 @@ import { renderBook } from "./pdf/render";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { hasNativeRows, showLangFlags } from "./show-langs";
 import { nativeOriginal, withStoryTexts, type StoryTextRow } from "./texts";
-import { orphanPieces, orphanStories } from "./pieces";
+import { orphanPieces, orphanStories, type OrphanStory } from "./pieces";
+import { bookNarrators } from "./narrators";
 import type { NarratorGender } from "./narrator";
 import { isPolished } from "./assemble/polish";
 import { literaryLine } from "./literary";
@@ -317,6 +318,46 @@ function foldStories<S extends BookSource>(src: S, profile: EditionProfile | nul
   return hasMerged(profile) ? { ...src, stories: src.stories.map((s) => foldBlock(profile, s)) } : src;
 }
 
+/**
+ * Ф2 (#1614, флаг book_editions): другие рассказчики книги, у которых есть главы в книге, — по порядку добавления. Решение
+ * Данила по #1537: версия на книгу, все рассказчики пользуются ею. Флаг выключен, рассказчик один или сбой чтения — пусто
+ * (книга одного рассказчика, как раньше).
+ */
+async function otherNarrators(src: BookSource, st: Storyteller): Promise<Storyteller[]> {
+  if (!flagFor("book_editions", ctxOf(src))) return [];
+  try {
+    const view = await getFamilyStore().getFamilyById(src.family.id);
+    return bookNarrators(st, view?.storytellers ?? [], src.stories.filter(isBookChapter)).slice(1);
+  } catch (e) {
+    console.warn(`[book] ${src.family.id.slice(0, 8)}: рассказчики книги — ${e instanceof Error ? e.message : e}`);
+    return [];
+  }
+}
+
+/** Ф2 (#1614): рассказчик для части книги — имя, годы, пол (поле рассказчика, иначе человек древа). */
+async function narratorInput(n: Storyteller, familyId: string, sections: SectionInput[], gender?: NarratorGender): Promise<NarratorInput> {
+  const repo = bookRepoOrNull();
+  const g = n.gender === "f" || n.gender === "m" ? n.gender : (gender ?? (repo ? await entityGender(repo, familyId, n.entity_id).catch(() => null) : null));
+  return { id: n.id, name: n.name, name_ko: n.name_ko ?? null, birth_year: n.birth_year ?? null, death_year: n.death_year ?? null, birth_place: n.birth_place ?? null, ...(g ? { gender: g } : {}), sections };
+}
+
+/**
+ * Главы сборщика рассказчика (#464) и куски, унесённые из его глав в разделы, которые печатаются рассказами (#685 / #735).
+ * Ф2 (#1614): то же правило для каждого рассказчика книги.
+ */
+function narratorSections(src: BookSource, rows: readonly BookChapter[], storytellerId: string, origin: string): { sections: SectionInput[]; moved: ReturnType<typeof orphanStories> } {
+  const ready = readyChapters(rows, storytellerId);
+  const mine = src.stories.filter((s) => s.storyteller_id === storytellerId && isBookChapter(s));
+  // Л5b (#1375): у истории на языке рассказа кусок — из её оригинала (глава на её языке считает предложения по нему)
+  const moved = orphanStories(orphanPieces(rows, storytellerId, mine.map((s) => ({ ...s, original: nativeOriginal(s, src.texts ?? []) }))), mine);
+  const piecesOf = (c: { block: string; storyOrder: readonly string[] }) => c.storyOrder.filter((id) => mine.some((s) => s.id === id && s.block !== c.block));
+  const sections = [...ready.values()].map((c) => {
+    const pieces = piecesOf(c);
+    return { block: c.block, texts: c.texts, storyOrder: c.storyOrder, voiceUrl: chapterListenUrl(origin, storytellerId, c.block), ...(pieces.length ? { pieces } : {}) };
+  });
+  return { sections, moved };
+}
+
 /** Д8b: рецепты блока «Рецепт семьи» (флаг family_recipe_v2) — сохранённые карточки; `run` — разложить новые (ИИ). */
 export async function loadVoiceRecipes(src: BookSource, opts: { run?: boolean } = {}): Promise<VoiceRecipe[]> {
   if (!src.storyteller || !flagFor("family_recipe_v2", ctxOf(src))) return [];
@@ -453,6 +494,10 @@ export async function getBookView(familyId: string): Promise<BookView> {
   const extra = src?.storyteller ? await piecesOnlyChapters(familyId, src.storyteller.id, bookStories, ed?.profile) : [];
   // «Повисшая» сборка (функция упала по таймауту) — показываем как неудачную, кнопка снова доступна
   // Фоновая сборка (А2д) ждёт очередь дольше 2 минут — это нормально: у неё своя отметка прогресса (15 минут без движения)
+  // Ф2 (#1614, флаг book_editions): у каждого рассказчика книги свои главы — «Детство» двух рассказчиков — две главы
+  const owners = src && flagFor("book_editions", ctxOf(src)) ? [...new Set(bookStories.map((s) => s.storyteller_id ?? null))] : [];
+  const byOwner = (count: (list: typeof bookStories) => number) =>
+    owners.length > 1 ? owners.reduce((n, id) => n + count(bookStories.filter((s) => (s.storyteller_id ?? null) === id)), 0) : count(bookStories);
   const progress = bookProgress(book);
   const stale = book?.status === "building" && !progress.active && (buildStalled(book) || Date.now() - Date.parse(book.updated_at) > BUILDING_STALE_MS);
   return {
@@ -463,11 +508,11 @@ export async function getBookView(familyId: string): Promise<BookView> {
     error: stale ? "сборка прервалась" : (book?.error ?? null),
     has_pdf: Boolean(book?.pdf_url),
     chapters_ready: bookStories.length,
-    sections_ready: countBookSections(bookStories) + extra.length,
+    sections_ready: byOwner(countBookSections) + extra.length,
     updated_at: book?.updated_at ?? null,
     outdated: !stale && book?.status === "draft" && Boolean(book?.pdf_url),
     // #623: главы-разделы с новыми рассказами и число самих рассказов
-    added_since_build: book?.pdf_url ? countAddedSections(bookStories, book.built_at) + (extra.length ? countAddedSince(extra, book.built_at) : 0) : 0,
+    added_since_build: book?.pdf_url ? byOwner((list) => countAddedSections(list, book.built_at)) + (extra.length ? countAddedSince(extra, book.built_at) : 0) : 0,
     added_stories_since_build: book?.pdf_url ? countAddedSince(bookStories, book.built_at) : 0,
     chapters_updated,
     progress,
@@ -509,7 +554,15 @@ type Spell = Awaited<ReturnType<typeof familySpeller>>;
  * Л2c (#1336, флаг book_any_lang): вход PDF книги на любом языке — языки показа (основной первым) и готовые главы на них
  * (readyChaptersAny, с ручными правками семьи). Флаг выключен или пара прежняя (ru,ko / ru,kk / ru) — пусто: PDF как раньше.
  */
-async function anyBookInput(src: BookSource, storytellerId: string, origin: string, spell: Spell, behest?: AnyBookInput["behest"], profile?: EditionProfile | null): Promise<{ any: AnyBookInput } | Record<string, never>> {
+async function anyBookInput(
+  src: BookSource,
+  storytellerId: string,
+  origin: string,
+  spell: Spell,
+  behest?: AnyBookInput["behest"],
+  profile?: EditionProfile | null,
+  narrators?: readonly NarratorInput[] | null,
+): Promise<{ any: AnyBookInput } | Record<string, never>> {
   const ctx = { familyId: src.family.id, labs: src.family.labs, source: src.family.source };
   // [Л11a] #1466: без проверки book_any_lang — PDF книги на любом языке и после отката флага; прежние пары — {} (anyView)
   const display = bookDisplay(effectiveBookLangs(src.family, showLangFlags(ctx)), true);
@@ -519,22 +572,30 @@ async function anyBookInput(src: BookSource, storytellerId: string, origin: stri
   // чат U: правки имён семьи — в тексты глав, как у прежней книги
   const rows = spell.active ? raw.map((r) => spellChapterRow(r, spell)) : raw;
   const repo = bookRepoOrNull();
-  const blocks = [...new Set(rows.filter((r) => r.storyteller_id === storytellerId).map((r) => r.block))];
-  const manual = new Map<string, Partial<Record<string, unknown>>>();
-  if (repo)
-    await Promise.all(
-      blocks.map(async (block) => {
-        const m = await repo.chapterManual({ familyId: src.family.id, storytellerId, block }).catch(() => ({}));
-        manual.set(block, m);
-      }),
-    );
-  const ready = readyChaptersAny(rows, storytellerId, display.langs, (row, mains) => withManual(manual.get(row.block) ?? {}, row, mains));
+  // главы рассказчика на языках книги — с ручными правками семьи (у каждого рассказчика свои)
+  const readyOf = async (id: string) => {
+    const blocks = [...new Set(rows.filter((r) => r.storyteller_id === id).map((r) => r.block))];
+    const manual = new Map<string, Partial<Record<string, unknown>>>();
+    if (repo)
+      await Promise.all(
+        blocks.map(async (block) => {
+          const m = await repo.chapterManual({ familyId: src.family.id, storytellerId: id, block }).catch(() => ({}));
+          manual.set(block, m);
+        }),
+      );
+    const ready = readyChaptersAny(rows, id, display.langs, (row, mains) => withManual(manual.get(row.block) ?? {}, row, mains));
+    return [...ready.values()].map((c) => ({ block: c.block, texts: c.texts, storyOrder: c.storyOrder, voiceUrl: chapterListenUrl(origin, id, c.block) }));
+  };
+  const sections = await readyOf(storytellerId);
+  // Ф2 (#1614, флаг book_editions): другие рассказчики книги — свои главы на языках книги
+  const parts = narrators && narrators.length > 1 ? await Promise.all(narrators.map(async (n, i) => ({ ...n, sections: i === 0 ? sections : await readyOf(n.id) }))) : null;
   // Л4b (#1348): написания имён на языке книги — для названия и имени рассказчика на обложке; сбой — как вписала семья
   const names = repo ? await repo.sourceEntities(src.family.id).catch(() => []) : [];
   return {
     any: {
       langs: display.langs,
-      sections: [...ready.values()].map((c) => ({ block: c.block, texts: c.texts, storyOrder: c.storyOrder, voiceUrl: chapterListenUrl(origin, storytellerId, c.block) })),
+      sections,
+      ...(parts ? { narrators: parts.map((n) => ({ id: n.id, name: n.name, name_ko: n.name_ko, birth_year: n.birth_year, death_year: n.death_year, birth_place: n.birth_place, sections: n.sections })) } : {}),
       // Л3a (#1337): «Наказ внукам» на языке рассказа с переводами на языки книги
       ...(behest ? { behest } : {}),
       ...(names.length ? { names: names.filter((e) => !e.same_as).map((e) => ({ name_ru: e.name_ru, name_ko: e.name_ko, name_kk: e.name_kk ?? null })) } : {}),
@@ -604,6 +665,11 @@ export async function composeInput(
     let literary: string | null = null;
     // Л3a (#1337): «Наказ» для книги на любом языке — фразы на языке рассказа и переводы (behestView)
     let anyBehest: AnyBookInput["behest"] = null;
+    // Ф2 (#1614, флаг book_editions): другие рассказчики книги с главами; пусто — книга одного рассказчика (как раньше)
+    const others = st ? await otherNarrators(src, st) : [];
+    let narrators: NarratorInput[] | null = null;
+    const otherMoved: (OrphanStory & { storyteller_id: string })[] = [];
+    const otherSource = new Map<string, string>();
     if (st) {
       const rawRows = editionRows(await loadChapterRows(familyId), ed?.profile);
       // подпись сборки (#517) — по главам как в базе: правка имён главы не «обновляет»
@@ -614,15 +680,22 @@ export async function composeInput(
       }
       // #735: рассказы других разделов, чьи куски вошли в главу, — по ним книга печатает и главу из одних кусков (своих
       // рассказов у раздела нет)
-      const mine = src.stories.filter((s) => s.storyteller_id === st.id && isBookChapter(s));
-      // Л5b (#1375): у истории на языке рассказа кусок — из её оригинала (глава на её языке считает предложения по нему)
-      moved = orphanStories(orphanPieces(rows, st.id, mine.map((s) => ({ ...s, original: nativeOriginal(s, src.texts ?? []) }))), mine);
-      const piecesOf = (c: { block: string; storyOrder: readonly string[] }) => c.storyOrder.filter((id) => mine.some((s) => s.id === id && s.block !== c.block));
-      sections = [...ready.values()].map((c) => {
-        const pieces = piecesOf(c);
-        return { block: c.block, texts: c.texts, storyOrder: c.storyOrder, voiceUrl: chapterListenUrl(origin, st.id, c.block), ...(pieces.length ? { pieces } : {}) };
-      });
+      ({ sections, moved } = narratorSections(src, rows, st.id, origin));
       assembled = chaptersSignature(rawRows, st.id);
+      // Ф2 (#1614, флаг book_editions): у других рассказчиков книги — свои главы по той же версии (строки rows — уже её
+      // состава) и свои куски; подпись сборки — по главам всех рассказчиков
+      if (others.length) {
+        const parts = others.map((n) => ({ n, ...narratorSections(src, rows, n.id, origin) }));
+        narrators = [
+          await narratorInput(st, familyId, sections, st.gender || src.entityGender || null),
+          ...(await Promise.all(parts.map((p) => narratorInput(p.n, familyId, p.sections)))),
+        ];
+        for (const p of parts) {
+          otherMoved.push(...p.moved.stories.map((x) => ({ ...x, storyteller_id: p.n.id })));
+          for (const [k, v] of p.moved.sourceOf) otherSource.set(k, v);
+        }
+        assembled = [assembled, ...others.map((n) => chaptersSignature(rawRows, n.id))].join("|");
+      }
       try {
         const full = bookLevel({
           stories: src.stories,
@@ -675,8 +748,8 @@ export async function composeInput(
       },
       // #454: фото человека древа рассказчика, иначе фото со /start
       photo: await loadPhoto(await storytellerPhotoPath(src.family, st)),
-      stories: moved?.stories.length ? [...src.stories, ...moved.stories] : src.stories,
-      voiceUrl: (id) => listenUrl(origin, moved?.sourceOf.get(id) ?? id),
+      stories: moved?.stories.length || otherMoved.length ? [...src.stories, ...(moved?.stories ?? []), ...otherMoved] : src.stories,
+      voiceUrl: (id) => listenUrl(origin, moved?.sourceOf.get(id) ?? otherSource.get(id) ?? id),
       elder,
       // #415: пол — поле рассказчика (/start), иначе человек древа; нет — cover.elder, ответы, имя (composeBook)
       gender: st?.gender || src.entityGender || undefined,
@@ -692,10 +765,12 @@ export async function composeInput(
       // Д4b (флаг design_v3): PDF в стиле v3; выключен — поля нет, книга и хэш состава как раньше
       ...(flagFor("design_v3", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? { design: "v3" as const } : {}),
       // Л2c (флаг book_any_lang): книга на любых 1–2 языках, которую прежняя модель не умеет, — своим документом
-      ...(st ? await anyBookInput(src, st.id, origin, spell, anyBehest, ed?.profile) : {}),
+      ...(st ? await anyBookInput(src, st.id, origin, spell, anyBehest, ed?.profile, narrators) : {}),
       // В1b: названия глав версии из нескольких разделов; без таких глав поля нет (хэш состава книги прежний)
       ...(hasMerged(ed?.profile) ? { chapterTitles: mergedTitles(ed!.profile) } : {}),
       ...(audiobook ? { audiobook } : {}),
+      // Ф2 (#1614, флаг book_editions): книга нескольких рассказчиков — частями; один — поля нет (вход и хэш прежние)
+      ...(narrators ? { narrators } : {}),
     };
   return { input, assembled };
 }

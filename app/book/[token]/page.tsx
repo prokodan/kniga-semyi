@@ -7,6 +7,7 @@ import { RECIPES_TITLE } from "@/lib/book/level/recipe";
 import { KIN_LEAD, KIN_TITLE, kinAsker } from "@/lib/book/level/kin";
 import { WORDS_TITLE, wordLine } from "@/lib/book/level/words";
 import { lifeYears } from "@/lib/book/chapter";
+import { bookNarrators, narratorNames } from "@/lib/book/narrators";
 import { getFamilyByToken } from "@/lib/db/access";
 import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import { addedLine, bookCountLine, conflictLine, langsLine, secondLangName } from "./page-text";
@@ -98,7 +99,10 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
   const builtAt = book.built_at
     ? new Date(book.built_at).toLocaleString(locale === "ru" ? "ru-RU" : locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Almaty" })
     : null;
-  const meta = [lifeYears(storyteller), storyteller?.birth_place].filter(Boolean).join(" · ");
+  // Ф2 (#1614, флаг book_editions): книга нескольких рассказчиков — на мини-обложке все имена, как в PDF; годы — в книге
+  const narrators = flagFor("book_editions", { familyId: family.id, labs: family.labs ?? null, source: family.source }) ? bookNarrators(storyteller, view.storytellers, view.stories) : [];
+  const coverName = narrators.length > 1 ? narratorNames(narrators.map((n) => n.name), locale) : null;
+  const meta = coverName ? "" : [lifeYears(storyteller), storyteller?.birth_place].filter(Boolean).join(" · ");
   // #299: подписи по языкам книги — RU + KR как было, RU + KZ / только RU без корейского
   const langs = familyShowLangs(family); // П3 (#1475): показ — и после отката book_any_lang
   const secondName = secondLangName(t, langs);
@@ -143,8 +147,10 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
       {/* мини-обложка */}
       <section className={c.cover}>
         <div aria-hidden className={c.coverRule} />
-        <h1 className={c.coverName}>{storyteller?.name ?? family.name}</h1>
-        {nameKo && storyteller?.name_ko && (
+        <h1 className={c.coverName} data-testid="book-cover-name">
+          {coverName ?? storyteller?.name ?? family.name}
+        </h1>
+        {nameKo && storyteller?.name_ko && !coverName && (
           <p className={c.coverKo} lang="ko">
             {storyteller.name_ko}
           </p>

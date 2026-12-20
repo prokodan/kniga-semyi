@@ -12,7 +12,7 @@ import { getFamilyByToken } from "@/lib/db/access";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { decidePageAction } from "./actions";
 import { toFamilyRegion } from "@/lib/regions/redirect";
-import { getT } from "@/lib/i18n/server";
+import { getT, getLocale } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -27,7 +27,7 @@ export default async function DecisionsRoute({ params, searchParams }: { params:
   const fv = await getFamilyByToken(token);
   if (!fv) return <LinkNotFound token={token} />;
   const canWrite = await canWriteHere(token, fv.family.id); // А5-2 (#1108, флаг accounts_v1): читатель — только просмотр
-  const view = await loadBookView(fv.family.id, { audience: "family", family: fv });
+  const view = await loadBookView(fv.family.id, { audience: "family", family: fv, locale: await getLocale() }); // Ф2 (#1450): «Решения» — на языке интерфейса
   if (!view) notFound();
   if (view.pendingRecipes) {
     const origin = await requestOrigin();

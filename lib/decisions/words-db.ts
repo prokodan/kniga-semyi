@@ -1,3 +1,4 @@
+import { translate, type Key, type Vars } from "@/lib/i18n/translate";
 import "server-only";
 // Чат C (флаг asr_review): «Проверьте слово» на сервере — карточки из stories.asr_unsure и ответ семьи.
 // Ответ: слово в тексте рассказа заменяется штатной правкой рассказа (saveDraft — то же, что «Вписать руками» в /draft:
@@ -55,19 +56,23 @@ export interface WordAnswer {
 export interface WordDone {
   ok: boolean;
   message: string;
+  /** Ф2 (#1450): то же на языке интерфейса — ключ словаря; нет — только message */
+  i18n?: { key: Key; vars?: Vars };
 }
 
-const LATER = "Пока не получилось сохранить. Попробуйте ещё раз чуть позже.";
+/** Ответ семье: русский текст (как было) и ключ словаря для языка интерфейса. */
+const say = (ok: boolean, key: Key, vars?: Vars): WordDone => ({ ok, message: translate("ru", key, vars), i18n: vars ? { key, vars } : { key } });
+const LATER = (): WordDone => say(false, "tl.dec.err.later");
 
 export async function applyWordCheck(familyId: string, token: string, a: WordAnswer): Promise<WordDone> {
   const db = decisionsDb();
-  if (!db) return { ok: false, message: LATER };
+  if (!db) return LATER();
   const story = await db.wordStory(familyId, a.storyId);
-  if (!story) return { ok: false, message: "Не нашли этот рассказ — обновите страницу." };
+  if (!story) return say(false, "tl.dec.err.story");
   const item = parseUnsure(story.asr_unsure).find((u) => wordKey(story.id, u) === a.key);
-  if (!item) return { ok: false, message: "Этот вопрос уже решён — обновите страницу." };
+  if (!item) return say(false, "tl.dec.err.solved");
   const word = a.pick === "heard" ? item.heard : a.pick === "suggestion" ? cleanWord(item.suggestion) : cleanWord(a.word ?? "");
-  if (!word) return { ok: false, message: a.pick === "own" ? "Впишите слово — так, как оно должно быть в книге." : "Не поняли ответ — обновите страницу и попробуйте ещё раз." };
+  if (!word) return say(false, a.pick === "own" ? "tl.dec.err.own" : "tl.dec.err.answer");
 
   let changed = false;
   const src = wordSource({ ...story, texts: await textsOf([story.id]) });
@@ -81,7 +86,7 @@ export async function applyWordCheck(familyId: string, token: string, a: WordAns
         changed = res.changed;
       } catch (e) {
         console.warn(`[words] ${familyId.slice(0, 8)}/${story.id.slice(0, 8)}: правка ${src.lang} — ${e instanceof Error ? e.message : e}`);
-        return { ok: false, message: e instanceof DraftError ? e.message : LATER };
+        return e instanceof DraftError ? { ok: false, message: e.message } : LATER();
       }
     }
   } else if (word !== item.heard) {
@@ -94,17 +99,16 @@ export async function applyWordCheck(familyId: string, token: string, a: WordAns
         if (changed) await db.markFamilyEdited(story.id);
       } catch (e) {
         console.warn(`[words] ${familyId.slice(0, 8)}/${story.id.slice(0, 8)}: правка — ${e instanceof Error ? e.message : e}`);
-        return { ok: false, message: e instanceof DraftError ? e.message : LATER };
+        return e instanceof DraftError ? { ok: false, message: e.message } : LATER();
       }
     }
   }
   const saved = await saveDecision(familyId, "asr", a.key, { choice: "word", payload: { storyId: story.id, heard: item.heard, word, pick: a.pick } });
-  if (!saved) return { ok: false, message: LATER };
+  if (!saved) return LATER();
   const kind: FamilyEntityKind = wordKind({ ...item, suggestion: a.pick === "heard" ? item.heard : word });
   const learned = await learnWords(dictionary(), familyId, [{ kind, name_ru: word }]).catch(() => [] as string[]);
   console.log(`[words] ${familyId.slice(0, 8)}/${story.id.slice(0, 8)}: ${a.pick}${changed ? ", текст поправлен" : ""}${learned.length ? ", в словаре" : ""}`);
-  const dict = "Слово запомнили — дальше будем писать так.";
-  if (changed) return { ok: true, message: `Поправили в рассказе: «${word}». ${dict}` };
-  if (word === item.heard) return { ok: true, message: `Оставили «${word}». ${dict}` };
-  return { ok: true, message: `Запомнили «${word}» — в тексте рассказа этого места уже нет. ${dict}` };
+  if (changed) return say(true, "tl.word.fixed", { word });
+  if (word === item.heard) return say(true, "tl.word.kept", { word });
+  return say(true, "tl.word.gone", { word });
 }

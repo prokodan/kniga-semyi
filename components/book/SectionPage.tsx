@@ -3,7 +3,7 @@
 // текстом с пометкой «Из рассказа «…» (глава «…»)», а не одной ссылкой. Внизу «← Оглавление» и «Следующая глава →».
 // Получает модель и capabilities, в базу не ходит: та же страница для семьи, центра и киоска.
 import Link from "next/link";
-import { chapterVoiceCaption } from "@/lib/book/narrator";
+import { chapterVoiceIn } from "@/lib/i18n/tails"; // Ф2 (#1450): подпись голоса главы — на языке интерфейса
 import { sectionEyebrow } from "@/lib/book/view/build";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView, SectionView } from "@/lib/book/view/types";
@@ -164,7 +164,7 @@ export function SectionBody({
         {s.listenHref && s.listenCount > 0 ? (
           <a href={s.listenHref} data-testid="listen-chapter" className={`press flex min-h-14 items-center justify-between gap-3 active:bg-paper-deep ${cardCls()}`}>
             <span className="flex flex-col">
-              <span className="font-semibold">{view.storyteller ? chapterVoiceCaption(view.storyteller.gender) : tx.t("ch.listenChapter")}</span>
+              <span className="font-semibold">{view.storyteller ? chapterVoiceIn(view.locale ?? "ru", view.storyteller.gender) : tx.t("ch.listenChapter")}</span>
               <span className="text-sm text-ink-soft">
                 {tx.tp("ch.voices", s.listenCount)}
               </span>

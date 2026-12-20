@@ -1,3 +1,4 @@
+import { translate, type Key, type Vars } from "@/lib/i18n/translate";
 import "server-only";
 // #414 п. 6 (флаг family_review): «семья подтвердила» на сервере. Один вход для всех видов решений. Волна 5 (чат E, #452,
 // флаг book_assembler): блок «Решения» на странице семьи добавил свои виды сюда — decideByFamily: противоречие между
@@ -35,54 +36,56 @@ export async function confirmByFamily(familyId: string, ref: DecisionRef): Promi
 
 export interface Decided {
   ok: boolean;
-  /** Что сказать семье */
+  /** Что сказать семье (по-русски, как было) */
   message: string;
+  /** Ф2 (#1450): то же на языке интерфейса — ключ словаря (tl.dec.*); нет — только message */
+  i18n?: { key: Key; vars?: Vars };
   /** Решение о показе главы поменялось — главе нужен шаг сборщика (перевод, связка) */
   chapter?: Pick<BookChapter, "family_id" | "storyteller_id" | "block">;
 }
 
 const KEY = /^[0-9a-f-]{8,64}$/i;
 
-const DONE: Readonly<Record<DecisionChoice, string>> = {
-  keep: "Оставили как есть.",
-  reopen: "Вернули вопрос.",
-  show: "Рецепт будет в книге — пересоберите PDF, чтобы он появился.",
-  hide: "Рецепт в книгу не пойдёт — пересоберите PDF, чтобы он исчез.",
-  stories: "",
-  chapter: "",
-  reset: "",
-  story: "",
-  word: "",
+const DONE: Readonly<Partial<Record<DecisionChoice, Key>>> = {
+  keep: "tl.dec.done.keep",
+  reopen: "tl.dec.done.reopen",
+  show: "tl.dec.done.show",
+  hide: "tl.dec.done.hide",
 };
+
+/** Ответ семье: русский текст (как было) и ключ словаря для языка интерфейса. */
+const say = (ok: boolean, key: Key, vars?: Vars): Decided => ({ ok, message: translate("ru", key, vars), i18n: vars ? { key, vars } : { key } });
 
 /** Решение семьи по вопросу блока «Решения». Недопустимый ответ ничего не меняет. */
 export async function decideByFamily(familyId: string, ref: { type: DecisionKind; id: string }, choice: DecisionChoice): Promise<Decided> {
-  if (!KEY.test(ref.id) || !CHOICES_BY_KIND[ref.type]?.includes(choice)) return { ok: false, message: "Не поняли ответ — обновите страницу и попробуйте ещё раз." };
+  if (!KEY.test(ref.id) || !CHOICES_BY_KIND[ref.type]?.includes(choice)) return say(false, "tl.dec.err.answer");
   if (ref.type === "chapter") return decideChapter(familyId, ref.id, choice);
   // «Как в рассказе» правит анкету, а не решение: нужен сам вопрос (applyProfileFromStory)
   // «Проверьте слово» меняет текст рассказа — своё действие (applyWordCheck), не общее решение
-  if (choice === "story" || ref.type === "asr") return { ok: false, message: "Не поняли ответ — обновите страницу и попробуйте ещё раз." };
+  if (choice === "story" || ref.type === "asr") return say(false, "tl.dec.err.answer");
   // «вернуть вопрос» и «печатать рецепт» (так по умолчанию) — снять решение
   const saved = await saveDecision(familyId, ref.type, ref.id, { choice: choice === "reopen" || choice === "show" ? null : choice });
-  return saved ? { ok: true, message: DONE[choice] } : { ok: false, message: "Пока не получилось сохранить. Попробуйте ещё раз чуть позже." };
+  const done = DONE[choice];
+  return saved ? (done ? say(true, done) : { ok: true, message: "" }) : say(false, "tl.dec.err.later");
 }
 
 /** Показ главы: то же правило, что у команды в /admin/chapters (planReview), и то же поле book_chapters.review. */
 async function decideChapter(familyId: string, id: string, choice: DecisionChoice): Promise<Decided> {
   const db = decisionsDb();
-  if (!db) return { ok: false, message: "Пока не получилось сохранить. Попробуйте ещё раз чуть позже." };
+  if (!db) return say(false, "tl.dec.err.later");
   const row = await db.chapterRow(familyId, id);
-  if (!row) return { ok: false, message: "Не нашли эту главу — обновите страницу." };
+  if (!row) return say(false, "tl.dec.err.chapter");
   const plan = planReview(row, choice, FAMILY_BY);
-  if (!plan.ok) return { ok: false, message: plan.message };
+  if (!plan.ok) return { ok: false, message: plan.message, i18n: { key: "tl.dec.err.view" } };
   const failed = await db.setChapterReview(familyId, id, plan.review);
   if (failed) {
     console.warn(`[decisions] ${familyId.slice(0, 8)}/${row.block}: показ главы — ${failed}`);
-    return { ok: false, message: "Пока не получилось сохранить. Попробуйте ещё раз чуть позже." };
+    return say(false, "tl.dec.err.later");
   }
   console.log(`[decisions] ${familyId.slice(0, 8)}/${row.block}: семья — ${choice}`);
-  const message = choice === "reset" ? "Вернули, как было." : plan.message;
-  return { ok: true, message, chapter: { family_id: row.family_id, storyteller_id: row.storyteller_id, block: row.block } };
+  const message = choice === "reset" ? translate("ru", "tl.dec.done.reset") : plan.message;
+  const key: Key = choice === "reset" ? "tl.dec.done.reset" : choice === "stories" ? "tl.dec.done.stories" : "tl.dec.done.chapter";
+  return { ok: true, message, i18n: { key }, chapter: { family_id: row.family_id, storyteller_id: row.storyteller_id, block: row.block } };
 }
 
 /**
@@ -98,20 +101,20 @@ export const STORY_FIXABLE: readonly ProfileField[] = ["birth_year", "birth_plac
  * на древе (treeEditor: тексты глав не меняются; такое имя уже есть у человека из рассказов — это он и есть, склеиваем).
  */
 export async function applyProfileFromStory(familyId: string, storytellerId: string, c: ProfileConflict): Promise<Decided> {
-  if (!STORY_FIXABLE.includes(c.field)) return { ok: false, message: "Это поправьте на древе семьи." };
+  if (!STORY_FIXABLE.includes(c.field)) return say(false, "tl.dec.err.tree");
   const db = decisionsDb();
-  if (!db) return { ok: false, message: "Пока не получилось сохранить. Попробуйте ещё раз чуть позже." };
+  if (!db) return say(false, "tl.dec.err.later");
   if (c.field === "mother" || c.field === "father") return renameParent(db, familyId, storytellerId, c);
   const year = Number(c.story.value);
   const patch = c.field === "birth_year" ? (Number.isInteger(year) && year >= 1880 && year <= 2030 ? { birth_year: year } : null) : { birth_place: c.story.value.trim().slice(0, 120) };
-  if (!patch) return { ok: false, message: "Не поняли год — поправьте анкету вручную." };
+  if (!patch) return say(false, "tl.dec.err.year");
   const failedPatch = await db.setStorytellerProfile(familyId, storytellerId, patch);
   if (failedPatch) {
     console.warn(`[decisions] ${familyId.slice(0, 8)}: анкета по рассказу — ${failedPatch}`);
-    return { ok: false, message: "Пока не получилось сохранить. Попробуйте ещё раз чуть позже." };
+    return say(false, "tl.dec.err.later");
   }
   console.log(`[decisions] ${familyId.slice(0, 8)}: анкета ${c.field} — как в рассказе`);
-  return { ok: true, message: "Готово — книга пересоберётся." };
+  return say(true, "tl.dec.done.rebuild");
 }
 
 /** #772: найти родителя рассказчика, которого вписала семья (то же, что читает анкета — lib/book/level/profile-db.ts). */
@@ -128,15 +131,15 @@ export async function parentEntityId(db: DecisionsDb, familyId: string, storytel
 
 async function renameParent(db: DecisionsDb, familyId: string, storytellerId: string, c: ProfileConflict): Promise<Decided> {
   const name = c.story.value.trim().slice(0, 80);
-  if (!name) return { ok: false, message: "Не поняли имя — поправьте его на древе." };
+  if (!name) return say(false, "tl.dec.err.name");
   try {
     const id = await parentEntityId(db, familyId, storytellerId, c);
-    if (!id) return { ok: false, message: "Не нашли этого человека на древе — поправьте имя там." };
+    if (!id) return say(false, "tl.dec.err.person");
     await treeEditor().update(familyId, id, { name });
   } catch (e) {
     console.warn(`[decisions] ${familyId.slice(0, 8)}: имя на древе по рассказу — ${e instanceof Error ? e.message : e}`);
-    return { ok: false, message: e instanceof Error && e.name === "TreeEditError" ? e.message : "Пока не получилось сохранить. Попробуйте ещё раз чуть позже." };
+    return e instanceof Error && e.name === "TreeEditError" ? { ok: false, message: e.message } : say(false, "tl.dec.err.later");
   }
   console.log(`[decisions] ${familyId.slice(0, 8)}: древо ${c.field} — как в рассказе`);
-  return { ok: true, message: "Готово — книга пересоберётся." };
+  return say(true, "tl.dec.done.rebuild");
 }

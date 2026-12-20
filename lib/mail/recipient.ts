@@ -7,6 +7,7 @@ import { decryptField, emailAad } from "@/lib/auth/crypto";
 import { cabinetStore } from "@/lib/db/cabinet";
 import { siteUrl } from "@/lib/hosting";
 import { getMailer, type MailParams, type MailTemplate } from "./index";
+import { familyMailLang, withMailLang } from "./lang";
 
 export async function ownerEmail(familyId: string): Promise<string | null> {
   const e = authEnv();
@@ -30,7 +31,8 @@ export async function mailOwner<T extends MailTemplate>(familyId: string, templa
       console.info(`[mail] письмо ${template}: у книги ${familyId.slice(0, 8)} нет владельца с почтой — не отправлено`);
       return false;
     }
-    await getMailer().send(template, to, params);
+    // Ф2 (#1198): письмо о книге — на языке семьи (флаг i18n_v1), и из фоновых заданий
+    await withMailLang(await familyMailLang(familyId), () => getMailer().send(template, to, params));
     return true;
   } catch (e) {
     console.error(`[mail] письмо ${template}:`, e instanceof Error ? e.message.slice(0, 120) : "ошибка");

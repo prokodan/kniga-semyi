@@ -9,7 +9,7 @@ import { flag } from "@/lib/flags";
 import { requireActor, STAFF_VIEW } from "@/lib/authz/server";
 import { siteUrl } from "@/lib/hosting";
 import type { MailTemplate } from "@/lib/mail/port";
-import { renderV3, RU_ONLY } from "@/lib/mail/v3/content";
+import { renderV3, RU_ONLY, mailLang } from "@/lib/mail/v3/content";
 import { sampleParams } from "@/lib/mail/v3/samples";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +27,7 @@ export default async function MailPreviewPage({ searchParams }: { searchParams: 
   }
   const sp = await searchParams;
   const theme = sp.theme === "dark" ? "dark" : "light";
-  const lang = sp.lang === "en" ? "en" : "ru";
+  const lang = mailLang(typeof sp.lang === "string" ? sp.lang : null); // Ф2 (#1198): шесть языков писем
   // Картинки — с этого же сайта: на локальном запуске адреса сайта в окружении нет.
   const h = await headers();
   const host = h.get("host") ?? "localhost:3000";
@@ -59,6 +59,10 @@ export default async function MailPreviewPage({ searchParams }: { searchParams: 
         {choice("theme", "dark", "Тёмная")}
         {choice("lang", "ru", "Русский")}
         {choice("lang", "en", "English")}
+        {choice("lang", "kk", "Қазақша")}
+        {choice("lang", "ko", "한국어")}
+        {choice("lang", "uk", "Українська")}
+        {choice("lang", "tr", "Türkçe")}
       </nav>
       {(Object.keys(samples) as MailTemplate[]).map((t) => {
         const m = renderV3(t, samples[t], { origin, lang, theme });
@@ -66,7 +70,7 @@ export default async function MailPreviewPage({ searchParams }: { searchParams: 
           <section key={t} className="flex flex-col gap-2" data-mail-preview={t}>
             <h2 className="text-sm text-muted">
               {t}
-              {lang === "en" && RU_ONLY.has(t) ? " · пока только по-русски" : ""}
+              {lang !== "ru" && RU_ONLY.has(t) ? " · пока только по-русски" : ""}
             </h2>
             <p className="text-base text-ink">Тема: {m.subject}</p>
             <iframe title={t} srcDoc={m.html} sandbox="" className="h-[760px] w-full rounded-card border border-line" />

@@ -9,13 +9,18 @@ import { BLOCKS } from "@/content/questions/blocks";
 import { sha256, stableStringify } from "@/lib/ai/util";
 import { chapterNumber } from "@/lib/book/chapters";
 import type { BookLevel } from "@/lib/book/level";
-import { conflictText, type FactConflict } from "@/lib/book/level/conflicts";
-import { PROFILE_FIELD_RU, profileConflictText, type ProfileConflict } from "@/lib/book/level/profile";
+import type { FactConflict } from "@/lib/book/level/conflicts";
+import type { ProfileConflict } from "@/lib/book/level/profile";
 import type { FamilyRecipe } from "@/lib/book/level/recipe";
 import { activeReview, canShowAnyway, canShowAsStories, isMainRow } from "@/lib/book/level/review";
-import { unclearText, type UnclearPlace } from "@/lib/book/level/unclear";
+import type { UnclearPlace } from "@/lib/book/level/unclear";
 import type { BookChapter, LifeBlock } from "@/lib/types";
 import type { DecisionChoice, DecisionKind } from "./shared";
+import { FAMILY_BY } from "./shared";
+import { blockIn, blockNameIn, decisionsCountIn } from "@/lib/i18n/tails";
+import { makeT, type T } from "@/lib/i18n/translate";
+import { upperIn } from "@/lib/i18n/case";
+import type { Locale } from "@/lib/i18n/locales";
 import type { WordCheck } from "./words";
 
 export interface DecisionAction {
@@ -99,13 +104,11 @@ export const profileKey = (c: ProfileConflict) => key("profile", c.field, c.prof
 /** Неразборчивое место: история и число мест (дописали и перезаписали — мест стало меньше — вопрос новый). */
 export const unclearKey = (p: UnclearPlace) => key("unclear", p.storyId, p.count);
 
-const storyLink = (token: string, storyId: string, label: string): DecisionLink => ({ href: `/chapter/${storyId}?token=${encodeURIComponent(token)}`, label });
+const linkTo = (token: string, storyId: string, label: string): DecisionLink => ({ href: `/chapter/${storyId}?token=${encodeURIComponent(token)}`, label });
 /** #772: правка рассказа с подсказкой из «Решений»: сейчас здесь was, а в главе where — now. */
 export const draftHint = (token: string, storyId: string, hint: { was: string; now: string; where: string }): string =>
   `/draft/${storyId}?${new URLSearchParams({ token, was: hint.was, now: hint.now, where: hint.where }).toString()}`;
-const KEEP: DecisionAction = { choice: "keep", label: "Оставить как есть" };
-const REOPEN: DecisionAction = { choice: "reopen", label: "Вернуть вопрос" };
-const blockTitle = (b: LifeBlock) => BLOCKS.find((x) => x.id === b)?.ru ?? b;
+const capIn = (s: string, locale: Locale) => (s ? upperIn(s[0]!, locale) + s.slice(1) : s);
 
 export interface DecisionsInput {
   token: string;
@@ -118,46 +121,59 @@ export interface DecisionsInput {
   stored: readonly StoredChoice[];
   /** Чат C (флаг asr_review): карточки «Проверьте слово» (lib/decisions/words-db.ts); нет — пусто */
   words?: readonly WordCheck[];
+  /** Ф2 (#1450): язык подписей (ключи tl.dec.* словаря); не задан — русский, как было */
+  locale?: Locale;
 }
 
 export function decisionsView(o: DecisionsInput): DecisionsView {
+  const locale = o.locale ?? "ru";
+  const t: T = makeT(locale);
+  // названия глав в данных — русские названия разделов («Детство»): на языке интерфейса
+  const ch = (name: string) => blockNameIn(locale, name);
+  const KEEP: DecisionAction = { choice: "keep", label: t("tl.dec.keep") };
+  const REOPEN: DecisionAction = { choice: "reopen", label: t("tl.dec.reopen") };
+  const storyLink = (token: string, storyId: string, label: string): DecisionLink => linkTo(token, storyId, label);
   const choiceOf = (kind: DecisionKind, k: string) => o.stored.find((d) => d.kind === kind && d.key === k)?.choice ?? null;
   const questions: DecisionItem[] = [];
   const question = (item: Omit<DecisionItem, "actions" | "done">) => {
     const kept = choiceOf(item.ref.type, item.ref.id) === "keep";
-    questions.push({ ...item, actions: kept ? [REOPEN] : [KEEP], done: kept ? "Оставили как есть" : null });
+    questions.push({ ...item, actions: kept ? [REOPEN] : [KEEP], done: kept ? t("tl.dec.kept") : null });
   };
 
   for (const c of o.level.conflicts) {
-    const year = (v: string) => (c.kind === "year" ? `${v} год` : v);
+    const year = (v: string) => (c.kind === "year" ? t("tl.dec.year", { v }) : v);
+    // как conflictText (lib/book/level/conflicts.ts): «год» — только у первого значения
+    const fact = t("tl.dec.conflict.fact", { subject: c.subject, a: ch(c.a.chapter), va: year(c.a.value), b: ch(c.b.chapter), vb: c.b.value });
     question({
       ref: { type: "conflict", id: conflictKey(c) },
-      title: c.kind === "year" ? "Год в двух главах разный" : "Место в двух главах разное",
-      text: `${conflictText(c)} Мы ничего не меняли — откройте рассказ, где закралась неточность, и поправьте его. Если так и было — оставьте как есть.`,
-      links: [c.a, c.b].map((side) => storyLink(o.token, side.storyId, `«${side.title}» · ${side.chapter}`)),
-      change: { what: c.subject, was: year(c.a.value), wasWhere: `в главе «${c.a.chapter}»`, now: year(c.b.value), nowWhere: `в главе «${c.b.chapter}»` },
+      title: c.kind === "year" ? t("tl.dec.conflict.year") : t("tl.dec.conflict.place"),
+      text: t("tl.dec.conflict.text", { fact }),
+      links: [c.a, c.b].map((side) => storyLink(o.token, side.storyId, t("tl.dec.storyIn", { title: side.title, chapter: ch(side.chapter) }))),
+      change: { what: c.subject, was: year(c.a.value), wasWhere: t("tl.dec.inChapter", { chapter: ch(c.a.chapter) }), now: year(c.b.value), nowWhere: t("tl.dec.inChapter", { chapter: ch(c.b.chapter) }) },
       // #772: «Как в главе «А»» — открыть рассказ стороны Б и поправить там значение на значение А (и наоборот)
       asIn: [
-        { href: draftHint(o.token, c.b.storyId, { was: c.b.value, now: c.a.value, where: c.a.chapter }), label: `Как в главе «${c.a.chapter}»` },
-        { href: draftHint(o.token, c.a.storyId, { was: c.a.value, now: c.b.value, where: c.b.chapter }), label: `Как в главе «${c.b.chapter}»` },
+        { href: draftHint(o.token, c.b.storyId, { was: c.b.value, now: c.a.value, where: c.a.chapter }), label: t("tl.dec.asIn", { chapter: ch(c.a.chapter) }) },
+        { href: draftHint(o.token, c.a.storyId, { was: c.a.value, now: c.b.value, where: c.b.chapter }), label: t("tl.dec.asIn", { chapter: ch(c.b.chapter) }) },
       ],
     });
   }
   for (const c of o.level.profile) {
     const birth = c.field === "birth_year" || c.field === "birth_place";
-    const value = (v: string) => (c.field === "birth_year" ? `${v} год` : v);
-    const what = PROFILE_FIELD_RU[c.field];
+    const value = (v: string) => (c.field === "birth_year" ? t("tl.dec.year", { v }) : v);
+    const what = t(`tl.dec.field.${c.field}`);
+    // как profileConflictText (lib/book/level/profile.ts)
+    const fact = t("tl.dec.profile.fact", { what: capIn(what, locale), p: value(c.profile), title: c.story.title, chapter: ch(c.story.chapter), s: value(c.story.value) });
     question({
       ref: { type: "profile", id: profileKey(c) },
-      title: "В анкете и в рассказе по-разному",
-      text: `${profileConflictText(c)} В книге останется так, как рассказано; ${birth ? "на обложке — как в анкете" : "на древе — как вписали вы"}. Поправьте рассказ, если неточность в нём.`,
-      links: [storyLink(o.token, c.story.storyId, `«${c.story.title}» · ${c.story.chapter}`)],
+      title: t("tl.dec.profile.title"),
+      text: t("tl.dec.profile.text", { fact, where: birth ? t("tl.dec.profile.cover") : t("tl.dec.profile.tree") }),
+      links: [storyLink(o.token, c.story.storyId, t("tl.dec.storyIn", { title: c.story.title, chapter: ch(c.story.chapter) }))],
       change: {
-        what: birth ? what[0]!.toUpperCase() + what.slice(1) : `Древо: ${what}`,
+        what: birth ? capIn(what, locale) : t("tl.dec.tree", { what }),
         was: value(c.profile),
-        wasWhere: birth ? "в анкете" : "на древе",
+        wasWhere: birth ? t("tl.dec.inForm") : t("tl.dec.onTree"),
         now: value(c.story.value),
-        nowWhere: `в рассказе «${c.story.title}»`,
+        nowWhere: t("tl.dec.inStory", { title: c.story.title }),
       },
       // #772: имя мамы / папы «Как в рассказе» — переименовать человека древа (applyProfileFromStory)
       fromStory: true,
@@ -167,9 +183,9 @@ export function decisionsView(o: DecisionsInput): DecisionsView {
   for (const p of o.level.unclear) {
     question({
       ref: { type: "unclear", id: unclearKey(p) },
-      title: "Здесь было неразборчивое место",
-      text: `${unclearText(p)}${p.around.length ? ` Расслышали так: ${p.around.map((a) => `«${a}»`).join(", ")}.` : ""}`,
-      links: [storyLink(o.token, p.storyId, p.title ? `Открыть «${p.title}»` : "Открыть рассказ")],
+      title: t("tl.dec.unclear.title"),
+      text: `${unclearIn(t, p)}${p.around.length ? t("tl.dec.unclear.heard", { list: p.around.map((a) => `«${a}»`).join(", ") }) : ""}`,
+      links: [storyLink(o.token, p.storyId, p.title ? t("tl.dec.open", { title: p.title }) : t("tl.dec.openStory"))],
     });
   }
 
@@ -179,15 +195,15 @@ export function decisionsView(o: DecisionsInput): DecisionsView {
     const voice = "voiceStoryId" in r;
     return {
       ref: { type: "recipe", id: r.storyId },
-      title: r.dish ? `Рецепт семьи: ${r.dish}` : "Рецепт семьи",
-      text: hidden
-        ? "Вы решили не печатать этот рецепт в книге."
-        : voice
-          ? "Рецепт разложен по шагам из ответов рассказчика — его словами, мы ничего не добавляли. В книге он будет в разделе «Рецепты нашей семьи», после «Наказа внукам»."
-          : "Рецепт собран из рассказа — словами рассказчика, мы ничего не добавляли. В книге он встанет рядом с главой, где о нём рассказано.",
-      links: [voice ? { href: `/f/${encodeURIComponent(o.token)}/recipes`, label: "Рецепты нашей семьи" } : storyLink(o.token, r.storyId, r.storyTitle ? `Рассказ «${r.storyTitle}»` : "Открыть рассказ")],
-      actions: [hidden ? { choice: "show", label: "Печатать в книге" } : { choice: "hide", label: "Не печатать в книге" }],
-      done: hidden ? "Не печатаем" : null,
+      title: r.dish ? t("tl.dec.recipe.dish", { dish: r.dish }) : t("tl.dec.recipe"),
+      text: hidden ? t("tl.dec.recipe.hidden") : voice ? t("tl.dec.recipe.voice") : t("tl.dec.recipe.story"),
+      links: [
+        voice
+          ? { href: `/f/${encodeURIComponent(o.token)}/recipes`, label: t("tl.dec.recipes") }
+          : storyLink(o.token, r.storyId, r.storyTitle ? t("tl.dec.recipe.storyLink", { title: r.storyTitle }) : t("tl.dec.openStory")),
+      ],
+      actions: [hidden ? { choice: "show", label: t("tl.dec.print") } : { choice: "hide", label: t("tl.dec.noPrint") }],
+      done: hidden ? t("tl.dec.notPrinted") : null,
       recipe: r,
     };
   });
@@ -196,16 +212,16 @@ export function decisionsView(o: DecisionsInput): DecisionsView {
   for (const row of o.rows) {
     if (!o.storytellerId || row.storyteller_id !== o.storytellerId || !isMainRow(row)) continue;
     const review = activeReview(row);
-    const name = `Глава ${chapterNumber(row.block, o.blocks)} · ${blockTitle(row.block)}`;
-    const who = review ? ` Так решили: ${review.by}.` : "";
+    const name = t("tl.dec.chapterName", { n: chapterNumber(row.block, o.blocks), title: blockIn(locale, row.block, row.block) });
+    const who = review ? t("tl.dec.who", { by: review.by === FAMILY_BY ? t("tl.dec.by.family") : review.by }) : "";
     if (canShowAsStories(row)) {
       const asStories = review?.show === "stories";
       views.push({
         ref: { type: "chapter", id: row.id },
         title: name,
-        text: asStories ? `Показывается рассказами.${who}` : "Показывается главой — одним связным текстом из рассказов.",
+        text: asStories ? t("tl.dec.asStories", { who }) : t("tl.dec.asChapter"),
         links: [],
-        actions: [asStories ? { choice: "reset", label: "Показывать главой" } : { choice: "stories", label: "Показывать рассказами" }],
+        actions: [asStories ? { choice: "reset", label: t("tl.dec.showChapter") } : { choice: "stories", label: t("tl.dec.showStories") }],
         done: null,
         block: row.block,
         chapterText: row.text?.trim() || undefined,
@@ -216,11 +232,9 @@ export function decisionsView(o: DecisionsInput): DecisionsView {
       views.push({
         ref: { type: "chapter", id: row.id },
         title: name,
-        text: released
-          ? `Показывается главой.${who}`
-          : "Показывается рассказами: собранный текст главы читается не так гладко, как рассказы по отдельности. Прочитайте его и решите сами.",
+        text: released ? t("tl.dec.released", { who }) : t("tl.dec.held"),
         links: [],
-        actions: [released ? { choice: "reset", label: "Показывать рассказами" } : { choice: "chapter", label: "Показывать главой" }],
+        actions: [released ? { choice: "reset", label: t("tl.dec.showStories") } : { choice: "chapter", label: t("tl.dec.showChapter") }],
         done: null,
         block: row.block,
         chapterText: row.text?.trim() || undefined,
@@ -238,11 +252,16 @@ export function decisionsView(o: DecisionsInput): DecisionsView {
   return { open, done: questions.filter((q) => q.done), recipes, views, words, count: open.length + words.length };
 }
 
-/** «3 вопроса ждут вас» / «1 вопрос ждёт вас». */
+/** «3 вопроса ждут вас» / «1 вопрос ждёт вас»; Ф2 (#1450): на языке интерфейса — decisionsCountIn (lib/i18n/tails.ts). */
 export function decisionsCountText(n: number): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return `${n} вопрос ждёт вас`;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return `${n} вопроса ждут вас`;
-  return `${n} вопросов ждут вас`;
+  return decisionsCountIn("ru", n);
+}
+
+/** Как unclearText (lib/book/level/unclear.ts) — на языке подписей. */
+function unclearIn(t: T, p: UnclearPlace): string {
+  return t("tl.dec.unclear.text", {
+    where: p.title ? t("tl.dec.unclear.where", { title: p.title }) : t("tl.dec.unclear.whereAny"),
+    what: p.count === 1 ? t("tl.dec.unclear.one") : t("tl.dec.unclear.many"),
+    mark: p.inText ? t("tl.dec.unclear.marked") : t("tl.dec.unclear.missing"),
+  });
 }

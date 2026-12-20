@@ -4,7 +4,8 @@
 
 /** Что в письме. Всё — обычный текст: экранирует лейаут. */
 export interface MailDoc {
-  lang: "ru" | "en";
+  /** Ф2 (#1198): язык письма — шесть языков интерфейса (было ru · en) */
+  lang: "ru" | "en" | "kk" | "ko" | "uk" | "tr";
   subject: string;
   /** Строка предпросмотра в списке писем (в самом письме не видна). Кода здесь нет. */
   preheader: string;
@@ -28,7 +29,8 @@ export interface MailDoc {
 
 export const MAIL_WIDTH = 600;
 export const SUPPORT_EMAIL = "help@memoroots.com";
-export const BRAND_NAME = { ru: "Книга семьи", en: "Family Book" } as const;
+// Ф2 (#1198): «Книга семьи» на языке письма — как бренд PDF книги на любом языке (ANY_PDF_TEXT, решение 18.12, A-05 #1398)
+export const BRAND_NAME = { ru: "Книга семьи", en: "Family Book", kk: "Отбасы кітабы", ko: "가족의 책", uk: "Книга родини", tr: "Aile Kitabı" } as const;
 
 /** theme: auto — светлое письмо с тёмной темой по prefers-color-scheme; light / dark — принудительно (предпросмотр в админке). */
 export type MailTheme = "auto" | "light" | "dark";

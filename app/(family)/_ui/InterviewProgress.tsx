@@ -51,9 +51,9 @@ export function InterviewProgress({
           return (
             <li
               key={b.id}
-              title={b.ru}
+              title={b[locale] ?? b.ru}
               aria-current={st === "current" ? "step" : undefined}
-              aria-label={`${b.ru}: ${stateWord(t, st)}`}
+              aria-label={`${b[locale] ?? b.ru}: ${stateWord(t, st)}`}
               className={`flex flex-1 items-center justify-center rounded-full ${large ? "h-9 text-lg" : "h-6 text-sm"} ${cls}`}
             >
               {st === "done" ? "✓" : st === "current" ? ORDER.indexOf(b.id) + 1 : ""}
@@ -92,7 +92,7 @@ function InterviewProgressV3({
   line: string | null;
   chapterLine: string | null;
 }) {
-  const { t } = useT();
+  const { t, locale } = useT(); // Ф2 (i18n): названия разделов — на языке интерфейса
   const steps = current ? questionSteps(progress) : null;
   return (
     <div className="flex flex-col gap-3" data-testid="record-progress-v3">
@@ -119,9 +119,9 @@ function InterviewProgressV3({
             return (
               <li
                 key={b.id}
-                title={b.ru}
+                title={b[locale] ?? b.ru}
                 aria-current={st === "current" ? "step" : undefined}
-                aria-label={`${b.ru}: ${stateWord(t, st)}`}
+                aria-label={`${b[locale] ?? b.ru}: ${stateWord(t, st)}`}
                 className={`flex h-8 flex-1 items-center justify-center rounded-full text-lg ${cls}`}
               >
                 {st === "done" ? "✓" : st === "current" ? ORDER.indexOf(b.id) + 1 : ""}

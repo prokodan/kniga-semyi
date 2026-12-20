@@ -3,6 +3,7 @@
 // прежнего блока «Решения» (decideByFamily), и ещё «Как в рассказе» — анкета рассказчика берёт значение из рассказа
 // (applyProfileFromStory). Показ главы поменялся — шаг сборщика (перевод, связка), как в /admin/chapters.
 // Работает и без JavaScript: форма → ответ → возврат на страницу «Решения» с подтверждением.
+import type { Key, Vars } from "@/lib/i18n/translate";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { hookStoryDirty, markAndFire } from "@/lib/book/assemble/refresh";
@@ -30,6 +31,8 @@ export async function decidePageAction(fd: FormData): Promise<void> {
     redirect(`${path}?${new URLSearchParams({ [ok ? "decided" : "undecided"]: message.slice(0, 300) }).toString()}`);
   };
   const { family, storyteller } = view;
+  // Ф2 (#1450): ответ решения — на языке интерфейса (ключ словаря от lib/decisions); на русском — тот же текст
+  const said = (r: { message: string; i18n?: { key: Key; vars?: Vars } }) => (r.i18n ? t(r.i18n.key, r.i18n.vars) : r.message);
   if (!isDecisionKind(type) || !isDecisionChoice(choice)) back(t("dec.badAnswer"), false);
 
   // чат C: «Проверьте слово» — слово в тексте рассказа и в словаре семьи, карточка уходит
@@ -40,7 +43,7 @@ export async function decidePageAction(fd: FormData): Promise<void> {
     revalidatePath(`/chapter/${String(fd.get("story") ?? "").trim()}`);
     // чат T: слово поменялось в тексте рассказа — его глава пересоберётся после окна тишины
     if (res.ok) hookStoryDirty(await requestOrigin(), String(fd.get("story") ?? "").trim(), "decision");
-    back(res.message, res.ok);
+    back(said(res), res.ok);
   }
 
   let done: Decided;
@@ -54,5 +57,5 @@ export async function decidePageAction(fd: FormData): Promise<void> {
   const key = done.ok && done.chapter ? { familyId: done.chapter.family_id, storytellerId: done.chapter.storyteller_id, block: done.chapter.block } : null;
   // чат T: не прямой шаг, а отметка с окном тишины — несколько решений подряд дают одну пересборку
   if (key) markAndFire(await requestOrigin(), key, "decision");
-  back(done.ok ? t("dec.rebuild") : done.message, done.ok);
+  back(done.ok ? t("dec.rebuild") : said(done), done.ok);
 }

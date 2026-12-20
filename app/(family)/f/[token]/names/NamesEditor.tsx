@@ -16,7 +16,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { ConfirmButton } from "@/components/decisions/ConfirmButton";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { namesSavedIn } from "@/lib/i18n/tails";
+import type { BookLang } from "@/lib/types";
 import type { FamilyEntity, FamilyEntityKind } from "@/lib/types";
 
 /** Запись словаря (name_kk — #298, в FamilyEntity с #370). */
@@ -47,10 +49,13 @@ interface Notice {
   book?: boolean;
 }
 
-async function send(url: string, method: string, body: unknown): Promise<{ ok: boolean; offline?: boolean; data: { message?: string; bookOutdated?: boolean } }> {
+/** Ответ ручки словаря: сообщение (по-русски) и что сделано — по этому Ф2 (#1450) пишет ответ на языке интерфейса. */
+type Saved = { message?: string; bookOutdated?: boolean; chapters?: number; retranslate?: unknown[]; spelled?: boolean };
+
+async function send(url: string, method: string, body: unknown): Promise<{ ok: boolean; offline?: boolean; data: Saved }> {
   try {
     const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const data = (await res.json().catch(() => ({}))) as { message?: string; bookOutdated?: boolean };
+    const data = (await res.json().catch(() => ({}))) as Saved;
     return { ok: res.ok, data };
   } catch {
     return { ok: false, offline: true, data: {} };
@@ -67,6 +72,7 @@ export function NamesEditor({
   to = "на казахский", // i18n-ok: значение по умолчанию для русского интерфейса, как было
   review = false,
   readOnly = false,
+  langs,
 }: {
   token: string;
   entities: Entity[];
@@ -81,15 +87,20 @@ export function NamesEditor({
   review?: boolean;
   /** А5-2 (#1108, флаг accounts_v1): читатель — словарь без «Исправить», «Это тот же…», «Имя верное» и «Добавить в словарь» */
   readOnly?: boolean;
+  /** Ф2 (#1450): языки книги — для ответа после правки на языке интерфейса («переводы … обновятся») */
+  langs?: readonly BookLang[];
 }) {
   const router = useRouter();
   const { t } = useT();
+  const { locale } = useLocale();
   const [notice, setNotice] = useState<Notice | null>(null);
   const api = `/api/families/${encodeURIComponent(token)}/entities`;
   const titles = new Map(chapters.map((c) => [c.id, c.title]));
 
   const done = (r: Awaited<ReturnType<typeof send>>) => {
-    setNotice({ ok: r.ok, text: r.data.message ?? (r.offline ? t("dec.offline") : r.ok ? t("dr.srv.saved") : t("dr.saveFail")), book: r.ok && r.data.bookOutdated });
+    // Ф2 (#1450): удачная правка — ответ на языке интерфейса по тому, что сделано (на русском — сообщение ручки, как было)
+    const own = locale !== "ru" && r.ok && (r.data.chapters !== undefined || r.data.spelled) ? namesSavedIn(locale, r.data, langs ?? ["ru"]) : null;
+    setNotice({ ok: r.ok, text: own ?? r.data.message ?? (r.offline ? t("dec.offline") : r.ok ? t("dr.srv.saved") : t("dr.saveFail")), book: r.ok && r.data.bookOutdated });
     if (r.ok) router.refresh();
     return r.ok;
   };

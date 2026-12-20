@@ -7,6 +7,8 @@ import { siteUrl } from "@/lib/hosting";
 import { trackNow } from "@/lib/analytics/track";
 import { getMailer } from "../index";
 import { ownerEmail } from "../recipient";
+import { familyMailLang, withMailLang } from "../lang";
+import type { MailLang } from "../v3/content";
 import type { LifecycleDeps } from "./run";
 import { TEMPLATE_OF } from "./rules";
 import { unsubToken } from "./unsub";
@@ -26,10 +28,16 @@ export function lifecycleDeps(origin?: string | null): LifecycleDeps | null {
   const e = authEnv();
   if (!store || !e.ok) return null;
   const mailer = getMailer();
+  // Ф2 (#1198): письмо цикла — на языке семьи; язык запоминаем вместе с адресатом (адрес — только ключ в памяти процесса)
+  const langOf = new Map<string, MailLang | null>();
   return {
     store,
-    recipient: (_accountId, familyId) => ownerEmail(familyId),
-    send: (template, to, params) => mailer.send(template, to, params),
+    recipient: async (_accountId, familyId) => {
+      const to = await ownerEmail(familyId);
+      if (to) langOf.set(to, await familyMailLang(familyId));
+      return to;
+    },
+    send: (template, to, params) => withMailLang(langOf.get(to) ?? null, () => mailer.send(template, to, params)),
     bookUrl: (familyId, type) => lifecycleBookUrl(familyId, TEMPLATE_OF[type], origin),
     unsubscribeUrl: (accountId) => `${base(origin)}/api/mail/unsubscribe?t=${unsubToken(e.keys.pepper, accountId)}`,
     track: (familyId, type) => trackNow("mail_sent", familyId, { t: TEMPLATE_OF[type] }),

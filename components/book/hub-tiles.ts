@@ -9,7 +9,7 @@
 // «Решения» открываются у читателя только для просмотра (А5-2, #1108), «Сказки и истории» — чтение готовых книжек.
 import type { Locale } from "@/lib/i18n/locales";
 import { makeT, makeTp } from "@/lib/i18n/translate";
-import { decisionsCountText } from "@/lib/decisions/items";
+import { decisionsCountIn } from "@/lib/i18n/tails";
 import { NAMES_CHANGED_NOTE } from "@/lib/spelling/apply";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { BookView } from "@/lib/book/view/types";
@@ -35,7 +35,7 @@ export function hubTiles(view: BookView, caps: BookCapabilities, locale: Locale 
   const tiles: Tile[] = [];
   if (view.decisions && caps.canDecide && h.decisions) {
     const n = view.decisions.count;
-    tiles.push({ key: "decisions", title: t("book.tile.decisions"), note: n > 0 ? decisionsCountText(n) : t("book.tile.decisions.none"), href: h.decisions, accent: n > 0 });
+    tiles.push({ key: "decisions", title: t("book.tile.decisions"), note: n > 0 ? decisionsCountIn(locale, n) : t("book.tile.decisions.none"), href: h.decisions, accent: n > 0 });
   }
   if (h.names) tiles.push({ key: "names", title: t("book.tile.names"), note: t("book.tile.names.note"), href: h.names });
   if (h.tree) tiles.push({ key: "tree", title: t("book.tile.tree"), note: t("book.tile.tree.note"), href: h.tree });

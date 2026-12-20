@@ -9,7 +9,8 @@ import { DraftEditor } from "@/components/draft/DraftEditor";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
 import { familyBookLangsById, familyShowLangs } from "@/lib/pipeline/book-langs";
-import { langUi, retranslateNotice, shownBookLangs } from "@/lib/pipeline/langs";
+import { langUi, shownBookLangs } from "@/lib/pipeline/langs";
+import { retranslateNoticeIn } from "@/lib/i18n/tails";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { isNativeStory, storyLang, storyTextFor, storyTextIn } from "@/lib/book/texts";
 import type { BookLang } from "@/lib/types";
@@ -94,7 +95,7 @@ export default async function DraftPage({
           initial={initial}
           lang={native?.lang ?? null}
           sources={[story.transcript ?? ""].filter(Boolean)}
-          notice={native && native.lang !== storyLang(story, rows) ? null : locale === "ru" ? retranslateNotice(shown) : undefined}
+          notice={native && native.lang !== storyLang(story, rows) ? null : retranslateNoticeIn(locale, shown)} // Ф2 (#1450): и на языке интерфейса
           linkQuote
         />
       ) : (

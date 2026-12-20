@@ -19,6 +19,7 @@ import { blockTitle, chapterLabel, type BookShowMode } from "../display";
 import { chapterText } from "../texts";
 import { bookYears, isBookChapter, orderChapters, type BookInput, type BookStory } from "./model";
 import { nameIn, titleIn, type NameForms } from "./title";
+import { narratedBy, narratorNames, partKey, partPrefix, storiesOfNarrator } from "../narrators";
 
 export interface AnySectionInput {
   block: LifeBlock;
@@ -38,6 +39,29 @@ export interface AnyBookInput {
   behest?: { lang: BookLang; phrases: { text: string; tr: Partial<Record<string, string>> }[]; voiceUrl: string } | null;
   /** Л4b (#1348): словарь имён семьи — написание фамилии и имени рассказчика на языке книги (ko — name_ko, kk — name_kk) */
   names?: readonly NameForms[];
+  /**
+   * Ф2 (#1614, флаг book_editions): рассказчики книги по порядку, когда глав у двух и больше (первый — тот, что на обложке, его
+   * главы — `sections`). Книга печатается частями «Рассказывает …». Не задано или один — как раньше (байт в байт).
+   */
+  narrators?: readonly AnyNarratorInput[];
+}
+
+/** Ф2 (#1614): рассказчик книги на любом языке — имя, годы и его готовые главы на языках книги. */
+export interface AnyNarratorInput {
+  id: string;
+  name: string;
+  name_ko: string | null;
+  birth_year: number | null;
+  death_year: number | null;
+  birth_place: string | null;
+  sections: AnySectionInput[];
+}
+
+/** Ф2 (#1614): начало части «Рассказывает …» — подпись на языках книги (основной первым), годы и место рождения. */
+export interface AnyPart {
+  key: string;
+  lines: AnyLine[];
+  meta: string | null;
 }
 
 /** Строка вставки на языке книги. */
@@ -97,6 +121,8 @@ export interface AnyBody {
 
 export interface AnyChapter {
   key: string;
+  /** Ф2 (#1614): первая глава части рассказчика у книги нескольких рассказчиков — перед ней страница «Рассказывает …» */
+  part?: AnyPart;
   block: LifeBlock | null;
   number: number;
   /** Основной язык и (у разворота) второй — по порядку печати */
@@ -121,6 +147,8 @@ export interface AnyBookModel {
   inserts: AnyInserts;
   /** Л3a (#1337): вид v3 (флаг design_v3) — как у прежней книги ru | ko */
   v3: boolean;
+  /** Ф2 (#1614): имена всех рассказчиков на обложке; нет — книга одного рассказчика (как раньше) */
+  coverName?: string;
 }
 
 const body = (lang: BookLang, block: LifeBlock | null, number: number, t: Pick<ChapterText, "title" | "epigraph" | "pieces">, titles?: BookInput["chapterTitles"]): AnyBody => ({
@@ -150,8 +178,52 @@ export function composeAnyBook(input: BookInput & { any: AnyBookInput }): AnyBoo
   const main = langs[0]!;
   const second = langs[1] ?? null;
   const shown = second ? [main, second] : [main];
-  const stories = orderChapters(input.stories.filter(isBookChapter));
-  const sections = new Map(input.any.sections.filter((x) => x.texts[main]).map((x) => [x.block, x]));
+  const names = input.any.names ?? [];
+  // Ф2 (#1614, флаг book_editions): несколько рассказчиков — главы частями, у каждого свои (нумерация — внутри части)
+  const narrators = input.any.narrators && input.any.narrators.length > 1 ? input.any.narrators : null;
+  const chapters: AnyChapter[] = narrators
+    ? narrators.flatMap((n, i) => {
+        const list = anyChapters(input, storiesOfNarrator(input.stories, narrators, i), i === 0 ? input.any.sections : n.sections, shown, partPrefix(i, n.id));
+        if (!list.length) return [];
+        const nameOf = (l: BookLang) => (l === "ko" ? n.name_ko?.trim() || nameIn(n.name, l, names) : nameIn(n.name, l, names));
+        const meta = [bookYears(n), n.birth_place].filter(Boolean).join(" · ") || null;
+        return [{ ...list[0]!, part: { key: partKey(n.id), lines: shown.map((l) => ({ lang: l, text: narratedBy(nameOf(l), l) })), meta } }, ...list.slice(1)];
+      })
+    : anyChapters(input, input.stories, input.any.sections, shown, "");
+  const parted = chapters.filter((c) => c.part).length > 1;
+  // Л4b (#1348): название и имя рассказчика — на основном языке книги (шаблон словаря, имена — словарь семьи)
+  const st = input.storyteller;
+  const ownName = main === "ko" ? st.name_ko?.trim() || nameIn(st.name, main, names) : nameIn(st.name, main, names);
+  return {
+    title: titleIn(input.title, main, names),
+    audiobook: input.audiobook ?? null,
+    storyteller: { ...st, name: ownName, name_ko: ownName === st.name_ko ? null : st.name_ko },
+    years: bookYears(input.storyteller),
+    photo: input.photo ?? null,
+    langs,
+    main,
+    second,
+    mode: second ? "spread" : "mono",
+    // у второго рассказчика глав не оказалось — книга одного рассказчика (без страницы части)
+    chapters: parted || !narrators ? chapters : chapters.map((c) => (c.part ? withoutPart(c) : c)),
+    builtAt: input.builtAt ?? new Date(),
+    inserts: anyInserts(input, shown),
+    v3: input.design === "v3",
+    ...(parted ? { coverName: narratorNames(narrators!.filter((n) => chapters.some((c) => c.part?.key === partKey(n.id))).map((n) => nameIn(n.name, main, names)), main) } : {}),
+  };
+}
+
+const withoutPart = (c: AnyChapter): AnyChapter => {
+  const out = { ...c };
+  delete out.part;
+  return out;
+};
+
+/** Главы одного рассказчика по разделам карты жизни (Ф2, #1614: prefix — ключи глав второго и следующих). */
+function anyChapters(input: BookInput & { any: AnyBookInput }, list: readonly BookStory[], sectionList: readonly AnySectionInput[], shown: readonly BookLang[], prefix: string): AnyChapter[] {
+  const main = shown[0]!;
+  const stories = orderChapters(list.filter(isBookChapter));
+  const sections = new Map(sectionList.filter((x) => x.texts[main]).map((x) => [x.block, x]));
   const inChapters = new Set([...sections.values()].flatMap((x) => x.storyOrder));
   const blocks: (LifeBlock | null)[] = [...BLOCKS.map((b) => b.id), null];
   const groups = blocks.flatMap((block) => {
@@ -163,7 +235,7 @@ export function composeAnyBook(input: BookInput & { any: AnyBookInput }): AnyBoo
   const chapters: AnyChapter[] = [];
   for (const g of groups) {
     const number = g.block ? chapterNumber(g.block, present) : present.filter(Boolean).length + 1;
-    const key = g.block ? `section:${g.block}` : "stories:other";
+    const key = `${prefix}${g.block ? `section:${g.block}` : "stories:other"}`;
     if (g.sec) {
       const bodies = shown.flatMap((l) => (g.sec!.texts[l] ? [body(l, g.block, number, g.sec!.texts[l]!, input.chapterTitles)] : []));
       chapters.push({ key, block: g.block, number, bodies, voiceUrl: g.sec.voiceUrl });
@@ -177,25 +249,7 @@ export function composeAnyBook(input: BookInput & { any: AnyBookInput }): AnyBoo
     if (bodies[0]?.lang !== main) continue;
     chapters.push({ key, block: g.block, number, bodies, voiceUrl: g.rest[0] ? input.voiceUrl(g.rest[0].id) : null });
   }
-  // Л4b (#1348): название и имя рассказчика — на основном языке книги (шаблон словаря, имена — словарь семьи)
-  const names = input.any.names ?? [];
-  const st = input.storyteller;
-  const ownName = main === "ko" ? st.name_ko?.trim() || nameIn(st.name, main, names) : nameIn(st.name, main, names);
-  return {
-    title: titleIn(input.title, main, names),
-    audiobook: input.audiobook ?? null,
-    storyteller: { ...st, name: ownName, name_ko: ownName === st.name_ko ? null : st.name_ko },
-    years: bookYears(input.storyteller),
-    photo: input.photo ?? null,
-    langs,
-    main,
-    second,
-    mode: second ? "spread" : "mono",
-    chapters,
-    builtAt: input.builtAt ?? new Date(),
-    inserts: anyInserts(input, shown),
-    v3: input.design === "v3",
-  };
+  return chapters;
 }
 
 // ---------- вставки уровня книги на языках книги (Л3a, #1337) ----------

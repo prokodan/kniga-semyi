@@ -279,7 +279,7 @@ export async function loadBookView(familyId: string, opts: LoadBookViewOptions):
   const words = await loadWordChecks(family.id, stored).catch(() => []);
   // Д8b: рецепты блока — в «Решениях» («Не печатать») и в переводе вместе с прежними
   const all = { ...level, recipes: [...level.recipes, ...level.voiceRecipes] };
-  const decisions = decisionsView({ token, level: all, rows, storytellerId: storyteller?.id, blocks, stored, words });
+  const decisions = decisionsView({ token, level: all, rows, storytellerId: storyteller?.id, blocks, stored, words, ...(opts.locale ? { locale: opts.locale } : {}) }); // Ф2 (#1450): подписи — на языке интерфейса
   return { ...draft, decisions, pendingRecipes: recipesToTranslate(all.recipes, stored, langs.slice(0, 2)).length };
 }
 

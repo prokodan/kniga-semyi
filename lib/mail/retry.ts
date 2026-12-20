@@ -1,9 +1,10 @@
 // S1в (#977): повтор письма через очередь jobs (задание «mail.send», реестр lib/jobs/registry.ts).
 // В таблицу jobs адрес и параметры письма попадают только шифртекстом (AES-256-GCM, ключ ACCOUNT_KEY, как почта аккаунта):
 // открытого адреса в очереди нет. Письма с кодом в очередь не ставятся (deliver.ts). Чистый модуль, без server-only.
+import { MAIL_LANGS } from "./v3/content";
 import { decryptField, encryptField } from "@/lib/auth/crypto";
 import { deliverLogged, type DeliverDeps } from "./deliver";
-import { CODE_TEMPLATES, render, type MailParams, type MailTemplate } from "./port";
+import { CODE_TEMPLATES, render, type MailParams, type MailTemplate, type Rendered } from "./port";
 
 export const MAIL_JOB = "mail.send";
 /** Повторов в очереди (после первой попытки в самой ручке): пауза 2 мин → ×2, не больше 30 мин — около часа в сумме. */
@@ -17,8 +18,8 @@ interface Sealed {
   template: MailTemplate;
   to: string;
   params: unknown;
-  /** Язык письма v3 на момент первой попытки. */
-  lang?: "ru" | "en";
+  /** Язык письма v3 на момент первой попытки (Ф2, #1198: шесть языков). */
+  lang?: Rendered["lang"];
 }
 
 export function sealMail(key: Buffer, m: Sealed): string {
@@ -34,7 +35,7 @@ export function unsealMail(key: Buffer, sealed: unknown): Sealed | null {
     const m = JSON.parse(plain) as Partial<Sealed>;
     if (typeof m.template !== "string" || !RETRYABLE.has(m.template) || CODE_TEMPLATES.has(m.template as MailTemplate)) return null;
     if (typeof m.to !== "string" || !m.to.includes("@") || !m.params || typeof m.params !== "object") return null;
-    const lang = m.lang === "ru" || m.lang === "en" ? m.lang : undefined;
+    const lang = typeof m.lang === "string" && (MAIL_LANGS as readonly string[]).includes(m.lang) ? m.lang : undefined;
     return { template: m.template as MailTemplate, to: m.to, params: m.params, ...(lang ? { lang } : {}) };
   } catch {
     return null;
