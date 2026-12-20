@@ -86,7 +86,7 @@ describe("кэш ИИ: язык входит в ключ у каждого ша�
     // touch — разметка ответа (вход: сам ответ); tts — озвучка (вход: текст фразы; в ai_cache не пишется);
     // pronounce — ударения русского голоса. Новый шаг с ответом на языке рассказа обязан получить поле языка — этот список
     // закреплён, чтобы решение принималось явно. Л9b (#1431): сказка (tale, tale_v2, tale_plan) — с полем lang (книга без русского).
-    const withLang: AiStep[] = ["edit", "translate", "assemble", "next_question", "completeness", "recipe_extract", "transcribe", "back_translate", "align", "tts", "pronounce", "quality_bank_check", "transcribe_book", "tale", "tale_v2", "tale_plan"];
+    const withLang: AiStep[] = ["edit", "translate", "assemble", "next_question", "completeness", "recipe_extract", "transcribe", "back_translate", "align", "tts", "pronounce", "quality_bank_check", "transcribe_book", "tale", "tale_v2", "tale_plan", "voice_judge"];
     const noLang = AI_STEPS.filter((s) => !withLang.includes(s)).sort();
     const shape = (s: AiStep) => Object.keys((inputSchemas[s] as unknown as { shape: Record<string, unknown> }).shape ?? {});
     for (const s of noLang) expect(shape(s).filter((k) => k === "lang" || k === "to" || k === "spokenLangs" || k === "languageHint"), s).toEqual([]);

@@ -60,6 +60,11 @@ export const AI_STEPS = [
   // FamilyRecipe: блюдо, кто готовил, продукты, шаги — только слова рассказчика. Ответ проверяет код (recipeOutsideWords:
   // слово не из рассказа → карточки нет) и порог уверенности. Дешёвая модель, как у сборщика; промпт — prompts/recipe.extract.md.
   "recipe_extract",
+  // Г4 (#1634, правка Z6 разрешена Данилом): «звучит как носитель» — оценка дубля БИБЛИОТЕКИ озвучки (общие фразы, не записи
+  // семей) моделью, принимающей аудио: язык, на котором прозвучало, оценка 1–5 и проблемы (акцент, ударение…). Ловит то, чего
+  // не ловит проверка Г2 (распознавание): русский акцент при верных словах. Только подсказка — повтор синтеза не делает.
+  // Свой промпт prompts/voice_judge.md, свой маршрут (Gemini Flash), своя строка расхода и свой кэш (ai_cache по хэшу входа).
+  "voice_judge",
 ] as const;
 export type AiStep = (typeof AI_STEPS)[number];
 
@@ -395,6 +400,11 @@ export type TranscribeHint = (typeof TRANSCRIBE_HINTS)[number];
 /** Г3 (#1631): языки входа шага tts (ru — русский путь, без speechConfig.languageCode). */
 export const TTS_LANGS = ["ru", "kk", "ko", "en", "uk", "tr"] as const;
 export type TtsLang = (typeof TTS_LANGS)[number];
+/** Г4 (#1634): языки фраз библиотеки озвучки, которые оценивает voice_judge (ru — для калибровки). */
+export const VOICE_JUDGE_LANGS = ["ru", "kk", "ko", "en", "uk", "tr"] as const;
+/** Г4: проблемы дубля, которые называет судья голоса (prompts/voice_judge.md). */
+export const VOICE_JUDGE_ISSUES = ["accent", "stress", "mispronounced", "wrong_language", "read_instruction", "extra_words", "cut_off", "unnatural_pause"] as const;
+export type VoiceJudgeIssue = (typeof VOICE_JUDGE_ISSUES)[number];
 
 export const inputSchemas = {
   transcribe: z.object({
@@ -864,6 +874,14 @@ export const inputSchemas = {
      */
     lang: z.enum(BOOK_LANGS).exclude(["ru"]).optional(),
     retry: z.object({ plan: z.string().max(12_000), notes: z.array(z.string().max(400)).min(1).max(12) }).optional(),
+  }),
+  // Г4 (#1634): дубль библиотеки озвучки (готовый MP3) — его язык и текст фразы; ru — только для калибровки (хороший набор)
+  voice_judge: z.object({
+    audioBase64: z.string().min(1),
+    mimeType: z.string().min(1),
+    durationSec: z.number().positive().max(60),
+    lang: z.enum(VOICE_JUDGE_LANGS),
+    text: z.string().trim().min(1).max(1500),
   }),
 } satisfies Record<AiStep, z.ZodType>;
 
@@ -1335,6 +1353,25 @@ export const outputSchemas = {
       .min(1)
       .max(14),
     moral: z.preprocess((v) => v ?? "", z.string()).catch(""),
+  }),
+  // Г4 (#1634): судья голоса. native: 5 — неотличимо от носителя … 1 — не тот язык (якоря — в промпте). Схема мягкая к форме
+  // (строка вместо числа, код проблемы в другом регистре, неизвестный код — выкинуть), но без оценки ответа нет.
+  voice_judge: z.object({
+    /** На каком языке прозвучало (код ISO 639-1: en, ru, kk…; «other» — не понять) */
+    spokenLang: z.preprocess((v) => (typeof v === "string" ? v.trim().toLowerCase().slice(0, 8) : "other"), z.string().min(1)).catch("other"),
+    native: z.preprocess((v) => (typeof v === "string" ? Number(v.replace(",", ".")) : v), z.number().min(1).max(5)).transform((n) => Math.round(n)),
+    issues: z
+      .preprocess(
+        (v) =>
+          (Array.isArray(v) ? v : [])
+            .map((x) => (typeof x === "string" ? { code: x, note: "" } : x))
+            .filter((x): x is { code: unknown; note?: unknown } => Boolean(x) && typeof x === "object")
+            .map((x) => ({ code: String(x.code ?? "").trim().toLowerCase(), note: typeof x.note === "string" ? x.note.trim().slice(0, 200) : "" }))
+            .filter((x) => (VOICE_JUDGE_ISSUES as readonly string[]).includes(x.code))
+            .slice(0, 8),
+        z.array(z.object({ code: z.enum(VOICE_JUDGE_ISSUES), note: z.string().max(200) })),
+      )
+      .default([]),
   }),
 } satisfies Record<AiStep, z.ZodType>;
 

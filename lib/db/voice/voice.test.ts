@@ -63,6 +63,19 @@ function contract(name: string, make: () => World) {
       expect((await s.getClips([c.hash])).get(c.hash)?.status).toBe("ready");
     });
 
+    it("Г4 оценка «как носитель»: нет оценки — нет в ответе; запись и чтение (проблемы — jsonb) отдельно от getClips", async () => {
+      const c = clip();
+      await s.claimClip(c, 60_000);
+      await s.updateClip(c.hash, { status: "ready" });
+      expect((await s.getJudges([c.hash])).size).toBe(0);
+      const j = { judge_native: 2, judge_lang: "en", judge_issues: [{ code: "accent" as const, note: "Russian r" }], judge_model: "gemini-3.6-flash", judged_at: "2026-12-20T00:00:00.000Z" };
+      await s.setJudge(c.hash, j);
+      const got = (await s.getJudges([c.hash, "нет-такого"])).get(c.hash)!;
+      expect(got).toMatchObject({ judge_native: 2, judge_lang: "en", judge_issues: [{ code: "accent", note: "Russian r" }], judge_model: "gemini-3.6-flash" });
+      expect(Date.parse(got.judged_at!)).toBe(Date.parse(j.judged_at));
+      expect((await s.getClips([c.hash])).get(c.hash)?.status).toBe("ready");
+    });
+
     it("фразы: захват один раз; готовая и свежая pending не перезахватываются; неудачная и зависшая — да", async () => {
       const c = clip();
       expect(await s.claimClip(c, 60_000)).toBe(true);

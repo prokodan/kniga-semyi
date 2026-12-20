@@ -47,6 +47,8 @@ const sampleInputs: Record<AiStep, unknown> = {
   polish: { storytellerName: "Сәуле", gender: "f", block: "roots", chapterTitle: "Корни", text: "А родилась я в Үштөбе в 1949 году. Ну, жили мы в саман үй." },
   // #614: план «Сказки 2.0»
   tale_plan: { gender: "m", stories: [{ id: "s1", part: "2 · детство", title: "т", text_ru: "текст" }, { id: "s2", part: "4 · работа и дело жизни", title: "т", text_ru: "текст" }] },
+  // Г4 (#1634): судья голоса — дубль библиотеки (аудио) и текст фразы
+  voice_judge: { audioBase64: "UklGRg==", mimeType: "audio/mpeg", durationSec: 2.5, lang: "en", text: "Take your time." },
 };
 
 describe("mock provider", () => {

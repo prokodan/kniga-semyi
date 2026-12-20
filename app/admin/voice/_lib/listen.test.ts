@@ -4,7 +4,7 @@ import { decide, needsDecision, type QualityFinding } from "@/lib/quality/findin
 import { MemoryDigestRepo } from "@/lib/quality/digest-repo";
 import { libraryTexts } from "@/lib/voice/library-texts";
 import { langOfFindingPair, layerOfComponent } from "../../languages/_lib/model";
-import { badVoiceDraft, filterItems, filterQuery, hasFailedCheck, listenCounts, listenFilter, LISTEN_LAYERS } from "./listen";
+import { badVoiceDraft, filterItems, filterQuery, hasFailedCheck, hasLowJudge, listenCounts, listenFilter, LISTEN_LAYERS } from "./listen";
 
 describe("фильтр библиотеки по языку и слою", () => {
   const items = libraryTexts();
@@ -77,5 +77,25 @@ describe("Г2 фильтр «не прошли проверку»", () => {
     expect(filterItems(items, { lang: null, layer: null, failedCheck: true }).map((t) => t.key)).toEqual(["a", "c"]);
     expect(filterItems(items, { lang: "kk", layer: null, failedCheck: true }).map((t) => t.key)).toEqual(["c"]);
     expect(items.filter(hasFailedCheck)).toHaveLength(2);
+  });
+});
+
+describe("Г4: «оценка ≤ 3» и «худшие сверху»", () => {
+  const t = (key: string, natives: (number | null)[]) => ({ key, kind: "question", lang: "en", takes: natives.map((n) => (n === null ? null : { judge_native: n })) });
+  const items = [t("a", [5, 4]), t("b", [null]), t("c", [2, 5]), t("d", [3]), t("e", [4, 4])];
+
+  it("адрес ↔ фильтр", () => {
+    expect(listenFilter({ judge: "low", sort: "worst" })).toEqual({ lang: null, layer: null, lowJudge: true, worstFirst: true });
+    expect(listenFilter({ judge: "x", sort: "best" })).toEqual({ lang: null, layer: null });
+    expect(filterQuery({ lang: "en", layer: null, lowJudge: true, worstFirst: true })).toEqual({ lang: "en", judge: "low", sort: "worst" });
+  });
+
+  it("оценка ≤ 3 — фраза с хотя бы одним таким дублем", () => {
+    expect(filterItems(items, { lang: null, layer: null, lowJudge: true }).map((x) => x.key)).toEqual(["c", "d"]);
+    expect(hasLowJudge(items[1]!)).toBe(false);
+  });
+
+  it("худшие сверху — по худшему дублю; без оценки — в конце; равные — в порядке библиотеки", () => {
+    expect(filterItems(items, { lang: null, layer: null, worstFirst: true }).map((x) => x.key)).toEqual(["c", "d", "a", "e", "b"]);
   });
 });

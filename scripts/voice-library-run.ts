@@ -5,9 +5,13 @@
 // 3 попыток; в Summary — по языкам: прошло / не прошло. VOICE_LANGS=kk,tr — только фразы этих языков.
 // VOICE_MODE=check — только проверка готовых дублей (без синтеза); VOICE_PROD_LANGS=kk,tr — проверить дубли, которые
 // играет прод на этих языках (хэши читаются из прод-базы, только чтение; проверка идёт на staging — там те же файлы).
+// Г4: после проверки дубль оценивается «звучит как носитель» (шаг voice_judge) — в Summary по языкам: средняя, ≤ 3.
+// VOICE_MODE=judge — только оценка готовых дублей без оценки (без синтеза), по языкам VOICE_LANGS; VOICE_HASHES_FILE — файл
+// репозитория со списком хэшей (по строке; # — комментарий) — калибровка, любой язык библиотеки, в том числе ru.
 //   VOICE_URL=https://… VOICE_TARGET=staging CRON_SECRET=… npx tsx scripts/voice-library-run.ts
-import { appendFileSync } from "node:fs";
-import type { CheckBatchResult, JobView, LangCheck } from "../lib/voice/library-job";
+import { appendFileSync, readFileSync } from "node:fs";
+import type { CheckBatchResult, JobView, JudgeBatchResult, JudgeWorst, LangCheck } from "../lib/voice/library-job";
+import type { LangJudge } from "../lib/voice/judge";
 
 export interface DriveOptions {
   url: string;
@@ -43,9 +47,10 @@ interface Reply {
   more?: boolean;
   busy?: boolean;
   backoff_ms?: number;
-  batch?: { synthesized: number; failed: number; limited?: number; ms: number; checked?: number; checkFailed?: number; retakes?: number };
+  batch?: { synthesized: number; failed: number; limited?: number; ms: number; checked?: number; checkFailed?: number; retakes?: number; judged?: number; judgeLow?: number };
   job?: JobView;
   check?: CheckBatchResult;
+  judge?: JudgeBatchResult;
 }
 
 /** Ошибок сети / функции подряд, после которых сдаёмся (пачка могла не уложиться в 60 с — следующая продолжит с места) */
@@ -115,7 +120,7 @@ export async function drive(o: DriveOptions, d: DriveDeps): Promise<DriveResult>
     job = r.body.job;
     const b = r.body.batch;
     d.log(
-      `${line(job)}${b ? ` · пачка: +${b.synthesized} дубл., падений ${b.failed}${b.limited ? `, лимит провайдера (429) — ждём минуту` : ""}${b.checked ? `, проверено ${b.checked} (не прошли ${b.checkFailed ?? 0}, повторов ${b.retakes ?? 0})` : ""}, ${(b.ms / 1000).toFixed(0)} с` : ""}${r.body.busy ? " · идёт другая пачка" : ""}`,
+      `${line(job)}${b ? ` · пачка: +${b.synthesized} дубл., падений ${b.failed}${b.limited ? `, лимит провайдера (429) — ждём минуту` : ""}${b.checked ? `, проверено ${b.checked} (не прошли ${b.checkFailed ?? 0}, повторов ${b.retakes ?? 0})` : ""}${b.judged ? `, оценено ${b.judged} (≤ 3: ${b.judgeLow ?? 0})` : ""}, ${(b.ms / 1000).toFixed(0)} с` : ""}${r.body.busy ? " · идёт другая пачка" : ""}`,
     );
     if (!r.body.more) break;
     if (r.body.busy) await d.sleep(10_000);
@@ -147,6 +152,7 @@ export function summary(o: Pick<DriveOptions, "target">, r: DriveResult): string
     "",
     ...(rows.length ? ["| | |", "| --- | --- |", ...rows, ""] : []),
     ...checksMd(j?.checks),
+    ...judgesMd(j?.judges),
   ].join("\n");
 }
 
@@ -162,6 +168,18 @@ export function checksMd(checks: Partial<Record<string, LangCheck>> | undefined)
   ];
   for (const [l, c] of langs) out.push(`| ${l} | ${c.phrases} | ${c.okFirst} | ${c.okRetry} | ${c.failed ? `**${c.failed}**` : 0} | ${c.unverified ?? 0} | ${c.pending} | ${c.takesOk} / ${c.takesFailed} |`);
   out.push("", "По фразе — играющий дубль (выбранный, без выбора — первый). Не прошедшие — /admin/voice, фильтр «не прошли проверку».", "");
+  return out;
+}
+
+const mean = (j: LangJudge) => (j.judged ? (j.sum / j.judged).toFixed(2) : "—");
+
+/** Г4: таблица оценки «звучит как носитель» по языкам (готовые дубли запуска). */
+export function judgesMd(judges: Partial<Record<string, LangJudge>> | undefined): string[] {
+  const langs = Object.entries(judges ?? {}).filter((e): e is [string, LangJudge] => Boolean(e[1]));
+  if (!langs.some(([, j]) => j.judged)) return [];
+  const out = ["### Оценка «звучит как носитель» (шаг voice_judge) — по языкам", "", "| Язык | Дублей | Оценено | Средняя | ≤ 3 | Не оценено |", "| --- | --- | --- | --- | --- | --- |"];
+  for (const [l, j] of langs) out.push(`| ${l} | ${j.takes} | ${j.judged} | ${mean(j)} | ${j.low ? `**${j.low}**` : 0} | ${j.unjudged + j.error} |`);
+  out.push("", "Только подсказка: повтора синтеза по оценке нет. Худшие — /admin/voice, «худшие сверху» и фильтр «оценка ≤ 3»; не оценённые — mode judge.", "");
   return out;
 }
 
@@ -293,6 +311,24 @@ async function main() {
   const split = (v: string | undefined) => (v ?? "").split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter((x) => ["kk", "ko", "en", "uk", "tr"].includes(x));
   const langs = split(process.env.VOICE_LANGS);
   const maxMinutes = Math.max(1, Math.min(55, Number(process.env.VOICE_MAX_MINUTES) || 45));
+  if (process.env.VOICE_MODE === "judge") {
+    const file = (process.env.VOICE_HASHES_FILE ?? "").trim();
+    if (file && (file.includes("..") || file.startsWith("/"))) {
+      console.error("::error::hashes_file — путь в репозитории, без .. и /");
+      process.exit(1);
+    }
+    const hashes = file ? readHashes(readFileSync(file, "utf8")) : undefined;
+    const source = hashes ? `дубли из ${file}: ${hashes.length}` : `библиотека текущего голоса${langs.length ? ` (${langs.join(", ")})` : " (все языки не по-русски)"}`;
+    const jr = await driveJudge({ url, secret, target, maxMinutes, ...(langs.length ? { langs } : {}), ...(hashes ? { hashes } : {}) }, { fetch, sleep: (ms) => new Promise((res) => setTimeout(res, ms)), log: (l) => console.log(l), now: Date.now });
+    const jmd = judgeSummary({ target, source }, jr);
+    console.log(`\n${jmd}`);
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${jmd}\n`);
+    if (!jr.ok) {
+      console.error(`::error::${jr.reason}`);
+      process.exit(1);
+    }
+    return;
+  }
   if (process.env.VOICE_MODE === "check") {
     const prodLangs = split(process.env.VOICE_PROD_LANGS);
     const hashes = prodLangs.length ? await prodHashes(prodLangs) : undefined;
@@ -316,6 +352,122 @@ async function main() {
     console.error(`::error::${r.reason}`);
     process.exit(1);
   }
+}
+
+
+// ---------------- Г4: только оценка «звучит как носитель» ----------------
+
+export interface JudgeDriveOptions {
+  url: string;
+  secret: string;
+  target: "staging" | "prod";
+  maxMinutes: number;
+  langs?: string[];
+  /** Оценить эти дубли (калибровка), иначе — библиотеку текущего голоса */
+  hashes?: string[];
+  /** Худших на язык в отчёте */
+  worstPerLang?: number;
+}
+
+export interface JudgeDriveResult {
+  ok: boolean;
+  reason: string | null;
+  judged: number;
+  byLang: Record<string, LangJudge>;
+  worst: JudgeWorst[];
+  unknown: number;
+}
+
+/** Г4: только оценка — пачками по CHUNK хэшей (или по библиотеке), пока в выборе есть не оценённые. */
+export async function driveJudge(o: JudgeDriveOptions, d: DriveDeps): Promise<JudgeDriveResult> {
+  const deadline = d.now() + o.maxMinutes * 60_000;
+  const res: JudgeDriveResult = { ok: false, reason: null, judged: 0, byLang: {}, worst: [], unknown: 0 };
+  const first = await call(o as DriveOptions, d, "GET", "");
+  const no = refusal(first.status, first.body, o as DriveOptions);
+  if (no) return { ...res, reason: no };
+  if (first.body.env !== o.target) return { ...res, reason: `адрес отвечает базой «${first.body.env}», а просили «${o.target}»` };
+  if (first.body.mode === "mock") return { ...res, reason: "на сайте ИИ в режиме заглушки (mock) — оценивать нечем" };
+  const chunks: (string[] | null)[] = o.hashes?.length ? Array.from({ length: Math.ceil(o.hashes.length / CHUNK) }, (_, i) => o.hashes!.slice(i * CHUNK, (i + 1) * CHUNK)) : [null];
+  const q = `?mode=judge${o.langs?.length ? `&langs=${o.langs.join(",")}` : ""}`;
+  // худшие — по языку: просим с запасом и режем здесь
+  const worstPerLang = o.worstPerLang ?? 20;
+  const ask = Math.min(200, worstPerLang * Math.max(1, o.langs?.length || 6));
+  for (const [i, chunk] of chunks.entries()) {
+    let idle = 0;
+    let errors = 0;
+    let down = 0;
+    for (;;) {
+      if (d.now() > deadline) return { ...res, reason: `не уложились в ${o.maxMinutes} мин — запустите ещё раз, продолжит с места` };
+      let r: { status: number; body: Reply };
+      try {
+        r = await call(o as DriveOptions, d, "POST", q, { ...(chunk ? { hashes: chunk } : {}), worst: ask });
+      } catch (e) {
+        r = { status: 0, body: { message: (e as Error).message } };
+      }
+      if (r.status !== 200 || !r.body.judge) {
+        const stop = refusal(r.status, r.body, o as DriveOptions);
+        if (stop) return { ...res, reason: stop };
+        if (++errors >= MAX_ERRORS) return { ...res, reason: `ручка не отвечает ${MAX_ERRORS} раз подряд` };
+        await d.sleep(15_000);
+        continue;
+      }
+      errors = 0;
+      const c = r.body.judge;
+      res.judged += c.judged;
+      d.log(`часть ${i + 1} из ${chunks.length}: оценено +${c.judged}, осталось ${c.left}${c.down ? ` · судья недоступен (${c.last_error ?? "—"})` : ""}`);
+      // пачка без оценок из-за недоступности судьи — не «нечего оценивать»: её считает down, а не idle
+      idle = c.judged === 0 && !c.down ? idle + 1 : 0;
+      down = c.down ? down + 1 : 0;
+      const finish = () => {
+        for (const [l, b] of Object.entries(c.byLang)) {
+          const acc = (res.byLang[l] ??= { takes: 0, judged: 0, sum: 0, low: 0, error: 0, unjudged: 0 });
+          acc.takes += b.takes;
+          acc.judged += b.judged;
+          acc.sum += b.sum;
+          acc.low += b.low;
+          acc.error += b.error;
+          acc.unjudged += b.unjudged;
+        }
+        res.worst.push(...c.worst);
+        res.unknown += c.unknown;
+      };
+      if (down >= 3) {
+        finish();
+        return { ...res, reason: `судья недоступен (шаг voice_judge: все модели маршрута отказали 3 раза подряд: ${c.last_error ?? "—"}) — оценка не выполнена` };
+      }
+      if (c.down) await d.sleep(20_000);
+      if (c.left === 0 || idle >= 2) {
+        finish();
+        break;
+      }
+    }
+  }
+  return { ...res, ok: true };
+}
+
+export function judgeSummary(o: Pick<JudgeDriveOptions, "target" | "worstPerLang"> & { source: string }, r: JudgeDriveResult): string {
+  const out = [`## voice-library · оценка «звучит как носитель» · ${o.target} — ${r.ok ? "🟢 оценено" : `🔴 ${r.reason}`}`, "", `Что оценивали: ${o.source}. Оценено этим запуском: ${r.judged}.`, ""];
+  const langs = Object.entries(r.byLang);
+  if (langs.length) {
+    out.push("| Язык | Дублей | Оценено | Средняя | ≤ 3 | Ошибка оценки | Не оценено |", "| --- | --- | --- | --- | --- | --- | --- |");
+    for (const [l, b] of langs) out.push(`| ${l} | ${b.takes} | ${b.judged} | ${mean(b)} | ${b.low ? `**${b.low}**` : 0} | ${b.error} | ${b.unjudged} |`);
+    out.push("");
+  }
+  if (r.unknown) out.push(`Пропущено (нет строки дубля, не готов или не фраза библиотеки): ${r.unknown}.`, "");
+  const n = o.worstPerLang ?? 20;
+  for (const [l] of langs) {
+    const w = r.worst.filter((x) => x.lang === l).sort((a, b) => a.native - b.native).slice(0, n);
+    if (!w.length) continue;
+    out.push(`### ${l}: ${w.length} худших`, "", "| Фраза | Текст | Оценка | Проблемы | Дубль |", "| --- | --- | --- | --- | --- |");
+    for (const x of w) out.push(`| ${x.ref} | ${x.text.replace(/\|/g, "/")} | ${x.native} | ${[x.issues.join(", "), x.notes].filter(Boolean).join(" — ").replace(/\|/g, "/") || "—"} | ${x.hash} |`);
+    out.push("");
+  }
+  return out.join("\n");
+}
+
+/** Г4: хэши из файла репозитория (по строке; пустые и # — пропуск). */
+export function readHashes(text: string): string[] {
+  return [...new Set(text.split(/\r?\n/).map((l) => l.replace(/#.*$/, "").trim().toLowerCase()).filter((l) => /^[0-9a-f]{64}$/.test(l)))];
 }
 
 if (process.argv[1]?.replace(/\\/g, "/").endsWith("scripts/voice-library-run.ts")) void main();

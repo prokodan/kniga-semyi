@@ -1105,6 +1105,11 @@ export interface VoiceClips {
   check_status: string | null;
   check_score: number | null;
   check_note: string | null;
+  judge_native: number | null;
+  judge_lang: string | null;
+  judge_issues: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
+  judge_model: string | null;
+  judged_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface VoiceEvents {

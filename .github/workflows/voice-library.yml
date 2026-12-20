@@ -16,6 +16,9 @@ name: voice-library
 # лишних слов); не прошёл — новый дубль, до 3 попыток; в Summary — по языкам. langs — только фразы этих языков.
 # mode: check — только проверка готовых дублей, без синтеза (деньги — только расшифровка). prod_langs — проверить дубли,
 # которые играет прод на этих языках: хэши читаются из прод-базы (только чтение), проверяются на staging (там те же файлы).
+# Г4: прошедший проверку дубль оценивается «звучит как носитель» (шаг voice_judge, 1–5) — только подсказка, повтора синтеза
+# нет. mode: judge — только оценка готовых дублей без оценки (по langs; по умолчанию — все языки не по-русски), в Summary —
+# средняя, ≤ 3 и 20 худших фраз каждого языка. hashes_file — файл репозитория со списком хэшей (калибровка, любой язык).
 on:
   workflow_dispatch:
     inputs:
@@ -30,9 +33,9 @@ on:
         options: ["3", "2", "1"]
         default: "3"
       mode:
-        description: "generate — синтез недостающих дублей (с проверкой); check — только проверка готовых, без синтеза"
+        description: "generate — синтез недостающих дублей (с проверкой и оценкой); check — только проверка готовых; judge — только оценка «как носитель»"
         type: choice
-        options: [generate, check]
+        options: [generate, check, judge]
         default: generate
       langs:
         description: "Только фразы этих языков (через запятую: kk,ko,en,uk,tr); пусто — вся библиотека"
@@ -40,6 +43,10 @@ on:
         default: ""
       prod_langs:
         description: "mode check: проверить дубли, которые играет прод на этих языках (kk,tr); пусто — библиотеку текущего голоса"
+        type: string
+        default: ""
+      hashes_file:
+        description: "mode judge: файл репозитория со списком хэшей дублей (калибровка); пусто — библиотека текущего голоса по langs"
         type: string
         default: ""
       max_minutes:
@@ -67,6 +74,7 @@ jobs:
       VOICE_MODE: ${{ inputs.mode }}
       VOICE_LANGS: ${{ inputs.langs }}
       VOICE_PROD_LANGS: ${{ inputs.prod_langs }}
+      VOICE_HASHES_FILE: ${{ inputs.hashes_file }}
     steps:
       - name: Сайт и секрет
         env:
@@ -95,7 +103,7 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: ${{ inputs.mode == 'check' && 'Проверка' || 'Генерация' }} библиотеки (${{ inputs.target }})
+      - name: ${{ inputs.mode == 'check' && 'Проверка' || inputs.mode == 'judge' && 'Оценка' || 'Генерация' }} библиотеки (${{ inputs.target }})
         env:
           # только для prod_langs: чтение хэшей, которые играет прод (как dry run voice-promote); пусто — не нужны
           PROD_SB_URL: ${{ inputs.prod_langs != '' && secrets.NEXT_PUBLIC_SUPABASE_URL || '' }}

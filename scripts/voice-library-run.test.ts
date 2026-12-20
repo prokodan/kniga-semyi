@@ -1,7 +1,7 @@
 // #578: workflow voice-library — цикл «пачка за пачкой» по ответам ручки /api/voice/library (сеть — заглушка).
 import { describe, expect, it } from "vitest";
 import type { JobView } from "../lib/voice/library-job";
-import { checkSummary, checksMd, drive, driveCheck, line, summary, type DriveDeps } from "./voice-library-run";
+import { checkSummary, checksMd, drive, driveCheck, driveJudge, judgesMd, judgeSummary, line, readHashes, summary, type DriveDeps } from "./voice-library-run";
 
 const job = (p: Partial<JobView>): JobView => ({
   takes: 3,
@@ -165,5 +165,46 @@ describe("Г2 voice-library: проверка по языкам", () => {
     const r = await driveCheck({ ...O }, d);
     expect(r.ok).toBe(false);
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("Г4 voice-library: только оценка «звучит как носитель»", () => {
+  const lj = (p: object) => ({ takes: 2, judged: 2, sum: 5, low: 1, error: 0, unjudged: 0, ...p });
+  const reply = (p: object) => () => ({
+    status: 200,
+    body: { ok: true, env: "staging", mode: "auto", judge: { judged: 0, left: 0, byLang: {}, worst: [], unknown: 0, ms: 100, ...p } },
+  });
+
+  it("пачками до left = 0; в отчёте — средняя, ≤ 3 и худшие фразы языка с текстом и проблемами", async () => {
+    const worst = [
+      { ref: "en:A1", lang: "en", hash: "aaaaaaaaaaaa", text: "Where were you born?", native: 1, issues: ["не тот язык"], notes: "Russian" },
+      { ref: "en:A2", lang: "en", hash: "bbbbbbbbbbbb", text: "Take your time.", native: 4, issues: [], notes: "" },
+    ];
+    const { d, calls } = deps([status(), reply({ judged: 1, left: 1 }), reply({ judged: 1, left: 0, byLang: { en: lj({}) }, worst })]);
+    const r = await driveJudge({ ...O, langs: ["en"] }, d);
+    expect(r.ok).toBe(true);
+    expect(r.judged).toBe(2);
+    expect(calls[1]!.url).toMatch(/mode=judge&langs=en$/);
+    const md = judgeSummary({ target: "staging", source: "библиотека (en)" }, r);
+    expect(md).toMatch(/\| en \| 2 \| 2 \| 2\.50 \| \*\*1\*\* \| 0 \| 0 \|/);
+    expect(md).toMatch(/en: 2 худших/);
+    expect(md).toMatch(/\| en:A1 \| Where were you born\? \| 1 \| не тот язык — Russian \|/);
+  });
+
+  it("судья недоступен 3 раза подряд — 🔴 с причиной; заглушка ИИ на сайте — отказ", async () => {
+    const { d } = deps([status(), reply({ judged: 0, left: 5, down: true, last_error: "ai_unavailable: voice_judge" })]);
+    const r = await driveJudge({ ...O }, d);
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/судья недоступен.*ai_unavailable/);
+    const mock = deps([() => ({ status: 200, body: { ok: true, env: "staging", mode: "mock", job: job({}) } })]);
+    expect((await driveJudge({ ...O }, mock.d)).reason).toMatch(/заглушки/);
+  });
+
+  it("таблица в Summary генерации — только когда есть оценки; файл хэшей — по строке, без мусора и повторов", () => {
+    expect(judgesMd(undefined)).toEqual([]);
+    expect(judgesMd({ en: lj({ judged: 0, sum: 0, low: 0, unjudged: 2 }) })).toEqual([]);
+    expect(judgesMd({ en: lj({}) }).join("\n")).toMatch(/\| en \| 2 \| 2 \| 2\.50 \| \*\*1\*\* \| 0 \|/);
+    const h = "a".repeat(64);
+    expect(readHashes(`# плохой набор\n${h}\n${h.toUpperCase()}  # повтор\nмусор\n\n${"b".repeat(64)}`)).toEqual([h, "b".repeat(64)]);
   });
 });
