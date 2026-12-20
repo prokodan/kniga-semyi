@@ -27,6 +27,19 @@ describe("describeError", () => {
     expect(describeError(new ProviderError(`HTTP 403: PERMISSION_DENIED ${SECRET}`, "error", "gemini")).detail).toBe("gemini HTTP 403 PERMISSION_DENIED");
   });
 
+  it("Г3 (#1637): имя неверного поля из тела OpenAI (param) — без значения", () => {
+    const e = new ProviderError(
+      `HTTP 400: {"error":{"message":"Audio file might be corrupted or unsupported: ${SECRET}","type":"invalid_request_error","param":"file","code":"invalid_value"}}`,
+      "error",
+      "openai",
+    );
+    expect(describeError(e).detail).toBe("openai HTTP 400 invalid_request_error invalid_value param:file");
+    expect(describeError(new ProviderError(`HTTP 400: {"error":{"param":"timestamp_granularities[]","code":"invalid_value"}}`, "error", "openai")).detail).toBe(
+      "openai HTTP 400 invalid_value param:timestamp_granularities",
+    );
+    expect(errorText(e)).not.toContain("Бабушка");
+  });
+
   it("лимит, таймаут, сеть, пустой ответ, не JSON", () => {
     expect(errorText(new ProviderError("429 rate limited", "rate_limited", "gemini"))).toBe("rate_limited: gemini");
     expect(errorText(new ProviderError("timeout", "timeout", "openai"))).toBe("timeout: openai");

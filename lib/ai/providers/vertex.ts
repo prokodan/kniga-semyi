@@ -8,7 +8,7 @@
 // Секреты не печатаются: в ошибки попадают только ответы Google.
 import { createSign } from "node:crypto";
 import { env } from "@/lib/env";
-import { ProviderError, type AiProvider, type AiStep, type ProviderCall } from "../types";
+import { ProviderError, type AiProvider, type AiStep, type ProviderCall, type TtsLang } from "../types";
 import { generateContentTtsBody, toWav, TTS_TOKENS_PER_SEC, usesInteractionsTts } from "./gemini";
 import { wavDurationSec } from "./wav";
 
@@ -164,6 +164,14 @@ export async function vertexTts(
 
 // ---------------- провайдер роутера ----------------
 
+/** Г3 (#1631): BCP-47 код языка фразы для speechConfig.languageCode; ru — нет кода (тело прежнее). = lib/voice/settings LANG_CODES. */
+export const VERTEX_LANGUAGE_CODES: Readonly<Record<Exclude<TtsLang, "ru">, string>> = { kk: "kk-KZ", ko: "ko-KR", en: "en-US", uk: "uk-UA", tr: "tr-TR" };
+
+/** Код языка для входа tts: ru / не задан / неизвестный — undefined (в тело не идёт). */
+export function vertexLanguageCode(lang: string | undefined | null): string | undefined {
+  return lang && lang !== "ru" && Object.hasOwn(VERTEX_LANGUAGE_CODES, lang) ? VERTEX_LANGUAGE_CODES[lang as Exclude<TtsLang, "ru">] : undefined;
+}
+
 /** Вид запроса по модели: 3.8+ — v38 (проверено пробой), старше — как для 2.5 / 3.1. */
 export const schemaFor = (model: string): VertexSchema => (usesInteractionsTts(model) ? "v38" : "legacy");
 
@@ -188,7 +196,8 @@ export const vertexProvider: AiProvider = {
     const { creds, project, location } = vertexEnv();
     if (!creds || !project) throw new ProviderError("GOOGLE_VERTEX_CREDENTIALS / GOOGLE_VERTEX_PROJECT не заданы", "unsupported", "vertex");
     if (req.step !== "tts") throw new ProviderError(`vertex не умеет шаг ${req.step}`, "unsupported", "vertex");
-    const { text, voice, style } = (req as ProviderCall<"tts">).input;
+    const { text, voice, style, lang } = (req as ProviderCall<"tts">).input;
+    const languageCode = vertexLanguageCode(lang); // Г3 (#1631): только не-ru; ru — тело байт в байт прежнее
     const timedOut = () => new ProviderError("timeout", "timeout", "vertex");
 
     let token: string;
@@ -204,7 +213,7 @@ export const vertexProvider: AiProvider = {
         res = await fetch(vertexUrl(project, location, req.model), {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-          body: JSON.stringify(vertexTtsBody(schemaFor(req.model), { text, voice, style })),
+          body: JSON.stringify(vertexTtsBody(schemaFor(req.model), { text, voice, style, ...(languageCode ? { languageCode } : {}) })),
           signal: req.signal,
         });
       } catch (e) {

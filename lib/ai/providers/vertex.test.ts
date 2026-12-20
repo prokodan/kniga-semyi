@@ -7,7 +7,7 @@ import { DEFAULT_PROVIDERS, DEFAULT_ROUTES } from "../config";
 import { createRouter } from "../router";
 import { MemoryStore } from "../store";
 import { ProviderError, type AiProvider } from "../types";
-import { jwtAssertion, parseVertexCreds, schemaFor, vertexProvider, vertexToken, vertexTts, vertexTtsBody, vertexUrl } from "./vertex";
+import { jwtAssertion, parseVertexCreds, schemaFor, vertexLanguageCode, vertexProvider, vertexToken, vertexTts, vertexTtsBody, vertexUrl } from "./vertex";
 
 const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const PEM = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
@@ -164,6 +164,24 @@ describe("#632 провайдер vertex роутера ИИ", () => {
     expect(Buffer.from(out.audioBase64, "base64").equals(wav)).toBe(true);
     expect(out).toMatchObject({ mimeType: "audio/wav", durationSec: 2 });
     expect(res.usage).toEqual({ inputTokens: 12, outputTokens: 50 });
+  });
+
+  it("Г3 (#1631): lang не ru — speechConfig.languageCode (en-US, kk-KZ, uk-UA, ko-KR, tr-TR); ru — тело байт в байт прежнее", async () => {
+    configure("lang");
+    const calls = net({ body: audio(silentWav(1)) });
+    const codes = { en: "en-US", kk: "kk-KZ", uk: "uk-UA", ko: "ko-KR", tr: "tr-TR" } as const;
+    for (const [lang, code] of Object.entries(codes)) {
+      await vertexProvider.call({ ...req(), input: { ...tts, lang: lang as keyof typeof codes } });
+      const body = calls.at(-1)!.body as { generationConfig: { speechConfig: Record<string, unknown> } };
+      expect(body.generationConfig.speechConfig).toEqual({ voiceConfig: { voice: "Gacrux" }, languageCode: code });
+    }
+    await vertexProvider.call(req()); // lang ru
+    // прежнее тело (до Г3), записанное вручную: без languageCode, тот же порядок полей
+    const before = { contents: [{ role: "user", parts: [{ text: tts.text, speech_metadata: { style: "тепло" } }] }], generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { voice: "Gacrux" } } } };
+    expect(JSON.stringify(calls.at(-1)!.body)).toBe(JSON.stringify(before));
+    expect(vertexLanguageCode("ru")).toBeUndefined();
+    expect(vertexLanguageCode(undefined)).toBeUndefined();
+    expect(vertexLanguageCode("xx")).toBeUndefined();
   });
 
   it("регион из GOOGLE_VERTEX_LOCATION; usage нет — оценка: 25 токенов на секунду звука", async () => {

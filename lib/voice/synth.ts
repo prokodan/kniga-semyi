@@ -10,7 +10,7 @@ import { CHECK_ATTEMPTS, retakeNumber } from "./check";
 import { isKkLibraryText, libraryKeySet, librarySynthText, libraryTexts, nativeLangOf, type LibraryLang, type LibraryText } from "./library-texts";
 import { acceptSay, pronounceText, ruRule, wordKey, wordsInText, type WordSay } from "./pronounce";
 import { filesEncActive, familyOfPath } from "@/lib/db/storage";
-import { CANDIDATES, clipHash, familyClipHash, parseChoice, SAMPLE_QUESTIONS, specForLang, specKey, takeNumbers, type Candidate, type VoiceChoice, type VoiceSpec } from "./settings";
+import { CANDIDATES, clipHash, familyClipHash, langCodeOf, parseChoice, SAMPLE_QUESTIONS, specForLang, specKey, takeNumbers, type Candidate, type StyleLang, type VoiceChoice, type VoiceSpec } from "./settings";
 import { percentile } from "./metrics";
 import { mockLiveDelay, mockLiveTake } from "./testing";
 import { getVoiceStore, type ClipKind, type ClipRow, type LibraryRow, type VoiceStore, type WordRow } from "./store";
@@ -117,7 +117,7 @@ export function clipFamily(req: Pick<ClipRequest, "kind" | "familyId">): string 
 
 /** Хэш клипа запроса: общий — по фразе; клип семьи — по фразе и семье. */
 export function requestHash(req: ClipRequest): { hash: string; legacy: string | null; family: string | null } {
-  const base = clipHash(req.synthText, reqSpec(req), req.take ?? 0);
+  const base = clipHash(req.synthText, reqSpec(req), req.take ?? 0, langCodeOf(req.lang));
   const family = clipFamily(req);
   return family ? { hash: familyClipHash(base, family), legacy: base, family } : { hash: base, legacy: null, family: null };
 }
@@ -216,7 +216,8 @@ function synthesize(store: VoiceStore, req: ClipRequest, hash: string, family: s
       await mockLiveDelay(req);
       const res = await ai.runWithMeta(
         "tts",
-        { text: req.synthText, voice: spec.voice, style: spec.style },
+        // Г3 (#1631): язык фразы не ru — во вход tts (Vertex → speechConfig.languageCode); ru — вход прежний
+        { text: req.synthText, voice: spec.voice, style: spec.style, ...(langCodeOf(req.lang) ? { lang: req.lang as StyleLang } : {}) },
         { ...(req.familyId ? { familyId: req.familyId } : {}), deadline: Math.min(Date.now() + 55_000, req.deadline ?? Infinity), avoidModels: await onlyModel(req.spec.model) },
       );
       const wav = Buffer.from(res.output.audioBase64, "base64");
@@ -378,7 +379,7 @@ async function libraryRows(spec: VoiceSpec, store: VoiceStore, fresh = false): P
  */
 export function libraryTakeHashes(text: string, spec: VoiceSpec, round: number, lang: LibraryLang | null = nativeLangOf(text)): string[] {
   const s = specForLang(spec, lang);
-  return takeNumbers(round).map((t) => clipHash(librarySynthText(text), s, t));
+  return takeNumbers(round).map((t) => clipHash(librarySynthText(text), s, t, langCodeOf(lang)));
 }
 
 /**
@@ -393,7 +394,8 @@ export function freshLibraryRow<R extends Pick<LibraryRow, "takes" | "round">>(t
   const s = specForLang(spec, t.lang);
   const synth = librarySynthText(t.text);
   const base = takeNumbers(row.round);
-  const ok = (h: string, i: number) => Array.from({ length: CHECK_ATTEMPTS }, (_, n) => clipHash(synth, s, retakeNumber(base[i]!, n))).includes(h);
+  const code = langCodeOf(t.lang);
+  const ok = (h: string, i: number) => Array.from({ length: CHECK_ATTEMPTS }, (_, n) => clipHash(synth, s, retakeNumber(base[i]!, n), code)).includes(h);
   return row.takes.length === base.length && row.takes.every(ok) ? row : null;
 }
 
