@@ -44,7 +44,8 @@ import {
   type RateScope,
 } from "./core";
 import type { AuthKeys } from "./config";
-import { decryptField, emailAad, encryptField } from "./crypto";
+import { decryptField, emailAad, encryptField, nameAad } from "./crypto";
+import { cleanDisplayName } from "@/lib/account/profile";
 import { HANDOFF_SESSION_MAX_AGE_MS, HANDOFF_TTL_MS, handoffBinding, openHandoff, sealHandoff } from "./handoff";
 import { claimDecision, INVITE_ROLES, isInviteRole, type ClaimVerdict, type FamilyRole, type InviteRole } from "./roles";
 import type { AuthStore, FamilyBrief } from "./store";
@@ -520,6 +521,29 @@ export class AuthService {
   async revokeSession(me: CurrentSession, sessionId: string): Promise<{ ok: boolean; wasCurrent: boolean }> {
     const ok = await this.d.store.revokeOne(me.accountId, sessionId, this.now().toISOString());
     return { ok, wasCurrent: ok && sessionId === me.id };
+  }
+
+  /** А-шапка (#1663, флаг account_nav): имя аккаунта из «Настроек» (null — не задано или не расшифровалось). */
+  async displayName(accountId: string): Promise<string | null> {
+    const a = await this.d.store.accountById(accountId);
+    return a?.name_enc ? decryptField(this.d.keys.key, a.name_enc, nameAad(a.id)) : null;
+  }
+
+  /** А-шапка: задать имя (пустое — стереть). Шифруется ключом аккаунтов, как почта. */
+  async setDisplayName(accountId: string, raw: unknown): Promise<{ ok: true } | { ok: false; error: "long" | "bad" }> {
+    const c = cleanDisplayName(raw);
+    if (!c.ok) return c;
+    await this.d.store.setName(accountId, c.name === null ? null : encryptField(this.d.keys.key, c.name, nameAad(accountId)));
+    return { ok: true };
+  }
+
+  /**
+   * А-шапка: удалить аккаунт — опасное действие, только с кодом не старше 10 минут (me.fresh). Владелец книги — отказ: сначала
+   * удалить книгу в её кабинете (своя отмена 7 дней). Сессии, участие в книгах и личные ссылки уходят вместе с аккаунтом.
+   */
+  async deleteAccount(me: CurrentSession): Promise<"ok" | "need_reauth" | "owner" | "gone"> {
+    if (!me.fresh) return "need_reauth";
+    return this.d.store.deleteAccount(me.accountId);
   }
 
   /** «Выйти везде»: все сессии аккаунта, включая эту. Сколько отозвано. */

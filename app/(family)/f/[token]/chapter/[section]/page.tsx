@@ -28,6 +28,7 @@ import { toFamilyRegion } from "@/lib/regions/redirect";
 import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
 import { BookShellV3 } from "@/components/book/v3/BookShellV3";
+import { AccountNav } from "@/components/account-nav/AccountNav";
 import { SectionPageV3 } from "@/components/book/v3/SectionPageV3";
 import type { ChapterWordV3 } from "@/components/book/v3/ChapterTextV3";
 import { chapterFamilyWords } from "@/lib/book/build";
@@ -75,7 +76,7 @@ export default async function SectionRoute({ params }: { params: Promise<{ token
   if (await designV3For(fv.family)) {
     const words = section.chapter ? await sectionWords(fv.family, section.chapter.texts) : [];
     return (
-      <BookShellV3>
+      <BookShellV3 nav={<AccountNav family={fv.family} token={token} />}>
         <ClientFamily id={shortFamilyId(fv.family.id)} />
         <SectionPageV3 view={view} section={section} caps={pageCapabilities(canWrite)} next={nextSection(view, key)} fast={fast} words={words} any={any} extra={extra} tx={tx} />
       </BookShellV3>

@@ -26,6 +26,8 @@ export interface AccountRow {
   last_login_at: string | null;
   /** Т7а (#1036): почта не принимает письма (SMTP 5xx на адрес) — с какого момента; null / нет — принимает. */
   email_bounced_at?: string | null;
+  /** А-шапка (#1663, флаг account_nav): имя из «Настроек» шифртекстом (AAD — nameAad(id)); null / нет — не задано. */
+  name_enc?: string | null;
 }
 
 export interface SessionRow {
@@ -137,6 +139,14 @@ export interface AuthStore {
   googleSubject(accountId: string): Promise<string | null>;
   /** Т14 (#1171): запомнить (или погасить — null) Google-аккаунт, подтвердивший ящик кодом. */
   setGoogleSubject(accountId: string, subHmac: string | null): Promise<void>;
+  /** А-шапка (#1663): имя аккаунта шифртекстом (null — стереть). Удалённый аккаунт не трогается. */
+  setName(accountId: string, nameEnc: string | null): Promise<void>;
+  /**
+   * А-шапка (#1663): удалить аккаунт насовсем — строка accounts и всё, что на неё ссылается (сессии, участие в книгах, личные
+   * ссылки участника, заявки на смену почты — каскадом). «owner» — аккаунт владеет книгой: не удаляем (книга осталась бы без
+   * владельца, а ссылка семьи снова получила бы оплату — Р7). «gone» — аккаунта уже нет.
+   */
+  deleteAccount(accountId: string): Promise<"ok" | "owner" | "gone">;
   /**
    * Т7а (#1036): почта с этим HMAC не принимает письма (at — пометить, если ещё не помечена) или снова принимает (null — снять).
    * Аккаунта с такой почтой нет — ничего.
@@ -309,6 +319,19 @@ export class MemoryAuthStore implements AuthStore {
   }
   async emailBounced(emailHmac: string) {
     return Boolean(this.accounts.find((x) => x.email_hmac === emailHmac)?.email_bounced_at);
+  }
+  async setName(accountId: string, nameEnc: string | null) {
+    const a = this.accounts.find((x) => x.id === accountId);
+    if (a) a.name_enc = nameEnc;
+  }
+  async deleteAccount(accountId: string) {
+    if (!this.accounts.some((x) => x.id === accountId)) return "gone" as const;
+    if (this.members.some((m) => m.account_id === accountId && m.role === "owner")) return "owner" as const;
+    this.members = this.members.filter((m) => m.account_id !== accountId);
+    this.sessions = this.sessions.filter((x) => x.account_id !== accountId);
+    this.changes = this.changes.filter((c) => c.account_id !== accountId);
+    this.accounts = this.accounts.filter((x) => x.id !== accountId);
+    return "ok" as const;
   }
 
   async insertSession(row: Omit<SessionRow, "id" | "revoked_at" | "last_seen_at"> & { token_hash: string }) {

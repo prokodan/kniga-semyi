@@ -38,6 +38,7 @@ export interface Accounts {
   email_bounced_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   mail_reminders_off_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   google_sub_hmac: string | null;
+  name_enc: string | null;
 }
 
 export interface AiCache {

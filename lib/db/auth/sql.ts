@@ -15,7 +15,7 @@ async function tagged<T>(table: string, run: () => Promise<T>): Promise<T> {
 }
 
 const CODE_COLS = ["id", "email_hmac", "code_hmac", "challenge_hmac", "purpose", "family_id", "attempts", "created_at", "expires_at", "used_at"] as const;
-const ACCOUNT_COLS = ["id", "email_hmac", "email_enc", "created_at", "last_login_at", "email_bounced_at"] as const;
+const ACCOUNT_COLS = ["id", "email_hmac", "email_enc", "created_at", "last_login_at", "email_bounced_at", "name_enc"] as const;
 const SESSION_COLS = ["id", "account_id", "device", "created_at", "last_seen_at", "reauth_at", "expires_at", "max_expires_at", "revoked_at"] as const;
 
 const CHANGE_COLS = ["id", "account_id", "session_id", "new_email_hmac", "new_email_enc", "old_code_hmac", "new_code_hmac", "attempts", "created_at", "expires_at", "used_at"] as const;
@@ -173,6 +173,31 @@ export class SqlAuthStore implements AuthStore {
       this.db.selectFrom("accounts").select("email_bounced_at").where("email_hmac", "=", emailHmac).where("deleted_at", "is", null).executeTakeFirst(),
     );
     return Boolean(r?.email_bounced_at);
+  }
+
+  async setName(accountId: string, nameEnc: string | null) {
+    await tagged("accounts", () =>
+      this.db.updateTable("accounts").set({ name_enc: nameEnc }).where("id", "=", accountId).where("deleted_at", "is", null).execute(),
+    );
+  }
+
+  /** А-шапка (#1663): владелец книги — отказ; иначе строка удаляется, остальное — каскадом (FK on delete cascade / set null). */
+  async deleteAccount(accountId: string) {
+    return tagged("accounts", () =>
+      withTx(this.db, async (tx) => {
+        const a = await tx.selectFrom("accounts").select("id").where("id", "=", accountId).forUpdate().executeTakeFirst();
+        if (!a) return "gone" as const;
+        const own = await tx
+          .selectFrom("family_members")
+          .select("family_id")
+          .where("account_id", "=", accountId)
+          .where("role", "=", "owner")
+          .executeTakeFirst();
+        if (own) return "owner" as const;
+        await tx.deleteFrom("accounts").where("id", "=", accountId).execute();
+        return "ok" as const;
+      }),
+    );
   }
 
   async insertSession(row: Omit<SessionRow, "id" | "revoked_at" | "last_seen_at"> & { token_hash: string }) {

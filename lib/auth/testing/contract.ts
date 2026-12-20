@@ -612,6 +612,52 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
       expect(await svc.role(fam, b.accountId)).toBeNull();
     });
 
+    // ── А-шапка (#1663, флаг account_nav): имя и удаление аккаунта ──
+
+    it("А-шапка: имя шифруется (в базе нет открытым текстом), пустое — стирается, длинное и с разметкой — отказ", async () => {
+      const a = await sessionOf("name1@nav.kz");
+      expect(await svc.displayName(a.accountId)).toBeNull();
+      expect(await svc.setDisplayName(a.accountId, "  Ақбота   Серікқызы ")).toEqual({ ok: true });
+      expect(await svc.displayName(a.accountId)).toBe("Ақбота Серікқызы");
+      expect(await h.dump()).not.toContain("Серікқызы");
+      expect(await svc.setDisplayName(a.accountId, "x".repeat(61))).toEqual({ ok: false, error: "long" });
+      expect(await svc.setDisplayName(a.accountId, "<b>Аня</b>")).toEqual({ ok: false, error: "bad" });
+      expect(await svc.displayName(a.accountId)).toBe("Ақбота Серікқызы");
+      expect(await svc.setDisplayName(a.accountId, "   ")).toEqual({ ok: true });
+      expect(await svc.displayName(a.accountId)).toBeNull();
+    });
+
+    it("А-шапка: удалить аккаунт — только со свежим кодом; владельцу книги — отказ; участник уходит из книги, сессии гаснут", async () => {
+      const owner = await sessionOf("own@nav.kz");
+      const fam = await h.addFamily();
+      await h.store.claimOwner(fam, owner.accountId, new Date(t).toISOString());
+      await svc.invite({ session: owner, familyId: fam, email: "co@nav.kz", url: "u" });
+      tick(2 * 60_000);
+      const coLogin = await login("co@nav.kz");
+      const co = (await svc.getSession(coLogin.token))!;
+      await svc.acceptInvite({ session: co, code: mail.lastInviteCode("co@nav.kz")!, ip });
+      expect(await svc.role(fam, co.accountId)).toBe("editor");
+
+      // владелец: книга не остаётся без владельца
+      expect(await svc.deleteAccount({ ...owner, fresh: true })).toBe("owner");
+      expect(await svc.role(fam, owner.accountId)).toBe("owner");
+      // код старше 10 минут — сначала код ещё раз
+      expect(await svc.deleteAccount({ ...co, fresh: false })).toBe("need_reauth");
+      expect(await svc.role(fam, co.accountId)).toBe("editor");
+
+      expect(await svc.deleteAccount({ ...co, fresh: true })).toBe("ok");
+      expect(await svc.role(fam, co.accountId)).toBeNull();
+      expect(await svc.myFamilies(co.accountId)).toEqual([]);
+      expect(await svc.getSession(coLogin.token)).toBeNull();
+      expect(await svc.deleteAccount({ ...co, fresh: true })).toBe("gone");
+      // книга и владелец на месте; та же почта снова входит — новым аккаунтом
+      expect(await svc.role(fam, owner.accountId)).toBe("owner");
+      tick(2 * 60_000);
+      const again = await login("co@nav.kz");
+      expect(again.isNew).toBe(true);
+      expect(again.accountId).not.toBe(co.accountId);
+    });
+
     // ── S1в (#978): безопасность аккаунта ──
 
     it("мои сессии: устройство, текущая помечена; выйти на одном; чужую не тронуть; выйти везде", async () => {

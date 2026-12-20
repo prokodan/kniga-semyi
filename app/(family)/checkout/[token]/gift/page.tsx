@@ -9,6 +9,7 @@ import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { OwnerPaysPage } from "../../../_ui/OwnerPays";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { AccountNav } from "@/components/account-nav/AccountNav";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
 import { GiftForm, type GiftBook } from "./GiftForm";
@@ -66,7 +67,7 @@ export default async function GiftPage({ params, searchParams }: { params: Promi
 
   if (v3) {
     return (
-      <FamilyScreen eyebrow={t("pay.gift.eyebrow")} title={t("pay.gift.title")}>
+      <FamilyScreen nav={<AccountNav family={view.family} token={token} />} eyebrow={t("pay.gift.eyebrow")} title={t("pay.gift.title")}>
         {body}
       </FamilyScreen>
     );

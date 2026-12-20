@@ -27,6 +27,7 @@ import { toFamilyRegion } from "@/lib/regions/redirect";
 import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
 import { BookShellV3 } from "@/components/book/v3/BookShellV3";
+import { AccountNav } from "@/components/account-nav/AccountNav";
 import { BOOK_V3 } from "@/components/book/v3/classes";
 import { designV3For } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
@@ -419,5 +420,5 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
       )}
     </main>
   );
-  return v3 ? <BookShellV3>{page}</BookShellV3> : page;
+  return v3 ? <BookShellV3 nav={<AccountNav family={family} token={token} />}>{page}</BookShellV3> : page;
 }

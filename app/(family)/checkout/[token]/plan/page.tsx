@@ -26,6 +26,7 @@ import type { T } from "@/lib/i18n/translate";
 import { DEFAULT_PLAN_ID } from "@/lib/payments/plans";
 import { buttonCls as buttonV3 } from "@/components/ui/v3/Button";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { AccountNav } from "@/components/account-nav/AccountNav";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
 import { audiobookLangName, audiobookRows } from "@/lib/payments/audiobook";
@@ -130,7 +131,7 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
 
   if (v3) {
     return (
-      <FamilyScreen title={t("plan.title")} lead={lead} back={{ href: `/f/${token}`, label: t("nav.backToBook") }} locale>
+      <FamilyScreen nav={<AccountNav family={view.family} token={token} />} title={t("plan.title")} lead={lead} back={{ href: `/f/${token}`, label: t("nav.backToBook") }} locale>
         {body}
       </FamilyScreen>
     );

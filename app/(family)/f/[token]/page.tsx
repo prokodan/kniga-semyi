@@ -13,6 +13,7 @@ import { ReportProblem, TestBanner } from "@/components/feedback/ReportProblem";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { BookHubPage } from "./BookHubPage";
 import { BookShellV3 } from "@/components/book/v3/BookShellV3";
+import { AccountNav } from "@/components/account-nav/AccountNav";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { designV3For } from "@/lib/flags/preview";
 
@@ -55,5 +56,5 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
       <ReportProblem page="book" token={token} />
     </>
   );
-  return v3 ? <BookShellV3>{page}</BookShellV3> : page;
+  return v3 ? <BookShellV3 nav={<AccountNav family={view.family} token={token} />}>{page}</BookShellV3> : page;
 }

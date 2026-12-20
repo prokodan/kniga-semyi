@@ -7,10 +7,11 @@ import type { ReactNode } from "react";
 import { SiteHeaderV3 } from "@/components/ui/v3/SiteHeaderV3";
 import { BOOK_V3 } from "./classes";
 
-export function BookShellV3({ children }: { children: ReactNode }) {
+// А-шапка (#1663, флаг account_nav): nav — правый край шапки (<AccountNav …/>); без него шапка как раньше.
+export function BookShellV3({ children, nav = null }: { children: ReactNode; nav?: ReactNode }) {
   return (
     <div className={BOOK_V3.page} data-testid="book-v3" data-design="v3">
-      <SiteHeaderV3 variant="family" tone="dark" locale={false} />
+      <SiteHeaderV3 variant="family" tone="dark" locale={false} aside={nav} />
       {children}
     </div>
   );

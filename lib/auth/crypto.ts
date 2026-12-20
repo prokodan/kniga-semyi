@@ -49,3 +49,6 @@ export function decryptField(key: Buffer, enc: string, aad: string): string | nu
 
 /** AAD почты аккаунта. */
 export const emailAad = (emailHmac: string) => `account-email:${emailHmac}`;
+
+/** А-шапка (#1663): AAD имени аккаунта — шифртекст привязан к своей строке, на чужой аккаунт его не перенести. */
+export const nameAad = (accountId: string) => `account-name:${accountId}`;

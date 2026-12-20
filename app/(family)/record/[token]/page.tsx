@@ -22,6 +22,7 @@ import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
 import { REC_V3 } from "@/components/recorder/record-v3";
 import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
+import { AccountNav } from "@/components/account-nav/AccountNav";
 import { designV3For } from "@/lib/flags/preview";
 import { kkQuestionVoice, tellsInKkOnly } from "@/lib/voice/kk";
 import { spokenChoicesV3, spokenOnFrom } from "@/lib/interview/start-choices";
@@ -62,7 +63,7 @@ export default async function RecordPage({
     const { t } = await getT();
     if (v3) {
       return (
-        <RecordShellV3 data-testid="reader-no-record" className={`${REC_V3.main} justify-center`}>
+        <RecordShellV3 data-testid="reader-no-record" className={`${REC_V3.main} justify-center`} nav={<AccountNav family={view.family} token={token} />}>
           <h1 className={REC_V3.h1}>{t("record.reader.title")}</h1>
           <p className={REC_V3.text}>{t("record.reader.text")}</p>
           <Link href={`/f/${token}`} className={REC_V3.primary}>
@@ -113,7 +114,9 @@ export default async function RecordPage({
     const chooserAsk = recordAskLang(st.spoken_langs, (f) => flagFor(f, { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source }));
     const recipeLang = isNativeAskLang(chooserAsk) && askVoiced(chooserAsk) ? chooserAsk : undefined;
     if (loop && (loop.complete || (sp.skipped === "1" && loop.skippedQuestions.length > 0)))
-      return <RecordChooser token={token} name={st.name} loop={loop} v3={v3} recipe={recipeOn && loop.complete} {...(recipeLang ? { recipeLang } : {})} />;
+      return (
+        <RecordChooser token={token} name={st.name} loop={loop} v3={v3} recipe={recipeOn && loop.complete} {...(recipeLang ? { recipeLang } : {})} nav={<AccountNav family={view.family} token={token} />} />
+      );
   }
 
   // Д9: казахская строка под вопросом — рассказчик говорит по-казахски; казахский голос — только «По-казахски» и готовые клипы

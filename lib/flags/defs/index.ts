@@ -1,5 +1,6 @@
 // АВТОГЕНЕРАЦИЯ — не править руками: `npm run flags:gen` (scripts/flags-gen.mjs). Новый флаг = новый файл lib/flags/defs/<имя>.ts.
 import type { FlagInfo } from "../info";
+import account_nav from "./account_nav";
 import accounts_v1 from "./accounts_v1";
 import assembler_q1 from "./assembler_q1";
 import audiobook_v1 from "./audiobook_v1";
@@ -44,6 +45,7 @@ import test_banner from "./test_banner";
 import third_lang from "./third_lang";
 
 export const DEFS = {
+  account_nav,
   accounts_v1,
   assembler_q1,
   audiobook_v1,

@@ -109,8 +109,10 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
       .catch((): RemoteBook[] => []),
   ]);
   const links = await Promise.all(books.map((b) => memberLinkToken(b.family_id, me.accountId).catch(() => null)));
+  // А-шапка (#1663, флаг account_nav): «Покупки» и «Настройки» — свои страницы; напоминания переехали в «Настройки»
+  const nav = flag("account_nav");
   // S4 (#1167, флаг mail_lifecycle): отписка от напоминаний о книге
-  const remindersShown = flag("mail_lifecycle");
+  const remindersShown = flag("mail_lifecycle") && !nav;
   const remindersOff = remindersShown ? await (lifecycleStore()?.remindersOff(me.accountId) ?? Promise.resolve(false)).catch(() => false) : false;
   // #1079: скидка на ещё одну книгу — от книги, где вы владелец (плательщик); список — новыми сверху
   const ownIdx = books.findIndex((b) => b.role === "owner");
@@ -249,6 +251,16 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
       )}
 
       <div className={c.footer}>
+        {nav && (
+          <>
+            <Link href="/account/orders" className={c.secondary} data-testid="account-orders-link">
+              {t("an.menu.orders")}
+            </Link>
+            <Link href="/account/settings" className={c.secondary} data-testid="account-settings-link">
+              {t("an.menu.settings")}
+            </Link>
+          </>
+        )}
         <Link href="/account/security" className={c.secondary} data-testid="account-security">
           {t("account.security")}
         </Link>

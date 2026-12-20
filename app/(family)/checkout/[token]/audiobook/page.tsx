@@ -12,6 +12,7 @@ import { AudiobookForm } from "./AudiobookForm";
 import { cardCls } from "@/components/ui/Card";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { AccountNav } from "@/components/account-nav/AccountNav";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
@@ -75,7 +76,7 @@ export default async function AudiobookPage({
 
   if (v3) {
     return (
-      <FamilyScreen eyebrow={t("ab.pay.eyebrow")} title={title}>
+      <FamilyScreen nav={<AccountNav family={view.family} token={token} />} eyebrow={t("ab.pay.eyebrow")} title={title}>
         {body}
       </FamilyScreen>
     );

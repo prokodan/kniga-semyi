@@ -18,7 +18,9 @@ import { toFamilyRegion } from "@/lib/regions/redirect";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
+import type { ReactNode } from "react";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { AccountNav } from "@/components/account-nav/AccountNav";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
 import { audiobookHref, audiobookLangName } from "@/lib/payments/audiobook";
@@ -90,6 +92,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
             };
     return (
       <Additions
+        nav={<AccountNav family={view.family} token={token} />}
         token={token}
         order={order}
         tale={t2Open}
@@ -214,7 +217,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
 
   if (v3) {
     return (
-      <FamilyScreen eyebrow={`${t("brand")} · 우리 이야기`} title={heading}>
+      <FamilyScreen nav={<AccountNav family={view.family} token={token} />} eyebrow={`${t("brand")} · 우리 이야기`} title={heading}>
         {body}
       </FamilyScreen>
     );
@@ -281,8 +284,11 @@ function Additions({
   ownerPays,
   v3,
   t,
+  nav = null,
 }: {
   t: T;
+  /** А-шапка (#1663, флаг account_nav): правый край шапки */
+  nav?: ReactNode;
   /** Д3c: флаг design_v3 */
   v3: boolean;
   token: string;
@@ -405,7 +411,7 @@ function Additions({
 
   if (v3) {
     return (
-      <FamilyScreen title={t("tale.extras.title")} lead={lead} back={{ href: `/f/${token}`, label: t("tale.extras.toBook") }}>
+      <FamilyScreen nav={nav} title={t("tale.extras.title")} lead={lead} back={{ href: `/f/${token}`, label: t("tale.extras.toBook") }}>
         {body}
       </FamilyScreen>
     );

@@ -9,6 +9,7 @@ import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { PayDemo } from "./PayDemo";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { AccountNav } from "@/components/account-nav/AccountNav";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
@@ -66,7 +67,7 @@ export default async function DemoPayPage({
 
   if (v3) {
     return (
-      <FamilyScreen eyebrow={t("pay.demo.eyebrow")} title={t("pay.demo.title", { number: order.number })}>
+      <FamilyScreen nav={<AccountNav family={view.family} token={token} />} eyebrow={t("pay.demo.eyebrow")} title={t("pay.demo.title", { number: order.number })}>
         {body}
       </FamilyScreen>
     );

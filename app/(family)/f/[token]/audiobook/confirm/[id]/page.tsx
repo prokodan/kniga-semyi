@@ -13,6 +13,7 @@ import { formatKzt } from "@/lib/payments/plans";
 import { getT } from "@/lib/i18n/server";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { AccountNav } from "@/components/account-nav/AccountNav";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { buttonCls } from "@/components/ui/v3/Button";
 import { LinkNotFound } from "../../../../../_ui/LinkNotFound";
@@ -47,7 +48,7 @@ export default async function ConfirmPage({ params }: { params: Promise<{ token:
   const back = { href: `/f/${token}/audiobook`, label: t("abu.back") };
   if (row.status !== "awaiting_confirm") {
     return (
-      <FamilyScreen eyebrow={t("abu.eyebrow")} title={t("abu.c.title")} back={back} locale>
+      <FamilyScreen nav={<AccountNav family={family} token={token} />} eyebrow={t("abu.eyebrow")} title={t("abu.c.title")} back={back} locale>
         <p className={SHOP_V3.note} data-testid="ab-confirm-already">
           {t("abu.c.already")}
         </p>
@@ -73,7 +74,7 @@ export default async function ConfirmPage({ params }: { params: Promise<{ token:
   });
 
   return (
-    <FamilyScreen eyebrow={t("abu.eyebrow")} title={t("abu.c.title")} lead={t("abu.c.lead", { lang })} back={back} locale>
+    <FamilyScreen nav={<AccountNav family={family} token={token} />} eyebrow={t("abu.eyebrow")} title={t("abu.c.title")} lead={t("abu.c.lead", { lang })} back={back} locale>
       <p className="rounded-card-v3 border border-copper/40 bg-linen px-5 py-4 text-walnut" data-testid="ab-confirm-paid" role="note">
         {t("abu.c.paid", { price: formatKzt(prices?.redo || DEFAULT_PRICES[AUDIOBOOK_REDO_SKU] || 0) })}
       </p>
