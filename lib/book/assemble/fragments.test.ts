@@ -2,6 +2,8 @@
 // ровно в одной главе (нет дублей и потерь), ненадёжный кусок остаётся на месте, проверки фактов не хуже.
 import { describe, expect, it } from "vitest";
 import { outputSchemas } from "@/lib/ai/types";
+import { PHRASE_LANGS } from "@/lib/interview/phrases";
+import { deepenPrefixIn } from "@/lib/interview/phrases/recall";
 import type { LifeBlock } from "@/lib/types";
 import { checkChapter, compose } from "./checks";
 import { anchorSentences, cutStory, excursionAnswers, HOME_PAIR, LEANS, leansOnPrevious, locateQuote, namesIn, readTouched, sentencesOf, textWithout, type Touched } from "./fragments";
@@ -588,6 +590,17 @@ describe("#713: ответ на экскурсию и кусок, перепис
     expect([...excursionAnswers(input({ followups: [earlier], cues: [{ item: "W1", cue: "отец меня с собой на чек брал, там и остался работать" }] }))]).toEqual([[1, "W1"]]);
     // без уточнений во входе — как раньше
     expect(excursionAnswers(input({ followups: undefined })).size).toBe(0);
+  });
+
+  it("Ф2 (#1649): экскурсия на языке рассказа (6 языков каталога) узнаётся так же, как русская — по цитате в начале вопроса", () => {
+    const cue = "агрономом пришли в совхоз в шестьдесят втором";
+    const tail: Record<string, string> = { ru: "А с кем вы работали?", kk: "Кіммен бірге жұмыс істедіңіз?", ko: "누구와 함께 일하셨어요?", en: "Who did you work with?", uk: "А з ким ви працювали?", tr: "Kimlerle çalıştınız?" };
+    for (const lang of PHRASE_LANGS) {
+      const question = `${deepenPrefixIn(cue, lang)} ${tail[lang]}`;
+      expect([...excursionAnswers(input({ followups: [{ question, answer: youthStory.answers[1]! }] }))], lang).toEqual([[1, "W1"]]);
+      // цитата — не слова этой истории: не экскурсия
+      expect(excursionAnswers(input({ followups: [{ question: `${deepenPrefixIn("корейский только дома", lang)} ${tail[lang]}`, answer: youthStory.answers[1]! }] })).size, `${lang}: чужая цитата`).toBe(0);
+    }
   });
 
   it("#715: отметка интервью excursion_item — точный путь; угадывание по тексту — только у уточнений без отметки", () => {

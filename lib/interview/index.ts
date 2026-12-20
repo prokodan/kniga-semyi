@@ -18,7 +18,7 @@ import type { KinAsk } from "./kin";
 import { type SourceCtx } from "@/lib/source-rules";
 import { familyPacks } from "./bank";
 import { createInterview, type Interview } from "./engine";
-import { questionLangOf } from "./phrases/lang";
+import { allowedQuestionLangs, questionLangOf } from "./phrases/lang";
 import type { PhraseLang } from "./phrases";
 import type { LineLang } from "./question-line";
 import { MemoryInterviewRepo, type InterviewRepo } from "./repo";
@@ -98,19 +98,7 @@ async function questionLang(familyId: string, storytellerId: string): Promise<Ph
   // Л2d: en / uk — только с флагами spoken_en / spoken_uk (выключили флаг — вопросы снова по-русски)
   // Л9b (#1423): «По-корейски» (spoken_langs = ["ko"]) — только с флагом spoken_ko; корё мар целиком (["koryo"]) → ko, как раньше
   const koryo = Boolean(st?.spoken_langs?.includes("koryo"));
-  return questionLangOf(st?.spoken_langs, (lang) =>
-    lang === "kk"
-      ? flagFor("spoken_kk", ctx)
-      : lang === "en"
-        ? flagFor("spoken_en", ctx)
-        : lang === "uk"
-          ? flagFor("spoken_uk", ctx)
-          : lang === "ko"
-            ? koryo || flagFor("spoken_ko", ctx)
-            : lang === "tr"
-              ? flagFor("spoken_tr", ctx) // ТР2 (#1540): «Türkçe» — только с флагом spoken_tr
-              : true,
-  );
+  return questionLangOf(st?.spoken_langs, allowedQuestionLangs((flag) => flagFor(flag, ctx), koryo));
 }
 
 /** Л1d (флаг lang_live): язык вопросов читаем на каждом вопросе, а не раз на старте сессии. */

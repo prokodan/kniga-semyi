@@ -12,6 +12,7 @@ import { decideAlert, DEFAULT_PREFS } from "@/lib/bot/notify";
 import { createTelegram, escapeHtml } from "@/lib/bot/telegram";
 import { botStore } from "@/lib/db/bot";
 import { ttsBudgetStore } from "@/lib/db/audiobook";
+import { langCodeOf, type StyleLang } from "@/lib/voice/settings";
 import { getVoiceStore, type VoiceStore } from "@/lib/voice/store";
 import { alertText, EST_CHARS_PER_SEC, gate, msToNextUtcDay, needsAlert, RATE_LIMIT_PAUSE_MS, ttsCostUsd, utcDay, type Gate, type Held, type TtsBudgetStore } from "./budget";
 import { NarratorUnavailableError, type BuildADeps, type SynthOut } from "./build-a";
@@ -34,12 +35,16 @@ async function otherModels(model: string): Promise<string[]> {
   return route.providers.map((e) => e.model).filter((m) => m !== model);
 }
 
-/** Синтез одного куска текста диктором (WAV). Г1: стиль — на языке дорожки `o.lang` (нет / ru — прежний NARRATOR_STYLE). */
+/**
+ * Синтез одного куска текста диктором (WAV). Г1: стиль — на языке дорожки `o.lang` (нет / ru — прежний NARRATOR_STYLE).
+ * Г3-хвост (#1639): `lang` дорожки из TTS_LANGS, кроме ru, идёт во вход tts (Vertex → speechConfig.languageCode); ru и язык
+ * вне списка — вход прежний, без `lang`.
+ */
 export async function narratorSynth(text: string, v: { model: string; voice: string }, o: { familyId: string; deadline: number; lang?: string }): Promise<SynthOut> {
   try {
     const r = await ai.runWithMeta(
       "tts",
-      { text, voice: v.voice, style: narratorStyle(o.lang) },
+      { text, voice: v.voice, style: narratorStyle(o.lang), ...(langCodeOf(o.lang) ? { lang: o.lang as StyleLang } : {}) },
       { familyId: o.familyId, deadline: o.deadline, onlyProviders: [AUDIOBOOK_PROVIDER], avoidModels: await otherModels(v.model) },
     );
     const wav = Buffer.from(r.output.audioBase64, "base64");

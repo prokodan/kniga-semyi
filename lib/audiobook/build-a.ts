@@ -20,6 +20,7 @@ import { join } from "node:path";
 import { buildM4b, cleanAnswer } from "@/lib/media/audiobook";
 import { scratchDir, TranscodeError } from "@/lib/media/ffmpeg";
 import type { ObjectStore } from "@/lib/db/storage/types";
+import { langCodeOf } from "@/lib/voice/settings";
 import { BUILD_STALE_MS, download, headMany, pathTag, retireOf, upload, WAIT_BOOK_MS, type StepResult } from "./build-b";
 import { assembleChapter, type Seg } from "./assemble";
 import { msToNextUtcDay, type Gate, type Held } from "./budget";
@@ -111,9 +112,14 @@ export interface BudgetPort {
 
 export type StepAResult = StepResult | { state: "paused"; retryInMs: number; note: Record<string, number | string>; fail?: ParaFail };
 
-/** Отпечаток абзаца: текст для голоса + модель + голос + стиль + язык. Г1: стиль — на языке дорожки (ru — прежний NARRATOR_STYLE). */
+/**
+ * Отпечаток абзаца: текст для голоса + модель + голос + стиль + язык. Г1: стиль — на языке дорожки (ru — прежний NARRATOR_STYLE).
+ * Г3-хвост (#1639): у не-ru дорожки в хвосте строки — код языка (`|lc:kk-KZ`, как clipHash библиотеки): абзац, синтезированный
+ * без кода, не переиспользуется как «с кодом». ru — строка и отпечаток прежние (сторож lib/voice/lang-style.test.ts).
+ */
 export function paraHash(text: string, v: { model: string; voice: string }, lang: string, style = narratorStyle(lang)): string {
-  return createHash("sha256").update(`a2|${v.model}|${v.voice}|${lang}|${style}|${text}`).digest("hex").slice(0, 32);
+  const code = langCodeOf(lang);
+  return createHash("sha256").update(`a2|${v.model}|${v.voice}|${lang}|${style}|${text}${code ? `|lc:${code}` : ""}`).digest("hex").slice(0, 32);
 }
 
 /** Скелет глав строки по плану: те же главы (номер и id) — оставляем готовые, иначе заново. */

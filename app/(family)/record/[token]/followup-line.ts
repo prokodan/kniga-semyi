@@ -3,6 +3,7 @@
 // — та часть только при возврате к записи). Плашка перед уточнением — короткая «Записали.»; полное «Спасибо! Рассказ
 // сохранён.» — только когда идём к новому вопросу.
 
+import { parseDeepening, stripGentle } from "@/lib/interview/phrases/recall";
 import { makeT, type T } from "@/lib/i18n/translate";
 
 const RU = makeT("ru");
@@ -25,7 +26,9 @@ export function rootQuestion(prompt: string, bank: string): string {
     .replace(/^Вы рассказывали: «[^»]*»\.\s*/u, "") // i18n-ok: разбор русского текста углубления
     .replace(/\s*Если не хочется — можно пропустить\.?$/u, "") // i18n-ok: разбор русского текста приписки
     .trim();
-  return t || bank.trim();
+  // Ф2 (#1649): то же на языке рассказа (kk / ko / en / uk / tr) — по словарю каталога фраз, без ИИ; русский текст уже разобран выше
+  const own = stripGentle(parseDeepening(t)?.rest ?? t);
+  return own || bank.trim();
 }
 
 /** Связка над уточнением. */

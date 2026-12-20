@@ -6,19 +6,17 @@
 // ru и en — прежние строки (байт в байт); kk / ko / uk / tr — Claude, на вычитку носителям (issue с меткой manual-danil).
 // Чек, «удаление запланировано» и «архив готов»: даты приходят готовыми строками («1 января 2027 г.», «01.01.2027») — здесь
 // они разбираются и печатаются на языке письма; позиции чека — по каталогу (skuTitle), неизвестная позиция — как в заказе.
-// По-русски остаются промокод и награда носителю (описание кода приходит русской строкой; награда — двуязычная по решению Л2e).
+// Х-финал (#1650): промокод и награда носителю — тоже на языке получателя; «на что действует» — по значению (PromoMailScope, SKU),
+// русская строка what печатается только по-русски (байт в байт) и у старых писем в очереди без scope.
 // Чистый модуль: без окружения и server-only.
 import { renderHtml, renderText, SUPPORT_EMAIL, type MailDoc, type MailTheme } from "../layout";
-import { render, type MailParams, type MailTemplate, type Rendered } from "../port";
-import { SKUS, skuTitle } from "@/lib/payments/catalog";
+import { render, type MailParams, type MailTemplate, type PromoMailScope, type Rendered } from "../port";
+import { findSku, SKUS, skuTitle } from "@/lib/payments/catalog";
 
 export type MailLang = MailDoc["lang"];
 
 /** Языки писем: ru первым. */
 export const MAIL_LANGS: readonly MailLang[] = ["ru", "en", "kk", "ko", "uk", "tr"];
-
-/** Письма, которые пока только на русском (см. выше). */
-export const RU_ONLY: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["promo_code", "reviewer_reward"]);
 
 /** Язык интерфейса (ru · en · kk · ko · uk · tr) → язык письма; другой или нет — ru. */
 export const mailLang = (locale: string | null | undefined): MailLang => (MAIL_LANGS as readonly string[]).includes(locale ?? "") ? (locale as MailLang) : "ru";
@@ -66,11 +64,45 @@ function dateIn(lang: MailLang, raw: string): string {
   return d ? new Intl.DateTimeFormat(INTL[lang], { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d) : raw;
 }
 
-/** Позиция чека на языке письма: название каталога (skuTitle) по русскому названию; не нашли — как в заказе. */
-function lineIn(lang: MailLang, title: string): string {
+/**
+ * Позиция чека на языке письма: по SKU строки заказа (Х-финал #1650: так же, как lineTitle в каталоге — «… — доплата с «Стандарт»»
+ * по-русски остаётся в заказе, на другом языке — название SKU); без SKU — по русскому названию каталога; не нашли — как в заказе.
+ */
+function lineIn(lang: MailLang, title: string, sku?: string): string {
   if (lang === "ru") return title;
-  const sku = [...SKUS.map((x) => x.id), "extra.tale"].find((id) => skuTitle(id, "ru") === title);
-  return sku ? skuTitle(sku, lang) : title;
+  if (sku && (findSku(sku) || sku === "extra.tale")) return skuTitle(sku, lang);
+  const id = [...SKUS.map((x) => x.id), "extra.tale"].find((x) => skuTitle(x, "ru") === title);
+  return id ? skuTitle(id, lang) : title;
+}
+
+type Words = { en: string } & More;
+
+/** Группы промокода (PROMO_GROUPS) — слова для «на что действует»; ru — в самой строке what. */
+const GROUP_WORDS: Readonly<Record<string, Words>> = {
+  "book.digital": { en: "digital book plans", kk: "цифрлық кітап тарифтері", ko: "디지털 책 요금제", uk: "тарифи (цифрова книга)", tr: "dijital kitap paketleri" },
+  "book.print": { en: "printing", kk: "баспаға шығару", ko: "인쇄", uk: "друк", tr: "baskı" },
+  "extra.lang": { en: "book language", kk: "кітап тілі", ko: "책 언어", uk: "мова книги", tr: "kitabın dili" },
+  "extra.tale2": { en: "fairy tale", kk: "ертегі", ko: "동화", uk: "казка", tr: "masal" },
+  "extra.audiobook": { en: "audiobook", kk: "аудиокітап", ko: "오디오북", uk: "аудіокнига", tr: "sesli kitap" },
+  "extra.audiobook.redo": { en: "new audiobook reading", kk: "аудиокітапты қайта дыбыстау", ko: "오디오북 다시 낭독", uk: "переозвучення аудіокниги", tr: "sesli kitabın yeniden okunması" },
+};
+const ALL_PURCHASES: Words = { en: "all purchases", kk: "барлық сатып алулар", ko: "모든 구매", uk: "усі покупки", tr: "tüm alışverişler" };
+const GIFT: Words = { en: "book as a gift", kk: "сыйға берілетін кітап", ko: "선물 책", uk: "книга в подарунок", tr: "hediye kitap" };
+const REWARD_PART: Words = {
+  en: "plans, book language and fairy tale (print not included)",
+  kk: "тарифтер, кітап тілі және ертегі (баспа кірмейді)",
+  ko: "요금제, 책 언어, 동화 (인쇄 제외)",
+  uk: "тарифи, мова книги й казка (друк не входить)",
+  tr: "paketler, kitabın dili ve masal (baskı dahil değil)",
+};
+
+/** «На что действует код» на языке письма (ru и письма без scope — готовая строка what). */
+function promoWhatIn(lang: MailLang, p: { what: string; scope?: PromoMailScope }): string {
+  if (lang === "ru" || !p.scope) return p.what;
+  const w = (x: Words) => x[lang];
+  if ("gift" in p.scope) return findSku(p.scope.gift) ? `${w(GIFT)}: ${skuTitle(p.scope.gift, lang)}` : p.what;
+  if (p.scope.skus.length === 0) return w(ALL_PURCHASES);
+  return p.scope.skus.map((s) => (GROUP_WORDS[s] ? w(GROUP_WORDS[s]!) : findSku(s) ? skuTitle(s, lang) : s)).join(", ");
 }
 
 /** Подпись скидки на языке письма (русские подписи приходят из lib/payments/after-paid.ts). */
@@ -303,36 +335,126 @@ const BUILD: { [T in MailTemplate]: (p: MailParams[T], c: Ctx) => Body } = {
     ],
   }),
 
-  // Л1f: промокод — по-русски (на что действует и дата приходят готовыми русскими строками)
-  promo_code: (p, c) => ({
-    preheader: `Промокод ${p.label}`,
-    heading: "Ваш промокод",
-    body: [`Здравствуйте! Дарим вам промокод «Книги семьи»: ${p.label} — ${p.what}.`],
-    code: p.code,
-    button: c.button("Применить код", "", p.url),
-    note: "Код работает один раз. Если вы его не ждали — просто удалите письмо.",
-    steps: [
-      "Нажмите кнопку — код подставится на странице оплаты.",
-      p.until ? `Код действует до ${p.until}.` : "Срока у кода нет — используйте, когда будет удобно.",
-    ],
-  }),
+  // Л1f: промокод; Х-финал (#1650): на языке получателя — «на что действует» по значению (scope), дата — dateIn
+  promo_code: (p, c) => {
+    const what = promoWhatIn(c.lang, p);
+    const until = p.until ? c.date(p.until) : null;
+    return {
+      subject: {
+        en: `Your Family Book promo code: ${p.label}`,
+        kk: `«Отбасы кітабының» промокоды: ${p.label}`,
+        ko: `‘가족의 책’ 프로모션 코드: ${p.label}`,
+        uk: `Ваш промокод «Книги родини»: ${p.label}`,
+        tr: `Aile Kitabı promosyon kodunuz: ${p.label}`,
+      },
+      preheader: c.l(`Промокод ${p.label}`, `Promo code ${p.label}`, { kk: `Промокод ${p.label}`, ko: `프로모션 코드 ${p.label}`, uk: `Промокод ${p.label}`, tr: `Promosyon kodu ${p.label}` }),
+      heading: c.l("Ваш промокод", "Your promo code", { kk: "Сіздің промокодыңыз", ko: "프로모션 코드", uk: "Промокод для вас", tr: "Promosyon kodunuz" }),
+      body: [
+        c.l(`Здравствуйте! Дарим вам промокод «Книги семьи»: ${p.label} — ${what}.`, `Hello! Here is a Family Book promo code for you: ${p.label} — ${what}.`, {
+          kk: `Сәлеметсіз бе! Сізге «Отбасы кітабының» промокоды сыйға: ${p.label} — ${what}.`,
+          ko: `안녕하세요! ‘가족의 책’ 프로모션 코드를 선물로 드려요: ${p.label} — ${what}.`,
+          uk: `Вітаємо! Дарюємо вам промокод «Книги родини»: ${p.label} — ${what}.`,
+          tr: `Merhaba! Size bir Aile Kitabı promosyon kodu hediye ediyoruz: ${p.label} — ${what}.`,
+        }),
+      ],
+      code: p.code,
+      button: c.button("Применить код", "Apply the code", p.url, { kk: "Кодты қолдану", ko: "코드 적용하기", uk: "Застосувати код", tr: "Kodu uygula" }),
+      note: c.l("Код работает один раз. Если вы его не ждали — просто удалите письмо.", "The code works once. If you were not expecting it, just delete this email.", {
+        kk: "Код бір рет қана жұмыс істейді. Егер оны күтпеген болсаңыз, хатты жай жойыңыз.",
+        ko: "코드는 한 번만 쓸 수 있어요. 받을 일이 없으셨다면 이 메일을 그냥 지워 주세요.",
+        uk: "Код працює один раз. Якщо ви його не чекали — просто видаліть лист.",
+        tr: "Kod yalnızca bir kez kullanılabilir. Beklemiyorsanız e-postayı silmeniz yeterli.",
+      }),
+      steps: [
+        c.l("Нажмите кнопку — код подставится на странице оплаты.", "Press the button — the code will be filled in on the checkout page.", {
+          kk: "Батырманы басыңыз — код төлем бетіне өзі қойылады.",
+          ko: "버튼을 누르면 결제 화면에 코드가 자동으로 들어가요.",
+          uk: "Натисніть кнопку — код підставиться на сторінці оплати.",
+          tr: "Düğmeye basın — kod ödeme sayfasına kendiliğinden gelir.",
+        }),
+        until
+          ? c.l(`Код действует до ${until}.`, `The code is valid until ${until}.`, {
+              kk: `Код ${until} дейін жарамды.`,
+              ko: `코드는 ${until}까지 쓸 수 있어요.`,
+              uk: `Код діє до ${until}.`,
+              tr: `Kod ${until} tarihine kadar geçerlidir.`,
+            })
+          : c.l("Срока у кода нет — используйте, когда будет удобно.", "The code has no expiry date — use it whenever it suits you.", {
+              kk: "Кодтың мерзімі жоқ — ыңғайлы кезде пайдаланыңыз.",
+              ko: "기한이 없는 코드예요. 편하실 때 쓰세요.",
+              uk: "Строку в коду немає — користуйтеся, коли буде зручно.",
+              tr: "Kodun son kullanma tarihi yok — size uygun olduğunda kullanın.",
+            }),
+      ],
+    };
+  },
 
-  // Л2e (#1306): награда носителю — по-русски и по-английски (носители ko / en / uk русского могут не знать)
-  reviewer_reward: (p, c) => ({
-    preheader: `Спасибо за проверку — код ${p.label}`,
-    heading: "Спасибо за проверку языка",
-    body: [
-      `Здравствуйте! Ваша проверка принята. Дарим вам код «Книги семьи»: ${p.label} — ${p.what}.`,
-      "Thank you for helping Family Book sound natural in your language — your review has been accepted. Here is your code.",
-    ],
-    code: p.code,
-    button: c.button("Открыть «Книгу семьи»", "", p.url),
-    note: "Код работает один раз. · The code works once.",
-    steps: [
-      "Создайте книгу и на странице оплаты введите код. · Create a book and enter the code at checkout.",
-      p.sessions >= 3 ? "Это награда за три принятые проверки." : "За три принятые проверки — цифровая книга «Стандарт» в подарок.",
-    ],
-  }),
+  // Л2e (#1306): награда носителю; Х-финал (#1650): на его языке (ru — прежняя двуязычная, байт в байт)
+  reviewer_reward: (p, c) => {
+    const full = p.sessions >= 3;
+    const what = c.lang === "ru" ? p.what : full ? skuTitle("book.digital.standard", c.lang) : REWARD_PART[c.lang];
+    return {
+      subject: {
+        en: `Thank you for the language review — your code ${p.label}`,
+        kk: `Тілді тексергеніңіз үшін рақмет — кодыңыз ${p.label}`,
+        ko: `언어 검토에 감사드려요 — 코드 ${p.label}`,
+        uk: `Дякуємо за перевірку мови — ваш код ${p.label}`,
+        tr: `Dil incelemesi için teşekkürler — kodunuz ${p.label}`,
+      },
+      preheader: c.l(`Спасибо за проверку — код ${p.label}`, `Thank you for the review — code ${p.label}`, {
+        kk: `Тексергеніңіз үшін рақмет — код ${p.label}`,
+        ko: `검토에 감사드려요 — 코드 ${p.label}`,
+        uk: `Дякуємо за перевірку — код ${p.label}`,
+        tr: `İnceleme için teşekkürler — kod ${p.label}`,
+      }),
+      heading: c.l("Спасибо за проверку языка", "Thank you for the language review", {
+        kk: "Тілді тексергеніңіз үшін рақмет",
+        ko: "언어 검토에 감사드려요",
+        uk: "Дякуємо за перевірку мови",
+        tr: "Dil incelemesi için teşekkürler",
+      }),
+      body:
+        c.lang === "ru"
+          ? [
+              `Здравствуйте! Ваша проверка принята. Дарим вам код «Книги семьи»: ${p.label} — ${what}.`,
+              "Thank you for helping Family Book sound natural in your language — your review has been accepted. Here is your code.",
+            ]
+          : [
+              c.l("", `Hello! Thank you for helping Family Book sound natural in your language — your review has been accepted. Here is your code: ${p.label} — ${what}.`, {
+                kk: `Сәлеметсіз бе! «Отбасы кітабының» сіздің тіліңізде табиғи естілуіне көмектескеніңіз үшін рақмет — тексеруіңіз қабылданды. Міне, кодыңыз: ${p.label} — ${what}.`,
+                ko: `안녕하세요! ‘가족의 책’이 모국어로 자연스럽게 읽히도록 도와주셔서 감사해요. 검토가 접수되었어요. 코드를 드려요: ${p.label} — ${what}.`,
+                uk: `Вітаємо! Дякуємо, що допомогли «Книзі родини» звучати природно вашою мовою — вашу перевірку прийнято. Ось ваш код: ${p.label} — ${what}.`,
+                tr: `Merhaba! Aile Kitabı'nın kendi dilinizde doğal duyulmasına yardım ettiğiniz için teşekkürler — incelemeniz kabul edildi. İşte kodunuz: ${p.label} — ${what}.`,
+              }),
+            ],
+      code: p.code,
+      button: c.button("Открыть «Книгу семьи»", "Open Family Book", p.url, { kk: "«Отбасы кітабын» ашу", ko: "‘가족의 책’ 열기", uk: "Відкрити «Книгу родини»", tr: "Aile Kitabı'nı aç" }),
+      note: c.lang === "ru" ? "Код работает один раз. · The code works once." : c.l("", "The code works once.", { kk: "Код бір рет қана жұмыс істейді.", ko: "코드는 한 번만 쓸 수 있어요.", uk: "Код працює один раз.", tr: "Kod yalnızca bir kez kullanılabilir." }),
+      steps: [
+        c.lang === "ru"
+          ? "Создайте книгу и на странице оплаты введите код. · Create a book and enter the code at checkout."
+          : c.l("", "Create a book and enter the code on the checkout page.", {
+              kk: "Кітап жасап, төлем бетінде кодты енгізіңіз.",
+              ko: "책을 만든 뒤 결제 화면에서 코드를 입력하세요.",
+              uk: "Створіть книгу й на сторінці оплати введіть код.",
+              tr: "Bir kitap oluşturun ve ödeme sayfasında kodu girin.",
+            }),
+        full
+          ? c.l("Это награда за три принятые проверки.", "This is the reward for three accepted reviews.", {
+              kk: "Бұл үш қабылданған тексеру үшін сыйлық.",
+              ko: "검토 세 번이 접수되어 드리는 선물이에요.",
+              uk: "Це нагорода за три прийняті перевірки.",
+              tr: "Bu, kabul edilen üç inceleme için verilen ödüldür.",
+            })
+          : c.l("За три принятые проверки — цифровая книга «Стандарт» в подарок.", "For three accepted reviews — a digital Standard book as a gift.", {
+              kk: "Үш қабылданған тексеру үшін — «Стандарт» цифрлық кітабы сыйға.",
+              ko: "검토 세 번이 접수되면 디지털 ‘표준’ 책을 선물로 드려요.",
+              uk: "За три прийняті перевірки — цифрова книга «Стандарт» у подарунок.",
+              tr: "Kabul edilen üç inceleme için — dijital «Standart» kitap hediye.",
+            }),
+      ],
+    };
+  },
 
   // Ф2 (#1198): чек — на языке семьи; дата и позиции — по значению (dateIn, lineIn), суммы — те же
   receipt: (p, c) => {
@@ -358,7 +480,7 @@ const BUILD: { [T in MailTemplate]: (p: MailParams[T], c: Ctx) => Body } = {
         }),
       ],
       rows: [
-        ...p.lines.map((x) => ({ label: lineIn(c.lang, x.title), value: c.tenge(x.amountKzt) })),
+        ...p.lines.map((x) => ({ label: lineIn(c.lang, x.title, x.sku), value: c.tenge(x.amountKzt) })),
         ...(p.discountKzt > 0 ? [{ label: c.lang === "ru" || !discount ? label : discount[c.lang], value: `−${c.tenge(p.discountKzt)}` }] : []),
         { label: c.l("Итого", "Total", { kk: "Барлығы", ko: "합계", uk: "Разом", tr: "Toplam" }), value: total, strong: true },
       ],
@@ -913,7 +1035,7 @@ const HELP: Readonly<Record<MailLang, string>> = {
 
 /** Письмо v3: тема, текст и HTML. Отписка (List-Unsubscribe) — как у старого письма. */
 export function renderV3<T extends MailTemplate>(template: T, params: MailParams[T], o: V3Options): Rendered & { html: string; lang: MailLang } {
-  const lang: MailLang = RU_ONLY.has(template) ? "ru" : (o.lang ?? "ru");
+  const lang: MailLang = o.lang ?? "ru";
   const origin = o.origin?.replace(/\/+$/, "") || null;
   const abs = (url: string) => (/^https?:\/\//.test(url) ? url : origin && url.startsWith("/") ? `${origin}${url}` : null);
   const l = (ru: string, en: string, more?: More) => (lang === "ru" ? ru : lang === "en" ? en : (more?.[lang] ?? en));

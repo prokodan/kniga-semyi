@@ -35,7 +35,7 @@ export interface MailParams {
   login_code: { code: string; minutes: number; purpose: "login" | "claim" | "reauth" };
   owner_claimed: { masked: string };
   /** Т3 (#985): чек об оплате. Только суммы и названия позиций — без имён семей и рассказчиков, без ссылок с токеном. */
-  receipt: { ref: string; paidOn: string; lines: { title: string; amountKzt: number }[]; discountKzt: number; totalKzt: number; discountLabel?: string };
+  receipt: { ref: string; paidOn: string; lines: { title: string; amountKzt: number; sku?: string }[]; discountKzt: number; totalKzt: number; discountLabel?: string };
   /**
    * S2d: удаление книги запрошено — дата удаления и как отменить. url — страница входа с возвратом в кабинет книги
    * (`/login?next=/account/books/<id>`): перехваченное письмо книгу не открывает. Без имён и названия книги.
@@ -81,7 +81,7 @@ export interface MailParams {
    * письмо в очередь jobs не кладём (CODE_TEMPLATES). label — «−50 %», «100 %»; what — на что действует («цифровая книга,
    * язык, сказка»); until — до какого дня или null; url — /checkout/promo/<код>: подставит код на странице оплаты.
    */
-  promo_code: { code: string; label: string; what: string; until: string | null; url: string };
+  promo_code: { code: string; label: string; what: string; until: string | null; url: string; scope?: PromoMailScope };
   /**
    * Л2e (#1306, #1294): награда носителю языка за принятую сессию проверки (rewardReviewer Л1f). Код — сразу через порт почты,
    * не в очередь jobs. label — «−50 %» / «100 %»; what — на что действует; sessions — сколько принятых сессий засчитано.
@@ -89,6 +89,13 @@ export interface MailParams {
    */
   reviewer_reward: { code: string; label: string; what: string; sessions: number; url: string };
 }
+
+/**
+ * Х-финал (#1650): на что действует код — значением, чтобы письмо на любом из 6 языков назвало его само: подарок — SKU книги;
+ * skus — группы PROMO_GROUPS и/или SKU каталога (пусто — все покупки). what остаётся русской строкой: по-русски письмо
+ * печатает её как есть (байт в байт), у старых писем в очереди scope нет — тогда what как пришла.
+ */
+export type PromoMailScope = { gift: string } | { skus: readonly string[] };
 
 export interface Rendered {
   subject: string;

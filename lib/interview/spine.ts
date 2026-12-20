@@ -27,6 +27,7 @@ import { placePrepOther } from "./lang-kin";
 import { noChildrenOther } from "./lang-children";
 import { parseYearOther } from "./lang-years";
 import { BLOCK_ORDER, detectSignal, griefPause, isClosed, saysDeath, type SessionState } from "./policy";
+import { hasPermission, RECALL_FOREIGN } from "./phrases/recall";
 
 // ---------------- Состояние ----------------
 
@@ -901,8 +902,15 @@ export function followupNote(ask: Ask | null, questionId: string, spine: SpineSt
 // ---------------- Формулировка вопроса ----------------
 
 /** #486: формулировка ссылается на уже сказанное («Вы рассказывали…», «вы упоминали…»). */
-const RECALLS = /(рассказыв|упомина|говорил|вспомина|вы\s+уже|как\s+вы\s+сказ)/i;
-const HAS_PERMISSION = /можно\s+(не\s+отвечать|пропустить)|если\s+не\s+хочется|только\s+то,\s+чем\s+хочется/i;
+const RECALLS_RU = /(рассказыв|упомина|говорил|вспомина|вы\s+уже|как\s+вы\s+сказ)/i;
+const HAS_PERMISSION_RU = /можно\s+(не\s+отвечать|пропустить)|если\s+не\s+хочется|только\s+то,\s+чем\s+хочется/i;
+/**
+ * Ф2 (#1649): то же на языке рассказа — модель пишет вопрос сразу на нём (Л2a), и «вы рассказывали…» / «можно пропустить» нужно
+ * узнавать и там (словарь lib/interview/phrases/recall.ts): иначе приписка пункта повторится, а отсылка модели удвоит нашу цитату.
+ * Русский текст — прежние регулярки, результат для него тот же.
+ */
+const RECALLS = { test: (t: string) => RECALLS_RU.test(t) || RECALL_FOREIGN.test(t) };
+const HAS_PERMISSION = { test: (t: string) => HAS_PERMISSION_RU.test(t) || hasPermission(t) };
 
 /** #486: о чём тема — для уточнения без цитаты («Вы уже вспоминали о войне»). */
 const TOPIC_ABOUT: Record<HeardTopic, string> = {

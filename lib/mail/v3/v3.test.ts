@@ -3,7 +3,7 @@ import { TransportMailer, type DeliverDeps } from "../deliver";
 import { render, type MailTemplate } from "../port";
 import { buildMessage } from "../smtp";
 import type { Envelope, Transport } from "../transport";
-import { renderV3, RU_ONLY } from "./content";
+import { renderV3 } from "./content";
 import { sampleParams } from "./samples";
 
 vi.mock("server-only", () => ({}));
@@ -48,7 +48,7 @@ describe("письма v3: все шаблоны", () => {
     expect(m.html).toContain("help@memoroots.com");
     expect(m.text).toContain("help@memoroots.com");
     // язык и «что дальше» 2–3 пункта
-    const real = RU_ONLY.has(t) ? "ru" : lang;
+    const real = lang;
     expect(m.html).toContain(`<html lang="${real}">`);
     expect(m.text).toContain(real === "en" ? "What's next:" : "Что дальше:");
     expect(m.text.match(/^\d\. /gm)?.length).toBeGreaterThanOrEqual(2);

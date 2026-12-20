@@ -87,6 +87,7 @@ function defaultResolve(name: string, value: string, lang: PhraseLang): string |
   }
   if (name === "guess") return value.replace(RU_PREP, "").trim() || null;
   if (name === "home") return value.trim() || null;
+  if (name === "cue") return value.trim() || null; // Ф2 (#1649): цитата рассказчика — его слова, как сказаны
   return null;
 }
 

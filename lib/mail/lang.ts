@@ -5,6 +5,7 @@ import "server-only";
 // Флаг i18n_v1 выключен (у семьи и в окружении) — всегда ru, как было. В журнал и лог язык не пишется, адрес и код — тоже.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { getFamilyStore } from "@/lib/db/access";
+import { flag } from "@/lib/flags";
 import { flagFor } from "@/lib/source-flag";
 import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import { mailLang, type MailLang } from "./v3/content";
@@ -31,4 +32,14 @@ export async function familyMailLang(familyId: string): Promise<MailLang | null>
   } catch {
     return null;
   }
+}
+
+/**
+ * Х-финал (#1650): язык получателя письма с промокодом или наградой — язык, который указал админ (письмо с кодом) или язык
+ * сессии проверки (награда носителю). Флаг i18n_v1 выключен, язык не задан или чужой — null: письмо как раньше (ru).
+ */
+export function recipientMailLang(lang: string | null | undefined): MailLang | null {
+  if (!lang || !flag("i18n_v1")) return null;
+  const l = mailLang(lang);
+  return l === "ru" && lang !== "ru" ? null : l;
 }

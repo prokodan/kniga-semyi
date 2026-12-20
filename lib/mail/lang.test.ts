@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { offLab } from "@/lib/flags/core";
-import { familyMailLang, scopedMailLang, withMailLang } from "./lang";
+import { familyMailLang, recipientMailLang, scopedMailLang, withMailLang } from "./lang";
 
 async function family(book_langs: string[], labs: string[] = []) {
   const store = getFamilyStore() as MemoryFamilyStore;
@@ -26,5 +26,13 @@ describe("язык писем семьи", () => {
     expect(await withMailLang("uk", async () => scopedMailLang())).toBe("uk");
     expect(await withMailLang(null, async () => scopedMailLang())).toBeUndefined();
     expect(scopedMailLang()).toBeUndefined();
+  });
+
+  it("Х-финал (#1650): язык получателя кода — один из шести; чужой или пустой — null (письмо как раньше)", () => {
+    for (const l of ["ru", "en", "kk", "ko", "uk", "tr"]) expect(recipientMailLang(l)).toBe(l);
+    expect(recipientMailLang("de")).toBeNull();
+    expect(recipientMailLang("")).toBeNull();
+    expect(recipientMailLang(null)).toBeNull();
+    expect(recipientMailLang(undefined)).toBeNull();
   });
 });

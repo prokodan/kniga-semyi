@@ -12,3 +12,23 @@ export function questionLangOf(spoken: readonly string[] | null | undefined, all
   const own = s.find(isPhraseLang);
   return own && own !== "ru" && allowed(own) ? own : "ru";
 }
+
+/**
+ * Ф2 (#1649): какие языки вопросов семье разрешены флагами рассказа — одно правило для интервью (lib/interview/index.ts) и для
+ * экранов, которые показывают вопросы банка (петля записи, «Ответить на пропущенное»): экран не должен говорить на языке,
+ * на котором интервью уже не звучит. `flagOn` — включён ли флаг у семьи; `koryo` — рассказ целиком на корё мар (ko — без флага).
+ */
+export function allowedQuestionLangs(flagOn: (flag: "spoken_kk" | "spoken_en" | "spoken_uk" | "spoken_ko" | "spoken_tr") => boolean, koryo = false): (lang: PhraseLang) => boolean {
+  return (lang) =>
+    lang === "kk"
+      ? flagOn("spoken_kk")
+      : lang === "en"
+        ? flagOn("spoken_en")
+        : lang === "uk"
+          ? flagOn("spoken_uk")
+          : lang === "ko"
+            ? koryo || flagOn("spoken_ko") // Л9b (#1423): «По-корейски» — только с флагом spoken_ko; корё мар целиком → ko, как раньше
+            : lang === "tr"
+              ? flagOn("spoken_tr") // ТР2 (#1540)
+              : true;
+}

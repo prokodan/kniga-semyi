@@ -17,6 +17,7 @@
 // Единица переноса — целое предложение текста после редактора: так «каждое предложение ровно в одной главе» проверяется
 // напрямую (тест fragments.test.ts) — сумма источников глав рассказчика = все предложения всех его рассказов.
 import { SPINE, spineItemsForQuestion, type SlotKind, type SpineItem } from "@/content/questions/spine";
+import { parseDeepening, RECALL_FOREIGN } from "@/lib/interview/phrases/recall";
 import { exactYearsRu } from "@/lib/pipeline/years";
 import type { LifeBlock, StoryFact } from "@/lib/types";
 import { fold, splitSentences, tokens } from "./metrics";
@@ -337,7 +338,9 @@ export interface CutInput {
 // ---------------- #713: уточнение-экскурсия и кусок, переписанный редактором ----------------
 
 /** Уточнение ссылается на уже сказанное: «Вы рассказывали: «…»» (экскурсия и углубление начинаются так). */
-const RECALL = /вы\s+(?:уже\s+)?(?:рассказывали|упоминали|говорили|вспоминали)/i;
+const RECALL_RU = /вы\s+(?:уже\s+)?(?:рассказывали|упоминали|говорили|вспоминали)/i;
+/** Ф2 (#1649): уточнение на языке рассказа (kk / ko / en / uk / tr) ссылается на сказанное тем же образом — словарь каталога фраз. */
+const RECALL = new RegExp(`${RECALL_RU.source}|${RECALL_FOREIGN.source}`, "iu");
 /** Цитата вопроса — та же, что cue записи разметки: такая доля её слов есть в cue / quote. */
 const SAME_CUE = 0.6;
 const stemsOf = (text: string) => new Set(tokens(text).filter(content).map(stem));
@@ -377,7 +380,9 @@ export function excursionAnswers(input: Pick<CutInput, "block" | "answers" | "to
     const m = RECALL.exec(f.question ?? "");
     if (!m || !f.answer?.trim()) return;
     const quoted = [...f.question.matchAll(/«([^»]+)»/g)].map((x) => x[1]).join(" ");
-    const said = stemsOf(quoted || f.question.slice(m.index + m[0].length));
+    // Ф2 (#1649): углубление на языке рассказа (“…” у en / ko / tr) — цитата по словарю каталога; русский разбор не меняется
+    const own = quoted ? null : parseDeepening(f.question);
+    const said = stemsOf(quoted || (own && own.lang !== "ru" ? own.cue : "") || f.question.slice(m.index + m[0].length));
     if (said.size < 2) return;
     const scored = foreign
       .map((t) => {
