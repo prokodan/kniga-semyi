@@ -15,6 +15,7 @@ import { loadPriceBook, ownedBooks, paidBooksCount, paidBookView, paymentsV2, pl
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { orgCodeForFamily } from "@/lib/community/server";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { AccountNav } from "@/components/account-nav/AccountNav";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
 import { promoFromCookie, promoFromInput, promoOn } from "@/lib/payments/promo/server";
@@ -136,7 +137,7 @@ export default async function CheckoutPage({
 
   if (v3) {
     return (
-      <FamilyScreen eyebrow={t("pay.eyebrow")} title={t("pay.title")} lead={view.family.name} {...(back ? { back } : {})}>
+      <FamilyScreen nav={<AccountNav family={view.family} token={token} />} eyebrow={t("pay.eyebrow")} title={t("pay.title")} lead={view.family.name} {...(back ? { back } : {})}>
         {body}
       </FamilyScreen>
     );

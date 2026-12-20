@@ -34,6 +34,16 @@ const RENAMED_V3: Record<string, Record<string, string>> = {
   "centers@1280": HEADER_START,
 };
 
+/**
+ * Переезды по решению: действие ушло на другой экран, на старом месте — дверь туда. Действует, только если дверь есть
+ * (флаг включён). А-шапка (#1663, флаг account_nav, решение Данила 20.12): «Напоминания» — из /account в «Настройки».
+ */
+const SETTINGS_DOOR = { "testid:account-reminders-toggle": "testid:account-settings-link" };
+const MOVED: Record<string, Record<string, string>> = {
+  "account@390": SETTINGS_DOOR,
+  "account@1280": SETTINGS_DOOR,
+};
+
 const run = Date.now().toString(36);
 const BOOK = `Книга семьи UI ${run}`;
 const TELLER = "Бабушка Опись";
@@ -482,7 +492,8 @@ test("опись действий: ни одна кнопка и ссылка н
   if (unknown.length > 0) console.log(`UI_INVENTORY_ACTUAL=${JSON.stringify(actual)}`);
   const present = (screen: string, a: string) => {
     const renamed = design ? RENAMED_V3[screen]?.[a] : undefined;
-    return Boolean(actual[screen]?.includes(a) || (renamed && actual[screen]?.includes(renamed)));
+    const moved = MOVED[screen]?.[a];
+    return Boolean(actual[screen]?.includes(a) || (renamed && actual[screen]?.includes(renamed)) || (moved && actual[screen]?.includes(moved)));
   };
   const missing = Object.entries(baseline).flatMap(([screen, actions]) =>
     actions.filter((a) => !present(screen, a)).map((a) => `пропало: ${screen} — ${a}`),

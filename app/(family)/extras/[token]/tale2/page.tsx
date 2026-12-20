@@ -11,6 +11,7 @@ import { getTaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { AccountNav } from "@/components/account-nav/AccountNav";
 import { paymentsV2 } from "@/lib/payments/server";
 import { designV3For } from "@/lib/flags/preview";
 
@@ -46,7 +47,7 @@ export default async function Tale2Page({ params }: { params: Promise<{ token: s
   // #1227 (флаг design_v3): шапка и кнопки v3; книжка и действия — те же. Без флага — разметка ниже, как была
   if (v3) {
     return (
-      <FamilyScreen width="narrow" eyebrow={kicker} title={t("tale.tale2.title")} lead={<TaleLead set="tale2" ko={ko ? "동화" : null} lead={lead} />}>
+      <FamilyScreen nav={<AccountNav family={view.family} token={token} />} width="narrow" eyebrow={kicker} title={t("tale.tale2.title")} lead={<TaleLead set="tale2" ko={ko ? "동화" : null} lead={lead} />}>
         <TaleFontFaces set="tale2" />
         {book}
         <TaleBackLinks token={token} v3 />

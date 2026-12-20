@@ -7,9 +7,11 @@
 // e2e/ui-inventory видит его ссылки. На 821–1279 px разделы встают второй строкой, с 1280 px — всё в одну.
 // Д2d: variant="family" — облегчённая шапка экранов семьи (/start, /login, /account): эмблема + «Книга семьи» и переключатель
 // языка, без разделов сайта, «Войти» и «Начать». locale={false} — без переключателя (в /account он уже есть ниже, во всю ширину).
+// А-шапка (#1663, флаг account_nav): aside — правый край облегчённой шапки (кружок аккаунта с меню или «Сохранить книгу»);
+// его собирает сервер (components/account-nav/AccountNav.tsx), шапка только ставит на место. Нет aside — шапка как раньше.
 import Image from "next/image";
 import Link from "next/link";
-import type { KeyboardEvent, MouseEvent } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/translate";
@@ -55,6 +57,8 @@ interface Props {
   variant?: "site" | "family";
   /** Д2d: переключатель языка в шапке (по умолчанию есть) */
   locale?: boolean;
+  /** А-шапка (флаг account_nav): правый край шапки семьи — меню аккаунта или «Сохранить книгу» */
+  aside?: ReactNode;
 }
 
 /** Нажали ссылку в меню — закрываем: переход по якорю той же страницы шапку не перерисовывает. */
@@ -76,6 +80,7 @@ export function SiteHeaderV3({
   tone = "dark",
   variant = "site",
   locale = true,
+  aside = null,
 }: Props) {
   const { t, locale: lang } = useT();
   const light = tone === "dark" ? "-light" : "";
@@ -113,6 +118,7 @@ export function SiteHeaderV3({
         </Link>
 
         {!site && locale && <LocaleSwitcher tone={tone} />}
+        {!site && aside}
 
         {site && (
           <>

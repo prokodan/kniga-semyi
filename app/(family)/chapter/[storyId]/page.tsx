@@ -27,6 +27,7 @@ import { SpreadKk } from "./SpreadKk";
 import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
 import { BookShellV3 } from "@/components/book/v3/BookShellV3";
+import { AccountNav } from "@/components/account-nav/AccountNav";
 import { BOOK_V3 } from "@/components/book/v3/classes";
 import { SpreadV3 } from "@/components/book/v3/SpreadV3";
 import { designV3For } from "@/lib/flags/preview";
@@ -111,7 +112,7 @@ export default async function ChapterPage({
         ? { lang: "ko" as const, page: { block: block?.ko ?? null, title: story.title_ko, quote: shownQuote(story.quote_ko, story.text_ko), text: story.text_ko } }
         : null;
     return (
-      <BookShellV3>
+      <BookShellV3 nav={<AccountNav family={family} token={token} />}>
         <main className={BOOK_V3.mainWide}>
           <ClientFamily id={shortFamilyId(family.id)} />
           <nav className={BOOK_V3.topbar}>

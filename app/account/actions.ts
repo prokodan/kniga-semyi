@@ -16,5 +16,7 @@ export async function setRemindersAction(fd: FormData) {
       console.error("[mail] напоминания:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
       return false;
     });
-  redirect(`/account?reminders=${ok ? (off ? "off" : "on") : "err"}`);
+  // А-шапка (#1663, флаг account_nav): переключатель переехал в «Настройки» — туда и возвращаемся
+  const back = String(fd.get("back") ?? "") === "settings" ? "/account/settings" : "/account";
+  redirect(`${back}?reminders=${ok ? (off ? "off" : "on") : "err"}${back === "/account" ? "" : "#reminders"}`);
 }

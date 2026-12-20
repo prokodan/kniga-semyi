@@ -10,6 +10,7 @@ import { buttonCls, MAIN } from "@/components/ui/Button";
 import { Chevron } from "@/components/ui/Disclosure";
 import { groupListCls, groupRowCls } from "@/components/ui/GroupList";
 import { REC_V3 } from "@/components/recorder/record-v3";
+import type { ReactNode } from "react";
 import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
 import { skippedLabel } from "@/lib/book/view/build";
 import type { RecordLoopView } from "@/lib/book/view/types";
@@ -24,6 +25,7 @@ export async function RecordChooser({
   v3 = false,
   recipe = false,
   recipeLang,
+  nav = null,
 }: {
   token: string;
   name: string;
@@ -33,6 +35,8 @@ export async function RecordChooser({
   recipe?: boolean;
   /** Л5a (#1362): язык вопросов рассказчика (ko / en / uk) — приглашение на нём */
   recipeLang?: "ko" | "en" | "uk" | "tr";
+  /** А-шапка (#1663, флаг account_nav): правый край шапки — книга записана, это не экран интервью */
+  nav?: ReactNode;
 }) {
   const t = encodeURIComponent(token);
   const { t: tr, locale } = await getT();
@@ -46,7 +50,7 @@ export async function RecordChooser({
       </span>
     );
     return (
-      <RecordShellV3 data-testid="record-chooser">
+      <RecordShellV3 data-testid="record-chooser" nav={nav}>
         <Link href={`/f/${t}`} className={REC_V3.back}>
           {tr("nav.backToBook")}
         </Link>

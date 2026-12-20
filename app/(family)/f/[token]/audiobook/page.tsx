@@ -12,6 +12,7 @@ import { env } from "@/lib/env";
 import { getT } from "@/lib/i18n/server";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { AccountNav } from "@/components/account-nav/AccountNav";
 import { buttonCls } from "@/components/ui/v3/Button";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { AudiobookPlayer } from "@/components/audiobook/AudiobookPlayer";
@@ -48,7 +49,7 @@ export default async function AudiobookPage({ params }: { params: Promise<{ toke
 
   if (!rows.length) {
     return (
-      <FamilyScreen eyebrow={t("abu.eyebrow")} title={t("abu.title")} lead={t("abu.lead")} back={back} locale>
+      <FamilyScreen nav={<AccountNav family={family} token={token} />} eyebrow={t("abu.eyebrow")} title={t("abu.title")} lead={t("abu.lead")} back={back} locale>
         <p className={SHOP_V3.note}>{t("abu.none")}</p>
         {canConfirm && audiobookOn(family) && (
           <Link href={`/checkout/${token}/audiobook?add=base&lang=${bookLangs[0] ?? "ru"}`} className={SHOP_V3.primary} data-testid="ab-buy">
@@ -67,7 +68,7 @@ export default async function AudiobookPage({ params }: { params: Promise<{ toke
   const ready = tracks.filter((x) => x.complete);
 
   return (
-    <FamilyScreen eyebrow={t("abu.eyebrow")} title={t("abu.title")} lead={t("abu.lead")} back={back} locale>
+    <FamilyScreen nav={<AccountNav family={family} token={token} />} eyebrow={t("abu.eyebrow")} title={t("abu.title")} lead={t("abu.lead")} back={back} locale>
       {chaptersAddedRecently(rows) && (
         <p className={SHOP_V3.note} data-testid="ab-added">
           {t("abu.added")}

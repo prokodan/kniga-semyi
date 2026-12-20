@@ -9,6 +9,7 @@ import { getTaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
+import { AccountNav } from "@/components/account-nav/AccountNav";
 import { designV3For } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +36,7 @@ export default async function LittleStoryPage({ params }: { params: Promise<{ to
   // #1227 (флаг design_v3): шапка и кнопки v3; книжка и действия — те же. Без флага — разметка ниже, как была
   if (await designV3For(view.family)) {
     return (
-      <FamilyScreen
+      <FamilyScreen nav={<AccountNav family={view.family} token={token} />}
         width="narrow"
         eyebrow={kicker}
         title={t("tale.little.title")}
