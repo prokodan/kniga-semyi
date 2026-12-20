@@ -1,7 +1,8 @@
 // #851 п. 3 (чат V; флаг touch_name_guard вместе с multi_topic — в e2e FLAGS_ON не задан → включены): живой поток записи.
-// После ответа на вопрос агент задаёт уточнение — плашка перед ним «Записали.» (не «Спасибо! Рассказ сохранён.»), над
-// уточнением связка «Это уточнение к вопросу «<вопрос>».», плашка не перекрывает текст. Ответ на уточнение → новый вопрос —
-// полная плашка «Спасибо! Дополнение сохранено.». iPhone 390×844, mock ИИ. Снимки — e2e-screens/followup-line/.
+// После ответа на вопрос агент задаёт уточнение — плашка перед ним «Записали.» (не «Спасибо! Рассказ сохранён.»), плашка не
+// перекрывает текст. З1 (решение Данила 20.12): связки «Это уточнение к вопросу «<вопрос>».» над уточнением больше нет —
+// только цитата рассказчика (углубление) или ничего; плашка — поверх экрана и исчезает сама через 2,5 с. Ответ на уточнение →
+// новый вопрос — полная плашка «Спасибо! Дополнение сохранено.». iPhone 390×844, mock ИИ. Снимки — e2e-screens/followup-line/.
 import { expect, test, type Page } from "@playwright/test";
 import { agreeConsent, audioFile, continueAfterChapter, startFormReady, startFirstStory } from "./support";
 
@@ -11,7 +12,7 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `e2e-screens/followup-line/${test.info().project.name}-${name}.jpg`, type: "jpeg", quality: 60, fullPage: true });
 }
 
-test("уточнение: «Записали.» вместо «Спасибо! Рассказ сохранён.», связка к вопросу, плашка не перекрывает текст", async ({ page }) => {
+test("уточнение: «Записали.» вместо «Спасибо! Рассказ сохранён.», без служебной связки, плашка исчезает сама", async ({ page }) => {
   await page.setViewportSize(SIZE);
   await page.goto("/start");
   await startFormReady(page);
@@ -25,22 +26,23 @@ test("уточнение: «Записали.» вместо «Спасибо! �
 
   const h1 = page.getByRole("heading", { level: 1 });
   await expect(h1).toBeVisible({ timeout: 30_000 });
-  const question = (await h1.textContent())!.trim();
+  expect((await h1.textContent())?.trim(), "вопрос на экране").toBeTruthy();
 
-  await test.step("ответ → уточнение: плашка «Записали.», связка «Это уточнение к вопросу «…».»", async () => {
+  await test.step("ответ → уточнение: плашка «Записали.», без связки «Это уточнение к вопросу «…».»", async () => {
     await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 1));
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
     const saved = page.getByText("Записали.", { exact: true });
     await expect(saved).toBeVisible({ timeout: 60_000 });
     await expect(page.getByText(/· уточнение/)).toBeVisible();
     await expect(page.getByText("Спасибо! Рассказ сохранён.")).toHaveCount(0);
-    await expect(page.getByText(`Это уточнение к вопросу «${question.replace(/[«»]/g, "")}».`, { exact: true })).toBeVisible();
+    await expect(page.getByText(/Это уточнение к вопросу/)).toHaveCount(0); // З1 (#4)
     await expect(page.getByText("Продолжим с того места", { exact: false })).toHaveCount(0);
     // плашка не перекрывает текст уточнения: она выше, без пересечения
     const a = (await saved.boundingBox())!;
     const b = (await h1.boundingBox())!;
     expect(a.y + a.height).toBeLessThanOrEqual(b.y);
     await shot(page, "01-followup");
+    await expect(saved).toBeHidden({ timeout: 6_000 }); // З1 (#2): 2,5 с + запас
   });
 
   await test.step("ответ на уточнение → новый вопрос: полная плашка", async () => {

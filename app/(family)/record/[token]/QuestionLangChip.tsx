@@ -10,7 +10,7 @@ import { LangSheet } from "@/components/lang/LangSheet";
 import { useT } from "@/lib/i18n/client";
 import { phrase } from "@/lib/i18n/phrases";
 import { setQuestionLangAction } from "./lang-actions";
-import { askLangOf } from "./question-lang";
+import { askLangOf, chipNote } from "./question-lang";
 
 export interface QuestionLangChipProps {
   token: string;
@@ -20,7 +20,7 @@ export interface QuestionLangChipProps {
   /** варианты листа — те же, что на /start (реестр языков и spoken_kk), подписи по-русски */
   choices: readonly { id: string; label: string }[];
   /** ▶ образцы голоса по языку вопросов (готовые клипы библиотеки); нет — «вопросы будут текстом» */
-  voice: Partial<Record<"ru" | "kk" | "en" | "uk" | "tr", string>>;
+  voice: Partial<Record<string, string>>; // З1 (#5): и ko — языки с голосом из реестра
   /**
    * Л4c (#1352): языки вопросов, у которых голос есть и без готового образца (клипы библиотеки и живой синтез — en / uk):
    * у них без ▶ нет и пометки «вопросы будут текстом». Не задано — как раньше.
@@ -41,9 +41,9 @@ export function QuestionLangChip({ token, storytellerId, spoken, choices, voice,
   const nameOf = (id: string) => t(`lang.live.name.${askLangOf(id)}` as "lang.live.name.ru");
   const options: LangChoiceOption[] = choices.map((c) => {
     const lang = askLangOf(c.id);
-    const sample = (voice as Partial<Record<string, string>>)[lang]; // Л4c: en / uk (ТР4 — tr) — образец из библиотеки, если клип готов
-    const note = sample || voiced.includes(lang) ? {} : { noSample: t("lang.live.textOnly") };
-    return { id: c.id, label: phrase(locale, c.label), ...(sample ? { sample } : note) };
+    // Л4c → З1 (#5): образец из библиотеки, если клип готов; язык с голосом (реестр) без образца — без пометки «текстом»
+    const { sample, textOnly } = chipNote(lang, voice, voiced);
+    return { id: c.id, label: phrase(locale, c.label), ...(sample ? { sample } : textOnly ? { noSample: t("lang.live.textOnly") } : {}) };
   });
 
   const pick = (id: string) => {
@@ -62,7 +62,9 @@ export function QuestionLangChip({ token, storytellerId, spoken, choices, voice,
   };
 
   const chip = v3
-    ? "inline-flex min-h-14 items-center gap-1 rounded-full border border-on-dark/40 px-5 text-lg font-semibold text-on-dark"
+    ? // З1 (#3): чип — в строке «← К книге», справа, компактнее по ширине (касание 56 px — правило v3 для пожилых, ≥ 48; текст 18 px;
+      // длинная подпись — с многоточием)
+      "inline-flex min-h-14 min-w-0 max-w-[62%] shrink items-center gap-1 rounded-full border border-on-dark/40 px-3 text-lg font-semibold text-on-dark"
     : "inline-flex min-h-12 items-center gap-1 rounded-button border border-line bg-paper px-4 text-base font-semibold text-ink";
   return (
     <>
@@ -75,7 +77,9 @@ export function QuestionLangChip({ token, storytellerId, spoken, choices, voice,
         data-testid="record-lang-chip"
         data-lang={askLangOf(value)}
       >
-        <span data-testid="record-lang-chip-value">{t("lang.live.chip", { lang: nameOf(value) })}</span>
+        <span data-testid="record-lang-chip-value" className={v3 ? "min-w-0 truncate" : undefined}>
+          {t("lang.live.chip", { lang: nameOf(value) })}
+        </span>
         <span aria-hidden>▾</span>
       </button>
       <LangSheet

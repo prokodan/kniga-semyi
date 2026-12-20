@@ -143,7 +143,7 @@ test("Л4c: смена языка на лету — следующий вопр�
 
   // вопрос на экране не сбрасывается; следующий — по-английски и голосом на английском
   await expect(heading).toHaveText(first);
-  await page.getByRole("button", { name: "Пропустить" }).click();
+  await page.getByTestId("record-skip").click(); // З1: экран рассказчика — на языке рассказа (en — «Skip»)
   await expect(heading).not.toHaveText(first, { timeout: 30_000 });
   await expectVoicedIn(page, log, "en");
 });

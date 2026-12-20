@@ -4,12 +4,11 @@
 // пока next !== null и не queued. Очередь вопросов ведёт интервью-агент I10 (/api/sessions): ему нужна
 // расшифровка — ждём её недолго и идём дальше (рассказ уже сохранён). Без API интервью — идём по банку сами.
 import { useT } from "@/lib/i18n/client";
-import { makeT } from "@/lib/i18n/translate";
 import Link from "next/link";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { QUESTIONS } from "@/content/questions/bank";
 import { BLOCKS } from "@/content/questions/blocks";
 import { clearDraft, Recorder, UploadError, useLongRecord, usePostJson, type DraftMeta, type Take } from "@/components/recorder";
@@ -42,13 +41,19 @@ import { setBrowserFallback,
 import { spokenOfAnswer } from "@/components/recorder/voice-sync";
 import { WaitSkip } from "../../_ui/WaitSkip";
 import { finishedChapter, type ChapterUnit } from "./chapter-unit";
-import { savedShort, followupBridge, rootQuestion, savedFull } from "./followup-line";
+import { savedShort, rootQuestion, savedFull, SAVED_TOAST_MS } from "./followup-line";
+import { stripServiceNotes } from "@/lib/interview/phrases/meta";
 import { createLeaveOnce } from "./leave-once";
 import { spokenPrompt } from "./kk-voice";
 import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
 import { RecipeInvite } from "./RecipeInvite";
 import { EditionCompare, SpreadSample } from "@/components/edition/EditionCompare";
 import type { EditionCard } from "@/components/edition/edition-view";
+
+/** З1 (#2): плашка после записи — поверх экрана сверху (под вырезом iPhone), не сдвигает вёрстку. */
+const SAVED_TOAST_POS = "pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto w-[calc(100%-2.5rem)] max-w-xl";
+/** З1 (#2): низ экрана с записью — закреплён над нижней панелью Safari (safe-area), фон экрана под ним. */
+const RECORD_DOCK = "sticky bottom-0 z-10 -mx-5 flex flex-col gap-5 bg-paper px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]";
 
 /** Л3b (#1327): название раздела — ru / ko и (с движка) kk / en / uk; на экране — на языке интерфейса. */
 type BlockTitleView = { ru: string; ko: string; kk?: string; en?: string; uk?: string; tr?: string };
@@ -199,12 +204,11 @@ export function RecordFlow(props: {
   const { t: tr, locale } = useT();
   const kinBy = (k: { by: string; age: number | null }) => (k.age ? tr("kin.byAge", { name: k.by, age: k.age }) : tr("kin.by", { name: k.by }));
   const postJson = usePostJson(); // Л11c (#1459): ошибки загрузки — на языке экрана
-  // связка перед уточнением звучит вместе с вопросом — на языке, на котором его задают (ru, если язык вопросов не выбран)
-  // через ref: смена языка вопросов на лету не должна пересоздавать обработчики ответа (иначе экран перезапустится)
-  const askT = useMemo(() => makeT(props.askLang ?? "ru"), [props.askLang]);
-  const askTRef = useRef(askT);
+  // З1: язык экрана рассказчика меняется на лету вместе с чипом «Вопросы» (router.refresh) — обработчики сессии читают словарь
+  // через ref, иначе смена языка пересоздала бы start() и экран записи начал бы сессию заново
+  const trRef = useRef(tr);
   useEffect(() => {
-    askTRef.current = askT;
+    trRef.current = tr;
   });
   const listening = useVoiceListening(); // U2: фразы-ожидания кончились — тихое «Слушаю…»
   const long = useLongRecord({ token, storytellerId: storyteller.id }); // #677 D
@@ -220,6 +224,12 @@ export function RecordFlow(props: {
   const [current, setCurrent] = useState<Current | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  // З1 (#2): плашка «Записали.» / «Спасибо! …» — поверх экрана (без сдвига вёрстки) и сама исчезает через 2,5 с
+  useEffect(() => {
+    if (!saved) return;
+    const id = setTimeout(() => setSaved(null), SAVED_TOAST_MS);
+    return () => clearTimeout(id);
+  }, [saved]);
   const [error, setError] = useState<string | null>(null);
   const [take, setTake] = useState(0); // ключ Recorder — новый вопрос = чистая запись
   const recording = useSpeechBlocked(); // #100: идёт запись — «Прослушать вопрос» недоступна
@@ -297,11 +307,11 @@ export function RecordFlow(props: {
       if (q) local.current.later = later.filter((id) => id !== q.id);
       show(
         q ? asQuestion(bankView(q), { progress: localProgress(QUESTIONS, done, q) }) : null,
-        msg ?? (q ? null : tr("record.allDone")),
+        msg ?? (q ? null : trRef.current("record.allDone")),
         q ? null : { doneBlocks: localDoneBlocks(QUESTIONS, done) },
       );
     },
-    [show, tr],
+    [show],
   );
 
   const applyNow = useCallback(
@@ -312,12 +322,13 @@ export function RecordFlow(props: {
           const root = prev.kind === "followup" ? (prev.root ?? rootQuestion(prev.question.ru, prev.question.ru)) : rootQuestion(prev.prompt, prev.question.ru);
           return show({
             question: prev.question,
-            prompt: r.text,
             kind: "followup",
             mainStoryId: r.storyId ?? prev.mainStoryId ?? null,
             progress: r.progress ?? prev.progress,
             root,
-            bridge: followupBridge(root, askTRef.current),
+            // З1 (#4): над уточнением — только цитата из ответа рассказчика (она в самом тексте углубления, #1649) или ничего:
+            // служебной связки «Это уточнение к вопросу «…».» больше нет; пояснения модели снимает фильтр (и движок, и экран)
+            prompt: stripServiceNotes(r.text) || r.text,
           });
         }
         case "nextQuestion":
@@ -345,7 +356,7 @@ export function RecordFlow(props: {
       if (r.type !== "followup") {
         const unit = finishedChapter(
           { type: r.type, pause: r.type === "nextQuestion" ? r.pause : false, block: r.type === "blockDone" ? (r.block ?? prev.question.block) : undefined, blockTitle: r.type === "blockDone" ? (r.blockTitle ?? prev.question.blockTitle) : undefined },
-          { token, t: tr },
+          { token, t: trRef.current },
         );
         if (unit) {
           stopSpeaking();
@@ -360,7 +371,7 @@ export function RecordFlow(props: {
       if (spoken) return void voiceSyncGate(spoken.text, spoken.bridge).then(() => applyNow(r, prev));
       applyNow(r, prev);
     },
-    [applyNow, token, tr],
+    [applyNow, token],
   );
 
   const sessionCall = useCallback(
@@ -404,7 +415,9 @@ export function RecordFlow(props: {
       if (res.paywall) return showPaywall(res.paywall.message);
       if (res.resumed) {
         if (res.followup) {
-          return show({ question: res.question, prompt: res.followup.text, kind: "followup", mainStoryId: res.followup.storyId, bridge: res.bridge, progress: res.progress });
+          // З1 (#4): «Продолжим с того места, где остановились.» остаётся, служебное «Это уточнение к вопросу «…».» — нет
+          const back = res.bridge ? stripServiceNotes(res.bridge) || undefined : undefined;
+          return show({ question: res.question, prompt: stripServiceNotes(res.followup.text) || res.followup.text, kind: "followup", mainStoryId: res.followup.storyId, ...(back ? { bridge: back } : {}), progress: res.progress });
         }
         return show(asQuestion(res.question, { bridge: res.bridge, progress: res.progress }));
       }
@@ -663,9 +676,19 @@ export function RecordFlow(props: {
         <SiteHeaderV3 variant="family" tone="dark" locale={false} />
         <main className={REC_V3.main}>
           <div className={REC_V3.top}>
-            <Link href={`/f/${token}`} className={REC_V3.back}>
-              {tr("nav.backToBook")}
-            </Link>
+            {/* З1 (#3, флаг lang_live): чип «Вопросы: <язык> ▾» — в строке «← К книге», справа; без чипа — как было */}
+            {props.langChip ? (
+              <div className="flex items-center justify-between gap-3">
+                <Link href={`/f/${token}`} className={REC_V3.back}>
+                  {tr("nav.backToBook")}
+                </Link>
+                {props.langChip}
+              </div>
+            ) : (
+              <Link href={`/f/${token}`} className={REC_V3.back}>
+                {tr("nav.backToBook")}
+              </Link>
+            )}
             <InterviewProgress
               v3
               current={current && phase !== "finished" ? { block: current.question.block, title: blockName(current.question.blockTitle) } : null}
@@ -674,9 +697,11 @@ export function RecordFlow(props: {
               showLine={phase === "ask"}
             />
           </div>
-          {props.langChip && <div className="flex justify-end">{props.langChip}</div>}
-
-          {saved && phase !== "loading" && <p className={REC_V3.saved}>{saved}</p>}
+          {saved && phase !== "loading" && (
+            <p className={REC_V3.toast} role="status" aria-live="polite" data-testid="record-saved">
+              {saved}
+            </p>
+          )}
           {message && <p className={REC_V3.info}>{message}</p>}
           {error && <p className={REC_V3.error}>{error}</p>}
 
@@ -778,13 +803,14 @@ export function RecordFlow(props: {
                 {canSpeak() && speechBlocked && <p className={`-mt-1 ${REC_V3.soft}`}>{tr("record.tapToHear")}</p>}
               </section>
 
-              <div className={REC_V3.bottom}>
-                {pending?.restored && !sameQuestion(pending.restored, current) && typeof pending.restored.prompt === "string" && (
-                  <p className={REC_V3.info}>{tr("record.restored", { prompt: pending.restored.prompt })}</p>
-                )}
+              {pending?.restored && !sameQuestion(pending.restored, current) && typeof pending.restored.prompt === "string" && (
+                <p className={REC_V3.info}>{tr("record.restored", { prompt: pending.restored.prompt })}</p>
+              )}
 
-                <MicHint v3 />
+              <MicHint v3 />
 
+              {/* З1 (#2): запись — закреплена внизу экрана над панелью Safari (safe-area): кнопка видна без прокрутки */}
+              <div className={REC_V3.bottom} data-testid="record-dock">
                 <Recorder v3 key={take} {...long.recorder} onSend={onSend} sendLabel={tr("record.sendStory")} draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} />
 
                 {confirmSkip ? (
@@ -831,7 +857,12 @@ export function RecordFlow(props: {
       </AppHeader>
       {props.langChip && <div className="flex justify-end">{props.langChip}</div>}
 
-      {saved && phase !== "loading" && <p className={cardCls("paper", "sm", "text-success", "border-success/40")}>{saved}</p>}
+      {/* З1 (#2): плашка поверх экрана, без сдвига вёрстки; исчезает сама через 2,5 с */}
+      {saved && phase !== "loading" && (
+        <p className={`${cardCls("paper", "sm", "text-success", "border-success/40")} ${SAVED_TOAST_POS} shadow-card`} role="status" aria-live="polite" data-testid="record-saved">
+          {saved}
+        </p>
+      )}
       {message && <p className={cardCls("deep", "md", "text-ink")}>{message}</p>}
       {error && <p className={cardCls("paper", "md", "text-danger", "border-danger/40")}>{error}</p>}
 
@@ -951,6 +982,8 @@ export function RecordFlow(props: {
 
           <MicHint />
 
+          {/* З1 (#2): запись — закреплена внизу экрана над панелью Safari (safe-area): кнопка видна без прокрутки */}
+          <div className={RECORD_DOCK} data-testid="record-dock">
           <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel={tr("record.sendStory")} draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} />
 
           {confirmSkip ? (
@@ -988,6 +1021,7 @@ export function RecordFlow(props: {
               {recording && <p className="col-span-2 text-sm text-muted">{tr("record.recordingNote")}</p>}
             </div>
           )}
+          </div>
         </>
       )}
     </main>

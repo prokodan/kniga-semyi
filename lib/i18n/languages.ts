@@ -437,6 +437,19 @@ export function voiceLangs(): LangCode[] {
   return LANG_CODES.filter(hasVoice);
 }
 
+/**
+ * З1 (#5): языки рассказа с голосом вопросов, которые семье сейчас можно выбрать, — без ru: голос в реестре (hasVoice), слой
+ * spoken не off и его флаг (spoken_<язык>) включён. Отсюда — ▶ образцы листа «Вопросы» на экране записи и карточки /start:
+ * новый язык с голосом не требует правки списков. Порядок — реестра.
+ */
+export function voicedSpokenLangs(on: (flag: FlagName) => boolean): LangCode[] {
+  return LANG_CODES.filter((c) => {
+    if (c === "ru" || !hasVoice(c)) return false;
+    const spoken = DEFS[c].layers.spoken;
+    return spoken.status !== "off" && (!spoken.flag || on(spoken.flag));
+  });
+}
+
 /** Языки интерфейса (= LOCALES: ru · en · kk · ko · uk; Л1b — у всех полный словарь, ui ≥ beta, за флагом i18n_v1). */
 export function uiLocales(): readonly [ListedLang<"ui">, ...ListedLang<"ui">[]] {
   return listedLanguages("ui");

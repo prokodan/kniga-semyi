@@ -2,6 +2,8 @@
 // Семья с согласием и «по-русски, с казахскими словами» (RU + KZ) → экран записи → чип → лист «На каком языке спрашивать?» →
 // «По-казахски» → чип показывает казахский → «Пропустить» → следующий вопрос — на казахском. В листе у языка без готового клипа —
 // пометка «вопросы будут текстом». Юнит-тесты чипа и e2e шапки — Л1d; здесь — экран записи целиком.
+// З1 (решение Данила 20.12, флаг interview_lang_full): экран рассказчика — на языке рассказа: после «По-казахски» подписи
+// экрана (чип, «Пропустить») — по-казахски.
 import { expect, test } from "@playwright/test";
 import { startFirstStory } from "./support";
 
@@ -55,7 +57,7 @@ test("экран записи: чип «Вопросы» → «По-казахс
   await page.evaluate(() => ((window as unknown as { __noReload: number }).__noReload = 1));
   await kkRow.click();
   await expect(page.getByTestId("sheet-question-lang-status")).toHaveText("", { timeout: 20_000 }); // «Сохраняем…» ушло, ошибки нет
-  await expect(page.getByTestId("record-lang-chip-value")).toHaveText("Вопросы: казахский", { timeout: 20_000 });
+  await expect(page.getByTestId("record-lang-chip-value")).toHaveText("Сұрақтар: қазақ тілі", { timeout: 20_000 }); // З1: экран — по-казахски
   await expect(chip).toHaveAttribute("data-lang", "kk");
   expect(await page.evaluate(() => (window as unknown as { __noReload?: number }).__noReload)).toBe(1);
   await sheet.getByTestId("sheet-question-lang-done").click();
@@ -63,12 +65,12 @@ test("экран записи: чип «Вопросы» → «По-казахс
 
   // записанное и вопрос на экране не сбрасываются
   await expect(heading).toHaveText(first);
-  await page.getByRole("button", { name: "Пропустить" }).click();
+  await page.getByTestId("record-skip").click(); // З1: подпись — на языке рассказа
   await expect(heading).not.toHaveText(first, { timeout: 30_000 });
 
   // выбор сохранён на сервере: после перезагрузки чип по-прежнему «казахский», у вопроса есть казахская строка
   // (текст перевода в mock-режиме не проверяем — это отдельный конвейер; здесь — сам экран записи)
   await page.reload();
   await expect(page.getByTestId("record-lang-chip")).toHaveAttribute("data-lang", "kk", { timeout: 30_000 });
-  await expect(page.getByTestId("record-lang-chip-value")).toHaveText("Вопросы: казахский");
+  await expect(page.getByTestId("record-lang-chip-value")).toHaveText("Сұрақтар: қазақ тілі");
 });

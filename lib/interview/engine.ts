@@ -89,6 +89,7 @@ import { familyAlias, inventsFacts } from "./fact-check";
 import { isResumable, type DeferredAsk, type InterviewRepo, type PastProgress } from "./repo";
 import { anketaCovered, anketaLines, anketaOf, asksAnketa, withoutAnketaSlots, type Anketa } from "./anketa";
 import { inLang, localize, matchRu, phrase, pickFor, type PhraseLang } from "./phrases";
+import { stripServiceNotes } from "./phrases/meta";
 import { KIN_PER_SESSION, isKinAnswer, kinAskable, kinQid, kinRowId, type KinAsk } from "./kin";
 
 export type InterviewErrorCode = "bad_request" | "forbidden" | "not_found" | "finished" | "not_ready";
@@ -643,7 +644,21 @@ export function createInterview(deps: InterviewDeps) {
     return { bridge, followup, message, question };
   }
 
+  /**
+   * З1 (#4): уточнение без служебных пояснений модели («Это уточнение к вопросу…», «Bu, … sorusuna bir ek sorudur.») — на всех
+   * 6 языках, кодом после модели (lib/interview/phrases/meta.ts). Пояснений нет — тот же объект (ru-путь не меняется); всё было
+   * пояснением — шаблон уточнения каталога на языке фраз.
+   */
+  function cleanFollowup(text: string, lang: PhraseLang | undefined): string {
+    const out = stripServiceNotes(text);
+    return out === text ? text : out || phrase("followup:short", lang ?? "ru");
+  }
+
   function speakStart(r: StartResult, lang: PhraseLang | undefined, packs: readonly string[] | null | undefined): StartResult {
+    if (r.followup) {
+      const text = cleanFollowup(r.followup.text, lang);
+      if (text !== r.followup.text) r = { ...r, followup: { ...r.followup, text } };
+    }
     const say = speaker(lang, packs);
     if (!say) return r;
     return {
@@ -658,6 +673,10 @@ export function createInterview(deps: InterviewDeps) {
 
   function speakAnswer(r: AnswerResult, session: Session | null): AnswerResult {
     const st = session?.state as SessionState | undefined;
+    if (r.type === "followup") {
+      const text = cleanFollowup(r.text, st?.phrase_lang);
+      if (text !== r.text) r = { ...r, text };
+    }
     const say = speaker(st?.phrase_lang, st?.packs);
     if (!say) return r;
     const o = r as AnswerResult & { offer?: BookOffer; paywall?: BookOffer; bridge?: string; message?: string };

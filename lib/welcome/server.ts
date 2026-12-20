@@ -6,8 +6,31 @@ import "server-only";
 import { getFamilyStore, MemoryFamilyStore, type FamilyView } from "@/lib/db/access";
 import { welcomeDb } from "@/lib/db/tails";
 import { planSpeech, prepareSpeech } from "@/lib/voice/synth";
+import { getVoiceStore } from "@/lib/voice/store";
+import { flagFor } from "@/lib/source-flag";
+import { recordAskLang } from "@/lib/voice/lang-voice";
+import type { Locale } from "@/lib/i18n/locales";
+import { storyLocale } from "@/lib/i18n/story-locale";
 import { shouldAutoplay, showWelcome } from "./rules";
-import { welcomeText, type WelcomeText } from "./text";
+import { welcomeText, welcomeTextIn, type WelcomeText } from "./text";
+
+/**
+ * З1 (решение Данила 20.12, флаг interview_lang_full): язык экранов рассказчика — язык рассказа (то же решение, что у
+ * движка и экрана записи: recordAskLang с флагами семьи). null — флаг выключен: экраны на языке интерфейса, как раньше.
+ */
+export function storyLocaleFor(view: FamilyView): Locale | null {
+  const ctx = { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source };
+  const on = (f: Parameters<typeof flagFor>[0]) => flagFor(f, ctx);
+  return storyLocale(recordAskLang(view.storyteller?.spoken_langs, on), on("interview_lang_full"));
+}
+
+/** Текст приветствия: при языке рассказа — на нём (ru — как было), без флага — русский, как раньше. */
+function textFor(view: FamilyView): { text: WelcomeText; lang?: "ko" | "en" | "uk" | "tr" } {
+  const loc = storyLocaleFor(view);
+  const text = loc ? welcomeTextIn(view.storyteller?.name, loc) : welcomeText(view.storyteller?.name);
+  // голос: ko / en / uk / tr — синтез текста как есть (как вопросы этих языков); kk и ru — прежним путём
+  return loc === "ko" || loc === "en" || loc === "uk" || loc === "tr" ? { text, lang: loc } : { text };
+}
 
 export interface WelcomeState {
   /** Показать экран приветствия перед первым вопросом */
@@ -22,7 +45,7 @@ export function welcomeState(view: FamilyView): WelcomeState {
   return {
     show: showWelcome({ stories: view.stories.length, doneAt: view.family.welcome_done_at }),
     autoplay: shouldAutoplay(view.family.welcome_autoplayed_at),
-    text: welcomeText(view.storyteller?.name),
+    text: textFor(view).text,
   };
 }
 
@@ -54,11 +77,13 @@ export async function markWelcome(familyId: string, what: WelcomeMark): Promise<
 
 /** Ссылки на звук приветствия (по порядку) или null — ещё синтезируется; failed — синтез упал, ждать нечего. */
 export async function welcomeVoice(view: FamilyView, waitMs: number): Promise<{ urls: string[] | null; failed: boolean; background: Promise<unknown>[] }> {
-  const plan = await planSpeech(welcomeText(view.storyteller?.name).spoken, { familyId: view.family.id, waitMs });
+  const { text, lang } = textFor(view);
+  const plan = await planSpeech(text.spoken, { familyId: view.family.id, waitMs, ...(lang ? { lang } : {}) });
   return { urls: plan.urls, failed: plan.parts.some((p) => p.failed), background: plan.background };
 }
 
 /** Синтез заранее (страница книги, в after()): к нажатию «Записать первый рассказ» звук уже готов. Ошибки — только в лог. */
 export async function prepareWelcomeVoice(view: FamilyView): Promise<void> {
-  await prepareSpeech(welcomeText(view.storyteller?.name).spoken, view.family.id);
+  const { text, lang } = textFor(view);
+  await (lang ? prepareSpeech(text.spoken, view.family.id, getVoiceStore(), lang) : prepareSpeech(text.spoken, view.family.id));
 }
