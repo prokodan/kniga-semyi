@@ -38,7 +38,8 @@ const STATUS = {
 
 const ACTIONS_URL = "https://github.com/prokodan/kniga-semyi/actions/workflows/reviews-export.yml";
 
-export default async function AdminReviewsPage() {
+export default async function AdminReviewsPage({ searchParams }: { searchParams: Promise<{ old?: string | string[] }> }) {
+  const old = (await searchParams).old === "1"; // запасной вход к форме v1 (e2e и разбор старых ссылок): ?old=1
   if (!isAdminConfigured() || !(await isLab())) redirect("/admin");
 
   let rows: { b: LinkBundle; s: LinkStats }[] | null = null;
@@ -146,9 +147,12 @@ export default async function AdminReviewsPage() {
         </>
       ) : null}
 
-      <Section title="Новая ссылка">
-        <CreateLinkForm sets={setOptions()} />
-      </Section>
+      {/* при review_v2 ссылки создаются заданиями v2 (форма выше); список прежних ссылок остаётся ниже; форма v1 — только с ?old=1 */}
+      {v2 && !old ? null : (
+        <Section title="Новая ссылка">
+          <CreateLinkForm sets={setOptions()} />
+        </Section>
+      )}
 
       <Section title="Ссылки" hint="Ссылку целиком мы не храним: потеряли — создайте новую и отзовите старую.">
         {rows && rows.length === 0 ? <p className="text-ink-soft">Ссылок пока нет.</p> : null}

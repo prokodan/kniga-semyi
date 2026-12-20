@@ -87,6 +87,8 @@ test("носители #232: ссылка в /admin/reviews → правка и 
   await page.getByRole("link", { name: "Носители: ссылки на проверку перевода →" }).click();
   await page.waitForURL(/\/admin\/reviews/);
   await expect(page.getByRole("heading", { name: "Носители языка" })).toBeVisible();
+  // с review_v2 форма «Новая ссылка» (v1) скрыта — запасной вход ?old=1; список прежних ссылок виден всегда
+  await page.goto("/admin/reviews?old=1");
   await page.getByLabel("Проверяющий — только инициалы").fill("Тест Евал");
   await page.getByRole("button", { name: "Создать ссылку" }).click();
   const created = page.getByTestId("review-new-link");
