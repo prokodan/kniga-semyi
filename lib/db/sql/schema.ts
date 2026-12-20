@@ -1109,7 +1109,7 @@ export interface VoiceClips {
   judge_lang: string | null;
   judge_issues: ColumnType<JsonValue | null, JsonParam | null, JsonParam | null>;
   judge_model: string | null;
-  judged_at: ColumnType<string | null, string | Date | null | undefined, string | Date | null>;
+  judged_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface VoiceEvents {
