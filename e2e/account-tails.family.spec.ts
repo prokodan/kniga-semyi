@@ -144,7 +144,9 @@ test("передача владения целиком: соавтор → «П�
   await expect(co).toHaveURL(/\/account\?joined=1$/);
 
   // владелец (код свежий — только что вошёл): «Передать книгу» соавтору
-  await page.goto(`${cabinet}#transfer`);
+  // полная загрузка кабинета (переход по одному #якорю страницу не перерисовал бы)
+  await page.goto(cabinet);
+  await page.reload();
   const form = page.getByTestId("transfer-form");
   await expect(form.getByTestId("transfer-to").locator("option")).toHaveCount(1);
   await form.getByTestId("transfer-confirm").check();
