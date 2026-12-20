@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Document, Image, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import QRCode from "qrcode";
-import type { BookChapter, BookModel, BookTree, BookTreePerson, BookTreeRow, ExtraChapter, ExtraPart, SecondLang, SectionBody, SectionChapter } from "./model";
+import type { BookChapter, BookModel, BookTree, BookTreePerson, BookTreeRow, ExtraChapter, ExtraPart, NarratorBody, NarratorCaption, SecondLang, SectionBody, SectionChapter } from "./model";
 import { INSERT_KEY, paragraphs } from "./model";
 import { BEHEST_TITLE } from "../level/behest";
 import { WORDS_TITLE, wordLine } from "../level/words";
@@ -195,7 +195,8 @@ function Folio({ collect, size = "A5" }: { collect?: BookDocumentProps["collect"
 
 function Cover({ book, size = "A5" }: { book: BookModel } & Sized) {
   const st = book.storyteller;
-  const meta = [book.years, st.birth_place].filter(Boolean).join(" · ");
+  // Ф2 (#1614): у книги нескольких рассказчиков на обложке — все имена; годы — на страницах частей
+  const meta = book.coverName ? "" : [book.years, st.birth_place].filter(Boolean).join(" · ");
   return (
     <Page size={size} style={{ backgroundColor: COLOR.paperDeep, color: COLOR.ink, fontFamily: FAMILY_RU, padding: 44 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -226,8 +227,8 @@ function Cover({ book, size = "A5" }: { book: BookModel } & Sized) {
         ) : (
           <View style={{ width: 54, height: 1.5, backgroundColor: COLOR.gold, marginBottom: 34 }} />
         )}
-        <Text style={{ fontSize: 28, fontWeight: 700, textAlign: "center", lineHeight: 1.2 }}>{st.name}</Text>
-        {book.second === "ko" && st.name_ko && (
+        <Text style={{ fontSize: 28, fontWeight: 700, textAlign: "center", lineHeight: 1.2 }}>{book.coverName ?? st.name}</Text>
+        {book.second === "ko" && st.name_ko && !book.coverName && (
           <Text style={{ fontFamily: FAMILY_KO, fontSize: 17, color: COLOR.inkSoft, marginTop: 6, textAlign: "center" }}>{st.name_ko}</Text>
         )}
         {meta && <Text style={{ fontSize: 10.5, color: COLOR.muted, marginTop: 10, textAlign: "center" }}>{meta}</Text>}
@@ -298,40 +299,20 @@ function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
         )}
       </Text>
       <View style={s.rule} />
-      {book.groups.map((g) => (
-        <View key={g.ru} style={{ marginBottom: 7 }}>
-          <Text style={{ fontSize: 7.5, letterSpacing: 1.2, color: COLOR.seal, marginBottom: 2, lineHeight: 1.3 }}>
-            {g.number && !g.section ? `ГЛАВА ${g.number} · ` : null}
-            {g.ko ? (
-              <>
-                {g.ru.toUpperCase()} <Text style={{ fontFamily: FAMILY_KO }}>· {g.ko}</Text>
-              </>
-            ) : (
-              g.ru.toUpperCase()
-            )}
-          </Text>
-          {g.section && <TocSectionLine sec={g.section} page={pages[g.section.key]} font={secondFont(book.second)} />}
-          {g.chapters.map((ch) => (
-            <TocLine key={ch.id} ch={ch} page={pages[ch.id]} font={secondFont(book.second)} />
+      {/* Ф2 (#1614): книга нескольких рассказчиков — оглавление частями «Рассказывает …»; один — как раньше */}
+      {book.parts?.length ? (
+        <>
+          <TocPartLine caption={book.narrator!} pages={pages} first />
+          <TocBody body={book} second={book.second} pages={pages} />
+          {book.parts.map((p) => (
+            <View key={p.id}>
+              <TocPartLine caption={p.caption} pages={pages} />
+              <TocBody body={p} second={book.second} pages={pages} />
+            </View>
           ))}
-        </View>
-      ))}
-      {(book.legacy.chapters.length > 0 || book.legacy.section) && (
-        <View style={{ marginTop: 6, borderTopWidth: 0.5, borderTopColor: COLOR.line, paddingTop: 10 }}>
-          <Text style={{ fontSize: 8, letterSpacing: 1.2, color: COLOR.seal, marginBottom: 4 }}>
-            {book.legacy.ko ? (
-              <>
-                {book.legacy.ru.toUpperCase()} <Text style={{ fontFamily: FAMILY_KO }}>· {book.legacy.ko}</Text>
-              </>
-            ) : (
-              book.legacy.ru.toUpperCase()
-            )}
-          </Text>
-          {book.legacy.section && <TocSectionLine sec={book.legacy.section} page={pages[book.legacy.section.key]} font={secondFont(book.second)} />}
-          {book.legacy.chapters.map((ch) => (
-            <TocLine key={ch.id} ch={ch} page={pages[ch.id]} font={secondFont(book.second)} />
-          ))}
-        </View>
+        </>
+      ) : (
+        <TocBody body={book} second={book.second} pages={pages} />
       )}
       {/* волна 3a: «Слова нашей семьи» — после глав (перед частями на других языках) */}
       {book.inserts.words.length > 0 && (
@@ -376,6 +357,77 @@ function Toc({ book, pages }: { book: BookModel; pages: PageMap }) {
           <TocInsertLine title={book.inserts.familyVoices.title} page={pages[INSERT_KEY.voices]} />
         </View>
       ) : null}
+    </View>
+  );
+}
+
+
+/** Ф2 (#1614): главы и «Слова внукам» одного рассказчика в оглавлении (у книги одного рассказчика — всё оглавление глав). */
+function TocBody({ body, second, pages }: { body: Pick<NarratorBody, "groups" | "legacy">; second: SecondLang | null; pages: PageMap }) {
+  return (
+    <>
+      {body.groups.map((g) => (
+        <View key={g.ru} style={{ marginBottom: 7 }}>
+          <Text style={{ fontSize: 7.5, letterSpacing: 1.2, color: COLOR.seal, marginBottom: 2, lineHeight: 1.3 }}>
+            {g.number && !g.section ? `ГЛАВА ${g.number} · ` : null}
+            {g.ko ? (
+              <>
+                {g.ru.toUpperCase()} <Text style={{ fontFamily: FAMILY_KO }}>· {g.ko}</Text>
+              </>
+            ) : (
+              g.ru.toUpperCase()
+            )}
+          </Text>
+          {g.section && <TocSectionLine sec={g.section} page={pages[g.section.key]} font={secondFont(second)} />}
+          {g.chapters.map((ch) => (
+            <TocLine key={ch.id} ch={ch} page={pages[ch.id]} font={secondFont(second)} />
+          ))}
+        </View>
+      ))}
+      {(body.legacy.chapters.length > 0 || body.legacy.section) && (
+        <View style={{ marginTop: 6, borderTopWidth: 0.5, borderTopColor: COLOR.line, paddingTop: 10 }}>
+          <Text style={{ fontSize: 8, letterSpacing: 1.2, color: COLOR.seal, marginBottom: 4 }}>
+            {body.legacy.ko ? (
+              <>
+                {body.legacy.ru.toUpperCase()} <Text style={{ fontFamily: FAMILY_KO }}>· {body.legacy.ko}</Text>
+              </>
+            ) : (
+              body.legacy.ru.toUpperCase()
+            )}
+          </Text>
+          {body.legacy.section && <TocSectionLine sec={body.legacy.section} page={pages[body.legacy.section.key]} font={secondFont(second)} />}
+          {body.legacy.chapters.map((ch) => (
+            <TocLine key={ch.id} ch={ch} page={pages[ch.id]} font={secondFont(second)} />
+          ))}
+        </View>
+      )}
+    </>
+  );
+}
+
+/** Ф2 (#1614): строка части «Рассказывает …» в оглавлении. */
+function TocPartLine({ caption, pages, first = false }: { caption: NarratorCaption; pages: PageMap; first?: boolean }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "flex-end", marginTop: first ? 0 : 8, marginBottom: 6, borderTopWidth: first ? 0 : 0.5, borderTopColor: COLOR.line, paddingTop: first ? 0 : 8 }} wrap={false}>
+      <Text style={{ flex: 1, paddingRight: 8, fontSize: 11, fontWeight: 700, lineHeight: 1.3 }}>
+        {caption.ru}
+        {caption.ko ? <Text style={{ fontFamily: FAMILY_KO, fontWeight: 400, color: COLOR.inkSoft }}>{` · ${caption.ko}`}</Text> : null}
+      </Text>
+      <Text style={{ fontSize: 10, color: COLOR.inkSoft, minWidth: 18, textAlign: "right" }}>{pages[caption.key] ?? "·"}</Text>
+    </View>
+  );
+}
+
+/** Ф2 (#1614): страница части «Рассказывает …» — имя, годы и место рождения рассказчика. */
+function PartDivider({ caption, place, collect }: { caption: NarratorCaption; place: string | null; collect?: BookDocumentProps["collect"] }) {
+  const meta = [caption.years, place].filter(Boolean).join(" · ");
+  return (
+    <View style={{ alignItems: "center", paddingTop: 120 }}>
+      <PageMark id={caption.key} collect={collect} />
+      <View style={{ width: 54, height: 1.5, backgroundColor: COLOR.gold, marginBottom: 22 }} />
+      <Text style={{ fontSize: 22, fontWeight: 700, textAlign: "center", lineHeight: 1.3 }}>{caption.ru}</Text>
+      {caption.ko && <Text style={{ fontFamily: FAMILY_KO, fontSize: 14, color: COLOR.inkSoft, marginTop: 8, lineHeight: 1.4, textAlign: "center" }}>{caption.ko}</Text>}
+      {meta ? <Text style={{ fontSize: 10.5, color: COLOR.muted, marginTop: 12, textAlign: "center" }}>{meta}</Text> : null}
     </View>
   );
 }
@@ -925,7 +977,7 @@ function recipePieces(pieces: readonly ChapterPiece[], cards: readonly RecipeCar
   return out;
 }
 
-function LegacyDivider({ book }: { book: BookModel }) {
+function LegacyDivider({ book }: { book: Pick<NarratorBody, "legacy" | "storyteller"> }) {
   return (
     <View style={{ alignItems: "center", paddingTop: 120 }}>
       <View style={{ width: 40, height: 40, backgroundColor: COLOR.seal, borderRadius: 3, marginBottom: 22 }} />
@@ -1196,7 +1248,10 @@ function Colophon({ book }: { book: BookModel }) {
       <View style={s.rule} />
       <Text style={{ fontSize: 9.5, color: COLOR.inkSoft, lineHeight: 1.6 }}>
         {/* #415: пол не знаем — без «рассказал(а)» */}
-        {book.gender ? (
+        {/* Ф2 (#1614): у книги нескольких рассказчиков — все имена */}
+        {book.coverName ? (
+          <>Эту книгу рассказали {book.coverName}</>
+        ) : book.gender ? (
           <>
             Эту книгу {book.gender === "f" ? "рассказала" : "рассказал"} {book.storyteller.name}
           </>
@@ -1221,8 +1276,51 @@ function Colophon({ book }: { book: BookModel }) {
   );
 }
 
+type RecipesOf = { ofStory: (id: string) => RecipeCard[] | undefined; ofSection: (sec: SectionChapter) => RecipeCard[] | undefined };
+
+/**
+ * Главы одного рассказчика по порядку страниц и «Слова внукам» (Ф2, #1614: у книги нескольких рассказчиков — у каждого свои).
+ * У книги одного рассказчика — те же страницы, что раньше.
+ */
+function NarratorPages({ body, title, second, collect, size, ofStory, ofSection }: Sized & RecipesOf & { body: NarratorBody; title: string; second: SecondLang | null; collect?: BookDocumentProps["collect"] }) {
+  const gender = body.gender;
+  const ko = second === "ko";
+  return (
+    <>
+      {/* #464: глава-раздел сборщика — одной главой; истории без готовой главы — как раньше */}
+      {body.units.map((u) =>
+        u.kind === "section" ? (
+          <SectionChapterPage size={size} key={u.section.key} sec={u.section} title={title} gender={gender} second={second} collect={collect} recipes={ofSection(u.section)} />
+        ) : (
+          <Chapter size={size} key={u.chapter.id} ch={u.chapter} legacy={false} title={title} gender={gender} second={second} collect={collect} recipes={ofStory(u.chapter.id)} />
+        ),
+      )}
+      {(body.legacy.chapters.length > 0 || body.legacy.section) && (
+        <BookPage size={size} title={title} collect={collect} ko={ko}>
+          <LegacyDivider book={body} />
+        </BookPage>
+      )}
+      {body.legacy.section && <SectionChapterPage size={size} sec={body.legacy.section} title={title} gender={gender} second={second} collect={collect} recipes={ofSection(body.legacy.section)} />}
+      {body.legacy.chapters.map((ch) => (
+        <Chapter size={size} key={ch.id} ch={ch} legacy title={title} gender={gender} second={second} collect={collect} recipes={ofStory(ch.id)} />
+      ))}
+    </>
+  );
+}
+
+/** Ф2 (#1614): часть второго и следующих рассказчиков — страница «Рассказывает …», затем его главы. */
+function NarratorPart({ part, title, second, collect, size, ofStory, ofSection }: Sized & RecipesOf & { part: import("./model").NarratorPart; title: string; second: SecondLang | null; collect?: BookDocumentProps["collect"] }) {
+  return (
+    <>
+      <BookPage size={size} title={title} collect={collect} ko={second === "ko"}>
+        <PartDivider caption={part.caption} place={part.storyteller.birth_place} collect={collect} />
+      </BookPage>
+      <NarratorPages body={part} title={title} second={second} collect={collect} size={size} ofStory={ofStory} ofSection={ofSection} />
+    </>
+  );
+}
+
 export function BookDocument({ book, pages = {}, collect, size = "A5" }: BookDocumentProps) {
-  const gender = book.gender;
   const ko = book.second === "ko";
   const second = book.second;
   // #452: рецепты по историям; нет рецептов — undefined, главы печатаются как раньше
@@ -1249,23 +1347,20 @@ export function BookDocument({ book, pages = {}, collect, size = "A5" }: BookDoc
           {i === all.length - 1 && book.tree!.ladder && <TreeLadder ladder={book.tree!.ladder} second={second} />}
         </BookPage>
       ))}
-      {/* #464: глава-раздел сборщика — одной главой; истории без готовой главы — как раньше */}
-      {book.units.map((u) =>
-        u.kind === "section" ? (
-          <SectionChapterPage size={size} key={u.section.key} sec={u.section} title={book.title} gender={gender} second={second} collect={collect} recipes={ofSection(u.section)} />
-        ) : (
-          <Chapter size={size} key={u.chapter.id} ch={u.chapter} legacy={false} title={book.title} gender={gender} second={second} collect={collect} recipes={ofStory(u.chapter.id)} />
-        ),
+      {/* Ф2 (#1614): книга нескольких рассказчиков — частями «Рассказывает …», у каждого свои главы и «Слова внукам» */}
+      {book.parts?.length ? (
+        <>
+          <BookPage size={size} title={book.title} collect={collect} ko={ko}>
+            <PartDivider caption={book.narrator!} place={book.storyteller.birth_place} collect={collect} />
+          </BookPage>
+          <NarratorPages body={book} title={book.title} second={second} collect={collect} size={size} ofStory={ofStory} ofSection={ofSection} />
+          {book.parts.map((p) => (
+            <NarratorPart key={p.id} part={p} title={book.title} second={second} collect={collect} size={size} ofStory={ofStory} ofSection={ofSection} />
+          ))}
+        </>
+      ) : (
+        <NarratorPages body={book} title={book.title} second={second} collect={collect} size={size} ofStory={ofStory} ofSection={ofSection} />
       )}
-      {(book.legacy.chapters.length > 0 || book.legacy.section) && (
-        <BookPage size={size} title={book.title} collect={collect} ko={ko}>
-          <LegacyDivider book={book} />
-        </BookPage>
-      )}
-      {book.legacy.section && <SectionChapterPage size={size} sec={book.legacy.section} title={book.title} gender={gender} second={second} collect={collect} recipes={ofSection(book.legacy.section)} />}
-      {book.legacy.chapters.map((ch) => (
-        <Chapter size={size} key={ch.id} ch={ch} legacy title={book.title} gender={gender} second={second} collect={collect} recipes={ofStory(ch.id)} />
-      ))}
       {/* волна 3a: «Слова нашей семьи» — после глав; нет вставки — книга как раньше */}
       <WordsPage size={size} book={book} collect={collect} />
       {/* #340: докупленные языки — отдельной частью перед последней страницей; нет — книга как раньше */}

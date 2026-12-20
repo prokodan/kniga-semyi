@@ -6,7 +6,7 @@
 // (family_recipe_v2), древо «Наша семья»; одна страница (моно) или основной язык, ниже второй (разворот). Вид v3 (флаг
 // design_v3 — book.v3): цвета и шрифты v3, эмблема на обложке, номер главы печатью / нефритом — как у прежней книги ru | ko.
 // Без design_v3 — прежний вид (./theme.ts). Новых цветов нет: значения — из ./theme.ts и ./theme-v3.ts.
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Document, G, Image, Page, Path, StyleSheet, Svg, Text, View } from "@react-pdf/renderer";
 import QRCode from "qrcode";
 import type { BookLang } from "@/lib/types";
@@ -242,7 +242,8 @@ function Cover({ book, size }: { book: AnyBookModel; size: BookSize }) {
   const st = book.storyteller;
   // годы без «род.» / «г. р.» — подпись не на языке книги не нужна: «1940» / «1940–2019»
   const years = st.birth_year ? `${st.birth_year}${st.death_year ? `–${st.death_year}` : ""}` : null;
-  const meta = [years, st.birth_place].filter(Boolean).join(" · ");
+  // Ф2 (#1614): у книги нескольких рассказчиков на обложке — все имена; годы — на страницах частей
+  const meta = book.coverName ? "" : [years, st.birth_place].filter(Boolean).join(" · ");
   const ko = book.langs.slice(0, 2).includes("ko");
   const langs = (
     <Text style={{ fontSize: book.v3 ? 12 : 10, color: th.inkSoft, marginTop: 10, textAlign: book.v3 ? "center" : "left" }}>
@@ -277,8 +278,8 @@ function Cover({ book, size }: { book: AnyBookModel; size: BookSize }) {
               <Image src={book.photo} style={{ width: 112, height: 138, objectFit: "cover" }} />
             </View>
           ) : null}
-          <Text style={{ fontSize: 16, fontWeight: 700, textAlign: "center", lineHeight: 1.25 }}>{st.name}</Text>
-          {ko && st.name_ko ? <Text style={{ fontFamily: th.ko, fontSize: 12, color: th.inkSoft, marginTop: 3, textAlign: "center" }}>{st.name_ko}</Text> : null}
+          <Text style={{ fontSize: 16, fontWeight: 700, textAlign: "center", lineHeight: 1.25 }}>{book.coverName ?? st.name}</Text>
+          {ko && st.name_ko && !book.coverName ? <Text style={{ fontFamily: th.ko, fontSize: 12, color: th.inkSoft, marginTop: 3, textAlign: "center" }}>{st.name_ko}</Text> : null}
           {meta ? <Text style={{ fontSize: 11, color: th.muted, marginTop: 5, textAlign: "center" }}>{meta}</Text> : null}
           {langs}
         </View>
@@ -296,8 +297,8 @@ function Cover({ book, size }: { book: AnyBookModel; size: BookSize }) {
       <View style={{ flexGrow: 1, justifyContent: "center" }}>
         {/* eslint-disable-next-line jsx-a11y/alt-text -- Image из react-pdf, не <img> */}
         {book.photo ? <Image src={book.photo} style={{ width: 120, height: 120, borderRadius: 60, objectFit: "cover", marginBottom: 18 }} /> : null}
-        <Text style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.2 }}>{st.name}</Text>
-        {ko && st.name_ko ? <Text style={{ fontFamily: th.ko, fontSize: 16, color: th.inkSoft, marginTop: 4 }}>{st.name_ko}</Text> : null}
+        <Text style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.2 }}>{book.coverName ?? st.name}</Text>
+        {ko && st.name_ko && !book.coverName ? <Text style={{ fontFamily: th.ko, fontSize: 16, color: th.inkSoft, marginTop: 4 }}>{st.name_ko}</Text> : null}
         {meta ? <Text style={{ fontSize: 10, color: th.muted, marginTop: 6 }}>{meta}</Text> : null}
         <View style={{ height: 1, width: 48, backgroundColor: th.gold, marginVertical: 16 }} />
         <Text style={{ fontSize: 14 }}>{book.title}</Text>
@@ -337,7 +338,15 @@ function Contents({ book, pages, size, s }: { book: AnyBookModel; pages?: PageMa
       {book.chapters.map((c) => {
         const first = c.bodies[0]!;
         const second = c.bodies[1];
-        return row(c.key, `${first.label} · ${first.heading}`, second ? { lang: second.lang, text: second.heading } : null);
+        const line = row(c.key, `${first.label} · ${first.heading}`, second ? { lang: second.lang, text: second.heading } : null);
+        // Ф2 (#1614): книга нескольких рассказчиков — строка части «Рассказывает …» перед её главами
+        if (!c.part) return line;
+        return (
+          <View key={`toc-${c.part.key}`}>
+            <View style={{ marginTop: 6, marginBottom: 2 }}>{row(c.part.key, c.part.lines[0]?.text ?? "", c.part.lines[1] ?? null)}</View>
+            {line}
+          </View>
+        );
       })}
       {extra.filter((x) => x.key !== KEY.tree).map((x) => row(x.key, x.titles[0]?.text ?? "", x.titles[1] ?? null))}
       <Folio s={s} size={size} />
@@ -380,6 +389,25 @@ function Body({ b, voiceUrl, first, number, th, s }: { b: AnyBody; voiceUrl: str
         <Piece key={i} p={p} lang={b.lang} th={th} s={s} />
       ))}
     </View>
+  );
+}
+
+/** Ф2 (#1614): страница части «Рассказывает …» — подпись на языках книги, годы и место рождения рассказчика. */
+function PartPage({ book, part, collect, size, s }: { book: AnyBookModel; part: NonNullable<AnyChapter["part"]>; collect?: PageCollector; size: BookSize; s: S }) {
+  const th = themeOf(book);
+  return (
+    <BookPage book={book} s={s} collect={collect} size={size}>
+      <PageMark id={part.key} collect={collect} th={th} />
+      <View style={{ alignItems: "center", paddingTop: 110 }}>
+        <View style={{ width: 48, height: 1.5, backgroundColor: th.gold, marginBottom: 20 }} />
+        {part.lines.map((l, i) => (
+          <Text key={l.lang} style={{ fontFamily: fontOf(th, l.lang), fontSize: i === 0 ? 22 : 14, fontWeight: i === 0 ? 700 : 400, color: i === 0 ? th.ink : th.inkSoft, textAlign: "center", lineHeight: 1.35, marginTop: i === 0 ? 0 : 6 }}>
+            {l.text}
+          </Text>
+        ))}
+        {part.meta ? <Text style={{ fontSize: 10.5, color: th.muted, marginTop: 12, textAlign: "center" }}>{part.meta}</Text> : null}
+      </View>
+    </BookPage>
   );
 }
 
@@ -616,9 +644,16 @@ export function BookDocumentAny({ book, pages, collect, size = "A5" }: AnyDocume
       <Cover book={book} size={size} />
       <Contents book={book} pages={pages} size={size} s={s} />
       <TreePage book={book} collect={collect} size={size} s={s} />
-      {book.chapters.map((c) => (
-        <ChapterPage key={c.key} book={book} c={c} collect={collect} size={size} s={s} />
-      ))}
+      {book.chapters.map((c) =>
+        c.part ? (
+          <Fragment key={c.key}>
+            <PartPage book={book} part={c.part} collect={collect} size={size} s={s} />
+            <ChapterPage book={book} c={c} collect={collect} size={size} s={s} />
+          </Fragment>
+        ) : (
+          <ChapterPage key={c.key} book={book} c={c} collect={collect} size={size} s={s} />
+        ),
+      )}
       <WordsPage book={book} collect={collect} size={size} s={s} />
       <BehestPage book={book} collect={collect} size={size} s={s} />
       <RecipePages book={book} collect={collect} size={size} s={s} />

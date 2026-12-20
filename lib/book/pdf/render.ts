@@ -44,6 +44,8 @@ export async function renderBook(input: BookInput, opts: { fontsDir?: string; /*
   if (input.any) return renderAnyBook({ ...input, any: input.any }, opts.size ?? "A5", started, opts.fontsDir);
   const book = composeBook(input);
   if (book.chapters.length === 0 && book.sections.length === 0) throw new Error("В книге пока нет готовых глав");
+  // Ф2 (#1614): тела всех рассказчиков (у книги одного рассказчика — одно, сама книга)
+  const bodies = [book, ...(book.parts ?? [])];
 
   const pages: PageMap = {};
   let total = 0;
@@ -61,11 +63,14 @@ export async function renderBook(input: BookInput, opts: { fontsDir?: string; /*
 
   // Хангыль ищем во всех текстах: после #97 он печатается и внутри русского («고맙습니다»).
   const koText =
-    book.chapters.map((c) => [c.title, c.titleKo, c.quote, c.quoteKo, c.textRu, c.textKo].join(" ")).join(" ") +
+    bodies.flatMap((b) => b.chapters).map((c) => [c.title, c.titleKo, c.quote, c.quoteKo, c.textRu, c.textKo].join(" ")).join(" ") +
     ` ${book.storyteller.name} ${book.storyteller.name_ko ?? ""}` +
+    // Ф2 (#1614): подписи частей «Рассказывает …» по-корейски
+    [book.narrator, ...(book.parts ?? []).map((p) => p.caption)].map((c) => ` ${c?.ko ?? ""}`).join("") +
     ` ${treeKoText(book.tree)}` +
     // #464: главы-разделы — русский текст, перевод главы и переводы историй внутри неё
-    book.sections
+    bodies
+      .flatMap((b) => b.sections)
       .map((x) => ` ${x.ru.title ?? ""} ${x.ru.epigraph ?? ""} ${piecesText(x.ru.pieces)} ${x.second ? `${x.second.title ?? ""} ${x.second.epigraph ?? ""} ${piecesText(x.second.pieces)}` : ""} ${x.secondStories.map((t) => `${t.title} ${t.text}`).join(" ")}`)
       .join("") +
     // волна 3a: корейские эквиваленты во вставке «Слова нашей семьи» и её заголовок
@@ -80,10 +85,11 @@ export async function renderBook(input: BookInput, opts: { fontsDir?: string; /*
     pdf,
     pageCount: total || countPages(pdf),
     // #464: глава-раздел считается одной главой (её истории отдельно не печатаются)
-    chapters: book.chapters.length + book.sections.length,
+    chapters: bodies.reduce((n, b) => n + b.chapters.length + b.sections.length, 0),
     // #623: одна цифра глав с флагом book_assembler — главы-разделы; какую из двух отдать в ответе сборки, решает buildBook
-    sections: new Set([...book.sections.map((x) => x.block as string), ...book.chapters.map((c) => c.block ?? `story:${c.id}`)]).size,
-    stories: book.chapters.length + book.sections.reduce((n, x) => n + x.storyIds.length, 0),
+    // Ф2 (#1614): у каждого рассказчика свои главы — «Детство» двух рассказчиков — две главы
+    sections: bodies.reduce((n, b) => n + new Set([...b.sections.map((x) => x.block as string), ...b.chapters.map((c) => c.block ?? `story:${c.id}`)]).size, 0),
+    stories: bodies.reduce((n, b) => n + b.chapters.length + b.sections.reduce((k, x) => k + x.storyIds.length, 0), 0),
     missingKorean: missingKorean(koText, opts.fontsDir),
     ms: Date.now() - started,
   };

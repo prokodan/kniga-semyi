@@ -6,6 +6,7 @@ import { chapterNumber, type ChapterPiece, type ChapterText, type ReadyChapter }
 import { pullQuote } from "../layout";
 import { BLOCKS } from "@/content/questions/blocks";
 import { genderFromAnswers, genderFromName, type NarratorGender } from "../narrator";
+import { narratedBy, narratorNames, partKey, partPrefix, storiesOfNarrator } from "../narrators";
 import { DEFAULT_BOOK_LANGS, type BookLang, type LifeBlock, type Story, type Storyteller } from "@/lib/types";
 import type { FamilyWord } from "../level/words";
 import type { RecipeCard } from "../level/recipe";
@@ -20,7 +21,26 @@ export type ChapterStory = Pick<
  * заголовок записи — название раздела, а «Из рассказа «…» (глава «…»)» — подпись под ним, не заголовок и не строка
  * оглавления. У обычных рассказов поля нет.
  */
-export type BookStory = ChapterStory & { source?: string };
+export type BookStory = ChapterStory & {
+  source?: string;
+  /** Ф2 (#1614): чей рассказ — для книги нескольких рассказчиков (BookInput.narrators); без частей не читается */
+  storyteller_id?: string | null;
+};
+
+/**
+ * Ф2 (#1614, флаг book_editions): рассказчик книги нескольких рассказчиков — имя и годы для страницы части «Рассказывает …»,
+ * пол подписей его глав и его готовые главы сборщика (по версии книги, как у первого).
+ */
+export interface NarratorInput {
+  id: string;
+  name: string;
+  name_ko: string | null;
+  birth_year: number | null;
+  death_year: number | null;
+  birth_place: string | null;
+  gender?: NarratorGender;
+  sections: readonly SectionInput[];
+}
 
 export interface BookInput {
   /** Название на обложке и в колонтитуле, например «Книга семьи Ким» */
@@ -97,6 +117,12 @@ export interface BookInput {
    * основном языке книги. Только когда аудиокнига куплена; не задано — обложка как раньше (байт в байт).
    */
   audiobook?: CoverAudiobook | null;
+  /**
+   * Ф2 (#1614, флаг book_editions): рассказчики книги по порядку, когда глав у двух и больше (первый — тот, что на обложке,
+   * его главы — `sections`). Книга печатается частями «Рассказывает …»: у каждого свои главы и «Слова внукам», свой пол
+   * подписей; рассказы делятся по `stories[].storyteller_id`. Не задано или один — книга как раньше (байт в байт).
+   */
+  narrators?: readonly NarratorInput[];
 }
 
 /** А3: QR аудиокниги на обложке. */
@@ -343,8 +369,44 @@ export interface TocGroup {
   number?: number;
 }
 
+/**
+ * Ф2 (#1614): тело книги одного рассказчика — главы по порядку страниц, оглавление, «Слова внукам», пол подписей. BookModel —
+ * тело первого рассказчика; части других рассказчиков — `BookModel.parts`.
+ */
+export interface NarratorBody {
+  storyteller: BookInput["storyteller"];
+  gender: NarratorGender;
+  units: BookUnit[];
+  groups: TocGroup[];
+  sections: SectionChapter[];
+  chapters: BookChapter[];
+  legacy: { ru: string; ko: string; chapters: BookChapter[]; section?: SectionChapter };
+}
+
+/** Ф2 (#1614): подпись части «Рассказывает …» — по-русски и (книга с корейским) по-корейски. */
+export interface NarratorCaption {
+  /** Ключ страницы части в карте страниц оглавления */
+  key: string;
+  ru: string;
+  ko: string | null;
+  years: string | null;
+}
+
+/** Ф2 (#1614): часть книги второго и следующих рассказчиков. */
+export interface NarratorPart extends NarratorBody {
+  id: string;
+  caption: NarratorCaption;
+}
+
 export interface BookModel {
   title: string;
+  /**
+   * Ф2 (#1614, флаг book_editions): книга нескольких рассказчиков — подпись части первого рассказчика, части остальных и
+   * имена на обложке. Нет — книга одного рассказчика (как раньше).
+   */
+  narrator?: NarratorCaption;
+  parts?: NarratorPart[];
+  coverName?: string;
   /** А3: QR аудиокниги на обложке (нет — обложка как раньше) */
   audiobook: CoverAudiobook | null;
   storyteller: BookInput["storyteller"];
@@ -438,8 +500,8 @@ const piecesInBook = (sec: SectionInput, all: readonly BookChapter[]) => (sec.pi
  * Разделы, которые есть в книге, — для номера главы («Глава 3»): разделы рассказов и (#735) разделы глав из одних
  * кусков — своих рассказов у такого раздела нет, а глава есть. Без кусков — те же разделы рассказов, что раньше.
  */
-function presentBlocks(input: BookInput, all: readonly BookChapter[]): (LifeBlock | null)[] {
-  return [...all.map((c) => c.block), ...(input.sections ?? []).filter((sec) => piecesInBook(sec, all).length > 0).map((sec) => sec.block)];
+function presentBlocks(list: readonly SectionInput[], all: readonly BookChapter[]): (LifeBlock | null)[] {
+  return [...all.map((c) => c.block), ...list.filter((sec) => piecesInBook(sec, all).length > 0).map((sec) => sec.block)];
 }
 
 /**
@@ -447,18 +509,19 @@ function presentBlocks(input: BookInput, all: readonly BookChapter[]): (LifeBloc
  * не осталось ни одной истории (удалены, перезаписаны), не печатается — раздел идёт историями.
  * #735 (флаг multi_topic): глава из одних кусков чужих рассказов (sec.pieces) печатается, пока эти рассказы есть в книге;
  * сами рассказы остаются в своих разделах (storyIds — только свои рассказы раздела).
+ * Ф2 (#1614): prefix — ключи глав части второго рассказчика (у первого пусто: ключи как раньше).
  */
-function composeSections(input: BookInput, all: readonly BookChapter[], second: SecondLang | null, ko: boolean): SectionChapter[] {
+function composeSections(input: BookInput, list: readonly SectionInput[], all: readonly BookChapter[], second: SecondLang | null, ko: boolean, prefix = ""): SectionChapter[] {
   const out: SectionChapter[] = [];
-  const present = presentBlocks(input, all);
-  for (const sec of input.sections ?? []) {
+  const present = presentBlocks(list, all);
+  for (const sec of list) {
     if (out.some((x) => x.block === sec.block)) continue;
     const inBook = sec.storyOrder.map((id) => all.find((c) => c.id === id && c.block === sec.block)).filter((c): c is BookChapter => Boolean(c));
     if (!inBook.length && !piecesInBook(sec, all).length) continue;
     const block = blockMeta(input, sec.block);
     const tr = second ? sec.texts[second] : undefined;
     out.push({
-      key: sectionKey(sec.block),
+      key: `${prefix}${sectionKey(sec.block)}`,
       block: sec.block,
       number: chapterNumber(sec.block, present),
       blockRu: block?.ru ?? "Рассказ",
@@ -475,11 +538,19 @@ function composeSections(input: BookInput, all: readonly BookChapter[], second: 
   return out.sort((a, b) => a.number - b.number);
 }
 
-export function composeBook(input: BookInput): BookModel {
-  const langs = input.langs?.length ? [...input.langs] : [...DEFAULT_BOOK_LANGS];
-  const second: SecondLang | null = langs.length > 1 && (langs[1] === "ko" || langs[1] === "kk") ? langs[1] : null;
-  const ko = second === "ko";
-  const all: BookChapter[] = orderChapters(input.stories.filter(isBookChapter)).map((s, i) => {
+/** Тело книги одного рассказчика (Ф2, #1614: у книги нескольких рассказчиков — у каждого своё). */
+interface ComposedBody {
+  all: BookChapter[];
+  sections: SectionChapter[];
+  units: BookUnit[];
+  groups: TocGroup[];
+  legacyChapters: BookChapter[];
+  legacySection: SectionChapter | undefined;
+  ordered: BookChapter[];
+}
+
+function composeBody(input: BookInput, stories: readonly BookStory[], list: readonly SectionInput[], second: SecondLang | null, ko: boolean, prefix = ""): ComposedBody {
+  const all: BookChapter[] = orderChapters(stories.filter(isBookChapter)).map((s, i) => {
     const block = blockMeta(input, s.block);
     // второй язык: ko — колонки (как сейчас), kk — строка story_texts (#231); нет перевода — глава только по-русски
     const tr = second === "kk" ? chapterText(s, input.texts ?? [], "kk") : { title: s.title_ko, text: s.text_ko, quote: s.quote_ko };
@@ -500,7 +571,7 @@ export function composeBook(input: BookInput): BookModel {
   });
 
   // #464: истории, вошедшие в главу-раздел, отдельными главами не печатаются; остальные — как раньше
-  const sections = composeSections(input, all, second, ko);
+  const sections = composeSections(input, list, all, second, ko, prefix);
   const covered = new Set(sections.flatMap((x) => x.storyIds));
   const chapters = covered.size ? all.filter((c) => !covered.has(c.id)) : all;
 
@@ -516,7 +587,7 @@ export function composeBook(input: BookInput): BookModel {
   for (const ch of regular) if (!BLOCKS.some((b) => b.id === ch.block)) units.push({ kind: "story", chapter: ch });
 
   const groups: TocGroup[] = [];
-  const present = presentBlocks(input, all);
+  const present = presentBlocks(list, all);
   for (const u of units) {
     if (u.kind === "section") {
       groups.push({ ru: u.section.blockRu, ko: u.section.blockKo, chapters: [], section: u.section });
@@ -529,18 +600,58 @@ export function composeBook(input: BookInput): BookModel {
   }
   const legacyChapters = chapters.filter((c) => c.block === "legacy");
   const legacySection = sections.find((x) => x.block === "legacy");
-  const ordered = [...regular, ...legacyChapters];
-  const extras = extraParts(input, langs, second, [
-    ...units,
-    ...(legacySection ? [{ kind: "section" as const, section: legacySection }] : []),
-    ...legacyChapters.map((chapter) => ({ kind: "story" as const, chapter })),
-  ]);
+  return { all, sections, units, groups, legacyChapters, legacySection, ordered: [...regular, ...legacyChapters] };
+}
+
+/** Единицы тела по порядку страниц, «Слова внукам» в конце (для частей на докупленных языках). */
+const bodyUnits = (b: ComposedBody): BookUnit[] => [
+  ...b.units,
+  ...(b.legacySection ? [{ kind: "section" as const, section: b.legacySection }] : []),
+  ...b.legacyChapters.map((chapter) => ({ kind: "story" as const, chapter })),
+];
+
+const legacyOf = (b: ComposedBody, ko: boolean): BookModel["legacy"] => ({ ru: LEGACY_TITLE.ru, ko: ko ? LEGACY_TITLE.ko : "", chapters: b.legacyChapters, ...(b.legacySection ? { section: b.legacySection } : {}) });
+
+/** Ф2 (#1614): подпись части «Рассказывает …» (ko — именем по-корейски, если оно есть). */
+function captionOf(n: NarratorInput, ko: boolean): NarratorCaption {
+  return { key: partKey(n.id), ru: narratedBy(n.name, "ru"), ko: ko ? narratedBy(n.name_ko?.trim() || n.name, "ko") : null, years: bookYears(n) };
+}
+
+export function composeBook(input: BookInput): BookModel {
+  const langs = input.langs?.length ? [...input.langs] : [...DEFAULT_BOOK_LANGS];
+  const second: SecondLang | null = langs.length > 1 && (langs[1] === "ko" || langs[1] === "kk") ? langs[1] : null;
+  const ko = second === "ko";
+  // Ф2 (#1614, флаг book_editions): несколько рассказчиков — тело первого из его рассказов, остальные — частями
+  const narrators = input.narrators && input.narrators.length > 1 ? input.narrators : null;
+  const main = composeBody(input, narrators ? storiesOfNarrator(input.stories, narrators, 0) : input.stories, input.sections ?? [], second, ko);
+  const parts = (narrators ?? []).slice(1).flatMap((n, i): { n: NarratorInput; b: ComposedBody; prefix: string }[] => {
+    const prefix = partPrefix(i + 1, n.id);
+    const b = composeBody(input, storiesOfNarrator(input.stories, narrators!, i + 1), n.sections, second, ko, prefix);
+    return b.ordered.length || b.sections.length ? [{ n, b, prefix }] : [];
+  });
+  const all = [...main.all, ...parts.flatMap((p) => p.b.all)];
+  // #340 / Ф2: глава-раздел докупленного языка — по ключу главы (у части — со своим префиксом)
+  const inputs = new Map<string, SectionInput>();
+  for (const sec of input.sections ?? []) if (!inputs.has(sectionKey(sec.block))) inputs.set(sectionKey(sec.block), sec);
+  for (const p of parts) for (const sec of p.n.sections) if (!inputs.has(`${p.prefix}${sectionKey(sec.block)}`)) inputs.set(`${p.prefix}${sectionKey(sec.block)}`, sec);
+  const extras = extraParts(input, langs, second, [...bodyUnits(main), ...parts.flatMap((p) => bodyUnits(p.b))], (sec) => inputs.get(sec.key));
   // #415: пол — явный (рассказчик / древо), иначе cover.elder, иначе по русским ответам и имени; не ясно — null
   const gender: NarratorGender =
     input.gender ??
     (input.elder === "grandmother" ? "f" : input.elder === "grandfather" ? "m" : null) ??
-    genderFromAnswers(all.map((c) => c.textRu)) ??
+    genderFromAnswers(main.all.map((c) => c.textRu)) ??
     genderFromName(input.storyteller.name);
+  const narratorParts: NarratorPart[] = parts.map(({ n, b }) => ({
+    id: n.id,
+    caption: captionOf(n, ko),
+    storyteller: { name: n.name, name_ko: n.name_ko, birth_year: n.birth_year, death_year: n.death_year, birth_place: n.birth_place },
+    gender: n.gender ?? genderFromAnswers(b.all.map((c) => c.textRu)) ?? genderFromName(n.name),
+    units: b.units,
+    groups: b.groups,
+    sections: b.sections,
+    chapters: b.ordered,
+    legacy: legacyOf(b, ko),
+  }));
 
   return {
     title: input.title,
@@ -549,12 +660,12 @@ export function composeBook(input: BookInput): BookModel {
     years: bookYears(input.storyteller),
     photo: input.photo,
     // порядок страниц: обычные главы, затем «Слова внукам»
-    chapters: ordered,
-    groups,
-    units,
-    sections,
+    chapters: main.ordered,
+    groups: main.groups,
+    units: main.units,
+    sections: main.sections,
     gender,
-    legacy: { ru: LEGACY_TITLE.ru, ko: ko ? LEGACY_TITLE.ko : "", chapters: legacyChapters, ...(legacySection ? { section: legacySection } : {}) },
+    legacy: legacyOf(main, ko),
     builtAt: input.builtAt ?? new Date(),
     langs,
     second,
@@ -582,6 +693,10 @@ export function composeBook(input: BookInput): BookModel {
       ...(input.inserts?.familyVoices?.voices.length ? { familyVoices: { ...input.inserts.familyVoices, voices: input.inserts.familyVoices.voices.map((v) => ({ ...v })) } } : {}),
     },
     ...(input.literary?.trim() ? { literary: input.literary.trim() } : {}),
+    // Ф2 (#1614): части по рассказчикам — только когда у второго есть главы; иначе полей нет (книга как раньше)
+    ...(narratorParts.length
+      ? { narrator: captionOf(narrators![0]!, ko), parts: narratorParts, coverName: narratorNames([narrators![0]!.name, ...narratorParts.map((p) => p.storyteller.name)]) }
+      : {}),
   };
 }
 
@@ -596,7 +711,7 @@ function recipesIn(input: BookInput, all: readonly BookChapter[]): RecipeCard[] 
  * kk — строка story_texts (тот же chapterText, что у второго языка).
  * #464: глава-раздел — переводом главы целиком, если он готов на этом языке; иначе — переводами её историй, как раньше.
  */
-function extraParts(input: BookInput, langs: readonly BookLang[], second: SecondLang | null, ordered: readonly BookUnit[]): ExtraPart[] {
+function extraParts(input: BookInput, langs: readonly BookLang[], second: SecondLang | null, ordered: readonly BookUnit[], sectionInput: (sec: SectionChapter) => SectionInput | undefined): ExtraPart[] {
   const stories = new Map(input.stories.map((s) => [s.id, s]));
   const parts: ExtraPart[] = [];
   for (const lang of input.extraLangs ?? []) {
@@ -624,7 +739,7 @@ function extraParts(input: BookInput, langs: readonly BookLang[], second: Second
         continue;
       }
       const sec = u.section;
-      const tr = input.sections?.find((x) => x.block === sec.block)?.texts[lang];
+      const tr = sectionInput(sec)?.texts[lang];
       if (!tr) {
         for (const id of sec.storyIds) story(id, stories.get(id)?.title?.trim() || sec.blockRu);
         continue;
