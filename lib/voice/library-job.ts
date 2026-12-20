@@ -24,6 +24,8 @@ import { voiceReads } from "@/lib/db/voice";
 import { AUDIO_VERSION } from "./audio";
 import { CHECK_ATTEMPTS, retakeIndex, retakeNumber } from "./check";
 import { checkClip, type HearFn } from "./check-run";
+import { addJudge, emptyLangJudge, issueLabels, JUDGE_LOW, type LangJudge } from "./judge";
+import { judgeClip, type JudgeFn } from "./judge-run";
 import { libraryTexts, librarySynthText, type LibraryLang } from "./library-texts";
 import { specForLang, specKey, takeNumbers, TAKES } from "./settings";
 import { textKey } from "./text";
@@ -145,6 +147,11 @@ export interface LibraryProgress {
    * прошёл с первой попытки / после повтора (новым дублем) / не прошёл после всех попыток / ждёт проверки.
    */
   checks?: Partial<Record<LibraryLang, LangCheck>>;
+  /**
+   * Г4: оценка «звучит как носитель» по языкам (фразы не по-русски) — готовые дубли запуска: оценено, сумма (средняя),
+   * ≤ 3, не оценено. Только подсказка: на «готово» запуска не влияет.
+   */
+  judges?: Partial<Record<LibraryLang, LangJudge>>;
 }
 
 /** Г2: итог проверки языка — фразы по играющему дублю и дубли целиком. */
@@ -258,6 +265,7 @@ export function progressOf(
 ): LibraryProgress {
   const p: LibraryProgress = { total: items.length, ready: 0, full: 0, playable: 0, failed: 0, remaining: 0, takesTotal: items.length * depth, takesReady: 0, takesFailed: 0 };
   const checks: Partial<Record<LibraryLang, LangCheck>> = {};
+  const judges: Partial<Record<LibraryLang, LangJudge>> = {};
   for (const it of items) {
     const hashes = takeHashes(it, spec);
     const base = takeNumbers(it.row && it.row.takes.length === TAKES ? it.row.round : 0);
@@ -288,6 +296,12 @@ export function progressOf(
       else if (st === "failed") c.failed++;
       else if (st === "unverified") c.unverified = (c.unverified ?? 0) + 1;
       else c.pending++;
+      // Г4: оценка носителя — по готовым дубликам запуска
+      const jd = (judges[it.lang] ??= emptyLangJudge());
+      for (const h of hashes.slice(0, depth)) {
+        const cl = clips.get(h);
+        if (cl?.status === "ready") addJudge(jd, cl.judge_native);
+      }
     }
     p.takesReady += ready;
     p.takesFailed += dead;
@@ -298,6 +312,7 @@ export function progressOf(
     else p.remaining++;
   }
   if (Object.keys(checks).length) p.checks = checks;
+  if (Object.keys(judges).length) p.judges = judges;
   return p;
 }
 
@@ -337,6 +352,11 @@ async function snapshot(store: VoiceStore, only?: readonly string[]): Promise<Sn
     for (const [h, chk] of await store.getChecks(langHashes)) {
       const c = clips.get(h);
       if (c) clips.set(h, { ...c, ...chk });
+    }
+    // Г4: оценки судьи голоса — тем же путём
+    for (const [h, jd] of await store.getJudges(langHashes)) {
+      const c = clips.get(h);
+      if (c) clips.set(h, { ...c, ...jd });
     }
   }
   return { spec, items, clips };
@@ -409,7 +429,7 @@ export interface BatchResult {
   busy: boolean;
   /** Перед следующей пачкой подождать столько мс: были падения (15 с) или лимит провайдера в минуту (60 с); 0 — сразу */
   backoffMs: number;
-  batch: { synthesized: number; failed: number; limited: number; ms: number; checked?: number; checkFailed?: number; retakes?: number };
+  batch: { synthesized: number; failed: number; limited: number; ms: number; checked?: number; checkFailed?: number; retakes?: number; judged?: number; judgeLow?: number };
 }
 
 export interface BatchOptions {
@@ -431,6 +451,8 @@ export interface BatchOptions {
   only?: readonly string[];
   /** Г2: слух проверки (тесты); по умолчанию — шаг transcribe через роутер */
   hear?: HearFn;
+  /** Г4: судья голоса (тесты); по умолчанию — шаг voice_judge через роутер */
+  judge?: JudgeFn;
 }
 
 /**
@@ -539,6 +561,10 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
   let checkErrors = 0;
   let checkDone = 0;
   let retakes = 0;
+  let judged = 0;
+  let judgeLow = 0;
+  /** Г4: судья голоса отказал в этой пачке — дальше в ней не оцениваем (оценка — подсказка; повтор — mode judge) */
+  let judgesDown = false;
   /** Распознавание отказало в этой пачке — дальше в ней не проверяем (синтез идёт), следующая пачка попробует снова */
   let checksDown = Boolean(attempts[CHK_OFF]);
   /** Синтез одного дубля по темпу; null — не вышло (падение / лимит / не уложился), счётчики пачки обновлены. */
@@ -593,7 +619,17 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
           return;
         }
         checkDone++;
-        if (res.check_status === "ok") return;
+        if (res.check_status === "ok") {
+          // Г4: прошёл распознавание — оценка «звучит как носитель» (только подсказка: повтора синтеза по ней нет)
+          if (!judgesDown && clock() < startUntil) {
+            const jr = await judgeClip({ ...cur, ...res }, { lang: it.lang, text: it.text, ...(opts.judge ? { judge: opts.judge } : {}) }, store);
+            if (jr.ok) {
+              judged++;
+              if ((jr.judge.judge_native ?? 5) <= JUDGE_LOW) judgeLow++;
+            } else judgesDown = true;
+          }
+          return;
+        }
         checkFailed++;
       }
       const n = retakeIndex(cur.take, base);
@@ -682,7 +718,7 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
   if (focus) done.focus = focus;
   await store.setSetting(JOB_KEY, done);
   const backoffMs = limited > 0 ? LIMIT_BACKOFF_MS : failed > 0 ? FAIL_BACKOFF_MS : 0;
-  return { job: done, more: status === "running", busy: false, backoffMs, batch: { synthesized, failed, limited, ms: clock() - t0, checked, checkFailed, retakes } };
+  return { job: done, more: status === "running", busy: false, backoffMs, batch: { synthesized, failed, limited, ms: clock() - t0, checked, checkFailed, retakes, judged, judgeLow } };
 }
 
 export interface JobCost {
@@ -770,6 +806,7 @@ export async function jobView(job: LibraryJob | null, store: VoiceStore = getVoi
     takesReady: job.takesReady,
     takesFailed: job.takesFailed,
     ...(job.checks ? { checks: job.checks } : {}),
+    ...(job.judges ? { judges: job.judges } : {}),
     status: job.status,
     alive: jobAlive(job, now),
     voice: job.voice,
@@ -895,4 +932,135 @@ export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceSt
     if (!st || st === "error") left++;
   }
   return { checked, left, byLang, failed, unknown, ...(down ? { down } : {}), ms: clock() - t0 };
+}
+
+// ---------------- Г4: только оценка «звучит как носитель» (без синтеза) ----------------
+
+export interface JudgeBatchOptions {
+  /** Оценить эти дубли (хэши voice_clips) — калибровка: любой язык библиотеки, в том числе ru */
+  hashes?: readonly string[];
+  /** Иначе — готовые дубли библиотеки текущего голоса на этих языках (по умолчанию — все языки не по-русски) */
+  langs?: readonly LibraryLang[];
+  /** Сколько худших дублей вернуть (по умолчанию 60, не больше 200) */
+  worst?: number;
+  now?: () => number;
+  startMs?: number;
+  judge?: JudgeFn;
+}
+
+export interface JudgeWorst {
+  ref: string;
+  lang: string;
+  /** Начало хэша дубля */
+  hash: string;
+  /** Текст фразы библиотеки (общая фраза — данных семей нет) */
+  text: string;
+  native: number;
+  issues: string[];
+  /** Пояснения судьи к проблемам (коротко) */
+  notes: string;
+}
+
+export interface JudgeBatchResult {
+  /** Оценено этой пачкой */
+  judged: number;
+  /** Ещё не оценено из выбора (звать снова, пока не 0) */
+  left: number;
+  /** Итог по выбору целиком, по языкам (ru — только при оценке по хэшам) */
+  byLang: Record<string, LangJudge>;
+  /** Худшие из выбора (оценка по возрастанию) */
+  worst: JudgeWorst[];
+  /** Оценки выбора по хэшам (только при оценке по хэшам — для калибровки): начало хэша → оценка */
+  natives?: Record<string, number>;
+  /** Хэши без строки, не готовые или не из библиотеки — пропущены */
+  unknown: number;
+  /** Судья недоступен (шаг voice_judge: все модели маршрута отказали) — пачка остановилась на первом таком */
+  down?: boolean;
+  last_error?: string | null;
+  ms: number;
+}
+
+/** Ошибка оценки — недоступность модели (не брак файла): дальше в пачке не оцениваем. */
+const judgeDown = (error: string) => /^(ai_unavailable|rate_limited|timeout|provider_|network|quota|cooling_down|no_key)/.test(error);
+
+/**
+ * Пачка «только оценка» (workflow voice-library, mode: judge): ничего не синтезирует, оценивает готовые дубли без оценки в
+ * пределах времени пачки. Пишет только поля judge_*. Повтора синтеза по оценке нет — только подсказка.
+ */
+export async function runJudgeBatch(opts: JudgeBatchOptions = {}, store: VoiceStore = getVoiceStore()): Promise<JudgeBatchResult> {
+  const clock = opts.now ?? Date.now;
+  const t0 = clock();
+  const until = t0 + (opts.startMs ?? BATCH_START_MS + 10_000);
+  const byKey = new Map(libraryTexts().map((t) => [t.key, t]));
+  const langs = new Set<string>(opts.langs ?? []);
+  let pairs: { clip: ClipRow; lang: LibraryLang | "ru"; text: string; ref: string }[] = [];
+  let unknown = 0;
+  if (opts.hashes?.length) {
+    const clips = await store.getClips(opts.hashes);
+    for (const h of new Set(opts.hashes)) {
+      const c = clips.get(h);
+      const t = c ? byKey.get(textKey(c.text)) : undefined;
+      const lang = t?.lang ?? "ru";
+      if (!c || c.kind !== "library" || c.status !== "ready" || !t || (langs.size && !langs.has(lang))) {
+        unknown++;
+        continue;
+      }
+      pairs.push({ clip: c, lang, text: t.text, ref: t.ref });
+    }
+  } else {
+    const snap = await snapshot(store);
+    for (const it of snap.items) {
+      if (!it.lang || (langs.size && !langs.has(it.lang))) continue;
+      for (const h of takeHashes(it, snap.spec)) {
+        const c = snap.clips.get(h);
+        if (c?.status === "ready") pairs.push({ clip: c, lang: it.lang, text: it.text, ref: it.ref });
+      }
+    }
+  }
+  const judges = await store.getJudges(pairs.map((p) => p.clip.hash));
+  pairs = pairs.map((p) => ({ ...p, clip: { ...p.clip, ...(judges.get(p.clip.hash) ?? {}) } }));
+  let judged = 0;
+  let down = false;
+  let lastError: string | null = null;
+  const failedNow = new Set<string>();
+  for (const p of pairs) {
+    if (clock() >= until) break;
+    if (typeof p.clip.judge_native === "number") continue;
+    const r = await judgeClip(p.clip, { lang: p.lang, text: p.text, ...(opts.judge ? { judge: opts.judge } : {}) }, store);
+    if (r.ok) {
+      p.clip = { ...p.clip, ...r.judge };
+      judged++;
+      continue;
+    }
+    lastError = r.error;
+    failedNow.add(p.clip.hash);
+    if (judgeDown(r.error)) {
+      down = true; // судья недоступен — не крутить пачку впустую
+      break;
+    }
+  }
+  const byLang: Record<string, LangJudge> = {};
+  let left = 0;
+  for (const p of pairs) {
+    addJudge((byLang[p.lang] ??= emptyLangJudge()), p.clip.judge_native, failedNow.has(p.clip.hash));
+    if (typeof p.clip.judge_native !== "number") left++;
+  }
+  const worstN = Math.max(0, Math.min(200, opts.worst ?? 60));
+  const worst = pairs
+    .filter((p) => typeof p.clip.judge_native === "number")
+    .sort((a, b) => a.clip.judge_native! - b.clip.judge_native! || (b.clip.judge_issues?.length ?? 0) - (a.clip.judge_issues?.length ?? 0) || a.ref.localeCompare(b.ref))
+    .slice(0, worstN)
+    .map((p) => ({
+      ref: p.ref,
+      lang: p.lang,
+      hash: p.clip.hash.slice(0, 12),
+      text: p.text.slice(0, 200),
+      native: p.clip.judge_native!,
+      issues: issueLabels(p.clip.judge_issues),
+      notes: (p.clip.judge_issues ?? []).map((i) => i.note).filter(Boolean).join("; ").slice(0, 240),
+    }));
+  const natives = opts.hashes?.length
+    ? Object.fromEntries(pairs.filter((p) => typeof p.clip.judge_native === "number").map((p) => [p.clip.hash.slice(0, 16), p.clip.judge_native!]))
+    : undefined;
+  return { judged, left, byLang, worst, ...(natives ? { natives } : {}), unknown, ...(down ? { down } : {}), ...(lastError ? { last_error: lastError } : {}), ms: clock() - t0 };
 }

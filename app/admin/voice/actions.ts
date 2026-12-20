@@ -239,7 +239,9 @@ export async function upgradeAudioAction(): Promise<void> {
 export async function markBadAction(fd: FormData): Promise<void> {
   await guard();
   const key = String(fd.get("key") ?? "");
-  const query = filterQuery(listenFilter({ lang: String(fd.get("lang") ?? ""), layer: String(fd.get("layer") ?? "") }));
+  // Г2 / Г4: фильтр страницы сохраняется — язык, слой, «не прошли проверку», «оценка ≤ 3», «худшие сверху»
+  const field = (n: string) => String(fd.get(n) ?? "");
+  const query = filterQuery(listenFilter({ lang: field("lang"), layer: field("layer"), check: field("check"), judge: field("judge"), sort: field("sort") }));
   const t = libraryTexts().find((x) => x.key === key);
   if (!t) back("Нет такой фразы в библиотеке.", "err", "listen", query);
   const raw = String(fd.get("mark") ?? "bad");

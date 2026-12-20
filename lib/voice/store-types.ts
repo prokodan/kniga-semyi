@@ -1,6 +1,7 @@
 // #572: типы хранилища озвучки и чистые помощники — без server-only и без базы: их берут и lib/voice/store.ts (память), и
 // lib/db/voice (А3-6: supabase.ts и sql.ts). Прежний путь импорта @/lib/voice/store остаётся реэкспортом.
 import type { ClipCheck } from "./check";
+import type { ClipJudge, JudgeIssue } from "./judge";
 import type { EventRow } from "./metrics";
 
 /** Итоговые файлы живут вечно под хэшем: кэш браузера и CDN — год (immutable по смыслу: новый звук — новый хэш). */
@@ -39,6 +40,12 @@ export interface ClipRow {
   check_status?: ClipCheck["check_status"];
   check_score?: number | null;
   check_note?: string | null;
+  /** Г4: оценка «звучит как носитель» (lib/voice/judge.ts) — только у фраз библиотеки; null — не оценивали */
+  judge_native?: number | null;
+  judge_lang?: string | null;
+  judge_issues?: JudgeIssue[] | null;
+  judge_model?: string | null;
+  judged_at?: string | null;
 }
 
 export interface LibraryRow {
@@ -103,6 +110,12 @@ export interface VoiceStore {
    */
   getChecks(hashes: readonly string[]): Promise<Map<string, ClipCheck>>;
   setCheck(hash: string, check: ClipCheck): Promise<void>;
+  /**
+   * Г4: оценки судьи голоса (judge_*), как getChecks — отдельным запросом (горячий путь озвучки их не читает). Колонок ещё нет
+   * (миграция 20261220120100 не применена) — пустой ответ; без оценки — хэша в ответе нет.
+   */
+  getJudges(hashes: readonly string[]): Promise<Map<string, ClipJudge>>;
+  setJudge(hash: string, judge: ClipJudge): Promise<void>;
   upload(bucket: Bucket, path: string, bytes: Buffer, mime: string): Promise<void>;
   download(bucket: Bucket, path: string): Promise<Buffer>;
   /** Ссылки: публичный бакет — постоянная ссылка (кэш по хэшу), приватный — подписанная на час; путь → ссылка */

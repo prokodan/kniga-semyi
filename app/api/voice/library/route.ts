@@ -2,7 +2,7 @@ import { after, NextResponse } from "next/server";
 import { getAiMode } from "@/lib/ai";
 import { env, isSupabaseConfigured, usageEnv } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
-import { fireLibraryBatch, getLibraryJob, jobView, runCheckBatch, runLibraryBatch } from "@/lib/voice/library-job";
+import { fireLibraryBatch, getLibraryJob, jobView, runCheckBatch, runJudgeBatch, runLibraryBatch } from "@/lib/voice/library-job";
 import { libraryTexts, type LibraryLang } from "@/lib/voice/library-texts";
 import { jsonResponse } from "@/lib/http/json";
 import { reportServerError } from "@/lib/observability/server";
@@ -36,6 +36,9 @@ function guard(req: Request): NextResponse | string {
 //   POST ?langs=kk,tr   — Г2: только фразы этих языков (перегенерация языков, не трогая русскую библиотеку);
 //   POST ?mode=check    — Г2: только автопроверка готовых дублей, без синтеза; тело {"hashes": [...]} — эти дубли (например,
 //                         перенесённые в прод: те же хэши лежат в staging), иначе — библиотека текущего голоса (langs);
+//   POST ?mode=judge    — Г4: только оценка «звучит как носитель» (шаг voice_judge) готовых дублей без оценки; тело
+//                         {"hashes": [...]} — эти дубли (калибровка: любой язык библиотеки, в том числе ru), иначе —
+//                         библиотека текущего голоса (langs, по умолчанию — все языки не по-русски); "worst": N — худших в ответ;
 //   GET                 — только состояние.
 // Ответ — цифры (готово / упало / осталось / $), без текстов фраз и без ключей. more = звать ещё; busy = идёт другая
 // пачка, подождать; backoff_ms = подождать столько перед следующей (падения — 15 с, лимит провайдера в минуту — 60 с).
@@ -54,6 +57,20 @@ export async function POST(req: Request) {
   const started = Date.now();
   const url = new URL(req.url);
   const langs = langsOf(url);
+  if (url.searchParams.get("mode") === "judge") {
+    try {
+      const body = (await req.json().catch(() => ({}))) as { hashes?: unknown; worst?: unknown };
+      const hashes = Array.isArray(body.hashes) ? body.hashes.filter((h): h is string => typeof h === "string" && /^[0-9a-f]{64}$/.test(h)).slice(0, 2000) : undefined;
+      const worst = typeof body.worst === "number" ? body.worst : undefined;
+      const r = await runJudgeBatch({ ...(hashes?.length ? { hashes } : {}), ...(langs.length ? { langs } : {}), ...(worst !== undefined ? { worst } : {}) });
+      console.log(`[voice-judge] оценено ${r.judged}, осталось ${r.left}, пропущено ${r.unknown}${r.down ? " · судья недоступен" : ""}`);
+      return json({ ok: true, env: usageEnv(), mode: getAiMode(), judge: r, ms: Date.now() - started });
+    } catch (e) {
+      console.error("[voice-judge]", (e as Error).message);
+      reportServerError(e, "voice-library", { route: "/api/voice/library" });
+      return json({ error: "internal", message: (e as Error).message.slice(0, 200) }, 500);
+    }
+  }
   if (url.searchParams.get("mode") === "check") {
     try {
       const body = (await req.json().catch(() => ({}))) as { hashes?: unknown };

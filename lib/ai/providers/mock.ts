@@ -8,6 +8,7 @@ import translateRuFixture from "@/fixtures/ai/translate.ru.json";
 import taleFixture from "@/fixtures/ai/tale.json";
 import taleV2Fixture from "@/fixtures/ai/tale_v2.json";
 import recipeFixture from "@/fixtures/ai/recipe_extract.json";
+import voiceJudgeFixture from "@/fixtures/ai/voice_judge.json";
 import { recipeOf, recipeOutsideWords } from "@/lib/book/level/recipe";
 import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
 import { speechIssues } from "@/lib/quality/bank-check";
@@ -292,6 +293,12 @@ export function mockOutput<S extends AiStep>(step: S, input: ProviderCall<S>["in
       const i = input as ProviderCall<"align">["input"];
       const words = (transcribeFixture.text.match(/[\p{L}\p{N}]+/gu) ?? []).slice(0, Math.max(1, Math.floor(i.durationSec / 0.4)));
       return { text: words.join(" "), words: words.map((word, k) => ({ word, start: k * 0.4, end: k * 0.4 + 0.35 })) };
+    }
+    case "voice_judge": {
+      // Г4 (#1634): тихий файл заглушки оценивать нечего — «как носитель» на языке фразы (fixtures/ai/voice_judge.json):
+      // e2e и локальный прогон не плодят ложных «худших» дублей; тесты подменяют оценку своей функцией
+      const i = input as ProviderCall<"voice_judge">["input"];
+      return { ...voiceJudgeFixture, spokenLang: i.lang };
     }
     default:
       throw new Error(`mock: неизвестный шаг ${String(step)}`);

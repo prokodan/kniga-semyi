@@ -5,6 +5,7 @@
 // прод не переключится на голос, для которого библиотека ещё не лежит). Повторный запуск безопасен (всё — upsert).
 // Ничего не удаляет ни в staging, ни в проде. В лог — числа и имена фраз (ref), без ключей и без текстов.
 // Г2: фразы не по-русски — только дубли с check_status = ok (voice-promote.plan.ts → passedCheck), и с partial тоже.
+// Г4: PROMOTE_MIN_JUDGE=1…5 — ещё и только дубли с оценкой «звучит как носитель» ≥ значения (passedJudge); пусто — как раньше.
 // Л3b (#1341): переносим ПО ВЫБОРУ — PROMOTE_LANGS (языки фраз: ru, kk, ko, en, uk) и / или PROMOTE_IDS (ключи или имена фраз);
 // по умолчанию ничего; вся библиотека — только явным `all`. По выбору голос прода не меняется (должен совпадать со staging);
 // сменить голос — только переносом всего (all).
@@ -19,7 +20,7 @@ import { SupabaseObjectStore } from "../lib/db/storage/supabase";
 import { AUDIO_VERSION } from "../lib/voice/audio";
 import { libraryTexts } from "../lib/voice/library-texts";
 import { parseSelection, PromoteSelectError, selectionLine, selectTexts, type PromoteSelection } from "../lib/voice/promote-select";
-import { planPromote, playingHash, prodClip, prodRow, reportMd, type FileCheck, type PromotePlan } from "./voice-promote.plan";
+import { parseMinJudge, planPromote, playingHash, prodClip, prodRow, reportMd, type FileCheck, type PromotePlan } from "./voice-promote.plan";
 
 const BUCKET = "voice-public"; // lib/db → BUCKETS.voicePublic (там server-only)
 const CACHE_SEC = "31536000"; // lib/voice/store.ts → AUDIO_CACHE_SEC: файл живёт под хэшем, кэш — год
@@ -65,6 +66,7 @@ async function main() {
   }
   const picked = selectTexts(libraryTexts(), selection);
   const selective = !selection.all;
+  const minJudge = parseMinJudge(process.env.PROMOTE_MIN_JUDGE); // Г4: по умолчанию выключен
 
   // 1. что выбрано в staging
   // А3-9: запросы к базам — lib/db/scripts/voice-promote.ts (две базы по секретам workflow, supabase-js)
@@ -77,7 +79,7 @@ async function main() {
   const keys = new Set(texts.map((t) => t.key));
   const rows = (await stgDb.library(first.specKey, " (staging)")).filter((r) => !selective || keys.has(r.text_key));
   const clips = await stgDb.clipsOf(rows.flatMap((r) => r.takes));
-  const plan: PromotePlan = planPromote({ stagingVoice, prodVoice, texts, rows, clips, audioVersion: AUDIO_VERSION, selective });
+  const plan: PromotePlan = planPromote({ stagingVoice, prodVoice, texts, rows, clips, audioVersion: AUDIO_VERSION, selective, minJudge });
   const selLine = selectionLine(selection);
   console.log(`выбор: ${selLine}; staging: голос ${plan.choice.voice} · ${plan.choice.model}; фраз к переносу ${plan.rows.length} из ${texts.length}; дублей ${plan.files.length}`);
 

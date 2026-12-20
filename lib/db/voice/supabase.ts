@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { BUCKETS } from "@/lib/db";
 import { getBytes, getObjectStore } from "@/lib/db/storage";
 import type { ClipCheck } from "@/lib/voice/check";
+import { judgeFromRow, type ClipJudge } from "@/lib/voice/judge";
 import type { EventRow } from "@/lib/voice/metrics";
 import type { SessionBrief, VoiceReads } from "./types";
 import { aggregate, AUDIO_CACHE_SEC, synthTimes, type Bucket, type ClipRow, type FamilyWord, type LibraryRow, type VoiceEvent, type VoiceStore, type WordRow } from "@/lib/voice/store-types";
@@ -78,6 +79,29 @@ export class SupabaseVoiceStore implements VoiceStore {
 
   async setCheck(hash: string, check: ClipCheck) {
     const { error } = await this.db.from("voice_clips").update({ ...check }).eq("hash", hash);
+    if (error) throw new Error(`voice_clips: ${error.message}`);
+  }
+
+  // Г4: оценки судьи голоса — отдельным запросом (колонок нет до миграции 20261220120100 — пустой ответ, не ошибка)
+  async getJudges(hashes: readonly string[]) {
+    const out = new Map<string, ClipJudge>();
+    const list = [...new Set(hashes)];
+    for (let i = 0; i < list.length; i += 50) {
+      const { data, error } = await this.db.from("voice_clips").select("hash,judge_native,judge_lang,judge_issues,judge_model,judged_at").in("hash", list.slice(i, i + 50)).not("judge_native", "is", null);
+      if (error) {
+        if (error.code === "42703" || /judge_native/.test(error.message)) return out;
+        throw new Error(`voice_clips: ${error.message}`);
+      }
+      for (const r of (data ?? []) as ({ hash: string; judge_native: unknown; judge_lang: unknown; judge_issues: unknown; judge_model: unknown; judged_at: unknown })[]) {
+        const j = judgeFromRow(r);
+        if (j) out.set(r.hash, j);
+      }
+    }
+    return out;
+  }
+
+  async setJudge(hash: string, judge: ClipJudge) {
+    const { error } = await this.db.from("voice_clips").update({ ...judge }).eq("hash", hash);
     if (error) throw new Error(`voice_clips: ${error.message}`);
   }
 

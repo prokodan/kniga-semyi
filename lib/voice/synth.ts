@@ -547,6 +547,11 @@ export async function libraryView(store: VoiceStore = getVoiceStore()): Promise<
       const c = clips.get(h);
       if (c) clips.set(h, { ...c, ...chk });
     }
+    // Г4: оценки «звучит как носитель» — тем же отдельным запросом
+    for (const [h, jd] of await store.getJudges(langHashes)) {
+      const c = clips.get(h);
+      if (c) clips.set(h, { ...c, ...jd });
+    }
   }
   return {
     spec,

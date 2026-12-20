@@ -12,6 +12,8 @@ export interface TakeView {
   viaKey: string | null;
   /** Г2: автопроверка дубля (фразы не по-русски): ok / fail / error и причина; null — не проверяли */
   check?: { status: "ok" | "fail" | "error"; reason: string; heard: string | null } | null;
+  /** Г4: оценка модели «звучит как носитель» 1–5 и проблемы (значками); null — не оценивали. Только подсказка */
+  judge?: { native: number; low: boolean; issues: string[]; notes: string } | null;
 }
 
 async function send(key: string, take: number): Promise<{ ok: boolean; message?: string }> {
@@ -70,6 +72,16 @@ export function TakePicker({ textKey, chosen: initial, takes }: { textKey: strin
             >
               {c.check.status === "ok" ? "проверка ✓" : c.check.status === "fail" ? `проверка ✗ — ${c.check.reason}` : `проверка не выполнена — ${c.check.reason}`}
               {c.check.status !== "ok" && c.check.heard ? ` · распознано: «${c.check.heard}»` : ""}
+            </span>
+          ) : null}
+          {c.status === "ready" && c.judge ? (
+            <span className="flex basis-full flex-wrap items-center gap-1 pl-7 text-xs" data-judge={c.judge.native} title={c.judge.notes || undefined}>
+              <span className={c.judge.low ? "text-danger" : "text-muted"}>оценка {c.judge.native}/5</span>
+              {c.judge.issues.map((label) => (
+                <span key={label} className={`rounded-full border px-2 py-0.5 ${c.judge!.low ? "border-danger text-danger" : "border-line text-muted"}`}>
+                  {label}
+                </span>
+              ))}
             </span>
           ) : null}
         </label>

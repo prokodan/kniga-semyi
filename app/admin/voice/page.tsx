@@ -27,7 +27,8 @@ import { auditionView, fileOf, libraryView } from "@/lib/voice/synth";
 import { isLab, isAdminConfigured } from "../ai/_lib/session";
 import { familiesWithWords, familyWordsView, voiceCost, type FamilyWithWords, type VoiceCost, type WordView } from "./_lib/data";
 import { checkHeard, checkReason } from "@/lib/voice/check";
-import { BAD_MARKS, filterItems, filterQuery, hasFailedCheck, LISTEN_LANG_NAMES, LISTEN_LAYERS, listenCounts, listenFilter } from "./_lib/listen";
+import { issueLabels, JUDGE_LOW } from "@/lib/voice/judge";
+import { BAD_MARKS, filterItems, filterQuery, hasFailedCheck, hasLowJudge, LISTEN_LANG_NAMES, LISTEN_LAYERS, listenCounts, listenFilter } from "./_lib/listen";
 import { chooseVoiceAction, fillWordsAction, markBadAction, regenerateAction, saveStyleAction, upgradeAudioAction } from "./actions";
 import { CandidateRunner, MeasureButton } from "./_ui/CandidateRunner";
 import { LibraryRunner } from "./_ui/LibraryRunner";
@@ -74,7 +75,7 @@ function AudioFacts({ audio, bytes }: { audio: Record<string, unknown> | null; b
   );
 }
 
-export default async function VoicePage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; family?: string; lang?: string; layer?: string; check?: string }> }) {
+export default async function VoicePage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; family?: string; lang?: string; layer?: string; check?: string; judge?: string; sort?: string }> }) {
   if (!isAdminConfigured() || !(await isLab())) redirect("/admin");
   const sp = await searchParams;
   const store = getVoiceStore();
@@ -138,10 +139,11 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
 
   // Л3c: фильтр «язык × слой» — только что показано в разделе 2 (счётчики, «единый голос», сравнение — по всей библиотеке)
   const filter = listenFilter(sp);
-  const filtered = Boolean(filter.lang || filter.layer || filter.failedCheck);
+  const filtered = Boolean(filter.lang || filter.layer || filter.failedCheck || filter.lowJudge || filter.worstFirst);
   const shown = filterItems(items, filter);
   const counts = listenCounts(items);
   const failedChecks = items.filter(hasFailedCheck).length;
+  const lowJudges = items.filter(hasLowJudge).length; // Г4
   const query = filterQuery(filter);
   /** Файл дубля, который играет продукт: выбранный, не выбран — первый */
   const playingUrl = (it: (typeof items)[number]) => {
@@ -167,6 +169,11 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
             via: c?.status === "ready" ? providerLabel(c) : null,
             viaKey: clipProvider(c),
             check: c?.check_status ? { status: c.check_status, reason: checkReason(c.check_note), heard: checkHeard(c.check_note) } : null,
+            // Г4: оценка «звучит как носитель» и значки проблем (пояснения судьи — во всплывающей подсказке)
+            judge:
+              typeof c?.judge_native === "number"
+                ? { native: c.judge_native, low: c.judge_native <= JUDGE_LOW, issues: issueLabels(c.judge_issues), notes: (c.judge_issues ?? []).map((i) => i.note).filter(Boolean).join("; ") }
+                : null,
           }))}
         />
       ) : (
@@ -433,6 +440,15 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
               <input type="checkbox" name="check" value="fail" defaultChecked={Boolean(filter.failedCheck)} className="size-5" />
               не прошли проверку · {failedChecks}
             </label>
+            {/* Г4: оценка модели «звучит как носитель» — только подсказка, решение за вашим ухом */}
+            <label className="flex min-h-12 items-center gap-2 text-sm">
+              <input type="checkbox" name="judge" value="low" defaultChecked={Boolean(filter.lowJudge)} className="size-5" />
+              оценка ≤ {JUDGE_LOW} · {lowJudges}
+            </label>
+            <label className="flex min-h-12 items-center gap-2 text-sm">
+              <input type="checkbox" name="sort" value="worst" defaultChecked={Boolean(filter.worstFirst)} className="size-5" />
+              худшие сверху
+            </label>
             <button type="submit" className={btnGhostCls}>
               Показать
             </button>
@@ -444,7 +460,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
           </form>
           <p className="mt-2 text-sm text-muted" data-listen-shown={shown.length}>
             Показано фраз: <b>{shown.length}</b> из {items.length}
-            {filtered ? ` · ${filter.lang ? LISTEN_LANG_NAMES[filter.lang] : "все языки"} · ${filter.layer ? (KIND[filter.layer] ?? filter.layer) : "все слои"}${filter.failedCheck ? " · не прошли проверку" : ""}` : ""}. «👎 Плохо» у фразы
+            {filtered ? ` · ${filter.lang ? LISTEN_LANG_NAMES[filter.lang] : "все языки"} · ${filter.layer ? (KIND[filter.layer] ?? filter.layer) : "все слои"}${filter.failedCheck ? " · не прошли проверку" : ""}${filter.lowJudge ? ` · оценка ≤ ${JUDGE_LOW}` : ""}${filter.worstFirst ? " · худшие сверху" : ""}` : ""}. «👎 Плохо» у фразы
             заводит карточку в{" "}
             <Link href="/admin/languages/decisions" className="underline underline-offset-4">
               «Решениях»

@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { clipHash, DEFAULT_STYLE, specKey, takeNumbers, type VoiceChoice } from "../lib/voice/settings";
 import type { ClipRow, LibraryRow } from "../lib/voice/store";
-import { planPromote, playingHash, prodClip, prodRow, reportMd } from "./voice-promote.plan";
+import { parseMinJudge, planPromote, playingHash, prodClip, prodRow, reportMd } from "./voice-promote.plan";
 
 const GACRUX: VoiceChoice = { model: "gemini-3.8-flash-tts", voice: "Gacrux", style: DEFAULT_STYLE };
 const KEY = specKey(GACRUX);
@@ -175,5 +175,50 @@ describe("Г2 перенос: только дубли, прошедшие авт
   it("строка дубля для прода — без полей проверки (колонки прода не нужны переносу)", () => {
     const c = prodClip(clip("h".repeat(64), { check_status: "ok", check_note: "ok" }), "2026-12-20T00:00:00Z");
     expect("check_status" in c).toBe(false);
+  });
+});
+
+describe("Г4 перенос: порог оценки «звучит как носитель» (min_judge)", () => {
+  const EN = { key: "k-en", kind: "question", ref: "en:A1", text: "Where were you born?", lang: "en" };
+  const RU = TEXTS[0]!;
+
+  function setup(natives: (number | undefined)[], minJudge: number | null | undefined, chosen: number | null = null) {
+    const r = row(EN, chosen);
+    const ru = row(RU, null);
+    const clips = new Map([...ready([ru])]);
+    r.takes.forEach((h, i) => clips.set(h, clip(h, { check_status: "ok", ...(natives[i] === undefined ? {} : { judge_native: natives[i] }) })));
+    return planPromote({ stagingVoice: GACRUX, prodVoice: GACRUX, texts: [RU, EN], rows: [ru, r], clips, audioVersion: V, selective: true, minJudge });
+  }
+
+  it("по умолчанию (порога нет) — поведение прежнее: оценку не смотрим", () => {
+    for (const m of [undefined, null]) {
+      const plan = setup([1, undefined, 2], m);
+      expect(plan.missing).toEqual([]);
+      expect(plan.files).toHaveLength(6);
+      expect(plan.minJudge).toBeNull();
+    }
+    expect(reportMd(setup([1, 1, 1], null), { apply: false, files: null })).not.toMatch(/min_judge/);
+  });
+
+  it("порог 4: играющий ниже — «оценка ниже порога», без оценки — «не оценён»; запасные ниже — не едут; русская — как раньше", () => {
+    expect(setup([3, 5, 5], 4).missing).toEqual([{ key: EN.key, kind: "question", ref: "en:A1", why: "оценка ниже порога" }]);
+    expect(setup([undefined, 5, 5], 4).missing[0]?.why).toBe("не оценён");
+    const p = setup([4, 2, undefined], 4);
+    expect(p.missing).toEqual([]);
+    expect(p.rows.map((r) => r.text_key)).toEqual([RU.key, EN.key]);
+    expect(p.sparesBelowJudge).toBe(2);
+    expect(p.files.filter((f) => p.rows[1]!.takes.includes(f.hash))).toHaveLength(1);
+    expect(reportMd(p, { apply: false, files: null })).toMatch(/оценкой ≥ 4 из 5/);
+  });
+
+  it("вход workflow: 1–5 — порог; пусто, 0, мусор — выключен", () => {
+    expect(parseMinJudge("4")).toBe(4);
+    expect(parseMinJudge(" 3,6 ")).toBe(4);
+    for (const v of ["", "0", "off", "6", undefined, null]) expect(parseMinJudge(v)).toBeNull();
+  });
+
+  it("строка дубля для прода — без полей оценки", () => {
+    const c = prodClip(clip("h".repeat(64), { judge_native: 2, judge_lang: "ru", judge_issues: [{ code: "accent", note: "" }] }), "2026-12-20T00:00:00Z");
+    expect("judge_native" in c).toBe(false);
   });
 });

@@ -4,6 +4,7 @@ import "server-only";
 // словарь семьи family_entities — только чтение. Память — без базы (локально, unit-тесты): файлы отдаём data:-ссылками.
 import { voiceStoreDb } from "@/lib/db/voice";
 import type { ClipCheck } from "./check";
+import type { ClipJudge } from "./judge";
 import { aggregate, synthTimes, type Bucket, type ClipRow, type FamilyWord, type LibraryRow, type VoiceEvent, type VoiceStore, type WordRow } from "./store-types";
 
 export * from "./store-types";
@@ -49,6 +50,19 @@ export class MemoryVoiceStore implements VoiceStore {
   async setCheck(hash: string, check: ClipCheck) {
     const old = this.clips.get(hash);
     if (old) this.clips.set(hash, { ...old, ...check });
+  }
+  async getJudges(hashes: readonly string[]) {
+    const out = new Map<string, ClipJudge>();
+    for (const h of hashes) {
+      const r = this.clips.get(h);
+      if (r && typeof r.judge_native === "number")
+        out.set(h, { judge_native: r.judge_native, judge_lang: r.judge_lang ?? null, judge_issues: r.judge_issues ?? [], judge_model: r.judge_model ?? null, judged_at: r.judged_at ?? null });
+    }
+    return out;
+  }
+  async setJudge(hash: string, judge: ClipJudge) {
+    const old = this.clips.get(hash);
+    if (old) this.clips.set(hash, { ...old, ...judge });
   }
   async updateClip(hash: string, patch: Partial<ClipRow>) {
     const old = this.clips.get(hash);

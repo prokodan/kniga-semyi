@@ -6,6 +6,7 @@ import "server-only";
 // порт ObjectStore (objectStore()), не клиент supabase-js; колонки перечислены явно (§2 п. 7).
 import { BUCKETS } from "@/lib/db";
 import type { ClipCheck } from "@/lib/voice/check";
+import { judgeFromRow, type ClipJudge } from "@/lib/voice/judge";
 import type { EventRow } from "@/lib/voice/metrics";
 import { aggregate, AUDIO_CACHE_SEC, synthTimes, type Bucket, type ClipRow, type FamilyWord, type LibraryRow, type VoiceEvent, type VoiceStore, type WordRow } from "@/lib/voice/store-types";
 import { json, type DbOrTx } from "../sql/core";
@@ -135,6 +136,40 @@ export class SqlVoiceStore implements VoiceStore {
 
   async setCheck(hash: string, check: ClipCheck) {
     await tagged("voice_clips", () => this.db.updateTable("voice_clips").set({ ...check }).where("hash", "=", hash).execute());
+  }
+
+  // Г4: оценки судьи голоса — так же отдельным запросом (колонок нет до миграции 20261220120100 — пустой ответ)
+  async getJudges(hashes: readonly string[]) {
+    const out = new Map<string, ClipJudge>();
+    for (const part of chunks([...new Set(hashes)], 500)) {
+      let rows: { hash: string; judge_native: number | null; judge_lang: string | null; judge_issues: unknown; judge_model: string | null; judged_at: unknown }[];
+      try {
+        rows = await this.db
+          .selectFrom("voice_clips")
+          .select(["hash", "judge_native", "judge_lang", "judge_issues", "judge_model", "judged_at"])
+          .where("hash", "in", part)
+          .where("judge_native", "is not", null)
+          .execute();
+      } catch (e) {
+        if (code(e) === "42703") return out;
+        throw new Error(`voice_clips: ${msg(e)}`);
+      }
+      for (const r of rows) {
+        const j = judgeFromRow(r);
+        if (j) out.set(r.hash, j);
+      }
+    }
+    return out;
+  }
+
+  async setJudge(hash: string, judge: ClipJudge) {
+    await tagged("voice_clips", () =>
+      this.db
+        .updateTable("voice_clips")
+        .set({ ...judge, judge_issues: jsonOrNull(judge.judge_issues) })
+        .where("hash", "=", hash)
+        .execute(),
+    );
   }
 
   async updateClip(hash: string, patch: Partial<ClipRow>) {

@@ -139,6 +139,11 @@ export const geminiProvider: AiProvider = {
       const { audioBase64, mimeType, ...rest } = req.input as ProviderCall<"transcribe_book">["input"];
       parts.push({ inline_data: { mime_type: mimeType.split(";")[0]!.trim(), data: audioBase64 } });
       parts.push({ text: JSON.stringify(rest) });
+    } else if (req.step === "voice_judge") {
+      // Г4 (#1634): дубль библиотеки озвучки — аудио и рядом язык и текст фразы (без base64 в JSON)
+      const { audioBase64, mimeType, ...rest } = req.input as ProviderCall<"voice_judge">["input"];
+      parts.push({ inline_data: { mime_type: mimeType.split(";")[0]!.trim(), data: audioBase64 } });
+      parts.push({ text: JSON.stringify(rest) });
     } else {
       parts.push({ text: JSON.stringify(req.input) });
     }

@@ -4,6 +4,8 @@
 // Новой генерации в проде нет: хэш дубля = «текст + голос + стиль + модель + номер дубля», он одинаков в обеих базах.
 // Г2: у фраз не по-русски в прод уходят только дубли, прошедшие автопроверку (check_status = ok, lib/voice/check.ts), — и в
 // режиме partial тоже. Играющий дубль не прошёл (или не проверен) — фраза в «не готово»; запасные без ok не переносятся.
+// Г4: вход min_judge (по умолчанию выключен) — у фраз не по-русски дополнительно только дубли с оценкой «звучит как носитель»
+// judge_native ≥ min_judge (lib/voice/judge.ts); без оценки — не переносим. Выключен — поведение как до Г4.
 import { parseChoice, specKey, type VoiceChoice } from "../lib/voice/settings";
 import type { ClipRow, LibraryRow } from "../lib/voice/store";
 
@@ -23,6 +25,8 @@ export interface PromoteInput {
    * не меняем (он должен совпадать со staging) и «старые тексты» не считаем (их видно только при переносе всего).
    */
   selective?: boolean;
+  /** Г4: перенос только дублей с judge_native ≥ этого (1–5) у фраз не по-русски; null / нет — оценку не смотрим */
+  minJudge?: number | null;
 }
 
 export interface PromoteFile {
@@ -52,13 +56,16 @@ export interface PromotePlan {
   chosenByEar: number;
   defaultFirst: number;
   /** Фразы кода, которых нет в библиотеке staging (или их играющий дубль не готов) — в проде пойдут живым синтезом */
-  missing: { key: string; kind: string; ref: string; why: "нет строки" | "дубль не готов" | "старая обработка" | "не прошёл проверку" | "не проверен" }[];
+  missing: { key: string; kind: string; ref: string; why: "нет строки" | "дубль не готов" | "старая обработка" | "не прошёл проверку" | "не проверен" | "оценка ниже порога" | "не оценён" }[];
   /** Строки staging со старым текстом (фразу поменяли в банке) — не переносим: их никто не запросит */
   outdated: number;
   /** Готовые дубли, кроме играющего, которых не хватает (не мешает: продукт играет выбранный) */
   sparesMissing: number;
   /** Г2: запасные дубли фраз не по-русски без check_status = ok — не переносим (не мешает: играет выбранный) */
   sparesUnchecked: number;
+  /** Г4: порог оценки носителя этого переноса (null — выключен) и запасные дубли ниже порога / без оценки — не переносим */
+  minJudge: number | null;
+  sparesBelowJudge: number;
 }
 
 const usable = (c: ClipRow | undefined, audioVersion: number): boolean =>
@@ -66,6 +73,19 @@ const usable = (c: ClipRow | undefined, audioVersion: number): boolean =>
 
 /** Г2: дубль фразы не по-русски прошёл автопроверку; русская библиотека — без проверки (путь ru не меняется). */
 export const passedCheck = (lang: string | null | undefined, c: Pick<ClipRow, "check_status"> | undefined): boolean => !lang || lang === "ru" || c?.check_status === "ok";
+
+/**
+ * Г4: дубль проходит порог оценки носителя. Порог выключен (null) или фраза по-русски (русская библиотека не оценивается) —
+ * проходит всегда.
+ */
+export const passedJudge = (lang: string | null | undefined, c: Pick<ClipRow, "judge_native"> | undefined, min: number | null | undefined): boolean =>
+  min === null || min === undefined || !lang || lang === "ru" || (typeof c?.judge_native === "number" && c.judge_native >= min);
+
+/** Г4: вход min_judge workflow → порог 1–5 или null (пусто, 0, «off», мусор — выключен). */
+export function parseMinJudge(v: string | undefined | null): number | null {
+  const n = Number(String(v ?? "").trim().replace(",", "."));
+  return Number.isFinite(n) && n >= 1 && n <= 5 ? Math.round(n) : null;
+}
 
 /** Какой дубль играет продукт — как lib/voice/synth.ts → playingTake. */
 export const playingHash = (row: Pick<LibraryRow, "takes" | "chosen">): string | null => row.takes[row.chosen ?? 0] ?? row.takes[0] ?? null;
@@ -94,6 +114,8 @@ export function planPromote(input: PromoteInput): PromotePlan {
     outdated: input.selective ? 0 : [...byKey.keys()].filter((k) => !known.has(k)).length,
     sparesMissing: 0,
     sparesUnchecked: 0,
+    minJudge: input.minJudge ?? null,
+    sparesBelowJudge: 0,
   };
   const seen = new Set<string>();
   for (const t of input.texts) {
@@ -113,6 +135,10 @@ export function planPromote(input: PromoteInput): PromotePlan {
       plan.missing.push({ key: t.key, kind: t.kind, ref: t.ref, why: playing?.check_status ? "не прошёл проверку" : "не проверен" });
       continue;
     }
+    if (!passedJudge(t.lang, playing, plan.minJudge)) {
+      plan.missing.push({ key: t.key, kind: t.kind, ref: t.ref, why: typeof playing?.judge_native === "number" ? "оценка ниже порога" : "не оценён" });
+      continue;
+    }
     plan.rows.push(row);
     if (row.chosen === null || row.chosen === undefined) plan.defaultFirst++;
     else plan.chosenByEar++;
@@ -124,6 +150,10 @@ export function planPromote(input: PromoteInput): PromotePlan {
       }
       if (!passedCheck(t.lang, c)) {
         plan.sparesUnchecked++;
+        continue;
+      }
+      if (!passedJudge(t.lang, c, plan.minJudge)) {
+        plan.sparesBelowJudge++;
         continue;
       }
       if (seen.has(h)) continue;
@@ -208,6 +238,8 @@ export function reportMd(
   if (plan.outdated) out.push(`| Фраз со старым текстом в staging | ${plan.outdated} — не переносим (их не запросят) |`);
   if (plan.sparesMissing) out.push(`| Запасных дублей не готово | ${plan.sparesMissing} (не мешает: играет выбранный) |`);
   if (plan.sparesUnchecked) out.push(`| Запасных дублей без автопроверки ok | ${plan.sparesUnchecked} — не переносим (не мешает: играет выбранный) |`);
+  if (plan.minJudge !== null) out.push(`| Порог оценки носителя (min_judge) | фразы не по-русски — только дубли с оценкой ≥ ${plan.minJudge} из 5 |`);
+  if (plan.sparesBelowJudge) out.push(`| Запасных дублей ниже порога или без оценки | ${plan.sparesBelowJudge} — не переносим (не мешает: играет выбранный) |`);
   if (o.verified) out.push(`| Проверка после записи | в проде играет тот же файл, что в staging: **${o.verified.ok} из ${o.verified.total}** |`);
   out.push("");
   if (plan.missing.length) {
