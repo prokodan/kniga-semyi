@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { ru } from "@/lib/i18n/dict/ru";
 import { describe, expect, it } from "vitest";
-import { addressOf, RECORD_DONE_LABEL, RECORD_START_LABEL, welcomeText, welcomeTitle } from "./text";
+import { addressOf, RECORD_DONE_LABEL, RECORD_START_LABEL, WELCOME_GO_LABEL, welcomeText, welcomeTextIn, welcomeTitle } from "./text";
+import { hasOwn, translate } from "@/lib/i18n/translate";
+import type { Locale } from "@/lib/i18n/locales";
 
 describe("обращение по имени (чат G3, #840)", () => {
   it("ФИО — без фамилии, где бы она ни стояла", () => {
@@ -60,4 +62,31 @@ describe("текст приветствия", () => {
     expect(ru["rec.done"]).toBe(RECORD_DONE_LABEL);
     expect(welcomeText(null).spoken).toContain(`нажмите большую кнопку «${RECORD_START_LABEL}». Закончили — «${RECORD_DONE_LABEL}».`);
   });
+});
+
+describe("З1: приветствие на языке рассказа", () => {
+  const LOCS: Locale[] = ["en", "kk", "ko", "uk", "tr"];
+
+  it("ru — слово в слово как welcomeText (ru-путь), ключи словаря ru = прежние строки", () => {
+    for (const name of [null, "Николай Петрович", "Дедушка Коля"]) expect(welcomeTextIn(name, "ru")).toEqual(welcomeText(name));
+    expect(translate("ru", "welcome.go")).toBe(WELCOME_GO_LABEL);
+    expect(translate("ru", "welcome.p2", { start: RECORD_START_LABEL, done: RECORD_DONE_LABEL })).toBe(welcomeText(null).paragraphs[1]);
+    expect(translate("ru", "welcome.p1")).toBe(welcomeText(null).paragraphs[0]);
+    expect(translate("ru", "welcome.p3")).toBe(welcomeText(null).paragraphs[2]);
+  });
+
+  for (const l of LOCS) {
+    it(`${l}: свой перевод, без русского текста; имя — обращением, подписи кнопок — как у рекордера`, () => {
+      for (const k of ["welcome.hello", "welcome.helloName", "welcome.p1", "welcome.p2", "welcome.p3", "welcome.go"] as const) expect(hasOwn(l, k)).toBe(true);
+      const w = welcomeTextIn("Ким Николай Петрович", l);
+      expect(w.title).toContain("Николай Петрович");
+      expect(w.paragraphs).toHaveLength(3);
+      expect(w.paragraphs[1]).toContain(translate(l, "rec.start"));
+      expect(w.paragraphs[1]).toContain(translate(l, "rec.done"));
+      expect(w.spoken).toBe([w.title, ...w.paragraphs].join(" "));
+      expect(w.paragraphs.join(" ")).not.toMatch(/Здравствуйте|Начнём/);
+      // слово родства — без имени
+      expect(welcomeTextIn("Дедушка", l).title).toBe(translate(l, "welcome.hello"));
+    });
+  }
 });

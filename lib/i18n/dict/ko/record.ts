@@ -55,6 +55,13 @@ export const record: Partial<Record<keyof typeof RU, string>> = {
   "record.waitSkip": "기다리지 않고 다음으로",
   "welcome.pause": "❚❚ 일시정지",
   "welcome.play": "▶ 듣기",
+  // З1 (решение Данила 20.12): приветствие рассказчика — на языке рассказа (lib/welcome/text.ts → welcomeTextIn)
+  "welcome.hello": "안녕하세요!",
+  "welcome.helloName": "{name}님, 안녕하세요!",
+  "welcome.p1": "어린 시절, 일, 가족 등 살아오신 이야기에 대해 여쭤볼게요. 식탁에서 손주들에게 들려주시듯 천천히 이야기해 주세요.",
+  "welcome.p2": "대답할 준비가 되시면 큰 「{start}」 버튼을 눌러 주세요. 다 말씀하셨으면 「{done}」을 눌러 주세요. 어떤 질문이든 건너뛰셔도 돼요.",
+  "welcome.p3": "들려주신 이야기는 온 가족을 위한 책이 되고, 마지막에는 선물도 기다리고 있어요. 시작해 볼까요?",
+  "welcome.go": "첫 질문으로",
 
   "rec.part": "{total}개 중 {n}번째",
   "rec.prev": "← 이전",

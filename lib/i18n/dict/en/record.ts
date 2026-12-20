@@ -55,6 +55,13 @@ export const record: Record<keyof typeof RU, string> = {
   "record.waitSkip": "Continue without waiting",
   "welcome.pause": "❚❚ Pause",
   "welcome.play": "▶ Listen",
+  // З1 (решение Данила 20.12): приветствие рассказчика — на языке рассказа (lib/welcome/text.ts → welcomeTextIn)
+  "welcome.hello": "Hello!",
+  "welcome.helloName": "Hello, {name}!",
+  "welcome.p1": "I will ask you questions about your life — your childhood, your work, your family. Tell it the way you would tell your grandchildren at the table, without hurrying.",
+  "welcome.p2": "When you are ready to answer, press the big “{start}” button. When you have finished, press “{done}”. You can skip any question.",
+  "welcome.p3": "Your stories will become a book for the whole family, and a gift awaits you at the end. Shall we begin?",
+  "welcome.go": "To the first question",
 
   "rec.part": "Part {n} of {total}",
   "rec.prev": "← Back",

@@ -39,7 +39,7 @@ export interface BookSetupProps {
   kkOn: boolean;
   spokenKkOn: SpokenOn;
   /** ▶ образцы голоса по языку вопросов (готовые клипы библиотеки); нет — «голос скоро» */
-  voice: { ru?: string; kk?: string };
+  voice: Partial<Record<string, string>>; // З1 (#5): ru / kk и языки рассказа с голосом из реестра
   /** «Подобрали по вашей ссылке — проверьте» над карточкой */
   picked: boolean;
   /** общая ссылка из Казахстана на русском: строка «Казахская семья? Добавьте традиции» */
@@ -62,7 +62,7 @@ export function BookSetupCard(p: BookSetupProps) {
   const player = useSamplePlayer();
 
   // Л2d: en / uk — клипов нет; Х2: подпись под языком без образца — startVoiceNote (у языка с голосом её нет)
-  const sampleFor = (spoken: string): string | undefined => (p.voice as Partial<Record<string, string>>)[questionVoiceLang(spoken)];
+  const sampleFor = (spoken: string): string | undefined => p.voice[questionVoiceLang(spoken)];
   const parts = startSummaryParts(p.spoken, p.book);
   const spokenText = phrase(locale, parts.spoken);
   // Л2c: книга на любом языке — языки на них самих: «Қазақша | English»

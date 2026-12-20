@@ -29,6 +29,7 @@ vi.mock("@/lib/source-flag", () => ({ flagFor: () => false }));
 vi.mock("@/lib/pipeline/book-langs", () => ({ familyBookLangs: () => ["ru"], familyShowLangs: () => ["ru"] }));
 vi.mock("@/lib/welcome/server", () => ({
   markWelcome: async () => {},
+  storyLocaleFor: () => null, // З1: флаг interview_lang_full выключен — язык интерфейса
   welcomeState: (view: { stories: unknown[] }) => ({
     show: view.stories.length === 0,
     autoplay: false,
@@ -43,6 +44,13 @@ vi.mock("./Welcome", () => ({ Welcome: () => null }));
 import RecordPage from "./page";
 import { RecordFlow } from "./RecordFlow";
 import { Welcome } from "./Welcome";
+import { StoryLocale } from "./StoryLocale";
+
+/** З1: экраны рассказчика обёрнуты в StoryLocale (язык рассказа) — сравниваем с самим экраном. */
+const unwrap = (el: unknown): unknown => {
+  const e = el as { type?: unknown; props?: { children?: unknown } } | null;
+  return e?.type === StoryLocale ? unwrap(e.props?.children) : el;
+};
 
 const view = (stories: unknown[] = []) => ({
   family: { id: "fam-1", labs: null, source: "family" },
@@ -51,11 +59,11 @@ const view = (stories: unknown[] = []) => ({
 });
 
 async function render(searchParams: Record<string, string> = {}) {
-  const el = await RecordPage({ params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve(searchParams) });
+  const el = unwrap(await RecordPage({ params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve(searchParams) }));
   const { type, props } = el as { type: unknown; props: { children?: unknown } };
   if (type !== Symbol.for("react.fragment")) return type;
   // Т12 (#1131): запись теперь — фрагмент «ClientFamily + RecordFlow»; сравниваем с самим экраном записи
-  return (Array.isArray(props.children) ? props.children : [props.children]).map((c) => (c as { type?: unknown } | null)?.type).find((t) => t === RecordFlow);
+  return (Array.isArray(props.children) ? props.children : [props.children]).map((c) => (unwrap(c) as { type?: unknown } | null)?.type).find((t) => t === RecordFlow);
 }
 
 describe("/record: согласие раньше приветствия (#951)", () => {

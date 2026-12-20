@@ -1,5 +1,9 @@
 // Чат G3 (флаг welcome_intro, #840): приветствие рассказчика перед первым рассказом — текст на экране и в озвучке один.
 // Чистые функции без server-only: их зовут страница записи, ручка /api/welcome и тесты.
+// З1 (решение Данила 20.12, флаг interview_lang_full): экраны рассказчика — на языке рассказа; welcomeTextIn(name, locale) —
+// тот же текст по словарю (welcome.* в lib/i18n/dict/<язык>/record.ts); ru — welcomeText как было, слово в слово.
+import { makeT } from "@/lib/i18n/translate";
+import type { Locale } from "@/lib/i18n/locales";
 
 /**
  * Подписи кнопок экрана записи, о которых говорит приветствие. Должны совпадать с настоящими: components/recorder/Recorder.tsx
@@ -84,5 +88,18 @@ export interface WelcomeText {
 export function welcomeText(name: string | null | undefined): WelcomeText {
   const title = welcomeTitle(name);
   const paragraphs = welcomeParagraphs();
+  return { title, paragraphs, spoken: [title, ...paragraphs].join(" ") };
+}
+
+/**
+ * З1: приветствие на языке рассказа. ru — welcomeText (байт в байт, как до З1). Остальные языки — словарь: обращение по
+ * имени (addressOf: ФИО без фамилии, слово родства — без имени), подписи кнопок — те же ключи, что у Recorder (rec.start / rec.done).
+ */
+export function welcomeTextIn(name: string | null | undefined, locale: Locale): WelcomeText {
+  if (locale === "ru") return welcomeText(name);
+  const t = makeT(locale);
+  const a = addressOf(name);
+  const title = a ? t("welcome.helloName", { name: a }) : t("welcome.hello");
+  const paragraphs = [t("welcome.p1"), t("welcome.p2", { start: t("rec.start"), done: t("rec.done") }), t("welcome.p3")];
   return { title, paragraphs, spoken: [title, ...paragraphs].join(" ") };
 }

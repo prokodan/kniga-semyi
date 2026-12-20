@@ -1,7 +1,7 @@
-// #851 п. 3 (чат V, флаг touch_name_guard вместе с multi_topic): живой поток записи. Над уточнением — связка «Это
-// уточнение к вопросу «<вопрос>».» (как PHRASES.resumeFollowup в lib/interview/engine.ts, без «Продолжим с того места…»
-// — та часть только при возврате к записи). Плашка перед уточнением — короткая «Записали.»; полное «Спасибо! Рассказ
-// сохранён.» — только когда идём к новому вопросу.
+// #851 п. 3 (чат V, флаг touch_name_guard вместе с multi_topic): живой поток записи. Плашка перед уточнением — короткая
+// «Записали.»; полное «Спасибо! Рассказ сохранён.» — только когда идём к новому вопросу.
+// З1 (#4, решение Данила 20.12): связки «Это уточнение к вопросу «<вопрос>».» над уточнением больше нет — над уточнением
+// только цитата из ответа рассказчика (углубление, #1649) или ничего (служебные пояснения — lib/interview/phrases/meta.ts).
 
 import { parseDeepening, stripGentle } from "@/lib/interview/phrases/recall";
 import { makeT, type T } from "@/lib/i18n/translate";
@@ -31,5 +31,5 @@ export function rootQuestion(prompt: string, bank: string): string {
   return own || bank.trim();
 }
 
-/** Связка над уточнением. */
-export const followupBridge = (question: string, t: T = RU): string => t("iv.fu.bridge", { q: question.replace(/[«»]/g, "") });
+/** З1 (#2): сколько плашка «Записали.» / «Спасибо! …» висит поверх экрана, мс. */
+export const SAVED_TOAST_MS = 2_500;

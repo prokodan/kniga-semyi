@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { PHRASES } from "@/lib/interview/engine";
-import { SAVED_SHORT, followupBridge, rootQuestion, savedFull } from "./followup-line";
+import { stripServiceNotes } from "@/lib/interview/phrases/meta";
+import { SAVED_SHORT, SAVED_TOAST_MS, rootQuestion, savedFull } from "./followup-line";
 
-describe("#851 п. 3: связка над уточнением и плашка", () => {
-  it("связка — как resumeFollowup, без «Продолжим с того места…»", () => {
+describe("#851 п. 3 → З1: над уточнением — без служебной связки; плашка", () => {
+  it("З1 (#4): при возврате к записи остаётся «Продолжим с того места…», служебная связка снимается", () => {
     const q = "А каким был ваш папа? Что вы о нём помните?";
-    expect(followupBridge(q)).toBe("Это уточнение к вопросу «А каким был ваш папа? Что вы о нём помните?».");
-    expect(PHRASES.resumeFollowup(q)).toBe(`Продолжим с того места, где остановились. ${followupBridge(q)}`);
+    expect(stripServiceNotes(PHRASES.resumeFollowup(q))).toBe("Продолжим с того места, где остановились.");
   });
 
   it("вопрос-углубление — без цитаты и бережной приписки; пусто — вопрос банка", () => {
@@ -15,12 +15,12 @@ describe("#851 п. 3: связка над уточнением и плашка",
     );
     expect(rootQuestion("Какой была ваша мама? Если не хочется — можно пропустить.", "x")).toBe("Какой была ваша мама?");
     expect(rootQuestion("  ", "Расскажите о маме")).toBe("Расскажите о маме");
-    expect(followupBridge("Про «Зингер»?")).toBe("Это уточнение к вопросу «Про Зингер?».");
   });
 
-  it("плашки", () => {
+  it("плашки; «Записали.» исчезает через 2,5 с", () => {
     expect(SAVED_SHORT).toBe("Записали.");
     expect(savedFull("question")).toBe("Спасибо! Рассказ сохранён.");
     expect(savedFull("followup")).toBe("Спасибо! Дополнение сохранено.");
+    expect(SAVED_TOAST_MS).toBe(2_500);
   });
 });

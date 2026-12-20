@@ -9,6 +9,8 @@ import { kkBankQuestions, kkSpeech, libraryTexts } from "@/lib/voice/library-tex
 export interface VoiceSamples {
   ru?: string;
   kk?: string;
+  /** З1 (#5): и языки рассказа с голосом из реестра (ko, en, uk, tr…) — lib/voice/lang-voice.ts → langVoiceSamples */
+  [lang: string]: string | undefined;
 }
 
 /** Сколько первых вопросов пробуем: первый с готовым клипом и станет образцом. */

@@ -8,6 +8,8 @@
 //  - Элемент аудио — общий с вопросами интервью (speak.ts): его разблокировал жест «Записать первый рассказ», два голоса
 //    разом невозможны.
 // Правила состояний — lib/welcome/rules.ts.
+// З1 (флаг interview_lang_full): экран рассказчика — на языке рассказа (StoryLocale на странице); «К первому вопросу» — словарь
+// (welcome.go; по-русски — та же строка, что WELCOME_GO_LABEL в lib/welcome/text.ts).
 import { useT } from "@/lib/i18n/client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,7 +29,6 @@ import {
   type WelcomeAudio,
   type WelcomeEvent,
 } from "@/lib/welcome/rules";
-import { WELCOME_GO_LABEL } from "@/lib/welcome/text";
 import { loadAudio, primeVoice, welcomePlayer, type WelcomePlayer } from "../../_ui/speak";
 
 type Action = "voice" | "playing" | "done";
@@ -190,7 +191,7 @@ export function Welcome({
             {btn === "pause" ? t("welcome.pause") : t("welcome.play")}
           </button>
           <button data-testid="welcome-go" type="button" onClick={go} disabled={leaving} className={REC_V3.primary}>
-            {WELCOME_GO_LABEL}
+            {t("welcome.go")}
           </button>
         </div>
       </RecordShellV3>
@@ -228,7 +229,7 @@ export function Welcome({
           {btn === "pause" ? t("welcome.pause") : t("welcome.play")}
         </button>
         <button data-testid="welcome-go" type="button" onClick={go} disabled={leaving} className={buttonCls("primary", "lg", `w-full text-xl ${MAIN}`)}>
-          {WELCOME_GO_LABEL}
+          {t("welcome.go")}
         </button>
       </div>
     </main>

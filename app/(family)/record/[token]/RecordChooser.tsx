@@ -4,6 +4,8 @@
 // Серверный компонент, без базы: модель петли записи считает страница (lib/book/view/load.ts → recordLoopView).
 import Link from "next/link";
 import { getT } from "@/lib/i18n/server";
+import { makeT } from "@/lib/i18n/translate";
+import type { Locale } from "@/lib/i18n/locales";
 import { BLOCKS } from "@/content/questions/blocks";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { buttonCls, MAIN } from "@/components/ui/Button";
@@ -26,6 +28,7 @@ export async function RecordChooser({
   recipe = false,
   recipeLang,
   nav = null,
+  locale: storyLoc,
 }: {
   token: string;
   name: string;
@@ -37,9 +40,11 @@ export async function RecordChooser({
   recipeLang?: "ko" | "en" | "uk" | "tr";
   /** А-шапка (#1663, флаг account_nav): правый край шапки — книга записана, это не экран интервью */
   nav?: ReactNode;
+  /** З1 (флаг interview_lang_full): «Ответить на пропущенное» — экран рассказчика, на языке рассказа. Не задан — язык интерфейса. */
+  locale?: Locale;
 }) {
   const t = encodeURIComponent(token);
-  const { t: tr, locale } = await getT();
+  const { t: tr, locale } = storyLoc ? { t: makeT(storyLoc), locale: storyLoc } : await getT();
   const skipped = skippedLabel(locale); // Л6b (#1363): подпись «пропущено» — на языке интерфейса
   const skippedBy = BLOCKS.map((b) => ({ ...b, questions: loop.skippedQuestions.filter((q) => q.block === b.id) })).filter((b) => b.questions.length > 0);
   // #1222 (флаг design_v3): тот же экран в виде v3 — те же ссылки, порядок и data-testid. Без флага — разметка ниже.

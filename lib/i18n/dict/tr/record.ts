@@ -56,6 +56,13 @@ export const record: Partial<Record<keyof typeof RU, string>> = {
   "record.waitSkip": "İleri, beklemeden",
   "welcome.pause": "❚❚ Duraklatın",
   "welcome.play": "▶ Dinleyin",
+  // З1 (решение Данила 20.12): приветствие рассказчика — на языке рассказа (lib/welcome/text.ts → welcomeTextIn)
+  "welcome.hello": "Merhaba!",
+  "welcome.helloName": "Merhaba, {name}!",
+  "welcome.p1": "Size hayatınızla ilgili sorular soracağım — çocukluğunuz, işiniz, aileniz hakkında. Torunlarınıza sofrada anlatır gibi, acele etmeden anlatın.",
+  "welcome.p2": "Cevap vermeye hazır olduğunuzda büyük “{start}” düğmesine basın. Bitirdiğinizde “{done}” düğmesine basın. İstediğiniz soruyu geçebilirsiniz.",
+  "welcome.p3": "Anlattıklarınızdan bütün aile için bir kitap çıkacak, sonunda sizi bir hediye bekliyor. Başlayalım mı?",
+  "welcome.go": "İlk soruya geçin",
 
   "rec.part": "Bölüm {n} / {total}",
   "rec.prev": "← Geri",

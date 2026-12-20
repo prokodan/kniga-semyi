@@ -35,6 +35,8 @@ export const REC_V3 = {
   info: cardCls("dark", "md", `${TEXT} text-on-dark`),
   /** «Спасибо! Рассказ сохранён.» */
   saved: `rounded-card-v3 border border-copper-light/60 bg-walnut-soft p-4 ${TEXT} text-paper`,
+  /** З1 (#2): та же плашка — поверх экрана сверху (под вырезом iPhone), без сдвига вёрстки; исчезает сама через 2,5 с */
+  toast: `pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto w-[calc(100%-2.5rem)] max-w-xl rounded-card-v3 border border-copper-light/60 bg-walnut-soft p-4 shadow-card ${TEXT} text-paper`,
   /** ошибка — светлая плашка: цвет danger на орехе не читается */
   error: `rounded-card-v3 border border-danger/40 bg-paper p-4 ${TEXT} text-danger`,
   /** «Запись не отправлена. Пропустить вопрос и удалить её?» — рамка gold */
@@ -49,7 +51,9 @@ export const REC_V3 = {
   quiet:
     "press inline-flex min-h-14 items-center justify-center rounded-button px-4 text-center text-lg text-on-dark underline-offset-4 hover:underline active:bg-walnut-soft disabled:opacity-50",
   // ── низ экрана — запись (зона большого пальца)
-  bottom: "mt-auto flex flex-col gap-4",
+  /** З1 (#2): низ с записью закреплён над нижней панелью Safari (safe-area) — круглая кнопка видна без прокрутки на 390×844 */
+  bottom:
+    "sticky bottom-0 z-10 -mx-5 mt-auto flex flex-col gap-4 bg-walnut-deep px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:px-8",
   /** большая круглая кнопка: круг ≥ 96 px (112) + подпись под ним — подпись и есть имя кнопки */
   round:
     "group flex flex-col items-center gap-2 self-center rounded-card-v3 px-6 pt-2 pb-1 text-xl font-semibold text-paper focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-copper-light disabled:opacity-60",
