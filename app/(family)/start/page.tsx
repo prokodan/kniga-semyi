@@ -26,8 +26,6 @@ import { StartFormV2 } from "./StartFormV2";
 import { CountryStep } from "./CountryStep";
 import { designV3 } from "@/lib/flags/preview";
 import { startVoiceSamples } from "./voice-samples";
-import { langVoiceSamples } from "@/lib/voice/lang-voice";
-import { startVoicedLangs } from "../record/[token]/question-lang";
 import { ALL_BOOK_LANGS, bookLangAllowed } from "@/lib/pipeline/langs";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -137,8 +135,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
             // #1288 (решение Данила 18.12): с book_any_lang — книга на языке интерфейса (kk, uk, en, ko)
             { kkOn: choices.kkOn, spokenKkOn: choices.spokenKkOn, anyOn: flag("book_any_lang"), trOn: flag("lang_tr") },
           ),
-          // З1 (#5): ▶ и у языков рассказа с голосом из реестра (флаг spoken_<язык>) — новый язык не требует правки списка
-          voice: await Promise.all([startVoiceSamples(), langVoiceSamples(startVoicedLangs((f) => flag(f)))]).then(([base, langs]) => ({ ...base, ...langs })),
+          voice: await startVoiceSamples(),
           addLangPrice: formatKzt(LANG_EXTRA_KZT),
           // Л2c (флаг book_any_lang): лист «Книга для внуков» — любые 1–2 языка из реестра (слой book ≥ beta)
           ...(flag("book_any_lang") ? { anyLangs: ALL_BOOK_LANGS.filter((l) => bookLangAllowed(l, { kk: choices.kkOn, any: true, tr: flag("lang_tr") })) } : {}),

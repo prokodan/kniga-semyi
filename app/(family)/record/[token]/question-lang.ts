@@ -50,10 +50,6 @@ export function chipVoicedLangs(on: (flag: FlagName) => boolean, choices: readon
   );
 }
 
-/** Языки с голосом и без ▶ образца — языки рассказа с голосом, которые /start вправе предложить (кроме ru / kk). */
-export const startVoicedLangs = (on: (flag: FlagName) => boolean): LibraryVoiceLang[] =>
-  voicedSpokenLangs(on).filter((l): l is LibraryVoiceLang => l !== "kk" && isPhraseLang(l));
-
 /**
  * З1 (#5): что стоит у варианта листа справа — ▶ образец (готовый клип библиотеки) или пометка «вопросы будут текстом».
  * Язык с голосом (`voiced`) без готового образца — без пометки: голос звучит на экране записи (клипы и живой синтез).

@@ -18,10 +18,12 @@ import {
   questionVoiceLang,
   ROOTS_TITLE,
   spokenChoicesV3,
+  startAskLine,
   startSummaryParts,
   startVoiceNote,
   traditionChoices,
   traditionsShort,
+  ASK_LANG_KEY,
   type SpokenOn,
 } from "@/lib/interview/start-choices";
 import { useT } from "@/lib/i18n/client";
@@ -38,8 +40,8 @@ export interface BookSetupProps {
   onBook: (id: string) => void;
   kkOn: boolean;
   spokenKkOn: SpokenOn;
-  /** ▶ образцы голоса по языку вопросов (готовые клипы библиотеки); нет — «голос скоро» */
-  voice: Partial<Record<string, string>>; // З1 (#5): ru / kk и языки рассказа с голосом из реестра
+  /** ▶ образцы голоса по языку вопросов (готовые клипы библиотеки, все языки со слоем голоса); нет — подпись вместо ▶ */
+  voice: Partial<Record<string, string>>;
   /** «Подобрали по вашей ссылке — проверьте» над карточкой */
   picked: boolean;
   /** общая ссылка из Казахстана на русском: строка «Казахская семья? Добавьте традиции» */
@@ -61,7 +63,7 @@ export function BookSetupCard(p: BookSetupProps) {
   // один плеер образцов на карточку и листы; Л3a (баг ▶): «играет» — по id варианта, а не по адресу клипа (общий клип у ru-вариантов)
   const player = useSamplePlayer();
 
-  // Л2d: en / uk — клипов нет; Х2: подпись под языком без образца — startVoiceNote (у языка с голосом её нет)
+  // Х2: подпись под языком без образца — startVoiceNote (у языка с голосом её нет); А2-доп: образцы — у всех языков с голосом
   const sampleFor = (spoken: string): string | undefined => p.voice[questionVoiceLang(spoken)];
   const parts = startSummaryParts(p.spoken, p.book);
   const spokenText = phrase(locale, parts.spoken);
@@ -118,14 +120,11 @@ export function BookSetupCard(p: BookSetupProps) {
     </label>
   );
 
-  const askKey = (spoken: string) =>
-    spoken === "kk"
-      ? "start.v3.changes.askKk"
-      : spoken === "ru,koryo"
-        ? "start.v3.changes.askKoryo"
-        : spoken === "ru,kk"
-          ? "start.v3.changes.askRuKk"
-          : "start.v3.changes.askRu";
+  // А2-доп (20.12): «Что изменится» — по реестру языков (голос есть — «звучат и показываются по-…», нет — «текстом по-…»)
+  const askText = (spoken: string) => {
+    const a = startAskLine(spoken);
+    return "lang" in a ? t(a.key, { lang: t(ASK_LANG_KEY[a.lang]) }) : t(a.key);
+  };
 
   return (
     <>
@@ -197,7 +196,7 @@ export function BookSetupCard(p: BookSetupProps) {
         <div className={ENTRY_V3.inset} data-testid="sheet-spoken-changes">
           <p className="font-semibold">{t("start.v3.changes")}</p>
           <p key={`ask-${p.spoken}`} className={`${fade} text-body-v3`}>
-            {t(askKey(p.spoken))}
+            {askText(p.spoken)}
           </p>
           <p key={`chapter-${p.book}`} className={`${fade} text-body-v3`}>
             {t("start.v3.changes.chapter", { book: bookText })}

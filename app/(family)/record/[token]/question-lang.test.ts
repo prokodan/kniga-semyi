@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { voicedSpokenLangs } from "@/lib/i18n/languages";
 import { spokenChoicesV3, spokenOnFrom } from "@/lib/interview/start-choices";
-import { askLangOf, chipNote, chipVoicedLangs, spokenIdOf, spokenLangsOf, startVoicedLangs } from "./question-lang";
+import { askLangOf, chipNote, chipVoicedLangs, spokenIdOf, spokenLangsOf } from "./question-lang";
 
 describe("question-lang", () => {
   it("рассказ семьи → вариант листа", () => {
@@ -57,8 +57,6 @@ describe("З1 (#5): ▶ и пометка «текстом» — из реест
   it("флаг языка выключен — языка нет среди голосовых", () => {
     const noKo = (f: string) => f !== "spoken_ko";
     expect(chipVoicedLangs(noKo, choices)).not.toContain("ko");
-    expect(startVoicedLangs(noKo)).not.toContain("ko");
-    expect(startVoicedLangs(allOn)).toEqual(expect.arrayContaining(["ko", "en", "uk", "tr"]));
   });
 
   it("язык без голоса — пометка «текстом»", () => {

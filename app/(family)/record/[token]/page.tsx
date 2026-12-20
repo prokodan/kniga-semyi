@@ -26,7 +26,7 @@ import { AccountNav } from "@/components/account-nav/AccountNav";
 import { designV3For } from "@/lib/flags/preview";
 import { kkQuestionVoice, tellsInKkOnly } from "@/lib/voice/kk";
 import { spokenChoicesV3, spokenOnFrom } from "@/lib/interview/start-choices";
-import { askVoiced, isNativeAskLang, isTextOnlyAskLang, langVoiceSamples, recordAskLang } from "@/lib/voice/lang-voice";
+import { askVoiced, isNativeAskLang, isTextOnlyAskLang, recordAskLang } from "@/lib/voice/lang-voice";
 import { startVoiceSamples } from "@/app/(family)/start/voice-samples";
 import { QuestionLangChip } from "./QuestionLangChip";
 import { chipVoicedLangs, spokenIdOf } from "./question-lang";
@@ -149,15 +149,16 @@ export default async function RecordPage({
   const chipChoices = v3 && flagFor("lang_live", langCtx) ? spokenChoicesV3(spokenOnFrom((f) => flagFor(f, langCtx))) : null;
   // Л4c (#1352): ▶ образцы в листе — первый вопрос банка с готовым клипом библиотеки. З1 (#5): языки — из реестра (голос
   // вопросов есть, флаг spoken_<язык> включён), а не жёстким списком: у ko есть ▶ и нет пометки «вопросы будут текстом»
+  // А2-доп: startVoiceSamples — образцы всех языков с голосом (реестр), тот же источник, что ▶ на /start
   const sampleLangs = chipVoicedLangs((f) => flagFor(f, langCtx), chipChoices).filter((l) => askVoiced(l));
-  const [baseSamples, langSamples] = chipChoices ? await Promise.all([startVoiceSamples(), langVoiceSamples(sampleLangs)]) : [{}, {}];
+  const voiceSamples = chipChoices ? await startVoiceSamples() : {};
   const langChip = chipChoices ? (
     <QuestionLangChip
       token={token}
       storytellerId={st.id}
       spoken={spokenIdOf(st.spoken_langs)}
       choices={chipChoices}
-      voice={{ ...baseSamples, ...langSamples }}
+      voice={voiceSamples}
       // Л4c → З1 (#5): у языков с голосом (реестр) — без образца пометки «вопросы будут текстом» нет
       voiced={sampleLangs}
       v3
