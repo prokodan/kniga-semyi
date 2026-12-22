@@ -11,15 +11,18 @@ import "server-only";
 //
 // Плательщик новой книги — как сегодня в кабинете: самая новая книга, где аккаунт — владелец (/start?from=<её личная ссылка>).
 // Цены второй и третьей книги от флага не зависят (сторож — lib/account/books.test.ts и eval/parity/price-now.test.ts).
+import { unstable_rethrow } from "next/navigation";
+import { cache } from "react";
 import { hubChapters } from "@/components/edition/edition-view";
 import { FREE_CHAPTER } from "@/content/editions";
 import { isKinAnswer } from "@/content/questions/kin";
 import { isRecipeAnswer } from "@/content/questions/recipe";
 import type { MyFamily } from "@/lib/auth/store";
 import { can, type FamilyRole } from "@/lib/authz";
-import { blockProgress, getFamilyStore, memberLinkToken, type FamilyView, type StorySummary } from "@/lib/db/access";
+import { blockProgress, familyRefByToken, getFamilyByToken, getFamilyStore, memberLinkToken, type FamilyView, type StorySummary } from "@/lib/db/access";
 import { photoUrls } from "@/lib/db/photos";
 import { flag } from "@/lib/flags";
+import { designV3For } from "@/lib/flags/preview";
 import { distinctBooks, editionOfOwned, usesEditions, type OwnedBook } from "@/lib/payments/books";
 import { ownedBooks, paidBooksByRegion, paymentsV2, secondBookDiscountFor } from "@/lib/payments/server";
 import { otherRegionBooks, type RemoteBook } from "@/lib/regions/peer-server";
@@ -153,7 +156,41 @@ async function loadBooks(me: AccountViewer): Promise<Loaded[]> {
   }));
 }
 
-/** Лист переключения книг и шапка «Книга: … ▾». Флаг books_nav выключен — null. */
+/** Книга, открытая по ссылке, — для полоски «Книга: … ▾» и вопроса перед записью. */
+export type CurrentBook = Pick<AccountBookBrief, "familyId" | "name" | "storyteller">;
+
+/**
+ * Р2б: показывать ли этой книге новую навигацию — books_nav и design_v3 (окружение, `families.labs`, предпросмотр). Флаг
+ * выключен всем — ответ сразу, без запроса к базе. Ссылка не подошла, сбой — null: страница как без флага.
+ */
+export const bookNavFamily = cache(async (token: string): Promise<{ id: string } | null> => {
+  if (!booksNavOn()) return null;
+  try {
+    const ref = await familyRefByToken(token);
+    if (!ref || !flag("books_nav", { familyId: ref.id, labs: ref.labs }) || !(await designV3For(ref))) return null;
+    return { id: ref.id };
+  } catch (e) {
+    unstable_rethrow(e);
+    return null;
+  }
+});
+
+/** Чья книга открыта: рассказчик с фото. Одно чтение на запрос, даже если зовут полоска и вопрос. */
+export const currentBook = cache(async (token: string): Promise<CurrentBook | null> => {
+  try {
+    const view = await getFamilyByToken(token);
+    if (!view) return null;
+    const st = view.storyteller;
+    const photo = await photoPath(view);
+    const url = photo ? (await photoUrls([photo]).catch((): Record<string, string> => ({})))[photo] : null;
+    return { familyId: view.family.id, name: view.family.name, storyteller: st ? { name: st.name, photoUrl: url ?? null } : null };
+  } catch (e) {
+    unstable_rethrow(e);
+    return null;
+  }
+});
+
+/** Лист переключения книг. Флаг books_nav выключен — null. */
 export async function accountBookList(me: AccountViewer): Promise<AccountBookBrief[] | null> {
   if (!booksNavOn()) return null;
   return (await loadBooks(me)).map((b) => b.brief);

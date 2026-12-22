@@ -95,6 +95,12 @@ export const TRANSLATED = [
   "app/(family)/consent/[token]/langs/LangConsentForm.tsx",
   // кабинет
   "app/account/page.tsx",
+  // Р2б (флаг books_nav): «Мои книги», полоска «Книга: … ▾», лист и вопрос перед записью
+  "app/account/_ui/MyBooks.tsx",
+  "components/account-nav/BookFrame.tsx",
+  "components/account-nav/BookPhoto.tsx",
+  "components/account-nav/BookSwitch.tsx",
+  "components/account-nav/RecordGate.tsx",
   "app/account/_ui/OwnerBanner.tsx",
   "app/account/_ui/LogoutButton.tsx",
   // Л9d (#1177): древо, страница сборки PDF, сказки и допы, плеер /listen без v3

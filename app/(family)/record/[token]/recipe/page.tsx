@@ -14,6 +14,7 @@ import { designV3For } from "@/lib/flags/preview";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
+import { RecordBook } from "@/components/account-nav/BookFrame";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { RecipeFlow } from "./RecipeFlow";
 import { kkRecipeVoice, tellsInKkOnly } from "@/lib/voice/kk";
@@ -53,17 +54,19 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
   return (
     <>
       <ClientFamily id={shortFamilyId(view.family.id)} />
-      <RecipeFlow
-        token={token}
-        storyteller={{ id: st.id, name: st.name }}
-        v3={v3}
-        showKo={familyShowLangs(view.family).includes("ko")}
-        showKk={showKk}
-        {...(kkVoice ? { kkVoice } : {})}
-        {...(nativeAsk ? { askLang: nativeAsk } : {})}
-        {...(askKo ? { headKo: true } : {})}
-        autoStart={sp.start === "1"}
-      />
+      <RecordBook token={token}>
+        <RecipeFlow
+          token={token}
+          storyteller={{ id: st.id, name: st.name }}
+          v3={v3}
+          showKo={familyShowLangs(view.family).includes("ko")}
+          showKk={showKk}
+          {...(kkVoice ? { kkVoice } : {})}
+          {...(nativeAsk ? { askLang: nativeAsk } : {})}
+          {...(askKo ? { headKo: true } : {})}
+          autoStart={sp.start === "1"}
+        />
+      </RecordBook>
     </>
   );
 }

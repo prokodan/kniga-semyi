@@ -21,10 +21,12 @@ export interface LangSheetProps {
   doneLabel: string;
   closeLabel: string;
   testId?: string;
+  /** Р2б: своё действие внизу листа вместо кнопки «Готово» */
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }
 
-export function LangSheet({ open, onClose, title, lead, doneLabel, closeLabel, testId, children }: LangSheetProps) {
+export function LangSheet({ open, onClose, title, lead, doneLabel, closeLabel, testId, footer, children }: LangSheetProps) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
@@ -93,9 +95,11 @@ export function LangSheet({ open, onClose, title, lead, doneLabel, closeLabel, t
         </div>
         <div className="flex flex-col gap-3 overflow-y-auto px-5 py-4 sm:px-6">{children}</div>
         <div className="border-t border-line px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
-          <button type="button" onClick={onClose} className={buttonCls("primary", "lg", "light", "w-full")} data-testid={testId ? `${testId}-done` : undefined}>
-            {doneLabel}
-          </button>
+          {footer ?? (
+            <button type="button" onClick={onClose} className={buttonCls("primary", "lg", "light", "w-full")} data-testid={testId ? `${testId}-done` : undefined}>
+              {doneLabel}
+            </button>
+          )}
         </div>
       </div>
     </div>

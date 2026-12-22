@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import type { DraftMeta } from "./draft";
+import { setLiveTake } from "./live-take";
 import { timerView } from "./long";
 import { formatTime } from "./mime";
 import { fileDuration } from "./upload";
@@ -172,6 +173,13 @@ export function Recorder({
   const [progress, setProgress] = useState(0);
   const [sendError, setSendError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  // Р2б: пока запись идёт или не отправлена, лист переключения книг в другую книгу не ведёт (live-take.ts)
+  const live = sending || r.state === "requesting" || r.state === "recording" || r.state === "paused" || Boolean(ready);
+  const [liveId] = useState(() => Symbol("take"));
+  useEffect(() => {
+    setLiveTake(liveId, live);
+  }, [liveId, live]);
+  useEffect(() => () => setLiveTake(liveId, false), [liveId]);
 
   async function send() {
     if (!r.take || sending) return;

@@ -23,6 +23,7 @@ import { ClientFamily } from "@/app/_ui/ClientFamily";
 import { REC_V3 } from "@/components/recorder/record-v3";
 import { RecordShellV3 } from "@/components/recorder/RecordShellV3";
 import { AccountNav } from "@/components/account-nav/AccountNav";
+import { RecordBook } from "@/components/account-nav/BookFrame";
 import { designV3For } from "@/lib/flags/preview";
 import { kkQuestionVoice, tellsInKkOnly } from "@/lib/voice/kk";
 import { spokenChoicesV3, spokenOnFrom } from "@/lib/interview/start-choices";
@@ -95,9 +96,11 @@ export default async function RecordPage({
   if (welcome.show) {
     if (sp.welcome !== "done") {
       return (
-        <StoryLocale locale={storyLoc}>
-          <Welcome token={token} title={welcome.text.title} paragraphs={welcome.text.paragraphs} autoplay={welcome.autoplay} v3={v3} />
-        </StoryLocale>
+        <RecordBook token={token}>
+          <StoryLocale locale={storyLoc}>
+            <Welcome token={token} title={welcome.text.title} paragraphs={welcome.text.paragraphs} autoplay={welcome.autoplay} v3={v3} />
+          </StoryLocale>
+        </RecordBook>
       );
     }
     // «К первому вопросу» нажали, а запись с телефона не дошла — повторяем на сервере
@@ -128,16 +131,18 @@ export default async function RecordPage({
     const recipeLang = isNativeAskLang(chooserAsk) && askVoiced(chooserAsk) ? chooserAsk : undefined;
     if (loop && (loop.complete || (sp.skipped === "1" && loop.skippedQuestions.length > 0)))
       return (
-        <RecordChooser
-          token={token}
-          name={st.name}
-          loop={loop}
-          v3={v3}
-          recipe={recipeOn && loop.complete}
-          {...(recipeLang ? { recipeLang } : {})}
-          {...(skippedLoc ? { locale: skippedLoc } : {})}
-          nav={<AccountNav family={view.family} token={token} />}
-        />
+        <RecordBook token={token}>
+          <RecordChooser
+            token={token}
+            name={st.name}
+            loop={loop}
+            v3={v3}
+            recipe={recipeOn && loop.complete}
+            {...(recipeLang ? { recipeLang } : {})}
+            {...(skippedLoc ? { locale: skippedLoc } : {})}
+            nav={<AccountNav family={view.family} token={token} />}
+          />
+        </RecordBook>
       );
   }
 
@@ -185,8 +190,12 @@ export default async function RecordPage({
   return (
     <>
       <ClientFamily id={shortFamilyId(view.family.id)} />
+      {/* Р2б (флаг books_nav): в ту ли книгу запись — до экрана записи; вопрос — на языке интерфейса */}
+      <RecordBook token={token}>
       <StoryLocale locale={storyLoc}>
       <RecordFlow
+      // Р2б: другой рассказчик — другой экран записи: вопрос, запись и сессия одной книги в другую не переходят
+      key={st.id}
       v3={v3}
       token={token}
       {...(target ? { target } : {})}
@@ -206,6 +215,7 @@ export default async function RecordPage({
       {...(textOnly ? { textOnly: true } : nativeAsk ? { askLang: nativeAsk } : {})}
       />
       </StoryLocale>
+      </RecordBook>
       {/* Л3 (#1185, флаг accounts_v1): «Сообщить о проблеме» под записью; киоску не показываем — там волонтёр рядом */}
       {view.family.source === "kiosk" ? null : v3 ? (
         <div className="bg-paper pt-6" data-testid="record-v3-feedback" data-design="v3">
