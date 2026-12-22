@@ -12,6 +12,9 @@ import { familyIdByToken, skipWelcome } from "./support";
 
 test.use({ viewport: { width: 390, height: 844 } });
 
+// свой адрес x-forwarded-for: лимит «20 кодов на IP в час» общий у всех спеков (сайт за localhost видит один IP)
+const IP = () => `198.51.100.${test.info().project.name === "pixel" ? 62 : 61}`;
+
 const HERE = "Лоскутов Игорь Фёдорович"; // сын в книге бабушки
 const THERE = "Игорь Лоскутов"; // он же в книге дедушки
 const OTHER_BOOK = /Кузьма|Аким|Савва/; // только в книге дедушки
@@ -75,6 +78,7 @@ async function fill(family: string, src: TreeSource): Promise<void> {
 
 /** Вход: первая книга с почтой на /start и кодом с экрана (адаптер dev). */
 async function signInWithBook(page: Page, title: string, src: TreeSource): Promise<Book> {
+  await page.context().setExtraHTTPHeaders({ "x-forwarded-for": IP() });
   await page.goto("/start?country=KZ");
   await page.getByLabel("Имя, как зовут в семье").fill(src.storytellers[0]!.name);
   await page.getByLabel("Как назовём книгу?").fill(title);
@@ -102,8 +106,9 @@ async function secondBook(page: Page, title: string, src: TreeSource): Promise<B
   return { id: b.familyId, token: b.token };
 }
 
+/** Люди книги; прежнее написание хранится скрытым псевдонимом (same_as) — это не ещё один человек. */
 const names = async (family: string): Promise<string[]> => {
-  const { data, error } = await db().from("family_entities").select("name_ru").eq("family_id", family).order("name_ru");
+  const { data, error } = await db().from("family_entities").select("name_ru").eq("family_id", family).is("same_as", null);
   expect(error).toBeNull();
   return (data as { name_ru: string }[]).map((e) => e.name_ru).sort();
 };
