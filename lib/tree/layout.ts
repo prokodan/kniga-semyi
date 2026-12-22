@@ -132,7 +132,7 @@ export function yearsText(b: number | null | undefined, d: number | null | undef
 }
 
 /** Слово родства рассказчика → путь по рёбрам (для подписи человека, которого ещё не связали). */
-const ROLE_PATH: Record<Claim["kin"]["role"], string> = {
+export const ROLE_PATH: Record<Claim["kin"]["role"], string> = {
   parent: "P",
   grandparent: "PP",
   greatgrandparent: "PPP",

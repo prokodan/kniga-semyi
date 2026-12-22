@@ -18,6 +18,7 @@ import { startRegionUrl } from "@/lib/regions/redirect";
 import { currentAccount } from "@/lib/auth/server";
 import { reportServerError } from "@/lib/observability/server";
 import { apiT } from "@/app/api/_lib/t";
+import { linkNewBook } from "@/lib/tree/family-layer";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +73,8 @@ const Fields = z.object({
 // версии документов). Без галочки семья создаётся как раньше (скрипты, старые клиенты), а согласие спросит запасной экран.
 // #997 (флаг payments_v2): payer — ссылка семьи-плательщика («Записать книгу для ещё одного родственника»): книга привязывается к нему.
 // Ф1 (accounts_v1): есть сессия аккаунта — создатель сразу владелец (owner: claimed | already | has_owner | reserved).
+// Р3а (family_tree): person — id человека древа, с карточки которого нажали «Записать историю …». Скрепка «человек древа =
+// рассказчик новой книги» — только если у обеих книг один владелец: сверяет сервер (linkNewBook), полю и from не верим.
 // Ответ 201: { familyId, storytellerId, token, url: "/f/<token>", consent?, owner? }.
 export async function POST(req: Request) {
   try {
@@ -173,6 +176,11 @@ export async function POST(req: Request) {
     let owner: string | null = null;
     const me = await currentAccount().catch(() => null);
     if (me) owner = await me.service.claimForSession(me, family.id).catch((e: unknown) => (console.error("[families] владелец:", e instanceof Error ? e.message : e), reportServerError(e, "families-owner", { route: "/api/families" }), null));
+    // Р3а (флаг family_tree): правило А — после владельца. Сбой книгу не мешает создать: людей можно связать руками.
+    // claimed | already — владелец новой книги этот аккаунт; обе книги linkNewBook ещё раз ищет среди его книг
+    if (me && (owner === "claimed" || owner === "already")) {
+      await linkNewBook(me, { personId: get("person")?.trim(), familyId: family.id, storytellerId: storyteller.id }).catch((e: unknown) => (console.error("[families] скрепка:", e instanceof Error ? e.message : e), reportServerError(e, "families-link", { route: "/api/families" })));
+    }
     // согласие не записалось (база не ответила) — книга уже создана, согласие спросит запасной экран перед записью
     let consent = false;
     if (isAgreed(get("consent"))) {

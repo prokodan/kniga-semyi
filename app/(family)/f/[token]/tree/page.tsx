@@ -14,6 +14,7 @@ import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { treeAction, treePhotoAction } from "./actions";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { getT } from "@/lib/i18n/server";
+import { flag } from "@/lib/flags";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -103,7 +104,7 @@ export default async function TreePage({
       )}
 
       <TreeView
-        links={{ tree: `/f/${token}/tree`, names: `/f/${token}/names`, book: `/book/${token}`, chapterQuery: `?token=${encodeURIComponent(token)}`, recordFrom: canWrite ? token : null, secondBookOffer }}
+        links={{ tree: `/f/${token}/tree`, names: `/f/${token}/names`, book: `/book/${token}`, chapterQuery: `?token=${encodeURIComponent(token)}`, recordFrom: canWrite ? token : null, secondBookOffer, recordPerson: canWrite && flag("family_tree") }}
         caps={pageCapabilities(canWrite)}
         actions={{ tree: treeAction.bind(null, token), photo: treePhotoAction.bind(null, token) }}
         familyName={family.name}
