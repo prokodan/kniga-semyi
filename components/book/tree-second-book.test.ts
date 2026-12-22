@@ -49,3 +49,11 @@ describe("#1680 древо: скидку на вторую книгу обеща
     expect(html).not.toContain(PROMISE);
   });
 });
+
+describe("Р3а (family_tree): id человека в адресе /start", () => {
+  it("с флагом — person отдельно от from: есть и у того, кому скидки не дадут; без флага адрес прежний", () => {
+    expect(href(sheet({ recordPerson: true }))).toBe(`/start?${REST}&person=n1`);
+    expect(href(sheet({ recordPerson: true, secondBookOffer: true }))).toBe(`/start?from=family-link&${REST}&person=n1`);
+    expect(href(sheet({ recordPerson: false }))).toBe(`/start?${REST}`);
+  });
+});

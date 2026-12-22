@@ -483,6 +483,27 @@ export interface FamilyRelation {
   created_at: IsoDateTime;
 }
 
+/**
+ * Р3а (флаг family_tree, ROD.md §3): скрепка «это один человек» между людьми двух книг. Книги не меняются. Пара хранится один раз
+ * (person_a < person_b); rejected — «Нет, разные» или «Разъединить»: автоматика её не вернёт.
+ */
+export interface PersonLink {
+  id: Uuid;
+  /** Слой, для которого скрепка. Пока только «семья» — книги одного владельца. */
+  scope: "family";
+  family_a: Uuid;
+  person_a: Uuid;
+  family_b: Uuid;
+  person_b: Uuid;
+  /** auto — правила А, Б, В; manual — решил владелец */
+  origin: "auto" | "manual";
+  state: "active" | "rejected";
+  /** Аккаунт, который связал или решил; аккаунт удалён — null */
+  created_by: Uuid | null;
+  created_at: IsoDateTime;
+  updated_at: IsoDateTime;
+}
+
 /** Вопрос из банка (V0 заполняет content/questions/bank.ts). */
 export interface Question {
   id: string; // например "childhood-03"

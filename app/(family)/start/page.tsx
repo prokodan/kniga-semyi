@@ -79,6 +79,9 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   // #997 (payments_v2): ссылка семьи-плательщика — книга привязывается к нему, цена считает его книги («вторая книга −20 %»)
   const v2 = paymentsV2();
   const payer = v2 ? one("from") : undefined;
+  // Р3а (family_tree): с чьей карточки древа начали книгу — уходит в POST /api/families, решает сервер; не id — как без него
+  const personId = flag("family_tree") ? one("person") : undefined;
+  const person = personId && /^[0-9a-f-]{36}$/i.test(personId) ? personId : undefined;
   const secret = env.teamInviteSecret();
   const invited = isTeamInvite(one("invite"), secret);
   const on = (name: InviteFormFlag) => invited || flag(name);
@@ -211,6 +214,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
       signedIn={signedIn}
       google={google}
       payer={payer}
+      person={person}
       org={org?.ref}
       v3Start={v3Start}
     />

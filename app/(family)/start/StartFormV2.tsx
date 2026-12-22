@@ -190,6 +190,7 @@ export function StartFormV2({
   signedIn = false,
   google = false,
   payer,
+  person,
   org,
   v3Start,
 }: {
@@ -210,6 +211,8 @@ export function StartFormV2({
   google?: boolean;
   /** #997 (payments_v2): ссылка семьи-плательщика («Записать книгу для ещё одного родственника») — уходит в POST /api/families как `payer` */
   payer?: string | undefined;
+  /** Р3а (флаг family_tree): id человека древа с кнопки «Записать историю …» — уходит в POST /api/families как `person` */
+  person?: string | undefined;
   /** Л3 (#1185, флаг accounts_v1): код центра из ссылки-приглашения (/start?center=akcc) — уходит в POST /api/families как `org` */
   org?: string | undefined;
   /** Л1c (флаг start_v3): карточка «Как будет устроена книга»; нет — прежние три вопроса */
@@ -429,6 +432,7 @@ export function StartFormV2({
     <form ref={formRef} onSubmit={(e) => void onSubmit(e)} onChange={draft.save} className="flex flex-col gap-6" data-start="v2">
       {invite && <input type="hidden" name="invite" value={invite} />}
       {payer && <input type="hidden" name="payer" value={payer} />}
+      {person && <input type="hidden" name="person" value={person} />}
       {org && <input type="hidden" name="org" value={org} />}
 
       <Step n={n.who} k={k} title={t("start.block.who")}>

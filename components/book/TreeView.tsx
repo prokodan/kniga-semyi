@@ -61,6 +61,8 @@ export interface TreeLinks {
   recordFrom: string | null;
   /** #1680: есть право оплаты этой книги — строка «вторая книга дешевле» и from (плательщик) в адресе; нет поля — без них */
   secondBookOffer?: boolean;
+  /** Р3а (флаг family_tree): в адрес /start идёт id человека (?person=) — сервер свяжет книги одного владельца; нет — адрес как раньше */
+  recordPerson?: boolean;
 }
 
 interface Props {
@@ -84,7 +86,8 @@ interface Props {
 }
 
 // #1680: from нужен /start только для скидки и плательщика — без права оплаты его нет (token: null), остальное то же
-function recordHref(token: string | null, familyName: string, n: TreeNode, startQuery: [string, string][] = []): string {
+// Р3а: person — отдельно от from: скидка и связь книг друг о друге не знают
+function recordHref(token: string | null, familyName: string, n: TreeNode, startQuery: [string, string][] = [], person = false): string {
   const q = new URLSearchParams(token ? { from: token, book: familyName } : { book: familyName });
   if (n.realName) q.set("storyteller", n.realName);
   if (n.birthYear) q.set("birthYear", String(n.birthYear));
@@ -93,6 +96,7 @@ function recordHref(token: string | null, familyName: string, n: TreeNode, start
   if (n.place) q.set("birthPlace", n.place);
   if (n.gender) q.set("gender", n.gender);
   for (const [k, v] of startQuery) q.append(k, v);
+  if (person) q.set("person", n.id);
   return `/start?${q.toString()}`;
 }
 
@@ -921,7 +925,7 @@ export function PersonSheet({
               </Link>
             ) : null
           ) : links.recordFrom !== null ? (
-            <Link href={recordHref(links.secondBookOffer ? links.recordFrom : null, familyName, n, startQuery)} className={`${linkRow} bg-seal font-semibold text-paper`} data-testid="record-story">
+            <Link href={recordHref(links.secondBookOffer ? links.recordFrom : null, familyName, n, startQuery, links.recordPerson)} className={`${linkRow} bg-seal font-semibold text-paper`} data-testid="record-story">
               <span>{recordLabel(n, tt, locale)}</span>
               <span>→</span>
             </Link>
