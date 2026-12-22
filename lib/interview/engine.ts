@@ -1757,7 +1757,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
 
       {
         // Слоты: из ответа модели, а имя близкого — ещё и запасным путём без ИИ (модель недоступна или промолчала).
-        applySlots(sp.spine, ownSlots(sp.spine, res.slots, answer), sp.packs, answer);
+        applySlots(sp.spine, ownSlots(sp.spine, res.slots, answer, primaryItem(question.id, sp.packs)?.id), sp.packs, answer);
         fillPersonSlots(sp, ask, answer, ctx.latest ?? answer, Boolean(ctx.nameAnswer));
         const canAsk = (state.followups_asked ?? 0) < maxFollowupsOf(state, question.block) && !state.emotional_pause && !wantsNext;
 
@@ -2116,7 +2116,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         },
         { storyId: main.id, familyId: main.family_id },
       );
-      applySlots(sp.spine, ownSlots(sp.spine, res.slots, answer), sp.packs, answer);
+      applySlots(sp.spine, ownSlots(sp.spine, res.slots, answer, primaryItem(question.id, sp.packs)?.id), sp.packs, answer);
       const marks = await marksNow(state, sp, touchRun, res.touched, { storyId: main.id, questionId: question.id, ...(o.latestId ? { latestId: o.latestId } : {}), checkMs: Math.round(performance.now() - checkStarted) });
       await markTouched(state, sp, question, main, marks, { answer, latest: text, latestId: o.latestId });
       return prePick && res.next ? { ids: prePick.ids, pick: res.next } : undefined;
@@ -2200,7 +2200,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           },
           { storyId: main.id, familyId: main.family_id },
         );
-        applySlots(sp.spine, ownSlots(sp.spine, res.slots, answer), sp.packs, answer);
+        applySlots(sp.spine, ownSlots(sp.spine, res.slots, answer, primaryItem(eq.id, sp.packs)?.id), sp.packs, answer);
         const marks = await marksNow(state, sp, touchRun, res.touched, { storyId: main.id, questionId: eq.id, ...(o.latestId ? { latestId: o.latestId } : {}), checkMs: Math.round(performance.now() - checkStarted) });
         await markTouched(state, sp, eq, main, marks, { answer, latest: text, latestId: o.latestId });
         const key = baseQuestionId(eq.id);

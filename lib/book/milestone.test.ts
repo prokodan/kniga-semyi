@@ -110,3 +110,25 @@ describe("1B инвариант: веха «Книга записана» не �
     expect(completionInputFromSessions({ family: {}, storytellerId: "kim", stories: [], sessions: [...sessions].reverse(), covered: false })).toMatchObject({ spine, skipped: ["hardship-01"] });
   });
 });
+
+// [И-контроль] #1751 (флаг interview_kin): папу закрыл рассказ об отце мужа, новая беседа открыла вопрос заново (spine.kin_open).
+describe("готовность книги знает о вопросах, снова открытых из-за чужого родства", () => {
+  const items = spineFor(KIM_PACKS).filter((i) => i.level === "must");
+  const PAPA = "roots-03";
+  const story = (id: string) => ({ question_id: id, status: "ready" as const, parent_story_id: null, storyteller_id: "kim" });
+  const read = (kin_open: string[] | undefined, extra: string[] = []) => {
+    const stories = [...items.map((i) => i.questions[0]!).filter((id) => id !== PAPA), ...extra].map(story);
+    const spine = { packs: [...KIM_PACKS] };
+    const sessions: SessionPick[] = [
+      { started_at: "2026-12-01T10:00:00Z", state: { spine, covered_question_ids: [PAPA] } },
+      { started_at: "2026-12-20T10:00:00Z", state: { spine: { ...spine, ...(kin_open ? { kin_open } : {}) }, covered_question_ids: [] } },
+    ];
+    return bookCompletion(completionInputFromSessions({ family: { culture_packs: KIM_PACKS }, storytellerId: "kim", stories, sessions, covered: true }));
+  };
+
+  it("вопрос ждёт ответа — книга не готова; рассказали — готова; флаг выключен (поля нет) — как раньше", () => {
+    expect(read(undefined).complete).toBe(true);
+    expect(read([PAPA])).toMatchObject({ complete: false, left: 1, sections: [{ block: "roots" }] });
+    expect(read([PAPA], [PAPA]).complete).toBe(true);
+  });
+});

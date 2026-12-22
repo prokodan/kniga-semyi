@@ -54,10 +54,14 @@ const POSSESSIVE = /^(?:(?:мам|пап|бабушк|бабул|бабк|дед
 /** Другая родня в любом падеже: общий разбор знает именительный и родительный. */
 const OTHER_STEM =
   /^(?:брат(?:а|у|ом|е|ья|ьев|ьям|ьями|ишк\p{L}{1,3}|ик\p{L}{0,2})?|сест(?:ер|р(?:а|ы|е|у|ой|ам|ами|енк\p{L}{1,2}|ичк\p{L}{1,2})?)|тет(?:я|и|е|ю|ей|к\p{L}{1,2}|ушк\p{L}{1,2})|дяд(?:я|и|е|ю|ей|ьк\p{L}{1,2}|юшк\p{L}{1,2})|плем(?:янни[кц]\p{L}{0,3}|інни[кц]\p{L}{0,3})|свекр\p{L}{1,4}|свекор|тещ\p{L}{1,2}|тест(?:ь|я|ю|ем|е)|невестк\p{L}{1,2}|снох\p{L}{1,2}|зят\p{L}{1,2}|золовк\p{L}{1,2}|шурин\p{L}{0,2}|дев[еэ]р\p{L}{1,2}|мачех\p{L}{1,2}|отчим\p{L}{0,2}|сват\p{L}{0,3}|падчериц\p{L}{1,2}|пасын\p{L}{1,3}|тітк\p{L}{1,2}|дядьк\p{L}{1,3})$/u;
-const CHILD_STEM = /^(?:сын(?:а|у|ом|е|овья|овей|ок|очек|ишк\p{L}{1,2})?|доч(?:ь|ери|ерью|ерей|ка|ки|ке|ку|кой|еньк\p{L}{1,2})|дет(?:и|ей|ям|ьми|ях)|син(?:а|у|ом|ок|и)?|доньк\p{L}{1,2}|діт(?:и|ей|ям)|son|sons|daughters?|children)$/u;
-const GRANDCHILD_STEM = /^(?:внук(?:а|у|ом|и|ов|ам)?|внуч\p{L}{1,5}|онук\p{L}{0,3}|онучк\p{L}{1,2}|grand(?:son|sons|daughter|daughters|children|child))$/u;
+const CHILD_STEM = /^(?:(?:ұл|қыз)(?:дар|дер)?ым(?:ыз)?(?:ның|дың|ға|ды|мен|бен)?|сын(?:а|у|ом|е|овья|овей|ок|очек|ишк\p{L}{1,2})?|доч(?:ь|ери|ерью|ерей|ка|ки|ке|ку|кой|еньк\p{L}{1,2})|дет(?:и|ей|ям|ьми|ях)|син(?:а|у|ом|ок|и)?|доньк\p{L}{1,2}|діт(?:и|ей|ям)|son|sons|daughters?|children)$/u;
+const GRANDCHILD_STEM = /^(?:немере(?:лер)?(?:м|міз|іміз)(?:нің|дің|ге|ді|мен|бен)?|внук(?:а|у|ом|и|ов|ам)?|внуч\p{L}{1,5}|онук\p{L}{0,3}|онучк\p{L}{1,2}|grand(?:son|sons|daughter|daughters|children|child))$/u;
 /** «Апа» — и мама, и старшая сестра; «родители» — двое; «ата», «аға» — и дед, и старший: чьё имя, не ясно. */
 const AMBIGUOUS = /^(?:апа\p{L}{0,3}|ата|ага|аға\p{L}{0,3}|тате|абай|родител\p{L}*|батьки|parents|ебе|бала\p{L}*)$/u;
+
+/** Родители супруга и отчим с мачехой одним словом: «свёкор», «시아버지», «kayınpederim» — не папа и не мама, кем бы их ни звали дома. */
+const IN_LAW =
+  /^(?:свекр\p{L}{1,4}|свекор|тещ\p{L}{1,2}|тест(?:ь|я|ю|ем|е)|тесть|свекрух\p{L}{1,2}|кайын\p{L}*|қайын\p{L}*|kayınpeder\p{L}*|kayınvalide\p{L}*|kaynana\p{L}*|kaynata\p{L}*|시(?:아버|어머)[가-힣]{0,6}|장(?:인|모)(?:어른|님|은|이|께서는)?)$/u;
 
 /** «Бала» — ребёнок: в «детей нет» это не другой человек. */
 const CHILD_WORD = /^бала/u;
@@ -92,10 +96,10 @@ function ownerOf(phrase: string): Owner | null {
 }
 
 /**
- * О ком слово — для «детей нет»: "other" (сестра, мама, тётя, друг, соседка), "spouse" (муж, жена) или null. Дети — не чужие.
+ * О ком слово — для «детей нет»: "other" (сестра, мама, тётя, друг, соседка, учительница), "spouse" (муж, жена) или null. Дети — не чужие.
  */
 export function personOf(word: string, lang: string): "other" | "spouse" | null {
-  const w = low(word);
+  const w = lang === "ko" ? low(word).replace(/(?:네|댁)(?:는|은|가|이|도|에는|에)?$/u, "") : low(word); // «오빠네는» — семья брата
   if (CHILD_WORD.test(w)) return null;
   if (PERSON.test(w) || OTHER_STEM.test(w) || POSSESSIVE.test(w) || AMBIGUOUS.test(w)) return "other";
   if (CHILD_STEM.test(w) || GRANDCHILD_STEM.test(w)) return null;
@@ -154,9 +158,12 @@ function wordOwner(t: Tok, lang: string, rules: KinWords): Owner | null {
 }
 
 /** Слова между двумя словами родства, которые их не разрывают: «отец моего мужа», «со стороны мамы», «of my». */
-function links(between: Tok[], next: Tok | undefined, atOwner: boolean): boolean {
+const AT = words("у в");
+function links(between: Tok[], next: Tok | undefined, atOwner: boolean, lang: string): boolean {
   const list = between.map((t) => t.low);
   let i = 0;
+  // «отец у мужа», «батько в чоловіка» — тот же «отец мужа»
+  if (AT.has(list[0] ?? "") && (list[0] === "у" || lang === "uk")) return list.slice(1).every((w) => MINE.has(w));
   if (["по", "of", "on"].includes(list[0] ?? "")) i = 1;
   if (/^(?:со|з|по)$/u.test(list[0] ?? "") && /^(?:стороны|линии|боку|лінії)$/u.test(list[1] ?? "")) i = 2;
   else if (/^(?:с|со|з)$/u.test(list[0] ?? "")) {
@@ -170,7 +177,7 @@ function groupsOf(toks: Tok[], lang: string, rules: KinWords): Group[] {
   const own = toks.map((t) => wordOwner(t, lang, rules));
   const out: Group[] = [];
   for (let i = 0; i < toks.length; i++) {
-    if (!own[i]) continue;
+    if (!own[i] || (lang === "en" && /^an?$/u.test(toks[i - 1]?.low ?? "") && PERSON.test(toks[i]!.low))) continue; // «my mother, a teacher, was called Anne»
     const atOwner = /^(?:у|в)$/u.test(toks[i - 1]?.low ?? "") || (MINE.has(toks[i - 1]?.low ?? "") && toks[i - 2]?.low === "у");
     let to = i;
     const kin = [i];
@@ -178,7 +185,7 @@ function groupsOf(toks: Tok[], lang: string, rules: KinWords): Group[] {
       grown = false;
       for (let j = to + 1; j <= Math.min(to + 4, toks.length - 1) && spaced(toks[j]); j++) {
         if (!own[j]) continue;
-        if (links(toks.slice(to + 1, j), toks[j + 1], atOwner)) {
+        if (links(toks.slice(to + 1, j), toks[j + 1], atOwner, lang)) {
           to = j;
           kin.push(j);
           grown = true;
@@ -202,7 +209,7 @@ function groupsOf(toks: Tok[], lang: string, rules: KinWords): Group[] {
         continue;
       }
     } else {
-      const part = toks.slice(line ? i - 1 : i, tail + 1).map((t) => t.low);
+      const part = toks.slice(line ? i - 1 : i, tail + 1).map((t) => t.low).filter((w) => !AT.has(w));
       if (toks[to]!.low === part.at(-1)) part[part.length - 1] = dropGenitive(part.at(-1)!);
       const head = line ? 1 : 0;
       const tries = [part, part.map((w, k) => (k === head ? lemma(w) : w)), part.map((w, k) => (k === part.length - 1 ? lemma(w) : w))];
@@ -231,6 +238,12 @@ function groupsOf(toks: Tok[], lang: string, rules: KinWords): Group[] {
   return out;
 }
 
+/** «Звали», «называли», «кликали» — дальше то, как звали; «имя» и «аты» сюда не входят. */
+const CALLED = /^(?:зва(?:ли|ть)|зовут|звал(?:а|и)?|назвали|называли|величали|кликали|прозвали)$/u;
+/** Слово родства внутри имени — в именительном: «звали баба Нюра», а «звала папу Ваней» — не то. */
+const TITLE = words("баба бабушка бабуля дед дедушка деда мама папа тетя тетка дядя бабуся дідусь дід тьотя тітка дядько тато");
+const AND = words("и да та й і and ve және мен с со з");
+const TOO = words("тоже также теж також все всі всегда also too all everyone de da да де");
 const GAVE = /^(?:назва(?:л|ла|ли)|нарек(?:ла|ли)?|нарёк|named)$/u;
 
 /** Имена в предложении не по-корейски: каждое — тому, о ком сказано перед ним. */
@@ -242,24 +255,48 @@ function claimSentence(sentence: string, lang: string, rules: KinWords, out: Kin
   let filler = true;
   let naming = false;
   let given = 0;
+  let pair = false;
   let last: { owner: Owner; name: string; end: number } | null = null;
   const give = (to: Owner, name: string) => {
     if (to === "unsure") return;
     if (to === "other") out.others.push(name);
     else (out.own[to] ??= []).push(name);
   };
+  const isName = (x: Tok) => /^\p{Lu}/u.test(x.w) && rules.name(x.w, sentence.slice(0, x.at), lang);
+  /** У этой родни в предложении своё имя: «маму мужа звали Нюра», «күйеуімнің анасының аты Зейнеп» — это не приложение. */
+  const ownName = (g: Group) => {
+    for (let j = g.to + 1; j < toks.length && spaced(toks[j]); j++) {
+      const t = toks[j]!;
+      if (NAMING.test(t.low) || isName(t)) return true;
+      if (!MINE.has(t.low) && !THIRD.has(t.low) && !BE.has(t.low) && !TOO.has(t.low)) return false;
+    }
+    return false;
+  };
+  /** «Баба Нюра, свекровь моя, …», «Баба Нюра, соседка наша» — одно слово, но явно о ней; «мама Вера, сестра и брат» — нет. */
+  const soloAside = (g: Group, start: number) =>
+    last?.owner === "R5" && (IN_LAW.test(toks[g.to]!.low) || PERSON.test(toks[g.to]!.low)) && (start < g.from || MINE.has(toks[g.to + 1]?.low ?? "") || /^\s*[,—–-]/u.test(toks[g.to + 1]?.gap ?? ""));
   for (let i = 0; i < toks.length; i++) {
     const g = groups.find((x) => x.from === i);
     if (g) {
-      // «Баба Аня, мама мужа» — приложение к уже названному имени: Аня — свекровь
-      if (last && g.kin > 1 && g.owner === "other" && last.end === i && /^\s*[,—–-]\s*$/u.test(toks[i]!.gap)) {
-        const next = toks[g.to + 1];
-        const named = next && spaced(next) && /^\p{Lu}/u.test(next.w) && rules.name(next.w, sentence.slice(0, next.at), lang);
-        if (!named && last.owner !== "other" && last.owner !== "unsure") {
+      // «Маму все звали тётя Поля», «свекровь звали баба Нюра» — слово родства внутри имени: оно о том, кого так звали
+      const called = toks[i - 1];
+      const after = toks[g.to + 1];
+      if (g.kin === 1 && owner && spaced(toks[i]) && called && CALLED.test(called.low) && TITLE.has(toks[i]!.low) && after && spaced(after) && isName(after)) {
+        naming = true;
+        i = g.to;
+        continue;
+      }
+      // «Баба Аня, мама мужа», «Grandpa Joe, my wife's father» — приложение к уже названному имени: Аня — свекровь
+      let start = i;
+      while (start > 0 && spaced(toks[start]) && MINE.has(toks[start - 1]!.low)) start--;
+      if (last && g.owner === "other" && last.end === start && /^\s*[,—–-]\s*$/u.test(toks[start]!.gap) && (g.kin > 1 || soloAside(g, start))) {
+        if (!ownName(g) && !AND.has(toks[g.to + 1]?.low ?? "") && last.owner !== "other" && last.owner !== "unsure") {
           out.own[last.owner] = (out.own[last.owner] ?? []).filter((n) => n !== last!.name);
           out.others.push(last.name);
         }
       }
+      // «Мама с папой, Вера и Иван» — двое сразу: чьё имя первым, не ясно
+      pair = i >= 2 && AND.has(toks[i - 1]!.low) && spaced(toks[i]) && groups.some((x) => x.to === i - 2 && x.owner !== g.owner);
       owner = g.owner;
       since = 0;
       filler = true;
@@ -270,10 +307,9 @@ function claimSentence(sentence: string, lang: string, rules: KinWords, out: Kin
       continue;
     }
     const t = toks[i]!;
-    const isName = (x: Tok) => /^\p{Lu}/u.test(x.w) && rules.name(x.w, sentence.slice(0, x.at), lang);
     if (!isName(t) || !owner || since > KIN_REACH) {
       // «Сына свекровь назвала — Эрик»: имя дала свекровь, а чьё оно — не ясно
-      if (GAVE.test(t.low) && owner && !["L2", "G1"].includes(owner)) owner = "unsure";
+      if (GAVE.test(t.low) && !/^(?:was|were|is|be|been)$/u.test(toks[i - 1]?.low ?? "") && owner && !["L2", "G1"].includes(owner)) owner = "unsure";
       if (NAMING.test(t.low)) naming = true;
       else if (!MINE.has(t.low) && !THIRD.has(t.low) && !BE.has(t.low) && !ADJ.test(t.low) && !/^(?:у|меня|нас|мене)$/u.test(t.low)) filler = false;
       since++;
@@ -284,12 +320,12 @@ function claimSentence(sentence: string, lang: string, rules: KinWords, out: Kin
     const name = run.map((x) => rules.bare(x.w, lang)).join(" ");
     const prev = toks[i - run.length];
     const direct = spaced(t);
-    let to = owner;
-    if (prev && direct && since > 0) {
+    let to: Owner = pair && !direct ? "unsure" : owner;
+    if (to !== "unsure" && prev && direct && since > 0) {
       const list = ["R5", "L2", "G1", "other"].includes(owner) && given > 0; // «дедушка и бабушка — Иван и Анна»
       if (PREP.has(prev.low) ? !list : lang === "ru" || lang === "uk" ? VERB.test(prev.low) && !NAMING.test(prev.low) && !BE.has(prev.low) : !(GLUE_OTHER.has(prev.low) || NAMING.test(prev.low) || MINE.has(prev.low) || FILL_OTHER.has(prev.low) || THIRD.has(prev.low))) to = "unsure";
       else if (!list && !naming && !filler) to = "unsure"; // «когда тато первый раз Еріка на руки взял»
-    } else if (since > 0 && !naming && !filler && !/[—–:-]/u.test(t.gap)) to = "unsure"; // «Мама рано умерла, Ольга нас растила»
+    } else if (to !== "unsure" && since > 0 && !naming && !filler && !/[—–:-]/u.test(t.gap)) to = "unsure"; // «Мама рано умерла, Ольга нас растила»
     give(to, name);
     given++;
     since++;
@@ -359,6 +395,7 @@ export function claimsOf(text: string, rules: KinWords, ko: { item(w: string): s
  * Кусок «о папе» на деле о чужом человеке: «отец мужа был сапожник», «сестра мамы», «дети сестры» — слово пункта звучит только
  * внутри чужого родства. Своё слово рядом или сомнение — не чужой. Для разметки «об этом уже рассказано».
  */
+const PARENTS = words("R3 R4");
 export function foreignPiece(item: string, text: string, rules: KinWords, koItem: (w: string) => string | null): boolean {
   let foreign = false;
   for (const sentence of text.replace(/\s+/g, " ").split(/(?<=[.!?…])\s+/u)) {
@@ -372,12 +409,15 @@ export function foreignPiece(item: string, text: string, rules: KinWords, koItem
           foreign = true;
           i++;
         } else if (koItem(words[i]!) === item) return false;
+        else if (PARENTS.has(item) && IN_LAW.test(words[i]!)) foreign = true; // «시아버지는 농부였어요» — не папа
       }
       continue;
     }
-    for (const g of groupsOf(tokens(sentence), lang, rules)) {
+    const toks = tokens(sentence);
+    for (const g of groupsOf(toks, lang, rules)) {
       if (g.owner === item || (g.owner === "unsure" && g.words.includes(item))) return false;
-      if (g.owner === "other" && g.words.includes(item)) foreign = true;
+      // «отец мужа» и «отец отца» — оба не папа
+      if (g.owner !== "unsure" && (g.words.includes(item) || (PARENTS.has(item) && IN_LAW.test(toks[g.from]!.low)))) foreign = true;
     }
   }
   return foreign;

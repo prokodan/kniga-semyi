@@ -469,6 +469,8 @@ export const kinClaims = (text: string): KinClaims => claimsOf(text, KIN_WORDS, 
 export const foreignTouch = (t: { item: string; cue: string }): boolean =>
   Object.values(PERSON_SLOT).includes(t.item) && foreignPiece(t.item, t.cue, KIN_WORDS, (w) => kinItemOther(w));
 
+/** Мама, папа, супруг(а): один человек на пункт. */
+const PARTNERS = ["R3", "R4", "L1"];
 /** Слоты костяка, где записаны имена людей: чужое имя туда не пишем. */
 export const PERSON_SLOT: Record<string, string> = { "R3.name": "R3", "R4.name": "R4", "R5.names": "R5", "L1.name": "L1", "L2.names": "L2", "G1.grandchildren": "G1" };
 /**
@@ -483,11 +485,17 @@ export function ownSlotValue(id: string, value: string, claims: KinClaims): stri
   return kept.length === list.length ? value : kept.length ? kept.join(", ") : null;
 }
 
-/** [И1] #1697: слоты из ответа модели — без имён чужих родственников. Флаг выключен — тот же массив. */
-export function ownSlots<T extends { id: string; value: string }>(spine: SpineState, slots: readonly T[] | undefined, answer: string): readonly T[] | undefined {
+/**
+ * [И1] #1697: слоты из ответа модели — без имён чужих родственников. Флаг выключен — тот же массив.
+ * [И-контроль]: и без чужой жизни — «отец мужа был сапожник» не даёт профессию папы. `about` — пункт вопроса: на вопрос о папе
+ * отвечают о папе, поэтому его слоты не трогаем.
+ */
+export function ownSlots<T extends { id: string; value: string }>(spine: SpineState, slots: readonly T[] | undefined, answer: string, about?: string): readonly T[] | undefined {
   if (!spine.own_kin || !slots?.length) return slots;
   const claims = kinClaims(answer);
+  const foreign = new Set(PARTNERS.filter((item) => item !== about && foreignPiece(item, answer, KIN_WORDS, (w) => kinItemOther(w))));
   return slots.flatMap((s) => {
+    if (s.value && !PERSON_SLOT[s.id] && foreign.has(s.id.split(".")[0]!)) return [];
     const value = s.value ? ownSlotValue(s.id, s.value, claims) : s.value;
     return value === null ? [] : [value === s.value ? s : { ...s, value }];
   });

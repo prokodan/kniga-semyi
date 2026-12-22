@@ -36,11 +36,14 @@ export function completionInputFromSessions(o: {
     skipped.push(...(s.state?.skipped_question_ids ?? []));
     if (o.covered) covered.push(...(s.state?.covered_question_ids ?? []));
   }
+  // #1751 (флаг interview_kin): вопрос, закрытый со слов о чужом человеке и снова открытый беседой, ещё не рассказан — пока на него
+  // не ответили (движок сам снимает его из kin_open). Свой рассказ о нём считается по stories, как всегда. Флаг выключен — поля нет.
+  const reopened = new Set(spine?.kin_open ?? []);
   return {
     packs: spine?.packs?.length ? spine.packs : o.family.culture_packs,
     spine,
     stories: own,
     skipped,
-    ...(o.covered ? { covered } : {}),
+    ...(o.covered ? { covered: reopened.size ? covered.filter((id) => !reopened.has(id)) : covered } : {}),
   };
 }
