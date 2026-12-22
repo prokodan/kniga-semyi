@@ -831,6 +831,11 @@ export class AuthService {
     return (await this.d.store.owner(familyId))?.account_id ?? null;
   }
 
+  /** Р5б: кто состоит в книге и с какой ролью — только для сервера («Древо видят: N человек»); id на экран не отдаём. */
+  async memberRoles(familyId: string): Promise<{ accountId: string; role: FamilyRole }[]> {
+    return (await this.d.store.familyMembers(familyId)).map((m) => ({ accountId: m.account_id, role: m.role }));
+  }
+
   /**
    * Пригласить соавтора по почте. Права (manage_members, свежий код) проверяет вызывающий через lib/authz. Письмо — код и
    * адрес входа, без ссылки с токеном семьи; повторное приглашение той же почты гасит прежнее. Лимит — как у кодов входа

@@ -24,6 +24,7 @@ export const DANGEROUS: ReadonlySet<FamilyAction> = new Set<FamilyAction>([
   "export",
   "delete",
   "move",
+  "rod_manage",
 ]);
 
 /** Ссылка семьи у книги без владельца — переходный период (Р7): права как раньше, включая оплату. */
@@ -33,9 +34,9 @@ const LINK_LEGACY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "r
  * написания имён. Оплата, приглашения, новая ссылка, удаление, экспорт — аккаунт (владелец; соавтор — без оплаты и удаления).
  */
 const NARRATOR: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit"]);
-/** Соавтор (family_members.role = editor): всё рассказчика + опасные приглашения, новая ссылка, экспорт (со свежим кодом). */
-const COAUTHOR: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit", "manage_links", "manage_members", "export", "tree_family"]);
-/** Читатель: книга и древо семьи — из тех книг, куда он приглашён (Р3б). */
+/** Соавтор (family_members.role = editor): всё рассказчика + опасные приглашения, новая ссылка, экспорт (со свежим кодом); видит Род этой книги. */
+const COAUTHOR: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit", "manage_links", "manage_members", "export", "tree_family", "rod_read"]);
+/** Читатель: книга и древо семьи — из тех книг, куда он приглашён (Р3б). Рода читатель не видит (решение Данила 22.12). */
 const VIEWER: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "tree_family"]);
 /** Что может только владелец (без опасных): решает «войдите как владелец», а не «роли не хватает». */
 const OWNER_ONLY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["settings", "view_access_log", "kin_manage", ...DANGEROUS]);
