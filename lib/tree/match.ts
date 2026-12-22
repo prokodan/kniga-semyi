@@ -126,12 +126,22 @@ interface ParsedName {
 
 const HANGUL = /[\uac00-\ud7a3]/;
 
+const folded = (words: string) => new Set(words.split(" ").map(foldAny));
+/** [И-контроль] Обращения, которых нет среди слов родства древа: «баба Нюра», «Aunt Mary» — имя без фамилии */
+const TITLES = folded("баба деда тётка тетка дядька тітка дядько дід тәте әпке жеңге aunt auntie aunty uncle granny gran mr mrs ms miss prof dr");
+/** То же, но только после имени: «Fatma teyze», «Ayşe Hanım», «Ерлан мырза». Первым словом это бывает имя («Hala Ahmed») */
+const TITLES_AFTER = folded("teyze hala amca dayı abla abi ağabey nine nene yenge enişte hoca hanım bey efendi мырза ханум");
+const title = (word: string, i: number): boolean => {
+  const w = foldAny(word).replace(/\.$/, "");
+  return TITLES.has(w) || (i > 0 && TITLES_AFTER.has(w));
+};
+
 /** Имя без пояснений: «тётя Анна (мамина сестра)» → «Анна»; одно родство («отец») — не имя: null. */
 function clean(name: string): string[] | null {
   const plain = name.replace(/\([^)]*\)/g, " ").replace(/[«»"“”„,]/g, " ").trim();
   if (!plain || isKinOnlyName(plain)) return null;
   const words = plain.split(/\s+/).filter((w) => /\p{L}/u.test(w));
-  const own = words.length > 1 ? words.filter((w) => !isKinOnlyName(w)) : words;
+  const own = words.length > 1 ? words.filter((w, i) => !isKinOnlyName(w) && !title(w, i)) : words;
   return own.length ? own : null;
 }
 
@@ -269,17 +279,27 @@ export function scoreMatch(a: MatchPerson, b: MatchPerson, around: Around = {}):
   return { name, points, yearGap, genderClash, ask: !genderClash && name !== null && (name !== "given" || related) && points >= ASK_FROM };
 }
 
-/** «Ayşe Hanım», «Ерлан мырза» — обращение, а не фамилия */
-const HONORIFIC = new Set(["Hanım", "Bey", "Efendi", "мырза", "ханум"].flatMap(wordKeys));
+/** [И-контроль] Двойные имена: «Анна Мария», «Mary Jane», «Mehmet Ali» — оба слова отсюда, значит фамилии нет. Слова, которые бывают фамилией (Can, Gül, Paul), не вписываем */
+const DOUBLE_GIVEN = new Set(
+  ("Анна Мария Марія Луиза Роза Вера София Елена Ева Елизавета Екатерина " +
+    "Mary Marie Maria Anne Anna Jane Rose Sue Beth Ellen Kate Emma Louise Elizabeth " +
+    "Mehmet Ali Ahmet Mustafa Hasan Hüseyin İbrahim Osman Ömer Yusuf Rıza Emre Fatma Ayşe Emine Hatice Zeynep Nur Elif Naz Meryem Zehra " +
+    "Айша Фатима")
+    .split(" ")
+    .flatMap(wordKeys),
+);
+/** «Мария старшая» — пояснение, а не фамилия. При сравнении не убираем: старший и младший — разные люди */
+const ELDER = folded("старший старшая младший младшая старша молодша");
 const oneSyllable = (w: string) => (w.match(/[аеёиоуыэюяәіөұүїєaeiouyıöü]+/giu) ?? []).length <= 1;
 
-/** В имени есть и имя, и фамилия. Не различить их («Нурлан Серик», «Emma Brown») — верим двум словам, но не слогам корейского имени («Чер Су»). */
+/** В имени есть и имя, и фамилия. Не различить их («Нурлан Серик», «Emma Brown») — верим двум словам, но не слогам корейского имени («Чер Су») и не двойному имени («Mehmet Ali»). */
 function hasSurname(name: string): boolean {
   const p = parseName(name);
   if (!p) return false;
   if (!p.unsure) return p.surname !== null;
   const words = clean(name)!;
-  return !words.every(oneSyllable) && !words.some((w) => wordKeys(w).some((k) => HONORIFIC.has(k)));
+  if (words.some((w) => ELDER.has(foldAny(w)))) return false;
+  return !words.every(oneSyllable) && !words.every((w) => wordKeys(w).some((k) => DOUBLE_GIVEN.has(k)));
 }
 
 /**

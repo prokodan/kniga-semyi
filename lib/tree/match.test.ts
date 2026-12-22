@@ -156,3 +156,31 @@ describe("баллы", () => {
     for (const w of ["Белов", "Белова", "Ильина", "Анна"]) expect(looksGiven(w), w).toBe(false);
   });
 });
+
+// [И-контроль] «Только имя без фамилии — не задавать» (решение Данила 22.12): обращение и второе имя — не фамилия
+describe("имя без фамилии: обращение, двойное имя", () => {
+  const ask = (a: string, b = a, gender: "f" | "m" = "f") => {
+    const [x, y] = [P(a, { gender, birthYears: [1940] }), P(b, { gender })];
+    return askWithoutYear(x, y, scoreMatch(x, y));
+  };
+  it.each(["Баба Нюра", "тётка Глаша", "дід Панас", "тітка Оксана", "Aunt Mary", "Uncle Bob", "Granny Rose", "Prof. Ahmet", "Ayşe teyze", "Hasan amca", "FATMA HALA", "Ayşe Hanım", "Ерлан мырза", "Гүлнар әпке"])(
+    "«%s» — обращение и имя: не спрашиваем",
+    (name) => {
+      expect(parseName(name)).toMatchObject({ size: 1, surname: null });
+      expect(ask(name)).toBe(false);
+    },
+  );
+  it.each(["Анна Мария", "Mary Jane", "Mehmet Ali", "Ali Rıza", "Fatma Nur", "Мария старшая", "Анна Петровна"])("«%s» — фамилии нет: не спрашиваем", (name) => expect(ask(name)).toBe(false));
+  it.each([["Баба Нюра Рогова", "Рогова Нюра"], ["Aunt Mary Smith", "Mary Smith"], ["Mehmet Ali Yılmaz", "Mehmet Ali Yılmaz"], ["Emma Brown", "Emma Brown"], ["Hala Ahmed", "Hala Ahmed"], ["Нина Ивановна Петрова", "Петрова Нина"], ["Abdullah Gül", "Abdullah Gül"]])(
+    "«%s» и «%s» — имя и фамилия: спрашиваем",
+    (a, b) => expect(ask(a, b)).toBe(true),
+  );
+  it("обращение само — не имя; одно имя с годом — всё ещё только имя; старший и младший — не один человек", () => {
+    expect(cmp("баба", "баба")).toBe("given");
+    expect(cmp("Баба Нюра", "Баба Глаша")).toBeNull();
+    const nura = P("Баба Нюра", { gender: "f", birthYears: [1938] });
+    expect(scoreMatch(nura, nura)).toMatchObject({ name: "given", ask: false });
+    expect(sureName(scoreMatch(nura, nura))).toBe(false);
+    expect(cmp("Рогов Захар старший", "Рогов Захар младший")).not.toBe("full");
+  });
+});
