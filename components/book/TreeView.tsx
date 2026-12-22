@@ -6,6 +6,8 @@
 // #771 (U5): общий компонент книжного модуля. Своих server actions и ссылок с токеном нет: действия — пропсом actions
 // (нет действий или capabilities.canEdit = false — только чтение: без «Исправить», «Это тот же человек», «Поставить на
 // древо», фото и «Добавить человека»), ссылки — пропсом links (у киоска ссылок с токеном нет). Семья, центр, киоск.
+// Р3в (флаг family_tree): слой «семья» — та же модель и пропс family (карточки из нескольких книг, свёрнутые ветви числом).
+// Нет family — разметка прежняя. Править в слое нельзя: расхождения других книг иначе записались бы в эту.
 import Link from "next/link";
 import { buttonCls } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
@@ -18,6 +20,8 @@ import { CARD, type TreeModel, type TreeNode } from "@/lib/tree/layout";
 import { byAge } from "@/lib/tree/order";
 import { rowTitle, type RowLang } from "@/lib/tree/rows";
 import { kinText, placeRoleText, rowSecond, rowText } from "@/lib/tree/i18n";
+import { editPlace, splitTargets } from "@/lib/tree/family-view";
+import type { FamilyCard, PersonRef } from "@/lib/tree/layers";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { TreeOp, TreeOpResult } from "@/lib/tree/ops";
 import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
@@ -65,6 +69,23 @@ export interface TreeLinks {
   recordPerson?: boolean;
 }
 
+/** Р3в: слой «семья» (lib/tree/family-layer.ts) — всё, чего нет в самой модели древа. */
+export interface TreeFamily {
+  /** Открытая книга */
+  familyId: string;
+  cards: Record<string, FamilyCard>;
+  /** Подписи книг: «из книги «…»» */
+  captions: Record<string, string>;
+  /** Куда ведут книги; tree — древо той книги, null — личной ссылки сейчас нет */
+  books: Record<string, { href: string; tree: string | null }>;
+  /** Свёрнутые ветви: за кем и сколько людей */
+  branches: { gate: string; count: number }[];
+  /** Раскрытые ветви — их можно свернуть */
+  open: string[];
+  /** «Разъединить»; null — нельзя */
+  separate: ((person: PersonRef) => Promise<"ok" | "forbidden" | "conflict">) | null;
+}
+
 interface Props {
   links: TreeLinks;
   caps: BookCapabilities;
@@ -83,6 +104,8 @@ interface Props {
   focusId: string | null;
   /** #341: пакеты и языки семьи для /start («Записать историю мамы»); нет — ссылка как раньше */
   startQuery?: [string, string][];
+  /** Р3в: показываем слой «семья»; нет — древо одной книги */
+  family?: TreeFamily | null;
 }
 
 // #1680: from нужен /start только для скидки и плательщика — без права оплаты его нет (token: null), остальное то же
@@ -115,7 +138,7 @@ function treeHref(base: string, book: string | null, open: string[] | "all", foc
   if (open === "all" || open.length) q.set("open", open === "all" ? "all" : open.join(","));
   if (focus) q.set("focus", focus);
   const s = q.toString();
-  return `${base}${s ? `?${s}` : ""}`;
+  return `${base}${s ? `${base.includes("?") ? "&" : "?"}${s}` : ""}`; // Р3в: у слоя «семья» в адресе уже есть ?layer=family
 }
 
 function Avatar({ n, photo, size }: { n: TreeNode; photo?: string; size: "card" | "list" | "sheet" }) {
@@ -131,9 +154,19 @@ function Avatar({ n, photo, size }: { n: TreeNode; photo?: string; size: "card" 
   );
 }
 
-const ariaName = (n: TreeNode, locale: Locale) => [n.name, kinText(n.label, locale), n.years].filter(Boolean).join(", ");
+const ariaName = (n: TreeNode, locale: Locale, more: (string | null)[] = []) => [n.name, kinText(n.label, locale), n.years, ...more].filter(Boolean).join(", ");
 
-export function TreeView({ links, caps, actions, familyName, model, photos, showKo, rowLang, storytellers, chapterTitles, book, opened, focusId, startQuery }: Props) {
+/** Р3в: пометки карточки слоя «семья» — «из книги …» у чужой, «есть книга» у рассказчика; у древа одной книги их нет */
+function marksOf(family: TreeFamily | null | undefined, n: TreeNode, tt: T): { from: string | null; hasBook: string | null } {
+  const card = family?.cards[n.id];
+  if (!family || !card) return { from: null, hasBook: null };
+  return {
+    from: card.from ? tt("fam.from", { name: family.captions[card.from] ?? "" }) : null,
+    hasBook: !n.isViewer && card.books.some((b) => b.storytellerId) ? tt("fam.hasBook") : null,
+  };
+}
+
+export function TreeView({ links, caps, actions, familyName, model, photos, showKo, rowLang, storytellers, chapterTitles, book, opened, focusId, startQuery, family = null }: Props) {
   const { t: tt, locale } = useT();
   const edit = caps.canEdit && actions ? actions : null;
   const router = useRouter();
@@ -187,6 +220,16 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
     }
   };
 
+  const separate = async (person: PersonRef) => {
+    setBusy(true);
+    try {
+      const r = family?.separate ? await family.separate(person) : "forbidden";
+      return done({ ok: r === "ok", message: tt(r === "ok" ? "fam.split.done" : "fam.fail") });
+    } catch {
+      return done({ ok: false, message: tt("tree.err.net") });
+    }
+  };
+
   const open = (id: string, m: Mode = "view") => {
     setSelected(id);
     setMode(m);
@@ -234,9 +277,9 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
           </div>
 
           {view === "tree" ? (
-            <TreeCanvas model={model} photos={photos} showKo={showKo} rowLang={rowLang} selected={selected} onOpen={open} treeBase={links.tree} book={book} opened={opened} focusId={focusId} />
+            <TreeCanvas model={model} photos={photos} showKo={showKo} rowLang={rowLang} selected={selected} onOpen={open} treeBase={links.tree} book={book} opened={opened} focusId={focusId} family={family} />
           ) : (
-            <TreeList model={model} photos={photos} showKo={showKo} rowLang={rowLang} onOpen={open} />
+            <TreeList model={model} photos={photos} showKo={showKo} rowLang={rowLang} onOpen={open} family={family} />
           )}
 
           {view === "tree" && (
@@ -258,6 +301,8 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
           )}
         </>
       )}
+
+      {family && <Branches family={family} everyone={everyone} base={links.tree} book={book} opened={opened} />}
 
       {model.others.length > 0 && (
         <section className="flex flex-col gap-3">
@@ -315,6 +360,8 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
             chapterTitles={chapterTitles}
             onSubmit={run}
             onPhoto={(file) => photo(node.id, file)}
+            family={family}
+            onSeparate={separate}
           />
         </Sheet>
       )}
@@ -335,6 +382,7 @@ function TreeCanvas({
   book,
   opened,
   focusId,
+  family,
 }: {
   model: TreeModel;
   photos: Record<string, string>;
@@ -346,6 +394,7 @@ function TreeCanvas({
   book: string | null;
   opened: string[] | "all";
   focusId: string | null;
+  family?: TreeFamily | null;
 }) {
   const { t: tt, locale } = useT();
   const vp = useRef<HTMLDivElement>(null);
@@ -602,7 +651,7 @@ function TreeCanvas({
           ))}
         </svg>
         {model.nodes.map((n) => (
-          <PersonCard key={n.id} n={n} photo={photos[n.id]} showKo={showKo} active={n.id === selected} onOpen={() => onOpen(n.id)} />
+          <PersonCard key={n.id} n={n} photo={photos[n.id]} showKo={showKo} active={n.id === selected} onOpen={() => onOpen(n.id)} family={family} />
         ))}
         {model.chips.map((c) => {
           const owner = model.nodes.find((n) => n.id === c.owner);
@@ -667,8 +716,9 @@ function TreeCanvas({
   );
 }
 
-function PersonCard({ n, photo, showKo, active, onOpen }: { n: TreeNode; photo?: string; showKo: boolean; active: boolean; onOpen: () => void }) {
+function PersonCard({ n, photo, showKo, active, onOpen, family }: { n: TreeNode; photo?: string; showKo: boolean; active: boolean; onOpen: () => void; family?: TreeFamily | null }) {
   const { t: tt, locale } = useT();
+  const { from, hasBook } = marksOf(family, n, tt);
   const border = n.isViewer ? "border-2 border-seal" : n.loose ? "border border-dashed border-muted" : "border border-line";
   // длинное имя (ФИО) — до 3 строк мельче, короткое — до 2; длиннее — «…», целиком — в листе по нажатию
   const words = n.name.trim().split(/\s+/);
@@ -680,13 +730,19 @@ function PersonCard({ n, photo, showKo, active, onOpen }: { n: TreeNode; photo?:
       type="button"
       onClick={onOpen}
       data-testid="tree-person"
-      aria-label={ariaName(n, locale)}
+      data-from={from ? "other" : undefined}
+      aria-label={ariaName(n, locale, [from, hasBook])}
       className={`absolute block overflow-hidden rounded-card bg-paper p-0 text-center ${border} ${active ? "ring-2 ring-ink" : ""}`}
       style={{ left: n.x, top: n.y, width: CARD.w, height: CARD.h }}
     >
       {/* содержимое прижато к верху: Safari центрирует содержимое кнопки — так ничего не уходит вверх (#277) */}
       <span className="flex h-full w-full flex-col items-center justify-start gap-1 px-2 pt-2.5 pb-2">
         <Avatar n={n} photo={photo} size="card" />
+        {hasBook && (
+          <span aria-hidden className="absolute top-2 right-2 text-base leading-none">
+            📖
+          </span>
+        )}
         <span
           lang="ru"
           data-testid="tree-name"
@@ -694,12 +750,13 @@ function PersonCard({ n, photo, showKo, active, onOpen }: { n: TreeNode; photo?:
         >
           {n.name}
         </span>
-        {showKo && n.nameKo && (
+        {showKo && n.nameKo && !from && (
           <span lang="ko" className="w-full truncate text-xs leading-tight text-ink-soft">
             {n.nameKo}
           </span>
         )}
         {n.years && <span className="text-xs leading-tight text-muted">{n.years}</span>}
+        {from && <span className="w-full truncate text-[11px] leading-tight text-ink-soft">{from}</span>}
         {(n.isViewer || n.label) && (
           <span className={`mt-auto w-full truncate text-[11px] leading-tight tracking-wide uppercase ${n.isViewer ? "text-seal" : "text-jade"}`}>
             {n.isViewer ? tt("tree.book") : kinText(n.label, locale)}
@@ -712,7 +769,7 @@ function PersonCard({ n, photo, showKo, active, onOpen }: { n: TreeNode; photo?:
 
 // ---------------- вид «Списком» ----------------
 
-function TreeList({ model, photos, showKo, rowLang, onOpen }: { model: TreeModel; photos: Record<string, string>; showKo: boolean; rowLang: RowLang; onOpen: (id: string) => void }) {
+function TreeList({ model, photos, showKo, rowLang, onOpen, family }: { model: TreeModel; photos: Record<string, string>; showKo: boolean; rowLang: RowLang; onOpen: (id: string) => void; family?: TreeFamily | null }) {
   const { t: tt, locale } = useT();
   const viewerFemale = model.nodes.find((n) => n.isViewer)?.gender === "f";
   const byGen = new Map<number, TreeNode[]>();
@@ -736,12 +793,12 @@ function TreeList({ model, photos, showKo, rowLang, onOpen }: { model: TreeModel
               )}
             </h2>
             <ul className="flex flex-col gap-2">
-              {list.map((n) => (
+              {list.map((n) => ({ n, ...marksOf(family, n, tt) })).map(({ n, from, hasBook }) => (
                 <li key={n.id}>
                   <button
                     type="button"
                     onClick={() => onOpen(n.id)}
-                    aria-label={ariaName(n, locale)}
+                    aria-label={ariaName(n, locale, [from, hasBook])}
                     className={`press flex min-h-16 w-full items-center gap-3 rounded-card border bg-paper px-3 py-2 text-left active:bg-paper-deep ${n.isViewer ? "border-seal" : n.loose ? "border-dashed border-muted" : "border-line"}`}
                   >
                     <Avatar n={n} photo={photos[n.id]} size="list" />
@@ -753,6 +810,7 @@ function TreeList({ model, photos, showKo, rowLang, onOpen }: { model: TreeModel
                         </span>
                       )}
                       <span className="text-sm text-muted">{[n.isViewer ? tt("tree.book") : kinText(n.label, locale), n.years].filter(Boolean).join(" · ")}</span>
+                      {(from || hasBook) && <span className="text-sm break-words text-ink-soft">{[from, hasBook && `📖 ${hasBook}`].filter(Boolean).join(" · ")}</span>}
                     </span>
                   </button>
                 </li>
@@ -762,6 +820,114 @@ function TreeList({ model, photos, showKo, rowLang, onOpen }: { model: TreeModel
         );
       })}
     </div>
+  );
+}
+
+// ---------------- Р3в: свёрнутые ветви слоя «семья» ----------------
+
+/** «Ещё 12 человек» — родня супругов: до нажатия в ответе только число, имена приходят следующим запросом. */
+function Branches({ family, everyone, base, book, opened }: { family: TreeFamily; everyone: TreeNode[]; base: string; book: string | null; opened: string[] | "all" }) {
+  const { t: tt, tp } = useT();
+  const name = (id: string) => everyone.find((n) => n.id === id)?.name ?? "";
+  const list = opened === "all" ? [] : opened;
+  const shown = opened === "all" ? [] : family.open; // раскрыто всё разом — сворачивать по одной нечего
+  const toggle = `${secondary} shrink-0`;
+  if (!family.branches.length && !shown.length) return null;
+  return (
+    <section className="flex flex-col gap-3" data-testid="family-branches">
+      <h2 className="text-sm tracking-widest text-seal uppercase">{tt("fam.branches")}</h2>
+      <ul className="flex flex-col gap-2">
+        {family.branches.map((b) => (
+          <li key={b.gate} className={cardCls("deep", "md", "flex flex-wrap items-center justify-between gap-3")} data-testid="family-branch" data-count={b.count}>
+            <span className="flex min-w-0 flex-col">
+              <span className="font-serif text-lg break-words">{tt("fam.branch.of", { name: name(b.gate) })}</span>
+              <span className="text-ink-soft">{tp("fam.branch", b.count)}</span>
+            </span>
+            <Link href={treeHref(base, book, [...new Set([...list, b.gate])], b.gate)} scroll={false} className={toggle} aria-label={`${tt("fam.branch.open")}: ${name(b.gate)}`} data-testid="branch-open">
+              {tt("fam.branch.open")}
+            </Link>
+          </li>
+        ))}
+        {shown.map((id) => (
+          <li key={id} className={cardCls("deep", "md", "flex flex-wrap items-center justify-between gap-3")} data-testid="family-branch-opened">
+            <span className="min-w-0 font-serif text-lg break-words">{tt("fam.branch.of", { name: name(id) })}</span>
+            <Link href={treeHref(base, book, list.filter((x) => x !== id), id)} scroll={false} className={toggle} aria-label={`${tt("fam.branch.close")}: ${name(id)}`} data-testid="branch-close">
+              {tt("fam.branch.close")}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Р3в: что говорят о человеке разные книги — «из книги …», «В других книгах: …», годы, слова рассказов. */
+function FamilyFacts({ card, family }: { card: FamilyCard; family: TreeFamily }) {
+  const { t: tt } = useT();
+  const book = (id: string) => tt("fam.from", { name: family.captions[id] ?? "" });
+  return (
+    <div className="flex flex-col gap-2" data-testid="family-facts">
+      {card.from && (
+        <p className="text-ink-soft" data-testid="family-from">
+          {book(card.from)}
+        </p>
+      )}
+      {card.otherNames.length > 0 && <p data-testid="family-names">{tt("fam.names", { names: card.otherNames.join(", ") })}</p>}
+      {card.birthYears.length > 0 && <p data-testid="family-born">{tt("fam.born", { years: card.birthYears.join(" / ") })}</p>}
+      {card.deathYears.length > 0 && <p data-testid="family-died">{tt("fam.died", { years: card.deathYears.join(" / ") })}</p>}
+      {card.about.map((a) => (
+        <p key={a.familyId} className="rounded-card bg-paper-deep px-4 py-3">
+          {a.text}
+          <span className="block text-sm text-muted">{book(a.familyId)}</span>
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** Р3в: книги этого человека, «Исправить» в древе его книги и «Разъединить». */
+function FamilyActions({ card, family, canFix, busy, onSeparate }: { card: FamilyCard; family: TreeFamily; canFix: boolean; busy: boolean; onSeparate: (p: PersonRef) => Promise<boolean> }) {
+  const { t: tt } = useT();
+  const [sure, setSure] = useState<PersonRef | null>(null);
+  const caption = (id: string) => family.captions[id] ?? "";
+  const at = editPlace(card, family.familyId);
+  const fix = canFix ? family.books[at.familyId]?.tree : null;
+  const targets = family.separate ? splitTargets(card.books, family.familyId) : [];
+  return (
+    <>
+      {card.books
+        .filter((b) => b.storytellerId && family.books[b.familyId])
+        .map((b) => (
+          <Link key={b.familyId} href={family.books[b.familyId]!.href} className={`${linkRow} border border-gold bg-paper-deep font-semibold`} data-testid="family-open-book">
+            <span>📖 {tt("tree.openBook", { name: caption(b.familyId) })}</span>
+            <span className="text-seal">→</span>
+          </Link>
+        ))}
+      {fix && (
+        <Link href={treeHref(fix, null, "all", at.personId)} className={`${secondary} text-center`} data-testid="family-fix">
+          ✎ {tt("fam.fix", { name: caption(at.familyId) })}
+        </Link>
+      )}
+      {sure ? (
+        <div role="group" aria-label={tt("fam.split")} className="flex flex-col gap-3 rounded-card border border-line p-4">
+          <p>{tt("fam.split.q")}</p>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className={primary} disabled={busy} onClick={() => void onSeparate({ familyId: sure.familyId, personId: sure.personId })} data-testid="family-split-yes">
+              {busy ? tt("tree.saving") : tt("fam.split.yes")}
+            </button>
+            <button type="button" className={secondary} disabled={busy} onClick={() => setSure(null)}>
+              {tt("tree.cancel")}
+            </button>
+          </div>
+        </div>
+      ) : (
+        targets.map((p) => (
+          <button key={p.familyId} type="button" className={secondary} disabled={busy} onClick={() => setSure(p)} data-testid="family-split">
+            {targets.length > 1 ? tt("fam.split.of", { name: caption(p.familyId) }) : tt("fam.split")}
+          </button>
+        ))
+      )}
+    </>
   );
 }
 
@@ -809,6 +975,8 @@ export function PersonSheet({
   chapterTitles,
   onSubmit,
   onPhoto,
+  family = null,
+  onSeparate,
 }: {
   n: TreeNode;
   photo?: string;
@@ -826,6 +994,8 @@ export function PersonSheet({
   chapterTitles: Record<string, string>;
   onSubmit: (op: TreeOp) => Promise<boolean>;
   onPhoto: (file: File | null) => Promise<boolean>;
+  family?: TreeFamily | null;
+  onSeparate?: (person: PersonRef) => Promise<boolean>;
 }) {
   const [form, setForm] = useState({
     name: n.realName ?? "",
@@ -844,6 +1014,9 @@ export function PersonSheet({
   const onTree = placed.some((p) => p.id === n.id);
   const chapters = n.storyIds.filter((id) => chapterTitles[id]);
   const { t: tt, locale } = useT();
+  const card = family?.cards[n.id] ?? null;
+  /** Р3в: в слое «семья» у человека может быть книга, которую открыли не сейчас, — «Записать историю» тогда не зовём */
+  const hasBook = card ? card.books.some((b) => b.storytellerId) : Boolean(n.storytellerId && ownBook);
   const born = n.gender === "f" ? tt("tree.born.f") : n.gender === "m" ? tt("tree.born.m") : tt("tree.born.n");
 
   return (
@@ -872,6 +1045,7 @@ export function PersonSheet({
 
       {mode === "view" && (
         <div className="flex flex-col gap-3">
+          {family && card && <FamilyFacts card={card} family={family} />}
           {canEdit && (
             <div className="flex flex-wrap gap-3">
               <label className={`${secondary} inline-flex cursor-pointer items-center ${busy ? "opacity-50" : ""}`}>
@@ -917,8 +1091,8 @@ export function PersonSheet({
             </div>
           )}
 
-          {n.storytellerId && ownBook ? (
-            links.book ? (
+          {hasBook ? (
+            links.book && !card ? (
               <Link href={links.book} className={`${linkRow} border border-gold bg-paper-deep font-semibold`}>
                 <span>📖 {tt("tree.openBook", { name: familyName })}</span>
                 <span className="text-seal">→</span>
@@ -930,7 +1104,8 @@ export function PersonSheet({
               <span>→</span>
             </Link>
           ) : null}
-          {!n.storytellerId && links.recordFrom !== null && links.secondBookOffer && <p className="-mt-1 text-sm text-muted">{tt("tree.secondBook", { pct: SECOND_BOOK_PCT })}</p>}
+          {!n.storytellerId && !hasBook && links.recordFrom !== null && links.secondBookOffer && <p className="-mt-1 text-sm text-muted">{tt("tree.secondBook", { pct: SECOND_BOOK_PCT })}</p>}
+          {family && card && onSeparate && <FamilyActions card={card} family={family} canFix={links.recordFrom !== null} busy={busy} onSeparate={onSeparate} />}
           {canEdit && (
             <div className="flex flex-wrap gap-3">
               <button type="button" className={secondary} onClick={() => setMode("edit")}>

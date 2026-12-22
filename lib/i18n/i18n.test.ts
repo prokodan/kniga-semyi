@@ -120,6 +120,8 @@ export const TRANSLATED = [
   "components/chapter/VoicePlayer.tsx",
   "components/chapter/ChapterVoices.tsx",
   "app/(family)/checkout/[token]/pay/page.tsx",
+  "app/account/links/page.tsx",
+  "app/account/links/actions.ts",
 ] as const;
 
 /** Строки кода с кириллицей вне комментариев, console.* и помеченных `i18n-ok`. */
