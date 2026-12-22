@@ -191,6 +191,7 @@ export const vertexProvider: AiProvider = {
     return Boolean(v.creds && v.project);
   },
   supports: (step: AiStep) => step === "tts",
+  hosts: () => [new URL(vertexUrl("p", vertexEnv().location, "m")).host],
 
   async call<S extends AiStep>(req: ProviderCall<S>) {
     const { creds, project, location } = vertexEnv();

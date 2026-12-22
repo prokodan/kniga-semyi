@@ -69,6 +69,7 @@ export const openaiProvider: AiProvider = {
   // Г4 (#1634): voice_judge — аудио на вход чат-модели; у провайдера OpenAI в роутере такого пути нет (только расшифровка
   // /audio/transcriptions) — шаг только у Gemini
   supports: (step: AiStep) => step !== "transcribe_book" && step !== "voice_judge",
+  hosts: () => [new URL(BASE).host],
 
   async call<S extends AiStep>(req: ProviderCall<S>) {
     if (req.step === "tts") return openaiTts(req as ProviderCall<"tts">); // #593 — ниже

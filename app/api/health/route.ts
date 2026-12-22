@@ -14,7 +14,7 @@ import { launchReadiness } from "@/lib/launch";
 import { mailDriver, mailMode } from "@/lib/mail";
 import { pseudoSalt } from "@/lib/privacy/pseudo";
 import * as hosting from "@/lib/hosting";
-import { indexRetryStats } from "@/lib/db/region-index";
+import { indexCopyHealth, indexRetryStats } from "@/lib/db/region-index";
 import { regionsHealth } from "@/lib/regions/server";
 import { filesEncState } from "@/lib/db/storage";
 import { keystoreIsolation, type KeystoreIsolation } from "@/lib/db/keys/isolation";
@@ -97,6 +97,9 @@ export async function GET(req: Request) {
   // Т12 (#1128): сколько записей глобального индекса не дослано (задание region_index.write) — только числа; тревога бота — lib/bot/alerts.ts
   const indexRetry = db && dbStatus === "ok" ? await indexRetryStats() : null;
 
+  // С2 (#1093): возраст копии индекса в базе региона; у eu копии нет — поля нет
+  const indexCopy = dbStatus === "ok" ? await indexCopyHealth().catch(() => null) : null;
+
   const ok = dbStatus !== "error";
   // #211: окружение и куда смотрит база — чтобы с телефона отличить прод от превью (staging).
   const vercelEnv = env.vercelEnv();
@@ -146,7 +149,7 @@ export async function GET(req: Request) {
       commit: hosting.commit(),
       region: hosting.region(),
       // А2г: регион данных этой выкладки и реестр (id, статус, окружение задано / нет) — без имён и значений переменных
-      regions: { ...regionsHealth(), index_retry: indexRetry },
+      regions: { ...regionsHealth(), index_retry: indexRetry, ...(indexCopy ? { index_copy: indexCopy } : {}) },
       // А4-1: шифрование файлов семьи — флаг, настроено ли, имена недостающих переменных (без значений)
       files_enc: await filesEncHealth(new URL(req.url).searchParams.get("deep") === "1"),
       // Л1 (docs/LAUNCH.md): готовность к запуску на домене — каждому флагу из FLAGS_ON (кроме языков v2+, они у всех)

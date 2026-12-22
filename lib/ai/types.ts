@@ -1408,6 +1408,8 @@ export interface AiProvider {
   /** Есть ли ключ / доступен ли провайдер в этом окружении */
   isConfigured(): boolean;
   supports(step: AiStep): boolean;
+  /** С2: хосты, куда провайдер отправляет вход, — сверяет политика региона (region-policy.ts). У заглушки нет. */
+  hosts?(): string[];
   call<S extends AiStep>(req: ProviderCall<S>): Promise<{ output: unknown; usage: AiUsageMetrics }>;
 }
 

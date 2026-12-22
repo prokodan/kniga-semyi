@@ -9,6 +9,7 @@ import { authEnv } from "@/lib/auth/config";
 import { flag } from "@/lib/flags";
 import { heavyStepBudgetMs } from "@/lib/hosting";
 import { heavyOn } from "./client";
+import { indexCopyOn, runIndexCopy } from "@/lib/db/region-index";
 import { filesEncState } from "@/lib/db/storage/files-enc";
 import { MAIL_JOB, MAIL_JOB_ATTEMPTS, MAIL_JOB_BACKOFF } from "@/lib/mail/retry";
 import { DEFAULT_KEEP_DONE_MS, JobRegistry, KEEP_DEAD_MS } from "./queue";
@@ -202,6 +203,21 @@ export function jobDefs(store: () => JobStore): JobDef[] {
         if (!op) return { note: { skipped: "payload" } };
         await applyIndexWrite(op); // сбой — исключение: повтор с отступом
         return { note: { op: op.op } };
+      },
+    },
+    {
+      name: "region_index.copy",
+      description:
+        "С2 (#1093, флаг regions_v1): только выкладка региона (DATA_REGION ≠ eu) — копия глобальных индексов (семьи, ссылки, аккаунты, плательщики: id, HMAC, регион) в базу региона; " +
+        "раз в минуту изменённое, раз в час целиком. Глобальная база недоступна — регион работает на прежней копии",
+      schedule: "* * * * *",
+      catchUpMs: 2 * 60_000,
+      timeoutMs: 30_000,
+      maxAttempts: 1,
+      enabled: indexCopyOn,
+      async run() {
+        const r = await runIndexCopy();
+        return { note: r ? { ...r } : { skipped: "no_copy" } };
       },
     },
     {

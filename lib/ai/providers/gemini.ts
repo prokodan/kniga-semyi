@@ -115,6 +115,7 @@ export const geminiProvider: AiProvider = {
   name: "gemini",
   isConfigured: () => Boolean(env.geminiApiKey()),
   supports: (step: AiStep) => step !== "illustrate",
+  hosts: () => [new URL(BASE).host, new URL(INTERACTIONS).host],
 
   async call<S extends AiStep>(req: ProviderCall<S>) {
     const key = env.geminiApiKey();

@@ -19,6 +19,7 @@ import { geminiProvider } from "./providers/gemini";
 import { mockProvider } from "./providers/mock";
 import { openaiProvider } from "./providers/openai";
 import { vertexProvider } from "./providers/vertex";
+import type { AiPolicyCheck } from "./region-policy";
 import type { AiStore, UsageStatus } from "./store";
 import {
   AiUnavailableError,
@@ -102,6 +103,8 @@ export interface RouterDeps {
   mode?: () => AiMode;
   now?: () => Date;
   loadPrompt?: typeof loadPrompt;
+  /** С2 (ADR 0001 §5): политика региона — кому нельзя отправлять данные. Нет (eu) — роутер работает как раньше. */
+  policy?: AiPolicyCheck | null;
 }
 
 const DEFAULT_PROVIDER_IMPLS: Record<AiProviderName, AiProvider> = {
@@ -162,6 +165,8 @@ export function createRouter(deps: RouterDeps) {
   async function skipReason(entry: RouteEntry, step: AiStep, ignoreCooldown = false): Promise<string | null> {
     const impl = providers[entry.provider];
     if (!impl) return "неизвестный провайдер";
+    const barred = deps.policy?.(impl);
+    if (barred) return barred; // не «остывает» — в последний шанс такой кандидат не попадёт
     if (!impl.isConfigured()) return "нет ключа";
     if (!impl.supports(step)) return "не умеет шаг";
     const settings = await store.getProviderSettings(entry.provider);

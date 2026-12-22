@@ -8,6 +8,9 @@ import { familyRegion } from "@/lib/db/region-scope";
 import { aiStoreFor } from "@/lib/db/ai";
 import { env, isAiUsageSinkEnabled, supabaseRef, usageEnv } from "@/lib/env";
 import { withStageFallback } from "@/lib/stage";
+import * as hosting from "@/lib/hosting";
+import { isRegionId, type RegionId } from "@/lib/regions";
+import { aiPolicyFor } from "./region-policy";
 import { createRouter, type AiRouter } from "./router";
 import { SharedUsageStore } from "./shared-usage";
 import { MemoryStore, type AiStore } from "./store";
@@ -36,10 +39,13 @@ export function getAiStore(): AiStore {
   return store;
 }
 
+/** С2: регион семьи и регион выкладки вместе (region-policy.ts). Оба eu — null, роутер без ограничений, как раньше. */
+const regionPolicy = (region: string) => aiPolicyFor([region, hosting.dataRegion()].filter((r): r is RegionId => isRegionId(r)));
+
 function getRouter(): AiRouter {
   const region = routedRegion(familyRegion());
   let router = routers.get(region);
-  if (!router) routers.set(region, (router = createRouter({ store: getAiStore() })));
+  if (!router) routers.set(region, (router = createRouter({ store: getAiStore(), policy: regionPolicy(region) })));
   return router;
 }
 
