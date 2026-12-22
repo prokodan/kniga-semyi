@@ -106,6 +106,11 @@ async function langLive(familyId: string): Promise<boolean> {
   return flagFor("lang_live", await sourceCtxOf(familyId));
 }
 
+/** [И1] #1697 (флаг interview_kin): чужое родство не принимаем за своё — «отец мужа Иван» не муж, «у сестры детей не было» не о рассказчике. */
+async function ownKin(familyId: string): Promise<boolean> {
+  return flagFor("interview_kin", await sourceCtxOf(familyId));
+}
+
 /** В2a (#1487, флаг book_editions): вопросы родных, которые ещё могут прозвучать, — только у Полной версии. Иначе пусто, как до В2a. */
 async function kinAsks(familyId: string, storytellerId: string): Promise<KinAsk[]> {
   const e = await edition(familyId);
@@ -151,7 +156,7 @@ function background(work: Promise<unknown>): void {
 }
 
 function get(): Interview {
-  instance ??= createInterview({ ai, repo: getRepo(), lineLangs, background, questionLang, langLive, edition, kinAsks, kinAnswered });
+  instance ??= createInterview({ ai, repo: getRepo(), lineLangs, background, questionLang, langLive, ownKin, edition, kinAsks, kinAnswered });
   return instance;
 }
 
