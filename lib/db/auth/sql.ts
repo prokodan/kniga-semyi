@@ -743,4 +743,40 @@ export class SqlAuthStore implements AuthStore {
       }),
     );
   }
+
+  /** #1670: занятые строки (идёт подтверждение или отмена) пропускаем — их возьмёт следующий запуск, если останутся открытыми. */
+  async expireTransfers(o: { at: string; limit: number }) {
+    return tagged("owner_transfers", () =>
+      withTx(this.db, async (tx) => {
+        const due = await tx
+          .selectFrom("owner_transfers")
+          .select(["id", "family_id", "from_account", "to_account"])
+          .where("confirmed_at", "is", null)
+          .where("cancelled_at", "is", null)
+          .where("expires_at", "<=", o.at)
+          .orderBy("expires_at")
+          .limit(o.limit)
+          .forUpdate()
+          .skipLocked()
+          .execute();
+        if (!due.length) return 0;
+        await tx
+          .updateTable("owner_transfers")
+          .set({ cancelled_at: o.at, cancel_reason: "expired" })
+          .where(
+            "id",
+            "in",
+            due.map((x) => x.id),
+          )
+          .execute();
+        await tx
+          .insertInto("access_log")
+          .values(
+            due.map((x) => ({ at: o.at, actor_kind: "family" as const, actor_id: x.from_account, family_id: x.family_id, action: "owner_transfer_cancel", resource: `to:${shortId(x.to_account)};expired` })),
+          )
+          .execute();
+        return due.length;
+      }),
+    );
+  }
 }

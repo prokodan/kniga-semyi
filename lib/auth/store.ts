@@ -284,6 +284,12 @@ export interface AuthStore {
    * resource «from:<id>-to:<id>», короткие id). Иначе — ничего не меняется (причина в ответе; not_owner / not_member — передача гаснет).
    */
   finishTransfer(id: string, at: string): Promise<FinishTransferOutcome>;
+  /**
+   * #1670: отменить открытые передачи, у которых вышел срок (expires_at ≤ at), — не больше limit за вызов; сколько отменено. Журнал —
+   * как при отмене по обращению: «owner_transfer_cancel» (actor — кто передавал, resource «to:<короткий id>;expired»), той же
+   * транзакцией. Повтор уже отменённое не трогает и второй записи в журнал не пишет.
+   */
+  expireTransfers(o: { at: string; limit: number }): Promise<number>;
 }
 
 /** Память процесса: тесты и локальный запуск без DATABASE_URL. Правила — те же, что в sql.ts. */
@@ -636,6 +642,11 @@ export class MemoryAuthStore implements AuthStore {
     x.confirmed_at = at;
     this.accessLog.push({ family_id: x.family_id, actor_id: x.to_account, action: "owner_transfer", resource: `from:${shortId(x.from_account)}-to:${shortId(x.to_account)}`, at });
     return "ok";
+  }
+  async expireTransfers(o: { at: string; limit: number }) {
+    const due = this.transfers.filter((x) => !x.confirmed_at && !x.cancelled_at && Date.parse(x.expires_at) <= Date.parse(o.at)).slice(0, o.limit);
+    for (const x of due) await this.cancelTransfer(x.id, "expired", o.at, x.from_account);
+    return due.length;
   }
 }
 
