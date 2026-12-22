@@ -75,4 +75,14 @@ export const pdfpage: Record<keyof typeof RU, string> = {
   "pdf.progress": "{stage} · {pct}%. You can close the page — the book will build on its own.",
   "pdf.err.build": "Couldn't build the book. Please try again in a minute.",
   "pdf.err.net": "No connection. Check your internet and try again.",
+  // Р4б (флаг family_names): книга с древом семьи — отдельный файл владельца
+  "pdf.fam.add": "Add the family tree",
+  "pdf.fam.hint": "You will get a separate PDF: this same book with a tree from your books, as it is today. Only you can open it here, and the regular book stays as it is.",
+  "pdf.fam.build": "Build the PDF with the family tree",
+  "pdf.fam.building": "Building the PDF with the tree…",
+  "pdf.fam.title": "PDF with the family tree",
+  "pdf.fam.built": "Built {at}, {n} pages. It never changes by itself: if new relatives appear, build it again.",
+  "pdf.fam.open": "Open with the tree (PDF)",
+  "pdf.fam.download": "Download with the tree",
+  "pdf.fam.unlinked": "Your other books are not linked to this one yet, so the tree would be the same as in the regular book. Link the books and try again.",
 };

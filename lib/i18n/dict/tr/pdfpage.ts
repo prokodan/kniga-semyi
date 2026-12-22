@@ -75,4 +75,14 @@ export const pdfpage: Partial<Record<keyof typeof RU, string>> = {
   "pdf.progress": "{stage} · %{pct}. Sayfayı kapatabilirsiniz — kitap kendiliğinden derlenecek.",
   "pdf.err.build": "Kitap derlenemedi. Bir dakika sonra tekrar deneyin.",
   "pdf.err.net": "Bağlantı yok. İnterneti kontrol edip tekrar deneyin.",
+  // Р4б (флаг family_names): книга с древом семьи — отдельный файл владельца
+  "pdf.fam.add": "Aile ağacını ekle",
+  "pdf.fam.hint": "Ayrı bir PDF oluşur: aynı kitap ve kitaplarınızdan bugünkü hâliyle aile ağacı. Burada onu yalnızca siz açabilirsiniz, normal kitap değişmez.",
+  "pdf.fam.build": "Aile ağaçlı PDF'i oluştur",
+  "pdf.fam.building": "Aile ağaçlı PDF hazırlanıyor…",
+  "pdf.fam.title": "Aile ağaçlı PDF",
+  "pdf.fam.built": "{at} tarihinde oluşturuldu, {n} sayfa. Kendiliğinden değişmez: yeni akrabalar eklenirse yeniden oluşturun.",
+  "pdf.fam.open": "Ağaçla birlikte aç (PDF)",
+  "pdf.fam.download": "Ağaçla birlikte indir",
+  "pdf.fam.unlinked": "Diğer kitaplarınız henüz bu kitaba bağlı değil, bu yüzden ağaç normal kitaptakiyle aynı olurdu. Kitapları bağlayıp yeniden deneyin.",
 };

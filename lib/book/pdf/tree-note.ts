@@ -12,12 +12,12 @@ export function treeDate(asOf: string, lang: BookLang): string {
 }
 
 const NOTE: Readonly<Record<BookLang, (date: string) => string>> = {
-  ru: (d) => `Древо собрано из всех книг этой семьи. Снимок на ${d}`,
-  kk: (d) => `Шежіре осы отбасының барлық кітаптарынан құралды. Күні: ${d}`,
-  ko: (d) => `이 가족의 모든 책으로 만든 가계도입니다. ${d} 기준`,
-  en: (d) => `The tree was built from all the books of this family, as of ${d}`,
-  uk: (d) => `Родовід складено з усіх книг цієї родини. Станом на ${d}`,
-  tr: (d) => `Soy ağacı bu ailenin tüm kitaplarından oluşturuldu. Tarih: ${d}`,
+  ru: (d) => `Древо собрано из книг этой семьи. Снимок на ${d}`,
+  kk: (d) => `Шежіре осы отбасының кітаптарынан құралды. Күні: ${d}`,
+  ko: (d) => `이 가족의 책들로 만든 가계도입니다. ${d} 기준`,
+  en: (d) => `The tree was built from the books of this family, as of ${d}`,
+  uk: (d) => `Родовід складено з книг цієї родини. Станом на ${d}`,
+  tr: (d) => `Soy ağacı bu ailenin kitaplarından oluşturuldu. Tarih: ${d}`,
 };
 export const familyTreeNote = (asOf: string, lang: BookLang): string => NOTE[lang](treeDate(asOf, lang));
 

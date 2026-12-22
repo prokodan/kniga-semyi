@@ -486,7 +486,7 @@ function TreeRows({ rows, th, ko, s, apart }: { rows: readonly AnyTreeRow[]; th:
               </View>
             ))}
           </View>
-          {i < rows.length - 1 && !apart ? <View style={{ width: 1, height: 7, backgroundColor: th.gold, marginTop: 4 }} /> : null}
+          {i < rows.length - 1 && !apart && !rows[i + 1]!.joined ? <View style={{ width: 1, height: 7, backgroundColor: th.gold, marginTop: 4 }} /> : null}
         </View>
       ))}
     </>

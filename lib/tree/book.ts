@@ -154,6 +154,20 @@ export function treeForBook(model: TreeModel, langs: readonly string[], opts: { 
 
   if (opts.family) familyBranches();
 
+  function lines(r: BookTreeRow): BookTreeRow[] {
+    const out: BookTreePerson[][][] = [];
+    let free = 0;
+    for (const u of r.units) {
+      if (u.length > free) {
+        out.push([]);
+        free = PER_ROW;
+      }
+      out.at(-1)!.push(u);
+      free -= u.length;
+    }
+    return out.map((units, i) => ({ title: i ? null : r.title, second: i ? null : r.second, units, joined: i > 0 }));
+  }
+
   /**
    * Р4б: остальные люди древа семьи. Братья и сёстры рассказчика с супругом или детьми — своя ветвь (на ядре они только
    * плашкой); дальше — от старших: ряд за рядом, пока не напечатаны все. Один без потомков — на общую страницу «Ещё родные».
@@ -177,6 +191,8 @@ export function treeForBook(model: TreeModel, langs: readonly string[], opts: { 
     }
     const rels = [...new Set(rest.map(gen))].sort((a, b) => a - b);
     if (rest.length) branches.push({ key: "tree-branch:rest", name: "", rest: true, rows: plain(rels.map((rel) => row(rel, units(rest.filter((id) => gen(id) === rel).sort(byBirth))))) });
+    // длинный ряд — строками по 4 карточки: целиком он не влез бы на страницу, и люди пропали бы за её краем
+    for (const b of branches) b.rows = b.rows.flatMap(lines);
   }
 
   return {

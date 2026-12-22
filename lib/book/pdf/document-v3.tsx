@@ -514,7 +514,7 @@ function TreeCorePage({ tree, second, pages }: { tree: BookTree; second: SecondL
   const core = tree.core;
   const tiny = { fontFamily: FAMILY_V3_SMALL, fontSize: 6.3, lineHeight: 1.35 };
   return (
-    <View wrap={false}>
+    <View wrap={Boolean(tree.asOf)}>
       <TreeHead title="Наша семья" second={ko ? "우리 가족" : null} />
       {core.rows.map((row, i) => (
         <View key={i}>
@@ -571,8 +571,8 @@ function TreeBranchPage({ branch, second, collect }: { branch: BookTree["branche
       <PageMark id={branch.key} collect={collect} />
       <TreeHead title={branchTitle(branch)} second={null} />
       {branch.rows.map((row, i) => (
-        <View key={i}>
-          {i > 0 && !branch.rest && <Stem />}
+        <View key={i} wrap={row.joined === undefined}>
+          {i > 0 && !branch.rest && !row.joined && <Stem />}
           <TreeRowView row={row} second={second} />
         </View>
       ))}

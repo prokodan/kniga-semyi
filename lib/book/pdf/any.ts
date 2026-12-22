@@ -97,6 +97,8 @@ export interface AnyTreeRow {
   /** Подпись ряда на основном и втором языке */
   titles: AnyLine[];
   units: AnyTreePerson[][];
+  /** Р4б: продолжение того же ряда — без черты сверху (см. BookTreeRow.joined) */
+  joined?: boolean;
 }
 
 export interface AnyInserts {
@@ -399,11 +401,16 @@ function anyTree(tree: BookTree | null, shown: readonly BookLang[]): AnyInserts[
   if (!tree.asOf) return { title, rows, note: TREE_NOTE[main] };
   // Р4б: древо семьи — все люди: братья и сёстры, внуки именами и ветви
   const named = (titles: AnyLine[], names: readonly string[]): AnyTreeRow[] =>
-    names.length ? [{ titles, units: names.map((name) => [{ name, nameKo: null, years: null, label: null, viewer: false }]) }] : [];
+    // по 12 имён: ряд печатается целиком, длинный не влез бы на страницу
+    Array.from({ length: Math.ceil(names.length / 12) }, (_, i) => ({
+      titles: i ? [] : titles,
+      units: names.slice(i * 12, i * 12 + 12).map((name) => [{ name, nameKo: null, years: null, label: null, viewer: false }]),
+      ...(i ? { joined: true } : {}),
+    }));
   const at = core.rows.length + 1;
   const grandchildren = [...(core.children?.list.flatMap((c) => c.grandchildren) ?? []), ...core.looseGrandchildren];
   const all = [...rows.slice(0, at), ...named(lines(shown, (l) => SIBLINGS_ROW[l]), core.narrator.siblings), ...rows.slice(at), ...named(lines(shown, (l) => rowTitleIn("Внуки", l)), grandchildren)];
-  return { title, rows: all, note: familyTreeNote(tree.asOf, main), branches: tree.branches.map((b) => ({ title: lines(shown, (l) => branchTitle(b, l)), rows: b.rows.map((r) => row(r.title, r.units)), ...(b.rest ? { rest: true } : {}) })) };
+  return { title, rows: all, note: familyTreeNote(tree.asOf, main), branches: tree.branches.map((b) => ({ title: lines(shown, (l) => branchTitle(b, l)), rows: b.rows.map((r) => ({ ...row(r.title, r.units), ...(r.joined ? { joined: true } : {}) })), ...(b.rest ? { rest: true } : {}) })) };
 }
 
 /** Заголовки вставок на языке книги (оглавление и страницы). */
