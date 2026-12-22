@@ -145,7 +145,7 @@ export interface TaleView {
   updatedAt: string | null;
   /** #466: только с флагами little_story / tales_v2 */
   base?: TaleBaseView;
-  /** Р4а (флаг family_names): кому посвящена готовая сказка — как в PDF; от нынешнего древа не зависит */
+  /** Р4а, И4 (флаг family_names или tale_names): кому посвящена готовая сказка — как в PDF; от нынешнего древа не зависит */
   dedication?: { name: string; nameKo: string | null }[];
   /** Чат U (флаг name_spelling): после написания состав внуков в древе изменился — подсказка «написать заново» */
   grandchildrenChanged?: boolean;

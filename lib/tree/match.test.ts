@@ -1,6 +1,6 @@
 // Р3а (ROD.md §3.5): нормализация имён на шести языках и баллы. Имена вымышленные.
 import { describe, expect, it } from "vitest";
-import { ASK_FROM, matchNames, parseName, scoreMatch, sureName, type MatchPerson, type NameMatch } from "./match";
+import { ASK_FROM, askWithoutYear, looksGiven, matchNames, parseName, scoreMatch, sureName, type MatchPerson, type NameMatch } from "./match";
 
 const P = (names: string | string[], o: Partial<MatchPerson> = {}): MatchPerson => ({ names: [names].flat(), ko: [], gender: null, birthYears: [], ...o });
 const cmp = (a: string, b: string, g: "f" | "m" | null = null) => {
@@ -88,7 +88,7 @@ describe("имена: похожи, но не одно", () => {
 
 describe("баллы", () => {
   const [m, f] = ["m", "f"] as const;
-  it("дедушка и его брат: с годом — 6 и 5 баллов, вопрос; без года — 4, молчим; автосвязи нет", () => {
+  it("дедушка и его брат: с годом — 6 и 5 баллов, вопрос; без года — 4, общий порог молчит (о рассказчике спросит askWithoutYear)", () => {
     const a = P("Тян Герасим", { gender: m, birthYears: [1938] });
     expect(scoreMatch(a, P("Тян Герасим", { gender: m, birthYears: [1938] }))).toMatchObject({ points: 6, ask: true });
     expect(scoreMatch(a, P("Герасим Тян", { gender: m, birthYears: [1939] }))).toMatchObject({ points: 5, ask: true });
@@ -116,4 +116,43 @@ describe("баллы", () => {
   });
 
   it("порог — как в ROD.md §3.5", () => expect(ASK_FROM).toBe(5));
+
+  describe("И4: рассказчик назван в другой книге, года нет", () => {
+    const asks = (a: MatchPerson, b: MatchPerson) => {
+      const r = askWithoutYear(a, b, scoreMatch(a, b));
+      expect(askWithoutYear(b, a, scoreMatch(b, a))).toBe(r);
+      return r;
+    };
+    it.each([
+      ["Тян Герасим", "Герасим Тян"],
+      ["Цой Николай Петрович", "Николай Цой"],
+      ["Нурлан Серик", "Серік Нұрлан"],
+      ["Ахметов Әлихан", "Алихан Ахметов"],
+      ["Emma Brown", "Brown Emma"],
+      ["Ayşe Yılmaz", "Yılmaz Ayşe"],
+    ])("%s = %s: полное имя с фамилией — спрашиваем", (a, b) => {
+      expect(asks(P(a, { gender: f, birthYears: [1940] }), P(b, { gender: f }))).toBe(true);
+      expect(asks(P(a, { gender: f }), P(b, { gender: f }))).toBe(true);
+    });
+    it.each([
+      ["только имя", "Герасим", "Герасим"],
+      ["у одного только имя", "Тян Герасим", "Герасим"],
+      ["имя и отчество без фамилии", "Мария Сергеевна", "Мария Сергеевна"],
+      ["корейское имя без фамилии", "Чер Су", "Чер Су"],
+      ["обращение — не фамилия", "Ayşe Hanım", "Ayşe Hanım"],
+      ["фамилия — вариант", "Цой Пётр", "Чой Пётр"],
+      ["фамилия другая", "Цой Нина", "Пак Нина"],
+    ])("%s — не спрашиваем", (_, a, b) => expect(asks(P(a, { gender: f, birthYears: [1940] }), P(b, { gender: f }))).toBe(false));
+    it("пол не известен или другой, годы есть и расходятся — не спрашиваем", () => {
+      const a = P("Тян Герасим", { gender: m, birthYears: [1938] });
+      expect(asks(a, P("Тян Герасим"))).toBe(false);
+      expect(asks(a, P("Тян Герасим", { gender: f }))).toBe(false);
+      expect(asks(a, P("Тян Герасим", { gender: m, birthYears: [1944] }))).toBe(false);
+    });
+  });
+
+  it("имена, похожие на фамилию", () => {
+    for (const w of ["Яков", "Лев", "Ева", "марина", "Константин", "Тұрсын"]) expect(looksGiven(w), w).toBe(true);
+    for (const w of ["Белов", "Белова", "Ильина", "Анна"]) expect(looksGiven(w), w).toBe(false);
+  });
 });

@@ -8,8 +8,10 @@ import { kazakhFamily, kimFamily, liFamily } from "./fixtures/from-chapters";
 import { generationsFamily } from "./fixtures/generations";
 import { KIN_LANGS, kinFamily } from "./fixtures/kin-phrases";
 import { manyPeople } from "./fixtures/many-people";
+import { namesakeBooks, whoIs } from "./fixtures/namesakes";
 import { bookId, ownBook, personOf, withOwnIds, type BookKey } from "./fixtures/two-books";
 import { assembleFamily, layerBook, linkedPeople, onlyBooks, settle, type FamilyLayer, type LayerBook, type PersonRef } from "./layers";
+import { ASK_FROM } from "./match";
 
 /** Книга с записанными людьми — как после loadTree(write) */
 const saved = (src: TreeSource): TreeSource => applyPlan(src, planTree(src));
@@ -189,8 +191,15 @@ describe("случай 16: дедушка и его брат, родителей
     expect(settle(books, no)).toMatchObject({ auto: [], questions: [] });
   });
 
-  it("брат назван без года — 4 балла: молчим, связать можно руками", () => {
-    expect(settle(pair("story"), [])).toMatchObject({ auto: [], questions: [] });
+  it("И4: брат назван полным именем без года — 4 балла, но спрашиваем; связи нет; «Нет, разные» — не возвращается", () => {
+    const books = pair("story");
+    const s = settle(books, []);
+    expect(s.auto).toEqual([]);
+    expect(s.questions.map((q) => [q.why, [q.a.name, q.b.name].sort().join(), q.points])).toEqual([
+      ["narrator", "Тян Герасим,Тян Герасим", 4],
+      ["narrator", "Тян Платон,Тян Платон", 4],
+    ]);
+    expect(settle(books, s.questions.map((q) => link(q.a, q.b, { state: "rejected" })))).toMatchObject({ auto: [], questions: [] });
   });
 
   it.each(["story", "family"] as const)("связали (%s) — брат и вся его ветвь раскрыты, родня его жены — числом", (made) => {
@@ -242,7 +251,7 @@ describe("правило Б — только взаимно", () => {
 
 describe("СТОП-условие: ложной автосвязи нет ни в одной вымышленной семье", () => {
   const flags: Partial<TreeSource>[] = [{}, { kin: true }, { ordered: true }, { kin: true, ordered: true }];
-  const families = (patch: Partial<TreeSource>): LayerBook[] => {
+  const families = (patch: Partial<TreeSource>, change: (s: TreeSource) => TreeSource = (s) => s): LayerBook[] => {
     const list: TreeSource[] = [
       bigFamily(), kimFamily(), liFamily(), kazakhFamily(), manyPeople(60),
       generationsFamily(7),
@@ -250,7 +259,12 @@ describe("СТОП-условие: ложной автосвязи нет ни �
       ...KIN_LANGS.map((l) => kinFamily(l)),
       ownBook("mother-side"), ownBook("father-side"), ownBook("stranger"), ownBook("grandmother"),
     ];
-    return list.map((s, i) => book(withOwnIds({ ...s, ...patch }, 0x100 + i)));
+    return list.map((s, i) => book(withOwnIds(change({ ...s, ...patch }), 0x100 + i)));
+  };
+  /** В книгах вписан только год рассказчика — худший случай для вопросов без года */
+  const noYears = (s: TreeSource): TreeSource => {
+    const me = new Set(s.storytellers.map((t) => t.entity_id));
+    return { ...s, entities: s.entities.map((e) => (me.has(e.id) ? e : { ...e, birth_year: null })) };
   };
   it.each(flags)("флаги древа %o: книги разных семей вместе — ни одной автосвязи", (patch) => {
     const books = families(patch);
@@ -262,6 +276,11 @@ describe("СТОП-условие: ложной автосвязи нет ни �
     const lies = s.questions.filter((q) => !real.includes(q)).map((q) => `${q.a.name} / ${q.b.name}: ${q.points}`);
     expect(lies).toEqual([]);
   });
+  it.each(flags)("И4, флаги древа %o: годы стёрты у всех, кроме рассказчиков, — два верных вопроса, ложных нет", (patch) => {
+    const s = settle(families(patch, noYears), []);
+    expect(s.auto).toEqual([]);
+    expect(s.questions.map((q) => [q.a.name, q.b.name, q.points])).toEqual([["Тян Герасим", "Тян Герасим", 4], ["Тян Платон", "Тян Платон", 4]]);
+  });
   it("слой от порядка книг и строк базы не зависит", () => {
     const books = families({});
     const a = settle(books, []);
@@ -270,6 +289,55 @@ describe("СТОП-условие: ложной автосвязи нет ни �
     const [g, h] = [own("grandmother"), own("grandfather")];
     const l = settle([g, h], []).links;
     expect(assembleFamily([h, g], [...l].reverse(), { openFamilyId: g.familyId })).toEqual(assembleFamily([g, h], l, { openFamilyId: g.familyId }));
+  });
+});
+
+// И4: рассказчик назван в другой книге полным именем, но без года. Числа этих тестов — в ROD.md §3.5.
+describe("И4: книги с тёзками — сколько вопросов верных и сколько ложных", () => {
+  const books = namesakeBooks().map(book);
+  const { auto, questions } = settle(books, []);
+  const kinds = (list: typeof questions) => {
+    const right = list.filter((q) => whoIs(q.a.personId) === whoIs(q.b.personId));
+    return { right: right.length, wrong: list.filter((q) => !right.includes(q)).map((q) => [whoIs(q.a.personId), whoIs(q.b.personId)].sort().join(" ≠ ")) };
+  };
+  /** Рассказчик и он же в чужой книге — столько вопросов нужно на самом деле */
+  const real = books.flatMap((b) => [...b.members.values()].filter((m) => m.node.storytellerId).flatMap((n) => books.filter((o) => o !== b).flatMap((o) => [...o.members.values()].filter((m) => whoIs(m.id) === whoIs(n.id)))));
+
+  it("было (порог 5 баллов): ни одного вопроса; стало: 5 верных из 6 и 1 ложный — полная тёзка", () => {
+    expect(auto).toEqual([]);
+    expect(real).toHaveLength(6);
+    expect(kinds(questions.filter((q) => q.points >= ASK_FROM))).toEqual({ right: 0, wrong: [] });
+    // шестой — «Цой Нина» и «Пак Нина»: фамилия после замужества другая, это не полное имя
+    expect(kinds(questions)).toEqual({ right: 5, wrong: ["anna ≠ anna-sister"] });
+    expect(questions.every((q) => q.why === "narrator" && q.points === 4)).toBe(true);
+  });
+
+  it("только имя, имя с отчеством, «Чер Су» без фамилии — не спрашиваем", () => {
+    const named = questions.flatMap((q) => [whoIs(q.a.personId), whoIs(q.b.personId)]).join();
+    expect(named).not.toMatch(/vera|maria|cher-su/);
+  });
+
+  it("внук и племянник, названные в честь деда, моложе своих родителей — о них не спрашиваем", () => {
+    expect(questions.flatMap((q) => [whoIs(q.a.personId), whoIs(q.b.personId)])).not.toContain("zahar-nephew");
+    // рассказчик — сам внук: его дед-тёзка в другой книге старше собственного сына
+    const young = namesakeBooks().filter((_, i) => i < 2);
+    young[1]!.storytellers[0]!.birth_year = 1990;
+    young[1]!.storytellers[0]!.name = "Рогов Захар";
+    young[1]!.entities[0]!.name_ru = "Рогов Захар";
+    young[1]!.entities[0]!.birth_year = 1990;
+    young[1]!.entities = young[1]!.entities.slice(0, 1);
+    young[1]!.relations = [];
+    young[0]!.storytellers[0]!.birth_year = null;
+    young[0]!.entities[0]!.birth_year = null;
+    const asked = settle(young.map(book), []).questions.map((q) => [q.a.personId, q.b.personId].map(whoIs).join());
+    expect(asked).toEqual(["stepan,zahar-grandson"]);
+  });
+
+  it("«Нет, разные» и «Да, один» закрывают вопрос; связь появляется только после «Да»", () => {
+    const wrong = questions.find((q) => whoIs(q.a.personId) !== whoIs(q.b.personId))!;
+    const s = settle(books, [link(wrong.a, wrong.b, { state: "rejected" })]);
+    expect(s.auto).toEqual([]);
+    expect(kinds(s.questions)).toEqual({ right: 5, wrong: [] });
   });
 });
 

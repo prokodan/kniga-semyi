@@ -16,7 +16,7 @@ import type { FamilyEntity, FamilySpelling } from "@/lib/types";
 import { applyPlan, canonical, planTree, type Claim, type TreeEdge, type TreePerson, type TreeSource } from "./build";
 import { isKinOnlyName, parseKin, plainName } from "./kinship";
 import { layoutTree, ROLE_PATH, type LayoutOptions, type TreeModel, type TreeNode } from "./layout";
-import { scoreMatch, sureName, type Around, type MatchPerson, type MatchScore } from "./match";
+import { askWithoutYear, scoreMatch, sureName, type Around, type MatchPerson, type MatchScore } from "./match";
 
 // ---------------- книга ----------------
 
@@ -146,6 +146,9 @@ function matchOf(group: readonly Member[]): MatchPerson {
   };
 }
 
+/** Моложе этого родителями не становятся */
+const PARENT_FROM = 12;
+
 /** Связи всех книг между группами. */
 class Kinship {
   readonly parents = new Map<string, Set<string>>();
@@ -180,6 +183,22 @@ class Kinship {
   around(a: string, b: string): Around {
     const c = this.common(a, b);
     return { parents: c.parents.length > 0, spouse: c.spouses.length > 0, children: c.children.length > 0 };
+  }
+  /**
+   * Года рождения нет, но это точно другой человек: у него есть предок не старше того, с кем сравниваем, или потомок не моложе.
+   * Так внук, названный в честь деда, не становится вопросом о самом деде.
+   */
+  otherAge(person: string, years: readonly number[], yearsOf: (id: string) => readonly number[]): boolean {
+    if (!years.length) return false;
+    const line = (next: Map<string, Set<string>>, clash: (year: number) => boolean) => {
+      const seen = new Set([person]);
+      for (const id of seen) {
+        if (id !== person && yearsOf(id).some(clash)) return true;
+        for (const n of next.get(id) ?? []) seen.add(n);
+      }
+      return false;
+    };
+    return line(this.parents, (y) => years.every((own) => y > own - PARENT_FROM)) || line(this.children, (y) => years.every((own) => y < own + PARENT_FROM));
   }
   /** Братья и сёстры: по связи и по общему родителю */
   brothers(id: string): Set<string> {
@@ -271,12 +290,17 @@ function questionsOf(books: readonly LayerBook[], people: People, kin: Kinship):
     const [x, y] = [people.key(a), people.key(b)];
     const key = pairKey(x, y);
     if (asked.has(key) || !people.canJoin(x, y)) return;
-    const s: MatchScore = scoreMatch(matchOf(people.of(x)), matchOf(people.of(y)), kin.around(x, y));
-    if (!s.ask) return;
+    const [first, second] = [matchOf(people.of(x)), matchOf(people.of(y))];
+    const s: MatchScore = scoreMatch(first, second, kin.around(x, y));
+    if (!s.ask) {
+      if (why !== "narrator" || !askWithoutYear(first, second, s)) return;
+      const yearsOf = (id: string) => people.of(id).flatMap((m) => m.birthYears);
+      if (kin.otherAge(x, second.birthYears, yearsOf) || kin.otherAge(y, first.birthYears, yearsOf)) return;
+    }
     const [p, q] = [face(people.of(x)), face(people.of(y))].sort((m, n) => Number(Boolean(n.node.storytellerId)) - Number(Boolean(m.node.storytellerId)) || (m.id < n.id ? -1 : 1));
     asked.set(key, { a: sideOf(p!), b: sideOf(q!), points: s.points, why });
   };
-  // рассказчик одной книги, названный в другой, — даже если книги ещё ничем не связаны (#1682)
+  // рассказчик одной книги, названный в другой, — даже если книги ещё ничем не связаны (#1682) и года рождения нет (И4)
   for (const book of books) {
     for (const n of book.members.values()) {
       if (!n.node.storytellerId || !n.placed) continue;

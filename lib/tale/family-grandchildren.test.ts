@@ -440,6 +440,92 @@ describe("готовая сказка сама не меняется", () => {
   });
 });
 
+// ---------------- И4: имя, похожее на фамилию, и посвящение без family_names ----------------
+
+/** Внуки, у которых имя кончается как фамилия (#1739) */
+const LOOKALIKE: Family = {
+  ...GRANDMOTHER,
+  people: { ...GRANDMOTHER.people, timur: ["Белов Яков", "m", 1992], eva: ["Белова Ева", "f", 1995] },
+  rels: [...GRANDMOTHER.rels, ["pavel", "parent", "eva"]],
+  said: [],
+};
+const own = async (f: Family) => {
+  const boss = account();
+  const book = await plant(f);
+  join(boss, book);
+  return { boss, book };
+};
+
+describe("#1739 (флаг tale_names): внук назван по имени, а не по фамилии", () => {
+  it("без флага — как раньше, по фамилии; с флагом — «Яков» и «Ева»: в списке, в задании модели, на экране и в PDF", async () => {
+    for (const [flags, want] of [["none", ["Белов", "Белова"]], ["tale_names", ["Яков", "Ева"]], [`${ON},tale_names`, ["Яков", "Ева"]], ["", ["Яков", "Ева"]]] as const) {
+      vi.stubEnv("FLAGS_ON", flags);
+      const { boss, book } = await own(LOOKALIKE);
+      const { view, input } = await told(() => write(book, boss));
+      expect(names(view), flags).toEqual(want);
+      expect(input.grandchildren, flags).toEqual(want);
+      expect((await taleForPdf(book.id, "ru")).dedication, flags).toEqual(want);
+      if (flags !== "none") expect(view.dedication!.map((g) => g.name)).toEqual(want);
+    }
+  });
+
+  it("внук из другой книги семьи — тоже по имени", async () => {
+    vi.stubEnv("FLAGS_ON", `${ON},tale_names`);
+    const boss = account();
+    const [her, his] = [await plant(GRANDMOTHER), await plant({ ...GRANDFATHER, people: { ...GRANDFATHER.people, dina: ["Белова Ева", "f", 1990] } })];
+    join(boss, her);
+    join(boss, his);
+    await same(boss, her, his, "vera", "gleb", "pavel", "timur");
+    expect(names(await look(her, boss))).toEqual(["Ева", "Тимур", "Яна"]);
+  });
+
+  it("готовая сказка, где внука звали «Белов»: текст, посвящение и PDF прежние, «состав внуков изменился» не говорим; новый внук — говорим", async () => {
+    vi.stubEnv("FLAGS_ON", "none");
+    const { boss, book } = await own(LOOKALIKE);
+    const was = await write(book, boss);
+    const pdf = await taleForPdf(book.id, "ru");
+
+    for (const flags of ["tale_names", `${ON},tale_names`]) {
+      vi.stubEnv("FLAGS_ON", flags);
+      const now = await look(book, boss);
+      expect([now.title, now.pages, now.childName, now.updatedAt]).toEqual([was.title, was.pages, was.childName, was.updatedAt]);
+      expect(now.dedication!.map((g) => g.name)).toEqual(pdf.dedication);
+      expect(names(now)).toEqual(["Яков", "Ева"]);
+      expect(now.grandchildrenChanged, flags).toBeUndefined();
+      expect(await taleForPdf(book.id, "ru")).toEqual(pdf);
+    }
+    await book.add("pavel", ["Орлов Марк", "m", 2003]);
+    expect((await look(book, boss)).grandchildrenChanged).toBe(true);
+    expect((await told(() => write(book, boss, { again: true }))).input.grandchildren).toEqual(["Яков", "Ева", "Марк"]);
+  });
+
+  it("правка семьи важнее: внука переименовали в «Белов Пётр» — сказка зовёт Петром", async () => {
+    vi.stubEnv("FLAGS_ON", "tale_names");
+    const { boss, book } = await own({ ...LOOKALIKE, people: { ...LOOKALIKE.people, timur: ["Белов Пётр", "m", 1992] } });
+    expect(names(await look(book, boss))).toEqual(["Пётр", "Ева"]);
+  });
+});
+
+describe("#1738 (флаг tale_names без family_names): посвящение готовой сказки на экране — как в PDF", () => {
+  it("внук появился после написания: без флага обложка зовёт и его, с флагом — только тех, кому написали", async () => {
+    vi.stubEnv("FLAGS_ON", "none");
+    const { boss, book } = await own(GRANDMOTHER);
+    await write(book, boss);
+    const pdf = await taleForPdf(book.id, "ru");
+    await book.add("pavel", ["Орлов Марк", "m", 2003]);
+    const off = await look(book, boss);
+    expect(off.dedication).toBeUndefined();
+    expect(names(off)).toEqual(["Тимур", "Марк"]); // обложка берёт этот список — расходится с PDF
+
+    vi.stubEnv("FLAGS_ON", "tale_names");
+    const on = await look(book, boss);
+    expect(on.dedication!.map((g) => g.name)).toEqual(["Тимур"]);
+    expect(pdf.dedication).toEqual(["Тимур"]);
+    expect(names(on)).toEqual(["Тимур", "Марк"]); // выбор для новой сказки — по нынешнему древу
+    expect(await taleForPdf(book.id, "ru")).toEqual(pdf);
+  });
+});
+
 // ---------------- «Сказка 2.0» ----------------
 
 describe("«Сказка» по шагам", () => {
