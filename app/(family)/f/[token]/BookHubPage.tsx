@@ -122,6 +122,9 @@ export async function BookHubPage({
     audiobookFlag ? audiobookRows(family.id).then(hubState) : null,
   ]);
   const hasPaidBook = owned.length > 0;
+  // #1680: скидку на вторую книгу обещаем только тому, кому её дадут: связь с плательщиком пишется по праву «pay» (та же проверка,
+  // что у POST /api/families). Рассказчик по ссылке и соавтор могут начать новую книгу, но без обещания; сбой проверки — тоже без него.
+  const secondBookOffer = hasPaidBook && !readOnly && Boolean(await familyForAction(token, "pay").catch(() => null));
   // В1d (флаг book_editions): режим версий — «Глава «Корни» бесплатно…» до оплаты, «Глава 2 из 5» и строка апгрейда после;
   // флаг выключен или книга куплена без версии — null, прежняя «Глав начато: N из 8»
   const editions = await familyEditionState(family, owned);
@@ -243,13 +246,14 @@ export async function BookHubPage({
       )}
       {hasPaidBook && !readOnly && (
         <Link
-          href={`/start?from=${encodeURIComponent(token)}`}
+          href={secondBookOffer ? `/start?from=${encodeURIComponent(token)}` : "/start"}
           data-testid="second-book"
+          data-offer={secondBookOffer ? "discount" : "none"}
           className={c.second}
         >
           <span className="flex flex-col">
             <span className="font-semibold">{t("book.second.title")}</span>
-            <span className={c.cardNote}>{t("book.second.note", { pct: SECOND_BOOK_PCT })}</span>
+            {secondBookOffer && <span className={c.cardNote}>{t("book.second.note", { pct: SECOND_BOOK_PCT })}</span>}
           </span>
           <span className="text-seal">→</span>
         </Link>
