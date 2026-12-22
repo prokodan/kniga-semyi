@@ -10,6 +10,7 @@ import { RegionUnavailableError, regionsRouting } from "@/lib/db";
 import { keystoreFor } from "@/lib/db/keys/server";
 import { SqlMoveStore } from "@/lib/db/move/store";
 import { moveFamilyIndex, payerHmac, payerIndex, regionIndexStore } from "@/lib/db/region-index";
+import { runInRegion } from "@/lib/db/region-scope";
 import { tokenConfig } from "@/lib/db/token-service";
 import { dataRegion } from "@/lib/hosting";
 import { envLabel, sendAccessAlert } from "@/lib/privacy/server";
@@ -18,6 +19,7 @@ import { objectStoreFor } from "@/lib/db/storage/server";
 import { jobStore } from "@/lib/jobs/client";
 import { toRow } from "@/lib/jobs/queue";
 import { regionInfo } from "@/lib/regions/registry";
+import { rodService } from "@/lib/rod/service";
 import { MOVE_ALERT_WINDOWS, moveAlertStats, type MoveAlertStats } from "./alerts";
 import {
   familyMoveStatus,
@@ -84,6 +86,7 @@ export function moveDeps(): StartDeps | null {
       return jobStore().enqueue(toRow(spec, now), now);
     },
     routing: regionsRouting,
+    rodBack: (familyId, region) => runInRegion(region, async () => void (await rodService()?.resume(familyId))),
     regionStatus: (id) => regionInfo(id)?.status ?? null,
   };
 }

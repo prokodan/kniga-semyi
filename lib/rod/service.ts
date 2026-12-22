@@ -5,7 +5,7 @@ import "server-only";
 // Кто вызывает, уже проверен lib/authz (роль и свежий код — чат Р5б); здесь ещё раз сверяется, что книга и вправду этого владельца.
 // Имён и текстов здесь нет: на входе и выходе только id.
 import { randomUUID } from "node:crypto";
-import { inviteTokens, rodStore, type InviteTokens, type RodReader, type RodStore, type WorldScope } from "@/lib/db/rod";
+import { inviteTokens, rodStore, type InviteTokens, type RodAwayInfo, type RodReader, type RodStore, type WorldScope } from "@/lib/db/rod";
 import { flag } from "@/lib/flags";
 import type { RodConsent, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember, RodMode } from "@/lib/types";
 import { INVITE_MS, REQUEST_MS, rodLimits, type RodLimits } from "./limits";
@@ -107,6 +107,7 @@ export class RodService {
       deceased: (f) => store.deceased(f),
       consents: (f) => store.consents(f),
       events: (f, n) => store.events(f, n),
+      awayRods: (f) => store.awayRods(f),
       change: async (fn) => void ops.push(...(await fn(store)).ops),
       setHidden: deny,
       setDeceased: deny,
@@ -354,7 +355,17 @@ export class RodService {
     return this.run({ families: [familyId] }, (p) => p.ownerChanged(familyId));
   }
 
+  /** Книга вернулась из другого региона (переезд или задача rod.notify): показ открывается, Роду — письмо. Повтор безвреден. */
+  resume(familyId: string): Promise<void> {
+    return this.run({ families: [familyId] }, (p) => p.resume(familyId));
+  }
+
   // ---------------- чтение ----------------
+
+  /** Роды книги, оставшиеся в прежнем регионе: экран объясняет паузу (§9.3). Пусто — объяснять нечего. */
+  pausedElsewhere(familyId: string): Promise<RodAwayInfo[]> {
+    return this.d.store.awayRods(familyId);
+  }
 
   /** Роды, где книга состоит. Пока запрос не подтверждён — пусто: чужого до «Да, это наши» здесь нет. */
   async forBook(familyId: string): Promise<RodSnapshot[]> {

@@ -21,7 +21,15 @@ export interface RodWorld {
   owners: ReadonlyMap<string, string>;
   /** Книга → сколько людей в её древе */
   people: ReadonlyMap<string, number>;
+  /**
+   * Книги, уехавшие в другой регион (awayKey): строка «на паузе», а её скрепки и родство отложены (lib/db/rod/away.ts). told — семьям Рода
+   * уже сказали. Возвращается книга отдельным шагом (resume).
+   */
+  away?: ReadonlyMap<string, { told: boolean }>;
 }
+export const awayKey = (rod: string, family: string): string => `${rod} ${family}`;
+/** Слово родства уехавшей книги: само слово уехало с ней (rod_away.kin), здесь осталась только связь. */
+export const KIN_AWAY = "—";
 
 export type RodOp =
   | { op: "rod.add"; rod: string }
@@ -35,6 +43,7 @@ export type RodOp =
   | { op: "hint.move"; id: string; rod: string }
   | { op: "invite.put"; invite: RodInvite }
   | { op: "discounts.copy"; from: string; to: string }
+  | { op: "away.told"; family: string }
   | { op: "event"; type: RodEventType; rod: string; family: string; about: string | null; people: number | null };
 
 /** Коды отказа — текст для человека пишет экран. */
@@ -53,7 +62,8 @@ export type RodErrorCode =
   | "full_books"
   | "full_people"
   | "two_rods" // в двух Родах «всё древо» включить нельзя
-  | "wrong_person";
+  | "wrong_person"
+  | "asked_away"; // человек просил убрать его (§10.5): вернуть показ можно, когда оператор закроет просьбу
 
 export class RodError extends Error {
   constructor(readonly code: RodErrorCode) {
@@ -204,14 +214,16 @@ export class RodPlan {
 
   // ---------------- линия предка и скрепки вне её (§8.7) ----------------
 
-  /** Скрепка видна, если оба человека внутри того, что показывают их книги; иначе — на паузе. */
+  /** Скрепка видна, если обе книги на месте и оба человека внутри того, что показывают их книги; иначе — на паузе. */
   private relink(rod: string, family: string) {
+    const paused = (f: string) => this.member(rod, f)?.state === "paused";
     const shown = (f: string, person: string) => this.member(rod, f)?.mode !== "anchor_line" || this.line(rod, f).inside.has(person);
     for (const l of this.linksOf(rod, family)) {
-      const state = shown(l.family_a, l.person_a) && shown(l.family_b, l.person_b) ? "active" : "paused";
+      const state = !paused(l.family_a) && !paused(l.family_b) && shown(l.family_a, l.person_a) && shown(l.family_b, l.person_b) ? "active" : "paused";
       if (state !== l.state) this.putLink({ ...l, state });
     }
-    if (this.member(rod, family)?.mode !== "anchor_line") return;
+    // линию уехавшей книги здесь посчитать не по чему: её ждущие скрепки не трогаем до возвращения
+    if (this.member(rod, family)?.mode !== "anchor_line" || paused(family)) return;
     const { inside } = this.line(rod, family);
     for (const l of [...this.w.links]) {
       if (l.rod_id !== rod || l.state !== "pending") continue;
@@ -691,15 +703,49 @@ export class RodPlan {
     this.remove(rod, [by.familyId]);
   }
 
-  /** Книгу удаляют: как выход из всех Родов, а её приглашения и чужие запросы к ней гаснут. */
-  bookGone(family: string) {
+  /** Запросы книги и к ней, её открытые приглашения */
+  private dropAsks(family: string) {
     for (const m of [...this.w.members]) {
       if (m.state !== "requested" || (m.family_id !== family && m.sponsor_family !== family)) continue;
       this.dropMember(m.rod_id, m.family_id);
       if (m.family_id !== family) this.event("declined", m.rod_id, m.family_id);
     }
     for (const v of [...this.w.invites]) if (v.family_id === family && RodPlan.inviteOpen(v, this.i.now)) this.putInvite({ ...v, revoked_at: this.at });
+  }
+
+  /** Книгу удаляют: как выход из всех Родов, а её приглашения и чужие запросы к ней гаснут. */
+  bookGone(family: string) {
+    this.dropAsks(family);
     for (const m of this.rodsOf(family)) this.remove(m.rod_id, [family]);
+  }
+
+  // ---------------- переезд книги в другой регион (§8.6, §9.3) ----------------
+
+  /**
+   * Книга уехала (строки уже отложены). В составе она остаётся, показа нет ни в одну сторону. Гаснет то, чему нужен её владелец здесь:
+   * запросы, открытые приглашения, подсказки. Слова родства её рассказчика уехали с ней.
+   */
+  paused(family: string) {
+    this.dropAsks(family);
+    for (const h of [...this.w.hints]) if (h.from_family === family || h.to_family === family) this.dropHint(h.id);
+    for (const c of this.w.claims) if (c.family_id === family && c.kin !== KIN_AWAY) this.ops.push({ op: "claim.put", claim: { ...c, kin: KIN_AWAY } });
+    for (const m of this.rodsOf(family)) {
+      const away = this.w.away?.get(awayKey(m.rod_id, family));
+      if (!away) continue;
+      this.relink(m.rod_id, family);
+      if (!away.told) this.tellAll("paused", m.rod_id, family, [family]);
+    }
+    this.ops.push({ op: "away.told", family });
+  }
+
+  /** Книга снова здесь: показ возвращается, скрепки — те, что остались. Повторный вызов ничего не меняет и никого не беспокоит. */
+  resume(family: string) {
+    for (const m of this.rodsOf(family)) {
+      if (this.w.away?.has(awayKey(m.rod_id, family))) continue;
+      if (m.state === "paused") this.putMember({ ...m, state: "active" });
+      this.relink(m.rod_id, family);
+      if (m.state === "paused") this.tellAll("resumed", m.rod_id, family, [family]);
+    }
   }
 
   /** Книгу передали: в Роде она остаётся, семьи Рода узнают, что владелец новый. Прежние ссылки-приглашения гаснут. */

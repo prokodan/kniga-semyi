@@ -715,6 +715,7 @@ export interface PersonRequests {
   reminded_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   decided_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   answered_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  notified_at: ColumnType<string | null, string | Date | null | undefined, string | Date | null>;
 }
 
 export interface PinAttempts {
@@ -1071,6 +1072,20 @@ export interface RodHidden {
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface RodAway {
+  family_id: string;
+  home_region: string;
+  rods: Generated<number>;
+  kin: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  since: ColumnType<string, string | Date | undefined, string | Date>;
+}
+export interface RodParked {
+  family_id: string;
+  rod_id: string;
+  data: Json;
+  told: Generated<boolean>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
 export interface RodHintBlocks {
   family_id: string;
   from_family: string;
@@ -1412,6 +1427,7 @@ export interface DB {
   review_links: ReviewLinks;
   review_reward_holders: ReviewRewardHolders;
   review_rewards: ReviewRewards;
+  rod_away: RodAway;
   rod_consents: RodConsents;
   rod_credits: RodCredits;
   rod_discounts: RodDiscounts;
@@ -1423,6 +1439,7 @@ export interface DB {
   rod_kin_claims: RodKinClaims;
   rod_links: RodLinks;
   rod_members: RodMembers;
+  rod_parked: RodParked;
   rods: Rods;
   sessions: Sessions;
   staff: Staff;

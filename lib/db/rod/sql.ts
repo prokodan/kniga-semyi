@@ -3,24 +3,25 @@
 import { withTx, xactLock, type DbOrTx, type Tx } from "@/lib/db/sql/core";
 import type { RodConsent, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember } from "@/lib/types";
 import type { RodHintRef, RodOp, RodWorld } from "@/lib/rod/state";
-import type { NewConsent, RodReader, RodStore, WorldScope } from "./store";
+import { Away } from "./away";
+import { CLAIM, INVITE, LINK, MEMBER, ROD_LOCK } from "./columns";
+import type { NewConsent, RodAwayInfo, RodReader, RodStore, WorldScope } from "./store";
 
-const INVITE = ["id", "family_id", "anchor_person", "rod_id", "separate", "created_by", "created_at", "expires_at", "revoked_at", "used_at", "used_by"] as const;
-const MEMBER = ["rod_id", "family_id", "state", "mode", "sponsor_family", "hide_children", "requested_at", "joined_at"] as const;
-const LINK = ["id", "rod_id", "family_a", "person_a", "family_b", "person_b", "origin", "state", "proposed_family", "created_by", "confirmed_by", "created_at"] as const;
-const CLAIM = ["id", "rod_id", "family_id", "storyteller_id", "target_family", "target_person", "kin", "created_by", "created_at"] as const;
 const EVENT = ["id", "type", "rod_id", "family_id", "about_family", "people", "created_at", "notified_at"] as const;
 const CONSENT = ["id", "family_id", "person_id", "kind", "text_version", "account_id", "created_at", "revoked_at"] as const;
 
 /** Время из базы — всегда ISO: правила сравнивают моменты, а память и база должны отдавать одно и то же. */
 const iso = <T extends string | null>(v: T): T => (v === null ? v : (new Date(v as string).toISOString() as T));
-/** Порядок замка — один на все Роды: решение читает и меняет несколько Родов сразу, а меняют их редко. */
-const LOCK = "rod";
 
 export class SqlRodReader implements RodReader {
-  constructor(protected readonly db: DbOrTx) {}
+  /** away — отложенные строки уехавших книг: запись (change) дополняет ими шаги того же снимка */
+  constructor(
+    protected readonly db: DbOrTx,
+    private readonly away?: Away,
+  ) {}
 
   async world(s: WorldScope): Promise<RodWorld> {
+    const away = this.away ?? new Away();
     const fam = [...new Set(s.families ?? [])];
     const found = fam.length
       ? await this.db
@@ -30,8 +31,9 @@ export class SqlRodReader implements RodReader {
           .where((eb) => eb.or([eb("family_id", "in", fam), eb("sponsor_family", "in", fam)]))
           .execute()
       : [];
-    const rods = [...new Set([...(s.rods ?? []), ...found.map((r) => r.rod_id)])];
+    const rods = [...new Set([...(s.rods ?? []), ...found.map((r) => r.rod_id), ...(await away.load(this.db, { families: fam }))])];
     const has = rods.length > 0;
+    await away.load(this.db, { rods });
     const members = has ? await this.db.selectFrom("rod_members").select(MEMBER).where("rod_id", "in", rods).execute() : [];
     const links = has ? await this.db.selectFrom("rod_links").select(LINK).where("rod_id", "in", rods).execute() : [];
     const claims = has ? await this.db.selectFrom("rod_kin_claims").select(CLAIM).where("rod_id", "in", rods).execute() : [];
@@ -60,7 +62,7 @@ export class SqlRodReader implements RodReader {
           .groupBy("family_id")
           .execute()
       : [];
-    return {
+    const world: RodWorld = {
       members: members.map((m) => ({ ...m, requested_at: iso(m.requested_at), joined_at: iso(m.joined_at) }) as RodMember),
       links: links.map((l) => ({ ...l, created_at: iso(l.created_at) }) as RodLink),
       claims: claims.map((c) => ({ ...c, created_at: iso(c.created_at) }) as RodKinClaim),
@@ -69,6 +71,7 @@ export class SqlRodReader implements RodReader {
       owners: new Map(owners.map((o) => [o.family_id, o.account_id])),
       people: new Map(families.map((f) => [f, Number(people.find((p) => p.family_id === f)?.n ?? 0)])),
     };
+    return away.merge(world, new Set(rods));
   }
 
   async inviteByHash(hash: string): Promise<RodInvite | null> {
@@ -109,9 +112,14 @@ const inviteRow = (v: RodInvite): RodInvite => ({
 export class SqlRodStore extends SqlRodReader implements RodStore {
   async change(fn: Parameters<RodStore["change"]>[0]): Promise<void> {
     await withTx(this.db, async (tx) => {
-      await xactLock(tx, LOCK);
-      const { ops, hashes } = await fn(new SqlRodReader(tx));
-      for (const op of ops) await apply(tx, op, hashes);
+      await xactLock(tx, ROD_LOCK);
+      const away = new Away();
+      const { ops, hashes } = await fn(new SqlRodReader(tx, away));
+      for (const op of ops) {
+        const live = away.route(op);
+        if (live) await apply(tx, live, hashes);
+      }
+      await away.save(tx);
     });
   }
 
@@ -166,6 +174,11 @@ export class SqlRodStore extends SqlRodReader implements RodStore {
       .orderBy("id")
       .execute();
     return rows.map((r) => ({ ...r, created_at: iso(r.created_at) }) as RodConsent);
+  }
+
+  async awayRods(familyId: string): Promise<RodAwayInfo[]> {
+    const rows = await this.db.selectFrom("rod_away").select(["home_region", "rods", "since"]).where("family_id", "=", familyId).orderBy("since").execute();
+    return rows.map((r) => ({ region: r.home_region, rods: r.rods, since: iso(r.since) }));
   }
 
   async events(familyId: string, limit: number): Promise<RodEvent[]> {
@@ -235,8 +248,20 @@ async function apply(tx: Tx, op: RodOp, hashes?: ReadonlyMap<string, string>): P
       if (rows.length) await tx.insertInto("rod_discounts").values(rows.map((r) => ({ ...r, rod_id: op.to }))).execute();
       return;
     }
+    case "away.told":
+      return; // отмечено в отложенных строках (away.ts)
     case "event":
-      await tx.insertInto("rod_events").values({ type: op.type, rod_id: op.rod, family_id: op.family, about_family: op.about, people: op.people }).execute();
+      // «о ком» могла уехать и уйти из этой базы (Р5е): тогда событие без неё
+      await tx
+        .insertInto("rod_events")
+        .values((eb) => ({
+          type: op.type,
+          rod_id: op.rod,
+          family_id: op.family,
+          about_family: op.about === null ? null : eb.selectFrom("families").select("families.id").where("families.id", "=", op.about),
+          people: op.people,
+        }))
+        .execute();
       return;
   }
 }

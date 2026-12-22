@@ -652,6 +652,8 @@ export interface PersonRequest {
   reminded_at: IsoDateTime | null;
   decided_at: IsoDateTime | null;
   answered_at: IsoDateTime | null;
+  /** Письмо владельцу о просьбе ушло */
+  notified_at: IsoDateTime | null;
 }
 
 /** Счётчик скидок Рода (§11.1, логика — Р6а) */
