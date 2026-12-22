@@ -285,12 +285,12 @@ describe("составное родство (#1688)", () => {
 
   it("чей родственник — назван по имени", () => {
     const people = [{ id: "v", name: "Тян Виктор" }, { id: "a", name: "Анна Петровна" }, { id: "s", name: "Серік" }];
-    expect(read("жена Виктора", { self: "Огай Нелли", people })).toBe("spouse f ← v");
-    expect(read("сын Анны Петровны", { people })).toBe("child m ← a");
-    expect(read("Серіктің әйелі", { people })).toBe("spouse f ← s");
-    expect(read("Viktor's wife", { people: [{ id: "v", name: "Viktor" }] })).toBe("spouse f ← v");
-    expect(read("wife of Viktor", { people: [{ id: "v", name: "Viktor" }] })).toBe("spouse f ← v");
-    expect(read("жена Виктора", { people: [...people, { id: "v2", name: "Виктор Ли" }] })).toBe("unclear");
+    expect(read("жена Виктора", { self: "Огай Нелли", people: () => people })).toBe("spouse f ← v");
+    expect(read("сын Анны Петровны", { people: () => people })).toBe("child m ← a");
+    expect(read("Серіктің әйелі", { people: () => people })).toBe("spouse f ← s");
+    expect(read("Viktor's wife", { people: () => [{ id: "v", name: "Viktor" }] })).toBe("spouse f ← v");
+    expect(read("wife of Viktor", { people: () => [{ id: "v", name: "Viktor" }] })).toBe("spouse f ← v");
+    expect(read("жена Виктора", { people: () => [...people, { id: "v2", name: "Виктор Ли" }] })).toBe("unclear");
     expect(read("брат Анны", { narrator: "Анна Ким" })).toBe("sibling m");
     const kin = parseKinPhrase("жена брата Коли");
     expect(kin && kin !== "unclear" ? kin.kin.steps?.[0] : null).toEqual({ k: "B", g: "m", name: "Коли" });

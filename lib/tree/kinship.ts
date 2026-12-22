@@ -282,8 +282,13 @@ export const KO_PARTICLE = "(?:께서|에게|한테|이랑|랑|가|는|은|를|�
 export const TR_KIN_TAIL = "(?:cığım|ciğim|cuğum|cüğüm|m)?(?:ız|iz|uz|üz)?(?:nın|nin|ın|in|un|ün|yı|yi|ya|ye|yla|yle|la|le|dan|den|da|de|dır|dir|ı|i|a|e)?";
 const TR_KIN = new Set(["annem", "anneciğim", "anam", "anacığım", "baba", "babacığım", "babaanne", "anneanne", "büyükanne", "ninem", "nineciğim", "dede", "dedeciğim", "büyükbaba"]);
 
+/** Слова таблиц, приведённые один раз: их столько же, сколько в TERMS и словах-обращениях */
+const NORM = new Map<string, string>();
+
 function wordAt(text: string, word: string): number {
-  const w = norm(word);
+  let w = NORM.get(word);
+  if (w === undefined) NORM.set(word, (w = norm(word)));
+  if (!text.includes(w)) return -1; // слова нет — выражение ниже не соберём (так почти для каждого слова таблицы)
   const tail = /[가-힣]$/u.test(w) ? KO_PARTICLE : TR_KIN.has(w) ? TR_KIN_TAIL : "";
   const m = new RegExp(`(^|[^\\p{L}])(${w})${tail}(?=$|[^\\p{L}])`, "u").exec(text);
   return m ? m.index + (m[1] ?? "").length : -1;

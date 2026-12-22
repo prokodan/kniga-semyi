@@ -124,7 +124,7 @@ export interface TreePlan {
   /** Новые люди словаря (kind=person, source=auto) — с заранее выданным id, чтобы на них ссылались рёбра */
   people: (Omit<TreePerson, "same_as"> & { kind: "person" })[];
   /** Пол из слова родства — только где пусто */
-  genders: { id: string; gender: TreeGender }[];
+  genders: { id: string; gender: TreeGender | null }[];
   /** storytellers.entity_id */
   links: { storytellerId: string; entityId: string }[];
   edges: (TreeEdge & { source: "auto" })[];
@@ -233,9 +233,9 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
   // ---- Р1в: слово родства → кем приходится. Без флага — прежний разбор ----
   const unclear = new Map<string, string>();
   const later: { person: string; narrator: string | null; text: string; self: string }[] = [];
-  const known = src.kin ? knownPeople(src, canon) : [];
+  let known: ReturnType<typeof knownPeople> | null = null;
   const phrase = (text: string | null | undefined, narrator: string | null, self: string, value = false): KinPhrase =>
-    parseKinPhrase(text, { self, value, people: known, narrator: narrator ? byId.get(narrator)?.name_ru : null });
+    parseKinPhrase(text, { self, value, people: () => (known ??= knownPeople(src, canon)), narrator: narrator ? byId.get(narrator)?.name_ru : null });
   /** Кем приходится: сначала родство, потом само имя («отец», «Дочь брата») */
   const readKin = (relation: string | null | undefined, name: string | null, narrator: string | null, self: string): KinPhrase => {
     if (!src.kin) {
@@ -395,11 +395,12 @@ export function planTree(src: TreeSource, newId: () => string = () => crypto.ran
     const now = claims.find((c) => c.person === p && c.narrator === canon(o.narrator)) ?? claims.find((c) => c.person === p);
     if (!now || now.narrator !== canon(o.narrator) || now.kin.role !== o.kin.role || now.kin.gender !== o.kin.gender) misread.set(p, o.kin);
   }
-  // пол, который автоматика взяла из чужого слова («жены брат» → «жена»)
+  // пол, который автоматика взяла из чужого слова («жены брат» → «жена»); по-новому пол не ясен («babamın kardeşi») — пусто
   for (const [id, was] of misread) {
     const p = byId.get(id)!;
-    const now = claims.find((c) => c.person === id)?.kin.gender;
-    if (!now || p.source === "family" || p.gender !== was.gender || p.gender === now) continue;
+    const claimed = claims.find((c) => c.person === id);
+    const now = claimed?.kin.gender ?? null;
+    if (!claimed || !p.gender || p.source === "family" || p.gender !== was.gender || p.gender === now) continue;
     p.gender = now;
     plan.genders.push({ id, gender: now });
   }
@@ -550,6 +551,7 @@ function knownPeople(src: TreeSource, canon: (id: string) => string): { id: stri
 
 /** Р1в: кем считал людей прежний разбор — только если в семье есть слова, которые новый понимает иначе. */
 function oldPlan(src: TreeSource): TreePlan | null {
+  if (!src.relations.some((r) => r.source === "auto")) return null; // древо ещё не собирали — исправлять нечего
   const texts = new Set([
     ...src.chapters.flatMap((c) => (c.facts ?? []).filter((f) => f.type === "person").flatMap((f) => [f.relation, f.value])),
     ...src.entities.filter((e) => e.kind === "person").flatMap((e) => [e.description, e.name_ru]),
@@ -560,7 +562,7 @@ function oldPlan(src: TreeSource): TreePlan | null {
     const now = parseKinPhrase(t);
     return !now || now === "unclear" || now.kin.role !== was.role || now.kin.gender !== was.gender;
   });
-  if (!differs || !src.relations.some((r) => r.source === "auto")) return null;
+  if (!differs) return null;
   let n = 0;
   // связи — как если бы семья ничего не правила: по ним видно, чьё место в базе от автоматики
   return planTree({ ...src, kin: false, relations: [], entities: src.entities.map((e) => ({ ...e })) }, () => `was-${++n}`, new Map());
@@ -577,7 +579,7 @@ export function applyPlan(src: TreeSource, plan: TreePlan): TreeSource {
     storytellers: src.storytellers.map((s) => (links.has(s.id) ? { ...s, entity_id: links.get(s.id)! } : s)),
     entities: [
       ...src.entities.map((e) => {
-        const g = genders.has(e.id) ? { ...e, gender: genders.get(e.id)! } : e;
+        const g = genders.has(e.id) ? { ...e, gender: genders.get(e.id) ?? null } : e;
         return merges.has(e.id) ? { ...g, same_as: merges.get(e.id)! } : g;
       }),
       ...plan.people.map((p) => ({ ...p, same_as: null })),

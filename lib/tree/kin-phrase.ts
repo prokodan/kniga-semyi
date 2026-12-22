@@ -14,8 +14,8 @@ export interface KinPhraseCtx {
   self?: string | null;
   /** Кто рассказывает: «брат Анны» в книге Анны — её брат */
   narrator?: string | null;
-  /** Другие люди семьи: «жена Виктора» — жена человека, которого мы знаем */
-  people?: readonly { id: string; name: string }[];
+  /** Другие люди семьи: «жена Виктора» — жена человека, которого мы знаем. Спрашиваем, только когда в тексте есть чужое имя */
+  people?: () => readonly { id: string; name: string }[];
   /** Текст — имя человека («бабушка Аня»), а не родство: одно незнакомое прежнему разбору слово роднёй не делаем */
   value?: boolean;
 }
@@ -81,7 +81,7 @@ type Whose = { of?: string } | "unclear" | "self";
 /** «Жена Виктора»: чьё это имя в тексте — самого человека, рассказчика, другого известного человека. */
 function whose(names: string[], ctx: KinPhraseCtx, declined: (w: string) => boolean): Whose {
   const mine = names.every((n) => wordsOf(ctx.self ?? "").some((w) => sameName(w, n)));
-  const hits = (ctx.people ?? []).filter((p) => {
+  const hits = (ctx.people?.() ?? []).filter((p) => {
     const own = wordsOf(p.name);
     if (!names.every((n) => own.some((w) => sameName(w, n)))) return false;
     // имя в именительном падеже — подпись самого человека («брат Виктор»), а не «чей»; корейские имена не склоняются — нужны два слова
@@ -195,7 +195,7 @@ function readKk(raw: string[], ctx: KinPhraseCtx): Read {
     }
     const g = /^(.+?)[ндт][ыі]ң$/u.exec(raw[i]!);
     if (!items.length && g && isUpper(raw[i]!) && !KK_FILL.has(w)) {
-      const who = whose([g[1]!], { ...ctx, people: ctx.people }, () => true);
+      const who = whose([g[1]!], ctx, () => true);
       if (who === "unclear" || who === "self") return "unclear";
       of = who.of;
       continue;
@@ -225,7 +225,7 @@ function readCyr(raw: string[], ctx: KinPhraseCtx, start: boolean): Read {
   let pre: KinStep[] = [];
   let mod: Readonly<Record<string, string>> | null = null;
   let foreign = false; // до слова родства — другое слово: «друг брата», «учительница дочери»
-  let owner: string[] = [];
+  const owner: string[] = [];
   let count = false;
   let after = false; // после слова родства — занятие: «отец шахтёр …»
   let cut = -1;
