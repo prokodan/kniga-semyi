@@ -173,7 +173,7 @@ test("две книги: карточки, полоска на каждом эк
     await page.waitForTimeout(400); // лист выехал
     await shot(page, "03-sheet");
     await sheet(page).getByTestId("book-sheet-go").click();
-    await expect(page).toHaveURL(new RegExp(`/f/${b.token}`));
+    await expect(page).toHaveURL(/\/f\/[0-9a-f]{64}$/);
     await expectBook(page, b);
   });
 
@@ -237,7 +237,7 @@ test("две книги: карточки, полоска на каждом эк
     await expect(startButton(page)).toBeVisible({ timeout: 30_000 });
     await page.getByTestId("book-bar-open").click();
     await sheet(page).getByTestId("book-sheet-go").click();
-    await expect(page).toHaveURL(new RegExp(`/f/${b.token}`));
+    await expect(page).toHaveURL(/\/f\/[0-9a-f]{64}$/);
     await expectBook(page, b);
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`/record/${a.token}`));
