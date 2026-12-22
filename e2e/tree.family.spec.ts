@@ -90,7 +90,8 @@ test("демо: древо семьи — само из глав, правка, 
   await expect(page.locator('input[name="storytellerName"]')).toHaveValue("Валентина");
   // #415 / #416: пол с древа — «Женщина» отмечено заранее (флаг storyteller_gender; в e2e все флаги включены)
   await expect(page.locator('input[name="storytellerGender"][value="f"]')).toBeChecked();
-  await expect(page.getByText(/Вторая книга в семье/)).toBeVisible();
+  // И2 (books_nav): первая книга не оплачена — новая выйдет по полной цене, скидку не обещаем
+  await expect(page.getByText(/Вторая книга в семье/)).toHaveCount(0);
   // #341: анкета не пустая — корё-сарам, корё мар и RU + KR отмечены, поле «Имя по-корейски» на месте
   await expect(page.locator('input[name="packs"][value="koryo"]')).toBeChecked();
   await expect(page.locator('input[name="spoken"][value="ru,koryo"]')).toBeChecked();

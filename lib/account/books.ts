@@ -10,7 +10,8 @@ import "server-only";
 // Сбой чтения одной книги не роняет список: книга остаётся с названием и ролью, без рассказчика и прогресса.
 //
 // Плательщик новой книги — как сегодня в кабинете: самая новая книга, где аккаунт — владелец (/start?from=<её личная ссылка>).
-// Цены второй и третьей книги от флага не зависят (сторож — lib/account/books.test.ts и eval/parity/price-now.test.ts).
+// И2 (#1705, #1687, #1684): скидка — на вторую оплаченную книгу АККАУНТА, от книги-плательщика она не зависит; цену и обещание
+// считает lib/payments/second-book.ts (сторожа — second-book.test.ts, lib/account/books.test.ts, eval/parity/price-now.test.ts).
 import { unstable_rethrow } from "next/navigation";
 import { cache } from "react";
 import { hubChapters } from "@/components/edition/edition-view";
@@ -24,7 +25,8 @@ import { photoUrls } from "@/lib/db/photos";
 import { flag } from "@/lib/flags";
 import { designV3For } from "@/lib/flags/preview";
 import { distinctBooks, editionOfOwned, usesEditions, type OwnedBook } from "@/lib/payments/books";
-import { ownedBooks, paidBooksByRegion, paymentsV2, secondBookDiscountFor } from "@/lib/payments/server";
+import { newBookDiscount } from "@/lib/payments/second-book";
+import { ownedBooks, paidBooksByRegion, paymentsV2 } from "@/lib/payments/server";
 import { otherRegionBooks, type RemoteBook } from "@/lib/regions/peer-server";
 import { entityPhotoPath } from "@/lib/tree";
 
@@ -223,14 +225,14 @@ export async function accountBooks(me: AccountViewer): Promise<AccountBooks | nu
   const mineElsewhere = elsewhere.filter((b) => b.status === "active" && !known.has(b.id) && allows(me.accountId, { family_id: b.id, name: b.name, role: b.role, created_at: "" }, "pay"));
   const [there, newBook] = await Promise.all([
     paidBooksByRegion(mineElsewhere.map((b) => ({ familyId: b.id, region: b.region }))).catch(() => 0),
-    newBookStart(books),
+    newBookStart(me, books),
   ]);
   return { books, elsewhere, paidBooks: here + there, newBook };
 }
 
-/** «Начать новую книгу»: ссылка с плательщиком, как у «Создать ещё книгу» сейчас, и правда ли будет скидка. */
-export async function newBookStart(books: readonly Pick<AccountBook, "familyId" | "token" | "canPay">[]): Promise<NewBookStart> {
+/** «Начать новую книгу»: ссылка с плательщиком, как у «Создать ещё книгу» сейчас, и правда ли будет скидка (считаем по аккаунту). */
+export async function newBookStart(me: AccountViewer, books: readonly Pick<AccountBook, "familyId" | "token" | "canPay">[]): Promise<NewBookStart> {
   const payer = newBookPayer(books);
-  if (!payer?.token) return { href: "/start", payerFamilyId: null, discount: false };
-  return { href: `/start?from=${payer.token}`, payerFamilyId: payer.familyId, discount: await secondBookDiscountFor(payer.familyId) };
+  if (!payer?.token) return { href: "/start", payerFamilyId: null, discount: await newBookDiscount(me, null) };
+  return { href: `/start?from=${payer.token}`, payerFamilyId: payer.familyId, discount: await newBookDiscount(me, payer.familyId) };
 }

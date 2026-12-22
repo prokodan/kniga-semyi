@@ -1,0 +1,118 @@
+import "server-only";
+// И2 (флаг books_nav; решение Данила 22.12 по #1705, #1687, #1684): «−20 % — только на вторую оплаченную книгу аккаунта, откуда бы её
+// ни начали; третья и дальше — полная цена». Здесь одно место, которое считает «сколько других книг уже оплачено», и для цены
+// (payerBooksOf в server.ts → оплата, экран тарифов), и для обещания на экране (newBookDiscount) — разойтись им негде.
+//
+// Чьи книги считаем:
+//   • у книги есть владелец — книги, где этот аккаунт вправе платить (владелец), во всех регионах. Книга соавтора — не его книга;
+//     переданная книга — книга нового владельца;
+//   • владельца нет, но начали её по ссылке книги с владельцем (вышли из аккаунта, личная ссылка) — считаем по нему же;
+//   • аккаунта нет нигде — null: цена как до флага, по связи family_payers.
+// К книгам аккаунта добавляем связанные с ними книги БЕЗ владельца: первую купили по ссылке без входа, вторую начали уже с аккаунтом —
+// скидка на вторую остаётся, а третья её не получит. Связанная книга с другим владельцем — чужая, не считаем.
+//
+// Сбой чтения — исключение: цена без скидки, обещания нет (ловят вызывающие).
+import { unstable_rethrow } from "next/navigation";
+import { authService, currentAccount } from "@/lib/auth/server";
+import type { MyFamily } from "@/lib/auth/store";
+import { can, type FamilyRole } from "@/lib/authz";
+import { familyForAction } from "@/lib/authz/server";
+import { runInRegion } from "@/lib/db/region-scope";
+import { flag } from "@/lib/flags";
+import { distinctBooks } from "./books";
+import { paidBooksByRegion, paymentsV2, serverPayments } from "./server";
+
+/** Кто платит: аккаунт и чтение его книг (сервис входа). */
+export interface Buyer {
+  accountId: string;
+  service: {
+    myFamilies(accountId: string): Promise<MyFamily[]>;
+    emailHmacOf(accountId: string): Promise<string | null>;
+  };
+}
+
+/** Считаем скидку по аккаунту: решает окружение (как booksNavOn), поэтому цена и обещание переключаются вместе. */
+export const accountDiscountOn = (): boolean => flag("books_nav") && paymentsV2();
+
+const mayPay = (accountId: string, familyId: string, role: FamilyRole) => can({ kind: "member", familyId, role, accountId, fresh: false }, { action: "pay", family: { id: familyId } }) === "ok";
+
+/** Владелец книги или null; вход выключен или не настроен — владельцев нет. */
+async function ownerOf(familyId: string): Promise<Buyer | null> {
+  const auth = authService();
+  if (!auth.ok) return null;
+  const accountId = await auth.service.bookOwner(familyId);
+  return accountId ? { accountId, service: auth.service } : null;
+}
+
+async function countPaid(families: readonly string[]): Promise<number> {
+  const p = serverPayments();
+  const owned = await Promise.all(families.map((id) => p.ownedBooksOf(id)));
+  return owned.reduce((sum, books) => sum + distinctBooks(books), 0);
+}
+
+/** Оплаченные книги аккаунта в других регионах (regions_v1), кроме `known`. */
+async function paidElsewhere(buyer: Buyer, known: ReadonlySet<string>): Promise<number> {
+  if (!flag("regions_v1")) return 0;
+  const { otherRegionBooks } = await import("@/lib/regions/peer-server");
+  const hmac = await buyer.service.emailHmacOf(buyer.accountId);
+  const there = hmac ? await otherRegionBooks(hmac) : [];
+  return paidBooksByRegion(there.filter((b) => b.status === "active" && !known.has(b.id) && mayPay(buyer.accountId, b.id, b.role)).map((b) => ({ familyId: b.id, region: b.region })));
+}
+
+/** Сколько РАЗНЫХ книг оплатил аккаунт, кроме книги `except`; `linked` — книги, связанные с той, чью цену считаем. */
+function accountPaidBooks(buyer: Buyer, linked: readonly string[], except: string | null): Promise<number> {
+  // книги аккаунта лежат там же, где его вход, — область запроса могла уйти в регион открытой книги
+  return runInRegion(null, () => paidHere(buyer, linked, except));
+}
+
+async function paidHere(buyer: Buyer, linked: readonly string[], except: string | null): Promise<number> {
+  const store = serverPayments().store;
+  const mine = (await buyer.service.myFamilies(buyer.accountId)).filter((b) => mayPay(buyer.accountId, b.family_id, b.role)).map((b) => b.family_id);
+  const around = await Promise.all(mine.filter((id) => id !== except).map(async (id) => [...(await store.payerGroup(id)), ...(await store.payerFamilies(id))]));
+  const own = new Set(mine);
+  const others = [...new Set([...linked, ...around.flat()])].filter((id) => id !== except && !own.has(id));
+  const free = await Promise.all(others.map(async (id) => ((await ownerOf(id)) ? null : id)));
+  const here = [...mine.filter((id) => id !== except), ...free.filter((id) => id !== null)];
+  return (await countPaid(here)) + (await paidElsewhere(buyer, new Set([...here, ...(except ? [except] : [])])));
+}
+
+/** Цена: сколько других книг уже оплатил аккаунт этой книги. null — аккаунта нет или флаг выключен: считать как раньше. */
+export async function accountBooksFor(familyId: string): Promise<number | null> {
+  if (!accountDiscountOn()) return null;
+  const group = await serverPayments().store.payerGroup(familyId); // первым идёт плательщик
+  const buyer = (await ownerOf(familyId)) ?? (group[0] ? await ownerOf(group[0]) : null);
+  return buyer ? accountPaidBooks(buyer, group, familyId) : null;
+}
+
+/**
+ * Обещание: выйдет ли со скидкой «вторая книга» книга, которую СЕЙЧАС начнёт этот аккаунт (null — не вошёл) от книги-плательщика
+ * payerFamilyId (null — без неё). Счёт тот же, что у цены сразу после создания книги; сбой — «скидки нет», а не догадка.
+ */
+export async function newBookDiscount(me: Buyer | null, payerFamilyId: string | null): Promise<boolean> {
+  if (!accountDiscountOn()) return false;
+  try {
+    const linked = payerFamilyId ? [payerFamilyId, ...(await serverPayments().store.payerFamilies(payerFamilyId))] : [];
+    const buyer = me ?? (payerFamilyId ? await ownerOf(payerFamilyId) : null);
+    return (buyer ? await accountPaidBooks(buyer, linked, null) : await countPaid(linked)) === 1;
+  } catch (e) {
+    console.warn("[payments] скидка на новую книгу:", e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
+/**
+ * То же для экрана: кто открыл страницу и по какой ссылке начнут книгу. Плательщик — по тому же праву «pay», что в POST /api/families:
+ * по чужой ссылке связи не будет. null — флаг выключен, экран решает по-старому.
+ */
+export async function newBookOffer(from: string | null | undefined): Promise<{ discount: boolean } | null> {
+  if (!flag("books_nav")) return null;
+  if (!paymentsV2()) return { discount: false };
+  try {
+    const [me, payer] = await Promise.all([currentAccount(), from ? runInRegion(null, () => familyForAction(from, "pay")) : null]);
+    return { discount: await newBookDiscount(me, payer?.family.id ?? null) };
+  } catch (e) {
+    unstable_rethrow(e);
+    console.warn("[payments] обещание скидки:", e instanceof Error ? e.message : e);
+    return { discount: false };
+  }
+}
