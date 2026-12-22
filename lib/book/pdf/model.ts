@@ -263,6 +263,8 @@ export interface BookTreeBranch {
   key: string;
   name: string;
   rows: BookTreeRow[];
+  /** Р4б: не ветвь, а страница «Ещё родные» древа семьи — люди без потомков, которых нет на ядре */
+  rest?: boolean;
 }
 
 /** «Лесенка»: родословная по одной линии, только имена — от самого старшего к рассказчику */
@@ -277,6 +279,8 @@ export interface BookTree {
   core: BookTreeCore;
   branches: BookTreeBranch[];
   ladder: BookTreeLadder | null;
+  /** Р4б (флаг family_names): древо всей семьи — из всех книг владельца, снимок на эту дату (ISO). Нет — древо этой книги, как раньше */
+  asOf?: string;
 }
 
 /** Второй язык, который книга умеет печатать (шрифт и подписи — document.tsx). */

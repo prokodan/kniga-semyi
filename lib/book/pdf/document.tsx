@@ -14,6 +14,7 @@ import type { ChapterPiece } from "../chapters";
 import { chapterVoiceCaption, voiceCaption, type NarratorGender } from "../narrator";
 import { FAMILY_KO, FAMILY_RU } from "./fonts";
 import { COLOR, PAGE, TYPE } from "./theme";
+import { branchTitle, familyTreeNote } from "./tree-note";
 
 /** Номера страниц глав: заполняется на первом проходе, используется в оглавлении на втором. */
 export type PageMap = Record<string, number>;
@@ -579,7 +580,7 @@ function TreeCorePage({ tree, second, pages }: { tree: BookTree; second: SecondL
       {core.looseGrandchildren.length > 0 && (
         <Text style={{ fontSize: 6.5, color: COLOR.inkSoft, textAlign: "center", marginTop: 8 }}>{`Внуки: ${core.looseGrandchildren.join(", ")}`}</Text>
       )}
-      <Text style={{ fontSize: 7, color: COLOR.muted, marginTop: 10, textAlign: "center" }}>Древо собрано из рассказов книги и поправлено семьёй.</Text>
+      <Text style={{ fontSize: 7, color: COLOR.muted, marginTop: 10, textAlign: "center" }}>{tree.asOf ? familyTreeNote(tree.asOf, "ru") : "Древо собрано из рассказов книги и поправлено семьёй."}</Text>
     </View>
   );
 }
@@ -589,10 +590,10 @@ function TreeBranchPage({ branch, second, collect }: { branch: BookTree["branche
   return (
     <View>
       <PageMark id={branch.key} collect={collect} />
-      <TreeHead title={`Ветвь ${branch.name}`} ko={null} />
+      <TreeHead title={branchTitle(branch)} ko={null} />
       {branch.rows.map((row, i) => (
         <View key={i}>
-          {i > 0 && <Stem />}
+          {i > 0 && !branch.rest && <Stem />}
           <TreeRowView row={row} second={second} />
         </View>
       ))}

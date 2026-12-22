@@ -5,6 +5,8 @@
 //    «семья — стр. N».
 // 3. «Лесенка» — родословная по одной линии, только имена (жеті ата у kz), если известно ≥ 3 предков.
 // Печатные карточки без фото. Экранное древо (layout.ts) не меняется.
+// 4. Р4б (флаг family_names, opts.family): галочка «Добавить древо семьи» — модель слоя «семья» (все книги владельца). Ядро то
+//    же; кого на нём нет или кто там только плашкой — своими страницами: «Ветвь <имя>» и «Ещё родные». Без галочки — ни строки нового.
 import type { BookTree, BookTreeBranch, BookTreeChild, BookTreeLadder, BookTreePerson, BookTreeRow } from "@/lib/book/pdf/model";
 import { byAlphabet } from "@/lib/book/level/alphabet";
 import { isKinOnlyName } from "./kinship";
@@ -30,7 +32,7 @@ const CHILD = /^(дочь|сын|ребёнок)$/;
 const GRANDCHILD = /^(внучка|внук)$/;
 const ANCESTOR = /(предок|предки|ата-баба|арғы ата|жеті ата)/i;
 
-export function treeForBook(model: TreeModel, langs: readonly string[], opts: { source?: TreeSource } = {}): BookTree | null {
+export function treeForBook(model: TreeModel, langs: readonly string[], opts: { source?: TreeSource; /** Р4б: древо семьи; asOf — дата снимка (ISO) */ family?: { asOf: string } } = {}): BookTree | null {
   if (model.nodes.length + model.hidden.length < 2) return null;
   const lang = rowLang(langs);
   const all = inOrder([...model.nodes, ...model.hidden]);
@@ -117,6 +119,8 @@ export function treeForBook(model: TreeModel, langs: readonly string[], opts: { 
   const spouseCards = cardsWithSpouses <= CHILD_CARDS; // не влезают — супруг строкой в карточке ребёнка
   const placedGk = new Set<string>();
   const branches: BookTreeBranch[] = [];
+  /** Кто напечатан на страницах «Ветвь» — нужно только древу семьи */
+  const onBranches = new Set<string>();
   const list: BookTreeChild[] = kidIds.map((id) => {
     const ks = kidSpouse(id);
     const gk = uniq([...children(id), ...ks.flatMap(children)]).sort(byBirth);
@@ -132,20 +136,51 @@ export function treeForBook(model: TreeModel, langs: readonly string[], opts: { 
     .filter((id) => !placedGk.has(id))
     .map((id) => byId.get(id)!.name);
 
-  function branchOf(id: string, key: string): BookTreeBranch {
-    const out: BookTreeRow[] = [row(1, [pair(id, kidSpouse(id).slice(0, 1))])];
+  function branchOf(id: string, key: string, from = 1, fresh: (id: string) => boolean = () => true): BookTreeBranch {
+    const top = pair(id, kidSpouse(id).slice(0, 1));
+    const out: BookTreeRow[] = [row(from, [top])];
+    top.forEach((x) => onBranches.add(x));
     let gen = [id, ...kidSpouse(id)];
-    for (let rel = 2; rel <= 6; rel++) {
-      const next = uniq(gen.flatMap(children)).sort(byBirth);
+    for (let rel = from + 1; rel <= 6; rel++) {
+      const next = uniq(gen.flatMap(children)).filter(fresh).sort(byBirth);
       if (!next.length) break;
-      const withSp = uniq([...next, ...next.flatMap((x) => spouses(x).slice(0, 1))]);
+      const withSp = uniq([...next, ...next.flatMap((x) => spouses(x).filter(fresh).slice(0, 1))]);
       out.push(row(rel, units(withSp)));
+      withSp.forEach((x) => onBranches.add(x));
       gen = withSp;
     }
     return { key, name: byId.get(id)!.name, rows: out };
   }
 
+  if (opts.family) familyBranches();
+
+  /**
+   * Р4б: остальные люди древа семьи. Братья и сёстры рассказчика с супругом или детьми — своя ветвь (на ядре они только
+   * плашкой); дальше — от старших: ряд за рядом, пока не напечатаны все. Один без потомков — на общую страницу «Ещё родные».
+   */
+  function familyBranches(): void {
+    const core = new Set([...grandIds, ...parentIds, root!, ...sp.slice(0, 1), ...kidIds.flatMap((id) => [id, ...kidSpouse(id).slice(0, 1)]), ...placedGk, ...loose(2, GRANDCHILD)]);
+    const rest: string[] = [];
+    const fresh = (id: string) => !core.has(id) && !onBranches.has(id) && !rest.includes(id);
+    // подписи рядов («Дети», «Родители») — от рассказчика; в чужой ветви они неправда, кем приходится — на самой карточке
+    const plain = (rows: BookTreeRow[]) => rows.map((r) => ({ ...r, title: null, second: null }));
+    const gen = (id: string) => byId.get(id)!.rel ?? 0;
+    const kidsOf = (id: string) => [id, ...kidSpouse(id)].flatMap(children).some(fresh);
+    for (const id of [...sibIds, ...[...all].sort((a, b) => gen(a.id) - gen(b.id)).map((n) => n.id)]) {
+      if (!fresh(id)) continue;
+      const brother = sibIds.includes(id);
+      if (kidsOf(id) || (brother && kidSpouse(id).length)) {
+        const b = branchOf(id, `tree-branch:${id}`, gen(id), fresh);
+        branches.push({ ...b, rows: plain(b.rows) });
+      } else if (brother) core.add(id); // он уже плашкой на ядре
+      else rest.push(id);
+    }
+    const rels = [...new Set(rest.map(gen))].sort((a, b) => a - b);
+    if (rest.length) branches.push({ key: "tree-branch:rest", name: "", rest: true, rows: plain(rels.map((rel) => row(rel, units(rest.filter((id) => gen(id) === rel).sort(byBirth))))) });
+  }
+
   return {
+    ...(opts.family ? { asOf: opts.family.asOf } : {}),
     core: {
       rows,
       narrator,

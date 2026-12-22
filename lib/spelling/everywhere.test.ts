@@ -87,7 +87,7 @@ describe("«Писать так во всех моих книгах»", () => {
     expect(await nameIn("grandfather", "son")).toBe(SON);
     expect(await nameIn("grandmother", "son")).toBe(SON);
     const speller = await familySpeller({ familyId: bookId("grandfather") });
-    expect(speller.text("Родился Игорь Лоскутов.")).toBe(`Родился ${SON}.`);
+    expect(speller.text("Родился Игорь Лоскутов.", "ru")).toBe(`Родился ${SON}.`);
     // остальные люди — как были
     expect(await nameIn("grandfather", "grandson")).toBe("Глеб Лоскутов");
     // и карточка больше не говорит «В других книгах: …»

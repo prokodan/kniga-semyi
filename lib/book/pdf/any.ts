@@ -7,6 +7,7 @@
 // Л3a (#1337): вставки уровня книги — «Слова нашей семьи», «Наказ внукам», «Рецепты нашей семьи» (family_recipe_v2, без
 // снятых семьёй в «Решениях») и древо — на языках книги: на основном языке, ниже — на втором, где текст на нём есть.
 // Текста на основном языке нет — пункта нет (русский — только если выбран: подменять им язык книги нельзя).
+import { branchTitle, familyTreeNote, SIBLINGS_ROW } from "./tree-note";
 import type { BookLang, LifeBlock } from "@/lib/types";
 import { BEHEST_TITLES } from "../level/behest";
 import { RECIPE_LABELS, RECIPE_TITLE, RECIPES_TITLE, type RecipeTr } from "../level/recipe";
@@ -102,7 +103,13 @@ export interface AnyInserts {
   words: AnyWord[];
   behest: { phrases: AnyLine[][]; voiceUrl: string } | null;
   recipes: AnyRecipe[];
-  tree: { title: AnyLine[]; rows: AnyTreeRow[]; note: string } | null;
+  tree: {
+    title: AnyLine[];
+    rows: AnyTreeRow[];
+    note: string;
+    /** Р4б: страницы ветвей — только у древа всей семьи («Добавить древо семьи»); нет — одна страница, как раньше */
+    branches?: { title: AnyLine[]; rows: AnyTreeRow[]; rest?: boolean }[];
+  } | null;
   /** В2a (флаг book_editions): «Внуки спрашивают» — вопросы и ответы как прозвучали (без перевода). Нет — раздела нет. */
   kin?: KinAskPage[];
   /** В2b (#1485, флаг book_editions): «Голоса семьи» — подписи на основном языке; нет голосов — ключа нет (как раньше) */
@@ -388,7 +395,15 @@ function anyTree(tree: BookTree | null, shown: readonly BookLang[]): AnyInserts[
     row(core.narrator.title, [core.narrator.unit]),
     ...(core.children ? [row(core.children.title, core.children.list.map((c) => c.unit))] : []),
   ];
-  return { title: lines(shown, (l) => TREE_TITLE[l]), rows, note: TREE_NOTE[main] };
+  const title = lines(shown, (l) => TREE_TITLE[l]);
+  if (!tree.asOf) return { title, rows, note: TREE_NOTE[main] };
+  // Р4б: древо семьи — все люди: братья и сёстры, внуки именами и ветви
+  const named = (titles: AnyLine[], names: readonly string[]): AnyTreeRow[] =>
+    names.length ? [{ titles, units: names.map((name) => [{ name, nameKo: null, years: null, label: null, viewer: false }]) }] : [];
+  const at = core.rows.length + 1;
+  const grandchildren = [...(core.children?.list.flatMap((c) => c.grandchildren) ?? []), ...core.looseGrandchildren];
+  const all = [...rows.slice(0, at), ...named(lines(shown, (l) => SIBLINGS_ROW[l]), core.narrator.siblings), ...rows.slice(at), ...named(lines(shown, (l) => rowTitleIn("Внуки", l)), grandchildren)];
+  return { title, rows: all, note: familyTreeNote(tree.asOf, main), branches: tree.branches.map((b) => ({ title: lines(shown, (l) => branchTitle(b, l)), rows: b.rows.map((r) => row(r.title, r.units)), ...(b.rest ? { rest: true } : {}) })) };
 }
 
 /** Заголовки вставок на языке книги (оглавление и страницы). */
