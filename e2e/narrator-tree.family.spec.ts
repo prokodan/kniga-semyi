@@ -9,6 +9,8 @@ test.use({ viewport: SIZE });
 
 test("владелец включает и выключает древо семьи для рассказчика", async ({ page, browser }) => {
   const tag = `${test.info().project.name}-${Date.now().toString(36)}`;
+  // свой адрес: лимит «20 кодов на IP в час» общий у всех спеков, повтор соседнего теста забирал последний код
+  await page.context().setExtraHTTPHeaders({ "x-forwarded-for": `198.51.100.${test.info().project.name === "pixel" ? 82 : 81}` });
   await page.goto("/start?country=KZ");
   await page.getByLabel("Имя, как зовут в семье").fill("Анна");
   await page.getByLabel("Как назовём книгу?").fill(`Древо рассказчику ${tag}`);

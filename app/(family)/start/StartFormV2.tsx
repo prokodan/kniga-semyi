@@ -191,6 +191,7 @@ export function StartFormV2({
   google = false,
   payer,
   person,
+  rod,
   org,
   v3Start,
 }: {
@@ -213,6 +214,8 @@ export function StartFormV2({
   payer?: string | undefined;
   /** Р3а (флаг family_tree): id человека древа с кнопки «Записать историю …» — уходит в POST /api/families как `person` */
   person?: string | undefined;
+  /** Р5в (флаг rod_v1): токен ссылки-приглашения в Род: книга привязана к почте — дальше /rod/<токен>, отправить запрос */
+  rod?: string | undefined;
   /** Л3 (#1185, флаг accounts_v1): код центра из ссылки-приглашения (/start?center=akcc) — уходит в POST /api/families как `org` */
   org?: string | undefined;
   /** Л1c (флаг start_v3): карточка «Как будет устроена книга»; нет — прежние три вопроса */
@@ -398,7 +401,7 @@ export function StartFormV2({
       draft.clear();
       // S1б: с почтой — сразу код (ввёл — владелец); без почты — к книге, как раньше
       if (ownerEmail && data.token) return setCreated({ url: data.url, token: data.token });
-      router.push(`${data.url}?new=1`);
+      router.push(rod && signedIn ? `/rod/${rod}` : `${data.url}?new=1`);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("start.err.create"));
       setBusy(false);
@@ -415,13 +418,13 @@ export function StartFormV2({
           token={created.token}
           initialEmail={email.trim()}
           autoSend
-          next={`${created.url}?new=1`}
+          next={rod ? `/rod/${rod}` : `${created.url}?new=1`}
           skip={{ href: `${created.url}?new=1`, label: t("start.created.skip") }}
         />
         {google && (
           <div className="flex flex-col gap-3">
             <p className={k.or}>{t("google.or")}</p>
-            <GoogleButton purpose="claim" token={created.token} next={`${created.url}?new=1`} label={t("google.confirm")} testId="start-owner-google" />
+            <GoogleButton purpose="claim" token={created.token} next={rod ? `/rod/${rod}` : `${created.url}?new=1`} label={t("google.confirm")} testId="start-owner-google" />
           </div>
         )}
       </section>

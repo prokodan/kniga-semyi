@@ -18,6 +18,7 @@ export const TOKEN_ROUTES = [
   "/kiosk/:path*",
   "/center/:path*",
   "/admin/:path*",
+  "/rod/:path*",
   "/review/:path*",
   "/listen/:path*",
 ] as const;

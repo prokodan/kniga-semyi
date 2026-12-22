@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { regionsRouting } from "@/lib/db";
+import { isTokenShape } from "@/lib/db/family/types";
 import { COUNTRY_PARAMS, SURE_PARAM, connectionCountry, countryStep } from "@/lib/regions/country-gate";
 import { countClosedCountry, countryGateOn } from "@/lib/regions/country-gate-server";
 import { START_HOP_PARAM, hosts, startRegionUrl } from "@/lib/regions/redirect";
@@ -84,6 +85,9 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   // Р3а (family_tree): с чьей карточки древа начали книгу — уходит в POST /api/families, решает сервер; не id — как без него
   const personId = flag("family_tree") ? one("person") : undefined;
   const person = personId && /^[0-9a-f-]{36}$/i.test(personId) ? personId : undefined;
+  // Р5в (rod_v1): пришли по ссылке-приглашению в Род — после привязки книги к почте вернёмся на неё отправить запрос
+  const rodToken = flag("rod_v1") ? one("rod") : undefined;
+  const rod = rodToken && isTokenShape(rodToken) ? rodToken : undefined;
   const secret = env.teamInviteSecret();
   const invited = isTeamInvite(one("invite"), secret);
   const on = (name: InviteFormFlag) => invited || flag(name);
@@ -217,6 +221,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
       google={google}
       payer={payer}
       person={person}
+      rod={rod}
       org={org?.ref}
       v3Start={v3Start}
     />
