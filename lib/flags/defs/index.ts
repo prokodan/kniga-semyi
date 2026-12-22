@@ -7,6 +7,7 @@ import audiobook_v1 from "./audiobook_v1";
 import book_any_lang from "./book_any_lang";
 import book_editions from "./book_editions";
 import book_native_lang from "./book_native_lang";
+import books_nav from "./books_nav";
 import bot_v2 from "./bot_v2";
 import country_gate_v1 from "./country_gate_v1";
 import design_v3 from "./design_v3";
@@ -55,6 +56,7 @@ export const DEFS = {
   book_any_lang,
   book_editions,
   book_native_lang,
+  books_nav,
   bot_v2,
   country_gate_v1,
   design_v3,

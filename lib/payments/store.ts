@@ -246,6 +246,8 @@ export interface PaymentsStore {
    * Нет связи — пусто.
    */
   payerGroup(familyId: string): Promise<string[]>;
+  /** Р2а: семьи, чей плательщик — payerFamilyId (сам плательщик — нет): что войдёт в «вторую книгу» ещё не начатой книги. */
+  payerFamilies(payerFamilyId: string): Promise<string[]>;
 }
 
 /** Позиция книги из оплаченного заказа: только SKU и суммы. */
@@ -530,6 +532,10 @@ export class MemoryPaymentsStore implements PaymentsStore {
     if (!payer) return [];
     const others = [...this.payerLinks].filter(([f, p]) => p === payer && f !== familyId).map(([f]) => f);
     return [payer, ...others];
+  }
+
+  async payerFamilies(payerFamilyId: string) {
+    return [...this.payerLinks].filter(([, p]) => p === payerFamilyId).map(([f]) => f);
   }
 
   async paidBookLines(from: string, to: string, limit: number, mode?: OrderMode) {

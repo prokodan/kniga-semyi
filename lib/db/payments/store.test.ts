@@ -145,6 +145,9 @@ function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () 
       expect((await s.payerGroup(b)).sort()).toEqual([payer, c].sort());
       expect((await s.payerGroup(c)).sort()).toEqual([payer, b].sort());
       expect(await s.payerGroup(payer)).toEqual([]); // у самого плательщика своей связи нет
+      // Р2а: книги этого плательщика — без него самого; у книги, за которую платит другая, своих нет
+      expect((await s.payerFamilies(payer)).sort()).toEqual([b, c].sort());
+      expect(await s.payerFamilies(b)).toEqual([]);
     });
 
     it("S3d (#1013): один открытый заказ на (семья, товар) — другой ключ возвращает открытый; закрытый не мешает; другая семья — своя", async () => {

@@ -445,6 +445,12 @@ export class SupabasePaymentsStore implements PaymentsStore {
     return [payer, ...((data ?? []) as { family_id: string }[]).map((r) => r.family_id)];
   }
 
+  async payerFamilies(payerFamilyId: string) {
+    const { data, error } = await this.db.from("family_payers").select("family_id").eq("payer_family_id", payerFamilyId).limit(200);
+    if (error) fail("family_payers", error);
+    return ((data ?? []) as { family_id: string }[]).map((r) => r.family_id);
+  }
+
   async paidBookLines(from: string, to: string, limit: number, mode?: OrderMode) {
     let q = this.db.from("orders").select("items").in("status", [...PAID_STATUSES]).gte("paid_at", from).lt("paid_at", to);
     if (mode) q = q.eq("mode", mode);

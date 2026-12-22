@@ -342,10 +342,17 @@ export async function paidBooksIn(families: readonly string[]): Promise<number> 
 
 /** #1114 п. 4: книги группы плательщика из глобального индекса, которых нет в family_payers этой базы, — по регионам. */
 async function payerBooksElsewhere(familyId: string, known: ReadonlySet<string>): Promise<number> {
-  const [{ payerIndex }, { familyRegion }, { remotePaidBooks }] = await Promise.all([import("@/lib/db/region-index"), import("@/lib/db/region-scope"), import("@/lib/regions/peer-server")]);
+  const { payerIndex } = await import("@/lib/db/region-index");
   const group = (await payerIndex()?.group(familyId.toLowerCase())) ?? [];
+  return paidBooksByRegion(group.filter((m) => !known.has(m.familyId)));
+}
+
+/** Сколько РАЗНЫХ книг оплачено в семьях, разбросанных по регионам: свой регион — своей базой, другой — подписанным запросом. */
+export async function paidBooksByRegion(families: readonly { familyId: string; region: string }[]): Promise<number> {
+  if (!families.length) return 0;
+  const [{ familyRegion }, { remotePaidBooks }] = await Promise.all([import("@/lib/db/region-scope"), import("@/lib/regions/peer-server")]);
   const byRegion = new Map<string, string[]>();
-  for (const m of group) if (!known.has(m.familyId)) byRegion.set(m.region, [...(byRegion.get(m.region) ?? []), m.familyId]);
+  for (const m of families) byRegion.set(m.region, [...(byRegion.get(m.region) ?? []), m.familyId]);
   let sum = 0;
   for (const [region, ids] of byRegion) sum += region === familyRegion() ? await paidBooksIn(ids) : await remotePaidBooks(region, ids, paidBooksIn);
   return sum;
@@ -366,6 +373,24 @@ export async function linkPayer(familyId: string, payerFamilyId: string): Promis
     return await serverPayments().store.linkPayer(familyId, payerFamilyId);
   } catch (e) {
     console.warn("[payments] связь с плательщиком:", e instanceof Error ? e.message : e);
+    return false;
+  }
+}
+
+/**
+ * Р2а (books_nav): получит ли скидку «вторая книга» книга, которую СЕЙЧАС начнут от плательщика payerFamilyId. Считаем ровно то,
+ * что посчитает цена сразу после создания (payerBooksOf новой книги): книги плательщика и всех семей, за которые он уже платит, —
+ * скидка есть, только когда оплачена одна (pricing.ts). Это обещание на экране, поэтому сбой чтения — «скидки нет», а не догадка.
+ */
+export async function secondBookDiscountFor(payerFamilyId: string): Promise<boolean> {
+  if (!paymentsV2()) return false;
+  try {
+    const p = serverPayments();
+    const families = [payerFamilyId, ...(await p.store.payerFamilies(payerFamilyId))];
+    const owned = await Promise.all(families.map((id) => p.ownedBooksOf(id)));
+    return owned.reduce((sum, books) => sum + distinctBooks(books), 0) === 1;
+  } catch (e) {
+    console.warn("[payments] скидка на новую книгу:", e instanceof Error ? e.message : e);
     return false;
   }
 }

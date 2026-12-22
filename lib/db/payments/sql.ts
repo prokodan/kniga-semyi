@@ -485,6 +485,13 @@ export class SqlPaymentsStore implements PaymentsStore {
     return [mine.payer_family_id, ...rows.map((r) => r.family_id)];
   }
 
+  async payerFamilies(payerFamilyId: string) {
+    const rows = await tagged("family_payers", () =>
+      this.db.selectFrom("family_payers").select("family_id").where("payer_family_id", "=", payerFamilyId).limit(200).execute(),
+    );
+    return rows.map((r) => r.family_id);
+  }
+
   async paidBookLines(from: string, to: string, limit: number, mode?: OrderMode): Promise<PaidBookLine[]> {
     let q = this.db.selectFrom("orders").select("items").where("status", "in", [...PAID_STATUSES]).where("paid_at", ">=", from).where("paid_at", "<", to);
     if (mode) q = q.where("mode", "=", mode);
