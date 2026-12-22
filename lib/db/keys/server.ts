@@ -11,10 +11,13 @@ import "server-only";
 //  · ключ — при создании семьи (ensureFamilyKeyOnCreate), старым семьям — лениво при первой записи (FamilyKeys.forWrite).
 import { createHash } from "node:crypto";
 import { parseAccountKey } from "@/lib/auth/crypto";
+import { dataRegion } from "@/lib/hosting";
 import { DEFAULT_DATA_REGION, regionEnv, regionEnvName, regionInfo } from "@/lib/regions/registry";
 import { sqlAt, sqlFor, type Db } from "../sql";
 import { EnvKms, FamilyKeys, type Kms } from "./index";
+import { EnvUnsealer, parseSealKeys, parseSealPrivateKey, RemoteUnsealer, sealId, SealingKms, UnsealingKms, type AskRegionKey, type Unsealer } from "./sealed";
 import { SqlKeyStore } from "./sql";
+import { metadataToken, parseKmsKeyId, YandexCrypto, YandexKms, type KmsFetch } from "./yandex";
 
 export { FamilyKeyError, FamilyKeys } from "./index";
 
@@ -53,10 +56,54 @@ function keystoreDb(region: string, e: Env): Db | null {
   return url ? sqlAt(url) : null;
 }
 
+// ── #1127: пара ключей региона и KMS облака ──
+//   REGION_SEAL_KEYS         — открытые ключи регионов «eu=<base64 DER>;kz1=<base64 DER>», одинаково на всех выкладках (не секрет);
+//   FAMILY_SEAL_PRIVATE_KEY  — закрытый ключ пары ЭТОЙ выкладки (PEM / base64 PKCS#8) — где нет KMS;
+//   FAMILY_SEAL_KMS_KEY_ID   — или id асимметричного ключа в KMS Yandex Cloud (закрытая часть из KMS не выходит);
+//   FAMILY_KEK_KMS_KEY_ID    — KEK этой выкладки — симметричный ключ KMS. Задан и FAMILY_KEK — им открываются прежние
+//                              обёртки (перевыпуск — обычная ротация KEK), новые — ключом KMS.
+
+let yc: YandexCrypto | null = null;
+const yandex = () => {
+  const f: KmsFetch = (url, init) => fetch(url, init);
+  return (yc ??= new YandexCrypto(f, metadataToken(f)));
+};
+
+/** Закрытая часть пары этой выкладки или null (не настроена / не подходит к открытому ключу из REGION_SEAL_KEYS). */
+export function ownUnsealer(e: Env = process.env): Unsealer | null {
+  const pub = parseSealKeys(e.REGION_SEAL_KEYS).keys.get(dataRegion(e));
+  const priv = parseSealPrivateKey(e.FAMILY_SEAL_PRIVATE_KEY);
+  const kmsKey = parseKmsKeyId(e.FAMILY_SEAL_KMS_KEY_ID);
+  const u = priv ? new EnvUnsealer(priv) : kmsKey && pub ? new RemoteUnsealer(pub, (c) => yandex().decryptAsymmetric(kmsKey, c)) : null;
+  // открытый ключ у соседей другой — ключи семей, запечатанные для нас, не откроются: считать пару не настроенной
+  return u && pub && sealId(pub) === u.id ? u : null;
+}
+
+/** Открытый ключ региона из REGION_SEAL_KEYS. */
+export const sealPublicKey = (region: string, e: Env = process.env) => parseSealKeys(e.REGION_SEAL_KEYS).keys.get(region) ?? null;
+
+/**
+ * #1127: ключи ЧУЖОГО региона для воркера переезда, когда KEK того региона здесь нет: обёртки — открытым ключом региона,
+ * открыть может только он сам (ask — подписанный запрос к нему, ответ запечатан для этой выкладки). null — чего-то нет:
+ * открытого ключа региона, своей закрытой части или базы региона. Кэша на процесс нет: на каждый шаг переезда — свой сервис.
+ */
+export function sealedKeystoreFor(region: string, ask: AskRegionKey, e: Env = process.env): { store: SqlKeyStore; kms: Kms; keys: FamilyKeys } | null {
+  const id = keyRegion(region);
+  const pub = sealPublicKey(id, e);
+  const mine = ownUnsealer(e);
+  const db = id === dataRegion(e) ? null : keystoreDb(id, e);
+  if (!pub || !mine || !db) return null;
+  const kms = new SealingKms(pub, mine, ask);
+  const store = new SqlKeyStore(db);
+  return { store, kms, keys: new FamilyKeys(store, kms) };
+}
+
 function build(region: string, e: Env): Built | null {
   const n = keyEnvNames(region);
+  const own = region === dataRegion(e);
   const kek = parseAccountKey(e[n.kek]);
-  if (!kek) return null;
+  const kmsKey = own ? parseKmsKeyId(e.FAMILY_KEK_KMS_KEY_ID) : null;
+  if (!kek && !kmsKey) return null;
   const db = keystoreDb(region, e);
   if (!db) return null;
   const kekId = e[n.kekId]?.trim() || "env-1";
@@ -65,13 +112,17 @@ function build(region: string, e: Env): Built | null {
   // отпечаток настройки (только в памяти процесса): сменился KEK, его id или база — новый сервис (тесты, горячая перезагрузка)
   const sig = createHash("sha256")
     .update(`${region}|${kekId}|${prevId ?? ""}|${e.KEYSTORE_DATABASE_URL ?? ""}|${e[n.db] ?? ""}|`)
-    .update(kek)
+    .update(kek ?? new Uint8Array(0))
     .update(prev ?? new Uint8Array(0))
+    .update(own ? `|${kmsKey ?? ""}|${e.REGION_SEAL_KEYS ?? ""}|${e.FAMILY_SEAL_PRIVATE_KEY ?? ""}|${e.FAMILY_SEAL_KMS_KEY_ID ?? ""}` : "")
     .digest("hex");
   const cache = (g.__familyKeys ??= new Map());
   const hit = cache.get(region);
   if (hit?.sig === sig) return hit;
-  const kms = new EnvKms(kek, kekId, prev && prevId ? { [prevId]: prev } : {});
+  const env = kek ? new EnvKms(kek, kekId, prev && prevId ? { [prevId]: prev } : {}) : null;
+  const base: Kms = kmsKey ? new YandexKms(yandex(), kmsKey, env ?? undefined) : env!;
+  const unsealer = own ? ownUnsealer(e) : null;
+  const kms: Kms = unsealer ? new UnsealingKms(base, unsealer) : base;
   const store = new SqlKeyStore(db);
   const built = { keys: new FamilyKeys(store, kms), store, kms, sig };
   cache.set(region, built);

@@ -3,6 +3,8 @@ import "server-only";
 // Секретов не отдаёт: только id регионов, статусы и «настроен / нет».
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { regionsRouting } from "@/lib/db";
+import { parseSealKeys } from "@/lib/db/keys/sealed";
+import { ownUnsealer } from "@/lib/db/keys/server";
 import { readRegionDefaults } from "@/lib/db/regions";
 import { globalOrigin, parseRegionsSecret } from "@/lib/db/region-index";
 import { aiPolicyState, type AiPolicyState } from "@/lib/ai/region-policy";
@@ -40,6 +42,8 @@ export interface RegionsHealth {
    */
   index_write: RegionIndexWrite;
   /** С2 (ADR 0001 §5): можно ли этой выкладке отправлять данные зарубежным ИИ-провайдерам. У eu ограничений нет — поля нет. */
+  /** #1127: открытые ключи каких регионов заданы и открывает ли эта выкладка свою пару. */
+  seal?: { regions: string[]; own: boolean };
   ai_policy?: AiPolicyState;
   /** Предупреждения (имена переменных, id регионов) — например, хост из запасного `KZ1_APP_ORIGIN`. Пусто — нет поля. */
   warnings?: string[];
@@ -75,6 +79,9 @@ export function regionsHealth(src: Record<string, string | undefined> = process.
   const indexWrite = regionIndexWrite(src);
   if (indexWrite === "missing") warnings.push("GLOBAL_ORIGIN / REGIONS_SECRET не заданы — регион не пишет глобальные индексы (новые семьи, ссылки и аккаунты региона глобальный хост не узнает)");
   if (indexWrite === "local" && h.hosts.size > 0 && !parseRegionsSecret(src.REGIONS_SECRET)) warnings.push("REGIONS_SECRET не задан — глобальный хост не примет запись индекса из регионов");
+  // #1127: пары ключей регионов — у каких есть открытый ключ и открывает ли эта выкладка запечатанное для неё (ключей в ответе нет)
+  const seal = src.REGION_SEAL_KEYS?.trim() ? parseSealKeys(src.REGION_SEAL_KEYS) : null;
+  if (seal?.bad.length) warnings.push(`REGION_SEAL_KEYS: негодный ключ (${seal.bad.join(", ")}) — нужен открытый RSA 3072–4096`);
   return {
     server: hosting.dataRegion(src),
     hosting: hosting.region(src),
@@ -85,6 +92,7 @@ export function regionsHealth(src: Record<string, string | undefined> = process.
     index,
     index_write: indexWrite,
     ...(ai === "any" ? {} : { ai_policy: ai }),
+    ...(seal ? { seal: { regions: [...seal.keys.keys()], own: ownUnsealer(src) !== null } } : {}),
     ...(warnings.length ? { warnings } : {}),
   };
 }

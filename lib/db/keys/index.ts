@@ -391,13 +391,44 @@ export class FamilyKeys {
     return c && c.until > this.now() ? c.key : null;
   }
 
-  private async open(row: KeyRow): Promise<Uint8Array> {
+  /**
+   * #1127: отдать ключ семьи запечатанным (seal — открытым ключом другого региона), развёрнутый DEK наружу не выходит.
+   * Нет такой версии — null. Запечатанная для этого региона обёртка при этом перевыпускается под свой KEK.
+   */
+  async sealVersion(familyId: string, keyVersion: number, seal: (dek: Uint8Array, aad: string) => Uint8Array): Promise<Uint8Array | null> {
+    const id = familyId.toLowerCase();
+    const row = await this.store.version(id, keyVersion);
+    if (!row) return null;
+    const dek = await this.openDek(row);
+    try {
+      return seal(dek, dekAad(id, keyVersion));
+    } finally {
+      dek.fill(0);
+    }
+  }
+
+  private async openDek(row: KeyRow): Promise<Uint8Array> {
+    const aad = dekAad(row.familyId, row.keyVersion);
     let dek: Uint8Array;
     try {
-      dek = await this.kms.unwrap(row.wrappedDek, row.kekId, dekAad(row.familyId, row.keyVersion));
+      dek = await this.kms.unwrap(row.wrappedDek, row.kekId, aad);
     } catch {
       throw new FamilyKeyError("unwrap", row.familyId);
     }
+    // #1127: первое обращение в новом регионе — ключ приехал запечатанным открытым ключом региона; дальше он под своим KEK.
+    // Не вышло перевыпустить (сбой базы, гонка) — не беда: ключ открыт, перевыпуск повторится при следующем чтении или ротации KEK.
+    if (row.kekId.startsWith("seal.") && !this.kms.kekId.startsWith("seal.")) {
+      try {
+        await this.store.rewrap({ ...row, wrappedDek: await this.kms.wrap(dek, aad), kekId: this.kms.kekId }, row.kekId);
+      } catch {
+        console.warn(`[keys] ключ семьи ${short(row.familyId)}: перевыпуск под KEK региона не удался, повторится`);
+      }
+    }
+    return dek;
+  }
+
+  private async open(row: KeyRow): Promise<Uint8Array> {
+    const dek = await this.openDek(row);
     try {
       const key = filesKey(dek);
       this.cache.set(`${row.familyId}:${row.keyVersion}`, { key, until: this.now() + this.cacheMs });

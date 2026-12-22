@@ -1,22 +1,25 @@
 import "server-only";
 // А6-1: переезд семьи — порты из окружения. Глобальная часть (family_moves, family_index, очередь jobs, где живёт задание
 // family.move) — стек eu; базы регионов — Kysely области move (`<ПРЕФИКС>DATABASE_URL`), хранилища — objectStoreFor(регион)
-// (с шифрованием региона), ключи — keystoreFor(регион) (свой KEK и keystore у региона, ADR 0002 §2.3).
+// (с шифрованием региона), ключи — keystoreFor(регион) (свой KEK и keystore у региона, ADR 0002 §2.3) или, если KEK региона
+// здесь нет, — sealedKeystoreFor: ключ семьи запечатан открытым ключом региона (#1127).
 // Воркер переезда видит оба региона: это фон, а не путь запроса (ADR 0001 §3.3 — синхронных вызовов между регионами на пути
 // запроса нет). Флаг regions_v1 — рубильник: выключен — переезд не запрашивается и задание не берётся.
 import { regionAuthKeys } from "@/lib/auth/config";
 import type { Actor } from "@/lib/authz";
 import { RegionUnavailableError, regionsRouting } from "@/lib/db";
-import { keystoreFor } from "@/lib/db/keys/server";
+import { keystoreFor, sealedKeystoreFor } from "@/lib/db/keys/server";
 import { SqlMoveStore } from "@/lib/db/move/store";
 import { moveFamilyIndex, payerHmac, payerIndex, regionIndexStore } from "@/lib/db/region-index";
 import { tokenConfig } from "@/lib/db/token-service";
 import { dataRegion } from "@/lib/hosting";
 import { envLabel, sendAccessAlert } from "@/lib/privacy/server";
 import { sqlFor } from "@/lib/db/sql";
+import { withRegionKeys } from "@/lib/db/storage/files-enc";
 import { objectStoreFor } from "@/lib/db/storage/server";
 import { jobStore } from "@/lib/jobs/client";
 import { toRow } from "@/lib/jobs/queue";
+import { askRegionKey } from "@/lib/regions/peer-server";
 import { regionInfo } from "@/lib/regions/registry";
 import { MOVE_ALERT_WINDOWS, moveAlertStats, type MoveAlertStats } from "./alerts";
 import {
@@ -49,11 +52,16 @@ function regionSide(id: string): RegionSide {
     throw e;
   }
   if (!db) throw new RegionUnavailable("no_sql");
-  const k = keystoreFor(id);
+  // #1127: KEK чужого региона в этом окружении не нужен — ключ семьи запечатывается его открытым ключом, открывает его сам регион
+  const own = keystoreFor(id);
+  const ask = own || id === dataRegion() ? null : askRegionKey(id);
+  const sealed = ask ? sealedKeystoreFor(id, ask) : null;
+  const k = own ?? sealed;
   // #1105: ключ почты аккаунтов региона (свой у региона: <ПРЕФИКС>ACCOUNT_KEY; регион выкладки — ACCOUNT_KEY)
   const info = regionInfo(id)!;
   const auth = regionAuthKeys(id, dataRegion(), info.envPrefix || null);
-  return { db, store: objectStoreFor(id), keys: k ? { store: k.store, kms: k.kms, keys: k.keys } : null, accountKey: auth?.key ?? null };
+  const store = objectStoreFor(id);
+  return { db, store: sealed ? withRegionKeys(store, id, sealed.keys) : store, keys: k ? { store: k.store, kms: k.kms, keys: k.keys } : null, accountKey: auth?.key ?? null };
 }
 
 /** #1114 п. 4: индекс плательщиков (глобальная часть) и HMAC группы на TOKEN_PEPPER; чего-то нет — null. */

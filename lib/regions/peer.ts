@@ -4,11 +4,17 @@
 //  · books — «Мои книги» домашнего региона аккаунта собирают книги из других регионов: по HMAC почты (accounts.email_hmac,
 //    перец общий) регион отдаёт id книги, название, статус и роль — без текстов, ссылок, участников и файлов.
 //  · paid_books — «вторая книга −20 %»: сколько РАЗНЫХ книг оплачено в этих семьях региона (одно число).
+//  · family_key (#1127) — переезд семьи: регион открывает ключ семьи у себя и отдаёт его запечатанным открытым ключом того, кто
+//    спросил (REGION_SEAL_KEYS этого региона, не из запроса). Живой семье, которая не переезжает, — отказ.
 //
 // Подпись — HMAC-SHA256 общего секрета регионов (REGIONS_SECRET) над «peer1\n<время>\n<тело>» (другое назначение, чем запись
 // индекса «v1» — подписи не взаимозаменяемы), срок — 5 минут. Ручка — POST /api/regions/peer на хосте каждого региона.
+import type { KeyObject } from "node:crypto";
 import type { FamilyRole } from "@/lib/auth/roles";
+import type { FamilyKeys } from "@/lib/db/keys";
+import { sealDek } from "@/lib/db/keys/sealed";
 import type { DbOrTx } from "@/lib/db/sql/core";
+import { familyExists, movedTo, writeLockedAt } from "@/lib/db/sql/move";
 import { peerBookRows } from "@/lib/db/sql/peer";
 import { checkIndexSignature, INDEX_SIGNATURE_HEADER, INDEX_TIMESTAMP_HEADER, signIndexBody, type FetchLike } from "@/lib/db/region-index/signing";
 
@@ -18,7 +24,7 @@ const HMAC_RE = /^[0-9a-f]{64}$/;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ROLES: readonly FamilyRole[] = ["owner", "editor", "viewer"];
 
-export type PeerOp = { op: "books"; login: string } | { op: "paid_books"; families: string[] };
+export type PeerOp = { op: "books"; login: string } | { op: "paid_books"; families: string[] } | { op: "family_key"; family: string; version: number; to: string };
 
 /** Книга глазами другого региона: id, название, статус, роль. pending — участник объединён переездом и ещё не подтвердил код. */
 export interface PeerBook {
@@ -37,12 +43,35 @@ export function parsePeerOp(v: unknown): PeerOp | null {
     if (!ids.length || ids.length > 200 || !ids.every((x) => typeof x === "string" && UUID_RE.test(x))) return null;
     return { op: "paid_books", families: [...new Set(ids as string[])] };
   }
+  if (o.op === "family_key") {
+    const v = o.version;
+    if (typeof o.family !== "string" || !UUID_RE.test(o.family) || typeof o.to !== "string" || !/^[a-z0-9]{2,10}$/.test(o.to)) return null;
+    return Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 10_000 ? { op: "family_key", family: o.family, version: v as number, to: o.to } : null;
+  }
   return null;
 }
 
 /** Проверка подписи запроса между регионами (домен peer1). */
 export function checkPeerSignature(i: { secret: string; body: string; ts: string | null; signature: string | null; now: number }) {
   return checkIndexSignature({ ...i, domain: "peer1" });
+}
+
+/** #1127: ключ отдаётся только переезжающей семье: копия ещё не записана, запись закрыта или это старая копия. */
+export async function familyKeyAllowed(db: DbOrTx, familyId: string): Promise<boolean> {
+  if (!(await familyExists(db, familyId))) return true;
+  return (await writeLockedAt(db, familyId)) !== null || (await movedTo(db, familyId)) !== null;
+}
+
+/** Ответ на family_key: ключ семьи, запечатанный открытым ключом региона, который спросил; или код отказа. */
+export async function familyKeyAnswer(
+  db: DbOrTx,
+  keys: Pick<FamilyKeys, "sealVersion">,
+  pub: KeyObject,
+  op: Extract<PeerOp, { op: "family_key" }>,
+): Promise<{ sealed: string } | { error: "not_moving" | "no_key" }> {
+  if (!(await familyKeyAllowed(db, op.family))) return { error: "not_moving" };
+  const sealed = await keys.sealVersion(op.family, op.version, (dek, aad) => sealDek(pub, dek, aad));
+  return sealed ? { sealed: Buffer.from(sealed).toString("base64") } : { error: "no_key" };
 }
 
 /** Ответ на books по базе этого региона. Старые копии переехавших книг (moved_to) не показываем — книга уже в другом месте. */
@@ -94,6 +123,13 @@ export class PeerClient {
 
   async books(origin: string, loginHmac: string): Promise<PeerBook[]> {
     return parsePeerBooks(await this.ask(origin, { op: "books", login: loginHmac }));
+  }
+
+  /** #1127: ключ семьи этой версии, запечатанный регионом для региона `to`. */
+  async familyKey(origin: string, i: { family: string; version: number; to: string }): Promise<Uint8Array> {
+    const v = (await this.ask(origin, { op: "family_key", ...i })) as { sealed?: unknown };
+    if (typeof v?.sealed !== "string" || !/^[A-Za-z0-9+/]{100,1024}={0,2}$/.test(v.sealed)) throw new Error("peer: ключ не получен");
+    return new Uint8Array(Buffer.from(v.sealed, "base64"));
   }
 
   async paidBooks(origin: string, families: readonly string[]): Promise<number> {

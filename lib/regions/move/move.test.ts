@@ -2,7 +2,7 @@
 // хранилищах в памяти с шифрованием файлов семьи (у каждого региона свой KEK и свой keystore в своей базе). Задание
 // family.move гоняет настоящий тик очереди (память) с подменённым временем: 14 дней — сдвигом часов.
 // Флаги в тестах включены все (FLAGS_ON не задан) — regions_v1 и repo_sql тоже.
-import { randomBytes, randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -32,6 +32,7 @@ vi.mock("@/lib/regions/registry", async (orig) => {
 import { emailAad, encryptField, decryptField } from "@/lib/auth/crypto";
 import { getFamilyStore, type NewFamily } from "@/lib/db/access";
 import { EnvKms, FamilyKeys } from "@/lib/db/keys";
+import { EnvUnsealer, isSealedId, SealingKms, UnsealingKms } from "@/lib/db/keys/sealed";
 import { SqlKeyStore } from "@/lib/db/keys/sql";
 import { countRows } from "@/lib/db/move/rows";
 import { SqlMoveStore } from "@/lib/db/move/store";
@@ -48,6 +49,8 @@ import { memoryJobStore } from "@/lib/jobs/memory-store";
 import { enqueueWith, JobRegistry, runTick } from "@/lib/jobs/queue";
 import type { Actor } from "@/lib/authz";
 import { familyMoveStatus, moveJobDef, MOVE_JOB, requestFamilyMove, requestRollback, type MoveStep, type RegionSide, type StartDeps } from "./index";
+import { checkPeerSignature, familyKeyAnswer, parsePeerOp, PeerClient } from "../peer";
+import { INDEX_SIGNATURE_HEADER, INDEX_TIMESTAMP_HEADER } from "@/lib/db/region-index/signing";
 import { toFamilyRegion } from "../redirect";
 import { assertFamilyWritable, FamilyMovingError } from "./lock";
 
@@ -125,6 +128,8 @@ let indexMove: ((m: Parameters<SqlRegionIndex["move"]>[0]) => Promise<boolean>) 
 const alerts: string[] = [];
 /** Регион без ACCOUNT_KEY (#1105: переезд не начинается). */
 let noAccountKey: string | null = null;
+/** #1127: kz1 глазами воркера, у которого нет KEK kz1 (ключ — запечатанный). null — обычный воркер с ключами обоих регионов. */
+let sealedKz: (() => Pick<RegionSide, "store" | "keys">) | null = null;
 
 function deps(): StartDeps {
   const index = new SqlRegionIndex(eu);
@@ -134,7 +139,7 @@ function deps(): StartDeps {
     region: (id): RegionSide => {
       const r = regions[id];
       if (!r) throw new Error(`нет региона ${id}`);
-      return { db: r.db(), store: r.store, keys: { store: r.ks, kms: r.kms, keys: r.keys }, accountKey: id === noAccountKey ? null : r.accountKey };
+      return { db: r.db(), store: r.store, keys: { store: r.ks, kms: r.kms, keys: r.keys }, accountKey: id === noAccountKey ? null : r.accountKey, ...(id === "kz1" ? sealedKz?.() : {}) };
     },
     now: clock,
     log: (l) => logs.push(l),
@@ -656,4 +661,108 @@ describe("переезд семьи eu → kz1 (А6-1)", () => {
     const rows = await new SqlMoveStore(eu).forAlerts(Date.now(), DAY); // updated_at — часы базы, finished_at — часы машины (T)
     expect(moveAlertStats(rows, T).rollbackFailed).toBeGreaterThanOrEqual(1);
   }, 90_000);
+});
+
+describe("#1127: переезд без KEK приёмника у воркера", () => {
+  const pair = () => generateKeyPairSync("rsa", { modulusLength: 3072 });
+  const SECRET = "regions-secret-0123456789abcdef-0123456789abcdef";
+  let asked: { status: number; body: string }[] = [];
+  let peerDown = false;
+
+  /**
+   * Воркер eu: своя закрытая часть и открытый ключ kz1. KEK kz1 и закрытый ключ kz1 — только в «выкладке kz1» (kzKeys), до неё —
+   * подписанный запрос, как у ручки /api/regions/peer.
+   */
+  function setup() {
+    const euPair = pair();
+    const kzPair = pair();
+    const kz1 = regions.kz1!;
+    const kzKeys = new FamilyKeys(kz1.ks, new UnsealingKms(kz1.kms, new EnvUnsealer(kzPair.privateKey)));
+    const kzStore = new EncryptedObjectStore(kz1.raw, { keys: kzKeys, mediaSecret: MEDIA, active: true, region: "kz1" });
+    const client = new PeerClient(SECRET, async (_url, init) => {
+      if (peerDown) throw new Error("сеть");
+      const sig = checkPeerSignature({ secret: SECRET, body: init.body, ts: init.headers[INDEX_TIMESTAMP_HEADER]!, signature: init.headers[INDEX_SIGNATURE_HEADER]!, now: Date.now() });
+      expect(sig.ok).toBe(true);
+      const op = parsePeerOp(JSON.parse(init.body));
+      if (op?.op !== "family_key" || op.to !== "eu") throw new Error("не тот запрос");
+      const a = await familyKeyAnswer(kz, kzKeys, euPair.publicKey, op);
+      const status = "sealed" in a ? 200 : 409;
+      asked.push({ status, body: JSON.stringify(a) });
+      return { ok: status === 200, status, json: async () => a };
+    });
+    const ask = async (aad: string) => {
+      const [, family, v] = aad.split(":");
+      return client.familyKey("https://kz.example.test", { family: family!, version: Number(v), to: "eu" });
+    };
+    sealedKz = () => {
+      const kms = new SealingKms(kzPair.publicKey, new EnvUnsealer(euPair.privateKey), ask);
+      const keys = new FamilyKeys(kz1.ks, kms);
+      return { store: new EncryptedObjectStore(kz1.raw, { keys, mediaSecret: MEDIA, active: true, region: "kz1" }), keys: { store: kz1.ks, kms, keys } };
+    };
+    return { kzKeys, kzStore, client, kz1 };
+  }
+
+  beforeEach(() => {
+    asked = [];
+    peerDown = false;
+  });
+  afterEach(() => {
+    sealedKz = null;
+  });
+
+  it("туда и обратно: файлы читаются в обоих регионах, ключ в kz1 перевыпущен под KEK kz1, ни ключей, ни обёрток в журнале", async () => {
+    const { kzStore, kz1 } = setup();
+    const s = await seed();
+    let sealedFirst = false;
+    hook = async (step) => {
+      if (step === "rows") sealedFirst ||= (await kz1.ks.current(s.id)) !== null;
+    };
+    await moveToKz(s);
+    hook = null;
+    expect(sealedFirst).toBe(true);
+    // приёмник открыл запечатанный ключ своим закрытым и перевыпустил под свой KEK
+    expect((await kz1.ks.current(s.id))!.kekId).toBe("kz1-1");
+    for (const f of s.files) expect((await getBytes(kzStore, f.bucket, f.path))!.bytes, f.path).toEqual(f.body);
+
+    // книга открыта на запись в kz1 — её ключ больше никому не отдаётся
+    const before = asked.length;
+    await expect(sealedKz!().keys!.kms.unwrap(new Uint8Array(0), "x", `family-dek:${s.id}:1`)).rejects.toThrow("peer: регион ответил 409");
+    expect(asked.length).toBe(before + 1);
+
+    // новая запись уже в kz1, затем откат: ключ kz1 открывает сам kz1 и отдаёт запечатанным открытым ключом eu
+    const added = new Uint8Array(randomBytes(70_000));
+    await kzStore.put("audio", `${s.id}/a2.webm`, added, { contentType: "audio/webm" });
+    expect((await requestRollback(deps(), s.id, SYSTEM, "test")).ok).toBe(true);
+    await drive();
+    expect(await new SqlRegionIndex(eu).family(s.id)).toMatchObject({ region: "eu" });
+    for (const f of [...s.files, { bucket: "audio", path: `${s.id}/a2.webm`, body: added }]) expect((await getBytes(regions.eu!.store, f.bucket, f.path))!.bytes, f.path).toEqual(f.body);
+    expect((await regions.eu!.ks.current(s.id))!.kekId).toBe("eu-1");
+
+    const sealedParts = asked.filter((a) => a.status === 200).map((a) => (JSON.parse(a.body) as { sealed: string }).sealed);
+    expect(sealedParts.length).toBeGreaterThan(0);
+    const journal = JSON.stringify(await new SqlMoveStore(eu).events((await new SqlMoveStore(eu).latest(s.id))!.id)) + JSON.stringify(logs);
+    for (const p of sealedParts) expect(journal).not.toContain(p.slice(0, 24));
+    expect(journal).not.toMatch(/seal\.|PRIVATE|kek/i);
+  }, 60_000);
+
+  it("регион не отвечает — переезд ждёт и доделывается повтором; ключ всё это время запечатан", async () => {
+    const { kz1 } = setup();
+    const s = await seed();
+    let seen: string | null = null;
+    hook = async (step) => {
+      if (step === "keys") {
+        const row = await kz1.ks.current(s.id);
+        if (row) {
+          seen = row.kekId; // прошлая попытка записала запечатанный ключ и не дождалась ответа
+          peerDown = false;
+        } else peerDown = true;
+      }
+    };
+    await requestFamilyMove(deps(), s.id, "kz1", SYSTEM, "test");
+    await drive();
+    hook = null;
+    expect(seen && isSealedId(seen)).toBe(true);
+    expect((await status(s.id)).state).toBe("old_readonly");
+    expect((await kz1.ks.current(s.id))!.kekId).toBe("kz1-1");
+  }, 60_000);
 });

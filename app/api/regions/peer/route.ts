@@ -1,15 +1,19 @@
 // А6-2 (решения Данила 11.12 по #1114 п. 1 и п. 4): POST /api/regions/peer — другой регион спрашивает этот (подпись общего
 // секрета регионов REGIONS_SECRET, домен peer1, срок 5 мин; lib/regions/peer.ts). Только два вопроса и только без содержимого:
 //   books      { login: HMAC почты }        → { books: [{ id, name, status, role }] } — «Мои книги» домашнего региона аккаунта;
-//   paid_books { families: [id семьи, …] }  → { count } — сколько разных книг оплачено («вторая книга −20 %»).
+//   paid_books { families: [id семьи, …] }  → { count } — сколько разных книг оплачено («вторая книга −20 %»);
+//   family_key { family, version, to }      → { sealed } — #1127, переезд: ключ семьи, запечатанный открытым ключом региона `to`
+//                                             из REGION_SEAL_KEYS этой выкладки; семья не переезжает — 409, ключа нет — 404.
 // Ответы: 200 | 400 invalid | 401 bad_signature | expired | 503 not_configured | 404 (флаг regions_v1 выключен).
-// Приватность №1: в запросе — только HMAC и id; в лог — только код ошибки.
+// Приватность №1: в запросе — только HMAC и id; в лог — только код ошибки (ключа и его обёртки в логе нет).
 import { regionsRouting } from "@/lib/db";
 import { INDEX_SIGNATURE_HEADER, INDEX_TIMESTAMP_HEADER, parseRegionsSecret } from "@/lib/db/region-index";
+import { keystoreFor, sealPublicKey } from "@/lib/db/keys/server";
 import { sqlFor } from "@/lib/db/sql";
+import * as hosting from "@/lib/hosting";
 import { jsonResponse } from "@/lib/http/json";
 import { paidBooksIn } from "@/lib/payments/server";
-import { checkPeerSignature, parsePeerOp, peerBooks } from "@/lib/regions/peer";
+import { checkPeerSignature, familyKeyAnswer, parsePeerOp, peerBooks } from "@/lib/regions/peer";
 import { reportServerError } from "@/lib/observability/server";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +41,15 @@ export async function POST(req: Request) {
       const db = sqlFor("auth");
       if (!db) return json({ error: "not_configured", message: "нет DATABASE_URL" }, 503);
       return json({ books: await peerBooks(db, op.login) });
+    }
+    if (op.op === "family_key") {
+      const db = sqlFor("move");
+      const own = hosting.dataRegion();
+      const pub = op.to === own ? null : sealPublicKey(op.to);
+      const ks = keystoreFor(own);
+      if (!db || !pub || !ks) return json({ error: "not_configured", message: "ключи региона для переезда не настроены" }, 503);
+      const a = await familyKeyAnswer(db, ks.keys, pub, op);
+      return json(a, "sealed" in a ? 200 : a.error === "no_key" ? 404 : 409);
     }
     return json({ count: await paidBooksIn(op.families) });
   } catch (e) {

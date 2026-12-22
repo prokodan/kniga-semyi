@@ -28,6 +28,20 @@ function client(): PeerClient | null {
 const warn = (what: string, region: string, e: unknown) =>
   console.warn(`[regions] ${what} (${region}):`, e instanceof Error ? e.message.slice(0, 80) : "ошибка");
 
+const AAD_RE = /^family-dek:([0-9a-f-]{36}):(\d{1,5})$/;
+
+/** #1127: спросить у региона ключ семьи, запечатанный для этой выкладки. Нет хоста региона или REGIONS_SECRET — null. */
+export function askRegionKey(region: string): ((aad: string) => Promise<Uint8Array>) | null {
+  const origin = regionHost(region);
+  const c = client();
+  if (!origin || !c) return null;
+  return async (aad) => {
+    const m = AAD_RE.exec(aad);
+    if (!m) throw new Error("peer: не ключ семьи");
+    return c.familyKey(origin, { family: m[1]!, version: Number(m[2]), to: hosting.dataRegion() });
+  };
+}
+
 /** Книга другого региона для «Мои книги»: регион и хост (null — регион без хоста, книга открывается здесь). */
 export interface RemoteBook extends PeerBook {
   region: string;
