@@ -38,7 +38,7 @@ export class SqlTreeRepo implements TreeRepo {
 
   async load(familyId: string): Promise<TreeSource> {
     const q = this.db;
-    const [ent, st, ch, rel] = await Promise.all([
+    const [ent, st, ch, rel, fam] = await Promise.all([
       q.selectFrom("family_entities").select(ENTITY_COLS).where("family_id", "=", familyId).execute().catch(fail("словарь")),
       q.selectFrom("storytellers").select(STORYTELLER_COLS).where("family_id", "=", familyId).orderBy("created_at", "asc").execute().catch(fail("рассказчики")),
       q
@@ -51,9 +51,11 @@ export class SqlTreeRepo implements TreeRepo {
         .execute()
         .catch(fail("главы")),
       q.selectFrom("family_relations").select(["from_entity_id", "to_entity_id", "kind", "source"]).where("family_id", "=", familyId).execute().catch(fail("древо")),
+      q.selectFrom("families").select(["labs", "source"]).where("id", "=", familyId).executeTakeFirst().catch(fail("семья")),
     ]);
     return {
       familyId,
+      ...(fam ? { family: { labs: fam.labs ?? null, source: fam.source } } : {}), // Р1в: флаги древа решает loadTree
       // U3: склейка людей и подписи словом семьи (чат 2C-7: у всех, флага book_assembler нет)
       assembler: true,
       entities: ent as unknown as TreePerson[],

@@ -15,7 +15,7 @@ import type { Story } from "@/lib/types";
 
 beforeEach(() => {
   // без флагов новых волн, что бы ни было включено у того, кто запускает
-  vi.stubEnv("FLAGS_ON", "");
+  vi.stubEnv("FLAGS_ON", "none");
 });
 afterEach(() => vi.restoreAllMocks());
 

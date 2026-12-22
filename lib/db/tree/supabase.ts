@@ -1,6 +1,7 @@
 import "server-only";
 // А3-6: прежний SupabaseTreeRepo (#235) — перенесён из lib/tree/repo.ts без изменений (только импорты). Путь supabase-js
 // живёт, пока область tree не в проде на Kysely (docs/REPOSITORY.md §5 п. 2, §6).
+import type { FamilySource } from "@/lib/source-rules";
 import type { FamilyEntity, Story } from "@/lib/types";
 import type { TreeEdge, TreePerson, TreeSource, TreeStoryteller } from "@/lib/tree/build";
 import { TreeConflictError, type NewPerson, type PersonPatch, type TreeRepo } from "@/lib/tree/store";
@@ -12,17 +13,20 @@ export class SupabaseTreeRepo implements TreeRepo {
   constructor(private readonly db: Db) {}
 
   async load(familyId: string): Promise<TreeSource> {
-    const [ent, st, ch, rel] = await Promise.all([
+    const [ent, st, ch, rel, fam] = await Promise.all([
       this.db.from("family_entities").select("*").eq("family_id", familyId),
       this.db.from("storytellers").select("*").eq("family_id", familyId).order("created_at", { ascending: true }),
       this.db.from("stories").select("id, storyteller_id, facts, status, question_id, text_ru").eq("family_id", familyId).is("parent_story_id", null).neq("status", "skipped").order("created_at", { ascending: true }),
       this.db.from("family_relations").select("from_entity_id, to_entity_id, kind, source").eq("family_id", familyId),
+      this.db.from("families").select("labs, source").eq("id", familyId).maybeSingle(),
     ]);
-    for (const [name, r] of [["словарь", ent], ["рассказчики", st], ["главы", ch], ["древо", rel]] as const) {
+    for (const [name, r] of [["словарь", ent], ["рассказчики", st], ["главы", ch], ["древо", rel], ["семья", fam]] as const) {
       if (r.error) throw new Error(`древо, ${name}: ${r.error.message}`);
     }
+    const family = fam.data as { labs: string[] | null; source: FamilySource } | null;
     return {
       familyId,
+      ...(family ? { family: { labs: family.labs ?? null, source: family.source } } : {}), // Р1в: флаги древа решает loadTree
       // U3: склейка людей и подписи словом семьи (чат 2C-7: у всех, флага book_assembler нет)
       assembler: true,
       entities: (ent.data ?? []) as TreePerson[],
