@@ -16,6 +16,7 @@ import { cabinetDeps, cabinetOn, queueExport } from "@/lib/jobs/cabinet/server";
 import { CabinetError, cancelDeletion, markExportRequested, REFUND_REQUEST_NEED, reissueOwnerLink, requestRefund, scheduleDeletion, type Actor } from "@/lib/jobs/cabinet/service";
 import { reissueFamilyLink, revokeMemberLinks } from "@/lib/db/access";
 import { flag } from "@/lib/flags";
+import { setNarratorTree } from "@/lib/tree/family-layer";
 import type { InviteState } from "./_ui/InviteForm";
 import type { OwnerLinkState } from "./_ui/OwnerLinkForm";
 import type { TransferState } from "./_ui/TransferForm";
@@ -276,4 +277,23 @@ export async function cancelTransferAction(fd: FormData) {
   const done = me ? await me.service.cancelTransfer(me, id).catch(() => false) : false;
   revalidatePath(`/account/books/${id}`);
   back(id, done ? "ok" : "err", done ? t("at.tr.cancelled") : t("at.trp.gone"), "transfer");
+}
+
+// ── Р3б (флаг family_tree, docs/v3/ROD.md §4): древо семьи для рассказчика ──
+
+/**
+ * «Показывать рассказчику древо семьи» — только владелец (settings; код ещё раз не нужен: выключается тут же). Кто что увидит,
+ * решает lib/tree/family-layer.ts; книга перешла другому владельцу — у него снова выключено.
+ */
+export async function narratorTreeAction(fd: FormData) {
+  const t = await apiT();
+  if (!flag("family_tree")) redirect("/account");
+  const { id } = await gate(t, fd, "settings", "narrator-tree");
+  const on = fd.get("on") === "yes";
+  const done = await setNarratorTree(await currentAccount(), id, on).catch((e: unknown) => {
+    console.error("[cabinet] древо для рассказчика:", e instanceof Error ? e.message.slice(0, 160) : "ошибка");
+    return false;
+  });
+  revalidatePath(`/account/books/${id}`);
+  back(id, done ? "ok" : "err", t(done ? (on ? "acc.book.ntree.doneOn" : "acc.book.ntree.doneOff") : "acc.err.generic"), "narrator-tree");
 }

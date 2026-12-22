@@ -824,6 +824,11 @@ export class AuthService {
     return Boolean(await this.d.store.owner(familyId));
   }
 
+  /** Р3б: id аккаунта владельца — только для сервера (чьи книги составляют семью); на экран не отдаём. */
+  async bookOwner(familyId: string): Promise<string | null> {
+    return (await this.d.store.owner(familyId))?.account_id ?? null;
+  }
+
   /**
    * Пригласить соавтора по почте. Права (manage_members, свежий код) проверяет вызывающий через lib/authz. Письмо — код и
    * адрес входа, без ссылки с токеном семьи; повторное приглашение той же почты гасит прежнее. Лимит — как у кодов входа

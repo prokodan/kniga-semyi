@@ -353,6 +353,7 @@ export interface Families {
   write_locked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   moved_to: string | null;
   moved_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  narrator_tree_by: string | null;
 }
 
 export interface FamilyConsents {

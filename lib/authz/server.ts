@@ -9,7 +9,9 @@ import { CENTER_COOKIE, centerPin } from "@/app/api/center/_lib/pin";
 import { KIOSK_COOKIE, KIOSK_VOLUNTEER_COOKIE } from "@/app/api/kiosk/_lib/pin";
 import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
 import { AccessError, familyIdByToken, getFamilyStore, linkByToken, type FamilyView } from "@/lib/db/access";
+import { linkStore } from "@/lib/db/links";
 import { env } from "@/lib/env";
+import { flag } from "@/lib/flags";
 import { REVEAL_COOKIE } from "@/lib/privacy/reveal";
 import { assertFamilyWritable } from "@/lib/regions/move/lock";
 import { currentStaff, pinFallbackOn, staffGrants, staffHasSuperadmin, staffOn } from "@/lib/staff/server";
@@ -227,6 +229,31 @@ export async function canWriteHere(token: string, familyId: string): Promise<boo
     return can(actor, { action: "record", family: { id: familyId } }) === "ok";
   } catch {
     return true;
+  }
+}
+
+/**
+ * Р3б (флаг family_tree, ROD.md §4): кто по этой ссылке видит древо семьи. null — никто: слой не собираем.
+ *   • вошёл участник книги — его роль (владелец, соавтор, читатель); переключатель рассказчика ему ничего не прибавляет;
+ *   • не участник, ссылка семьи — рассказчик: только если владелец ЭТОЙ книги включил «показывать рассказчику древо семьи»;
+ *   • личная ссылка участника без его входа и ссылка центра (kiosk) — никто: переключатель — только про ссылку семьи;
+ *   • книга без владельца, вход выключен, флаг выключен, любой сбой — никто.
+ */
+export async function treeFamilyActor(token: string | null | undefined): Promise<{ familyId: string; actor: Actor } | null> {
+  if (!token || !accountsOn() || !flag("family_tree")) return null;
+  try {
+    const familyId = await familyIdByToken(token);
+    const auth = authService();
+    if (!familyId || !auth.ok) return null;
+    const member = await memberActor(familyId);
+    if (member) return can(member, { action: "tree_family", family: { id: familyId } }) === "ok" ? { familyId, actor: member } : null;
+    if ((await linkByToken(token))?.kind !== "family") return null;
+    const [owner, by] = [await auth.service.bookOwner(familyId), await linkStore()?.narratorTreeBy(familyId)];
+    const actor: Actor = { kind: "link", familyId, narrator: Boolean(owner) };
+    return can(actor, { action: "tree_family", family: { id: familyId, narratorTree: Boolean(owner && by === owner) } }) === "ok" ? { familyId, actor } : null;
+  } catch (e) {
+    if (!(e instanceof AccessError)) console.error("[authz] древо семьи:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+    return null;
   }
 }
 

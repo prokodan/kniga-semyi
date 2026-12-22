@@ -9,7 +9,7 @@ import { generationsFamily } from "./fixtures/generations";
 import { KIN_LANGS, kinFamily } from "./fixtures/kin-phrases";
 import { manyPeople } from "./fixtures/many-people";
 import { bookId, ownBook, personOf, withOwnIds, type BookKey } from "./fixtures/two-books";
-import { assembleFamily, layerBook, linkedPeople, settle, type FamilyLayer, type LayerBook, type PersonRef } from "./layers";
+import { assembleFamily, layerBook, linkedPeople, onlyBooks, settle, type FamilyLayer, type LayerBook, type PersonRef } from "./layers";
 
 /** Книга с записанными людьми — как после loadTree(write) */
 const saved = (src: TreeSource): TreeSource => applyPlan(src, planTree(src));
@@ -283,5 +283,32 @@ describe("слой поверх одной книги", () => {
       expect(all(l).map((n) => [n.id, n.name, n.label?.ru ?? null, n.years]).sort()).toEqual([...b.model.nodes, ...b.model.others].map((n) => [n.id, n.name, n.label?.ru ?? null, n.years]).sort());
       expect(l.model.width).toBe(b.model.width);
     }
+  });
+});
+
+describe("Р3б: onlyBooks — человеку открыта часть книг семьи", () => {
+  const books = [own("grandmother"), own("grandfather"), own("stranger")];
+  const links = [link(at("grandmother", "grandson"), at("grandfather", "grandson")), link(at("grandfather", "grandson"), at("stranger", "son"))];
+  const only = (...keys: BookKey[]) => onlyBooks(books, links, new Set(keys.map(bookId)));
+
+  it("открыты все — число 0, связи прежние", () => {
+    const o = only("grandmother", "grandfather", "stranger");
+    expect(o.elsewhere).toBe(0);
+    expect(linkedPeople(o.books, o.links)).toEqual(linkedPeople(books, links));
+  });
+
+  it("один человек в двух закрытых книгах — один; кто есть в открытой — не считается", () => {
+    // дедушка: 9 человек, чужая: 3; внук — один и тот же, он есть в открытой книге
+    expect(only("grandmother").elsewhere).toBe(9 - 1 + 3 - 1);
+    // открыта третья: бабушка 7, дедушка 9; внук есть в открытой
+    expect(only("stranger").elsewhere).toBe(7 - 1 + 9 - 1);
+    expect(onlyBooks(books, [link(at("grandmother", "son"), at("grandfather", "son"))], new Set([bookId("stranger")])).elsewhere).toBe(7 + 9 - 1);
+  });
+
+  it("связь через закрытую книгу остаётся, а сама закрытая книга в ответе не названа", () => {
+    const o = only("grandmother", "stranger");
+    expect(o.links).toHaveLength(1);
+    expect(JSON.stringify(o.links)).not.toContain(bookId("grandfather"));
+    expect(linkedPeople(o.books, o.links)[0]!.map((p) => p.familyId).sort()).toEqual([bookId("grandmother"), bookId("stranger")].sort());
   });
 });

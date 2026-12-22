@@ -69,6 +69,18 @@ describe.each([
     await s.decide(a, a, "active", null);
     expect(await s.among([a.familyId])).toEqual([]);
   });
+
+  it("Р3б: «показывать рассказчику древо семьи» — выключено, пока владелец не включил; у каждой книги своё", async () => {
+    const s = make();
+    const [a, b] = [await person(), await person()];
+    const owner = randomUUID();
+    expect(await s.narratorTreeBy(a.familyId)).toBeNull();
+    expect(await s.setNarratorTree(a.familyId, owner)).toBe(true);
+    expect(await s.narratorTreeBy(a.familyId)).toBe(owner);
+    expect(await s.narratorTreeBy(b.familyId)).toBeNull();
+    expect(await s.setNarratorTree(a.familyId, null)).toBe(true);
+    expect(await s.narratorTreeBy(a.familyId)).toBeNull();
+  });
 });
 
 describe("person_links: таблица", () => {
@@ -98,6 +110,13 @@ describe("person_links: таблица", () => {
     expect(await s.among(all)).toHaveLength(1);
     await db.deleteFrom("families").where("id", "=", c.familyId).execute();
     expect(await s.among(all)).toEqual([]);
+  });
+
+  it("Р3б: у существующих книг переключатель выключен; книги нет — false", async () => {
+    const s = new SqlLinkStore(db);
+    const { rows } = await pg.query<{ n: number }>("select count(*)::int as n from public.families where narrator_tree_by is not null");
+    expect(rows[0]!.n).toBe(0);
+    expect(await s.setNarratorTree(randomUUID(), randomUUID())).toBe(false);
   });
 
   it("права: только сервер — RLS включён, политик нет", async () => {

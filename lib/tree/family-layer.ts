@@ -6,18 +6,26 @@ import "server-only";
 //   answerSamePerson(me, a, b, да / нет)     — «Да, один» / «Нет, разные» и связь руками;
 //   separatePerson(me, человек)              — «Разъединить»;
 //   linkNewBook(me, …)                       — правило А: книгу начали кнопкой «Записать историю …» на древе.
+//   familyLayerByLink(ссылка, opts)          — то же по ссылке семьи: участник — по роли, рассказчик — если владелец включил (Р3б);
+//   narratorTree(me, книга) / setNarratorTree — переключатель владельца «показывать рассказчику древо семьи» (Р3б).
 //
-// КТО ВИДИТ: только владелец открытой книги, и только книги, где он сам владелец. Соавтору, читателю, рассказчику по ссылке и
-// без входа — null: ни имён, ни числа людей. Вход для Р3б — ownBooks(): она одна решает, какие книги можно собрать этому
-// человеку; права для соавтора и читателя (часть книг, остальное — числом) добавляются в ней и в lib/authz, не в сборке.
+// КТО ВИДИТ (ROD.md §4, Р3б; право — tree_family в lib/authz):
+//   владелец            — все свои книги;
+//   соавтор и читатель  — люди тех книг этого владельца, куда они приглашены; остальные — одним числом (elsewhere), без имён;
+//   рассказчик по ссылке — ничего; владелец включил переключатель у этой книги — древо из всех его книг, без текстов и историй;
+//   остальные           — null: ни имён, ни числа.
+// Семья — книги ОДНОГО владельца: книга, которую соавтор или рассказчик начал сам, — уже другая семья (у неё другой владелец).
+// Связывать людей может только владелец: familyLinks, answerSamePerson, separatePerson, linkNewBook читают ownBooks().
 // Проверка — здесь, а не на странице: прямой запрос получает то же самое.
 import { can, type FamilyRole } from "@/lib/authz";
+import { treeFamilyActor } from "@/lib/authz/server";
+import { authService, currentAccount } from "@/lib/auth/server";
 import type { MyFamily } from "@/lib/auth/store";
 import { linkStore, type LinkRow, type LinkStore } from "@/lib/db/links";
 import { flag } from "@/lib/flags";
 import { loadSpellings } from "@/lib/spelling/store";
 import { loadTree } from "./index";
-import { assembleFamily, bookPeople, layerBook, linkedPeople, samePerson, settle, type FamilyLayer, type LayerBook, type PersonRef, type PersonSide, type SamePersonQuestion } from "./layers";
+import { assembleFamily, bookPeople, layerBook, linkedPeople, onlyBooks, samePerson, settle, type FamilyLayer, type LayerBook, type PersonRef, type PersonSide, type SamePersonQuestion } from "./layers";
 import type { LayoutOptions } from "./layout";
 import { matchNames, scoreMatch, YEAR_FAR } from "./match";
 
@@ -27,7 +35,11 @@ export const FAMILY_BOOKS_MAX = 20;
 /** Кто смотрит: ответ requireAccount() / currentAccount(). */
 export interface LayerViewer {
   accountId: string;
-  service: { myFamilies(accountId: string): Promise<MyFamily[]> };
+  service: {
+    myFamilies(accountId: string): Promise<MyFamily[]>;
+    /** Р3б: id владельца книги. Нет метода — соавтору и читателю слой не отдаём */
+    bookOwner?(familyId: string): Promise<string | null>;
+  };
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,8 +47,10 @@ export const isPersonId = (v: string | null | undefined): v is string => Boolean
 
 /** Действие «только владелец»: роль сравнивает lib/authz, не мы. */
 const isOwner = (accountId: string, familyId: string, role: FamilyRole) => can({ kind: "member", familyId, role, accountId, fresh: false }, { action: "settings", family: { id: familyId } }) === "ok";
+/** Участнику с этой ролью можно показать людей этой книги в древе семьи */
+const mayTree = (accountId: string, familyId: string, role: FamilyRole) => can({ kind: "member", familyId, role, accountId, fresh: false }, { action: "tree_family", family: { id: familyId } }) === "ok";
 
-/** Книги, которые этому человеку можно собрать в одно древо. Сейчас — только свои (владелец). Новые сверху. */
+/** Книги семьи: все, где этот аккаунт владелец. Новые сверху. */
 async function ownBooks(me: LayerViewer): Promise<MyFamily[]> {
   return (await me.service.myFamilies(me.accountId)).filter((f) => isOwner(me.accountId, f.family_id, f.role)).sort((x, y) => y.created_at.localeCompare(x.created_at) || (x.family_id < y.family_id ? -1 : 1));
 }
@@ -44,8 +58,8 @@ async function ownBooks(me: LayerViewer): Promise<MyFamily[]> {
 const said = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** write: людям древа нужны постоянные id — ровно то же записывает открытие «Древо семьи» этой книги. */
-async function readBook(familyId: string, viewer?: string | null): Promise<LayerBook> {
-  const [{ source }, spellings] = await Promise.all([loadTree(familyId, { write: true }), loadSpellings(familyId)]);
+async function readBook(familyId: string, viewer?: string | null, write = true): Promise<LayerBook> {
+  const [{ source }, spellings] = await Promise.all([loadTree(familyId, { write }), loadSpellings(familyId)]);
   return layerBook(source, { spellings, ...(viewer ? { viewer } : {}) });
 }
 
@@ -64,13 +78,21 @@ async function readFamily(me: LayerViewer, open: string | null, viewer?: string 
   if (!store) return null;
   const mine = await ownBooks(me);
   if (open && !mine.some((f) => f.family_id === open)) return null;
-  const wanted = [...mine.filter((f) => f.family_id === open), ...mine.filter((f) => f.family_id !== open)];
+  const { books, skipped } = await readBooks([...mine.filter((f) => f.family_id === open), ...mine.filter((f) => f.family_id !== open)], open, viewer);
+  const { auto, links, questions } = settle(books, await store.among(books.map((b) => b.familyId)));
+  // не записалось — слой всё равно верный: в следующий раз правило сработает снова
+  for (const [a, b] of auto) await store.addAuto(a, b, me.accountId).catch((e: unknown) => console.warn(`[family-tree] автосвязь не записана — ${said(e)}`));
+  return { store, mine, books, links, questions, skipped };
+}
+
+/** Прочитать книги (не больше FAMILY_BOOKS_MAX, в порядке wanted). closed — эти книги зрителю закрыты: ничего в них не дописываем. */
+async function readBooks(wanted: readonly MyFamily[], open: string | null, viewer?: string | null, closed: (id: string) => boolean = () => false) {
   const skipped = wanted.slice(FAMILY_BOOKS_MAX).map((f) => f.family_id);
   const books = (
     await Promise.all(
       wanted.slice(0, FAMILY_BOOKS_MAX).map(async ({ family_id: id }) => {
         try {
-          return await readBook(id, id === open ? viewer : null);
+          return await readBook(id, id === open ? viewer : null, !closed(id));
         } catch (e) {
           if (id === open) throw e;
           console.warn(`[family-tree] ${id.slice(0, 8)}: книга не прочиталась — ${said(e)}`);
@@ -80,33 +102,115 @@ async function readFamily(me: LayerViewer, open: string | null, viewer?: string 
       }),
     )
   ).filter((b): b is LayerBook => b !== null);
-  const { auto, links, questions } = settle(books, await store.among(books.map((b) => b.familyId)));
-  // не записалось — слой всё равно верный: в следующий раз правило сработает снова
-  for (const [a, b] of auto) await store.addAuto(a, b, me.accountId).catch((e: unknown) => console.warn(`[family-tree] автосвязь не записана — ${said(e)}`));
-  return { store, mine, books, links, questions, skipped };
+  return { books, skipped };
 }
 
 export interface FamilyLayerView extends FamilyLayer {
-  /** Название книги по id — для «есть книга», «из книги …» */
+  /** Название книги по id — для «есть книга», «из книги …». Только открытые зрителю книги */
   bookNames: Record<string, string>;
-  /** Вопросов «Это один человек?» — позвать в «Как связаны» */
+  /** Вопросов «Это один человек?» — позвать в «Как связаны». Не владельцу — 0 */
   questions: number;
+  skipped: string[];
+  /** Р3б: «Ещё N человек — в других книгах семьи», куда зритель не приглашён. Владельцу и рассказчику — 0 */
+  elsewhere: number;
+  /** Р3б: связывать и разъединять людей может только владелец — остальным кнопок не показываем */
+  canLink: boolean;
+}
+
+export interface FamilyLayerOptions {
+  viewer?: string | null;
+  opened?: readonly string[] | "all";
+  layout?: LayoutOptions;
+}
+
+/**
+ * Слой «семья» открытой книги для вошедшего участника. null — флаг выключен, человек не участник этой книги, у книги нет
+ * владельца или нет хранилища скрепок.
+ */
+export async function familyLayer(me: LayerViewer | null, openFamilyId: string, opts: FamilyLayerOptions = {}): Promise<FamilyLayerView | null> {
+  if (!me || !flag("family_tree")) return null;
+  const role = (await me.service.myFamilies(me.accountId)).find((f) => f.family_id === openFamilyId)?.role;
+  if (!role || !mayTree(me.accountId, openFamilyId, role)) return null;
+  if (!isOwner(me.accountId, openFamilyId, role)) return invitedLayer(me, openFamilyId, opts);
+  const f = await readFamily(me, openFamilyId, opts.viewer);
+  const layer = f && assembleFamily(f.books, f.links, { openFamilyId, ...opts });
+  if (!f || !layer) return null;
+  return { ...layer, bookNames: namesOf(f.mine), questions: f.questions.length, skipped: f.skipped, elsewhere: 0, canLink: true };
+}
+
+const namesOf = (list: readonly MyFamily[]) => Object.fromEntries(list.map((m) => [m.family_id, m.name]));
+
+interface OwnersFamily {
+  /** Книги владельца: открытая, доступные зрителю, остальные */
+  family: MyFamily[];
+  books: LayerBook[];
+  links: LinkRow[];
   skipped: string[];
 }
 
-/** Слой «семья» открытой книги. null — флаг выключен, человек не владелец этой книги или хранилища скрепок нет. */
-export async function familyLayer(
-  me: LayerViewer | null,
-  openFamilyId: string,
-  opts: { viewer?: string | null; opened?: readonly string[] | "all"; layout?: LayoutOptions } = {},
-): Promise<FamilyLayerView | null> {
-  const f = me ? await readFamily(me, openFamilyId, opts.viewer) : null;
-  const layer = f && assembleFamily(f.books, f.links, { openFamilyId, ...opts });
-  if (!f || !layer) return null;
-  return { ...layer, bookNames: namesOf(f), questions: f.questions.length, skipped: f.skipped };
+/** Все книги владельца этой книги — глазами не владельца: в базу скрепок ничего не пишем, в закрытые книги — тоже. */
+async function ownersFamily(service: LayerViewer["service"], open: string, viewer: string | null | undefined, visible: (id: string) => boolean): Promise<OwnersFamily | null> {
+  const store = linkStore();
+  const owner = store && (await service.bookOwner?.(open));
+  if (!store || !owner) return null;
+  const all = await ownBooks({ accountId: owner, service });
+  if (!all.some((f) => f.family_id === open)) return null;
+  const rank = (f: MyFamily) => (f.family_id === open ? 0 : visible(f.family_id) ? 1 : 2);
+  const family = [...all].sort((x, y) => rank(x) - rank(y)); // сверх предела — сначала закрытые
+  const { books, skipped } = await readBooks(family, open, viewer, (id) => !visible(id));
+  return { family, books, links: settle(books, await store.among(books.map((b) => b.familyId))).links, skipped };
 }
 
-const namesOf = (f: Family) => Object.fromEntries(f.mine.map((m) => [m.family_id, m.name]));
+/** Соавтор и читатель: книги этого владельца, куда они приглашены; из остальных — только число людей. */
+async function invitedLayer(me: LayerViewer, openFamilyId: string, opts: FamilyLayerOptions): Promise<FamilyLayerView | null> {
+  const invited = new Set((await me.service.myFamilies(me.accountId)).filter((f) => mayTree(me.accountId, f.family_id, f.role)).map((f) => f.family_id));
+  const visible = (id: string) => invited.has(id);
+  const f = await ownersFamily(me.service, openFamilyId, opts.viewer, visible);
+  if (!f) return null;
+  const part = onlyBooks(f.books, f.links, invited);
+  const layer = assembleFamily(part.books, part.links, { openFamilyId, ...opts });
+  if (!layer) return null;
+  return { ...layer, bookNames: namesOf(f.family.filter((b) => visible(b.family_id))), questions: 0, skipped: f.skipped.filter(visible), elsewhere: part.elsewhere, canLink: false };
+}
+
+/**
+ * Р3б: слой по ссылке семьи (страница древа книги). Вошёл участник — его слой по роли, как familyLayer. Рассказчик — только если
+ * владелец включил переключатель у этой книги: люди из всех его книг, но без «Кто он» и без историй из других книг. Иначе — null.
+ */
+export async function familyLayerByLink(token: string | null | undefined, opts: FamilyLayerOptions = {}): Promise<FamilyLayerView | null> {
+  const who = await treeFamilyActor(token);
+  if (!who) return null;
+  if (who.actor.kind === "member") return familyLayer(await currentAccount(), who.familyId, opts);
+  const auth = authService();
+  if (who.actor.kind !== "link" || !auth.ok) return null;
+  const open = who.familyId;
+  const f = await ownersFamily(auth.service, open, opts.viewer, () => true);
+  const layer = f && assembleFamily(f.books, f.links, { openFamilyId: open, ...opts });
+  if (!f || !layer) return null;
+  const cards = Object.fromEntries(
+    Object.entries(layer.cards).map(([id, c]) => [id, { ...c, about: [], books: c.books.map((b) => (b.familyId === open ? b : { ...b, storyIds: [] })) }]),
+  );
+  const named = new Set(Object.values(cards).flatMap((c) => c.books.map((b) => b.familyId)));
+  // книги, до которых не дойти или которые не прочитались, рассказчику не называем: разбирать их — дело владельца
+  return { ...layer, cards, apart: [], bookNames: namesOf(f.family.filter((b) => named.has(b.family_id))), questions: 0, skipped: [], elsewhere: 0, canLink: false };
+}
+
+/** Включён ли у книги показ древа семьи рассказчику. null — спрашивает не владелец, флаг выключен или негде хранить. */
+export async function narratorTree(me: LayerViewer | null, familyId: string): Promise<boolean | null> {
+  const store = await switchStore(me, familyId);
+  return store && (await store.narratorTreeBy(familyId)) === me!.accountId;
+}
+
+/** «Показывать рассказчику древо семьи»: только владелец этой книги. false — не записано. */
+export async function setNarratorTree(me: LayerViewer | null, familyId: string, on: boolean): Promise<boolean> {
+  const store = await switchStore(me, familyId);
+  return store ? store.setNarratorTree(familyId, on ? me!.accountId : null) : false;
+}
+
+async function switchStore(me: LayerViewer | null, familyId: string): Promise<LinkStore | null> {
+  if (!me || !flag("family_tree") || !(await ownBooks(me)).some((f) => f.family_id === familyId)) return null;
+  return linkStore();
+}
 
 export interface FamilyLinks {
   books: { familyId: string; name: string; people: PersonSide[] }[];
@@ -123,7 +227,7 @@ export async function familyLinks(me: LayerViewer | null): Promise<FamilyLinks |
   const f = me ? await readFamily(me, null) : null;
   if (!f) return null;
   const linked = linkedPeople(f.books, f.links);
-  const name = namesOf(f);
+  const name = namesOf(f.mine);
   return {
     books: f.books.map((b) => ({ familyId: b.familyId, name: name[b.familyId] ?? "", people: bookPeople(b) })),
     linked,

@@ -154,3 +154,36 @@ describe("сторож S3a: server actions семьи — через lib/authz",
     expect(bad).toEqual([]);
   });
 });
+
+/** Р3б (ROD.md §4, §15.4): имена из книги без доступа не должны уйти на экран — страницы и ручки берут слой только из family-layer. */
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) return name === "node_modules" ? [] : sources(p);
+    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [relative(ROOT, p).split("\\").join("/")] : [];
+  });
+}
+/** Значения (не типы) из сборки слоя и хранилища скрепок */
+const RAW_LAYER = /import\s+(?!type\b)[^;]*from\s+["'](@\/lib\/(tree\/layers|db\/links)(\/[\w-]+)?|[./]+\/(tree\/layers|db\/links)(\/[\w-]+)?)["']/;
+
+describe("сторож Р3б: слой «семья» — только через lib/tree/family-layer (там права)", () => {
+  it("app и components не собирают древо семьи и не читают скрепки сами", () => {
+    const files = [...sources(join(ROOT, "app")), ...sources(join(ROOT, "components"))];
+    expect(files.length).toBeGreaterThan(100);
+    expect(files.filter((f) => RAW_LAYER.test(readFileSync(join(ROOT, f), "utf8")))).toEqual([]);
+  });
+
+  it("сторож ловит прямой импорт сборки и пропускает импорт типов", () => {
+    expect(RAW_LAYER.test('import { assembleFamily } from "@/lib/tree/layers";')).toBe(true);
+    expect(RAW_LAYER.test('import { linkStore } from "@/lib/db/links";')).toBe(true);
+    expect(RAW_LAYER.test('import type { FamilyCard } from "@/lib/tree/layers";')).toBe(false);
+    expect(RAW_LAYER.test('import { familyLayer } from "@/lib/tree/family-layer";')).toBe(false);
+  });
+
+  it("переключатель «показывать рассказчику древо семьи» — действие кабинета с правом владельца (settings)", () => {
+    const src = readFileSync(join(ROOT, "app/account/books/[id]/actions.ts"), "utf8");
+    const body = src.slice(src.indexOf("export async function narratorTreeAction"));
+    expect(body.indexOf('gate(t, fd, "settings"')).toBeGreaterThan(0);
+    expect(body.indexOf('gate(t, fd, "settings"')).toBeLessThan(body.indexOf("setNarratorTree("));
+  });
+});

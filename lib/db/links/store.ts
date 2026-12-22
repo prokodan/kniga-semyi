@@ -17,6 +17,10 @@ export interface LinkStore {
   addAuto(a: BookPerson, b: BookPerson, by: string | null): Promise<boolean>;
   /** Решение владельца: «Да, один» / скрепка руками — active, «Нет, разные» / «Разъединить» — rejected. */
   decide(a: BookPerson, b: BookPerson, state: PersonLink["state"], by: string | null): Promise<void>;
+  /** Р3б: кто включил «показывать рассказчику древо семьи» (families.narrator_tree_by); null — выключено. */
+  narratorTreeBy(familyId: string): Promise<string | null>;
+  /** Включить (id владельца) или выключить (null). false — такой книги нет. Право проверяет вызывающий. */
+  setNarratorTree(familyId: string, by: string | null): Promise<boolean>;
 }
 
 type Side = { family: string; person: string };
@@ -34,6 +38,7 @@ export const byAge = (x: LinkRow, y: LinkRow) =>
 
 export class MemoryLinkStore implements LinkStore {
   readonly rows = new Map<string, LinkRow>();
+  private readonly narratorTree = new Map<string, string>();
 
   async among(familyIds: readonly string[]) {
     const ids = new Set(familyIds);
@@ -52,5 +57,15 @@ export class MemoryLinkStore implements LinkStore {
     if (!p) return;
     const was = this.rows.get(`${p.person_a} ${p.person_b}`);
     this.rows.set(`${p.person_a} ${p.person_b}`, { ...p, origin: "manual", state, created_at: was?.created_at ?? new Date().toISOString() });
+  }
+
+  async narratorTreeBy(familyId: string) {
+    return this.narratorTree.get(familyId) ?? null;
+  }
+
+  async setNarratorTree(familyId: string, by: string | null) {
+    if (by) this.narratorTree.set(familyId, by);
+    else this.narratorTree.delete(familyId);
+    return true;
   }
 }
