@@ -4,7 +4,7 @@ import "server-only";
 import { after } from "next/server";
 import { getDb, getDbFor, getDbOrNullFor } from "@/lib/db";
 import { familyRegion } from "@/lib/db/region-scope";
-import { restJobStore } from "@/lib/db/jobs";
+import { jobStoreOf } from "@/lib/db/jobs-store";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { selfRequestHeaders } from "@/lib/hosting";
@@ -20,13 +20,13 @@ export const heavyOn = (): boolean => flag("jobs_heavy") && jobsOn();
 /** Ответ старой ручки pg_cron при jobs_v2: 200 — pg_cron и pg_net не считают это сбоем; работа — в очереди */
 export const LEGACY_SILENT = { ok: true, skipped: "jobs_v2: фон ведёт очередь (/api/cron/tick)" } as const;
 
-export const jobStore = (): JobStore => restJobStore(getDb());
+export const jobStore = (): JobStore => jobStoreOf(getDb());
 
 /**
  * А2г: очередь jobs региона данных (очередь живёт в базе региона, тик у каждого региона свой — docs/REGIONS.md).
  * Флаг regions_v1 выключен или регион eu — та же очередь, что jobStore().
  */
-export const jobStoreFor = (dataRegion: string | null | undefined): JobStore => restJobStore(getDbFor(dataRegion));
+export const jobStoreFor = (dataRegion: string | null | undefined): JobStore => jobStoreOf(getDbFor(dataRegion));
 
 /** Заголовок глубины цепочки подталкиваний тика (тик не успел всё — зовёт себя, не бесконечно) */
 export const TICK_CHAIN_HEADER = "x-tick-chain";
@@ -82,7 +82,7 @@ export async function enqueueJob(spec: EnqueueSpec, o: { origin?: string } = {})
   const db = getDbOrNullFor(familyRegion()); // А2г-2: очередь региона семьи запроса (без семьи / без regions_v1 — eu)
   if (!db) return false;
   const now = Date.now();
-  const r = await restJobStore(db).enqueue(toRow(spec, now), now);
+  const r = await jobStoreOf(db).enqueue(toRow(spec, now), now);
   if (r === "queued" && o.origin) await nudgeTick(o.origin);
   return r;
 }

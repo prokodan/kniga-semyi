@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { getAiMode } from "@/lib/ai";
-import { env, isSupabaseConfigured, usageEnv } from "@/lib/env";
+import { env, isDatabaseConfigured, usageEnv } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { fireLibraryBatch, getLibraryJob, jobView, runCheckBatch, runJudgeBatch, runLibraryBatch } from "@/lib/voice/library-job";
 import { libraryTexts, type LibraryLang } from "@/lib/voice/library-texts";
@@ -23,7 +23,7 @@ function guard(req: Request): NextResponse | string {
   const secret = env.cronSecret();
   if (!secret) return json({ error: "not_configured", message: "CRON_SECRET не задан" }, 503);
   if (!cronAuthorized(req.headers.get("authorization"), secret)) return json({ error: "forbidden" }, 401);
-  if (!isSupabaseConfigured()) return json({ error: "not_configured", message: "Supabase не настроен" }, 503);
+  if (!isDatabaseConfigured()) return json({ error: "not_configured", message: "база не настроена" }, 503);
   return secret;
 }
 

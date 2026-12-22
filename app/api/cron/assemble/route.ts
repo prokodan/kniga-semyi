@@ -7,7 +7,7 @@ import { dueChapters, runChapterUnit, type ChapterKey } from "@/lib/book/assembl
 import { closedLine, countClosed, fireDue, fireDueRefreshes, fireRefresh, markDirty, maxAgeMs, sqlRefreshStore } from "@/lib/book/assemble/refresh";
 import { refreshTick } from "@/lib/book/assemble/refresh-core";
 import { getDb } from "@/lib/db";
-import { env, isSupabaseConfigured } from "@/lib/env";
+import { env, isDatabaseConfigured } from "@/lib/env";
 import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
@@ -60,7 +60,7 @@ async function handle(req: Request) {
     const elsewhere = await chapterOfOtherRegion(req);
     if (elsewhere) return json(await chapterElsewhere(elsewhere.key, elsewhere.region, elsewhere.body), 202);
   }
-  if (!isSupabaseConfigured()) return json({ error: "not_configured", message: "Supabase не настроен" }, 503);
+  if (!isDatabaseConfigured()) return json({ error: "not_configured", message: "база не настроена" }, 503);
   const started = Date.now();
   const url = new URL(req.url);
   const dry = url.searchParams.get("dry") === "1";

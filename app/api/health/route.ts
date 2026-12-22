@@ -5,6 +5,7 @@ import { getDbOrNull } from "@/lib/db";
 import { aiConfigRowsFor } from "@/lib/db/ai/config-rows";
 import { cronKickStatus } from "@/lib/db/cron-status";
 import { pingDb } from "@/lib/db/ping";
+import { plainRegion } from "@/lib/db/plain";
 import { sqlHealth, type SqlHealth } from "@/lib/db/sql/health";
 import { tokenHealth, type TokenHealth } from "@/lib/db/tokens";
 import { env, getAiMode, isAiUsageSinkEnabled } from "@/lib/env";
@@ -63,8 +64,9 @@ export async function GET(req: Request) {
 
   // #171: таймер подстраховки (Supabase pg_cron → /api/cron/kick) — есть ли задание, секреты в Vault, последний ответ
   // А1г: ответ кэшируется на 60 с (lib/db/cron-status.ts); ?deep=1 — «глубокая» проверка без кэша
+  // С2: база без Supabase — pg_cron-подстраховки нет, фон ведёт внешний тик (docs/JOBS.md §4)
   let cronKick: unknown = null;
-  if (db && dbStatus === "ok") {
+  if (db && dbStatus === "ok" && !plainRegion(db)) {
     cronKick = await cronKickStatus(db, { fresh: new URL(req.url).searchParams.get("deep") === "1" });
   }
 
@@ -105,6 +107,8 @@ export async function GET(req: Request) {
     {
       status: ok ? "ok" : "degraded",
       db: dbStatus,
+      // С2: чем открывается база — supabase | postgres (обычный Postgres и S3, без Supabase)
+      ...(plainRegion(db) ? { db_kind: "postgres" } : {}),
       ...(dbError ? { db_error: dbError } : {}),
       // production | preview | development (локально и в CI)
       env: vercelEnv,

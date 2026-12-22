@@ -1,5 +1,5 @@
 import { after, NextResponse } from "next/server";
-import { env, isSupabaseConfigured } from "@/lib/env";
+import { env, isDatabaseConfigured } from "@/lib/env";
 import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { continueTale2, dueTales2 } from "@/lib/tale";
@@ -40,7 +40,7 @@ async function handle(req: Request) {
   // А2б: при jobs_v2 таймер — задание tales.due очереди: заход без тела (старый таймер kick) молчит. Заход с телом (шаг
   // главы / сказки — кнопка админки, цепочка, начатая до включения флага) работает как раньше.
   if (jobsOn() && new URL(req.url).searchParams.get("dry") !== "1" && !(await hasBody(req))) return json(LEGACY_SILENT);
-  if (!isSupabaseConfigured()) return json({ error: "not_configured", message: "Supabase не настроен" }, 503);
+  if (!isDatabaseConfigured()) return json({ error: "not_configured", message: "база не настроена" }, 503);
   const started = Date.now();
   const url = new URL(req.url);
   const dry = url.searchParams.get("dry") === "1";

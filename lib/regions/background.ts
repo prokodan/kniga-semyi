@@ -7,7 +7,7 @@ import "server-only";
 // Приватность №1: в лог — только короткий id семьи (8 знаков) и id региона.
 import { getDbFor, RegionUnavailableError, regionsRouting } from "@/lib/db";
 import { regionForFamily, regionForToken } from "@/lib/db/region-index";
-import { restJobStore } from "@/lib/db/jobs";
+import { jobStoreOf } from "@/lib/db/jobs-store";
 import * as hosting from "@/lib/hosting";
 import type { Job, JobStore } from "@/lib/jobs/types";
 import type { JobRoute } from "@/lib/jobs/queue";
@@ -45,7 +45,7 @@ export function setRegionQueueForTests(f: QueueFor | null): void {
 export function regionQueue(region: string): JobStore | null {
   if (g.__regionQueueForTests) return g.__regionQueueForTests(region);
   try {
-    return restJobStore(getDbFor(region));
+    return jobStoreOf(getDbFor(region));
   } catch (e) {
     if (e instanceof RegionUnavailableError) return null;
     throw e;

@@ -1,16 +1,22 @@
 import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { env, isSupabaseConfigured } from "@/lib/env";
+import { env, isDatabaseConfigured, isPlainPostgres, isSupabaseConfigured } from "@/lib/env";
 import { flag } from "@/lib/flags";
-import { DEFAULT_DATA_REGION, missingRegionEnv, regionEnv, regionInfo, type RegionInfo } from "@/lib/regions";
+import { DEFAULT_DATA_REGION, isPlainRegion, missingRegionEnv, regionEnv, regionInfo, type RegionInfo } from "@/lib/regions";
+import { plainClient } from "./plain";
 
 // Серверный клиент Supabase с service-ключом. Владелец — Z6.
 // Браузер никогда не ходит в базу напрямую: только через app/api/* и server actions.
 // Доступ семьи — по ссылке с токеном; в базе только его хэш (family_tokens, А1б), проверка в lib/db/access.ts и lib/db/tokens.ts.
 
 let client: SupabaseClient | null = null;
+let plain: SupabaseClient | null = null;
+// lib/db/sql сам берёт регион отсюда — поэтому грузится лениво, при первом запросе
+const plainFor = (region: string) => plainClient(region, async () => (await import("./sql")).sqlForRegion(region));
 
 export function getDb(): SupabaseClient {
+  // С2: обычный Postgres без Supabase — заглушка, области идут Kysely (lib/db/plain.ts)
+  if (isPlainPostgres()) return (plain ??= plainFor(DEFAULT_DATA_REGION));
   if (!isSupabaseConfigured()) {
     throw new Error("Supabase не настроен: нужны NEXT_PUBLIC_SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY");
   }
@@ -21,7 +27,7 @@ export function getDb(): SupabaseClient {
 }
 
 export function getDbOrNull(): SupabaseClient | null {
-  return isSupabaseConfigured() ? getDb() : null;
+  return isDatabaseConfigured() ? getDb() : null;
 }
 
 // ---------------- А2г: выбор адаптера по региону данных семьи ----------------
@@ -68,9 +74,11 @@ export function getDbFor(dataRegion: string | null | undefined): SupabaseClient 
   const info = usableRegion(id);
   let c = regionClients.get(id);
   if (!c) {
-    c = createClient(regionEnv(info, "SUPABASE_URL", process.env)!, regionEnv(info, "SUPABASE_SERVICE_ROLE_KEY", process.env)!, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    c = isPlainRegion(info, process.env)
+      ? plainFor(id) // С2: регион на обычном Postgres и S3
+      : createClient(regionEnv(info, "SUPABASE_URL", process.env)!, regionEnv(info, "SUPABASE_SERVICE_ROLE_KEY", process.env)!, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
     regionClients.set(id, c);
   }
   return c;
