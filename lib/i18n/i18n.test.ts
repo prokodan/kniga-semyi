@@ -123,6 +123,14 @@ export const TRANSLATED = [
   "app/(family)/checkout/[token]/pay/page.tsx",
   "app/account/links/page.tsx",
   "app/account/links/actions.ts",
+  "app/account/rod/page.tsx",
+  "app/account/rod/invite/page.tsx",
+  "app/account/rod/actions.ts",
+  "app/account/rod/_lib/server.ts",
+  "app/account/rod/_ui/InviteCard.tsx",
+  "app/account/rod/_ui/shell.tsx",
+  "app/rod/[token]/page.tsx",
+  "app/rod/[token]/actions.ts",
 ] as const;
 
 /** Строки кода с кириллицей вне комментариев, console.* и помеченных `i18n-ok`. */

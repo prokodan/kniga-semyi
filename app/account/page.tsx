@@ -16,6 +16,7 @@ import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { designV3 } from "@/lib/flags/preview";
 import { accountBooks, booksNavOn } from "@/lib/account/books";
 import { MyBooks } from "./_ui/MyBooks";
+import { ownBooks } from "@/lib/account/rod-books";
 import { familyTreeBooks } from "@/lib/account/family-tree";
 
 export const dynamic = "force-dynamic";
@@ -128,6 +129,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
   const ownIdx = books.findIndex((b) => b.role === "owner");
   const moreHref = ownIdx >= 0 && links[ownIdx] ? `/start?from=${links[ownIdx]}` : "/start";
   // Р3в (флаг family_tree): «Как связаны книги» — когда своих книг две и больше
+  // Р5в (rod_v1): «Ваш Род: позвать родню» — у владельца хотя бы одной книги
+  const rodShown = flag("rod_v1") && (await ownBooks(me).catch(() => [])).length > 0;
   const linksShown = (await familyTreeBooks(me).catch(() => [])).length > 1;
   const v3 = await designV3();
   const c = v3 ? V3 : LEGACY;
@@ -217,6 +220,12 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
       {linksShown && (
         <Link href="/account/links" className={c.secondary} data-testid="account-links-link">
           {t("fl.link")}
+        </Link>
+      )}
+
+      {rodShown && (
+        <Link href="/account/rod" className={c.secondary} data-testid="account-rod-link">
+          {t("rod.link")}
         </Link>
       )}
 
