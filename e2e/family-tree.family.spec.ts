@@ -3,7 +3,8 @@
 //  1) бабушка и дедушка: книги связались сами; «Книга» / «Семья», свёрнутая ветвь, чужая книга — только просмотр,
 //     «Разъединить» на карточке, снова связать руками;
 //  2) дедушка и его брат: вопросы → «Нет, разные» → «Эти книги пока не связаны» с кнопкой → связали руками → брат и его ветвь на экране;
-//  3) соавтор, читатель и гость по ссылке видят только древо своей книги — ни имён, ни числа из другой (условие остановки §15.4).
+//  3) случай 7 (права §4, Р3б): соавтор и читатель видят людей другой книги только числом, пригласили и туда — с именами; гость по
+//     ссылке — после того, как владелец включил показ. Кнопок связи нет ни у кого из них (условие остановки §15.4).
 // Выключенный флаг — family-tree.prod.spec.ts. Снимки — e2e-screens/family-tree/.
 import { expect, test, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -210,7 +211,7 @@ test("бабушка и дедушка: два слоя, чужая книга �
   });
 });
 
-test("дедушка и его брат (случай 16): вопросы, «не связаны» с кнопкой, ветвь брата; соавтор и читатель чужих имён не видят", async ({ page, browser }) => {
+test("дедушка и его брат (случай 16): вопросы, «не связаны» с кнопкой, ветвь брата; соавтор, читатель и гость — по своим правам", async ({ page, browser }) => {
   test.setTimeout(240_000);
   const a = await signInWithBook(page, "Книга Герасима", brothersFamily("grandfather", "family"));
   const b = await secondBook(page, "Книга Платона", brothersFamily("brother", "family"));
@@ -259,28 +260,84 @@ test("дедушка и его брат (случай 16): вопросы, «н�
     await shot(page, "15-brother");
   });
 
-  await test.step("соавтор, читатель и гость: ?layer=family — древо этой книги, без переключателя и имён из другой", async () => {
-    for (const role of ["editor", "viewer", null] as const) {
+  /** Ни ответов владельца, ни адресов, по которым этому человеку не войти */
+  const onlyLooks = async (p: Page) => {
+    for (const id of ["family-questions", "family-links", "family-layer-err"]) await expect(p.getByTestId(id), id).toHaveCount(0);
+    await expect(p.locator('main a[href^="/account/links"]')).toHaveCount(0);
+  };
+
+  for (const role of ["editor", "viewer"] as const)
+    await test.step(`${role}: люди закрытой книги — числом, и по прямому адресу; пригласили и туда — с именами, без «Разъединить»`, async () => {
       const other = await browser.newContext({ viewport: { width: 390, height: 844 } });
       const p = await other.newPage();
-      if (role) {
-        const own = await signInWithBook(p, "Своя книга", ownBook("stranger"));
-        const { data, error } = await db().from("family_members").select("account_id").eq("family_id", own.id).single();
-        expect(error).toBeNull();
-        await must("участник", db().from("family_members").insert({ family_id: a.id, account_id: (data as { account_id: string }).account_id, role }));
+      const own = await signInWithBook(p, "Своя книга", ownBook("stranger"));
+      const { data, error } = await db().from("family_members").select("account_id").eq("family_id", own.id).single();
+      expect(error).toBeNull();
+      const { account_id } = data as { account_id: string };
+      await must("участник", db().from("family_members").insert({ family_id: a.id, account_id, role }));
+
+      await p.goto(`/f/${a.token}/tree`);
+      await expect(p.getByTestId("tree-layers")).toBeVisible();
+      await expect(p.getByTestId("family-elsewhere")).toHaveCount(0);
+      expect(await p.content(), `${role}: слой «Книга»`).not.toMatch(BROTHER_BOOK);
+      for (const query of ["?layer=family", "?layer=family&open=all"]) {
+        await p.goto(`/f/${a.token}/tree${query}`);
+        await expect(card(p, "Тян Герасим")).toHaveCount(1);
+        await expect(p.getByTestId("family-elsewhere")).toHaveAttribute("data-count", /^[1-9]\d*$/);
+        expect(await p.content(), `${role} ${query}`).not.toMatch(BROTHER_BOOK);
+        await onlyLooks(p);
       }
+      await shot(p, `16-${role}-number`);
+      await p.goto("/account/links");
+      await expect(p.getByTestId("links-few")).toBeVisible();
+      expect(await p.getByTestId("account-links").textContent()).not.toMatch(/Герасим|Платон/);
+
+      await must("участник второй книги", db().from("family_members").insert({ family_id: b.id, account_id, role }));
+      await p.goto(`/f/${a.token}/tree?layer=family`);
+      await expect(card(p, "Станислав")).toHaveCount(1);
+      await expect(p.getByTestId("family-elsewhere")).toHaveCount(0);
+      await onlyLooks(p);
+      const sheet = await openPerson(p, /Тян Платон/);
+      await expect(sheet.getByTestId("family-open-book")).toHaveCount(1);
+      await expect(sheet.getByTestId("family-split")).toHaveCount(0);
+      await shot(p, `17-${role}-both`);
+      await other.close();
+    });
+
+  await test.step("гость по ссылке: древо книги; владелец включил показ — вся семья, без кнопок и чужих адресов; выключил — снова книга", async () => {
+    const other = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const p = await other.newPage();
+    const bookOnly = async () => {
       for (const query of ["", "?layer=family", "?layer=family&open=all"]) {
         await p.goto(`/f/${a.token}/tree${query}`);
         await expect(card(p, "Тян Герасим")).toHaveCount(1);
         await expect(p.getByTestId("tree-layers")).toHaveCount(0);
-        await expect(p.getByTestId("family-branches")).toHaveCount(0);
-        expect(await p.content(), `${role ?? "гость"} ${query}`).not.toMatch(BROTHER_BOOK);
+        await expect(p.getByTestId("family-elsewhere")).toHaveCount(0);
+        expect(await p.content(), `гость ${query}`).not.toMatch(BROTHER_BOOK);
       }
-      await p.goto("/account/links");
-      if (role) await expect(p.getByTestId("links-few")).toBeVisible();
-      else await expect(p).toHaveURL(/\/login\?next=/);
-      if (role) expect(await p.getByTestId("account-links").textContent()).not.toMatch(/Герасим|Платон/);
-      await other.close();
-    }
+    };
+    const toggle = async (on: boolean) => {
+      await page.goto(`/account/books/${a.id}`);
+      await page.getByTestId("narrator-tree-toggle").click();
+      await expect(page.getByTestId("cabinet-narrator-tree")).toHaveAttribute("data-on", String(on));
+    };
+    await bookOnly();
+    await p.goto("/account/links");
+    await expect(p).toHaveURL(/\/login\?next=/);
+
+    await toggle(true);
+    await p.goto(`/f/${a.token}/tree`);
+    await p.getByTestId("layer-family").click();
+    await expect(card(p, "Станислав")).toHaveCount(1);
+    await expect(p.getByTestId("family-elsewhere")).toHaveCount(0);
+    await onlyLooks(p);
+    expect(await p.content(), "адреса другой книги гостю не даём").not.toContain(b.token);
+    const sheet = await openPerson(p, /Тян Платон/);
+    for (const id of ["family-split", "family-open-book"]) await expect(sheet.getByTestId(id), id).toHaveCount(0);
+    await shot(p, "18-guest");
+
+    await toggle(false);
+    await bookOnly();
+    await other.close();
   });
 });

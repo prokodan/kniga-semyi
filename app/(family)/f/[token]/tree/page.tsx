@@ -17,8 +17,8 @@ import { toFamilyRegion } from "@/lib/regions/redirect";
 import { getT } from "@/lib/i18n/server";
 import { flag } from "@/lib/flags";
 import { currentAccount } from "@/lib/auth/server";
-import { bookHrefs, familyTreeBooks } from "@/lib/account/family-tree";
-import { familyLayer, type FamilyLayerView, type LayerViewer } from "@/lib/tree/family-layer";
+import { bookHrefs, hasFamilyLayer } from "@/lib/account/family-tree";
+import { familyLayerByLink, type FamilyLayerView, type LayerViewer } from "@/lib/tree/family-layer";
 import { bookCaptions } from "@/lib/tree/family-view";
 import { separateInTree } from "@/app/account/links/actions";
 
@@ -30,9 +30,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 // /f/<токен>/tree — древо семьи (#235 → #277 древо 2.0). Строится само из глав (словарь имён + родство из рассказов,
 // без ИИ), правится здесь. На древе — книга рассказчика и «Записать историю мамы» (вторая книга в семье).
-// Р3в (флаг family_tree, docs/v3/ROD.md §6): ?layer=family — одно древо из всех книг владельца, только просмотр. Переключатель
-// «Книга · Семья» видит вошедший владелец этой книги, если своих книг у него две и больше; остальным — древо книги, как раньше
-// (и по прямому адресу: слой отдаёт lib/tree/family-layer.ts, права проверяет он).
+// Р3в (флаг family_tree, docs/v3/ROD.md §4, §6): ?layer=family — одно древо из книг владельца, только просмотр. Владелец видит все
+// свои книги; соавтор и читатель — те, куда приглашены, остальных людей — числом; рассказчик по ссылке — если владелец включил
+// показ. Остальным — древо книги, как раньше, и по прямому адресу: слой отдаёт lib/tree/family-layer.ts, права проверяет он.
 export default async function TreePage({
   params,
   searchParams,
@@ -57,9 +57,8 @@ export default async function TreePage({
   const opened = open === "all" ? "all" : (open ?? "").split(",").filter((x) => /^[0-9a-f-]{8,40}$/i.test(x)).slice(0, 50);
   const collapse: { open: string[] | "all" } = { open: opened };
   const me = flag("family_tree") ? await currentAccount() : null;
-  const mine = await familyTreeBooks(me).catch(() => []);
-  const hasLayers = mine.length > 1 && mine.some((f) => f.family_id === family.id);
-  const layer = me && hasLayers && wanted === "family" ? await readLayer(me, family.id, { viewer, opened, layout: { collapse } }) : null;
+  const hasLayers = await hasFamilyLayer(token);
+  const layer = hasLayers && wanted === "family" ? await readLayer(token, { viewer, opened, layout: { collapse } }) : null;
   const model = layer?.model ?? (await loadTree(family.id, { write: true, viewer, layout: { collapse } })).model;
 
   const everyone = [...model.nodes, ...model.hidden, ...model.others];
@@ -83,7 +82,7 @@ export default async function TreePage({
 
   const base = `/f/${token}/tree`;
   const treeBase = layer ? `${base}?layer=family` : base;
-  const names = layer && me ? await layerNames(me, layer, everyone, family.id, token) : null;
+  const names = layer ? await layerNames(me, layer, everyone, family.id, token) : null;
   const list = (ids: readonly string[]) => ids.map((id) => names?.captions[id]).filter(Boolean).join(", ");
 
   return (
@@ -102,7 +101,7 @@ export default async function TreePage({
           {t("tree.title")}{showKo && <span className="text-ink-soft" lang="ko"> · 가계도</span>}
         </h1>
         <p className="text-ink-soft">
-          {t(layer ? "fam.lead" : "tree.lead")}
+          {t(!layer ? "tree.lead" : layer.canLink ? "fam.lead" : "fam.lead.guest")}
         </p>
       </header>
 
@@ -125,7 +124,7 @@ export default async function TreePage({
           {t("fam.err")}
         </p>
       )}
-      {layer && layer.questions > 0 && (
+      {layer?.canLink && layer.questions > 0 && (
         <div className={noteCls} data-testid="family-questions">
           <p>{tp("fam.ask", layer.questions)}</p>
           <Link href="/account/links" className={buttonCls("primary", "md", "self-start")}>
@@ -143,7 +142,12 @@ export default async function TreePage({
           {t("fam.skipped", { names: list(layer.skipped) })}
         </p>
       )}
-      {layer && (
+      {layer && layer.elsewhere > 0 && (
+        <p className={noteCls} data-testid="family-elsewhere" data-count={layer.elsewhere}>
+          {tp("fam.elsewhere", layer.elsewhere)}
+        </p>
+      )}
+      {layer?.canLink && (
         <Link href="/account/links" className={`${buttonCls("secondary", "md")} self-start`} data-testid="family-links">
           {t("fl.link")}
         </Link>
@@ -180,7 +184,7 @@ export default async function TreePage({
         opened={opened}
         focusId={focus && everyone.some((n) => n.id === focus) ? focus : null}
         startQuery={startQuery}
-        family={layer && names ? { familyId: family.id, cards: layer.cards, captions: names.captions, books: names.books, branches: layer.branches.map(({ gate, count }) => ({ gate, count })), open: layer.opened, separate: separateInTree } : null}
+        family={layer && names ? { familyId: family.id, cards: layer.cards, captions: names.captions, books: names.books, branches: layer.branches.map(({ gate, count }) => ({ gate, count })), open: layer.opened, separate: layer.canLink ? separateInTree : null } : null}
       />
     </main>
   );
@@ -190,15 +194,18 @@ const noteCls = "flex flex-col gap-3 rounded-card border border-line bg-paper-de
 const chip = (on: boolean) => `inline-flex min-h-12 items-center rounded-button border px-4 ${on ? "border-ink bg-paper-deep font-semibold" : "border-line bg-paper text-ink-soft"}`;
 
 /** Слой не собрался — не роняем страницу: покажем древо книги и скажем об этом. */
-async function readLayer(me: LayerViewer, familyId: string, opts: Parameters<typeof familyLayer>[2]): Promise<FamilyLayerView | null> {
-  return familyLayer(me, familyId, opts).catch((e: unknown) => {
+async function readLayer(token: string, opts: Parameters<typeof familyLayerByLink>[1]): Promise<FamilyLayerView | null> {
+  return familyLayerByLink(token, opts).catch((e: unknown) => {
     console.warn(`[family-tree] слой не собрался — ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`);
     return null;
   });
 }
 
-/** Подписи книг слоя и адреса — только тех, что есть на карточках: ссылка на книгу, из которой никого не видно, не нужна. */
-async function layerNames(me: LayerViewer, layer: FamilyLayerView, people: readonly { id: string; name: string }[], openId: string, token: string) {
+/**
+ * Подписи книг слоя и адреса — только тех, что есть на карточках: ссылка на книгу, из которой никого не видно, не нужна. Адреса
+ * других книг — только участнику этих книг: рассказчику по ссылке в них не войти.
+ */
+async function layerNames(me: LayerViewer | null, layer: FamilyLayerView, people: readonly { id: string; name: string }[], openId: string, token: string) {
   const name = new Map(people.map((n) => [n.id, n.name]));
   const cards = Object.values(layer.cards);
   const narrator = (id: string) => name.get(cards.find((c) => c.books.some((b) => b.familyId === id && b.storytellerId))?.id ?? "") ?? null;
