@@ -437,6 +437,7 @@ test("путь платящей семьи: книга → интервью → 
     await expect(more).not.toContainText("%");
     await more.click();
     await expect(g).toHaveURL(/\/start$/);
+    await g.getByTestId("start-country-next").click(); // С1 (country_gate_v1): страна — до имён
     await expect(g.getByLabel("Имя, как зовут в семье")).toBeVisible();
     await expect(g.getByText(/Вторая книга в семье/)).toHaveCount(0);
     // то же на древе: «Записать историю …» есть у обоих, строка про скидку — только у владельца
