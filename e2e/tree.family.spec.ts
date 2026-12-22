@@ -28,7 +28,7 @@ test("демо: древо семьи — само из глав, правка, 
   const people = page.getByTestId("tree-person");
   await expect(people.first()).toBeVisible();
   expect(await people.count()).toBeGreaterThanOrEqual(5); // Ким, жена, папа, мама, брат
-  await expect(page.getByRole("button", { name: /Ким Чер Су/ })).toBeVisible();
+  await expect(people.filter({ hasText: "Ким Чер Су" })).toBeVisible(); // карточка древа, а не полоска «Книга: …» (Р2б)
   const wife = page.getByRole("button", { name: /Валентина, жена/ });
   await expect(wife).toBeVisible();
   await expect(page.getByRole("button", { name: /, папа/ })).toBeVisible();

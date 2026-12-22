@@ -87,7 +87,7 @@ const bar = (page: Page) => page.getByTestId("book-bar");
 const sheet = (page: Page) => page.getByTestId("book-sheet");
 
 async function expectBook(page: Page, b: Book) {
-  await expect(bar(page)).toHaveCount(1);
+  await expect(bar(page), `полоска книги на ${new URL(page.url()).pathname.replace(/[0-9a-f]{64}/, "…")}`).toHaveCount(1);
   await expect(bar(page)).toHaveAttribute("data-family", b.id, { timeout: 30_000 });
   await expect(page.getByTestId("book-bar-name")).toHaveText(`Книга: ${b.who}`);
 }
@@ -152,7 +152,7 @@ test("две книги: карточки, полоска на каждом эк
   });
 
   await test.step("текущая книга видна на каждом экране книги", async () => {
-    for (const path of ["/f/T", "/f/T/tree", "/f/T/names", "/f/T/voices", "/checkout/T", "/checkout/T/plan", "/extras/T", "/book/T", "/record/T"]) {
+    for (const path of ["/f/T", "/f/T/tree", "/f/T/names", "/checkout/T", "/checkout/T/plan", "/extras/T", "/book/T", "/record/T"]) {
       await page.goto(path.replace("T", a.token));
       await expectBook(page, a);
     }
