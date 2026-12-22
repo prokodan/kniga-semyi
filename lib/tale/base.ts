@@ -7,6 +7,7 @@
 //   • одна карточка внешности героев на все картинки (культурный пакет семьи → явная внешность, а не догадка модели).
 import type { NarratorGender } from "@/lib/book/narrator";
 import type { TreeModel } from "@/lib/tree/layout";
+import { inOrder } from "@/lib/tree/order";
 import type { BookLang } from "@/lib/types";
 
 // ---------------- внуки из древа ----------------
@@ -44,13 +45,13 @@ export function grandchildrenFromTree(model: TreeModel): TaleGrandchild[] {
   for (const n of all) if (n.loose && n.rel === 2 && /^(внучка|внук)$/i.test(n.label?.ru ?? "")) gk.add(n.id);
   const out: TaleGrandchild[] = [];
   const seen = new Set<string>();
-  for (const id of gk) {
-    const n = byId.get(id)!;
+  // Р1г (#1692, флаг tree_order): порядок и выбор из тёзок — по общему правилу древа, а не по порядку строк базы
+  for (const n of inOrder([...gk].map((id) => byId.get(id)!))) {
     if (n.kinOnly || !n.realName?.trim()) continue;
     const name = firstName(n.realName);
     if (!name || seen.has(name.toLowerCase())) continue;
     seen.add(name.toLowerCase());
-    out.push({ id, name, gender: n.gender ?? null, birthYear: n.birthYear, nameKo: firstNameKo(n.nameKo, n.realName) });
+    out.push({ id: n.id, name, gender: n.gender ?? null, birthYear: n.birthYear, nameKo: firstNameKo(n.nameKo, n.realName) });
   }
   return out.sort((a, b) => (a.birthYear ?? 9999) - (b.birthYear ?? 9999));
 }

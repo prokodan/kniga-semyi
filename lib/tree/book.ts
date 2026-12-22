@@ -10,6 +10,7 @@ import { byAlphabet } from "@/lib/book/level/alphabet";
 import { isKinOnlyName } from "./kinship";
 import type { TreeSource } from "./build";
 import type { TreeModel, TreeNode } from "./layout";
+import { byAge, inOrder } from "./order";
 import { rowLang, rowTitle, type RowLang } from "./rows";
 
 /** Карточек в ряду на A5 (рабочая ширина ≈ 330 pt, карточка ≈ 74 pt) */
@@ -32,7 +33,7 @@ const ANCESTOR = /(предок|предки|ата-баба|арғы ата|ж�
 export function treeForBook(model: TreeModel, langs: readonly string[], opts: { source?: TreeSource } = {}): BookTree | null {
   if (model.nodes.length + model.hidden.length < 2) return null;
   const lang = rowLang(langs);
-  const all = [...model.nodes, ...model.hidden];
+  const all = inOrder([...model.nodes, ...model.hidden]);
   const byId = new Map(all.map((n) => [n.id, n]));
   const root = model.viewer && byId.has(model.viewer) ? model.viewer : null;
   if (!root) return null;
@@ -45,7 +46,7 @@ export function treeForBook(model: TreeModel, langs: readonly string[], opts: { 
     uniq(edges.filter((e) => e.kind === "spouse" && (e.from_entity_id === id || e.to_entity_id === id)).map((e) => (e.from_entity_id === id ? e.to_entity_id : e.from_entity_id)));
   const siblings = (id: string) =>
     uniq(edges.filter((e) => e.kind === "sibling" && (e.from_entity_id === id || e.to_entity_id === id)).map((e) => (e.from_entity_id === id ? e.to_entity_id : e.from_entity_id)));
-  const byBirth = (a: string, b: string) => (byId.get(a)!.birthYear ?? 9999) - (byId.get(b)!.birthYear ?? 9999);
+  const byBirth = (a: string, b: string) => byAge(byId.get(a)!, byId.get(b)!);
   /** Люди без связей, стоящие в ряду по слову родства («бабушка» из рассказа) */
   const loose = (rel: number, label: RegExp) => all.filter((n) => n.loose && n.rel === rel && label.test(n.label?.ru ?? "")).map((n) => n.id);
 

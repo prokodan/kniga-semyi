@@ -6,6 +6,7 @@ import "server-only";
 // содержимое семьи; согласие и аудио согласия рассказчика древо не читает вовсе).
 import type { FamilyEntity } from "@/lib/types";
 import type { TreeChapter, TreeEdge, TreePerson, TreeSource, TreeStoryteller } from "@/lib/tree/build";
+import { treeFlags } from "@/lib/tree/flags";
 import { TreeConflictError, type NewPerson, type PersonPatch, type TreeRepo } from "@/lib/tree/store";
 import type { DbOrTx } from "../sql/core";
 
@@ -38,9 +39,26 @@ export class SqlTreeRepo implements TreeRepo {
 
   async load(familyId: string): Promise<TreeSource> {
     const q = this.db;
-    const [ent, st, ch, rel, fam] = await Promise.all([
-      q.selectFrom("family_entities").select(ENTITY_COLS).where("family_id", "=", familyId).execute().catch(fail("словарь")),
-      q.selectFrom("storytellers").select(STORYTELLER_COLS).where("family_id", "=", familyId).orderBy("created_at", "asc").execute().catch(fail("рассказчики")),
+    // Р1г (#1689, флаг tree_order): строки — в постоянном порядке. С выключенным флагом читаем как раньше: порядок строк виден в
+    // ряду древа, поэтому сначала семья (её флаги), потом остальное.
+    const fam = await q.selectFrom("families").select(["labs", "source"]).where("id", "=", familyId).executeTakeFirst().catch(fail("семья"));
+    const { ordered } = treeFlags(familyId, fam);
+    const [ent, st, ch, rel] = await Promise.all([
+      q
+        .selectFrom("family_entities")
+        .select(ENTITY_COLS)
+        .where("family_id", "=", familyId)
+        .$if(ordered, (x) => x.orderBy("name_ru").orderBy("id"))
+        .execute()
+        .catch(fail("словарь")),
+      q
+        .selectFrom("storytellers")
+        .select(STORYTELLER_COLS)
+        .where("family_id", "=", familyId)
+        .orderBy("created_at", "asc")
+        .$if(ordered, (x) => x.orderBy("id"))
+        .execute()
+        .catch(fail("рассказчики")),
       q
         .selectFrom("stories")
         .select(["id", "storyteller_id", "facts", "status", "question_id", "text_ru"])
@@ -48,10 +66,16 @@ export class SqlTreeRepo implements TreeRepo {
         .where("parent_story_id", "is", null)
         .where("status", "!=", "skipped")
         .orderBy("created_at", "asc")
+        .$if(ordered, (x) => x.orderBy("id"))
         .execute()
         .catch(fail("главы")),
-      q.selectFrom("family_relations").select(["from_entity_id", "to_entity_id", "kind", "source"]).where("family_id", "=", familyId).execute().catch(fail("древо")),
-      q.selectFrom("families").select(["labs", "source"]).where("id", "=", familyId).executeTakeFirst().catch(fail("семья")),
+      q
+        .selectFrom("family_relations")
+        .select(["from_entity_id", "to_entity_id", "kind", "source"])
+        .where("family_id", "=", familyId)
+        .$if(ordered, (x) => x.orderBy("created_at").orderBy("from_entity_id").orderBy("to_entity_id").orderBy("kind"))
+        .execute()
+        .catch(fail("древо")),
     ]);
     return {
       familyId,

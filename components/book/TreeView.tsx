@@ -15,6 +15,7 @@ import { useT } from "@/lib/i18n/client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PLACE_ROLES, type PlaceRole } from "@/lib/tree/edit";
 import { CARD, type TreeModel, type TreeNode } from "@/lib/tree/layout";
+import { byAge } from "@/lib/tree/order";
 import { rowTitle, type RowLang } from "@/lib/tree/rows";
 import { kinText, placeRoleText, rowSecond, rowText } from "@/lib/tree/i18n";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
@@ -717,7 +718,7 @@ function TreeList({ model, photos, showKo, rowLang, onOpen }: { model: TreeModel
   return (
     <div className="flex flex-col gap-5" data-testid="tree-list">
       {gens.map((g) => {
-        const list = byGen.get(g)!.sort((a, b) => (order.get(a.id) ?? 1e6) - (order.get(b.id) ?? 1e6) || (a.birthYear ?? 9999) - (b.birthYear ?? 9999));
+        const list = byGen.get(g)!.sort((a, b) => (order.get(a.id) ?? 1e6) - (order.get(b.id) ?? 1e6) || byAge(a, b));
         const title = rowTitle(list[0]!.rel, rowLang, viewerFemale);
         return (
           <section key={g} className="flex flex-col gap-2">

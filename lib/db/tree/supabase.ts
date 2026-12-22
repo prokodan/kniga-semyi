@@ -4,6 +4,7 @@ import "server-only";
 import type { FamilySource } from "@/lib/source-rules";
 import type { FamilyEntity, Story } from "@/lib/types";
 import type { TreeEdge, TreePerson, TreeSource, TreeStoryteller } from "@/lib/tree/build";
+import { treeFlags } from "@/lib/tree/flags";
 import { TreeConflictError, type NewPerson, type PersonPatch, type TreeRepo } from "@/lib/tree/store";
 import type { getDbOrNull } from "../index";
 
@@ -13,17 +14,25 @@ export class SupabaseTreeRepo implements TreeRepo {
   constructor(private readonly db: Db) {}
 
   async load(familyId: string): Promise<TreeSource> {
-    const [ent, st, ch, rel, fam] = await Promise.all([
-      this.db.from("family_entities").select("*").eq("family_id", familyId),
-      this.db.from("storytellers").select("*").eq("family_id", familyId).order("created_at", { ascending: true }),
-      this.db.from("stories").select("id, storyteller_id, facts, status, question_id, text_ru").eq("family_id", familyId).is("parent_story_id", null).neq("status", "skipped").order("created_at", { ascending: true }),
-      this.db.from("family_relations").select("from_entity_id, to_entity_id, kind, source").eq("family_id", familyId),
-      this.db.from("families").select("labs, source").eq("id", familyId).maybeSingle(),
+    // Р1г (#1689, флаг tree_order): строки — в постоянном порядке. С выключенным флагом читаем как раньше: порядок строк виден в
+    // ряду древа, поэтому сначала семья (её флаги), потом остальное.
+    const fam = await this.db.from("families").select("labs, source").eq("id", familyId).maybeSingle();
+    if (fam.error) throw new Error(`древо, семья: ${fam.error.message}`);
+    const family = fam.data as { labs: string[] | null; source: FamilySource } | null;
+    const { ordered } = treeFlags(familyId, family);
+    const people = this.db.from("family_entities").select("*").eq("family_id", familyId);
+    const tellers = this.db.from("storytellers").select("*").eq("family_id", familyId).order("created_at", { ascending: true });
+    const chapters = this.db.from("stories").select("id, storyteller_id, facts, status, question_id, text_ru").eq("family_id", familyId).is("parent_story_id", null).neq("status", "skipped").order("created_at", { ascending: true });
+    const links = this.db.from("family_relations").select("from_entity_id, to_entity_id, kind, source").eq("family_id", familyId);
+    const [ent, st, ch, rel] = await Promise.all([
+      ordered ? people.order("name_ru").order("id") : people,
+      ordered ? tellers.order("id") : tellers,
+      ordered ? chapters.order("id") : chapters,
+      ordered ? links.order("created_at").order("from_entity_id").order("to_entity_id").order("kind") : links,
     ]);
-    for (const [name, r] of [["словарь", ent], ["рассказчики", st], ["главы", ch], ["древо", rel], ["семья", fam]] as const) {
+    for (const [name, r] of [["словарь", ent], ["рассказчики", st], ["главы", ch], ["древо", rel]] as const) {
       if (r.error) throw new Error(`древо, ${name}: ${r.error.message}`);
     }
-    const family = fam.data as { labs: string[] | null; source: FamilySource } | null;
     return {
       familyId,
       ...(family ? { family: { labs: family.labs ?? null, source: family.source } } : {}), // Р1в: флаги древа решает loadTree
