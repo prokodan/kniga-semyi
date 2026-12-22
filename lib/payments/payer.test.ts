@@ -3,11 +3,30 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+// #1680: вход и роли — подменные (как в lib/authz/server.test.ts); остальное в этом файле аккаунтов не касается
+const auth = vi.hoisted(() => ({ on: false, owned: new Set<string>(), me: null as { accountId: string; owns: string } | null }));
+vi.mock("@/lib/auth/server", async (orig) => {
+  const service = {
+    role: async (familyId: string) => (auth.me?.owns === familyId ? "owner" : null),
+    hasOwner: async (familyId: string) => auth.owned.has(familyId),
+    claimForSession: async () => "claimed",
+  };
+  return {
+    ...(await orig<typeof import("@/lib/auth/server")>()),
+    accountsOn: () => auth.on,
+    authService: () => ({ ok: true, service }),
+    currentAccount: async () => (auth.me ? { accountId: auth.me.accountId, fresh: true, service } : null),
+  };
+});
+import { POST as createFamily } from "@/app/api/families/route";
 import { memoryPaymentsStore } from "@/lib/db/payments";
 import { linkPayer, paidBooksCount, payerBooksOf, serverPayments } from "./server";
 
 beforeEach(() => {
   vi.stubEnv("FLAGS_ON", "payments_v2");
+  auth.on = false;
+  auth.owned.clear();
+  auth.me = null;
 });
 
 const fam = () => crypto.randomUUID();
@@ -73,5 +92,45 @@ describe("#997 книга для ещё одного родственника", 
     const kid = fam();
     expect(await linkPayer(kid, fam())).toBe(false);
     expect(await memoryPaymentsStore().payerGroup(kid)).toEqual([]);
+  });
+});
+
+describe("#1680 связь с плательщиком — только по праву оплаты (POST /api/families, поле payer)", () => {
+  async function start(payer?: string) {
+    const form = new FormData();
+    form.set("name", "Книга семьи");
+    form.set("storytellerName", "Рассказчик");
+    if (payer) form.set("payer", payer);
+    const res = await createFamily(new Request("http://localhost/api/families", { method: "POST", body: form }));
+    expect(res.status).toBe(201);
+    return (await res.json()) as { familyId: string; token: string };
+  }
+  const price = async (familyId: string) => (await serverPayments().preview({ familyId, items, payerBooks: await payerBooksOf(familyId) })).amountKzt;
+
+  it("книга с владельцем: ссылка семьи (рассказчик) книгу создаёт, но связи и скидки не даёт; владелец получает −20 %", async () => {
+    const first = await start();
+    await buyBook(first.familyId);
+    auth.on = true;
+    auth.owned.add(first.familyId);
+
+    const byLink = await start(first.token);
+    expect(await memoryPaymentsStore().payerGroup(byLink.familyId)).toEqual([]);
+    expect(await price(byLink.familyId)).toBe(14_900);
+
+    auth.me = { accountId: "acc-owner", owns: first.familyId };
+    const byOwner = await start(first.token);
+    expect(await payerBooksOf(byOwner.familyId)).toBe(1);
+    expect(await price(byOwner.familyId)).toBe(11_920);
+  });
+
+  it("книга без владельца (переходный период): ссылка семьи даёт и связь, и скидку", async () => {
+    const first = await start();
+    await buyBook(first.familyId);
+    auth.on = true;
+    expect(await price((await start(first.token)).familyId)).toBe(11_920);
+  });
+
+  it("неверная ссылка в payer книгу создать не мешает — связи нет", async () => {
+    expect(await memoryPaymentsStore().payerGroup((await start("0".repeat(64))).familyId)).toEqual([]);
   });
 });

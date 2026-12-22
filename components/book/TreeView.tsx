@@ -58,6 +58,8 @@ export interface TreeLinks {
   chapterQuery: string | null;
   /** «Записать историю мамы» — токен семьи для /start?from=…; null — кнопки нет */
   recordFrom: string | null;
+  /** #1680: строка «вторая книга дешевле» — только тому, у кого есть право оплаты этой книги; нет поля — не показываем */
+  secondBookOffer?: boolean;
 }
 
 interface Props {
@@ -784,7 +786,7 @@ function Sheet({ children, onClose }: { children: React.ReactNode; onClose: () =
   );
 }
 
-function PersonSheet({
+export function PersonSheet({
   n,
   photo,
   mode,
@@ -922,7 +924,7 @@ function PersonSheet({
               <span>→</span>
             </Link>
           ) : null}
-          {!n.storytellerId && links.recordFrom !== null && <p className="-mt-1 text-sm text-muted">{tt("tree.secondBook", { pct: SECOND_BOOK_PCT })}</p>}
+          {!n.storytellerId && links.recordFrom !== null && links.secondBookOffer && <p className="-mt-1 text-sm text-muted">{tt("tree.secondBook", { pct: SECOND_BOOK_PCT })}</p>}
           {canEdit && (
             <div className="flex flex-wrap gap-3">
               <button type="button" className={secondary} onClick={() => setMode("edit")}>
