@@ -280,9 +280,34 @@ export async function markAway(db: DbOrTx, family: string, home: string, rods: n
     .execute();
 }
 
-/** Книги, чьи строки отложены в этом регионе, — для задачи, которая доделывает прерванный возврат. */
-export async function parkedFamilies(db: DbOrTx): Promise<string[]> {
-  return (await db.selectFrom("rod_parked").select("family_id").distinct().execute()).map((r) => r.family_id);
+export interface Waiting {
+  family: string;
+  /** Сколько строки уже отложены — с этого времени */
+  since: string;
+  /** Книга сейчас в этой базе: открыта, закрыта на время переезда (или старая копия) или её здесь нет */
+  here: "open" | "locked" | "no";
+}
+
+/** Книги, чьи строки отложены в этом регионе, и книги на паузе, которые уже здесь, — для задачи, что доделывает прерванный возврат. */
+export async function waitingFamilies(db: DbOrTx): Promise<{ parked: Waiting[]; paused: string[] }> {
+  const parked = await db
+    .selectFrom("rod_parked as p")
+    .leftJoin("families as f", "f.id", "p.family_id")
+    .select((eb) => ["p.family_id as family", eb.fn.min("p.created_at").as("since"), "f.id as id", "f.write_locked_at as locked"])
+    .groupBy(["p.family_id", "f.id", "f.write_locked_at"])
+    .execute();
+  const paused = await db
+    .selectFrom("rod_members as m")
+    .innerJoin("families as f", "f.id", "m.family_id")
+    .select("m.family_id as family")
+    .distinct()
+    .where("m.state", "=", "paused")
+    .where("f.write_locked_at", "is", null)
+    .execute();
+  return {
+    parked: parked.map((r) => ({ family: r.family, since: new Date(r.since as unknown as string).toISOString(), here: !r.id ? "no" : r.locked ? "locked" : "open" })),
+    paused: paused.map((r) => r.family),
+  };
 }
 
 export interface Restored {

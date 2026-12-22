@@ -16,6 +16,7 @@ import { emailAad, encryptField } from "@/lib/auth/crypto";
 import type { Actor } from "@/lib/authz";
 import { EnvKms, FamilyKeys } from "@/lib/db/keys";
 import { SqlKeyStore } from "@/lib/db/keys/sql";
+import { familyExists } from "@/lib/db/move/rows";
 import { SqlMoveStore } from "@/lib/db/move/store";
 import { payerHmac, SqlPayerIndex, SqlRegionIndex } from "@/lib/db/region-index";
 import { SqlRodStore } from "@/lib/db/rod/sql";
@@ -26,6 +27,7 @@ import { memoryJobStore } from "@/lib/jobs/memory-store";
 import { enqueueWith, JobRegistry, runTick } from "@/lib/jobs/queue";
 import type { RodService } from "@/lib/rod/service";
 import { booksIn, idsOf, join, rodOf, sqlBed, type TestBook } from "@/lib/rod/testing/bed";
+import { healRods, rodPark } from "./rod";
 import { moveJobDef, MOVE_JOB, requestFamilyMove, requestRollback, type MoveStep, type RegionSide, type StartDeps } from "./index";
 
 const SYSTEM: Actor = { kind: "system", job: "test" };
@@ -315,6 +317,57 @@ describe("сбой на полпути", () => {
     expect(await rowsOf("eu", rod)).toEqual(before);
     expect(await stateIn(s, a, b)).toBe("active");
     expect(await eventsOf("eu", a)).not.toContain("owner_changed");
+  });
+});
+
+describe("задача доделывает прерванное", () => {
+  const heal = (id: "eu" | "kz1", now = T) =>
+    healRods({
+      db: R[id].db,
+      region: id,
+      regionOf: async (f) => (await new SqlRegionIndex(R.eu.db).family(f))?.region ?? null,
+      existsIn: (at, f) => familyExists(R[at as "eu"].db, f),
+      service: service(id),
+      now,
+    });
+
+  it("книга вернулась, а показ не открылся: задача открывает его, второй проход ничего не делает", async () => {
+    const { a, b, s } = await three();
+    await go(b, "kz1");
+    await settle();
+    rodOn = false;
+    await go(b, "eu");
+    expect(await stateIn(s, a, b)).toBe("paused");
+    expect((await heal("eu")).resumed).toBe(1);
+    expect(await stateIn(s, a, b)).toBe("active");
+    expect(await heal("eu")).toEqual({ resumed: 0, gone: 0, failed: 0 });
+    expect((await eventsOf("eu", a)).filter((t) => t === "resumed")).toHaveLength(1);
+  });
+
+  it("книга живёт в другом регионе — пауза остаётся; удалили её там — Род её отпускает", async () => {
+    const { a, b, s } = await three();
+    await go(b, "kz1");
+    await settle();
+    expect(await heal("eu")).toEqual({ resumed: 0, gone: 0, failed: 0 });
+    expect(await stateIn(s, a, b)).toBe("paused");
+    await R.kz1.db.deleteFrom("families").where("id", "=", b.familyId).execute();
+    expect((await heal("eu", Date.now() + 2 * DAY)).gone).toBe(1);
+    expect(await stateIn(s, a, b)).toBeNull();
+    expect(await count("eu", "rod_parked", `family_id = '${b.familyId}'`)).toBe(0);
+  });
+
+  it("указатель вернулся, а строки остались отложены — встают на место; идёт переезд — не трогаем", async () => {
+    const { a, b, s, rod } = await three();
+    const before = await rowsOf("eu", rod);
+    await rodPark(R.eu.db, b.familyId);
+    await new SqlRegionIndex(R.eu.db).putFamily(b.familyId, "eu");
+    await R.eu.db.updateTable("families").set({ write_locked_at: new Date().toISOString() }).where("id", "=", b.familyId).execute();
+    expect(await heal("eu", Date.now() + 2 * DAY)).toEqual({ resumed: 0, gone: 0, failed: 0 });
+    expect(await stateIn(s, a, b)).toBe("paused");
+    await R.eu.db.updateTable("families").set({ write_locked_at: null }).where("id", "=", b.familyId).execute();
+    await heal("eu");
+    expect(await rowsOf("eu", rod)).toEqual(before);
+    expect(await stateIn(s, a, b)).toBe("active");
   });
 });
 

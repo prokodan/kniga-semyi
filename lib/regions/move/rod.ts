@@ -2,9 +2,10 @@
 // откладываются (сбой до него возвращает их как были), после — Роду говорят о паузе. Книга вернулась — строки встают на место; показ
 // открывает отдельный шаг (MoveDeps.rodBack), а если он не удался — задача rod.notify. Нет у книги Рода — шаги ничего не меняют.
 import { randomUUID } from "node:crypto";
-import { markAway, parkedKin, parkRod, restoreRod, setOwnerThere } from "@/lib/db/rod/away";
+import { markAway, parkedKin, parkRod, restoreRod, setOwnerThere, waitingFamilies } from "@/lib/db/rod/away";
 import { SqlRodStore } from "@/lib/db/rod/sql";
 import type { Db } from "@/lib/db/sql";
+import type { RodService } from "@/lib/rod/service";
 import { RodPlan } from "@/lib/rod/state";
 
 /** Правила Рода по снимку этой книги. Линии предка здесь не считаются: ни пауза, ни смена владельца их не требуют. */
@@ -32,4 +33,54 @@ export async function rodLeft(o: { src: Db; dst: Db; srcId: string; family: stri
 export async function rodHere(db: Db, region: string, family: string, merged: Readonly<Record<string, string>> = {}): Promise<void> {
   const r = await restoreRod(db, family, { region, merged });
   if (r.ownerChanged) await decide(db, family, (p) => p.ownerChanged(family));
+}
+
+const DAY = 86_400_000;
+export interface HealDeps {
+  db: Db;
+  region: string;
+  /** В каком регионе книга по индексу; null — в индексе её нет */
+  regionOf(family: string): Promise<string | null>;
+  /** Есть ли книга в той базе. Регион не ответил — исключение: ничего не решаем */
+  existsIn(region: string, family: string): Promise<boolean>;
+  service: Pick<RodService, "resume" | "bookGone">;
+  now: number;
+}
+
+/**
+ * Доделать то, на чём оборвался возврат (задача rod.notify, по каждому региону): книга уже здесь — строки на место и показ; книгу
+ * удалили, пока Род её ждал, — строки прочь. Сомневаемся — оставляем паузу: лишнего она не показывает.
+ */
+export async function healRods(d: HealDeps): Promise<{ resumed: number; gone: number; failed: number }> {
+  const sum = { resumed: 0, gone: 0, failed: 0 };
+  const { parked, paused } = await waitingFamilies(d.db);
+  const back = new Set(paused);
+  const each = async (family: string, fn: () => Promise<void>) => {
+    try {
+      await fn();
+    } catch (e) {
+      sum.failed++;
+      console.error(`[rod] возврат книги ${family.slice(0, 8)}:`, e instanceof Error ? e.name : "ошибка");
+    }
+  };
+  for (const w of parked)
+    await each(w.family, async () => {
+      const at = await d.regionOf(w.family);
+      if (at === d.region && w.here === "open") {
+        await rodHere(d.db, d.region, w.family);
+        back.add(w.family);
+        return;
+      }
+      if (at === null || (at === d.region && w.here === "locked") || d.now - Date.parse(w.since) < DAY) return;
+      if (at === d.region || !(await d.existsIn(at, w.family))) {
+        await d.service.bookGone(w.family);
+        sum.gone++;
+      }
+    });
+  for (const family of back)
+    await each(family, async () => {
+      await d.service.resume(family);
+      sum.resumed++;
+    });
+  return sum;
 }
