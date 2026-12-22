@@ -570,7 +570,7 @@ async function discounts(bed: Bed, rod: string): Promise<number> {
 }
 
 describe("таблицы Рода", () => {
-  const TABLES = ["rods", "rod_members", "rod_links", "rod_invites", "rod_hidden", "rod_consents", "rod_kin_claims", "rod_hints", "rod_events", "person_requests", "rod_discounts", "rod_credits"];
+  const TABLES = ["rods", "rod_members", "rod_links", "rod_invites", "rod_hidden", "rod_consents", "rod_kin_claims", "rod_hints", "rod_hint_blocks", "rod_events", "person_requests", "rod_discounts", "rod_credits"];
 
   it("только сервер: RLS включён, политик нет, у anon и authenticated прав нет", async () => {
     const r = await pg.query<{ name: string; rls: boolean; policies: number; service: boolean }>(

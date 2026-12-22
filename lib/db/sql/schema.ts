@@ -1071,6 +1071,12 @@ export interface RodHidden {
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface RodHintBlocks {
+  family_id: string;
+  from_family: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface RodHints {
   id: Generated<string>;
   rod_id: string;
@@ -1411,6 +1417,7 @@ export interface DB {
   rod_discounts: RodDiscounts;
   rod_events: RodEvents;
   rod_hidden: RodHidden;
+  rod_hint_blocks: RodHintBlocks;
   rod_hints: RodHints;
   rod_invites: RodInvites;
   rod_kin_claims: RodKinClaims;

@@ -61,6 +61,8 @@ export interface DekRotateDeps {
   store: EncryptedObjectStore;
   keyStore: KeyStore;
   keys: Pick<FamilyKeys, "dropBelow">;
+  /** Р5д: тексты в базе под ключом семьи (подсказки Рода) — перешифровать этой версией до удаления старых. Сколько осталось под старой. */
+  texts?: (family: string, version: number) => Promise<number>;
 }
 
 /** Один запуск задания keys.dek_rotate. */
@@ -79,6 +81,9 @@ export async function runDekRotate(d: DekRotateDeps, p: DekRotatePayload, ctx: {
   if (p.phase === "bulk" || now < graceEnd) return { note, then: [dekRotateSpec({ ...base, phase: "final", after: undefined }, Math.max(now, graceEnd))] };
   if (rekeyRemaining(r) > 0 || r.busy > 0 || r.failed > 0) {
     return { note, then: [dekRotateSpec({ ...base, phase: "final", after: undefined }, now + DEK_RETRY_MS)] };
+  }
+  if (d.texts && (await d.texts(p.family, cur.keyVersion)) > 0) {
+    return { note: { ...note, texts: 1 }, then: [dekRotateSpec({ ...base, phase: "final", after: undefined }, now + DEK_RETRY_MS)] };
   }
   const dropped = await d.keys.dropBelow(p.family, cur.keyVersion);
   return { note: { ...note, dropped, done: 1 } };

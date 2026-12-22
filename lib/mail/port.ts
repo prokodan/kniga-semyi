@@ -5,6 +5,7 @@
 // S1в (#977): живая отправка — SMTP (MAIL_DRIVER=smtp, lib/mail/smtp.ts + deliver.ts, docs/MAIL.md); этот файл — шаблоны и адаптеры console
 //   (log / dev, по умолчанию); шаблоны не зависят от адаптера. Шаблон receipt (Т3): S3d — отправляется владельцу при оплате живыми деньгами (lib/payments/after-paid.ts).
 // Чистый модуль: без окружения и server-only.
+import { ROD_NOTICE, ROD_REMINDER, ROD_WHERE, type RodNoticeKind } from "./rod/texts";
 
 export type MailTemplate =
   | "login_code"
@@ -26,10 +27,12 @@ export type MailTemplate =
   | "reviewer_reward"
   | "owner_transfer_ask"
   | "owner_transferred"
-  | "account_deleted";
+  | "account_deleted"
+  | "rod_notice"
+  | "rod_reminder";
 
 /** Т15 (#1179): письма с отпиской — только напоминания; служебные (код, чек, удаление, архив) и вехи заголовков отписки не имеют. */
-export const REMINDER_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["lc_inactive", "lc_roots_ready"]);
+export const REMINDER_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["lc_inactive", "lc_roots_ready", "rod_reminder"]);
 
 /** Шаблоны с одноразовым кодом: в очередь повторов не попадают (код живёт 10 минут, человек запросит новый сам). */
 export const CODE_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["login_code", "email_change_code", "invite", "promo_code", "reviewer_reward"]);
@@ -37,8 +40,9 @@ export const CODE_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>([
 /**
  * А2 (#1667): письма, которые в очередь повторов не кладём — со ссылкой подтверждения (ссылка — секрет, как код; в задании
  * повтора её не храним) и итог необратимого действия (аккаунта уже нет). Кода для экрана у них нет — DevMailer его не отдаёт.
+ * Р5д: письма о Роде повторяет само задание rod.notify — оно видит, не решён ли уже запрос.
  */
-export const NO_RETRY_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["owner_transfer_ask", "account_deleted"]);
+export const NO_RETRY_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["owner_transfer_ask", "account_deleted", "rod_notice", "rod_reminder"]);
 
 export interface MailParams {
   login_code: { code: string; minutes: number; purpose: "login" | "claim" | "reauth" };
@@ -107,6 +111,13 @@ export interface MailParams {
   owner_transferred: { side: "old" | "new"; masked: string | null; url: string };
   /** А2: аккаунт удалён по просьбе владельца аккаунта. url — главная сайта. Без имён и книг. */
   account_deleted: { url: string };
+  /**
+   * Р5д (флаг rod_v1, lib/mail/rod): новость Рода владельцу книги. Только вид новости и ссылка: ни имён, ни чисел, ни текста подсказки,
+   * ни причин. url — вход с возвратом в кабинет книги.
+   */
+  rod_notice: { kind: RodNoticeKind; url: string };
+  /** Р5д: запрос в Род ждёт ответа пригласившего — через сутки и через трое (docs/v3/ROD.md §8.3). */
+  rod_reminder: { hours: 24 | 72; url: string; unsubscribeUrl: string };
 }
 
 /**
@@ -390,6 +401,28 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
         "",
         "Книга семьи",
       ].join("\n"),
+    };
+  }
+  if (template === "rod_notice" || template === "rod_reminder") {
+    const p = params as MailParams["rod_notice"] | MailParams["rod_reminder"];
+    const t = "kind" in p ? ROD_NOTICE[p.kind] : ROD_REMINDER[p.hours];
+    return {
+      subject: `${t.subject.ru} — «Книга семьи»`,
+      text: [
+        "Здравствуйте!",
+        "",
+        t.lead.ru,
+        t.next.ru,
+        "",
+        "Кабинет книги:",
+        p.url,
+        "",
+        ROD_WHERE.ru,
+        ...("kind" in p ? [] : ["", "Не хотите таких напоминаний — отпишитесь одним нажатием:", p.unsubscribeUrl]),
+        "",
+        "Книга семьи",
+      ].join("\n"),
+      ...("kind" in p ? {} : { unsubscribeUrl: p.unsubscribeUrl }),
     };
   }
   if (template === "lc_welcome") {

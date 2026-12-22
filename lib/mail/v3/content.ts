@@ -12,6 +12,7 @@
 import { renderHtml, renderText, SUPPORT_EMAIL, type MailDoc, type MailTheme } from "../layout";
 import { render, type MailParams, type MailTemplate, type PromoMailScope, type Rendered } from "../port";
 import { findSku, SKUS, skuTitle } from "@/lib/payments/catalog";
+import { ROD_NOTICE, ROD_REMINDER, ROD_WHERE, type RodText } from "../rod/texts";
 
 export type MailLang = MailDoc["lang"];
 
@@ -111,6 +112,19 @@ const DISCOUNT: Readonly<Record<string, { en: string } & More>> = {
   "Скидка по промокоду": { en: "Promo code discount", kk: "Промокод бойынша жеңілдік", ko: "프로모션 코드 할인", uk: "Знижка за промокодом", tr: "Promosyon kodu indirimi" },
   "Скидка по промокоду и зачёт": { en: "Promo code discount and credit", kk: "Промокод бойынша жеңілдік пен есепке алу", ko: "프로모션 코드 할인 및 차감", uk: "Знижка за промокодом і залік", tr: "Promosyon kodu indirimi ve mahsup" },
 };
+
+/** Р5д: письмо о Роде — тексты в ../rod/texts.ts, раскладка одна. */
+function rodBody(t: RodText, url: string, c: Ctx): Body {
+  const hello = c.l("Здравствуйте!", "Hello!", { kk: "Сәлеметсіз бе!", ko: "안녕하세요!", uk: "Вітаємо!", tr: "Merhaba!" });
+  return {
+    subject: t.subject,
+    preheader: t.lead[c.lang],
+    heading: t.subject[c.lang],
+    body: [`${hello} ${t.lead[c.lang]}`],
+    button: c.button("Открыть кабинет книги", "Open the book's page", url, { kk: "Кітап кабинетін ашу", ko: "책 페이지 열기", uk: "Відкрити кабінет книги", tr: "Kitabın sayfasını aç" }),
+    steps: [t.next[c.lang], ROD_WHERE[c.lang]],
+  };
+}
 
 const BUILD: { [T in MailTemplate]: (p: MailParams[T], c: Ctx) => Body } = {
   login_code: (p, c) => {
@@ -1217,6 +1231,8 @@ const BUILD: { [T in MailTemplate]: (p: MailParams[T], c: Ctx) => Body } = {
     ],
     footerLinks: c.settings(),
   }),
+  rod_notice: (p, c) => rodBody(ROD_NOTICE[p.kind], p.url, c),
+  rod_reminder: (p, c) => ({ ...rodBody(ROD_REMINDER[p.hours], p.url, c), footerLinks: c.settings() }),
 };
 
 export interface V3Options {
