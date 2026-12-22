@@ -112,6 +112,11 @@ export function TaleFor({ base, excluded, onToggle, finale, onFinale, disabled, 
             ))}
           </div>
           <p className={s.note}>{tt("tale.for.note")}</p>
+          {base.grandchildren.some((g) => g.elsewhere) ? (
+            <p className={s.note} data-testid="tale-elsewhere">
+              {tt("tale.for.elsewhere")}
+            </p>
+          ) : null}
         </>
       ) : null}
       <label className="flex min-h-12 items-center gap-3 text-ink-soft">

@@ -63,12 +63,13 @@ export async function POST(req: Request) {
   try {
     const raw = await readJson(req);
     // S3d (#1016 п. 3): покупка — правом pay, остальное — edit (_lib/need.ts)
-    const view = await requireFamily(familyToken(req, raw), taleNeed(raw?.action));
+    const token = familyToken(req, raw);
+    const view = await requireFamily(token, taleNeed(raw?.action));
     const body = Body.parse({ action: "write", ...(raw ?? {}) });
     if (body.action === "write") {
-      return ok(await writeTale(view.family.id, { kind: body.kind, childName: body.childName, again: body.again, excluded: body.excluded, finale: body.finale }));
+      return ok(await writeTale(view.family.id, { kind: body.kind, childName: body.childName, again: body.again, excluded: body.excluded, finale: body.finale, token }));
     }
-    if (body.action === "buy") return ok(await buyTale(view.family.id));
+    if (body.action === "buy") return ok(await buyTale(view.family.id, { token }));
     // чат U (флаг name_spelling): перевод сказки — с правками имён семьи, как и вид сказки
     if (body.action === "translate") return ok(spellTaleText(await translateTale(view.family.id, body.lang, body.kind), body.lang, await familySpeller({ familyId: view.family.id, labs: view.family.labs })));
     return ok(await illustratePage(view.family.id, body.page, { regenerate: body.regenerate, fallback: body.fallback, kind: body.kind }));
@@ -84,7 +85,7 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const token = familyToken(req, null) ?? url.searchParams.get("token") ?? undefined;
     const view = await requireFamily(token, "read");
-    return ok(await getTaleView(view.family.id, kind.parse(url.searchParams.get("kind") ?? undefined)));
+    return ok(await getTaleView(view.family.id, kind.parse(url.searchParams.get("kind") ?? undefined), { token }));
   } catch (e) {
     if (e instanceof TaleError) return ok({ error: e.code, message: await taleMessage(e) }, STATUS[e.code]);
     return errorResponse(e);

@@ -140,6 +140,7 @@ export const tale: Partial<Record<keyof typeof RU, string>> = {
   "tale.hero.any": "kahraman — sizin dedeniz ya da nineniz",
   "tale.for.legend": "Masal kimin için? Torunları işaretleyin — masal onlara adlarıyla seslenecek",
   "tale.for.note": "Torunlar aile soy ağacından gelir, yalnızca adları. Biri eksik mi? Soy ağacına ekleyin.",
+  "tale.for.elsewhere": "Bazı torunlar ailenin diğer kitaplarından. Masaldaki adlarını bu kitabı açabilen herkes görür.",
   "tale.for.finale": "Sonunda şöyle denilsin: “{hero}”",
   "tale.langs.aria": "Masalın dili",
   "tale.langs.busy": "Çeviriyoruz…",

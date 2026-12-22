@@ -13,7 +13,7 @@ import "server-only";
 // всех языков книги. #532: две страницы (/extras/<токен>/little-story и /tale2); «История» — подарок, когда книга записана
 // целиком (lib/book/complete.ts); «Сказка 2.0» — пишется только после демо-покупки (до неё ни одного вызова ИИ); у обеих
 // одна перегенерация «Написать заново» (текст + картинки, счётчик — tale_access), отдельного «Перерисовать» нет.
-import { familySpeller, grandchildrenChanged, spellTaleText, spellTaleView } from "@/lib/spelling";
+import { familySpeller, grandchildrenChanged, spellTaleText, spellTaleView, type Speller } from "@/lib/spelling";
 import { FIXTURE_STORAGE_PREFIX } from "@/fixtures/sample/family";
 import { FIXTURE_TALE_ART } from "@/fixtures/sample/tale-art";
 import { portraitArt, TALE_COVER_PORTRAIT } from "@/fixtures/tale/art-portrait";
@@ -50,6 +50,7 @@ import {
   elderWord,
   familyLooks,
   firstName,
+  grandchildIds,
   grandchildrenFromTree,
   joinNames,
   namesOnly,
@@ -57,6 +58,7 @@ import {
   taleStorytellerName,
   taleThreshold,
   withAppearance,
+  withFamilyGrandchildren,
   type TaleGrandchild,
   type TaleHero,
 } from "./base";
@@ -210,6 +212,8 @@ export interface TaleBaseData {
   grandchildren: string[];
   /** #474: те же внуки хангылем (name_ko древа; нет написания — null) — для корейского посвящения */
   grandchildrenKo?: (string | null)[];
+  /** Р4а (флаг family_names): кто из grandchildren назван только в других книгах семьи. Тому, кому эти книги закрыты, их имён вне готовой сказки не показываем */
+  elsewhere?: string[];
   /** Финал «эта девочка — твоя бабушка» (по умолчанию — да) */
   finale: boolean;
   gender: NarratorGender;
@@ -363,8 +367,41 @@ async function genderOf(familyId: string, src: TaleSource): Promise<NarratorGend
   });
 }
 
-/** Внуки рассказчика из древа; сбой древа сказку не роняет — пусто (тогда, как в 1.0, можно вписать имя руками). */
-async function grandchildrenOf(familyId: string, src: TaleSource): Promise<{ list: TaleGrandchild[]; fullNames: string[] }> {
+/**
+ * Р4а (флаг family_names): кто смотрит — ссылка семьи из запроса; вошедшего участника по ней узнаёт сервер. Нет ссылки (cron,
+ * скрипты) — внуки только из этой книги.
+ */
+export interface TaleViewer {
+  token?: string | null;
+}
+
+interface Grandchildren {
+  list: TaleGrandchild[];
+  fullNames: string[];
+  /** Виден весь состав внуков: смотрит владелец и все его книги прочитались */
+  whole: boolean;
+}
+
+/**
+ * Внуки рассказчика. С флагом family_names к внукам этой книги добавляются внуки из слоя «семья» — ровно из тех книг, которые
+ * открыты этому человеку (ROD.md §4: права проверяет familyLayerByLink). Слой не собрался или закрыт — внуки этой книги, как раньше.
+ */
+async function grandchildrenOf(familyId: string, src: TaleSource, token?: string | null): Promise<Grandchildren> {
+  const own = await ownGrandchildren(familyId, src);
+  if (!token || !flagFor("family_names", flagCtx(src))) return { ...own, whole: false };
+  try {
+    // лениво: слой читает вход (next/headers), а сказку зовут и фоновые задачи
+    const { familyLayerByLink } = await import("@/lib/tree/family-layer");
+    const layer = await familyLayerByLink(token, { viewer: src.storyteller?.id ?? null, opened: "all" });
+    return layer ? { ...own, list: withFamilyGrandchildren(own.list, layer), whole: layer.canLink && !layer.skipped.length } : { ...own, whole: false };
+  } catch (e) {
+    console.warn(`[tale] ${familyId}: слой «семья» не собрался — ${e instanceof Error ? e.message : e}`);
+    return { ...own, whole: false };
+  }
+}
+
+/** Внуки рассказчика из древа этой книги; сбой древа сказку не роняет — пусто (тогда, как в 1.0, можно вписать имя руками). */
+async function ownGrandchildren(familyId: string, src: TaleSource): Promise<{ list: TaleGrandchild[]; fullNames: string[] }> {
   try {
     const { model } = await loadTree(familyId, { viewer: src.storyteller?.id ?? null });
     const list = grandchildrenFromTree(model);
@@ -661,29 +698,36 @@ function jobState(job: Tale2Job): "running" | "due" {
 }
 
 /** #466: что показать семье в блоке «Для кого сказка» и в выборе языка; база продукта выключена — null. */
-async function baseView(familyId: string, src: TaleSource, data: TaleData | null, kind: TaleKind): Promise<TaleBaseView | null> {
+async function baseView(familyId: string, src: TaleSource, data: TaleData | null, kind: TaleKind, token?: string | null): Promise<{ view: TaleBaseView; whole: boolean } | null> {
   const ctx = flagCtx(src);
   if (!taleBaseOn(ctx, kind)) return null;
-  const [{ list }, gender] = await Promise.all([grandchildrenOf(familyId, src), genderOf(familyId, src)]);
-  const excluded = new Set(data?.base?.excluded ?? []);
+  const [{ list, whole }, gender] = await Promise.all([grandchildrenOf(familyId, src, token), genderOf(familyId, src)]);
+  const picked = new Set(pickGrandchildren(list, data?.base?.excluded));
   const origin = data?.title && data.pages.length ? originOf(data) : taleWriteLang(src);
   const langs = taleLangs(src, origin);
   const texts: Partial<Record<BookLang, TaleText>> = {};
   if (data?.title && data.pages.length) texts[origin] = { title: data.title, pages: data.pages.map((p) => p.text), ...(data.moral ? { moral: data.moral } : {}) };
   for (const l of langs) if (l !== origin && data?.texts?.[l]) texts[l] = data.texts[l];
-  return {
-    grandchildren: list.map((g) => ({ id: g.id, name: g.name, checked: !excluded.has(g.id), nameKo: g.nameKo })),
+  const view: TaleBaseView = {
+    grandchildren: list.map((g) => ({ id: g.id, name: g.name, checked: picked.has(g), nameKo: g.nameKo, ...(g.elsewhere ? { elsewhere: true as const } : {}) })),
     finale: data?.base?.finale ?? true,
     elder: elderWord(gender),
     langs,
     texts,
     fonts: taleFontSets(ctx, kind),
   };
+  return { view, whole };
+}
+
+/** Р4а: посвящение на экране готовой сказки — кому её написали (как в PDF), а не нынешний состав внуков. Сказка без списка — внуки этой книги. */
+function writtenFor(base: TaleBaseData | undefined, view: TaleBaseView, spell: Speller): NonNullable<TaleView["dedication"]> {
+  if (!Array.isArray(base?.grandchildren)) return view.grandchildren.filter((g) => g.checked && !g.elsewhere).map((g) => ({ name: g.name, nameKo: g.nameKo ?? null }));
+  return base.grandchildren.map((n, i) => ({ name: spell.text(n, "ru"), nameKo: spell.text(base.grandchildrenKo?.[i]?.trim() || null, "ko") }));
 }
 
 const isStale = (extra: Extra) => Date.now() - Date.parse(extra.updated_at) > WRITING_STALE_MS;
 
-export async function getTaleView(familyId: string, kind: TaleKind = "little"): Promise<TaleView> {
+export async function getTaleView(familyId: string, kind: TaleKind = "little", { token }: TaleViewer = {}): Promise<TaleView> {
   const [extra, src] = await Promise.all([latestTale(familyId, kind), loadSource(familyId)]);
   const ctx = flagCtx(src);
   // чат U (флаг name_spelling): правки имён семьи — при показе сказки; без флага — как есть (NO_SPELLING)
@@ -698,7 +742,7 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little"): 
   };
   const data = dataOf(extra);
   if (!extra || !data) {
-    const base = await baseView(familyId, src, null, kind);
+    const base = (await baseView(familyId, src, null, kind, token))?.view;
     return spellTaleView<TaleView>({
       ...common,
       status: "none",
@@ -724,22 +768,28 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little"): 
     status === "ready"
       ? data.pages.map((p, i) => ({ text: p.text, image: images[i]?.url ?? null, imageError: null, fallback: images[i]?.fallback ?? false }))
       : [];
-  const base = await baseView(familyId, src, status === "ready" ? data : { ...data, title: null, pages: [] }, kind);
+  const seen = await baseView(familyId, src, status === "ready" ? data : { ...data, title: null, pages: [] }, kind, token);
+  const base = seen?.view;
+  // Р4а: внука из книги, закрытой этому человеку, в его списке нет — это не «состав изменился»
+  const elsewhere = new Set(seen?.whole ? [] : (data.base?.elsewhere ?? []));
+  const current = base?.grandchildren.filter((g) => g.checked).map((g) => g.name) ?? [];
   // чат U: после написания в древе добавили / убрали внука — подсказка «написать заново» (переименование — не перемена)
   const regrown =
     status === "ready" && base && Array.isArray(data.base?.grandchildren)
-      ? grandchildrenChanged(data.base.grandchildren, base.grandchildren.filter((g) => g.checked).map((g) => g.name), spell)
+      ? grandchildrenChanged(data.base.grandchildren.filter((n) => !elsewhere.has(n) || current.includes(n)), current, spell)
       : false;
   return spellTaleView<TaleView>({
     ...common,
     ...(regrown ? { grandchildrenChanged: true } : {}),
+    ...(status === "ready" && base && flagFor("family_names", ctx) ? { dedication: writtenFor(data.base, base, spell) } : {}),
     ...(data.portrait ? { portrait: true } : {}),
     ...(job ? { stage: job.next === "plan" || job.next === "plan_retry" ? ("plot" as const) : ("text" as const), resume: jobState(job) === "due" } : {}),
     ...(status === "ready" && data.moral ? { moral: data.moral } : {}),
     ...(status === "ready" && withCover ? { cover: { text: "", image: coverImage?.url ?? null, imageError: null, fallback: coverImage?.fallback ?? false } } : {}),
     status,
     title: data.title,
-    childName: data.childName,
+    // Р4а: сказки ещё нет, а в обращении имена из других книг — их могли закрыть от этого человека
+    childName: status !== "ready" && data.base?.elsewhere?.length ? null : data.childName,
     storytellerName: data.storytellerName ?? src.storyteller?.name ?? null,
     pages,
     illustrated: images.slice(0, data.pages.length).filter(Boolean).length,
@@ -750,7 +800,7 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little"): 
   }, spell);
 }
 
-export interface WriteTaleOptions {
+export interface WriteTaleOptions extends TaleViewer {
   /** Какой продукт пишем: little — «История для самых маленьких» (по умолчанию) или tale2 («Сказка 2.0») */
   kind?: TaleKind;
   childName?: unknown;
@@ -765,13 +815,13 @@ export interface WriteTaleOptions {
  * #532: купить «Сказку 2.0» (демо-оплата, lib/payments). Только с флагом tales_v2 и после порога материала.
  * Ни одного вызова ИИ: сказку пишет следующий запрос (action write) — страница шлёт его сразу после покупки.
  */
-export async function buyTale(familyId: string): Promise<TaleView> {
+export async function buyTale(familyId: string, viewer: TaleViewer = {}): Promise<TaleView> {
   const src = await loadSource(familyId);
   if (!taleBaseOn(flagCtx(src), "tale2")) throw taleErr("off", "api.tale.off");
   const t = thresholdOf(src);
   if (!t.open) throw taleErr("not_enough", "api.tale.threshold", thresholdVars(t));
   await buyTale2(familyId);
-  return getTaleView(familyId, "tale2");
+  return getTaleView(familyId, "tale2", viewer);
 }
 
 /** «Сказка откроется, когда…» — что сказать семье, пока порог «Сказки 2.0» не набран. */
@@ -790,10 +840,10 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
   if (job && current) {
     if (jobState(job) === "running") throw taleErr("busy", "api.tale.busy");
     await tale2Step(familyId, current, src);
-    return getTaleView(familyId, kind);
+    return getTaleView(familyId, kind, opts);
   }
   if (current?.status === "writing" && !isStale(current)) throw taleErr("busy", "api.tale.busy");
-  if (current?.status === "ready" && !opts.again) return getTaleView(familyId, kind);
+  if (current?.status === "ready" && !opts.again) return getTaleView(familyId, kind, opts);
 
   if (kind === "tale2") {
     const t = thresholdOf(src);
@@ -819,15 +869,19 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
   }
   const prev = dataOf(current);
   let childName = opts.childName === undefined ? (prev?.childName ?? null) : cleanChildName(opts.childName);
+  // Р4а: прошлое обращение собрано и из других книг — вписанным руками именем оно не становится (внуков этот человек может не видеть)
+  if (prev?.base?.elsewhere?.length && childName && [prev.childName, cleanChildName(prev.childName)].includes(childName)) childName = null;
   const storytellerName = src.storyteller?.name ?? "дедушка";
   // Л9b (#1431): книга без русского — сказка на основном языке книги; иначе ru (вход и кэш прежние)
   const lang = taleWriteLang(src);
 
   // #466 / #470: общая база продукта — внуки из древа, пол, финал, внешность (явные поля входа)
-  const [gk, gender] = await Promise.all([grandchildrenOf(familyId, src), genderOf(familyId, src)]);
-  const known = new Set(gk.list.map((g) => g.id));
-  const excluded = (opts.excluded ?? prev?.base?.excluded ?? []).filter((id) => known.has(id));
-  const chosen = pickGrandchildren(gk.list, excluded);
+  const [gk, gender] = await Promise.all([grandchildrenOf(familyId, src, opts.token), genderOf(familyId, src)]);
+  const known = new Set(gk.list.flatMap(grandchildIds));
+  const off = (opts.excluded ?? prev?.base?.excluded ?? []).filter((id) => known.has(id));
+  const chosen = pickGrandchildren(gk.list, off);
+  const excluded = flagFor("family_names", flagCtx(src)) ? keptExcluded(gk.list, chosen, prev?.base?.excluded ?? [], known) : off;
+  const elsewhere = chosen.filter((g) => g.elsewhere).map((g) => g.name);
   // внуки из древа — обращение ко всем отмеченным; в древе никого (или сняли все) — имя, вписанное руками
   if (chosen.length) childName = joinNames(chosen.map((g) => g.name));
   else if (gk.list.length) childName = null;
@@ -837,6 +891,7 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
     excluded,
     grandchildren: chosen.map((g) => g.name),
     grandchildrenKo: chosen.map((g) => g.nameKo),
+    ...(elsewhere.length ? { elsewhere } : {}),
     finale: opts.finale ?? prev?.base?.finale ?? true,
     gender,
     appearance: appearanceCard(people),
@@ -887,7 +942,7 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
     };
     const started = await saveTale(familyId, current, { status: "writing", data: { ...base, job: first } }, kind);
     await tale2Step(familyId, started, src);
-    return getTaleView(familyId, kind);
+    return getTaleView(familyId, kind, opts);
   }
 
   let extra = await saveTale(familyId, current, { status: "writing", data: base }, kind);
@@ -930,7 +985,15 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
     else await saveTale(familyId, extra, { status: "failed", data: { ...base, error: failed.message } }, kind);
     throw failed;
   }
-  return getTaleView(familyId, kind);
+  return getTaleView(familyId, kind, opts);
+}
+
+/**
+ * Р4а: какие галочки сняты — снятые сейчас (все id человека) и прежние у тех, кого пишущий не видит: книга ему закрыта, но
+ * владелец этого внука уже убрал, и вернуться сам он не должен.
+ */
+function keptExcluded(all: readonly TaleGrandchild[], chosen: readonly TaleGrandchild[], before: readonly string[], known: ReadonlySet<string>): string[] {
+  return [...new Set([...all.filter((g) => !chosen.includes(g)).flatMap(grandchildIds), ...before.filter((id) => !known.has(id))])];
 }
 
 /** Что сказать семье, когда текст сказки не получился. Полная причина (модели и ответы) — в логах Vercel и в /admin/ai (ai_usage). */
@@ -1130,7 +1193,7 @@ export async function continueTale2(familyId: string, opts: { first?: boolean } 
  */
 export async function writeTaleSteps(familyId: string, opts: WriteTaleOptions = {}): Promise<TaleView> {
   let view = await writeTale(familyId, opts);
-  for (let i = 0; i < 5 && view.status === "writing" && view.resume; i++) view = await writeTale(familyId, { kind: opts.kind });
+  for (let i = 0; i < 5 && view.status === "writing" && view.resume; i++) view = await writeTale(familyId, { kind: opts.kind, token: opts.token });
   return view;
 }
 
@@ -1358,5 +1421,5 @@ export async function createTale(familyId: string, opts: WriteTaleOptions = {}):
   const kind = opts.kind ?? "little";
   const view = await writeTaleSteps(familyId, opts);
   await Promise.allSettled([...view.pages.map((_, i) => i), ...(view.cover ? [TALE_COVER_PAGE] : [])].map((i) => illustratePage(familyId, i, { kind })));
-  return getTaleView(familyId, kind);
+  return getTaleView(familyId, kind, opts);
 }

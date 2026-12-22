@@ -136,6 +136,7 @@ export const tale: Partial<Record<keyof typeof RU, string>> = {
   "tale.hero.any": "주인공은 네 할아버지 또는 할머니야",
   "tale.for.legend": "누구를 위한 동화인가요? 손주를 선택해 주세요. 동화가 이름을 불러 줘요",
   "tale.for.note": "손주는 가계도에서 가져오고, 이름만 써요. 빠진 사람이 있나요? 가계도에 추가해 주세요.",
+  "tale.for.elsewhere": "일부 손주는 가족의 다른 책에 나온 이름이에요. 이 책을 볼 수 있는 분은 모두 동화에서 그 이름을 보게 돼요.",
   "tale.for.finale": "마지막에 이렇게 말하기: 「{hero}」",
   "tale.langs.aria": "동화 언어",
   "tale.langs.busy": "번역하는 중…",
