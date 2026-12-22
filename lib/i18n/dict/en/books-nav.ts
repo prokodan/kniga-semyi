@@ -24,4 +24,7 @@ export const booksNav: Record<keyof typeof RU, string> = {
   "bn.done": "All chapters are told: {total} of {total}",
   "bn.free.started": "The free chapter “Roots” is started",
   "bn.free.none": "You can start with the free chapter “Roots”",
+  "bn.next.title": "The book is ready: {name}. Whose story shall we record next?",
+  "bn.next.start": "Record another relative",
+  "bn.next.later": "Later",
 };

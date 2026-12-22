@@ -100,6 +100,7 @@ export const TRANSLATED = [
   "components/account-nav/BookFrame.tsx",
   "components/account-nav/BookPhoto.tsx",
   "components/account-nav/BookSwitch.tsx",
+  "components/account-nav/NextBook.tsx",
   "components/account-nav/RecordGate.tsx",
   "app/account/_ui/OwnerBanner.tsx",
   "app/account/_ui/LogoutButton.tsx",

@@ -24,4 +24,7 @@ export const booksNav: Record<keyof typeof RU, string> = {
   "bn.done": "Розказано всі розділи: {total} з {total}",
   "bn.free.started": "Безкоштовний розділ «Коріння» розпочато",
   "bn.free.none": "Можна почати з безкоштовного розділу «Коріння»",
+  "bn.next.title": "Книга готова: {name}. Кого запишемо наступним?",
+  "bn.next.start": "Записати ще одного рідного",
+  "bn.next.later": "Пізніше",
 };

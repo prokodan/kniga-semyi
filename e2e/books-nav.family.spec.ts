@@ -5,10 +5,12 @@
 //  2) переключение во время записи и с неотправленной записью закрыто; возврат кнопкой «Назад»;
 //  3) черновик одной книги не предлагается в другой;
 //  4) две вкладки с разными книгами пишут одновременно — каждая в свою;
-//  5) флаг выключен семье («!books_nav» в labs) — ни полоски, ни вопроса.
+//  5) флаг выключен семье («!books_nav» в labs) — ни полоски, ни вопроса;
+//  6) И6 (#1709): книга готова — «Кого запишем следующим?»; скидку обещаем только владельцу с одной оплаченной книгой.
 // Выключенный флаг на всём сайте — books-nav.prod.spec.ts. Имена, почты и книги выдуманные. Снимки — e2e-screens/books-nav/.
 import { expect, test, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { spineFor } from "@/content/questions/spine";
 import { fakeMicrophone, familyIdByToken, skipWelcome } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
@@ -314,4 +316,74 @@ test("флаг выключен семье («!books_nav») — ни полос�
   await expect(startButton(page)).toBeVisible({ timeout: 30_000 });
   await expect(bar(page)).toHaveCount(0);
   await expect(page.getByTestId("record-ask")).toHaveCount(0);
+});
+
+/** Книга готова: один рассказ собран, остальные обязательные темы рассказчик осознанно пропустил. */
+async function finishBook(b: Book) {
+  const d = db();
+  const { data: who, error } = await d.from("storytellers").select("id").eq("family_id", b.id).single();
+  const { data: family, error: e2 } = await d.from("families").select("culture_packs").eq("id", b.id).single();
+  expect(error ?? e2).toBeNull();
+  const storyteller_id = (who as { id: string }).id;
+  const text = "Родился я в Уштобе.";
+  const story = await d.from("stories").insert({ family_id: b.id, storyteller_id, block: "roots", question_id: "roots-01", transcript: text, text_ru: text, title: "Уштобе", status: "ready", duration_sec: 30 });
+  expect(story.error).toBeNull();
+  const ids = spineFor((family as { culture_packs: string[] | null }).culture_packs).filter((i) => i.level === "must" && !i.newQuestion).map((i) => i.questions[0]!);
+  const session = await d.from("sessions").insert({ family_id: b.id, storyteller_id, state: { skipped_question_ids: ids } });
+  expect(session.error).toBeNull();
+}
+
+test("#1709 книга готова: «Кого запишем следующим?», «Позже»; скидку обещаем только тому, кто её получит", async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const card = (p: Page) => p.getByTestId("next-book");
+  const tile = (p: Page) => p.getByTestId("second-book");
+  const a = await signInWithBook(page, "Анна");
+  await page.goto(`/f/${a.token}`);
+  await expectBook(page, a);
+  await expect(card(page), "книга ещё пишется").toHaveCount(0);
+  await finishBook(a);
+
+  await test.step("не куплена: вопрос есть, о скидке ни слова", async () => {
+    await page.goto(`/f/${a.token}`);
+    await expect(card(page)).toBeVisible({ timeout: 30_000 });
+    await expect(card(page).getByRole("heading", { level: 2 })).toHaveText("Книга готова: Анна. Кого запишем следующим?");
+    await expect(card(page)).toHaveAttribute("data-offer", "none");
+    await expect(card(page)).not.toContainText("%");
+    await expect(page.getByTestId("next-book-start")).toHaveAttribute("href", `/start?from=${a.token}`);
+    await tall(page, "next-book-start");
+    await tall(page, "next-book-later");
+    await shot(page, "06-next");
+  });
+
+  await test.step("куплена одна: владельцу обещаем и там, куда ведёт кнопка; второй плитки с тем же нет", async () => {
+    const { error } = await db().from("entitlements").insert({ family_id: a.id, sku: "book.digital.standard", source: "demo" });
+    expect(error).toBeNull();
+    await page.goto(`/f/${a.token}`);
+    await expect(card(page)).toHaveAttribute("data-offer", "discount", { timeout: 30_000 });
+    await expect(card(page)).toContainText("Вторая книга — со скидкой 20 %");
+    await expect(tile(page)).toHaveCount(0);
+    await shot(page, "07-next-discount");
+    await page.goto(`/start?country=KZ&from=${a.token}`);
+    await expect(page.getByText(/Вторая книга в семье/)).toBeVisible();
+  });
+
+  await test.step("рассказчик по ссылке (не вошёл): вопрос тот же, обещания нет — ни здесь, ни на /start", async () => {
+    const guest = await browser.newContext({ viewport: SIZE });
+    const other = await guest.newPage();
+    await other.goto(`/f/${a.token}`);
+    await expect(card(other)).toHaveAttribute("data-offer", "none", { timeout: 30_000 });
+    await expect(card(other)).not.toContainText("%");
+    await expect(other.getByTestId("next-book-start")).toHaveAttribute("href", "/start");
+    await guest.close();
+  });
+
+  await test.step("«Позже»: карточки больше нет и после перезагрузки, начать можно плиткой внизу", async () => {
+    await page.goto(`/f/${a.token}`);
+    await page.getByTestId("next-book-later").click();
+    await expect(card(page)).toHaveCount(0);
+    await expect(tile(page)).toHaveAttribute("data-offer", "discount");
+    await page.reload();
+    await expect(tile(page)).toBeVisible();
+    await expect(card(page)).toHaveCount(0);
+  });
 });

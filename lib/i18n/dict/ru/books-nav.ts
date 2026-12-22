@@ -23,4 +23,7 @@ export const booksNav = {
   "bn.done": "Рассказаны все главы: {total} из {total}",
   "bn.free.started": "Бесплатная глава «Корни» начата",
   "bn.free.none": "Можно начать с бесплатной главы «Корни»",
+  "bn.next.title": "Книга готова: {name}. Кого запишем следующим?",
+  "bn.next.start": "Записать ещё одного родного",
+  "bn.next.later": "Позже",
 } as const;

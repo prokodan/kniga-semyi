@@ -1,8 +1,10 @@
 // Р2б: сайт «как в проде» (FLAGS_ON=none, флаг books_nav выключен) — книги открываются как раньше: ни полоски
 // «Книга: …», ни вопроса «Сейчас записываем: …» даже после другой книги в той же вкладке.
 import { expect, test } from "@playwright/test";
+import { createClient } from "@supabase/supabase-js";
+import { spineFor } from "@/content/questions/spine";
 import { alwaysOnFlags } from "./env";
-import { skipWelcome } from "./support";
+import { familyIdByToken, skipWelcome } from "./support";
 
 test("books_nav выключен: экраны книги и запись — как сейчас", async ({ page, request }) => {
   const health = await (await request.get("/api/health")).json();
@@ -25,4 +27,28 @@ test("books_nav выключен: экраны книги и запись — к
   await expect(page.getByRole("heading").first()).toBeVisible();
   await expect(page.getByTestId("book-bar")).toHaveCount(0);
   await expect(page.getByTestId("record-ask")).toHaveCount(0);
+});
+
+test("#1709 books_nav выключен: на странице готовой книги «Кого запишем следующим?» не появляется", async ({ page }) => {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  test.skip(!url || !key, "нужна локальная база e2e (supabase start)");
+  const res = await page.request.post("/api/families", { multipart: { name: `Книга E2E И6 прод ${Date.now().toString(36)}`, storytellerName: "Анна" } });
+  expect(res.status()).toBe(201);
+  const { token } = (await res.json()) as { token: string };
+  await skipWelcome(page, token);
+  const family_id = await familyIdByToken(token);
+  const db = createClient(url!, key!, { auth: { persistSession: false } });
+  const { data } = await db.from("storytellers").select("id, families(culture_packs)").eq("family_id", family_id).single();
+  const who = data as unknown as { id: string; families: { culture_packs: string[] | null } };
+  const text = "Родился я в Уштобе.";
+  const story = await db.from("stories").insert({ family_id, storyteller_id: who.id, block: "roots", question_id: "roots-01", transcript: text, text_ru: text, title: "Уштобе", status: "ready", duration_sec: 30 });
+  expect(story.error).toBeNull();
+  const ids = spineFor(who.families.culture_packs).filter((i) => i.level === "must" && !i.newQuestion).map((i) => i.questions[0]!);
+  const session = await db.from("sessions").insert({ family_id, storyteller_id: who.id, state: { skipped_question_ids: ids } });
+  expect(session.error).toBeNull();
+  await page.goto(`/f/${token}`);
+  await expect(page.getByText("Книга записана", { exact: false }).first()).toBeVisible(); // веха пройдена — и всё, как сейчас
+  await page.waitForTimeout(500); // карточка появляется после загрузки скриптов
+  await expect(page.getByTestId("next-book")).toHaveCount(0);
 });
