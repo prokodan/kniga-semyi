@@ -689,6 +689,20 @@ export interface PaymentEvents {
   received_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface PersonLinks {
+  id: Generated<string>;
+  scope: Generated<string>;
+  family_a: string;
+  person_a: string;
+  family_b: string;
+  person_b: string;
+  origin: string;
+  state: Generated<string>;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface PinAttempts {
   id: GeneratedAlways<number>;
   scope: string;
@@ -1230,6 +1244,7 @@ export interface DB {
   owner_transfers: OwnerTransfers;
   payer_index: PayerIndex;
   payment_events: PaymentEvents;
+  person_links: PersonLinks;
   pin_attempts: PinAttempts;
   prices: Prices;
   product_events: ProductEvents;

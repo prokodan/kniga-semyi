@@ -14,6 +14,7 @@ import design_v3 from "./design_v3";
 import family_recipe from "./family_recipe";
 import family_recipe_v2 from "./family_recipe_v2";
 import family_region from "./family_region";
+import family_tree from "./family_tree";
 import files_enc from "./files_enc";
 import i18n_v1 from "./i18n_v1";
 import interview_lang_full from "./interview_lang_full";
@@ -63,6 +64,7 @@ export const DEFS = {
   family_recipe,
   family_recipe_v2,
   family_region,
+  family_tree,
   files_enc,
   i18n_v1,
   interview_lang_full,
