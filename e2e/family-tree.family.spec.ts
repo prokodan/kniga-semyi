@@ -196,6 +196,7 @@ test("бабушка и дедушка: два слоя, чужая книга �
     await shot(page, "06-split");
     await sheet.getByTestId("family-split-yes").click();
     await expect(page.getByText("Разъединили. Теперь это разные люди.")).toBeVisible();
+    await expect(card(page, "Игорь")).toHaveCount(2); // древо обновилось само; без этого ожидания goto спорит с router.refresh()
     await page.goto(`/f/${g.token}/tree?layer=family`);
     await expect(card(page, "Игорь")).toHaveCount(2);
     await page.goto("/account/links");
