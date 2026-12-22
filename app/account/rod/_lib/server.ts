@@ -18,8 +18,8 @@ export interface Me {
   service: Pick<AuthService, "myFamilies" | "bookOwner" | "displayName" | "maskedEmail">;
 }
 
-/** Пригласить и подтвердить (§4) — только владелец и код не старше 10 минут. Своего действия в lib/authz пока нет: Р5б заводит rod_manage. */
-export const ROD_FRESH: FamilyAction = "transfer_owner";
+/** Пригласить и подтвердить (§4) — только владелец и код не старше 10 минут. */
+export const ROD_FRESH: FamilyAction = "rod_manage";
 
 /** null — флаг выключен, Род закрыт (ROD_LEGAL_OK) или нет базы: экранов нет. */
 export function rodScreens(): RodService | null {

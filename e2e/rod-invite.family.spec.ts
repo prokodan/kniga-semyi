@@ -183,7 +183,7 @@ test("пригласить → страница ссылки без имён →
     await page.goto("/account/rod");
     const ask = page.getByTestId("rod-ask");
     await expect(ask).toContainText("Книга Платона");
-    await expect(ask).toContainText("@e2e.test");
+    await expect(ask).toContainText(/r•+@e•+\.test/); // почта маской, домен тоже
     for (const name of brothersFamily("brother", "family").entities.map((e) => e.name_ru)) expect(await page.content()).not.toContain(name);
     await expect(page.getByTestId("rod-families")).toHaveCount(0);
     await shot(page, "08-ask");
