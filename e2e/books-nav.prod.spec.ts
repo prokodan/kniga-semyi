@@ -3,6 +3,7 @@
 import { expect, test } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { spineFor } from "@/content/questions/spine";
+import { DEFAULT_CULTURE_PACKS } from "@/lib/types";
 import { alwaysOnFlags } from "./env";
 import { familyIdByToken, skipWelcome } from "./support";
 
@@ -46,11 +47,12 @@ test("#1709 books_nav выключен: на странице готовой к�
   const text = "Родился я в Уштобе.";
   const story = await db.from("stories").insert({ family_id, storyteller_id: who.id, block: "roots", question_id: "roots-01", transcript: text, text_ru: text, title: "Уштобе", status: "ready", duration_sec: 30 });
   expect(story.error).toBeNull();
-  const ids = spineFor((family as { culture_packs: string[] | null }).culture_packs).filter((i) => i.level === "must" && !i.newQuestion).map((i) => i.questions[0]!);
+  const packs = (family as { culture_packs: string[] | null }).culture_packs;
+  const ids = spineFor(packs?.length ? packs : DEFAULT_CULTURE_PACKS).filter((i) => i.level === "must" && !i.newQuestion).map((i) => i.questions[0]!);
   const session = await db.from("sessions").insert({ family_id, storyteller_id: who.id, state: { skipped_question_ids: ids } });
   expect(session.error).toBeNull();
   await page.goto(`/f/${token}`);
-  await expect(page.getByText("Книга записана", { exact: false }).first()).toBeVisible(); // веха пройдена — и всё, как сейчас
+  await expect(page.getByTestId("book-milestone")).toContainText("Книга записана"); // веха пройдена — и всё, как сейчас
   await page.waitForTimeout(500); // карточка появляется после загрузки скриптов
   await expect(page.getByTestId("next-book")).toHaveCount(0);
 });

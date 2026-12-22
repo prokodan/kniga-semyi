@@ -11,6 +11,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { spineFor } from "@/content/questions/spine";
+import { DEFAULT_CULTURE_PACKS } from "@/lib/types";
 import { fakeMicrophone, familyIdByToken, skipWelcome } from "./support";
 
 const SIZE = { width: 390, height: 844 } as const;
@@ -328,7 +329,8 @@ async function finishBook(b: Book) {
   const text = "Родился я в Уштобе.";
   const story = await d.from("stories").insert({ family_id: b.id, storyteller_id, block: "roots", question_id: "roots-01", transcript: text, text_ru: text, title: "Уштобе", status: "ready", duration_sec: 30 });
   expect(story.error).toBeNull();
-  const ids = spineFor((family as { culture_packs: string[] | null }).culture_packs).filter((i) => i.level === "must" && !i.newQuestion).map((i) => i.questions[0]!);
+  const packs = (family as { culture_packs: string[] | null }).culture_packs; // пусто — веха берёт пакеты по умолчанию
+  const ids = spineFor(packs?.length ? packs : DEFAULT_CULTURE_PACKS).filter((i) => i.level === "must" && !i.newQuestion).map((i) => i.questions[0]!);
   const session = await d.from("sessions").insert({ family_id: b.id, storyteller_id, state: { skipped_question_ids: ids } });
   expect(session.error).toBeNull();
 }
