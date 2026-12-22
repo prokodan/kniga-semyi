@@ -258,6 +258,22 @@ export async function treeFamilyActor(token: string | null | undefined): Promise
 }
 
 /**
+ * Р5б (флаг rod_v1, ROD.md §4): кто по этой ссылке видит Род книги. Только вошедший владелец или соавтор этой книги: сама ссылка (семьи,
+ * личная, центра) права не даёт и переключателя не имеет. Читатель, рассказчик, флаг или вход выключены, любой сбой — null.
+ */
+export async function rodActor(token: string | null | undefined): Promise<{ familyId: string; actor: Actor } | null> {
+  if (!token || !accountsOn() || !flag("rod_v1")) return null;
+  try {
+    const familyId = await familyIdByToken(token);
+    const member = familyId ? await memberActor(familyId) : null;
+    return familyId && member && can(member, { action: "rod_read", family: { id: familyId } }) === "ok" ? { familyId, actor: member } : null;
+  } catch (e) {
+    if (!(e instanceof AccessError)) console.error("[authz] древо Рода:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+    return null;
+  }
+}
+
+/**
  * Опасное действие семьи (#978): нужен владелец-аккаунт и свежий код. Ссылки мало — без аккаунта need_owner (403),
  * владелец с кодом старше 10 минут — need_reauth (401: экран «подтвердите кодом», purpose reauth в /api/auth/code).
  * Вызывать вместо requireFamily в ручках удаления, экспорта, смены владельца, перевыпуска ссылки владельцем (S2d, S4a).

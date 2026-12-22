@@ -74,7 +74,7 @@ import { isKiosk, requireKiosk } from "@/app/api/kiosk/_lib/session";
 import { requireKioskApi } from "@/app/api/kiosk/_lib/http";
 import { AccessError, getFamilyStore } from "@/lib/db/access";
 import { linkStore } from "@/lib/db/links";
-import { AuthzError, canWriteHere, familyForAction, payGate, requireActor, requireFamilyActor, requireFamilyDanger, requireFamilyLink, requireMemberAction, treeFamilyActor } from "./server";
+import { AuthzError, canWriteHere, familyForAction, payGate, requireActor, requireFamilyActor, requireFamilyDanger, requireFamilyLink, requireMemberAction, rodActor, treeFamilyActor } from "./server";
 
 const ENV = { ADMIN_PIN: "admin-pin-1", CENTER_PIN: "center-pin-2", KIOSK_PIN: "kiosk-pin-3" };
 
@@ -387,6 +387,71 @@ describe("Т10: читатель, экраны оплаты (payGate) и реж�
     // вошёл читатель и открыл книгу по ссылке семьи — тоже читатель
     account.current = session("acc-reader", "viewer");
     expect(await canWriteHere(f.token, f.id)).toBe(false);
+  });
+});
+
+describe("Р5б: rodActor — кто по ссылке видит Род (флаг rod_v1)", () => {
+  const T1 = "e2".repeat(32);
+  const setup = async (flags = "rod_v1") => {
+    vi.stubEnv("FLAGS_ON", flags);
+    accounts.on = true;
+    const f = await newFamily();
+    accounts.owner.add(f.id);
+    return f;
+  };
+  const signIn = (id: string, f: string, role: string | null) => {
+    if (role) accounts.roles.set(`${f}:${id}`, role);
+    account.current = { accountId: id, fresh: false, service: { role: async (x, a) => accounts.roles.get(`${x}:${a}`) ?? null } };
+  };
+
+  it("владелец и соавтор этой книги — да; читатель и посторонний — нет", async () => {
+    const f = await setup();
+    for (const role of ["owner", "editor"]) {
+      signIn("acc-x", f.id, role);
+      expect(await rodActor(f.token)).toMatchObject({ familyId: f.id, actor: { kind: "member", role } });
+    }
+    signIn("acc-x", f.id, "viewer");
+    expect(await rodActor(f.token)).toBeNull();
+    signIn("acc-y", f.id, null);
+    expect(await rodActor(f.token)).toBeNull();
+  });
+
+  it("ни одна ссылка сама Рода не открывает — и с включённым показом древа семьи рассказчику", async () => {
+    const f = await setup("rod_v1,family_tree");
+    await linkStore()!.setNarratorTree(f.id, "acc-own");
+    expect(await rodActor(f.token)).toBeNull();
+    for (const role of ["owner", "editor"]) {
+      accounts.roles.set(`${f.id}:acc-z`, role);
+      links.set(T1, { familyId: f.id, kind: "member", accountId: "acc-z" });
+      expect(await rodActor(T1)).toBeNull(); // личная ссылка участника без его входа
+    }
+    links.set(T1, { familyId: f.id, kind: "kiosk", accountId: null });
+    expect(await rodActor(T1)).toBeNull();
+    for (const bad of [null, undefined, "", "0".repeat(64)]) expect(await rodActor(bad)).toBeNull();
+  });
+
+  it("флаг или вход выключены — null; сбой проверки роли — тоже", async () => {
+    const f = await setup("family_tree");
+    signIn("acc-x", f.id, "owner");
+    expect(await rodActor(f.token)).toBeNull();
+    vi.stubEnv("FLAGS_ON", "rod_v1");
+    accounts.on = false;
+    expect(await rodActor(f.token)).toBeNull();
+    accounts.on = true;
+    expect(await rodActor(f.token)).not.toBeNull();
+    account.current = { accountId: "acc-x", fresh: false, service: { role: async () => Promise.reject(new Error("нет связи")) } };
+    expect(await rodActor(f.token)).toBeNull();
+  });
+
+  it("управлять Родом (rod_manage): владелец — со свежим кодом, соавтор — нет", async () => {
+    const f = await setup();
+    signIn("acc-x", f.id, "owner");
+    await expect(requireFamilyDanger(f.token, "rod_manage")).rejects.toMatchObject({ verdict: "need_reauth" });
+    account.current!.fresh = true;
+    expect(await requireFamilyDanger(f.token, "rod_manage")).toBeTruthy();
+    signIn("acc-e", f.id, "editor");
+    account.current!.fresh = true;
+    await expect(requireFamilyDanger(f.token, "rod_manage")).rejects.toMatchObject({ verdict: "need_owner" });
   });
 });
 

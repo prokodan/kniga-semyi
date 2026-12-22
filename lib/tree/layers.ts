@@ -21,13 +21,15 @@ import { askWithoutYear, scoreMatch, sureName, type Around, type MatchPerson, ty
 // ---------------- книга ----------------
 
 /** Человек книги (главная запись — с учётом «это один человек» внутри книги). */
-interface Member extends MatchPerson {
+export interface Member extends MatchPerson {
   familyId: string;
   id: string;
   node: TreeNode;
   entity: TreePerson;
   /** Стоит на древе; false — «Ещё в рассказах» (соседка, учитель): в дереве семьи не показываем */
   placed: boolean;
+  /** Р5б: рассказчик своей книги, когда storytellerId в node наружу не отдаём (чужая книга Рода) */
+  narrator?: boolean;
 }
 
 export interface LayerBook {
@@ -82,7 +84,7 @@ export function layerBook(source: TreeSource, opts: { viewer?: string | null; sp
 const pairKey = (a: string, b: string) => (a < b ? `${a} ${b}` : `${b} ${a}`);
 
 /** Люди всех книг, сгруппированные скрепками. Группа — один человек; двух людей одной книги в группе не бывает. */
-class People {
+export class People {
   readonly members = new Map<string, Member>();
   private readonly group = new Map<string, Member[]>();
   private readonly no = new Set<string>();
@@ -150,16 +152,17 @@ function matchOf(group: readonly Member[]): MatchPerson {
 const PARENT_FROM = 12;
 
 /** Связи всех книг между группами. */
-class Kinship {
+export class Kinship {
   readonly parents = new Map<string, Set<string>>();
   readonly children = new Map<string, Set<string>>();
   readonly spouses = new Map<string, Set<string>>();
   readonly siblings = new Map<string, Set<string>>();
 
-  constructor(books: readonly LayerBook[], people: People) {
+  /** ties — связи, которых нет ни в одной книге (Р5б: ответы «Кто он вашему рассказчику?») */
+  constructor(books: readonly LayerBook[], people: People, ties: readonly TreeEdge[] = []) {
     const add = (m: Map<string, Set<string>>, a: string, b: string) => m.set(a, (m.get(a) ?? new Set()).add(b));
-    for (const book of books) {
-      for (const e of book.model.edges) {
+    for (const edges of [...books.map((b) => b.model.edges), ties]) {
+      for (const e of edges) {
         if (!people.members.has(e.from_entity_id) || !people.members.has(e.to_entity_id)) continue;
         const [a, b] = [people.key(e.from_entity_id), people.key(e.to_entity_id)];
         if (a === b) continue;
@@ -386,7 +389,15 @@ export function onlyBooks(all: readonly LayerBook[], links: readonly LinkRow[], 
 
 /** up — рассказчик и его предки, down — потомки кровной линии, side — братья без общих родителей в древе (§3.6), spouse — супруги */
 type Mode = "up" | "down" | "side" | "spouse";
-type Step = "P" | "C" | "B" | "S" | "X";
+export type Step = "P" | "C" | "B" | "S" | "X";
+/** Соседи человека (группы): к кому и каким шагом. Порядок постоянный */
+export type Steps = (id: string) => { to: string; step: Step }[];
+/** Родство словом, которое рёбрами не выразить: от одного человека к другому по пути */
+export interface TiePath {
+  from: string;
+  to: string;
+  path: readonly Step[];
+}
 
 interface Reach {
   /** Человек (группа) → дальность; только раскрытые */
@@ -395,12 +406,16 @@ interface Reach {
   folded: Map<string, string>;
   /** За кем свёрнуто → дальность ветви */
   gates: Map<string, number>;
-  /** Открытые по просьбе ветви */
+  /** За кем свёрнуто → чья карточка это показывает: он сам, а безымянный или скрытый — ближайший видимый перед ним */
+  cards: Map<string, string>;
+  /** Открытые по просьбе ветви (карточки) */
   opened: string[];
+  /** Через кого дошли */
+  via: Map<string, string>;
 }
 
-function reachFrom(root: string, books: readonly LayerBook[], people: People, kin: Kinship, opened: ReadonlySet<string> | "all"): Reach {
-  // люди без связей рёбрами, но со словом родства («двоюродный дед»): место — по пути слова через безымянных родственников
+/** Шаги между людьми всех книг: рёбра и слова родства — люди без рёбер («двоюродный дед») стоят по пути слова через безымянных. */
+export function stepGraph(books: readonly LayerBook[], people: People, kin: Kinship, ties: readonly TiePath[] = []): Steps {
   const extra = new Map<string, { to: string; step: Step }[]>();
   const link = (a: string, b: string, step: Step) => {
     const back: Record<Step, Step> = { P: "C", C: "P", B: "B", S: "S", X: "X" };
@@ -408,55 +423,86 @@ function reachFrom(root: string, books: readonly LayerBook[], people: People, ki
     extra.set(b, [...(extra.get(b) ?? []), { to: a, step: back[step] }]);
   };
   let blank = 0;
+  const walk = (from: string, to: string, path: readonly Step[]) => {
+    let at = from;
+    path.forEach((step, i) => {
+      const next = i === path.length - 1 ? to : `?${blank++}`;
+      if (next !== at) link(at, next, step);
+      at = next;
+    });
+  };
   for (const book of books) {
     for (const c of book.claims) {
       const [p, n] = [book.members.get(book.canon(c.person)), book.members.get(book.canon(c.narrator))];
       if (!p?.placed || !n?.placed || !p.node.loose || p.id === n.id) continue;
-      const path = [...(c.kin.path ?? ROLE_PATH[c.kin.role])] as Step[];
-      if (!path.length) path.push("X"); // «дальняя родня»: как именно — неизвестно, раскрываем только по просьбе
-      let at = people.key(n.id);
-      path.forEach((step, i) => {
-        const to = i === path.length - 1 ? people.key(p.id) : `?${blank++}`;
-        if (to !== at) link(at, to, step);
-        at = to;
-      });
+      walk(people.key(n.id), people.key(p.id), claimPath(c));
     }
   }
-  const steps = (id: string): { to: string; step: Step }[] =>
-    [
+  for (const t of ties) walk(t.from, t.to, t.path);
+  const known = new Map<string, { to: string; step: Step }[]>();
+  return (id) => {
+    const had = known.get(id);
+    if (had) return had;
+    const list = [
       ...[...(kin.parents.get(id) ?? [])].map((to) => ({ to, step: "P" as const })),
       ...[...(kin.children.get(id) ?? [])].map((to) => ({ to, step: "C" as const })),
       ...[...(kin.siblings.get(id) ?? [])].map((to) => ({ to, step: "B" as const })),
       ...[...(kin.spouses.get(id) ?? [])].map((to) => ({ to, step: "S" as const })),
       ...(extra.get(id) ?? []),
     ].sort((x, y) => (x.to < y.to ? -1 : x.to > y.to ? 1 : x.step < y.step ? -1 : 1));
+    known.set(id, list);
+    return list;
+  };
+}
 
+/** Путь слова родства. «Дальняя родня»: как именно — неизвестно (X), раскрываем только по просьбе */
+export function claimPath(c: Claim): Step[] {
+  const path = [...(c.kin.path ?? ROLE_PATH[c.kin.role])] as Step[];
+  return path.length ? path : ["X"];
+}
+
+/**
+ * Кто раскрыт и кто свёрнут, если смотреть от root. card — у кого есть карточка: у безымянного по пути слова и (Р5б) у скрытого от
+ * Рода её нет, поэтому его ветвь держит ближайший видимый человек перед ним и открывается ветвь тоже через него.
+ */
+export function reachFrom(root: string, steps: Steps, people: People, kin: Kinship, opened: ReadonlySet<string> | "all", card: (id: string) => boolean = (id) => people.members.has(id)): Reach {
   const open = new Map<string, number>();
   const gates = new Map<string, number>();
-  const openedHere: string[] = [];
+  const cards = new Map<string, string>();
+  const via = new Map<string, string>();
+  const openedHere = new Set<string>();
   const seen = new Set<string>();
   const crossed = new Set<string>();
-  let level: [string, Mode][] = [[root, "up"]];
+  let level: [string, Mode, string?][] = [[root, "up"]];
   for (let k = 0; level.length; k++) {
-    const next: [string, Mode][] = [];
+    const next: [string, Mode, string?][] = [];
     const queue = [...level];
     const cross = (id: string) => {
       if (crossed.has(id)) return;
       crossed.add(id);
-      if (opened === "all" || opened.has(id)) {
-        openedHere.push(id);
+      let at = id;
+      while (!card(at) && via.has(at)) at = via.get(at)!;
+      cards.set(id, at);
+      if (opened === "all" || opened.has(at)) {
+        openedHere.add(at);
         next.push([id, "up"]); // дальше — кровная линия самого супруга
       } else gates.set(id, k + 1);
     };
     while (queue.length) {
-      const [id, mode] = queue.shift()!;
+      const [id, mode, from] = queue.shift()!;
       if (seen.has(`${id} ${mode}`)) continue;
       seen.add(`${id} ${mode}`);
-      if (!open.has(id)) open.set(id, k);
-      const go = (to: string, m: Mode) => queue.push([to, m]);
+      if (!open.has(id)) {
+        open.set(id, k);
+        if (from !== undefined) via.set(id, from);
+      }
+      const go = (to: string, m: Mode) => queue.push([to, m, id]);
       for (const { to, step } of steps(id)) {
-        if (step === "X") cross(id);
-        else if (mode === "spouse") {
+        if (step === "X") {
+          // «родня», а какая — не сказано: сам переход и есть ветвь — свёрнут, пока не попросили
+          cross(id);
+          if (openedHere.has(cards.get(id)!)) next.push([to, "up", id]);
+        } else if (mode === "spouse") {
           // ребёнок, у которого в книгах назван только этот родитель, — ребёнок пары, а не чужая ветвь
           if (step === "C" && kin.parents.get(to)?.size === 1) go(to, "down");
         } else if (step === "S") go(to, "spouse");
@@ -481,7 +527,7 @@ function reachFrom(root: string, books: readonly LayerBook[], people: People, ki
       queue.push([to, gate]);
     }
   }
-  return { open, folded, gates, opened: openedHere };
+  return { open, folded, gates, cards, opened: [...openedHere], via };
 }
 
 // ---------------- одно древо ----------------
@@ -510,6 +556,8 @@ export interface FamilyBranch {
   count: number;
   distance: number;
 }
+
+export const byDistance = (x: FamilyBranch, y: FamilyBranch): number => x.distance - y.distance || y.count - x.count || (x.gate < y.gate ? -1 : 1);
 
 export interface FamilyLayer {
   /** Готовая модель для TreeView: та же, что у древа книги */
@@ -555,8 +603,8 @@ export function assembleFamily(list: readonly LayerBook[], links: readonly LinkR
 
   const known = (ids: readonly string[]) => new Set(ids.filter((id) => people.members.has(id)).map((id) => people.key(id)));
   const reach: Reach = root && people.members.has(root)
-    ? reachFrom(people.key(root), books, people, kin, opts.opened === "all" ? "all" : known(opts.opened ?? []))
-    : { open: new Map(), folded: new Map(), gates: new Map(), opened: [] };
+    ? reachFrom(people.key(root), stepGraph(books, people, kin), people, kin, opts.opened === "all" ? "all" : known(opts.opened ?? []))
+    : { open: new Map(), folded: new Map(), gates: new Map(), cards: new Map(), opened: [], via: new Map() };
 
   // видны: раскрытые и все люди открытой книги; остальные — числом
   const order = new Map(books.map((b, i) => [b.familyId, i]));
@@ -600,11 +648,14 @@ export function assembleFamily(list: readonly LayerBook[], links: readonly LinkR
     if (n.kinOnly && !n.label && !mine) n.name = `${n.name} (${narratorName(books, main(g))})`; // чья мама — иначе непонятно
     cards[n.id] = cardOf(n, g, mine ?? null, main(g), reach.open.get(people.key(n.id)) ?? 0);
   }
-  const counts = new Map<string, number>();
+  const counts = new Map<string, FamilyBranch>();
   for (const [key, gate] of reach.folded) {
-    if (!id.has(key) && people.of(key).some((m) => m.placed)) counts.set(gate, (counts.get(gate) ?? 0) + 1);
+    if (id.has(key) || !people.of(key).some((m) => m.placed)) continue;
+    const card = id.get(reach.cards.get(gate)!)!;
+    const b = counts.get(card);
+    counts.set(card, { gate: card, count: (b?.count ?? 0) + 1, distance: Math.min(b?.distance ?? Infinity, reach.gates.get(gate)!) });
   }
-  const branches = [...counts].map(([gate, count]) => ({ gate: id.get(gate)!, count, distance: reach.gates.get(gate)! })).sort((x, y) => x.distance - y.distance || y.count - x.count || (x.gate < y.gate ? -1 : 1));
+  const branches = [...counts.values()].sort(byDistance);
   const met = (b: LayerBook) => [...b.members.values()].some((m) => m.placed && (reach.open.has(people.key(m.id)) || reach.folded.has(people.key(m.id))));
   // в общей модели подпись даёт только рассказчик открытой книги; слова остальных — отсюда, каждое от лица своего рассказчика
   const said = books.flatMap((b) => {
@@ -621,8 +672,8 @@ export function assembleFamily(list: readonly LayerBook[], links: readonly LinkR
 const updatedAt = (m: Member) => (m.entity as TreePerson & Partial<Pick<FamilyEntity, "updated_at">>).updated_at ?? "";
 
 /** Чьё написание главное (§3.2): открытая книга → книга, где он рассказчик → последняя правка семьи. «Отец» — не написание. */
-function mainMember(group: readonly Member[], home: string, order: ReadonlyMap<string, number>): Member {
-  const rank = (m: Member) => [m.node.kinOnly ? 1 : 0, m.familyId === home ? 0 : 1, m.node.storytellerId ? 0 : 1, m.entity.source === "family" ? 0 : 1];
+export function mainMember(group: readonly Member[], home: string, order: ReadonlyMap<string, number>): Member {
+  const rank = (m: Member) => [m.node.kinOnly ? 1 : 0, m.familyId === home ? 0 : 1, m.node.storytellerId || m.narrator ? 0 : 1, m.entity.source === "family" ? 0 : 1];
   return [...group].sort((x, y) => {
     const [a, b] = [rank(x), rank(y)];
     const i = a.findIndex((v, k) => v !== b[k]);
@@ -630,7 +681,7 @@ function mainMember(group: readonly Member[], home: string, order: ReadonlyMap<s
   })[0]!;
 }
 
-function mergeEntity(g: readonly Member[], main: Member, home: LayerBook, id: string): TreePerson {
+export function mergeEntity(g: readonly Member[], main: Member, home: Pick<LayerBook, "familyId">, id: string): TreePerson {
   const mine = g.find((m) => m.familyId === home.familyId) ?? null;
   const inOrder = [mine, main, ...g].filter((m): m is Member => m !== null);
   const kin = main.node.kinOnly && !mine ? parseKin(main.entity.name_ru) : null; // «апа» чужой книги — не «апа» нашего рассказчика
@@ -656,7 +707,7 @@ function narratorName(books: readonly LayerBook[], m: Member): string {
   return [...book.model.nodes, ...book.model.hidden].find((n) => n.isViewer)?.name ?? book.source.storytellers[0]?.name ?? "";
 }
 
-function cardOf(n: TreeNode, g: readonly Member[], mine: Member | null, main: Member, distance: number): FamilyCard {
+export function cardOf(n: TreeNode, g: readonly Member[], mine: Member | null, main: Member, distance: number): FamilyCard {
   const fold = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
   const seen = new Set([fold(n.name), fold(n.realName ?? "")]);
   const otherNames: string[] = [];
