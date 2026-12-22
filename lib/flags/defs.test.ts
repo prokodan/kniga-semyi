@@ -24,8 +24,8 @@ describe("lib/flags/defs: один флаг — один файл", () => {
     expect(["Данил", "Влад"]).toContain(f.owner);
     expect(Number.isInteger(f.issue) && f.issue > 0, "issue фичи").toBe(true);
     // Умолчание: без `everyone` / `v2plus` флаг в Production выключен; если заданы — только true; `scope` — family | global.
-    for (const k of ["everyone", "v2plus"]) expect([undefined, true], `${name}: ${k}`).toContain(f[k]);
+    for (const k of ["everyone", "v2plus", "legal"]) expect([undefined, true], `${name}: ${k}`).toContain(f[k]);
     expect([undefined, "family", "global"]).toContain(f.scope);
-    expect(Object.keys(f).filter((k) => !["description", "owner", "issue", "everyone", "v2plus", "scope"].includes(k)), "лишние поля").toEqual([]);
+    expect(Object.keys(f).filter((k) => !["description", "owner", "issue", "everyone", "v2plus", "scope", "legal"].includes(k)), "лишние поля").toEqual([]);
   });
 });

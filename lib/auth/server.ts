@@ -21,6 +21,9 @@ export function accountsOn(): boolean {
   return flag("accounts_v1");
 }
 
+/** Р5а: Род узнаёт о новом владельце книги. Флаг rod_v1 выключен — не делаем ничего. */
+const rodOwnerChanged = async (familyId: string) => (flag("rod_v1") ? (await import("@/lib/rod/service")).rodService()?.ownerChanged(familyId) : undefined);
+
 export type AuthUnavailable = "env" | "store";
 
 /** Порт входа из окружения или причина, почему его нет (без значений секретов). */
@@ -29,7 +32,7 @@ export function authService(): { ok: true; service: AuthService } | { ok: false;
   if (!e.ok) return { ok: false, reason: "env", missing: e.missing };
   const store = authStore();
   if (!store) return { ok: false, reason: "store", missing: ["DATABASE_URL"] };
-  return { ok: true, service: new AuthService({ store, mailer: getMailer(), keys: e.keys, afterOwnerClaimed: kickLifecycle }) };
+  return { ok: true, service: new AuthService({ store, mailer: getMailer(), keys: e.keys, afterOwnerClaimed: kickLifecycle, afterOwnerChanged: rodOwnerChanged }) };
 }
 
 /**
@@ -46,7 +49,7 @@ export function authServiceFor(region: string): AuthService | null {
   } catch {
     return null; // RegionUnavailableError: регион не активен / не настроен
   }
-  return store ? new AuthService({ store, mailer: getMailer(), keys, afterOwnerClaimed: kickLifecycle }) : null;
+  return store ? new AuthService({ store, mailer: getMailer(), keys, afterOwnerClaimed: kickLifecycle, afterOwnerChanged: rodOwnerChanged }) : null;
 }
 
 /** Раздел auth для /api/health — без значений. google — заданы ли GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET (S1г). */

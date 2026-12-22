@@ -1,5 +1,6 @@
 // #223: чистая логика флагов — без process.env и без server-only, проверяется тестами.
 import { FLAG_NAMES, FLAGS, isFlagName, type FlagName } from "./registry";
+import type { FlagInfo } from "./info";
 import type { VercelEnv } from "@/lib/env";
 
 /** Контекст проверки: семья и её `families.labs`. Без labs флаг решается только окружением. */
@@ -19,6 +20,13 @@ export interface EnvFlags {
   names: ReadonlySet<string>;
   /** Откуда решение — для /admin/families и /api/health. */
   source: "FLAGS_ON" | "default";
+  /** Р5а: флаги с пометкой `legal` открыты (не Production, либо задан ROD_LEGAL_OK). Не передано — закрыты. */
+  legalOk?: boolean;
+}
+
+/** Р5а: ROD_LEGAL_OK — только явное «да». Пусто, «0», «false», опечатка — ответа юриста нет. */
+export function legalYes(raw: string | undefined): boolean {
+  return ["1", "true", "yes"].includes(raw?.trim().toLowerCase() ?? "");
 }
 
 /** #518: `FLAGS_ON=none` — окружением не включено ничего (и не имя флага: в реестр такое имя не заводить). */
@@ -34,10 +42,11 @@ export const FLAGS_NONE = "none";
  * - Флаги `v2plus` (чат 2A; после 2C-7 — только языки) включены всегда, окружение их не выключает. Отката `FLAGS_ON=v1`
  *   больше нет (2C-7): откат — revert PR / тег archive/v1-v2.
  */
-export function envFlags(vercelEnv: VercelEnv, flagsOn: string | undefined): EnvFlags {
+export function envFlags(vercelEnv: VercelEnv, flagsOn: string | undefined, rodLegalOk?: string): EnvFlags {
+  const legalOk = vercelEnv !== "production" || legalYes(rodLegalOk);
   const raw = flagsOn?.trim();
   if (raw === undefined || raw === "") {
-    return { all: vercelEnv !== "production", names: new Set(), source: "default" };
+    return { all: vercelEnv !== "production", names: new Set(), source: "default", legalOk };
   }
   const parts = raw
     .split(",")
@@ -47,6 +56,7 @@ export function envFlags(vercelEnv: VercelEnv, flagsOn: string | undefined): Env
     all: parts.includes("*"),
     names: new Set(parts.filter((p) => p !== "*" && p !== FLAGS_NONE)),
     source: "FLAGS_ON",
+    legalOk,
   };
 }
 
@@ -66,11 +76,19 @@ export function isLabOff(labs: readonly string[] | null | undefined, name: FlagN
   return Boolean(labs?.includes(offLab(name)));
 }
 
+/** Р5а: флаг закрыт до ответа юриста — ни окружение, ни семья его не включат. */
+export function isLegalHold(name: FlagName, e: EnvFlags): boolean {
+  const f: FlagInfo = FLAGS[name];
+  return f.legal === true && e.legalOk !== true;
+}
+
 /**
+ * Флаг `legal` в Production без ROD_LEGAL_OK выключен всегда, это проверяем первым (Р5а).
  * Включён ли флаг: всем (`everyone`) → предпросмотр сотрудника (`ctx.preview`) → выключен семье (`"!имя"` в labs) → `v2plus` (включён всем по умолчанию, в любом
  * окружении) → окружение (`FLAGS_ON` / по умолчанию) → семья (`labs`).
  */
 export function isOn(name: FlagName, e: EnvFlags, ctx?: FlagCtx): boolean {
+  if (isLegalHold(name, e)) return false;
   if (FLAGS[name].everyone) return true;
   // Д6c: предпросмотр только включает и только белый список; сильнее `"!имя"` семьи — это браузер самого сотрудника
   if (PREVIEW_FLAGS.includes(name) && ctx?.preview?.includes(name)) return true;

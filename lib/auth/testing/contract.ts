@@ -30,6 +30,12 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
     let t: number;
     let payer: string | null;
     let svc: AuthService;
+    /** Р5а: чьи книги сменили владельца; Род при этом недоступен — передаче это не мешает */
+    let changed: string[];
+    const afterOwnerChanged = async (familyId: string) => {
+      changed.push(familyId);
+      throw new Error("Род недоступен");
+    };
     const keys = { pepper: "test-auth-pepper-0123456789abcdef", key: randomBytes(32) };
     const tick = (ms: number) => (t += ms);
     const ip = "10.0.0.1";
@@ -39,7 +45,8 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
       mail = new MemoryMailer();
       t = Date.parse("2027-01-10T08:00:00Z");
       payer = null;
-      svc = new AuthService({ store: h.store, mailer: mail, keys, now: () => new Date(t), payerHmac: async () => payer });
+      changed = [];
+      svc = new AuthService({ store: h.store, mailer: mail, keys, now: () => new Date(t), payerHmac: async () => payer, afterOwnerChanged });
     });
 
     async function login(email: string, o: { ip?: string; currentToken?: string | null } = {}) {
@@ -743,6 +750,7 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
       expect(view).toMatchObject({ ok: true, familyId: fam, fromMasked: "o•••@a•••.kz" });
       const before = mail.sent.length;
       expect(await svc.confirmTransfer(co, token, (id) => `https://x/login?next=/account/books/${id}`)).toEqual({ ok: true, familyId: fam });
+      expect(changed).toEqual([fam]);
       expect(await svc.role(fam, co.accountId)).toBe("owner");
       expect(await svc.role(fam, owner.accountId)).toBe("editor");
       expect(await svc.role(fam, reader.accountId)).toBe("viewer");

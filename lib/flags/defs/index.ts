@@ -38,6 +38,8 @@ import quality_loop from "./quality_loop";
 import regions_v1 from "./regions_v1";
 import repo_sql from "./repo_sql";
 import review_v2 from "./review_v2";
+import rod_discount from "./rod_discount";
+import rod_v1 from "./rod_v1";
 import spoken_en from "./spoken_en";
 import spoken_kk from "./spoken_kk";
 import spoken_ko from "./spoken_ko";
@@ -91,6 +93,8 @@ export const DEFS = {
   regions_v1,
   repo_sql,
   review_v2,
+  rod_discount,
+  rod_v1,
   spoken_en,
   spoken_kk,
   spoken_ko,

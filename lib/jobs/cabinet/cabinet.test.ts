@@ -203,7 +203,14 @@ describe("удаление с отменой", () => {
     expect(await db.selectFrom("families").select("id").where("id", "=", f.id).executeTakeFirst()).toBeDefined();
 
     clock = new Date(T0.getTime() + DELETION_GRACE_MS + 60_000);
-    expect(await runDueDeletions(deps)).toMatchObject({ due: 1, deleted: 1, partial: 0 });
+    // Р5а: книга выходит из Рода, пока её строки ещё есть; сбой удаление не останавливает
+    const before: string[] = [];
+    const beforeDelete = async (id: string) => {
+      if (await db.selectFrom("families").select("id").where("id", "=", id).executeTakeFirst()) before.push(id);
+      throw new Error("Род недоступен");
+    };
+    expect(await runDueDeletions({ ...deps, beforeDelete })).toMatchObject({ due: 1, deleted: 1, partial: 0 });
+    expect(before).toEqual([f.id]);
     expect(await db.selectFrom("families").select("id").where("id", "=", f.id).executeTakeFirst()).toBeUndefined();
     expect(await db.selectFrom("stories").select("id").where("family_id", "=", f.id).execute()).toEqual([]);
     expect(await files.head("books", f.pdf)).toBeNull();

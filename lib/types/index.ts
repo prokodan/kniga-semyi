@@ -471,6 +471,11 @@ export interface FamilyEntity {
   photo_url?: string | null;
   /** #457 древо: где родился(-ась) — вписывает семья на листе человека (миграция 20261202010000). До миграции нет. */
   birth_place?: string | null;
+  /**
+   * Р5а (ROD.md §10.8): «умер, год неизвестен» (миграция 20261223000100). Нет ни отметки, ни года смерти — человек живой.
+   * Чтение древа (lib/db/tree) колонку не берёт: отметки отдаёт lib/db/rod (только для показа Роду).
+   */
+  deceased?: boolean;
 }
 
 export type TreeGender = "f" | "m";
@@ -507,6 +512,170 @@ export interface PersonLink {
   created_by: Uuid | null;
   created_at: IsoDateTime;
   updated_at: IsoDateTime;
+}
+
+// ---------------- Р5а: Род (флаг rod_v1, docs/v3/ROD.md §8, §9.1). Имён и текстов в этих строках нет, только id. ----------------
+
+/** requested — ждёт «Да, это наши»; paused — книга в другом регионе (§8.6), связи хранятся, показа нет. */
+export type RodMemberState = "requested" | "active" | "paused";
+/** Что книга показывает Роду: всё древо или только линию общего предка (§3.3). В двух Родах — всегда anchor_line. */
+export type RodMode = "all" | "anchor_line";
+
+export interface RodMember {
+  rod_id: Uuid;
+  family_id: Uuid;
+  state: RodMemberState;
+  mode: RodMode;
+  /** Поручитель — книга, которая подтвердила; своя же книга — основатель; null — поручителя не стало, назначит сервер. */
+  sponsor_family: Uuid | null;
+  hide_children: boolean;
+  requested_at: IsoDateTime;
+  /** null, пока не подтвердили */
+  joined_at: IsoDateTime | null;
+}
+
+/** Скрепка Рода (rod_links): одна пара людей может быть скреплена в двух Родах, поэтому не person_links. anchor — общий предок, от него считается линия. */
+export interface RodLink {
+  id: Uuid;
+  rod_id: Uuid;
+  family_a: Uuid;
+  person_a: Uuid;
+  family_b: Uuid;
+  person_b: Uuid;
+  origin: "manual" | "anchor";
+  /** pending — ждёт вторую семью; paused — человек вне линии предка, другой стороне не показываем */
+  state: "active" | "pending" | "paused" | "rejected";
+  /** Книга, которая предложила */
+  proposed_family: Uuid | null;
+  created_by: Uuid | null;
+  confirmed_by: Uuid | null;
+  created_at: IsoDateTime;
+}
+
+export interface RodInvite {
+  id: Uuid;
+  family_id: Uuid;
+  /** Общий предок в книге пригласившего */
+  anchor_person: Uuid;
+  rod_id: Uuid | null;
+  separate: boolean;
+  created_by: Uuid | null;
+  created_at: IsoDateTime;
+  expires_at: IsoDateTime;
+  revoked_at: IsoDateTime | null;
+  used_at: IsoDateTime | null;
+  used_by: Uuid | null;
+}
+
+/** «Кто он вашему рассказчику?» (случай 10) */
+export interface RodKinClaim {
+  id: Uuid;
+  rod_id: Uuid;
+  family_id: Uuid;
+  storyteller_id: Uuid;
+  target_family: Uuid;
+  target_person: Uuid;
+  kin: string;
+  created_by: Uuid | null;
+  created_at: IsoDateTime;
+}
+
+/** Подсказка родни (логика — Р5д). text_enc — шифртекст ключом книги to_family. */
+export interface RodHint {
+  id: Uuid;
+  rod_id: Uuid;
+  from_family: Uuid;
+  to_family: Uuid;
+  person_id: Uuid;
+  text_enc: string;
+  state: "pending" | "accepted" | "rejected";
+  created_by: Uuid | null;
+  created_at: IsoDateTime;
+  decided_at: IsoDateTime | null;
+}
+
+export type RodEventType =
+  | "requested"
+  | "confirmed"
+  | "declined"
+  | "expired"
+  | "joined"
+  | "left"
+  | "excluded"
+  | "split"
+  | "two_rods"
+  | "sponsor"
+  | "line_only"
+  | "owner_changed"
+  | "paused"
+  | "resumed"
+  | "link_proposed"
+  | "link_confirmed"
+  | "link_removed"
+  | "hint"
+  | "reminded_24"
+  | "reminded_72";
+
+/** Журнал для уведомлений: family_id — кому, about_family — о какой книге. Имён и причин нет. */
+export interface RodEvent {
+  id: Uuid;
+  type: RodEventType;
+  rod_id: Uuid | null;
+  family_id: Uuid;
+  about_family: Uuid | null;
+  /** Сколько людей стало не видно; null — не считали */
+  people: number | null;
+  created_at: IsoDateTime;
+  notified_at: IsoDateTime | null;
+}
+
+/** Согласие для Рода с версией текста (§10.8): warning — владелец принял предупреждение, person — согласие человека. */
+export interface RodConsent {
+  id: Uuid;
+  family_id: Uuid;
+  person_id: Uuid | null;
+  kind: "warning" | "person";
+  text_version: string;
+  account_id: Uuid | null;
+  created_at: IsoDateTime;
+  revoked_at: IsoDateTime | null;
+}
+
+/** «Уберите меня» (§10.5, логика — Р5е) */
+export interface PersonRequest {
+  id: Uuid;
+  family_id: Uuid;
+  person_id: Uuid | null;
+  state: "open" | "hidden" | "removed" | "operator" | "closed";
+  created_at: IsoDateTime;
+  owner_due_at: IsoDateTime;
+  reminded_at: IsoDateTime | null;
+  decided_at: IsoDateTime | null;
+  answered_at: IsoDateTime | null;
+}
+
+/** Счётчик скидок Рода (§11.1, логика — Р6а) */
+export interface RodDiscount {
+  id: Uuid;
+  rod_id: Uuid;
+  family_id: Uuid | null;
+  order_id: Uuid | null;
+  created_at: IsoDateTime;
+}
+
+/** Зачёт Рода (§11.3, логика — Р6а): один на аккаунт. */
+export interface RodCredit {
+  id: Uuid;
+  account_id: Uuid;
+  family_id: Uuid;
+  rod_id: Uuid | null;
+  order_id: Uuid;
+  amount_kzt: number;
+  state: "pending" | "active" | "used" | "burned" | "expired";
+  created_at: IsoDateTime;
+  activated_at: IsoDateTime | null;
+  expires_at: IsoDateTime | null;
+  used_order_id: Uuid | null;
 }
 
 /** Вопрос из банка (V0 заполняет content/questions/bank.ts). */

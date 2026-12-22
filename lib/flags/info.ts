@@ -21,4 +21,9 @@ export interface FlagInfo {
    * в карточке семьи в /admin/families кнопки для него нет. По умолчанию — "family".
    */
   scope?: "family" | "global";
+  /**
+   * Р5а (docs/v3/ROD.md §10.8): true — в Production флаг закрыт, пока нет письменного ответа юриста (переменная `ROD_LEGAL_OK`).
+   * Сильнее всего остального: `FLAGS_ON` (и `*`), `families.labs`, предпросмотра и `everyone`.
+   */
+  legal?: true;
 }

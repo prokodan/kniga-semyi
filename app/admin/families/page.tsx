@@ -10,7 +10,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { Badge, fmtUsd, Notice } from "@/components/admin/ui";
 import { env } from "@/lib/env";
-import { currentEnvFlags, FLAG_NAMES, FLAGS, isFlagName, type FlagName } from "@/lib/flags";
+import { currentEnvFlags, FLAG_NAMES, FLAGS, isFlagName, isLegalHold, type FlagName } from "@/lib/flags";
 import { formatKzt } from "@/lib/payments/plans";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { REVEAL_MINUTES } from "@/lib/privacy/config";
@@ -112,6 +112,7 @@ async function labAction(fd: FormData) {
 
 function envLabel(name: FlagName): { text: string; tone: "ok" | "off" } {
   const e = currentEnvFlags();
+  if (isLegalHold(name, e)) return { text: "закрыт до письменного ответа юриста (нет ROD_LEGAL_OK): FLAGS_ON и labs не включают", tone: "off" };
   if (FLAGS[name].everyone) return { text: "включён всем (everyone)", tone: "ok" };
   if (FLAGS[name].v2plus) return { text: "включён всем по умолчанию («!имя» выключает семье; киоск и центр — по источнику)", tone: "ok" };
   if (e.all || e.names.has(name)) return { text: e.source === "FLAGS_ON" ? "включён окружением (FLAGS_ON)" : "включён окружением (по умолчанию не в проде)", tone: "ok" };
