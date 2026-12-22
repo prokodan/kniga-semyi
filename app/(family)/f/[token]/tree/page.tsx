@@ -8,7 +8,7 @@ import { uiLangs } from "@/lib/pipeline/langs";
 import { loadTree } from "@/lib/tree";
 import { rowLang } from "@/lib/tree/rows";
 import { TreeView } from "@/components/book/TreeView";
-import { canWriteHere } from "@/lib/authz/server";
+import { canWriteHere, familyForAction } from "@/lib/authz/server";
 import { pageCapabilities } from "@/lib/book/view/capabilities";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { treeAction, treePhotoAction } from "./actions";
@@ -39,6 +39,8 @@ export default async function TreePage({
   const { family, storytellers, stories } = view;
   // А5-2 (#1108, флаг accounts_v1): читатель видит древо без правок и без «Записать историю…»
   const canWrite = await canWriteHere(token, family.id);
+  // #1680: скидку на вторую книгу обещаем только тому, кому её дадут, — по праву оплаты, как на хабе книги
+  const secondBookOffer = canWrite && Boolean(await familyForAction(token, "pay").catch(() => null));
 
   const viewer = storytellers.find((s) => s.id === book)?.id ?? storytellers[0]?.id ?? null;
   // #277: большие семьи — ветки «сбоку» свёрнуты; ?open=<id>,<id> — развёрнутые, ?open=all — все
@@ -101,7 +103,7 @@ export default async function TreePage({
       )}
 
       <TreeView
-        links={{ tree: `/f/${token}/tree`, names: `/f/${token}/names`, book: `/book/${token}`, chapterQuery: `?token=${encodeURIComponent(token)}`, recordFrom: canWrite ? token : null }}
+        links={{ tree: `/f/${token}/tree`, names: `/f/${token}/names`, book: `/book/${token}`, chapterQuery: `?token=${encodeURIComponent(token)}`, recordFrom: canWrite ? token : null, secondBookOffer }}
         caps={pageCapabilities(canWrite)}
         actions={{ tree: treeAction.bind(null, token), photo: treePhotoAction.bind(null, token) }}
         familyName={family.name}
