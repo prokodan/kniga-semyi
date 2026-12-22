@@ -123,7 +123,7 @@ test("запись v3: тёмный экран, вопрос крупно, кр�
   });
   await fakeMicrophone(page);
   await page.setViewportSize(PHONE);
-  await page.goto("/start?pack=koryo"); // RU + KR: под вопросом — корейская строка (самый длинный экран)
+  await page.goto("/start?country=KZ&pack=koryo"); // RU + KR: под вопросом — корейская строка (самый длинный экран)
   test.skip((await page.locator("html").getAttribute("data-design")) !== "v3", "design_v3 выключен — экран записи прежний");
 
   await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E rec-v3 ${Date.now().toString(36)}`);

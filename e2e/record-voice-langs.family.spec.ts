@@ -25,6 +25,7 @@ function speakLog(page: Page): SpeakBody[] {
 async function newFamily(page: Page, o: { spoken: string; packs: string; tag: string }): Promise<string> {
   const res = await page.request.post("/api/families", {
     multipart: {
+      region: "KZ",
       name: `Книга семьи E2E voice-${o.tag} ${Date.now().toString(36)}`,
       storytellerName: "Бабушка Вера",
       packs: o.packs,

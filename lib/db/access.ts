@@ -13,6 +13,7 @@ import { sqlFor } from "./sql";
 import { supabaseFamilyRef } from "./family/supabase";
 import { AccessError, isTokenShape, type AudioKind, type FamilyStore, type FamilyView, type NewFamily, type NewStory, type StorySummary } from "./family/types";
 import { DEFAULT_DATA_REGION, defaultRegionFor, defaultsMap } from "@/lib/regions";
+import { assertCountryOpen, countryGateOn } from "@/lib/regions/country-gate-server";
 import { getDbOrNull, routedRegion } from "./index";
 import { indexFamily, indexTokenHash, regionForFamily, regionForToken, regionIndexOn, tokenHmac } from "./region-index";
 import { familyRegion, openRegionScope, setFamilyRegion } from "./region-scope";
@@ -237,9 +238,29 @@ function deletionGuard(store: FamilyStore): FamilyStore {
   });
 }
 
+/**
+ * С1 (флаг country_gate_v1): последний рубеж запрета — новая книга закрытой страны (Россия) не создаётся ни одним входом: через
+ * это хранилище идут и /api/families, и киоск (createElder → families.createFamily). Вход, забывший проверку, получит отказ.
+ */
+function countryGuard(store: FamilyStore): FamilyStore {
+  return new Proxy(store, {
+    get(target, prop) {
+      if (prop === "createFamily") {
+        return async (input: NewFamily) => {
+          assertCountryOpen(input.region);
+          return target.createFamily(input);
+        };
+      }
+      const v = Reflect.get(target, prop, target);
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  });
+}
+
 function guardedFamilyStore(): FamilyStore {
   const store = baseFamilyStore();
-  return flag("accounts_v1") ? deletionGuard(store) : store;
+  const live = flag("accounts_v1") ? deletionGuard(store) : store;
+  return countryGateOn() ? countryGuard(live) : live;
 }
 
 /** Регион данных новой семьи: region_defaults (глобальная часть) по стране → куда физически лягут строки (routedRegion). */

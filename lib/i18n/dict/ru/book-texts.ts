@@ -59,6 +59,8 @@ export const bookTexts = {
   "api.story.chapterNotFound": "Глава не найдена",
   "api.feedback.empty": "Напишите, пожалуйста, что случилось",
   "api.families.country": "Выберите страну из списка",
+  "api.families.countryClosed": "В России мы пока не открылись. Сначала разместим данные в стране, как требует закон.",
+  "api.families.countryRequired": "Выберите, где живёт рассказчик. Если вопроса на экране нет, обновите страницу.",
   "api.families.otherRegion": "Книги этой страны создаются на сайте её региона — открываем его.",
   "api.families.photoType": "Фото должно быть картинкой",
   "api.families.photoSize": "Фото слишком большое — выберите другое",

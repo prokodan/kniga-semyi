@@ -4,7 +4,7 @@
 // на любом шаге = тест красный. Плюс «Архив» и «▶ Показ»: без ссылок с токеном семьи и без голоса.
 import { expect, test, type Page } from "@playwright/test";
 import { FIXTURE_KIOSK_FAMILY } from "@/fixtures/sample/family";
-import { E2E_ENV, fakeMicrophone, recordWithMic } from "./support";
+import { E2E_ENV, fakeMicrophone, recordWithMic, kioskCountry } from "./support";
 
 const SCREENS = [
   { name: "430x932", width: 430, height: 932, mobile: true },
@@ -61,6 +61,7 @@ for (const vp of SCREENS) {
       await atLeast64(page, "button", "Выйти");
 
       await page.getByRole("link", { name: "+ Новый старейшина" }).click();
+      await kioskCountry(page);
       await expect(page.getByRole("heading", { name: "Новый старейшина" })).toBeVisible();
       await page.getByLabel("Как зовут старейшину").fill(elder);
       await page.getByLabel("Год рождения").fill("1940");

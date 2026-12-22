@@ -348,7 +348,7 @@ describe("#1095 п. 3: claim и reauth для аккаунта другого р
   });
 
   it("claim книги этого хоста аккаунтом kz1: книгу проверяет база книги, код — база kz1 без книги, книга не привязана", async () => {
-    const { family } = await request(() => getFamilyStore().createFamily(input("RU"))); // RU → eu
+    const { family } = await request(() => getFamilyStore().createFamily(input("KG"))); // KG → eu (RU с 22.12 закрыта: country_gate_v1)
     const email = mail();
     const eh = await kzAccount(email);
     const sent = (await (await request(() => codePOST(post("/api/auth/code", { email, purpose: "claim", token: family.access_token })))).json()) as { devCode: string };

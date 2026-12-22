@@ -30,7 +30,7 @@ async function shot(page: Page, name: string) {
 
 test("ответили на последний вопрос раздела → «Собираем главу…» → глава без перезагрузки", async ({ page }) => {
   test.setTimeout(240_000);
-  await page.goto("/start?pack=koryo");
+  await page.goto("/start?country=KZ&pack=koryo");
   await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E T ${Date.now().toString(36)}`);
   await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Мария");
   await agreeConsent(page);

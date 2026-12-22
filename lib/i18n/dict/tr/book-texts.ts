@@ -59,6 +59,8 @@ export const bookTexts: Record<keyof typeof RU, string> = {
   "api.story.chapterNotFound": "Bölüm bulunamadı",
   "api.feedback.empty": "Lütfen ne olduğunu yazın",
   "api.families.country": "Lütfen listeden bir ülke seçin",
+  "api.families.countryClosed": "Rusya'da henüz açılmadık. Önce verileri yasanın gerektirdiği gibi ülke içinde saklayacağız.",
+  "api.families.countryRequired": "Lütfen anlatıcının nerede yaşadığını seçin. Soru ekranda yoksa sayfayı yenileyin.",
   "api.families.otherRegion": "Bu ülkenin kitapları kendi bölgesinin sitesinde oluşturuluyor — o siteyi açıyoruz.",
   "api.families.photoType": "Fotoğraf bir resim dosyası olmalı",
   "api.families.photoSize": "Fotoğraf çok büyük — lütfen başka bir fotoğraf seçin",

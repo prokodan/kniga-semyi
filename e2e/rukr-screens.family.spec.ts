@@ -22,7 +22,7 @@ test("RU + KR: снимки до / после", async ({ page }) => {
   test.skip(test.info().project.name !== "iphone", "один набор снимков");
   await page.setViewportSize(SIZE);
 
-  await page.goto("/start?pack=koryo");
+  await page.goto("/start?country=KZ&pack=koryo");
   await expect(page.getByRole("button", { name: "Создать книгу" })).toBeVisible();
   await snap(page, "01-start-aknc");
 

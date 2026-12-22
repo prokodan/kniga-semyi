@@ -7,5 +7,6 @@ test("/start v2: имя, название и год, набранные до г�
     book: `Книга E2E до гидрации ${test.info().project.name} ${Date.now().toString(36)}`,
     storyteller: "Бабушка Вера",
     consent: true,
+    path: "/start?country=KZ",
   });
 });

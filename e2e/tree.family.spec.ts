@@ -86,7 +86,7 @@ test("демо: древо семьи — само из глав, правка, 
   await shot(page, p, "04-after-edit");
 
   // вторая книга: /start с предзаполнением
-  await page.goto(href);
+  await page.goto(`${href}&country=KZ`); // С1: шаг страны проверяет start-region.family.spec.ts
   await expect(page.locator('input[name="storytellerName"]')).toHaveValue("Валентина");
   // #415 / #416: пол с древа — «Женщина» отмечено заранее (флаг storyteller_gender; в e2e все флаги включены)
   await expect(page.locator('input[name="storytellerGender"][value="f"]')).toBeChecked();
@@ -100,13 +100,13 @@ test("демо: древо семьи — само из глав, правка, 
 });
 
 test("#341: /start со ссылки древа казахской семьи — пакет, язык рассказа и RU + KZ отмечены", async ({ page }) => {
-  await page.goto("/start?from=x&book=Книга%20семьи&storyteller=Сәуле&pack=kz&spoken=ru%2Ckk&langs=ru%2Ckk");
+  await page.goto("/start?country=KZ&from=x&book=Книга%20семьи&storyteller=Сәуле&pack=kz&spoken=ru%2Ckk&langs=ru%2Ckk");
   await expect(page.locator('input[name="packs"][value="kz"]')).toBeChecked();
   await expect(page.locator('input[name="packs"][value="koryo"]')).not.toBeChecked();
   await expect(page.locator('input[name="spoken"][value="ru,kk"]')).toBeChecked();
   await expect(page.locator('input[name="book"][value="ru,kk"]')).toBeChecked();
   // чужое значение — как без него: умолчание по пакетам
-  await page.goto("/start?pack=kz&spoken=ru%2Ckoryo&langs=xx");
+  await page.goto("/start?country=KZ&pack=kz&spoken=ru%2Ckoryo&langs=xx");
   await expect(page.locator('input[name="spoken"][value="ru"]')).toBeChecked();
   await expect(page.locator('input[name="book"][value="ru,kk"]')).toBeChecked();
 });

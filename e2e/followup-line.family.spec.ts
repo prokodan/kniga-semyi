@@ -14,7 +14,7 @@ async function shot(page: Page, name: string) {
 
 test("уточнение: «Записали.» вместо «Спасибо! Рассказ сохранён.», без служебной связки, плашка исчезает сама", async ({ page }) => {
   await page.setViewportSize(SIZE);
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
   await startFormReady(page);
   await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E уточнение ${Date.now().toString(36)}`);
   await page.getByLabel("Имя, как зовут в семье").fill("Дедушка Николай");

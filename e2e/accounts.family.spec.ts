@@ -17,7 +17,7 @@ async function enterDevCode(page: Page) {
 }
 
 async function createBook(page: Page, title: string, ownerEmail: string | null) {
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
   await page.getByLabel("Имя, как зовут в семье").fill("Анна");
   await page.getByLabel("Как назовём книгу?").fill(title);
   await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
@@ -113,7 +113,7 @@ test("«Позже» на /start → на странице книги «Сдел
 });
 
 test("согласие на /start по-прежнему обязательно, почта не уходит в запрос создания книги", async ({ page }) => {
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
   await page.getByLabel("Имя, как зовут в семье").fill("Анна");
   const me = email("nopd");
   await page.getByTestId("start-email").fill(me);

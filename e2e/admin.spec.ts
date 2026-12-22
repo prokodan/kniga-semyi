@@ -172,7 +172,7 @@ async function hasStaffSuperadmin(): Promise<boolean> {
 
 /** Семья через POST /api/families: имя, рассказчик и токен известны тесту. */
 async function newFamily(page: import("@playwright/test").Page, name: string) {
-  const res = await page.request.post("/api/families", { multipart: { name, storytellerName: "Зинаида Тестовая" } });
+  const res = await page.request.post("/api/families", { multipart: { region: "KZ", name, storytellerName: "Зинаида Тестовая" } });
   expect(res.status()).toBe(201);
   return (await res.json()) as { familyId: string; token: string };
 }

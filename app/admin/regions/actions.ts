@@ -5,7 +5,8 @@
 import { revalidatePath } from "next/cache";
 import { platformStore } from "@/lib/db/staff";
 import { resetRegionDefaultsCache } from "@/lib/db/regions";
-import { REGION_OPTIONS } from "@/lib/family-region";
+import { regionOptions } from "@/lib/family-region";
+import { countryGateOn } from "@/lib/regions/country-gate-server";
 import { envLabel, sendAccessAlert } from "@/lib/privacy/server";
 import { activeRegions } from "@/lib/regions";
 import { backWith, superAction } from "../_lib/super";
@@ -16,7 +17,7 @@ export async function setRegionDefaultAction(fd: FormData) {
   await superAction(PATH, { action: "platform_manage" });
   const country = String(fd.get("country") ?? "").trim().toUpperCase();
   const region = String(fd.get("region") ?? "").trim();
-  if (!REGION_OPTIONS.some((o) => o.id === country)) backWith(PATH, "err", "Неизвестная страна.", "defaults");
+  if (!regionOptions(countryGateOn()).some((o) => o.id === country)) backWith(PATH, "err", "Неизвестная страна.", "defaults");
   if (!activeRegions().some((r) => r.id === region)) backWith(PATH, "err", "Можно выбрать только работающий регион.", "defaults");
   const store = platformStore();
   if (!store) backWith(PATH, "err", "Хранилище суперадминки не настроено (нужен DATABASE_URL).", "defaults");

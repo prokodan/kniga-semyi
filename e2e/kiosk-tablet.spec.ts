@@ -14,7 +14,7 @@
 // Локально без WebKit: E2E_TABLET_ALL=1 npx playwright test --project=tablet-android e2e/kiosk-tablet.spec.ts
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { centerLogin, E2E_ENV, fakeMicrophone } from "./support";
+import { centerLogin, E2E_ENV, fakeMicrophone, kioskCountry } from "./support";
 
 const SHOTS = "docs/screens/kiosk-tablet";
 const MIN_TAP = 64;
@@ -231,6 +231,7 @@ for (const vp of VIEWPORTS) {
 
       await test.step("новый старейшина", async () => {
         await page.getByRole("link", { name: "+ Новый старейшина" }).click();
+        await kioskCountry(page);
         await expect(page.getByRole("heading", { name: "Новый старейшина" })).toBeVisible();
         await page.getByLabel("Как зовут старейшину").fill(elder);
         await page.getByLabel("Год рождения").fill("1940");

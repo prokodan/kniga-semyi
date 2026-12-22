@@ -19,7 +19,7 @@ async function testPhoto(page: Page): Promise<Buffer> {
 
 test("пол рассказчика на /start, фото рассказчика на странице семьи → и на древе", async ({ page }) => {
   const familyName = `Книга семьи Фото ${Date.now().toString(36)}`;
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
   await page.getByLabel("Как назовём книгу?").fill(familyName);
   await page.getByLabel("Имя, как зовут в семье").fill("Сәуле Ахметқызы");
   const woman = page.locator("label", { hasText: "Женщина" });

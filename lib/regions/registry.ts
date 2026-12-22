@@ -32,7 +32,7 @@ const DEFS = [
   {
     id: "eu",
     name: "ЕС · Supabase + Vercel (текущий стек)",
-    countries: ["KZ", "RU", "KG", "UZ", "KR", "ZZ"],
+    countries: ["KZ", "RU", "KG", "UZ", "KR", "TR", "UA", "US", "DE", "EU", "ZZ"],
     status: "active",
     envPrefix: "",
   },

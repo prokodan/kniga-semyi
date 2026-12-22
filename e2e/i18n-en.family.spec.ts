@@ -21,7 +21,7 @@ test.describe("браузер по-английски", () => {
 
   test("/start на en проходит до книги", async ({ page }) => {
     await page.setViewportSize(SIZE);
-    await page.goto("/start");
+    await page.goto("/start?country=KZ");
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
     await expect(page.getByRole("heading", { name: "Let's create your book" })).toBeVisible();
     await expect(page.getByRole("group", { name: "1. Who will be telling the stories" })).toBeVisible();

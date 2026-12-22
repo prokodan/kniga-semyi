@@ -25,7 +25,7 @@ async function firstAnswer(page: Page) {
 
 test("/start: без галочки нельзя, политика поверх формы, с галочкой — книга и запись без голосового согласия", async ({ page }) => {
   await page.setViewportSize(SIZE);
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
   await startFormReady(page); // #819: набранное до гидрации форма теперь сохраняет; здесь проверяем согласие, а не скорость JS
   const name = `Книга семьи E2E согласие ${Date.now().toString(36)}`;
   await page.getByLabel("Как назовём книгу?").fill(name);
@@ -44,7 +44,7 @@ test("/start: без галочки нельзя, политика поверх 
   await test.step("политика — в новой вкладке, версия и дата внизу, «Назад» закрывает", async () => {
     const [doc] = await Promise.all([page.waitForEvent("popup"), page.getByRole("link", { name: "Политикой конфиденциальности" }).click()]);
     await doc.setViewportSize(SIZE);
-    await expect(doc).toHaveURL(/\/legal\/privacy\?from=%2Fstart$/);
+    await expect(doc).toHaveURL(/\/legal\/privacy\?from=%2Fstart%3Fcountry%3DKZ$/);
     await expect(doc.getByRole("heading", { level: 1, name: /Политика конфиденциальности/ })).toBeVisible();
     await expect(doc.getByTestId("legal-version")).toHaveText(/^Версия 1\.0 от \d{2}\.\d{2}\.\d{4}$/);
     await expect(doc.getByText("не используются для обучения моделей ИИ", { exact: false })).toBeVisible();
@@ -76,7 +76,7 @@ test("/start: без галочки нельзя, политика поверх 
 test("семья без согласия (не через /start): запасной экран перед страницей семьи и записью", async ({ page }) => {
   await page.setViewportSize(SIZE);
   // как админка / кабинет АКНЦ / семья до флага: книга без согласия
-  const res = await page.request.post("/api/families", { multipart: { name: `Книга семьи E2E без согласия ${Date.now().toString(36)}`, storytellerName: "Дедушка Иван" } });
+  const res = await page.request.post("/api/families", { multipart: { region: "KZ", name: `Книга семьи E2E без согласия ${Date.now().toString(36)}`, storytellerName: "Дедушка Иван" } });
   expect(res.status()).toBe(201);
   const { token, storytellerId } = (await res.json()) as { token: string; storytellerId: string };
 
@@ -112,14 +112,14 @@ test("семья без согласия (не через /start): запасн�
 
 test("/legal/consent: короткий текст, версия и «Назад» на страницу, откуда пришли", async ({ page }) => {
   await page.setViewportSize(SIZE);
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
   await page.goto("/legal/consent?from=%2Fstart");
   await expect(page.getByRole("heading", { level: 1, name: "Согласие на обработку персональных данных" })).toBeVisible();
   await expect(page.getByTestId("legal-version")).toHaveText(/^Версия 1\.0 от/);
   await expect(page.locator("main").getByRole("link", { name: "Политике конфиденциальности" })).toHaveAttribute("href", "/legal/privacy");
   await shot(page, "06-consent-doc");
   await page.getByRole("button", { name: "← Назад" }).first().click();
-  await page.waitForURL(/\/start$/);
+  await page.waitForURL(/\/start\?country=KZ$/);
   // неизвестный документ — 404
   expect((await page.request.get("/legal/unknown")).status()).toBe(404);
 });

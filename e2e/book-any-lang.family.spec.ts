@@ -103,7 +103,7 @@ test.describe("Л2c: книга на любом языке", () => {
   test("/start: лист «Книга для внуков» — 1 / 2 касания и превью разворота", async ({ page }) => {
     for (const size of WIDTHS) {
       await page.setViewportSize(size);
-      await page.goto("/start");
+      await page.goto("/start?country=KZ");
       const change = page.getByTestId("start-row-book-change");
       test.skip((await change.count()) === 0, "карточка /start v3 выключена — прежняя форма");
       await change.click();

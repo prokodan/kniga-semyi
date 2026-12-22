@@ -17,8 +17,10 @@ function json(body: unknown, token?: string) {
   });
 }
 
+// С1 (country_gate_v1; в тестах флаги включены): без страны рассказчика книга не создаётся
 async function newFamily(extra: Record<string, string> = {}) {
   const form = new FormData();
+  form.set("region", "KZ");
   for (const [k, v] of Object.entries(extra)) form.set(k, v);
   form.set("name", "Книга семьи Пак");
   form.set("storytellerName", "Дедушка Николай");
@@ -37,6 +39,7 @@ describe("API семьи", () => {
 
   it("проверяет поля формы", async () => {
     const form = new FormData();
+    form.set("region", "KZ");
     form.set("name", "");
     form.set("storytellerName", "Мария");
     form.set("birthYear", "1800");
@@ -83,7 +86,7 @@ describe("API семьи", () => {
 
     it("флаг включён: поля нет (скрипты, старые клиенты) — region не пишем", async () => {
       vi.stubEnv("FLAGS_ON", "family_region");
-      const f = await newFamily();
+      const f = await newFamily({ region: "" });
       expect(await regionOf(f.token)).toBeUndefined();
     });
 

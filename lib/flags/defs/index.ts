@@ -8,6 +8,7 @@ import book_any_lang from "./book_any_lang";
 import book_editions from "./book_editions";
 import book_native_lang from "./book_native_lang";
 import bot_v2 from "./bot_v2";
+import country_gate_v1 from "./country_gate_v1";
 import design_v3 from "./design_v3";
 import family_recipe from "./family_recipe";
 import family_recipe_v2 from "./family_recipe_v2";
@@ -53,6 +54,7 @@ export const DEFS = {
   book_editions,
   book_native_lang,
   bot_v2,
+  country_gate_v1,
   design_v3,
   family_recipe,
   family_recipe_v2,

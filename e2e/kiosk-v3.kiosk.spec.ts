@@ -156,7 +156,7 @@ test.describe("заставка простоя v3", () => {
     await expect(page.getByTestId("kiosk-idle")).toBeVisible({ timeout: 10_000 });
     await page.keyboard.press("Space");
     await expect(page.getByTestId("kiosk-idle")).toHaveCount(0);
-    await page.goto("/kiosk/new?idle=1");
+    await page.goto("/kiosk/new?country=KZ&idle=1");
     await page.waitForTimeout(2500);
     await expect(page.getByTestId("kiosk-idle")).toHaveCount(0);
     await page.goto("/kiosk/archive/show2?idle=1&tempo=0.1");

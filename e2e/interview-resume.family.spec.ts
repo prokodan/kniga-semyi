@@ -88,7 +88,7 @@ async function otherDevice(browser: Browser, page: Page) {
 
 /** Новая семья → согласие → короткий ответ → висит уточнение. Возвращает токен и текст уточнения. */
 async function familyOnFollowup(page: Page): Promise<{ token: string; followup: string }> {
-  await page.goto("/start?pack=koryo");
+  await page.goto("/start?country=KZ&pack=koryo");
   await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E 413 ${Date.now().toString(36)}`);
   await page.getByLabel("Имя, как зовут в семье").fill("Дедушка Борис");
   await agreeConsent(page);

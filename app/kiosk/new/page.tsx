@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ElderCountryClosed, ElderCountryLine, ElderCountryStep } from "@/components/kiosk/ElderCountry";
 import { ElderForm } from "@/components/kiosk/ElderForm";
 import { kGhost } from "@/components/kiosk/ui";
 import { KioskBrandV3 } from "@/components/kiosk/BrandV3";
@@ -6,15 +7,40 @@ import { KV3 } from "@/components/kiosk/v3";
 import { currentVolunteerId, requireKiosk } from "@/app/api/kiosk/_lib/session";
 import { getKioskStore } from "@/app/api/kiosk/_lib/store";
 import { designV3 } from "@/lib/flags/preview";
+import { COUNTRY_PARAMS, countryStep } from "@/lib/regions/country-gate";
+import { countClosedCountry, countryGateOn } from "@/lib/regions/country-gate-server";
 
 export const dynamic = "force-dynamic";
 
 // /kiosk/new — карточка старейшины: имя, годы, фото с камеры планшета, волонтёр из kiosk_volunteers.
-export default async function KioskNewPage() {
+// С1 (флаг country_gate_v1): сначала «Где живёт рассказчик?», потом карточка; страна закрыта — экран без полей.
+export default async function KioskNewPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireKiosk();
   const [volunteers, current] = await Promise.all([getKioskStore().listVolunteers(), currentVolunteerId()]);
+  const v3 = await designV3();
+  let body = <ElderForm volunteers={volunteers.map((v) => ({ id: v.id, name: v.name }))} currentVolunteerId={current} v3={v3} />;
+  if (countryGateOn()) {
+    const q = await searchParams;
+    const keep = Object.entries(q).flatMap(([k, v]) =>
+      COUNTRY_PARAMS.includes(k) ? [] : [v].flat().filter((x): x is string => typeof x === "string").map((x) => [k, x] as [string, string]),
+    );
+    const step = countryStep({ answer: [q.country].flat()[0], sure: true, near: null });
+    if (step.kind === "closed") {
+      await countClosedCountry(step.country);
+      body = <ElderCountryClosed keep={keep} v3={v3} />;
+    } else if (step.kind === "form") {
+      body = (
+        <>
+          <ElderCountryLine country={step.country} keep={keep} v3={v3} />
+          <ElderForm volunteers={volunteers.map((v) => ({ id: v.id, name: v.name }))} currentVolunteerId={current} v3={v3} region={step.country} />
+        </>
+      );
+    } else {
+      body = <ElderCountryStep keep={keep} v3={v3} />;
+    }
+  }
   // Д4a (флаг design_v3): тёмный экран v3 — та же форма и порядок полей, «← Очередь дня» на месте
-  if (await designV3()) {
+  if (v3) {
     return (
       <main className={KV3.main}>
         <KioskBrandV3 sub="Книга семьи · АКНЦ" />
@@ -24,7 +50,7 @@ export default async function KioskNewPage() {
             ← Очередь дня
           </Link>
         </header>
-        <ElderForm volunteers={volunteers.map((v) => ({ id: v.id, name: v.name }))} currentVolunteerId={current} v3 />
+        {body}
       </main>
     );
   }
@@ -36,7 +62,7 @@ export default async function KioskNewPage() {
           ← Очередь дня
         </Link>
       </header>
-      <ElderForm volunteers={volunteers.map((v) => ({ id: v.id, name: v.name }))} currentVolunteerId={current} />
+      {body}
     </main>
   );
 }

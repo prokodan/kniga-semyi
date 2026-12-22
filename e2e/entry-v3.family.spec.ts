@@ -52,11 +52,11 @@ async function looksV3(page: Page, primary: Locator | null) {
 
 test("вход v3: /start и /login на 390 / 768 / 1440 — шапка семьи, тёмный первый блок, медь, ≥ 48 px", async ({ page }) => {
   await page.context().setExtraHTTPHeaders({ "x-forwarded-for": IP() });
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
   test.skip((await page.locator("html").getAttribute("data-design")) !== "v3", "design_v3 выключен — экраны прежние");
   for (const size of WIDTHS) {
     await page.setViewportSize(size);
-    await page.goto("/start");
+    await page.goto("/start?country=KZ");
     await startFormReady(page);
     // порядок шагов тот же: 1 → 2 → 3, согласие, «Создать книгу»
     for (const [i, g] of ["1. Кто будет рассказывать", "2. Языки и традиции", "3. Книга"].entries()) {
@@ -79,7 +79,7 @@ test("вход v3: /start и /login на 390 / 768 / 1440 — шапка сем�
   }
 
   // плашка приглашения центра (/start?center=akcc) — на льне
-  await page.goto("/start?center=akcc");
+  await page.goto("/start?country=KZ&center=akcc");
   await expect(page.getByTestId("org-invite")).toHaveCSS("background-color", "rgb(242, 234, 220)");
   await expect(page.getByTestId("org-invite")).toHaveCSS("border-top-left-radius", "20px");
 
@@ -108,7 +108,7 @@ test("вход v3: /account, кабинет книги и «Безопаснос
 
   // вошли — /start без шага почты, книга сразу в аккаунте
   const title = `Книга v3 ${stamp()}`;
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
   await startFormReady(page);
   await expect(page.getByTestId("start-signed-in")).toBeVisible();
   await page.getByLabel("Имя, как зовут в семье").fill("Анна");

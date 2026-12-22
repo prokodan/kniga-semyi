@@ -4,7 +4,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { skipOwnerEmail } from "./support";
 
-const START = "/start?pack=koryo";
+const START = "/start?country=KZ&pack=koryo"; // С1: страна уже выбрана
 
 async function sameTab(link: Locator) {
   await link.evaluate((a) => a.removeAttribute("target"));
@@ -15,7 +15,7 @@ async function backFromLegal(page: Page, doc: "privacy" | "consent") {
   await expect(page).toHaveURL(new RegExp(`/legal/${doc}\\?from=`));
   await expect(page.getByTestId("legal-version")).toBeVisible();
   await page.getByRole("button", { name: "← Назад" }).first().click();
-  await expect(page).toHaveURL(/\/start\?pack=koryo$/);
+  await expect(page).toHaveURL(/\/start\?country=KZ&pack=koryo$/);
 }
 
 async function expectFilled(page: Page) {

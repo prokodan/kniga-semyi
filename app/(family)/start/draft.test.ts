@@ -29,6 +29,12 @@ describe("#768 черновик /start", () => {
     expect(draftKey("v1", "")).not.toBe(draftKey("v2", ""));
   });
 
+  it("С1: сменили страну — черновик тот же", () => {
+    expect(draftKey("v2", "?country=KZ&sure=1")).toBe(draftKey("v2", ""));
+    expect(draftKey("v2", "?pack=koryo&country=KZ")).toBe(draftKey("v2", "?pack=koryo"));
+    expect(draftKey("v2", "?country=DE&pack=koryo&who=me")).toBe(draftKey("v2", "?pack=koryo&who=me"));
+  });
+
   it("адрес «Назад» — та же форма с параметрами и проходит проверку ?from= на /legal", () => {
     const check = (v: string) => /^\/(?!\/)[\w\-/?=&%.]*$/.test(v) && v.length < 300; // = backPath в app/legal/[doc]
     expect(startBackPath({})).toBe("/start");

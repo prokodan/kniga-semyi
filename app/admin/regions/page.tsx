@@ -13,7 +13,8 @@ import { activeRegions } from "@/lib/regions";
 import { setRegionDefaultAction } from "./actions";
 import { getDbOrNull } from "@/lib/db";
 import { countFamiliesByRegion, readRegionDefaults } from "@/lib/db/regions";
-import { REGION_OPTIONS } from "@/lib/family-region";
+import { regionOptions } from "@/lib/family-region";
+import { closedCountryTotals, countryGateOn } from "@/lib/regions/country-gate-server";
 import { defaultRegionFor, defaultsMap, kCount, regionInfo } from "@/lib/regions";
 import { regionsHealth } from "@/lib/regions/server";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
@@ -30,6 +31,10 @@ export default async function RegionsPage({ searchParams }: { searchParams: Sear
   // А5-1: правка региона по умолчанию — суперадмин (platform_manage) при staff_v1; остальным — только просмотр
   const canEdit = staffOn() && (await allowed("staff", { action: "platform_manage" }));
   const active = activeRegions();
+
+  // С1 (флаг country_gate_v1): новые страны в списке и счётчик экрана «пока не открылись»
+  const gate = countryGateOn();
+  const closed = gate ? await closedCountryTotals(30) : null;
 
   const db = getDbOrNull();
   const [rows, counts] = db ? await Promise.all([readRegionDefaults(db, { fresh: true }), countFamiliesByRegion(db)]) : [null, null];
@@ -78,7 +83,7 @@ export default async function RegionsPage({ searchParams }: { searchParams: Sear
 
       <Section id="defaults" title="Регион по умолчанию по стране" hint="Куда попадёт новая семья по стране рассказчика. Страны нет в таблице — строка «Другая страна»; регион не работает — eu.">
         <ul className="flex flex-col gap-2">
-          {REGION_OPTIONS.map((o) => {
+          {regionOptions(gate).map((o) => {
             const set = defaults.get(o.id);
             const effective = defaultRegionFor(o.id, defaults);
             return (
@@ -111,6 +116,25 @@ export default async function RegionsPage({ searchParams }: { searchParams: Sear
           })}
         </ul>
       </Section>
+
+      {gate ? (
+        <Section title="Экран «Пока не открылись»" hint="Сколько раз его показали за 30 дней: только страна и день, без имён, почты, телефона и IP.">
+          {closed === null ? (
+            <p className="text-muted">Счётчик недоступен.</p>
+          ) : closed.length === 0 ? (
+            <p className="text-muted">Пока ни разу.</p>
+          ) : (
+            <ul className="flex flex-col gap-2" data-testid="closed-countries">
+              {closed.map((c) => (
+                <li key={c.country} className="flex justify-between gap-2">
+                  <span>{regionOptions(true).find((o) => o.id === c.country)?.label ?? c.country}</span>
+                  <span className="tabular-nums">{c.shown}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      ) : null}
     </main>
   );
 }

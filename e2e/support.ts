@@ -365,3 +365,9 @@ export const SAVED = /^(Спасибо! Рассказ сохранён\.|Зап
 export const SAVED_ADD = /^(Спасибо! Дополнение сохранено\.|Записали\.)$/;
 export const SAVED_ANY = /^(Спасибо! (Рассказ сохранён|Дополнение сохранено)\.|Записали\.)$/;
 export const SAVED_WAIT = { timeout: 60_000 } as const;
+
+/** С1 (country_gate_v1): на планшете сначала «Где живёт рассказчик?» (подставлена страна центра), потом карточка старейшины. */
+export async function kioskCountry(page: Page) {
+  await page.getByTestId("kiosk-country-next").click();
+  await expect(page.getByTestId("kiosk-country-value")).toContainText("Казахстан");
+}

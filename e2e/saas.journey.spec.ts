@@ -129,7 +129,7 @@ test("путь платящей семьи: книга → интервью → 
   });
 
   await test.step("/start с почтой и согласием → код → владелец книги", async () => {
-    await page.goto("/start");
+    await page.goto("/start?country=KZ");
     await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Анна");
     await page.getByLabel("Как назовём книгу?").fill(title);
     await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
@@ -262,6 +262,7 @@ test("путь платящей семьи: книга → интервью → 
     await expect(page.getByTestId("second-book")).toContainText("со скидкой");
     await page.getByTestId("second-book").click();
     await expect(page).toHaveURL(new RegExp(`/start\\?from=${token}`));
+    await page.getByTestId("start-country-next").click(); // С1 (country_gate_v1): страна — и для второй книги
     await page.getByLabel("Имя, как зовут в семье").fill("Дедушка Пётр");
     await page.getByLabel("Как назовём книгу?").fill(`Вторая книга S3b ${run}`);
     await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
@@ -436,6 +437,7 @@ test("путь платящей семьи: книга → интервью → 
     await expect(more).not.toContainText("%");
     await more.click();
     await expect(g).toHaveURL(/\/start$/);
+    await g.getByTestId("start-country-next").click(); // С1 (country_gate_v1): страна — до имён
     await expect(g.getByLabel("Имя, как зовут в семье")).toBeVisible();
     await expect(g.getByText(/Вторая книга в семье/)).toHaveCount(0);
     // то же на древе: «Записать историю …» есть у обоих, строка про скидку — только у владельца

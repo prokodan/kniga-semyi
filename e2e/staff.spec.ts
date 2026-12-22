@@ -112,7 +112,7 @@ test("суперадминка: сотрудники, break-glass до журн�
     await test.step("книга с владельцем: кабинет владельца для журнала доступа", async () => {
       ({ ctx: ownerCtx } = await newContext(browser, baseURL));
       const o = await ownerCtx.newPage();
-      await o.goto("/start");
+      await o.goto("/start?country=KZ");
       await o.getByLabel("Имя, как зовут в семье").fill("Анна");
       await o.getByLabel("Как назовём книгу?").fill(title);
       await o.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();

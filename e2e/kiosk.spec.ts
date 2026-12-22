@@ -1,7 +1,7 @@
 // Киоск АКНЦ (I13) на планшете: PIN → новый старейшина → согласие + архив → запись → очередь дня.
 // На киоске нет «загрузить файл», поэтому микрофон — заглушка MediaRecorder (см. fakeMicrophone).
 import { expect, test } from "@playwright/test";
-import { E2E_ENV, fakeMicrophone, recordWithMic } from "./support";
+import { E2E_ENV, fakeMicrophone, recordWithMic, kioskCountry } from "./support";
 
 test("киоск: PIN → старейшина → согласие → запись → очередь", async ({ page }) => {
   const elder = `Пак Анна E2E ${Date.now().toString(36)}`;
@@ -16,6 +16,7 @@ test("киоск: PIN → старейшина → согласие → запи
 
   await test.step("карточка старейшины", async () => {
     await page.getByRole("link", { name: "+ Новый старейшина" }).click();
+    await kioskCountry(page);
     await expect(page.getByRole("heading", { name: "Новый старейшина" })).toBeVisible();
     await page.getByLabel("Как зовут старейшину").fill(elder);
     await page.getByLabel("Год рождения").fill("1938");

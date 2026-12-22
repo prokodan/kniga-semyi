@@ -7,11 +7,11 @@ import { agreeConsent, startFirstStory } from "./support";
 test("казахская семья: выбор на старте → вопрос без корейской строки", async ({ page }) => {
   await test.step("старт: «Кто ваша семья?» — казахская вместо корё-сарам", async () => {
     // #301: ссылка АКНЦ — корё-сарам отмечен, как сейчас
-    await page.goto("/start?pack=koryo");
+    await page.goto("/start?country=KZ&pack=koryo");
     await expect(page.getByRole("checkbox", { name: "Корё-сарам" })).toBeChecked();
     await expect(page.getByLabel(/Имя по-корейски/)).toBeVisible();
     // общая ссылка — ничего не отмечено, книга RU, без корейского
-    await page.goto("/start");
+    await page.goto("/start?country=KZ");
     for (const box of await page.getByRole("checkbox").all()) await expect(box).not.toBeChecked();
     await expect(page.getByLabel(/Имя по-корейски/)).toHaveCount(0);
     // /start: один уместный вариант — без выбора, он в строке-итоге

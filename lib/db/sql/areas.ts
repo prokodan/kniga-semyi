@@ -114,6 +114,11 @@ export const SQL_AREAS = {
    * закрыта флагом audiobook_v1.
    */
   audiobook: { prod: true, chat: "А1" },
+  /**
+   * С1 (22.12): счётчик показов экрана «пока не открылись» — country_gate_daily (страна и день, без ПД) (lib/db/country-gate).
+   * Новая область без прежнего пути — сразу prod: true; сама функция закрыта флагом country_gate_v1.
+   */
+  countryGate: { prod: true, chat: "С1" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

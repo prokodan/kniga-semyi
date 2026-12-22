@@ -28,7 +28,7 @@ async function fits(page: Page) {
 test("«Рецепт семьи»: приглашение → вопросы голосом → карточка → пункт оглавления (390 / 768)", async ({ page }) => {
   test.setTimeout(4 * 60_000);
   const res = await page.request.post("/api/families", {
-    multipart: { name: `Книга семьи E2E рецепт ${Date.now().toString(36)}`, storytellerName: "Бабушка Рецепт", consent: "1" },
+    multipart: { region: "KZ", name: `Книга семьи E2E рецепт ${Date.now().toString(36)}`, storytellerName: "Бабушка Рецепт", consent: "1" },
   });
   expect(res.status()).toBe(201);
   const { token } = (await res.json()) as { token: string };
