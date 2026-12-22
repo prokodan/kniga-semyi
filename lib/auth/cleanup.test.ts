@@ -65,6 +65,34 @@ describe("чистка входа (#975)", () => {
     expect(m.rows).toHaveLength(1);
   });
 
+  it("#1670: просроченная передача владения отменяется с записью в журнал; свежая и уже закрытые — как были; повтор ничего не делает", async () => {
+    const s = new MemoryAuthStore();
+    const tr = (id: string, exp: number, o: { confirmed?: string; cancelled?: string } = {}) => ({
+      id,
+      family_id: `fam-${id}`,
+      from_account: "11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      to_account: "22222222-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+      token_hmac: id,
+      created_at: ago(8 * D),
+      expires_at: new Date(NOW + exp).toISOString(),
+      confirmed_at: o.confirmed ?? null,
+      cancelled_at: o.cancelled ?? null,
+      cancel_reason: o.cancelled ? ("owner" as const) : null,
+    });
+    s.transfers.push(tr("late", -H), tr("fresh", H), tr("done", -H, { confirmed: ago(2 * D) }), tr("off", -H, { cancelled: ago(2 * D) }));
+    expect(await run(s)).toMatchObject({ transfers: 1, batches: 1, partial: false });
+    expect(s.transfers.map((x) => [x.id, x.cancel_reason, Boolean(x.confirmed_at)])).toEqual([
+      ["late", "expired", false],
+      ["fresh", null, false],
+      ["done", null, true],
+      ["off", "owner", false],
+    ]);
+    const log = [{ family_id: "fam-late", actor_id: "11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa", action: "owner_transfer_cancel", resource: "to:22222222;expired", at: new Date(NOW).toISOString() }];
+    expect(s.accessLog).toEqual(log);
+    expect(await run(s)).toMatchObject({ transfers: 0 });
+    expect(s.accessLog).toEqual(log);
+  });
+
   it("срок вышел до начала — ничего не делает, partial=false (работа не начиналась)", async () => {
     const s = new MemoryAuthStore();
     s.codes.push(code(1, ago(2 * D)));

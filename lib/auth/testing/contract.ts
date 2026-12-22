@@ -1005,6 +1005,43 @@ export function authServiceContract(name: string, make: () => Promise<Harness>) 
       expect(await s2.requestEmailChange({ session: me, newEmail: "mailfail2@m.kz", ip })).toEqual({ ok: false, error: "mail_failed", kind: "temporary" });
     });
 
+    it("#1670: фоновая отмена — только просроченные передачи, порциями, журнал без почт и ссылок; повтор ничего не меняет; ссылка больше не действует", async () => {
+      const a = await bookWithPeople("ea");
+      const b = await bookWithPeople("eb");
+      const url = (token: string) => `https://x/t/${token}`;
+      const at = () => new Date(t).toISOString();
+      const cancels = async (fam: string) => (await h.memberLogs(fam)).filter((l) => l.action === "owner_transfer_cancel");
+      const short = (id: string) => id.replace(/-/g, "").slice(0, 8);
+      await svc.requestTransfer({ session: a.owner, familyId: a.fam, toAccountId: a.co.accountId, url });
+      const ta = tokenFrom();
+      await svc.requestTransfer({ session: b.owner, familyId: b.fam, toAccountId: b.co.accountId, url });
+      const tb = tokenFrom();
+
+      tick(7 * 24 * H - 60_000); // минута до срока — обе живы
+      expect(await h.store.expireTransfers({ at: at(), limit: 100 })).toBe(0);
+      expect((await svc.openTransfer(a.fam))?.toAccountId).toBe(a.co.accountId);
+
+      tick(2 * 60_000); // срок вышел у обеих — порция по одной
+      const c = await bookWithPeople("ec");
+      await svc.requestTransfer({ session: c.owner, familyId: c.fam, toAccountId: c.co.accountId, url }); // свежая
+      expect(await h.store.expireTransfers({ at: at(), limit: 1 })).toBe(1);
+      expect(await h.store.expireTransfers({ at: at(), limit: 100 })).toBe(1);
+      expect(await h.store.expireTransfers({ at: at(), limit: 100 })).toBe(0);
+
+      expect(await cancels(a.fam)).toEqual([{ actor: a.owner.accountId, action: "owner_transfer_cancel", resource: `to:${short(a.co.accountId)};expired` }]);
+      expect(await cancels(b.fam)).toEqual([{ actor: b.owner.accountId, action: "owner_transfer_cancel", resource: `to:${short(b.co.accountId)};expired` }]);
+      expect(await cancels(c.fam)).toEqual([]);
+      expect((await svc.openTransfer(c.fam))?.toAccountId).toBe(c.co.accountId);
+
+      for (const [p, token] of [[a, ta], [b, tb]] as const) {
+        expect((await svc.confirmTransfer(p.co, token, () => "u")).ok).toBe(false);
+        expect(await svc.openTransfer(p.fam)).toBeNull();
+        expect(await svc.role(p.fam, p.owner.accountId)).toBe("owner");
+        expect(await svc.role(p.fam, p.co.accountId)).toBe("editor");
+        expect(await cancels(p.fam)).toHaveLength(1); // заход после фоновой отмены второй записи не добавил
+      }
+    });
+
     it("чистка: убирает старые коды, лимиты, сессии и заявки; действующее остаётся; повтор ничего не делает", async () => {
       const A = await login("purge-a@p.kz");
       tick(2 * 60_000);
