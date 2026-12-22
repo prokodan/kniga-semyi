@@ -14,9 +14,19 @@ export type KinRole =
   | "nephew"
   | "cousin"
   | "parentInLaw"
-  | "childInLaw";
+  | "childInLaw"
+  /** Р1в (#1688): дальше прямых ролей («внук брата», «брат жены») — место по пути path */
+  | "far";
 
 export type KinSide = "mother" | "father";
+
+/** Р1в (#1688): шаг пути от рассказчика: P — к родителю, C — к ребёнку, S — к супругу, B — к брату / сестре. */
+export interface KinStep {
+  k: "P" | "C" | "S" | "B";
+  g: TreeGender | null;
+  /** «жена брата Коли» — как зовут того, через кого родня */
+  name?: string;
+}
 
 export interface Kin {
   role: KinRole;
@@ -26,6 +36,9 @@ export interface Kin {
   gen: number;
   /** Как назвать человека, если имени нет: «отец», «мама»… */
   ru: string;
+  /** Р1в (флаг kin_phrases): путь составного родства («BCC» — внук брата) и его шаги с полом. Нет — одно слово, как раньше */
+  path?: string;
+  steps?: KinStep[];
 }
 
 const GEN: Record<KinRole, number> = {
@@ -41,6 +54,7 @@ const GEN: Record<KinRole, number> = {
   cousin: 0,
   parentInLaw: -1,
   childInLaw: 1,
+  far: 0, // у дальней родни поколение — из пути (Kin.gen)
 };
 
 type Term = [word: string, role: KinRole, gender: TreeGender | null, side?: KinSide];
@@ -243,6 +257,7 @@ const PLAIN: Record<KinRole, { f: string; m: string; x: string }> = {
   cousin: { f: "двоюродная сестра", m: "двоюродный брат", x: "двоюродный брат" },
   parentInLaw: { f: "свекровь", m: "свёкор", x: "родитель супруга" },
   childInLaw: { f: "невестка", m: "зять", x: "зять или невестка" },
+  far: { f: "родня", m: "родня", x: "родня" },
 };
 
 const norm = (s: string) =>

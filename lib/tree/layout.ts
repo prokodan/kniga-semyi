@@ -5,6 +5,7 @@ import type { TreeGender } from "@/lib/types";
 import { canonical, type Claim, type TreeEdge, type TreePerson, type TreeSource } from "./build";
 import { birthYearsFromFacts } from "./birth";
 import { homeWord, homeWordsFor, isKinOnlyName, parseKin } from "./kinship";
+import { parseKinPhrase } from "./kin-phrase";
 import { kinPaths, labelFor, type KinLabel } from "./labels";
 
 /**
@@ -141,6 +142,7 @@ const ROLE_PATH: Record<Claim["kin"]["role"], string> = {
   cousin: "PBC",
   parentInLaw: "SP",
   childInLaw: "CS",
+  far: "",
 };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -251,6 +253,11 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
     if (own) return own;
     const kin = parseKin(e.name_ru);
     if (!kin) return null;
+    if (src.kin) {
+      // Р1в: «мать мужа» — не «омани» рассказчика
+      const got = parseKinPhrase(e.name_ru);
+      if (!got || got === "unclear" || got.kin.steps || got.kin.role !== kin.role) return null;
+    }
     const want = homeWordsFor(kin.role, kin.gender);
     const texts = src.chapters.filter((c) => ids.includes(c.id)).map((c) => (c.text_ru ?? "").toLowerCase().replace(/ё/g, "е"));
     const found = want.filter((w) => texts.some((t) => new RegExp(`(^|[^\\p{L}])${w}(?![\\p{L}])`, "u").test(t)));
@@ -265,7 +272,7 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
     let label = labelFor(paths.get(id), e.gender ?? null, viewerGender);
     if (!label && loose) {
       const c = claimOf(id);
-      if (c) label = labelFor(ROLE_PATH[c.kin.role], e.gender ?? c.kin.gender, viewerGender);
+      if (c) label = labelFor(c.kin.path ?? ROLE_PATH[c.kin.role], e.gender ?? c.kin.gender, viewerGender);
     }
     // #457: год рождения — вписанный семьёй, у рассказчика — со /start, иначе из facts глав, если однозначно
     const b = e.birth_year ?? st?.birth_year ?? (st ? null : (factBirth.get(id) ?? null));
@@ -314,13 +321,14 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
   for (const id of order) {
     const c = comp.get(id)!;
     if (offset.has(c)) all.push(makeNode(id, offset.get(c)! + rel.get(id)!, c !== rootComp));
-    else if (!isKinOnlyName(people.get(id)!.name_ru)) others.push(makeNode(id, 0, true)); // «отец»-дубль без места — не показываем
+    else if (!isKinOnlyName(people.get(id)!.name_ru) || src.unclear?.[id]) others.push(makeNode(id, 0, true)); // «отец»-дубль без места — не показываем
   }
   // «учительница», «соседка» — без подписи родства; родня без рёбер — по слову
   for (const o of others) {
     if (o.label) continue;
     const e = people.get(o.id)!;
-    o.label = e.description ? { ru: e.description.slice(0, 40), gen: e.description.slice(0, 40), ko: null } : null;
+    const said = e.description || src.unclear?.[o.id]; // Р1в: родство не поняли — показываем слова рассказа, семья уточнит
+    o.label = said ? { ru: said.slice(0, 40), gen: said.slice(0, 40), ko: null } : null;
   }
   const rootNode = all.find((n) => n.isViewer) ?? null;
   for (const n of all) n.rel = rootNode ? n.gen - rootNode.gen : null;
