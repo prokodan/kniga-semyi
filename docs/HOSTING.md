@@ -72,9 +72,21 @@ curl -s localhost:3000/api/health                                     # {"status
   в боте относятся к Vercel; в контейнере переменные задаются оркестратором — тексты не менялись (поведение на Vercel прежнее).
 - **Память и процессор:** сборка PDF книги (`@react-pdf`) и обработка аудио идут в процессе сайта; вторая роль `worker` из ADR
   (§2.5) не выделена — один образ, одна роль `web`. Нужный объём памяти не измерялся — на старте брать ≥ 1 ГиБ и смотреть.
-- **Хранилище и база** — пока Supabase (А3а, А3в); контейнер без доступа к нему работает только в `AI_MODE=mock` с `db: not_configured`.
+- **Хранилище и база** — Supabase или, с С2, обычный Postgres и S3 без Supabase (раздел ниже).
 - **`next start`:** при `output: "standalone"` Next предупреждает, что запускать надо `node server.js`; CI-сайт (`npm run start`, e2e)
   это предупреждение игнорирует и работает.
+
+## Без Supabase: обычный Postgres и S3 (С2)
+
+Режим включается сам, когда заданы `DATABASE_URL` и `STORAGE_DRIVER=s3`, а `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` — нет (`isPlainPostgres()` в `lib/env.ts`; у региона — те же переменные с приставкой,
+`isPlainRegion`). Все области `lib/db` идут через Kysely, какие бы флаги ни стояли; `/api/health` → `db_kind: "postgres"`. На Vercel Supabase задан — там ничего не меняется.
+
+- **Что мешало до С2:** «нет клиента supabase-js» код понимал как «базы нет» и молча писал в память процесса (вопросы родных, расход ИИ, очередь), тик отвечал 503. Теперь клиент — заглушка (`lib/db/plain.ts`): база
+  есть, а случайный вызов supabase-js падает с понятной ошибкой, а не теряет данные.
+- **Миграции** — `deploy/kz1/ops/migrate.sh`: те же файлы `supabase/migrations`, без прав суперпользователя. Роли `service_role`, `region_index_reader`, `keystore_app`, `eval_reader` заводит консоль облака.
+- **Таймеры** — `pg_cron` не нужен: минутный `POST /api/cron/tick` (`deploy/kz1/ops/tick.sh`), флаг `jobs_v2` включён.
+- **`LISTEN_SECRET` обязателен**: без Supabase его не из чего вывести, а им подписаны QR печатных книг.
+- Развёртывание целиком — `deploy/kz1/README.md`; проверка — workflow `kz1`.
 
 ## Как устроено в коде
 

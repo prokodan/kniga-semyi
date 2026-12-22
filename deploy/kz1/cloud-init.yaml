@@ -1,0 +1,55 @@
+#cloud-config
+# С2: первая настройка машины kz1. Вставить в консоли при создании ВМ: «Метаданные» → ключ user-data (docs/KZ1_RUNBOOK.md).
+# Заменить ДВА значения ниже: id реестра и id секрета Lockbox. Это не секреты. Паролей и ключей здесь быть не должно.
+# Вход по SSH не нужен и не настраивается; журнал — в консоли, «Серийный порт». Образ машины — Ubuntu 24.04 LTS.
+write_files:
+  - path: /opt/kz1/host.env
+    permissions: "0644"
+    content: |
+      REGISTRY=registry.yandexcloud.kz/ЗАМЕНИТЬ_ID_РЕЕСТРА
+      LOCKBOX_SECRET_ID=ЗАМЕНИТЬ_ID_СЕКРЕТА
+  # Первый раз сценарий обновления берём из служебного образа; дальше он обновляет себя сам.
+  - path: /opt/kz1/bootstrap.sh
+    permissions: "0755"
+    content: |
+      #!/usr/bin/env bash
+      set -euo pipefail
+      . /opt/kz1/host.env
+      if [ ! -x /opt/kz1/kz1-update.sh ]; then
+        token=$(curl -sS --fail -H 'Metadata-Flavor: Google' http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token | jq -er .access_token)
+        printf '%s' "$token" | docker login --username iam --password-stdin "${REGISTRY%%/*}" > /dev/null 2>&1
+        docker pull -q "$REGISTRY/ops:kz1" > /dev/null
+        cid=$(docker create "$REGISTRY/ops:kz1")
+        docker cp -q "$cid:/kz1/host/env-from-lockbox.py" /opt/kz1/env-from-lockbox.py
+        docker cp -q "$cid:/kz1/host/kz1-update.sh" /opt/kz1/kz1-update.sh
+        docker rm "$cid" > /dev/null
+      fi
+      exec /opt/kz1/kz1-update.sh
+  - path: /etc/systemd/system/kz1-update.service
+    content: |
+      [Unit]
+      Description=kz1: настройки из Lockbox, новые образы, миграции
+      After=docker.service network-online.target
+      Wants=network-online.target
+      [Service]
+      Type=oneshot
+      ExecStart=/opt/kz1/bootstrap.sh
+      StandardOutput=journal+console
+      StandardError=journal+console
+      TimeoutStartSec=1800
+  - path: /etc/systemd/system/kz1-update.timer
+    content: |
+      [Unit]
+      Description=kz1: обновление раз в 5 минут
+      [Timer]
+      OnBootSec=1min
+      OnUnitInactiveSec=5min
+      [Install]
+      WantedBy=timers.target
+package_update: true
+package_upgrade: true
+packages: [docker.io, docker-compose-v2, jq, curl, unattended-upgrades]
+runcmd:
+  - systemctl enable --now docker
+  - systemctl daemon-reload
+  - systemctl enable --now kz1-update.timer

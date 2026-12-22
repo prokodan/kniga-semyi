@@ -85,7 +85,7 @@ Pg_cron `cron-history-cleanup` (чистит историю самого pg_cron
 | Сейчас, Vercel **Hobby** | pg_cron `kick-stuck` (уже есть, раз в 5 мин) | адрес в Vault `kick_url` → `/api/cron/tick` (SQL §5, шаг 3). Новых заданий pg_cron нет |
 | Сейчас, страховка | Vercel Cron, `vercel.json` → `7 3 * * *` | Hobby разрешает только раз в сутки (чаще — выкладка падает); при выключенном флаге тик — 200 и ничего |
 | Vercel **Pro** | Vercel Cron | в `vercel.json` расписание `*/5 * * * *` — одна строка; после этого `kick-stuck` можно выключить |
-| kz1 (Yandex Cloud, контейнер) | cron / systemd timer ВМ или Kubernetes `CronJob` | `curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" https://<сайт>/api/cron/tick` раз в 1–5 мин; позже — воркер-процесс того же образа: цикл `runTick` с `sqlJobStore(pool)` без HTTP |
+| kz1 (Yandex Cloud, контейнер) | контейнер `tick` рядом с сайтом (`deploy/kz1/ops/tick.sh`), раз в минуту | `curl -fsS -X POST -H "Authorization: Bearer $CRON_SECRET" https://<сайт>/api/cron/tick` раз в 1–5 мин; позже — воркер-процесс того же образа: цикл `runTick` с `sqlJobStore(pool)` без HTTP |
 | Любой | cron-job.org / планировщик облака | тот же POST |
 
 Подталкивание после события (`?nudge=1`, без расписания) — отметка сборки главы ставит `chapter.refresh` и сразу будит

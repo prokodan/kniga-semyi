@@ -1,0 +1,182 @@
+name: kz1
+
+# С2: сайт региона kz1 без Supabase и без облака — настоящий Postgres 17 (пользователь базы без особых прав, как в Yandex
+# Managed PostgreSQL), настоящий S3-сервер, AI_MODE=mock. Машину настраивает тот же сценарий, что в облаке
+# (deploy/kz1/host/kz1-update.sh): настройки из «Lockbox» и токен из «метаданных» даёт заглушка deploy/kz1/ci/fake-cloud.ts.
+# Дальше — путь платящей семьи в браузере, минутный тик, зашифрованная копия базы и восстановление из неё.
+# Секретов нет: все значения разовые. Не обязательная проверка слияния: идёт, когда менялось то, на чём держится kz1.
+on:
+  pull_request:
+    paths:
+      - deploy/kz1/**
+      - supabase/migrations/**
+      - lib/db/plain.ts
+      - lib/db/index.ts
+      - lib/db/sql/**
+      - lib/db/storage/**
+      - lib/db/keys/**
+      - lib/regions/**
+      - lib/env.ts
+      - e2e/plain-db.ts
+      - e2e/saas.journey.spec.ts
+      - Dockerfile
+      - .github/workflows/kz1.yml
+  push:
+    branches: [main]
+    paths:
+      - deploy/kz1/**
+      - lib/db/plain.ts
+      - lib/env.ts
+      - .github/workflows/kz1.yml
+  workflow_dispatch:
+
+concurrency:
+  group: kz1-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  kz1:
+    name: kz1
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      # Закреплены по содержимому: чужая подмена метки не пройдёт. S3-сервер — вместо MinIO, образ которого пропал (#1078).
+      S3_IMAGE: versity/versitygw:v1.12.0@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
+      REGISTRY_IMAGE: registry:2
+      CI_LOCKBOX_SECRET_ID: ci-secret
+      CI_FAKE_PORT: "18080"
+      CI_APP_ORIGIN: http://127.0.0.1:18088
+      CI_S3_ENDPOINT: http://127.0.0.1:19100
+      APP_PORT: "13000"
+      KZ1_ROOT: /tmp/kz1
+      LOCKBOX_HOST: http://127.0.0.1:18080
+      METADATA: http://127.0.0.1:18080
+    steps:
+      - uses: actions/checkout@v7
+      - name: Образы Postgres, S3, реестра и браузера (фоном)
+        run: |
+          v=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)
+          echo "PW_IMAGE=mcr.microsoft.com/playwright:v$v-noble" >> "$GITHUB_ENV"
+          nohup bash -c 'for i in "$@"; do for n in 1 2 3; do docker pull -q "$i" && break; sleep $((n * 5)); done; done' _ \
+            postgres:17-bookworm "$S3_IMAGE" "$REGISTRY_IMAGE" caddy:2 "mcr.microsoft.com/playwright:v$v-noble" > "$RUNNER_TEMP/pull.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/pull.pid"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Образ сайта (без адреса Supabase) и служебный образ
+        run: |
+          docker build -q -t 127.0.0.1:15000/kz1/app:kz1 --build-arg GIT_SHA="$GITHUB_SHA" . &
+          a=$!
+          docker build -q -t 127.0.0.1:15000/kz1/ops:kz1 --build-arg GIT_SHA="$GITHUB_SHA" -f deploy/kz1/ops.Dockerfile . &
+          b=$!
+          wait "$a"
+          wait "$b"
+          for i in $(seq 1 90); do kill -0 "$(cat "$RUNNER_TEMP/pull.pid")" 2> /dev/null || break; sleep 2; done
+          cat "$RUNNER_TEMP/pull.log"
+          docker run --rm --entrypoint sh 127.0.0.1:15000/kz1/ops:kz1 -c 'env | cut -d= -f1; ls /kz1 /kz1/host; ls /kz1/migrations | wc -l'
+      - name: «Облако» — реестр, Postgres 17, S3
+        run: |
+          docker run -d --name ci-registry -p 127.0.0.1:15000:5000 "$REGISTRY_IMAGE" > /dev/null
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:15000/v2/ > /dev/null 2>&1 && break; sleep 1; done
+          for i in app ops; do docker push -q "127.0.0.1:15000/kz1/$i:kz1" > /dev/null; done
+          docker image rm 127.0.0.1:15000/kz1/app:kz1 127.0.0.1:15000/kz1/ops:kz1 > /dev/null
+          pg=$(openssl rand -hex 12); s3=$(openssl rand -hex 16)
+          echo "::add-mask::$pg"; echo "::add-mask::$s3"
+          docker run -d --name ci-pg -p 127.0.0.1:15432:5432 -e POSTGRES_PASSWORD="$pg" postgres:17-bookworm > /dev/null
+          docker run -d --name ci-s3 -p 127.0.0.1:19100:7070 -v ci-s3:/data -e ROOT_ACCESS_KEY=cikz1 -e ROOT_SECRET_KEY="$s3" \
+            -e VGW_REGION=kz1 -e VGW_PORT=:7070 "$S3_IMAGE" posix /data > /dev/null
+          for i in $(seq 1 60); do docker exec ci-pg pg_isready -h 127.0.0.1 -q && break; sleep 1; done
+          # То, что Данил делает в консоли облака: пользователи, база, расширения. Пользователь сайта — без особых прав.
+          docker exec -i ci-pg psql -U postgres -v ON_ERROR_STOP=1 -q <<SQL
+          create role kniga login password '$pg' nosuperuser nocreaterole nocreatedb;
+          create role service_role; create role region_index_reader; create role keystore_app; create role eval_reader;
+          grant keystore_app to kniga;
+          create database kniga owner kniga;
+          create database kniga_restore owner kniga;
+          SQL
+          for i in $(seq 1 30); do [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:19100/)" != "000" ] && break; sleep 1; done
+          docker logs ci-s3 2>&1 | tail -5
+          openssl req -x509 -newkey rsa:3072 -nodes -keyout "$RUNNER_TEMP/backup-key.pem" -out "$RUNNER_TEMP/backup-cert.pem" -days 30 -subj /CN=ci-kz1 2> /dev/null
+          chmod 644 "$RUNNER_TEMP/backup-key.pem"
+          {
+            echo "CI_DATABASE_URL=postgres://kniga:$pg@127.0.0.1:15432/kniga"
+            echo "CI_RESTORE_URL=postgres://kniga:$pg@127.0.0.1:15432/kniga_restore"
+            echo "CI_S3_ACCESS_KEY_ID=cikz1"
+            echo "CI_S3_SECRET_ACCESS_KEY=$s3"
+            echo "CI_BACKUP_CERT=$RUNNER_TEMP/backup-cert.pem"
+          } >> "$GITHUB_ENV"
+      - name: Контракт хранилища на этом S3 (#1078)
+        run: S3_TEST_ENDPOINT="$CI_S3_ENDPOINT" S3_TEST_REGION=kz1 S3_TEST_ACCESS_KEY="$CI_S3_ACCESS_KEY_ID" S3_TEST_SECRET_KEY="$CI_S3_SECRET_ACCESS_KEY" npm run test:s3
+      - name: Машина kz1 — сценарий обновления из облака
+        run: |
+          nohup npx tsx deploy/kz1/ci/fake-cloud.ts > "$RUNNER_TEMP/fake.log" 2>&1 &
+          for i in $(seq 1 30); do grep -q "записей" "$RUNNER_TEMP/fake.log" && break; sleep 1; done
+          cat "$RUNNER_TEMP/fake.log"
+          mkdir -p "$KZ1_ROOT"
+          printf 'REGISTRY=127.0.0.1:15000/kz1\nLOCKBOX_SECRET_ID=%s\n' "$CI_LOCKBOX_SECRET_ID" > "$KZ1_ROOT/host.env"
+          cp deploy/kz1/host/kz1-update.sh deploy/kz1/host/env-from-lockbox.py "$KZ1_ROOT/"
+          "$KZ1_ROOT/kz1-update.sh"
+          echo "--- второй раз: менять нечего"
+          out=$("$KZ1_ROOT/kz1-update.sh"); echo "$out"
+          [ -z "$out" ] || { echo "::error::повторный запуск что-то поменял"; exit 1; }
+      - name: /api/health — обычный Postgres, регион kz1, ИИ закрыт
+        run: |
+          body=$(curl -sS "$CI_APP_ORIGIN/api/health")
+          echo "$body" | jq '{status, db, db_kind, region, commit, ai_mode, ai_policy: .regions.ai_policy}'
+          echo "$body" | jq -e --arg c "${GITHUB_SHA:0:7}" '.status == "ok" and .db == "ok" and .db_kind == "postgres" and .region == "kz1" and .commit == $c and .ai_mode == "mock" and .regions.ai_policy == "closed"' > /dev/null \
+            || { echo "::error::/api/health не тот — см. выше"; exit 1; }
+      - name: Путь платящей семьи в браузере (iPhone) — через caddy
+        run: |
+          # без CI внутри: сайт уже работает, свой Playwright поднимать не должен (reuseExistingServer)
+          docker run --rm --init --ipc=host --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
+            -e E2E_BASE_URL="$CI_APP_ORIGIN" -e DATABASE_URL="$CI_DATABASE_URL" -e STORAGE_DRIVER=s3 -e AI_MODE=mock \
+            "$PW_IMAGE" npx playwright test --project=saas saas.journey
+      - name: Минутный тик жив, задания не падают
+        run: |
+          cd "$KZ1_ROOT"
+          docker compose exec -T tick sh -c 'test -n "$(find /tmp/tick.ok -mmin -3)"' || { docker compose logs tick | tail -20; echo "::error::тик не отвечает"; exit 1; }
+          q() { docker exec ci-pg psql -U postgres -d kniga -Atc "$1"; }
+          q "select kind, status, count(*) from jobs group by 1, 2 order by 1, 2"
+          dead=$(q "select count(*) from jobs where status = 'dead'")
+          [ "$dead" = "0" ] || { q "select kind, left(last_error, 200) from jobs where status = 'dead'"; echo "::error::есть упавшие задания: $dead"; exit 1; }
+      - name: Копия базы → восстановление в пустую базу
+        run: |
+          cd "$KZ1_ROOT"
+          docker compose exec -T backup /kz1/backup.sh | tee "$RUNNER_TEMP/backup.out"
+          name=$(sed -nE 's/^✓ копия ([^,]+),.*/\1/p' "$RUNNER_TEMP/backup.out")
+          [ -n "$name" ] || { echo "::error::копия не снята"; exit 1; }
+          docker compose run --rm -T -v "$RUNNER_TEMP/backup-key.pem:/key.pem:ro" -e RESTORE_DATABASE_URL="$CI_RESTORE_URL" backup /kz1/restore.sh "$name"
+          for t in families storytellers stories story_texts book_chapters family_members; do
+            a=$(docker exec ci-pg psql -U postgres -d kniga -Atc "select count(*) from public.$t" 2> /dev/null || echo нет)
+            b=$(docker exec ci-pg psql -U postgres -d kniga_restore -Atc "select count(*) from public.$t" 2> /dev/null || echo нет)
+            echo "$t: было $a, восстановлено $b"
+            [ "$a" != "нет" ] && [ "$a" = "$b" ] || { echo "::error::$t не совпало"; exit 1; }
+          done
+          # второй раз в ту же базу — отказ
+          if docker compose run --rm -T -v "$RUNNER_TEMP/backup-key.pem:/key.pem:ro" -e RESTORE_DATABASE_URL="$CI_RESTORE_URL" backup /kz1/restore.sh "$name"; then
+            echo "::error::восстановление затёрло непустую базу"; exit 1
+          fi
+      - name: Никто не звал supabase-js
+        run: |
+          cd "$KZ1_ROOT"
+          docker compose logs --no-color app > "$RUNNER_TEMP/app.log"
+          if grep -n -m5 "supabase-js недоступен" "$RUNNER_TEMP/app.log"; then echo "::error::код обратился к supabase-js"; exit 1; fi
+      - name: Журналы
+        if: failure()
+        run: |
+          cd "$KZ1_ROOT" 2> /dev/null && docker compose ps -a && docker compose logs --no-color --tail 60 || true
+          docker logs --tail 30 ci-s3 2>&1 || true
+          cat "$RUNNER_TEMP/fake.log" || true
+      - name: Снимки и трассировка браузера
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: kz1-e2e
+          path: test-results/
+          retention-days: 7

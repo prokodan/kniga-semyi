@@ -1,0 +1,74 @@
+# С2: kz1 на одной виртуальной машине (Yandex Cloud, регион Казахстан): сайт, https, минутный тик, ежедневная копия базы.
+# База, файлы и ключи — управляемые сервисы (Managed PostgreSQL, Object Storage, KMS, Lockbox), здесь их нет.
+# env/kz1.env собирает host/kz1-update.sh из Lockbox; секретов в репозитории нет. Почему сеть машины (host): один сервер,
+# наружу смотрит только caddy (80/443), сайт слушает 127.0.0.1. Инструкция — docs/KZ1_RUNBOOK.md, устройство — README.md.
+name: kz1
+
+x-common: &common
+  network_mode: host
+  restart: unless-stopped
+  env_file: ${KZ1_ENV_FILE:-env/kz1.env}
+  logging: { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+
+services:
+  app:
+    <<: *common
+    image: ${APP_IMAGE:?образ сайта}
+    environment:
+      PORT: ${APP_PORT:-3000}
+      HOSTNAME: 127.0.0.1
+      # Дольше, чем caddy держит простаивающее соединение (2 мин): иначе редкие 502 на закрытом сокете.
+      KEEP_ALIVE_TIMEOUT: "150000"
+    # after() и шаги заданий дорабатывают после SIGTERM (docs/HOSTING.md)
+    stop_grace_period: 40s
+
+  tick:
+    <<: *common
+    image: ${OPS_IMAGE:?образ служб}
+    command: [/kz1/tick.sh]
+    environment:
+      TICK_URL: http://127.0.0.1:${APP_PORT:-3000}/api/cron/tick
+    healthcheck:
+      test: [CMD, sh, -c, 'test -n "$$(find /tmp/tick.ok -mmin -5 2>/dev/null)"']
+      interval: 60s
+      start_period: 180s
+      retries: 3
+
+  backup:
+    <<: *common
+    image: ${OPS_IMAGE}
+    command: [/kz1/backup.sh, --daily]
+    volumes: [backup-state:/state]
+    healthcheck:
+      test: [CMD, sh, -c, 'test -n "$$(find /state/last-ok -mmin -1560 2>/dev/null)"']
+      interval: 10m
+      start_period: 30m
+      retries: 1
+
+  caddy:
+    <<: *common
+    image: ${CADDY_IMAGE:-caddy:2}
+    # Имя сайта — из APP_ORIGIN (https://…): сертификат Let's Encrypt caddy получает и продлевает сам.
+    environment:
+      APP_PORT: ${APP_PORT:-3000}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+  # Разовые: docker compose run --rm migrate | buckets
+  migrate:
+    <<: *common
+    image: ${OPS_IMAGE}
+    profiles: [once]
+    restart: "no"
+    command: [/kz1/migrate.sh]
+  buckets:
+    <<: *common
+    image: ${OPS_IMAGE}
+    profiles: [once]
+    restart: "no"
+    command: [/kz1/buckets.sh]
+
+volumes:
+  backup-state:
+  caddy-data:

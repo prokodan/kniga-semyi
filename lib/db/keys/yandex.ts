@@ -1,6 +1,6 @@
 // #1127: KMS Yandex Cloud (регион Казахстан) — KEK семей симметричным ключом KMS и закрытый ключ пары региона асимметричным.
 // Ключи из KMS не выходят: приложение просит зашифровать / расшифровать. REST по документации (22.12.2026):
-//   https://yandex.cloud/ru-kz/docs/kms/api-ref/SymmetricCrypto/encrypt · …/AsymmetricEncryptionCrypto/decrypt
+//   https://yandex.cloud/ru-kz/docs/kms/asymmetricencryption/api-ref/AsymmetricEncryptionCrypto/decrypt и страница SymmetricCrypto там же
 // Доступ — IAM-токен сервисного аккаунта виртуальной машины (метаданные), постоянных ключей доступа нет.
 // Включается только переменными FAMILY_KEK_KMS_KEY_ID / FAMILY_SEAL_KMS_KEY_ID (lib/db/keys/server.ts). На живом облаке не проверено:
 // облако не куплено, первый запуск — по docs/KZ1_RUNBOOK.md. В ошибках — только код ответа.

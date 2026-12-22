@@ -1,0 +1,66 @@
+name: kz1-image
+
+# С2: собрать образы kz1 (сайт и службы) и положить в реестр Yandex Cloud с меткой kz1 — машина заберёт их сама за 5 минут
+# (deploy/kz1/host/kz1-update.sh). Только вручную. Пока нет секретов реестра — ничего не делает: облако не куплено.
+# Откат версии — тот же запуск с прежним коммитом main в поле ref. Инструкция — docs/KZ1_RUNBOOK.md.
+#   секреты (создаёт Данил): KZ1_REGISTRY_ID — id реестра; KZ1_REGISTRY_API_KEY — ключ API сервисного аккаунта с ролью
+#   cloud-registry.artifacts.pusher (https://yandex.cloud/en/docs/cloud-registry/operations/docker/authentication, 22.12.2026)
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Коммит main (пусто — последний)
+        type: string
+        default: ""
+
+concurrency:
+  group: kz1-image
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HOST: registry.yandexcloud.kz
+      REGISTRY_ID: ${{ secrets.KZ1_REGISTRY_ID }}
+    steps:
+      - name: Настроено?
+        id: on
+        env:
+          API_KEY: ${{ secrets.KZ1_REGISTRY_API_KEY }}
+        run: |
+          if [ -z "$REGISTRY_ID" ] || [ -z "$API_KEY" ]; then
+            echo "::notice::kz1 не подключён: нет секретов KZ1_REGISTRY_ID и KZ1_REGISTRY_API_KEY — образы не собираем (docs/KZ1_RUNBOOK.md)"
+            exit 0
+          fi
+          echo "yes=1" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        if: steps.on.outputs.yes == '1'
+        with:
+          fetch-depth: 0
+      - name: Коммит — только из main
+        if: steps.on.outputs.yes == '1'
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          sha=$(git rev-parse --verify "${REF:-origin/main}^{commit}") || { echo "::error::нет такого коммита"; exit 1; }
+          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::коммит не из main"; exit 1; }
+          git checkout -q "$sha"
+          echo "SHA=$sha" >> "$GITHUB_ENV"
+      - name: Собрать
+        if: steps.on.outputs.yes == '1'
+        run: |
+          docker build -q -t "$HOST/$REGISTRY_ID/app:$SHA" -t "$HOST/$REGISTRY_ID/app:kz1" --build-arg GIT_SHA="$SHA" .
+          docker build -q -t "$HOST/$REGISTRY_ID/ops:$SHA" -t "$HOST/$REGISTRY_ID/ops:kz1" --build-arg GIT_SHA="$SHA" -f deploy/kz1/ops.Dockerfile .
+      - name: Положить в реестр
+        if: steps.on.outputs.yes == '1'
+        env:
+          API_KEY: ${{ secrets.KZ1_REGISTRY_API_KEY }}
+        run: |
+          printf '%s' "$API_KEY" | docker login --username api_key --password-stdin "$HOST" > /dev/null
+          for i in app ops; do docker push -q "$HOST/$REGISTRY_ID/$i:$SHA" > /dev/null; docker push -q "$HOST/$REGISTRY_ID/$i:kz1" > /dev/null; done
+          docker logout "$HOST" > /dev/null
+          echo "### kz1: образы ${SHA:0:7} в реестре. Машина обновится в течение 5 минут." >> "$GITHUB_STEP_SUMMARY"
