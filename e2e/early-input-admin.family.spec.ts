@@ -126,6 +126,14 @@ for (const ready of [false, true]) test(`/admin/voice: форма слова, и
       if (res) top(res.profile, L);
     }
     await expect(save).toBeEnabled({ timeout: 5_000 });
+    if (ready) {
+      const last = page.locator("[data-take-picker]").last();
+      const n0 = await page.locator("[data-take-picker] audio").count();
+      await expect(page.locator("[data-bad-form]")).toHaveCount(1308, { timeout: 30_000 });
+      await last.scrollIntoViewIfNeeded();
+      await expect(last.locator("audio")).toHaveCount(3);
+      L(`плееров до прокрутки ${n0}, у последней карточки после прокрутки 3, всего ${await page.locator("[data-take-picker] audio").count()}`);
+    }
     await expect(say).toHaveValue(`${word.toLowerCase()}+`);
   } finally {
     await d.from("families").delete().eq("id", family);

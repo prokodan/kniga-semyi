@@ -162,7 +162,7 @@ export default defineConfig({
     video: "off",
   },
   projects: (E2E_PROD_MODE ? prodModeProjects : flagsOnProjects).map((p) =>
-    p.name === "setup" ? p : { ...p, retries: 0, repeatEach: E2E_PROD_MODE ? 1 : 2, grep: E2E_PROD_MODE ? /.*/ : /библиотека (готова|пустая)/ },
+    p.name === "setup" ? p : { ...p, retries: 0, repeatEach: E2E_PROD_MODE ? 1 : 8, grep: E2E_PROD_MODE ? /.*/ : /библиотека (готова|пустая)/ },
   ),
   webServer: [
     {
