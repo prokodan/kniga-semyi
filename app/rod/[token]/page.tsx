@@ -8,6 +8,7 @@ import { currentAccount } from "@/lib/auth/server";
 import { enterInviteRegion } from "@/lib/db/rod";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
+import { toFamilyRegion } from "@/lib/regions/redirect";
 import { requestAction } from "./actions";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +28,8 @@ export default async function RodInvitePage({ params, searchParams }: { params: 
   if (!rodScreens()) notFound();
   const { token } = await params;
   const sp = await searchParams;
+  // книга пригласившего на хосте другого региона — туда: и своя книга, и запрос должны быть там же
+  await toFamilyRegion(token, `/rod/${token}`);
   await enterInviteRegion(token);
   const s = rodScreens()!;
   const { t } = await getT();
