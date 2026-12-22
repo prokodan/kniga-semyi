@@ -9,6 +9,7 @@
 // - поколение не храним — его считает layout.ts по рёбрам.
 import { factPeople, sameEntity } from "@/lib/pipeline/entities";
 import { genderFromAnswers } from "@/lib/book/narrator";
+import type { FamilySource } from "@/lib/source-rules";
 import type { FamilyEntity, FamilyRelation, FamilyRelationKind, StoryFact, Storyteller, TreeGender } from "@/lib/types";
 import { isKinOnlyName, KO_PARTICLE, parseKin, plainName, TR_KIN_TAIL, type Kin, type KinStep } from "./kinship";
 import { parseKinPhrase, type KinPhrase } from "./kin-phrase";
@@ -101,6 +102,8 @@ export interface TreeSource {
    * внуков») в прямую родню не ставим. Нет / false — как раньше: первое слово родства.
    */
   kin?: boolean;
+  /** Р1в: чья это семья — по ней loadTree решает флаги древа. Нет (тестовое хранилище) — флаги древа выключены */
+  family?: { labs: string[] | null; source: FamilySource };
   /** Р1в: чьё родство не поняли — id человека → как сказано в рассказе; уточнит семья («Ещё в рассказах») */
   unclear?: Record<string, string>;
   storytellers: TreeStoryteller[];

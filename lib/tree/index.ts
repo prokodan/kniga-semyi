@@ -6,6 +6,7 @@ import { applyPlanToRepo, getTreeRepo, type TreeRepo } from "./repo";
 export { entityPhotoPath } from "./repo";
 import { createTreeEditor } from "./edit";
 import { saveSpelling } from "@/lib/spelling/store";
+import { flagFor } from "@/lib/source-flag";
 import { bookRepoOrNull } from "@/lib/db/book";
 import { withNativeTexts } from "@/lib/book/texts";
 
@@ -22,7 +23,7 @@ export async function loadTree(
   opts: { write?: boolean; viewer?: string | null; repo?: TreeRepo; layout?: LayoutOptions } = {},
 ): Promise<{ model: TreeModel; source: TreeSource }> {
   const repo = opts.repo ?? getTreeRepo();
-  const src = await withNativeChapters(await repo.load(familyId));
+  const src = withFlags(await withNativeChapters(await repo.load(familyId)));
   const plan = planTree(src);
   if (opts.write && !planIsEmpty(plan)) {
     try {
@@ -33,6 +34,15 @@ export async function loadTree(
   }
   const merged = applyPlan(src, plan);
   return { model: layoutTree(merged, plan.claims, opts.viewer, opts.layout), source: merged };
+}
+
+/**
+ * Флаги древа — здесь, а не у каждого вызывающего: экран, правки, PDF, сказка и сборка главы должны видеть одно и то же древо.
+ * kin_phrases (Р1в, #1688) — составное родство.
+ */
+function withFlags(src: TreeSource): TreeSource {
+  if (!src.family) return src;
+  return { ...src, kin: flagFor("kin_phrases", { familyId: src.familyId, ...src.family }) };
 }
 
 /**

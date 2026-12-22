@@ -4,7 +4,7 @@ import "server-only";
 // Таблицы: family_relations, family_entities (+ birth_year, death_year, gender, same_as), storytellers.entity_id,
 // stories.facts (только чтение).
 import { entityPhotoFromDb, treeRepo } from "@/lib/db/tree";
-import type { FamilyEntity, FamilyRelation, Story, Storyteller } from "@/lib/types";
+import type { Family, FamilyEntity, FamilyRelation, Story, Storyteller } from "@/lib/types";
 import type { TreeChapter, TreeEdge, TreeSource } from "./build";
 import { sameAny } from "@/lib/i18n/case";
 import { TreeConflictError, type NewPerson, type PersonPatch, type TreeRepo } from "./store";
@@ -16,7 +16,7 @@ export { applyPlanToRepo, TreeConflictError, type TreeRepo } from "./store";
 const g = globalThis as {
   __entityMemory?: Map<string, FamilyEntity>;
   __treeMemory?: FamilyRelation[];
-  __familyMemoryStore?: { storytellers: Map<string, Storyteller>; stories: Map<string, Story> };
+  __familyMemoryStore?: { families?: Map<string, Family>; storytellers: Map<string, Storyteller>; stories: Map<string, Story> };
 };
 
 export class MemoryTreeRepo implements TreeRepo {
@@ -32,8 +32,10 @@ export class MemoryTreeRepo implements TreeRepo {
     const chapters: TreeChapter[] = [...(store?.stories.values() ?? [])]
       .filter((s) => s.family_id === familyId && !s.parent_story_id && s.status !== "skipped")
       .map((s) => ({ id: s.id, storyteller_id: s.storyteller_id, facts: s.facts ?? [], question_id: s.question_id ?? null, text_ru: s.text_ru ?? null }));
+    const family = store?.families?.get(familyId);
     return structuredClone({
       familyId,
+      ...(family ? { family: { labs: family.labs ?? null, source: family.source } } : {}),
       entities: [...this.entities.values()].filter((e) => e.family_id === familyId),
       storytellers: [...(store?.storytellers.values() ?? [])].filter((s) => s.family_id === familyId),
       chapters,
