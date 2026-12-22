@@ -136,6 +136,7 @@ export const tale: Record<keyof typeof RU, string> = {
   "tale.hero.any": "the hero is your grandfather or grandmother",
   "tale.for.legend": "Who is the fairy tale for? Tick the grandchildren — the tale will address them by name",
   "tale.for.note": "The grandchildren come from the family tree, names only. Someone missing? Add them to the tree.",
+  "tale.for.elsewhere": "Some grandchildren come from your family's other books. Everyone who can open this book will see their names in the tale.",
   "tale.for.finale": "At the end, say: “{hero}”",
   "tale.langs.aria": "Fairy tale language",
   "tale.langs.busy": "Translating…",

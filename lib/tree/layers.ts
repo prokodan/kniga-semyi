@@ -497,6 +497,16 @@ export interface FamilyLayer {
   opened: string[];
   /** Книги, до которых от открытой не дойти: «Эти книги пока не связаны» */
   apart: string[];
+  /** Р4а: люди без связей, которых рассказчик СВОЕЙ книги назвал словом родства («внучка Алина»): карточки обоих и слово */
+  said: SaidKin[];
+}
+
+/** Кем приходится person рассказчику narrator (id карточек): ряд от него (+2 — внуки) и слово по-русски */
+export interface SaidKin {
+  person: string;
+  narrator: string;
+  rel: number;
+  word: string;
 }
 
 export interface AssembleOptions {
@@ -572,7 +582,16 @@ export function assembleFamily(list: readonly LayerBook[], links: readonly LinkR
   }
   const branches = [...counts].map(([gate, count]) => ({ gate: id.get(gate)!, count, distance: reach.gates.get(gate)! })).sort((x, y) => x.distance - y.distance || y.count - x.count || (x.gate < y.gate ? -1 : 1));
   const met = (b: LayerBook) => [...b.members.values()].some((m) => m.placed && (reach.open.has(people.key(m.id)) || reach.folded.has(people.key(m.id))));
-  return { model, cards, branches, opened: reach.opened.map((k) => id.get(k)!), apart: others.filter((b) => !met(b)).map((b) => b.familyId) };
+  // в общей модели подпись даёт только рассказчик открытой книги; слова остальных — отсюда, каждое от лица своего рассказчика
+  const said = books.flatMap((b) => {
+    const narrator = b.model.viewer ? cardId(b.model.viewer) : undefined;
+    if (!narrator) return [];
+    return [...b.model.nodes, ...b.model.hidden].flatMap((n): SaidKin[] => {
+      const person = n.loose && n.rel !== null && n.label ? cardId(n.id) : undefined;
+      return person ? [{ person, narrator, rel: n.rel!, word: n.label!.ru }] : [];
+    });
+  });
+  return { model, cards, branches, opened: reach.opened.map((k) => id.get(k)!), apart: others.filter((b) => !met(b)).map((b) => b.familyId), said };
 }
 
 const updatedAt = (m: Member) => (m.entity as TreePerson & Partial<Pick<FamilyEntity, "updated_at">>).updated_at ?? "";

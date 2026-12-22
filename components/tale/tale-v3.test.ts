@@ -73,3 +73,20 @@ describe("TaleBook: вид v3 не меняет действия", () => {
     expect(render(true)).toContain("underline");
   });
 });
+
+describe("внуки из других книг семьи (Р4а, флаг family_names)", () => {
+  const html = (initial: TaleView) => renderToStaticMarkup(h(TaleBook, { token: "tok", initial, v3: true }));
+  const both: TaleBaseView = { ...base, grandchildren: [...base.grandchildren, { id: "g2", name: "Тимур", checked: true, elsewhere: true }] };
+
+  it("пометка под именами — только когда такие внуки есть", () => {
+    expect(html(view({ base, access: access({}) }))).not.toContain("tale-elsewhere");
+    expect(html(view({ base: both, access: access({}) }))).toContain('data-testid="tale-elsewhere"');
+  });
+
+  it("обложка готовой сказки — имена, для кого она написана, а не нынешний список", () => {
+    const ready = view({ status: "ready", title: "Сказка", base: both, access: access({}), cover: page("data:,c"), pages: [page("data:,a")], illustrated: 1 });
+    const cover = (v: TaleView) => html(v).split("tale-elsewhere")[0];
+    expect(cover(ready)).toMatch(/Алин[^<]*Тимур/); // без сохранённых имён — как раньше, по списку
+    expect(cover({ ...ready, dedication: [{ name: "Алина", nameKo: "" }] })).not.toMatch(/Алин[^<]*Тимур/);
+  });
+});

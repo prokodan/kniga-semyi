@@ -7,6 +7,7 @@
 //   • одна карточка внешности героев на все картинки (культурный пакет семьи → явная внешность, а не догадка модели).
 import type { NarratorGender } from "@/lib/book/narrator";
 import type { TreeModel } from "@/lib/tree/layout";
+import type { FamilyCard, SaidKin } from "@/lib/tree/layers";
 import { inOrder } from "@/lib/tree/order";
 import type { BookLang } from "@/lib/types";
 
@@ -21,15 +22,21 @@ export interface TaleGrandchild {
   birthYear: number | null;
   /** #474: имя хангылем из древа (name_ko), только имя; нет — null (в корейском посвящении останется кириллица) */
   nameKo: string | null;
+  /** Р4а (флаг family_names): внук назван только в других книгах семьи — его id во всех книгах. Нет поля — внук из этой книги */
+  elsewhere?: string[];
 }
+
+const saidGrandchild = (rel: number | null, word: string | undefined) => rel === 2 && /^(внучка|внук)$/i.test(word ?? "");
 
 /**
  * Внуки рассказчика: дети детей рассказчика и его супруга (рёбра parent) плюс люди без связей в ряду внуков (+2,
  * «внучка Алина» из рассказа). Без имени (только «внук») — не берём: сказке нужно имя. Порядок — по году рождения.
  * Тот же состав, что `treeForBook(...).core.children.list[].grandchildren` + `looseGrandchildren`, но без предела
  * BRANCH_KIDS (там у большой ветви внуки уходят на свою страницу).
+ * said (Р4а, слой «семья»): внуки без связей, названные в других книгах, — только если рассказчик той книги сам наш
+ * рассказчик или его супруг. Внуков брата, сестры и любой другой родни не берём.
  */
-export function grandchildrenFromTree(model: TreeModel): TaleGrandchild[] {
+export function grandchildrenFromTree(model: TreeModel, said: readonly SaidKin[] = []): TaleGrandchild[] {
   const all = [...model.nodes, ...model.hidden];
   const byId = new Map(all.map((n) => [n.id, n]));
   const root = model.viewer && byId.has(model.viewer) ? model.viewer : null;
@@ -42,7 +49,9 @@ export function grandchildrenFromTree(model: TreeModel): TaleGrandchild[] {
   const kids = [...new Set([...parentsOfRoot].flatMap(children))];
   const kidsAndSpouses = [...new Set([...kids, ...kids.flatMap(spouses)])].filter((id) => !parentsOfRoot.has(id));
   const gk = new Set(kidsAndSpouses.flatMap(children).filter((id) => !parentsOfRoot.has(id) && !kids.includes(id)));
-  for (const n of all) if (n.loose && n.rel === 2 && /^(внучка|внук)$/i.test(n.label?.ru ?? "")) gk.add(n.id);
+  for (const n of all) if (n.loose && saidGrandchild(n.rel, n.label?.ru)) gk.add(n.id);
+  // связи важнее слов: у кого в семье есть место на древе — решает оно
+  for (const s of said) if (parentsOfRoot.has(s.narrator) && saidGrandchild(s.rel, s.word) && byId.get(s.person)?.loose) gk.add(s.person);
   const out: TaleGrandchild[] = [];
   const seen = new Set<string>();
   // Р1г (#1692, флаг tree_order): порядок и выбор из тёзок — по общему правилу древа, а не по порядку строк базы
@@ -56,10 +65,26 @@ export function grandchildrenFromTree(model: TreeModel): TaleGrandchild[] {
   return out.sort((a, b) => (a.birthYear ?? 9999) - (b.birthYear ?? 9999));
 }
 
+/**
+ * Р4а (флаг family_names, docs/v3/ROD.md §3.6): внуки этой книги — как есть, к ним — внуки этого же рассказчика из слоя «семья»
+ * (другие книги, открытые тому, кто смотрит). Только имена. Тёзка внука этой книги второй раз не появляется.
+ */
+export function withFamilyGrandchildren(own: readonly TaleGrandchild[], layer: { model: TreeModel; cards: Record<string, Pick<FamilyCard, "books">>; said: readonly SaidKin[] }): TaleGrandchild[] {
+  const ids = new Set(own.map((g) => g.id));
+  const names = new Set(own.map((g) => g.name.toLowerCase()));
+  const more = grandchildrenFromTree(layer.model, layer.said)
+    .filter((g) => !ids.has(g.id) && !names.has(g.name.toLowerCase()))
+    .map((g) => ({ ...g, elsewhere: [...new Set([g.id, ...(layer.cards[g.id]?.books.map((b) => b.personId) ?? [])])] }));
+  return more.length ? [...own, ...more].sort((a, b) => (a.birthYear ?? 9999) - (b.birthYear ?? 9999)) : [...own];
+}
+
+/** Все id внука: у человека из других книг карточка может смениться (связали, разъединили), а снятая галочка должна остаться */
+export const grandchildIds = (g: TaleGrandchild): string[] => g.elsewhere ?? [g.id];
+
 /** Выбранные внуки: по умолчанию все; семья снимает галочку — id в excluded. Новый внук в древе — отмечен сам. */
 export function pickGrandchildren(all: readonly TaleGrandchild[], excluded: readonly string[] | null | undefined): TaleGrandchild[] {
   const off = new Set(excluded ?? []);
-  return all.filter((g) => !off.has(g.id));
+  return all.filter((g) => !grandchildIds(g).some((id) => off.has(id)));
 }
 
 // ---------------- только имя ----------------
