@@ -11,6 +11,7 @@ import books_nav from "./books_nav";
 import bot_v2 from "./bot_v2";
 import country_gate_v1 from "./country_gate_v1";
 import design_v3 from "./design_v3";
+import family_names from "./family_names";
 import family_recipe from "./family_recipe";
 import family_recipe_v2 from "./family_recipe_v2";
 import family_region from "./family_region";
@@ -61,6 +62,7 @@ export const DEFS = {
   bot_v2,
   country_gate_v1,
   design_v3,
+  family_names,
   family_recipe,
   family_recipe_v2,
   family_region,
