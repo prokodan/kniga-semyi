@@ -2,7 +2,7 @@
 // «На каких языках книга?» и разбор ответа формы. Чистые функции без server-only: их зовут и страница /start
 // (варианты пропсом в форму), и POST /api/families (проверка), и тесты.
 import { CULTURE_PACKS, normalizePacks, packOnStart } from "@/content/packs";
-import { canBook, canTell, culturePackOf, hasVoice, listedLanguages } from "@/lib/i18n/languages";
+import { askLangs, canBook, canTell, culturePackOf, hasVoice, isAskLang, listedLanguages, type AskLangCode } from "@/lib/i18n/languages";
 import { ALL_BOOK_LANGS, anyBookLangChoices, BOOK_LANG_CHOICES, bookLangAllowed } from "@/lib/pipeline/langs";
 import type { BookLang, SpokenLang } from "@/lib/types";
 
@@ -349,28 +349,28 @@ export const ROOTS_TITLE: Readonly<Record<string, string>> = {
 };
 
 /**
- * Язык вопросов: «По-казахски» — по-казахски (где готов клип), остальное — по-русски (#234, Д9). Л2d: «По-английски» /
- * «По-украински» — en / uk: клипов нет (голос — волна Л3), вопросы показываются текстом, без озвучки.
+ * Язык вопросов по варианту рассказа — из реестра (#1676: isAskLang, слои spoken и questions): рассказ целиком на языке, на
+ * котором есть вопросы, — на нём; составные варианты («ru,kk», «ru,koryo») и корё мар — по-русски (#234, Д9).
  */
-export function questionVoiceLang(spoken: string): "ru" | "kk" | "en" | "uk" | "ko" | "tr" {
-  return spoken === "kk" || spoken === "en" || spoken === "uk" || spoken === "ko" || spoken === "tr" ? spoken : "ru";
+export function questionVoiceLang(spoken: string): AskLangCode {
+  return isAskLang(spoken) ? spoken : "ru";
 }
 
 /**
- * Л2d: подпись /start без ▶ образца — «вопросы будут текстом» (en / uk до волны Л3; Л8d: ko — так же). Х2 (решение 19.12): у
- * языка с голосом вопросов (слой «вопросы» реестра, `hasVoice`) подписи нет — голос звучит на экране записи, хотя образца на
- * /start нет. А2-доп (20.12): образцы ▶ — у всех языков с голосом (lib/voice/start-samples.ts); «текстом» — только без голоса.
+ * Л2d: подпись /start без ▶ образца — «вопросы будут текстом»: только у языка вопросов без голоса (Х2, решение 19.12; реестр:
+ * `hasVoice`). Есть голос — подписи нет: он звучит на экране записи, хотя образца на /start нет. voiced — для тестов.
  */
-export const textOnlyQuestions = (spoken: string): boolean =>
-  (spoken === "en" || spoken === "uk" || spoken === "ko" || spoken === "tr") && !hasVoice(questionVoiceLang(spoken));
+export const textOnlyQuestions = (spoken: string, voiced: (code: string) => boolean = hasVoice): boolean => !voiced(questionVoiceLang(spoken));
 
 /**
- * Х2: подпись рядом с языком рассказа без ▶ образца на /start. en / uk / ko / tr: голос вопросов есть — без подписи (null), нет —
- * «вопросы будут текстом». ru / kk (и корё мар) — как раньше: образца нет — «голос скоро» (клип ещё не готов).
+ * Х2: подпись рядом с языком рассказа без ▶ образца на /start. ru / kk (и составные варианты, корё мар) — как раньше: свой клип
+ * ещё не готов — «голос скоро». Любой другой язык реестра (#1676): голос вопросов есть — без подписи (null), нет — «вопросы
+ * будут текстом».
  */
-export function startVoiceNote(spoken: string): "lang.live.textOnly" | "start.v3.voiceSoon" | null {
-  if (spoken === "en" || spoken === "uk" || spoken === "ko" || spoken === "tr") return textOnlyQuestions(spoken) ? "lang.live.textOnly" : null;
-  return "start.v3.voiceSoon";
+export function startVoiceNote(spoken: string, voiced: (code: string) => boolean = hasVoice): "lang.live.textOnly" | "start.v3.voiceSoon" | null {
+  const lang = questionVoiceLang(spoken);
+  if (lang === "ru" || lang === "kk") return "start.v3.voiceSoon";
+  return textOnlyQuestions(spoken, voiced) ? "lang.live.textOnly" : null;
 }
 
 /**
@@ -384,8 +384,9 @@ export type AskLine =
   | { key: "start.v3.changes.askVoiced" | "start.v3.changes.askText"; lang: AskLang };
 
 /** Языки рассказа целиком, у которых строка «Что изменится» идёт по реестру (названия — в словарях на 6 языках). */
-export const ASK_LANGS = ["en", "uk", "ko", "tr"] as const;
-export type AskLang = (typeof ASK_LANGS)[number];
+export type AskLang = Exclude<AskLangCode, "ru" | "kk">;
+/** #1676: из реестра — новый язык с вопросами попадает сюда сам (название в ASK_LANG_KEY потребует проверка типов). */
+export const ASK_LANGS: readonly AskLang[] = askLangs().filter((l): l is AskLang => l !== "ru" && l !== "kk");
 /** Название языка вопросов в строке «Что изменится» («по-английски», «in English»…) — словари start.ts на 6 языках. */
 export const ASK_LANG_KEY = {
   en: "start.v3.lang.en",
@@ -393,13 +394,13 @@ export const ASK_LANG_KEY = {
   ko: "start.v3.lang.ko",
   tr: "start.v3.lang.tr",
 } as const satisfies Record<AskLang, string>;
-const isAskLang = (s: string): s is AskLang => (ASK_LANGS as readonly string[]).includes(s);
+const isWholeAsk = (s: string): s is AskLang => (ASK_LANGS as readonly string[]).includes(s);
 
 export function startAskLine(spoken: string, voiced: (code: string) => boolean = hasVoice): AskLine {
   if (spoken === "kk") return { key: "start.v3.changes.askKk" };
   if (spoken === "ru,koryo") return { key: "start.v3.changes.askKoryo" };
   if (spoken === "ru,kk") return { key: "start.v3.changes.askRuKk" };
-  if (isAskLang(spoken)) return { key: voiced(spoken) ? "start.v3.changes.askVoiced" : "start.v3.changes.askText", lang: spoken };
+  if (isWholeAsk(spoken)) return { key: voiced(spoken) ? "start.v3.changes.askVoiced" : "start.v3.changes.askText", lang: spoken };
   return { key: "start.v3.changes.askRu" };
 }
 

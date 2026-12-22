@@ -9,6 +9,7 @@ import type { Locale } from "@/lib/i18n/locales";
 const SCREENS = [
   "app/(family)/record/[token]/Welcome.tsx",
   "app/(family)/record/[token]/RecordFlow.tsx",
+  "app/(family)/record/[token]/PaywallCard.tsx",
   "app/(family)/record/[token]/RecordChooser.tsx",
   "app/(family)/record/[token]/QuestionLangChip.tsx",
   "app/(family)/record/[token]/followup-line.ts",

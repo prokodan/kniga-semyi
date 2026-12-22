@@ -33,6 +33,7 @@ import { chipVoicedLangs, spokenIdOf } from "./question-lang";
 import { StoryLocale } from "./StoryLocale";
 import { familyEditionState } from "../../_ui/edition-server";
 import { editionCards } from "@/components/edition/edition-view";
+import { phrase } from "@/lib/interview/phrases";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -176,6 +177,9 @@ export default async function RecordPage({
   const editionState = await familyEditionState(view.family);
   const editionWall = editionState && !editionState.current ? editionCards(editionState, view.family.culture_packs ?? []) : null;
 
+  // #1677 (решение Данила 21.12): стену оплаты читает плательщик — она на языке интерфейса; без interview_lang_full — как было
+  const payLocale = storyLoc ? (await getT()).locale : null;
+
   // Д3a (флаг design_v3): экран записи v3 — RecordFlow рисует тёмный экран с шапкой семьи сам; «Сообщить о проблеме» — ниже,
   // на светлой полосе (форма в прежних светлых токенах). Без флага — разметка как была.
   return (
@@ -197,6 +201,7 @@ export default async function RecordPage({
       {...(recipeOn ? { recipeInvite: true } : {})}
       {...(langChip ? { langChip } : {})}
       {...(editionWall ? { editionWall } : {})}
+      {...(payLocale ? { payIn: { locale: payLocale, text: phrase("paywall:locked", payLocale) } } : {})}
       // Л2d: рассказ на языке без голоса — вопросы только текстом; Л4c: ko / en / uk (ТР4 — tr) с голосом — речь на этом языке
       {...(textOnly ? { textOnly: true } : nativeAsk ? { askLang: nativeAsk } : {})}
       />
