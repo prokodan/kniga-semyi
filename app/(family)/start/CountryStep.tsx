@@ -55,7 +55,7 @@ export async function CountryStep({ initial, keep, v3 = false, gate = false }: {
           {t("start.country.hint")}
         </span>
       </label>
-      <button type="submit" className={c.submit}>
+      <button type="submit" className={c.submit} data-testid="start-country-next">
         {t("start.country.next")}
       </button>
     </form>

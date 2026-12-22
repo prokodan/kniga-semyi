@@ -44,7 +44,7 @@ test("/start: без галочки нельзя, политика поверх 
   await test.step("политика — в новой вкладке, версия и дата внизу, «Назад» закрывает", async () => {
     const [doc] = await Promise.all([page.waitForEvent("popup"), page.getByRole("link", { name: "Политикой конфиденциальности" }).click()]);
     await doc.setViewportSize(SIZE);
-    await expect(doc).toHaveURL(/\/legal\/privacy\?from=%2Fstart$/);
+    await expect(doc).toHaveURL(/\/legal\/privacy\?from=%2Fstart%3Fcountry%3DKZ$/);
     await expect(doc.getByRole("heading", { level: 1, name: /Политика конфиденциальности/ })).toBeVisible();
     await expect(doc.getByTestId("legal-version")).toHaveText(/^Версия 1\.0 от \d{2}\.\d{2}\.\d{4}$/);
     await expect(doc.getByText("не используются для обучения моделей ИИ", { exact: false })).toBeVisible();
