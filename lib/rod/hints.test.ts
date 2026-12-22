@@ -14,6 +14,8 @@ import type { RodService } from "./service";
 import { Clock, join, memoryBed, refusal, rodOf, sqlBed, type Bed, type TestBook } from "./testing/bed";
 
 vi.mock("server-only", () => ({}));
+const tree = vi.hoisted(() => ({ shown: vi.fn<(viewer: string, to: { family: string; person: string }) => Promise<boolean>>() }));
+vi.mock("@/lib/tree/rod-layer", async (orig) => ({ ...(await orig<typeof import("@/lib/tree/rod-layer")>()), rodShown: tree.shown }));
 
 let pg: PGlite;
 let db: Db;
@@ -282,5 +284,27 @@ describe("флаг и ответ юриста", () => {
     // и с ответом юриста без базы и ключей открытым текстом ничего не храним
     vi.stubEnv("ROD_LEGAL_OK", "1");
     expect(hintService()).toBeNull();
+  });
+
+  it("hintService() сам спрашивает у древа Рода, видно ли человека: нет — отказ, да — подсказка дошла", async () => {
+    vi.stubEnv("DATABASE_URL", "");
+    vi.stubEnv("VERCEL_ENV", "");
+    vi.stubEnv("FLAGS_ON", "rod_v1");
+    const g = globalThis as { __rodMemory?: unknown };
+    const bed = memoryBed();
+    g.__rodMemory = bed.store;
+    try {
+      const [a, b] = [await bed.book(), await bed.book()];
+      await join(rodOf(bed), a, b);
+      const to = { family: b.familyId, person: b.people[0]! };
+      tree.shown.mockResolvedValueOnce(false);
+      await expect(hintService()!.send(a, { to, text: TEXT })).rejects.toMatchObject({ code: "wrong_person" });
+      tree.shown.mockResolvedValueOnce(true);
+      await hintService()!.send(a, { to, text: TEXT });
+      expect(tree.shown.mock.calls).toEqual([[a.familyId, to], [a.familyId, to]]);
+      expect((await hintService()!.list(b)).map((h) => [h.personId, h.text])).toEqual([[to.person, TEXT]]);
+    } finally {
+      delete g.__rodMemory;
+    }
   });
 });

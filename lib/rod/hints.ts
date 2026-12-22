@@ -45,8 +45,8 @@ export interface HintView {
 }
 
 /**
- * Показывают ли этого человека этой книге. Знает сборка древа Рода (чат Р5б); без неё — строже: правила показа по карточке, а у
- * книги с «только линия предка» — одни якоря.
+ * Показывают ли этого человека этой книге. Знает сборка древа Рода (rodShown, Р5б). HintService без неё — строже: правила показа по
+ * карточке, а у книги с «только линия предка» — одни якоря.
  */
 export type PersonShown = (viewer: string, to: HintTarget) => Promise<boolean>;
 
@@ -197,9 +197,12 @@ export class HintService {
   }
 }
 
+/** Кого видно, решает древо Рода (Р5б). Не передали свою — берём её: забыть и пропустить лишнего нельзя. */
+const treeShown: PersonShown = async (viewer, to) => (await import("@/lib/tree/rod-layer")).rodShown(viewer, to);
+
 /** null — подсказок нет: флаг выключен, закрыто до письменного ответа юриста, нет базы или ключей семьи. */
 export function hintService(o: { shown?: PersonShown } = {}): HintService | null {
   if (!flag("rod_v1")) return null;
   const b = hintBackend();
-  return b ? new HintService({ ...b, rules: displayRules, shown: o.shown }) : null;
+  return b ? new HintService({ ...b, rules: displayRules, shown: o.shown ?? treeShown }) : null;
 }
