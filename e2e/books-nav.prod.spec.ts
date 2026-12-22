@@ -39,12 +39,14 @@ test("#1709 books_nav выключен: на странице готовой к�
   await skipWelcome(page, token);
   const family_id = await familyIdByToken(token);
   const db = createClient(url!, key!, { auth: { persistSession: false } });
-  const { data } = await db.from("storytellers").select("id, families(culture_packs)").eq("family_id", family_id).single();
-  const who = data as unknown as { id: string; families: { culture_packs: string[] | null } };
+  const { data: teller, error } = await db.from("storytellers").select("id").eq("family_id", family_id).single();
+  const { data: family, error: e2 } = await db.from("families").select("culture_packs").eq("id", family_id).single();
+  expect(error ?? e2).toBeNull();
+  const who = teller as { id: string };
   const text = "Родился я в Уштобе.";
   const story = await db.from("stories").insert({ family_id, storyteller_id: who.id, block: "roots", question_id: "roots-01", transcript: text, text_ru: text, title: "Уштобе", status: "ready", duration_sec: 30 });
   expect(story.error).toBeNull();
-  const ids = spineFor(who.families.culture_packs).filter((i) => i.level === "must" && !i.newQuestion).map((i) => i.questions[0]!);
+  const ids = spineFor((family as { culture_packs: string[] | null }).culture_packs).filter((i) => i.level === "must" && !i.newQuestion).map((i) => i.questions[0]!);
   const session = await db.from("sessions").insert({ family_id, storyteller_id: who.id, state: { skipped_question_ids: ids } });
   expect(session.error).toBeNull();
   await page.goto(`/f/${token}`);
