@@ -48,6 +48,7 @@ echo "новое: коммит ${app_commit:0:7}"
 cid=$(docker create "$REGISTRY/ops:$TAG")
 docker cp -q "$cid:/kz1/host/." "$ROOT/next"
 docker rm "$cid" > /dev/null
+caddy_same=0; cmp -s "$ROOT/next/Caddyfile" "$ROOT/Caddyfile" && caddy_same=1
 install -m 600 "$ROOT/env/kz1.env.new" "$ROOT/env/kz1.env"
 install -m 644 "$ROOT/next/compose.yaml" "$ROOT/next/Caddyfile" "$ROOT/next/env-from-lockbox.py" "$ROOT/"
 printf 'APP_IMAGE=%s\nOPS_IMAGE=%s\nAPP_PORT=%s\n' "$REGISTRY/app:$TAG" "$REGISTRY/ops:$TAG" "$APP_PORT" > "$ROOT/.env"
@@ -57,6 +58,8 @@ docker compose config -q
 docker compose run --rm migrate
 docker compose run --rm buckets
 docker compose up -d --remove-orphans
+# Файл подменён целиком: работающий caddy держит прежний, пока его не перезапустить.
+[ "$caddy_same" = "1" ] || docker compose restart caddy
 for _ in $(seq 1 60); do
   if curl -fsS --max-time 5 "http://127.0.0.1:$APP_PORT/api/health" > /dev/null 2>&1; then
     printf '%s' "$want" > "$ROOT/applied"

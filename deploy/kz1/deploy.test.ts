@@ -1,7 +1,7 @@
 // С2: файлы развёртывания kz1 — то, что проверяется без облака и докера: настройки из Lockbox, бакеты, секретов нет.
 // Настоящий запуск (Postgres 17, S3, контейнеры) — workflow kz1.
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -80,6 +80,12 @@ describe("файлы kz1", () => {
     const names = [...own.matchAll(/: "([a-z-]+)"/g)].map((m) => m[1]!);
     const script = /for b in ([a-z -]+); do/.exec(read("ops/buckets.sh"))![1]!.split(" ");
     expect(script.sort()).toEqual([...names, "backups"].sort());
+  });
+
+  it("сценарии исполняемые: права едут в образ и на машину как есть", () => {
+    const scripts = ["host/kz1-update.sh", ...readdirSync(join(DIR, "ops")).filter((f) => f.endsWith(".sh")).map((f) => `ops/${f}`)];
+    expect(scripts.length).toBeGreaterThan(5);
+    for (const f of scripts) expect(statSync(join(DIR, f)).mode & 0o111, f).not.toBe(0);
   });
 
   it("секретов в файлах нет: закрытых ключей, строк подключения с паролем", () => {
