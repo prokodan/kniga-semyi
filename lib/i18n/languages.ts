@@ -450,6 +450,24 @@ export function voicedSpokenLangs(on: (flag: FlagName) => boolean): LangCode[] {
   });
 }
 
+/**
+ * #1676: язык вопросов — язык рассказа (spoken в списке кода), на котором вопросы пишут (слой questions не off): ru, en, kk, ko,
+ * uk, tr. У корё мар слой вопросов off — рассказчика спрашивают по-русски. Новый язык попадает сюда из реестра, без правки списков.
+ */
+export type AskLangCode = {
+  [C in ListedLang<"spoken">]: Registry[C]["layers"]["questions"] extends { readonly status: "off" } ? never : C;
+}[ListedLang<"spoken">];
+
+/** #1676: на этом языке рассказа задают вопросы? Составные id («ru,kk»), корё мар и незнакомый код — false. */
+export function isAskLang(code: string): code is AskLangCode {
+  return isLangCode(code) && DEFS[code].layers.spoken.listed === true && DEFS[code].layers.questions.status !== "off";
+}
+
+/** #1676: языки вопросов в порядке реестра. */
+export function askLangs(): AskLangCode[] {
+  return LANG_CODES.filter(isAskLang) as AskLangCode[];
+}
+
 /** Языки интерфейса (= LOCALES: ru · en · kk · ko · uk; Л1b — у всех полный словарь, ui ≥ beta, за флагом i18n_v1). */
 export function uiLocales(): readonly [ListedLang<"ui">, ...ListedLang<"ui">[]] {
   return listedLanguages("ui");

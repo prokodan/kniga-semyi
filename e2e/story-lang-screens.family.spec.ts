@@ -3,7 +3,8 @@
 //  1) рассказ по-турецки, интерфейс ru (cookie ui_locale): приветствие и экран записи — по-турецки, хаб книги — по-русски;
 //  2) «Записали» (tr — «Kaydettik.») — плашка поверх экрана, исчезает сама; кнопка записи видна без прокрутки;
 //  3) чип «Вопросы» — в одной строке с «← К книге», справа, касание ≥ 48 px;
-//  4) над уточнением нет служебной строки «… sorusuna bir ek sorudur.».
+//  4) над уточнением нет служебной строки «… sorusuna bir ek sorudur.»;
+//  5) стена оплаты после «Корней» (#1677) — на языке интерфейса (ru): платит тот, кто завёл книгу; шапка экрана — по-турецки.
 // Снимки — e2e-screens/story-lang/.
 import { expect, test, type Page } from "@playwright/test";
 import { audioFile } from "./support";
@@ -83,5 +84,22 @@ test("рассказ по-турецки, интерфейс ru: приветс�
     await expect(saved).toBeHidden({ timeout: 6_000 }); // 2,5 с + запас
     await recordButtonVisibleWithoutScroll(page);
     await shot(page, "03-followup");
+  });
+
+  await test.step("стена оплаты — на языке интерфейса (ru), экран вокруг неё — по-турецки (#1677)", async () => {
+    // не проходим «Корни» целиком: сессия «ждёт оплату» — ответ ручки, как у движка (текст — на языке рассказа)
+    await page.route("**/api/sessions", (r) =>
+      r.fulfill({ json: { sessionId: "e2e-paywall", question: null, paywall: { kind: "book", message: "Bu bölüm hediyemiz, sizde kalacak. Diğer bölümleri kaydetmek için bir kitap seçin." } } }),
+    );
+    await page.goto(`${url.replace("/f/", "/record/")}?welcome=done`);
+    const wall = page.locator('section[aria-labelledby="paywall-title"]');
+    await expect(wall.getByRole("heading", { name: "Глава «Корни» записана" })).toBeVisible({ timeout: 30_000 });
+    await expect(wall.getByText("Чтобы записать остальные главы, выберите книгу.")).toBeVisible();
+    await expect(wall.getByRole("link", { name: "Выбрать книгу", exact: true })).toBeVisible();
+    await expect(wall.getByRole("link", { name: "Посмотреть главу «Корни»" })).toBeVisible();
+    await expect(wall.getByText(/Kökler|Kitap seçin|hediyemiz/)).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "← Kitaba" })).toBeVisible(); // остальной экран — на языке рассказа
+    await shot(page, "04-paywall");
+    await page.unroute("**/api/sessions");
   });
 });

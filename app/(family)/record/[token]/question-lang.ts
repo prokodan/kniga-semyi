@@ -4,7 +4,7 @@
 import { questionVoiceLang, SPOKEN_CHOICES, spokenChoicesV3, type SpokenOn } from "@/lib/interview/start-choices";
 import type { SpokenLang } from "@/lib/types";
 import type { FlagName } from "@/lib/flags/registry";
-import { voicedSpokenLangs } from "@/lib/i18n/languages";
+import { voicedSpokenLangs, type AskLangCode } from "@/lib/i18n/languages";
 import { isPhraseLang, type PhraseLang } from "@/lib/interview/phrases/types";
 
 /** Язык вопросов с клипами библиотеки (как LibraryLang в lib/voice/library-texts.ts, без server-only). */
@@ -35,8 +35,8 @@ export function spokenLangsOf(id: string, spokenKkOn: SpokenOn): SpokenLang[] | 
   return c ? [...c.langs] : null;
 }
 
-/** Язык вопросов: ru | kk; Л2d — en | uk (только текстом, без голоса); Л8d — ko (spoken_ko); ТР2 — tr (spoken_tr; ТР4 — голосом, как en / uk). */
-export const askLangOf = (spokenId: string): "ru" | "kk" | "en" | "uk" | "ko" | "tr" => questionVoiceLang(spokenId);
+/** Язык вопросов варианта — из реестра языков (#1676: слои spoken и questions). */
+export const askLangOf = (spokenId: string): AskLangCode => questionVoiceLang(spokenId);
 
 /**
  * З1 (#5): языки листа «Вопросы» с голосом — из реестра (voicedSpokenLangs: голос вопросов есть, флаг spoken_<язык> включён),

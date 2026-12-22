@@ -60,6 +60,7 @@ export const TRANSLATED = [
   "app/(family)/record/[token]/page.tsx",
   "app/(family)/record/[token]/RecordChooser.tsx",
   "app/(family)/record/[token]/RecordFlow.tsx",
+  "app/(family)/record/[token]/PaywallCard.tsx",
   "app/(family)/record/[token]/Welcome.tsx",
   "app/(family)/record/[token]/question-line.tsx",
   "components/recorder/Recorder.tsx",

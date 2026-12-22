@@ -1,8 +1,9 @@
 // #233: стартовая анкета — варианты и разбор ответа формы.
 import { describe, expect, it } from "vitest";
 import { CULTURE_PACKS, normalizePacks, resolveBank } from "@/content/packs";
-import { canBook, canTell } from "@/lib/i18n/languages";
+import { askLangs, canBook, canTell, hasVoice, LANG_CODES, layerOf, layerStatus } from "@/lib/i18n/languages";
 import {
+  ASK_LANGS,
   bookChoices,
   bookChoicesFor,
   bookChoicesV3,
@@ -19,6 +20,7 @@ import {
   startDefaultsFor,
   startSummary,
   startSummaryParts,
+  startVoiceNote,
   textOnlyQuestions,
   traditionChoices,
   traditionsShort,
@@ -232,6 +234,31 @@ describe("Л2d (#1309): рассказ по-английски и по-укра�
     expect(questionVoiceLang("tr")).toBe("tr");
     expect(textOnlyQuestions("kk")).toBe(false);
     expect(startSummaryParts("en", "ru").spoken).toBe("по-английски");
+  });
+});
+
+describe("#1676: язык вопросов и подпись /start — из реестра языков, без списков", () => {
+  it("каждый язык реестра, на котором рассказывают и есть вопросы, — на нём и спрашивают; остальное — по-русски", () => {
+    for (const c of LANG_CODES) {
+      const asks = layerOf(c, "spoken").listed === true && layerStatus(c, "questions") !== "off";
+      expect(questionVoiceLang(c), c).toBe(asks ? c : "ru");
+    }
+    expect(askLangs()).toEqual(["ru", "en", "kk", "ko", "uk", "tr"]);
+    for (const id of ["koryo", "ru,kk", "ru,koryo", "de", ""]) expect(questionVoiceLang(id), id).toBe("ru");
+  });
+
+  it("подпись: язык без голоса — «текстом», с голосом — без подписи; ru, kk и составные — «голос скоро»", () => {
+    const mute = (code: string) => code === "ru" || code === "kk";
+    for (const c of ASK_LANGS) {
+      expect(textOnlyQuestions(c, mute), c).toBe(true);
+      expect(startVoiceNote(c, mute), c).toBe("lang.live.textOnly");
+      expect(textOnlyQuestions(c), c).toBe(!hasVoice(c));
+      expect(startVoiceNote(c), c).toBe(hasVoice(c) ? null : "lang.live.textOnly");
+    }
+    for (const id of ["ru", "kk", "ru,kk", "ru,koryo", "koryo"]) {
+      expect(startVoiceNote(id), id).toBe("start.v3.voiceSoon");
+      expect(textOnlyQuestions(id), id).toBe(false);
+    }
   });
 });
 

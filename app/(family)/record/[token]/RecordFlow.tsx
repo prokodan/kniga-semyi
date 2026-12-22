@@ -47,7 +47,9 @@ import { createLeaveOnce } from "./leave-once";
 import { spokenPrompt } from "./kk-voice";
 import { QuestionLines, useQuestionLine, type LineLang } from "./question-line";
 import { RecipeInvite } from "./RecipeInvite";
-import { EditionCompare, SpreadSample } from "@/components/edition/EditionCompare";
+import { PaywallCard } from "./PaywallCard";
+import { StoryLocale } from "./StoryLocale";
+import type { Locale } from "@/lib/i18n/locales";
 import type { EditionCard } from "@/components/edition/edition-view";
 
 /** З1 (#2): плашка после записи — поверх экрана сверху (под вырезом iPhone), не сдвигает вёрстку. */
@@ -191,6 +193,11 @@ export function RecordFlow(props: {
    * ведёт на оплату с этим тарифом). Не задано — стена как сейчас.
    */
   editionWall?: EditionCard[];
+  /**
+   * #1677 (решение Данила 21.12): стена оплаты — на языке интерфейса (платит тот, кто завёл книгу), остальной экран — на языке
+   * рассказа. text — `paywall:locked` на этом языке (движок отдаёт его на языке рассказа). Не задан — флаг выключен: как было.
+   */
+  payIn?: { locale: Locale; text: string };
 }) {
   // 2C-2: поведение флагов v2+ — без условия: «Посмотреть главу» после законченной главы-раздела и подсказка про микрофон
   // (#414, interview_ux), хороший голос вопроса (#572, question_voice) и экран под голос (U2, voice_sync), запись до
@@ -665,6 +672,13 @@ export function RecordFlow(props: {
     speak([current.bridge, voiced].filter(Boolean).join(" "), { bridge: current.bridge });
   }
 
+  // #1677: стена оплаты — одна на обе ветки, на языке интерфейса (payIn); без payIn — на языке экрана, как было
+  const wall = (
+    <StoryLocale locale={props.payIn?.locale ?? null}>
+      <PaywallCard token={token} text={props.payIn?.text ?? paywall} {...(props.editionWall ? { cards: props.editionWall } : {})} v3={Boolean(props.v3)} />
+    </StoryLocale>
+  );
+
   // Д3a (флаг design_v3): экран записи v3 (макет docs/design/v3/source/Product.html, левый телефон): шапка семьи → «← К книге»
   // и прогресс по вопросам темы → крупный вопрос → внизу, в зоне большого пальца, запись. Состояния, кнопки, их порядок,
   // тексты и data-testid — те же, что в прежней разметке ниже (её не трогаем: без флага HTML тот же). Меняете поведение
@@ -739,22 +753,7 @@ export function RecordFlow(props: {
             </section>
           )}
 
-          {phase === "paywall" && (
-            <section className={REC_V3.card} aria-labelledby="paywall-title">
-              <h2 id="paywall-title" className={REC_V3.h2}>
-                {tr("record.paywall.title")}
-              </h2>
-              <p className={REC_V3.text}>{paywall}</p>
-              {props.editionWall && <EditionWall cards={props.editionWall} token={token} v3 />}
-              <Link href={`/checkout/${token}?from=record`} className={props.editionWall ? REC_V3.secondary : REC_V3.primary}>
-                {tr("record.chooseBook")}
-              </Link>
-              <Link href={`/f/${token}`} className={REC_V3.secondary}>
-                {tr("record.paywall.see")}
-              </Link>
-              <p className={REC_V3.soft}>{tr("record.paywall.note")}</p>
-            </section>
-          )}
+          {phase === "paywall" && wall}
 
           {phase === "finished" && (
             <div className="flex flex-col gap-4">
@@ -902,22 +901,7 @@ export function RecordFlow(props: {
         </section>
       )}
 
-      {phase === "paywall" && (
-        <section className={cardCls("paper", "md", "flex flex-col gap-4")} aria-labelledby="paywall-title">
-          <h2 id="paywall-title" className="font-serif text-2xl">
-            {tr("record.paywall.title")}
-          </h2>
-          <p className="text-elder text-ink">{paywall}</p>
-          {props.editionWall && <EditionWall cards={props.editionWall} token={token} />}
-          <Link href={`/checkout/${token}?from=record`} className={props.editionWall ? buttonCls("secondary") : `button ${buttonCls("primary", "lg", MAIN)}`}>
-            {tr("record.chooseBook")}
-          </Link>
-          <Link href={`/f/${token}`} className={buttonCls("secondary")}>
-            {tr("record.paywall.see")}
-          </Link>
-          <p className="text-sm text-muted">{tr("record.paywall.note")}</p>
-        </section>
-      )}
+      {phase === "paywall" && wall}
 
       {phase === "finished" && (
         <div className="flex flex-col gap-4">
@@ -1034,18 +1018,4 @@ function useSpeechLangOf(lang: "ko" | "en" | "uk" | "tr" | undefined): void {
     setSpeechLang(lang ?? "ru");
     return () => setSpeechLang("ru");
   }, [lang]);
-}
-
-/** В1d (флаг book_editions): стена оплаты после «Корней» — три версии книги (Стандарт выделен) и пример разворота. */
-function EditionWall({ cards, token, v3 = false }: { cards: EditionCard[]; token: string; v3?: boolean }) {
-  const { t } = useT();
-  const enc = encodeURIComponent(token);
-  return (
-    <div className="flex flex-col gap-4" data-testid="edition-wall">
-      <h3 className={v3 ? "font-display text-2xl font-bold text-paper" : "font-serif text-xl"}>{t("ed.wall.title")}</h3>
-      <p className={v3 ? "text-on-dark" : "text-ink-soft"}>{t("ed.wall.lead")}</p>
-      <EditionCompare mode="link" v3={v3} cards={cards} href={(c) => `/checkout/${enc}?from=record&plan=${c.planId}`} />
-      <SpreadSample v3={v3} />
-    </div>
-  );
 }

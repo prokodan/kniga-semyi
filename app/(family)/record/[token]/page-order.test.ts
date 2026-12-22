@@ -18,6 +18,7 @@ vi.mock("@/lib/i18n/server", () => ({ getT: async () => ({ locale: "ru", t: (k: 
 const recordingAllowed = vi.fn();
 vi.mock("@/lib/consent", () => ({ recordingAllowed: (...a: unknown[]) => recordingAllowed(...a) }));
 
+const storyLocaleOf = vi.fn<() => string | null>(() => null);
 const getFamilyByToken = vi.fn();
 vi.mock("@/lib/db/access", () => ({
   getFamilyByToken: (...a: unknown[]) => getFamilyByToken(...a),
@@ -29,7 +30,7 @@ vi.mock("@/lib/source-flag", () => ({ flagFor: () => false }));
 vi.mock("@/lib/pipeline/book-langs", () => ({ familyBookLangs: () => ["ru"], familyShowLangs: () => ["ru"] }));
 vi.mock("@/lib/welcome/server", () => ({
   markWelcome: async () => {},
-  storyLocaleFor: () => null, // З1: флаг interview_lang_full выключен — язык интерфейса
+  storyLocaleFor: () => storyLocaleOf(), // З1: null — флаг interview_lang_full выключен, язык интерфейса
   welcomeState: (view: { stories: unknown[] }) => ({
     show: view.stories.length === 0,
     autoplay: false,
@@ -45,6 +46,7 @@ import RecordPage from "./page";
 import { RecordFlow } from "./RecordFlow";
 import { Welcome } from "./Welcome";
 import { StoryLocale } from "./StoryLocale";
+import { PAYWALL } from "@/lib/interview/spine";
 
 /** З1: экраны рассказчика обёрнуты в StoryLocale (язык рассказа) — сравниваем с самим экраном. */
 const unwrap = (el: unknown): unknown => {
@@ -93,5 +95,24 @@ describe("/record: согласие раньше приветствия (#951)",
     getFamilyByToken.mockResolvedValue(view());
     recordingAllowed.mockResolvedValue(true);
     expect(await render({ welcome: "done" })).toBe(RecordFlow);
+  });
+
+  /** Свойства экрана записи со страницы. */
+  async function flowProps(): Promise<Record<string, unknown>> {
+    getFamilyByToken.mockResolvedValue(view());
+    recordingAllowed.mockResolvedValue(true);
+    const el = (await RecordPage({ params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve({ welcome: "done" }) })) as { props: { children: unknown[] } };
+    const flow = el.props.children.map((c) => unwrap(c) as { type?: unknown; props?: Record<string, unknown> } | null).find((e) => e?.type === RecordFlow);
+    return flow!.props!;
+  }
+
+  it("#1677: рассказ на другом языке — стена оплаты на языке интерфейса (ru), текст — paywall:locked на нём", async () => {
+    storyLocaleOf.mockReturnValue("tr");
+    expect((await flowProps()).payIn).toEqual({ locale: "ru", text: PAYWALL.locked });
+  });
+
+  it("#1677: флаг interview_lang_full выключен — стена как раньше (payIn нет)", async () => {
+    storyLocaleOf.mockReturnValue(null);
+    expect(await flowProps()).not.toHaveProperty("payIn");
   });
 });
