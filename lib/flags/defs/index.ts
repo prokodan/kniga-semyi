@@ -18,6 +18,7 @@ import i18n_v1 from "./i18n_v1";
 import interview_lang_full from "./interview_lang_full";
 import jobs_heavy from "./jobs_heavy";
 import jobs_v2 from "./jobs_v2";
+import kin_phrases from "./kin_phrases";
 import kiosk_archive_v2 from "./kiosk_archive_v2";
 import kiosk_show_v2 from "./kiosk_show_v2";
 import landing_v3 from "./landing_v3";
@@ -44,6 +45,7 @@ import start_v3 from "./start_v3";
 import tales_v2 from "./tales_v2";
 import test_banner from "./test_banner";
 import third_lang from "./third_lang";
+import tree_order from "./tree_order";
 
 export const DEFS = {
   account_nav,
@@ -64,6 +66,7 @@ export const DEFS = {
   interview_lang_full,
   jobs_heavy,
   jobs_v2,
+  kin_phrases,
   kiosk_archive_v2,
   kiosk_show_v2,
   landing_v3,
@@ -90,4 +93,5 @@ export const DEFS = {
   tales_v2,
   test_banner,
   third_lang,
+  tree_order,
 } as const satisfies Record<string, FlagInfo>;
