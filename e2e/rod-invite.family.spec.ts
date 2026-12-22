@@ -14,6 +14,9 @@ import { familyIdByToken, skipWelcome } from "./support";
 
 const VIEW = { width: 390, height: 844 };
 test.use({ viewport: VIEW });
+// свои адреса x-forwarded-for: лимит «20 кодов на IP в час» общий у всех спеков (сайт за localhost видит один IP)
+const IP = (who: "host" | "guest") => `198.51.100.${(who === "host" ? 71 : 73) + (test.info().project.name === "pixel" ? 1 : 0)}`;
+test.beforeEach(async ({ page }) => page.context().setExtraHTTPHeaders({ "x-forwarded-for": IP("host") }));
 
 function db(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -59,6 +62,7 @@ async function fill(family: string, src: TreeSource): Promise<(name: string) => 
 }
 
 const code = async (page: Page) => {
+  await expect(page.getByTestId("dev-code")).toBeVisible();
   const c = ((await page.getByTestId("dev-code").locator("strong").textContent()) ?? "").trim();
   await page.getByTestId("auth-code").fill(c);
   await page.getByTestId("auth-verify").click();
@@ -96,7 +100,7 @@ async function hostFamily(page: Page): Promise<Host> {
 
 /** Другая семья — другой браузер: ничего общего с первой. */
 async function other(browser: Browser): Promise<Page> {
-  const ctx = await browser.newContext({ viewport: VIEW, locale: "ru-RU", baseURL: test.info().project.use.baseURL });
+  const ctx = await browser.newContext({ viewport: VIEW, locale: "ru-RU", baseURL: test.info().project.use.baseURL, extraHTTPHeaders: { "x-forwarded-for": IP("guest") } });
   return ctx.newPage();
 }
 
