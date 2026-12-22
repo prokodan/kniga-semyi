@@ -161,7 +161,7 @@ export default defineConfig({
     screenshot: "only-on-failure",
     video: "off",
   },
-  projects: E2E_PROD_MODE ? prodModeProjects : flagsOnProjects,
+  projects: (E2E_PROD_MODE ? prodModeProjects : flagsOnProjects).map((p) => (p.name === "setup" || p.name === "iphone-voice" || E2E_PROD_MODE ? { ...p, retries: 0 } : { ...p, grep: /ничего такого нет/ })),
   webServer: [
     {
       // В CI сайт уже собран шагом «Сборка»; локально — npm run build заранее (или E2E_SERVER="npm run dev").

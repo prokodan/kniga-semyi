@@ -124,7 +124,7 @@ const timeline = (page: Page) => page.evaluate(() => (window as unknown as { __t
 test.describe.configure({ mode: "serial" });
 
 test("библиотека с откликами и новыми фразами-ожидания (заглушка tts)", async ({ page }) => {
-  test.skip(test.info().project.name !== "iphone", "проверка для iPhone");
+  test.skip(!test.info().project.name.startsWith("iphone"), "проверка для iPhone");
   test.setTimeout(240_000);
   await adminLogin(page, "/admin");
   await page.goto("/admin/voice");
@@ -185,7 +185,7 @@ function expectNoOverlap(t: Timeline) {
 
 for (const delay of [500, 2000, 5000] as const) {
   test(`синтез готовится ${delay / 1000} с: экран меняется под голос, без наложений${delay > 3000 ? "; страховка 3 с" : ""}`, async ({ page }) => {
-    test.skip(test.info().project.name !== "iphone", "проверка для iPhone");
+    test.skip(!test.info().project.name.startsWith("iphone"), "проверка для iPhone");
     test.setTimeout(180_000);
     const t = await answerOnce(page, delay);
     expectNoOverlap(t);
@@ -209,7 +209,7 @@ for (const delay of [500, 2000, 5000] as const) {
 }
 
 test("текст долго не приходит: не больше двух фраз-ожиданий с паузой, потом тишина и «Слушаю…»", async ({ page }) => {
-  test.skip(test.info().project.name !== "iphone", "проверка для iPhone");
+  test.skip(!test.info().project.name.startsWith("iphone"), "проверка для iPhone");
   test.setTimeout(180_000);
   await page.setViewportSize(SIZE);
   await recordTimeline(page);
@@ -250,7 +250,7 @@ test("текст долго не приходит: не больше двух ф
 });
 
 test("журнал: /admin/voice — «Отправить → первый звук», «текст → звук мостика», страховка", async ({ page }) => {
-  test.skip(test.info().project.name !== "iphone", "проверка для iPhone");
+  test.skip(!test.info().project.name.startsWith("iphone"), "проверка для iPhone");
   await adminLogin(page, "/admin");
   await page.goto("/admin/voice");
   const line = page.locator('[data-sync="7"]');
