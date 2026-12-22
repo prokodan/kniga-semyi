@@ -4,7 +4,7 @@
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
-import { adminLogin, typedEarly } from "./support";
+import { adminLogin, holdScripts, typedEarly } from "./support";
 
 function db(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -12,6 +12,17 @@ function db(): SupabaseClient {
   test.skip(!url || !key, "нужна локальная база e2e (supabase start)");
   return createClient(url!, key!, { auth: { persistSession: false } });
 }
+
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(400_000);
+  const page = await browser.newPage();
+  await adminLogin(page, "/admin");
+  await page.goto("/admin/voice", { timeout: 120_000 });
+  const start = page.getByRole("button", { name: /Запустить на сервере|Продолжить на сервере/ });
+  if (await start.isVisible().catch(() => false)) await start.click({ timeout: 60_000 }).catch(() => undefined);
+  await expect(page.locator("[data-server-progress]")).toContainText("осталось 0", { timeout: 300_000 });
+  await page.close();
+});
 
 test("«Изменения»: причина отклонения, набранная до гидрации, включает «Скрыть» и «Вернуть»", async ({ page }) => {
   const d = db();
@@ -57,10 +68,23 @@ test("/admin/voice: форма слова, исправленная до гид�
     await adminLogin(page, "/admin");
     const say = page.getByLabel(`Как произносить: ${word}`);
     const save = say.locator("xpath=following::button[normalize-space()='Сохранить'][1]");
-    await typedEarly(page, `/admin/voice?family=${family}`, save, async () => {
-      await expect(say).toBeVisible();
-      await say.fill(`${word.toLowerCase()}+`);
+    // ДИАГНОСТИКА И5: сколько ждём после загрузки скриптов и сколько карточек библиотеки к этому времени уже ожило
+    const release = await holdScripts(page);
+    const c0 = Date.now();
+    await page.goto(`/admin/voice?family=${family}`, { waitUntil: "commit" });
+    await expect(say).toBeVisible({ timeout: 60_000 });
+    const seen = Date.now() - c0;
+    await say.fill(`${word.toLowerCase()}+`);
+    await expect(save).toBeDisabled();
+    const t0 = Date.now();
+    release();
+    await expect(save).toBeEnabled({ timeout: 80_000 });
+    const alive = Date.now() - t0;
+    const n = await page.evaluate(() => {
+      const f = [...document.querySelectorAll("[data-bad-form]")];
+      return { cards: f.length, alive: f.filter((e) => Object.keys(e).some((k) => k.startsWith("__reactFiber"))).length, audio: document.querySelectorAll("[data-take-picker] audio").length };
     });
+    console.log(`DIAG ${test.info().project.name} поле видно ${seen} мс · «Сохранить» через ${alive} мс · карточек ${n.cards}, ожило ${n.alive}, audio ${n.audio}`);
     await expect(say).toHaveValue(`${word.toLowerCase()}+`);
   } finally {
     await d.from("families").delete().eq("id", family);
