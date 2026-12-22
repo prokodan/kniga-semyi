@@ -24,4 +24,7 @@ export const booksNav: Record<keyof typeof RU, string> = {
   "bn.done": "모든 장을 이야기했어요: {total} / {total}",
   "bn.free.started": "무료 장 “뿌리”를 시작했어요",
   "bn.free.none": "무료 장 “뿌리”부터 시작할 수 있어요",
+  "bn.next.title": "책이 완성됐어요: {name}. 다음에는 누구의 이야기를 녹음할까요?",
+  "bn.next.start": "다른 가족 녹음하기",
+  "bn.next.later": "나중에",
 };
