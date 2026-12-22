@@ -22,9 +22,11 @@ vi.mock("next/navigation", () => ({
   },
   useRouter: () => ({ refresh: () => undefined, replace: () => undefined, push: () => undefined }),
 }));
-const auth = vi.hoisted(() => ({ me: null as null | { accountId: string; service: unknown } }));
+const auth = vi.hoisted(() => ({ me: null as null | { accountId: string; service: unknown }, service: null as unknown }));
 vi.mock("@/lib/auth/server", async (orig) => ({
   ...(await orig<typeof import("@/lib/auth/server")>()),
+  accountsOn: () => true,
+  authService: () => ({ ok: true, service: auth.service }),
   currentAccount: async () => auth.me,
   requireAccount: async (next: string) => {
     if (!auth.me) throw new Error(`REDIRECT:/login?next=${next}`);
@@ -40,6 +42,7 @@ import type { LinkRow } from "@/lib/db/links";
 import type { TreeSource } from "@/lib/tree/build";
 import { brothersFamily } from "@/lib/tree/fixtures/brothers";
 import { bookId, ownBook, personOf, withOwnIds, type BookKey } from "@/lib/tree/fixtures/two-books";
+import { answerSamePerson, familyLinks, setNarratorTree } from "@/lib/tree/family-layer";
 import type { FamilyEntity, FamilyRelation } from "@/lib/types";
 import { answerAction, separateAction, separateInTree } from "./actions";
 import LinksPage from "./page";
@@ -55,14 +58,14 @@ let members: { account: string; family: string; role: FamilyRole; name: string }
 const titles = new Map<string, string>();
 const tokenOf = (familyId: string) => familyId.replaceAll("-", "").padStart(64, "a");
 
-const account = () => {
-  const accountId = crypto.randomUUID();
-  const service = {
-    myFamilies: async (id: string): Promise<MyFamily[]> =>
-      members.filter((m) => m.account === id).map((m, i) => ({ family_id: m.family, name: m.name, role: m.role, created_at: new Date(1_700_000_000_000 + i * 1000).toISOString() })),
-  };
-  return { accountId, service };
+const service = {
+  myFamilies: async (id: string): Promise<MyFamily[]> =>
+    members.filter((m) => m.account === id).map((m, i) => ({ family_id: m.family, name: m.name, role: m.role, created_at: new Date(1_700_000_000_000 + i * 1000).toISOString() })),
+  bookOwner: async (family: string) => members.find((m) => m.family === family && m.role === "owner")?.account ?? null,
+  hasOwner: async (family: string) => members.some((m) => m.family === family && m.role === "owner"),
+  role: async (family: string, id: string) => members.find((m) => m.family === family && m.account === id)?.role ?? null,
 };
+const account = () => ({ accountId: crypto.randomUUID(), service });
 type Me = ReturnType<typeof account>;
 const join = (me: Me, family: string, role: FamilyRole = "owner") => void members.push({ account: me.accountId, family, role, name: titles.get(family) ?? "Книга" });
 
@@ -83,6 +86,9 @@ const rows = () => [...(g.__linkMemory?.rows.values() ?? [])];
 const html = (el: unknown) => renderToStaticMarkup(el as ReactElement).replaceAll("&amp;", "&").replaceAll("<!-- -->", "");
 const linksPage = async (sp: Record<string, string> = {}) => html(await LinksPage({ searchParams: Promise.resolve(sp) }));
 const treePage = async (familyId: string, sp: Record<string, string> = {}) => html(await TreePage({ params: Promise.resolve({ token: tokenOf(familyId) }), searchParams: Promise.resolve(sp) }));
+/** Всё, что страница отдаёт в браузер, — и данные древа, которых на экране не видно (в коде страницы они есть) */
+const sent = async (familyId: string, sp: Record<string, string>) =>
+  JSON.stringify(await TreePage({ params: Promise.resolve({ token: tokenOf(familyId) }), searchParams: Promise.resolve(sp) }), (k, v: unknown) => (k.startsWith("_") || (k === "type" && typeof v !== "string") ? undefined : v));
 const has = (page: string, id: string) => page.includes(`data-testid="${id}"`);
 const count = (page: string, id: string) => page.split(`data-testid="${id}"`).length - 1;
 const form = (fields: Record<string, string>) => {
@@ -104,6 +110,7 @@ beforeEach(() => {
   vi.stubEnv("FLAGS_ON", "family_tree,accounts_v1");
   members = [];
   auth.me = null;
+  auth.service = service;
   g.__entityMemory?.clear();
   g.__treeMemory?.splice(0);
   delete g.__linkMemory;
@@ -189,33 +196,154 @@ describe("древо: «Книга · Семья»", () => {
   });
 });
 
-describe("СТОП-условие: имён из книги без доступа нет ни у кого, кроме владельца обеих", () => {
-  it("соавтор, читатель, чужой и гость: ?layer=family — прежнее древо книги, переключателя нет", async () => {
+/** Чего в слое не бывает ни у кого, кроме владельца: ответы о связях и адреса чужих книг */
+function onlyLooks(page: string, other: string) {
+  for (const id of ["family-questions", "family-links", "family-layer-err"]) expect(has(page, id), id).toBe(false);
+  expect(page).not.toContain("/account/links");
+  expect(page).not.toContain(tokenOf(other));
+  expect(page).not.toContain(`/account/books/${other}`);
+}
+const LAYER_URLS: Record<string, string>[] = [{ layer: "family" }, { layer: "family", open: "all" }];
+const invite = (family: string, role: FamilyRole) => {
+  const me = account();
+  join(me, family, role);
+  return me;
+};
+
+describe("СТОП-условие: имён из книги без доступа нет ни у кого (ROD.md §4, случай 7)", () => {
+  it.each<FamilyRole>(["editor", "viewer"])("%s одной книги: переключатель есть, люди другой — только числом; «Как связаны» и вопросов нет", async (role) => {
     couple();
-    const people: (Me | null)[] = [null, account()];
-    for (const role of ["editor", "viewer"] as const) {
-      const me = account();
-      join(me, bookId("grandmother"), role);
-      people.push(me);
+    auth.me = invite(bookId("grandmother"), role);
+    const own = await treePage(bookId("grandmother"));
+    expect(has(own, "tree-layers")).toBe(true);
+    expect(has(own, "family-elsewhere")).toBe(false);
+    expect(own).not.toMatch(GRANDFATHER_ONLY);
+    for (const sp of LAYER_URLS) {
+      const page = await treePage(bookId("grandmother"), sp);
+      expect(page).toContain("tree-person");
+      expect(page).toContain("Ещё 6 человек — в других книгах семьи.");
+      expect(page).not.toMatch(GRANDFATHER_ONLY);
+      expect(page).not.toContain("есть книга");
+      for (const id of ["family-apart", "family-skipped", "family-branches"]) expect(has(page, id), id).toBe(false);
+      onlyLooks(page, bookId("grandfather"));
+      const data = await sent(bookId("grandmother"), sp);
+      expect(data).toContain("Лоскутова");
+      expect(data).not.toMatch(GRANDFATHER_ONLY);
+      for (const secret of [bookId("grandfather"), personOf("grandfather", "me"), tokenOf(bookId("grandfather"))]) expect(data).not.toContain(secret);
     }
-    for (const me of people) {
+    expect(rows()).toEqual([]); // посмотрел не владелец — в базу ничего не пишем
+  });
+
+  it.each<FamilyRole>(["editor", "viewer"])("%s обеих книг: люди обеих, числа нет, связывать по-прежнему нельзя", async (role) => {
+    couple();
+    const me = invite(bookId("grandmother"), role);
+    join(me, bookId("grandfather"), role);
+    auth.me = me;
+    const page = await treePage(bookId("grandmother"), { layer: "family", open: "all" });
+    expect(page).toMatch(/Кузьма/);
+    expect(page).toContain("из книги «Дедушкина книга»");
+    for (const id of ["family-elsewhere", "family-links", "family-questions"]) expect(has(page, id), id).toBe(false);
+    expect(await separateInTree({ familyId: bookId("grandfather"), personId: personOf("grandfather", "me") })).toBe("forbidden");
+  });
+
+  it("гость по ссылке и чужой с входом: пока владелец не включил показ — древо книги; включил — люди всех книг без кнопок и адресов", async () => {
+    const boss = couple();
+    const guests = [null, account()];
+    const look = async (me: Me | null, sp: Record<string, string>) => {
       auth.me = me;
-      for (const sp of [{}, { layer: "family" }, { layer: "family", open: "all" }] as Record<string, string>[]) {
-        const page = await treePage(bookId("grandmother"), sp);
-        expect(page).toContain("tree-person"); // древо своей книги на месте
+      return treePage(bookId("grandmother"), sp);
+    };
+    for (const me of guests)
+      for (const sp of [{}, ...LAYER_URLS]) {
+        const page = await look(me, sp);
+        expect(page).toContain("tree-person");
         expect(page).not.toMatch(GRANDFATHER_ONLY);
-        for (const id of ["tree-layers", "family-branches", "family-questions", "family-apart", "family-layer-err"]) expect(has(page, id), id).toBe(false);
+        for (const id of ["tree-layers", "family-elsewhere", "family-branches"]) expect(has(page, id), id).toBe(false);
+        onlyLooks(page, bookId("grandfather"));
       }
+
+    await setNarratorTree(boss, bookId("grandmother"), true);
+    for (const me of guests) {
+      const own = await look(me, {});
+      expect(has(own, "tree-layers")).toBe(true);
+      expect(own).not.toMatch(GRANDFATHER_ONLY);
+      const folded = await look(me, { layer: "family" });
+      expect(folded).not.toMatch(/Кузьма|Аким|Савва/);
+      const data = await sent(bookId("grandmother"), { layer: "family" });
+      expect(data).not.toMatch(/Кузьма|Аким|Савва/);
+      expect(data).not.toContain(tokenOf(bookId("grandfather")));
+      expect(has(folded, "family-branch")).toBe(true);
+      const page = await look(me, { layer: "family", open: "all" });
+      expect(page).toMatch(/Кузьма/);
+      expect(has(page, "family-elsewhere")).toBe(false);
+      expect(page).toContain("Здесь его можно только смотреть");
+      expect(page).not.toContain("Все ваши книги");
+      onlyLooks(page, bookId("grandfather"));
+    }
+    // включено у бабушкиной книги — по ссылке дедушкиной показа нет
+    auth.me = null;
+    expect(has(await treePage(bookId("grandfather"), { layer: "family", open: "all" }), "tree-layers")).toBe(false);
+
+    await setNarratorTree(boss, bookId("grandmother"), false);
+    expect(await look(null, { layer: "family", open: "all" })).not.toMatch(GRANDFATHER_ONLY);
+  });
+
+  it.each<FamilyRole>(["editor", "viewer"])("показ рассказчику включён, вошёл %s — всё равно только число", async (role) => {
+    const boss = couple();
+    await setNarratorTree(boss, bookId("grandmother"), true);
+    auth.me = invite(bookId("grandmother"), role);
+    const page = await treePage(bookId("grandmother"), { layer: "family", open: "all" });
+    expect(page).toContain("Ещё 6 человек");
+    expect(page).not.toMatch(GRANDFATHER_ONLY);
+  });
+
+  it("случай 16 у соавтора: книга брата закрыта — ветви брата нет, только число; пригласили и туда — ветвь на экране", async () => {
+    const { me: boss, a, b } = brothers();
+    const { questions } = (await familyLinks(boss))!;
+    for (const q of questions) expect(await answerSamePerson(boss, q.a, q.b, true)).toBe("ok");
+    const BROTHER = /Станислав|Данияр|Родион|Маргарита|Огай|Книга Платона/;
+
+    const editor = invite(a, "editor");
+    auth.me = editor;
+    for (const sp of LAYER_URLS) {
+      const page = await treePage(a, sp);
+      expect(page).toMatch(/Тян Платон/); // брат есть и в книге дедушки
+      expect(page).not.toMatch(BROTHER);
+      expect(has(page, "family-elsewhere")).toBe(true);
+      onlyLooks(page, b);
+      const data = await sent(a, sp);
+      expect(data).not.toMatch(BROTHER);
+      expect(data).not.toContain(b);
+    }
+
+    join(editor, b, "viewer");
+    const both = await treePage(a, { layer: "family" });
+    expect(both).toMatch(/Станислав/);
+    expect(both).toMatch(/Данияр/);
+    expect(both).not.toMatch(/Огай Матвей/); // родня жены брата — свёрнута, числом
+    for (const id of ["family-elsewhere", "family-links", "family-questions", "family-apart"]) expect(has(both, id), id).toBe(false);
+  });
+
+  it("у владельца одна книга — переключателя нет ни у кого", async () => {
+    const boss = account();
+    join(boss, book("grandmother"));
+    await setNarratorTree(boss, bookId("grandmother"), true);
+    for (const me of [boss, invite(bookId("grandmother"), "editor"), null]) {
+      auth.me = me;
+      expect(has(await treePage(bookId("grandmother"), { layer: "family" }), "tree-layers")).toBe(false);
     }
   });
 
-  it("владелец одной книги и соавтор другой — слоя нет, «Как связаны» — «пока одна книга», связать и разъединить нельзя", async () => {
-    couple();
+  it("своя книга и чужая, где он соавтор, — разные семьи: слоя нет, «Как связаны» — «пока одна книга», связать и разъединить нельзя", async () => {
+    const boss = account();
+    join(boss, book("grandfather"));
+    join(boss, book("stranger"));
     const me = account();
-    join(me, bookId("grandmother"));
+    join(me, book("grandmother"));
     join(me, bookId("grandfather"), "editor");
     auth.me = me;
     expect(await treePage(bookId("grandmother"), { layer: "family", open: "all" })).not.toMatch(GRANDFATHER_ONLY);
+    expect(await treePage(bookId("grandfather"), { layer: "family", open: "all" })).not.toContain("Бабушкина книга");
     const page = await linksPage({ pick: "1" });
     expect(has(page, "links-few")).toBe(true);
     expect(page).not.toMatch(/Лоскут|Кузьма|Аким/);
@@ -319,6 +447,16 @@ describe("флаг выключен — всё как сейчас", () => {
     const plain = await treePage(bookId("grandmother"));
     expect(has(plain, "tree-layers")).toBe(false);
     expect(await treePage(bookId("grandmother"), { layer: "family", open: "all" })).not.toMatch(GRANDFATHER_ONLY);
+    const boss = auth.me;
+    for (const me of [invite(bookId("grandmother"), "editor"), invite(bookId("grandmother"), "viewer"), null]) {
+      auth.me = me;
+      for (const sp of LAYER_URLS) {
+        const page = await treePage(bookId("grandmother"), sp);
+        for (const id of ["tree-layers", "family-elsewhere"]) expect(has(page, id), id).toBe(false);
+        expect(page).not.toMatch(GRANDFATHER_ONLY);
+      }
+    }
+    auth.me = boss;
     expect(await went(answerAction(form({ ...pair("grandmother", "husband", "grandfather", "me"), answer: "yes" })))).toBe("/account");
     expect(await separateInTree({ familyId: bookId("grandmother"), personId: personOf("grandmother", "husband") })).toBe("forbidden");
     expect(rows()).toEqual([]);

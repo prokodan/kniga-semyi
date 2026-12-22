@@ -68,6 +68,12 @@ describe("лист человека в слое «семья»", () => {
     for (const id of ["record-story", "family-fix"]) expect(count(html, id), id).toBe(0);
   });
 
+  it("не владелец (separate: null) — «Разъединить» нет; адреса книги нет — нет и ссылки на неё", () => {
+    const html = sheet({ ...family(person({ books: [at("f1", "p1"), at("f2", "p2", "s2")] })), separate: null, books: { f1: { href: "/f/one", tree: "/f/one/tree" } } });
+    for (const id of ["family-split", "family-open-book", "record-story"]) expect(count(html, id), id).toBe(0);
+    expect(count(html, "family-fix")).toBe(1); // в открытой книге рассказчик правит, как раньше
+  });
+
   it("в трёх книгах — отделить можно человека каждой", () => {
     expect(count(sheet(family(person({ books: [at("f1", "p1"), at("f2", "p2"), at("f3", "p3")] }))), "family-split")).toBe(3);
   });
