@@ -24,6 +24,7 @@ import { EMBLEM, MEMOROOTS, type BrandMark } from "./brand";
 import { coverFamilyLine } from "./cover-v3";
 import { FAMILY_V3, FAMILY_V3_KO, FAMILY_V3_SMALL } from "./fonts-v3";
 import { COLOR_V3 as C, PAGE_V3 as PAGE, TYPE_V3 as T } from "./theme-v3";
+import { branchTitle, familyTreeNote } from "./tree-note";
 
 /** Выходные данные v3 (README §7: футер — memoroots и help@memoroots.com) */
 export const COLOPHON_V3 = { brand: "memoroots", site: "memoroots.com", help: "help@memoroots.com" } as const;
@@ -513,7 +514,7 @@ function TreeCorePage({ tree, second, pages }: { tree: BookTree; second: SecondL
   const core = tree.core;
   const tiny = { fontFamily: FAMILY_V3_SMALL, fontSize: 6.3, lineHeight: 1.35 };
   return (
-    <View wrap={false}>
+    <View wrap={Boolean(tree.asOf)}>
       <TreeHead title="Наша семья" second={ko ? "우리 가족" : null} />
       {core.rows.map((row, i) => (
         <View key={i}>
@@ -559,7 +560,7 @@ function TreeCorePage({ tree, second, pages }: { tree: BookTree; second: SecondL
       {core.looseGrandchildren.length > 0 && (
         <Text style={{ ...tiny, fontSize: 6.5, color: C.inkSoft, textAlign: "center", marginTop: 8 }}>{`Внуки: ${core.looseGrandchildren.join(", ")}`}</Text>
       )}
-      <Text style={{ ...s.small, marginTop: 8, textAlign: "center" }}>Древо собрано из рассказов книги и поправлено семьёй.</Text>
+      <Text style={{ ...s.small, marginTop: 8, textAlign: "center" }}>{tree.asOf ? familyTreeNote(tree.asOf, "ru") : "Древо собрано из рассказов книги и поправлено семьёй."}</Text>
     </View>
   );
 }
@@ -568,10 +569,10 @@ function TreeBranchPage({ branch, second, collect }: { branch: BookTree["branche
   return (
     <View>
       <PageMark id={branch.key} collect={collect} />
-      <TreeHead title={`Ветвь ${branch.name}`} second={null} />
+      <TreeHead title={branchTitle(branch)} second={null} />
       {branch.rows.map((row, i) => (
-        <View key={i}>
-          {i > 0 && <Stem />}
+        <View key={i} wrap={row.joined === undefined}>
+          {i > 0 && !branch.rest && !row.joined && <Stem />}
           <TreeRowView row={row} second={second} />
         </View>
       ))}

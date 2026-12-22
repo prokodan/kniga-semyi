@@ -75,4 +75,14 @@ export const pdfpage: Partial<Record<keyof typeof RU, string>> = {
   "pdf.progress": "{stage} · {pct}%. 페이지를 닫아도 책은 저절로 만들어져요.",
   "pdf.err.build": "책을 만들지 못했어요. 잠시 후 다시 시도해 주세요.",
   "pdf.err.net": "연결이 안 돼요. 인터넷을 확인하고 다시 시도해 주세요.",
+  // Р4б (флаг family_names): книга с древом семьи — отдельный файл владельца
+  "pdf.fam.add": "가족 가계도 넣기",
+  "pdf.fam.hint": "별도의 PDF가 만들어져요. 이 책에 내 책들을 합친 오늘 기준의 가계도가 들어가요. 여기서는 본인만 열 수 있고, 원래 책은 바뀌지 않아요.",
+  "pdf.fam.build": "가계도가 있는 PDF 만들기",
+  "pdf.fam.building": "가계도가 있는 PDF를 만드는 중이에요…",
+  "pdf.fam.title": "가족 가계도가 있는 PDF",
+  "pdf.fam.built": "{at}에 만들었어요, {n}쪽. 저절로 바뀌지 않아요. 새 가족이 늘면 다시 만들어 주세요.",
+  "pdf.fam.open": "가계도와 함께 열기 (PDF)",
+  "pdf.fam.download": "가계도와 함께 내려받기",
+  "pdf.fam.unlinked": "다른 책이 아직 이 책과 이어지지 않아서 가계도가 원래 책과 똑같이 나와요. 책을 이은 뒤 다시 시도해 주세요.",
 };

@@ -20,7 +20,7 @@ import { currentAccount } from "@/lib/auth/server";
 import { bookHrefs, hasFamilyLayer } from "@/lib/account/family-tree";
 import { familyLayerByLink, type FamilyLayerView, type LayerViewer } from "@/lib/tree/family-layer";
 import { bookCaptions } from "@/lib/tree/family-view";
-import { separateInTree } from "@/app/account/links/actions";
+import { separateInTree, spellInTree } from "@/app/account/links/actions";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -184,7 +184,7 @@ export default async function TreePage({
         opened={opened}
         focusId={focus && everyone.some((n) => n.id === focus) ? focus : null}
         startQuery={startQuery}
-        family={layer && names ? { familyId: family.id, cards: layer.cards, captions: names.captions, books: names.books, branches: layer.branches.map(({ gate, count }) => ({ gate, count })), open: layer.opened, separate: layer.canLink ? separateInTree : null } : null}
+        family={layer && names ? { familyId: family.id, cards: layer.cards, captions: names.captions, books: names.books, branches: layer.branches.map(({ gate, count }) => ({ gate, count })), open: layer.opened, separate: layer.canLink ? separateInTree : null, spell: layer.canLink && flag("family_names") ? spellInTree : null } : null}
       />
     </main>
   );

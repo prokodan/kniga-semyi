@@ -84,6 +84,8 @@ export interface TreeFamily {
   open: string[];
   /** «Разъединить»; null — нельзя */
   separate: ((person: PersonRef) => Promise<"ok" | "forbidden" | "conflict">) | null;
+  /** Р4б (флаг family_names): «Писать так во всех моих книгах» — имя с карточки в остальные книги владельца; null или нет — нельзя */
+  spell?: ((person: PersonRef, name: string) => Promise<{ kind: "ok"; done: string[]; left: string[] } | { kind: "forbidden" | "changed" }>) | null;
 }
 
 interface Props {
@@ -230,6 +232,19 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
     }
   };
 
+  const spell = async (person: PersonRef, name: string) => {
+    setBusy(true);
+    try {
+      const r = family?.spell ? await family.spell(person, name) : { kind: "forbidden" as const };
+      setSelected(null); // ответ — над древом: под открытым листом его не видно
+      if (r.kind !== "ok") return done({ ok: false, message: tt(r.kind === "changed" ? "fam.spell.changed" : "fam.fail") });
+      const left = r.left.length ? tt("fam.spell.left", { names: r.left.map((id) => family?.captions[id] ?? "").filter(Boolean).join(", ") }) : null;
+      return done({ ok: r.done.length > 0 || !left, message: [r.done.length > 0 || !left ? tt("fam.spell.done", { name }) : null, left].filter(Boolean).join(" ") });
+    } catch {
+      return done({ ok: false, message: tt("tree.err.net") });
+    }
+  };
+
   const open = (id: string, m: Mode = "view") => {
     setSelected(id);
     setMode(m);
@@ -362,6 +377,7 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
             onPhoto={(file) => photo(node.id, file)}
             family={family}
             onSeparate={separate}
+            onSpell={spell}
           />
         </Sheet>
       )}
@@ -885,6 +901,31 @@ function FamilyFacts({ card, family }: { card: FamilyCard; family: TreeFamily })
   );
 }
 
+/** Р4б (флаг family_names): имя с карточки — во все книги владельца. Сначала вопрос: правку увидят все, кому эти книги открыты. */
+function SpellEverywhere({ card, name, family, busy, onSpell }: { card: FamilyCard; name: string; family: TreeFamily; busy: boolean; onSpell: (p: PersonRef, name: string) => Promise<boolean> }) {
+  const { t: tt } = useT();
+  const [sure, setSure] = useState(false);
+  if (!sure)
+    return (
+      <button type="button" className={secondary} disabled={busy} onClick={() => setSure(true)} data-testid="family-spell">
+        {tt("fam.spell")}
+      </button>
+    );
+  return (
+    <div role="group" aria-label={tt("fam.spell")} className="flex flex-col gap-3 rounded-card border border-line p-4" data-testid="family-spell-ask">
+      <p>{tt("fam.spell.q", { name })}</p>
+      <div className="flex flex-wrap gap-3">
+        <button type="button" className={primary} disabled={busy} onClick={() => void onSpell(editPlace(card, family.familyId), name)} data-testid="family-spell-yes">
+          {busy ? tt("tree.saving") : tt("fam.spell.yes")}
+        </button>
+        <button type="button" className={secondary} disabled={busy} onClick={() => setSure(false)}>
+          {tt("tree.cancel")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Р3в: книги этого человека, «Исправить» в древе его книги и «Разъединить». */
 function FamilyActions({ card, family, canFix, busy, onSeparate }: { card: FamilyCard; family: TreeFamily; canFix: boolean; busy: boolean; onSeparate: (p: PersonRef) => Promise<boolean> }) {
   const { t: tt } = useT();
@@ -977,6 +1018,7 @@ export function PersonSheet({
   onPhoto,
   family = null,
   onSeparate,
+  onSpell,
 }: {
   n: TreeNode;
   photo?: string;
@@ -996,6 +1038,7 @@ export function PersonSheet({
   onPhoto: (file: File | null) => Promise<boolean>;
   family?: TreeFamily | null;
   onSeparate?: (person: PersonRef) => Promise<boolean>;
+  onSpell?: (person: PersonRef, name: string) => Promise<boolean>;
 }) {
   const [form, setForm] = useState({
     name: n.realName ?? "",
@@ -1046,6 +1089,9 @@ export function PersonSheet({
       {mode === "view" && (
         <div className="flex flex-col gap-3">
           {family && card && <FamilyFacts card={card} family={family} />}
+          {family?.spell && card && onSpell && card.otherNames.length > 0 && !n.kinOnly && n.realName && (
+            <SpellEverywhere card={card} name={n.realName} family={family} busy={busy} onSpell={onSpell} />
+          )}
           {canEdit && (
             <div className="flex flex-wrap gap-3">
               <label className={`${secondary} inline-flex cursor-pointer items-center ${busy ? "opacity-50" : ""}`}>

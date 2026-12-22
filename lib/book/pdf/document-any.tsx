@@ -13,7 +13,7 @@ import type { BookLang } from "@/lib/types";
 import { upperIn } from "@/lib/i18n/case";
 import type { ChapterPiece } from "../chapters";
 import { langOwnName, pdfFontKind } from "../display";
-import { ANY_INSERT_TITLE, ANY_PDF_TEXT, type AnyBody, type AnyBookModel, type AnyChapter, type AnyLine, type AnyTreePerson } from "./any";
+import { ANY_INSERT_TITLE, ANY_PDF_TEXT, type AnyBody, type AnyBookModel, type AnyChapter, type AnyLine, type AnyTreePerson, type AnyTreeRow } from "./any";
 import { EMBLEM, MEMOROOTS, type BrandMark } from "./brand";
 import { coverFamilyLine } from "./cover-v3";
 import { KIN_LEAD, kinAsker } from "../level/kin";
@@ -446,7 +446,29 @@ function TreePage({ book, collect, size, s }: { book: AnyBookModel; collect?: Pa
     <BookPage book={book} s={s} collect={collect} size={size} font={fontOf(th, book.main)}>
       <PageMark id={KEY.tree} collect={collect} th={th} />
       <InsertHead th={th} s={s} titles={tree.title} />
-      {tree.rows.map((r, i) => (
+      <TreeRows rows={tree.rows} th={th} ko={ko} s={s} />
+      <Text style={{ ...s.small, marginTop: 8, textAlign: "center" }}>{tree.note}</Text>
+    </BookPage>
+  );
+}
+
+/** Р4б: «Ветвь …» и «Ещё родные» — только у древа всей семьи */
+function TreeBranchPages({ book, collect, size, s }: { book: AnyBookModel; collect?: PageCollector; size: BookSize; s: S }) {
+  const th = themeOf(book);
+  const ko = book.langs.slice(0, 2).includes("ko");
+  return (book.inserts.tree?.branches ?? []).map((b, i) => (
+    <BookPage key={i} book={book} s={s} collect={collect} size={size} font={fontOf(th, book.main)}>
+      <InsertHead th={th} s={s} titles={b.title} />
+      <TreeRows rows={b.rows} th={th} ko={ko} s={s} apart={b.rest} />
+    </BookPage>
+  ));
+}
+
+/** apart — ряды не связаны между собой («Ещё родные»): без черты между ними */
+function TreeRows({ rows, th, ko, s, apart }: { rows: readonly AnyTreeRow[]; th: Theme; ko: boolean; s: S; apart?: boolean }) {
+  return (
+    <>
+      {rows.map((r, i) => (
         <View key={i} wrap={false} style={{ marginBottom: 4, alignItems: "center" }}>
           {r.titles.length ? (
             <Text style={{ ...s.kicker, textAlign: "center" }}>
@@ -464,11 +486,10 @@ function TreePage({ book, collect, size, s }: { book: AnyBookModel; collect?: Pa
               </View>
             ))}
           </View>
-          {i < tree.rows.length - 1 ? <View style={{ width: 1, height: 7, backgroundColor: th.gold, marginTop: 4 }} /> : null}
+          {i < rows.length - 1 && !apart && !rows[i + 1]!.joined ? <View style={{ width: 1, height: 7, backgroundColor: th.gold, marginTop: 4 }} /> : null}
         </View>
       ))}
-      <Text style={{ ...s.small, marginTop: 8, textAlign: "center" }}>{tree.note}</Text>
-    </BookPage>
+    </>
   );
 }
 
@@ -644,6 +665,7 @@ export function BookDocumentAny({ book, pages, collect, size = "A5" }: AnyDocume
       <Cover book={book} size={size} />
       <Contents book={book} pages={pages} size={size} s={s} />
       <TreePage book={book} collect={collect} size={size} s={s} />
+      <TreeBranchPages book={book} collect={collect} size={size} s={s} />
       {book.chapters.map((c) =>
         c.part ? (
           <Fragment key={c.key}>
