@@ -19,5 +19,6 @@ while true; do
   fi
   [ "${TICK_ONCE:-}" = 1 ] && exit "$bad"
   rest=$((${TICK_EVERY_S:-60} - ($(date +%s) - started)))
+  if [ "$bad" = 1 ] && [ "$rest" -gt 10 ]; then rest=10; fi # сайт ещё поднимается — не ждать целую минуту
   if [ "$rest" -gt 0 ]; then sleep "$rest"; fi
 done

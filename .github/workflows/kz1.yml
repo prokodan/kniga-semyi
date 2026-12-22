@@ -140,6 +140,7 @@ jobs:
       - name: Минутный тик жив, задания не падают
         run: |
           cd "$KZ1_ROOT"
+          for i in $(seq 1 30); do docker compose exec -T tick test -e /tmp/tick.ok && break; sleep 3; done
           docker compose exec -T tick sh -c 'test -n "$(find /tmp/tick.ok -mmin -3)"' || { docker compose logs tick | tail -20; echo "::error::тик не отвечает"; exit 1; }
           q() { docker exec ci-pg psql -U postgres -d kniga -Atc "$1"; }
           q "select kind, status, count(*) from jobs group by 1, 2 order by 1, 2"
