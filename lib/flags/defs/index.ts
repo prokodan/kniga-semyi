@@ -46,6 +46,7 @@ import spoken_tr from "./spoken_tr";
 import spoken_uk from "./spoken_uk";
 import staff_v1 from "./staff_v1";
 import start_v3 from "./start_v3";
+import tale_names from "./tale_names";
 import tales_v2 from "./tales_v2";
 import test_banner from "./test_banner";
 import third_lang from "./third_lang";
@@ -98,6 +99,7 @@ export const DEFS = {
   spoken_uk,
   staff_v1,
   start_v3,
+  tale_names,
   tales_v2,
   test_banner,
   third_lang,

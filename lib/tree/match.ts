@@ -99,11 +99,14 @@ const SURNAME_STRONG = /(?:ov|ova|ev|eva|ski|skaia|tski|tskaia|enko|chuk|iuk|ih)
 const SURNAME_WEAK = /(?:in|ina)$/;
 /** Имена, похожие на фамилию по окончанию */
 const GIVEN_KEYS = new Set(
-  ("Лев Яков Марина Ирина Полина Алина Карина Арина Дарина Екатерина Галина Нина Регина Ангелина Кристина Альбина Валентина Эвелина Фаина Сабина " +
-    "Антонина Акулина Константин Валентин Мартин Эдвин Августин Екатеріна Аделина Мадина Амина Янина Зарина Эльвина Augustin Martin Edwin")
+  ("Лев Яков Ева Марина Ирина Полина Алина Карина Арина Дарина Екатерина Галина Нина Регина Ангелина Кристина Альбина Валентина Эвелина Фаина Сабина " +
+    "Антонина Акулина Константин Валентин Мартин Эдвин Августин Екатеріна Аделина Мадина Амина Янина Зарина Эльвина Augustin Martin Edwin " +
+    "Дина Лина Элина Эмина Рина Тина Павлина Василина Сабрина Вениамин Севастин Устин Амин Ясин Нурдин Алтын Толқын Тұрсын")
     .split(" ")
     .flatMap(wordKeys),
 );
+/** Имя, которое по окончанию похоже на фамилию: «Яков», «Лев», «Марина» (#1739: сказка звала «Белова Якова» Беловым) */
+export const looksGiven = (word: string): boolean => wordKeys(word).some((k) => GIVEN_KEYS.has(k));
 
 /** Отчество: ru, uk, kk и то же латиницей (в ключах). «Жақып ұлы» отдельным словом — ниже. */
 const PATRONYMIC = /(?:ovna|evna|ivna|ichna|ovich|evich|iovich|ich|kizi|kiz|uli)$/;
@@ -264,6 +267,30 @@ export function scoreMatch(a: MatchPerson, b: MatchPerson, around: Around = {}):
   // совпало только имя — не спрашиваем, сколько бы баллов ни добавили пол и год; связанная родня — уже не «только имя»
   const related = Boolean(around.parents || around.spouse || around.children);
   return { name, points, yearGap, genderClash, ask: !genderClash && name !== null && (name !== "given" || related) && points >= ASK_FROM };
+}
+
+/** «Ayşe Hanım», «Ерлан мырза» — обращение, а не фамилия */
+const HONORIFIC = new Set(["Hanım", "Bey", "Efendi", "мырза", "ханум"].flatMap(wordKeys));
+const oneSyllable = (w: string) => (w.match(/[аеёиоуыэюяәіөұүїєaeiouyıöü]+/giu) ?? []).length <= 1;
+
+/** В имени есть и имя, и фамилия. Не различить их («Нурлан Серик», «Emma Brown») — верим двум словам, но не слогам корейского имени («Чер Су»). */
+function hasSurname(name: string): boolean {
+  const p = parseName(name);
+  if (!p) return false;
+  if (!p.unsure) return p.surname !== null;
+  const words = clean(name)!;
+  return !words.every(oneSyllable) && !words.some((w) => wordKeys(w).some((k) => HONORIFIC.has(k)));
+}
+
+/**
+ * Рассказчик одной книги назван в другой (решение Данила 22.12, чат И4): полное имя с фамилией и пол совпали, а года рождения
+ * нет хотя бы у одного — спрашиваем, хотя баллов только 4. Год есть у обоих и расходится — решает общий порог ASK_FROM.
+ * Только вопрос: на автосвязь не влияет.
+ */
+export function askWithoutYear(a: MatchPerson, b: MatchPerson, s: MatchScore): boolean {
+  if (s.name !== "full" || s.yearGap !== null || !a.gender || a.gender !== b.gender) return false;
+  const [mine, theirs] = [a.names.filter(hasSurname), b.names.filter(hasSurname)];
+  return mine.some((x) => theirs.some((y) => matchNames({ names: [x], ko: a.ko }, { names: [y], ko: b.ko }, a.gender) === "full"));
 }
 
 /** Автосвязь возможна: полное имя, пол не противоречит, годы не расходятся больше чем на YEAR_FAR. */

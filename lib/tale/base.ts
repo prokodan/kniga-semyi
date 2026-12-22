@@ -8,6 +8,7 @@
 import type { NarratorGender } from "@/lib/book/narrator";
 import type { TreeModel } from "@/lib/tree/layout";
 import type { FamilyCard, SaidKin } from "@/lib/tree/layers";
+import { looksGiven } from "@/lib/tree/match";
 import { inOrder } from "@/lib/tree/order";
 import type { BookLang } from "@/lib/types";
 
@@ -24,6 +25,8 @@ export interface TaleGrandchild {
   nameKo: string | null;
   /** Р4а (флаг family_names): внук назван только в других книгах семьи — его id во всех книгах. Нет поля — внук из этой книги */
   elsewhere?: string[];
+  /** #1739 (флаг tale_names): как его звала бы сказка до правки («Белов») — чтобы не принять её за перемену состава */
+  wasName?: string;
 }
 
 const saidGrandchild = (rel: number | null, word: string | undefined) => rel === 2 && /^(внучка|внук)$/i.test(word ?? "");
@@ -35,8 +38,9 @@ const saidGrandchild = (rel: number | null, word: string | undefined) => rel ===
  * BRANCH_KIDS (там у большой ветви внуки уходят на свою страницу).
  * said (Р4а, слой «семья»): внуки без связей, названные в других книгах, — только если рассказчик той книги сам наш
  * рассказчик или его супруг. Внуков брата, сестры и любой другой родни не берём.
+ * fixed — флаг tale_names (firstName).
  */
-export function grandchildrenFromTree(model: TreeModel, said: readonly SaidKin[] = []): TaleGrandchild[] {
+export function grandchildrenFromTree(model: TreeModel, said: readonly SaidKin[] = [], fixed = false): TaleGrandchild[] {
   const all = [...model.nodes, ...model.hidden];
   const byId = new Map(all.map((n) => [n.id, n]));
   const root = model.viewer && byId.has(model.viewer) ? model.viewer : null;
@@ -57,10 +61,11 @@ export function grandchildrenFromTree(model: TreeModel, said: readonly SaidKin[]
   // Р1г (#1692, флаг tree_order): порядок и выбор из тёзок — по общему правилу древа, а не по порядку строк базы
   for (const n of inOrder([...gk].map((id) => byId.get(id)!))) {
     if (n.kinOnly || !n.realName?.trim()) continue;
-    const name = firstName(n.realName);
+    const name = firstName(n.realName, fixed);
+    const was = fixed ? firstName(n.realName) : name;
     if (!name || seen.has(name.toLowerCase())) continue;
     seen.add(name.toLowerCase());
-    out.push({ id: n.id, name, gender: n.gender ?? null, birthYear: n.birthYear, nameKo: firstNameKo(n.nameKo, n.realName) });
+    out.push({ id: n.id, name, gender: n.gender ?? null, birthYear: n.birthYear, nameKo: firstNameKo(n.nameKo, n.realName, fixed), ...(was !== name ? { wasName: was } : {}) });
   }
   return out.sort((a, b) => (a.birthYear ?? 9999) - (b.birthYear ?? 9999));
 }
@@ -69,10 +74,10 @@ export function grandchildrenFromTree(model: TreeModel, said: readonly SaidKin[]
  * Р4а (флаг family_names, docs/v3/ROD.md §3.6): внуки этой книги — как есть, к ним — внуки этого же рассказчика из слоя «семья»
  * (другие книги, открытые тому, кто смотрит). Только имена. Тёзка внука этой книги второй раз не появляется.
  */
-export function withFamilyGrandchildren(own: readonly TaleGrandchild[], layer: { model: TreeModel; cards: Record<string, Pick<FamilyCard, "books">>; said: readonly SaidKin[] }): TaleGrandchild[] {
+export function withFamilyGrandchildren(own: readonly TaleGrandchild[], layer: { model: TreeModel; cards: Record<string, Pick<FamilyCard, "books">>; said: readonly SaidKin[] }, fixed = false): TaleGrandchild[] {
   const ids = new Set(own.map((g) => g.id));
   const names = new Set(own.map((g) => g.name.toLowerCase()));
-  const more = grandchildrenFromTree(layer.model, layer.said)
+  const more = grandchildrenFromTree(layer.model, layer.said, fixed)
     .filter((g) => !ids.has(g.id) && !names.has(g.name.toLowerCase()))
     .map((g) => ({ ...g, elsewhere: [...new Set([g.id, ...(layer.cards[g.id]?.books.map((b) => b.personId) ?? [])])] }));
   return more.length ? [...own, ...more].sort((a, b) => (a.birthYear ?? 9999) - (b.birthYear ?? 9999)) : [...own];
@@ -101,8 +106,9 @@ const KOREAN_SURNAMES = new Set(
 /**
  * Только имя из «Фамилия Имя Отчество» в любом порядке: «Ким Анна Петровна» → «Анна», «Валентина Ивановна» → «Валентина»,
  * «Ким Чер Су» → «Чер Су», «Серік Жақыпұлы» → «Серік», «Иванова Анна» → «Анна». Одно слово — как есть.
+ * fixed (#1739, флаг tale_names): имя, похожее на фамилию, узнаём по списку — «Белов Яков» → «Яков», «Марина Ткач» → «Марина».
  */
-export function firstName(full: string): string {
+export function firstName(full: string, fixed = false): string {
   const words = full.replace(/[«»"()]/g, " ").trim().split(/\s+/).filter(Boolean);
   if (words.length <= 1) return words[0] ?? "";
   // отчество (и всё, что после него) — не имя; имя — слово перед отчеством
@@ -112,6 +118,10 @@ export function firstName(full: string): string {
   // корейская фамилия первой: остальное — имя («Чер Су»)
   if (KOREAN_SURNAMES.has(lower[0]!)) return words.slice(1).join(" ");
   if (KOREAN_SURNAMES.has(lower.at(-1)!)) return words.slice(0, -1).join(" ");
+  if (fixed) {
+    const [a, b] = [looksGiven(words[0]!), looksGiven(words[1]!)];
+    if (a !== b) return a ? words[0]! : words[1]!;
+  }
   // «Иванова Анна»: первое слово похоже на фамилию, второе — нет
   if (SURNAME_STRONG.test(lower[0]!) && !SURNAME_STRONG.test(lower[1]!)) return words[1]!;
   if (SURNAME_WEAK.test(lower[0]!) && !SURNAME_WEAK.test(lower[1]!) && !SURNAME_STRONG.test(lower[1]!)) return words[1]!;
@@ -126,11 +136,11 @@ const KOREAN_SURNAMES_KO = new Set("김 이 리 박 최 정 강 조 윤 장 임 
  * «알리나», «알리나» → «알리나». Фамилию убираем, только если она есть и в русском полном имени («Ким Алина»): иначе «이리나»
  * (Ирина) потеряла бы первый слог. Хангыля нет — null.
  */
-export function firstNameKo(nameKo: string | null | undefined, fullRu: string | null | undefined): string | null {
+export function firstNameKo(nameKo: string | null | undefined, fullRu: string | null | undefined, fixed = false): string | null {
   const ko = (nameKo ?? "").replace(/[«»"()]/g, " ").trim();
   if (!/[\uac00-\ud7a3]/.test(ko)) return null;
   const ru = (fullRu ?? "").trim();
-  const ruHasSurname = ru.split(/\s+/).filter(Boolean).length > 1 && firstName(ru) !== ru;
+  const ruHasSurname = ru.split(/\s+/).filter(Boolean).length > 1 && firstName(ru, fixed) !== ru;
   const parts = ko.split(/\s+/).filter(Boolean);
   if (parts.length > 1) return ruHasSurname || KOREAN_SURNAMES_KO.has(parts[0]!) ? parts.slice(1).join(" ") : ko;
   if (ruHasSurname && ko.length >= 3 && KOREAN_SURNAMES_KO.has(ko[0]!)) return ko.slice(1);
@@ -138,8 +148,8 @@ export function firstNameKo(nameKo: string | null | undefined, fullRu: string | 
 }
 
 /** Слова полного имени, которые в сказке не нужны (фамилия, отчество) — для подстраховки в тексте. */
-function extraWords(full: string): string[] {
-  const first = firstName(full).split(/\s+/);
+function extraWords(full: string, fixed: boolean): string[] {
+  const first = firstName(full, fixed).split(/\s+/);
   return full
     .replace(/[«»"()]/g, " ")
     .split(/\s+/)
@@ -157,12 +167,12 @@ const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * фамилии известных людей рядом с их именем («Ким Анна» → «Анна»), а ещё скобки «(бабушка)», если модель перенесла их из
  * входа. fullNames — полные имена рассказчика и внуков из древа.
  */
-export function namesOnly(text: string, fullNames: readonly string[] = []): string {
+export function namesOnly(text: string, fullNames: readonly string[] = [], fixed = false): string {
   let out = text;
   // «Имя Отчество» в любом падеже → «Имя»
   out = out.replace(new RegExp(`(\\p{Lu}${L}+)\\s+\\p{Lu}${L}*?${PATRONYMIC_END}(?![\\p{L}])`, "gu"), "$1");
   for (const full of fullNames) {
-    for (const w of extraWords(full)) {
+    for (const w of extraWords(full, fixed)) {
       if (PATRONYMIC.test(w)) continue; // уже убрали выше
       const s = esc(stemOf(w));
       // фамилия перед именем или после него: «Ким Анна» / «Анна Ким» / «Иванову Анну»
@@ -196,8 +206,8 @@ export function elderWord(g: NarratorGender, lang: BookLang = "ru"): string | nu
  * «Валентина (бабушка)». Промпт 1.0 определяет «мальчик / девочка» по отчеству; без отчества пол — из скобок.
  * Скобки в готовом тексте убирает namesOnly.
  */
-export function taleStorytellerName(full: string | null | undefined, g: NarratorGender): string {
-  const name = firstName(full ?? "") || (g === "f" ? "бабушка" : "дедушка");
+export function taleStorytellerName(full: string | null | undefined, g: NarratorGender, fixed = false): string {
+  const name = firstName(full ?? "", fixed) || (g === "f" ? "бабушка" : "дедушка");
   const kin = elderWord(g);
   return kin && name !== kin ? `${name} (${kin})` : name;
 }
@@ -272,6 +282,8 @@ export interface AppearanceInput {
   gender: NarratorGender;
   packs: readonly string[] | null | undefined;
   grandchildren: readonly Pick<TaleGrandchild, "name" | "gender">[];
+  /** #1739: флаг tale_names */
+  fixedNames?: boolean;
 }
 
 /**
@@ -281,7 +293,7 @@ export interface AppearanceInput {
  */
 export function appearanceCard(a: AppearanceInput): string {
   const looks = LOOKS_EN[looksFor(a.packs, a.storytellerName)];
-  const name = latin(firstName(a.storytellerName ?? "")) || "the hero";
+  const name = latin(firstName(a.storytellerName ?? "", a.fixedNames)) || "the hero";
   const child = a.gender === "f" ? "a little girl" : a.gender === "m" ? "a little boy" : "a little child";
   const elder = a.gender === "f" ? "a kind grandmother" : a.gender === "m" ? "a kind grandfather" : "a kind grandparent";
   const kids = a.grandchildren.slice(0, 6).map((g) => `${latin(g.name)} (${g.gender === "f" ? "girl" : g.gender === "m" ? "boy" : "child"})`);

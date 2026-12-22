@@ -206,6 +206,35 @@ describe("#778: словарь, собранный до U3, — правилам
   });
 });
 
+describe("#1702: склейка читает родство, как древо (флаг kin_phrases)", () => {
+  /** Безымянная «дочь» и названная «дочь брата» — два разных человека */
+  const nieces = (): CleanupInput => {
+    seq = 0;
+    return {
+      familyId: FAM,
+      storytellers: [storyteller],
+      relations: [],
+      chapters: [
+        chapter("k1", "Дочь родилась зимой.", "Дочь родилась зимой.", [fact("person", "Дочь", "дочь")]),
+        chapter("k2", "Дочь брата Лариса приезжала летом.", "Дочь брата Лариса приезжала летом.", [fact("person", "Лариса", "дочь брата")]),
+      ],
+      entities: [entity("person", "Дочь", ["k1"], { description: "дочь" }), entity("person", "Лариса", ["k2"], { description: "дочь брата" })],
+    };
+  };
+  it("флаг выключен — план прежний (в том числе ошибочная склейка); включён — «дочь» и «дочь брата» не склеиваем", () => {
+    const before = planDictionaryCleanup(nieces());
+    expect(before.merges).toHaveLength(1);
+    expect(planDictionaryCleanup({ ...nieces(), kin: false })).toEqual(before);
+    expect(planDictionaryCleanup({ ...nieces(), kin: true }).merges).toEqual([]);
+  });
+  it("та же роль — склеиваем и с флагом", () => {
+    const same = nieces();
+    same.chapters[1]!.facts = [fact("person", "Лариса", "дочь")];
+    same.entities[1]!.description = "дочь";
+    for (const kin of [false, true]) expect(planDictionaryCleanup({ ...same, kin }).merges).toHaveLength(1);
+  });
+});
+
 describe("#778: «✓ проверено семьёй» не трогаем", () => {
   it("место, человек и корейское, которые правила или подтвердила семья, остаются как есть", () => {
     const input = legacy();

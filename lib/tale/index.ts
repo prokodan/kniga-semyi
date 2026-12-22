@@ -375,6 +375,9 @@ export interface TaleViewer {
   token?: string | null;
 }
 
+/** #1739, #1738 (флаг tale_names): имя, похожее на фамилию, — имя; посвящение готовой сказки — тем, кому её написали */
+const fixedNames = (src: TaleSource) => flagFor("tale_names", flagCtx(src));
+
 interface Grandchildren {
   list: TaleGrandchild[];
   fullNames: string[];
@@ -393,7 +396,7 @@ async function grandchildrenOf(familyId: string, src: TaleSource, token?: string
     // лениво: слой читает вход (next/headers), а сказку зовут и фоновые задачи
     const { familyLayerByLink } = await import("@/lib/tree/family-layer");
     const layer = await familyLayerByLink(token, { viewer: src.storyteller?.id ?? null, opened: "all" });
-    return layer ? { ...own, list: withFamilyGrandchildren(own.list, layer), whole: layer.canLink && !layer.skipped.length } : { ...own, whole: false };
+    return layer ? { ...own, list: withFamilyGrandchildren(own.list, layer, fixedNames(src)), whole: layer.canLink && !layer.skipped.length } : { ...own, whole: false };
   } catch (e) {
     console.warn(`[tale] ${familyId}: слой «семья» не собрался — ${e instanceof Error ? e.message : e}`);
     return { ...own, whole: false };
@@ -404,7 +407,7 @@ async function grandchildrenOf(familyId: string, src: TaleSource, token?: string
 async function ownGrandchildren(familyId: string, src: TaleSource): Promise<{ list: TaleGrandchild[]; fullNames: string[] }> {
   try {
     const { model } = await loadTree(familyId, { viewer: src.storyteller?.id ?? null });
-    const list = grandchildrenFromTree(model);
+    const list = grandchildrenFromTree(model, [], fixedNames(src));
     const byId = new Map([...model.nodes, ...model.hidden].map((n) => [n.id, n]));
     return { list, fullNames: list.map((g) => byId.get(g.id)?.realName ?? g.name) };
   } catch (e) {
@@ -698,7 +701,7 @@ function jobState(job: Tale2Job): "running" | "due" {
 }
 
 /** #466: что показать семье в блоке «Для кого сказка» и в выборе языка; база продукта выключена — null. */
-async function baseView(familyId: string, src: TaleSource, data: TaleData | null, kind: TaleKind, token?: string | null): Promise<{ view: TaleBaseView; whole: boolean } | null> {
+async function baseView(familyId: string, src: TaleSource, data: TaleData | null, kind: TaleKind, token?: string | null): Promise<{ view: TaleBaseView; whole: boolean; renamed: Map<string, string> } | null> {
   const ctx = flagCtx(src);
   if (!taleBaseOn(ctx, kind)) return null;
   const [{ list, whole }, gender] = await Promise.all([grandchildrenOf(familyId, src, token), genderOf(familyId, src)]);
@@ -716,7 +719,9 @@ async function baseView(familyId: string, src: TaleSource, data: TaleData | null
     texts,
     fonts: taleFontSets(ctx, kind),
   };
-  return { view, whole };
+  // #1739: прежнее имя внука → нынешнее; у двух внуков-тёзок по фамилии в сказке был только первый
+  const renamed = new Map([...picked].flatMap((g) => (g.wasName ? [[g.wasName, g.name] as const] : [])).reverse());
+  return { view, whole, renamed };
 }
 
 /** Р4а: посвящение на экране готовой сказки — кому её написали (как в PDF), а не нынешний состав внуков. Сказка без списка — внуки этой книги. */
@@ -776,12 +781,19 @@ export async function getTaleView(familyId: string, kind: TaleKind = "little", {
   // чат U: после написания в древе добавили / убрали внука — подсказка «написать заново» (переименование — не перемена)
   const regrown =
     status === "ready" && base && Array.isArray(data.base?.grandchildren)
-      ? grandchildrenChanged(data.base.grandchildren.filter((n) => !elsewhere.has(n) || current.includes(n)), current, spell)
+      ? grandchildrenChanged(
+          data.base.grandchildren
+            .map((n) => ({ n, now: current.includes(n) ? n : (seen?.renamed.get(n) ?? n) }))
+            .filter((x) => !elsewhere.has(x.n) || current.includes(x.now))
+            .map((x) => x.now),
+          current,
+          spell,
+        )
       : false;
   return spellTaleView<TaleView>({
     ...common,
     ...(regrown ? { grandchildrenChanged: true } : {}),
-    ...(status === "ready" && base && flagFor("family_names", ctx) ? { dedication: writtenFor(data.base, base, spell) } : {}),
+    ...(status === "ready" && base && (flagFor("family_names", ctx) || fixedNames(src)) ? { dedication: writtenFor(data.base, base, spell) } : {}),
     ...(data.portrait ? { portrait: true } : {}),
     ...(job ? { stage: job.next === "plan" || job.next === "plan_retry" ? ("plot" as const) : ("text" as const), resume: jobState(job) === "due" } : {}),
     ...(status === "ready" && data.moral ? { moral: data.moral } : {}),
@@ -877,6 +889,7 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
 
   // #466 / #470: общая база продукта — внуки из древа, пол, финал, внешность (явные поля входа)
   const [gk, gender] = await Promise.all([grandchildrenOf(familyId, src, opts.token), genderOf(familyId, src)]);
+  const fixed = fixedNames(src);
   const known = new Set(gk.list.flatMap(grandchildIds));
   const off = (opts.excluded ?? prev?.base?.excluded ?? []).filter((id) => known.has(id));
   const chosen = pickGrandchildren(gk.list, off);
@@ -885,8 +898,8 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
   // внуки из древа — обращение ко всем отмеченным; в древе никого (или сняли все) — имя, вписанное руками
   if (chosen.length) childName = joinNames(chosen.map((g) => g.name));
   else if (gk.list.length) childName = null;
-  const names = chosen.length ? chosen.map((g) => g.name) : childName ? [firstName(childName) || childName] : [];
-  const people: Parameters<typeof castCard>[1] = { storytellerName, gender, packs: src.family?.culture_packs ?? null, grandchildren: chosen };
+  const names = chosen.length ? chosen.map((g) => g.name) : childName ? [firstName(childName, fixed) || childName] : [];
+  const people: Parameters<typeof castCard>[1] = { storytellerName, gender, packs: src.family?.culture_packs ?? null, grandchildren: chosen, ...(fixed ? { fixedNames: true } : {}) };
   const taleBase: TaleBaseData = {
     excluded,
     grandchildren: chosen.map((g) => g.name),
@@ -898,7 +911,7 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
   };
   /** #470: явные поля входа — внуки, пол, финал, внешность */
   const explicit: TaleExplicit = {
-    storytellerName: firstName(storytellerName) || taleStorytellerName(storytellerName, gender),
+    storytellerName: firstName(storytellerName, fixed) || taleStorytellerName(storytellerName, gender, fixed),
     grandchildren: names,
     gender,
     finale: taleBase.finale,
@@ -970,9 +983,9 @@ export async function writeTale(familyId: string, opts: WriteTaleOptions = {}): 
     }
     // #466: только имена (подстраховка, если модель вставила отчество / фамилию) и финал по выбору семьи
     // #523: латинская буква-двойник в русском слове («мечтa») → кириллица; промпт картинки — только латиницей
-    title = fixMixedScript(namesOnly(title, fullNames));
+    title = fixMixedScript(namesOnly(title, fullNames, fixed));
     pages = pages.map((p, i) => {
-      const text = fixMixedScript(namesOnly(p.text, fullNames));
+      const text = fixMixedScript(namesOnly(p.text, fullNames, fixed));
       return { text: !taleBase.finale && i === last ? dropFinaleFor(text, lang) : text, illustrationPrompt: latinPrompt(p.illustrationPrompt, []) };
     });
     if (current) await removeImages(extra).catch((err) => console.error("[tale] старые картинки:", err instanceof Error ? err.message : err));
@@ -1062,7 +1075,7 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
     const tale = await ai.run("tale_v2", taleV2Input(job.explicit, forText, prior ? { pages: prior.pages.map((p) => p.text), violations: prior.violations } : undefined, lang), run);
     // герои — из плана: одни и те же на всех страницах, внешность не меняется (#614)
     const heroes: TaleHero[] = forText.plan.heroes.filter((h) => h.name);
-    const title = fixMixedScript(namesOnly(tale.title.trim() || TALE_TITLE[lang], job.fullNames));
+    const title = fixMixedScript(namesOnly(tale.title.trim() || TALE_TITLE[lang], job.fullNames, job.people.fixedNames));
     // #523: промпт картинки — только латиницей (русские имена героев → их внешность из look)
     let pages: TalePage[] = tale.pages
       .filter((p) => p.text.trim())
@@ -1083,7 +1096,7 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
     }
     // #466: только имена и финал по выбору семьи; #523: латинская буква-двойник в русском слове → кириллица
     pages = pages.map((p, i) => {
-      const text = fixMixedScript(namesOnly(p.text, job.fullNames));
+      const text = fixMixedScript(namesOnly(p.text, job.fullNames, job.people.fixedNames));
       return { ...p, text: !job.explicit.finale && i === last ? dropFinaleFor(text, lang) : text };
     });
     // #614: текст проверяет код — числа из жизни, даты, настоящие имена и места, трудные темы. Нарушение — один повтор
@@ -1104,7 +1117,7 @@ async function tale2Step(familyId: string, row: Extra, src: TaleSource): Promise
       ...base,
       title: best.title,
       pages: best.pages,
-      moral: fixMixedScript(namesOnly((best.moral || plan.plan.moral).trim(), job.fullNames)) || null,
+      moral: fixMixedScript(namesOnly((best.moral || plan.plan.moral).trim(), job.fullNames, job.people.fixedNames)) || null,
       heroes,
       cover: { illustrationPrompt: latinPrompt(best.coverPrompt || `${heroLook} in a wide landscape; portrait cover: the top third is calm open sky for the title`, heroes) },
       // карточка героев — в начало каждой картинки (один герой одинаков на всех страницах)
