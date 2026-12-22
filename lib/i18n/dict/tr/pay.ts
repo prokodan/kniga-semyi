@@ -163,6 +163,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "api.story.needConsent": "Önce anlatıcının kayda onayı gerekiyor",
   "api.story.badPath": "Kaydın yolu hatalı",
   "api.story.badParts": "Kaydın parçaları hatalı",
+  "api.story.badSession": "Görüşme bulunamadı. Sayfayı yenileyin, kayıt kaybolmaz.",
   "api.story.noParent": "Ana hikâye bulunamadı",
   "api.recipe.off": "“Aile tarifi” bölümü henüz kullanılamıyor",
   "api.recipe.startFailed": "Tarife başlanamadı — lütfen tekrar deneyin",

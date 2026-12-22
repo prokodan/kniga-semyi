@@ -45,7 +45,8 @@ const Fields = z.object({
 export async function POST(req: Request) {
   try {
     await requireKioskApi();
-    const form = await req.formData();
+    const form = await req.formData().catch(() => null);
+    if (!form) throw new KioskError("bad_request", translate("ru", "api.families.badForm")); // #1744: прислали не форму
     const get = (k: string) => {
       const v = form.get(k);
       return typeof v === "string" ? v : undefined;

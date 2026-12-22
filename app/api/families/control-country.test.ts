@@ -52,7 +52,9 @@ describe.each([["обычная книга", create, "/api/families"], ["кио�
     const [was, kioskWas] = [families().size, await kiosk()];
     const { body, headers } = make();
     const res = await handler(new Request(`http://localhost${path}?region=KZ`, { method: "POST", body, headers }));
-    expect(res.status).toBeGreaterThanOrEqual(400);
+    // закрытая страна — 403, страны нет или тело не форма (#1744) — 400; 500 не бывает
+    expect([400, 403]).toContain(res.status);
+    if (_name === "JSON вместо формы") expect(await res.json()).toMatchObject({ error: "bad_request", message: expect.stringContaining("форму") });
     expect(families().size).toBe(was);
     expect(await kiosk()).toBe(kioskWas);
   });

@@ -26,6 +26,9 @@ import { audiobookStore } from "@/lib/db/audiobook";
 import { MemoryObjectStore } from "@/lib/db/storage/memory";
 import { makeAudio } from "@/lib/media/audiobook-fixtures";
 import { findFfmpeg, resetFfmpegForTests, scratchDir } from "@/lib/media/ffmpeg";
+// paid() подгружает сборку книги по требованию (`await import`): под нагрузкой первая загрузка шла дольше 5 с и роняла первый тест (#1707) —
+// грузим её вместе с файлом, до тестов
+import "@/lib/book/build";
 import * as a1 from "./index";
 import { buildStepA, type BuildADeps, type StepAResult } from "./build-a";
 import { MemoryAudiobookStore } from "./store";
@@ -65,9 +68,14 @@ async function readyA(familyId: string, edition: "standard" | "full" = "standard
   return { id: v.id, chapters };
 }
 
+/**
+ * Какой файл отдают плеер и скачивание. Срок ссылки (`exp`, секунды) — не файл: между двумя чтениями секунда могла смениться,
+ * и сравнение целых ссылок мигало (#1707).
+ */
+const filePath = (url: string | null | undefined) => url?.replace(/([?&])exp=\d+/, "$1exp=") ?? null;
 const urlPaths = async (familyId: string, id: string) => {
   const u = (await a1.urls(familyId, id))!;
-  return { book: u.book, chapters: u.chapters.map((c) => c.m4a) };
+  return { book: filePath(u.book), chapters: u.chapters.map((c) => filePath(c.m4a)) };
 };
 
 describe("Ф1 #1620 · переозвучка: прежняя версия на месте", () => {

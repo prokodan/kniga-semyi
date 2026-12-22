@@ -8,6 +8,7 @@
 // Л3c: библиотека — на пяти языках (ru, kk, ko, en, uk). Раздел 2 — страница прослушивания: фильтр по языку и слою
 // (?lang=ko&layer=question), «▶ подряд» по показанным фразам и «👎 плохо» → карточка в «Решениях» (/admin/languages/decisions).
 // Окружение — то, где открыта страница: прод — база прода, превью / staging — база staging (у каждой своя библиотека).
+import { Suspense, type ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -55,6 +56,21 @@ const KIND: Record<string, string> = {
 };
 const KIND_EVENT: Record<string, string> = { library: "из библиотеки", live: "живой синтез", mixed: "библиотека + живое" };
 const REASON: Record<string, string> = { timeout: "синтез не готов за 8 с", failed: "синтез упал", network: "файл не скачался", error: "ошибка" };
+
+/**
+ * #1728: фраз библиотеки больше 1300 (шесть языков), у каждой две формы, список и три дубля. Данные страницы для React шли одним
+ * куском после всей разметки: пока браузер не нарисует последнюю карточку, не работала ни одна кнопка («Сохранить» у слова семьи).
+ * Карточки отдаём кусками и после остальной страницы: она приходит и оживает, не дожидаясь библиотеки.
+ */
+const CARDS_AT_ONCE = 20;
+
+/** Пауза перед куском, мс: первый ждёт, пока уйдёт остальная страница, дальше куски идут по очереди (вся библиотека — ≈ 0,8 с) */
+const CARDS_WAIT = { first: 100, step: 10 };
+
+async function LaterCards<T>({ list, turn, card }: { list: readonly T[]; turn: number; card: (item: T) => ReactNode }) {
+  await new Promise((next) => setTimeout(next, CARDS_WAIT.first + turn * CARDS_WAIT.step));
+  return <>{list.map(card)}</>;
+}
 
 /** Перцентиль отсортированного массива */
 const pct = (sorted: readonly number[], q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
@@ -204,6 +220,16 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
       </form>
     </Card>
   );
+
+  const cards = (list: typeof items) =>
+    Array.from({ length: Math.ceil(list.length / CARDS_AT_ONCE) }, (_, i) => {
+      const part = list.slice(i * CARDS_AT_ONCE, (i + 1) * CARDS_AT_ONCE);
+      return (
+        <Suspense key={part[0]!.key} fallback={null}>
+          <LaterCards list={part} turn={i} card={itemCard} />
+        </Suspense>
+      );
+    });
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-4 px-4 py-6">
@@ -472,7 +498,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
           </div>
         </Card>
         <div className="flex flex-col gap-2" data-library-group="main">
-          {groups.main.map(itemCard)}
+          {cards(groups.main)}
         </div>
         {groups.sync.length ? (
           <div className="flex flex-col gap-2" data-library-group="sync">
@@ -481,7 +507,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
               Короткие фразы очереди звука (флаг voice_sync, #776): звучат, пока готовится ответ, — не больше двух за ожидание. Отдельно от прежних
               фраз-ожиданий выше, чтобы выбирать дубли осознанно. Цель — не длиннее ≈ 1,5 с: проверьте на слух.
             </p>
-            {groups.sync.map(itemCard)}
+            {cards(groups.sync)}
           </div>
         ) : null}
       </Section>

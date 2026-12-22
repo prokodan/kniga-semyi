@@ -1,7 +1,7 @@
 "use client";
 // «2. Библиотека»: дубли одной фразы. Нажали дубль — он выбран сразу и сохраняется в фоне (POST /api/voice/take), страница
 // не перезагружается; можно идти по фразам подряд. Что играет продукт: выбранный дубль, не выбран — первый.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createTakeSaver, type TakeState } from "./take-saver";
 
 export interface TakeView {
@@ -38,8 +38,19 @@ export function TakePicker({ textKey, chosen: initial, takes }: { textKey: strin
     }),
   );
 
+  // #1728: у готовой библиотеки почти 4000 плееров. Браузер строит каждый (кнопки, полоса, время) прямо при разборе страницы: Android —
+  // 12 с, iPhone — больше 45 с, и всё это время страница не отвечает. Плеер ставим, когда карточка подходит к экрану; место под него есть.
+  const box = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (near || !box.current) return;
+    const seen = new IntersectionObserver((list) => list.some((e) => e.isIntersecting) && setNear(true), { rootMargin: "800px 0px" });
+    seen.observe(box.current);
+    return () => seen.disconnect();
+  }, [near]);
+
   return (
-    <div className="mt-2 flex flex-col gap-2" data-take-picker={textKey}>
+    <div ref={box} className="mt-2 flex flex-col gap-2" data-take-picker={textKey}>
       {takes.map((c, i) => (
         <label key={i} className="flex min-h-12 flex-wrap items-center gap-2">
           <input
@@ -60,7 +71,11 @@ export function TakePicker({ textKey, chosen: initial, takes }: { textKey: strin
             </span>
           ) : null}
           {c.status === "ready" && c.url ? (
-            <audio controls preload="none" src={c.url} className="min-w-0 flex-1" />
+            near ? (
+              <audio controls preload="none" src={c.url} className="min-w-0 flex-1" />
+            ) : (
+              <span className="h-14 min-w-0 flex-1" data-audio-later />
+            )
           ) : (
             <span className="text-sm text-muted">{c.status === "failed" ? "не вышло" : c.status === "pending" ? "синтезируется…" : "нет"}</span>
           )}

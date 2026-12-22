@@ -64,6 +64,7 @@ export const bookTexts: Record<keyof typeof RU, string> = {
   "api.families.otherRegion": "Books for this country are made on its regional site — opening it now.",
   "api.families.photoType": "The photo must be an image",
   "api.families.photoSize": "The photo is too large — please choose another",
+  "api.families.badForm": "We couldn't read the form. Please refresh the page and try again.",
   "api.decisions.checked": "Marked as checked by the family",
   "api.book.notBuilt": "The book hasn't been put together yet",
   "api.tale.noPdf": "The fairy tale PDF isn't available yet",

@@ -25,21 +25,18 @@ export function KioskIdleV3() {
       window.clearTimeout(timer);
       timer = window.setTimeout(() => setIdle(true), ms);
     };
+    // клавиатура (планшет с клавиатурой, проверка) — тоже выход. #1699: слушатель один и стоит до показа заставки: повешенный
+    // после показа (эффект по `idle`) пропускал клавишу, нажатую в тот же миг, и заставка оставалась
+    const wake = () => setIdle(false);
     arm();
     for (const e of ACTIVITY) window.addEventListener(e, arm, { capture: true, passive: true });
+    window.addEventListener("keydown", wake);
     return () => {
       window.clearTimeout(timer);
       for (const e of ACTIVITY) window.removeEventListener(e, arm, { capture: true });
+      window.removeEventListener("keydown", wake);
     };
   }, [allowed, path]);
-
-  // клавиатура (планшет с клавиатурой, проверка) — тоже выход
-  useEffect(() => {
-    if (!idle) return;
-    const wake = () => setIdle(false);
-    window.addEventListener("keydown", wake);
-    return () => window.removeEventListener("keydown", wake);
-  }, [idle]);
 
   if (!idle || !allowed) return null;
   return (

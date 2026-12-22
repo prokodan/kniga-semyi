@@ -69,6 +69,8 @@ const MIXED: [string, (a: Book, b: Book) => Promise<Response>][] = [
   ["история: рассказчик другой книги, запись своей", (a, b) => post(stories, { storytellerId: b.storytellerId, path: a.path }, a.token)],
   ["история: запись другой книги через ../", (a, b) => post(stories, { storytellerId: a.storytellerId, path: `${a.path.split("/")[0]}/../${b.path}` }, a.token)],
   ["история: уточнение к истории другой книги", (a, b) => post(stories, { storytellerId: a.storytellerId, path: a.path, parentStoryId: b.storyId }, a.token)],
+  ["история: разговор другой книги (#1745)", (a, b) => post(stories, { storytellerId: a.storytellerId, path: a.path, sessionId: b.sessionId }, a.token)],
+  ["история: разговора с таким номером нет", (a) => post(stories, { storytellerId: a.storytellerId, path: a.path, sessionId: crypto.randomUUID() }, a.token)],
   ["длинная запись: одна часть из другой книги", (a, b) => post(stories, { storytellerId: a.storytellerId, path: a.path, parts: [{ path: a.path, durationSec: 300 }, { path: b.path, durationSec: 60 }] }, a.token)],
   ["часть длинной записи: чужой файл", (a, b) => post(part, { storytellerId: a.storytellerId, path: b.path, durationSec: 300, index: 0 }, a.token)],
   ["часть длинной записи: чужой рассказчик", (a, b) => post(part, { storytellerId: b.storytellerId, path: b.path, durationSec: 300, index: 0 }, a.token)],
@@ -109,10 +111,11 @@ it("свои номера проходят: рассказ ложится в с�
   const of = (id: string) => JSON.stringify([...store().stories.values()].filter((s) => s.family_id === id));
   const other = of(b.familyId);
   const { path } = await (await post(uploadUrl, { storytellerId: a.storytellerId, kind: "story", mime: "audio/mp4" }, a.token)).json();
-  const res = await post(stories, { storytellerId: a.storytellerId, path, durationSec: 20 }, a.token);
-  expect(res.status).toBe(201);
+  // #1745: свой разговор проходит проверку и записан у истории
+  const res = await post(stories, { storytellerId: a.storytellerId, path, durationSec: 20, sessionId: a.sessionId }, a.token);
+  expect(res.status, await res.clone().text()).toBe(201);
   const { storyId } = (await res.json()) as { storyId: string };
-  expect(store().stories.get(storyId)).toMatchObject({ family_id: a.familyId, storyteller_id: a.storytellerId });
+  expect(store().stories.get(storyId)).toMatchObject({ family_id: a.familyId, storyteller_id: a.storytellerId, session_id: a.sessionId });
   expect(JSON.stringify(store().stories.get(storyId))).toContain(path);
   expect(of(b.familyId)).toBe(other);
 });
