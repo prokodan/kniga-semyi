@@ -259,6 +259,7 @@ test("путь платящей семьи: книга → интервью → 
   let token2 = "";
   await test.step("«Записать книгу для ещё одного родственника» → вторая книга −20 %: 14 900 → 11 920 ₸", async () => {
     await page.goto(`/f/${token}`);
+    await expect(page.getByTestId("second-book")).toContainText("со скидкой");
     await page.getByTestId("second-book").click();
     await expect(page).toHaveURL(new RegExp(`/start\\?from=${token}`));
     await page.getByLabel("Имя, как зовут в семье").fill("Дедушка Пётр");
@@ -372,6 +373,9 @@ test("путь платящей семьи: книга → интервью → 
     const pay = await c.request.post("/api/checkout", { headers: { "x-family-token": coLink, origin: new URL(c.url()).origin }, data: { plan: "print-1" } });
     expect(pay.status()).toBe(403);
     expect(((await pay.json()) as { error?: string }).error).toBe("need_owner");
+    // #1680: права оплаты нет — и скидку на вторую книгу соавтору не обещаем
+    await expect(c.getByTestId("second-book")).toHaveAttribute("href", "/start");
+    await expect(c.getByTestId("second-book")).not.toContainText("%");
     // кабинет книги у соавтора: роли, без возврата и удаления
     await c.goto("/account");
     await c.getByTestId("account-books").locator("li", { hasText: title }).getByTestId("account-book-settings").click();
@@ -426,6 +430,32 @@ test("путь платящей семьи: книга → интервью → 
     await g.goto(`/f/${token}`);
     await expect(g.getByTestId("continue-record")).toBeVisible();
     await expect(g.getByTestId("reader-note")).toHaveCount(0);
+    // #1680: начать ещё одну книгу рассказчик может, но скидку ему не обещаем — по его ссылке её не будет; и на /start тоже
+    const more = g.getByTestId("second-book");
+    await expect(more).toHaveAttribute("href", "/start");
+    await expect(more).not.toContainText("%");
+    await more.click();
+    await expect(g).toHaveURL(/\/start$/);
+    await expect(g.getByLabel("Имя, как зовут в семье")).toBeVisible();
+    await expect(g.getByText(/Вторая книга в семье/)).toHaveCount(0);
+    // то же на древе: «Записать историю …» есть у обоих, строка про скидку — только у владельца
+    const kin = "Ким Олег Т10";
+    await g.goto(`/f/${token}/tree`);
+    const add = g.locator("section").filter({ has: g.getByRole("heading", { name: "Добавить человека" }) });
+    await add.getByLabel("Имя", { exact: true }).fill(kin);
+    await add.getByLabel("Кем приходится").selectOption("son");
+    await add.getByLabel("Для кого").selectOption({ index: 1 });
+    await add.getByRole("button", { name: "Добавить", exact: true }).click();
+    await expect(g.getByRole("button", { name: new RegExp(kin) }).first()).toBeVisible();
+    const own = await page.context().newPage();
+    await own.goto(`/f/${token}/tree`);
+    for (const [who, lines] of [[g, 0], [own, 1]] as const) {
+      await who.getByRole("button", { name: new RegExp(kin) }).first().click();
+      const sheet = who.getByRole("dialog");
+      await expect(sheet.getByTestId("record-story")).toHaveAttribute("href", lines ? new RegExp(`^/start\\?from=${token}&`) : /^\/start\?(?!.*from=)/);
+      await expect(sheet.getByText(/Вторая книга в семье/)).toHaveCount(lines);
+    }
+    await own.close();
     await guest.close();
   });
 

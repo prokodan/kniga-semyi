@@ -56,8 +56,10 @@ export interface TreeLinks {
   book: string | null;
   /** Хвост ссылки на главу: /chapter/<id><chapterQuery> (у семьи — ?token=…); null — без ссылки */
   chapterQuery: string | null;
-  /** «Записать историю мамы» — токен семьи для /start?from=…; null — кнопки нет */
+  /** «Записать историю мамы» — токен семьи; null — кнопки нет. В адрес (/start?from=…) идёт только вместе с secondBookOffer */
   recordFrom: string | null;
+  /** #1680: есть право оплаты этой книги — строка «вторая книга дешевле» и from (плательщик) в адресе; нет поля — без них */
+  secondBookOffer?: boolean;
 }
 
 interface Props {
@@ -80,8 +82,9 @@ interface Props {
   startQuery?: [string, string][];
 }
 
-function recordHref(token: string, familyName: string, n: TreeNode, startQuery: [string, string][] = []): string {
-  const q = new URLSearchParams({ from: token, book: familyName });
+// #1680: from нужен /start только для скидки и плательщика — без права оплаты его нет (token: null), остальное то же
+function recordHref(token: string | null, familyName: string, n: TreeNode, startQuery: [string, string][] = []): string {
+  const q = new URLSearchParams(token ? { from: token, book: familyName } : { book: familyName });
   if (n.realName) q.set("storyteller", n.realName);
   if (n.birthYear) q.set("birthYear", String(n.birthYear));
   if (n.nameKo && !n.kinOnly) q.set("nameKo", n.nameKo);
@@ -784,7 +787,7 @@ function Sheet({ children, onClose }: { children: React.ReactNode; onClose: () =
   );
 }
 
-function PersonSheet({
+export function PersonSheet({
   n,
   photo,
   mode,
@@ -917,12 +920,12 @@ function PersonSheet({
               </Link>
             ) : null
           ) : links.recordFrom !== null ? (
-            <Link href={recordHref(links.recordFrom, familyName, n, startQuery)} className={`${linkRow} bg-seal font-semibold text-paper`} data-testid="record-story">
+            <Link href={recordHref(links.secondBookOffer ? links.recordFrom : null, familyName, n, startQuery)} className={`${linkRow} bg-seal font-semibold text-paper`} data-testid="record-story">
               <span>{recordLabel(n, tt, locale)}</span>
               <span>→</span>
             </Link>
           ) : null}
-          {!n.storytellerId && links.recordFrom !== null && <p className="-mt-1 text-sm text-muted">{tt("tree.secondBook", { pct: SECOND_BOOK_PCT })}</p>}
+          {!n.storytellerId && links.recordFrom !== null && links.secondBookOffer && <p className="-mt-1 text-sm text-muted">{tt("tree.secondBook", { pct: SECOND_BOOK_PCT })}</p>}
           {canEdit && (
             <div className="flex flex-wrap gap-3">
               <button type="button" className={secondary} onClick={() => setMode("edit")}>
