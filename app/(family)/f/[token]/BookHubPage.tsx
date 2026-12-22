@@ -22,6 +22,7 @@ import { photoUrls } from "@/lib/db/photos";
 import { flagFor } from "@/lib/source-flag";
 import { addLangOffers, baseChoiceOf, langsLocked } from "@/lib/payments/langs";
 import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
+import { newBookOffer } from "@/lib/payments/second-book";
 import { langPriceKzt, ownedBooks, paymentsV2 } from "@/lib/payments/server";
 import { familyBookLangs, familyLangFlags, familyShowLangs } from "@/lib/pipeline/book-langs";
 import { choiceOf, extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
@@ -124,7 +125,9 @@ export async function BookHubPage({
   const hasPaidBook = owned.length > 0;
   // #1680: скидку на вторую книгу обещаем только тому, кому её дадут: связь с плательщиком пишется по праву «pay» (та же проверка,
   // что у POST /api/families). Рассказчик по ссылке и соавтор могут начать новую книгу, но без обещания; сбой проверки — тоже без него.
-  const secondBookOffer = hasPaidBook && !readOnly && Boolean(await familyForAction(token, "pay").catch(() => null));
+  const secondBookPayer = hasPaidBook && !readOnly && Boolean(await familyForAction(token, "pay").catch(() => null));
+  // И2 (books_nav, #1684): обещание — тем же счётом, что цена; связь с плательщиком остаётся и без скидки. Флаг выключен — null, как раньше
+  const secondBookOffer = hasPaidBook && !readOnly ? ((await newBookOffer(token))?.discount ?? secondBookPayer) : false;
   // В1d (флаг book_editions): режим версий — «Глава «Корни» бесплатно…» до оплаты, «Глава 2 из 5» и строка апгрейда после;
   // флаг выключен или книга куплена без версии — null, прежняя «Глав начато: N из 8»
   const editions = await familyEditionState(family, owned);
@@ -246,7 +249,7 @@ export async function BookHubPage({
       )}
       {hasPaidBook && !readOnly && (
         <Link
-          href={secondBookOffer ? `/start?from=${encodeURIComponent(token)}` : "/start"}
+          href={secondBookPayer ? `/start?from=${encodeURIComponent(token)}` : "/start"}
           data-testid="second-book"
           data-offer={secondBookOffer ? "discount" : "none"}
           className={c.second}

@@ -61,10 +61,12 @@ export interface TreeLinks {
   book: string | null;
   /** Хвост ссылки на главу: /chapter/<id><chapterQuery> (у семьи — ?token=…); null — без ссылки */
   chapterQuery: string | null;
-  /** «Записать историю мамы» — токен семьи; null — кнопки нет. В адрес (/start?from=…) идёт только вместе с secondBookOffer */
+  /** «Записать историю мамы» — токен семьи; null — кнопки нет. В адрес (/start?from=…) идёт, только если открывшая ссылка вправе платить (recordPayer) */
   recordFrom: string | null;
-  /** #1680: есть право оплаты этой книги — строка «вторая книга дешевле» и from (плательщик) в адресе; нет поля — без них */
+  /** #1680: новая книга выйдет со скидкой — строка «вторая книга дешевле»; нет поля — без неё */
   secondBookOffer?: boolean;
+  /** И2: есть право оплаты этой книги — from (плательщик) в адресе, даже когда скидки не будет; нет поля — как secondBookOffer */
+  recordPayer?: boolean;
   /** Р3а (флаг family_tree): в адрес /start идёт id человека (?person=) — сервер свяжет книги одного владельца; нет — адрес как раньше */
   recordPerson?: boolean;
 }
@@ -1145,7 +1147,7 @@ export function PersonSheet({
               </Link>
             ) : null
           ) : links.recordFrom !== null ? (
-            <Link href={recordHref(links.secondBookOffer ? links.recordFrom : null, familyName, n, startQuery, links.recordPerson)} className={`${linkRow} bg-seal font-semibold text-paper`} data-testid="record-story">
+            <Link href={recordHref((links.recordPayer ?? links.secondBookOffer) ? links.recordFrom : null, familyName, n, startQuery, links.recordPerson)} className={`${linkRow} bg-seal font-semibold text-paper`} data-testid="record-story">
               <span>{recordLabel(n, tt, locale)}</span>
               <span>→</span>
             </Link>

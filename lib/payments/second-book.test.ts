@@ -1,0 +1,301 @@
+// И2 (флаг books_nav; решение Данила 22.12 по #1705, #1687, #1684): «−20 % — только на вторую оплаченную книгу аккаунта, откуда бы её ни
+// начали; третья и дальше — полная цена». Таблица «было → стало» и главное правило: обещание на экране = цена на оплате.
+// Путь — как у людей: POST /api/families (payer — ссылка, по которой начали) и POST /api/checkout. Вход подменный, денег нет.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+const jar = vi.hoisted(() => new Map<string, string>());
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined),
+    set: (name: string, value: string) => void jar.set(name, value),
+  }),
+  headers: async () => new Headers({ "x-forwarded-for": "10.0.0.9" }),
+}));
+type Role = "owner" | "editor" | "viewer";
+const auth = vi.hoisted(() => ({ me: null as string | null, members: [] as { family: string; account: string; role: string }[], broken: false }));
+vi.mock("@/lib/auth/server", async (orig) => {
+  const of = (family: string) => auth.members.filter((m) => m.family === family);
+  const service = {
+    role: async (family: string, account: string) => of(family).find((m) => m.account === account)?.role ?? null,
+    bookOwner: async (family: string) => {
+      if (auth.broken) throw new Error("нет базы");
+      return of(family).find((m) => m.role === "owner")?.account ?? null;
+    },
+    hasOwner: async (family: string) => of(family).some((m) => m.role === "owner"),
+    myFamilies: async (account: string) =>
+      auth.members.filter((m) => m.account === account).map((m, i) => ({ family_id: m.family, name: "Книга", role: m.role, created_at: new Date(1_700_000_000_000 + i * 1000).toISOString() })).reverse(),
+    emailHmacOf: async () => null,
+    claimForSession: async (me: { accountId: string }, family: string) => (auth.members.push({ family, account: me.accountId, role: "owner" }), "claimed"),
+  };
+  return {
+    ...(await orig<typeof import("@/lib/auth/server")>()),
+    accountsOn: () => true,
+    authService: () => ({ ok: true, service }),
+    currentAccount: async () => (auth.me ? { accountId: auth.me, fresh: true, service } : null),
+  };
+});
+
+import { POST as checkout } from "@/app/api/checkout/route";
+import { POST as createFamily } from "@/app/api/families/route";
+import { accountBooks } from "@/lib/account/books";
+import { currentAccount } from "@/lib/auth/server";
+import { newBookOffer } from "./second-book";
+import { paidBooksCount, serverPayments } from "./server";
+
+const OFF = "payments_v2,accounts_v1";
+const ON = `${OFF},books_nav`;
+const FULL = 14_900;
+const LESS = 11_920;
+beforeEach(() => {
+  jar.clear();
+  jar.set("ks_dev", crypto.randomUUID());
+  vi.stubEnv("FLAGS_ON", ON);
+  auth.me = null;
+  auth.members = [];
+  auth.broken = false;
+});
+
+interface Book {
+  familyId: string;
+  token: string;
+}
+const signIn = (account: string | null) => void (auth.me = account);
+const join = (b: Book, account: string, role: Role) => void auth.members.push({ family: b.familyId, account, role });
+/** Передача книги (finishTransfer): прежний владелец — соавтор, получатель — владелец */
+function transfer(b: Book, to: string) {
+  for (const m of auth.members) if (m.family === b.familyId && m.role === "owner") m.role = "editor";
+  auth.members = auth.members.filter((m) => !(m.family === b.familyId && m.account === to));
+  join(b, to, "owner");
+}
+/** Новая книга; from — ссылка, с которой её начали (/start?from=…), нет — с главной */
+async function newBook(from?: Book): Promise<Book> {
+  const form = new FormData();
+  form.set("name", "Книга семьи");
+  form.set("storytellerName", "Рассказчик");
+  if (from) form.set("payer", from.token);
+  const res = await createFamily(new Request("http://localhost/api/families", { method: "POST", body: form }));
+  expect(res.status).toBe(201);
+  return (await res.json()) as Book;
+}
+async function call(b: Book, body: Record<string, unknown>) {
+  const res = await checkout(
+    new Request("http://localhost/api/checkout", { method: "POST", headers: { "content-type": "application/json", "x-family-token": b.token }, body: JSON.stringify({ plan: "digital-2", ...body }) }),
+  );
+  return { status: res.status, body: (await res.json()) as { orderId: string; amountKzt: number; preview?: { amountKzt: number } } };
+}
+/** Цена до оплаты: ручка, и заодно экраны тарифов и оплаты (они считают по paidBooksCount) */
+async function shown(b: Book): Promise<number> {
+  const kzt = (await call(b, { preview: true })).body.preview!.amountKzt;
+  expect((await paidBooksCount(b.familyId)) === 1).toBe(kzt === LESS);
+  return kzt;
+}
+async function buy(b: Book): Promise<number> {
+  const before = await shown(b);
+  const r = await call(b, { idempotencyKey: crypto.randomUUID() });
+  expect(r.body.amountKzt).toBe(before); // показали столько же, сколько взяли
+  return r.body.amountKzt;
+}
+async function refund(b: Book) {
+  const p = serverPayments();
+  const order = (await p.store.ordersOf(b.familyId)).find((o) => o.status === "paid")!;
+  await p.refund(order.id, "family_request");
+}
+/** Начать книгу и сверить: обещали скидку ровно тогда, когда она есть в цене. Флаг выключен — обещание не проверяем */
+async function start(from?: Book): Promise<Book> {
+  const offer = await newBookOffer(from?.token);
+  const b = await newBook(from);
+  if (offer) expect(offer.discount).toBe((await shown(b)) === LESS);
+  return b;
+}
+const cabinet = async () => (await accountBooks((await currentAccount())!))!;
+
+describe("вторая книга аккаунта — где бы её ни начали; третья и дальше — полная цена", () => {
+  /** Три книги аккаунта подряд; откуда начали вторую и третью. Книга ещё без оплаты в счёт не идёт */
+  async function three(flags: string, second: "home" | "book", third: "home" | "first" | "second") {
+    vi.stubEnv("FLAGS_ON", flags);
+    auth.members = [];
+    signIn("me");
+    const a = await start();
+    const paid = [await buy(a)];
+    const b = await start(second === "book" ? a : undefined);
+    paid.push(await buy(b));
+    const c = await start(third === "home" ? undefined : third === "first" ? a : b);
+    paid.push(await buy(c));
+    paid.push(await shown(await start(c)));
+    return paid;
+  }
+
+  it.each([
+    // вторая с главной (#1705): было без скидки
+    ["home", "home", [FULL, FULL, FULL, LESS]],
+    ["home", "second", [FULL, FULL, LESS, LESS]],
+    ["book", "home", [FULL, LESS, FULL, LESS]],
+    ["book", "first", [FULL, LESS, FULL, LESS]],
+    // третья со страницы второй — так ведёт и «Мои книги» (#1687): было со скидкой ещё раз
+    ["book", "second", [FULL, LESS, LESS, LESS]],
+  ] as const)("вторая: %s, третья: %s", async (second, third, was) => {
+    expect(await three(OFF, second, third)).toEqual(was); // выключен — цены прежние
+    expect(await three(ON, second, third)).toEqual([FULL, LESS, FULL, FULL]);
+  });
+
+  it("одна оплачена, другая начата и нет: следующая из «Моих книг» — со скидкой (было полная), и кабинет её обещает", async () => {
+    const run = async (flags: string) => {
+      vi.stubEnv("FLAGS_ON", flags);
+      auth.members = [];
+      signIn("me");
+      const a = await start();
+      await buy(a);
+      const b = await start(a); // начата, не оплачена; она же самая новая — от неё начинает кабинет
+      if (flags === ON) expect((await cabinet()).newBook).toMatchObject({ payerFamilyId: b.familyId, discount: true });
+      const c = await start(b);
+      const price = await buy(c);
+      if (flags === ON) {
+        expect(await shown(b)).toBe(FULL); // вторую оплаченную уже купили — начатая раньше стала третьей
+        expect((await cabinet()).newBook.discount).toBe(false);
+      }
+      return price;
+    };
+    expect(await run(OFF)).toBe(FULL);
+    expect(await run(ON)).toBe(LESS);
+  });
+
+  it("обещание сходится с ценой на каждом шаге: до оплаты первой, после первой, после второй", async () => {
+    signIn("me");
+    const offers: boolean[] = [];
+    const look = async (from?: Book) => {
+      const o = (await newBookOffer(from?.token))!.discount;
+      expect((await cabinet()).newBook.discount).toBe(o); // кабинет, страница книги, древо и /start — один счёт
+      expect((await newBookOffer(null))!.discount).toBe(o); // и с главной — то же
+      offers.push(o);
+    };
+    const a = await start();
+    await look(a);
+    await buy(a);
+    await look(a);
+    const b = await start(a);
+    await buy(b);
+    await look(a); // #1684: две оплачены — третью со скидкой не обещаем ни с первой…
+    await look(b); // …ни со второй
+    expect(offers).toEqual([false, true, false, false]);
+  });
+});
+
+describe("возврат, передача, соавтор", () => {
+  it("первую вернули до покупки второй — скидки нет; вернули после — у второй цена прежняя, следующая снова вторая оплаченная", async () => {
+    signIn("me");
+    const a = await start();
+    await buy(a);
+    const b = await start(a);
+    expect(await shown(b)).toBe(LESS);
+    await refund(a);
+    expect(await shown(b)).toBe(FULL);
+    await start(b); // и обещания нет: оплаченных книг не осталось
+
+    const c = await start();
+    await buy(c);
+    expect(await buy(b)).toBe(LESS);
+    await refund(c);
+    expect(await shown(await start(b))).toBe(LESS); // оплачена одна — следующая вторая (как и сейчас со страницы оставшейся)
+  });
+
+  it("переданная книга — книга получателя: у отдавшего в счёт не идёт, у получателя идёт", async () => {
+    signIn("giver");
+    const a = await start();
+    await buy(a);
+    transfer(a, "taker");
+    expect(await shown(await start(a))).toBe(FULL); // отдал единственную — оплаченных своих нет
+
+    signIn("taker");
+    const own = await start();
+    expect(await buy(own)).toBe(LESS); // у получателя одна оплаченная — переданная
+    expect(await shown(await start(own))).toBe(FULL);
+  });
+
+  it("начатую и неоплаченную передали — цену считаем по новому владельцу, а не по прежней связи", async () => {
+    signIn("giver");
+    const a = await start();
+    await buy(a);
+    const b = await start(a);
+    expect(await shown(b)).toBe(LESS);
+    transfer(b, "taker");
+    signIn("taker");
+    expect(await shown(b)).toBe(FULL);
+  });
+
+  it("книга соавтора — не его покупка: ни скидки за чужую, ни потери своей", async () => {
+    signIn("owner");
+    const theirs = await start();
+    await buy(theirs);
+    join(theirs, "me", "editor");
+    signIn("me");
+    const a = await start(theirs); // начал со страницы чужой книги
+    expect(await buy(a)).toBe(FULL);
+    // теперь оплачена одна своя: со страницы чужой книги обещаем и даём то же, что с главной
+    expect((await newBookOffer(theirs.token))!.discount).toBe(true);
+    expect(await buy(await start(theirs))).toBe(LESS);
+    // а владельцу чужие покупки не мешают
+    signIn("owner");
+    expect(await shown(await start(theirs))).toBe(LESS);
+  });
+});
+
+describe("книги без аккаунта — как сейчас", () => {
+  it.each([OFF, ON])("по ссылкам, без входа (%s): со страницы первой — вторая дешевле, третья нет; со страницы второй — дешевле ещё раз", async (flags) => {
+    vi.stubEnv("FLAGS_ON", flags);
+    const a = await start();
+    expect(await buy(a)).toBe(FULL);
+    const b = await start(a);
+    expect(await buy(b)).toBe(LESS);
+    expect(await shown(await start(a))).toBe(FULL);
+    expect(await shown(await start(b))).toBe(LESS);
+    expect(await shown(await start())).toBe(FULL);
+  });
+
+  it("первую купили по ссылке без входа, вторую начали с неё уже с аккаунтом — вторая со скидкой, как сейчас; третья — полная", async () => {
+    const a = await start();
+    await buy(a);
+    signIn("me");
+    const b = await start(a);
+    expect(await buy(b)).toBe(LESS);
+    for (const from of [a, b, undefined]) expect(await shown(await start(from))).toBe(FULL);
+  });
+
+  it("владелец вышел из аккаунта и начал третью по своей личной ссылке — скидки снова нет: счёт по нему же", async () => {
+    signIn("me");
+    const a = await start();
+    await buy(a);
+    await buy(await start(a));
+    const mine = (await cabinet()).books.map((b) => ({ familyId: b.familyId, token: b.token! })); // личные ссылки участника
+    signIn(null);
+    for (const from of mine) expect(await shown(await start(from))).toBe(FULL);
+  });
+
+  it("рассказчик по ссылке книги с владельцем: ни связи, ни обещания, ни скидки", async () => {
+    signIn("me");
+    const a = await start();
+    await buy(a);
+    signIn(null);
+    expect((await newBookOffer(a.token))!.discount).toBe(false);
+    expect(await shown(await start(a))).toBe(FULL);
+  });
+});
+
+describe("сбои и выключенный флаг", () => {
+  it("владельца не прочитали — цена без скидки и обещания нет", async () => {
+    signIn("me");
+    const a = await start();
+    await buy(a);
+    const b = await start(a);
+    auth.broken = true;
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(await shown(b)).toBe(FULL);
+  });
+
+  it("флаг выключен — экран решает по-старому (null); без payments_v2 скидок нет — и обещания нет", async () => {
+    vi.stubEnv("FLAGS_ON", OFF);
+    expect(await newBookOffer(null)).toBeNull();
+    vi.stubEnv("FLAGS_ON", "accounts_v1,books_nav");
+    expect(await newBookOffer(null)).toEqual({ discount: false });
+  });
+});

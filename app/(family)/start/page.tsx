@@ -12,6 +12,7 @@ import { flag } from "@/lib/flags";
 import { inviteTicket, isTeamInvite, type InviteFormFlag } from "@/lib/flags/invite";
 import { geoCountry } from "@/lib/hosting";
 import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
+import { newBookOffer } from "@/lib/payments/second-book";
 import { paymentsV2 } from "@/lib/payments/server";
 import { spokenOnFrom, startDefaultPacks, startDefaultsFor } from "@/lib/interview/start-choices";
 import { LANG_EXTRA_KZT } from "@/lib/payments";
@@ -75,7 +76,8 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
     birthPlace: one("birthPlace"),
     gender: g === "f" || g === "m" ? g : undefined,
   } as const;
-  const second = Boolean(one("from"));
+  // И2 (books_nav): обещаем скидку, только если книга выйдет с ней, — и тому, кто начал с главной; флаг выключен — по ?from=, как раньше
+  const second = (await newBookOffer(one("from")))?.discount ?? Boolean(one("from"));
   // #997 (payments_v2): ссылка семьи-плательщика — книга привязывается к нему, цена считает его книги («вторая книга −20 %»)
   const v2 = paymentsV2();
   const payer = v2 ? one("from") : undefined;

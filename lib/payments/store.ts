@@ -242,7 +242,7 @@ export interface PaymentsStore {
    */
   linkPayer(familyId: string, payerFamilyId: string): Promise<boolean>;
   /**
-   * #997: семьи, чьи книги входят в «вторую книгу» этой семьи: плательщик и другие семьи того же плательщика (сама семья — нет).
+   * #997: семьи, чьи книги входят в «вторую книгу» этой семьи: плательщик (первым) и другие семьи того же плательщика (сама семья — нет).
    * Нет связи — пусто.
    */
   payerGroup(familyId: string): Promise<string[]>;

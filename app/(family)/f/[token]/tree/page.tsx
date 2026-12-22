@@ -17,6 +17,7 @@ import { toFamilyRegion } from "@/lib/regions/redirect";
 import { getT } from "@/lib/i18n/server";
 import { flag } from "@/lib/flags";
 import { currentAccount } from "@/lib/auth/server";
+import { newBookOffer } from "@/lib/payments/second-book";
 import { bookHrefs, hasFamilyLayer } from "@/lib/account/family-tree";
 import { familyLayerByLink, type FamilyLayerView, type LayerViewer } from "@/lib/tree/family-layer";
 import { bookCaptions } from "@/lib/tree/family-view";
@@ -50,7 +51,9 @@ export default async function TreePage({
   // А5-2 (#1108, флаг accounts_v1): читатель видит древо без правок и без «Записать историю…»
   const canWrite = await canWriteHere(token, family.id);
   // #1680: скидку на вторую книгу обещаем только тому, кому её дадут, — по праву оплаты, как на хабе книги
-  const secondBookOffer = canWrite && Boolean(await familyForAction(token, "pay").catch(() => null));
+  const recordPayer = canWrite && Boolean(await familyForAction(token, "pay").catch(() => null));
+  // И2 (books_nav): обещаем, только если новая книга выйдет со скидкой, — тем же счётом, что цена; флаг выключен — как раньше
+  const secondBookOffer = canWrite && ((await newBookOffer(token))?.discount ?? recordPayer);
 
   const viewer = storytellers.find((s) => s.id === book)?.id ?? storytellers[0]?.id ?? null;
   // #277: большие семьи — ветки «сбоку» свёрнуты; ?open=<id>,<id> — развёрнутые, ?open=all — все
@@ -170,7 +173,7 @@ export default async function TreePage({
       )}
 
       <TreeView
-        links={{ tree: treeBase, names: `/f/${token}/names`, book: `/book/${token}`, chapterQuery: `?token=${encodeURIComponent(token)}`, recordFrom: canWrite ? token : null, secondBookOffer, recordPerson: canWrite && flag("family_tree") }}
+        links={{ tree: treeBase, names: `/f/${token}/names`, book: `/book/${token}`, chapterQuery: `?token=${encodeURIComponent(token)}`, recordFrom: canWrite ? token : null, recordPayer, secondBookOffer, recordPerson: canWrite && flag("family_tree") }}
         caps={pageCapabilities(canWrite && !layer)}
         actions={{ tree: treeAction.bind(null, token), photo: treePhotoAction.bind(null, token) }}
         familyName={family.name}
