@@ -155,6 +155,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "api.story.needConsent": "Алдымен әңгімелеушінің жазуға келісімі керек",
   "api.story.badPath": "Жазба жолы дұрыс емес",
   "api.story.badParts": "Жазба бөліктері дұрыс емес",
+  "api.story.badSession": "Әңгіме табылмады. Бетті жаңартыңыз — жазба жоғалмайды.",
   "api.story.noParent": "Негізгі хикая табылмады",
   "api.recipe.off": "«Отбасы рецепті» блогы әзірге қолжетімсіз",
   "api.recipe.startFailed": "Рецептті бастау мүмкін болмады — қайта көріңіз",

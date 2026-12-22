@@ -164,6 +164,7 @@ export const pay = {
   "api.story.needConsent": "Сначала нужно согласие рассказчика на запись",
   "api.story.badPath": "Неверный путь записи",
   "api.story.badParts": "Неверные части записи",
+  "api.story.badSession": "Разговор не найден. Обновите страницу — запись не пропадёт.",
   "api.story.noParent": "Основная история не найдена",
   "api.recipe.off": "Блок «Рецепт семьи» пока недоступен",
   "api.recipe.startFailed": "Не получилось начать рецепт — попробуйте ещё раз",

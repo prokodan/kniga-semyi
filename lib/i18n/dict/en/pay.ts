@@ -155,6 +155,7 @@ export const pay: Record<keyof typeof RU, string> = {
   "api.story.needConsent": "The storyteller's consent to record is needed first",
   "api.story.badPath": "Invalid recording path",
   "api.story.badParts": "Invalid recording parts",
+  "api.story.badSession": "We couldn't find this conversation. Refresh the page — the recording won't be lost.",
   "api.story.noParent": "The main story wasn't found",
   "api.recipe.off": "The “Family recipe” block isn't available yet",
   "api.recipe.startFailed": "Couldn't start the recipe — please try again",

@@ -64,6 +64,7 @@ export const bookTexts: Record<keyof typeof RU, string> = {
   "api.families.otherRegion": "Бұл елдің кітаптары өз өңірінің сайтында жасалады — соны ашып жатырмыз.",
   "api.families.photoType": "Фото сурет болуы керек",
   "api.families.photoSize": "Фото тым үлкен — басқасын таңдаңыз",
+  "api.families.badForm": "Форманы оқу мүмкін болмады. Бетті жаңартып, қайталап көріңіз.",
   "api.decisions.checked": "Белгіледік: отбасы тексерді",
   "api.book.notBuilt": "Кітап әлі жиналған жоқ",
   "api.tale.noPdf": "Ертегінің PDF нұсқасы әзірге жоқ",

@@ -78,7 +78,8 @@ const Fields = z.object({
 // Ответ 201: { familyId, storytellerId, token, url: "/f/<token>", consent?, owner? }.
 export async function POST(req: Request) {
   try {
-    const form = await req.formData();
+    const form = await req.formData().catch(() => null);
+    if (!form) return ok({ error: "bad_request", message: (await apiT())("api.families.badForm") }, 400); // #1744: прислали не форму
     const get = (k: string) => {
       const v = form.get(k);
       return typeof v === "string" ? v : undefined;

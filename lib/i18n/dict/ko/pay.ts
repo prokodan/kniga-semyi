@@ -155,6 +155,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "api.story.needConsent": "먼저 이야기하는 분의 녹음 동의가 필요해요",
   "api.story.badPath": "녹음 경로가 올바르지 않아요",
   "api.story.badParts": "녹음 조각이 올바르지 않아요",
+  "api.story.badSession": "대화를 찾을 수 없어요. 페이지를 새로고침해 주세요. 녹음은 사라지지 않아요.",
   "api.story.noParent": "원래 이야기를 찾을 수 없어요",
   "api.recipe.off": "「가족 레시피」는 아직 이용할 수 없어요",
   "api.recipe.startFailed": "레시피를 시작하지 못했어요. 다시 시도해 주세요",
