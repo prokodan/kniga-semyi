@@ -35,5 +35,7 @@ export function sampleParams(origin: string): Samples {
     owner_transfer_ask: { url: `${base}/account/transfer/example`, days: 7, masked: "a•••@e•••.com" },
     owner_transferred: { side: "new", masked: "a•••@e•••.com", url: cabinet },
     account_deleted: { url: `${base}/` },
+    rod_notice: { kind: "requested", url: cabinet },
+    rod_reminder: { hours: 24, url: cabinet, unsubscribeUrl },
   };
 }
