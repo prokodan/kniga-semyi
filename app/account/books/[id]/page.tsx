@@ -24,6 +24,7 @@ import {
   cancelDeletionAction,
   cancelTransferAction,
   inviteAction,
+  narratorTreeAction,
   reissueOwnerLinkAction,
   removeMemberAction,
   setMemberRoleAction,
@@ -41,6 +42,7 @@ import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { designV3 } from "@/lib/flags/preview";
+import { narratorTree } from "@/lib/tree/family-layer";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -178,6 +180,7 @@ export default async function BookCabinetPage({ params, searchParams }: { params
       )}
 
       {people && <Members id={id} people={people} membersOk={rights.membersOk} fresh={actor.fresh} owner={rights.owner} />}
+      {rights.owner && flag("family_tree") ? <NarratorTreeSection id={id} /> : null}
 
       {!d ? (
         <p className={c.note}>{t("acc.book.noCabinet")}</p>
@@ -219,6 +222,33 @@ export default async function BookCabinetPage({ params, searchParams }: { params
       </header>
       {body}
     </main>
+  );
+}
+
+/** Р3б (флаг family_tree): владелец решает, видит ли рассказчик по ссылке древо из всех его книг. По умолчанию — нет. */
+async function NarratorTreeSection({ id }: { id: string }) {
+  const on = await narratorTree(await currentAccount(), id).catch(() => null);
+  if (on === null) return null;
+  const c = await cls();
+  const { t } = await getT();
+  return (
+    <section id="narrator-tree" className={c.card} aria-labelledby="narrator-tree-h" data-testid="cabinet-narrator-tree" data-on={on}>
+      <h2 id="narrator-tree-h" className={c.h2}>
+        {t("acc.book.ntree.title")}
+      </h2>
+      <p className={c.soft}>{t("acc.book.ntree.text")}</p>
+      <p className={c.soft}>{t("acc.book.ntree.who")}</p>
+      <p className={c.inset} data-testid="narrator-tree-state">
+        {t(on ? "acc.book.ntree.on" : "acc.book.ntree.off")}
+      </p>
+      <form action={narratorTreeAction}>
+        <input type="hidden" name="family" value={id} />
+        <input type="hidden" name="on" value={on ? "no" : "yes"} />
+        <button type="submit" className={c.secondary} data-testid="narrator-tree-toggle">
+          {t(on ? "acc.book.ntree.turnOff" : "acc.book.ntree.turnOn")}
+        </button>
+      </form>
+    </section>
   );
 }
 

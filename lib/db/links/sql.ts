@@ -42,4 +42,12 @@ export class SqlLinkStore implements LinkStore {
       .onConflict((oc) => oc.columns(["scope", "person_a", "person_b"]).doUpdateSet(set))
       .execute();
   }
+
+  async narratorTreeBy(familyId: string): Promise<string | null> {
+    return (await this.db.selectFrom("families").select("narrator_tree_by").where("id", "=", familyId).executeTakeFirst())?.narrator_tree_by ?? null;
+  }
+
+  async setNarratorTree(familyId: string, by: string | null): Promise<boolean> {
+    return Boolean(await this.db.updateTable("families").set({ narrator_tree_by: by }).where("id", "=", familyId).returning("id").executeTakeFirst());
+  }
 }

@@ -34,8 +34,9 @@ const LINK_LEGACY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "r
  */
 const NARRATOR: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit"]);
 /** Соавтор (family_members.role = editor): всё рассказчика + опасные приглашения, новая ссылка, экспорт (со свежим кодом). */
-const COAUTHOR: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit", "manage_links", "manage_members", "export"]);
-const VIEWER: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read"]);
+const COAUTHOR: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit", "manage_links", "manage_members", "export", "tree_family"]);
+/** Читатель: книга и древо семьи — из тех книг, куда он приглашён (Р3б). */
+const VIEWER: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "tree_family"]);
 /** Что может только владелец (без опасных): решает «войдите как владелец», а не «роли не хватает». */
 const OWNER_ONLY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["settings", "view_access_log", "kin_manage", ...DANGEROUS]);
 
@@ -60,12 +61,15 @@ const isServiceAction = (a: string): a is ServiceAction => (SERVICE_ACTIONS as r
 
 /**
  * Права внутри семьи — для ссылки и участника (то же, что can() S1б в lib/auth/roles.ts). narrator — у книги есть владелец
- * (флаг accounts_v1): ссылка = рассказчик; без него — переходный период, ссылка = прежние права редактора.
+ * (флаг accounts_v1): ссылка = рассказчик; без него — переходный период, ссылка = прежние права редактора. tree — владелец
+ * включил «показывать рассказчику древо семьи» (Р3б).
  */
-export type FamilyAccess = { via: "link"; narrator?: boolean } | { via: "account"; role: FamilyRole; fresh: boolean };
+export type FamilyAccess = { via: "link"; narrator?: boolean; tree?: boolean } | { via: "account"; role: FamilyRole; fresh: boolean };
 
 export function familyVerdict(a: FamilyAccess, action: FamilyAction): Verdict {
   if (action === "kin_ask") return "forbidden"; // В2a: вопрос родных — только по ссылке родных (actor kin)
+  // Р3б: древо семьи по ссылке — только у книги с владельцем и только если он включил; книги без владельца семьёй не бывают
+  if (a.via === "link" && action === "tree_family") return a.narrator && a.tree ? "ok" : "need_owner";
   if (a.via === "link") return (a.narrator ? NARRATOR : LINK_LEGACY).has(action) ? "ok" : "need_owner";
   if (a.role === "owner") return DANGEROUS.has(action) && !a.fresh ? "need_reauth" : "ok";
   const allowed = a.role === "editor" ? COAUTHOR : VIEWER;
@@ -77,7 +81,7 @@ export function familyVerdict(a: FamilyAccess, action: FamilyAction): Verdict {
 function onFamily(actor: Actor, action: FamilyAction, family: FamilyRef): Verdict {
   switch (actor.kind) {
     case "link":
-      return actor.familyId === family.id ? familyVerdict({ via: "link", narrator: actor.narrator === true }, action) : "forbidden";
+      return actor.familyId === family.id ? familyVerdict({ via: "link", narrator: actor.narrator === true, tree: family.narratorTree === true }, action) : "forbidden";
     case "member":
       return actor.familyId === family.id ? familyVerdict({ via: "account", role: actor.role, fresh: actor.fresh }, action) : "forbidden";
     case "center": {

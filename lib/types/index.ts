@@ -81,6 +81,11 @@ export interface Family {
   welcome_autoplayed_at?: IsoDateTime | null;
   /** Чат G3 (#840): нажали «К первому вопросу» — приветствие больше не показывается. */
   welcome_done_at?: IsoDateTime | null;
+  /**
+   * Р3б (флаг family_tree): кто включил «показывать рассказчику древо семьи» (id аккаунта). Действует, пока он владелец книги;
+   * null / нет поля — выключено. Читает и пишет только lib/db/links.
+   */
+  narrator_tree_by?: string | null;
   created_at: IsoDateTime;
   updated_at: IsoDateTime;
 }

@@ -2,6 +2,7 @@
 // Слой стоит НАД древом книги: читает готовые люди и связи каждой книги и ничего в книги не пишет. Хранятся только скрепки
 // «это один человек» (person_links); что собирать и кому показывать, решает вызывающий (lib/tree/family-layer.ts):
 // сюда приходят только книги, которые этому человеку можно видеть.
+// Книги закрыты частично (соавтор, читатель — Р3б) — сначала onlyBooks: в сборку идут открытые, остальное — одно число.
 //
 //   layerBook(source)              — книга для сборки: её люди, связи, слова родства;
 //   settle(books, links)           — автосвязь (правила Б и В) и вопросы «Это один человек?»;
@@ -338,6 +339,23 @@ export function samePerson(books: readonly LayerBook[], links: readonly LinkRow[
   const id = book?.canon(ref.personId);
   if (!book || !id || !book.members.has(id)) return [];
   return new People(books, links).of(id).map((m) => ({ familyId: m.familyId, personId: m.id }));
+}
+
+/**
+ * Р3б: человеку открыта только часть книг семьи (visible). Скрепки считаются по всем книгам, а дальше идут только открытые:
+ *   books, links — открытые книги и связи между ними (в том числе те, что держатся через закрытую книгу), готово для assembleFamily;
+ *   elsewhere    — «Ещё N человек — в других книгах семьи»: люди древа, которых нет ни в одной открытой книге. Один человек в двух
+ *                  закрытых книгах — один. Кроме этого числа из закрытых книг не выходит ничего: ни имён, ни id, ни подписей.
+ */
+export function onlyBooks(all: readonly LayerBook[], links: readonly LinkRow[], visible: ReadonlySet<string>): { books: LayerBook[]; links: LinkRow[]; elsewhere: number } {
+  const kept: LinkRow[] = [];
+  let elsewhere = 0;
+  for (const g of new People(all, links).groups()) {
+    const mine = g.filter((m) => visible.has(m.familyId));
+    if (!mine.length && g.some((m) => m.placed)) elsewhere++;
+    mine.slice(1).forEach((m, i) => kept.push({ family_a: mine[i]!.familyId, person_a: mine[i]!.id, family_b: m.familyId, person_b: m.id, origin: "auto", state: "active", created_at: "" }));
+  }
+  return { books: all.filter((b) => visible.has(b.familyId)), links: kept, elsewhere };
 }
 
 // ---------------- дальность ветвей ----------------

@@ -56,6 +56,7 @@ export const FAMILY_ACTIONS = [
   "view_access_log", // журнал доступа семьи
   "kin_ask", // В2a: задать вопрос рассказчику по ссылке родных (только она)
   "kin_manage", // В2a: ссылка родных и модерация их вопросов (владелец книги; у книги без владельца — ссылка семьи)
+  "tree_family", // Р3б: слой «семья» — древо из книг владельца (какие книги с именами, решает lib/tree/family-layer.ts)
 ] as const;
 export type FamilyAction = (typeof FAMILY_ACTIONS)[number];
 
@@ -92,8 +93,8 @@ export type RelativeAction = (typeof RELATIVE_ACTIONS)[number];
 
 export type Action = FamilyAction | OrgAction | ServiceAction | RelativeAction;
 
-/** Семья как ресурс: orgId и archiveConsent нужны только центру. */
-export type FamilyRef = { id: string; orgId?: string | null; archiveConsent?: boolean };
+/** Семья как ресурс: orgId и archiveConsent нужны только центру, narratorTree (families.narrator_tree_by) — рассказчику по ссылке. */
+export type FamilyRef = { id: string; orgId?: string | null; archiveConsent?: boolean; narratorTree?: boolean };
 
 export type Need =
   | { action: FamilyAction; family: FamilyRef }
