@@ -58,7 +58,7 @@ describe("настройки kz1 из Lockbox", () => {
   });
 
   it("чего-то нет или значение сломает файл — отказ с именами, без значений", () => {
-    const { LISTEN_SECRET: _, ...rest } = FULL;
+    const rest = Object.fromEntries(Object.entries(FULL).filter(([k]) => k !== "LISTEN_SECRET"));
     const r = lockbox({ ...rest, CRON_SECRET: "сек'рет", APP_ORIGIN: "https://x.kz/" });
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/LISTEN_SECRET: не задано/);

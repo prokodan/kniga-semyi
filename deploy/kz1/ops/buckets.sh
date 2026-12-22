@@ -13,11 +13,20 @@ cat > /tmp/cors.xml <<XML
 XML
 md5=$(openssl md5 -binary /tmp/cors.xml | base64)
 
+# Yandex Object Storage создаёт бакет без тела запроса (https://yandex.cloud/ru-kz/docs/storage/s3/api-ref/bucket/create,
+# 22.12.2026); другие S3 вне us-east-1 требуют назвать регион — тогда повторяем с ним.
+create() {
+  s3 PUT "$1" -o /tmp/s3.answer 2> /tmp/s3.err && return 0
+  grep -q IllegalLocationConstraint /tmp/s3.answer || return 1
+  s3 PUT "$1" -H 'Content-Type: application/xml' -o /tmp/s3.answer \
+    --data-binary "<CreateBucketConfiguration xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><LocationConstraint>$S3_REGION</LocationConstraint></CreateBucketConfiguration>"
+}
+
 for b in audio photos books illustrations voice voice-public backups; do
   name="$S3_BUCKET_PREFIX$b"
   if s3 GET "$name?list-type=2&max-keys=1" -o /tmp/s3.answer 2> /tmp/s3.err; then
     echo "· $name уже есть"
-  elif s3 PUT "$name" -o /tmp/s3.answer; then
+  elif create "$name"; then
     echo "✓ $name создан"
   else
     echo "✗ $name не создан: $(head -c 300 /tmp/s3.answer)"
