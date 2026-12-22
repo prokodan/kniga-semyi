@@ -17,6 +17,7 @@ import { createTreeEditor } from "./edit";
 import { isKinOnlyName, parseKin } from "./kinship";
 import { kinPaths, labelFor } from "./labels";
 import { bigFamily } from "./fixtures/big-family";
+import { BROTHERS_STORYTELLER_ID, brothersFamily } from "./fixtures/brothers";
 import { CARD, COLLAPSE_AT, layoutTree, type TreeModel } from "./layout";
 import { rowTitle } from "./rows";
 import type { NewPerson, PersonPatch, TreeRepo } from "./store";
@@ -338,6 +339,30 @@ describe("#277 раскладка 2.0", () => {
     expect(label("Хегай Андрей Николаевич")).toBe("муж сестры");
     expect(label("Пак Ирина Сергеевна")).toBe("двоюродная племянница");
     expect(label("Хегай Арина Артёмовна")).toBe("внучатая племянница");
+  });
+
+  it("Р1а: братья без родителей — в одном ряду, соединены линией «брат», без наложений; ряда родителей нет", () => {
+    for (const made of ["story", "family"] as const) {
+      const m = model(brothersFamily("grandfather", made));
+      assertClean(m);
+      const me = m.nodes.find((n) => n.isViewer)!;
+      const brother = m.nodes.find((n) => n.name === "Тян Платон")!;
+      expect([brother.label?.ru, brother.loose, brother.y]).toEqual(["брат", false, me.y]);
+      expect(m.lines.filter((l) => l.kind === "sibling")).toHaveLength(1);
+      expect(m.rows.map((r) => r.rel)).toEqual([0, 1, 2]);
+    }
+  });
+
+  it("Р1а: оба брата — рассказчики одной семьи: подписи от того, чью книгу смотрят", () => {
+    const src = brothersFamily("together", "family");
+    const from = (storyteller: string) => {
+      const plan = planTree(src, ids());
+      const m = layoutTree(applyPlan(src, plan), plan.claims, storyteller);
+      assertClean(m);
+      return Object.fromEntries(m.nodes.map((n) => [n.name, n.label?.ru]));
+    };
+    expect(from(BROTHERS_STORYTELLER_ID.grandfather)).toMatchObject({ "Тян Платон": "брат", "Тян Станислав": "племянник", "Тян Виталий": "сын", "Огай Матвей": "родня" });
+    expect(from(BROTHERS_STORYTELLER_ID.brother)).toMatchObject({ "Тян Герасим": "брат", "Тян Станислав": "сын", "Тян Виталий": "племянник", "Огай Матвей": "тесть" });
   });
 
   it("подписи рядов: RU + корейский / казахский по языкам книги", () => {

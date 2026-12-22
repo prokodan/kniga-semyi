@@ -11,6 +11,7 @@ import { renderBook } from "@/lib/book/pdf/render";
 import { applyPlan, planTree, type TreeSource } from "./build";
 import { treeForBook } from "./book";
 import { bigFamily } from "./fixtures/big-family";
+import { BROTHERS_STORYTELLER_ID, brothersFamily } from "./fixtures/brothers";
 import { generationsFamily, GEN_STORYTELLER_ID } from "./fixtures/generations";
 import { layoutTree } from "./layout";
 
@@ -84,6 +85,22 @@ describe("#415 древо в книге: 3, 5, 7 поколений", () => {
     // длинные ФИО — целиком (мельче), без обрезки
     for (const w of ["Ахметжанова", "Айгерим", "Серикбаевна", "Владиславович", "Александровна"]) expect(core[0]!.text).toContain(w);
     expect(pages.some((p) => p.text.includes(squeeze("Ветвь Цой Анастасия Валентиновна")))).toBe(true);
+  }, 60_000);
+
+  it.each(["grandfather", "brother"] as const)("Р1а: братья без родителей, книга «%s»: брат плашкой у рассказчика, ядро — одна страница", async (side) => {
+    const src = brothersFamily("together", "family");
+    const tree = treeForBook(model(src, BROTHERS_STORYTELLER_ID[side]), ["ru", "ko"], { source: src })!;
+    const book = await renderBook({ ...DEMO_BOOK, voiceUrl, langs: ["ru", "ko"], tree });
+    const pages = treePages(book.pdf, `brothers-${side}`);
+    const core = pages.filter((p) => /Нашасемья/.test(p.text));
+    expect(core).toHaveLength(1);
+    const text = core[0]!.text;
+    const own = { grandfather: ["Тян Платон", "Тян Виталий", "Тян Артём", "Ни Кирилл"], brother: ["Тян Герасим", "Огай Матвей", "Тян Станислав", "Цой Родион"] };
+    for (const n of own[side]) expect(text, n).toContain(squeeze(n));
+    // ветвь другого брата в книге не печатается — как сейчас
+    for (const n of own[side === "brother" ? "grandfather" : "brother"].slice(1)) expect(text, n).not.toContain(squeeze(n));
+    expect(tree.branches).toEqual([]);
+    expect(tree.ladder).toBeNull();
   }, 60_000);
 
   it.runIf(OUT && process.env.TREE_PDF_IN)("готовые PDF (e2e) → PNG страниц древа", () => {
