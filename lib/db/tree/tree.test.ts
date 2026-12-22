@@ -9,6 +9,7 @@ import { MemoryTreeRepo } from "@/lib/tree/repo";
 import { TreeConflictError, type NewPerson, type TreeRepo } from "@/lib/tree/store";
 import type { Story, Storyteller } from "@/lib/types";
 import { SqlTreeRepo, sqlEntityPhotoPath } from "./sql";
+import { SupabaseTreeRepo } from "./supabase";
 
 vi.mock("server-only", () => ({}));
 
@@ -176,5 +177,47 @@ describe("SqlTreeRepo: особенности пути SQL", () => {
     const repo = new SqlTreeRepo(db);
     await expect(repo.insertPeople([person(randomUUID(), "Сирота")])).rejects.toThrow(/^древо, человек: /);
     await expect(repo.insertEdges(randomUUID(), [{ from_entity_id: randomUUID(), to_entity_id: randomUUID(), kind: "parent", source: "auto" }])).rejects.toThrow(/^древо, связи: /);
+  });
+});
+
+// Р1г (#1689, флаг tree_order): чтение — с order by, порядок строк не зависит от того, когда их правили
+describe("порядок строк базы", () => {
+  it("Kysely: с флагом — имя, id; связи, главы и рассказчики — по дате и id", async () => {
+    const f = await db.insertInto("families").values({ name: "Семья О.", labs: ["tree_order"] }).returning("id").executeTakeFirstOrThrow();
+    const repo = new SqlTreeRepo(db);
+    const [v, a, b] = ["В", "А", "Б"].map((n) => person(f.id, n)) as [NewPerson, NewPerson, NewPerson];
+    await repo.insertPeople([v, a, b]);
+    const rel = (to: NewPerson) => ({ from_entity_id: a.id, to_entity_id: to.id, kind: "parent" as const, source: "auto" as const });
+    await repo.insertEdges(f.id, [rel(v), rel(b)]); // одна пачка — одна дата
+    const at = new Date("2026-01-01T00:00:00Z").toISOString();
+    const st = await db.insertInto("storytellers").values(["1", "2", "3"].map((name) => ({ family_id: f.id, name, created_at: at }))).returning("id").execute();
+    const ch = await db.insertInto("stories").values(["1", "2", "3"].map(() => ({ family_id: f.id, storyteller_id: st[0]!.id, status: "ready" as const, created_at: at }))).returning("id").execute();
+    const want = { people: ["А", "Б", "В"], links: [b.id, v.id].sort(), st: st.map((x) => x.id).sort(), ch: ch.map((x) => x.id).sort() };
+    const read = async () => {
+      const src = await repo.load(f.id);
+      return { people: src.entities.map((e) => e.name_ru), links: src.relations.map((r) => r.to_entity_id), st: src.storytellers.map((x) => x.id), ch: src.chapters.map((c) => c.id) };
+    };
+    expect(await read()).toEqual(want);
+    await repo.updatePerson(f.id, a.id, { gender: "f" }); // правка переносит строку в конец таблицы
+    expect(await read()).toEqual(want);
+  });
+
+  it.each([
+    [["tree_order"], { family_entities: ["name_ru", "id"], storytellers: ["created_at", "id"], stories: ["created_at", "id"], family_relations: ["created_at", "from_entity_id", "to_entity_id", "kind"] }],
+    [["!tree_order"], { family_entities: [], storytellers: ["created_at"], stories: ["created_at"], family_relations: [] }],
+  ])("supabase-js: метки семьи %j", async (labs, want) => {
+    const asked: Record<string, string[]> = {};
+    const table = (name: string) => {
+      const q: Record<string, unknown> = {
+        order: (col: string) => (asked[name]!.push(col), q),
+        maybeSingle: async () => ({ data: { labs, source: "family" }, error: null }),
+        then: (ok: (r: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(ok),
+      };
+      for (const m of ["select", "eq", "is", "neq"]) q[m] = () => q;
+      asked[name] = [];
+      return q;
+    };
+    await new SupabaseTreeRepo({ from: table } as unknown as ConstructorParameters<typeof SupabaseTreeRepo>[0]).load(randomUUID());
+    expect(asked).toEqual({ families: [], ...want });
   });
 });

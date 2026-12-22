@@ -7,6 +7,7 @@ import { birthYearsFromFacts } from "./birth";
 import { homeWord, homeWordsFor, isKinOnlyName, parseKin } from "./kinship";
 import { parseKinPhrase } from "./kin-phrase";
 import { kinPaths, labelFor, type KinLabel } from "./labels";
+import { peopleOrder } from "./order";
 
 /**
  * Размеры (px). Карточка 128 × 164: фото 40, имя до 2 строк (длинное — до 3 строк мельче), имя по-корейски, годы, роль — с запасом по высоте
@@ -53,6 +54,8 @@ export interface TreeNode {
   ownPhoto: boolean;
   /** Место рождения: вписала семья на древе (#457) или известно у рассказчика */
   place: string | null;
+  /** Р1г (флаг tree_order): место в общем порядке — год рождения → упоминание в главах → имя; флаг выключен — поля нет */
+  order?: number;
 }
 
 export interface TreeLine {
@@ -176,10 +179,27 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
     [...src.storytellers].sort((a, b) => a.created_at.localeCompare(b.created_at)).find((s) => s.entity_id && byId.has(s.entity_id));
   const root = viewerSt?.entity_id ? canon(viewerSt.entity_id) : null;
 
+  // #457: год рождения — вписанный семьёй, у рассказчика — со /start, иначе из facts глав, если однозначно
+  const yearOf = (id: string): number | null => {
+    const st = storytellerOf.get(id);
+    return people.get(id)!.birth_year ?? st?.birth_year ?? (st ? null : (factBirth.get(id) ?? null));
+  };
+  // Р1г (флаг tree_order): порядок людей — по правилу, а не по id и порядку строк базы. От порядка связей зависят дети, супруги и
+  // подписи — перебираем их так же. Кто с кем связан (и правки семьи), не меняется.
+  const ranks = src.ordered ? peopleOrder(src, [...people.values()], canon, yearOf) : null;
+  const byRank = (a: string, b: string) => (ranks ? ranks.get(a)! - ranks.get(b)! : a < b ? -1 : a > b ? 1 : 0);
+  const byEnds = (x: TreeEdge, y: TreeEdge) => {
+    const [a, b, c, d] = [x.from_entity_id, x.to_entity_id, y.from_entity_id, y.to_entity_id].map((id) => ranks!.get(canon(id)) ?? Infinity) as [number, number, number, number];
+    const by = (m: number, n: number) => (m < n ? -1 : m > n ? 1 : 0);
+    const [lo1, hi1] = x.kind === "parent" ? [a, b] : [Math.min(a, b), Math.max(a, b)];
+    const [lo2, hi2] = y.kind === "parent" ? [c, d] : [Math.min(c, d), Math.max(c, d)];
+    return by(lo1, lo2) || by(hi1, hi2) || (x.kind < y.kind ? -1 : x.kind > y.kind ? 1 : 0) || (x.source === y.source ? 0 : x.source === "family" ? -1 : 1) || by(a, c);
+  };
+
   // рёбра без повторов
   const edges: TreeEdge[] = [];
   const familyTouched = new Set<string>();
-  for (const r of src.relations) {
+  for (const r of ranks ? [...src.relations].sort(byEnds) : src.relations) {
     const a = canon(r.from_entity_id);
     const b = canon(r.to_entity_id);
     if (a === b || !people.has(a) || !people.has(b)) continue;
@@ -221,7 +241,7 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
   };
   let ci = 0;
   if (root && people.has(root)) bfs(root, ci++);
-  for (const id of [...people.keys()].sort()) if (!comp.has(id)) bfs(id, ci++);
+  for (const id of [...people.keys()].sort(byRank)) if (!comp.has(id)) bfs(id, ci++);
 
   const offset = new Map<number, number>();
   if (root && people.has(root)) offset.set(comp.get(root)!, 0);
@@ -274,8 +294,7 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
       const c = claimOf(id);
       if (c) label = labelFor(c.kin.path ?? ROLE_PATH[c.kin.role], e.gender ?? c.kin.gender, viewerGender);
     }
-    // #457: год рождения — вписанный семьёй, у рассказчика — со /start, иначе из facts глав, если однозначно
-    const b = e.birth_year ?? st?.birth_year ?? (st ? null : (factBirth.get(id) ?? null));
+    const b = yearOf(id);
     const d = e.death_year ?? st?.death_year ?? null;
     const ids = storyIdsOf(id);
     // #416: у человека без имени — как его звали в рассказе: «Мама (апа)», «Мама (омани)»
@@ -313,6 +332,7 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
       ownPhoto: Boolean(e.photo_url),
       // #457: место рождения — вписанное семьёй на древе, у рассказчика — со /start
       place: e.birth_place?.trim() || st?.birth_place || null,
+      ...(ranks ? { order: ranks.get(id)! } : {}),
     };
   };
 
@@ -420,7 +440,9 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
     const ru = list.find((u) => u.includes(root!))!;
     const sib = new Set([...vis(siblingsAll(root!)), ...parentsOf(root!).flatMap(childrenOf)]);
     const byBirth = (a: string[], b: string[]) => (node.get(a[0]!)!.birthYear ?? 9999) - (node.get(b[0]!)!.birthYear ?? 9999);
-    const leftU = list.filter((u) => u !== ru && u.some((id) => sib.has(id))).sort(byBirth);
+    // Р1г: пару ставит брат или сестра рассказчика, а не супруг, который в капсуле слева
+    const byHead = (a: string[], b: string[]) => byRank(a.find((id) => sib.has(id))!, b.find((id) => sib.has(id))!);
+    const leftU = list.filter((u) => u !== ru && u.some((id) => sib.has(id))).sort(ranks ? byHead : byBirth);
     const rightU = list.filter((u) => u !== ru && !leftU.includes(u));
     rows.set(rootGen, [...leftU, ru, ...rightU]);
   }
@@ -458,10 +480,22 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
     const a = anchor ? mean(anchor.map(center)) : (x - CARD.gapX) / 2;
     for (const u of list) for (const id of u) left.set(id, left.get(id)! - a);
   };
-  const wantFrom = (near: (id: string) => string[]) => (u: string[]) => {
-    const xs = u.flatMap(near).filter((id) => left.has(id)).map(center);
+  const wantParents = (u: string[]) => {
+    const xs = u.flatMap(parentsOf).filter((id) => left.has(id)).map(center);
     return xs.length ? mean(xs) : null;
   };
+  // Р1г: у детей одной пары одно место по желанию, и дальше решает общий порядок: родители супруга не сдвигают старшего за
+  // младших, а ребёнок, у которого в базе только один родитель из пары, стоит вместе с остальными
+  const foundAt = new Map(placed.map((n, i) => [n.id, i]));
+  const coupleOf = (id: string) => rows.get(node.get(id)!.gen)!.find((u) => u.includes(id))!;
+  const wantByHead = (u: string[]) => {
+    const head = [...u].sort((a, b) => foundAt.get(a)! - foundAt.get(b)!).find((id) => parentsOf(id).some((p) => left.has(p)));
+    if (!head) return null;
+    const ps = parentsOf(head).filter((p) => left.has(p));
+    const pair = ps.length === 1 ? coupleOf(ps[0]!) : ps;
+    return mean((pair.length === 2 ? pair : ps).map(center));
+  };
+  const wantDown = ranks ? wantByHead : wantParents;
 
   // предки встают над своим ребёнком на прямой линии (родители — над рассказчиком, а не над серединой всех детей)
   const lineUp = new Set<string>();
@@ -484,12 +518,12 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
   if (rootGen !== null) {
     packCentered(rootGen, rows.get(rootGen)!.find((u) => u.includes(root!)));
     for (const g of gens.filter((x) => x < rootGen).reverse()) arrange(g, wantUp);
-    for (const g of gens.filter((x) => x > rootGen)) arrange(g, wantFrom(parentsOf));
+    for (const g of gens.filter((x) => x > rootGen)) arrange(g, wantDown);
     // предки ещё раз — по детям, которые теперь стоят на своих местах (тёти рядом с двоюродными)
     for (const g of gens.filter((x) => x < rootGen).reverse()) arrange(g, wantUp);
   } else if (gens.length) {
     packCentered(gens[0]!);
-    for (const g of gens.slice(1)) arrange(g, wantFrom(parentsOf));
+    for (const g of gens.slice(1)) arrange(g, wantDown);
   }
 
   // ---------------- координаты ----------------
@@ -533,7 +567,7 @@ export function layoutTree(src: TreeSource, claims: Claim[], viewerStorytellerId
   const bottom = (n: TreeNode) => n.y + CARD.h + (unitOf.get(n.id)!.length > 1 ? CARD.capsule : 0);
   const groups = new Map<string, string[]>();
   for (const n of placed) {
-    const ps = [...new Set(parentsOf(n.id))].sort();
+    const ps = [...new Set(parentsOf(n.id))].sort(byRank);
     if (!ps.length) continue;
     const k = ps.join("|");
     groups.set(k, [...(groups.get(k) ?? []), n.id]);

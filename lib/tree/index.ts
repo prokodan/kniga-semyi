@@ -6,7 +6,7 @@ import { applyPlanToRepo, getTreeRepo, type TreeRepo } from "./repo";
 export { entityPhotoPath } from "./repo";
 import { createTreeEditor } from "./edit";
 import { saveSpelling } from "@/lib/spelling/store";
-import { flagFor } from "@/lib/source-flag";
+import { treeFlags } from "./flags";
 import { bookRepoOrNull } from "@/lib/db/book";
 import { withNativeTexts } from "@/lib/book/texts";
 
@@ -38,11 +38,11 @@ export async function loadTree(
 
 /**
  * Флаги древа — здесь, а не у каждого вызывающего: экран, правки, PDF, сказка и сборка главы должны видеть одно и то же древо.
- * kin_phrases (Р1в, #1688) — составное родство.
+ * kin_phrases (Р1в, #1688) — составное родство, tree_order (Р1г, #1689) — постоянный порядок в ряду.
  */
 function withFlags(src: TreeSource): TreeSource {
   if (!src.family) return src;
-  return { ...src, kin: flagFor("kin_phrases", { familyId: src.familyId, ...src.family }) };
+  return { ...src, ...treeFlags(src.familyId, src.family) };
 }
 
 /**
