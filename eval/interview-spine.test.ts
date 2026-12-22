@@ -7,6 +7,14 @@ import { promptVariant } from "@/lib/ai/prompts";
 import { SPINE_CASES, SPINE_PERSONAS, checkCase, checkWalk, renderSpineEval, runSpineEval, scriptedReply, walkInterview } from "./interview-spine";
 import { loadPersona } from "./sim/persona";
 
+/** Мама, папа, супруг(а) — по файлам личностей (#1697: без флага мамой Людмилы записан Валера) */
+const PARENTS_AND_SPOUSE: Record<string, (string | null)[]> = {
+  saule: ["Күләш", "Ахмет Жақсыбекұлы", "Серік Омаров"],
+  lyudmila: ["Ли Анна", "Пак Николай", "Тен Виктор"],
+  nikolai: ["Мария Степановна", "Пётр Иванович", "Галина"],
+  oksana: ["Ганна Николаевна", "Тарас Остапович", null],
+};
+
 const ai = () => createRouter({ store: new MemoryStore(), mode: () => "mock" });
 
 describe("#446 eval интервью по костяку: тестовые личности", () => {
@@ -44,6 +52,23 @@ describe("#446 eval интервью по костяку: тестовые ли�
       }
     }
   }, 30_000);
+
+  it("#1697 interview_kin: мама, папа и супруг(а) — свои у каждой личности, порядок вопросов прежний", async () => {
+    for (const key of SPINE_PERSONAS) {
+      const persona = loadPersona(key);
+      const off = await walkInterview({ persona, ai: ai(), flag: true });
+      const on = await walkInterview({ persona, ai: ai(), flag: true, ownKin: true });
+      const check = checkWalk(on, persona);
+      expect(on.stoppedBy, key).toBeNull();
+      expect(check.orderBreaks, key).toEqual([]);
+      expect(check.windowBreaks, key).toEqual([]);
+      expect(check.names.map((n) => n.value), key).toEqual(PARENTS_AND_SPOUSE[key]);
+      expect(on.spine!.children, key).toBe(off.spine!.children);
+      for (const id of ["roots-06", "love-06", "legacy-06"]) expect(on.order.map((x) => x.id), `${key} ${id}`).toContain(id);
+      // лишних вопросов флаг не добавляет: личности рассказывают о своих
+      expect(on.order.map((x) => x.id), key).toEqual(off.order.map((x) => x.id));
+    }
+  }, 60_000);
 
   it("Сәуле: «Вы называли её апа, а как её звали по имени?» → Күләш; «көке» → Ахмет Жақсыбекұлы", async () => {
     const persona = loadPersona("saule");

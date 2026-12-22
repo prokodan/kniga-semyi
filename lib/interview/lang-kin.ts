@@ -115,7 +115,7 @@ const KO_NAME_MARK = /^(?:이름|성함|존함)(?:은|는|이|도)?$/u;
 /** Окончания после имени: связка, соединительные и цитатные формы, вежливое «씨». */
 const KO_NAME_TAIL = /(?:이었고|였고|이었어요|였어요|이었습니다|였습니다|이었다|였다|이에요|예요|입니다|이고|이며|이다|이라고|라고|이라는|라는|씨|님)$/u;
 
-function koName(token: string): string | null {
+export function koName(token: string): string | null {
   let w = token.replace(/[^가-힣]/gu, "");
   for (let i = 0; i < 2 && KO_NAME_TAIL.test(w); i++) w = w.replace(KO_NAME_TAIL, "");
   return w.length >= 2 && w.length <= 4 ? w : null;

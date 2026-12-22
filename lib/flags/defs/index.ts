@@ -18,6 +18,7 @@ import family_region from "./family_region";
 import family_tree from "./family_tree";
 import files_enc from "./files_enc";
 import i18n_v1 from "./i18n_v1";
+import interview_kin from "./interview_kin";
 import interview_lang_full from "./interview_lang_full";
 import jobs_heavy from "./jobs_heavy";
 import jobs_v2 from "./jobs_v2";
@@ -69,6 +70,7 @@ export const DEFS = {
   family_tree,
   files_enc,
   i18n_v1,
+  interview_kin,
   interview_lang_full,
   jobs_heavy,
   jobs_v2,

@@ -98,6 +98,8 @@ export interface WalkOptions {
   blocks?: LifeBlock[];
   maxQuestions?: number;
   maxCalls?: number;
+  /** #1697 «interview_kin»: чужое родство не принимаем за своё */
+  ownKin?: boolean;
 }
 
 /** Интервью по сценарию личности: вопросы и уточнения движка → ответы из файла личности. */
@@ -116,6 +118,7 @@ export async function walkInterview(o: WalkOptions): Promise<SpineWalk> {
     ai: budget.ai,
     repo,
     bank,
+    ownKin: async () => o.ownKin ?? false,
   });
   const script = new Map([...persona.script, ...persona.scriptV2].map((s) => [s.questionId, s]));
   const turns: SpineTurn[] = [];

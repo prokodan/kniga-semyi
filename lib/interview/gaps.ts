@@ -126,8 +126,11 @@ export function gapQueue(input: {
   ctx: SpineCtx;
   find: (id: string) => Question | undefined;
   inSession: (id: string) => boolean;
+  /** [И1] #1697: имя близкого уже названо в рассказе о нём; нет — первое «звали X» (чьё бы оно ни было), как раньше */
+  named?: (answer: string, itemId: string) => boolean;
 }): GapAsk[] {
   const { source, state, ctx, find, inSession } = input;
+  const named = input.named ?? ((answer) => detectName(answer, false) !== null);
   const { spine, packs } = ctx;
   const asked = new Set(spine.asked ?? []);
   const assembled = new Set(source.chapters.map((c) => c.block));
@@ -176,7 +179,7 @@ export function gapQueue(input: {
       !asked.has(nameKey) &&
       !(spine.name_asked ?? []).includes(item.id) &&
       nameSlotAction({ value: filled[slotId(item.id, "name")]?.value ?? null, clear: true }) === "ask" &&
-      detectName(story.answer, false) === null
+      !named(story.answer, item.id)
     ) {
       names.push({ key: nameKey, kind: "name", item, question, storyId: story.id, text: nameText });
     }
