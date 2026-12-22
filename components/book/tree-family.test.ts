@@ -30,7 +30,7 @@ const family = (card: FamilyCard): TreeFamily => ({
 function sheet(fam: TreeFamily | null, recordFrom: string | null = "link"): string {
   const props: ComponentProps<typeof PersonSheet> = {
     n: node, mode: "view", setMode: () => undefined, busy: false, links: { tree: "/f/one/tree?layer=family", names: null, book: null, chapterQuery: null, recordFrom }, canEdit: false, familyName: "Первая",
-    startQuery: [], showKo: false, everyone: [node], placed: [node], ownBook: false, chapterTitles: {}, onSubmit: async () => true, onPhoto: async () => true, family: fam, onSeparate: async () => true,
+    startQuery: [], showKo: false, everyone: [node], placed: [node], ownBook: false, chapterTitles: {}, onSubmit: async () => true, onPhoto: async () => true, family: fam, onSeparate: async () => true, onSpell: async () => true,
   };
   return renderToStaticMarkup(h(PersonSheet, props)).replaceAll("&amp;", "&");
 }
@@ -76,6 +76,20 @@ describe("лист человека в слое «семья»", () => {
 
   it("в трёх книгах — отделить можно человека каждой", () => {
     expect(count(sheet(family(person({ books: [at("f1", "p1"), at("f2", "p2"), at("f3", "p3")] }))), "family-split")).toBe(3);
+  });
+
+  it("Р4б: «Писать так во всех моих книгах» — владельцу и только когда имена расходятся", () => {
+    const two = [at("f1", "p1"), at("f2", "p2")];
+    const spell: TreeFamily["spell"] = async () => ({ kind: "ok", done: [], left: [] });
+    const html = sheet({ ...family(person({ books: two, otherNames: ["Мария Сергеевна"] })), spell });
+    expect(html).toContain("Писать так во всех моих книгах");
+    expect(html).not.toContain("Да, писать так"); // сначала вопрос
+    for (const fam of [
+      { ...family(person({ books: two })), spell }, // имена одинаковые
+      { ...family(person({ books: two, otherNames: ["Мария Сергеевна"] })), spell: null }, // не владелец или флаг выключен
+      family(person({ books: two, otherNames: ["Мария Сергеевна"] })),
+    ])
+      expect(count(sheet(fam), "family-spell")).toBe(0);
   });
 
   it("древо одной книги — ничего нового", () => {

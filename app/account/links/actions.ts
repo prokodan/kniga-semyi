@@ -4,6 +4,7 @@
 import { redirect } from "next/navigation";
 import { accountsOn, currentAccount, requireAccount } from "@/lib/auth/server";
 import { flag } from "@/lib/flags";
+import { spellEverywhere, type SpellResult } from "@/lib/spelling/everywhere";
 import { answerSamePerson, isPersonId, separatePerson, type LinkAnswer } from "@/lib/tree/family-layer";
 import type { PersonRef } from "@/lib/tree/layers";
 
@@ -52,4 +53,12 @@ export async function separateInTree(p: PersonRef): Promise<LinkAnswer> {
   const me = await currentAccount();
   if (!me || !isPersonId(p?.familyId) || !isPersonId(p?.personId)) return "forbidden";
   return separatePerson(me, { familyId: p.familyId.toLowerCase(), personId: p.personId.toLowerCase() });
+}
+
+/** Р4б (флаг family_names): «Писать так во всех моих книгах» на карточке древа. name — имя, которое владелец видел на экране. */
+export async function spellInTree(p: PersonRef, name: string): Promise<SpellResult> {
+  if (!accountsOn() || !flag("family_names") || !flag("family_tree")) return { kind: "forbidden" };
+  const me = await currentAccount();
+  if (!me || !isPersonId(p?.familyId) || !isPersonId(p?.personId) || typeof name !== "string") return { kind: "forbidden" };
+  return spellEverywhere(me, { familyId: p.familyId.toLowerCase(), personId: p.personId.toLowerCase() }, name);
 }
