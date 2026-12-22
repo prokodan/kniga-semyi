@@ -29,14 +29,14 @@ async function createFamily(page: Page, url: string, name: string) {
 
 test("RU + KR по ссылке АКНЦ: как было — снимки /start, /f, согласие", async ({ page }) => {
   await page.setViewportSize(SIZE);
-  await page.goto("/start?pack=koryo");
+  await page.goto("/start?country=KZ&pack=koryo");
   await expect(page.getByText("Книга семьи · 우리 이야기")).toBeVisible();
   await expect(page.getByRole("checkbox", { name: "Корё-сарам" })).toBeChecked();
   await expect(page.getByRole("radio", { name: /корё мар/ })).toBeChecked();
   await expect(page.getByRole("radio", { name: /^Русский и корейский/ })).toBeChecked();
   await shot(page, "kr-01-start");
 
-  const token = await createFamily(page, "/start?pack=koryo", `Книга семьи E2E kr ${Date.now().toString(36)}`);
+  const token = await createFamily(page, "/start?country=KZ&pack=koryo", `Книга семьи E2E kr ${Date.now().toString(36)}`);
   await page.goto(`/f/${token}`);
   await expect(page.getByText("Книга семьи · 우리 이야기")).toBeVisible();
   await expect(page.getByText(WARNING)).toBeVisible(); // #306: заранее, до первой главы
@@ -55,13 +55,13 @@ test("RU + KR по ссылке АКНЦ: как было — снимки /star
 
 test("общая ссылка /start: ничего не отмечено → книга RU, страница семьи без корейского", async ({ page }) => {
   await page.setViewportSize(SIZE);
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
   for (const box of await page.getByRole("checkbox").all()) await expect(box).not.toBeChecked();
   // /start: один уместный вариант — без выбора, он в строке-итоге
   await expect(page.getByTestId("start-summary")).toHaveText("Рассказ: по-русски · Книга: только русский");
   await expect(page.getByText(WARNING)).toBeVisible();
   await shot(page, "ru-01-start");
-  const token = await createFamily(page, "/start", `Книга семьи E2E ru ${Date.now().toString(36)}`);
+  const token = await createFamily(page, "/start?country=KZ", `Книга семьи E2E ru ${Date.now().toString(36)}`);
 
   await page.goto(`/f/${token}`);
   const text = await page.locator("body").innerText();
@@ -89,7 +89,7 @@ test("общая ссылка /start: ничего не отмечено → к�
 
 test("RU + KR: первая глава → смена закрыта → «Добавить казахский» → демо-оплата → казахский перевод", async ({ page }) => {
   await page.setViewportSize(SIZE);
-  const token = await createFamily(page, "/start?pack=koryo", `Книга семьи E2E add ${Date.now().toString(36)}`);
+  const token = await createFamily(page, "/start?country=KZ&pack=koryo", `Книга семьи E2E add ${Date.now().toString(36)}`);
 
   await test.step("согласие и рассказ", async () => {
     await startFirstStory(page);

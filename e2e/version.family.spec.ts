@@ -9,7 +9,7 @@ import { adminLogin, agreeConsent, familyIdByName, startFormReady } from "./supp
 
 /** /start со всеми флагами (как на staging): книга создана, согласие галочкой. */
 async function createFamily(page: Page, book: string) {
-  await page.goto("/start?pack=koryo");
+  await page.goto("/start?country=KZ&pack=koryo");
   await startFormReady(page); // #819
   await page.getByLabel("Как назовём книгу?").fill(book);
   await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Мария");

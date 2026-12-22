@@ -271,6 +271,12 @@ export interface ChapterRefresh {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface CountryGateDaily {
+  day: string;
+  country: string;
+  shown: Generated<number>;
+}
+
 export interface DemoOrders {
   id: Generated<string>;
   family_id: string;
@@ -1191,6 +1197,7 @@ export interface DB {
   bot_users: BotUsers;
   break_glass_grants: BreakGlassGrants;
   chapter_refresh: ChapterRefresh;
+  country_gate_daily: CountryGateDaily;
   demo_orders: DemoOrders;
   email_changes: EmailChanges;
   entitlements: Entitlements;

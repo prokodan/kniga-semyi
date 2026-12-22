@@ -27,7 +27,7 @@ test("ссылка центра АКНЦ: книга в центре, RU | KR, �
   await expect(page.getByTestId("center-invite-url")).toHaveText(/\/start\?center=akcc$/);
   await shot(page, "01-center-invite");
 
-  await page.goto("/start?center=akcc");
+  await page.goto("/start?country=KZ&center=akcc");
   await startFormReady(page);
   await expect(page.getByTestId("org-invite")).toBeVisible();
   await expect(page.getByText("Книга семьи · 우리 이야기")).toBeVisible();
@@ -72,7 +72,7 @@ test("ссылка центра АКНЦ: книга в центре, RU | KR, �
 test("«Сообщить о проблеме»: строка в feedback (админка «Операции») и событие, без текста в боте", async ({ page }) => {
   await page.setViewportSize(SIZE);
   const res = await page.request.post("/api/families", {
-    multipart: { name: `Книга семьи E2E отзыв ${Date.now().toString(36)}`, storytellerName: "Дедушка Пак", consent: "1" },
+    multipart: { region: "KZ", name: `Книга семьи E2E отзыв ${Date.now().toString(36)}`, storytellerName: "Дедушка Пак", consent: "1" },
   });
   expect(res.status()).toBe(201);
   const { token, familyId } = (await res.json()) as { token: string; familyId: string };

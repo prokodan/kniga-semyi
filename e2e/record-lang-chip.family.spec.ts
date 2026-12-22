@@ -13,6 +13,7 @@ test("экран записи: чип «Вопросы» → «По-казахс
   // семья с согласием — тем же запросом, что отправляет /start (multipart: spoken, book, packs, consent)
   const res = await page.request.post("/api/families", {
     multipart: {
+      region: "KZ",
       name: `Книга семьи E2E lang-chip ${Date.now().toString(36)}`,
       storytellerName: "Бабушка Мария",
       packs: "kz",

@@ -17,7 +17,7 @@ import {
   regionInfo,
   resolveRegion,
 } from "./index";
-import { REGION_OPTIONS } from "@/lib/family-region";
+import { GATE_REGION_OPTIONS } from "@/lib/family-region";
 
 const eu = regionInfo("eu")!;
 const kz1 = regionInfo("kz1")!;
@@ -33,7 +33,7 @@ describe("реестр регионов", () => {
   });
 
   it("eu принимает все страны /start", () => {
-    for (const o of REGION_OPTIONS) expect(eu.countries).toContain(o.id);
+    for (const o of GATE_REGION_OPTIONS) expect(eu.countries).toContain(o.id);
   });
 
   it("имена переменных: eu — сегодняшние, kz1 — с префиксом", () => {
@@ -64,7 +64,7 @@ describe("регион по умолчанию и регион семьи", () =
   const seed = defaultsMap(["KZ", "RU", "KG", "UZ", "KR", "ZZ"].map((country) => ({ country, region_id: "eu" })));
 
   it("seed миграции: все страны → eu; без таблицы и без страны — eu", () => {
-    for (const o of REGION_OPTIONS) expect(defaultRegionFor(o.id, seed)).toBe("eu");
+    for (const o of GATE_REGION_OPTIONS) expect(defaultRegionFor(o.id, seed)).toBe("eu");
     expect(defaultRegionFor(null, seed)).toBe("eu");
     expect(defaultRegionFor("KZ", defaultsMap(null))).toBe("eu");
   });

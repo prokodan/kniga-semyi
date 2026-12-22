@@ -14,6 +14,7 @@ import { memoryPaymentsStore } from "@/lib/db/payments";
 async function newFamily(full = true) {
   const form = new FormData();
   form.set("name", "Книга семьи Тест");
+  form.set("region", "KZ");
   form.set("storytellerName", "Рассказчик Тест");
   const res = await createFamily(new Request("http://localhost/api/families", { method: "POST", body: form }));
   const f = (await res.json()) as { token: string; familyId: string; storytellerId: string };

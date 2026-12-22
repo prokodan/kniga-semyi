@@ -58,11 +58,14 @@ export function ElderForm({
   volunteers,
   currentVolunteerId,
   v3 = false,
+  region,
 }: {
   volunteers: { id: string; name: string }[];
   currentVolunteerId: string | null;
   /** Д4a (флаг design_v3): тёмный киоск — те же поля, кнопки и порядок, другой вид */
   v3?: boolean;
+  /** С1 (флаг country_gate_v1): ответ «Где живёт рассказчик?» — уходит скрытым полем */
+  region?: string;
 }) {
   const router = useRouter();
   const [volunteerId, setVolunteerId] = useState<string | null>(
@@ -121,6 +124,7 @@ export function ElderForm({
   const ghost = v3 ? KV3.secondary : kGhost;
   return (
     <form onSubmit={(e) => void onSubmit(e)} className="grid gap-6 lg:grid-cols-[1fr_22rem]">
+      {region && <input type="hidden" name="region" value={region} />}
       <div className="flex flex-col gap-5">
         <label className={label}>
           Как зовут старейшину

@@ -37,7 +37,17 @@ export function startBackPath(q: Record<string, string | string[] | undefined>):
 }
 
 export function draftKey(form: "v1" | "v2", search: string): string {
-  return `${DRAFT_PREFIX}${form}:${search}`;
+  return `${DRAFT_PREFIX}${form}:${withoutCountry(search)}`;
+}
+
+/** С1 (country_gate_v1): ответ шага страны (?country=, ?sure=) в ключ черновика не входит — сменили страну, набранное на месте. */
+function withoutCountry(search: string): string {
+  if (!/[?&](country|sure)=/.test(search)) return search;
+  const rest = search
+    .replace(/^\?/, "")
+    .split("&")
+    .filter((p) => p && !/^(country|sure)=/.test(p));
+  return rest.length ? `?${rest.join("&")}` : "";
 }
 
 function store(): Storage | null {

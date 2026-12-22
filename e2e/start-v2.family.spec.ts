@@ -35,7 +35,7 @@ test("главная: нейтральная на общей ссылке, ко�
 
 test("новый /start: три блока, строка-итог, название из имени", async ({ page }) => {
   await page.setViewportSize(SIZE);
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
   await expect(page.getByText("우리 이야기")).toHaveCount(0);
   await expect(page.getByRole("group", { name: "1. Кто будет рассказывать" })).toBeVisible();
   await expect(page.getByRole("group", { name: "2. Языки и традиции" })).toBeVisible();
@@ -67,7 +67,7 @@ test("новый /start: три блока, строка-итог, назван�
 
 test("новый /start по ссылке АКНЦ: корё-сарам и RU + KR, имя по-корейски", async ({ page }) => {
   await page.setViewportSize(SIZE);
-  await page.goto("/start?pack=koryo");
+  await page.goto("/start?country=KZ&pack=koryo");
   await expect(page.getByText("Книга семьи · 우리 이야기")).toBeVisible();
   await expect(page.getByTestId("start-summary")).toHaveText("Рассказ: по-русски, иногда на корё мар · Книга: русский и корейский");
   await expect(page.getByLabel(/Имя по-корейски/)).toBeVisible();
@@ -76,12 +76,12 @@ test("новый /start по ссылке АКНЦ: корё-сарам и RU + 
 
 test("приглашение команды: билет вместо секрета; неверное — обычная форма без ошибки", async ({ page }) => {
   await page.setViewportSize(SIZE);
-  await page.goto("/start?invite=wrong");
+  await page.goto("/start?country=KZ&invite=wrong");
   await expect(page.getByRole("button", { name: "Создать книгу" })).toBeVisible();
   await expect(page.locator('input[name="invite"]')).toHaveCount(0);
   await expect(page.getByText("По приглашению команды")).toHaveCount(0);
 
-  await page.goto(`/start?invite=${E2E_ENV.TEAM_INVITE_SECRET}`);
+  await page.goto(`/start?country=KZ&invite=${E2E_ENV.TEAM_INVITE_SECRET}`);
   await expect(page.getByText("По приглашению команды")).toBeVisible();
   const ticket = await page.locator('input[name="invite"]').getAttribute("value");
   expect(ticket).toMatch(/^\d+\.[\w-]+$/);

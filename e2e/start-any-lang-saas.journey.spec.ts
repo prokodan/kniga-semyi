@@ -21,7 +21,7 @@ test.describe("Л3a: /start — книга на любом языке созда
     test(`книга ${pair}: лист → «Создать книгу» → хаб`, async ({ page }) => {
       test.skip(!(await anyStartOn(page)), "start_v3 / book_any_lang выключены на этом сайте — путь гоняет второй сайт");
       await page.setViewportSize({ width: 390, height: 844 });
-      await page.goto("/start");
+      await page.goto("/start?country=KZ");
       await page.getByTestId("start-row-book-change").click();
       const sheet = page.getByTestId("sheet-book-any");
       await expect(sheet).toBeVisible();

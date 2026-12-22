@@ -41,7 +41,7 @@ for (const c of CASES) {
     const familyName = `Книга семьи E2E langs ${c.id} ${Date.now().toString(36)}`;
 
     await test.step("старт: казахская семья, языки книги", async () => {
-      await page.goto("/start");
+      await page.goto("/start?country=KZ");
       await page.getByLabel("Как назовём книгу?").fill(familyName);
       await page.getByLabel("Имя, как зовут в семье").fill("Әжем Гүлнар");
       await page.getByRole("checkbox", { name: "Корё-сарам" }).uncheck();

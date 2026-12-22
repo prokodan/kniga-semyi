@@ -38,7 +38,7 @@ test("длинная запись: после 5:00 запись продолжа
   });
 
   await test.step("старт и согласие", async () => {
-    await page.goto("/start?pack=koryo");
+    await page.goto("/start?country=KZ&pack=koryo");
     await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E long ${Date.now().toString(36)}`);
     await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Мария");
     await agreeConsent(page);

@@ -137,7 +137,7 @@ test("библиотека с откликами и новыми фразами-
 async function answerOnce(page: Page, delayMs: number): Promise<Timeline> {
   await page.setViewportSize(SIZE);
   await recordTimeline(page);
-  await page.goto("/start?pack=koryo");
+  await page.goto("/start?country=KZ&pack=koryo");
   await page.getByLabel("Как назовём книгу?").fill(`Книга E2E [голос ${delayMs} мс] ${Date.now().toString(36)}`);
   await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Сәуле");
   await agreeConsent(page);
@@ -213,7 +213,7 @@ test("текст долго не приходит: не больше двух ф
   test.setTimeout(180_000);
   await page.setViewportSize(SIZE);
   await recordTimeline(page);
-  await page.goto("/start?pack=koryo");
+  await page.goto("/start?country=KZ&pack=koryo");
   await page.getByLabel("Как назовём книгу?").fill(`Книга E2E [голос 500 мс] долго ${Date.now().toString(36)}`);
   await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Роза");
   await agreeConsent(page);

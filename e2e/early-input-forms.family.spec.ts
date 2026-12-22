@@ -14,7 +14,7 @@ const T = FIXTURE_FAMILY.access_token;
 /** Новая книга без согласия — как делают админка и кабинет АКНЦ (см. consent-v2): экран согласия и смена языков. */
 async function newFamily(page: Page): Promise<string> {
   const res = await page.request.post("/api/families", {
-    multipart: { name: `Книга семьи E2E ранний ввод ${Date.now().toString(36)}`, storytellerName: "Дедушка Иван" },
+    multipart: { region: "KZ", name: `Книга семьи E2E ранний ввод ${Date.now().toString(36)}`, storytellerName: "Дедушка Иван" },
   });
   expect(res.status()).toBe(201);
   return ((await res.json()) as { token: string }).token;

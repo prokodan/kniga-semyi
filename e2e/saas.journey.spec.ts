@@ -129,7 +129,7 @@ test("путь платящей семьи: книга → интервью → 
   });
 
   await test.step("/start с почтой и согласием → код → владелец книги", async () => {
-    await page.goto("/start");
+    await page.goto("/start?country=KZ");
     await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Анна");
     await page.getByLabel("Как назовём книгу?").fill(title);
     await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
@@ -261,6 +261,7 @@ test("путь платящей семьи: книга → интервью → 
     await page.goto(`/f/${token}`);
     await page.getByTestId("second-book").click();
     await expect(page).toHaveURL(new RegExp(`/start\\?from=${token}`));
+    await page.getByTestId("start-country-next").click(); // С1 (country_gate_v1): страна — и для второй книги
     await page.getByLabel("Имя, как зовут в семье").fill("Дедушка Пётр");
     await page.getByLabel("Как назовём книгу?").fill(`Вторая книга S3b ${run}`);
     await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();

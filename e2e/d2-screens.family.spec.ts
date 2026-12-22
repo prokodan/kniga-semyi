@@ -5,7 +5,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
 import { FIXTURE_FAMILY } from "@/fixtures/sample/family";
-import { E2E_ENV, fakeMicrophone } from "./support";
+import { E2E_ENV, fakeMicrophone, kioskCountry } from "./support";
 
 const DIR = "e2e-screens/d2";
 
@@ -93,6 +93,7 @@ test.describe("D2 снимки", () => {
     await snap(page, "4-kiosk-queue", size);
 
     await page.getByRole("link", { name: "+ Новый старейшина" }).click();
+    await kioskCountry(page);
     await page.getByLabel("Как зовут старейшину").fill(`Пак Инна D2 ${Date.now().toString(36)}`);
     await page.getByLabel("Год рождения").fill("1941");
     await page.getByLabel("Где родились").fill("Уштобе");

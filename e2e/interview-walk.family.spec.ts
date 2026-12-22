@@ -26,7 +26,7 @@ test("интервью «дедушки» от /start до «Слов внука
   const problems: string[] = [];
 
   await test.step("/start (корё-сарам, RU + KR) → голосовое согласие", async () => {
-    await page.goto("/start?pack=koryo");
+    await page.goto("/start?country=KZ&pack=koryo");
     await page.getByLabel("Имя, как зовут в семье").fill("Дедушка Ким Виктор");
     await page.locator("label", { hasText: "Мужчина" }).click();
     await page.getByPlaceholder("Например, 1950").fill("1940");

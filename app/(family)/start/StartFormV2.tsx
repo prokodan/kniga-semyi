@@ -199,7 +199,7 @@ export function StartFormV2({
   /** билет приглашения команды (HMAC, не секрет) — уходит в POST /api/families */
   invite?: string;
   /** Чат 2C-1 (флаг family_region): «Где живёт рассказчик?», отмечено заранее (страна по заголовку Vercel или KZ); null — поля нет */
-  region?: { initial: string } | null;
+  region?: { initial: string; /** С1 (country_gate_v1): страну уже спросили шагом до формы — строка с ответом и «Изменить», списка нет */ fixed?: { label: string; changeHref: string } } | null;
   /** #768: адрес этой формы с параметрами — для «Назад» с документа */
   from?: string;
   /** S1б (флаг accounts_v1): поле «Ваша почта» (обязательное, с «Позже») и код сразу после создания книги */
@@ -304,7 +304,7 @@ export function StartFormV2({
       });
       if (typeof f.storytellerName === "string") setWho(f.storytellerName);
       if (f.storytellerGender !== undefined) setGender(genderOf(f.storytellerGender));
-      if (regionField && isFamilyRegion(f.region)) setRegion(f.region);
+      if (regionField && !regionField.fixed && isFamilyRegion(f.region)) setRegion(f.region);
       if (d.titleTouched && typeof f.name === "string") {
         setTitleTouched(true);
         setTitle(f.name);
@@ -325,7 +325,7 @@ export function StartFormV2({
         return next;
       });
       if (typeof f.storytellerName === "string") setWho(f.storytellerName);
-      if (regionField && isFamilyRegion(f.region)) setRegion(f.region); // #1063: список региона, выбранный до гидрации
+      if (regionField && !regionField.fixed && isFamilyRegion(f.region)) setRegion(f.region); // #1063: список региона, выбранный до гидрации
       if (typeof f.name === "string") {
         setTitleTouched(true);
         setTitle(f.name);
@@ -456,7 +456,21 @@ export function StartFormV2({
             <input {...bind("birthPlace")} maxLength={160} className={k.field} placeholder={t("start.birthPlace.ph")} />
           </label>
         </div>
-        {regionField && (
+        {regionField?.fixed && (
+          <div className="flex flex-col gap-1">
+            <span className={k.label}>{t("start.country.label")}</span>
+            <input type="hidden" name="region" value={regionField.initial} />
+            <div className="flex flex-wrap items-center gap-x-3">
+              <span className="text-lg" data-testid="start-region-value">
+                {regionField.fixed.label}
+              </span>
+              <a href={regionField.fixed.changeHref} className="inline-flex min-h-12 items-center px-2 text-ink-soft underline underline-offset-4" data-testid="start-region-change">
+                {t("start.country.change")}
+              </a>
+            </div>
+          </div>
+        )}
+        {regionField && !regionField.fixed && (
           <label className={k.label}>
             {t("start.country.label")}
             <select name="region" value={region} onChange={(e) => setRegion(e.target.value)} className={`${k.field} min-h-12`} data-testid="start-region">

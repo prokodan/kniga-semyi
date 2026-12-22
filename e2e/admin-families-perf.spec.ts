@@ -69,7 +69,7 @@ test(`#1064: /admin/families на ${FAMILIES}+ семьях при CPU ×${CPU_R
   for (let i = 0; i < FAMILIES; i += 11) {
     const batch = await Promise.all(
       Array.from({ length: Math.min(11, FAMILIES - i) }, async (_, k) => {
-        const res = await page.request.post("/api/families", { multipart: { name: `${NAME} ${i + k}`, storytellerName: "Рассказчик Замера" } });
+        const res = await page.request.post("/api/families", { multipart: { region: "KZ", name: `${NAME} ${i + k}`, storytellerName: "Рассказчик Замера" } });
         expect(res.status()).toBe(201);
         return ((await res.json()) as { familyId: string }).familyId;
       }),

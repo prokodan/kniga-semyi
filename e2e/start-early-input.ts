@@ -10,9 +10,9 @@ import { holdScripts, skipOwnerEmail, startFormReady } from "./support";
 
 const CONSENT = /знает, что (его|её|его \(её\)) рассказ записывается/;
 
-export async function typedBeforeHydration(page: Page, { book, storyteller, consent }: { book: string; storyteller: string; consent: boolean }) {
+export async function typedBeforeHydration(page: Page, { book, storyteller, consent, path = "/start" }: { book: string; storyteller: string; consent: boolean; path?: string }) {
   const release = await holdScripts(page);
-  await page.goto("/start", { waitUntil: "commit" });
+  await page.goto(path, { waitUntil: "commit" });
   const title = page.getByLabel("Как назовём книгу?");
   const who = page.getByLabel("Имя, как зовут в семье");
   const year = page.getByLabel("Год рождения");
@@ -26,7 +26,8 @@ export async function typedBeforeHydration(page: Page, { book, storyteller, cons
   const koryo = page.getByRole("checkbox", { name: "Корё-сарам" });
   const consentBox = page.getByRole("checkbox", { name: CONSENT });
   const koryoDefault = await koryo.isChecked();
-  // #1063: и список региона (флаг family_region; в e2e включён) — выбрано до гидрации, не должно вернуться к серверному
+  // С1: с country_gate_v1 (в обычном e2e включён) списка нет — страну выбрали шагом раньше, ниже hasRegion = false
+  // #1063: и список региона (флаг family_region) — выбрано до гидрации, не должно вернуться к серверному
   const region = page.getByTestId("start-region");
   const hasRegion = (await region.count()) > 0;
   if (hasRegion) await region.selectOption("RU");

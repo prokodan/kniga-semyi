@@ -27,7 +27,7 @@ test("книга RU + KZ: глава RU | KZ из story_texts, без корей
   const familyName = `Книга семьи E2E KZ ${Date.now().toString(36)}`;
 
   await test.step("старт: казахская семья → книга RU + KZ (как culture.family.spec)", async () => {
-    await page.goto("/start");
+    await page.goto("/start?country=KZ");
     await page.getByLabel("Как назовём книгу?").fill(familyName);
     await page.getByLabel("Имя, как зовут в семье").fill("Әжем Гүлнар");
     await page.getByRole("checkbox", { name: "Корё-сарам" }).uncheck();

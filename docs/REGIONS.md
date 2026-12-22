@@ -8,7 +8,7 @@
 
 | Понятие | Где | Что значит |
 | --- | --- | --- |
-| Страна рассказчика | `families.region` (2C-1, флаг `family_region`) | ISO alpha-2 (KZ, RU, KG, UZ, KR; ZZ — другая). Не меняется при переезде |
+| Страна рассказчика | `families.region` (2C-1, флаг `family_region`) | ISO alpha-2 (KZ, RU, KG, UZ, KR; ZZ — другая; С1, флаг `country_gate_v1`: ещё TR, UA, US, DE, EU — «Другая страна ЕС»). Не меняется при переезде |
 | Регион данных | `families.data_region` (А2г) | id региона, где **физически** лежат строки и файлы семьи: `eu`, позже `kz1`, `ru1`. Существующие и новые семьи — `eu` |
 | Регион по умолчанию по стране | таблица `region_defaults` (А2г) | куда попадёт **новая** семья из страны X. Seed: все страны → `eu` |
 | Реестр регионов | `lib/regions/registry.ts` | id, название, страны, статус `active` / `planned`, префикс переменных окружения |
@@ -18,7 +18,7 @@
 
 | id | Статус | Страны (может принимать) | Окружение |
 | --- | --- | --- | --- |
-| `eu` | active | KZ, RU, KG, UZ, KR, ZZ | сегодняшние переменные без префикса (`NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`, `STORAGE_DRIVER`, `S3_*`, `CRON_SECRET`, `PROD_URL`) |
+| `eu` | active | KZ, RU, KG, UZ, KR, TR, UA, US, DE, EU, ZZ | сегодняшние переменные без префикса (`NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`, `STORAGE_DRIVER`, `S3_*`, `CRON_SECRET`, `PROD_URL`) |
 | `kz1` | planned | KZ | `KZ1_SUPABASE_URL`, `KZ1_SUPABASE_SERVICE_ROLE_KEY`, `KZ1_DATABASE_URL`, `KZ1_STORAGE_DRIVER`, `KZ1_S3_*`, `KZ1_CRON_SECRET`, `KZ1_APP_ORIGIN` |
 | `ru1` | planned | RU | то же с префиксом `RU1_` (по решению №7 ARCH_PLAN) |
 
@@ -58,7 +58,7 @@
 
 | Часть | Таблицы сейчас | Будут |
 | --- | --- | --- |
-| **Глобальная** (без ПД) | `region_defaults`; `family_index (family_id → region, epoch, state)` — истина о том, где семья; `token_index (HMAC токена → region)`; `account_index (HMAC почты → region)` (А2г-2); `quality_*` (банк вымышленных личностей и прогоны — реальных семей нет); `bot_users`, `bot_settings` (пульт команды, обезличен) | каталог тарифов и цен (сейчас — в коде `lib/payments`); `family_moves`, `family_move_events` (А6); учётные записи сотрудников (А5) |
+| **Глобальная** (без ПД) | `region_defaults`; `country_gate_daily` (С1: показы «пока не открылись» — страна, день, число); `family_index (family_id → region, epoch, state)` — истина о том, где семья; `token_index (HMAC токена → region)`; `account_index (HMAC почты → region)` (А2г-2); `quality_*` (банк вымышленных личностей и прогоны — реальных семей нет); `bot_users`, `bot_settings` (пульт команды, обезличен) | каталог тарифов и цен (сейчас — в коде `lib/payments`); `family_moves`, `family_move_events` (А6); учётные записи сотрудников (А5) |
 | **Конфиг региона** (без ПД, своя копия у каждого региона) | `ai_routes`, `ai_providers` (у ru1 свои провайдеры, §5 ADR), `app_settings`, `voice_library`, `voice_settings`, `pin_attempts`, `jobs` (очередь и тик — свои у региона; в payload — id семей), `prices` и `org_prices` (прайс и цены центров, S1а — у региона своя валюта и центры) | бюджеты ИИ региона |
 | **Региональная** (данные семей, ПД) | `families`, `storytellers`, `sessions`, `stories`, `story_texts`, `family_entities`, `family_relations`, `family_decisions`, `family_spellings`, `family_consents`, `family_tokens`, `family_word_voice`, `book_chapters`, `book_lang_consents`, `books`, `chapter_refresh`, `extras`, `demo_orders`, `orders`, `payment_events`, `entitlements` (S1а), `tale_access`, `ai_cache`, `ai_usage`, `access_log`, `product_events`, `voice_clips`, `voice_events`, `review_links`, `review_items`, `review_feedback`, `kiosk_volunteers` + все бакеты хранилища | аккаунты (почта = ПД), организации, заказы и оплаты (SaaS v3) |
 
@@ -184,6 +184,15 @@
   (до имени, книги и аккаунта; с `hop` второй раз не уводим — без петли, если у хостов разные `region_defaults`). Свой регион —
   форма с отмеченной страной. `POST /api/families` со страной другого региона с хостом — 409 `other_region` и адрес `/start`
   региона (форма открывает его). Шаг 0 есть, только когда `family_region` и `regions_v1` включены и задан хотя бы один хост.
+- **Страна до имён и закрытые страны (С1, 22.12, флаг `country_gate_v1`):** шаг «Где живёт рассказчик?» есть всегда, до имён и
+  почты, и на `/start` (обычный старт, `?invite=`, `?center=`, вторая книга `?from=`), и на планшете `/kiosk/new`. Решает ответ.
+  Страна по IP только подставляет вариант; не совпала с ответом — один мягкий вопрос (`sure=1` — подтвердили), в адрес, базу и лог
+  она не пишется. Закрытые страны — `CLOSED_COUNTRIES` в `lib/regions/country-gate.ts` (сейчас RU): экран без полей, +1 в
+  `country_gate_daily` (страна и день по Алматы; считаем показы экрана, отказы ручек — нет), итог за 30 дней — `/admin/regions`.
+  Сервер: `POST /api/families` и `POST /api/kiosk/families` — до разбора полей: нет страны — 400 `country_required`, закрыта — 403
+  `country_closed`; последний рубеж — `createFamily` хранилища (`lib/db/access.ts`). Новый вход, создающий книгу, ловит тест
+  `lib/regions/country-gate.test.ts` («сторож входов»). Созданные раньше семьи не затронуты. Открыть страну — убрать код из
+  `CLOSED_COUNTRIES` (после того, как её регион заработал и строка `region_defaults` указывает на него).
 - **Окружение для включения** (Vercel Env; Production — только после staging):
   - `FLAGS_ON` += `regions_v1` — рубильник: индексы, маршрутизация ручек семьи, перенаправление;
   - `TOKEN_PEPPER` (уже есть) — один на все регионы; без него ссылки в старом режиме, индекса ссылок нет (всё — eu);

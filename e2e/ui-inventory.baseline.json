@@ -77,19 +77,39 @@
   ],
   "start@390": [
     "button «Создать книгу»",
-    "link «Политика конфиденциальности» → /legal/privacy?from=/start",
-    "link «Политикой конфиденциальности» → /legal/privacy?from=/start",
-    "link «обработкой данных» → /legal/consent?from=/start",
+    "link «Политика конфиденциальности» → /legal/privacy?from=/start?country=KZ",
+    "link «Политикой конфиденциальности» → /legal/privacy?from=/start?country=KZ",
+    "link «обработкой данных» → /legal/consent?from=/start?country=KZ",
     "testid:start-email-later",
-    "testid:start-google"
+    "testid:start-google",
+    "testid:start-region-change"
   ],
   "start@1280": [
     "button «Создать книгу»",
-    "link «Политика конфиденциальности» → /legal/privacy?from=/start",
-    "link «Политикой конфиденциальности» → /legal/privacy?from=/start",
-    "link «обработкой данных» → /legal/consent?from=/start",
+    "link «Политика конфиденциальности» → /legal/privacy?from=/start?country=KZ",
+    "link «Политикой конфиденциальности» → /legal/privacy?from=/start?country=KZ",
+    "link «обработкой данных» → /legal/consent?from=/start?country=KZ",
     "testid:start-email-later",
-    "testid:start-google"
+    "testid:start-google",
+    "testid:start-region-change"
+  ],
+  "start-country@390": [
+    "link «Политика конфиденциальности» → /legal/privacy?from=/start",
+    "testid:start-country-next"
+  ],
+  "start-country@1280": [
+    "link «Политика конфиденциальности» → /legal/privacy?from=/start",
+    "testid:start-country-next"
+  ],
+  "start-closed@390": [
+    "link «На главную» → /",
+    "link «Политика конфиденциальности» → /legal/privacy?from=/start?country=RU",
+    "testid:start-country-other"
+  ],
+  "start-closed@1280": [
+    "link «На главную» → /",
+    "link «Политика конфиденциальности» → /legal/privacy?from=/start?country=RU",
+    "testid:start-country-other"
   ],
   "login@390": [
     "testid:auth-google",
@@ -381,13 +401,31 @@
     "button «+ Я новый волонтёр»",
     "button «Дальше — согласие и запись»",
     "link «← Очередь дня» → /kiosk/queue",
+    "testid:kiosk-country-change",
     "testid:kiosk-volunteer"
   ],
   "kiosk-new@1280": [
     "button «+ Я новый волонтёр»",
     "button «Дальше — согласие и запись»",
     "link «← Очередь дня» → /kiosk/queue",
+    "testid:kiosk-country-change",
     "testid:kiosk-volunteer"
+  ],
+  "kiosk-country@390": [
+    "link «← Очередь дня» → /kiosk/queue",
+    "testid:kiosk-country-next"
+  ],
+  "kiosk-country@1280": [
+    "link «← Очередь дня» → /kiosk/queue",
+    "testid:kiosk-country-next"
+  ],
+  "kiosk-closed@390": [
+    "link «← Очередь дня» → /kiosk/queue",
+    "testid:kiosk-country-other"
+  ],
+  "kiosk-closed@1280": [
+    "link «← Очередь дня» → /kiosk/queue",
+    "testid:kiosk-country-other"
   ],
   "kiosk@390": [
     "link «+ Новый старейшина» → /kiosk/new",

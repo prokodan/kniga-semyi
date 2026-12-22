@@ -14,7 +14,7 @@ test("S1г: кнопка Google на /login и /start — только при з
   await page.goto("/login");
   await expect(page.getByRole("heading", { name: "Вход" })).toBeVisible();
   await expect(page.getByTestId("auth-email")).toBeVisible(); // вход кодом на почту есть всегда
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
   await expect(page.getByTestId("start-email")).toBeVisible();
   if (withGoogle()) {
     await page.goto("/login");
@@ -30,12 +30,12 @@ test("S1г: кнопка Google на /login и /start — только при з
     await page.goto("/login?google=confirm");
     await expect(page.getByTestId("auth-google-note")).toContainText("Попробуйте ещё раз");
     await expect(page.getByTestId("auth-email")).toBeVisible();
-    await page.goto("/start");
+    await page.goto("/start?country=KZ");
     await expect(page.getByTestId("start-google")).toBeVisible();
   } else {
     await page.goto("/login");
     await expect(page.getByTestId("auth-google")).toHaveCount(0);
-    await page.goto("/start");
+    await page.goto("/start?country=KZ");
     await expect(page.getByTestId("start-google")).toHaveCount(0);
   }
 });

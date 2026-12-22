@@ -14,7 +14,7 @@ async function enterDevCode(page: Page) {
 }
 
 async function createOwnedBook(page: Page, title: string, me: string): Promise<string> {
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
   await page.getByLabel("Имя, как зовут в семье").fill("Анна");
   await page.getByLabel("Как назовём книгу?").fill(title);
   await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();

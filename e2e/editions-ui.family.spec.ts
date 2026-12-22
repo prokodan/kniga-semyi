@@ -32,7 +32,7 @@ test("версии книги: «Корни» → стена с тремя ве�
   test.setTimeout(8 * 60_000);
 
   const res = await page.request.post("/api/families", {
-    multipart: { name: `Книга семьи E2E версии ${Date.now().toString(36)}`, storytellerName: "Бабушка Версия", packs: "kz", spoken: "ru", book: "ru", consent: "1" },
+    multipart: { region: "KZ", name: `Книга семьи E2E версии ${Date.now().toString(36)}`, storytellerName: "Бабушка Версия", packs: "kz", spoken: "ru", book: "ru", consent: "1" },
   });
   expect(res.status(), `POST /api/families: ${await res.text()}`).toBe(201);
   const { token } = (await res.json()) as { token: string };

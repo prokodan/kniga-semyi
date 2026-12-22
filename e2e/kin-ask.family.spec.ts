@@ -21,7 +21,7 @@ test("внуки спрашивают: форма родных, «Убрать»
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 390, height: 844 });
   const res = await page.request.post("/api/families", {
-    multipart: { name: `Книга семьи E2E kin ${Date.now().toString(36)}`, storytellerName: "Бабушка Мария", packs: "kz", spoken: "ru", book: "ru", consent: "1" },
+    multipart: { region: "KZ", name: `Книга семьи E2E kin ${Date.now().toString(36)}`, storytellerName: "Бабушка Мария", packs: "kz", spoken: "ru", book: "ru", consent: "1" },
   });
   expect(res.status(), `POST /api/families: ${await res.text()}`).toBe(201);
   const { token, familyId, storytellerId } = (await res.json()) as { token: string; familyId: string; storytellerId: string };

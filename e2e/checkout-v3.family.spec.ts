@@ -60,7 +60,7 @@ test("покупки v3: выбор книги, «Тариф и покупки»
 
 test("/listen v3: тёмный экран, кнопка голоса ≥ 72 px, без шрифта интерфейса — 390 / 768 / 1440", async ({ page }) => {
   test.setTimeout(3 * 60_000);
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
   test.skip((await page.locator("html").getAttribute("data-design")) !== "v3", "design_v3 выключен — страница прежняя");
   await startFormReady(page);
   await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Вера");

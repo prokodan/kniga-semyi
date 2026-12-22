@@ -37,7 +37,7 @@ async function enterDevCode(page: Page) {
 
 /** Новая книга, владелец — по коду на ownerEmail (вход только что — код свежий). Возвращает ссылку книги. */
 async function createBook(page: Page, title: string, ownerEmail: string | null): Promise<string> {
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
   await page.getByLabel("Имя, как зовут в семье").fill("Анна");
   await page.getByLabel("Как назовём книгу?").fill(title);
   await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();

@@ -24,7 +24,7 @@ const hidden = (page: Page, name: string) => page.locator(`form input[type=hidde
 test("Л1c: общая ссылка — карточка, листы, контракт формы, книга создаётся", async ({ page }) => {
   test.skip(!(await startV3On(page)), "start_v3 выключен на этом сайте (e2e/env.ts) — новый путь гоняет второй сайт");
   await page.setViewportSize(PHONE);
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
 
   const card = page.getByTestId("start-card");
   await expect(card).toBeVisible();
@@ -124,7 +124,7 @@ test("Л1c: общая ссылка — карточка, листы, контр
 test("Л1c: ссылка АКНЦ — корё-сарам, рассказ по-русски, книга RU + KR, имя по-корейски", async ({ page }) => {
   test.skip(!(await startV3On(page)), "start_v3 выключен на этом сайте");
   await page.setViewportSize(PHONE);
-  await page.goto("/start?pack=koryo");
+  await page.goto("/start?country=KZ&pack=koryo");
   await expect(page.getByTestId("start-row-spoken-value")).toHaveText("по-русски, иногда на корё мар");
   await expect(page.getByTestId("start-row-book-value")).toHaveText("русский и корейский");
   await expect(page.getByTestId("start-row-packs-value")).toHaveText("Корё-сарам");
@@ -139,7 +139,7 @@ test("Л1c: prefers-reduced-motion — лист без анимации", async 
   test.skip(!(await startV3On(page)), "start_v3 выключен на этом сайте");
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize(PHONE);
-  await page.goto("/start");
+  await page.goto("/start?country=KZ");
   await page.getByTestId("start-row-book-change").click();
   const dialog = page.getByTestId("sheet-book").getByRole("dialog");
   await expect(dialog).toBeVisible();

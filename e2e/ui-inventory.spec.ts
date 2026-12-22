@@ -191,7 +191,10 @@ test("опись действий: ни одна кнопка и ссылка н
       ["home", "/"],
       ["pricing", "/pricing"],
       ["centers", "/centers"],
-      ["start", "/start"],
+      ["start", "/start?country=KZ"],
+      // С1 (country_gate_v1): вопрос о стране до имён и экран «пока не открылись»
+      ["start-country", "/start"],
+      ["start-closed", "/start?country=RU"],
       ["login", "/login"],
     ] as const) {
       await anon.goto(path);
@@ -205,7 +208,7 @@ test("опись действий: ни одна кнопка и ссылка н
 
   let token = "";
   await test.step("своя книга с владельцем", async () => {
-    await page.goto("/start");
+    await page.goto("/start?country=KZ");
     await page.getByLabel("Имя, как зовут в семье").fill(TELLER);
     await page.getByLabel("Как назовём книгу?").fill(BOOK);
     await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
@@ -322,7 +325,7 @@ test("опись действий: ни одна кнопка и ссылка н
     await anon.getByRole("button", { name: "Войти" }).click();
     await expect(anon.getByRole("heading", { name: "Очередь дня" })).toBeVisible();
     // свой старейшина за сегодня: без него в очереди пусто или чужие записи — эталон зависел бы от соседних спеков
-    await anon.goto("/kiosk/new");
+    await anon.goto("/kiosk/new?country=KZ");
     await anon.getByLabel("Как зовут старейшину").fill(`${TELLER} ${run}`);
     await anon.getByLabel("Год рождения").fill("1938");
     await anon.getByLabel("Где родились").fill("Ташкент");
@@ -342,9 +345,15 @@ test("опись действий: ни одна кнопка и ссылка н
     await expect(anon.getByTestId("kiosk-next-elder")).toBeVisible();
     await snapshot(actual, anon, "kiosk-finished");
     // волонтёр «Опись» уже есть — форма в виде «выбрать из списка»
-    await anon.goto("/kiosk/new");
+    await anon.goto("/kiosk/new?country=KZ");
     await expect(anon.getByRole("heading", { name: "Новый старейшина" })).toBeVisible();
     await snapshot(actual, anon, "kiosk-new");
+    await anon.goto("/kiosk/new"); // С1
+    await expect(anon.getByTestId("kiosk-country-step")).toBeVisible();
+    await snapshot(actual, anon, "kiosk-country");
+    await anon.goto("/kiosk/new?country=RU");
+    await expect(anon.getByTestId("kiosk-country-closed")).toBeVisible();
+    await snapshot(actual, anon, "kiosk-closed");
     await anon.goto("/kiosk/queue");
     await expect(anon.locator('a[href^="/kiosk/session/"]').first()).toBeVisible();
     await snapshot(actual, anon, "kiosk");
@@ -449,7 +458,7 @@ test("опись действий: ни одна кнопка и ссылка н
 
       const second = await context(browser, 55);
       const p2 = await second.newPage();
-      await p2.goto("/start");
+      await p2.goto("/start?country=KZ");
       await p2.getByLabel("Имя, как зовут в семье").fill(TELLER);
       await p2.getByLabel("Как назовём книгу?").fill(`${BOOK} 2`);
       await p2.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();

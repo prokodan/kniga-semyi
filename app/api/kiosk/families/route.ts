@@ -1,6 +1,9 @@
 import { z } from "zod";
-import { CENTER_REGION } from "@/lib/family-region";
+import { CENTER_REGION, parseRegion } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
+import { translate } from "@/lib/i18n/translate";
+import { countryRefusal, refusalStatus } from "@/lib/regions/country-gate";
+import { countryGateOn } from "@/lib/regions/country-gate-server";
 import { setCurrentVolunteer } from "../_lib/session";
 import { getKioskStore, KioskError } from "../_lib/store";
 import { kioskError, ok, requireKioskApi } from "../_lib/http";
@@ -36,7 +39,7 @@ const Fields = z.object({
 
 // POST /api/kiosk/families — карточка старейшины (multipart/form-data):
 // name, nameKo?, birthYear?, birthPlace?, photo? (image/*), volunteerId? | volunteerName? (новый волонтёр),
-// storytellerGender? (f | m — #728).
+// storytellerGender? (f | m — #728), region (страна рассказчика — обязательно с флагом country_gate_v1, без флага не читается).
 // Создаёт families (source = 'kiosk') + storytellers. Ответ 201: { familyId, storytellerId, volunteerId, url }.
 // Чат 2C-7: labs новой семье не пишутся — флагов v2+ нет, языки киоска закрывает правило по источнику (lib/source-rules.ts).
 export async function POST(req: Request) {
@@ -47,6 +50,15 @@ export async function POST(req: Request) {
       const v = form.get(k);
       return typeof v === "string" ? v : undefined;
     };
+    // С1 (флаг country_gate_v1): страна рассказчика — до имён и волонтёра; нет страны — 400, страна закрыта — 403
+    const gate = countryGateOn();
+    const refusal = gate ? countryRefusal(get("region")) : null;
+    if (refusal) {
+      // планшет центра говорит по-русски
+      const message = translate("ru", refusal === "country_closed" ? "api.families.countryClosed" : "api.families.countryRequired");
+      return ok({ error: refusal, message }, refusalStatus(refusal));
+    }
+    const picked = gate ? parseRegion(get("region"), true) : null;
     const f = Fields.parse({
       name: get("name"),
       nameKo: get("nameKo"),
@@ -75,7 +87,8 @@ export async function POST(req: Request) {
 
     const gender = f.storytellerGender ?? null;
     // чат 2C-1 (флаг family_region): регион семьи киоска — страна центра (константа в lib/family-region.ts), IP не используется
-    const region = flag("family_region") ? CENTER_REGION : undefined;
+    // С1: с country_gate_v1 решает ответ «Где живёт рассказчик?»
+    const region = picked && picked !== "invalid" ? picked : flag("family_region") ? CENTER_REGION : undefined;
     const { family, storyteller } = await store.createElder({
       ...(region ? { region } : {}),
       ...(gender ? { gender } : {}),

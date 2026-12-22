@@ -16,6 +16,7 @@ import { createDemoProvider } from "@/lib/payments/providers/demo";
 async function newFamily() {
   const form = new FormData();
   form.set("name", "Книга семьи Ким");
+  form.set("region", "KZ");
   form.set("storytellerName", "Бабушка Анна");
   form.set("birthYear", "1941");
   const res = await createFamily(new Request("http://localhost/api/families", { method: "POST", body: form }));

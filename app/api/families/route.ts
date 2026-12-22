@@ -3,6 +3,8 @@ import { giveConsent, isAgreed } from "@/lib/consent";
 import { getFamilyStore } from "@/lib/db/access";
 import { env } from "@/lib/env";
 import { parseRegion } from "@/lib/family-region";
+import { countryRefusal, refusalStatus } from "@/lib/regions/country-gate";
+import { countryGateOn } from "@/lib/regions/country-gate-server";
 import { orgByRef } from "@/lib/community/orgs";
 import { linkFamilyToOrg } from "@/lib/community/server";
 import { flag } from "@/lib/flags";
@@ -62,6 +64,7 @@ const Fields = z.object({
 // book (ru,ko | ru,kk | ru) → families.culture_packs / book_langs, storytellers.spoken_langs. Анкеты нет (скрипты, старые
 // клиенты) — семья получает умолчания базы. Чат 2C-1 (07.12): флаги culture_packs / storyteller_gender / consent_v2 сняты.
 // Чат 2C-1 (флаг family_region): region (KZ | RU | KG | UZ | KR | ZZ — «другая страна») → families.region; без флага не читается.
+// С1 (флаг country_gate_v1): region обязателен, в списке ещё TR, UA, US, DE, EU; Россия — 403 country_closed, книга не создаётся.
 // Приглашение команды (решение Данила 01.12): invite — билет из формы /start?invite= (HMAC от TEAM_INVITE_SECRET).
 // Верный → флаги казахского и смены языков включены этой семье на форме. Неверный / нет — как без него.
 // Чат 2C-7: labs новой семье не пишутся (снимков режимов больше нет) — ни по приглашению, ни без него.
@@ -77,6 +80,14 @@ export async function POST(req: Request) {
       const v = form.get(k);
       return typeof v === "string" ? v : undefined;
     };
+    // С1 (флаг country_gate_v1): страна рассказчика — до имён и всего остального. Одна проверка на все входы: обычный старт,
+    // приглашение (invite, org), вторая книга (payer) и прямой запрос. Нет страны — 400, страна закрыта — 403; поля не читаем.
+    const gate = countryGateOn();
+    const refusal = gate ? countryRefusal(get("region")) : null;
+    if (refusal) {
+      const t = await apiT();
+      return ok({ error: refusal, message: t(refusal === "country_closed" ? "api.families.countryClosed" : "api.families.countryRequired") }, refusalStatus(refusal));
+    }
     const f = Fields.parse({
       name: get("name"),
       storytellerName: get("storytellerName"),
@@ -115,7 +126,7 @@ export async function POST(req: Request) {
     // Л3 (#1185, флаг accounts_v1): книга по ссылке-приглашению центра (org — код центра, /start?center=akcc) — страна центра,
     // если человек не выбрал другую (поле страны есть только с family_region); неизвестный код или флаг выключен — как без него
     const org = flag("accounts_v1") ? orgByRef(get("org")) : null;
-    const picked = flag("family_region") ? parseRegion(get("region")) : null;
+    const picked = flag("family_region") || gate ? parseRegion(get("region"), gate) : null;
     if (picked === "invalid") return ok({ error: "bad_request", message: (await apiT())("api.families.country") }, 400);
     const region = picked ?? (org ? org.country : null);
     // А2ж (#1071, regions_v1 + хост региона): книга страны другого региона здесь не создаётся — первичный сбор идёт сразу

@@ -305,7 +305,7 @@ test.describe("#464 глава сборщика из book_chapters", () => {
 
 test("#436: раздел пройден → «Посмотреть главу «Корни»» → страница раздела «Корни»", async ({ page }) => {
   test.setTimeout(180_000);
-  await page.goto("/start?pack=koryo");
+  await page.goto("/start?country=KZ&pack=koryo");
   await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E 436 ${Date.now().toString(36)}`);
   await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Мария");
   await agreeConsent(page);

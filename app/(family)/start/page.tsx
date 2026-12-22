@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { regionsRouting } from "@/lib/db";
-import { hosts, startRegionUrl } from "@/lib/regions/redirect";
+import { COUNTRY_PARAMS, SURE_PARAM, connectionCountry, countryStep } from "@/lib/regions/country-gate";
+import { countClosedCountry, countryGateOn } from "@/lib/regions/country-gate-server";
+import { START_HOP_PARAM, hosts, startRegionUrl } from "@/lib/regions/redirect";
 import { accountsOn, authService, currentAccount, googleOn } from "@/lib/auth/server";
 import { env } from "@/lib/env";
-import { isFamilyRegion, regionFromCountry } from "@/lib/family-region";
+import { isFamilyRegion, regionFromCountry, regionOptions } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
 import { inviteTicket, isTeamInvite, type InviteFormFlag } from "@/lib/flags/invite";
 import { geoCountry } from "@/lib/hosting";
@@ -18,12 +20,13 @@ import { orgByRef } from "@/lib/community/orgs";
 import { OrgInviteNote } from "@/components/community/OrgNote";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { getT } from "@/lib/i18n/server";
+import { phrase } from "@/lib/i18n/phrases";
 import { LocaleSwitcher } from "@/components/ui/LocaleSwitcher";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { startBackPath } from "./draft";
 import { StartFormV2 } from "./StartFormV2";
-import { CountryStep } from "./CountryStep";
+import { CountryClosed, CountryConfirm, CountryStep, startHref } from "./CountryStep";
 import { designV3 } from "@/lib/flags/preview";
 import { startVoiceSamples } from "./voice-samples";
 import { ALL_BOOK_LANGS, bookLangAllowed } from "@/lib/pipeline/langs";
@@ -49,6 +52,8 @@ export async function generateMetadata(): Promise<Metadata> {
 // Шапка «우리 이야기» — только при входе от АКНЦ (?pack=koryo), на общей ссылке — нет (это текст, без флага).
 // А2ж (#1071, ADR 0001 §3.2; regions_v1 + хосты регионов): первый шаг — «Где живёт рассказчик?» (CountryStep) до имени,
 // почты и аккаунта; страна другого региона с хостом — 307 на /start хоста региона (?country=…&hop=1), форма — уже там.
+// С1 (флаг country_gate_v1): страна спрашивается всегда и до имён: вопрос → при расхождении с IP один мягкий вопрос → форма
+// (страна строкой, «Изменить») или экран «В России мы пока не открылись» без полей. Запрет держит сервер: POST /api/families.
 // Л1c (флаг start_v3, только вместе с design_v3): блок «Языки и традиции» — карточка «Как будет устроена книга» (BookSetupCard)
 // с умолчаниями по точке входа (startDefaultsFor: ссылка АКНЦ / центра — корё-сарам; общая — язык сайта и страна по
 // заголовку хостинга) и ▶ образцом голоса из библиотеки; поля формы и POST /api/families те же.
@@ -90,11 +95,65 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const from = startBackPath(q);
   // Л2d: spokenKkOn — флаги языков рассказа одним объектом; en / uk — только своими флагами (приглашение их не открывает)
   const choices = { kkOn: on("lang_kk"), spokenKkOn: spokenOn, langChangeOn: on("lang_change"), initialPacks, initialSpoken, initialBook };
-  const region = flag("family_region") ? { initial: org ? org.country : regionFromCountry(geoCountry(await headers())) } : null;
+  // С1 (флаг country_gate_v1): страна — отдельный шаг до имён и почты, решает ответ; IP только подставляет вариант
+  const gate = countryGateOn();
+  const near = flag("family_region") || gate ? geoCountry(await headers()) : null;
+  const region: { initial: string; fixed?: { label: string; changeHref: string } } | null =
+    flag("family_region") || gate ? { initial: org ? org.country : regionFromCountry(near, gate) } : null;
+  const keepParams = (drop: readonly string[]) =>
+    Object.entries(q).flatMap(([k, v]) => (drop.includes(k) ? [] : [v].flat().filter((x): x is string => typeof x === "string").map((x) => [k, x] as [string, string])));
+  if (region && gate) {
+    const keep = keepParams(COUNTRY_PARAMS);
+    const sure = one(SURE_PARAM) === "1";
+    // пришли с другого хоста (hop) — страну там уже спросили и подтвердили
+    const step = countryStep({ answer: one("country"), sure: sure || Boolean(one(START_HOP_PARAM)), near: connectionCountry(near) });
+    if (step.kind !== "form") {
+      if (step.kind === "closed") await countClosedCountry(step.country);
+      const closed = step.kind === "closed";
+      const title = t(closed ? "start.closed.title" : "start.title");
+      const lead = closed ? undefined : t("start.countryLead");
+      const v3 = await designV3();
+      const body =
+        step.kind === "closed" ? (
+          <CountryClosed keep={keep} v3={v3} />
+        ) : step.kind === "confirm" ? (
+          <CountryConfirm country={step.country} keep={keep} v3={v3} />
+        ) : (
+          <CountryStep initial={region.initial} keep={keep} v3={v3} gate />
+        );
+      const footer = <PolicyFooter from={startBackPath(q)} label={t("policy.link")} />;
+      if (v3) {
+        return (
+          <EntryShellV3 eyebrow={t("brand")} title={title} lead={lead}>
+            {body}
+            {footer}
+          </EntryShellV3>
+        );
+      }
+      return (
+        <main className="mx-auto flex max-w-xl flex-col gap-6 px-5 py-10">
+          <header className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm tracking-widest text-muted uppercase">{t("brand")}</p>
+              <LocaleSwitcher />
+            </div>
+            <h1 className="font-serif text-3xl leading-tight">{title}</h1>
+            {lead && <p className="text-ink-soft">{lead}</p>}
+          </header>
+          {body}
+          {footer}
+        </main>
+      );
+    }
+    const there = await startRegionUrl(step.country, new URLSearchParams(keep));
+    if (there) redirect(there);
+    region.initial = step.country;
+    region.fixed = { label: phrase(locale, regionOptions(true).find((o) => o.id === step.country)?.label ?? step.country), changeHref: startHref(keep) };
+  }
   // #1071: шаг 0 — страна до всего остального; другой регион с хостом — туда (до создания аккаунта и книги)
-  if (region && regionsRouting() && hosts().size > 0) {
+  if (region && !gate && regionsRouting() && hosts().size > 0) {
     const country = (one("country") ?? org?.country)?.toUpperCase(); // Л3: по ссылке центра страна известна — шаг страны не нужен
-    const keep = Object.entries(q).flatMap(([k, v]) => (k === "country" ? [] : [v].flat().filter((x): x is string => typeof x === "string").map((x) => [k, x] as [string, string])));
+    const keep = keepParams(["country"]);
     if (!isFamilyRegion(country)) {
       if (await designV3()) {
         return (

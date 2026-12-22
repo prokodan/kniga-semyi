@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { REGION_OPTIONS } from "@/lib/family-region";
+import { GATE_REGION_OPTIONS } from "@/lib/family-region";
 
 let db: PGlite;
 const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -25,7 +25,7 @@ beforeAll(async () => {
 describe("миграция регионов", () => {
   it("seed: все страны /start и ZZ → eu", async () => {
     const { rows } = await db.query<{ country: string; region_id: string }>("select country, region_id from region_defaults order by country");
-    expect(rows.map((r) => r.country).sort()).toEqual(REGION_OPTIONS.map((o) => o.id).sort());
+    expect(rows.map((r) => r.country).sort()).toEqual(GATE_REGION_OPTIONS.map((o) => o.id).sort());
     expect(new Set(rows.map((r) => r.region_id))).toEqual(new Set(["eu"]));
   });
 
@@ -50,9 +50,21 @@ describe("миграция регионов", () => {
     expect(grants.rows[0]).toEqual({ ok: true, anon: false });
   });
 
+  it("С1: country_gate_daily — только день, страна и число; RLS и права как у остальных", async () => {
+    const cols = await db.query<{ column_name: string }>("select column_name from information_schema.columns where table_name = 'country_gate_daily' order by 1");
+    expect(cols.rows.map((c) => c.column_name)).toEqual(["country", "day", "shown"]);
+    const { rows } = await db.query<{ rls: boolean }>("select relrowsecurity as rls from pg_class where relname = 'country_gate_daily'");
+    expect(rows[0]?.rls).toBe(true);
+    const grants = await db.query<{ ok: boolean; anon: boolean }>(
+      "select has_table_privilege('service_role', 'public.country_gate_daily', 'select,insert,update') as ok, has_table_privilege('anon', 'public.country_gate_daily', 'select') as anon",
+    );
+    expect(grants.rows[0]).toEqual({ ok: true, anon: false });
+    await expect(db.query("insert into country_gate_daily (day, country) values ('2026-12-22', 'Россия')")).rejects.toThrow();
+  });
+
   it("повторный прогон миграции ничего не ломает", async () => {
     await db.exec(readFileSync(path.join(process.cwd(), "supabase", "migrations", MIGRATION), "utf8"));
     const { rows } = await db.query<{ n: number }>("select count(*)::int as n from region_defaults");
-    expect(rows[0]?.n).toBe(REGION_OPTIONS.length);
+    expect(rows[0]?.n).toBe(GATE_REGION_OPTIONS.length);
   });
 });

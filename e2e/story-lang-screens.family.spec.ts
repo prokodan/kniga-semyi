@@ -29,7 +29,7 @@ test("рассказ по-турецки, интерфейс ru: приветс�
   await page.context().addCookies([{ name: "ui_locale", value: "ru", url: baseURL ?? "http://localhost:3000" }]);
 
   const res = await page.request.post("/api/families", {
-    multipart: { name: `Книга семьи E2E З1 ${Date.now().toString(36)}`, storytellerName: "Ayşe Hanım", spoken: "tr", book: "ru", consent: "1" },
+    multipart: { region: "KZ", name: `Книга семьи E2E З1 ${Date.now().toString(36)}`, storytellerName: "Ayşe Hanım", spoken: "tr", book: "ru", consent: "1" },
   });
   expect(res.status(), `POST /api/families: ${await res.text()}`).toBe(201);
   const { url } = (await res.json()) as { url: string };

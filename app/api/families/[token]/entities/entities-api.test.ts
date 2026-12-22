@@ -22,6 +22,7 @@ const g = globalThis as { __interviewMemoryRepo?: MemoryInterviewRepo };
 async function newFamily(book?: "ru,kk" | "ru") {
   const form = new FormData();
   form.set("name", "Книга семьи Ли");
+  form.set("region", "KZ");
   form.set("storytellerName", "Ли Николай");
   if (book) {
     // #233 анкета /start (флаги в тестах включены): казахская семья, языки книги

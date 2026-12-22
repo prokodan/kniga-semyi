@@ -72,7 +72,7 @@ test("#572: вопрос звучит хорошим голосом; без же
   page.on("request", (r) => r.url().includes("/storage/v1/object/") && files.push(r.url()));
 
   await test.step("новая семья (галочка согласия, #577) → первый вопрос", async () => {
-    await page.goto("/start?pack=koryo");
+    await page.goto("/start?country=KZ&pack=koryo");
     await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E voice ${Date.now().toString(36)}`);
     await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Сәуле");
     await agreeConsent(page);
@@ -130,7 +130,7 @@ test("#556: «Продолжить запись» после оплаты — н
   const listen = page.getByRole("button", { name: "▶ Прослушать вопрос" });
 
   await test.step("новая семья → экран интервью", async () => {
-    await page.goto("/start?pack=koryo");
+    await page.goto("/start?country=KZ&pack=koryo");
     await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E 556 ${Date.now().toString(36)}`);
     await page.getByLabel("Имя, как зовут в семье").fill("Дедушка Ерлан");
     await agreeConsent(page);
@@ -278,7 +278,7 @@ test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из биб
   await slow3g(page);
 
   await test.step("новая семья → первый вопрос (мостик-приветствие + вопрос банка — оба из библиотеки)", async () => {
-    await page.goto("/start?pack=koryo");
+    await page.goto("/start?country=KZ&pack=koryo");
     await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E 3G ${Date.now().toString(36)}`);
     await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Сәуле");
     await agreeConsent(page);
@@ -343,7 +343,7 @@ test("#593: отклик сразу после ответа; живой синт
   await countingSynth(page);
 
   await test.step("семья с меткой «[медленный голос]» → первый вопрос (библиотека, без задержки)", async () => {
-    await page.goto("/start?pack=koryo");
+    await page.goto("/start?country=KZ&pack=koryo");
     await page.getByLabel("Как назовём книгу?").fill(`Книга E2E [медленный голос] ${Date.now().toString(36)}`);
     await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Сәуле");
     await agreeConsent(page);
@@ -398,7 +398,7 @@ test("#630 (б): расшифровка зависла — первые ≈ 10 �
   await iosAudio(page);
   await countingSynth(page);
 
-  await page.goto("/start?pack=koryo");
+  await page.goto("/start?country=KZ&pack=koryo");
   await page.getByLabel("Как назовём книгу?").fill(`Книга семьи E2E ожидание ${Date.now().toString(36)}`);
   await page.getByLabel("Имя, как зовут в семье").fill("Бабушка Роза");
   await agreeConsent(page);
