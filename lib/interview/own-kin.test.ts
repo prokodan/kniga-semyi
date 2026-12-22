@@ -53,7 +53,7 @@ describe("чьё имя: «отец мужа Иван» — не муж, «се�
   it("слот от модели: чужое имя не проходит, своё и слоты не про имя — как есть; без флага — тот же массив", () => {
     const said = "Отец мужа Иван был строгий, а муж Сергей добрый.";
     const slots = [{ id: "L1.name", value: "Иван" }, { id: "R4.name", value: "Иван" }, { id: "R4.work", value: "кузнец" }, { id: "L2.names", value: "Аня, Иван" }];
-    expect(ownSlots({ own_kin: 1 }, slots, said)).toEqual([{ id: "R4.work", value: "кузнец" }, { id: "L2.names", value: "Аня" }]);
+    expect(ownSlots({ own_kin: 1 }, slots, said)).toEqual([{ id: "L2.names", value: "Аня" }]); // и «кузнец» — не папа: о папе в ответе ни слова
     expect(ownSlots({ own_kin: 1 }, [{ id: "L1.name", value: "Сергей" }], said)).toEqual([{ id: "L1.name", value: "Сергей" }]);
     expect(ownSlots({}, slots, said)).toBe(slots);
   });
