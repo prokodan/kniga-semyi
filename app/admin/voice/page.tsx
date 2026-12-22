@@ -8,7 +8,7 @@
 // Л3c: библиотека — на пяти языках (ru, kk, ko, en, uk). Раздел 2 — страница прослушивания: фильтр по языку и слою
 // (?lang=ko&layer=question), «▶ подряд» по показанным фразам и «👎 плохо» → карточка в «Решениях» (/admin/languages/decisions).
 // Окружение — то, где открыта страница: прод — база прода, превью / staging — база staging (у каждой своя библиотека).
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -58,11 +58,19 @@ const KIND_EVENT: Record<string, string> = { library: "из библиотеки
 const REASON: Record<string, string> = { timeout: "синтез не готов за 8 с", failed: "синтез упал", network: "файл не скачался", error: "ошибка" };
 
 /**
- * #1728: сколько фраз библиотеки оживает за раз. Фраз больше 1300 (шесть языков), у каждой две формы и список; одним куском React
- * оживлял их раньше всего остального, и кнопки страницы («Сохранить» у слова семьи) молчали до 15 с на медленном компьютере.
- * Куски под Suspense оживают после остальной страницы — или сразу, если в карточку нажали.
+ * #1728: фраз библиотеки больше 1300 (шесть языков), у каждой две формы, список и три дубля. Данные страницы для React шли одним
+ * куском после всей разметки: пока браузер не нарисует последнюю карточку, не работала ни одна кнопка («Сохранить» у слова семьи).
+ * Карточки отдаём кусками и после остальной страницы: она приходит и оживает, не дожидаясь библиотеки.
  */
 const CARDS_AT_ONCE = 20;
+
+/** Пауза перед куском, мс: первый ждёт, пока уйдёт остальная страница, дальше куски идут по очереди (вся библиотека — ≈ 0,8 с) */
+const CARDS_WAIT = { first: 100, step: 10 };
+
+async function LaterCards<T>({ list, turn, card }: { list: readonly T[]; turn: number; card: (item: T) => ReactNode }) {
+  await new Promise((next) => setTimeout(next, CARDS_WAIT.first + turn * CARDS_WAIT.step));
+  return <>{list.map(card)}</>;
+}
 
 /** Перцентиль отсортированного массива */
 const pct = (sorted: readonly number[], q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
@@ -218,7 +226,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
       const part = list.slice(i * CARDS_AT_ONCE, (i + 1) * CARDS_AT_ONCE);
       return (
         <Suspense key={part[0]!.key} fallback={null}>
-          {part.map(itemCard)}
+          <LaterCards list={part} turn={i} card={itemCard} />
         </Suspense>
       );
     });
