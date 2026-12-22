@@ -219,7 +219,7 @@ async function slow3g(page: Page) {
 test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из библиотеки звучат синтезом; следующий вопрос — синтезом, браузер молчит", async ({
   page,
 }) => {
-  test.skip(test.info().project.name !== "iphone", "медленная сеть — проверка для iPhone");
+  test.skip(!test.info().project.name.startsWith("iphone"), "медленная сеть — проверка для iPhone");
   test.setTimeout(240_000);
   await page.setViewportSize(SIZE);
 
@@ -326,7 +326,7 @@ test("#593: Slow 3G, iPhone 390×844 — мостик + вопрос из биб
 test("#593: отклик сразу после ответа; живой синтез готовится 6 с (iPhone 390×844) — фраза-ожидание, затем синтез; браузер молчит", async ({
   page,
 }) => {
-  test.skip(test.info().project.name !== "iphone", "проверка для iPhone");
+  test.skip(!test.info().project.name.startsWith("iphone"), "проверка для iPhone");
   test.setTimeout(240_000);
   await page.setViewportSize(SIZE);
 
@@ -392,7 +392,7 @@ test("#593: отклик сразу после ответа; живой синт
 });
 
 test("#630 (б): расшифровка зависла — первые ≈ 10 с на экране ожидания индикатор, потом «Дальше, не ждать»", async ({ page }) => {
-  test.skip(test.info().project.name !== "iphone", "один проект: проверяем отсчёт, а не вёрстку");
+  test.skip(!test.info().project.name.startsWith("iphone"), "один проект: проверяем отсчёт, а не вёрстку");
   test.setTimeout(150_000);
   await page.setViewportSize(SIZE);
   await iosAudio(page);
