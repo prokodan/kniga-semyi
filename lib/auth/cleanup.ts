@@ -1,5 +1,6 @@
 // S1в (#975): чистка таблиц входа — коды и события лимитов старше суток, заявки на смену почты старше суток, сессии истёкшие
 // (expires_at / max_expires_at в прошлом) и отозванные больше 30 суток назад, записи журнала писем старше 90 суток.
+// #1670: там же — отмена передач владения книгой, которые не подтвердили за 7 дней (не удаление: причина «expired» и запись в журнал).
 // Идемпотентно (повтор после обрыва ничего не ломает), порциями: одна порция — до BATCH строк из каждой таблицы; цикл останавливается
 // по сроку (deadline) — недоделанное возьмёт следующий час. Чистый модуль, без server-only: хранилища и часы приходят параметрами.
 import type { MailLogStore } from "@/lib/mail/log";
@@ -24,6 +25,8 @@ export interface CleanupResult {
   sessions: number;
   changes: number;
   mail: number;
+  /** #1670: отменено просроченных передач владения */
+  transfers: number;
   batches: number;
   /** Остановились по сроку или предохранителю — работы осталось больше. */
   partial: boolean;
@@ -36,7 +39,7 @@ export async function cleanupAuth(d: {
   /** Остановиться, когда now() дойдёт до этого момента (мс). */
   deadline: number;
 }): Promise<CleanupResult> {
-  const r: CleanupResult = { codes: 0, rate: 0, sessions: 0, changes: 0, mail: 0, batches: 0, partial: false };
+  const r: CleanupResult = { codes: 0, rate: 0, sessions: 0, changes: 0, mail: 0, transfers: 0, batches: 0, partial: false };
   const t0 = d.now();
   const iso = (ms: number) => new Date(ms).toISOString();
   for (;;) {
@@ -46,12 +49,14 @@ export async function cleanupAuth(d: {
     }
     const n = await d.store.purge({ now: iso(t0), olderThan: iso(t0 - CODES_KEEP_MS), revokedBefore: iso(t0 - REVOKED_KEEP_MS), limit: BATCH });
     const mail = d.mailLog ? await d.mailLog.purge(iso(t0 - MAIL_LOG_KEEP_MS), BATCH) : 0;
+    const transfers = await d.store.expireTransfers({ at: iso(t0), limit: BATCH });
     r.batches++;
     r.codes += n.codes;
     r.rate += n.rate;
     r.sessions += n.sessions;
     r.changes += n.changes;
     r.mail += mail;
-    if (Math.max(n.codes, n.rate, n.sessions, n.changes, mail) < BATCH) return r; // последняя порция неполная — всё убрано
+    r.transfers += transfers;
+    if (Math.max(n.codes, n.rate, n.sessions, n.changes, mail, transfers) < BATCH) return r; // последняя порция неполная — всё убрано
   }
 }
