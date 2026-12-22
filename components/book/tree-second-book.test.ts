@@ -10,19 +10,21 @@ import type { TreeNode } from "@/lib/tree/layout";
 import { PersonSheet, type TreeLinks } from "./TreeView";
 
 const node: TreeNode = {
-  id: "n1", name: "Олег", nameKo: null, realName: "Олег", years: null, birthYear: null, deathYear: null, gender: "m", label: null,
+  id: "n1", name: "Олег", nameKo: null, realName: "Олег", years: null, birthYear: 1950, deathYear: null, gender: "m", label: null,
   storytellerId: null, isViewer: false, loose: false, kinOnly: false, checked: false, gen: 1, rel: 1, x: 0, y: 0, chapters: 0, storyIds: [],
-  photo: null, ownPhoto: false, place: null,
+  photo: null, ownPhoto: false, place: "Уштобе",
 };
 const links = (patch: Partial<TreeLinks>): TreeLinks => ({ tree: "/tree", names: null, book: null, chapterQuery: null, recordFrom: "family-link", ...patch });
 
 function sheet(patch: Partial<TreeLinks>): string {
   const props: ComponentProps<typeof PersonSheet> = {
-    n: node, mode: "view", setMode: () => undefined, busy: false, links: links(patch), canEdit: true, familyName: "Книга", showKo: false,
+    n: node, mode: "view", setMode: () => undefined, busy: false, links: links(patch), canEdit: true, familyName: "Книга", startQuery: [["pack", "koryo"], ["langs", "ru,ko"]], showKo: false,
     everyone: [node], placed: [node], ownBook: false, chapterTitles: {}, onSubmit: async () => true, onPhoto: async () => true,
   };
   return renderToStaticMarkup(h(PersonSheet, props));
 }
+const REST = new URLSearchParams([["book", "Книга"], ["storyteller", "Олег"], ["birthYear", "1950"], ["birthPlace", "Уштобе"], ["gender", "m"], ["pack", "koryo"], ["langs", "ru,ko"]]).toString();
+const href = (html: string) => /href="([^"]+)"[^>]*data-testid="record-story"|data-testid="record-story"[^>]*href="([^"]+)"/.exec(html)?.slice(1).find(Boolean)?.replaceAll("&amp;", "&");
 const PROMISE = "Вторая книга в семье";
 
 describe("#1680 древо: скидку на вторую книгу обещаем только по праву оплаты", () => {
@@ -30,12 +32,13 @@ describe("#1680 древо: скидку на вторую книгу обеща
     const html = sheet({ secondBookOffer: true });
     expect(html).toContain('data-testid="record-story"');
     expect(html).toContain(PROMISE);
+    expect(href(html)).toBe(`/start?from=family-link&${REST}`); // адрес владельца — как до #1680
   });
 
   it("рассказчик по ссылке и соавтор (права нет) — та же кнопка, строки нет", () => {
     for (const html of [sheet({ secondBookOffer: false }), sheet({})]) {
       expect(html).toContain('data-testid="record-story"');
-      expect(html).toContain('href="/start?from=family-link');
+      expect(href(html)).toBe(`/start?${REST}`); // без from: /start тоже не обещает скидку; остальное — то же, что у владельца
       expect(html).not.toContain(PROMISE);
     }
   });

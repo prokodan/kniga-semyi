@@ -452,7 +452,7 @@ test("путь платящей семьи: книга → интервью → 
     for (const [who, lines] of [[g, 0], [own, 1]] as const) {
       await who.getByRole("button", { name: new RegExp(kin) }).first().click();
       const sheet = who.getByRole("dialog");
-      await expect(sheet.getByTestId("record-story")).toBeVisible();
+      await expect(sheet.getByTestId("record-story")).toHaveAttribute("href", lines ? new RegExp(`^/start\\?from=${token}&`) : /^\/start\?(?!.*from=)/);
       await expect(sheet.getByText(/Вторая книга в семье/)).toHaveCount(lines);
     }
     await own.close();
