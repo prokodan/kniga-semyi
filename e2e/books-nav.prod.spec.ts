@@ -34,7 +34,7 @@ test("#1709 books_nav выключен: на странице готовой к�
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   test.skip(!url || !key, "нужна локальная база e2e (supabase start)");
-  const res = await page.request.post("/api/families", { multipart: { name: `Книга E2E И6 прод ${Date.now().toString(36)}`, storytellerName: "Анна" } });
+  const res = await page.request.post("/api/families", { multipart: { name: `Книга E2E И6 прод ${Date.now().toString(36)}`, storytellerName: "Анна", consent: "1" } }); // без согласия /f ведёт на /consent
   expect(res.status()).toBe(201);
   const { token } = (await res.json()) as { token: string };
   await skipWelcome(page, token);
@@ -52,6 +52,7 @@ test("#1709 books_nav выключен: на странице готовой к�
   const session = await db.from("sessions").insert({ family_id, storyteller_id: who.id, state: { skipped_question_ids: ids } });
   expect(session.error).toBeNull();
   await page.goto(`/f/${token}`);
+  await expect(page).toHaveURL(new RegExp(`/f/${token}$`));
   await expect(page.getByTestId("book-milestone")).toContainText("Книга записана"); // веха пройдена — и всё, как сейчас
   await page.waitForTimeout(500); // карточка появляется после загрузки скриптов
   await expect(page.getByTestId("next-book")).toHaveCount(0);
