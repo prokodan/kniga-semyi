@@ -110,6 +110,16 @@ function RefundForm({ p, returnTo, refundAction }: { p: FamilyPrice; returnTo: s
   );
 }
 
+/** Р6а: книгу возвращают, а зачёт за неё уже потрачен — сумму возврата решает оператор */
+function RodCreditNote({ p }: { p: FamilyPrice }) {
+  if (!p.rodCredit || !p.order?.refundable) return null;
+  return (
+    <p className="text-sm text-ink-soft">
+      Зачёт Рода {formatKzt(p.rodCredit.kzt)} уже потрачен в заказе № {p.rodCredit.number} — учтите это в сумме возврата за книгу.
+    </p>
+  );
+}
+
 /** Т12 (#1126, флаг payments_v2): «Вернуть часть» — сумма ≤ остатка и причина; права остаются, пока остаток не возвращён целиком. */
 function PartialRefundForm({ p, returnTo, refundAction }: { p: FamilyPrice; returnTo: string; refundAction?: Action }) {
   if (!refundAction || !p.order?.refundable || p.order.remainingKzt < 2) return null;
@@ -390,6 +400,7 @@ export function FamilyCard({
           <span className="text-muted">не выбран</span>
         )}
       </p>
+      {f.price ? <RodCreditNote p={f.price} /> : null}
       {f.price ? <RefundForm p={f.price} returnTo={returnTo} refundAction={refundAction} /> : null}
       {f.price ? <PartialRefundForm p={f.price} returnTo={returnTo} refundAction={refundAction} /> : null}
       {f.addons.length > 0 ? (

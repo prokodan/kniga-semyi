@@ -1,0 +1,47 @@
+import "server-only";
+// Р6а (флаг rod_discount, docs/v3/ROD.md §11): сборка скидки и зачёта Рода для сервера. Флаг выключен, выключен rod_v1 или payments_v2,
+// закрыто до ответа юриста (ROD_LEGAL_OK), нет базы — null: сервис оплаты считает как раньше и таблиц Рода не читает.
+import { rodMoneyStore } from "@/lib/db/rod";
+import { flag } from "@/lib/flags";
+import { createRodMoney, NO_OFFER, type RodHook, type RodMoney, type RodOffer } from "./service";
+
+export const rodMoneyOn = (): boolean => flag("rod_discount") && flag("rod_v1") && flag("payments_v2");
+
+/** Счёт книг — тот же, что у «второй книги» (И2), но от флага books_nav не зависит: «первая книга» аккаунта одна при любых флагах. */
+const books = () => import("../second-book");
+
+export function rodMoney(): RodMoney | null {
+  if (!rodMoneyOn()) return null;
+  const store = rodMoneyStore();
+  if (!store) return null;
+  return createRodMoney({
+    store,
+    paidBooks: async (familyId) => (await books()).ownerPaidBooks(familyId),
+    hasPaidBook: async (familyId) => (await (await import("../server")).serverPayments().ownedBooksOf(familyId)).length > 0,
+    firstBook: async (order) => (await books()).firstPaidBook(order),
+  });
+}
+
+export const rodHook = (): RodHook | undefined => rodMoney() ?? undefined;
+
+const warn = (what: string, e: unknown) => console.warn(`[rod] ${what}:`, e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+
+/**
+ * Для экранов (Р6б): что положено этой книге — скидка, «ждём подтверждения», зачёт. То же самое увидит заказ. null — Рода нет вовсе;
+ * сбой — «ничего не положено»: лучше промолчать, чем обещать.
+ */
+export async function rodOffer(familyId: string): Promise<RodOffer | null> {
+  const m = rodMoney();
+  if (!m) return null;
+  return m.offer(familyId).catch((e: unknown) => (warn("скидка", e), NO_OFFER));
+}
+
+/** «Да, это наши» — книгу могли оплатить раньше: вернуть разницу зачётом. Сбой подтверждение не отменяет: зачёт выдаст следующий расчёт. */
+export async function rodConfirmed(familyId: string): Promise<void> {
+  await rodMoney()?.grant(familyId).catch((e: unknown) => (warn("зачёт", e), false));
+}
+
+/** Для оператора рядом с возвратом книги: зачёт за этот заказ и на что он потрачен. */
+export async function rodCreditFor(orderId: string): ReturnType<RodMoney["creditFor"]> {
+  return (await rodMoney()?.creditFor(orderId).catch((e: unknown) => (warn("зачёт заказа", e), null))) ?? null;
+}

@@ -32,6 +32,7 @@ import { effectivePayProvider, PAY_PROVIDER_SETTING } from "./registry";
 import { platformStore } from "@/lib/db/staff";
 import { consumePromoFor } from "./promo/server";
 import { orderWithPromo, promoView, type PromoCtx, type PromoView } from "./promo/checkout";
+import { rodHook } from "./rod/server";
 import { createPayments, legacyAsOrder, PaymentError, planOfOrderRow, type Payments, type ReconcileResult, type RightState } from "./service";
 import type { OrderRow, PaymentsStore } from "./store";
 
@@ -140,6 +141,8 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
       // П1 (#1602): аудиокнига следует за версией книги — главы Полной убираются, отметка «добавились главы» снимается
       await (await import("./audiobook-server")).audiobookFollowEdition(order.family_id);
     },
+    // Р6а (флаг rod_discount): скидка и зачёт Рода; флаг выключен — undefined, цены как раньше
+    rod: rodHook(),
     alert: async (_key, text) => void (await sendAccessAlert(text)),
     // Х1 (#1526): возврат аудиокниги — до подтверждения «Книги вслух»; возврат прошёл — сборка останавливается
     // П1 (#1598): по позициям заказа — язык и дорожки (возврат за второй язык не трогает первый), регион — семьи;
