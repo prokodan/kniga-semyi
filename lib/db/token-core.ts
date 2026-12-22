@@ -87,3 +87,8 @@ export function kinLinkTokenOf(rowId: string, pepper: string): string {
 export function voiceLinkTokenOf(rowId: string, pepper: string): string {
   return createHmac("sha256", pepper).update(`voice-link:${rowId}`, "utf8").digest("hex");
 }
+
+/** Р5а (ROD.md §8.1): ссылка-приглашение в Род (rod_invites) — rod-invite:<id>. Семью и книгу такой токен не открывает. */
+export function rodInviteTokenOf(rowId: string, pepper: string): string {
+  return createHmac("sha256", pepper).update(`rod-invite:${rowId.toLowerCase()}`, "utf8").digest("hex");
+}

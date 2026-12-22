@@ -54,6 +54,15 @@ export const env = {
    * PROD_URL: иначе QR книги, собранной на превью, вёл бы на прод, где такой главы нет. На проде и локально — PROD_URL.
    */
   prodUrl: (): string | undefined => hostingSiteUrl(), // А2а: правило — в lib/hosting (APP_ORIGIN → превью Vercel → PROD_URL)
+  /**
+   * Р5а (docs/v3/ROD.md §10.8). rodLegalOk — письменный ответ юриста получен: без него в Production флаги rod_v1 и rod_discount
+   * не работают (lib/flags/core). rodShow* — правила показа живых и детей родне, разбирает только lib/rod/rules.ts.
+   */
+  rodLegalOk: () => read("ROD_LEGAL_OK"),
+  rodShowLiving: () => read("ROD_SHOW_LIVING"),
+  rodShowChildren: () => read("ROD_SHOW_CHILDREN"),
+  /** Пределы Рода (§8.4): целое больше нуля, иначе значение по умолчанию (lib/rod/limits.ts). */
+  rodLimit: (name: "ROD_MAX_FAMILIES" | "ROD_MAX_BOOKS" | "ROD_VIEW_MAX_PEOPLE" | "ROD_TOTAL_MAX_PEOPLE") => read(name),
   /** Боевой адрес (PROD_URL) как есть — куда превью шлёт расход ИИ (#211). */
   productionUrl: () => read("PROD_URL")?.replace(/\/+$/, ""),
   /** #211: production | preview | development (APP_ENV, иначе VERCEL_ENV — lib/hosting; локально и в CI — development). */

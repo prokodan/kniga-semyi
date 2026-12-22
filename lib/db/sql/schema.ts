@@ -396,6 +396,7 @@ export interface FamilyEntities {
   photo_url: string | null;
   name_kk: string | null;
   birth_place: string | null;
+  deceased: Generated<boolean>;
 }
 
 export interface FamilyIndex {
@@ -704,6 +705,18 @@ export interface PersonLinks {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface PersonRequests {
+  id: Generated<string>;
+  family_id: string;
+  person_id: string | null;
+  state: Generated<string>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  owner_due_at: Timestamp;
+  reminded_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  decided_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  answered_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
 export interface PinAttempts {
   id: GeneratedAlways<number>;
   scope: string;
@@ -1008,6 +1021,129 @@ export interface ReviewRewards {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface RodConsents {
+  id: Generated<string>;
+  family_id: string;
+  person_id: string | null;
+  kind: string;
+  text_version: string;
+  account_id: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  revoked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface RodCredits {
+  id: Generated<string>;
+  account_id: string;
+  family_id: string;
+  rod_id: string | null;
+  order_id: string;
+  amount_kzt: number;
+  state: Generated<string>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  activated_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  expires_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  used_order_id: string | null;
+}
+
+export interface RodDiscounts {
+  id: Generated<string>;
+  rod_id: string;
+  family_id: string | null;
+  order_id: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface RodEvents {
+  id: Generated<string>;
+  type: string;
+  rod_id: string | null;
+  family_id: string;
+  about_family: string | null;
+  people: number | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  notified_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface RodHidden {
+  family_id: string;
+  person_id: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface RodHints {
+  id: Generated<string>;
+  rod_id: string;
+  from_family: string;
+  to_family: string;
+  person_id: string;
+  text_enc: string;
+  state: Generated<string>;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  decided_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface RodInvites {
+  id: Generated<string>;
+  family_id: string;
+  anchor_person: string;
+  rod_id: string | null;
+  separate: Generated<boolean>;
+  token_hash: string;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  expires_at: Timestamp;
+  revoked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  used_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  used_by: string | null;
+}
+
+export interface RodKinClaims {
+  id: Generated<string>;
+  rod_id: string;
+  family_id: string;
+  storyteller_id: string;
+  target_family: string;
+  target_person: string;
+  kin: string;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface RodLinks {
+  id: Generated<string>;
+  rod_id: string;
+  family_a: string;
+  person_a: string;
+  family_b: string;
+  person_b: string;
+  origin: string;
+  state: Generated<string>;
+  proposed_family: string | null;
+  created_by: string | null;
+  confirmed_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface RodMembers {
+  rod_id: string;
+  family_id: string;
+  state: Generated<string>;
+  mode: Generated<string>;
+  sponsor_family: string | null;
+  hide_children: Generated<boolean>;
+  requested_at: ColumnType<string, string | Date | undefined, string | Date>;
+  joined_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface Rods {
+  id: Generated<string>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface Sessions {
   id: Generated<string>;
   family_id: string;
@@ -1246,6 +1382,7 @@ export interface DB {
   payer_index: PayerIndex;
   payment_events: PaymentEvents;
   person_links: PersonLinks;
+  person_requests: PersonRequests;
   pin_attempts: PinAttempts;
   prices: Prices;
   product_events: ProductEvents;
@@ -1269,6 +1406,17 @@ export interface DB {
   review_links: ReviewLinks;
   review_reward_holders: ReviewRewardHolders;
   review_rewards: ReviewRewards;
+  rod_consents: RodConsents;
+  rod_credits: RodCredits;
+  rod_discounts: RodDiscounts;
+  rod_events: RodEvents;
+  rod_hidden: RodHidden;
+  rod_hints: RodHints;
+  rod_invites: RodInvites;
+  rod_kin_claims: RodKinClaims;
+  rod_links: RodLinks;
+  rod_members: RodMembers;
+  rods: Rods;
   sessions: Sessions;
   staff: Staff;
   stories: Stories;

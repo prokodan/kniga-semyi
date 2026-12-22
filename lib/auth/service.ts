@@ -204,6 +204,8 @@ export interface AuthServiceDeps {
   payerHmac?: (familyId: string) => Promise<string | null>;
   /** S4 (#1167): книга стала книгой аккаунта — подтолкнуть письмо «Книга создана». Ошибка не отменяет привязку. */
   afterOwnerClaimed?: (familyId: string) => void;
+  /** Р5а (флаг rod_v1): у книги новый владелец — узнаёт её Род. Ошибка передачу не отменяет. */
+  afterOwnerChanged?: (familyId: string) => Promise<unknown>;
 }
 
 export class AuthService {
@@ -1060,6 +1062,7 @@ export class AuthService {
     const done = await this.d.store.finishTransfer(x.id, this.now().toISOString());
     if (done === "expired") await this.d.store.cancelTransfer(x.id, "expired", this.now().toISOString(), x.from_account).catch(() => false);
     if (done !== "ok") return { ok: false, error: done };
+    await this.d.afterOwnerChanged?.(x.family_id).catch((e: unknown) => console.warn(`[auth] Род не узнал о новом владельце — ${e instanceof Error ? e.message.slice(0, 80) : "ошибка"}`));
     const [from, to] = await Promise.all([this.d.store.accountById(x.from_account), this.d.store.accountById(x.to_account)]);
     const fromEmail = from ? decryptField(this.d.keys.key, from.email_enc, emailAad(from.email_hmac)) : null;
     const toEmail = to ? decryptField(this.d.keys.key, to.email_enc, emailAad(to.email_hmac)) : null;

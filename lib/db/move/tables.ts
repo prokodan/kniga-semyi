@@ -100,6 +100,11 @@ export const MOVE_TABLES: readonly MoveTable[] = [
   { name: "family_voices", key: ["id"], select: { kind: "family", column: "family_id" } },
   // А1 (#1519, флаг audiobook_v1): аудиокниги семьи — строки; файлы — зашифрованные в папке семьи (audio/<семья>/audiobook/…)
   { name: "audiobooks", key: ["id"], select: { kind: "family", column: "family_id" } },
+  // Р5а: «скрыть от Рода», согласия и просьбы «уберите меня» — решения о людях книги, переезд их не отменяет (иначе скрытый человек
+  // станет виден новому Роду). Само участие в Роде не копируется — см. EXCLUDED
+  { name: "rod_hidden", key: ["family_id", "person_id"], select: { kind: "family", column: "family_id" } },
+  { name: "rod_consents", key: ["id"], select: { kind: "family", column: "family_id" } },
+  { name: "person_requests", key: ["id"], select: { kind: "family", column: "family_id" } },
 ];
 
 /**
@@ -116,6 +121,14 @@ export const EXCLUDED: Readonly<Record<string, { why: string; purge: boolean }>>
   family_index: { why: "глобальный индекс: меняет только moveFamilyIndex (точка фиксации)", purge: false },
   family_moves: { why: "глобальная часть: сам журнал переезда", purge: false },
   person_links: { why: "Р3а: скрепки «это один человек» с книгами, которые остаются в прежнем регионе (между регионами книги не связываем, ROD.md §9.3) — уходят каскадом со строками семьи; пауза вместо потери — Р5е", purge: false },
+  rod_members: { why: "Р5а: Род живёт в одном регионе (ROD.md §9.3), строки ссылаются на книги, которые остаются. Пауза участия при переезде — чат Р5е; уходят вместе со старой копией", purge: true },
+  rod_links: { why: "Р5а: Род живёт в одном регионе (ROD.md §9.3), строки ссылаются на книги, которые остаются. Пауза участия при переезде — чат Р5е; уходят каскадом с книгой", purge: false },
+  rod_invites: { why: "Р5а: Род живёт в одном регионе (ROD.md §9.3), строки ссылаются на книги, которые остаются. Пауза участия при переезде — чат Р5е; ссылку владелец создаёт заново", purge: true },
+  rod_kin_claims: { why: "Р5а: Род живёт в одном регионе (ROD.md §9.3), строки ссылаются на книги, которые остаются. Пауза участия при переезде — чат Р5е; уходят вместе со старой копией", purge: true },
+  rod_hints: { why: "Р5а: Род живёт в одном регионе (ROD.md §9.3), строки ссылаются на книги, которые остаются. Пауза участия при переезде — чат Р5е; уходят каскадом с книгой", purge: false },
+  rod_events: { why: "Р5а: Род живёт в одном регионе (ROD.md §9.3), строки ссылаются на книги, которые остаются. Пауза участия при переезде — чат Р5е; журнал уведомлений уходит со старой копией", purge: true },
+  rod_discounts: { why: "Р5а: счётчик скидок Рода (§11.1) остаётся с Родом в его регионе: family_id → null, счётчик не обнуляется", purge: false },
+  rod_credits: { why: "Р5а: зачёт Рода (§11.3) привязан к аккаунту и заказу; переносить ли его — решает чат Р6а (до него таблица пустая); уходит каскадом с заказом", purge: false },
   payer_index: { why: "глобальный индекс плательщиков (А6-2, #1114 п. 4): строки пишет переезд (регион книги), не копируются", purge: false },
   promo_redemptions: { why: "Л1f: активации промокодов — учёт лимита кода и бюджета кампании (без ПД: id семьи, хэши); остаются в базе кода, как и сами коды", purge: false },
   owner_transfers: { why: "А2 (#1667): передача владения книгой ждёт подтверждения ≤ 7 дней — после переезда владелец начинает её заново в регионе книги", purge: true },
@@ -131,6 +144,7 @@ export const ACCOUNT_REFS: readonly { table: string; column: string }[] = [
   { table: "family_invites", column: "accepted_by" },
   { table: "orders", column: "account_id" },
   { table: "mail_lifecycle", column: "account_id" },
+  { table: "rod_consents", column: "account_id" },
 ];
 
 /** Пачка строк за один запрос (таблицы без single / dropId). */

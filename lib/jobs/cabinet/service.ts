@@ -38,6 +38,8 @@ export interface CabinetDeps {
   log?: (line: string) => void;
   /** П1 (#1606): семья удалена целиком — подчистить строки без FK на семью (ссылка родных на аудиокнигу) */
   onDeleted?(familyId: string): Promise<unknown>;
+  /** Р5а (флаг rod_v1): прямо перед удалением — книга выходит из Рода, семьи Рода об этом узнают. Сбой удаление не останавливает. */
+  beforeDelete?(familyId: string): Promise<unknown>;
 }
 
 const short = (id: string) => id.slice(0, 8);
@@ -177,6 +179,7 @@ export async function runDueDeletions(d: CabinetDeps, o: { limit?: number; deadl
         continue;
       }
       await d.store.appendLog({ actor_kind: "system", actor_id: "job:families.deletion_due", family_id: id, action: "delete", resource: "family" });
+      await d.beforeDelete?.(id).catch((e: unknown) => d.log?.(`[cabinet] удаление ${short(id)}: выход из Рода — ${e instanceof Error ? e.message.slice(0, 80) : "ошибка"}`));
       const res = await deleteFamilyCompletely(d.files, d.rows, id);
       if (res.status === "deleted") {
         report.deleted++;
