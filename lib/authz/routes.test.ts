@@ -166,11 +166,21 @@ function sources(dir: string): string[] {
 /** Значения (не типы) из сборки слоя и хранилища скрепок */
 const RAW_LAYER = /import\s+(?!type\b)[^;]*from\s+["'](@\/lib\/(tree\/layers|db\/links)(\/[\w-]+)?|[./]+\/(tree\/layers|db\/links)(\/[\w-]+)?)["']/;
 
+// «Как связаны книги» (Р3в): скрепки своих книг владельца — пометка «связано само» / «вы связали»
+const OWNER_ONLY = new Set(["app/account/links/page.tsx"]);
+const ASSEMBLY = /^import (?!type\b)[^;]*from "@\/lib\/tree\/layers"/m;
+
 describe("сторож Р3б: слой «семья» — только через lib/tree/family-layer (там права)", () => {
   it("app и components не собирают древо семьи и не читают скрепки сами", () => {
     const files = [...sources(join(ROOT, "app")), ...sources(join(ROOT, "components"))];
     expect(files.length).toBeGreaterThan(100);
-    expect(files.filter((f) => RAW_LAYER.test(readFileSync(join(ROOT, f), "utf8")))).toEqual([]);
+    expect(files.filter((f) => !OWNER_ONLY.has(f) && RAW_LAYER.test(readFileSync(join(ROOT, f), "utf8")))).toEqual([]);
+    for (const f of OWNER_ONLY) {
+      const src = readFileSync(join(ROOT, f), "utf8");
+      expect(src, f).not.toMatch(ASSEMBLY); // сборку не берёт и он
+      expect(src.match(/linkStore\(\)/g), f).toHaveLength(1);
+      expect(src, f).toContain("linkStore()!.among(books.map("); // книги — из familyLinks: только свои
+    }
   });
 
   it("сторож ловит прямой импорт сборки и пропускает импорт типов", () => {
