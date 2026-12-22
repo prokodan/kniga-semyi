@@ -19,7 +19,7 @@ export interface RodActor {
 }
 type PersonOf = { family: string; person: string };
 
-/** Кто из книги внутри линии предка (§3.3). Считает чат Р5б по древу книги; null или сбой — видны только сами якоря. */
+/** Кто из книги внутри линии предка (§3.3). Считает lib/tree/rod-layer.ts по древу книги; null или сбой — видны только сами якоря. */
 export type LineOf = (family: string, anchors: readonly string[]) => Promise<RodLine | null>;
 
 /** Один Род глазами книги: только то, что нужно собрать показ и список семей. Наружу, на экран, целиком не отдаётся. */
@@ -386,9 +386,12 @@ export class RodService {
   }
 }
 
+/** Линию предка считает древо книги (Р5б). Не передали свою — берём её: забыть и показать лишнего нельзя. */
+const treeLine: LineOf = async (family, anchors) => (await import("@/lib/tree/rod-layer")).rodLineOf(family, anchors);
+
 /** null — Рода нет: флаг выключен, закрыт до письменного ответа юриста (ROD_LEGAL_OK) или в Production не настроена база. */
 export function rodService(o: { lineOf?: LineOf } = {}): RodService | null {
   if (!flag("rod_v1")) return null;
   const store = rodStore();
-  return store ? new RodService({ store, tokens: inviteTokens, limits: rodLimits(), lineOf: o.lineOf }) : null;
+  return store ? new RodService({ store, tokens: inviteTokens, limits: rodLimits(), lineOf: o.lineOf ?? treeLine }) : null;
 }

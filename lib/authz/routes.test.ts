@@ -164,7 +164,7 @@ function sources(dir: string): string[] {
   });
 }
 /** Значения (не типы) из сборки слоя и хранилища скрепок */
-const RAW_LAYER = /import\s+(?!type\b)[^;]*from\s+["'](@\/lib\/(tree\/layers|db\/links)(\/[\w-]+)?|[./]+\/(tree\/layers|db\/links)(\/[\w-]+)?)["']/;
+const RAW_LAYER = /import\s+(?!type\b)[^;]*from\s+["'](@\/lib\/(tree\/(layers|project|rod-tree)|db\/links)(\/[\w-]+)?|[./]+\/(tree\/(layers|project|rod-tree)|db\/links)(\/[\w-]+)?)["']/;
 
 // «Как связаны книги» (Р3в): скрепки своих книг владельца — пометка «связано само» / «вы связали»
 const OWNER_ONLY = new Set(["app/account/links/page.tsx"]);
@@ -188,6 +188,13 @@ describe("сторож Р3б: слой «семья» — только чере�
     expect(RAW_LAYER.test('import { linkStore } from "@/lib/db/links";')).toBe(true);
     expect(RAW_LAYER.test('import type { FamilyCard } from "@/lib/tree/layers";')).toBe(false);
     expect(RAW_LAYER.test('import { familyLayer } from "@/lib/tree/family-layer";')).toBe(false);
+  });
+
+  it("Р5б: слой «Род» — только через lib/tree/rod-layer (там rod_read и правила показа): сборку и проекцию экран не берёт", () => {
+    expect(RAW_LAYER.test('import { assembleRod } from "@/lib/tree/rod-tree";')).toBe(true);
+    expect(RAW_LAYER.test('import { projectBook } from "@/lib/tree/project";')).toBe(true);
+    expect(RAW_LAYER.test('import type { RodBranch } from "@/lib/tree/rod-tree";')).toBe(false);
+    expect(RAW_LAYER.test('import { rodLayerByLink } from "@/lib/tree/rod-layer";')).toBe(false);
   });
 
   it("переключатель «показывать рассказчику древо семьи» — действие кабинета с правом владельца (settings)", () => {
