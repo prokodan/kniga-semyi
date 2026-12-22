@@ -109,8 +109,10 @@ const PARAMS: { [T in MailTemplate]: MailParams[T] } = {
   owner_transfer_ask: { url: BOOK, days: 7, masked: null },
   owner_transferred: { side: "old", masked: "a•••@m•••.ru", url: BOOK },
   account_deleted: { url: BOOK },
+  rod_notice: { kind: "requested", url: BOOK },
+  rod_reminder: { hours: 24, url: BOOK, unsubscribeUrl: UNSUB },
 };
-const REMINDERS: MailTemplate[] = ["lc_inactive", "lc_roots_ready"];
+const REMINDERS: MailTemplate[] = ["lc_inactive", "lc_roots_ready", "rod_reminder"];
 const OTHERS = (Object.keys(PARAMS) as MailTemplate[]).filter((t) => !REMINDERS.includes(t));
 
 describe("напоминания: List-Unsubscribe (RFC 2369) и One-Click (RFC 8058)", () => {
