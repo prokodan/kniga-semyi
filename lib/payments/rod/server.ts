@@ -56,6 +56,12 @@ export const rodForItem = (v: RodView | null, item: Item): RodView | null => rod
 /** Книга — цифра, доплата и печать: один товар */
 export const BOOK_ITEM: Item = { sku: "book.digital.standard" };
 
+/** Для письма «вас приняли»: появилась ли у книги скидка или зачёт. Только вид — сумм в письмах нет. */
+export async function rodPerk(familyId: string): Promise<"discount" | "credit" | null> {
+  const v = await rodScreenAll(familyId);
+  return v?.rod ? "discount" : v?.note?.kind === "pending" || v?.note?.kind === "active" ? "credit" : null;
+}
+
 /** «Да, это наши» — книгу могли оплатить раньше: вернуть разницу зачётом. Сбой подтверждение не отменяет: зачёт выдаст следующий расчёт. */
 export async function rodConfirmed(familyId: string): Promise<void> {
   await rodMoney()?.grant(familyId).catch((e: unknown) => (warn("зачёт", e), false));

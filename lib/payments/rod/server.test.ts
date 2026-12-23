@@ -29,7 +29,7 @@ import { rodStore, type MemoryRodStore } from "@/lib/db/rod";
 import { rodService } from "@/lib/rod/service";
 import { join, type TestBook } from "@/lib/rod/testing/bed";
 import { serverPayments } from "../server";
-import { BOOK_ITEM, rodMoney, rodMoneyOn, rodOffer, rodScreen } from "./server";
+import { BOOK_ITEM, rodMoney, rodMoneyOn, rodOffer, rodPerk, rodScreen } from "./server";
 
 const OLD = "payments_v2,accounts_v1,rod_v1";
 const FULL = 14_900;
@@ -180,5 +180,19 @@ describe("скидка и зачёт Рода на сервере", () => {
       vi.stubEnv("FLAGS_ON", flags);
       expect(await rodScreen(b.familyId, BOOK_ITEM)).toBeNull();
     }
+  });
+
+  it("Р6б: письмо «вас приняли» — скидка до оплаты, зачёт за оплаченную раньше; ждёт, не положено или флаг выключен — ничего", async () => {
+    const a = await book();
+    await buy(a);
+    const [b, c] = [await book(), await book()];
+    await buy(c);
+    expect([await rodPerk(a.familyId), await rodPerk(b.familyId), await rodPerk(c.familyId)]).toEqual([null, null, null]);
+    const s = rodService()!;
+    await join(s, a, b);
+    await join(s, a, c);
+    expect([await rodPerk(a.familyId), await rodPerk(b.familyId), await rodPerk(c.familyId)]).toEqual([null, "discount", "credit"]);
+    vi.stubEnv("FLAGS_ON", OLD);
+    expect([await rodPerk(b.familyId), await rodPerk(c.familyId)]).toEqual([null, null]);
   });
 });
