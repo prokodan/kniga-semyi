@@ -479,6 +479,43 @@ describe.each([
     });
   });
 
+  describe("семья вернулась в тот же Род: действует только новое приглашение", () => {
+    it("пригласили снова, через другого предка — в запросе, в вопросе и в скрепке он, а не прежний", async () => {
+      const [a, c, b] = [await bed.book(), await bed.book(), await bed.book()];
+      const rod = await join(s, a, c);
+      await join(s, a, b);
+      await s.leave(b, rod);
+      const { token } = await s.invite(a, { anchor: a.people[1]! });
+      await s.request(b, token);
+      expect(await s.requests(a)).toMatchObject([{ familyId: b.familyId, anchorPerson: a.people[1] }]);
+      await s.confirm(a, b.familyId);
+      expect(await s.anchorAsked(b, rod)).toEqual({ family: a.familyId, person: a.people[1] });
+      await s.attachAnchor(b, rod, b.people[0]!);
+      const [link] = (await s.forBook(b.familyId))[0]!.links.filter((l) => [l.family_a, l.family_b].includes(b.familyId));
+      expect([link!.person_a, link!.person_b].sort()).toEqual([a.people[1], b.people[0]].sort());
+    });
+
+    it("исключили, а вернула её другая семья — с исключившей ничего не соединяется, прежний предок не раскрывает лишнего", async () => {
+      const [a, c, b] = [await bed.book(), await bed.book(), await bed.book()];
+      const rod = await join(s, a, c, { anchor: false });
+      await s.acceptWarning(b);
+      const { token } = await s.invite(a, { anchor: a.people[1]! });
+      await s.request(b, token);
+      await s.confirm(a, b.familyId);
+      await s.exclude(a, rod, b.familyId);
+      const anchorsOfA = async () => (await s.forBook(a.familyId))[0]!.members.find((m) => m.family_id === a.familyId)!.anchors;
+      expect(await anchorsOfA()).toEqual([a.people[0]]);
+
+      await join(s, c, b, { anchor: false });
+      expect(await booksIn(s, b)).toEqual(idsOf(a, b, c));
+      expect(await anchorsOfA()).toEqual([a.people[0]]);
+      expect(await s.anchorAsked(b, rod)).toEqual({ family: c.familyId, person: c.people[0] });
+      await s.attachAnchor(b, rod, b.people[0]!);
+      const mine = (await s.forBook(b.familyId))[0]!.links.filter((l) => [l.family_a, l.family_b].includes(b.familyId));
+      expect(mine.map((l) => [l.family_a, l.family_b].sort())).toEqual([idsOf(b, c)]);
+    });
+  });
+
   describe("удаление и передача книги (§8.6)", () => {
     it("книгу удаляют: выход из всех Родов, её ссылки и запросы к ней гаснут", async () => {
       const [a, m, b, w] = [await bed.book(), await bed.book(), await bed.book(), await bed.book()];

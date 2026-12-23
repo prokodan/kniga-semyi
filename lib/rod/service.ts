@@ -10,7 +10,7 @@ import { flag } from "@/lib/flags";
 import type { RodConsent, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember, RodMode } from "@/lib/types";
 import { INVITE_MS, REQUEST_MS, rodLimits, type RodLimits } from "./limits";
 import { consentValid, ROD_TEXT_VERSIONS } from "./rules";
-import { RodError, RodPlan, type RodLine, type RodOp, type RodWorld } from "./state";
+import { joinedBy, RodError, RodPlan, type RodLine, type RodOp, type RodWorld } from "./state";
 
 /** Кто действует: владелец и его книга */
 export interface RodActor {
@@ -245,7 +245,7 @@ export class RodService {
     return w.members
       .filter((m) => m.state === "requested" && m.sponsor_family === by.familyId && this.live(m.requested_at))
       .sort((a, b) => a.requested_at.localeCompare(b.requested_at))
-      .map((m) => ({ familyId: m.family_id, at: m.requested_at, anchorPerson: w.invites.find((v) => v.used_by === m.family_id && v.family_id === by.familyId && v.rod_id === m.rod_id)?.anchor_person ?? null }));
+      .map((m) => ({ familyId: m.family_id, at: m.requested_at, anchorPerson: w.invites.find((v) => v.family_id === by.familyId && joinedBy(v, m))?.anchor_person ?? null }));
   }
   private live = (at: string) => Date.parse(at) + REQUEST_MS > this.now().getTime();
 
@@ -297,9 +297,10 @@ export class RodService {
   async anchorAsked(by: RodActor, rod: string): Promise<PersonOf | null> {
     await this.own(by);
     const w = await this.d.store.world({ families: [by.familyId], rods: [rod] });
-    const inside = (f: string) => w.members.some((m) => m.rod_id === rod && m.family_id === f && m.state === "active");
-    const v = w.invites.find((x) => x.rod_id === rod && x.used_by === by.familyId);
-    if (!v || !inside(by.familyId) || !inside(v.family_id)) return null;
+    const inside = (f: string) => w.members.find((m) => m.rod_id === rod && m.family_id === f && m.state === "active");
+    const me = inside(by.familyId);
+    const v = me && w.invites.find((x) => joinedBy(x, me));
+    if (!v || !inside(v.family_id)) return null;
     if ((await this.d.store.hidden([v.family_id])).some((h) => h.person_id === v.anchor_person)) return null;
     return { family: v.family_id, person: v.anchor_person };
   }
