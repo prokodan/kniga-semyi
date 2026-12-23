@@ -8,7 +8,9 @@ import { ADMIN_COOKIE } from "@/app/admin/ai/_lib/pin";
 import { CENTER_COOKIE, centerPin } from "@/app/api/center/_lib/pin";
 import { KIOSK_COOKIE, KIOSK_VOLUNTEER_COOKIE } from "@/app/api/kiosk/_lib/pin";
 import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
+import { centersOn } from "@/lib/centers/on";
 import { AccessError, familyIdByToken, getFamilyStore, linkByToken, type FamilyView } from "@/lib/db/access";
+import { centerStore } from "@/lib/db/centers";
 import { linkStore } from "@/lib/db/links";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
@@ -18,7 +20,8 @@ import { currentStaff, pinFallbackOn, staffGrants, staffHasSuperadmin, staffOn }
 import { staffActor, staffCenterActor } from "@/lib/staff/types";
 import { centerActorFrom, kioskActorFrom, pinActorUnderStaff, staffActorFrom } from "./actor";
 import { can, VERDICT_MESSAGE } from "./can";
-import { CENTER_ORG, type Actor, type FamilyAction, type Need, type Verdict } from "./types";
+import { centerRealmActor, kioskRealmActor } from "./center-actor";
+import { CENTER_ORG, type Actor, type FamilyAction, type FamilyRef, type Need, type Verdict } from "./types";
 
 export type Realm = "staff" | "center" | "kiosk";
 
@@ -50,7 +53,7 @@ export async function actorFor(realm: Realm): Promise<Actor | null> {
     const st = await currentStaff();
     if (st) {
       const a = staffActor(st.row, st.row.role === "superadmin" ? await staffGrants(st.row.id) : []);
-      if (a) return a;
+      if (a) return a.kind === "superadmin" ? { ...a, fresh: st.fresh } : a; // fresh — для orgs_paid (Ц1, §5.4)
     }
     if (!pinFallbackOn()) return null;
     const pin = staffActorFrom({ adminPin: env.adminPin(), session: jar.get(ADMIN_COOKIE)?.value, reveal: jar.get(REVEAL_COOKIE)?.value });
@@ -58,11 +61,18 @@ export async function actorFor(realm: Realm): Promise<Actor | null> {
     return (await staffHasSuperadmin()) ? pinActorUnderStaff(pin) : pin;
   }
   if (realm === "center") {
+    if (centersOn()) {
+      const a = await centerRealmActor(jar, () => actorFor("staff"));
+      if (a) return a;
+      const st = await currentStaff();
+      return st ? staffCenterActor(st.row) : null;
+    }
     const pin = centerActorFrom({ centerPin: centerPin(), session: jar.get(CENTER_COOKIE)?.value });
     if (pin) return pin;
     const st = await currentStaff();
     return st ? staffCenterActor(st.row) : null;
   }
+  if (centersOn()) return kioskRealmActor(jar);
   return kioskActorFrom({ kioskPin: env.kioskPin(), session: jar.get(KIOSK_COOKIE)?.value, volunteerId: jar.get(KIOSK_VOLUNTEER_COOKIE)?.value });
 }
 
@@ -120,6 +130,23 @@ async function actorForLink(token: string, familyId: string, action: FamilyActio
   return owned ? { ...link, narrator: true } : link;
 }
 
+/**
+ * Кто и можно ли ему action по этой ссылке. Ц2 (centers_v1, §5.2): книгу за замком центра ссылка открыла не семье, а сотруднику, планшету или
+ * общему PIN — и права у него свои: сотрудник читает и правит, планшет читает и пишет; оплаты, выгрузки и ссылок нет ни у кого из них.
+ */
+async function linkVerdict(token: string, familyId: string, action: FamilyAction): Promise<{ actor: Actor; verdict: Verdict; atCenter: boolean }> {
+  const lock = centersOn() ? await centerStore()?.lockOf(familyId) : null;
+  if (lock) {
+    const { doorVisit } = await import("./center-door");
+    const { actors, family } = await doorVisit(lock.orgId, familyId);
+    if (!actors.length) throw new AccessError("forbidden", LINK_GONE);
+    const actor = actors.find((a) => can(a, { action, family }) === "ok") ?? actors[0]!;
+    return { actor, verdict: can(actor, { action, family }), atCenter: true };
+  }
+  const actor = await actorForLink(token, familyId, action);
+  return { actor, verdict: can(actor, { action, family: { id: familyId } }), atCenter: false };
+}
+
 /** Ссылка семьи (без права). Тексты и коды ошибок — прежние (AccessError forbidden → 403), тест-сторож — server.test.ts. */
 export async function familyByLink(token: string | undefined): Promise<{ actor: Actor; view: FamilyView }> {
   if (!token) throw new AccessError("forbidden", "Нужна ссылка семьи");
@@ -131,9 +158,8 @@ export async function familyByLink(token: string | undefined): Promise<{ actor: 
 /** Ссылка + право на действие: семья целиком (страницы, ручки, которым нужны рассказчики и истории). */
 export async function requireFamilyActor(token: string | undefined, action: FamilyAction): Promise<{ actor: Actor; view: FamilyView }> {
   const { view } = await familyByLink(token);
-  const actor = await actorForLink(token!, view.family.id, action);
-  const v = can(actor, { action, family: { id: view.family.id } });
-  if (v !== "ok") throw new AuthzError(v);
+  const { actor, verdict } = await linkVerdict(token!, view.family.id, action);
+  if (verdict !== "ok") throw new AuthzError(verdict);
   await assertFamilyWritable(view.family.id, action); // А6-1: идёт переезд — запись закрыта (423), чтение открыто
   return { actor, view };
 }
@@ -146,9 +172,8 @@ export async function requireFamilyLink(token: string | null | undefined, action
   if (!token) throw new AccessError("forbidden", "Нужна ссылка семьи");
   const familyId = await familyIdByToken(token);
   if (!familyId) throw new AccessError("forbidden", LINK_GONE);
-  const actor = await actorForLink(token, familyId, action);
-  const v = can(actor, { action, family: { id: familyId } });
-  if (v !== "ok") throw new AuthzError(v);
+  const { actor, verdict } = await linkVerdict(token, familyId, action);
+  if (verdict !== "ok") throw new AuthzError(verdict);
   await assertFamilyWritable(familyId, action); // А6-1
   return { actor, familyId };
 }
@@ -206,8 +231,9 @@ export async function payGate(token: string, familyId: string): Promise<PayGate>
   const auth = authService();
   if (!auth.ok) return { ok: true };
   try {
-    const actor = await actorForLink(token, familyId, "pay");
-    if (can(actor, { action: "pay", family: { id: familyId } }) !== "need_owner") return { ok: true };
+    const { verdict, atCenter } = await linkVerdict(token, familyId, "pay");
+    if (atCenter && verdict !== "ok") return { ok: false, masked: null };
+    if (verdict !== "need_owner") return { ok: true };
     const n = await auth.service.ownerNotice(familyId).catch(() => null);
     return { ok: false, masked: n?.masked ?? null };
   } catch (e) {
@@ -225,8 +251,7 @@ export async function canWriteHere(token: string, familyId: string): Promise<boo
   const auth = authService();
   if (!auth.ok) return true;
   try {
-    const actor = await actorForLink(token, familyId, "record");
-    return can(actor, { action: "record", family: { id: familyId } }) === "ok";
+    return (await linkVerdict(token, familyId, "record")).verdict === "ok";
   } catch {
     return true;
   }
@@ -281,9 +306,11 @@ export async function rodActor(token: string | null | undefined): Promise<{ fami
 export async function requireFamilyDanger(token: string | undefined, action: FamilyAction): Promise<{ actor: Actor; view: FamilyView }> {
   const { actor: link, view } = await familyByLink(token);
   // без флага accounts_v1 actorForLink — ссылка; с ним — тот же разбор, что у requireFamilyActor (Т9)
-  const actor = (await memberActor(view.family.id)) ?? (action === "read" ? link : await actorForLink(token!, view.family.id, action));
-  const v = can(actor, { action, family: { id: view.family.id } });
-  if (v !== "ok") throw new AuthzError(v);
+  const member = (await memberActor(view.family.id)) ?? (action === "read" ? link : null);
+  const { actor, verdict } = member
+    ? { actor: member, verdict: can(member, { action, family: { id: view.family.id } }) }
+    : await linkVerdict(token!, view.family.id, action);
+  if (verdict !== "ok") throw new AuthzError(verdict);
   await assertFamilyWritable(view.family.id, action); // А6-1
   return { actor, view };
 }

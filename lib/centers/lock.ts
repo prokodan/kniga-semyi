@@ -10,22 +10,35 @@ import { centersOn } from "./on";
  */
 export type CenterDoor = (orgId: string, familyId: string) => Promise<boolean>;
 
-// globalThis: ручки Next собираются отдельно, у каждой своя копия модуля — дверь подключают один раз на процесс
+// globalThis: ручки Next собираются отдельно, у каждой своя копия модуля — дверь одна на процесс
 const g = globalThis as { __centerDoor?: CenterDoor | null };
 
+/**
+ * Дверь процесса. Никто не подключил свою (тесты) — настоящая, lib/authz/center-door.ts. Импорт при первом вопросе: слой базы не зависит
+ * от cookies и прав, а забыть подключить дверь на старте нельзя. Вне запроса cookies() бросает — закрыто.
+ */
+async function door(): Promise<CenterDoor> {
+  return (g.__centerDoor ??= (await import("@/lib/authz/center-door")).centerDoor);
+}
+
+/** Другая дверь вместо настоящей — для тестов; null — вернуть настоящую. */
 export function registerCenterDoor(door: CenterDoor | null): void {
   g.__centerDoor = door;
 }
 
-/** Открывает ли ссылка книгу. Двери нет или она упала — закрыто: лишний отказ исправим, чужая книга на экране — нет. */
+/** Открывает ли ссылка книгу. Дверь упала — закрыто: лишний отказ исправим, чужая книга на экране — нет. */
 export async function linkOpens(familyId: string): Promise<boolean> {
   if (!centersOn()) return true;
   const store = centerStore();
   if (!store) return true; // supabase-js без DATABASE_URL: книг центров завести нельзя, замку нечего закрывать
   const lock = await store.lockOf(familyId);
   if (!lock) return true;
-  if (lock.custody === "closed" || !g.__centerDoor) return false;
-  return g.__centerDoor(lock.orgId, familyId).catch(() => false);
+  if (lock.custody === "closed") return false;
+  try {
+    return await (await door())(lock.orgId, familyId);
+  } catch {
+    return false;
+  }
 }
 
 /**

@@ -3,6 +3,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { DESK_BY_KEY } from "@/lib/db/centers/desk/types";
 import { CENTER_BY_FAMILY } from "@/lib/db/centers/types";
 
 vi.mock("server-only", () => ({}));
@@ -67,6 +68,7 @@ function firstArgs(src: string, name: string): Record<string, string | null> {
 describe("сторож: первый аргумент — центр, без значения по умолчанию", () => {
   it.each([
     ["lib/db/centers/types.ts", "CenterStore", [...CENTER_BY_FAMILY] as string[]],
+    ["lib/db/centers/desk/types.ts", "DeskStore", [...DESK_BY_KEY]],
     ["lib/db/api/kiosk/core.ts", "KioskStore", []],
     ["lib/db/api/center/core.ts", "CenterSource", []],
     ["lib/db/api/archive/core.ts", "ArchiveSource", []],

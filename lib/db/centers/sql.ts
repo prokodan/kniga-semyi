@@ -14,7 +14,7 @@ import { tokenConfig, TokenService } from "../tokens";
 import { ofCenter } from "./query";
 import { BOOK_COLS, CenterBookError, type BookLock, type CenterActor, type CenterStore, type CreatedBook, type NewCenterBook, type ShowChange } from "./types";
 
-const ORG_COLS = [
+export const ORG_COLS = [
   "id", "name", "kind", "country", "city", "status", "contact_enc", "data_region", "tz", "billing", "pin_login", "book_seq", "setup_step", "created_by",
   "created_at", "submitted_at", "active_at", "leaving_at", "closed_at", "decline_reason",
 ] as const;
@@ -228,12 +228,11 @@ async function nextNumber(tx: DbOrTx, orgId: string): Promise<number> {
 }
 
 /** Журнал центра: кто, что и вид:id — без имён и текстов. */
-export async function logEvent(tx: DbOrTx, orgId: string, actor: CenterActor, action: string, bookId: string): Promise<void> {
-  await tx
-    .insertInto("org_events")
-    .values({ org_id: orgId, actor_kind: actor.kind, actor_ref: actor.ref ?? null, action, ref: `book:${bookId}` })
-    .execute();
+export async function writeEvent(tx: DbOrTx, orgId: string, actor: CenterActor, action: string, ref: string | null): Promise<void> {
+  await tx.insertInto("org_events").values({ org_id: orgId, actor_kind: actor.kind, actor_ref: actor.ref ?? null, action, ref }).execute();
 }
+
+export const logEvent = (tx: DbOrTx, orgId: string, actor: CenterActor, action: string, bookId: string) => writeEvent(tx, orgId, actor, action, `book:${bookId}`);
 
 // ---------------- для других областей (внутри их транзакций) ----------------
 
