@@ -18,6 +18,7 @@ import { POST as createFamily } from "@/app/api/families/route";
 import type { MyFamily } from "@/lib/auth/store";
 import type { FamilyRole } from "@/lib/authz";
 import { getFamilyStore } from "@/lib/db/access";
+import { centerStore } from "@/lib/db/centers";
 import { linkStore, type LinkRow } from "@/lib/db/links";
 import type { FamilyEntity, FamilyRelation } from "@/lib/types";
 import type { TreeSource } from "./build";
@@ -482,5 +483,25 @@ describe("ответы владельца", () => {
     await answerSamePerson(me, at("grandmother", "son"), at("grandfather", "son"), false);
     expect(snap()).toBe(before);
     expect(linkStore()).not.toBeNull();
+  });
+});
+
+// Ц1 (centers_v1, docs/v3/CENTERS.md §10.1): руководитель центра — не родня всем, кого записал центр
+describe("книги центра в древо руководителя не попадают", () => {
+  it("две свои и десять книг центра — в слое две", async () => {
+    vi.stubEnv("FLAGS_ON", "family_tree,centers_v1");
+    const me = account();
+    join(me, book("grandmother"));
+    join(me, book("grandfather"));
+    const store = centerStore()!;
+    for (let i = 0; i < 10; i++)
+      await store.createBook("aknc", {
+        family: { name: "Книга центра", gift_date: null, contact: null, photo: null, storyteller: { name: "Гость Центров", name_ko: null, birth_year: null, birth_place: null } },
+        origin: "kiosk",
+        actor: { kind: "manager", ref: null },
+      });
+    const layer = (await familyLayer(me, bookId("grandmother")))!;
+    expect(Object.keys(layer.bookNames).sort()).toEqual([bookId("grandmother"), bookId("grandfather")].sort());
+    expect(seen(layer)).not.toContain("Гость Центров");
   });
 });

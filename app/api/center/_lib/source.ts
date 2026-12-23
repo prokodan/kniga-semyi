@@ -1,10 +1,12 @@
 import "server-only";
-// Кабинет АКНЦ (I9): строки для сводки и правка волонтёров. База (А3б: Kysely или supabase-js — lib/db/api) или память сервера
+// Кабинет центра (I9): строки для сводки и правка волонтёров. База (А3б: Kysely или supabase-js — lib/db/api) или память сервера
 // в локальном режиме — те же карты, что у семьи (I1), киоска (I4), интервью (I10) и книги (I5).
 import type { Book, Session } from "@/lib/types";
 import { centerDbSource } from "@/lib/db/api";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
 import { CenterError, type CenterSource } from "@/lib/db/api/center/core";
+import { memoryRowsOf } from "@/lib/centers/memory-rows";
+import { centerOf, inCenter } from "@/lib/centers/books";
 import { getKioskStore, type MemoryKioskStore } from "@/app/api/kiosk/_lib/store";
 import type { CenterRows } from "./stats";
 
@@ -22,26 +24,30 @@ class MemoryCenterSource implements CenterSource {
     private kiosk: MemoryKioskStore,
   ) {}
 
-  async rows(): Promise<CenterRows> {
+  async rows(orgId: string): Promise<CenterRows> {
     const g = globalThis as MemoryGlobals;
+    const marks = await memoryRowsOf([...this.families.families.keys()]);
+    const families = [...this.families.families.values()]
+      .filter((f) => inCenter(orgId, centerOf(f, marks?.get(f.id))))
+      .map((f) => ({ ...f, ...(marks ? { row: marks.get(f.id) ?? null } : {}) }));
     return structuredClone({
-      families: [...this.families.families.values()],
+      families,
       storytellers: [...this.families.storytellers.values()],
       stories: [...this.families.stories.values()],
       books: [...(g.__bookMemory?.values() ?? [])].map(({ book }) => book),
       sessions: [...(g.__interviewMemoryRepo?.sessions.values() ?? [])],
-      volunteers: [...this.kiosk.volunteers.values()],
+      volunteers: this.kiosk.volunteersOf(orgId),
     });
   }
 
-  async addVolunteer(name: string) {
-    const existing = [...this.kiosk.volunteers.values()].find((v) => v.name.toLowerCase() === name.toLowerCase());
-    if (existing) return this.setVolunteerActive(existing.id, true);
-    return this.kiosk.addVolunteer(name);
+  async addVolunteer(orgId: string, name: string) {
+    const existing = this.kiosk.volunteersOf(orgId).find((v) => v.name.toLowerCase() === name.toLowerCase());
+    if (existing) return this.setVolunteerActive(orgId, existing.id, true);
+    return this.kiosk.addVolunteer(orgId, name);
   }
 
-  async setVolunteerActive(id: string, active: boolean) {
-    const v = this.kiosk.volunteers.get(id);
+  async setVolunteerActive(orgId: string, id: string, active: boolean) {
+    const v = this.kiosk.volunteersOf(orgId).find((x) => x.id === id);
     if (!v) throw new CenterError("not_found", "Такого волонтёра нет в списке");
     v.active = active;
     return structuredClone(v);

@@ -74,6 +74,7 @@ import { isKiosk, requireKiosk } from "@/app/api/kiosk/_lib/session";
 import { requireKioskApi } from "@/app/api/kiosk/_lib/http";
 import { AccessError, getFamilyStore } from "@/lib/db/access";
 import { linkStore } from "@/lib/db/links";
+import { CENTER_ORG } from "./types";
 import { AuthzError, canWriteHere, familyForAction, payGate, requireActor, requireFamilyActor, requireFamilyDanger, requireFamilyLink, requireMemberAction, rodActor, treeFamilyActor } from "./server";
 
 const ENV = { ADMIN_PIN: "admin-pin-1", CENTER_PIN: "center-pin-2", KIOSK_PIN: "kiosk-pin-3" };
@@ -190,9 +191,9 @@ describe("центр, киоск, админка — как до S1в (А1е: co
   it("cookie центра: кабинет да, киоск и админка нет", async () => {
     jar.set(CENTER_COOKIE, makeCenterToken(ENV.CENTER_PIN));
     expect(await isCenter()).toBe(true);
-    await expect(requireCenterApi()).resolves.toBeUndefined();
-    await expect(requireCenterApi("org_manage")).resolves.toBeUndefined();
-    await expect(requireCenter("org_archive")).resolves.toBeUndefined();
+    await expect(requireCenterApi()).resolves.toBe(CENTER_ORG);
+    await expect(requireCenterApi("org_manage")).resolves.toBe(CENTER_ORG);
+    await expect(requireCenter("org_archive")).resolves.toBe(CENTER_ORG);
     expect(await isKiosk()).toBe(false);
     expect(await isAdmin()).toBe(false);
   });
@@ -200,8 +201,8 @@ describe("центр, киоск, админка — как до S1в (А1е: co
   it("cookie киоска: планшет и архив киоска да, кабинет центра и админка нет", async () => {
     jar.set(KIOSK_COOKIE, makeKioskToken(ENV.KIOSK_PIN));
     expect(await isKiosk()).toBe(true);
-    await expect(requireKioskApi()).resolves.toBeUndefined();
-    await expect(requireKiosk("org_archive")).resolves.toBeUndefined();
+    await expect(requireKioskApi()).resolves.toBe(CENTER_ORG);
+    await expect(requireKiosk("org_archive")).resolves.toBe(CENTER_ORG);
     expect(await isCenter()).toBe(false);
     await expect(requireCenter()).rejects.toThrow("REDIRECT /center");
     expect(await isAdmin()).toBe(false);

@@ -23,6 +23,7 @@ import { distinctBooks } from "./books";
 import { isBookSku } from "./catalog";
 import { paidBooksByRegion, paymentsV2, serverPayments } from "./server";
 import type { OrderRow } from "./store";
+import { withoutCenterBooks } from "@/lib/centers/lock";
 
 /** Кто платит: аккаунт и чтение его книг (сервис входа). */
 export interface Buyer {
@@ -80,7 +81,7 @@ async function booksHere(buyer: Buyer, linked: readonly string[], except: string
   const own = new Set(mine);
   const others = [...new Set([...linked, ...around.flat()])].filter((id) => id !== except && !own.has(id));
   const free = await Promise.all(others.map(async (id) => ((await ownerOf(id)) ? null : id)));
-  return [...mine.filter((id) => id !== except), ...free.filter((id) => id !== null)];
+  return withoutCenterBooks([...mine.filter((id) => id !== except), ...free.filter((id) => id !== null)]);
 }
 
 /** Цена: сколько других книг уже оплатил аккаунт этой книги. null — аккаунта нет или флаг выключен: считать как раньше. */

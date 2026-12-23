@@ -1,6 +1,6 @@
 import "server-only";
-// #200: «Архив» киоска и полноэкранный «▶ Показ» — публичный экран в центре. Только семьи киоска (source = 'kiosk')
-// с archive_consent = true (демо «Ли Нина · пример» — тоже). Только чтение и только то, что можно показать залу:
+// #200: «Архив» киоска и полноэкранный «▶ Показ» — публичный экран в центре. Только книги этого центра (Ц1: centerOf),
+// разрешённые для общего экрана; у книг АКНЦ до Ц1 это archive_consent = true (демо «Ли Нина · пример» — тоже). Только чтение и только то, что можно показать залу:
 // имя рассказчика, годы, место, главы RU / KR. Никаких access_token, ссылок /f/, /book/, /chapter/?token, /draft
 // и голоса: согласие на запись говорит «записи и книгу видит только наша семья» (consent/[token]/text.ts).
 // Свой загрузчик, а не app/api/center/_lib/archive.ts: там ссылки с токеном для кабинета центра.
@@ -19,6 +19,8 @@ import { archiveDbSource } from "@/lib/db/api";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
 import { loadViews, onBookModule } from "@/lib/book/view/audience";
 import type { BookView } from "@/lib/book/view/types";
+import { centerOf, inCenter, type CenterRow } from "@/lib/centers/books";
+import { memoryRowsOf } from "@/lib/centers/memory-rows";
 import type { BookChapter, BookLang, Family, Story, Storyteller } from "@/lib/types";
 
 export interface ShowChapter {
@@ -82,9 +84,9 @@ export interface ShowRows {
 
 const pick = <T extends object, K extends keyof T>(o: T, keys: K[]) => Object.fromEntries(keys.map((k) => [k, o[k]])) as Pick<T, K>;
 
-/** Отбор из полных строк (локальный режим и тесты): только киоск + согласие, только готовые главы, без лишних полей. */
-export function pickShowRows(all: { families: Family[]; storytellers: Storyteller[]; stories: Story[] }): ShowRows {
-  const families = all.families.filter((f) => f.source === "kiosk" && f.archive_consent);
+/** Отбор из полных строк (локальный режим и тесты): только книги этого центра, разрешённые для экрана, только готовые главы, без лишних полей. */
+export function pickShowRows(orgId: string, all: { families: (Family & { row?: CenterRow | null })[]; storytellers: Storyteller[]; stories: Story[] }): ShowRows {
+  const families = all.families.filter((f) => onScreen(orgId, f));
   const ids = new Set(families.map((f) => f.id));
   return {
     families: families.map((f) => pick(f, ["id", "name", "is_demo", "created_at"])),
@@ -97,26 +99,34 @@ export function pickShowRows(all: { families: Family[]; storytellers: Storytelle
   };
 }
 
-async function rows(): Promise<ShowRows> {
+/** Книга этого центра, и её можно показать на общем экране. */
+function onScreen(orgId: string, f: Pick<Family, "source" | "archive_consent"> & { row?: CenterRow | null }): boolean {
+  const ref = centerOf(f, f.row);
+  return inCenter(orgId, ref) && ref.showScreen;
+}
+
+async function rows(orgId: string): Promise<ShowRows> {
   const src = archiveDbSource(); // А3б: Kysely или supabase-js; null — базы нет
   if (!src) {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
-    const all = [...(store.families?.values() ?? [])];
-    const picked = pickShowRows({
+    const list = [...(store.families?.values() ?? [])];
+    const marks = await memoryRowsOf(list.map((f) => f.id));
+    const all = marks ? list.map((f) => ({ ...f, row: marks.get(f.id) ?? null })) : list;
+    const picked = pickShowRows(orgId, {
       families: all,
       storytellers: [...(store.storytellers?.values() ?? [])],
       stories: [...(store.stories?.values() ?? [])],
     });
     // U5: модуль и без базы (локальный режим); главы сборщика без базы не читаются — разделы рассказами
-    const moduleIds = all.filter((f) => f.source === "kiosk" && f.archive_consent && onBookModule(f)).map((f) => f.id);
+    const moduleIds = all.filter((f) => onScreen(orgId, f) && onBookModule(f)).map((f) => f.id);
     return moduleIds.length ? { ...picked, moduleIds } : picked;
   }
-  const families = await src.showFamilies();
-  // U5: все семьи киоска — на книжном модуле, своим путём (модель книги), не #729 (чат 2C-7: book_nav у всех)
-  const moduleIds = families.filter((f) => onBookModule({ id: f.id, source: "kiosk" })).map((f) => f.id);
+  const families = await src.showFamilies(orgId);
+  // U5: все книги центра — на книжном модуле, своим путём (модель книги), не #729 (чат 2C-7: book_nav у всех)
+  const moduleIds = families.map((f) => f.id);
   const ids = families.map((f) => f.id);
   if (ids.length === 0) return { families, storytellers: [], stories: [] };
-  const { storytellers, stories: list } = await src.showContent(ids);
+  const { storytellers, stories: list } = await src.showContent(orgId, ids);
   // #245: текст глав — story_texts, если строка есть, иначе колонки (одна загрузка на запрос; таблица — область lib/book)
   const db = getDbOrNull();
   const texts = db ? await loadStoryTexts(db, list.map((s) => s.id)) : [];
@@ -334,8 +344,8 @@ export function viewSlides(view: BookView, stories: readonly StoryPick[], opts: 
   return out;
 }
 
-export async function loadShow(): Promise<ShowFamily[]> {
-  const r = await rows();
+export async function loadShow(orgId: string): Promise<ShowFamily[]> {
+  const r = await rows(orgId);
   if (!r.moduleIds?.length) return buildShow(r);
   // U5: модель семьи не прочиталась — её нет в views, семья показывается рассказами (v1)
   const views = await loadViews(r.moduleIds, { audience: "kiosk" }).catch(() => new Map<string, BookView>());

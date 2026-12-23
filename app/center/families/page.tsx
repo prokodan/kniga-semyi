@@ -1,7 +1,6 @@
 // /center/families — семьи и истории: источник, рассказчики, число историй, статус книги.
 // Вкладка «Архив АКНЦ» — только семьи с archive_consent = true. Демо-семьи скрываются фильтром.
-// #201: в кабинете только семьи киоска; семьи /start — в нашей админке /admin/families.
-import type { Metadata } from "next";
+// #201: в кабинете только книги этого центра; семьи /start — в нашей админке /admin/families.
 import Link from "next/link";
 import { Notice } from "@/components/admin/ui";
 import { FamilyCard } from "@/components/center/Readouts";
@@ -15,19 +14,21 @@ import { loadModuleViews } from "@/lib/book/view/audience";
 import type { BookView } from "@/lib/book/view/types";
 import { CV3 } from "@/components/center/v3";
 import { designV3 } from "@/lib/flags/preview";
+import { centerMeta, orgTitle } from "@/lib/centers/title";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Семьи · кабинет АКНЦ", robots: { index: false, follow: false } };
+export const generateMetadata = centerMeta("center", (c) => `Семьи · кабинет ${c.of}`);
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
 const VIEWS: { view: FamilyView; label: string }[] = [
   { view: "all", label: "Все семьи киоска" },
-  { view: "archive", label: "Архив АКНЦ" },
+  { view: "archive", label: "Архив" },
 ];
 
 export default async function CenterFamiliesPage({ searchParams }: { searchParams: Search }) {
-  await requireCenter();
+  const orgId = await requireCenter();
+  const org = await orgTitle(orgId);
   // Д4a (флаг design_v3): вид v3 — фильтр «таблетками», семьи карточками v3; данные и действия те же
   const v3 = await designV3();
   const sp = await searchParams;
@@ -40,14 +41,11 @@ export default async function CenterFamiliesPage({ searchParams }: { searchParam
   // U5: семьи на книжном модуле (book_assembler + book_nav) — строка статусов глав из модели книги; сбой — карточки как раньше
   let v2 = new Map<string, BookView>();
   try {
-    const [d, archive, v2Map] = await Promise.all([
-      loadCenter({ hideDemo }),
-      loadArchive({ hideDemo }).catch(() => []),
-      loadModuleViews(null, { audience: "center" }).catch(() => new Map<string, BookView>()),
-    ]);
+    const [d, archive] = await Promise.all([loadCenter(orgId, { hideDemo }), loadArchive(orgId, { hideDemo }).catch(() => [])]);
     data = d;
     books = new Map(archive.map((a) => [a.id, a.bookHref]));
-    v2 = v2Map;
+    // модели — после списка семей: только книги этого центра, а не все книги базы
+    v2 = await loadModuleViews(orgId, d.families.map((f) => f.id), { audience: "center" }).catch(() => new Map<string, BookView>());
   } catch (e) {
     console.error("[center]", e instanceof Error ? e.message : e);
   }
@@ -67,12 +65,12 @@ export default async function CenterFamiliesPage({ searchParams }: { searchParam
                 : `press flex min-h-12 shrink-0 items-center rounded-button border px-4 ${v.view === view ? "border-seal bg-seal text-paper" : "border-line bg-paper text-ink"}`
             }
           >
-            {v.label}
+            {v.view === "archive" ? `${v.label} ${org.of}` : v.label}
           </Link>
         ))}
       </nav>
       {view === "archive" ? (
-        <Notice tone="info">Здесь только семьи, которые дали согласие на хранение записей в архиве АКНЦ.</Notice>
+        <Notice tone="info">Здесь только семьи, которые дали согласие на хранение записей в архиве {org.of}.</Notice>
       ) : null}
       {!data ? <Notice tone="err">Не удалось прочитать данные. Обновите страницу через минуту.</Notice> : null}
       {data && list.length === 0 ? (

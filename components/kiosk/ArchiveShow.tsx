@@ -8,6 +8,7 @@ import { kGhost } from "./ui";
 import { KV3 } from "./v3";
 import { cardCls } from "@/components/ui/Card";
 import { cardCls as cardV3 } from "@/components/ui/v3/Card";
+import { CenterNameLine, useCenterName } from "@/components/center/CenterName";
 
 export type Slide = ShowChapter & { storyteller: string; storytellerKo: string | null; meta: string };
 
@@ -50,6 +51,7 @@ const V3: typeof LEGACY = {
 };
 
 export function ArchiveShow({ slides, start, v3 = false }: { slides: Slide[]; start: number; v3?: boolean }) {
+  const org = useCenterName();
   const c = v3 ? V3 : LEGACY;
   const [i, setI] = useState(Math.min(start, Math.max(0, slides.length - 1)));
   const [playing, setPlaying] = useState(true);
@@ -104,7 +106,7 @@ export function ArchiveShow({ slides, start, v3 = false }: { slides: Slide[]; st
       ) : (
         <article key={s.id} aria-live="polite" className="mx-auto flex min-h-0 w-full max-w-6xl flex-1 flex-col gap-4 overflow-y-auto px-5 pt-6 pb-4 sm:px-10 sm:pt-10">
           <p className={c.head}>
-            АКНЦ · <span lang="ko">알마티 고려인 센터</span> · {s.section} · <span lang="ko">{s.sectionKo}</span>
+            <CenterNameLine value={org} /> · {s.section} · <span lang="ko">{s.sectionKo}</span>
           </p>
           <div>
             <p className={c.teller}>

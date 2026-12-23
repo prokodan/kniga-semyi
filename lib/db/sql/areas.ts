@@ -129,6 +129,11 @@ export const SQL_AREAS = {
    * (только id) — lib/db/rod. Новая область без прежнего пути — сразу prod: true; сама функция закрыта флагом rod_v1.
    */
   rod: { prod: true, chat: "Р5а" },
+  /**
+   * Ц1 (24.12): центры — orgs и таблицы org_* (docs/v3/CENTERS.md §3): книги центров, согласия на показ, журнал. Имена и контакты —
+   * только шифртекст. Новая область без прежнего пути — сразу prod: true; сама функция закрыта флагом centers_v1.
+   */
+  centers: { prod: true, chat: "Ц1" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

@@ -18,6 +18,8 @@ import { getDbOrNull, routedRegion } from "./index";
 import { indexFamily, indexTokenHash, regionForFamily, regionForToken, regionIndexOn, tokenHmac } from "./region-index";
 import { familyRegion, openRegionScope, setFamilyRegion } from "./region-scope";
 import { flag } from "@/lib/flags";
+import { linkOpens } from "@/lib/centers/lock";
+import { centersOn } from "@/lib/centers/on";
 import { deletionScheduledAt } from "./cabinet";
 import { newToken } from "./token-core";
 
@@ -238,6 +240,22 @@ function deletionGuard(store: FamilyStore): FamilyStore {
   });
 }
 
+/** Ц1 (флаг centers_v1): книгу, которая ещё у центра, ссылка семьи не открывает — lib/centers/lock.ts. По id — как раньше. */
+function centerGuard(store: FamilyStore): FamilyStore {
+  return new Proxy(store, {
+    get(target, prop) {
+      if (prop === "getFamilyByToken") {
+        return async (token: string) => {
+          const view = await target.getFamilyByToken(token);
+          return view && (await linkOpens(view.family.id)) ? view : null;
+        };
+      }
+      const v = Reflect.get(target, prop, target);
+      return typeof v === "function" ? v.bind(target) : v;
+    },
+  });
+}
+
 /**
  * С1 (флаг country_gate_v1): последний рубеж запрета — новая книга закрытой страны (Россия) не создаётся ни одним входом: через
  * это хранилище идут и /api/families, и киоск (createElder → families.createFamily). Вход, забывший проверку, получит отказ.
@@ -259,7 +277,8 @@ function countryGuard(store: FamilyStore): FamilyStore {
 
 function guardedFamilyStore(): FamilyStore {
   const store = baseFamilyStore();
-  const live = flag("accounts_v1") ? deletionGuard(store) : store;
+  const open = centersOn() ? centerGuard(store) : store;
+  const live = flag("accounts_v1") ? deletionGuard(open) : open;
   return countryGateOn() ? countryGuard(live) : live;
 }
 
@@ -341,12 +360,17 @@ export async function familyDeletionByToken(token: string | null | undefined): P
   if (!token || !isTokenShape(token) || !flag("accounts_v1")) return null;
   await enterTokenRegion(box, token);
   const view = await baseFamilyStore().getFamilyByToken(token).catch(() => null);
-  if (!view) return null;
+  if (!view || !(await linkOpens(view.family.id))) return null;
   const at = await deletionScheduledAt(view.family.id);
   return at ? { familyId: view.family.id, scheduledAt: at } : null;
 }
 
-/** S2d: id семьи, если удаление не запланировано (для лёгких проверок по ссылке ниже). */
+/** Ссылка открывает книгу: удаление не запланировано (S2d) и книга не под замком центра (Ц1) — для лёгких проверок ниже. */
+async function openByLink(id: string | null): Promise<string | null> {
+  return id && (await linkOpens(id)) ? notDeleting(id) : null;
+}
+
+/** S2d: id семьи, если удаление не запланировано. */
 async function notDeleting(id: string | null): Promise<string | null> {
   if (!id || !flag("accounts_v1")) return id;
   return (await deletionScheduledAt(id)) ? null : id;
@@ -367,7 +391,7 @@ export async function familyIdByToken(token: string | null | undefined): Promise
   const b = familyBackend();
   if (!b) return (await getFamilyStore().getFamilyByToken(token))?.family.id ?? null;
   const hit = await familyTokens(b).resolve(token);
-  return notDeleting(hit && "familyId" in hit ? hit.familyId : null);
+  return openByLink(hit && "familyId" in hit ? hit.familyId : null);
 }
 
 /** id и labs семьи по токену ссылки (озвучка, статус главы, уточнения) — без историй и рассказчиков. */
@@ -381,7 +405,7 @@ export async function familyRefByToken(token: string | null | undefined): Promis
     return view ? { id: view.family.id, labs: view.family.labs ?? null } : null;
   }
   const hit = await familyTokens(b).resolve(token);
-  if (!hit || !("familyId" in hit) || !(await notDeleting(hit.familyId))) return null;
+  if (!hit || !("familyId" in hit) || !(await openByLink(hit.familyId))) return null;
   return b.kind === "sql" ? sqlFamilyRef(b.sql, hit.familyId) : supabaseFamilyRef(b.db, hit.familyId);
 }
 
@@ -393,9 +417,11 @@ export async function familyMatchesToken(familyId: string, token: string | null 
   const b = familyBackend();
   if (!b) {
     const f = (getFamilyStore() as Partial<MemoryFamilyStore>).families?.get(familyId);
-    return Boolean(f && f.access_token === token);
+    return Boolean(f && f.access_token === token) && (await linkOpens(familyId));
   }
-  return (await familyTokens(b).matches(familyId, token)) && Boolean(await notDeleting(familyId));
+  if (!(await familyTokens(b).matches(familyId, token)) || !(await notDeleting(familyId))) return false;
+  // Ц1: замок центра — только для ссылок книги; служебный токен (CRON_SECRET) resolve не находит, фоновую работу не закрываем
+  return !centersOn() || !(await familyTokens(b).resolve(token)) || linkOpens(familyId);
 }
 
 /** Ссылку перевыпустили — страница скажет «ссылка устарела», а не «не открылась». */
@@ -421,7 +447,7 @@ export async function linkByToken(token: string | null | undefined): Promise<{ f
     return id ? { familyId: id, kind: "family", accountId: null } : null;
   }
   const hit = await familyTokens(b).resolve(token);
-  if (!hit || !("familyId" in hit) || !(await notDeleting(hit.familyId))) return null;
+  if (!hit || !("familyId" in hit) || !(await openByLink(hit.familyId))) return null;
   return { familyId: hit.familyId, kind: hit.kind ?? "family", accountId: hit.accountId ?? null };
 }
 

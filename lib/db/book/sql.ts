@@ -6,7 +6,9 @@
 // Где прежний код считал сбой пустым ответом — здесь тоже (описано в types.ts). Логики книги и сборщика здесь нет.
 import type { CompletionStory } from "@/lib/book/complete";
 import type { SessionPick } from "@/lib/book/complete-input";
+import { centersOn } from "@/lib/centers/on";
 import type { Book, BookChapter, BookLang, FamilyEntity, LifeBlock, Story, Storyteller } from "@/lib/types";
+import { centerRows, ofCenter } from "../centers/query";
 import { json, requestHeaders, withTx, type DbOrTx } from "../sql/core";
 import { loadStoryTextsSql } from "../sql/story-texts";
 import { SqlRefreshStore } from "./refresh-sql";
@@ -338,12 +340,19 @@ export class SqlBookRepo implements BookRepo {
     return step("stories", () => this.db.selectFrom("stories").select(["id", "text_ru"]).where("family_id", "=", familyId).where("id", "in", [...ids]).execute());
   }
 
-  async kioskFamilies(ids: readonly string[] | null) {
-    if (ids && !ids.length) return [];
-    let q = this.db.selectFrom("families").select(["id", "source", "labs"]).where("source", "=", "kiosk");
-    if (ids) q = q.where("id", "in", [...ids]);
+  async centerFamilies(orgId: string, ids: readonly string[]) {
+    if (!ids.length) return [];
+    const on = centersOn();
     try {
-      return (await q.limit(2000).execute()) as ModuleFamilyRow[];
+      const rows = await this.db
+        .selectFrom("families")
+        .select(["families.id", "families.source", "families.labs"])
+        .where("families.id", "in", [...ids])
+        .where((eb) => ofCenter(eb, orgId, on))
+        .limit(2000)
+        .execute();
+      const marks = await centerRows(this.db, rows.map((f) => f.id), on);
+      return rows.map((f) => ({ ...f, ...(on ? { row: marks.get(f.id) ?? null } : {}) })) as ModuleFamilyRow[];
     } catch (e) {
       throw new Error(`книжный модуль: семьи — ${msg(e)}`);
     }

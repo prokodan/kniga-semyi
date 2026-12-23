@@ -7,13 +7,13 @@ export const dynamic = "force-dynamic";
 const Body = z.object({ consent: z.boolean() });
 
 // POST /api/kiosk/families/:id/archive — отдельная галочка семьи «передать в архив АКНЦ»: { consent: true | false }.
-// Пишет families.archive_consent. Только для семей киоска.
+// Одна галочка — ответ на оба вопроса (сотрудникам и на экране). Только для книг этого центра.
 export async function POST(req: Request, ctx: { params: Promise<{ id: string }> }) {
   try {
-    await requireKioskApi(); // галочка согласия ставится на планшете — работа волонтёра (kiosk)
+    const orgId = await requireKioskApi(); // галочка согласия ставится на планшете — работа волонтёра (kiosk)
     const { id } = await ctx.params;
     const { consent } = Body.parse((await readJson(req)) ?? {});
-    if (!(await getKioskStore().setArchiveConsent(id, consent))) throw new KioskError("not_found", "Карточка не найдена");
+    if (!(await getKioskStore().setArchiveConsent(orgId, id, consent))) throw new KioskError("not_found", "Карточка не найдена");
     return ok({ familyId: id, archiveConsent: consent });
   } catch (e) {
     return kioskError(e);

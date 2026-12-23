@@ -1,3 +1,4 @@
+import { AKNC } from "@/lib/centers/ids";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -69,12 +70,12 @@ describe("счётчики кабинета АКНЦ", () => {
     const c = buildCounters(r, since);
     expect(c.consented).toBe(4);
     expect(c.checkConsented).toBe(2);
-    const kim = buildFamilies(applyFilter(r)).find((f) => f.id === "f1")!;
+    const kim = buildFamilies(applyFilter(AKNC, r)).find((f) => f.id === "f1")!;
     expect(kim.storytellers.map((s) => s.consent)).toEqual([true, true]);
   });
 
   it("#201: кабинет центра — только семьи киоска; семьи /start (source=family) не видны нигде", () => {
-    const r = applyFilter(rows());
+    const r = applyFilter(AKNC, rows());
     expect(r.families.map((f) => f.id)).toEqual(["f1", "f3"]);
     for (const xs of [r.storytellers, r.stories, r.books, r.sessions]) expect(xs.some((x) => x.family_id === "f2")).toBe(false);
     const c = buildCounters(r, since);
@@ -85,7 +86,7 @@ describe("счётчики кабинета АКНЦ", () => {
   });
 
   it("фильтр скрывает демо-семьи из всех счётчиков", () => {
-    const c = buildCounters(applyFilter(rows(), { hideDemo: true }), since);
+    const c = buildCounters(applyFilter(AKNC, rows(), { hideDemo: true }), since);
     expect(c.families.total).toBe(1);
     expect(c.minutes.total).toBe(4);
     expect(c.archive).toBe(1);
@@ -114,10 +115,10 @@ describe("список семей и волонтёры", () => {
   });
 
   it("«Архив АКНЦ» — только archive_consent = true", () => {
-    const list = buildFamilies(applyFilter(rows()));
+    const list = buildFamilies(applyFilter(AKNC, rows()));
     expect(filterFamilies(list, "archive").map((f) => f.id)).toEqual(["f1", "f3"]);
     expect(filterFamilies(list, "all").map((f) => f.id)).toEqual(["f1", "f3"]);
-    expect(filterFamilies(buildFamilies(applyFilter(rows(), { hideDemo: true })), "archive").map((f) => f.id)).toEqual(["f1"]);
+    expect(filterFamilies(buildFamilies(applyFilter(AKNC, rows(), { hideDemo: true })), "archive").map((f) => f.id)).toEqual(["f1"]);
   });
 
   it("волонтёры: активные сверху, считаются сессии", () => {

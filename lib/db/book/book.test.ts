@@ -2,6 +2,7 @@
 // память = Kysely (транзакции) = прежние SQL-функции (rpc) на одном сценарии; ловушки §3 (numeric, jsonb NULL, пустой in (),
 // undefined в патче, origin правки через request.headers, set_updated_at); помощники xactLock / requestHeaders; выбор адаптера.
 // Все миграции прогоняются в PGlite, значения читаются теми же парсерами, что в pg (docs/REPOSITORY.md §3).
+import { AKNC } from "@/lib/centers/ids";
 import { randomUUID } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -216,7 +217,7 @@ describe("BookRepo: память = Kysely (PGlite)", () => {
     expect(e2).toHaveLength(4);
   });
 
-  it("веха, анкета, модуль книги: completionStories / Sessions, parentEntities, storyRuTexts, kioskFamilies", async () => {
+  it("веха, анкета, модуль книги: completionStories / Sessions, parentEntities, storyRuTexts, centerFamilies", async () => {
     const w = await world();
     const [c1, c2] = await both(w, (r) => r.completionStories(w.F));
     expect(sortJson(c2)).toEqual(sortJson(c1));
@@ -237,11 +238,12 @@ describe("BookRepo: память = Kysely (PGlite)", () => {
     expect(sortBy("id")(t2)).toEqual(sortBy("id")(t1));
     expect(await w.sql.storyRuTexts(w.F, [])).toEqual([]);
 
-    const [k1, k2] = await both(w, (r) => r.kioskFamilies([w.F, w.F2]));
+    const [k1, k2] = await both(w, (r) => r.centerFamilies(AKNC, [w.F, w.F2]));
     expect(k2).toEqual(k1);
-    expect(k2).toEqual([{ id: w.F, source: "kiosk", labs: ["lang_kk"] }]);
-    expect(await w.sql.kioskFamilies([])).toEqual([]);
-    expect((await w.sql.kioskFamilies(null)).some((f) => f.id === w.F)).toBe(true);
+    expect(k2).toEqual([{ id: w.F, source: "kiosk", labs: ["lang_kk"], row: null }]);
+    expect(await w.sql.centerFamilies(AKNC, [])).toEqual([]);
+    // Ц1: второй центр книг АКНЦ не видит
+    for (const r of [w.m, w.sql]) expect(await r.centerFamilies("o7k2m4p9q1xz", [w.F, w.F2])).toEqual([]);
   });
 
   it("правка черновика: поля и updated_at, story_texts.origin = family той же транзакцией (request.headers)", async () => {
@@ -416,7 +418,7 @@ describe("BookRepo: память = Kysely (PGlite)", () => {
     await expect(bad.familyBrief(notUuid)).rejects.toThrow(/^семья истории: /);
     await expect(bad.tellerStories(notUuid, notUuid)).rejects.toThrow(/^stories: /);
     await expect(bad.blockChapters({ familyId: notUuid, storytellerId: notUuid, block: "roots" })).rejects.toThrow(/^book_chapters: /);
-    await expect(bad.kioskFamilies([notUuid])).rejects.toThrow(/^книжный модуль: семьи — /);
+    await expect(bad.centerFamilies(AKNC, [notUuid])).rejects.toThrow(/^книжный модуль: семьи — /);
     expect(await bad.storyteller(notUuid)).toBeNull();
     expect(await bad.storyTexts([notUuid])).toEqual([]);
     expect(await bad.sourceEntities(notUuid)).toEqual([]);

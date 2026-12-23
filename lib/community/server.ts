@@ -12,6 +12,11 @@ import { envLabel } from "@/lib/privacy/server";
 import { appEnvRaw, siteUrl } from "@/lib/hosting";
 import { trackNow } from "@/lib/analytics/track";
 import { feedbackBotText, familyShort, type FeedbackInput } from "./feedback";
+import { centerStore } from "@/lib/db/centers";
+import { AKNC, AKNC_LEGACY_REF, orgIdOf } from "@/lib/centers/ids";
+import { centersOn } from "@/lib/centers/on";
+import { regionFromCountry } from "@/lib/family-region";
+import { countryGateOn } from "@/lib/regions/country-gate-server";
 import { orgByRef, orgCommunityCode, orgInviteUrl, type Org } from "./orgs";
 import type { FeedbackRow } from "./store";
 
@@ -22,9 +27,30 @@ export function communityOn(): boolean {
 
 const warn = (what: string, e: unknown) => console.warn(`[community] ${what}:`, e instanceof Error ? e.message.slice(0, 120) : "ошибка");
 
+/**
+ * Центр по коду ссылки ?center=…: Ц1 (centers_v1) — из таблиц orgs + org_brands, поэтому ссылка есть у каждого центра. Ссылка АКНЦ
+ * (?center=akcc) — та же. Центр закрыт или приостановлен, код чужой — null: страница как обычная /start. Флаг выключен или таблицы
+ * не прочитались — прежний справочник (в нём только АКНЦ).
+ */
+export async function orgFor(ref: string | null | undefined): Promise<Org | null> {
+  const store = centersOn() ? centerStore() : null;
+  if (!store) return orgByRef(ref);
+  const id = orgIdOf(ref);
+  if (!id) return null;
+  try {
+    const [org, brand] = await Promise.all([store.org(id), store.brand(id)]);
+    if (!org || org.status !== "active") return null;
+    const country = regionFromCountry(org.country, countryGateOn());
+    return { ref: id === AKNC ? AKNC_LEGACY_REF : id, title: org.name, country, pack: brand?.packs[0] ?? "" };
+  } catch (e) {
+    warn("центр ссылки", e);
+    return orgByRef(ref);
+  }
+}
+
 /** Книга создана по ссылке центра — запомнить связь. Неизвестный центр, флаг выключен, нет базы — false. */
 export async function linkFamilyToOrg(familyId: string, ref: string | null | undefined): Promise<boolean> {
-  const org = orgByRef(ref);
+  const org = await orgFor(ref);
   const store = communityOn() && org ? communityStore() : null;
   if (!org || !store) return false;
   try {
@@ -40,7 +66,7 @@ export async function linkFamilyToOrg(familyId: string, ref: string | null | und
 export async function orgOfFamily(familyId: string): Promise<Org | null> {
   const store = communityOn() ? communityStore() : null;
   if (!store) return null;
-  return orgByRef(await store.orgOf(familyId).catch((e: unknown) => (warn("центр книги", e), null)));
+  return orgFor(await store.orgOf(familyId).catch((e: unknown) => (warn("центр книги", e), null)));
 }
 
 /**
@@ -70,7 +96,7 @@ export function orgDiscountPct(ref: string): number | null {
 
 /** Кабинет центра: ссылка-приглашение и сколько книг создано по ней (всего и за сутки). Нет базы — счётчик null. */
 export async function orgInviteSummary(ref: string): Promise<{ url: string; total: number | null; today: number | null } | null> {
-  const org = orgByRef(ref);
+  const org = await orgFor(ref);
   if (!org || !communityOn()) return null;
   const url = orgInviteUrl(siteUrl() ?? "", org);
   const store = communityStore();

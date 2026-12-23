@@ -36,6 +36,7 @@ import { rodHook } from "./rod/server";
 import { sumKey } from "./rod/view";
 import { createPayments, legacyAsOrder, PaymentError, planOfOrderRow, type Payments, type Recheck, type ReconcileResult, type RefundPlan, type RightState } from "./service";
 import type { OrderRow, PaymentsStore } from "./store";
+import { withoutCenterBooks } from "@/lib/centers/lock";
 
 /** Новый путь оплаты и новые цены (флаг payments_v2; решается окружением). */
 export function paymentsV2(): boolean {
@@ -364,7 +365,7 @@ async function readPayerBooks(familyId: string, read: (id: string) => Promise<Ow
   // И2 (books_nav): у книги есть аккаунт — считаем по нему, откуда бы её ни начали; без аккаунта — по связи, как раньше
   const byAccount = flag("books_nav") ? await (await import("./second-book")).accountBooksFor(familyId) : null;
   if (byAccount !== null) return byAccount;
-  const others = await serverPayments().store.payerGroup(familyId);
+  const others = await withoutCenterBooks(await serverPayments().store.payerGroup(familyId));
   let sum = (await Promise.all(others.map(read))).reduce((n, owned) => n + distinctBooks(owned), 0);
   if (flag("regions_v1")) sum += await payerBooksElsewhere(familyId, new Set(others));
   return sum;

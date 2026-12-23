@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { memoryRefreshStore } from "@/lib/book/assemble/refresh-core";
 import type { CompletionStory } from "@/lib/book/complete";
 import type { SessionPick } from "@/lib/book/complete-input";
+import { centerOf, inCenter } from "@/lib/centers/books";
 import type { Book, BookChapter, BookLang, FamilyEntity, LifeBlock, Story, Storyteller } from "@/lib/types";
 import { ENTITY_SOURCE_COLS, STORY_SOURCE_COLS } from "./supabase";
 import type {
@@ -267,11 +268,11 @@ export class MemoryBookRepo implements BookRepo {
     return this.t.stories.filter((s) => s.family_id === familyId && ids.includes(s.id as string)).map((s) => pick<{ id: string; text_ru: string | null }>(s, ["id", "text_ru"]));
   }
 
-  async kioskFamilies(ids: readonly string[] | null) {
+  async centerFamilies(orgId: string, ids: readonly string[]) {
     return this.t.families
-      .filter((f) => f.source === "kiosk" && (!ids || ids.includes(f.id as string)))
+      .filter((f) => ids.includes(f.id as string) && inCenter(orgId, centerOf({ source: f.source as string }, null)))
       .slice(0, 2000)
-      .map((f) => pick<ModuleFamilyRow>(f, ["id", "source", "labs"]));
+      .map((f) => ({ ...pick<ModuleFamilyRow>(f, ["id", "source", "labs"]), row: null }));
   }
 
   async saveDraft(storyId: string, patch: DraftPatch, at: string) {

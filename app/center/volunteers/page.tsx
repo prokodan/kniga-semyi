@@ -1,22 +1,22 @@
 // /center/volunteers — волонтёры киоска (kiosk_volunteers): список, добавление, отключение.
-import type { Metadata } from "next";
 import { Notice } from "@/components/admin/ui";
 import { CenterShell } from "@/components/center/Shell";
 import { VolunteersPanel } from "@/components/center/VolunteersPanel";
 import { loadCenter, requireCenter, type CenterData } from "@/app/api/center/_lib/http";
 import { designV3 } from "@/lib/flags/preview";
+import { centerMeta } from "@/lib/centers/title";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Волонтёры · кабинет АКНЦ", robots: { index: false, follow: false } };
+export const generateMetadata = centerMeta("center", (c) => `Волонтёры · кабинет ${c.of}`);
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function CenterVolunteersPage({ searchParams }: { searchParams: Search }) {
-  await requireCenter();
+  const orgId = await requireCenter();
   const hideDemo = (await searchParams).demo === "hide";
   let data: CenterData | null = null;
   try {
-    data = await loadCenter({ hideDemo });
+    data = await loadCenter(orgId, { hideDemo });
   } catch (e) {
     console.error("[center]", e instanceof Error ? e.message : e);
   }

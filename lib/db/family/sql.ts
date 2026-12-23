@@ -118,6 +118,96 @@ const toStoryteller = (row: unknown): Storyteller => row as Storyteller;
 const toStory = (row: { duration_sec: string | number | null }): Story =>
   ({ ...row, duration_sec: row.duration_sec == null ? null : Number(row.duration_sec) }) as unknown as Story;
 
+/** Строки новой семьи до фото: то, что пишется транзакцией. */
+export interface InsertedFamily {
+  family: Family;
+  storyteller: Storyteller;
+  dataRegion: string;
+}
+
+/**
+ * А2г: регион данных — по стране рассказчика; пишем только не-eu (eu — default колонки). Зовите ДО транзакции: «таблицы нет»
+ * (42P01) внутри неё оборвало бы всю транзакцию.
+ * А2г-2: регион данных = где физически лягут строки (routedRegion): без regions_v1 — всегда eu, иначе data_region разошёлся бы с
+ * базой (семья «kz1» в базе eu).
+ */
+export async function familyDataRegion(db: DbOrTx, input: Pick<NewFamily, "region">): Promise<string> {
+  return routedRegion(defaultRegionFor(input.region, defaultsMap(await sqlRegionDefaults(db))));
+}
+
+/**
+ * Строки семьи и рассказчика — в чужой транзакции (Ц1: книга центра создаётся вместе со строкой org_books). source — «kiosk» только у
+ * новых книг АКНЦ. А1б: режим хэша — в families открытый токен не пишем (null), хэш — в family_tokens; токен вернётся один раз.
+ */
+export async function insertFamily(
+  tx: DbOrTx,
+  input: NewFamily,
+  o: { token: string; dataRegion: string; source?: Family["source"]; archiveConsent?: boolean },
+): Promise<InsertedFamily> {
+  const hashed = Boolean(tokenConfig().pepper);
+  const family = await step("создание семьи", () =>
+    tx
+      .insertInto("families")
+      .values({
+        access_token: hashed ? null : o.token,
+        name: input.name,
+        gift_date: input.gift_date,
+        contact: input.contact,
+        source: o.source ?? "family",
+        ...(o.archiveConsent ? { archive_consent: true } : {}),
+        ...(input.langs ? { culture_packs: input.langs.culture_packs, book_langs: input.langs.book_langs } : {}),
+        ...(input.labs?.length ? { labs: input.labs } : {}),
+        ...(input.region ? { region: input.region } : {}),
+        ...(o.dataRegion !== DEFAULT_DATA_REGION ? { data_region: o.dataRegion } : {}),
+      })
+      .returning(FAMILY_COLS)
+      .executeTakeFirstOrThrow(),
+  );
+  const st = await step("создание рассказчика", () =>
+    tx
+      .insertInto("storytellers")
+      .values({
+        family_id: family.id,
+        name: input.storyteller.name,
+        name_ko: input.storyteller.name_ko,
+        birth_year: input.storyteller.birth_year,
+        birth_place: input.storyteller.birth_place,
+        ...(input.storyteller.gender !== undefined ? { gender: input.storyteller.gender } : {}),
+        ...(input.langs ? { spoken_langs: input.langs.spoken_langs } : {}),
+      })
+      .returning(STORYTELLER_COLS)
+      .executeTakeFirstOrThrow(),
+  );
+  return { family: toFamily(family, o.token), storyteller: toStoryteller(st), dataRegion: o.dataRegion };
+}
+
+/** После транзакции: ключ семьи и фото рассказчика. Ни то ни другое создание не отменяет. */
+export async function finishFamily(db: DbOrTx, made: InsertedFamily, input: Pick<NewFamily, "photo">): Promise<{ family: Family; storyteller: Storyteller }> {
+  // А4-2 (#1020): ключ семьи — сразу при создании (флаг files_enc и ключи региона; иначе — лениво при первой записи)
+  await ensureFamilyKeyOnCreate(made.family.id, made.dataRegion);
+  let { storyteller } = made;
+  if (input.photo) {
+    const path = `${made.family.id}/${storyteller.id}.jpg`;
+    const uploaded = await objectStore()
+      .put(BUCKETS.photos, path, input.photo.bytes, { contentType: input.photo.contentType, upsert: true })
+      .then(() => true, (e: unknown) => {
+        console.error("[access] фото не загрузилось:", e instanceof Error ? e.message : e); // фото не критично — семья создана
+        return false;
+      });
+    if (uploaded) {
+      const upd = await db
+        .updateTable("storytellers")
+        .set({ photo_url: path })
+        .where("id", "=", storyteller.id)
+        .returning(STORYTELLER_COLS)
+        .executeTakeFirst()
+        .catch(() => undefined);
+      if (upd) storyteller = toStoryteller(upd);
+    }
+  }
+  return { family: made.family, storyteller };
+}
+
 export class SqlFamilyStore implements FamilyStore {
   readonly persistent = true;
   private tokens: TokenService;
@@ -126,50 +216,11 @@ export class SqlFamilyStore implements FamilyStore {
   }
 
   async createFamily(input: NewFamily) {
-    // А1б: режим хэша — в families открытый токен не пишем (null), хэш — в family_tokens; токен вернётся вызывающему один раз
+    const dataRegion = await familyDataRegion(this.db, input);
     const token = newToken();
     const hashed = Boolean(tokenConfig().pepper);
-    // А2г: регион данных — по стране рассказчика; пишем только не-eu (eu — default колонки). Чтение — до транзакции:
-    // «таблицы нет» (42P01) внутри неё оборвало бы всю транзакцию.
-    // А2г-2: регион данных = где физически лягут строки (routedRegion): без regions_v1 — всегда eu, иначе data_region
-    // разошёлся бы с базой (семья «kz1» в базе eu)
-    const dataRegion = routedRegion(defaultRegionFor(input.region, defaultsMap(await sqlRegionDefaults(this.db))));
     // Семья и рассказчик — одной транзакцией: сбой рассказчика откатывает и семью (раньше — удаление «руками»).
-    const created = await withTx(this.db, async (tx) => {
-      const family = await step("создание семьи", () =>
-        tx
-          .insertInto("families")
-          .values({
-            access_token: hashed ? null : token,
-            name: input.name,
-            gift_date: input.gift_date,
-            contact: input.contact,
-            source: "family",
-            ...(input.langs ? { culture_packs: input.langs.culture_packs, book_langs: input.langs.book_langs } : {}),
-            ...(input.labs?.length ? { labs: input.labs } : {}),
-            ...(input.region ? { region: input.region } : {}),
-            ...(dataRegion !== DEFAULT_DATA_REGION ? { data_region: dataRegion } : {}),
-          })
-          .returning(FAMILY_COLS)
-          .executeTakeFirstOrThrow(),
-      );
-      const st = await step("создание рассказчика", () =>
-        tx
-          .insertInto("storytellers")
-          .values({
-            family_id: family.id,
-            name: input.storyteller.name,
-            name_ko: input.storyteller.name_ko,
-            birth_year: input.storyteller.birth_year,
-            birth_place: input.storyteller.birth_place,
-            ...(input.storyteller.gender !== undefined ? { gender: input.storyteller.gender } : {}),
-            ...(input.langs ? { spoken_langs: input.langs.spoken_langs } : {}),
-          })
-          .returning(STORYTELLER_COLS)
-          .executeTakeFirstOrThrow(),
-      );
-      return { family, st };
-    });
+    const created = await withTx(this.db, (tx) => insertFamily(tx, input, { token, dataRegion }));
     if (hashed) {
       try {
         // вне транзакции: «таблицы family_tokens ещё нет» (42P01) внутри неё оборвало бы всю транзакцию — работаем по-старому
@@ -179,31 +230,7 @@ export class SqlFamilyStore implements FamilyStore {
         throw e;
       }
     }
-
-    // А4-2 (#1020): ключ семьи — сразу при создании (флаг files_enc и ключи региона; иначе — лениво при первой записи)
-    await ensureFamilyKeyOnCreate(created.family.id, dataRegion);
-
-    let storyteller = toStoryteller(created.st);
-    if (input.photo) {
-      const path = `${created.family.id}/${storyteller.id}.jpg`;
-      const uploaded = await objectStore()
-        .put(BUCKETS.photos, path, input.photo.bytes, { contentType: input.photo.contentType, upsert: true })
-        .then(() => true, (e: unknown) => {
-          console.error("[access] фото не загрузилось:", e instanceof Error ? e.message : e); // фото не критично — семья создана
-          return false;
-        });
-      if (uploaded) {
-        const upd = await this.db
-          .updateTable("storytellers")
-          .set({ photo_url: path })
-          .where("id", "=", storyteller.id)
-          .returning(STORYTELLER_COLS)
-          .executeTakeFirst()
-          .catch(() => undefined);
-        if (upd) storyteller = toStoryteller(upd);
-      }
-    }
-    return { family: toFamily(created.family, token), storyteller };
+    return finishFamily(this.db, created, input);
   }
 
   async getFamilyByToken(token: string) {

@@ -12,6 +12,7 @@ import { cardCls as cardV3 } from "@/components/ui/v3/Card";
 import { KioskBrandV3 } from "@/components/kiosk/BrandV3";
 import { DOT, KV3, type Tone } from "@/components/kiosk/v3";
 import { designV3 } from "@/lib/flags/preview";
+import { orgTitle } from "@/lib/centers/title";
 
 export const dynamic = "force-dynamic";
 
@@ -55,10 +56,11 @@ function StoriesBadgeV3({ s }: { s: QueueItem["stories"] }) {
 
 // /kiosk/queue — очередь дня: старейшины за сегодня (Алматы), статусы историй. Обновляется сама.
 export default async function KioskQueuePage() {
-  await requireKiosk();
+  const orgId = await requireKiosk();
+  const org = await orgTitle(orgId);
   const store = getKioskStore();
-  const [items, volunteerId] = await Promise.all([store.queue(kioskDayStart()), currentVolunteerId()]);
-  const volunteer = volunteerId ? await store.getVolunteer(volunteerId) : null;
+  const [items, volunteerId] = await Promise.all([store.queue(orgId, kioskDayStart()), currentVolunteerId()]);
+  const volunteer = volunteerId ? await store.getVolunteer(orgId, volunteerId) : null;
   const today = new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long", weekday: "long", timeZone: "Asia/Almaty" });
 
   // Д4a (флаг design_v3): тёмный экран v3 — те же вкладки, кнопки и порядок, строки очереди карточками на орехе
@@ -66,7 +68,7 @@ export default async function KioskQueuePage() {
     return (
       <main className={KV3.main}>
         <QueueAutoRefresh />
-        <KioskBrandV3 sub="Книга семьи · АКНЦ" />
+        <KioskBrandV3 sub={`Книга семьи · ${org.name}`} />
         <header className={KV3.header}>
           <div className={KV3.titleBox}>
             <h1 className={KV3.h1}>Очередь дня</h1>
@@ -104,7 +106,7 @@ export default async function KioskQueuePage() {
                   <p className="flex flex-wrap gap-x-5 gap-y-1 text-elder text-on-dark-muted">
                     <span>{time(it.lastAt)}</span>
                     <Dot tone={it.consent ? "ok" : "work"}>{it.consent ? "✓ согласие" : "нет согласия"}</Dot>
-                    <span>{it.archive ? "✓ в архив АКНЦ" : "без архива"}</span>
+                    <span>{it.archive ? `✓ в архив ${org.of}` : "без архива"}</span>
                     {it.volunteer && <span>волонтёр: {it.volunteer}</span>}
                   </p>
                   <div className="text-elder text-on-dark">
@@ -164,7 +166,7 @@ export default async function KioskQueuePage() {
                 <p className="flex flex-wrap gap-x-4 text-base text-ink-soft">
                   <span>{time(it.lastAt)}</span>
                   <span className={it.consent ? "text-success" : "text-warning"}>{it.consent ? "✓ согласие" : "нет согласия"}</span>
-                  <span>{it.archive ? "✓ в архив АКНЦ" : "без архива"}</span>
+                  <span>{it.archive ? `✓ в архив ${org.of}` : "без архива"}</span>
                   {it.volunteer && <span>волонтёр: {it.volunteer}</span>}
                 </p>
                 <div className="text-base">

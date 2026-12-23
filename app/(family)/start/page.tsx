@@ -18,7 +18,7 @@ import { paymentsV2 } from "@/lib/payments/server";
 import { spokenOnFrom, startDefaultPacks, startDefaultsFor } from "@/lib/interview/start-choices";
 import { LANG_EXTRA_KZT } from "@/lib/payments";
 import { formatKzt } from "@/lib/payments/plans";
-import { orgByRef } from "@/lib/community/orgs";
+import { orgFor } from "@/lib/community/server";
 import { OrgInviteNote } from "@/components/community/OrgNote";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { getT } from "@/lib/i18n/server";
@@ -94,8 +94,8 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   // Л3 (#1185, флаг accounts_v1): ссылка-приглашение центра ?center=akcc — книга привяжется к центру (POST /api/families → org),
   // пакет и языки центра отмечены заранее (АКНЦ — корё-сарам: рассказ ru + корё мар, книга RU | KR), страна — страна центра.
   // Неизвестный код или флаг выключен — обычная /start.
-  const org = flag("accounts_v1") ? orgByRef(one("center")) : null;
-  const packParams = [...[q.pack].flat(), ...(org ? [org.pack] : [])].filter((v): v is string => typeof v === "string");
+  const org = flag("accounts_v1") ? await orgFor(one("center")) : null;
+  const packParams = [...[q.pack].flat(), ...(org?.pack ? [org.pack] : [])].filter((v): v is string => typeof v === "string");
   const spokenOn = spokenOnFrom((f) => (f === "spoken_kk" ? on(f) : flag(f)));
   const initialPacks = [...new Set(packParams.flatMap((p) => startDefaultPacks(p.trim(), spokenOn)))];
   const initialSpoken = one("spoken") ?? null;

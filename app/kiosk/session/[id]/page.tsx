@@ -22,12 +22,12 @@ async function origin(): Promise<string> {
   return `${proto}://${host}`;
 }
 
-// /kiosk/session/<familyId> — согласие + запись по вопросам крупно. Только семьи киоска и только по PIN.
+// /kiosk/session/<familyId> — согласие + запись по вопросам крупно. Только книги этого центра и только по PIN.
 export default async function KioskSessionPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireKiosk();
+  const orgId = await requireKiosk();
   const { id } = await params;
   const store = getKioskStore();
-  const view = await store.getElder(id);
+  const view = await store.getElder(orgId, id);
   if (!view || !view.storyteller) {
     if (await designV3()) {
       return (
@@ -50,7 +50,7 @@ export default async function KioskSessionPage({ params }: { params: Promise<{ i
   }
   const st = view.storyteller;
   const volunteerId = await currentVolunteerId();
-  const volunteer = volunteerId ? await store.getVolunteer(volunteerId) : null;
+  const volunteer = volunteerId ? await store.getVolunteer(orgId, volunteerId) : null;
   const mine = view.stories.filter((s) => s.storyteller_id === st.id && !s.parent_story_id);
   const familyUrl = `${await origin()}/f/${view.family.access_token}`;
   const svg = (await qrSvg(familyUrl)).replace(/aria-label="[^"]*"/, 'aria-label="QR-код: книга семьи"');

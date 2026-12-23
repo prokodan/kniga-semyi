@@ -1,0 +1,215 @@
+import "server-only";
+// Ц1: центры в памяти процесса — локальный запуск без базы, тесты и e2e. Контракт — ./types.ts, двойник — ./sql.ts: одни и те же
+// проверки гоняет lib/db/centers/store.test.ts. АКНЦ есть сразу, как после миграции.
+import { randomUUID } from "node:crypto";
+import type { Family, OrgBookRow, OrgBrandRow, OrgEvent, OrgRow } from "@/lib/types";
+import { holdBook } from "@/lib/centers/balance";
+import { centerOf, inCenter, isKioskSource } from "@/lib/centers/books";
+import { archiveOf, nextShow } from "@/lib/centers/consent";
+import { AKNC, isOrgId } from "@/lib/centers/ids";
+import { CENTER, SHOW_TEXT_VERSION } from "@/lib/centers/settings";
+import type { ConsentStore } from "@/lib/consent/store";
+import type { NewEntitlement } from "@/lib/payments/store";
+import type { FamilyStore } from "../family/types";
+import { CenterBookError, type BookLock, type CenterActor, type CenterStore, type CreatedBook, type NewCenterBook, type ShowChange } from "./types";
+
+/** Соседние хранилища памяти: семьи, владельцы, согласия, права — те же карты, что у остальных ручек. */
+export interface MemoryCenterDeps {
+  families(): Map<string, Family>;
+  create(): Pick<FamilyStore, "createFamily">;
+  ownerOf(familyId: string): string | null;
+  setOwner(familyId: string, accountId: string): void;
+  consents(): Pick<ConsentStore, "add">;
+  grant(row: NewEntitlement): Promise<void>;
+}
+
+const orgRow = (o: Partial<OrgRow> & Pick<OrgRow, "id" | "name">): OrgRow => ({
+  kind: "community",
+  country: "KZ",
+  city: null,
+  status: "active",
+  contact_enc: null,
+  data_region: "eu",
+  tz: "Asia/Almaty",
+  billing: "balance",
+  pin_login: false,
+  book_seq: 0,
+  setup_step: 0,
+  created_by: null,
+  created_at: new Date().toISOString(),
+  submitted_at: null,
+  active_at: null,
+  leaving_at: null,
+  closed_at: null,
+  decline_reason: null,
+  ...o,
+});
+
+export class MemoryCenterStore implements CenterStore {
+  orgs = new Map<string, OrgRow>([[AKNC, orgRow({ id: AKNC, name: "АКНЦ", kind: "culture", city: "Алматы", billing: "free", pin_login: true })]]);
+  brands = new Map<string, OrgBrandRow>([
+    [AKNC, { org_id: AKNC, logo_path: null, color: "walnut", greeting: {}, langs: ["ru", "ko"], packs: ["koryo"], idle: "covers", updated_at: new Date().toISOString() }],
+  ]);
+  /** id строки → строка; ключ повтора — рядом */
+  rows = new Map<string, OrgBookRow>();
+  idem = new Map<string, string>();
+  consentLog: { org_book_id: string; staff: boolean; screen: boolean; by: string; text_version: string; at: string }[] = [];
+  events: OrgEvent[] = [];
+
+  constructor(private deps: MemoryCenterDeps) {}
+
+  /** Для тестов и e2e: ещё один центр. */
+  addOrg(o: Partial<OrgRow> & Pick<OrgRow, "id" | "name">): OrgRow {
+    const row = orgRow(o);
+    this.orgs.set(row.id, row);
+    return row;
+  }
+
+  async org(orgId: string) {
+    return structuredClone(this.orgs.get(orgId) ?? null);
+  }
+
+  async brand(orgId: string) {
+    return structuredClone(this.brands.get(orgId) ?? null);
+  }
+
+  private live(orgId: string) {
+    return this.settle().filter((r) => r.org_id === orgId && r.family_id && (r.custody === "center" || r.custody === "family"));
+  }
+
+  /** В базе custody меняет claimOwner той же транзакцией; здесь — при чтении: появился владелец, книга у семьи. */
+  private settle(): OrgBookRow[] {
+    const all = [...this.rows.values()];
+    for (const r of all) {
+      if (r.custody === "center" && r.family_id && this.deps.ownerOf(r.family_id)) Object.assign(r, { custody: "family", handed_at: new Date().toISOString() });
+    }
+    return all;
+  }
+
+  private rowOf(familyId: string): OrgBookRow | null {
+    return this.settle().find((r) => r.family_id === familyId) ?? null;
+  }
+
+  async books(orgId: string) {
+    return structuredClone(this.live(orgId).sort((a, b) => b.created_at.localeCompare(a.created_at) || b.number - a.number));
+  }
+
+  async familyIds(orgId: string) {
+    return [...this.deps.families().values()].filter((f) => inCenter(orgId, centerOf(f, this.rowOf(f.id)))).map((f) => f.id);
+  }
+
+  async book(orgId: string, familyId: string) {
+    return structuredClone(this.live(orgId).find((r) => r.family_id === familyId) ?? null);
+  }
+
+  async rowsOf(familyIds: readonly string[]) {
+    return new Map(this.settle().flatMap((r) => (r.family_id && familyIds.includes(r.family_id) ? [[r.family_id, structuredClone(r)] as const] : [])));
+  }
+
+  async lockOf(familyId: string): Promise<BookLock | null> {
+    const r = this.rowOf(familyId);
+    if (!r || (r.custody !== "center" && r.custody !== "closed")) return null;
+    if ((r.custody === "center" && r.link_open) || this.deps.ownerOf(familyId)) return null;
+    return { orgId: r.org_id, custody: r.custody };
+  }
+
+  private add(orgId: string, o: Pick<OrgBookRow, "family_id" | "origin"> & Partial<OrgBookRow>): OrgBookRow {
+    const org = this.orgs.get(orgId)!;
+    org.book_seq += 1;
+    const row: OrgBookRow = {
+      id: randomUUID(),
+      org_id: orgId,
+      number: org.book_seq,
+      plan: "center",
+      custody: "center",
+      link_open: false,
+      show_staff: false,
+      show_screen: false,
+      paid: "none",
+      parent_id: null,
+      parent_person: null,
+      volunteer_id: null,
+      asked_at: null,
+      created_at: new Date().toISOString(),
+      first_chapter_at: null,
+      handed_at: null,
+      detached_at: null,
+      closed_at: null,
+      ...o,
+    };
+    this.rows.set(row.id, row);
+    return row;
+  }
+
+  private ensure(familyId: string): OrgBookRow | null {
+    const found = this.rowOf(familyId);
+    if (found) return found;
+    const f = this.deps.families().get(familyId);
+    if (!f || !isKioskSource(f.source)) return null;
+    const custody = this.deps.ownerOf(familyId) ? "family" : "center";
+    return this.add(AKNC, { family_id: familyId, origin: "legacy", custody, link_open: true, paid: "legacy", show_staff: f.archive_consent, show_screen: f.archive_consent });
+  }
+
+  async ensureRow(familyId: string) {
+    return structuredClone(this.ensure(familyId));
+  }
+
+  async setShow(orgId: string, familyId: string, change: ShowChange) {
+    const row = this.rowOf(familyId) ?? (orgId === AKNC ? this.ensure(familyId) : null);
+    const next = row && row.org_id === orgId ? nextShow(row, change) : null;
+    if (!row || !next) return null;
+    row.show_staff = next.staff;
+    row.show_screen = next.screen;
+    this.consentLog.push({ org_book_id: row.id, ...next, by: change.by, text_version: SHOW_TEXT_VERSION, at: new Date().toISOString() });
+    const f = this.deps.families().get(familyId);
+    if (f && isKioskSource(f.source)) f.archive_consent = archiveOf(next);
+    this.log(orgId, change.actor, "show_changed", row.id);
+    return structuredClone(row);
+  }
+
+  private log(orgId: string, actor: CenterActor, action: string, bookId: string) {
+    this.events.push({ orgId, actorKind: actor.kind, actorRef: actor.ref ?? null, action, ref: `book:${bookId}` });
+  }
+
+  async createBook(orgId: string, input: NewCenterBook): Promise<CreatedBook> {
+    const idem = input.idem ? `${orgId}:${input.idem}` : null;
+    const before = idem ? this.rows.get(this.idem.get(idem) ?? "") : undefined;
+    if (before) return { repeated: true, book: structuredClone(before) };
+    const org = this.orgs.get(orgId);
+    if (!isOrgId(orgId) || org?.status !== "active") throw new CenterBookError("org_closed");
+    const paid = input.pay === "family" ? "none" : input.pay === "gift" ? "held" : await holdBook(null, org, `hold:${idem ?? randomUUID()}`);
+    if (paid === null) throw new CenterBookError("balance_empty");
+    const show = input.show ?? { staff: false, screen: false };
+    const kiosk = orgId === AKNC && !input.ownerId;
+    const { family, storyteller } = await this.deps.create().createFamily(input.family);
+    const f = this.deps.families().get(family.id)!;
+    f.source = kiosk ? "kiosk" : "family";
+    f.archive_consent = kiosk && archiveOf(show);
+    if (input.ownerId) this.deps.setOwner(f.id, input.ownerId);
+    const book = this.add(orgId, {
+      family_id: f.id,
+      origin: input.origin,
+      plan: input.plan ?? "center",
+      custody: input.ownerId ? "family" : "center",
+      link_open: input.linkOpen ?? false,
+      show_staff: show.staff,
+      show_screen: show.screen,
+      paid,
+      parent_id: input.parent?.orgBookId ?? null,
+      parent_person: input.parent?.person ?? null,
+      volunteer_id: input.volunteerId ?? null,
+    });
+    if (idem) this.idem.set(idem, book.id);
+    if (input.show) this.consentLog.push({ org_book_id: book.id, ...show, by: input.ownerId ? "owner" : "narrator", text_version: SHOW_TEXT_VERSION, at: book.created_at });
+    if (input.consent) await this.deps.consents().add({ family_id: f.id, storyteller_id: storyteller.id, ...input.consent });
+    if (input.pay !== "family") await this.deps.grant({ family_id: f.id, sku: CENTER.bookSku, source: "org", order_id: null });
+    this.log(orgId, input.actor, "book_created", book.id);
+    return { repeated: false, book: structuredClone(book), family: structuredClone(f), storyteller };
+  }
+
+  /** Удаление семьи (в базе — bookOfDeleted): строка остаётся без книги. */
+  detachDeleted(familyId: string): void {
+    const r = this.rowOf(familyId);
+    if (r) Object.assign(r, { family_id: null, custody: "detached", link_open: false, show_staff: false, show_screen: false, detached_at: new Date().toISOString() });
+  }
+}

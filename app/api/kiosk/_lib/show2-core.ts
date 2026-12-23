@@ -9,7 +9,6 @@
 // Голоса и фото в показе нет: у аудитории «киоск» нет голосов (lib/book/view/capabilities.ts), согласие на запись говорит
 // «записи и книгу видит только наша семья» — показ идёт текстом глав, как прежний «▶ Показ».
 import { centerOf, inCenter, type CenterRow } from "@/lib/centers/books";
-import { AKNC } from "@/lib/centers/ids";
 import { PROD_DEMO_IDS } from "@/lib/demo";
 import { isExampleBook, SEEDED_FIXTURE_IDS, STAGING_EXAMPLE_IDS } from "@/lib/fixture";
 import type { ShowFamily } from "./archive";
@@ -36,7 +35,7 @@ export interface Show2Candidate {
 }
 
 /** Сторож: почему книгу можно показать залу центра orgId, или null — нельзя. */
-export function show2Kind(f: Show2Candidate, demoIds: readonly string[] = SHOW2_DEMO_IDS, orgId: string = AKNC): Show2Kind | null {
+export function show2Kind(orgId: string, f: Show2Candidate, demoIds: readonly string[] = SHOW2_DEMO_IDS): Show2Kind | null {
   if (f.is_demo === true && demoIds.includes(f.id.toLowerCase())) return "demo";
   const center = centerOf(f, f.row);
   if (inCenter(orgId, center) && center.showScreen) return "archive";
@@ -44,11 +43,11 @@ export function show2Kind(f: Show2Candidate, demoIds: readonly string[] = SHOW2_
 }
 
 /** Отбор семей для показа: только те, кого пропускает сторож, без повторов. */
-export function pickShow2<T extends Show2Candidate>(rows: readonly T[], demoIds: readonly string[] = SHOW2_DEMO_IDS, orgId: string = AKNC): (T & { kind: Show2Kind })[] {
+export function pickShow2<T extends Show2Candidate>(orgId: string, rows: readonly T[], demoIds: readonly string[] = SHOW2_DEMO_IDS): (T & { kind: Show2Kind })[] {
   const seen = new Set<string>();
   const out: (T & { kind: Show2Kind })[] = [];
   for (const f of rows) {
-    const kind = show2Kind(f, demoIds, orgId);
+    const kind = show2Kind(orgId, f, demoIds);
     if (!kind || seen.has(f.id)) continue;
     seen.add(f.id);
     out.push({ ...f, kind });

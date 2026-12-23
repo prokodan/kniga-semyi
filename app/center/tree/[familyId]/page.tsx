@@ -1,7 +1,6 @@
 // U5 (#771): древо семьи в кабинете центра — тот же TreeView, что у семьи (components/book), с capabilities центра:
 // только чтение (без правки, фото, «Записать историю…»), ссылки на главы и книгу — как в архиве кабинета (PIN).
 // Только семьи киоска с согласием на архив, на книжном модуле (book_assembler + book_nav) и с древом (family_tree); иначе 404.
-import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TreeView } from "@/components/book/TreeView";
@@ -9,8 +8,8 @@ import { CenterShell } from "@/components/center/Shell";
 import { requireCenter } from "@/app/api/center/_lib/http";
 import { can } from "@/lib/authz";
 import { actorFor } from "@/lib/authz/server";
-import { centerOf } from "@/lib/centers/books";
-import { onBookModule } from "@/lib/book/view/audience";
+import { centerOf, inCenter } from "@/lib/centers/books";
+import { bookRowOf } from "@/lib/centers/row";
 import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import { familyById } from "@/lib/book/view/load";
 import { photoUrls } from "@/lib/db/photos";
@@ -18,13 +17,11 @@ import { bookLangFlags } from "@/lib/pipeline/book-langs";
 import { effectiveBookLangs, uiLangs } from "@/lib/pipeline/langs";
 import { loadTree } from "@/lib/tree";
 import { rowLang } from "@/lib/tree/rows";
+import { centerMeta } from "@/lib/centers/title";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Древо семьи · кабинет АКНЦ",
-  robots: { index: false, follow: false },
-};
+export const generateMetadata = centerMeta("center", (c) => `Древо семьи · кабинет ${c.of}`);
 
 export default async function CenterTreePage({
   params,
@@ -33,7 +30,7 @@ export default async function CenterTreePage({
   params: Promise<{ familyId: string }>;
   searchParams: Promise<{ open?: string; focus?: string }>;
 }) {
-  await requireCenter("org_archive");
+  const orgId = await requireCenter("org_archive");
   const { familyId } = await params;
   const { open, focus } = await searchParams;
   if (!/^[0-9a-f-]{8,40}$/i.test(familyId)) notFound();
@@ -44,8 +41,9 @@ export default async function CenterTreePage({
   // как архив кабинета: только семьи центра (киоск), давшие согласие на архив АКНЦ (А1е: источник проверяем и здесь) —
   // решает lib/authz (S1в): центр читает семью своей организации только с archive_consent
   const actor = await actorFor("center");
-  const ref = { id: family.id, center: centerOf(family, null) };
-  if (!actor || can(actor, { action: "read", family: ref }) !== "ok" || !onBookModule(family)) notFound();
+  const row = await bookRowOf(family.id);
+  const ref = { id: family.id, center: centerOf(family, row) };
+  if (!actor || !inCenter(orgId, ref.center) || can(actor, { action: "read", family: ref }) !== "ok") notFound();
 
   const viewer = storytellers[0]?.id ?? null;
   const opened =
@@ -72,7 +70,7 @@ export default async function CenterTreePage({
   const titles = new Map(stories.map((s) => [s.id, s.title?.trim() || "Глава без названия"]));
   const chapterTitles: Record<string, string> = {};
   for (const n of everyone) for (const id of n.storyIds) if (titles.has(id)) chapterTitles[id] = titles.get(id)!;
-  const langs = uiLangs(effectiveBookLangs(family, bookLangFlags({ ...ctx, source: "center" }))); // Л8a (A-02): флаги книги целиком
+  const langs = uiLangs(effectiveBookLangs(family, bookLangFlags({ ...ctx, source: family.source }))); // Л8a (A-02): флаги книги целиком
   const token = family.access_token;
 
   return (

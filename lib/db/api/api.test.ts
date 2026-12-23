@@ -1,5 +1,6 @@
 // А3б: область api (ручки семьи) — контрактные тесты «память = Kysely (PGlite)» для киоска, checkout, центра;
 // поведение языков, ручек (followup/usage/probe), архивов; выбор адаптеров.
+import { AKNC } from "@/lib/centers/ids";
 import { randomUUID } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -45,35 +46,35 @@ function kioskContract(name: string, make: () => Promise<{ store: KioskStore }>)
     });
 
     it("волонтёры: добавить, без повторов по имени (без учёта регистра), найти, список по алфавиту", async () => {
-      const a = await store.addVolunteer("Борис");
-      const again = await store.addVolunteer("борис");
+      const a = await store.addVolunteer(AKNC, "Борис");
+      const again = await store.addVolunteer(AKNC, "борис");
       expect(again.id).toBe(a.id);
-      await store.addVolunteer("Анна");
-      expect((await store.listVolunteers()).map((v) => v.name)).toEqual(["Анна", "Борис"]);
-      expect(await store.getVolunteer(a.id)).toMatchObject({ id: a.id, name: "Борис", active: true });
-      expect(await store.getVolunteer(randomUUID())).toBeNull();
-      expect(await store.getVolunteer("не-uuid")).toBeNull();
+      await store.addVolunteer(AKNC, "Анна");
+      expect((await store.listVolunteers(AKNC)).map((v) => v.name)).toEqual(["Анна", "Борис"]);
+      expect(await store.getVolunteer(AKNC, a.id)).toMatchObject({ id: a.id, name: "Борис", active: true });
+      expect(await store.getVolunteer(AKNC, randomUUID())).toBeNull();
+      expect(await store.getVolunteer(AKNC, "не-uuid")).toBeNull();
     });
 
     it("карточка старейшины: семья источника kiosk, getElder, согласие архива", async () => {
-      const { family, storyteller } = await store.createElder({ ...elder(), region: "KZ", gender: "f" });
+      const { family, storyteller } = await store.createElder(AKNC, { ...elder(), region: "KZ", gender: "f" });
       expect(family.source).toBe("kiosk");
       expect(storyteller.name).toBe("Старейшина");
-      expect(await store.setArchiveConsent(family.id, true)).toBe(true);
-      expect(await store.setArchiveConsent(randomUUID(), true)).toBe(false);
-      expect(await store.setArchiveConsent("не-uuid", true)).toBe(false);
-      expect(await store.getElder(randomUUID())).toBeNull();
-      expect(await store.getElder("не-uuid")).toBeNull();
+      expect(await store.setArchiveConsent(AKNC, family.id, true)).toBe(true);
+      expect(await store.setArchiveConsent(AKNC, randomUUID(), true)).toBe(false);
+      expect(await store.setArchiveConsent(AKNC, "не-uuid", true)).toBe(false);
+      expect(await store.getElder(AKNC, randomUUID())).toBeNull();
+      expect(await store.getElder(AKNC, "не-uuid")).toBeNull();
     });
 
     it("очередь: свежая карточка в очереди, старая нет", async () => {
-      const { family } = await store.createElder(elder());
-      const q = await store.queue(new Date(Date.now() - 3_600_000));
+      const { family } = await store.createElder(AKNC, elder());
+      const q = await store.queue(AKNC, new Date(Date.now() - 3_600_000));
       expect(q.map((i) => i.familyId)).toContain(family.id);
       const item = q.find((i) => i.familyId === family.id)!;
       expect(item).toMatchObject({ name: "Старейшина", archive: false, consent: false, volunteer: null });
       expect(item.stories).toEqual({ total: 0, ready: 0, working: 0, failed: 0, skipped: 0 });
-      expect((await store.queue(new Date(Date.now() + 3_600_000))).map((i) => i.familyId)).not.toContain(family.id);
+      expect((await store.queue(AKNC, new Date(Date.now() + 3_600_000))).map((i) => i.familyId)).not.toContain(family.id);
     });
   });
 }
@@ -120,17 +121,17 @@ describe("SqlCenterSource", () => {
     await db.deleteFrom("kiosk_volunteers").execute();
     const sql = new SqlCenterSource(db);
     for (const src of [sql]) {
-      const v = await src.addVolunteer("Вера");
+      const v = await src.addVolunteer(AKNC, "Вера");
       expect(v).toMatchObject({ name: "Вера", active: true });
-      expect((await src.addVolunteer("вера")).id).toBe(v.id);
-      expect(await src.setVolunteerActive(v.id, false)).toMatchObject({ id: v.id, active: false });
-      await expect(src.setVolunteerActive(randomUUID(), true)).rejects.toMatchObject({ code: "not_found" });
+      expect((await src.addVolunteer(AKNC, "вера")).id).toBe(v.id);
+      expect(await src.setVolunteerActive(AKNC, v.id, false)).toMatchObject({ id: v.id, active: false });
+      await expect(src.setVolunteerActive(AKNC, randomUUID(), true)).rejects.toMatchObject({ code: "not_found" });
     }
     // в базе: семья киоска + обычная семья; история с дробной длительностью
-    const kiosk = await new SqlKioskStore(db, new SqlFamilyStore(db)).createElder(elder());
+    const kiosk = await new SqlKioskStore(db, new SqlFamilyStore(db)).createElder(AKNC, elder());
     await new SqlFamilyStore(db).createFamily({ name: "Обычная", gift_date: null, contact: null, storyteller: { name: "Он", name_ko: null, birth_year: null, birth_place: null }, photo: null });
     await new SqlFamilyStore(db).createStory(kiosk.family.id, { storyteller_id: kiosk.storyteller.id, question_id: "q1", block: "childhood", audio_path: "a.m4a", duration_sec: 12.5, session_id: null, parent_story_id: null });
-    const rows = await sql.rows();
+    const rows = await sql.rows(AKNC);
     expect(rows.families.map((f) => f.id)).toEqual([kiosk.family.id]);
     expect(rows.stories).toHaveLength(1);
     expect(rows.stories[0]!.duration_sec).toBe(12.5);
@@ -144,23 +145,23 @@ describe("SqlArchiveSource", () => {
   it("киоск: только семьи киоска с согласием архива; ready-главы основной ветки; без согласия — нет", async () => {
     await db.deleteFrom("families").execute();
     const kiosk = new SqlKioskStore(db, new SqlFamilyStore(db));
-    const a = await kiosk.createElder(elder("А"));
-    const b = await kiosk.createElder(elder("Б"));
-    await kiosk.setArchiveConsent(a.family.id, true);
+    const a = await kiosk.createElder(AKNC, elder("А"));
+    const b = await kiosk.createElder(AKNC, elder("Б"));
+    await kiosk.setArchiveConsent(AKNC, a.family.id, true);
     const fam = new SqlFamilyStore(db);
     const s1 = await fam.createStory(a.family.id, { storyteller_id: a.storyteller.id, question_id: "q1", block: "childhood", audio_path: "a", duration_sec: 1, session_id: null, parent_story_id: null });
     const s2 = await fam.createStory(a.family.id, { storyteller_id: a.storyteller.id, question_id: "q2", block: "childhood", audio_path: "b", duration_sec: 1, session_id: null, parent_story_id: null });
     await db.updateTable("stories").set({ status: "ready", title: "Глава" }).where("id", "=", s1.id).execute();
     const src = new SqlArchiveSource(db);
-    const families = await src.showFamilies();
+    const families = await src.showFamilies(AKNC);
     expect(families.map((f) => f.id)).toEqual([a.family.id]);
     expect(families.map((f) => f.id)).not.toContain(b.family.id);
-    const content = await src.showContent([a.family.id]);
+    const content = await src.showContent(AKNC, [a.family.id]);
     expect(content.stories.map((s) => s.id)).toEqual([s1.id]);
     expect(content.stories.map((s) => s.id)).not.toContain(s2.id);
     expect(content.storytellers.map((s) => s.family_id)).toEqual([a.family.id]);
-    expect(await src.showContent([])).toEqual({ storytellers: [], stories: [] });
-    const center = await src.centerContent([a.family.id]);
+    expect(await src.showContent(AKNC, [])).toEqual({ storytellers: [], stories: [] });
+    const center = await src.centerContent(AKNC, [a.family.id]);
     expect(typeof center.stories[0]!.duration_sec).toBe("number");
   });
 
@@ -168,9 +169,9 @@ describe("SqlArchiveSource", () => {
     await db.deleteFrom("families").execute();
     const kiosk = new SqlKioskStore(db, new SqlFamilyStore(db));
     const fam = new SqlFamilyStore(db);
-    const withConsent = await kiosk.createElder(elder("А"));
-    const noConsent = await kiosk.createElder(elder("Б"));
-    await kiosk.setArchiveConsent(withConsent.family.id, true);
+    const withConsent = await kiosk.createElder(AKNC, elder("А"));
+    const noConsent = await kiosk.createElder(AKNC, elder("Б"));
+    await kiosk.setArchiveConsent(AKNC, withConsent.family.id, true);
     const mk = () => fam.createFamily({ name: "Т", gift_date: null, contact: null, storyteller: { name: "Он", name_ko: null, birth_year: null, birth_place: null }, photo: null });
     const foreign = await mk();
     const demo = await mk();
@@ -179,10 +180,10 @@ describe("SqlArchiveSource", () => {
     // семья, а не киоск, с галочкой архива — не центр (orgOfSource), в показ не идёт
     await db.updateTable("families").set({ archive_consent: true }).where("id", "=", foreign.family.id).execute();
     const src = new SqlArchiveSource(db);
-    const ids = (await src.show2Families([demo.family.id])).map((f) => f.id).sort();
+    const ids = (await src.show2Families(AKNC, [demo.family.id])).map((f) => f.id).sort();
     expect(ids).toEqual([withConsent.family.id, demo.family.id].sort());
     for (const no of [noConsent.family.id, foreign.family.id, fakeDemo.family.id]) expect(ids).not.toContain(no);
-    expect((await src.show2Families([])).map((f) => f.id)).toEqual([withConsent.family.id]);
+    expect((await src.show2Families(AKNC, [])).map((f) => f.id)).toEqual([withConsent.family.id]);
   });
 });
 

@@ -1,19 +1,19 @@
 // /center — кабинет АКНЦ (I9): вход по PIN центра (CENTER_PIN, А1е — отдельно от ADMIN_PIN), счётчики «всего / сегодня».
-import type { Metadata } from "next";
 import { Notice } from "@/components/admin/ui";
 import { PinForm } from "@/components/center/PinForm";
 import { CountersGrid } from "@/components/center/Readouts";
 import { CenterShell } from "@/components/center/Shell";
-import { isCenterAdmin, isCenterConfigured, loadCenter, type CenterData } from "@/app/api/center/_lib/http";
+import { isCenterAdmin, isCenterConfigured, loadCenter, requireCenter, type CenterData } from "@/app/api/center/_lib/http";
 import { loadModuleViews } from "@/lib/book/view/audience";
 import { viewsTotals } from "@/lib/book/view/summary";
 import { InviteCard } from "@/components/center/InviteCard";
 import { orgInviteSummary } from "@/lib/community/server";
 import { CV3 } from "@/components/center/v3";
 import { designV3 } from "@/lib/flags/preview";
+import { centerMeta } from "@/lib/centers/title";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Кабинет АКНЦ · Книга семьи", robots: { index: false, follow: false } };
+export const generateMetadata = centerMeta("center", (c) => `Кабинет ${c.of} · Книга семьи`);
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
@@ -36,19 +36,20 @@ export default async function CenterPage({ searchParams }: { searchParams: Searc
     );
   }
 
+  const orgId = await requireCenter();
   const hideDemo = (await searchParams).demo === "hide";
   let data: CenterData | null = null;
   let v2: ReturnType<typeof viewsTotals> | null = null;
   try {
-    data = await loadCenter({ hideDemo });
+    data = await loadCenter(orgId, { hideDemo });
     // U5: книга 2.0 — семьи киоска на книжном модуле (book_assembler + book_nav, lib/book/view/audience); нет — сводка как раньше
-    const views = await loadModuleViews(data.families.map((f) => f.id), { audience: "center" }).catch(() => new Map());
+    const views = await loadModuleViews(orgId, data.families.map((f) => f.id), { audience: "center" }).catch(() => new Map());
     v2 = views.size ? viewsTotals([...views.values()]) : null;
   } catch (e) {
     console.error("[center]", e instanceof Error ? e.message : e);
   }
   // Л3 (#1185, флаг accounts_v1): ссылка-приглашение для семей и сколько книг создано по ней (только число)
-  const invite = await orgInviteSummary("akcc");
+  const invite = await orgInviteSummary(orgId);
 
   return (
     <CenterShell title="Кабинет центра" tab="home" hideDemo={hideDemo}>

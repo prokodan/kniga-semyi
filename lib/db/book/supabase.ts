@@ -6,9 +6,11 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { CompletionStory } from "@/lib/book/complete";
 import type { SessionPick } from "@/lib/book/complete-input";
+import { centersOn } from "@/lib/centers/on";
 import type { Book, BookChapter, BookLang, FamilyEntity, LifeBlock, Story, Storyteller } from "@/lib/types";
 import { sqlRefreshStore as supabaseRefreshStore } from "../chapter-refresh";
 import { chapterState } from "../chapter-state";
+import { assertOldCenter } from "../centers/supabase-off";
 import { loadStoryTexts } from "./texts";
 import type {
   AssembleFamily,
@@ -198,11 +200,10 @@ export class SupabaseBookRepo implements BookRepo {
     return (data ?? []) as { id: string; text_ru: string | null }[];
   }
 
-  async kioskFamilies(ids: readonly string[] | null) {
+  async centerFamilies(orgId: string, ids: readonly string[]) {
+    if (!assertOldCenter(orgId, centersOn())) return [];
     // "*": labs — колонка из миграции #223
-    let q = this.db.from("families").select("*").eq("source", "kiosk");
-    if (ids) q = q.in("id", [...ids]);
-    const { data, error } = await q.limit(2000);
+    const { data, error } = await this.db.from("families").select("*").eq("source", "kiosk").in("id", [...ids]).limit(2000);
     if (error) throw new Error(`книжный модуль: семьи — ${error.message}`);
     return (data ?? []) as ModuleFamilyRow[];
   }

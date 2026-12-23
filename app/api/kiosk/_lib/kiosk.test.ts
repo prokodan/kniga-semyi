@@ -1,3 +1,4 @@
+import { AKNC } from "@/lib/centers/ids";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -43,65 +44,65 @@ describe("карточка и очередь киоска (память)", () =>
 
   it("создаёт семью с source = 'kiosk' и рассказчика, архив — выключен по умолчанию", async () => {
     const { kiosk, repo } = setup();
-    const { family, storyteller } = await kiosk.createElder(elder);
+    const { family, storyteller } = await kiosk.createElder(AKNC, elder);
     expect(family.source).toBe("kiosk");
     expect(family.archive_consent).toBe(false);
     expect(family.name).toContain("Ким Мария");
     expect(storyteller.family_id).toBe(family.id);
     expect(repo.families.get(family.id)?.storytellers.has(storyteller.id)).toBe(true); // интервью-агент знает семью
-    const view = await kiosk.getElder(family.id);
+    const view = await kiosk.getElder(AKNC, family.id);
     expect(view?.storyteller?.id).toBe(storyteller.id);
   });
 
   it("чат 2C-1: регион семьи киоска — страна центра, если передан; иначе колонку не пишем", async () => {
     const { kiosk } = setup();
-    const withRegion = await kiosk.createElder({ ...elder, region: "KZ" });
+    const withRegion = await kiosk.createElder(AKNC, { ...elder, region: "KZ" });
     expect(withRegion.family.region).toBe("KZ");
-    const without = await kiosk.createElder({ ...elder });
+    const without = await kiosk.createElder(AKNC, { ...elder });
     expect(without.family.region).toBeUndefined();
   });
 
   it("чат 2C-7: новая семья киоска — без labs (флагов v2+ нет, языки закрывает правило по источнику)", async () => {
     const { kiosk } = setup();
-    const { family } = await kiosk.createElder({ ...elder });
+    const { family } = await kiosk.createElder(AKNC, { ...elder });
     expect(family.labs ?? []).toEqual([]);
   });
 
   it("#728: пол рассказчика с карточки — в storytellers.gender; без поля колонку не пишем", async () => {
     const { kiosk } = setup();
-    const withGender = await kiosk.createElder({ ...elder, gender: "m" });
+    const withGender = await kiosk.createElder(AKNC, { ...elder, gender: "m" });
     expect(withGender.storyteller.gender).toBe("m");
-    const without = await kiosk.createElder({ ...elder });
+    const without = await kiosk.createElder(AKNC, { ...elder });
     expect(without.storyteller.gender ?? null).toBeNull();
   });
 
   it("не открывает семьи, созданные не в киоске", async () => {
     const { kiosk, families } = setup();
     const { family } = await families.createFamily({ name: "Семья", gift_date: null, contact: null, storyteller: { ...elder, name: "Дед" }, photo: null });
-    expect(await kiosk.getElder(family.id)).toBeNull();
-    expect(await kiosk.setArchiveConsent(family.id, true)).toBe(false);
+    expect(await kiosk.getElder(AKNC, family.id)).toBeNull();
+    expect(await kiosk.setArchiveConsent(AKNC, family.id, true)).toBe(false);
   });
 
   it("галочка архива АКНЦ пишет archive_consent", async () => {
     const { kiosk } = setup();
-    const { family } = await kiosk.createElder(elder);
-    expect(await kiosk.setArchiveConsent(family.id, true)).toBe(true);
-    expect((await kiosk.getElder(family.id))?.family.archive_consent).toBe(true);
+    const { family } = await kiosk.createElder(AKNC, elder);
+    expect(await kiosk.setArchiveConsent(AKNC, family.id, true)).toBe(true);
+    expect((await kiosk.getElder(AKNC, family.id))?.family.archive_consent).toBe(true);
   });
 
   it("волонтёры: новый по имени не дублируется", async () => {
     const { kiosk } = setup();
-    const a = await kiosk.addVolunteer("Анна");
-    const b = await kiosk.addVolunteer("анна");
+    const a = await kiosk.addVolunteer(AKNC, "Анна");
+    const b = await kiosk.addVolunteer(AKNC, "анна");
     expect(b.id).toBe(a.id);
-    expect((await kiosk.listVolunteers()).map((v) => v.name)).toEqual(["Анна"]);
-    expect(await kiosk.getVolunteer("нет-такого")).toBeNull();
+    expect((await kiosk.listVolunteers(AKNC)).map((v) => v.name)).toEqual(["Анна"]);
+    expect(await kiosk.getVolunteer(AKNC, "нет-такого")).toBeNull();
   });
 
   it("очередь дня: старейшины за сегодня с волонтёром и статусами", async () => {
     const { kiosk, repo, families } = setup();
-    const vol = await kiosk.addVolunteer("Анна");
-    const { family, storyteller } = await kiosk.createElder(elder);
+    const vol = await kiosk.addVolunteer(AKNC, "Анна");
+    const { family, storyteller } = await kiosk.createElder(AKNC, elder);
     await families.saveConsent(storyteller.id, `${family.id}/${storyteller.id}/consent-x.webm`);
     await repo.createSession({ family_id: family.id, storyteller_id: storyteller.id, mode: "kiosk", volunteer_id: vol.id, state: {} as never });
     const s = await families.createStory(family.id, {
@@ -115,7 +116,7 @@ describe("карточка и очередь киоска (память)", () =>
     });
     families.stories.get(s.id)!.status = "ready";
 
-    const q = await kiosk.queue(new Date(Date.now() - 60_000));
+    const q = await kiosk.queue(AKNC, new Date(Date.now() - 60_000));
     expect(q).toHaveLength(1);
     expect(q[0]).toMatchObject({ familyId: family.id, name: "Ким Мария", consent: true, archive: false, volunteer: "Анна" });
     expect(q[0]!.stories).toEqual({ total: 1, ready: 1, working: 0, failed: 0, skipped: 0 });
@@ -131,9 +132,9 @@ describe("карточка и очередь киоска (память)", () =>
       parent_story_id: null,
     });
     families.stories.get(refused.id)!.status = "skipped";
-    const q2 = await kiosk.queue(new Date(Date.now() - 60_000));
+    const q2 = await kiosk.queue(AKNC, new Date(Date.now() - 60_000));
     expect(q2[0]!.stories).toEqual({ total: 1, ready: 1, working: 0, failed: 0, skipped: 1 });
-    expect(await kiosk.queue(new Date(Date.now() + 60_000))).toHaveLength(0); // вчерашних не показываем
+    expect(await kiosk.queue(AKNC, new Date(Date.now() + 60_000))).toHaveLength(0); // вчерашних не показываем
   });
 });
 

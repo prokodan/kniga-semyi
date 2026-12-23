@@ -16,6 +16,7 @@ import { Ctl, EASE, EASE_OUT, flipFrom, fontsReady, IDENTITY, STOP } from "@/com
 import { Shelves, toRows } from "@/components/kiosk/books/Shelves";
 import { bookUnits } from "@/components/kiosk/show2/pages";
 import type { ShowBook } from "@/components/kiosk/show2/types";
+import { useCenterName } from "@/components/center/CenterName";
 
 const LIFT_MS = 650;
 const OPEN_MS = 850;
@@ -91,6 +92,7 @@ export function ArchiveBooks({
   /** Д4a: наибольшая ширина страницы (max-w), чтобы полки не заходили под панель на широком экране */
   maxWidth?: number;
 }) {
+  const org = useCenterName();
   const c = v3 ? V3 : LEGACY;
   const S = v3 ? SIZES_V3 : SIZES;
   const [view, setView] = useState<{ w: number; h: number } | null>(null);
@@ -409,7 +411,7 @@ export function ArchiveBooks({
   if (books.length === 0) {
     return (
       <p className={c.empty}>
-        В архиве пока нет книг. Они появятся здесь, когда семья отметит «в архив АКНЦ» и главы соберутся.
+        В архиве пока нет книг. Они появятся здесь, когда семья отметит «в архив {org.of}» и главы соберутся.
       </p>
     );
   }

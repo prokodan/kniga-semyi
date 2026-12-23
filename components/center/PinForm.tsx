@@ -5,7 +5,7 @@ import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { btnCls, centerSend, inputCls } from "./ui";
 import { CV3 } from "./v3";
 
-// Вход в кабинет АКНЦ по PIN центра (CENTER_PIN, А1е — не ADMIN_PIN). Проверка — на сервере (/api/center/login).
+// Вход в кабинет по общему PIN центра (CENTER_PIN, А1е — не ADMIN_PIN). Проверка — на сервере (/api/center/login).
 // Д4a (флаг design_v3): v3 — те же поле, ошибка и кнопка, вид карточки v3.
 export function PinForm({ v3 = false }: { v3?: boolean }) {
   const router = useRouter();
