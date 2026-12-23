@@ -390,9 +390,12 @@ describe("программа сама предлагает «Это один ч�
     const [mine, theirs] = [(await asked(a))!, (await asked(b))!];
     expect(theirs).toMatchObject({ family: b.familyId, own: mine.person, of: a.familyId, person: mine.own });
     expect(new Set([mine.own, mine.person])).toEqual(new Set([a.book.id("mother"), b.book.id("mother")]));
+    const veras = async () => ((await layerOf(b))!.model.nodes ?? []).filter((n) => /Вера/.test(n.name)).length;
+    expect(await veras()).toBe(2);
     const was = await linked(a, "active");
     expect(await say(a, mine, "yes")).toBe("/account/rod?r=asked");
     expect(await linked(a, "active")).toBe(was); // одного «да» мало
+    expect(await veras()).toBe(2);
     expect((await asked(a))?.own).not.toBe(mine.own); // о той же паре второй раз не спрашиваем
     as(b.accountId);
     const html = await page(RodPage);
@@ -400,6 +403,7 @@ describe("программа сама предлагает «Это один ч�
     expect(has(html, "rod-same")).toBe(false); // и пока он один
     expect(await went(pairAction(form({ family: b.familyId, link: hidden(html, "link")[0]!, answer: "yes" })))).toBe("/account/rod?r=linked");
     expect(await linked(a, "active")).toBe(was + 1);
+    expect(await veras()).toBe(1);
   });
 
   it("обе ответили «да» со своих открытых экранов — соединились, а не ошибка", async () => {
