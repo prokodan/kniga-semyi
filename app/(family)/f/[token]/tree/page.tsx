@@ -21,6 +21,8 @@ import { newBookOffer } from "@/lib/payments/second-book";
 import { bookHrefs, hasFamilyLayer } from "@/lib/account/family-tree";
 import { familyLayerByLink, type FamilyLayerView, type LayerViewer } from "@/lib/tree/family-layer";
 import { bookCaptions } from "@/lib/tree/family-view";
+import { RodHead } from "./_ui/RodHead";
+import { rodOnTree } from "./rod";
 import { separateInTree, spellInTree } from "@/app/account/links/actions";
 
 export const dynamic = "force-dynamic";
@@ -33,18 +35,18 @@ export async function generateMetadata(): Promise<Metadata> {
 // без ИИ), правится здесь. На древе — книга рассказчика и «Записать историю мамы» (вторая книга в семье).
 // Р3в (флаг family_tree, docs/v3/ROD.md §4, §6): ?layer=family — одно древо из книг владельца, только просмотр. Владелец видит все
 // свои книги; соавтор и читатель — те, куда приглашены, остальных людей — числом; рассказчик по ссылке — если владелец включил
-// показ. Остальным — древо книги, как раньше, и по прямому адресу: слой отдаёт lib/tree/family-layer.ts, права проверяет он.
+// показ. Р5г (флаг rod_v1): ?layer=rod — древо Рода, только владельцу и соавтору, см. ./rod.ts. Остальным — древо книги, как раньше, и по прямому адресу: слой отдаёт lib/tree/family-layer.ts, права проверяет он.
 export default async function TreePage({
   params,
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ book?: string; open?: string; focus?: string; layer?: string }>;
+  searchParams: Promise<{ book?: string; open?: string; focus?: string; layer?: string; rod?: string; hint?: string }>;
 }) {
   const { token } = await params;
   const { t, tp } = await getT();
   await toFamilyRegion(token, `/f/${token}/tree`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
-  const { book, open, focus, layer: wanted } = await searchParams;
+  const { book, open, focus, layer: wanted, rod: rodId, hint } = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   const { family, storytellers, stories } = view;
@@ -59,12 +61,15 @@ export default async function TreePage({
   // #277: большие семьи — ветки «сбоку» свёрнуты; ?open=<id>,<id> — развёрнутые, ?open=all — все
   const opened = open === "all" ? "all" : (open ?? "").split(",").filter((x) => /^[0-9a-f-]{8,40}$/i.test(x)).slice(0, 50);
   const collapse: { open: string[] | "all" } = { open: opened };
-  const me = flag("family_tree") ? await currentAccount() : null;
+  const me = flag("family_tree") || flag("rod_v1") ? await currentAccount() : null;
   const hasLayers = await hasFamilyLayer(token);
   const layer = hasLayers && wanted === "family" ? await readLayer(token, { viewer, opened, layout: { collapse } }) : null;
-  const model = layer?.model ?? (await loadTree(family.id, { write: true, viewer, layout: { collapse } })).model;
+  // Р5г (флаг rod_v1): слой «Род» — владельцу и соавтору книги, которая в Роде; остальным null, и на странице ничего не меняется
+  const rod = flag("rod_v1") ? await rodOnTree(me, { token, familyId: family.id, wanted: wanted === "rod", hint: isId(hint), rodId: isId(rodId), viewer, opened, layout: { collapse } }, t) : null;
+  const rodLayer = rod?.layer ?? null;
+  const model = rodLayer?.model ?? layer?.model ?? (await loadTree(family.id, { write: true, viewer, layout: { collapse } })).model;
 
-  const everyone = [...model.nodes, ...model.hidden, ...model.others];
+  const everyone = [model, ...(rodLayer?.islands ?? []).map((i) => i.model)].flatMap((m) => [...m.nodes, ...m.hidden, ...m.others]);
   const urls = await photoUrls(everyone.map((n) => n.photo)).catch(() => ({}) as Record<string, string>);
   const photos: Record<string, string> = {};
   for (const n of everyone) {
@@ -84,7 +89,9 @@ export default async function TreePage({
   const startQuery = recordStartQuery(family, storytellers.find((s) => s.id === viewer) ?? null);
 
   const base = `/f/${token}/tree`;
-  const treeBase = layer ? `${base}?layer=family` : base;
+  const treeBase = rodLayer ? `${base}?layer=rod&rod=${rodLayer.rodId}` : layer ? `${base}?layer=family` : base;
+  const shownLayer = rodLayer ? "rod" : layer ? "family" : "book";
+  const hasRod = Boolean(rod && (rod.rods.length || rod.away));
   const names = layer ? await layerNames(me, layer, everyone, family.id, token) : null;
   const list = (ids: readonly string[]) => ids.map((id) => names?.captions[id]).filter(Boolean).join(", ");
 
@@ -104,24 +111,26 @@ export default async function TreePage({
           {t("tree.title")}{showKo && <span className="text-ink-soft" lang="ko"> · 가계도</span>}
         </h1>
         <p className="text-ink-soft">
-          {t(!layer ? "tree.lead" : layer.canLink ? "fam.lead" : "fam.lead.guest")}
+          {t(rodLayer ? "rt.lead" : !layer ? "tree.lead" : layer.canLink ? "fam.lead" : "fam.lead.guest")}
         </p>
       </header>
 
-      {hasLayers && (
+      {(hasLayers || hasRod) && (
         <nav aria-label={t("fam.layer.aria")} className="flex flex-wrap items-center gap-2" data-testid="tree-layers">
           {(
             [
               ["book", t("fam.layer.book"), base],
-              ["family", t("fam.layer.family"), `${base}?layer=family`],
+              ...(hasLayers ? [["family", t("fam.layer.family"), `${base}?layer=family`] as const] : []),
+              ...(hasRod ? [["rod", t("rt.layer"), `${base}?layer=rod`] as const] : []),
             ] as const
           ).map(([key, label, href]) => (
-            <Link key={key} href={href} aria-current={(layer ? "family" : "book") === key ? "page" : undefined} className={chip((layer ? "family" : "book") === key)} data-testid={`layer-${key}`}>
+            <Link key={key} href={href} aria-current={shownLayer === key ? "page" : undefined} className={chip(shownLayer === key)} data-testid={`layer-${key}`}>
               {label}
             </Link>
           ))}
         </nav>
       )}
+      {rod && hasRod && wanted === "rod" && <RodHead page={rod} base={base} note={noteCls} chip={chip} t={t} tp={tp} />}
       {hasLayers && wanted === "family" && !layer && (
         <p role="status" className={noteCls} data-testid="family-layer-err">
           {t("fam.err")}
@@ -162,7 +171,7 @@ export default async function TreePage({
           {storytellers.map((s) => (
             <Link
               key={s.id}
-              href={layer ? `${treeBase}&book=${s.id}` : `/f/${token}/tree?book=${s.id}`}
+              href={treeBase !== base ? `${treeBase}&book=${s.id}` : `/f/${token}/tree?book=${s.id}`}
               aria-current={s.id === viewer ? "page" : undefined}
               className={`inline-flex min-h-12 items-center rounded-button border px-4 ${s.id === viewer ? "border-ink bg-paper-deep font-semibold" : "border-line bg-paper text-ink-soft"}`}
             >
@@ -173,8 +182,8 @@ export default async function TreePage({
       )}
 
       <TreeView
-        links={{ tree: treeBase, names: `/f/${token}/names`, book: `/book/${token}`, chapterQuery: `?token=${encodeURIComponent(token)}`, recordFrom: canWrite ? token : null, recordPayer, secondBookOffer, recordPerson: canWrite && flag("family_tree") }}
-        caps={pageCapabilities(canWrite && !layer)}
+        links={{ tree: treeBase, names: `/f/${token}/names`, book: `/book/${token}`, chapterQuery: `?token=${encodeURIComponent(token)}`, recordFrom: canWrite && !rodLayer ? token : null, recordPayer, secondBookOffer, recordPerson: canWrite && !rodLayer && flag("family_tree") }}
+        caps={pageCapabilities(canWrite && !layer && !rodLayer)}
         actions={{ tree: treeAction.bind(null, token), photo: treePhotoAction.bind(null, token) }}
         familyName={family.name}
         model={model}
@@ -187,12 +196,14 @@ export default async function TreePage({
         opened={opened}
         focusId={focus && everyone.some((n) => n.id === focus) ? focus : null}
         startQuery={startQuery}
-        family={layer && names ? { familyId: family.id, cards: layer.cards, captions: names.captions, books: names.books, branches: layer.branches.map(({ gate, count }) => ({ gate, count })), open: layer.opened, separate: layer.canLink ? separateInTree : null, spell: layer.canLink && flag("family_names") ? spellInTree : null } : null}
+        own={rod?.own ?? null}
+        family={rod?.family ? rod.family : layer && names ? { familyId: family.id, cards: layer.cards, captions: names.captions, books: names.books, branches: layer.branches.map(({ gate, count }) => ({ gate, count })), open: layer.opened, separate: layer.canLink ? separateInTree : null, spell: layer.canLink && flag("family_names") ? spellInTree : null } : null}
       />
     </main>
   );
 }
 
+const isId = (v: string | undefined) => (v && /^[0-9a-f-]{36}$/i.test(v) ? v.toLowerCase() : null);
 const noteCls = "flex flex-col gap-3 rounded-card border border-line bg-paper-deep px-4 py-3";
 const chip = (on: boolean) => `inline-flex min-h-12 items-center rounded-button border px-4 ${on ? "border-ink bg-paper-deep font-semibold" : "border-line bg-paper text-ink-soft"}`;
 

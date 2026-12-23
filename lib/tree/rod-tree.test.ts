@@ -219,22 +219,24 @@ describe("случай 4: книга в двух Родах — каждый в�
 
   it("линия для хранилища: кто внутри и сколько людей родня перестанет видеть", () => {
     const p = { rules: ALL, now, hidden: new Set<string>(), deceased: new Set<string>(), consented: new Set<string>(), hideChildren: false };
-    const line = rodLine(open(couple.src), [couple.id("father")], p);
+    const line = rodLine(open(couple.src), { anchors: [couple.id("father")] }, p);
     expect([...line.inside].sort()).toEqual(["me", "father", "mother", "brother", "husband", "son", "swife", "girl", "baby"].map((k) => couple.id(k)).sort());
     expect(line.outside).toBe(5);
-    expect(rodLine(open(couple.src), [couple.id("father")], { ...p, hidden: new Set([couple.id("hniece")]) }).outside).toBe(4); // скрытую и так не видят
+    expect(rodLine(open(couple.src), { anchors: [couple.id("father")] }, { ...p, hidden: new Set([couple.id("hniece")]) }).outside).toBe(4); // скрытую и так не видят
   });
 
   it("неизвестный режим — как линия: строже", () => {
     expect(has(mumRod({ mode: "что-то новое" as RodMode, opened: "all" }), "Борис")).toBe(false);
   });
 
-  it("два якоря — линии складываются; якоря нет — линия от рассказчика", () => {
+  it("два якоря — линии складываются; якоря нет — линия от рассказчика, который назвал родство; нет и его — никого", () => {
     const book = open(couple.src);
-    expect(ancestorLine(book, [couple.id("father"), couple.id("hfather")]).has(couple.id("hniece"))).toBe(true);
-    const own = ancestorLine(book, []);
+    expect(ancestorLine(book, { anchors: [couple.id("father"), couple.id("hfather")] }).has(couple.id("hniece"))).toBe(true);
+    const own = ancestorLine(book, { anchors: [], narrators: [couple.src.storytellers[0]!.id] });
     expect(own.has(couple.id("mother"))).toBe(true);
     expect(own.has(couple.id("hfather"))).toBe(false);
+    expect(ancestorLine(book, { anchors: [] }).size).toBe(0);
+    expect(ancestorLine(book, { anchors: ["чужой"], narrators: ["чужой"] }).size).toBe(0);
   });
 });
 

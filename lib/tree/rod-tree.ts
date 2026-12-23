@@ -13,7 +13,7 @@ import type { Claim, TreeEdge, TreeSource } from "./build";
 import { parseKin, type Kin } from "./kinship";
 import { parseKinPhrase } from "./kin-phrase";
 import { labelFor } from "./labels";
-import { byDistance, cardOf, claimPath, Kinship, mainMember, mergeEntity, People, reachFrom, stepGraph, type FamilyBranch, type FamilyCard, type LayerBook, type Member, type Step, type Steps, type TiePath } from "./layers";
+import { bookPeople, byDistance, cardOf, claimPath, Kinship, mainMember, mergeEntity, People, reachFrom, stepGraph, type FamilyBranch, type FamilyCard, type LayerBook, type Member, type PersonSide, type Step, type Steps, type TiePath } from "./layers";
 import { layoutTree, type LayoutOptions, type TreeModel } from "./layout";
 import type { RodBook } from "./project";
 
@@ -205,6 +205,33 @@ export function assembleRod(home: LayerBook, others: readonly RodBook[], rod: { 
     }
   }
   return { model: top.model, cards: top.cards, branches: top.branches, dashed: top.dashed, opened: top.opened, islands };
+}
+
+/** Человек Рода глазами книги */
+export interface RodPerson {
+  /** Есть и в открытой книге */
+  mine: boolean;
+  /** Его видимые записи — id людей */
+  ids: string[];
+  /** Чужая запись: имя и годы, как их разрешила её книга */
+  side: PersonSide;
+}
+
+/** Все, кого Род показывает этой книге (свёрнутые — тоже), без раскладки: числа «что исчезнет» и имена для вопросов. */
+export function rodPeople(home: LayerBook, others: readonly RodBook[], links: readonly RodLink[]): RodPerson[] {
+  const guests = others.filter((b) => b.familyId !== home.familyId);
+  const people = new People([home, ...guests], links.flatMap(linkRow));
+  const sides = new Map<string, { mine: boolean; ids: string[]; side: PersonSide }>();
+  for (const b of guests) {
+    for (const side of bookPeople(b)) {
+      if (b.masked.has(side.personId)) continue;
+      const key = people.key(side.personId);
+      const at = sides.get(key);
+      if (at) at.ids.push(side.personId);
+      else sides.set(key, { mine: people.of(key).some((m) => m.familyId === home.familyId), ids: [side.personId], side });
+    }
+  }
+  return [...sides.values()];
 }
 
 /** Скрепка Рода → скрепка сборки. Ждёт ответа или на паузе — её как нет. */

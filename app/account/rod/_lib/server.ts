@@ -70,15 +70,38 @@ export const NOTICE = {
   already: "rod.r.already",
   expired: "rod.r.expired",
   gone: "rod.r.gone",
-  second: "rod.r.second",
+  second: "rt.second.text",
+  two: "rt.m.mode.two",
   full: "rod.r.full",
   theirs: "rod.r.theirs",
   region: "rod.r.region",
   owner: "rod.r.owner",
   fail: "rod.r.fail",
+  // Р5г: древо Рода
+  linked: "rt.r.linked",
+  asked: "rt.r.asked",
+  kin: "rt.r.kin",
+  cut: "rt.r.cut",
+  apart: "rt.r.apart",
+  kinword: "rt.r.kinword",
+  unseen: "rt.person",
+  hint_no: "rt.hint.rejected",
+  hint_gone: "rt.hint.gone",
+  blocked: "rt.r.blocked",
+  unblocked: "rt.r.unblocked",
+  left: "rt.r.left",
+  excluded: "rt.r.excluded",
+  saved: "rt.r.saved",
+  added: "rt.r.added",
+  unhid: "rt.unhid",
+  away: "rt.away.closed",
+  task: "rt.r.task",
+  task_ours: "rt.r.task.ours",
+  choose: "rt.r.choose",
+  sponsor: "rt.r.sponsor",
 } as const satisfies Record<string, Key>;
 export type Notice = keyof typeof NOTICE;
-export const GOOD: ReadonlySet<Notice> = new Set<Notice>(["sent", "confirmed", "declined", "revoked", "accepted"]);
+export const GOOD: ReadonlySet<Notice> = new Set<Notice>(["sent", "confirmed", "declined", "revoked", "accepted", "linked", "asked", "kin", "cut", "apart", "hint_no", "blocked", "unblocked", "left", "excluded", "saved", "added", "unhid", "task", "task_ours"]);
 export const noticeOf = (r: string | undefined): Notice | null => (r && Object.hasOwn(NOTICE, r) ? (r as Notice) : null);
 
 const REFUSED: Record<RodError["code"], Notice> = {
@@ -87,17 +110,17 @@ const REFUSED: Record<RodError["code"], Notice> = {
   own_book: "own_book",
   already: "already",
   expired: "expired",
-  choose_rod: "second",
+  choose_rod: "choose",
   warning: "ok",
   warning_theirs: "theirs",
   second_rod: "second",
-  not_sponsor: "fail",
+  not_sponsor: "sponsor",
   full_families: "full",
   full_books: "full",
   full_people: "full",
-  two_rods: "second",
+  two_rods: "two",
   wrong_person: "person",
-  asked_away: "fail",
+  asked_away: "away",
 };
 /** Отказ сервиса → текст; всё неизвестное — «не получилось», причина только в логе. */
 export function refused(e: unknown, what: string): Notice {

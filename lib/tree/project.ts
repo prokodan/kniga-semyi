@@ -8,7 +8,7 @@
 //
 // Линия и дальность считаются по полному древу книги, и только потом убираются скрытые (§3.6).
 import { personView, type DisplayRules, type PersonView } from "@/lib/rod/rules";
-import type { RodLine } from "@/lib/rod/state";
+import type { LineStart, RodLine } from "@/lib/rod/state";
 import type { RodMode } from "@/lib/types";
 import type { TreePerson } from "./build";
 import { parseKin, plainName } from "./kinship";
@@ -57,18 +57,21 @@ const narratorsOf = (book: LayerBook): Map<string, string> =>
 const known = (book: LayerBook, ids: Iterable<string>) => [...new Set([...ids].map((id) => book.canon(id)))].filter((id) => book.members.has(id));
 
 /**
- * Линия предка (§3.3, §3.6). Якорей несколько — линии складываются; якоря нет — от рассказчика. Свёрнуто в правила:
+ * Линия предка (§3.3, §3.6). Якорей несколько — линии складываются; якоря нет — от рассказчика, который ответил «Кто он вашему
+ * рассказчику?». Нет и ответа — не видно никого: линия «просто от рассказчика» показала бы второму Роду родню первого (§8.7).
+ * Свёрнуто в правила:
  *   вверх   — якоря и все их известные предки;
  *   вбок    — брат или сестра любого из них без общего родителя в древе (и брат брата): дети общих неизвестных родителей;
  *   вниз    — все потомки тех и других;
  *   супруги — всех этих людей, и второй родитель их детей. Родня супруга и известный родитель такого брата — вне линии.
  * Не ясно, входит ли человек, — не входит: брат потомка, у которого нет общего с ним родителя, остаётся за линией.
  */
-export function ancestorLine(book: LayerBook, anchors: readonly string[]): Set<string> {
+export function ancestorLine(book: LayerBook, from: LineStart): Set<string> {
   const { steps, kin } = stepsOf(book);
   const by = (step: string) => (id: string) => steps(id).filter((s) => s.step === step).map((s) => s.to);
-  const own = known(book, anchors);
-  const start = own.length ? own : book.model.viewer && book.members.has(book.model.viewer) ? [book.model.viewer] : [];
+  const own = known(book, from.anchors);
+  const told = narratorsOf(book);
+  const start = own.length ? own : (from.narrators ?? []).flatMap((s) => told.get(s) ?? []);
   const up = walk(start, by("P"));
   const related = (a: string, b: string) => kin.common(a, b).parents.length > 0;
   const side = walk(up, (id) => by("B")(id).filter((x) => !related(id, x)));
@@ -123,6 +126,8 @@ export interface Projection extends RodPrivacy {
   mode: RodMode;
   /** Якоря этой книги в этом Роде */
   anchors: readonly string[];
+  /** Её рассказчики, ответившие «Кто он вашему рассказчику?»: линия от них, пока якоря нет */
+  narrators?: readonly string[];
   /** Все её люди со скрепками этого Рода */
   linked?: readonly string[];
 }
@@ -131,7 +136,7 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function projectBook(book: LayerBook, p: Projection): RodBook {
   const tree = treePeople(book, [...p.anchors, ...(p.linked ?? [])]);
-  const line = p.mode === "all" ? null : ancestorLine(book, p.anchors); // всё, кроме явного «всё древо», — линия
+  const line = p.mode === "all" ? null : ancestorLine(book, p); // всё, кроме явного «всё древо», — линия
   const inside = (id: string) => tree.has(id) && (!line || line.has(id));
   const views = rodViews(book, p);
   const narrators = new Map([...narratorsOf(book)].filter(([, id]) => inside(id)));
@@ -223,9 +228,9 @@ function foreign(m: Member, view: PersonView, narrator: boolean): Member {
  * Линия книги для хранилища Рода (lib/rod/state.ts): какие её люди остаются в режиме «только линия предка» — со склеенными записями,
  * и сколько людей, которых родня видит сейчас, она видеть перестанет.
  */
-export function rodLine(book: LayerBook, anchors: readonly string[], privacy: RodPrivacy): RodLine {
-  const tree = treePeople(book, anchors);
-  const line = ancestorLine(book, anchors);
+export function rodLine(book: LayerBook, from: LineStart, privacy: RodPrivacy): RodLine {
+  const tree = treePeople(book, from.anchors);
+  const line = ancestorLine(book, from);
   const inside = new Set(book.source.entities.filter((e) => e.kind === "person" && line.has(book.canon(e.id))).map((e) => e.id));
   for (const id of line) inside.add(id);
   const views = rodViews(book, privacy);

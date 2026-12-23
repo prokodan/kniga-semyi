@@ -3,40 +3,10 @@
 // «Понимаю». Права — lib/authz (владелец; ссылка и подтверждение — со свежим кодом), ещё раз — lib/rod/service.ts. Токена ссылки в
 // адресах кабинета и в логах нет.
 import { redirect } from "next/navigation";
-import { currentAccount } from "@/lib/auth/server";
-import type { FamilyAction } from "@/lib/authz";
-import { AuthzError, requireMemberAction } from "@/lib/authz/server";
-import type { RodActor, RodService } from "@/lib/rod/service";
-import { isPersonId } from "@/lib/tree/family-layer";
-import { enterFamilyRegion } from "@/lib/voices/server";
 import { ROD_OWNER } from "@/lib/account/rod-books";
-import { refused, ROD_FRESH, rodScreens, said, type Notice } from "./_lib/server";
-
-const PAGE = "/account/rod";
-const id = (fd: FormData, k: string) => {
-  const v = String(fd.get(k) ?? "").toLowerCase();
-  return isPersonId(v) ? v : null;
-};
-const back = (r: Notice, page = PAGE): never => redirect(`${page}${page.includes("?") ? "&" : "?"}r=${r}`);
-
-/** Кто и можно ли: владелец книги из формы. Нужен новый код — на ту же страницу с его формой. */
-async function gate(fd: FormData, action: FamilyAction, page = PAGE): Promise<{ s: RodService; by: RodActor }> {
-  const s = rodScreens();
-  const familyId = id(fd, "family");
-  if (!s || !familyId) redirect("/account");
-  await enterFamilyRegion(familyId);
-  try {
-    const a = await requireMemberAction(familyId, action);
-    if (a.kind === "member") return { s, by: { accountId: a.accountId, familyId } };
-  } catch (e) {
-    if (!(e instanceof AuthzError)) {
-      console.warn(`[rod] право не проверено: ${said(e)}`); // i18n-ok
-      back("fail", page);
-    } else if (e.verdict === "no_actor" && !(await currentAccount())) redirect(`/login?next=${encodeURIComponent(page)}`);
-    else if (e.verdict === "need_reauth") redirect(`${page}${page.includes("?") ? "&" : "?"}reauth=1#reauth`);
-  }
-  return back("owner", PAGE);
-}
+import { RodError } from "@/lib/rod/state";
+import { back, gate, id, PAGE, press } from "./_lib/act";
+import { refused, ROD_FRESH, type Notice } from "./_lib/server";
 
 /** Шаг 2 → 3: «Получить ссылку». */
 export async function createInviteAction(fd: FormData) {
@@ -50,7 +20,9 @@ export async function createInviteAction(fd: FormData) {
   let r: Notice | null = null;
   try {
     await s.acceptWarning(by);
-    made = (await s.invite(by, { anchor: person })).id;
+    // Р5г, случай 11: книга уже в Роде — зовём в него или в «Отдельный Род»
+    const rod = fd.get("rod") === "new" ? { separate: true } : { rod: id(fd, "rod") };
+    made = (await s.invite(by, { anchor: person, ...rod })).id;
   } catch (e) {
     r = refused(e, "ссылка не создана"); // i18n-ok
   }
@@ -58,26 +30,31 @@ export async function createInviteAction(fd: FormData) {
   redirect(`${step1}&made=${made}`);
 }
 
-/** Одно нажатие владельца, ответ — на «Ваш Род». */
-async function press(fd: FormData, action: FamilyAction, done: Notice, act: (s: RodService, by: RodActor) => Promise<void>) {
-  const { s, by } = await gate(fd, action);
-  const r = await act(s, by).then(
-    () => done,
-    (e: unknown) => refused(e, `не вышло «${done}»`), // i18n-ok
-  );
-  back(r);
-}
-
 export async function revokeInviteAction(fd: FormData) {
   await press(fd, ROD_OWNER, "revoked", (s, by) => s.revokeInvite(by, id(fd, "invite") ?? ""));
 }
 
-/** «Да, это наши». Текст предупреждения сменился после приглашения — «Понимаю» пришло вместе с ответом. */
+/**
+ * «Да, это наши». Текст предупреждения сменился после приглашения — «Понимаю» пришло вместе с ответом. Нужно выбрать Род или понять, что
+ * первый Род сузится до линии предка (§8.7), — сначала экран confirm; оттуда ответ приходит с rod и second.
+ */
 export async function confirmAction(fd: FormData) {
-  await press(fd, ROD_FRESH, "confirmed", async (s, by) => {
-    if (fd.get("ok") === "1") await s.acceptWarning(by);
-    await s.confirm(by, id(fd, "guest") ?? "");
-  });
+  const guest = id(fd, "guest") ?? "";
+  const step = `${PAGE}/confirm?book=${id(fd, "family")}&guest=${guest}`;
+  let ask = false;
+  await press(
+    fd,
+    ROD_FRESH,
+    "confirmed",
+    async (s, by) => {
+      if (fd.get("ok") === "1") await s.acceptWarning(by);
+      await s.confirm(by, guest, { rod: id(fd, "rod"), secondOk: fd.get("second") === "1" }).catch((e: unknown) => {
+        ask = e instanceof RodError && (e.code === "choose_rod" || e.code === "second_rod");
+        throw e;
+      });
+    },
+    { page: fd.get("step") === "1" ? step : PAGE, after: PAGE, failed: () => (ask ? step : null) },
+  );
 }
 
 /** «Не знаю этих людей» */

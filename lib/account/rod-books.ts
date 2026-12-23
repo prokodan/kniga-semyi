@@ -29,3 +29,8 @@ export async function peopleOf({ family_id: familyId }: Pick<MyFamily, "family_i
   const [{ source }, spellings] = await Promise.all([loadTree(familyId, { write: true }), loadSpellings(familyId)]);
   return bookPeople(layerBook(source, { spellings }));
 }
+
+/** Рассказчики своей книги (из ownBooks): к кому относится «Кем приходится?». Здесь id рассказчика, а не человека древа. */
+export async function tellersOf({ family_id: familyId }: Pick<MyFamily, "family_id">): Promise<{ id: string; name: string }[]> {
+  return (await loadTree(familyId, { write: false })).source.storytellers.map(({ id, name }) => ({ id, name }));
+}

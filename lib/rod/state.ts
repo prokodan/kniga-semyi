@@ -77,8 +77,14 @@ export interface RodLine {
   inside: ReadonlySet<string>;
   outside: number | null;
 }
-/** Ключ линии: книга и её якоря по порядку. */
-export const lineKey = (family: string, anchors: readonly string[]): string => [family, ...[...anchors].sort()].join(" ");
+/** Откуда считать линию книги в Роде: её люди-якоря; нет их — рассказчики, ответившие «Кто он вашему рассказчику?». Нет ни тех, ни других — линии нет. */
+export interface LineStart {
+  anchors: readonly string[];
+  /** id рассказчиков (storytellers) */
+  narrators?: readonly string[];
+}
+/** Ключ линии: книга, её якоря и ответившие рассказчики по порядку. */
+export const lineKey = (family: string, anchors: readonly string[], narrators: readonly string[] = []): string => [family, ...[...anchors].sort(), ...(narrators.length ? ["~", ...[...narrators].sort()] : [])].join(" ");
 
 export interface PlanInput {
   world: RodWorld;
@@ -95,13 +101,16 @@ export interface PlanInput {
 export const joinedBy = (v: RodInvite, m: Pick<RodMember, "rod_id" | "family_id" | "requested_at">): boolean =>
   v.rod_id === m.rod_id && v.used_by === m.family_id && ms(v.used_at) === ms(m.requested_at);
 
+/** Чьи рассказчики книги ответили «Кто он вашему рассказчику?» в этом Роде */
+export const narratorsWho = (claims: readonly RodKinClaim[], rod: string, family: string): string[] => [...new Set(claims.filter((c) => c.rod_id === rod && c.family_id === family).map((c) => c.storyteller_id))].sort();
+
 type Pair = { family: string; person: string };
 const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
 
 export class RodPlan {
   readonly ops: RodOp[] = [];
   /** Какие линии понадобились: вызывающий считает их и строит план ещё раз. */
-  readonly wanted = new Map<string, { family: string; anchors: string[] }>();
+  readonly wanted = new Map<string, { family: string; anchors: string[]; narrators: string[] }>();
   private readonly w: RodWorld;
   private readonly at: string;
 
@@ -141,8 +150,18 @@ export class RodPlan {
   /** Владельцы Рода; книга без владельца — сама себе семья */
   private house = (family: string): string => this.owner(family) ?? family;
 
-  /** Якоря книги в Роде: скрепки «общий предок» и предок, через которого она пригласила семью, что сейчас в этом Роде. */
+  /**
+   * Якоря книги в Роде. Общего предка ещё не назвали — свои люди, которых уже соединили с роднёй или предложила соединить сама книга:
+   * через них семьи и знают друг друга. Чужое предложение без ответа не считается.
+   */
   anchors(rod: string, family: string): string[] {
+    const own = this.ancestors(rod, family);
+    if (own.length) return own;
+    const links = [...this.linksOf(rod, family), ...this.w.links.filter((l) => l.rod_id === rod && l.state === "pending" && l.proposed_family === family)];
+    return [...new Set(links.map((l) => (l.family_a === family ? l.person_a : l.person_b)))].sort();
+  }
+  /** Скрепки «общий предок» и предок, через которого книга пригласила семью, что сейчас в этом Роде. */
+  private ancestors(rod: string, family: string): string[] {
     const out = new Set<string>();
     for (const l of this.linksOf(rod, family)) if (l.origin === "anchor") out.add(l.family_a === family ? l.person_a : l.person_b);
     for (const v of this.w.invites) {
@@ -153,8 +172,9 @@ export class RodPlan {
 
   private line(rod: string, family: string): RodLine {
     const anchors = this.anchors(rod, family);
-    const key = lineKey(family, anchors);
-    this.wanted.set(key, { family, anchors });
+    const narrators = narratorsWho(this.w.claims, rod, family);
+    const key = lineKey(family, anchors, narrators);
+    this.wanted.set(key, { family, anchors, narrators });
     const known = this.i.lines?.get(key);
     return known ? { inside: new Set([...known.inside, ...anchors]), outside: known.outside } : { inside: new Set(anchors), outside: null };
   }
@@ -592,7 +612,7 @@ export class RodPlan {
 
   /** Книга осталась без общего предка — якорем становится её самая ранняя действующая скрепка. */
   private keepAnchor(rod: string, family: string) {
-    if (!this.member(rod, family) || this.anchors(rod, family).length) return;
+    if (!this.member(rod, family) || this.ancestors(rod, family).length) return;
     const l = this.linksOf(rod, family)[0];
     if (l) this.putLink({ ...l, origin: "anchor" });
   }
@@ -851,3 +871,30 @@ export class RodPlan {
     return this.ops;
   }
 }
+
+/** Состав, скрепки и ответы после шагов плана: для «что исчезнет» до того, как решение приняли. Приглашения и подсказки здесь не нужны. */
+export function applyOps(w: RodWorld, ops: readonly RodOp[]): RodWorld {
+  let { members, links, claims } = w;
+  const put = <T extends { id: string }>(rows: T[], row: T): T[] => (rows.some((x) => x.id === row.id) ? rows.map((x) => (x.id === row.id ? { ...x, ...row } : x)) : [...rows, row]);
+  for (const o of ops) {
+    if (o.op === "member.put") members = [...members.filter((m) => !(m.rod_id === o.member.rod_id && m.family_id === o.member.family_id)), o.member];
+    else if (o.op === "member.drop") members = members.filter((m) => !(m.rod_id === o.rod && m.family_id === o.family));
+    else if (o.op === "link.put") links = put(links, o.link);
+    else if (o.op === "link.drop") links = links.filter((l) => l.id !== o.id);
+    else if (o.op === "claim.put") claims = put(claims, o.claim);
+    else if (o.op === "claim.drop") claims = claims.filter((c) => c.id !== o.id);
+  }
+  return { ...w, members, links, claims };
+}
+
+/** Роды, которых касаются шаги */
+export const rodsIn = (ops: readonly RodOp[]): string[] => [
+  ...new Set(
+    ops.flatMap((o) => {
+      if (o.op === "member.put") return [o.member.rod_id];
+      if (o.op === "link.put") return [o.link.rod_id];
+      if (o.op === "claim.put") return [o.claim.rod_id];
+      return o.op === "member.drop" ? [o.rod] : [];
+    }),
+  ),
+];

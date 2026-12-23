@@ -7,6 +7,7 @@ import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
 import { bookHrefs, familyTreeBooks } from "@/lib/account/family-tree";
 import { accountsOn, requireAccount } from "@/lib/auth/server";
 import { linkStore } from "@/lib/db/links";
+import { bookToRod } from "@/lib/account/rod-add";
 import { flag } from "@/lib/flags";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
@@ -308,6 +309,19 @@ export default async function LinksPage({ searchParams }: { searchParams: Search
         </section>,
       );
     }
+  }
+  // Р5г (флаг rod_v1): одна своя книга уже в Роде, другая ещё нет — «Добавить книгу в Род»
+  const more = picking ? null : await bookToRod(me, mine);
+  if (more) {
+    body.push(
+      <section key="rod" className={c.card} data-testid="links-rod">
+        <h2 className={c.h2}>{t("rt.add")}</h2>
+        <p className={`${c.text} break-words`}>{t("rt.add.text", { name: captions[more.add] ?? "" })}</p>
+        <Link href={more.href} className={c.secondary} data-testid="links-rod-add">
+          {t("rt.add")}
+        </Link>
+      </section>,
+    );
   }
   if (skipped.length && books.length > 1) {
     body.push(

@@ -10,7 +10,7 @@ import { flag } from "@/lib/flags";
 import type { RodConsent, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember, RodMode } from "@/lib/types";
 import { INVITE_MS, REQUEST_MS, rodLimits, type RodLimits } from "./limits";
 import { consentValid, ROD_TEXT_VERSIONS } from "./rules";
-import { joinedBy, RodError, RodPlan, type RodLine, type RodOp, type RodWorld } from "./state";
+import { applyOps, joinedBy, RodError, RodPlan, rodsIn, type RodLine, type RodOp, type RodWorld } from "./state";
 
 /** Кто действует: владелец и его книга */
 export interface RodActor {
@@ -20,7 +20,7 @@ export interface RodActor {
 type PersonOf = { family: string; person: string };
 
 /** Кто из книги внутри линии предка (§3.3). Считает lib/tree/rod-layer.ts по древу книги; null или сбой — видны только сами якоря. */
-export type LineOf = (family: string, anchors: readonly string[]) => Promise<RodLine | null>;
+export type LineOf = (family: string, anchors: readonly string[], narrators?: readonly string[]) => Promise<RodLine | null>;
 
 /** Один Род глазами книги: только то, что нужно собрать показ и список семей. Наружу, на экран, целиком не отдаётся. */
 export interface RodSnapshot {
@@ -77,7 +77,7 @@ export class RodService {
       const missing = [...plan.wanted].filter(([key]) => !lines.has(key));
       if (!missing.length) break;
       for (const [key, w] of missing) {
-        const line = await lineOf(w.family, w.anchors).catch(() => null);
+        const line = await lineOf(w.family, w.anchors, w.narrators).catch(() => null);
         lines.set(key, line ?? { inside: new Set(w.anchors), outside: null });
       }
     }
@@ -98,30 +98,17 @@ export class RodService {
   async preview(act: (s: RodService) => Promise<unknown>): Promise<RodOp[]> {
     const ops: RodOp[] = [];
     const { store } = this.d;
-    const deny = async () => {
-      throw new Error("rod: preview ничего не записывает");
-    };
-    const dry: RodStore = {
-      world: (s) => store.world(s),
-      inviteByHash: (h) => store.inviteByHash(h),
-      hasPerson: (f, p) => store.hasPerson(f, p),
-      hasStoryteller: (f, s) => store.hasStoryteller(f, s),
-      requestedBefore: (at) => store.requestedBefore(at),
-      hidden: (f) => store.hidden(f),
-      askedAway: (f, p) => store.askedAway(f, p),
-      deceased: (f) => store.deceased(f),
-      consents: (f) => store.consents(f),
-      events: (f, n) => store.events(f, n),
-      awayRods: (f) => store.awayRods(f),
-      change: async (fn) => void ops.push(...(await fn(store)).ops),
-      setHidden: deny,
-      setDeceased: deny,
-      addConsent: deny,
-      revokeConsent: deny,
-    };
-    await act(new RodService({ ...this.d, onConfirmed: undefined, store: dry, tokens: { ...this.d.tokens, created: async () => undefined } }));
+    await act(this.over({ ...readOnly(store), change: async (fn) => void ops.push(...(await fn(store)).ops) }));
     return ops;
   }
+  /** Род, каким он станет, если так сделать: читать его (forBook) можно, менять нельзя. split — Род разделится: книги держались друг за друга через уходящую. */
+  async imagine(act: (s: RodService) => Promise<unknown>): Promise<{ after: RodService; split: boolean }> {
+    const ops = await this.preview(act);
+    const { store } = this.d;
+    const world: RodStore["world"] = async (s) => applyOps(await store.world({ ...s, rods: [...(s.rods ?? []), ...rodsIn(ops)] }), ops);
+    return { after: this.over({ ...readOnly(store), world }), split: ops.some((o) => o.op === "rod.add") };
+  }
+  private over = (store: RodStore): RodService => new RodService({ ...this.d, onConfirmed: undefined, store, tokens: { ...this.d.tokens, created: async () => undefined } });
 
   private async own(by: RodActor): Promise<void> {
     if ((await this.d.store.world({ families: [by.familyId] })).owners.get(by.familyId) !== by.accountId) throw new RodError("not_owner");
@@ -424,8 +411,33 @@ export class RodService {
   }
 }
 
+/** То же хранилище, из которого можно только читать */
+function readOnly(store: RodStore): RodStore {
+  const deny = async () => {
+    throw new Error("rod: здесь только чтение");
+  };
+  return {
+    world: (s) => store.world(s),
+    inviteByHash: (h) => store.inviteByHash(h),
+    hasPerson: (f, p) => store.hasPerson(f, p),
+    hasStoryteller: (f, s) => store.hasStoryteller(f, s),
+    requestedBefore: (at) => store.requestedBefore(at),
+    hidden: (f) => store.hidden(f),
+    askedAway: (f, p) => store.askedAway(f, p),
+    deceased: (f) => store.deceased(f),
+    consents: (f) => store.consents(f),
+    events: (f, n) => store.events(f, n),
+    awayRods: (f) => store.awayRods(f),
+    change: deny,
+    setHidden: deny,
+    setDeceased: deny,
+    addConsent: deny,
+    revokeConsent: deny,
+  };
+}
+
 /** Линию предка считает древо книги (Р5б). Не передали свою — берём её: забыть и показать лишнего нельзя. */
-const treeLine: LineOf = async (family, anchors) => (await import("@/lib/tree/rod-layer")).rodLineOf(family, anchors);
+const treeLine: LineOf = async (family, anchors, narrators) => (await import("@/lib/tree/rod-layer")).rodLineOf(family, anchors, narrators);
 
 /** Кого родне показывают, решает оно же */
 const treeShown: RodServiceDeps["shown"] = async (viewer, to) => (await import("@/lib/tree/rod-layer")).rodShown(viewer, to);

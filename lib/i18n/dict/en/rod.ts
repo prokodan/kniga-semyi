@@ -70,7 +70,6 @@ export const rod: Record<keyof typeof RU, string> = {
   "rod.r.already": "You are already in the same Clan, or the request has already been sent.",
   "rod.r.expired": "The time has run out. Ask your relatives to send a new link.",
   "rod.r.gone": "This request or link no longer exists.",
-  "rod.r.second": "This book is already in another Clan. Being in two at once is not possible yet.",
   "rod.r.full": "There is no room for another family in this Clan.",
   "rod.r.theirs": "This family needs to read the notice again. Ask them to open “My books”, then “Your Clan”.",
   "rod.r.region": "This book is stored in another country. Books from different countries cannot be connected yet.",

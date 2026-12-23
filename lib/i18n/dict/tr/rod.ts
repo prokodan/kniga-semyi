@@ -70,7 +70,6 @@ export const rod: Record<keyof typeof RU, string> = {
   "rod.r.already": "Zaten aynı Sülaledesiniz ya da istek daha önce gönderildi.",
   "rod.r.expired": "Süre doldu. Akrabalarınızdan yeni bir bağlantı göndermelerini isteyin.",
   "rod.r.gone": "Bu istek ya da bağlantı artık yok.",
-  "rod.r.second": "Bu kitap zaten başka bir Sülalede. Şimdilik aynı anda ikisinde olunamaz.",
   "rod.r.full": "Bu Sülalede yeni bir aile için yer kalmadı.",
   "rod.r.theirs": "Bu ailenin uyarıyı yeniden okuması gerekiyor. “Kitaplarım” sayfasında “Sülaleniz” bölümünü açmalarını isteyin.",
   "rod.r.region": "Bu kitap başka bir ülkede saklanıyor. Farklı ülkelerdeki kitaplar şimdilik birbirine bağlanamaz.",
