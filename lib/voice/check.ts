@@ -31,10 +31,10 @@ export const CHECK_WORD_MATCH = 0.7;
 /** Попыток на слот дубля: первая + повторы (новым дублем). [П3]: было 3 — у забракованных слотов ещё две попытки. */
 export const CHECK_ATTEMPTS = 5;
 /**
- * Версия правил проверки ([П3]: 2 — буквы без пробелов, «на слух», высота голоса) — в audio.check_v клипа. Проверенный
+ * Версия правил проверки ([П3]: 2 — буквы без пробелов, «на слух», высота голоса; 3 — междометия) — в audio.check_v клипа. Проверенный
  * прежними правилами дубль проверяется ещё раз: распознанный текст берётся из заметки, нового распознавания не нужно.
  */
-export const CHECK_RULES = 2;
+export const CHECK_RULES = 3;
 /** Номер дубля повтора: базовый номер слота + RETAKE_STRIDE × n (n = 1, 2…) — хэш новый, раунд и слот те же. */
 export const RETAKE_STRIDE = 100_000;
 const NOTE_MAX = 400;
@@ -147,7 +147,7 @@ export interface CompareResult {
   heardLang: DetectedLang;
   /** Распознанное пусто */
   empty: boolean;
-  /** [П3] Не совпало только культурное слово (что ждали → что распознано) — проверить на слух, это не брак */
+  /** [П3] Не совпало только культурное слово или междометие (что ждали → что распознано) — проверить на слух, это не брак */
   listen: string | null;
   /** Причина одной строкой (пусто, если прошло) */
   reason: string;
@@ -228,9 +228,50 @@ const quoted = (list: readonly string[]) => `${list.slice(0, 6).map((w) => `«${
  * Сравнить распознанное с текстом фразы — по буквам без пробелов ([П3]): совпавшие слова — опора, между ними сравниваются
  * буквы. Слитно или раздельно записанное слово и одна чужая буква — не брак; потерянное, лишнее и другое слово — брак.
  * Числа: цифра текста может прозвучать словами — цифры убираем из обеих сторон, а до двух слов распознанного на каждое число
- * текста лишними не считаем. Не совпало только культурное слово — listen.
+ * текста лишними не считаем. Не совпало только культурное слово или междометие в начале — listen.
  */
 export function compareHeard(expected: string, heard: string, lang: PhraseLang, style = ""): CompareResult {
+  const r = comparePhrase(expected, heard, lang, style);
+  return r.ok || r.empty ? r : (compareHummed(expected, heard, lang, style) ?? r);
+}
+
+/** Междометия, которые распознавание каждый раз пишет иначе («Mm-hm» — Mhm / Uhm / Ugh, «Hı hı» — Hmm) или пропускает. */
+const HUM: Partial<Record<PhraseLang, RegExp>> = {
+  en: /^(?:m+|h+m+|m+h+m+|u+h*m+|uh|ugh|ah|huh)$/u,
+  tr: /^(?:hı|hıhı|hım|h+m+|m+|he|ah)$/u,
+  uk: /^(?:м+|мгм|м+г+м+|угу|ага|гм+|хм+|а)$/u,
+  kk: /^(?:ә|а|м+|хм+|әх|эм|ем)$/u,
+};
+/** Казахское «Ә…» слышится и как «Иә…»: в распознанном это то же междометие (во фразе «иә» — слово). */
+const HUM_HEARD: Partial<Record<PhraseLang, RegExp>> = { kk: /^иә$/u };
+
+/**
+ * Фраза начинается с междометия, а целиком не прошла: сравнить остальное. Остальное совпало — дубль не брак: междометие то
+ * же (Mm-hm = Mhm) — прошёл, другое или не расслышано — послушать. null — фраза не такая или не совпало само остальное.
+ */
+function compareHummed(expected: string, heard: string, lang: PhraseLang, style: string): CompareResult | null {
+  const hum = HUM[lang];
+  if (!hum) return null;
+  const cut = (text: string, is: (w: string) => boolean) => {
+    const all = tokens(text, lang);
+    const at = all.findIndex((w) => !is(w));
+    return at < 0 ? [all, []] : [all.slice(0, at), all.slice(at)];
+  };
+  const [sound, want] = cut(expected, (w) => hum.test(w)) as [string[], string[]];
+  if (!sound.length) return null;
+  const [got, rest] = cut(heard, (w) => hum.test(w) || Boolean(HUM_HEARD[lang]?.test(w))) as [string[], string[]];
+  if (!want.length && (rest.length || !got.length)) return null;
+  const r = want.length ? comparePhrase(want.join(" "), rest.join(" "), lang, style) : null;
+  if (r && !r.ok && !r.listen) return null;
+  const plain = (list: readonly string[]) => list.join("").replace(/(.)\1+/gu, "$1");
+  const same = plain(sound) === plain(got);
+  const said = same ? null : `${sound.join(" ")} → ${got.join(" ") || "не расслышано"}`;
+  const listen = [r?.listen ?? "", said ?? ""].filter(Boolean).join(", ") || null;
+  const base: CompareResult = r ?? { ok: true, match: 1, extra: [], fromStyle: [], wrong: [], langOk: true, heardLang: lang, empty: false, listen: null, reason: "" };
+  return { ...base, ok: !listen, listen, reason: [r?.reason ?? "", said ? `междометие: ${said}` : ""].filter(Boolean).join("; ") };
+}
+
+function comparePhrase(expected: string, heard: string, lang: PhraseLang, style = ""): CompareResult {
   const exp = sameWords(expected, lang);
   const hrd = sameWords(heard, lang);
   const nums = tokens(exp, lang).filter(isNum).length;
@@ -327,7 +368,7 @@ export function checkOf(r: CompareResult, heard: string, score: number | null = 
   return { check_status: ok ? "ok" : "fail", check_score: score, check_note: note.length > NOTE_MAX ? `${note.slice(0, NOTE_MAX - 1)}…` : note };
 }
 
-/** [П3] Дубль не бракован, но его нужно послушать (культурное слово). */
+/** [П3] Дубль не бракован, но его нужно послушать (культурное слово, междометие). */
 export const isListen = (c: { check_status?: string | null; check_note?: string | null } | null | undefined): boolean =>
   c?.check_status === "fail" && Boolean(c.check_note?.startsWith(LISTEN));
 
