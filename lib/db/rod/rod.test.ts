@@ -557,6 +557,26 @@ describe.each([
     });
   });
 
+  it("книгу передали: предупреждение, принятое прежним владельцем, за нового не действует — ни пригласить, ни подтвердить, ни вступить", async () => {
+    const [a, b, c, heir] = [await bed.book(), await bed.book(), await bed.book(), await bed.book()];
+    for (const x of [a, b, c]) await s.acceptWarning(x);
+    await s.request(b, (await s.invite(a, { anchor: a.people[0]! })).token);
+    const mine = { ...a, accountId: heir.accountId };
+    await bed.give(a, heir.accountId);
+    await s.ownerChanged(a.familyId);
+    expect(await s.warned(a.familyId)).toBe(false);
+    expect(await refusal(s.invite(mine, { anchor: a.people[0]! }))).toBe("warning");
+    expect(await refusal(s.confirm(mine, b.familyId))).toBe("warning");
+    await s.acceptWarning(mine);
+    // и наоборот: книгу просящей семьи передали, пока запрос ждал
+    await bed.give(b, c.accountId);
+    await s.ownerChanged(b.familyId);
+    expect(await refusal(s.confirm(mine, b.familyId))).toBe("warning_theirs");
+    await s.acceptWarning({ ...b, accountId: c.accountId });
+    await s.confirm(mine, b.familyId);
+    expect(await booksIn(s, a)).toEqual(idsOf(a, b));
+  });
+
   it.each(["вышла", "исключили"])("пригласившая %s, пока запрос ждал: её «Да» в прежний Род никого не приводит", async (how) => {
     const [a, b, c, d] = [await bed.book(), await bed.book(), await bed.book(), await bed.book()];
     const rod = await join(s, a, b);
