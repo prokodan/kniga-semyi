@@ -4,6 +4,7 @@ import "server-only";
 //   rodLayer(me, книга, {rodId, viewer, opened}) — древо Рода открытой книги, семьи Рода и «Древо видят: N человек»;
 //   rodLayerByLink(ссылка, opts)                 — то же для страницы древа по ссылке: видит только вошедший владелец или соавтор;
 //   rodsOf(me, книга)                            — в каких Родах книга (переключатель слоя), без чтения чужих книг;
+//   rodOwn(me, книга)                            — своё в карточках: Роды книги, кого она скрыла, отметки «умер» (Р5г);
 //   rodShown(книга, {family, person})            — видят ли в книге этого человека Рода (подсказки «Что уточнить?», Р5д);
 //   rodFaces(книга, Род)                         — имя и годы чужих людей, как их видит книга («Кто из ваших — …?», Р5г);
 //   rodLoss(кто, действие, чьё)                  — сколько людей исчезнет у обеих сторон, если выйти или исключить (Р5г);
@@ -92,6 +93,33 @@ async function access(me: RodViewer | null, familyId: string): Promise<{ role: F
 export async function rodsOf(me: RodViewer | null, familyId: string): Promise<{ rodId: string; mode: RodMode; families: number }[] | null> {
   const a = await access(me, familyId);
   return a && a.rods.map((r) => ({ rodId: r.rodId, mode: r.me.mode, families: new Set(r.members.map((m) => m.owner ?? m.family_id)).size }));
+}
+
+export interface RodOwn {
+  /** Владелец: скрывать, отвечать на подсказки, управлять Родом */
+  owner: boolean;
+  /** Роды книги; пусто — ещё только позвали или просятся. anchors — свои люди, через кого родня */
+  rods: { rodId: string; anchors: string[]; paused: boolean }[];
+  hidden: string[];
+  deceased: string[];
+}
+
+/** Своё о Роде для карточек древа. null — нельзя смотреть или книге Род не нужен: ни в одном не состоит, никого не зовёт и сама не просится. */
+export async function rodOwn(me: RodViewer | null, familyId: string): Promise<RodOwn | null> {
+  const a = await access(me, familyId);
+  const [service, store] = [rodService(), rodStore()];
+  if (!me || !a || !service || !store) return null;
+  const owner = a.role === "owner";
+  if (!a.rods.length && !(await service.waiting(familyId)).length && !(owner && (await service.invites({ accountId: me.accountId, familyId })).length)) return null;
+  const [hidden, deceased] = await Promise.all([service.hidden(familyId), store.deceased([familyId])]);
+  // скрытого потом могли соединить с другой записью: решение осталось за главной
+  const canon = hidden.length ? (await read(familyId)).canon : (id: string) => id;
+  return {
+    owner,
+    rods: a.rods.map((r) => ({ rodId: r.rodId, anchors: r.members.find((m) => m.family_id === familyId)?.anchors ?? [], paused: r.me.state !== "active" })),
+    hidden: [...new Set(hidden.map(canon))],
+    deceased: [...deceased],
+  };
 }
 
 const said = (e: unknown) => (e instanceof Error ? e.message.slice(0, 120) : "ошибка");

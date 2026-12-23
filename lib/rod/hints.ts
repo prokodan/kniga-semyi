@@ -13,10 +13,11 @@ import { hintBackend } from "@/lib/db/rod/hints-server";
 import { flag } from "@/lib/flags";
 import { consentValid, displayRules, personView, type DisplayRules } from "./rules";
 import type { RodActor } from "./service";
+import { HINT_MAX_CHARS } from "./hint-text";
 import { RodError, RodPlan, type RodWorld } from "./state";
 
 /** Знаков в подсказке и непринятых подсказок одной семье (§13) */
-export const HINT_MAX_CHARS = 300;
+export { HINT_MAX_CHARS };
 export const HINT_MAX_PENDING = 10;
 
 /** text — пусто или длиннее 300 знаков; closed — эта семья сейчас не принимает подсказки (отключила или уже ждут десять — не уточняем). */

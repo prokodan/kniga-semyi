@@ -25,6 +25,8 @@ import type { FamilyCard, PersonRef } from "@/lib/tree/layers";
 import type { BookCapabilities } from "@/lib/book/view/capabilities";
 import type { TreeOp, TreeOpResult } from "@/lib/tree/ops";
 import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
+import { RodDashes, RodForeignActions, RodHints, RodOwnActions } from "./RodCard";
+import type { RodCardOp, TreeRod, TreeRodOwn } from "@/lib/tree/rod-ops";
 import { squarePhoto } from "./squarePhoto";
 import type { Locale } from "@/lib/i18n/locales";
 import type { T } from "@/lib/i18n/translate";
@@ -88,6 +90,8 @@ export interface TreeFamily {
   separate: ((person: PersonRef) => Promise<"ok" | "forbidden" | "conflict">) | null;
   /** Р4б (флаг family_names): «Писать так во всех моих книгах» — имя с карточки в остальные книги владельца; null или нет — нельзя */
   spell?: ((person: PersonRef, name: string) => Promise<{ kind: "ok"; done: string[]; left: string[] } | { kind: "forbidden" | "changed" }>) | null;
+  /** Р5г (флаг rod_v1): это слой «Род» — чужие семьи, captions тогда «семья: …» целиком; нет — слой «семья» */
+  rod?: TreeRod | null;
 }
 
 interface Props {
@@ -110,6 +114,8 @@ interface Props {
   startQuery?: [string, string][];
   /** Р3в: показываем слой «семья»; нет — древо одной книги */
   family?: TreeFamily | null;
+  /** Р5г: книга в Роде и смотрит владелец или соавтор — «Скрыть от Рода», подсказки; нет — карточка прежняя */
+  own?: TreeRodOwn | null;
 }
 
 // #1680: from нужен /start только для скидки и плательщика — без права оплаты его нет (token: null), остальное то же
@@ -165,21 +171,26 @@ function marksOf(family: TreeFamily | null | undefined, n: TreeNode, tt: T): { f
   const card = family?.cards[n.id];
   if (!family || !card) return { from: null, hasBook: null };
   return {
-    from: card.from ? tt("fam.from", { name: family.captions[card.from] ?? "" }) : null,
-    hasBook: !n.isViewer && card.books.some((b) => b.storytellerId) ? tt("fam.hasBook") : null,
+    from: card.from ? fromText(family, card.from, tt) : null,
+    // в слое «Род» чужую книгу не открыть — и «есть книга» о ней не пишем
+    hasBook: !n.isViewer && card.books.some((b) => b.storytellerId && (!family.rod || family.books[b.familyId])) ? tt("fam.hasBook") : null,
   };
 }
+/** Откуда карточка: «из книги «…»», а в слое «Род» — «семья: …» (названий чужих книг Род не показывает) */
+const fromText = (family: TreeFamily, id: string, tt: T) => (family.rod ? (family.captions[id] ?? "") : tt("fam.from", { name: family.captions[id] ?? "" }));
 
-export function TreeView({ links, caps, actions, familyName, model, photos, showKo, rowLang, storytellers, chapterTitles, book, opened, focusId, startQuery, family = null }: Props) {
+export function TreeView({ links, caps, actions, familyName, model, photos, showKo, rowLang, storytellers, chapterTitles, book, opened, focusId, startQuery, family = null, own = null }: Props) {
   const { t: tt, locale } = useT();
   const edit = caps.canEdit && actions ? actions : null;
   const router = useRouter();
   const [view, setView] = useState<"tree" | "list">("tree");
-  const [selected, setSelected] = useState<string | null>(null);
-  const [mode, setMode] = useState<Mode>("view");
+  const [selected, setSelected] = useState<string | null>(own?.hints.find((h) => h.id === own.openHint)?.personId ?? null);
+  const [mode, setMode] = useState<Mode>(selected && caps.canEdit ? "edit" : "view");
   const [notice, setNotice] = useState<TreeOpResult | null>(null);
   const [busy, setBusy] = useState(false);
-  const everyone = useMemo(() => [...model.nodes, ...model.hidden, ...model.others], [model]);
+  const [rodError, setRodError] = useState<string | null>(null);
+  const islands = family?.rod?.islands;
+  const everyone = useMemo(() => [model, ...(islands ?? []).map((i) => i.model)].flatMap((m) => [...m.nodes, ...m.hidden, ...m.others]), [model, islands]);
   const node = everyone.find((n) => n.id === selected) ?? null;
 
   const done = (r: TreeOpResult) => {
@@ -197,7 +208,10 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
     setBusy(true);
     try {
       if (!edit) return done({ ok: false, message: tt("tree.err.readonly") });
-      return done(await edit.tree(op));
+      const r = await edit.tree(op);
+      // Р5г: пришли по подсказке родни и поправили этого человека — подсказка учтена
+      if (r.ok && op.op === "update" && own?.hints.some((h) => h.id === own.openHint && h.personId === op.id)) await own.act({ op: "hint.answer", id: own.openHint!, ok: true }).catch(() => null);
+      return done(r);
     } catch {
       return done({ ok: false, message: tt("tree.err.net") });
     }
@@ -247,10 +261,21 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
     }
   };
 
+  const act = async (op: RodCardOp) => {
+    setBusy(true);
+    setRodError(null);
+    const r = await (own?.act(op) ?? Promise.resolve({ ok: false, message: tt("tree.err.readonly") })).catch(() => ({ ok: false, message: tt("tree.err.net") }));
+    if (r.ok) return done(r);
+    setBusy(false);
+    setRodError(r.message); // лист не закрываем: написанную подсказку не теряем
+    return false;
+  };
+
   const open = (id: string, m: Mode = "view") => {
     setSelected(id);
     setMode(m);
     setNotice(null);
+    setRodError(null);
   };
 
   const people = model.nodes.length + model.hidden.length;
@@ -294,7 +319,7 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
           </div>
 
           {view === "tree" ? (
-            <TreeCanvas model={model} photos={photos} showKo={showKo} rowLang={rowLang} selected={selected} onOpen={open} treeBase={links.tree} book={book} opened={opened} focusId={focusId} family={family} />
+            <TreeCanvas model={model} photos={photos} showKo={showKo} rowLang={rowLang} selected={selected} onOpen={open} treeBase={links.tree} book={book} opened={opened} focusId={focusId} family={family} dashed={family?.rod?.dashed} />
           ) : (
             <TreeList model={model} photos={photos} showKo={showKo} rowLang={rowLang} onOpen={open} family={family} />
           )}
@@ -320,6 +345,18 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
       )}
 
       {family && <Branches family={family} everyone={everyone} base={links.tree} book={book} opened={opened} />}
+      {islands?.map((i) => (
+        <section key={i.key} className="flex flex-col gap-3" data-testid="rod-island" aria-label={i.title}>
+          <h2 className="text-sm tracking-widest text-seal uppercase">{i.title}</h2>
+          <p className="text-ink-soft">{tt("rt.island")}</p>
+          {view === "tree" ? (
+            <TreeCanvas model={i.model} photos={photos} showKo={showKo} rowLang={rowLang} selected={selected} onOpen={open} treeBase={links.tree} book={book} opened={opened} focusId={focusId} family={family} dashed={i.dashed} />
+          ) : (
+            <TreeList model={i.model} photos={photos} showKo={showKo} rowLang={rowLang} onOpen={open} family={family} />
+          )}
+          <Branches family={{ ...family!, branches: i.branches, open: [] }} everyone={everyone} base={links.tree} book={book} opened={opened} />
+        </section>
+      ))}
 
       {model.others.length > 0 && (
         <section className="flex flex-col gap-3">
@@ -378,6 +415,9 @@ export function TreeView({ links, caps, actions, familyName, model, photos, show
             onSubmit={run}
             onPhoto={(file) => photo(node.id, file)}
             family={family}
+            own={own}
+            onRod={act}
+            rodError={rodError}
             onSeparate={separate}
             onSpell={spell}
           />
@@ -401,6 +441,7 @@ function TreeCanvas({
   opened,
   focusId,
   family,
+  dashed,
 }: {
   model: TreeModel;
   photos: Record<string, string>;
@@ -413,6 +454,7 @@ function TreeCanvas({
   opened: string[] | "all";
   focusId: string | null;
   family?: TreeFamily | null;
+  dashed?: TreeRod["dashed"];
 }) {
   const { t: tt, locale } = useT();
   const vp = useRef<HTMLDivElement>(null);
@@ -667,6 +709,7 @@ function TreeCanvas({
               strokeLinejoin="round"
             />
           ))}
+          {dashed?.length ? <RodDashes dashed={dashed} centre={(id) => middle(model.nodes.find((n) => n.id === id))} /> : null}
         </svg>
         {model.nodes.map((n) => (
           <PersonCard key={n.id} n={n} photo={photos[n.id]} showKo={showKo} active={n.id === selected} onOpen={() => onOpen(n.id)} family={family} />
@@ -734,10 +777,13 @@ function TreeCanvas({
   );
 }
 
+const middle = (n: TreeNode | undefined) => (n ? { x: n.x + CARD.w / 2, y: n.y + CARD.h / 2 } : null);
+
 function PersonCard({ n, photo, showKo, active, onOpen, family }: { n: TreeNode; photo?: string; showKo: boolean; active: boolean; onOpen: () => void; family?: TreeFamily | null }) {
   const { t: tt, locale } = useT();
   const { from, hasBook } = marksOf(family, n, tt);
-  const border = n.isViewer ? "border-2 border-seal" : n.loose ? "border border-dashed border-muted" : "border border-line";
+  const viewer = n.isViewer && !from; // Р5г: рассказчик чужой семьи — не «книга»
+  const border = viewer ? "border-2 border-seal" : n.loose ? "border border-dashed border-muted" : "border border-line";
   // длинное имя (ФИО) — до 3 строк мельче, короткое — до 2; длиннее — «…», целиком — в листе по нажатию
   const words = n.name.trim().split(/\s+/);
   const long = n.name.length > 16 && words.length >= 2;
@@ -775,9 +821,9 @@ function PersonCard({ n, photo, showKo, active, onOpen, family }: { n: TreeNode;
         )}
         {n.years && <span className="text-xs leading-tight text-muted">{n.years}</span>}
         {from && <span className="w-full truncate text-[11px] leading-tight text-ink-soft">{from}</span>}
-        {(n.isViewer || n.label) && (
-          <span className={`mt-auto w-full truncate text-[11px] leading-tight tracking-wide uppercase ${n.isViewer ? "text-seal" : "text-jade"}`}>
-            {n.isViewer ? tt("tree.book") : kinText(n.label, locale)}
+        {(viewer || n.label) && (
+          <span className={`mt-auto w-full truncate text-[11px] leading-tight tracking-wide uppercase ${viewer ? "text-seal" : "text-jade"}`}>
+            {viewer ? tt("tree.book") : kinText(n.label, locale)}
           </span>
         )}
       </span>
@@ -817,7 +863,7 @@ function TreeList({ model, photos, showKo, rowLang, onOpen, family }: { model: T
                     type="button"
                     onClick={() => onOpen(n.id)}
                     aria-label={ariaName(n, locale, [from, hasBook])}
-                    className={`press flex min-h-16 w-full items-center gap-3 rounded-card border bg-paper px-3 py-2 text-left active:bg-paper-deep ${n.isViewer ? "border-seal" : n.loose ? "border-dashed border-muted" : "border-line"}`}
+                    className={`press flex min-h-16 w-full items-center gap-3 rounded-card border bg-paper px-3 py-2 text-left active:bg-paper-deep ${n.isViewer && !from ? "border-seal" : n.loose ? "border-dashed border-muted" : "border-line"}`}
                   >
                     <Avatar n={n} photo={photos[n.id]} size="list" />
                     <span className="flex min-w-0 flex-col">
@@ -827,7 +873,7 @@ function TreeList({ model, photos, showKo, rowLang, onOpen, family }: { model: T
                           {n.nameKo}
                         </span>
                       )}
-                      <span className="text-sm text-muted">{[n.isViewer ? tt("tree.book") : kinText(n.label, locale), n.years].filter(Boolean).join(" · ")}</span>
+                      <span className="text-sm text-muted">{[n.isViewer && !from ? tt("tree.book") : kinText(n.label, locale), n.years].filter(Boolean).join(" · ")}</span>
                       {(from || hasBook) && <span className="text-sm break-words text-ink-soft">{[from, hasBook && `📖 ${hasBook}`].filter(Boolean).join(" · ")}</span>}
                     </span>
                   </button>
@@ -847,6 +893,8 @@ function TreeList({ model, photos, showKo, rowLang, onOpen, family }: { model: T
 function Branches({ family, everyone, base, book, opened }: { family: TreeFamily; everyone: TreeNode[]; base: string; book: string | null; opened: string[] | "all" }) {
   const { t: tt, tp } = useT();
   const name = (id: string) => everyone.find((n) => n.id === id)?.name ?? "";
+  /** Р5г: между карточкой и ветвью — тот, кого Роду не видно: чья это родня, не говорим */
+  const of = (id: string) => (family.rod?.neutral.includes(id) ? tt("rt.kin") : tt("fam.branch.of", { name: name(id) }));
   const list = opened === "all" ? [] : opened;
   const shown = opened === "all" ? [] : family.open; // раскрыто всё разом — сворачивать по одной нечего
   const toggle = `${secondary} shrink-0`;
@@ -858,17 +906,17 @@ function Branches({ family, everyone, base, book, opened }: { family: TreeFamily
         {family.branches.map((b) => (
           <li key={b.gate} className={cardCls("deep", "md", "flex flex-wrap items-center justify-between gap-3")} data-testid="family-branch" data-count={b.count}>
             <span className="flex min-w-0 flex-col">
-              <span className="font-serif text-lg break-words">{tt("fam.branch.of", { name: name(b.gate) })}</span>
+              <span className="font-serif text-lg break-words">{of(b.gate)}</span>
               <span className="text-ink-soft">{tp("fam.branch", b.count)}</span>
             </span>
-            <Link href={treeHref(base, book, [...new Set([...list, b.gate])], b.gate)} scroll={false} className={toggle} aria-label={`${tt("fam.branch.open")}: ${name(b.gate)}`} data-testid="branch-open">
+            <Link href={treeHref(base, book, [...new Set([...list, b.gate])], b.gate)} scroll={false} className={toggle} aria-label={`${tt("fam.branch.open")}: ${family.rod?.neutral.includes(b.gate) ? tt("rt.kin") : name(b.gate)}`} data-testid="branch-open">
               {tt("fam.branch.open")}
             </Link>
           </li>
         ))}
         {shown.map((id) => (
           <li key={id} className={cardCls("deep", "md", "flex flex-wrap items-center justify-between gap-3")} data-testid="family-branch-opened">
-            <span className="min-w-0 font-serif text-lg break-words">{tt("fam.branch.of", { name: name(id) })}</span>
+            <span className="min-w-0 font-serif text-lg break-words">{of(id)}</span>
             <Link href={treeHref(base, book, list.filter((x) => x !== id), id)} scroll={false} className={toggle} aria-label={`${tt("fam.branch.close")}: ${name(id)}`} data-testid="branch-close">
               {tt("fam.branch.close")}
             </Link>
@@ -882,7 +930,7 @@ function Branches({ family, everyone, base, book, opened }: { family: TreeFamily
 /** Р3в: что говорят о человеке разные книги — «из книги …», «В других книгах: …», годы, слова рассказов. */
 function FamilyFacts({ card, family }: { card: FamilyCard; family: TreeFamily }) {
   const { t: tt } = useT();
-  const book = (id: string) => tt("fam.from", { name: family.captions[id] ?? "" });
+  const book = (id: string) => fromText(family, id, tt);
   return (
     <div className="flex flex-col gap-2" data-testid="family-facts">
       {card.from && (
@@ -1019,6 +1067,9 @@ export function PersonSheet({
   onSubmit,
   onPhoto,
   family = null,
+  own = null,
+  onRod,
+  rodError,
   onSeparate,
   onSpell,
 }: {
@@ -1039,6 +1090,9 @@ export function PersonSheet({
   onSubmit: (op: TreeOp) => Promise<boolean>;
   onPhoto: (file: File | null) => Promise<boolean>;
   family?: TreeFamily | null;
+  own?: TreeRodOwn | null;
+  onRod?: (op: RodCardOp) => Promise<boolean>;
+  rodError?: string | null;
   onSeparate?: (person: PersonRef) => Promise<boolean>;
   onSpell?: (person: PersonRef, name: string) => Promise<boolean>;
 }) {
@@ -1077,7 +1131,7 @@ export function PersonSheet({
               </span>
             )}
           </p>
-          <p className="text-ink-soft">{[n.isViewer ? tt("tree.ownBook") : kinText(n.label, locale), n.years].filter(Boolean).join(" · ")}</p>
+          <p className="text-ink-soft">{[n.isViewer && !card?.from ? tt("tree.ownBook") : kinText(n.label, locale), n.years].filter(Boolean).join(" · ")}</p>
           {n.place && (
             <p className="text-ink-soft">
               {born} {n.place}
@@ -1087,6 +1141,13 @@ export function PersonSheet({
           {n.checked && <p className="text-sm text-jade">{tt("tree.checked")}</p>}
         </div>
       </div>
+
+      {rodError && (
+        <p role="alert" className="rounded-card border border-danger/50 bg-paper px-4 py-3 text-danger" data-testid="rod-error">
+          {rodError}
+        </p>
+      )}
+      {own?.canManage && onRod && !card?.from && <RodHints n={n} own={own} busy={busy} onAct={onRod} />}
 
       {mode === "view" && (
         <div className="flex flex-col gap-3">
@@ -1153,6 +1214,8 @@ export function PersonSheet({
             </Link>
           ) : null}
           {!n.storytellerId && !hasBook && links.recordFrom !== null && links.secondBookOffer && <p className="-mt-1 text-sm text-muted">{tt("tree.secondBook", { pct: SECOND_BOOK_PCT })}</p>}
+          {own && onRod && card?.from && family?.rod && <RodForeignActions card={card} rod={family.rod} canManage={own.canManage} busy={busy} onAct={onRod} />}
+          {own && onRod && !card?.from && <RodOwnActions n={n} own={own} busy={busy} onAct={onRod} />}
           {family && card && onSeparate && <FamilyActions card={card} family={family} canFix={links.recordFrom !== null} busy={busy} onSeparate={onSeparate} />}
           {canEdit && (
             <div className="flex flex-wrap gap-3">
