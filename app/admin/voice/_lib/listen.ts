@@ -3,6 +3,7 @@
 // Чистый модуль без базы: его читают страница, серверное действие и тест.
 import { PHRASE_LANGS, isPhraseLang, type PhraseLang } from "@/lib/interview/phrases";
 import type { FindingDraft } from "@/lib/quality/findings";
+import { isListen } from "@/lib/voice/check";
 import { JUDGE_LOW, worstNative } from "@/lib/voice/judge";
 
 /** Слои библиотеки = вид фразы (LibraryKind): так их называет страница. */
@@ -17,6 +18,8 @@ export interface ListenFilter {
   layer: ListenLayer | null;
   /** Г2: только фразы, у которых хотя бы один дубль не прошёл автопроверку (?check=fail) */
   failedCheck?: boolean;
+  /** [П3]: только фразы, где дубль нужно проверить на слух — не совпало культурное слово (?ear=1) */
+  byEar?: boolean;
   /** Г4: только фразы, у которых хотя бы один дубль оценён «как носитель» ≤ 3 (?judge=low) */
   lowJudge?: boolean;
   /** Г4: «худшие сверху» — по худшей оценке дубля фразы, без оценки — в конце (?sort=worst) */
@@ -24,21 +27,25 @@ export interface ListenFilter {
 }
 
 /** Фильтр из адреса страницы (?lang=ko&layer=question&check=fail&judge=low&sort=worst); мусор — «всё». */
-export function listenFilter(sp: { lang?: string | undefined; layer?: string | undefined; check?: string | undefined; judge?: string | undefined; sort?: string | undefined }): ListenFilter {
+export function listenFilter(sp: { lang?: string | undefined; layer?: string | undefined; check?: string | undefined; ear?: string | undefined; judge?: string | undefined; sort?: string | undefined }): ListenFilter {
   return {
     lang: isPhraseLang(sp.lang) ? sp.lang : null,
     layer: isListenLayer(sp.layer) ? sp.layer : null,
     ...(sp.check === "fail" ? { failedCheck: true } : {}),
+    ...(sp.ear === "1" ? { byEar: true } : {}),
     ...(sp.judge === "low" ? { lowJudge: true } : {}),
     ...(sp.sort === "worst" ? { worstFirst: true } : {}),
   };
 }
 
-type Phrase = { kind: string; lang?: string | undefined; takes?: readonly ({ check_status?: string | null; judge_native?: number | null } | null)[] };
+type Phrase = { kind: string; lang?: string | undefined; takes?: readonly ({ check_status?: string | null; check_note?: string | null; judge_native?: number | null } | null)[] };
 const langOf = (t: { lang?: string | undefined }): PhraseLang => (isPhraseLang(t.lang) ? t.lang : "ru");
 
 /** Г2: у фразы есть дубль, не прошедший автопроверку. */
-export const hasFailedCheck = (t: Phrase) => (t.takes ?? []).some((c) => c?.check_status === "fail");
+export const hasFailedCheck = (t: Phrase) => (t.takes ?? []).some((c) => c?.check_status === "fail" && !isListen(c));
+
+/** [П3]: у фразы есть дубль, который нужно послушать (брака нет, не совпало культурное слово). */
+export const hasByEar = (t: Phrase) => (t.takes ?? []).some((c) => isListen(c));
 
 /** Г4: у фразы есть дубль с оценкой «как носитель» ≤ 3. */
 export const hasLowJudge = (t: Phrase) => (t.takes ?? []).some((c) => typeof c?.judge_native === "number" && c.judge_native <= JUDGE_LOW);
@@ -48,7 +55,7 @@ const worstKey = (t: Phrase) => worstNative(t.takes ?? []) ?? Number.POSITIVE_IN
 
 export function filterItems<T extends Phrase>(items: readonly T[], f: ListenFilter): T[] {
   const out = items.filter(
-    (t) => (!f.lang || langOf(t) === f.lang) && (!f.layer || t.kind === f.layer) && (!f.failedCheck || hasFailedCheck(t)) && (!f.lowJudge || hasLowJudge(t)),
+    (t) => (!f.lang || langOf(t) === f.lang) && (!f.layer || t.kind === f.layer) && (!f.failedCheck || hasFailedCheck(t)) && (!f.byEar || hasByEar(t)) && (!f.lowJudge || hasLowJudge(t)),
   );
   // сортировка устойчивая: при равной оценке — порядок библиотеки
   return f.worstFirst ? out.map((t, i) => ({ t, i })).sort((a, b) => worstKey(a.t) - worstKey(b.t) || a.i - b.i).map((x) => x.t) : out;
@@ -71,6 +78,7 @@ export function filterQuery(f: ListenFilter): Record<string, string> {
     ...(f.lang ? { lang: f.lang } : {}),
     ...(f.layer ? { layer: f.layer } : {}),
     ...(f.failedCheck ? { check: "fail" } : {}),
+    ...(f.byEar ? { ear: "1" } : {}),
     ...(f.lowJudge ? { judge: "low" } : {}),
     ...(f.worstFirst ? { sort: "worst" } : {}),
   };

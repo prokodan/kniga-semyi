@@ -10,8 +10,8 @@ export interface TakeView {
   /** Чем синтезирован: «Vertex», «прежний ключ, до Vertex»… */
   via: string | null;
   viaKey: string | null;
-  /** Г2: автопроверка дубля (фразы не по-русски): ok / fail / error и причина; null — не проверяли */
-  check?: { status: "ok" | "fail" | "error"; reason: string; heard: string | null } | null;
+  /** Г2: автопроверка дубля (фразы не по-русски): ok / fail / listen (проверить на слух, [П3]) / error и причина; null — не проверяли */
+  check?: { status: "ok" | "fail" | "listen" | "error"; reason: string; heard: string | null } | null;
   /** Г4: оценка модели «звучит как носитель» 1–5 и проблемы (значками); null — не оценивали. Только подсказка */
   judge?: { native: number; low: boolean; issues: string[]; notes: string } | null;
 }
@@ -85,7 +85,7 @@ export function TakePicker({ textKey, chosen: initial, takes }: { textKey: strin
               data-check={c.check.status}
               title={c.check.heard ? `Распознано: ${c.check.heard}` : undefined}
             >
-              {c.check.status === "ok" ? "проверка ✓" : c.check.status === "fail" ? `проверка ✗ — ${c.check.reason}` : `проверка не выполнена — ${c.check.reason}`}
+              {c.check.status === "ok" ? "проверка ✓" : c.check.status === "fail" ? `проверка ✗ — ${c.check.reason}` : c.check.status === "listen" ? `проверить на слух — ${c.check.reason}` : `проверка не выполнена — ${c.check.reason}`}
               {c.check.status !== "ok" && c.check.heard ? ` · распознано: «${c.check.heard}»` : ""}
             </span>
           ) : null}
