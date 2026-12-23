@@ -10,6 +10,7 @@ import { requireActor, STAFF_VIEW } from "@/lib/authz/server";
 import { siteUrl } from "@/lib/hosting";
 import type { MailTemplate } from "@/lib/mail/port";
 import { renderV3, mailLang } from "@/lib/mail/v3/content";
+import { CENTER_MAIL_KINDS, centerMailSample } from "@/lib/mail/centers";
 import { sampleParams } from "@/lib/mail/v3/samples";
 
 export const dynamic = "force-dynamic";
@@ -33,6 +34,11 @@ export default async function MailPreviewPage({ searchParams }: { searchParams: 
   const host = h.get("host") ?? "localhost:3000";
   const origin = siteUrl() ?? `${/^(localhost|127\.0\.0\.1)(:|$)/.test(host) ? "http" : "https"}://${host}`;
   const samples = sampleParams(origin);
+  // Ц2: у писем центров один шаблон на все виды — показываем каждый вид отдельно (lib/mail/centers)
+  const shown = [
+    ...(Object.keys(samples) as MailTemplate[]).filter((t) => t !== "center_mail").map((t) => ({ key: t as string, mail: renderV3(t, samples[t], { origin, lang, theme }) })),
+    ...CENTER_MAIL_KINDS.map((kind) => ({ key: `center_mail:${kind}`, mail: renderV3("center_mail", centerMailSample(`${origin}/center`, kind), { origin, lang, theme }) })),
+  ];
 
   const choice = (name: "theme" | "lang", value: string, label: string) => {
     const q = new URLSearchParams({ theme, lang, [name]: value });
@@ -64,8 +70,7 @@ export default async function MailPreviewPage({ searchParams }: { searchParams: 
         {choice("lang", "uk", "Українська")}
         {choice("lang", "tr", "Türkçe")}
       </nav>
-      {(Object.keys(samples) as MailTemplate[]).map((t) => {
-        const m = renderV3(t, samples[t], { origin, lang, theme });
+      {shown.map(({ key: t, mail: m }) => {
         return (
           <section key={t} className="flex flex-col gap-2" data-mail-preview={t}>
             <h2 className="text-sm text-muted">

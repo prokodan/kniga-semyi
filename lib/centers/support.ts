@@ -13,6 +13,18 @@ export async function inSupportMode(): Promise<boolean> {
   return actor?.kind === "center" && actor.role === "org_support";
 }
 
+/**
+ * Показывать ли имена в кабинете центра: нет — в админском режиме и пока центр не работает (заявка, отказ, закрыт — «числа без имён», §16).
+ * Уходящий центр ещё дописывает и передаёт книги, ему имена нужны.
+ */
+export async function namesHidden(orgId: string): Promise<boolean> {
+  if (!centersOn()) return false;
+  if (await inSupportMode()) return true;
+  const store = centerStore();
+  const status = store ? (await store.org(orgId))?.status : "active";
+  return status !== "active" && status !== "leaving";
+}
+
 /** Номер книги в центре по id семьи: «Книга № 12». У старых книг АКНЦ без строки номера нет. */
 export async function bookNumbers(orgId: string): Promise<Map<string, number>> {
   return new Map(((await centerStore()?.books(orgId)) ?? []).flatMap((b) => (b.family_id ? [[b.family_id, b.number] as const] : [])));

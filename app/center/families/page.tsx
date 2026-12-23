@@ -13,7 +13,8 @@ import { BookSummaryLine } from "@/components/book/BookShelf";
 import { loadModuleViews } from "@/lib/book/view/audience";
 import type { BookView } from "@/lib/book/view/types";
 import { CV3 } from "@/components/center/v3";
-import { designV3 } from "@/lib/flags/preview";
+import { cabinetV3 } from "@/lib/centers/look";
+import { namesHidden } from "@/lib/centers/support";
 import { centerMeta, orgTitle } from "@/lib/centers/title";
 
 export const dynamic = "force-dynamic";
@@ -30,7 +31,7 @@ export default async function CenterFamiliesPage({ searchParams }: { searchParam
   const orgId = await requireCenter();
   const org = await orgTitle(orgId);
   // Д4a (флаг design_v3): вид v3 — фильтр «таблетками», семьи карточками v3; данные и действия те же
-  const v3 = await designV3();
+  const v3 = await cabinetV3();
   const sp = await searchParams;
   const hideDemo = sp.demo === "hide";
   const view = (VIEWS.find((v) => v.view === sp.view)?.view ?? "all") as FamilyView;
@@ -45,7 +46,8 @@ export default async function CenterFamiliesPage({ searchParams }: { searchParam
     data = d;
     books = new Map(archive.map((a) => [a.id, a.bookHref]));
     // модели — после списка семей: только книги этого центра, а не все книги базы
-    v2 = await loadModuleViews(orgId, d.families.map((f) => f.id), { audience: "center" }).catch(() => new Map<string, BookView>());
+    // Ц2 (§5.7): в модели книги — имена и названия глав, поэтому в админский режим и закрытому центру она не идёт
+    v2 = (await namesHidden(orgId)) ? v2 : await loadModuleViews(orgId, d.families.map((f) => f.id), { audience: "center" }).catch(() => new Map<string, BookView>());
   } catch (e) {
     console.error("[center]", e instanceof Error ? e.message : e);
   }

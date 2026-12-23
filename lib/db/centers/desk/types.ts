@@ -57,6 +57,14 @@ export interface OrgCounts {
   tablets: number;
 }
 
+/** Числа сводки, которых нет в прежних счётчиках кабинета. balance — null, пока строки баланса нет. */
+export interface DeskHome {
+  handed: number;
+  confirm: number;
+  eldersToday: number;
+  balance: number | null;
+}
+
 export type OrgListRow = OrgRow & { counts: OrgCounts };
 
 /** last_manager — «Сначала назначьте другого»; not_found — в этом центре такого нет. */
@@ -77,6 +85,8 @@ export interface DeskStore {
   /** Принять: только действующее приглашение этого центра. Уже сотрудник — роль из приглашения. */
   acceptInvite(orgId: string, id: string, accountId: string): Promise<AcceptInvite>;
   counts(orgId: string): Promise<OrgCounts>;
+  /** today — день по часам центра, YYYY-MM-DD */
+  home(orgId: string, today: string): Promise<DeskHome>;
   /** Общий PIN центра и киоска. Выключить можно, когда есть чем войти: руководитель и подключённый планшет (§6). */
   setPinLogin(orgId: string, on: boolean, actor: CenterActor): Promise<PinChange>;
   log(orgId: string, actor: CenterActor, action: string, ref?: string | null): Promise<void>;

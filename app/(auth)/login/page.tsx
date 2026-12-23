@@ -8,6 +8,7 @@ import { EmailCodeForm } from "../_ui/EmailCodeForm";
 import { GoogleButton } from "../_ui/GoogleButton";
 import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
+import { centersOn } from "@/lib/centers/on";
 import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
@@ -34,7 +35,8 @@ const V3: typeof LEGACY = { note: ENTRY_V3.note, or: `text-center ${ENTRY_V3.hin
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; google?: string }> }) {
   if (!accountsOn()) notFound();
   const sp = await searchParams;
-  const next = safeNext(sp.next);
+  // Ц2 (флаг centers_v1): адрес не задан — /account/enter решит, «Мои книги» или кабинет центра
+  const next = safeNext(sp.next, centersOn() ? "/account/enter" : undefined);
   if (await currentAccount()) redirect(next);
   const ready = authService().ok;
   const google = ready && googleOn();

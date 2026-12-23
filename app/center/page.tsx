@@ -9,7 +9,10 @@ import { viewsTotals } from "@/lib/book/view/summary";
 import { InviteCard } from "@/components/center/InviteCard";
 import { orgInviteSummary } from "@/lib/community/server";
 import { CV3 } from "@/components/center/v3";
-import { designV3 } from "@/lib/flags/preview";
+import { cabinetEntry } from "@/lib/centers/gate";
+import { cabinetOn, cabinetV3 } from "@/lib/centers/look";
+import { CenterHome } from "@/components/center/desk/Home";
+import { CenterLogin } from "@/components/center/desk/Login";
 import { centerMeta } from "@/lib/centers/title";
 
 export const dynamic = "force-dynamic";
@@ -19,15 +22,20 @@ type Search = Promise<Record<string, string | string[] | undefined>>;
 
 // Д4a (флаг design_v3): вид v3 (каркас — CenterShell, карточки и кнопки — v3); данные и действия те же.
 export default async function CenterPage({ searchParams }: { searchParams: Search }) {
-  const v3 = await designV3();
-  if (!isCenterConfigured()) {
+  const v3 = await cabinetV3();
+  // Ц2 (centers_v1): вход по почте и сводка сотрудника; общий PIN АКНЦ — прежняя сводка ниже
+  if (cabinetOn()) {
+    const entry = await cabinetEntry();
+    if (!entry) return <CenterLogin />;
+    if (entry.actor.role !== "org_admin") return <CenterHome {...entry} />;
+  } else if (!isCenterConfigured()) {
     return (
       <CenterShell title="Кабинет центра" signedIn={false}>
         <Notice tone="info">Кабинет выключен: задайте CENTER_PIN в Vercel → Environment Variables и сделайте redeploy.</Notice>
       </CenterShell>
     );
   }
-  if (!(await isCenterAdmin())) {
+  if (!cabinetOn() && !(await isCenterAdmin())) {
     return (
       <CenterShell title="Кабинет центра" signedIn={false}>
         <p className={v3 ? "text-lg text-ink-soft" : "text-ink-soft"}>Сколько старейшин записано, сколько минут голоса сохранено и какие книги готовы.</p>

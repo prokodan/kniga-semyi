@@ -4,6 +4,7 @@
 import { redirect } from "next/navigation";
 import { accountBookList, type AccountBookBrief } from "@/lib/account/books";
 import { accountsOn, currentAccount } from "@/lib/auth/server";
+import { centerChoices, type CenterChoice } from "@/lib/centers/members";
 import { lifecycleStore } from "@/lib/db/cabinet";
 
 export async function setRemindersAction(fd: FormData) {
@@ -22,7 +23,7 @@ export async function setRemindersAction(fd: FormData) {
   redirect(`${back}?reminders=${ok ? (off ? "off" : "on") : "err"}${back === "/account" ? "" : "#reminders"}`);
 }
 
-export type MyBooks = { state: "ok"; books: AccountBookBrief[] } | { state: "login" } | { state: "off" } | { state: "error" };
+export type MyBooks = { state: "ok"; books: AccountBookBrief[]; centers: CenterChoice[] } | { state: "login" } | { state: "off" } | { state: "error" };
 
 /**
  * Р2б (флаг books_nav): книги для листа «Книга: … ▾» — читаем, только когда лист открыли. Отдаём книги вошедшего аккаунта и
@@ -34,7 +35,7 @@ export async function myBooksAction(): Promise<MyBooks> {
     const me = await currentAccount();
     if (!me) return { state: "login" };
     const books = await accountBookList(me);
-    return books ? { state: "ok", books } : { state: "off" };
+    return books ? { state: "ok", books, centers: await centerChoices() } : { state: "off" };
   } catch (e) {
     console.error("[my-books] лист книг:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
     return { state: "error" };

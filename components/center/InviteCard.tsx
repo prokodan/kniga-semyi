@@ -24,7 +24,7 @@ export function InviteCard({ url, total, today, v3 = false }: { url: string; tot
     <section className={v3 ? CV3.card : "flex flex-col gap-3 rounded-card border border-line bg-paper p-4"} aria-label="Ссылка-приглашение для семей" data-testid="center-invite">
       <h2 className={v3 ? CV3.h2 : "font-serif text-xl"}>Ссылка-приглашение для семей</h2>
       <p className="text-sm text-muted">
-        Отправьте её семьям, которые записались: книга сразу будет в кабинете центра, вопросы и языки для корё-сарам выбраны, скидка
+        Отправьте её семьям, которые записались: книга сразу будет в кабинете центра, вопросы и языки для корё-сарам выбраны, скидка{" "}
         {org.of} −15 % подставится при оплате.
       </p>
       <p

@@ -5,6 +5,7 @@
 // S1в (#977): живая отправка — SMTP (MAIL_DRIVER=smtp, lib/mail/smtp.ts + deliver.ts, docs/MAIL.md); этот файл — шаблоны и адаптеры console
 //   (log / dev, по умолчанию); шаблоны не зависят от адаптера. Шаблон receipt (Т3): S3d — отправляется владельцу при оплате живыми деньгами (lib/payments/after-paid.ts).
 // Чистый модуль: без окружения и server-only.
+import { centerMailText, type CenterMailParams } from "./centers";
 import { ROD_NOTICE, ROD_REMINDER, ROD_WHERE, type RodNoticeKind } from "./rod/texts";
 
 export type MailTemplate =
@@ -29,7 +30,8 @@ export type MailTemplate =
   | "owner_transferred"
   | "account_deleted"
   | "rod_notice"
-  | "rod_reminder";
+  | "rod_reminder"
+  | "center_mail";
 
 /** Т15 (#1179): письма с отпиской — только напоминания; служебные (код, чек, удаление, архив) и вехи заголовков отписки не имеют. */
 export const REMINDER_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["lc_inactive", "lc_roots_ready", "rod_reminder"]);
@@ -40,9 +42,10 @@ export const CODE_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>([
 /**
  * А2 (#1667): письма, которые в очередь повторов не кладём — со ссылкой подтверждения (ссылка — секрет, как код; в задании
  * повтора её не храним) и итог необратимого действия (аккаунта уже нет). Кода для экрана у них нет — DevMailer его не отдаёт.
+ * Ц2: письма центров несут одноразовые ссылки (приглашение, передача книги) — не ушло, значит действия нет, человек нажмёт ещё раз.
  * Р5д: письма о Роде повторяет само задание rod.notify — оно видит, не решён ли уже запрос.
  */
-export const NO_RETRY_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["owner_transfer_ask", "account_deleted", "rod_notice", "rod_reminder"]);
+export const NO_RETRY_TEMPLATES: ReadonlySet<MailTemplate> = new Set<MailTemplate>(["owner_transfer_ask", "account_deleted", "rod_notice", "rod_reminder", "center_mail"]);
 
 export interface MailParams {
   login_code: { code: string; minutes: number; purpose: "login" | "claim" | "reauth" };
@@ -118,6 +121,8 @@ export interface MailParams {
   rod_notice: { kind: RodNoticeKind; url: string };
   /** Р5д: запрос в Род ждёт ответа пригласившего — через сутки и через трое (docs/v3/ROD.md §8.3). */
   rod_reminder: { hours: 24 | 72; url: string; unsubscribeUrl: string };
+  /** Ц2 (флаг centers_v1, lib/mail/centers): письма центров. Какое — kind; имён семей и текстов в параметрах нет. */
+  center_mail: CenterMailParams;
 }
 
 /**
@@ -403,6 +408,11 @@ export function render<T extends MailTemplate>(template: T, params: MailParams[T
       ].join("\n"),
     };
   }
+  if (template === "center_mail") {
+    const p = params as MailParams["center_mail"];
+    const m = centerMailText(p, "ru");
+    return { subject: `${m.subject} — «Книга семьи»`, text: ["Здравствуйте!", "", m.lead, m.next, m.note, "", `${m.button}: ${p.url}`].join("\n") };
+  }
   if (template === "rod_notice" || template === "rod_reminder") {
     const p = params as MailParams["rod_notice"] | MailParams["rod_reminder"];
     const t = "kind" in p ? ROD_NOTICE[p.kind] : ROD_REMINDER[p.hours];
@@ -610,6 +620,8 @@ export class DevMailer extends LogMailer {
     if (CODE_TEMPLATES.has(template)) return { shown: (params as MailParams["login_code"]).code };
     // А2 (#1667): ссылка подтверждения передачи книги — на экран владельца (только dev: staging / локально, e2e)
     if (template === "owner_transfer_ask") return { shown: (params as MailParams["owner_transfer_ask"]).url };
+    // Ц2: ссылка приглашения и передачи — на экран того, кто отправил (только dev: staging / локально, e2e)
+    if (template === "center_mail") return { shown: (params as MailParams["center_mail"]).url };
     return {};
   }
 }

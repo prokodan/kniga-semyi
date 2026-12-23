@@ -15,7 +15,7 @@ export class MemoryDeskStore implements DeskStore {
   tablets: (OrgTabletRow & { token_hash: string })[] = [];
   days = new Map<string, NonNullable<TabletSession["day"]>>();
 
-  constructor(private center: Pick<MemoryCenterStore, "orgs" | "events">) {}
+  constructor(private center: Pick<MemoryCenterStore, "orgs" | "events" | "rows">) {}
 
   private live(orgId: string) {
     return this.memberRows.filter((m) => m.org_id === orgId && !m.removed_at);
@@ -100,6 +100,12 @@ export class MemoryDeskStore implements DeskStore {
     const live = this.live(orgId);
     const managers = live.filter((m) => m.role === "manager").length;
     return { managers, staff: live.length - managers, tablets: this.tablets.filter((t) => t.org_id === orgId && !t.revoked_at).length };
+  }
+
+  /** Передач, старейшин и баланса в памяти нет: их хранилища приносят Ц5, Ц6 и Ц7 — вместе с этими числами. */
+  async home(orgId: string) {
+    const handed = [...this.center.rows.values()].filter((r) => r.org_id === orgId && r.custody === "family").length;
+    return { handed, confirm: 0, eldersToday: 0, balance: null };
   }
 
   async setPinLogin(orgId: string, on: boolean, actor: CenterActor) {

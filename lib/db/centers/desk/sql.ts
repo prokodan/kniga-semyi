@@ -5,7 +5,7 @@ import type { MemberRole, OrgMemberRow, OrgRow, OrgTabletRow } from "@/lib/types
 import { withTx, type DbOrTx } from "../../sql/core";
 import { ORG_COLS, writeEvent } from "../sql";
 import type { CenterActor } from "../types";
-import type { DeskStore, MemberCenter, NewInvite, OrgCounts, OrgEventRow, OrgInviteRow, OrgListRow, TabletSession } from "./types";
+import type { DeskHome, DeskStore, MemberCenter, NewInvite, OrgCounts, OrgEventRow, OrgInviteRow, OrgListRow, TabletSession } from "./types";
 
 const INVITE_COLS = ["id", "org_id", "email_hmac", "email_enc", "role", "expires_at", "accepted_at", "revoked_at", "created_by", "created_at"] as const;
 const MEMBER_COLS = ["org_id", "account_id", "role", "title", "added_by", "created_at", "removed_at"] as const;
@@ -120,6 +120,18 @@ export class SqlDeskStore implements DeskStore {
   async counts(orgId: string) {
     if (!isOrgId(orgId)) return { managers: 0, staff: 0, tablets: 0 };
     return (await countsOf(this.db, [orgId])).get(orgId)!;
+  }
+
+  async home(orgId: string, today: string): Promise<DeskHome> {
+    if (!isOrgId(orgId)) return { handed: 0, confirm: 0, eldersToday: 0, balance: null };
+    const n = async (q: { executeTakeFirstOrThrow(): Promise<{ n: string }> }) => Number((await q.executeTakeFirstOrThrow()).n);
+    const [handed, confirm, eldersToday, balance] = await Promise.all([
+      n(this.db.selectFrom("org_books").select((eb) => eb.fn.countAll<string>().as("n")).where("org_id", "=", orgId).where("custody", "=", "family")),
+      n(this.db.selectFrom("org_handovers").select((eb) => eb.fn.countAll<string>().as("n")).where("org_id", "=", orgId).where("status", "=", "waiting")),
+      n(this.db.selectFrom("org_elders").select((eb) => eb.fn.countAll<string>().as("n")).where("org_id", "=", orgId).where("status", "=", "waiting").where("visit_on", "=", today)),
+      this.db.selectFrom("org_balance").select("available").where("org_id", "=", orgId).where("unit", "=", "book").executeTakeFirst(),
+    ]);
+    return { handed, confirm, eldersToday, balance: balance?.available ?? null };
   }
 
   async setPinLogin(orgId: string, on: boolean, actor: CenterActor) {

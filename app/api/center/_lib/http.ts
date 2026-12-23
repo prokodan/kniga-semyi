@@ -9,7 +9,7 @@ import { reportServerError } from "@/lib/observability/server";
 import { kioskDayStart } from "@/app/api/kiosk/_lib/pin";
 import type { OrgAction } from "@/lib/authz";
 import { AuthzError, authzStatus, legacyOrg } from "@/lib/authz/server";
-import { bookNumbers, inSupportMode, maskCenter } from "@/lib/centers/support";
+import { bookNumbers, maskCenter, namesHidden } from "@/lib/centers/support";
 import { ok } from "../../_family/http";
 import { CenterError, getCenterSource } from "./source";
 import { isCenter, isCenterConfigured } from "./session";
@@ -49,7 +49,7 @@ export function centerError(e: unknown) {
   return ok({ error: "internal", message: "Не удалось прочитать данные. Попробуйте ещё раз." }, 500);
 }
 
-/** Вся сводка кабинета центра orgId: «сегодня» — с полуночи по Алматы. Админский режим получает её уже без имён (§5.7). */
+/** Вся сводка кабинета центра orgId: «сегодня» — с полуночи по Алматы. Админский режим и закрытый центр получают её уже без имён (§5.7). */
 export async function loadCenter(orgId: string, filter: CenterFilter = {}, now: Date = new Date()) {
   const source = getCenterSource();
   const rows = applyFilter(orgId, await source.rows(orgId), filter);
@@ -61,7 +61,7 @@ export async function loadCenter(orgId: string, filter: CenterFilter = {}, now: 
     families: buildFamilies(rows),
     volunteers: buildVolunteers(rows, since),
   };
-  return (await inSupportMode()) ? maskCenter(data, await bookNumbers(orgId)) : data;
+  return (await namesHidden(orgId)) ? maskCenter(data, await bookNumbers(orgId)) : data;
 }
 
 export type CenterData = Awaited<ReturnType<typeof loadCenter>>;

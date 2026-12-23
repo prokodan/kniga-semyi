@@ -12,7 +12,7 @@ import { archiveDbSource } from "@/lib/db/api";
 import { getFamilyStore, serviceLinkToken, type MemoryFamilyStore } from "@/lib/db/access";
 import { centerOf, inCenter, type CenterRow } from "@/lib/centers/books";
 import { memoryRowsOf } from "@/lib/centers/memory-rows";
-import { inSupportMode } from "@/lib/centers/support";
+import { namesHidden } from "@/lib/centers/support";
 import type { Book, BookStatus, Family, LifeBlock, Story, Storyteller } from "@/lib/types";
 
 export interface ArchiveChapter {
@@ -131,7 +131,7 @@ export function buildArchive(orgId: string, r: ArchiveRows, opts: { hideDemo?: b
 }
 
 export async function loadArchive(orgId: string, opts: { hideDemo?: boolean } = {}): Promise<ArchiveFamily[]> {
-  // Ц2 (§5.7): в архиве имена, тексты и ссылки книг — в админский режим он не отдаётся, кто бы его ни позвал
-  if (await inSupportMode()) return [];
+  // Ц2 (§5.7): в архиве имена, тексты и ссылки книг — в админский режим и закрытому центру он не отдаётся, кто бы его ни позвал
+  if (await namesHidden(orgId)) return [];
   return buildArchive(orgId, await rows(orgId), opts);
 }
