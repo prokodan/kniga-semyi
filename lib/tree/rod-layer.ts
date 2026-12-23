@@ -23,7 +23,7 @@ import { flag } from "@/lib/flags";
 import { rodLimits } from "@/lib/rod/limits";
 import { consentValid, displayRules } from "@/lib/rod/rules";
 import { rodService, type RodActor, type RodService, type RodSnapshot } from "@/lib/rod/service";
-import type { RodLine } from "@/lib/rod/state";
+import { narratorsWho, type RodLine } from "@/lib/rod/state";
 import type { RodMode } from "@/lib/types";
 import { loadTree } from "./index";
 import { bookPeople, layerBook, type LayerBook, type PersonSide } from "./layers";
@@ -146,7 +146,7 @@ const guestsOf = (rod: RodSnapshot, familyId: string): RodBookMember[] => (rod.m
 /** Книга Рода его глазами — единственный выход чужой книги отсюда. */
 async function projected(rod: RodSnapshot, m: RodBookMember, book: Promise<LayerBook> = read(m.family_id)): Promise<RodBook> {
   const linked = rod.links.filter((l) => l.state === "active").flatMap((l) => [...(l.family_a === m.family_id ? [l.person_a] : []), ...(l.family_b === m.family_id ? [l.person_b] : [])]);
-  return projectBook(await book, { mode: m.mode, anchors: m.anchors, linked, hideChildren: m.hide_children, hidden: rod.hidden, deceased: rod.deceased, consented: rod.consented, rules: displayRules(), now: new Date() });
+  return projectBook(await book, { mode: m.mode, anchors: m.anchors, narrators: narratorsWho(rod.claims, rod.rodId, m.family_id), linked, hideChildren: m.hide_children, hidden: rod.hidden, deceased: rod.deceased, consented: rod.consented, rules: displayRules(), now: new Date() });
 }
 
 /** Слой «Род». null — флаг выключен, нет права или книга ни в одном Роде. */
@@ -328,11 +328,11 @@ export async function rodLoss(by: RodActor, gone: readonly string[], act: (s: Ro
 }
 
 /** «Линия предка» книги: кто в ней и сколько людей родня перестанет видеть. null — флаг выключен или негде читать. */
-export async function rodLineOf(familyId: string, anchors: readonly string[]): Promise<RodLine | null> {
+export async function rodLineOf(familyId: string, anchors: readonly string[], narrators: readonly string[] = []): Promise<RodLine | null> {
   const store = flag("rod_v1") ? rodStore() : null;
   if (!store) return null;
   const [book, world, hidden, deceased, consents] = await Promise.all([read(familyId), store.world({ families: [familyId] }), store.hidden([familyId]), store.deceased([familyId]), store.consents([familyId])]);
-  return rodLine(book, anchors, {
+  return rodLine(book, { anchors, narrators }, {
     rules: displayRules(),
     now: new Date(),
     hidden: new Set(hidden.map((h) => h.person_id)),

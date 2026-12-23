@@ -20,7 +20,7 @@ export interface RodActor {
 type PersonOf = { family: string; person: string };
 
 /** Кто из книги внутри линии предка (§3.3). Считает lib/tree/rod-layer.ts по древу книги; null или сбой — видны только сами якоря. */
-export type LineOf = (family: string, anchors: readonly string[]) => Promise<RodLine | null>;
+export type LineOf = (family: string, anchors: readonly string[], narrators?: readonly string[]) => Promise<RodLine | null>;
 
 /** Один Род глазами книги: только то, что нужно собрать показ и список семей. Наружу, на экран, целиком не отдаётся. */
 export interface RodSnapshot {
@@ -75,7 +75,7 @@ export class RodService {
       const missing = [...plan.wanted].filter(([key]) => !lines.has(key));
       if (!missing.length) break;
       for (const [key, w] of missing) {
-        const line = await lineOf(w.family, w.anchors).catch(() => null);
+        const line = await lineOf(w.family, w.anchors, w.narrators).catch(() => null);
         lines.set(key, line ?? { inside: new Set(w.anchors), outside: null });
       }
     }
@@ -419,7 +419,7 @@ function readOnly(store: RodStore): RodStore {
 }
 
 /** Линию предка считает древо книги (Р5б). Не передали свою — берём её: забыть и показать лишнего нельзя. */
-const treeLine: LineOf = async (family, anchors) => (await import("@/lib/tree/rod-layer")).rodLineOf(family, anchors);
+const treeLine: LineOf = async (family, anchors, narrators) => (await import("@/lib/tree/rod-layer")).rodLineOf(family, anchors, narrators);
 
 const onConfirmed = async (familyId: string) => (await import("@/lib/payments/rod/server")).rodConfirmed(familyId);
 
