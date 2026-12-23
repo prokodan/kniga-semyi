@@ -325,13 +325,15 @@ async function main() {
   const split = (v: string | undefined) => (v ?? "").split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter((x) => ["kk", "ko", "en", "uk", "tr"].includes(x));
   const langs = split(process.env.VOICE_LANGS);
   const maxMinutes = Math.max(1, Math.min(55, Number(process.env.VOICE_MAX_MINUTES) || 45));
+  // список хэшей из файла репозитория — для judge и для check ([П3]: калибровка высоты голоса)
+  const file = (process.env.VOICE_HASHES_FILE ?? "").trim();
+  if (file && (file.includes("..") || file.startsWith("/"))) {
+    console.error("::error::hashes_file — путь в репозитории, без .. и /");
+    process.exit(1);
+  }
+  const fromFile = file ? readHashes(readFileSync(file, "utf8")) : undefined;
   if (process.env.VOICE_MODE === "judge") {
-    const file = (process.env.VOICE_HASHES_FILE ?? "").trim();
-    if (file && (file.includes("..") || file.startsWith("/"))) {
-      console.error("::error::hashes_file — путь в репозитории, без .. и /");
-      process.exit(1);
-    }
-    const hashes = file ? readHashes(readFileSync(file, "utf8")) : undefined;
+    const hashes = fromFile;
     const source = hashes ? `дубли из ${file}: ${hashes.length}` : `библиотека текущего голоса${langs.length ? ` (${langs.join(", ")})` : " (все языки не по-русски)"}`;
     const jr = await driveJudge({ url, secret, target, maxMinutes, ...(langs.length ? { langs } : {}), ...(hashes ? { hashes } : {}) }, { fetch, sleep: (ms) => new Promise((res) => setTimeout(res, ms)), log: (l) => console.log(l), now: Date.now });
     const jmd = judgeSummary({ target, source }, jr);
@@ -345,8 +347,8 @@ async function main() {
   }
   if (process.env.VOICE_MODE === "check") {
     const prodLangs = split(process.env.VOICE_PROD_LANGS);
-    const hashes = prodLangs.length ? await prodHashes(prodLangs) : undefined;
-    const source = prodLangs.length ? `дубли, которые играет прод (${prodLangs.join(", ")}): ${hashes!.length}` : `библиотека текущего голоса${langs.length ? ` (${langs.join(", ")})` : ""}`;
+    const hashes = prodLangs.length ? await prodHashes(prodLangs) : fromFile;
+    const source = prodLangs.length ? `дубли, которые играет прод (${prodLangs.join(", ")}): ${hashes!.length}` : hashes ? `дубли из ${file}: ${hashes.length}` : `библиотека текущего голоса${langs.length ? ` (${langs.join(", ")})` : ""}`;
     const cr = await driveCheck({ url, secret, target, maxMinutes, ...(langs.length ? { langs } : {}), ...(hashes ? { hashes } : {}) }, { fetch, sleep: (ms) => new Promise((res) => setTimeout(res, ms)), log: (l) => console.log(l), now: Date.now });
     const cmd = checkSummary({ target, source }, cr);
     console.log(`\n${cmd}`);
