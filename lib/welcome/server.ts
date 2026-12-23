@@ -6,6 +6,7 @@ import "server-only";
 import { getFamilyStore, MemoryFamilyStore, type FamilyView } from "@/lib/db/access";
 import { welcomeDb } from "@/lib/db/tails";
 import { planSpeech, prepareSpeech } from "@/lib/voice/synth";
+import type { StyleLang } from "@/lib/voice/settings";
 import { getVoiceStore } from "@/lib/voice/store";
 import { flagFor } from "@/lib/source-flag";
 import { recordAskLang } from "@/lib/voice/lang-voice";
@@ -25,11 +26,12 @@ export function storyLocaleFor(view: FamilyView): Locale | null {
 }
 
 /** Текст приветствия: при языке рассказа — на нём (ru — как было), без флага — русский, как раньше. */
-function textFor(view: FamilyView): { text: WelcomeText; lang?: "ko" | "en" | "uk" | "tr" } {
+function textFor(view: FamilyView): { text: WelcomeText; lang?: StyleLang } {
   const loc = storyLocaleFor(view);
   const text = loc ? welcomeTextIn(view.storyteller?.name, loc) : welcomeText(view.storyteller?.name);
-  // голос: ko / en / uk / tr — синтез текста как есть (как вопросы этих языков); kk и ru — прежним путём
-  return loc === "ko" || loc === "en" || loc === "uk" || loc === "tr" ? { text, lang: loc } : { text };
+  // голос: язык рассказа — синтез текста как есть, со стилем на этом языке (как вопросы этих языков); ru — прежним путём.
+  // #1675: казахское приветствие — тоже по-казахски (loc бывает kk только при флагах interview_lang_full и spoken_kk)
+  return loc && loc !== "ru" ? { text, lang: loc } : { text };
 }
 
 export interface WelcomeState {

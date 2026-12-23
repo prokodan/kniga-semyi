@@ -1,6 +1,6 @@
 // Г2: автопроверка дубля — сравнение распознанного с текстом фразы (чистые функции).
 import { describe, expect, it } from "vitest";
-import { checkHeard, checkOf, checkReason, compareHeard, detectLang, retakeIndex, retakeNumber, sameLang, tokens } from "./check";
+import { checkHeard, checkOf, checkReason, compareHeard, detectLang, isListen, retakeIndex, retakeNumber, sameLang, tokens } from "./check";
 
 describe("Г2 язык распознанного", () => {
   it("по письму и буквам языка", () => {
@@ -52,7 +52,7 @@ describe("Г2 сравнение слов", () => {
     expect(compareHeard("Tell me about your mother.", "tell me about your mother", "en").ok).toBe(true);
     const r = compareHeard("Tell me about your mother.", "Tell me about mother.", "en");
     expect(r.ok).toBe(false);
-    expect(r.reason).toMatch(/совпадение 80 %/);
+    expect(r.reason).toMatch(/совпадение 81 %/);
   });
 
   it("лишние слова — брак; из инструкции стиля — помечены", () => {
@@ -104,5 +104,61 @@ describe("Г2 итог в строке клипа", () => {
     expect(retakeIndex(4, 4)).toBe(0);
     expect(retakeIndex(retakeNumber(4, 1), 4)).toBe(1);
     expect(retakeIndex(retakeNumber(4, 2), 4)).toBe(2);
+  });
+});
+
+describe("[П3] буквы без пробелов", () => {
+  it("казахские составные слова и слитное написание — не брак", () => {
+    expect(compareHeard("Бірнеше сөз айтыңызшы, қолжазба бар ма?", "Бір неше сөз айтыңызшы, қол жазба бар ма?", "kk")).toMatchObject({ ok: true, match: 1 });
+    expect(compareHeard("«Салт-дәстүр мен ас» тарауы жиналды.", "Салт дәстүрмен ас тарауы жиналды", "kk").ok).toBe(true);
+    expect(compareHeard("Әрқайсысынан қанша алатын — шамамен, үйреншікті түрде?", "Әр қайсысынан қаншалатын шамамен үйреншікті түрде", "kk").ok).toBe(true);
+  });
+  it("«рахмет» и «рақмет» — одно слово; «і» без ї є ґ — не украинский", () => {
+    expect(compareHeard("Айтып бергеніңізге рақмет.", "Айтып бергеніңізге рахмет", "kk")).toMatchObject({ ok: true, langOk: true });
+    expect(sameLang("Бір минут.", "Бір минут", "kk").ok).toBe(true);
+    expect(sameLang("Сізге рақмет", "Сьогодні її немає", "kk").ok).toBe(false);
+  });
+  it("корейский: одна буква в слоге — не брак, другое слово — брак", () => {
+    expect(compareHeard("말씀하기 힘드시면 건너뛰셔도 괜찮아요.", "말씀하기 힘들시면 건너뛰셔도 괜찮아요.", "ko").ok).toBe(true);
+    expect(compareHeard("할머니 이야기를 들려주세요.", "아버지 이야기를 들려주세요.", "ko").ok).toBe(false);
+  });
+  it("подменённое, лишнее и потерянное слово в длинной фразе — по-прежнему брак", () => {
+    const text = "Tell me about your mother and the house where your whole family lived for many happy years.";
+    expect(compareHeard(text, text.replace("mother", "father"), "en")).toMatchObject({ ok: false, wrong: ["father"] });
+    expect(compareHeard(text, text.replace("happy", "happy and warm"), "en").reason).toMatch(/лишние слова: «and», «warm»|лишние слова/);
+    expect(compareHeard("Анаңыз туралы айтып беріңізші.", "Әкеңіз туралы айтып беріңізші.", "kk").ok).toBe(false);
+    expect(compareHeard("How are you?", "How you?", "en").ok).toBe(false);
+  });
+  it("число словами — не лишнее, даже рядом с буквами", () => {
+    expect(compareHeard("Bölüm 3.", "Bölüm üç.", "tr").ok).toBe(true);
+    expect(compareHeard("How did your family get through the 1990s?", "How did your family get through the nineteen nineties?", "en").ok).toBe(true);
+  });
+});
+
+describe("[П3] культурные слова — на слух", () => {
+  const en = "What holidays did your family celebrate — asyandi, hwangap, Hanshik?";
+  it("не совпало только культурное слово — listen, не брак и не ok", () => {
+    const heard = "What holidays did your family celebrate? Us yandi, one gap, hang shake?";
+    const r = compareHeard(en, heard, "en");
+    expect(r).toMatchObject({ ok: false, langOk: true });
+    expect(r.listen).toMatch(/asyandi/);
+    const c = checkOf(r, heard);
+    expect(c.check_status).toBe("fail");
+    expect(isListen(c)).toBe(true);
+    expect(compareHeard("Як у вашій родині зустрічали Науриз?", "Як у вашій родині зустрічали на урок?", "uk").listen).toMatch(/науриз/);
+  });
+  it("культурное слово распознано почти так же — просто ok", () => {
+    expect(compareHeard("Tell me about your mother's side of the family — your nagashy.", "Tell me about your mother's side of the family, your Nagashi.", "en").ok).toBe(true);
+  });
+  it("слово потеряно, рядом другая ошибка или нет культурного слова — брак", () => {
+    expect(compareHeard("What was your wedding like — your toi?", "What was your wedding like?", "en").listen).toBeNull();
+    expect(compareHeard(en, "What cars did your neighbour celebrate? Us yandi, one gap?", "en").listen).toBeNull();
+    expect(compareHeard("Tell me about your mother.", "Tell me about your brother Tom.", "en").listen).toBeNull();
+  });
+  it("голос съехал — брак, даже если слово «на слух»", () => {
+    const heard = "What holidays did your family celebrate? Us yandi, one gap, hang shake?";
+    const c = checkOf(compareHeard(en, heard, "en"), heard, null, "тембр: 110 Гц");
+    expect(isListen(c)).toBe(false);
+    expect(checkReason(c.check_note)).toBe("тембр: 110 Гц");
   });
 });
