@@ -608,6 +608,24 @@ describe("второй Род (§8.7)", () => {
     const { token } = await s().invite(by(c), { anchor: c.people[0]! });
     return { rod, c, token };
   }
+  it("общий предок не выбран, есть слово родства: число «скроется» — то же, что скрылось на самом деле", async () => {
+    const rod = await join(s(), a, b, { anchor: false });
+    await s().setKin(by(b), rod, b.storyteller, { family: a.familyId, person: a.book.id("me") }, "сестра");
+    const c = seed(inlawBook(), "Волк", "father");
+    await s().acceptWarning(by(c));
+    const { token } = await s().invite(by(c), { anchor: c.people[0]! });
+    as(b.accountId);
+    const step = renderToStaticMarkup((await LinkPage({ params: Promise.resolve({ token }), searchParams: Promise.resolve({ family: b.familyId, step: "second" }) })) as ReactElement).replaceAll("<!-- -->", "");
+    const was = await foreign(a);
+    await s().request(by(b), token, { secondOk: true });
+    await s().confirm(by(c), b.familyId);
+    const is = await foreign(a);
+    const n = [...was].filter((id) => !is.has(id)).length;
+    expect(n).toBeGreaterThan(0);
+    expect(is.size).toBeGreaterThan(0);
+    expect(count(step, "rod-second-line")).toBe(n);
+  });
+
   it("приглашённый видит, что нынешний Род сузится, с числом; число сбывается; родня двух Родов друг друга не видит", async () => {
     const { rod, c, token } = await called();
     const real = (await rodStore()!.world({ rods: [rod] })).members.length;

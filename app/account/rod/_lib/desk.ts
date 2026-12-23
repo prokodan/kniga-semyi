@@ -11,6 +11,7 @@ import type { T } from "@/lib/i18n/translate";
 import { hintService } from "@/lib/rod/hints";
 import { personRequests, type OwnerRequest } from "@/lib/rod/requests";
 import type { RodActor, RodService, RodSnapshot } from "@/lib/rod/service";
+import { narratorsWho } from "@/lib/rod/state";
 import { isPersonId } from "@/lib/tree/family-layer";
 import type { PersonSide } from "@/lib/tree/layers";
 import { rodLineOf } from "@/lib/tree/rod-layer";
@@ -56,7 +57,7 @@ export const titlesOf = (rods: readonly RodSnapshot[], people: readonly PersonSi
 export async function narrowing(s: RodService, familyId: string): Promise<{ rods: RodSnapshot[]; lost: Record<string, number | null> }> {
   const rods = await s.forBook(familyId);
   const wide = rods.filter((r) => r.me.mode === "all");
-  return { rods, lost: Object.fromEntries(await Promise.all(wide.map(async (r) => [r.rodId, (await soft("линия предка не посчиталась", () => rodLineOf(familyId, ownAnchors(r)), null))?.outside ?? null] as const))) }; // i18n-ok
+  return { rods, lost: Object.fromEntries(await Promise.all(wide.map(async (r) => [r.rodId, (await soft("линия предка не посчиталась", () => rodLineOf(familyId, ownAnchors(r), narratorsWho(r.claims, r.rodId, familyId)), null))?.outside ?? null] as const))) }; // i18n-ok
 }
 
 export interface RodDesk {
