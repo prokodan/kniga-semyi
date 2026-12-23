@@ -580,6 +580,18 @@ export interface RodKinClaim {
   created_at: IsoDateTime;
 }
 
+/**
+ * Семью исключили из Рода (§8.5, #1766): вернуть её может только исключившая семья. account_id — владелец исключённой книги в тот день: с другой
+ * своей книгой он тоже не вернётся. Имён и причин нет.
+ */
+export interface RodExclusion {
+  rod_id: Uuid;
+  family_id: Uuid;
+  account_id: Uuid | null;
+  by_family: Uuid;
+  created_at: IsoDateTime;
+}
+
 /** Подсказка родни (логика — Р5д). text_enc — шифртекст ключом книги to_family. */
 export interface RodHint {
   id: Uuid;

@@ -1,6 +1,6 @@
 // Р5а (флаг rod_v1, docs/v3/ROD.md §9.1): порт таблиц Рода и хранилище в памяти процесса (локально без базы, тесты). Правила — lib/rod/state.ts:
 // хранилище отдаёт снимок строк и применяет готовые шаги по порядку, одной операцией. Решений здесь нет.
-import type { PersonRequest, RodConsent, RodCredit, RodDiscount, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember } from "@/lib/types";
+import type { PersonRequest, RodConsent, RodCredit, RodDiscount, RodEvent, RodExclusion, RodInvite, RodKinClaim, RodLink, RodMember } from "@/lib/types";
 import type { RodHintRef, RodOp, RodWorld } from "@/lib/rod/state";
 
 export type StoredInvite = RodInvite & { token_hash?: string };
@@ -74,6 +74,7 @@ export class MemoryRodStore implements RodStore {
   claims: RodKinClaim[] = [];
   hints: RodHintRef[] = [];
   invites: StoredInvite[] = [];
+  exclusions: RodExclusion[] = [];
   eventsLog: RodEvent[] = [];
   /** Р6а: счётчик скидок и зачёты — читает и пишет lib/db/rod/money.ts */
   discounts: Omit<RodDiscount, "id">[] = [];
@@ -98,7 +99,9 @@ export class MemoryRodStore implements RodStore {
     const fam = new Set(s.families ?? []);
     const members = this.members.filter((m) => rods.has(m.rod_id));
     const invites = this.invites.filter((v) => (v.rod_id && rods.has(v.rod_id)) || fam.has(v.family_id));
-    const families = new Set([...fam, ...members.map((m) => m.family_id), ...invites.map((v) => v.family_id)]);
+    const accounts = new Set([...fam].map((f) => this.books.owner(f)));
+    const exclusions = this.exclusions.filter((e) => rods.has(e.rod_id) || fam.has(e.family_id) || fam.has(e.by_family) || (e.account_id !== null && accounts.has(e.account_id)));
+    const families = new Set([...fam, ...members.map((m) => m.family_id), ...invites.map((v) => v.family_id), ...exclusions.map((e) => e.by_family)]);
     const owners = new Map<string, string>();
     for (const f of families) {
       const o = this.books.owner(f);
@@ -110,6 +113,7 @@ export class MemoryRodStore implements RodStore {
       claims: this.claims.filter((c) => rods.has(c.rod_id)),
       hints: this.hints.filter((h) => rods.has(h.rod_id)),
       invites: invites.map(({ token_hash: _hash, ...v }) => v),
+      exclusions,
       owners,
       people: new Map([...families].map((f) => [f, this.books.people(f).length])),
     });
@@ -178,6 +182,12 @@ export class MemoryRodStore implements RodStore {
         put(this.invites, { ...op.invite, ...(token_hash ? { token_hash } : {}) });
         break;
       }
+      case "exclusion.put":
+        this.exclusions = [...this.exclusions.filter((e) => !(e.rod_id === op.exclusion.rod_id && e.family_id === op.exclusion.family_id)), { ...op.exclusion }];
+        break;
+      case "exclusion.drop":
+        this.exclusions = this.exclusions.filter((e) => !(e.rod_id === op.rod && e.family_id === op.family));
+        break;
       case "discounts.copy":
         this.discounts.push(...this.discounts.filter((d) => d.rod_id === op.from).map((d) => ({ ...d, rod_id: op.to })));
         break;

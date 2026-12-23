@@ -717,6 +717,53 @@ describe("второй Род (§8.7)", () => {
   });
 });
 
+describe("исключённая семья (#1766)", () => {
+  /** a исключила b из Рода, где осталась c; b просится к c */
+  async function asked() {
+    const rod = await join(s(), a, b);
+    const c = seed(inlawBook(), "Волк", "father");
+    await join(s(), a, c);
+    await s().exclude(by(a), rod, b.familyId);
+    const { token } = await s().invite(by(c), { anchor: c.people[0]! });
+    await s().request(by(b), token);
+    as(c.accountId);
+    return { rod, c, at: `/account/rod/confirm?book=${c.familyId}&guest=${b.familyId}` };
+  }
+
+  it("«Да, это наши» ведёт на экран «раньше исключили»: там только отдельный Род и что скроется в нынешнем", async () => {
+    const { rod, c, at } = await asked();
+    expect(await went(confirmAction(form({ family: c.familyId, guest: b.familyId })))).toBe(at);
+    const step = await page(ConfirmPage, { book: c.familyId, guest: b.familyId });
+    expect([has(step, "rod-barred"), has(step, "rod-second"), has(step, "rod-where")]).toEqual([true, true, false]);
+    expect(step).toContain("Создать отдельный Род");
+    expect(step).not.toContain(a.mark);
+    const [was, n] = [await foreign(a), count(step, "rod-second-line")];
+    expect(await went(confirmAction(form({ family: c.familyId, guest: b.familyId, step: "1", separate: hidden(step, "separate")[0]!, second: hidden(step, "second")[0]! })))).toBe("/account/rod?r=confirmed");
+    const now = (await s().forBook(b.familyId))[0]!;
+    expect(now.rodId).not.toBe(rod);
+    expect(now.members.map((m) => m.family_id).sort()).toEqual([b.familyId, c.familyId].sort());
+    // у исключившей скрылось ровно обещанное, и людей исключённой она не видит
+    const is = await foreign(a);
+    expect([...was].filter((id) => !is.has(id))).toHaveLength(n);
+    as(a.accountId);
+    expect(await tree(a, { layer: "rod", open: "all" })).not.toMatch(/Цай Оксана|Омарова/);
+  });
+
+  it("прямой запрос мимо экрана — с названным Родом и согласием на второй — семью не возвращает", async () => {
+    const { rod, c, at } = await asked();
+    for (const more of [{ second: "1" }, { rod }, { rod, second: "1" }, { rod, second: "1", separate: "0" }] as Record<string, string>[]) {
+      expect(await went(confirmAction(form({ family: c.familyId, guest: b.familyId, ...more })))).toBe(at);
+    }
+    expect(await s().forBook(b.familyId)).toEqual([]);
+  });
+
+  it("исключает — видит, что вернуть сможет только сама", async () => {
+    const rod = await join(s(), a, b);
+    as(a.accountId);
+    expect(await page(ManagePage, q(a, rod, { do: "exclude", guest: b.familyId }))).toContain("Вернуть её в этот Род сможете только вы");
+  });
+});
+
 describe("своя вторая книга", () => {
   it("«Добавить книгу в Род»: экран, «Понимаю», общий человек соединяет древа; чужую книгу не добавить", async () => {
     const rod = await join(s(), a, b);

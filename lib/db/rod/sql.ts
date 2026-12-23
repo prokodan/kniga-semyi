@@ -2,10 +2,10 @@
 // владелец) читаем только как id и число — имён здесь не бывает.
 import { headsOf } from "./alias";
 import { withTx, xactLock, type DbOrTx, type Tx } from "@/lib/db/sql/core";
-import type { RodConsent, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember } from "@/lib/types";
+import type { RodConsent, RodEvent, RodExclusion, RodInvite, RodKinClaim, RodLink, RodMember } from "@/lib/types";
 import type { RodHintRef, RodOp, RodWorld } from "@/lib/rod/state";
 import { Away } from "./away";
-import { CLAIM, INVITE, LINK, MEMBER, ROD_LOCK } from "./columns";
+import { CLAIM, EXCLUSION, INVITE, LINK, MEMBER, ROD_LOCK } from "./columns";
 import type { NewConsent, RodAwayInfo, RodReader, RodStore, WorldScope } from "./store";
 
 const EVENT = ["id", "type", "rod_id", "family_id", "about_family", "people", "created_at", "notified_at"] as const;
@@ -51,7 +51,26 @@ export class SqlRodReader implements RodReader {
             .where((eb) => eb.or([...(has ? [eb("rod_id", "in", rods)] : []), ...(fam.length ? [eb("family_id", "in", fam)] : [])]))
             .execute()
         : [];
-    const families = [...new Set([...fam, ...members.map((m) => m.family_id), ...invites.map((v) => v.family_id)])];
+    const exclusions =
+      has || fam.length
+        ? await this.db
+            .selectFrom("rod_exclusions")
+            .select(EXCLUSION)
+            .where((eb) =>
+              eb.or([
+                ...(has ? [eb("rod_id", "in", rods)] : []),
+                ...(fam.length
+                  ? [
+                      eb("family_id", "in", fam),
+                      eb("by_family", "in", fam),
+                      eb("account_id", "in", eb.selectFrom("family_members").select("family_members.account_id").where("family_members.role", "=", "owner").where("family_members.family_id", "in", fam)),
+                    ]
+                  : []),
+              ]),
+            )
+            .execute()
+        : [];
+    const families = [...new Set([...fam, ...members.map((m) => m.family_id), ...invites.map((v) => v.family_id), ...exclusions.map((e) => e.by_family)])];
     const owners = families.length
       ? await this.db.selectFrom("family_members").select(["family_id", "account_id"]).where("role", "=", "owner").where("family_id", "in", families).execute()
       : [];
@@ -71,6 +90,7 @@ export class SqlRodReader implements RodReader {
       claims: claims.map((c) => ({ ...c, created_at: iso(c.created_at) }) as RodKinClaim),
       hints: hints as RodHintRef[],
       invites: invites.map(inviteRow),
+      exclusions: exclusions.map((e) => ({ ...e, created_at: iso(e.created_at) }) as RodExclusion),
       owners: new Map(owners.map((o) => [o.family_id, o.account_id])),
       people: new Map(families.map((f) => [f, Number(people.find((p) => p.family_id === f)?.n ?? 0)])),
     };
@@ -263,6 +283,20 @@ async function apply(tx: Tx, op: RodOp, hashes?: ReadonlyMap<string, string>): P
       await tx.updateTable("rod_invites").set({ rod_id, revoked_at, used_at, used_by }).where("id", "=", op.invite.id).execute();
       return;
     }
+    case "exclusion.put": {
+      const { account_id: id, by_family, created_at } = op.exclusion;
+      // книга в отъезде (Р5е): её владельца в этой базе уже может не быть — тогда пометка только по книге
+      const account_id = id && (await tx.selectFrom("accounts").select("id").where("id", "=", id).executeTakeFirst()) ? id : null;
+      await tx
+        .insertInto("rod_exclusions")
+        .values({ ...op.exclusion, account_id })
+        .onConflict((oc) => oc.columns(["rod_id", "family_id"]).doUpdateSet({ account_id, by_family, created_at }))
+        .execute();
+      return;
+    }
+    case "exclusion.drop":
+      await tx.deleteFrom("rod_exclusions").where("rod_id", "=", op.rod).where("family_id", "=", op.family).execute();
+      return;
     case "discounts.copy": {
       const rows = await tx.selectFrom("rod_discounts").select(["family_id", "order_id", "created_at", "sponsor_family", "sponsor_account", "account_id", "held_until"]).where("rod_id", "=", op.from).execute();
       if (rows.length) await tx.insertInto("rod_discounts").values(rows.map((r) => ({ ...r, rod_id: op.to }))).execute();

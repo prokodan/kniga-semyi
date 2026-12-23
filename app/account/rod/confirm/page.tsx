@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 // Р5г (флаг rod_v1, docs/v3/ROD.md §8.3, §8.7, #1771): второй шаг «Да, это наши», когда просто «да» мало: книга в нескольких Родах —
-// в какой войдёт эта семья; семья идёт в «Отдельный Род» — нынешний сузится до линии предка, с числом. О просящих — то же, что и на
+// в какой войдёт эта семья; семья идёт в «Отдельный Род» — нынешний сузится до линии предка, с числом; семью из этого Рода исключили — остаётся только отдельный (#1766). О просящих — то же, что и на
 // первом шаге: книга, имя сокращённо, почта маской.
 type Search = Promise<{ book?: string; guest?: string; r?: string; reauth?: string }>;
 
@@ -38,13 +38,19 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Sear
   const [{ rods, lost }, people] = await Promise.all([narrowing(s, by.familyId), soft("древо не собралось", () => peopleOf(book), [])]); // i18n-ok
   const titles = titlesOf(rods, people, t);
   // что спросить, решает сам сервис: пробуем без записи
-  const why = await s.preview((x) => x.confirm(by, guest)).then(
-    () => null,
-    (e: unknown) => (e instanceof RodError ? e.code : null),
-  );
-  const choose = why === "choose_rod";
+  const says = (rod?: string) =>
+    s.preview((x) => x.confirm(by, guest, { rod })).then(
+      () => null,
+      (e: unknown) => (e instanceof RodError ? e.code : null),
+    );
+  const why = await says();
+  // Роды, из которых семью исключили, не предлагаем; других нет — только отдельный
+  const open = why === "choose_rod" ? (await Promise.all(rods.map(async (r) => ((await says(r.rodId)) === "excluded" ? [] : [r])))).flat() : [];
+  const barred = why === "excluded" || (why === "choose_rod" && !open.length);
+  const choose = why === "choose_rod" && !barred;
+  const second = barred || why === "second_rod";
   return (
-    <RodShell v3={v3} brand={t("rod.book", { name: book.name })} title={t(choose ? "rt.where.title" : "rod.ask.title")} back={{ href: "/account/rod", label: `← ${t("rod.title")}` }} account="/account/rod" testId="rod-confirm">
+    <RodShell v3={v3} brand={t("rod.book", { name: book.name })} title={t(choose ? "rt.where.title" : barred ? "rt.barred.title" : "rod.ask.title")} back={{ href: "/account/rod", label: `← ${t("rod.title")}` }} account="/account/rod" testId="rod-confirm">
       <RodNotice r={sp.r} t={t} c={c} />
       <p className={`${c.note} break-words`} data-testid="rod-asker">
         <b>{t("rod.book", { name: asker.book })}</b>
@@ -59,7 +65,7 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Sear
           {choose && (
             <fieldset className="flex flex-col gap-3" data-testid="rod-where">
               <legend className="sr-only">{t("rt.where.title")}</legend>
-              {rods.map((r) => (
+              {open.map((r) => (
                 <label key={r.rodId} className={c.option}>
                   <input type="radio" name="rod" value={r.rodId} required className={c.mark} />
                   <span className="min-w-0 break-words">{titles[r.rodId]}</span>
@@ -67,14 +73,22 @@ export default async function ConfirmPage({ searchParams }: { searchParams: Sear
               ))}
             </fieldset>
           )}
-          {why === "second_rod" && (
+          {barred && (
+            <>
+              <input type="hidden" name="separate" value="1" />
+              <p className={c.text} data-testid="rod-barred">
+                {t("rt.barred.text")}
+              </p>
+            </>
+          )}
+          {second && (
             <>
               <input type="hidden" name="second" value="1" />
               <SecondRod rods={rods} lost={lost} titles={titles} t={t} tp={tp} c={c} />
             </>
           )}
           <button type="submit" className={c.primary} data-testid="rod-yes">
-            {t(why === "second_rod" ? "rt.second.go" : "rod.ask.yes")}
+            {t(barred ? "rt.barred.go" : second ? "rt.second.go" : "rod.ask.yes")}
           </button>
         </form>
       ) : (
