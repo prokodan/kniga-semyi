@@ -128,6 +128,19 @@ describe.each([
       expect(await w.price(f)).toBe(LESS);
     });
 
+    it("ждала подтверждения и заплатила, а пятое место за это время заняли, — зачёта нет: место до «Да, это наши» не держим", async () => {
+      await crowd(a, 4);
+      const [late, quick] = [await w.book(), await w.book()];
+      await w.rod.acceptWarning(late);
+      await w.rod.request(late, (await w.rod.invite(a, { anchor: a.people[0]! })).token);
+      expect(await w.off(late)).toBe("waiting");
+      await w.buy(late);
+      await w.join(a, quick);
+      expect((await w.buy(quick)).amount_kzt).toBe(LESS);
+      await w.rod.confirm(a, late.familyId);
+      expect(await w.credit(late)).toBeNull();
+    });
+
     it("#1765: «Отдельный Род» и вторая книга того же владельца счёт заново не начинают", async () => {
       await crowd(a, 2);
       await crowd(a, 3, { separate: true, secondOk: true });

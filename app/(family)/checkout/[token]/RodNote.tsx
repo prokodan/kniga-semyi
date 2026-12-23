@@ -6,7 +6,7 @@ import { SHOP_V3 } from "@/components/ui/v3/shop";
 import type { Locale } from "@/lib/i18n/locales";
 import type { T } from "@/lib/i18n/translate";
 import { formatKzt } from "@/lib/payments/plans";
-import { CREDIT_CONFIRM_MS } from "@/lib/payments/rod/rules";
+import { CREDIT_CONFIRM_MS, ROD_LIMIT } from "@/lib/payments/rod/rules";
 import type { RodCreditNote, RodView } from "@/lib/payments/rod/view";
 
 const DAY = 86_400_000;
@@ -29,7 +29,7 @@ export function RodNote({ rod, t, locale, v3, only = "all" }: { rod: RodView | n
           ) : (
             <>
               <p className={strong}>{t("pay.rod.waiting", { pct: rod.waiting! })}</p>
-              <p>{t("pay.rod.waitingNote", { days: CREDIT_CONFIRM_MS / DAY })}</p>
+              <p>{t("pay.rod.waitingNote", { days: CREDIT_CONFIRM_MS / DAY, limit: ROD_LIMIT })}</p>
             </>
           )}
         </div>
