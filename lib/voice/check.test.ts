@@ -162,3 +162,36 @@ describe("[П3] культурные слова — на слух", () => {
     expect(checkReason(c.check_note)).toBe("тембр: 110 Гц");
   });
 });
+
+describe("[П3] междометия в начале фразы", () => {
+  it.each([
+    ["en", "Mm-hm…", "Mhm."],
+    ["en", "Mm-hm… one sec.", "Mhm. One sec."],
+    ["tr", "Hı hı, teşekkürler.", "Hı hı, teşekkürler."],
+  ] as const)("%s: «%s» — «%s»: прошло", (lang, text, heard) => {
+    expect(compareHeard(text, heard, lang)).toMatchObject({ ok: true, listen: null });
+  });
+
+  it.each([
+    ["en", "Mm-hm… I'll ask now.", "Ugh. I'll ask now.", "mm hm → ugh"],
+    ["tr", "Hı… hemen.", "Hemen.", "hı → не расслышано"],
+    ["tr", "Hı hı… hemen.", "Hmm, hemen.", "hı hı → hmm"],
+    ["tr", "Hı hı…", "Hım", "hı hı → hım"],
+    ["uk", "Мгм… зараз.", "Угу. Зараз.", "мгм → угу"],
+    ["kk", "Ә… қазір.", "Иә, қазір.", "ә → иә"],
+  ] as const)("%s: «%s» — «%s»: на слух", (lang, text, heard, said) => {
+    const r = compareHeard(text, heard, lang);
+    expect(r).toMatchObject({ ok: false, listen: said });
+    expect(checkOf(r, heard).check_note).toMatch(/^на слух: междометие: /);
+  });
+
+  it.each([
+    ["tr", "Hı… hemen.", "Mehmet."],
+    ["tr", "Hı hı… hemen.", "hı hı, evet."],
+    ["en", "Mm-hm…", "Thank you."],
+    ["kk", "Иә… қазір.", "Жоқ, қазір."],
+    ["kk", "Ә… қазір.", "Әзр"],
+  ] as const)("%s: «%s» — «%s»: по-прежнему брак", (lang, text, heard) => {
+    expect(compareHeard(text, heard, lang)).toMatchObject({ ok: false, listen: null });
+  });
+});

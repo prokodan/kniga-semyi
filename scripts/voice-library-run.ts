@@ -167,7 +167,7 @@ export function checksMd(checks: Partial<Record<string, LangCheck>> | undefined)
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
   for (const [l, c] of langs) out.push(`| ${l} | ${c.phrases} | ${c.okFirst} | ${c.okRetry} | ${c.failed ? `**${c.failed}**` : 0} | ${c.listen ?? 0} | ${c.unverified ?? 0} | ${c.pending} | ${c.takesOk} / ${c.takesFailed} / ${c.takesListen ?? 0} |`);
-  out.push("", "По фразе — играющий дубль (выбранный, без выбора — первый). Не прошедшие — /admin/voice, фильтр «не прошли проверку»; «на слух» — не совпало только культурное слово, фильтр «проверить на слух».", "");
+  out.push("", "По фразе — играющий дубль (выбранный, без выбора — первый). Не прошедшие — /admin/voice, фильтр «не прошли проверку»; «на слух» — не совпало только культурное слово или междометие, фильтр «проверить на слух».", "");
   return out;
 }
 
