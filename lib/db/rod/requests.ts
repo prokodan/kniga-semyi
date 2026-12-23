@@ -2,6 +2,7 @@
 // Kysely. Решения — в lib/rod/requests.ts. Кто просил и как с ним связаться, здесь не хранится: таблица об этом не знает.
 //
 // Просьба, скрытие (rod_hidden) и строка журнала — одна транзакция: просьбы без скрытия не бывает.
+import { headsOf } from "./alias";
 import type { AccessLogRow } from "@/lib/db/access-log";
 import { memoryAccessLog } from "@/lib/db/access-log";
 import { sqlAppendAccessLog } from "@/lib/db/family/sql";
@@ -22,6 +23,8 @@ export interface RequestTx {
   add(r: PersonRequest): Promise<void>;
   set(id: string, p: RequestPatch): Promise<void>;
   hide(familyId: string, personId: string): Promise<void>;
+  /** Запись from сейчас удалят, её человек — теперь into: скрытие и просьбы — за ним */
+  carry(familyId: string, from: string, into: string): Promise<void>;
   log(row: AccessLogRow): Promise<void>;
 }
 export interface RequestStore {
@@ -60,6 +63,10 @@ export class MemoryRequestStore implements RequestStore {
         add: async (r) => void this.rows.push({ ...r }),
         set: async (id, p) => void Object.assign(this.rows.find((r) => r.id === id) ?? {}, p),
         hide: (f, p) => this.rod.setHidden(f, p, true),
+        carry: async (f, from, into) => {
+          if ((await this.rod.hidden([f])).some((h) => h.person_id === from)) await this.rod.setHidden(f, into, true);
+          for (const r of this.rows) if (r.family_id === f && r.person_id === from) r.person_id = into;
+        },
         log: async (row) => void memoryAccessLog().push({ ...row, at: new Date().toISOString() }),
       }),
     );
@@ -126,7 +133,10 @@ const sqlTx = (tx: Tx): RequestTx => ({
     return null;
   },
   async live(familyId, personId) {
-    const r = await tx.selectFrom("person_requests").select(COLUMNS).where("family_id", "=", familyId).where("person_id", "=", personId).where("state", "in", [...LIVE]).executeTakeFirst();
+    const rows = await tx.selectFrom("person_requests").select(COLUMNS).where("family_id", "=", familyId).where("person_id", "is not", null).where("state", "in", [...LIVE]).orderBy("created_at").execute();
+    if (!rows.length) return null;
+    const head = await headsOf(tx, [familyId]);
+    const r = rows.find((x) => head(x.person_id!) === head(personId));
     return r ? row(r) : null;
   },
   async get(id) {
@@ -141,6 +151,11 @@ const sqlTx = (tx: Tx): RequestTx => ({
       .values({ family_id, person_id })
       .onConflict((oc) => oc.columns(["family_id", "person_id"]).doNothing())
       .execute()),
+  async carry(family_id, from, into) {
+    const hidden = await tx.selectFrom("rod_hidden").select("person_id").where("family_id", "=", family_id).where("person_id", "=", from).executeTakeFirst();
+    if (hidden) await this.hide(family_id, into);
+    await tx.updateTable("person_requests").set({ person_id: into }).where("family_id", "=", family_id).where("person_id", "=", from).execute();
+  },
   log: (r) => sqlAppendAccessLog(tx, r),
 });
 

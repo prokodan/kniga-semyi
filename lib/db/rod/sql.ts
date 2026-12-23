@@ -1,5 +1,6 @@
 // Р5а: таблицы Рода на Kysely (область rod, docs/REPOSITORY.md). Только построитель, без сырого SQL. Чужие строки книги (люди, рассказчики,
 // владелец) читаем только как id и число — имён здесь не бывает.
+import { headsOf } from "./alias";
 import { withTx, xactLock, type DbOrTx, type Tx } from "@/lib/db/sql/core";
 import type { RodConsent, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember } from "@/lib/types";
 import type { RodHintRef, RodOp, RodWorld } from "@/lib/rod/state";
@@ -97,18 +98,18 @@ export class SqlRodReader implements RodReader {
 
   async hidden(familyIds: readonly string[]) {
     if (!familyIds.length) return [];
-    return this.db.selectFrom("rod_hidden").select(["family_id", "person_id"]).where("family_id", "in", [...familyIds]).execute();
+    const rows = await this.db.selectFrom("rod_hidden").select(["family_id", "person_id"]).where("family_id", "in", [...familyIds]).execute();
+    if (!rows.length) return rows;
+    const head = await headsOf(this.db, [...new Set(rows.map((r) => r.family_id))]);
+    const all = rows.map((r) => ({ family_id: r.family_id, person_id: head(r.person_id) }));
+    return [...new Map(all.map((r) => [`${r.family_id} ${r.person_id}`, r])).values()];
   }
 
   async askedAway(familyId: string, personId: string): Promise<boolean> {
-    const r = await this.db
-      .selectFrom("person_requests")
-      .select("id")
-      .where("family_id", "=", familyId)
-      .where("person_id", "=", personId)
-      .where("state", "in", ["open", "hidden", "operator"])
-      .executeTakeFirst();
-    return Boolean(r);
+    const rows = await this.db.selectFrom("person_requests").select("person_id").where("family_id", "=", familyId).where("person_id", "is not", null).where("state", "in", ["open", "hidden", "operator"]).execute();
+    if (!rows.length) return false;
+    const head = await headsOf(this.db, [familyId]);
+    return rows.some((r) => head(r.person_id!) === head(personId));
   }
 }
 
@@ -146,7 +147,13 @@ export class SqlRodStore extends SqlRodReader implements RodStore {
         .values({ family_id: familyId, person_id: personId })
         .onConflict((oc) => oc.columns(["family_id", "person_id"]).doNothing())
         .execute();
-    } else await this.db.deleteFrom("rod_hidden").where("family_id", "=", familyId).where("person_id", "=", personId).execute();
+      return;
+    }
+    // вместе с отметками на записях, склеенных с этой: иначе «показать» ничего бы не меняло
+    const rows = await this.db.selectFrom("rod_hidden").select("person_id").where("family_id", "=", familyId).execute();
+    const head = await headsOf(this.db, [familyId]);
+    const ids = rows.map((r) => r.person_id).filter((id) => head(id) === head(personId));
+    if (ids.length) await this.db.deleteFrom("rod_hidden").where("family_id", "=", familyId).where("person_id", "in", ids).execute();
   }
 
   async setDeceased(familyId: string, personId: string, deceased: boolean): Promise<void> {

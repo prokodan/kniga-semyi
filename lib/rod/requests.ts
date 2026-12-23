@@ -168,6 +168,15 @@ export function requestStore(): RequestStore | null {
   return rod instanceof MemoryRodStore ? new MemoryRequestStore(rod) : null;
 }
 
+/**
+ * Словарь имён (lib/entities) вот-вот удалит запись from: её человек теперь — into («Иван» и «иван», прежнее написание). Скрытие и просьба
+ * остаются за человеком: иначе объединение записей молча вернуло бы его родне. Без Рода — ничего.
+ */
+export async function personMerged(familyId: string, from: string, into: string): Promise<void> {
+  const store = flag("rod_v1") ? requestStore() : null;
+  await store?.change(familyId, (t) => t.carry(familyId, from, into));
+}
+
 /** null — Рода нет: флаг выключен, закрыт до ответа юриста или в Production не настроена база. */
 export function personRequests(): PersonRequestService | null {
   const store = flag("rod_v1") ? requestStore() : null;

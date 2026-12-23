@@ -227,6 +227,17 @@ describe.each([["память", memory], ["Kysely (PGlite)", sql]] as const)("«
     expect(sent).toEqual(["person_request", "person_request_reminder"]);
   });
 
+  it("словарь имён удаляет запись-двойника — скрытие и просьба переходят к оставшейся", async () => {
+    await ask();
+    await t.store.change(b.familyId, (x) => x.carry(b.familyId, b.people[1]!, b.people[2]!));
+    await t.store.change(b.familyId, (x) => x.carry(b.familyId, b.people[0]!, b.people[1]!)); // не скрыт — нечего переносить
+    await t.remove(b.people[1]!);
+    expect(await rods.hidden(b.familyId)).toContain(b.people[2]);
+    expect(await rods.hidden(b.familyId)).not.toContain(b.people[0]);
+    expect(await s.list(b)).toMatchObject([{ personId: b.people[2], step: "answer" }]);
+    await expect(rods.setHidden(b, b.people[2]!, false)).rejects.toMatchObject({ code: "asked_away" });
+  });
+
   it("человека в книге больше нет — просьба у оператора: сама «удалён» не ставится", async () => {
     await ask();
     await t.remove(b.people[1]!);
@@ -295,6 +306,19 @@ describe.each([["память", memory], ["Kysely (PGlite)", sql]] as const)("«
       await ask(b.people[1]!);
       expect(await rods.hidden(b.familyId)).toEqual([b.people[1]]);
       expect(await t.store.ofBook(b.familyId)).toHaveLength(1);
+    });
+
+    it("после просьбы запись склеили с другой — скрыт весь человек; закрыли просьбу — владелец показывает его одним нажатием", async () => {
+      await ask(b.people[2]!);
+      await db.updateTable("family_entities").set({ same_as: b.people[1]! }).where("id", "=", b.people[2]!).execute();
+      expect(await rods.hidden(b.familyId)).toEqual([b.people[1]]);
+      await ask(b.people[1]!); // тот же человек — вторая просьба не нужна
+      expect(await t.store.ofBook(b.familyId)).toHaveLength(1);
+      await expect(rods.setHidden(b, b.people[1]!, false)).rejects.toMatchObject({ code: "asked_away" });
+      const id = (await s.list(b))[0]!.id;
+      await s.operator(id, b.familyId, "closed", { actor_id: "admin:x", ip_hash: null });
+      await rods.setHidden(b, b.people[1]!, false);
+      expect(await rods.hidden(b.familyId)).toEqual([]);
     });
 
     it("журнал не записался — нет ни просьбы, ни скрытия", async () => {
