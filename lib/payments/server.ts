@@ -34,13 +34,16 @@ import { consumePromoFor } from "./promo/server";
 import { orderWithPromo, promoView, type PromoCtx, type PromoView } from "./promo/checkout";
 import { rodHook } from "./rod/server";
 import { sumKey } from "./rod/view";
-import { createPayments, legacyAsOrder, PaymentError, planOfOrderRow, type Payments, type ReconcileResult, type RightState } from "./service";
+import { createPayments, legacyAsOrder, PaymentError, planOfOrderRow, type Payments, type Recheck, type ReconcileResult, type RightState } from "./service";
 import type { OrderRow, PaymentsStore } from "./store";
 
 /** Новый путь оплаты и новые цены (флаг payments_v2; решается окружением). */
 export function paymentsV2(): boolean {
   return flag("payments_v2");
 }
+
+/** П2 (#1762): цену сверяем перед самой оплатой, новую показываем и просим подтвердить. Решается окружением. */
+export const priceRecheckOn = (): boolean => paymentsV2() && flag("price_recheck");
 
 const isProd = () => env.vercelEnv() === "production";
 
@@ -144,6 +147,7 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
     },
     // Р6а (флаг rod_discount): скидка и зачёт Рода; флаг выключен — undefined, цены как раньше
     rod: rodHook(),
+    priceRecheck: priceRecheckOn(),
     alert: async (_key, text) => void (await sendAccessAlert(text)),
     // Х1 (#1526): возврат аудиокниги — до подтверждения «Книги вслух»; возврат прошёл — сборка останавливается
     // П1 (#1598): по позициям заказа — язык и дорожки (возврат за второй язык не трогает первый), регион — семьи;
@@ -329,17 +333,41 @@ export async function ownedBooks(familyId: string): Promise<OwnedBook[]> {
  */
 export async function payerBooksOf(familyId: string): Promise<number> {
   try {
-    // И2 (books_nav): у книги есть аккаунт — считаем по нему, откуда бы её ни начали; без аккаунта — по связи, как раньше
-    const byAccount = flag("books_nav") ? await (await import("./second-book")).accountBooksFor(familyId) : null;
-    if (byAccount !== null) return byAccount;
-    const others = await serverPayments().store.payerGroup(familyId);
-    let sum = await paidBooksIn(others);
-    if (flag("regions_v1")) sum += await payerBooksElsewhere(familyId, new Set(others));
-    return sum;
+    return await readPayerBooks(familyId, ownedBooks);
   } catch (e) {
     console.warn("[payments] книги плательщика:", e instanceof Error ? e.message : e);
     return 0;
   }
+}
+
+async function readPayerBooks(familyId: string, read: (id: string) => Promise<OwnedBook[]>): Promise<number> {
+  // И2 (books_nav): у книги есть аккаунт — считаем по нему, откуда бы её ни начали; без аккаунта — по связи, как раньше
+  const byAccount = flag("books_nav") ? await (await import("./second-book")).accountBooksFor(familyId) : null;
+  if (byAccount !== null) return byAccount;
+  const others = await serverPayments().store.payerGroup(familyId);
+  let sum = (await Promise.all(others.map(read))).reduce((n, owned) => n + distinctBooks(owned), 0);
+  if (flag("regions_v1")) sum += await payerBooksElsewhere(familyId, new Set(others));
+  return sum;
+}
+
+/**
+ * П2 (#1762, флаг price_recheck): сколько неоплаченный заказ стоит СЕЙЧАС; null — столько же (или сверять нечего). Книги плательщика
+ * читаем строго: «не узнали» — не «скидки нет», иначе сбой базы поднял бы цену. Не посчиталось — платим по цене заказа, как без флага.
+ */
+export async function recheckOrder(p: Payments, order: OrderRow): Promise<Recheck | null> {
+  if (!priceRecheckOn()) return null;
+  try {
+    return await p.recheck(order, { payerBooks: await readPayerBooks(order.family_id, (id) => p.ownedBooksOf(id)) });
+  } catch (e) {
+    if (e instanceof PaymentError) throw e;
+    console.warn(`[payments] пересчёт заказа № ${order.number}:`, e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+    return null;
+  }
+}
+
+/** П2 (#1762): согласие на новую цену — новый заказ на ту же корзину за expectKzt (прежний закрыт). */
+export async function reissueOrder(p: Payments, order: OrderRow, expectKzt: number): Promise<OrderRow> {
+  return (await p.reissue(order, { payerBooks: await readPayerBooks(order.family_id, (id) => p.ownedBooksOf(id)), expectKzt })).order;
 }
 
 /** Сколько РАЗНЫХ книг оплачено в этих семьях (база текущей области запроса). */

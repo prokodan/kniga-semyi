@@ -5,8 +5,8 @@ import { taleNeed } from "./_lib/need";
 import { taleMessage } from "./_lib/message";
 import { buyTale, getTaleView, illustratePage, TALE_COVER_PAGE, TALE_KINDS, TaleError, translateTale, writeTale } from "@/lib/tale";
 
-import { apiT, paymentText } from "@/app/api/_lib/t";
-import { AccessError } from "@/lib/db/access";
+import { apiT } from "@/app/api/_lib/t";
+import { paymentErrorResponse } from "@/app/api/_lib/pay-error";
 import { PaymentError } from "@/lib/payments/service";
 
 export const dynamic = "force-dynamic";
@@ -43,7 +43,7 @@ const Body = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("buy"),
     kind: z.literal("tale2"),
-    // Р6б (флаг rod_discount): сумма с экрана; другая — заказ не создаём, просим обновить страницу
+    // сумма с экрана (rod_discount, price_recheck); другая — заказ не создаём: «обновите страницу» или 409 price_changed
     expectKzt: z.number().int().min(0).optional(),
   }),
   // #466: та же сказка на языке книги (перевод через роутер; картинки общие)
@@ -79,13 +79,13 @@ export async function POST(req: Request) {
       return ok(await writeTale(view.family.id, { kind: body.kind, childName: body.childName, again: body.again, excluded: body.excluded, finale: body.finale, token }));
     }
     if (body.action === "buy") {
-      return ok(
-        await buyTale(view.family.id, { token }, body.expectKzt).catch(async (e: unknown) => {
-          // Р6б: сумма на экране устарела — сказать это словами; без суммы с экрана ошибки идут прежним путём
-          if (body.expectKzt !== undefined && e instanceof PaymentError) throw new AccessError("bad_request", paymentText(await apiT(), e));
-          throw e;
-        }),
-      );
+      try {
+        return ok(await buyTale(view.family.id, { token }, body.expectKzt));
+      } catch (e) {
+        // Р6б: сумма на экране устарела — сказать это словами; без суммы с экрана ошибки идут прежним путём
+        if (body.expectKzt !== undefined && e instanceof PaymentError) return paymentErrorResponse(await apiT(), e);
+        throw e;
+      }
     }
     // чат U (флаг name_spelling): перевод сказки — с правками имён семьи, как и вид сказки
     if (body.action === "translate") return ok(spellTaleText(await translateTale(view.family.id, body.lang, body.kind), body.lang, await familySpeller({ familyId: view.family.id, labs: view.family.labs })));

@@ -5,7 +5,7 @@ import { consentText } from "@/app/(family)/consent/[token]/text";
 import { payGate } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
-import { langPriceKzt, loadPriceBook, serverPayments } from "@/lib/payments/server";
+import { langPriceKzt, loadPriceBook, priceRecheckOn, serverPayments } from "@/lib/payments/server";
 import { rodScreen } from "@/lib/payments/rod/server";
 import { expects, extraPrice } from "@/lib/payments/rod/view";
 import { RodCreditLine, RodNote } from "../RodNote";
@@ -82,7 +82,7 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
       <blockquote className={v3 ? "rounded-card-v3 border-l-4 border-seal bg-linen p-5 text-elder text-walnut" : "rounded-card border-l-4 border-seal bg-paper-deep p-5 text-elder text-ink"}>
         {consent}
       </blockquote>
-      <AddLangForm v3={v3} token={token} lang={lang} name={name} price={formatKzt(price)} {...(promo ? { promo } : {})} {...expects(rod, price)} />
+      <AddLangForm v3={v3} token={token} lang={lang} name={name} price={formatKzt(price)} {...(promo ? { promo } : {})} {...expects(rod || priceRecheckOn(), price)} />
       <Link href={`/f/${token}`} className={`-my-3 py-3 ${v3 ? SHOP_V3.back : "text-center text-ink-soft underline underline-offset-4"}`}>
         {t("pay.lang.back")}
       </Link>

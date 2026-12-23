@@ -61,7 +61,7 @@ export function extraPrice(book: PriceBook, sku: string, fallbackKzt: number, v:
   return { kzt: line.totalKzt, creditKzt: line.rodCreditKzt ?? 0 };
 }
 
-/** Сумма с экрана для заказа: сервер возьмёт ровно её или попросит обновить страницу. Рода нет — поля в запросе нет. */
+/** Сумма с экрана для заказа: сервер возьмёт ровно её или не создаст заказ. Ни Рода, ни price_recheck (П2) — поля в запросе нет. */
 export const expects = (v: unknown, kzt: number): { expectKzt?: number } => (v ? { expectKzt: kzt } : {});
 
 /** Хвост ключа повтора для покупок «раз в минуту»: цена на экране изменилась — это новый заказ, а не повтор закрытого. */

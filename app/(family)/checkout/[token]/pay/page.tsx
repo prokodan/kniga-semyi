@@ -4,7 +4,9 @@ import { cardCls } from "@/components/ui/Card";
 import { getFamilyByToken } from "@/lib/db/access";
 import { lineTitle } from "@/lib/payments/catalog";
 import { formatKzt } from "@/lib/payments/plans";
-import { paymentsV2, serverPayments } from "@/lib/payments/server";
+import { paymentsV2, priceRecheckOn, recheckOrder, serverPayments } from "@/lib/payments/server";
+import { planOfOrderRow } from "@/lib/payments/service";
+import { OPEN_STATUSES } from "@/lib/payments/store";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { PayDemo } from "./PayDemo";
 import { toFamilyRegion } from "@/lib/regions/redirect";
@@ -36,18 +38,25 @@ export default async function DemoPayPage({
   const { order: orderId, from } = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
-  const order = orderId && /^[0-9a-f-]{36}$/.test(orderId) ? await serverPayments().getStatus(orderId) : null;
+  const p = serverPayments();
+  const order = orderId && /^[0-9a-f-]{36}$/.test(orderId) ? await p.getStatus(orderId) : null;
   if (!order || order.family_id !== view.family.id) notFound();
   const enc = encodeURIComponent(token);
   const done = from === "record" ? `/checkout/${enc}?from=record` : `/extras/${enc}?paid=1`;
   const { t, locale } = await getT();
+  // П2 (#1762, флаг price_recheck): заказ оформили раньше — сверяем цену; другая — строки и итог по-новому и согласие на кнопке
+  const recheck = priceRecheckOn();
+  const open = OPEN_STATUSES.includes(order.status);
+  const change = recheck && open ? await recheckOrder(p, order).catch(() => null) : null; // отказ объяснит ответ на «Оплатить»
+  const plan = recheck ? planOfOrderRow(order) : undefined;
+  const shown = change ? { lines: change.quote.lines, kzt: change.nowKzt } : { lines: order.items, kzt: order.amount_kzt };
 
   // Д3c (флаг design_v3): тот же экран «провайдера» в виде v3
   const v3 = await designV3For(view.family);
   const body = (
     <>
       <section className={v3 ? SHOP_V3.card : cardCls("paper", "md", "flex flex-col gap-2")}>
-        {order.items.map((l) => (
+        {shown.lines.map((l) => (
           <p key={l.sku} className="flex items-baseline justify-between gap-3">
             <span>{lineTitle(l, locale)}</span>
             <span className="whitespace-nowrap">{formatKzt(l.totalKzt)}</span>
@@ -55,13 +64,13 @@ export default async function DemoPayPage({
         ))}
         <p className="flex items-baseline justify-between gap-3 border-t border-line pt-2 font-semibold">
           <span>{t("pay.total")}</span>
-          <span className={v3 ? `text-4xl ${SHOP_V3.price}` : "font-serif text-2xl"}>{formatKzt(order.amount_kzt)}</span>
+          <span className={v3 ? `text-4xl ${SHOP_V3.price}` : "font-serif text-2xl"}>{formatKzt(shown.kzt)}</span>
         </p>
       </section>
       <p role="note" className={v3 ? SHOP_V3.note : cardCls("deep", "md", "text-ink-soft", "border-gold/50")}>
         <strong className={v3 ? "text-walnut" : "text-ink"}>{t("pay.demo.note.strong")}</strong> {t("pay.demo.note.text")}
       </p>
-      <PayDemo v3={v3} token={token} orderId={order.id} status={order.status} doneHref={done} failHref={`/checkout/${enc}`} />
+      <PayDemo v3={v3} token={token} orderId={order.id} status={order.status} doneHref={done} failHref={`/checkout/${enc}${plan ? `?plan=${plan}` : ""}`} {...(recheck ? { expectKzt: order.amount_kzt, change: change && { wasKzt: change.wasKzt, nowKzt: change.nowKzt, why: change.why } } : {})} />
     </>
   );
 
