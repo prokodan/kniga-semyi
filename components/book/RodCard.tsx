@@ -7,7 +7,7 @@ import { buttonCls } from "@/components/ui/Button";
 import { useT } from "@/lib/i18n/client";
 import { HINT_MAX_CHARS } from "@/lib/tree/rod-ops";
 import type { FamilyCard } from "@/lib/tree/layers";
-import type { TreeNode } from "@/lib/tree/layout";
+import { CARD, type TreeNode } from "@/lib/tree/layout";
 import type { RodCardOp, TreeRod, TreeRodOwn } from "@/lib/tree/rod-ops";
 
 const primary = buttonCls("primary", "md", "text-lg");
@@ -132,16 +132,21 @@ export function RodForeignActions({ card, rod, canManage, canHint, busy, onAct }
   );
 }
 
-/** Пунктир «родня»: этих людей соединял кто-то, кого в древе Рода нет. Подпись — рядом с линией, для диктора — на самой карточке. */
-export function RodDashes({ dashed, centre }: { dashed: { a: string; b: string }[]; centre: (id: string) => { x: number; y: number } | null }) {
+/** Пунктир «родня»: этих людей соединял кто-то, кого в древе Рода нет. Идёт от карточки к карточке, подпись — в промежутке над нижней. */
+export function RodDashes({ dashed, at }: { dashed: { a: string; b: string }[]; at: (id: string) => { x: number; y: number } | undefined }) {
   const { t } = useT();
   return dashed.map(({ a, b }) => {
-    const [p, q] = [centre(a), centre(b)];
-    if (!p || !q) return null;
+    const [up, low] = [at(a), at(b)].sort((m, n) => (m?.y ?? 0) - (n?.y ?? 0));
+    if (!up || !low) return null;
+    const [x1, x2, bottom] = [up.x + CARD.w / 2, low.x + CARD.w / 2, up.y + CARD.h];
+    // один ряд — дугой под карточками; разные — от низа верхней к верху нижней
+    const flat = low.y < bottom;
+    const near = flat ? 0.5 : 1 - Math.min(0.5, CARD.label / (low.y - bottom));
+    const [x, y] = flat ? [(x1 + x2) / 2, bottom + CARD.label] : [x1 + (x2 - x1) * near, bottom + (low.y - bottom) * near];
     return (
       <g key={`${a} ${b}`} data-testid="rod-dash">
-        <line x1={p.x} y1={p.y} x2={q.x} y2={q.y} className="stroke-muted" strokeWidth={2} strokeDasharray="2 8" strokeLinecap="round" />
-        <text x={(p.x + q.x) / 2} y={(p.y + q.y) / 2 - 6} textAnchor="middle" className="fill-ink-soft text-[11px]">
+        <path d={flat ? `M${x1} ${bottom} Q${x} ${bottom + CARD.label * 2} ${x2} ${bottom}` : `M${x1} ${bottom} L${x2} ${low.y}`} fill="none" className="stroke-muted" strokeWidth={2} strokeDasharray="2 8" strokeLinecap="round" />
+        <text x={x} y={y + 4} textAnchor="middle" className="fill-ink-soft stroke-paper text-[13px]" strokeWidth={6} paintOrder="stroke">
           {t("rt.kin")}
         </text>
       </g>

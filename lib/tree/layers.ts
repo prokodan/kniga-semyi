@@ -234,7 +234,7 @@ export interface SamePersonQuestion {
   why: "narrator" | "relative";
 }
 
-const sideOf = (m: Member): PersonSide => ({ familyId: m.familyId, personId: m.id, name: m.node.name, years: m.node.years, label: m.node.label?.ru ?? null, narrator: Boolean(m.node.storytellerId) });
+const sideOf = (m: Member): PersonSide => ({ familyId: m.familyId, personId: m.id, name: m.node.name, years: m.node.years, label: m.node.label?.ru ?? null, narrator: Boolean(m.node.storytellerId || m.narrator) });
 /** Кем представить группу в вопросе: рассказчиком, иначе тем, у кого есть имя */
 const face = (group: readonly Member[]) => group.find((m) => m.node.storytellerId) ?? group.find((m) => !m.node.kinOnly) ?? group[0]!;
 

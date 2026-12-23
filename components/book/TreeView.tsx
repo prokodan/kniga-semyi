@@ -709,7 +709,7 @@ function TreeCanvas({
               strokeLinejoin="round"
             />
           ))}
-          {dashed?.length ? <RodDashes dashed={dashed} centre={(id) => middle(model.nodes.find((n) => n.id === id))} /> : null}
+          {dashed?.length ? <RodDashes dashed={dashed} at={(id) => model.nodes.find((n) => n.id === id)} /> : null}
         </svg>
         {model.nodes.map((n) => (
           <PersonCard key={n.id} n={n} photo={photos[n.id]} showKo={showKo} active={n.id === selected} onOpen={() => onOpen(n.id)} family={family} />
@@ -776,8 +776,6 @@ function TreeCanvas({
     </div>
   );
 }
-
-const middle = (n: TreeNode | undefined) => (n ? { x: n.x + CARD.w / 2, y: n.y + CARD.h / 2 } : null);
 
 function PersonCard({ n, photo, showKo, active, onOpen, family }: { n: TreeNode; photo?: string; showKo: boolean; active: boolean; onOpen: () => void; family?: TreeFamily | null }) {
   const { t: tt, locale } = useT();

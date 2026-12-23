@@ -385,7 +385,10 @@ describe("подсказки", () => {
     as(a.accountId);
     await send();
     as(b.accountId);
-    const hint = /&hint=([0-9a-f-]{36})/.exec(await page(RodPage))![1]!;
+    const desk = await page(RodPage);
+    expect(desk).toContain("семья: "); // от кого подсказка — словами, а не «другая семья»
+    expect(desk).not.toContain("другая семья");
+    const hint = /&hint=([0-9a-f-]{36})/.exec(desk)![1]!;
     for (const id of [member(b.familyId, "editor"), member(b.familyId, "viewer"), a.accountId, null]) {
       as(id);
       expect(await tree(b, { hint })).not.toContain("Уральске");

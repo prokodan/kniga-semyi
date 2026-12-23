@@ -138,6 +138,7 @@ test("слой «Род»: ветвь, подсказка, скрыть, дет�
     const hint = page.getByTestId("rod-hint");
     await expect(hint).toContainText("Кажется, он родился зимой.");
     await expect(hint).toContainText("Цай Денис");
+    await expect(hint).toContainText("семья: Югай Марат"); // от кого
     await shot(page, "06-hint-owner");
     await hint.getByTestId("rod-hint-accept").click();
     const own = page.getByRole("dialog");
