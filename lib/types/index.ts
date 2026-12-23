@@ -2,6 +2,8 @@
 // Поля в snake_case, как в базе, чтобы строки Supabase типизировались без маппинга.
 import type { ListedLang } from "@/lib/i18n/languages";
 
+export * from "./centers";
+
 export type Uuid = string;
 export type IsoDate = string; // YYYY-MM-DD
 export type IsoDateTime = string;

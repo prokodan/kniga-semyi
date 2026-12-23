@@ -8,8 +8,8 @@ import { TreeView } from "@/components/book/TreeView";
 import { CenterShell } from "@/components/center/Shell";
 import { requireCenter } from "@/app/api/center/_lib/http";
 import { can } from "@/lib/authz";
-import { orgOfSource } from "@/lib/authz/actor";
 import { actorFor } from "@/lib/authz/server";
+import { centerOf } from "@/lib/centers/books";
 import { onBookModule } from "@/lib/book/view/audience";
 import { capabilitiesFor } from "@/lib/book/view/capabilities";
 import { familyById } from "@/lib/book/view/load";
@@ -44,7 +44,7 @@ export default async function CenterTreePage({
   // как архив кабинета: только семьи центра (киоск), давшие согласие на архив АКНЦ (А1е: источник проверяем и здесь) —
   // решает lib/authz (S1в): центр читает семью своей организации только с archive_consent
   const actor = await actorFor("center");
-  const ref = { id: family.id, orgId: orgOfSource(family.source), archiveConsent: family.archive_consent === true };
+  const ref = { id: family.id, center: centerOf(family, null) };
   if (!actor || can(actor, { action: "read", family: ref }) !== "ok" || !onBookModule(family)) notFound();
 
   const viewer = storytellers[0]?.id ?? null;

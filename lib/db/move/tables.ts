@@ -138,6 +138,9 @@ export const EXCLUDED: Readonly<Record<string, { why: string; purge: boolean }>>
   promo_redemptions: { why: "Л1f: активации промокодов — учёт лимита кода и бюджета кампании (без ПД: id семьи, хэши); остаются в базе кода, как и сами коды", purge: false },
   owner_transfers: { why: "А2 (#1667): передача владения книгой ждёт подтверждения ≤ 7 дней — после переезда владелец начинает её заново в регионе книги", purge: true },
   kiosk_volunteers: { why: "волонтёры центра — данные организации, не семьи: sessions.volunteer_id → null, если в приёмнике такого нет", purge: false },
+  org_books: { why: "Ц1: строка центра (docs/v3/CENTERS.md §3.9) остаётся в регионе центра; со старой копией книги family_id → null, у центра — «Книга № N»", purge: false },
+  org_tablets: { why: "Ц1: планшет центра — данные организации; книга, которую он записывал, → null", purge: false },
+  org_members: { why: "Ц1: сотрудники центра — данные организации; их аккаунты при переезде книги не удаляются (ACCOUNT_KEEP)", purge: false },
 };
 
 /** Ссылки на аккаунт из строк семьи: таблица и колонка (для выбора аккаунтов и проверки «аккаунт больше ни с кем не связан»). */
@@ -151,6 +154,12 @@ export const ACCOUNT_REFS: readonly { table: string; column: string }[] = [
   { table: "mail_lifecycle", column: "account_id" },
   { table: "rod_consents", column: "account_id" },
 ];
+
+/**
+ * Ц1: аккаунт нужен не только семьям — сотрудник центра (org_members). Такой аккаунт не «сирота»: переезд или очистка книги его не
+ * удаляет, иначе вместе с последней личной книгой у центра пропал бы руководитель.
+ */
+export const ACCOUNT_KEEP: readonly { table: string; column: string }[] = [{ table: "org_members", column: "account_id" }];
 
 /** Пачка строк за один запрос (таблицы без single / dropId). */
 export const ROW_BATCH = 500;

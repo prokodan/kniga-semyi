@@ -592,6 +592,9 @@ export interface KioskVolunteers {
   name: string;
   active: Generated<boolean>;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  org_id: string | null;
+  code_hmac: string | null;
+  code_set_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface MailLifecycle {
@@ -644,10 +647,199 @@ export interface Orders {
   refunded_kzt: Generated<number>;
 }
 
+export interface OrgAccessRequests {
+  id: Generated<string>;
+  org_book_id: string;
+  want_staff: Generated<boolean>;
+  want_screen: Generated<boolean>;
+  asked_by: string | null;
+  asked_at: ColumnType<string, string | Date | undefined, string | Date>;
+  answer: string | null;
+  answered_by: string | null;
+  answered_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface OrgBalance {
+  org_id: string;
+  unit: string;
+  available: Generated<number>;
+  held: Generated<number>;
+  warned_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface OrgBalanceLog {
+  id: GeneratedAlways<number>;
+  org_id: string;
+  unit: string;
+  kind: string;
+  d_available: number;
+  d_held: number;
+  after_available: number;
+  after_held: number;
+  idem: string;
+  org_book_id: string | null;
+  link_id: string | null;
+  invoice_id: string | null;
+  actor: string;
+  reason: string | null;
+  at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface OrgBooks {
+  id: Generated<string>;
+  org_id: string;
+  number: number;
+  family_id: string | null;
+  origin: string;
+  plan: Generated<string>;
+  custody: Generated<string>;
+  link_open: Generated<boolean>;
+  show_staff: Generated<boolean>;
+  show_screen: Generated<boolean>;
+  paid: Generated<string>;
+  parent_id: string | null;
+  parent_person: string | null;
+  volunteer_id: string | null;
+  asked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  idem: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  first_chapter_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  handed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  detached_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  closed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface OrgBrand {
+  org_id: string;
+  logo_path: string | null;
+  color: Generated<string>;
+  greeting: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  langs: Generated<string[]>;
+  packs: Generated<string[]>;
+  idle: Generated<string>;
+  updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface OrgDays {
+  id: Generated<string>;
+  org_id: string;
+  tablet_id: string;
+  volunteer_id: string | null;
+  opened_at: ColumnType<string, string | Date | undefined, string | Date>;
+  closes_at: Timestamp;
+  closed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  closed_by: string | null;
+}
+
+export interface OrgElders {
+  id: Generated<string>;
+  org_id: string;
+  name_enc: string;
+  phone_enc: string | null;
+  visit_on: string | null;
+  volunteer_id: string | null;
+  status: Generated<string>;
+  agreed_at: ColumnType<string, string | Date | undefined, string | Date>;
+  agreed_by: string | null;
+  org_book_id: string | null;
+  delete_after: string;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface OrgEvents {
+  id: GeneratedAlways<number>;
+  org_id: string;
+  actor_kind: string;
+  actor_ref: string | null;
+  action: string;
+  ref: string | null;
+  at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface OrgFamilies {
   family_id: string;
   org_ref: string;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface OrgHandoverBooks {
+  handover_id: string;
+  org_book_id: string;
+}
+
+export interface OrgHandovers {
+  id: Generated<string>;
+  org_id: string;
+  kind: string;
+  token_hmac: string;
+  status: Generated<string>;
+  claimed_account: string | null;
+  claimed_name_enc: string | null;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  opened_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  claimed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  confirmed_by: string | null;
+  confirmed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  expires_at: Timestamp;
+  revoked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface OrgInvites {
+  id: Generated<string>;
+  org_id: string;
+  email_hmac: string;
+  email_enc: string;
+  role: string;
+  token_hmac: string;
+  expires_at: Timestamp;
+  accepted_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  revoked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface OrgInvoices {
+  id: Generated<string>;
+  org_id: string;
+  number: GeneratedAlways<number>;
+  lines: Json;
+  total_kzt: number;
+  status: Generated<string>;
+  demo: Generated<boolean>;
+  idem: string;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  paid_by: string | null;
+  paid_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  cancelled_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface OrgLinks {
+  id: Generated<string>;
+  org_id: string;
+  kind: string;
+  token_hmac: string;
+  recipient_enc: string | null;
+  status: Generated<string>;
+  org_book_id: string | null;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  opened_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  started_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  spent_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  revoked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface OrgMembers {
+  org_id: string;
+  account_id: string;
+  role: string;
+  title: string | null;
+  added_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  removed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface OrgPrices {
@@ -657,6 +849,102 @@ export interface OrgPrices {
   valid_from: ColumnType<string, string | Date | undefined, string | Date>;
   valid_to: ColumnType<string | null, string | Date | null, string | Date | null>;
   note: string | null;
+  min_qty: Generated<number>;
+}
+
+export interface OrgPrints {
+  id: Generated<string>;
+  org_id: string;
+  org_book_id: string;
+  copies: number;
+  delivery_enc: string;
+  status: Generated<string>;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  changed_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface OrgShowConsents {
+  id: GeneratedAlways<number>;
+  org_book_id: string;
+  staff: boolean;
+  screen: boolean;
+  by: string;
+  text_version: string;
+  at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface OrgTabletCodes {
+  id: Generated<string>;
+  org_id: string;
+  code_hmac: string;
+  name: string;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  expires_at: Timestamp;
+  used_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface OrgTablets {
+  id: Generated<string>;
+  org_id: string;
+  name: string;
+  token_hash: string;
+  mode: Generated<string>;
+  day_id: string | null;
+  family_id: string | null;
+  bad_codes: Generated<number>;
+  paused_until: ColumnType<string | null, string | Date | null, string | Date | null>;
+  paired_by: string | null;
+  paired_at: ColumnType<string, string | Date | undefined, string | Date>;
+  last_seen_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  revoked_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  revoked_by: string | null;
+}
+
+export interface OrgTicketMessages {
+  id: Generated<string>;
+  ticket_id: string;
+  author: string;
+  author_ref: string;
+  body_enc: string;
+  at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface OrgTickets {
+  id: Generated<string>;
+  org_id: string;
+  number: GeneratedAlways<number>;
+  topic: string;
+  status: Generated<string>;
+  org_book_id: string | null;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  answered_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  closed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+}
+
+export interface Orgs {
+  id: string;
+  name: string;
+  kind: Generated<string>;
+  country: string;
+  city: string | null;
+  status: Generated<string>;
+  contact_enc: string | null;
+  data_region: Generated<string>;
+  tz: Generated<string>;
+  billing: Generated<string>;
+  pin_login: Generated<boolean>;
+  book_seq: Generated<number>;
+  setup_step: Generated<number>;
+  created_by: string | null;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  submitted_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  active_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  leaving_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  closed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  decline_reason: string | null;
 }
 
 export interface OwnerTransfers {
@@ -1412,8 +1700,29 @@ export interface DB {
   mail_lifecycle: MailLifecycle;
   mail_log: MailLog;
   orders: Orders;
+  org_access_requests: OrgAccessRequests;
+  org_balance: OrgBalance;
+  org_balance_log: OrgBalanceLog;
+  org_books: OrgBooks;
+  org_brand: OrgBrand;
+  org_days: OrgDays;
+  org_elders: OrgElders;
+  org_events: OrgEvents;
   org_families: OrgFamilies;
+  org_handover_books: OrgHandoverBooks;
+  org_handovers: OrgHandovers;
+  org_invites: OrgInvites;
+  org_invoices: OrgInvoices;
+  org_links: OrgLinks;
+  org_members: OrgMembers;
   org_prices: OrgPrices;
+  org_prints: OrgPrints;
+  org_show_consents: OrgShowConsents;
+  org_tablet_codes: OrgTabletCodes;
+  org_tablets: OrgTablets;
+  org_ticket_messages: OrgTicketMessages;
+  org_tickets: OrgTickets;
+  orgs: Orgs;
   owner_transfers: OwnerTransfers;
   payer_index: PayerIndex;
   payment_events: PaymentEvents;

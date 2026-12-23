@@ -8,6 +8,7 @@ import {
   buildQueue,
   isUuid,
   toNewFamily,
+  VOLUNTEER_COLS,
   type ConsentRow,
   type KioskStore,
   type NewElder,
@@ -27,22 +28,22 @@ export class SupabaseKioskStore implements KioskStore {
   ) {}
 
   async listVolunteers() {
-    const { data, error } = await this.db.from("kiosk_volunteers").select("*").eq("active", true).order("name");
+    const { data, error } = await this.db.from("kiosk_volunteers").select(VOLUNTEER_COLS).eq("active", true).order("name");
     if (error) fail("волонтёры", error);
     return (data ?? []) as KioskVolunteer[];
   }
 
   async getVolunteer(id: string) {
     if (!isUuid(id)) return null;
-    const { data, error } = await this.db.from("kiosk_volunteers").select("*").eq("id", id).eq("active", true).maybeSingle();
+    const { data, error } = await this.db.from("kiosk_volunteers").select(VOLUNTEER_COLS).eq("id", id).eq("active", true).maybeSingle();
     if (error) fail("волонтёр", error);
     return (data as KioskVolunteer | null) ?? null;
   }
 
   async addVolunteer(name: string) {
-    const { data: found } = await this.db.from("kiosk_volunteers").select("*").eq("active", true).ilike("name", name).limit(1);
+    const { data: found } = await this.db.from("kiosk_volunteers").select(VOLUNTEER_COLS).eq("active", true).ilike("name", name).limit(1);
     if (found && found[0]) return found[0] as KioskVolunteer;
-    const { data, error } = await this.db.from("kiosk_volunteers").insert({ name }).select("*").single();
+    const { data, error } = await this.db.from("kiosk_volunteers").insert({ name }).select(VOLUNTEER_COLS).single();
     if (error || !data) fail("новый волонтёр", error);
     return data as KioskVolunteer;
   }

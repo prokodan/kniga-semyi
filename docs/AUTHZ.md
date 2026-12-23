@@ -9,7 +9,7 @@
 | --- | --- |
 | `lib/authz/types.ts` | `Actor`, `Need`, списки действий `FAMILY_ACTIONS` / `ORG_ACTIONS` / `SERVICE_ACTIONS`, `Verdict`, `CENTER_ORG` |
 | `lib/authz/can.ts` | `can(actor, need)` — одна чистая функция прав; `familyVerdict` (права внутри семьи), `DANGEROUS`, `VERDICT_MESSAGE` |
-| `lib/authz/actor.ts` | сборка `Actor` из cookie по PIN и гранта break-glass — чистые функции под тесты; `orgOfSource` |
+| `lib/authz/actor.ts` | сборка `Actor` из cookie по PIN и гранта break-glass — чистые функции под тесты. Чья книга — `centerOf` (`lib/centers/books.ts`, Ц1) |
 | `lib/authz/server.ts` | вход в ручку: `actorFor`, `requireActor`, `authorize`, `allowed`; семья — `requireFamilyActor` (семья целиком), `requireFamilyLink` (Т9: только id — лёгкие ручки интервью, конвейера, голоса), `requireFamilyDanger`, `requireMemberAction`; `AuthzError` |
 | `lib/authz/index.ts` | чистая часть для импорта (`@/lib/authz`); сервер — `@/lib/authz/server` |
 | `lib/auth/roles.ts` | `can()` S1б — теперь делегат `familyVerdict` (одна таблица правды); имена S1б оставлены для `lib/auth` и экранов |
@@ -26,19 +26,19 @@
 | --- | --- | --- |
 | `link` — ссылка семьи | токен ссылки семьи (`x-family-token`, путь, тело). Т9 (флаг `accounts_v1`): у книги с владельцем — **рассказчик** (`narrator: true`: чтение, запись, правки); без владельца — переходный период, прежние права (Р7) | `familyId`, `narrator?` |
 | `member` — участник семьи | аккаунт S1б (флаг `accounts_v1`), `family_members`: по cookie сессии или по **личной ссылке участника** (Т9, `family_tokens` вида `member`) | `familyId`, `role` owner / editor (соавтор) / viewer, `accountId`, `fresh` (код ≤ 10 мин; по личной ссылке — только если вошёл тот же аккаунт) |
-| `center` — центр | `CENTER_PIN` → `org_admin`; `KIOSK_PIN` → `volunteer` | `orgId` (`aknc`), `role`, `volunteerId` |
+| `center` — центр | `CENTER_PIN` → `org_admin`; `KIOSK_PIN` → `volunteer` (только `aknc`). Ц1, флаг `centers_v1`: аккаунт → `org_manager` / `org_staff`, планшет → `org_tablet` / `volunteer`, админский режим → `org_support` (входы делают Ц2 и Ц4) | `orgId`, `role`, `via` (pin / staff / account / tablet / support), `accountId`, `fresh`, `tabletId`, `bookId` (книга, которую планшет пишет сейчас), `volunteerId`, `supportId` |
 | `operator` | ни один вход пока не даёт — заготовка под `staff` (§5) | `staffId` |
 | `superadmin` | `ADMIN_PIN` (cookie `ks_admin`) | `staffId` = `admin:<12 hex>` (как в `access_log`), `grants` — семьи из cookie `ks_reveal` |
 | `system` | в таблице; ручки фона пока сами сверяют `CRON_SECRET` / служебный токен | `job` |
 
 **Need — что он хочет:** действие + ресурс.
 
-- семья `{ action, family: { id, orgId?, archiveConsent? } }` — `read`, `record`, `edit`, `pay`, `settings`, `manage_links`,
+- семья `{ action, family: { id, center? } }` (`center` — итог `centerOf`: центр, у кого книга, показ, замок ссылки) — `read`, `record`, `edit`, `pay`, `settings`, `manage_links`,
   `manage_members`, `transfer_owner`, `export`, `delete`, `move`, `view_access_log`, `kin_ask`, `kin_manage` (В2a), `tree_family` (Р3б; у семьи ещё `narratorTree?`), `rod_read`, `rod_manage` (Р5б);
-- организация `{ action, org }` — `org_view`, `org_archive`, `org_manage`, `kiosk`;
+- организация `{ action, org }`, где `org` — `{ id, status }` (строка-id годится только входам по PIN и роли `center` в `staff`) — `org_view`, `org_archive`, `org_manage`, `kiosk` и новые Ц1 (ниже);
 - сервис `{ action }` — `service_view`, `service_manage`, `refund`, `open_grant`, `lab` (Ф2: «Лаборатория» админки).
 
-**Verdict:** `ok` · `need_owner` (войдите как владелец) · `need_reauth` (владелец, нужен код ещё раз) · `need_grant` (суперадмину нужен
+**Verdict:** `ok` · `org_not_active` (Ц1: центр не в том состоянии — `ORG_STATUS_ALLOWS`) · `need_owner` (войдите как владелец) · `need_reauth` (владелец, нужен код ещё раз) · `need_grant` (суперадмину нужен
 break-glass) · `forbidden`. Неизвестное действие или действие не того ресурса — `forbidden` (закрыто по умолчанию).
 HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, остальное — 403 (`authzStatus`).
 
@@ -70,7 +70,7 @@ HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, ос
 | **соавтор** (editor, Т9), код свежий | ✓ | ✓ | ✓ | O | O | ✓ | ✓ | O | ✓ | O | O | O |
 | соавтор, код старше 10 мин | ✓ | ✓ | ✓ | O | O | R | R | O | R | O | O | O |
 | **читатель** (viewer, Т10: видит и слушает книгу; экраны оплаты — текст «оплачивает владелец») | ✓ | — | — | O | O | O | O | O | O | O | O | O |
-| центр: администратор (своя семья с `archive_consent`) | ✓ | — | — | — | — | — | — | — | — | — | — | — |
+| центр: администратор по PIN (своя книга с `show_staff`; у старых книг АКНЦ это `archive_consent`) | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 | центр: волонтёр (своя семья) | ✓ | ✓ | — | — | — | — | — | — | — | — | — | — |
 | оператор (staff support) | — | — | — | — | — | ✓ | — | ✓ | — | ✓ | — | — |
 | лаборатория (staff lab, А5-1) | — | — | — | — | — | — | — | — | — | — | — | — |
@@ -142,6 +142,20 @@ HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, ос
 **Организация** (своя): администратор — `org_view`, `org_archive`, `org_manage`; волонтёр — `kiosk`, `org_archive`. Остальные — нет
 (`ADMIN_PIN` не открывает центр, `CENTER_PIN` не открывает киоск — как после А1е).
 
+**Центры (Ц1, `docs/v3/CENTERS.md` §5, флаг `centers_v1`).** Все комбинации — `can.test.ts`. С — только при показе сотрудникам (`show_staff`), Т — только книга, которую этот планшет пишет сейчас, R — свежий код.
+
+| Роль | Книга у центра | Книга у семьи | Действия центра |
+| --- | --- | --- | --- |
+| руководитель `org_manager` | read С, edit С | read С | все, кроме `kiosk` и `kiosk_show`; `org_people`, `org_erase`, `org_leave` — R |
+| сотрудник `org_staff` | read С, edit С | read С | `org_view`, `org_archive`, `org_manage`, `org_books`, `org_elders`, `org_stats`, `org_help` |
+| админский режим `org_support` | — | — | `org_view`, `org_manage`, `org_stats`, `org_brand`, `org_tablets`, `org_people`; имён и текстов ему не отдаём |
+| волонтёр на планшете | read Т, record Т | — | `kiosk`, `kiosk_show` |
+| планшет без кода `org_tablet` | — | — | `kiosk_show` |
+| ссылка семьи, книга у центра, `link_open = false` | — | — | — |
+
+Оплата, участники, ссылки, Род, «Внуки спрашивают», «Голоса семьи», перенос и удаление книги центру закрыты всегда. Состояние центра (draft, review, active, leaving, closed, declined) сужает список действий — `ORG_STATUS_ALLOWS`; отказ — `org_not_active` (403).
+Команда: `orgs_view`, `orgs_manage`, `orgs_help` — суперадмин и оператор; `orgs_paid` — только суперадмин, вошедший кодом (R), запасной PIN не подходит.
+
 **Сервис:** суперадмин — всё (А5-1: ещё `approve_grant` — подтвердить break-glass, `staff_manage` — сотрудники, `platform_manage` —
 провайдеры и регион по стране); оператор — `service_view`, `service_manage`, `refund` (без `lab` — «Лаборатория» админки, Ф2);
 лаборатория (А5-1) — `service_view`, `lab`; остальные — нет. Центр через staff (роль `center`) — как администратор центра по `CENTER_PIN`.
@@ -169,7 +183,7 @@ HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, ос
 | 2 | Вход сотрудника: код на почту через `AuthService` с `realm = staff` + TOTP; сессия `ks_staff` (как `ks_session`, 12 ч, без скольжения) | `staff_login` |
 | 3 | `actorFor("staff")`: сессия `ks_staff` → `{ kind: staff.role, staffId, via: "staff" }`; `ADMIN_PIN` остаётся запасным входом суперадмина | `staff_login` |
 | 4 | Гранты break-glass — из `break_glass_grants` (срок ≤ 60 мин, `access_log`), а не из cookie `ks_reveal`; `superadmin.grants` — оттуда | `staff_login` |
-| 5 | Центр: `orgs`, `org_members` (код на почту, `realm = org`); `actorFor("center")` — по сессии организации, `orgId` из `org_members`; `orgOfSource` → `families.org_id` | `orgs_v1` |
+| 5 | Центр: `orgs`, `org_members` (код на почту, `realm = org`); `actorFor("center")` — по сессии организации, `orgId` из `org_members`. Таблицы, роли и права — Ц1 (`org_books` вместо `families.org_id`), сами входы — Ц2, планшеты — Ц4 | `centers_v1` |
 | 6 | Снять `ADMIN_PIN` / `CENTER_PIN` (киоск — PIN остаётся быстрым входом планшета) | отдельный PR «включить» |
 
 **А5-1 (11.12, флаг `staff_v1`, в Production выключен) — сделано:** шаги 1–4 иначе, чем в таблице выше: отдельного realm `staff` и TOTP

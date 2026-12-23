@@ -4,12 +4,12 @@
 // Что можно показать залу центра (решение Данила 28.11, v3):
 //   • демо-книги: is_demo = true И id из списка демо (прод — «Пак», «Хан», lib/demo; вне прода — фикстура, lib/fixture);
 //     «is_demo» сам по себе не пропуск — метку может получить любая семья (бот, метрики), а в показ идут только эти книги;
-//   • книги семей ЭТОГО центра (orgOfSource → CENTER_ORG, сегодня это source = kiosk) с archive_consent = true.
+//   • книги семей ЭТОГО центра (centerOf, lib/centers/books.ts), которые можно показывать на экране: у старых книг АКНЦ это archive_consent = true.
 // Всё остальное — нет: семьи по приглашению (даже с галочкой архива), киоск без согласия, «демо» не из списка.
 // Голоса и фото в показе нет: у аудитории «киоск» нет голосов (lib/book/view/capabilities.ts), согласие на запись говорит
 // «записи и книгу видит только наша семья» — показ идёт текстом глав, как прежний «▶ Показ».
-import { CENTER_ORG } from "@/lib/authz/types";
-import { orgOfSource } from "@/lib/authz/actor";
+import { centerOf, inCenter, type CenterRow } from "@/lib/centers/books";
+import { AKNC } from "@/lib/centers/ids";
 import { PROD_DEMO_IDS } from "@/lib/demo";
 import { isExampleBook, SEEDED_FIXTURE_IDS, STAGING_EXAMPLE_IDS } from "@/lib/fixture";
 import type { ShowFamily } from "./archive";
@@ -31,21 +31,24 @@ export interface Show2Candidate {
   is_demo?: boolean | null;
   archive_consent?: boolean | null;
   source?: string | null;
+  /** Ц1 (centers_v1): строка org_books этой книги; нет — старая книга АКНЦ или не книга центра (решает centerOf) */
+  row?: CenterRow | null;
 }
 
-/** Сторож: почему книгу можно показать залу, или null — нельзя. */
-export function show2Kind(f: Show2Candidate, demoIds: readonly string[] = SHOW2_DEMO_IDS): Show2Kind | null {
+/** Сторож: почему книгу можно показать залу центра orgId, или null — нельзя. */
+export function show2Kind(f: Show2Candidate, demoIds: readonly string[] = SHOW2_DEMO_IDS, orgId: string = AKNC): Show2Kind | null {
   if (f.is_demo === true && demoIds.includes(f.id.toLowerCase())) return "demo";
-  if (f.archive_consent === true && orgOfSource(f.source) === CENTER_ORG) return "archive";
+  const center = centerOf(f, f.row);
+  if (inCenter(orgId, center) && center.showScreen) return "archive";
   return null;
 }
 
 /** Отбор семей для показа: только те, кого пропускает сторож, без повторов. */
-export function pickShow2<T extends Show2Candidate>(rows: readonly T[], demoIds: readonly string[] = SHOW2_DEMO_IDS): (T & { kind: Show2Kind })[] {
+export function pickShow2<T extends Show2Candidate>(rows: readonly T[], demoIds: readonly string[] = SHOW2_DEMO_IDS, orgId: string = AKNC): (T & { kind: Show2Kind })[] {
   const seen = new Set<string>();
   const out: (T & { kind: Show2Kind })[] = [];
   for (const f of rows) {
-    const kind = show2Kind(f, demoIds);
+    const kind = show2Kind(f, demoIds, orgId);
     if (!kind || seen.has(f.id)) continue;
     seen.add(f.id);
     out.push({ ...f, kind });
