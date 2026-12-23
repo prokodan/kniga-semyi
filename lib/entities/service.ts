@@ -146,6 +146,8 @@ export interface EntityServiceDeps {
   dropTranslations?(storyId: string): Promise<void>;
   /** Флаг name_spelling: сохранить замену «было → стало» для показа (entity — чья правка). Нет — замен нет. */
   recordSpelling?(familyId: string, row: SpellingEdit & { entity_id: string | null; source: "names" | "tree" }): Promise<boolean>;
+  /** Р5е (флаг rod_v1): запись from сейчас удалим, её человек — into. «Скрыт от Рода» и просьба «уберите меня» переходят к нему. Нет — ничего. */
+  personMerged?(familyId: string, from: string, into: string): Promise<void>;
   /**
    * Л5b (#1375): новый оригинал истории на языке рассказа (правка семьи) — переводы ИИ заново, глава ждёт translate.
    * Нет / false — такие истории словарь не переписывает (как до Л5b).
@@ -164,7 +166,7 @@ function nativePairs(lang: BookLang, ru: Pair, ko: Pair, kk: Pair): { from: stri
   return out;
 }
 
-export function createEntityService({ repo, markBookOutdated, dropTranslations, recordSpelling, saveOriginal }: EntityServiceDeps) {
+export function createEntityService({ repo, markBookOutdated, dropTranslations, recordSpelling, saveOriginal, personMerged }: EntityServiceDeps) {
   async function find(familyId: string, id: string): Promise<{ all: EntityRow[]; entity: EntityRow }> {
     const all = await repo.list(familyId);
     const entity = all.find((e) => e.id === id);
@@ -404,7 +406,10 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations, 
       const description = input.description === undefined ? entity.description : clean(input.description, MAX.description);
       // #412: вернули прежнее написание — его псевдоним больше не нужен (и мешал бы уникальности имени)
       const back = name_ru.toLowerCase() !== entity.name_ru.toLowerCase() ? assertFree(all, name_ru, [id]) : null;
-      if (back) await repo.remove(back.id);
+      if (back) {
+        await personMerged?.(familyId, back.id, id);
+        await repo.remove(back.id);
+      }
 
       const ru = name_ru !== entity.name_ru ? { from: entity.name_ru, to: name_ru } : null;
       const koText = KO_REWRITE_KINDS.includes(input.kind ?? entity.kind) && KO_REWRITE_KINDS.includes(entity.kind);
@@ -491,6 +496,7 @@ export function createEntityService({ repo, markBookOutdated, dropTranslations, 
       if (alias) {
         await repo.update(from.id, { same_as: into.id, source: "auto", story_ids: [], description: null, name_ko: null, ...(opts.kk ? { name_kk: null } : {}) });
       } else {
+        await personMerged?.(familyId, from.id, into.id);
         await repo.remove(from.id);
       }
       const entity = await repo.update(into.id, {

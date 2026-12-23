@@ -26,6 +26,11 @@ export const OPERATIONS: readonly MenuLink[] = [
   { href: "/admin/mail-preview", label: "Письма: как они выглядят →" },
 ];
 
+/** Р5е (rod_v1): просьбы из древа родни — пункт виден только с включённым Родом */
+export function operationsLinks(o: { rod: boolean }): readonly MenuLink[] {
+  return o.rod ? [...OPERATIONS, { href: "/admin/rod-requests", label: "Просьбы «уберите меня»: древо родни →" }] : OPERATIONS;
+}
+
 /** «Лаборатория»: подписи прежние (на них завязаны e2e и привычка команды). Качество — только где включён quality_loop. */
 export function labLinks(o: { quality: boolean }): MenuLink[] {
   return [

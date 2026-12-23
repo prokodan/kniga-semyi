@@ -8,12 +8,14 @@ import { MemoryRodStore, rodStore } from "@/lib/db/rod";
 import { familyRegion } from "@/lib/db/region-scope";
 import { sqlFor } from "@/lib/db/sql";
 import { siteUrl } from "@/lib/hosting";
+import { personRequests, requestStore } from "@/lib/rod/requests";
 import { rodService } from "@/lib/rod/service";
 import { getMailer } from "../index";
 import { familyMailLang, withMailLang } from "../lang";
 import { unsubToken } from "../lifecycle/unsub";
 import { ownerEmail } from "../recipient";
 import type { MailLang } from "../v3/content";
+import type { PersonRequestMailDeps } from "./requests";
 import type { RodNoticeDeps } from "./run";
 
 /** Куда ведёт кнопка письма: вход с возвратом на «Ваш Род» (страница Р5в — все свои книги). Адрес меняется только здесь. */
@@ -45,4 +47,11 @@ export function rodNoticeDeps(origin?: string | null): RodNoticeDeps | null {
     now: () => new Date(),
     log: (line) => console.info(line),
   };
+}
+
+/** Р5е: письма о просьбах «уберите меня» — той же почтой и с тем же адресом, что письма о Роде. */
+export function personRequestDeps(d: RodNoticeDeps): PersonRequestMailDeps | null {
+  const service = personRequests();
+  const store = requestStore();
+  return service && store ? { store, service, recipient: d.recipient, send: d.send, url: d.url, now: d.now, log: d.log } : null;
 }

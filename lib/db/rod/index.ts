@@ -18,7 +18,7 @@ import { SqlRodStore } from "./sql";
 import { MemoryRodStore, type RodStore } from "./store";
 
 export { MemoryRodStore, SqlRodStore };
-export type { RodReader, RodStore, WorldScope } from "./store";
+export type { RodAwayInfo, RodReader, RodStore, WorldScope } from "./store";
 
 const g = globalThis as {
   __rodMemory?: MemoryRodStore;

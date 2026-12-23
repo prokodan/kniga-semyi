@@ -97,6 +97,7 @@ const REFUSED: Record<RodError["code"], Notice> = {
   full_people: "full",
   two_rods: "second",
   wrong_person: "person",
+  asked_away: "fail",
 };
 /** Отказ сервиса → текст; всё неизвестное — «не получилось», причина только в логе. */
 export function refused(e: unknown, what: string): Notice {

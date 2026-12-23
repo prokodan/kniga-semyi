@@ -8,8 +8,10 @@ import { regionAuthKeys } from "@/lib/auth/config";
 import type { Actor } from "@/lib/authz";
 import { RegionUnavailableError, regionsRouting } from "@/lib/db";
 import { keystoreFor } from "@/lib/db/keys/server";
+import { familyExists } from "@/lib/db/move/rows";
 import { SqlMoveStore } from "@/lib/db/move/store";
 import { moveFamilyIndex, payerHmac, payerIndex, regionIndexStore } from "@/lib/db/region-index";
+import { runInRegion } from "@/lib/db/region-scope";
 import { tokenConfig } from "@/lib/db/token-service";
 import { dataRegion } from "@/lib/hosting";
 import { envLabel, sendAccessAlert } from "@/lib/privacy/server";
@@ -18,6 +20,7 @@ import { objectStoreFor } from "@/lib/db/storage/server";
 import { jobStore } from "@/lib/jobs/client";
 import { toRow } from "@/lib/jobs/queue";
 import { regionInfo } from "@/lib/regions/registry";
+import { rodService } from "@/lib/rod/service";
 import { MOVE_ALERT_WINDOWS, moveAlertStats, type MoveAlertStats } from "./alerts";
 import {
   familyMoveStatus,
@@ -31,6 +34,7 @@ import {
   type RegionSide,
   type StartDeps,
 } from "./index";
+import { healRods } from "./rod";
 
 const g = globalThis as { __moveDepsForTests?: (() => StartDeps) | null };
 
@@ -84,6 +88,7 @@ export function moveDeps(): StartDeps | null {
       return jobStore().enqueue(toRow(spec, now), now);
     },
     routing: regionsRouting,
+    rodBack: (familyId, region) => runInRegion(region, async () => void (await rodService()?.resume(familyId))),
     regionStatus: (id) => regionInfo(id)?.status ?? null,
   };
 }
@@ -123,4 +128,23 @@ export async function moveAlerts(now = Date.now()): Promise<MoveAlertStats | nul
   const d = moveDeps();
   if (!d) return null;
   return moveAlertStats(await d.moves.forAlerts(now, MOVE_ALERT_WINDOWS.rollbackFailedMs), now);
+}
+
+/** Р5е: доделать прерванные возвраты книг в Род этого региона (звать внутри runInRegion). null — Рода или прямой базы нет. */
+export async function healRodsHere(region: string, now = Date.now()): Promise<Awaited<ReturnType<typeof healRods>> | null> {
+  const service = rodService();
+  const db = service && sqlFor("rod", region);
+  if (!service || !db) return null;
+  return healRods({
+    db,
+    region,
+    regionOf: async (family) => (await regionIndexStore().family(family))?.region ?? null,
+    existsIn: async (at, family) => {
+      const there = sqlFor("move", at);
+      if (!there) throw new Error("no_sql");
+      return familyExists(there, family);
+    },
+    service,
+    now,
+  });
 }

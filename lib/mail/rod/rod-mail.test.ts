@@ -332,6 +332,21 @@ describe("задание rod.notify", () => {
     expect(mailer.sent[0]!.rendered.text).not.toMatch(/Книга Т\.|Человек|Рассказчик/);
   });
 
+  it("Р5е: просьба «уберите меня» — первой, письмо один раз, без имён; прошла неделя — оператору", async () => {
+    const { a, mailer, mail } = await stand();
+    await db.deleteFrom("rod_events").execute();
+    await db.deleteFrom("person_requests").execute();
+    const asked = Date.now() - 60_000;
+    await db.insertInto("person_requests").values({ family_id: a.familyId, person_id: a.people[1]!, created_at: new Date(asked).toISOString(), owner_due_at: new Date(asked + 7 * 24 * 3600_000).toISOString() }).execute();
+    expect((await job().run({}, ctx())) as object).toMatchObject({ note: { regions: 1, requests: 1, sent: 1, overdue: 0, failed: 0 } });
+    expect((await job().run({}, ctx())) as object).toMatchObject({ note: { sent: 0 } });
+    expect(mailer.sent.map((m) => [m.template, m.to, m.params])).toEqual([["rod_notice", mail, { kind: "person_request", url: "https://example.kz/login?next=%2Faccount%2Frod" }]]);
+    expect(mailer.sent[0]!.rendered.text).not.toMatch(/Книга Т\.|Человек \d|Рассказчик/);
+    await db.updateTable("person_requests").set({ owner_due_at: new Date(asked).toISOString() }).execute();
+    expect((await job().run({}, ctx())) as object).toMatchObject({ note: { overdue: 1, sent: 0 } });
+    expect(await db.selectFrom("person_requests").select("state").execute()).toEqual([{ state: "operator" }]);
+  });
+
   it("флаг выключен — задания нет; Production без ROD_LEGAL_OK — нет, даже если флаг в FLAGS_ON, и событие не тронуто", async () => {
     const { mailer } = await stand();
     expect(job().enabled!()).toBe(true);

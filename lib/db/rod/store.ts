@@ -1,6 +1,6 @@
 // Р5а (флаг rod_v1, docs/v3/ROD.md §9.1): порт таблиц Рода и хранилище в памяти процесса (локально без базы, тесты). Правила — lib/rod/state.ts:
 // хранилище отдаёт снимок строк и применяет готовые шаги по порядку, одной операцией. Решений здесь нет.
-import type { RodConsent, RodCredit, RodDiscount, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember } from "@/lib/types";
+import type { PersonRequest, RodConsent, RodCredit, RodDiscount, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember } from "@/lib/types";
 import type { RodHintRef, RodOp, RodWorld } from "@/lib/rod/state";
 
 export type StoredInvite = RodInvite & { token_hash?: string };
@@ -21,6 +21,15 @@ export interface RodReader {
   hasStoryteller(familyId: string, storytellerId: string): Promise<boolean>;
   /** Кого книги скрыли от Рода */
   hidden(familyIds: readonly string[]): Promise<{ family_id: string; person_id: string }[]>;
+  /** Р5е: попросил ли этот человек убрать его и просьба ещё не закрыта */
+  askedAway(familyId: string, personId: string): Promise<boolean>;
+}
+
+/** Род книги остался в прежнем регионе (§9.3) */
+export interface RodAwayInfo {
+  region: string;
+  rods: number;
+  since: string;
 }
 
 export interface RodStore extends RodReader {
@@ -48,6 +57,9 @@ export interface RodStore extends RodReader {
 
   /** Журнал книги, новые первыми */
   events(familyId: string, limit: number): Promise<RodEvent[]>;
+
+  /** Р5е: в каких регионах остались Роды книги, которая живёт здесь */
+  awayRods(familyId: string): Promise<RodAwayInfo[]>;
 }
 
 const inWorld = (s: WorldScope, members: readonly RodMember[]): Set<string> => {
@@ -67,6 +79,7 @@ export class MemoryRodStore implements RodStore {
   discounts: Omit<RodDiscount, "id">[] = [];
   credits: RodCredit[] = [];
   consentRows: RodConsent[] = [];
+  requests: PersonRequest[] = [];
   private hiddenRows = new Set<string>();
   private deceasedRows = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
@@ -168,6 +181,8 @@ export class MemoryRodStore implements RodStore {
       case "discounts.copy":
         this.discounts.push(...this.discounts.filter((d) => d.rod_id === op.from).map((d) => ({ ...d, rod_id: op.to })));
         break;
+      case "away.told":
+        break; // книга переезжает только между базами регионов
       case "event":
         this.eventsLog.push({ id: crypto.randomUUID(), type: op.type, rod_id: op.rod, family_id: op.family, about_family: op.about, people: op.people, created_at: new Date().toISOString(), notified_at: null });
         break;
@@ -184,6 +199,15 @@ export class MemoryRodStore implements RodStore {
   }
   async hidden(familyIds: readonly string[]) {
     return [...this.hiddenRows].map((k) => ({ family_id: k.split(" ")[0]!, person_id: k.split(" ")[1]! })).filter((r) => familyIds.includes(r.family_id));
+  }
+
+  async askedAway(familyId: string, personId: string) {
+    return this.requests.some((r) => r.family_id === familyId && r.person_id === personId && r.state !== "removed" && r.state !== "closed");
+  }
+
+  /** Переезд — только между базами регионов */
+  async awayRods(): Promise<RodAwayInfo[]> {
+    return [];
   }
 
   async setDeceased(familyId: string, personId: string, deceased: boolean) {

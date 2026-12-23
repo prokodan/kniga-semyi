@@ -5,7 +5,7 @@ import "server-only";
 // Кто вызывает, уже проверен lib/authz (роль и свежий код — чат Р5б); здесь ещё раз сверяется, что книга и вправду этого владельца.
 // Имён и текстов здесь нет: на входе и выходе только id.
 import { randomUUID } from "node:crypto";
-import { inviteTokens, rodStore, type InviteTokens, type RodReader, type RodStore, type WorldScope } from "@/lib/db/rod";
+import { inviteTokens, rodStore, type InviteTokens, type RodAwayInfo, type RodReader, type RodStore, type WorldScope } from "@/lib/db/rod";
 import { flag } from "@/lib/flags";
 import type { RodConsent, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember, RodMode } from "@/lib/types";
 import { INVITE_MS, REQUEST_MS, rodLimits, type RodLimits } from "./limits";
@@ -106,9 +106,11 @@ export class RodService {
       hasStoryteller: (f, s) => store.hasStoryteller(f, s),
       requestedBefore: (at) => store.requestedBefore(at),
       hidden: (f) => store.hidden(f),
+      askedAway: (f, p) => store.askedAway(f, p),
       deceased: (f) => store.deceased(f),
       consents: (f) => store.consents(f),
       events: (f, n) => store.events(f, n),
+      awayRods: (f) => store.awayRods(f),
       change: async (fn) => void ops.push(...(await fn(store)).ops),
       setHidden: deny,
       setDeceased: deny,
@@ -160,6 +162,7 @@ export class RodService {
   async setHidden(by: RodActor, personId: string, hidden: boolean): Promise<void> {
     await this.own(by);
     if (hidden) await RodService.person(this.d.store, by.familyId, personId);
+    else if (await this.d.store.askedAway(by.familyId, personId)) throw new RodError("asked_away"); // §10.5: он сам просил, просьба не закрыта
     await this.d.store.setHidden(by.familyId, personId, hidden);
   }
   /** Скрытые люди книги — для её экрана */
@@ -357,7 +360,17 @@ export class RodService {
     return this.run({ families: [familyId] }, (p) => p.ownerChanged(familyId));
   }
 
+  /** Книга вернулась из другого региона (переезд или задача rod.notify): показ открывается, Роду — письмо. Повтор безвреден. */
+  resume(familyId: string): Promise<void> {
+    return this.run({ families: [familyId] }, (p) => p.resume(familyId));
+  }
+
   // ---------------- чтение ----------------
+
+  /** Роды книги, оставшиеся в прежнем регионе: экран объясняет паузу (§9.3). Пусто — объяснять нечего. */
+  pausedElsewhere(familyId: string): Promise<RodAwayInfo[]> {
+    return this.d.store.awayRods(familyId);
+  }
 
   /** Роды, где книга состоит. Пока запрос не подтверждён — пусто: чужого до «Да, это наши» здесь нет. */
   async forBook(familyId: string): Promise<RodSnapshot[]> {

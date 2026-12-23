@@ -416,7 +416,8 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       name: "rod.notify",
       description:
         "Р5д (флаг rod_v1): письма владельцам о Роде — запрос, ответ, новая семья, выход, раскол, «это один человек?», подсказка; напоминания " +
-        "пригласившему через 24 и 72 часа; запросы старше 14 дней гаснут. По каждому региону. Идемпотентно: событие rod_events занимается " +
+        "пригласившему через 24 и 72 часа; запросы старше 14 дней гаснут. Р5е: письмо о просьбе «уберите меня», напоминание на 5-й день, через неделю — оператору; " +
+        "книги, вернувшиеся из другого региона, снова видны Роду. По каждому региону. Идемпотентно: событие rod_events занимается " +
         "до отправки; без почты в Production ничего не отправляет",
       schedule: "*/15 * * * *",
       catchUpMs: 30 * 60_000,
@@ -430,15 +431,27 @@ export function jobDefs(store: () => JobStore): JobDef[] {
         const { REGION_IDS } = await import("@/lib/regions/registry");
         const { RegionUnavailableError, routedRegion } = await import("@/lib/db");
         const { runInRegion } = await import("@/lib/db/region-scope");
-        const { rodNoticeDeps } = await import("@/lib/mail/rod/server");
+        const { personRequestDeps, rodNoticeDeps } = await import("@/lib/mail/rod/server");
         const { runRodNotices } = await import("@/lib/mail/rod/run");
-        const note = { regions: 0, reminders: 0, sent: 0, closed: 0, skipped: 0, retryLater: 0, failed: 0, cutOff: false };
+        const { runPersonRequests } = await import("@/lib/mail/rod/requests");
+        const { healRodsHere } = await import("@/lib/regions/move/server");
+        const note = { regions: 0, reminders: 0, sent: 0, closed: 0, skipped: 0, retryLater: 0, failed: 0, cutOff: false, requests: 0, overdue: 0, resumed: 0 };
         let broken = 0;
         for (const region of new Set(REGION_IDS.map((r) => routedRegion(r)))) {
           try {
             await runInRegion(region, async () => {
               const d = rodNoticeDeps(ctx.origin);
               if (!d) return;
+              // Р5е: книга вернулась из другого региона, а показ Роду открыть не успели; ошибка здесь письмам не помеха
+              const healed = await healRodsHere(region).catch(() => null);
+              note.resumed += healed?.resumed ?? 0;
+              // просьбы «уберите меня» — раньше новостей: у них срок
+              const p = personRequestDeps(d);
+              const asked = p && (await runPersonRequests(p, { maxSend: 30 - note.sent, readLimit: 1000, deadline: ctx.deadline - 8_000 }));
+              if (asked) {
+                for (const k of ["requests", "overdue", "sent", "skipped", "retryLater", "failed"] as const) note[k] += asked[k];
+                note.cutOff ||= asked.cutOff;
+              }
               const r = await runRodNotices(d, { maxSend: 30 - note.sent, readLimit: 1000, deadline: ctx.deadline - 8_000 });
               note.regions++;
               for (const k of ["reminders", "sent", "closed", "skipped", "retryLater", "failed"] as const) note[k] += r[k];
