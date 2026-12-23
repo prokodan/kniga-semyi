@@ -20,7 +20,10 @@ vi.mock("next/navigation", () => ({
   },
 }));
 
+import { rodCardAction } from "@/app/(family)/f/[token]/tree/rod-actions";
+import * as cabinet from "@/app/account/rod/actions";
 import RodPage from "@/app/account/rod/page";
+import * as onTree from "@/app/account/rod/tree-actions";
 import AddPage from "@/app/account/rod/add/page";
 import AnchorPage from "@/app/account/rod/anchor/page";
 import ConfirmPage from "@/app/account/rod/confirm/page";
@@ -28,6 +31,7 @@ import ManagePage from "@/app/account/rod/manage/page";
 import InvitePage from "@/app/account/rod/invite/page";
 import { rodScreens } from "@/app/account/rod/_lib/server";
 import AdminPage from "@/app/admin/rod-requests/page";
+import * as byLink from "@/app/rod/[token]/actions";
 import LinkPage from "@/app/rod/[token]/page";
 import { jobDefs } from "@/lib/jobs/registry";
 import { rodHook, rodMoney, rodScreenAll } from "@/lib/payments/rod/server";
@@ -39,6 +43,23 @@ import { rodLineOf } from "@/lib/tree/rod-layer";
 const F = "11111111-1111-4111-8111-111111111111";
 const query = Promise.resolve({});
 const page = (p: () => Promise<unknown>) => () => p().then(() => "open", (e: unknown) => (e instanceof Error && e.message === "NOT_FOUND" ? null : "open"));
+
+/** Каждая кнопка Рода с верной с виду формой. Закрыто — сразу в кабинет, без слов о Роде; любой другой ответ или ошибка базы — уже открыто. */
+const fields = () => {
+  const fd = new FormData();
+  for (const k of ["family", "rod", "person", "of", "own", "teller", "link", "claim", "hint", "request", "invite", "guest", "add"]) fd.set(k, F);
+  for (const [k, v] of Object.entries({ token: "a".repeat(64), ok: "1", second: "1", kin: "брат", answer: "yes", mode: "all" })) fd.set(k, v);
+  return fd;
+};
+const press = (act: (fd: FormData) => Promise<unknown>) => () => act(fields()).then(() => "open", (e: unknown) => (e instanceof Error && e.message === "REDIRECT:/account" ? null : "open"));
+const actions = Object.entries({ ...cabinet, ...onTree, ...byLink });
+
+/** Кнопки карточки на древе всем отвечают одинаковым отказом; открыты — это видно по обращению к базе (её здесь нет, и это попадает в журнал) */
+const card = async () => {
+  vi.mocked(console.error).mockClear();
+  const r = await rodCardAction("a".repeat(64), { op: "remove", to: [{ familyId: F, personId: F }] });
+  return r.ok || vi.mocked(console.error).mock.calls.length > 0;
+};
 
 /** Вход → что он отвечает. Закрыт — null, false или undefined. */
 const DOORS: Record<string, () => unknown> = {
@@ -58,6 +79,8 @@ const DOORS: Record<string, () => unknown> = {
   "добавить свою книгу": page(() => AddPage({ searchParams: query } as never)),
   "ссылка-приглашение": page(() => LinkPage({ params: Promise.resolve({ token: "a".repeat(64) }), searchParams: query } as never)),
   "просьбы в админке": page(() => AdminPage({ searchParams: query } as never)),
+  "кнопки карточки на древе": card,
+  ...Object.fromEntries(actions.map(([name, act]) => [`кнопка ${name}`, press(act)])),
 };
 
 beforeEach(() => {
@@ -97,6 +120,10 @@ describe.each(Object.entries(DOORS))("%s", (_name, door) => {
     vi.stubEnv("ROD_LEGAL_OK", "1");
     expect(Boolean(await door())).toBe(true);
   });
+});
+
+it("кнопки берём из самих файлов: новая попадёт в проверку сама", () => {
+  expect(actions.length).toBeGreaterThanOrEqual(20);
 });
 
 it("цены: Production без ответа юриста — экран оплаты о Роде не знает и базу не спрашивает", async () => {
