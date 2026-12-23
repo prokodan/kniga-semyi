@@ -1,4 +1,6 @@
 // /center — кабинет АКНЦ (I9): вход по PIN центра (CENTER_PIN, А1е — отдельно от ADMIN_PIN), счётчики «всего / сегодня».
+import type { Metadata } from "next";
+import { getT } from "@/lib/i18n/server";
 import { Notice } from "@/components/admin/ui";
 import { PinForm } from "@/components/center/PinForm";
 import { CountersGrid } from "@/components/center/Readouts";
@@ -16,7 +18,12 @@ import { CenterLogin } from "@/components/center/desk/Login";
 import { centerMeta } from "@/lib/centers/title";
 
 export const dynamic = "force-dynamic";
-export const generateMetadata = centerMeta("center", (c) => `Кабинет ${c.of} · Книга семьи`);
+const meta = centerMeta("center", (c) => `Кабинет ${c.of} · Книга семьи`);
+/** Кабинет ещё не открыт — центр не известен: экран входа общий для всех, чужим названием вкладку не подписываем. */
+export const generateMetadata = async (): Promise<Metadata> => {
+  const base = await meta();
+  return cabinetOn() && !(await cabinetEntry()) ? { ...base, title: (await getT()).t("ce.login.title") } : base;
+};
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 

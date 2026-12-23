@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 import { leaveSupportAction } from "@/app/center/actions";
 import { cabinetMenu } from "@/components/account-nav/centers";
 import { AccountMenu } from "@/components/account-nav/AccountMenu";
+import { AKNC } from "@/lib/centers/ids";
 import { orgColor } from "@/lib/centers/color";
 import { cabinetEntry } from "@/lib/centers/gate";
 import { centerNav, type CenterSection, type NavItem } from "@/lib/centers/nav";
@@ -97,8 +98,8 @@ export async function CabinetShell({ title, section, signedIn, demo, children }:
               ))}
             </nav>
           )}
-          {demo !== null && here && (
-            <Link href={centerHref(items.find((i) => i.section === here)?.href ?? "/center", !hide)} className={`${CV3.ghost} self-start`}>
+          {demo !== null && section && org?.id === AKNC && (
+            <Link href={centerHref(section === "families" ? "/center/families" : (items.find((i) => i.section === here)?.href ?? "/center"), !hide)} className={`${CV3.ghost} self-start`}>
               {hide ? "☑ демо скрыты" : "☐ скрыть демо" /* i18n-ok: прежний фильтр АКНЦ, уйдёт вместе со списком семей (Ц5) */}
             </Link>
           )}

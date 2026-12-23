@@ -14,7 +14,7 @@ export async function SoonPage({ need, section, title, children }: { need: OrgAc
   await centerPage(need);
   const { t } = await getT();
   return (
-    <CenterShell title={t(title)} tab={section}>
+    <CenterShell title={t(title)} tab={section} demoToggle={false}>
       <section className={CV3.card} data-testid="center-soon">
         <h2 className={CV3.h2}>{t("ce.soon.title")}</h2>
         <p className="text-body-v3 text-walnut">{t("ce.soon.text")}</p>

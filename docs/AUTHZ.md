@@ -26,7 +26,7 @@
 | --- | --- | --- |
 | `link` — ссылка семьи | токен ссылки семьи (`x-family-token`, путь, тело). Т9 (флаг `accounts_v1`): у книги с владельцем — **рассказчик** (`narrator: true`: чтение, запись, правки); без владельца — переходный период, прежние права (Р7) | `familyId`, `narrator?` |
 | `member` — участник семьи | аккаунт S1б (флаг `accounts_v1`), `family_members`: по cookie сессии или по **личной ссылке участника** (Т9, `family_tokens` вида `member`) | `familyId`, `role` owner / editor (соавтор) / viewer, `accountId`, `fresh` (код ≤ 10 мин; по личной ссылке — только если вошёл тот же аккаунт) |
-| `center` — центр | `CENTER_PIN` → `org_admin`; `KIOSK_PIN` → `volunteer` (только `aknc`). Ц1, флаг `centers_v1`: аккаунт → `org_manager` / `org_staff`, планшет → `org_tablet` / `volunteer`, админский режим → `org_support` (входы делают Ц2 и Ц4) | `orgId`, `role`, `via` (pin / staff / account / tablet / support), `accountId`, `fresh`, `tabletId`, `bookId` (книга, которую планшет пишет сейчас), `volunteerId`, `supportId` |
+| `center` — центр | `CENTER_PIN` → `org_admin`; `KIOSK_PIN` → `volunteer` (только `aknc`). Ц1, флаг `centers_v1`: аккаунт → `org_manager` / `org_staff`, планшет → `org_tablet` / `volunteer`, админский режим → `org_support` (входы — Ц2: см. «Входы центра» в §3) | `orgId`, `role`, `via` (pin / staff / account / tablet / support), `accountId`, `fresh`, `tabletId`, `bookId` (книга, которую планшет пишет сейчас), `volunteerId`, `supportId` |
 | `operator` | ни один вход пока не даёт — заготовка под `staff` (§5) | `staffId` |
 | `superadmin` | `ADMIN_PIN` (cookie `ks_admin`) | `staffId` = `admin:<12 hex>` (как в `access_log`), `grants` — семьи из cookie `ks_reveal` |
 | `system` | в таблице; ручки фона пока сами сверяют `CRON_SECRET` / служебный токен | `job` |
@@ -156,6 +156,21 @@ HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, ос
 Оплата, участники, ссылки, Род, «Внуки спрашивают», «Голоса семьи», перенос и удаление книги центру закрыты всегда. Состояние центра (draft, review, active, leaving, closed, declined) сужает список действий — `ORG_STATUS_ALLOWS`; отказ — `org_not_active` (403).
 Команда: `orgs_view`, `orgs_manage`, `orgs_help` — суперадмин и оператор; `orgs_paid` — только суперадмин, вошедший кодом (R), запасной PIN не подходит.
 
+**Входы центра (Ц2, флаг `centers_v1`, `lib/authz/{center-actor,server}.ts`).** Кто пришёл, решается заново на каждом запросе, из базы:
+
+| Порядок | Чем вошёл | Кто это | Когда перестаёт действовать |
+| --- | --- | --- | --- |
+| 1 | cookie `ks_org_support` + живой вход команды (`orgs_help`) | `org_support` одного центра, 60 минут | срок, «Выйти», сотрудника убрали из команды |
+| 2 | обычный аккаунт (`ks_session`) + строка `org_members` | `org_manager` / `org_staff`; центров несколько — выбирает `ks_org`, но только из своих | `removed_at` — со следующего запроса |
+| 3 | общий PIN (`ks_center`, `ks_kiosk`) | `org_admin` / `volunteer` центра `aknc` | `orgs.pin_login = false` — со следующего запроса, старая cookie тоже |
+| 4 | cookie `ks_tablet` (в базе — хэш) | `org_tablet` / `volunteer` | планшет отключён, волонтёр выключен, день закончился |
+
+- В коде: страница — `centerPage(action)` (`lib/centers/gate.ts`; нет входа — на `/center`, нет права — 404), ручка и действие — `requireOrg(action)`, планшет — `requireTablet(action)`,
+  команда — `requireOrgsStaff("orgs_…")`. Все отдают `{ actor, org }`; `orgId` берётся только отсюда, никогда из запроса.
+- **Сначала журнал, потом действие:** `orgAudit(entry, action, …)` пишет `org_events`, а в админском режиме ещё и `access_log`. Не записалось — исключение, действия нет.
+- Книга центра по ссылке семьи: дверь `lib/authz/center-door.ts` (сотрудник — при «да» на показ сотрудникам, планшет — только своя книга, общий PIN — пока включён).
+- Флаг выключен — таблицы `org_*` не читаются, вход только по общему PIN, как раньше.
+
 **Сервис:** суперадмин — всё (А5-1: ещё `approve_grant` — подтвердить break-glass, `staff_manage` — сотрудники, `platform_manage` —
 провайдеры и регион по стране); оператор — `service_view`, `service_manage`, `refund` (без `lab` — «Лаборатория» админки, Ф2);
 лаборатория (А5-1) — `service_view`, `lab`; остальные — нет. Центр через staff (роль `center`) — как администратор центра по `CENTER_PIN`.
@@ -183,7 +198,7 @@ HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, ос
 | 2 | Вход сотрудника: код на почту через `AuthService` с `realm = staff` + TOTP; сессия `ks_staff` (как `ks_session`, 12 ч, без скольжения) | `staff_login` |
 | 3 | `actorFor("staff")`: сессия `ks_staff` → `{ kind: staff.role, staffId, via: "staff" }`; `ADMIN_PIN` остаётся запасным входом суперадмина | `staff_login` |
 | 4 | Гранты break-glass — из `break_glass_grants` (срок ≤ 60 мин, `access_log`), а не из cookie `ks_reveal`; `superadmin.grants` — оттуда | `staff_login` |
-| 5 | Центр: `orgs`, `org_members` (код на почту, `realm = org`); `actorFor("center")` — по сессии организации, `orgId` из `org_members`. Таблицы, роли и права — Ц1 (`org_books` вместо `families.org_id`), сами входы — Ц2, планшеты — Ц4 | `centers_v1` |
+| 5 | Центр: `orgs`, `org_members` (код на почту, `realm = org`); `actorFor("center")` — по сессии организации, `orgId` из `org_members`. **Сделано** Ц1 и Ц2 иначе: отдельного realm нет, сотрудник центра входит обычным аккаунтом, как и команда (А5-1); см. «Входы центра» в §3. Экраны планшета — Ц4 | `centers_v1` |
 | 6 | Снять `ADMIN_PIN` / `CENTER_PIN` (киоск — PIN остаётся быстрым входом планшета) | отдельный PR «включить» |
 
 **А5-1 (11.12, флаг `staff_v1`, в Production выключен) — сделано:** шаги 1–4 иначе, чем в таблице выше: отдельного realm `staff` и TOTP
@@ -226,4 +241,7 @@ HMAC почты аккаунта в `staff` (миграция `20261212140000`; 
 | `app/account/rod/rod-tree.test.ts` (Р5г) | страницы и действия целиком: слой «Род» — владельцу и соавтору, читатель и ссылка без входа получают ровно то же, что без Рода; управлять может только владелец этой книги; чужие id; число «что исчезнет» равно исчезнувшему; второй Род не видит родню первого |
 | `lib/tree/rod-requests.test.ts`, `lib/rod/requests.test.ts` (Р5е) | «уберите меня»: просит только владелец открытой книги (`rod_manage`, #1798), отвечает только владелец книги; скрытый, чужой и несуществующий — один ответ. Экран операций — `service_view`, кнопки — `service_manage` |
 | `lib/authz/server.test.ts` (Т9) | флаг выключен — ссылка как раньше; книга без владельца — оплата по ссылке есть; с владельцем — рассказчик (оплата 403 `need_owner`); вошёл владелец / соавтор / чужой; личная ссылка участника — роль, свежесть кода только у того же аккаунта, снятый участник — 403 |
+| `app/center/roles.test.ts` (Ц2) | каждая страница `app/center/**` × каждая роль × чужой центр: 404 или вход; подмена `ks_org`; снятый сотрудник; админский режим не отдаёт имён; ручка центра, которая что-то меняет, пишет журнал. **Новая страница кабинета — строка в этой таблице** |
+| `lib/centers/cabinet.test.ts` (Ц2) | приглашения, последний руководитель, переключатель, админский режим при сломанном журнале, общий код, `/admin/centers/**` |
+| `lib/authz/center-actor.test.ts`, `lib/db/centers/desk/desk.test.ts` (Ц2) | порядок входов; сотрудники, планшеты и приглашения в базе и в памяти |
 | `app/api/_family/family-api.test.ts`, `app/api/center/_lib/*.test.ts`, `app/api/kiosk/_lib/*.test.ts` | прежние сценарии без правок |

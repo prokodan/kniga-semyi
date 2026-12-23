@@ -123,7 +123,8 @@ describe("токены v3 в globals.css", () => {
   it("значения v3 — только под [data-design=\"v3\"]", () => {
     expect(V3_BLOCK).not.toBe("");
     for (const hex of V3_HEX) expect(V3_BLOCK).toContain(hex);
-    const outside = CSS.replace(V3_BLOCK, "");
+    // цвета центра (Ц2, centers_v1) стоят под своим [data-org-color="…"] и вне центра не действуют: «медь» там та же, их проверяет app/org-colors.test.ts
+    const outside = CSS.replace(V3_BLOCK, "").replace(/\[data-org-color="[a-z]+"\]\s*\{[^}]*\}/g, "");
     for (const hex of V3_HEX) expect(outside, hex).not.toContain(hex);
     expect(outside).not.toMatch(/--v3-[a-z-]+\s*:/);
     // шрифты v3 зовут только переменные под атрибутом (иначе файлы скачивались бы и меняли шрифт без флага)
