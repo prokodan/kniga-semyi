@@ -35,6 +35,10 @@ import { pricedEditionCards } from "@/lib/payments/shop";
 import { editionCards } from "@/components/edition/edition-view";
 import { familyEditionState } from "../../../_ui/edition-server";
 import { EditionCards } from "./EditionCards";
+import { RodNote } from "../RodNote";
+import { audiobookItem } from "@/lib/payments/audiobook";
+import { BOOK_ITEM, rodForItem, rodScreenAll } from "@/lib/payments/rod/server";
+import { expects, extraPrice } from "@/lib/payments/rod/view";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -65,7 +69,7 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
   // Л3 (#1185, флаг accounts_v1): книга по ссылке-приглашению центра — строка «код центра −15 % подставится при оплате»
   // А4 (флаг audiobook_v1, #1518): раздел «Аудиокнига» — при любой версии книги и без версии
   const abOn = audiobookOn(family);
-  const [book, owned, paidBooks, langPrice, tale, orgCode, ab] = await Promise.all([
+  const [book, owned, paidBooks, langPrice, tale, orgCode, ab, rodAll] = await Promise.all([
     loadPriceBook(p.store),
     ownedBooks(family.id),
     paidBooksCount(family.id),
@@ -73,8 +77,10 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
     tale2 ? getTaleView(family.id, "tale2").catch((e: unknown) => (console.warn(`[plan] сказка: ${e instanceof Error ? e.message : e}`), null)) : Promise.resolve(null),
     orgCodeForFamily(family.id),
     abOn ? audiobookShop(family).catch((e: unknown) => (console.warn(`[plan] аудиокнига: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`), null)) : Promise.resolve(null),
+    rodScreenAll(family.id), // Р6б (флаг rod_discount): null — цены и строки как раньше
   ]);
-  const tariff = { token, plans: plansFrom(book), book, owned, paidBooks };
+  const rod = rodForItem(rodAll, BOOK_ITEM);
+  const tariff = { token, plans: plansFrom(book), book, owned, paidBooks, rod };
   const digital = digitalRows(tariff, locale);
   // Х3 (#1503, флаг book_editions): над строками тарифа — карточки версий (как стена и оплата), цена — тем же расчётом, что итог;
   // после печати карточек нет (цифра входит в печать), книга без версии — только прежние строки тарифа
@@ -84,12 +90,17 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
   // Л9a (#1416): языки книги и предложения «Добавить язык» — по флагам семьи (book_any_lang: докупленный en / uk виден)
   const langs = familyBookLangs(family);
   const langNames = langs.map((l) => (l === "ru" ? "русский" : LANG_UI[l].name)); // i18n-ok: названия по-русски, экран переводит их через phrase()
-  const langList = langChange ? langRows({ token, current: langNames, locked: langsLocked(view.stories), offers: addLangOffers(langs, langPrice, familyLangFlags(family)) }, locale) : [];
+  // Р6б: дополнения — сразу с зачётом, как их посчитает заказ
+  const withCredit = <O extends { priceKzt: number }>(o: O, item: { sku: string; meta?: Record<string, string> }): O & { rodCreditKzt?: number } => {
+    const x = extraPrice(book, item.sku, o.priceKzt, rodForItem(rodAll, item));
+    return x.creditKzt > 0 ? { ...o, priceKzt: x.kzt, rodCreditKzt: x.creditKzt } : o;
+  };
+  const langList = langChange ? langRows({ token, current: langNames, locked: langsLocked(view.stories), offers: addLangOffers(langs, langPrice, familyLangFlags(family)).map((o) => withCredit(o, { sku: "extra.lang", meta: { lang: o.lang } })) }, locale) : [];
   const taleItem = tale2
-    ? taleRow({ token, priceKzt: tale?.access?.priceKzt ?? book.amounts["extra.tale2"] ?? TALE2_EXTRA_KZT, open: Boolean(tale?.access?.open), threshold: tale?.threshold ?? null }, locale)
+    ? taleRow({ token, ...withCredit({ priceKzt: tale?.access?.priceKzt ?? book.amounts["extra.tale2"] ?? TALE2_EXTRA_KZT }, { sku: "extra.tale2" }), open: Boolean(tale?.access?.open), threshold: tale?.threshold ?? null }, locale)
     : null;
 
-  const abList = ab ? audiobookRows(token, ab.offers, (l) => audiobookLangName(locale, l), locale) : [];
+  const abList = ab ? audiobookRows(token, ab.offers.map((o) => withCredit(o, audiobookItem(o.kind, o.lang))), (l) => audiobookLangName(locale, l), locale) : [];
 
   // Д3c (флаг design_v3): те же разделы и кнопки — карточками /pricing v3
   const v3 = await designV3For(family);
@@ -102,6 +113,7 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
         {t("plan.demo")}
       </p>
       {orgCode ? <OrgCodeNote title={orgCode.title} /> : null}
+      <RodNote rod={rod} t={t} locale={locale} v3={v3} />
 
       {edCards ? (
         <section aria-labelledby="editions-title" data-testid="shop-editions" className="flex flex-col gap-3">
@@ -118,7 +130,7 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
       {taleItem ? (
         <Section id="tale" title={t("plan.tale")} rows={[taleItem]} t={t}>
           {taleItem.state === "buy" ? (
-            <TaleBuy v3={v3} token={token} price={taleItem.priceKzt ?? 0} doneHref={`/extras/${token}?tale=ok`} label={taleItem.cta ?? undefined} />
+            <TaleBuy v3={v3} token={token} price={taleItem.priceKzt ?? 0} doneHref={`/extras/${token}?tale=ok`} label={taleItem.cta ?? undefined} {...expects(rod, taleItem.priceKzt ?? 0)} />
           ) : null}
         </Section>
       ) : null}

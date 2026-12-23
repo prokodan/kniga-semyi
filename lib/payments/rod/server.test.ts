@@ -29,7 +29,7 @@ import { rodStore, type MemoryRodStore } from "@/lib/db/rod";
 import { rodService } from "@/lib/rod/service";
 import { join, type TestBook } from "@/lib/rod/testing/bed";
 import { serverPayments } from "../server";
-import { rodMoney, rodMoneyOn, rodOffer } from "./server";
+import { BOOK_ITEM, rodMoney, rodMoneyOn, rodOffer, rodScreen } from "./server";
 
 const OLD = "payments_v2,accounts_v1,rod_v1";
 const FULL = 14_900;
@@ -163,6 +163,22 @@ describe("скидка и зачёт Рода на сервере", () => {
       expect((await buy(b)).amountKzt).toBe(FULL);
     } finally {
       spy.mockRestore();
+    }
+  });
+
+  it("Р6б: экран — тот же вид, что цена заказа; причина отказа наружу не выходит; без любого из флагов вида нет", async () => {
+    const a = await book();
+    await buy(a);
+    const b = await book();
+    expect(await rodScreen(b.familyId, BOOK_ITEM)).toEqual({ rod: null, credit: null, waiting: null, note: null, heldBy: null });
+    await join(rodService()!, a, b);
+    expect(await rodScreen(b.familyId, BOOK_ITEM)).toMatchObject({ rod: { pct: 20 }, note: null });
+    // экран открыли до подтверждения — заказ на старую сумму не создаётся, на новую — проходит
+    await expect(call(b, { idempotencyKey: crypto.randomUUID(), expectKzt: FULL })).rejects.toThrow();
+    expect((await call(b, { idempotencyKey: crypto.randomUUID(), expectKzt: LESS })).amountKzt).toBe(LESS);
+    for (const flags of [OLD, "payments_v2,accounts_v1,rod_discount", "accounts_v1,rod_v1,rod_discount"]) {
+      vi.stubEnv("FLAGS_ON", flags);
+      expect(await rodScreen(b.familyId, BOOK_ITEM)).toBeNull();
     }
   });
 });

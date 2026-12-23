@@ -23,7 +23,9 @@ import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { AccountNav } from "@/components/account-nav/AccountNav";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
-import { audiobookHref, audiobookLangName } from "@/lib/payments/audiobook";
+import { AUDIOBOOK_SKU, audiobookHref, audiobookLangName } from "@/lib/payments/audiobook";
+import { rodScreen } from "@/lib/payments/rod/server";
+import { extraPrice } from "@/lib/payments/rod/view";
 import { audiobookOn, audiobookShop } from "@/lib/payments/audiobook-server";
 
 export const dynamic = "force-dynamic";
@@ -77,6 +79,8 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
       ? await audiobookShop(view.family).catch((e: unknown) => (console.warn(`[extras] аудиокнига: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`), null))
       : null;
     const abBase = ab?.offers.find((o) => o.kind === "base");
+    // Р6б (флаг rod_discount): с зачётом Рода — та же цена, что на экране покупки и в заказе
+    const abPrice = ab && abBase && priceBook ? extraPrice(priceBook, AUDIOBOOK_SKU, abBase.priceKzt, ab.rights.main || ownerPays ? null : await rodScreen(view.family.id, { sku: AUDIOBOOK_SKU })).kzt : (abBase?.priceKzt ?? 0);
     const audiobook: AudiobookItem | null = !ab || !abBase
       ? null
       : ab.rights.main
@@ -87,7 +91,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
               buy: {
                 href: audiobookHref(token, "base", abBase.lang),
                 note: t("ab.sale.base.note", { lang: audiobookLangName(locale, abBase.lang) }),
-                cta: t("ab.sale.base.cta", { price: formatKzt(abBase.priceKzt) }),
+                cta: t("ab.sale.base.cta", { price: formatKzt(abPrice) }),
               },
             };
     return (
