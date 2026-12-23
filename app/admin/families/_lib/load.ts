@@ -13,6 +13,10 @@ import type { Book } from "@/lib/types";
 import type { AdminFamilyRows, BookPick, FamilyPick, OrderPick, OrderV2Pick, SpinePick, StoryPick, UsagePick } from "./families";
 import { paymentsStore } from "@/lib/db/payments";
 import { paymentsV2 } from "@/lib/payments/server";
+import { AKNC } from "@/lib/centers/ids";
+import { centerOf } from "@/lib/centers/books";
+import { centersOn } from "@/lib/centers/on";
+import { centerStore } from "@/lib/db/centers";
 
 /**
  * #446: костяк сессий (sessions.state.spine) — только у семей, чьё интервью шло с флагом book_assembler. Ошибка (нет
@@ -33,6 +37,23 @@ const labsError = (e: unknown): Error => {
   return new Error(/labs/.test(m) ? "колонки families.labs ещё нет — дождитесь workflow migrate" : m);
 };
 
+/** Ц1 (centers_v1): где книга — у какого центра. Флаг выключен или таблицы не прочитались — поля нет, решает прежний source. */
+async function withPlaces(families: FamilyPick[]): Promise<FamilyPick[]> {
+  const store = centersOn() ? centerStore() : null;
+  if (!store) return families;
+  try {
+    const rows = await store.rowsOf(families.map((f) => f.id));
+    const orgOf = (f: FamilyPick) => centerOf({ source: f.source, archive_consent: false }, rows.get(f.id))?.orgId ?? null;
+    const label = new Map<string, string>();
+    for (const id of new Set(families.map(orgOf)))
+      if (id) label.set(id, id === AKNC ? "киоск АКНЦ" : `центр «${(await store.org(id))?.name ?? id}»`);
+    return families.map((f) => ({ ...f, place: label.get(orgOf(f) ?? "") ?? null }));
+  } catch (e) {
+    console.warn("[admin/families] центры:", e instanceof Error ? e.message.slice(0, 120) : e);
+    return families;
+  }
+}
+
 type MemoryGlobals = {
   __bookMemory?: Map<string, { book: Book }>;
   __demoOrderStore?: { orders: OrderPick[] };
@@ -46,7 +67,7 @@ export async function loadAdminFamilyRows(revealed: ReadonlySet<string> = new Se
     return {
       source: "memory",
       rows: structuredClone({
-        families: [...(store.families?.values() ?? [])] as FamilyPick[],
+        families: await withPlaces([...(store.families?.values() ?? [])] as FamilyPick[]),
         stories: [...(store.stories?.values() ?? [])] as StoryPick[],
         books: [...(g.__bookMemory?.values() ?? [])].map(({ book }) => book) as BookPick[],
         orders: [...(g.__demoOrderStore?.orders ?? [])],
@@ -70,7 +91,7 @@ export async function loadAdminFamilyRows(revealed: ReadonlySet<string> = new Se
       access_token: canSeeFamily(f, revealed) ? await serviceLinkToken(f.id).catch(() => null) : null,
     })),
   );
-  return { source: "supabase", rows: { families, stories, books, orders, usage, spines, ...(await loadOrdersV2()) } };
+  return { source: "supabase", rows: { families: await withPlaces(families), stories, books, orders, usage, spines, ...(await loadOrdersV2()) } };
 }
 
 /**

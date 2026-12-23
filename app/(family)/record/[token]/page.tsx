@@ -35,6 +35,7 @@ import { StoryLocale } from "./StoryLocale";
 import { familyEditionState } from "../../_ui/edition-server";
 import { editionCards } from "@/components/edition/edition-view";
 import { phrase } from "@/lib/interview/phrases";
+import { atCenter } from "@/lib/centers/row";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -114,9 +115,10 @@ export default async function RecordPage({
   const target = recordTarget(sp);
   // Д8b (флаг family_recipe_v2): книга записана — приглашение «Запишите рецепт семьи?» (выбор и экран «Спасибо»)
   // — пока рецептов меньше трёх или один не дописан; сбой чтения — без приглашения
+  const center = await atCenter(view.family);
   const recipeOn =
     flagFor("family_recipe_v2", { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source }) &&
-    view.family.source !== "kiosk" &&
+    !center &&
     (await recipeState(view.family.id, view.stories, st.id)
       .then((r) => Boolean(r.ask || r.canMore))
       .catch(() => false));
@@ -217,7 +219,7 @@ export default async function RecordPage({
       </StoryLocale>
       </RecordBook>
       {/* Л3 (#1185, флаг accounts_v1): «Сообщить о проблеме» под записью; киоску не показываем — там волонтёр рядом */}
-      {view.family.source === "kiosk" ? null : v3 ? (
+      {center ? null : v3 ? (
         <div className="bg-paper pt-6" data-testid="record-v3-feedback" data-design="v3">
           <ReportProblem page="record" token={token} />
         </div>

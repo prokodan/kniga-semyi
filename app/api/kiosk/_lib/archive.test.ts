@@ -1,4 +1,5 @@
 // #200: «Архив» и «▶ Показ» киоска — только семьи киоска с archive_consent, без токенов, ссылок с токеном и голоса.
+import { AKNC } from "@/lib/centers/ids";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -59,7 +60,7 @@ describe("архив киоска", () => {
       story("y", "family", "roots", "2026-11-20T11:00:00Z"),
     ],
   };
-  const show = buildShow(pickShowRows(all));
+  const show = buildShow(pickShowRows(AKNC, all));
 
   it("только киоск + archive_consent, демо — да; по времени создания", () => {
     expect(show.map((f) => f.name)).toEqual(["Ли Нина", "Пак Анна"]);
@@ -78,7 +79,7 @@ describe("архив киоска", () => {
   });
 
   it("семья без готовых глав не показывается", () => {
-    expect(buildShow(pickShowRows({ ...all, stories: [] }))).toEqual([]);
+    expect(buildShow(pickShowRows(AKNC, { ...all, stories: [] }))).toEqual([]);
   });
 
   it("#729: книга 2.0 — раздел с готовой связной главой одной главой, остальные разделы рассказами; без флага — как было", () => {
@@ -101,7 +102,7 @@ describe("архив киоска", () => {
         ...over,
       }) as never;
     const chapters = [row({}), row({ lang: "ko", title: "우슈토베에서", text: "아버지는 가을에.", epigraph: "뿌리는 하나" }), row({ block: "work", status: "assembling", text: null })];
-    const rows = pickShowRows({ ...all, stories: [...all.stories, story("c3", "k1", "roots", "2026-11-21T12:30:00Z")] });
+    const rows = pickShowRows(AKNC, { ...all, stories: [...all.stories, story("c3", "k1", "roots", "2026-11-21T12:30:00Z")] });
     const v2 = buildShow({ ...rows, assembled: { familyIds: ["k1"], chapters } }).find((f) => f.id === "k1")!;
     expect(v2.chapters.map((c) => c.id)).toEqual(["chapter-st-k1-roots", "c2"]);
     expect(v2.chapters[0]).toEqual({
@@ -144,7 +145,7 @@ describe("архив киоска", () => {
         ...over,
       }) as never;
     const chapters = [row({}), row({ lang: "ko", title: "우슈토베에서", text: "아버지는 가을에.", epigraph: "뿌리는 하나" })];
-    const rows = pickShowRows(all);
+    const rows = pickShowRows(AKNC, all);
     const k1 = all.stories.filter((s) => s.family_id === "k1");
     const view = buildBookView({
       familyId: "k1",
@@ -180,19 +181,19 @@ describe("Л6b (#1382): история на языке рассказа в ки�
   ];
 
   it("без story_texts — как раньше: история без русского текста не показывается", () => {
-    expect(buildShow(pickShowRows(base))[0]!.chapters.map((c) => c.id)).toEqual(["c2"]);
+    expect(buildShow(pickShowRows(AKNC, base))[0]!.chapters.map((c) => c.id)).toEqual(["c2"]);
   });
 
   it("со строками story_texts — показывается оригиналом, старая история — прежним слайдом", () => {
-    const shown = buildShow({ ...pickShowRows(base), texts })[0]!;
+    const shown = buildShow({ ...pickShowRows(AKNC, base), texts })[0]!;
     expect(shown.chapters.map((c) => c.id)).toEqual(["n1", "c2"]);
     expect(shown.chapters[0]).toMatchObject({ title: "Үштөбе", textRu: "Мен Үштөбеде тудым.", quote: "Тамыр бір", textKo: null });
-    expect(shown.chapters[1]).toEqual(buildShow(pickShowRows(base))[0]!.chapters[0]);
+    expect(shown.chapters[1]).toEqual(buildShow(pickShowRows(AKNC, base))[0]!.chapters[0]);
   });
 
   it("книга на любом языке (display.any): основной язык книги, второй — корейский", () => {
     const view = { display: { any: true, langs: ["kk", "ko"], main: "kk", second: "ko", mode: "spread" }, sections: [], storyteller: null } as never;
-    const slides = viewSlides({ ...(view as object), sections: [{ status: "ready", block: "roots", key: "roots", chapter: null, stories: [{ id: "n1" }], later: [], fragments: [] }] } as never, pickShowRows(base).stories, {}, texts);
+    const slides = viewSlides({ ...(view as object), sections: [{ status: "ready", block: "roots", key: "roots", chapter: null, stories: [{ id: "n1" }], later: [], fragments: [] }] } as never, pickShowRows(AKNC, base).stories, {}, texts);
     expect(slides).toHaveLength(1);
     expect(slides[0]).toMatchObject({ id: "n1", title: "Үштөбе", textRu: "Мен Үштөбеде тудым.", titleKo: "우슈토베", textKo: "나는 우슈토베에서 태어났다." });
   });
@@ -203,7 +204,7 @@ describe("Л6b (#1382): история на языке рассказа в ки�
   const textsRu = [...texts, { story_id: "n1", lang: "ru" as const, title: "Уштобе", text: "Я родилась в Уштобе.", quote: "Корень один" }];
 
   it("книга kk,ru: основной — казахский, второй — русский; раздел «Тамырлар | Корни»; витрина — lang kk, lang2 ru", () => {
-    const slides = viewSlides(any(["kk", "ru"], "kk", "ru"), pickShowRows(base).stories, {}, textsRu);
+    const slides = viewSlides(any(["kk", "ru"], "kk", "ru"), pickShowRows(AKNC, base).stories, {}, textsRu);
     expect(slides[0]).toMatchObject({ section: "Тамырлар", section2: "Корни", lang: "kk", lang2: "ru", textRu: "Мен Үштөбеде тудым.", textKo: "Я родилась в Уштобе." });
     const books = toShowBooks([{ id: "k1", isDemo: false, name: "Пак Анна", nameKo: "박안나", birthYear: null, birthPlace: null, chapters: slides }], new Map([["k1", "archive"]]));
     expect(books[0]).toMatchObject({ lang: "kk", lang2: "ru", nameKo: null });
@@ -212,13 +213,13 @@ describe("Л6b (#1382): история на языке рассказа в ки�
 
   it("книга en,ko и uk,ru: второй язык — свой, основной — с lang", () => {
     const en = [{ story_id: "n1", lang: "en" as const, title: "Ushtobe", text: "I was born in Ushtobe.", quote: "", is_original: true }, { story_id: "n1", lang: "ko" as const, title: "우슈토베", text: "나는 우슈토베에서 태어났다.", quote: "" }];
-    expect(viewSlides(any(["en", "ko"], "en", "ko"), pickShowRows(base).stories, {}, en)[0]).toMatchObject({ section: "Roots", section2: "뿌리", lang: "en", textKo: "나는 우슈토베에서 태어났다." });
+    expect(viewSlides(any(["en", "ko"], "en", "ko"), pickShowRows(AKNC, base).stories, {}, en)[0]).toMatchObject({ section: "Roots", section2: "뿌리", lang: "en", textKo: "나는 우슈토베에서 태어났다." });
     const uk = [{ story_id: "n1", lang: "uk" as const, title: "Уштобе", text: "Я народилася в Уштобе.", quote: "", is_original: true }, { story_id: "n1", lang: "ru" as const, title: "Уштобе", text: "Я родилась в Уштобе.", quote: "" }];
-    expect(viewSlides(any(["uk", "ru"], "uk", "ru"), pickShowRows(base).stories, {}, uk)[0]).toMatchObject({ section: "Коріння", section2: "Корни", lang: "uk", lang2: "ru" });
+    expect(viewSlides(any(["uk", "ru"], "uk", "ru"), pickShowRows(AKNC, base).stories, {}, uk)[0]).toMatchObject({ section: "Коріння", section2: "Корни", lang: "uk", lang2: "ru" });
   });
 
   it("прежние книги RU | KR и RU | KZ — без новых полей (байт в байт)", () => {
-    const books = toShowBooks(buildShow(pickShowRows({ ...base, stories: [story("c2", "k1", "work", "2026-11-21T12:00:00Z")] })), new Map([["k1", "archive"]]));
+    const books = toShowBooks(buildShow(pickShowRows(AKNC, { ...base, stories: [story("c2", "k1", "work", "2026-11-21T12:00:00Z")] })), new Map([["k1", "archive"]]));
     for (const b of books) {
       expect(b.lang).toBeUndefined();
       expect(["ko", "kk", null]).toContain(b.lang2);

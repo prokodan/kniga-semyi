@@ -39,6 +39,7 @@ import { cardCls } from "@/components/ui/Card";
 import { kDark, kGhost, kioskPost, kPrimary, kQuiet, kRecorderWrap } from "./ui";
 import { DOT, KV3, KV3_CONSENT, KV3_RECORDER, KV3_TEXT } from "./v3";
 import { cardCls as cardV3 } from "@/components/ui/v3/Card";
+import { useCenterName } from "@/components/center/CenterName";
 
 interface QuestionView {
   id: string;
@@ -105,6 +106,7 @@ export interface KioskSessionProps {
 }
 
 export function KioskSession(props: KioskSessionProps) {
+  const org = useCenterName();
   const { token, familyId, storyteller } = props;
   const postJson = usePostJson(); // Л11c (#1459): ошибки загрузки — на языке киоска (провайдер ru), не браузера планшета
   useQuestionVoice(true, token); // #572: вопрос звучит хорошим голосом (аудио с сервера)
@@ -487,7 +489,7 @@ export function KioskSession(props: KioskSessionProps) {
               <label className={cardV3("dark", "md", "flex min-h-16 cursor-pointer items-center gap-4 text-elder")}>
                 <input type="checkbox" checked={archive} onChange={(e) => void toggleArchive(e.target.checked)} className="size-8 shrink-0 accent-copper" />
                 <span>
-                  Семья согласна передать записи в архив АКНЦ
+                  Семья согласна передать записи в архив {org.of}
                   <span className="block text-elder text-on-dark-muted">Отдельная галочка, по желанию. Можно изменить позже.</span>
                 </span>
               </label>
@@ -662,7 +664,7 @@ export function KioskSession(props: KioskSessionProps) {
             <label className={cardCls("paper", "md", "flex min-h-16 cursor-pointer items-center gap-4 text-elder")}>
               <input type="checkbox" checked={archive} onChange={(e) => void toggleArchive(e.target.checked)} className="size-8 shrink-0 accent-jade" />
               <span>
-                Семья согласна передать записи в архив АКНЦ
+                Семья согласна передать записи в архив {org.of}
                 <span className="block text-base text-muted">Отдельная галочка, по желанию. Можно изменить позже.</span>
               </span>
             </label>

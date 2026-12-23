@@ -5,8 +5,7 @@ import { env } from "@/lib/env";
 import { parseRegion } from "@/lib/family-region";
 import { countryRefusal, refusalStatus } from "@/lib/regions/country-gate";
 import { countryGateOn } from "@/lib/regions/country-gate-server";
-import { orgByRef } from "@/lib/community/orgs";
-import { linkFamilyToOrg } from "@/lib/community/server";
+import { linkFamilyToOrg, orgFor } from "@/lib/community/server";
 import { flag } from "@/lib/flags";
 import { isInviteTicket, type InviteFormFlag } from "@/lib/flags/invite";
 import { parseStartChoices, spokenOnFrom, StartChoiceError } from "@/lib/interview/start-choices";
@@ -129,7 +128,7 @@ export async function POST(req: Request) {
     // флаг family_region: страна рассказчика с /start; без флага поле игнорируется, region не пишем (колонки может ещё не быть)
     // Л3 (#1185, флаг accounts_v1): книга по ссылке-приглашению центра (org — код центра, /start?center=akcc) — страна центра,
     // если человек не выбрал другую (поле страны есть только с family_region); неизвестный код или флаг выключен — как без него
-    const org = flag("accounts_v1") ? orgByRef(get("org")) : null;
+    const org = flag("accounts_v1") ? await orgFor(get("org")) : null;
     const picked = flag("family_region") || gate ? parseRegion(get("region"), gate) : null;
     if (picked === "invalid") return ok({ error: "bad_request", message: (await apiT())("api.families.country") }, 400);
     const region = picked ?? (org ? org.country : null);

@@ -22,14 +22,16 @@ export class CenterAuthError extends Error {}
 /** S1в: права кабинета — lib/authz (центр: org_view, org_archive, org_manage). */
 const centerCan = (action: OrgAction) => allowed("center", { action, org: CENTER_ORG });
 
-/** Для страниц кабинета: без входа (или без права) — на экран PIN. */
-export async function requireCenter(action: OrgAction = "org_view"): Promise<void> {
+/** Для страниц кабинета: центр кабинета; без входа (или без права) — на экран PIN. Ц1: вход по общему PIN — это АКНЦ. */
+export async function requireCenter(action: OrgAction = "org_view"): Promise<string> {
   if (!(await centerCan(action))) redirect("/center");
+  return CENTER_ORG;
 }
 
-/** Для ручек кабинета. */
-export async function requireCenterApi(action: OrgAction = "org_view"): Promise<void> {
+/** Для ручек кабинета: ответ — центр кабинета. */
+export async function requireCenterApi(action: OrgAction = "org_view"): Promise<string> {
   if (!(await centerCan(action))) throw new CenterAuthError("Нужно войти по PIN центра на /center");
+  return CENTER_ORG;
 }
 
 export function centerError(e: unknown) {
@@ -41,10 +43,10 @@ export function centerError(e: unknown) {
   return ok({ error: "internal", message: "Не удалось прочитать данные. Попробуйте ещё раз." }, 500);
 }
 
-/** Вся сводка кабинета: «сегодня» — с полуночи по Алматы. */
-export async function loadCenter(filter: CenterFilter = {}, now: Date = new Date()) {
+/** Вся сводка кабинета центра orgId: «сегодня» — с полуночи по Алматы. */
+export async function loadCenter(orgId: string, filter: CenterFilter = {}, now: Date = new Date()) {
   const source = getCenterSource();
-  const rows = applyFilter(await source.rows(), filter);
+  const rows = applyFilter(orgId, await source.rows(orgId), filter);
   const since = kioskDayStart(now);
   return {
     source: source.kind,

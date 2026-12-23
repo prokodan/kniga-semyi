@@ -34,16 +34,17 @@ import { currentStaff, staffHasSuperadmin, staffOn } from "@/lib/staff/server";
 import { activeRegions } from "@/lib/regions";
 import { moveFamilyService, moveStatusLine } from "@/lib/regions/move-bridge";
 import { moveFamilyAction, rollbackMoveAction } from "./move-action";
+import { centersOn } from "@/lib/centers/on";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Семьи · админка · Книга семьи", robots: { index: false, follow: false } };
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
-const VIEWS: { view: SourceView; label: string }[] = [
+const views = (): { view: SourceView; label: string }[] => [
   { view: "all", label: "Все" },
   { view: "family", label: "Сами (/start)" },
-  { view: "kiosk", label: "Киоск АКНЦ" },
+  { view: "kiosk", label: centersOn() ? "Центры" : "Киоск АКНЦ" },
 ];
 
 const link = "flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm";
@@ -157,7 +158,7 @@ function FlagsSection({ counts }: { counts: Map<string, number> }) {
 export default async function AdminFamiliesPage({ searchParams }: { searchParams: Search }) {
   if (!isAdminConfigured() || !(await isAdmin())) redirect("/admin");
   const sp = await searchParams;
-  const view = (VIEWS.find((v) => v.view === sp.source)?.view ?? "all") as SourceView;
+  const view = (views().find((v) => v.view === sp.source)?.view ?? "all") as SourceView;
   const hideDemo = sp.demo === "hide";
 
   let all: AdminFamily[] | null = null;
@@ -223,7 +224,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
       </header>
 
       <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Источник семьи">
-        {VIEWS.map((v) => (
+        {views().map((v) => (
           <Link
             key={v.view}
             href={href(v.view, hideDemo)}

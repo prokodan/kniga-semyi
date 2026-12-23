@@ -9,14 +9,16 @@ import { getKioskStore } from "@/app/api/kiosk/_lib/store";
 import { designV3 } from "@/lib/flags/preview";
 import { COUNTRY_PARAMS, countryStep } from "@/lib/regions/country-gate";
 import { countClosedCountry, countryGateOn } from "@/lib/regions/country-gate-server";
+import { orgTitle } from "@/lib/centers/title";
 
 export const dynamic = "force-dynamic";
 
 // /kiosk/new — карточка старейшины: имя, годы, фото с камеры планшета, волонтёр из kiosk_volunteers.
 // С1 (флаг country_gate_v1): сначала «Где живёт рассказчик?», потом карточка; страна закрыта — экран без полей.
 export default async function KioskNewPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  await requireKiosk();
-  const [volunteers, current] = await Promise.all([getKioskStore().listVolunteers(), currentVolunteerId()]);
+  const orgId = await requireKiosk();
+  const org = await orgTitle(orgId);
+  const [volunteers, current] = await Promise.all([getKioskStore().listVolunteers(orgId), currentVolunteerId()]);
   const v3 = await designV3();
   let body = <ElderForm volunteers={volunteers.map((v) => ({ id: v.id, name: v.name }))} currentVolunteerId={current} v3={v3} />;
   if (countryGateOn()) {
@@ -43,7 +45,7 @@ export default async function KioskNewPage({ searchParams }: { searchParams: Pro
   if (v3) {
     return (
       <main className={KV3.main}>
-        <KioskBrandV3 sub="Книга семьи · АКНЦ" />
+        <KioskBrandV3 sub={`Книга семьи · ${org.name}`} />
         <header className={KV3.header}>
           <h1 className={`${KV3.h1Sm} min-w-0 flex-1`}>Новый старейшина</h1>
           <Link href="/kiosk/queue" className={`${KV3.secondary} w-full sm:w-auto`}>

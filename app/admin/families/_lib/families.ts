@@ -11,9 +11,14 @@ import { canSeeFamily, familyTitle } from "@/lib/privacy/label";
 import { pseudo } from "@/lib/privacy/pseudo";
 import type { BookStatus, DemoOrder, Family, LifeBlock, Story } from "@/lib/types";
 import { orderNumberLabel, type OrderRow } from "@/lib/payments/store";
+import { isKioskSource } from "@/lib/centers/books";
 
 /** А1б: access_token — ссылка для показа (serviceLinkToken), только у демо и раскрытых; иначе null. */
-export type FamilyPick = Pick<Family, "id" | "name" | "source" | "is_demo" | "created_at" | "labs"> & { access_token: string | null };
+export type FamilyPick = Pick<Family, "id" | "name" | "source" | "is_demo" | "created_at" | "labs"> & {
+  access_token: string | null;
+  /** Ц1 (centers_v1): где книга — «киоск АКНЦ», «центр «…»»; null — сами (/start); поля нет — флаг выключен, решает source */
+  place?: string | null;
+};
 export type StoryPick = Pick<Story, "id" | "family_id" | "status" | "parent_story_id"> & { question_id?: string | null; block?: LifeBlock | null };
 /** #446: костяк последней сессии семьи с флагом book_assembler (sessions.state.spine) — для «пробелов» */
 export type SpinePick = { family_id: string; spine: SpineState; started_at: string };
@@ -77,7 +82,8 @@ export interface AdminFamily {
   open: boolean;
   /** Раскрыта действием «Показать данные семьи» (не демо). */
   revealed: boolean;
-  source: Family["source"];
+  /** Книга центра: где она («киоск АКНЦ», «центр «…»»); null — семья сама (/start) */
+  place: string | null;
   isDemo: boolean;
   createdAt: string;
   /** Главы: основные истории без пропущенных (skipped); готово — status = ready */
@@ -322,7 +328,7 @@ export function buildAdminFamilies(r: AdminFamilyRows, privacy: AdminPrivacyView
         pseudo: pseudo(f.id, privacy.salt),
         open,
         revealed: open && !f.is_demo,
-        source: f.source,
+        place: f.place !== undefined ? f.place : isKioskSource(f.source) ? "киоск АКНЦ" : null,
         isDemo: f.is_demo,
         createdAt: f.created_at,
         chapters: chapters.get(f.id) ?? { ready: 0, total: 0, failed: 0 },
@@ -340,7 +346,7 @@ export function buildAdminFamilies(r: AdminFamilyRows, privacy: AdminPrivacyView
 export type SourceView = "all" | "family" | "kiosk";
 
 export function filterAdminFamilies(list: AdminFamily[], view: SourceView, hideDemo: boolean): AdminFamily[] {
-  return list.filter((f) => (view === "all" || f.source === view) && !(hideDemo && f.isDemo));
+  return list.filter((f) => (view === "all" || (f.place ? "kiosk" : "family") === view) && !(hideDemo && f.isDemo));
 }
 
 /** Т12 (#1064): сколько карточек показываем сразу; «Показать ещё» добавляет столько же. */
@@ -380,8 +386,8 @@ const counted = (p: FamilyPrice | null) => (!p ? 0 : p.order && !p.order.paid &&
 export function totals(list: AdminFamily[]): AdminFamiliesTotals {
   return {
     families: list.length,
-    family: list.filter((f) => f.source === "family").length,
-    kiosk: list.filter((f) => f.source === "kiosk").length,
+    family: list.filter((f) => !f.place).length,
+    kiosk: list.filter((f) => f.place).length,
     withOrder: list.filter((f) => f.price).length,
     // S1а: у заказов orders в сумму идут только оплаченные (не возврат и не «ждёт оплаты»)
     ordersKzt: list.reduce((s, f) => s + counted(f.price) + f.addons.reduce((a, x) => a + counted(x), 0), 0),

@@ -8,6 +8,7 @@ import type { CSSProperties, ReactNode, Ref } from "react";
 import type { PageData, Unit } from "@/components/kiosk/show2/pages";
 import type { ShowBook } from "@/components/kiosk/show2/types";
 import type { BookLang } from "@/lib/types";
+import { useCenterName } from "@/components/center/CenterName";
 
 /** Переплёты: печать, нефрит, чернила, тёмная печать — по кругу. */
 export const TONES = ["bg-seal", "bg-jade", "bg-ink", "bg-seal-dark"] as const;
@@ -49,6 +50,7 @@ const SPINE: CSSProperties = {
 };
 
 export function Cover({ book, tone }: { book: ShowBook; tone: string }) {
+  const org = useCenterName();
   const main = mainLang(book);
   const second = book.lang2 && book.lang2 !== main.lang ? SECOND_LANG[book.lang2] : null;
   return (
@@ -89,7 +91,7 @@ export function Cover({ book, tone }: { book: ShowBook; tone: string }) {
       </span>
       <span className="relative flex flex-col items-center gap-[1.5cqh] text-paper/85" style={{ fontSize: "3.6cqh", lineHeight: 1.3 }}>
         <span aria-hidden className="block h-[3.4cqh] w-[3.4cqh] rotate-45 border border-gold/80" />
-        <span style={EMBOSS}>{book.meta || "АКНЦ"}</span>
+        <span style={EMBOSS}>{book.meta || org.name}</span>
       </span>
     </div>
   );

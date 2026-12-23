@@ -378,7 +378,7 @@ export function FamilyCard({
         </Badge>
       </div>
       <p className="flex flex-wrap gap-x-3 text-sm text-ink-soft">
-        <span>{f.source === "kiosk" ? "киоск АКНЦ" : "сами (/start)"}</span>
+        <span>{f.place ?? "сами (/start)"}</span>
         {f.isDemo ? <span className="text-warning">демо</span> : null}
         {f.revealed ? <span className="text-warning">🔓 данные открыты (журнал доступа)</span> : null}
         {f.open && f.pseudo ? <span className="font-mono text-muted">{f.pseudo}</span> : null}

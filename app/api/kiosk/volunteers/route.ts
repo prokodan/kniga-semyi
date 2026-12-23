@@ -8,8 +8,8 @@ export const dynamic = "force-dynamic";
 // GET /api/kiosk/volunteers — активные волонтёры из kiosk_volunteers.
 export async function GET() {
   try {
-    await requireKioskApi();
-    return ok({ volunteers: await getKioskStore().listVolunteers() });
+    const orgId = await requireKioskApi();
+    return ok({ volunteers: await getKioskStore().listVolunteers(orgId) });
   } catch (e) {
     return kioskError(e);
   }
@@ -21,10 +21,10 @@ const Body = z.union([z.object({ id: z.string().min(1).max(80) }), z.object({ na
 // Ответ: { volunteer }. Выбор запоминается в cookie до конца дня.
 export async function POST(req: Request) {
   try {
-    await requireKioskApi();
+    const orgId = await requireKioskApi();
     const body = Body.parse((await readJson(req)) ?? {});
     const store = getKioskStore();
-    const volunteer = "id" in body ? await store.getVolunteer(body.id) : await store.addVolunteer(body.name);
+    const volunteer = "id" in body ? await store.getVolunteer(orgId, body.id) : await store.addVolunteer(orgId, body.name);
     if (!volunteer) throw new KioskError("not_found", "Такого волонтёра нет в списке");
     await setCurrentVolunteer(volunteer.id);
     return ok({ volunteer });

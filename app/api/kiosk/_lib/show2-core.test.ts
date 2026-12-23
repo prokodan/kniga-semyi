@@ -7,6 +7,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/db/api", () => ({ archiveDbSource: () => null }));
 vi.mock("@/lib/book/view/audience", () => ({ loadViews: async () => new Map() }));
 
+import { AKNC } from "@/lib/centers/ids";
 import { pickShow2, show2Kind, SHOW2_DEMO_IDS, toShowBooks } from "./show2-core";
 import { loadShow2 } from "./show2";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
@@ -19,19 +20,19 @@ const OTHER = "11111111-1111-4111-8111-111111111111";
 
 describe("show2Kind — сторож отбора", () => {
   it("демо — только is_demo И id из списка", () => {
-    expect(show2Kind({ id: PAK, is_demo: true, source: "family" })).toBe("demo");
-    expect(show2Kind({ id: HAN, is_demo: true, source: "kiosk" })).toBe("demo");
-    expect(show2Kind({ id: PAK.toUpperCase(), is_demo: true })).toBe("demo");
-    expect(show2Kind({ id: PAK, is_demo: false, source: "family" })).toBeNull(); // id демо, а метки нет — не демо
-    expect(show2Kind({ id: OTHER, is_demo: true, source: "family" })).toBeNull(); // метка есть, а книги нет в списке
+    expect(show2Kind(AKNC, { id: PAK, is_demo: true, source: "family" })).toBe("demo");
+    expect(show2Kind(AKNC, { id: HAN, is_demo: true, source: "kiosk" })).toBe("demo");
+    expect(show2Kind(AKNC, { id: PAK.toUpperCase(), is_demo: true })).toBe("demo");
+    expect(show2Kind(AKNC, { id: PAK, is_demo: false, source: "family" })).toBeNull(); // id демо, а метки нет — не демо
+    expect(show2Kind(AKNC, { id: OTHER, is_demo: true, source: "family" })).toBeNull(); // метка есть, а книги нет в списке
   });
 
   it("архив — только семья центра (киоск) с archive_consent", () => {
-    expect(show2Kind({ id: OTHER, archive_consent: true, source: "kiosk" })).toBe("archive");
-    expect(show2Kind({ id: OTHER, archive_consent: false, source: "kiosk" })).toBeNull();
-    expect(show2Kind({ id: OTHER, archive_consent: null, source: "kiosk" })).toBeNull();
-    expect(show2Kind({ id: OTHER, archive_consent: true, source: "family" })).toBeNull(); // не центр
-    expect(show2Kind({ id: OTHER, archive_consent: true, source: null })).toBeNull();
+    expect(show2Kind(AKNC, { id: OTHER, archive_consent: true, source: "kiosk" })).toBe("archive");
+    expect(show2Kind(AKNC, { id: OTHER, archive_consent: false, source: "kiosk" })).toBeNull();
+    expect(show2Kind(AKNC, { id: OTHER, archive_consent: null, source: "kiosk" })).toBeNull();
+    expect(show2Kind(AKNC, { id: OTHER, archive_consent: true, source: "family" })).toBeNull(); // не центр
+    expect(show2Kind(AKNC, { id: OTHER, archive_consent: true, source: null })).toBeNull();
   });
 
   it("список демо: «Пак», «Хан», фикстура и примеры staging (Д1) — и больше ничего", () => {
@@ -55,7 +56,7 @@ describe("show2Kind — сторож отбора", () => {
   });
 
   it("pickShow2 убирает чужих и повторы", () => {
-    const got = pickShow2([
+    const got = pickShow2(AKNC, [
       { id: "a", archive_consent: true, source: "kiosk" },
       { id: "a", archive_consent: true, source: "kiosk" },
       { id: "b", archive_consent: false, source: "kiosk" },
@@ -132,7 +133,7 @@ describe("loadShow2 — весь загрузчик: чужая книга не 
   });
 
   it("в показе — только «Пак», «Хан» и семья центра с согласием", async () => {
-    const books = await loadShow2();
+    const books = await loadShow2(AKNC);
     expect(books.map((b) => b.id).sort()).toEqual([PAK, HAN, ids.archive].sort());
     expect(Object.fromEntries(books.map((b) => [b.id, b.kind]))).toEqual({ [PAK]: "demo", [HAN]: "demo", [ids.archive]: "archive" });
     const text = JSON.stringify(books);

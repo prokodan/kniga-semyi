@@ -1,6 +1,8 @@
 import "server-only";
 // А3б: прежние запросы витрин «Архив» на supabase-js — перенесены из app/api/{kiosk,center}/_lib/archive.ts БЕЗ изменений.
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { centersOn } from "@/lib/centers/on";
+import { assertOldCenter } from "../../centers/supabase-off";
 import type { ArchiveSource, CenterBookRow, Show2FamilyRow, CenterFamilyRow, CenterStoryRow, CenterStorytellerRow, ShowFamilyRow, ShowStorytellerRow, ShowStoryRow } from "./core";
 
 const FAMILY_COLS = "id, name, is_demo, created_at";
@@ -10,15 +12,20 @@ const STORY_COLS = "id, family_id, storyteller_id, block, title, title_ko, quote
 const pick = <T extends object, K extends keyof T>(o: T, keys: K[]) => Object.fromEntries(keys.map((k) => [k, o[k]])) as Pick<T, K>;
 
 export class SupabaseArchiveSource implements ArchiveSource {
-  constructor(private db: SupabaseClient) {}
+  constructor(
+    private db: SupabaseClient,
+    private on: boolean = centersOn(),
+  ) {}
 
-  async showFamilies() {
+  async showFamilies(orgId: string) {
+    if (!assertOldCenter(orgId, this.on)) return [];
     const fam = await this.db.from("families").select(FAMILY_COLS).eq("source", "kiosk").eq("archive_consent", true).limit(500);
     if (fam.error) throw new Error(`архив киоска: ${fam.error.message}`);
     return ((fam.data ?? []) as ShowFamilyRow[]).map((f) => pick(f, ["id", "name", "is_demo", "created_at"]));
   }
 
-  async show2Families(demoIds: readonly string[]) {
+  async show2Families(orgId: string, demoIds: readonly string[]) {
+    if (!assertOldCenter(orgId, this.on)) return [];
     // К1: id демо — uuid из кода (lib/demo, lib/fixture), не ввод пользователя; лишнее отсекает сторож show2-core.ts
     const demo = demoIds.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
     const cond = ["and(source.eq.kiosk,archive_consent.is.true)", ...(demo.length ? [`and(is_demo.is.true,id.in.(${demo.join(",")}))`] : [])];
@@ -27,7 +34,8 @@ export class SupabaseArchiveSource implements ArchiveSource {
     return ((fam.data ?? []) as Show2FamilyRow[]).map((f) => pick(f, ["id", "name", "is_demo", "created_at", "source", "archive_consent"]));
   }
 
-  async showContent(ids: string[]) {
+  async showContent(orgId: string, ids: string[]) {
+    if (!assertOldCenter(orgId, this.on)) return { storytellers: [], stories: [] };
     const [st, stories] = await Promise.all([
       this.db.from("storytellers").select(ST_COLS).in("family_id", ids),
       this.db.from("stories").select(STORY_COLS).in("family_id", ids).eq("status", "ready").is("parent_story_id", null).limit(5000),
@@ -37,13 +45,15 @@ export class SupabaseArchiveSource implements ArchiveSource {
     return { storytellers: (st.data ?? []) as ShowStorytellerRow[], stories: (stories.data ?? []) as ShowStoryRow[] };
   }
 
-  async centerFamilies() {
+  async centerFamilies(orgId: string) {
+    if (!assertOldCenter(orgId, this.on)) return [];
     const fam = await this.db.from("families").select("id, name, source, is_demo, created_at").eq("archive_consent", true).eq("source", "kiosk").limit(500);
     if (fam.error) throw new Error(`архив: ${fam.error.message}`);
     return (fam.data ?? []) as CenterFamilyRow[];
   }
 
-  async centerContent(ids: string[]) {
+  async centerContent(orgId: string, ids: string[]) {
+    if (!assertOldCenter(orgId, this.on)) return { storytellers: [], stories: [], books: [] };
     const [st, stories, books] = await Promise.all([
       this.db.from("storytellers").select("family_id, name, name_ko, birth_year, birth_place, created_at").in("family_id", ids),
       this.db

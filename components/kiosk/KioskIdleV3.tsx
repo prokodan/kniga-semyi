@@ -9,10 +9,12 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { idleAllowed, idleMs } from "./idle";
 import styles from "./KioskV3.module.css";
+import { useCenterName } from "@/components/center/CenterName";
 
 const ACTIVITY = ["pointerdown", "keydown", "wheel", "touchstart", "scroll"] as const;
 
 export function KioskIdleV3() {
+  const org = useCenterName();
   const path = usePathname() ?? "";
   const allowed = idleAllowed(path);
   const [idle, setIdle] = useState(false);
@@ -54,7 +56,7 @@ export function KioskIdleV3() {
         <Image src="/brand/memoroots-wordmark-light.svg" alt="memoroots" width={4809} height={924} unoptimized className="h-auto w-[min(72vw,560px)]" />
       </div>
       <p className={`${styles.hint} text-kiosk text-on-dark`}>
-        Книга семьи · Архив АКНЦ
+        Книга семьи · Архив {org.of}
         <span className="mt-3 block text-elder text-on-dark-muted">
           Коснитесь экрана, чтобы продолжить · <span lang="ko">화면을 눌러 주세요</span>
         </span>

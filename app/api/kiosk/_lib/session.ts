@@ -16,9 +16,10 @@ export async function isKiosk(action: OrgAction = "kiosk"): Promise<boolean> {
   return allowed("kiosk", { action, org: CENTER_ORG });
 }
 
-/** Для страниц киоска: без входа (или без права) — на экран PIN. */
-export async function requireKiosk(action: OrgAction = "kiosk"): Promise<void> {
+/** Для страниц киоска: центр планшета; без входа (или без права) — на экран PIN. Ц1: вход по общему PIN — это АКНЦ. */
+export async function requireKiosk(action: OrgAction = "kiosk"): Promise<string> {
   if (!(await isKiosk(action))) redirect("/kiosk");
+  return CENTER_ORG;
 }
 
 /** Secure — только для HTTPS (Vercel всегда https). На http://localhost (next start, e2e, телефон по Wi-Fi) Safari

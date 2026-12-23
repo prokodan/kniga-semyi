@@ -40,6 +40,7 @@ import { POST as checkout } from "@/app/api/checkout/route";
 import { POST as createFamily } from "@/app/api/families/route";
 import { accountBooks } from "@/lib/account/books";
 import { currentAccount } from "@/lib/auth/server";
+import { centerStore } from "@/lib/db/centers";
 import { newBookOffer } from "./second-book";
 import { paidBooksCount, refundPlanOf, serverPayments } from "./server";
 
@@ -339,5 +340,28 @@ describe("П2 (#1055, флаг refund_second_book): первую возвращ�
     await buy(c);
     expect(await buy(await newBook())).toBe(LESS);
     expect(await refundOf(c)).toEqual({ plan: null, back: FULL });
+  });
+});
+
+// Ц1 (centers_v1, docs/v3/CENTERS.md §10.1): книги, записанные в центре, — не книги руководителя
+describe("руководитель центра: книги центра не делают его книгу «второй»", () => {
+  it("записал в центре четыре книги; своя первая — полная цена, своя вторая — −20 %, и начатая по ссылке книги центра — тоже первая", async () => {
+    vi.stubEnv("FLAGS_ON", `${ON},centers_v1`);
+    signIn("manager");
+    const store = centerStore()!;
+    const center: Book[] = [];
+    for (let i = 0; i < 4; i++) {
+      const made = await store.createBook("aknc", {
+        family: { name: "Книга центра", gift_date: null, contact: null, photo: null, storyteller: { name: "Рассказчик", name_ko: null, birth_year: null, birth_place: null } },
+        origin: "kiosk",
+        actor: { kind: "manager", ref: null },
+        linkOpen: i === 0,
+      });
+      if (made.repeated) throw new Error("повтор");
+      center.push({ familyId: made.book.family_id!, token: made.family.access_token });
+    }
+    const first = await start(center[1]); // под замком: ссылка ничего не связывает
+    expect(await buy(first)).toBe(FULL);
+    expect(await buy(await start(first))).toBe(LESS);
   });
 });

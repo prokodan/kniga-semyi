@@ -3,7 +3,6 @@
 // U5: семья киоска на книжном модуле (book_assembler + book_nav) — книга из той же модели, что видит семья (loadBookView,
 // аудитория «центр»): главы по костяку раскрываются на месте, рассказы и куски, «Рецепт семьи», древо (/center/tree).
 // Семьи не на модуле — как раньше, байт в байт.
-import type { Metadata } from "next";
 import { Notice } from "@/components/admin/ui";
 import { BookShelf } from "@/components/book/BookShelf";
 import { CenterShell } from "@/components/center/Shell";
@@ -16,9 +15,11 @@ import type { BookView } from "@/lib/book/view/types";
 import { buttonCls } from "@/components/ui/Button";
 import { CV3 } from "@/components/center/v3";
 import { designV3 } from "@/lib/flags/preview";
+import { centerMeta, orgTitle } from "@/lib/centers/title";
+import type { CenterTitle } from "@/lib/centers/name";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Архив АКНЦ · кабинет", robots: { index: false, follow: false } };
+export const generateMetadata = centerMeta("center", (c) => `Архив ${c.of} · кабинет`);
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
@@ -54,7 +55,7 @@ const V3: typeof LEGACY = {
   voice: `${pill} bg-jade text-paper`,
 };
 
-function FamilyArchive({ f, v2, v3 = false }: { f: ArchiveFamily; v2?: BookView; v3?: boolean }) {
+function FamilyArchive({ f, org, v2, v3 = false }: { f: ArchiveFamily; org: CenterTitle; v2?: BookView; v3?: boolean }) {
   const st = f.storyteller;
   const years = st?.birthYear ? `${st.birthYear} г. р.` : null;
   const cls = v3 ? V3 : LEGACY;
@@ -65,7 +66,7 @@ function FamilyArchive({ f, v2, v3 = false }: { f: ArchiveFamily; v2?: BookView;
     >
       <header className="flex flex-col gap-1">
         <p className={cls.eyebrow}>
-          Архив АКНЦ · <span lang="ko">기록 보관소</span>
+          Архив {org.of} · <span lang="ko">기록 보관소</span>
           {f.isDemo ? <span className="ml-2 text-warning normal-case">пример</span> : null}
         </p>
         <h2 className={cls.name}>{st?.name ?? f.name}</h2>
@@ -129,7 +130,8 @@ function FamilyArchive({ f, v2, v3 = false }: { f: ArchiveFamily; v2?: BookView;
 }
 
 export default async function CenterArchivePage({ searchParams }: { searchParams: Search }) {
-  await requireCenter("org_archive");
+  const orgId = await requireCenter("org_archive");
+  const org = await orgTitle(orgId);
   // Д4a (флаг design_v3): вид v3 — карточки v3, имена Cormorant; данные, ссылки и порядок те же
   const v3 = await designV3();
   const hideDemo = (await searchParams).demo === "hide";
@@ -137,9 +139,10 @@ export default async function CenterArchivePage({ searchParams }: { searchParams
   let list: ArchiveFamily[] | null = null;
   let v2 = new Map<string, BookView>();
   try {
-    list = await loadArchive({ hideDemo });
+    list = await loadArchive(orgId, { hideDemo });
     // U5: книга 2.0 — семьи на книжном модуле; сбой чтения — эти семьи показываются как раньше
     v2 = await loadModuleViews(
+      orgId,
       list.map((f) => f.id),
       { audience: "center", recipes: true },
     ).catch((e: unknown) => {
@@ -151,17 +154,17 @@ export default async function CenterArchivePage({ searchParams }: { searchParams
   }
 
   return (
-    <CenterShell title="Архив АКНЦ" tab="archive" hideDemo={hideDemo}>
+    <CenterShell title={`Архив ${org.of}`} tab="archive" hideDemo={hideDemo}>
       <p className="text-ink-soft">
         Книги и главы рассказчиков, записанных в центре, которые дали согласие на хранение в архиве: текст RU · KR и живой голос.
       </p>
       {!list ? <Notice tone="err">Не удалось прочитать архив. Обновите страницу через минуту.</Notice> : null}
       {list && list.length === 0 ? (
         <p className={v3 ? CV3.empty : "rounded-card bg-paper-deep p-5 text-center text-ink-soft"}>
-          Пока никто не дал согласия на хранение записей в архиве АКНЦ.
+          Пока никто не дал согласия на хранение записей в архиве {org.of}.
         </p>
       ) : null}
-      {list?.map((f) => <FamilyArchive key={f.id} f={f} v2={v2.get(f.id)} v3={v3} />)}
+      {list?.map((f) => <FamilyArchive key={f.id} f={f} org={org} v2={v2.get(f.id)} v3={v3} />)}
     </CenterShell>
   );
 }

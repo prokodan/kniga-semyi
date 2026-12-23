@@ -1,6 +1,7 @@
-// Контракты и чистая логика киоска АКНЦ (I4) — вынесены из app/api/kiosk/_lib/store.ts (А3б), чтобы адаптеры
+// Контракты и чистая логика киоска центра (I4) — вынесены из app/api/kiosk/_lib/store.ts (А3б), чтобы адаптеры
 // lib/db/api/kiosk/{supabase,sql}.ts не импортировали app/**. store.ts реэкспортирует всё отсюда.
 import type { Family, KioskVolunteer, StoryStatus, Storyteller } from "@/lib/types";
+import { AKNC } from "@/lib/centers/ids";
 import type { FamilyView, NewFamily } from "@/lib/db/family/types";
 import { hasRecordingConsent, type FamilyConsent } from "@/lib/consent/rules";
 
@@ -14,6 +15,8 @@ export interface NewElder {
   region?: string;
   /** #728: пол рассказчика с карточки; нет — колонку не пишем, как раньше */
   gender?: "f" | "m";
+  /** Ц1 (centers_v1): кто из волонтёров завёл карточку — в строку книги центра */
+  volunteerId?: string | null;
 }
 
 export interface QueueItem {
@@ -32,16 +35,20 @@ export interface QueueItem {
   stories: { total: number; ready: number; working: number; failed: number; skipped: number };
 }
 
+/**
+ * Ц1 (docs/v3/CENTERS.md §3.4): первым — центр, без значения по умолчанию. Чужая книга, чужой волонтёр, неизвестный центр — null,
+ * false или пусто, как «нет такой». С выключенным флагом centers_v1 центр один — АКНЦ.
+ */
 export interface KioskStore {
-  listVolunteers(): Promise<KioskVolunteer[]>;
-  getVolunteer(id: string): Promise<KioskVolunteer | null>;
-  addVolunteer(name: string): Promise<KioskVolunteer>;
-  createElder(input: NewElder): Promise<{ family: Family; storyteller: Storyteller }>;
-  /** Семья киоска по id (с токеном для ручек I1). Чужая (не kiosk) — null. */
-  getElder(familyId: string): Promise<FamilyView | null>;
-  setArchiveConsent(familyId: string, consent: boolean): Promise<boolean>;
+  listVolunteers(orgId: string): Promise<KioskVolunteer[]>;
+  getVolunteer(orgId: string, id: string): Promise<KioskVolunteer | null>;
+  addVolunteer(orgId: string, name: string): Promise<KioskVolunteer>;
+  createElder(orgId: string, input: NewElder): Promise<{ family: Family; storyteller: Storyteller }>;
+  /** Книга центра по id семьи (с токеном для ручек I1). Чужая — null. */
+  getElder(orgId: string, familyId: string): Promise<FamilyView | null>;
+  setArchiveConsent(orgId: string, familyId: string, consent: boolean): Promise<boolean>;
   /** Старейшины, у которых сегодня была карточка или сессия киоска; свежие сверху. */
-  queue(since: Date): Promise<QueueItem[]>;
+  queue(orgId: string, since: Date): Promise<QueueItem[]>;
 }
 
 export class KioskError extends Error {
@@ -53,6 +60,9 @@ export class KioskError extends Error {
     this.name = "KioskError";
   }
 }
+
+/** Ц1: с выключенным флагом центр один — АКНЦ; остальные получают «нет такой», а не его книги. */
+export const oldKioskOf = (orgId: string): boolean => orgId === AKNC;
 
 export const familyNameFor = (elder: string) => `Книга семьи · ${elder}`;
 

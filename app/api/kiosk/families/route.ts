@@ -40,11 +40,11 @@ const Fields = z.object({
 // POST /api/kiosk/families — карточка старейшины (multipart/form-data):
 // name, nameKo?, birthYear?, birthPlace?, photo? (image/*), volunteerId? | volunteerName? (новый волонтёр),
 // storytellerGender? (f | m — #728), region (страна рассказчика — обязательно с флагом country_gate_v1, без флага не читается).
-// Создаёт families (source = 'kiosk') + storytellers. Ответ 201: { familyId, storytellerId, volunteerId, url }.
+// Создаёт книгу центра этого планшета (KioskStore.createElder) и рассказчика. Ответ 201: { familyId, storytellerId, volunteerId, url }.
 // Чат 2C-7: labs новой семье не пишутся — флагов v2+ нет, языки киоска закрывает правило по источнику (lib/source-rules.ts).
 export async function POST(req: Request) {
   try {
-    await requireKioskApi();
+    const orgId = await requireKioskApi();
     const form = await req.formData().catch(() => null);
     if (!form) throw new KioskError("bad_request", translate("ru", "api.families.badForm")); // #1744: прислали не форму
     const get = (k: string) => {
@@ -72,9 +72,9 @@ export async function POST(req: Request) {
 
     const store = getKioskStore();
     const volunteer = f.volunteerId
-      ? await store.getVolunteer(f.volunteerId)
+      ? await store.getVolunteer(orgId, f.volunteerId)
       : f.volunteerName && f.volunteerName.length >= 2
-        ? await store.addVolunteer(f.volunteerName)
+        ? await store.addVolunteer(orgId, f.volunteerName)
         : null;
     if (!volunteer) throw new KioskError("bad_request", "Выберите, кто из волонтёров ведёт запись");
 
@@ -90,7 +90,8 @@ export async function POST(req: Request) {
     // чат 2C-1 (флаг family_region): регион семьи киоска — страна центра (константа в lib/family-region.ts), IP не используется
     // С1: с country_gate_v1 решает ответ «Где живёт рассказчик?»
     const region = picked && picked !== "invalid" ? picked : flag("family_region") ? CENTER_REGION : undefined;
-    const { family, storyteller } = await store.createElder({
+    const { family, storyteller } = await store.createElder(orgId, {
+      volunteerId: volunteer.id,
       ...(region ? { region } : {}),
       ...(gender ? { gender } : {}),
       name: f.name,

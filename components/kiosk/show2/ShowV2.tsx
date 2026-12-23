@@ -22,6 +22,7 @@ import { Ctl, EASE, flipFrom, fontsReady, IDENTITY, STOP } from "@/components/ki
 import { Shelves, toRows } from "@/components/kiosk/books/Shelves";
 import { chapterMs, chapterUnits, nextIndex, shuffled } from "./pages";
 import type { ShowBook } from "./types";
+import { useCenterName } from "@/components/center/CenterName";
 
 type Phase = "shelf" | "zoom" | "open" | "fade-in" | "read" | "flip" | "fade" | "close";
 
@@ -80,6 +81,7 @@ export function ShowV2({
   /** Д4a (флаг design_v3): вид v3 */
   v3?: boolean;
 }) {
+  const org = useCenterName();
   const c = v3 ? V3 : LEGACY;
   const S = v3 ? SIZES_V3 : SIZES;
   const router = useRouter();
@@ -354,7 +356,7 @@ export function ShowV2({
       {books.length === 0 ? (
         <div className="flex h-full flex-col items-center justify-center gap-6 px-6 text-center">
           <p className={c.emptyTitle}>В показе пока нет книг</p>
-          <p className={c.emptyText}>Они появятся, когда семья отметит «в архив АКНЦ» и главы соберутся.</p>
+          <p className={c.emptyText}>Они появятся, когда семья отметит «в архив {org.of}» и главы соберутся.</p>
         </div>
       ) : (
         <>
@@ -362,7 +364,7 @@ export function ShowV2({
             <header className="text-center">
               <p className={c.title}>Книги семей</p>
               <p className={c.sub}>
-                Архив АКНЦ · <span lang="ko">고려인 가족 이야기</span>
+                Архив {org.of} · <span lang="ko">고려인 가족 이야기</span>
               </p>
             </header>
           </Shelves>

@@ -1,5 +1,6 @@
 // С1 (country_gate_v1): запрет новой книги для России — на каждом входе, на сервере. Обычный старт, приглашение команды,
 // ссылка центра, вторая книга, киоск и прямой запрос. Уже созданные семьи не трогаем; IP ничего не решает.
+import { AKNC } from "@/lib/centers/ids";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -110,9 +111,9 @@ describe("прямой запрос", () => {
   it("RU без имён и почты — 403: отказ раньше разбора полей", async () => {
     expect((await start({ region: "RU" })).status).toBe(403);
     expect((await start({ region: " ru " })).status).toBe(403);
-    const volunteers = (await getKioskStore().listVolunteers()).length;
+    const volunteers = (await getKioskStore().listVolunteers(AKNC)).length;
     expect((await kiosk({ region: "RU", volunteerName: "Не записывать" })).status).toBe(403);
-    expect((await getKioskStore().listVolunteers()).length).toBe(volunteers);
+    expect((await getKioskStore().listVolunteers(AKNC)).length).toBe(volunteers);
   });
 
   it("два поля region: решает то же значение, что и пишется", async () => {
