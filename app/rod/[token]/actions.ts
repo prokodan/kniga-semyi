@@ -29,7 +29,7 @@ export async function requestAction(fd: FormData) {
       else {
         const by = { accountId: a.accountId, familyId };
         await s.acceptWarning(by);
-        await s.request(by, token);
+        await s.request(by, token, { secondOk: fd.get("second") === "1" });
         r = "sent";
       }
     }
@@ -44,5 +44,7 @@ export async function requestAction(fd: FormData) {
     }
   }
   if (login) redirect(`/login?next=${encodeURIComponent(page)}`);
+  // книга уже в другом Роде: сначала экран «Второй Род» с числом скрытых (§8.7)
+  if (r === "second") redirect(`${page}?family=${familyId}&step=second`);
   redirect(r === "sent" ? "/account/rod?r=sent" : `${page}?r=${r}`);
 }

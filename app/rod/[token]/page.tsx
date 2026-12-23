@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ownBooks } from "@/lib/account/rod-books";
+import { ownBooks, peopleOf } from "@/lib/account/rod-books";
+import { idOf, narrowing, soft, titlesOf } from "@/app/account/rod/_lib/desk";
+import { SecondRod } from "@/app/account/rod/_ui/parts";
 import { cardOf, rodScreens } from "@/app/account/rod/_lib/server";
 import { rodCls, RodNotice, RodShell, RodWarning } from "@/app/account/rod/_ui/shell";
 import { currentAccount } from "@/lib/auth/server";
@@ -22,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
 // пригласившего здесь нет — и в коде страницы тоже: сервер знает о ссылке одно, «действует / нет». Чужая, отозванная,
 // использованная и просроченная — один и тот же экран. Без входа — «Продолжить»: обычный старт книги, потом снова сюда.
 type Params = Promise<{ token: string }>;
-type Search = Promise<{ r?: string }>;
+type Search = Promise<{ r?: string; step?: string; family?: string }>;
 
 export default async function RodInvitePage({ params, searchParams }: { params: Params; searchParams: Search }) {
   if (!rodScreens()) notFound();
@@ -32,7 +34,7 @@ export default async function RodInvitePage({ params, searchParams }: { params: 
   await toFamilyRegion(token, `/rod/${token}`);
   await enterInviteRegion(token);
   const s = rodScreens()!;
-  const { t } = await getT();
+  const { t, tp } = await getT();
   const v3 = await designV3();
   const c = rodCls(v3);
   const [active, me] = await Promise.all([s.inviteActive(token), currentAccount()]);
@@ -73,6 +75,34 @@ export default async function RodInvitePage({ params, searchParams }: { params: 
         <Link href="/account/rod" className={c.primary}>
           {t("rod.mine.go")}
         </Link>
+      </RodShell>
+    );
+  }
+
+  // §8.7 (Р5г): книга уже в другом Роде — прежде чем проситься, говорим, что там скроется. О пригласившем и здесь ни слова
+  const joining = sp.step === "second" ? books.find((b) => b.family_id === idOf(sp.family)) : undefined;
+  const second = joining && (await soft("Роды книги не прочитались", () => narrowing(s, joining.family_id), null)); // i18n-ok
+  if (joining && second?.rods.length) {
+    const titles = titlesOf(second.rods, await soft("древо не собралось", () => peopleOf(joining), []), t); // i18n-ok
+    return (
+      <RodShell v3={v3} brand={t("brand")} title={t("rod.guest.title")} testId="rod-second-step">
+        <RodNotice r={sp.r} t={t} c={c} />
+        <form action={requestAction} className={c.card}>
+          <input type="hidden" name="token" value={token} />
+          <input type="hidden" name="family" value={joining.family_id} />
+          <input type="hidden" name="second" value="1" />
+          <p className={`${c.text} break-words`}>
+            <b>{t("rod.book", { name: joining.name })}</b>
+          </p>
+          <SecondRod rods={second.rods} lost={second.lost} titles={titles} t={t} tp={tp} c={c} />
+          <RodWarning who="guest" t={t} c={c} />
+          <button type="submit" className={c.primary} data-testid="rod-send">
+            {t("rt.second.join")}
+          </button>
+          <Link href="/account/rod" className={c.secondary} data-testid="rod-skip">
+            {t("rt.second.skip")}
+          </Link>
+        </form>
       </RodShell>
     );
   }

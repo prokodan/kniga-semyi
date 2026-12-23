@@ -10,6 +10,7 @@ import { kinText } from "@/lib/tree/i18n";
 import { enterFamilyRegion } from "@/lib/voices/server";
 import { ownBooks, peopleOf } from "@/lib/account/rod-books";
 import { rodScreens, said, siteOrigin } from "../_lib/server";
+import { titlesOf } from "../_lib/desk";
 import { InviteCard } from "../_ui/InviteCard";
 import { Reauth } from "../_ui/Reauth";
 import { rodCls, RodNotice, RodShell, RodWarning } from "../_ui/shell";
@@ -65,10 +66,24 @@ export default async function InvitePage({ searchParams }: { searchParams: Searc
 
   const chosen = people?.find((p) => p.personId === personId);
   if (sp.step === "2" && chosen) {
+    // случай 11: книга уже в Роде — новую семью зовут в него или в «Отдельный Род»
+    const rods = await s.forBook(bookId);
+    const titles = titlesOf(rods, people ?? [], t);
     return shell(2, t("rod.s2.title"), t("rod.inv.through", { name: chosen.name }), home, me.fresh ? (
       <form action={createInviteAction} className={c.card}>
         <input type="hidden" name="family" value={bookId} />
         <input type="hidden" name="person" value={chosen.personId} />
+        {rods.length > 0 && (
+          <fieldset className="flex flex-col gap-3" data-testid="rod-where">
+            <legend className={`${c.text} pb-2`}>{t("rt.where.invite")}</legend>
+            {[...rods.map((r) => ({ id: r.rodId, name: titles[r.rodId] })), { id: "new", name: t("rt.where.new") }].map((o) => (
+              <label key={o.id} className={c.option}>
+                <input type="radio" name="rod" value={o.id} required defaultChecked={rods.length === 1 && o.id !== "new"} className={c.mark} />
+                <span className="min-w-0 break-words">{o.name}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
         <RodWarning who="host" t={t} c={c} />
         <button type="submit" className={c.primary} data-testid="rod-get">
           {t("rod.s2.do")}

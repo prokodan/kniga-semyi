@@ -5,10 +5,13 @@ import { requireAccount } from "@/lib/auth/server";
 import type { MyFamily } from "@/lib/auth/store";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
+import type { T } from "@/lib/i18n/translate";
 import type { RodService } from "@/lib/rod/service";
 import { enterFamilyRegion } from "@/lib/voices/server";
 import { ownBooks, peopleOf } from "@/lib/account/rod-books";
+import { deskOf, type BookDesk } from "./_lib/desk";
 import { askerOf, rodScreens, said, siteOrigin, type Asker, type Me } from "./_lib/server";
+import { BookRod } from "./_ui/BookRod";
 import { InviteCard } from "./_ui/InviteCard";
 import { Reauth } from "./_ui/Reauth";
 import { rodCls, RodNotice, RodShell, RodWarning } from "./_ui/shell";
@@ -22,29 +25,29 @@ export async function generateMetadata(): Promise<Metadata> {
 
 // Р5в (флаг rod_v1, docs/v3/ROD.md §6, §8.1–§8.3): «Ваш Род» — по каждой своей книге: кто просится («Да, это наши»), свой
 // запрос, действующие ссылки, «Пригласить родню». До подтверждения о просящих — только название книги, имя сокращённо и почта
-// маской; имён людей чужих древ на этой странице нет никогда. Видит только владелец. Древо Рода, выход и второй Род — чат Р5г.
+// маской. Р5г: у каждого Рода — вход в древо и настройки, вопросы и подсказки родни (_ui/BookRod.tsx): имена чужих людей там — только
+// те, что и на древе. Видит только владелец.
 type Search = Promise<{ r?: string; reauth?: string }>;
 
 interface BookState {
   book: MyFamily;
-  /** Семей в каждом Роде книги, вместе со своей */
-  rods: number[];
+  desk: BookDesk;
   askers: Asker[];
   waiting: boolean;
   warned: boolean;
   invites: { id: string; token: string; expiresAt: string; through: string | null }[];
 }
 
-async function stateOf(s: RodService, me: Me, book: MyFamily): Promise<BookState | null> {
+async function stateOf(s: RodService, me: Me & Parameters<typeof deskOf>[1], book: MyFamily, t: T): Promise<BookState | null> {
   const by = { accountId: me.accountId, familyId: book.family_id };
   await enterFamilyRegion(by.familyId);
   try {
-    const [rods, requests, waiting, warned, invites] = await Promise.all([s.forBook(by.familyId), s.requests(by), s.waiting(by.familyId), s.warned(by.familyId), s.invites(by)]);
+    const [desk, requests, waiting, warned, invites] = await Promise.all([deskOf(s, me, book, t), s.requests(by), s.waiting(by.familyId), s.warned(by.familyId), s.invites(by)]);
     // «через кого» — человек своей же книги; древо не собралось — ссылка всё равно на экране
     const people = invites.length ? await peopleOf(book).catch(() => []) : [];
     return {
       book,
-      rods: rods.map((r) => new Set(r.members.flatMap((m) => m.owner ?? [])).size),
+      desk,
       askers: (await Promise.all(requests.map((q) => askerOf(me, q.familyId)))).filter((a) => a !== null),
       waiting: waiting.length > 0,
       warned,
@@ -68,7 +71,7 @@ export default async function RodPage({ searchParams }: { searchParams: Search }
   let failed = false;
   // по очереди: у каждой книги свой регион данных, а он один на запрос
   for (const b of await ownBooks(me)) {
-    const st = await stateOf(s, me, b);
+    const st = await stateOf(s, me, b, t);
     if (st) books.push(st);
     else failed = true;
   }
@@ -86,18 +89,10 @@ export default async function RodPage({ searchParams }: { searchParams: Search }
           </Link>
         </section>
       )}
-      {books.map(({ book, rods, askers, waiting, warned, invites }) => (
+      {books.map(({ book, desk, askers, waiting, warned, invites }) => (
         <section key={book.family_id} className={c.card} data-testid="rod-book" data-family={book.family_id}>
           <h2 className={`${c.h2} break-words`}>{t("rod.book", { name: book.name })}</h2>
-          {rods.length ? (
-            rods.map((n, i) => (
-              <p key={i} className={c.text} data-testid="rod-families" data-count={n}>
-                {tp("rod.families", n)}
-              </p>
-            ))
-          ) : waiting ? null : (
-            <p className={c.soft}>{t("rod.alone")}</p>
-          )}
+          {!desk.rods.length && !waiting && !desk.away && <p className={c.soft}>{t("rod.alone")}</p>}
           {askers.map((a) => (
             <div key={a.familyId} className={c.inset} data-testid="rod-ask">
               <h3 className={c.h3}>{t("rod.ask.title")}</h3>
@@ -126,6 +121,7 @@ export default async function RodPage({ searchParams }: { searchParams: Search }
               </form>
             </div>
           ))}
+          <BookRod family={book.family_id} desk={desk} locale={locale} t={t} tp={tp} c={c} />
           {waiting && (
             <div className={c.inset} data-testid="rod-waiting">
               <h3 className={c.h3}>{t("rod.wait.title")}</h3>
@@ -145,7 +141,7 @@ export default async function RodPage({ searchParams }: { searchParams: Search }
           {invites.map((v) => (
             <InviteCard key={v.id} family={book.family_id} id={v.id} link={`${origin}/rod/${v.token}`} through={v.through} expiresAt={v.expiresAt} locale={locale} t={t} c={c} />
           ))}
-          <Link href={`/account/rod/invite?book=${book.family_id}`} className={askers.length || invites.length ? c.secondary : c.primary} data-testid="rod-new">
+          <Link href={`/account/rod/invite?book=${book.family_id}`} className={askers.length || invites.length || desk.rods.length ? c.secondary : c.primary} data-testid="rod-new">
             {t("rod.invite")}
           </Link>
         </section>
