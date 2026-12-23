@@ -177,6 +177,33 @@ test("слой «Род»: ветвь, подсказка, скрыть, дет�
     expect((await names(guest)).join("\n")).toContain("Леонид");
   });
 
+  await test.step("программа сама спрашивает «Это один человек?» (#1804): «да» одной семьи ждёт вторую, потом карточка одна", async () => {
+    await page.goto("/account/rod");
+    const ask = page.getByTestId("rod-same");
+    await expect(ask).toHaveCount(1);
+    await expect(ask).toContainText("Вера");
+    await shot(page, "15-same");
+    await tree(page, h, "?layer=rod");
+    await expect(page.getByTestId("rod-same-ask")).toBeVisible();
+    await look(page, "16-same-tree");
+    await tree(page, h, OPEN);
+    const veras = async () => (await names(page)).filter((n) => /Вера/.test(n)).length;
+    expect(await veras(), "пока это две карточки").toBe(2);
+    await page.getByTestId("rod-same-ask").getByRole("link").click();
+    await page.getByTestId("rod-same-yes").click();
+    await notice(page, "asked");
+    await expect(page.getByTestId("rod-same").filter({ hasText: "Вера" })).toHaveCount(0);
+
+    await guest.goto("/account/rod");
+    await expect(guest.getByTestId("rod-same"), "сначала вопрос родни").toHaveCount(0);
+    await expect(guest.getByTestId("rod-pair")).toContainText("Вера");
+    await shot(guest, "17-same-second");
+    await guest.getByTestId("rod-pair-yes").click();
+    await notice(guest, "linked");
+    await tree(page, h, OPEN);
+    expect(await veras(), "соединили — карточка одна").toBe(1);
+  });
+
   await test.step("читатель и ссылка без входа: ни слоя, ни переключателя, ни чужих людей; чужой Род по прямому адресу — тоже", async () => {
     const reader = await other(browser, IP("third"));
     const quiet = async (p: Page, what: string) => {

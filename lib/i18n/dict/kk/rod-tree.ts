@@ -93,6 +93,9 @@ export const rodTree: Record<keyof typeof RU, string> = {
   "rt.pair.other": "Туыстарыңызда: {name}",
   "rt.pair.yes": "Иә, бір адам",
   "rt.pair.no": "Жоқ, әртүрлі",
+  "rt.same.note": "Иә десеңіз, екінші отбасыдан сұраймыз. Екеуі де келіссе, карточкалар қосылады.",
+  "rt.same.ask": "Бір адам сізде де, туыстарда да жазылған сияқты.",
+  "rt.same.go": "Қарап, жауап беру",
 
   "rt.m.families": "Ағашты кім көреді",
   "rt.m.sees.one": "{n} адам",

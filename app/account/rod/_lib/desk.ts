@@ -71,6 +71,8 @@ export interface RodDesk {
   /** Родня назвала общего предка, а свой человек к нему не прикреплён */
   ask: boolean;
   pairs: { id: string; mine: string; other: string }[];
+  /** «Это один человек?» — спрашивает программа (#1804). По одному и когда других вопросов нет */
+  same: { own: string; of: string; person: string; mine: string; other: string } | null;
 }
 export interface HintDesk {
   id: string;
@@ -113,15 +115,19 @@ export async function deskOf(s: RodService, me: Parameters<typeof bookHrefs>[0] 
   for (const r of rods) {
     const talk = hints.length + blocked.length > 0;
     const asked = r.me.state === "active" && (await soft("общий предок не прочитался", () => s.anchorAsked(by, r.rodId), null)); // i18n-ok
-    const scene = talk || asked || r.links.some((l) => l.state === "pending") ? await soft("древо Рода не собралось", () => rodScene(r, t), null) : null; // i18n-ok
+    const scene = talk || asked || (r.me.state === "active" && r.members.length > 1) ? await soft("древо Рода не собралось", () => rodScene(r, t), null) : null; // i18n-ok
     for (const [f, c] of Object.entries(scene?.captions ?? {})) captions[f] ??= c;
+    const ask = Boolean(asked && scene && (await soft("общий предок не прочитался", () => anchorQuestion(s, by, r, scene.faces), null))); // i18n-ok
+    const pairs = scene ? pendingPairs(r, scene.faces).map((p) => ({ id: p.id, mine: about(p.mine) ?? "—", other: nameLine(p.other) })) : [];
+    const alike = scene && !ask && !pairs.length ? (await soft("похожие люди не нашлись", () => scene.faces.same(), []))[0] : undefined; // i18n-ok
     desks.push({
       rodId: r.rodId,
       title: titles[r.rodId]!,
       families: new Set(r.members.flatMap((m) => m.owner ?? [])).size,
       paused: r.me.state !== "active",
-      ask: Boolean(asked && scene && (await soft("общий предок не прочитался", () => anchorQuestion(s, by, r, scene.faces), null))), // i18n-ok
-      pairs: scene ? pendingPairs(r, scene.faces).map((p) => ({ id: p.id, mine: about(p.mine) ?? "—", other: nameLine(p.other) })) : [],
+      ask,
+      pairs,
+      same: alike ? { own: alike.mine.personId, of: alike.other.familyId, person: alike.other.personId, mine: about(alike.mine.personId) ?? nameLine(alike.mine), other: nameLine(alike.other) } : null,
     });
   }
   const from = (f: string) => captions[f] ?? t("rt.family.other");

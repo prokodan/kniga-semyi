@@ -469,6 +469,26 @@ describe.each([
       expect(await refusal(s.unlink(c, link!.id))).toBe("not_found");
     });
 
+    it("«Нет, разные» на вопрос программы (#1804): отказ записан, второй семье писем нет, руками соединить можно", async () => {
+      const [a, b, c] = [await bed.book(), await bed.book(), await bed.book()];
+      const rod = await join(s, a, b);
+      const to = { family: b.familyId, person: b.people[1]! };
+      const links = async () => (await s.forBook(a.familyId))[0]!.links.filter((l) => [l.person_a, l.person_b].includes(a.people[1]!)).map((l) => l.state);
+      expect(await refusal(s.declineLink(c, rod, c.people[1]!, to))).toBe("not_found"); // не из этого Рода
+      expect(await refusal(s.declineLink({ ...a, accountId: c.accountId }, rod, a.people[1]!, to))).toBe("not_owner");
+      expect(await refusal(s.declineLink(a, rod, c.people[1]!, to))).toBe("wrong_person");
+      await s.setHidden(b, to.person, true);
+      const hidden = await refusal(s.declineLink(a, rod, a.people[1]!, to));
+      expect(hidden).toBe("wrong_person");
+      expect(await refusal(s.declineLink(a, rod, a.people[1]!, { ...to, person: randomUUID() }))).toBe(hidden);
+      await s.setHidden(b, to.person, false);
+      await s.declineLink(a, rod, a.people[1]!, to);
+      expect(await links()).toEqual(["rejected"]);
+      await s.proposeLink(a, rod, a.people[1]!, to);
+      expect(await links()).toEqual(["pending"]);
+      expect(await refusal(s.declineLink(a, rod, a.people[1]!, to))).toBe("already"); // спросили — отвечает «Разъединить»
+    });
+
     it("«Это он» можно передумать: якорь один", async () => {
       const [a, b] = [await bed.book(), await bed.book()];
       const rod = await join(s, a, b);

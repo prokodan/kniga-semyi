@@ -502,11 +502,11 @@ export class RodPlan {
 
   // ---------------- скрепки Рода ----------------
 
-  private setLink(rod: string, a: Pair, b: Pair, by: { accountId: string; familyId: string }, origin: RodLink["origin"], state: "active" | "pending") {
+  private setLink(rod: string, a: Pair, b: Pair, by: { accountId: string; familyId: string }, origin: RodLink["origin"], state: "active" | "pending" | "rejected") {
     if (a.family === b.family || a.person === b.person) throw new RodError("wrong_person");
     const [x, y] = a.person < b.person ? [a, b] : [b, a];
     const was = this.w.links.find((l) => l.rod_id === rod && l.person_a === x.person && l.person_b === y.person);
-    if (was && was.state !== "rejected" && !(was.state === "pending" && state === "active") && was.origin === origin) throw new RodError("already");
+    if (was && was.state !== "rejected" && (state === "rejected" || (!(was.state === "pending" && state === "active") && was.origin === origin))) throw new RodError("already");
     this.putLink({
       id: was?.id ?? this.i.newId(),
       rod_id: rod,
@@ -548,6 +548,14 @@ export class RodPlan {
     this.setLink(rod, { family: by.familyId, person }, to, by, "manual", own ? "active" : "pending");
     if (own) this.relink(rod, by.familyId);
     else this.event("link_proposed", rod, to.family, by.familyId);
+  }
+
+  /** «Нет, разные» о паре, которую предложила программа (#1804): скрепки ещё не было. Больше не спросим ни эту семью, ни ту; руками соединить можно. */
+  declineLink(by: { accountId: string; familyId: string }, rod: string, person: string, to: Pair) {
+    this.requireOwner(by);
+    this.active(rod, by.familyId);
+    this.active(rod, to.family);
+    this.setLink(rod, { family: by.familyId, person }, to, by, "manual", "rejected");
   }
 
   private linkFor(by: { accountId: string; familyId: string }, id: string): { l: RodLink; other: string } {

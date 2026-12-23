@@ -146,7 +146,7 @@ async function chain(seed: number, steps: number) {
     const rod = view?.rodId ?? "нет";
     const link = pick(view?.links ?? []);
     const person = (b: TestBook) => pick(b.people) ?? "никого";
-    const act = roll(5) ? roll(16) : [3, 5, 5, 12][roll(4)]!; // чаще: запрос, «Да», выход
+    const act = roll(5) ? roll(17) : [3, 5, 5, 12][roll(4)]!; // чаще: запрос, «Да», выход
     const actions: Record<number, () => Promise<unknown>> = {
       0: async () => tokens.push((await s.invite(by, { anchor: person(by), rod: view?.rodId, separate: roll(5) === 0 })).token),
       1: async () => tokens.push((await s.invite(by, { anchor: person(by) })).token),
@@ -164,6 +164,7 @@ async function chain(seed: number, steps: number) {
       13: () => s.exclude(by, rod, other.familyId),
       14: () => s.setMode(by, rod, roll(2) ? "all" : "anchor_line"),
       15: () => (roll(6) ? s.decline(by, other.familyId) : s.bookGone(by.familyId)),
+      16: () => s.declineLink(by, rod, person(by), { family: other.familyId, person: person(other) }),
     };
     const eventsBefore = store.eventsLog.length;
     const lived = new Map<string, Set<string>>();
@@ -240,7 +241,7 @@ describe("что бы семьи ни делали", () => {
       for (const a of r.done) done.add(a);
       if (r.rods > 1) many++;
     }
-    expect(done.size, "каждое действие хоть раз удалось").toBe(16);
+    expect(done.size, "каждое действие хоть раз удалось").toBe(17);
     expect(many, "бывает больше одного Рода").toBeGreaterThan(20);
   }, 60_000);
 });

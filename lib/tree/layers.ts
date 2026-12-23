@@ -234,9 +234,10 @@ export interface SamePersonQuestion {
   why: "narrator" | "relative";
 }
 
-const sideOf = (m: Member): PersonSide => ({ familyId: m.familyId, personId: m.id, name: m.node.name, years: m.node.years, label: m.node.label?.ru ?? null, narrator: Boolean(m.node.storytellerId || m.narrator) });
+export const sideOf = (m: Member): PersonSide => ({ familyId: m.familyId, personId: m.id, name: m.node.name, years: m.node.years, label: m.node.label?.ru ?? null, narrator: Boolean(m.node.storytellerId || m.narrator) });
 /** Кем представить группу в вопросе: рассказчиком, иначе тем, у кого есть имя */
-const face = (group: readonly Member[]) => group.find((m) => m.node.storytellerId) ?? group.find((m) => !m.node.kinOnly) ?? group[0]!;
+const teller = (m: Member) => Boolean(m.node.storytellerId || m.narrator);
+export const faceOf = (group: readonly Member[]) => group.find(teller) ?? group.find((m) => !m.node.kinOnly) ?? group[0]!;
 
 /** Правило Б: рассказчики двух книг взаимно названы супругами. Совпало с двумя книгами сразу — не угадываем. */
 function mutualSpouses(books: readonly LayerBook[], people: People, kin: Kinship): [string, string][] {
@@ -287,12 +288,13 @@ function sameChildren(people: People, kin: Kinship): [string, string][] {
   return fits.filter(([a, b]) => !twins(a) && !twins(b));
 }
 
-function questionsOf(books: readonly LayerBook[], people: People, kin: Kinship): SamePersonQuestion[] {
+/** fits — о каких парах вообще спрашивать (Р5б: между своей книгой и чужой) */
+export function questionsOf(books: readonly LayerBook[], people: People, kin: Kinship, fits: (a: readonly Member[], b: readonly Member[]) => boolean = () => true): SamePersonQuestion[] {
   const asked = new Map<string, SamePersonQuestion>();
   const ask = (a: string, b: string, why: SamePersonQuestion["why"]) => {
     const [x, y] = [people.key(a), people.key(b)];
     const key = pairKey(x, y);
-    if (asked.has(key) || !people.canJoin(x, y)) return;
+    if (asked.has(key) || !fits(people.of(x), people.of(y)) || !people.canJoin(x, y)) return;
     const [first, second] = [matchOf(people.of(x)), matchOf(people.of(y))];
     const s: MatchScore = scoreMatch(first, second, kin.around(x, y));
     if (!s.ask) {
@@ -300,13 +302,13 @@ function questionsOf(books: readonly LayerBook[], people: People, kin: Kinship):
       const yearsOf = (id: string) => people.of(id).flatMap((m) => m.birthYears);
       if (kin.otherAge(x, second.birthYears, yearsOf) || kin.otherAge(y, first.birthYears, yearsOf)) return;
     }
-    const [p, q] = [face(people.of(x)), face(people.of(y))].sort((m, n) => Number(Boolean(n.node.storytellerId)) - Number(Boolean(m.node.storytellerId)) || (m.id < n.id ? -1 : 1));
+    const [p, q] = [faceOf(people.of(x)), faceOf(people.of(y))].sort((m, n) => Number(teller(n)) - Number(teller(m)) || (m.id < n.id ? -1 : 1));
     asked.set(key, { a: sideOf(p!), b: sideOf(q!), points: s.points, why });
   };
   // рассказчик одной книги, названный в другой, — даже если книги ещё ничем не связаны (#1682) и года рождения нет (И4)
   for (const book of books) {
     for (const n of book.members.values()) {
-      if (!n.node.storytellerId || !n.placed) continue;
+      if (!teller(n) || !n.placed) continue;
       for (const other of books) if (other !== book) for (const m of other.members.values()) if (m.placed) ask(n.id, m.id, "narrator");
     }
   }

@@ -235,7 +235,7 @@ export function rodPeople(home: LayerBook, others: readonly RodBook[], links: re
 }
 
 /** Скрепка Рода → скрепка сборки. Ждёт ответа или на паузе — её как нет. */
-function linkRow(l: RodLink): LinkRow[] {
+export function linkRow(l: RodLink): LinkRow[] {
   if (l.state !== "active" && l.state !== "rejected") return [];
   return [{ family_a: l.family_a, person_a: l.person_a, family_b: l.family_b, person_b: l.person_b, origin: "manual", state: l.state, created_at: l.created_at }];
 }

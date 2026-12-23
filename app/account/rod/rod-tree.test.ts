@@ -63,7 +63,7 @@ import ConfirmPage from "./confirm/page";
 import InvitePage from "./invite/page";
 import ManagePage from "./manage/page";
 import RodPage from "./page";
-import { addBookAction, blockHintsAction, dropKinAction, excludeAction, kidsAction, kinAction, leaveAction, modeAction, pairAction, rejectHintAction, sameAction, taskAction, unhideAction, unlinkAction } from "./tree-actions";
+import { addBookAction, blockHintsAction, dropKinAction, excludeAction, kidsAction, kinAction, leaveAction, modeAction, pairAction, rejectHintAction, sameAction, sameAskAction, taskAction, unhideAction, unlinkAction } from "./tree-actions";
 
 const g = globalThis as unknown as {
   __entityMemory?: Map<string, FamilyEntity>;
@@ -364,6 +364,154 @@ describe("якорь и «Кто он вашему рассказчику?»", (
   });
 });
 
+describe("программа сама предлагает «Это один человек?» (#1804)", () => {
+  type Pair = Record<"family" | "rod" | "own" | "of" | "person", string>;
+  /** Вопрос на /account/rod глазами владельца; null — не спрашивают */
+  const asked = async (x: Seeded): Promise<Pair | null> => {
+    as(x.accountId);
+    const html = await page(RodPage);
+    if (!has(html, "rod-same")) return null;
+    const cut = html.slice(html.indexOf('data-testid="rod-same"'));
+    return Object.fromEntries(["family", "rod", "own", "of", "person"].map((k) => [k, hidden(cut, k)[0]!])) as Pair;
+  };
+  const say = async (x: Seeded, p: Pair, answer: "yes" | "no") => {
+    as(x.accountId);
+    return went(sameAskAction(form({ ...p, answer })));
+  };
+  const linked = async (x: Seeded, state: string) => (await s().forBook(x.familyId))[0]!.links.filter((l) => l.state === state).length;
+  const meet = async () => {
+    const rod = await join(s(), a, b);
+    await s().attachAnchor(by(b), rod, b.book.id("father"));
+    return rod;
+  };
+
+  it("обеим семьям — один и тот же вопрос; карточки соединяются, только когда согласны обе", async () => {
+    await meet();
+    const [mine, theirs] = [(await asked(a))!, (await asked(b))!];
+    expect(theirs).toMatchObject({ family: b.familyId, own: mine.person, of: a.familyId, person: mine.own });
+    expect(new Set([mine.own, mine.person])).toEqual(new Set([a.book.id("mother"), b.book.id("mother")]));
+    const veras = async () => ((await layerOf(b))!.model.nodes ?? []).filter((n) => /Вера/.test(n.name)).length;
+    expect(await veras()).toBe(2);
+    const was = await linked(a, "active");
+    expect(await say(a, mine, "yes")).toBe("/account/rod?r=asked");
+    expect(await linked(a, "active")).toBe(was); // одного «да» мало
+    expect(await veras()).toBe(2);
+    expect((await asked(a))?.own).not.toBe(mine.own); // о той же паре второй раз не спрашиваем
+    as(b.accountId);
+    const html = await page(RodPage);
+    expect(has(html, "rod-pair")).toBe(true); // у второй семьи это вопрос родни
+    expect(has(html, "rod-same")).toBe(false); // и пока он один
+    expect(await went(pairAction(form({ family: b.familyId, link: hidden(html, "link")[0]!, answer: "yes" })))).toBe("/account/rod?r=linked");
+    expect(await linked(a, "active")).toBe(was + 1);
+    expect(await veras()).toBe(1);
+  });
+
+  it("обе ответили «да» со своих открытых экранов — соединились, а не ошибка", async () => {
+    await meet();
+    const [mine, theirs] = [(await asked(a))!, (await asked(b))!];
+    const was = await linked(a, "active");
+    await say(a, mine, "yes");
+    expect(await say(b, theirs, "yes")).toBe("/account/rod?r=linked");
+    expect(await linked(a, "active")).toBe(was + 1);
+    expect(await linked(a, "pending")).toBe(0);
+  });
+
+  it("«Нет, разные» — больше не спрашиваем ни одну из семей; своё «да» после чужого «нет» ничего не соединит; руками можно", async () => {
+    await meet();
+    const [mine, theirs] = [(await asked(a))!, (await asked(b))!];
+    const was = await linked(a, "active");
+    expect(await say(a, mine, "no")).toBe("/account/rod?r=apart");
+    for (const x of [a, b]) expect([mine.own, mine.person]).not.toContain((await asked(x))?.own);
+    expect(await say(b, theirs, "yes")).toBe("/account/rod?r=unseen");
+    expect(await linked(a, "active")).toBe(was);
+    expect(await linked(a, "pending")).toBe(0);
+    as(b.accountId);
+    expect(await went(sameAction(form({ ...theirs })))).toBe("/account/rod?r=asked");
+  });
+
+  it("отвечают по одному, пока похожие не кончатся: соединились ровно одни и те же люди", async () => {
+    await meet();
+    const same = [["father", "father"], ["mother", "mother"], ["me", "brother"]].map(([x, y]) => [a.book.id(x!), b.book.id(y!)].sort().join());
+    for (let i = 0; i < 6; i++) {
+      const p = await asked(a);
+      if (!p) break;
+      await say(a, p, "yes");
+      const them = (await s().forBook(b.familyId))[0]!.links.find((l) => l.state === "pending")!;
+      await s().confirmLink(by(b), them.id);
+    }
+    expect(await asked(a)).toBeNull();
+    expect(await asked(b)).toBeNull();
+    expect((await s().forBook(a.familyId))[0]!.links.map((l) => [l.person_a, l.person_b].sort().join()).sort()).toEqual(same.sort());
+  });
+
+  it("скрытый у любой из сторон — вопроса о нём нет ни у кого, а прямой запрос отвечает как про выдуманного", async () => {
+    await meet();
+    const [mine, theirs] = [(await asked(a))!, (await asked(b))!];
+    for (const [who, person] of [[a, mine.own], [b, mine.person]] as const) {
+      await s().setHidden(by(who), person, true);
+      for (const x of [a, b]) {
+        const p = await asked(x);
+        expect([mine.own, mine.person]).not.toContain(p?.own);
+        expect([mine.own, mine.person]).not.toContain(p?.person);
+      }
+      for (const answer of ["yes", "no"] as const) {
+        const kept = JSON.stringify((await s().forBook(a.familyId))[0]!.links);
+        const said = [await say(a, mine, answer), await say(a, { ...mine, person: crypto.randomUUID() }, answer), await say(b, theirs, answer), await say(b, { ...theirs, person: crypto.randomUUID() }, answer)];
+        expect(new Set(said)).toEqual(new Set(["/account/rod?r=unseen"]));
+        expect(JSON.stringify((await s().forBook(a.familyId))[0]!.links)).toBe(kept);
+      }
+      await s().setHidden(by(who), person, false);
+      expect(await asked(a)).toEqual(mine); // показали обратно — спрашиваем снова
+    }
+  });
+
+  it("скрыли того, через кого похожи: вопрос о его детях не выдаёт, что он есть", async () => {
+    // дети похожи только именем и общим родителем: без родителя баллов не хватает, и вопроса нет
+    const kids = (n: number, last: string) => rodBook(n, "me", { me: [`Рассказчик ${last}`, "f", 1950], root: ["Ким Алексей", "m", 1900, 1970], kid: ["Ким Вера", null, null] }, [["root", "parent", "me"], ["root", "parent", "kid"]]);
+    const [c, d] = [seed(kids(41, "Первая"), "Выдра", "root"), seed(kids(42, "Вторая"), "Гусь", "root")];
+    const rod = await join(s(), c, d);
+    await s().attachAnchor(by(d), rod, d.book.id("root"));
+    expect((await asked(c))?.own).toBe(c.book.id("kid"));
+    await s().setHidden(by(d), d.book.id("root"), true);
+    expect(await asked(c)).toBeNull();
+    expect(await asked(d)).toBeNull();
+  });
+
+  it("прямой запрос мимо вопроса: непохожая пара, человек чужого Рода и чужая книга не соединяются", async () => {
+    const rod = await meet();
+    const c = seed(inlawBook(), "Волк", "father");
+    const kept = JSON.stringify((await s().forBook(a.familyId))[0]!.links);
+    for (const answer of ["yes", "no"] as const) {
+      expect(await say(a, { family: a.familyId, rod, own: a.book.id("son"), of: b.familyId, person: b.book.id("husband") }, answer)).toBe("/account/rod?r=unseen");
+      expect(await say(a, { family: a.familyId, rod, own: a.book.id("me"), of: c.familyId, person: c.book.id("me") }, answer)).toBe("/account/rod?r=unseen");
+      expect(await say(c, { family: a.familyId, rod, own: a.book.id("mother"), of: b.familyId, person: b.book.id("mother") }, answer)).toBe("/account/rod?r=owner");
+    }
+    expect(JSON.stringify((await s().forBook(a.familyId))[0]!.links)).toBe(kept);
+  });
+
+  it("на древе Рода владельца зовут ответить; соавтору — ни слова, имён в приглашении нет", async () => {
+    await meet();
+    as(a.accountId);
+    expect(await tree(a, { layer: "rod" })).toContain("rod-same-ask");
+    expect(await tree(a)).not.toContain("rod-same-ask");
+    as(member(a.familyId, "editor"));
+    expect(await tree(a, { layer: "rod" })).not.toContain("rod-same-ask");
+  });
+
+  it("свои две книги в одном Роде: о них спрашивает «Как связаны», здесь — только о чужих", async () => {
+    const rod = await meet();
+    const own = seed(rodBook(43, "me", { me: ["Цай Роман", "m", 1961], father: ["Югай Степан", "m", 1930, 2001], mother: ["Югай Вера", "f", 1933, 2010] }, [["father", "spouse", "mother"], ["father", "parent", "me"], ["mother", "parent", "me"]]), "Лось", "father", b);
+    await s().acceptWarning(by(own));
+    await s().addBook(by(b), rod, own.familyId, { person: own.book.id("father"), to: { family: b.familyId, person: b.book.id("father") } }, {});
+    for (const x of [b, own]) {
+      as(x.accountId);
+      for (const of of hidden(await page(RodPage), "of")) expect(of).toBe(a.familyId);
+    }
+    const p = (await asked(a))!;
+    expect([b.familyId, own.familyId]).toContain(p.of);
+  });
+});
+
 describe("подсказки", () => {
   const send = async (text = "Он родился в Уральске") => rodCardAction(tokenOf(a.familyId), { op: "hint", to: { familyId: b.familyId, personId: b.book.id("me") }, text, rod: (await s().forBook(a.familyId))[0]!.rodId });
   it("«Что уточнить?» приходит владельцу той книги: в кабинете и на древе; «Принять» ведёт на карточку с текстом", async () => {
@@ -485,7 +633,7 @@ describe("скрыть, «умер», дети, показ", () => {
       as(id);
       const html = await page(ManagePage, q(b, rod));
       expect(html).toMatch(id ? /^NOT_FOUND$/ : /^REDIRECT:\/login/);
-      for (const act of [modeAction, kidsAction, leaveAction, excludeAction, unhideAction, sameAction, kinAction, unlinkAction, dropKinAction, pairAction, blockHintsAction, taskAction, addBookAction])
+      for (const act of [modeAction, kidsAction, leaveAction, excludeAction, unhideAction, sameAction, sameAskAction, kinAction, unlinkAction, dropKinAction, pairAction, blockHintsAction, taskAction, addBookAction])
         expect(await went(act(f(b, rod, { mode: "anchor_line", hide: "1", guest: a.familyId, person: b.book.id("son"), of: a.familyId, add: a.familyId, ok: "1" })))).toMatch(id ? /r=owner$/ : /^\/login/);
     }
     const [me] = await s().forBook(b.familyId);

@@ -93,6 +93,9 @@ export const rodTree: Record<keyof typeof RU, string> = {
   "rt.pair.other": "In your relatives' tree: {name}",
   "rt.pair.yes": "Yes, the same person",
   "rt.pair.no": "No, different people",
+  "rt.same.note": "If yes, we will ask the other family. The cards join once both families agree.",
+  "rt.same.ask": "It looks like the same person is in your book and in your relatives’ book.",
+  "rt.same.go": "See and answer",
 
   "rt.m.families": "Who sees the tree",
   "rt.m.sees.one": "{n} person",
