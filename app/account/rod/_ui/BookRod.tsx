@@ -5,7 +5,7 @@ import type { Locale } from "@/lib/i18n/locales";
 import type { T, TP } from "@/lib/i18n/translate";
 import { SUPPORT_EMAIL } from "@/lib/mail/layout";
 import type { BookDesk } from "../_lib/desk";
-import { blockHintsAction, pairAction, rejectHintAction, taskAction } from "../tree-actions";
+import { blockHintsAction, pairAction, rejectHintAction, sameAskAction, taskAction } from "../tree-actions";
 import { Press } from "./parts";
 import type { RodCls } from "./shell";
 
@@ -77,8 +77,25 @@ export function BookRod({ family, desk, locale, t, tp, c }: { family: string; de
                 </Press>
               </div>
             ))}
+            {r.same && (
+              <div className="flex flex-col gap-3" data-testid="rod-same">
+                <h4 className="font-semibold">{t("rt.pair.title")}</h4>
+                <p className="break-words">
+                  {t("rt.pair.mine", { name: r.same.mine })}
+                  <br />
+                  {t("rt.pair.other", { name: r.same.other })}
+                </p>
+                <p className={c.soft}>{t("rt.same.note")}</p>
+                <Press act={sameAskAction} of={{ family, rod: r.rodId, own: r.same.own, of: r.same.of, person: r.same.person, answer: "yes" }} look={c.primary} testId="rod-same-yes">
+                  {t("rt.pair.yes")}
+                </Press>
+                <Press act={sameAskAction} of={{ family, rod: r.rodId, own: r.same.own, of: r.same.of, person: r.same.person, answer: "no" }} look={c.secondary} testId="rod-same-no">
+                  {t("rt.pair.no")}
+                </Press>
+              </div>
+            )}
             {desk.tree && !r.paused && (
-              <Link href={`${desk.tree}?layer=rod&rod=${r.rodId}`} className={r.ask || r.pairs.length ? c.secondary : c.primary} data-testid="rod-open">
+              <Link href={`${desk.tree}?layer=rod&rod=${r.rodId}`} className={r.ask || r.pairs.length || r.same ? c.secondary : c.primary} data-testid="rod-open">
                 {t("rt.open")}
               </Link>
             )}

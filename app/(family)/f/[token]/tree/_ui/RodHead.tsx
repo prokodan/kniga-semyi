@@ -53,6 +53,14 @@ export function RodHead({ page, base, note, chip, t, tp }: { page: TreeRodPage; 
           </Link>
         </div>
       )}
+      {page.sameHref && (
+        <div className={note} data-testid="rod-same-ask">
+          <p>{t("rt.same.ask")}</p>
+          <Link href={page.sameHref} className={link}>
+            {t("rt.same.go")}
+          </Link>
+        </div>
+      )}
       {paused.some((f) => f.mine) ? (
         <p className={note} data-testid="rod-paused-me">
           {t("rt.paused.me")}

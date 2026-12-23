@@ -2,7 +2,7 @@
 // Р5г (флаг rod_v1, docs/v3/ROD.md §4, §6, §8.5, §10.5): ответы владельца о древе Рода — кем приходится чужой человек, «Это один
 // человек?», подсказки родни, «просит убрать его», что видит Род, выход и исключение, своя ещё одна книга. Права — lib/authz (владелец;
 // показ, выход, исключение и новая книга — со свежим кодом), ещё раз — lib/rod. Чужого человека принимаем, только если его видно на древе.
-import { KIN_WORDS } from "@/lib/account/rod-view";
+import { KIN_WORDS, pendingPairs } from "@/lib/account/rod-view";
 import { ROD_OWNER } from "@/lib/account/rod-books";
 import { hintService } from "@/lib/rod/hints";
 import { personRequests, RequestError } from "@/lib/rod/requests";
@@ -64,6 +64,28 @@ export async function dropKinAction(fd: FormData) {
 export async function pairAction(fd: FormData) {
   const yes = fd.get("answer") === "yes";
   await press(fd, ROD_OWNER, yes ? "linked" : "apart", (s, by) => (yes ? s.confirmLink(by, q(fd, "link")) : s.unlink(by, q(fd, "link"))));
+}
+
+/**
+ * «Это один человек?» — спросила программа (#1804). Ответ принимаем только о паре, которую она предложила бы и сейчас: скрытый, выдуманный,
+ * чужой и уже решённый — одно и то же «не видно». Вторая семья успела ответить «да» первой — её вопрос и решаем.
+ */
+export async function sameAskAction(fd: FormData) {
+  const yes = fd.get("answer") === "yes";
+  await press(fd, ROD_OWNER, yes ? "asked" : "apart", async (s, by): Promise<Notice> => {
+    const [own, rodId, { faces, it }] = [q(fd, "own"), q(fd, "rod"), await face(fd, by)];
+    if (!it) return "unseen";
+    const to = { family: it.familyId, person: it.personId };
+    if ((await faces.same()).some((p) => p.mine.personId === own && p.other.familyId === to.family && p.other.personId === to.person)) {
+      await (yes ? s.proposeLink(by, rodId, own, to) : s.declineLink(by, rodId, own, to));
+      return yes ? "asked" : "apart";
+    }
+    const rod = (await s.forBook(by.familyId)).find((r) => r.rodId === rodId);
+    const theirs = rod && pendingPairs(rod, faces).find((p) => p.mine === own && p.other.familyId === to.family && p.other.personId === to.person);
+    if (!theirs) return "unseen";
+    await (yes ? s.confirmLink(by, theirs.id) : s.unlink(by, theirs.id));
+    return yes ? "linked" : "apart";
+  });
 }
 
 // ---------------- подсказки и просьбы ----------------

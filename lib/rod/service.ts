@@ -315,9 +315,16 @@ export class RodService {
     return this.run({ families: [by.familyId], rods: [rod] }, (p) => p.attachAnchor(by, rod, person), { check: (r) => RodService.person(r, by.familyId, person) });
   }
   /** «Это один человек»: ждёт вторую семью */
-  async proposeLink(by: RodActor, rod: string, person: string, to: PersonOf): Promise<void> {
+  proposeLink(by: RodActor, rod: string, person: string, to: PersonOf): Promise<void> {
+    return this.pair(by, rod, person, to, (p) => p.proposeLink(by, rod, person, to));
+  }
+  /** «Нет, разные» на вопрос программы (#1804) */
+  declineLink(by: RodActor, rod: string, person: string, to: PersonOf): Promise<void> {
+    return this.pair(by, rod, person, to, (p) => p.declineLink(by, rod, person, to));
+  }
+  private async pair(by: RodActor, rod: string, person: string, to: PersonOf, act: (p: RodPlan) => void): Promise<void> {
     const kin = await this.kin(by.familyId, to);
-    return this.run({ families: [by.familyId], rods: [rod] }, (p) => p.proposeLink(by, rod, person, to), {
+    return this.run({ families: [by.familyId], rods: [rod] }, act, {
       check: async (r) => {
         await RodService.person(r, by.familyId, person);
         await kin(r);

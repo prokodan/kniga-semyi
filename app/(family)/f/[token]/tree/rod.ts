@@ -30,6 +30,8 @@ export interface TreeRodPage {
   family: TreeFamily | null;
   /** Родня назвала общего предка, а свой человек к нему не прикреплён */
   anchorHref: string | null;
+  /** Программа нашла, кто похож на одного человека (#1804): вопрос ждёт владельца в кабинете */
+  sameHref: string | null;
   manageHref: string | null;
 }
 
@@ -59,7 +61,7 @@ export async function rodOnTree(me: RodViewer | null, q: TreeRodQuery, t: T): Pr
   // имена своих предков нужны, только когда Родов несколько: выбирать не из чего — древо книги второй раз не читаем
   const names = layer && mine.rods.length > 1 ? new Map((await soft("люди книги не прочитались", peopleOf({ family_id: q.familyId }), [])).map((p) => [p.personId, p.name])) : new Map<string, string>(); // i18n-ok
   const titles = rodTitles(mine.rods, (id) => names.get(id), t);
-  const page: TreeRodPage = { own, rods: mine.rods.map((r) => ({ rodId: r.rodId, title: titles[r.rodId]! })), away: mine.away, layer, family: null, anchorHref: null, manageHref: null };
+  const page: TreeRodPage = { own, rods: mine.rods.map((r) => ({ rodId: r.rodId, title: titles[r.rodId]! })), away: mine.away, layer, family: null, anchorHref: null, sameHref: null, manageHref: null };
   if (!layer) return page;
 
   const at = `book=${q.familyId}&rod=${layer.rodId}`;
@@ -95,6 +97,7 @@ export async function rodOnTree(me: RodViewer | null, q: TreeRodQuery, t: T): Pr
     if (s && rod && (await soft("общий предок не прочитался", s.anchorAsked(by, layer.rodId), null))) { // i18n-ok
       if (await soft("общий предок не прочитался", rodFaces(q.familyId, layer.rodId).then((f) => anchorQuestion(s, by, rod, f)), null)) page.anchorHref = `/account/rod/anchor?${at}`; // i18n-ok
     }
+    if (!page.anchorHref && layer.asks) page.sameHref = "/account/rod";
   }
   return page;
 }

@@ -93,6 +93,9 @@ export const rodTree: Record<keyof typeof RU, string> = {
   "rt.pair.other": "친척 가계도: {name}",
   "rt.pair.yes": "네, 같은 사람이에요",
   "rt.pair.no": "아니요, 달라요",
+  "rt.same.note": "같은 사람이라고 하시면 상대 가족에게도 물어볼게요. 두 가족이 모두 동의하면 카드가 합쳐져요.",
+  "rt.same.ask": "같은 사람이 우리 책과 친척 책에 모두 있는 것 같아요.",
+  "rt.same.go": "보고 답하기",
 
   "rt.m.families": "누가 가계도를 보나요",
   "rt.m.sees.one": "{n}명",
