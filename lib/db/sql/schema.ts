@@ -715,7 +715,7 @@ export interface PersonRequests {
   reminded_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   decided_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   answered_at: ColumnType<string | null, string | Date | null, string | Date | null>;
-  notified_at: ColumnType<string | null, string | Date | null | undefined, string | Date | null>;
+  notified_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface PinAttempts {
@@ -1022,6 +1022,14 @@ export interface ReviewRewards {
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
+export interface RodAway {
+  family_id: string;
+  home_region: string;
+  rods: Generated<number>;
+  kin: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
+  since: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface RodConsents {
   id: Generated<string>;
   family_id: string;
@@ -1077,20 +1085,6 @@ export interface RodHidden {
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
-export interface RodAway {
-  family_id: string;
-  home_region: string;
-  rods: Generated<number>;
-  kin: ColumnType<JsonValue, JsonParam | undefined, JsonParam>;
-  since: ColumnType<string, string | Date | undefined, string | Date>;
-}
-export interface RodParked {
-  family_id: string;
-  rod_id: string;
-  data: Json;
-  told: Generated<boolean>;
-  created_at: ColumnType<string, string | Date | undefined, string | Date>;
-}
 export interface RodHintBlocks {
   family_id: string;
   from_family: string;
@@ -1163,6 +1157,14 @@ export interface RodMembers {
   requested_at: ColumnType<string, string | Date | undefined, string | Date>;
   joined_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   updated_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
+export interface RodParked {
+  family_id: string;
+  rod_id: string;
+  data: Json;
+  told: Generated<boolean>;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
 }
 
 export interface Rods {
