@@ -83,7 +83,7 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
         {consent}
       </blockquote>
       <AddLangForm v3={v3} token={token} lang={lang} name={name} price={formatKzt(price)} {...(promo ? { promo } : {})} {...expects(rod, price)} />
-      <Link href={`/f/${token}`} className={v3 ? SHOP_V3.back : "text-center text-ink-soft underline underline-offset-4"}>
+      <Link href={`/f/${token}`} className={`-my-3 py-3 ${v3 ? SHOP_V3.back : "text-center text-ink-soft underline underline-offset-4"}`}>
         {t("pay.lang.back")}
       </Link>
     </>

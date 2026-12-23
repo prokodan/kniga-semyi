@@ -78,7 +78,7 @@ export default async function AudiobookPage({
         <strong className={v3 ? "text-walnut" : "text-ink"}>{t("pay.demoNote.strong")}</strong> {t("pay.demoShort")}
       </p>
       <AudiobookForm v3={v3} token={token} kind={offer.kind} lang={offer.lang} name={name} price={price} {...(promo ? { promo } : {})} {...expects(rod, kzt)} />
-      <Link href={`/checkout/${token}/plan`} className={v3 ? SHOP_V3.back : "text-center text-ink-soft underline underline-offset-4"}>
+      <Link href={`/checkout/${token}/plan`} className={`-my-3 py-3 ${v3 ? SHOP_V3.back : "text-center text-ink-soft underline underline-offset-4"}`}>
         {t("ab.pay.back")}
       </Link>
     </>
