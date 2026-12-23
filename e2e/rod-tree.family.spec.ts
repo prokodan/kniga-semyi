@@ -146,7 +146,8 @@ test("слой «Род»: ветвь, подсказка, скрыть, дет�
     await look(page, "07-hint-card");
     await own.getByTestId("rod-hint-done").click();
     await expect(page.getByText("Спасибо, подсказку учли.")).toBeVisible();
-    await page.goto("/account/rod");
+    // древо ещё перечитывает себя: переход обрывает этот запрос, и Next в WebKit сам перезагружает страницу поверх нашего goto
+    await expect(() => page.goto("/account/rod")).toPass({ timeout: 30_000 });
     await expect(page.getByTestId("rod-hint")).toHaveCount(0);
   });
 
