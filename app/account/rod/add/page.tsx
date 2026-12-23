@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { peopleOf } from "@/lib/account/rod-books";
 import { designV3 } from "@/lib/flags/preview";

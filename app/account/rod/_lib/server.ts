@@ -70,7 +70,8 @@ export const NOTICE = {
   already: "rod.r.already",
   expired: "rod.r.expired",
   gone: "rod.r.gone",
-  second: "rod.r.second",
+  second: "rt.second.text",
+  two: "rt.m.mode.two",
   full: "rod.r.full",
   theirs: "rod.r.theirs",
   region: "rod.r.region",
@@ -117,7 +118,7 @@ const REFUSED: Record<RodError["code"], Notice> = {
   full_families: "full",
   full_books: "full",
   full_people: "full",
-  two_rods: "second",
+  two_rods: "two",
   wrong_person: "person",
   asked_away: "away",
 };

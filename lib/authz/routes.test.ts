@@ -146,10 +146,11 @@ describe("сторож S3a: server actions семьи — через lib/authz",
     expect(files.length).toBeGreaterThan(0);
   });
 
+  // rodActor (Р5б) строже familyForAction: ссылки мало, нужен вошедший владелец или соавтор
   it("ни одна не читает семью по ссылке мимо authz", () => {
     const bad = files.filter((f) => {
       const src = readFileSync(join(ROOT, f), "utf8");
-      return /\bgetFamilyByToken\(/.test(src) || !/\b(familyForAction|requireFamily(Actor|Danger)?)\(/.test(src);
+      return /\bgetFamilyByToken\(/.test(src) || !/\b(familyForAction|requireFamily(Actor|Danger)?|rodActor)\(/.test(src);
     });
     expect(bad).toEqual([]);
   });

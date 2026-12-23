@@ -131,6 +131,21 @@ export const TRANSLATED = [
   "app/account/rod/_ui/shell.tsx",
   "app/rod/[token]/page.tsx",
   "app/rod/[token]/actions.ts",
+  // Р5г: слой «Род» на древе и кабинет Рода
+  "app/(family)/f/[token]/tree/rod.ts",
+  "app/(family)/f/[token]/tree/rod-actions.ts",
+  "app/(family)/f/[token]/tree/_ui/RodHead.tsx",
+  "components/book/RodCard.tsx",
+  "app/account/rod/anchor/page.tsx",
+  "app/account/rod/manage/page.tsx",
+  "app/account/rod/confirm/page.tsx",
+  "app/account/rod/add/page.tsx",
+  "app/account/rod/tree-actions.ts",
+  "app/account/rod/_lib/act.ts",
+  "app/account/rod/_lib/desk.ts",
+  "app/account/rod/_ui/BookRod.tsx",
+  "app/account/rod/_ui/parts.tsx",
+  "lib/account/rod-view.ts",
 ] as const;
 
 /** Строки кода с кириллицей вне комментариев, console.* и помеченных `i18n-ok`. */

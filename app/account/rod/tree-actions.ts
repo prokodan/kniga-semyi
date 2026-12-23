@@ -36,7 +36,9 @@ export async function sameAction(fd: FormData) {
       return "linked";
     }
     await s.proposeLink(by, rod, own, { family: it.familyId, person: it.personId });
-    return "asked";
+    // книги одного владельца соединяются сразу: спрашивать некого
+    const members = (await s.forBook(by.familyId)).find((r) => r.rodId === rod)?.members;
+    return members?.find((m) => m.family_id === it.familyId)?.owner === by.accountId ? "linked" : "asked";
   }, { page: kinPage(fd), after: PAGE });
 }
 
