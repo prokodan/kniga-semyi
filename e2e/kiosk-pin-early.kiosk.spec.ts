@@ -12,8 +12,10 @@ for (const form of FORMS) {
   test(`${form.name}: PIN, набранный до гидрации, включает «Войти»`, async ({ page }) => {
     const release = await holdScripts(page);
     await page.goto(form.path, { waitUntil: "commit" });
+    // Ц2: в кабинете PIN — под свёрнутой строкой; раскрывается и без скриптов (<details>)
+    if (form.path === "/center") await page.getByTestId("center-pin-open").click();
     const field = page.getByLabel(form.label);
-    const enter = page.getByRole("button", { name: "Войти" });
+    const enter = page.getByRole("button", { name: "Войти", exact: true });
     await field.fill(form.pin);
     await expect(enter).toBeDisabled(); // JS задержан — это серверная разметка
     release();
