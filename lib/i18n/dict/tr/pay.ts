@@ -27,7 +27,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "pay.rod.on": "Sülale kitabı −%{pct}",
   "pay.rod.onNote": "Dijital kitap indirimini biz hesaplarız. Diğer indirimlerle birleşmez: en avantajlı olanı uygularız.",
   "pay.rod.waiting": "Sülalenin onayını mı bekliyorsunuz? Onaydan sonra kitap %{pct} daha ucuz olacak. Şimdi öderseniz farkı masal, dil veya baskı için kredi olarak geri veririz.",
-  "pay.rod.waitingNote": "Onay, ödemeden sonraki {days} gün içinde gelirse kredi tanımlanır.",
+  "pay.rod.waitingNote": "Onay, ödemeden sonraki {days} gün içinde gelirse ve Sülale indirimi hâlâ geçerliyse kredi tanımlanır: indirimi yılda en fazla {limit} aile alabilir.",
   "pay.rod.credit": "Sülale kredisi",
   "pay.rod.creditTitle": "Sülale kredisi: {price}",
   "pay.rod.creditUse": "Bir kez masal, dil, sesli kitap veya baskı için kullanabilirsiniz. Kalan tutar saklanmaz.",

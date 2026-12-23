@@ -42,6 +42,8 @@ export interface RodServiceDeps {
   tokens: InviteTokens;
   limits: RodLimits;
   lineOf?: LineOf;
+  /** Видят ли в книге viewer этого человека родни — древо Рода (rodShown). Не передали — проверяем только, что он есть и не скрыт. */
+  shown?: (viewer: string, to: PersonOf) => Promise<boolean>;
   /** Р6а: «Да, это наши» записано — книгу могли оплатить раньше, тогда семье положен зачёт. Ошибок не бросает. */
   onConfirmed?: (familyId: string) => Promise<void>;
   now?: () => Date;
@@ -114,10 +116,23 @@ export class RodService {
   private static async person(r: RodReader, family: string, person: string) {
     if (!(await r.hasPerson(family, person))) throw new RodError("wrong_person");
   }
-  /** Человек чужой книги, которого Роду показывают. Скрытого для Рода нет: ответ тот же, что про несуществующего (#1683). */
-  private static async kin(r: RodReader, to: PersonOf) {
-    await RodService.person(r, to.family, to.person);
-    if ((await r.hidden([to.family])).some((h) => h.person_id === to.person)) throw new RodError("wrong_person");
+  /**
+   * Человек чужой книги, которого книге viewer показывают. Скрытого, живого или ребёнка под строгим правилом, человека вне линии предка и
+   * книги не из этого Рода для неё нет: ответ тот же, что про несуществующего (#1683). Древо читаем до замка, «есть и не скрыт» — внутри.
+   */
+  private async kin(viewer: string, to: PersonOf): Promise<(r: RodReader) => Promise<void>> {
+    const seen = await this.seen(viewer, to);
+    return async (r) => {
+      if (!seen) throw new RodError("wrong_person");
+      await RodService.person(r, to.family, to.person);
+      if ((await r.hidden([to.family])).some((h) => h.person_id === to.person)) throw new RodError("wrong_person");
+    };
+  }
+  private async seen(viewer: string, to: PersonOf): Promise<boolean> {
+    if (!this.d.shown || viewer === to.family) return true;
+    const { owners } = await this.d.store.world({ families: [viewer, to.family] });
+    const owner = owners.get(viewer);
+    return (owner && owners.get(to.family) === owner) || this.d.shown(viewer, to); // свои книги владелец видит и без Рода
   }
 
   // ---------------- предупреждение и согласия (§6, §10.8) ----------------
@@ -272,11 +287,12 @@ export class RodService {
   /** Своя ещё одна книга (случай 3) */
   async addBook(by: RodActor, rod: string, book: string, anchor: { person: string; to: PersonOf } | null, o: { secondOk?: boolean } = {}): Promise<void> {
     await this.needWarning(book);
+    const kin = anchor && (await this.kin(by.familyId, anchor.to));
     await this.run({ families: [by.familyId, book], rods: [rod] }, (p) => p.addBook(by, rod, book, anchor, this.d.limits, { secondOk: o.secondOk ?? false }), {
       check: async (r) => {
         if (!anchor) return;
         await RodService.person(r, book, anchor.person);
-        await RodService.kin(r, anchor.to);
+        await kin?.(r);
       },
     });
   }
@@ -299,11 +315,12 @@ export class RodService {
     return this.run({ families: [by.familyId], rods: [rod] }, (p) => p.attachAnchor(by, rod, person), { check: (r) => RodService.person(r, by.familyId, person) });
   }
   /** «Это один человек»: ждёт вторую семью */
-  proposeLink(by: RodActor, rod: string, person: string, to: PersonOf): Promise<void> {
+  async proposeLink(by: RodActor, rod: string, person: string, to: PersonOf): Promise<void> {
+    const kin = await this.kin(by.familyId, to);
     return this.run({ families: [by.familyId], rods: [rod] }, (p) => p.proposeLink(by, rod, person, to), {
       check: async (r) => {
         await RodService.person(r, by.familyId, person);
-        await RodService.kin(r, to);
+        await kin(r);
       },
     });
   }
@@ -315,11 +332,12 @@ export class RodService {
     return this.run({ families: [by.familyId] }, (p) => p.unlink(by, id));
   }
   /** «Кто он вашему рассказчику?» (случай 10) */
-  setKin(by: RodActor, rod: string, storytellerId: string, to: PersonOf, kin: string): Promise<void> {
+  async setKin(by: RodActor, rod: string, storytellerId: string, to: PersonOf, kin: string): Promise<void> {
+    const known = await this.kin(by.familyId, to);
     return this.run({ families: [by.familyId], rods: [rod] }, (p) => p.setKin(by, rod, storytellerId, to, kin), {
       check: async (r) => {
         if (!(await r.hasStoryteller(by.familyId, storytellerId))) throw new RodError("wrong_person");
-        await RodService.kin(r, to);
+        await known(r);
       },
     });
   }
@@ -421,11 +439,14 @@ function readOnly(store: RodStore): RodStore {
 /** Линию предка считает древо книги (Р5б). Не передали свою — берём её: забыть и показать лишнего нельзя. */
 const treeLine: LineOf = async (family, anchors, narrators) => (await import("@/lib/tree/rod-layer")).rodLineOf(family, anchors, narrators);
 
+/** Кого родне показывают, решает оно же */
+const treeShown: RodServiceDeps["shown"] = async (viewer, to) => (await import("@/lib/tree/rod-layer")).rodShown(viewer, to);
+
 const onConfirmed = async (familyId: string) => (await import("@/lib/payments/rod/server")).rodConfirmed(familyId);
 
 /** null — Рода нет: флаг выключен, закрыт до письменного ответа юриста (ROD_LEGAL_OK) или в Production не настроена база. */
 export function rodService(o: { lineOf?: LineOf } = {}): RodService | null {
   if (!flag("rod_v1")) return null;
   const store = rodStore();
-  return store ? new RodService({ store, tokens: inviteTokens, limits: rodLimits(), lineOf: o.lineOf ?? treeLine, onConfirmed }) : null;
+  return store ? new RodService({ store, tokens: inviteTokens, limits: rodLimits(), lineOf: o.lineOf ?? treeLine, shown: treeShown, onConfirmed }) : null;
 }
