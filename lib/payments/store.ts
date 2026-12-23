@@ -20,6 +20,13 @@ export type PrintStage = "sent_to_print" | "shipped";
  */
 export const PAID_STATUSES: readonly OrderStatus[] = ["paid", "partially_refunded"];
 export const isPaidStatus = (s: OrderStatus): boolean => s === "paid" || s === "partially_refunded";
+/**
+ * П2 (#1055): код возврата «первая книга за вычетом скидки второй» (refunds.reason_code). Такой возврат закрывает заказ, хотя вернули
+ * меньше уплаченного: права сняты, refunded_kzt — сколько вернули на самом деле, разница удержана (может вернуться позже).
+ */
+export const NET_REFUND = "net_second_book";
+/** П2 (#1055): удержанное вернули — вторую книгу тоже возвратили. */
+export const HELD_REFUND = "held_second_book";
 /** Открытые заказы: на (семья, товар) — не больше одного (orders.open_key, #1013). */
 export const OPEN_STATUSES: readonly OrderStatus[] = ["created", "pending"];
 
@@ -421,9 +428,16 @@ export class MemoryPaymentsStore implements PaymentsStore {
     if (!r) return null;
     if (r.status === "requested") Object.assign(r, { status: "done", provider_refund_id: providerRefundId, done_at: at });
     const o = this.orders.find((x) => x.id === r.order_id);
+    const done = this.refunds.filter((x) => x.order_id === o?.id && x.status === "done");
+    const sum = done.reduce((a, x) => a + x.amount_kzt, 0);
+    const net = done.some((x) => x.reason_code === NET_REFUND);
+    // П2 (#1055): по закрытому «за вычетом» заказу вернули удержанное — растёт только сумма возврата
+    if (o?.status === "refunded" && net && sum > o.refunded_kzt) {
+      Object.assign(o, { refunded_kzt: Math.min(sum, o.amount_kzt), updated_at: now() });
+      return structuredClone(o);
+    }
     if (!o || !(isPaidStatus(o.status))) return null;
-    const sum = this.refunds.filter((x) => x.order_id === o.id && x.status === "done").reduce((a, x) => a + x.amount_kzt, 0);
-    const full = sum >= o.amount_kzt;
+    const full = net || sum >= o.amount_kzt;
     Object.assign(o, { refunded_kzt: Math.max(o.refunded_kzt, Math.min(sum, o.amount_kzt)), status: full ? "refunded" : sum > 0 ? "partially_refunded" : o.status, updated_at: now() });
     if (full) {
       o.refunded_at = at;

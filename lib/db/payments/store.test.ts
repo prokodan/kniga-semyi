@@ -3,7 +3,7 @@
 // перенос demo_orders (legacyAll с is_demo).
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryPaymentsStore, type NewOrder, type PaymentsStore } from "@/lib/payments/store";
+import { HELD_REFUND, MemoryPaymentsStore, NET_REFUND, type NewOrder, type PaymentsStore } from "@/lib/payments/store";
 import type { Db } from "@/lib/db/sql/core";
 import { json } from "@/lib/db/sql/core";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
@@ -216,6 +216,22 @@ function contract(name: string, make: () => Promise<{ s: PaymentsStore; fam: () 
       expect(d?.refund_requested_at).toBeTruthy();
       expect(await s.markDuplicate(o.id, t)).toBeNull(); // второй обработчик возврат не повторяет
       expect((await s.entitlementsOf(f)).every((e) => e.revoked_at && e.revoke_reason === "duplicate")).toBe(true);
+    });
+
+    it("П2 (#1055): возврат за вычетом скидки второй книги закрывает заказ; удержанное возвращается позже и только один раз", async () => {
+      const f = await fam();
+      const { order: o } = await s.insertOrder(order(f, `k-${crypto.randomUUID()}`));
+      const t = new Date().toISOString();
+      await s.markPaid(o.id, ["created"], { status: "paid", paid_at: t }, [{ family_id: f, sku: "book.digital.standard", source: "order", order_id: o.id }]);
+      const net = await s.openRefund({ order_id: o.id, amount_kzt: 11_920, reason_code: NET_REFUND, requested_by: "operator:adm" });
+      const closed = await s.settleRefund(net.refund.id, "net-1", t, "family_request");
+      expect(closed).toMatchObject({ status: "refunded", refunded_kzt: 11_920 });
+      expect(closed?.refunded_at).toBeTruthy();
+      expect((await s.entitlementsOf(f)).every((e) => e.revoked_at)).toBe(true);
+      expect(await s.settleRefund(net.refund.id, "net-1", t, "family_request")).toBeNull();
+      const back = await s.openRefund({ order_id: o.id, amount_kzt: 2_980, reason_code: HELD_REFUND, requested_by: "system:second-book" });
+      expect(await s.settleRefund(back.refund.id, "net-2", t, HELD_REFUND)).toMatchObject({ status: "refunded", refunded_kzt: 14_900, refunded_at: closed?.refunded_at });
+      expect(await s.settleRefund(back.refund.id, "net-2", t, HELD_REFUND)).toBeNull();
     });
 
     it("Т12 (#1126): частичный возврат — строка refunds, refunded_kzt, partially_refunded без снятия прав; остаток → refunded и права сняты", async () => {

@@ -22,6 +22,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "pay.credit.upgrade": "Ödediğiniz paket hesaba katıldı",
   "pay.credit.digital": "Ödediğiniz dijital kitap hesaba katıldı",
   "pay.secondBook": "İkinci kitap",
+  "pay.secondBook.refund": "İlk kitabı daha sonra iade ederseniz bu indirimi iade tutarından düşeriz.",
   // Р6б (флаг rod_discount, ROD.md §11): скидка и зачёт Рода
   "pay.rod.book": "Sülale kitabı",
   "pay.rod.on": "Sülale kitabı −%{pct}",
@@ -172,6 +173,8 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "api.pay.refundMin": "En küçük kısmi iade — {min} ₸",
   "api.pay.refundHeld": "Bu sipariş için {held} ₸ tutarında bir iade zaten sürüyor — lütfen bitmesini bekleyin",
   "api.pay.refundBlocked": "Bu satın alım {number} numaralı siparişte hesaba katıldı — önce onu, sonra bunu iade edin",
+  "api.pay.refundNothing": "İade edilecek tutar yok: ikinci kitap indirimi tutardan düşüldü",
+  "api.pay.refundNotCounted": "İade tutarı hesaplanamadı. Bir dakika sonra yeniden deneyin",
   "api.pay.notPrint": "Bu siparişte basılı kitap yok",
   "api.pay.printNotPaid": "Baskı yalnızca ödenmiş siparişte işaretlenebilir",
   "api.pay.stageShipped": "Önce “Matbaaya gönderildi” olarak işaretleyin",

@@ -91,6 +91,20 @@ export async function accountBooksFor(familyId: string): Promise<number | null> 
   return buyer ? accountPaidBooks(buyer, group, familyId) : null;
 }
 
+/**
+ * П2 (#1055): семьи покупателя этой книги вместе с ней — чьи книги решают, вычитать ли скидку второй при возврате первой. Тот же круг,
+ * что у цены: по аккаунту (books_nav), иначе по связи family_payers — плательщик, его другие книги и книги, начатые от этой.
+ */
+export async function buyerFamilies(familyId: string): Promise<string[]> {
+  const store = serverPayments().store;
+  return runInRegion(null, async () => {
+    const [group, children] = await Promise.all([store.payerGroup(familyId), store.payerFamilies(familyId)]);
+    const buyer = accountDiscountOn() ? ((await ownerOf(familyId)) ?? (group[0] ? await ownerOf(group[0]) : null)) : null;
+    const others = buyer ? await booksHere(buyer, [...group, ...children], familyId) : [...group, ...children];
+    return [...new Set([familyId, ...others])];
+  });
+}
+
 /** Р6а: сколько РАЗНЫХ книг уже оплачено у этой семьи и у её владельца вместе — для «первой книги аккаунта» (скидка Рода). */
 export async function ownerPaidBooks(familyId: string): Promise<number> {
   const [own, buyer] = await Promise.all([countPaid([familyId]), ownerOf(familyId)]);

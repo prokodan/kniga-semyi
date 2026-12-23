@@ -41,7 +41,7 @@ import { POST as createFamily } from "@/app/api/families/route";
 import { accountBooks } from "@/lib/account/books";
 import { currentAccount } from "@/lib/auth/server";
 import { newBookOffer } from "./second-book";
-import { paidBooksCount, serverPayments } from "./server";
+import { paidBooksCount, refundPlanOf, serverPayments } from "./server";
 
 const OFF = "payments_v2,accounts_v1";
 const ON = `${OFF},books_nav`;
@@ -108,6 +108,14 @@ async function start(from?: Book): Promise<Book> {
   if (offer) expect(offer.discount).toBe((await shown(b)) === LESS);
   return b;
 }
+/** П2 (#1055): сколько вернули за книгу и сколько вычли бы сейчас */
+async function refundOf(b: Book) {
+  const p = serverPayments();
+  const order = (await p.store.ordersOf(b.familyId)).find((o) => o.status === "paid")!;
+  const plan = await refundPlanOf(order.id);
+  return { plan, back: (await p.refund(order.id, "family_request")).refunded_kzt };
+}
+const backTotal = async (b: Book) => (await serverPayments().store.ordersOf(b.familyId)).reduce((s, o) => s + o.refunded_kzt, 0);
 const cabinet = async () => (await accountBooks((await currentAccount())!))!;
 
 describe("вторая книга аккаунта — где бы её ни начали; третья и дальше — полная цена", () => {
@@ -297,5 +305,39 @@ describe("сбои и выключенный флаг", () => {
     expect(await newBookOffer(null)).toBeNull();
     vi.stubEnv("FLAGS_ON", "accounts_v1,books_nav");
     expect(await newBookOffer(null)).toEqual({ discount: false });
+  });
+});
+
+describe("П2 (#1055, флаг refund_second_book): первую возвращаем за вычетом скидки второй", () => {
+  it.each([
+    ["по аккаунту, вторая с главной", `${ON},refund_second_book`, "me", false],
+    ["по ссылке первой книги, без входа", `${OFF},refund_second_book`, null, true],
+  ] as const)("%s: А — 11 920, потом Б — и удержанное возвращается", async (_name, flags, who, linked) => {
+    vi.stubEnv("FLAGS_ON", flags);
+    signIn(who);
+    const a = await newBook();
+    expect(await buy(a)).toBe(FULL);
+    const b = await newBook(linked ? a : undefined);
+    expect(await buy(b)).toBe(LESS);
+    expect(await refundOf(a)).toMatchObject({ plan: { returnKzt: LESS, withheldKzt: FULL - LESS }, back: LESS });
+    expect((await refundOf(b)).back).toBe(LESS);
+    expect(await backTotal(a)).toBe(FULL);
+  });
+
+  it("чужая книга рядом не в счёт; флаг выключен — плана нет и первая возвращается полностью", async () => {
+    vi.stubEnv("FLAGS_ON", `${ON},refund_second_book`);
+    signIn("me");
+    const a = await newBook();
+    await buy(a);
+    signIn("other");
+    const b = await newBook();
+    await buy(b);
+    expect((await refundOf(a)).back).toBe(FULL);
+    vi.stubEnv("FLAGS_ON", ON);
+    signIn("third");
+    const c = await newBook();
+    await buy(c);
+    expect(await buy(await newBook())).toBe(LESS);
+    expect(await refundOf(c)).toEqual({ plan: null, back: FULL });
   });
 });
