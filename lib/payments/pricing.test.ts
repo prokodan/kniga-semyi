@@ -109,3 +109,62 @@ describe("коды общины", () => {
     expect(matchCommunityCode(parseCommunityCodes(undefined), "АКНЦ")).toBeNull();
   });
 });
+
+// Р6а (флаг rod_discount, docs/v3/ROD.md §11): «Книга Рода −20 %» и зачёт — ещё два кандидата, а не надбавка к прежним скидкам
+describe("скидка и зачёт Рода", () => {
+  const rod = { pct: 20 };
+  const rodCredit = { kzt: 2_980 };
+  const promo = (kind: "pct" | "kzt", value: number, skus: string[] = []) => ({ codeId: "12345678-0000-4000-8000-000000000000", campaignId: "c", kind, value, skus, allowFreePrint: false });
+  const q = (skus: string[], o: Partial<Parameters<typeof quote>[0]> = {}) => quote({ items: skus.map((sku) => ({ sku })), book, paidBooks: 0, ...o });
+  const short = (r: ReturnType<typeof quote>) => r.lines.map((l) => [l.rule, l.discountKzt]);
+  const own = (sku: string, paidKzt: number) => ({ sku, paidKzt, book: null });
+
+  it("три тарифа: 10 320 / 11 920 / 13 520", () => {
+    for (const s of ["book.digital", "book"]) expect(["short", "standard", "full"].map((x) => q([`${s}.${x}`], { rod }).amountKzt)).toEqual([10_320, 11_920, 13_520]);
+  });
+
+  it("на позиции — одна лучшая скидка: община, промокод, «вторая книга» и Род не складываются", () => {
+    const sku = ["book.digital.standard"];
+    const community = { ref: "akcc", pct: 15 };
+    expect(short(q(sku, { rod, community }))).toEqual([["rod", 2_980]]);
+    expect(short(q(sku, { rod, community, promo: promo("pct", 10) }))).toEqual([["rod", 2_980]]);
+    expect(short(q(sku, { rod, promo: promo("pct", 50) }))).toEqual([["promo:12345678", 7_450]]);
+    expect(short(q(sku, { rod, paidBooks: 1 }))).toEqual([["second_book", 2_980]]);
+    expect(q(sku, { rod, promo: promo("pct", 10) }).promo).toMatchObject({ applied: false });
+  });
+
+  it("скидка — только на одну новую цифровую книгу: не печать, не повышение, не дополнения, не цена центра", () => {
+    expect(short(q(["book.print.standard"], { rod }))).toEqual([[null, 0]]);
+    expect(short(q(["book.digital.standard", "extra.tale2"], { rod }))).toEqual([["rod", 2_980], [null, 0]]);
+    expect(short(q(["book.digital.standard", "book.digital.short"], { rod }))).toEqual([["rod", 2_980], [null, 0]]);
+    expect(short(q(["book.digital.full"], { rod, owned: [own("book.digital.standard", 14_900)] }))).toEqual([["upgrade", 14_900]]);
+    expect(short(q(["upgrade.short.full"], { rod, owned: [own("book.short", 12_900)] }))).toEqual([["upgrade", 12_900]]);
+    expect(q(["book.digital.standard"], { rod, org: { ref: "akcc", prices: { "book.digital.standard": 14_000 } } }).amountKzt).toBe(14_000);
+  });
+
+  it("зачёт — одна позиция: дополнение или печать; не цифровая книга и не доплата", () => {
+    expect(short(q(["book.digital.standard", "extra.tale2", "extra.lang"], { rodCredit }))).toEqual([[null, 0], ["rod_credit", 2_980], [null, 0]]);
+    expect(q(["extra.tale2"], { rodCredit }).lines[0]).toMatchObject({ rodCreditKzt: 2_980, totalKzt: 3_920 });
+    expect(short(q(["book.digital.full"], { rodCredit, owned: [own("book.digital.standard", 14_900)] }))).toEqual([["upgrade", 14_900]]);
+    expect(short(q(["book.print.standard"], { rodCredit }))).toEqual([["rod_credit", 2_980]]);
+  });
+
+  it("зачёт при печати после цифры — сверх уплаченного, но не вместе с кодом общины", () => {
+    const owned = [own("book.digital.standard", 14_900)];
+    const line = q(["book.print.standard"], { rodCredit: { kzt: 9_000 }, owned }).lines[0]!;
+    expect(line).toMatchObject({ rule: "print_credit", creditKzt: 14_900, rodCreditKzt: 9_000, totalKzt: 16_000 });
+    const c = q(["book.print.standard"], { rodCredit, owned, community: { ref: "akcc", pct: 15 } }).lines[0]!; // 15 % от остатка 25 000 = 3 750 — выгоднее
+    expect([c.totalKzt, c.rodCreditKzt]).toEqual([21_250, undefined]);
+  });
+
+  it("зачёт проиграл или сравнялся — не тратится; больше цены — 0 ₸", () => {
+    expect(short(q(["extra.tale2"], { rodCredit, promo: promo("pct", 50) }))).toEqual([["promo:12345678", 3_450]]);
+    expect(q(["extra.tale2"], { rodCredit: { kzt: 1_035 }, community: { ref: "akcc", pct: 15 } }).lines[0]!.rodCreditKzt).toBeUndefined();
+    expect(q(["extra.audiobook.lang"], { rodCredit }).amountKzt).toBe(0);
+  });
+
+  it("ничего не положено — расчёт прежний до байта", () => {
+    for (const skus of [["book.digital.standard", "extra.tale2"], ["book.print.gift"], ["extra.lang"]])
+      for (const paidBooks of [0, 1]) expect(JSON.stringify(q(skus, { paidBooks, rod: null, rodCredit: null }))).toBe(JSON.stringify(q(skus, { paidBooks })));
+  });
+});

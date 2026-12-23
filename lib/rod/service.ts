@@ -42,6 +42,8 @@ export interface RodServiceDeps {
   tokens: InviteTokens;
   limits: RodLimits;
   lineOf?: LineOf;
+  /** Р6а: «Да, это наши» записано — книгу могли оплатить раньше, тогда семье положен зачёт. Ошибок не бросает. */
+  onConfirmed?: (familyId: string) => Promise<void>;
   now?: () => Date;
   newId?: () => string;
 }
@@ -113,7 +115,7 @@ export class RodService {
       addConsent: deny,
       revokeConsent: deny,
     };
-    await act(new RodService({ ...this.d, store: dry, tokens: { ...this.d.tokens, created: async () => undefined } }));
+    await act(new RodService({ ...this.d, onConfirmed: undefined, store: dry, tokens: { ...this.d.tokens, created: async () => undefined } }));
     return ops;
   }
 
@@ -255,6 +257,7 @@ export class RodService {
     await this.needWarning(by.familyId);
     if (!(await this.warned(familyId))) throw new RodError("warning_theirs"); // текст сменился, пока запрос ждал: приглашённый примет новый
     await this.run({ families: [by.familyId, familyId] }, (p) => p.confirm(by, familyId, this.d.limits, { secondOk: o.secondOk ?? false, rod: o.rod }));
+    await this.d.onConfirmed?.(familyId);
   }
   /** «Не знаю этих людей» */
   decline(by: RodActor, familyId: string): Promise<void> {
@@ -389,9 +392,11 @@ export class RodService {
 /** Линию предка считает древо книги (Р5б). Не передали свою — берём её: забыть и показать лишнего нельзя. */
 const treeLine: LineOf = async (family, anchors) => (await import("@/lib/tree/rod-layer")).rodLineOf(family, anchors);
 
+const onConfirmed = async (familyId: string) => (await import("@/lib/payments/rod/server")).rodConfirmed(familyId);
+
 /** null — Рода нет: флаг выключен, закрыт до письменного ответа юриста (ROD_LEGAL_OK) или в Production не настроена база. */
 export function rodService(o: { lineOf?: LineOf } = {}): RodService | null {
   if (!flag("rod_v1")) return null;
   const store = rodStore();
-  return store ? new RodService({ store, tokens: inviteTokens, limits: rodLimits(), lineOf: o.lineOf ?? treeLine }) : null;
+  return store ? new RodService({ store, tokens: inviteTokens, limits: rodLimits(), lineOf: o.lineOf ?? treeLine, onConfirmed }) : null;
 }

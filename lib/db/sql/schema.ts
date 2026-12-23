@@ -1044,6 +1044,7 @@ export interface RodCredits {
   activated_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   expires_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   used_order_id: string | null;
+  held_until: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface RodDiscounts {
@@ -1052,6 +1053,10 @@ export interface RodDiscounts {
   family_id: string | null;
   order_id: string | null;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  sponsor_family: string | null;
+  sponsor_account: string | null;
+  account_id: string | null;
+  held_until: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
 export interface RodEvents {

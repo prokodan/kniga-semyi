@@ -661,6 +661,12 @@ export interface RodDiscount {
   family_id: Uuid | null;
   order_id: Uuid | null;
   created_at: IsoDateTime;
+  /** Кто пригласил и кому скидка — на день скидки: счёт идёт и по ним, не только по Роду (#1765) */
+  sponsor_family: Uuid | null;
+  sponsor_account: Uuid | null;
+  account_id: Uuid | null;
+  /** Пока семья платит, место занято до этого времени */
+  held_until: IsoDateTime | null;
 }
 
 /** Зачёт Рода (§11.3, логика — Р6а): один на аккаунт. */
@@ -675,7 +681,9 @@ export interface RodCredit {
   created_at: IsoDateTime;
   activated_at: IsoDateTime | null;
   expires_at: IsoDateTime | null;
+  /** На что потрачен или где сейчас применён (state active и held_until впереди) */
   used_order_id: Uuid | null;
+  held_until: IsoDateTime | null;
 }
 
 /** Вопрос из банка (V0 заполняет content/questions/bank.ts). */

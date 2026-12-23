@@ -16,8 +16,12 @@
 //   • В1c (флаг book_editions, решения 18.12): апгрейд версии «upgrade.<от>.<до>» — цена версии «до» минус цена версии «от»
 //     по ТЕКУЩЕМУ каталогу (rule upgrade, зачёт в creditKzt); дальше — как у повышения тарифа: «второй книги» нет, код общины
 //     или промокод — один лучший, на остаток после зачёта. Понижения нет (такой SKU не существует).
+//   • Р6а (флаг rod_discount, docs/v3/ROD.md §11): `rod` — «Книга Рода −20 %», ещё один кандидат: только на одну НОВУЮ цифровую книгу
+//     (не печать, не повышение, не дополнения); `rod_credit` — зачёт Рода в ₸: одна позиция заказа — дополнение или печать. Оба не
+//     складываются ни с чем: на позиции остаётся бо́льшая скидка, при равенстве зачёт не тратится. Кому положено — решает сервер
+//     (lib/payments/rod), сюда приходит готовое; не передано — расчёт прежний до байта.
 // Деньги — целые тенге, скидка округляется до тенге (14 900 × 20 % = 2 980 → 11 920).
-import { bookRelation, upgradeRelation, type OwnedBook } from "./books";
+import { bookRelation, isDigitalSku, isPrintSku, upgradeRelation, type OwnedBook } from "./books";
 import { COMMUNITY_PCT, EDITION_SKU, findSku, isBookSku, parseUpgrade, SECOND_BOOK_PCT, skuTitle, type PriceBook } from "./catalog";
 import { promoDiscountOn, promoRule, type PromoOffer } from "./promo/rules";
 
@@ -32,10 +36,12 @@ export interface QuoteLine {
   unitKzt: number;
   discountKzt: number;
   totalKzt: number;
-  /** second_book | upgrade | print_credit | community:akcc | org:akcc | promo:<8 знаков id кода> | owned | null */
+  /** second_book | upgrade | print_credit | community:akcc | org:akcc | promo:<8 знаков id кода> | rod | rod_credit | owned | null */
   rule: string | null;
   /** Зачтено уже уплаченное (повышение тарифа, печать после цифры): входит в discountKzt */
   creditKzt?: number;
+  /** Р6а: сколько на этой позиции списал зачёт Рода (входит в discountKzt). Не creditKzt: это не уплаченное за эту книгу */
+  rodCreditKzt?: number;
   meta?: Record<string, string>;
 }
 
@@ -74,6 +80,10 @@ export interface QuoteInput {
   org?: { ref: string; prices: Readonly<Record<string, number>> } | null;
   /** Л1f: промокод (проверен сервером: срок, лимит, почта — promo/service.ts) */
   promo?: PromoOffer | null;
+  /** Р6а: этой книге положена «Книга Рода» — процент */
+  rod?: { pct: number } | null;
+  /** Р6а: зачёт Рода, который аккаунт может потратить сейчас, ₸ */
+  rodCredit?: { kzt: number } | null;
 }
 
 export class PricingError extends Error {
@@ -87,8 +97,13 @@ export class PricingError extends Error {
 
 const pct = (unit: number, p: number) => Math.round((unit * p) / 100);
 
+/** Р6а: на что тратится зачёт Рода (§11.3): сказка, язык, аудиокнига и другие дополнения, печать. Не цифровая книга и не доплата за неё. */
+export const rodCreditFits = (sku: string): boolean => sku.startsWith("extra.") || isPrintSku(sku);
+
 export function quote(input: QuoteInput): Quote {
   let secondBookLeft = input.paidBooks === 1;
+  let rodLeft = Boolean(input.rod);
+  let rodCreditLeft = input.rodCredit?.kzt ?? 0;
   // Л1f: скидка промокода в ₸ — одна на заказ (первая позиция, где она выиграла); процент и 100 % — на каждую подходящую
   let promoKztLeft = input.promo?.kind === "kzt";
   let promoApplied = 0;
@@ -129,27 +144,34 @@ export function quote(input: QuoteInput): Quote {
       const rest = unit - credit;
       const communityKzt = input.community ? Math.min(pct(rest, input.community.pct), rest) : 0;
       const promoKzt = takePromo(it.sku, rest);
-      const usePromo = promoKzt > communityKzt;
+      const rodCreditKzt = rodCreditFits(it.sku) ? Math.min(rodCreditLeft, rest) : 0;
+      const useCredit = rodCreditKzt > Math.max(promoKzt, communityKzt);
+      if (useCredit) rodCreditLeft = 0;
+      const usePromo = !useCredit && promoKzt > communityKzt;
       if (usePromo) promoUsed(promoKzt, rest);
-      const community = usePromo ? promoKzt : communityKzt;
+      const community = useCredit ? rodCreditKzt : usePromo ? promoKzt : communityKzt;
       const discount = credit + community;
-      const restRule = community > 0 ? (usePromo ? promoRule(input.promo!.codeId) : `community:${input.community!.ref}`) : null;
+      const restRule = community > 0 ? (useCredit ? "rod_credit" : usePromo ? promoRule(input.promo!.codeId) : `community:${input.community!.ref}`) : null;
       const rule = credit > 0 ? (rel.kind === "upgrade" ? "upgrade" : "print_credit") : restRule;
       const from = findSku(rel.from)?.title ?? rel.from;
       const title = rel.kind === "upgrade" ? `${skuTitle(it.sku)} — доплата с «${from}»` : `${skuTitle(it.sku)} — с зачётом цифровой «${from}»`;
-      return { sku: it.sku, title, unitKzt: unit, discountKzt: discount, totalKzt: unit - discount, rule, ...(credit > 0 ? { creditKzt: credit } : {}), ...meta };
+      return { sku: it.sku, title, unitKzt: unit, discountKzt: discount, totalKzt: unit - discount, rule, ...(credit > 0 ? { creditKzt: credit } : {}), ...(useCredit ? { rodCreditKzt } : {}), ...meta };
     }
 
     const candidates: { rule: string; discount: number }[] = [];
     if (secondBookLeft && isBookSku(it.sku)) candidates.push({ rule: "second_book", discount: pct(unit, SECOND_BOOK_PCT) });
+    if (rodLeft && isDigitalSku(it.sku)) candidates.push({ rule: "rod", discount: pct(unit, input.rod!.pct) });
     if (input.community) candidates.push({ rule: `community:${input.community.ref}`, discount: pct(unit, input.community.pct) });
     const promoKzt = takePromo(it.sku, unit);
     if (promoKzt > 0) candidates.push({ rule: promoRule(input.promo!.codeId), discount: promoKzt });
+    if (rodCreditLeft > 0 && rodCreditFits(it.sku)) candidates.push({ rule: "rod_credit", discount: Math.min(rodCreditLeft, unit) });
     const best = candidates.reduce<{ rule: string; discount: number } | null>((b, c) => (!b || c.discount > b.discount ? c : b), null);
     if (best?.rule === "second_book") secondBookLeft = false;
+    if (best?.rule === "rod") rodLeft = false;
+    if (best?.rule === "rod_credit") rodCreditLeft = 0;
     if (best && best.discount > 0 && best.rule.startsWith("promo:")) promoUsed(Math.min(best.discount, unit), unit);
     const discount = best && best.discount > 0 ? Math.min(best.discount, unit) : 0;
-    return { sku: it.sku, title: skuTitle(it.sku), unitKzt: unit, discountKzt: discount, totalKzt: unit - discount, rule: discount > 0 ? best!.rule : null, ...meta };
+    return { sku: it.sku, title: skuTitle(it.sku), unitKzt: unit, discountKzt: discount, totalKzt: unit - discount, rule: discount > 0 ? best!.rule : null, ...(discount > 0 && best!.rule === "rod_credit" ? { rodCreditKzt: discount } : {}), ...meta };
   });
   const amountKzt = lines.reduce((s, l) => s + l.totalKzt, 0);
   const discountKzt = lines.reduce((s, l) => s + l.discountKzt, 0);
