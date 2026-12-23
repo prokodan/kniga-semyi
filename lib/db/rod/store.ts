@@ -1,6 +1,6 @@
 // Р5а (флаг rod_v1, docs/v3/ROD.md §9.1): порт таблиц Рода и хранилище в памяти процесса (локально без базы, тесты). Правила — lib/rod/state.ts:
 // хранилище отдаёт снимок строк и применяет готовые шаги по порядку, одной операцией. Решений здесь нет.
-import type { PersonRequest, RodConsent, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember } from "@/lib/types";
+import type { PersonRequest, RodConsent, RodCredit, RodDiscount, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember } from "@/lib/types";
 import type { RodHintRef, RodOp, RodWorld } from "@/lib/rod/state";
 
 export type StoredInvite = RodInvite & { token_hash?: string };
@@ -75,7 +75,9 @@ export class MemoryRodStore implements RodStore {
   hints: RodHintRef[] = [];
   invites: StoredInvite[] = [];
   eventsLog: RodEvent[] = [];
-  discounts: { rod_id: string; family_id: string | null; order_id: string | null; created_at: string }[] = [];
+  /** Р6а: счётчик скидок и зачёты — читает и пишет lib/db/rod/money.ts */
+  discounts: Omit<RodDiscount, "id">[] = [];
+  credits: RodCredit[] = [];
   consentRows: RodConsent[] = [];
   requests: PersonRequest[] = [];
   private hiddenRows = new Set<string>();

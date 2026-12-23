@@ -10,6 +10,7 @@ import { revalidatePath } from "next/cache";
 import { env } from "@/lib/env";
 import { appendAccessLog } from "@/lib/db/access-log";
 import { paymentsV2, serverPayments } from "@/lib/payments/server";
+import { rodCreditFor } from "@/lib/payments/rod/server";
 import { PaymentError } from "@/lib/payments/service";
 import { clientIp } from "../ai/_lib/attempts";
 import { requireActor } from "@/lib/authz/server";
@@ -67,7 +68,10 @@ export async function refundOrderAction(fd: FormData) {
         : done.status === "partially_refunded"
           ? `возвращено ${done.refunded_kzt} ₸ из ${done.amount_kzt} ₸, права остаются`
           : "возврат запрошен у провайдера";
-    back(ret, "ok", `Заказ № ${done.number}: ${text}`, `family-${order.family_id}`);
+    // Р6а: зачёт за эту книгу могли потратить в другой книге того же владельца — на карточке этой семьи того заказа нет
+    const credit = await rodCreditFor(order.id);
+    const spent = credit?.usedOrder ? `; зачёт Рода ${credit.spentKzt} ₸ уже потрачен в заказе № ${credit.usedOrder.number}` : "";
+    back(ret, "ok", `Заказ № ${done.number}: ${text}${spent}`, `family-${order.family_id}`);
   } catch (e) {
     if (e instanceof PaymentError) back(ret, "err", e.message);
     throw e;

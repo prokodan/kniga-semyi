@@ -4,13 +4,16 @@ import "server-only";
 import type { MemoryAuthStore } from "@/lib/auth/store";
 import { appEnvRaw } from "@/lib/hosting";
 import { DEFAULT_DATA_REGION } from "@/lib/regions";
-import type { FamilyEntity, Storyteller } from "@/lib/types";
+import type { Book, FamilyEntity, Storyteller } from "@/lib/types";
 import { isTokenShape } from "../family/types";
 import { indexTokenHash, regionForToken, regionIndexOn, tokenHmac } from "../region-index";
 import { familyRegion, openRegionScope, setFamilyRegion } from "../region-scope";
 import { sqlFor } from "../sql";
 import { hashToken, rodInviteTokenOf } from "../token-core";
 import { tokenConfig } from "../token-service";
+import { memoryPaymentsStore } from "../payments";
+import { MemoryRodMoneyStore, type RodMoneyStore } from "./money";
+import { SqlRodMoneyStore } from "./money-sql";
 import { SqlRodStore } from "./sql";
 import { MemoryRodStore, type RodStore } from "./store";
 
@@ -19,6 +22,8 @@ export type { RodAwayInfo, RodReader, RodStore, WorldScope } from "./store";
 
 const g = globalThis as {
   __rodMemory?: MemoryRodStore;
+  __rodMoneyMemory?: MemoryRodMoneyStore;
+  __bookMemory?: Map<string, { book: Book }>;
   __authMemory?: MemoryAuthStore;
   __entityMemory?: Map<string, FamilyEntity>;
   __familyMemoryStore?: { storytellers: Map<string, Storyteller> };
@@ -33,6 +38,19 @@ export function rodStore(): RodStore | null {
     people: (f) => [...(g.__entityMemory?.values() ?? [])].filter((e) => e.family_id === f && e.kind === "person" && !e.same_as).map((e) => e.id),
     storytellers: (f) => [...(g.__familyMemoryStore?.storytellers.values() ?? [])].filter((s) => s.family_id === f).map((s) => s.id),
   }));
+}
+
+/** Р6а: счётчик скидок и зачёты. Та же база и та же память, что у Рода и у заказов. */
+export function rodMoneyStore(): RodMoneyStore | null {
+  const db = sqlFor("rod", familyRegion());
+  if (db) return new SqlRodMoneyStore(db);
+  const rod = rodStore();
+  if (!(rod instanceof MemoryRodStore)) return null;
+  return (g.__rodMoneyMemory ??= new MemoryRodMoneyStore(
+    rod,
+    memoryPaymentsStore(),
+    (f) => [...(g.__bookMemory?.values() ?? [])].flatMap(({ book: b }) => (b.family_id === f && b.status === "ready" && b.built_at ? [b.built_at] : [])).sort().at(-1) ?? null,
+  ));
 }
 
 // ---------------- ссылка-приглашение ----------------

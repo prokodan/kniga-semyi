@@ -33,6 +33,7 @@ import { editionOfSku, findSku, grantSkuOf, isBookLineSku, isBookSku, isUpgradeS
 import type { PaymentProvider } from "./port";
 import { quote, type Quote, type QuoteLine } from "./pricing";
 import type { PromoOffer } from "./promo/rules";
+import type { RodHook } from "./rod/service";
 import { IN_PRINT_REFUND_RU, isPrintLine, printStatusOf } from "./print";
 import { isPaidStatus, netPaidKzt, OPEN_STATUSES, orderNumberLabel, type EntitlementRow, type EntitlementSource, type LegacyOrder, type OrderRow, type OrderStatus, type PaymentsStore, type PrintStage, type StatusPatch } from "./store";
 
@@ -96,6 +97,8 @@ export interface PaymentsDeps {
    * (возврат доплаты) — главы всех рассказчиков на пересборку. Ошибка не ломает возврат. Частичный возврат прав не снимает — сюда не приходит.
    */
   onRefunded?(order: OrderRow): Promise<void>;
+  /** Р6а (флаг rod_discount): скидка и зачёт Рода — сколько положено, занять, потратить, вернуть. Нет — цены как раньше. */
+  rod?: RodHook;
 }
 
 export interface CartInput {
@@ -109,6 +112,8 @@ export interface CartInput {
   orgRef?: string | null;
   /** Л1f (флаг promo_v1): промокод, уже проверенный promo.check (срок, почта, аккаунт); бронь — у вызывающего */
   promo?: PromoOffer | null;
+  /** Р6а: сумма, которую семья видит на экране. Вышла другая — заказ не создаём («обновите страницу»): молча дороже не берём */
+  expectKzt?: number;
 }
 
 /** Л1f: заказ на 0 ₸ по промокоду — без провайдера (провайдер и режим заказа promo). */
@@ -268,13 +273,36 @@ export function createPayments(deps: PaymentsDeps) {
     return ownedBooks(familyId, ents, legacy, priceBook);
   }
 
+  /** Р6а: что положено от Рода. Сбой — без скидки: оплату он не останавливает. */
+  async function rodOf(i: Pick<CartInput, "familyId" | "items">): Promise<{ rod: { pct: number } | null; rodCredit: { kzt: number } | null }> {
+    const none = { rod: null, rodCredit: null };
+    if (!deps.rod) return none;
+    try {
+      const o = await deps.rod.offer(i.familyId, openKeyOf(i.items));
+      return { rod: o.rod, rodCredit: o.credit };
+    } catch (e) {
+      console.warn("[payments] скидка Рода:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+      return none;
+    }
+  }
+
+  /**
+   * Р6а: заказ с ценой Рода оплачивать можно, только пока место или зачёт за ним. Перехватили (две оплаты в один миг) — заказ закрываем:
+   * экран обновится и покажет нынешнюю цену. Заказ без скидки Рода проходит как раньше.
+   */
+  async function holdRod(r: CreateOrderResult): Promise<CreateOrderResult> {
+    if (!deps.rod || !OPEN_STATUSES.includes(r.order.status) || (await deps.rod.take(r.order))) return r;
+    await store.setStatus(r.order.id, OPEN_STATUSES, { status: "cancelled" });
+    throw PaymentError.of("not_sellable", "api.pay.busy");
+  }
+
   /** Расчёт без записи — для экрана (тот же код, что у заказа). */
   async function preview(i: Omit<CartInput, "idempotencyKey">): Promise<Quote> {
     const at = now();
     const [book, ents, legacy] = await Promise.all([deps.priceBook(at), store.entitlementsOf(i.familyId), store.legacyOrders(i.familyId)]);
     const owned = await ownedBooks(i.familyId, ents, legacy, book);
     const org = i.orgRef ? { ref: i.orgRef, prices: await store.orgPrices(i.orgRef, at.toISOString()) } : null;
-    return quote({ items: i.items, book, paidBooks: distinctBooks(owned) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null });
+    return quote({ items: i.items, book, paidBooks: distinctBooks(owned) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null, ...(await rodOf(i)) });
   }
 
   async function createOrder(i: CartInput): Promise<CreateOrderResult> {
@@ -341,9 +369,10 @@ export function createPayments(deps: PaymentsDeps) {
       }
     }
     const org = i.orgRef ? { ref: i.orgRef, prices: await store.orgPrices(i.orgRef, at.toISOString()) } : null;
-    const q = quote({ items: i.items, book, paidBooks: distinctBooks(owned) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null });
-    // Л1f: промокод закрыл всю сумму — заказ на 0 ₸ без провайдера (режим promo); оплачивается сразу (createPayment)
-    const free = q.amountKzt === 0 && Boolean(q.promo?.applied);
+    const q = quote({ items: i.items, book, paidBooks: distinctBooks(owned) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null, ...(await rodOf(i)) });
+    if (i.expectKzt !== undefined && i.expectKzt !== q.amountKzt) throw PaymentError.of("not_sellable", "api.pay.busy");
+    // Л1f: промокод (Р6а: или зачёт Рода) закрыл всю сумму — заказ на 0 ₸ без провайдера (режим promo); оплачивается сразу (createPayment)
+    const free = q.amountKzt === 0 && (Boolean(q.promo?.applied) || q.lines.some((l) => l.rodCreditKzt));
     const p = free ? { name: PROMO_PROVIDER, mode: "promo" as const } : provider(typeof deps.defaultProvider === "string" ? deps.defaultProvider : await deps.defaultProvider());
     // S3d (#1013): один открытый заказ на (семья, товар). Две вкладки, два устройства, двойной клик на границе минуты —
     // та же корзина → тот же заказ. Другая корзина на тот же товар (другой тариф, гонка повышений) → прежний открытый заказ
@@ -352,7 +381,7 @@ export function createPayments(deps: PaymentsDeps) {
     for (let attempt = 0; attempt < 3; attempt++) {
       const open = await store.openOrder(i.familyId, openKey);
       if (open) {
-        if (open.idempotency_key === i.idempotencyKey || sameCart(open, q)) return { order: open, created: false };
+        if (open.idempotency_key === i.idempotencyKey || sameCart(open, q)) return holdRod({ order: open, created: false });
         await store.setStatus(open.id, OPEN_STATUSES, { status: "cancelled" });
       }
       const r = await store.insertOrder({
@@ -372,7 +401,7 @@ export function createPayments(deps: PaymentsDeps) {
       });
       // вставили, тот же ключ идемпотентности, или параллельный вызов успел с той же корзиной — готово;
       // параллельный вызов успел с ДРУГОЙ корзиной — ещё круг (его заказ закроется, последняя корзина побеждает)
-      if (r.created || r.order.idempotency_key === i.idempotencyKey || sameCart(r.order, q) || r.order.open_key !== openKey) return r;
+      if (r.created || r.order.idempotency_key === i.idempotencyKey || sameCart(r.order, q) || r.order.open_key !== openKey) return holdRod(r);
     }
     throw PaymentError.of("not_sellable", "api.pay.busy");
   }
@@ -444,6 +473,8 @@ export function createPayments(deps: PaymentsDeps) {
 
   /** П2 (#1604): полный возврат прошёл (права сняты) — onRefunded; сбой не ломает возврат. */
   async function afterRefund(row: OrderRow | null): Promise<void> {
+    // Р6а: вернули хоть часть денег за книгу — неизрасходованный зачёт сгорает; вернули покупку с зачётом — он снова ваш
+    if (row) await deps.rod?.refunded(row).catch((e: unknown) => console.error("[payments] зачёт Рода после возврата:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
     if (row?.status !== "refunded" || !deps.onRefunded) return;
     await deps.onRefunded(row).catch((e: unknown) => console.error("[payments] после возврата:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
   }
@@ -490,6 +521,8 @@ export function createPayments(deps: PaymentsDeps) {
       if (dup) await refundDuplicate(dup, race.winner);
       if (race.loser.id === row.id) return;
     }
+    // Р6а: до чека — сбой почты не должен оставить зачёт непотраченным
+    await deps.rod?.paid(row).catch((e: unknown) => console.warn(`[payments] Род после оплаты № ${row.number}: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`));
     try {
       await deps.onPaid?.(row);
     } catch (e) {

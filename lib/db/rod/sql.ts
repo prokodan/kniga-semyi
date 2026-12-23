@@ -12,7 +12,9 @@ const EVENT = ["id", "type", "rod_id", "family_id", "about_family", "people", "c
 const CONSENT = ["id", "family_id", "person_id", "kind", "text_version", "account_id", "created_at", "revoked_at"] as const;
 
 /** Время из базы — всегда ISO: правила сравнивают моменты, а память и база должны отдавать одно и то же. */
-const iso = <T extends string | null>(v: T): T => (v === null ? v : (new Date(v as string).toISOString() as T));
+export const iso = <T extends string | null>(v: T): T => (v === null ? v : (new Date(v as string).toISOString() as T));
+/** Порядок замка — один на все Роды: решение читает и меняет несколько Родов сразу, а меняют их редко. */
+export const LOCK = ROD_LOCK;
 
 export class SqlRodReader implements RodReader {
   /** away — отложенные строки уехавших книг: запись (change) дополняет ими шаги того же снимка */
@@ -262,7 +264,7 @@ async function apply(tx: Tx, op: RodOp, hashes?: ReadonlyMap<string, string>): P
       return;
     }
     case "discounts.copy": {
-      const rows = await tx.selectFrom("rod_discounts").select(["family_id", "order_id", "created_at"]).where("rod_id", "=", op.from).execute();
+      const rows = await tx.selectFrom("rod_discounts").select(["family_id", "order_id", "created_at", "sponsor_family", "sponsor_account", "account_id", "held_until"]).where("rod_id", "=", op.from).execute();
       if (rows.length) await tx.insertInto("rod_discounts").values(rows.map((r) => ({ ...r, rod_id: op.to }))).execute();
       return;
     }

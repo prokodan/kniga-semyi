@@ -62,6 +62,8 @@ export interface FamilyPrice {
    * Т12 (#1126): remainingKzt — остаток, который ещё можно вернуть (форма «Вернуть часть»).
    */
   order?: { id: string; number: number; refundable: boolean; paid: boolean; remainingKzt: number };
+  /** Р6а: за эту книгу дали зачёт Рода, и семья его уже потратила — оператор видит это рядом с суммой возврата */
+  rodCredit?: { kzt: number; number: number };
 }
 
 export interface AdminFamily {
@@ -192,7 +194,7 @@ export const ORDER_V2_STATUS: Record<string, string> = {
   partially_refunded: "возвращено частично",
 };
 
-const RULE_RU: Record<string, string> = { second_book: "вторая книга", upgrade: "доплата за повышение тарифа", print_credit: "зачёт цифровой книги", "community:akcc": "код АКНЦ", "org:akcc": "цена АКНЦ" };
+const RULE_RU: Record<string, string> = { second_book: "вторая книга", upgrade: "доплата за повышение тарифа", print_credit: "зачёт цифровой книги", rod: "книга Рода", rod_credit: "зачёт Рода", "community:akcc": "код АКНЦ", "org:akcc": "цена АКНЦ" };
 
 const isBookLine = (sku: string) => sku.startsWith("book.");
 
@@ -223,6 +225,16 @@ export function priceOfOrderV2(o: OrderV2Pick): FamilyPrice {
       remainingKzt: Math.max(0, (Number(o.amount_kzt) || 0) - back),
     },
   };
+}
+
+/** Р6а: потраченный зачёт Рода — у заказа книги, за которую он дан (неизрасходованный при возврате сгорает сам). */
+function withRodCredit(price: FamilyPrice, familyId: string, orders: readonly OrderV2Pick[]): FamilyPrice {
+  if (!price.order?.paid) return price;
+  for (const o of orders) {
+    const kzt = o.family_id === familyId && (o.status === "paid" || o.status === "partially_refunded") ? (o.items ?? []).reduce((s, l) => s + (l.rodCreditKzt ?? 0), 0) : 0;
+    if (kzt > 0) return { ...price, rodCredit: { kzt, number: o.number } };
+  }
+  return price;
 }
 
 const V2_RANK: Record<string, number> = { paid: 3, partially_refunded: 3, pending: 2, created: 2, refunded: 1 };
@@ -313,7 +325,7 @@ export function buildAdminFamilies(r: AdminFamilyRows, privacy: AdminPrivacyView
         createdAt: f.created_at,
         chapters: chapters.get(f.id) ?? { ready: 0, total: 0, failed: 0 },
         book: { status: b?.status ?? "none", pages: b?.page_count ?? null },
-        price: o2 ? priceOfOrderV2(o2) : o ? priceOfOrder(o) : null,
+        price: o2 ? withRodCredit(priceOfOrderV2(o2), f.id, r.ordersV2 ?? []) : o ? priceOfOrder(o) : null,
         addons: [...(addons.get(f.id) ?? []), ...(addonsV2.get(f.id) ?? [])],
         aiUsd: Math.round((ai.get(f.id) ?? 0) * 10_000) / 10_000,
         links: t ? { family: `/f/${t}`, book: `/book/${t}`, names: `/f/${t}/names` } : null,
