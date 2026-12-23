@@ -23,6 +23,7 @@ export const accountTails: Record<keyof typeof RU, string> = {
   "at.trp.lead": "{email} wants to hand the family book “{name}” over to you.",
   "at.trp.leadNoName": "The owner wants to hand the family book “{name}” over to you.",
   "at.trp.what": "You will become the owner: payment, invitations and deleting the book will be yours. The previous owner stays on as a co-author.",
+  "at.trp.rod": "This book belongs to a Clan: other families see the names, years of life and family ties of the people in its tree, including living people. They do not see the stories, voice or chapters. Once you are the owner, you can leave the Clan.",
   "at.trp.until": "Confirm by {date} — after that the handover is cancelled.",
   "at.trp.accept": "Accept the book",
   "at.trp.done": "Done: you are now the owner of the book.",

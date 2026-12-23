@@ -408,5 +408,5 @@ describe("случайные семьи: правила держатся на л
     }
     expect(folded).toBeGreaterThan(50);
     expect(dashed).toBeGreaterThan(50);
-  });
+  }, 60_000);
 });

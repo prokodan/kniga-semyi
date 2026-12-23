@@ -23,6 +23,7 @@ export const accountTails: Record<keyof typeof RU, string> = {
   "at.trp.lead": "{email}, “{name}” aile kitabını size devretmek istiyor.",
   "at.trp.leadNoName": "Kitabın sahibi “{name}” aile kitabını size devretmek istiyor.",
   "at.trp.what": "Kitabın sahibi olacaksınız: ödeme, davetler ve kitabı silme sizde olacak. Önceki sahip ortak yazar olarak kalır.",
+  "at.trp.rod": "Bu kitap bir Sülalede: diğer aileler, yaşayanlar dahil ağacındaki kişilerin adlarını, yaşam yıllarını ve akrabalık bağlarını görür. Hikâyeleri, sesi ve bölümleri görmezler. Kitabın sahibi olduğunuzda Sülaleden çıkabilirsiniz.",
   "at.trp.until": "{date} tarihine kadar onaylayın — sonra devir iptal edilir.",
   "at.trp.accept": "Kitabı kabul et",
   "at.trp.done": "Tamam: artık kitabın sahibisiniz.",

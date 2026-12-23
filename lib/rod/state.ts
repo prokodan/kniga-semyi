@@ -88,6 +88,13 @@ export interface PlanInput {
   lines?: ReadonlyMap<string, RodLine>;
 }
 
+/**
+ * По какому приглашению книга просилась или вошла в этот Род. Прежние её приглашения остаются в базе: семья могла выйти и вернуться по
+ * другой ссылке, и старое «через кого вы родня» уже ничего не значит. Своё узнаём по времени: ссылка гаснет тем же шагом, что и запрос.
+ */
+export const joinedBy = (v: RodInvite, m: Pick<RodMember, "rod_id" | "family_id" | "requested_at">): boolean =>
+  v.rod_id === m.rod_id && v.used_by === m.family_id && ms(v.used_at) === ms(m.requested_at);
+
 type Pair = { family: string; person: string };
 const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
 
@@ -139,7 +146,7 @@ export class RodPlan {
     const out = new Set<string>();
     for (const l of this.linksOf(rod, family)) if (l.origin === "anchor") out.add(l.family_a === family ? l.person_a : l.person_b);
     for (const v of this.w.invites) {
-      if (v.rod_id === rod && v.family_id === family && v.used_by && this.inRod(rod).some((m) => m.family_id === v.used_by)) out.add(v.anchor_person);
+      if (v.rod_id === rod && v.family_id === family && this.inRod(rod).some((m) => joinedBy(v, m))) out.add(v.anchor_person);
     }
     return [...out].sort();
   }
@@ -347,7 +354,7 @@ export class RodPlan {
     const m = this.pending(by, family);
     if (!this.owner(family)) throw new RodError("not_found");
     if (this.sameOwner(family, by.familyId)) throw new RodError("own_book");
-    const v = this.w.invites.find((x) => x.used_by === family && x.family_id === by.familyId && x.rod_id === m.rod_id);
+    const v = this.w.invites.find((x) => x.family_id === by.familyId && joinedBy(x, m));
     const here = (rod: string) => this.inRod(rod).some((x) => x.family_id === by.familyId);
     const mine = this.rodsOf(by.familyId);
     // Род запроса годится, только если пригласивший в нём или там никого: пока запрос ждал, он мог выйти или его исключили — вернуться
@@ -443,8 +450,8 @@ export class RodPlan {
    */
   attachAnchor(by: { accountId: string; familyId: string }, rod: string, person: string) {
     this.requireOwner(by);
-    this.active(rod, by.familyId);
-    const v = this.w.invites.find((x) => x.rod_id === rod && x.used_by === by.familyId);
+    const me = this.active(rod, by.familyId);
+    const v = this.w.invites.find((x) => joinedBy(x, me));
     if (!v || !this.inRod(rod).some((m) => m.family_id === v.family_id)) throw new RodError("not_found");
     for (const l of this.linksOf(rod, by.familyId)) {
       if (l.origin === "anchor" && (l.family_a === v.family_id || l.family_b === v.family_id)) this.dropLink(l.id);
