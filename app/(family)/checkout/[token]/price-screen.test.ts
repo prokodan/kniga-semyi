@@ -24,6 +24,15 @@ describe("экран «Цена изменилась»", () => {
     expect(form(true)).toBe(form());
   });
 
+  it("П2 (#1055): строка о возврате первой — только под скидкой второй книги и только с флагом", () => {
+    const form = (paidBooks: number, refundNote?: true) =>
+      renderToStaticMarkup(createElement(CheckoutForm, { token: "tok", plans: plansFrom(book), extras: [], v3: true, v2: { priceBook: book, paidBooks, ownedBooks: [] }, ...(refundNote ? { refundNote } : {}) }));
+    expect(form(1, true)).toContain("Если потом вернёте первую книгу");
+    expect(form(1)).not.toContain("second-book-refund");
+    expect(form(0, true)).toBe(form(0));
+    expect(form(2, true)).toBe(form(2));
+  });
+
   it.each(LOCALES)("%s: обе суммы, своя причина у каждого случая, без ключей и пустых подстановок", (locale) => {
     const t = makeT(locale);
     const seen = PRICE_WHYS.map((why) => {

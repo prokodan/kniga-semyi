@@ -78,6 +78,7 @@ export function CheckoutForm({
   editions,
   rod = null,
   recheck = false,
+  refundNote = false,
   v3 = false,
 }: {
   /** Д3c: флаг design_v3 — вид v3; поля, кнопки и поток оплаты те же */
@@ -116,6 +117,8 @@ export function CheckoutForm({
   rod?: RodView | null;
   /** П2 (#1762, флаг price_recheck): сумма с экрана уходит с заказом; цена изменилась — показываем новую и ждём согласия */
   recheck?: boolean;
+  /** П2 (#1055, флаг refund_second_book): под скидкой второй книги — что будет при возврате первой */
+  refundNote?: boolean;
 }) {
   const c = v3 ? V3 : LEGACY;
   const { t, locale } = useT();
@@ -537,6 +540,11 @@ export function CheckoutForm({
           <p className="flex items-baseline justify-between text-sm">
             <span className="text-ink-soft">{discount.rule === "second_book" ? t("pay.secondBook") : discount.rule === "rod" ? t("pay.rod.book") : t("pay.community.label")}</span>
             <span className="text-jade">−{formatKzt(restDiscount)}</span>
+          </p>
+        )}
+        {refundNote && discount?.rule === "second_book" && restDiscount > 0 && (
+          <p className="text-sm text-ink-soft" data-testid="second-book-refund">
+            {t("pay.secondBook.refund")}
           </p>
         )}
         {rodCredit > 0 && (

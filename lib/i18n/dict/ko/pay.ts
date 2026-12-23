@@ -22,6 +22,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "pay.credit.upgrade": "이미 결제한 요금제를 차감했어요",
   "pay.credit.digital": "결제한 디지털 책을 차감했어요",
   "pay.secondBook": "두 번째 책",
+  "pay.secondBook.refund": "나중에 첫 번째 책을 환불하시면 환불 금액에서 이 할인만큼 빼요.",
   // Р6б (флаг rod_discount, ROD.md §11): скидка и зачёт Рода
   "pay.rod.book": "가문의 책",
   "pay.rod.on": "가문의 책 −{pct}%",
@@ -166,6 +167,8 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "api.pay.refundMin": "부분 환불은 최소 {min} ₸부터예요",
   "api.pay.refundHeld": "이 주문은 이미 {held} ₸ 환불이 진행 중이에요. 끝날 때까지 기다려 주세요",
   "api.pay.refundBlocked": "이 구매는 주문 번호 {number}에서 차감됐어요. 그 주문을 먼저 환불한 뒤 이 주문을 환불해 주세요",
+  "api.pay.refundNothing": "환불할 금액이 없어요. 두 번째 책 할인 금액을 빼면 남는 금액이 없어요",
+  "api.pay.refundNotCounted": "환불 금액을 계산하지 못했어요. 잠시 후 다시 시도해 주세요",
   "api.pay.notPrint": "이 주문에는 인쇄본이 없어요",
   "api.pay.printNotPaid": "인쇄 표시는 결제된 주문에서만 할 수 있어요",
   "api.pay.stageShipped": "먼저 「인쇄소에 전달됨」으로 표시해 주세요",

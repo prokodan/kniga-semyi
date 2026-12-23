@@ -26,7 +26,7 @@ import { CabinetQueue } from "./_ui/CabinetQueue";
 import { PrintQueue } from "./_ui/PrintQueue";
 import { printStageAction } from "./print-action";
 import { audiobookRetryAction } from "./audiobook-action";
-import { paymentsV2, serverPayments } from "@/lib/payments/server";
+import { paymentsV2, refundSecondBookOn, serverPayments } from "@/lib/payments/server";
 import { cabinetStore } from "@/lib/db/cabinet";
 import { flag } from "@/lib/flags";
 import { allowed } from "@/lib/authz/server";
@@ -301,6 +301,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
           {shown.map((f) => (
             <FamilyCard key={f.id} f={f} returnTo={returnTo} labsOpen={typeof sp.lab === "string" && sp.lab.length === 8 && f.id.startsWith(sp.lab)} labAction={labAction} revealAction={revealFamilyAction} reissueAction={reissueFamilyAction}
               refundAction={refundOrderAction}
+              secondBook={refundSecondBookOn()}
               deleteAction={cabinet ? deleteFamilyByRequestAction : undefined}
               breakGlass={breakGlass}
               move={

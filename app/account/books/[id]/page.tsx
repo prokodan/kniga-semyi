@@ -14,6 +14,7 @@ import { exportView } from "@/lib/jobs/cabinet/export-view";
 import { deleteOnFor, EXPORT_KEEP_DAYS, exportLink } from "@/lib/jobs/cabinet/service";
 import { track } from "@/lib/analytics/track";
 import { flag } from "@/lib/flags";
+import { refundPlanOf, refundSecondBookOn } from "@/lib/payments/server";
 import { TEMPLATE_OF } from "@/lib/mail/lifecycle/rules";
 import { formatKzt } from "@/lib/payments/plans";
 import { printStatusOf } from "@/lib/payments/print";
@@ -380,6 +381,7 @@ async function CabinetSections({ id, rights, fresh, d }: { id: string; rights: R
         )}
         <p className={c.muted} data-testid="refund-rule">
           {t("acc.book.pay.refundRule")}
+          {refundSecondBookOn() ? ` ${t("acc.book.pay.refundSecond")}` : null}
         </p>
       </section>
 
@@ -570,6 +572,9 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
   const printLocked = print === "sent_to_print" || print === "shipped";
   const c = await cls();
   const { t, locale } = await getT();
+  // П2 (#1055, флаг refund_second_book): первую книгу возвращаем за вычетом скидки второй — сумму видно до заявки
+  const plan = owner && !o.refund_requested_at && !printLocked && (o.status === "paid" || o.status === "partially_refunded") ? await refundPlanOf(o.id) : null;
+  const netRefund = o.status === "refunded" && o.refunded_kzt > 0 && o.refunded_kzt < o.amount_kzt;
   return (
     <li className={c.order} data-testid="order" data-order={o.number}>
       <p className="flex flex-wrap items-baseline justify-between gap-2">
@@ -602,6 +607,7 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
             {o.discount_kzt > 0 && <p>{t("acc.book.receipt.discount", { amount: formatKzt(o.discount_kzt) })}</p>}
             <p className="font-semibold">{t("acc.book.receipt.total", { amount: formatKzt(o.amount_kzt) })}</p>
             {o.status === "partially_refunded" && o.refunded_kzt > 0 && <p>{t("acc.book.receipt.partRefund", { amount: formatKzt(o.refunded_kzt) })}</p>}
+            {netRefund && <p>{t("acc.book.receipt.netRefund", { amount: formatKzt(o.refunded_kzt) })}</p>}
             {o.refunded_at && <p>{t("acc.book.receipt.refundedOn", { date: dayText(o.refunded_at, locale) })}</p>}
           </div>
         </details>
@@ -635,6 +641,11 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
                 ))}
               </select>
             </label>
+            {plan && plan.withheldKzt > 0 ? (
+              <p className={c.text} data-testid="refund-second-book">
+                {t("acc.book.refund.second", { amount: formatKzt(plan.returnKzt), held: formatKzt(plan.withheldKzt) })}
+              </p>
+            ) : null}
             <button type="submit" className={c.secondary} data-testid="refund-send">
               {t("acc.book.refund.send")}
             </button>

@@ -1,7 +1,7 @@
 // S1а: хранилище заказов и прав на Kysely + pg (каркас А3в, docs/REPOSITORY.md). Тот же контракт PaymentsStore, что у
 // памяти и supabase-js — один контрактный тест (lib/db/payments/store.test.ts, PGlite). Отличие: «оплачено → права» и
 // «возврат → снять права» — одной транзакцией (withTx), а не двумя шагами.
-import { linesOf, OPEN_STATUSES, PAID_STATUSES } from "@/lib/payments/store";
+import { linesOf, NET_REFUND, OPEN_STATUSES, PAID_STATUSES } from "@/lib/payments/store";
 import type {
   EntitlementRow,
   LegacyOrder,
@@ -293,9 +293,21 @@ export class SqlPaymentsStore implements PaymentsStore {
         tx.selectFrom("refunds").select((eb) => eb.fn.sum<string>("amount_kzt").as("kzt")).where("order_id", "=", ref.order_id).where("status", "=", "done").executeTakeFirst(),
       );
       const order = await tagged("orders", () => tx.selectFrom("orders").select(["amount_kzt", "refunded_kzt", "status"]).where("id", "=", ref.order_id).executeTakeFirst());
+      // П2 (#1055): возврат «за вычетом скидки второй книги» закрывает заказ; позже по закрытому может вернуться удержанное
+      const net = Boolean(
+        await tagged("refunds", () => tx.selectFrom("refunds").select("id").where("order_id", "=", ref.order_id).where("status", "=", "done").where("reason_code", "=", NET_REFUND).executeTakeFirst()),
+      );
+      if (order?.status === "refunded" && net) {
+        const back = Math.min(Number(sum?.kzt) || 0, order.amount_kzt);
+        if (back <= order.refunded_kzt) return null;
+        const row = await tagged("orders", () =>
+          tx.updateTable("orders").set({ refunded_kzt: back, updated_at: new Date().toISOString() }).where("id", "=", ref.order_id).returning(this.cols).executeTakeFirst(),
+        );
+        return row ? asOrder(row) : null;
+      }
       if (!order || (order.status !== "paid" && order.status !== "partially_refunded")) return null;
       const total = Math.min(Number(sum?.kzt) || 0, order.amount_kzt);
-      const full = total >= order.amount_kzt;
+      const full = net || total >= order.amount_kzt;
       const row = await tagged("orders", () =>
         tx
           .updateTable("orders")

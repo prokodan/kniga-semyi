@@ -37,7 +37,8 @@ import type { RodHook } from "./rod/service";
 import { formatKzt } from "./plans";
 import { cartOfLines, whyChanged, type PriceChange } from "./recheck";
 import { IN_PRINT_REFUND_RU, isPrintLine, printStatusOf } from "./print";
-import { isPaidStatus, netPaidKzt, OPEN_STATUSES, orderNumberLabel, type EntitlementRow, type EntitlementSource, type LegacyOrder, type OrderRow, type OrderStatus, type PaymentsStore, type PrintStage, type StatusPatch } from "./store";
+import { secondBookDebt, withheldOf, type BuyerFamily } from "./second-refund";
+import { HELD_REFUND, isPaidStatus, NET_REFUND, netPaidKzt, OPEN_STATUSES, orderNumberLabel, type EntitlementRow, type EntitlementSource, type LegacyOrder, type OrderRow, type OrderStatus, type PaymentsStore, type PrintStage, type StatusPatch } from "./store";
 
 export type RightState = "active" | "revoked" | "none";
 
@@ -96,7 +97,7 @@ export interface PaymentsDeps {
    */
   onPaid?(order: OrderRow): Promise<void>;
   /** S3d: тревога в бот — только № заказа, сумма и коды (без id семьи и имён). */
-  alert?(key: "payments_duplicate", text: string): Promise<void>;
+  alert?(key: "payments_duplicate" | "payments_held_refund", text: string): Promise<void>;
   /**
    * Х1 (#1526): правила возврата аудиокниги. blocked — диктор уже начал (семья подтвердила «Книгу вслух»): возврата нет
    * (наша ошибка — промокод через поддержку); stopped — возврат прошёл: незаконченная сборка останавливается. Ошибка stopped
@@ -112,6 +113,18 @@ export interface PaymentsDeps {
   rod?: RodHook;
   /** П2 (#1762, флаг price_recheck): сверять цену перед оплатой. Нет — заказ оплачивается по цене, с которой создан, как раньше */
   priceRecheck?: boolean;
+  /**
+   * П2 (#1055, флаг refund_second_book): все семьи покупателя этой книги, она сама — тоже. По ним видно, что вторая куплена со скидкой,
+   * и первую возвращаем за её вычетом. Нет — возврат полный, как раньше.
+   */
+  buyerFamilies?(familyId: string): Promise<readonly string[]>;
+}
+
+/** П2 (#1055): что вернём по этому заказу сейчас; second — номер заказа второй книги, чью скидку вычитаем. */
+export interface RefundPlan {
+  returnKzt: number;
+  withheldKzt: number;
+  second: number | null;
 }
 
 export interface CartInput {
@@ -518,9 +531,9 @@ export function createPayments(deps: PaymentsDeps) {
    * settleRefund: пересчёт заказа (refunded_kzt, partially_refunded | refunded, права снимаются только при полном возврате).
    * Провайдер упал — строка остаётся requested: тот же вызов (сумма и причина) доведёт её тем же ключом, а не вторым возвратом.
    */
-  async function providerRefund(order: OrderRow, reason: string, amountKzt: number = netPaidKzt(order), by = "operator:-"): Promise<OrderRow> {
+  async function providerRefund(order: OrderRow, reason: string, amountKzt: number = netPaidKzt(order), by = "operator:-", code = reason): Promise<OrderRow> {
     const p = provider(order.provider);
-    const { refund: row } = await store.openRefund({ order_id: order.id, amount_kzt: amountKzt, reason_code: reason, requested_by: by });
+    const { refund: row } = await store.openRefund({ order_id: order.id, amount_kzt: amountKzt, reason_code: code, requested_by: by });
     const r = await p.refund({ providerRef: order.provider_ref ?? order.id, amountKzt, reason, idempotencyKey: row.id });
     await store.recordEvent({ provider: p.name, event_id: r.providerRefundId, order_id: order.id, kind: "refunded", amount_kzt: amountKzt, body_hash: sha256(r.providerRefundId) });
     if (r.status === "requested") return (await store.getOrder(order.id)) ?? order; // настоящий провайдер пришлёт уведомление «refunded»
@@ -530,10 +543,66 @@ export function createPayments(deps: PaymentsDeps) {
     return cur;
   }
 
+  /** П2 (#1055): книги и заказы покупателя; without — как будто этот заказ уже возвращён. */
+  async function buyerNow(familyId: string, without?: OrderRow): Promise<{ families: BuyerFamily[]; held: { order: OrderRow; kzt: number }[] }> {
+    const ids = [...new Set([familyId, ...(await deps.buyerFamilies!(familyId))])];
+    const book = await deps.priceBook(now());
+    const families = await Promise.all(
+      ids.map(async (id) => {
+        const [ents, legacy, orders] = await Promise.all([store.entitlementsOf(id), store.legacyOrders(id), store.ordersOf(id)]);
+        const rest = without ? ents.map((e) => (e.order_id === without.id ? { ...e, revoked_at: e.revoked_at ?? now().toISOString() } : e)) : ents;
+        return { owned: await ownedBooks(id, rest, legacy, book), orders: orders.filter((o) => o.id !== without?.id) };
+      }),
+    );
+    const closed = families.flatMap((f) => f.orders).filter((o) => o.status === "refunded" && o.refunded_kzt < o.amount_kzt);
+    const held = await Promise.all(closed.map(async (order) => ({ order, kzt: withheldOf(order, await store.refundsOf(order.id)) })));
+    return { families, held: held.filter((h) => h.kzt > 0) };
+  }
+
+  /**
+   * П2 (#1055, решение Данила 11.12): сколько вернём, если вернуть остаток заказа по просьбе семьи: первую книгу — за вычетом скидки
+   * второй. Флаг выключен, в заказе нет книги, вторая куплена без скидки — весь остаток.
+   */
+  async function refundPlan(order: OrderRow): Promise<RefundPlan> {
+    const left = netPaidKzt(order);
+    if (!deps.buyerFamilies || !isPaidStatus(order.status) || !order.items.some((l) => isBookLineSku(l.sku))) return { returnKzt: left, withheldKzt: 0, second: null };
+    const [before, { families, held }] = await Promise.all([ownedBooksOf(order.family_id), buyerNow(order.family_id, order)]);
+    // книга остаётся (вернули доплату за тариф) — «первую» не возвращают, вычитать нечего
+    if (distinctBooks(families[0]!.owned) >= distinctBooks(before)) return { returnKzt: left, withheldKzt: 0, second: null };
+    const need = secondBookDebt(families);
+    const withheldKzt = Math.min(left, Math.max(0, need.kzt - held.reduce((s, h) => s + h.kzt, 0)));
+    return { returnKzt: left - withheldKzt, withheldKzt, second: withheldKzt > 0 ? need.number : null };
+  }
+
+  /** П2 (#1055): вернули и вторую книгу — раньше удержанное больше не за что держать, возвращаем. Не вышло — тревога оператору. */
+  async function returnHeld(row: OrderRow): Promise<void> {
+    if (!deps.buyerFamilies) return;
+    let at: OrderRow = row;
+    try {
+      const { families, held } = await buyerNow(row.family_id);
+      let extra = held.reduce((s, h) => s + h.kzt, 0) - secondBookDebt(families).kzt;
+      for (const h of held) {
+        const kzt = Math.min(extra, h.kzt);
+        if (kzt <= 0) break;
+        at = h.order;
+        const p = provider(at.provider);
+        const { refund: r } = await store.openRefund({ order_id: at.id, amount_kzt: kzt, reason_code: HELD_REFUND, requested_by: "system:second-book" });
+        const res = await p.refund({ providerRef: at.provider_ref ?? at.id, amountKzt: kzt, reason: HELD_REFUND, idempotencyKey: r.id });
+        await store.recordEvent({ provider: p.name, event_id: res.providerRefundId, order_id: at.id, kind: "refunded", amount_kzt: kzt, body_hash: sha256(res.providerRefundId) });
+        if (res.status === "done") await store.settleRefund(r.id, res.providerRefundId, now().toISOString(), HELD_REFUND);
+        extra -= kzt;
+      }
+    } catch (e) {
+      console.error(`[payments] удержанное за вторую книгу, заказ № ${at.number}:`, e instanceof Error ? e.message.slice(0, 80) : "ошибка");
+      await deps.alert?.("payments_held_refund", `💳 После возврата не вышло проверить удержанную скидку «вторая книга» (заказ № ${at.number}): если у семьи не осталось книг — верните разницу вручную`).catch(() => undefined);
+    }
+  }
+
   /** П2 (#1604): полный возврат прошёл (права сняты) — onRefunded; сбой не ломает возврат. */
   async function afterRefund(row: OrderRow | null): Promise<void> {
     // Р6а: вернули хоть часть денег за книгу — неизрасходованный зачёт сгорает; вернули покупку с зачётом — он снова ваш
     if (row) await deps.rod?.refunded(row).catch((e: unknown) => console.error("[payments] зачёт Рода после возврата:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
+    if (row?.status === "refunded") await returnHeld(row);
     if (row?.status !== "refunded" || !deps.onRefunded) return;
     await deps.onRefunded(row).catch((e: unknown) => console.error("[payments] после возврата:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
   }
@@ -638,7 +707,8 @@ export function createPayments(deps: PaymentsDeps) {
       await settlePaid(order, ["created", "pending", "failed", "expired", "cancelled"], { status: "paid", paid_at: t, provider_ref: ev.providerRef });
     } else if (ev.kind === "failed") {
       await store.setStatus(order.id, ["created", "pending"], { status: "failed" });
-    } else if (isPaidStatus(order.status)) {
+    } else if (isPaidStatus(order.status) || (order.status === "refunded" && ev.amountKzt !== null && ev.amountKzt <= withheldOf(order, await store.refundsOf(order.id)))) {
+      // П2 (#1055): по закрытому «за вычетом» заказу банк подтверждает возврат удержанного; запоздалый повтор первого возврата больше удержанного — мимо
       await applyRefundNotice(order, ev.eventId, ev.amountKzt, `provider:${p.name}`, t);
     }
     const cur = await store.getOrder(order.id);
@@ -663,11 +733,20 @@ export function createPayments(deps: PaymentsDeps) {
     await afterRefund(done ?? (await store.getOrder(order.id)));
   }
 
+  /** П2 (#1055): книги покупателя не прочитались — не возвращаем наугад: лишние деньги назад не попросишь. */
+  function notCounted(order: OrderRow, e: unknown): never {
+    console.error(`[payments] возврат заказа № ${order.number} — счёт книг:`, e instanceof Error ? e.message.slice(0, 80) : "ошибка");
+    throw PaymentError.of("not_refundable", "api.pay.refundNotCounted");
+  }
+
   async function getStatus(orderId: string): Promise<OrderRow | null> {
     return store.getOrder(orderId);
   }
 
-  /** Возврат одним платежом на остаток; Т12 (#1126): amountKzt — часть (меньше остатка) или ровно остаток. by — «actor_kind:actor_id». */
+  /**
+   * Возврат одним платежом на остаток; Т12 (#1126): amountKzt — часть (меньше остатка) или ровно остаток. by — «actor_kind:actor_id».
+   * П2 (#1055): остаток целиком по просьбе семьи — за вычетом скидки второй книги (refundPlan); брак, двойная оплата и часть — как есть.
+   */
   async function refund(orderId: string, reason: string, amountKzt?: number, by?: string): Promise<OrderRow> {
     const order = await store.getOrder(orderId);
     if (!order) throw PaymentError.of("unknown_order", "api.pay.orderNotFound");
@@ -679,14 +758,19 @@ export function createPayments(deps: PaymentsDeps) {
     // Л1f: возврат — только реально оплаченное; заказ по промокоду на 0 ₸ денег не брал (код после возврата не восстанавливается)
     if (order.mode === "promo" || order.amount_kzt === 0) throw PaymentError.of("not_refundable", "api.pay.refundPromo");
     const left = netPaidKzt(order);
-    const want = amountKzt ?? left;
+    let want = amountKzt ?? left;
+    const full = want === left;
     if (!Number.isInteger(want) || want <= 0) throw PaymentError.of("bad_amount", "api.pay.refundAmount");
     if (want > left) throw PaymentError.of("bad_amount", "api.pay.refundTooMuch", { left });
+    const plan = full && reason === "family_request" ? await refundPlan(order).catch((e: unknown) => notCounted(order, e)) : null;
+    const code = plan && plan.withheldKzt > 0 ? NET_REFUND : reason;
+    if (plan) want = plan.returnKzt;
+    if (want === 0) throw PaymentError.of("not_refundable", "api.pay.refundNothing");
     const min = provider(order.provider).supports.minPartialRefundKzt ?? 1;
     if (want < left && want < min) throw PaymentError.of("bad_amount", "api.pay.refundMin", { min });
     // возвраты, ещё не доведённые до конца (requested моложе 30 минут), держат свою сумму: два оператора не вернут больше остатка
     const fresh = (r: { created_at: string }) => ms(r.created_at) > now().getTime() - 30 * 60_000;
-    const held = (await store.refundsOf(order.id)).filter((r) => r.status === "requested" && fresh(r) && !(r.amount_kzt === want && r.reason_code === reason));
+    const held = (await store.refundsOf(order.id)).filter((r) => r.status === "requested" && fresh(r) && !(r.amount_kzt === want && r.reason_code === code));
     const heldKzt = held.reduce((a, r) => a + r.amount_kzt, 0);
     if (want > left - heldKzt) throw PaymentError.of("bad_amount", "api.pay.refundHeld", { held: heldKzt });
     // S3a: уплаченное за эту книгу зачтено в более позднем оплаченном заказе (доплата за тариф, печать после цифры) —
@@ -700,8 +784,8 @@ export function createPayments(deps: PaymentsDeps) {
     if ((ps === "sent_to_print" || ps === "shipped") && reason !== "defect") throw new PaymentError("not_refundable", IN_PRINT_REFUND_RU);
     const audio = deps.audiobookRefund && order.items.some((l) => l.sku.startsWith("extra.audiobook"));
     if (audio && (await deps.audiobookRefund!.blocked(order))) throw PaymentError.of("not_refundable", "api.pay.refundAudiobook");
-    const done = await providerRefund(order, reason, want, by);
-    if (audio && want === left) await deps.audiobookRefund!.stopped(order).catch((e: unknown) => console.error("[payments] аудиокнига после возврата:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
+    const done = await providerRefund(order, reason, want, by, code);
+    if (audio && full) await deps.audiobookRefund!.stopped(order).catch((e: unknown) => console.error("[payments] аудиокнига после возврата:", e instanceof Error ? e.message.slice(0, 80) : "ошибка"));
     return done;
   }
 
@@ -798,7 +882,7 @@ export function createPayments(deps: PaymentsDeps) {
     return r;
   }
 
-  return { preview, recheck, reissue, reconcile, createOrder, createPayment, handleWebhook, getStatus, refund, setPrintStage, rightState, paidBookOrder, grantsOf, ownedBooksOf, editionOf };
+  return { preview, recheck, reissue, reconcile, createOrder, createPayment, handleWebhook, getStatus, refund, refundPlan, setPrintStage, rightState, paidBookOrder, grantsOf, ownedBooksOf, editionOf };
 }
 
 export type Payments = ReturnType<typeof createPayments>;

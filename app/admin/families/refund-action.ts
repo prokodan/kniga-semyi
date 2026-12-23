@@ -9,7 +9,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { env } from "@/lib/env";
 import { appendAccessLog } from "@/lib/db/access-log";
-import { paymentsV2, serverPayments } from "@/lib/payments/server";
+import { paymentsV2, refundSecondBookOn, serverPayments } from "@/lib/payments/server";
 import { rodCreditFor } from "@/lib/payments/rod/server";
 import { PaymentError } from "@/lib/payments/service";
 import { clientIp } from "../ai/_lib/attempts";
@@ -44,6 +44,15 @@ export async function refundOrderAction(fd: FormData) {
   const p = serverPayments();
   const order = await p.getStatus(orderId);
   if (!order) back(ret, "err", "Заказ не найден.");
+  // П2 (#1055): первую книгу возвращаем за вычетом скидки второй — сначала показываем сумму, возврат по отметке
+  if (refundSecondBookOn() && amount === undefined && reason === "family_request" && fd.get("net") !== "yes") {
+    const plan = await p.refundPlan(order).catch(() => null);
+    if (!plan) back(ret, "err", "Сумма возврата не посчиталась, возврат не сделан. Попробуйте ещё раз.", `family-${order.family_id}`);
+    if (plan.withheldKzt > 0) {
+      const where = plan.second ? ` (заказ № ${plan.second})` : "";
+      back(ret, "err", `Заказ № ${order.number} пока не возвращён. Вернём ${plan.returnKzt} ₸, удержим ${plan.withheldKzt} ₸: на столько дешевле куплена вторая книга${where}. Согласны — отметьте «Вычет проверил» и нажмите ещё раз.`, `family-${order.family_id}`);
+    }
+  }
   const h = await headers();
   try {
     await appendAccessLog({
@@ -63,7 +72,9 @@ export async function refundOrderAction(fd: FormData) {
     const done = await p.refund(order.id, reason, amount, `operator:${await adminActorId()}`);
     revalidatePath("/admin/families");
     const text =
-      done.status === "refunded"
+      done.status === "refunded" && done.refunded_kzt > 0 && done.refunded_kzt < done.amount_kzt
+        ? `возвращено ${done.refunded_kzt} ₸ из ${done.amount_kzt} ₸, удержана скидка второй книги, права сняты`
+        : done.status === "refunded"
         ? "возврат проведён, права сняты"
         : done.status === "partially_refunded"
           ? `возвращено ${done.refunded_kzt} ₸ из ${done.amount_kzt} ₸, права остаются`

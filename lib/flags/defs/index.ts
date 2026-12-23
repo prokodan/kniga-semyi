@@ -36,6 +36,7 @@ import poll_backoff from "./poll_backoff";
 import price_recheck from "./price_recheck";
 import promo_v1 from "./promo_v1";
 import quality_loop from "./quality_loop";
+import refund_second_book from "./refund_second_book";
 import regions_v1 from "./regions_v1";
 import repo_sql from "./repo_sql";
 import review_v2 from "./review_v2";
@@ -92,6 +93,7 @@ export const DEFS = {
   price_recheck,
   promo_v1,
   quality_loop,
+  refund_second_book,
   regions_v1,
   repo_sql,
   review_v2,

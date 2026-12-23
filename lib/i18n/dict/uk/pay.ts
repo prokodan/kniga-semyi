@@ -22,6 +22,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "pay.credit.upgrade": "Зараховано вже оплачений тариф",
   "pay.credit.digital": "Зараховано оплачену цифрову книгу",
   "pay.secondBook": "Друга книга",
+  "pay.secondBook.refund": "Якщо потім повернете першу книгу, із суми повернення відрахуємо цю знижку.",
   // Р6б (флаг rod_discount, ROD.md §11): скидка и зачёт Рода
   "pay.rod.book": "Книга Роду",
   "pay.rod.on": "Книга Роду −{pct} %",
@@ -166,6 +167,8 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "api.pay.refundMin": "Мінімальне часткове повернення — {min} ₸",
   "api.pay.refundHeld": "За замовленням уже триває повернення на {held} ₸ — дочекайтеся його завершення",
   "api.pay.refundBlocked": "Цю покупку зараховано в замовленні № {number} — спершу поверніть його, потім це",
+  "api.pay.refundNothing": "Повертати нічого: із суми відраховано знижку на другу книгу",
+  "api.pay.refundNotCounted": "Не вдалося порахувати суму повернення. Спробуйте ще раз за хвилину",
   "api.pay.notPrint": "У цьому замовленні немає друкованої книги",
   "api.pay.printNotPaid": "Друк можна позначати лише в оплаченому замовленні",
   "api.pay.stageShipped": "Спершу позначте «Передано в друкарню»",

@@ -22,6 +22,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "pay.credit.upgrade": "Бұрын төленген тариф есепке алынды",
   "pay.credit.digital": "Төленген цифрлық кітап есепке алынды",
   "pay.secondBook": "Екінші кітап",
+  "pay.secondBook.refund": "Кейін бірінші кітапты қайтарсаңыз, қайтару сомасынан осы жеңілдікті шегереміз.",
   // Р6б (флаг rod_discount, ROD.md §11): скидка и зачёт Рода
   "pay.rod.book": "Әулет кітабы",
   "pay.rod.on": "Әулет кітабы −{pct} %",
@@ -166,6 +167,8 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "api.pay.refundMin": "Ең аз ішінара қайтару — {min} ₸",
   "api.pay.refundHeld": "Тапсырыс бойынша {held} ₸ қайтару жүріп жатыр — оның аяқталуын күтіңіз",
   "api.pay.refundBlocked": "Бұл сатып алу № {number} тапсырыста есепке алынған — алдымен соны, содан кейін мұны қайтарыңыз",
+  "api.pay.refundNothing": "Қайтаратын сома жоқ: екінші кітаптың жеңілдігі шегерілді",
+  "api.pay.refundNotCounted": "Қайтару сомасын есептеу мүмкін болмады. Бір минуттан кейін қайталап көріңіз",
   "api.pay.notPrint": "Бұл тапсырыста баспа кітап жоқ",
   "api.pay.printNotPaid": "Басып шығаруды тек төленген тапсырыста белгілеуге болады",
   "api.pay.stageShipped": "Алдымен «Баспаханаға берілді» деп белгілеңіз",

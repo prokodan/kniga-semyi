@@ -81,7 +81,7 @@ describe("А1е: карточки /admin/families без имён и ссыло�
 
 // Т12 (#1126, флаг payments_v2): «Вернуть часть» — форма с суммой и причиной у оплаченного и частично возвращённого заказа.
 describe("Т12: «Вернуть часть» в карточке семьи", () => {
-  const withOrder = (status: "paid" | "partially_refunded" | "refunded", refunded = 0) => {
+  const withOrder = (status: "paid" | "partially_refunded" | "refunded", refunded = 0, secondBook?: boolean) => {
     const r = rows();
     r.ordersV2 = [
       {
@@ -99,7 +99,7 @@ describe("Т12: «Вернуть часть» в карточке семьи", (
       },
     ];
     return buildAdminFamilies(r, { revealed: new Set(), salt: "e2e-salt" })
-      .map((f) => renderToStaticMarkup(createElement(FamilyCard, { f, returnTo: "/admin/families", labAction: noop, revealAction: noop, refundAction: noop })))
+      .map((f) => renderToStaticMarkup(createElement(FamilyCard, { f, returnTo: "/admin/families", labAction: noop, revealAction: noop, refundAction: noop, ...(secondBook ? { secondBook } : {}) })))
       .join("\n");
   };
 
@@ -115,6 +115,13 @@ describe("Т12: «Вернуть часть» в карточке семьи", (
     const out = withOrder("partially_refunded", 4_900);
     expect(out).toMatch(/Вернуть остаток[^<]*10[^<]*000[^<]*и снять права/);
     expect(out).toMatch(/max="9999"[^>]*name="amount"/);
+  });
+
+  it("П2 (#1055): с флагом — отметка «Вычет проверил», без флага её нет; возврат за вычетом виден суммой", () => {
+    expect(withOrder("paid", 0, true)).toMatch(/type="checkbox"[^>]*name="net"/);
+    expect(withOrder("paid")).not.toContain('name="net"');
+    expect(withOrder("refunded", 11_920).replace(/\s/g, " ")).toContain("возврат 11 920 ₸, удержана скидка второй книги");
+    expect(withOrder("refunded", 14_900)).not.toContain("удержана");
   });
 
   it("возвращён целиком — форм возврата нет", () => {

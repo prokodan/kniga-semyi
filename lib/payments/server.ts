@@ -34,7 +34,7 @@ import { consumePromoFor } from "./promo/server";
 import { orderWithPromo, promoView, type PromoCtx, type PromoView } from "./promo/checkout";
 import { rodHook } from "./rod/server";
 import { sumKey } from "./rod/view";
-import { createPayments, legacyAsOrder, PaymentError, planOfOrderRow, type Payments, type Recheck, type ReconcileResult, type RightState } from "./service";
+import { createPayments, legacyAsOrder, PaymentError, planOfOrderRow, type Payments, type Recheck, type ReconcileResult, type RefundPlan, type RightState } from "./service";
 import type { OrderRow, PaymentsStore } from "./store";
 
 /** Новый путь оплаты и новые цены (флаг payments_v2; решается окружением). */
@@ -44,6 +44,9 @@ export function paymentsV2(): boolean {
 
 /** П2 (#1762): цену сверяем перед самой оплатой, новую показываем и просим подтвердить. Решается окружением. */
 export const priceRecheckOn = (): boolean => paymentsV2() && flag("price_recheck");
+
+/** П2 (#1055, решение 11.12): первую книгу возвращаем за вычетом скидки второй. Решается окружением. */
+export const refundSecondBookOn = (): boolean => paymentsV2() && flag("refund_second_book");
 
 const isProd = () => env.vercelEnv() === "production";
 
@@ -148,6 +151,7 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
     // Р6а (флаг rod_discount): скидка и зачёт Рода; флаг выключен — undefined, цены как раньше
     rod: rodHook(),
     priceRecheck: priceRecheckOn(),
+    buyerFamilies: refundSecondBookOn() ? async (familyId) => (await import("./second-book")).buyerFamilies(familyId) : undefined,
     alert: async (_key, text) => void (await sendAccessAlert(text)),
     // Х1 (#1526): возврат аудиокниги — до подтверждения «Книги вслух»; возврат прошёл — сборка останавливается
     // П1 (#1598): по позициям заказа — язык и дорожки (возврат за второй язык не трогает первый), регион — семьи;
@@ -299,6 +303,22 @@ export async function familyEdition(familyId: string): Promise<Edition | null> {
     return await serverPayments().editionOf(familyId);
   } catch (e) {
     console.warn("[payments] версия книги:", e instanceof Error ? e.message : e);
+    return null;
+  }
+}
+
+/**
+ * П2 (#1055): сколько вернём по заказу и сколько удержим за скидку второй книги — для экранов до возврата. Флаг выключен — null.
+ * Сбой — тоже null: экран без суммы, сам возврат сверит её заново.
+ */
+export async function refundPlanOf(orderId: string): Promise<RefundPlan | null> {
+  if (!refundSecondBookOn()) return null;
+  try {
+    const p = serverPayments();
+    const order = await p.getStatus(orderId);
+    return order ? await p.refundPlan(order) : null;
+  } catch (e) {
+    console.warn("[payments] сумма возврата:", e instanceof Error ? e.message : e);
     return null;
   }
 }
