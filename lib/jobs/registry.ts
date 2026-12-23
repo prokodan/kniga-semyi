@@ -4,6 +4,7 @@ import "server-only";
 // Тяжёлые модули (сказки, бот, контур качества) грузятся внутри run — функция тика не тянет их при старте.
 // Таблица заданий с расписанием и происхождением — docs/JOBS.md (держать в одном PR с этим файлом).
 import { chapterJobs } from "@/lib/book/assemble/refresh-jobs";
+import { centerJobs } from "@/lib/centers/jobs";
 import { getDb } from "@/lib/db";
 import { authEnv } from "@/lib/auth/config";
 import { flag } from "@/lib/flags";
@@ -43,6 +44,7 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       },
     },
     ...chapterJobs(),
+    ...centerJobs(), // Ц2 (флаг centers_v1): задания центров — lib/centers/jobs/*
     {
       name: "tales.due",
       description: "«Сказки 2.0», остановившиеся между шагами (вкладку закрыли), — по заданию tale.step на семью",

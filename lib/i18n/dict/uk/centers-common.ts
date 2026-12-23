@@ -67,6 +67,7 @@ export const centersCommon: Record<keyof typeof RU, string> = {
   "ce.nav.stats": "Статистика",
   "ce.nav.help": "Допомога",
   "ce.nav.settings": "Налаштування",
+  "ce.nav.setup": "Перші кроки",
   "ce.nav.locked": "Відкриється після підтвердження",
   "ce.nav.shut": "Закрито: центр не працює",
   "ce.where": "Центр: {name}",

@@ -67,6 +67,7 @@ export const centersCommon: Record<keyof typeof RU, string> = {
   "ce.nav.stats": "Статистика",
   "ce.nav.help": "Көмек",
   "ce.nav.settings": "Баптаулар",
+  "ce.nav.setup": "Алғашқы қадамдар",
   "ce.nav.locked": "Орталық расталғаннан кейін ашылады",
   "ce.nav.shut": "Жабық: орталық жұмыс істемейді",
   "ce.where": "Орталық: {name}",

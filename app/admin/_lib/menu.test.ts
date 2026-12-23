@@ -22,6 +22,13 @@ describe("меню админки", () => {
     for (const l of links) expect(existsSync(page(l.href)), l.href).toBe(true);
   });
 
+  it("Ц2: «Центры» — только с флагом centers_v1; без него меню прежнее", () => {
+    expect(operationsLinks({ rod: false, centers: false })).toEqual(OPERATIONS);
+    const links = operationsLinks({ rod: false, centers: true });
+    expect(links.map((l) => l.href)).toContain("/admin/centers");
+    for (const l of links) expect(existsSync(page(l.href)), l.href).toBe(true);
+  });
+
   it("«Лаборатория»: главы сборщика, качество, носители, языки (Л2e), ИИ, голос, сказки — прежние адреса и подписи", () => {
     const links = labLinks({ quality: true });
     expect(links.map((l) => l.href)).toEqual(["/admin/chapters", "/admin/quality", "/admin/reviews", "/admin/languages", "/admin/ai", "/admin/voice", "/admin/tales"]);

@@ -67,6 +67,7 @@ export const centersCommon: Record<keyof typeof RU, string> = {
   "ce.nav.stats": "통계",
   "ce.nav.help": "도움말",
   "ce.nav.settings": "설정",
+  "ce.nav.setup": "첫 단계",
   "ce.nav.locked": "센터 승인 후 열립니다",
   "ce.nav.shut": "닫힘: 센터 운영 종료",
   "ce.where": "센터: {name}",

@@ -64,6 +64,7 @@ export const centersCommon = {
   "ce.nav.stats": "Статистика",
   "ce.nav.help": "Помощь",
   "ce.nav.settings": "Настройки",
+  "ce.nav.setup": "Первые шаги",
   "ce.nav.locked": "Откроется после подтверждения",
   "ce.nav.shut": "Закрыто: центр не работает",
   "ce.where": "Центр: {name}",
