@@ -65,7 +65,7 @@ export function RodOwnActions({ n, own, busy, onAct }: { n: TreeNode; own: TreeR
 }
 
 /** Человек из книги другой семьи: править его нельзя, подсказать можно. Просьбу «убрать» передаст и соавтор. */
-export function RodForeignActions({ card, rod, canManage, busy, onAct }: { card: FamilyCard; rod: TreeRod; canManage: boolean; busy: boolean; onAct: Send }) {
+export function RodForeignActions({ card, rod, canManage, canHint, busy, onAct }: { card: FamilyCard; rod: TreeRod; canManage: boolean; canHint: boolean; busy: boolean; onAct: Send }) {
   const { t } = useT();
   const [open, setOpen] = useState<"hint" | "remove" | null>(null);
   const [text, setText] = useState("");
@@ -86,7 +86,7 @@ export function RodForeignActions({ card, rod, canManage, busy, onAct }: { card:
       )}
       {open === null && (
         <div className="flex flex-wrap gap-3">
-          {canManage && (
+          {canHint && (
             <button type="button" className={secondary} disabled={busy} onClick={() => setOpen("hint")} data-testid="rod-refine">
               {t("rt.hint.open")}
             </button>

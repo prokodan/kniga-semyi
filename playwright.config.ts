@@ -5,7 +5,7 @@
 // Нужен сайт с ЛОКАЛЬНОЙ базой Supabase (supabase start): тесты сбрасывают демо и создают семьи. На облачную базу
 // не запускаемся — см. assertLocalDb. В CI всё это делает job e2e в .github/workflows/ci.yml.
 import { defineConfig, devices, type Project } from "@playwright/test";
-import { E2E_ENV, E2E_FLAGS_ON_SQL_OFF, E2E_GOOGLE_ENV, E2E_PROD_MODE } from "./e2e/env";
+import { E2E_ENV, E2E_FLAGS_ON_SQL_OFF, E2E_GOOGLE_ENV, E2E_KEYS_ENV, E2E_PROD_MODE } from "./e2e/env";
 
 const PORT = Number(process.env.E2E_PORT ?? 3000);
 const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
@@ -170,7 +170,7 @@ export default defineConfig({
       reuseExistingServer: !ci,
       timeout: 120_000,
       // S1г: «Войти через Google» — только на основном сайте (на втором сайте GOOGLE_* нет: кнопки нет, e2e/google-login.journey.spec.ts)
-      env: { ...E2E_ENV, ...E2E_GOOGLE_ENV, NEXT_TELEMETRY_DISABLED: "1" },
+      env: { ...E2E_ENV, ...E2E_GOOGLE_ENV, ...(E2E_PROD_MODE ? {} : E2E_KEYS_ENV), NEXT_TELEMETRY_DISABLED: "1" },
       stdout: "pipe",
     },
     // S3b: та же сборка, те же флаги без repo_sql — для проекта saas-supabase-js.

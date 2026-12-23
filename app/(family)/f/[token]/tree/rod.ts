@@ -44,9 +44,11 @@ export async function rodOnTree(me: RodViewer | null, q: TreeRodQuery, t: T): Pr
   const mine = await soft<RodOwn | null>("Род не прочитался", rodOwn(me, q.familyId), null); // i18n-ok
   if (!me || !mine) return null;
   const by = { accountId: me.accountId, familyId: q.familyId };
-  const hints = mine.owner ? await soft("подсказки не прочитались", hintService()?.list(by) ?? Promise.resolve([]), []) : []; // i18n-ok
+  const service = mine.owner ? hintService() : null;
+  const hints = service ? await soft("подсказки не прочитались", service.list(by), []) : []; // i18n-ok
   const own: TreeRodOwn = {
     canManage: mine.owner,
+    canHint: service !== null,
     hidden: mine.hidden,
     deceased: mine.deceased,
     hints: hints.flatMap(({ id, personId, text }) => (text === null ? [] : [{ id, personId, text }])),

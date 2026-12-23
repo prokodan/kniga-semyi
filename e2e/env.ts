@@ -22,7 +22,9 @@ export const E2E_PROD_MODE = process.env.E2E_MODE === "prod";
 // Л1c: start_v3 меняет блок «Языки и традиции» на /start (карточка вместо галочек и радио) — на основном сайте он выключен,
 // чтобы прежние спеки /start (галочки «Казахская», радио языков) шли как в проде. Новый путь гоняет второй сайт
 // (E2E_FLAGS_ON_SQL_OFF — с start_v3): e2e/start-v3-saas.journey.spec.ts и сквозной saas.journey в проекте saas-supabase-js.
-const MAIN_SITE_OFF: readonly string[] = ["start_v3"];
+// Р5г: files_enc — тоже: подсказкам Рода нужны ключи семей (E2E_KEYS_ENV), а файлы остальных тестов пусть лежат как лежали —
+// открыто, как в Production.
+const MAIN_SITE_OFF: readonly string[] = ["start_v3", "files_enc"];
 export const E2E_FLAGS_ON = FLAG_NAMES.filter(
   (n) => !MAIN_SITE_OFF.includes(n) && !(process.env.UI_INVENTORY_UPDATE === "1" && (n as string) === "design_v3"),
 ).join(",");
@@ -78,4 +80,13 @@ export const E2E_GOOGLE_ENV = {
   // Т15 (#1170): token endpoint и JWKS — на локальном мок-провайдере (e2e/oidc-mock.ts), который поднимает спек
   // google-login.journey.spec.ts. Только e2e: в Production переменная игнорируется (lib/auth/google.ts → googleEndpoints).
   GOOGLE_OIDC_MOCK_ORIGIN: `http://127.0.0.1:${E2E_OIDC_MOCK_PORT}`,
+} as const;
+
+/**
+ * Р5г: ключи семей — только основному сайту e2e: текст подсказки родне («Что уточнить?») хранится лишь шифртекстом, без ключей
+ * подсказок нет (lib/db/rod/hints-server.ts). Значения — только для e2e.
+ */
+export const E2E_KEYS_ENV = {
+  FAMILY_KEK: "e2e1111111111111111111111111111111111111111111111111111111111e2e",
+  MEDIA_URL_SECRET: "e2e-media-url-secret-not-a-secret-0123456789",
 } as const;

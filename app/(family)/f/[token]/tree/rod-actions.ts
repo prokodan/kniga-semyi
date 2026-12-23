@@ -45,7 +45,8 @@ export async function rodCardAction(token: string, input: RodCardOp): Promise<Ro
         return { ok: true, message: t(on ? "rt.dead.done" : "rt.undead.done") };
       case "hint": {
         const hints = hintService();
-        if (!hints || !isPersonId(input.to?.familyId) || !isPersonId(input.to.personId) || !isPersonId(input.rod)) return no(t("rt.person"));
+        if (!hints) return no(t("rt.hint.closed"));
+        if (!isPersonId(input.to?.familyId) || !isPersonId(input.to.personId) || !isPersonId(input.rod)) return no(t("rt.person"));
         await hints.send(by, { to: { family: input.to.familyId, person: input.to.personId }, text: String(input.text ?? ""), rod: input.rod });
         return { ok: true, message: t("rt.hint.sent") };
       }

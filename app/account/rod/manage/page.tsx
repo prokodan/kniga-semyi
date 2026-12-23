@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { bookHrefs } from "@/lib/account/family-tree";
 import { peopleOf } from "@/lib/account/rod-books";
 import { excludable, familyCaptions } from "@/lib/account/rod-view";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
 import { rodLayer, rodLoss, rodOwn } from "@/lib/tree/rod-layer";
+import { noticeOf } from "../_lib/server";
 import { bookOf, idOf, nameLine, soft, titlesOf } from "../_lib/desk";
 import { Hidden, LossLines, Press } from "../_ui/parts";
 import { Reauth } from "../_ui/Reauth";
@@ -33,7 +34,10 @@ export default async function ManagePage({ searchParams }: { searchParams: Searc
   const { s, me, books, book, by } = await bookOf(sp.book, here);
   const rods = await s.forBook(by.familyId);
   const rod = rods.find((r) => r.rodId === rodId);
-  if (!rod || !rodId) notFound();
+  if (!rod || !rodId) {
+    if (noticeOf(sp.r)) redirect(`/account/rod?r=${sp.r}`); // исключили последнюю семью — Рода больше нет, ответ покажет «Род»
+    notFound();
+  }
   const { t, tp } = await getT();
   const v3 = await designV3();
   const c = rodCls(v3);

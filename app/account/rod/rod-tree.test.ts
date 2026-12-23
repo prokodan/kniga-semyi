@@ -565,6 +565,9 @@ describe("выход и исключение: обещанное число — 
     const html = await page(ManagePage, q(a, rod, { do: "exclude", guest: b.familyId }));
     const said = [count(html, "rod-loss-mine"), count(html, "rod-loss-theirs")];
     expect(await went(excludeAction(f(a, rod, { guest: b.familyId })))).toMatch(/r=excluded$/);
+    // семья была последней — Рода больше нет: ответ покажет «Род», а не «страница не найдена»
+    expect(await page(ManagePage, q(a, rod, { r: "excluded" }))).toMatch(/\/account\/rod\?r=excluded/);
+    expect(await page(ManagePage, q(a, rod))).toBe("NOT_FOUND");
     expect(said).toEqual([await gone(atA, a), await gone(atB, b)]);
     as(b.accountId);
     expect(await tree(b, { layer: "rod", open: "all" })).not.toMatch(/Тимур|Динара|Арсен/);

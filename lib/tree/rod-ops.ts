@@ -26,6 +26,8 @@ export interface RodCardResult {
 export interface TreeRodOwn {
   /** Скрывать, отвечать на подсказки — владелец; соавтор только видит */
   canManage: boolean;
+  /** Подсказки работают: у семей есть ключи, которыми закрываем текст (FAMILY_KEK). Нет — кнопки «Уточнить…» нет */
+  canHint: boolean;
   /** id своих людей, которых книга скрыла от Рода */
   hidden: string[];
   deceased: string[];
