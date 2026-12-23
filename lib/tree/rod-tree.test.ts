@@ -232,11 +232,17 @@ describe("случай 4: книга в двух Родах — каждый в�
   it("два якоря — линии складываются; якоря нет — линия от рассказчика, который назвал родство; нет и его — никого", () => {
     const book = open(couple.src);
     expect(ancestorLine(book, { anchors: [couple.id("father"), couple.id("hfather")] }).has(couple.id("hniece"))).toBe(true);
-    const own = ancestorLine(book, { anchors: [], narrators: [couple.src.storytellers[0]!.id] });
+    const own = ancestorLine(book, { anchors: [], narrators: [{ id: couple.src.storytellers[0]!.id, up: true }] });
     expect(own.has(couple.id("mother"))).toBe(true);
     expect(own.has(couple.id("hfather"))).toBe(false);
     expect(ancestorLine(book, { anchors: [] }).size).toBe(0);
-    expect(ancestorLine(book, { anchors: ["чужой"], narrators: ["чужой"] }).size).toBe(0);
+    expect(ancestorLine(book, { anchors: ["чужой"], narrators: [{ id: "чужой", up: true }] }).size).toBe(0);
+  });
+
+  it("слово родства — не «брат» и не «сестра»: рассказчик, супруг, потомки; его родителей и братьев нет — чьей они стороны, не сказано", () => {
+    const book = open(couple.src);
+    const line = ancestorLine(book, { anchors: [], narrators: [{ id: couple.src.storytellers[0]!.id, up: false }] });
+    expect([...line].sort()).toEqual(["me", "husband", "son", "swife", "girl", "baby"].map((k) => couple.id(k)).sort());
   });
 });
 

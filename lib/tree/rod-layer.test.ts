@@ -317,6 +317,25 @@ describe("состав Рода меняется — показ меняется
     expect(text(await rodLayer(me, b.familyId, { rodId: second, opened: "all" }))).toMatch(/Леонид Цай/);
   });
 
+  it("второй Род, общий предок не выбран: по слову «муж» или «дядя» родню первого Рода не показываем; «сестра» — родители общие (§3.6)", async () => {
+    const { a, b } = await mumRod();
+    const c = seed(inlaw, "father");
+    const second = await join(rods(), c, b, { secondOk: true, anchor: false });
+    const dad = async () => text(await rodLayer(viewer(c.accountId), c.familyId, { opened: "all" }));
+    const to = { family: c.familyId, person: inlaw.id("me") };
+    expect(await dad()).not.toMatch(/Оксана|Марат/);
+    for (const word of ["муж", "дядя", "мама", "внук", "двоюродный брат", "родня"]) {
+      await rods().setKin(b, second, b.storyteller, to, word);
+      expect(await dad(), word).toMatch(/Цай Оксана/);
+      expect(await dad(), word).toMatch(/Цай Эвелина/);
+      expect(await dad(), word).not.toMatch(/Степан|Вера|Марат|Тимур/);
+      for (const key of ["father", "mother", "brother"]) expect(await rodShown(c.familyId, { family: b.familyId, person: couple.id(key) }), word).toBe(false);
+    }
+    await rods().setKin(b, second, b.storyteller, to, "сестра");
+    expect(await dad()).toMatch(/Степан/);
+    expect(text(await rodLayer(viewer(a.accountId), a.familyId, { opened: "all" }))).not.toMatch(/Борис|Леонид/);
+  });
+
   it("случай 14: Марат исключил Леонида, Оксана связана с обоими — друг друга не видят и через неё; прямой запрос — тоже", async () => {
     const { a, b, rod } = await mumRod();
     const c = seed(inlaw, "mother");

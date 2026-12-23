@@ -10,7 +10,7 @@ import { flag } from "@/lib/flags";
 import type { RodConsent, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember, RodMode } from "@/lib/types";
 import { INVITE_MS, REQUEST_MS, rodLimits, type RodLimits } from "./limits";
 import { consentValid, ROD_TEXT_VERSIONS } from "./rules";
-import { applyOps, joinedBy, RodError, RodPlan, rodsIn, type RodLine, type RodOp, type RodWorld } from "./state";
+import { applyOps, joinedBy, RodError, RodPlan, rodsIn, type RodLine, type RodTeller, type RodOp, type RodWorld } from "./state";
 
 /** Кто действует: владелец и его книга */
 export interface RodActor {
@@ -20,7 +20,7 @@ export interface RodActor {
 type PersonOf = { family: string; person: string };
 
 /** Кто из книги внутри линии предка (§3.3). Считает lib/tree/rod-layer.ts по древу книги; null или сбой — видны только сами якоря. */
-export type LineOf = (family: string, anchors: readonly string[], narrators?: readonly string[]) => Promise<RodLine | null>;
+export type LineOf = (family: string, anchors: readonly string[], narrators?: readonly RodTeller[]) => Promise<RodLine | null>;
 
 /** Один Род глазами книги: только то, что нужно собрать показ и список семей. Наружу, на экран, целиком не отдаётся. */
 export interface RodSnapshot {

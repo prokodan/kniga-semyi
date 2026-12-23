@@ -77,14 +77,22 @@ export interface RodLine {
   inside: ReadonlySet<string>;
   outside: number | null;
 }
+/**
+ * Рассказчик, ответивший «Кто он вашему рассказчику?». up — ответил «брат» или «сестра»: предки у них общие (§3.6). По любому другому
+ * слову («муж», «дядя») неизвестно, с какой стороны родня, — его предков и братьев Роду не показываем: они могут быть роднёй другого Рода (§8.7).
+ */
+export interface RodTeller {
+  /** storytellers.id */
+  id: string;
+  up: boolean;
+}
 /** Откуда считать линию книги в Роде: её люди-якоря; нет их — рассказчики, ответившие «Кто он вашему рассказчику?». Нет ни тех, ни других — линии нет. */
 export interface LineStart {
   anchors: readonly string[];
-  /** id рассказчиков (storytellers) */
-  narrators?: readonly string[];
+  narrators?: readonly RodTeller[];
 }
 /** Ключ линии: книга, её якоря и ответившие рассказчики по порядку. */
-export const lineKey = (family: string, anchors: readonly string[], narrators: readonly string[] = []): string => [family, ...[...anchors].sort(), ...(narrators.length ? ["~", ...[...narrators].sort()] : [])].join(" ");
+export const lineKey = (family: string, anchors: readonly string[], narrators: readonly RodTeller[] = []): string => [family, ...[...anchors].sort(), ...(narrators.length ? ["~", ...narrators.map((n) => `${n.id}${n.up ? "+" : ""}`).sort()] : [])].join(" ");
 
 export interface PlanInput {
   world: RodWorld;
@@ -101,8 +109,13 @@ export interface PlanInput {
 export const joinedBy = (v: RodInvite, m: Pick<RodMember, "rod_id" | "family_id" | "requested_at">): boolean =>
   v.rod_id === m.rod_id && v.used_by === m.family_id && ms(v.used_at) === ms(m.requested_at);
 
-/** Чьи рассказчики книги ответили «Кто он вашему рассказчику?» в этом Роде */
-export const narratorsWho = (claims: readonly RodKinClaim[], rod: string, family: string): string[] => [...new Set(claims.filter((c) => c.rod_id === rod && c.family_id === family).map((c) => c.storyteller_id))].sort();
+const SIBLINGS: ReadonlySet<string> = new Set(["брат", "сестра"]); // i18n-ok
+/** Какие рассказчики книги ответили «Кто он вашему рассказчику?» в этом Роде */
+export function narratorsWho(claims: readonly RodKinClaim[], rod: string, family: string): RodTeller[] {
+  const out = new Map<string, boolean>();
+  for (const c of claims) if (c.rod_id === rod && c.family_id === family) out.set(c.storyteller_id, (out.get(c.storyteller_id) ?? false) || SIBLINGS.has(c.kin.trim().toLowerCase()));
+  return [...out].map(([id, up]) => ({ id, up })).sort((a, b) => (a.id < b.id ? -1 : 1));
+}
 
 type Pair = { family: string; person: string };
 const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
@@ -110,7 +123,7 @@ const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
 export class RodPlan {
   readonly ops: RodOp[] = [];
   /** Какие линии понадобились: вызывающий считает их и строит план ещё раз. */
-  readonly wanted = new Map<string, { family: string; anchors: string[]; narrators: string[] }>();
+  readonly wanted = new Map<string, { family: string; anchors: string[]; narrators: RodTeller[] }>();
   private readonly w: RodWorld;
   private readonly at: string;
 

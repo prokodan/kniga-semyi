@@ -8,7 +8,7 @@
 //
 // Линия и дальность считаются по полному древу книги, и только потом убираются скрытые (§3.6).
 import { personView, type DisplayRules, type PersonView } from "@/lib/rod/rules";
-import type { LineStart, RodLine } from "@/lib/rod/state";
+import type { LineStart, RodLine, RodTeller } from "@/lib/rod/state";
 import type { RodMode } from "@/lib/types";
 import type { TreePerson } from "./build";
 import { parseKin, plainName } from "./kinship";
@@ -59,6 +59,7 @@ const known = (book: LayerBook, ids: Iterable<string>) => [...new Set([...ids].m
 /**
  * Линия предка (§3.3, §3.6). Якорей несколько — линии складываются; якоря нет — от рассказчика, который ответил «Кто он вашему
  * рассказчику?». Нет и ответа — не видно никого: линия «просто от рассказчика» показала бы второму Роду родню первого (§8.7).
+ * Ответил «брат» или «сестра» — линия от него, как от якоря; любое другое слово — он сам, его потомки и супруги, без предков и братьев.
  * Свёрнуто в правила:
  *   вверх   — якоря и все их известные предки;
  *   вбок    — брат или сестра любого из них без общего родителя в древе (и брат брата): дети общих неизвестных родителей;
@@ -71,11 +72,12 @@ export function ancestorLine(book: LayerBook, from: LineStart): Set<string> {
   const by = (step: string) => (id: string) => steps(id).filter((s) => s.step === step).map((s) => s.to);
   const own = known(book, from.anchors);
   const told = narratorsOf(book);
-  const start = own.length ? own : (from.narrators ?? []).flatMap((s) => told.get(s) ?? []);
+  const tellers = own.length ? [] : (from.narrators ?? []).flatMap((n) => (told.has(n.id) ? [{ person: told.get(n.id)!, up: n.up }] : []));
+  const start = own.length ? own : tellers.filter((n) => n.up).map((n) => n.person);
   const up = walk(start, by("P"));
   const related = (a: string, b: string) => kin.common(a, b).parents.length > 0;
   const side = walk(up, (id) => by("B")(id).filter((x) => !related(id, x)));
-  const blood = walk(side, by("C"));
+  const blood = walk([...side, ...tellers.map((n) => n.person)], by("C"));
   const line = new Set(blood);
   for (const id of blood) {
     for (const s of by("S")(id)) line.add(s);
@@ -127,7 +129,7 @@ export interface Projection extends RodPrivacy {
   /** Якоря этой книги в этом Роде */
   anchors: readonly string[];
   /** Её рассказчики, ответившие «Кто он вашему рассказчику?»: линия от них, пока якоря нет */
-  narrators?: readonly string[];
+  narrators?: readonly RodTeller[];
   /** Все её люди со скрепками этого Рода */
   linked?: readonly string[];
 }

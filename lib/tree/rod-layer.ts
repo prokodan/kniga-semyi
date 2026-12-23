@@ -23,7 +23,7 @@ import { flag } from "@/lib/flags";
 import { rodLimits } from "@/lib/rod/limits";
 import { consentValid, displayRules } from "@/lib/rod/rules";
 import { rodService, type RodActor, type RodService, type RodSnapshot } from "@/lib/rod/service";
-import { narratorsWho, type RodLine } from "@/lib/rod/state";
+import { narratorsWho, type RodLine, type RodTeller } from "@/lib/rod/state";
 import type { RodMode } from "@/lib/types";
 import { loadTree } from "./index";
 import { bookPeople, layerBook, type LayerBook, type PersonSide } from "./layers";
@@ -328,7 +328,7 @@ export async function rodLoss(by: RodActor, gone: readonly string[], act: (s: Ro
 }
 
 /** «Линия предка» книги: кто в ней и сколько людей родня перестанет видеть. null — флаг выключен или негде читать. */
-export async function rodLineOf(familyId: string, anchors: readonly string[], narrators: readonly string[] = []): Promise<RodLine | null> {
+export async function rodLineOf(familyId: string, anchors: readonly string[], narrators: readonly RodTeller[] = []): Promise<RodLine | null> {
   const store = flag("rod_v1") ? rodStore() : null;
   if (!store) return null;
   const [book, world, hidden, deceased, consents] = await Promise.all([read(familyId), store.world({ families: [familyId] }), store.hidden([familyId]), store.deceased([familyId]), store.consents([familyId])]);
