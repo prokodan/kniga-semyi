@@ -50,9 +50,11 @@ import type { FamilyRole } from "@/lib/authz";
 import { getFamilyStore } from "@/lib/db/access";
 import { rodStore } from "@/lib/db/rod";
 import { rodService } from "@/lib/rod/service";
+import { RodError } from "@/lib/rod/state";
 import { join, type TestBook } from "@/lib/rod/testing/bed";
 import { coupleBook, inlawBook, rodBook, SECRET, uncleBook, type RodEdge, type RodPerson, type RodTestBook } from "@/lib/tree/fixtures/rod-books";
-import { rodLayer, type RodLayerView } from "@/lib/tree/rod-layer";
+import { rodLayer, rodLoss, type RodLayerView } from "@/lib/tree/rod-layer";
+import type { RodCardOp } from "@/lib/tree/rod-ops";
 import type { FamilyEntity, FamilyRelation } from "@/lib/types";
 import { confirmAction, createInviteAction } from "./actions";
 import AddPage from "./add/page";
@@ -764,5 +766,123 @@ describe("большой Род (#1779)", () => {
     const manage = await page(ManagePage, q(host, rod, { do: "leave" }));
     expect(count(manage, "rod-loss-mine")).toBe(35 * 59); // общий предок свой
     expect((await foreign(host)).size).toBeLessThanOrEqual(600); // за раз собирается не больше предела, дальше ветви свёрнуты числом
+  }, 60_000);
+});
+
+// Р-контроль-2: независимая проверка волны 4 (docs/status/Р-контроль-2.md)
+describe("контроль: Род включили, а потом выключили", () => {
+  // замок ROD_LEGAL_OK выключает тот же флаг: каждый вход под ним — lib/rod/legal-doors.test.ts
+  it("живой Род закрыт весь: страницы, слой, кнопки карточки и кабинета; ни одна запись не меняется; включили обратно — открыт", async () => {
+    const rod = await join(s(), a, b);
+    const to = { familyId: b.familyId, personId: b.book.id("son") };
+    const ops: RodCardOp[] = [
+      { op: "hide", person: a.book.id("son"), on: true },
+      { op: "deceased", person: a.book.id("mother"), on: true },
+      { op: "hint", to, text: "уточните", rod },
+      { op: "hint.answer", id: crypto.randomUUID(), ok: true },
+      { op: "remove", to: [to] },
+    ];
+    const kept = () => JSON.stringify(g.__rodMemory, (_, v: unknown) => (v instanceof Map ? [...v] : v));
+    as(a.accountId);
+    expect(await tree(a, { layer: "rod" })).toContain("rod-watchers");
+    const was = kept();
+    expect(was).toContain(rod);
+    vi.stubEnv("FLAGS_ON", "accounts_v1,family_tree");
+    for (const p of [RodPage, ManagePage, AnchorPage, InvitePage, AddPage]) expect(await page(p, q(a, rod))).toBe("NOT_FOUND");
+    const html = await tree(a, { layer: "rod", rod, open: "all" });
+    expect(html).not.toMatch(/rod-watchers|layer-rod|Оксана|Денис/);
+    for (const op of ops) expect(await rodCardAction(tokenOf(a.familyId), op), op.op).toMatchObject({ ok: false });
+    for (const act of [leaveAction, modeAction, kidsAction, unhideAction]) expect(await went(act(f(a, rod, { ok: "1", mode: "all", hide: "1", person: a.book.id("son") })))).toBe("/account");
+    expect(await went(excludeAction(f(a, rod, { guest: b.familyId, ok: "1" })))).toBe("/account");
+    expect(kept()).toBe(was);
+    vi.stubEnv("FLAGS_ON", "rod_v1,accounts_v1,family_tree");
+    expect(await rodCardAction(tokenOf(a.familyId), ops[4]!)).toMatchObject({ ok: true });
+    expect(kept()).not.toBe(was);
+  });
+});
+
+describe("контроль: случайные Роды", () => {
+  const KEYS = ["me", "father", "mother", "ff", "mf", "bro", "sp", "spf", "son", "kid"];
+  /** Книга, где у рассказчицы своя сторона отца, своя — матери и своя — мужа. Имена книг не пересекаются. */
+  const family = (n: number, owner?: TestBook) => {
+    const who: Record<string, RodPerson> = Object.fromEntries(KEYS.map((k, i) => [k, [`Имя${n}х${k}`, i % 2 ? "m" : "f", k === "kid" ? 2017 : 1900 + i * 9]]));
+    const of = (p: string, ...kids: string[]) => kids.map((k): RodEdge => [p, "parent", k]);
+    const x = seed(rodBook(300 + n, "me", who, [...of("ff", "father"), ...of("mf", "mother"), ...of("father", "me", "bro"), ...of("mother", "me", "bro"), ...of("spf", "sp"), ...of("me", "son"), ...of("sp", "son"), ...of("son", "kid"), ["father", "spouse", "mother"], ["me", "spouse", "sp"]]), `К${n}ж`, "father", owner);
+    return x;
+  };
+  /** Чужие карточки книги во всех её Родах: каждая — id всех слитых в ней людей */
+  const cardsOf = async (x: TestBook) => {
+    const out: string[][] = [];
+    for (const { rodId } of await s().forBook(x.familyId)) {
+      const v = await layerOf(x, rodId);
+      const all = Object.assign({}, v?.cards, ...(v?.islands ?? []).map((i) => i.cards)) as RodLayerView["cards"];
+      for (const n of cards(v)) if (all[n.id] && !all[n.id]!.books.some((k) => k.familyId === x.familyId)) out.push(all[n.id]!.books.map((k) => k.personId));
+    }
+    return out;
+  };
+  /** Сколько людей пропало; слитые карточки одного человека — один */
+  const lost = (was: string[][], is: string[][]) => {
+    const [now, seen] = [new Set(is.flat()), new Set<string>()];
+    return was.filter((ids) => {
+      const gone = !ids.some((i) => now.has(i) || seen.has(i));
+      ids.forEach((i) => seen.add(i));
+      return gone;
+    }).length;
+  };
+
+  it.each([1, 2, 3, 4, 5, 6])("%i: число «исчезнет» — правда; скрытых и вышедших не видно никому; закрытых полей и токенов в HTML нет", async (start) => {
+    let n = start * 7919;
+    const pick = <X,>(xs: readonly X[]): X => xs[(n = (Math.imul(n, 48271) >>> 0) % 2147483647) % xs.length]!;
+    const books = [0, 1, 2, 3].map((i) => family(i));
+    books.push(family(4, books[0]));
+    for (const x of books) await s().acceptWarning(by(x));
+    let checked = 0;
+    for (let step = 0; step < 30; step++) {
+      const x = pick(books);
+      const y = pick(books.filter((z) => z.accountId !== x.accountId));
+      const rod = (await s().forBook(x.familyId))[0];
+      const op = rod ? pick(["join", "join", "kin", "link", "hide", "show", "mode", "leave", "exclude"]) : "join";
+      const [mine, theirs] = [pick(KEYS), pick(KEYS)];
+      const before = await cardsOf(x);
+      let promised: number | null = null;
+      try {
+        if (op === "join") {
+          const { token } = await s().invite(by(x), { anchor: x.book.id(pick(["father", "mother", "ff"])), ...(rod ? { rod: rod.rodId } : {}) });
+          await s().request(by(y), token, { secondOk: true });
+          await s().confirm(by(x), y.familyId, { secondOk: true, rod: rod?.rodId ?? null });
+        } else if (op === "kin") await s().setKin(by(x), rod!.rodId, x.storyteller, { family: y.familyId, person: y.book.id(theirs) }, pick(["брат", "муж", "дядя"]));
+        else if (op === "link") await s().proposeLink(by(x), rod!.rodId, x.book.id(mine), { family: y.familyId, person: y.book.id(theirs) });
+        else if (op === "hide" || op === "show") await s().setHidden(by(x), x.book.id(mine), op === "hide");
+        else if (op === "mode") await s().setMode(by(x), rod!.rodId, pick(["all", "anchor_line"] as const));
+        else {
+          const out = op === "exclude" ? rod!.members.filter((m) => m.owner === y.accountId).map((m) => m.family_id) : [x.familyId];
+          if (!out.length) continue;
+          promised = (await rodLoss(by(x), out, (p) => (op === "leave" ? p.leave(by(x), rod!.rodId) : p.exclude(by(x), rod!.rodId, y.familyId))))!.mine;
+          await (op === "leave" ? s().leave(by(x), rod!.rodId) : s().exclude(by(x), rod!.rodId, y.familyId));
+        }
+      } catch (e) {
+        if (e instanceof RodError) continue; // правило Рода не пустило: состояние прежнее
+        throw e;
+      }
+      if (promised !== null) {
+        checked++;
+        expect(lost(before, await cardsOf(x)), `${step} ${op}`).toBe(promised);
+      }
+      const away = new Set((await Promise.all(books.map((z) => s().hidden(z.familyId)))).flat());
+      for (const z of books) {
+        const rods = await s().forBook(z.familyId);
+        const near = new Set(rods.flatMap((r) => r.members.map((m) => m.family_id)));
+        const may = new Set(books.filter((o) => near.has(o.familyId)).flatMap((o) => o.book.src.entities.map((e) => e.id)));
+        for (const id of (await cardsOf(z)).flat()) expect([step, op, may.has(id), away.has(id)]).toEqual([step, op, true, false]);
+        if (step % 10 !== 9 || !rods[0]) continue;
+        as(z.accountId);
+        const html = (await tree(z, { layer: "rod", rod: rods[0].rodId, open: "all" })) + (await page(ManagePage, q(z, rods[0].rodId)));
+        for (const o of books.filter((o) => o.accountId !== z.accountId)) {
+          for (const closed of [o.mark, tokenOf(o.familyId), o.accountId]) expect(html).not.toContain(closed);
+          for (const e of o.book.src.entities) if (away.has(e.id) || !near.has(o.familyId)) expect(html).not.toContain(e.name_ru);
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0); // Род хоть раз распускали — сравнивать было что
   }, 60_000);
 });
