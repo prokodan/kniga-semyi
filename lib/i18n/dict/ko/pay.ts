@@ -27,7 +27,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "pay.rod.on": "가문의 책 −{pct}%",
   "pay.rod.onNote": "디지털 책 할인은 저희가 알아서 계산해 드려요. 다른 할인과 겹치지 않고, 가장 큰 할인 하나를 적용해요.",
   "pay.rod.waiting": "가문의 확인을 기다리고 계세요? 확인되면 책이 {pct}% 저렴해져요. 지금 결제하시면 차액을 동화, 언어, 인쇄본에 쓸 수 있는 적립금으로 돌려드려요.",
-  "pay.rod.waitingNote": "결제 후 {days}일 안에 확인되면 적립금이 생겨요.",
+  "pay.rod.waitingNote": "결제 후 {days}일 안에 확인되고 그때 가문 할인이 남아 있으면 적립금이 생겨요. 할인은 1년에 최대 {limit}가족까지 받을 수 있어요.",
   "pay.rod.credit": "가문 적립금",
   "pay.rod.creditTitle": "가문 적립금: {price}",
   "pay.rod.creditUse": "동화, 언어, 오디오북, 인쇄본 가운데 하나에 한 번 쓸 수 있어요. 남은 금액은 보관되지 않아요.",

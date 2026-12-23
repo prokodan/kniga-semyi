@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined, r
 import { LOCALES } from "@/lib/i18n/locales";
 import { makeT } from "@/lib/i18n/translate";
 import { defaultPriceBook } from "@/lib/payments/catalog";
+import { CREDIT_CONFIRM_MS, ROD_LIMIT } from "@/lib/payments/rod/rules";
 import type { RodView } from "@/lib/payments/rod/view";
 import { plansFrom } from "@/lib/payments/server";
 import { CheckoutForm } from "./CheckoutForm";
@@ -78,6 +79,11 @@ describe("слова о Роде на всех языках", () => {
     });
     expect(new Set(seen).size).toBe(states.length);
     expect(renderToStaticMarkup(createElement(RodCreditLine, { creditKzt: 2_900, kzt: 0, t }))).toContain(t("pay.rod.free"));
+  });
+
+  it.each(LOCALES)("%s: зачёт за оплату до подтверждения обещаем с обоими условиями — срок и сколько семей в год", (locale) => {
+    const html = flat(renderToStaticMarkup(createElement(RodNote, { rod: view({ waiting: 20 }), t: makeT(locale), locale, v3: true })));
+    for (const n of [CREDIT_CONFIRM_MS / 86_400_000, ROD_LIMIT]) expect(html).toMatch(new RegExp(`(?<!\\d)${n}(?!\\d)`));
   });
 
   it("нечего сказать — пусто; на экране допа о скидке на книгу не говорим; дата — по Алматы", () => {

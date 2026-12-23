@@ -27,7 +27,7 @@ export const pay: Record<keyof typeof RU, string> = {
   "pay.rod.on": "Clan book −{pct}%",
   "pay.rod.onNote": "We'll apply the discount on the digital book for you. It doesn't add up with other discounts: you get the best one.",
   "pay.rod.waiting": "Waiting for the Clan to confirm? After that the book will be {pct}% cheaper. Pay now and we'll give the difference back as credit for a tale, a language or a printed book.",
-  "pay.rod.waitingNote": "The credit appears if the confirmation comes within {days} days after payment.",
+  "pay.rod.waitingNote": "The credit appears if the confirmation comes within {days} days after payment and the Clan discount is still available: no more than {limit} families a year receive it.",
   "pay.rod.credit": "Clan credit",
   "pay.rod.creditTitle": "Clan credit: {price}",
   "pay.rod.creditUse": "You can use it once, for a tale, a language, an audiobook or a printed book. Anything left over isn't kept.",
