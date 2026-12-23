@@ -8,7 +8,7 @@ import { audiobookOn, audiobookShop } from "@/lib/payments/audiobook-server";
 import { formatKzt } from "@/lib/payments/plans";
 import { rodScreen } from "@/lib/payments/rod/server";
 import { expects, extraPrice } from "@/lib/payments/rod/view";
-import { loadPriceBook, serverPayments } from "@/lib/payments/server";
+import { loadPriceBook, priceRecheckOn, serverPayments } from "@/lib/payments/server";
 import { RodCreditLine, RodNote } from "../RodNote";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { OwnerPaysPage } from "../../../_ui/OwnerPays";
@@ -77,7 +77,7 @@ export default async function AudiobookPage({
       <p className={v3 ? SHOP_V3.note : cardCls("paper", "md", "text-ink-soft")}>
         <strong className={v3 ? "text-walnut" : "text-ink"}>{t("pay.demoNote.strong")}</strong> {t("pay.demoShort")}
       </p>
-      <AudiobookForm v3={v3} token={token} kind={offer.kind} lang={offer.lang} name={name} price={price} {...(promo ? { promo } : {})} {...expects(rod, kzt)} />
+      <AudiobookForm v3={v3} token={token} kind={offer.kind} lang={offer.lang} name={name} price={price} {...(promo ? { promo } : {})} {...expects(rod || priceRecheckOn(), kzt)} />
       <Link href={`/checkout/${token}/plan`} className={`-my-3 py-3 ${v3 ? SHOP_V3.back : "text-center text-ink-soft underline underline-offset-4"}`}>
         {t("ab.pay.back")}
       </Link>

@@ -9,7 +9,8 @@ import { PricingError } from "@/lib/payments/pricing";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_family/http";
 import { getDemoOrderStore, normalizeExtras } from "./orders";
 import { orderWithPromo, promoView, startPromo, type PromoView } from "@/lib/payments/promo/checkout";
-import { apiT, paymentText } from "@/app/api/_lib/t";
+import { apiT } from "@/app/api/_lib/t";
+import { paymentErrorResponse } from "@/app/api/_lib/pay-error";
 import type { T } from "@/lib/i18n/translate";
 
 export const dynamic = "force-dynamic";
@@ -37,7 +38,7 @@ const Body = z.object({
   from: z.enum(["record"]).optional(),
   /** Л1f (флаг promo_v1): промокод — проверяет только сервер; не складывается с другими скидками */
   promo: z.string().max(40).optional(),
-  /** Р6б (флаг rod_discount): сумма с экрана; другая — заказ не создаём, просим обновить страницу */
+  /** Сумма с экрана (Р6б — rod_discount, П2 — price_recheck). Другая — заказ не создаём: «обновите страницу» или 409 price_changed */
   expectKzt: z.number().int().min(0).optional(),
 });
 
@@ -85,7 +86,7 @@ export async function POST(req: Request) {
       if (inFlight.get(key) === run) inFlight.delete(key);
     }
   } catch (e) {
-    if (e instanceof PaymentError) return errorResponse(new AccessError("bad_request", paymentText(t, e)));
+    if (e instanceof PaymentError) return paymentErrorResponse(t, e);
     if (e instanceof PricingError) return errorResponse(new AccessError("bad_request", t("api.pay.noVariant")));
     return errorResponse(e);
   }

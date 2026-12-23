@@ -12,7 +12,7 @@ import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { EXTRA_OPTIONS, formatKzt, PLANS, planOfOrder, SOON_EXTRAS } from "@/lib/payments/plans";
 import { flagFor } from "@/lib/source-flag";
-import { loadPriceBook, ownedBooks, paidBooksCount, paidBookView, paymentsV2, plansFrom, serverPayments, soonFrom } from "@/lib/payments/server";
+import { loadPriceBook, ownedBooks, paidBooksCount, paidBookView, paymentsV2, plansFrom, priceRecheckOn, serverPayments, soonFrom } from "@/lib/payments/server";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { orgCodeForFamily } from "@/lib/community/server";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
@@ -128,6 +128,7 @@ export default async function CheckoutPage({
           {...(orgCode ? { initialCommunity: orgCode } : {})}
           {...(editions ? { editions } : {})}
           {...(offer.rod ? { rod: offer.rod } : {})}
+          {...(priceRecheckOn() ? { recheck: true } : {})}
           {...(promo ? { promo: promo.initial ? promo : { giftHref: promo.giftHref } } : {})}
           {...(recordHref ? { recordHref, voice: true } : {})}
           {...(returnHref && editions ? { returnHref } : {})}

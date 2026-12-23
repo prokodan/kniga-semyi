@@ -33,6 +33,7 @@ import lang_tr from "./lang_tr";
 import mail_lifecycle from "./mail_lifecycle";
 import payments_v2 from "./payments_v2";
 import poll_backoff from "./poll_backoff";
+import price_recheck from "./price_recheck";
 import promo_v1 from "./promo_v1";
 import quality_loop from "./quality_loop";
 import regions_v1 from "./regions_v1";
@@ -88,6 +89,7 @@ export const DEFS = {
   mail_lifecycle,
   payments_v2,
   poll_backoff,
+  price_recheck,
   promo_v1,
   quality_loop,
   regions_v1,

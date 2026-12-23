@@ -14,7 +14,8 @@ import { audiobookOn, buyAudiobook, previewAudiobook } from "@/lib/payments/audi
 import { startPromo } from "@/lib/payments/promo/checkout";
 import { serverPayments } from "@/lib/payments/server";
 import { PaymentError } from "@/lib/payments/service";
-import { apiT, paymentText } from "@/app/api/_lib/t";
+import { apiT } from "@/app/api/_lib/t";
+import { paymentErrorResponse } from "@/app/api/_lib/pay-error";
 
 export const dynamic = "force-dynamic";
 
@@ -24,7 +25,7 @@ const Body = z.object({
   lang: z.string().refine(isLangCodeShape),
   promo: z.string().max(40).optional(),
   preview: z.boolean().optional(),
-  /** Р6б (флаг rod_discount): сумма с экрана; другая — заказ не создаём, просим обновить страницу */
+  /** Сумма с экрана (rod_discount, price_recheck); другая — заказ не создаём: «обновите страницу» или 409 price_changed */
   expectKzt: z.number().int().min(0).optional(),
 });
 
@@ -57,7 +58,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
       if (inFlight.get(key) === run) inFlight.delete(key);
     }
   } catch (e) {
-    if (e instanceof PaymentError) return errorResponse(new AccessError("bad_request", paymentText(t, e)));
+    if (e instanceof PaymentError) return paymentErrorResponse(t, e);
     return errorResponse(e);
   }
 }

@@ -9,7 +9,7 @@ import { getFamilyByToken } from "@/lib/db/access";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
 import { addLangOffers, langsLocked } from "@/lib/payments/langs";
 import { formatKzt } from "@/lib/payments/plans";
-import { langPriceKzt, loadPriceBook, ownedBooks, paidBooksCount, paymentsV2, plansFrom, serverPayments } from "@/lib/payments/server";
+import { langPriceKzt, loadPriceBook, ownedBooks, paidBooksCount, paymentsV2, plansFrom, priceRecheckOn, serverPayments } from "@/lib/payments/server";
 import { digitalRows, hasBook, langRows, printRows, taleRow, type ShopRow } from "@/lib/payments/shop";
 import { LANG_UI } from "@/lib/pipeline/langs";
 import { familyBookLangs, familyLangFlags } from "@/lib/pipeline/book-langs";
@@ -130,7 +130,7 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
       {taleItem ? (
         <Section id="tale" title={t("plan.tale")} rows={[taleItem]} t={t}>
           {taleItem.state === "buy" ? (
-            <TaleBuy v3={v3} token={token} price={taleItem.priceKzt ?? 0} doneHref={`/extras/${token}?tale=ok`} label={taleItem.cta ?? undefined} {...expects(rod, taleItem.priceKzt ?? 0)} />
+            <TaleBuy v3={v3} token={token} price={taleItem.priceKzt ?? 0} doneHref={`/extras/${token}?tale=ok`} label={taleItem.cta ?? undefined} {...expects(rod || priceRecheckOn(), taleItem.priceKzt ?? 0)} />
           ) : null}
         </Section>
       ) : null}
