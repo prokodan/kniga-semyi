@@ -1,23 +1,14 @@
-// Ц2: слова журнала. Новое действие — строка здесь и ключ ce.log.a.<действие> на 6 языках; забыли — «Действие в кабинете».
+// Ц2: слова журнала. Новое действие — ключ ce.log.a.<действие> на 6 языках в словаре своего чата, этот файл не трогаем: список берётся
+// из словаря. Ключа нет — на экране «Действие в кабинете».
+import { ru, type Key } from "@/lib/i18n/dict/ru";
 import type { OrgActorKind } from "@/lib/types";
-import type { Key } from "@/lib/i18n/dict/ru";
 
-export const LOG_ACTIONS = [
-  "support_in",
-  "support_out",
-  "member_invited",
-  "member_joined",
-  "member_role",
-  "member_removed",
-  "invite_revoked",
-  "pin_on",
-  "pin_off",
-  "volunteer_added",
-  "volunteer_on",
-  "volunteer_off",
-] as const;
-export type LogAction = (typeof LOG_ACTIONS)[number];
-export const isLogAction = (s: string): s is LogAction => (LOG_ACTIONS as readonly string[]).includes(s);
+type LogKey = Extract<Key, `ce.log.a.${string}`>;
+
+export function logWord(action: string): LogKey {
+  const key = `ce.log.a.${action}`;
+  return Object.hasOwn(ru, key) ? (key as LogKey) : "ce.log.a.other";
+}
 
 export const WHO: Readonly<Record<OrgActorKind, Key>> = {
   manager: "ce.role.manager",

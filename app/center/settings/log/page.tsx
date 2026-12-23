@@ -7,7 +7,7 @@ import { CV3 } from "@/components/center/v3";
 import { centerPage } from "@/lib/centers/gate";
 import { requireDeskStore } from "@/lib/db/centers/desk";
 import { getT } from "@/lib/i18n/server";
-import { isLogAction, WHO } from "./words";
+import { logWord, WHO } from "./words";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -34,7 +34,7 @@ export default async function LogPage({ searchParams }: { searchParams: Promise<
         <ul className="flex flex-col divide-y divide-line rounded-card-v3 border border-line bg-paper" data-testid="center-log">
           {list.map((e) => (
             <li key={e.id} className="flex flex-col gap-1 px-4 py-3" data-action={e.action} data-who={e.actorKind}>
-              <p className="text-lg text-walnut">{t(isLogAction(e.action) ? `ce.log.a.${e.action}` : "ce.log.a.other")}</p>
+              <p className="text-lg text-walnut">{t(logWord(e.action))}</p>
               <p className="text-body-v3 text-ink-soft">
                 {t(WHO[e.actorKind])} · <time dateTime={e.at}>{when.format(new Date(e.at))}</time>
               </p>
