@@ -126,7 +126,10 @@ export async function adminLogin(page: Page, path: string) {
 /** Ц2 (флаг centers_v1): главный вход на /center — почта и код, общий PIN — под свёрнутой строкой. Флаг выключен — строки нет, PIN на виду. */
 export async function openCenterPin(page: Page) {
   const fold = page.getByTestId("center-pin-open");
-  if ((await fold.count()) > 0 && !(await page.getByLabel("PIN центра").isVisible())) await fold.click();
+  const pin = page.getByLabel("PIN центра");
+  if ((await fold.count()) === 0 || (await pin.isVisible())) return;
+  await fold.click();
+  await expect(pin).toBeVisible(); // раскрывается 240 мс (app/globals.css): до конца поле «невидимо», и вход молча пропустился бы
 }
 
 /** А1е: вход в кабинет центра (/center, /center/…) по CENTER_PIN (если ещё не вошли). */
