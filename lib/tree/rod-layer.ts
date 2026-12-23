@@ -5,6 +5,8 @@ import "server-only";
 //   rodLayerByLink(ссылка, opts)                 — то же для страницы древа по ссылке: видит только вошедший владелец или соавтор;
 //   rodsOf(me, книга)                            — в каких Родах книга (переключатель слоя), без чтения чужих книг;
 //   rodShown(книга, {family, person})            — видят ли в книге этого человека Рода (подсказки «Что уточнить?», Р5д);
+//   rodFaces(книга, Род)                         — имя и годы чужих людей, как их видит книга («Кто из ваших — …?», Р5г);
+//   rodLoss(кто, действие, чьё)                  — сколько людей исчезнет у обеих сторон, если выйти или исключить (Р5г);
 //   rodLineOf(книга, якоря)                      — «линия предка» для хранилища Рода (lib/rod/service.ts зовёт сам).
 //
 // КТО ВИДИТ (право rod_read, lib/authz): владелец и соавтор ЭТОЙ книги. Читатель, рассказчик и любая ссылка — null: ни имён, ни числа.
@@ -18,14 +20,14 @@ import { rodStore } from "@/lib/db/rod";
 import { flag } from "@/lib/flags";
 import { rodLimits } from "@/lib/rod/limits";
 import { consentValid, displayRules } from "@/lib/rod/rules";
-import { rodService, type RodSnapshot } from "@/lib/rod/service";
+import { rodService, type RodActor, type RodService, type RodSnapshot } from "@/lib/rod/service";
 import type { RodLine } from "@/lib/rod/state";
 import type { RodMode } from "@/lib/types";
 import { loadTree } from "./index";
-import { layerBook, type LayerBook } from "./layers";
+import { bookPeople, layerBook, type LayerBook, type PersonSide } from "./layers";
 import type { LayoutOptions } from "./layout";
 import { projectBook, rodLine, type RodBook } from "./project";
-import { assembleRod, type RodTree } from "./rod-tree";
+import { assembleRod, rodPeople, type RodPerson, type RodTree } from "./rod-tree";
 
 /** Кто смотрит: ответ requireAccount() / currentAccount(). */
 export interface RodViewer {
@@ -101,9 +103,9 @@ type RodBookMember = RodSnapshot["members"][number];
 const guestsOf = (rod: RodSnapshot, familyId: string): RodBookMember[] => (rod.me.state === "active" ? rod.members.filter((m) => m.family_id !== familyId && m.state === "active" && m.owner) : []);
 
 /** Книга Рода его глазами — единственный выход чужой книги отсюда. */
-async function projected(rod: RodSnapshot, m: RodBookMember): Promise<RodBook> {
+async function projected(rod: RodSnapshot, m: RodBookMember, book: Promise<LayerBook> = read(m.family_id)): Promise<RodBook> {
   const linked = rod.links.filter((l) => l.state === "active").flatMap((l) => [...(l.family_a === m.family_id ? [l.person_a] : []), ...(l.family_b === m.family_id ? [l.person_b] : [])]);
-  return projectBook(await read(m.family_id), { mode: m.mode, anchors: m.anchors, linked, hideChildren: m.hide_children, hidden: rod.hidden, deceased: rod.deceased, consented: rod.consented, rules: displayRules(), now: new Date() });
+  return projectBook(await book, { mode: m.mode, anchors: m.anchors, linked, hideChildren: m.hide_children, hidden: rod.hidden, deceased: rod.deceased, consented: rod.consented, rules: displayRules(), now: new Date() });
 }
 
 /** Слой «Род». null — флаг выключен, нет права или книга ни в одном Роде. */
@@ -188,6 +190,86 @@ export async function rodShown(viewer: string, to: { family: string; person: str
     console.warn(`[rod-tree] книга Рода не прочиталась — ${said(e)}`);
   }
   return false;
+}
+
+/** Чужие люди одного Рода глазами книги: id человека → имя и годы. Скрытого, чужого Роду и выдуманного в ответе нет. Права проверил тот, кто спрашивает. */
+export async function rodFaces(familyId: string, rodId: string): Promise<Map<string, PersonSide>> {
+  const rod = (await rodService()?.forBook(familyId))?.find((r) => r.rodId === rodId);
+  const owner = rod?.members.find((m) => m.family_id === familyId)?.owner;
+  if (!rod || !owner) return new Map();
+  const faces = new Map<string, PersonSide>();
+  await Promise.all(
+    guestsOf(rod, familyId).map(async (m) => {
+      const book = await projected(rod, m).catch(() => null);
+      for (const side of book ? bookPeople(book) : []) if (!book!.masked.has(side.personId)) faces.set(side.personId, side);
+    }),
+  );
+  return faces;
+}
+
+/** Сколько людей перестанут видеть: mine — в этой книге, theirs — у другой стороны; split — остальные книги разойдутся по разным Родам. */
+export interface RodLoss {
+  mine: number;
+  theirs: number;
+  split: boolean;
+}
+
+/**
+ * Что исчезнет, если сделать act. Считаем показ до и после — тем же projectBook, что рисует древо: скрытых в числе нет, и число равно
+ * тому, что пропадёт. gone — чьи книги уходят: свои (выход) — theirs это ваши люди, которых не увидит хоть одна из оставшихся семей;
+ * чужие (исключение) — люди, которых не увидят они. Права и «та ли это книга» проверил тот, кто спрашивает.
+ */
+export async function rodLoss(by: RodActor, gone: readonly string[], act: (s: RodService) => Promise<unknown>): Promise<RodLoss | null> {
+  const service = rodService();
+  if (!service) return null;
+  const { after, split } = await service.imagine(act);
+  const books = new Map<string, Promise<LayerBook>>();
+  const book = (id: string) => books.get(id) ?? books.set(id, read(id)).get(id)!;
+  /** Кого показывают книге все её Роды: разные люди, по одному разу */
+  const seenBy = (s: RodService) => {
+    const views = new Map<string, Promise<RodBook>>();
+    return async (familyId: string): Promise<RodPerson[]> => {
+      const out: RodPerson[] = [];
+      const met = new Set<string>();
+      for (const rod of await s.forBook(familyId)) {
+        if (!rod.members.some((m) => m.family_id === familyId && m.owner)) continue;
+        const guests = await Promise.all(
+          guestsOf(rod, familyId).map((m) => {
+            const key = `${rod.rodId} ${m.family_id}`;
+            const view = views.get(key) ?? views.set(key, projected(rod, m, book(m.family_id))).get(key)!;
+            return view.catch(() => null);
+          }),
+        );
+        for (const p of rodPeople(await book(familyId), guests.filter((b): b is RodBook => b !== null), rod.links)) {
+          if (!p.mine && !p.ids.some((id) => met.has(id))) out.push(p);
+          for (const id of p.ids) met.add(id);
+        }
+      }
+      return out;
+    };
+  };
+  const [before, then] = [seenBy(service), seenBy(after)];
+  const lost = async (familyId: string): Promise<RodPerson[]> => {
+    const [was, is] = [await before(familyId), new Set((await then(familyId)).flatMap((p) => p.ids))];
+    return was.filter((p) => !p.ids.some((id) => is.has(id)));
+  };
+  const mine = (await lost(by.familyId)).length;
+  if (!gone.includes(by.familyId)) {
+    const theirs = new Set<string>();
+    let n = 0;
+    for (const f of gone) {
+      for (const p of await lost(f)) {
+        if (!p.ids.some((id) => theirs.has(id))) n++;
+        for (const id of p.ids) theirs.add(id);
+      }
+    }
+    return { mine, theirs: n, split };
+  }
+  const rest = new Set((await service.forBook(by.familyId)).flatMap((r) => guestsOf(r, by.familyId).map((m) => m.family_id)));
+  const ours = new Set([...(await book(by.familyId)).members.keys()]);
+  const people = new Set<string>();
+  for (const f of rest) if (!gone.includes(f)) for (const p of await lost(f)) for (const id of p.ids) if (ours.has(id)) people.add(id);
+  return { mine, theirs: people.size, split };
 }
 
 /** «Линия предка» книги: кто в ней и сколько людей родня перестанет видеть. null — флаг выключен или негде читать. */

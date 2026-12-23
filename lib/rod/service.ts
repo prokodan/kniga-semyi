@@ -10,7 +10,7 @@ import { flag } from "@/lib/flags";
 import type { RodConsent, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember, RodMode } from "@/lib/types";
 import { INVITE_MS, REQUEST_MS, rodLimits, type RodLimits } from "./limits";
 import { consentValid, ROD_TEXT_VERSIONS } from "./rules";
-import { RodError, RodPlan, type RodLine, type RodOp, type RodWorld } from "./state";
+import { applyOps, RodError, RodPlan, rodsIn, type RodLine, type RodOp, type RodWorld } from "./state";
 
 /** Кто действует: владелец и его книга */
 export interface RodActor {
@@ -94,28 +94,17 @@ export class RodService {
   async preview(act: (s: RodService) => Promise<unknown>): Promise<RodOp[]> {
     const ops: RodOp[] = [];
     const { store } = this.d;
-    const deny = async () => {
-      throw new Error("rod: preview ничего не записывает");
-    };
-    const dry: RodStore = {
-      world: (s) => store.world(s),
-      inviteByHash: (h) => store.inviteByHash(h),
-      hasPerson: (f, p) => store.hasPerson(f, p),
-      hasStoryteller: (f, s) => store.hasStoryteller(f, s),
-      requestedBefore: (at) => store.requestedBefore(at),
-      hidden: (f) => store.hidden(f),
-      deceased: (f) => store.deceased(f),
-      consents: (f) => store.consents(f),
-      events: (f, n) => store.events(f, n),
-      change: async (fn) => void ops.push(...(await fn(store)).ops),
-      setHidden: deny,
-      setDeceased: deny,
-      addConsent: deny,
-      revokeConsent: deny,
-    };
-    await act(new RodService({ ...this.d, store: dry, tokens: { ...this.d.tokens, created: async () => undefined } }));
+    await act(this.over({ ...readOnly(store), change: async (fn) => void ops.push(...(await fn(store)).ops) }));
     return ops;
   }
+  /** Род, каким он станет, если так сделать: читать его (forBook) можно, менять нельзя. split — Род разделится: книги держались друг за друга через уходящую. */
+  async imagine(act: (s: RodService) => Promise<unknown>): Promise<{ after: RodService; split: boolean }> {
+    const ops = await this.preview(act);
+    const { store } = this.d;
+    const world: RodStore["world"] = async (s) => applyOps(await store.world({ ...s, rods: [...(s.rods ?? []), ...rodsIn(ops)] }), ops);
+    return { after: this.over({ ...readOnly(store), world }), split: ops.some((o) => o.op === "rod.add") };
+  }
+  private over = (store: RodStore): RodService => new RodService({ ...this.d, store, tokens: { ...this.d.tokens, created: async () => undefined } });
 
   private async own(by: RodActor): Promise<void> {
     if ((await this.d.store.world({ families: [by.familyId] })).owners.get(by.familyId) !== by.accountId) throw new RodError("not_owner");
@@ -384,6 +373,29 @@ export class RodService {
   events(familyId: string, limit = 50): Promise<RodEvent[]> {
     return this.d.store.events(familyId, limit);
   }
+}
+
+/** То же хранилище, из которого можно только читать */
+function readOnly(store: RodStore): RodStore {
+  const deny = async () => {
+    throw new Error("rod: здесь только чтение");
+  };
+  return {
+    world: (s) => store.world(s),
+    inviteByHash: (h) => store.inviteByHash(h),
+    hasPerson: (f, p) => store.hasPerson(f, p),
+    hasStoryteller: (f, s) => store.hasStoryteller(f, s),
+    requestedBefore: (at) => store.requestedBefore(at),
+    hidden: (f) => store.hidden(f),
+    deceased: (f) => store.deceased(f),
+    consents: (f) => store.consents(f),
+    events: (f, n) => store.events(f, n),
+    change: deny,
+    setHidden: deny,
+    setDeceased: deny,
+    addConsent: deny,
+    revokeConsent: deny,
+  };
 }
 
 /** Линию предка считает древо книги (Р5б). Не передали свою — берём её: забыть и показать лишнего нельзя. */

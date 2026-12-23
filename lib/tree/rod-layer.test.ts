@@ -23,7 +23,7 @@ import { rodService } from "@/lib/rod/service";
 import { join, rodOf, type Bed, type TestBook } from "@/lib/rod/testing/bed";
 import type { FamilyEntity, FamilyRelation } from "@/lib/types";
 import { coupleBook, inlawBook, SECRET, uncleBook, type RodTestBook } from "./fixtures/rod-books";
-import { rodLayer, rodLayerByLink, rodLineOf, rodShown, rodsOf, type RodLayerView } from "./rod-layer";
+import { rodFaces, rodLayer, rodLayerByLink, rodLineOf, rodLoss, rodShown, rodsOf, type RodLayerView } from "./rod-layer";
 
 const g = globalThis as unknown as {
   __entityMemory?: Map<string, FamilyEntity>;
@@ -308,6 +308,64 @@ describe("состав Рода меняется — показ меняется
     expect(names(v)).toContain("Югай Марат");
     expect(warn.mock.calls.flat().join()).not.toContain(b.familyId);
     vi.restoreAllMocks();
+  });
+});
+
+describe("«что исчезнет» равно тому, что исчезло (Р5г)", () => {
+  /** Чужие карточки книги во всех её Родах: ветви раскрыты, предел не мешает */
+  async function foreign(me: TestBook): Promise<Map<string, string[]>> {
+    const out = new Map<string, string[]>();
+    for (const r of (await rodsOf(viewer(me.accountId), me.familyId)) ?? []) {
+      const v = (await rodLayer(viewer(me.accountId), me.familyId, { rodId: r.rodId, opened: "all" }))!;
+      for (const part of [v, ...v.islands]) for (const c of Object.values(part.cards)) if (c.from !== null) out.set(c.id, c.books.map((x) => x.personId));
+    }
+    return out;
+  }
+  const gone = (was: Map<string, string[]>, is: Map<string, string[]>) => {
+    const left = new Set([...is.values()].flat());
+    return [...was.values()].filter((ids) => !ids.some((id) => left.has(id))).length;
+  };
+
+  it("выход и исключение, у обеих сторон; скрытый в число не входит", async () => {
+    for (const hide of [false, true])
+      for (const how of ["leave", "exclude"] as const) {
+        members = [];
+        delete g.__rodMemory;
+        const { a, b, rod } = await mumRod();
+        if (hide) await rods().setHidden(b, couple.id("mother"), true);
+        const [wasA, wasB] = [await foreign(a), await foreign(b)];
+        const by = how === "leave" ? b : a;
+        const loss = (await rodLoss(by, [b.familyId], (s) => (how === "leave" ? s.leave(b, rod) : s.exclude(a, rod, b.familyId))))!;
+        expect([await foreign(a), await foreign(b)]).toEqual([wasA, wasB]); // подсчёт ничего не записал
+        if (how === "leave") await rods().leave(b, rod);
+        else await rods().exclude(a, rod, b.familyId);
+        const [lostA, lostB] = [gone(wasA, await foreign(a)), gone(wasB, await foreign(b))];
+        expect(lostA).toBeGreaterThan(2);
+        expect(loss).toEqual({ mine: how === "leave" ? lostB : lostA, theirs: how === "leave" ? lostA : lostB, split: false });
+      }
+  });
+
+  it("книга в двух Родах выходит из одного: второй Род в число не входит", async () => {
+    const { a, b, rod } = await mumRod();
+    const c = seed(inlaw, "father");
+    await join(rods(), c, { ...b, people: [couple.id("hfather")] }, { secondOk: true });
+    const [wasB, wasA, wasC] = [await foreign(b), await foreign(a), await foreign(c)];
+    const loss = (await rodLoss(b, [b.familyId], (s) => s.leave(b, rod)))!;
+    await rods().leave(b, rod);
+    expect(loss).toEqual({ mine: gone(wasB, await foreign(b)), theirs: gone(wasA, await foreign(a)), split: false });
+    expect(await foreign(c)).toEqual(wasC);
+  });
+
+  it("имена для вопросов — те же, что на древе: скрытого, вне линии и чужого Рода нет", async () => {
+    const { a, b, rod } = await mumRod();
+    await rods().setHidden(b, couple.id("mother"), true);
+    const faces = await rodFaces(a.familyId, rod);
+    const cards = await foreign(a);
+    expect([...cards.values()].flat().every((id) => faces.has(id) || [...uncle.src.entities].some((e) => e.id === id))).toBe(true);
+    expect(faces.has(couple.id("mother"))).toBe(false);
+    expect(text([...faces.values()])).not.toContain(SECRET);
+    expect((await rodFaces(a.familyId, crypto.randomUUID())).size).toBe(0);
+    expect((await rodFaces(crypto.randomUUID(), rod)).size).toBe(0);
   });
 });
 

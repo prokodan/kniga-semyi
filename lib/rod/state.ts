@@ -798,3 +798,30 @@ export class RodPlan {
     return this.ops;
   }
 }
+
+/** Состав, скрепки и ответы после шагов плана: для «что исчезнет» до того, как решение приняли. Приглашения и подсказки здесь не нужны. */
+export function applyOps(w: RodWorld, ops: readonly RodOp[]): RodWorld {
+  let { members, links, claims } = w;
+  const put = <T extends { id: string }>(rows: T[], row: T): T[] => (rows.some((x) => x.id === row.id) ? rows.map((x) => (x.id === row.id ? { ...x, ...row } : x)) : [...rows, row]);
+  for (const o of ops) {
+    if (o.op === "member.put") members = [...members.filter((m) => !(m.rod_id === o.member.rod_id && m.family_id === o.member.family_id)), o.member];
+    else if (o.op === "member.drop") members = members.filter((m) => !(m.rod_id === o.rod && m.family_id === o.family));
+    else if (o.op === "link.put") links = put(links, o.link);
+    else if (o.op === "link.drop") links = links.filter((l) => l.id !== o.id);
+    else if (o.op === "claim.put") claims = put(claims, o.claim);
+    else if (o.op === "claim.drop") claims = claims.filter((c) => c.id !== o.id);
+  }
+  return { ...w, members, links, claims };
+}
+
+/** Роды, которых касаются шаги */
+export const rodsIn = (ops: readonly RodOp[]): string[] => [
+  ...new Set(
+    ops.flatMap((o) => {
+      if (o.op === "member.put") return [o.member.rod_id];
+      if (o.op === "link.put") return [o.link.rod_id];
+      if (o.op === "claim.put") return [o.claim.rod_id];
+      return o.op === "member.drop" ? [o.rod] : [];
+    }),
+  ),
+];
