@@ -43,6 +43,10 @@ describe("[П3] высота голоса", () => {
     expect(pitchFault(118, 192)).toBe("тембр: 118 Гц при норме диктора 192 Гц — голос съехал в мужской");
     expect(pitchFault(165, 192)).toBeNull();
     expect(pitchFault(240, 192)).toBeNull();
+    // калибровка: дубль kk:love-05, забракованный на слух, и выбранный взамен
+    expect(pitchFault(111, 141)).toContain("съехал в мужской");
+    expect(pitchFault(140, 141)).toBeNull();
+    expect(pitchFault(121, 141)).toBeNull();
     expect(pitchFault(null, 192)).toBeNull();
     expect(pitchFault(118, null)).toBeNull();
   });
@@ -51,7 +55,7 @@ describe("[П3] высота голоса", () => {
     const clip = (f0: number, v = "Gacrux") => ({ status: "ready", voice: v, audio: { f0 } });
     const many = [...Array.from({ length: PITCH_NORM_MIN }, (_, i) => clip(195 + (i % 11))), clip(110), clip(108), clip(400, "Другой")];
     expect(pitchNorm(many, "Gacrux")).toBe(199);
-    expect(pitchNorm([clip(120)], "Gacrux")).toBe(190);
+    expect(pitchNorm([clip(120)], "Gacrux")).toBe(141);
     expect(pitchNorm([clip(120, "Другой")], "Другой")).toBeNull();
   });
 });
