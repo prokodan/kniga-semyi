@@ -44,11 +44,13 @@ export async function bookOf(book: string | undefined, here: string) {
   return { s, me, books, book: mine, by: { accountId: me.accountId, familyId: mine.family_id } satisfies RodActor };
 }
 
-const ownAnchors = (r: RodSnapshot) => r.members.find((m) => m.family_id === r.me.family_id)?.anchors ?? [];
+const own = (r: RodSnapshot) => r.members.find((m) => m.family_id === r.me.family_id);
+/** Через кого книга в этом Роде: общий предок, а не назван — свои люди, соединённые с роднёй */
+const through = (r: RodSnapshot) => [...(own(r)?.anchors ?? []), ...(own(r)?.joined ?? [])];
 /** «Род по линии: …» для каждого Рода книги */
 export const titlesOf = (rods: readonly RodSnapshot[], people: readonly PersonSide[], t: T) =>
   rodTitles(
-    rods.map((r) => ({ rodId: r.rodId, anchors: ownAnchors(r) })),
+    rods.map((r) => ({ rodId: r.rodId, anchors: through(r) })),
     (id) => people.find((p) => p.personId === id)?.name,
     t,
   );
@@ -57,7 +59,7 @@ export const titlesOf = (rods: readonly RodSnapshot[], people: readonly PersonSi
 export async function narrowing(s: RodService, familyId: string): Promise<{ rods: RodSnapshot[]; lost: Record<string, number | null> }> {
   const rods = await s.forBook(familyId);
   const wide = rods.filter((r) => r.me.mode === "all");
-  return { rods, lost: Object.fromEntries(await Promise.all(wide.map(async (r) => [r.rodId, (await soft("линия предка не посчиталась", () => rodLineOf(familyId, ownAnchors(r), narratorsWho(r.claims, r.rodId, familyId)), null))?.outside ?? null] as const))) }; // i18n-ok
+  return { rods, lost: Object.fromEntries(await Promise.all(wide.map(async (r) => [r.rodId, (await soft("линия предка не посчиталась", () => rodLineOf(familyId, own(r)?.anchors ?? [], narratorsWho(r.claims, r.rodId, familyId), own(r)?.joined), null))?.outside ?? null] as const))) }; // i18n-ok
 }
 
 export interface RodDesk {

@@ -261,6 +261,17 @@ describe.each([["память", memory], ["Kysely (PGlite)", sql]] as const)("«
     expect(await rods.hidden(big.familyId)).toHaveLength(PERSON_REQUEST.perBookDay + 1);
   });
 
+  it("предел — 3 просьбы к книге за сутки, и когда их шлют разом (#1798)", async () => {
+    expect(PERSON_REQUEST.perBookDay).toBe(3);
+    const big = await t.bed.book({ people: 6 });
+    await join(rods, a, big, { rod });
+    for (const p of big.people) shown.add(p);
+    const all = await Promise.allSettled(big.people.map((p) => s.ask(a.familyId, { family: big.familyId, person: p })));
+    expect(all.filter((r) => r.status === "fulfilled")).toHaveLength(3);
+    expect(await rods.hidden(big.familyId)).toHaveLength(3);
+    expect(await t.store.ofBook(big.familyId)).toHaveLength(3);
+  });
+
   it("после выхода из Рода просить не о ком, а прежняя просьба и скрытие остаются", async () => {
     await ask();
     await rods.leave(a, rod);

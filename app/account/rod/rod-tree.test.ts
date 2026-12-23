@@ -495,9 +495,9 @@ describe("скрыть, «умер», дети, показ", () => {
 });
 
 describe("«Этот человек просит убрать его»", () => {
-  it("просит и соавтор; человек сразу скрыт; владельцу — задача; вернуть его, пока просьба открыта, нельзя", async () => {
+  it("просит владелец; человек сразу скрыт; владельцу — задача; вернуть его, пока просьба открыта, нельзя", async () => {
     const rod = await join(s(), a, b);
-    as(member(a.familyId, "editor"));
+    as(a.accountId);
     const to = [{ familyId: b.familyId, personId: b.book.id("son") }];
     const said = await rodCardAction(tokenOf(a.familyId), { op: "remove", to });
     expect(said.ok).toBe(true);
@@ -517,13 +517,14 @@ describe("«Этот человек просит убрать его»", () => {
     expect(has(after, "rod-task-hide")).toBe(false);
   });
 
-  it("«Связаться с нами» — задача остаётся, дальше занимаемся мы; читатель и посторонний просить не могут", async () => {
+  it("«Связаться с нами» — задача остаётся, дальше занимаемся мы; соавтор, читатель и посторонний просить не могут", async () => {
     await join(s(), a, b);
     const to = [{ familyId: b.familyId, personId: b.book.id("son") }];
-    for (const id of [null, member(a.familyId, "viewer"), b.accountId]) {
+    for (const id of [null, member(a.familyId, "editor"), member(a.familyId, "viewer"), b.accountId]) {
       as(id);
       expect(await rodCardAction(tokenOf(a.familyId), { op: "remove", to })).toMatchObject({ ok: false });
     }
+    expect(await s().hidden(b.familyId)).toEqual([]);
     as(a.accountId);
     await rodCardAction(tokenOf(a.familyId), { op: "remove", to });
     as(b.accountId);

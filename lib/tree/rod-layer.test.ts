@@ -23,7 +23,7 @@ import { rodService } from "@/lib/rod/service";
 import { join, rodOf, type Bed, type TestBook } from "@/lib/rod/testing/bed";
 import type { FamilyEntity, FamilyRelation } from "@/lib/types";
 import { coupleBook, inlawBook, rodBook, SECRET, uncleBook, type RodTestBook } from "./fixtures/rod-books";
-import { rodFaces, rodLayer, rodLayerByLink, rodLineOf, rodLoss, rodShown, rodsOf, type RodLayerView } from "./rod-layer";
+import { rodFaces, rodLayer, rodLayerByLink, rodLineOf, rodLoss, rodOwn, rodShown, rodsOf, type RodLayerView } from "./rod-layer";
 
 const g = globalThis as unknown as {
   __entityMemory?: Map<string, FamilyEntity>;
@@ -334,6 +334,29 @@ describe("состав Рода меняется — показ меняется
     await rods().setKin(b, second, b.storyteller, to, "сестра");
     expect(await dad()).toMatch(/Степан/);
     expect(text(await rodLayer(viewer(a.accountId), a.familyId, { opened: "all" }))).not.toMatch(/Борис|Леонид/);
+  });
+
+  it("второй Род, вместо предка — скрепка на рассказчике: родню первого Рода не показываем ни на экране, ни по прямому запросу; назвали предка — его линия (#1807)", async () => {
+    const { a, b } = await mumRod();
+    const c = seed(inlaw, "father");
+    const second = await join(rods(), c, b, { secondOk: true, anchor: false });
+    const s = rodService()!;
+    await s.proposeLink(b, second, couple.id("me"), { family: c.familyId, person: inlaw.id("mother") });
+    const seen = async () => text(await rodLayer(viewer(c.accountId), c.familyId, { opened: "all" }));
+    const closed = async (when: string) => {
+      expect(await seen(), when).toMatch(/Цай Эвелина/);
+      expect(await seen(), when).not.toMatch(/Степан|Вера|Марат|Тимур/);
+      const old = couple.src.entities.map((e) => e.id);
+      expect(text(await rodLayer(viewer(c.accountId), c.familyId, { opened: old, rodId: second })), when).not.toMatch(/Степан|Вера|Марат|Тимур/);
+      for (const key of ["father", "mother", "brother"]) expect(await rodShown(c.familyId, { family: b.familyId, person: couple.id(key) }), when).toBe(false);
+    };
+    await closed("предложена");
+    await s.confirmLink(c, (await s.forBook(c.familyId))[0]!.links.find((l) => l.state === "pending")!.id);
+    await closed("подтверждена");
+    expect((await rodOwn(viewer(b.accountId), b.familyId))!.rods).toContainEqual({ rodId: second, anchors: [couple.id("me")], paused: false });
+    await s.attachAnchor(b, second, couple.id("father"));
+    expect(await seen()).toMatch(/Степан/);
+    expect(text(await rodLayer(viewer(a.accountId), a.familyId, { opened: "all" }))).toMatch(/Роман/);
   });
 
   it("случай 14: Марат исключил Леонида, Оксана связана с обоими — друг друга не видят и через неё; прямой запрос — тоже", async () => {

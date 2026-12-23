@@ -29,5 +29,5 @@ export const REQUEST_MS = 14 * DAY;
 /** Напоминания пригласившему (§8.3) — шлёт Р5д. */
 export const REMIND_HOURS = [24, 72] as const;
 
-/** «Уберите меня» (§10.5). У владельца неделя, напоминание на пятый день; ответ просившему — 30 дней, пока юрист не назвал другой срок. */
-export const PERSON_REQUEST = { ownerMs: 7 * DAY, remindMs: 5 * DAY, answerMs: 30 * DAY, perBookDay: 20 } as const;
+/** «Уберите меня» (§10.5). perBookDay — просьб о людях одной книги за сутки, от всех семей вместе (решение Данила, #1798). У владельца неделя, напоминание на пятый день; ответ просившему — 30 дней, пока юрист не назвал другой срок. */
+export const PERSON_REQUEST = { ownerMs: 7 * DAY, remindMs: 5 * DAY, answerMs: 30 * DAY, perBookDay: 3 } as const;

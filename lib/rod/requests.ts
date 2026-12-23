@@ -68,15 +68,17 @@ export class PersonRequestService {
   }
 
   /**
-   * Попросить. viewer — книга, чьё древо открыто; право смотреть её Род проверяет вызывающий (askRemoval). Ответа нет ни в одном случае:
+   * Попросить. viewer — книга, чьё древо открыто; что просит её владелец, проверяет вызывающий (askRemoval). Ответа нет ни в одном случае:
    * экран всем говорит одно и то же.
    */
   async ask(viewer: string, to: PersonRef): Promise<void> {
     if (viewer === to.family || !(await this.d.together(viewer, to.family))) return;
     const now = this.now();
-    if ((await this.d.store.locked(to.family)) || (await this.d.store.countSince(to.family, new Date(now.getTime() - 86_400_000))) >= PERSON_REQUEST.perBookDay) throw new RequestError("later");
+    const full = async (from: Pick<RequestStore, "countSince">) => (await from.countSince(to.family, new Date(now.getTime() - 86_400_000))) >= PERSON_REQUEST.perBookDay;
+    if ((await this.d.store.locked(to.family)) || (await full(this.d.store))) throw new RequestError("later");
     if (!(await this.d.shown(viewer, to))) return;
     await this.d.store.change(to.family, async (t) => {
+      if (await full(t)) throw new RequestError("later"); // просьбы пришли разом: предел считаем ещё раз, уже по очереди
       const person = await t.person(to.family, to.person);
       if (!person) return;
       await t.hide(to.family, person);
@@ -193,14 +195,14 @@ export function personRequests(): PersonRequestService | null {
 }
 
 /**
- * «Этот человек просит убрать его» с экрана древа родни. me — вошедший, viewer — открытая книга. false — у него нет права смотреть
- * этот Род (страницы для него тоже нет); true — экран показывает общий ответ. RequestError("later") — «попробуйте завтра».
+ * «Этот человек просит убрать его» с экрана древа родни. me — вошедший, viewer — открытая книга. false — он не владелец этой книги или
+ * она не в Роде: соавтор древо родни видит, но просить не может (решение Данила, #1798); true — экран показывает общий ответ. RequestError("later") — «попробуйте завтра».
  */
 export async function askRemoval(me: import("@/lib/tree/rod-layer").RodViewer | null, viewer: string, to: PersonRef): Promise<boolean> {
   const service = personRequests();
   if (!service) return false;
-  const { rodsOf } = await import("@/lib/tree/rod-layer");
-  if (!(await rodsOf(me, viewer))) return false;
+  const { ownsInRod } = await import("@/lib/tree/rod-layer");
+  if (!(await ownsInRod(me, viewer))) return false;
   await service.ask(viewer, to);
   return true;
 }

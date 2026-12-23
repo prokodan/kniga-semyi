@@ -14,7 +14,7 @@ export type RodCardOp =
   | { op: "hint"; to: PersonRef; text: string; rod: string }
   /** Подсказка своей книге: учли или отклонили */
   | { op: "hint.answer"; id: string; ok: boolean }
-  /** «Этот человек просит убрать его» (§10.5): записи о нём в чужих книгах. Может и соавтор */
+  /** «Этот человек просит убрать его» (§10.5): записи о нём в чужих книгах. Только владелец открытой книги (#1798) */
   | { op: "remove"; to: PersonRef[] };
 
 export interface RodCardResult {

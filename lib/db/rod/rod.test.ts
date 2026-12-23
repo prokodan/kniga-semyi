@@ -262,9 +262,10 @@ describe.each([
       expect(await booksIn(s, b)).toEqual(idsOf(b, v));
       const vs = await s.forBook(v.familyId);
       expect(vs.map((r) => r.me.mode)).toEqual(["anchor_line", "anchor_line"]);
-      const own = (r: (typeof vs)[number]) => r.members.find((m) => m.family_id === v.familyId)!.anchors;
-      expect(own(vs.find((r) => r.rodId === rod)!)).toEqual([v.people[0]]);
-      expect(own(vs.find((r) => r.rodId !== rod)!)).toEqual([v.people[1]]);
+      const own = (r: (typeof vs)[number]) => (({ anchors, joined }) => ({ anchors, joined }))(r.members.find((m) => m.family_id === v.familyId)!);
+      expect(own(vs.find((r) => r.rodId === rod)!)).toEqual({ anchors: [v.people[0]], joined: [] });
+      // предка в новом Роде никто не называл: обычная скрепка им сама не становится (#1807)
+      expect(own(vs.find((r) => r.rodId !== rod)!)).toEqual({ anchors: [], joined: [v.people[1]] });
       const seen = (r: (typeof vs)[number]) => r.links.flatMap((l) => [l.family_a, l.family_b]);
       expect(seen(vs.find((r) => r.rodId === rod)!)).not.toContain(b.familyId);
       expect(seen(vs.find((r) => r.rodId !== rod)!)).not.toContain(a.familyId);

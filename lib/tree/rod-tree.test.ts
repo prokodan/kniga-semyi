@@ -244,6 +244,16 @@ describe("случай 4: книга в двух Родах — каждый в�
     const line = ancestorLine(book, { anchors: [], narrators: [{ id: couple.src.storytellers[0]!.id, up: false }] });
     expect([...line].sort()).toEqual(["me", "husband", "son", "swife", "girl", "baby"].map((k) => couple.id(k)).sort());
   });
+
+  it("обычная скрепка на рассказчике — то же, что слово «муж» (#1807); назван предок — линию ведёт он; ответ «брат» скрепка не сужает", () => {
+    const book = open(couple.src);
+    const me = couple.src.storytellers[0]!;
+    const down = ["me", "husband", "son", "swife", "girl", "baby"].map((k) => couple.id(k)).sort();
+    for (const id of [couple.id("me"), couple.id("husband")]) expect([...ancestorLine(book, { anchors: [], joined: [id] })].sort()).toEqual(down);
+    expect(ancestorLine(book, { anchors: [couple.id("hfather")], joined: [couple.id("me")] })).toEqual(ancestorLine(book, { anchors: [couple.id("hfather")] }));
+    expect(ancestorLine(book, { anchors: [], narrators: [{ id: me.id, up: true }], joined: [couple.id("husband")] }).has(couple.id("mother"))).toBe(true);
+    expect(ancestorLine(book, { anchors: [], joined: ["чужой"] }).size).toBe(0);
+  });
 });
 
 // ---------------- случай 16 ----------------

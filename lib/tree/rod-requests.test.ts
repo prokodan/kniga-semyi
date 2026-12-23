@@ -89,12 +89,12 @@ describe("просьба с экрана древа", () => {
     expect(await personRequests()!.list(b)).toHaveLength(1);
   });
 
-  it("просить может тот, кому виден Род этой книги: владелец и соавтор; читатель, посторонний и гость — нет", async () => {
+  it("просит только владелец книги из этого Рода; соавтор, читатель, посторонний и гость — нет, и прямым запросом тоже (#1798)", async () => {
     const { a, b } = await stand();
     const to = { family: b.familyId, person: b.people[0]! };
-    for (const me of [null, person(a.familyId, "viewer"), viewer(b.accountId), viewer(crypto.randomUUID())]) expect(await askRemoval(me, a.familyId, to)).toBe(false);
+    for (const me of [null, person(a.familyId, "editor"), person(a.familyId, "viewer"), viewer(b.accountId), viewer(crypto.randomUUID())]) expect(await askRemoval(me, a.familyId, to)).toBe(false);
     expect(await rodService()!.hidden(b.familyId)).toEqual([]);
-    expect(await askRemoval(person(a.familyId, "editor"), a.familyId, to)).toBe(true);
+    expect(await askRemoval(viewer(a.accountId), a.familyId, to)).toBe(true);
     expect(await rodService()!.hidden(b.familyId)).toEqual([b.people[0]]);
   });
 
