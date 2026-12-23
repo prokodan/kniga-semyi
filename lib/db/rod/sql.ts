@@ -99,6 +99,17 @@ export class SqlRodReader implements RodReader {
     if (!familyIds.length) return [];
     return this.db.selectFrom("rod_hidden").select(["family_id", "person_id"]).where("family_id", "in", [...familyIds]).execute();
   }
+
+  async askedAway(familyId: string, personId: string): Promise<boolean> {
+    const r = await this.db
+      .selectFrom("person_requests")
+      .select("id")
+      .where("family_id", "=", familyId)
+      .where("person_id", "=", personId)
+      .where("state", "in", ["open", "hidden", "operator"])
+      .executeTakeFirst();
+    return Boolean(r);
+  }
 }
 
 const inviteRow = (v: RodInvite): RodInvite => ({

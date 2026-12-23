@@ -23,6 +23,9 @@ export const ROD_NOTICE_KINDS = [
   "link_removed",
   "hint",
   "changes",
+  // Р5е: «Уберите меня» — просьба человека из древа и напоминание о ней
+  "person_request",
+  "person_request_reminder",
 ] as const;
 export type RodNoticeKind = (typeof ROD_NOTICE_KINDS)[number];
 
@@ -279,6 +282,44 @@ export const ROD_NOTICE: Record<RodNoticeKind, RodText> = {
     subject: { ru: "Новости вашего Рода", en: "News from your Clan", kk: "Әулетіңіздің жаңалықтары", ko: "가문 소식이 있어요", uk: "Новини вашого Роду", tr: "Sülalenizden haberler" },
     lead: { ru: "В вашем Роде несколько новостей — собрали их в одно письмо.", en: "There is some news in your Clan, so we put it all in one email.", kk: "Әулетіңізде бірнеше жаңалық бар — бәрін бір хатқа жинадық.", ko: "가문에 소식이 몇 가지 있어서 메일 한 통에 모았어요.", uk: "У вашому Роді кілька новин — ми зібрали їх в один лист.", tr: "Sülalenizde birkaç haber var; hepsini tek e-postada topladık." },
     next: CALM,
+  },
+  person_request: {
+    subject: { ru: "Просьба о человеке из вашего древа", en: "A request about someone in your tree", kk: "Шежіреңіздегі адам туралы өтініш", ko: "가계도에 있는 분에 대한 요청이 있어요", uk: "Прохання щодо людини з вашого дерева", tr: "Ağacınızdaki biri hakkında bir istek var" },
+    lead: {
+      ru: "Человек из вашего древа просит убрать его данные. Другие семьи Рода его уже не видят, а в вашей книге ничего не изменилось.",
+      en: "Someone in your tree asks for their details to be removed. The other families in the Clan no longer see them, and nothing has changed in your book.",
+      kk: "Шежіреңіздегі адам өзі туралы деректерді алып тастауды сұрайды. Әулеттегі басқа отбасылар оны енді көрмейді, ал кітабыңызда ештеңе өзгерген жоқ.",
+      ko: "가계도에 있는 분이 자신의 정보를 지워 달라고 요청했어요. 가문의 다른 가족에게는 이제 보이지 않고, 회원님의 책은 그대로예요.",
+      uk: "Людина з вашого дерева просить прибрати її дані. Інші родини Роду її вже не бачать, а у вашій книзі нічого не змінилося.",
+      tr: "Ağacınızdaki biri, bilgilerinin kaldırılmasını istiyor. Sülaledeki diğer aileler onu artık görmüyor; kitabınızda ise hiçbir şey değişmedi.",
+    },
+    next: {
+      ru: "Ответьте в течение недели: оставить так или связаться с нами. Если не знаете, как лучше, — напишите нам, разберёмся вместе.",
+      en: "Please answer within a week: leave it like this or contact us. If you are not sure, write to us and we will work it out together.",
+      kk: "Бір апта ішінде жауап беріңіз: осылай қалдыру немесе бізбен байланысу. Қалай дұрыс екенін білмесеңіз, бізге жазыңыз — бірге шешеміз.",
+      ko: "일주일 안에 답해 주세요. 이대로 두거나 저희에게 연락하시면 돼요. 어떻게 할지 모르겠다면 저희에게 써 주세요. 함께 해결할게요.",
+      uk: "Дайте відповідь протягом тижня: залишити так або зв’язатися з нами. Якщо не знаєте, як краще, — напишіть нам, розберемося разом.",
+      tr: "Bir hafta içinde yanıt verin: böyle kalsın ya da bizimle iletişime geçin. Emin değilseniz bize yazın, birlikte çözelim.",
+    },
+  },
+  person_request_reminder: {
+    subject: { ru: "Просьба о человеке из древа ждёт ответа", en: "The request about someone in your tree is waiting", kk: "Шежіредегі адам туралы өтініш жауап күтіп тұр", ko: "가계도에 있는 분에 대한 요청이 답을 기다려요", uk: "Прохання щодо людини з дерева чекає на відповідь", tr: "Ağacınızdaki kişi hakkındaki istek yanıt bekliyor" },
+    lead: {
+      ru: "Несколько дней назад человек из вашего древа попросил убрать его данные. Другие семьи Рода его не видят, но мы ещё ждём вашего ответа.",
+      en: "A few days ago someone in your tree asked for their details to be removed. The other families in the Clan do not see them, but we are still waiting for your answer.",
+      kk: "Бірнеше күн бұрын шежіреңіздегі адам өзі туралы деректерді алып тастауды сұрады. Әулеттегі басқа отбасылар оны көрмейді, бірақ біз әлі жауабыңызды күтіп отырмыз.",
+      ko: "며칠 전에 가계도에 있는 분이 자신의 정보를 지워 달라고 요청했어요. 가문의 다른 가족에게는 보이지 않지만, 아직 회원님의 답을 기다리고 있어요.",
+      uk: "Кілька днів тому людина з вашого дерева попросила прибрати її дані. Інші родини Роду її не бачать, але ми ще чекаємо на вашу відповідь.",
+      tr: "Birkaç gün önce ağacınızdaki biri, bilgilerinin kaldırılmasını istedi. Sülaledeki diğer aileler onu görmüyor, ama hâlâ yanıtınızı bekliyoruz.",
+    },
+    next: {
+      ru: "Неделя на ответ скоро закончится — тогда мы сами свяжемся с вами. Больше напоминать не будем.",
+      en: "The week to answer is nearly over; after that we will contact you ourselves. We will not remind you again.",
+      kk: "Жауап беруге берілген апта жақында бітеді, содан кейін сізбен өзіміз байланысамыз. Енді еске салмаймыз.",
+      ko: "답하실 수 있는 일주일이 곧 끝나요. 그 뒤에는 저희가 직접 연락드릴게요. 더는 알림을 보내지 않을게요.",
+      uk: "Тиждень на відповідь скоро закінчиться — тоді ми самі зв’яжемося з вами. Більше не нагадуватимемо.",
+      tr: "Yanıt için verilen hafta yakında doluyor; sonrasında sizinle biz iletişime geçeceğiz. Bir daha hatırlatmayacağız.",
+    },
   },
 };
 

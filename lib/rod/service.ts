@@ -104,6 +104,7 @@ export class RodService {
       hasStoryteller: (f, s) => store.hasStoryteller(f, s),
       requestedBefore: (at) => store.requestedBefore(at),
       hidden: (f) => store.hidden(f),
+      askedAway: (f, p) => store.askedAway(f, p),
       deceased: (f) => store.deceased(f),
       consents: (f) => store.consents(f),
       events: (f, n) => store.events(f, n),
@@ -159,6 +160,7 @@ export class RodService {
   async setHidden(by: RodActor, personId: string, hidden: boolean): Promise<void> {
     await this.own(by);
     if (hidden) await RodService.person(this.d.store, by.familyId, personId);
+    else if (await this.d.store.askedAway(by.familyId, personId)) throw new RodError("asked_away"); // §10.5: он сам просил, просьба не закрыта
     await this.d.store.setHidden(by.familyId, personId, hidden);
   }
   /** Скрытые люди книги — для её экрана */
