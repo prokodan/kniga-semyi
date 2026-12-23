@@ -2,19 +2,20 @@ import "server-only";
 // Общие куски ручек киоска: проверка входа по PIN, ошибки → HTTP.
 import { z } from "zod";
 import { errorResponse as familyError, ok } from "../../_family/http";
-import { CENTER_ORG, type OrgAction } from "@/lib/authz";
+import type { OrgAction } from "@/lib/authz";
+import { legacyOrg } from "@/lib/authz/server";
 import { CenterBookError } from "@/lib/db/centers/types";
-import { isKiosk } from "./session";
 import { KioskError } from "./store";
 
 export { ok, readJson } from "../../_family/http";
 
 export class KioskAuthError extends Error {}
 
-/** Ручка только для планшета, вошедшего по PIN; ответ — центр планшета (первый аргумент хранилища киоска). */
+/** Ручка только для планшета (Ц2) или входа по PIN; ответ — центр планшета (первый аргумент хранилища киоска). */
 export async function requireKioskApi(action: OrgAction = "kiosk"): Promise<string> {
-  if (!(await isKiosk(action))) throw new KioskAuthError("Нужно войти по PIN волонтёра");
-  return CENTER_ORG;
+  const r = await legacyOrg("kiosk", action);
+  if ("orgId" in r) return r.orgId;
+  throw new KioskAuthError("Нужно войти по PIN волонтёра");
 }
 
 export function kioskError(e: unknown) {

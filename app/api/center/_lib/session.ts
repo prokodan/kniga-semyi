@@ -4,16 +4,19 @@ import "server-only";
 import { cookies } from "next/headers";
 import { CENTER_SESSION_HOURS } from "@/lib/privacy/config";
 import { secureCookie } from "@/app/admin/ai/_lib/session";
-import { allowed, CENTER_VIEW } from "@/lib/authz/server";
+import { legacyOrg } from "@/lib/authz/server";
+import { AKNC } from "@/lib/centers/ids";
+import { centersOn } from "@/lib/centers/on";
+import { chooseCenter } from "@/lib/centers/session";
 import { CENTER_COOKIE, centerPin, makeCenterToken } from "./pin";
 
 export function isCenterConfigured(): boolean {
   return Boolean(centerPin());
 }
 
-/** Вошёл ли сотрудник центра (своя cookie, подпись CENTER_PIN) — через lib/authz (S1в): центр, org_view. */
+/** Вошёл ли кто-то в кабинет — через lib/authz (S1в): org_view. Ц2: с centers_v1 — сотрудник, админский режим или общий PIN АКНЦ. */
 export async function isCenter(): Promise<boolean> {
-  return allowed("center", CENTER_VIEW);
+  return "orgId" in (await legacyOrg("center", "org_view"));
 }
 
 export async function startCenterSession(): Promise<void> {
@@ -27,6 +30,7 @@ export async function startCenterSession(): Promise<void> {
     path: "/",
     maxAge: CENTER_SESSION_HOURS * 3600,
   });
+  if (centersOn()) await chooseCenter(AKNC); // Ц2: у кого есть свои центры — открыть тот, куда вошли сейчас
 }
 
 export async function endCenterSession(): Promise<void> {

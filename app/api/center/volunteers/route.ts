@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { getCenterSource } from "../_lib/source";
+import { auditCenter } from "@/lib/centers/events";
+import { inSupportMode } from "@/lib/centers/support";
 import { centerError, loadCenter, ok, readJson, requireCenterApi } from "../_lib/http";
 
 export const dynamic = "force-dynamic";
@@ -14,6 +16,9 @@ export async function GET() {
   }
 }
 
+/** Админский режим имён не получает: отключил — ответ без карточки волонтёра (§5.7). */
+const done = async (volunteer: { id: string }) => ok({ volunteer: (await inSupportMode()) ? { id: volunteer.id } : volunteer });
+
 const Add = z.object({ name: z.string().trim().min(2).max(80) });
 
 // POST /api/center/volunteers — { name }: добавить волонтёра (отключённого с тем же именем — включить обратно).
@@ -21,7 +26,8 @@ export async function POST(req: Request) {
   try {
     const orgId = await requireCenterApi("org_manage");
     const { name } = Add.parse((await readJson(req)) ?? {});
-    return ok({ volunteer: await getCenterSource().addVolunteer(orgId, name) });
+    await auditCenter(orgId, "volunteer_added");
+    return done(await getCenterSource().addVolunteer(orgId, name));
   } catch (e) {
     return centerError(e);
   }
@@ -35,7 +41,8 @@ export async function PATCH(req: Request) {
   try {
     const orgId = await requireCenterApi("org_manage");
     const { id, active } = Toggle.parse((await readJson(req)) ?? {});
-    return ok({ volunteer: await getCenterSource().setVolunteerActive(orgId, id, active) });
+    await auditCenter(orgId, active ? "volunteer_on" : "volunteer_off", `volunteer:${id}`);
+    return done(await getCenterSource().setVolunteerActive(orgId, id, active));
   } catch (e) {
     return centerError(e);
   }

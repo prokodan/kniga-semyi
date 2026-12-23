@@ -12,6 +12,7 @@ import { centersOn } from "@/lib/centers/on";
 import { AccessError, familyIdByToken, getFamilyStore, linkByToken, type FamilyView } from "@/lib/db/access";
 import { centerStore } from "@/lib/db/centers";
 import { linkStore } from "@/lib/db/links";
+import type { OrgRow } from "@/lib/types";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { REVEAL_COOKIE } from "@/lib/privacy/reveal";
@@ -21,23 +22,25 @@ import { staffActor, staffCenterActor } from "@/lib/staff/types";
 import { centerActorFrom, kioskActorFrom, pinActorUnderStaff, staffActorFrom } from "./actor";
 import { can, VERDICT_MESSAGE } from "./can";
 import { centerRealmActor, kioskRealmActor } from "./center-actor";
-import { CENTER_ORG, type Actor, type FamilyAction, type FamilyRef, type Need, type Verdict } from "./types";
+import { CENTER_ORG, type Actor, type FamilyAction, type FamilyRef, type Need, type OrgAction, type Verdict } from "./types";
 
 export type Realm = "staff" | "center" | "kiosk";
 
 /** Отказ authz: no_actor — никто не вошёл в этот раздел; остальное — вердикт can(). */
 export class AuthzError extends Error {
   constructor(
-    readonly verdict: Exclude<Verdict, "ok"> | "no_actor",
-    message: string = verdict === "no_actor" ? "Нужно войти." : VERDICT_MESSAGE[verdict],
+    /** no_actor — никто не вошёл; off — центров ещё нет (флаг centers_v1 выключен), как несуществующая страница */
+    readonly verdict: Exclude<Verdict, "ok"> | "no_actor" | "off",
+    message: string = verdict === "no_actor" ? "Нужно войти." : verdict === "off" ? "Такой страницы нет." : VERDICT_MESSAGE[verdict],
   ) {
     super(message);
     this.name = "AuthzError";
   }
 }
 
-/** HTTP-код отказа: не вошёл или нужен код ещё раз — 401, остальное — 403. */
+/** HTTP-код отказа: не вошёл или нужен код ещё раз — 401, центров нет — 404, остальное — 403. */
 export function authzStatus(e: AuthzError): number {
+  if (e.verdict === "off") return 404;
   return e.verdict === "no_actor" || e.verdict === "need_reauth" ? 401 : 403;
 }
 
@@ -99,6 +102,60 @@ export async function requireActor(realm: Realm, need: Need): Promise<Actor> {
 export const STAFF_VIEW: Need = { action: "service_view" };
 export const CENTER_VIEW: Need = { action: "org_view", org: CENTER_ORG };
 export const KIOSK_WORK: Need = { action: "kiosk", org: CENTER_ORG };
+
+// ── центры (Ц2, флаг centers_v1, docs/v3/CENTERS.md §5) ──
+
+export type CenterRoleActor = Extract<Actor, { kind: "center" }>;
+
+/** Кто открыл кабинет или планшет и какой это центр. org — строка центра: её состояние уже учтено в правах. */
+export interface OrgEntry {
+  actor: CenterRoleActor;
+  org: OrgRow;
+}
+
+/** Кто пришёл и пускают ли его: для экранов, которым нужен сам отказ (войти, подтвердить кодом, «нет такой страницы»). */
+export async function orgVisit(realm: "center" | "kiosk", action: OrgAction): Promise<{ entry: OrgEntry | null; verdict: Verdict | "no_actor" | "off" }> {
+  if (!centersOn()) return { entry: null, verdict: "off" };
+  const actor = await actorFor(realm);
+  if (actor?.kind !== "center") return { entry: null, verdict: "no_actor" };
+  const org = await centerStore()?.org(actor.orgId);
+  if (!org) return { entry: null, verdict: "forbidden" };
+  return { entry: { actor, org }, verdict: can(actor, { action, org: { id: org.id, status: org.status } }) };
+}
+
+async function orgEntry(realm: "center" | "kiosk", action: OrgAction): Promise<OrgEntry> {
+  const { entry, verdict } = await orgVisit(realm, action);
+  if (verdict !== "ok") throw new AuthzError(verdict);
+  return entry!;
+}
+
+/** Кабинет центра: страница или ручка новых разделов. Центр — всегда тот, где человек работает; чужого id здесь передать некуда. */
+export const requireOrg = (action: OrgAction): Promise<OrgEntry> => orgEntry("center", action);
+
+/** Планшет центра (или общий PIN киоска, пока он действует). */
+export const requireTablet = (action: OrgAction): Promise<OrgEntry> => orgEntry("kiosk", action);
+
+/** Команда: админка центров. orgs_paid — только со свежим кодом. */
+export async function requireOrgsStaff(action: "orgs_view" | "orgs_manage" | "orgs_help" | "orgs_paid"): Promise<Extract<Actor, { staffId: string }>> {
+  if (!centersOn()) throw new AuthzError("off");
+  return (await requireActor("staff", { action })) as Extract<Actor, { staffId: string }>;
+}
+
+/**
+ * Прежние экраны кабинета и киоска: чей это центр и можно ли action. Флаг выключен — АКНЦ по PIN, как раньше; включён — центр того, кто
+ * вошёл. Хранилища центров нет (supabase-js без DATABASE_URL) — остаётся только общий PIN.
+ */
+export async function legacyOrg(realm: "center" | "kiosk", action: OrgAction): Promise<{ orgId: string } | { refused: AuthzError }> {
+  if (!centersOn() || !centerStore()) {
+    return (await allowed(realm, { action, org: CENTER_ORG })) ? { orgId: CENTER_ORG } : { refused: new AuthzError("no_actor") };
+  }
+  try {
+    return { orgId: (await orgEntry(realm, action)).org.id };
+  } catch (e) {
+    if (e instanceof AuthzError) return { refused: e };
+    throw e;
+  }
+}
 
 // ── семья ──
 

@@ -3,23 +3,24 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { env } from "@/lib/env";
-import { CENTER_ORG, type OrgAction } from "@/lib/authz";
-import { allowed } from "@/lib/authz/server";
+import type { OrgAction } from "@/lib/authz";
+import { legacyOrg } from "@/lib/authz/server";
 import { KIOSK_COOKIE, KIOSK_VOLUNTEER_COOKIE, kioskDayEnd, makeKioskToken } from "./pin";
 
 export function isKioskConfigured(): boolean {
   return Boolean(env.kioskPin());
 }
 
-/** S1в: права планшета — lib/authz (KIOSK_PIN → центр, волонтёр: kiosk, org_archive). */
+/** S1в: права планшета — lib/authz (KIOSK_PIN → волонтёр АКНЦ: kiosk, org_archive). Ц2: с centers_v1 — и планшет любого центра. */
 export async function isKiosk(action: OrgAction = "kiosk"): Promise<boolean> {
-  return allowed("kiosk", { action, org: CENTER_ORG });
+  return "orgId" in (await legacyOrg("kiosk", action));
 }
 
-/** Для страниц киоска: центр планшета; без входа (или без права) — на экран PIN. Ц1: вход по общему PIN — это АКНЦ. */
+/** Для страниц киоска: центр планшета (общий PIN — АКНЦ); без входа (или без права) — на экран входа киоска. */
 export async function requireKiosk(action: OrgAction = "kiosk"): Promise<string> {
-  if (!(await isKiosk(action))) redirect("/kiosk");
-  return CENTER_ORG;
+  const r = await legacyOrg("kiosk", action);
+  if ("orgId" in r) return r.orgId;
+  redirect("/kiosk");
 }
 
 /** Secure — только для HTTPS (Vercel всегда https). На http://localhost (next start, e2e, телефон по Wi-Fi) Safari
