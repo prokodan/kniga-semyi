@@ -64,25 +64,39 @@ export function RodOwnActions({ n, own, busy, onAct }: { n: TreeNode; own: TreeR
   );
 }
 
-/** Человек из книги другой семьи: править его нельзя, подсказать можно. */
+/** Человек из книги другой семьи: править его нельзя, подсказать можно. Просьбу «убрать» передаст и соавтор. */
 export function RodForeignActions({ card, rod, canManage, busy, onAct }: { card: FamilyCard; rod: TreeRod; canManage: boolean; busy: boolean; onAct: Send }) {
   const { t } = useT();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"hint" | "remove" | null>(null);
   const [text, setText] = useState("");
-  const at = card.books.find((b) => b.familyId === card.from) ?? card.books[0];
-  if (!at || !canManage) return null;
+  const theirs = card.books.filter((b) => !rod.mine.includes(b.familyId));
+  const at = theirs.find((b) => b.familyId === card.from) ?? theirs[0];
+  if (!at) return null;
+  const cancel = (
+    <button type="button" className={secondary} disabled={busy} onClick={() => setOpen(null)}>
+      {t("tree.cancel")}
+    </button>
+  );
   return (
     <div className="flex flex-col gap-3" data-testid="rod-foreign">
-      {rod.kinHref && (
-        <Link href={`${rod.kinHref}&person=${at.personId}`} className={`${secondary} text-center`} data-testid="rod-kin">
+      {canManage && rod.kinHref && (
+        <Link href={`${rod.kinHref}&person=${at.personId}&of=${at.familyId}`} className={`${secondary} text-center`} data-testid="rod-kin">
           {t("rt.kin.set")}
         </Link>
       )}
-      {!open ? (
-        <button type="button" className={secondary} disabled={busy} onClick={() => setOpen(true)} data-testid="rod-refine">
-          {t("rt.hint.open")}
-        </button>
-      ) : (
+      {open === null && (
+        <div className="flex flex-wrap gap-3">
+          {canManage && (
+            <button type="button" className={secondary} disabled={busy} onClick={() => setOpen("hint")} data-testid="rod-refine">
+              {t("rt.hint.open")}
+            </button>
+          )}
+          <button type="button" className={secondary} disabled={busy} onClick={() => setOpen("remove")} data-testid="rod-remove">
+            {t("rt.away.ask")}
+          </button>
+        </div>
+      )}
+      {open === "hint" && (
         <form
           className="flex flex-col gap-3 rounded-card border border-line p-4"
           onSubmit={(e) => {
@@ -99,11 +113,20 @@ export function RodForeignActions({ card, rod, canManage, busy, onAct }: { card:
             <button type="submit" className={primary} disabled={busy || !text.trim()} data-testid="rod-hint-send">
               {busy ? t("tree.saving") : t("rt.hint.send")}
             </button>
-            <button type="button" className={secondary} disabled={busy} onClick={() => setOpen(false)}>
-              {t("tree.cancel")}
-            </button>
+            {cancel}
           </div>
         </form>
+      )}
+      {open === "remove" && (
+        <div className="flex flex-col gap-3 rounded-card border border-line p-4" data-testid="rod-remove-sure">
+          <p>{t("rt.away.sure")}</p>
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className={primary} disabled={busy} onClick={() => void onAct({ op: "remove", to: theirs.map(({ familyId, personId }) => ({ familyId, personId })) })} data-testid="rod-remove-yes">
+              {t("rt.away.yes")}
+            </button>
+            {cancel}
+          </div>
+        </div>
       )}
     </div>
   );

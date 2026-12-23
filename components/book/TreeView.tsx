@@ -1214,7 +1214,7 @@ export function PersonSheet({
             </Link>
           ) : null}
           {!n.storytellerId && !hasBook && links.recordFrom !== null && links.secondBookOffer && <p className="-mt-1 text-sm text-muted">{tt("tree.secondBook", { pct: SECOND_BOOK_PCT })}</p>}
-          {own && onRod && card?.from && family?.rod && <RodForeignActions card={card} rod={family.rod} canManage={own.canManage} busy={busy} onAct={onRod} />}
+          {own && onRod && card && family?.rod && <RodForeignActions card={card} rod={family.rod} canManage={own.canManage} busy={busy} onAct={onRod} />}
           {own && onRod && !card?.from && <RodOwnActions n={n} own={own} busy={busy} onAct={onRod} />}
           {family && card && onSeparate && <FamilyActions card={card} family={family} canFix={links.recordFrom !== null} busy={busy} onSeparate={onSeparate} />}
           {canEdit && (

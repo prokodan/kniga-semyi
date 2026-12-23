@@ -13,7 +13,9 @@ export type RodCardOp =
   /** «Что уточнить?» — подсказка о чужом человеке его книге */
   | { op: "hint"; to: PersonRef; text: string; rod: string }
   /** Подсказка своей книге: учли или отклонили */
-  | { op: "hint.answer"; id: string; ok: boolean };
+  | { op: "hint.answer"; id: string; ok: boolean }
+  /** «Этот человек просит убрать его» (§10.5): записи о нём в чужих книгах. Может и соавтор */
+  | { op: "remove"; to: PersonRef[] };
 
 export interface RodCardResult {
   ok: boolean;
@@ -36,6 +38,8 @@ export interface TreeRodOwn {
 /** Слой «Род»: чего нет в слое «семья» */
 export interface TreeRod {
   rodId: string;
+  /** Книги своей семьи: про их людей чужому не подсказывают */
+  mine: string[];
   /** Связь через того, кого в древе Рода нет, — пунктир «родня» */
   dashed: { a: string; b: string }[];
   /** Ветви, про которые нельзя сказать, чья это родня */

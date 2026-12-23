@@ -361,11 +361,12 @@ describe("«что исчезнет» равно тому, что исчезло
     await rods().setHidden(b, couple.id("mother"), true);
     const faces = await rodFaces(a.familyId, rod);
     const cards = await foreign(a);
-    expect([...cards.values()].flat().every((id) => faces.has(id) || [...uncle.src.entities].some((e) => e.id === id))).toBe(true);
-    expect(faces.has(couple.id("mother"))).toBe(false);
-    expect(text([...faces.values()])).not.toContain(SECRET);
-    expect((await rodFaces(a.familyId, crypto.randomUUID())).size).toBe(0);
-    expect((await rodFaces(crypto.randomUUID(), rod)).size).toBe(0);
+    expect([...cards.values()].flat().every((id) => faces.list.some((p) => p.personId === id) || [...uncle.src.entities].some((e) => e.id === id))).toBe(true);
+    expect(faces.of({ family: b.familyId, person: couple.id("mother") })).toBeNull();
+    expect(faces.of({ family: b.familyId, person: couple.id("father") })?.personId).toBe(couple.id("father"));
+    expect(text(faces.list)).not.toContain(SECRET);
+    expect((await rodFaces(a.familyId, crypto.randomUUID())).list).toEqual([]);
+    expect((await rodFaces(crypto.randomUUID(), rod)).list).toEqual([]);
   });
 });
 
