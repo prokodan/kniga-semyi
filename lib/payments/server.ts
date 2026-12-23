@@ -32,6 +32,8 @@ import { effectivePayProvider, PAY_PROVIDER_SETTING } from "./registry";
 import { platformStore } from "@/lib/db/staff";
 import { consumePromoFor } from "./promo/server";
 import { orderWithPromo, promoView, type PromoCtx, type PromoView } from "./promo/checkout";
+import { rodHook } from "./rod/server";
+import { sumKey } from "./rod/view";
 import { createPayments, legacyAsOrder, PaymentError, planOfOrderRow, type Payments, type ReconcileResult, type RightState } from "./service";
 import type { OrderRow, PaymentsStore } from "./store";
 
@@ -140,6 +142,8 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
       // П1 (#1602): аудиокнига следует за версией книги — главы Полной убираются, отметка «добавились главы» снимается
       await (await import("./audiobook-server")).audiobookFollowEdition(order.family_id);
     },
+    // Р6а (флаг rod_discount): скидка и зачёт Рода; флаг выключен — undefined, цены как раньше
+    rod: rodHook(),
     alert: async (_key, text) => void (await sendAccessAlert(text)),
     // Х1 (#1526): возврат аудиокниги — до подтверждения «Книги вслух»; возврат прошёл — сборка останавливается
     // П1 (#1598): по позициям заказа — язык и дорожки (возврат за второй язык не трогает первый), регион — семьи;
@@ -401,6 +405,8 @@ export async function buyLang(i: {
   lang: string;
   origin: string;
   promo?: PromoCtx | null;
+  /** Р6б: сумма с экрана (экраны с Родом) */
+  expectKzt?: number;
 }): Promise<{ orderId: string; amountKzt: number; demo: boolean; repeated: boolean; promo?: PromoView }> {
   // Л2b-1: право extra.lang.<код> — для любого языка слоя book реестра (ru, kk, ko, en, uk); незнакомый код — не продаём
   if (!isBookLangCode(i.lang)) throw PaymentError.of("unknown_sku", "api.pay.noLang");
@@ -408,7 +414,8 @@ export async function buyLang(i: {
   const cart = {
     familyId: i.familyId,
     items: [{ sku: "extra.lang", meta: { lang: i.lang } }],
-    idempotencyKey: `lang:${i.familyId}:${i.lang}:${i.promo ? `p${i.promo.codeId.slice(0, 8)}:` : ""}${Math.floor(Date.now() / 60_000)}`,
+    idempotencyKey: `lang:${i.familyId}:${i.lang}:${i.promo ? `p${i.promo.codeId.slice(0, 8)}:` : ""}${Math.floor(Date.now() / 60_000)}${sumKey(i.expectKzt)}`,
+    ...(i.expectKzt !== undefined ? { expectKzt: i.expectKzt } : {}),
   };
   const r = i.promo ? await orderWithPromo(p, i.promo, cart) : await p.createOrder(cart);
   let order = r.order;

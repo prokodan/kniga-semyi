@@ -570,7 +570,7 @@ async function discounts(bed: Bed, rod: string): Promise<number> {
 }
 
 describe("таблицы Рода", () => {
-  const TABLES = ["rods", "rod_members", "rod_links", "rod_invites", "rod_hidden", "rod_consents", "rod_kin_claims", "rod_hints", "rod_hint_blocks", "rod_events", "person_requests", "rod_discounts", "rod_credits"];
+  const TABLES = ["rods", "rod_members", "rod_links", "rod_invites", "rod_hidden", "rod_consents", "rod_kin_claims", "rod_hints", "rod_hint_blocks", "rod_events", "person_requests", "rod_discounts", "rod_credits", "rod_parked", "rod_away"];
 
   it("только сервер: RLS включён, политик нет, у anon и authenticated прав нет", async () => {
     const r = await pg.query<{ name: string; rls: boolean; policies: number; service: boolean }>(
@@ -590,6 +590,8 @@ describe("таблицы Рода", () => {
     );
     expect(r.rows.map((x) => `${x.t}.${x.c}`)).toEqual([
       "person_requests.state",
+      "rod_away.home_region",
+      "rod_away.kin", // Р5е: слова родства рассказчика уехавшей книги — в её же регионе, как в rod_kin_claims
       "rod_consents.kind",
       "rod_consents.text_version",
       "rod_credits.state",
@@ -602,6 +604,7 @@ describe("таблицы Рода", () => {
       "rod_links.state",
       "rod_members.mode",
       "rod_members.state",
+      "rod_parked.data", // Р5е: id, состояния и даты; слов и имён нет — lib/regions/move/rod-move.test.ts
     ]);
   });
 

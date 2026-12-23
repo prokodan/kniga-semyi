@@ -182,6 +182,19 @@ describe("S1а: цена книги из orders", () => {
     expect(t.ordersKzt).toBe(11_920);
   });
 
+  it("Р6а: потраченный зачёт Рода виден у заказа книги; неоплаченный заказ и чужая семья не считаются", () => {
+    const tale = (discount: number) => ({ ...line("extra.tale2", "Сказка", 3_920, "rod_credit"), rodCreditKzt: discount });
+    const book = o2({ family_id: "aaaaaaaa-1", number: 7, status: "paid", items: [line("book.digital.standard", "Цифровая · Стандарт", 14_900)], amount_kzt: 14_900 });
+    const credit = (o: Partial<OrderV2Pick>) => {
+      const r = rows();
+      r.ordersV2 = [book, o2({ family_id: "aaaaaaaa-1", number: 8, status: "paid", items: [tale(2_980)], amount_kzt: 3_920, ...o })];
+      return buildAdminFamilies(r).find((f) => f.id === "aaaaaaaa-1")!.price!.rodCredit;
+    };
+    expect(credit({})).toEqual({ kzt: 2_980, number: 8 });
+    expect(credit({ status: "cancelled" })).toBeUndefined();
+    expect(credit({ family_id: "bbbbbbbb-2" })).toBeUndefined();
+  });
+
   it("Т12 (#1126): возвращено частично — «оплачено» по остатку, вернуть можно остаток; допы частично возвращённые видны", () => {
     const r = rows();
     r.ordersV2 = [

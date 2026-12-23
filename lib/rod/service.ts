@@ -5,7 +5,7 @@ import "server-only";
 // Кто вызывает, уже проверен lib/authz (роль и свежий код — чат Р5б); здесь ещё раз сверяется, что книга и вправду этого владельца.
 // Имён и текстов здесь нет: на входе и выходе только id.
 import { randomUUID } from "node:crypto";
-import { inviteTokens, rodStore, type InviteTokens, type RodReader, type RodStore, type WorldScope } from "@/lib/db/rod";
+import { inviteTokens, rodStore, type InviteTokens, type RodAwayInfo, type RodReader, type RodStore, type WorldScope } from "@/lib/db/rod";
 import { flag } from "@/lib/flags";
 import type { RodConsent, RodEvent, RodInvite, RodKinClaim, RodLink, RodMember, RodMode } from "@/lib/types";
 import { INVITE_MS, REQUEST_MS, rodLimits, type RodLimits } from "./limits";
@@ -42,6 +42,8 @@ export interface RodServiceDeps {
   tokens: InviteTokens;
   limits: RodLimits;
   lineOf?: LineOf;
+  /** Р6а: «Да, это наши» записано — книгу могли оплатить раньше, тогда семье положен зачёт. Ошибок не бросает. */
+  onConfirmed?: (familyId: string) => Promise<void>;
   now?: () => Date;
   newId?: () => string;
 }
@@ -104,7 +106,7 @@ export class RodService {
     const world: RodStore["world"] = async (s) => applyOps(await store.world({ ...s, rods: [...(s.rods ?? []), ...rodsIn(ops)] }), ops);
     return { after: this.over({ ...readOnly(store), world }), split: ops.some((o) => o.op === "rod.add") };
   }
-  private over = (store: RodStore): RodService => new RodService({ ...this.d, store, tokens: { ...this.d.tokens, created: async () => undefined } });
+  private over = (store: RodStore): RodService => new RodService({ ...this.d, onConfirmed: undefined, store, tokens: { ...this.d.tokens, created: async () => undefined } });
 
   private async own(by: RodActor): Promise<void> {
     if ((await this.d.store.world({ families: [by.familyId] })).owners.get(by.familyId) !== by.accountId) throw new RodError("not_owner");
@@ -147,6 +149,7 @@ export class RodService {
   async setHidden(by: RodActor, personId: string, hidden: boolean): Promise<void> {
     await this.own(by);
     if (hidden) await RodService.person(this.d.store, by.familyId, personId);
+    else if (await this.d.store.askedAway(by.familyId, personId)) throw new RodError("asked_away"); // §10.5: он сам просил, просьба не закрыта
     await this.d.store.setHidden(by.familyId, personId, hidden);
   }
   /** Скрытые люди книги — для её экрана */
@@ -244,6 +247,7 @@ export class RodService {
     await this.needWarning(by.familyId);
     if (!(await this.warned(familyId))) throw new RodError("warning_theirs"); // текст сменился, пока запрос ждал: приглашённый примет новый
     await this.run({ families: [by.familyId, familyId] }, (p) => p.confirm(by, familyId, this.d.limits, { secondOk: o.secondOk ?? false, rod: o.rod }));
+    await this.d.onConfirmed?.(familyId);
   }
   /** «Не знаю этих людей» */
   decline(by: RodActor, familyId: string): Promise<void> {
@@ -343,7 +347,17 @@ export class RodService {
     return this.run({ families: [familyId] }, (p) => p.ownerChanged(familyId));
   }
 
+  /** Книга вернулась из другого региона (переезд или задача rod.notify): показ открывается, Роду — письмо. Повтор безвреден. */
+  resume(familyId: string): Promise<void> {
+    return this.run({ families: [familyId] }, (p) => p.resume(familyId));
+  }
+
   // ---------------- чтение ----------------
+
+  /** Роды книги, оставшиеся в прежнем регионе: экран объясняет паузу (§9.3). Пусто — объяснять нечего. */
+  pausedElsewhere(familyId: string): Promise<RodAwayInfo[]> {
+    return this.d.store.awayRods(familyId);
+  }
 
   /** Роды, где книга состоит. Пока запрос не подтверждён — пусто: чужого до «Да, это наши» здесь нет. */
   async forBook(familyId: string): Promise<RodSnapshot[]> {
@@ -387,9 +401,11 @@ function readOnly(store: RodStore): RodStore {
     hasStoryteller: (f, s) => store.hasStoryteller(f, s),
     requestedBefore: (at) => store.requestedBefore(at),
     hidden: (f) => store.hidden(f),
+    askedAway: (f, p) => store.askedAway(f, p),
     deceased: (f) => store.deceased(f),
     consents: (f) => store.consents(f),
     events: (f, n) => store.events(f, n),
+    awayRods: (f) => store.awayRods(f),
     change: deny,
     setHidden: deny,
     setDeceased: deny,
@@ -401,9 +417,11 @@ function readOnly(store: RodStore): RodStore {
 /** Линию предка считает древо книги (Р5б). Не передали свою — берём её: забыть и показать лишнего нельзя. */
 const treeLine: LineOf = async (family, anchors) => (await import("@/lib/tree/rod-layer")).rodLineOf(family, anchors);
 
+const onConfirmed = async (familyId: string) => (await import("@/lib/payments/rod/server")).rodConfirmed(familyId);
+
 /** null — Рода нет: флаг выключен, закрыт до письменного ответа юриста (ROD_LEGAL_OK) или в Production не настроена база. */
 export function rodService(o: { lineOf?: LineOf } = {}): RodService | null {
   if (!flag("rod_v1")) return null;
   const store = rodStore();
-  return store ? new RodService({ store, tokens: inviteTokens, limits: rodLimits(), lineOf: o.lineOf ?? treeLine }) : null;
+  return store ? new RodService({ store, tokens: inviteTokens, limits: rodLimits(), lineOf: o.lineOf ?? treeLine, onConfirmed }) : null;
 }

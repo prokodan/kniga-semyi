@@ -7,7 +7,7 @@ import type { MoveRow } from "@/lib/db/move/store";
 import { MOVE_TABLES } from "@/lib/db/move/tables";
 import type { EnqueueSpec, JobDef } from "@/lib/jobs/types";
 import { familyManifest } from "./files";
-import { advanceMove, beforeSwitch, failMove, RegionUnavailable, type MoveDeps, type Next } from "./engine";
+import { advanceMove, beforeSwitch, failMove, pointerMoved, RegionUnavailable, type MoveDeps, type Next } from "./engine";
 import {
   MOVE_COOLDOWN_MS,
   POST_SWITCH_RETRY_MS,
@@ -199,7 +199,7 @@ export function moveJobDef(o: { deps: () => MoveDeps; timeoutMs: number; enabled
       } catch (e) {
         if (ctx.attempt < MOVE_JOB_ATTEMPTS) throw e;
         const m = await d.moves.get(id);
-        if (m && m.chain === chain && beforeSwitch(m)) {
+        if (m && m.chain === chain && beforeSwitch(m) && !(await pointerMoved(d, m))) {
           await failMove(d, m, `error:${m.step}`);
           return { note: { failed: m.step }, then: [moveJobSpec(id, chain)] };
         }

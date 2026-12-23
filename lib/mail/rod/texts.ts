@@ -6,6 +6,9 @@
 export const ROD_NOTICE_KINDS = [
   "requested",
   "confirmed",
+  // Р6б: то же «вас приняли», но с хорошей новостью о деньгах — сумм в письме нет, они на экране оплаты
+  "confirmed_discount",
+  "confirmed_credit",
   "declined",
   "expired",
   "joined",
@@ -23,6 +26,9 @@ export const ROD_NOTICE_KINDS = [
   "link_removed",
   "hint",
   "changes",
+  // Р5е: «Уберите меня» — просьба человека из древа и напоминание о ней
+  "person_request",
+  "person_request_reminder",
 ] as const;
 export type RodNoticeKind = (typeof ROD_NOTICE_KINDS)[number];
 
@@ -74,6 +80,44 @@ export const ROD_NOTICE: Record<RodNoticeKind, RodText> = {
       ko: "공통 조상을 골라 주세요. 그러면 두 가족의 가지가 가계도에서 이어져요.",
       uk: "Вкажіть спільного предка — тоді гілки двох родин з'єднаються на дереві.",
       tr: "Ortak atanızı seçin; iki ailenin dalları ağaçta birleşsin.",
+    },
+  },
+  confirmed_discount: {
+    subject: { ru: "Вас приняли в Род: книга стала дешевле", en: "You have joined the Clan, and your book now costs less", kk: "Сізді әулетке қабылдады: кітап арзандады", ko: "가문에 들어오셨어요. 이제 책이 더 저렴해요", uk: "Вас прийняли до Роду: книга стала дешевшою", tr: "Sülaleye katıldınız: kitabınız artık daha ucuz" },
+    lead: {
+      ru: "Ваш запрос подтвердили: книга теперь в Роде, и для неё действует скидка.",
+      en: "Your request was confirmed: your book is now part of the Clan and has a discount.",
+      kk: "Сұранысыңыз расталды: кітап енді әулетте, оған жеңілдік бар.",
+      ko: "요청이 수락되어 이제 책이 가문에 들어 있고, 할인도 받으실 수 있어요.",
+      uk: "Ваш запит підтвердили: книга тепер у Роді, і для неї діє знижка.",
+      tr: "İsteğiniz onaylandı: kitabınız artık sülalede ve indirimli.",
+    },
+    next: {
+      ru: "Новую цену вы увидите, когда будете оплачивать книгу: вводить ничего не нужно. А чтобы ветви двух семей соединились на древе, укажите общего предка.",
+      en: "You will see the new price when you pay for the book, with nothing to enter. To join the branches of the two families on the tree, choose your common ancestor.",
+      kk: "Жаңа бағаны кітапты төлеген кезде көресіз: ештеңе енгізудің қажеті жоқ. Екі отбасының тармақтары шежіреде қосылуы үшін ортақ ата-бабаңызды көрсетіңіз.",
+      ko: "책을 결제하실 때 새 가격이 보여요. 따로 입력하실 것은 없어요. 가계도에서 두 가족의 가지를 이으려면 공통 조상을 골라 주세요.",
+      uk: "Нову ціну ви побачите, коли оплачуватимете книгу: вводити нічого не потрібно. А щоб гілки двох родин з'єдналися на дереві, вкажіть спільного предка.",
+      tr: "Yeni fiyatı kitabın ödemesini yaparken görürsünüz; bir şey girmeniz gerekmez. İki ailenin dallarının ağaçta birleşmesi için ortak atanızı seçin.",
+    },
+  },
+  confirmed_credit: {
+    subject: { ru: "Вас приняли в Род: у вас есть зачёт", en: "You have joined the Clan, and you have a credit", kk: "Сізді әулетке қабылдады: сізде шегерім бар", ko: "가문에 들어오셨어요. 적립금이 생겼어요", uk: "Вас прийняли до Роду: у вас є залік", tr: "Sülaleye katıldınız: krediniz var" },
+    lead: {
+      ru: "Ваш запрос подтвердили: книга теперь в Роде. Вы оплатили её раньше, поэтому скидку мы вернули зачётом.",
+      en: "Your request was confirmed: your book is now part of the Clan. You paid for it earlier, so we gave the discount back as a credit.",
+      kk: "Сұранысыңыз расталды: кітап енді әулетте. Сіз оны бұрын төлегенсіз, сондықтан жеңілдікті шегерім етіп қайтардық.",
+      ko: "요청이 수락되어 이제 책이 가문에 들어 있어요. 이미 결제하셨기 때문에 할인 금액을 적립금으로 돌려드렸어요.",
+      uk: "Ваш запит підтвердили: книга тепер у Роді. Ви оплатили її раніше, тож знижку ми повернули заліком.",
+      tr: "İsteğiniz onaylandı: kitabınız artık sülalede. Ödemeyi daha önce yaptığınız için indirimi kredi olarak geri verdik.",
+    },
+    next: {
+      ru: "Зачётом можно один раз заплатить за сказку, язык, аудиокнигу или печать. С какого и по какой день — написано на странице «Тариф и покупки».",
+      en: "You can use the credit once, for a tale, a language, an audiobook or a printed book. “Plan and purchases” shows from which day and until when.",
+      kk: "Шегерімді бір рет ертегіге, тілге, аудиокітапқа немесе баспа кітапқа жұмсауға болады. Қай күннен қай күнге дейін екені «Тариф және сатып алулар» бетінде жазылған.",
+      ko: "적립금은 동화, 언어, 오디오북, 인쇄본 가운데 하나에 한 번 쓸 수 있어요. 언제부터 언제까지 쓸 수 있는지는 ‘요금제와 구매’ 페이지에 나와 있어요.",
+      uk: "Заліком можна один раз заплатити за казку, мову, аудіокнигу чи друк. З якого і до якого дня — написано на сторінці «Тариф і покупки».",
+      tr: "Krediyi bir kez masal, dil, sesli kitap veya baskı için kullanabilirsiniz. Hangi günden hangi güne kadar geçerli olduğu “Paket ve satın alımlar” sayfasında yazar.",
     },
   },
   declined: {
@@ -279,6 +323,44 @@ export const ROD_NOTICE: Record<RodNoticeKind, RodText> = {
     subject: { ru: "Новости вашего Рода", en: "News from your Clan", kk: "Әулетіңіздің жаңалықтары", ko: "가문 소식이 있어요", uk: "Новини вашого Роду", tr: "Sülalenizden haberler" },
     lead: { ru: "В вашем Роде несколько новостей — собрали их в одно письмо.", en: "There is some news in your Clan, so we put it all in one email.", kk: "Әулетіңізде бірнеше жаңалық бар — бәрін бір хатқа жинадық.", ko: "가문에 소식이 몇 가지 있어서 메일 한 통에 모았어요.", uk: "У вашому Роді кілька новин — ми зібрали їх в один лист.", tr: "Sülalenizde birkaç haber var; hepsini tek e-postada topladık." },
     next: CALM,
+  },
+  person_request: {
+    subject: { ru: "Просьба о человеке из вашего древа", en: "A request about someone in your tree", kk: "Шежіреңіздегі адам туралы өтініш", ko: "가계도에 있는 분에 대한 요청이 있어요", uk: "Прохання щодо людини з вашого дерева", tr: "Ağacınızdaki biri hakkında bir istek var" },
+    lead: {
+      ru: "Человек из вашего древа просит убрать его данные. Другие семьи Рода его уже не видят, а в вашей книге ничего не изменилось.",
+      en: "Someone in your tree asks for their details to be removed. The other families in the Clan no longer see them, and nothing has changed in your book.",
+      kk: "Шежіреңіздегі адам өзі туралы деректерді алып тастауды сұрайды. Әулеттегі басқа отбасылар оны енді көрмейді, ал кітабыңызда ештеңе өзгерген жоқ.",
+      ko: "가계도에 있는 분이 자신의 정보를 지워 달라고 요청했어요. 가문의 다른 가족에게는 이제 보이지 않고, 회원님의 책은 그대로예요.",
+      uk: "Людина з вашого дерева просить прибрати її дані. Інші родини Роду її вже не бачать, а у вашій книзі нічого не змінилося.",
+      tr: "Ağacınızdaki biri, bilgilerinin kaldırılmasını istiyor. Sülaledeki diğer aileler onu artık görmüyor; kitabınızda ise hiçbir şey değişmedi.",
+    },
+    next: {
+      ru: "Ответьте в течение недели: оставить так или связаться с нами. Если не знаете, как лучше, — напишите нам, разберёмся вместе.",
+      en: "Please answer within a week: leave it like this or contact us. If you are not sure, write to us and we will work it out together.",
+      kk: "Бір апта ішінде жауап беріңіз: осылай қалдыру немесе бізбен байланысу. Қалай дұрыс екенін білмесеңіз, бізге жазыңыз — бірге шешеміз.",
+      ko: "일주일 안에 답해 주세요. 이대로 두거나 저희에게 연락하시면 돼요. 어떻게 할지 모르겠다면 저희에게 써 주세요. 함께 해결할게요.",
+      uk: "Дайте відповідь протягом тижня: залишити так або зв’язатися з нами. Якщо не знаєте, як краще, — напишіть нам, розберемося разом.",
+      tr: "Bir hafta içinde yanıt verin: böyle kalsın ya da bizimle iletişime geçin. Emin değilseniz bize yazın, birlikte çözelim.",
+    },
+  },
+  person_request_reminder: {
+    subject: { ru: "Просьба о человеке из древа ждёт ответа", en: "The request about someone in your tree is waiting", kk: "Шежіредегі адам туралы өтініш жауап күтіп тұр", ko: "가계도에 있는 분에 대한 요청이 답을 기다려요", uk: "Прохання щодо людини з дерева чекає на відповідь", tr: "Ağacınızdaki kişi hakkındaki istek yanıt bekliyor" },
+    lead: {
+      ru: "Несколько дней назад человек из вашего древа попросил убрать его данные. Другие семьи Рода его не видят, но мы ещё ждём вашего ответа.",
+      en: "A few days ago someone in your tree asked for their details to be removed. The other families in the Clan do not see them, but we are still waiting for your answer.",
+      kk: "Бірнеше күн бұрын шежіреңіздегі адам өзі туралы деректерді алып тастауды сұрады. Әулеттегі басқа отбасылар оны көрмейді, бірақ біз әлі жауабыңызды күтіп отырмыз.",
+      ko: "며칠 전에 가계도에 있는 분이 자신의 정보를 지워 달라고 요청했어요. 가문의 다른 가족에게는 보이지 않지만, 아직 회원님의 답을 기다리고 있어요.",
+      uk: "Кілька днів тому людина з вашого дерева попросила прибрати її дані. Інші родини Роду її не бачать, але ми ще чекаємо на вашу відповідь.",
+      tr: "Birkaç gün önce ağacınızdaki biri, bilgilerinin kaldırılmasını istedi. Sülaledeki diğer aileler onu görmüyor, ama hâlâ yanıtınızı bekliyoruz.",
+    },
+    next: {
+      ru: "Неделя на ответ скоро закончится — тогда мы сами свяжемся с вами. Больше напоминать не будем.",
+      en: "The week to answer is nearly over; after that we will contact you ourselves. We will not remind you again.",
+      kk: "Жауап беруге берілген апта жақында бітеді, содан кейін сізбен өзіміз байланысамыз. Енді еске салмаймыз.",
+      ko: "답하실 수 있는 일주일이 곧 끝나요. 그 뒤에는 저희가 직접 연락드릴게요. 더는 알림을 보내지 않을게요.",
+      uk: "Тиждень на відповідь скоро закінчиться — тоді ми самі зв’яжемося з вами. Більше не нагадуватимемо.",
+      tr: "Yanıt için verilen hafta yakında doluyor; sonrasında sizinle biz iletişime geçeceğiz. Bir daha hatırlatmayacağız.",
+    },
   },
 };
 

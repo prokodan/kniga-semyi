@@ -119,6 +119,23 @@ describe.each([
     expect([got(a), got(b)]).toEqual([[], ["confirmed"]]);
   });
 
+  it("Р6б: «вас приняли» — с новостью о скидке или зачёте; узнать не вышло — обычное; пригласившему и о других событиях про деньги не пишем", async () => {
+    const asked: string[] = [];
+    const cases: [NonNullable<RodNoticeDeps["perk"]>, string][] = [[async () => "discount", "confirmed_discount"], [async () => "credit", "confirmed_credit"], [async () => null, "confirmed"], [async () => Promise.reject(new Error("база")), "confirmed"]];
+    for (const [perk, kind] of cases) {
+      const [host, guest] = [await t.bed.book(), await t.bed.book()];
+      const d: RodNoticeDeps = { ...deps(), perk: (f) => (asked.push(f), perk(f)) };
+      await ask(host, guest);
+      await run(d);
+      expect(asked).toEqual([]); // запрос пришёл пригласившему: о покупках гостя ему ни слова
+      await s.confirm(host, guest.familyId);
+      await run(d);
+      await run(d);
+      expect([got(host), got(guest)]).toEqual([["requested"], [kind]]);
+      expect(asked.splice(0)).toEqual([guest.familyId]);
+    }
+  });
+
   it("два запуска одновременно — одно письмо", async () => {
     await ask(a, b);
     await Promise.all([run(), run(), run()]);
@@ -279,6 +296,10 @@ describe("тексты", () => {
     for (const x of every) for (const lang of MAIL_LANGS) for (const part of [x.subject[lang], x.lead[lang], x.next[lang]]) expect(part, part).not.toMatch(/\{|\$|undefined|скрыт(ый|ые|ых|а|о|ы)?(?![а-яё])|hidden/i);
   });
 
+  it("Р6б: письмо о скидке и зачёте не называет ни суммы, ни процента, ни срока — они на экране оплаты", () => {
+    for (const kind of ["confirmed_discount", "confirmed_credit"] as const) for (const l of MAIL_LANGS) for (const x of [ROD_NOTICE[kind].subject[l], ROD_NOTICE[kind].lead[l], ROD_NOTICE[kind].next[l]]) expect(x).not.toMatch(/\d|%|₸/);
+  });
+
   it("все строки переведены: ни один язык не повторяет другой", () => {
     for (const x of [...every, { subject: ROD_WHERE, lead: ROD_WHERE, next: ROD_WHERE }]) {
       for (const part of [x.subject, x.lead, x.next]) expect(new Set(MAIL_LANGS.map((l) => part[l])).size).toBe(MAIL_LANGS.length);
@@ -330,6 +351,21 @@ describe("задание rod.notify", () => {
     expect(mailer.sent.map((m) => [m.template, m.to])).toEqual([["rod_notice", mail]]);
     expect(mailer.sent[0]!.params).toEqual({ kind: "requested", url: "https://example.kz/login?next=%2Faccount%2Frod" });
     expect(mailer.sent[0]!.rendered.text).not.toMatch(/Книга Т\.|Человек|Рассказчик/);
+  });
+
+  it("Р5е: просьба «уберите меня» — первой, письмо один раз, без имён; прошла неделя — оператору", async () => {
+    const { a, mailer, mail } = await stand();
+    await db.deleteFrom("rod_events").execute();
+    await db.deleteFrom("person_requests").execute();
+    const asked = Date.now() - 60_000;
+    await db.insertInto("person_requests").values({ family_id: a.familyId, person_id: a.people[1]!, created_at: new Date(asked).toISOString(), owner_due_at: new Date(asked + 7 * 24 * 3600_000).toISOString() }).execute();
+    expect((await job().run({}, ctx())) as object).toMatchObject({ note: { regions: 1, requests: 1, sent: 1, overdue: 0, failed: 0 } });
+    expect((await job().run({}, ctx())) as object).toMatchObject({ note: { sent: 0 } });
+    expect(mailer.sent.map((m) => [m.template, m.to, m.params])).toEqual([["rod_notice", mail, { kind: "person_request", url: "https://example.kz/login?next=%2Faccount%2Frod" }]]);
+    expect(mailer.sent[0]!.rendered.text).not.toMatch(/Книга Т\.|Человек \d|Рассказчик/);
+    await db.updateTable("person_requests").set({ owner_due_at: new Date(asked).toISOString() }).execute();
+    expect((await job().run({}, ctx())) as object).toMatchObject({ note: { overdue: 1, sent: 0 } });
+    expect(await db.selectFrom("person_requests").select("state").execute()).toEqual([{ state: "operator" }]);
   });
 
   it("флаг выключен — задания нет; Production без ROD_LEGAL_OK — нет, даже если флаг в FLAGS_ON, и событие не тронуто", async () => {

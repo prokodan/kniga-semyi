@@ -20,7 +20,9 @@ import { familyForAction } from "@/lib/authz/server";
 import { runInRegion } from "@/lib/db/region-scope";
 import { flag } from "@/lib/flags";
 import { distinctBooks } from "./books";
+import { isBookSku } from "./catalog";
 import { paidBooksByRegion, paymentsV2, serverPayments } from "./server";
+import type { OrderRow } from "./store";
 
 /** Кто платит: аккаунт и чтение его книг (сервис входа). */
 export interface Buyer {
@@ -66,14 +68,19 @@ function accountPaidBooks(buyer: Buyer, linked: readonly string[], except: strin
 }
 
 async function paidHere(buyer: Buyer, linked: readonly string[], except: string | null): Promise<number> {
+  const here = await booksHere(buyer, linked, except);
+  return (await countPaid(here)) + (await paidElsewhere(buyer, new Set([...here, ...(except ? [except] : [])])));
+}
+
+/** Книги аккаунта в этой базе, кроме `except`: свои и связанные с ними без владельца. */
+async function booksHere(buyer: Buyer, linked: readonly string[], except: string | null): Promise<string[]> {
   const store = serverPayments().store;
   const mine = (await buyer.service.myFamilies(buyer.accountId)).filter((b) => mayPay(buyer.accountId, b.family_id, b.role)).map((b) => b.family_id);
   const around = await Promise.all(mine.filter((id) => id !== except).map(async (id) => [...(await store.payerGroup(id)), ...(await store.payerFamilies(id))]));
   const own = new Set(mine);
   const others = [...new Set([...linked, ...around.flat()])].filter((id) => id !== except && !own.has(id));
   const free = await Promise.all(others.map(async (id) => ((await ownerOf(id)) ? null : id)));
-  const here = [...mine.filter((id) => id !== except), ...free.filter((id) => id !== null)];
-  return (await countPaid(here)) + (await paidElsewhere(buyer, new Set([...here, ...(except ? [except] : [])])));
+  return [...mine.filter((id) => id !== except), ...free.filter((id) => id !== null)];
 }
 
 /** Цена: сколько других книг уже оплатил аккаунт этой книги. null — аккаунта нет или флаг выключен: считать как раньше. */
@@ -82,6 +89,36 @@ export async function accountBooksFor(familyId: string): Promise<number | null> 
   const group = await serverPayments().store.payerGroup(familyId); // первым идёт плательщик
   const buyer = (await ownerOf(familyId)) ?? (group[0] ? await ownerOf(group[0]) : null);
   return buyer ? accountPaidBooks(buyer, group, familyId) : null;
+}
+
+/** Р6а: сколько РАЗНЫХ книг уже оплачено у этой семьи и у её владельца вместе — для «первой книги аккаунта» (скидка Рода). */
+export async function ownerPaidBooks(familyId: string): Promise<number> {
+  const [own, buyer] = await Promise.all([countPaid([familyId]), ownerOf(familyId)]);
+  return own + (buyer ? await accountPaidBooks(buyer, await serverPayments().store.payerGroup(familyId), familyId) : 0);
+}
+
+/**
+ * Р6а: этот заказ — первая из оплаченных книг владельца. Книги, оплаченные позже, не мешают; о книге другого региона знаем только
+ * «оплачена», без даты, — тогда ответ «нет» (зачёт не даём, лишнего не обещаем).
+ */
+export async function firstPaidBook(order: Pick<OrderRow, "id" | "family_id" | "paid_at">): Promise<boolean> {
+  const { family_id: familyId } = order;
+  const buyer = await ownerOf(familyId);
+  if (!buyer) return false;
+  const store = serverPayments().store;
+  const before = async (id: string) => {
+    const [ents, legacy] = await Promise.all([store.entitlementsOf(id), store.legacyOrders(id)]);
+    const at = Date.parse(order.paid_at ?? "");
+    const rights = ents.filter((e) => isBookSku(e.sku) && e.order_id !== order.id);
+    return rights.some((e) => !e.revoked_at && Date.parse(e.granted_at) <= at) || (!rights.length && legacy.some((o) => o.product === "digital" || o.product === "print"));
+  };
+  if (await before(familyId)) return false;
+  const linked = await store.payerGroup(familyId);
+  return runInRegion(null, async () => {
+    const here = await booksHere(buyer, linked, familyId);
+    if ((await Promise.all(here.map(before))).some(Boolean)) return false;
+    return (await paidElsewhere(buyer, new Set([...here, familyId]))) === 0;
+  });
 }
 
 /**

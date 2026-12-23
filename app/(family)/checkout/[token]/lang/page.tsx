@@ -5,7 +5,10 @@ import { consentText } from "@/app/(family)/consent/[token]/text";
 import { payGate } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
 import { flagFor } from "@/lib/source-flag";
-import { langPriceKzt } from "@/lib/payments/server";
+import { langPriceKzt, loadPriceBook, serverPayments } from "@/lib/payments/server";
+import { rodScreen } from "@/lib/payments/rod/server";
+import { expects, extraPrice } from "@/lib/payments/rod/view";
+import { RodCreditLine, RodNote } from "../RodNote";
 import { addableLangs, langsLocked, withAddedLang } from "@/lib/payments/langs";
 import { formatKzt } from "@/lib/payments/plans";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
@@ -48,9 +51,11 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
   const current = effectiveBookLangs(family, flags);
   const lang = addableLangs(current, flags).find((l) => l === add);
   if (!lang || !langsLocked(view.stories)) redirect(`/f/${token}`);
-  const { t } = await getT();
+  const { t, locale } = await getT();
   const name = t(`pay.langName.${lang as BookLang}`);
-  const price = await langPriceKzt();
+  const [full, rod] = await Promise.all([langPriceKzt(), rodScreen(family.id, { sku: "extra.lang", meta: { lang } })]);
+  // Р6б (флаг rod_discount): цена с зачётом Рода — та же, что возьмёт заказ
+  const { kzt: price, creditKzt } = rod?.credit ? extraPrice(await loadPriceBook(serverPayments().store), "extra.lang", full, rod) : { kzt: full, creditKzt: 0 };
   const promo = promoOn({ familyId: family.id, labs: family.labs })
     ? { initial: promoFromInput(promoParam) ?? (await promoFromCookie()) ?? undefined, giftHref: `/checkout/${token}/gift` }
     : null;
@@ -68,6 +73,8 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
         <span>{t("pay.lang.oneMore")}</span>
         <span className={v3 ? `text-3xl ${SHOP_V3.price}` : "font-semibold whitespace-nowrap"}>{formatKzt(price)}</span>
       </p>
+      <RodCreditLine creditKzt={creditKzt} kzt={price} t={t} />
+      <RodNote rod={rod} t={t} locale={locale} v3={v3} only="credit" />
       <p className={v3 ? SHOP_V3.note : cardCls("paper", "md", "text-ink-soft")}>
         <strong className={v3 ? "text-walnut" : "text-ink"}>{t("pay.demoNote.strong")}</strong> {t("pay.lang.demoNote")}
       </p>
@@ -75,8 +82,8 @@ export default async function AddLangPage({ params, searchParams }: { params: Pr
       <blockquote className={v3 ? "rounded-card-v3 border-l-4 border-seal bg-linen p-5 text-elder text-walnut" : "rounded-card border-l-4 border-seal bg-paper-deep p-5 text-elder text-ink"}>
         {consent}
       </blockquote>
-      <AddLangForm v3={v3} token={token} lang={lang} name={name} price={formatKzt(price)} {...(promo ? { promo } : {})} />
-      <Link href={`/f/${token}`} className={v3 ? SHOP_V3.back : "text-center text-ink-soft underline underline-offset-4"}>
+      <AddLangForm v3={v3} token={token} lang={lang} name={name} price={formatKzt(price)} {...(promo ? { promo } : {})} {...expects(rod, price)} />
+      <Link href={`/f/${token}`} className={`-my-3 py-3 ${v3 ? SHOP_V3.back : "text-center text-ink-soft underline underline-offset-4"}`}>
         {t("pay.lang.back")}
       </Link>
     </>

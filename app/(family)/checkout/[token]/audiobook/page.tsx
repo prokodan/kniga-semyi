@@ -3,9 +3,13 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { payGate } from "@/lib/authz/server";
 import { getFamilyByToken } from "@/lib/db/access";
-import { audiobookLangName, isAudiobookKind } from "@/lib/payments/audiobook";
+import { audiobookItem, audiobookLangName, isAudiobookKind } from "@/lib/payments/audiobook";
 import { audiobookOn, audiobookShop } from "@/lib/payments/audiobook-server";
 import { formatKzt } from "@/lib/payments/plans";
+import { rodScreen } from "@/lib/payments/rod/server";
+import { expects, extraPrice } from "@/lib/payments/rod/view";
+import { loadPriceBook, serverPayments } from "@/lib/payments/server";
+import { RodCreditLine, RodNote } from "../RodNote";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { OwnerPaysPage } from "../../../_ui/OwnerPays";
 import { AudiobookForm } from "./AudiobookForm";
@@ -49,7 +53,11 @@ export default async function AudiobookPage({
 
   const { t, locale } = await getT();
   const name = audiobookLangName(locale, offer.lang);
-  const price = formatKzt(offer.priceKzt);
+  // Р6б (флаг rod_discount): цена с зачётом Рода — та же, что возьмёт заказ
+  const item = audiobookItem(offer.kind, offer.lang);
+  const rod = await rodScreen(family.id, item);
+  const { kzt, creditKzt } = rod?.credit ? extraPrice(await loadPriceBook(serverPayments().store), item.sku, offer.priceKzt, rod) : { kzt: offer.priceKzt, creditKzt: 0 };
+  const price = formatKzt(kzt);
   const promo = promoOn({ familyId: family.id, labs: family.labs })
     ? { initial: promoFromInput(promoParam) ?? (await promoFromCookie()) ?? undefined, giftHref: `/checkout/${token}/gift` }
     : null;
@@ -63,12 +71,14 @@ export default async function AudiobookPage({
         <span>{t("ab.pay.price")}</span>
         <span className={v3 ? `text-3xl ${SHOP_V3.price}` : "font-semibold whitespace-nowrap"}>{price}</span>
       </p>
+      <RodCreditLine creditKzt={creditKzt} kzt={kzt} t={t} />
+      <RodNote rod={rod} t={t} locale={locale} v3={v3} only="credit" />
       <p className={v3 ? SHOP_V3.note : cardCls("paper", "md", "text-ink-soft")}>{t("ab.pay.confirmNote")}</p>
       <p className={v3 ? SHOP_V3.note : cardCls("paper", "md", "text-ink-soft")}>
         <strong className={v3 ? "text-walnut" : "text-ink"}>{t("pay.demoNote.strong")}</strong> {t("pay.demoShort")}
       </p>
-      <AudiobookForm v3={v3} token={token} kind={offer.kind} lang={offer.lang} name={name} price={price} {...(promo ? { promo } : {})} />
-      <Link href={`/checkout/${token}/plan`} className={v3 ? SHOP_V3.back : "text-center text-ink-soft underline underline-offset-4"}>
+      <AudiobookForm v3={v3} token={token} kind={offer.kind} lang={offer.lang} name={name} price={price} {...(promo ? { promo } : {})} {...expects(rod, kzt)} />
+      <Link href={`/checkout/${token}/plan`} className={`-my-3 py-3 ${v3 ? SHOP_V3.back : "text-center text-ink-soft underline underline-offset-4"}`}>
         {t("ab.pay.back")}
       </Link>
     </>

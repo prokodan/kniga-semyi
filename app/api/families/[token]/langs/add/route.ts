@@ -32,6 +32,8 @@ const Body = z.object({
   promo: z.string().max(40).optional(),
   /** Л8e: только расчёт с промокодом (итог на экране), заказ не создаётся */
   preview: z.boolean().optional(),
+  /** Р6б (флаг rod_discount): сумма с экрана; другая — заказ не создаём, просим обновить страницу */
+  expectKzt: z.number().int().min(0).optional(),
 });
 
 const inFlight = new Map<string, Promise<unknown>>();
@@ -46,7 +48,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     if (!flagFor("lang_kk", fctx) || !flagFor("lang_change", fctx)) {
       return ok({ error: "forbidden", message: t("api.langs.addOff") }, 403);
     }
-    const { lang, agree, promo: code, preview } = Body.parse(await readJson(req));
+    const { lang, agree, promo: code, preview, expectKzt } = Body.parse(await readJson(req));
     const flags = { kk: true, any: flagFor("book_any_lang", fctx), tr: flagFor("lang_tr", fctx) };
     const before = effectiveBookLangs(family, flags);
     if (before.includes(lang) && !preview) return ok({ langs: before, queued: 0, repeated: true });
@@ -77,7 +79,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     const run = (async () => {
       const langs = withAddedLang(before, lang);
       const pay = paymentsV2()
-        ? await buyLang({ familyId: family.id, token, lang, origin: new URL(req.url).origin, promo })
+        ? await buyLang({ familyId: family.id, token, lang, origin: new URL(req.url).origin, promo, expectKzt })
         : await checkoutLangDemo(saveLangOrder, { familyId: family.id, lang });
       const st = view.storyteller;
       await saveLangConsent({

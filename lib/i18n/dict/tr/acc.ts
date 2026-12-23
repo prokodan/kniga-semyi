@@ -28,6 +28,7 @@ export const acc: Partial<Record<keyof typeof RU, string>> = {
   "acc.log.member_remove": "kitaba erişimi kaldırdı",
   "acc.log.member_leave": "kitaptan ayrıldı",
   "acc.log.member_role": "kitap üyesinin rolünü değiştirdi",
+  "acc.log.person_request": "bir kişinin akraba ağacından çıkarılması isteğini ele aldı",
   "acc.log.unknown": "bir hizmet işlemi yaptı",
   "acc.delReason.family_request": "ailenin isteği",
   "acc.delReason.consent_withdrawn": "onayın geri alınması",

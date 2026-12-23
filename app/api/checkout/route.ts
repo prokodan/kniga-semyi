@@ -37,6 +37,8 @@ const Body = z.object({
   from: z.enum(["record"]).optional(),
   /** Л1f (флаг promo_v1): промокод — проверяет только сервер; не складывается с другими скидками */
   promo: z.string().max(40).optional(),
+  /** Р6б (флаг rod_discount): сумма с экрана; другая — заказ не создаём, просим обновить страницу */
+  expectKzt: z.number().int().min(0).optional(),
 });
 
 // POST /api/checkout — оплата книги по ссылке семьи: { token, plan: "digital-2", extras: [...] }.
@@ -115,7 +117,7 @@ async function checkoutV2(req: Request, token: string, family: { id: string; lab
   }
   if (promo?.campaign.kind === "gift") throw new AccessError("bad_request", t("api.promo.isGift"));
 
-  const cart = { familyId, items, community, payerBooks, idempotencyKey: body.idempotencyKey ?? autoKey(familyId, items, `${body.code ?? ""}${body.promo ?? ""}`) };
+  const cart = { familyId, items, community, payerBooks, idempotencyKey: body.idempotencyKey ?? autoKey(familyId, items, `${body.code ?? ""}${body.promo ?? ""}`), ...(body.expectKzt !== undefined ? { expectKzt: body.expectKzt } : {}) };
   const r = promo ? await orderWithPromo(p, promo, cart) : await p.createOrder(cart);
   if (r.legacy) {
     // Книга этого тарифа уже оплачена по старому пути (demo_orders) — второй заказ не создаём.

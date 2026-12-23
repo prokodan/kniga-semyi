@@ -313,6 +313,22 @@ describe("#412: прежнее написание не возвращается 
     expect(names).toEqual(["Зейнеп Касымкызы →", "Зейнеп Қызы"]);
   });
 
+  it("Р5е: запись удаляют — сначала сказать, кто теперь её человек; псевдоним остаётся — говорить не о чем", async () => {
+    const moved: string[][] = [];
+    const rod = createEntityService({ repo, markBookOutdated: outdated, personMerged: async (_f, from, into) => void moved.push([from, into, String((await repo.list(FAM)).some((e) => e.id === from))]) });
+    const a = repo.entity({ name_ru: "Семён" });
+    const b = repo.entity({ name_ru: "Семен" });
+    await rod.merge(FAM, a.id, b.id);
+    expect(moved).toEqual([[a.id, b.id, "true"]]);
+    await rod.edit(FAM, b.id, { name_ru: "Семён Ильич" });
+    const alias = (await repo.list(FAM)).find((e) => e.same_as === b.id)!;
+    await rod.edit(FAM, b.id, { name_ru: "Семен" });
+    expect(moved.slice(1)).toEqual([[alias.id, b.id, "true"]]);
+    const c = repo.entity({ name_ru: "Сеня" });
+    await rod.merge(FAM, c.id, b.id);
+    expect(moved).toHaveLength(2);
+  });
+
   it("имя — прежнее написание другой записи: понятный конфликт", async () => {
     const z = repo.entity({ name_ru: "Зейнеп қызы", story_ids: ["s1"] });
     const a = repo.entity({ name_ru: "Айжан", story_ids: ["s2"] });

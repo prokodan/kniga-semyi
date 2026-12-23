@@ -8,9 +8,10 @@ import { skuOfPlan, type PriceBook } from "./catalog";
 import type { AddLangOffer } from "./langs";
 import { formatKzt, type Plan } from "./plans";
 import { quote } from "./pricing";
+import { rodInputs, type RodView } from "./rod/view";
 import type { Locale } from "@/lib/i18n/locales";
 import { phrase } from "@/lib/i18n/phrases";
-import { makeT, makeTp } from "@/lib/i18n/translate";
+import { makeT, makeTp, type T } from "@/lib/i18n/translate";
 
 export type ShopState = "owned" | "buy" | "closed";
 
@@ -36,15 +37,20 @@ export interface TariffInput {
   owned: readonly OwnedBook[];
   /** Сколько разных книг плательщика уже оплачено — для «вторая книга −20 %» (как на экране оплаты) */
   paidBooks: number;
+  /** Р6б (флаг rod_discount): скидка и зачёт Рода; нет — цены как раньше */
+  rod?: RodView | null;
 }
+
+/** Р6б: цена строки уже с зачётом Рода — сказать, сколько он взял. */
+export const withRodCredit = (t: T, note: string, kzt: number): string => (kzt > 0 ? `${note.replace(/\.$/, "")} · ${t("pay.rod.rowCredit", { credit: formatKzt(kzt) })}` : note);
 
 const checkoutHref = (token: string, planId: string) => `/checkout/${encodeURIComponent(token)}?plan=${encodeURIComponent(planId)}`;
 
 /** Цена строки тем же расчётом, что экран оплаты и сервер (зачёт, «вторая книга»). */
-function priced(i: TariffInput, sku: string): { total: number; credit: number; rule: string | null } {
-  const q = quote({ items: [{ sku }], book: i.book, paidBooks: i.paidBooks, owned: i.owned });
+function priced(i: TariffInput, sku: string): { total: number; credit: number; rule: string | null; rodCredit: number } {
+  const q = quote({ items: [{ sku }], book: i.book, paidBooks: i.paidBooks, owned: i.owned, ...rodInputs(i.rod) });
   const line = q.lines[0]!;
-  return { total: line.totalKzt, credit: line.creditKzt ?? 0, rule: line.rule };
+  return { total: line.totalKzt, credit: line.creditKzt ?? 0, rule: line.rule, rodCredit: line.rodCreditKzt ?? 0 };
 }
 
 /**
@@ -52,13 +58,13 @@ function priced(i: TariffInput, sku: string): { total: number; credit: number; r
  * (editionItemFor, как сервер), «вторая книга −20 %», зачёт уплаченного. Без этого карточка показала бы цену каталога, а
  * итог — со скидкой. Карточки, которые нельзя выбрать (своя, ниже, после печати, «скоро»), — как есть.
  */
-export function pricedEditionCards<C extends { planId: string; state: string; payKzt: number }>(cards: readonly C[], i: Pick<TariffInput, "book" | "owned" | "paidBooks">): C[] {
+export function pricedEditionCards<C extends { planId: string; state: string; payKzt: number }>(cards: readonly C[], i: Pick<TariffInput, "book" | "owned" | "paidBooks" | "rod">): C[] {
   return cards.map((c) => {
     if (c.state !== "buy" && c.state !== "upgrade") return c;
     const sku = editionItemFor(c.planId, i.owned);
     if (!sku) return c;
-    const line = quote({ items: [{ sku }], book: i.book, paidBooks: i.paidBooks, owned: i.owned }).lines[0];
-    return line ? { ...c, payKzt: line.totalKzt, secondBook: line.rule === "second_book" } : c;
+    const line = quote({ items: [{ sku }], book: i.book, paidBooks: i.paidBooks, owned: i.owned, ...rodInputs(i.rod) }).lines[0];
+    return line ? { ...c, payKzt: line.totalKzt, secondBook: line.rule === "second_book", ...(line.rule === "rod" && i.rod?.rod ? { rodPct: i.rod.rod.pct } : {}) } : c;
   });
 }
 
@@ -94,7 +100,7 @@ export function digitalRows(i: TariffInput, locale: Locale = "ru"): ShopRow[] {
         },
       ];
     }
-    const second = rule === "second_book" ? t("shop.secondBook") : "";
+    const second = rule === "second_book" ? t("shop.secondBook") : rule === "rod" ? t("pay.rod.rowBook") : "";
     return [{ id: p.id, title: q(p.title), note: phrase(locale, p.note), state: "buy", cta: t("shop.choose.cta", { title: phrase(locale, p.title), price: formatKzt(total), second }), href: checkoutHref(i.token, p.id), priceKzt: total, creditKzt: credit }];
   });
 }
@@ -112,8 +118,9 @@ export function printRows(i: TariffInput, locale: Locale = "ru"): ShopRow[] {
       if (rel.kind === "owned") {
         return isPrintSku(rel.sku) && rel.sku === sku ? [{ id: p.id, title: q(p.title), note: t("shop.print.ordered"), state: "owned", cta: null, href: null, priceKzt: null, creditKzt: 0 }] : [];
       }
-      const { total, credit } = priced(i, sku);
-      const note = credit > 0 ? t("shop.print.credit", { note: phrase(locale, p.note), credit: formatKzt(credit) }) : phrase(locale, p.note);
+      const { total, credit, rodCredit } = priced(i, sku);
+      const base = credit > 0 ? t("shop.print.credit", { note: phrase(locale, p.note), credit: formatKzt(credit) }) : phrase(locale, p.note);
+      const note = withRodCredit(t, base, rodCredit);
       return [{ id: p.id, title: q(p.title), note, state: "buy", cta: t("shop.print.cta", { title: phrase(locale, p.title), price: formatKzt(total) }), href: checkoutHref(i.token, p.id), priceKzt: total, creditKzt: credit }];
     });
 }
@@ -129,7 +136,8 @@ export interface LangsInput {
   current: readonly string[];
   /** Докупить можно (после первой главы язык не меняют — только добавляют) */
   locked: boolean;
-  offers: readonly AddLangOffer[];
+  /** rodCreditKzt — сколько из цены уже взял зачёт Рода (Р6б) */
+  offers: readonly (AddLangOffer & { rodCreditKzt?: number })[];
 }
 
 /** Языки: что уже в книге и что можно добавить. До первой главы язык меняют на странице книги бесплатно. */
@@ -145,7 +153,7 @@ export function langRows(i: LangsInput, locale: Locale = "ru"): ShopRow[] {
       (o): ShopRow => ({
         id: `lang-${o.lang}`,
         title: phrase(locale, o.label),
-        note: t("shop.langs.addNote"),
+        note: withRodCredit(t, t("shop.langs.addNote"), o.rodCreditKzt ?? 0),
         state: "buy",
         cta: `${phrase(locale, o.label)} · ${formatKzt(o.priceKzt)}`,
         href: `/checkout/${encodeURIComponent(i.token)}/lang?add=${o.lang}`,
@@ -160,6 +168,8 @@ export function langRows(i: LangsInput, locale: Locale = "ru"): ShopRow[] {
 export interface TaleInput {
   token: string;
   priceKzt: number;
+  /** Р6б: сколько из цены уже взял зачёт Рода */
+  rodCreditKzt?: number;
   /** Сказка оформлена (куплена или подарена) */
   open: boolean;
   threshold: { stories: number; needStories: number; sections: number; needSections: number; open: boolean } | null;
@@ -180,5 +190,5 @@ export function taleRow(i: TaleInput, locale: Locale = "ru"): ShopRow {
         : tr("shop.tale.afterSections", { sections: tp("shop.tale.sections", t.needSections), now: t.sections });
     return { ...base, note, state: "closed", cta: null, href: null, priceKzt: i.priceKzt };
   }
-  return { ...base, note: tr("shop.tale.note"), state: "buy", cta: tr("shop.tale.cta", { price: formatKzt(i.priceKzt) }), href: null, priceKzt: i.priceKzt };
+  return { ...base, note: withRodCredit(tr, tr("shop.tale.note"), i.rodCreditKzt ?? 0), state: "buy", cta: tr("shop.tale.cta", { price: formatKzt(i.priceKzt) }), href: null, priceKzt: i.priceKzt };
 }
