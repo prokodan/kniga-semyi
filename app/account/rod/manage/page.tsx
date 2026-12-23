@@ -90,6 +90,7 @@ export default async function ManagePage({ searchParams }: { searchParams: Searc
           <h2 className={`${c.h2} break-words`}>{captions[guest] ?? t("rt.family.other")}</h2>
           <LossLines loss={loss} who="them" split={t("rt.excl.split")} t={t} tp={tp} />
           <p className={c.text}>{t("rt.excl.text")}</p>
+          <p className={c.text}>{t("rt.excl.back")}</p>
           {me.fresh && (
             <Press act={excludeAction} of={{ ...at, guest }} look={c.primary} testId="rod-exclude-yes">
               {t("rt.excl")}

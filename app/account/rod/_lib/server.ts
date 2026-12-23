@@ -99,6 +99,7 @@ export const NOTICE = {
   task_ours: "rt.r.task.ours",
   choose: "rt.r.choose",
   sponsor: "rt.r.sponsor",
+  barred: "rt.barred.title",
 } as const satisfies Record<string, Key>;
 export type Notice = keyof typeof NOTICE;
 export const GOOD: ReadonlySet<Notice> = new Set<Notice>(["sent", "confirmed", "declined", "revoked", "accepted", "linked", "asked", "kin", "cut", "apart", "hint_no", "blocked", "unblocked", "left", "excluded", "saved", "added", "unhid", "task", "task_ours"]);
@@ -121,6 +122,7 @@ const REFUSED: Record<RodError["code"], Notice> = {
   two_rods: "two",
   wrong_person: "person",
   asked_away: "away",
+  excluded: "barred",
 };
 /** Отказ сервиса → текст; всё неизвестное — «не получилось», причина только в логе. */
 export function refused(e: unknown, what: string): Notice {

@@ -4,7 +4,7 @@
 //
 // Слова: книга — строка families; семья — все книги одного владельца; действующая — состояние active (paused — книга в другом регионе:
 // в составе Рода она есть, действовать не может).
-import type { RodEventType, RodInvite, RodKinClaim, RodLink, RodMember, RodMode } from "@/lib/types";
+import type { RodEventType, RodExclusion, RodInvite, RodKinClaim, RodLink, RodMember, RodMode } from "@/lib/types";
 import { REQUEST_MS, type RodLimits } from "./limits";
 
 export type RodHintRef = { id: string; rod_id: string; from_family: string; to_family: string; person_id: string };
@@ -17,6 +17,8 @@ export interface RodWorld {
   /** Только непринятые подсказки (pending) */
   hints: RodHintRef[];
   invites: RodInvite[];
+  /** Кого исключали: из этих Родов, эти книги и их владельцев — где угодно (#1766) */
+  exclusions: RodExclusion[];
   /** Книга → аккаунт владельца. Нет владельца — книги нет в карте. */
   owners: ReadonlyMap<string, string>;
   /** Книга → сколько людей в её древе */
@@ -42,6 +44,8 @@ export type RodOp =
   | { op: "hint.drop"; id: string }
   | { op: "hint.move"; id: string; rod: string }
   | { op: "invite.put"; invite: RodInvite }
+  | { op: "exclusion.put"; exclusion: RodExclusion }
+  | { op: "exclusion.drop"; rod: string; family: string }
   | { op: "discounts.copy"; from: string; to: string }
   | { op: "away.told"; family: string }
   | { op: "event"; type: RodEventType; rod: string; family: string; about: string | null; people: number | null };
@@ -63,6 +67,7 @@ export type RodErrorCode =
   | "full_people"
   | "two_rods" // в двух Родах «всё древо» включить нельзя
   | "wrong_person"
+  | "excluded" // эту семью исключили: вернуть её может только исключившая, остальным — отдельный Род (#1766)
   | "asked_away"; // человек просил убрать его (§10.5): вернуть показ можно, когда оператор закроет просьбу
 
 export class RodError extends Error {
@@ -138,7 +143,7 @@ export class RodPlan {
 
   constructor(private readonly i: PlanInput) {
     const c = <T extends object>(rows: readonly T[]) => rows.map((r) => ({ ...r }));
-    this.w = { ...i.world, members: c(i.world.members), links: c(i.world.links), claims: c(i.world.claims), hints: c(i.world.hints), invites: c(i.world.invites) };
+    this.w = { ...i.world, members: c(i.world.members), links: c(i.world.links), claims: c(i.world.claims), hints: c(i.world.hints), invites: c(i.world.invites), exclusions: c(i.world.exclusions) };
     this.at = i.now.toISOString();
   }
 
@@ -237,6 +242,14 @@ export class RodPlan {
     else this.w.invites.push({ ...v });
     this.ops.push({ op: "invite.put", invite: { ...v } });
   }
+  private putExclusion(e: RodExclusion) {
+    this.w.exclusions = [...this.w.exclusions.filter((x) => !(x.rod_id === e.rod_id && x.family_id === e.family_id)), { ...e }];
+    this.ops.push({ op: "exclusion.put", exclusion: { ...e } });
+  }
+  private dropExclusion(e: RodExclusion) {
+    this.w.exclusions = this.w.exclusions.filter((x) => !(x.rod_id === e.rod_id && x.family_id === e.family_id));
+    this.ops.push({ op: "exclusion.drop", rod: e.rod_id, family: e.family_id });
+  }
   private addRod(): string {
     const rod = this.i.newId();
     this.ops.push({ op: "rod.add", rod });
@@ -330,6 +343,24 @@ export class RodPlan {
     if ([...all].reduce((n, f) => n + (this.w.people.get(f) ?? 0), 0) > lim.totalPeople) throw new RodError("full_people");
   }
 
+  // ---------------- кого исключили (§8.5, #1766) ----------------
+
+  /** Пометки об этой семье: сама книга или любая другая книга того же владельца */
+  private marksOf(family: string): RodExclusion[] {
+    const owner = this.owner(family);
+    return this.w.exclusions.filter((e) => e.family_id === family || (e.account_id !== null && e.account_id === owner));
+  }
+  /**
+   * Исключённая семья не войдёт ни в Род, из которого её исключили, ни в другой, где сейчас исключившая семья: иначе двух шагов хватило бы,
+   * чтобы их снова соединить без спроса. Зовёт сама исключившая — можно. Пустой Род и тот, где семья уже есть, это не возвращение.
+   */
+  private requireNotExcluded(rod: string, family: string, by: string) {
+    const books = this.inRod(rod);
+    if (!books.length || books.some((m) => this.sameOwner(m.family_id, family))) return;
+    const bars = (e: RodExclusion) => !this.sameOwner(e.by_family, by) && (e.rod_id === rod || books.some((m) => this.sameOwner(m.family_id, e.by_family)));
+    if (this.marksOf(family).some(bars)) throw new RodError("excluded");
+  }
+
   // ---------------- приглашение, запрос, подтверждение (§8.1–8.3) ----------------
 
   /** Род, в который зовёт книга: названный; единственный её; новый (null). */
@@ -391,8 +422,9 @@ export class RodPlan {
   /**
    * «Да, это наши». rod — куда, если пригласившая книга успела войти в несколько Родов. Книги, которые уже в другом Роде, переходят
    * на «только линия предка»: приглашённый согласился при запросе, пригласивший — здесь (secondOk).
+   * separate — «Создать отдельный Род»: единственный путь для семьи, которую из этого Рода исключили (#1766).
    */
-  confirm(by: { accountId: string; familyId: string }, family: string, lim: RodLimits, o: { secondOk: boolean; rod?: string | null }) {
+  confirm(by: { accountId: string; familyId: string }, family: string, lim: RodLimits, o: { secondOk: boolean; rod?: string | null; separate?: boolean }) {
     const m = this.pending(by, family);
     if (!this.owner(family)) throw new RodError("not_found");
     if (this.sameOwner(family, by.familyId)) throw new RodError("own_book");
@@ -402,9 +434,11 @@ export class RodPlan {
     // Род запроса годится, только если пригласивший в нём или там никого: пока запрос ждал, он мог выйти или его исключили — вернуться
     // туда чужим «Да» нельзя. Иначе — его нынешний Род, а нет такого (или ссылка на «Отдельный») — новый
     const asked = here(m.rod_id) || !this.inRod(m.rod_id).length ? m.rod_id : null;
-    if (!v?.separate && !o.rod && !here(m.rod_id) && mine.length > 1) throw new RodError("choose_rod");
-    const rod = v?.separate ? (asked ?? this.addRod()) : o.rod ? this.active(o.rod, by.familyId).rod_id : here(m.rod_id) ? m.rod_id : (mine[0]?.rod_id ?? asked ?? this.addRod());
+    if (!v?.separate && !o.separate && !o.rod && !here(m.rod_id) && mine.length > 1) throw new RodError("choose_rod");
+    const alone = () => (this.inRod(m.rod_id).length ? this.addRod() : m.rod_id);
+    const rod = o.separate ? alone() : v?.separate ? (asked ?? this.addRod()) : o.rod ? this.active(o.rod, by.familyId).rod_id : here(m.rod_id) ? m.rod_id : (mine[0]?.rod_id ?? asked ?? this.addRod());
     if (this.inRod(rod).some((x) => x.family_id === family)) throw new RodError("already");
+    this.requireNotExcluded(rod, family, by.familyId);
     if (!here(rod) && mine.length && !o.secondOk) throw new RodError("second_rod");
     this.requireRoom(rod, [by.familyId, family], lim);
 
@@ -418,6 +452,8 @@ export class RodPlan {
       { family, sponsor: by.familyId, keep: { requested_at: m.requested_at } },
     ]);
     this.relink(rod, by.familyId);
+    // исключившая позвала сама — её пометка об этом Роде больше не действует
+    for (const e of this.marksOf(family)) if (e.rod_id === rod && this.sameOwner(e.by_family, by.familyId)) this.dropExclusion(e);
     this.event("confirmed", rod, family, by.familyId);
     this.tellAll("joined", rod, family, [family, by.familyId]);
   }
@@ -450,6 +486,7 @@ export class RodPlan {
     const me = this.active(rod, by.familyId);
     if (this.owner(book) !== by.accountId) throw new RodError("not_owner");
     if (this.inRod(rod).some((m) => m.family_id === book)) throw new RodError("already");
+    this.requireNotExcluded(rod, book, by.familyId);
     if (this.rodsOf(book).length && !o.secondOk) throw new RodError("second_rod");
     this.requireRoom(rod, [book], lim);
     if (anchor) this.active(rod, anchor.to.family);
@@ -757,6 +794,12 @@ export class RodPlan {
   /** Книгу удаляют: как выход из всех Родов, а её приглашения и чужие запросы к ней гаснут. */
   bookGone(family: string) {
     this.dropAsks(family);
+    // её запреты переходят к другой книге той же семьи в этом Роде; нет такой — беречь больше некого
+    for (const e of this.w.exclusions.filter((x) => x.by_family === family)) {
+      const heir = this.inRod(e.rod_id).find((m) => m.family_id !== family && this.sameOwner(m.family_id, family));
+      if (heir) this.putExclusion({ ...e, by_family: heir.family_id });
+      else this.dropExclusion(e);
+    }
     for (const m of this.rodsOf(family)) this.remove(m.rod_id, [family]);
   }
 
@@ -820,6 +863,7 @@ export class RodPlan {
     const out = this.house(family);
     const mine = this.house(by.familyId);
     const theirs = this.inRod(rod).filter((m) => this.house(m.family_id) === out);
+    for (const m of theirs) this.putExclusion({ rod_id: rod, family_id: m.family_id, account_id: this.owner(m.family_id), by_family: by.familyId, created_at: this.at });
     const between = (a: string, b: string) => [a, b].map(this.house).sort().join(" ") === [mine, out].sort().join(" ");
     for (const l of [...this.w.links]) if (l.rod_id === rod && between(l.family_a, l.family_b)) this.dropLink(l.id);
     for (const c of [...this.w.claims]) if (c.rod_id === rod && between(c.family_id, c.target_family)) this.dropClaim(c.id);

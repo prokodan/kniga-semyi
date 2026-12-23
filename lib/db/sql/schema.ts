@@ -1079,6 +1079,14 @@ export interface RodEvents {
   notified_at: ColumnType<string | null, string | Date | null, string | Date | null>;
 }
 
+export interface RodExclusions {
+  rod_id: string;
+  family_id: string;
+  account_id: string | null;
+  by_family: string;
+  created_at: ColumnType<string, string | Date | undefined, string | Date>;
+}
+
 export interface RodHidden {
   family_id: string;
   person_id: string;
@@ -1439,6 +1447,7 @@ export interface DB {
   rod_credits: RodCredits;
   rod_discounts: RodDiscounts;
   rod_events: RodEvents;
+  rod_exclusions: RodExclusions;
   rod_hidden: RodHidden;
   rod_hint_blocks: RodHintBlocks;
   rod_hints: RodHints;

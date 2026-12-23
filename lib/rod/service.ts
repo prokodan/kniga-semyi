@@ -260,11 +260,11 @@ export class RodService {
     return members.filter((m) => m.family_id === familyId && m.state === "requested" && this.live(m.requested_at)).map((m) => ({ at: m.requested_at }));
   }
 
-  /** «Да, это наши» */
-  async confirm(by: RodActor, familyId: string, o: { secondOk?: boolean; rod?: string | null } = {}): Promise<void> {
+  /** «Да, это наши». separate — «Создать отдельный Род»: нынешняя родня и новая семья друг друга не увидят. */
+  async confirm(by: RodActor, familyId: string, o: { secondOk?: boolean; rod?: string | null; separate?: boolean } = {}): Promise<void> {
     await this.needWarning(by.familyId);
     if (!(await this.warned(familyId))) throw new RodError("warning_theirs"); // текст сменился, пока запрос ждал: приглашённый примет новый
-    await this.run({ families: [by.familyId, familyId] }, (p) => p.confirm(by, familyId, this.d.limits, { secondOk: o.secondOk ?? false, rod: o.rod }));
+    await this.run({ families: [by.familyId, familyId] }, (p) => p.confirm(by, familyId, this.d.limits, { secondOk: o.secondOk ?? false, rod: o.rod, separate: o.separate }));
     await this.d.onConfirmed?.(familyId);
   }
   /** «Не знаю этих людей» */

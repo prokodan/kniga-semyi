@@ -26,7 +26,7 @@ import { MemoryObjectStore } from "@/lib/db/storage/memory";
 import { memoryJobStore } from "@/lib/jobs/memory-store";
 import { enqueueWith, JobRegistry, runTick } from "@/lib/jobs/queue";
 import type { RodService } from "@/lib/rod/service";
-import { booksIn, idsOf, join, rodOf, sqlBed, type TestBook } from "@/lib/rod/testing/bed";
+import { booksIn, idsOf, join, refusal, rodOf, sqlBed, type TestBook } from "@/lib/rod/testing/bed";
 import { healRods, rodPark } from "./rod";
 import { moveJobDef, MOVE_JOB, requestFamilyMove, requestRollback, type MoveStep, type RegionSide, type StartDeps } from "./index";
 
@@ -202,14 +202,18 @@ describe("книга переехала и вернулась", () => {
     expect(await s.forBook(c.familyId)).toEqual([]);
   });
 
-  it("исключить уехавшую можно: возвращаться ей некуда", async () => {
+  it("исключить уехавшую можно: возвращаться ей некуда, и другая семья её не вернёт (#1766)", async () => {
     const { a, b, s, rod } = await three();
+    const d = await book();
+    await join(s, a, d);
     await go(b, "kz1");
     await settle();
     await s.exclude(a, rod, b.familyId);
     expect(await booksIn(s, a, rod)).not.toContain(b.familyId);
     await go(b, "eu");
     expect(await booksIn(s, a, rod)).not.toContain(b.familyId);
+    await s.request(b, (await s.invite(d, { anchor: d.people[0]! })).token, { secondOk: true });
+    expect(await refusal(s.confirm(d, b.familyId, { secondOk: true }))).toBe("excluded");
   });
 
   it("обе книги в отъезде: возвращаются по очереди, скрепка между ними цела", async () => {

@@ -495,25 +495,113 @@ describe.each([
       const [link] = (await s.forBook(b.familyId))[0]!.links.filter((l) => [l.family_a, l.family_b].includes(b.familyId));
       expect([link!.person_a, link!.person_b].sort()).toEqual([a.people[1], b.people[0]].sort());
     });
+  });
 
-    it("исключили, а вернула её другая семья — с исключившей ничего не соединяется, прежний предок не раскрывает лишнего", async () => {
+  describe("исключённую семью возвращает только та, что исключила (#1766)", () => {
+    /** a и c в одном Роде; a позвала b и исключила; b просится к c */
+    const banned = async () => {
       const [a, c, b] = [await bed.book(), await bed.book(), await bed.book()];
-      const rod = await join(s, a, c, { anchor: false });
-      await s.acceptWarning(b);
+      const rod = await join(s, a, c);
+      await join(s, a, b);
+      await s.exclude(a, rod, b.familyId);
+      await s.request(b, (await s.invite(c, { anchor: c.people[0]! })).token);
+      return { a, b, c, rod };
+    };
+
+    it("другая семья в этот Род не вернёт: ни «Да», ни названный Род, ни согласие на второй", async () => {
+      const { a, b, c, rod } = await banned();
+      for (const o of [{}, { secondOk: true }, { rod }, { rod, secondOk: true }]) expect(await refusal(s.confirm(c, b.familyId, o))).toBe("excluded");
+      expect(await s.forBook(b.familyId)).toEqual([]);
+      expect(await booksIn(s, a)).toEqual(idsOf(a, c));
+      expect(await s.requests(c)).toHaveLength(1); // запрос ждёт: ответить «нет» или позвать в отдельный Род можно
+    });
+
+    it("отдельный Род можно: исключившая и исключённая друг друга не видят", async () => {
+      const { a, b, c, rod } = await banned();
+      expect(await refusal(s.confirm(c, b.familyId, { separate: true }))).toBe("second_rod");
+      await s.confirm(c, b.familyId, { separate: true, secondOk: true });
+      expect(await booksIn(s, a)).toEqual(idsOf(a, c));
+      expect(await booksIn(s, b)).toEqual(idsOf(b, c));
+      const views = await s.forBook(c.familyId);
+      expect(views.map((v) => v.me.mode)).toEqual(["anchor_line", "anchor_line"]);
+      expect(views.map((v) => v.rodId)).toContain(rod);
+    });
+
+    it("с другой своей книгой тоже не вернётся; семья, которую не исключали, входит как обычно", async () => {
+      const { a, b, c, rod } = await banned();
+      const [b2, d] = [await bed.book({ owner: b }), await bed.book()];
+      await s.acceptWarning(b2);
+      await s.request(b2, (await s.invite(c, { anchor: c.people[0]! })).token);
+      expect(await refusal(s.confirm(c, b2.familyId))).toBe("excluded");
+      await join(s, c, d);
+      expect(await booksIn(s, a, rod)).toEqual(idsOf(a, c, d));
+    });
+
+    it("исключившая зовёт сама — семья возвращается, и пометки больше нет", async () => {
+      const { a, b, c, rod } = await banned();
       const { token } = await s.invite(a, { anchor: a.people[1]! });
       await s.request(b, token);
       await s.confirm(a, b.familyId);
-      await s.exclude(a, rod, b.familyId);
-      const anchorsOfA = async () => (await s.forBook(a.familyId))[0]!.members.find((m) => m.family_id === a.familyId)!.anchors;
-      expect(await anchorsOfA()).toEqual([a.people[0]]);
+      expect(await booksIn(s, a, rod)).toEqual(idsOf(a, b, c));
+      const anchors = (await s.forBook(a.familyId))[0]!.members.find((m) => m.family_id === a.familyId)!.anchors;
+      expect(anchors).toEqual([a.people[0], a.people[1]].sort());
+      await s.leave(b, rod);
+      await join(s, c, b); // ушла сама: теперь её может позвать любая семья Рода
+      expect(await booksIn(s, a, rod)).toEqual(idsOf(a, b, c));
+    });
 
-      await join(s, c, b, { anchor: false });
-      expect(await booksIn(s, b)).toEqual(idsOf(a, b, c));
-      expect(await anchorsOfA()).toEqual([a.people[0]]);
-      expect(await s.anchorAsked(b, rod)).toEqual({ family: c.familyId, person: c.people[0] });
-      await s.attachAnchor(b, rod, b.people[0]!);
-      const mine = (await s.forBook(b.familyId))[0]!.links.filter((l) => [l.family_a, l.family_b].includes(b.familyId));
-      expect(mine.map((l) => [l.family_a, l.family_b].sort())).toEqual([idsOf(b, c)]);
+    it("Рода больше нет, исключившая собрала новый — и туда другая семья исключённую не приведёт", async () => {
+      const [a, b, c] = [await bed.book(), await bed.book(), await bed.book()];
+      const old = await join(s, a, b);
+      await s.exclude(a, old, b.familyId);
+      expect(await s.forBook(a.familyId)).toEqual([]);
+      const rod = await join(s, a, c);
+      await s.request(b, (await s.invite(c, { anchor: c.people[0]! })).token);
+      expect(await refusal(s.confirm(c, b.familyId))).toBe("excluded");
+      expect(await booksIn(s, a, rod)).toEqual(idsOf(a, c));
+    });
+
+    it("своя книга в чужих руках не обход: добавить исключённую без приглашения нельзя", async () => {
+      const { b, c, rod } = await banned();
+      await bed.give(c, b.accountId); // книгу Рода передали исключённой семье — она в нём по праву новой владелицы
+      const now = { ...c, accountId: b.accountId };
+      await s.ownerChanged(c.familyId);
+      expect(await booksIn(s, now, rod)).toContain(c.familyId);
+      await s.leave(now, rod);
+      expect(await refusal(s.addBook(now, rod, b.familyId, null))).toBe("not_found");
+    });
+
+    it("книгу исключившей удаляют: запрет переходит к её второй книге, а нет её — гаснет", async () => {
+      const [a, c, b] = [await bed.book(), await bed.book(), await bed.book()];
+      const a2 = await bed.book({ owner: a });
+      const rod = await join(s, a, c);
+      await s.acceptWarning(a2);
+      await s.addBook(a, rod, a2.familyId, { person: a2.people[0]!, to: { family: a.familyId, person: a.people[0]! } });
+      await s.setKin(c, rod, c.storyteller, { family: a2.familyId, person: a2.people[0]! }, "дед");
+      await join(s, a, b);
+      await s.exclude(a, rod, b.familyId);
+      await s.request(b, (await s.invite(c, { anchor: c.people[0]! })).token);
+      await s.bookGone(a.familyId);
+      expect(await booksIn(s, c)).toEqual(idsOf(a2, c));
+      expect(await refusal(s.confirm(c, b.familyId))).toBe("excluded");
+      await s.bookGone(a2.familyId);
+      await s.confirm(c, b.familyId);
+      expect(await booksIn(s, c)).toEqual(idsOf(b, c));
+    });
+
+    it("семья-мост осталась с обеими: третья семья исключённую к исключившей не вернёт", async () => {
+      const [a, b, v, d] = [await bed.book(), await bed.book(), await bed.book(), await bed.book()];
+      const rod = await join(s, a, b);
+      await join(s, a, v);
+      await join(s, a, d);
+      await s.proposeLink(v, rod, v.people[1]!, { family: b.familyId, person: b.people[1]! });
+      const link = (await s.forBook(b.familyId))[0]!.links.find((l) => l.state === "pending")!;
+      await s.confirmLink(b, link.id);
+      await s.exclude(a, rod, b.familyId);
+      await s.request(b, (await s.invite(d, { anchor: d.people[0]! })).token, { secondOk: true });
+      expect(await refusal(s.confirm(d, b.familyId, { secondOk: true }))).toBe("excluded");
+      expect(await booksIn(s, a)).toEqual(idsOf(a, d, v));
+      expect(await booksIn(s, b)).toEqual(idsOf(b, v));
     });
   });
 
@@ -628,7 +716,7 @@ async function discounts(bed: Bed, rod: string): Promise<number> {
 }
 
 describe("таблицы Рода", () => {
-  const TABLES = ["rods", "rod_members", "rod_links", "rod_invites", "rod_hidden", "rod_consents", "rod_kin_claims", "rod_hints", "rod_hint_blocks", "rod_events", "person_requests", "rod_discounts", "rod_credits", "rod_parked", "rod_away"];
+  const TABLES = ["rods", "rod_members", "rod_links", "rod_invites", "rod_hidden", "rod_consents", "rod_kin_claims", "rod_hints", "rod_hint_blocks", "rod_exclusions", "rod_events", "person_requests", "rod_discounts", "rod_credits", "rod_parked", "rod_away"];
 
   it("только сервер: RLS включён, политик нет, у anon и authenticated прав нет", async () => {
     const r = await pg.query<{ name: string; rls: boolean; policies: number; service: boolean }>(

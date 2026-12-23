@@ -142,6 +142,10 @@ export const rodTree: Record<keyof typeof RU, string> = {
   "rt.excl.title": "Remove this family?",
   "rt.excl.text": "This family will stop seeing your tree, and you will stop seeing theirs. The stories and people of each book will stay in place.",
   "rt.excl.split": "Families connected only to them will leave your Clan together with them.",
+  "rt.excl.back": "Only you will be able to bring them back into this Clan. Other families will be able to create a separate Clan with them.",
+  "rt.barred.title": "This family was removed earlier",
+  "rt.barred.text": "Only the family that removed them can bring them back into the current Clan. You can create a separate Clan with them: your current relatives and this family will not see each other.",
+  "rt.barred.go": "Create a separate Clan",
 
   "rt.second.title": "A second Clan",
   "rt.second.text": "Your book is already in another Clan. So that the two Clans don't see each other's relatives, each will see only the line of its shared ancestor.",

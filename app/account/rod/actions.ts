@@ -36,7 +36,8 @@ export async function revokeInviteAction(fd: FormData) {
 
 /**
  * «Да, это наши». Текст предупреждения сменился после приглашения — «Понимаю» пришло вместе с ответом. Нужно выбрать Род или понять, что
- * первый Род сузится до линии предка (§8.7), — сначала экран confirm; оттуда ответ приходит с rod и second.
+ * первый Род сузится до линии предка (§8.7), — сначала экран confirm; оттуда ответ приходит с rod и second. Семью из этого Рода исключили —
+ * тот же экран предлагает отдельный Род (separate, #1766).
  */
 export async function confirmAction(fd: FormData) {
   const guest = id(fd, "guest") ?? "";
@@ -48,8 +49,8 @@ export async function confirmAction(fd: FormData) {
     "confirmed",
     async (s, by) => {
       if (fd.get("ok") === "1") await s.acceptWarning(by);
-      await s.confirm(by, guest, { rod: id(fd, "rod"), secondOk: fd.get("second") === "1" }).catch((e: unknown) => {
-        ask = e instanceof RodError && (e.code === "choose_rod" || e.code === "second_rod");
+      await s.confirm(by, guest, { rod: id(fd, "rod"), secondOk: fd.get("second") === "1", separate: fd.get("separate") === "1" }).catch((e: unknown) => {
+        ask = e instanceof RodError && (e.code === "choose_rod" || e.code === "second_rod" || e.code === "excluded");
         throw e;
       });
     },

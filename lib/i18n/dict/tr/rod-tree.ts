@@ -142,6 +142,10 @@ export const rodTree: Record<keyof typeof RU, string> = {
   "rt.excl.title": "Bu aile çıkarılsın mı?",
   "rt.excl.text": "Bu aile artık sizin ağacınızı, siz de onlarınkini görmeyeceksiniz. Her kitabın anlatıları ve kişileri yerinde kalacak.",
   "rt.excl.split": "Yalnızca onlara bağlı aileler de Sülalenizden onlarla birlikte çıkacak.",
+  "rt.excl.back": "Onları bu Sülaleye yalnızca siz geri alabilirsiniz. Diğer aileler onlarla ayrı bir Sülale kurabilir.",
+  "rt.barred.title": "Bu aile daha önce çıkarılmıştı",
+  "rt.barred.text": "Onları şimdiki Sülaleye yalnızca çıkaran aile geri alabilir. Siz onlarla ayrı bir Sülale kurabilirsiniz: şimdiki akrabalarınız ve bu aile birbirini görmez.",
+  "rt.barred.go": "Ayrı Sülale kur",
 
   "rt.second.title": "İkinci Sülale",
   "rt.second.text": "Kitabınız zaten başka bir Sülalede. İki Sülale birbirinin akrabalarını görmesin diye her biri yalnızca kendi ortak büyüğünün kolunu görecek.",

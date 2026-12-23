@@ -115,6 +115,8 @@ async function chain(seed: number, steps: number) {
   const was = new Set<string>();
   watch(store);
   const clock = new Clock();
+  /** Кого, кто и откуда исключил (владельцы) */
+  let bans: { out: string; by: string; rod: string }[] = [];
   // линия — якоря и ещё первые два человека книги
   const people = new Map<string, string[]>();
   const s: RodService = rodOf(bed, { clock, lineOf: async (f, anchors) => ({ inside: new Set([...anchors, ...(people.get(f) ?? []).slice(0, 2)]), outside: 1 }) });
@@ -124,6 +126,7 @@ async function chain(seed: number, steps: number) {
     people.set(b.familyId, b.people);
     await s.acceptWarning(b);
   }
+  const ownerOf = (f: string) => books.find((b) => b.familyId === f)!.accountId;
   const tokens: string[] = [];
   const pick = <T>(xs: readonly T[]): T | undefined => xs[roll(xs.length || 1)];
   const log: string[] = [];
@@ -150,7 +153,7 @@ async function chain(seed: number, steps: number) {
       2: () => s.request(by, pick(tokens) ?? "", { secondOk: roll(4) > 0 }),
       3: () => s.request(by, tokens.at(-1) ?? "", { secondOk: true }),
       4: async () => s.confirm(by, (await s.requests(by))[0]?.familyId ?? "нет", { secondOk: roll(4) > 0, rod: roll(3) ? undefined : view?.rodId }),
-      5: async () => s.confirm(by, (await s.requests(by))[0]?.familyId ?? "нет", { secondOk: true }),
+      5: async () => s.confirm(by, (await s.requests(by))[0]?.familyId ?? "нет", { secondOk: true, separate: roll(4) === 0 }),
       6: () => s.attachAnchor(by, rod, person(by)),
       7: () => s.proposeLink(by, rod, person(by), { family: other.familyId, person: person(other) }),
       8: () => s.confirmLink(by, link?.id ?? "нет"),
@@ -173,7 +176,17 @@ async function chain(seed: number, steps: number) {
       for (const [r, had] of lived) {
         const came = store.members.filter((m) => m.rod_id === r && m.state === "active" && !had.has(m.family_id));
         if (came.length) expect(had.has(by.familyId), "в Род попали без его семей").toBe(true);
+        // исключённую возвращает только исключившая — и в этот Род, и в любой другой, где та сейчас (#1766)
+        const inside = new Set([...had].map(ownerOf));
+        for (const m of came) {
+          const who = ownerOf(m.family_id);
+          if (inside.has(who)) continue;
+          for (const b of bans) if (b.out === who && (b.rod === r || inside.has(b.by))) expect(b.by, "исключённую вернула другая семья").toBe(by.accountId);
+          bans = bans.filter((b) => !(b.out === who && b.rod === r && b.by === by.accountId));
+        }
       }
+      if (act === 13) bans.push({ out: other.accountId, by: by.accountId, rod });
+      if (act === 15) bans = bans.filter((b) => b.by !== by.accountId); // удалили книгу исключившей: запрет мог уйти с ней
       // исключили — вместе их больше нет нигде, где исключали; в другом Роде они могли быть своими
       if (act === 13) expect(store.members.some((m) => m.rod_id === rod && m.family_id === other.familyId), "исключённая осталась в Роде").toBe(false);
       if (act === 13 && mine.length === 1) expect(together(by, other), "исключённая видна через мост").toBe(false);
@@ -201,7 +214,8 @@ async function chain(seed: number, steps: number) {
         [l.family_b, l.person_b],
       ] as const) {
         const m = inRod.get(l.rod_id)!.find((x) => x.family_id === f)!;
-        const line = new Set([...(people.get(f) ?? []).slice(0, 2), ...((await s.forBook(f)).find((x) => x.rodId === l.rod_id)?.members.find((x) => x.family_id === f)?.anchors ?? [])]);
+        const start = (await s.forBook(f)).find((x) => x.rodId === l.rod_id)?.members.find((x) => x.family_id === f);
+        const line = new Set([...(people.get(f) ?? []).slice(0, 2), ...(start?.anchors ?? []), ...(start?.joined ?? [])]);
         if (m.mode === "anchor_line") expect(line.has(p), "действует скрепка на человеке вне линии предка").toBe(true);
       }
     }
