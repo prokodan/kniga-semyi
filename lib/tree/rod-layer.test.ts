@@ -22,7 +22,7 @@ import { rodStore } from "@/lib/db/rod";
 import { rodService } from "@/lib/rod/service";
 import { join, rodOf, type Bed, type TestBook } from "@/lib/rod/testing/bed";
 import type { FamilyEntity, FamilyRelation } from "@/lib/types";
-import { coupleBook, inlawBook, SECRET, uncleBook, type RodTestBook } from "./fixtures/rod-books";
+import { coupleBook, inlawBook, rodBook, SECRET, uncleBook, type RodTestBook } from "./fixtures/rod-books";
 import { rodLayer, rodLayerByLink, rodLineOf, rodShown, rodsOf, type RodLayerView } from "./rod-layer";
 
 const g = globalThis as unknown as {
@@ -197,6 +197,49 @@ describe("что уходит с сервера", () => {
     const page = text(await rodLayer(me, a.familyId));
     expect(text(await rodLayer(me, a.familyId, { rodId: crypto.randomUUID() }))).toBe(page);
     for (const id of [couple.id("husband"), couple.id("hfather"), couple.id("neighbour"), "x"]) expect(text(await rodLayer(me, a.familyId, { opened: [id] }))).toBe(page);
+  });
+});
+
+describe("прямой запрос о человеке: сервер отвечает тем, что показывает древо (#1683)", () => {
+  it("скрытый, живой, ребёнок, вне линии предка, из книги не этого Рода и выдуманный — один ответ; кого показывают — можно", async () => {
+    const { a, b, rod } = await mumRod();
+    const other = seed(inlaw, "me");
+    const second = seed(rodBook(9, "me", { me: ["Югай Марат", "m", 1960] }, []), "me", a);
+    const s = rodService()!;
+    await s.acceptWarning({ accountId: a.accountId, familyId: second.familyId });
+    const answers = async (family: string, person: string) => {
+      const to = { family, person };
+      const said = (p: Promise<unknown>) => p.then(() => "ok", (e: unknown) => (e as { code?: string }).code ?? "сбой");
+      return [
+        await said(s.proposeLink(a, rod, uncle.id("me"), to)),
+        await said(s.setKin(a, rod, a.storyteller, to, "дядя")),
+        await said(s.preview((dry) => dry.addBook(a, rod, second.familyId, { person: second.people[0]!, to }))),
+      ];
+    };
+    const no = ["wrong_person", "wrong_person", "wrong_person"];
+    expect(await answers(b.familyId, crypto.randomUUID())).toEqual(no);
+    expect(await answers(other.familyId, inlaw.id("me")), "книга не из этого Рода").toEqual(no);
+    await s.setHidden(b, couple.id("husband"), true);
+    expect(await answers(b.familyId, couple.id("husband")), "скрыт").toEqual(no);
+    vi.stubEnv("ROD_SHOW_LIVING", "deceased");
+    expect(await answers(b.familyId, couple.id("hbrother")), "живой").toEqual(no);
+    vi.stubEnv("ROD_SHOW_LIVING", "all");
+    vi.stubEnv("ROD_SHOW_CHILDREN", "none");
+    expect(await answers(b.familyId, couple.id("girl")), "ребёнок").toEqual(no);
+    vi.stubEnv("ROD_SHOW_CHILDREN", "name");
+    expect(await answers(b.familyId, couple.id("brother")), "этого родне показывают").toEqual(["ok", "ok", "ok"]);
+    await s.setMode(b, rod, "anchor_line");
+    expect(await answers(b.familyId, couple.id("hbrother")), "вне линии предка").toEqual(no);
+  });
+
+  it("свои книги владелец знает и без Рода: вторую книгу ставят к человеку первой", async () => {
+    const { a, rod } = await mumRod();
+    const second = seed(rodBook(9, "me", { me: ["Югай Марат", "m", 1960] }, []), "me", a);
+    const s = rodService()!;
+    await s.acceptWarning({ accountId: a.accountId, familyId: second.familyId });
+    vi.stubEnv("ROD_SHOW_LIVING", "deceased");
+    await s.addBook(a, rod, second.familyId, { person: second.people[0]!, to: { family: a.familyId, person: uncle.id("me") } });
+    expect((await s.forBook(second.familyId)).map((r) => r.rodId)).toEqual([rod]);
   });
 });
 
