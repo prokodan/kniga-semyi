@@ -59,6 +59,9 @@ export const familyNameFor = (elder: string) => `Книга семьи · ${elde
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: string) => UUID_RE.test(v);
 
+/** Ц1: колонки волонтёра, которые выходят из базы. Не «*»: хэш кода (code_hmac) наружу не отдаём. */
+export const VOLUNTEER_COLS = "id, name, active, created_at";
+
 // ---------------- общие правила ----------------
 
 export type StoryRow = { family_id: string; status: StoryStatus; parent_story_id: string | null };

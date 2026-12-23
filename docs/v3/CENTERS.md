@@ -231,7 +231,7 @@ or ($org = 'aknc' and f.source = 'kiosk' and not exists (select 1 from org_books
 type OrgRole = "org_admin" | "volunteer"                                  // есть: CENTER_PIN и KIOSK_PIN
              | "org_manager" | "org_staff" | "org_tablet" | "org_support"; // новые
 | { kind: "center"; orgId: string; role: OrgRole; via: "pin" | "staff" | "account" | "tablet" | "support";
-    accountId?: string; fresh?: boolean; tabletId?: string; volunteerId?: string; bookId?: string; staffId?: string }
+    accountId?: string; fresh?: boolean; tabletId?: string; volunteerId?: string; bookId?: string; supportId?: string }
 ```
 
 | Роль | Откуда берётся | Что проверяем на каждом запросе |

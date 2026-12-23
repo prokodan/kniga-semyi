@@ -21,7 +21,7 @@ export const DANGEROUS: ReadonlySet<Need> = new Set<Need>(
 );
 
 /** ok — можно; need_owner — нужен вход владельца; need_reauth — владелец, но нужен код ещё раз; forbidden — роли не хватает. */
-export type Verdict = Exclude<AuthzVerdict, "need_grant">;
+export type Verdict = Exclude<AuthzVerdict, "need_grant" | "org_not_active">;
 
 /** Права в семье — делегат lib/authz (familyVerdict): одна таблица правды. */
 export function can(actor: FamilyActor, need: Need): Verdict {

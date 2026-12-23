@@ -4,7 +4,7 @@ import { makeSessionToken } from "@/app/admin/ai/_lib/pin";
 import { makeCenterToken } from "@/app/api/center/_lib/pin";
 import { makeKioskToken } from "@/app/api/kiosk/_lib/pin";
 import { addGrant } from "@/lib/privacy/reveal";
-import { centerActorFrom, kioskActorFrom, orgOfSource, pinStaffId, staffActorFrom } from "./actor";
+import { centerActorFrom, kioskActorFrom, pinStaffId, staffActorFrom } from "./actor";
 import { CENTER_ORG } from "./types";
 
 const ADMIN = "admin-pin-1";
@@ -67,15 +67,6 @@ describe("роли по PIN не смешиваются (А1е)", () => {
     const same = "один-и-тот-же";
     expect(staffActorFrom({ adminPin: same, session: makeCenterToken(same, now), reveal: undefined, now })).toBeNull();
     expect(centerActorFrom({ centerPin: same, session: makeSessionToken(same, now), now })).toBeNull();
-  });
-});
-
-describe("orgOfSource: до families.org_id (А5) семья центра — по источнику", () => {
-  it("киоск и центр — АКНЦ, остальные — ничьи", () => {
-    expect(orgOfSource("kiosk")).toBe(CENTER_ORG);
-    expect(orgOfSource("center")).toBe(CENTER_ORG);
-    expect(orgOfSource("family")).toBeNull();
-    expect(orgOfSource(null)).toBeNull();
   });
 });
 

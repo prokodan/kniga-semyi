@@ -38,8 +38,3 @@ export function kioskActorFrom(i: { kioskPin: string | undefined; session: strin
   if (!verifyKioskToken(i.kioskPin, i.session, i.now ?? new Date())) return null;
   return { kind: "center", orgId: CENTER_ORG, role: "volunteer", via: "pin", volunteerId: i.volunteerId ?? null };
 }
-
-/** Организация семьи: до А5 (families.org_id) — по источнику: записанные в центре (киоск) — АКНЦ, остальные — ничьи. */
-export function orgOfSource(source: unknown): string | null {
-  return source === "kiosk" || source === "center" ? CENTER_ORG : null;
-}

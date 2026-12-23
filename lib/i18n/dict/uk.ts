@@ -39,5 +39,13 @@ import { booksNav } from "./uk/books-nav";
 import { familyTree } from "./uk/family-tree";
 import { rod } from "./uk/rod";
 import { rodTree } from "./uk/rod-tree";
+import { centersCommon } from "./uk/centers-common";
+import { centersSite } from "./uk/centers-site";
+import { centersKiosk } from "./uk/centers-kiosk";
+import { centersBooks } from "./uk/centers-books";
+import { centersHandover } from "./uk/centers-handover";
+import { centersMoney } from "./uk/centers-money";
+import { centersDesk } from "./uk/centers-desk";
+import { centersExtras } from "./uk/centers-extras";
 
-export const uk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...acc, ...interview, ...chapter, ...draft, ...decisions, ...names, ...voices, ...kin, ...edition, ...audiobookSale, ...audiobookUi, ...tails, ...accountNav, ...accountTails, ...booksNav, ...familyTree, ...rod, ...rodTree };
+export const uk: Partial<Record<Key, string>> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...acc, ...interview, ...chapter, ...draft, ...decisions, ...names, ...voices, ...kin, ...edition, ...audiobookSale, ...audiobookUi, ...tails, ...accountNav, ...accountTails, ...booksNav, ...familyTree, ...rod, ...rodTree, ...centersCommon, ...centersSite, ...centersKiosk, ...centersBooks, ...centersHandover, ...centersMoney, ...centersDesk, ...centersExtras };

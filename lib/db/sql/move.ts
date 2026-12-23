@@ -4,7 +4,7 @@
 // дорогу без потерь. Без server-only: модуль гоняют тесты на двух PGlite.
 // Приватность №1: значения строк наружу не уходят — только числа (сколько строк) и хэши (sha256 в базе).
 import { sql, type RawBuilder } from "kysely";
-import { ACCOUNT_REFS, MOVE_TABLES, EXCLUDED, ROW_BATCH, type MoveTable } from "../move/tables";
+import { ACCOUNT_KEEP, ACCOUNT_REFS, MOVE_TABLES, EXCLUDED, ROW_BATCH, type MoveTable } from "../move/tables";
 import { withTx, type DbOrTx } from "./core";
 import { hashToken, kinLinkTokenOf, voiceLinkTokenOf } from "../token-core";
 
@@ -184,7 +184,9 @@ export async function soleAccounts(db: DbOrTx, ids: string[], exceptFamily: stri
     (r) => sql`select r.${sql.id(r.column)}::text as id from ${T(r.table)} r where r.${sql.id(r.column)}::text = any(cast(${ids} as text[]))
                ${exceptFamily ? sql`and r.family_id <> ${fam(exceptFamily)}` : sql``}`,
   );
-  const used = await sql<{ id: string }>`${sql.join(refs, sql` union `)}`.execute(db);
+  // Ц1: сотрудник центра — занят, чьей бы ни была книга
+  const keep = ACCOUNT_KEEP.map((r) => sql`select r.${sql.id(r.column)}::text as id from ${T(r.table)} r where r.${sql.id(r.column)}::text = any(cast(${ids} as text[]))`);
+  const used = await sql<{ id: string }>`${sql.join([...refs, ...keep], sql` union `)}`.execute(db);
   const busy = new Set(used.rows.map((x) => x.id));
   return ids.filter((id) => !busy.has(id));
 }
