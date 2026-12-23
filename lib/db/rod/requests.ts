@@ -19,6 +19,7 @@ export interface RequestTx {
   /** Главная запись этого человека в этой книге; null — такого нет */
   person(familyId: string, personId: string): Promise<string | null>;
   live(familyId: string, personId: string): Promise<PersonRequest | null>;
+  countSince(familyId: string, since: Date): Promise<number>;
   get(id: string): Promise<PersonRequest | null>;
   add(r: PersonRequest): Promise<void>;
   set(id: string, p: RequestPatch): Promise<void>;
@@ -59,6 +60,7 @@ export class MemoryRequestStore implements RequestStore {
       fn({
         person: async (f, p) => ((await this.rod.hasPerson(f, p)) ? p : null),
         live: async (f, p) => this.rows.find((r) => r.family_id === f && r.person_id === p && LIVE.includes(r.state)) ?? null,
+        countSince: (f, since) => this.countSince(f, since),
         get: async (id) => this.rows.find((r) => r.id === id) ?? null,
         add: async (r) => void this.rows.push({ ...r }),
         set: async (id, p) => void Object.assign(this.rows.find((r) => r.id === id) ?? {}, p),
@@ -121,7 +123,13 @@ const row = (r: Raw): PersonRequest => ({
   notified_at: iso(r.notified_at),
 });
 
+async function countSince(db: DbOrTx, familyId: string, since: Date): Promise<number> {
+  const r = await db.selectFrom("person_requests").select((eb) => eb.fn.countAll<string>().as("n")).where("family_id", "=", familyId).where("created_at", ">=", since.toISOString()).executeTakeFirst();
+  return Number(r?.n ?? 0);
+}
+
 const sqlTx = (tx: Tx): RequestTx => ({
+  countSince: (familyId, since) => countSince(tx, familyId, since),
   async person(familyId, personId) {
     let id: string | null = personId;
     for (let i = 0; id && i < 8; i++) {
@@ -174,9 +182,8 @@ export class SqlRequestStore implements RequestStore {
   async locked(familyId: string) {
     return Boolean((await this.db.selectFrom("families").select("write_locked_at").where("id", "=", familyId).executeTakeFirst())?.write_locked_at);
   }
-  async countSince(familyId: string, since: Date) {
-    const r = await this.db.selectFrom("person_requests").select((eb) => eb.fn.countAll<string>().as("n")).where("family_id", "=", familyId).where("created_at", ">=", since.toISOString()).executeTakeFirst();
-    return Number(r?.n ?? 0);
+  countSince(familyId: string, since: Date) {
+    return countSince(this.db, familyId, since);
   }
   async ofBook(familyId: string) {
     return (await this.db.selectFrom("person_requests").select(COLUMNS).where("family_id", "=", familyId).orderBy("created_at").execute()).map(row);

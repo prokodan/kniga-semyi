@@ -108,7 +108,8 @@ export default async function ManagePage({ searchParams }: { searchParams: Searc
   const tree = (await soft("ссылка на древо не нашлась", () => bookHrefs(me, [by.familyId]), {} as Awaited<ReturnType<typeof bookHrefs>>))[by.familyId]?.tree; // i18n-ok
   const others = books.filter((b) => !rod.members.some((m) => m.family_id === b.family_id));
   const several = rods.length > 1;
-  const noAnchor = !rod.members.find((m) => m.family_id === by.familyId)?.anchors.length;
+  const my = rod.members.find((m) => m.family_id === by.familyId);
+  const noAnchor = !my?.anchors.length && !my?.joined.length;
   return shell(title, { href: "/account/rod", label: `← ${t("rod.title")}` }, (
     <>
       <section className={c.card} data-testid="rod-m-families">

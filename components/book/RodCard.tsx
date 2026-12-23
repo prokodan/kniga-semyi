@@ -64,14 +64,14 @@ export function RodOwnActions({ n, own, busy, onAct }: { n: TreeNode; own: TreeR
   );
 }
 
-/** Человек из книги другой семьи: править его нельзя, подсказать можно. Просьбу «убрать» передаст и соавтор. */
+/** Человек из книги другой семьи: править его нельзя, подсказать и передать просьбу «уберите меня» может владелец; соавтор только смотрит (#1798). */
 export function RodForeignActions({ card, rod, canManage, canHint, busy, onAct }: { card: FamilyCard; rod: TreeRod; canManage: boolean; canHint: boolean; busy: boolean; onAct: Send }) {
   const { t } = useT();
   const [open, setOpen] = useState<"hint" | "remove" | null>(null);
   const [text, setText] = useState("");
   const theirs = card.books.filter((b) => !rod.mine.includes(b.familyId));
   const at = theirs.find((b) => b.familyId === card.from) ?? theirs[0];
-  if (!at) return null;
+  if (!at || !canManage) return null;
   const cancel = (
     <button type="button" className={secondary} disabled={busy} onClick={() => setOpen(null)}>
       {t("tree.cancel")}
@@ -79,7 +79,7 @@ export function RodForeignActions({ card, rod, canManage, canHint, busy, onAct }
   );
   return (
     <div className="flex flex-col gap-3" data-testid="rod-foreign">
-      {canManage && rod.kinHref && (
+      {rod.kinHref && (
         <Link href={`${rod.kinHref}&person=${at.personId}&of=${at.familyId}`} className={`${secondary} text-center`} data-testid="rod-kin">
           {t("rt.kin.set")}
         </Link>

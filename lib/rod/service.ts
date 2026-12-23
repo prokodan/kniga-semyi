@@ -20,14 +20,14 @@ export interface RodActor {
 type PersonOf = { family: string; person: string };
 
 /** Кто из книги внутри линии предка (§3.3). Считает lib/tree/rod-layer.ts по древу книги; null или сбой — видны только сами якоря. */
-export type LineOf = (family: string, anchors: readonly string[], narrators?: readonly RodTeller[]) => Promise<RodLine | null>;
+export type LineOf = (family: string, anchors: readonly string[], narrators?: readonly RodTeller[], joined?: readonly string[]) => Promise<RodLine | null>;
 
 /** Один Род глазами книги: только то, что нужно собрать показ и список семей. Наружу, на экран, целиком не отдаётся. */
 export interface RodSnapshot {
   rodId: string;
   me: RodMember;
-  /** Книги Рода (и на паузе — их людей не показываем); owner — чья книга, только для группировки по семьям */
-  members: (RodMember & { owner: string | null; anchors: string[] })[];
+  /** Книги Рода (и на паузе — их людей не показываем); owner — чья книга, только для группировки по семьям; anchors и joined — откуда идёт линия (LineStart) */
+  members: (RodMember & { owner: string | null; anchors: string[]; joined: string[] })[];
   links: RodLink[];
   claims: RodKinClaim[];
   /** Решения книг о своих людях: id человека (id уникальны по всем книгам) */
@@ -77,8 +77,8 @@ export class RodService {
       const missing = [...plan.wanted].filter(([key]) => !lines.has(key));
       if (!missing.length) break;
       for (const [key, w] of missing) {
-        const line = await lineOf(w.family, w.anchors, w.narrators).catch(() => null);
-        lines.set(key, line ?? { inside: new Set(w.anchors), outside: null });
+        const line = await lineOf(w.family, w.anchors, w.narrators, w.joined).catch(() => null);
+        lines.set(key, line ?? { inside: new Set([...w.anchors, ...w.joined]), outside: null });
       }
     }
     return lines;
@@ -396,7 +396,7 @@ export class RodService {
     return {
       rodId: rod,
       me,
-      members: w.members.filter((m) => m.rod_id === rod && m.state !== "requested").map((m) => ({ ...m, owner: w.owners.get(m.family_id) ?? null, anchors: plan.anchors(rod, m.family_id) })),
+      members: w.members.filter((m) => m.rod_id === rod && m.state !== "requested").map((m) => ({ ...m, owner: w.owners.get(m.family_id) ?? null, anchors: plan.anchors(rod, m.family_id), joined: plan.joined(rod, m.family_id) })),
       links: w.links.filter((l) => l.rod_id === rod),
       claims: w.claims.filter((c) => c.rod_id === rod),
       hidden,
@@ -437,7 +437,7 @@ function readOnly(store: RodStore): RodStore {
 }
 
 /** Линию предка считает древо книги (Р5б). Не передали свою — берём её: забыть и показать лишнего нельзя. */
-const treeLine: LineOf = async (family, anchors, narrators) => (await import("@/lib/tree/rod-layer")).rodLineOf(family, anchors, narrators);
+const treeLine: LineOf = async (family, anchors, narrators, joined) => (await import("@/lib/tree/rod-layer")).rodLineOf(family, anchors, narrators, joined);
 
 /** Кого родне показывают, решает оно же */
 const treeShown: RodServiceDeps["shown"] = async (viewer, to) => (await import("@/lib/tree/rod-layer")).rodShown(viewer, to);

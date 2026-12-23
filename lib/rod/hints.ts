@@ -100,7 +100,7 @@ export class HintService {
     return (
       rods.find((rod) => {
         const m = w.members.find((x) => x.rod_id === rod && x.family_id === to.family)!;
-        if (m.mode !== "all" && !plan.anchors(rod, to.family).includes(to.person)) return false;
+        if (m.mode !== "all" && ![...plan.anchors(rod, to.family), ...plan.joined(rod, to.family)].includes(to.person)) return false;
         return personView(facts, { rules: this.d.rules(), now: this.now(), hidden, hideChildren: m.hide_children, consent }) !== "hide";
       }) ?? null
     );

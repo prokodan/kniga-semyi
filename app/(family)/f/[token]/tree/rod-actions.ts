@@ -22,7 +22,7 @@ export async function rodCardAction(token: string, input: RodCardOp): Promise<Ro
     const s = rodService();
     if (!who || !s || !input || typeof input !== "object") return no(t("rt.owner"));
     if (input.op === "remove") {
-      // §10.5: просить может и соавтор — всякий, кому виден Род. Ответ один и тот же, даже если такого человека нет или он уже скрыт
+      // §10.5: просит только владелец открытой книги (#1798) — проверяет askRemoval. Ответ один и тот же, даже если такого человека нет или он уже скрыт
       const to = (Array.isArray(input.to) ? input.to : []).slice(0, 12);
       if (!to.length || !to.every((p) => isPersonId(p?.familyId) && isPersonId(p.personId))) return no(t("rt.person"));
       const me = await currentAccount();

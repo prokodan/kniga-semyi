@@ -86,13 +86,22 @@ export interface RodTeller {
   id: string;
   up: boolean;
 }
-/** Откуда считать линию книги в Роде: её люди-якоря; нет их — рассказчики, ответившие «Кто он вашему рассказчику?». Нет ни тех, ни других — линии нет. */
+/**
+ * Откуда считать линию книги в Роде: её люди-якоря (общие предки). Нет их — рассказчики, ответившие «Кто он вашему рассказчику?», и люди,
+ * которых соединили с роднёй обычной скрепкой. Нет никого — линии нет.
+ */
 export interface LineStart {
   anchors: readonly string[];
   narrators?: readonly RodTeller[];
+  /**
+   * Свои люди в скрепках «это один человек», пока общий предок не назван. Скрепка говорит, кто это, но не с чьей стороны родня: Род видит
+   * самого человека, супругов и потомков, а его родителей, братьев и сестёр — нет, как после слова «муж» (#1807).
+   */
+  joined?: readonly string[];
 }
-/** Ключ линии: книга, её якоря и ответившие рассказчики по порядку. */
-export const lineKey = (family: string, anchors: readonly string[], narrators: readonly RodTeller[] = []): string => [family, ...[...anchors].sort(), ...(narrators.length ? ["~", ...narrators.map((n) => `${n.id}${n.up ? "+" : ""}`).sort()] : [])].join(" ");
+/** Ключ линии: книга и всё, от чего линия считается, по порядку. */
+export const lineKey = (family: string, anchors: readonly string[], narrators: readonly RodTeller[] = [], joined: readonly string[] = []): string =>
+  [family, ...[...anchors].sort(), ...(narrators.length ? ["~", ...narrators.map((n) => `${n.id}${n.up ? "+" : ""}`).sort()] : []), ...(joined.length ? ["=", ...[...joined].sort()] : [])].join(" ");
 
 export interface PlanInput {
   world: RodWorld;
@@ -123,7 +132,7 @@ const ms = (iso: string | null | undefined) => (iso ? Date.parse(iso) : 0);
 export class RodPlan {
   readonly ops: RodOp[] = [];
   /** Какие линии понадобились: вызывающий считает их и строит план ещё раз. */
-  readonly wanted = new Map<string, { family: string; anchors: string[]; narrators: RodTeller[] }>();
+  readonly wanted = new Map<string, { family: string; anchors: string[]; narrators: RodTeller[]; joined: string[] }>();
   private readonly w: RodWorld;
   private readonly at: string;
 
@@ -164,17 +173,16 @@ export class RodPlan {
   private house = (family: string): string => this.owner(family) ?? family;
 
   /**
-   * Якоря книги в Роде. Общего предка ещё не назвали — свои люди, которых уже соединили с роднёй или предложила соединить сама книга:
-   * через них семьи и знают друг друга. Чужое предложение без ответа не считается.
+   * Свои люди книги, которых уже соединили с роднёй или предложила соединить сама книга, — пока общего предка не назвали: через них семьи
+   * и знают друг друга. Чужое предложение без ответа не считается. Предок назван — пусто: линию ведёт он.
    */
-  anchors(rod: string, family: string): string[] {
-    const own = this.ancestors(rod, family);
-    if (own.length) return own;
+  joined(rod: string, family: string): string[] {
+    if (this.anchors(rod, family).length) return [];
     const links = [...this.linksOf(rod, family), ...this.w.links.filter((l) => l.rod_id === rod && l.state === "pending" && l.proposed_family === family)];
     return [...new Set(links.map((l) => (l.family_a === family ? l.person_a : l.person_b)))].sort();
   }
-  /** Скрепки «общий предок» и предок, через которого книга пригласила семью, что сейчас в этом Роде. */
-  private ancestors(rod: string, family: string): string[] {
+  /** Якоря книги в Роде: скрепки «общий предок» и предок, через которого книга пригласила семью, что сейчас в этом Роде. */
+  anchors(rod: string, family: string): string[] {
     const out = new Set<string>();
     for (const l of this.linksOf(rod, family)) if (l.origin === "anchor") out.add(l.family_a === family ? l.person_a : l.person_b);
     for (const v of this.w.invites) {
@@ -186,10 +194,11 @@ export class RodPlan {
   private line(rod: string, family: string): RodLine {
     const anchors = this.anchors(rod, family);
     const narrators = narratorsWho(this.w.claims, rod, family);
-    const key = lineKey(family, anchors, narrators);
-    this.wanted.set(key, { family, anchors, narrators });
+    const joined = this.joined(rod, family);
+    const key = lineKey(family, anchors, narrators, joined);
+    this.wanted.set(key, { family, anchors, narrators, joined });
     const known = this.i.lines?.get(key);
-    return known ? { inside: new Set([...known.inside, ...anchors]), outside: known.outside } : { inside: new Set(anchors), outside: null };
+    return { inside: new Set([...(known?.inside ?? []), ...anchors, ...joined]), outside: known?.outside ?? null };
   }
 
   // ---------------- шаги ----------------
@@ -526,10 +535,7 @@ export class RodPlan {
     if (l.state === "rejected") return;
     this.putLink({ ...l, origin: "manual", state: "rejected" });
     if (!this.sameOwner(other, by.familyId)) this.event("link_removed", l.rod_id, other, by.familyId);
-    for (const f of [by.familyId, other]) {
-      this.keepAnchor(l.rod_id, f);
-      this.relink(l.rod_id, f);
-    }
+    for (const f of [by.familyId, other]) this.relink(l.rod_id, f);
   }
 
   /** «Кто он вашему рассказчику?» (случай 10): только родство и id чужого человека, карточка не копируется. */
@@ -623,13 +629,6 @@ export class RodPlan {
     return out;
   }
 
-  /** Книга осталась без общего предка — якорем становится её самая ранняя действующая скрепка. */
-  private keepAnchor(rod: string, family: string) {
-    if (!this.member(rod, family) || this.ancestors(rod, family).length) return;
-    const l = this.linksOf(rod, family)[0];
-    if (l) this.putLink({ ...l, origin: "anchor" });
-  }
-
   /** Поручитель ушёл: им становится семья с самой ранней скрепкой, нет такой — та, что дольше всех в Роде (§8.5). only — только этим семьям. */
   private newSponsors(rod: string, only: ReadonlySet<string> | null = null) {
     const books = this.inRod(rod);
@@ -705,11 +704,13 @@ export class RodPlan {
     return next;
   }
 
-  /** После ухода или раскола: поручители, якоря, скрепки по новым линиям. */
+  /**
+   * После ухода или раскола: поручители и скрепки по новым линиям. Книга осталась без общего предка — обычная скрепка его не заменяет: линия
+   * идёт от соединённых людей вниз (#1807), а нового предка называет сам владелец.
+   */
   private settle(rod: string) {
     if (this.dissolve(rod)) return;
     this.newSponsors(rod);
-    for (const m of this.inRod(rod)) this.keepAnchor(rod, m.family_id);
     for (const m of this.inRod(rod)) this.relink(rod, m.family_id);
   }
 
@@ -852,7 +853,6 @@ export class RodPlan {
 
     const next = this.moveOut(rod, go);
     // мосты: сначала сузить в прежнем Роде (без скрепок с исключённой), потом показать новому
-    for (const b of bridges) this.keepAnchor(rod, b.family_id);
     this.join(
       next,
       bridges.map((b) => ({ family: b.family_id, sponsor: theirs[0]!.family_id, keep: { hide_children: b.hide_children, joined_at: b.joined_at, requested_at: b.requested_at, state: b.state } })),

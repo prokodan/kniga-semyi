@@ -60,6 +60,7 @@ const known = (book: LayerBook, ids: Iterable<string>) => [...new Set([...ids].m
  * Линия предка (§3.3, §3.6). Якорей несколько — линии складываются; якоря нет — от рассказчика, который ответил «Кто он вашему
  * рассказчику?». Нет и ответа — не видно никого: линия «просто от рассказчика» показала бы второму Роду родню первого (§8.7).
  * Ответил «брат» или «сестра» — линия от него, как от якоря; любое другое слово — он сам, его потомки и супруги, без предков и братьев.
+ * Так же и человек, которого соединили обычной скрепкой (joined): кто он — сказано, с чьей стороны родня — нет (#1807).
  * Свёрнуто в правила:
  *   вверх   — якоря и все их известные предки;
  *   вбок    — брат или сестра любого из них без общего родителя в древе (и брат брата): дети общих неизвестных родителей;
@@ -77,7 +78,8 @@ export function ancestorLine(book: LayerBook, from: LineStart): Set<string> {
   const up = walk(start, by("P"));
   const related = (a: string, b: string) => kin.common(a, b).parents.length > 0;
   const side = walk(up, (id) => by("B")(id).filter((x) => !related(id, x)));
-  const blood = walk([...side, ...tellers.map((n) => n.person)], by("C"));
+  const joined = own.length ? [] : known(book, from.joined ?? []);
+  const blood = walk([...side, ...tellers.map((n) => n.person), ...joined], by("C"));
   const line = new Set(blood);
   for (const id of blood) {
     for (const s of by("S")(id)) line.add(s);
@@ -130,6 +132,8 @@ export interface Projection extends RodPrivacy {
   anchors: readonly string[];
   /** Её рассказчики, ответившие «Кто он вашему рассказчику?»: линия от них, пока якоря нет */
   narrators?: readonly RodTeller[];
+  /** Её люди в скрепках, пока якоря нет: линия от них — только вниз */
+  joined?: readonly string[];
   /** Все её люди со скрепками этого Рода */
   linked?: readonly string[];
 }
@@ -137,7 +141,7 @@ export interface Projection extends RodPrivacy {
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function projectBook(book: LayerBook, p: Projection): RodBook {
-  const tree = treePeople(book, [...p.anchors, ...(p.linked ?? [])]);
+  const tree = treePeople(book, [...p.anchors, ...(p.joined ?? []), ...(p.linked ?? [])]);
   const line = p.mode === "all" ? null : ancestorLine(book, p); // всё, кроме явного «всё древо», — линия
   const inside = (id: string) => tree.has(id) && (!line || line.has(id));
   const views = rodViews(book, p);
@@ -231,7 +235,7 @@ function foreign(m: Member, view: PersonView, narrator: boolean): Member {
  * и сколько людей, которых родня видит сейчас, она видеть перестанет.
  */
 export function rodLine(book: LayerBook, from: LineStart, privacy: RodPrivacy): RodLine {
-  const tree = treePeople(book, from.anchors);
+  const tree = treePeople(book, [...from.anchors, ...(from.joined ?? [])]);
   const line = ancestorLine(book, from);
   const inside = new Set(book.source.entities.filter((e) => e.kind === "person" && line.has(book.canon(e.id))).map((e) => e.id));
   for (const id of line) inside.add(id);
