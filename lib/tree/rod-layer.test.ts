@@ -317,6 +317,25 @@ describe("состав Рода меняется — показ меняется
     expect(text(await rodLayer(me, b.familyId, { rodId: second, opened: "all" }))).toMatch(/Леонид Цай/);
   });
 
+  it("случай 14: Марат исключил Леонида, Оксана связана с обоими — друг друга не видят и через неё; прямой запрос — тоже", async () => {
+    const { a, b, rod } = await mumRod();
+    const c = seed(inlaw, "mother");
+    await join(rods(), { ...a, people: [uncle.id("wife")] }, c);
+    const s = rodService()!;
+    await s.proposeLink(b, rod, couple.id("hfather"), { family: c.familyId, person: inlaw.id("father") });
+    await s.confirmLink(c, (await s.forBook(c.familyId))[0]!.links.find((l) => l.state === "pending")!.id);
+    expect(text(await rodLayer(viewer(a.accountId), a.familyId, { opened: "all" }))).toMatch(/Алла/);
+    await s.exclude(a, rod, c.familyId);
+    const [left, right] = [await s.forBook(a.familyId), await s.forBook(c.familyId)];
+    expect([left.length, right.length]).toEqual([1, 1]);
+    const all = (ids: string[]) => [{ opened: "all" as const }, { opened: ids, rodId: left[0]!.rodId }, { opened: ids, rodId: right[0]!.rodId }];
+    for (const o of all(inlaw.src.entities.map((e) => e.id))) expect(text(await rodLayer(viewer(a.accountId), a.familyId, o))).not.toMatch(/Леонид|Алла|Борис|Галина/);
+    for (const o of all(uncle.src.entities.map((e) => e.id))) expect(text(await rodLayer(viewer(c.accountId), c.familyId, o))).not.toMatch(/Марат|Динара|Тимур|Арсен|Степан|Вера/);
+    for (const e of inlaw.src.entities) expect(await rodShown(a.familyId, { family: c.familyId, person: e.id })).toBe(false);
+    for (const e of uncle.src.entities) expect(await rodShown(c.familyId, { family: a.familyId, person: e.id })).toBe(false);
+    await expect(s.proposeLink(a, left[0]!.rodId, uncle.id("me"), { family: c.familyId, person: inlaw.id("me") })).rejects.toMatchObject({ code: "wrong_person" });
+  });
+
   it("книга на паузе — её людей нет; своя на паузе — родни нет; книга осталась без владельца — её нет", async () => {
     const { a, b } = await mumRod();
     const store = g.__rodMemory as { world: (s: unknown) => Promise<{ members: { family_id: string; state: string }[] }> };
