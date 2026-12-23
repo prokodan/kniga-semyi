@@ -13,6 +13,7 @@ export function TaleBuy({
   price,
   doneHref,
   label,
+  expectKzt,
   v3 = false,
 }: {
   token: string;
@@ -20,6 +21,8 @@ export function TaleBuy({
   doneHref: string;
   /** Ф2: подпись кнопки на экране «Тариф и покупки» */
   label?: string;
+  /** Р6б (флаг rod_discount): сумма с экрана — сервер возьмёт ровно её или попросит обновить страницу */
+  expectKzt?: number;
   /** Д3c: флаг design_v3 — медная кнопка; покупка та же */
   v3?: boolean;
 }) {
@@ -35,7 +38,7 @@ export function TaleBuy({
       const res = await fetch("/api/extras/tale", {
         method: "POST",
         headers: { "content-type": "application/json", "x-family-token": token },
-        body: JSON.stringify({ action: "buy", kind: "tale2" }),
+        body: JSON.stringify({ action: "buy", kind: "tale2", ...(expectKzt !== undefined ? { expectKzt } : {}) }),
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => null)) as { message?: string } | null;
@@ -45,6 +48,7 @@ export function TaleBuy({
       router.refresh();
     } catch (e) {
       setError(e instanceof Error && e.message !== "Failed to fetch" ? e.message : t("tale.err.net"));
+      if (expectKzt !== undefined) router.refresh(); // цена могла измениться — показать новую
       setBusy(false);
     }
   }

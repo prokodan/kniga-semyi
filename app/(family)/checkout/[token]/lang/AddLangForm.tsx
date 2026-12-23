@@ -3,6 +3,7 @@
 // Л8e (A-04, #1397, флаг promo_v1): строка «Есть промокод?» — расчёт с кодом делает сервер ({ lang, promo, preview: true }),
 // принятый код уходит в покупку ({ lang, agree, promo }); код из ссылки проверяется при открытии. Тексты — словарь (#1177).
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useEarlyFields } from "@/components/ui/useEarlyFields";
 import { buttonCls, MAIN } from "@/components/ui/Button";
@@ -25,6 +26,7 @@ export function AddLangForm({
   name,
   price,
   promo,
+  expectKzt,
   v3 = false,
 }: {
   token: string;
@@ -35,8 +37,11 @@ export function AddLangForm({
   v3?: boolean;
   /** Л8e (флаг promo_v1): строка «Есть промокод?»; initial — код из ?promo= или ссылки /checkout/promo/<код> */
   promo?: { initial?: string; giftHref: string };
+  /** Р6б (флаг rod_discount): сумма с экрана — сервер возьмёт ровно её или попросит обновить страницу */
+  expectKzt?: number;
 }) {
   const { t } = useT();
+  const router = useRouter();
   const [agree, setAgree] = useState(false);
   // #1243: галочка, поставленная до гидрации, — в состояние (кнопка оплаты включается по ней)
   const early = useEarlyFields((_, value) => setAgree(value === "true"));
@@ -104,13 +109,14 @@ export function AddLangForm({
       const res = await fetch(`/api/families/${enc}/langs/add`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ lang, agree: true, ...(applied ? { promo: applied.input } : {}) }),
+        body: JSON.stringify({ lang, agree: true, ...(applied ? { promo: applied.input } : {}), ...(expectKzt !== undefined ? { expectKzt: applied ? applied.amountKzt : expectKzt } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string; queued?: number };
       if (!res.ok) throw new Error(data.message ?? t("pay.err.retry"));
       setDone({ queued: data.queued ?? 0 });
     } catch (e) {
       setError(e instanceof Error ? e.message : t("pay.err.net"));
+      if (expectKzt !== undefined) router.refresh(); // цена могла измениться — показать новую
     } finally {
       setBusy(false);
     }

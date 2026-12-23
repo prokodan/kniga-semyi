@@ -26,6 +26,7 @@ import {
   type AudiobookRights,
 } from "./audiobook";
 import type { AudiobookSalePort } from "./audiobook-port";
+import { sumKey } from "./rod/view";
 import { orderWithPromo, promoView, type PromoCtx, type PromoView } from "./promo/checkout";
 import { familyDataRegion, loadPriceBook, paymentsV2, serverPayments } from "./server";
 import { PaymentError } from "./service";
@@ -184,13 +185,16 @@ export async function buyAudiobook(i: {
   lang: string;
   origin: string;
   promo?: PromoCtx | null;
+  /** Р6б: сумма с экрана (экраны с Родом) */
+  expectKzt?: number;
 }): Promise<{ orderId: string; amountKzt: number; demo: boolean; repeated: boolean; promo?: PromoView }> {
   const item = await sellableItem(i.family, i.kind, i.lang);
   const p = serverPayments();
   const cart = {
     familyId: i.family.id,
     items: [item],
-    idempotencyKey: `ab:${i.kind}:${i.family.id}:${i.lang}:${i.promo ? `p${i.promo.codeId.slice(0, 8)}:` : ""}${Math.floor(Date.now() / 60_000)}`,
+    idempotencyKey: `ab:${i.kind}:${i.family.id}:${i.lang}:${i.promo ? `p${i.promo.codeId.slice(0, 8)}:` : ""}${Math.floor(Date.now() / 60_000)}${sumKey(i.expectKzt)}`,
+    ...(i.expectKzt !== undefined ? { expectKzt: i.expectKzt } : {}),
   };
   const r = i.promo ? await orderWithPromo(p, i.promo, cart) : await p.createOrder(cart);
   let order = r.order;

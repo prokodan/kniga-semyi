@@ -119,6 +119,23 @@ describe.each([
     expect([got(a), got(b)]).toEqual([[], ["confirmed"]]);
   });
 
+  it("Р6б: «вас приняли» — с новостью о скидке или зачёте; узнать не вышло — обычное; пригласившему и о других событиях про деньги не пишем", async () => {
+    const asked: string[] = [];
+    const cases: [NonNullable<RodNoticeDeps["perk"]>, string][] = [[async () => "discount", "confirmed_discount"], [async () => "credit", "confirmed_credit"], [async () => null, "confirmed"], [async () => Promise.reject(new Error("база")), "confirmed"]];
+    for (const [perk, kind] of cases) {
+      const [host, guest] = [await t.bed.book(), await t.bed.book()];
+      const d: RodNoticeDeps = { ...deps(), perk: (f) => (asked.push(f), perk(f)) };
+      await ask(host, guest);
+      await run(d);
+      expect(asked).toEqual([]); // запрос пришёл пригласившему: о покупках гостя ему ни слова
+      await s.confirm(host, guest.familyId);
+      await run(d);
+      await run(d);
+      expect([got(host), got(guest)]).toEqual([["requested"], [kind]]);
+      expect(asked.splice(0)).toEqual([guest.familyId]);
+    }
+  });
+
   it("два запуска одновременно — одно письмо", async () => {
     await ask(a, b);
     await Promise.all([run(), run(), run()]);
@@ -277,6 +294,10 @@ describe("тексты", () => {
       expect(render("rod_notice", { kind, url }).text).toContain(url);
     }
     for (const x of every) for (const lang of MAIL_LANGS) for (const part of [x.subject[lang], x.lead[lang], x.next[lang]]) expect(part, part).not.toMatch(/\{|\$|undefined|скрыт(ый|ые|ых|а|о|ы)?(?![а-яё])|hidden/i);
+  });
+
+  it("Р6б: письмо о скидке и зачёте не называет ни суммы, ни процента, ни срока — они на экране оплаты", () => {
+    for (const kind of ["confirmed_discount", "confirmed_credit"] as const) for (const l of MAIL_LANGS) for (const x of [ROD_NOTICE[kind].subject[l], ROD_NOTICE[kind].lead[l], ROD_NOTICE[kind].next[l]]) expect(x).not.toMatch(/\d|%|₸/);
   });
 
   it("все строки переведены: ни один язык не повторяет другой", () => {

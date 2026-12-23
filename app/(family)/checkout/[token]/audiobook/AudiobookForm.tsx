@@ -2,6 +2,7 @@
 // А4 (флаг audiobook_v1, #1518): «Оплатить (демо)» → POST /api/families/<токен>/audiobook/buy { kind, lang, promo? }.
 // Строка «Есть промокод?» (флаг promo_v1) — расчёт делает сервер ({ …, promo, preview: true }), как у языка книги (AddLangForm).
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
@@ -25,6 +26,7 @@ export function AudiobookForm({
   name,
   price,
   promo,
+  expectKzt,
   v3 = false,
 }: {
   token: string;
@@ -35,8 +37,11 @@ export function AudiobookForm({
   price: string;
   v3?: boolean;
   promo?: { initial?: string; giftHref: string };
+  /** Р6б (флаг rod_discount): сумма с экрана — сервер возьмёт ровно её или попросит обновить страницу */
+  expectKzt?: number;
 }) {
   const { t } = useT();
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -100,13 +105,14 @@ export function AudiobookForm({
       const res = await fetch(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind, lang, ...(applied ? { promo: applied.input } : {}) }),
+        body: JSON.stringify({ kind, lang, ...(applied ? { promo: applied.input } : {}), ...(expectKzt !== undefined ? { expectKzt: applied ? applied.amountKzt : expectKzt } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string };
       if (!res.ok) throw new Error(data.message ?? t("pay.err.retry"));
       setDone(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("pay.err.net"));
+      if (expectKzt !== undefined) router.refresh(); // цена могла измениться — показать новую
     } finally {
       setBusy(false);
     }

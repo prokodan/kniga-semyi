@@ -101,6 +101,8 @@ export interface EditionCard extends EditionFacts {
   recommended: boolean;
   /** Х3 (#1503): «к оплате» со скидкой «вторая книга» (lib/payments/shop.ts pricedEditionCards — тот же расчёт, что итог) */
   secondBook?: boolean;
+  /** Р6б (флаг rod_discount): «к оплате» со скидкой Рода, % */
+  rodPct?: number;
 }
 
 export interface EditionSituation {

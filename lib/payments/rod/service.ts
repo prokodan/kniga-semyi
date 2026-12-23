@@ -34,6 +34,8 @@ export interface RodCreditState {
   frozen: boolean;
   /** Зачётом сейчас платят в другом месте */
   busy: boolean;
+  /** Р6б: товар (open_key), за который этим зачётом уже начали платить у этой же книги: цена с зачётом — только у него */
+  heldBy: string | null;
 }
 
 export interface RodOffer {
@@ -209,7 +211,9 @@ export function createRodMoney(d: RodMoneyDeps) {
     let creditState: RodCreditState | null = null;
     if (mine) {
       const { credit: c, used, book } = mine;
-      const elsewhere = isOpen(used) && held({ status: used.status, held_until: c.held_until }, now()) && !(used.family_id === familyId && (openKey === undefined || used.open_key === openKey));
+      const holder = isOpen(used) && held({ status: used.status, held_until: c.held_until }, now()) ? used : null;
+      const own = holder?.family_id === familyId;
+      const elsewhere = holder !== null && !(own && (openKey === undefined || holder.open_key === openKey));
       creditState = {
         kzt: c.amount_kzt,
         state: c.state,
@@ -217,6 +221,7 @@ export function createRodMoney(d: RodMoneyDeps) {
         until: c.expires_at,
         frozen: (c.state === "active" || c.state === "pending") && (await frozen(d.store, book)),
         busy: c.state === "active" && elsewhere,
+        heldBy: own ? (holder?.open_key ?? null) : null,
       };
     }
     const canPay = creditState?.state === "active" && !creditState.frozen && !creditState.busy;

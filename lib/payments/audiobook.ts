@@ -12,6 +12,7 @@ import { hasVoice, isLangCode, language } from "@/lib/i18n/languages";
 import { hasOwn, makeT, type Key } from "@/lib/i18n/translate";
 import { formatKzt } from "./plans";
 import type { ShopRow } from "./shop";
+import { withRodCredit } from "./shop";
 
 export const AUDIOBOOK_SKU = "extra.audiobook";
 export const AUDIOBOOK_LANG_SKU = "extra.audiobook.lang";
@@ -168,6 +169,8 @@ export interface AudiobookOffer {
   lang: string;
   state: "owned" | "buy";
   priceKzt: number;
+  /** Р6б: сколько из цены уже взял зачёт Рода */
+  rodCreditKzt?: number;
 }
 
 export interface AudiobookOffersInput {
@@ -217,16 +220,17 @@ export function audiobookRows(token: string, offers: readonly AudiobookOffer[], 
   return offers.map((o): ShopRow => {
     const name = langName(o.lang);
     const id = `audiobook-${o.kind}-${o.lang}`;
+    const rod = (note: string) => withRodCredit(t, note, o.rodCreditKzt ?? 0);
     if (o.kind === "base") {
       return o.state === "owned"
         ? { id, title: t("ab.sale.base.title"), note: t("ab.sale.base.owned", { lang: name }), state: "owned", cta: null, href: null, priceKzt: null, creditKzt: 0 }
-        : { id, title: t("ab.sale.base.title"), note: t("ab.sale.base.note", { lang: name }), state: "buy", cta: t("ab.sale.base.cta", { price: formatKzt(o.priceKzt) }), href: audiobookHref(token, "base", o.lang), priceKzt: o.priceKzt, creditKzt: 0 };
+        : { id, title: t("ab.sale.base.title"), note: rod(t("ab.sale.base.note", { lang: name })), state: "buy", cta: t("ab.sale.base.cta", { price: formatKzt(o.priceKzt) }), href: audiobookHref(token, "base", o.lang), priceKzt: o.priceKzt, creditKzt: 0 };
     }
     if (o.kind === "lang") {
       return o.state === "owned"
         ? { id, title: t("ab.sale.lang.title", { lang: name }), note: t("ab.sale.lang.owned"), state: "owned", cta: null, href: null, priceKzt: null, creditKzt: 0 }
-        : { id, title: t("ab.sale.lang.title", { lang: name }), note: t("ab.sale.lang.note"), state: "buy", cta: t("ab.sale.lang.cta", { lang: name, price: formatKzt(o.priceKzt) }), href: audiobookHref(token, "lang", o.lang), priceKzt: o.priceKzt, creditKzt: 0 };
+        : { id, title: t("ab.sale.lang.title", { lang: name }), note: rod(t("ab.sale.lang.note")), state: "buy", cta: t("ab.sale.lang.cta", { lang: name, price: formatKzt(o.priceKzt) }), href: audiobookHref(token, "lang", o.lang), priceKzt: o.priceKzt, creditKzt: 0 };
     }
-    return { id, title: t("ab.sale.redo.title", { lang: name }), note: t("ab.sale.redo.note"), state: "buy", cta: t("ab.sale.redo.cta", { price: formatKzt(o.priceKzt) }), href: audiobookHref(token, "redo", o.lang), priceKzt: o.priceKzt, creditKzt: 0 };
+    return { id, title: t("ab.sale.redo.title", { lang: name }), note: rod(t("ab.sale.redo.note")), state: "buy", cta: t("ab.sale.redo.cta", { price: formatKzt(o.priceKzt) }), href: audiobookHref(token, "redo", o.lang), priceKzt: o.priceKzt, creditKzt: 0 };
   });
 }

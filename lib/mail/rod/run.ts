@@ -35,6 +35,8 @@ export interface RodNoticeDeps {
   /** Отписался ли владелец от напоминаний */
   remindersOff(accountId: string): Promise<boolean>;
   send<T extends MailTemplate>(template: T, to: string, params: MailParams[T]): Promise<unknown>;
+  /** Р6б: что принятая книга получила в деньгах — скидку, зачёт за оплаченную раньше или ничего (в том числе при выключенном rod_discount). */
+  perk?(familyId: string): Promise<"discount" | "credit" | null>;
   /** Кнопка письма */
   url(): string;
   unsubscribeUrl(accountId: string): string;
@@ -93,6 +95,12 @@ function letters(events: readonly RodEvent[]): { kind: RodNoticeKind | 24 | 72; 
   return out;
 }
 
+/** «Вас приняли» — с новостью о скидке или зачёте, если они есть. Узнать не вышло — обычное письмо: лучше промолчать, чем обещать. */
+async function kindFor(d: RodNoticeDeps, family: string, kind: RodNoticeKind): Promise<RodNoticeKind> {
+  const perk = kind === "confirmed" ? await d.perk?.(family).catch(() => null) : null;
+  return perk === "discount" ? "confirmed_discount" : perk === "credit" ? "confirmed_credit" : kind;
+}
+
 export async function runRodNotices(d: RodNoticeDeps, o: { maxSend: number; readLimit: number; deadline: number }): Promise<RodNoticeSummary> {
   const sum: RodNoticeSummary = { reminders: 0, sent: 0, closed: 0, skipped: 0, retryLater: 0, failed: 0, cutOff: false };
   await d.expire();
@@ -129,7 +137,7 @@ export async function runRodNotices(d: RodNoticeDeps, o: { maxSend: number; read
       if (!mine.length) continue; // это письмо уже шлёт другой запуск
       try {
         if (typeof l.kind === "number") await d.send("rod_reminder", to, { hours: l.kind, url: d.url(), unsubscribeUrl: d.unsubscribeUrl(account) });
-        else await d.send("rod_notice", to, { kind: l.kind, url: d.url() });
+        else await d.send("rod_notice", to, { kind: await kindFor(d, family, l.kind), url: d.url() });
         sum.sent++;
       } catch (e) {
         const permanent = e instanceof MailError && e.kind !== "temporary";

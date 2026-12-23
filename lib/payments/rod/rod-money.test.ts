@@ -2,10 +2,12 @@
 // все миграции). Цена позиции — lib/payments/pricing.test.ts, сборка с флагами и счётом книг аккаунта — server.test.ts.
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { parkRod } from "@/lib/db/rod/away";
 import type { Db } from "@/lib/db/sql/core";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
 import type { TestBook } from "@/lib/rod/testing/bed";
 import { DIFF, FULL, LESS, memoryWorld, sqlWorld, type RodWorldT } from "./testing";
+import { rodView } from "./view";
 
 vi.mock("server-only", () => ({}));
 
@@ -470,4 +472,32 @@ it("PGlite: family_payers пуст — Род с «второй книгой» �
   const a = await w.host();
   await w.credited(a);
   expect(await db.selectFrom("family_payers").selectAll().execute()).toEqual([]);
+});
+
+// Р5е + Р6б: книга пригласившего уехала в другой регион, её прежнюю копию стёрли — поручителя у приглашённой семьи здесь нет.
+describe("пригласившая книга в другом регионе (PGlite)", () => {
+  it("экран молчит и обещаний не даёт, заказ берёт ту же полную цену; открытый раньше экран — отказ, а не доплата; свой зачёт остаётся", async () => {
+    const w = sqlWorld(db);
+    const a = await w.host();
+    const [b, waits] = [await w.book(), await w.book()];
+    await w.join(a, b);
+    const { b: c } = await w.credited(a);
+    await w.built(c);
+    await w.rod.acceptWarning(waits);
+    await w.rod.request(waits, (await w.rod.invite(a, { anchor: a.people[0]! })).token);
+    const see = async (x: TestBook) => rodView(await w.rodMoney.offer(x.familyId));
+    expect([(await see(b)).rod, (await see(waits)).waiting]).toEqual([{ pct: 20 }, 20]);
+
+    // как family.move: строки Рода отложены, потом прежняя копия стёрта
+    await parkRod(db, a.familyId);
+    for (const t of ["entitlements", "orders"] as const) await db.deleteFrom(t).where("family_id", "=", a.familyId).execute();
+    await db.deleteFrom("families").where("id", "=", a.familyId).execute();
+
+    const silent = { rod: null, credit: null, waiting: null, note: null, heldBy: null };
+    expect([await see(b), await see(waits)]).toEqual([silent, silent]);
+    expect(await w.price(b)).toBe(FULL);
+    await expect(w.order(b, undefined, { expectKzt: LESS })).rejects.toThrow();
+    expect((await w.order(b, undefined, { expectKzt: FULL })).amount_kzt).toBe(FULL);
+    expect((await see(c)).note).toMatchObject({ kind: "active", kzt: DIFF });
+  });
 });

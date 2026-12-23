@@ -4,6 +4,8 @@ import "server-only";
 import { rodMoneyStore } from "@/lib/db/rod";
 import { flag } from "@/lib/flags";
 import { createRodMoney, NO_OFFER, type RodHook, type RodMoney, type RodOffer } from "./service";
+import { openKeyOf } from "../service";
+import { rodFor, rodView, type RodView } from "./view";
 
 export const rodMoneyOn = (): boolean => flag("rod_discount") && flag("rod_v1") && flag("payments_v2");
 
@@ -34,6 +36,30 @@ export async function rodOffer(familyId: string): Promise<RodOffer | null> {
   const m = rodMoney();
   if (!m) return null;
   return m.offer(familyId).catch((e: unknown) => (warn("скидка", e), NO_OFFER));
+}
+
+type Item = { sku: string; meta?: Record<string, string> };
+
+/**
+ * То же для экранов оплаты (Р6б) — без причин отказа: они могут говорить о чужой семье. null — Рода нет, экран как раньше.
+ * item — что покупают: зачёт, которым уже платят за другое, в цену не войдёт (как и в заказе).
+ */
+export async function rodScreen(familyId: string, item: Item): Promise<RodView | null> {
+  return rodForItem(await rodScreenAll(familyId), item);
+}
+/** Экран, где товаров много («Тариф и покупки»): общий вид, цену каждого — через rodForItem. */
+export async function rodScreenAll(familyId: string): Promise<RodView | null> {
+  const o = await rodOffer(familyId);
+  return o && rodView(o);
+}
+export const rodForItem = (v: RodView | null, item: Item): RodView | null => rodFor(v, openKeyOf([item]));
+/** Книга — цифра, доплата и печать: один товар */
+export const BOOK_ITEM: Item = { sku: "book.digital.standard" };
+
+/** Для письма «вас приняли»: появилась ли у книги скидка или зачёт. Только вид — сумм в письмах нет. */
+export async function rodPerk(familyId: string): Promise<"discount" | "credit" | null> {
+  const v = await rodScreenAll(familyId);
+  return v?.rod ? "discount" : v?.note?.kind === "pending" || v?.note?.kind === "active" ? "credit" : null;
 }
 
 /** «Да, это наши» — книгу могли оплатить раньше: вернуть разницу зачётом. Сбой подтверждение не отменяет: зачёт выдаст следующий расчёт. */

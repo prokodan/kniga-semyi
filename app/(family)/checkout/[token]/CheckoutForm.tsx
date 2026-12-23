@@ -15,6 +15,7 @@ import { editionItemFor, type OwnedBook } from "@/lib/payments/books";
 import { EditionCompare } from "@/components/edition/EditionCompare";
 import { selectable, RECOMMENDED, EDITION_PLAN, type EditionCard } from "@/components/edition/edition-view";
 import { quote } from "@/lib/payments/pricing";
+import { expects, rodInputs, type RodView } from "@/lib/payments/rod/view";
 import { useT } from "@/lib/i18n/client";
 import { phrase } from "@/lib/i18n/phrases";
 import { PromoRow, type PromoView } from "./PromoRow";
@@ -74,6 +75,7 @@ export function CheckoutForm({
   initialCommunity,
   promo,
   editions,
+  rod = null,
   v3 = false,
 }: {
   /** Д3c: флаг design_v3 — вид v3; поля, кнопки и поток оплаты те же */
@@ -108,6 +110,8 @@ export function CheckoutForm({
    * Нет — экран как сейчас.
    */
   editions?: { cards: EditionCard[] };
+  /** Р6б (флаг rod_discount): скидка и зачёт Рода — в итог; сумма с экрана уходит с заказом. Нет — экран и запрос как раньше */
+  rod?: RodView | null;
 }) {
   const c = v3 ? V3 : LEGACY;
   const { t, locale } = useT();
@@ -161,6 +165,7 @@ export function CheckoutForm({
           paidBooks: v2.ownedBooks ? v2.paidBooks : v2.owned?.includes(sku) ? 0 : v2.paidBooks,
           ...(v2.ownedBooks ? { owned: v2.ownedBooks } : {}),
           community: community ? { ref: community.ref, pct: COMMUNITY_PCT } : null,
+          ...rodInputs(rod),
         })
       : null;
   // Л1f: промокод взял позицию — итог из расчёта сервера (тот же quote, с правилами кода)
@@ -170,7 +175,8 @@ export function CheckoutForm({
   const discount = !promoApplied && q?.lines[0]?.discountKzt ? q.lines[0] : null;
   // Т3: зачёт (повышение тарифа / печать после цифры) — отдельной строкой, код общины на остаток — своей
   const credit = discount?.creditKzt ?? 0;
-  const restDiscount = discount ? discount.discountKzt - credit : 0;
+  const rodCredit = discount?.rodCreditKzt ?? 0;
+  const restDiscount = discount ? discount.discountKzt - credit - rodCredit : 0;
   const creditLabel = discount?.rule === "upgrade" ? t("pay.credit.upgrade") : t("pay.credit.digital");
 
   async function applyCode() {
@@ -285,6 +291,7 @@ export function CheckoutForm({
                 ...(community ? { code: community.code } : {}),
                 ...(promoState?.applied && promoState.plan === plan.id ? { promo: promoState.input } : {}),
                 ...(recordHref ? { from: "record" } : {}),
+                ...expects(rod, total),
               }
             : { plan: plan.id, extras: chosen },
         ),
@@ -308,6 +315,11 @@ export function CheckoutForm({
       router.push(`/extras/${token}?paid=1`);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("pay.err.order"));
+      if (rod) {
+        // Р6б: скидку или зачёт могли занять в другой вкладке — показать новую цену, а новая попытка — новый заказ
+        idemKey.current = null;
+        router.refresh();
+      }
       sending.current = false;
       setBusy(false);
     }
@@ -503,8 +515,14 @@ export function CheckoutForm({
         )}
         {discount && restDiscount > 0 && (
           <p className="flex items-baseline justify-between text-sm">
-            <span className="text-ink-soft">{discount.rule === "second_book" ? t("pay.secondBook") : t("pay.community.label")}</span>
+            <span className="text-ink-soft">{discount.rule === "second_book" ? t("pay.secondBook") : discount.rule === "rod" ? t("pay.rod.book") : t("pay.community.label")}</span>
             <span className="text-jade">−{formatKzt(restDiscount)}</span>
+          </p>
+        )}
+        {rodCredit > 0 && (
+          <p className="flex items-baseline justify-between text-sm" data-testid="rod-credit-line">
+            <span className="text-ink-soft">{t("pay.rod.credit")}</span>
+            <span className="text-jade">−{formatKzt(rodCredit)}</span>
           </p>
         )}
         {promoApplied && promoApplied.discountKzt > 0 && (
@@ -515,7 +533,7 @@ export function CheckoutForm({
         )}
         <p className="flex items-baseline justify-between">
           <span className="text-ink-soft">{t("pay.total")}</span>
-          <span className={c.total}>{formatKzt(total)}</span>
+          <span className={c.total} data-testid="checkout-total">{formatKzt(total)}</span>
         </p>
         <button data-testid="checkout-pay"
           type="button"

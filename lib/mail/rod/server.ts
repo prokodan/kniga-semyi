@@ -8,6 +8,7 @@ import { MemoryRodStore, rodStore } from "@/lib/db/rod";
 import { familyRegion } from "@/lib/db/region-scope";
 import { sqlFor } from "@/lib/db/sql";
 import { siteUrl } from "@/lib/hosting";
+import { rodPerk } from "@/lib/payments/rod/server";
 import { personRequests, requestStore } from "@/lib/rod/requests";
 import { rodService } from "@/lib/rod/service";
 import { getMailer } from "../index";
@@ -42,6 +43,7 @@ export function rodNoticeDeps(origin?: string | null): RodNoticeDeps | null {
     },
     remindersOff: async (accountId) => (await lifecycleStore()?.remindersOff(accountId)) ?? false,
     send: (template, to, params) => withMailLang(langOf.get(to) ?? null, () => mailer.send(template, to, params)),
+    perk: rodPerk,
     url: () => rodMailUrl(origin),
     unsubscribeUrl: (accountId) => `${base}/api/mail/unsubscribe?t=${unsubToken(e.keys.pepper, accountId)}`,
     now: () => new Date(),

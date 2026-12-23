@@ -6,6 +6,9 @@
 export const ROD_NOTICE_KINDS = [
   "requested",
   "confirmed",
+  // Р6б: то же «вас приняли», но с хорошей новостью о деньгах — сумм в письме нет, они на экране оплаты
+  "confirmed_discount",
+  "confirmed_credit",
   "declined",
   "expired",
   "joined",
@@ -77,6 +80,44 @@ export const ROD_NOTICE: Record<RodNoticeKind, RodText> = {
       ko: "공통 조상을 골라 주세요. 그러면 두 가족의 가지가 가계도에서 이어져요.",
       uk: "Вкажіть спільного предка — тоді гілки двох родин з'єднаються на дереві.",
       tr: "Ortak atanızı seçin; iki ailenin dalları ağaçta birleşsin.",
+    },
+  },
+  confirmed_discount: {
+    subject: { ru: "Вас приняли в Род: книга стала дешевле", en: "You have joined the Clan, and your book now costs less", kk: "Сізді әулетке қабылдады: кітап арзандады", ko: "가문에 들어오셨어요. 이제 책이 더 저렴해요", uk: "Вас прийняли до Роду: книга стала дешевшою", tr: "Sülaleye katıldınız: kitabınız artık daha ucuz" },
+    lead: {
+      ru: "Ваш запрос подтвердили: книга теперь в Роде, и для неё действует скидка.",
+      en: "Your request was confirmed: your book is now part of the Clan and has a discount.",
+      kk: "Сұранысыңыз расталды: кітап енді әулетте, оған жеңілдік бар.",
+      ko: "요청이 수락되어 이제 책이 가문에 들어 있고, 할인도 받으실 수 있어요.",
+      uk: "Ваш запит підтвердили: книга тепер у Роді, і для неї діє знижка.",
+      tr: "İsteğiniz onaylandı: kitabınız artık sülalede ve indirimli.",
+    },
+    next: {
+      ru: "Новую цену вы увидите, когда будете оплачивать книгу: вводить ничего не нужно. А чтобы ветви двух семей соединились на древе, укажите общего предка.",
+      en: "You will see the new price when you pay for the book, with nothing to enter. To join the branches of the two families on the tree, choose your common ancestor.",
+      kk: "Жаңа бағаны кітапты төлеген кезде көресіз: ештеңе енгізудің қажеті жоқ. Екі отбасының тармақтары шежіреде қосылуы үшін ортақ ата-бабаңызды көрсетіңіз.",
+      ko: "책을 결제하실 때 새 가격이 보여요. 따로 입력하실 것은 없어요. 가계도에서 두 가족의 가지를 이으려면 공통 조상을 골라 주세요.",
+      uk: "Нову ціну ви побачите, коли оплачуватимете книгу: вводити нічого не потрібно. А щоб гілки двох родин з'єдналися на дереві, вкажіть спільного предка.",
+      tr: "Yeni fiyatı kitabın ödemesini yaparken görürsünüz; bir şey girmeniz gerekmez. İki ailenin dallarının ağaçta birleşmesi için ortak atanızı seçin.",
+    },
+  },
+  confirmed_credit: {
+    subject: { ru: "Вас приняли в Род: у вас есть зачёт", en: "You have joined the Clan, and you have a credit", kk: "Сізді әулетке қабылдады: сізде шегерім бар", ko: "가문에 들어오셨어요. 적립금이 생겼어요", uk: "Вас прийняли до Роду: у вас є залік", tr: "Sülaleye katıldınız: krediniz var" },
+    lead: {
+      ru: "Ваш запрос подтвердили: книга теперь в Роде. Вы оплатили её раньше, поэтому скидку мы вернули зачётом.",
+      en: "Your request was confirmed: your book is now part of the Clan. You paid for it earlier, so we gave the discount back as a credit.",
+      kk: "Сұранысыңыз расталды: кітап енді әулетте. Сіз оны бұрын төлегенсіз, сондықтан жеңілдікті шегерім етіп қайтардық.",
+      ko: "요청이 수락되어 이제 책이 가문에 들어 있어요. 이미 결제하셨기 때문에 할인 금액을 적립금으로 돌려드렸어요.",
+      uk: "Ваш запит підтвердили: книга тепер у Роді. Ви оплатили її раніше, тож знижку ми повернули заліком.",
+      tr: "İsteğiniz onaylandı: kitabınız artık sülalede. Ödemeyi daha önce yaptığınız için indirimi kredi olarak geri verdik.",
+    },
+    next: {
+      ru: "Зачётом можно один раз заплатить за сказку, язык, аудиокнигу или печать. С какого и по какой день — написано на странице «Тариф и покупки».",
+      en: "You can use the credit once, for a tale, a language, an audiobook or a printed book. “Plan and purchases” shows from which day and until when.",
+      kk: "Шегерімді бір рет ертегіге, тілге, аудиокітапқа немесе баспа кітапқа жұмсауға болады. Қай күннен қай күнге дейін екені «Тариф және сатып алулар» бетінде жазылған.",
+      ko: "적립금은 동화, 언어, 오디오북, 인쇄본 가운데 하나에 한 번 쓸 수 있어요. 언제부터 언제까지 쓸 수 있는지는 ‘요금제와 구매’ 페이지에 나와 있어요.",
+      uk: "Заліком можна один раз заплатити за казку, мову, аудіокнигу чи друк. З якого і до якого дня — написано на сторінці «Тариф і покупки».",
+      tr: "Krediyi bir kez masal, dil, sesli kitap veya baskı için kullanabilirsiniz. Hangi günden hangi güne kadar geçerli olduğu “Paket ve satın alımlar” sayfasında yazar.",
     },
   },
   declined: {
