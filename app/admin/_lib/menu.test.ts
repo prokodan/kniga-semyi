@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { can } from "@/lib/authz";
-import { labLinks, labOnSite, labVisible, OPERATIONS, superLinks } from "./menu";
+import { labLinks, labOnSite, labVisible, OPERATIONS, operationsLinks, superLinks } from "./menu";
 
 const page = (href: string) => path.join(process.cwd(), "app", href.split("#")[0]!.replace(/^\//, ""), "page.tsx");
 
@@ -13,6 +13,13 @@ describe("меню админки", () => {
     const text = OPERATIONS.map((l) => l.label).join(" ");
     for (const w of ["Семьи", "Заявки", "Печать", "Оплаты", "Удаление", "Журнал доступа"]) expect(text).toContain(w);
     for (const l of OPERATIONS) expect(existsSync(page(l.href)), l.href).toBe(true);
+  });
+
+  it("Р5е: просьбы «уберите меня» — только с Родом; без него меню прежнее", () => {
+    expect(operationsLinks({ rod: false })).toEqual(OPERATIONS);
+    const links = operationsLinks({ rod: true });
+    expect(links.map((l) => l.href)).toContain("/admin/rod-requests");
+    for (const l of links) expect(existsSync(page(l.href)), l.href).toBe(true);
   });
 
   it("«Лаборатория»: главы сборщика, качество, носители, языки (Л2e), ИИ, голос, сказки — прежние адреса и подписи", () => {
