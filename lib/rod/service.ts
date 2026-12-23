@@ -141,8 +141,11 @@ export class RodService {
     if (await this.warned(by.familyId)) return;
     await this.d.store.addConsent({ family_id: by.familyId, person_id: null, kind: "warning", text_version: ROD_TEXT_VERSIONS.warning, account_id: by.accountId });
   }
+  /** Принял ли предупреждение нынешний владелец: книгу передали — новый владелец читает его сам (§8.6). */
   async warned(familyId: string): Promise<boolean> {
-    return (await this.d.store.consents([familyId])).some((c) => c.kind === "warning" && consentValid("warning", c));
+    const [consents, { owners }] = await Promise.all([this.d.store.consents([familyId]), this.d.store.world({ families: [familyId] })]);
+    const owner = owners.get(familyId);
+    return Boolean(owner) && consents.some((c) => c.kind === "warning" && c.account_id === owner && consentValid("warning", c));
   }
   private async needWarning(familyId: string) {
     if (!(await this.warned(familyId))) throw new RodError("warning");
