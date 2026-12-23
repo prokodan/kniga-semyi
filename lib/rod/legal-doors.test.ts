@@ -21,6 +21,10 @@ vi.mock("next/navigation", () => ({
 }));
 
 import RodPage from "@/app/account/rod/page";
+import AddPage from "@/app/account/rod/add/page";
+import AnchorPage from "@/app/account/rod/anchor/page";
+import ConfirmPage from "@/app/account/rod/confirm/page";
+import ManagePage from "@/app/account/rod/manage/page";
 import InvitePage from "@/app/account/rod/invite/page";
 import { rodScreens } from "@/app/account/rod/_lib/server";
 import AdminPage from "@/app/admin/rod-requests/page";
@@ -48,6 +52,10 @@ const DOORS: Record<string, () => unknown> = {
   "скидка и зачёт в заказе": () => rodHook(),
   "страница «Ваш Род»": page(() => RodPage({ searchParams: query } as never)),
   "страница приглашения": page(() => InvitePage({ searchParams: query } as never)),
+  "управление Родом": page(() => ManagePage({ searchParams: query } as never)),
+  "кто он вашей семье": page(() => AnchorPage({ searchParams: query } as never)),
+  "второй шаг «Да, это наши»": page(() => ConfirmPage({ searchParams: query } as never)),
+  "добавить свою книгу": page(() => AddPage({ searchParams: query } as never)),
   "ссылка-приглашение": page(() => LinkPage({ params: Promise.resolve({ token: "a".repeat(64) }), searchParams: query } as never)),
   "просьбы в админке": page(() => AdminPage({ searchParams: query } as never)),
 };

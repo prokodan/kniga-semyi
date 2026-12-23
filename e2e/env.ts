@@ -60,6 +60,9 @@ export const E2E_ENV = {
   // #593: «медленный живой синтез» (6 с) — только у семьи с этой меткой в названии и только в mock (lib/voice/testing.ts)
   VOICE_MOCK_SLOW_MARK: "[медленный голос]",
   VOICE_MOCK_LIVE_DELAY_MS: "6000",
+  // Р5г: что Род видит о живых и детях — как задумано для staging; без настройки показываются только ушедшие (docs/v3/ROD.md §5)
+  ROD_SHOW_LIVING: "all",
+  ROD_SHOW_CHILDREN: "name",
 } as const;
 
 /** Т15 (#1170): порт мок-провайдера OIDC — рядом с портами сайтов (E2E_PORT, +1 — второй сайт). */
