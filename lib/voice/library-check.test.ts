@@ -194,8 +194,8 @@ describe("[П3] на слух, тембр, прежние правила", () =>
     await store.updateClip(low, { voice: "Gacrux", audio: { f0: 112, check_v: CHECK_RULES } });
     await store.updateClip(fine, { voice: "Gacrux", audio: { f0: 188, check_v: CHECK_RULES } });
     const r = await runCheckBatch({ hashes: [low, fine] }, store);
-    expect(r).toMatchObject({ checked: 1, left: 0, norm: 190, byLang: { kk: { fail: 1, pitch: 1 }, en: { ok: 1 } } });
-    expect(store.clips.get(low)!.check_note).toMatch(/^тембр: 112 Гц при норме диктора 190 Гц/);
+    expect(r).toMatchObject({ checked: 1, left: 0, norm: 141, byLang: { kk: { fail: 1, pitch: 1 }, en: { ok: 1 } } });
+    expect(store.clips.get(low)!.check_note).toMatch(/^тембр: 112 Гц при норме диктора 141 Гц/);
     // тон в норме — брак снимается без распознавания
     await store.updateClip(low, { audio: { f0: 180, check_v: CHECK_RULES } });
     expect((await runCheckBatch({ hashes: [low, fine] }, store)).byLang.kk).toMatchObject({ ok: 1, fail: 0 });

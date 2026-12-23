@@ -926,6 +926,7 @@ export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceSt
   const byKey = new Map(libraryTexts().map((t) => [t.key, t]));
   let pairs: { clip: ClipRow; lang: LibraryLang; text: string; ref: string }[] = [];
   let unknown = 0;
+  const snap = await snapshot(store);
   if (opts.hashes?.length) {
     const clips = await store.getClips(opts.hashes);
     for (const h of new Set(opts.hashes)) {
@@ -938,7 +939,6 @@ export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceSt
       pairs.push({ clip: c, lang: t.lang, text: t.text, ref: t.ref });
     }
   } else {
-    const snap = await snapshot(store);
     const langs = new Set(opts.langs?.length ? opts.langs : undefined);
     for (const it of snap.items) {
       if (!it.lang || (langs.size && !langs.has(it.lang))) continue;
@@ -953,7 +953,9 @@ export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceSt
   // [П3] проверяем и то, что проверено прежними правилами (без нового распознавания), и то, где вывод о высоте голоса
   // разошёлся с нормой: норма уточняется, когда высота измерена у всех дублей
   const voice = pairs[0]?.clip.voice ?? "";
-  const norm = pitchNorm(pairs.map((p) => p.clip), voice);
+  // норма — по всей библиотеке голоса, как при генерации: проверка одного языка или списка дублей порога не меняет
+  const normNow = () => pitchNorm(new Map([...snap.clips, ...pairs.map((p) => [p.clip.hash, p.clip] as const)]).values(), voice);
+  const norm = normNow();
   const todo = (c: ClipRow, n: number | null) => !checkedNow(c) || (c.voice === voice && pitchStale(c, n));
   let checked = 0;
   let down = false;
@@ -971,7 +973,7 @@ export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceSt
   const byLang: CheckBatchResult["byLang"] = {};
   const failed: CheckBatchResult["failed"] = [];
   const listen: CheckBatchResult["failed"] = [];
-  const after = pitchNorm(pairs.map((p) => p.clip), voice);
+  const after = normNow();
   let left = 0;
   for (const p of pairs) {
     const b = (byLang[p.lang] ??= { takes: 0, ok: 0, fail: 0, error: 0, unchecked: 0 });
