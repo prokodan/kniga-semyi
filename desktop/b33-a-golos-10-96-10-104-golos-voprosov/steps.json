@@ -1,0 +1,195 @@
+{
+ "scenario": "10-96…10-104 Голос вопросов",
+ "file": "b33-a-golos",
+ "role": "лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-96: экран «Голос вопросов»",
+   "status": "прошёл",
+   "ms": 2030,
+   "page": "/admin/voice",
+   "shots": [
+    "01-10-96-ekran-golos-voprosov.jpg",
+    "01-10-96-ekran-golos-voprosov-ves.jpg"
+   ],
+   "remarks": [
+    "выбор моделей: 0; доли: За 7 дней: вопросов ещё не было | За 30 дней: вопросов ещё не было",
+    "цена: 5. Цена По ai_usage за 60 дней (шаги tts и pronounce, только удачные вызовы). Библиотека и пробы — вызовы без семьи, живой синтез — с семьёй. Библиотека и пробы: $0 за 0 вызовов Живой синтез и ударения: $0 за 0 вызовов у 0 семей Живая фраза в среднем: — · интервью из 40 вопросов, если все живые: — Цены моделей — lib/ai/config.ts (PRICING). Gemini в /admin/ai отмечен бесплатным — цена 0.",
+    "единый голос: Единый голос: ✓ все играющие дубли библиотеки (0) сделаны так же, как выбрано ниже: Sulafat · gemini-3.8-flash-tts · путь синтеза: заглушка · без готового дубля: 1350 (звучат живым синтезом — тем же голосом)"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-96: «Как прозвучали вопросы» и «Цена» на экране",
+   "status": "прошёл",
+   "ms": 37,
+   "page": "/admin/voice",
+   "shots": [
+    "02-10-96-kak-prozvuchali-voprosy-i-cena-na.jpg",
+    "02-10-96-kak-prozvuchali-voprosy-i-cena-na-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "10-97: диктор аудиокниги",
+   "status": "прошёл",
+   "ms": 3751,
+   "page": "/admin/voice",
+   "shots": [
+    "03-10-97-diktor-audioknigi.jpg",
+    "03-10-97-diktor-audioknigi-ves.jpg"
+   ],
+   "remarks": [
+    "сейчас: auto; стиль: Инструкция стиля. Смена стиля — новая библиотека: все фразы синтезируются заново.",
+    "Диктор сохранён: им зазвучат новые аудиокниги, начатые и готовые не меняются.",
+    "после: f",
+    "обратно: Диктор сохранён: им зазвучат новые аудиокниги, начатые и готовые не меняются."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "10-98: «Запустить на сервере» → «Остановить» → «Продолжить»",
+   "status": "упал",
+   "ms": 1105968,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "до: На сервере: ещё не запускали · готово 0 из 1350 фраз · упало 0 · осталось 1350 · ≈ $0",
+    "идёт: На сервере: идёт · готово 0 из 1350 фраз · упало 0 · осталось 1350 · ≈ $0"
+   ],
+   "error": "locator.click: Test ended.\nCall log:\n  - waiting for getByRole('button', { name: 'Остановить', exact: true }).first()\n    - locator resolved to <button type=\"button\" class=\"press inline-flex items-center justify-center gap-2 rounded-button text-center disabled:opacity-50 min-h-12 py-2 text-base px-5 border bg-paper font-medium text-ink active:bg-paper-deep border-line\">Остановить</button>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n    - element is not stable\n  - retrying click action"
+  },
+  {
+   "n": 5,
+   "title": "Сервер генерирует",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/voice",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.screenshot: Timeout 30000ms exceeded."
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Библиотека готова или почти",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "готовых дублей взято: 30"
+   ],
+   "error": "locator.innerText: Target page, context or browser has been closed"
+  },
+  {
+   "n": 7,
+   "title": "10-100: фильтры «Слушать»",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 8,
+   "title": "10-100: проигрыватель",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 9,
+   "title": "10-101: другой дубль и снятие выбора",
+   "status": "упал",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 10,
+   "title": "П-17 / 10-102: «👎 Плохо» и фильтр «проверить на слух», раз 1",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 11,
+   "title": "П-17 / 10-102: «👎 Плохо» и фильтр «проверить на слух», раз 2",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 12,
+   "title": "10-102 / 10-99: «Синтезировать заново»",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 13,
+   "title": "10-99: старые файлы, повтор ошибок",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Target page, context or browser has been closed"
+  },
+  {
+   "n": 14,
+   "title": "10-104: «Какие фразы надо пересинтезировать»",
+   "status": "упал",
+   "ms": 11,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 15,
+   "title": "10-103: слова закрытой семьи скрыты",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 16,
+   "title": "10-103: слова открытой (демо) семьи: заполнить, исправить, послушать, сохранить",
+   "status": "упал",
+   "ms": 11,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": []
+}
