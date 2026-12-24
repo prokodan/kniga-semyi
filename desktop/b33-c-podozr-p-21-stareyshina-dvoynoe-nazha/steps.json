@@ -1,0 +1,55 @@
+{
+ "scenario": "П-21 Старейшина: двойное нажатие «Добавить старейшину»",
+ "file": "b33-c-podozr",
+ "role": "руководитель",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Заполнить карточку старейшины",
+   "status": "прошёл",
+   "ms": 401,
+   "page": "/center/elders",
+   "shots": [
+    "01-zapolnit-kartochku-stareyshiny.jpg",
+    "01-zapolnit-kartochku-stareyshiny-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Дважды быстро нажать «Добавить старейшину»: запись одна",
+   "status": "упал",
+   "ms": 3257,
+   "page": "/center/elders",
+   "shots": [
+    "02-dvazhdy-bystro-nazhat-dobavit-stareyshin-upal.jpg",
+    "02-dvazhdy-bystro-nazhat-dobavit-stareyshin-upal-ves.jpg"
+   ],
+   "remarks": [
+    "записей в базе: 2"
+   ],
+   "error": "старейшин в базе\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: 1\nReceived: 2"
+  },
+  {
+   "n": 3,
+   "title": "Вернуться кнопкой «Назад» и нажать ещё раз",
+   "status": "прошёл",
+   "ms": 1886,
+   "page": "/center/elders",
+   "shots": [
+    "03-vernut-sya-knopkoy-nazad-i-nazhat-esche.jpg",
+    "03-vernut-sya-knopkoy-nazad-i-nazhat-esche-ves.jpg"
+   ],
+   "remarks": [
+    "после «Назад» имя в форме: «», записей добавилось 1"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
