@@ -93,11 +93,15 @@ export function medianF0(pcm: Pcm): number | null {
 /** Измеренная высота дубля из строки клипа (audio.f0). */
 export const clipF0 = (c: { audio?: Record<string, unknown> | null } | null | undefined): number | null => (typeof c?.audio?.f0 === "number" ? c.audio.f0 : null);
 
-/** Норма диктора — медиана высоты готовых дублей этого голоса; мало измеренных — норма голоса по умолчанию или null. */
+/**
+ * Норма диктора — медиана высоты готовых дублей этого голоса; мало измеренных — норма голоса по умолчанию или null.
+ * [А4] Только дубли, прошедшие проверку словами (audio.check_v): русские меряем лишь на дыхание, говорит в них диктор выше
+ * (медиана 154 Гц против 142), и норма от них сдвигалась — порог PITCH_LOW подобран без них.
+ */
 export function pitchNorm(clips: Iterable<{ status?: string; voice?: string; audio?: Record<string, unknown> | null }>, voice: string): number | null {
   const list: number[] = [];
   for (const c of clips) {
-    const f = c.status === "ready" && c.voice === voice ? clipF0(c) : null;
+    const f = c.status === "ready" && c.voice === voice && c.audio?.check_v ? clipF0(c) : null;
     if (f) list.push(f);
   }
   return list.length >= PITCH_NORM_MIN ? Math.round(median(list)) : (DEFAULT_NORM[voice] ?? null);

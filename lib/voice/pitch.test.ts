@@ -52,10 +52,12 @@ describe("[П3] высота голоса", () => {
   });
 
   it("норма — медиана готовых дублей этого голоса; мало дублей — норма голоса по умолчанию", () => {
-    const clip = (f0: number, v = "Gacrux") => ({ status: "ready", voice: v, audio: { f0 } });
+    const clip = (f0: number, v = "Gacrux") => ({ status: "ready", voice: v, audio: { f0, check_v: 3 } });
     const many = [...Array.from({ length: PITCH_NORM_MIN }, (_, i) => clip(195 + (i % 11))), clip(110), clip(108), clip(400, "Другой")];
     expect(pitchNorm(many, "Gacrux")).toBe(199);
     expect(pitchNorm([clip(120)], "Gacrux")).toBe(141);
+    // русские дубли (измерены, но словами не проверялись) норму не сдвигают
+    expect(pitchNorm([...many, ...Array.from({ length: 60 }, () => ({ status: "ready", voice: "Gacrux", audio: { f0: 260 } }))], "Gacrux")).toBe(199);
     expect(pitchNorm([clip(120, "Другой")], "Другой")).toBeNull();
   });
 });
