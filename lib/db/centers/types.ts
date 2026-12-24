@@ -40,6 +40,8 @@ export interface NewCenterBook {
   volunteerId?: string | null;
   /** Книга из ветки Рода: из какой книги центра и для какого человека */
   parent?: { orgBookId: string; person: string | null } | null;
+  /** Ц5: строка списка старейшин, которую записали: станет «записан» той же транзакцией */
+  elderId?: string | null;
   /** Idempotency-Key: повтор возвращает уже созданную книгу */
   idem?: string | null;
   actor: CenterActor;

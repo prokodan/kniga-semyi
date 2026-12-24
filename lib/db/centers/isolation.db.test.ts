@@ -13,6 +13,7 @@ import { SqlFamilyStore } from "@/lib/db/family/sql";
 import type { Db } from "@/lib/db/sql/core";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
 import { centerRows, ofCenter, shownIn } from "./query";
+import { SqlCenterBooksStore } from "./books";
 import { SqlCenterStore } from "./sql";
 import { A, B, ORGS, seedWorld, type World } from "./testing/world";
 
@@ -45,6 +46,8 @@ const READERS: Record<string, { want: "listed" | "staff" | "screen"; read: (org:
     read: async (org) => (await Promise.all(ALL.map((id) => new SqlCenterStore(db).book(org, id)))).flatMap((b) => (b ? [b.family_id!] : [])).concat(org === AKNC ? legacy() : []),
   },
   "центры: books": { want: "listed", read: async (org) => (await new SqlCenterStore(db).books(org)).map((b) => b.family_id!).concat(org === AKNC ? legacy() : []) },
+  "центры: список книг": { want: "listed", read: async (org) => (await new SqlCenterBooksStore(db).list(org)).map((r) => r.familyId) },
+  "центры: карточка по каждому id": { want: "listed", read: async (org) => (await Promise.all(ALL.map((id) => new SqlCenterBooksStore(db).list(org, id)))).flat().map((r) => r.familyId) },
   "кабинет: сводка": {
     want: "listed",
     read: async (org, on) => {
