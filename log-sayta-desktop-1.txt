@@ -1,0 +1,113 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.171:3000
+[32m[1m✓[22m[39m Ready in 96ms
+[32m[1m✓[22m[39m Running next.config.ts took 34ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 24 стр., 215 КБ, 790 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 677 мс
+[sql] область auth: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[mail] console login_code h:e175e75d
+[mail] console login_code h:f834c313
+[mail] console owner_claimed h:f834c313
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[mail] console owner_claimed h:e175e75d
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[mail] console owner_claimed h:f834c313
+[sql] область move: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[mail] console login_code h:a64ee63d
+[mail] console owner_claimed h:a64ee63d
+[promo] бронь: код 22f17119, кампания 03281179, скидка 14900 ₸
+[promo] активирован: код 22f17119, кампания 03281179, скидка 14900 ₸
+[mail] console receipt h:f834c313
+[mail] console login_code h:405b6faa
+[mail] console owner_claimed h:405b6faa
+[mail] console owner_claimed h:405b6faa
+[mail] console owner_claimed h:405b6faa
+[sql] область links: Kysely (unknown)
+[mail] console login_code h:57b253aa
+[mail] console owner_claimed h:57b253aa
+[tale] 012c324e…: план, попытка 1 — life_order
+[tale] 012c324e…: план, попытка 2 — life_order
+[mail] console login_code h:48131a47
+[mail] console owner_claimed h:48131a47
+[mail] console owner_claimed h:48131a47
+[mail] console login_code h:a0f9df6b
+[mail] console owner_claimed h:a0f9df6b
+[mail] console lc_welcome h:f834c313
+[mail] console lc_welcome h:e175e75d
+[mail] console lc_welcome h:f834c313
+[mail] console lc_welcome h:a64ee63d
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:405b6faa
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:405b6faa
+[mail] console lc_welcome h:405b6faa
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:48131a47
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:48131a47
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[book.pdf] 6b9b1da6: вёрстка, 4 стр., 39 КБ
+[tick] расписание: —; выполнено 14/16 (mail.lifecycle×11, book.pdf×3); повтор 0, dead 0
+[book] 6b9b1da6…: 1 глав (рассказов 1), 4 стр., 39 КБ, 145 мс
+[book] 6b9b1da6…: 1 глав (рассказов 1), 4 стр., 39 КБ, 176 мс
+[promo] бронь: код ea83207d, кампания 80a731a7, скидка 14900 ₸
+[promo] активирован: код ea83207d, кампания 80a731a7, скидка 14900 ₸
+[mail] console receipt h:48131a47

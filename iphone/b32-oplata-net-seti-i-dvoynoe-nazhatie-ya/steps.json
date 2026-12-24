@@ -1,0 +1,272 @@
+{
+ "scenario": "Нет сети и двойное нажатие: язык, аудиокнига, сказка, подарок",
+ "file": "b32-oplata",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 3210,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-08 Книга: без сети «Оплатить» — «Нет связи» по-русски",
+   "status": "упал",
+   "ms": 4964,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "02-11-08-kniga-bez-seti-oplatit-net-svyazi-upal.jpg",
+    "02-11-08-kniga-bez-seti-oplatit-net-svyazi-upal-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: ни слова о связи"
+   ],
+   "error": "слова о связи видны в окне\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  },
+  {
+   "n": 3,
+   "title": "11-27 Книга: двойное нажатие — готово",
+   "status": "прошёл",
+   "ms": 537,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "03-11-27-kniga-dvoynoe-nazhatie-gotovo.jpg",
+    "03-11-27-kniga-dvoynoe-nazhatie-gotovo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "11-27 Книга: заказ один",
+   "status": "прошёл",
+   "ms": 1521,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "paid 14900"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "11-08 Сказка: без сети «Оплатить» — «Нет связи» по-русски",
+   "status": "упал",
+   "ms": 4385,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "05-11-08-skazka-bez-seti-oplatit-net-svyazi-upal.jpg",
+    "05-11-08-skazka-bez-seti-oplatit-net-svyazi-upal-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Load failed"
+   ],
+   "error": "английская ошибка браузера на экране\n\nexpect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 3\n\n- Array []"
+  },
+  {
+   "n": 6,
+   "title": "11-28 Сказка: двойное нажатие — готово",
+   "status": "прошёл",
+   "ms": 606,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "06-11-28-skazka-dvoynoe-nazhatie-gotovo.jpg",
+    "06-11-28-skazka-dvoynoe-nazhatie-gotovo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "11-28 Сказка: заказ один",
+   "status": "прошёл",
+   "ms": 1511,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "paid 6900"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "11-08 Язык: без сети «Оплатить» — «Нет связи» по-русски",
+   "status": "упал",
+   "ms": 4500,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "08-11-08-yazyk-bez-seti-oplatit-net-svyazi-upal.jpg",
+    "08-11-08-yazyk-bez-seti-oplatit-net-svyazi-upal-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Load failed"
+   ],
+   "error": "английская ошибка браузера на экране\n\nexpect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 3\n\n- Array []"
+  },
+  {
+   "n": 9,
+   "title": "11-27 Язык: двойное нажатие — готово",
+   "status": "прошёл",
+   "ms": 506,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "09-11-27-yazyk-dvoynoe-nazhatie-gotovo.jpg",
+    "09-11-27-yazyk-dvoynoe-nazhatie-gotovo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "11-27 Язык: заказ один",
+   "status": "прошёл",
+   "ms": 1510,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "paid 4900"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "11-08 Аудиокнига: без сети «Оплатить» — «Нет связи» по-русски",
+   "status": "упал",
+   "ms": 4419,
+   "page": "/checkout/<скрыто>/audiobook",
+   "shots": [
+    "11-11-08-audiokniga-bez-seti-oplatit-net-sv-upal.jpg",
+    "11-11-08-audiokniga-bez-seti-oplatit-net-sv-upal-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Load failed"
+   ],
+   "error": "английская ошибка браузера на экране\n\nexpect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 3\n\n- Array []"
+  },
+  {
+   "n": 12,
+   "title": "11-27 Аудиокнига: двойное нажатие — готово",
+   "status": "прошёл",
+   "ms": 481,
+   "page": "/checkout/<скрыто>/audiobook",
+   "shots": [
+    "12-11-27-audiokniga-dvoynoe-nazhatie-gotovo.jpg",
+    "12-11-27-audiokniga-dvoynoe-nazhatie-gotovo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "11-27 Аудиокнига: заказ один",
+   "status": "прошёл",
+   "ms": 1508,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "paid 6900"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "11-08 Подарок: без сети «Оплатить» — «Нет связи» по-русски",
+   "status": "упал",
+   "ms": 4486,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "14-11-08-podarok-bez-seti-oplatit-net-svyaz-upal.jpg",
+    "14-11-08-podarok-bez-seti-oplatit-net-svyaz-upal-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Load failed"
+   ],
+   "error": "английская ошибка браузера на экране\n\nexpect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 3\n\n- Array []"
+  },
+  {
+   "n": 15,
+   "title": "11-29 Подарок: двойное нажатие — готово",
+   "status": "прошёл",
+   "ms": 551,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "15-11-29-podarok-dvoynoe-nazhatie-gotovo.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "11-29 Подарок: заказ один",
+   "status": "прошёл",
+   "ms": 1522,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "paid 0"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "11-29 Подарок: заказ на 0 ₸",
+   "status": "прошёл",
+   "ms": 13,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "11-29 Чужой код второй раз: понятный отказ",
+   "status": "прошёл",
+   "ms": 414,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "18-11-29-chuzhoy-kod-vtoroy-raz-ponyatnyy-o.jpg",
+    "18-11-29-chuzhoy-kod-vtoroy-raz-ponyatnyy-o-ves.jpg"
+   ],
+   "remarks": [
+    "Код не подошёл"
+   ]
+  },
+  {
+   "n": 19,
+   "title": "11-08 «Мои заказы»: по одной строке на покупку",
+   "status": "прошёл",
+   "ms": 169,
+   "page": "/account/orders",
+   "shots": [
+    "19-11-08-moi-zakazy-po-odnoy-stroke-na-poku.jpg",
+    "19-11-08-moi-zakazy-po-odnoy-stroke-na-poku-ves.jpg"
+   ],
+   "remarks": [
+    "оплачено заказов: 4"
+   ]
+  },
+  {
+   "n": 20,
+   "title": "11-28 Сказка написана",
+   "status": "упал",
+   "ms": 20164,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "20-11-28-skazka-napisana-upal.jpg",
+    "20-11-28-skazka-napisana-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Написать сказку' })\n"
+  }
+ ],
+ "books": [
+  "a26b5d6f",
+  "32c3e1c5"
+ ],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error",
+  "консоль: Failed to fetch RSC payload for http://localhost:3000/checkout/<скрыто>?plan=digital-2. Falling back to browser navigation. TypeError: Load failed",
+  "консоль: Failed to fetch RSC payload for http://localhost:3000/checkout/<скрыто>/plan. Falling back to browser navigation. TypeError: Load failed",
+  "консоль: Failed to fetch RSC payload for http://localhost:3000/checkout/<скрыто>/lang?add=kk. Falling back to browser navigation. TypeError: Load failed",
+  "консоль: Failed to fetch RSC payload for http://localhost:3000/checkout/<скрыто>/audiobook?add=base&lang=ru. Falling back to browser navigation. TypeError: Load failed",
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+ ]
+}

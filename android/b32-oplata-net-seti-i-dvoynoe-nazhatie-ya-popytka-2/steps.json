@@ -1,0 +1,267 @@
+{
+ "scenario": "Нет сети и двойное нажатие: язык, аудиокнига, сказка, подарок",
+ "file": "b32-oplata",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 794,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-08 Книга: без сети «Оплатить» — «Нет связи» по-русски",
+   "status": "упал",
+   "ms": 4387,
+   "page": "/",
+   "shots": [
+    "02-11-08-kniga-bez-seti-oplatit-net-svyazi-upal.jpg"
+   ],
+   "remarks": [
+    "на экране: ни слова о связи"
+   ],
+   "error": "слова о связи видны в окне\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  },
+  {
+   "n": 3,
+   "title": "11-27 Книга: двойное нажатие — готово",
+   "status": "прошёл",
+   "ms": 541,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "03-11-27-kniga-dvoynoe-nazhatie-gotovo.jpg",
+    "03-11-27-kniga-dvoynoe-nazhatie-gotovo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "11-27 Книга: заказ один",
+   "status": "прошёл",
+   "ms": 1510,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "paid 14900"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "11-08 Сказка: без сети «Оплатить» — «Нет связи» по-русски",
+   "status": "упал",
+   "ms": 4391,
+   "page": "/",
+   "shots": [
+    "05-11-08-skazka-bez-seti-oplatit-net-svyazi-upal.jpg"
+   ],
+   "remarks": [
+    "на экране: ни слова о связи"
+   ],
+   "error": "слова о связи видны в окне\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  },
+  {
+   "n": 6,
+   "title": "11-28 Сказка: двойное нажатие — готово",
+   "status": "прошёл",
+   "ms": 574,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "06-11-28-skazka-dvoynoe-nazhatie-gotovo.jpg",
+    "06-11-28-skazka-dvoynoe-nazhatie-gotovo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "11-28 Сказка: заказ один",
+   "status": "прошёл",
+   "ms": 1511,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "paid 6900"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "11-08 Язык: без сети «Оплатить» — «Нет связи» по-русски",
+   "status": "упал",
+   "ms": 4429,
+   "page": "/",
+   "shots": [
+    "08-11-08-yazyk-bez-seti-oplatit-net-svyazi-upal.jpg"
+   ],
+   "remarks": [
+    "на экране: ни слова о связи"
+   ],
+   "error": "слова о связи видны в окне\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  },
+  {
+   "n": 9,
+   "title": "11-27 Язык: двойное нажатие — готово",
+   "status": "прошёл",
+   "ms": 414,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "09-11-27-yazyk-dvoynoe-nazhatie-gotovo.jpg",
+    "09-11-27-yazyk-dvoynoe-nazhatie-gotovo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "11-27 Язык: заказ один",
+   "status": "прошёл",
+   "ms": 1508,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "paid 4900"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "11-08 Аудиокнига: без сети «Оплатить» — «Нет связи» по-русски",
+   "status": "упал",
+   "ms": 4410,
+   "page": "/",
+   "shots": [
+    "11-11-08-audiokniga-bez-seti-oplatit-net-sv-upal.jpg"
+   ],
+   "remarks": [
+    "на экране: ни слова о связи"
+   ],
+   "error": "слова о связи видны в окне\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  },
+  {
+   "n": 12,
+   "title": "11-27 Аудиокнига: двойное нажатие — готово",
+   "status": "прошёл",
+   "ms": 498,
+   "page": "/checkout/<скрыто>/audiobook",
+   "shots": [
+    "12-11-27-audiokniga-dvoynoe-nazhatie-gotovo.jpg",
+    "12-11-27-audiokniga-dvoynoe-nazhatie-gotovo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "11-27 Аудиокнига: заказ один",
+   "status": "прошёл",
+   "ms": 1508,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "paid 6900"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "11-08 Подарок: без сети «Оплатить» — «Нет связи» по-русски",
+   "status": "упал",
+   "ms": 4423,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "14-11-08-podarok-bez-seti-oplatit-net-svyaz-upal.jpg",
+    "14-11-08-podarok-bez-seti-oplatit-net-svyaz-upal-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Failed to fetch"
+   ],
+   "error": "английская ошибка браузера на экране\n\nexpect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 3\n\n- Array []"
+  },
+  {
+   "n": 15,
+   "title": "11-29 Подарок: двойное нажатие — готово",
+   "status": "прошёл",
+   "ms": 472,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "15-11-29-podarok-dvoynoe-nazhatie-gotovo.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "11-29 Подарок: заказ один",
+   "status": "прошёл",
+   "ms": 1512,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "paid 0"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "11-29 Подарок: заказ на 0 ₸",
+   "status": "прошёл",
+   "ms": 4,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "11-29 Чужой код второй раз: понятный отказ",
+   "status": "прошёл",
+   "ms": 365,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "18-11-29-chuzhoy-kod-vtoroy-raz-ponyatnyy-o.jpg"
+   ],
+   "remarks": [
+    "Код не подошёл"
+   ]
+  },
+  {
+   "n": 19,
+   "title": "11-08 «Мои заказы»: по одной строке на покупку",
+   "status": "прошёл",
+   "ms": 56,
+   "page": "/account/orders",
+   "shots": [
+    "19-11-08-moi-zakazy-po-odnoy-stroke-na-poku.jpg",
+    "19-11-08-moi-zakazy-po-odnoy-stroke-na-poku-ves.jpg"
+   ],
+   "remarks": [
+    "оплачено заказов: 4"
+   ]
+  },
+  {
+   "n": 20,
+   "title": "11-28 Сказка написана",
+   "status": "упал",
+   "ms": 20083,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "20-11-28-skazka-napisana-upal.jpg",
+    "20-11-28-skazka-napisana-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Написать сказку' })\n"
+  }
+ ],
+ "books": [
+  "314beaba",
+  "c00d06d9"
+ ],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  "консоль: Failed to fetch RSC payload for http://localhost:3000/checkout/<скрыто>?plan=digital-2. Falling back to browser navigation. TypeError: Failed to fetch\n    at n (http://localhost:3000/_next/static/chunks/00t6zuez0hszv.js:2:36420)\n    at M (http://localhost:3000/_next/static/chunks/00t6zuez0h",
+  "консоль: Failed to fetch RSC payload for http://localhost:3000/checkout/<скрыто>/plan. Falling back to browser navigation. TypeError: Failed to fetch\n    at n (http://localhost:3000/_next/static/chunks/00t6zuez0hszv.js:2:36420)\n    at M (http://localhost:3000/_next/static/chunks/00t6zuez0hszv.js:1:3",
+  "консоль: Failed to fetch RSC payload for http://localhost:3000/checkout/<скрыто>/lang?add=kk. Falling back to browser navigation. TypeError: Failed to fetch\n    at n (http://localhost:3000/_next/static/chunks/00t6zuez0hszv.js:2:36420)\n    at M (http://localhost:3000/_next/static/chunks/00t6zuez0hszv",
+  "консоль: Failed to fetch RSC payload for http://localhost:3000/checkout/<скрыто>/audiobook?add=base&lang=ru. Falling back to browser navigation. TypeError: Failed to fetch\n    at n (http://localhost:3000/_next/static/chunks/00t6zuez0hszv.js:2:36420)\n    at M (http://localhost:3000/_next/static/chunk",
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+ ]
+}

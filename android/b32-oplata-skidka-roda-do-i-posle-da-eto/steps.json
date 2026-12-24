@@ -1,0 +1,135 @@
+{
+ "scenario": "Скидка Рода до и после «Да, это наши»",
+ "file": "b32-oplata",
+ "role": "приглашённый",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Пригласившая семья",
+   "status": "прошёл",
+   "ms": 1805,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Приглашение",
+   "status": "прошёл",
+   "ms": 552,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Приглашённая семья",
+   "status": "прошёл",
+   "ms": 962,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-45 До запроса: 14 900 ₸, о скидке ни слова",
+   "status": "прошёл",
+   "ms": 273,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "04-4-45-do-zaprosa-14-900-o-skidke-ni-slova.jpg",
+    "04-4-45-do-zaprosa-14-900-o-skidke-ni-slova-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-45 Запрос ждёт: цена та же, сказано, что будет",
+   "status": "прошёл",
+   "ms": 745,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "05-4-45-zapros-zhdet-cena-ta-zhe-skazano-ch.jpg",
+    "05-4-45-zapros-zhdet-cena-ta-zhe-skazano-ch-ves.jpg"
+   ],
+   "remarks": [
+    "Ждёте подтверждения Рода? После него книга будет на 20 % дешевле. Оплатите сейчас — вернём разницу зачётом на сказку, язык или печать. Зачёт появится, если подтверждение придёт в течение 14 дней после оплаты и скидка Рода ещё будет действовать: её получают не больше 5 семей за год."
+   ]
+  },
+  {
+   "n": 6,
+   "title": "4-45 «Да, это наши», пока экран открыт: новая сумма",
+   "status": "прошёл",
+   "ms": 795,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "06-4-45-da-eto-nashi-poka-ekran-otkryt-nova.jpg",
+    "06-4-45-da-eto-nashi-poka-ekran-otkryt-nova-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "4-45 «Тариф и покупки»: −20 %",
+   "status": "прошёл",
+   "ms": 213,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "07-4-45-tarif-i-pokupki-20.jpg",
+    "07-4-45-tarif-i-pokupki-20-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "4-45 Оплачено ровно 11 920 ₸",
+   "status": "прошёл",
+   "ms": 516,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "08-4-45-oplacheno-rovno-11-920.jpg",
+    "08-4-45-oplacheno-rovno-11-920-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "4-45 Второй раз скидки нет",
+   "status": "прошёл",
+   "ms": 114,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "09-4-45-vtoroy-raz-skidki-net.jpg",
+    "09-4-45-vtoroy-raz-skidki-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "4-48 Пригласившим для второй книги: обычная скидка на вторую книгу, о Роде ни слова",
+   "status": "прошёл",
+   "ms": 250,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "10-4-48-priglasivshim-dlya-vtoroy-knigi-oby.jpg",
+    "10-4-48-priglasivshim-dlya-vtoroy-knigi-oby-ves.jpg"
+   ],
+   "remarks": [
+    "итог: 11 920 ₸"
+   ]
+  }
+ ],
+ "books": [
+  "f9a4bd7c",
+  "580433a7",
+  "5bd8a1cf"
+ ],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 409 (Conflict)"
+ ]
+}
