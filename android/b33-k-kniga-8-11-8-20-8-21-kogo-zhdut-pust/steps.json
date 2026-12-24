@@ -1,0 +1,109 @@
+{
+ "scenario": "8-11 8-20 8-21 Кого ждут, пустой баланс, обрыв связи при создании",
+ "file": "b33-k-kniga",
+ "role": "волонтёр",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Кабинет: сотрудник вносит человека на сегодня",
+   "status": "прошёл",
+   "ms": 428,
+   "page": "/center/elders",
+   "shots": [
+    "01-kabinet-sotrudnik-vnosit-cheloveka-na-se.jpg",
+    "01-kabinet-sotrudnik-vnosit-cheloveka-na-se-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Планшет: «Ждём сегодня» — только имя, без телефона",
+   "status": "прошёл",
+   "ms": 234,
+   "page": "/kiosk/queue",
+   "shots": [
+    "02-planshet-zhdem-segodnya-tol-ko-imya-bez.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "«Записать»: карточка уже с именем",
+   "status": "прошёл",
+   "ms": 501,
+   "page": "/kiosk/new",
+   "shots": [
+    "03-zapisat-kartochka-uzhe-s-imenem.jpg",
+    "03-zapisat-kartochka-uzhe-s-imenem-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Связь оборвалась на создании: понятный текст и «Попробовать ещё раз»",
+   "status": "прошёл",
+   "ms": 288,
+   "page": "/kiosk/new",
+   "shots": [
+    "04-svyaz-oborvalas-na-sozdanii-ponyatnyy-te.jpg",
+    "04-svyaz-oborvalas-na-sozdanii-ponyatnyy-te-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Повтор: книга одна, с баланса отложена одна",
+   "status": "прошёл",
+   "ms": 237,
+   "page": "/kiosk/session/01b32607…",
+   "shots": [
+    "05-povtor-kniga-odna-s-balansa-otlozhena-od.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Человек пропал из «Ждём сегодня»",
+   "status": "прошёл",
+   "ms": 227,
+   "page": "/kiosk/queue",
+   "shots": [
+    "06-chelovek-propal-iz-zhdem-segodnya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Баланс пуст: новую книгу начать нельзя, сказано к кому идти",
+   "status": "прошёл",
+   "ms": 105,
+   "page": "/kiosk/new",
+   "shots": [
+    "07-balans-pust-novuyu-knigu-nachat-nel-zya.jpg"
+   ],
+   "remarks": [
+    "отказ показан через 0 с"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Начатую книгу при пустом балансе дописать можно",
+   "status": "прошёл",
+   "ms": 411,
+   "page": "/kiosk/session/01b32607…",
+   "shots": [
+    "08-nachatuyu-knigu-pri-pustom-balanse-dopis.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_FAILED"
+ ]
+}
