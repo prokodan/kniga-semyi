@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { BOOKS_BY_KEY } from "@/lib/db/centers/books/types";
 import { MONEY_BY_KEY } from "@/lib/db/centers/money/types";
 import { APPLY_BY_KEY } from "@/lib/db/centers/apply/types";
+import { CARE_BY_KEY } from "@/lib/db/centers/care/types";
 import { DESK_BY_KEY } from "@/lib/db/centers/desk/types";
 import { HANDOVER_BY_KEY } from "@/lib/db/centers/handover/types";
 import { TABLET_BY_KEY } from "@/lib/db/centers/kiosk/types";
@@ -80,6 +81,7 @@ describe("сторож: первый аргумент — центр, без з�
     ["lib/db/centers/handover/types.ts", "HandoverStore", [...HANDOVER_BY_KEY]],
     ["lib/db/centers/apply/types.ts", "ApplyStore", [...APPLY_BY_KEY]],
     ["lib/db/centers/money/types.ts", "MoneyStore", [...MONEY_BY_KEY]],
+    ["lib/db/centers/care/types.ts", "CareStore", [...CARE_BY_KEY]],
     ["lib/db/api/kiosk/core.ts", "KioskStore", []],
     ["lib/db/api/center/core.ts", "CenterSource", []],
     ["lib/db/api/archive/core.ts", "ArchiveSource", []],

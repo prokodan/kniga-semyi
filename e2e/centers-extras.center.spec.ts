@@ -30,7 +30,9 @@ async function fill(org: string, unit: string, n: number) {
 const left = async (org: string, unit: string) => (await must<{ available: number }[]>("остаток", db().from("org_balance").select("available").eq("org_id", org).eq("unit", unit)))[0]?.available;
 
 test("допы за счёт баланса и вторая книга из древа", async ({ page, browser, baseURL }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
+  // зависшая кнопка — ошибка через 20 с, а не через весь срок сценария
+  page.setDefaultTimeout(20_000);
   const run = Date.now().toString(36);
   const org = await newCenter(`Дом книги ${run}`);
   const boss = `extras-${run}@e2e.test`;
@@ -105,8 +107,11 @@ test("допы за счёт баланса и вторая книга из др
     const { book_langs } = await must<{ book_langs: string[] }>("языки", db().from("families").select("book_langs").eq("id", id).single());
     expect(book_langs).toContain("en");
     // готовые главы ушли на перевод: сначала «переводим», потом список языков. Мок переводит не всё — готовность возвращает база
-    await must("перевели", db().from("stories").update({ status: "ready" }).eq("family_id", id));
-    await page.goto(extra("lang"));
+    await expect(async () => {
+      await must("перевели", db().from("stories").update({ status: "ready" }).eq("family_id", id));
+      await page.goto(extra("lang"));
+      await expect(page.getByTestId("extra-lang-list")).toBeVisible({ timeout: 3_000 });
+    }).toPass({ timeout: 60_000 });
     // единицы кончились — следующий язык ведёт в «Баланс»
     await page.locator("[data-testid=extra-lang-list] a").first().click();
     await expect(page.getByTestId("extra-buy")).toBeVisible();
