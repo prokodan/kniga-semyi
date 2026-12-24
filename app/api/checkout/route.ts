@@ -3,7 +3,8 @@ import { findPlan, planExtras } from "@/lib/payments/plans";
 import { AccessError } from "@/lib/db/access";
 import { createDemoPayments, EXTRAS_KZT } from "@/lib/payments";
 import { findSku, skuOfPlan } from "@/lib/payments/catalog";
-import { communityDiscount, editionBookSku, payerBooksOf, paymentsV2, serverPayments } from "@/lib/payments/server";
+import { editionBookSku, payerBooksOf, paymentsV2, serverPayments } from "@/lib/payments/server";
+import { communityForCheckout } from "@/lib/community/server";
 import { PaymentError } from "@/lib/payments/service";
 import { PricingError } from "@/lib/payments/pricing";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_family/http";
@@ -104,7 +105,7 @@ async function checkoutV2(req: Request, token: string, family: { id: string; lab
   // В1c (флаг book_editions): цифровой тариф — версия книги (book.short…), у книги версия ниже — апгрейд upgrade.<сейчас>.<до>
   // (разница цен каталога). Книга без версии (оплачена до флага) — тариф как сейчас, байт в байт.
   const items = [{ sku: await editionBookSku(family, sku, p) }, ...extras.map((e) => ({ sku: e }))];
-  const community = body.code?.trim() ? communityDiscount(body.code) : null;
+  const community = body.code?.trim() ? await communityForCheckout(familyId, body.code) : null;
   if (body.code?.trim() && !community) throw new AccessError("bad_request", t("pay.community.bad"));
 
   // #997: книги плательщика (семья, ссылкой которой создана эта) входят в «вторую книгу −20 %»

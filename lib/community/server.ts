@@ -13,8 +13,10 @@ import { appEnvRaw, siteUrl } from "@/lib/hosting";
 import { trackNow } from "@/lib/analytics/track";
 import { feedbackBotText, familyShort, type FeedbackInput } from "./feedback";
 import { centerStore } from "@/lib/db/centers";
+import { moneyStore } from "@/lib/db/centers/money";
 import { AKNC, AKNC_LEGACY_REF, orgIdOf } from "@/lib/centers/ids";
 import { centersOn } from "@/lib/centers/on";
+import { COMMUNITY_PCT } from "@/lib/payments/catalog";
 import { regionFromCountry } from "@/lib/family-region";
 import { countryGateOn } from "@/lib/regions/country-gate-server";
 import { orgByRef, orgCommunityCode, orgInviteUrl, type Org } from "./orgs";
@@ -74,10 +76,33 @@ export async function orgOfFamily(familyId: string): Promise<Org | null> {
  * Код сверяется тем же communityDiscount(), что и сервер при оплате. Нет — null (поле пустое, как раньше).
  */
 export async function orgCodeForFamily(familyId: string): Promise<{ ref: string; code: string; title: string } | null> {
+  const byLink = await linkCommunity(familyId);
+  if (byLink) return byLink;
   const org = await orgOfFamily(familyId);
   if (!org) return null;
   const found = activeOrgCode(org);
   return found ? { ref: found.ref, code: found.code, title: org.title } : null;
+}
+
+/**
+ * Ц7 (centers_v1): книга начата по ссылке центра «со скидкой общины» — скидка записана у книги, общего кода нет. В поле кода подставлено
+ * имя центра: оно действует только для этой книги, чужой семье не поможет.
+ */
+async function linkCommunity(familyId: string): Promise<{ ref: string; code: string; title: string } | null> {
+  const store = centersOn() ? moneyStore() : null;
+  if (!store) return null;
+  const c = await store.communityOf(familyId).catch((e: unknown) => (warn("скидка общины", e), null));
+  return c ? { ref: c.orgId === AKNC ? AKNC_LEGACY_REF : c.orgId, code: [...c.name].slice(0, 40).join("").trim(), title: c.name } : null;
+}
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Код из формы оплаты → скидка: общий код общины или скидка этой книги по ссылке центра. Не подошёл — null. */
+export async function communityForCheckout(familyId: string, code: string): Promise<{ ref: string; pct: number } | null> {
+  const common = communityDiscount(code);
+  if (common) return common;
+  const own = await linkCommunity(familyId);
+  return own && same(own.code, code) ? { ref: own.ref, pct: COMMUNITY_PCT } : null;
 }
 
 /** Действующий код общины центра (COMMUNITY_CODES, вне Production по умолчанию «akcc:АКНЦ») и его скидка из каталога. */

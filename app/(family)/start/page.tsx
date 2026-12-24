@@ -12,13 +12,15 @@ import { isFamilyRegion, regionFromCountry, regionOptions } from "@/lib/family-r
 import { flag } from "@/lib/flags";
 import { inviteTicket, isTeamInvite, type InviteFormFlag } from "@/lib/flags/invite";
 import { geoCountry } from "@/lib/hosting";
-import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
+import { COMMUNITY_PCT, SECOND_BOOK_PCT } from "@/lib/payments/catalog";
 import { newBookOffer } from "@/lib/payments/second-book";
 import { paymentsV2 } from "@/lib/payments/server";
 import { spokenOnFrom, startDefaultPacks, startDefaultsFor } from "@/lib/interview/start-choices";
 import { LANG_EXTRA_KZT } from "@/lib/payments";
 import { formatKzt } from "@/lib/payments/plans";
 import { orgFor } from "@/lib/community/server";
+import { entryLink, goneHref } from "@/lib/centers/entry";
+import { centersOn } from "@/lib/centers/on";
 import { OrgInviteNote } from "@/components/community/OrgNote";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
 import { getT } from "@/lib/i18n/server";
@@ -78,7 +80,13 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
     gender: g === "f" || g === "m" ? g : undefined,
   } as const;
   // И2 (books_nav): обещаем скидку, только если книга выйдет с ней, — и тому, кто начал с главной; флаг выключен — по ?from=, как раньше
-  const second = (await newBookOffer(one("from")))?.discount ?? Boolean(one("from"));
+  // Ц7 (centers_v1): пришли по ссылке центра — подарок (платит центр) или скидка общины (платит семья). Ссылка в cookie; её нет или она
+  // уже не действует — так и говорим: обычная платная книга вместо подарка молча не начинается. Флаг выключен — параметр не читаем
+  const linkKind = !centersOn() ? null : one("gift") ? "gift" : one("community") ? "community" : null;
+  const link = linkKind ? await entryLink(linkKind) : null;
+  if (linkKind && !link) redirect(goneHref(linkKind));
+  if (linkKind === "gift" && !(await currentAccount())) redirect(`/login?next=${encodeURIComponent("/start?gift=1")}`);
+  const second = !linkKind && ((await newBookOffer(one("from")))?.discount ?? Boolean(one("from")));
   // #997 (payments_v2): ссылка семьи-плательщика — книга привязывается к нему, цена считает его книги («вторая книга −20 %»)
   const v2 = paymentsV2();
   const payer = v2 ? one("from") : undefined;
@@ -94,8 +102,10 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   // Л3 (#1185, флаг accounts_v1): ссылка-приглашение центра ?center=akcc — книга привяжется к центру (POST /api/families → org),
   // пакет и языки центра отмечены заранее (АКНЦ — корё-сарам: рассказ ru + корё мар, книга RU | KR), страна — страна центра.
   // Неизвестный код или флаг выключен — обычная /start.
-  const org = flag("accounts_v1") ? await orgFor(one("center")) : null;
-  const packParams = [...[q.pack].flat(), ...(org?.pack ? [org.pack] : [])].filter((v): v is string => typeof v === "string");
+  const org = flag("accounts_v1") && !linkKind ? await orgFor(one("center")) : null;
+  // Ц7: по ссылке центра традиции и страна центра тоже отмечены заранее — семья может поменять
+  const center = org ?? (link ? await orgFor(link.link.org_id) : null);
+  const packParams = [...[q.pack].flat(), ...(center?.pack ? [center.pack] : [])].filter((v): v is string => typeof v === "string");
   const spokenOn = spokenOnFrom((f) => (f === "spoken_kk" ? on(f) : flag(f)));
   const initialPacks = [...new Set(packParams.flatMap((p) => startDefaultPacks(p.trim(), spokenOn)))];
   const initialSpoken = one("spoken") ?? null;
@@ -108,7 +118,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   const gate = countryGateOn();
   const near = flag("family_region") || gate ? geoCountry(await headers()) : null;
   const region: { initial: string; fixed?: { label: string; changeHref: string } } | null =
-    flag("family_region") || gate ? { initial: org ? org.country : regionFromCountry(near, gate) } : null;
+    flag("family_region") || gate ? { initial: center ? center.country : regionFromCountry(near, gate) } : null;
   const keepParams = (drop: readonly string[]) =>
     Object.entries(q).flatMap(([k, v]) => (drop.includes(k) ? [] : [v].flat().filter((x): x is string => typeof x === "string").map((x) => [k, x] as [string, string])));
   if (region && gate) {
@@ -154,14 +164,15 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
         </main>
       );
     }
-    const there = await startRegionUrl(step.country, new URLSearchParams(keep));
+    // Ц7: подарок живёт там же, где книги центра, — на другой хост не уводим (§3.8)
+    const there = linkKind === "gift" ? null : await startRegionUrl(step.country, new URLSearchParams(keep));
     if (there) redirect(there);
     region.initial = step.country;
     region.fixed = { label: phrase(locale, regionOptions(true).find((o) => o.id === step.country)?.label ?? step.country), changeHref: startHref(keep) };
   }
   // #1071: шаг 0 — страна до всего остального; другой регион с хостом — туда (до создания аккаунта и книги)
   if (region && !gate && regionsRouting() && hosts().size > 0) {
-    const country = (one("country") ?? org?.country)?.toUpperCase(); // Л3: по ссылке центра страна известна — шаг страны не нужен
+    const country = (one("country") ?? center?.country)?.toUpperCase(); // Л3: по ссылке центра страна известна — шаг страны не нужен
     const keep = keepParams(["country"]);
     if (!isFamilyRegion(country)) {
       if (await designV3()) {
@@ -184,7 +195,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
         </main>
       );
     }
-    const there = await startRegionUrl(country, new URLSearchParams(keep));
+    const there = linkKind === "gift" ? null : await startRegionUrl(country, new URLSearchParams(keep));
     if (there) redirect(there);
     region.initial = country; // уже пришли с другого хоста (hop) — второй раз не уводим: петли нет
   }
@@ -199,7 +210,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
     v3 && flag("start_v3")
       ? {
           defaults: startDefaultsFor(
-            { packs: initialPacks, locale, country: org?.country ?? region?.initial ?? geoCountry(await headers()) },
+            { packs: initialPacks, locale, country: center?.country ?? region?.initial ?? geoCountry(await headers()) },
             // #1288 (решение Данила 18.12): с book_any_lang — книга на языке интерфейса (kk, uk, en, ko)
             { kkOn: choices.kkOn, spokenKkOn: choices.spokenKkOn, anyOn: flag("book_any_lang"), trOn: flag("lang_tr") },
           ),
@@ -209,6 +220,11 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
           ...(flag("book_any_lang") ? { anyLangs: ALL_BOOK_LANGS.filter((l) => bookLangAllowed(l, { kk: choices.kkOn, any: true, tr: flag("lang_tr") })) } : {}),
         }
       : undefined;
+  const linkNote = link && linkKind && (
+    <p className="rounded-card border border-gold bg-paper-deep px-4 py-3 text-ink-soft in-data-[design=v3]:rounded-card-v3 in-data-[design=v3]:bg-linen in-data-[design=v3]:text-walnut" data-testid="link-note" data-link={linkKind}>
+      {t(`cm.s.${linkKind}`, { center: link.link.orgName, pct: COMMUNITY_PCT })}
+    </p>
+  );
   const form = (
     <StartFormV2
       prefill={prefill}
@@ -223,6 +239,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
       person={person}
       rod={rod}
       org={org?.ref}
+      link={linkKind ?? undefined}
       v3Start={v3Start}
     />
   );
@@ -235,6 +252,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
         hero={invited && <p className={ENTRY_V3.heroHint}>{t("start.invited")}</p>}
       >
         {org && <OrgInviteNote org={org} />}
+        {linkNote}
         {second && <p className={ENTRY_V3.noteGold}>{t(v2 ? "start.secondBookV2" : "start.secondBook", { pct: SECOND_BOOK_PCT })}</p>}
         {form}
         <PolicyFooter from={from} label={t("policy.link")} />
@@ -252,6 +270,7 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
         <p className="text-ink-soft">{t("start.lead")}</p>
         {invited && <p className="text-sm text-muted">{t("start.invited")}</p>}
         {org && <OrgInviteNote org={org} />}
+        {linkNote}
         {second && (
           <p className="rounded-card border border-gold bg-paper-deep px-4 py-3 text-ink-soft">
             {t(v2 ? "start.secondBookV2" : "start.secondBook", { pct: SECOND_BOOK_PCT })}

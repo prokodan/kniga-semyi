@@ -6,6 +6,7 @@ import { SqlFamilyDeleteRows } from "@/lib/db/family-delete/sql";
 import { MemoryFamilyStore } from "@/lib/db/access";
 import { withTx, type Db } from "@/lib/db/sql/core";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
+import { SqlPaymentsStore } from "@/lib/db/payments/sql";
 import type { NewEntitlement } from "@/lib/payments/store";
 import { MemoryCenterStore } from "../memory";
 import { SqlCenterStore } from "../sql";
@@ -397,6 +398,13 @@ describe.each([
     expect((await m.money.prices(org, "2026-12-24T00:00:00.000Z")).find((p) => p.sku === "center.book")).toEqual({ sku: "center.book", amountKzt: 9_000, minQty: 1, own: true });
     expect((await m.money.prices(await m.org(), "2026-12-24T00:00:00.000Z")).find((p) => p.sku === "center.book")!.amountKzt).toBe(11_920);
   });
+});
+
+it("прайс центров не задел цену АКНЦ и в расчёт семьи не попадает", async () => {
+  const pay = new SqlPaymentsStore(db);
+  const at = new Date().toISOString();
+  expect(await pay.orgPrices("akcc", at)).toEqual({ "book.print.standard": 27_900 });
+  expect((await pay.prices(at)).filter((p) => p.sku.startsWith("center."))).toEqual([]);
 });
 
 describe("Kysely: чужие транзакции", () => {
