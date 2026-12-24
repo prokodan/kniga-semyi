@@ -1,0 +1,170 @@
+{
+ "scenario": "/start: лист «Книга для внуков» — 1 / 2 касания и превью разворота",
+ "file": "b3-1-g9",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('start-row-book-change')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-start-row.jpg",
+    "01-ekran-pered-click-getbytestid-start-row-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-ru')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-sheet-book.jpg",
+    "02-ekran-pered-click-getbytestid-sheet-book-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-kk')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "03-ekran-pered-click-getbytestid-sheet-book.jpg",
+    "03-ekran-pered-click-getbytestid-sheet-book-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-ru')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "04-ekran-pered-click-getbytestid-sheet-book.jpg",
+    "04-ekran-pered-click-getbytestid-sheet-book-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-ru')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "05-ekran-pered-click-getbytestid-sheet-book.jpg",
+    "05-ekran-pered-click-getbytestid-sheet-book-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByTestId('sheet-book-done')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "06-ekran-pered-click-getbytestid-sheet-book.jpg",
+    "06-ekran-pered-click-getbytestid-sheet-book-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByTestId('start-row-book-change')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "07-ekran-pered-click-getbytestid-start-row.jpg",
+    "07-ekran-pered-click-getbytestid-start-row-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-ru')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "08-ekran-pered-click-getbytestid-sheet-book.jpg",
+    "08-ekran-pered-click-getbytestid-sheet-book-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-kk')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "09-ekran-pered-click-getbytestid-sheet-book.jpg",
+    "09-ekran-pered-click-getbytestid-sheet-book-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-ru')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "10-ekran-pered-click-getbytestid-sheet-book.jpg",
+    "10-ekran-pered-click-getbytestid-sheet-book-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «click» getByTestId('sheet-book-any').getByTestId('book-lang-ru')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "11-ekran-pered-click-getbytestid-sheet-book.jpg",
+    "11-ekran-pered-click-getbytestid-sheet-book-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «click» getByTestId('sheet-book-done')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "12-ekran-pered-click-getbytestid-sheet-book.jpg",
+    "12-ekran-pered-click-getbytestid-sheet-book-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "13-konec-gotovogo-testa.jpg",
+    "13-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

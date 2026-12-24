@@ -1,0 +1,26 @@
+{
+ "scenario": "/design-v3: компоненты на тёмном и светлом, медная кнопка, свои шрифты, ≥ 48 px, без прокрутки вбок",
+ "file": "b3-1-g6",
+ "role": "гость",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/design-v3",
+   "shots": [
+    "01-konec-gotovogo-testa.jpg",
+    "01-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

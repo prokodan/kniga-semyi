@@ -1,0 +1,119 @@
+{
+ "scenario": "покупка (мок) → статусы → подтверждение «Книги вслух» → в очереди → плеер",
+ "file": "b3-1-g5",
+ "role": "семья",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('ab-confirm-link')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/audiobook",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-ab-confirm.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('ab-names-listen')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/audiobook/confirm/d127f922…",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-ab-names-l.jpg",
+    "02-ekran-pered-click-getbytestid-ab-names-l-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «check» getByTestId('ab-check-chapters').locator('input')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/audiobook/confirm/d127f922…",
+   "shots": [
+    "03-ekran-pered-check-getbytestid-ab-check-c.jpg",
+    "03-ekran-pered-check-getbytestid-ab-check-c-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByTestId('ab-confirm-go')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>/audiobook/confirm/d127f922…",
+   "shots": [
+    "04-ekran-pered-click-getbytestid-ab-confirm.jpg",
+    "04-ekran-pered-click-getbytestid-ab-confirm-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «goto» /f/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/audiobook",
+   "shots": [
+    "05-ekran-pered-goto-f.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «goto» /f/…/audiobook",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "06-ekran-pered-goto-f-audiobook.jpg",
+    "06-ekran-pered-goto-f-audiobook-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByTestId('ab-play')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/audiobook",
+   "shots": [
+    "07-ekran-pered-click-getbytestid-ab-play.jpg",
+    "07-ekran-pered-click-getbytestid-ab-play-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «goto» /listen/audiobook/c8d73693…?s=J1F",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>/audiobook",
+   "shots": [
+    "08-ekran-pered-goto-listen-audiobook-c8d736.jpg",
+    "08-ekran-pered-goto-listen-audiobook-c8d736-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/listen/audiobook/c8d73693…",
+   "shots": [
+    "09-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

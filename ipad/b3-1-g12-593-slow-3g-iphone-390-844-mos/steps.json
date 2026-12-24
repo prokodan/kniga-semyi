@@ -1,0 +1,194 @@
+{
+ "scenario": "#593: Slow 3G, iPhone 390×844 — мостик + вопрос из библиотеки звучат синтезом; следующий вопрос — синтезом, браузер молчит",
+ "file": "b3-1-g12",
+ "role": "семья",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /admin/voice",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "02-ekran-pered-goto-admin-voice.jpg",
+    "02-ekran-pered-goto-admin-voice-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByRole('button', { name: /Запустить на сервере|Продолжить",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/admin/voice",
+   "shots": [
+    "03-ekran-pered-click-getbyrole-button-name.jpg",
+    "03-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/voice",
+   "shots": [
+    "04-ekran-pered-reload-object-object.jpg",
+    "04-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «check» locator('[data-take-picker]').first().getByRole('radio').nth",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/voice",
+   "shots": [
+    "05-ekran-pered-check-locator-data-take-pick.jpg",
+    "05-ekran-pered-check-locator-data-take-pick-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «check» locator('[data-take-picker]').first().getByRole('radio').nth",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/voice",
+   "shots": [
+    "06-ekran-pered-check-locator-data-take-pick.jpg",
+    "06-ekran-pered-check-locator-data-take-pick-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «check» locator('[data-take-picker]').nth(1).getByRole('radio').nth(",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/voice",
+   "shots": [
+    "07-ekran-pered-check-locator-data-take-pick.jpg",
+    "07-ekran-pered-check-locator-data-take-pick-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «check» locator('[data-take-picker]').nth(2).getByRole('radio').nth(",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/voice",
+   "shots": [
+    "08-ekran-pered-check-locator-data-take-pick.jpg",
+    "08-ekran-pered-check-locator-data-take-pick-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/voice",
+   "shots": [
+    "09-ekran-pered-reload-object-object.jpg",
+    "09-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «check» locator('[data-take-picker]').first().getByRole('radio').fir",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/voice",
+   "shots": [
+    "10-ekran-pered-check-locator-data-take-pick.jpg",
+    "10-ekran-pered-check-locator-data-take-pick-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «check» locator('[data-take-picker]').nth(1).getByRole('radio').firs",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/voice",
+   "shots": [
+    "11-ekran-pered-check-locator-data-take-pick.jpg",
+    "11-ekran-pered-check-locator-data-take-pick-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «check» locator('[data-take-picker]').nth(2).getByRole('radio').firs",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/voice",
+   "shots": [
+    "12-ekran-pered-check-locator-data-take-pick.jpg",
+    "12-ekran-pered-check-locator-data-take-pick-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «goto» /start?country=KZ&pack=koryo",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/voice",
+   "shots": [
+    "13-ekran-pered-goto-start-country-kz-pack-k.jpg",
+    "13-ekran-pered-goto-start-country-kz-pack-k-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /знает, что (его|её|его \\(её\\)",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "14-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "14-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "15-gotovyy-test-upal-upal.jpg",
+    "15-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Test timeout of 240000ms exceeded."
+  }
+ ],
+ "books": [],
+ "site": []
+}

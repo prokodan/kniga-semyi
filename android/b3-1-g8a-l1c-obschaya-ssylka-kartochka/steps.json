@@ -1,0 +1,146 @@
+{
+ "scenario": "Л1c: общая ссылка — карточка, листы, контракт формы, книга создаётся",
+ "file": "b3-1-g8a",
+ "role": "гость",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('start-row-spoken-change')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-start-row.jpg",
+    "01-ekran-pered-click-getbytestid-start-row-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «check» getByTestId('sheet-spoken').getByRole('radio', { name: 'По-р",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "02-ekran-pered-check-getbytestid-sheet-spok.jpg",
+    "02-ekran-pered-check-getbytestid-sheet-spok-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByTestId('sheet-spoken-done')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "03-ekran-pered-click-getbytestid-sheet-spok.jpg",
+    "03-ekran-pered-click-getbytestid-sheet-spok-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByTestId('sheet-book').getByTestId('book-lang-kk')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "04-ekran-pered-click-getbytestid-sheet-book.jpg",
+    "04-ekran-pered-click-getbytestid-sheet-book-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByTestId('start-kz-hint')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "05-ekran-pered-click-getbytestid-start-kz-h.jpg",
+    "05-ekran-pered-click-getbytestid-start-kz-h-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «check» getByTestId('sheet-packs').getByRole('radio', { name: 'Казах",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "06-ekran-pered-check-getbytestid-sheet-pack.jpg",
+    "06-ekran-pered-check-getbytestid-sheet-pack-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByTestId('sheet-packs-done')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "07-ekran-pered-click-getbytestid-sheet-pack.jpg",
+    "07-ekran-pered-click-getbytestid-sheet-pack-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /знает, что (его|её|его \\(её\\)",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "08-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "08-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «click» getByTestId('start-email-later')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "09-ekran-pered-click-getbytestid-start-emai.jpg",
+    "09-ekran-pered-click-getbytestid-start-emai-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "10-ekran-pered-click-getbyrole-button-name.jpg",
+    "10-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "11-konec-gotovogo-testa.jpg",
+    "11-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

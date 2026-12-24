@@ -1,0 +1,134 @@
+{
+ "scenario": "kk | en: глава на языках книги, без русского; правка абзаца — ручная правка",
+ "file": "b3-1-g9",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «goto» /f/…/chapter/roots",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "01-ekran-pered-goto-f-chapter-roots.jpg",
+    "01-ekran-pered-goto-f-chapter-roots-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /f/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "02-ekran-pered-goto-f.jpg",
+    "02-ekran-pered-goto-f-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки ниже 48 px (2): «Апам» 26, «Көкем» 26"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «goto» /f/…/chapter/roots",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "03-ekran-pered-goto-f-chapter-roots.jpg",
+    "03-ekran-pered-goto-f-chapter-roots-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /f/…/chapter/roots",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "04-ekran-pered-goto-f-chapter-roots.jpg",
+    "04-ekran-pered-goto-f-chapter-roots-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки ниже 48 px (2): «Апам» 26, «Көкем» 26"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByTestId('chapter-edit').getByTestId('chapter-para-edit-1",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "05-ekran-pered-click-getbytestid-chapter-ed.jpg",
+    "05-ekran-pered-click-getbytestid-chapter-ed-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки ниже 48 px (2): «Апам» 26, «Көкем» 26"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByTestId('chapter-edit').getByTestId('chapter-edit-save')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "06-ekran-pered-click-getbytestid-chapter-ed.jpg",
+    "06-ekran-pered-click-getbytestid-chapter-ed-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки ниже 48 px (2): «Апам» 26, «Көкем» 26"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "07-ekran-pered-reload-object-object.jpg",
+    "07-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки ниже 48 px (2): «Апам» 26, «Көкем» 26"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» getByTestId('chapter-langs').first().getByRole('tab', { name",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "08-ekran-pered-click-getbytestid-chapter-la.jpg",
+    "08-ekran-pered-click-getbytestid-chapter-la-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки ниже 48 px (2): «Апам» 26, «Көкем» 26"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/chapter/roots",
+   "shots": [
+    "09-konec-gotovogo-testa.jpg",
+    "09-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

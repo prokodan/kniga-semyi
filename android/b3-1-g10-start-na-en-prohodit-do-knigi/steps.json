@@ -1,0 +1,27 @@
+{
+ "scenario": "/start на en проходит до книги",
+ "file": "b3-1-g10",
+ "role": "семья",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "01-gotovyy-test-upal-upal.jpg",
+    "01-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(locator).toHaveValue(expected) failed\n\nLocator:  getByLabel('What shall we call the book?')\nExpected: \"Maria Ivanova — книга семьи\"\nReceived: \"The Ivanova Family\"\nTimeout:  20000ms\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

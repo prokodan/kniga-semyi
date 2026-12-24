@@ -1,0 +1,37 @@
+{
+ "scenario": "«Добавить язык»: галочка, поставленная до гидрации, включает оплату",
+ "file": "b3-1-g11",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «check» getByRole('checkbox', { name: 'Согласен' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>/lang",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.waitForLoadState: Timeout 10000ms exceeded."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/checkout/<ссылка>/lang",
+   "shots": [
+    "02-konec-gotovogo-testa.jpg",
+    "02-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

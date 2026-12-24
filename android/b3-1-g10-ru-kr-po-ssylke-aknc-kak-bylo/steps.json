@@ -1,0 +1,27 @@
+{
+ "scenario": "RU + KR по ссылке АКНЦ: как было — снимки /start, /f, согласие",
+ "file": "b3-1-g10",
+ "role": "семья",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 3,
+   "page": "/start",
+   "shots": [
+    "01-gotovyy-test-upal-upal.jpg",
+    "01-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(locator).toBeChecked() failed\n\nLocator: getByRole('checkbox', { name: 'Корё-сарам' })\nExpected: checked\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

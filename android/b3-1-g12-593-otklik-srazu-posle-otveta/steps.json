@@ -1,0 +1,71 @@
+{
+ "scenario": "#593: отклик сразу после ответа; живой синтез готовится 6 с (iPhone 390×844) — фраза-ожидание, затем синтез; браузер молчит",
+ "file": "b3-1-g12",
+ "role": "семья",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /admin/voice",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "02-ekran-pered-goto-admin-voice.jpg",
+    "02-ekran-pered-goto-admin-voice-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByText('Запасной способ: генерировать из этой вкладки')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/voice",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.screenshot: Timeout 30000ms exceeded."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByRole('button', { name: /Сгенерировать библиотеку/ })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/voice",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.screenshot: Timeout 30000ms exceeded."
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 1,
+   "page": "/admin/voice",
+   "shots": [],
+   "remarks": [
+    "снимок не вышел: page.screenshot: Execution context was destroyed, most likely because of a navigation"
+   ],
+   "error": "Test timeout of 240000ms exceeded."
+  }
+ ],
+ "books": [],
+ "site": []
+}

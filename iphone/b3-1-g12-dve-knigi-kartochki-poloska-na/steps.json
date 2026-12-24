@@ -1,0 +1,194 @@
+{
+ "scenario": "две книги: карточки, полоска на каждом экране, переключение; рассказ — в ту книгу, что на экране",
+ "file": "b3-1-g12",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /знает, что (его|её|его \\(её\\)",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "01-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "01-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "02-ekran-pered-click-getbyrole-button-name.jpg",
+    "02-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByTestId('auth-verify')",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/start",
+   "shots": [
+    "03-ekran-pered-click-getbytestid-auth-verif.jpg",
+    "03-ekran-pered-click-getbytestid-auth-verif-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /account",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "04-ekran-pered-goto-account.jpg",
+    "04-ekran-pered-goto-account-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «goto» /f/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account",
+   "shots": [
+    "05-ekran-pered-goto-f.jpg",
+    "05-ekran-pered-goto-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «goto» /f/…/tree",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "06-ekran-pered-goto-f-tree.jpg",
+    "06-ekran-pered-goto-f-tree-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «goto» /f/…/names",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/tree",
+   "shots": [
+    "07-ekran-pered-goto-f-names.jpg",
+    "07-ekran-pered-goto-f-names-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «goto» /checkout/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>/names",
+   "shots": [
+    "08-ekran-pered-goto-checkout.jpg",
+    "08-ekran-pered-goto-checkout-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «goto» /checkout/…/plan",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>",
+   "shots": [
+    "09-ekran-pered-goto-checkout-plan.jpg",
+    "09-ekran-pered-goto-checkout-plan-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «goto» /extras/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/checkout/<ссылка>/plan",
+   "shots": [
+    "10-ekran-pered-goto-extras.jpg",
+    "10-ekran-pered-goto-extras-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «goto» /book/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/extras/<ссылка>",
+   "shots": [
+    "11-ekran-pered-goto-book.jpg",
+    "11-ekran-pered-goto-book-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «goto» /record/…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/book/<ссылка>",
+   "shots": [
+    "12-ekran-pered-goto-record.jpg",
+    "12-ekran-pered-goto-record-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «goto» /f/…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "13-ekran-pered-goto-f.jpg",
+    "13-ekran-pered-goto-f-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «click» getByTestId('book-bar-open')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "14-ekran-pered-click-getbytestid-book-bar-o.jpg",
+    "14-ekran-pered-click-getbytestid-book-bar-o-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/record/<ссылка>",
+   "shots": [
+    "15-konec-gotovogo-testa.jpg",
+    "15-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

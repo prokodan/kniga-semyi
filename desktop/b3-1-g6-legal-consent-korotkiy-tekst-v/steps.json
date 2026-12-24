@@ -1,0 +1,50 @@
+{
+ "scenario": "/legal/consent: короткий текст, версия и «Назад» на страницу, откуда пришли",
+ "file": "b3-1-g6",
+ "role": "гость",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «goto» /legal/consent?from=%2Fstart",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "01-ekran-pered-goto-legal-consent-from-2fst.jpg",
+    "01-ekran-pered-goto-legal-consent-from-2fst-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByRole('button', { name: '← Назад' }).first()",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/legal/consent",
+   "shots": [
+    "02-ekran-pered-click-getbyrole-button-name.jpg",
+    "02-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "03-konec-gotovogo-testa.jpg",
+    "03-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,144 @@
+{
+ "scenario": "шапка экранов аккаунта: кружок и меню на /account, «Покупках», «Настройках», «Безопасности» и в приглашении",
+ "file": "b3-1-g7",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /знает, что (его|её|его \\(её\\)",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "01-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "01-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "02-ekran-pered-click-getbyrole-button-name.jpg",
+    "02-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByTestId('auth-verify')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "03-ekran-pered-click-getbytestid-auth-verif.jpg",
+    "03-ekran-pered-click-getbytestid-auth-verif-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /account",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "04-ekran-pered-goto-account.jpg",
+    "04-ekran-pered-goto-account-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «goto» /account/orders",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account",
+   "shots": [
+    "05-ekran-pered-goto-account-orders.jpg",
+    "05-ekran-pered-goto-account-orders-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «goto» /account/settings",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/orders",
+   "shots": [
+    "06-ekran-pered-goto-account-settings.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «goto» /account/security",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/settings",
+   "shots": [
+    "07-ekran-pered-goto-account-security.jpg",
+    "07-ekran-pered-goto-account-security-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «goto» /account/invite",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/security",
+   "shots": [
+    "08-ekran-pered-goto-account-invite.jpg",
+    "08-ekran-pered-goto-account-invite-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «goto» /account/settings",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/invite",
+   "shots": [
+    "09-ekran-pered-goto-account-settings.jpg",
+    "09-ekran-pered-goto-account-settings-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByTestId('account-nav-avatar')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/settings",
+   "shots": [
+    "10-ekran-pered-click-getbytestid-account-na.jpg",
+    "10-ekran-pered-click-getbytestid-account-na-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/orders",
+   "shots": [
+    "11-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

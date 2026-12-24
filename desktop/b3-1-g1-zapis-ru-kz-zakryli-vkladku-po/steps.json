@@ -1,0 +1,39 @@
+{
+ "scenario": "запись (RU + KZ): закрыли вкладку посреди записи → запись цела; «Пропустить» не сбрасывает запись",
+ "file": "b3-1-g1",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «uncheck» getByRole('checkbox', { name: 'Корё-сарам' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "01-ekran-pered-uncheck-getbyrole-checkbox-n.jpg",
+    "01-ekran-pered-uncheck-getbyrole-checkbox-n-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "02-gotovyy-test-upal-upal.jpg",
+    "02-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Test timeout of 480000ms exceeded."
+  }
+ ],
+ "books": [],
+ "site": []
+}

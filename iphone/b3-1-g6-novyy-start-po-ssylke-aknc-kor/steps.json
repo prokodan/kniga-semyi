@@ -1,0 +1,27 @@
+{
+ "scenario": "новый /start по ссылке АКНЦ: корё-сарам и RU + KR, имя по-корейски",
+ "file": "b3-1-g6",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 3,
+   "page": "/start",
+   "shots": [
+    "01-gotovyy-test-upal-upal.jpg",
+    "01-gotovyy-test-upal-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(locator).toHaveText(expected) failed\n\nLocator: getByTestId('start-summary')\nExpected: \"Рассказ: по-русски, иногда на корё мар · Книга: русский и корейский\"\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

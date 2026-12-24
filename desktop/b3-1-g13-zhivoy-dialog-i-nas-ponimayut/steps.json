@@ -1,0 +1,185 @@
+{
+ "scenario": "«Живой диалог» и «Нас понимают?»: оценки реплик; запись — только с согласием",
+ "file": "b3-1-g13",
+ "role": "носитель",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "/admin",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /admin/languages/en/phrases",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "02-ekran-pered-goto-admin-languages-en-phra.jpg",
+    "02-ekran-pered-goto-admin-languages-en-phra-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByTestId('new-task-dialog-en')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/languages/en/phrases",
+   "shots": [
+    "03-ekran-pered-click-getbytestid-new-task-d.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /admin/languages/en/asr",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/languages/en/phrases",
+   "shots": [
+    "04-ekran-pered-goto-admin-languages-en-asr.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByTestId('new-task-asr-en')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/languages/en/asr",
+   "shots": [
+    "05-ekran-pered-click-getbytestid-new-task-a.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «goto» /review/<ссылка>",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/languages/en/asr",
+   "shots": [
+    "06-ekran-pered-goto-review-cyv5ymh7ysvr16um.jpg",
+    "06-ekran-pered-goto-review-cyv5ymh7ysvr16um-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByTestId('n2-start')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "07-ekran-pered-click-getbytestid-n2-start.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» getByTestId('n2-natural-yes')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "08-ekran-pered-click-getbytestid-n2-natural.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «click» getByTestId('n2-natural-yes')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "09-ekran-pered-click-getbytestid-n2-natural.jpg",
+    "09-ekran-pered-click-getbytestid-n2-natural-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByTestId('n2-natural-yes')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "10-ekran-pered-click-getbytestid-n2-natural.jpg",
+    "10-ekran-pered-click-getbytestid-n2-natural-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «click» getByTestId('n2-natural-yes')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "11-ekran-pered-click-getbytestid-n2-natural.jpg",
+    "11-ekran-pered-click-getbytestid-n2-natural-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «click» getByTestId('n2-natural-yes')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "12-ekran-pered-click-getbytestid-n2-natural.jpg",
+    "12-ekran-pered-click-getbytestid-n2-natural-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «goto» /review/<ссылка>",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "13-ekran-pered-goto-review-1dv6trmxcjswqxmk.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «click» getByTestId('n2-start')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "14-ekran-pered-click-getbytestid-n2-start.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "15-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
