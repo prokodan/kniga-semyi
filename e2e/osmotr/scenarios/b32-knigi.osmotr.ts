@@ -57,9 +57,20 @@ osmotr("Мои книги: пусто, одна, две, чужая", { role: "�
       await osm.login(mail, p);
       await uchastnik(mail, a.id, role);
       await p.goto("/account");
-      await expect(p.getByText("Откройте книгу по ссылке из сообщения.")).toBeVisible();
+      const card = p.getByTestId("account-book").filter({ has: p.locator(`[data-role="${role}"]`) });
+      await expect(card).toHaveCount(1);
+      const slova = await card.getByText("Откройте книгу по ссылке из сообщения.").count();
+      // с базой личная ссылка участника создаётся сама (memberLinkToken) — тогда вместо слов кнопка
+      osm.note(slova ? "слова «Откройте книгу по ссылке из сообщения.»" : "кнопка «Открыть книгу»: личную ссылку сайт создал сам");
+      if (!slova) await expect(card.getByTestId("account-book-open")).toBeVisible();
       await expect(p.getByTestId("account-links-link")).toHaveCount(0);
       await expect(p.getByTestId("account-rod-link")).toHaveCount(0);
+    }, { page: p });
+    await osm.check(`3-05 ${slovo}: книга из кабинета открывается`, async () => {
+      if (!(await p.getByTestId("account-book-open").count())) return;
+      await p.getByTestId("account-book-open").click();
+      await expect(p).toHaveURL(/\/f\//);
+      await p.goto("/account");
     }, { page: p });
     await osm.check(`3-05 ${slovo}: «Участники и книга» открывается`, async () => {
       await p.getByTestId("account-book-settings").click();
