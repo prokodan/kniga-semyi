@@ -1,0 +1,45 @@
+{
+ "scenario": "П-02 Нет сети: старт, оплата и вопрос говорят по-русски",
+ "file": "b3-1-s1",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Оплата без сети: понятная ошибка",
+   "status": "упал",
+   "ms": 733,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "01-oplata-bez-seti-ponyatnaya-oshibka-upal.jpg",
+    "01-oplata-bez-seti-ponyatnaya-oshibka-upal-ves.jpg"
+   ],
+   "remarks": [
+    "сообщение: «Load failed»"
+   ],
+   "error": "expect(received).not.toMatch(expected)\n\nExpected pattern: not /Failed to fetch|Load failed|NetworkError|network connection was lost|TypeError|Internal Server Error/i\nReceived string:      \"Load failed\""
+  },
+  {
+   "n": 2,
+   "title": "«Создать книгу» без сети: понятная ошибка",
+   "status": "упал",
+   "ms": 15558,
+   "page": "/start",
+   "shots": [
+    "02-sozdat-knigu-bez-seti-ponyatnaya-oshibka-upal.jpg",
+    "02-sozdat-knigu-bez-seti-ponyatnaya-oshibka-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByRole('alert').filter({ hasText: /\\S/ }).first()\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error",
+  "консоль: Failed to fetch RSC payload for http://localhost:3000/checkout/<скрыто>?plan=digital-1. Falling back to browser navigation. TypeError: Load failed"
+ ]
+}

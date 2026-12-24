@@ -1,0 +1,54 @@
+{
+ "scenario": "П-05 Сказка 2.0 на турецком: предложена и пишется",
+ "file": "b3-1-s1",
+ "role": "семья",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Сказка написана",
+   "status": "прошёл",
+   "ms": 838,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "01-skazka-napisana.jpg"
+   ],
+   "remarks": [
+    "покупка 200 {\"kind\":\"tale2\",\"threshold\":{\"sections\":7,\"needSections\":4,\"stories\":12,\"needStories\":12,\"open\":true},\"access\":{\"open\":true,\"source\":\"purchase\",\"rewritesLeft\":1; письмо 403 {\"error\":\"locked\",\"message\":\"Подарок откроется, когда книга будет записана целиком: осталось 11 тем в 6 разделах.\"}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Türkçe: сказка открылась на турецком",
+   "status": "прошёл",
+   "ms": 13,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "02-t-rk-e-skazka-otkrylas-na-tureckom.jpg"
+   ],
+   "remarks": [
+    "вкладка Türkçe есть: false"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "PDF сказки на турецком отдаётся",
+   "status": "упал",
+   "ms": 16,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "03-pdf-skazki-na-tureckom-otdaetsya-upal.jpg"
+   ],
+   "remarks": [
+    "PDF tr: 400"
+   ],
+   "error": "expect(received).toBeLessThan(expected)\n\nExpected: < 400\nReceived:   400"
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,54 @@
+{
+ "scenario": "П-04 Читатель на странице рассказа: нет кнопок правки",
+ "file": "b3-1-s1",
+ "role": "читатель",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Рассказ у читателя: ничего лишнего",
+   "status": "упал",
+   "ms": 20228,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "01-rasskaz-u-chitatelya-nichego-lishnego-upal.jpg",
+    "01-rasskaz-u-chitatelya-nichego-lishnego-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByRole('heading', { level: 1 })\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 2,
+   "title": "Читатель нажал правку (a[href*='/names']): куда попал",
+   "status": "прошёл",
+   "ms": 369,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "02-chitatel-nazhal-pravku-a-href-names-kuda.jpg"
+   ],
+   "remarks": [
+    "открылось: В Книга: Вымышленная Мария ▾ O ← Глава «Корни» КНИГА СЕМЬИ В Вымышленная Мария КОРНИ Откуда мы «Отец говорил: корень у нас там, а жить нам здесь.» Мои родители родились на Дальнем Востоке, под Владивостоком. В тридцать седьмом году их посад"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Читатель нажал правку (a[href*='/draft/']): куда попал",
+   "status": "прошёл",
+   "ms": 330,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "03-chitatel-nazhal-pravku-a-href-draft-kuda.jpg",
+    "03-chitatel-nazhal-pravku-a-href-draft-kuda-ves.jpg"
+   ],
+   "remarks": [
+    "открылось: В Книга: Вымышленная Мария ▾ O ← Глава «Корни» КНИГА СЕМЬИ В Вымышленная Мария КОРНИ Откуда мы «Отец говорил: корень у нас там, а жить нам здесь.» Мои родители родились на Дальнем Востоке, под Владивостоком. В тридцать седьмом году их посад"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

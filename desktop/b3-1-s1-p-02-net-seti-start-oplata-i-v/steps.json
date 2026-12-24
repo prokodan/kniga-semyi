@@ -1,0 +1,42 @@
+{
+ "scenario": "П-02 Нет сети: старт, оплата и вопрос говорят по-русски",
+ "file": "b3-1-s1",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Оплата без сети: понятная ошибка",
+   "status": "упал",
+   "ms": 15965,
+   "page": "/",
+   "shots": [
+    "01-oplata-bez-seti-ponyatnaya-oshibka-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByRole('alert').filter({ hasText: /\\S/ }).first()\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 2,
+   "title": "«Создать книгу» без сети: понятная ошибка",
+   "status": "упал",
+   "ms": 15440,
+   "page": "/start",
+   "shots": [
+    "02-sozdat-knigu-bez-seti-ponyatnaya-oshibka-upal.jpg",
+    "02-sozdat-knigu-bez-seti-ponyatnaya-oshibka-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByRole('alert').filter({ hasText: /\\S/ }).first()\nExpected: visible\nTimeout: 15000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  "консоль: Failed to fetch RSC payload for http://localhost:3000/checkout/<скрыто>?plan=digital-1. Falling back to browser navigation. TypeError: Failed to fetch\n    at n (http://localhost:3000/_next/static/chunks/00t6zuez0hszv.js:2:36420)\n    at M (http://localhost:3000/_next/static/chunks/00t6zuez0h"
+ ]
+}

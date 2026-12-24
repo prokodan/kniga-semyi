@@ -1,0 +1,82 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.52:3000
+[32m[1m✓[22m[39m Ready in 105ms
+[32m[1m✓[22m[39m Running next.config.ts took 39ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 24 стр., 215 КБ, 972 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 927 мс
+[31m[1m⨯[22m[39m URIError: URI malformed
+    at decodeURIComponent (<anonymous>)
+    at s (.next/server/chunks/_0hrrxgq1o80bl._.js:1:163)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[mail] console login_code h:e4f12943
+[mail] console owner_claimed h:e4f12943
+[sql] область pipeline: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[mail] console login_code h:5eff3b10
+[mail] console owner_claimed h:5eff3b10
+[sql] область staff: Kysely (unknown)
+[mail] console deletion_scheduled h:5eff3b10
+[cabinet] удаление b05483c5 запланировано (владелец) на 2026-12-31
+[sql] область voice: Kysely (unknown)
+[interview] touch: 20 мс, полнота 17 мс, ожидание 0 мс из 700 — успел: записей 0
+[tick] расписание: stories.stuck, chapters.due, chapters.queue, centers.night, centers.elders, centers.handover, centers.charge, centers.balance_check, tales.due, ai_cache.purge, payments.reconcile, families.deletion_due, keys.dek_rotate_sweep, auth.cleanup, rod.notify, bot.alerts, quality.digest; выполнено 18/18 (stories.stuck×1, mail.lifecycle×2, chapters.due×1, chapters.queue×1, centers.night×1, centers.handover×1, centers.elders×1, centers.balance_check×1, centers.charge×1, tales.due×1, ai_cache.purge×1, payments.reconcile×1, families.deletion_due×1, keys.dek_rotate_sweep×1, bot.alerts×1, auth.cleanup×1, rod.notify×1); повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[tick] звено 2 цепочки пришло
+[jobs] quality-digest idle: текстов 0/0, новых 0
+[tick] расписание: —; выполнено 1/1 (quality.digest×1); повтор 0, dead 0
+[tick] расписание: mail.lifecycle; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0

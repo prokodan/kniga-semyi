@@ -1,0 +1,43 @@
+{
+ "scenario": "П-18 Промокод: нажал «Оплатить», пока код проверяется",
+ "file": "b3-1-s1",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Ссылка с промокодом, экран оплаты, код ещё проверяется",
+   "status": "прошёл",
+   "ms": 647,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "01-ssylka-s-promokodom-ekran-oplaty-kod-esc.jpg",
+    "01-ssylka-s-promokodom-ekran-oplaty-kod-esc-ves.jpg"
+   ],
+   "remarks": [
+    "кнопка во время проверки: «Оплатить (демо)», активна: true"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Нажал сразу: скидка в заказе есть или кнопка подождала",
+   "status": "упал",
+   "ms": 218,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "02-nazhal-srazu-skidka-v-zakaze-est-ili-kno-upal.jpg",
+    "02-nazhal-srazu-skidka-v-zakaze-est-ili-kno-upal-ves.jpg"
+   ],
+   "remarks": [
+    "заказов 1: amount_kzt=12900; проверок кода задержано 1"
+   ],
+   "error": "expect(received).toMatch(expected)\n\nExpected pattern: /11920/\nReceived string:  \"amount_kzt=12900\""
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,13 @@
+{
+ "scenario": "П-16 Правка главы: подпись турецкой вкладки",
+ "file": "b3-1-s1",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,62 @@
+{
+ "scenario": "П-26 Книга удаляется: QR рассказа и голоса родного",
+ "file": "b3-1-s1",
+ "role": "гость с QR",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "До удаления QR голоса открывается",
+   "status": "прошёл",
+   "ms": 221,
+   "page": "/listen/voice/adb2be08…/41998727…",
+   "shots": [
+    "01-do-udaleniya-qr-golosa-otkryvaetsya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Владелец просит удалить книгу",
+   "status": "прошёл",
+   "ms": 486,
+   "page": "/account/books/adb2be08…",
+   "shots": [
+    "02-vladelec-prosit-udalit-knigu.jpg",
+    "02-vladelec-prosit-udalit-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Ссылка семьи во время удаления",
+   "status": "прошёл",
+   "ms": 94,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-ssylka-sem-i-vo-vremya-udaleniya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "QR голоса родного во время удаления закрыт",
+   "status": "упал",
+   "ms": 56,
+   "page": "/listen/voice/adb2be08…/41998727…",
+   "shots": [
+    "04-qr-golosa-rodnogo-vo-vremya-udaleniya-za-upal.jpg"
+   ],
+   "remarks": [
+    "ответ 200"
+   ],
+   "error": "expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not 200"
+  }
+ ],
+ "books": [],
+ "site": []
+}

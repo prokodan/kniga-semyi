@@ -1,0 +1,50 @@
+{
+ "scenario": "П-01 Рецепт: записал ответ и закрыл вкладку до отправки",
+ "file": "b3-1-s1",
+ "role": "рассказчик",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Открыл «Рецепт семьи», начал",
+   "status": "прошёл",
+   "ms": 1084,
+   "page": "/record/<скрыто>/recipe",
+   "shots": [
+    "01-otkryl-recept-sem-i-nachal.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Записал ответ, остановил, но не отправил",
+   "status": "прошёл",
+   "ms": 6130,
+   "page": "/record/<скрыто>/recipe",
+   "shots": [
+    "02-zapisal-otvet-ostanovil-no-ne-otpravil.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Закрыл и открыл снова: запись на месте",
+   "status": "упал",
+   "ms": 10302,
+   "page": "/record/<скрыто>/recipe",
+   "shots": [
+    "03-zakryl-i-otkryl-snova-zapis-na-meste-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText(/не успели отправить/)\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": [
+  "ошибка страницы: Failed to read the 'localStorage' property from 'Window': Access is denied for this document."
+ ]
+}
