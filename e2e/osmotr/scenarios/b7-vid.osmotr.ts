@@ -1,6 +1,6 @@
 // Б7: что движется, прыгает, мелкое и обрезано на каждом экране — обычно и при «уменьшить движение»; обводка по Tab.
 import { adminLogin } from "../../support";
-import { center, bookFromTablet, bookRow, LATER, ready, tablet, whole } from "../b33";
+import { center, bookFromTablet, LATER, ready, tablet, whole } from "../b33";
 import { newBook, pay, readyStories, chapters, signedIn } from "../b31";
 import { eye, focusRing, look } from "../b7";
 import { type Osm, osmotr } from "../stand";
@@ -58,7 +58,7 @@ osmotr("Центр: сайт и кабинет", { role: "руководител
   const { page: k } = await tablet(osm, c.org);
   const fam = await bookFromTablet(k.request, "Б7 Вымышленная Вера", LATER);
   await ready(fam);
-  const id = String((await bookRow(fam))?.id ?? "");
+  const id = fam;
   await krug(osm, page, [
     ["Центрам", "/centers"], ["Заявка центра", "/centers/start"], ["Кабинет", "/center"], ["Книги", "/center/books"], ["Карточка книги", `/center/books/${id}`], ["Передача", `/center/books/${id}/handover`],
     ["Ссылки", "/center/links"], ["Баланс", "/center/balance"], ["Пополнить", "/center/balance/buy"], ["Печать", "/center/print"], ["Планшеты", "/center/tablets"], ["Волонтёры", "/center/volunteers"],

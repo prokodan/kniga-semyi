@@ -240,9 +240,10 @@ export async function knopka(osm: Osm, page: Page, a: Act) {
       if (a.shot && i === 1) await osm.step(`${a.name}: нажали, ответа нет`, async () => undefined, { page });
       if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2).catch(() => undefined);
       await page.waitForTimeout(400);
-      osm.note(`КНОПКА ${JSON.stringify({ n: a.name, raz: i, bylo: was, cherez150: at150, cherez1s: at1, novoe: fresh, zaprosov: n1, posle_vtorogo: h.count() })}`);
+      const n2 = h.count();
       h.go();
-      await page.waitForTimeout(1200);
+      await page.waitForTimeout(2500); // серверные действия стоят в очереди: второе уходит, когда ответили на первое
+      osm.note(`КНОПКА ${JSON.stringify({ n: a.name, raz: i, bylo: was, cherez150: at150, cherez1s: at1, novoe: fresh, zaprosov: n1, posle_vtorogo: n2, vsego: h.count() })}`);
       await h.off();
     }, { page, shot: false });
 }

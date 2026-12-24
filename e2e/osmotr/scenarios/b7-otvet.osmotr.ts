@@ -50,15 +50,17 @@ osmotr("Кнопки семьи: вход, старт, оплата", { role: "�
 });
 
 osmotr("Кнопки семьи: запись и правки", { role: "рассказчик", timeoutMin: 16 }, async ({ page, osm }) => {
-  const f = await newBook(osm, page, { what: "запись" });
+  let n = 0;
+  const f0 = await newBook(osm, page, { what: "запись" });
+  const fresh = async () => (await newBook(osm, page, { what: `запись ${++n}` })).token; // после ответа вопрос другой: каждому разу своя книга
   await vse(osm, page, [
     {
       name: "Отправить рассказ",
-      open: async () => { await page.goto(`/record/${f.token}`); const i = page.locator('input[type="file"]'); await i.waitFor({ state: "attached", timeout: 40_000 }); await i.setInputFiles(audioFile("rasskaz.wav", 8)); await page.getByRole("button", { name: "Отправить рассказ" }).waitFor(); },
+      open: async () => { await page.goto(`/record/${await fresh()}`); const i = page.locator('input[type="file"]'); await i.waitFor({ state: "attached", timeout: 40_000 }); await i.setInputFiles(audioFile("rasskaz.wav", 8)); await page.getByRole("button", { name: "Отправить рассказ" }).waitFor(); },
       button: () => page.locator('[data-testid="record-send"], main button:has-text("Отправ")'), shot: true,
     },
-    { name: "Рецепт: начать", open: async () => { await page.goto(`/record/${f.token}/recipe`); await idle(page); }, button: () => page.getByTestId("recipe-begin") },
-    { name: "Имена: добавить", open: async () => { await page.goto(`/f/${f.token}/names`); await idle(page); await page.locator("main input[type=text]:visible, main input:not([type]):visible").last().fill("Вымышлёнок"); }, button: () => page.locator('main button:has-text("Доб")').last() },
+    { name: "Рецепт: начать", open: async () => { await page.goto(`/record/${await fresh()}/recipe`); await idle(page); }, button: () => page.getByTestId("recipe-begin") },
+    { name: "Имена: добавить", open: async () => { await page.goto(`/f/${f0.token}/names`); await idle(page); await page.locator('main input[name="name_ru"]').last().fill("Вымышлёнок"); }, button: () => page.locator('main button.self-start:not([type="submit"])').last() },
   ], ["Отправить рассказ"]);
 });
 
