@@ -354,8 +354,14 @@ osmotr("Род: три семьи, второй Род, исключённые",
     osm.note(`варианты: ${(await page.getByTestId("rod-where").innerText()).replace(/\n+/g, " | ")}`);
   });
   if (confirm) {
-    await osm.check("4-14 «Отдельный Род» среди вариантов", async () => {
-      await expect(page.getByText(/Отдельный Род/)).toBeVisible();
+    // по спецификации (ROD.md §3, строка 11) его выбирает пригласивший, когда создаёт ссылку: «В какой Род вы зовёте?»
+    await osm.check("4-14 «Отдельный Род» предлагают на приглашении", async () => {
+      if (await page.getByText(/Отдельный Род/).count()) return;
+      osm.note("на экране «В какой Род войдёт эта семья?» «Отдельного Рода» нет, только два своих");
+      const p = await page.context().newPage();
+      await p.goto(`/account/rod/invite?book=${h.id}&person=${h.person("Цай Галина")}&step=2`);
+      await expect(p.getByText(/Отдельный Род/).first()).toBeAttached();
+      await p.close();
     });
     const u = page.url();
     await osm.check("4-14 Без выбора не пускает, с выбором — вошла", async () => {
@@ -415,8 +421,11 @@ osmotr("Род: исключённую семью зовёт другая", { ro
     const l = await priglasit(osm, page, h, "Цай Борис");
     await third.goto(put(l));
     await zapros(third);
-    if (await third.getByTestId("rod-second-step").isVisible().catch(() => false)) {
-      await third.getByTestId("rod-ok").check();
+    // книга сватов уже в «Отдельном Роде» — сначала второй шаг
+    const vtoroy = third.getByTestId("rod-second-step");
+    await expect(vtoroy.or(third.getByTestId("rod-notice"))).toBeVisible();
+    if (await vtoroy.isVisible()) {
+      await vtoroy.getByTestId("rod-ok").check();
       await third.getByTestId("rod-send").click();
     }
     await itog(third, "sent");
