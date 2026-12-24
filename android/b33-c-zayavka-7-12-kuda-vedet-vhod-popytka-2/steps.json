@@ -1,0 +1,52 @@
+{
+ "scenario": "7-12 Куда ведёт вход",
+ "file": "b33-c-zayavka",
+ "role": "владелец, руководитель",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Без центра",
+   "status": "прошёл",
+   "ms": 2312,
+   "page": "/account",
+   "shots": [
+    "01-bez-centra.jpg",
+    "01-bez-centra-ves.jpg"
+   ],
+   "remarks": [
+    "после входа: /account"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Один центр, своих книг нет",
+   "status": "прошёл",
+   "ms": 2383,
+   "page": "/center",
+   "shots": [
+    "02-odin-centr-svoih-knig-net.jpg"
+   ],
+   "remarks": [
+    "/account: /account; после входа: /center"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Центр и свои книги",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "8c734be6"
+ ],
+ "site": []
+}

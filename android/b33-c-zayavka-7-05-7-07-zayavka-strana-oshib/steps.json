@@ -1,0 +1,154 @@
+{
+ "scenario": "7-05…7-07 Заявка: страна, ошибки, вторая заявка",
+ "file": "b33-c-zayavka",
+ "role": "гость, руководитель",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Вход перед заявкой",
+   "status": "прошёл",
+   "ms": 704,
+   "page": "/centers/start",
+   "shots": [
+    "01-vhod-pered-zayavkoy.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "7-05 Выбор страны",
+   "status": "прошёл",
+   "ms": 120,
+   "page": "/centers/start",
+   "shots": [
+    "02-7-05-vybor-strany.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "7-05 «Россия»: закрыто с объяснением",
+   "status": "прошёл",
+   "ms": 236,
+   "page": "/centers/start",
+   "shots": [
+    "03-7-05-rossiya-zakryto-s-ob-yasneniem.jpg"
+   ],
+   "remarks": [
+    "Пока не можем подключить центры в России: сначала разместим данные в стране. Центр не создан, никакие данные о нём не сохранены. Выбрать другую страну На главную"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "7-05 Страна не та, откуда зашёл: переспрос",
+   "status": "прошёл",
+   "ms": 385,
+   "page": "/centers/start",
+   "shots": [
+    "04-7-05-strana-ne-ta-otkuda-zashel-perespro.jpg",
+    "04-7-05-strana-ne-ta-otkuda-zashel-perespro-ves.jpg"
+   ],
+   "remarks": [
+    "переспросили: false; Страна: Казахстан Изменить Название центра Его увидят семьи и сотрудники. Потом можно изменить. Что это за центр Культурный центр Община Музей Другое Город Контактное лицо: имя и фамилия Телефон Позвоним, только если останутся вопросы. Имя и телефон видит только наша команда. Отправить на проверку Ответим на почту. Пока можно настроить оформление и"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "7-06 Пустые поля: отправка",
+   "status": "прошёл",
+   "ms": 89,
+   "page": "/centers/start",
+   "shots": [
+    "05-7-06-pustye-polya-otpravka.jpg",
+    "05-7-06-pustye-polya-otpravka-ves.jpg"
+   ],
+   "remarks": [
+    "браузер подсветил: name, city, contact, phone"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "7-06 Неверный телефон",
+   "status": "прошёл",
+   "ms": 127,
+   "page": "/centers/start",
+   "shots": [
+    "06-7-06-nevernyy-telefon.jpg",
+    "06-7-06-nevernyy-telefon-ves.jpg"
+   ],
+   "remarks": [
+    "ошибка: «Проверьте телефон: цифры и код страны, например +7 700 000 00 00.»; город в поле: «Алматы», имя: «Пример Контактов»"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "7-06 Пустое имя",
+   "status": "прошёл",
+   "ms": 130,
+   "page": "/centers/start",
+   "shots": [
+    "07-7-06-pustoe-imya.jpg",
+    "07-7-06-pustoe-imya-ves.jpg"
+   ],
+   "remarks": [
+    "ошибка: «Напишите, с кем нам связаться.»; город в поле: «Алматы», имя: «»"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "7-06 Адрес сайта в названии",
+   "status": "прошёл",
+   "ms": 119,
+   "page": "/centers/start",
+   "shots": [
+    "08-7-06-adres-sayta-v-nazvanii.jpg",
+    "08-7-06-adres-sayta-v-nazvanii-ves.jpg"
+   ],
+   "remarks": [
+    "ошибка: «Напишите название центра, до 120 знаков и без ссылок.»; город в поле: «Алматы», имя: «Пример Контактов»"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Верная заявка ушла",
+   "status": "прошёл",
+   "ms": 166,
+   "page": "/center",
+   "shots": [
+    "09-vernaya-zayavka-ushla.jpg"
+   ],
+   "remarks": [
+    "письма: [mail] console login_code | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "7-07 Вторая заявка, пока первая на проверке",
+   "status": "прошёл",
+   "ms": 559,
+   "page": "/center",
+   "shots": [
+    "10-7-07-vtoraya-zayavka-poka-pervaya-na-pro.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "«Заявка уже у нас»",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/centers/start",
+   "shots": [
+    "11-zayavka-uzhe-u-nas.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

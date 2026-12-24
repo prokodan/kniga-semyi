@@ -1,0 +1,57 @@
+{
+ "scenario": "7-08, 7-97, 10-61, 7-30 Отклонили, подтвердили, пять шагов",
+ "file": "b33-c-zayavka",
+ "role": "руководитель, оператор",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-61 Контакт скрыт, «Показать имя и телефон»",
+   "status": "упал",
+   "ms": 20004,
+   "page": "/admin/centers/requests",
+   "shots": [
+    "01-10-61-kontakt-skryt-pokazat-imya-i-telef-upal.jpg",
+    "01-10-61-kontakt-skryt-pokazat-imya-i-telef-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).not.toContainText(expected) failed\n\nLocator: locator('[data-org=\"c6b0da10044329c1089d5\"]')\nExpected substring: not \"Контактов\"\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 2,
+   "title": "7-08 Отклонить с причиной",
+   "status": "упал",
+   "ms": 698096,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test ended.\nCall log:\n  - waiting for locator('[data-org=\"c6b0da10044329c1089d5\"]').locator('details').filter({ hasText: 'Отклонить' }).last().locator('summary')\n"
+  },
+  {
+   "n": 3,
+   "title": "7-08 Кабинет: причина, «Написать нам», подать снова",
+   "status": "упал",
+   "ms": 4,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 4,
+   "title": "7-08 Новая заявка после отказа",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": []
+}

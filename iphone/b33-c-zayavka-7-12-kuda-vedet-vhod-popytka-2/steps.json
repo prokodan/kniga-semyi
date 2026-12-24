@@ -1,0 +1,54 @@
+{
+ "scenario": "7-12 Куда ведёт вход",
+ "file": "b33-c-zayavka",
+ "role": "владелец, руководитель",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Без центра",
+   "status": "прошёл",
+   "ms": 2327,
+   "page": "/account",
+   "shots": [
+    "01-bez-centra.jpg",
+    "01-bez-centra-ves.jpg"
+   ],
+   "remarks": [
+    "после входа: /account"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Один центр, своих книг нет",
+   "status": "прошёл",
+   "ms": 2465,
+   "page": "/center",
+   "shots": [
+    "02-odin-centr-svoih-knig-net.jpg",
+    "02-odin-centr-svoih-knig-net-ves.jpg"
+   ],
+   "remarks": [
+    "/account: /account; после входа: /center"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Центр и свои книги",
+   "status": "упал",
+   "ms": 473540,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "browserContext.clearCookies: Test ended.\nBrowser logs:\n\n<launching> /ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window\n<launched> pid=1393\n[pid=1393][err] \n[pid=1393][err] ** (MiniBrowser:1399): CRITICAL **: 18:51:24.113: WebKitWebView is-controlled-by-automation set but automation is not allowed in the context, falling back to default session.\n[pid=1393][err] "
+  }
+ ],
+ "books": [
+  "9b885cd3"
+ ],
+ "site": []
+}
