@@ -26,7 +26,11 @@ describe("поля запуска", () => {
   });
   it("живой ИИ — только со словом подтверждения", () => {
     expect(() => plan({ place: "staging-live" }, KNOWN)).toThrow(/деньги/);
-    expect(plan({ place: "staging-live", confirm: LIVE_WORD }, KNOWN).place).toBe("staging-live");
+    const live = { place: "staging-live", confirm: LIVE_WORD, devices: "iphone" };
+    expect(plan(live, KNOWN).place).toBe("staging-live");
+    // четыре устройства — четыре книги за деньги
+    for (const more of [{ devices: "" }, { devices: "телефоны" }, { scenarios: "все" }, { parts: "2" }])
+      expect(() => plan({ ...live, ...more }, KNOWN)).toThrow(/одно устройство/);
   });
   it("опечатка — понятная ошибка, а не пустой прогон", () => {
     expect(() => plan({ devices: "айфон" }, KNOWN)).toThrow(/не знаю/);

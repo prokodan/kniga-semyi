@@ -39,6 +39,9 @@ export function plan(input, known = scenarioNames()) {
   const parts = Number(input.parts || 1);
   if (!Number.isInteger(parts) || parts < 1 || parts > MAX_PARTS) throw new Error(`частей — от 1 до ${MAX_PARTS}, а не «${input.parts}»`);
 
+  if (place === "staging-live" && (devices.length > 1 || scenarios.length > 1 || parts > 1))
+    throw new Error("staging-live — одно устройство, один сценарий, одна часть за запуск: каждая пара — отдельная книга за деньги");
+
   const include = devices.flatMap((device) =>
     Array.from({ length: parts }, (_, i) => ({ device, title: CATALOG.devices[device].title, part: i + 1, parts })),
   );
