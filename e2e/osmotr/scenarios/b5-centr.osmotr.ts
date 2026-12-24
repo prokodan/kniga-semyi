@@ -4,6 +4,7 @@ import { Schet } from "../schet";
 import { expect, osmotr } from "../stand";
 
 osmotr("Центр подключается", { role: "руководитель центра", places: ["mock"], timeoutMin: 10 }, async ({ page, osm }) => {
+  page.setDefaultTimeout(30_000);
   const s = new Schet(osm, "Руководитель", page);
   await s.ekran("Страница для центров", async () => {
     await page.goto("/centers");
@@ -51,6 +52,13 @@ osmotr("Центр подключается", { role: "руководитель 
     await s.tap(page.getByTestId("center-brand-save"));
     await expect(page).toHaveURL(/\/center\/setup/);
   });
+  const look = page.locator("[data-step=look]");
+  osm.note(`шаг «Название и логотип» после сохранения без логотипа: ${await look.getAttribute("data-state")}`);
+  if ((await look.getAttribute("data-state")) === "todo")
+    await s.ekran("Первые шаги: логотип пропустили", async () => {
+      await s.tap(look.getByRole("button"));
+      await expect(look).toHaveAttribute("data-state", "skipped");
+    });
   const people = page.locator("[data-step=people]");
   await s.ekran("Первые шаги: сотрудников пропустили", async () => {
     await s.tap(people.getByRole("button"));
