@@ -1,0 +1,100 @@
+{
+ "scenario": "8-10 8-13 8-14 8-15 8-19 Новый человек: пустая очередь, страна, фото, «Назад»",
+ "file": "b33-k-kniga",
+ "role": "волонтёр",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Центр без книг: «Сегодня пока никого», одна главная кнопка",
+   "status": "прошёл",
+   "ms": 259,
+   "page": "/kiosk/queue",
+   "shots": [
+    "01-centr-bez-knig-segodnya-poka-nikogo-odna.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Страна, где мы пока не работаем: объяснение без полей, книги нет",
+   "status": "упал",
+   "ms": 20346,
+   "page": "/kiosk/new",
+   "shots": [
+    "02-strana-gde-my-poka-ne-rabotaem-ob-yasnen-upal.jpg",
+    "02-strana-gde-my-poka-ne-rabotaem-ob-yasnen-upal-ves.jpg"
+   ],
+   "remarks": [
+    "стран в списке: 0"
+   ],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByTestId('kiosk-country-closed')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 3,
+   "title": "Карточка: имя, год, место, пол; файл не картинка — «Снимок не открылся»",
+   "status": "упал",
+   "ms": 20435,
+   "page": "/kiosk/new",
+   "shots": [
+    "03-kartochka-imya-god-mesto-pol-fayl-ne-kar-upal.jpg",
+    "03-kartochka-imya-god-mesto-pol-fayl-ne-kar-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText('Снимок не открылся')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 4,
+   "title": "Фото: снимок на карточке, «Переснять»",
+   "status": "прошёл",
+   "ms": 14,
+   "page": "/kiosk/new",
+   "shots": [
+    "04-foto-snimok-na-kartochke-peresnyat.jpg",
+    "04-foto-snimok-na-kartochke-peresnyat-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "«Кому книга» → «← Назад»: имя, год и фото на месте",
+   "status": "прошёл",
+   "ms": 140,
+   "page": "/kiosk/new",
+   "shots": [
+    "05-komu-kniga-nazad-imya-god-i-foto-na-mest.jpg",
+    "05-komu-kniga-nazad-imya-god-i-foto-na-mest-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Ответы даны, книга одна, фото в ней, открылся первый вопрос",
+   "status": "прошёл",
+   "ms": 421,
+   "page": "/kiosk/session/dc34e680…",
+   "shots": [
+    "06-otvety-dany-kniga-odna-foto-v-ney-otkryl.jpg",
+    "06-otvety-dany-kniga-odna-foto-v-ney-otkryl-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Запрос без ответов — отказ, без согласия — 403, книг не прибавилось",
+   "status": "прошёл",
+   "ms": 64,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ответы: 403, 400, 400, 400"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

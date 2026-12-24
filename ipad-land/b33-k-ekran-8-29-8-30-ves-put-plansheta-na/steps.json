@@ -1,0 +1,623 @@
+{
+ "scenario": "8-29 8-30 Весь путь планшета на пяти языках, возврат к языку центра",
+ "file": "b33-k-ekran",
+ "role": "рассказчик",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "en: главный экран",
+   "status": "прошёл",
+   "ms": 828,
+   "page": "/kiosk",
+   "shots": [
+    "01-en-glavnyy-ekran.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "en: «Кого записываем?»",
+   "status": "прошёл",
+   "ms": 281,
+   "page": "/kiosk/queue",
+   "shots": [
+    "02-en-kogo-zapisyvaem.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "en: страна",
+   "status": "прошёл",
+   "ms": 188,
+   "page": "/kiosk/new",
+   "shots": [
+    "03-en-strana.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "en: карточка человека",
+   "status": "прошёл",
+   "ms": 354,
+   "page": "/kiosk/new",
+   "shots": [
+    "04-en-kartochka-cheloveka.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "en: кому книга",
+   "status": "прошёл",
+   "ms": 148,
+   "page": "/kiosk/new",
+   "shots": [
+    "05-en-komu-kniga.jpg",
+    "05-en-komu-kniga-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "en: вопрос о согласии «record»",
+   "status": "прошёл",
+   "ms": 146,
+   "page": "/kiosk/new",
+   "shots": [
+    "06-en-vopros-o-soglasii-record.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "en: вопрос о согласии «staff»",
+   "status": "прошёл",
+   "ms": 125,
+   "page": "/kiosk/new",
+   "shots": [
+    "07-en-vopros-o-soglasii-staff.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "en: вопрос о согласии «screen»",
+   "status": "прошёл",
+   "ms": 136,
+   "page": "/kiosk/new",
+   "shots": [
+    "08-en-vopros-o-soglasii-screen.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "en: первый вопрос",
+   "status": "прошёл",
+   "ms": 1159,
+   "page": "/kiosk/session/2d632dee…",
+   "shots": [
+    "09-en-pervyy-vopros.jpg"
+   ],
+   "remarks": [
+    "русский текст на экране «en»: Question 1 of 6 in the “Корни” section · КОРНИ · Где вы родились? Где тогда жила ваша семья?"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "en: «Спасибо!» и возврат планшета к языку центра",
+   "status": "прошёл",
+   "ms": 6378,
+   "page": "/kiosk/session/2d632dee…",
+   "shots": [
+    "10-en-spasibo-i-vozvrat-plansheta-k-yazyku.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "en: после «Готово» снова язык центра",
+   "status": "прошёл",
+   "ms": 302,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "kk: главный экран",
+   "status": "прошёл",
+   "ms": 613,
+   "page": "/kiosk",
+   "shots": [
+    "12-kk-glavnyy-ekran.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "kk: «Кого записываем?»",
+   "status": "прошёл",
+   "ms": 302,
+   "page": "/kiosk/queue",
+   "shots": [
+    "13-kk-kogo-zapisyvaem.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "kk: страна",
+   "status": "прошёл",
+   "ms": 193,
+   "page": "/kiosk/new",
+   "shots": [
+    "14-kk-strana.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "kk: карточка человека",
+   "status": "прошёл",
+   "ms": 399,
+   "page": "/kiosk/new",
+   "shots": [
+    "15-kk-kartochka-cheloveka.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "kk: кому книга",
+   "status": "прошёл",
+   "ms": 95,
+   "page": "/kiosk/new",
+   "shots": [
+    "16-kk-komu-kniga.jpg",
+    "16-kk-komu-kniga-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "kk: вопрос о согласии «record»",
+   "status": "прошёл",
+   "ms": 160,
+   "page": "/kiosk/new",
+   "shots": [
+    "17-kk-vopros-o-soglasii-record.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "kk: вопрос о согласии «staff»",
+   "status": "прошёл",
+   "ms": 98,
+   "page": "/kiosk/new",
+   "shots": [
+    "18-kk-vopros-o-soglasii-staff.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "kk: вопрос о согласии «screen»",
+   "status": "прошёл",
+   "ms": 111,
+   "page": "/kiosk/new",
+   "shots": [
+    "19-kk-vopros-o-soglasii-screen.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "kk: первый вопрос",
+   "status": "прошёл",
+   "ms": 564,
+   "page": "/kiosk/session/2d53d94a…",
+   "shots": [
+    "20-kk-pervyy-vopros.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "kk: «Спасибо!» и возврат планшета к языку центра",
+   "status": "прошёл",
+   "ms": 132,
+   "page": "/kiosk/session/2d53d94a…",
+   "shots": [
+    "21-kk-spasibo-i-vozvrat-plansheta-k-yazyku.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 22,
+   "title": "kk: после «Готово» снова язык центра",
+   "status": "прошёл",
+   "ms": 334,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 23,
+   "title": "ko: главный экран",
+   "status": "прошёл",
+   "ms": 532,
+   "page": "/kiosk",
+   "shots": [
+    "23-ko-glavnyy-ekran.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 24,
+   "title": "ko: «Кого записываем?»",
+   "status": "прошёл",
+   "ms": 270,
+   "page": "/kiosk/queue",
+   "shots": [
+    "24-ko-kogo-zapisyvaem.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 25,
+   "title": "ko: страна",
+   "status": "прошёл",
+   "ms": 167,
+   "page": "/kiosk/new",
+   "shots": [
+    "25-ko-strana.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 26,
+   "title": "ko: карточка человека",
+   "status": "прошёл",
+   "ms": 328,
+   "page": "/kiosk/new",
+   "shots": [
+    "26-ko-kartochka-cheloveka.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 27,
+   "title": "ko: кому книга",
+   "status": "прошёл",
+   "ms": 134,
+   "page": "/kiosk/new",
+   "shots": [
+    "27-ko-komu-kniga.jpg",
+    "27-ko-komu-kniga-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 28,
+   "title": "ko: вопрос о согласии «record»",
+   "status": "прошёл",
+   "ms": 108,
+   "page": "/kiosk/new",
+   "shots": [
+    "28-ko-vopros-o-soglasii-record.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 29,
+   "title": "ko: вопрос о согласии «staff»",
+   "status": "прошёл",
+   "ms": 132,
+   "page": "/kiosk/new",
+   "shots": [
+    "29-ko-vopros-o-soglasii-staff.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 30,
+   "title": "ko: вопрос о согласии «screen»",
+   "status": "прошёл",
+   "ms": 111,
+   "page": "/kiosk/new",
+   "shots": [
+    "30-ko-vopros-o-soglasii-screen.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 31,
+   "title": "ko: первый вопрос",
+   "status": "прошёл",
+   "ms": 548,
+   "page": "/kiosk/session/0ce50e28…",
+   "shots": [
+    "31-ko-pervyy-vopros.jpg"
+   ],
+   "remarks": [
+    "русский текст на экране «ko»: 「Корни」 파트 질문 1/6 · КОРНИ · Где вы родились? Где тогда жила ваша семья?"
+   ]
+  },
+  {
+   "n": 32,
+   "title": "ko: «Спасибо!» и возврат планшета к языку центра",
+   "status": "прошёл",
+   "ms": 200,
+   "page": "/kiosk/session/0ce50e28…",
+   "shots": [
+    "32-ko-spasibo-i-vozvrat-plansheta-k-yazyku.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 33,
+   "title": "ko: после «Готово» снова язык центра",
+   "status": "прошёл",
+   "ms": 313,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 34,
+   "title": "uk: главный экран",
+   "status": "прошёл",
+   "ms": 563,
+   "page": "/kiosk",
+   "shots": [
+    "34-uk-glavnyy-ekran.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 35,
+   "title": "uk: «Кого записываем?»",
+   "status": "прошёл",
+   "ms": 303,
+   "page": "/kiosk/queue",
+   "shots": [
+    "35-uk-kogo-zapisyvaem.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 36,
+   "title": "uk: страна",
+   "status": "прошёл",
+   "ms": 221,
+   "page": "/kiosk/new",
+   "shots": [
+    "36-uk-strana.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 37,
+   "title": "uk: карточка человека",
+   "status": "прошёл",
+   "ms": 382,
+   "page": "/kiosk/new",
+   "shots": [
+    "37-uk-kartochka-cheloveka.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 38,
+   "title": "uk: кому книга",
+   "status": "прошёл",
+   "ms": 104,
+   "page": "/kiosk/new",
+   "shots": [
+    "38-uk-komu-kniga.jpg",
+    "38-uk-komu-kniga-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 39,
+   "title": "uk: вопрос о согласии «record»",
+   "status": "прошёл",
+   "ms": 128,
+   "page": "/kiosk/new",
+   "shots": [
+    "39-uk-vopros-o-soglasii-record.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 40,
+   "title": "uk: вопрос о согласии «staff»",
+   "status": "прошёл",
+   "ms": 103,
+   "page": "/kiosk/new",
+   "shots": [
+    "40-uk-vopros-o-soglasii-staff.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 41,
+   "title": "uk: вопрос о согласии «screen»",
+   "status": "прошёл",
+   "ms": 115,
+   "page": "/kiosk/new",
+   "shots": [
+    "41-uk-vopros-o-soglasii-screen.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 42,
+   "title": "uk: первый вопрос",
+   "status": "прошёл",
+   "ms": 548,
+   "page": "/kiosk/session/eb6f11e7…",
+   "shots": [
+    "42-uk-pervyy-vopros.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 43,
+   "title": "uk: «Спасибо!» и возврат планшета к языку центра",
+   "status": "прошёл",
+   "ms": 131,
+   "page": "/kiosk/session/eb6f11e7…",
+   "shots": [
+    "43-uk-spasibo-i-vozvrat-plansheta-k-yazyku.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 44,
+   "title": "uk: после «Готово» снова язык центра",
+   "status": "прошёл",
+   "ms": 269,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 45,
+   "title": "tr: главный экран",
+   "status": "прошёл",
+   "ms": 638,
+   "page": "/kiosk",
+   "shots": [
+    "45-tr-glavnyy-ekran.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 46,
+   "title": "tr: «Кого записываем?»",
+   "status": "прошёл",
+   "ms": 301,
+   "page": "/kiosk/queue",
+   "shots": [
+    "46-tr-kogo-zapisyvaem.jpg",
+    "46-tr-kogo-zapisyvaem-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 47,
+   "title": "tr: страна",
+   "status": "прошёл",
+   "ms": 183,
+   "page": "/kiosk/new",
+   "shots": [
+    "47-tr-strana.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 48,
+   "title": "tr: карточка человека",
+   "status": "прошёл",
+   "ms": 368,
+   "page": "/kiosk/new",
+   "shots": [
+    "48-tr-kartochka-cheloveka.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 49,
+   "title": "tr: кому книга",
+   "status": "прошёл",
+   "ms": 136,
+   "page": "/kiosk/new",
+   "shots": [
+    "49-tr-komu-kniga.jpg",
+    "49-tr-komu-kniga-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 50,
+   "title": "tr: вопрос о согласии «record»",
+   "status": "прошёл",
+   "ms": 107,
+   "page": "/kiosk/new",
+   "shots": [
+    "50-tr-vopros-o-soglasii-record.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 51,
+   "title": "tr: вопрос о согласии «staff»",
+   "status": "прошёл",
+   "ms": 149,
+   "page": "/kiosk/new",
+   "shots": [
+    "51-tr-vopros-o-soglasii-staff.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 52,
+   "title": "tr: вопрос о согласии «screen»",
+   "status": "прошёл",
+   "ms": 132,
+   "page": "/kiosk/new",
+   "shots": [
+    "52-tr-vopros-o-soglasii-screen.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 53,
+   "title": "tr: первый вопрос",
+   "status": "прошёл",
+   "ms": 572,
+   "page": "/kiosk/session/e0280e02…",
+   "shots": [
+    "53-tr-pervyy-vopros.jpg"
+   ],
+   "remarks": [
+    "русский текст на экране «tr»: “Корни” bölümünde soru 1 / 6 · КОРНИ · Где вы родились? Где тогда жила ваша семья?"
+   ]
+  },
+  {
+   "n": 54,
+   "title": "tr: «Спасибо!» и возврат планшета к языку центра",
+   "status": "прошёл",
+   "ms": 166,
+   "page": "/kiosk/session/e0280e02…",
+   "shots": [
+    "54-tr-spasibo-i-vozvrat-plansheta-k-yazyku.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 55,
+   "title": "tr: после «Готово» снова язык центра",
+   "status": "прошёл",
+   "ms": 344,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "ошибка страницы: ResizeObserver loop completed with undelivered notifications."
+ ]
+}

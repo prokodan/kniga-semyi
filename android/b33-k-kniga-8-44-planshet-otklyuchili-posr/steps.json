@@ -1,0 +1,74 @@
+{
+ "scenario": "8-44 Планшет отключили посреди рассказа: запись цела и уходит после подключения",
+ "file": "b33-k-kniga",
+ "role": "рассказчик, планшет",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Человек говорит, планшет отключают в кабинете",
+   "status": "прошёл",
+   "ms": 2472,
+   "page": "/kiosk/session/a354fd33…",
+   "shots": [
+    "01-chelovek-govorit-planshet-otklyuchayut-v.jpg",
+    "01-chelovek-govorit-planshet-otklyuchayut-v-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Не позже минуты: полоса «Планшет отключили от центра. Запись останется на планшете»",
+   "status": "прошёл",
+   "ms": 57674,
+   "page": "/kiosk/session/a354fd33…",
+   "shots": [
+    "02-ne-pozzhe-minuty-polosa-planshet-otklyuc.jpg",
+    "02-ne-pozzhe-minuty-polosa-planshet-otklyuc-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "«Что дальше»: «Запись сохранена на планшете», названия центра нет",
+   "status": "упал",
+   "ms": 20138,
+   "page": "/kiosk",
+   "shots": [
+    "03-chto-dal-she-zapis-sohranena-na-planshet-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByTestId('kiosk-kept')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 4,
+   "title": "Подключили к тому же центру: в той же книге ждёт запись, её можно отправить",
+   "status": "упал",
+   "ms": 60188,
+   "page": "/kiosk/session/a354fd33…",
+   "shots": [
+    "04-podklyuchili-k-tomu-zhe-centru-v-toy-zhe-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByTestId('record-send').or(getByText(/Нашли запись|несохран|не отправл|Осталась запись/i)).first()\nExpected: visible\nTimeout: 60000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 5,
+   "title": "Отправили: рассказ в книге",
+   "status": "упал",
+   "ms": 397437,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test ended.\nCall log:\n  - waiting for getByRole('button', { name: /Отправить|Сохранить|Продолжить/ }).first()\n"
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+ ]
+}

@@ -1,0 +1,128 @@
+{
+ "scenario": "8-08 8-28 8-41 8-43 8-54 Прямые адреса, чужая и забранная книга, ночь, отключение",
+ "file": "b33-k-dostup",
+ "role": "планшет",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга другого центра: «Карточка не найдена», имени нет",
+   "status": "прошёл",
+   "ms": 384,
+   "page": "/kiosk/session/e23de0ff…",
+   "shots": [
+    "01-kniga-drugogo-centra-kartochka-ne-nayden.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "«В очередь дня»: чужого человека в очереди нет",
+   "status": "прошёл",
+   "ms": 274,
+   "page": "/kiosk/queue",
+   "shots": [
+    "02-v-ochered-dnya-chuzhogo-cheloveka-v-oche.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Книга, которую забрала семья: «Книга уже у семьи…»",
+   "status": "упал",
+   "ms": 30119,
+   "page": "/kiosk/session/c8c111af…",
+   "shots": [
+    "03-kniga-kotoruyu-zabrala-sem-ya-kniga-uzhe-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText(/уже у семьи/)\nExpected: visible\nTimeout: 30000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 4,
+   "title": "Прежний адрес /kiosk/archive ведёт на /kiosk/read",
+   "status": "прошёл",
+   "ms": 533,
+   "page": "/kiosk/read",
+   "shots": [
+    "04-prezhniy-adres-kiosk-archive-vedet-na-ki.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Прежний адрес /kiosk/archive/show ведёт на /kiosk/show",
+   "status": "прошёл",
+   "ms": 285,
+   "page": "/kiosk/show",
+   "shots": [
+    "05-prezhniy-adres-kiosk-archive-show-vedet.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Прежний адрес /kiosk/archive/show2 ведёт на /kiosk/show",
+   "status": "прошёл",
+   "ms": 361,
+   "page": "/kiosk/show",
+   "shots": [
+    "06-prezhniy-adres-kiosk-archive-show2-vedet.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Ночь: день закрыт заданием, экран очереди сам просит код (ждём минуту)",
+   "status": "упал",
+   "ms": 89664,
+   "page": "/kiosk/code",
+   "shots": [
+    "07-noch-den-zakryt-zadaniem-ekran-ocheredi-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "centers.night\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: \"done\"\nReceived: undefined\n\nCall Log:"
+  },
+  {
+   "n": 8,
+   "title": "Без кода волонтёра: очередь, новый человек, запись — экран кода без имён",
+   "status": "прошёл",
+   "ms": 754,
+   "page": "/kiosk/code",
+   "shots": [
+    "08-bez-koda-volontera-ochered-novyy-chelove.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Кабинет: «Отключить» → «Да, отключить»",
+   "status": "прошёл",
+   "ms": 1056,
+   "page": "/center/tablets",
+   "shots": [
+    "09-kabinet-otklyuchit-da-otklyuchit.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Планшет, который никто не трогал, закрылся сам не позже минуты",
+   "status": "прошёл",
+   "ms": 59027,
+   "page": "/kiosk",
+   "shots": [
+    "10-planshet-kotoryy-nikto-ne-trogal-zakryls.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+ ]
+}

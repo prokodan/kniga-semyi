@@ -1,0 +1,102 @@
+{
+ "scenario": "8-11 8-20 8-21 Кого ждут, пустой баланс, обрыв связи при создании",
+ "file": "b33-k-kniga",
+ "role": "волонтёр",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Кабинет: сотрудник вносит человека на сегодня",
+   "status": "прошёл",
+   "ms": 1058,
+   "page": "/center/elders",
+   "shots": [
+    "01-kabinet-sotrudnik-vnosit-cheloveka-na-se.jpg",
+    "01-kabinet-sotrudnik-vnosit-cheloveka-na-se-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Планшет: «Ждём сегодня» — только имя, без телефона",
+   "status": "прошёл",
+   "ms": 394,
+   "page": "/kiosk/queue",
+   "shots": [
+    "02-planshet-zhdem-segodnya-tol-ko-imya-bez.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "«Записать»: карточка уже с именем",
+   "status": "прошёл",
+   "ms": 719,
+   "page": "/kiosk/new",
+   "shots": [
+    "03-zapisat-kartochka-uzhe-s-imenem.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Связь оборвалась на создании: понятный текст и «Попробовать ещё раз»",
+   "status": "прошёл",
+   "ms": 849,
+   "page": "/kiosk/new",
+   "shots": [
+    "04-svyaz-oborvalas-na-sozdanii-ponyatnyy-te.jpg",
+    "04-svyaz-oborvalas-na-sozdanii-ponyatnyy-te-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Повтор: книга одна, с баланса отложена одна",
+   "status": "прошёл",
+   "ms": 638,
+   "page": "/kiosk/session/4126ed23…",
+   "shots": [
+    "05-povtor-kniga-odna-s-balansa-otlozhena-od.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Человек пропал из «Ждём сегодня»",
+   "status": "прошёл",
+   "ms": 395,
+   "page": "/kiosk/queue",
+   "shots": [
+    "06-chelovek-propal-iz-zhdem-segodnya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Баланс пуст: новую книгу начать нельзя, сказано к кому идти",
+   "status": "упал",
+   "ms": 470569,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test ended.\nCall log:\n  - waiting for getByTestId('kiosk-country-next')\n"
+  },
+  {
+   "n": 8,
+   "title": "Начатую книгу при пустом балансе дописать можно",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": []
+}
