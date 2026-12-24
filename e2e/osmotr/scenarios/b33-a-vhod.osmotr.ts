@@ -96,7 +96,13 @@ osmotr("10-09, 10-10 Фикстура и голос", { role: "PIN-админк�
   }, { page: p });
   await osm.check("10-09 Ссылки фикстуры открываются", async () => {
     const links = await p.locator("section", { has: p.getByText("Ссылки фикстуры") }).last().locator("a").evaluateAll((l) => l.map((a) => ({ h: (a as HTMLAnchorElement).href, t: a.textContent?.trim() ?? "" })));
-    for (const l of links) osm.note(`${l.t}: ${await where(p, new URL(l.h).pathname + new URL(l.h).search)}`.replace(/[0-9a-f]{16,}/g, "…"));
+    const bad: string[] = [];
+    for (const l of links) {
+      const r = await p.request.get(l.h);
+      osm.note(`${l.t}: ${r.status()} ${r.headers()["content-type"] ?? ""}`);
+      if (r.status() >= 400) bad.push(l.t);
+    }
+    expect(bad, "ссылки с ошибкой").toEqual([]);
     expect(links.length).toBeGreaterThan(3);
   }, { page: p, shot: false });
   const send = async (o: { key?: boolean; file?: { name: string; mimeType: string; buffer: Buffer }; consent?: boolean; force?: boolean }) => {
