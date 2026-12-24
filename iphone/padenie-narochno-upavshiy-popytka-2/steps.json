@@ -1,0 +1,66 @@
+{
+ "scenario": "Нарочно упавший",
+ "file": "padenie",
+ "role": "проверка стенда",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Плохая вёрстка",
+   "status": "прошёл",
+   "ms": 1865,
+   "page": "/contacts",
+   "shots": [
+    "01-plohaya-verstka.jpg",
+    "01-plohaya-verstka-ves.jpg"
+   ],
+   "remarks": [
+    "прокрутка вбок на 2630 px: <div>",
+    "кнопки ниже 48 px (1): «x» 20",
+    "обрезан текст (1): «Очень длинный обрезанный текст»"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Мягкая проверка",
+   "status": "упал",
+   "ms": 8,
+   "page": "/contacts",
+   "shots": [
+    "02-myagkaya-proverka-upal.jpg",
+    "02-myagkaya-proverka-upal-ves.jpg"
+   ],
+   "remarks": [
+    "прокрутка вбок на 2630 px: <div>",
+    "кнопки ниже 48 px (1): «x» 20",
+    "обрезан текст (1): «Очень длинный обрезанный текст»"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: 2\nReceived: 1"
+  },
+  {
+   "n": 3,
+   "title": "Падает в первый раз",
+   "status": "упал",
+   "ms": 1010,
+   "page": "/contacts",
+   "shots": [
+    "03-padaet-v-pervyy-raz-upal.jpg",
+    "03-padaet-v-pervyy-raz-upal-ves.jpg"
+   ],
+   "remarks": [
+    "прокрутка вбок на 2630 px: <div>",
+    "кнопки ниже 48 px (1): «x» 20",
+    "обрезан текст (1): «Очень длинный обрезанный текст»"
+   ],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText('/f/<ссылка>нет')\nExpected: visible\nTimeout: 1000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: ссылка семьи http://127.0.0.1:3000/f/<ссылка>"
+ ]
+}

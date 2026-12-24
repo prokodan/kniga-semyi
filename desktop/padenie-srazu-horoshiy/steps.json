@@ -1,0 +1,25 @@
+{
+ "scenario": "Сразу хороший",
+ "file": "padenie",
+ "role": "проверка стенда",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Контакты",
+   "status": "прошёл",
+   "ms": 445,
+   "page": "/contacts",
+   "shots": [
+    "01-kontakty.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
