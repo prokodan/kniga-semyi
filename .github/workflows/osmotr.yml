@@ -270,6 +270,12 @@ jobs:
           REF: refs/osmotr/${{ github.run_id }}.${{ github.run_attempt }}
         run: |
           mkdir -p chasti snimki
+          # Единственный артефакт download-artifact кладёт прямо в chasti/, без папки с его именем —
+          # возвращаем папку, иначе прогон на одном устройстве (и любой живой ИИ) терял бы снимки.
+          names=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '[.artifacts[].name | select(startswith("osmotr-"))] | unique | .[]')
+          if [ "$(wc -w <<< "$names")" = 1 ] && [ ! -d "chasti/$names" ]; then
+            mv chasti odin && mkdir chasti && mv odin "chasti/$names"
+          fi
           lost=""
           for p in $(jq -r '.include[] | "\(.device)-\(.part)"' <<< "$MATRIX"); do
             if [ -d "chasti/osmotr-$p" ]; then cp -r "chasti/osmotr-$p/." snimki/; else lost="$lost $p"; fi

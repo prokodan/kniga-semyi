@@ -12,6 +12,9 @@ export const PLACES = ["mock", "staging-read", "staging-live"];
 export const LIVE_WORD = "ЖИВОЙ ИИ";
 export const MAX_PARTS = 4;
 
+/** Сценарии, которым нужен свой запуск (флаги «как в проде», другие настройки сайта, живой ИИ): в «все» не входят. */
+export const otdelno = (n) => /(^|-)(prod|live|strogo|bez)(-|$)/.test(n);
+
 const list = (s) => String(s ?? "").split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean);
 
 export const scenarioNames = (dir = path.join(HERE, "scenarios")) =>
@@ -32,7 +35,7 @@ export function plan(input, known = scenarioNames()) {
   }
 
   const wanted = list(input.scenarios || "proba");
-  const scenarios = wanted.includes("все") ? [...known] : [...new Set(wanted)];
+  const scenarios = wanted.includes("все") ? known.filter((n) => !otdelno(n)) : [...new Set(wanted)];
   const missing = scenarios.filter((s) => !known.includes(s));
   if (missing.length) throw new Error(`нет сценария: ${missing.join(", ")}; в e2e/osmotr/scenarios есть: ${known.join(", ")}`);
 

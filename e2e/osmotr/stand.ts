@@ -173,6 +173,10 @@ export class Osm {
   async start(o: { what: string; narrator?: string; query?: string; email?: string; page?: Page }): Promise<Book> {
     const page = o.page ?? this.main;
     await page.goto(`/start?${o.query ?? "country=KZ"}`);
+    // машина GitHub стоит не в Казахстане: на staging сначала спросят «Рассказчик живёт в стране «Казахстан»?»
+    const da = page.getByRole("button", { name: "Да, всё верно" }).or(page.getByRole("link", { name: "Да, всё верно" }));
+    await expect(page.locator("form[data-ready]").or(da).first()).toBeVisible();
+    if (await da.isVisible()) await da.click();
     await expect(page.locator("form[data-ready]")).toHaveCount(1);
     await page.getByLabel("Имя, как зовут в семье").fill(o.narrator ?? `${CHAT} Вымышленная Мария`);
     await page.getByLabel("Как назовём книгу?").fill(this.bookName(o.what));
