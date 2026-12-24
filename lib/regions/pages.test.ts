@@ -4,7 +4,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-const NOT_FAMILY = [path.join(path.sep, "review", path.sep), path.join(path.sep, "center", "join", path.sep)];
+const NOT_FAMILY = [path.join(path.sep, "review", path.sep), path.join(path.sep, "center", "join", path.sep), path.join(path.sep, "take", path.sep)];
 // Ц7: /gift/[token], /community/[token] — ссылки центра (org_links): книги за ними ещё нет, у ссылки нет региона
 NOT_FAMILY.push(path.join(path.sep, "app", "gift", path.sep), path.join(path.sep, "app", "community", path.sep));
 
@@ -13,7 +13,7 @@ function pages(dir: string, out: string[] = []): string[] {
     const p = path.join(dir, name);
     if (statSync(p).isDirectory()) pages(p, out);
     // /review/[token] — ссылка проверяющего (review_links), /center/join/[token] — приглашение сотрудника центра (org_invites):
-    // семьи за ними нет, и у центров нет региона
+    // семьи за ними нет, и у центров нет региона; /take/[token] — передача книги центром (org_handovers), это не ссылка семьи
     else if (name === "page.tsx" && p.includes(`${path.sep}[token]${path.sep}`) && !NOT_FAMILY.some((d) => p.includes(d))) out.push(p);
   }
   return out;

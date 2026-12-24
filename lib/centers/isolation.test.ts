@@ -7,6 +7,7 @@ import { BOOKS_BY_KEY } from "@/lib/db/centers/books/types";
 import { MONEY_BY_KEY } from "@/lib/db/centers/money/types";
 import { APPLY_BY_KEY } from "@/lib/db/centers/apply/types";
 import { DESK_BY_KEY } from "@/lib/db/centers/desk/types";
+import { HANDOVER_BY_KEY } from "@/lib/db/centers/handover/types";
 import { TABLET_BY_KEY } from "@/lib/db/centers/kiosk/types";
 import { CENTER_BY_FAMILY } from "@/lib/db/centers/types";
 
@@ -34,6 +35,7 @@ const ALLOWED = new Set([
   "lib/centers/books.ts",
   "lib/db/centers/query.ts",
   "lib/db/centers/sql.ts",
+  "lib/db/centers/handover/sql.ts",
   "lib/db/api/kiosk/sql.ts",
   "lib/db/api/kiosk/supabase.ts",
   "lib/db/api/center/supabase.ts",
@@ -75,6 +77,7 @@ describe("сторож: первый аргумент — центр, без з�
     ["lib/db/centers/desk/types.ts", "DeskStore", [...DESK_BY_KEY]],
     ["lib/db/centers/books/types.ts", "CenterBooksStore", [...BOOKS_BY_KEY]],
     ["lib/db/centers/kiosk/types.ts", "TabletStore", [...TABLET_BY_KEY]],
+    ["lib/db/centers/handover/types.ts", "HandoverStore", [...HANDOVER_BY_KEY]],
     ["lib/db/centers/apply/types.ts", "ApplyStore", [...APPLY_BY_KEY]],
     ["lib/db/centers/money/types.ts", "MoneyStore", [...MONEY_BY_KEY]],
     ["lib/db/api/kiosk/core.ts", "KioskStore", []],

@@ -27,6 +27,8 @@ const nextConfig: NextConfig = {
     "/api/extras/tale/pdf": ["./public/fonts/**/*"],
     // Ц7: счёт центра в PDF — шрифты книги
     "/api/center/invoices/**": ["./public/fonts/**/*"],
+    // Ц6: карточка «Передать семье» (A6) — те же шрифты книги
+    "/api/center/handover/**": ["./public/fonts/**/*"],
     // А4-4 (#1043): ffmpeg (пакет ffmpeg-static, ≈ 76 МБ) — копия зашифрованной записи для iPhone < 17 в функции: задание
     // audio.compat (тик); без очереди и для старых записей — /api/ops/audio-compat (её зовёт загрузка записи и workflow).
     // Только в этих двух функциях (≈ +76 МБ к каждой; предел функции Vercel — 250 МБ); путь в функции —

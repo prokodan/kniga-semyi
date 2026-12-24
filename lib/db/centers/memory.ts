@@ -2,7 +2,7 @@ import "server-only";
 // Ц1: центры в памяти процесса — локальный запуск без базы, тесты и e2e. Контракт — ./types.ts, двойник — ./sql.ts: одни и те же
 // проверки гоняет lib/db/centers/store.test.ts. АКНЦ есть сразу, как после миграции.
 import { randomUUID } from "node:crypto";
-import type { Family, OrgBookRow, OrgBrandRow, OrgElderRow, OrgEvent, OrgInvoiceRow, OrgLinkRow, OrgRow } from "@/lib/types";
+import type { Family, OrgBookRow, OrgBrandRow, OrgElderRow, OrgEvent, OrgHandoverRow, OrgInvoiceRow, OrgLinkRow, OrgRow } from "@/lib/types";
 import { giftHeld, holdBook, releaseBook, releaseGift } from "@/lib/centers/balance";
 import { centerOf, inCenter, isKioskSource } from "@/lib/centers/books";
 import { archiveOf, nextShow } from "@/lib/centers/consent";
@@ -13,6 +13,9 @@ import type { NewEntitlement } from "@/lib/payments/store";
 import type { FamilyStore } from "../family/types";
 import { MemoryLedger } from "./money/ledger";
 import { CenterBookError, type BookLock, type CenterActor, type CenterStore, type CreatedBook, type NewCenterBook, type ShowChange } from "./types";
+
+/** Ц6: передача вместе с хэшем кода и своими книгами. */
+export type MemoryHandover = OrgHandoverRow & { token_hmac: string; book_ids: string[] };
 
 /** Соседние хранилища памяти: семьи, владельцы, согласия, права — те же карты, что у остальных ручек. */
 export interface MemoryCenterDeps {
@@ -59,6 +62,8 @@ export class MemoryCenterStore implements CenterStore {
 
   /** Ц5: список старейшин — здесь, потому что его правят и создание книги, и передача семье */
   elders = new Map<string, OrgElderRow>();
+  /** Ц6: передачи семье — здесь же: их число читают список книг и сводка */
+  handovers = new Map<string, MemoryHandover>();
 
   /** Ц7: деньги центра — здесь, потому что книгу откладывают и подарок гасят вместе с созданием книги (хранилище — ./money) */
   ledger = new MemoryLedger();
@@ -247,7 +252,23 @@ export class MemoryCenterStore implements CenterStore {
       } else await releaseBook(this.ledger, r.org_id, r.id, { kind: "job", ref: null });
       r.paid = "none";
     }
+    this.detachRow(r);
+  }
+
+  /** Книги у центра больше нет, в списке остаётся её номер. Деньги не трогает: отвязанная семьёй книга остаётся оплаченной (Ц6). */
+  detachRow(r: OrgBookRow): void {
     for (const e of this.elderOf(r.id)) this.elders.delete(e.id);
     Object.assign(r, { family_id: null, custody: "detached", link_open: false, show_staff: false, show_screen: false, detached_at: new Date().toISOString() });
+  }
+
+  /** Уход центра (в базе — closeMoney): неиспользованные подарки вернулись на баланс, ссылка общины выключена, счета отменены. */
+  async closeMoney(orgId: string, actor: CenterActor): Promise<void> {
+    const at = new Date().toISOString();
+    for (const l of this.links.values()) {
+      if (l.org_id !== orgId || l.revoked_at || (l.status !== "created" && l.status !== "opened")) continue;
+      Object.assign(l, { status: "revoked", revoked_at: at });
+      if (l.kind === "gift") await releaseGift(this.ledger, orgId, l.id, actor);
+    }
+    for (const i of this.invoices.values()) if (i.org_id === orgId && i.status === "issued") Object.assign(i, { status: "cancelled", cancelled_at: at });
   }
 }

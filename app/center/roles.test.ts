@@ -131,6 +131,8 @@ const PAGES: Record<string, string> = {
   "app/center/example/page.tsx": "mspt",
   "app/center/books/page.tsx": "ms",
   "app/center/books/[id]/page.tsx": "ms",
+  "app/center/books/[id]/handover/page.tsx": "ms",
+  "app/center/books/[id]/erase/page.tsx": "m",
   "app/center/elders/page.tsx": "ms",
   "app/center/archive/page.tsx": "msp",
   "app/center/volunteers/page.tsx": "mspt",

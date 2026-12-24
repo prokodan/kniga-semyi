@@ -1,6 +1,6 @@
 import "server-only";
-// Ц2: заготовка. Тело run пишет Ц6 (docs/v3/CENTERS.md §14.3); имя, расписание и строка в docs/JOBS.md — уже здесь, реестр не трогаем.
-// Тяжёлые модули грузить внутри run: реестр читает каждый тик.
+// Ц6 (docs/v3/CENTERS.md §7.5): раз в сутки — письма руководителям на 60-й и 83-й день, на 90-й книги закрываются (../leave.ts). Повтор
+// безопасен. В заметке — только числа. Тяжёлые модули грузить внутри run: реестр читает каждый тик.
 import type { JobDef } from "@/lib/jobs/types";
 import { centersOn } from "../on";
 
@@ -15,7 +15,9 @@ export function leaveJobs(): JobDef[] {
       maxAttempts: 1,
       enabled: () => centersOn(),
       async run() {
-        return { note: { skipped: "soon" } };
+        const { handoverStore } = await import("@/lib/db/centers/handover");
+        if (!handoverStore()) return { note: { skipped: "off" } };
+        return { note: await (await import("../leave")).leaveTick() };
       },
     },
   ];

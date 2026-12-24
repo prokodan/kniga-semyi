@@ -5,7 +5,7 @@ import { addPurchased, adjust, holdBook, holdGift, releaseBook, releaseGift, spe
 import { isOrgId } from "@/lib/centers/ids";
 import { CENTER } from "@/lib/centers/settings";
 import { unitsOf } from "@/lib/centers/units";
-import type { InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceRow, OrgLinkRow, OrgPriceRow, OrgRow, OrgStatus } from "@/lib/types";
+import type { InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceRow, OrgPriceRow, OrgRow, OrgStatus } from "@/lib/types";
 import { json, withTx, type DbOrTx, type Tx } from "../../sql/core";
 import { writeEvent } from "../sql";
 import { firstChapter, JOB, now, revokeRight } from "./returns";
