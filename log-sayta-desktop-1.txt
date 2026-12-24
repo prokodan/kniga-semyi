@@ -1,0 +1,119 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.0.133.241:3000
+[32m[1m✓[22m[39m Ready in 75ms
+[32m[1m✓[22m[39m Running next.config.ts took 29ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 24 стр., 215 КБ, 743 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 660 мс
+[sql] область auth: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[sql] область move: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[interview] touch: 11 мс, полнота 9 мс, ожидание 0 мс из 700 — успел: записей 0
+[sql] область tree: Kysely (unknown)
+[jobs] копия для iPhone b753f718: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[interview] touch: 16 мс, полнота 13 мс, ожидание 2 мс из 700 — успел: записей 0
+[mail] console login_code h:4d23153e
+[mail] console owner_claimed h:4d23153e
+[draft] translate Шаг «перевод» уже выполнен — для пересборки передайте from
+[mail] console lc_first_chapter h:4d23153e
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[interview] touch: 14 мс, полнота 12 мс, ожидание 1 мс из 700 — успел: записей 0
+[jobs] копия для iPhone 132d7015: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/2 (mail.lifecycle×1); повтор 0, dead 0
+[jobs] глава a4e522e5/roots — → нет готовых историй (parked)
+[tick] расписание: —; выполнено 2/2 (audio.compat×1, chapter.refresh×1); повтор 0, dead 0
+[mail] console login_code h:07b5161c
+[mail] console owner_claimed h:07b5161c
+[mail] console login_code h:7129d079
+[mail] console owner_claimed h:7129d079
+[mail] console lc_first_chapter h:07b5161c
+[mail] console lc_first_chapter h:7129d079
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[draft] translate Шаг «перевод» уже выполнен — для пересборки передайте from
+[mail] console login_code h:a71f985c
+[mail] console owner_claimed h:a71f985c
+[mail] console lc_first_chapter h:a71f985c
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console login_code h:8867b68e
+[mail] console owner_claimed h:8867b68e
+[mail] console lc_first_chapter h:8867b68e
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[draft] translate Шаг «перевод» уже выполнен — для пересборки передайте from
+[draft] translate Шаг «перевод» уже выполнен — для пересборки передайте from
+[mail] console login_code h:3c924027
+[mail] console owner_claimed h:3c924027
+[tick] расписание: —; выполнено 0/1; повтор 0, dead 0; осталось — дальше
+[tick] расписание: —; выполнено 1/2 (mail.lifecycle×1); повтор 0, dead 0; осталось — дальше
+[tick] расписание: —; выполнено 1/2 (mail.lifecycle×1); повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[tick] звено 1 цепочки пришло
+[tick] звено 1 цепочки пришло
+[tick] расписание: —; выполнено 2/3 (mail.lifecycle×2); повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[mail] console lc_first_chapter h:3c924027
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] глава 48c514d9/roots — → нет готовых историй (parked)
+[draft] translate Шаг «перевод» уже выполнен — для пересборки передайте from
+[draft] translate Шаг «перевод» уже выполнен — для пересборки передайте from
+[tick] звено 2 цепочки пришло
+[tick] расписание: —; выполнено 0/1; повтор 0, dead 0; осталось — дальше
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0; осталось — дальше
+[tick] расписание: —; выполнено 1/1 (mail.lifecycle×1); повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[tick] расписание: —; выполнено 0/1; повтор 0, dead 0
+[tick] звено 2 цепочки пришло
+[tick] звено 2 цепочки пришло
+[jobs] глава ba5ad307/roots assemble → rejected (done)

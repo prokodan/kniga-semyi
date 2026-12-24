@@ -1,0 +1,82 @@
+{
+ "scenario": "Правка главы: пустое, длинное, эмодзи",
+ "file": "b32-zapis",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 961,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-45 Пустой абзац возвращает текст книги",
+   "status": "прошёл",
+   "ms": 549,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "02-11-45-pustoy-abzac-vozvraschaet-tekst-kn.jpg",
+    "02-11-45-pustoy-abzac-vozvraschaet-tekst-kn-ves.jpg"
+   ],
+   "remarks": [
+    "Ваша правка сохранена — проверьте"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "11-45 Больше 4000 знаков: понятный отказ, а не тихая обрезка",
+   "status": "упал",
+   "ms": 2602,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "03-11-45-bol-she-4000-znakov-ponyatnyy-otka-upal.jpg",
+    "03-11-45-bol-she-4000-znakov-ponyatnyy-otka-upal-ves.jpg"
+   ],
+   "remarks": [
+    "вставили 4830, в поле 4000",
+    "ответ: Ваша правка сохранена — проверьте"
+   ],
+   "error": "человеку сказали, что текст обрезан\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+  },
+  {
+   "n": 4,
+   "title": "11-45 Эмодзи и переносы сохраняются как введено",
+   "status": "прошёл",
+   "ms": 746,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-11-45-emodzi-i-perenosy-sohranyayutsya-k.jpg",
+    "04-11-45-emodzi-i-perenosy-sohranyayutsya-k-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-45 Глава на странице после правок",
+   "status": "прошёл",
+   "ms": 100,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "05-11-45-glava-na-stranice-posle-pravok.jpg",
+    "05-11-45-glava-na-stranice-posle-pravok-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "7c28a483"
+ ],
+ "site": [
+  "консоль: TypeError: Load failed",
+  "консоль: [error]  Load failed"
+ ]
+}
