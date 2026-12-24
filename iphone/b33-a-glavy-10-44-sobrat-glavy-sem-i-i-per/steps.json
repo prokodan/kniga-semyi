@@ -1,0 +1,62 @@
+{
+ "scenario": "10-44 Собрать главы семьи и пересобрать заново",
+ "file": "b33-a-glavy",
+ "role": "PIN-админки",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Собрать без галочки",
+   "status": "прошёл",
+   "ms": 10002,
+   "page": "/admin/chapters",
+   "shots": [
+    "01-sobrat-bez-galochki.jpg",
+    "01-sobrat-bez-galochki-ves.jpg"
+   ],
+   "remarks": [
+    "«fam-yjcd4e»: запущено разделов — 2, языки главы — ru. Глава идёт шагами (сборка → проверки → оценщик → перевод) — обновите страницу через 2–3 минуты. Если строка застряла или «ИИ недоступен» — нажмите ещё раз: готовые шаги повторно не оплачиваются.",
+    "главы: childhood:rejected, roots:rejected"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Второй раз без галочки",
+   "status": "прошёл",
+   "ms": 1030,
+   "page": "/admin/chapters",
+   "shots": [
+    "02-vtoroy-raz-bez-galochki.jpg",
+    "02-vtoroy-raz-bez-galochki-ves.jpg"
+   ],
+   "remarks": [
+    "«fam-yjcd4e»: запущено разделов — 2, языки главы — ru. Глава идёт шагами (сборка → проверки → оценщик → перевод) — обновите страницу через 2–3 минуты. Если строка застряла или «ИИ недоступен» — нажмите ещё раз: готовые шаги повторно не оплачиваются."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "«Пересобрать заново…»: спрашивает ли подтверждение",
+   "status": "упал",
+   "ms": 9615,
+   "page": "/admin/chapters",
+   "shots": [
+    "03-peresobrat-zanovo-sprashivaet-li-podtver-upal.jpg",
+    "03-peresobrat-zanovo-sprashivaet-li-podtver-upal-ves.jpg"
+   ],
+   "remarks": [
+    "ответ сразу после нажатия: «fam-yjcd4e»: запущено разделов — 2, языки главы — ru, собранных заново — 2. Глава идёт шагами (сборка → проверки → оценщик → перевод) — обновите страницу через 2–3 минуты. Если строка застряла или «ИИ недоступен» — нажмите ещё раз: готовые шаги повторно не оплачиваются.; вопрос был: нет",
+    "пока идёт: childhood:rejected, roots:rejected; раздел roots: статус stories; ← Оглавление ГЛАВА 1 · РАССКАЗАМИ Корни Рассказы раздела — каждый можно открыть, послушать и поправить имена и даты: Дом у реки читать → ← Оглавление Следующая глава →",
+    "после: childhood:rejected, roots:rejected"
+   ],
+   "error": "пересборка просит подтверждения\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+  }
+ ],
+ "books": [
+  "46835dd4"
+ ],
+ "site": []
+}

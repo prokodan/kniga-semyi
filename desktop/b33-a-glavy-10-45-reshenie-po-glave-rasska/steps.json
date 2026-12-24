@@ -1,0 +1,104 @@
+{
+ "scenario": "10-45 Решение по главе: рассказами, главой, вернуть, перевод",
+ "file": "b33-a-glavy",
+ "role": "PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Список глав",
+   "status": "прошёл",
+   "ms": 70,
+   "page": "/admin/chapters",
+   "shots": [
+    "01-spisok-glav.jpg",
+    "01-spisok-glav-ves.jpg"
+   ],
+   "remarks": [
+    "готовая: кнопки Показывать рассказами",
+    "отклонена по связности: кнопки Всё равно показать главой",
+    "отклонена по именам: кнопки нет",
+    "перевод: кнопки Показать главой"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Без имени решение не сохраняется",
+   "status": "прошёл",
+   "ms": 25,
+   "page": "/admin/chapters",
+   "shots": [
+    "02-bez-imeni-reshenie-ne-sohranyaetsya.jpg",
+    "02-bez-imeni-reshenie-ne-sohranyaetsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Семья видит готовую главу",
+   "status": "прошёл",
+   "ms": 164,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "03-sem-ya-vidit-gotovuyu-glavu.jpg",
+    "03-sem-ya-vidit-gotovuyu-glavu-ves.jpg"
+   ],
+   "remarks": [
+    "раздел roots: статус chapter; ← Оглавление ГЛАВА 1 Корни 뿌리 Последние слова готовой главы. Мы жили у реки, и весной вода подходила к самому крыльцу. Мама пекла хлеб, а отец чинил лодку. По вечерам собирались соседи и пели. Мы жили у реки, и весной во"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "«Показывать рассказами»",
+   "status": "упал",
+   "ms": 20534,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-pokazyvat-rasskazami-upal.jpg",
+    "04-pokazyvat-rasskazami-upal-ves.jpg"
+   ],
+   "remarks": [
+    "Глава будет показана рассказами — на странице семьи и в новом PDF."
+   ],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: locator('div, li, article').filter({ has: locator('form input[name=id][value=\"85409048…\"]') }).last()\nExpected substring: \"Осмотр Б3-3\"\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 5,
+   "title": "«Вернуть как было»",
+   "status": "упал",
+   "ms": 20025,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test ended.\nCall log:\n  - waiting for locator('form').filter({ has: locator('input[name=id][value=\"85409048…\"]') }).getByRole('button', { name: 'Вернуть как было' })\n"
+  },
+  {
+   "n": 6,
+   "title": "«Всё равно показать главой»",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 7,
+   "title": "Перевод: «Показать главой»",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.count: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [
+  "9b243294"
+ ],
+ "site": []
+}
