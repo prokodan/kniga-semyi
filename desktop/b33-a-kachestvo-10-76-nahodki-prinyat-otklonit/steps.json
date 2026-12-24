@@ -1,0 +1,87 @@
+{
+ "scenario": "10-76 Находки: принять, отклонить, второй, вернуть, собрать · А-2",
+ "file": "b33-a-kachestvo",
+ "role": "лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Три находки на экране",
+   "status": "прошёл",
+   "ms": 126,
+   "page": "/admin/quality",
+   "shots": [
+    "01-tri-nahodki-na-ekrane.jpg",
+    "01-tri-nahodki-na-ekrane-ves.jpg"
+   ],
+   "remarks": [
+    "мелочь RU → KZ · Промпт перевода · текстов 1 · Б. З. было Было так: обращение к внукам → стало Стало так: обращение к внукам обращение к внукам где: Промпт перевода → prompts/translate.<язык>.md · текст «Выдуманная глава» id 4a6cf96d… Принять Отклонить Спросить второго носителя"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "А-2: лаборатория принимает, отклоняет, спрашивает второго",
+   "status": "прошёл",
+   "ms": 1892,
+   "page": "/admin/quality",
+   "shots": [
+    "02-a-2-laboratoriya-prinimaet-otklonyaet-sp.jpg",
+    "02-a-2-laboratoriya-prinimaet-otklonyaet-sp-ves.jpg"
+   ],
+   "remarks": [
+    "принять: Принято — войдёт в следующее предложение (PR) и в золотой набор eval. → accepted/accepted",
+    "отклонить: Отклонено — в предложения не попадёт. → dismissed/rejected",
+    "второй: Спросим второго носителя — слово войдёт в режим «слова» следующей ссылки. → new/second"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "«Вернуть к решению»",
+   "status": "прошёл",
+   "ms": 1337,
+   "page": "/admin/quality",
+   "shots": [
+    "03-vernut-k-resheniyu.jpg",
+    "03-vernut-k-resheniyu-ves.jpg"
+   ],
+   "remarks": [
+    "кнопок «Вернуть»: 2",
+    "вернуть: Находка снова ждёт решения. → new, new/second"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "«Собрать предложение … из N принятых»",
+   "status": "прошёл",
+   "ms": 2571,
+   "page": "/admin/quality",
+   "shots": [
+    "04-sobrat-predlozhenie-iz-n-prinyatyh.jpg",
+    "04-sobrat-predlozhenie-iz-n-prinyatyh-ves.jpg"
+   ],
+   "remarks": [
+    "Принято — войдёт в следующее предложение (PR) и в золотой набор eval.",
+    "ответ: Нет GITHUB_TOKEN — Actions → quality-propose вручную: pair ru-kk, ids 4a6cf96d…"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Решения в «Истории»",
+   "status": "прошёл",
+   "ms": 67,
+   "page": "/admin/quality/history",
+   "shots": [
+    "05-resheniya-v-istorii.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ · АДМИНКА Контур качества Пульт Носители Сейчас Банк Проверки Находки Изменения История Все пары RU → KR RU → KZ KZ → RU История Решённые предложения правок: что меняли, по каким отзывам, как изменились метрики eval пары. Открытые — во вкладке «Изменения». Пока ничего не решали — первые записи появятся после «Одобрить» или «Отклонить»."
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

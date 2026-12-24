@@ -1,0 +1,75 @@
+{
+ "scenario": "10-77 Банк: личность, текст, архив, непонятный оригинал",
+ "file": "b33-a-kachestvo",
+ "role": "лаборатория",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Банк открыт",
+   "status": "прошёл",
+   "ms": 123,
+   "page": "/admin/quality/bank",
+   "shots": [
+    "01-bank-otkryt.jpg",
+    "01-bank-otkryt-ves.jpg"
+   ],
+   "remarks": [
+    "счётчики: 0; КНИГА СЕМЬИ · АДМИНКА Контур качества Пульт Носители Сейчас Банк Проверки Находки Изменения История RU → KR RU → KZ KZ → RU Банк RU → KZ Только вымышленные люди и тексты. Главы живых семей сюда не попадают никогда. Личностей 0 · текстов 0 · прогонов 0 · потрачено на прогоны сегодня $0 Все 0 Новые 0 В проверке 0 Проверены 0 Архив 0 Что прогнать на staging Прогнать Actions → quality-run Боевые промп"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "«Добавить личность»",
+   "status": "упал",
+   "ms": 22571,
+   "page": "/admin/quality/bank",
+   "shots": [
+    "02-dobavit-lichnost-upal.jpg",
+    "02-dobavit-lichnost-upal-ves.jpg"
+   ],
+   "remarks": [
+    "Биография — хотя бы 20 слов: годы, места, родня."
+   ],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: locator('main')\nExpected substring: \"Выдуманная Б3-3\"\nReceived string:    \"Книга семьи · админкаКонтур качестваПультНосителиСейчасБанкПроверкиНаходкиИзмененияИсторияБиография — хотя бы 20 слов: годы, места, родня.RU → KRRU → KZKZ → RUБанк RU → KZТолько вымышленные люди и тексты. Главы живых семей сюда не попадают никогда.Личностей 0 · текстов 0 · прогонов 0 · потрачено на прогоны сегодня $0Все 0Новые 0В проверке 0Проверены 0Архив 0Что прогнать на stagingВсё активное в пареТолько текстыТолько личностиПрогнатьActions → quality-runБоевые промпты и маршруты ИИ staging; лимит — $2 на прогон и $5 на сутки (меняются при ручном запуске в Actions). В каждом прогоне записаны коммит, хэши файлов prompts/* и модели.Личности · 0Здесь пока пусто.Тексты с нюансами · 0Здесь пока пусто.СгенерироватьШаг ИИ quality_generate — самая сильная модель Ope"
+  },
+  {
+   "n": 3,
+   "title": "«Добавить текст»",
+   "status": "упал",
+   "ms": 455593,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.getAttribute: Test ended.\nCall log:\n  - waiting for locator('form').filter({ has: locator('textarea[name=text_src]') }).locator('select[name=persona_id]').locator('option').filter({ hasText: 'Выдуманная Б3-3' }).first()\n"
+  },
+  {
+   "n": 4,
+   "title": "«В архив» и «Вернуть из архива»",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.count: Target page, context or browser has been closed"
+  },
+  {
+   "n": 5,
+   "title": "«Непонятен оригинал»: «Текст в архив» и «Оставить»",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: TypeError: Load failed",
+  "консоль: [error]  Load failed"
+ ]
+}

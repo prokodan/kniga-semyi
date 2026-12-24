@@ -1,0 +1,95 @@
+{
+ "scenario": "10-79 Проверки: выбор материала, срок, отзыв ссылки",
+ "file": "b33-a-kachestvo",
+ "role": "лаборатория",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Форма: ноль текстов — кнопка неактивна",
+   "status": "прошёл",
+   "ms": 1972,
+   "page": "/admin/quality/checks",
+   "shots": [
+    "01-forma-nol-tekstov-knopka-neaktivna.jpg",
+    "01-forma-nol-tekstov-knopka-neaktivna-ves.jpg"
+   ],
+   "remarks": [
+    "кнопка при нуле: Создать ссылку · текстов: 0, активна: false"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "«Отметить видимые», «Снять все», «Только выделенные слова»",
+   "status": "прошёл",
+   "ms": 651,
+   "page": "/admin/quality/checks",
+   "shots": [
+    "02-otmetit-vidimye-snyat-vse-tol-ko-vydelen.jpg",
+    "02-otmetit-vidimye-snyat-vse-tol-ko-vydelen-ves.jpg"
+   ],
+   "remarks": [
+    "отмечено: Отмечено 3 · ≈ 5–10 мин",
+    "снято: Отмечено 0 · ≈ 5–10 мин",
+    "слова: доступно 3 из 3"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Режим «Только выделенные слова»",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/quality/checks",
+   "shots": [
+    "03-rezhim-tol-ko-vydelennye-slova.jpg",
+    "03-rezhim-tol-ko-vydelennye-slova-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Срок и «Создать ссылку»",
+   "status": "прошёл",
+   "ms": 4094,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "кнопки: Скопировать | Ещё ссылку; QR: 1",
+    "у носителя: 200"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Страница носителя",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "05-stranica-nositelya.jpg",
+    "05-stranica-nositelya-ves.jpg"
+   ],
+   "remarks": [
+    "Б. Т. интерфейс kk ru-kk · текст id c9d25c08 открыта 0 из 2 25.12, 00:01 → 28.12, 00:01 Отозвать",
+    "отозвать: (плашки нет); отозвана",
+    "после отзыва: 200 КНИГА СЕМЬИ Аударманы тексеру Проверка перевода Сілтеменің мерзімі өтті немесе ол жабылды. Жіберген адамнан жаңа сілтеме сұраңыз. Ссылка истекла или отозвана. Попросите новую у того, кто её прислал."
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Отозванная ссылка",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "06-otozvannaya-ssylka.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

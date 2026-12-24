@@ -1,0 +1,76 @@
+{
+ "scenario": "10-80 Находки: скрыть, вернуть, показать все · 10-81",
+ "file": "b33-a-kachestvo",
+ "role": "лаборатория",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Находки по компонентам",
+   "status": "прошёл",
+   "ms": 206,
+   "page": "/admin/quality/findings",
+   "shots": [
+    "01-nahodki-po-komponentam.jpg",
+    "01-nahodki-po-komponentam-ves.jpg"
+   ],
+   "remarks": [
+    "Новых 6 · в предложениях 0 · скрытых 1 · на разбор за сутки $0 из $3.00",
+    "кнопки: Разобрать сейчас | Предложить правку | Скрыть | Завести issue"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "«Скрыть» → «Показать все, со скрытыми» → «Вернуть»",
+   "status": "прошёл",
+   "ms": 3984,
+   "page": "/admin/quality/findings",
+   "shots": [
+    "02-skryt-pokazat-vse-so-skrytymi-vernut.jpg",
+    "02-skryt-pokazat-vse-so-skrytymi-vernut-ves.jpg"
+   ],
+   "remarks": [
+    "скрыть: Находка скрыта — в предложения не попадёт. → dismissed",
+    "видна после скрытия: 0",
+    "со скрытыми: 1; вернуть: Находка возвращена в новые. → new"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "«Разобрать сейчас» и «Завести issue» без ключа GitHub",
+   "status": "прошёл",
+   "ms": 952,
+   "page": "/admin/quality/findings",
+   "shots": [
+    "03-razobrat-seychas-i-zavesti-issue-bez-kly.jpg",
+    "03-razobrat-seychas-i-zavesti-issue-bez-kly-ves.jpg"
+   ],
+   "remarks": [
+    "разбор: Разобрано текстов: 2 из 2. Новых находок: 0, слито с прежними: 0.",
+    "кнопок «Завести issue»: 1",
+    "На этом окружении нет GITHUB_TOKEN — запустите Actions → quality-propose вручную (pair ru-kk, component model_route)."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "10-81: где видна «Принять озвучку» (не нажимаем)",
+   "status": "прошёл",
+   "ms": 241,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "04-10-81-gde-vidna-prinyat-ozvuchku-ne-nazh.jpg",
+    "04-10-81-gde-vidna-prinyat-ozvuchku-ne-nazh-ves.jpg"
+   ],
+   "remarks": [
+    "лаборатория, «Находки»: 0",
+    "лаборатория, «Решения»: 0"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
