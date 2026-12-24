@@ -6,7 +6,7 @@ import type { BookPlan, Family, OrgBookRow, OrgElderRow, Story, Storyteller } fr
 import type { MemoryCenterStore } from "../memory";
 import type { CenterActor } from "../types";
 import { answeredBy, canAsk, progressOf, retryAt } from "./rules";
-import type { Answer, AskResult, CenterBooksStore, CenterListRow, ElderPatch, ElderToday, GoneBook, NewElderRow, OpenRequest, Purged, Wants } from "./types";
+import type { Answer, AskResult, CenterBooksStore, CenterListRow, ElderPatch, ElderToday, GoneBook, NewElderRow, OpenRequest, Purged, SecondPeople, SecondResult, SecondRow, Wants } from "./types";
 
 export interface MemoryBooksDeps {
   family(id: string): Family | null;
@@ -115,11 +115,16 @@ export class MemoryCenterBooksStore implements CenterBooksStore {
     return [...this.center.elders.values()]
       .filter((e) => e.org_id === orgId && e.status === "waiting" && e.visit_on === day)
       .sort((a, b) => a.created_at.localeCompare(b.created_at))
-      .map(({ id, name_enc, visit_on, volunteer_id }) => ({ id, name_enc, visit_on, volunteer_id }));
+      .map(({ id, name_enc, visit_on, volunteer_id, birth_year }) => ({ id, name_enc, visit_on, volunteer_id, birth_year }));
   }
 
   async addElder(orgId: string, e: NewElderRow) {
     if (!isOrgId(orgId) || !this.center.orgs.has(orgId)) return false;
+    this.putElder(orgId, e);
+    return true;
+  }
+
+  private putElder(orgId: string, e: NewElderRow, second: Pick<OrgElderRow, "parent_id" | "parent_person" | "birth_year"> = { parent_id: null, parent_person: null, birth_year: null }) {
     const row: OrgElderRow = {
       id: e.id,
       org_id: orgId,
@@ -132,10 +137,31 @@ export class MemoryCenterBooksStore implements CenterBooksStore {
       org_book_id: null,
       delete_after: e.deleteAfter,
       created_at: at(),
+      ...second,
     };
     this.center.elders.set(row.id, row);
     this.write(orgId, e.actor, "elder_added", `elder:${e.id}`);
-    return true;
+  }
+
+  async startSecond(orgId: string, e: SecondRow): Promise<SecondResult> {
+    const parent = await this.actOn(orgId, e.familyId);
+    if (!parent || !this.center.canRecordFrom(parent)) return "closed";
+    const people = this.peopleOf(parent.id).get(e.person); // без ожиданий до самой записи: два нажатия сразу — одна строка
+    if (people) return people.bookId ? "has_book" : "waiting";
+    this.putElder(orgId, { ...e, volunteerId: null }, { parent_id: parent.id, parent_person: e.person, birth_year: e.birthYear });
+    return "ok";
+  }
+
+  async secondPeople(orgId: string, familyId: string): Promise<SecondPeople> {
+    const parent = [...this.center.rows.values()].find((r) => r.org_id === orgId && r.family_id === familyId)?.id;
+    return parent ? this.peopleOf(parent) : new Map();
+  }
+
+  private peopleOf(parent: string): SecondPeople {
+    const out: SecondPeople = new Map();
+    for (const w of this.center.elders.values()) if (w.parent_id === parent && w.parent_person && w.status === "waiting") out.set(w.parent_person, { waiting: w.id, bookId: null, familyId: null, number: null });
+    for (const b of this.center.rows.values()) if (b.parent_id === parent && b.parent_person && b.family_id) out.set(b.parent_person, { waiting: null, bookId: b.id, familyId: b.family_id, number: b.number });
+    return out;
   }
 
   async updateElder(orgId: string, id: string, p: ElderPatch, actor: CenterActor) {

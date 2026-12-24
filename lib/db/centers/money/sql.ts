@@ -1,7 +1,7 @@
 import "server-only";
 // Ц7 (docs/v3/CENTERS.md §8): прайс, баланс, счета и ссылки центра на Kysely. Контракт — ./types.ts, двойник — ./memory.ts.
 // Порядок замков: orgs → org_links → org_books → org_balance. Остаток меняет только lib/centers/balance.ts.
-import { addPurchased, adjust, holdBook, holdGift, releaseBook, releaseGift, spendBook, sqlLedger } from "@/lib/centers/balance";
+import { addPurchased, adjust, holdBook, holdGift, releaseBook, releaseGift, spendBook, sqlLedger, takeUnit } from "@/lib/centers/balance";
 import { isOrgId } from "@/lib/centers/ids";
 import { CENTER } from "@/lib/centers/settings";
 import { unitsOf } from "@/lib/centers/units";
@@ -13,7 +13,7 @@ import { bestPrices, countMismatches } from "./sums";
 import type { CenterActor } from "../types";
 import {
   daysAgo, INVOICE_COLS, LINK_COLS, PRICE_REF, UUID,
-  type Adjust, type CenterLink, type Charged, type MoneyStore, type NewInvoice, type NewLink, type OpenLink, type TeamInvoice,
+  type Adjust, type CenterLink, type Charged, type ExtraResult, type MoneyStore, type NewExtra, type NewInvoice, type NewLink, type OpenLink, type TeamInvoice,
 } from "./types";
 
 const asInvoice = (r: unknown): OrgInvoiceRow => {
@@ -242,6 +242,23 @@ export class SqlMoneyStore implements MoneyStore {
       if (org?.billing !== "balance" || !(await adjust(sqlLedger(tx), orgId, i, actor))) return false;
       await writeEvent(tx, orgId, actor, "balance_adjusted", null);
       return true;
+    });
+  }
+
+  async takeExtra(orgId: string, i: NewExtra, actor: CenterActor): Promise<ExtraResult> {
+    if (!isOrgId(orgId) || !UUID.test(i.familyId)) return "closed";
+    return withTx(this.db, async (tx) => {
+      // замок строки центра: два нажатия идут по одному, второе видит право первого
+      if (!(await activeOrg(tx, orgId))) return "closed";
+      const book = await tx.selectFrom("org_books").select(["id", "custody"]).where("family_id", "=", i.familyId).where("org_id", "=", orgId).forUpdate().executeTakeFirst();
+      if (book?.custody !== "center") return "closed";
+      if (await tx.selectFrom("family_members").select("account_id").where("family_id", "=", i.familyId).where("role", "=", "owner").executeTakeFirst()) return "closed";
+      const right = tx.selectFrom("entitlements").select("id").where("family_id", "=", i.familyId).where("sku", "=", i.sku).where("revoked_at", "is", null);
+      if (await right.executeTakeFirst()) return "repeated";
+      if (!(await takeUnit(sqlLedger(tx), orgId, { unit: i.unit, bookId: book.id, lang: i.lang }, actor))) return "empty";
+      await tx.insertInto("entitlements").values({ family_id: i.familyId, sku: i.sku, source: "org" }).execute();
+      await writeEvent(tx, orgId, actor, "extra_taken", `book:${book.id}`);
+      return "ok";
     });
   }
 

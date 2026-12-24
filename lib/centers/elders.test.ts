@@ -50,7 +50,7 @@ describe("список старейшин", () => {
     for (const open of ["Пример", "Старейшина", PHONE, "7000001122", "00 11 22"]) expect(stored).not.toContain(open);
     expect(await listElders(A, "2026-12-24")).toMatchObject([{ name: "Пример Старейшина", phone: PHONE, status: "waiting", deleteAfter: "2027-03-24" }]);
     const onTablet = await eldersForTablet(A, now);
-    expect(onTablet).toEqual([{ id: raw!.id, name: "Пример Старейшина" }]);
+    expect(onTablet).toEqual([{ id: raw!.id, name: "Пример Старейшина", birthYear: null }]);
     expect(await eldersForTablet(B, now)).toEqual([]);
     expect(center.events.map((e) => JSON.stringify(e)).join()).not.toContain("Пример");
   });

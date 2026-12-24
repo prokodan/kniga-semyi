@@ -15,7 +15,7 @@ import { MemoryCenterStore } from "../memory";
 import { SqlCenterStore } from "../sql";
 import { A, B, seedCenters, testAccount } from "../testing/world";
 import type { CenterStore, NewCenterBook } from "../types";
-import { MemoryCenterBooksStore, SqlCenterBooksStore, type CenterBooksStore, type NewElderRow } from "./index";
+import { MemoryCenterBooksStore, SqlCenterBooksStore, type CenterBooksStore, type NewElderRow, type SecondRow } from "./index";
 
 vi.mock("server-only", () => ({}));
 
@@ -232,7 +232,7 @@ describe.each([
     expect(await m.store.addElder(A, later)).toBe(true);
     expect(await m.store.addElder(B, elder())).toBe(true);
     const today = await m.store.eldersToday(A, "2026-12-24");
-    expect(today).toEqual([{ id: mine.id, name_enc: mine.nameEnc, visit_on: "2026-12-24", volunteer_id: null }]);
+    expect(today).toEqual([{ id: mine.id, name_enc: mine.nameEnc, visit_on: "2026-12-24", volunteer_id: null, birth_year: null }]);
     expect((await m.store.elders(A)).map((e) => e.id)).toEqual(expect.arrayContaining([mine.id, later.id]));
 
     expect(await m.store.updateElder(B, mine.id, { status: "cancelled" }, staff)).toBe(false);
@@ -254,6 +254,50 @@ describe.each([
     expect(await row(mine.id)).toBeUndefined();
     expect(await m.store.gone(A)).toEqual(expect.arrayContaining([expect.objectContaining({ id: b.id, number: b.number, paid: "none" })]));
     expect(await m.store.removeElder(A, later.id, staff)).toBe(true);
+  });
+
+  // ── Ц9: вторая книга из древа (§10.2) ──
+  const from = (familyId: string, person: string, over: Partial<SecondRow> = {}): SecondRow => ({ ...elder(), familyId, person, birthYear: 1938, ...over });
+  const open = (org: string, over: Partial<NewCenterBook> = {}) => make1(org, { show: { staff: true, screen: false }, ...over });
+
+  it("вторая книга: ждём из древа → записали → книги связаны, на планшете только имя и год", async () => {
+    const id = await open(A);
+    const person = randomUUID();
+    const row = from(id, person);
+    expect(await m.store.startSecond(A, row)).toBe("ok");
+    expect(await m.store.startSecond(A, from(id, person))).toBe("waiting");
+    expect((await m.store.eldersToday(A, "2026-12-24")).find((e) => e.id === row.id)).toEqual({ id: row.id, name_enc: row.nameEnc, visit_on: "2026-12-24", volunteer_id: null, birth_year: 1938 });
+    expect((await m.store.secondPeople(A, id)).get(person)).toMatchObject({ waiting: row.id, familyId: null });
+    const { book: b } = await m.center.createBook(A, book({ elderId: row.id }));
+    const parent = (await m.center.book(A, id))!;
+    expect(b).toMatchObject({ origin: "second", parent_id: parent.id, parent_person: person, custody: "center" });
+    expect(b.show_staff).toBe(false); // согласие своё, от первой книги не переходит
+    expect((await m.store.secondPeople(A, id)).get(person)).toMatchObject({ waiting: null, familyId: b.family_id, number: b.number });
+    expect(await m.store.startSecond(A, from(id, person))).toBe("has_book");
+    expect(await m.store.secondPeople(B, id)).toEqual(new Map());
+  });
+
+  it("вторая книга: два нажатия сразу — одна строка", async () => {
+    const id = await open(A);
+    const person = randomUUID();
+    expect((await Promise.all([m.store.startSecond(A, from(id, person)), m.store.startSecond(A, from(id, person))])).sort()).toEqual(["ok", "waiting"]);
+  });
+
+  it("вторая книга закрыта: чужой центр, древо не показано сотрудникам, книга с владельцем", async () => {
+    const id = await open(A);
+    expect(await m.store.startSecond(B, from(id, randomUUID()))).toBe("closed");
+    expect(await m.store.startSecond(A, from(await make1(A), randomUUID()))).toBe("closed");
+    await m.own(id);
+    expect(await m.store.startSecond(A, from(id, randomUUID()))).toBe("closed");
+  });
+
+  it("пока человека ждали, первую книгу забрала семья: его книга — обычная, без связи", async () => {
+    const id = await open(A);
+    const row = from(id, randomUUID());
+    await m.store.startSecond(A, row);
+    await m.own(id);
+    const { book: b } = await m.center.createBook(A, book({ elderId: row.id }));
+    expect(b).toMatchObject({ origin: "kiosk", parent_id: null, parent_person: null });
   });
 
   it("90 дней: не пришёл — строки нет целиком; записанный остаётся", async () => {

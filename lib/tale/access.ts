@@ -114,6 +114,8 @@ export function buyTale2(familyId: string, expectKzt?: number): Promise<Row> {
     if (paymentsV2()) {
       // S1а: право «сказка» — entitlements; доступ (счётчик «Написать заново») — tale_access, как раньше
       if (have && (await tale2Paid(familyId, true))) return have;
+      // Ц9: право уже есть (его купил центр с баланса), а строки доступа нет — открываем без второй оплаты
+      if (!have && (await tale2Paid(familyId, false))) return grantTaleAccess(familyId, "tale2", "purchase", null);
       // tale_access.order_id ссылается на demo_orders — заказ orders связан с правом через entitlements, здесь null
       await buyTale2V2(familyId, expectKzt);
       return grantTaleAccess(familyId, "tale2", "purchase", null);

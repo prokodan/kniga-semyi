@@ -157,6 +157,10 @@ export class SqlCenterStore implements CenterStore {
       if (org?.status !== "active") throw new CenterBookError("org_closed");
       // 2) подарок гасится раньше, чем что-то создано: ссылку, которую уже начали или отозвали, второй раз не начать (Ц7)
       const gift = input.pay === "gift" ? await startGift(tx, orgId, input.linkId) : null;
+      // Ц9: записывают человека из древа другой книги центра (§10.2)
+      const second = input.elderId ? await parentOfElder(tx, orgId, input.elderId) : null;
+      const parent = second ?? input.parent ?? null;
+      if (parent && !(await tx.selectFrom("org_books").select("id").where("id", "=", parent.orgBookId).where("org_id", "=", orgId).executeTakeFirst())) throw new CenterBookError("bad_request");
       // 3) книга и рассказчик. Новые книги АКНЦ — с пометкой киоска: с выключенным флагом их видит старый киоск (§3.3)
       const show = input.show ?? { staff: false, screen: false };
       const kiosk = orgId === AKNC && !input.ownerId;
@@ -179,15 +183,15 @@ export class SqlCenterStore implements CenterStore {
           org_id: orgId,
           number: await nextNumber(tx, orgId),
           family_id: fam.family.id,
-          origin: input.origin,
+          origin: second ? "second" : input.origin,
           plan: input.plan ?? "center",
           custody: input.ownerId ? "family" : "center",
           link_open: input.linkOpen ?? false,
           show_staff: show.staff,
           show_screen: show.screen,
           paid: "none",
-          parent_id: input.parent?.orgBookId ?? null,
-          parent_person: input.parent?.person ?? null,
+          parent_id: parent?.orgBookId ?? null,
+          parent_person: parent?.person ?? null,
           volunteer_id: input.volunteerId ?? null,
           idem,
         })
@@ -242,6 +246,20 @@ async function startGift(tx: DbOrTx, orgId: string, linkId: string | null | unde
     .executeTakeFirst();
   if (!row) throw new CenterBookError("link_used");
   return row.id;
+}
+
+/** Ц9 (§10.2): из древа этой книги центр может записать ещё одного: книга у центра, владельца нет, сотрудникам её читать разрешили. */
+export async function canRecordFrom(tx: DbOrTx, row: Pick<OrgBookRow, "family_id" | "custody" | "show_staff">): Promise<boolean> {
+  if (!row.family_id || row.custody !== "center" || !row.show_staff) return false;
+  return !(await tx.selectFrom("family_members").select("account_id").where("family_id", "=", row.family_id).where("role", "=", "owner").executeTakeFirst());
+}
+
+/** Из чьего древа этот человек. Пока он ждал, книгу передали или закрыли показ — null: его книга начнётся как обычная, без связи. */
+async function parentOfElder(tx: DbOrTx, orgId: string, elderId: string): Promise<{ orgBookId: string; person: string | null } | null> {
+  const e = await tx.selectFrom("org_elders").select(["parent_id", "parent_person"]).where("id", "=", elderId).where("org_id", "=", orgId).where("status", "<>", "recorded").executeTakeFirst();
+  if (!e?.parent_id) return null;
+  const row = await tx.selectFrom("org_books").select(["id", "family_id", "custody", "show_staff"]).where("id", "=", e.parent_id).where("org_id", "=", orgId).forUpdate().executeTakeFirst();
+  return row && (await canRecordFrom(tx, row as Pick<OrgBookRow, "family_id" | "custody" | "show_staff">)) ? { orgBookId: row.id, person: e.parent_person } : null;
 }
 
 export async function rowForUpdate(tx: DbOrTx, familyId: string): Promise<OrgBookRow | null> {

@@ -40,7 +40,8 @@ import { POST as checkout } from "@/app/api/checkout/route";
 import { POST as createFamily } from "@/app/api/families/route";
 import { accountBooks } from "@/lib/account/books";
 import { currentAccount } from "@/lib/auth/server";
-import { centerStore } from "@/lib/db/centers";
+import { centerStore, memoryCenterStore } from "@/lib/db/centers";
+import { requireMoneyStore } from "@/lib/db/centers/money";
 import { newBookOffer } from "./second-book";
 import { paidBooksCount, refundPlanOf, serverPayments } from "./server";
 
@@ -363,5 +364,79 @@ describe("руководитель центра: книги центра не д
     const first = await start(center[1]); // под замком: ссылка ничего не связывает
     expect(await buy(first)).toBe(FULL);
     expect(await buy(await start(first))).toBe(LESS);
+  });
+});
+
+// Ц9 (centers_v1, docs/v3/CENTERS.md §8.5): книга, оплаченная центром, — для семьи первая оплаченная, но только после списания с баланса.
+// Каждая проверка сверяет обещание, цену на экране и сумму заказа: их считает одно правило (lib/centers/second-book.ts)
+describe("Ц9: книга, подаренная центром, — первая оплаченная", () => {
+  const job = { kind: "manager" as const, ref: null };
+  const card = { name: "Подарок", gift_date: null, contact: null, photo: null, storyteller: { name: "Рассказчик", name_ko: null, birth_year: null, birth_place: null } };
+  async function center(billing: "balance" | "free") {
+    const id = `c${crypto.randomUUID().replaceAll("-", "").slice(0, 13)}`;
+    memoryCenterStore()!.addOrg({ id, name: "Центр", billing });
+    if (billing === "balance") await requireMoneyStore().adjust(id, { id: crypto.randomUUID(), kind: "grant", unit: "book", n: 5, reason: "тест" }, job);
+    return id;
+  }
+  /** Подарок открыт и начат: книга у человека, на балансе центра — «отложено» */
+  async function gift(orgId: string, account: string, origin: "gift" | "kiosk" = "gift"): Promise<Book & { spend(): void }> {
+    const made = await centerStore()!.createBook(orgId, { family: card, origin, ownerId: account, actor: job });
+    if (made.repeated) throw new Error("повтор");
+    const b = { familyId: made.book.family_id!, token: made.family.access_token };
+    join(b, account, "owner");
+    const row = memoryCenterStore()!.rows.get(made.book.id)!;
+    return { ...b, spend: () => void Object.assign(row, { paid: row.paid === "held" ? "spent" : row.paid, first_chapter_at: new Date().toISOString() }) };
+  }
+  beforeEach(() => {
+    vi.stubEnv("FLAGS_ON", `${ON},centers_v1`);
+    signIn("me");
+  });
+
+  it("подарок без первой главы скидки не даёт; глава готова — следующая −20 %, третья — полная цена", async () => {
+    const g = await gift(await center("balance"), "me");
+    expect(await shown(await start())).toBe(FULL);
+    g.spend();
+    const next = await start(g);
+    expect(await buy(next)).toBe(LESS);
+    expect(await buy(await start())).toBe(FULL);
+  });
+
+  it("две подаренные → полная цена; одна списана, другая только открыта → −20 %", async () => {
+    const org = await center("balance");
+    const [one, two] = [await gift(org, "me"), await gift(org, "me")];
+    one.spend();
+    expect(await shown(await start())).toBe(LESS);
+    two.spend();
+    expect(await buy(await start())).toBe(FULL);
+  });
+
+  it("центр без баланса: переданная книга считается сразу, подарок — после первой главы", async () => {
+    const org = await center("free");
+    const g = await gift(org, "me");
+    expect(await shown(await start())).toBe(FULL);
+    g.spend();
+    expect(await shown(await start())).toBe(LESS);
+    signIn("other");
+    await gift(org, "other", "kiosk");
+    expect(await buy(await start())).toBe(LESS);
+  });
+
+  it("подарок ушёл другому человеку — скидка у него, а не у прежнего владельца", async () => {
+    const g = await gift(await center("balance"), "me");
+    g.spend();
+    transfer(g, "other");
+    expect(await shown(await start())).toBe(FULL);
+    signIn("other");
+    expect(await buy(await start())).toBe(LESS);
+  });
+
+  it("сама подаренная книга от этого дешевле не становится, а семья без центра платит как раньше", async () => {
+    const g = await gift(await center("balance"), "me");
+    g.spend();
+    expect(await paidBooksCount(g.familyId)).toBe(1); // одна книга — она сама
+    signIn("stranger");
+    const a = await start();
+    expect(await buy(a)).toBe(FULL);
+    expect(await buy(await start(a))).toBe(LESS);
   });
 });

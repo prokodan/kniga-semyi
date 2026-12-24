@@ -4,12 +4,12 @@ import { AKNC, isOrgId } from "@/lib/centers/ids";
 import type { BookPlan, OrgBookRow, OrgElderRow } from "@/lib/types";
 import { withTx, type DbOrTx } from "../../sql/core";
 import { ofCenter, volunteersOf } from "../query";
-import { logEvent, rowForUpdate, SqlCenterStore, writeEvent } from "../sql";
+import { canRecordFrom, logEvent, rowForUpdate, SqlCenterStore, writeEvent } from "../sql";
 import { BOOK_COLS, type CenterActor } from "../types";
 import { answeredBy, canAsk, progressOf, retryAt, type StoryMark } from "./rules";
-import type { Answer, AskResult, CenterBooksStore, CenterListRow, ElderPatch, ElderToday, GoneBook, NewElderRow, OpenRequest, Purged, Wants } from "./types";
+import type { Answer, AskResult, CenterBooksStore, CenterListRow, ElderPatch, ElderToday, GoneBook, NewElderRow, OpenRequest, Purged, SecondPeople, SecondResult, SecondRow, Wants } from "./types";
 
-const ELDER_COLS = ["id", "org_id", "name_enc", "phone_enc", "visit_on", "volunteer_id", "status", "agreed_at", "org_book_id", "delete_after", "created_at"] as const;
+const ELDER_COLS = ["id", "org_id", "name_enc", "phone_enc", "visit_on", "volunteer_id", "status", "agreed_at", "org_book_id", "delete_after", "created_at", "parent_id", "parent_person", "birth_year"] as const;
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 function groupBy<T extends { family_id: string }>(rows: readonly T[]): Map<string, T[]> {
@@ -150,7 +150,7 @@ export class SqlCenterBooksStore implements CenterBooksStore {
     if (!isOrgId(orgId)) return [];
     return this.db
       .selectFrom("org_elders")
-      .select(["id", "name_enc", "visit_on", "volunteer_id"])
+      .select(["id", "name_enc", "visit_on", "volunteer_id", "birth_year"])
       .where("org_id", "=", orgId)
       .where("status", "=", "waiting")
       .where("visit_on", "=", day)
@@ -176,6 +176,38 @@ export class SqlCenterBooksStore implements CenterBooksStore {
       await writeEvent(tx, orgId, e.actor, "elder_added", `elder:${e.id}`);
       return true;
     });
+  }
+
+  async startSecond(orgId: string, e: SecondRow): Promise<SecondResult> {
+    if (!isOrgId(orgId) || !UUID.test(e.familyId) || !UUID.test(e.person)) return "closed";
+    return withTx(this.db, async (tx) => {
+      // замок строки книги: два нажатия на одного человека идут по одному, и передать книгу в этот миг нельзя
+      const parent = await this.actOn(tx, orgId, e.familyId);
+      if (!parent || !(await canRecordFrom(tx, parent))) return "closed";
+      const of = (q: "org_books" | "org_elders") => tx.selectFrom(q).select("id").where("parent_id", "=", parent.id).where("parent_person", "=", e.person);
+      if (await of("org_books").where("family_id", "is not", null).executeTakeFirst()) return "has_book";
+      if (await of("org_elders").where("status", "=", "waiting").executeTakeFirst()) return "waiting";
+      await tx
+        .insertInto("org_elders")
+        .values({ id: e.id, org_id: orgId, name_enc: e.nameEnc, phone_enc: e.phoneEnc, visit_on: e.visitOn, volunteer_id: null, agreed_by: e.by, created_by: e.by, delete_after: e.deleteAfter, parent_id: parent.id, parent_person: e.person, birth_year: e.birthYear })
+        .execute();
+      await writeEvent(tx, orgId, e.actor, "elder_added", `elder:${e.id}`);
+      return "ok";
+    });
+  }
+
+  async secondPeople(orgId: string, familyId: string): Promise<SecondPeople> {
+    const out: SecondPeople = new Map();
+    if (!isOrgId(orgId) || !UUID.test(familyId)) return out;
+    const parent = (await this.db.selectFrom("org_books").select("id").where("org_id", "=", orgId).where("family_id", "=", familyId).executeTakeFirst())?.id;
+    if (!parent) return out;
+    const [waiting, books] = await Promise.all([
+      this.db.selectFrom("org_elders").select(["id", "parent_person"]).where("org_id", "=", orgId).where("parent_id", "=", parent).where("status", "=", "waiting").execute(),
+      this.db.selectFrom("org_books").select(["id", "family_id", "number", "parent_person"]).where("org_id", "=", orgId).where("parent_id", "=", parent).where("family_id", "is not", null).execute(),
+    ]);
+    for (const w of waiting) if (w.parent_person) out.set(w.parent_person, { waiting: w.id, bookId: null, familyId: null, number: null });
+    for (const b of books) if (b.parent_person) out.set(b.parent_person, { waiting: null, bookId: b.id, familyId: b.family_id, number: b.number });
+    return out;
   }
 
   async updateElder(orgId: string, id: string, p: ElderPatch, actor: CenterActor) {

@@ -164,6 +164,19 @@ describe("три центра: каждый видит только свои к�
     }
   });
 
+  it("Ц9: из чужой книги вторую не начать, и кто в ней записан — не узнать", async () => {
+    const store = new SqlCenterBooksStore(db);
+    const row = (familyId: string) => ({ id: crypto.randomUUID(), nameEnc: "v1.1.x", phoneEnc: null, visitOn: "2026-12-24", volunteerId: null, deleteAfter: "2027-03-24", by: null, actor, familyId, person: crypto.randomUUID(), birthYear: null });
+    for (const org of ORGS) {
+      const mine = w.of(org, "staff")[0]!;
+      const made = row(mine);
+      const opened = await store.startSecond(org, made);
+      expect((await store.secondPeople(org, mine)).size, org).toBe(opened === "ok" ? 1 : 0);
+      for (const other of ORGS.filter((o) => o !== org)) expect((await store.secondPeople(other, mine)).size).toBe(0);
+      for (const id of ALL.filter((x) => w.books.find((b) => b.id === x)!.org !== org)) expect(await store.startSecond(org, row(id))).toBe("closed");
+    }
+  });
+
   it("чужую карточку не открыть и чужое согласие не сменить", async () => {
     const kiosk = new SqlKioskStore(db, new SqlFamilyStore(db), true);
     const store = new SqlCenterStore(db);

@@ -20,7 +20,8 @@ import { audiobookRefundScopes } from "./audiobook";
 import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { listedLanguages } from "@/lib/i18n/languages";
-import { distinctBooks, editionItemFor, usesEditions, type OwnedBook } from "./books";
+import { editionItemFor, usesEditions, type OwnedBook } from "./books";
+import { countPaidBooks } from "@/lib/centers/second-book";
 import type { Locale } from "@/lib/i18n/locales";
 import { defaultPriceBook, findSku, isBookLineSku, lineTitle, PLAN_SKU, planOfSku, PRICE_VERSION, sellable, SKUS, type Edition, type PlanId, type PriceBook, type Right } from "./catalog";
 import { PRODUCT_TITLES, type Plan, type SoonExtra } from "./plans";
@@ -152,6 +153,7 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
     // Р6а (флаг rod_discount): скидка и зачёт Рода; флаг выключен — undefined, цены как раньше
     rod: rodHook(),
     priceRecheck: priceRecheckOn(),
+    countBooks: countPaidBooks,
     buyerFamilies: refundSecondBookOn() ? async (familyId) => (await import("./second-book")).buyerFamilies(familyId) : undefined,
     alert: async (_key, text) => void (await sendAccessAlert(text)),
     // Х1 (#1526): возврат аудиокниги — до подтверждения «Книги вслух»; возврат прошёл — сборка останавливается
@@ -366,7 +368,7 @@ async function readPayerBooks(familyId: string, read: (id: string) => Promise<Ow
   const byAccount = flag("books_nav") ? await (await import("./second-book")).accountBooksFor(familyId) : null;
   if (byAccount !== null) return byAccount;
   const others = await withoutCenterBooks(await serverPayments().store.payerGroup(familyId));
-  let sum = (await Promise.all(others.map(read))).reduce((n, owned) => n + distinctBooks(owned), 0);
+  let sum = (await Promise.all(others.map(async (id) => countPaidBooks(id, await read(id))))).reduce((n, k) => n + k, 0);
   if (flag("regions_v1")) sum += await payerBooksElsewhere(familyId, new Set(others));
   return sum;
 }
@@ -393,8 +395,8 @@ export async function reissueOrder(p: Payments, order: OrderRow, expectKzt: numb
 
 /** Сколько РАЗНЫХ книг оплачено в этих семьях (база текущей области запроса). */
 export async function paidBooksIn(families: readonly string[]): Promise<number> {
-  const books = await Promise.all(families.map((id) => ownedBooks(id)));
-  return books.reduce((sum, owned) => sum + distinctBooks(owned), 0);
+  const counts = await Promise.all(families.map(async (id) => countPaidBooks(id, await ownedBooks(id))));
+  return counts.reduce((sum, n) => sum + n, 0);
 }
 
 /** #1114 п. 4: книги группы плательщика из глобального индекса, которых нет в family_payers этой базы, — по регионам. */
@@ -417,7 +419,8 @@ export async function paidBooksByRegion(families: readonly { familyId: string; r
 
 /** Сколько РАЗНЫХ книг уже оплачено (для «вторая книга −20 %» на экране): свои плюс книги плательщика (#997); повышение тарифа и печать при цифре не в счёт. Сбой — 0. */
 export async function paidBooksCount(familyId: string): Promise<number> {
-  return distinctBooks(await ownedBooks(familyId)) + (await payerBooksOf(familyId));
+  const own = await ownedBooks(familyId);
+  return (await countPaidBooks(familyId, own).catch(() => 0)) + (await payerBooksOf(familyId));
 }
 
 /**
@@ -460,6 +463,9 @@ export async function buyLang(i: {
   // Л2b-1: право extra.lang.<код> — для любого языка слоя book реестра (ru, kk, ko, en, uk); незнакомый код — не продаём
   if (!isBookLangCode(i.lang)) throw PaymentError.of("unknown_sku", "api.pay.noLang");
   const p = serverPayments();
+  // Ц9: язык уже оплатил центр с баланса, а в книгу он не встал (сбой посередине) — добавляем без второй оплаты
+  const bought = (await p.store.entitlementsOf(i.familyId)).some((e) => e.sku === `extra.lang.${i.lang}` && e.source === "org" && !e.revoked_at);
+  if (bought) return { orderId: "", amountKzt: 0, demo: false, repeated: true };
   const cart = {
     familyId: i.familyId,
     items: [{ sku: "extra.lang", meta: { lang: i.lang } }],

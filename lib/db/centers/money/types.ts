@@ -60,6 +60,15 @@ export interface Charged {
   failed: number;
 }
 
+/** Ц9: какая единица, какое право (entitlements.sku) и, для языка, какой язык. */
+export interface NewExtra {
+  familyId: string;
+  unit: "audio" | "tale" | "lang";
+  sku: string;
+  lang?: string | null;
+}
+export type ExtraResult = "ok" | "repeated" | "empty" | "closed";
+
 export interface MoneyStore {
   /** Прайс центра на момент: свои цены главнее общих. Пусто — прайса нет, счёт не создаём. */
   prices(orgId: string, at: string): Promise<OrgPriceRow[]>;
@@ -91,6 +100,11 @@ export interface MoneyStore {
   releaseBook(orgId: string, bookId: string, before: string, actor: CenterActor): Promise<boolean>;
   /** Команда: подарить или исправить. false — в минус нельзя или центра нет. */
   adjust(orgId: string, i: Adjust, actor: CenterActor): Promise<boolean>;
+  /**
+   * Ц9: доп для книги у центра — единица баланса и право семьи одной транзакцией. repeated — право уже есть, вторая единица не тратится;
+   * empty — единиц нет; closed — центр не работает или книга уже не у центра.
+   */
+  takeExtra(orgId: string, i: NewExtra, actor: CenterActor): Promise<ExtraResult>;
 
   // ── по ключу ссылки или книги ──
   linkByHash(tokenHmac: string): Promise<OpenLink | null>;

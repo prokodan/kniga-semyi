@@ -745,6 +745,9 @@ export interface OrgElders {
   delete_after: string;
   created_by: string | null;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  parent_id: string | null;
+  parent_person: string | null;
+  birth_year: number | null;
 }
 
 export interface OrgEvents {

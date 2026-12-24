@@ -64,7 +64,8 @@ function memory(): Made {
   });
   const money = new MemoryMoneyStore(center, {
     firstChapter: async (f) => chapters.get(f) ?? null,
-    grant: async (f) => void grants.push({ family_id: f, sku: "book.standard", source: "org", order_id: null }),
+    grant: async (f, sku = "book.standard") => void grants.push({ family_id: f, sku, source: "org", order_id: null }),
+    has: async (f, sku) => grants.some((g) => g.family_id === f && g.sku === sku && !g.off),
     revoke: async (f) => grants.filter((g) => g.family_id === f).forEach((g) => (g.off = true)),
     linkOrg: async () => undefined,
   });
@@ -381,6 +382,59 @@ describe.each([
     expect(await m.money.closeCommunity(org, manager)).toBe(true);
     expect(await m.money.closeCommunity(org, manager)).toBe(false);
     expect(await m.money.communityOf(uuid())).toBeNull();
+  });
+
+  // ── Ц9: допы книги, которая у центра (§9) ──
+
+  const units = async (n: number, unit: "audio" | "tale" | "lang" = "audio") => {
+    const org = await m.org();
+    await m.money.adjust(org, { id: uuid(), kind: "grant", unit: "book", n: 2, reason: "тест" }, team);
+    if (n) await m.money.adjust(org, { id: uuid(), kind: "grant", unit, n, reason: "тест" }, team);
+    return org;
+  };
+  const left = async (org: string, unit: string) => (await m.money.balance(org)).find((r) => r.unit === unit)?.available ?? 0;
+  const audio = (familyId: string) => ({ familyId, unit: "audio" as const, sku: "extra.audiobook" });
+
+  it("доп дважды одновременно — одна единица, повтор ничего не тратит", async () => {
+    const org = await units(3);
+    const f = (await m.center.createBook(org, book())).book.family_id!;
+    const had = await m.rights(f);
+    const two = await Promise.all([m.money.takeExtra(org, audio(f), manager), m.money.takeExtra(org, audio(f), manager)]);
+    expect(two.sort()).toEqual(["ok", "repeated"]);
+    expect(await m.money.takeExtra(org, audio(f), manager)).toBe("repeated");
+    expect(await left(org, "audio")).toBe(2);
+    expect(await m.rights(f)).toBe(had + 1);
+    expect((await m.money.history(org, 10)).filter((x) => x.unit === "audio" && x.kind === "spend")).toHaveLength(1);
+  });
+
+  it("у каждого языка своя единица; другая книга платит отдельно", async () => {
+    const org = await units(3, "lang");
+    const [f, g] = [(await m.center.createBook(org, book())).book.family_id!, (await m.center.createBook(org, book())).book.family_id!];
+    const lang = (familyId: string, l: string) => m.money.takeExtra(org, { familyId, unit: "lang", sku: `extra.lang.${l}`, lang: l }, manager);
+    expect([await lang(f, "ko"), await lang(f, "ko"), await lang(f, "en"), await lang(g, "ko"), await lang(g, "en")]).toEqual(["ok", "repeated", "ok", "ok", "empty"]);
+    expect(await left(org, "lang")).toBe(0);
+  });
+
+  it("единиц нет — отказ, права нет; чужой центр и бесплатный ничего не берут", async () => {
+    const [org, other] = [await units(0), await units(5)];
+    const f = (await m.center.createBook(org, book())).book.family_id!;
+    const had = await m.rights(f);
+    expect(await m.money.takeExtra(org, audio(f), manager)).toBe("empty");
+    expect(await m.money.takeExtra(other, audio(f), manager)).toBe("closed");
+    expect(await left(other, "audio")).toBe(5);
+    const free = await m.org("free");
+    const own = (await m.center.createBook(free, book())).book.family_id!;
+    expect(await m.money.takeExtra(free, audio(own), manager)).toBe("empty");
+    expect(await m.rights(f)).toBe(had);
+  });
+
+  it("подарочная книга уже у семьи: доп за счёт центра закрыт", async () => {
+    const org = await units(2);
+    const l = link();
+    await m.money.createGift(org, l, manager);
+    const b = await start(org, l.id);
+    expect(await m.money.takeExtra(org, audio(b.family_id!), manager)).toBe("closed");
+    expect(await left(org, "audio")).toBe(2);
   });
 
   it("прайс: общие цены; своя цена центра главнее", async () => {

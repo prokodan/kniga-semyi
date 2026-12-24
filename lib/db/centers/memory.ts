@@ -197,6 +197,12 @@ export class MemoryCenterStore implements CenterStore {
     if (before) return { repeated: true, book: structuredClone(before) };
     const org = this.orgs.get(orgId);
     if (!isOrgId(orgId) || org?.status !== "active") throw new CenterBookError("org_closed");
+    const elder = input.elderId ? this.elders.get(input.elderId) : undefined;
+    const waits = elder && elder.org_id === orgId && elder.status !== "recorded" ? elder : null;
+    const from = waits?.parent_id ? this.settle().find((r) => r.id === waits.parent_id) : undefined;
+    const second = from && this.canRecordFrom(from) ? { orgBookId: from.id, person: waits!.parent_person } : null;
+    const parent = second ?? input.parent ?? null;
+    if (parent && this.rows.get(parent.orgBookId)?.org_id !== orgId) throw new CenterBookError("bad_request");
     const id = randomUUID();
     const gift = input.pay === "gift" ? this.startGift(orgId, input.linkId) : null;
     const paid = gift ? ((await giftHeld(this.ledger, orgId, gift.id)) ? "held" : "none") : input.pay === "family" ? "none" : await holdBook(this.ledger, org, id, input.actor);
@@ -211,26 +217,30 @@ export class MemoryCenterStore implements CenterStore {
     const book = this.add(orgId, {
       id,
       family_id: f.id,
-      origin: input.origin,
+      origin: second ? "second" : input.origin,
       plan: input.plan ?? "center",
       custody: input.ownerId ? "family" : "center",
       link_open: input.linkOpen ?? false,
       show_staff: show.staff,
       show_screen: show.screen,
       paid,
-      parent_id: input.parent?.orgBookId ?? null,
-      parent_person: input.parent?.person ?? null,
+      parent_id: parent?.orgBookId ?? null,
+      parent_person: parent?.person ?? null,
       volunteer_id: input.volunteerId ?? null,
     });
     if (gift) gift.org_book_id = book.id;
     if (idem) this.idem.set(idem, book.id);
-    const elder = input.elderId ? this.elders.get(input.elderId) : undefined;
-    if (elder && elder.org_id === orgId && elder.status !== "recorded") Object.assign(elder, { status: "recorded", org_book_id: book.id });
+    if (waits) Object.assign(waits, { status: "recorded", org_book_id: book.id });
     if (input.show) this.consentLog.push({ org_book_id: book.id, ...show, by: input.ownerId ? "owner" : "narrator", text_version: SHOW_TEXT_VERSION, at: book.created_at });
     if (input.consent) await this.deps.consents().add({ family_id: f.id, storyteller_id: storyteller.id, ...input.consent });
     if (input.pay !== "family") await this.deps.grant({ family_id: f.id, sku: CENTER.bookSku, source: "org", order_id: null });
     this.log(orgId, input.actor, "book_created", book.id);
     return { repeated: false, book: structuredClone(book), family: structuredClone(f), storyteller };
+  }
+
+  /** Ц9 (§10.2): из древа этой книги центр может записать ещё одного человека. */
+  canRecordFrom(r: OrgBookRow): boolean {
+    return Boolean(r.family_id) && r.custody === "center" && r.show_staff && !this.deps.ownerOf(r.family_id!);
   }
 
   private startGift(orgId: string, linkId: string | null | undefined): OrgLinkRow {

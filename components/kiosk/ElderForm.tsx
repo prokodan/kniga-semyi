@@ -63,6 +63,7 @@ export function ElderForm({
   region,
   onPerson,
   initialName,
+  initialBirthYear,
   submitLabel,
 }: {
   volunteers: { id: string; name: string }[];
@@ -75,6 +76,8 @@ export function ElderForm({
   onPerson?: (form: FormData) => void;
   /** Имя из списка «Ждём сегодня» */
   initialName?: string;
+  /** Ц9: год рождения из древа первой книги */
+  initialBirthYear?: number | null;
   submitLabel?: string;
 }) {
   const router = useRouter();
@@ -148,7 +151,7 @@ export function ElderForm({
         <div className="grid grid-cols-2 gap-4">
           <label className={label}>
             {t("start.birthYear")}
-            <input name="birthYear" inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} className={field} placeholder="1941" />
+            <input name="birthYear" inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} defaultValue={initialBirthYear ?? undefined} className={field} placeholder="1941" />
           </label>
           <label className={label}>
             {t("start.birthPlace")}

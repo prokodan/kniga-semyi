@@ -67,7 +67,7 @@ function memory(): Made {
   });
   return {
     center,
-    money: new MemoryMoneyStore(center, { firstChapter: async (f) => chapters.get(f) ?? null, grant: async (f) => void rights.push(f), revoke: async () => undefined, linkOrg: async () => undefined }),
+    money: new MemoryMoneyStore(center, { firstChapter: async (f) => chapters.get(f) ?? null, grant: async (f) => void rights.push(f), has: async () => false, revoke: async () => undefined, linkOrg: async () => undefined }),
     store: new MemoryHandoverStore(center, {
       families: () => families.families,
       tellers: () => families.storytellers.values(),

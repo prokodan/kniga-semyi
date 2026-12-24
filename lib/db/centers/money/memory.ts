@@ -1,7 +1,7 @@
 import "server-only";
 // Ц7: прайс, баланс, счета и ссылки в памяти процесса — запуск без базы, тесты и e2e. Контракт — ./types.ts, двойник — ./sql.ts.
 // Центры, книги, ссылки, счета и журнал — те же, что у MemoryCenterStore.
-import { addPurchased, adjust, giftHeld, holdBook, holdGift, releaseBook, releaseGift, spendBook } from "@/lib/centers/balance";
+import { addPurchased, adjust, giftHeld, holdBook, holdGift, releaseBook, releaseGift, spendBook, takeUnit } from "@/lib/centers/balance";
 import { CENTER } from "@/lib/centers/settings";
 import { unitsOf } from "@/lib/centers/units";
 import type { InvoiceStatus, OrgBookRow, OrgInvoiceRow, OrgLinkRow } from "@/lib/types";
@@ -9,7 +9,7 @@ import type { MemoryCenterStore } from "../memory";
 import type { CenterActor } from "../types";
 import { EXAMPLE_PRICES, type PriceSeed } from "./example-prices";
 import { bestPrices, countMismatches } from "./sums";
-import { daysAgo, UUID, type Adjust, type Charged, type MoneyStore, type NewInvoice, type NewLink } from "./types";
+import { daysAgo, UUID, type Adjust, type Charged, type ExtraResult, type MoneyStore, type NewExtra, type NewInvoice, type NewLink } from "./types";
 
 const JOB: CenterActor = { kind: "job", ref: null };
 const at = () => new Date().toISOString();
@@ -17,7 +17,9 @@ const at = () => new Date().toISOString();
 export interface MemoryMoneyDeps {
   /** Когда у книги появилась первая готовая глава */
   firstChapter(familyId: string): Promise<string | null>;
-  grant(familyId: string): Promise<void>;
+  grant(familyId: string, sku?: string): Promise<void>;
+  /** Есть ли у семьи действующее право */
+  has(familyId: string, sku: string): Promise<boolean>;
   /** Снять право книги от центра */
   revoke(familyId: string): Promise<void>;
   linkOrg(familyId: string, orgRef: string): Promise<void>;
@@ -29,7 +31,7 @@ export class MemoryMoneyStore implements MoneyStore {
   community = new Map<string, string>();
 
   constructor(
-    private center: Pick<MemoryCenterStore, "orgs" | "events" | "rows" | "ledger" | "links" | "invoices">,
+    private center: Pick<MemoryCenterStore, "orgs" | "events" | "rows" | "ledger" | "links" | "invoices" | "book">,
     private deps: MemoryMoneyDeps,
   ) {}
 
@@ -206,6 +208,23 @@ export class MemoryMoneyStore implements MoneyStore {
     if (this.center.orgs.get(orgId)?.billing !== "balance" || !UUID.test(i.id) || !(await adjust(this.center.ledger, orgId, i, actor))) return false;
     this.write(orgId, actor, "balance_adjusted", null);
     return true;
+  }
+
+  /** Два вызова сразу идут по одному, как под замком строки центра в базе. */
+  private extras: Promise<unknown> = Promise.resolve();
+  takeExtra(orgId: string, i: NewExtra, actor: CenterActor): Promise<ExtraResult> {
+    const run = async (): Promise<ExtraResult> => {
+      const book = this.active(orgId) ? await this.center.book(orgId, i.familyId) : null;
+      if (!book || book.custody !== "center") return "closed";
+      if (await this.deps.has(i.familyId, i.sku)) return "repeated";
+      if (!(await takeUnit(this.center.ledger, orgId, { unit: i.unit, bookId: book.id, lang: i.lang }, actor))) return "empty";
+      await this.deps.grant(i.familyId, i.sku);
+      this.write(orgId, actor, "extra_taken", `book:${book.id}`);
+      return "ok";
+    };
+    const done = this.extras.then(run);
+    this.extras = done.catch(() => undefined);
+    return done;
   }
 
   // ── по ключу ссылки или книги ──
