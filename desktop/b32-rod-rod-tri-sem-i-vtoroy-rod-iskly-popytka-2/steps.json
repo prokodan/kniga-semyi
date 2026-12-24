@@ -1,0 +1,82 @@
+{
+ "scenario": "Род: три семьи, второй Род, исключённые",
+ "file": "b32-rod",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 1008,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Дядя вошёл в Род",
+   "status": "прошёл",
+   "ms": 3010,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Книга третьей семьи",
+   "status": "прошёл",
+   "ms": 742,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-16 Книга уже в Роде идёт во второй: что скроется",
+   "status": "прошёл",
+   "ms": 565,
+   "page": "/rod/<скрыто>",
+   "shots": [
+    "04-4-16-kniga-uzhe-v-rode-idet-vo-vtoroy-ch.jpg",
+    "04-4-16-kniga-uzhe-v-rode-idet-vo-vtoroy-ch-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-16 «Не вступать»: вернулись, ничего не изменилось",
+   "status": "прошёл",
+   "ms": 127,
+   "page": "/account/rod",
+   "shots": [
+    "05-4-16-ne-vstupat-vernulis-nichego-ne-izme.jpg",
+    "05-4-16-ne-vstupat-vernulis-nichego-ne-izme-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-16 «Понятно, вступить»: запрос ушёл, семья подтвердила",
+   "status": "упал",
+   "ms": 20401,
+   "page": "/rod/<скрыто>",
+   "shots": [
+    "06-4-16-ponyatno-vstupit-zapros-ushel-sem-y-upal.jpg",
+    "06-4-16-ponyatno-vstupit-zapros-ushel-sem-y-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toHaveAttribute(expected) failed\n\nLocator: getByTestId('rod-notice')\nExpected: \"sent\"\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [
+  "76ac8795",
+  "372eb013",
+  "e04d2e77"
+ ],
+ "site": []
+}

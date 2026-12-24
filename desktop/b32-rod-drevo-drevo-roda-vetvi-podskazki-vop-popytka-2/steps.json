@@ -1,0 +1,268 @@
+{
+ "scenario": "Древо Рода: ветви, подсказки, вопросы",
+ "file": "b32-rod-drevo",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 861,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Дядя вошёл в Род",
+   "status": "прошёл",
+   "ms": 2653,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "4-18 Слой «Род» со стороны новой семьи",
+   "status": "прошёл",
+   "ms": 148,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "03-4-18-sloy-rod-so-storony-novoy-sem-i.jpg",
+    "03-4-18-sloy-rod-so-storony-novoy-sem-i-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-18 Свёрнутая ветвь раскрывается на столько же людей",
+   "status": "прошёл",
+   "ms": 208,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "04-4-18-svernutaya-vetv-raskryvaetsya-na-st.jpg",
+    "04-4-18-svernutaya-vetv-raskryvaetsya-na-st-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-18 Раскрыто всё: глав, почт, названий чужих книг нет",
+   "status": "прошёл",
+   "ms": 135,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "05-4-18-raskryto-vse-glav-pocht-nazvaniy-ch.jpg",
+    "05-4-18-raskryto-vse-glav-pocht-nazvaniy-ch-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-18 Слой «Род» со стороны пригласившего",
+   "status": "прошёл",
+   "ms": 125,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "06-4-18-sloy-rod-so-storony-priglasivshego.jpg",
+    "06-4-18-sloy-rod-so-storony-priglasivshego-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "4-18 Слой «Книга»: чужих нет и в коде",
+   "status": "прошёл",
+   "ms": 98,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "07-4-18-sloy-kniga-chuzhih-net-i-v-kode.jpg",
+    "07-4-18-sloy-kniga-chuzhih-net-i-v-kode-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "4-23 Чужая карточка: «Кем приходится вашей семье»",
+   "status": "прошёл",
+   "ms": 851,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "08-4-23-chuzhaya-kartochka-kem-prihoditsya.jpg",
+    "08-4-23-chuzhaya-kartochka-kem-prihoditsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "4-23 Экран «Кем вам приходится …?»",
+   "status": "прошёл",
+   "ms": 80,
+   "page": "/account/rod/anchor",
+   "shots": [
+    "09-4-23-ekran-kem-vam-prihoditsya.jpg",
+    "09-4-23-ekran-kem-vam-prihoditsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "4-23 «Указать родство» без выбора не пускает",
+   "status": "прошёл",
+   "ms": 632,
+   "page": "/account/rod/anchor",
+   "shots": [
+    "10-4-23-ukazat-rodstvo-bez-vybora-ne-puskae.jpg",
+    "10-4-23-ukazat-rodstvo-bez-vybora-ne-puskae-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "4-23 «Родство записали.»",
+   "status": "прошёл",
+   "ms": 239,
+   "page": "/account/rod",
+   "shots": [
+    "11-4-23-rodstvo-zapisali.jpg",
+    "11-4-23-rodstvo-zapisali-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "4-23 На карточке новое родство",
+   "status": "прошёл",
+   "ms": 836,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "12-4-23-na-kartochke-novoe-rodstvo.jpg",
+    "12-4-23-na-kartochke-novoe-rodstvo-ves.jpg"
+   ],
+   "remarks": [
+    "Ц |  | Цай Денис |  | племянник · 1987 | "
+   ]
+  },
+  {
+   "n": 13,
+   "title": "4-23 «Убрать родство»",
+   "status": "прошёл",
+   "ms": 436,
+   "page": "/account/rod/anchor",
+   "shots": [
+    "13-4-23-ubrat-rodstvo.jpg",
+    "13-4-23-ubrat-rodstvo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "4-24 Вопрос программы «Это один человек?»",
+   "status": "прошёл",
+   "ms": 352,
+   "page": "/account/rod",
+   "shots": [
+    "14-4-24-vopros-programmy-eto-odin-chelovek.jpg",
+    "14-4-24-vopros-programmy-eto-odin-chelovek-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "4-24 «Да, один человек»: ждём вторую семью, карточек две",
+   "status": "прошёл",
+   "ms": 482,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "15-4-24-da-odin-chelovek-zhdem-vtoruyu-sem.jpg",
+    "15-4-24-da-odin-chelovek-zhdem-vtoruyu-sem-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "4-24 Второй семье — тот же вопрос",
+   "status": "прошёл",
+   "ms": 93,
+   "page": "/account/rod",
+   "shots": [
+    "16-4-24-vtoroy-sem-e-tot-zhe-vopros.jpg",
+    "16-4-24-vtoroy-sem-e-tot-zhe-vopros-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "4-24 Вторая ответила «да»: карточка одна",
+   "status": "прошёл",
+   "ms": 484,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "17-4-24-vtoraya-otvetila-da-kartochka-odna.jpg",
+    "17-4-24-vtoraya-otvetila-da-kartochka-odna-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "4-25 «Нет, разные» на вопрос программы",
+   "status": "прошёл",
+   "ms": 425,
+   "page": "/account/rod",
+   "shots": [
+    "18-4-25-net-raznye-na-vopros-programmy.jpg",
+    "18-4-25-net-raznye-na-vopros-programmy-ves.jpg"
+   ],
+   "remarks": [
+    "Это один человек? |  | В вашем древе: Марат Югай, 1960"
+   ]
+  },
+  {
+   "n": 19,
+   "title": "4-25 Вопрос сам не возвращается",
+   "status": "прошёл",
+   "ms": 215,
+   "page": "/account/rod",
+   "shots": [
+    "19-4-25-vopros-sam-ne-vozvraschaetsya.jpg"
+   ],
+   "remarks": [
+    "вопросов у этой семьи: 0",
+    "у второй: 0"
+   ]
+  },
+  {
+   "n": 20,
+   "title": "4-23 «Разъединить» общего предка",
+   "status": "прошёл",
+   "ms": 1186,
+   "page": "/account/rod/anchor",
+   "shots": [
+    "20-4-23-raz-edinit-obschego-predka.jpg",
+    "20-4-23-raz-edinit-obschego-predka-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "4-23 Люди без родства стоят отдельно с пояснением",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "островков: 0"
+   ]
+  }
+ ],
+ "books": [
+  "05f31e3e",
+  "efec4d02"
+ ],
+ "site": []
+}

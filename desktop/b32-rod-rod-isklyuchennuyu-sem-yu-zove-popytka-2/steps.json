@@ -1,0 +1,81 @@
+{
+ "scenario": "Род: исключённую семью зовёт другая",
+ "file": "b32-rod",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга пригласившего",
+   "status": "прошёл",
+   "ms": 891,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Дядя вошёл в Род",
+   "status": "прошёл",
+   "ms": 2904,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Сваты вошли в тот же Род",
+   "status": "прошёл",
+   "ms": 2860,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-37 «Исключить семью»: сколько людей исчезнет",
+   "status": "прошёл",
+   "ms": 774,
+   "page": "/account/rod/manage",
+   "shots": [
+    "04-4-37-isklyuchit-sem-yu-skol-ko-lyudey-is.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "4-15 Сватов исключили",
+   "status": "прошёл",
+   "ms": 130,
+   "page": "/account/rod/manage",
+   "shots": [
+    "05-4-15-svatov-isklyuchili.jpg",
+    "05-4-15-svatov-isklyuchili-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "4-15 Дядя зовёт сватов обратно",
+   "status": "упал",
+   "ms": 17,
+   "page": "/account/rod",
+   "shots": [
+    "06-4-15-dyadya-zovet-svatov-obratno-upal.jpg",
+    "06-4-15-dyadya-zovet-svatov-obratno-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "Cannot read properties of null (reading '0')"
+  }
+ ],
+ "books": [
+  "65f983aa",
+  "2ca1c0b9",
+  "d4534d12"
+ ],
+ "site": []
+}
