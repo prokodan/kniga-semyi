@@ -10,7 +10,7 @@ export const centersSite: Record<keyof typeof RU, string> = {
   "cs.home.text": "어르신은 센터의 태블릿으로 이야기를 들려주시고, 가족은 책을 받고, 센터는 가족의 동의를 받아 목소리 보관소를 만들어요.",
   // заявка
   "cs.start.title": "센터 연결하기",
-  "cs.start.step": "{total}단계 중 {n}단계",
+  "cs.start.step": "단계 {n} / {total}",
   "cs.start.back": "센터 안내",
   "cs.start.login.title": "이메일로 로그인해 주세요",
   "cs.start.login.text": "이미 memoroots 계정이 있으면 그 계정으로 로그인하세요. 코드를 보내 드리니 비밀번호는 필요 없어요. 무료예요.",

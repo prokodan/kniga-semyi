@@ -40,6 +40,17 @@ describe("какая страница", () => {
     vi.stubEnv("COMMUNITY_CODES", "akcc:КОД");
     expect(((await CentersPage()) as El).props.facts).toEqual({ invite: true, discountPct: COMMUNITY_PCT, shelf: true });
   });
+  it("Ц3: с centers_v1 — «Подключить центр» и «Войти», без процентов и цен; без флага кнопок нет", async () => {
+    vi.stubEnv("COMMUNITY_CODES", "akcc:КОД");
+    vi.stubEnv("FLAGS_ON", "landing_v3,design_v3,accounts_v1,payments_v2,kiosk_archive_v2");
+    expect((await CentersPage()) as El).not.toHaveProperty("props.connect");
+    vi.stubEnv("FLAGS_ON", "landing_v3,design_v3,accounts_v1,payments_v2,kiosk_archive_v2,centers_v1");
+    const el = (await CentersPage()) as ReactElement<{ facts: CenterFacts; connect: object }>;
+    expect(el.props.facts.discountPct).toBeNull();
+    expect(Object.values(el.props.connect)).toEqual(expect.arrayContaining(["Подключить центр", "Войти"]));
+    const words = `${all(el.props.facts)}\n${Object.values(el.props.connect).join("\n")}`;
+    expect(words).not.toMatch(/₸|\$|₩|\d\s*%|тенге|тг\b|цена|стоит/i);
+  });
 });
 
 describe("скидка по коду центра", () => {

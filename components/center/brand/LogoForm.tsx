@@ -23,7 +23,7 @@ export function LogoForm({ max, setup }: { max: number; setup: boolean }) {
           required
           accept="image/png,image/jpeg"
           onChange={(e) => setBig((e.target.files?.[0]?.size ?? 0) > max)}
-          className={`${CV3.input} py-2 file:mr-3 file:min-h-8 file:rounded-button file:border-0 file:bg-linen file:px-3 file:text-walnut`}
+          className={`${CV3.input} py-2 file:mr-3 file:py-1 file:rounded-button file:border-0 file:bg-linen file:px-3 file:text-walnut`}
         />
       </label>
       {error && (

@@ -52,7 +52,7 @@ export const centersSite: Record<keyof typeof RU, string> = {
   "cs.demo.elders": "Bugün beklenenler",
   "cs.demo.p1": "Vera Li",
   "cs.demo.p2": "Yerlan Sadıkov",
-  "cs.demo.p3": "Oksana Melnik",
+  "cs.demo.p3": "Olena Melnik",
   "cs.demo.p4": "Nikolay Pak",
   "cs.demo.open": "Örneğe bak",
   "cs.demo.after": "Tabletler, çalışanlar ve kitaplar merkezi onayladığımızda açılır.",
