@@ -238,7 +238,8 @@ export class Osm {
       if (this.row.site.length < 40 && !this.row.site.includes(line)) this.row.site.push(line);
     };
     page.on("console", (m) => m.type() === "error" && add(`консоль: ${m.text()}`));
-    page.on("pageerror", (e) => add(`ошибка страницы: ${e.message}`));
+    // WebKit пишет так про предзагрузку ссылок, которую переход на другую страницу отменил, — не ошибка сайта
+    page.on("pageerror", (e) => /_rsc=.*access control checks/.test(e.message) || add(`ошибка страницы: ${e.message}`));
     page.on("response", (r) => r.status() >= 500 && add(`ответ ${r.status()}: ${r.request().method()} ${new URL(r.url()).pathname}`));
     if (PLACE === "mock") {
       // свой «адрес» на сценарий: лимит «20 кодов в час с одного IP» у всех сценариев задания иначе общий. На staging лимит не трогаем
@@ -246,7 +247,7 @@ export class Osm {
       await page.context().setExtraHTTPHeaders({ "x-forwarded-for": `198.18.${n >> 8}.${n & 255}` });
     }
     // кнопка панели Vercel лежит поверх страниц staging — семьи её не видят, на снимках мешает
-    else await page.context().route("https://vercel.live/**", (route) => route.abort());
+    else await page.context().route("https://vercel.live/**", (route) => route.fulfill({ status: 200, body: "" }));
     if (PLACE === "staging-read") {
       // только смотреть: ничего не создаём, не меняем и не просим озвучку (она стоит денег)
       await page.context().route("**/*", (route) => {
