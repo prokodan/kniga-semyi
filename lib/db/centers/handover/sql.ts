@@ -258,6 +258,20 @@ export class SqlHandoverStore implements HandoverStore {
 
   // ---------------- семья ----------------
 
+  async oldLink(tokenHmac: string) {
+    const row = await this.db
+      .selectFrom("family_tokens as t")
+      .innerJoin("org_books as b", "b.family_id", "t.family_id")
+      .select(["t.revoked_at", "b.handed_at"])
+      .where("t.token_hash", "=", tokenHmac)
+      .where("t.revoked_at", "is not", null)
+      .where("b.custody", "=", "family")
+      .where("b.handed_at", "is not", null)
+      .executeTakeFirst();
+    // ссылка гаснет в той же транзакции, на доли секунды позже; минута — запас, а отозванная самой семьёй позже сюда не попадёт
+    return Boolean(row) && Date.parse(row!.revoked_at!) <= Date.parse(row!.handed_at!) + 60_000;
+  }
+
   async byHash(tokenHmac: string) {
     const row = await this.db.selectFrom("org_handovers").select(COLS).where("token_hmac", "=", tokenHmac).executeTakeFirst();
     return this.view(row && asRow(row));

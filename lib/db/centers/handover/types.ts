@@ -47,6 +47,9 @@ export interface HandedBook {
   token: string;
 }
 
+export type LeaveResult = "ok" | "not_active";
+export type UndoResult = "ok" | "not_leaving" | "late";
+
 export interface Handed {
   id: string;
   orgId: string;
@@ -90,9 +93,6 @@ export interface LeaveCounts {
   left: number;
 }
 
-export type LeaveResult = "ok" | "not_active";
-export type UndoResult = "ok" | "not_leaving" | "late";
-
 export interface ClosedCenter {
   orgId: string;
   books: number;
@@ -127,6 +127,8 @@ export interface HandoverStore {
   /** Страницу открыли: больше ничего не меняется (§7.4) */
   opened(tokenHmac: string, at: string): Promise<void>;
   claim(tokenHmac: string, who: Claimant, at: string): Promise<ClaimResult>;
+  /** Прежняя ссылка книги погасла вместе с передачей (а не потому, что семья её потом перевыпустила). Хэш — ссылки семьи. */
+  oldLink(tokenHmac: string): Promise<boolean>;
   /** Последний ответ о показе поставила передача: нового владельца ещё не спросили. */
   showUnasked(familyId: string): Promise<boolean>;
   /** «Отвязать от центра»: строка остаётся без книги. null — книга не у семьи или уже не связана. */
@@ -138,4 +140,4 @@ export interface HandoverStore {
   leavers(): Promise<OrgRow[]>;
 }
 
-export const HANDOVER_BY_KEY = ["byHash", "opened", "claim", "showUnasked", "detach", "sweep", "leavers"] as const satisfies readonly (keyof HandoverStore)[];
+export const HANDOVER_BY_KEY = ["byHash", "opened", "claim", "oldLink", "showUnasked", "detach", "sweep", "leavers"] as const satisfies readonly (keyof HandoverStore)[];

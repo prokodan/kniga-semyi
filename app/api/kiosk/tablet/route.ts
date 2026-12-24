@@ -1,3 +1,4 @@
+import { hideTabletCode } from "@/lib/centers/handover"; // Ц6: код для семьи гаснет вместе с экраном «Готово»
 import { kioskNow } from "@/lib/centers/kiosk/tablet";
 import { requireTabletStore } from "@/lib/db/centers/kiosk";
 import { kioskError, KioskAuthError, ok, readJson, requireKioskApi } from "../_lib/http";
@@ -45,6 +46,7 @@ export async function DELETE() {
     const k = await kioskNow();
     if (k.kind !== "tablet") throw new KioskAuthError("Планшет отключён от центра");
     await requireTabletStore().setBook(orgId, k.tabletId, null);
+    if (k.bookId) await hideTabletCode(orgId, k.bookId, { kind: "tablet", ref: k.tabletId }).catch((e: unknown) => console.error("[kiosk] код семье:", e instanceof Error ? e.message.slice(0, 120) : "ошибка"));
     return ok({ ok: true });
   } catch (e) {
     return kioskError(e);

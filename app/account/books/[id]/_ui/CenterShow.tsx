@@ -96,7 +96,7 @@ export async function CenterShow({ familyId }: { familyId: string }) {
         ))}
         {on.staff || on.screen ? <p className={c.soft}>{t("cb.family.off.text")}</p> : null}
       </section>
-      {s.row ? <CenterDetach familyId={familyId} row={s.row} centerName={s.center} /> : null}
+      <CenterDetach familyId={familyId} row={s.row} centerName={s.center} />
     </>
   );
 }

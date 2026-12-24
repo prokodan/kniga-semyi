@@ -231,6 +231,10 @@ export class MemoryHandoverStore implements HandoverStore {
     return [...this.center.handovers.values()].find((h) => h.token_hmac === tokenHmac);
   }
 
+  async oldLink() {
+    return false; // в памяти ссылки не перевыпускают: family_tokens есть только в базе
+  }
+
   async byHash(tokenHmac: string) {
     return this.view(this.hashed(tokenHmac));
   }

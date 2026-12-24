@@ -69,7 +69,14 @@ export default async function CenterBookPage({ params, searchParams }: { params:
         <StatusChip status={STATUS.paid[b.paid]} t={t} />
       </div>
 
-      {slot ? <HandoverPanel {...slot} /> : null}
+      {slot ? (
+        <HandoverPanel {...slot} />
+      ) : atCenter && !b.demo && !b.hasOwner && entry.actor.role !== "org_support" ? (
+        // Ц6: старая книга АКНЦ без строки — передать можно, строку заведёт само действие (§3.5)
+        <Link href={`/center/books/${b.familyId}/handover`} className={`${CV3.btn} self-start`} data-testid="hand-go">
+          {t("ch.hand.go")}
+        </Link>
+      ) : null}
       {b.ask ? <AskAccess book={b} day={day} t={t} /> : null}
 
       <section className={CV3.card} aria-labelledby="book-read">
@@ -107,6 +114,13 @@ export default async function CenterBookPage({ params, searchParams }: { params:
           <ExtrasPanel {...slot} />
           <SecondBookButton {...slot} />
         </>
+      ) : null}
+
+      {atCenter && !b.demo && !b.hasOwner && entry.actor.role === "org_manager" ? (
+        // Ц6 (#1837): рассказчик попросил удалить; что произойдёт и свежий код — на следующем экране
+        <Link href={`/center/books/${b.familyId}/erase`} className="inline-flex min-h-12 items-center self-start px-2 text-danger underline underline-offset-4" data-testid="book-erase">
+          {t("ch.erase.link")}
+        </Link>
       ) : null}
     </CenterShell>
   );
