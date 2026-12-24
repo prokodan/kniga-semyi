@@ -8,6 +8,7 @@ import { pageMeta } from "@/components/site/seo";
 import { SiteShell } from "@/components/site/SiteShell";
 import { homeBookFromKzt } from "@/components/site/v3/home-price";
 import { HomeV3 } from "@/components/site/v3/HomeV3";
+import { centersOn } from "@/lib/centers/on";
 import { filesEncActive } from "@/lib/db/storage/files-enc";
 import { AKNC_START_LINK } from "@/lib/interview/start-choices";
 import { OG_LOCALE } from "@/lib/i18n/meta";
@@ -47,6 +48,7 @@ export default async function Home({ searchParams }: { searchParams: Q }) {
         bookFromKzt={await homeBookFromKzt()}
         loginHref={loginOn() ? "/login" : null}
         encrypted={filesEncActive()}
+        connect={centersOn()}
       />
     );
   }
