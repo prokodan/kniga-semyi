@@ -183,6 +183,7 @@ export const staffRow = async (mail: string) => (await must<{ id: string; role: 
 /** Вход по запасному PIN в своём окне. */
 export async function byPin(osm: Osm, path = "/admin"): Promise<Page> {
   const p = await osm.person();
+  p.setDefaultTimeout(20_000); // иначе одно ненайденное поле съедает весь прогон
   await adminLogin(p, "/admin");
   await p.goto(path);
   return p;

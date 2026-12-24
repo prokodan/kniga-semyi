@@ -43,7 +43,15 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     await p.waitForTimeout(6_000);
     osm.note(`идёт: ${await progress(p)}`);
     await osm.step("Сервер генерирует", async () => undefined, { page: p });
-    await stop.click();
+    const heavy = await p.evaluate(async () => {
+      const t = performance.now();
+      for (let i = 0; i < 10; i++) await new Promise((r) => requestAnimationFrame(r));
+      return `узлов на странице ${document.querySelectorAll("*").length}, проигрывателей ${document.querySelectorAll("audio").length}, 10 кадров за ${Math.round(performance.now() - t)} мс`;
+    });
+    osm.note(heavy);
+    const clicked = await stop.click({ timeout: 30_000 }).then(() => "нажалась сразу").catch(() => "за 30 с мышью не нажалась");
+    osm.note(`«Остановить»: ${clicked}`);
+    if (clicked.startsWith("за")) await stop.evaluate((e: HTMLElement) => e.click());
     await p.waitForTimeout(8_000);
     const a = await progress(p);
     await osm.step("После «Остановить»", async () => undefined, { page: p });

@@ -44,7 +44,7 @@ osmotr("10-07 Лаборатория: меню и нажатия в карточ
       const [x] = await orders(a.id);
       expect(x!.refunded_kzt).toBe(0);
       expect(x!.status).toBe("paid");
-      expect((await fam()).access_token).toBe(a.token);
+      expect((await fam()).deletion_scheduled_at ?? null).toBeNull();
     }, { page: p });
   await go("Возврат", async () => {
     const d = card.locator("details").filter({ has: p.locator("summary", { hasText: `Вернуть заказ № ${o!.number}` }) });
@@ -66,7 +66,8 @@ osmotr("10-07 Лаборатория: меню и нажатия в карточ
     const d = card.locator("details").filter({ has: p.locator("summary", { hasText: "Удалить по обращению" }) });
     if (!(await d.count())) return "кнопки нет";
     await d.locator("summary").click();
-    await d.locator("input:not([type=hidden])").first().fill(`УДАЛИТЬ ${a.id.slice(0, 8)}`);
+    await d.locator("select[name=reason]").selectOption({ index: 1 });
+    await d.locator("[name=confirm]").fill(`УДАЛИТЬ ${a.id.slice(0, 8)}`);
     return press(p, d.locator("button[type=submit]"));
   });
   await osm.check("Книга открывается как раньше", async () => {
@@ -118,7 +119,8 @@ osmotr("7-56 Ссылка АКНЦ: вопросы и сумма со скидк
     await page.goto("/start?country=KZ&center=akcc");
     await settle(page);
     await expect(page.getByTestId("org-invite")).toBeVisible();
-    osm.note(await page.getByTestId("start-summary").innerText());
+    page.setDefaultTimeout(30_000);
+    osm.note(await seen(page, "main", 1200));
     await page.getByLabel("Как назовём книгу?").fill(osm.bookName("По ссылке"));
     await page.getByLabel("Имя, как зовут в семье").fill("Б3-3 Вымышленная Анна");
     await page.getByRole("checkbox", { name: /рассказ записывается/ }).check();

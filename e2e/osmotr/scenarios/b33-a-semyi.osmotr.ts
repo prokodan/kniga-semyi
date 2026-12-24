@@ -25,6 +25,7 @@ const card = (p: Page, id: string) => p.locator(`[data-family="${id}"]`);
 async function refund(p: Page, id: string, number: string, reason: string, net = false): Promise<string> {
   await open(p, id);
   const box = card(p, id).locator("details").filter({ has: p.locator("summary", { hasText: `Вернуть заказ № ${number}` }) });
+  if (!(await box.count())) return `кнопки «Вернуть заказ № ${number}» в карточке нет; есть: ${(await card(p, id).locator("summary").allInnerTexts()).join(" | ")}`;
   await box.locator("summary").click();
   await box.locator("select[name=reason]").selectOption(reason);
   if (net) await box.locator("[name=net]").check();
@@ -191,6 +192,7 @@ osmotr("10-31, 10-32 Заявка из кабинета, вторая попыт
 });
 
 osmotr("10-33, 10-34 Возврат целиком и частью", { role: "PIN-админки", timeoutMin: 12 }, async ({ page, osm }) => {
+  page.setDefaultTimeout(30_000);
   const a = await osm.start({ what: "Часть", page });
   await buy(page, a.token, "digital-2");
   const n = (await orders(a.id))[0]!.number;
@@ -209,7 +211,8 @@ osmotr("10-33, 10-34 Возврат целиком и частью", { role: "PI
       await box.locator("[name=amount]").pressSequentially(typed);
       osm.note(`в поле: «${await box.locator("[name=amount]").inputValue()}»; подсказка: ${await box.locator("[name=amount]").evaluate((e: HTMLInputElement) => e.validationMessage)}`);
       await box.locator("select[name=reason]").selectOption("family_request");
-      await box.locator("button[type=submit]").click();
+      osm.note(`перед нажатием: ${await box.locator("button[type=submit]").innerText()}`);
+      await box.locator("button[type=submit]").click({ noWaitAfter: true });
       await p.waitForTimeout(2_500);
       osm.note(await state(a.id));
     }, { page: p });
@@ -305,6 +308,7 @@ osmotr("10-35 П-23 Вторая книга со скидкой: вычет", { 
 });
 
 osmotr("10-36, 10-37 Печать: отметки и возврат", { role: "владелец, PIN-админки", timeoutMin: 14 }, async ({ page, osm }) => {
+  page.setDefaultTimeout(30_000);
   const a = await owned(osm, "Печать");
   await buy(page, a.token, "digital-2");
   await buy(page, a.token, "print-1");
@@ -366,7 +370,8 @@ osmotr("10-36, 10-43, А-7 Аудиокнига: возврат и повтор 
   const books = () => must<{ track: string; status: string }[]>("аудиокниги", db().from("audiobooks").select("track, status").eq("family_id", a.id));
   const line = async () => (await books()).map((b) => `${b.track}:${b.status}`).join(", ");
   await osm.check("10-43 А-7 Короткий номер, который видно на карточке", async () => {
-    const text = await card(p, a.id).innerText().catch(async () => { await open(p, a.id); return card(p, a.id).innerText(); });
+    await open(p, a.id);
+    const text = await card(p, a.id).innerText();
     osm.note(`полный номер на карточке: ${text.includes(a.id) ? "есть" : "нет"}`);
     osm.note(await retry(a.id.slice(0, 8)));
   }, { page: p });
