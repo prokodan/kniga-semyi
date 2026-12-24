@@ -4,7 +4,7 @@
 // дорогу без потерь. Без server-only: модуль гоняют тесты на двух PGlite.
 // Приватность №1: значения строк наружу не уходят — только числа (сколько строк) и хэши (sha256 в базе).
 import { sql, type RawBuilder } from "kysely";
-import { ACCOUNT_KEEP, ACCOUNT_REFS, MOVE_TABLES, EXCLUDED, ROW_BATCH, type MoveTable } from "../move/tables";
+import { ACCOUNT_KEEP, ACCOUNT_REFS, KEPT_LINKS, MOVE_TABLES, EXCLUDED, moveTable, ROW_BATCH, type MoveTable } from "../move/tables";
 import { withTx, type DbOrTx } from "./core";
 import { hashToken, kinLinkTokenOf, voiceLinkTokenOf } from "../token-core";
 
@@ -221,6 +221,55 @@ export async function deleteFamilyRows(db: DbOrTx, familyId: string, keepAccount
   const keep = new Set(keepAccounts);
   const orphans = (await soleAccounts(db, accounts, null)).filter((id) => !keep.has(id));
   return { rows, accounts: await deleteAccounts(db, orphans) };
+}
+
+// ---------------------------------------------------------------- К1: откат и строки центра (KEPT_LINKS)
+
+type KeptIds = { table: string; column: string; ids: string[] }[];
+
+/** Строки центра, которые помнят эту книгу, — под замком до конца транзакции. */
+async function keptLinks(tx: DbOrTx, familyId: string): Promise<KeptIds> {
+  const out: KeptIds = [];
+  for (const l of KEPT_LINKS) {
+    const r = await sql<{ id: string }>`select t.id::text as id from ${T(l.table)} t where t.${sql.id(l.column)} = ${fam(familyId)} for update`.execute(tx);
+    if (r.rows.length) out.push({ ...l, ids: r.rows.map((x) => x.id) });
+  }
+  return out;
+}
+
+async function relink(tx: DbOrTx, familyId: string, kept: KeptIds): Promise<void> {
+  for (const l of kept) await sql`update ${T(l.table)} set ${sql.id(l.column)} = ${fam(familyId)} where id::text = any(cast(${l.ids} as text[]))`.execute(tx);
+}
+
+/**
+ * Убрать старую копию книги, чтобы скопировать её обратно (откат). Если книгу помнит центр, от копии остаётся одна строка families с отметкой
+ * «переехала»: открыть её нельзя, а номер, баланс и планшет центра держатся за неё. Всё одной транзакцией — «центр без книги» не увидит никто.
+ */
+export async function clearForCopy(db: DbOrTx, familyId: string, keepAccounts: readonly string[] = []): Promise<{ rows: number; accounts: number }> {
+  return withTx(db, async (tx) => {
+    const kept = await keptLinks(tx, familyId);
+    if (!kept.length) return deleteFamilyRows(tx, familyId, keepAccounts);
+    const old = await readRows(tx, moveTable("families"), familyId, 0, 1);
+    const r = await deleteFamilyRows(tx, familyId, keepAccounts);
+    await insertRows(tx, moveTable("families"), old);
+    await relink(tx, familyId, kept);
+    return r;
+  });
+}
+
+/** Строка families: на месте оставленной clearForCopy — новая целиком; отметка «переехала» держится до переключения указателя. */
+export async function insertFamilyRow(db: DbOrTx, familyId: string, rows: Record<string, unknown>[]): Promise<number> {
+  const t = moveTable("families");
+  if (!rows.length) return 0;
+  return withTx(db, async (tx) => {
+    const kept = await keptLinks(tx, familyId);
+    if (!kept.length) return insertRows(tx, t, rows);
+    const [old] = await readRows(tx, t, familyId, 0, 1);
+    await deleteRows(tx, t, familyId);
+    const n = await insertRows(tx, t, rows.map((r) => ({ ...r, moved_to: old?.moved_to ?? null, moved_at: old?.moved_at ?? null })));
+    await relink(tx, familyId, kept);
+    return n;
+  });
 }
 
 // ---------------------------------------------------------------- семья: блокировка, отметки, занятость

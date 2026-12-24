@@ -3,6 +3,7 @@
 // Флаг regions_v1: выключен — переезд не запрашивается и задание не берётся (маршрутизация читала бы eu).
 import { can, type Actor } from "@/lib/authz";
 import { familyCounts, familyExists } from "@/lib/db/move/rows";
+import { centerKeeps } from "./center";
 import { liveKeyProblem } from "./keys";
 import type { MoveRow } from "@/lib/db/move/store";
 import { MOVE_TABLES } from "@/lib/db/move/tables";
@@ -74,6 +75,17 @@ export function toStatus(m: MoveRow, now: number): MoveStatus {
   };
 }
 
+/** К1 (#1819): книга у центра. Её регион сейчас недоступен — ответит preflight (там же своя причина). */
+async function centerHolds(d: MoveDeps, familyId: string, from: string): Promise<boolean> {
+  let db;
+  try {
+    db = d.region(from).db;
+  } catch {
+    return false;
+  }
+  return centerKeeps(d, db, familyId);
+}
+
 /** Где семья сейчас: family_index, строки нет — eu (всё созданное до индекса физически в eu). */
 async function currentRegion(d: MoveDeps, familyId: string): Promise<string> {
   return (await d.index.family(familyId))?.region ?? "eu";
@@ -97,6 +109,7 @@ export async function requestFamilyMove(d: StartDeps, familyId: string, toRegion
   if (active) return { ok: true, status: toStatus(active, d.now()), created: false };
   const from = await currentRegion(d, F);
   if (from === toRegion) return refuse("preflight:same_region");
+  if (await centerHolds(d, F, from)) return refuse("preflight:center");
   const last = await d.moves.lastSwitchedAt(F);
   if (last && d.now() - Date.parse(last) < MOVE_COOLDOWN_MS) return refuse("preflight:cooldown");
   const row = await d.moves.create({ familyId: F, from, to: toRegion, actorKind: actor.kind, requestCode });
@@ -173,6 +186,7 @@ export async function planFamilyMove(d: StartDeps, familyId: string, toRegion: s
     return { ...base, verdict: `preflight:${e instanceof RegionUnavailable ? e.code : "target_unavailable"}` };
   }
   if (!(await familyExists(src.db, F))) return { ...base, verdict: "preflight:no_family" };
+  if (await centerKeeps(d, src.db, F)) return { ...base, verdict: "preflight:center" };
   const active = await d.moves.active(F);
   return {
     ...base,

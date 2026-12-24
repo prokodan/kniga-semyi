@@ -77,6 +77,8 @@ export default async function SecondBookPage({ params, searchParams }: { params:
                   <Link href="/center/elders" className={TEXT_LINK}>
                     {t("cx.s.waiting")}
                   </Link>
+                ) : p.state.familyId === null ? (
+                  <p className={SOFT}>{t("cx.s.has", { n: p.state.number })}</p>
                 ) : (
                   <Link href={`/center/books/${p.state.familyId}`} className={TEXT_LINK}>
                     {t("cx.s.has", { n: p.state.number })}

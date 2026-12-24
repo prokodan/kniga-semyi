@@ -12,16 +12,25 @@ import type { DbOrTx } from "../sql/core";
 type Eb = ExpressionBuilder<DB, "families">;
 
 const never = (eb: Eb): Expression<SqlBool> => eb.lit(false);
+/**
+ * Книга, которая живёт в этом регионе. Уехавшая (переезд, docs/v3/REGIONS.md) ещё 14 дней лежит здесь отметкой, но читать её или
+ * записывать в неё нельзя: живая копия в другом регионе, где центра нет. Поэтому центр перестаёт её видеть сразу, а не с чисткой.
+ */
+const here = (eb: Eb) => eb("families.moved_to", "is", null);
 const kiosk = (eb: Eb) => eb("families.source", "=", "kiosk");
 const rowOf = (eb: Eb) => eb.selectFrom("org_books").select("org_books.id").whereRef("org_books.family_id", "=", "families.id");
 const mine = (eb: Eb, orgId: string) => rowOf(eb).where("org_books.org_id", "=", orgId).where("org_books.custody", "in", ["center", "family"]);
 
+/** То же для запросов по самим строкам центра: книга строки открывается здесь — она не отвязана, не удалена и не уехала. */
+export const livesHere = (eb: ExpressionBuilder<DB, "org_books">) =>
+  eb.exists(eb.selectFrom("families").select("families.id").whereRef("families.id", "=", "org_books.family_id").where("families.moved_to", "is", null));
+
 /** Книги центра: строка org_books этого центра или, для АКНЦ, старая книга киоска без строки. */
 export function ofCenter(eb: Eb, orgId: string | null | undefined, on: boolean): Expression<SqlBool> {
   if (!orgId) return never(eb);
-  if (!on) return orgId === AKNC ? kiosk(eb) : never(eb);
+  if (!on) return orgId === AKNC ? eb.and([kiosk(eb), here(eb)]) : never(eb);
   const own = eb.exists(mine(eb, orgId));
-  return orgId === AKNC ? eb.or([own, eb.and([kiosk(eb), eb.not(eb.exists(rowOf(eb)))])]) : own;
+  return eb.and([here(eb), orgId === AKNC ? eb.or([own, eb.and([kiosk(eb), eb.not(eb.exists(rowOf(eb)))])]) : own]);
 }
 
 /**
@@ -38,10 +47,10 @@ export function recordedIn(eb: Eb, orgId: string | null | undefined, on: boolean
 /** То же, что ofCenter, но только книги, которые рассказчик или владелец разрешил показать: screen — на общем экране, staff — сотрудникам. */
 export function shownIn(eb: Eb, orgId: string | null | undefined, to: "screen" | "staff", on: boolean): Expression<SqlBool> {
   if (!orgId) return never(eb);
-  const legacy = eb.and([kiosk(eb), eb("families.archive_consent", "=", true)]);
+  const legacy = eb.and([kiosk(eb), here(eb), eb("families.archive_consent", "=", true)]);
   if (!on) return orgId === AKNC ? legacy : never(eb);
   const own = eb.exists(mine(eb, orgId).where(to === "screen" ? "org_books.show_screen" : "org_books.show_staff", "=", true));
-  return orgId === AKNC ? eb.or([own, eb.and([legacy, eb.not(eb.exists(rowOf(eb)))])]) : own;
+  return eb.and([here(eb), orgId === AKNC ? eb.or([own, eb.and([legacy, eb.not(eb.exists(rowOf(eb)))])]) : own]);
 }
 
 /** Волонтёры центра: у старых волонтёров киоска org_id пуст — это АКНЦ. Колонка есть и с выключенным флагом. */

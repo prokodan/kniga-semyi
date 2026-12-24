@@ -28,7 +28,7 @@ export interface TreePerson {
   /** Имя из древа; null — в древе только родство */
   realName: string | null;
   birthYear: number | null;
-  state: { kind: "free" } | { kind: "waiting" } | { kind: "book"; familyId: string; number: number };
+  state: { kind: "free" } | { kind: "waiting" } | { kind: "book"; /** null — книга уехала в другой регион: номер есть, открыть нечего */ familyId: string | null; number: number };
 }
 
 /** Кого из древа можно записать: живые люди без своей книги. Древо дописываем, как это делает страница семьи: id человека должен быть постоянным. */
@@ -39,7 +39,7 @@ export async function treePeople(orgId: string, familyId: string): Promise<TreeP
     if (seen.has(n.id) || n.isViewer || n.storytellerId || n.deathYear) return [];
     seen.add(n.id);
     const k = known.get(n.id);
-    const state: TreePerson["state"] = k?.familyId && k.number !== null ? { kind: "book", familyId: k.familyId, number: k.number } : k?.waiting ? { kind: "waiting" } : { kind: "free" };
+    const state: TreePerson["state"] = k && k.number !== null ? { kind: "book", familyId: k.familyId, number: k.number } : k?.waiting ? { kind: "waiting" } : { kind: "free" };
     return [{ id: n.id, name: n.name, realName: n.realName?.trim() || null, birthYear: n.birthYear, state }];
   });
 }

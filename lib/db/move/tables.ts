@@ -48,7 +48,8 @@ export const MOVE_TABLES: readonly MoveTable[] = [
   // А6-2: почта перешифровывается ключом приёмника (#1105) — шифртекст не сверяется хэшем, сверка открытого текста — verifyEmails;
   // почта уже есть в приёмнике (тот же email_hmac) — аккаунт не копируется, строки книги ссылаются на аккаунт приёмника (#1114 п. 2)
   { name: "accounts", key: ["id"], select: { kind: "accounts" }, hashExclude: ["last_login_at", "email_enc"] },
-  { name: "families", key: ["id"], select: { kind: "family", column: "id" } },
+  // К1: отметку «переехала» ставит и снимает только переключение указателя — в сверку она не входит (при откате копия носит её до него)
+  { name: "families", key: ["id"], select: { kind: "family", column: "id" }, hashExclude: ["moved_to", "moved_at"] },
   { name: "family_entities", key: ["id"], select: { kind: "family", column: "family_id" }, single: true },
   { name: "storytellers", key: ["id"], select: { kind: "family", column: "family_id" } },
   {
@@ -141,7 +142,37 @@ export const EXCLUDED: Readonly<Record<string, { why: string; purge: boolean }>>
   org_books: { why: "Ц1: строка центра (docs/v3/CENTERS.md §3.9) остаётся в регионе центра; со старой копией книги family_id → null, у центра — «Книга № N»", purge: false },
   org_tablets: { why: "Ц1: планшет центра — данные организации; книга, которую он записывал, → null", purge: false },
   org_members: { why: "Ц1: сотрудники центра — данные организации; их аккаунты при переезде книги не удаляются (ACCOUNT_KEEP)", purge: false },
+  // К1: остальное, что записано за центром (docs/v3/CENTERS.md §3.9): остаётся в регионе центра и от переезда книги семьи не меняется
+  orgs: { why: "сам центр: живёт в своём регионе; целиком переезжает отдельной задачей (#1819)", purge: false },
+  org_brand: { why: "оформление центра", purge: false },
+  org_prices: { why: "цены для центров — справочник базы, в каждом регионе свой", purge: false },
+  org_invites: { why: "приглашения сотрудников центра", purge: false },
+  org_tablet_codes: { why: "коды подключения планшетов (10 минут)", purge: false },
+  org_days: { why: "открытые дни планшетов", purge: false },
+  org_show_consents: { why: "согласия на показ в этом центре — доказательство для центра; в новом регионе центра у книги нет, показывать её некому", purge: false },
+  org_access_requests: { why: "просьбы центра о показе: ответить на них из нового региона нельзя, центр видит «Книга № N»", purge: false },
+  org_handovers: { why: "передачи книг центром", purge: false },
+  org_handover_books: { why: "состав передачи: ссылается на строку центра, а не на книгу", purge: false },
+  org_elders: { why: "список «Ждём сегодня» — данные центра", purge: false },
+  org_links: { why: "ссылки-подарки и ссылка сообщества — данные центра", purge: false },
+  org_balance: { why: "остаток центра", purge: false },
+  org_balance_log: { why: "журнал баланса: деньги центра, строки не меняются и не удаляются", purge: false },
+  org_invoices: { why: "счета центра", purge: false },
+  org_prints: { why: "заявки центра на печать", purge: false },
+  org_tickets: { why: "обращения центра", purge: false },
+  org_ticket_messages: { why: "сообщения обращений центра", purge: false },
+  org_events: { why: "журнал центра", purge: false },
 };
+
+/**
+ * К1: строки центра, которые помнят книгу по внешнему ключу `on delete set null` и сами не переезжают. Откат сначала убирает старую копию
+ * книги (вместе со строкой families) — эти ссылки он обязан вернуть, иначе центр теряет книгу, а отложенная за неё книга списывается с баланса.
+ * Остальные такие ссылки (Род) при переезде гаснут по решению — причины в EXCLUDED. Сторож — tables.test.ts.
+ */
+export const KEPT_LINKS: readonly { table: string; column: string }[] = [
+  { table: "org_books", column: "family_id" },
+  { table: "org_tablets", column: "family_id" },
+];
 
 /** Ссылки на аккаунт из строк семьи: таблица и колонка (для выбора аккаунтов и проверки «аккаунт больше ни с кем не связан»). */
 export const ACCOUNT_REFS: readonly { table: string; column: string }[] = [

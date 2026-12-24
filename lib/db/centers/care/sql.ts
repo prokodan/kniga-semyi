@@ -34,7 +34,7 @@ export class SqlCareStore implements CareStore {
       this.db
         .selectFrom("org_books")
         .leftJoin("families", "families.id", "org_books.family_id")
-        .select(["org_books.family_id", "org_books.custody", "org_books.origin", "org_books.show_staff", "org_books.show_screen", "org_books.created_at", "org_books.handed_at", "families.is_demo"])
+        .select(["org_books.family_id", "org_books.custody", "org_books.origin", "org_books.show_staff", "org_books.show_screen", "org_books.created_at", "org_books.handed_at", "families.is_demo", "families.moved_to"])
         .where("org_books.org_id", "=", orgId)
         .execute(),
       this.db.selectFrom("storytellers").select(["id", "family_id"]).where("family_id", "in", ids()).orderBy("created_at").orderBy("id").execute(),
@@ -57,7 +57,7 @@ export class SqlCareStore implements CareStore {
           createdAt: r.created_at,
           readyAt: mine && !community ? ready(r.family_id!) : null,
           handedAt: community ? null : r.handed_at,
-          gone: r.custody === "detached" || !r.family_id,
+          gone: r.custody === "detached" || !r.family_id || r.moved_to !== null, // уехала в другой регион — как после чистки
           community,
         };
       });

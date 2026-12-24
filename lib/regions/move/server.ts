@@ -7,6 +7,7 @@ import "server-only";
 // запроса нет). Флаг regions_v1 — рубильник: выключен — переезд не запрашивается и задание не берётся.
 import { regionAuthKeys } from "@/lib/auth/config";
 import type { Actor } from "@/lib/authz";
+import { centersOn } from "@/lib/centers/on";
 import { RegionUnavailableError, regionsRouting } from "@/lib/db";
 import { keystoreFor, sealedKeystoreFor } from "@/lib/db/keys/server";
 import { familyExists } from "@/lib/db/move/rows";
@@ -97,6 +98,7 @@ export function moveDeps(): StartDeps | null {
       return jobStore().enqueue(toRow(spec, now), now);
     },
     routing: regionsRouting,
+    centers: centersOn,
     rodBack: (familyId, region) => runInRegion(region, async () => void (await rodService()?.resume(familyId))),
     regionStatus: (id) => regionInfo(id)?.status ?? null,
   };
