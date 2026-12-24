@@ -761,6 +761,7 @@ export interface OrgFamilies {
   family_id: string;
   org_ref: string;
   created_at: ColumnType<string, string | Date | undefined, string | Date>;
+  link_id: string | null;
 }
 
 export interface OrgHandoverBooks {

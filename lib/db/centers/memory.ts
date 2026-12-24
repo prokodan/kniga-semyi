@@ -2,8 +2,8 @@ import "server-only";
 // Ц1: центры в памяти процесса — локальный запуск без базы, тесты и e2e. Контракт — ./types.ts, двойник — ./sql.ts: одни и те же
 // проверки гоняет lib/db/centers/store.test.ts. АКНЦ есть сразу, как после миграции.
 import { randomUUID } from "node:crypto";
-import type { Family, OrgBookRow, OrgBrandRow, OrgElderRow, OrgEvent, OrgRow } from "@/lib/types";
-import { holdBook } from "@/lib/centers/balance";
+import type { Family, OrgBookRow, OrgBrandRow, OrgElderRow, OrgEvent, OrgInvoiceRow, OrgLinkRow, OrgRow } from "@/lib/types";
+import { giftHeld, holdBook, releaseBook, releaseGift } from "@/lib/centers/balance";
 import { centerOf, inCenter, isKioskSource } from "@/lib/centers/books";
 import { archiveOf, nextShow } from "@/lib/centers/consent";
 import { AKNC, isOrgId } from "@/lib/centers/ids";
@@ -11,6 +11,7 @@ import { CENTER, SHOW_TEXT_VERSION } from "@/lib/centers/settings";
 import type { ConsentStore } from "@/lib/consent/store";
 import type { NewEntitlement } from "@/lib/payments/store";
 import type { FamilyStore } from "../family/types";
+import { MemoryLedger } from "./money/ledger";
 import { CenterBookError, type BookLock, type CenterActor, type CenterStore, type CreatedBook, type NewCenterBook, type ShowChange } from "./types";
 
 /** Соседние хранилища памяти: семьи, владельцы, согласия, права — те же карты, что у остальных ручек. */
@@ -58,6 +59,11 @@ export class MemoryCenterStore implements CenterStore {
 
   /** Ц5: список старейшин — здесь, потому что его правят и создание книги, и передача семье */
   elders = new Map<string, OrgElderRow>();
+
+  /** Ц7: деньги центра — здесь, потому что книгу откладывают и подарок гасят вместе с созданием книги (хранилище — ./money) */
+  ledger = new MemoryLedger();
+  links = new Map<string, OrgLinkRow & { token_hmac: string }>();
+  invoices = new Map<string, OrgInvoiceRow & { idem: string }>();
 
   constructor(private deps: MemoryCenterDeps) {}
 
@@ -186,7 +192,9 @@ export class MemoryCenterStore implements CenterStore {
     if (before) return { repeated: true, book: structuredClone(before) };
     const org = this.orgs.get(orgId);
     if (!isOrgId(orgId) || org?.status !== "active") throw new CenterBookError("org_closed");
-    const paid = input.pay === "family" ? "none" : input.pay === "gift" ? "held" : await holdBook(null, org, `hold:${idem ?? randomUUID()}`);
+    const id = randomUUID();
+    const gift = input.pay === "gift" ? this.startGift(orgId, input.linkId) : null;
+    const paid = gift ? ((await giftHeld(this.ledger, orgId, gift.id)) ? "held" : "none") : input.pay === "family" ? "none" : await holdBook(this.ledger, org, id, input.actor);
     if (paid === null) throw new CenterBookError("balance_empty");
     const show = input.show ?? { staff: false, screen: false };
     const kiosk = orgId === AKNC && !input.ownerId;
@@ -196,6 +204,7 @@ export class MemoryCenterStore implements CenterStore {
     f.archive_consent = kiosk && archiveOf(show);
     if (input.ownerId) this.deps.setOwner(f.id, input.ownerId);
     const book = this.add(orgId, {
+      id,
       family_id: f.id,
       origin: input.origin,
       plan: input.plan ?? "center",
@@ -208,6 +217,7 @@ export class MemoryCenterStore implements CenterStore {
       parent_person: input.parent?.person ?? null,
       volunteer_id: input.volunteerId ?? null,
     });
+    if (gift) gift.org_book_id = book.id;
     if (idem) this.idem.set(idem, book.id);
     const elder = input.elderId ? this.elders.get(input.elderId) : undefined;
     if (elder && elder.org_id === orgId && elder.status !== "recorded") Object.assign(elder, { status: "recorded", org_book_id: book.id });
@@ -218,10 +228,25 @@ export class MemoryCenterStore implements CenterStore {
     return { repeated: false, book: structuredClone(book), family: structuredClone(f), storyteller };
   }
 
-  /** Удаление семьи (в базе — bookOfDeleted): строка остаётся без книги. */
-  detachDeleted(familyId: string): void {
+  private startGift(orgId: string, linkId: string | null | undefined): OrgLinkRow {
+    if (!linkId) throw new CenterBookError("bad_request");
+    const l = this.links.get(linkId);
+    if (!l || l.org_id !== orgId || l.kind !== "gift" || (l.status !== "created" && l.status !== "opened")) throw new CenterBookError("link_used");
+    return Object.assign(l, { status: "started" as const, started_at: new Date().toISOString() });
+  }
+
+  /** Удаление семьи (в базе — bookOfDeleted): строка остаётся без книги, отложенная книга возвращается на баланс. */
+  async detachDeleted(familyId: string): Promise<void> {
     const r = this.rowOf(familyId);
     if (!r) return;
+    if (r.paid === "held") {
+      const link = [...this.links.values()].find((l) => l.org_book_id === r.id && l.status === "started");
+      if (link) {
+        await releaseGift(this.ledger, r.org_id, link.id, { kind: "job", ref: null }, r.id);
+        Object.assign(link, { status: "revoked", revoked_at: new Date().toISOString() });
+      } else await releaseBook(this.ledger, r.org_id, r.id, { kind: "job", ref: null });
+      r.paid = "none";
+    }
     for (const e of this.elderOf(r.id)) this.elders.delete(e.id);
     Object.assign(r, { family_id: null, custody: "detached", link_open: false, show_staff: false, show_screen: false, detached_at: new Date().toISOString() });
   }
