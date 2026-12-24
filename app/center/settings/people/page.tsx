@@ -3,6 +3,7 @@
 import type { Metadata } from "next";
 import { EmailCodeForm } from "@/app/(auth)/_ui/EmailCodeForm";
 import { EntryV3Provider } from "@/app/_ui/EntryV3";
+import { SetupNext } from "@/components/center/setup/SetupNext";
 import { CenterShell } from "@/components/center/Shell";
 import { CV3 } from "@/components/center/v3";
 import { authService } from "@/lib/auth/server";
@@ -22,9 +23,9 @@ export async function generateMetadata(): Promise<Metadata> {
 const SMALL = "text-body-v3 text-ink-soft";
 const ROLE = { manager: "ce.role.manager", staff: "ce.role.staff" } as const;
 
-export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ r?: string }> }) {
+export default async function PeoplePage({ searchParams }: { searchParams: Promise<{ r?: string; setup?: string }> }) {
   const { actor, org, fresh } = await centerPage("org_people");
-  const { r } = await searchParams;
+  const { r, setup } = await searchParams;
   const { t, locale } = await getT();
   const store = requireDeskStore();
   const auth = authService();
@@ -156,6 +157,7 @@ export default async function PeoplePage({ searchParams }: { searchParams: Promi
           </ul>
         </section>
       )}
+      <SetupNext on={setup} t={t} />
     </CenterShell>
   );
 }

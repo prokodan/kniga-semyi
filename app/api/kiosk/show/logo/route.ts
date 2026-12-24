@@ -1,5 +1,4 @@
-import { kioskLogoPath } from "@/lib/centers/kiosk/brand";
-import { photoUrls } from "@/lib/db/photos";
+import { kioskLogo } from "@/lib/centers/kiosk/brand";
 import { kioskError, requireKioskApi } from "../../_lib/http";
 
 export const dynamic = "force-dynamic";
@@ -8,8 +7,7 @@ export const dynamic = "force-dynamic";
 // а ссылку сервер берёт заново. Без базы (npm run dev, тесты) картинка лежит в памяти целиком — отдаём её байтами.
 export async function GET() {
   try {
-    const path = await kioskLogoPath(await requireKioskApi("kiosk_show"));
-    const url = path ? (await photoUrls([path]))[path] : null;
+    const url = await kioskLogo(await requireKioskApi("kiosk_show"));
     if (!url) return new Response(null, { status: 404 });
     const headers = { "cache-control": "private, max-age=300" };
     const inline = /^data:(image\/[a-z+.-]+);base64,(.+)$/i.exec(url);

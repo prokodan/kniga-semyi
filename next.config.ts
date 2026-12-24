@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   // А2а (ADR 0001 §2.5): один и тот же код — на Vercel и в контейнере. Контейнер собирается из .next/standalone (Dockerfile).
   // На Vercel (там задана VERCEL) вывод не меняем: сборку и упаковку функций ведёт сам Vercel.
   ...(process.env.VERCEL ? {} : { output: "standalone" as const }),
+  // Ц3: логотип центра до 1 МБ уходит серверным действием, а вместе с полями формы запрос чуть больше прежнего предела в 1 МБ.
+  experimental: { serverActions: { bodySizeLimit: "2mb" } },
   headers: securityHeaders,
   // Л1: страницы с *.vercel.app → домен (APP_ORIGIN), только Production и только если APP_ORIGIN задан; /api/* не трогаем.
   // Читается при сборке — смена APP_ORIGIN вступает в силу после Redeploy (docs/LAUNCH.md).

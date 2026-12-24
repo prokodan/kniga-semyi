@@ -1,6 +1,7 @@
 // Ц4 (флаг centers_v1, docs/v3/CENTERS.md §12.2): планшеты центра — подключить, посмотреть, отключить.
 import type { Metadata } from "next";
 import { headers } from "next/headers";
+import { SetupNext } from "@/components/center/setup/SetupNext";
 import { CenterShell } from "@/components/center/Shell";
 import { StatusChip } from "@/components/center/StatusChip";
 import { CV3 } from "@/components/center/v3";
@@ -22,9 +23,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const SMALL = "text-body-v3 text-ink-soft";
 
-export default async function CenterTabletsPage({ searchParams }: { searchParams: Promise<{ r?: string }> }) {
+export default async function CenterTabletsPage({ searchParams }: { searchParams: Promise<{ r?: string; setup?: string }> }) {
   const { org } = await centerPage("org_tablets");
-  const { r } = await searchParams;
+  const { r, setup } = await searchParams;
   const { t, locale } = await getT();
   const store = requireTabletStore();
   const [tablets, hidden] = await Promise.all([store.tablets(org.id), inSupportMode()]);
@@ -87,6 +88,7 @@ export default async function CenterTabletsPage({ searchParams }: { searchParams
           </ul>
         </details>
       )}
+      <SetupNext on={setup} t={t} />
     </CenterShell>
   );
 }

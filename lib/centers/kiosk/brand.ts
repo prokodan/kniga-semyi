@@ -4,6 +4,7 @@ import "server-only";
 // (ui_locale) киоск не читает и не меняет. Оформление — не доступ: сбой чтения даёт вид по умолчанию, экран не падает.
 import { cache } from "react";
 import { cookies } from "next/headers";
+import { greetingFor, logoUrl } from "@/lib/centers/brand-write";
 import { centerStore } from "@/lib/db/centers";
 import { DEFAULT_LOCALE, isLocale, type Locale } from "@/lib/i18n/locales";
 import { localesOn } from "@/lib/i18n/server";
@@ -37,14 +38,15 @@ export async function kioskBrand(orgId: string | null): Promise<KioskBrand> {
   return {
     color: ORG_COLORS.find((c) => c === b?.color) ?? ORG_COLORS[0],
     hasLogo: Boolean(b?.logo_path),
-    greeting: b?.greeting?.[locale]?.trim() || (langs[0] && b?.greeting?.[langs[0]]?.trim()) || null,
+    greeting: greetingFor(b, locale),
     idle: b?.idle ?? "covers",
     langs,
     locale,
   };
 }
 
-export const kioskLogoPath = async (orgId: string): Promise<string | null> => (await row(orgId))?.logo_path ?? null;
+/** Подписанная ссылка на логотип этого центра (Ц3): файл чужой папки не отдаётся. */
+export const kioskLogo = async (orgId: string): Promise<string | null> => logoUrl(await row(orgId));
 
 /** Слова экрана киоска на языке, который выбрал старейшина. */
 export async function kioskT(orgId: string | null): Promise<{ locale: Locale; t: T; tp: TP }> {

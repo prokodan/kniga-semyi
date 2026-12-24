@@ -126,6 +126,7 @@ const load = async (file: string): Promise<Page> => ((await import(/* @vite-igno
 const PAGES: Record<string, string> = {
   "app/center/page.tsx": "mspt",
   "app/center/setup/page.tsx": "mspt",
+  "app/center/example/page.tsx": "mspt",
   "app/center/families/page.tsx": "mspt",
   "app/center/books/page.tsx": "ms",
   "app/center/books/[id]/page.tsx": "ms",
