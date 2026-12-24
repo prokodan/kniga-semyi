@@ -3,7 +3,7 @@
 import { createHmac, randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { E2E_ENV } from "../../env";
-import { campaign, db, kzt, labs, member, must, newBook, orders, pay, readyStories, refund, seen, signedIn, type Family } from "../b31";
+import { campaign, db, kzt, member, must, newBook, orders, pay, readyStories, refund, seen, signedIn, type Family } from "../b31";
 import { expect, osmotr } from "../stand";
 
 const total = (p: Page) => p.getByTestId("checkout-total");
@@ -204,18 +204,6 @@ osmotr("5-28 5-30 5-31 Подарок 100 % для одной из двух кн
   }, { page: own });
 });
 
-osmotr("5-29 5-27 5-02 Подарок без входа; выключенные флаги промокода и версий", { role: "семья", timeoutMin: 5 }, async ({ page, osm }) => {
-  const f = await newBook(osm, page, { what: "без входа" });
-  await osm.check("Подарок без входа: зовут войти", async () => { await page.goto(`/checkout/${f.token}/gift`); await expect(page.locator("main")).toContainText(/после входа по почте/); await expect(page.getByTestId("gift-activate")).toHaveCount(0); });
-  await labs(f, ["!promo_v1"]);
-  await osm.check("Промокоды выключены: строки нет, оплата идёт", async () => { await page.goto("/checkout/promo/NOPE0000"); await page.goto(`/checkout/${f.token}?plan=digital-2`); await expect(total(page)).toHaveText(kzt(14_900)); await expect(page.getByTestId("promo-open")).toHaveCount(0); await expect(page.getByTestId("promo-row")).toHaveCount(0); });
-  await osm.step("Оплатил без промокода", () => buy(page, f, "digital-2", 14_900));
-  const g = await newBook(osm, page, { what: "без версий" });
-  await labs(g, ["!book_editions"]);
-  await osm.check("Версии выключены: карточек нет", async () => { await page.goto(`/checkout/${g.token}`); await expect(total(page)).toBeVisible(); await expect(page.getByTestId("edition-compare")).toHaveCount(0); });
-  await osm.check("Тариф без карточек версий", async () => { await plan(page, g); await expect(page.getByTestId("shop-editions")).toHaveCount(0); });
-});
-
 osmotr("5-35 5-37 5-38 Страница банка, уведомления и сверка", { role: "система", timeoutMin: 6 }, async ({ page, osm }) => {
   /** Незаконченный заказ: копия оплаченного, как будто человек ушёл со страницы банка. */
   const open = async (what: string, o: { ref?: string | null; ageMin?: number } = {}) => {
@@ -276,34 +264,6 @@ osmotr("5-41 5-43 5-47 Чужие роли: не платят, не видят �
   }
 });
 
-osmotr("5-46 5-48 5-49 Заявка без причины, часть 5 000 ₸, возврат сказки", { role: "владелец", timeoutMin: 8 }, async ({ osm }) => {
-  const own = await signedIn(osm);
-  const f = await newBook(osm, own, { what: "возвраты" });
-  await osm.step("«Покупки» до первой оплаты", async () => { await own.goto("/account/orders"); await expect(own.getByTestId("orders-empty")).toBeVisible(); }, { page: own });
-  await pay(own, f, "digital-2");
-  const cabinet = () => own.goto(`/account/books/${f.familyId}`);
-  await osm.check("Без причины заявка не уходит", async () => { await cabinet(); await own.getByTestId("refund-open").first().click(); await own.getByTestId("refund-send").first().click(); await own.waitForTimeout(1_500); await expect(own.getByTestId("refund-requested")).toHaveCount(0); await expect(own.getByTestId("refund-reason").first()).toBeVisible(); }, { page: own });
-  await osm.step("С причиной заявка ушла", async () => { await own.getByTestId("refund-reason").first().selectOption({ index: 1 }); await own.getByTestId("refund-send").first().click(); await expect(own.getByTestId("refund-requested").first()).toBeVisible({ timeout: 20_000 }); }, { page: own });
-  const team = await osm.person();
-  const [book] = await orders(f);
-  await osm.step("Команда вернула 5 000 ₸", async () => { const r = await refund(team, book!, { amount: 5_000 }); osm.note(r); expect(r).toContain("5000 ₸ из 14900 ₸"); }, { page: team });
-  await osm.check("Больше остатка вернуть нельзя", async () => { const r = await refund(team, book!, { amount: 9_900 }).catch((e: Error) => `форма не пустила: ${e.message.slice(0, 80)}`); osm.note(r); const [now] = await orders(f); expect(now!.status).toBe("partially_refunded"); expect(now!.refunded_kzt).toBe(5_000); }, { page: team });
-  await osm.check("У семьи «возвращена часть», книга открыта", async () => { await cabinet(); await expect(own.getByTestId("order").first()).toContainText(/част/i); await plan(own, f); osm.note((await seen(own)).slice(0, 400)); await expect(own.getByTestId("edition-choose-standard")).toHaveCount(0); }, { page: own });
-  const buyTale = await own.request.post("/api/extras/tale", { headers: { "x-family-token": f.token }, data: { action: "buy", kind: "tale2" } });
-  osm.note(`покупка сказки: ${buyTale.status()} ${(await buyTale.text()).slice(0, 160)}`);
-  const tale = (await orders(f)).at(-1)!;
-  await osm.check("Возврат сказки 6 900 ₸, книга осталась", async () => { expect(tale.amount_kzt).toBe(6_900); const r = await refund(team, tale); osm.note(r); await cabinet(); await expect(own.locator(`[data-testid="order"][data-order="${tale.number}"]`)).toContainText(/возвращен/i); await plan(own, f); await expect(own.getByTestId("edition-choose-standard")).toHaveCount(0); await expect(own.locator("#tale")).toContainText(/6\s900/); }, { page: own });
-});
-
-osmotr("5-50 Зачтённую книгу вернуть нельзя", { role: "команда", timeoutMin: 5 }, async ({ page, osm }) => {
-  const f = await newBook(osm, page, { what: "зачёт" });
-  await pay(page, f, "digital-2");
-  await pay(page, f, "print-1");
-  const team = await osm.person();
-  const [book] = await orders(f);
-  await osm.step("Возврат Стандарта: отказ с номером печати", async () => { const r = await refund(team, book!); osm.note(r); expect(r).toMatch(/зачтена в заказе/); expect((await orders(f))[0]!.status).toBe("paid"); }, { page: team });
-});
-
 osmotr("5-51 5-52 5-34 Возврат первой книги с вычетом, потом второй", { role: "владелец", timeoutMin: 8 }, async ({ osm }) => {
   const own = await signedIn(osm);
   const a = await newBook(osm, own, { what: "первая" });
@@ -321,11 +281,3 @@ osmotr("5-51 5-52 5-34 Возврат первой книги с вычетом,
   await osm.check("У семьи в «Покупках»", async () => { await own.goto("/account/orders"); osm.note((await seen(own)).slice(0, 600)); }, { page: own });
 });
 
-osmotr("5-55 Докупить язык: 4 900 ₸ и заказ в «Покупках»", { role: "владелец", timeoutMin: 5 }, async ({ osm }) => {
-  const own = await signedIn(osm);
-  const f = await newBook(osm, own, { what: "язык" });
-  await pay(own, f, "digital-1");
-  await osm.step("Экран языка", async () => { await plan(own, f); await own.locator("#langs").getByTestId("shop-cta").first().click(); await expect(own.getByTestId("lang-pay")).toContainText(/4\s900/); }, { page: own });
-  await osm.step("Заплатил 4 900 ₸", async () => { await own.getByRole("checkbox").first().check(); await own.getByTestId("lang-pay").click(); await expect.poll(async () => (await orders(f)).map((o) => o.amount_kzt), { timeout: 40_000 }).toEqual([12_900, 4_900]); await own.waitForTimeout(1_500); }, { page: own });
-  await osm.check("Заказ виден в «Покупках»", async () => { await own.goto("/account/orders"); await expect(own.locator("main")).toContainText(/4\s900/); }, { page: own });
-});

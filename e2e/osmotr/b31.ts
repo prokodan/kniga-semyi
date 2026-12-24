@@ -206,10 +206,11 @@ export async function campaign(osm: Osm, o: { gift?: string; pct?: number; maxUs
 }
 
 /** Команда: возврат заказа из /admin/families. amount — часть, net — «вычет проверил». Возвращает строку-итог. */
-export async function refund(p: Page, order: Order, o: { amount?: number; net?: boolean; reason?: string } = {}): Promise<string> {
+export async function refund(p: Page, order: Order, o: { amount?: number; net?: boolean; reason?: string; via?: Order } = {}): Promise<string> {
+  p.setDefaultTimeout(20_000); // без предела пустая карточка держала бы сценарий до общего времени
   await adminLogin(p, "/admin");
   await p.goto("/admin/families?n=all");
-  const box = p.locator("details").filter({ has: p.locator("summary", { hasText: o.amount ? `Вернуть часть заказа № ${order.number}` : new RegExp(`^\\s*Вернуть заказ № ${order.number}\\s*$`) }) }).last();
+  const box = p.locator("details").filter({ has: p.locator("summary", { hasText: o.amount ? `Вернуть часть заказа № ${(o.via ?? order).number}` : new RegExp(`^\\s*Вернуть заказ № ${(o.via ?? order).number}\\s*$`) }) }).last();
   // карточка семьи может быть свёрнута
   await box.evaluate((e) => {
     for (let x: Element | null = e; x; x = x.parentElement) if (x instanceof HTMLDetailsElement) x.open = true;
@@ -219,7 +220,9 @@ export async function refund(p: Page, order: Order, o: { amount?: number; net?: 
   const reason = form.locator('select[name="reason"]');
   await reason.selectOption(o.reason ?? "family_request");
   if (o.net) await form.locator('input[name="net"]').check();
-  await Promise.all([p.waitForURL(/[?&](ok|err)=/), form.locator('button[type="submit"]').click()]);
+  // via: команда видит форму другого заказа семьи, номер подменяем — так проверяется отказ сервера
+  if (o.via) await form.locator('input[name="order"]').evaluate((e, id) => { (e as HTMLInputElement).value = id; }, order.id);
+  await Promise.all([p.waitForURL(/[?&](ok|err)=/, { timeout: 20_000 }), form.locator('button[type="submit"]').click()]);
   const u = new URL(p.url());
   return u.searchParams.get("ok") ?? `отказ: ${u.searchParams.get("err")}`;
 }
