@@ -17,9 +17,9 @@ osmotr("10-53 Просьбы из Рода", { role: "оператор" }, async
   const [x, y, z] = [randomUUID(), randomUUID(), randomUUID()];
   await must("люди", db().from("family_entities").insert([x, y, z].map((id, i) => ({ id, family_id: a.id, kind: "person", name_ru: `Выдуманный ${i + 1}` }))));
   await must("просьбы", db().from("person_requests").insert([
-    { family_id: a.id, person_id: x, state: "open", owner_due_at: new Date(Date.now() + 3 * DAY).toISOString() },
+    { family_id: a.id, person_id: x, state: "open", owner_due_at: new Date(Date.now() + 3 * DAY).toISOString(), created_at: new Date().toISOString() },
     { family_id: a.id, person_id: y, state: "operator", owner_due_at: new Date(Date.now() - DAY).toISOString(), created_at: new Date(Date.now() - 12 * DAY).toISOString() },
-    { family_id: a.id, person_id: z, state: "removed", owner_due_at: new Date(Date.now() - DAY).toISOString() },
+    { family_id: a.id, person_id: z, state: "removed", owner_due_at: new Date(Date.now() - DAY).toISOString(), created_at: new Date(Date.now() - 5 * DAY).toISOString() },
   ]));
   const menu = async () => {
     await p.goto("/admin");

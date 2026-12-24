@@ -32,7 +32,7 @@ const answer = async (p: Page, plan: "now" | "later" | "center") => {
     await p.getByTestId("start-yes").click();
   }
 };
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGP8z4AdMOEQp4kEAAyWAQ+LqvE9AAAAAElFTkSuQmCC", "base64");
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAVklEQVR42u3PQQ0AIAwEwStBFsKQiKyq4NFkNmtg6t2Tytx3sjI5AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgP81aXUDN7CEACUAAAAASUVORK5CYII=", "base64");
 
 osmotr("8-10 8-13 8-14 8-15 8-19 Новый человек: пустая очередь, страна, фото, «Назад»", { role: "волонтёр" }, async ({ page, osm }) => {
   const c = await center(osm, page, "Новый человек");
