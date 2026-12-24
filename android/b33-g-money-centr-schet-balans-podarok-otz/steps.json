@@ -1,0 +1,446 @@
+{
+ "scenario": "центр: счёт, баланс, подарок, отзыв и ссылка общины",
+ "file": "b33-g-money",
+ "role": "руководитель",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('auth-verify')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-auth-verif.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «goto» /center/balance",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center",
+   "shots": [
+    "03-ekran-pered-goto-center-balance.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /center/links",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/balance",
+   "shots": [
+    "04-ekran-pered-goto-center-links.jpg",
+    "04-ekran-pered-goto-center-links-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «goto» /center/balance",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/links",
+   "shots": [
+    "05-ekran-pered-goto-center-balance.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByTestId('balance-buy')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/balance",
+   "shots": [
+    "06-ekran-pered-click-getbytestid-balance-bu.jpg",
+    "06-ekran-pered-click-getbytestid-balance-bu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» locator('[data-item=book] button').last()",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/balance/buy",
+   "shots": [
+    "07-ekran-pered-click-locator-data-item-book.jpg",
+    "07-ekran-pered-click-locator-data-item-book-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» getByTestId('buy-go')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/balance/buy",
+   "shots": [
+    "08-ekran-pered-click-getbytestid-buy-go.jpg",
+    "08-ekran-pered-click-getbytestid-buy-go-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "09-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «goto» /admin/centers/invoices",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "10-ekran-pered-goto-admin-centers-invoices.jpg",
+    "10-ekran-pered-goto-admin-centers-invoices-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «click» getByTestId('invoices-waiting').locator('li').filter({ hasTe",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/centers/invoices",
+   "shots": [
+    "11-ekran-pered-click-getbytestid-invoices-w.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «click» getByTestId('invoices-waiting').locator('li').filter({ hasTe",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/centers/invoices",
+   "shots": [
+    "12-ekran-pered-click-getbytestid-invoices-w.jpg",
+    "12-ekran-pered-click-getbytestid-invoices-w-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «goto» /center/links",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/balance",
+   "shots": [
+    "13-ekran-pered-goto-center-links.jpg",
+    "13-ekran-pered-goto-center-links-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «click» getByTestId('gift-form').locator('button[type=submit]')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/links",
+   "shots": [
+    "14-ekran-pered-click-getbytestid-gift-form.jpg",
+    "14-ekran-pered-click-getbytestid-gift-form-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Экран перед «click» getByTestId('link-start')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/gift/<токен>",
+   "shots": [
+    "15-ekran-pered-click-getbytestid-link-start.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/login",
+   "shots": [
+    "16-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "Экран перед «click» getByTestId('auth-verify')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/login",
+   "shots": [
+    "17-ekran-pered-click-getbytestid-auth-verif.jpg",
+    "17-ekran-pered-click-getbytestid-auth-verif-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "Экран перед «click» getByTestId('start-country-next')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "18-ekran-pered-click-getbytestid-start-coun.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "Экран перед «goto» /center/links",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/links",
+   "shots": [
+    "19-ekran-pered-goto-center-links.jpg",
+    "19-ekran-pered-goto-center-links-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /знает, что (его|её|его \\(её\\)",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "20-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "20-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "21-ekran-pered-click-getbyrole-button-name.jpg",
+    "21-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 22,
+   "title": "Экран перед «goto» /gift/…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "22-ekran-pered-goto-gift.jpg",
+    "22-ekran-pered-goto-gift-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 23,
+   "title": "Экран перед «goto» /center/links",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/links",
+   "shots": [
+    "23-ekran-pered-goto-center-links.jpg",
+    "23-ekran-pered-goto-center-links-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 24,
+   "title": "Экран перед «goto» /center/links",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/links",
+   "shots": [
+    "24-ekran-pered-goto-center-links.jpg",
+    "24-ekran-pered-goto-center-links-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 25,
+   "title": "Экран перед «goto» /center/balance",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/links",
+   "shots": [
+    "25-ekran-pered-goto-center-balance.jpg",
+    "25-ekran-pered-goto-center-balance-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 26,
+   "title": "Экран перед «goto» /center/links",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/balance",
+   "shots": [
+    "26-ekran-pered-goto-center-links.jpg",
+    "26-ekran-pered-goto-center-links-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 27,
+   "title": "Экран перед «click» getByTestId('gift-list').locator('li').filter({ hasText: 'Ви",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/links",
+   "shots": [
+    "27-ekran-pered-click-getbytestid-gift-list.jpg",
+    "27-ekran-pered-click-getbytestid-gift-list-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 28,
+   "title": "Экран перед «goto» /center/balance",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/links",
+   "shots": [
+    "28-ekran-pered-goto-center-balance.jpg",
+    "28-ekran-pered-goto-center-balance-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 29,
+   "title": "Экран перед «goto» /center/links?tab=community",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/balance",
+   "shots": [
+    "29-ekran-pered-goto-center-links-tab-commun.jpg",
+    "29-ekran-pered-goto-center-links-tab-commun-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 30,
+   "title": "Экран перед «click» getByTestId('community-form').locator('button[type=submit]')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/links",
+   "shots": [
+    "30-ekran-pered-click-getbytestid-community.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 31,
+   "title": "Экран перед «click» getByTestId('link-start')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/community/<токен>",
+   "shots": [
+    "31-ekran-pered-click-getbytestid-link-start.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 32,
+   "title": "Экран перед «click» getByTestId('start-country-next')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "32-ekran-pered-click-getbytestid-start-coun.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 33,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /знает, что (его|её|его \\(её\\)",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "33-ekran-pered-check-getbyrole-checkbox-nam.jpg",
+    "33-ekran-pered-check-getbyrole-checkbox-nam-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 34,
+   "title": "Экран перед «click» getByTestId('start-email-later')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/start",
+   "shots": [
+    "34-ekran-pered-click-getbytestid-start-emai.jpg",
+    "34-ekran-pered-click-getbytestid-start-emai-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 35,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать книгу' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/start",
+   "shots": [
+    "35-ekran-pered-click-getbyrole-button-name.jpg",
+    "35-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 36,
+   "title": "Экран перед «goto» /center/links?tab=community",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/links",
+   "shots": [
+    "36-ekran-pered-goto-center-links-tab-commun.jpg",
+    "36-ekran-pered-goto-center-links-tab-commun-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 37,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/links",
+   "shots": [
+    "37-konec-gotovogo-testa.jpg",
+    "37-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

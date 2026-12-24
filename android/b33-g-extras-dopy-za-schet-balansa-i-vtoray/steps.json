@@ -1,0 +1,322 @@
+{
+ "scenario": "допы за счёт баланса и вторая книга из древа",
+ "file": "b33-g-extras",
+ "role": "руководитель",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('auth-verify')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-auth-verif.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «goto» /center/books/87814388…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center",
+   "shots": [
+    "03-ekran-pered-goto-center-books-87814388-7.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /center/books/87814388…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/87814388…",
+   "shots": [
+    "04-ekran-pered-goto-center-books-87814388-7.jpg",
+    "04-ekran-pered-goto-center-books-87814388-7-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByTestId('extra-link-little')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/87814388…",
+   "shots": [
+    "05-ekran-pered-click-getbytestid-extra-link.jpg",
+    "05-ekran-pered-click-getbytestid-extra-link-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «goto» /center/books/87814388…/extras/au",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/87814388…/extras/little",
+   "shots": [
+    "06-ekran-pered-goto-center-books-87814388-7.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByTestId('extra-go')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/87814388…/extras/audio",
+   "shots": [
+    "07-ekran-pered-click-getbytestid-extra-go.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «goto» /center/books/87814388…/extras/ta",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/87814388…/extras/audio",
+   "shots": [
+    "08-ekran-pered-goto-center-books-87814388-7.jpg",
+    "08-ekran-pered-goto-center-books-87814388-7-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/87814388…/extras/tale",
+   "shots": [
+    "09-ekran-pered-reload-object-object.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByTestId('extra-go')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/87814388…/extras/tale",
+   "shots": [
+    "10-ekran-pered-click-getbytestid-extra-go.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «goto» /center/books/87814388…/extras/la",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/87814388…/extras/tale",
+   "shots": [
+    "11-ekran-pered-goto-center-books-87814388-7.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «click» getByTestId('extra-lang-en')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/87814388…/extras/lang",
+   "shots": [
+    "12-ekran-pered-click-getbytestid-extra-lang.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «check» locator('[name=agreed]')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/87814388…/extras/lang",
+   "shots": [
+    "13-ekran-pered-check-locator-name-agreed.jpg",
+    "13-ekran-pered-check-locator-name-agreed-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «goto» /center/books/87814388…/extras/la",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/87814388…/extras/lang",
+   "shots": [
+    "14-ekran-pered-goto-center-books-87814388-7.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Экран перед «click» locator('[data-testid=extra-lang-list] a').first()",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/87814388…/extras/lang",
+   "shots": [
+    "15-ekran-pered-click-locator-data-testid-ex.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "Экран перед «goto» /center/tree/87814388…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/87814388…/extras/lang",
+   "shots": [
+    "16-ekran-pered-goto-center-tree-87814388-72.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "Экран перед «click» getByRole('button', { name: /^Пример Братов/ }).first()",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/tree/87814388…",
+   "shots": [
+    "17-ekran-pered-click-getbyrole-button-name.jpg",
+    "17-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "Экран перед «click» getByTestId('center-record')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/tree/87814388…",
+   "shots": [
+    "18-ekran-pered-click-getbytestid-center-rec.jpg",
+    "18-ekran-pered-click-getbytestid-center-rec-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "Экран перед «goto» /center/books/87814388…",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/center/books/87814388…/second",
+   "shots": [
+    "19-ekran-pered-goto-center-books-87814388-7.jpg",
+    "19-ekran-pered-goto-center-books-87814388-7-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "Экран перед «click» getByTestId('second-open')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/87814388…",
+   "shots": [
+    "20-ekran-pered-click-getbytestid-second-ope.jpg",
+    "20-ekran-pered-click-getbytestid-second-ope-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "Экран перед «click» getByTestId('second-person').filter({ hasText: 'Пример Брато",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/87814388…/second",
+   "shots": [
+    "21-ekran-pered-click-getbytestid-second-per.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 22,
+   "title": "Экран перед «check» locator('[name=agreed]')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/87814388…/second",
+   "shots": [
+    "22-ekran-pered-check-locator-name-agreed.jpg",
+    "22-ekran-pered-check-locator-name-agreed-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 23,
+   "title": "Экран перед «goto» /center/books/c901a851…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/87814388…/second",
+   "shots": [
+    "23-ekran-pered-goto-center-books-c901a851-6.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 24,
+   "title": "Экран перед «goto» /center/books/aa4a1957…/second",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/c901a851…",
+   "shots": [
+    "24-ekran-pered-goto-center-books-aa4a1957-2.jpg",
+    "24-ekran-pered-goto-center-books-aa4a1957-2-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 25,
+   "title": "Экран перед «goto» /center/books/87814388…/extras/au",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/aa4a1957…/second",
+   "shots": [
+    "25-ekran-pered-goto-center-books-87814388-7.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 26,
+   "title": "Экран перед «goto» /center/books/87814388…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/87814388…/extras/audio",
+   "shots": [
+    "26-ekran-pered-goto-center-books-87814388-7.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 27,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/87814388…",
+   "shots": [
+    "27-konec-gotovogo-testa.jpg",
+    "27-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

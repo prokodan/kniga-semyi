@@ -1,0 +1,239 @@
+{
+ "scenario": "от планшета до карточки, старейшины, просьба о доступе",
+ "file": "b33-g-books",
+ "role": "сотрудник",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('auth-verify')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-auth-verif.jpg",
+    "02-ekran-pered-click-getbytestid-auth-verif-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «goto» /center/families",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center",
+   "shots": [
+    "03-ekran-pered-goto-center-families.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «goto» /center/books",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books",
+   "shots": [
+    "04-ekran-pered-goto-center-books.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «goto» /center/books/0cbce5e9…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books",
+   "shots": [
+    "05-ekran-pered-goto-center-books-0cbce5e9-0.jpg",
+    "05-ekran-pered-goto-center-books-0cbce5e9-0-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «goto» /center/tree/0cbce5e9…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/0cbce5e9…",
+   "shots": [
+    "06-ekran-pered-goto-center-tree-0cbce5e9-00.jpg",
+    "06-ekran-pered-goto-center-tree-0cbce5e9-00-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «goto» /center/books/4068b9b3…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/tree/0cbce5e9…",
+   "shots": [
+    "07-ekran-pered-goto-center-books-4068b9b3-6.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «goto» /center/elders",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/4068b9b3…",
+   "shots": [
+    "08-ekran-pered-goto-center-elders.jpg",
+    "08-ekran-pered-goto-center-elders-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «selectOption» getByTestId('elder-form').locator('[name=volunteer]')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/elders",
+   "shots": [
+    "09-ekran-pered-selectoption-getbytestid-eld.jpg",
+    "09-ekran-pered-selectoption-getbytestid-eld-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/login",
+   "shots": [
+    "10-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «click» getByTestId('auth-verify')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/login",
+   "shots": [
+    "11-ekran-pered-click-getbytestid-auth-verif.jpg",
+    "11-ekran-pered-click-getbytestid-auth-verif-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «goto» /center/books/0cbce5e9…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/elders",
+   "shots": [
+    "12-ekran-pered-goto-center-books-0cbce5e9-0.jpg",
+    "12-ekran-pered-goto-center-books-0cbce5e9-0-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «click» getByTestId('book-ask').getByRole('button')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/0cbce5e9…",
+   "shots": [
+    "13-ekran-pered-click-getbytestid-book-ask-g.jpg",
+    "13-ekran-pered-click-getbytestid-book-ask-g-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «goto» /account/books/0cbce5e9…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account",
+   "shots": [
+    "14-ekran-pered-goto-account-books-0cbce5e9.jpg",
+    "14-ekran-pered-goto-account-books-0cbce5e9-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Экран перед «click» getByTestId('center-show').getByTestId('center-ask-yes')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/books/0cbce5e9…",
+   "shots": [
+    "15-ekran-pered-click-getbytestid-center-sho.jpg",
+    "15-ekran-pered-click-getbytestid-center-sho-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "Экран перед «goto» /center/books/0cbce5e9…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/0cbce5e9…",
+   "shots": [
+    "16-ekran-pered-goto-center-books-0cbce5e9-0.jpg",
+    "16-ekran-pered-goto-center-books-0cbce5e9-0-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "Экран перед «click» getByTestId('center-show-staff').getByRole('button')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/0cbce5e9…",
+   "shots": [
+    "17-ekran-pered-click-getbytestid-center-sho.jpg",
+    "17-ekran-pered-click-getbytestid-center-sho-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "Экран перед «goto» /center/books/0cbce5e9…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/0cbce5e9…",
+   "shots": [
+    "18-ekran-pered-goto-center-books-0cbce5e9-0.jpg",
+    "18-ekran-pered-goto-center-books-0cbce5e9-0-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/0cbce5e9…",
+   "shots": [
+    "19-konec-gotovogo-testa.jpg",
+    "19-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

@@ -1,0 +1,431 @@
+{
+ "scenario": "три способа, отвязка, удаление и уход центра",
+ "file": "b33-g-handover",
+ "role": "руководитель",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('kiosk-finish')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/session/5c5f68db…",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-kiosk-fini.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/take/<ссылка>",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByTestId('auth-verify')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/take/<ссылка>",
+   "shots": [
+    "03-ekran-pered-click-getbytestid-auth-verif.jpg",
+    "03-ekran-pered-click-getbytestid-auth-verif-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByTestId('take-go')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/take/<ссылка>",
+   "shots": [
+    "04-ekran-pered-click-getbytestid-take-go.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «check» getByTestId('take-show').locator('input[name=staff][value=ye",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/take/<ссылка>",
+   "shots": [
+    "05-ekran-pered-check-getbytestid-take-show.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center",
+   "shots": [
+    "06-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByTestId('auth-verify')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center",
+   "shots": [
+    "07-ekran-pered-click-getbytestid-auth-verif.jpg",
+    "07-ekran-pered-click-getbytestid-auth-verif-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «goto» /center/books/68bfaad0…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center",
+   "shots": [
+    "08-ekran-pered-goto-center-books-68bfaad0-6.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «click» getByTestId('hand-go')",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "/center/books/68bfaad0…",
+   "shots": [
+    "09-ekran-pered-click-getbytestid-hand-go.jpg",
+    "09-ekran-pered-click-getbytestid-hand-go-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByTestId('hand-make-card')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/68bfaad0…/handover",
+   "shots": [
+    "10-ekran-pered-click-getbytestid-hand-make.jpg",
+    "10-ekran-pered-click-getbytestid-hand-make-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/take/<ссылка>",
+   "shots": [
+    "11-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «click» getByTestId('auth-verify')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/take/<ссылка>",
+   "shots": [
+    "12-ekran-pered-click-getbytestid-auth-verif.jpg",
+    "12-ekran-pered-click-getbytestid-auth-verif-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «click» getByTestId('take-go')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/take/<ссылка>",
+   "shots": [
+    "13-ekran-pered-click-getbytestid-take-go.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «goto» /take/…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/take/<ссылка>",
+   "shots": [
+    "14-ekran-pered-goto-take.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Экран перед «goto» /center/books/68bfaad0…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/68bfaad0…/handover",
+   "shots": [
+    "15-ekran-pered-goto-center-books-68bfaad0-6.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "Экран перед «click» getByTestId('hand-yes')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/68bfaad0…",
+   "shots": [
+    "16-ekran-pered-click-getbytestid-hand-yes.jpg",
+    "16-ekran-pered-click-getbytestid-hand-yes-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "Экран перед «goto» /take/…",
+   "status": "прошёл",
+   "ms": 7,
+   "page": "/take/<ссылка>",
+   "shots": [
+    "17-ekran-pered-goto-take.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "Экран перед «click» getByTestId('take-open')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/take/<ссылка>",
+   "shots": [
+    "18-ekran-pered-click-getbytestid-take-open.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "Экран перед «goto» /center/books/7d9858ed…/handover",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/68bfaad0…/handover",
+   "shots": [
+    "19-ekran-pered-goto-center-books-7d9858ed-8.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "Экран перед «click» getByTestId('hand-make-link')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/7d9858ed…/handover",
+   "shots": [
+    "20-ekran-pered-click-getbytestid-hand-make.jpg",
+    "20-ekran-pered-click-getbytestid-hand-make-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "Экран перед «click» getByTestId('hand-revoke').locator('summary')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/7d9858ed…/handover",
+   "shots": [
+    "21-ekran-pered-click-getbytestid-hand-revok.jpg",
+    "21-ekran-pered-click-getbytestid-hand-revok-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 22,
+   "title": "Экран перед «goto» /take/…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/take/<ссылка>",
+   "shots": [
+    "22-ekran-pered-goto-take.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 23,
+   "title": "Экран перед «goto» /account/books/5c5f68db…",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/take/<ссылка>",
+   "shots": [
+    "23-ekran-pered-goto-account-books-5c5f68db.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 24,
+   "title": "Экран перед «click» getByTestId('center-detach').locator('summary')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account/books/5c5f68db…",
+   "shots": [
+    "24-ekran-pered-click-getbytestid-center-det.jpg",
+    "24-ekran-pered-click-getbytestid-center-det-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 25,
+   "title": "Экран перед «click» getByTestId('center-detach-yes')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/books/5c5f68db…",
+   "shots": [
+    "25-ekran-pered-click-getbytestid-center-det.jpg",
+    "25-ekran-pered-click-getbytestid-center-det-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 26,
+   "title": "Экран перед «goto» /center/books",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/7d9858ed…/handover",
+   "shots": [
+    "26-ekran-pered-goto-center-books.jpg",
+    "26-ekran-pered-goto-center-books-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 27,
+   "title": "Экран перед «goto» /center/books/5c5f68db…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books",
+   "shots": [
+    "27-ekran-pered-goto-center-books-5c5f68db-8.jpg",
+    "27-ekran-pered-goto-center-books-5c5f68db-8-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 28,
+   "title": "Экран перед «goto» /center/books/7d9858ed…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/5c5f68db…",
+   "shots": [
+    "28-ekran-pered-goto-center-books-7d9858ed-8.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 29,
+   "title": "Экран перед «click» getByTestId('book-erase')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/7d9858ed…",
+   "shots": [
+    "29-ekran-pered-click-getbytestid-book-erase.jpg",
+    "29-ekran-pered-click-getbytestid-book-erase-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 30,
+   "title": "Экран перед «click» getByTestId('erase-yes')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/7d9858ed…/erase",
+   "shots": [
+    "30-ekran-pered-click-getbytestid-erase-yes.jpg",
+    "30-ekran-pered-click-getbytestid-erase-yes-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 31,
+   "title": "Экран перед «click» getByTestId('erase-keep')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/7d9858ed…/erase",
+   "shots": [
+    "31-ekran-pered-click-getbytestid-erase-keep.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 32,
+   "title": "Экран перед «goto» /center/settings/leave",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/7d9858ed…/erase",
+   "shots": [
+    "32-ekran-pered-goto-center-settings-leave.jpg",
+    "32-ekran-pered-goto-center-settings-leave-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 33,
+   "title": "Экран перед «click» getByTestId('leave-form').getByRole('button')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/settings/leave",
+   "shots": [
+    "33-ekran-pered-click-getbytestid-leave-form.jpg",
+    "33-ekran-pered-click-getbytestid-leave-form-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 34,
+   "title": "Экран перед «click» getByTestId('leave-form').getByRole('button')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/settings/leave",
+   "shots": [
+    "34-ekran-pered-click-getbytestid-leave-form.jpg",
+    "34-ekran-pered-click-getbytestid-leave-form-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 35,
+   "title": "Экран перед «click» getByTestId('leave-stay')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/settings/leave",
+   "shots": [
+    "35-ekran-pered-click-getbytestid-leave-stay.jpg",
+    "35-ekran-pered-click-getbytestid-leave-stay-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 36,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/settings/leave",
+   "shots": [
+    "36-konec-gotovogo-testa.jpg",
+    "36-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

@@ -1,0 +1,150 @@
+{
+ "scenario": "заявку отклонили: причина в кабинете, подать можно снова",
+ "file": "b33-g-apply",
+ "role": "руководитель",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/centers/start",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('auth-verify')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/centers/start",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-auth-verif.jpg",
+    "02-ekran-pered-click-getbytestid-auth-verif-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «selectOption» KZ",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/centers/start",
+   "shots": [
+    "03-ekran-pered-selectoption-kz.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByTestId('center-start-country').getByRole('button')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/centers/start",
+   "shots": [
+    "04-ekran-pered-click-getbytestid-center-sta.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByTestId('center-apply').locator('button[type=submit]')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/centers/start",
+   "shots": [
+    "05-ekran-pered-click-getbytestid-center-app.jpg",
+    "05-ekran-pered-click-getbytestid-center-app-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "06-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «goto» /admin/centers/requests",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "07-ekran-pered-goto-admin-centers-requests.jpg",
+    "07-ekran-pered-goto-admin-centers-requests-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» locator('[data-org]').filter({ hasText: 'Клуб iphone-nmy1s4v",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/centers/requests",
+   "shots": [
+    "08-ekran-pered-click-locator-data-org-filte.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «click» locator('[data-org]').filter({ hasText: 'Клуб iphone-nmy1s4v",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/centers/requests",
+   "shots": [
+    "09-ekran-pered-click-locator-data-org-filte.jpg",
+    "09-ekran-pered-click-locator-data-org-filte-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «goto» /center",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center",
+   "shots": [
+    "10-ekran-pered-goto-center.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «goto» /centers/start",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center",
+   "shots": [
+    "11-ekran-pered-goto-centers-start.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/centers/start",
+   "shots": [
+    "12-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
