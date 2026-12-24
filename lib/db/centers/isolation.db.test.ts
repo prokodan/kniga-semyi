@@ -17,7 +17,7 @@ import { SqlCenterBooksStore } from "./books";
 import { SqlCareStore } from "./care/sql";
 import { SqlHandoverStore } from "./handover/sql";
 import { SqlCenterStore } from "./sql";
-import { A, B, ORGS, seedWorld, type World } from "./testing/world";
+import { A, B, ORGS, seedWorld, testAccount, type World } from "./testing/world";
 
 vi.mock("server-only", () => ({}));
 
@@ -41,7 +41,7 @@ const dayAgo = () => new Date(Date.now() - 86_400_000);
 const actor = { kind: "manager" as const, ref: null };
 
 /** Все читатели книг центра: что вернули → id семей. Новый список центра — новая строка здесь. */
-const READERS: Record<string, { want: "listed" | "staff" | "screen"; read: (org: string, on: boolean) => Promise<string[]> }> = {
+const READERS: Record<string, { want: "listed" | "staff" | "screen" | "recorded"; read: (org: string, on: boolean) => Promise<string[]> }> = {
   "центры: familyIds": { want: "listed", read: (org) => new SqlCenterStore(db).familyIds(org) },
   "центры: book по каждому id": {
     want: "listed",
@@ -60,7 +60,14 @@ const READERS: Record<string, { want: "listed" | "staff" | "screen"; read: (org:
       return r.families.map((f) => f.id);
     },
   },
-  "киоск: очередь": { want: "listed", read: async (org, on) => (await new SqlKioskStore(db, new SqlFamilyStore(db), on).queue(org, dayAgo())).map((q) => q.familyId) },
+  "киоск: запись по каждому id": {
+    want: "recorded",
+    read: async (org, on) => {
+      const kiosk = new SqlKioskStore(db, new SqlFamilyStore(db), on);
+      return (await Promise.all(ALL.map(async (id) => ((await kiosk.records(org, id)) ? [id] : [])))).flat();
+    },
+  },
+  "киоск: очередь": { want: "recorded", read: async (org, on) => (await new SqlKioskStore(db, new SqlFamilyStore(db), on).queue(org, dayAgo())).map((q) => q.familyId) },
   "книжный модуль": { want: "listed", read: async (org) => (await new SqlBookRepo(db).centerFamilies(org, ALL)).map((f) => f.id) },
   "архив кабинета: список": { want: "staff", read: async (org, on) => (await new SqlArchiveSource(db, on).centerFamilies(org)).map((f) => f.id) },
   "архив кабинета: содержимое по всем id базы": {
@@ -191,6 +198,22 @@ describe("три центра: каждый видит только свои к�
   });
 });
 
+it("РД-07: старую книгу АКНЦ без строки семья забрала по своей ссылке — планшет её больше не записывает", async () => {
+  const kiosk = new SqlKioskStore(db, new SqlFamilyStore(db));
+  const id = (await db.insertInto("families").values({ source: "kiosk", name: "Семья Пример" }).returning("id").executeTakeFirstOrThrow()).id;
+  try {
+    expect(await kiosk.records(AKNC, id)).toBe(true);
+    const account = await testAccount(pg);
+    await db.insertInto("family_members").values({ family_id: id, account_id: account, role: "owner" }).execute();
+    expect(await kiosk.records(AKNC, id)).toBe(false);
+    expect(await kiosk.getElder(AKNC, id)).toBeNull();
+    vi.stubEnv("FLAGS_ON", "none"); // без флага — как раньше
+    expect(await new SqlKioskStore(db, new SqlFamilyStore(db)).records(AKNC, id)).toBe(true);
+  } finally {
+    await db.deleteFrom("families").where("id", "=", id).execute();
+  }
+});
+
 describe("флаг выключен: как до Ц1", () => {
   it("АКНЦ видит все книги киоска и только их, показ — по прежней галочке; других центров нет", async () => {
     vi.stubEnv("FLAGS_ON", "none");
@@ -199,7 +222,7 @@ describe("флаг выключен: как до Ц1", () => {
     const shown = sorted(kiosk.filter((k) => k.archive_consent).map((k) => k.id));
     for (const [name, r] of Object.entries(READERS)) {
       if (name.startsWith("центры:")) continue; // новое хранилище с выключенным флагом не зовут
-      expect(sorted(await r.read(AKNC, false)), name).toEqual(r.want === "listed" ? all : shown);
+      expect(sorted(await r.read(AKNC, false)), name).toEqual(r.want === "listed" || r.want === "recorded" ? all : shown);
       for (const org of [A, B, ""]) expect(await r.read(org, false), name).toEqual([]);
     }
   });
