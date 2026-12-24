@@ -1,0 +1,24 @@
+{
+ "scenario": "7-56 Ссылка АКНЦ: вопросы и сумма со скидкой",
+ "file": "b33-a-dop",
+ "role": "ссылка",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Анкета по ссылке центра",
+   "status": "упал",
+   "ms": 479823,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.innerText: Test timeout of 480000ms exceeded.\nCall log:\n  - waiting for getByTestId('start-summary')\n"
+  }
+ ],
+ "books": [],
+ "site": []
+}

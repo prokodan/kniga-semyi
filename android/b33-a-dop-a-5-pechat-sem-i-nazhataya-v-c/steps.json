@@ -1,0 +1,55 @@
+{
+ "scenario": "А-5 Печать семьи, нажатая в «Центры — Печать»",
+ "file": "b33-a-dop",
+ "role": "оператор",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Раздел «Печать» центров",
+   "status": "прошёл",
+   "ms": 34,
+   "page": "/admin/centers/print",
+   "shots": [
+    "01-razdel-pechat-centrov.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "«Передано в типографию»: где оказались",
+   "status": "прошёл",
+   "ms": 1260,
+   "page": "/admin/families",
+   "shots": [
+    "02-peredano-v-tipografiyu-gde-okazalis.jpg",
+    "02-peredano-v-tipografiyu-gde-okazalis-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 4: печать — передана в типографию; адрес: /admin/families"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "«Отправлено семье»: где оказались",
+   "status": "прошёл",
+   "ms": 1288,
+   "page": "/admin/families",
+   "shots": [
+    "03-otpravleno-sem-e-gde-okazalis.jpg",
+    "03-otpravleno-sem-e-gde-okazalis-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 4: печать — отправлена вам; адрес: /admin/families"
+   ]
+  }
+ ],
+ "books": [
+  "6f16d2aa"
+ ],
+ "site": []
+}

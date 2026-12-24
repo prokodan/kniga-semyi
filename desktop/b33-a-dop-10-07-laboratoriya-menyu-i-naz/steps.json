@@ -1,0 +1,113 @@
+{
+ "scenario": "10-07 Лаборатория: меню и нажатия в карточке семьи",
+ "file": "b33-a-dop",
+ "role": "лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Меню лаборатории",
+   "status": "прошёл",
+   "ms": 37,
+   "page": "/admin",
+   "shots": [
+    "01-menyu-laboratorii.jpg",
+    "01-menyu-laboratorii-ves.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ · АДМИНКА Пульт питча Выйти Вы вошли кодом на почту · роль: лаборатория Фикстура: семья Ким Вымышленный рассказчик Ким Чер Су — подписан как пример. Сброс пересоздаёт главы, уточнения, сказку, историю киоска и книгу; ссылки и QR остаются прежними. Фикстура для превью (staging) и тестов — в проде её нет (2B). Из терминала: npm run seed:fixture на локальной базе, из GitHub: Actions → seed-fixture (staging). Семья: есть Готовых глав: 7 из 7, с голосом: 0 Книга: готова, 24 стр. История киоска: есть Сбросить фикстуру Ссылки фикстуры Открывать с телефона. Токен семьи фиксированный. Семья Ким — кабинет семьи Запись следующего ответа (интервью) Глава «Откуда мы» RU | KR + QR Голос по QR (без токена) Словарь имён семьи Книга — экран Книга — PDF Сказка для внуков Допы Оплата (демо) История с киоска АКНЦ — глава Киоск «Ли Нина» — кабинет семьи Киоск «Ли Нина» — книга, экран Киоск «Ли Ни"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "/admin/access",
+   "status": "прошёл",
+   "ms": 77,
+   "page": "/admin",
+   "shots": [
+    "02-admin-access.jpg",
+    "02-admin-access-ves.jpg"
+   ],
+   "remarks": [
+    "/admin: КНИГА СЕМЬИ · АДМИНКА Пульт питча Выйти Вы вошли кодом на почту · роль: лаборатория Фикстура: семья Ким Вымышленный рассказчик Ким Чер Су — подписан как пример. Сброс пересоздаёт главы, уточнения, ска"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Карточка семьи",
+   "status": "прошёл",
+   "ms": 183,
+   "page": "/admin/families",
+   "shots": [
+    "03-kartochka-sem-i.jpg",
+    "03-kartochka-sem-i-ves.jpg"
+   ],
+   "remarks": [
+    "/admin/families: 1 карточка; разделы: Вернуть заказ № 1 | Вернуть часть заказа № 1 | Показать данные семьи | Перевыпустить ссылку | Удалить по обращению | Флаги семьи · включено 5 из 36"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Возврат",
+   "status": "упал",
+   "ms": 1456,
+   "page": "/admin/families",
+   "shots": [
+    "04-vozvrat-upal.jpg",
+    "04-vozvrat-upal-ves.jpg"
+   ],
+   "remarks": [
+    "ответ: Сессия истекла — введите PIN ещё раз в /admin.; адрес /admin/families"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: \"<скрыто>\"\nReceived: null"
+  },
+  {
+   "n": 5,
+   "title": "Перевыпуск ссылки",
+   "status": "упал",
+   "ms": 3451,
+   "page": "/admin/families",
+   "shots": [
+    "05-perevypusk-ssylki-upal.jpg",
+    "05-perevypusk-ssylki-upal-ves.jpg"
+   ],
+   "remarks": [
+    "ответ: щение семьи сбой или инцидент запрос по закону исправление данных Номер обращения или issue (необязательно; без имён и контактов) У вашей роли нет прав перевыпускать ссылки семей. Перевыпустить ссылку; адрес /admin/families"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: \"<скрыто>\"\nReceived: null"
+  },
+  {
+   "n": 6,
+   "title": "Удаление",
+   "status": "упал",
+   "ms": 20433,
+   "page": "/admin/families",
+   "shots": [
+    "06-udalenie-upal.jpg",
+    "06-udalenie-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "page.waitForResponse: Timeout 20000ms exceeded while waiting for event \"response\""
+  },
+  {
+   "n": 7,
+   "title": "Книга открывается как раньше",
+   "status": "прошёл",
+   "ms": 137,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "07-kniga-otkryvaetsya-kak-ran-she.jpg",
+    "07-kniga-otkryvaetsya-kak-ran-she-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "fe695eb1"
+ ],
+ "site": []
+}
