@@ -1,0 +1,324 @@
+{
+ "scenario": "Кнопки семьи: запись и правки",
+ "file": "b7-otvet",
+ "role": "рассказчик",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Отправить рассказ: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 5586,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Отправить рассказ: нажали, ответа нет",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-otpravit-rasskaz-nazhali-otveta-net.jpg",
+    "02-otpravit-rasskaz-nazhali-otveta-net-ves.jpg"
+   ],
+   "remarks": [
+    "КНОПКА {\"n\":\"Отправить рассказ\",\"raz\":1,\"bylo\":{\"text\":\"Отправить рассказ\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Отправляем… 0%\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Отправляем… 0%\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«🔊 Прослушать вопрос» [нет]\",\"«Отправляем… 0%» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":6}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Отправить рассказ: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 4717,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Отправить рассказ\",\"raz\":2,\"bylo\":{\"text\":\"Отправить рассказ\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Отправляем… 0%\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Отправляем… 0%\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Отправляем… 0%» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":6}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Рецепт: начать: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 5442,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Рецепт: начать\",\"raz\":1,\"bylo\":{\"text\":\"Записать рецепт\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Записать рецепт\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Записать рецепт\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Рецепт: начать: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 5244,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Рецепт: начать\",\"raz\":2,\"bylo\":{\"text\":\"Записать рецепт\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Записать рецепт\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Записать рецепт\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Имена: добавить: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 4734,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Имена: добавить\",\"raz\":1,\"bylo\":{\"text\":\"Добавить\",\"disabled\":false,\"opacity\":\"0.933241\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Добавляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Добавляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Добавляем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Имена: добавить: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 4741,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Имена: добавить\",\"raz\":2,\"bylo\":{\"text\":\"Добавить\",\"disabled\":false,\"opacity\":\"0.795227\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Добавляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Добавляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Добавляем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Отправить рассказ: нет сети, раз 1",
+   "status": "прошёл",
+   "ms": 4666,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Отправить рассказ\",\"kak\":\"abort\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Failed to fetch\",\"rol\":\"нет\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":18,\"vidno\":true,\"otKnopki\":170}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":0}"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Отправить рассказ: нет сети — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "09-otpravit-rasskaz-net-seti-chto-vidno.jpg",
+    "09-otpravit-rasskaz-net-seti-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Отправить рассказ: нет сети, раз 2",
+   "status": "прошёл",
+   "ms": 4288,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Отправить рассказ\",\"kak\":\"abort\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Failed to fetch\",\"rol\":\"нет\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":18,\"vidno\":true,\"otKnopki\":170}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":0}"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Отправить рассказ: сервер ответил 500, раз 1",
+   "status": "прошёл",
+   "ms": 4709,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Отправить рассказ\",\"kak\":\"500\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось отправить. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"нет\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":18,\"vidno\":true,\"otKnopki\":170}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":0}"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Отправить рассказ: ошибка 500 — что видно",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "12-otpravit-rasskaz-oshibka-500-chto-vidno.jpg",
+    "12-otpravit-rasskaz-oshibka-500-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Отправить рассказ: сервер ответил 500, раз 2",
+   "status": "прошёл",
+   "ms": 4260,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Отправить рассказ\",\"kak\":\"500\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось отправить. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"нет\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":18,\"vidno\":true,\"otKnopki\":170}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":0}"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "Отправить рассказ: сервер молчит 25 с, раз 1",
+   "status": "прошёл",
+   "ms": 26136,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Отправить рассказ\",\"kak\":\"молчит\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Отправляем… 0%\",\"rol\":\"нет\",\"cvet\":\"rgb(255, 255, 255)\",\"px\":20,\"vidno\":true,\"otKnopki\":1}],\"knopka\":\"погашена «Отправляем… 0%»\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":0}"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "Отправить рассказ: сервер молчит — что видно",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "15-otpravit-rasskaz-server-molchit-chto-vid.jpg",
+    "15-otpravit-rasskaz-server-molchit-chto-vid-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "Рецепт: начать: нет сети, раз 1",
+   "status": "прошёл",
+   "ms": 5401,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Рецепт: начать\",\"kak\":\"abort\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Failed to fetch\",\"rol\":\"нет\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":18,\"vidno\":true,\"otKnopki\":-257}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":0}"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "Рецепт: начать: нет сети — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/record/<скрыто>/recipe",
+   "shots": [
+    "17-recept-nachat-net-seti-chto-vidno.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "Рецепт: начать: нет сети, раз 2",
+   "status": "прошёл",
+   "ms": 4764,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Рецепт: начать\",\"kak\":\"abort\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Failed to fetch\",\"rol\":\"нет\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":18,\"vidno\":true,\"otKnopki\":-257}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":0}"
+   ]
+  },
+  {
+   "n": 19,
+   "title": "Рецепт: начать: сервер ответил 500, раз 1",
+   "status": "прошёл",
+   "ms": 5119,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Рецепт: начать\",\"kak\":\"500\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось отправить. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"нет\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":18,\"vidno\":true,\"otKnopki\":-286}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":0}"
+   ]
+  },
+  {
+   "n": 20,
+   "title": "Рецепт: начать: ошибка 500 — что видно",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<скрыто>/recipe",
+   "shots": [
+    "20-recept-nachat-oshibka-500-chto-vidno.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "Рецепт: начать: сервер ответил 500, раз 2",
+   "status": "прошёл",
+   "ms": 4811,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Рецепт: начать\",\"kak\":\"500\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось отправить. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"нет\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":18,\"vidno\":true,\"otKnopki\":-286}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":0}"
+   ]
+  },
+  {
+   "n": 22,
+   "title": "Имена: добавить: нет сети, раз 1",
+   "status": "прошёл",
+   "ms": 4609,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Имена: добавить\",\"kak\":\"abort\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"status\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-723}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":2}"
+   ]
+  },
+  {
+   "n": 23,
+   "title": "Имена: добавить: нет сети — что видно",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/f/<скрыто>/names",
+   "shots": [
+    "23-imena-dobavit-net-seti-chto-vidno.jpg",
+    "23-imena-dobavit-net-seti-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 24,
+   "title": "Имена: добавить: нет сети, раз 2",
+   "status": "прошёл",
+   "ms": 4243,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Имена: добавить\",\"kak\":\"abort\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Нет связи. Проверьте интернет и попробуйте ещё раз.\",\"rol\":\"status\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-723}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":2}"
+   ]
+  },
+  {
+   "n": 25,
+   "title": "Имена: добавить: сервер ответил 500, раз 1",
+   "status": "прошёл",
+   "ms": 4640,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Имена: добавить\",\"kak\":\"500\",\"raz\":1,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Попробуйте ещё раз.\",\"rol\":\"status\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-723}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":2}"
+   ]
+  },
+  {
+   "n": 26,
+   "title": "Имена: добавить: ошибка 500 — что видно",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<скрыто>/names",
+   "shots": [
+    "26-imena-dobavit-oshibka-500-chto-vidno.jpg",
+    "26-imena-dobavit-oshibka-500-chto-vidno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 27,
+   "title": "Имена: добавить: сервер ответил 500, раз 2",
+   "status": "прошёл",
+   "ms": 4227,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ОШИБКА {\"n\":\"Имена: добавить\",\"kak\":\"500\",\"raz\":2,\"zaprosov\":1,\"skazano\":[{\"t\":\"Не получилось сохранить. Попробуйте ещё раз.\",\"rol\":\"status\",\"cvet\":\"rgb(180, 35, 24)\",\"px\":16,\"vidno\":true,\"otKnopki\":-723}],\"knopka\":\"вернулась\",\"stranica\":\"та же\",\"ekranSboya\":false,\"polyaCely\":2}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 409 (Conflict)",
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  "ответ 500: POST /api/upload-url",
+  "консоль: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "ответ 500: POST /api/recipe",
+  "ответ 500: POST /api/families/<скрыто>/entities"
+ ]
+}
