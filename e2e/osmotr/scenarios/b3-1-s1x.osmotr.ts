@@ -90,8 +90,8 @@ osmotr("1-06 Цены на сайте и в книге одинаковы", { ro
     const r = await page.goto("/pricing");
     expect(r?.status()).toBe(200);
     await expect(page.getByTestId("pricing-price").first()).toBeVisible();
-    for (const q of await page.locator("details > summary").all()) await q.click();
-    await expect(page.locator("details[open]").first()).toBeVisible();
+    for (const q of await page.locator("main details > summary").filter({ visible: true }).all()) await q.click();
+    await expect(page.locator("main details[open]").first()).toBeVisible();
   });
   const offers = await page.locator("[data-offer]").evaluateAll((l) => l.map((e) => ({ id: e.getAttribute("data-offer") ?? "", text: (e.querySelector('[data-testid="pricing-price"]')?.textContent ?? "").replace(/\s+/g, " ").trim() })));
   osm.note(`на сайте: ${offers.map((o) => `${o.id} — ${o.text}`).join("; ")}`);
