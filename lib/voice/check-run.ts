@@ -85,7 +85,7 @@ const soundAudio = (clip: ClipRow, m: { f0: number | null; breath: Breath | null
  */
 export async function checkSound(clip: ClipRow, store: VoiceStore): Promise<ClipCheck & Pick<ClipRow, "audio">> {
   const m = await measureSound(clip, store);
-  const audio = soundAudio(clip, m);
+  const audio = { ...clip.audio, breath: m.breath ?? { v: BREATH_V } }; // высота не нужна: норма диктора — по дублям не по-русски
   const verdict = breathVerdict(m.breath);
   const was: ClipCheck = { check_status: clip.check_status ?? null, check_score: clip.check_score ?? null, check_note: clip.check_note ?? null };
   const result: ClipCheck = verdict ? soundCheck(verdict) : isBreathFault(clip.check_note) ? { check_status: null, check_score: null, check_note: null } : was;
