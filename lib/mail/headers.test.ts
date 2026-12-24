@@ -3,6 +3,7 @@
 // служебные письма (код, чек, удаление, архив) и вехи — без них. Message-ID на домене MAIL_FROM и Date — у всех писем.
 import net from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
+import { centerMailSample } from "./centers";
 import { TransportMailer, type DeliverDeps } from "./deliver";
 import { MemoryMailLog } from "./log";
 import type { MailParams, MailTemplate } from "./port";
@@ -111,6 +112,7 @@ const PARAMS: { [T in MailTemplate]: MailParams[T] } = {
   account_deleted: { url: BOOK },
   rod_notice: { kind: "requested", url: BOOK },
   rod_reminder: { hours: 24, url: BOOK, unsubscribeUrl: UNSUB },
+  center_mail: centerMailSample(BOOK),
 };
 const REMINDERS: MailTemplate[] = ["lc_inactive", "lc_roots_ready", "rod_reminder"];
 const OTHERS = (Object.keys(PARAMS) as MailTemplate[]).filter((t) => !REMINDERS.includes(t));

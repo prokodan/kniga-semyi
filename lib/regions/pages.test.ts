@@ -4,12 +4,15 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
+const NOT_FAMILY = [path.join(path.sep, "review", path.sep), path.join(path.sep, "center", "join", path.sep)];
+
 function pages(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
     const p = path.join(dir, name);
     if (statSync(p).isDirectory()) pages(p, out);
-    // /review/[token] — ссылка проверяющего (review_links), не ссылка семьи
-    else if (name === "page.tsx" && p.includes(`${path.sep}[token]${path.sep}`) && !p.includes(`${path.sep}review${path.sep}`)) out.push(p);
+    // /review/[token] — ссылка проверяющего (review_links), /center/join/[token] — приглашение сотрудника центра (org_invites):
+    // семьи за ними нет, и у центров нет региона
+    else if (name === "page.tsx" && p.includes(`${path.sep}[token]${path.sep}`) && !NOT_FAMILY.some((d) => p.includes(d))) out.push(p);
   }
   return out;
 }

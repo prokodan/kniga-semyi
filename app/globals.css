@@ -65,6 +65,18 @@
   --font-display: var(--v3-font-display); /* заголовки v3 — Cormorant Garamond */
 }
 
+/*
+ * Ц2 (флаг centers_v1, docs/v3/CENTERS.md §3.7): цвет центра. Утилиты bg-org, text-org-text, bg-org-soft берут значения у ближайшего
+ * data-org-color="…" (кабинет — components/center/CabinetShell.tsx; планшет и /centers ставят его сами). Вне центра токенов нет.
+ *   org — заливка под светлый текст (text-paper); org-text — текст и линии на светлом; org-soft — бледный фон под text-org-text.
+ * Контраст всех пар ≥ 4,5:1 проверяет app/org-colors.test.ts.
+ */
+@theme inline {
+  --color-org: var(--org-accent);
+  --color-org-text: var(--org-accent-text);
+  --color-org-soft: var(--org-accent-soft);
+}
+
 /* Размеры v3 — без цвета, сами по себе ничего не меняют (используются только компонентами components/ui/v3). */
 @theme {
   --text-display-1: clamp(2.625rem, 6.4vw, 5.5rem); /* H1: 42 → 88 px */
@@ -180,6 +192,38 @@ body {
     --font-serif: var(--v3-font-display);
     --radius-card: 1.25rem;
   }
+  /* Ц2: шесть цветов центра (lib/types ORG_COLORS) */
+  [data-org-color="walnut"] {
+    --org-accent: #5b4636;
+    --org-accent-text: #4a382b;
+    --org-accent-soft: #efe6da;
+  }
+  [data-org-color="copper"] {
+    --org-accent: #9c5530;
+    --org-accent-text: #84451f;
+    --org-accent-soft: #f6e6da;
+  }
+  [data-org-color="jade"] {
+    --org-accent: #2f6b57;
+    --org-accent-text: #25584a;
+    --org-accent-soft: #e0ece5;
+  }
+  [data-org-color="sea"] {
+    --org-accent: #2a6079;
+    --org-accent-text: #214f65;
+    --org-accent-soft: #dfeaf0;
+  }
+  [data-org-color="plum"] {
+    --org-accent: #74405f;
+    --org-accent-text: #62344f;
+    --org-accent-soft: #f1e3ec;
+  }
+  [data-org-color="graphite"] {
+    --org-accent: #474f57;
+    --org-accent-text: #3a4148;
+    --org-accent-soft: #e6e8ea;
+  }
+
   /* Д5b: заголовки прежним font-serif в v3 — жирные, как заголовки v3 (у Cormorant нет 400: иначе выходит тонкий 500) */
   [data-design="v3"] :is(h1, h2, h3).font-serif {
     font-weight: 700;

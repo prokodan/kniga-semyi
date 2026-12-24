@@ -12,6 +12,7 @@ import { cardCls } from "@/components/ui/v3/Card";
 import { markBookSeen } from "@/lib/account/book-session";
 import { navHrefs } from "@/lib/account/nav";
 import { useT } from "@/lib/i18n/client";
+import { CenterLinks } from "./AccountMenu";
 import { BookPhoto } from "./BookPhoto";
 
 export interface BookSwitchProps {
@@ -172,6 +173,12 @@ function BookList({ mine, familyId, token, onClose, onRetry }: { mine: MyBooks |
         })}
       </ul>
       {others.length === 0 && <p className="text-body-v3 text-ink-soft">{t("bn.single")}</p>}
+      {/* Ц2 (centers_v1): из книги — сразу в кабинет своего центра */}
+      {mine.centers.length > 0 && (
+        <div className="mt-4 flex flex-col gap-2 border-t border-line pt-4" data-testid="book-sheet-centers">
+          <CenterLinks centers={mine.centers} className={buttonCls("secondary", "lg", "light", "w-full")} />
+        </div>
+      )}
     </>
   );
 }

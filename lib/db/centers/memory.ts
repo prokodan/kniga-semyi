@@ -54,7 +54,7 @@ export class MemoryCenterStore implements CenterStore {
   rows = new Map<string, OrgBookRow>();
   idem = new Map<string, string>();
   consentLog: { org_book_id: string; staff: boolean; screen: boolean; by: string; text_version: string; at: string }[] = [];
-  events: OrgEvent[] = [];
+  events: (OrgEvent & { at: string })[] = [];
 
   constructor(private deps: MemoryCenterDeps) {}
 
@@ -168,7 +168,7 @@ export class MemoryCenterStore implements CenterStore {
   }
 
   private log(orgId: string, actor: CenterActor, action: string, bookId: string) {
-    this.events.push({ orgId, actorKind: actor.kind, actorRef: actor.ref ?? null, action, ref: `book:${bookId}` });
+    this.events.push({ orgId, actorKind: actor.kind, actorRef: actor.ref ?? null, action, ref: `book:${bookId}`, at: new Date().toISOString() });
   }
 
   async createBook(orgId: string, input: NewCenterBook): Promise<CreatedBook> {

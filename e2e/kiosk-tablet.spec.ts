@@ -14,7 +14,7 @@
 // Локально без WebKit: E2E_TABLET_ALL=1 npx playwright test --project=tablet-android e2e/kiosk-tablet.spec.ts
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { centerLogin, E2E_ENV, fakeMicrophone, kioskCountry } from "./support";
+import { centerLogin, E2E_ENV, fakeMicrophone, kioskCountry, openCenterPin } from "./support";
 
 const SHOTS = "docs/screens/kiosk-tablet";
 const MIN_TAP = 64;
@@ -294,6 +294,7 @@ for (const vp of VIEWPORTS) {
     test("кабинет центра: все экраны", async ({ page }) => {
       test.setTimeout(120_000);
       await page.goto("/center");
+      await openCenterPin(page);
       await expect(page.getByLabel("PIN центра")).toBeVisible();
       await screen(page, "c01-pin");
       await centerLogin(page);

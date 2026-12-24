@@ -7,6 +7,9 @@ import { CV3 } from "./v3";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
 import { designV3 } from "@/lib/flags/preview";
+import { cabinetOn } from "@/lib/centers/look";
+import type { CenterSection } from "@/lib/centers/nav";
+import { CabinetShell } from "./CabinetShell";
 import { centerTitle } from "@/lib/centers/title";
 import { CenterNameLine } from "./CenterName";
 
@@ -14,9 +17,10 @@ import { CenterNameLine } from "./CenterName";
  * #876: на планшете (от 768 px) кнопки, вкладки и ссылки-кнопки кабинета — не ниже 64 px, как в киоске; на телефоне
  * остаются 48 px. #886: без «!» — правило `button { min-height: 48px }` в @layer base, селектор обёртки специфичнее min-h-* кнопки.
  */
-const TABLET_TAP = "md:[&_button]:min-h-16 md:[&_a[class*=rounded-button]]:min-h-16 md:[&_nav_a]:min-h-16";
+export const TABLET_TAP = "md:[&_button]:min-h-16 md:[&_a[class*=rounded-button]]:min-h-16 md:[&_nav_a]:min-h-16";
 
 type Tab = "home" | "families" | "archive" | "volunteers";
+const isTab = (s: CenterSection | undefined): s is Tab => TABS.some((t) => t.tab === s);
 
 const TABS: { tab: Tab; href: string; label: string }[] = [
   { tab: "home", href: "/center", label: "Сводка" },
@@ -27,22 +31,33 @@ const TABS: { tab: Tab; href: string; label: string }[] = [
 
 // Каркас кабинета центра: заголовок, вкладки, фильтр демо-семей (сохраняется между вкладками).
 // Д4a (флаг design_v3): вид v3 — тёмная полоса с memoroots, светлая страница, заголовок Cormorant, вкладки-«таблетки».
+// Ц2 (флаг centers_v1): каркас с разделами, ролью и «Центр: …» — CabinetShell; страницы зовут по-прежнему CenterShell и говорят, какой
+// раздел открыт. Без флага всё ниже — как было.
 // Те же вкладки, ссылки, «Выйти», фильтр демо и их порядок; флаг каркас читает сам — его ставят все страницы кабинета.
 export async function CenterShell({
   title,
-  tab,
+  tab: section,
   hideDemo = false,
   signedIn = true,
   demoToggle = true,
   children,
 }: {
   title: string;
-  tab?: Tab;
+  /** Открытый раздел (lib/centers/nav.ts); без него меню не отмечает ни одного */
+  tab?: CenterSection;
   hideDemo?: boolean;
   signedIn?: boolean;
   demoToggle?: boolean;
   children: ReactNode;
 }) {
+  if (cabinetOn()) {
+    return (
+      <CabinetShell title={title} section={section} signedIn={signedIn} demo={isTab(section) && demoToggle ? hideDemo : null}>
+        {children}
+      </CabinetShell>
+    );
+  }
+  const tab = isTab(section) ? section : undefined;
   const org = await centerTitle("center");
   const label = (t: (typeof TABS)[number]) => (t.tab === "archive" ? `${t.label} ${org.of}` : t.label);
   if (await designV3()) {

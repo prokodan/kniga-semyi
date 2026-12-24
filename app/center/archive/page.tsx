@@ -14,7 +14,7 @@ import { sectionCounts, sectionCountsText } from "@/lib/book/view/summary";
 import type { BookView } from "@/lib/book/view/types";
 import { buttonCls } from "@/components/ui/Button";
 import { CV3 } from "@/components/center/v3";
-import { designV3 } from "@/lib/flags/preview";
+import { cabinetV3 } from "@/lib/centers/look";
 import { centerMeta, orgTitle } from "@/lib/centers/title";
 import type { CenterTitle } from "@/lib/centers/name";
 
@@ -133,7 +133,7 @@ export default async function CenterArchivePage({ searchParams }: { searchParams
   const orgId = await requireCenter("org_archive");
   const org = await orgTitle(orgId);
   // Д4a (флаг design_v3): вид v3 — карточки v3, имена Cormorant; данные, ссылки и порядок те же
-  const v3 = await designV3();
+  const v3 = await cabinetV3();
   const hideDemo = (await searchParams).demo === "hide";
 
   let list: ArchiveFamily[] | null = null;

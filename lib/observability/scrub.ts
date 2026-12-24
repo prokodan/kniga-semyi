@@ -13,7 +13,7 @@ export const MAX_FRAMES = 30;
 const MAX_PATH = 120;
 
 /** Маршруты, где следующий сегмент пути — токен семьи (как в lib/bot/privacy.ts; там же и ссылки /listen). */
-const TOKEN_ROUTES = new Set(["f", "record", "book", "chapter", "draft", "checkout", "consent", "extras", "listen", "tale", "invite", "review", "rod"]);
+const TOKEN_ROUTES = new Set(["f", "record", "book", "chapter", "draft", "checkout", "consent", "extras", "listen", "tale", "invite", "review", "rod", "take", "gift", "community", "join"]);
 /** Сегмент, который считаем словом маршрута, а не данными: строчные латинские слова и «v2». */
 const STATIC_SEGMENT = /^[a-z][a-z0-9-]{0,24}$/;
 const SHORT_NUMBER = /^\d{1,3}$/;
