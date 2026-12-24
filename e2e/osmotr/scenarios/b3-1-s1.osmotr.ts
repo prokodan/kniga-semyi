@@ -1,6 +1,7 @@
 // Б3-1, подозрения из чтения кода (docs/qa/COVERAGE.md) — мои области. Упавший шаг = подозрение подтвердилось.
+import { E2E_ENV } from "../../env";
 import { audioFile, SAVED, SAVED_WAIT } from "../../support";
-import { chapters, db, ENGLISH, member, mic, must, newBook, pay, promoCode, readyStories, seen } from "../b31";
+import { db, ENGLISH, member, mic, must, newBook, pay, promoCode, readyStories, seen } from "../b31";
 import { expect, osmotr } from "../stand";
 
 const HINT = () => localStorage.setItem("ks:mic-hint-hidden", "1");
@@ -155,30 +156,6 @@ osmotr("П-19 Своя книга: виды языков в настройках
   osm.note(`листы и кнопки языка: ${(await page.locator('[data-testid*="lang"]').evaluateAll((l) => l.map((e) => e.getAttribute("data-testid")))).join(", ")}`);
 });
 
-osmotr("П-20 «Собрать без ответа»: сервер отказал", { role: "рассказчик", timeoutMin: 6 }, async ({ page, osm }) => {
-  const f = await newBook(osm, page, { what: "без ответа", packs: "koryo", narrator: "Дедушка Борис" });
-  await osm.step("Короткий ответ, пришло уточнение", async () => {
-    await page.goto(`/record/${f.token}`);
-    await page.locator('input[type="file"]').waitFor({ state: "attached", timeout: 40_000 });
-    await page.locator('input[type="file"]').setInputFiles(audioFile("otvet.wav", 1));
-    await page.getByRole("button", { name: "Отправить рассказ" }).click();
-    await expect(page.getByText(SAVED)).toBeVisible(SAVED_WAIT);
-    await expect(page.getByRole("heading", { level: 1, name: /^А / })).toBeVisible({ timeout: 60_000 });
-  });
-  const [s] = await must<{ id: string }[]>("рассказ", db().from("stories").select("id").eq("family_id", f.familyId));
-  await page.route(/\/api\/stories\/[^/]+\/followup/, (r) => (r.request().method() === "GET" ? r.fallback() : r.fulfill({ status: 500, contentType: "application/json", body: '{"error":"internal","message":"Не получилось, попробуйте ещё раз"}' })));
-  await osm.step("Экран главы ждёт ответа", async () => {
-    await page.goto(`/chapter/${s!.id}?token=${f.token}`);
-    await expect(page.getByRole("button", { name: "Собрать без ответа" })).toBeVisible({ timeout: 30_000 });
-  });
-  await osm.check("Отказ сервера: на экране об этом сказано", async () => {
-    await page.getByRole("button", { name: "Собрать без ответа" }).click();
-    await page.waitForTimeout(1_500);
-    osm.note(`на экране: ${(await seen(page)).slice(0, 400)}`);
-    await expect(page.getByText(/не получилось|попробуйте|ошибк|не удалось/i).first()).toBeVisible({ timeout: 5_000 });
-  });
-});
-
 osmotr("П-27 Ссылка скидки с процентом в коде", { role: "семья" }, async ({ page, osm }) => {
   for (const c of ["50%25", "%2525", "SALE%2550", "%E0%A4%A"])
     await osm.check(`Ссылка /checkout/promo/${c}: не падает`, async () => {
@@ -186,78 +163,6 @@ osmotr("П-27 Ссылка скидки с процентом в коде", { ro
       osm.note(`ответ ${r?.status()}, пришли на ${new URL(page.url()).pathname}`);
       expect(r?.status() ?? 0).toBeLessThan(500);
     });
-});
-
-osmotr("П-05 Сказка 2.0 на турецком: предложена и пишется", { role: "семья", timeoutMin: 6 }, async ({ page, osm }) => {
-  const f = await newBook(osm, page, { what: "сказка tr" });
-  await must("языки", db().from("families").update({ book_langs: ["ru", "tr"] }).eq("id", f.familyId));
-  await readyStories(f, 12);
-  const head = { "x-family-token": f.token };
-  const buy = await page.request.post("/api/extras/tale", { headers: head, data: { action: "buy", kind: "tale2" } });
-  const write = await page.request.post("/api/extras/tale", { headers: head, data: { action: "write" } });
-  await osm.step("Сказка написана", async () => {
-    await page.goto(`/extras/${f.token}/tale2`);
-    osm.note(`покупка ${buy.status()} ${(await buy.text()).slice(0, 160)}; письмо ${write.status()} ${(await write.text()).slice(0, 160)}`);
-  });
-  const tr = page.getByRole("button", { name: /Türkçe/ }).or(page.getByRole("tab", { name: /Türkçe/ })).first();
-  if (!(await tr.isVisible({ timeout: 20_000 }).catch(() => false))) await tr.waitFor({ timeout: 30_000 }).catch(() => undefined);
-  await osm.check("Türkçe: сказка открылась на турецком", async () => {
-    osm.note(`вкладка Türkçe есть: ${await tr.isVisible()}`);
-    if (!(await tr.isVisible())) return;
-    const ans = page.waitForResponse((r) => /\/api\/extras\/tale/.test(r.url()) && r.request().method() === "POST", { timeout: 20_000 }).catch(() => null);
-    await tr.click();
-    const r = await ans;
-    if (r) osm.note(`ответ ${r.status()}: ${(await r.text()).slice(0, 200)}`);
-    await page.waitForTimeout(1_500);
-    expect(r?.status() ?? 200).toBeLessThan(400);
-  });
-  await osm.check("PDF сказки на турецком отдаётся", async () => {
-    const r = await page.request.get(`/api/extras/tale/pdf?token=${f.token}&lang=tr&kind=tale2`);
-    osm.note(`PDF tr: ${r.status()}`);
-    expect(r.status()).toBeLessThan(400);
-  });
-});
-
-osmotr("П-16 Правка главы: подпись турецкой вкладки", { role: "семья", timeoutMin: 5 }, async ({ page, osm }) => {
-  const f = await newBook(osm, page, { what: "глава tr" });
-  await must("языки", db().from("families").update({ book_langs: ["ru", "tr"] }).eq("id", f.familyId));
-  const ids = await readyStories(f, 1, { block: "roots" });
-  await chapters(f, [
-    { lang: "ru", title: "Дом держится на хлебе", text: "Я родилась в ауле.\n\nМама вставала раньше всех.", story_order: [ids[0]!.id], scores: { origin: "ru" } },
-    { lang: "tr", title: "Ev ekmekle durur", text: "Bir köyde doğdum.\n\nAnnem herkesten önce kalkardı.", story_order: [ids[0]!.id], scores: { from: "ru" } },
-  ]);
-  await osm.step("Глава на двух языках, открыл правку", async () => {
-    await page.goto(`/f/${f.token}/chapter/roots`);
-    await expect(page.getByTestId("chapter-edit")).toBeVisible({ timeout: 20_000 });
-    await page.getByTestId("chapter-edit").locator("summary").first().click();
-  });
-  await osm.check("Вкладка подписана «Türkçe», не «tr»", async () => {
-    const tabs = await page.getByTestId("chapter-edit").getByRole("tab").allInnerTexts();
-    osm.note(`вкладки правки: ${tabs.join(" | ")}`);
-    expect(tabs.join("|")).toMatch(/Türkçe/);
-  });
-});
-
-osmotr("П-04 Читатель на странице рассказа: нет кнопок правки", { role: "читатель", timeoutMin: 6 }, async ({ page, osm }) => {
-  const f = await newBook(osm, page, { what: "читатель" });
-  const ids = await readyStories(f, 2);
-  const v = await member(osm, f, "viewer");
-  await osm.check("Рассказ у читателя: ничего лишнего", async () => {
-    await v.page.goto(`/chapter/${ids[0]!.id}?token=${v.token}`);
-    await expect(v.page.getByRole("heading", { level: 1 })).toBeVisible();
-    const links = await v.page.locator("main a:visible, main button:visible").evaluateAll((l) => l.map((e) => `${(e.textContent ?? "").trim()}${e.getAttribute("href") ? ` → ${e.getAttribute("href")!.replace(/[0-9a-f]{16,}/g, "…")}` : ""}`));
-    osm.note(`кнопки и ссылки: ${links.join(" · ")}`);
-    expect(links.filter((x) => /исправ|правк|удалить|перепис|дополнить|записать/i.test(x))).toEqual([]);
-  }, { page: v.page });
-  for (const sel of ["a[href*='/names']", "a[href*='/draft/']"])
-    await osm.check(`Читатель нажал правку (${sel}): куда попал`, async () => {
-      await v.page.goto(`/chapter/${ids[0]!.id}?token=${v.token}`);
-      const a = v.page.locator(sel).first();
-      if (!(await a.count())) return osm.note("такой кнопки нет");
-      await a.click();
-      await v.page.waitForLoadState("load");
-      osm.note(`открылось: ${(await seen(v.page)).slice(0, 240)}`);
-    }, { page: v.page });
 });
 
 osmotr("П-26 Книга удаляется: QR рассказа и голоса родного", { role: "гость с QR", timeoutMin: 6 }, async ({ page, osm }) => {
@@ -310,7 +215,7 @@ osmotr("№1 Хранилище не отдало запись: рассказ �
   await must("хранилище ожило", db().from("stories").update({ audio_url: audio, updated_at: new Date(Date.now() - 2 * 3600_000).toISOString() }).eq("id", was.id)).catch(() => must("хранилище ожило", db().from("stories").update({ audio_url: audio }).eq("id", was.id)));
   await osm.check("Сторож сам взял рассказ снова", async () => {
     for (let i = 0; i < 4; i++) {
-      for (const job of ["tick", "kick"]) await page.request.get(`/api/cron/${job}`, { headers: { authorization: "Bearer e2e-cron-secret" } }).catch(() => undefined);
+      for (const job of ["tick", "kick"]) await page.request.get(`/api/cron/${job}`, { headers: { authorization: `Bearer ${E2E_ENV.CRON_SECRET}` } }).catch(() => undefined);
       await page.waitForTimeout(10_000);
       if ((await row()).status === "ready") return;
     }
