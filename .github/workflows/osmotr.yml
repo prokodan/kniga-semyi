@@ -1,0 +1,302 @@
+name: osmotr
+
+# Б1 (#1877): стенд для осмотра — сценарии из e2e/osmotr/scenarios на iPhone и iPad (WebKit), Android и компьютере (Chromium),
+# снимок каждого шага. Только вручную и с любой ветки: в main ничего сливать не надо. Как пользоваться — docs/qa/LIVE_TESTS.md §9.
+#   • каждое устройство — отдельное задание: свой раннер, свой сайт, своя база (место mock), свой браузер, свои книга и почта;
+#   • версия продукта (поле version) определяется один раз и одна на все задания и повторы; с ветки берутся только сценарии;
+#   • место mock — заглушки ИИ, 0 $. staging-read — только смотреть. staging-live — живой ИИ, стоит денег, нужно слово в confirm;
+#   • пока идёт прогон на staging, staging-sync версию там не меняет; после прогона догоняет main;
+#   • снимки: артефакт запуска и git-ссылка refs/osmotr/<номер запуска>.<попытка> — её забирают чаты, которым хранилище артефактов
+#     закрыто. Vercel такие ссылки не собирает. Старше 7 дней — удаляются следующим запуском;
+#   • репозиторий публичный: секретов здесь нет, снимки и тексты проверяет e2e/osmotr/finish.ts до выгрузки. Не проверено — не выложено.
+run-name: "Осмотр · ${{ inputs.place || 'mock' }} · ${{ inputs.scenarios || 'proba' }} · ${{ inputs.devices || 'основные' }}"
+on:
+  workflow_dispatch:
+    inputs:
+      scenarios:
+        description: "Сценарии через запятую (имена файлов из e2e/osmotr/scenarios) или «все»"
+        default: proba
+      devices:
+        description: "Устройства: основные · телефоны · планшеты · все, или имена: iphone, ipad-land, android, tablet, desktop …"
+        default: основные
+      place:
+        description: "Где: mock — свой сайт, ИИ-заглушки; staging-read — смотреть staging; staging-live — staging с живым ИИ (деньги)"
+        type: choice
+        options: [mock, staging-read, staging-live]
+        default: mock
+      flags:
+        description: "Только mock: все флаги включены (как staging) или как в проде"
+        type: choice
+        options: [все, как в проде]
+        default: все
+      version:
+        description: "Только mock: версия продукта — ветка, тег или коммит. Пусто — последний main"
+        default: ""
+      only:
+        description: "Только сценарии, в названии которых есть этот текст (пусто — все)"
+        default: ""
+      parts:
+        description: "На сколько заданий делить каждое устройство, 1–4 (когда сценариев много)"
+        default: "1"
+      retries:
+        description: "Повторов упавшего сценария в том же задании: 0–2. На staging-live всегда 0"
+        type: choice
+        options: ["1", "0", "2"]
+        default: "1"
+      chat:
+        description: "Код чата — встанет в названия книг"
+        default: Б1
+      confirm:
+        description: "Только staging-live: впишите «ЖИВОЙ ИИ»"
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  # на staging — по одному: версия и месячный бюджет ИИ там общие
+  group: osmotr-${{ startsWith(inputs.place, 'staging') && 'staging' || github.run_id }}
+  cancel-in-progress: false
+
+env:
+  STAGING: https://kniga-semyi-git-staging-kniga-semyi-team.vercel.app
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      scenarios: ${{ steps.plan.outputs.scenarios }}
+      place: ${{ steps.plan.outputs.place }}
+      sha: ${{ steps.version.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: e2e/osmotr
+      - name: Поля запуска
+        id: plan
+        env:
+          IN_PLACE: ${{ inputs.place }}
+          IN_DEVICES: ${{ inputs.devices }}
+          IN_SCENARIOS: ${{ inputs.scenarios }}
+          IN_PARTS: ${{ inputs.parts }}
+          IN_CONFIRM: ${{ inputs.confirm }}
+        run: node e2e/osmotr/plan.mjs
+      - name: Версия продукта — одна на весь прогон
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLACE: ${{ steps.plan.outputs.place }}
+          IN_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$PLACE" = "mock" ]; then
+            want="${IN_VERSION:-main}"
+          else
+            want=$(curl -sS --retry 3 --max-time 30 "$STAGING/api/health" | jq -r '.commit // empty')
+            [ -n "$want" ] || { echo "::error::staging не ответил на /api/health"; exit 1; }
+          fi
+          [[ "$want" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::версия — ветка, тег или коммит латиницей"; exit 1; }
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$want" --jq .sha) || { echo "::error::версии «$want» нет в репозитории"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "версия продукта: ${sha:0:7} (${want}), сценарии: ${GITHUB_REF_NAME} ${GITHUB_SHA:0:7}"
+
+  proverka:
+    name: ${{ matrix.title }} ${{ matrix.parts > 1 && matrix.part || '' }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ needs.plan.outputs.place == 'staging-live' && 150 || 45 }}
+    strategy:
+      fail-fast: false
+      max-parallel: 12 # остальным прогонам репозитория тоже нужны раннеры
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      CI: "true"
+      AI_MODE: mock
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+      ADMIN_PIN: "246810"
+      KIOSK_PIN: "1357"
+      LISTEN_SECRET: e2e-only-listen-secret
+      E2E_MODE: ${{ inputs.flags == 'как в проде' && 'prod' || '' }}
+      FLAGS_ON: ${{ inputs.flags == 'как в проде' && 'none' || '' }}
+      OSM_PLACE: ${{ needs.plan.outputs.place }}
+      OSM_SCENARIOS: ${{ needs.plan.outputs.scenarios }}
+      OSM_DEVICE: ${{ matrix.device }}
+      OSM_PART: ${{ matrix.part }}
+      OSM_PARTS: ${{ matrix.parts }}
+      OSM_ONLY: ${{ inputs.only }}
+      OSM_RETRIES: ${{ needs.plan.outputs.place == 'staging-live' && '0' || inputs.retries || '1' }}
+      OSM_CHAT: ${{ inputs.chat || 'Б1' }}
+      OSM_RUN: ${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+      # те же приёмы, что в ci.yml: порты Supabase не отдаём, база и образ браузеров — фоном, пока идут npm ci и сборка
+      - name: Порты Supabase не отдавать исходящим соединениям
+        if: env.OSM_PLACE == 'mock'
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+      - uses: ./.github/actions/supabase-cli
+        if: env.OSM_PLACE == 'mock'
+      - name: База (фоном)
+        if: env.OSM_PLACE == 'mock'
+        run: |
+          nohup supabase start -x studio,imgproxy,mailpit,realtime,edge-runtime,logflare,vector,supavisor,postgres-meta \
+            > "$RUNNER_TEMP/supabase.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/supabase.pid"
+      - name: Образ Playwright (фоном)
+        run: |
+          v=$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)
+          [ -n "$v" ] && [ "$v" != "null" ] || { echo "::error::в package-lock.json нет версии @playwright/test"; exit 1; }
+          img="mcr.microsoft.com/playwright:v$v-noble"
+          echo "PW_IMAGE=$img" >> "$GITHUB_ENV"
+          nohup bash -c 'for i in 1 2 3; do docker pull -q "$0" && exit 0; sleep $((i * 5)); done; exit 1' "$img" > "$RUNNER_TEMP/pw-pull.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/pw-pull.pid"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Сборка сайта
+        if: env.OSM_PLACE == 'mock'
+        run: |
+          [ -n "$FLAGS_ON" ] || unset FLAGS_ON
+          npm run build
+      # стенд и сценарии — с ветки запуска, поверх версии продукта; после сборки: опечатка в сценарии не ломает сборку сайта
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          path: .osmotr-src
+          sparse-checkout: e2e/osmotr
+          persist-credentials: false
+      - name: Сценарии с ветки
+        run: |
+          rm -rf e2e/osmotr
+          mv .osmotr-src/e2e/osmotr e2e/osmotr
+          rm -rf .osmotr-src
+      - name: Голос для живого ИИ
+        if: env.OSM_PLACE == 'staging-live'
+        run: |
+          for i in 1 2 3; do sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng > /dev/null && break; sleep $((i * 10)); done
+          mkdir -p test-results/osmotr-golos
+          shopt -s nullglob
+          for f in e2e/osmotr/golos/*.txt; do espeak-ng -v ru -s 140 -f "$f" -w "test-results/osmotr-golos/$(basename "$f" .txt).wav"; done
+          ls -la test-results/osmotr-golos
+      - name: Ждём базу
+        if: env.OSM_PLACE == 'mock'
+        run: |
+          pid=$(cat "$RUNNER_TEMP/supabase.pid")
+          for i in $(seq 1 120); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done
+          supabase status -o env > "$RUNNER_TEMP/sb.env"
+          set -a; . "$RUNNER_TEMP/sb.env"; set +a
+          key="${SERVICE_ROLE_KEY:-$SECRET_KEY}"
+          [ -n "$key" ] || { tail -n 20 "$RUNNER_TEMP/supabase.log"; echo "::error::supabase start не поднял стек"; exit 1; }
+          # ключ локального стека — публичный демо-ключ Supabase CLI, не секрет проекта
+          echo "SUPABASE_SERVICE_ROLE_KEY=$key" >> "$GITHUB_ENV"
+      - name: Ждём образ Playwright
+        run: |
+          pid=$(cat "$RUNNER_TEMP/pw-pull.pid")
+          for i in $(seq 1 150); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done
+          docker image inspect "$PW_IMAGE" > /dev/null || { cat "$RUNNER_TEMP/pw-pull.log"; echo "::error::образ $PW_IMAGE не скачался"; exit 1; }
+      - name: Осмотр
+        id: osmotr
+        timeout-minutes: ${{ needs.plan.outputs.place == 'staging-live' && 120 || 28 }}
+        run: |
+          [ -n "$FLAGS_ON" ] || unset FLAGS_ON
+          [ -n "$E2E_MODE" ] || unset E2E_MODE
+          if [ "$OSM_PLACE" != "mock" ]; then export OSM_URL="$STAGING"; fi
+          args=(--shard "$OSM_PART/$OSM_PARTS")
+          if [ -n "$OSM_ONLY" ]; then args+=(--grep "$(printf '%s' "$OSM_ONLY" | sed 's/[][\.*^$()+?{}|/]/\\&/g')"); fi
+          [ "$OSM_PARTS" = "1" ] || args+=(--pass-with-no-tests)
+          docker run --rm --init --ipc=host --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
+            -e CI -e AI_MODE -e NEXT_TELEMETRY_DISABLED -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY -e ADMIN_PIN -e KIOSK_PIN -e LISTEN_SECRET \
+            -e E2E_MODE -e FLAGS_ON -e OSM_URL -e OSM_PLACE -e OSM_SCENARIOS -e OSM_DEVICE -e OSM_RETRIES -e OSM_CHAT -e OSM_RUN \
+            "$PW_IMAGE" npx playwright test -c e2e/osmotr/playwright.config.ts "${args[@]}"
+      - name: Снимки без секретов
+        id: finish
+        if: always() && steps.osmotr.outcome != 'skipped'
+        timeout-minutes: 10
+        run: |
+          npx tsx e2e/osmotr/finish.ts || code=$?
+          echo "checked=yes" >> "$GITHUB_OUTPUT"
+          exit "${code:-0}"
+      - name: Сводка устройства
+        if: always() && steps.finish.outputs.checked == 'yes'
+        run: node e2e/osmotr/svod.mjs osmotr-out
+      - uses: actions/upload-artifact@v6
+        if: always() && steps.finish.outputs.checked == 'yes'
+        with:
+          name: osmotr-${{ matrix.device }}-${{ matrix.part }}
+          path: osmotr-out/
+          if-no-files-found: ignore
+          overwrite: true # повтор упавшего устройства кладёт свежие снимки под тем же именем
+          retention-days: 7
+
+  svod:
+    needs: [plan, proverka]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # снимки — в refs/osmotr/*
+      actions: write # после staging: staging-sync догоняет main
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OSM_PLACE: ${{ needs.plan.outputs.place }}
+      OSM_SHA: ${{ needs.plan.outputs.sha }}
+      OSM_REF: ${{ github.ref_name }}
+      OSM_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: e2e/osmotr
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: osmotr-*
+          path: chasti
+      - name: Версия staging не сменилась
+        id: drift
+        if: env.OSM_PLACE != 'mock'
+        run: |
+          now=$(curl -sS --retry 3 --max-time 30 "$STAGING/api/health" | jq -r '.commit // empty')
+          case "$OSM_SHA" in "${now:-нет}"*) echo "версия та же: ${OSM_SHA:0:7}" ;; *) echo "bad=${now:-не ответил}" >> "$GITHUB_OUTPUT" ;; esac
+      - name: Общая сводка и снимки в refs/osmotr
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+          DRIFT: ${{ steps.drift.outputs.bad }}
+          REF: refs/osmotr/${{ github.run_id }}.${{ github.run_attempt }}
+        run: |
+          mkdir -p chasti snimki
+          lost=""
+          for p in $(jq -r '.include[] | "\(.device)-\(.part)"' <<< "$MATRIX"); do
+            if [ -d "chasti/osmotr-$p" ]; then cp -r "chasti/osmotr-$p/." snimki/; else lost="$lost $p"; fi
+          done
+          export OSM_LOST="${lost# }"
+          if [ -n "$DRIFT" ]; then export OSM_LOST="$OSM_LOST · ⚠ версия staging сменилась во время прогона ($DRIFT) — результат не годится, повторите"; fi
+          node e2e/osmotr/svod.mjs snimki --readme
+          export GIT_INDEX_FILE="$RUNNER_TEMP/osmotr.index" GIT_AUTHOR_NAME=osmotr GIT_AUTHOR_EMAIL=osmotr@users.noreply.github.com
+          export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+          # Клон здесь частичный (sparse-checkout) — без этой настройки git add не берёт снимки.
+          git -c core.sparseCheckout=false --work-tree=snimki add -A -f .
+          commit=$(git commit-tree "$(git write-tree)" -m "Осмотр ${REF#refs/osmotr/}: снимки и сводка")
+          git push -q origin "$commit:$REF"
+          echo "снимки: git fetch origin $REF && git worktree add --detach /tmp/osmotr FETCH_HEAD" | tee -a "$GITHUB_STEP_SUMMARY"
+          [ -z "$DRIFT" ] || { echo "::error::версия staging сменилась во время прогона"; exit 1; }
+      - name: Снимки старше 7 дней
+        continue-on-error: true
+        run: |
+          old=$(date -u -d '7 days ago' +%s)
+          git ls-remote origin 'refs/osmotr/*' | cut -f2 | while read -r ref; do
+            id="${ref#refs/osmotr/}"; id="${id%%.*}"
+            at=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" --jq .created_at 2>/dev/null) || continue
+            if [ "$(date -u -d "$at" +%s)" -lt "$old" ]; then git push -q origin ":$ref" && echo "удалена $ref"; fi
+          done
+      - name: Staging догоняет main
+        if: always() && env.OSM_PLACE != 'mock'
+        run: |
+          main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$main" = "$OSM_SHA" ]; then echo "main не менялся — догонять нечего"; exit 0; fi
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/workflows/staging-sync.yml/dispatches" -f ref=main -F 'inputs[after_osmotr]=true'
