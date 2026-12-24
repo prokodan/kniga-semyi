@@ -325,7 +325,10 @@ export class Osm {
 function remarks(): string[] {
   const out: string[] = [];
   const w = document.documentElement.clientWidth;
-  const name = (el: Element) => `«${(el.getAttribute("aria-label") ?? el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40)}»`;
+  const name = (el: Element) => {
+    const text = (el.getAttribute("aria-label") ?? el.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+    return text ? `«${text}»` : `<${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ""}>`;
+  };
   const shown = (el: Element) => {
     const r = el.getBoundingClientRect();
     const c = getComputedStyle(el);
@@ -341,9 +344,11 @@ function remarks(): string[] {
   }
   const small = [...document.querySelectorAll<HTMLElement>("button, summary, [role=button], a[class*='button'], main a[class*='min-h']")].filter((el) => shown(el) && el.getBoundingClientRect().height < 47.5);
   if (small.length) out.push(`кнопки ниже 48 px (${small.length}): ${small.slice(0, 5).map((el) => `${name(el)} ${Math.round(el.getBoundingClientRect().height)}`).join(", ")}`);
-  const cut = [...document.querySelectorAll<HTMLElement>("h1, h2, h3, button, a, label, p")].filter((el) => {
+  // текст прямо в элементе; многоточие ставят нарочно, у полей и списков прокрутка своя
+  const cut = [...document.querySelectorAll<HTMLElement>("body *")].filter((el) => {
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue?.trim()) || !shown(el)) return false;
     const c = getComputedStyle(el);
-    return shown(el) && (el.textContent ?? "").trim() && c.overflowX !== "visible" && el.scrollWidth > el.clientWidth + 2;
+    return ["hidden", "clip"].includes(c.overflowX) && c.textOverflow !== "ellipsis" && el.clientWidth > 2 && el.scrollWidth > el.clientWidth + 2;
   });
   if (cut.length) out.push(`обрезан текст (${cut.length}): ${cut.slice(0, 3).map(name).join(", ")}`);
   return out;
