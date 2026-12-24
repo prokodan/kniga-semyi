@@ -1,0 +1,67 @@
+{
+ "scenario": "Скидка Рода до и после «Да, это наши»",
+ "file": "b32-oplata",
+ "role": "приглашённый",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Пригласившая семья",
+   "status": "прошёл",
+   "ms": 850,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Приглашённая семья",
+   "status": "прошёл",
+   "ms": 1014,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "4-45 До запроса: 14 900 ₸, о скидке ни слова",
+   "status": "прошёл",
+   "ms": 141,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "03-4-45-do-zaprosa-14-900-o-skidke-ni-slova.jpg",
+    "03-4-45-do-zaprosa-14-900-o-skidke-ni-slova-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "4-45 Запрос ждёт: цена та же, сказано, что будет",
+   "status": "упал",
+   "ms": 717030,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.count: Target page, context or browser has been closed"
+  },
+  {
+   "n": 5,
+   "title": "4-45 «Да, это наши», пока экран открыт: новая сумма",
+   "status": "упал",
+   "ms": 19,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: net::ERR_ABORTED at http://localhost:3000/account/rod\nCall log:\n  - navigating to \"http://localhost:3000/account/rod\", waiting until \"load\"\n"
+  }
+ ],
+ "books": [
+  "cac366ba",
+  "1f324643"
+ ],
+ "site": []
+}
