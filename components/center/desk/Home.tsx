@@ -87,9 +87,14 @@ function Start({ org, n, canConnect, t }: { org: OrgRow; n: Numbers; canConnect:
       <section className={CV3.card} data-testid="center-start" data-state="tablet">
         <p className="text-lg text-walnut">{t(canConnect ? "ce.home.tablet.text" : "ce.home.tablet.ask")}</p>
         {canConnect && (
-          <Link href="/center/tablets" className={`${CV3.btn} self-start`}>
-            {t("ce.home.tablet")}
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/center/tablets" className={CV3.btn}>
+              {t("ce.home.tablet")}
+            </Link>
+            <Link href="/center/setup" className={CV3.ghost}>
+              {t("ce.nav.setup")}
+            </Link>
+          </div>
         )}
       </section>
     );
@@ -118,9 +123,14 @@ function State({ org, brand, t }: { org: OrgRow; brand: boolean; t: T }) {
         </Link>
       )}
       {org.status === "review" && brand && (
-        <Link href="/center/settings/brand" className={`${CV3.ghost} self-start`}>
-          {t("ce.set.brand")}
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <Link href="/center/settings/brand" className={CV3.btn}>
+            {t("ce.set.brand")}
+          </Link>
+          <Link href="/center/example" className={CV3.ghost}>
+            {t("cs.demo.open")}
+          </Link>
+        </div>
       )}
     </section>
   );
