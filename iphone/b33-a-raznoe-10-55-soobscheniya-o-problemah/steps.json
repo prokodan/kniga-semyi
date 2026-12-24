@@ -1,0 +1,77 @@
+{
+ "scenario": "10-55 Сообщения о проблемах",
+ "file": "b33-a-raznoe",
+ "role": "оператор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Пустой список",
+   "status": "прошёл",
+   "ms": 126,
+   "page": "/admin/feedback",
+   "shots": [
+    "01-pustoy-spisok.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Семья пишет о проблеме",
+   "status": "прошёл",
+   "ms": 948,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-sem-ya-pishet-o-probleme.jpg",
+    "02-sem-ya-pishet-o-probleme-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Форма отзыва",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-forma-otzyva.jpg",
+    "03-forma-otzyva-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Команда видит сообщение",
+   "status": "прошёл",
+   "ms": 128,
+   "page": "/admin/feedback",
+   "shots": [
+    "04-komanda-vidit-soobschenie.jpg"
+   ],
+   "remarks": [
+    "24.12, 22:51 · книга 93e848f4 · страница книги не записывается или не слышно Б3-3: выдуманное сообщение для осмотра iPhone · iOS 15 · Safari 27"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "А-9: лаборатория открывает тот же список",
+   "status": "прошёл",
+   "ms": 121,
+   "page": "/admin/feedback",
+   "shots": [
+    "05-a-9-laboratoriya-otkryvaet-tot-zhe-spiso.jpg"
+   ],
+   "remarks": [
+    "лаборатория видит текст: да"
+   ]
+  }
+ ],
+ "books": [
+  "93e848f4"
+ ],
+ "site": []
+}

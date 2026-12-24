@@ -1,0 +1,27 @@
+{
+ "scenario": "10-53 Просьбы из Рода",
+ "file": "b33-a-raznoe",
+ "role": "оператор",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Без просьб",
+   "status": "прошёл",
+   "ms": 112,
+   "page": "/admin/rod-requests",
+   "shots": [
+    "01-bez-pros-b.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "d8e44d94"
+ ],
+ "site": []
+}

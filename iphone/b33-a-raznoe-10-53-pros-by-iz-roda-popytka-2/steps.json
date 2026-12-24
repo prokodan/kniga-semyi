@@ -1,0 +1,27 @@
+{
+ "scenario": "10-53 Просьбы из Рода",
+ "file": "b33-a-raznoe",
+ "role": "оператор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Без просьб",
+   "status": "прошёл",
+   "ms": 133,
+   "page": "/admin/rod-requests",
+   "shots": [
+    "01-bez-pros-b.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "fc64e38d"
+ ],
+ "site": []
+}
