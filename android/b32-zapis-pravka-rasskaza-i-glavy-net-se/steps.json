@@ -1,0 +1,69 @@
+{
+ "scenario": "Правка рассказа и главы: нет сети, длинное, двое",
+ "file": "b32-zapis",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 1443,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-13 Рассказ: без сети «Сохранить» — «Нет связи», правка на экране",
+   "status": "прошёл",
+   "ms": 2965,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "02-11-13-rasskaz-bez-seti-sohranit-net-svya.jpg",
+    "02-11-13-rasskaz-bez-seti-sohranit-net-svya-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Нет связи. Правки не потерялись — нажмите «Сохранить» ещё раз."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "11-13 Сеть вернулась: рассказ сохранён",
+   "status": "упал",
+   "ms": 20270,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "03-11-13-set-vernulas-rasskaz-sohranen-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText(/о мосте/).first()\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 4,
+   "title": "11-13 Глава: без сети «Сохранить» — правка не пропала, экран цел",
+   "status": "упал",
+   "ms": 23594,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-11-13-glava-bez-seti-sohranit-pravka-ne-upal.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ Что-то пошло не так Страница не открылась — это сбой на нашей стороне, не ваш. Записи и главы сохранены. Попробуйте ещё раз через минуту. Если не получится — откройте книгу заново по ссылк"
+   ],
+   "error": "expect(locator).toHaveValue(expected) failed\n\nLocator: getByTestId('chapter-edit-text')\nExpected: \"Абзац поправлен без сети.\"\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [
+  "63ea67e1"
+ ],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  "консоль: TypeError: Failed to fetch\n    at n (http://localhost:3000/_next/static/chunks/00t6zuez0hszv.js:2:36420)\n    at w (http://localhost:3000/_next/static/chunks/00t6zuez0hszv.js:1:39488)",
+  "консоль: [error]  Failed to fetch"
+ ]
+}

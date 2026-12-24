@@ -1,0 +1,77 @@
+{
+ "scenario": "Сеть пропала посреди длинной записи",
+ "file": "b32-zapis",
+ "role": "рассказчик",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга",
+   "status": "прошёл",
+   "ms": 1716,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-02 Шестая минута: сеть пропала, запись идёт",
+   "status": "прошёл",
+   "ms": 9870,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-11-02-shestaya-minuta-set-propala-zapis.jpg",
+    "02-11-02-shestaya-minuta-set-propala-zapis-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-02 «Готово» и отправка без сети",
+   "status": "упал",
+   "ms": 8629,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-11-02-gotovo-i-otpravka-bez-seti-upal.jpg",
+    "03-11-02-gotovo-i-otpravka-bez-seti-upal-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: ни слова о связи"
+   ],
+   "error": "слова о связи видны в окне\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  },
+  {
+   "n": 4,
+   "title": "11-02 Сеть вернулась: ушёл весь рассказ",
+   "status": "прошёл",
+   "ms": 905,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-11-02-set-vernulas-ushel-ves-rasskaz.jpg",
+    "04-11-02-set-vernulas-ushel-ves-rasskaz-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-02 Один рассказ, длина больше пяти минут",
+   "status": "прошёл",
+   "ms": 36,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "рассказов 1, длина 492.3 с"
+   ]
+  }
+ ],
+ "books": [
+  "1e3fb2a8"
+ ],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+ ]
+}

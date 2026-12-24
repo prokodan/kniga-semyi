@@ -1,0 +1,77 @@
+{
+ "scenario": "Сеть пропала посреди длинной записи",
+ "file": "b32-zapis",
+ "role": "рассказчик",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга",
+   "status": "прошёл",
+   "ms": 687,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-02 Шестая минута: сеть пропала, запись идёт",
+   "status": "прошёл",
+   "ms": 9725,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-11-02-shestaya-minuta-set-propala-zapis.jpg",
+    "02-11-02-shestaya-minuta-set-propala-zapis-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-02 «Готово» и отправка без сети",
+   "status": "упал",
+   "ms": 8630,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-11-02-gotovo-i-otpravka-bez-seti-upal.jpg",
+    "03-11-02-gotovo-i-otpravka-bez-seti-upal-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Failed to fetch"
+   ],
+   "error": "английская ошибка браузера на экране\n\nexpect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 3\n\n- Array []"
+  },
+  {
+   "n": 4,
+   "title": "11-02 Сеть вернулась: ушёл весь рассказ",
+   "status": "прошёл",
+   "ms": 845,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-11-02-set-vernulas-ushel-ves-rasskaz.jpg",
+    "04-11-02-set-vernulas-ushel-ves-rasskaz-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-02 Один рассказ, длина больше пяти минут",
+   "status": "прошёл",
+   "ms": 33,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "рассказов 1, длина 491.3 с"
+   ]
+  }
+ ],
+ "books": [
+  "da58efc2"
+ ],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+ ]
+}

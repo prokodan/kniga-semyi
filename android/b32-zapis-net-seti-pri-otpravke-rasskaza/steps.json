@@ -1,0 +1,111 @@
+{
+ "scenario": "Нет сети при отправке рассказа",
+ "file": "b32-zapis",
+ "role": "рассказчик",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга",
+   "status": "прошёл",
+   "ms": 2296,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-01 Рассказ записан",
+   "status": "прошёл",
+   "ms": 7496,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-11-01-rasskaz-zapisan.jpg",
+    "02-11-01-rasskaz-zapisan-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-01 Без сети «Отправить рассказ»: видно, что связи нет",
+   "status": "упал",
+   "ms": 8569,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-11-01-bez-seti-otpravit-rasskaz-vidno-ch-upal.jpg",
+    "03-11-01-bez-seti-otpravit-rasskaz-vidno-ch-upal-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Failed to fetch"
+   ],
+   "error": "английская ошибка браузера на экране\n\nexpect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 3\n\n- Array []"
+  },
+  {
+   "n": 4,
+   "title": "11-01 Запись осталась на экране",
+   "status": "прошёл",
+   "ms": 9,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-01 Сеть вернулась: рассказ ушёл",
+   "status": "прошёл",
+   "ms": 1364,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-11-01-set-vernulas-rasskaz-ushel.jpg",
+    "05-11-01-set-vernulas-rasskaz-ushel-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "11-01 Рассказ один",
+   "status": "прошёл",
+   "ms": 41,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "11-03 Без сети «Пропустить»: вопрос не исчез, экран не пустой",
+   "status": "прошёл",
+   "ms": 6455,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "07-11-03-bez-seti-propustit-vopros-ne-ische.jpg",
+    "07-11-03-bez-seti-propustit-vopros-ne-ische-ves.jpg"
+   ],
+   "remarks": [
+    "английское на экране: нет; о связи: ни слова",
+    "вопрос остался"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "11-03 Сеть вернулась: «Пропустить» даёт следующий вопрос",
+   "status": "прошёл",
+   "ms": 128,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "08-11-03-set-vernulas-propustit-daet-sleduy.jpg",
+    "08-11-03-set-vernulas-propustit-daet-sleduy-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "c365daa1"
+ ],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+ ]
+}
