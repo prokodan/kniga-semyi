@@ -1,0 +1,97 @@
+{
+ "scenario": "Суперадмин: деньги дважды и старый код",
+ "file": "b32-admin",
+ "role": "суперадмин",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Суперадмин заведён и вошёл",
+   "status": "прошёл",
+   "ms": 1764,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "после «Сохранить»: /admin/staff"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "11-36 Двойное «Оплачено»: книги пришли один раз",
+   "status": "упал",
+   "ms": 20167,
+   "page": "/admin",
+   "shots": [
+    "02-11-36-dvoynoe-oplacheno-knigi-prishli-od-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByTestId('invoices-waiting').locator('li').filter({ hasText: 'Б3-2 Центр iphone' }).first().locator('summary')\n"
+  },
+  {
+   "n": 3,
+   "title": "11-36 Двойное «Изменить баланс»: один раз",
+   "status": "упал",
+   "ms": 20099,
+   "page": "/admin",
+   "shots": [
+    "03-11-36-dvoynoe-izmenit-balans-odin-raz-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('details').filter({ has: getByTestId('balance-adjust') }).locator('summary').first()\n"
+  },
+  {
+   "n": 4,
+   "title": "Книга оплачена",
+   "status": "прошёл",
+   "ms": 45,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-36 Двойное «Вернуть»: деньги вернулись один раз",
+   "status": "упал",
+   "ms": 20125,
+   "page": "/admin",
+   "shots": [
+    "05-11-36-dvoynoe-vernut-den-gi-vernulis-odi-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: locator('[data-family=\"4919d0a7…\"]')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 6,
+   "title": "11-36 Двойное «Перевести АКНЦ на баланс»",
+   "status": "прошёл",
+   "ms": 149,
+   "page": "/admin",
+   "shots": [
+    "06-11-36-dvoynoe-perevesti-aknc-na-balans.jpg"
+   ],
+   "remarks": [
+    "кнопки нет: АКНЦ на этом стенде уже на балансе"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "11-53 Код суперадмина старше 10 минут: просят новый, действие не выполнено",
+   "status": "упал",
+   "ms": 20147,
+   "page": "/admin",
+   "shots": [
+    "07-11-53-kod-superadmina-starshe-10-minut-p-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.click: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('details').filter({ has: getByTestId('balance-adjust') }).locator('summary').first()\n"
+  }
+ ],
+ "books": [
+  "4919d0a7"
+ ],
+ "site": []
+}
