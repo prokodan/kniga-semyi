@@ -12,7 +12,7 @@ const kabinet = (page: Page, id: string) => page.goto(`/account/books/${id}`);
 const pozvat = async (page: Page, mail: string, role: "editor" | "viewer") => {
   await page.getByTestId("invite-email").fill(mail);
   await page.getByTestId("invites-list").or(page.getByTestId("invite-send")).first().scrollIntoViewIfNeeded();
-  const r = page.locator(`input[name="role"][value="${role}"]`);
+  const r = page.getByTestId(`invite-role-${role}`);
   if (await r.count()) await r.first().check({ force: true });
   else await page.locator('select[name="role"]').selectOption(role);
   await page.getByTestId("invite-send").click();
@@ -372,9 +372,17 @@ osmotr("Свежий код, новая ссылка, возврат", { role: "
     await expect(page.getByTestId("refund-requested")).toBeVisible();
     await expect(page.getByTestId("refund-send")).toHaveCount(0);
   });
-  await osm.check("9-47 В журнале есть новая ссылка", async () => {
+  await osm.check("9-47 В журнале видно сотрудника: кто, когда, зачем", async () => {
+    // свою новую ссылку владелец в журнале не видит (FAMILY_VISIBLE_MEMBER_ACTIONS), сотрудника — видит
+    osm.note(`до сотрудника: ${(await page.getByTestId("cabinet-log").innerText()).replace(/\s+/g, " ").slice(0, 200)}`);
+    const zapis = (action: string, reason_code: string, resource: string) => ({ actor_kind: "superadmin", actor_id: "osm-b32", family_id: b.id, action, resource, reason_code, ticket: "OSM-1" });
+    await must("журнал", db().from("access_log").insert([zapis("grant_open", "family_request", "family"), zapis("reissue_link", "family_request", "family")]));
+    await kabinet(page, b.id);
+    const t = await page.getByTestId("log-rows").innerText();
+    osm.note(t.replace(/\s+/g, " ").slice(0, 300));
+    expect(t).toMatch(/выпустил новую ссылку/);
+    expect(t).toMatch(/открыл данные книги/);
     await page.getByTestId("cabinet-log").scrollIntoViewIfNeeded();
-    expect(await page.getByTestId("log-rows").innerText()).toMatch(/ссылк/i);
   });
   await osm.check("9-51 Чек на почту: второй раз сразу нельзя", async () => {
     await page.goto("/account/orders");
@@ -622,6 +630,7 @@ osmotr("Письма по пути семьи", { role: "владелец", time
   const p2 = await osm.person();
   const c = await osm.step("Книга без записи дольше двух суток", () => vladelec(osm, { what: "старая", narrator: "Борис", page: p2, who: "staraya" }), { shot: false });
   await must("создана давно", db().from("families").update({ created_at: proshlo(3 * DEN) }).eq("id", c.id));
+  await must("владелец давно", db().from("family_members").update({ created_at: proshlo(3 * DEN) }).eq("family_id", c.id)); // срок письма — от владения
   await osm.check("9-49 Старше 48 часов: «Ваша книга создана» не приходит", async () => {
     osm.note(`до задания: ${(await ushlo(c.email)).join(",")}`);
     await must("журнал", db().from("mail_lifecycle").delete().eq("family_id", c.id));
@@ -629,7 +638,9 @@ osmotr("Письма по пути семьи", { role: "владелец", time
     expect((await pisma(c)).filter((t) => t === "lc_welcome")).toHaveLength(bylo);
   }, { shot: false });
   await osm.check("9-50 Семь дней без записи: «Вернёмся к книге?» только днём", async () => {
-    await must("8 дней", db().from("families").update({ created_at: proshlo(8 * DEN) }).eq("id", c.id));
+    // напоминание — после первого рассказа: рассказ есть, главы ещё нет, с тех пор 8 дней
+    const [st] = await rows<{ id: string }>("рассказчик", db().from("storytellers").select("id").eq("family_id", c.id));
+    await must("рассказ", db().from("stories").insert({ id: randomUUID(), family_id: c.id, storyteller_id: st!.id, block: "roots", question_id: "roots-01", transcript: "Дом у реки.", text_ru: "Дом у реки.", title: "Дом", status: "ready", duration_sec: 40, facts: [], created_at: proshlo(8 * DEN) }));
     const n = (await pisma(c)).filter((t) => t === "lc_inactive").length;
     const chas = (new Date().getUTCHours() + 5) % 24;
     osm.note(`в Алматы ${chas} ч, напоминаний: ${n}`);
