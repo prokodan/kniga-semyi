@@ -29,6 +29,7 @@ export function Shelves({
   className = "",
   children,
   v3 = false,
+  openLabel = (name) => `Открыть книгу: ${name}`,
 }: {
   rows: readonly (readonly ShelfItem[])[];
   layout: ShelfLayout;
@@ -41,6 +42,8 @@ export function Shelves({
   children?: ReactNode;
   /** Д4a (флаг design_v3): доска полки на тёмном орехе — толще и тёмная (макет: тёплое дерево под корешками) */
   v3?: boolean;
+  /** Ц4: подпись обложки-кнопки на языке киоска */
+  openLabel?: (name: string) => string;
 }) {
   const { coverW, coverH, gap } = layout;
   return (
@@ -58,7 +61,7 @@ export function Shelves({
                   data-shelf-book={book.id}
                   data-kind={book.kind}
                   data-testid="kiosk-shelf-book"
-                  aria-label={`Открыть книгу: ${book.name}`}
+                  aria-label={openLabel(book.name)}
                   onClick={(e) => onOpen(index, e.currentTarget)}
                   className="press block shrink-0 rounded-r-lg p-0 text-left focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-seal"
                   style={style}
@@ -79,9 +82,12 @@ export function Shelves({
   );
 }
 
-/** Разбить книги на ряды по perRow. */
-export function toRows(books: readonly ShowBook[], perRow: number, from = 0, count = books.length): ShelfItem[][] {
-  const items = books.slice(from, from + count).map((book, i) => ({ book, index: from + i }));
+/** Разбить книги на ряды по perRow. skip (Ц4) — книги, которых на полке больше нет; номера остальных не меняются. */
+export function toRows(books: readonly ShowBook[], perRow: number, from = 0, count = books.length, skip?: ReadonlySet<string>): ShelfItem[][] {
+  const items = books
+    .slice(from, from + count)
+    .map((book, i) => ({ book, index: from + i }))
+    .filter(({ book }) => !skip?.has(book.id));
   const out: ShelfItem[][] = [];
   for (let i = 0; i < items.length; i += Math.max(1, perRow)) out.push(items.slice(i, i + Math.max(1, perRow)));
   return out;

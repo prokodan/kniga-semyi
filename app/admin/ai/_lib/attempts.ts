@@ -1,6 +1,6 @@
 import "server-only";
 // #56: лимит неверных вводов PIN — 5 за 10 минут с одного IP. Область «admin» — вход /admin и /admin/ai (ADMIN_PIN);
-// А1е: «center» — вход кабинета центра (CENTER_PIN), счётчик свой.
+// А1е: «center» — вход кабинета центра (CENTER_PIN), счётчик свой. Ц4: «tablet» — код подключения планшета.
 // Считаем только неверные попытки; верный PIN очищает счётчик этого IP. Хранилище — pin_attempts
 // (общая для всех инстансов Vercel; А3-7: порт lib/db/admin) или память процесса без базы. IP храним только хэшем.
 import { createHash } from "node:crypto";
@@ -10,7 +10,7 @@ import { env } from "@/lib/env";
 export const PIN_MAX_FAILS = 5;
 export const PIN_WINDOW_MS = 10 * 60_000;
 
-export type PinScope = "admin" | "center";
+export type PinScope = "admin" | "center" | "tablet";
 
 export interface PinLimit {
   /** false — вход закрыт до retryAt */

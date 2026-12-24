@@ -143,8 +143,12 @@ function importedBy(dirs: string[]): string[] {
 const pinsRussian = (layout: string) => existsSync(path.join(ROOT, layout)) && /<I18nProvider\s+locale="ru"/.test(read(layout));
 
 describe("Л10 · киоск и центр остаются по-русски (решение 18.12): общие компоненты не берут язык браузера", () => {
-  it("киоск: язык закреплён в app/kiosk/layout.tsx — общие компоненты с useT() рисуются по-русски", () => {
-    expect(pinsRussian("app/kiosk/layout.tsx")).toBe(true);
+  it("киоск: язык закреплён в app/kiosk/layout.tsx — общие компоненты с useT() рисуются по-русски, а на планшете центра (centers_v1, Ц4) — на языке, который выбрал старейшина", () => {
+    const layout = read("app/kiosk/layout.tsx");
+    // язык экрана — только из оформления центра и только с флагом; без него — русский, браузер планшета не спрашиваем
+    expect(layout).toContain("const brand = on ? await kioskBrand(orgId) : null;");
+    expect(layout).toContain('const locale = brand?.locale ?? "ru";');
+    expect(layout.match(/<I18nProvider\s+[^>]*>/g)).toEqual(Array(2).fill("<I18nProvider locale={locale} enabled={false}>"));
     // сторож видит общие компоненты (пустой список — сломан поиск, а не код чистый)
     expect(importedBy(["app/kiosk", "components/kiosk"]).filter((f) => /useT\(\)/.test(read(f))).length).toBeGreaterThan(3);
   });

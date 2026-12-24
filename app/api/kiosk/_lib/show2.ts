@@ -16,14 +16,25 @@ import type { ShowBook } from "@/components/kiosk/show2/types";
 
 const pick = <T extends object, K extends keyof T>(o: T, keys: K[]) => Object.fromEntries(keys.map((k) => [k, o[k]])) as Pick<T, K>;
 
+/** Ц4 (centers_v1): какие книги сейчас можно показывать залу — тот же отбор, что у показа, без глав. */
+export async function loadShowIds(orgId: string): Promise<string[]> {
+  const src = archiveDbSource();
+  return src ? pickShow2(orgId, await src.show2Families(orgId, SHOW2_DEMO_IDS)).map((f) => f.id) : (await memoryShow(orgId)).map((f) => f.id);
+}
+
+/** Отбор без базы: npm run dev без ключей и тесты. */
+async function memoryShow(orgId: string) {
+  const all = [...((getFamilyStore() as Partial<MemoryFamilyStore>).families?.values() ?? [])];
+  const marks = await memoryRowsOf(all.map((f) => f.id));
+  return pickShow2(orgId, marks ? all.map((f) => ({ ...f, row: marks.get(f.id) ?? null })) : all);
+}
+
 async function rows(orgId: string): Promise<{ rows: ShowRows; kinds: Map<string, Show2Kind> }> {
   const src = archiveDbSource();
   if (!src) {
     // локальный режим без базы (npm run dev без ключей, тесты)
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
-    const all = [...(store.families?.values() ?? [])];
-    const marks = await memoryRowsOf(all.map((f) => f.id));
-    const fams = pickShow2(orgId, marks ? all.map((f) => ({ ...f, row: marks.get(f.id) ?? null })) : all);
+    const fams = await memoryShow(orgId);
     const ids = new Set(fams.map((f) => f.id));
     return {
       kinds: new Map(fams.map((f) => [f.id, f.kind])),

@@ -10,6 +10,11 @@ import { env } from "@/lib/env";
 import { recordingAllowed } from "@/lib/consent";
 import { KV3 } from "@/components/kiosk/v3";
 import { designV3 } from "@/lib/flags/preview";
+import { BookGate } from "@/components/kiosk/center/BookGate";
+import { tabletPass } from "@/lib/centers/kiosk/pass";
+import { kioskNow } from "@/lib/centers/kiosk/tablet";
+import { centersOn } from "@/lib/centers/on";
+import { centerStore } from "@/lib/db/centers";
 
 export const dynamic = "force-dynamic";
 
@@ -22,10 +27,11 @@ async function origin(): Promise<string> {
   return `${proto}://${host}`;
 }
 
-// /kiosk/session/<familyId> — согласие + запись по вопросам крупно. Только книги этого центра и только по PIN.
+// /kiosk/session/<familyId> — согласие + запись по вопросам крупно. Только книги этого центра: по PIN или с планшета, где открыт день.
+// Ц4 (флаг centers_v1): планшету центра ссылка семьи не уходит ни в каком виде — только id книги (§5.6 CENTERS.md).
 export default async function KioskSessionPage({ params }: { params: Promise<{ id: string }> }) {
-  const orgId = await requireKiosk();
   const { id } = await params;
+  const orgId = await requireKiosk("kiosk", id);
   const store = getKioskStore();
   const view = await store.getElder(orgId, id);
   if (!view || !view.storyteller) {
@@ -52,23 +58,28 @@ export default async function KioskSessionPage({ params }: { params: Promise<{ i
   const volunteerId = await currentVolunteerId();
   const volunteer = volunteerId ? await store.getVolunteer(orgId, volunteerId) : null;
   const mine = view.stories.filter((s) => s.storyteller_id === st.id && !s.parent_story_id);
-  const familyUrl = `${await origin()}/f/${view.family.access_token}`;
-  const svg = (await qrSvg(familyUrl)).replace(/aria-label="[^"]*"/, 'aria-label="QR-код: книга семьи"');
   // чат 2C-5: v2+ — единственная версия киоска: согласие галочкой (любого вида — галочка или голосовое — считается)
   const consented = await recordingAllowed(view, st);
+  const shared = {
+    familyId: view.family.id,
+    storyteller: { id: st.id, name: st.name, consented, gender: st.gender ?? null },
+    archive: view.family.archive_consent,
+    volunteerId: volunteer?.id ?? null,
+    initialCovered: blockProgress(view.stories, st.id).covered,
+    answeredQuestionIds: [...new Set(mine.map((s) => s.question_id).filter((q): q is string => Boolean(q)))],
+  };
 
-  return (
-    <KioskSession
-      token={view.family.access_token}
-      familyId={view.family.id}
-      storyteller={{ id: st.id, name: st.name, consented, gender: st.gender ?? null }}
-      archive={view.family.archive_consent}
-      volunteerId={volunteer?.id ?? null}
-      initialCovered={blockProgress(view.stories, st.id).covered}
-      answeredQuestionIds={[...new Set(mine.map((s) => s.question_id).filter((q): q is string => Boolean(q)))]}
-      familyUrl={familyUrl}
-      familyQrSvg={svg}
-      v3={await designV3()}
-    />
-  );
+  if (centersOn() && (await kioskNow()).kind === "tablet") {
+    const plan = (await centerStore()?.book(orgId, view.family.id))?.plan ?? "center";
+    return (
+      <BookGate familyId={view.family.id}>
+        <KioskSession {...shared} token={tabletPass(view.family.id)} familyUrl="" familyQrSvg="" v3 center={{ orgId, plan }} />
+      </BookGate>
+    );
+  }
+
+  const familyUrl = `${await origin()}/f/${view.family.access_token}`;
+  const svg = (await qrSvg(familyUrl)).replace(/aria-label="[^"]*"/, 'aria-label="QR-код: книга семьи"');
+
+  return <KioskSession {...shared} token={view.family.access_token} familyUrl={familyUrl} familyQrSvg={svg} v3={await designV3()} />;
 }
