@@ -1,0 +1,85 @@
+{
+ "scenario": "2-12 Язык сайта kk: главная, старт, книга, запись без русских остатков",
+ "file": "b3-1-p8",
+ "role": "гость",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "главная: язык kk, русских слов нет",
+   "status": "прошёл",
+   "ms": 260,
+   "page": "/",
+   "shots": [
+    "01-glavnaya-yazyk-kk-russkih-slov-net.jpg",
+    "01-glavnaya-yazyk-kk-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: нет"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "цены: язык kk, русских слов нет",
+   "status": "прошёл",
+   "ms": 145,
+   "page": "/pricing",
+   "shots": [
+    "02-ceny-yazyk-kk-russkih-slov-net.jpg",
+    "02-ceny-yazyk-kk-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: нет"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "старт: язык kk, русских слов нет",
+   "status": "упал",
+   "ms": 106,
+   "page": "/start",
+   "shots": [
+    "03-start-yazyk-kk-russkih-slov-net-upal.jpg",
+    "03-start-yazyk-kk-russkih-slov-net-upal-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: Рассказчик, рассказчица, что, рассказ, можно"
+   ],
+   "error": "русские слова на экране\n\nexpect(received).toBeLessThan(expected)\n\nExpected: < 3\nReceived:   5"
+  },
+  {
+   "n": 4,
+   "title": "книга: язык kk, русских слов нет",
+   "status": "прошёл",
+   "ms": 99,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-kniga-yazyk-kk-russkih-slov-net.jpg",
+    "04-kniga-yazyk-kk-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: Если, что"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "запись: язык kk, русских слов нет",
+   "status": "прошёл",
+   "ms": 144,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-zapis-yazyk-kk-russkih-slov-net.jpg",
+    "05-zapis-yazyk-kk-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: или"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

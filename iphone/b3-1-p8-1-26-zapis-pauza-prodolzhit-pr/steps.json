@@ -1,0 +1,82 @@
+{
+ "scenario": "1-26 Запись: пауза, продолжить, прослушать, отправить",
+ "file": "b3-1-p8",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Начал запись, таймер идёт",
+   "status": "прошёл",
+   "ms": 5274,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-nachal-zapis-taymer-idet.jpg",
+    "01-nachal-zapis-taymer-idet-ves.jpg"
+   ],
+   "remarks": [
+    "таймер: 0:03"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Пауза: таймер стоит",
+   "status": "прошёл",
+   "ms": 3035,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-pauza-taymer-stoit.jpg",
+    "02-pauza-taymer-stoit-ves.jpg"
+   ],
+   "remarks": [
+    "на паузе 0:03, через 3 секунды 0:03"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Продолжил: таймер снова идёт",
+   "status": "прошёл",
+   "ms": 3545,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-prodolzhil-taymer-snova-idet.jpg",
+    "03-prodolzhil-taymer-snova-idet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "«Готово»: запись целая, её можно прослушать",
+   "status": "прошёл",
+   "ms": 131,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-gotovo-zapis-celaya-ee-mozhno-proslushat.jpg",
+    "04-gotovo-zapis-celaya-ee-mozhno-proslushat-ves.jpg"
+   ],
+   "remarks": [
+    "длина записи: 12.0 с"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Отправил: «Записали.» и следующий шаг",
+   "status": "прошёл",
+   "ms": 940,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-otpravil-zapisali-i-sleduyuschiy-shag.jpg",
+    "05-otpravil-zapisali-i-sleduyuschiy-shag-ves.jpg"
+   ],
+   "remarks": [
+    "секунд в книге: 7.9"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

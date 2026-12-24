@@ -1,0 +1,88 @@
+{
+ "scenario": "2-12 Язык сайта ko: главная, старт, книга, запись без русских остатков",
+ "file": "b3-1-p8",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "главная: язык ko, русских слов нет",
+   "status": "упал",
+   "ms": 774,
+   "page": "/",
+   "shots": [
+    "01-glavnaya-yazyk-ko-russkih-slov-net-upal.jpg",
+    "01-glavnaya-yazyk-ko-russkih-slov-net-upal-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: Корё, мар, РУССКИЙ, Мама, первым, делом, посадила, дворе, перец, сказала, где, растёт, наш, там, дом, АЗА, жем, зге, нем, айтатын, бауыры, ашан, мытпа, Каким, был, котором, росли, Осенью, приехали, Уштобе, ДЕТСТВО, Перец, апа, асянди"
+   ],
+   "error": "русские слова на экране\n\nexpect(received).toBeLessThan(expected)\n\nExpected: < 3\nReceived:   34"
+  },
+  {
+   "n": 2,
+   "title": "цены: язык ko, русских слов нет",
+   "status": "прошёл",
+   "ms": 166,
+   "page": "/pricing",
+   "shots": [
+    "02-ceny-yazyk-ko-russkih-slov-net.jpg",
+    "02-ceny-yazyk-ko-russkih-slov-net-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: нет"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "старт: язык ko, русских слов нет",
+   "status": "упал",
+   "ms": 192,
+   "page": "/start",
+   "shots": [
+    "03-start-yazyk-ko-russkih-slov-net-upal.jpg",
+    "03-start-yazyk-ko-russkih-slov-net-upal-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: Рассказчик, рассказчица, знает, что, его, рассказ, записывается, для, семейной, книги, согласен, согласна, Создавая, книгу, соглашаетесь, Политикой, конфиденциальности, обработкой, данных, Поставьте, галочку, согласия, тогда, можно, будет, создать"
+   ],
+   "error": "русские слова на экране\n\nexpect(received).toBeLessThan(expected)\n\nExpected: < 3\nReceived:   26"
+  },
+  {
+   "n": 4,
+   "title": "книга: язык ko, русских слов нет",
+   "status": "упал",
+   "ms": 201,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-kniga-yazyk-ko-russkih-slov-net-upal.jpg",
+    "04-kniga-yazyk-ko-russkih-slov-net-upal-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: Тестовый, запуск, оплата, демо, деньги, списываются, Если, что, так, кнопка, Сообщить, проблеме, внизу, страницы"
+   ],
+   "error": "русские слова на экране\n\nexpect(received).toBeLessThan(expected)\n\nExpected: < 3\nReceived:   14"
+  },
+  {
+   "n": 5,
+   "title": "запись: язык ko, русских слов нет",
+   "status": "упал",
+   "ms": 294,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-zapis-yazyk-ko-russkih-slov-net-upal.jpg",
+    "05-zapis-yazyk-ko-russkih-slov-net-upal-ves.jpg"
+   ],
+   "remarks": [
+    "русские слова: книге, Вопросы, русский, Вопрос, разделе, Корни, КОРНИ, Где, родились, тогда, жила, ваша, семья, голос, готовится, Чтобы, телефон, спрашивал, про, микрофон, каждый, раз, нажмите, адресной, строке, Настройки, веб, сайта, Микрофон, Разрешить, Понятно, Начать, запись, или, загрузить, диктофона, Пропустить, Вернуться, позже, Сообщить"
+   ],
+   "error": "русские слова на экране\n\nexpect(received).toBeLessThan(expected)\n\nExpected: < 3\nReceived:   41"
+  }
+ ],
+ "books": [],
+ "site": []
+}
