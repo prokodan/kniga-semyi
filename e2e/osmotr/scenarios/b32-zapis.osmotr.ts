@@ -315,17 +315,22 @@ osmotr("Ожидание главы и застрявшая сборка", { rol
   });
 });
 
+/** Правка рассказа сохраняется в два нажатия: «Сохранить», потом «Да, сохранить». */
+async function sohranit(p: Page) {
+  await p.getByRole("button", { name: "Сохранить", exact: true }).click();
+  await p.getByRole("button", { name: "Да, сохранить", exact: true }).click();
+}
+
 osmotr("Правка рассказа и главы: нет сети, длинное, двое", { role: "владелец", timeoutMin: 12 }, async ({ page, osm }) => {
   const b = await osm.step("Книга владельца", () => vladelec(osm, { what: "правка", narrator: "Анна", page }), { shot: false });
   const id = await glava(b.id, { title: "Дом у реки" });
   const draft = `/draft/${id}?token=${b.token}`;
   const tekst = page.locator('textarea[name="text_ru"]');
-  const save = page.getByRole("button", { name: "Сохранить", exact: true });
   await osm.check("11-13 Рассказ: без сети «Сохранить» — «Нет связи», правка на экране", async () => {
     await page.goto(draft);
     await tekst.fill("Дом стоял у самой реки. Новая строка о мосте.");
     await setiNet(page);
-    await save.click();
+    await sohranit(page);
     await skazano(page, osm);
     await expect(tekst).toHaveValue(/Новая строка о мосте/);
   });
@@ -337,7 +342,7 @@ osmotr("Правка рассказа и главы: нет сети, длинн
       await page.goto(draft);
       await tekst.fill("Дом стоял у самой реки. Новая строка о мосте.");
     }
-    await save.click();
+    await sohranit(page);
     await expect(page).toHaveURL(/\/chapter\//, { timeout: 40_000 });
     await expect(page.getByText(/о мосте/).first()).toBeVisible();
   });
@@ -367,7 +372,6 @@ osmotr("Правка главы: пустое, длинное, эмодзи, д�
   const id = await glava(b.id, { title: "Дом у реки" });
   const draft = `/draft/${id}?token=${b.token}`;
   const tekst = page.locator('textarea[name="text_ru"]');
-  const save = page.getByRole("button", { name: "Сохранить", exact: true });
   const g = `/f/${b.token}/chapter/roots`;
   const otkryt = async (p: Page) => {
     await p.goto(g);
@@ -430,10 +434,10 @@ osmotr("Правка главы: пустое, длинное, эмодзи, д�
     await page.goto(draft);
     await p2.goto(draft);
     await tekst.fill("Дом стоял у самой реки. Первый дописал.");
-    await save.click();
+    await sohranit(page);
     await expect(page).toHaveURL(/\/chapter\//, { timeout: 40_000 });
     await p2.locator('textarea[name="text_ru"]').fill("Дом стоял у самой реки. Второй дописал.");
-    await p2.getByRole("button", { name: "Сохранить", exact: true }).click();
+    await sohranit(p2);
     await p2.waitForTimeout(4_000);
     const [s] = await rows<{ text_ru: string }>("текст", db().from("stories").select("text_ru").eq("id", id));
     osm.note(`в базе: ${s!.text_ru.slice(0, 80)}; второму: ${(await vidno(p2, /обнов|измен/i)).join(" / ").slice(0, 160) || "ничего"}`);
