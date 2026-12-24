@@ -31,6 +31,7 @@ vi.mock("@/app/api/sessions/route", () => ({
   },
 }));
 
+import KioskNewPage from "@/app/kiosk/new/page";
 import KioskSessionPage from "@/app/kiosk/session/[id]/page";
 import KioskShowPage from "@/app/kiosk/show/page";
 import KioskArchivePage from "@/app/kiosk/archive/page";
@@ -45,6 +46,7 @@ import { memoryCenterStore } from "@/lib/db/centers";
 import { EXAMPLE_A as A, EXAMPLE_B as B } from "@/lib/db/centers/example";
 import { requireHandoverStore } from "@/lib/db/centers/handover";
 import { memoryTabletStore } from "@/lib/db/centers/kiosk";
+import { memoryMoneyStore } from "@/lib/db/centers/money";
 import { DELETE as endDay, POST as openDay } from "../day/route";
 import { POST as login } from "../login/route";
 import { POST as setMode } from "../mode/route";
@@ -307,3 +309,20 @@ it("флаг выключен: новых ручек и страниц нет, �
   expect(await kioskEntry("kiosk")).toEqual({ orgId: AKNC });
   expect((await ping()).status).toBe(401);
 });
+
+it("на балансе пусто: планшет говорит об этом до первого вопроса, а не после всех ответов", async () => {
+  await connect(A);
+  await volunteer(A, "Баланс", "8642");
+  expect((await enter("8642")).status).toBe(200);
+  const org = memoryCenterStore()!.orgs.get(A)!;
+  const page = async () => JSON.stringify(await KioskNewPage({ searchParams: Promise.resolve({}) }), (k, v: unknown) => (k === "type" ? undefined : v));
+  try {
+    org.billing = "balance";
+    expect(await page()).toContain("kiosk-no-books");
+    await memoryMoneyStore()!.adjust(A, { id: randomUUID(), kind: "grant", unit: "book", n: 1, reason: "тест" }, { kind: "support", ref: null });
+    expect(await page()).not.toContain("kiosk-no-books");
+  } finally {
+    org.billing = "free";
+  }
+  expect(await page()).not.toContain("kiosk-no-books"); // АКНЦ и бесплатные центры: баланса нет, запись как обычно
+}, 20_000);

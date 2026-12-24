@@ -11,6 +11,8 @@ export interface SetupFacts {
   invites: number;
   tablets: number;
   books: number;
+  /** Сколько книг на балансе; null — баланс центру не нужен (АКНЦ) */
+  left: number | null;
 }
 
 export type StepId = "look" | "langs" | "people" | "tablet" | "book";
@@ -24,16 +26,19 @@ export interface SetupStep {
   /** Прошли мимо: шаг можно открыть и позже */
   skipped: boolean;
   skip: SetupSkip | null;
+  /** Баланс пуст: планшет новую книгу не начнёт, поэтому шаг ведёт к покупке книг */
+  empty: boolean;
 }
 
 export function setupSteps(f: SetupFacts): SetupStep[] {
-  const step = (id: StepId, href: string, need: OrgAction, done: boolean, skip: SetupSkip | null = null): SetupStep => ({ id, href, need, done, skip, skipped: !done && skip !== null && skipped(f.setupStep, skip) });
+  const step = (id: StepId, href: string, need: OrgAction, done: boolean, skip: SetupSkip | null = null): SetupStep => ({ id, href, need, done, skip, skipped: !done && skip !== null && skipped(f.setupStep, skip), empty: false });
+  const empty = f.books === 0 && f.left === 0;
   return [
     step("look", "/center/settings/brand?setup=1", "org_brand", f.logo, "logo"),
     step("langs", "/center/settings/brand?setup=1#langs", "org_brand", f.langs > 0),
     step("people", "/center/settings/people?setup=1", "org_people", f.members > 1 || f.invites > 0, "people"),
     step("tablet", "/center/tablets?setup=1", "org_tablets", f.tablets > 0),
-    step("book", "/center/books?setup=1", "org_books", f.books > 0),
+    empty ? { ...step("book", "/center/balance", "org_money", false), empty } : step("book", "/center/books?setup=1", "org_books", f.books > 0),
   ];
 }
 
