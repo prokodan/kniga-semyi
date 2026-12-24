@@ -20,6 +20,14 @@ const RULES: { name: string; re: RegExp; to: string }[] = [
   { name: "полный номер", re: /\b([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, to: "$1…" },
 ];
 
+/** Все строки отчёта через redact — отчёт об упавшем шаге нужнее всего, терять его целиком нельзя. */
+export function redactDeep<T>(x: T): T {
+  if (typeof x === "string") return redact(x) as T;
+  if (Array.isArray(x)) return x.map((v) => redactDeep(v)) as T;
+  if (x && typeof x === "object") return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, redactDeep(v)])) as T;
+  return x;
+}
+
 /** Текст без секретов: признаки выше плюс точные значения, которые узнал сценарий (токен книги, код). */
 export function redact(text: string, known: Iterable<string> = []): string {
   let out = text;

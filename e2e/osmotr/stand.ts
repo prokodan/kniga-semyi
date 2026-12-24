@@ -279,7 +279,7 @@ export class Osm {
   private async shoot(s: StepRow, page: Page) {
     if (page.isClosed()) return;
     s.page = this.clean(new URL(page.url() === "about:blank" ? "http://x/" : page.url()).pathname);
-    const base = `${String(s.n).padStart(2, "0")}-${slug(s.title)}${s.status === "упал" ? "-UPAL" : ""}`;
+    const base = `${String(s.n).padStart(2, "0")}-${slug(s.title)}${s.status === "упал" ? "-upal" : ""}`;
     for (let go = 1; go <= 2; go++) {
       try {
         await page.waitForLoadState("load", { timeout: 10_000 });

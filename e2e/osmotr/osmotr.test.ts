@@ -1,13 +1,15 @@
 // Б1 (#1877): стенд осмотра — разбор полей запуска, секреты в тексте, QR на картинке, сводка и сам workflow.
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import QRCode from "qrcode";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import catalog from "./devices.json";
 import { LIVE_WORD, plan } from "./plan.mjs";
 import { findQr } from "./qr";
-import { leaks, redact } from "./secrets";
-import { render, totals } from "./svod.mjs";
+import { leaks, redact, redactDeep } from "./secrets";
+import { collect, render, totals } from "./svod.mjs";
 
 const HEX = "0123456789abcdef".repeat(4);
 const KNOWN = ["proba", "stranicy"];
@@ -64,8 +66,13 @@ describe("секреты в тексте", () => {
   it("точные значения сценария вырезаются, даже если под правило не подходят", () => {
     expect(redact("скажите слово малина", ["малина"])).toBe("скажите слово <скрыто>");
   });
+  it("отчёт упавшего шага чистим, а не теряем", () => {
+    const row = { steps: [{ title: "Открыть", error: "нет /f/aBcDeFgHiJkLmNoPqRsTuVwX12345678", ms: 5, shots: ["01-upal.jpg"] }], books: ["1a2b3c4d"] };
+    expect(redactDeep(row)).toEqual({ steps: [{ title: "Открыть", error: "нет /f/<ссылка>", ms: 5, shots: ["01-upal.jpg"] }], books: ["1a2b3c4d"] });
+  });
   it("обычный текст отчёта не портим", () => {
-    for (const ok of ["Итого 14 900 ₸", "версия 3d3b57e0123456789012345678901234567890ab", "osm-semya-51466892326-iphone@example.com", "/f/<ссылка>/chapter/roots", "книга 1a2b3c4d", "/pricing", "01-otkryt-glavnuyu-stranicu-i-dozhdatsya.jpg"])
+    const slugLong = "padaet-v-pervyy-raz-na-samom-dlinnom-shage";
+    for (const ok of ["Итого 14 900 ₸", "версия 3d3b57e0123456789012345678901234567890ab", "osm-semya-51466892326-iphone@example.com", "/f/<ссылка>/chapter/roots", "книга 1a2b3c4d", "/pricing", "01-otkryt-glavnuyu-stranicu-i-dozhdatsya.jpg", `03-${slugLong}-upal-ves.jpg`])
       expect(redact(ok)).toBe(ok);
   });
 });
@@ -111,6 +118,18 @@ describe("сводка", () => {
     expect(md).toContain("есть упавшие шаги");
     expect(md).toContain("Открыть \\| главную");
     expect(md).not.toContain("удалить"); // на моках книги исчезают вместе с базой
+  });
+  it("папка со снимками без отчёта — красная строка, а не тишина", () => {
+    const root = mkdtempSync(path.join(tmpdir(), "osmotr-"));
+    mkdirSync(path.join(root, "iphone/oplata"), { recursive: true });
+    writeFileSync(path.join(root, "iphone/oplata/01.jpg"), "");
+    const md = render(collect(root));
+    expect(md).toContain("есть упавшие шаги");
+    expect(md).toContain("отчёт потерян");
+    rmSync(root, { recursive: true });
+  });
+  it("устройство не дошло до снимков — не «всё прошло»", () => {
+    expect(render([row("iphone", 1, "прошёл", "прошёл")], { "Не дошло до снимков": "ipad-1" })).toContain("# Осмотр: часть устройств не дошла");
   });
   it("на staging — номера книг, которые надо удалить", () => {
     const x = row("iphone", 1, "прошёл", "прошёл");
