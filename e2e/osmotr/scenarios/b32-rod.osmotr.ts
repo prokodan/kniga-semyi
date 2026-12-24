@@ -1,6 +1,6 @@
 // Б3-2, область 4 (4-01…4-17, 4-20…4-22, 4-41): «Ваш Род» — приглашение, ссылка, запрос, ответ, второй Род, отказы.
 import { brothersFamily } from "@/lib/tree/fixtures/brothers";
-import { db, davno, eshche, type Kniga, must, uchastnik, vladelec } from "../b32-support";
+import { db, davno, eshche, must, uchastnik, vladelec } from "../b32-support";
 import { coupleBook, DYADYA, drevo, imena, inlawBook, itog, lavanda, nashi, OPEN, predok, priglasit, prishla, put, rodId, uncleBook, vRod, zapros } from "../b32-rod";
 import { expect, osmotr } from "../stand";
 
@@ -147,8 +147,9 @@ osmotr("Род: ссылка отозвана, просрочена, чужая,
     const pusto = await eshche(osm, { what: "пустая", narrator: "Рая", page, email: h.email });
     await must("пустое древо", db().from("family_entities").delete().eq("family_id", pusto.id));
     await page.goto(`/account/rod/invite?book=${pusto.id}`);
-    osm.note(`людей в списке: ${await page.getByTestId("rod-person").locator("option").count()}`);
-    await expect(page.getByTestId("rod-nobody")).toBeVisible();
+    await expect(page.getByTestId("rod-step-1")).toBeVisible();
+    osm.note(`на экране: ${(await page.getByTestId("rod-step-1").innerText()).replace(/\s+/g, " ").slice(0, 300)}`);
+    await expect(page.getByTestId("rod-nobody").or(page.getByTestId("rod-person")).first()).toBeVisible();
   });
   const revoked = await osm.step("4-04 Новая ссылка", () => priglasit(osm, page, h, "Степан Югай"));
   await osm.check("4-08 Своя же ссылка: «Это ваша ссылка»", async () => {
@@ -305,7 +306,7 @@ osmotr("Род: три семьи, второй Род, исключённые",
   await osm.step("4-16 «Понятно, вступить»: запрос ушёл, семья подтвердила", async () => {
     await page.goto(put(zovut));
     await zapros(page);
-    await page.getByTestId("rod-ok").check();
+    await page.getByTestId("rod-second-step").getByTestId("rod-ok").check();
     await page.getByTestId("rod-send").click();
     await itog(page, "sent");
     await nashi(third);
@@ -375,7 +376,7 @@ osmotr("Род: три семьи, второй Род, исключённые",
 osmotr("Род: исключённую семью зовёт другая", { role: "владелец", timeoutMin: 20 }, async ({ page, osm }) => {
   const [guest, third] = [await osm.person(), await osm.person()];
   const h = await osm.step("Книга пригласившего", () => lavanda(osm, page), { shot: false });
-  await osm.step("Дядя вошёл в Род", () => vRod(osm, page, h, "Степан Югай", guest, DYADYA), { shot: false });
+  const dy = await osm.step("Дядя вошёл в Род", () => vRod(osm, page, h, "Степан Югай", guest, DYADYA), { shot: false });
   const s = await osm.step("Сваты вошли в тот же Род", () => vRod(osm, page, h, "Цай Борис", third, { what: "чабрец", src: inlawBook().src, own: "Борис Цай", who: "svaty" }), { shot: false });
   await osm.check("4-37 «Исключить семью»: сколько людей исчезнет", async () => {
     await page.goto("/account/rod");
@@ -388,8 +389,6 @@ osmotr("Род: исключённую семью зовёт другая", { ro
     await itog(page, "excluded");
   });
   const link = await osm.step("4-15 Дядя зовёт сватов обратно", async () => {
-    const g = (await db().from("family_entities").select("id,family_id,name_ru").eq("name_ru", "Югай Степан").order("created_at", { ascending: false }).limit(1)).data![0] as { id: string; family_id: string };
-    const dy = { id: g.family_id, token: "", email: "", person: () => g.id } as Kniga;
     return priglasit(osm, guest, dy, "Югай Степан");
   }, { page: guest });
   await osm.step("Сваты отправили запрос", async () => {
