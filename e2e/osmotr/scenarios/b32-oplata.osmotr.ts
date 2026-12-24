@@ -83,12 +83,13 @@ osmotr("Нет сети и двойное нажатие: язык, аудиок
     else await k.click();
   };
   await bezSeti("11-27", "Книга", () => naOplatu(page, T), nazhat("checkout-pay"), () => page.waitForURL(/\/extras\/[^/?]+\?paid=1/), "")();
+  // до языка: пока главы переводятся, сказка закрыта (#1944)
+  await bezSeti("11-28", "Сказка", async () => void (await page.goto(`/checkout/${T}/plan`)), nazhat("tale-buy"), () => page.waitForURL(/tale=ok/), "extra.tale")();
   await bezSeti("11-27", "Язык", async () => {
     await page.goto(`/checkout/${T}/lang?add=kk`);
     await page.getByRole("checkbox").last().check();
   }, nazhat("lang-pay"), () => expect(page.getByRole("link", { name: /К книге|В книгу/ }).first()).toBeVisible(), "extra.lang")();
   await bezSeti("11-27", "Аудиокнига", async () => void (await page.goto(`/checkout/${T}/audiobook?add=base&lang=ru`)), nazhat("audiobook-pay"), () => expect(page.getByTestId("audiobook-done")).toBeVisible(), "extra.audiobook")();
-  await bezSeti("11-28", "Сказка", async () => void (await page.goto(`/checkout/${T}/plan`)), nazhat("tale-buy"), () => page.waitForURL(/tale=ok/), "extra.tale")();
   await bezSeti("11-29", "Подарок", async () => {
     await page.goto(`/checkout/${podarochny.token}/gift`);
     await page.locator("#gift-code").fill(code);
