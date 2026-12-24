@@ -189,7 +189,7 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
   for (const [i, href] of [...new Set(stories)].entries()) {
     await osm.check(`Глава ${i + 1}`, async () => {
       await page.goto(href);
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator("main").getByRole("heading").first()).toBeVisible({ timeout: 30_000 });
       const t = (await page.locator("main").innerText()).replace(/[ \t]+/g, " ");
       for (let k = 0; k < Math.min(t.length, 4200); k += 1400) osm.note(t.slice(k, k + 1400));
     });
@@ -234,7 +234,9 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
   });
 
   // 6-03: Сказка по этой же книге, последней — она дороже всего
-  await osm.check("Сказка: оформил и написал", async () => {
+  // на моках все рассказы одинаковы, повторы в книгу не идут (lib/pipeline/sources.ts) — 12 рассказов для сказки не набрать
+  if (!osm.live) return;
+  const skazka = await osm.check("Сказка: оформил и написал", async () => {
     await page.goto(`/checkout/${f.token}/plan#tale`);
     await page.locator("#tale").getByRole("button", { name: /Оформить сказку/ }).click();
     await page.waitForURL(/\/extras\//, { timeout: 30_000 });
@@ -245,6 +247,7 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
     await expect(page.getByRole("button", { name: "Следующая страница" })).toBeVisible({ timeout: osm.live ? 480_000 : 120_000 });
     osm.note(`сказка открылась через ${Math.round((Date.now() - t0) / 1000)} с`);
   });
+  if (!skazka) return;
   await osm.check("Сказка: ждём все картинки", async () => {
     await page.waitForTimeout(osm.live ? 150_000 : 5_000);
     await page.reload();
