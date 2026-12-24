@@ -160,7 +160,7 @@ osmotr("Центр: старые и отозванные ссылки", { role: 
       await kab.waitForTimeout(2_000);
     }
   }, { page: kab, shot: false });
-  await must("ссылки погашены", db().from("org_links").update({ status: "revoked", revoked_at: proshlo() }).eq("org_id", org));
+  await must("ссылки погашены", db().from("org_links").update({ revoked_at: proshlo() }).eq("org_id", org));
   await must("приглашение старое", db().from("org_invites").update({ expires_at: proshlo() }).eq("org_id", org));
   for (const l of await rows<{ id: string; kind: "gift" | "community" }>("ссылки", db().from("org_links").select("id,kind").eq("org_id", org))) {
     await smotret(l.kind === "gift" ? "Подарок отозван" : "Ссылка общины отозвана", `/${l.kind}/${centerLinkToken(T, l.kind === "gift" ? "center-gift" : "center-community", l.id)}`);
