@@ -65,7 +65,7 @@ export interface Answer {
 }
 
 /** Строка списка старейшин для планшета: без телефона и без других дней. */
-export type ElderToday = Pick<OrgElderRow, "id" | "name_enc" | "visit_on" | "volunteer_id">;
+export type ElderToday = Pick<OrgElderRow, "id" | "name_enc" | "visit_on" | "volunteer_id" | "birth_year">;
 
 export interface NewElderRow {
   /** id даёт вызывающий: он входит в подпись шифртекста */
@@ -78,6 +78,20 @@ export interface NewElderRow {
   by: string | null;
   actor: CenterActor;
 }
+
+/** Ц9: записать человека из древа книги, которая сейчас у центра. */
+export interface SecondRow extends NewElderRow {
+  /** Книга, из древа которой записывают, и id человека древа */
+  familyId: string;
+  person: string;
+  birthYear: number | null;
+}
+
+/** closed — из этой книги записывать нельзя (§10.2); waiting — его уже ждут; has_book — его книга уже начата. */
+export type SecondResult = "ok" | "closed" | "waiting" | "has_book";
+
+/** Кого из древа этой книги уже ждут или записали: id человека → что с ним. */
+export type SecondPeople = Map<string, { waiting: string | null; bookId: string | null; familyId: string | null; number: number | null }>;
 
 export interface ElderPatch {
   visitOn?: string | null;
@@ -110,6 +124,10 @@ export interface CenterBooksStore {
   eldersToday(orgId: string, day: string): Promise<ElderToday[]>;
   /** false — волонтёр не этого центра */
   addElder(orgId: string, elder: NewElderRow): Promise<boolean>;
+  /** Ц9: внести человека из древа. Условие (§10.2) проверяет та же транзакция: книга у центра, без владельца, древо сотрудникам открыто. */
+  startSecond(orgId: string, row: SecondRow): Promise<SecondResult>;
+  /** Ц9: кто из древа этой книги уже записан или в списке. */
+  secondPeople(orgId: string, familyId: string): Promise<SecondPeople>;
   /** Записанного не правим: его книга уже начата. Нет такого — false. */
   updateElder(orgId: string, id: string, patch: ElderPatch, actor: CenterActor): Promise<boolean>;
   /** Удалить строку целиком: человек передумал. */

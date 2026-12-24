@@ -133,6 +133,7 @@ const PAGES: Record<string, string> = {
   "app/center/books/[id]/page.tsx": "ms",
   "app/center/books/[id]/handover/page.tsx": "ms",
   "app/center/books/[id]/erase/page.tsx": "m",
+  "app/center/books/[id]/second/page.tsx": "ms",
   "app/center/elders/page.tsx": "ms",
   "app/center/archive/page.tsx": "msp",
   "app/center/volunteers/page.tsx": "mspt",
@@ -151,8 +152,9 @@ const PAGES: Record<string, string> = {
 };
 /** Прежний адрес раздела: эту роль он ведёт на новый. */
 const MOVED: Record<string, { who: string; to: string }> = { "app/center/families/page.tsx": { who: "ms", to: "/center/books" } };
-/** Своя проверка: приглашение открывают по ссылке, древо — отдельный тест ниже. */
-const OWN = ["app/center/join/[token]/page.tsx", "app/center/tree/[familyId]/page.tsx"];
+const EXTRAS = "app/center/books/[id]/extras/[kind]/page.tsx";
+/** Своя проверка: приглашение открывают по ссылке, древо и допы (Ц9) — отдельные тесты ниже. */
+const OWN = ["app/center/join/[token]/page.tsx", "app/center/tree/[familyId]/page.tsx", EXTRAS];
 
 const files = (dir: string, name: string): string[] =>
   readdirSync(path.join(process.cwd(), dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${dir}/${e.name}`, name) : e.name === name ? [`${dir}/${e.name}`] : []));
@@ -203,6 +205,23 @@ describe("роль × страница", () => {
       for (const name of NAMES[B]!) expect(html, `${who}: ${name}`).not.toContain(name);
       if (who === "t" || who === "p") for (const name of NAMES[A]!) expect(html, `${who}: ${name}`).not.toContain(name);
     }
+  }, 30_000);
+
+  it("допы книги (Ц9): руководитель и сотрудник видят свою книгу, остальным — 404", async () => {
+    vi.stubEnv("FLAGS_ON", `${ENV.FLAGS_ON},payments_v2,audiobook_v1,lang_kk,lang_change,tales_v2,book_any_lang`);
+    const page = await load(EXTRAS);
+    for (const kind of ["little", "tale", "audio", "lang", "copy", "x"])
+      for (const [who, enter] of Object.entries(WHO)) {
+        jar.clear();
+        account.current = null;
+        desk.memberRows.length = 0;
+        enter();
+        const html = await open(page, { id: ids[A]!.family, kind });
+        const seen = "ms".includes(who) && ["little", "tale", "audio", "lang"].includes(kind);
+        if (seen) expect(html, `${who} ${kind}`).toContain("<h1");
+        else expect(html, `${who} ${kind}`).toBe("404");
+        expect(await open(page, { id: ids[B]!.family, kind }), `${who} чужая`).toBe("404");
+      }
   }, 30_000);
 
   it("флаг выключен: новых страниц нет, прежние открываются по общему PIN", async () => {

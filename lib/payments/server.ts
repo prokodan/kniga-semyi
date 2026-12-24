@@ -463,6 +463,9 @@ export async function buyLang(i: {
   // Л2b-1: право extra.lang.<код> — для любого языка слоя book реестра (ru, kk, ko, en, uk); незнакомый код — не продаём
   if (!isBookLangCode(i.lang)) throw PaymentError.of("unknown_sku", "api.pay.noLang");
   const p = serverPayments();
+  // Ц9: язык уже оплатил центр с баланса, а в книгу он не встал (сбой посередине) — добавляем без второй оплаты
+  const bought = (await p.store.entitlementsOf(i.familyId)).some((e) => e.sku === `extra.lang.${i.lang}` && e.source === "org" && !e.revoked_at);
+  if (bought) return { orderId: "", amountKzt: 0, demo: false, repeated: true };
   const cart = {
     familyId: i.familyId,
     items: [{ sku: "extra.lang", meta: { lang: i.lang } }],

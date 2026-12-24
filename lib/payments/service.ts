@@ -142,6 +142,8 @@ export interface CartInput {
   promo?: PromoOffer | null;
   /** Р6а: сумма, которую семья видит на экране. Вышла другая — заказ не создаём: «обновите страницу», с price_recheck — price_changed */
   expectKzt?: number;
+  /** Ц9: основной язык аудиокниги, купленной центром (у её права нет заказа) — первый язык книги */
+  audiobookMain?: string | null;
 }
 
 /** Л1f: заказ на 0 ₸ по промокоду — без провайдера (провайдер и режим заказа promo). */
@@ -425,10 +427,14 @@ export function createPayments(deps: PaymentsDeps) {
       const order = ent?.order_id ? await store.getOrder(ent.order_id) : null;
       if (order) return { order, created: false };
     }
+    // Ц9: сказку или язык уже оплатил центр — заказа у такого права нет, но второй раз не продаём
+    const fromCenter = (sku: string) => ents.some((e) => e.sku === sku && e.source === "org" && isActive(e, at));
+    if (i.items.some((it) => (it.sku === "extra.lang" ? fromCenter(`extra.lang.${it.meta?.lang}`) : it.sku === "extra.tale2" && fromCenter(it.sku)))) throw PaymentError.of("already_owned", "api.pay.alreadyOwned");
     // А4 (флаг audiobook_v1): аудиокнига — основной язык и язык дорожки A второй раз не продаём (прежний заказ); следующий
     // язык — только после основного (или в той же корзине); переозвучка — только после первичной озвучки на этом языке.
     if (i.items.some((it) => isAudiobookSku(it.sku))) {
-      const rights = audiobookRightsOf(ents, await store.ordersOf(i.familyId), at);
+      // Ц9: аудиокнигу купил центр с баланса — заказа у права нет, основной язык называет вызывающий ("" — не назвал: основа всё равно куплена)
+      const rights = audiobookRightsOf(ents, await store.ordersOf(i.familyId), at, fromCenter(AUDIOBOOK_SKU) ? (i.audiobookMain ?? "") : null);
       const baseInCart = i.items.some((it) => it.sku === AUDIOBOOK_SKU);
       for (const it of i.items.filter((x) => isAudiobookSku(x.sku))) {
         const b = audiobookBlock(rights, it, baseInCart);

@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import { regionAuthKeys } from "@/lib/auth/config";
 import { decryptField, encryptField } from "@/lib/auth/crypto";
 import { centerStore, type CenterActor } from "@/lib/db/centers";
-import { requireCenterBooksStore } from "@/lib/db/centers/books";
+import { requireCenterBooksStore, type NewElderRow, type SecondResult } from "@/lib/db/centers/books";
 import { familyRegion } from "@/lib/db/region-scope";
 import { dataRegion } from "@/lib/hosting";
 import { regionInfo } from "@/lib/regions/registry";
@@ -90,6 +90,8 @@ export async function listElders(orgId: string, today: string): Promise<ElderIte
 export interface TodayElder {
   id: string;
   name: string;
+  /** Ц9: год рождения из древа; у внесённых вручную его нет */
+  birthYear: number | null;
 }
 
 /** Для планшета: имена на сегодня. Ни телефона, ни других дней — их нет уже в выборке. */
@@ -99,7 +101,7 @@ export async function eldersForTablet(orgId: string, now: Date = new Date()): Pr
   const rows = await requireCenterBooksStore().eldersToday(orgId, await centerDay(orgId, now));
   return rows.flatMap((e) => {
     const name = decryptField(key, e.name_enc, aad(e.id, "name"));
-    return name ? [{ id: e.id, name }] : [];
+    return name ? [{ id: e.id, name, birthYear: e.birth_year }] : [];
   });
 }
 
@@ -114,30 +116,54 @@ export interface NewElderInput {
 
 export type ElderNote = "added" | "need_yes" | "need_name" | "bad_phone" | "bad_day" | "no_volunteer" | "not_ready";
 
-/** Внести человека. Галочки нет — не вносим: это проверяет сервер, а не только форма. */
-export async function addElder(orgId: string, input: NewElderInput, by: string | null, actor: CenterActor, now: Date = new Date()): Promise<ElderNote> {
-  if (!input.agreed) return "need_yes";
+type Checked = { note: ElderNote } | { row: NewElderRow };
+
+/** Одни и те же проверки у «Старейшин» и у второй книги: имя, телефон, день, галочка. Имя и телефон дальше идут только шифртекстом. */
+async function newRow(orgId: string, input: NewElderInput, by: string | null, actor: CenterActor, now: Date): Promise<Checked> {
+  if (!input.agreed) return { note: "need_yes" };
   const name = input.name.replace(/\s+/g, " ").trim().slice(0, 120);
-  if (!name) return "need_name";
+  if (!name) return { note: "need_name" };
   const phone = parsePhone(input.phone);
-  if (phone === undefined) return "bad_phone";
+  if (phone === undefined) return { note: "bad_phone" };
   const today = await centerDay(orgId, now);
   const visitOn = input.visitOn || null;
-  if (visitOn && (!isDay(visitOn) || visitOn < today || visitOn > addDays(today, 365))) return "bad_day";
+  if (visitOn && (!isDay(visitOn) || visitOn < today || visitOn > addDays(today, 365))) return { note: "bad_day" };
   const key = elderKey();
-  if (!key) return "not_ready";
+  if (!key) return { note: "not_ready" };
   const id = randomUUID();
-  const ok = await requireCenterBooksStore().addElder(orgId, {
-    id,
-    nameEnc: encryptField(key, name, aad(id, "name")),
-    phoneEnc: phone ? encryptField(key, phone, aad(id, "phone")) : null,
-    visitOn,
-    volunteerId: input.volunteerId || null,
-    deleteAfter: deleteAfter(visitOn, today),
-    by,
-    actor,
-  });
-  return ok ? "added" : "no_volunteer";
+  return {
+    row: {
+      id,
+      nameEnc: encryptField(key, name, aad(id, "name")),
+      phoneEnc: phone ? encryptField(key, phone, aad(id, "phone")) : null,
+      visitOn,
+      volunteerId: input.volunteerId || null,
+      deleteAfter: deleteAfter(visitOn, today),
+      by,
+      actor,
+    },
+  };
+}
+
+/** Внести человека. Галочки нет — не вносим: это проверяет сервер, а не только форма. */
+export async function addElder(orgId: string, input: NewElderInput, by: string | null, actor: CenterActor, now: Date = new Date()): Promise<ElderNote> {
+  const r = await newRow(orgId, input, by, actor, now);
+  if ("note" in r) return r.note;
+  return (await requireCenterBooksStore().addElder(orgId, r.row)) ? "added" : "no_volunteer";
+}
+
+/** Ц9 (§10.2): тот же список, но человек — из древа книги центра. Кто он, решает сервер по древу, а не форма (lib/centers/second.ts). */
+export async function addFromTree(
+  orgId: string,
+  from: { familyId: string; person: string; birthYear: number | null },
+  input: Omit<NewElderInput, "volunteerId">,
+  by: string | null,
+  actor: CenterActor,
+  now: Date = new Date(),
+): Promise<Exclude<ElderNote, "added" | "no_volunteer"> | SecondResult> {
+  const r = await newRow(orgId, { ...input, volunteerId: "" }, by, actor, now);
+  if ("note" in r) return r.note as Exclude<ElderNote, "added" | "no_volunteer">;
+  return requireCenterBooksStore().startSecond(orgId, { ...r.row, ...from });
 }
 
 /** Перенести день: «не пришёл» снова становится «ждём», а срок хранения считается от нового дня. */

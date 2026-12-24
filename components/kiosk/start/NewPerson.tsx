@@ -10,7 +10,7 @@ import { StartFlow, type StartAnswers } from "./StartFlow";
 
 const yes = (v: boolean) => (v ? "yes" : "no");
 
-export function NewPerson({ region, initialName, elderId, v3 = false }: { region?: string; initialName?: string; elderId?: string; v3?: boolean }) {
+export function NewPerson({ region, initialName, initialBirthYear, elderId, v3 = false }: { region?: string; initialName?: string; initialBirthYear?: number | null; elderId?: string; v3?: boolean }) {
   const leave = useLeave();
   const { t, locale } = useT();
   const [person, setPerson] = useState<FormData | null>(null);
@@ -33,7 +33,7 @@ export function NewPerson({ region, initialName, elderId, v3 = false }: { region
   return (
     <>
       <div hidden={person !== null}>
-        <ElderForm volunteers={[]} currentVolunteerId={null} v3={v3} region={region} initialName={initialName} submitLabel={t("cb.new.next")} onPerson={setPerson} />
+        <ElderForm volunteers={[]} currentVolunteerId={null} v3={v3} region={region} initialName={initialName} initialBirthYear={initialBirthYear} submitLabel={t("cb.new.next")} onPerson={setPerson} />
       </div>
       {person ? (
         <StartFlow

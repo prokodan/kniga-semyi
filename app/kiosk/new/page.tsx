@@ -31,7 +31,7 @@ export default async function KioskNewPage({ searchParams }: { searchParams: Pro
   const elder = tablet && elderId ? (await eldersForTablet(orgId).catch(() => [])).find((e) => e.id === elderId) : undefined;
   const form = (region?: string) =>
     tablet ? (
-      <NewPerson v3={v3} region={region} initialName={elder?.name} elderId={elder?.id} />
+      <NewPerson v3={v3} region={region} initialName={elder?.name} initialBirthYear={elder?.birthYear} elderId={elder?.id} />
     ) : (
       <ElderForm volunteers={volunteers.map((v) => ({ id: v.id, name: v.name }))} currentVolunteerId={current} v3={v3} region={region} />
     );

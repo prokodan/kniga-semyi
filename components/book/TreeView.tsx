@@ -71,6 +71,8 @@ export interface TreeLinks {
   recordPayer?: boolean;
   /** Р3а (флаг family_tree): в адрес /start идёт id человека (?person=) — сервер свяжет книги одного владельца; нет — адрес как раньше */
   recordPerson?: boolean;
+  /** Ц9 (флаг centers_v1): у центра та же кнопка ведёт на свою страницу второй книги — адрес без ?; нет поля — кнопки нет */
+  centerRecord?: string;
 }
 
 /** Р3в: слой «семья» (lib/tree/family-layer.ts) — всё, чего нет в самой модели древа. */
@@ -1207,6 +1209,11 @@ export function PersonSheet({
             ) : null
           ) : links.recordFrom !== null ? (
             <Link href={recordHref((links.recordPayer ?? links.secondBookOffer) ? links.recordFrom : null, familyName, n, startQuery, links.recordPerson)} className={`${linkRow} bg-seal font-semibold text-paper`} data-testid="record-story">
+              <span>{recordLabel(n, tt, locale)}</span>
+              <span>→</span>
+            </Link>
+          ) : links.centerRecord && !n.isViewer && !n.deathYear ? (
+            <Link href={`${links.centerRecord}?person=${n.id}`} className={`${linkRow} bg-seal font-semibold text-paper`} data-testid="center-record">
               <span>{recordLabel(n, tt, locale)}</span>
               <span>→</span>
             </Link>

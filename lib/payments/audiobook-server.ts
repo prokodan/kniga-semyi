@@ -8,7 +8,7 @@ import "server-only";
 // Продаётся только при payments_v2 и audiobook_v1 у семьи; языки — языки книги семьи из реестра (familyBookLangs).
 import { flagFor } from "@/lib/source-flag";
 import { env } from "@/lib/env";
-import { familyBookLangs } from "@/lib/pipeline/book-langs";
+import { familyBookLangs, familyBookLangsById } from "@/lib/pipeline/book-langs";
 import { hasVoice } from "@/lib/i18n/languages";
 import type { Family } from "@/lib/types";
 import {
@@ -102,12 +102,18 @@ export async function audiobookRights(familyId: string, fallbackMain: string | n
   return audiobookRightsOf(ents, orders, new Date(), fallbackMain);
 }
 
+/** Ц9: аудиокнигу купил центр с баланса (право source = org без заказа) — её основной язык = первый язык книги. */
+async function centerMain(familyId: string): Promise<string | null> {
+  const ents = await serverPayments().store.entitlementsOf(familyId);
+  return ents.some((e) => e.sku === AUDIOBOOK_SKU && e.source === "org" && !e.revoked_at) ? ((await familyBookLangsById(familyId))[0] ?? null) : null;
+}
+
 /**
  * Записи аудиокниги по правам семьи — через порт А1, идемпотентно (зовётся после оплаты и может зваться повторно: права —
- * правда, запись досоздаётся). Главы — по версии книги на момент вызова.
+ * правда, запись досоздаётся). Главы — по версии книги на момент вызова. fallbackMain (Ц9) — основной язык права без заказа.
  */
-export async function syncAudiobooks(familyId: string, port: AudiobookSalePort = audiobookSalePort()): Promise<number> {
-  const rights = await audiobookRights(familyId);
+export async function syncAudiobooks(familyId: string, port: AudiobookSalePort = audiobookSalePort(), fallbackMain: string | null = null): Promise<number> {
+  const rights = await audiobookRights(familyId, fallbackMain ?? (await centerMain(familyId)));
   const opens = audiobookOpens(rights);
   if (opens.length === 0) return 0;
   const edition = await serverPayments()
@@ -195,6 +201,7 @@ export async function buyAudiobook(i: {
     items: [item],
     idempotencyKey: `ab:${i.kind}:${i.family.id}:${i.lang}:${i.promo ? `p${i.promo.codeId.slice(0, 8)}:` : ""}${Math.floor(Date.now() / 60_000)}${sumKey(i.expectKzt)}`,
     ...(i.expectKzt !== undefined ? { expectKzt: i.expectKzt } : {}),
+    audiobookMain: familyBookLangs(i.family)[0] ?? null,
   };
   const r = i.promo ? await orderWithPromo(p, i.promo, cart) : await p.createOrder(cart);
   let order = r.order;

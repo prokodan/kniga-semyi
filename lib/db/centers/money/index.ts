@@ -36,10 +36,11 @@ export function memoryMoneyStore(): MemoryMoneyStore | null {
       const rows = (await bookRepoOrNull()?.chapterRows(familyId)) ?? [];
       return rows.filter((r) => r.status === "ready").map((r) => r.created_at).sort()[0] ?? null;
     },
-    grant: (familyId) => memoryPaymentsStore().grant([{ family_id: familyId, sku: CENTER.bookSku, source: "org", order_id: null }]),
+    grant: (familyId, sku = CENTER.bookSku) => memoryPaymentsStore().grant([{ family_id: familyId, sku, source: "org", order_id: null }]),
+    has: async (familyId, sku) => memoryPaymentsStore().entitlements.some((e) => e.family_id === familyId && e.sku === sku && !e.revoked_at),
     async revoke(familyId) {
       for (const e of memoryPaymentsStore().entitlements)
-        if (e.family_id === familyId && e.source === "org" && !e.revoked_at) Object.assign(e, { revoked_at: new Date().toISOString(), revoke_reason: "center_release" });
+        if (e.family_id === familyId && e.sku === CENTER.bookSku && e.source === "org" && !e.revoked_at) Object.assign(e, { revoked_at: new Date().toISOString(), revoke_reason: "center_release" });
     },
     linkOrg: async (familyId, ref) => communityStore()?.linkOrg(familyId, ref),
   }));

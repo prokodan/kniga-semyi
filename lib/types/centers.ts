@@ -215,6 +215,10 @@ export interface OrgElderRow {
   org_book_id: Uuid | null;
   delete_after: string;
   created_at: IsoDateTime;
+  /** Ц9: записывают из древа — чья это книга и какой человек в ней; обычный гость — null */
+  parent_id: Uuid | null;
+  parent_person: Uuid | null;
+  birth_year: number | null;
 }
 
 export interface OrgLinkRow {

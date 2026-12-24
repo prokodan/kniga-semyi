@@ -69,7 +69,7 @@ export default async function KioskQueuePage() {
   const today = new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long", weekday: "long", timeZone: "Asia/Almaty" });
 
   if (tablet) {
-    const elders = await eldersForTablet(orgId).catch(() => []);
+    const elders = (await eldersForTablet(orgId).catch(() => [])).map(({ id, name }) => ({ id, name })); // на экран очереди — только имена
     return <TodayPeople center={org.name} now={new Date().toISOString()} volunteer={volunteer?.name ?? null} elders={elders} items={items} v3={await designV3()} />;
   }
 

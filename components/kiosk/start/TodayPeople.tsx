@@ -17,7 +17,7 @@ interface Props {
   /** Сейчас, по часам сервера: день пишем на языке экрана */
   now: string;
   volunteer: string | null;
-  elders: TodayElder[];
+  elders: Pick<TodayElder, "id" | "name">[];
   items: QueueItem[];
   v3?: boolean;
 }
