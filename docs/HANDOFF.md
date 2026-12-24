@@ -30,7 +30,7 @@
 | Голос по QR | `/listen/<id>` — играет всю главу (основной ответ + уточнения) | публично |
 | Голоса главы по QR (#464, флаг `book_assembler`) | `/listen/chapter/<рассказчик>/<раздел>?s=<подпись>` — все голоса главы-раздела по порядку; один QR на главу в PDF | публично |
 | Киоск АКНЦ | `/kiosk` → `/kiosk/new`, `/kiosk/session/<id>`, `/kiosk/queue` | `KIOSK_PIN` |
-| Кабинет АКНЦ | `/center`, `/center/families`, `/center/volunteers`, `/center/archive` — только семьи киоска (#201) | `ADMIN_PIN` |
+| Кабинет АКНЦ | `/center`, `/center/families`, `/center/volunteers`, `/center/archive` — только семьи киоска (#201). С флагом `centers_v1` общий код спрашивает только `/center/aknc` | `CENTER_PIN` |
 | Пульт питча | `/admin` — ссылки и голоса фикстуры, «Сбросить фикстуру» | `ADMIN_PIN` |
 | Админка «Семьи» | `/admin/families` — все семьи: источник, главы, книга, цена, ссылки с токеном (#201) | `ADMIN_PIN` |
 | Админка ИИ | `/admin/ai` — расход, квоты, модели, переключатели | `ADMIN_PIN` |

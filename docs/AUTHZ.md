@@ -148,7 +148,7 @@ HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, ос
 | --- | --- | --- | --- |
 | руководитель `org_manager` | read С, edit С | read С | все, кроме `kiosk` и `kiosk_show`; `org_people`, `org_erase`, `org_leave` — R |
 | сотрудник `org_staff` | read С, edit С | read С | `org_view`, `org_archive`, `org_manage`, `org_books`, `org_elders`, `org_stats`, `org_help` |
-| админский режим `org_support` | — | — | `org_view`, `org_manage`, `org_stats`, `org_brand`, `org_tablets`, `org_people`; имён и текстов ему не отдаём |
+| админский режим `org_support` | — | — | `org_view`, `org_manage`, `org_stats`, `org_brand`, `org_tablets`; `org_people` — только суперадмин, вошедший кодом, R (#1870); имён и текстов ему не отдаём |
 | волонтёр на планшете | read Т, record Т | — | `kiosk`, `kiosk_show` |
 | планшет без кода `org_tablet` | — | — | `kiosk_show` |
 | ссылка семьи, книга у центра, `link_open = false` | — | — | — |
