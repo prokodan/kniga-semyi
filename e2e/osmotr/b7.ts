@@ -305,3 +305,13 @@ export async function slow(page: Page, n: number) {
   await c.send("Emulation.setCPUThrottlingRate", { rate: n });
   return () => c.detach().catch(() => undefined);
 }
+
+/** Экран записи новой книги: со второй книги в этом браузере сайт сначала спрашивает «Сейчас записываем … Верно?». */
+export async function zapis(page: Page, token: string) {
+  await page.goto(`/record/${token}`);
+  const da = page.getByRole("button", { name: "Да", exact: true });
+  const rec = page.getByRole("button", { name: "Начать запись" });
+  await da.or(rec).first().waitFor({ timeout: 30_000 });
+  if (await da.isVisible()) await da.click();
+  await rec.waitFor({ timeout: 20_000 });
+}

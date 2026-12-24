@@ -1,7 +1,7 @@
 // Б7: слабый планшет. Процессор медленнее в 4 и 6 раз (Chromium), кадры и долгие задачи. У раннера нет видеокарты: числа — для сравнения.
 import { bookFromTablet, center, LATER, ready, tablet, whole } from "../b33";
 import { mic, newBook, readyStories } from "../b31";
-import { eye, frames, look, slow } from "../b7";
+import { eye, frames, look, slow, zapis } from "../b7";
 import { expect, osmotr, type Osm } from "../stand";
 import type { Page } from "@playwright/test";
 
@@ -54,7 +54,7 @@ osmotr("Слабый планшет: семья", { role: "семья", timeoutM
   let n = 0;
   await zamer(osm, page, "Идёт запись", async () => {
     const g = await newBook(osm, page, { what: `планшет запись ${++n}` });
-    await page.goto(`/record/${g.token}`);
+    await zapis(page, g.token);
     await page.getByRole("button", { name: "Начать запись" }).click({ timeout: 40_000 });
     await expect(page.getByRole("button", { name: "Готово" })).toBeVisible({ timeout: 20_000 });
   });
@@ -83,7 +83,7 @@ osmotr("Слабый планшет: цена бесконечных анима�
     ["Для центров", page, () => page.goto("/centers")],
     ["Идёт запись", page, async () => {
       const g = await newBook(osm, page, { what: `цена ${Date.now() % 100000}` });
-      await page.goto(`/record/${g.token}`);
+      await zapis(page, g.token);
       await page.getByRole("button", { name: "Начать запись" }).click({ timeout: 40_000 });
       await expect(page.getByRole("button", { name: "Готово" })).toBeVisible({ timeout: 20_000 });
     }],

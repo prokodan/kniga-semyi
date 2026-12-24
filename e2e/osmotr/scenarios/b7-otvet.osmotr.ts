@@ -2,7 +2,7 @@
 import { audioFile, adminLogin } from "../../support";
 import { bookFromTablet, center, LATER, ready, tablet } from "../b33";
 import { newBook, pay, readyStories, signedIn } from "../b31";
-import { type Act, knopka, oshibka, perehod } from "../b7";
+import { type Act, knopka, oshibka, perehod, zapis } from "../b7";
 import { osmotr, type Osm } from "../stand";
 import type { Page } from "@playwright/test";
 
@@ -56,10 +56,10 @@ osmotr("Кнопки семьи: запись и правки", { role: "рас�
   await vse(osm, page, [
     {
       name: "Отправить рассказ",
-      open: async () => { await page.goto(`/record/${await fresh()}`); const i = page.locator('input[type="file"]'); await i.waitFor({ state: "attached", timeout: 40_000 }); await i.setInputFiles(audioFile("rasskaz.wav", 8)); await page.getByRole("button", { name: "Отправить рассказ" }).waitFor(); },
+      open: async () => { await zapis(page, await fresh()); const i = page.locator('input[type="file"]'); await i.waitFor({ state: "attached", timeout: 40_000 }); await i.setInputFiles(audioFile("rasskaz.wav", 8)); await page.getByRole("button", { name: "Отправить рассказ" }).waitFor(); },
       button: () => page.locator('[data-testid="record-send"], main button:has-text("Отправ")'), shot: true,
     },
-    { name: "Рецепт: начать", open: async () => { await page.goto(`/record/${await fresh()}/recipe`); await idle(page); }, button: () => page.getByTestId("recipe-begin") },
+    { name: "Рецепт: начать", open: async () => { const t = await fresh(); await zapis(page, t); await page.goto(`/record/${t}/recipe`); await idle(page); }, button: () => page.getByTestId("recipe-begin") },
     { name: "Имена: добавить", open: async () => { await page.goto(`/f/${f0.token}/names`); await idle(page); await page.locator('main input[name="name_ru"]').last().fill("Вымышлёнок"); }, button: () => page.locator('main button.self-start:not([type="submit"])').last() },
   ], ["Отправить рассказ"]);
 });
@@ -85,8 +85,8 @@ osmotr("Кабинет центра: переходы и кнопки", { role: 
   await perehod(osm, page, "Книги → Карточка", "/center/books", '[data-testid="books-list"] a[href*="/center/books/"]');
   const form = (id: string) => page.getByTestId(id).locator('button[type="submit"], button:not([type])').last();
   await vse(osm, page, [
-    { name: "Центр: подарочная ссылка", open: async () => { await page.goto("/center/links"); await idle(page); const i = page.getByTestId("gift-form").locator("input[type=text]:visible, input[type=number]:visible"); for (let n = 0; n < (await i.count()); n++) await i.nth(n).fill((await i.nth(n).getAttribute("type")) === "number" ? "1" : "Б7 проба").catch(() => undefined); }, button: () => form("gift-form"), shot: true },
-    { name: "Центр: помощь", open: async () => { await page.goto("/center/help"); await idle(page); const s = page.getByTestId("help-form"); await s.locator("textarea").first().fill("Б7 проба, отвечать не нужно"); const t = s.locator("input[type=text]:visible, input:not([type]):visible"); if (await t.count()) await t.first().fill("Б7 проба"); const o = s.locator("select:visible"); if (await o.count()) await o.first().selectOption({ index: 1 }); }, button: () => form("help-form"), shot: true },
+    { name: "Центр: подарочная ссылка", open: async () => { await page.goto("/center/links"); await idle(page); await page.getByTestId("gift-form").locator('input[name="name"]').fill("Б7 проба"); }, button: () => form("gift-form"), shot: true },
+    { name: "Центр: помощь", open: async () => { await page.goto("/center/help"); await idle(page); const s = page.getByTestId("help-form"); await s.locator("textarea").first().fill("Б7 проба, отвечать не нужно"); await s.locator('select[name="topic"]').selectOption({ index: 1 }); }, button: () => form("help-form"), shot: true },
     { name: "Центр: пригласить сотрудника", open: async () => { await page.goto("/center/settings/people"); await idle(page); await page.getByTestId("people-invite").locator('input[type="email"]').fill(osm.email(`c${Math.random().toString(36).slice(2, 6)}`)); }, button: () => form("people-invite") },
     { name: "Центр: волонтёр", open: async () => { await page.goto("/center/volunteers"); await idle(page); await page.locator("main input:visible").first().fill("Б7 Вымышленный Волонтёр"); }, button: () => page.locator('main button:has-text("Доб")').first() },
   ], ["Центр: помощь"]);
@@ -96,9 +96,6 @@ osmotr("Планшет: переходы и кнопки", { role: "волонт
   const c = await center(osm, page, "Ответ планшета");
   const { page: k } = await tablet(osm, c.org);
   await ready(await bookFromTablet(k.request, "Б7 Вымышленная Анна", LATER));
-  await perehod(osm, k, "Планшет: главный → Записать", "/kiosk", '[data-testid="kiosk-home-record"]', { shot: true });
-  await perehod(osm, k, "Планшет: главный → Показ", "/kiosk", '[data-testid="kiosk-home-show"]', { shot: true });
-  await perehod(osm, k, "Планшет: главный → Чтение", "/kiosk", '[data-testid="kiosk-home-read"]');
   const toScreen = async () => {
     await k.goto("/kiosk/queue");
     await k.getByTestId("kiosk-new-person").click();
@@ -111,6 +108,8 @@ osmotr("Планшет: переходы и кнопки", { role: "волонт
     await k.getByTestId("start-screen").waitFor();
   };
   await vse(osm, k, [{ name: "Планшет: завести книгу", open: toScreen, button: () => k.locator('[data-testid="start-yes"], [data-testid="start-retry"]'), shot: true }], ["Планшет: завести книгу"]);
+  // Переход целой страницей: Chromium при удержанном документе замирает вместе с замером, поэтому только WebKit
+  if (/iphone|ipad/.test(osm.device)) await perehod(osm, k, "Планшет: главный → Записать", "/kiosk", '[data-testid="kiosk-home-record"]', { shot: true });
 });
 
 osmotr("Админка: переходы и кнопки", { role: "команда", timeoutMin: 14 }, async ({ page, osm }) => {

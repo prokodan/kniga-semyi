@@ -1,7 +1,7 @@
 // Б7: экраны ожидания — что движется обычно и при «уменьшить движение».
 import { audioFile } from "../../support";
 import { db, must, newBook, readyStories } from "../b31";
-import { eye, look } from "../b7";
+import { eye, look, zapis } from "../b7";
 import { osmotr } from "../stand";
 
 osmotr("Экраны ожидания", { role: "семья", timeoutMin: 8 }, async ({ page, osm }) => {
@@ -20,7 +20,7 @@ osmotr("Экраны ожидания", { role: "семья", timeoutMin: 8 }, a
       }, { page, shot: raz === 1 });
       await osm.check(`Рассказ отправлен, ждём вопрос · ${m} · раз ${raz}`, async () => {
         const g = await newBook(osm, page, { what: `ожидание ${mode === "reduce" ? "м" : "о"}${raz}` });
-        await page.goto(`/record/${g.token}`);
+        await zapis(page, g.token);
         const i = page.locator('input[type="file"]');
         await i.waitFor({ state: "attached", timeout: 40_000 });
         await i.setInputFiles(audioFile("rasskaz.wav", 8));
