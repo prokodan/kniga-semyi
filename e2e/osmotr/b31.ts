@@ -143,7 +143,8 @@ export async function mic(page: Page, seconds = 10) {
       static isTypeSupported(m: string) { return /^audio\/(mp4|webm)/.test(m); }
       state = "inactive"; mimeType: string; part = 0; timer: ReturnType<typeof setInterval> | null = null;
       ondataavailable: ((e: { data: Blob }) => void) | null = null; onstop: (() => void) | null = null; onerror: (() => void) | null = null;
-      constructor(_s: unknown, o?: { mimeType?: string }) { this.mimeType = o?.mimeType ?? "audio/mp4"; }
+      stream: unknown;
+      constructor(s: unknown, o?: { mimeType?: string }) { this.stream = s; this.mimeType = o?.mimeType ?? "audio/mp4"; }
       emit(all = false) {
         const end = all ? PARTS : Math.min(PARTS, this.part + 1);
         if (end <= this.part) return;
