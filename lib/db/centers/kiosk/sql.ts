@@ -1,16 +1,18 @@
 import "server-only";
 // Ц4: планшеты, дни и коды волонтёров на Kysely. Контракт — ./types.ts, двойник в памяти — ./memory.ts.
-import { sql } from "kysely";
+import { expressionBuilder } from "kysely";
 import { AKNC, isOrgId } from "@/lib/centers/ids";
 import type { DayCloser, TabletMode } from "@/lib/types";
 import { withTx, type DbOrTx } from "../../sql/core";
+import type { DB } from "../../sql/schema";
 import { writeEvent } from "../sql";
 import type { CenterActor } from "../types";
 import { PAUSE_EVENT, TOUCH_MS, type CodeRules, type CodeTry, type NewTabletCode, type OpenDayRow, type SetCode, type TabletCard, type TabletStore, type VolunteerCard } from "./types";
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const eb = expressionBuilder<DB, "kiosk_volunteers">();
 /** Волонтёр без центра — АКНЦ (строки до Ц1). */
-const ORG_OF = sql<string>`coalesce(org_id, ${sql.lit(AKNC)})`;
+const ORG_OF = eb.fn.coalesce("org_id", eb.val(AKNC));
 const isUnique = (e: unknown) => (e as { code?: string })?.code === "23505";
 
 export class SqlTabletStore implements TabletStore {
