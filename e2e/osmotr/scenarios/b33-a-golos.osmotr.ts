@@ -194,6 +194,22 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     await p.waitForTimeout(1_000);
     osm.note(`фраза на экране: ${await p.evaluate((x) => { const e = document.getElementById(x); if (!e) return "нет такой карточки"; const r = e.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0 ? "да" : `нет, ${Math.round(r.top)} px`; }, id)}`);
   }, { page: p });
+  await osm.check("10-99: «Пересинтезировать только их»", async () => {
+    await p.goto("/admin/voice?lang=ko");
+    await idle(p);
+    const all = async () => new Map((await must<{ hash: string; updated_at: string; used_model: string | null }[]>("дубли", db().from("voice_clips").select("hash, take, updated_at, used_model").eq("kind", "library").eq("status", "ready").order("hash").limit(1000))).map((c) => [c.hash, c]));
+    const was = await all();
+    osm.note(`с чужой моделью до: ${(await db().from("voice_clips").select("hash", { count: "exact", head: true }).eq("used_model", "drugaya-model")).count}`);
+    await p.getByRole("button", { name: "Пересинтезировать только их" }).click();
+    await p.waitForTimeout(2_000);
+    osm.note(`сразу: ${flat(await p.locator("#unity").innerText()).slice(0, 300)}`);
+    await osm.step("Пересинтез идёт", async () => undefined, { page: p });
+    await p.waitForTimeout(40_000);
+    await p.goto("/admin/voice?lang=ko");
+    osm.note(`потом: ${flat(await p.locator("#unity").innerText()).slice(0, 300)}`);
+    const now = await all();
+    osm.note(`с чужой моделью после: ${(await db().from("voice_clips").select("hash", { count: "exact", head: true }).eq("used_model", "drugaya-model")).count}; из первой тысячи дублей пропало ${[...was.keys()].filter((h) => !now.has(h)).length}, другими стали ${[...was].filter(([h, c]) => now.get(h) && now.get(h)!.updated_at !== c.updated_at).length}`);
+  }, { page: p });
 });
 
 osmotr("10-103 Слова семьи в «Голосе»", { role: "лаборатория" }, async ({ page, osm }) => {
