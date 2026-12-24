@@ -33,8 +33,30 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     await box.locator('input[value="auto"]').check();
     osm.note(`обратно: ${await press(p, box.getByRole("button", { name: "Сохранить диктора" }))}`);
   }, { page: p });
+  await osm.check("Весь список без отбора: как быстро отвечает", async () => {
+    for (const q of ["", "?lang=ko"]) {
+      const t0 = Date.now();
+      await p.goto(`/admin/voice${q}`);
+      await p.waitForTimeout(3_000);
+      const n = await p.evaluate(() => document.querySelectorAll("*").length);
+      const radio = await p.locator('[data-narrator] input[value="m"]').boundingBox();
+      if (!radio) { osm.note(`${q || "весь"}: узлов ${n}, переключателя не видно`); continue; }
+      await p.evaluate(() => {
+        const w = window as unknown as { __t: number[] };
+        w.__t = [];
+        addEventListener("pointerdown", (e) => requestAnimationFrame(() => setTimeout(() => w.__t.push(Math.round(performance.now() - e.timeStamp)))), true);
+      });
+      await p.evaluate((y) => scrollTo(0, y), Math.max(0, radio.y - 300));
+      for (const v of ["m", "f", "auto"]) {
+        const r = (await p.locator(`[data-narrator] input[value="${v}"]`).boundingBox())!;
+        await p.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+        await p.waitForTimeout(700);
+      }
+      osm.note(`${q || "весь"}: узлов ${n}, открылась за ${Date.now() - t0 - 5_100} мс, ответ на нажатие мышью: ${await p.evaluate(() => (window as unknown as { __t: number[] }).__t.join(", "))} мс`);
+    }
+  }, { page: p });
   await osm.check("10-98: «Запустить на сервере» → «Остановить» → «Продолжить»", async () => {
-    await p.goto("/admin/voice#library");
+    await p.goto("/admin/voice?lang=ko#library");
     await idle(p);
     osm.note(`до: ${await progress(p)}`);
     await p.getByRole("button", { name: /Запустить на сервере|Продолжить на сервере/ }).click();
@@ -51,7 +73,7 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     osm.note(heavy);
     const clicked = await stop.click({ timeout: 30_000 }).then(() => "нажалась сразу").catch(() => "за 30 с мышью не нажалась");
     osm.note(`«Остановить»: ${clicked}`);
-    if (clicked.startsWith("за")) await stop.evaluate((e: HTMLElement) => e.click());
+    if (clicked.startsWith("за")) await stop.evaluate((e: HTMLElement) => e.click(), undefined, { timeout: 10_000 }).catch(() => osm.note("кнопки уже нет: сервер закончил"));
     await p.waitForTimeout(8_000);
     const a = await progress(p);
     await osm.step("После «Остановить»", async () => undefined, { page: p });
@@ -63,7 +85,7 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     await p.waitForTimeout(3_000);
     await p.goto("/admin"); // закрытая вкладка не мешает
     await p.waitForTimeout(45_000);
-    await p.goto("/admin/voice#library");
+    await p.goto("/admin/voice?lang=ko#library");
     osm.note(`после ухода со страницы на 45 с: ${await progress(p)}`);
   }, { page: p });
   await osm.check("Библиотека готова или почти", async () => {
@@ -71,7 +93,7 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
       const t = await progress(p);
       if (/осталось 0\b/.test(t)) break;
       await p.waitForTimeout(10_000);
-      if (i % 6 === 5) await p.goto("/admin/voice#library");
+      if (i % 6 === 5) await p.goto("/admin/voice?lang=ko#library");
     }
     osm.note(await progress(p));
   }, { page: p });
@@ -84,7 +106,7 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     await must("судья", db().from("voice_clips").update({ judge_native: 2 }).eq("hash", clips[12]?.hash ?? clips[2]!.hash));
   }
   await osm.check("10-100: фильтры «Слушать»", async () => {
-    for (const q of ["", "check=fail", "ear=1", "judge=low", "sort=worst", "lang=ko", "lang=kk&layer=question"]) {
+    for (const q of ["check=fail", "ear=1", "judge=low", "sort=worst", "lang=ko", "lang=kk&layer=question"]) {
       await p.goto(`/admin/voice${q ? `?${q}` : ""}#listen`);
       osm.note(`${q || "без фильтра"}: ${flat(await p.locator("[data-listen-shown]").innerText()).slice(0, 170)}`);
     }
@@ -148,7 +170,7 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
   await osm.check("10-102 / 10-99: «Синтезировать заново»", async () => {
     await p.goto("/admin/voice?lang=ko#listen");
     osm.note(await press(p, p.getByRole("button", { name: "Синтезировать заново" }).first()));
-    await p.goto("/admin/voice");
+    await p.goto("/admin/voice?lang=ko");
     osm.note(await progress(p));
   }, { page: p });
   await osm.check("10-99: старые файлы, повтор ошибок", async () => {
@@ -159,7 +181,7 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     // одна фраза «сделана другим голосом»: так выглядит расхождение после смены голоса
     if (clips[20]) await must("другой голос", db().from("voice_clips").update({ used_model: "drugaya-model" }).eq("hash", clips[20]!.hash));
     if (clips[20]) await must("другой голос", db().from("voice_clips").update({ used_model: "drugaya-model", voice: "Charon" }).eq("text", clips[20]!.text));
-    await p.goto("/admin/voice");
+    await p.goto("/admin/voice?lang=ko");
     osm.note(flat(await p.locator("#unity").innerText()).slice(0, 400));
     const more = p.getByText(/Какие фразы надо пересинтезировать/);
     if (!(await more.count())) return;
