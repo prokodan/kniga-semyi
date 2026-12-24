@@ -38,3 +38,6 @@ export const retryAt = (askedAt: string): string => new Date(Date.parse(askedAt)
  */
 export const canAsk = (row: Pick<OrgBookRow, "custody" | "link_open" | "origin" | "show_staff" | "show_screen">): boolean =>
   !row.show_staff && !row.show_screen && (row.custody === "family" || (row.custody === "center" && row.link_open && row.origin === "legacy"));
+
+/** Книга у семьи, а аккаунта-владельца уже нет (его удалили): по ссылке отвечает та же семья — для правил показа это ответ владельца. */
+export const answeredBy = (custody: OrgBookRow["custody"], by: "owner" | "narrator"): "owner" | "narrator" => (custody === "family" ? "owner" : by);

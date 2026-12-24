@@ -115,7 +115,7 @@ function kysely(): Made {
       await db.insertInto("stories").values({ family_id: f, storyteller_id: st.id, status: "ready", ...o }).execute();
     },
     askedAgo: async (f, days) => void (await pg.query("update org_books set asked_at = now() - make_interval(days => $2) where family_id = $1", [f, days])),
-    remove: async (f) => void (await new SqlFamilyDeleteRows(db).deleteFamily(f)),
+    remove: async (f) => void (await new SqlFamilyDeleteRows(db).deleteFamily(f, true)),
     actions: async (org) => (await pg.query<{ action: string }>("select action from org_events where org_id = $1 order by id", [org])).rows.map((r) => r.action),
   };
 }

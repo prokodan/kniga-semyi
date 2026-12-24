@@ -9,6 +9,7 @@ import { getFamilyByToken } from "@/lib/db/access";
 import { healFamily } from "@/lib/pipeline/heal";
 import { prepareWelcomeVoice, welcomeState } from "@/lib/welcome/server";
 import { OwnerBanner } from "@/app/account/_ui/OwnerBanner";
+import { AccessQuestion } from "@/app/account/center-access/AccessQuestion";
 import { ReportProblem, TestBanner } from "@/components/feedback/ReportProblem";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { BookHubPage } from "./BookHubPage";
@@ -25,10 +26,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 // Главная семьи по ссылке /f/<token> — хаб книжного модуля (U1, #770). Чат 2C-7 (#922): прежней страницы без хаба
 // (главы-разделы сплошным текстом, блок «Решения» на странице) больше нет — у всех хаб, глава — своей страницей.
-export default async function FamilyPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string }> }) {
+export default async function FamilyPage({ params, searchParams }: { params: Promise<{ token: string }>; searchParams: Promise<{ new?: string; access?: string }> }) {
   const { token } = await params;
   await toFamilyRegion(token, `/f/${token}`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
-  const { new: isNew } = await searchParams;
+  const { new: isNew, access } = await searchParams;
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   // #577: семья без согласия (создана админкой / кабинетом АКНЦ / до галочки) — сначала запасной экран
@@ -52,6 +53,7 @@ export default async function FamilyPage({ params, searchParams }: { params: Pro
     <>
       <TestBanner familyId={view.family.id} labs={view.family.labs} />
       <OwnerBanner familyId={view.family.id} token={token} />
+      <AccessQuestion familyId={view.family.id} token={token} note={access} />
       <BookHubPage token={token} family={view} isNew={Boolean(isNew)} welcome={welcome} readOnly={readOnly} v3={v3} />
       <ReportProblem page="book" token={token} />
     </>

@@ -36,6 +36,7 @@ import {
   scheduleDeletionAction,
 } from "./actions";
 import { ReportProblem } from "@/components/feedback/ReportProblem";
+import { CenterShow } from "./_ui/CenterShow";
 import { InviteForm } from "./_ui/InviteForm";
 import { OwnerLinkForm } from "./_ui/OwnerLinkForm";
 import { TransferForm } from "./_ui/TransferForm";
@@ -182,6 +183,7 @@ export default async function BookCabinetPage({ params, searchParams }: { params
 
       {people && <Members id={id} people={people} membersOk={rights.membersOk} fresh={actor.fresh} owner={rights.owner} />}
       {rights.owner && flag("family_tree") ? <NarratorTreeSection id={id} /> : null}
+      {rights.owner ? <CenterShow familyId={id} /> : null}
 
       {!d ? (
         <p className={c.note}>{t("acc.book.noCabinet")}</p>

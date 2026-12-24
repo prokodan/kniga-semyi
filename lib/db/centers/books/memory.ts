@@ -5,7 +5,7 @@ import { AKNC, isOrgId } from "@/lib/centers/ids";
 import type { BookPlan, Family, OrgBookRow, OrgElderRow, Story, Storyteller } from "@/lib/types";
 import type { MemoryCenterStore } from "../memory";
 import type { CenterActor } from "../types";
-import { canAsk, progressOf, retryAt } from "./rules";
+import { answeredBy, canAsk, progressOf, retryAt } from "./rules";
 import type { Answer, AskResult, CenterBooksStore, CenterListRow, ElderPatch, ElderToday, GoneBook, NewElderRow, OpenRequest, Purged, Wants } from "./types";
 
 export interface MemoryBooksDeps {
@@ -171,7 +171,7 @@ export class MemoryCenterBooksStore implements CenterBooksStore {
     const row = await this.live(familyId);
     const req = row && this.requests.find((r) => r.id === requestId && r.org_book_id === row.id && !r.answer);
     if (!row || !req) return false;
-    if (a.yes && !(await this.center.setShow(row.org_id, familyId, { staff: req.wants.staff || null, screen: req.wants.screen || null, by: a.by, actor: a.actor }))) return false;
+    if (a.yes && !(await this.center.setShow(row.org_id, familyId, { staff: req.wants.staff || null, screen: req.wants.screen || null, by: answeredBy(row.custody, a.by), actor: a.actor }))) return false;
     for (const r of this.requests) if (r.org_book_id === row.id && !r.answer) r.answer = a.yes ? "yes" : "no";
     this.write(row.org_id, a.actor, a.yes ? "access_yes" : "access_no", `book:${row.id}`);
     return true;

@@ -2,6 +2,7 @@
 // Вкладка «Архив АКНЦ» — только семьи с archive_consent = true. Демо-семьи скрываются фильтром.
 // #201: в кабинете только книги этого центра; семьи /start — в нашей админке /admin/families.
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { Notice } from "@/components/admin/ui";
 import { FamilyCard } from "@/components/center/Readouts";
 import { CenterShell } from "@/components/center/Shell";
@@ -15,6 +16,7 @@ import type { BookView } from "@/lib/book/view/types";
 import { CV3 } from "@/components/center/v3";
 import { cabinetV3 } from "@/lib/centers/look";
 import { namesHidden } from "@/lib/centers/support";
+import { orgVisit } from "@/lib/authz/server";
 import { centerMeta, orgTitle } from "@/lib/centers/title";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +31,8 @@ const VIEWS: { view: FamilyView; label: string }[] = [
 
 export default async function CenterFamiliesPage({ searchParams }: { searchParams: Search }) {
   const orgId = await requireCenter();
+  // Ц5 (флаг centers_v1): руководителю и сотрудникам — новый список «Книги»; этот остаётся общему PIN, команде и неработающему центру
+  if ((await orgVisit("center", "org_books")).verdict === "ok") redirect("/center/books");
   const org = await orgTitle(orgId);
   // Д4a (флаг design_v3): вид v3 — фильтр «таблетками», семьи карточками v3; данные и действия те же
   const v3 = await cabinetV3();

@@ -1,6 +1,6 @@
 import "server-only";
-// Ц2: заготовка. Тело run пишет Ц5 (docs/v3/CENTERS.md §14.3); имя, расписание и строка в docs/JOBS.md — уже здесь, реестр не трогаем.
-// Тяжёлые модули грузить внутри run: реестр читает каждый тик.
+// Ц5 (docs/v3/CENTERS.md §3.8, РД-01): ночная уборка чужих имён и телефонов — старейшины, которые не пришли, и получатели подарков.
+// Повтор безопасен: второй раз удалять нечего. В заметке — только числа. Тяжёлые модули грузятся внутри run: реестр читает каждый тик.
 import type { JobDef } from "@/lib/jobs/types";
 import { centersOn } from "../on";
 
@@ -15,7 +15,13 @@ export function elderJobs(): JobDef[] {
       maxAttempts: 1,
       enabled: () => centersOn(),
       async run() {
-        return { note: { skipped: "soon" } };
+        const { requireCenterBooksStore } = await import("@/lib/db/centers/books");
+        const { orgDay } = await import("../elders");
+        const { CENTER } = await import("../settings");
+        const now = new Date();
+        // день — по UTC: у центра восточнее он уже наступил, у центра западнее строка проживёт на ночь дольше
+        const done = await requireCenterBooksStore().purge(orgDay("UTC", now), new Date(now.getTime() - CENTER.recipientDays * 86_400_000).toISOString());
+        return { note: { ...done } };
       },
     },
   ];

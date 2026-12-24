@@ -10,12 +10,12 @@ import { centerOf, inCenter } from "@/lib/centers/books";
 import { createBookIn } from "@/lib/centers/create";
 import { AKNC } from "@/lib/centers/ids";
 import { centersOn } from "@/lib/centers/on";
-import { memoryCenterStore, type MemoryCenterStore } from "@/lib/db/centers";
+import { memoryCenterStore, type CenterActor, type MemoryCenterStore } from "@/lib/db/centers";
 import { kioskDbStore } from "@/lib/db/api";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { familyConsents } from "@/lib/consent";
-import { buildQueue, KioskError, oldKioskOf, toNewFamily, type KioskStore, type NewElder } from "@/lib/db/api/kiosk/core";
+import { againAnswers, buildQueue, KioskError, oldKioskOf, toCenterBook, toNewFamily, type KioskStore, type NewElder } from "@/lib/db/api/kiosk/core";
 
 export * from "@/lib/db/api/kiosk/core";
 
@@ -60,14 +60,13 @@ export class MemoryKioskStore implements KioskStore {
     const centers = this.centers();
     let res: { family: Family; storyteller: Storyteller };
     if (centers) {
-      const made = await createBookIn(centers, orgId, {
-        family: toNewFamily(input),
-        origin: "kiosk",
-        linkOpen: orgId === AKNC,
-        volunteerId: input.volunteerId ?? null,
-        actor: { kind: "pin", ref: input.volunteerId ?? null },
-      });
-      if (made.repeated) throw new KioskError("not_found", "Книга не создана"); // без ключа повтора не бывает
+      const made = await createBookIn(centers, orgId, toCenterBook(orgId, input));
+      if (made.repeated) {
+        const view = made.book.family_id ? await this.getElder(orgId, made.book.family_id) : null;
+        if (!view?.storyteller) throw new KioskError("not_found", "Книга не найдена");
+        await againAnswers(centers, orgId, made.book, input);
+        return { family: view.family, storyteller: view.storyteller };
+      }
       res = made;
     } else {
       // centers_v1: off — прежний путь АКНЦ
@@ -92,9 +91,9 @@ export class MemoryKioskStore implements KioskStore {
     return f ? this.families.getFamilyById(f.id) : null;
   }
 
-  async setArchiveConsent(orgId: string, familyId: string, consent: boolean) {
+  async setArchiveConsent(orgId: string, familyId: string, consent: boolean, actor: CenterActor = { kind: "pin" }) {
     const centers = this.centers();
-    if (centers) return (await centers.setShow(orgId, familyId, { staff: consent, screen: consent, by: "narrator", actor: { kind: "pin" } })) !== null;
+    if (centers) return (await centers.setShow(orgId, familyId, { staff: consent, screen: consent, by: "narrator", actor })) !== null;
     const [f] = await this.own(orgId, [familyId]);
     if (!f) return false;
     f.archive_consent = consent;

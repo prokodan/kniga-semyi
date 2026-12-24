@@ -126,7 +126,7 @@ const load = async (file: string): Promise<Page> => ((await import(/* @vite-igno
 const PAGES: Record<string, string> = {
   "app/center/page.tsx": "mspt",
   "app/center/setup/page.tsx": "mspt",
-  "app/center/families/page.tsx": "mspt",
+  "app/center/families/page.tsx": "pt", // Ц5: m и s — на новый список (MOVED)
   "app/center/books/page.tsx": "ms",
   "app/center/books/[id]/page.tsx": "ms",
   "app/center/elders/page.tsx": "ms",
@@ -144,6 +144,8 @@ const PAGES: Record<string, string> = {
   "app/center/settings/log/page.tsx": "mt",
   "app/center/settings/leave/page.tsx": "m",
 };
+/** Прежний адрес раздела: эту роль он ведёт на новый. */
+const MOVED: Record<string, { who: string; to: string }> = { "app/center/families/page.tsx": { who: "ms", to: "/center/books" } };
 /** Своя проверка: приглашение открывают по ссылке, древо — отдельный тест ниже. */
 const OWN = ["app/center/join/[token]/page.tsx", "app/center/tree/[familyId]/page.tsx"];
 
@@ -188,7 +190,8 @@ describe("роль × страница", () => {
       desk.memberRows.length = 0;
       enter();
       const html = await open(page, { id: ids[A]!.family });
-      if (!roles.includes(who)) expect(html, who).toBe("404");
+      if (MOVED[file]?.who.includes(who)) expect(html, who).toBe(`→ ${MOVED[file].to}`);
+      else if (!roles.includes(who)) expect(html, who).toBe("404");
       else expect(html, who).toContain("<h1");
       // ни одного имени другого центра; команде и общему PIN не видно и имён этого
       for (const name of NAMES[B]!) expect(html, `${who}: ${name}`).not.toContain(name);
@@ -209,14 +212,14 @@ describe("роль × страница", () => {
 });
 
 describe("свой центр — только из входа", () => {
-  const families = () => load("app/center/families/page.tsx");
+  const books = () => load("app/center/books/page.tsx");
 
   it("подмена ks_org на чужой центр ничего не открывает", async () => {
     login([A, "manager"]);
     for (const foreign of [B, AKNC, "нет-такого"]) {
       jar.set(ORG_COOKIE, foreign);
-      const html = await open(await families());
-      expect(html).toContain(NAMES[A]![0]);
+      const html = await open(await books());
+      expect(html).toContain(NAMES[A]![1]);
       for (const name of NAMES[B]!) expect(html).not.toContain(name);
       const json = await (await summary(new Request("http://x/api/center/summary"))).text();
       for (const name of NAMES[B]!) expect(json).not.toContain(name);
@@ -225,15 +228,18 @@ describe("свой центр — только из входа", () => {
 
   it("сняли сотрудника — следующий запрос уже без доступа: и страница, и ручка", async () => {
     login([A, "staff"]);
-    expect(await open(await families())).toContain(NAMES[A]![0]);
+    expect(await open(await books())).toContain(NAMES[A]![1]);
     desk.memberRows[0]!.removed_at = new Date().toISOString();
-    expect(await open(await families())).toBe("→ /center");
+    expect(await open(await books())).toBe("→ /center");
     expect((await volunteers()).status).toBe(401);
   });
 
   it("древо и книга чужого центра — 404", async () => {
     const tree = await load("app/center/tree/[familyId]/page.tsx");
+    const card = await load("app/center/books/[id]/page.tsx");
     login([A, "manager"]);
+    expect(await open(card, { id: ids[A]!.family })).toContain(NAMES[A]![1]);
+    for (const id of [ids[B]!.family, randomUUID(), "нет-такой"]) expect(await open(card, { id })).toBe("404");
     expect(await open(tree, { familyId: ids[B]!.family })).toBe("404");
     support(A);
     expect(await open(tree, { familyId: ids[A]!.family })).toBe("404");

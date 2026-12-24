@@ -59,6 +59,9 @@ export function ElderForm({
   currentVolunteerId,
   v3 = false,
   region,
+  onPerson,
+  initialName,
+  submitLabel,
 }: {
   volunteers: { id: string; name: string }[];
   currentVolunteerId: string | null;
@@ -66,6 +69,11 @@ export function ElderForm({
   v3?: boolean;
   /** С1 (флаг country_gate_v1): ответ «Где живёт рассказчик?» — уходит скрытым полем */
   region?: string;
+  /** Ц5 (планшет центра): карточку никуда не отправляем, а отдаём вопросам StartFlow; волонтёр известен по открытому дню */
+  onPerson?: (form: FormData) => void;
+  /** Имя из списка «Ждём сегодня» */
+  initialName?: string;
+  submitLabel?: string;
 }) {
   const router = useRouter();
   const [volunteerId, setVolunteerId] = useState<string | null>(
@@ -97,6 +105,10 @@ export function ElderForm({
     const form = new FormData(e.currentTarget);
     form.delete("photoFile");
     if (photo) form.set("photo", photo.blob, "photo.jpg");
+    if (onPerson) {
+      onPerson(form);
+      return;
+    }
     if (newVolunteer) form.delete("volunteerId");
     else if (volunteerId) form.set("volunteerId", volunteerId);
     if (!newVolunteer && !volunteerId) {
@@ -128,7 +140,7 @@ export function ElderForm({
       <div className="flex flex-col gap-5">
         <label className={label}>
           Как зовут старейшину
-          <input name="name" required maxLength={120} className={field} placeholder="Ким Мария Петровна" autoComplete="off" />
+          <input name="name" required maxLength={120} defaultValue={initialName} className={field} placeholder="Ким Мария Петровна" autoComplete="off" />
         </label>
         <div className="grid grid-cols-2 gap-4">
           <label className={label}>
@@ -149,39 +161,41 @@ export function ElderForm({
           <input name="nameKo" maxLength={120} className={field} placeholder="김마리아" lang="ko" />
         </label>
 
-        <fieldset className={v3 ? KV3.card : cardCls("deep", "md", "flex flex-col gap-3")}>
-          <legend className={v3 ? "px-1 text-elder text-paper" : "px-1 text-elder text-ink"}>Кто ведёт запись</legend>
-          {!newVolunteer && (
-            <div className="flex flex-wrap gap-3">
-              {volunteers.map((v) => (
-                <button
-                  key={v.id}
-                  data-testid="kiosk-volunteer"
-                  type="button"
-                  aria-pressed={volunteerId === v.id}
-                  onClick={() => setVolunteerId(v.id)}
-                  className={volunteerId === v.id ? primary : ghost}
-                >
-                  {volunteerId === v.id ? "✓ " : ""}
-                  {v.name}
+        {onPerson ? null : (
+          <fieldset className={v3 ? KV3.card : cardCls("deep", "md", "flex flex-col gap-3")}>
+            <legend className={v3 ? "px-1 text-elder text-paper" : "px-1 text-elder text-ink"}>Кто ведёт запись</legend>
+            {!newVolunteer && (
+              <div className="flex flex-wrap gap-3">
+                {volunteers.map((v) => (
+                  <button
+                    key={v.id}
+                    data-testid="kiosk-volunteer"
+                    type="button"
+                    aria-pressed={volunteerId === v.id}
+                    onClick={() => setVolunteerId(v.id)}
+                    className={volunteerId === v.id ? primary : ghost}
+                  >
+                    {volunteerId === v.id ? "✓ " : ""}
+                    {v.name}
+                  </button>
+                ))}
+                <button type="button" onClick={() => setNewVolunteer(true)} className={ghost}>
+                  + Я новый волонтёр
                 </button>
-              ))}
-              <button type="button" onClick={() => setNewVolunteer(true)} className={ghost}>
-                + Я новый волонтёр
-              </button>
-            </div>
-          )}
-          {newVolunteer && (
-            <div className="flex flex-col gap-3">
-              <input name="volunteerName" required minLength={2} maxLength={80} className={field} placeholder="Ваше имя" autoComplete="off" />
-              {volunteers.length > 0 && (
-                <button type="button" onClick={() => setNewVolunteer(false)} className={v3 ? `${KV3.quiet} self-start underline` : buttonCls("quiet", "kiosk", "self-start underline")}>
-                  Выбрать из списка
-                </button>
-              )}
-            </div>
-          )}
-        </fieldset>
+              </div>
+            )}
+            {newVolunteer && (
+              <div className="flex flex-col gap-3">
+                <input name="volunteerName" required minLength={2} maxLength={80} className={field} placeholder="Ваше имя" autoComplete="off" />
+                {volunteers.length > 0 && (
+                  <button type="button" onClick={() => setNewVolunteer(false)} className={v3 ? `${KV3.quiet} self-start underline` : buttonCls("quiet", "kiosk", "self-start underline")}>
+                    Выбрать из списка
+                  </button>
+                )}
+              </div>
+            )}
+          </fieldset>
+        )}
       </div>
 
       <div className="flex flex-col gap-4">
@@ -211,7 +225,7 @@ export function ElderForm({
 
       {error && <p className={v3 ? `${KV3.error} lg:col-span-2` : cardCls("paper", "md", "text-elder text-danger lg:col-span-2", "border-danger/40")}>{error}</p>}
       <button type="submit" disabled={busy} className={`${primary} lg:col-span-2`}>
-        {busy ? "Сохраняем…" : "Дальше — согласие и запись"}
+        {busy ? "Сохраняем…" : (submitLabel ?? "Дальше — согласие и запись")}
       </button>
     </form>
   );

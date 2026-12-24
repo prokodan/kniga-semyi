@@ -6,7 +6,7 @@ import { withTx, type DbOrTx } from "../../sql/core";
 import { ofCenter, volunteersOf } from "../query";
 import { logEvent, rowForUpdate, SqlCenterStore, writeEvent } from "../sql";
 import { BOOK_COLS, type CenterActor } from "../types";
-import { canAsk, progressOf, retryAt, type StoryMark } from "./rules";
+import { answeredBy, canAsk, progressOf, retryAt, type StoryMark } from "./rules";
 import type { Answer, AskResult, CenterBooksStore, CenterListRow, ElderPatch, ElderToday, GoneBook, NewElderRow, OpenRequest, Purged, Wants } from "./types";
 
 const ELDER_COLS = ["id", "org_id", "name_enc", "phone_enc", "visit_on", "volunteer_id", "status", "agreed_at", "org_book_id", "delete_after", "created_at"] as const;
@@ -236,7 +236,7 @@ export class SqlCenterBooksStore implements CenterBooksStore {
         .executeTakeFirst();
       if (!req) return false;
       if (a.yes) {
-        const change = { staff: req.want_staff || null, screen: req.want_screen || null, by: a.by, actor: a.actor };
+        const change = { staff: req.want_staff || null, screen: req.want_screen || null, by: answeredBy(row.custody, a.by), actor: a.actor };
         if (!(await new SqlCenterStore(tx).setShow(row.org_id, familyId, change))) return false; // так ответить нельзя — ничего не записано
       }
       // прежние просьбы без ответа закрывает тот же ответ: вопрос у семьи один
