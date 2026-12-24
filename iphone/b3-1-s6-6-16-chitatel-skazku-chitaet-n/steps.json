@@ -1,0 +1,58 @@
+{
+ "scenario": "6-16 Читатель: сказку читает, но не пишет и не покупает",
+ "file": "b3-1-s6",
+ "role": "читатель",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Читатель открыл сказку",
+   "status": "прошёл",
+   "ms": 3196,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "01-chitatel-otkryl-skazku.jpg",
+    "01-chitatel-otkryl-skazku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Кнопок «заново», «перерисовать», «оформить» нет",
+   "status": "упал",
+   "ms": 17,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "02-knopok-zanovo-pererisovat-oformit-net-upal.jpg",
+    "02-knopok-zanovo-pererisovat-oformit-net-upal-ves.jpg"
+   ],
+   "remarks": [
+    "ВКнига: Вымышленная Мария▾ | Нарисовать | Нарисовать | Нарисовать | Нарисовать | Нарисовать | Нарисовать | Нарисовать | Нарисовать | Нарисовать | Нарисовать | Нарисовать | ← | → | Написать заново | Скачать PDF · A5 | Скачать PDF · A4 | ← Сказки и истории | К книге семьи"
+   ],
+   "error": "expect(received).toEqual(expected) // deep equality\n\n- Expected  -  1\n+ Received  + 14\n\n- Array []\n+ Array [\n+   \"Нарисовать\","
+  },
+  {
+   "n": 3,
+   "title": "Сервер: написать и купить — отказ, PDF — можно",
+   "status": "прошёл",
+   "ms": 104,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "03-server-napisat-i-kupit-otkaz-pdf-mozhno.jpg",
+    "03-server-napisat-i-kupit-otkaz-pdf-mozhno-ves.jpg"
+   ],
+   "remarks": [
+    "write: 403 {\"error\":\"forbidden\",\"message\":\"У вашей роли нет прав на это действие.\"}",
+    "buy: 403 {\"error\":\"need_owner\",\"message\":\"Это может сделать только владелец книги. Войдите в аккаунт владельца.\"}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 403 (Forbidden)"
+ ]
+}

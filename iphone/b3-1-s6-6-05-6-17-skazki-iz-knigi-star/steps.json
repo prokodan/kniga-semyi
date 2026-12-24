@@ -1,0 +1,51 @@
+{
+ "scenario": "6-05 6-17 Сказки из книги, старый адрес, выключенная Сказка",
+ "file": "b3-1-s6",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Можно купить: «Сказки и истории»",
+   "status": "прошёл",
+   "ms": 1136,
+   "page": "/f/<скрыто>/tales",
+   "shots": [
+    "01-mozhno-kupit-skazki-i-istorii.jpg",
+    "01-mozhno-kupit-skazki-i-istorii-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Куплена и подарок открыт",
+   "status": "прошёл",
+   "ms": 1616,
+   "page": "/f/<скрыто>/tales",
+   "shots": [
+    "02-kuplena-i-podarok-otkryt.jpg",
+    "02-kuplena-i-podarok-otkryt-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Сказка готова",
+   "status": "упал",
+   "ms": 20083,
+   "page": "/f/<скрыто>/tales",
+   "shots": [
+    "03-skazka-gotova-upal.jpg",
+    "03-skazka-gotova-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: getByTestId('card-tale2')\nExpected substring: \"готова\"\nReceived string:    \"Детям от 4–5 лет · 6 900 ₸оформленаСказкаСвои герои-зверята и свой мир, а в сюжете угадывается путь рассказчика. 10 страниц, обложка и мораль.Открыть сказкуЧто внутриСказочный мир по мотивам всей книги10 страниц с картинками во всю страницуПосвящение внукам по именам из древаPDF A5 и A4, можно один раз написать заново\"\nTimeout: 20000ms\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

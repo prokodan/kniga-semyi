@@ -1,0 +1,118 @@
+{
+ "scenario": "6-29 Соавтор и читатель: слушают, не подтверждают и не покупают",
+ "file": "b3-1-s6",
+ "role": "соавтор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Соавтор: аудиокнига",
+   "status": "прошёл",
+   "ms": 246,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "01-soavtor-audiokniga.jpg",
+    "01-soavtor-audiokniga-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Соавтор: нет кнопок проверить, купить, отозвать",
+   "status": "прошёл",
+   "ms": 17,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "02-soavtor-net-knopok-proverit-kupit-otozva.jpg",
+    "02-soavtor-net-knopok-proverit-kupit-otozva-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Соавтор: адреса и сервер отказывают",
+   "status": "прошёл",
+   "ms": 305,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "03-soavtor-adresa-i-server-otkazyvayut.jpg",
+    "03-soavtor-adresa-i-server-otkazyvayut-ves.jpg"
+   ],
+   "remarks": [
+    "Соавтор: {\"подтвердить\":403,\"купить\":403,\"отозвать\":403}",
+    "экран проверки: 200 В Книга: Вымышленная Мария ▾ Язык сайта: Русский ▾ O ← К книге АУДИОКНИГА Аудиокнига Живой голос рассказчика и книга, прочитанная вслух, — по главам. Голос рассказчика · русский В очереди — скоро начн"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Соавтор: экран покупки",
+   "status": "прошёл",
+   "ms": 135,
+   "page": "/checkout/<скрыто>/audiobook",
+   "shots": [
+    "04-soavtor-ekran-pokupki.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ ← К книге КНИГА СЕМЬИ · 우리 이야기 Книгу оформляет владелец Б3-1 аудио для родных iphone 51625789470 Оплату делает владелец книги — o•••@e•••.com. Вам ничего платить не нужно: всё, что он оформит, откроется и у вас. Войти как"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Читатель: аудиокнига",
+   "status": "прошёл",
+   "ms": 313,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "05-chitatel-audiokniga.jpg",
+    "05-chitatel-audiokniga-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Читатель: нет кнопок проверить, купить, отозвать",
+   "status": "прошёл",
+   "ms": 13,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "06-chitatel-net-knopok-proverit-kupit-otozv.jpg",
+    "06-chitatel-net-knopok-proverit-kupit-otozv-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Читатель: адреса и сервер отказывают",
+   "status": "прошёл",
+   "ms": 292,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "07-chitatel-adresa-i-server-otkazyvayut.jpg",
+    "07-chitatel-adresa-i-server-otkazyvayut-ves.jpg"
+   ],
+   "remarks": [
+    "Читатель: {\"подтвердить\":403,\"купить\":403,\"отозвать\":403}",
+    "экран проверки: 200 В Книга: Вымышленная Мария ▾ Язык сайта: Русский ▾ O ← К книге АУДИОКНИГА Аудиокнига Живой голос рассказчика и книга, прочитанная вслух, — по главам. Голос рассказчика · русский В очереди — скоро начн"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Читатель: экран покупки",
+   "status": "прошёл",
+   "ms": 150,
+   "page": "/checkout/<скрыто>/audiobook",
+   "shots": [
+    "08-chitatel-ekran-pokupki.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ ← К книге КНИГА СЕМЬИ · 우리 이야기 Книгу оформляет владелец Б3-1 аудио для родных iphone 51625789470 Оплату делает владелец книги — o•••@e•••.com. Вам ничего платить не нужно: всё, что он оформит, откроется и у вас. Войти как"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

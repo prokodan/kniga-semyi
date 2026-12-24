@@ -1,0 +1,35 @@
+{
+ "scenario": "6-10 Закрыл вкладку, сказка дописалась сама",
+ "file": "b3-1-s6",
+ "role": "система",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Вкладка закрыта: ждём расписание",
+   "status": "упал",
+   "ms": 195645,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "тик 200",
+    "тик 200",
+    "тик 200",
+    "тик 200",
+    "тик 200",
+    "тик 200",
+    "тик 200",
+    "тик 200",
+    "тик 200",
+    "тик 200"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: \"ready\"\nReceived: \"writing\"\n\nCall Log:\n- Timeout 200000ms exceeded while waiting on the predicate"
+  }
+ ],
+ "books": [],
+ "site": []
+}

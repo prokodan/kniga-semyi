@@ -1,0 +1,24 @@
+{
+ "scenario": "6-19 6-32 Второй язык и переозвучка по 2 900 ₸, промокод на аудиокнигу",
+ "file": "b3-1-s6",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран покупки, открыл «Есть промокод?»",
+   "status": "упал",
+   "ms": 417638,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test timeout of 420000ms exceeded.\nCall log:\n  - waiting for getByText(/промокод/i).first()\n"
+  }
+ ],
+ "books": [],
+ "site": []
+}

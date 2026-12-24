@@ -1,0 +1,40 @@
+{
+ "scenario": "6-25 6-26 Сборка остановилась: «Повторить», сторож, новый рассказ",
+ "file": "b3-1-s6",
+ "role": "владелец",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Текст ошибки и «Повторить»",
+   "status": "прошёл",
+   "ms": 296,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "01-tekst-oshibki-i-povtorit.jpg"
+   ],
+   "remarks": [
+    "Книга вслух · русский Диктор не смог прочитать часть текста. Нажмите «Повторить» — это бесплатно, готовые главы сохранятся. Повторить"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Нажал «Повторить»: снова в очереди, бесплатно",
+   "status": "упал",
+   "ms": 20046,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "02-nazhal-povtorit-snova-v-ocheredi-besplat-upal.jpg",
+    "02-nazhal-povtorit-snova-v-ocheredi-besplat-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toHaveAttribute(expected) failed\n\nLocator: getByTestId('ab-status-A-ru')\nExpected pattern: /queued|building|ready/\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}
