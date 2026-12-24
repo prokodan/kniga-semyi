@@ -4,6 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { BOOKS_BY_KEY } from "@/lib/db/centers/books/types";
+import { APPLY_BY_KEY } from "@/lib/db/centers/apply/types";
 import { DESK_BY_KEY } from "@/lib/db/centers/desk/types";
 import { CENTER_BY_FAMILY } from "@/lib/db/centers/types";
 
@@ -71,6 +72,7 @@ describe("сторож: первый аргумент — центр, без з�
     ["lib/db/centers/types.ts", "CenterStore", [...CENTER_BY_FAMILY] as string[]],
     ["lib/db/centers/desk/types.ts", "DeskStore", [...DESK_BY_KEY]],
     ["lib/db/centers/books/types.ts", "CenterBooksStore", [...BOOKS_BY_KEY]],
+    ["lib/db/centers/apply/types.ts", "ApplyStore", [...APPLY_BY_KEY]],
     ["lib/db/api/kiosk/core.ts", "KioskStore", []],
     ["lib/db/api/center/core.ts", "CenterSource", []],
     ["lib/db/api/archive/core.ts", "ArchiveSource", []],

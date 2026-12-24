@@ -2,6 +2,7 @@
 // Проверяем: нет горизонтальной прокрутки на телефоне, кнопки ≥ 48 px, «Создать книгу» → /start, «Войти» → /login (accounts_v1 включён),
 // нет корейской привязки в главном сообщении, цены читаются из каталога, юридические страницы помечены «ждёт юриста» и не индексируются.
 import { expect, test, type Page } from "@playwright/test";
+import { CENTERS_ON } from "./centers-support";
 import { openSiteMenu } from "./support";
 
 async function noHScroll(page: Page) {
@@ -32,7 +33,9 @@ test("главная: что это, три шага, цены, вопросы; 
   await expect(page.getByRole("link", { name: "Создать книгу семьи" })).toHaveAttribute("href", "/start");
   await openSiteMenu(page); // design_v3 на телефоне: «Создать книгу» и «Войти» — в меню
   await expect(page.getByRole("banner").getByRole("link", { name: "Создать книгу" })).toHaveAttribute("href", "/start");
-  await expect(page.getByRole("link", { name: "Войти" })).toHaveAttribute("href", "/login");
+  await expect(page.getByRole("banner").getByRole("link", { name: "Войти" })).toHaveAttribute("href", "/login");
+  // Ц3 (centers_v1): у блока центров свой вход — в кабинет центра, а не в книги семьи
+  if (CENTERS_ON) await expect(page.getByTestId("home-v3-centers").getByRole("link", { name: "Войти" })).toHaveAttribute("href", "/center");
   await expect(page.getByText(/корейск|우리/)).toHaveCount(0);
   if (!v3) await expect(page.getByText("корё-сарам")).toBeVisible();
   await expect(page.getByRole("link", { name: "Смотреть цены" })).toHaveAttribute("href", "/pricing");
@@ -99,10 +102,15 @@ test("цены v3: тарифы из каталога, кнопки выбора
 test("центры (design_v3): разделы, призыв, без цен центров; 390 / 768 / 1440", async ({ page }) => {
   await page.goto("/centers");
   await expect(page.getByRole("heading", { level: 1, name: "Живой архив голосов вашей общины" })).toBeVisible();
-  for (const h of ["Что получает центр", "Кабинет центра", "Ссылка и код для семей", "Киоск-полка", "Архив только с согласия", "Запуск за три шага"]) {
+  for (const h of ["Что получает центр", "Кабинет центра", CENTERS_ON ? "Ссылка для семей" : "Ссылка и код для семей", "Киоск-полка", "Архив только с согласия", "Запуск за три шага"]) {
     await expect(page.getByRole("heading", { name: h })).toBeVisible();
   }
-  await expect(page.getByText(/скидка 15\s%/)).toBeVisible();
+  // Ц3 (centers_v1): «цен на публичных страницах нет» — ни суммы, ни процента; вместо них «Подключить центр» и «Войти»
+  if (CENTERS_ON) {
+    await expect(page.getByText(/\d\s*%/)).toHaveCount(0);
+    await expect(page.getByTestId("centers-connect").getByRole("link", { name: "Подключить центр" })).toHaveAttribute("href", "/centers/start");
+    await expect(page.getByTestId("centers-connect").getByRole("link", { name: "Войти" })).toHaveAttribute("href", "/center");
+  } else await expect(page.getByText(/скидка 15\s%/)).toBeVisible();
   await expect(page.getByText(/27\s?900/)).toHaveCount(0);
   await expect(page.getByRole("link", { name: "help@memoroots.com" })).toHaveAttribute("href", "mailto:help@memoroots.com");
   await expect(page.getByRole("link", { name: "Связаться с нами" })).toHaveAttribute("href", "/contacts");

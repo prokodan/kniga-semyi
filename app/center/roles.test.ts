@@ -127,6 +127,7 @@ const PAGES: Record<string, string> = {
   "app/center/page.tsx": "mspt",
   "app/center/setup/page.tsx": "mspt",
   "app/center/families/page.tsx": "pt", // Ц5: m и s — на новый список (MOVED)
+  "app/center/example/page.tsx": "mspt",
   "app/center/books/page.tsx": "ms",
   "app/center/books/[id]/page.tsx": "ms",
   "app/center/elders/page.tsx": "ms",

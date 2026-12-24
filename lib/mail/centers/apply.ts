@@ -1,5 +1,111 @@
-// Письма центров: заявка принята, центр подтверждён, заявку отклонили. Файл ведёт Ц3 (docs/v3/CENTERS.md §14.1), Ц2 положил его пустым.
-// Новое письмо — ключ и тексты на 6 языках, как в ./team.ts. Порт, превью в админке и проверки подхватят его сами.
+// Письма центров: заявка принята, центр подтверждён, заявку отклонили. Файл ведёт Ц3 (docs/v3/CENTERS.md §14.1).
+// Причина отказа в письмо не идёт — она в кабинете. ru и en — Данил и Claude, остальные — на вычитку носителям.
 import type { CenterText } from "./types";
 
-export const APPLY = {} as const satisfies Record<string, CenterText>;
+export const APPLY = {
+  center_received: {
+    subject: {
+      ru: "Заявка центра «{center}» у нас",
+      en: "We have received the {center} centre application",
+      kk: "«{center}» орталығының өтінімі бізде",
+      ko: "「{center}」 센터 신청을 받았습니다",
+      uk: "Заявка центру «{center}» у нас",
+      tr: "“{center}” merkezinin başvurusu bize ulaştı",
+    },
+    lead: {
+      ru: "Мы получили заявку центра «{center}» и проверяем её. Ответ придёт на эту почту.",
+      en: "We have received the application from the {center} centre and are checking it. We will reply to this address.",
+      kk: "«{center}» орталығының өтінімін алдық, қазір тексеріп жатырмыз. Жауап осы поштаға келеді.",
+      ko: "「{center}」 센터 신청을 받아 확인하고 있습니다. 결과는 이 이메일로 알려 드립니다.",
+      uk: "Ми отримали заявку центру «{center}» і перевіряємо її. Відповідь надійде на цю пошту.",
+      tr: "“{center}” merkezinin başvurusunu aldık, inceliyoruz. Yanıtımız bu e-postaya gelecek.",
+    },
+    next: {
+      ru: "Пока можно настроить оформление и посмотреть пример кабинета.",
+      en: "In the meantime you can set up how the centre looks and see an example workspace.",
+      kk: "Әзірге безендіруді баптап, кабинеттің үлгісін көруге болады.",
+      ko: "그동안 센터 화면을 꾸미고 예시를 둘러보실 수 있습니다.",
+      uk: "Поки що можна налаштувати оформлення та подивитися приклад кабінету.",
+      tr: "Bu sırada görünümü ayarlayabilir ve örnek sayfaya bakabilirsiniz.",
+    },
+    note: {
+      ru: "Платить не нужно. Записывать людей центр сможет после подтверждения.",
+      en: "There is nothing to pay. The centre will be able to record people once it is confirmed.",
+      kk: "Ақы төлеудің қажеті жоқ. Орталық расталғаннан кейін адамдарды жаза алады.",
+      ko: "결제할 것은 없습니다. 센터가 승인되면 이야기를 기록할 수 있습니다.",
+      uk: "Платити не потрібно. Записувати людей центр зможе після підтвердження.",
+      tr: "Ödenecek bir şey yok. Merkez onaylandıktan sonra insanları kaydedebilir.",
+    },
+    button: { ru: "Открыть кабинет", en: "Open the workspace", kk: "Кабинетті ашу", ko: "관리 페이지 열기", uk: "Відкрити кабінет", tr: "Sayfayı aç" },
+  },
+  center_confirmed: {
+    subject: {
+      ru: "Центр «{center}» подтверждён",
+      en: "The {center} centre is confirmed",
+      kk: "«{center}» орталығы расталды",
+      ko: "「{center}」 센터가 승인되었습니다",
+      uk: "Центр «{center}» підтверджено",
+      tr: "“{center}” merkezi onaylandı",
+    },
+    lead: {
+      ru: "Центр «{center}» подтверждён. Теперь можно приглашать сотрудников, подключать планшет и записывать людей.",
+      en: "The {center} centre is confirmed. You can now invite staff, connect a tablet and record people.",
+      kk: "«{center}» орталығы расталды. Енді қызметкерлерді шақырып, планшет қосып, адамдарды жазуға болады.",
+      ko: "「{center}」 센터가 승인되었습니다. 이제 직원을 초대하고 태블릿을 연결해 이야기를 기록할 수 있습니다.",
+      uk: "Центр «{center}» підтверджено. Тепер можна запрошувати співробітників, підключати планшет і записувати людей.",
+      tr: "“{center}” merkezi onaylandı. Artık çalışanları davet edebilir, tablet bağlayabilir ve insanları kaydedebilirsiniz.",
+    },
+    next: {
+      ru: "Откройте кабинет: пять коротких шагов проведут от логотипа до первой книги.",
+      en: "Open the workspace: five short steps take you from the logo to the first book.",
+      kk: "Кабинетті ашыңыз: бес қысқа қадам логотиптен алғашқы кітапқа дейін жеткізеді.",
+      ko: "관리 페이지를 열어 보세요. 짧은 다섯 단계로 로고부터 첫 책까지 안내해 드립니다.",
+      uk: "Відкрийте кабінет: п'ять коротких кроків проведуть від логотипа до першої книги.",
+      tr: "Sayfayı açın: beş kısa adım sizi logodan ilk kitaba götürür.",
+    },
+    note: {
+      ru: "Сама настройка бесплатна. Начать можно в любой день.",
+      en: "Setting up is free. You can start any day.",
+      kk: "Баптаудың өзі тегін. Кез келген күні бастауға болады.",
+      ko: "설정은 무료입니다. 원하시는 날 시작하시면 됩니다.",
+      uk: "Саме налаштування безкоштовне. Почати можна будь-якого дня.",
+      tr: "Kurulum ücretsizdir. İstediğiniz gün başlayabilirsiniz.",
+    },
+    button: { ru: "Начать настройку", en: "Start setting up", kk: "Баптауды бастау", ko: "설정 시작하기", uk: "Почати налаштування", tr: "Kuruluma başla" },
+  },
+  center_declined: {
+    subject: {
+      ru: "Ответ по заявке центра «{center}»",
+      en: "A reply to the {center} centre application",
+      kk: "«{center}» орталығының өтініміне жауап",
+      ko: "「{center}」 센터 신청 결과",
+      uk: "Відповідь на заявку центру «{center}»",
+      tr: "“{center}” merkezinin başvurusuna yanıt",
+    },
+    lead: {
+      ru: "Пока мы не можем подключить центр «{center}». Причину написали в кабинете.",
+      en: "We cannot connect the {center} centre for now. The reason is in your workspace.",
+      kk: "Әзірге «{center}» орталығын қоса алмаймыз. Себебін кабинетте жаздық.",
+      ko: "지금은 「{center}」 센터를 연결해 드릴 수 없습니다. 이유는 관리 페이지에 적어 두었습니다.",
+      uk: "Поки що ми не можемо підключити центр «{center}». Причину написали в кабінеті.",
+      tr: "“{center}” merkezini şimdilik bağlayamıyoruz. Nedenini sayfanızda yazdık.",
+    },
+    next: {
+      ru: "Откройте кабинет, прочитайте причину и напишите нам, если что-то изменилось.",
+      en: "Open the workspace, read the reason and write to us if something has changed.",
+      kk: "Кабинетті ашып, себебін оқыңыз. Бір нәрсе өзгерсе, бізге жазыңыз.",
+      ko: "관리 페이지에서 이유를 확인하시고, 달라진 점이 있으면 저희에게 알려 주세요.",
+      uk: "Відкрийте кабінет, прочитайте причину й напишіть нам, якщо щось змінилося.",
+      tr: "Sayfayı açın, nedeni okuyun ve bir şey değiştiyse bize yazın.",
+    },
+    note: {
+      ru: "Платить не нужно: денег мы не брали.",
+      en: "There is nothing to pay: we have not charged you.",
+      kk: "Ақы төлеудің қажеті жоқ: біз ақша алған жоқпыз.",
+      ko: "결제할 것은 없습니다. 청구된 금액도 없습니다.",
+      uk: "Платити не потрібно: грошей ми не брали.",
+      tr: "Ödenecek bir şey yok: sizden ücret almadık.",
+    },
+    button: { ru: "Открыть кабинет", en: "Open the workspace", kk: "Кабинетті ашу", ko: "관리 페이지 열기", uk: "Відкрити кабінет", tr: "Sayfayı aç" },
+  },
+} as const satisfies Record<string, CenterText>;
