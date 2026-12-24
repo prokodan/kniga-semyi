@@ -23,7 +23,7 @@ export const plan: Record<keyof typeof RU, string> = {
   "shop.print.ordered": "The printed book is ordered",
   "shop.print.credit": "{note}. We will count the {credit} you already paid for the digital book",
   "shop.print.cta": "Order the “{title}” print · {price}",
-  "shop.print.center": " · {pct}% off for the center’s families",
+  "shop.print.center": " · {pct}% off for the center's families",
   "shop.langs.current": "Your book's languages",
   "shop.langs.change": "Change the book language",
   "shop.langs.changeNote": "Until the first chapter, the book language can be changed for free — on the book page",
