@@ -1,0 +1,52 @@
+{
+ "scenario": "Без флага 2-13 Сайт с браузером на английском",
+ "file": "b3-1-s2",
+ "role": "гость",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Главная с языком браузера en",
+   "status": "прошёл",
+   "ms": 738,
+   "page": "/",
+   "shots": [
+    "01-glavnaya-s-yazykom-brauzera-en.jpg"
+   ],
+   "remarks": [
+    "язык страницы: ru; начало: Книга семьи Запишите голос бабушки или дедушки — мы превратим рассказы в главы и соберём книгу для внуков на языках вашей семьи. Создать книгу семьи Без регистр"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Без i18n_v1: по-русски, переключателя нет",
+   "status": "прошёл",
+   "ms": 35,
+   "page": "/",
+   "shots": [
+    "02-bez-i18n-v1-po-russki-pereklyuchatelya-n.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Без lang_tr: турецкого нет",
+   "status": "прошёл",
+   "ms": 185,
+   "page": "/start",
+   "shots": [
+    "03-bez-lang-tr-tureckogo-net.jpg",
+    "03-bez-lang-tr-tureckogo-net-ves.jpg"
+   ],
+   "remarks": [
+    "с выбранным tr язык страницы: ru"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

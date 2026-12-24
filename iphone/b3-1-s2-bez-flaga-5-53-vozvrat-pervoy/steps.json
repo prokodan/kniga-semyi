@@ -1,0 +1,15 @@
+{
+ "scenario": "Без флага 5-53 Возврат первой книги, когда вторая куплена со скидкой",
+ "file": "b3-1-s2",
+ "role": "оператор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

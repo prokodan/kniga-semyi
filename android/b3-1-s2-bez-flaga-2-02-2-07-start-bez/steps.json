@@ -1,0 +1,99 @@
+{
+ "scenario": "Без флага 2-02 2-07 /start без языков рассказа и книги",
+ "file": "b3-1-s2",
+ "role": "гость",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Языки рассказа в листе",
+   "status": "прошёл",
+   "ms": 561,
+   "page": "/start",
+   "shots": [
+    "01-yazyki-rasskaza-v-liste.jpg",
+    "01-yazyki-rasskaza-v-liste-ves.jpg"
+   ],
+   "remarks": [
+    "включено всему сайту: spoken_kk — «выключено» проверяет прогон «как в проде»",
+    "прежняя форма без карточки: КНИГА СЕМЬИ Создадим книгу Пара строк о том, чьи рассказы будем записывать. Регистрация не нужна — в конце вы получите ссылку для всей семьи. 1 1. Кто будет рассказывать Имя, как зовут в семье Укажите пол рассказчика Женщина Мужчина Чтобы в книге было «её голосом» или «его голосом». Год рождения Где родились ☺ Добавить фото 2 2. Языки и традиции Кто ваша семья — подстроим вопросы, можно несколько Корё-сарам Казахская Просто общие вопросы без национальных тем Рассказ: по-русски · Книга: только ру"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "spoken_en выключен: языка нет, ?spoken=en его не включает",
+   "status": "прошёл",
+   "ms": 83,
+   "page": "/start",
+   "shots": [
+    "02-spoken-en-vyklyuchen-yazyka-net-spoken-e.jpg",
+    "02-spoken-en-vyklyuchen-yazyka-net-spoken-e-ves.jpg"
+   ],
+   "remarks": [
+    "уйдёт в запрос: ru"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "spoken_uk выключен: языка нет, ?spoken=uk его не включает",
+   "status": "прошёл",
+   "ms": 82,
+   "page": "/start",
+   "shots": [
+    "03-spoken-uk-vyklyuchen-yazyka-net-spoken-u.jpg",
+    "03-spoken-uk-vyklyuchen-yazyka-net-spoken-u-ves.jpg"
+   ],
+   "remarks": [
+    "уйдёт в запрос: ru"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "spoken_ko выключен: языка нет, ?spoken=ko его не включает",
+   "status": "прошёл",
+   "ms": 86,
+   "page": "/start",
+   "shots": [
+    "04-spoken-ko-vyklyuchen-yazyka-net-spoken-k.jpg",
+    "04-spoken-ko-vyklyuchen-yazyka-net-spoken-k-ves.jpg"
+   ],
+   "remarks": [
+    "уйдёт в запрос: ru"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "spoken_tr выключен: языка нет, ?spoken=tr его не включает",
+   "status": "прошёл",
+   "ms": 60,
+   "page": "/start",
+   "shots": [
+    "05-spoken-tr-vyklyuchen-yazyka-net-spoken-t.jpg",
+    "05-spoken-tr-vyklyuchen-yazyka-net-spoken-t-ves.jpg"
+   ],
+   "remarks": [
+    "уйдёт в запрос: ru"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "book_any_lang выключен: только русский, с корейским, с казахским",
+   "status": "прошёл",
+   "ms": 63,
+   "page": "/start",
+   "shots": [
+    "06-book-any-lang-vyklyuchen-tol-ko-russkiy.jpg",
+    "06-book-any-lang-vyklyuchen-tol-ko-russkiy-ves.jpg"
+   ],
+   "remarks": [
+    "виды книги: выбора нет"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
