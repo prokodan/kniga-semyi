@@ -8,8 +8,7 @@ const rasskazov = async (id: string) => (await rows("рассказы", db().fro
 osmotr("Мои книги: пусто, одна, две, чужая", { role: "владелец", timeoutMin: 10 }, async ({ page, osm }) => {
   const email = osm.email("knigi");
   await osm.step("3-03 Новая почта: книг нет", async () => {
-    await osm.login(email);
-    await page.goto("/account");
+    await osm.login(email); // вход сам приводит в «Мои книги»
     await expect(page.getByText("Здесь будут ваши книги.")).toBeVisible();
     await expect(page.getByTestId("account-links-link")).toHaveCount(0);
     await expect(page.getByTestId("account-rod-link")).toHaveCount(0);
