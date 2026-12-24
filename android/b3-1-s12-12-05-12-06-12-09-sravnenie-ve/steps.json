@@ -1,0 +1,145 @@
+{
+ "scenario": "12-05 12-06 12-09 Сравнение версий, «Живой диалог», «Нас понимают?» · ещё раз",
+ "file": "b3-1-s12",
+ "role": "носитель",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Команда отправила сравнение",
+   "status": "прошёл",
+   "ms": 892,
+   "page": "/admin/languages/sandbox",
+   "shots": [
+    "01-komanda-otpravila-sravnenie.jpg",
+    "01-komanda-otpravila-sravnenie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "12-05 Две версии вслепую, выбрал «Б»",
+   "status": "прошёл",
+   "ms": 764,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "02-12-05-dve-versii-vslepuyu-vybral-b.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "12-05 Повторить завершённое нельзя",
+   "status": "прошёл",
+   "ms": 562,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "03-12-05-povtorit-zavershennoe-nel-zya.jpg"
+   ],
+   "remarks": [
+    "снова по ссылке: MEMOROOTS · КНИГА СЕМЬИ Which version sounds more alive? Thank you! Your answers help the book sound natural in your language. Email — so we can say thank you (optional) Stored encrypted only; we'll write nothing but a thank-you. Send"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "12-05 Ответ виден команде в «Языках»",
+   "status": "прошёл",
+   "ms": 108,
+   "page": "/admin/languages/en/story_book",
+   "shots": [
+    "04-12-05-otvet-viden-komande-v-yazykah.jpg",
+    "04-12-05-otvet-viden-komande-v-yazykah-ves.jpg"
+   ],
+   "remarks": [
+    "книга: сравнение Н. готово ответов 1 из 1 · 24.12, 23:30 · id 8a4a3852 Принять сессию"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Команда отправила «Живой диалог»",
+   "status": "прошёл",
+   "ms": 695,
+   "page": "/admin/languages/en/phrases",
+   "shots": [
+    "05-komanda-otpravila-zhivoy-dialog.jpg",
+    "05-komanda-otpravila-zhivoy-dialog-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "12-05 Оценил все реплики ведущего",
+   "status": "прошёл",
+   "ms": 2517,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "06-12-05-ocenil-vse-repliki-veduschego.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Команда отправила «Нас понимают?»",
+   "status": "прошёл",
+   "ms": 626,
+   "page": "/admin/languages/en/asr",
+   "shots": [
+    "07-komanda-otpravila-nas-ponimayut.jpg",
+    "07-komanda-otpravila-nas-ponimayut-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "12-06 Без согласия записи нет",
+   "status": "прошёл",
+   "ms": 567,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "08-12-06-bez-soglasiya-zapisi-net.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "12-06 Согласился, записал: видно, что услышала модель",
+   "status": "прошёл",
+   "ms": 3113,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "09-12-06-soglasilsya-zapisal-vidno-chto-usl.jpg"
+   ],
+   "remarks": [
+    "1 of 5 You may use my voice to check speech recognition. The recording isn't kept — only the text. What year were you born? Make up a short answer — the way an older person might reply. Please don't give your real personal details. 🎙 Answer by voice Here's what we heard. Correct it if it's wrong: N"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "12-06 Поправил услышанное и сохранил",
+   "status": "прошёл",
+   "ms": 152,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "10-12-06-popravil-uslyshannoe-i-sohranil.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "12-06 Снял согласие: запись снова закрыта",
+   "status": "прошёл",
+   "ms": 34,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "11-12-06-snyal-soglasie-zapis-snova-zakryta.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
