@@ -78,7 +78,7 @@ export default async function StatsPage({ searchParams }: { searchParams: Promis
                 ))}
               </nav>
             ) : null}
-            <ul className="flex flex-col divide-y divide-line rounded-card-v3 border border-line bg-paper" data-testid="stats-months">
+            <ul className="flex flex-col divide-y divide-line overflow-hidden rounded-card-v3 border border-line bg-paper" data-testid="stats-months">
               {[{ ...s.total, month: "" }, ...s.months.toReversed()].map((m) => (
                 <li key={m.month || "total"} className={`flex flex-col gap-1 px-4 py-3 ${m.month ? "" : "bg-linen"}`} data-month={m.month || "total"}>
                   <h3 className="text-lg font-semibold text-walnut first-letter:uppercase">{m.month ? monthName(m.month) : t("cd.s.total", { y: s.year })}</h3>

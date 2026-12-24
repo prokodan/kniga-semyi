@@ -37,7 +37,8 @@ export default async function TicketPage({ params, searchParams }: { params: Pro
       <Link href="/center/help" className="inline-flex min-h-12 items-center self-start text-walnut underline underline-offset-4">
         {t("cd.h.back")}
       </Link>
-      {isHelpNote(r) ? <DeskNote note={r} good={isGood(r)} text={t(`cd.h.r.${r}`)} /> : null}
+      {/* уже ответили — «ответим за день» от старого адреса не показываем */}
+      {isHelpNote(r) && !(r === "sent" && ticket.status !== "new") ? <DeskNote note={r} good={isGood(r)} text={t(`cd.h.r.${r}`)} /> : null}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2" data-testid="ticket-status" data-status={ticket.status}>
         <StatusChip status={STATUS.ticket[ticket.status]} t={t} />
         <span className={SMALL}>

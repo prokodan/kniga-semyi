@@ -49,7 +49,7 @@ export default async function PrintPage({ searchParams }: { searchParams: Promis
               <li key={p.id} className={CV3.card} data-print={p.status}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 className="text-lg font-semibold text-walnut">
-                    {t("cd.p.book", { n: p.bookNumber })} <span className="font-normal text-ink-soft">{t("cd.p.of", { date: day(p.created_at) })}</span>
+                    {t("cd.p.book", { n: p.bookNumber })} <span className="font-normal text-ink-soft">· {t("cd.p.of", { date: day(p.created_at) })}</span>
                   </h2>
                   <span className="text-lg text-walnut">{tp("cd.p.copies", p.copies)}</span>
                 </div>

@@ -123,7 +123,12 @@ export default async function Page({ searchParams }: { searchParams: Search }) {
           <List items={rest} id="prints-done" />
         </Section>
       ) : null}
-      {families ? <PrintQueue orders={families} returnTo="/admin/families" stageAction={printStageAction} /> : null}
+      {families ? (
+        <section className="flex flex-col gap-2">
+          <h2 className="font-serif text-lg">Печать для семей (не центры)</h2>
+          <PrintQueue orders={families} returnTo="/admin/families" stageAction={printStageAction} />
+        </section>
+      ) : null}
     </CentersShell>
   );
 }
