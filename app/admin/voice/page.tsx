@@ -1,7 +1,8 @@
 // /admin/voice — #572: озвучка вопросов интервью одним тёплым голосом. Только команда (ADMIN_PIN).
-//  1. Голос: 4 кандидата × 3 одинаковых вопроса — Данил слушает и выбирает; выбор и стиль — в voice_settings, не в коде.
+//  1. Голос ([А4]): основная база — женский голос, диктор аудиокниги — мужской или женский. Выбора моделей нет; сохранённые
+//     настройки (voice_settings) звучат как прежде.
 //  2. Студийная библиотека: все неизменные фразы интервью (вопросы банка v2, мостики, переспросы) × 3 дубля;
-//     прослушать, выбрать дубль, «синтезировать заново». Продукт играет выбранный дубль. Генерация — на сервере
+//     прослушать, выбрать дубль, «синтезировать заново». Продукт играет выбранный дубль, не выбран — лучший ([А4]). Генерация — на сервере
 //     (#578: «Запустить на сервере» или workflow voice-library), вкладка не нужна.
 //  3. Произношение слов семьи: форма для голоса у людей и мест словаря, «▶ послушать», правка.
 //  4. Цена: ai_usage (шаги tts / pronounce).
@@ -12,6 +13,8 @@ import { Suspense, type ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { audiobookSetting } from "@/lib/audiobook/synth";
+import { FEMALE_VOICE, NARRATORS, type AudiobookVoiceSetting } from "@/lib/audiobook/narrator";
 import { Badge, btnCls, btnGhostCls, Card, fmtUsd, inputCls, Notice, Section } from "@/components/admin/ui";
 import { getAiMode } from "@/lib/ai";
 import { adminVoice } from "@/lib/db/admin";
@@ -24,14 +27,14 @@ import { PHRASE_LANGS } from "@/lib/interview/phrases";
 import { summarizeEvents, summarizeStages, summarizeSync, SYNTH_TARGET, type EventSummary, type SyncSummary } from "@/lib/voice/metrics";
 import { realModel } from "@/lib/voice/synth";
 import { getVoiceStore } from "@/lib/voice/store";
-import { auditionView, fileOf, libraryView } from "@/lib/voice/synth";
+import { fileOf, libraryView } from "@/lib/voice/synth";
 import { isLab, isAdminConfigured } from "../ai/_lib/session";
 import { familiesWithWords, familyWordsView, voiceCost, type FamilyWithWords, type VoiceCost, type WordView } from "./_lib/data";
+import { playingIndex } from "@/lib/voice/best-take";
 import { checkHeard, checkReason, isListen } from "@/lib/voice/check";
 import { issueLabels, JUDGE_LOW } from "@/lib/voice/judge";
 import { BAD_MARKS, filterItems, filterQuery, hasByEar, hasFailedCheck, hasLowJudge, LISTEN_LANG_NAMES, LISTEN_LAYERS, listenCounts, listenFilter } from "./_lib/listen";
-import { chooseVoiceAction, fillWordsAction, markBadAction, regenerateAction, saveStyleAction, upgradeAudioAction } from "./actions";
-import { CandidateRunner, MeasureButton } from "./_ui/CandidateRunner";
+import { fillWordsAction, markBadAction, regenerateAction, saveNarratorAction, saveStyleAction, upgradeAudioAction } from "./actions";
 import { LibraryRunner } from "./_ui/LibraryRunner";
 import { PlayQueue } from "./_ui/PlayQueue";
 import { ResynthRunner } from "./_ui/ResynthRunner";
@@ -75,22 +78,6 @@ async function LaterCards<T>({ list, turn, card }: { list: readonly T[]; turn: n
 /** Перцентиль отсортированного массива */
 const pct = (sorted: readonly number[], q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
 
-/** Цифры студийной обработки файла: громкость до → после, пик, срезанная тишина, размер. */
-function AudioFacts({ audio, bytes }: { audio: Record<string, unknown> | null; bytes: number | null }) {
-  if (!audio) return null;
-  const n = (k: string) => (typeof audio[k] === "number" ? (audio[k] as number) : null);
-  const kb = bytes ? `${(bytes / 1024).toFixed(0)} КБ` : "";
-  const dur = n("durationSec");
-  return (
-    <span className="text-xs text-muted">
-      MP3 {n("kbps")} кбит/с · {kb}
-      {dur ? ` · ${dur} с · ${(bytes! / 1024 / dur).toFixed(1)} КБ/с` : ""}
-      {n("synthMs") ? ` · синтез ${((n("synthMs") ?? 0) / 1000).toFixed(1)} с` : ""} · громкость {n("inLufs") ?? "—"} → {n("outLufs") ?? "—"} LUFS · пик {n("peakDb") ?? "—"} dBFS ·
-      тишина срезана {n("trimStartMs")} / {n("trimEndMs")} мс
-    </span>
-  );
-}
-
 export default async function VoicePage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; family?: string; lang?: string; layer?: string; check?: string; ear?: string; judge?: string; sort?: string }> }) {
   if (!isAdminConfigured() || !(await isLab())) redirect("/admin");
   const sp = await searchParams;
@@ -100,7 +87,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
 
   let error: string | null = null;
   let lib: Awaited<ReturnType<typeof libraryView>> | null = null;
-  let auditions: Awaited<ReturnType<typeof auditionView>> = [];
+  let narrator: AudiobookVoiceSetting | null = null;
   let families: FamilyWithWords[] = [];
   let words: WordView[] = [];
   let cost: VoiceCost | null = null;
@@ -116,7 +103,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   let familyOpen = false;
   try {
     lib = await libraryView(store);
-    auditions = await auditionView(store);
+    narrator = await audiobookSetting(store);
     const files = lib.items.flatMap((i) => i.takes.flatMap((c) => (c?.status === "ready" ? [fileOf(c)].filter((f) => f !== null) : [])));
     takeUrls = await store.urls(files);
     if (db) {
@@ -143,13 +130,9 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   const chosen = items.filter((i) => i.row?.chosen !== null && i.row?.chosen !== undefined).length;
   // #632: фразы, где рядом лежат дубли прежнего ключа и Vertex, — послушать и сравнить
   const pairs = comparePairs(items);
-  // Каким путём идёт синтез каждой модели сейчас (маршрут tts роутера ИИ): через Vertex или через ключ Gemini API
+  // Каким путём идёт синтез сейчас (маршрут tts роутера ИИ): через Vertex или через ключ Gemini API
   const mock = getAiMode() === "mock";
-  const routes = new Map<string, ReturnType<typeof routeLabel>>();
-  for (const model of new Set([...auditions.map((a) => a.model), ...(lib ? [chosenModel] : [])])) {
-    routes.set(model, routeLabel({ mock, vertex: mock ? false : await ttsOnVertex(model) }));
-  }
-  const routeOf = (model: string) => routes.get(model) ?? routeLabel({ mock, vertex: false });
+  const route = routeLabel({ mock, vertex: mock || !lib ? false : await ttsOnVertex(chosenModel) });
   // #762 «Единый голос»: играющие дубли библиотеки сделаны тем же голосом и путём, каким сейчас идёт живой синтез
   const unity = lib ? voiceUnity(items, lib.spec, await ttsFirstProvider(lib.spec.model)) : null;
 
@@ -162,9 +145,9 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
   const byEar = items.filter(hasByEar).length;
   const lowJudges = items.filter(hasLowJudge).length; // Г4
   const query = filterQuery(filter);
-  /** Файл дубля, который играет продукт: выбранный, не выбран — первый */
+  /** Файл дубля, который играет продукт: выбранный, не выбран — лучший */
   const playingUrl = (it: (typeof items)[number]) => {
-    const c = it.takes[it.row?.chosen ?? 0];
+    const c = it.takes[playingIndex(it.row?.chosen, it.takes)];
     return c?.status === "ready" && c.path ? (takeUrls.get(c.path) ?? null) : null;
   };
   // #776: новые фразы-ожидания очереди звука (ref wait:N) — отдельной группой
@@ -180,6 +163,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
         <TakePicker
           textKey={it.key}
           chosen={it.row?.chosen ?? null}
+          best={playingIndex(null, it.takes)}
           takes={it.takes.map((c) => ({
             status: c?.status === "ready" || c?.status === "failed" || c?.status === "pending" ? c.status : "none",
             url: c?.status === "ready" && c.path ? (takeUrls.get(c.path) ?? null) : null,
@@ -291,26 +275,23 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
       <Section
         id="voice"
         title="1. Голос"
-        hint="Скорость — критерий выбора (#593): у каждого кандидата пять фраз разной длины — послушать и время синтеза (медиана). Библиотека и живой синтез звучат одним выбранным голосом, провайдеров не смешиваем. Выбор хранится в настройке, не в коде; смена голоса или стиля — новая библиотека."
+        hint="Вопросы интервью звучат одним женским голосом. Диктор аудиокниги — мужской или женский."
       >
         <Card>
+          <h3 className="font-medium">Основная база — женский голос</h3>
           <p>
             Сейчас: <b>{lib?.spec.voice ?? "—"}</b> · {chosenModel}
             {lib ? (
               <>
                 {" "}
-                · синтез: <b data-route-now={routeOf(chosenModel).key}>{routeOf(chosenModel).text}</b>
+                · синтез: <b data-route-now={route.key}>{route.text}</b>
               </>
             ) : null}
           </p>
           <p data-voice-scope>Этим голосом звучат и фразы библиотеки, и вопросы, которые ИИ пишет на ходу.</p>
-          <p className="text-sm text-muted">
-            Путь синтеза задаётся для модели, а не для голоса: все голоса одной модели идут одинаково. «Через Vertex» — проект Google Cloud без суточного лимита
-            запросов; не ответил — тот же голос через ключ Gemini API. «Ключ Gemini API» — прежний путь с суточным лимитом (#632).
-          </p>
           <form action={saveStyleAction} className="mt-2 flex flex-col gap-2">
             <label className="text-sm text-muted" htmlFor="style">
-              Инструкция стиля для голоса (у всех кандидатов одна)
+              Инструкция стиля. Смена стиля — новая библиотека: все фразы синтезируются заново.
             </label>
             <textarea id="style" name="style" className={`${inputCls} min-h-24 py-2`} defaultValue={lib?.spec.style ?? ""} maxLength={600} />
             <button type="submit" className={btnGhostCls}>
@@ -318,7 +299,27 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
             </button>
           </form>
         </Card>
-        <CandidateRunner keys={auditions.map((a) => a.key)} />
+        {narrator ? (
+          <Card>
+            <h3 className="font-medium">Диктор аудиокниги — мужской или женский</h3>
+            <form action={saveNarratorAction} className="mt-2 flex flex-col gap-1" data-narrator={narrator.narrator ?? "auto"}>
+              {NARRATORS.map((n) => (
+                <label key={n} className="flex min-h-12 items-center gap-2">
+                  <input type="radio" name="narrator" value={n} defaultChecked={(narrator.narrator ?? "auto") === n} className="size-5 shrink-0" />
+                  {n === "auto"
+                    ? "По рассказчику: рассказчица — женский, рассказчик — мужской"
+                    : n === "f"
+                      ? `Женский — ${FEMALE_VOICE}`
+                      : `Мужской — ${narrator.maleVoice}`}
+                </label>
+              ))}
+              <p className="text-sm text-muted">Голос закрепляется за книгой при первой сборке: начатые и готовые аудиокниги не меняются.</p>
+              <button type="submit" className={btnGhostCls}>
+                Сохранить диктора
+              </button>
+            </form>
+          </Card>
+        ) : null}
         <p className="text-sm text-muted">
           Каждый файл проходит студийную обработку: тишина по краям срезается, громкость выравнивается к −16 LUFS (пик ≤ −1,5 dBFS),
           края — плавные 15 мс, итог — MP3 64 кбит/с моно 24 кГц (≈ 8 КБ в секунду).
@@ -328,75 +329,12 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
             Обработать старые файлы (до студийной обработки)
           </button>
         </form>
-        {[...auditions]
-          .sort((x, y) => (x.speed?.median ?? 1e9) - (y.speed?.median ?? 1e9))
-          .map((a) => {
-            const chosen = lib?.spec.voice === a.voice && chosenModel === a.model;
-            return (
-              <Card key={a.key} id={`c-${a.key.replace(/[^a-z0-9]/gi, "-")}`}>
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-medium">
-                    {a.voice} <span className="text-muted">— {a.note}</span> {chosen ? <Badge tone="ok">выбран</Badge> : null}
-                  </p>
-                  {!chosen ? (
-                    <form action={chooseVoiceAction}>
-                      <input type="hidden" name="key" value={a.key} />
-                      <button type="submit" className={btnGhostCls}>
-                        Выбрать этот голос
-                      </button>
-                    </form>
-                  ) : null}
-                </div>
-                <p className="text-sm text-muted">
-                  {a.model} · <span data-route={routeOf(a.model).key}>{routeOf(a.model).text}</span>
-                </p>
-                <p className="mt-1" data-speed={a.key}>
-                  Скорость синтеза:{" "}
-                  {a.speed?.median != null ? (
-                    <b>
-                      медиана {(a.speed.median / 1000).toFixed(1)} с по {a.speed.samples.length} фразам
-                    </b>
-                  ) : (
-                    "ещё не замерена"
-                  )}
-                  {a.speed?.failed ? <span className="text-sm text-muted"> · не вышло: {a.speed.failed}</span> : null}
-                </p>
-                {a.shutdown ? (
-                  <p className="text-sm text-muted">⚠ Провайдер снимает модель {a.shutdown}: выбрать этот голос — значит сменить его до этой даты.</p>
-                ) : null}
-                <MeasureButton candidate={a.key} measured={Boolean(a.speed)} />
-                <ol className="mt-2 flex flex-col gap-2">
-                  {a.items.map((it, i) => (
-                    <li key={i} className="flex flex-col gap-1">
-                      <span className="text-sm">{it.text}</span>
-                      {it.url ? (
-                        <>
-                          <audio controls preload="none" src={it.url} className="w-full" data-final="" />
-                          <AudioFacts audio={it.audio} bytes={it.bytes} />
-                          {it.origUrl ? (
-                            <details className="text-sm text-muted">
-                              <summary className="min-h-12 cursor-pointer py-3">Оригинал провайдера (WAV) — сравнить</summary>
-                              <audio controls preload="none" src={it.origUrl} className="w-full" />
-                            </details>
-                          ) : null}
-                        </>
-                      ) : (
-                        <span className="text-sm text-muted">
-                          {it.status === "failed" ? `не вышло: ${it.error ?? ""}` : it.status === "pending" ? "синтезируется…" : "ещё нет пробы"}
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-              </Card>
-            );
-          })}
       </Section>
 
       <Section
         id="library"
         title="2. Студийная библиотека"
-        hint="Все фразы, которые интервью говорит одинаково для всех: вопросы банка v2 (и v1), мостики, переходы, бережные приписки, переспросы. Каждая — 3 дубля; продукт играет выбранный (не выбран — первый). Нажмите на дубль — он сохранится сам, страница не перезагружается. Фраз с именами здесь нет — их синтез живой."
+        hint="Все фразы, которые интервью говорит одинаково для всех: вопросы банка v2 (и v1), мостики, переходы, бережные приписки, переспросы. Каждая — 3 дубля; продукт играет выбранный, а если не выбран — лучший: прошёл проверку, выше оценка, меньше пометок. Нажмите на дубль — он сохранится сам, страница не перезагружается. Фраз с именами здесь нет — их синтез живой."
       >
         <p>
           Фраз: <b>{items.length}</b> · готовы все 3 дубля: <b>{done}</b> · дубль выбран: <b>{chosen}</b>
@@ -464,21 +402,21 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
             </label>
             {/* Г2: только фразы с дублем, не прошедшим автопроверку (распознавание: язык, слова, лишнее) */}
             <label className="flex min-h-12 items-center gap-2 text-sm">
-              <input type="checkbox" name="check" value="fail" defaultChecked={Boolean(filter.failedCheck)} className="size-5" />
+              <input type="checkbox" name="check" value="fail" defaultChecked={Boolean(filter.failedCheck)} className="size-5 shrink-0" />
               не прошли проверку · {failedChecks}
             </label>
             {/* [П3]: брака нет, не совпало только культурное слово (Nauryz, toi, asyandi…) — решает ухо */}
             <label className="flex min-h-12 items-center gap-2 text-sm">
-              <input type="checkbox" name="ear" value="1" defaultChecked={Boolean(filter.byEar)} className="size-5" />
+              <input type="checkbox" name="ear" value="1" defaultChecked={Boolean(filter.byEar)} className="size-5 shrink-0" />
               проверить на слух · {byEar}
             </label>
             {/* Г4: оценка модели «звучит как носитель» — только подсказка, решение за вашим ухом */}
             <label className="flex min-h-12 items-center gap-2 text-sm">
-              <input type="checkbox" name="judge" value="low" defaultChecked={Boolean(filter.lowJudge)} className="size-5" />
+              <input type="checkbox" name="judge" value="low" defaultChecked={Boolean(filter.lowJudge)} className="size-5 shrink-0" />
               оценка ≤ {JUDGE_LOW} · {lowJudges}
             </label>
             <label className="flex min-h-12 items-center gap-2 text-sm">
-              <input type="checkbox" name="sort" value="worst" defaultChecked={Boolean(filter.worstFirst)} className="size-5" />
+              <input type="checkbox" name="sort" value="worst" defaultChecked={Boolean(filter.worstFirst)} className="size-5 shrink-0" />
               худшие сверху
             </label>
             <button type="submit" className={btnGhostCls}>

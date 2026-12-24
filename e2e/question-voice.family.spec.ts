@@ -174,25 +174,23 @@ test("#556: «Продолжить запись» после оплаты — н
   });
 });
 
-test("#593: /admin/voice — кандидаты Gemini: пробы и замер скорости, путь синтеза, библиотека, произношение", async ({ page }) => {
+test("/admin/voice: без выбора моделей — основная база и диктор аудиокниги; путь синтеза, библиотека, произношение", async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize(SIZE);
   await adminLogin(page, "/admin"); // /admin/voice без входа уводит на пульт с PIN
   await page.goto("/admin/voice");
   await expect(page.getByRole("heading", { name: "Голос вопросов" })).toBeVisible();
-  // 7 кандидатов (Gemini 3.8 Flash TTS ×4, Flash-Lite ×3 с Gacrux) × 5 фраз разной длины; голоса OpenAI убраны 03.12 (модель снимают)
-  await page.getByRole("button", { name: /Синтезировать пробы и замерить скорость \(7 кандидатов × 5 фраз\)/ }).click();
-  await expect(page.getByText("Готово: 7 кандидатов — сравните скорость и послушайте.")).toBeVisible({ timeout: 150_000 });
-  await expect(page.locator("#voice audio[data-final]")).toHaveCount(35);
-  // #572 студия: у каждой пробы — оригинал провайдера для сравнения
-  await expect(page.getByText("Оригинал провайдера (WAV) — сравнить")).toHaveCount(35);
-  // #593: у каждого кандидата — медиана времени синтеза рядом с прослушиванием
-  await expect(page.locator("[data-speed]")).toHaveCount(7);
-  // в mock фраза, уже синтезированная другим тестом, берётся из кэша и в замер не идёт — фраз может быть меньше 5
-  for (const el of await page.locator("[data-speed]").all()) await expect(el).toContainText(/медиана \d+\.\d с по [1-5] фраз/);
-  await expect(page.locator("#voice").getByText(/OpenAI|gpt-4o|06\.01\.2027/)).toHaveCount(0); // снимаемых моделей в выборе нет
-  // у каждого кандидата и у выбранного голоса — каким путём идёт синтез (в e2e — заглушка ИИ; в бою — «через Vertex» / «ключ Gemini API»)
-  await expect(page.locator("#voice [data-route]")).toHaveCount(7);
+  // [А4] моделей и проб больше нет: одна карточка про голос вопросов, вторая — про диктора книги
+  await expect(page.getByRole("button", { name: /пробы|скорость/i })).toHaveCount(0);
+  await expect(page.locator("#voice").getByText(/Flash-Lite|OpenAI|gpt-4o/)).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Основная база — женский голос" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Диктор аудиокниги — мужской или женский" })).toBeVisible();
+  const narrator = page.locator("[data-narrator]");
+  await expect(narrator.getByRole("radio")).toHaveCount(3);
+  await expect(narrator.getByRole("radio", { name: /По рассказчику/ })).toBeChecked(); // ничего не меняли — как было
+  const save = narrator.getByRole("button", { name: "Сохранить диктора" });
+  expect((await save.boundingBox())!.height).toBeGreaterThanOrEqual(47.5);
+  // каким путём идёт синтез (в e2e — заглушка ИИ; в бою — «через Vertex» / «ключ Gemini API»)
   await expect(page.locator("[data-route-now]")).toHaveText("заглушка ИИ");
   await expect(page.getByRole("heading", { name: /4\./ })).toBeVisible();
   await expect(page.locator("[data-share]").first()).toBeVisible(); // доля синтез / браузер, цель ≥ 90 %

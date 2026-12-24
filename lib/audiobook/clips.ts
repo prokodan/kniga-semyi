@@ -5,7 +5,8 @@
 import "server-only";
 import { AUDIO_VERSION } from "@/lib/voice/audio";
 import { getVoiceStore, type LibraryRow, type VoiceStore } from "@/lib/voice/store";
-import { currentSpec, fileOf, playingTake } from "@/lib/voice/synth";
+import { playingTake } from "@/lib/voice/best-take";
+import { currentSpec, fileOf, takeClips } from "@/lib/voice/synth";
 import { specKey } from "@/lib/voice/settings";
 import { normalizeText, textKey } from "@/lib/voice/text";
 
@@ -18,9 +19,9 @@ export function libraryClipLoader(store: VoiceStore = getVoiceStore()): (texts: 
     const map = await lib();
     for (const t of texts) {
       const row = map.get(textKey(normalizeText(t)));
-      const hash = row ? playingTake(row) : null;
-      if (!hash) continue;
-      const clip = (await store.getClips([hash])).get(hash);
+      if (!row) continue;
+      const takes = await takeClips([row], store);
+      const clip = takes.get(playingTake(row, takes) ?? "");
       if (clip?.status !== "ready" || (clip.audio_version ?? 0) < AUDIO_VERSION) continue;
       const file = fileOf(clip);
       if (!file) continue;
@@ -43,9 +44,9 @@ export function libraryClipCheck(store: VoiceStore = getVoiceStore()): (texts: r
     const map = await lib();
     for (const t of texts) {
       const row = map.get(textKey(normalizeText(t)));
-      const hash = row ? playingTake(row) : null;
-      if (!hash) continue;
-      const clip = (await store.getClips([hash])).get(hash);
+      if (!row) continue;
+      const takes = await takeClips([row], store);
+      const clip = takes.get(playingTake(row, takes) ?? "");
       if (clip?.status === "ready" && (clip.audio_version ?? 0) >= AUDIO_VERSION && fileOf(clip)) return true;
     }
     return false;

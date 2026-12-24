@@ -21,9 +21,12 @@ import { priceOf } from "@/lib/ai/config";
 import { errorText } from "@/lib/ai/error-code";
 import { TTS_TOKENS_PER_SEC } from "@/lib/ai/providers/gemini";
 import { voiceReads } from "@/lib/db/voice";
+import type { PhraseLang } from "@/lib/interview/phrases/types";
 import { AUDIO_VERSION } from "./audio";
+import { playingIndex } from "./best-take";
 import { CHECK_ATTEMPTS, checkedNow, checkReason, isListen, retakeIndex, retakeNumber } from "./check";
-import { checkClip, type HearFn } from "./check-run";
+import { breathStale, clipBreath, isBreathFault } from "./breath";
+import { checkClip, checkSound, heardBefore, type HearFn } from "./check-run";
 import { addJudge, emptyLangJudge, issueLabels, JUDGE_LOW, type LangJudge } from "./judge";
 import { judgeClip, type JudgeFn } from "./judge-run";
 import { isPitchFault, pitchNorm, pitchStale } from "./pitch";
@@ -134,7 +137,7 @@ export interface LibraryProgress {
   ready: number;
   /** Фраз, у которых готовы все три дубля */
   full: number;
-  /** Фраз, которые уже звучат из библиотеки: готов играющий дубль (выбранный, а без выбора — первый) */
+  /** Фраз, которые уже звучат из библиотеки: готов играющий дубль (выбранный, а без выбора — лучший) */
   playable: number;
   /** Фраз, у которых дубль упал и попытки исчерпаны */
   failed: number;
@@ -144,7 +147,7 @@ export interface LibraryProgress {
   takesReady: number;
   takesFailed: number;
   /**
-   * Г2: автопроверка по языкам (фразы не по-русски). По фразе — играющий дубль (выбранный, без выбора — первый):
+   * Г2: автопроверка по языкам (фразы не по-русски). По фразе — играющий дубль (выбранный, без выбора — лучший):
    * прошёл с первой попытки / после повтора (новым дублем) / не прошёл после всех попыток / ждёт проверки.
    */
   checks?: Partial<Record<LibraryLang, LangCheck>>;
@@ -277,6 +280,7 @@ export function progressOf(
     const hashes = takeHashes(it, spec);
     const base = takeNumbers(it.row && it.row.takes.length === TAKES ? it.row.round : 0);
     const isReady = (h: string | undefined) => Boolean(h) && clips.get(h!)?.status === "ready";
+    const slot = playingIndex(it.row?.chosen, hashes.map((h) => clips.get(h)));
     let ready = 0;
     let dead = 0;
     hashes.slice(0, depth).forEach((h, i) => {
@@ -294,11 +298,10 @@ export function progressOf(
         else if (st === "failed") c.takesFailed++;
         else if (st === "listen") c.takesListen = (c.takesListen ?? 0) + 1;
       });
-      const slot = it.row?.chosen ?? 0;
-      const play = clips.get(hashes[slot] ?? hashes[0]!);
-      const st = slotCheck(it, play, base[slot] ?? base[0]!, attempts);
+      const play = clips.get(hashes[slot]!);
+      const st = slotCheck(it, play, base[slot]!, attempts);
       if (st === "ok") {
-        if (retakeIndex(play!.take, base[slot] ?? base[0]!) === 0) c.okFirst++;
+        if (retakeIndex(play!.take, base[slot]!) === 0) c.okFirst++;
         else c.okRetry++;
       }
       else if (st === "failed") c.failed++;
@@ -315,7 +318,7 @@ export function progressOf(
     p.takesReady += ready;
     p.takesFailed += dead;
     if (hashes.every(isReady)) p.full++;
-    if (isReady(hashes[it.row?.chosen ?? 0] ?? hashes[0])) p.playable++;
+    if (isReady(hashes[slot])) p.playable++;
     if (ready === depth) p.ready++;
     else if (ready + dead === depth) p.failed++;
     else p.remaining++;
@@ -634,6 +637,7 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
    * Г2: проверить готовый дубль фразы не по-русски; не прошёл — новый дубль в тот же слот (номер дубля + RETAKE_STRIDE × n),
    * до CHECK_ATTEMPTS попыток на слот. Строка библиотеки указывает на последнюю попытку (её и слушает Данил).
    */
+  const marks = new Map(snap.clips); // [А4] отметки дублей с учётом этой пачки: по ним видно, какой дубль играет
   const verify = async (it: LibraryItemView, slot: number, first: ClipRow): Promise<void> => {
     const entry = rowOf.get(it.key);
     if (!entry || !it.lang) return;
@@ -652,13 +656,15 @@ export async function runLibraryBatch(opts: BatchOptions = {}, store: VoiceStore
           return;
         }
         checkDone++;
+        marks.set(cur.hash, { ...cur, ...res });
         if (res.check_status === "ok") {
           // Г4: прошёл распознавание — оценка «звучит как носитель» (только подсказка: повтора синтеза по ней нет).
           // [П3] здесь — только играющий дубль фразы: оценка стоит почти как сам синтез; остальные — mode judge
-          if (!judgesDown && slot === (entry.row.chosen ?? 0) && typeof cur.judge_native !== "number" && clock() < startUntil) {
+          if (!judgesDown && slot === playingIndex(entry.row.chosen, entry.row.takes.map((h) => marks.get(h))) && typeof cur.judge_native !== "number" && clock() < startUntil) {
             const jr = await judgeClip({ ...cur, ...res }, { lang: it.lang, text: it.text, ...(opts.judge ? { judge: opts.judge } : {}) }, store);
             if (jr.ok) {
               judged++;
+              marks.set(cur.hash, { ...cur, ...res, ...jr.judge });
               if ((jr.judge.judge_native ?? 5) <= JUDGE_LOW) judgeLow++;
             } else judgesDown = true;
           }
@@ -885,11 +891,14 @@ export async function fireLibraryBatch(origin: string, secret: string, depth = 0
 
 // ---------------- Г2: только проверка (без синтеза) ----------------
 
+/** Сколько дублей сразу меряем по звуку (без распознавания) в одной пачке. */
+const SOUND_PARALLEL = 6;
+
 export interface CheckBatchOptions {
   /** Проверить эти дубли (хэши voice_clips) — например, перенесённые в прод (те же хэши лежат в staging) */
   hashes?: readonly string[];
-  /** Иначе — готовые дубли библиотеки текущего голоса на этих языках (по умолчанию — все языки не по-русски) */
-  langs?: readonly LibraryLang[];
+  /** Иначе — готовые дубли библиотеки текущего голоса на этих языках (по умолчанию — все; русские — [А4] только по звуку) */
+  langs?: readonly PhraseLang[];
   now?: () => number;
   startMs?: number;
   hear?: HearFn;
@@ -901,11 +910,11 @@ export interface CheckBatchResult {
   /** Ещё не проверено из выбора (звать снова, пока не 0) */
   left: number;
   /** Итог по выбору целиком, по языкам: дублей ok / не прошли / ошибка проверки / не проверено */
-  byLang: Partial<Record<LibraryLang, { takes: number; ok: number; fail: number; error: number; unchecked: number; listen?: number; pitch?: number }>>;
+  byLang: Partial<Record<PhraseLang, { takes: number; ok: number; fail: number; error: number; unchecked: number; listen?: number; pitch?: number; breath?: number }>>;
   /** Не прошедшие (до 60): имя фразы, язык, номер дубля в хэше, причина — без текстов семей (фразы библиотеки) */
-  failed: { ref: string; lang: LibraryLang; hash: string; reason: string }[];
+  failed: { ref: string; lang: PhraseLang; hash: string; reason: string }[];
   /** [П3] Проверить на слух (до 60): не совпало только культурное слово */
-  listen?: { ref: string; lang: LibraryLang; hash: string; reason: string }[];
+  listen?: { ref: string; lang: PhraseLang; hash: string; reason: string }[];
   /** [П3] Норма высоты голоса диктора, Гц (медиана готовых дублей выбора) */
   norm?: number | null;
   /** Хэши без строки или без фразы библиотеки — пропущены */
@@ -916,15 +925,16 @@ export interface CheckBatchResult {
 }
 
 /**
- * Пачка «только проверка» (workflow voice-library, mode: check): ничего не синтезирует, проверяет готовые дубли фраз не
- * по-русски в пределах времени пачки. Ничего, кроме полей проверки, не меняет.
+ * Пачка «только проверка» (workflow voice-library, mode: check): ничего не синтезирует, проверяет готовые дубли в пределах
+ * времени пачки: фразы не по-русски — распознаванием и по звуку, русские — [А4] только по звуку (придыхание и шёпот, без ИИ).
+ * Ничего, кроме полей проверки, не меняет.
  */
 export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceStore = getVoiceStore()): Promise<CheckBatchResult> {
   const clock = opts.now ?? Date.now;
   const t0 = clock();
   const until = t0 + (opts.startMs ?? BATCH_START_MS + 10_000);
   const byKey = new Map(libraryTexts().map((t) => [t.key, t]));
-  let pairs: { clip: ClipRow; lang: LibraryLang; text: string; ref: string }[] = [];
+  let pairs: { clip: ClipRow; lang: PhraseLang; text: string; ref: string }[] = [];
   let unknown = 0;
   const snap = await snapshot(store);
   if (opts.hashes?.length) {
@@ -932,19 +942,20 @@ export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceSt
     for (const h of new Set(opts.hashes)) {
       const c = clips.get(h);
       const t = c ? byKey.get(textKey(c.text)) : undefined;
-      if (!c || c.status !== "ready" || !t?.lang) {
+      if (!c || c.status !== "ready" || !t) {
         unknown++;
         continue;
       }
-      pairs.push({ clip: c, lang: t.lang, text: t.text, ref: t.ref });
+      pairs.push({ clip: c, lang: t.lang ?? "ru", text: t.text, ref: t.ref });
     }
   } else {
-    const langs = new Set(opts.langs?.length ? opts.langs : undefined);
+    const langs = new Set<PhraseLang>(opts.langs ?? []);
     for (const it of snap.items) {
-      if (!it.lang || (langs.size && !langs.has(it.lang))) continue;
+      const lang = it.lang ?? "ru";
+      if (langs.size && !langs.has(lang)) continue;
       for (const h of takeHashes(it, snap.spec)) {
         const c = snap.clips.get(h);
-        if (c?.status === "ready") pairs.push({ clip: c, lang: it.lang, text: it.text, ref: it.ref });
+        if (c?.status === "ready") pairs.push({ clip: c, lang, text: it.text, ref: it.ref });
       }
     }
   }
@@ -956,19 +967,28 @@ export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceSt
   // норма — по всей библиотеке голоса, как при генерации: проверка одного языка или списка дублей порога не меняет
   const normNow = () => pitchNorm(new Map([...snap.clips, ...pairs.map((p) => [p.clip.hash, p.clip] as const)]).values(), voice);
   const norm = normNow();
-  const todo = (c: ClipRow, n: number | null) => !checkedNow(c) || (c.voice === voice && pitchStale(c, n));
+  // [А4] дыхание меряем у всех; порог сменился — судим заново по записанным числам
+  const todo = (p: { clip: ClipRow; lang: PhraseLang }, n: number | null) =>
+    breathStale(p.clip) || (p.lang !== "ru" && (!checkedNow(p.clip) || (p.clip.voice === voice && pitchStale(p.clip, n))));
   let checked = 0;
   let down = false;
-  for (const p of pairs) {
-    if (clock() >= until) break;
-    if (!todo(p.clip, norm)) continue;
-    const res = await checkClip(p.clip, { lang: p.lang, text: p.text, style: p.clip.style, norm: p.clip.voice === voice ? norm : null, ...(opts.hear ? { hear: opts.hear } : {}) }, store);
+  const one = async (p: (typeof pairs)[number]) => {
+    const res =
+      p.lang === "ru"
+        ? await checkSound(p.clip, store)
+        : await checkClip(p.clip, { lang: p.lang, text: p.text, style: p.clip.style, norm: p.clip.voice === voice ? norm : null, ...(opts.hear ? { hear: opts.hear } : {}) }, store);
     p.clip = { ...p.clip, ...res };
     checked++;
-    if (res.check_status === "error") {
-      down = true; // распознавание недоступно — не крутить пачку впустую
-      break;
-    }
+    if (res.check_status === "error") down = true; // распознавание недоступно — не крутить пачку впустую
+  };
+  const queue = pairs.filter((p) => todo(p, norm));
+  // замер по звуку — скачать файл и посчитать: несколько дублей сразу; распознавание — по одному, как раньше
+  const quick = (p: (typeof pairs)[number]) => p.lang === "ru" || heardBefore(p.clip) !== null;
+  for (let i = 0; i < queue.length && clock() < until && !down; ) {
+    const part = [queue[i]!];
+    while (quick(part[0]!) && part.length < SOUND_PARALLEL && queue[i + part.length] && quick(queue[i + part.length]!)) part.push(queue[i + part.length]!);
+    await Promise.all(part.map(one));
+    i += part.length;
   }
   const byLang: CheckBatchResult["byLang"] = {};
   const failed: CheckBatchResult["failed"] = [];
@@ -980,17 +1000,18 @@ export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceSt
     b.takes++;
     const st = p.clip.check_status;
     const row = () => ({ ref: p.ref, lang: p.lang, hash: p.clip.hash.slice(0, 12), reason: checkReason(p.clip.check_note) });
-    if (st === "ok") b.ok++;
+    if (st === "ok" || (p.lang === "ru" && !st && clipBreath(p.clip) !== undefined)) b.ok++;
     else if (isListen(p.clip)) {
       b.listen = (b.listen ?? 0) + 1;
       if (listen.length < 60) listen.push(row());
     } else if (st === "fail") {
       b.fail++;
       if (isPitchFault(p.clip.check_note)) b.pitch = (b.pitch ?? 0) + 1;
+      if (isBreathFault(p.clip.check_note)) b.breath = (b.breath ?? 0) + 1;
       if (failed.length < 60) failed.push(row());
     } else if (st === "error") b.error++;
     else b.unchecked++;
-    if (todo(p.clip, after)) left++;
+    if (todo(p, after)) left++;
   }
   return { checked, left, byLang, failed, ...(listen.length ? { listen } : {}), norm: after, unknown, ...(down ? { down } : {}), ms: clock() - t0 };
 }

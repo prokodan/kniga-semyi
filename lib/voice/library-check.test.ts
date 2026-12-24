@@ -5,6 +5,7 @@ vi.mock("server-only", () => ({})); // в тестах нет сборки Next 
 
 import { getAiStore } from "@/lib/ai";
 import type { MemoryStore } from "@/lib/ai/store";
+import { BREATH_V } from "./breath";
 import { CHECK_ATTEMPTS, CHECK_RULES, RETAKE_STRIDE } from "./check";
 import type { HearFn } from "./check-run";
 import { runCheckBatch, runLibraryBatch, type BatchResult } from "./library-job";
@@ -18,6 +19,8 @@ const TEXTS = libraryTexts();
 const EN = TEXTS.find((t) => t.lang === "en" && t.kind === "question")!;
 const KK = TEXTS.find((t) => t.lang === "kk" && t.kind === "question")!;
 const RU = TEXTS.find((t) => !t.lang && t.kind === "question")!;
+/** Дыхание мерили, речи мало (тихий файл заглушки) — не судим. */
+const QUIET = { v: BREATH_V };
 const noSleep = async () => {};
 
 let store: MemoryVoiceStore;
@@ -191,13 +194,48 @@ describe("[П3] на слух, тембр, прежние правила", () =>
   it("голос съехал в мужской: слова верные, но дубль — брак; норма уточнилась — вывод пересматривается", async () => {
     await runAll([EN.key, KK.key], async (c) => ({ text: c.synth_text }));
     const [low, fine] = [(await row(KK.key)).takes[0]!, (await row(EN.key)).takes[0]!];
-    await store.updateClip(low, { voice: "Gacrux", audio: { f0: 112, check_v: CHECK_RULES } });
-    await store.updateClip(fine, { voice: "Gacrux", audio: { f0: 188, check_v: CHECK_RULES } });
+    await store.updateClip(low, { voice: "Gacrux", audio: { f0: 112, breath: QUIET, check_v: CHECK_RULES } });
+    await store.updateClip(fine, { voice: "Gacrux", audio: { f0: 188, breath: QUIET, check_v: CHECK_RULES } });
     const r = await runCheckBatch({ hashes: [low, fine] }, store);
     expect(r).toMatchObject({ checked: 1, left: 0, norm: 141, byLang: { kk: { fail: 1, pitch: 1 }, en: { ok: 1 } } });
     expect(store.clips.get(low)!.check_note).toMatch(/^тембр: 112 Гц при норме диктора 141 Гц/);
     // тон в норме — брак снимается без распознавания
-    await store.updateClip(low, { audio: { f0: 180, check_v: CHECK_RULES } });
+    await store.updateClip(low, { audio: { f0: 180, breath: QUIET, check_v: CHECK_RULES } });
     expect((await runCheckBatch({ hashes: [low, fine] }, store)).byLang.kk).toMatchObject({ ok: 1, fail: 0 });
+  });
+});
+
+describe("[А4] придыхание и шёпот — по звуку, без ИИ", () => {
+  const WHISPER = { v: BREATH_V, hnr: 1.2, low: 0.4, dip: -3, cpp: 14.7, mute: 68, run: 220, air: -9, gasp: 40, lead: 0, tail: 0 };
+  const CLEAR = { ...WHISPER, hnr: 12.5, low: 6, dip: 9, cpp: 19, mute: 5, run: 40 };
+
+  it("слова верные, но диктор шепчет — брак без распознавания; чистый дубль — нет", async () => {
+    await runAll([KK.key], async (c) => ({ text: c.synth_text }));
+    const hash = (await row(KK.key)).takes[0]!;
+    const hear = vi.fn<HearFn>(async () => ({ text: "" }));
+    const audio = store.clips.get(hash)!.audio;
+    await store.updateClip(hash, { audio: { ...audio, breath: WHISPER } });
+    const r = await runCheckBatch({ hashes: [hash], hear }, store);
+    expect(r).toMatchObject({ checked: 1, left: 0, byLang: { kk: { fail: 1, breath: 1 } } });
+    expect(store.clips.get(hash)!.check_note).toMatch(/^дыхание: шёпот/);
+    await store.updateClip(hash, { audio: { ...audio, breath: CLEAR } });
+    expect(await runCheckBatch({ hashes: [hash], hear }, store)).toMatchObject({ left: 0, byLang: { kk: { ok: 1, fail: 0 } } });
+    expect(hear).not.toHaveBeenCalled();
+  });
+
+  it("русские дубли: только по звуку; чистый остаётся без отметки, как раньше", async () => {
+    await runAll([RU.key], async (c) => ({ text: c.synth_text }));
+    const hash = (await row(RU.key)).takes[0]!;
+    const hear = vi.fn<HearFn>(async () => ({ text: "" }));
+    expect(await runCheckBatch({ langs: ["ru"], hear }, store)).toMatchObject({ checked: 1, left: 0, byLang: { ru: { takes: 1, ok: 1, fail: 0, unchecked: 0 } } });
+    expect(store.clips.get(hash)!.check_status ?? null).toBeNull();
+    expect(store.clips.get(hash)!.audio).toMatchObject({ breath: QUIET });
+    await store.updateClip(hash, { audio: { breath: WHISPER } });
+    expect((await runCheckBatch({ hashes: [hash], hear }, store)).byLang.ru).toMatchObject({ fail: 1, breath: 1 });
+    expect(store.clips.get(hash)!.check_status).toBe("fail");
+    await store.updateClip(hash, { audio: { breath: CLEAR } });
+    expect((await runCheckBatch({ hashes: [hash], hear }, store)).byLang.ru).toMatchObject({ ok: 1, fail: 0 });
+    expect(store.clips.get(hash)!.check_status).toBeNull();
+    expect(hear).not.toHaveBeenCalled();
   });
 });

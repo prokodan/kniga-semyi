@@ -16,7 +16,7 @@ import { langCodeOf, type StyleLang } from "@/lib/voice/settings";
 import { getVoiceStore, type VoiceStore } from "@/lib/voice/store";
 import { alertText, EST_CHARS_PER_SEC, gate, msToNextUtcDay, needsAlert, RATE_LIMIT_PAUSE_MS, ttsCostUsd, utcDay, type Gate, type Held, type TtsBudgetStore } from "./budget";
 import { NarratorUnavailableError, type BuildADeps, type SynthOut } from "./build-a";
-import { NARRATOR_STYLE, narratorStyle, narratorVoiceFor, parseAudiobookSetting, type AudiobookVoiceSetting, type NarratorGender } from "./narrator";
+import { AUDIOBOOK_SETTING, NARRATOR_STYLE, narratorStyle, narratorVoiceFor, parseAudiobookSetting, type AudiobookVoiceSetting, type NarratorGender } from "./narrator";
 
 /** П1 (#1596): причины отказа роутера «бюджет / квота провайдера» (lib/ai/router.ts) — пауза до следующих суток. */
 export const PROVIDER_BUDGET = /бюджет (дня|месяца)|квота \d/;
@@ -25,7 +25,7 @@ export const PROVIDER_BUDGET = /бюджет (дня|месяца)|квота \d
 export const AUDIOBOOK_PROVIDER = "vertex";
 
 export async function audiobookSetting(store: VoiceStore = getVoiceStore()): Promise<AudiobookVoiceSetting> {
-  return parseAudiobookSetting(await store.getSetting("audiobook").catch(() => null));
+  return parseAudiobookSetting(await store.getSetting(AUDIOBOOK_SETTING).catch(() => null));
 }
 
 /** Модели маршрута tts, кроме модели голоса книги (avoidModels): в заглушке — ничего. */

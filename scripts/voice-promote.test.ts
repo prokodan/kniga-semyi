@@ -51,14 +51,14 @@ describe("#578 перенос staging → прод: план", () => {
   it("переносим голос, строки с выбором Данила и все готовые дубли; играющий дубль помечен", () => {
     const rows = [row(TEXTS[0]!, 2), row(TEXTS[1]!, null), row(TEXTS[2]!, 0), row(TEXTS[3]!, 1, 1)];
     const plan = planPromote({ stagingVoice: GACRUX, prodVoice: null, texts: TEXTS, rows, clips: ready(rows), audioVersion: V });
-    expect(plan).toMatchObject({ noChoice: false, sameVoice: false, prodChoice: null, specKey: KEY, chosenByEar: 3, defaultFirst: 1, outdated: 0, sparesMissing: 0 });
+    expect(plan).toMatchObject({ noChoice: false, sameVoice: false, prodChoice: null, specKey: KEY, chosenByEar: 3, defaultBest: 1, outdated: 0, sparesMissing: 0 });
     expect(plan.choice).toEqual(GACRUX);
     expect(plan.rows).toHaveLength(4);
     expect(plan.files).toHaveLength(12);
-    // играет выбранный дубль (а без выбора — первый) — как lib/voice/synth.ts
+    // играет выбранный дубль (а без выбора — лучший; отметок нет — первый) — тот же lib/voice/best-take.ts
     const playing = plan.files.filter((f) => f.playing).map((f) => f.hash);
     expect(playing).toEqual([rows[0]!.takes[2], rows[1]!.takes[0], rows[2]!.takes[0], rows[3]!.takes[1]]);
-    expect(playingHash(rows[3]!)).toBe(clipHash(TEXTS[3]!.text, GACRUX, 4)); // раунд 1 («синтезировать заново»), дубль 2
+    expect(playingHash(rows[3]!, ready(rows))).toBe(clipHash(TEXTS[3]!.text, GACRUX, 4)); // раунд 1 («синтезировать заново»), дубль 2
     expect(plan.missing).toEqual([]);
   });
 
@@ -113,13 +113,33 @@ describe("#578 перенос staging → прод: план", () => {
     expect(prodRow({ ...r, updated_at: "x" }, now)).toEqual({ ...r, updated_at: now });
   });
 
+  it("[А4] дубль не выбран — переносится лучший, тот же, что играет; отметки едут с дублем", () => {
+    const rows = [row(TEXTS[0]!, null), row(TEXTS[1]!, 0)];
+    const clips = ready(rows);
+    const set = (r: number, t: number, p: Partial<ClipRow>) => clips.set(rows[r]!.takes[t]!, clip(rows[r]!.takes[t]!, p));
+    const whisper = { check_status: "fail" as const, check_note: "дыхание: шёпот вместо голоса — чистота 2 дБ, без голоса 60 % речи" };
+    set(0, 0, whisper);
+    set(0, 1, { check_status: "ok", judge_native: 4 });
+    set(0, 2, { check_status: "ok", judge_native: 5, judge_issues: [] });
+    const plan = planPromote({ stagingVoice: GACRUX, prodVoice: null, texts: TEXTS.slice(0, 2), rows, clips, audioVersion: V });
+    expect(plan.files.filter((f) => f.playing).map((f) => f.hash)).toEqual([rows[0]!.takes[2], rows[1]!.takes[0]]);
+    expect(playingHash(rows[0]!, clips)).toBe(rows[0]!.takes[2]);
+    // в проде играет он же: отметки перенесены вместе с дублем
+    const prod = new Map([...clips].map(([h, c]) => [h, prodClip(c, "2026-12-24T09:00:00.000Z") as ClipRow]));
+    expect(playingHash(rows[0]!, prod)).toBe(rows[0]!.takes[2]);
+    // русский дубль с шёпотом сам в прод не едет, даже выбранный
+    set(1, 0, whisper);
+    const held = planPromote({ stagingVoice: GACRUX, prodVoice: null, texts: TEXTS.slice(0, 2), rows, clips, audioVersion: V });
+    expect(held.missing).toMatchObject([{ key: "k-q2", why: "не прошёл проверку" }]);
+  });
+
   it("отчёт — числами, без текстов фраз", () => {
     const rows = [row(TEXTS[0]!, 2), row(TEXTS[1]!, null)];
     const plan = planPromote({ stagingVoice: GACRUX, prodVoice: null, texts: TEXTS, rows, clips: ready(rows), audioVersion: V });
     const md = reportMd(plan, { apply: false, files: { same: 0, differ: 0, absent: 6, bytes: 240_000 } });
     expect(md).toContain("dry run — ничего не записано");
     expect(md).toContain("**Gacrux** · gemini-3.8-flash-tts");
-    expect(md).toContain("**2 из 4** (выбрано на слух: 1, первым дублем по умолчанию: 1)");
+    expect(md).toContain("**2 из 4** (выбрано на слух: 1, лучшим дублем по умолчанию: 1)");
     expect(md).toContain("нет: 6");
     expect(md).toContain("Не готово в staging: 2 фраз");
     expect(md).not.toContain("Где вы родились");
@@ -163,18 +183,24 @@ describe("Г2 перенос: только дубли, прошедшие авт
   });
 
   it("играющий дубль не прошёл / не проверен — фраза в «не готово» (и с partial: в план не попадает)", () => {
-    expect(setup(["fail", "ok", "ok"]).missing).toEqual([{ key: EN.key, kind: "question", ref: "en:A1", why: "не прошёл проверку" }]);
-    expect(setup([undefined, "ok", "ok"]).missing[0]?.why).toBe("не проверен");
-    expect(setup(["error", "ok", "ok"]).missing[0]?.why).toBe("не прошёл проверку");
+    expect(setup(["fail", "ok", "ok"], 0).missing).toEqual([{ key: EN.key, kind: "question", ref: "en:A1", why: "не прошёл проверку" }]);
+    expect(setup([undefined, "ok", "ok"], 0).missing[0]?.why).toBe("не проверен");
+    expect(setup(["error", "ok", "ok"], 0).missing[0]?.why).toBe("не прошёл проверку");
+    expect(setup(["fail", "fail", "fail"]).missing[0]?.why).toBe("не прошёл проверку");
+    // [А4] человек не выбирал — играет и едет прошедший, а не первый
+    const best = setup(["fail", "ok", "ok"]);
+    expect(best.missing).toEqual([]);
+    expect(best.files.find((f) => f.playing && best.rows[1]!.takes.includes(f.hash))?.hash).toBe(best.rows[1]!.takes[1]);
     // выбран на слух второй дубль, он прошёл — едет
     const p = setup(["fail", "ok", "fail"], 1);
     expect(p.missing).toEqual([]);
     expect(p.files.find((f) => f.playing && p.rows[1]!.takes.includes(f.hash))?.hash).toBe(p.rows[1]!.takes[1]);
   });
 
-  it("строка дубля для прода — без полей проверки (колонки прода не нужны переносу)", () => {
+  it("[А4] строка дубля для прода несёт итог проверки: по нему прод играет тот же дубль; проверки не было — полей нет", () => {
     const c = prodClip(clip("h".repeat(64), { check_status: "ok", check_note: "ok" }), "2026-12-20T00:00:00Z");
-    expect("check_status" in c).toBe(false);
+    expect(c).toMatchObject({ check_status: "ok", check_note: "ok" });
+    expect("check_status" in prodClip(clip("h".repeat(64)), "2026-12-20T00:00:00Z")).toBe(false);
   });
 });
 
@@ -201,8 +227,9 @@ describe("Г4 перенос: порог оценки «звучит как но
   });
 
   it("порог 4: играющий ниже — «оценка ниже порога», без оценки — «не оценён»; запасные ниже — не едут; русская — как раньше", () => {
-    expect(setup([3, 5, 5], 4).missing).toEqual([{ key: EN.key, kind: "question", ref: "en:A1", why: "оценка ниже порога" }]);
-    expect(setup([undefined, 5, 5], 4).missing[0]?.why).toBe("не оценён");
+    expect(setup([3, 5, 5], 4, 0).missing).toEqual([{ key: EN.key, kind: "question", ref: "en:A1", why: "оценка ниже порога" }]);
+    expect(setup([undefined, 5, 5], 4, 0).missing[0]?.why).toBe("не оценён");
+    expect(setup([3, 5, 2], 4).missing).toEqual([]); // [А4] не выбран — играет оценённый на 5
     const p = setup([4, 2, undefined], 4);
     expect(p.missing).toEqual([]);
     expect(p.rows.map((r) => r.text_key)).toEqual([RU.key, EN.key]);
@@ -217,8 +244,9 @@ describe("Г4 перенос: порог оценки «звучит как но
     for (const v of ["", "0", "off", "6", undefined, null]) expect(parseMinJudge(v)).toBeNull();
   });
 
-  it("строка дубля для прода — без полей оценки", () => {
+  it("[А4] строка дубля для прода несёт оценку; оценки не было — полей нет", () => {
     const c = prodClip(clip("h".repeat(64), { judge_native: 2, judge_lang: "ru", judge_issues: [{ code: "accent", note: "" }] }), "2026-12-20T00:00:00Z");
-    expect("judge_native" in c).toBe(false);
+    expect(c).toMatchObject({ judge_native: 2, judge_lang: "ru", judge_issues: [{ code: "accent", note: "" }] });
+    expect("judge_native" in prodClip(clip("h".repeat(64)), "2026-12-20T00:00:00Z")).toBe(false);
   });
 });

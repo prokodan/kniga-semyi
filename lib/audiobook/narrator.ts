@@ -54,7 +54,16 @@ export function narratorStyle(lang: string | null | undefined): string {
 
 export type NarratorGender = "f" | "m" | null | undefined;
 
+/** [А4] Кто читает аудиокниги: по полу рассказчика (как решено 18.12), всегда женский или всегда мужской голос. */
+export const NARRATORS = ["auto", "f", "m"] as const;
+export type Narrator = (typeof NARRATORS)[number];
+
+/** Ключ настройки в voice_settings. */
+export const AUDIOBOOK_SETTING = "audiobook";
+
 export interface AudiobookVoiceSetting {
+  /** [А4] Один диктор на все новые книги; нет — по полу рассказчика */
+  narrator?: "f" | "m";
   /** Мужской голос диктора (из MALE_CANDIDATES) */
   maleVoice: string;
   /** Дневной бюджет синтеза аудиокниг, $ (lib/audiobook/budget.ts) */
@@ -75,12 +84,20 @@ export function parseAudiobookSetting(v: unknown): AudiobookVoiceSetting {
   const male = typeof o.male_voice === "string" && (MALE_CANDIDATES as readonly string[]).includes(o.male_voice) ? o.male_voice : DEFAULT_MALE_VOICE;
   const usd = typeof o.daily_usd === "number" && Number.isFinite(o.daily_usd) && o.daily_usd >= 0 ? o.daily_usd : DEFAULT_DAILY_USD;
   const perMin = typeof o.per_min === "number" && Number.isInteger(o.per_min) && o.per_min >= 1 && o.per_min <= 600 ? o.per_min : DEFAULT_PER_MIN;
-  return { maleVoice: male, dailyUsd: usd, perMin };
+  const narrator = (o as { narrator?: unknown }).narrator;
+  return { maleVoice: male, dailyUsd: usd, perMin, ...(narrator === "f" || narrator === "m" ? { narrator } : {}) };
 }
 
-/** Голос диктора по полу рассказчика: f / не указан — Gacrux, m — выбранный мужской. */
-export function narratorVoiceFor(gender: NarratorGender, s: Pick<AudiobookVoiceSetting, "maleVoice"> = { maleVoice: DEFAULT_MALE_VOICE }): string {
-  return gender === "m" ? s.maleVoice : FEMALE_VOICE;
+/** Настройка с новым выбором диктора: мужской голос, бюджет и темп — как лежали в базе. */
+export function withNarrator(v: unknown, pick: Narrator): Record<string, unknown> {
+  const next: Record<string, unknown> = v && typeof v === "object" && !Array.isArray(v) ? { ...v } : {};
+  delete next.narrator;
+  return pick === "auto" ? next : { ...next, narrator: pick };
+}
+
+/** Голос диктора: выбран один на все книги — он, иначе по полу рассказчика (f / не указан — Gacrux, m — выбранный мужской). */
+export function narratorVoiceFor(gender: NarratorGender, s: Pick<AudiobookVoiceSetting, "maleVoice" | "narrator"> = { maleVoice: DEFAULT_MALE_VOICE }): string {
+  return (s.narrator ?? gender) === "m" ? s.maleVoice : FEMALE_VOICE;
 }
 
 /** Строка audiobooks.voice: «<модель>:<голос>». */

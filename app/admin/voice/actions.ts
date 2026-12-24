@@ -3,11 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { acceptSay, plusToStress, ruRule, wordKey } from "@/lib/voice/pronounce";
-import { CANDIDATES, parseChoice } from "@/lib/voice/settings";
+import { parseChoice } from "@/lib/voice/settings";
 import { getVoiceStore } from "@/lib/voice/store";
 import {
   fillPronunciations,
-  measureCandidate,
   generateLibraryBatch,
   getVoiceChoice,
   libraryView,
@@ -17,6 +16,7 @@ import {
   upgradeStaleBatch,
   wordClip,
 } from "@/lib/voice/synth";
+import { AUDIOBOOK_SETTING, NARRATORS, withNarrator } from "@/lib/audiobook/narrator";
 import { requestOrigin } from "@/lib/book/chapter";
 import { env } from "@/lib/env";
 import { fireLibraryBatch, getLibraryJob, jobView, startLibraryJob, stopLibraryJob, ttsFirstProvider, type JobView } from "@/lib/voice/library-job";
@@ -37,21 +37,6 @@ async function guard(): Promise<void> {
   if (!(await isLab())) redirect("/admin");
 }
 
-/** Выбрать голос из кандидатов (модель + голос; стиль — прежний). Библиотека и живой синтез — только им (#593). */
-export async function chooseVoiceAction(fd: FormData): Promise<void> {
-  await guard();
-  const c = CANDIDATES.find((x) => x.key === String(fd.get("key") ?? ""));
-  if (!c) back("Нет такого голоса.", "err");
-  const store = getVoiceStore();
-  const cur = await getVoiceChoice(store);
-  await store.setSetting("voice", parseChoice({ ...cur, model: c.model, voice: c.voice }));
-  resetVoiceCaches();
-  back(
-    `Голос «${c.voice}» (${c.model}) выбран. Библиотеку для него нужно сгенерировать (ниже) — до этого вопросы банка звучат живым синтезом.` +
-      (c.shutdown ? ` Внимание: провайдер снимает эту модель ${c.shutdown} — до этой даты голос придётся сменить.` : ""),
-  );
-}
-
 /** Инструкция стиля. Смена стиля = новая библиотека (хэш «голос + стиль + модель»). */
 export async function saveStyleAction(fd: FormData): Promise<void> {
   await guard();
@@ -61,22 +46,17 @@ export async function saveStyleAction(fd: FormData): Promise<void> {
   const cur = await getVoiceChoice(store);
   await store.setSetting("voice", parseChoice({ ...cur, style }));
   resetVoiceCaches();
-  back("Стиль сохранён. Пробы и библиотека для него — заново (кнопки ниже).");
+  back("Стиль сохранён. Библиотека для него — заново (кнопка ниже).");
 }
 
-/**
- * Пробы кандидата и замер скорости (#593): пять фраз по очереди, время провайдера на каждую. fresh — замер заново
- * (новые дубли, без кэша). Её зовёт кнопка «Синтезировать и замерить» — по кандидату за вызов (функция живёт 60 с).
- */
-export async function measureAction(input: { key: string; fresh?: boolean }): Promise<{ median: number | null; samples: number; failed: number } | { error: string }> {
-  if (!(await isLab())) return { error: "Нужен вход в админку." };
-  try {
-    const r = await measureCandidate(input.key, { fresh: Boolean(input.fresh) });
-    revalidatePath(PATH);
-    return r ? { median: r.median, samples: r.samples.length, failed: r.failed } : { error: "Нет такого кандидата." };
-  } catch (e) {
-    return { error: e instanceof Error ? e.message.slice(0, 300) : "ошибка" };
-  }
+/** [А4] Диктор аудиокниги: по рассказчику, всегда женский или всегда мужской. Остальное в настройке (голос, бюджет) — как было. */
+export async function saveNarratorAction(fd: FormData): Promise<void> {
+  await guard();
+  const pick = NARRATORS.find((n) => n === fd.get("narrator"));
+  if (!pick) back("Выберите диктора.", "err");
+  const store = getVoiceStore();
+  await store.setSetting(AUDIOBOOK_SETTING, withNarrator(await store.getSetting(AUDIOBOOK_SETTING), pick));
+  back("Диктор сохранён: им зазвучат новые аудиокниги, начатые и готовые не меняются.");
 }
 
 /** Одна пачка генерации библиотеки — её зовёт кнопка «Сгенерировать библиотеку», пока remaining > 0. */

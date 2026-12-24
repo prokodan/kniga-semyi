@@ -2,6 +2,7 @@
 // library-job, /admin/voice, voice-promote и тесты). Проверка Г2 (распознавание, lib/voice/check.ts) ловит неверный язык и
 // потерянные слова, но не акцент при верных словах; эту дыру закрывает шаг ИИ voice_judge (модель слушает аудио).
 // Только подсказка: повтора синтеза по оценке нет; voice-promote учитывает её лишь со входом min_judge.
+import { playingIndex, type TakeMarks } from "./best-take";
 import { VOICE_JUDGE_ISSUES, type AiOutput, type VoiceJudgeIssue } from "@/lib/ai/types";
 
 /** Итог оценки в строке voice_clips (миграция Г4). */
@@ -86,9 +87,9 @@ export function worstNative(takes: readonly ({ judge_native?: number | null } | 
   return ns.length ? Math.min(...ns) : null;
 }
 
-/** Оценка играющего дубля (выбранный, без выбора — первый). */
-export function playingNative(item: { row?: { chosen?: number | null } | null; takes: readonly ({ judge_native?: number | null } | null)[] }): number | null {
-  const c = item.takes[item.row?.chosen ?? 0] ?? item.takes[0];
+/** Оценка играющего дубля (выбранный, без выбора — лучший, lib/voice/best-take.ts). */
+export function playingNative(item: { row?: { chosen?: number | null } | null; takes: readonly (TakeMarks | null)[] }): number | null {
+  const c = item.takes[playingIndex(item.row?.chosen, item.takes)];
   return typeof c?.judge_native === "number" ? c.judge_native : null;
 }
 
