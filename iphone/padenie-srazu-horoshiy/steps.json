@@ -1,0 +1,26 @@
+{
+ "scenario": "Сразу хороший",
+ "file": "padenie",
+ "role": "проверка стенда",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Контакты",
+   "status": "прошёл",
+   "ms": 692,
+   "page": "/contacts",
+   "shots": [
+    "01-kontakty.jpg",
+    "01-kontakty-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
