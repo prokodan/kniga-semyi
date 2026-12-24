@@ -51,9 +51,50 @@ osmotr("Слабый планшет: семья", { role: "семья", timeoutM
   const scroll = async () => { for (let i = 0; i < 25; i++) { await page.mouse.wheel(0, 160); await page.waitForTimeout(120); } };
   await zamer(osm, page, "Главная сайта, прокрутка", async () => { await page.goto("/"); await expect(page.locator("h1").first()).toBeVisible(); }, scroll);
   await zamer(osm, page, "Книга, прокрутка", async () => { await page.goto(`/f/${f.token}`); await expect(page.locator("h1").first()).toBeVisible(); }, scroll);
+  let n = 0;
   await zamer(osm, page, "Идёт запись", async () => {
-    await page.goto(`/record/${f.token}`);
-    await page.getByRole("button", { name: "Начать запись" }).click({ timeout: 60_000 });
+    const g = await newBook(osm, page, { what: `планшет запись ${++n}` });
+    await page.goto(`/record/${g.token}`);
+    await page.getByRole("button", { name: "Начать запись" }).click({ timeout: 40_000 });
     await expect(page.getByRole("button", { name: "Готово" })).toBeVisible({ timeout: 20_000 });
   });
+});
+
+/** Сколько мс в секунду уходит на отрисовку (растр, сборка кадра) вне главного потока. Программная отрисовка: сравнивать только между собой. */
+async function risuet(page: Page): Promise<Record<string, number>> {
+  const b = page.context().browser()!;
+  await b.startTracing(page, { categories: ["cc", "viz", "gpu", "blink", "devtools.timeline", "disabled-by-default-devtools.timeline"] });
+  await page.waitForTimeout(4000);
+  const { traceEvents } = JSON.parse((await b.stopTracing()).toString()) as { traceEvents: { name: string; ph: string; dur?: number }[] };
+  const sum: Record<string, number> = {};
+  for (const e of traceEvents) if (e.ph === "X" && e.dur && /^(RasterTask|Paint|PrePaint|UpdateLayoutTree|Layout|RunTask|Display::DrawAndSwap|SkiaRenderer::.*|DirectRenderer::DrawFrame|SoftwareRenderer::.*|ImageDecodeTask)$/.test(e.name)) sum[e.name] = (sum[e.name] ?? 0) + e.dur / 4000;
+  return Object.fromEntries(Object.entries(sum).map(([k, v]) => [k, Math.round(v * 10) / 10]).filter(([, v]) => (v as number) >= 0.5));
+}
+
+osmotr("Слабый планшет: цена бесконечных анимаций", { role: "волонтёр", timeoutMin: 12 }, async ({ page, osm }) => {
+  const c = await center(osm, page, "Цена анимаций");
+  const { page: k } = await tablet(osm, c.org);
+  await mic(page);
+  await page.addInitScript(() => localStorage.setItem("ks:mic-hint-hidden", "1"));
+  const steps: [string, Page, () => Promise<unknown>][] = [
+    ["Киоск: главный", k, () => k.goto("/kiosk")],
+    ["Киоск: заставка", k, async () => { await k.goto("/kiosk?idle=2"); await expect(k.getByTestId("kiosk-idle")).toBeVisible({ timeout: 30_000 }); }],
+    ["Главная сайта", page, () => page.goto("/")],
+    ["Для центров", page, () => page.goto("/centers")],
+    ["Идёт запись", page, async () => {
+      const g = await newBook(osm, page, { what: `цена ${Date.now() % 100000}` });
+      await page.goto(`/record/${g.token}`);
+      await page.getByRole("button", { name: "Начать запись" }).click({ timeout: 40_000 });
+      await expect(page.getByRole("button", { name: "Готово" })).toBeVisible({ timeout: 20_000 });
+    }],
+  ];
+  for (const [name, p, open] of steps)
+    for (const mode of ["no-preference", "reduce"] as const)
+      for (const raz of [1, 2])
+        await osm.check(`${name} · ${mode === "reduce" ? "меньше движения" : "обычно"} · раз ${raz}`, async () => {
+          await p.emulateMedia({ reducedMotion: mode });
+          await open();
+          await p.waitForTimeout(2000);
+          osm.note(`ЦЕНА ${JSON.stringify({ n: name, rezhim: mode === "reduce" ? "меньше" : "обычно", raz, ms_v_sekundu: await risuet(p) })}`);
+        }, { page: p, shot: false });
 });
