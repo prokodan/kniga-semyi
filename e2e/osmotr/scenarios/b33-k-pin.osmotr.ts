@@ -14,15 +14,16 @@ const pin = async (p: Page, value: string) => {
 const elder = async (p: Page, osmName: string, archive: boolean) => {
   await p.goto("/kiosk/queue");
   await p.getByRole("link", { name: "+ Новый старейшина" }).click();
-  if (await p.getByTestId("kiosk-country-next").isVisible({ timeout: 5000 }).catch(() => false)) await kioskCountry(p);
+  await expect(p.getByTestId("kiosk-country-next").or(p.getByLabel("Как зовут старейшину")).first()).toBeVisible();
+  if (await p.getByTestId("kiosk-country-next").isVisible()) await kioskCountry(p);
   await p.getByLabel("Как зовут старейшину").fill(osmName);
   await p.getByLabel("Год рождения").fill("1938");
   await p.getByLabel("Где родились").fill("Выдуманный город");
   const nv = p.getByRole("button", { name: "+ Я новый волонтёр" });
   if (await nv.isVisible()) await nv.click();
   if (await p.getByPlaceholder("Ваше имя").isVisible()) await p.getByPlaceholder("Ваше имя").fill("Волонтёр Б3-3");
-  await p.getByRole("button", { name: "Дальше — согласие и запись" }).click();
-  await p.waitForURL(/\/kiosk\/session\//);
+  await p.getByRole("button", { name: "Дальше — согласие и запись" }).click({ timeout: 15_000 });
+  await p.waitForURL(/\/kiosk\/session\//, { timeout: 30_000 });
   if (archive) await p.getByRole("checkbox", { name: /передать записи в архив/ }).check();
 };
 

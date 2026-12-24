@@ -10,6 +10,20 @@ const card = async (p: Page, name: string) => {
   await kioskCountry(p);
   await p.getByLabel(/Как зовут/).fill(name);
 };
+/** Заглушка из support.ts отдаёт звук только в конце; настоящий браузер отдаёт кусок каждую секунду — от этого зависит черновик записи. */
+const chunksEverySecond = (p: Page) =>
+  p.addInitScript(() => {
+    const R = window.MediaRecorder as unknown as { prototype: { start: (ms?: number) => void } };
+    const start = R.prototype.start;
+    R.prototype.start = function (this: { state: string; mimeType: string; ondataavailable: ((e: { data: Blob }) => void) | null }, ms?: number) {
+      start.call(this, ms);
+      if (!ms) return;
+      const id = window.setInterval(() => {
+        if (this.state === "inactive") return window.clearInterval(id);
+        if (this.state === "recording") this.ondataavailable?.({ data: new Blob([new Uint8Array(400)], { type: this.mimeType.split(";")[0] }) });
+      }, ms);
+    };
+  });
 const next = (p: Page) => p.getByRole("button", { name: "Дальше", exact: true }).click();
 const answer = async (p: Page, plan: "now" | "later" | "center") => {
   await p.getByTestId(`start-plan-${plan}`).click();
@@ -143,6 +157,7 @@ osmotr("8-11 8-20 8-21 Кого ждут, пустой баланс, обрыв 
     await k.getByTestId("kiosk-new-person").click();
     const at = Date.now();
     const stop = k.getByText("Новые книги пока нельзя начать. Скажите сотруднику центра");
+    await expect(stop.or(k.getByTestId("kiosk-country-next")).first()).toBeVisible();
     if (!(await stop.isVisible().catch(() => false))) {
       await card(k, "Б3-3 Лишняя Вера");
       await next(k);
@@ -276,6 +291,7 @@ osmotr("8-44 Планшет отключили посреди рассказа: 
   const c = await center(osm, page, "Обрыв записи");
   const { page: k, id, ctx } = await tablet(osm, c.org);
   await fakeMicrophone(k);
+  await chunksEverySecond(k);
   const family = await bookFromTablet(k.request, "Б3-3 Прерванная Анна", LATER);
   await osm.step("Человек говорит, планшет отключают в кабинете", async () => {
     await k.goto(`/kiosk/session/${family}`);
@@ -300,7 +316,8 @@ osmotr("8-44 Планшет отключили посреди рассказа: 
   await osm.check("Подключили к тому же центру: в той же книге ждёт запись, её можно отправить", async () => {
     await pairTablet(ctx, base(), c.org);
     await k.goto(`/kiosk/session/${family}`);
-    if (await k.getByTestId("kiosk-consent-next").isVisible({ timeout: 5000 }).catch(() => false)) {
+    await expect(k.getByTestId("kiosk-consent-next").or(k.getByTestId("kiosk-skip")).first()).toBeVisible({ timeout: 30_000 });
+    if (await k.getByTestId("kiosk-consent-next").isVisible()) {
       await k.getByRole("checkbox").first().check();
       await k.getByTestId("kiosk-consent-next").click();
     }
@@ -308,7 +325,7 @@ osmotr("8-44 Планшет отключили посреди рассказа: 
   }, { page: k });
   await osm.check("Отправили: рассказ в книге", async () => {
     const send = k.getByTestId("record-send");
-    if (!(await send.isVisible())) await k.getByRole("button", { name: /Отправить|Сохранить|Продолжить/ }).first().click();
+    if (!(await send.isVisible())) await k.getByRole("button", { name: /Отправить|Сохранить|Продолжить/ }).first().click({ timeout: 15_000 });
     if (await send.isVisible()) await send.click();
     await expect(async () => expect(await stories(family)).toBe(1)).toPass({ timeout: 60_000 });
   }, { page: k });
