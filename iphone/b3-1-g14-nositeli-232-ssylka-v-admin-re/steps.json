@@ -1,0 +1,180 @@
+{
+ "scenario": "носители #232: ссылка в /admin/reviews → правка и оценка с телефона → отозвать",
+ "file": "b3-1-g14",
+ "role": "оператор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByRole('link', { name: 'Носители: ссылки на проверку пере",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "02-ekran-pered-click-getbyrole-link-name-no.jpg",
+    "02-ekran-pered-click-getbyrole-link-name-no-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «goto» /admin/reviews?old=1",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/reviews",
+   "shots": [
+    "03-ekran-pered-goto-admin-reviews-old-1.jpg",
+    "03-ekran-pered-goto-admin-reviews-old-1-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByRole('button', { name: 'Создать ссылку' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/reviews",
+   "shots": [
+    "04-ekran-pered-click-getbyrole-button-name.jpg",
+    "04-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «goto» /review/<ссылка>",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/reviews",
+   "shots": [
+    "05-ekran-pered-goto-review-b5wtabnnifdcznvo.jpg",
+    "05-ekran-pered-goto-review-b5wtabnnifdcznvo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByRole('button', { name: '고치려면 누르세요: 1' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "06-ekran-pered-click-getbyrole-button-name.jpg",
+    "06-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByRole('button', { name: /^저장/ })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "07-ekran-pered-click-getbyrole-button-name.jpg",
+    "07-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» getByRole('button', { name: '의미 4' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "08-ekran-pered-click-getbyrole-button-name.jpg",
+    "08-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "09-ekran-pered-reload-object-object.jpg",
+    "09-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByRole('button', { name: /이전/ })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "10-ekran-pered-click-getbyrole-button-name.jpg",
+    "10-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «goto» /admin/reviews",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "11-ekran-pered-goto-admin-reviews.jpg",
+    "11-ekran-pered-goto-admin-reviews-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «click» locator('[data-review-link]').filter({ hasText: 'Т. Е.' }).f",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/reviews",
+   "shots": [
+    "12-ekran-pered-click-locator-data-review-li.jpg",
+    "12-ekran-pered-click-locator-data-review-li-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «goto» /review/<ссылка>",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/reviews",
+   "shots": [
+    "13-ekran-pered-goto-review-b5wtabnnifdcznvo.jpg",
+    "13-ekran-pered-goto-review-b5wtabnnifdcznvo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "14-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

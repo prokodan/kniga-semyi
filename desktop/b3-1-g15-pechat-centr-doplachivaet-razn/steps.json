@@ -1,0 +1,93 @@
+{
+ "scenario": "печать: центр доплачивает разницу, счёт один",
+ "file": "b3-1-g15",
+ "role": "центр",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByTestId('auth-send')",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "/center",
+   "shots": [
+    "01-ekran-pered-click-getbytestid-auth-send.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByTestId('auth-verify')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center",
+   "shots": [
+    "02-ekran-pered-click-getbytestid-auth-verif.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «goto» /center/books/788ca274…",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center",
+   "shots": [
+    "03-ekran-pered-goto-center-books-788ca274-c.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «click» getByTestId('print-go')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/788ca274…",
+   "shots": [
+    "04-ekran-pered-click-getbytestid-print-go.jpg",
+    "04-ekran-pered-click-getbytestid-print-go-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByTestId('print-add').locator('button[type=submit]')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/print/new",
+   "shots": [
+    "05-ekran-pered-click-getbytestid-print-add.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «goto» http://localhost:3000/center/print/new?book=e8ccb36c-45f0-47",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/balance",
+   "shots": [
+    "06-ekran-pered-goto-http-localhost-3000-cen.jpg",
+    "06-ekran-pered-goto-http-localhost-3000-cen-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/print/new",
+   "shots": [
+    "07-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
