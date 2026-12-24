@@ -39,6 +39,9 @@ type Opts = { role?: string; places?: Place[]; timeoutMin?: number };
 type Book = { token: string; id: string };
 
 const MASK_COLOR = "#6b7280";
+const HIDDEN = [...MASKED, "[data-osm-mask]"];
+/** Маска Playwright закрывает рамку элемента, а длинная ссылка может вылезти за неё — на время снимка гасим и сам текст. */
+const HIDE_TEXT = `${HIDDEN.flatMap((s) => [s, `${s} *`]).join(", ")} { color: transparent !important; -webkit-text-fill-color: transparent !important; text-shadow: none !important; }`;
 const LAT: Record<string, string> = { а: "a", б: "b", в: "v", г: "g", д: "d", е: "e", ё: "e", ж: "zh", з: "z", и: "i", й: "y", к: "k", л: "l", м: "m", н: "n", о: "o", п: "p", р: "r", с: "s", т: "t", у: "u", ф: "f", х: "h", ц: "c", ч: "ch", ш: "sh", щ: "sch", ы: "y", э: "e", ю: "yu", я: "ya" };
 /** Имя файла латиницей: снимки ездят через git и zip. */
 export const slug = (s: string, max = 40) =>
@@ -285,7 +288,7 @@ export class Osm {
         await page.waitForLoadState("load", { timeout: 10_000 });
         await page.waitForTimeout(250); // шрифты и плавное появление
         const mask = await this.masks(page);
-        const shot = { type: "jpeg", quality: 78, animations: "disabled", caret: "hide", mask, maskColor: MASK_COLOR, timeout: 30_000 } as const;
+        const shot = { type: "jpeg", quality: 78, animations: "disabled", caret: "hide", mask, maskColor: MASK_COLOR, style: HIDE_TEXT, timeout: 30_000 } as const;
         await page.screenshot({ ...shot, path: path.join(this.dir, `${base}.jpg`) });
         s.shots.push(`${base}.jpg`);
         const { full, seen, wide } = await page.evaluate(() => ({ full: document.documentElement.scrollHeight, seen: innerHeight, wide: document.documentElement.clientWidth }));
@@ -316,7 +319,7 @@ export class Osm {
           for (const el of document.querySelectorAll<HTMLInputElement>("input, textarea")) if (bad(el.value ?? "")) el.setAttribute("data-osm-mask", "");
         }, arg)
         .catch(() => undefined);
-    const css = [...MASKED, "[data-osm-mask]"].join(", ");
+    const css = HIDDEN.join(", ");
     return page.frames().map((f) => f.locator(css));
   }
 }
