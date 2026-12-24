@@ -1,0 +1,81 @@
+{
+ "scenario": "«Как связаны книги» без сети",
+ "file": "b32-dannye",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Две книги",
+   "status": "прошёл",
+   "ms": 3802,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-11 «Разъединить» без сети: видно, что не прошло",
+   "status": "упал",
+   "ms": 4932,
+   "page": "/account/links",
+   "shots": [
+    "02-11-11-raz-edinit-bez-seti-vidno-chto-ne-upal.jpg"
+   ],
+   "remarks": [
+    "адрес: http://localhost:3000/account/links",
+    "КНИГА СЕМЬИ Что-то пошло не так Страница не открылась — это сбой на нашей стороне, не ваш. Записи и главы сохранены. Попробуйте ещё раз через минуту. Если не получится — откройте книгу заново по ссылке. Попробовать ещё раз На главную"
+   ],
+   "error": "expect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  },
+  {
+   "n": 3,
+   "title": "11-11 Сеть вернулась: связь цела и действие проходит",
+   "status": "прошёл",
+   "ms": 625,
+   "page": "/account/links",
+   "shots": [
+    "03-11-11-set-vernulas-svyaz-cela-i-deystvie.jpg",
+    "03-11-11-set-vernulas-svyaz-cela-i-deystvie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "11-11 Род: «Получить ссылку» без сети: видно, что не прошло",
+   "status": "упал",
+   "ms": 4513,
+   "page": "/account/rod/invite",
+   "shots": [
+    "04-11-11-rod-poluchit-ssylku-bez-seti-vidno-upal.jpg"
+   ],
+   "remarks": [
+    "адрес: http://localhost:3000/account/rod/invite?book=f673b18f…&person=e72c1300-330e-444d-96e0-5c07fb",
+    "КНИГА СЕМЬИ Что-то пошло не так Страница не открылась — это сбой на нашей стороне, не ваш. Записи и главы сохранены. Попробуйте ещё раз через минуту. Если не получится — откройте книгу заново по ссылке. Попробовать ещё раз На главную"
+   ],
+   "error": "expect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  },
+  {
+   "n": 5,
+   "title": "11-11 Род: приглашение без сети не создалось",
+   "status": "прошёл",
+   "ms": 25,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "f673b18f",
+  "9f600d02"
+ ],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error",
+  "консоль: TypeError: Load failed",
+  "консоль: [error]  Load failed"
+ ]
+}

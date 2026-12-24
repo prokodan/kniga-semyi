@@ -1,0 +1,81 @@
+{
+ "scenario": "«Как связаны книги» без сети",
+ "file": "b32-dannye",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Две книги",
+   "status": "прошёл",
+   "ms": 2344,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-11 «Разъединить» без сети: видно, что не прошло",
+   "status": "упал",
+   "ms": 4582,
+   "page": "/account/links",
+   "shots": [
+    "02-11-11-raz-edinit-bez-seti-vidno-chto-ne-upal.jpg"
+   ],
+   "remarks": [
+    "адрес: http://localhost:3000/account/links",
+    "КНИГА СЕМЬИ Что-то пошло не так Страница не открылась — это сбой на нашей стороне, не ваш. Записи и главы сохранены. Попробуйте ещё раз через минуту. Если не получится — откройте книгу заново по ссылке. Попробовать ещё раз На главную"
+   ],
+   "error": "expect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  },
+  {
+   "n": 3,
+   "title": "11-11 Сеть вернулась: связь цела и действие проходит",
+   "status": "прошёл",
+   "ms": 665,
+   "page": "/account/links",
+   "shots": [
+    "03-11-11-set-vernulas-svyaz-cela-i-deystvie.jpg",
+    "03-11-11-set-vernulas-svyaz-cela-i-deystvie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "11-11 Род: «Получить ссылку» без сети: видно, что не прошло",
+   "status": "упал",
+   "ms": 4383,
+   "page": "/account/rod/invite",
+   "shots": [
+    "04-11-11-rod-poluchit-ssylku-bez-seti-vidno-upal.jpg"
+   ],
+   "remarks": [
+    "адрес: http://localhost:3000/account/rod/invite?book=656e5c5f…&person=9841f526-e30d-481b-994d-6097c3",
+    "КНИГА СЕМЬИ Что-то пошло не так Страница не открылась — это сбой на нашей стороне, не ваш. Записи и главы сохранены. Попробуйте ещё раз через минуту. Если не получится — откройте книгу заново по ссылке. Попробовать ещё раз На главную"
+   ],
+   "error": "expect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  },
+  {
+   "n": 5,
+   "title": "11-11 Род: приглашение без сети не создалось",
+   "status": "прошёл",
+   "ms": 12,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "656e5c5f",
+  "c2954edd"
+ ],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  "консоль: TypeError: Failed to fetch\n    at n (http://localhost:3000/_next/static/chunks/00t6zuez0hszv.js:2:36420)\n    at w (http://localhost:3000/_next/static/chunks/00t6zuez0hszv.js:1:39488)",
+  "консоль: [error]  Failed to fetch"
+ ]
+}

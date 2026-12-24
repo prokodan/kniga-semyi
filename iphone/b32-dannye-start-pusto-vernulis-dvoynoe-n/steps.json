@@ -1,0 +1,107 @@
+{
+ "scenario": "Старт: пусто, вернулись, двойное нажатие",
+ "file": "b32-dannye",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "11-42 Без имени: подсказка, книга не создаётся",
+   "status": "прошёл",
+   "ms": 3601,
+   "page": "/start",
+   "shots": [
+    "01-11-42-bez-imeni-podskazka-kniga-ne-sozda.jpg",
+    "01-11-42-bez-imeni-podskazka-kniga-ne-sozda-ves.jpg"
+   ],
+   "remarks": [
+    "подсказка поля: Fill out this field"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "11-42 Имя из пробелов: понятный отказ, остальное цело",
+   "status": "прошёл",
+   "ms": 4171,
+   "page": "/start",
+   "shots": [
+    "02-11-42-imya-iz-probelov-ponyatnyy-otkaz-o.jpg",
+    "02-11-42-imya-iz-probelov-ponyatnyy-otkaz-o-ves.jpg"
+   ],
+   "remarks": [
+    "Язык сайта: Русский ▾ КНИГА СЕМЬИ Создадим книгу Пара строк о том, чьи рассказы будем записывать. Регистрация не нужна — в конце вы получите ссылку для всей семьи. 1 1.Кто будет рассказывать Имя, как зовут в семье Укажите пол рассказчика Женщина Мужчина Чтобы "
+   ]
+  },
+  {
+   "n": 3,
+   "title": "11-42 Невозможный год: понятный отказ",
+   "status": "прошёл",
+   "ms": 5441,
+   "page": "/start",
+   "shots": [
+    "03-11-42-nevozmozhnyy-god-ponyatnyy-otkaz.jpg",
+    "03-11-42-nevozmozhnyy-god-ponyatnyy-otkaz-ves.jpg"
+   ],
+   "remarks": [
+    "год 1800: Match the requested format",
+    "год 2099: "
+   ]
+  },
+  {
+   "n": 4,
+   "title": "11-20 Обновили страницу: введённое на месте",
+   "status": "прошёл",
+   "ms": 1233,
+   "page": "/start",
+   "shots": [
+    "04-11-20-obnovili-stranicu-vvedennoe-na-mes.jpg",
+    "04-11-20-obnovili-stranicu-vvedennoe-na-mes-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-20 Ушли и вернулись «Назад»: введённое на месте",
+   "status": "прошёл",
+   "ms": 427,
+   "page": "/start",
+   "shots": [
+    "05-11-20-ushli-i-vernulis-nazad-vvedennoe-n.jpg",
+    "05-11-20-ushli-i-vernulis-nazad-vvedennoe-n-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "11-25 Двойное «Создать книгу»: одна книга",
+   "status": "прошёл",
+   "ms": 2537,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "06-11-25-dvoynoe-sozdat-knigu-odna-kniga.jpg",
+    "06-11-25-dvoynoe-sozdat-knigu-odna-kniga-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "11-25 11-20 «Назад» после создания: вторая книга не появилась",
+   "status": "прошёл",
+   "ms": 2562,
+   "page": "/start",
+   "shots": [
+    "07-11-25-11-20-nazad-posle-sozdaniya-vtoray.jpg",
+    "07-11-25-11-20-nazad-posle-sozdaniya-vtoray-ves.jpg"
+   ],
+   "remarks": [
+    "адрес: /start; имя в поле: "
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
