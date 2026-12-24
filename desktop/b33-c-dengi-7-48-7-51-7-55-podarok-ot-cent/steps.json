@@ -1,0 +1,162 @@
+{
+ "scenario": "7-48, 7-51, 7-55 Подарок от центра до второй книги",
+ "file": "b33-c-dengi",
+ "role": "руководитель, ссылка, владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«Подарить книгу» с контактом",
+   "status": "прошёл",
+   "ms": 653,
+   "page": "/center/links",
+   "shots": [
+    "01-podarit-knigu-s-kontaktom.jpg",
+    "01-podarit-knigu-s-kontaktom-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Скопировать ссылку",
+   "status": "прошёл",
+   "ms": 41,
+   "page": "/center/links",
+   "shots": [
+    "02-skopirovat-ssylku.jpg",
+    "02-skopirovat-ssylku-ves.jpg"
+   ],
+   "remarks": [
+    "кнопка после нажатия: «Скопировать ссылку»"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Страница получателя",
+   "status": "прошёл",
+   "ms": 172,
+   "page": "/gift/<скрыто>",
+   "shots": [
+    "03-stranica-poluchatelya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Получатель начинает книгу",
+   "status": "прошёл",
+   "ms": 3395,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-poluchatel-nachinaet-knigu.jpg",
+    "04-poluchatel-nachinaet-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "7-51 Та же ссылка с другого телефона",
+   "status": "прошёл",
+   "ms": 596,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран «книга уже начата»",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/gift/<скрыто>",
+   "shots": [
+    "06-ekran-kniga-uzhe-nachata.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Центр видит подарок «начат»",
+   "status": "прошёл",
+   "ms": 85,
+   "page": "/center/links",
+   "shots": [
+    "07-centr-vidit-podarok-nachat.jpg",
+    "07-centr-vidit-podarok-nachat-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "7-55 До первой главы подаренной книги скидки на следующую нет",
+   "status": "прошёл",
+   "ms": 943,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "08-7-55-do-pervoy-glavy-podarennoy-knigi-sk.jpg",
+    "08-7-55-do-pervoy-glavy-podarennoy-knigi-sk-ves.jpg"
+   ],
+   "remarks": [
+    "Это демонстрация оплаты: деньги не списываются, данные карты не нужны. Выберите версию книги Короткая 12 900 ₸ 5 глав около 17 вопросов до 1 ч записи Главные вопросы о жизни Семейное древо «Наказ внукам» Выбрать «Короткая» · 12 900 ₸ Советуем Стандарт 14 900 ₸ 8 глав около 28 вопросов 1–2 ч записи Главные вопросы и лучшие дополнительные Семейное древо «Наказ внукам» «Слова нашей семьи» «Рецепт сем"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "7-55 После первой главы: цена следующей",
+   "status": "прошёл",
+   "ms": 134,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "09-7-55-posle-pervoy-glavy-cena-sleduyusche.jpg",
+    "09-7-55-posle-pervoy-glavy-cena-sleduyusche-ves.jpg"
+   ],
+   "remarks": [
+    "итог: 11 920 ₸"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Подаренная книга: оплата не нужна",
+   "status": "прошёл",
+   "ms": 119,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "10-podarennaya-kniga-oplata-ne-nuzhna.jpg",
+    "10-podarennaya-kniga-oplata-ne-nuzhna-ves.jpg"
+   ],
+   "remarks": [
+    "Это демонстрация оплаты: деньги не списываются, данные карты не нужны. Выберите версию книги Короткая 12 900 ₸ Уже входит в вашу версию 5 глав около 16 вопросов до 1 ч записи Главные вопросы о жизни Семейное древо «Наказ внукам» Советуем Стандарт 14 900 ₸ Ваша версия 8 глав около 28 вопросов 1–2 ч записи Главные вопросы и лучшие дополнительные Семейное древо «Наказ внукам» «Слова нашей семьи» «Рец"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "7-49 Отозвать неначатый подарок",
+   "status": "прошёл",
+   "ms": 1554,
+   "page": "/center/links",
+   "shots": [
+    "11-7-49-otozvat-nenachatyy-podarok.jpg",
+    "11-7-49-otozvat-nenachatyy-podarok-ves.jpg"
+   ],
+   "remarks": [
+    "баланс 4/0"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Отозванная ссылка у получателя",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/gift/<скрыто>",
+   "shots": [
+    "12-otozvannaya-ssylka-u-poluchatelya.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
