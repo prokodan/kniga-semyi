@@ -1,0 +1,69 @@
+import "server-only";
+// Ц4 (docs/v3/CENTERS.md §4.4, §6, §12.3): что сейчас за устройство перед нами. lib/authz отвечает «можно ли», этот модуль — «почему нет и
+// какой экран показать»: планшет центра (и в каком он режиме), общий PIN, отключённый планшет или никто. Каждый запрос читает базу заново:
+// отключили в кабинете — видно на следующем же запросе. База не ответила — ошибка, а не «планшет отключён».
+import { cache } from "react";
+import { cookies } from "next/headers";
+import { KIOSK_COOKIE, verifyKioskShowToken, verifyKioskToken } from "@/app/api/kiosk/_lib/pin";
+import { pinLoginOpen } from "@/lib/authz/center-actor";
+import { deskStore } from "@/lib/db/centers/desk";
+import { hashToken } from "@/lib/db/token-core";
+import { tokenConfig } from "@/lib/db/tokens";
+import { env } from "@/lib/env";
+import type { TabletMode } from "@/lib/types";
+import { TABLET_COOKIE } from "../cookies";
+import { AKNC } from "../ids";
+import { centersOn } from "../on";
+import { dayOpen, dayOverdue } from "./day";
+
+export interface TabletNow {
+  kind: "tablet";
+  orgId: string;
+  tabletId: string;
+  mode: TabletMode;
+  /** Открытый день волонтёра; null — нужен код */
+  day: { id: string; volunteerId: string } | null;
+  /** 03:00 прошло: дописать начатый рассказ можно, новую книгу — только по коду */
+  overdue: boolean;
+  bookId: string | null;
+  pausedUntil: string | null;
+}
+
+export type KioskNow =
+  /** центров ещё нет: киоск АКНЦ, как был */
+  | { kind: "off" }
+  | TabletNow
+  /** Общий PIN. showOnly — включили «Показ» или «Чтение»: к записи — только PIN ещё раз */
+  | { kind: "pin"; orgId: string; showOnly: boolean }
+  /** Был подключён, теперь нет. orgId — чей был; null — уже не узнать */
+  | { kind: "revoked"; orgId: string | null }
+  | { kind: "none" };
+
+export const kioskNow = cache(async (now: Date = new Date()): Promise<KioskNow> => {
+  if (!centersOn()) return { kind: "off" };
+  const jar = await cookies();
+  const secret = jar.get(TABLET_COOKIE)?.value;
+  const pepper = tokenConfig().pepper;
+  const found = secret && pepper ? ((await deskStore()?.tabletByHash(hashToken(secret, pepper))) ?? null) : null;
+  if (found && !found.tablet.revoked_at && (found.org.status === "active" || found.org.status === "leaving")) {
+    const { tablet, day } = found;
+    return {
+      kind: "tablet",
+      orgId: found.org.id,
+      tabletId: tablet.id,
+      mode: tablet.mode,
+      day: day && dayOpen(found, now) ? { id: day.id, volunteerId: day.volunteerId! } : null,
+      overdue: Boolean(day && dayOverdue(day, now)),
+      bookId: tablet.family_id,
+      pausedUntil: tablet.paused_until && Date.parse(tablet.paused_until) > now.getTime() ? tablet.paused_until : null,
+    };
+  }
+  const pin = env.kioskPin();
+  const token = jar.get(KIOSK_COOKIE)?.value;
+  const [work, showOnly] = [verifyKioskToken(pin, token, now), verifyKioskShowToken(pin, token, now)];
+  if ((work || showOnly) && (await pinLoginOpen())) return { kind: "pin", orgId: AKNC, showOnly: !work };
+  return secret ? { kind: "revoked", orgId: found?.org.id ?? null } : { kind: "none" };
+});
+
+/** Сейчас на планшете только «Показ» и «Чтение»: к записи и к спискам — через код волонтёра (у общего PIN — через PIN). */
+export const lockedToShow = (k: KioskNow): boolean => (k.kind === "tablet" ? k.day === null || k.mode !== "work" : k.kind === "pin" && k.showOnly);

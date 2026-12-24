@@ -8,6 +8,13 @@ import { after } from "next/server";
 /** Не больше шагов цепочки за один заход: transcribe → (transcribe_book, флаг asr_v2) → edit → translate → ready + запас */
 export const MAX_CHAIN = 6;
 
+/**
+ * Ц4 (centers_v1): запись на планшете центра. Следующий шаг сервер вызывает сам, без cookie планшета, а ссылка книги за замком центра без них
+ * не открывается. Поэтому планшетный запрос несёт служебный токен: он не из запроса (подделать нельзя), а приколот к нему здесь, в памяти.
+ */
+const pinned = new WeakMap<Request, string>();
+export const chainWith = (req: Request, token: string): void => void pinned.set(req, token);
+
 export function continueInBackground(req: Request, storyId: string, token: string, depth = 0, body: Record<string, unknown> = {}) {
   if (depth >= MAX_CHAIN) return;
   const url = `${new URL(req.url).origin}/api/stories/${encodeURIComponent(storyId)}/process`;
@@ -15,7 +22,7 @@ export function continueInBackground(req: Request, storyId: string, token: strin
     try {
       await fetch(url, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-family-token": token, "x-pipeline-chain": String(depth + 1) },
+        headers: { "content-type": "application/json", "x-family-token": pinned.get(req) ?? token, "x-pipeline-chain": String(depth + 1) },
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(2_500),
       });
@@ -59,7 +66,7 @@ export function retryQueuedLater(req: Request, storyId: string, token: string, s
     try {
       await fetch(url, {
         method: "POST",
-        headers: { "content-type": "application/json", "x-family-token": token, "x-pipeline-retry": String(n + 1) },
+        headers: { "content-type": "application/json", "x-family-token": pinned.get(req) ?? token, "x-pipeline-retry": String(n + 1) },
         body: "{}",
         signal: AbortSignal.timeout(2_500),
       });
