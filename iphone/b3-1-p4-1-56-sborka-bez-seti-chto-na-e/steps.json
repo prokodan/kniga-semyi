@@ -1,0 +1,57 @@
+{
+ "scenario": "1-56 Сборка без сети: что на экране через полсекунды и через 10 секунд",
+ "file": "b3-1-p4",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Открыл книгу, выключил сеть, нажал «Собрать»",
+   "status": "прошёл",
+   "ms": 1012,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "01-otkryl-knigu-vyklyuchil-set-nazhal-sobra.jpg",
+    "01-otkryl-knigu-vyklyuchil-set-nazhal-sobra-ves.jpg"
+   ],
+   "remarks": [
+    "через полсекунды:  с 5 рассказами, но собрать можно уже сейчас.\n\nСобрать PDF\n\nНет связи. Проверьте интернет и попробуйте ещё раз."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Страница книги на месте, сообщение про связь видно",
+   "status": "прошёл",
+   "ms": 9513,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "02-stranica-knigi-na-meste-soobschenie-pro.jpg",
+    "02-stranica-knigi-na-meste-soobschenie-pro-ves.jpg"
+   ],
+   "remarks": [
+    "через 10 секунд адрес http:, экран:  с 5 рассказами, но собрать можно уже сейчас.\n\nСобрать PDF\n\nНет связи. Проверьте интернет и попробуйте ещё раз."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Сеть вернулась: книга собирается с той же страницы",
+   "status": "прошёл",
+   "ms": 53,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "03-set-vernulas-kniga-sobiraetsya-s-toy-zhe.jpg",
+    "03-set-vernulas-kniga-sobiraetsya-s-toy-zhe-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error",
+  "консоль: Failed to fetch RSC payload for http://localhost:3000/book/<скрыто>. Falling back to browser navigation. TypeError: Load failed"
+ ]
+}

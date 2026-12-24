@@ -1,0 +1,39 @@
+{
+ "scenario": "1-58 Послушать рассказ при включённом files_enc: звук и перемотка",
+ "file": "b3-1-p4",
+ "role": "система",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Записал рассказ, глава готова",
+   "status": "прошёл",
+   "ms": 9723,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-zapisal-rasskaz-glava-gotova.jpg",
+    "01-zapisal-rasskaz-glava-gotova-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "В главе звук отдаётся, перемотка работает",
+   "status": "упал",
+   "ms": 247,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "02-v-glave-zvuk-otdaetsya-peremotka-rabotae-upal.jpg",
+    "02-v-glave-zvuk-otdaetsya-peremotka-rabotae-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "ссылка на звук на странице\n\nexpect(received).not.toBe(expected) // Object.is equality\n\nExpected: not \"\""
+  }
+ ],
+ "books": [],
+ "site": []
+}

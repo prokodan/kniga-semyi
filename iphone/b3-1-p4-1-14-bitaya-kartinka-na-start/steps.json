@@ -1,0 +1,58 @@
+{
+ "scenario": "1-14 Битая картинка на /start: книга с ней",
+ "file": "b3-1-p4",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Заполнил форму, выбрал битую картинку",
+   "status": "прошёл",
+   "ms": 2694,
+   "page": "/start",
+   "shots": [
+    "01-zapolnil-formu-vybral-bituyu-kartinku.jpg",
+    "01-zapolnil-formu-vybral-bituyu-kartinku-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: де родились Где живёт рассказчик? Казахстан Изменить Другое фото 2 2.Языки и традиции Подобрали по вашей ссылке — проверьте Как будет устроена книга Рассказывает и слышит вопросы: по-русски · голос скоро Изменить Книга для внуков: только русский Изменить Традиции в вопросах: без особых Изменить Каза"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Сказали, что фото не открылось, или показали снимок",
+   "status": "упал",
+   "ms": 19,
+   "page": "/start",
+   "shots": [
+    "02-skazali-chto-foto-ne-otkrylos-ili-pokaza-upal.jpg",
+    "02-skazali-chto-foto-ne-otkrylos-ili-pokaza-upal-ves.jpg"
+   ],
+   "remarks": [
+    "ширина снимка на экране: 0"
+   ],
+   "error": "сообщение или видимый снимок\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+  },
+  {
+   "n": 3,
+   "title": "Создал книгу",
+   "status": "прошёл",
+   "ms": 485,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-sozdal-knigu.jpg",
+    "03-sozdal-knigu-ves.jpg"
+   ],
+   "remarks": [
+    "книга создана",
+    "книг: 1, фото в книге есть"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,43 @@
+{
+ "scenario": "1-33 Отправка без сети: слова на экране",
+ "file": "b3-1-p4",
+ "role": "рассказчик",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Записал ответ, выключил сеть, отправил",
+   "status": "прошёл",
+   "ms": 27706,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-zapisal-otvet-vyklyuchil-set-otpravil.jpg",
+    "01-zapisal-otvet-vyklyuchil-set-otpravil-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: В Книга: Вымышленная Мария ▾ ← К книге Вопросы: русский ▾ Вопрос 1 из 8 в разделе «Корни» КОРНИ Где вы родились? Где тогда жила ваша семья? 🔊 Прослушать вопрос Запись готова · 0:07. Прослушайте перед отправкой: Отправить рассказ Записать заново Failed to fetch или загрузить запись из диктофона Пропустить Вернуться позже Сообщить о проблеме"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Сообщение на русском: нет связи, запись цела",
+   "status": "упал",
+   "ms": 5,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-soobschenie-na-russkom-net-svyazi-zapis-upal.jpg",
+    "02-soobschenie-na-russkom-net-svyazi-zapis-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(received).not.toMatch(expected)\n\nExpected pattern: not /Failed to fetch|Load failed|NetworkError|network connection was lost|TypeError|Internal Server Error/i\nReceived string:      \"В Книга: Вымышленная Мария ▾ ← К книге Вопросы: русский ▾ Вопрос 1 из 8 в разделе «Корни» КОРНИ Где вы родились? Где тогда жила ваша семья? 🔊 Прослушать вопрос Запись готова · 0:07. Прослушайте перед отправкой: Отправить рассказ Записать заново Failed to fetch или загрузить запись из диктофона Пропустить Вернуться позже Сообщить о проблеме\""
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+ ]
+}

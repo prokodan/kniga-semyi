@@ -1,0 +1,56 @@
+{
+ "scenario": "1-56 Сборка без сети: что на экране через полсекунды и через 10 секунд",
+ "file": "b3-1-p4",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Открыл книгу, выключил сеть, нажал «Собрать»",
+   "status": "прошёл",
+   "ms": 924,
+   "page": "/",
+   "shots": [
+    "01-otkryl-knigu-vyklyuchil-set-nazhal-sobra.jpg"
+   ],
+   "remarks": [
+    "через полсекунды: не нашёл; экран: "
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Страница книги на месте, сообщение про связь видно",
+   "status": "упал",
+   "ms": 9509,
+   "page": "/",
+   "shots": [
+    "02-stranica-knigi-na-meste-soobschenie-pro-upal.jpg"
+   ],
+   "remarks": [
+    "через 10 секунд адрес chrome-error:, экран: не нашёл; экран: "
+   ],
+   "error": "expect(received).toMatch(expected)\n\nExpected pattern: /Нет связи/\nReceived string:  \"\""
+  },
+  {
+   "n": 3,
+   "title": "Сеть вернулась: книга собирается с той же страницы",
+   "status": "упал",
+   "ms": 10004,
+   "page": "/",
+   "shots": [
+    "03-set-vernulas-kniga-sobiraetsya-s-toy-zhe-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.click: Timeout 10000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: /^(Собрать|Пересобрать)/ })\n"
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  "консоль: Failed to fetch RSC payload for http://localhost:3000/book/<скрыто>. Falling back to browser navigation. TypeError: Failed to fetch\n    at n (http://localhost:3000/_next/static/chunks/00t6zuez0hszv.js:2:36420)\n    at M (http://localhost:3000/_next/static/chunks/00t6zuez0hszv.js:1:31815)\n   "
+ ]
+}

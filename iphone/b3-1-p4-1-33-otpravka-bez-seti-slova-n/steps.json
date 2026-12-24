@@ -1,0 +1,44 @@
+{
+ "scenario": "1-33 Отправка без сети: слова на экране",
+ "file": "b3-1-p4",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Записал ответ, выключил сеть, отправил",
+   "status": "прошёл",
+   "ms": 28038,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-zapisal-otvet-vyklyuchil-set-otpravil.jpg",
+    "01-zapisal-otvet-vyklyuchil-set-otpravil-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: В Книга: Вымышленная Мария ▾ ← К книге Вопросы: русский ▾ Вопрос 1 из 8 в разделе «Корни» КОРНИ Где вы родились? Где тогда жила ваша семья? 🔊 Прослушать вопрос Запись готова · 0:07. Прослушайте перед отправкой: Отправить рассказ Записать заново Load failed или загрузить запись из диктофона Пропустить Вернуться позже Сообщить о проблеме"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Сообщение на русском: нет связи, запись цела",
+   "status": "упал",
+   "ms": 7,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-soobschenie-na-russkom-net-svyazi-zapis-upal.jpg",
+    "02-soobschenie-na-russkom-net-svyazi-zapis-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(received).not.toMatch(expected)\n\nExpected pattern: not /Failed to fetch|Load failed|NetworkError|network connection was lost|TypeError|Internal Server Error/i\nReceived string:      \"В Книга: Вымышленная Мария ▾ ← К книге Вопросы: русский ▾ Вопрос 1 из 8 в разделе «Корни» КОРНИ Где вы родились? Где тогда жила ваша семья? 🔊 Прослушать вопрос Запись готова · 0:07. Прослушайте перед отправкой: Отправить рассказ Записать заново Load failed или загрузить запись из диктофона Пропустить Вернуться позже Сообщить о проблеме\""
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error",
+  "ошибка страницы: ResizeObserver loop completed with undelivered notifications."
+ ]
+}
