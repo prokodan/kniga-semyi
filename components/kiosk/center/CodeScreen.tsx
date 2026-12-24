@@ -36,7 +36,7 @@ export function CodeScreen({ next, back, mode, paused }: { next: string; back: s
     setError(r.error === "wrong" ? t("ki.code.wrong", { n: r.left ?? 0 }) : t("ki.err.net"));
   }
 
-  const key = "press flex min-h-20 items-center justify-center rounded-card-v3 border border-line-dark bg-walnut-soft font-display text-4xl font-bold text-paper active:bg-walnut disabled:opacity-40";
+  const key = "press flex min-h-16 items-center justify-center rounded-card-v3 border border-line-dark bg-walnut-soft font-display text-4xl font-bold text-paper active:bg-walnut disabled:opacity-40";
   const add = (d: string) => setCode((c) => only(c + d));
 
   return (

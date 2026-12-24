@@ -18,9 +18,16 @@ const BOOK = { family: randomUUID(), teller: randomUUID() };
 test.skip(!CENTERS_ON, "centers_v1 выключен");
 test.use({ extraHTTPHeaders: { "x-forwarded-for": "198.51.100.71" } });
 
-const shot = (page: Page, name: string) => page.screenshot({ path: `e2e-screens/centers/kiosk-${name}.jpg`, type: "jpeg", quality: 60 });
+/** Снимок после появления экрана: короткие анимации доиграли, бесконечные не ждём. */
+async function shot(page: Page, name: string) {
+  await page.evaluate(() => {
+    const short = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
+    return Promise.race([Promise.all(short.map((a) => a.finished.catch(() => null))).then(() => null), new Promise((r) => setTimeout(r, 1500, null))]);
+  });
+  await page.screenshot({ path: `e2e-screens/centers/kiosk-${name}.jpg`, type: "jpeg", quality: 60 });
+}
 
-/** Крупно и целиком: цели ≥ 64 px, ничего не вылезает вбок. */
+/** Крупно и целиком: кнопки ≥ 64 px, ссылки внутри текста согласия ≥ 48 px (правило каталога), ничего не вылезает вбок. */
 async function big(page: Page, name: string) {
   await shot(page, name);
   const bad = await page.evaluate(() => {
@@ -28,7 +35,8 @@ async function big(page: Page, name: string) {
     if (document.documentElement.scrollWidth > window.innerWidth + 1) out.push("прокрутка вбок");
     for (const el of document.querySelectorAll<HTMLElement>("main button, main a")) {
       const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0 && r.height < 63.5) out.push(`«${el.innerText.trim().slice(0, 30)}» — ${Math.round(r.height)} px`);
+      const min = el.tagName === "A" && el.closest('[data-testid="consent-check"]') ? 47.5 : 63.5;
+      if (r.width > 0 && r.height > 0 && r.height < min) out.push(`«${el.innerText.trim().slice(0, 30)}» — ${Math.round(r.height)} px`);
     }
     return out;
   });

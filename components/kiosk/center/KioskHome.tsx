@@ -7,7 +7,7 @@ import { KV3 } from "@/components/kiosk/v3";
 import { useT } from "@/lib/i18n/client";
 import { CenterMark, EndDay, LangSwitch, MadeWith } from "./parts";
 
-const TILE = "press flex flex-col justify-center gap-3 rounded-card-v3 border-v3 p-6 text-left sm:p-8";
+const TILE = "press flex flex-col justify-start gap-3 rounded-card-v3 border-v3 p-6 text-left sm:p-8";
 
 export function KioskHome({ record, day }: { record: string; day: { volunteer: string | null } | null }) {
   const { t } = useT();

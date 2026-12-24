@@ -149,6 +149,12 @@ export function KioskSession(props: KioskSessionProps) {
   const local = useRef<{ done: Set<string> }>({ done: new Set(props.answeredQuestionIds) });
   const dontWait = useRef(false);
   const started = useRef(false);
+  // Ц4: нажали «Завершить», пока сервер подбирал следующий вопрос, — его ответ уже не возвращает экран к вопросам (только киоск центра)
+  const era = useRef(0);
+  const lateCheck = useCallback(() => {
+    const at = era.current;
+    return () => Boolean(center) && era.current !== at;
+  }, [center]);
 
   const persist = useCallback(
     (c: Current | null) => {
@@ -214,6 +220,7 @@ export function KioskSession(props: KioskSessionProps) {
   );
 
   const startInterview = useCallback(async () => {
+    const late = lateCheck();
     setPhase("loading");
     try {
       const raw = localStorage.getItem(storageKey);
@@ -234,22 +241,25 @@ export function KioskSession(props: KioskSessionProps) {
         mode: "kiosk",
         volunteerId: props.volunteerId,
       });
+      if (late()) return;
       session.current = res.sessionId;
       let c = asQuestion(res.question, { progress: res.progress });
       // Повторный приход: пролистываем вопросы, на которые уже есть рассказы
       for (let i = 0; i < MAX_SKIP_ON_RESUME && local.current.done.has(c.question.id); i++) {
         const r = await sessionCall("skip", { action: "skip" });
+        if (late()) return;
         if (r.type === "nextQuestion") c = asQuestion(r.question, { progress: r.progress });
         else if (r.type === "blockDone" && r.nextQuestion) c = asQuestion(r.nextQuestion, { progress: r.progress });
         else return apply(r, c);
       }
       show(c);
     } catch (e) {
+      if (late()) return;
       console.warn("[kiosk] интервью-агент недоступен:", e instanceof Error ? e.message : e);
       session.current = null;
       agentDown();
     }
-  }, [agentDown, apply, familyId, postJson, props.volunteerId, sessionCall, show, storageKey, storyteller.id, token]);
+  }, [agentDown, apply, familyId, lateCheck, postJson, props.volunteerId, sessionCall, show, storageKey, storyteller.id, token]);
 
   useEffect(() => {
     if (phase !== "loading" || started.current) return;
@@ -347,11 +357,11 @@ export function KioskSession(props: KioskSessionProps) {
     setPhase("loading");
   }
 
-  async function advanceAfter(storyId: string, prev: Current) {
+  async function advanceAfter(storyId: string, prev: Current, late: () => boolean) {
     void drive(storyId);
     if (!session.current) {
       local.current.done.add(prev.question.id);
-      return agentDown();
+      return late() ? undefined : agentDown();
     }
     dontWait.current = false;
     try {
@@ -363,7 +373,9 @@ export function KioskSession(props: KioskSessionProps) {
           voiceStage("text"); // замер: ответ интервью пришёл; фразы-ожидания «до текста» больше не нужны
           rebuildIfFollowups(prev, r);
           const spoken = spokenOfAnswer(r); // U2: экран — под голос
+          if (late()) return;
           if (spoken) await voiceSyncGate(spoken.text, spoken.bridge);
+          if (late()) return;
           return apply(r, prev);
         } catch (e) {
           if ((e as { code?: string }).code !== "not_ready") throw e;
@@ -373,9 +385,12 @@ export function KioskSession(props: KioskSessionProps) {
       const skipped = await sessionCall("skip", { action: "skip", storyId }); // расшифровки нет — рассказ засчитан ответом (#107), идём дальше
       voiceStage("text");
       const spokenSkip = spokenOfAnswer(skipped); // U2
+      if (late()) return;
       if (spokenSkip) await voiceSyncGate(spokenSkip.text, spokenSkip.bridge);
+      if (late()) return;
       apply(skipped, prev);
     } catch (e) {
+      if (late()) return;
       if (isGone(e)) return restart(prev);
       console.warn("[kiosk] агент не ответил:", e instanceof Error ? e.message : e);
       session.current = null;
@@ -386,6 +401,7 @@ export function KioskSession(props: KioskSessionProps) {
 
   async function onSend(t: Take, onProgress: (p: number) => void) {
     if (!current) return;
+    const late = lateCheck();
     stopSpeaking();
     speakAck(); // #593: сразу короткий отклик («Спасибо.»), пока идут расшифровка и выбор следующего вопроса
     setError(null);
@@ -411,8 +427,8 @@ export function KioskSession(props: KioskSessionProps) {
     });
     if (prev.kind === "question") setCount((n) => n + 1);
     setSaved(prev.kind === "followup" ? say("Дополнение сохранено ✓", "ki.rec.saved.more") : say("Рассказ сохранён ✓", "ki.rec.saved"));
-    setPhase("waiting");
-    void advanceAfter(storyId, prev);
+    if (!late()) setPhase("waiting");
+    void advanceAfter(storyId, prev, late);
   }
 
   async function skip(action: "skip" | "later") {
@@ -427,11 +443,14 @@ export function KioskSession(props: KioskSessionProps) {
       return agentDown();
     }
     setPhase("loading");
+    const late = lateCheck();
     try {
       const r = await sessionCall("skip", { action });
       rebuildIfFollowups(prev, r);
+      if (late()) return;
       apply(r, prev);
     } catch (e) {
+      if (late()) return;
       if (isGone(e)) return restart(prev);
       setError(say("Не получилось перейти к другому вопросу. Попробуйте ещё раз.", "ki.rec.err.next"));
       setPhase("ask");
@@ -444,6 +463,7 @@ export function KioskSession(props: KioskSessionProps) {
   }
 
   function finish() {
+    era.current += 1;
     stopSpeaking();
     persist(null);
     setCurrent(null);
