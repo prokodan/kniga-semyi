@@ -2,6 +2,7 @@
 // цена центра фиксированная. Деньги — целые тенге.
 import { describe, expect, it } from "vitest";
 import { defaultPriceBook } from "./catalog";
+import { cartOfLines } from "./recheck";
 import { matchCommunityCode, parseCommunityCodes, PricingError, quote } from "./pricing";
 
 const book = defaultPriceBook();
@@ -166,5 +167,43 @@ describe("скидка и зачёт Рода", () => {
   it("ничего не положено — расчёт прежний до байта", () => {
     for (const skus of [["book.digital.standard", "extra.tale2"], ["book.print.gift"], ["extra.lang"]])
       for (const paidBooks of [0, 1]) expect(JSON.stringify(q(skus, { paidBooks, rod: null, rodCredit: null }))).toBe(JSON.stringify(q(skus, { paidBooks })));
+  });
+});
+
+// А2 (centers_v1, решение Данила 24.12): семьям всех центров печать −15 % — без кода, только печать, без сложения с другими скидками.
+describe("печать семье центра", () => {
+  const centerPrint = { ref: "cabc", pct: 15 };
+  const q = (skus: string[], over: Partial<Parameters<typeof quote>[0]> = {}) => quote({ items: skus.map((sku) => ({ sku })), book, paidBooks: 0, centerPrint, ...over });
+
+  it("обе печатные −15 %, цифра и дополнения — полная цена", () => {
+    expect(q(["book.print.standard"])).toMatchObject({ amountKzt: 33_915, rule: "center_print:cabc" });
+    expect(q(["book.print.gift"]).amountKzt).toBe(50_915);
+    expect(q(["book.digital.standard", "extra.tale2"])).toMatchObject({ amountKzt: 21_800, discountKzt: 0, rule: null });
+  });
+
+  it("после своей цифры — от остатка; код общины и промокод не прибавляются", () => {
+    const owned = [{ sku: "book.digital.standard", paidKzt: 14_900, book: null }];
+    const line = q(["book.print.standard"], { owned, paidBooks: 1 }).lines[0]!;
+    expect(line).toMatchObject({ totalKzt: 21_250, creditKzt: 14_900, rule: "print_credit", centerPrint: true });
+    expect(q(["book.print.standard"], { owned, paidBooks: 1, community: { ref: "akcc", pct: 15 } }).lines[0]).toEqual(quote({ items: [{ sku: "book.print.standard" }], book, owned, paidBooks: 1, community: { ref: "akcc", pct: 15 } }).lines[0]);
+  });
+
+  it("подаренная центром цифра стоила семье 0 — печать 33 915", () => {
+    expect(q(["book.print.standard"], { owned: [{ sku: "book.digital.standard", paidKzt: 0, book: null, fromCenter: true }] }).amountKzt).toBe(33_915);
+  });
+
+  it("берётся одна лучшая: вторая книга −20 % сильнее, код общины при равенстве остаётся кодом", () => {
+    expect(q(["book.print.standard"], { paidBooks: 1 })).toMatchObject({ amountKzt: 31_920, rule: "second_book" });
+    expect(q(["book.print.standard"], { community: { ref: "akcc", pct: 15 } }).rule).toBe("community:akcc");
+  });
+
+  it("не семья центра — расчёт прежний до байта", () => {
+    for (const sku of ["book.print.standard", "book.digital.standard"]) expect(JSON.stringify(q([sku], { centerPrint: null }))).toBe(JSON.stringify(one(sku)));
+  });
+
+  it("пересчёт перед оплатой: скидку на печать не принимает за код общины", () => {
+    const owned = [{ sku: "book.digital.standard", paidKzt: 14_900, book: null }];
+    expect(cartOfLines(q(["book.print.standard", "extra.tale2"], { owned, paidBooks: 1 }).lines)!.community).toBeNull();
+    expect(cartOfLines(q(["book.print.standard"]).lines)!.community).toBeNull();
   });
 });

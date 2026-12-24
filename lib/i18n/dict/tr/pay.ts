@@ -22,6 +22,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "pay.credit.upgrade": "Ödediğiniz paket hesaba katıldı",
   "pay.credit.digital": "Ödediğiniz dijital kitap hesaba katıldı",
   "pay.secondBook": "İkinci kitap",
+  "pay.centerPrint": "Merkez aileleri için baskı",
   "pay.secondBook.refund": "İlk kitabı daha sonra iade ederseniz bu indirimi iade tutarından düşeriz.",
   // Р6б (флаг rod_discount, ROD.md §11): скидка и зачёт Рода
   "pay.rod.book": "Sülale kitabı",

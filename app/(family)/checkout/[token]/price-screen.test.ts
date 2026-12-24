@@ -33,6 +33,16 @@ describe("экран «Цена изменилась»", () => {
     expect(form(2, true)).toBe(form(2));
   });
 
+  it("А2: печать семье центра — строка скидки своими словами, без «кода общины»; обычной семье экран прежний", () => {
+    const form = (centerPrint?: { ref: string; pct: number }) =>
+      renderToStaticMarkup(createElement(CheckoutForm, { token: "tok", initialPlan: "print-1", plans: plansFrom(book), extras: [], v3: true, v2: { priceBook: book, paidBooks: 0, ownedBooks: [] }, ...(centerPrint ? { centerPrint } : {}) })).replace(/\s/g, " ");
+    const mine = form({ ref: "aknc", pct: 15 });
+    expect(mine).toContain("Печать для семей центра");
+    expect(mine).toContain("−5 985 ₸");
+    expect(mine).toContain("33 915 ₸");
+    expect(form()).not.toMatch(/Печать для семей центра|33 915/);
+  });
+
   it.each(LOCALES)("%s: обе суммы, своя причина у каждого случая, без ключей и пустых подстановок", (locale) => {
     const t = makeT(locale);
     const seen = PRICE_WHYS.map((why) => {

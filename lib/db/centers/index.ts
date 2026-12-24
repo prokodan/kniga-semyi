@@ -7,6 +7,7 @@ import { getConsentStore } from "@/lib/consent/store";
 import { appEnvRaw } from "@/lib/hosting";
 import { getFamilyStore, type MemoryFamilyStore } from "../access";
 import { authStore } from "../auth";
+import { communityStore } from "../community";
 import { getDbOrNullFor } from "../index";
 import { memoryPaymentsStore } from "../payments";
 import { familyRegion } from "../region-scope";
@@ -46,6 +47,7 @@ export function memoryCenterStore(): MemoryCenterStore | null {
     setOwner: (f, account) => void authStore()?.claimOwner(f, account, new Date().toISOString()),
     consents: getConsentStore,
     grant: (row) => memoryPaymentsStore().grant([row]),
+    invitedBy: async (f) => (await communityStore()?.orgOf(f)) ?? null,
   });
   for (const o of EXAMPLE_ORGS) made.addOrg(o);
   return (g.__centerMemory = made);

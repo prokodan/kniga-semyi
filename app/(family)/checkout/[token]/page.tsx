@@ -14,6 +14,7 @@ import { EXTRA_OPTIONS, formatKzt, PLANS, planOfOrder, SOON_EXTRAS } from "@/lib
 import { flagFor } from "@/lib/source-flag";
 import { loadPriceBook, ownedBooks, paidBooksCount, paidBookView, paymentsV2, plansFrom, priceRecheckOn, refundSecondBookOn, serverPayments, soonFrom } from "@/lib/payments/server";
 import { toFamilyRegion } from "@/lib/regions/redirect";
+import { centerPrintScreen } from "@/lib/centers/print-price";
 import { orgCodeForFamily } from "@/lib/community/server";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { AccountNav } from "@/components/account-nav/AccountNav";
@@ -128,6 +129,7 @@ export default async function CheckoutPage({
           {...(orgCode ? { initialCommunity: orgCode } : {})}
           {...(editions ? { editions } : {})}
           {...(offer.rod ? { rod: offer.rod } : {})}
+          {...(offer.centerPrint ? { centerPrint: offer.centerPrint } : {})}
           {...(priceRecheckOn() ? { recheck: true } : {})}
           {...(refundSecondBookOn() ? { refundNote: true } : {})}
           {...(promo ? { promo: promo.initial ? promo : { giftHref: promo.giftHref } } : {})}
@@ -173,7 +175,7 @@ export default async function CheckoutPage({
 /** S1а: витрина по прайсу (prices или зеркало миграции), сколько книг уже оплачено, оплаченная книга. */
 async function checkoutOfferV2(familyId: string, t: T, locale: Locale, has: { kk: boolean }) {
   const p = serverPayments();
-  const [priceBook, paidBooks, paid, owned, rod] = await Promise.all([loadPriceBook(p.store), paidBooksCount(familyId), paidBookView(familyId, locale), ownedBooks(familyId), rodScreen(familyId, BOOK_ITEM)]);
+  const [priceBook, paidBooks, paid, owned, rod, centerPrint] = await Promise.all([loadPriceBook(p.store), paidBooksCount(familyId), paidBookView(familyId, locale), ownedBooks(familyId), rodScreen(familyId, BOOK_ITEM), centerPrintScreen(familyId)]);
   return {
     priceBook,
     paidBooks,
@@ -181,6 +183,8 @@ async function checkoutOfferV2(familyId: string, t: T, locale: Locale, has: { kk
     ownedBooks: owned,
     /** Р6б (флаг rod_discount): null — Рода нет, экран как раньше */
     rod,
+    /** А2 (флаг centers_v1): семья центра — печать −15 %; null — цены как раньше */
+    centerPrint,
     paid,
     plans: plansFrom(priceBook),
     soon: soonFrom(priceBook, { tree: true, kk: has.kk }),

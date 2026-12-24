@@ -6,7 +6,7 @@ import type { Family, OrgBookRow, OrgBrandRow, OrgElderRow, OrgEvent, OrgHandove
 import { giftHeld, holdBook, releaseBook, releaseGift, spendBook } from "@/lib/centers/balance";
 import { centerOf, inCenter, isKioskSource } from "@/lib/centers/books";
 import { archiveOf, nextShow } from "@/lib/centers/consent";
-import { AKNC, isOrgId } from "@/lib/centers/ids";
+import { AKNC, isOrgId, orgIdOf } from "@/lib/centers/ids";
 import { CENTER, SHOW_TEXT_VERSION } from "@/lib/centers/settings";
 import type { ConsentStore } from "@/lib/consent/store";
 import type { NewEntitlement } from "@/lib/payments/store";
@@ -26,6 +26,8 @@ export interface MemoryCenterDeps {
   setOwner(familyId: string, accountId: string): void;
   consents(): Pick<ConsentStore, "add">;
   grant(row: NewEntitlement): Promise<void>;
+  /** А2: чья ссылка-приглашение у книги (org_families) */
+  invitedBy?(familyId: string): Promise<string | null>;
 }
 
 const orgRow = (o: Partial<OrgRow> & Pick<OrgRow, "id" | "name">): OrgRow => ({
@@ -127,6 +129,12 @@ export class MemoryCenterStore implements CenterStore {
 
   async book(orgId: string, familyId: string) {
     return structuredClone(this.live(orgId).find((r) => r.family_id === familyId) ?? null);
+  }
+
+  async cameFrom(familyId: string) {
+    const f = this.deps.families().get(familyId);
+    if (!f) return null;
+    return this.rowOf(familyId)?.org_id ?? (isKioskSource(f.source) ? AKNC : orgIdOf(await this.deps.invitedBy?.(familyId)));
   }
 
   async rowsOf(familyIds: readonly string[]) {

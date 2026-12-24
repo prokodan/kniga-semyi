@@ -22,6 +22,7 @@ export const plan = {
   "shop.print.ordered": "Печатная книга заказана",
   "shop.print.credit": "{note}. Зачтём {credit}, уже оплаченные за цифровую книгу",
   "shop.print.cta": "Заказать печать «{title}» · {price}",
+  "shop.print.center": " · семьям центра −{pct} %",
   "shop.langs.current": "Языки вашей книги",
   "shop.langs.change": "Сменить язык книги",
   "shop.langs.changeNote": "До первой главы язык книги меняется бесплатно — на странице книги",

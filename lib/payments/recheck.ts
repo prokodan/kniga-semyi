@@ -36,7 +36,7 @@ export function cartOfLines(lines: readonly QuoteLine[]): { items: { sku: string
     if (l.rule?.startsWith("promo:")) return null;
     if (l.rule?.startsWith("community:")) community = { ref: l.rule.slice("community:".length), pct: COMMUNITY_PCT };
     const rest = l.creditKzt ? l.discountKzt - l.creditKzt - (l.rodCreditKzt ?? 0) : 0;
-    if (rest <= 0) continue;
+    if (rest <= 0 || l.centerPrint) continue; // А2: скидку семье центра сервер найдёт сам
     if (rest !== Math.round(((l.unitKzt - l.creditKzt!) * COMMUNITY_PCT) / 100)) return null;
     community ??= { ref: "akcc", pct: COMMUNITY_PCT };
   }

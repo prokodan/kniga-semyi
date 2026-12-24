@@ -22,6 +22,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "pay.credit.upgrade": "이미 결제한 요금제를 차감했어요",
   "pay.credit.digital": "결제한 디지털 책을 차감했어요",
   "pay.secondBook": "두 번째 책",
+  "pay.centerPrint": "센터 가족 인쇄 할인",
   "pay.secondBook.refund": "나중에 첫 번째 책을 환불하시면 환불 금액에서 이 할인만큼 빼요.",
   // Р6б (флаг rod_discount, ROD.md §11): скидка и зачёт Рода
   "pay.rod.book": "가문의 책",

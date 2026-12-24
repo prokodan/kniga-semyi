@@ -99,10 +99,12 @@ export interface CenterStore {
   lockOf(familyId: string): Promise<BookLock | null>;
   /** Строка старой книги АКНЦ — заводится при первом действии с ней (§3.5). Не книга киоска и строки нет — null. */
   ensureRow(familyId: string): Promise<OrgBookRow | null>;
+  /** А2: семья какого центра — его книга (строка или старая книга АКНЦ) или книга по его ссылке-приглашению. Обычная — null. */
+  cameFrom(familyId: string): Promise<string | null>;
 }
 
 /** Функции, где первым идёт не центр, а книга: они отвечают на «чья», а не отдают чужое. */
-export const CENTER_BY_FAMILY = ["rowsOf", "lockOf", "ensureRow"] as const satisfies readonly (keyof CenterStore)[];
+export const CENTER_BY_FAMILY = ["rowsOf", "lockOf", "ensureRow", "cameFrom"] as const satisfies readonly (keyof CenterStore)[];
 
 export const BOOK_COLS = [
   "id", "org_id", "number", "family_id", "origin", "plan", "custody", "link_open", "show_staff", "show_screen", "paid", "parent_id", "parent_person",

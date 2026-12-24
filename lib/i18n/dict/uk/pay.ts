@@ -22,6 +22,7 @@ export const pay: Partial<Record<keyof typeof RU, string>> = {
   "pay.credit.upgrade": "Зараховано вже оплачений тариф",
   "pay.credit.digital": "Зараховано оплачену цифрову книгу",
   "pay.secondBook": "Друга книга",
+  "pay.centerPrint": "Друк для сімей центру",
   "pay.secondBook.refund": "Якщо потім повернете першу книгу, із суми повернення відрахуємо цю знижку.",
   // Р6б (флаг rod_discount, ROD.md §11): скидка и зачёт Рода
   "pay.rod.book": "Книга Роду",

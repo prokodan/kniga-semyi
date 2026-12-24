@@ -3,7 +3,8 @@ import "server-only";
 import type { OrgBookRow, OrgBrandRow, OrgRow } from "@/lib/types";
 import { giftHeld, holdBook, sqlLedger } from "@/lib/centers/balance";
 import { archiveOf, nextShow } from "@/lib/centers/consent";
-import { AKNC, isOrgId } from "@/lib/centers/ids";
+import { isKioskSource } from "@/lib/centers/books";
+import { AKNC, isOrgId, orgIdOf } from "@/lib/centers/ids";
 import { CENTER, SHOW_TEXT_VERSION } from "@/lib/centers/settings";
 import { withCenterExtras } from "@/lib/source-rules";
 import { finishFamily, insertFamily } from "../family/sql";
@@ -15,6 +16,8 @@ import { tokenConfig, TokenService } from "../tokens";
 import { returnDeleted } from "./money/returns";
 import { livesHere, ofCenter } from "./query";
 import { BOOK_COLS, CenterBookError, type BookLock, type CenterActor, type CenterStore, type CreatedBook, type NewCenterBook, type ShowChange } from "./types";
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export const ORG_COLS = [
   "id", "name", "kind", "country", "city", "status", "contact_enc", "data_region", "tz", "billing", "pin_login", "book_seq", "setup_step", "created_by",
@@ -107,6 +110,18 @@ export class SqlCenterStore implements CenterStore {
       )
       .executeTakeFirst();
     return row ? { orgId: row.org_id, custody: row.custody as BookLock["custody"] } : null;
+  }
+
+  async cameFrom(familyId: string) {
+    if (!UUID.test(familyId)) return null;
+    const f = await this.db
+      .selectFrom("families")
+      .leftJoin("org_books", "org_books.family_id", "families.id")
+      .leftJoin("org_families", "org_families.family_id", "families.id")
+      .select(["families.source", "org_books.org_id", "org_families.org_ref"])
+      .where("families.id", "=", familyId)
+      .executeTakeFirst();
+    return f ? (f.org_id ?? (isKioskSource(f.source) ? AKNC : orgIdOf(f.org_ref))) : null;
   }
 
   // ---------------- запись ----------------

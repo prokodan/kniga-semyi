@@ -23,6 +23,7 @@ export const plan: Partial<Record<keyof typeof RU, string>> = {
   "shop.print.ordered": "인쇄본을 주문했어요",
   "shop.print.credit": "{note}. 디지털 책에 낸 {credit}는 차감돼요",
   "shop.print.cta": "「{title}」 인쇄 주문 · {price}",
+  "shop.print.center": " · 센터 가족 {pct}% 할인",
   "shop.langs.current": "우리 책의 언어",
   "shop.langs.change": "책 언어 바꾸기",
   "shop.langs.changeNote": "첫 장 전까지는 책 언어를 무료로 바꿀 수 있어요 — 책 페이지에서요",

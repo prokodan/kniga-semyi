@@ -170,3 +170,19 @@ describe("Р6б: скидка и зачёт Рода в «Тариф и поку
     expect(pricedEditionCards(cards, { book, owned: [], paidBooks: 0 })[0]).not.toHaveProperty("rodPct");
   });
 });
+
+describe("А2: печать семье центра в «Тариф и покупки»", () => {
+  const centerPrint = { ref: "aknc", pct: 15 };
+  const owned: OwnedBook[] = [{ sku: "book.digital.standard", paidKzt: 14_900, book: null }];
+
+  it("цена и слова — в строке печати, и первой, и после своей цифры; цифровые строки прежние", () => {
+    const first = printRows({ ...tariff(), centerPrint }).find((r) => r.id === "print-1")!;
+    expect(first.priceKzt).toBe(33_915);
+    expect(first.note).toContain("семьям центра −15 %");
+    const after = printRows({ ...tariff(owned, 1), centerPrint }).find((r) => r.id === "print-1")!;
+    expect(after.priceKzt).toBe(21_250);
+    expect(flat(after.note)).toMatch(/Зачтём 14 900 ₸.*семьям центра −15 %/);
+    expect(digitalRows({ ...tariff(), centerPrint })).toEqual(digitalRows(tariff()));
+    expect(printRows({ ...tariff(), centerPrint: null })).toEqual(printRows(tariff()));
+  });
+});
