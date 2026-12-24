@@ -150,6 +150,27 @@
   }
 }
 
+/* телефон лёжа: каждая строка на счету */
+@media (orientation: landscape) and (min-width: 35rem) and (max-height: 30rem) {
+  .kiosk3 {
+    --ask-h1: 1.75rem;
+  }
+
+  .root[data-ask-small] [data-ask="question"] {
+    row-gap: 0.5rem;
+  }
+}
+
+/* лёжа вопрос выше экрана — запись едет за прокруткой: «Начать запись» и «Готово» остаются рядом с вопросом.
+   На время замеров (data-ask-measure) — в обычном потоке, иначе место панели зависело бы от прокрутки. */
+@media (orientation: landscape) and (min-width: 35rem) {
+  .root[data-ask-flow]:not([data-ask-measure]) :is(.body, .kiosk) > [data-ask="dock"] {
+    position: sticky;
+    top: 0.5rem;
+    align-self: start;
+  }
+}
+
 /* киоск лёжа уже 1024 px: те же две колонки, что у него на широком экране */
 @media (orientation: landscape) and (min-width: 35rem) and (max-width: 63.99rem) {
   .kiosk {

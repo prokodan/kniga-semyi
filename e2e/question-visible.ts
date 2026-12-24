@@ -101,7 +101,9 @@ async function hidden(page: Page, listen: string): Promise<{ question: string[];
 export async function visibleAt(page: Page, sizes: readonly Size[], where: string, o: { listen?: string; strictButton?: boolean; shot?: readonly string[]; dir?: string } = {}) {
   for (const size of sizes) {
     await page.setViewportSize(size);
-    await page.waitForTimeout(150); // поворот экрана: подгонка идёт по resize
+    // поворот экрана: resize приходит со следующим кадром, а в CI кадр бывает долгим — ждём сам кадр, потом подгонку
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+    await page.waitForTimeout(150);
     const v = await hidden(page, o.listen ?? LISTEN);
     const name = `${where} · ${size.width}×${size.height}`;
     console.log(`A3 ${v.question.length ? "✘" : "✓"}${v.button.length ? "кнопка✘" : ""} ${name}: ${[...v.question, ...v.button].join("; ") || "видно"} (${v.note})`);
@@ -112,8 +114,7 @@ export async function visibleAt(page: Page, sizes: readonly Size[], where: strin
 }
 
 async function shot(page: Page, name: string) {
-  const jpg = await page.screenshot({ path: `e2e-screens/question-visible/${name}.jpg`, type: "jpeg", quality: 45, scale: "css" });
-  console.log(`A3-JPG ${name} ${jpg.toString("base64")}`);
+  await page.screenshot({ path: `e2e-screens/question-visible/${name}.jpg`, type: "jpeg", quality: 45, scale: "css" });
 }
 
 /** Четыре состояния записи: готов → идёт запись → пауза → запись готова (не отправляем). */

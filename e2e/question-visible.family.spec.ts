@@ -49,6 +49,9 @@ test("очень длинный вопрос интервьюера и круп�
   await page.goto(`/record/${token}`);
   await walkStates(page, (s) => visibleAt(page, [PHONES[0]!, PHONES[1]!, PHONES[4]!, TABLETS[0]!, TABLETS[2]!], `длинный · ${s}`, { strictButton: false }));
 
+  // запись больше не нужна: иначе после перезагрузки её восстановит черновик, и «готов» был бы не экраном «Начать запись»
+  await page.getByTestId("record-again").click();
+  await expect(page.getByTestId("record-start")).toBeVisible();
   setText(longestQuestion("ru"));
   for (const scale of [125, 150]) {
     await page.setViewportSize(PHONE);

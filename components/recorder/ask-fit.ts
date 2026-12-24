@@ -90,11 +90,12 @@ function lowest(els: Iterable<Element>): number {
   return y;
 }
 
-function measure(root: HTMLElement, question: HTMLElement): AskBox {
+function measure(root: HTMLElement, question: HTMLElement, dock: "sticky" | "flow"): AskBox {
   const y = window.scrollY;
   const q = question.getBoundingClientRect();
   const docks = [...root.querySelectorAll<HTMLElement>('[data-ask="dock"], [data-ask="more"]')];
-  const dockBottom = lowest(docks);
+  // киоск в альбоме — ровно одна высота экрана: нижний отступ <main> тоже должен поместиться, иначе ряды наедут друг на друга
+  const dockBottom = lowest(docks) + (dock === "flow" ? parseFloat(getComputedStyle(root).paddingBottom) || 0 : 0);
   const main = lowest(root.querySelectorAll("[data-rec-main]"));
   return {
     top: q.top + y,
@@ -138,10 +139,12 @@ export function useAskFit(ask: string | null, live: boolean, dock: "sticky" | "f
     const y = window.scrollY;
     const h = windowHeight();
     root.setAttribute("data-ask-flow", "");
+    root.setAttribute("data-ask-measure", "");
     const boxes = LEVELS.map((level) => {
       setLevel(root, level);
-      return measure(root, question);
+      return measure(root, question, dock);
     }) as [AskBox, AskBox, AskBox];
+    root.removeAttribute("data-ask-measure");
     const columns = getComputedStyle(root).getPropertyValue("--ask-columns").trim() === "2";
     const f = chooseFit(boxes, h, { live, dock, columns, min });
     setLevel(root, f.level);
