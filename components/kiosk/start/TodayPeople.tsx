@@ -1,3 +1,4 @@
+"use client";
 // Ц5 (docs/v3/CENTERS.md §12.3): «Кого записываем?» — первый экран планшета после кода волонтёра. Одно главное действие — «Новый человек»;
 // рядом те, кого ждут сегодня (имена без телефонов), и книги, которые сегодня уже начали.
 import Link from "next/link";
@@ -7,23 +8,23 @@ import { KioskTabs } from "@/components/kiosk/KioskTabs";
 import { LogoutButton } from "@/components/kiosk/LogoutButton";
 import { QueueAutoRefresh } from "@/components/kiosk/QueueAutoRefresh";
 import type { TodayElder } from "@/lib/centers/elders";
-import { translate, type Vars } from "@/lib/i18n/translate";
-import type { Key } from "@/lib/i18n/dict/ru";
+import { useT } from "@/lib/i18n/client";
 import { kGhost, kPrimary } from "../ui";
 import { KV3 } from "../v3";
 
-const t = (key: Key, vars?: Vars) => translate("ru", key, vars); // планшет центра говорит по-русски
-
 interface Props {
   center: string;
-  today: string;
+  /** Сейчас, по часам сервера: день пишем на языке экрана */
+  now: string;
   volunteer: string | null;
   elders: TodayElder[];
   items: QueueItem[];
   v3?: boolean;
 }
 
-export function TodayPeople({ center, today, volunteer, elders, items, v3 = false }: Props) {
+export function TodayPeople({ center, now, volunteer, elders, items, v3 = false }: Props) {
+  const { t, locale } = useT();
+  const today = new Date(now).toLocaleDateString(locale, { day: "numeric", month: "long", weekday: "long", timeZone: "Asia/Almaty" });
   const h2 = v3 ? KV3.h2 : "font-serif text-3xl";
   const name = v3 ? "min-w-0 flex-1 text-elder font-semibold break-words text-paper" : "min-w-0 flex-1 text-elder font-semibold break-words text-ink";
   const soft = v3 ? "text-elder text-on-dark-muted" : "text-elder text-muted";
@@ -32,20 +33,20 @@ export function TodayPeople({ center, today, volunteer, elders, items, v3 = fals
   return (
     <main className={v3 ? KV3.main : "mx-auto flex max-w-6xl flex-col gap-6 px-5 py-6 sm:px-8"} data-testid="kiosk-today">
       <QueueAutoRefresh />
-      {v3 ? <KioskBrandV3 sub={`Книга семьи · ${center}`} /> : null}
+      {v3 ? <KioskBrandV3 sub={`${t("meta.title")} · ${center}`} /> : null}
       <header className={v3 ? KV3.header : "flex min-h-18 flex-wrap items-center gap-4 border-b border-line pb-4"}>
         <div className={v3 ? KV3.titleBox : "min-w-0 flex-1 basis-full"}>
           <h1 className={v3 ? KV3.h1 : "font-serif text-4xl"}>{t("cb.today.title")}</h1>
-          <p className={soft}>
+          <p className={soft} suppressHydrationWarning>
             {today}
-            {volunteer ? ` · волонтёр: ${volunteer}` : ""}
+            {volunteer ? ` · ${t("cb.today.volunteer", { name: volunteer })}` : ""}
           </p>
         </div>
         <KioskTabs current="/kiosk/queue" v3={v3} />
         <LogoutButton v3={v3} />
       </header>
 
-      <Link href="/kiosk/new" className={`${v3 ? KV3.primary : kPrimary} min-h-20 w-full`} data-testid="kiosk-new-person">
+      <Link href="/kiosk/new" className={`${v3 ? KV3.primary : kPrimary} w-full py-6`} data-testid="kiosk-new-person">
         {t("cb.today.new")}
       </Link>
 

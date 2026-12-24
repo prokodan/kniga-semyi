@@ -3,6 +3,7 @@
 // Карточка остаётся в разметке спрятанной: «Назад» возвращает к ней со всем, что написали, и с фото.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import type { Key } from "@/lib/i18n/dict/ru";
 import { useT } from "@/lib/i18n/client";
 import { ElderForm } from "../ElderForm";
 import { StartFlow, type StartAnswers } from "./StartFlow";
@@ -11,7 +12,7 @@ const yes = (v: boolean) => (v ? "yes" : "no");
 
 export function NewPerson({ region, initialName, elderId, v3 = false }: { region?: string; initialName?: string; elderId?: string; v3?: boolean }) {
   const router = useRouter();
-  const { t } = useT();
+  const { t, locale } = useT();
   const [person, setPerson] = useState<FormData | null>(null);
 
   async function create(a: StartAnswers): Promise<{ familyId: string }> {
@@ -25,7 +26,7 @@ export function NewPerson({ region, initialName, elderId, v3 = false }: { region
     const res = await fetch("/api/kiosk/families", { method: "POST", body, headers: { "idempotency-key": a.idem } }).catch(() => null);
     if (res?.status === 401) router.replace("/kiosk");
     const data = ((await res?.json().catch(() => null)) ?? {}) as { familyId?: string; error?: string; message?: string };
-    if (!res?.ok || !data.familyId) throw new Error(data.error === "balance_empty" ? t("cb.kiosk.balance") : (data.message ?? t("cb.start.err")));
+    if (!res?.ok || !data.familyId) throw new Error(data.error === "balance_empty" ? t("cb.kiosk.balance") : ((locale === "ru" && data.message) || t("cb.start.err")));
     return { familyId: data.familyId };
   }
 
@@ -45,4 +46,9 @@ export function NewPerson({ region, initialName, elderId, v3 = false }: { region
       ) : null}
     </>
   );
+}
+
+/** Слово на языке экрана для серверной страницы: язык планшета знает провайдер киоска. */
+export function Word({ k }: { k: Key }) {
+  return <>{useT().t(k)}</>;
 }

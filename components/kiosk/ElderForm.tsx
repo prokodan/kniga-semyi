@@ -2,6 +2,7 @@
 // Карточка старейшины: имя, годы, место, фото с камеры планшета, кто из волонтёров ведёт запись.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useT } from "@/lib/i18n/client";
 import { kField, kGhost, kLabel, kPrimary } from "./ui";
 import { KV3 } from "./v3";
 import { buttonCls } from "@/components/ui/Button";
@@ -32,6 +33,7 @@ async function shrinkPhoto(file: File): Promise<Blob> {
 
 /** #728: «Пол рассказчика» — одно нажатие, по желанию. Д4a: v3 — выбранный светлым на тёмном. */
 function GenderField({ v3 = false }: { v3?: boolean }) {
+  const { t } = useT();
   const [value, setValue] = useState<"f" | "m" | "">("");
   const cls = (on: boolean) =>
     v3
@@ -45,10 +47,10 @@ function GenderField({ v3 = false }: { v3?: boolean }) {
   );
   return (
     <fieldset className="flex flex-col gap-2">
-      <legend className={v3 ? "mb-2 text-elder text-on-dark" : "mb-2 text-ink-soft"}>Пол рассказчика</legend>
+      <legend className={v3 ? "mb-2 text-elder text-on-dark" : "mb-2 text-ink-soft"}>{t("cb.person.gender")}</legend>
       <div className="flex gap-3">
-        {opt("f", "Женщина")}
-        {opt("m", "Мужчина")}
+        {opt("f", t("start.gender.f"))}
+        {opt("m", t("start.gender.m"))}
       </div>
     </fieldset>
   );
@@ -76,6 +78,7 @@ export function ElderForm({
   submitLabel?: string;
 }) {
   const router = useRouter();
+  const { t } = useT();
   const [volunteerId, setVolunteerId] = useState<string | null>(
     currentVolunteerId && volunteers.some((v) => v.id === currentVolunteerId) ? currentVolunteerId : null,
   );
@@ -95,7 +98,7 @@ export function ElderForm({
       setPhoto({ blob, preview: URL.createObjectURL(blob) });
     } catch {
       if (file.type.startsWith("image/") && file.size <= 3.5 * 1024 * 1024) setPhoto({ blob: file, preview: URL.createObjectURL(file) });
-      else setPhotoNote("Снимок не открылся. Сделайте ещё раз или продолжите без фото.");
+      else setPhotoNote(t("cb.person.photo.bad"));
     }
   }
 
@@ -139,16 +142,16 @@ export function ElderForm({
       {region && <input type="hidden" name="region" value={region} />}
       <div className="flex flex-col gap-5">
         <label className={label}>
-          Как зовут старейшину
-          <input name="name" required maxLength={120} defaultValue={initialName} className={field} placeholder="Ким Мария Петровна" autoComplete="off" />
+          {t("cb.person.name")}
+          <input name="name" required maxLength={120} defaultValue={initialName} className={field} placeholder={t("cb.person.name.ph")} autoComplete="off" />
         </label>
         <div className="grid grid-cols-2 gap-4">
           <label className={label}>
-            Год рождения
+            {t("start.birthYear")}
             <input name="birthYear" inputMode="numeric" pattern="(19|20)[0-9]{2}" maxLength={4} className={field} placeholder="1941" />
           </label>
           <label className={label}>
-            Где родились
+            {t("start.birthPlace")}
             <input name="birthPlace" maxLength={160} className={field} placeholder="Уштобе" />
           </label>
         </div>
@@ -156,7 +159,7 @@ export function ElderForm({
         <GenderField v3={v3} />
         <label className={label}>
           <span>
-            Имя по-корейски <span className={v3 ? "text-on-dark-muted" : "text-muted"}>(если есть)</span>
+            {t("start.nameKo")} <span className={v3 ? "text-on-dark-muted" : "text-muted"}>{t("cb.person.ko.opt")}</span>
           </span>
           <input name="nameKo" maxLength={120} className={field} placeholder="김마리아" lang="ko" />
         </label>
@@ -208,7 +211,7 @@ export function ElderForm({
         >
           {photo ? (
             // eslint-disable-next-line @next/next/no-img-element -- локальное превью blob:, next/image не нужен
-            <img src={photo.preview} alt="Фото старейшины" className="size-full object-cover" />
+            <img src={photo.preview} alt={t("cb.person.photo.alt")} className="size-full object-cover" />
           ) : (
             <span aria-hidden className={v3 ? "text-7xl text-on-dark-muted" : "text-7xl text-muted"}>
               ☺
@@ -216,11 +219,11 @@ export function ElderForm({
           )}
         </div>
         <label className={`${ghost} cursor-pointer`}>
-          📷 {photo ? "Переснять" : "Сфотографировать"}
+          📷 {t(photo ? "cb.person.photo.again" : "cb.person.photo")}
           <input name="photoFile" type="file" accept="image/*" capture="user" className="hidden" onChange={(e) => void onPhoto(e)} />
         </label>
         {photoNote && <p className={v3 ? "text-elder text-copper-light" : "text-warning"}>{photoNote}</p>}
-        <p className={v3 ? KV3.soft : "text-sm text-muted"}>Фото попадёт на обложку книги. Можно без фото.</p>
+        <p className={v3 ? KV3.soft : "text-sm text-muted"}>{t("cb.person.photo.text")}</p>
       </div>
 
       {error && <p className={v3 ? `${KV3.error} lg:col-span-2` : cardCls("paper", "md", "text-elder text-danger lg:col-span-2", "border-danger/40")}>{error}</p>}

@@ -50,7 +50,7 @@ export function StartFlow({ elderName, create, onReady, onCancel, v3 = false }: 
     h: v3 ? KV3.h1Sm : "font-serif text-4xl leading-tight",
     text: v3 ? KV3.lead : "text-elder text-ink-soft",
     soft: v3 ? KV3.soft : "text-elder text-muted",
-    answer: `${v3 ? KV3.secondary : kGhost} min-h-20 w-full`,
+    answer: `${v3 ? KV3.secondary : kGhost} w-full py-6`,
     go: `${v3 ? KV3.primary : kPrimary} w-full`,
     dark: `${v3 ? KV3.secondary : kDark} w-full`,
     quiet: v3 ? KV3.quiet : kQuiet,

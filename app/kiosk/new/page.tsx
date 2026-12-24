@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ElderCountryClosed, ElderCountryLine, ElderCountryStep } from "@/components/kiosk/ElderCountry";
 import { ElderForm } from "@/components/kiosk/ElderForm";
 import { kGhost } from "@/components/kiosk/ui";
-import { NewPerson } from "@/components/kiosk/start/NewPerson";
+import { NewPerson, Word } from "@/components/kiosk/start/NewPerson";
 import { KioskBrandV3 } from "@/components/kiosk/BrandV3";
 import { KV3 } from "@/components/kiosk/v3";
 import { currentVolunteerId, requireKiosk } from "@/app/api/kiosk/_lib/session";
@@ -13,7 +13,6 @@ import { countClosedCountry, countryGateOn } from "@/lib/regions/country-gate-se
 import { eldersForTablet } from "@/lib/centers/elders";
 import { tabletEntry } from "@/lib/centers/start";
 import { orgTitle } from "@/lib/centers/title";
-import { translate } from "@/lib/i18n/translate";
 
 export const dynamic = "force-dynamic";
 
@@ -36,8 +35,8 @@ export default async function KioskNewPage({ searchParams }: { searchParams: Pro
     ) : (
       <ElderForm volunteers={volunteers.map((v) => ({ id: v.id, name: v.name }))} currentVolunteerId={current} v3={v3} region={region} />
     );
-  const title = tablet ? translate("ru", "cb.new.title") : "Новый старейшина";
-  const back = tablet ? translate("ru", "cb.new.back") : "← Очередь дня";
+  const title = tablet ? <Word k="cb.new.title" /> : "Новый старейшина";
+  const back = tablet ? <Word k="cb.new.back" /> : "← Очередь дня";
   let body = form();
   if (countryGateOn()) {
     const keep = Object.entries(q).flatMap(([k, v]) =>

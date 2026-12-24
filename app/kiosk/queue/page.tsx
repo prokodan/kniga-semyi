@@ -69,7 +69,7 @@ export default async function KioskQueuePage() {
 
   if (await tabletEntry()) {
     const elders = await eldersForTablet(orgId).catch(() => []);
-    return <TodayPeople center={org.name} today={today} volunteer={volunteer?.name ?? null} elders={elders} items={items} v3={await designV3()} />;
+    return <TodayPeople center={org.name} now={new Date().toISOString()} volunteer={volunteer?.name ?? null} elders={elders} items={items} v3={await designV3()} />;
   }
 
   // Д4a (флаг design_v3): тёмный экран v3 — те же вкладки, кнопки и порядок, строки очереди карточками на орехе
