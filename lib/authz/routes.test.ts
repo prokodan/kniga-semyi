@@ -69,6 +69,7 @@ const PUBLIC: Record<string, string> = {
   "app/api/mail/unsubscribe/route.ts": "S4 (#1167): «Отписаться от напоминаний» из письма — ссылка подписана HMAC (AUTH_PEPPER) и подходит только к своему аккаунту; меняет лишь флаг напоминаний, в ответе ни адреса, ни id",
   "app/api/center/login/route.ts": "вход по CENTER_PIN (лимит перебора)",
   "app/api/center/logout/route.ts": "выход",
+  "app/api/kiosk/tablet/pair/route.ts": "Ц4: подключить планшет — он ещё ничей; одноразовый код из кабинета на 10 минут, 5 неверных с адреса — пауза; секрет уходит только в HttpOnly-cookie",
   "app/api/kiosk/login/route.ts": "вход по KIOSK_PIN (лимит перебора)",
   "app/api/kiosk/logout/route.ts": "выход",
 };

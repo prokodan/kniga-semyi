@@ -1,12 +1,13 @@
 import { ArchiveShow, type Slide } from "@/components/kiosk/ArchiveShow";
 import { loadShow } from "@/app/api/kiosk/_lib/archive";
-import { requireKiosk } from "@/app/api/kiosk/_lib/session";
+import { requireKiosk, tabletTo } from "@/app/api/kiosk/_lib/session";
 import { designV3 } from "@/lib/flags/preview";
 
 export const dynamic = "force-dynamic";
 
 // /kiosk/archive/show — «▶ Показ»: главы архива по очереди на весь экран, без меню киоска. Вход — тот же PIN киоска.
 export default async function KioskArchiveShowPage({ searchParams }: { searchParams: Promise<{ from?: string }> }) {
+  await tabletTo("/kiosk/show");
   const orgId = await requireKiosk("org_archive");
   const { from } = await searchParams;
   const slides: Slide[] = (await loadShow(orgId)).flatMap((f) =>

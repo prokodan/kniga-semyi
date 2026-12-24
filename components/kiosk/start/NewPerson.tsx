@@ -1,17 +1,17 @@
 "use client";
 // Ц5: «Новый человек» на планшете центра — карточка рассказчика, потом вопросы StartFlow, потом один запрос на создание книги.
 // Карточка остаётся в разметке спрятанной: «Назад» возвращает к ней со всем, что написали, и с фото.
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { Key } from "@/lib/i18n/dict/ru";
 import { useT } from "@/lib/i18n/client";
+import { useLeave } from "../center/leave";
 import { ElderForm } from "../ElderForm";
 import { StartFlow, type StartAnswers } from "./StartFlow";
 
 const yes = (v: boolean) => (v ? "yes" : "no");
 
 export function NewPerson({ region, initialName, elderId, v3 = false }: { region?: string; initialName?: string; elderId?: string; v3?: boolean }) {
-  const router = useRouter();
+  const leave = useLeave();
   const { t, locale } = useT();
   const [person, setPerson] = useState<FormData | null>(null);
 
@@ -24,7 +24,7 @@ export function NewPerson({ region, initialName, elderId, v3 = false }: { region
     body.set("showScreen", yes(a.showScreen));
     if (elderId) body.set("elderId", elderId);
     const res = await fetch("/api/kiosk/families", { method: "POST", body, headers: { "idempotency-key": a.idem } }).catch(() => null);
-    if (res?.status === 401) router.replace("/kiosk");
+    if (res?.status === 401) leave("/kiosk");
     const data = ((await res?.json().catch(() => null)) ?? {}) as { familyId?: string; error?: string; message?: string };
     if (!res?.ok || !data.familyId) throw new Error(data.error === "balance_empty" ? t("cb.kiosk.balance") : ((locale === "ru" && data.message) || t("cb.start.err")));
     return { familyId: data.familyId };
@@ -40,7 +40,7 @@ export function NewPerson({ region, initialName, elderId, v3 = false }: { region
           elderName={String(person.get("name") ?? "").trim()}
           create={create}
           onReady={({ familyId }) => window.location.replace(`/kiosk/session/${familyId}`)} // целой страницей: «Назад» не вернёт к чужой карточке
-          onCancel={(declined) => (declined ? router.replace("/kiosk/queue") : setPerson(null))}
+          onCancel={(declined) => (declined ? leave("/kiosk/queue", { forgetLang: true }) : setPerson(null))}
           v3={v3}
         />
       ) : null}

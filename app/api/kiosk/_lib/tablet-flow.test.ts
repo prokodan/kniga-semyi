@@ -1,0 +1,270 @@
+// Ц4 (docs/v3/CENTERS.md §14.3): планшет центра от кода подключения до отключения — ручки настоящие, хранилище в памяти, имена выдуманы.
+// 5 ошибок и пауза; одинаковый код в двух центрах и код чужого центра; режим «Показ» закрывает запись; отзыв согласия — книги в ответе нет;
+// отключили планшет — следующий же запрос закрыт; ссылка семьи на планшет не уходит ни в каком виде.
+import { randomUUID } from "node:crypto";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/lib/book/view/audience", () => ({ loadViews: async () => new Map() }));
+const jar = new Map<string, string>();
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => (jar.has(name) ? { name, value: jar.get(name)! } : undefined),
+    set: (name: string, value: string) => void jar.set(name, value),
+    delete: (name: string) => void jar.delete(name),
+  }),
+  headers: async () => new Headers(),
+}));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Error(`→ ${to}`);
+  },
+  notFound: () => {
+    throw new Error("404");
+  },
+}));
+const inner = vi.hoisted(() => ({ calls: [] as { url: string; token: string | null; body: Record<string, unknown> }[] }));
+vi.mock("@/app/api/sessions/route", () => ({
+  POST: async (req: Request) => {
+    inner.calls.push({ url: new URL(req.url).pathname, token: req.headers.get("x-family-token"), body: (await req.json()) as Record<string, unknown> });
+    return Response.json({ sessionId: "s1" });
+  },
+}));
+
+import KioskSessionPage from "@/app/kiosk/session/[id]/page";
+import KioskShowPage from "@/app/kiosk/show/page";
+import KioskArchivePage from "@/app/kiosk/archive/page";
+import { TABLET_COOKIE } from "@/lib/centers/cookies";
+import { createBookIn } from "@/lib/centers/create";
+import { AKNC } from "@/lib/centers/ids";
+import { nightJobs } from "@/lib/centers/jobs/night";
+import { codeKey, newTabletCode, tabletCodeHmac, volunteerCodeHmac } from "@/lib/centers/kiosk/codes";
+import { tabletPass } from "@/lib/centers/kiosk/pass";
+import { kioskNow } from "@/lib/centers/kiosk/tablet";
+import { memoryCenterStore } from "@/lib/db/centers";
+import { EXAMPLE_A as A, EXAMPLE_B as B } from "@/lib/db/centers/example";
+import { memoryTabletStore } from "@/lib/db/centers/kiosk";
+import { DELETE as endDay, POST as openDay } from "../day/route";
+import { POST as login } from "../login/route";
+import { POST as setMode } from "../mode/route";
+import { GET as alive } from "../show/alive/route";
+import { POST as relay } from "../tablet/do/[...path]/route";
+import { POST as pair } from "../tablet/pair/route";
+import { DELETE as dropBook, GET as ping, POST as takeBook } from "../tablet/route";
+import { kioskEntry } from "./session";
+
+const ENV = { FLAGS_ON: "centers_v1,design_v3,i18n_v1", KIOSK_PIN: "4321", TOKEN_PEPPER: "flow-test-token-pepper-0123456789abcdef", AUTH_PEPPER: "flow-test-auth-pepper-0123456789abcdef", ACCOUNT_KEY: "ab".repeat(32), DATABASE_URL: "", SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_URL: "", CRON_SECRET: "" };
+const boss = { kind: "manager" as const, ref: "acc" };
+let ip = 0;
+const req = (body: unknown = {}, headers: Record<string, string> = {}, path = "x") =>
+  new Request(`http://x/api/${path}`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": `198.51.100.${ip}`, ...headers }, body: JSON.stringify(body) });
+const json = async (r: Response): Promise<{ status: number } & Record<string, unknown>> => ({ status: r.status, ...((await r.json()) as Record<string, unknown>) });
+
+async function volunteer(org: string, name: string, code: string): Promise<string> {
+  const store = memoryTabletStore()!;
+  const id = randomUUID().slice(0, 6);
+  await store.addVolunteer(org, `${name} ${id}`, volunteerCodeHmac(codeKey()!, org, code), boss);
+  return (await store.volunteers(org)).find((v) => v.name === `${name} ${id}`)!.id;
+}
+const newCode = (code: string) => ({ name: "Зал", codeHmac: tabletCodeHmac(codeKey()!, code), createdBy: null, expiresAt: new Date(Date.now() + 600_000).toISOString(), actor: boss });
+async function connect(org: string) {
+  const code = newTabletCode();
+  await memoryTabletStore()!.addTabletCode(org, newCode(code));
+  return json(await pair(req({ code: `${code.slice(0, 4).toLowerCase()} ${code.slice(4)}` })));
+}
+async function book(org: string, screen = true) {
+  const made = await createBookIn(memoryCenterStore()!, org, {
+    family: { name: "Семья Выдуманных", gift_date: null, contact: null, photo: null, storyteller: { name: "Анна Выдуманная", name_ko: null, birth_year: 1940, birth_place: "Город" } },
+    origin: "kiosk",
+    actor: { kind: "tablet" },
+    show: { staff: true, screen },
+  });
+  if (made.repeated) throw new Error("повтор");
+  return made;
+}
+const enter = async (code: string) => json(await openDay(req({ code })));
+
+beforeEach(() => {
+  for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v);
+  jar.clear();
+  inner.calls.length = 0;
+  ip++;
+  vi.spyOn(console, "info").mockImplementation(() => undefined);
+});
+
+describe("подключение и код волонтёра", () => {
+  it("код из кабинета подключает планшет один раз; секрет — только в cookie", async () => {
+    const code = newTabletCode();
+    await memoryTabletStore()!.addTabletCode(A, newCode(code));
+    const r = await json(await pair(req({ code })));
+    expect(r.status).toBe(200);
+    expect(JSON.stringify(r)).not.toContain(jar.get(TABLET_COOKIE)!);
+    expect(await kioskNow()).toMatchObject({ kind: "tablet", orgId: A, mode: "work", day: null });
+    jar.clear();
+    expect((await json(await pair(req({ code })))).status).toBe(401);
+  }, 20_000);
+
+  it("чужие коды подбирать нельзя: после пяти неверных с одного адреса — пауза даже для верного", async () => {
+    const seen: unknown[] = [];
+    for (let i = 0; i < 5; i++) seen.push((await json(await pair(req({ code: "ABCD2345" })))).status);
+    expect(seen.at(-1)).toBe(429);
+    expect((await connect(A)).status).toBe(429);
+  }, 20_000);
+
+  it("одинаковый код в двух центрах открывает только свой; код чужого центра не подходит; 5 ошибок — пауза и для верного", async () => {
+    await volunteer(A, "Альфа", "4829");
+    await volunteer(B, "Бета", "4829");
+    await volunteer(B, "Гамма", "7316");
+    await connect(A);
+    expect(String((await enter("4829")).volunteer)).toMatch(/^Альфа/);
+    const wrong = [];
+    for (let i = 0; i < 5; i++) wrong.push(await enter("7316"));
+    expect(wrong[0]).toMatchObject({ status: 422, error: "wrong", left: 4 });
+    expect(wrong[4]).toMatchObject({ status: 429, error: "paused", minutes: 15 });
+    expect(await enter("4829")).toMatchObject({ status: 429, error: "paused" });
+  });
+
+  it("без кода — ни очереди, ни записи: только экран кода; «Завершить день» спрашивает код снова", async () => {
+    await volunteer(A, "Дельта", "5173");
+    await connect(A);
+    expect(await kioskEntry("kiosk")).toEqual({ to: "/kiosk/code" });
+    await enter("5173");
+    expect(await kioskEntry("kiosk")).toEqual({ orgId: A });
+    expect((await endDay()).status).toBe(200);
+    expect(await kioskEntry("kiosk")).toEqual({ to: "/kiosk/code" });
+    expect((await kioskNow()).kind).toBe("tablet"); // планшет остаётся подключённым
+  });
+});
+
+describe("«Показ» и «Чтение»", () => {
+  it("режим закрывает запись даже при открытом дне; обратно — только код", async () => {
+    await volunteer(A, "Эпсилон", "6241");
+    await connect(A);
+    await enter("6241");
+    for (const mode of ["show", "read"]) {
+      expect((await setMode(req({ mode }))).status).toBe(200);
+      expect(await kioskEntry("kiosk")).toEqual({ to: "/kiosk/code" });
+      expect(await kioskEntry("kiosk_show")).toEqual({ orgId: A });
+    }
+    expect((await setMode(req({ mode: "work" }))).status).toBe(400);
+    await enter("6241");
+    expect(await kioskEntry("kiosk")).toEqual({ orgId: A });
+  });
+
+  it("дня и кода не нужно; согласие отозвали — книги в ответе нет; чужой центр её не видит", async () => {
+    const yes = await book(A);
+    const no = await book(A, false);
+    const foreign = await book(B);
+    await connect(A);
+    const ids = async () => {
+      const r = await json(await alive());
+      expect(r).toMatchObject({ status: 200 });
+      return r.ids as string[];
+    };
+    const first = await ids();
+    expect(first).toContain(yes.family.id);
+    expect(first).not.toContain(no.family.id);
+    expect(first).not.toContain(foreign.family.id);
+    await memoryCenterStore()!.setShow(A, yes.family.id, { staff: true, screen: false, by: "center_off", actor: boss });
+    expect(await ids()).not.toContain(yes.family.id);
+    expect((await alive()).headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("общий PIN АКНЦ: из «Показа» к записи — только PIN ещё раз", async () => {
+    expect((await login(req({ pin: "4321" }))).status).toBe(200);
+    expect(await kioskEntry("kiosk")).toEqual({ orgId: AKNC });
+    await setMode(req({ mode: "show" }));
+    expect(await kioskEntry("kiosk")).toEqual({ to: "/kiosk/code" });
+    expect((await alive()).status).toBe(200);
+    await login(req({ pin: "4321" }));
+    expect(await kioskEntry("kiosk")).toEqual({ orgId: AKNC });
+  });
+
+  it("прежний архив планшету не открываем: там нет проверки перед каждой книгой", async () => {
+    await connect(A);
+    await expect(KioskArchivePage({ searchParams: Promise.resolve({}) })).rejects.toThrow("→ /kiosk/read");
+  });
+});
+
+describe("запись без ссылки семьи", () => {
+  const page = (id: string) => KioskSessionPage({ params: Promise.resolve({ id }) });
+  const call = (id: string, body: object = {}) => relay(req(body, { "x-family-token": tabletPass(id) }, "kiosk/tablet/do/sessions"), { params: Promise.resolve({ path: ["sessions"] }) });
+
+  it("на экран уходит только id книги; ключ подставляет сервер и только для книги, которую записывают", async () => {
+    const who = await volunteer(A, "Дзета", "9358");
+    const mine = await book(A);
+    const other = await book(A);
+    const foreign = await book(B);
+    const token = mine.family.access_token;
+    await connect(A);
+    await enter("9358");
+
+    const el = JSON.stringify(await page(mine.family.id));
+    expect(el).toContain(tabletPass(mine.family.id));
+    expect(el).not.toContain(token);
+    expect(el).not.toContain("/f/");
+
+    expect((await call(mine.family.id)).status).toBe(401); // книгу ещё не назвали
+    expect((await takeBook(req({ book: foreign.family.id }))).status).toBe(404);
+    expect((await takeBook(req({ book: mine.family.id }))).status).toBe(200);
+    const r = await call(mine.family.id, { familyId: other.family.id, volunteerId: "чужой", token: "подмена" });
+    expect(r.status).toBe(200);
+    expect(await r.text()).not.toContain(token);
+    expect(inner.calls).toEqual([{ url: "/api/sessions", token, body: { familyId: mine.family.id, volunteerId: who } }]);
+    expect((await call(other.family.id)).status).toBe(401);
+    expect((await relay(req({}, { "x-family-token": tabletPass(mine.family.id) }), { params: Promise.resolve({ path: ["families"] }) })).status).toBe(404);
+
+    expect((await dropBook()).status).toBe(200);
+    expect((await call(mine.family.id)).status).toBe(401);
+  });
+
+  it("после 03:00 начатую книгу дописать можно, новую — только по коду; ночью день закрывается, «Показ» идёт дальше", async () => {
+    await volunteer(A, "Эта", "2849");
+    const mine = await book(A);
+    await connect(A);
+    await enter("2849");
+    await takeBook(req({ book: mine.family.id }));
+    const tablet = async () => (await memoryTabletStore()!.tablets(A)).at(-1)!;
+    const real = Date.now();
+    const night = async () => nightJobs()[0]!.run({} as never, {} as never);
+    vi.useFakeTimers({ now: real + 25 * 3_600_000, toFake: ["Date"] });
+    try {
+      expect(await kioskNow()).toMatchObject({ kind: "tablet", overdue: true });
+      expect(await kioskEntry("kiosk", mine.family.id)).toEqual({ to: "/kiosk/code" }); // молчит сутки: никто уже не записывает
+      vi.setSystemTime(real + 1000);
+      await memoryTabletStore()!.touch(A, (await tablet()).id, new Date());
+      await setMode(req({ mode: "show" }));
+      vi.setSystemTime(real + 25 * 3_600_000);
+      expect(await night()).toMatchObject({ note: { recording: 0 } });
+      expect((await kioskNow()) as object).toMatchObject({ kind: "tablet", mode: "show", day: null });
+      expect((await alive()).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+it("отключили в кабинете — следующий запрос закрыт, имени центра на экране нет", async () => {
+  await volunteer(A, "Тета", "8462");
+  const mine = await book(A);
+  await connect(A);
+  await enter("8462");
+  await takeBook(req({ book: mine.family.id }));
+  expect((await ping()).status).toBe(200);
+  const now = await kioskNow();
+  await memoryTabletStore()!.revokeTablet(A, (now as { tabletId: string }).tabletId, "acc", boss);
+  expect((await ping()).status).toBe(401);
+  expect((await alive()).status).toBe(401);
+  expect((await relay(req({}, { "x-family-token": tabletPass(mine.family.id) }), { params: Promise.resolve({ path: ["sessions"] }) })).status).toBe(401);
+  expect((await kioskNow()).kind).toBe("revoked");
+  await expect(KioskShowPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("→ /kiosk");
+});
+
+it("флаг выключен: новых ручек и страниц нет, вход по PIN прежний", async () => {
+  vi.stubEnv("FLAGS_ON", "design_v3");
+  expect((await pair(req({ code: "ABCD2345" }))).status).toBe(404);
+  await expect(KioskShowPage({ searchParams: Promise.resolve({}) })).rejects.toThrow("404");
+  await login(req({ pin: "4321" }));
+  expect(await kioskEntry("kiosk")).toEqual({ orgId: AKNC });
+  expect((await ping()).status).toBe(401);
+});

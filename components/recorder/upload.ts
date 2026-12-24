@@ -1,6 +1,7 @@
 "use client";
 // Загрузка аудио прямо в Storage: /api/upload-url → PUT по подписанной ссылке (мимо функции Vercel).
 // А4-1 (флаг files_enc): ссылка ведёт в приложение — сервер шифрует запись; большой файл — частями (`chunkBytes`).
+import { viaTablet } from "@/lib/centers/kiosk/pass";
 import type { T } from "@/lib/i18n/translate";
 import type { Take } from "./useRecorder";
 
@@ -8,7 +9,8 @@ export class UploadError extends Error {}
 
 // Л11c (#1459): язык сообщений об ошибке — `t` из провайдера экрана (киоск закреплён на ru), а не <html lang> планшета.
 export async function postJson<R>(url: string, token: string, body: Record<string, unknown>, t: T): Promise<R> {
-  const res = await fetch(url, {
+  // Ц4: с планшета центра (ключ «tablet:…») запрос идёт через его сервер — ссылки семьи на планшете нет
+  const res = await fetch(viaTablet(url, token), {
     method: "POST",
     headers: { "content-type": "application/json", "x-family-token": token },
     body: JSON.stringify(body),

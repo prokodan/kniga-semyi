@@ -88,6 +88,22 @@ test("«Кому книга» и согласия: книга появляетс
     expect(more).toEqual([]);
     expect(book).toMatchObject({ plan: "now", show_staff: true, show_screen: false, custody: "center", origin: "kiosk" });
     expect(page.url()).toContain(book!.family_id);
+    // Согласие уже дано вопросом «Можно записать?»: галочки второй раз нет, сразу первый вопрос (планшет запомнил книгу — Ц4)
+    await expect(page.getByTestId("kiosk-skip")).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId("kiosk-consent-next")).toHaveCount(0);
+  });
+
+  await test.step("вопрос о согласии — на языке, который выбрал старейшина", async () => {
+    await must("языки центра", db().from("org_brand").insert({ org_id: org, langs: ["ru", "kk"] }));
+    await context.addCookies([{ name: "ks_kiosk_lang", value: "kk", domain: new URL(baseURL!).hostname, path: "/kiosk" }]);
+    await page.goto("/kiosk/new");
+    await kioskCountry(page);
+    await page.locator('input[name="name"]').fill(`Мысал Адам ${run}`);
+    await page.locator('main form button[type="submit"]').last().click();
+    await page.getByTestId("start-plan-later").click();
+    await expect(page.getByTestId("start-record")).toContainText("Әңгімеңізді жазуға бола ма?");
+    await kiosk(page, "ipad-07-record-kk");
+    expect(await booksOf(org)).toHaveLength(1); // вопрос без ответа книгу не создаёт
   });
 });
 

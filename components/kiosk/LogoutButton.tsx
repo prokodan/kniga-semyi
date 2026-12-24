@@ -1,6 +1,8 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { EndDay } from "./center/parts";
+import { useKiosk } from "./KioskContext";
 import { kGhost } from "./ui";
 import { KV3 } from "./v3";
 
@@ -8,6 +10,8 @@ import { KV3 } from "./v3";
 export function LogoutButton({ v3 = false }: { v3?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  // Ц4: из планшета центра не выходят — там «Завершить день»: планшет остаётся подключённым и завтра спросит код
+  if (useKiosk().kind === "tablet") return <EndDay />;
   return (
     <button data-testid="kiosk-logout"
       type="button"
