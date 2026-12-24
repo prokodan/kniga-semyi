@@ -70,6 +70,13 @@ export interface Applicant {
 
 type Mail = typeof sendCenterMail;
 
+/** Своя заявка, которая ещё ждёт решения: вторую рядом не заводим. */
+export async function openApplication(accountId: string): Promise<{ id: string; name: string } | null> {
+  const mine = await requireDeskStore().centersOf(accountId);
+  const org = mine.find((c) => c.role === "manager" && (c.org.status === "review" || c.org.status === "draft"))?.org;
+  return org ? { id: org.id, name: org.name } : null;
+}
+
 export async function applyCenter(fd: Pick<FormData, "get">, who: Applicant, d: { store?: ApplyStore; mail?: Mail } = {}): Promise<ApplyOutcome> {
   const country = parseRegion(String(fd.get("country") ?? ""), true);
   const refusal = countryRefusal(country);

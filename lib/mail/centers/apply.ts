@@ -22,7 +22,7 @@ export const APPLY = {
     },
     next: {
       ru: "Пока можно настроить оформление и посмотреть пример кабинета.",
-      en: "In the meantime you can set up how the centre looks and see an example account.",
+      en: "In the meantime you can set up how the centre looks and see an example workspace.",
       kk: "Әзірге безендіруді баптап, кабинеттің үлгісін көруге болады.",
       ko: "그동안 센터 화면을 꾸미고 예시를 둘러보실 수 있습니다.",
       uk: "Поки що можна налаштувати оформлення та подивитися приклад кабінету.",
@@ -36,7 +36,7 @@ export const APPLY = {
       uk: "Платити не потрібно. Записувати людей центр зможе після підтвердження.",
       tr: "Ödenecek bir şey yok. Merkez onaylandıktan sonra insanları kaydedebilir.",
     },
-    button: { ru: "Открыть кабинет", en: "Open the account", kk: "Кабинетті ашу", ko: "관리 페이지 열기", uk: "Відкрити кабінет", tr: "Sayfayı aç" },
+    button: { ru: "Открыть кабинет", en: "Open the workspace", kk: "Кабинетті ашу", ko: "관리 페이지 열기", uk: "Відкрити кабінет", tr: "Sayfayı aç" },
   },
   center_confirmed: {
     subject: {
@@ -57,7 +57,7 @@ export const APPLY = {
     },
     next: {
       ru: "Откройте кабинет: пять коротких шагов проведут от логотипа до первой книги.",
-      en: "Open the account: five short steps take you from the logo to the first book.",
+      en: "Open the workspace: five short steps take you from the logo to the first book.",
       kk: "Кабинетті ашыңыз: бес қысқа қадам логотиптен алғашқы кітапқа дейін жеткізеді.",
       ko: "관리 페이지를 열어 보세요. 짧은 다섯 단계로 로고부터 첫 책까지 안내해 드립니다.",
       uk: "Відкрийте кабінет: п'ять коротких кроків проведуть від логотипа до першої книги.",
@@ -84,7 +84,7 @@ export const APPLY = {
     },
     lead: {
       ru: "Пока мы не можем подключить центр «{center}». Причину написали в кабинете.",
-      en: "We cannot connect the {center} centre for now. The reason is in your account.",
+      en: "We cannot connect the {center} centre for now. The reason is in your workspace.",
       kk: "Әзірге «{center}» орталығын қоса алмаймыз. Себебін кабинетте жаздық.",
       ko: "지금은 「{center}」 센터를 연결해 드릴 수 없습니다. 이유는 관리 페이지에 적어 두었습니다.",
       uk: "Поки що ми не можемо підключити центр «{center}». Причину написали в кабінеті.",
@@ -92,7 +92,7 @@ export const APPLY = {
     },
     next: {
       ru: "Откройте кабинет, прочитайте причину и напишите нам, если что-то изменилось.",
-      en: "Open the account, read the reason and write to us if something has changed.",
+      en: "Open the workspace, read the reason and write to us if something has changed.",
       kk: "Кабинетті ашып, себебін оқыңыз. Бір нәрсе өзгерсе, бізге жазыңыз.",
       ko: "관리 페이지에서 이유를 확인하시고, 달라진 점이 있으면 저희에게 알려 주세요.",
       uk: "Відкрийте кабінет, прочитайте причину й напишіть нам, якщо щось змінилося.",
@@ -106,6 +106,6 @@ export const APPLY = {
       uk: "Платити не потрібно: грошей ми не брали.",
       tr: "Ödenecek bir şey yok: sizden ücret almadık.",
     },
-    button: { ru: "Открыть кабинет", en: "Open the account", kk: "Кабинетті ашу", ko: "관리 페이지 열기", uk: "Відкрити кабінет", tr: "Sayfayı aç" },
+    button: { ru: "Открыть кабинет", en: "Open the workspace", kk: "Кабинетті ашу", ko: "관리 페이지 열기", uk: "Відкрити кабінет", tr: "Sayfayı aç" },
   },
 } as const satisfies Record<string, CenterText>;
