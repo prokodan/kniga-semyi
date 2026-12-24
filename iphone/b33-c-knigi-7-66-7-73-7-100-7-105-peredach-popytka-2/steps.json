@@ -1,0 +1,257 @@
+{
+ "scenario": "7-66…7-73, 7-100, 7-105 Передача: карточка, ссылка, отказ, сроки",
+ "file": "b33-c-knigi",
+ "role": "руководитель, ссылка, владелец, система",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "7-68 Карточка: PDF A6",
+   "status": "прошёл",
+   "ms": 607,
+   "page": "/center/books/99250d26…/handover",
+   "shots": [
+    "01-7-68-kartochka-pdf-a6.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Три способа передачи",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/99250d26…/handover",
+   "shots": [
+    "02-tri-sposoba-peredachi.jpg",
+    "02-tri-sposoba-peredachi-ves.jpg",
+    "02-pdf-str-01.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 1"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "7-68 Семья открывает карточку через 5 дней",
+   "status": "прошёл",
+   "ms": 261,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "03-7-68-sem-ya-otkryvaet-kartochku-cherez-5.jpg"
+   ],
+   "remarks": [
+    "Вместе с книгой перейдут рассказы, голос, древо и всё, что за неё оплачено. Укажите почту. Пришлём код, пароль не нужен Ваша почта Получить код"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "7-68 Имя и «Отправить в центр»",
+   "status": "прошёл",
+   "ms": 542,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "04-7-68-imya-i-otpravit-v-centr.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Форма «Забрать книгу»",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "05-forma-zabrat-knigu.jpg",
+    "05-forma-zabrat-knigu-ves.jpg"
+   ],
+   "remarks": [
+    "письма руководителю: [mail] console login_code | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "7-72 Чужой человек с той же карточкой: «уже забирают»",
+   "status": "прошёл",
+   "ms": 711,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран «Книгу уже забирают»",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "07-ekran-knigu-uzhe-zabirayut.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "7-69 «Да, это семья»",
+   "status": "прошёл",
+   "ms": 1044,
+   "page": "/center/books/99250d26…/handover",
+   "shots": [
+    "08-7-69-da-eto-sem-ya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Просьба семьи в карточке книги",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/99250d26…",
+   "shots": [
+    "09-pros-ba-sem-i-v-kartochke-knigi.jpg",
+    "09-pros-ba-sem-i-v-kartochke-knigi-ves.jpg"
+   ],
+   "remarks": [
+    "письма семье: [mail] console login_code | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "У семьи после «Да»",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "10-u-sem-i-posle-da.jpg",
+    "10-u-sem-i-posle-da-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "7-72 Уже забранная книга у чужого",
+   "status": "прошёл",
+   "ms": 681,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Экран «Книгу уже забрали»",
+   "status": "прошёл",
+   "ms": 36,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "12-ekran-knigu-uzhe-zabrali.jpg"
+   ],
+   "remarks": [
+    "Войти"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "7-69 «Нет, это не семья»",
+   "status": "упал",
+   "ms": 833816,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.fill: Test ended.\nCall log:\n  - waiting for getByTestId('auth-email')\n"
+  },
+  {
+   "n": 14,
+   "title": "7-70 Ссылка: WhatsApp, скопировать, письма",
+   "status": "упал",
+   "ms": 4,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 15,
+   "title": "7-70 Письмо № 1",
+   "status": "упал",
+   "ms": 4,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.waitForTimeout: Target page, context or browser has been closed"
+  },
+  {
+   "n": 16,
+   "title": "7-70 Письмо № 2",
+   "status": "упал",
+   "ms": 15,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.waitForTimeout: Target page, context or browser has been closed"
+  },
+  {
+   "n": 17,
+   "title": "7-70 Письмо № 3",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.waitForTimeout: Target page, context or browser has been closed"
+  },
+  {
+   "n": 18,
+   "title": "7-70 Письмо № 4",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.count: Target page, context or browser has been closed"
+  },
+  {
+   "n": 19,
+   "title": "7-70 «Отозвать»: код не действует",
+   "status": "упал",
+   "ms": 30,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 20,
+   "title": "7-72 Срок кода с планшета вышел через 15 минут",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 21,
+   "title": "7-105, 7-100 Центр молчит: напоминание через 7 дней, отмена через 30",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 22,
+   "title": "7-67, 7-66 Забрал с планшета, решил за показ, отвязал навсегда",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": []
+}

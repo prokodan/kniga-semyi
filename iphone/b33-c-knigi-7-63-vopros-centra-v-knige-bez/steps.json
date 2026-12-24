@@ -1,0 +1,66 @@
+{
+ "scenario": "7-63 Вопрос центра в книге без аккаунта",
+ "file": "b33-c-knigi",
+ "role": "ссылка",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Центр просит доступ",
+   "status": "прошёл",
+   "ms": 566,
+   "page": "/center/books/62df379d…",
+   "shots": [
+    "01-centr-prosit-dostup.jpg",
+    "01-centr-prosit-dostup-ves.jpg"
+   ],
+   "remarks": [
+    "ответ asked_nomail"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Вопрос в книге по семейной ссылке",
+   "status": "прошёл",
+   "ms": 1308,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-vopros-v-knige-po-semeynoy-ssylke.jpg",
+    "02-vopros-v-knige-po-semeynoy-ssylke-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Ответ «да» сохранён",
+   "status": "прошёл",
+   "ms": 367,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-otvet-da-sohranen.jpg",
+    "03-otvet-da-sohranen-ves.jpg"
+   ],
+   "remarks": [
+    "заметка yes"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Второй ответ со старой вкладки: уже ответили",
+   "status": "прошёл",
+   "ms": 177,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-vtoroy-otvet-so-staroy-vkladki-uzhe-otve.jpg",
+    "04-vtoroy-otvet-so-staroy-vkladki-uzhe-otve-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

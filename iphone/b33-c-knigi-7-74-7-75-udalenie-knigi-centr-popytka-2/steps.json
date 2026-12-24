@@ -1,0 +1,144 @@
+{
+ "scenario": "7-74, 7-75 Удаление книги центра",
+ "file": "b33-c-knigi",
+ "role": "руководитель, система",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "7-74 Без отметки не удаляется",
+   "status": "прошёл",
+   "ms": 1033,
+   "page": "/center/books/c45ff0d9…/erase",
+   "shots": [
+    "01-7-74-bez-otmetki-ne-udalyaetsya.jpg",
+    "01-7-74-bez-otmetki-ne-udalyaetsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "7-74 Вход давно: просят код",
+   "status": "прошёл",
+   "ms": 720,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Просят код из письма",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/center/books/c45ff0d9…/erase",
+   "shots": [
+    "03-prosyat-kod-iz-pis-ma.jpg",
+    "03-prosyat-kod-iz-pis-ma-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "7-74 «Удалить книгу»: скрыта, видна дата",
+   "status": "прошёл",
+   "ms": 4637,
+   "page": "/center/books/c45ff0d9…/erase",
+   "shots": [
+    "04-7-74-udalit-knigu-skryta-vidna-data.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Список после удаления",
+   "status": "прошёл",
+   "ms": 133,
+   "page": "/center/books",
+   "shots": [
+    "05-spisok-posle-udaleniya.jpg",
+    "05-spisok-posle-udaleniya-ves.jpg"
+   ],
+   "remarks": [
+    "Книги Все · 3 Ждут записи · 2 Ждут передачи семье · 1 Книга № 3 · Ещё не записывали Пример Семейный Ждёт записи На общем экране Книга № 2 · Ещё не записывали Пример Печатный Ждёт записи На общем экране Книга № 1 · глава 8 из 8 Пример Удаляев Ждёт передачи семье Только сотрудникам"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Карточка удаляемой книги",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/c45ff0d9…",
+   "shots": [
+    "06-kartochka-udalyaemoy-knigi.jpg",
+    "06-kartochka-udalyaemoy-knigi-ves.jpg"
+   ],
+   "remarks": [
+    "чтение центру: 200"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "7-74 «Вернуть книгу»",
+   "status": "прошёл",
+   "ms": 489,
+   "page": "/center/books/c45ff0d9…",
+   "shots": [
+    "07-7-74-vernut-knigu.jpg",
+    "07-7-74-vernut-knigu-ves.jpg"
+   ],
+   "remarks": [
+    "после возврата показ сотрудникам true, экрану false"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "7-75 Книга в печати: удалить нельзя, причина названа",
+   "status": "упал",
+   "ms": 20178,
+   "page": "/center/print/new",
+   "shots": [
+    "08-7-75-kniga-v-pechati-udalit-nel-zya-pric-upal.jpg"
+   ],
+   "remarks": [
+    "Заказать печать Напечатать можно готовую книгу, которая ещё у центра. Откройте её карточку и нажмите «Заказать печать». Открыть книги"
+   ],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByTestId('print-form')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 9,
+   "title": "7-75 Книга семьи: страница удаления закрыта",
+   "status": "прошёл",
+   "ms": 1867,
+   "page": "/center/books/7a83ff74…",
+   "shots": [
+    "09-7-75-kniga-sem-i-stranica-udaleniya-zakr.jpg",
+    "09-7-75-kniga-sem-i-stranica-udaleniya-zakr-ves.jpg"
+   ],
+   "remarks": [
+    "страница удаления: 404"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "7-75 Через 7 дней книга стёрта совсем",
+   "status": "упал",
+   "ms": 2236,
+   "page": "/center/books/c45ff0d9…/erase",
+   "shots": [
+    "10-7-75-cherez-7-dney-kniga-sterta-sovsem-upal.jpg"
+   ],
+   "remarks": [
+    "поля удаления: deletion_scheduled_at, deletion_by"
+   ],
+   "error": "e2e: 7 дней прошло: new row for relation \"families\" violates check constraint \"families_deletion_by_check\""
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}
