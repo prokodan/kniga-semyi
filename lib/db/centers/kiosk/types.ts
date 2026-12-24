@@ -7,6 +7,12 @@
 import type { DayCloser, TabletMode } from "@/lib/types";
 import type { CenterActor } from "../types";
 
+/** Слово журнала о паузе после неверных кодов: по нему считает pausesSince. */
+export const PAUSE_EVENT = "code_paused";
+export const TOUCH_MS = 60_000;
+
+export type SetCode = "ok" | "taken" | "not_found";
+
 export interface TabletDay {
   id: string;
   volunteerId: string | null;
@@ -69,8 +75,6 @@ export interface OpenDayRow {
   lastSeenAt: string | null;
 }
 
-export type SetCode = "ok" | "taken" | "not_found";
-
 export interface TabletStore {
   /** Планшеты центра, новые сверху; отключённые — тоже. */
   tablets(orgId: string): Promise<TabletCard[]>;
@@ -104,7 +108,3 @@ export interface TabletStore {
 }
 
 export const TABLET_BY_KEY = ["pair", "dueDays"] as const satisfies readonly (keyof TabletStore)[];
-
-/** Слово журнала о паузе после неверных кодов: по нему считает pausesSince. */
-export const PAUSE_EVENT = "code_paused";
-export const TOUCH_MS = 60_000;

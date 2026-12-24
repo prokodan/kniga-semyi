@@ -39,7 +39,7 @@ export default async function KioskLayout({ children }: { children: React.ReactN
     logo: brand.hasLogo,
     greeting: brand.greeting,
     idle: brand.idle,
-    langs: brand.langs,
+    langs: kind === "tablet" ? brand.langs : brand.langs.slice(0, 1), // по общему PIN экраны записи только русские, выбирать не из чего
   };
   const locale = brand?.locale ?? "ru";
   if (await designV3()) {
