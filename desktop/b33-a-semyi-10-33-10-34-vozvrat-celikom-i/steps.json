@@ -1,0 +1,220 @@
+{
+ "scenario": "10-33, 10-34 Возврат целиком и частью",
+ "file": "b33-a-semyi",
+ "role": "PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-34 Часть: 5 000 ₸",
+   "status": "прошёл",
+   "ms": 1579,
+   "page": "/admin/families",
+   "shots": [
+    "01-10-34-chast-5-000.jpg",
+    "01-10-34-chast-5-000-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 1: возвращено 5000 ₸ из 14900 ₸, права остаются",
+    "№ 1 partially_refunded 5000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-34 Обычный браузер, набрано «5 000»",
+   "status": "упал",
+   "ms": 20442,
+   "page": "/admin/families",
+   "shots": [
+    "02-10-34-obychnyy-brauzer-nabrano-5-000-upal.jpg",
+    "02-10-34-obychnyy-brauzer-nabrano-5-000-upal-ves.jpg"
+   ],
+   "remarks": [
+    "в поле: «»; подсказка: Please fill out this field."
+   ],
+   "error": "locator.selectOption: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('[data-family=\"2e102387…\"]').locator('[data-partial-refund=\"1\"]').locator('select[name=reason]')\n    - locator resolved to <select required=\"\" name=\"reason\" class=\"min-h-12 w-full rounded-card border border-line bg-paper px-3 text-base text-ink focus:border-seal focus:outline-none\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - element is not visible\n    - retrying select option action"
+  },
+  {
+   "n": 3,
+   "title": "10-34 Обычный браузер, набрано «сто»",
+   "status": "прошёл",
+   "ms": 3003,
+   "page": "/admin/families",
+   "shots": [
+    "03-10-34-obychnyy-brauzer-nabrano-sto.jpg",
+    "03-10-34-obychnyy-brauzer-nabrano-sto-ves.jpg"
+   ],
+   "remarks": [
+    "в поле: «»; подсказка: Please fill out this field.",
+    "перед нажатием: Вернуть часть",
+    "№ 1 partially_refunded 5000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "10-34 Обычный браузер, набрано «ничего»",
+   "status": "прошёл",
+   "ms": 2995,
+   "page": "/admin/families",
+   "shots": [
+    "04-10-34-obychnyy-brauzer-nabrano-nichego.jpg",
+    "04-10-34-obychnyy-brauzer-nabrano-nichego-ves.jpg"
+   ],
+   "remarks": [
+    "в поле: «»; подсказка: Please fill out this field.",
+    "перед нажатием: Вернуть часть",
+    "№ 1 partially_refunded 5000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "10-34 Неверная сумма: ноль",
+   "status": "прошёл",
+   "ms": 1504,
+   "page": "/admin/families",
+   "shots": [
+    "05-10-34-nevernaya-summa-nol.jpg",
+    "05-10-34-nevernaya-summa-nol-ves.jpg"
+   ],
+   "remarks": [
+    "Сумма возврата — целое число тенге больше нуля.",
+    "№ 1 partially_refunded 5000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "10-34 Неверная сумма: минус",
+   "status": "прошёл",
+   "ms": 1481,
+   "page": "/admin/families",
+   "shots": [
+    "06-10-34-nevernaya-summa-minus.jpg",
+    "06-10-34-nevernaya-summa-minus-ves.jpg"
+   ],
+   "remarks": [
+    "Сумма возврата — целое число тенге больше нуля.",
+    "№ 1 partially_refunded 5000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "10-34 Неверная сумма: дробь",
+   "status": "прошёл",
+   "ms": 1492,
+   "page": "/admin/families",
+   "shots": [
+    "07-10-34-nevernaya-summa-drob.jpg",
+    "07-10-34-nevernaya-summa-drob-ves.jpg"
+   ],
+   "remarks": [
+    "Сумма возврата — целое число тенге больше нуля.",
+    "№ 1 partially_refunded 5000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "10-34 Неверная сумма: больше остатка",
+   "status": "прошёл",
+   "ms": 1478,
+   "page": "/admin/families",
+   "shots": [
+    "08-10-34-nevernaya-summa-bol-she-ostatka.jpg",
+    "08-10-34-nevernaya-summa-bol-she-ostatka-ves.jpg"
+   ],
+   "remarks": [
+    "Сумма больше остатка по заказу: можно вернуть не больше 9900 ₸",
+    "№ 1 partially_refunded 5000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "10-34 Подсказка браузера при сумме больше остатка",
+   "status": "прошёл",
+   "ms": 438,
+   "page": "/admin/families",
+   "shots": [
+    "09-10-34-podskazka-brauzera-pri-summe-bol-s.jpg",
+    "09-10-34-podskazka-brauzera-pri-summe-bol-s-ves.jpg"
+   ],
+   "remarks": [
+    "подсказка: Value must be less than or equal to 9899."
+   ]
+  },
+  {
+   "n": 10,
+   "title": "10-34 Ровно весь остаток",
+   "status": "упал",
+   "ms": 20420,
+   "page": "/admin/families",
+   "shots": [
+    "10-10-34-rovno-ves-ostatok-upal.jpg",
+    "10-10-34-rovno-ves-ostatok-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "page.waitForResponse: Timeout 20000ms exceeded while waiting for event \"response\""
+  },
+  {
+   "n": 11,
+   "title": "10-33 Без причины",
+   "status": "прошёл",
+   "ms": 458,
+   "page": "/admin/families",
+   "shots": [
+    "11-10-33-bez-prichiny.jpg",
+    "11-10-33-bez-prichiny-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "10-33 Весь заказ",
+   "status": "прошёл",
+   "ms": 1549,
+   "page": "/admin/families",
+   "shots": [
+    "12-10-33-ves-zakaz.jpg",
+    "12-10-33-ves-zakaz-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 2: возврат проведён, права сняты",
+    "№ 2 refunded 14900/14900; права: прав нет",
+    "записей в журнале: 1"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "10-33 Уже возвращённый заказ: кнопки нет",
+   "status": "прошёл",
+   "ms": 149,
+   "page": "/admin/families",
+   "shots": [
+    "13-10-33-uzhe-vozvraschennyy-zakaz-knopki-n.jpg",
+    "13-10-33-uzhe-vozvraschennyy-zakaz-knopki-n-ves.jpg"
+   ],
+   "remarks": [
+    "fam-uzawpw книга: нет книги сами (/start) 4708e5d4 создана 25.12, 02:21 главы: 0 готово / 0 всего Цена книги: Цифровая · Стандарт = 14 900 ₸ · возврат · № 2 Показать данные семьи Перевыпустить ссылку Удалить по обращению Флаги семьи · включено 5 из 36 account_nav — включить семье assembler_q1 — вклю"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "Книга семьи после возврата",
+   "status": "прошёл",
+   "ms": 98,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "14-kniga-sem-i-posle-vozvrata.jpg",
+    "14-kniga-sem-i-posle-vozvrata-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "2e102387",
+  "4708e5d4"
+ ],
+ "site": []
+}
