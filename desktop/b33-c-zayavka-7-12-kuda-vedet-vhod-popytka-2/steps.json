@@ -1,0 +1,28 @@
+{
+ "scenario": "7-12 Куда ведёт вход",
+ "file": "b33-c-zayavka",
+ "role": "владелец, руководитель",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Без центра",
+   "status": "прошёл",
+   "ms": 1141,
+   "page": "/account",
+   "shots": [
+    "01-bez-centra.jpg",
+    "01-bez-centra-ves.jpg"
+   ],
+   "remarks": [
+    "после входа: /account"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
