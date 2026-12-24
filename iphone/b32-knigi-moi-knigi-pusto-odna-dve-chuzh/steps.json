@@ -1,0 +1,231 @@
+{
+ "scenario": "Мои книги: пусто, одна, две, чужая",
+ "file": "b32-knigi",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "3-03 Новая почта: книг нет",
+   "status": "прошёл",
+   "ms": 1427,
+   "page": "/account",
+   "shots": [
+    "01-3-03-novaya-pochta-knig-net.jpg",
+    "01-3-03-novaya-pochta-knig-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-03 «Создать книгу» ведёт на старт",
+   "status": "прошёл",
+   "ms": 91,
+   "page": "/start",
+   "shots": [
+    "02-3-03-sozdat-knigu-vedet-na-start.jpg",
+    "02-3-03-sozdat-knigu-vedet-na-start-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Первая книга",
+   "status": "прошёл",
+   "ms": 199,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "3-04 Одна книга: «Ваш Род» есть, «Как связаны» нет",
+   "status": "прошёл",
+   "ms": 181,
+   "page": "/account",
+   "shots": [
+    "04-3-04-odna-kniga-vash-rod-est-kak-svyazan.jpg",
+    "04-3-04-odna-kniga-vash-rod-est-kak-svyazan-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "3-02 Не оплачено: о скидке ни слова",
+   "status": "прошёл",
+   "ms": 5,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "3-02 Одна оплачена: скидка на вторую",
+   "status": "прошёл",
+   "ms": 169,
+   "page": "/account",
+   "shots": [
+    "06-3-02-odna-oplachena-skidka-na-vtoruyu.jpg",
+    "06-3-02-odna-oplachena-skidka-na-vtoruyu-ves.jpg"
+   ],
+   "remarks": [
+    "строка: Вторая книга — со скидкой 20 %"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "3-02 «Начать новую книгу» открывает старт",
+   "status": "прошёл",
+   "ms": 155,
+   "page": "/start",
+   "shots": [
+    "07-3-02-nachat-novuyu-knigu-otkryvaet-start.jpg",
+    "07-3-02-nachat-novuyu-knigu-otkryvaet-start-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Вторая книга",
+   "status": "прошёл",
+   "ms": 93,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "3-02 Две оплачены: скидку не обещают",
+   "status": "прошёл",
+   "ms": 131,
+   "page": "/account",
+   "shots": [
+    "09-3-02-dve-oplacheny-skidku-ne-obeschayut.jpg",
+    "09-3-02-dve-oplacheny-skidku-ne-obeschayut-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "3-04 «Как связаны книги» и «Ваш Род» открывают свои страницы",
+   "status": "прошёл",
+   "ms": 612,
+   "page": "/account/rod",
+   "shots": [
+    "10-3-04-kak-svyazany-knigi-i-vash-rod-otkry.jpg",
+    "10-3-04-kak-svyazany-knigi-i-vash-rod-otkry-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "3-05 соавтор: книга без личной ссылки",
+   "status": "прошёл",
+   "ms": 930,
+   "page": "/account",
+   "shots": [
+    "11-3-05-soavtor-kniga-bez-lichnoy-ssylki.jpg",
+    "11-3-05-soavtor-kniga-bez-lichnoy-ssylki-ves.jpg"
+   ],
+   "remarks": [
+    "кнопка «Открыть книгу»: личную ссылку сайт создал сам"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "3-05 соавтор: книга из кабинета открывается",
+   "status": "прошёл",
+   "ms": 279,
+   "page": "/account",
+   "shots": [
+    "12-3-05-soavtor-kniga-iz-kabineta-otkryvaet.jpg",
+    "12-3-05-soavtor-kniga-iz-kabineta-otkryvaet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "3-05 соавтор: «Участники и книга» открывается",
+   "status": "прошёл",
+   "ms": 535,
+   "page": "/account/books/23c1e432…",
+   "shots": [
+    "13-3-05-soavtor-uchastniki-i-kniga-otkryvae.jpg",
+    "13-3-05-soavtor-uchastniki-i-kniga-otkryvae-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "3-05 читатель: книга без личной ссылки",
+   "status": "прошёл",
+   "ms": 867,
+   "page": "/account",
+   "shots": [
+    "14-3-05-chitatel-kniga-bez-lichnoy-ssylki.jpg",
+    "14-3-05-chitatel-kniga-bez-lichnoy-ssylki-ves.jpg"
+   ],
+   "remarks": [
+    "кнопка «Открыть книгу»: личную ссылку сайт создал сам"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "3-05 читатель: книга из кабинета открывается",
+   "status": "прошёл",
+   "ms": 253,
+   "page": "/account",
+   "shots": [
+    "15-3-05-chitatel-kniga-iz-kabineta-otkryvae.jpg",
+    "15-3-05-chitatel-kniga-iz-kabineta-otkryvae-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "3-05 читатель: «Участники и книга» открывается",
+   "status": "прошёл",
+   "ms": 105,
+   "page": "/account/books/23c1e432…",
+   "shots": [
+    "16-3-05-chitatel-uchastniki-i-kniga-otkryva.jpg",
+    "16-3-05-chitatel-uchastniki-i-kniga-otkryva-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "3-01 Карточки двух книг в разных ролях",
+   "status": "прошёл",
+   "ms": 1693,
+   "page": "/f/<ссылка>",
+   "shots": [
+    "17-3-01-kartochki-dvuh-knig-v-raznyh-rolyah.jpg",
+    "17-3-01-kartochki-dvuh-knig-v-raznyh-rolyah-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "3-01 Две свои книги: имя, фото, название, роль, главы",
+   "status": "прошёл",
+   "ms": 140,
+   "page": "/account",
+   "shots": [
+    "18-3-01-dve-svoi-knigi-imya-foto-nazvanie-r.jpg",
+    "18-3-01-dve-svoi-knigi-imya-foto-nazvanie-r-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "23c1e432",
+  "02f59bfd",
+  "d2699608"
+ ],
+ "site": []
+}
