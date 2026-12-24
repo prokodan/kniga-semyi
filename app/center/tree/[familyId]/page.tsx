@@ -90,28 +90,31 @@ export default async function CenterTreePage({
         </Link>
       </nav>
       <p className="text-ink-soft">Древо складывается само из рассказов семьи. Здесь его можно посмотреть; поправить имена и родство может только семья.</p>
-      <TreeView
-        links={{
-          tree: `/center/tree/${family.id}`,
-          names: null,
-          book: `/book/${encodeURIComponent(token)}`,
-          chapterQuery: `?token=${encodeURIComponent(token)}`,
-          recordFrom: null,
-          ...(second ? { centerRecord: `/center/books/${family.id}/second` } : {}),
-        }}
-        caps={capabilitiesFor("center")}
-        actions={null}
-        familyName={family.name}
-        model={model}
-        photos={photos}
-        showKo={langs.includes("ko")}
-        rowLang={rowLang(langs)}
-        storytellers={storytellers.map((s) => ({ id: s.id, name: s.name }))}
-        chapterTitles={chapterTitles}
-        book={null}
-        opened={opened}
-        focusId={focus && everyone.some((n) => n.id === focus) ? focus : null}
-      />
+      {/* полотно древа выходит на 20 px к краям, поля кабинета на телефоне — 16: без добавки страница ездит вбок */}
+      <div className="px-1 sm:px-0">
+        <TreeView
+          links={{
+            tree: `/center/tree/${family.id}`,
+            names: null,
+            book: `/book/${encodeURIComponent(token)}`,
+            chapterQuery: `?token=${encodeURIComponent(token)}`,
+            recordFrom: null,
+            ...(second ? { centerRecord: `/center/books/${family.id}/second` } : {}),
+          }}
+          caps={capabilitiesFor("center")}
+          actions={null}
+          familyName={family.name}
+          model={model}
+          photos={photos}
+          showKo={langs.includes("ko")}
+          rowLang={rowLang(langs)}
+          storytellers={storytellers.map((s) => ({ id: s.id, name: s.name }))}
+          chapterTitles={chapterTitles}
+          book={null}
+          opened={opened}
+          focusId={focus && everyone.some((n) => n.id === focus) ? focus : null}
+        />
+      </div>
     </CenterShell>
   );
 }
