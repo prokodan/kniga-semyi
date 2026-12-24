@@ -1,0 +1,72 @@
+{
+ "scenario": "Древо: ошибка под открытым листом",
+ "file": "b32-podozreniya",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга с людьми",
+   "status": "прошёл",
+   "ms": 731,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-kniga-s-lyud-mi.jpg",
+    "01-kniga-s-lyud-mi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Карточка рассказчика, «Исправить»",
+   "status": "прошёл",
+   "ms": 424,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "02-kartochka-rasskazchika-ispravit.jpg",
+    "02-kartochka-rasskazchika-ispravit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "3-21 П-07 Год 1700: отказ виден в окне",
+   "status": "упал",
+   "ms": 2551,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "03-3-21-p-07-god-1700-otkaz-viden-v-okne-upal.jpg",
+    "03-3-21-p-07-god-1700-otkaz-viden-v-okne-upal-ves.jpg"
+   ],
+   "remarks": [
+    "видно в окне: ничего"
+   ],
+   "error": "отказ виден\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  },
+  {
+   "n": 4,
+   "title": "11-10 П-07 Без сети «Сохранить»: видно в открытой карточке",
+   "status": "упал",
+   "ms": 2545,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "04-11-10-p-07-bez-seti-sohranit-vidno-v-otk-upal.jpg",
+    "04-11-10-p-07-bez-seti-sohranit-vidno-v-otk-upal-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: ни слова о связи"
+   ],
+   "error": "слова о связи видны в окне\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  }
+ ],
+ "books": [
+  "7a1edfde"
+ ],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+ ]
+}

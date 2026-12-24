@@ -1,0 +1,62 @@
+{
+ "scenario": "Рецепт: закрыли вкладку до отправки",
+ "file": "b32-podozreniya",
+ "role": "рассказчик",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга для рецепта",
+   "status": "прошёл",
+   "ms": 2045,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-kniga-dlya-recepta.jpg",
+    "01-kniga-dlya-recepta-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Начать рецепт",
+   "status": "прошёл",
+   "ms": 552,
+   "page": "/record/<скрыто>/recipe",
+   "shots": [
+    "02-nachat-recept.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Записать ответ и не отправлять",
+   "status": "прошёл",
+   "ms": 6118,
+   "page": "/record/<скрыто>/recipe",
+   "shots": [
+    "03-zapisat-otvet-i-ne-otpravlyat.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "11-18 П-01 Открыть снова: запись предлагают восстановить",
+   "status": "упал",
+   "ms": 8437,
+   "page": "/record/<скрыто>/recipe",
+   "shots": [
+    "04-11-18-p-01-otkryt-snova-zapis-predlagayu-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText(/Нашли запись, которую вы не успели отправить/)\nExpected: visible\nTimeout: 8000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [
+  "12801bd4"
+ ],
+ "site": []
+}
