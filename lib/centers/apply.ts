@@ -104,7 +104,7 @@ export async function applyCenter(fd: Pick<FormData, "get">, who: Applicant, d: 
 }
 
 /** Письмо на почту аккаунта. Адрес расшифровывается только здесь, перед отправкой. Сбой письма решение не отменяет: оно уже в кабинете. */
-async function mailAccount(accountId: string, params: CenterMailParams, lang: string, mail: Mail = sendCenterMail): Promise<boolean> {
+export async function mailAccount(accountId: string, params: CenterMailParams, lang: string, mail: Mail = sendCenterMail): Promise<boolean> {
   try {
     const e = authEnv();
     const a = e.ok ? await authStore()?.accountById(accountId) : null;

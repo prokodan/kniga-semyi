@@ -5,6 +5,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const NOT_FAMILY = [path.join(path.sep, "review", path.sep), path.join(path.sep, "center", "join", path.sep)];
+// Ц7: /gift/[token], /community/[token] — ссылки центра (org_links): книги за ними ещё нет, у ссылки нет региона
+NOT_FAMILY.push(path.join(path.sep, "app", "gift", path.sep), path.join(path.sep, "app", "community", path.sep));
 
 function pages(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {

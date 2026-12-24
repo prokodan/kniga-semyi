@@ -264,6 +264,34 @@ export interface OrgInvoiceRow {
   cancelled_at: IsoDateTime | null;
 }
 
+/** Ц7: строка журнала баланса. Журнал только пополняется: сумма движений равна остатку. */
+export interface OrgBalanceMove {
+  id: number;
+  org_id: string;
+  unit: BalanceUnit;
+  kind: BalanceKind;
+  d_available: number;
+  d_held: number;
+  after_available: number;
+  after_held: number;
+  idem: string;
+  org_book_id: Uuid | null;
+  link_id: Uuid | null;
+  invoice_id: Uuid | null;
+  actor: string;
+  reason: string | null;
+  at: IsoDateTime;
+}
+
+/** Ц7: строка прайса центров (org_prices). own — своя цена этого центра, а не общая. */
+export interface OrgPriceRow {
+  sku: string;
+  amountKzt: number;
+  /** С какого количества в одном счёте действует */
+  minQty: number;
+  own: boolean;
+}
+
 export interface OrgPrintRow {
   id: Uuid;
   org_id: string;

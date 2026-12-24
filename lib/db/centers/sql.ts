@@ -1,7 +1,7 @@
 import "server-only";
 // Ц1 (docs/v3/CENTERS.md §3.6): центры на Kysely. Контракт и правило «первым — orgId» — ./types.ts; двойник в памяти — ./memory.ts.
 import type { OrgBookRow, OrgBrandRow, OrgRow } from "@/lib/types";
-import { holdBook } from "@/lib/centers/balance";
+import { giftHeld, holdBook, sqlLedger } from "@/lib/centers/balance";
 import { archiveOf, nextShow } from "@/lib/centers/consent";
 import { AKNC, isOrgId } from "@/lib/centers/ids";
 import { CENTER, SHOW_TEXT_VERSION } from "@/lib/centers/settings";
@@ -11,6 +11,7 @@ import { routedRegion } from "../index";
 import { withTx, type DbOrTx } from "../sql/core";
 import { newToken } from "../token-core";
 import { tokenConfig, TokenService } from "../tokens";
+import { returnDeleted } from "./money/returns";
 import { ofCenter } from "./query";
 import { BOOK_COLS, CenterBookError, type BookLock, type CenterActor, type CenterStore, type CreatedBook, type NewCenterBook, type ShowChange } from "./types";
 
@@ -154,9 +155,8 @@ export class SqlCenterStore implements CenterStore {
         if (before) return { repeated: true as const, book: asBook(before) };
       }
       if (org?.status !== "active") throw new CenterBookError("org_closed");
-      // 2) отложить книгу с баланса (Ц7) — раньше, чем что-то создано
-      const paid = input.pay === "family" ? "none" : input.pay === "gift" ? "held" : await holdBook(tx, { id: org.id, billing: org.billing as OrgRow["billing"] }, `hold:${idem ?? newToken().slice(0, 32)}`);
-      if (paid === null) throw new CenterBookError("balance_empty");
+      // 2) подарок гасится раньше, чем что-то создано: ссылку, которую уже начали или отозвали, второй раз не начать (Ц7)
+      const gift = input.pay === "gift" ? await startGift(tx, orgId, input.linkId) : null;
       // 3) книга и рассказчик. Новые книги АКНЦ — с пометкой киоска: с выключенным флагом их видит старый киоск (§3.3)
       const show = input.show ?? { staff: false, screen: false };
       const kiosk = orgId === AKNC && !input.ownerId;
@@ -173,7 +173,7 @@ export class SqlCenterStore implements CenterStore {
         await tx.updateTable("families").set({ owner_claimed_at: new Date().toISOString() }).where("id", "=", fam.family.id).execute();
       }
       // 4)–5) номер, строка центра, согласия, право на книгу, журнал
-      const book = await tx
+      const row = await tx
         .insertInto("org_books")
         .values({
           org_id: orgId,
@@ -185,7 +185,7 @@ export class SqlCenterStore implements CenterStore {
           link_open: input.linkOpen ?? false,
           show_staff: show.staff,
           show_screen: show.screen,
-          paid,
+          paid: "none",
           parent_id: input.parent?.orgBookId ?? null,
           parent_person: input.parent?.person ?? null,
           volunteer_id: input.volunteerId ?? null,
@@ -193,6 +193,14 @@ export class SqlCenterStore implements CenterStore {
         })
         .returning(BOOK_COLS)
         .executeTakeFirstOrThrow();
+      // Ц7: отложить книгу с баланса. Журнал ссылается на строку книги, поэтому после неё; нечего отложить — откатываем всё
+      const ledger = sqlLedger(tx);
+      const paid = gift
+        ? (await giftHeld(ledger, orgId, gift)) ? "held" : "none"
+        : input.pay === "family" ? "none" : await holdBook(ledger, { id: org.id, billing: org.billing as OrgRow["billing"] }, row.id, input.actor);
+      if (paid === null) throw new CenterBookError("balance_empty");
+      const book = paid === "none" ? row : await tx.updateTable("org_books").set({ paid }).where("id", "=", row.id).returning(BOOK_COLS).executeTakeFirstOrThrow();
+      if (gift) await tx.updateTable("org_links").set({ org_book_id: row.id }).where("id", "=", gift).execute();
       if (input.show)
         await tx
           .insertInto("org_show_consents")
@@ -218,6 +226,22 @@ export class SqlCenterStore implements CenterStore {
     if (made.repeated) return made;
     return { repeated: false, book: made.book, ...(await finishFamily(this.db, made.fam, input.family)) };
   }
+}
+
+/** Ц7: начать подарок. Условие — на самой строке: из двух, кто нажал одновременно, книгу получит один. */
+async function startGift(tx: DbOrTx, orgId: string, linkId: string | null | undefined): Promise<string> {
+  if (!linkId) throw new CenterBookError("bad_request");
+  const row = await tx
+    .updateTable("org_links")
+    .set({ status: "started", started_at: new Date().toISOString() })
+    .where("id", "=", linkId)
+    .where("org_id", "=", orgId)
+    .where("kind", "=", "gift")
+    .where("status", "in", ["created", "opened"])
+    .returning("id")
+    .executeTakeFirst();
+  if (!row) throw new CenterBookError("link_used");
+  return row.id;
 }
 
 export async function rowForUpdate(tx: DbOrTx, familyId: string): Promise<OrgBookRow | null> {
@@ -256,9 +280,12 @@ export async function bookClaimed(tx: DbOrTx, familyId: string, at: string): Pro
  * после — удаление, которое не состоялось, строку не трогает.
  */
 export async function bookOfDeleted(tx: DbOrTx, familyId: string): Promise<() => Promise<void>> {
-  const row = await tx.selectFrom("org_books").select("id").where("family_id", "=", familyId).forUpdate().executeTakeFirst();
+  const id = (await tx.selectFrom("org_books").select("id").where("family_id", "=", familyId).executeTakeFirst())?.id;
+  const money = id ? await returnDeleted(tx, id) : null; // Ц7: первой главы не было — книга вернётся на баланс
+  const row = id ? await tx.selectFrom("org_books").select("id").where("id", "=", id).forUpdate().executeTakeFirst() : undefined;
   return async () => {
     if (!row) return;
+    await money?.();
     await tx
       .updateTable("org_books")
       .set({ family_id: null, custody: "detached", link_open: false, show_staff: false, show_screen: false, detached_at: new Date().toISOString() })

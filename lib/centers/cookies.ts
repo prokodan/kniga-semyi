@@ -6,3 +6,5 @@ export const ORG_COOKIE = "ks_org";
 export const TABLET_COOKIE = "ks_tablet";
 /** Админский режим команды: подпись — ./support-token.ts. */
 export const SUPPORT_COOKIE = "ks_org_support";
+/** Ц7: ссылка центра, по которой пришли («подарок» или «скидка общины»), — от страницы ссылки до создания книги. */
+export const LINK_COOKIE = "ks_center_link";
