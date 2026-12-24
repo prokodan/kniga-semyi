@@ -62,8 +62,11 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
     if (await paywall.isVisible()) {
       expect(paid, "оплату просят второй раз").toBe(false);
       await osm.step("Оплата после «Корней» (демо)", async () => {
-        await page.getByRole("link", { name: "Выбрать книгу" }).click();
-        await page.getByRole("button", { name: "Оплатить (демо)" }).click();
+        const karta = page.getByTestId("edition-choose-standard");
+        if (await karta.isVisible()) await karta.click();
+        else await page.getByRole("link", { name: "Выбрать книгу" }).click();
+        await page.waitForURL(/\/checkout\//);
+        await page.getByTestId("checkout-pay").click();
         // после оплаты — «Спасибо!» или «Дополнения»; есть ли оттуда путь обратно к записи, пишем в отчёт
         await expect(page.getByText(/Спасибо! Книга заказана/).or(page.getByRole("heading", { level: 1, name: "Дополнения" })).first()).toBeVisible();
         const dalshe = page.getByRole("link", { name: "Продолжить запись" });
