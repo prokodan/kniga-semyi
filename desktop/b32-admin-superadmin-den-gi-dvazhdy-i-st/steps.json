@@ -1,0 +1,24 @@
+{
+ "scenario": "Суперадмин: деньги дважды и старый код",
+ "file": "b32-admin",
+ "role": "суперадмин",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Суперадмин заведён и вошёл",
+   "status": "упал",
+   "ms": 21204,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.selectOption: Timeout 20000ms exceeded.\nCall log:\n  - waiting for locator('form:has(input[name=\"email\"])').locator('select[name=\"role\"]')\n    - locator resolved to <select name=\"role\" required=\"\" class=\"min-h-12 w-full rounded-card border border-line bg-paper px-3 text-base text-ink focus:border-seal focus:outline-none\">…</select>\n  - attempting select option action\n    2 × waiting for element to be visible and enabled\n      - did not find some options\n    - retrying select option action"
+  }
+ ],
+ "books": [],
+ "site": []
+}
