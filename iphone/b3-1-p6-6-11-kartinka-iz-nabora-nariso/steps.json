@@ -1,0 +1,128 @@
+{
+ "scenario": "6-11 Картинка из набора: «Нарисовать свою» · ещё раз",
+ "file": "b3-1-p6",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Тариф: сказку можно оформить",
+   "status": "прошёл",
+   "ms": 396,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "01-tarif-skazku-mozhno-oformit.jpg",
+    "01-tarif-skazku-mozhno-oformit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Нажал «Оформить» дважды подряд: одно списание 6 900 ₸",
+   "status": "прошёл",
+   "ms": 221,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "02-nazhal-oformit-dvazhdy-podryad-odno-spis.jpg",
+    "02-nazhal-oformit-dvazhdy-podryad-odno-spis-ves.jpg"
+   ],
+   "remarks": [
+    "заказов: paid 6900"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Страница сказки: кому и финал",
+   "status": "прошёл",
+   "ms": 123,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "03-stranica-skazki-komu-i-final.jpg",
+    "03-stranica-skazki-komu-i-final-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Снял галочку с Тимура",
+   "status": "прошёл",
+   "ms": 42,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "04-snyal-galochku-s-timura.jpg",
+    "04-snyal-galochku-s-timura-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Сказка пишется",
+   "status": "прошёл",
+   "ms": 739,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "05-skazka-pishetsya.jpg",
+    "05-skazka-pishetsya-ves.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ Сохранить книгу ОФОРМЛЕНО · ДЕТЯМ ОТ 4–5 ЛЕТ Сказка Настоящая сказка для детей от 4–5 лет: свои герои-зверята и свой мир, а в сюжете угадывается путь рассказчика. 10 страниц с картинками на всю страницу, обложка и мораль. Сказка пишется после оформления. СКАЗКА · 동화 Журавлёнок, который умел ждать Для тебя: Алина Листайте вправо → Обложка Давным-давно у тихой реки жила журавлиная семья. Самым маленьким в ней был Журавлёнок в синем шарфике. Он любил слушать, как шепчет"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Сказка готова",
+   "status": "прошёл",
+   "ms": 4031,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "06-skazka-gotova.jpg",
+    "06-skazka-gotova-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "10 страниц, обложка и мораль; посвящение только Алине",
+   "status": "прошёл",
+   "ms": 15,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "07-10-stranic-oblozhka-i-moral-posvyascheni.jpg",
+    "07-10-stranic-oblozhka-i-moral-posvyascheni-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Листаю до страницы 3",
+   "status": "прошёл",
+   "ms": 1405,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "08-listayu-do-stranicy-3.jpg",
+    "08-listayu-do-stranicy-3-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "6-11 Картинка из набора: «Нарисовать свою»",
+   "status": "прошёл",
+   "ms": 6462,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "09-6-11-kartinka-iz-nabora-narisovat-svoyu.jpg",
+    "09-6-11-kartinka-iz-nabora-narisovat-svoyu-ves.jpg"
+   ],
+   "remarks": [
+    "картинок в хранилище: 11"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

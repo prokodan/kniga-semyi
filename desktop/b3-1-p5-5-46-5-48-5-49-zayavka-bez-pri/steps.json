@@ -1,0 +1,106 @@
+{
+ "scenario": "5-46 5-48 5-49 Заявка без причины, часть 5 000 ₸, возврат сказки · ещё раз",
+ "file": "b3-1-p5",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«Покупки» до первой оплаты",
+   "status": "прошёл",
+   "ms": 240,
+   "page": "/account/orders",
+   "shots": [
+    "01-pokupki-do-pervoy-oplaty.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Без причины заявка не уходит",
+   "status": "прошёл",
+   "ms": 2087,
+   "page": "/account/books/0b7e28bf…",
+   "shots": [
+    "02-bez-prichiny-zayavka-ne-uhodit.jpg",
+    "02-bez-prichiny-zayavka-ne-uhodit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "С причиной заявка ушла",
+   "status": "прошёл",
+   "ms": 121,
+   "page": "/account/books/0b7e28bf…",
+   "shots": [
+    "03-s-prichinoy-zayavka-ushla.jpg",
+    "03-s-prichinoy-zayavka-ushla-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Команда вернула 5 000 ₸",
+   "status": "прошёл",
+   "ms": 1023,
+   "page": "/admin/families",
+   "shots": [
+    "04-komanda-vernula-5-000.jpg",
+    "04-komanda-vernula-5-000-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 2: возвращено 5000 ₸ из 14900 ₸, права остаются"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Больше остатка вернуть нельзя",
+   "status": "прошёл",
+   "ms": 20335,
+   "page": "/admin/families",
+   "shots": [
+    "05-bol-she-ostatka-vernut-nel-zya.jpg",
+    "05-bol-she-ostatka-vernut-nel-zya-ves.jpg"
+   ],
+   "remarks": [
+    "форма не пустила: page.waitForURL: Timeout 20000ms exceeded.\n=========================== logs ===="
+   ]
+  },
+  {
+   "n": 6,
+   "title": "У семьи «возвращена часть», книга открыта",
+   "status": "прошёл",
+   "ms": 290,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "06-u-sem-i-vozvraschena-chast-kniga-otkryta.jpg",
+    "06-u-sem-i-vozvraschena-chast-kniga-otkryta-ves.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ Язык сайта: Русский ▾ O ← К книге Тариф и покупки Всё, что уже есть у вашей книги, и что можно добавить. Это демонстрация оплаты: деньги не списываются, данные карты не нужны. Выберите версию книги Короткая 12 900 ₸ Уже входит в вашу версию 5 глав около 17 вопросов до 1 ч записи Главные вопросы о жизни Семейное древо «Наказ внукам» Советуем Стандарт 14 900 ₸ Ваша верси",
+    "покупка сказки: 200 {\"kind\":\"tale2\",\"threshold\":{\"sections\":7,\"needSections\":4,\"stories\":14,\"needStories\":12,\"open\":true},\"access\":{\"open\":true,\"source\":\"purchase\",\"rewritesLeft\":1"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Возврат сказки 6 900 ₸, книга осталась",
+   "status": "прошёл",
+   "ms": 753,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "07-vozvrat-skazki-6-900-kniga-ostalas.jpg",
+    "07-vozvrat-skazki-6-900-kniga-ostalas-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 7: возврат проведён, права сняты"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
