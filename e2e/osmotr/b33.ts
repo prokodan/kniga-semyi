@@ -5,7 +5,8 @@ import { randomUUID } from "node:crypto";
 import { test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { emailHmac } from "../../lib/auth/core";
 import { centerLinkToken } from "../../lib/db/token-core";
-import { LIFE_BLOCKS } from "../../lib/types";
+import { spineFor } from "../../content/questions/spine";
+import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS } from "../../lib/types";
 import { bookFromTablet, pairTablet } from "../centers-books-support";
 import { addMember, db, must, newCenter } from "../centers-support";
 import { adminLogin, E2E_ENV } from "../support";
@@ -37,11 +38,11 @@ export async function join(osm: Osm, page: Page, org: string, role: "manager" | 
 }
 
 /** Работающий центр и вошедший руководитель. */
-export async function center(osm: Osm, page: Page, what: string, extra: Record<string, unknown> = {}): Promise<Center> {
+export async function center(osm: Osm, page: Page, what: string, extra: Record<string, unknown> = {}, who = "boss"): Promise<Center> {
   const name = osm.bookName(what);
   const org = await newCenter(name);
   if (Object.keys(extra).length) await must("центр", db().from("orgs").update(extra).eq("id", org));
-  const mail = await join(osm, page, org, "manager", "boss");
+  const mail = await join(osm, page, org, "manager", who);
   return { org, name, mail };
 }
 
@@ -77,6 +78,14 @@ export async function ready(family: string, blocks: readonly string[] = LIFE_BLO
   await must("главы", db().from("stories").insert(blocks.map((block) => ({ family_id: family, storyteller_id: teller, block, question_id: `${block}-01`, transcript: TEXT, text_ru: TEXT, title: "Дом у реки", status: "ready", duration_sec: 60 }))));
 }
 
+/** Книга записана целиком: рассказ на каждую обязательную тему костяка. */
+export async function whole(family: string) {
+  const teller = await tellerOf(family);
+  const { culture_packs } = await must<{ culture_packs: string[] | null }>("книга", db().from("families").select("culture_packs").eq("id", family).single());
+  const themes = spineFor(culture_packs?.length ? culture_packs : DEFAULT_CULTURE_PACKS).filter((i) => i.level === "must");
+  await must("рассказы", db().from("stories").insert(themes.map((i) => ({ family_id: family, storyteller_id: teller, block: i.block, question_id: i.questions[0]!, transcript: TEXT, text_ru: TEXT, title: "Дом у реки", status: "ready", duration_sec: 60 }))));
+}
+
 export async function bookRow(family: string): Promise<Record<string, unknown> | undefined> {
   return (await must<Record<string, unknown>[]>("книга", db().from("org_books").select("*").eq("family_id", family)))[0];
 }
@@ -101,12 +110,13 @@ export async function stale(mail: string, min = 11) {
 /** Запустить задание фона сейчас: своя строка очереди и тик. Отдаёт result строки. */
 export async function runJob(page: Page, kind: string, payload: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
   const key = `b33:${kind}:${randomUUID()}`;
-  await must("задание", db().from("jobs").insert({ kind, key, payload }));
+  // ищем по id: по окончании задание освобождает key («key#id»)
+  const { id } = await must<{ id: string }>("задание", db().from("jobs").insert({ kind, key, payload }).select("id").single());
   let row: { status: string; result: Record<string, unknown> | null; last_error: string | null } | undefined;
   await expect(async () => {
     const res = await page.request.get("/api/cron/tick?nudge=1", { headers: { authorization: `Bearer ${E2E_ENV.CRON_SECRET}` } });
     expect(res.status()).toBe(200);
-    row = (await must<(typeof row)[]>("задание", db().from("jobs").select("status, result, last_error").eq("key", key)))[0];
+    row = (await must<(typeof row)[]>("задание", db().from("jobs").select("status, result, last_error").eq("id", id)))[0];
     expect(row?.status, row?.last_error ?? kind).toBe("done");
   }).toPass({ timeout: 90_000, intervals: [500, 1000, 2000] });
   return row!.result ?? {};

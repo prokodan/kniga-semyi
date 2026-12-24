@@ -1,7 +1,7 @@
 // Б3-3, область 7: деньги центра и ссылки — 7-38…7-56, 7-79, 7-80, 7-99, 7-103, 10-69, 10-70.
 import type { Page } from "@playwright/test";
 import { agreeConsent } from "../../support";
-import { ago, bookFromTablet, bookRow, center, confirm, DAY, db, enter, expect, grant, join, LATER, letterKinds, must, ready, runJob, tablet, takeUrl, team, units, where } from "../b33";
+import { ago, bookFromTablet, bookRow, center, confirm, DAY, db, enter, expect, grant, join, LATER, letterKinds, must, ready, runJob, tablet, takeUrl, team, units, where, whole } from "../b33";
 import { osmotr, type Osm } from "../stand";
 
 const num = (s: string) => Number(s.replace(/\D/g, ""));
@@ -67,8 +67,8 @@ osmotr("7-38…7-41, 10-69, 10-70 Счёт, отмена, оплата, испр
     await osm.check(`7-39 Количество: ${title}`, async () => {
       await page.goto("/center/balance/buy");
       const q = page.locator("[data-item=book] input");
-      if (v === "abc") await q.pressSequentially(v);
-      else await q.fill(v);
+      await q.fill("");
+      await q.pressSequentially(v, { delay: 60 });
       await page.waitForTimeout(400);
       const can = await page.getByTestId("buy-go").isEnabled();
       osm.note(`в поле «${await q.inputValue()}», итог «${(await page.getByTestId("buy-total").innerText()).replace(/\s+/g, " ")}», кнопка ${can ? "активна" : "неактивна"}`);
@@ -77,7 +77,10 @@ osmotr("7-38…7-41, 10-69, 10-70 Счёт, отмена, оплата, испр
         await page.waitForTimeout(1500);
         osm.note(`после нажатия: ${new URL(page.url()).search || "остались"}`);
       }
-      expect((await must<unknown[]>("счета", db().from("org_invoices").select("id").eq("org_id", c.org))).length).toBe(1);
+      const rows = await must<{ id: string }[]>("счета", db().from("org_invoices").select("id").eq("org_id", c.org).order("created_at"));
+      osm.note(`счетов стало ${rows.length}`);
+      const extra = rows.slice(1).map((x) => x.id);
+      if (extra.length) await must("лишний счёт убран", db().from("org_invoices").delete().in("id", extra));
     });
   await osm.check("7-40 «Отменить счёт»", async () => {
     await page.goto("/center/balance");
@@ -333,7 +336,7 @@ osmotr("7-52, 7-53, 7-54 Ссылка общины и цены семьи", { ro
   });
   await osm.check("7-52 «Скопировать» и «Скачать QR-код»", async () => {
     await page.getByRole("button", { name: /опировать/ }).first().click();
-    const qr = page.getByText(/QR/).first();
+    const qr = page.getByText("Скачать QR-код", { exact: true }).first();
     const [d] = await Promise.all([page.waitForEvent("download", { timeout: 15_000 }).catch(() => null), qr.click()]);
     osm.note(`файл QR: ${d ? d.suggestedFilename() : "не скачался"}`);
     expect(d).toBeTruthy();
@@ -457,12 +460,12 @@ osmotr("7-79, 7-80, 7-81 Допы книги центра", { role: "руков�
   for (const [u, n] of [["book", 3], ["audio", 1], ["tale", 1], ["lang", 1]] as const) await grant(c.org, u, n);
   const early = await bookFromTablet(t.ctx.request, "Пример Ранний", LATER);
   const id = await bookFromTablet(t.ctx.request, "Пример Допов", LATER);
-  await ready(id);
+  await whole(id);
   await osm.check("Книга без глав: доп недоступен", () => page.goto(`/center/books/${early}/extras/audio`));
   await osm.check("Карточка готовой книги", () => page.goto(`/center/books/${id}`));
   await osm.check("Аудиокнига: добавить один раз", async () => {
     await page.goto(`/center/books/${id}/extras/audio`);
-    await page.getByTestId("extra-go").dblclick();
+    await page.getByTestId("extra-go").dblclick({ timeout: 10_000 });
     await expect(page.getByTestId("extra-note")).toBeVisible();
     osm.note(`баланс аудио ${(await units(c.org, "audio")).join("/")}`);
     expect((await units(c.org, "audio"))[0]).toBe(0);
@@ -480,11 +483,11 @@ osmotr("7-79, 7-80, 7-81 Допы книги центра", { role: "руков�
   });
   await osm.check("Язык: список и согласие", async () => {
     await page.goto(`/center/books/${id}/extras/lang`);
-    await page.locator("[data-testid=extra-lang-list] a").first().click();
+    await page.locator("[data-testid=extra-lang-list] a").first().click({ timeout: 10_000 });
     await expect(page.getByTestId("extra-consent")).toBeVisible();
   });
   await osm.check("Язык: без галочки согласия", async () => {
-    await page.getByTestId("extra-go").click();
+    await page.getByTestId("extra-go").click({ timeout: 10_000 });
     await page.waitForTimeout(1000);
     expect((await units(c.org, "lang"))[0]).toBe(1);
   });

@@ -157,8 +157,8 @@ osmotr("8-04 8-05 8-06 8-07 8-09 8-40 Код волонтёра: пауза, с�
   await osm.check("Кабинет: «Выключить» → «Да, выключить»", async () => {
     await page.goto("/center/volunteers");
     await row().locator("summary", { hasText: "Выключить" }).click();
-    await expect(page.getByText("Код сразу перестанет работать")).toBeVisible();
-    await page.getByRole("button", { name: "Да, выключить" }).click();
+    await expect(row().getByText("Код сразу перестанет работать")).toBeVisible();
+    await row().getByRole("button", { name: "Да, выключить" }).click({ timeout: 10_000 });
     await expect(page.getByText("Выключен: код не работает")).toBeVisible();
   });
   await osm.check("Планшет: код выключенного волонтёра не подходит", async () => {
@@ -169,7 +169,7 @@ osmotr("8-04 8-05 8-06 8-07 8-09 8-40 Код волонтёра: пауза, с�
     await expect(kiosk.getByText(/Осталось попыток/)).toBeVisible();
   }, { page: kiosk });
   await osm.check("Кабинет: «Включить и выдать код»", async () => {
-    await row().getByRole("button", { name: "Включить и выдать код" }).click();
+    await row().getByRole("button", { name: "Включить и выдать код" }).click({ timeout: 10_000 });
     await expect(page.getByTestId("volunteer-code").first()).toHaveText(/\d{4}/);
     osm.secret(await read(page, "volunteer-code"));
   });

@@ -238,7 +238,7 @@ osmotr("7-20…7-23 Команда в кабинете центра", { role: "�
 osmotr("7-25, 7-26 Чужой центр и ручки без права", { role: "руководитель, сотрудник" }, async ({ page, osm }) => {
   const mine = await center(osm, page, "Центр А");
   const p = await osm.person();
-  const theirs = await center(osm, p, "Центр Б");
+  const theirs = await center(osm, p, "Центр Б", {}, "boss-b");
   const t = await tablet(osm, theirs.org, "balance");
   await grant(theirs.org, "book", 5);
   const book = await bookFromTablet(t.ctx.request, "Пример Чужаков", LATER);
