@@ -1,0 +1,45 @@
+{
+ "scenario": "10-36, 10-43, А-7 Аудиокнига: возврат и повтор сборки",
+ "file": "b33-a-semyi",
+ "role": "PIN-админки",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-43 А-7 Короткий номер, который видно на карточке",
+   "status": "упал",
+   "ms": 717584,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 2,
+   "title": "10-43 Остановившихся сборок нет",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 3,
+   "title": "10-43 Сборка упала, повтор",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "234197ba"
+ ],
+ "site": []
+}
