@@ -133,7 +133,8 @@ test("три способа, отвязка, удаление и уход цен
     await expect(first).toHaveURL(/ok=/);
     await expect(first.getByTestId("center-detach")).toHaveCount(0);
     await page.goto("/center/books");
-    await expect(page.getByTestId("books-list")).toContainText("№ 1");
+    await expect(page.getByTestId("books-gone")).toContainText("Книга № 1");
+    await expect(page.getByTestId("books-gone")).not.toContainText(name.tablet);
     await expect(page.getByTestId("books-list")).not.toContainText(name.tablet);
     await tidy(page, "51-books-detached");
     expect((await page.goto(`/center/books/${tablet}`))!.status()).toBe(404);
