@@ -1,0 +1,105 @@
+{
+ "scenario": "Микрофон запрещён, свернули, медленная сеть",
+ "file": "b32-zapis",
+ "role": "рассказчик",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга",
+   "status": "прошёл",
+   "ms": 653,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-59 Микрофон запрещён: понятная подсказка и загрузка файла",
+   "status": "прошёл",
+   "ms": 2927,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-11-59-mikrofon-zapreschen-ponyatnaya-pod.jpg",
+    "02-11-59-mikrofon-zapreschen-ponyatnaya-pod-ves.jpg"
+   ],
+   "remarks": [
+    "Нет доступа к микрофону. Разрешите его в настройках браузера (Safari: «аА» в адресной строке → Настройки веб-сайта → Микрофон) и нажмите ещё раз."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "11-59 Микрофона нет вовсе",
+   "status": "прошёл",
+   "ms": 2543,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-11-59-mikrofona-net-vovse.jpg",
+    "03-11-59-mikrofona-net-vovse-ves.jpg"
+   ],
+   "remarks": [
+    "Не получилось включить микрофон. Попробуйте ещё раз или загрузите запись файлом."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "11-58 Свернули браузер посреди записи: сказанное цело, можно продолжить",
+   "status": "прошёл",
+   "ms": 9106,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-11-58-svernuli-brauzer-posredi-zapisi-sk.jpg",
+    "04-11-58-svernuli-brauzer-posredi-zapisi-sk-ves.jpg"
+   ],
+   "remarks": [
+    "таймер: 0:04; кнопки: А\nКнига: Анна\n▾, Вопросы: русский\n▾, 🔊 Прослушать вопрос, Готово, Продолжить, Пропустить"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "11-58 Договорили и отправили",
+   "status": "прошёл",
+   "ms": 4946,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-11-58-dogovorili-i-otpravili.jpg",
+    "05-11-58-dogovorili-i-otpravili-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "11-60 Медленная сеть: вопрос виден сразу, кнопки живые",
+   "status": "прошёл",
+   "ms": 1668,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "06-11-60-medlennaya-set-vopros-viden-srazu.jpg",
+    "06-11-60-medlennaya-set-vopros-viden-srazu-ves.jpg"
+   ],
+   "remarks": [
+    "вопрос через 1.7 с, кнопка записи через 1.7 с"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "11-60 Два ответа подряд на медленной сети",
+   "status": "прошёл",
+   "ms": 16471,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "07-11-60-dva-otveta-podryad-na-medlennoy-se.jpg",
+    "07-11-60-dva-otveta-podryad-na-medlennoy-se-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "455f8e21"
+ ],
+ "site": []
+}
