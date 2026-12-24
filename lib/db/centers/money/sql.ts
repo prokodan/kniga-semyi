@@ -8,7 +8,7 @@ import { CENTER } from "@/lib/centers/settings";
 import { unitsOf } from "@/lib/centers/units";
 import { CENTER_EXTRAS_FLAGS, CENTER_EXTRAS_LAB } from "@/lib/source-rules";
 import type { InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceLine, OrgInvoiceRow, OrgPriceRow, OrgRow, OrgStatus } from "@/lib/types";
-import { sql } from "kysely";
+import { addKioskLab, hasLineForBook } from "../../sql/centers";
 import { json, withTx, type DbOrTx, type Tx } from "../../sql/core";
 import { writeEvent } from "../sql";
 import { firstChapter, JOB, now, revokeRight } from "./returns";
@@ -101,7 +101,7 @@ export class SqlMoneyStore implements MoneyStore {
           .select(INVOICE_COLS)
           .where("org_id", "=", orgId)
           .where("status", "<>", "cancelled")
-          .where(sql<boolean>`lines @> ${JSON.stringify([{ bookId: forBook }])}::jsonb`)
+          .where(hasLineForBook(forBook))
           .executeTakeFirst();
         if (has) return asInvoice(has);
       }
@@ -285,11 +285,7 @@ export class SqlMoneyStore implements MoneyStore {
       await tx.updateTable("orgs").set({ billing: "balance" }).where("id", "=", orgId).execute();
       if (!(await adjust(sqlLedger(tx), orgId, { id: `start:${orgId}`, kind: "grant", unit: "book", ...i }, actor))) throw new Error("баланс центра: стартовые книги не записались");
       // сказка и язык: метка в labs книг АКНЦ, прежние запреты киоска сняты (lib/source-rules.ts). Книгу в переезде не трогаем
-      const off = CENTER_EXTRAS_FLAGS.map((n) => `!${n}`);
-      await sql`
-        update public.families
-        set labs = (select array_agg(distinct l order by l) from unnest(labs || ${CENTER_EXTRAS_LAB}::text) as l where l <> all (${off}::text[]))
-        where source = 'kiosk' and write_locked_at is null`.execute(tx);
+      await addKioskLab(tx, CENTER_EXTRAS_LAB, CENTER_EXTRAS_FLAGS.map((n) => `!${n}`));
       await writeEvent(tx, orgId, actor, "balance_started", null);
       return "ok" as const;
     });
