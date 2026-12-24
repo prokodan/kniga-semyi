@@ -277,8 +277,8 @@ export function checkSummary(o: Pick<CheckDriveOptions, "target"> & { source: st
   const out = [`## voice-library · проверка · ${o.target} — ${r.ok ? "🟢 проверено" : `🔴 ${r.reason}`}`, "", `Что проверяли: ${o.source}. Проверено этим запуском: ${r.checked}.`, ""];
   const langs = Object.entries(r.byLang).filter((e) => Boolean(e[1]));
   if (langs.length) {
-    out.push("| Язык | Дублей | Прошли | Не прошли | из них тембр | из них дыхание | На слух | Ошибка проверки | Не проверено |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
-    for (const [l, b] of langs) out.push(`| ${l} | ${b!.takes} | ${b!.ok} | ${b!.fail ? `**${b!.fail}**` : 0} | ${b!.pitch ?? 0} | ${b!.breath ?? 0} | ${b!.listen ?? 0} | ${b!.error} | ${b!.unchecked} |`);
+    out.push("| Язык | Дублей | Прошли | Не прошли | из них тембр | На слух | Дыхание (брак и на слух) | Ошибка проверки | Не проверено |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    for (const [l, b] of langs) out.push(`| ${l} | ${b!.takes} | ${b!.ok} | ${b!.fail ? `**${b!.fail}**` : 0} | ${b!.pitch ?? 0} | ${b!.listen ?? 0} | ${b!.breath ?? 0} | ${b!.error} | ${b!.unchecked} |`);
     out.push("");
   }
   if (r.norm) out.push(`Норма высоты голоса диктора: ${r.norm} Гц.`, "");
