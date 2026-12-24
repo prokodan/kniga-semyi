@@ -136,7 +136,7 @@ or ($org = 'aknc' and f.source = 'kiosk' and not exists (select 1 from org_books
 
 ### 3.6. Создание книги центра — одна транзакция
 
-1. `select … from orgs where id = $org for update` — центр `active`.
+1. `select … from orgs where id = $org for no key update` — центр `active`.
 2. При `billing = 'balance'` — отложить книгу (§8.2). Нечего откладывать → ошибка `balance_empty`, ничего не создано.
 3. `families` + `storytellers` через общий `createFamily` (новая сигнатура принимает транзакцию), `owner` нет.
 4. `update orgs set book_seq = book_seq + 1 returning book_seq` → `number`.

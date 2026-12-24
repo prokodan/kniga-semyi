@@ -25,7 +25,7 @@ export class SqlDeskStore implements DeskStore {
   private async change(orgId: string, accountId: string, actor: CenterActor, next: MemberRole | null) {
     if (!isOrgId(orgId) || !UUID.test(accountId)) return "not_found" as const;
     return withTx(this.db, async (tx) => {
-      await tx.selectFrom("orgs").select("id").where("id", "=", orgId).forUpdate().executeTakeFirst();
+      await tx.selectFrom("orgs").select("id").where("id", "=", orgId).forNoKeyUpdate().executeTakeFirst();
       const live = await tx.selectFrom("org_members").select(["account_id", "role"]).where("org_id", "=", orgId).where("removed_at", "is", null).execute();
       const row = live.find((m) => m.account_id === accountId);
       if (!row) return "not_found" as const;
@@ -59,7 +59,7 @@ export class SqlDeskStore implements DeskStore {
   async addInvite(orgId: string, i: NewInvite, max: number) {
     if (!isOrgId(orgId)) return false;
     return withTx(this.db, async (tx) => {
-      const org = await tx.selectFrom("orgs").select("id").where("id", "=", orgId).forUpdate().executeTakeFirst();
+      const org = await tx.selectFrom("orgs").select("id").where("id", "=", orgId).forNoKeyUpdate().executeTakeFirst();
       const { n } = await openInvites(tx, orgId).select((eb) => eb.fn.countAll<string>().as("n")).executeTakeFirstOrThrow();
       if (!org || Number(n) >= max) return false;
       await tx
@@ -91,7 +91,7 @@ export class SqlDeskStore implements DeskStore {
   async acceptInvite(orgId: string, id: string, accountId: string) {
     if (!isOrgId(orgId) || !UUID.test(id)) return "gone" as const;
     return withTx(this.db, async (tx) => {
-      await tx.selectFrom("orgs").select("id").where("id", "=", orgId).forUpdate().executeTakeFirst();
+      await tx.selectFrom("orgs").select("id").where("id", "=", orgId).forNoKeyUpdate().executeTakeFirst();
       const now = new Date().toISOString();
       const row = await tx
         .updateTable("org_invites")
@@ -137,7 +137,7 @@ export class SqlDeskStore implements DeskStore {
   async setPinLogin(orgId: string, on: boolean, actor: CenterActor) {
     if (orgId !== AKNC) return "not_found" as const; // общий PIN — только у АКНЦ
     return withTx(this.db, async (tx) => {
-      const org = await tx.selectFrom("orgs").select(["id", "pin_login"]).where("id", "=", orgId).forUpdate().executeTakeFirst();
+      const org = await tx.selectFrom("orgs").select(["id", "pin_login"]).where("id", "=", orgId).forNoKeyUpdate().executeTakeFirst();
       if (!org) return "not_found" as const;
       if (org.pin_login === on) return "ok" as const;
       const c = (await countsOf(tx, [orgId])).get(orgId)!;

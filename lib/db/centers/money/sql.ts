@@ -415,7 +415,7 @@ export class SqlMoneyStore implements MoneyStore {
 
 /** Центр под замком, если он работает. */
 async function activeOrg(tx: Tx, orgId: string): Promise<Pick<OrgRow, "id" | "billing"> | null> {
-  const org = await tx.selectFrom("orgs").select(["id", "billing", "status"]).where("id", "=", orgId).forUpdate().executeTakeFirst();
+  const org = await tx.selectFrom("orgs").select(["id", "billing", "status"]).where("id", "=", orgId).forNoKeyUpdate().executeTakeFirst();
   return (org?.status as OrgStatus | undefined) === "active" ? { id: org!.id, billing: org!.billing as OrgRow["billing"] } : null;
 }
 

@@ -200,7 +200,7 @@ export class SqlHandoverStore implements HandoverStore {
   async stay(orgId: string, at: string, undoMs: number, actor: CenterActor) {
     if (!isOrgId(orgId)) return "not_leaving" as const;
     return withTx(this.db, async (tx) => {
-      const org = await tx.selectFrom("orgs").select(["status", "leaving_at"]).where("id", "=", orgId).forUpdate().executeTakeFirst();
+      const org = await tx.selectFrom("orgs").select(["status", "leaving_at"]).where("id", "=", orgId).forNoKeyUpdate().executeTakeFirst();
       if (org?.status !== "leaving" || !org.leaving_at) return "not_leaving" as const;
       if (Date.parse(org.leaving_at) + undoMs <= Date.parse(at)) return "late" as const;
       await tx.updateTable("orgs").set({ status: "active", leaving_at: null }).where("id", "=", orgId).execute();
@@ -224,7 +224,7 @@ export class SqlHandoverStore implements HandoverStore {
       for (const f of bare) await new SqlCenterStore(this.db).ensureRow(f.id);
     }
     return withTx(this.db, async (tx) => {
-      if (!(await due(tx).forUpdate().executeTakeFirst())) return null;
+      if (!(await due(tx).forNoKeyUpdate().executeTakeFirst())) return null;
       const books = (await tx.selectFrom("org_books").select(BOOK_COLS).where("org_id", "=", orgId).where("custody", "=", "center").orderBy("id").forUpdate().execute()).map(asBook);
       for (const b of books) {
         // Книга, которую семья давно открывает по своей ссылке (старые книги АКНЦ), остаётся доступной семье: гаснет только показ
@@ -249,7 +249,7 @@ export class SqlHandoverStore implements HandoverStore {
   async once(orgId: string, action: string, ref: string) {
     if (!isOrgId(orgId)) return false;
     return withTx(this.db, async (tx) => {
-      await tx.selectFrom("orgs").select("id").where("id", "=", orgId).forUpdate().executeTakeFirst(); // два запуска задания — по одному
+      await tx.selectFrom("orgs").select("id").where("id", "=", orgId).forNoKeyUpdate().executeTakeFirst(); // два запуска задания — по одному
       if (await tx.selectFrom("org_events").select("id").where("org_id", "=", orgId).where("action", "=", action).where("ref", "=", ref).executeTakeFirst()) return false;
       await writeEvent(tx, orgId, JOB, action, ref);
       return true;
