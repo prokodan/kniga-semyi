@@ -1,0 +1,180 @@
+{
+ "scenario": "Планшет: переходы и кнопки",
+ "file": "b7-otvet",
+ "role": "волонтёр",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Планшет: главный → Записать: переход, раз 1",
+   "status": "прошёл",
+   "ms": 6734,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ПЕРЕХОД {\"n\":\"Планшет: главный → Записать\",\"raz\":1,\"derzhali\":1,\"cherez300ms\":\"ничего\",\"cherez3s\":\"ничего\",\"knopka\":\"null\"}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Планшет: главный → Записать: 3 с после нажатия, ответа ещё нет",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk",
+   "shots": [
+    "02-planshet-glavnyy-zapisat-3-s-posle-nazha.jpg",
+    "02-planshet-glavnyy-zapisat-3-s-posle-nazha-ves.jpg"
+   ],
+   "remarks": [
+    "после ответа экран сменился через 206 мс"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Планшет: главный → Записать: переход, раз 2",
+   "status": "прошёл",
+   "ms": 6159,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ПЕРЕХОД {\"n\":\"Планшет: главный → Записать\",\"raz\":2,\"derzhali\":1,\"cherez300ms\":\"ничего\",\"cherez3s\":\"ничего\",\"knopka\":\"null\"}",
+    "после ответа экран сменился через 180 мс"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Планшет: главный → Показ: переход, раз 1",
+   "status": "прошёл",
+   "ms": 6464,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ПЕРЕХОД {\"n\":\"Планшет: главный → Показ\",\"raz\":1,\"derzhali\":1,\"cherez300ms\":\"ничего\",\"cherez3s\":\"ничего\",\"knopka\":\"null\"}"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Планшет: главный → Показ: 3 с после нажатия, ответа ещё нет",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk",
+   "shots": [
+    "05-planshet-glavnyy-pokaz-3-s-posle-nazhati.jpg",
+    "05-planshet-glavnyy-pokaz-3-s-posle-nazhati-ves.jpg"
+   ],
+   "remarks": [
+    "после ответа экран сменился через 239 мс"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Планшет: главный → Показ: переход, раз 2",
+   "status": "прошёл",
+   "ms": 6179,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ПЕРЕХОД {\"n\":\"Планшет: главный → Показ\",\"raz\":2,\"derzhali\":1,\"cherez300ms\":\"ничего\",\"cherez3s\":\"ничего\",\"knopka\":\"null\"}",
+    "после ответа экран сменился через 216 мс"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Планшет: главный → Чтение: переход, раз 1",
+   "status": "упал",
+   "ms": 11327,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 10000ms exceeded.\nCall log:\n  - waiting for locator('[data-testid=\"kiosk-home-read\"]').visible().first() to be visible\n"
+  },
+  {
+   "n": 8,
+   "title": "Планшет: главный → Чтение: переход, раз 2",
+   "status": "упал",
+   "ms": 11298,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 10000ms exceeded.\nCall log:\n  - waiting for locator('[data-testid=\"kiosk-home-read\"]').visible().first() to be visible\n"
+  },
+  {
+   "n": 9,
+   "title": "Планшет: завести книгу: пока сервер думает, раз 1",
+   "status": "упал",
+   "ms": 789589,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test ended.\nCall log:\n  - waiting for getByTestId('kiosk-new-person')\n"
+  },
+  {
+   "n": 10,
+   "title": "Планшет: завести книгу: пока сервер думает, раз 2",
+   "status": "упал",
+   "ms": 5,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 11,
+   "title": "Планшет: завести книгу: нет сети, раз 1",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 12,
+   "title": "Планшет: завести книгу: нет сети, раз 2",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 13,
+   "title": "Планшет: завести книгу: сервер ответил 500, раз 1",
+   "status": "упал",
+   "ms": 8,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 14,
+   "title": "Планшет: завести книгу: сервер ответил 500, раз 2",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 15,
+   "title": "Планшет: завести книгу: сервер молчит 25 с, раз 1",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": [
+  "ошибка страницы: /localhost:3000/api/kiosk/show/alive due to access control checks."
+ ]
+}

@@ -1,0 +1,221 @@
+{
+ "scenario": "Кнопки семьи: запись и правки",
+ "file": "b7-otvet",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Отправить рассказ: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 4250,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Отправить рассказ: нажали, ответа нет",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-otpravit-rasskaz-nazhali-otveta-net.jpg",
+    "02-otpravit-rasskaz-nazhali-otveta-net-ves.jpg"
+   ],
+   "remarks": [
+    "КНОПКА {\"n\":\"Отправить рассказ\",\"raz\":1,\"bylo\":{\"text\":\"Отправить рассказ\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Отправляем… 0%\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Отправляем… 0%\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Отправляем… 0%» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Отправить рассказ: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 3562,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Отправить рассказ\",\"raz\":2,\"bylo\":{\"text\":\"Отправить рассказ\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Отправляем… 0%\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Отправляем… 0%\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Отправляем… 0%» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Рецепт: начать: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 3632,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Рецепт: начать\",\"raz\":1,\"bylo\":{\"text\":\"Записать рецепт\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Записать рецепт\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Записать рецепт\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[],\"zaprosov\":1,\"posle_vtorogo\":1}"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Рецепт: начать: пока сервер думает, раз 2",
+   "status": "упал",
+   "ms": 15743,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for getByTestId('recipe-begin').first() to be visible\n"
+  },
+  {
+   "n": 6,
+   "title": "Имена: добавить: пока сервер думает, раз 1",
+   "status": "упал",
+   "ms": 10831,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 10000ms exceeded.\nCall log:\n  - waiting for locator('main button:has-text(\"Доб\")').last().first()\n    - locator resolved to <button disabled type=\"button\" class=\"min-h-12 rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper active:bg-seal-dark disabled:opacity-50 self-start\">Добавить</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action"
+  },
+  {
+   "n": 7,
+   "title": "Имена: добавить: пока сервер думает, раз 2",
+   "status": "упал",
+   "ms": 10975,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 10000ms exceeded.\nCall log:\n  - waiting for locator('main button:has-text(\"Доб\")').last().first()\n    - locator resolved to <button disabled type=\"button\" class=\"min-h-12 rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper active:bg-seal-dark disabled:opacity-50 self-start\">Добавить</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action"
+  },
+  {
+   "n": 8,
+   "title": "Отправить рассказ: нет сети, раз 1",
+   "status": "упал",
+   "ms": 40230,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 40000ms exceeded.\nCall log:\n  - waiting for locator('input[type=\"file\"]')\n"
+  },
+  {
+   "n": 9,
+   "title": "Отправить рассказ: нет сети, раз 2",
+   "status": "упал",
+   "ms": 40290,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 40000ms exceeded.\nCall log:\n  - waiting for locator('input[type=\"file\"]')\n"
+  },
+  {
+   "n": 10,
+   "title": "Отправить рассказ: сервер ответил 500, раз 1",
+   "status": "упал",
+   "ms": 40249,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 40000ms exceeded.\nCall log:\n  - waiting for locator('input[type=\"file\"]')\n"
+  },
+  {
+   "n": 11,
+   "title": "Отправить рассказ: сервер ответил 500, раз 2",
+   "status": "упал",
+   "ms": 40294,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 40000ms exceeded.\nCall log:\n  - waiting for locator('input[type=\"file\"]')\n"
+  },
+  {
+   "n": 12,
+   "title": "Отправить рассказ: сервер молчит 25 с, раз 1",
+   "status": "упал",
+   "ms": 40337,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 40000ms exceeded.\nCall log:\n  - waiting for locator('input[type=\"file\"]')\n"
+  },
+  {
+   "n": 13,
+   "title": "Рецепт: начать: нет сети, раз 1",
+   "status": "упал",
+   "ms": 16046,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for getByTestId('recipe-begin').first() to be visible\n"
+  },
+  {
+   "n": 14,
+   "title": "Рецепт: начать: нет сети, раз 2",
+   "status": "упал",
+   "ms": 15956,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for getByTestId('recipe-begin').first() to be visible\n"
+  },
+  {
+   "n": 15,
+   "title": "Рецепт: начать: сервер ответил 500, раз 1",
+   "status": "упал",
+   "ms": 15950,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for getByTestId('recipe-begin').first() to be visible\n"
+  },
+  {
+   "n": 16,
+   "title": "Рецепт: начать: сервер ответил 500, раз 2",
+   "status": "упал",
+   "ms": 15906,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for getByTestId('recipe-begin').first() to be visible\n"
+  },
+  {
+   "n": 17,
+   "title": "Имена: добавить: нет сети, раз 1",
+   "status": "упал",
+   "ms": 10906,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 10000ms exceeded.\nCall log:\n  - waiting for locator('main button:has-text(\"Доб\")').last().first()\n    - locator resolved to <button disabled type=\"button\" class=\"min-h-12 rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper active:bg-seal-dark disabled:opacity-50 self-start\">Добавить</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action"
+  },
+  {
+   "n": 18,
+   "title": "Имена: добавить: нет сети, раз 2",
+   "status": "упал",
+   "ms": 10880,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 10000ms exceeded.\nCall log:\n  - waiting for locator('main button:has-text(\"Доб\")').last().first()\n    - locator resolved to <button disabled type=\"button\" class=\"min-h-12 rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper active:bg-seal-dark disabled:opacity-50 self-start\">Добавить</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action"
+  },
+  {
+   "n": 19,
+   "title": "Имена: добавить: сервер ответил 500, раз 1",
+   "status": "упал",
+   "ms": 10904,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 10000ms exceeded.\nCall log:\n  - waiting for locator('main button:has-text(\"Доб\")').last().first()\n    - locator resolved to <button disabled type=\"button\" class=\"min-h-12 rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper active:bg-seal-dark disabled:opacity-50 self-start\">Добавить</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action"
+  },
+  {
+   "n": 20,
+   "title": "Имена: добавить: сервер ответил 500, раз 2",
+   "status": "упал",
+   "ms": 10902,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 10000ms exceeded.\nCall log:\n  - waiting for locator('main button:has-text(\"Доб\")').last().first()\n    - locator resolved to <button disabled type=\"button\" class=\"min-h-12 rounded-button bg-seal px-6 py-3 text-lg font-semibold text-paper active:bg-seal-dark disabled:opacity-50 self-start\">Добавить</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action"
+  }
+ ],
+ "books": [],
+ "site": [
+  "ошибка страницы: /localhost:3000/api/voice/speak due to access control checks."
+ ]
+}

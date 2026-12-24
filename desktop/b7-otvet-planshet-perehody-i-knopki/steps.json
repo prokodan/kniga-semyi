@@ -1,0 +1,144 @@
+{
+ "scenario": "Планшет: переходы и кнопки",
+ "file": "b7-otvet",
+ "role": "волонтёр",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Планшет: главный → Записать: переход, раз 1",
+   "status": "упал",
+   "ms": 838905,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.waitForTimeout: Target page, context or browser has been closed"
+  },
+  {
+   "n": 2,
+   "title": "Планшет: главный → Записать: переход, раз 2",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 3,
+   "title": "Планшет: главный → Показ: переход, раз 1",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 4,
+   "title": "Планшет: главный → Показ: переход, раз 2",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 5,
+   "title": "Планшет: главный → Чтение: переход, раз 1",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 6,
+   "title": "Планшет: главный → Чтение: переход, раз 2",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 7,
+   "title": "Планшет: завести книгу: пока сервер думает, раз 1",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 8,
+   "title": "Планшет: завести книгу: пока сервер думает, раз 2",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 9,
+   "title": "Планшет: завести книгу: нет сети, раз 1",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 10,
+   "title": "Планшет: завести книгу: нет сети, раз 2",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 11,
+   "title": "Планшет: завести книгу: сервер ответил 500, раз 1",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 12,
+   "title": "Планшет: завести книгу: сервер ответил 500, раз 2",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 13,
+   "title": "Планшет: завести книгу: сервер молчит 25 с, раз 1",
+   "status": "упал",
+   "ms": 4,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": []
+}
