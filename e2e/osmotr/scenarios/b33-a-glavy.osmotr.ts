@@ -69,11 +69,30 @@ osmotr("10-45 Решение по главе: рассказами, главой
   const a = await osm.start({ what: "Решения", page });
   await must("языки", db().from("families").update({ book_langs: ["ru", "ko"] }).eq("id", a.id).select("id"));
   await ready(a.id, ["roots", "childhood", "love"]);
-  const good = await chapter(a.id, { block: "roots", status: "ready", text: "Последние слова готовой главы." });
-  const bad = await chapter(a.id, { block: "childhood", status: "rejected", check: "coherence", text: "Последние слова отклонённой главы." });
-  const never = await chapter(a.id, { block: "love", status: "rejected", check: "names", text: "Последние слова главы с чужим именем." });
-  const ko = await chapter(a.id, { block: "roots", status: "ready", lang: "ko", back: true, text: "집 이야기" });
   const p = await byPin(osm);
+  // собираем настоящей кнопкой: у главы должен быть верный отпечаток рассказов, иначе решение сразу «устареет»
+  await p.goto("/admin/chapters");
+  await p.locator("select[name=family]").selectOption(a.id);
+  await press(p, p.getByRole("button", { name: "Собрать главы семьи сейчас" }));
+  type Made = { id: string; block: string; source_hash: string };
+  const made = async () => await must<Made[]>("главы", db().from("book_chapters").select("id, block, source_hash").eq("family_id", a.id).eq("lang", "ru"));
+  await expect.poll(async () => (await made()).length, { timeout: 90_000 }).toBe(3);
+  await p.waitForTimeout(10_000);
+  const dress = async (r: Row) => {
+    const m = (await made()).find((x) => x.block === r.block)!;
+    const t = [PARA, PARA, r.text ?? ""].join("\n\n");
+    if (r.lang) {
+      const id = await chapter(a.id, r);
+      await must("отпечаток", db().from("book_chapters").update({ source_hash: m.source_hash }).eq("id", id).select("id"));
+      return id;
+    }
+    await must("вид главы", db().from("book_chapters").update({ status: r.status, text: t, title: r.text, checks: r.check ? [{ check: r.check, severity: "fail", detail: "выдуманная причина для осмотра" }] : [] }).eq("id", m.id).select("id"));
+    return m.id;
+  };
+  const good = await dress({ block: "roots", status: "ready", text: "Последние слова готовой главы." });
+  const bad = await dress({ block: "childhood", status: "rejected", check: "coherence", text: "Последние слова отклонённой главы." });
+  const never = await dress({ block: "love", status: "rejected", check: "names", text: "Последние слова главы с чужим именем." });
+  const ko = await dress({ block: "roots", status: "ready", lang: "ko", back: true, text: "집 이야기" });
   await osm.step("Список глав", () => p.goto("/admin/chapters"), { page: p });
   for (const [what, id] of [["готовая", good], ["отклонена по связности", bad], ["отклонена по именам", never], ["перевод", ko]] as const) {
     osm.note(`${what}: кнопки ${(await review(p, id).getByRole("button").allInnerTexts()).join(", ") || "нет"}`);
