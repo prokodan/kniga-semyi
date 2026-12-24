@@ -97,7 +97,7 @@ test("«Кому книга» и согласия: книга появляетс
     await must("языки центра", db().from("org_brand").insert({ org_id: org, langs: ["ru", "kk"] }));
     await context.addCookies([{ name: "ks_kiosk_lang", value: "kk", domain: new URL(baseURL!).hostname, path: "/kiosk" }]);
     await page.goto("/kiosk/new");
-    await kioskCountry(page);
+    await page.getByTestId("kiosk-country-next").click();
     await page.locator('input[name="name"]').fill(`Мысал Адам ${run}`);
     await page.locator('main form button[type="submit"]').last().click();
     await page.getByTestId("start-plan-later").click();
