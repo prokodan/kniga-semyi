@@ -1,0 +1,111 @@
+{
+ "scenario": "7-62, 7-64, 7-65, 7-98 Просьба о доступе и показ в центре",
+ "file": "b33-c-knigi",
+ "role": "руководитель, владелец, соавтор, читатель",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "7-62 Центр просит доступ: сотрудникам и экрану",
+   "status": "прошёл",
+   "ms": 553,
+   "page": "/center/books/eb37370d…",
+   "shots": [
+    "01-7-62-centr-prosit-dostup-sotrudnikam-i-e.jpg",
+    "01-7-62-centr-prosit-dostup-sotrudnikam-i-e-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Блок «Попросить доступ»",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/eb37370d…",
+   "shots": [
+    "02-blok-poprosit-dostup.jpg",
+    "02-blok-poprosit-dostup-ves.jpg"
+   ],
+   "remarks": [
+    "ответ asked; письма владельцу: [mail] console login_code | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "7-62 Владелец видит вопрос и отвечает «Не сейчас»",
+   "status": "прошёл",
+   "ms": 689,
+   "page": "/account/books/eb37370d…",
+   "shots": [
+    "03-7-62-vladelec-vidit-vopros-i-otvechaet-n.jpg",
+    "03-7-62-vladelec-vidit-vopros-i-otvechaet-n-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Вопрос у владельца",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account/books/eb37370d…",
+   "shots": [
+    "04-vopros-u-vladel-ca.jpg",
+    "04-vopros-u-vladel-ca-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "7-62 Раньше 30 дней снова попросить нельзя",
+   "status": "прошёл",
+   "ms": 95,
+   "page": "/center/books/eb37370d…",
+   "shots": [
+    "05-7-62-ran-she-30-dney-snova-poprosit-nel.jpg",
+    "05-7-62-ran-she-30-dney-snova-poprosit-nel-ves.jpg"
+   ],
+   "remarks": [
+    "Попросить доступ Вы уже просили 24 декабря. Снова можно 23 января"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "7-62 Через 30 дней просят снова, владелец разрешает",
+   "status": "упал",
+   "ms": 4,
+   "page": "/center/books/eb37370d…",
+   "shots": [
+    "06-7-62-cherez-30-dney-prosyat-snova-vladel-upal.jpg",
+    "06-7-62-cherez-30-dney-prosyat-snova-vladel-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "e2e: давно: Could not find the 'created_at' column of 'org_access_requests' in the schema cache"
+  },
+  {
+   "n": 7,
+   "title": "7-58 Книга семьи у центра: только читать",
+   "status": "упал",
+   "ms": 715295,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test timeout of 720000ms exceeded.\nCall log:\n  - waiting for getByTestId('book-open')\n"
+  },
+  {
+   "n": 8,
+   "title": "7-64 Владелец включает экран и выключает сотрудникам",
+   "status": "упал",
+   "ms": 93,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Test ended.\nCall log:\n  - navigating to \"http://localhost:3000/account/books/eb37370d…\", waiting until \"load\"\n"
+  }
+ ],
+ "books": [],
+ "site": []
+}

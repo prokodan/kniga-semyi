@@ -1,0 +1,118 @@
+{
+ "scenario": "7-71 Связанная книга при передаче",
+ "file": "b33-c-knigi",
+ "role": "руководитель, ссылка",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "7-71 С отметкой уходят обе",
+   "status": "прошёл",
+   "ms": 2154,
+   "page": "/center/books/571439ec…/handover",
+   "shots": [
+    "01-7-71-s-otmetkoy-uhodyat-obe.jpg",
+    "01-7-71-s-otmetkoy-uhodyat-obe-ves.jpg"
+   ],
+   "remarks": [
+    "отметка при открытии: true"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Блок связанных книг",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/571439ec…/handover",
+   "shots": [
+    "02-blok-svyazannyh-knig.jpg",
+    "02-blok-svyazannyh-knig-ves.jpg"
+   ],
+   "remarks": [
+    "Вместе с книгой перейдут рассказы, голос, древо и всё, что за неё оплачено. Укажите почту. Пришлём код, пароль не нужен Ваша почта Получить код"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Семья забрала",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "03-sem-ya-zabrala.jpg",
+    "03-sem-ya-zabrala-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "«Мои книги» семьи",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/account",
+   "shots": [
+    "04-moi-knigi-sem-i.jpg",
+    "04-moi-knigi-sem-i-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "7-71 Без отметки уходит одна",
+   "status": "прошёл",
+   "ms": 2094,
+   "page": "/center/books/2c863b40…/handover",
+   "shots": [
+    "05-7-71-bez-otmetki-uhodit-odna.jpg",
+    "05-7-71-bez-otmetki-uhodit-odna-ves.jpg"
+   ],
+   "remarks": [
+    "отметка при открытии: true"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Блок связанных книг",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/2c863b40…/handover",
+   "shots": [
+    "06-blok-svyazannyh-knig.jpg",
+    "06-blok-svyazannyh-knig-ves.jpg"
+   ],
+   "remarks": [
+    "Вместе с книгой перейдут рассказы, голос, древо и всё, что за неё оплачено. Укажите почту. Пришлём код, пароль не нужен Ваша почта Получить код"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Семья забрала",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/take/<скрыто>",
+   "shots": [
+    "07-sem-ya-zabrala.jpg",
+    "07-sem-ya-zabrala-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "«Мои книги» семьи",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/account",
+   "shots": [
+    "08-moi-knigi-sem-i.jpg",
+    "08-moi-knigi-sem-i-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

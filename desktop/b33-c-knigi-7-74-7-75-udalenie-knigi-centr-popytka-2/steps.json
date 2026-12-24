@@ -1,0 +1,127 @@
+{
+ "scenario": "7-74, 7-75 Удаление книги центра",
+ "file": "b33-c-knigi",
+ "role": "руководитель, система",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "7-74 Без отметки не удаляется",
+   "status": "прошёл",
+   "ms": 1122,
+   "page": "/center/books/6d1a5d11…/erase",
+   "shots": [
+    "01-7-74-bez-otmetki-ne-udalyaetsya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "7-74 Вход давно: просят код",
+   "status": "прошёл",
+   "ms": 364,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Просят код из письма",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/center/books/6d1a5d11…/erase",
+   "shots": [
+    "03-prosyat-kod-iz-pis-ma.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "7-74 «Удалить книгу»: скрыта, видна дата",
+   "status": "прошёл",
+   "ms": 2055,
+   "page": "/center/books/6d1a5d11…/erase",
+   "shots": [
+    "04-7-74-udalit-knigu-skryta-vidna-data.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Список после удаления",
+   "status": "прошёл",
+   "ms": 21,
+   "page": "/center/books",
+   "shots": [
+    "05-spisok-posle-udaleniya.jpg"
+   ],
+   "remarks": [
+    "Книги Все · 3 Ждут записи · 2 Ждут передачи семье · 1 Книга № 3 · Ещё не записывали Пример Семейный Ждёт записи На общем экране Книга № 2 · Ещё не записывали Пример Печатный Ждёт записи На общем экране Книга № 1 · глава 8 из 8 Пример Удаляев Ждёт передачи семье Только сотрудникам"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Карточка удаляемой книги",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/center/books/6d1a5d11…",
+   "shots": [
+    "06-kartochka-udalyaemoy-knigi.jpg",
+    "06-kartochka-udalyaemoy-knigi-ves.jpg"
+   ],
+   "remarks": [
+    "чтение центру: 200"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "7-74 «Вернуть книгу»",
+   "status": "прошёл",
+   "ms": 188,
+   "page": "/center/books/6d1a5d11…",
+   "shots": [
+    "07-7-74-vernut-knigu.jpg",
+    "07-7-74-vernut-knigu-ves.jpg"
+   ],
+   "remarks": [
+    "после возврата показ сотрудникам true, экрану false"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "7-75 Книга в печати: удалить нельзя, причина названа",
+   "status": "упал",
+   "ms": 714531,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.fill: Test timeout of 720000ms exceeded.\nCall log:\n  - waiting for getByTestId('print-form').locator('[name=name]')\n"
+  },
+  {
+   "n": 9,
+   "title": "7-75 Книга семьи: страница удаления закрыта",
+   "status": "упал",
+   "ms": 4,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 10,
+   "title": "7-75 Через 7 дней книга стёрта совсем",
+   "status": "упал",
+   "ms": 5,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": []
+}
