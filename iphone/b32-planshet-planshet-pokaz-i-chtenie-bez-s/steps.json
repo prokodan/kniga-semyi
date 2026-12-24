@@ -1,0 +1,97 @@
+{
+ "scenario": "Планшет: «Показ» и «Чтение» без сети",
+ "file": "b32-planshet",
+ "role": "зал",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Центр с подключённым планшетом",
+   "status": "прошёл",
+   "ms": 130,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-06 «Показ»: книга на экране",
+   "status": "прошёл",
+   "ms": 550,
+   "page": "/kiosk/show",
+   "shots": [
+    "02-11-06-pokaz-kniga-na-ekrane.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-06 «Показ» больше минуты без сети: книги убраны",
+   "status": "прошёл",
+   "ms": 80009,
+   "page": "/kiosk/show",
+   "shots": [
+    "03-11-06-pokaz-bol-she-minuty-bez-seti-knig.jpg"
+   ],
+   "remarks": [
+    "Б3-2 зал iphone Здравствуйте! Рады вас видеть Сделано с Выйти"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "11-06 «Показ»: сеть вернулась, книга появилась сама",
+   "status": "прошёл",
+   "ms": 19540,
+   "page": "/kiosk/show",
+   "shots": [
+    "04-11-06-pokaz-set-vernulas-kniga-poyavilas.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-06 «Чтение»: книга на экране",
+   "status": "прошёл",
+   "ms": 259,
+   "page": "/kiosk/read",
+   "shots": [
+    "05-11-06-chtenie-kniga-na-ekrane.jpg",
+    "05-11-06-chtenie-kniga-na-ekrane-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "11-06 «Чтение» больше минуты без сети: книги убраны",
+   "status": "прошёл",
+   "ms": 79740,
+   "page": "/kiosk/read",
+   "shots": [
+    "06-11-06-chtenie-bol-she-minuty-bez-seti-kn.jpg"
+   ],
+   "remarks": [
+    "Б3-2 зал iphone Здравствуйте! Рады вас видеть Сделано с Выйти"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "11-06 «Чтение»: сеть вернулась, книга появилась сама",
+   "status": "прошёл",
+   "ms": 19518,
+   "page": "/kiosk/read",
+   "shots": [
+    "07-11-06-chtenie-set-vernulas-kniga-poyavil.jpg",
+    "07-11-06-chtenie-set-vernulas-kniga-poyavil-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error"
+ ]
+}

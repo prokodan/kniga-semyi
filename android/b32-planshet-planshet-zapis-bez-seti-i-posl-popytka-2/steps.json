@@ -1,0 +1,140 @@
+{
+ "scenario": "Планшет: запись без сети и после перезагрузки",
+ "file": "b32-planshet",
+ "role": "волонтёр",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Центр с подключённым планшетом",
+   "status": "прошёл",
+   "ms": 63,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-04 Рассказ записан",
+   "status": "прошёл",
+   "ms": 7525,
+   "page": "/kiosk/session/d0dc1be2…",
+   "shots": [
+    "02-11-04-rasskaz-zapisan.jpg",
+    "02-11-04-rasskaz-zapisan-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "11-04 Без сети «Сохранить рассказ»: понятно, запись цела",
+   "status": "упал",
+   "ms": 8553,
+   "page": "/kiosk/session/d0dc1be2…",
+   "shots": [
+    "03-11-04-bez-seti-sohranit-rasskaz-ponyatno-upal.jpg",
+    "03-11-04-bez-seti-sohranit-rasskaz-ponyatno-upal-ves.jpg"
+   ],
+   "remarks": [
+    "Вымышленная Анна Записано рассказов сегодня: 0 Завершить Глава 1 из 8 · Корни Вопрос 1 из 6 в разделе «Корни» КОРНИ Где вы родились? Где тогда жила ваша семья? 🔊 Озвучить Запись готова · 0:07. Прослушайте перед отправкой: Сохранить рассказ Записать заново Fai",
+    "на экране: Failed to fetch"
+   ],
+   "error": "английская ошибка браузера на экране\n\nexpect(received).toEqual(expected) // deep equality\n\n- Expected  - 1\n+ Received  + 3\n\n- Array []"
+  },
+  {
+   "n": 4,
+   "title": "11-04 Сеть вернулась: рассказ ушёл, один",
+   "status": "прошёл",
+   "ms": 4164,
+   "page": "/kiosk/session/d0dc1be2…",
+   "shots": [
+    "04-11-04-set-vernulas-rasskaz-ushel-odin.jpg",
+    "04-11-04-set-vernulas-rasskaz-ushel-odin-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "11-04 Без сети следующий вопрос",
+   "status": "прошёл",
+   "ms": 6428,
+   "page": "/kiosk/session/d0dc1be2…",
+   "shots": [
+    "05-11-04-bez-seti-sleduyuschiy-vopros.jpg",
+    "05-11-04-bez-seti-sleduyuschiy-vopros-ves.jpg"
+   ],
+   "remarks": [
+    "Вымышленная Анна Записано рассказов сегодня: 0 Завершить Глава 1 из 8 · Корни Вопрос 2 из 6 в разделе «Корни» КОРНИ Спасибо, это очень ценно. Были ли у вас братья и сёстры? Сколько вас было, как их звали? 🔊 Озвучить Не получилось перейти к другому вопросу. По"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "11-19 Говорим, и планшет перезагрузился",
+   "status": "прошёл",
+   "ms": 7403,
+   "page": "/kiosk/session/d0dc1be2…",
+   "shots": [
+    "06-11-19-govorim-i-planshet-perezagruzilsya.jpg",
+    "06-11-19-govorim-i-planshet-perezagruzilsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "11-19 Открыли снова: тот же вопрос, запись предлагают",
+   "status": "прошёл",
+   "ms": 211,
+   "page": "/kiosk/session/d0dc1be2…",
+   "shots": [
+    "07-11-19-otkryli-snova-tot-zhe-vopros-zapis.jpg",
+    "07-11-19-otkryli-snova-tot-zhe-vopros-zapis-ves.jpg"
+   ],
+   "remarks": [
+    "Вымышленная Анна Записано рассказов сегодня: 0 Завершить Глава 1 из 8 · Корни Вопрос 2 из 6 в разделе «Корни» КОРНИ Спасибо, это очень ценно. Были ли у вас братья и сёстры? Сколько вас было, как их звали? Вопрос · голос готовится Запись готова · 0:07. Прослуша"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "11-19 В другой книге этой записи нет",
+   "status": "прошёл",
+   "ms": 3094,
+   "page": "/kiosk/session/aa9f6839…",
+   "shots": [
+    "08-11-19-v-drugoy-knige-etoy-zapisi-net.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "11-19 Сохранили восстановленную: второй рассказ на месте",
+   "status": "прошёл",
+   "ms": 471,
+   "page": "/kiosk/session/d0dc1be2…",
+   "shots": [
+    "09-11-19-sohranili-vosstanovlennuyu-vtoroy.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "11-40 После завершённого дня «Назад» не показывает чужих имён",
+   "status": "прошёл",
+   "ms": 3026,
+   "page": "/kiosk/code",
+   "shots": [
+    "10-11-40-posle-zavershennogo-dnya-nazad-ne.jpg"
+   ],
+   "remarks": [
+    "адрес: /kiosk/code"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+ ]
+}
