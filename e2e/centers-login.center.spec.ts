@@ -100,7 +100,7 @@ test("личный вход, приглашение, снятый сотрудн
     await ctx.close();
   });
 
-  await test.step("команда: кабинет с причиной, почты закрыты, вход и выход в журнале", async () => {
+  await test.step("команда: кабинет с причиной, люди центра закрыты, вход и выход в журнале", async () => {
     const team = await browser.newContext({ baseURL, viewport: { width: 390, height: 844 }, extraHTTPHeaders: { "x-forwarded-for": "198.51.100.63" } });
     const p = await team.newPage();
     await adminLogin(p, "/admin");
@@ -109,10 +109,11 @@ test("личный вход, приглашение, снятый сотрудн
     await p.getByTestId("admin-center-open").locator("select").selectOption("support_request");
     await p.getByTestId("admin-center-open").getByRole("button").click();
     await expect(p.getByTestId("center-support-band")).toContainText(NAME);
-    await p.goto("/center/settings/people");
-    await expect(p.getByTestId("people-list")).toContainText("Сотрудник 1");
-    await expect(p.getByTestId("people-list")).not.toContainText("@");
     await tidy(p, "08-support");
+    // А2 (#1870): люди центра в поддержке — только у суперадмина, вошедшего кодом с почты; запасному PIN страницы нет
+    expect((await p.goto("/center/settings/people"))?.status()).toBe(404);
+    await expect(p.getByTestId("people-list")).toHaveCount(0);
+    await p.goto("/center");
     await p.getByTestId("center-support-exit").click();
     await expect(p).toHaveURL(new RegExp(`/admin/centers/${org}$`));
     await team.close();

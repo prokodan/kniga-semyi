@@ -135,6 +135,7 @@ export async function centerLogin(page: Page, path = "/center") {
     await pin.fill(E2E_ENV.CENTER_PIN);
     await page.getByRole("button", { name: "Войти", exact: true }).click();
     await expect(pin).toBeHidden();
+    await page.waitForURL(/\/center$/); // форма сама ведёт в кабинет: свой переход раньше времени она бы перебила
   }
   await page.goto(path);
 }
