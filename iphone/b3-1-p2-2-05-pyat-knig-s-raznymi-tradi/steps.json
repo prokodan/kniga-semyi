@@ -1,0 +1,84 @@
+{
+ "scenario": "2-05 Пять книг с разными традициями: праздники только свои",
+ "file": "b3-1-p2",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "общие вопросы: вопросы о праздниках и еде",
+   "status": "прошёл",
+   "ms": 981,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-obschie-voprosy-voprosy-o-prazdnikah-i-e.jpg",
+    "01-obschie-voprosy-voprosy-o-prazdnikah-i-e-ves.jpg"
+   ],
+   "remarks": [
+    "«Какие блюда готовили у вас дома?» · «Какие праздники отмечали в вашей семье?»"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "казахская: вопросы о праздниках и еде",
+   "status": "прошёл",
+   "ms": 872,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-kazahskaya-voprosy-o-prazdnikah-i-ede.jpg",
+    "02-kazahskaya-voprosy-o-prazdnikah-i-ede-ves.jpg"
+   ],
+   "remarks": [
+    "«Какие блюда готовили у вас дома?» · «Как в вашей семье встречали Наурыз? Какие ещё праздники и той отмечали?»"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "корё-сарам: вопросы о праздниках и еде",
+   "status": "прошёл",
+   "ms": 809,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-kore-saram-voprosy-o-prazdnikah-i-ede.jpg",
+    "03-kore-saram-voprosy-o-prazdnikah-i-ede-ves.jpg"
+   ],
+   "remarks": [
+    "«Какие корейские блюда готовили у вас дома?» · «Какие праздники отмечали в вашей семье — асянди, хвангаб, Ханщи?»"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "украинская: вопросы о праздниках и еде",
+   "status": "прошёл",
+   "ms": 823,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-ukrainskaya-voprosy-o-prazdnikah-i-ede.jpg",
+    "04-ukrainskaya-voprosy-o-prazdnikah-i-ede-ves.jpg"
+   ],
+   "remarks": [
+    "«Какие блюда готовили у вас дома — борщ, вареники, что-то ещё? Кто их готовил?» · «Какие праздники отмечали в вашей семье? Как встречали Святвечір и Рождество, пели ли колядки?»"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "турецкая: вопросы о праздниках и еде",
+   "status": "прошёл",
+   "ms": 808,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-tureckaya-voprosy-o-prazdnikah-i-ede.jpg",
+    "05-tureckaya-voprosy-o-prazdnikah-i-ede-ves.jpg"
+   ],
+   "remarks": [
+    "«Какие блюда готовили у вас дома — сарму, манты, бёрек, что-то ещё? Кто их готовил?» · «Какие праздники отмечали в вашей семье? Как проходило у вас дома утро Рамазан-байрама или Курбан-байрама?»"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
