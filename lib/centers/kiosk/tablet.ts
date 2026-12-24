@@ -39,7 +39,8 @@ export type KioskNow =
   | { kind: "revoked"; orgId: string | null }
   | { kind: "none" };
 
-export const kioskNow = cache(async (now: Date = new Date()): Promise<KioskNow> => {
+export const kioskNow = cache(async (): Promise<KioskNow> => {
+  const now = new Date();
   if (!centersOn()) return { kind: "off" };
   const jar = await cookies();
   const secret = jar.get(TABLET_COOKIE)?.value;
@@ -67,3 +68,14 @@ export const kioskNow = cache(async (now: Date = new Date()): Promise<KioskNow> 
 
 /** Сейчас на планшете только «Показ» и «Чтение»: к записи и к спискам — через код волонтёра (у общего PIN — через PIN). */
 export const lockedToShow = (k: KioskNow): boolean => (k.kind === "tablet" ? k.day === null || k.mode !== "work" : k.kind === "pin" && k.showOnly);
+
+/**
+ * Чьё название и оформление на экране. Планшет — своего центра, общий PIN — АКНЦ; ещё никто не вошёл — экран общего PIN, а он бывает только у
+ * АКНЦ, пока вход по PIN открыт. Отключённый планшет названия центра не показывает.
+ */
+export const kioskOrg = cache(async (): Promise<{ kind: KioskNow["kind"]; orgId: string | null }> => {
+  const k = await kioskNow();
+  if (k.kind === "off") return { kind: k.kind, orgId: AKNC };
+  if (k.kind === "tablet" || k.kind === "pin") return { kind: k.kind, orgId: k.orgId };
+  return { kind: k.kind, orgId: k.kind === "none" && env.kioskPin() && (await pinLoginOpen()) ? AKNC : null };
+});

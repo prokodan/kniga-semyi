@@ -12,3 +12,7 @@ export const passFamily = (token: string | null | undefined): string | null => (
 
 /** Куда слать запрос с этим ключом: обычная ссылка — прежний адрес. */
 export const viaTablet = (url: string, token: string): string => (passFamily(token) && url.startsWith(FROM) ? TO + url.slice(FROM.length) : url);
+
+/** Недоговорённая запись на планшете: только на нём и только для той же книги того же центра. */
+export const TABLET_DRAFT = "tablet:";
+export const tabletDraft = (orgId: string, familyId: string, question: string): string => `${TABLET_DRAFT}${orgId}:${familyId}:${question}`;
