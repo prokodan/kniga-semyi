@@ -1,0 +1,58 @@
+{
+ "scenario": "7-12 Куда ведёт вход",
+ "file": "b33-c-zayavka",
+ "role": "владелец, руководитель",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Без центра",
+   "status": "прошёл",
+   "ms": 2857,
+   "page": "/account",
+   "shots": [
+    "01-bez-centra.jpg",
+    "01-bez-centra-ves.jpg"
+   ],
+   "remarks": [
+    "после входа: /account"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Один центр, своих книг нет",
+   "status": "прошёл",
+   "ms": 2427,
+   "page": "/center",
+   "shots": [
+    "02-odin-centr-svoih-knig-net.jpg",
+    "02-odin-centr-svoih-knig-net-ves.jpg"
+   ],
+   "remarks": [
+    "/account: /account; после входа: /center"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Центр и свои книги",
+   "status": "прошёл",
+   "ms": 3698,
+   "page": "/account",
+   "shots": [
+    "03-centr-i-svoi-knigi.jpg",
+    "03-centr-i-svoi-knigi-ves.jpg"
+   ],
+   "remarks": [
+    "после входа: /account"
+   ]
+  }
+ ],
+ "books": [
+  "f7a99399"
+ ],
+ "site": []
+}
