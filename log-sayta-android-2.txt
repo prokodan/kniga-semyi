@@ -1,0 +1,85 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.136:3000
+[32m[1m✓[22m[39m Ready in 103ms
+[32m[1m✓[22m[39m Running next.config.ts took 38ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 24 стр., 215 КБ, 974 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 848 мс
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[tick] расписание: stories.stuck, chapters.due, chapters.queue, centers.night, centers.handover, centers.charge, centers.balance_check, tales.due, ai_cache.purge, payments.reconcile, families.deletion_due, keys.dek_rotate_sweep, mail.lifecycle, rod.notify, bot.alerts; выполнено 15/15 (chapters.queue×1, keys.dek_rotate_sweep×1, ai_cache.purge×1, centers.charge×1, bot.alerts×1, centers.night×1, stories.stuck×1, centers.handover×1, chapters.due×1, centers.balance_check×1, tales.due×1, payments.reconcile×1, families.deletion_due×1, mail.lifecycle×1, rod.notify×1); повтор 0, dead 0
+[tick] расписание: —; выполнено 4/6 (audiobook.build×4); повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[tick] расписание: —; выполнено 1/1 (audiobook.build×1); повтор 0, dead 0
+[sql] область staff: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[jobs] глава 450cd24f/roots assemble → assembling (next)
+[jobs] глава 450cd24f/roots retry → rejected (done)
+[tick] расписание: —; выполнено 3/4 (audiobook.build×1, chapter.refresh×2); повтор 0, dead 0
+[jobs] глава 450cd24f/childhood assemble → rejected (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 450cd24f/work — → нет готовых историй (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 450cd24f/love — → нет готовых историй (done)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[jobs] глава 450cd24f/traditions — → нет готовых историй (done)
+[sql] область voice: Kysely (unknown)
+[tick] расписание: —; выполнено 1/1 (chapter.refresh×1); повтор 0, dead 0
+[sql] область tree: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[jobs] копия для iPhone 450cd24f: записей 1, сделано 1, уже 0, ошибок 0
+[tick] расписание: —; выполнено 1/1 (audio.compat×1); повтор 0, dead 0
+[2m[sql] область analytics: Kysely (unknown)[22m[2m[22m

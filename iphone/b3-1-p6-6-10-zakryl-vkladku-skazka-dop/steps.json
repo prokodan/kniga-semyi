@@ -1,0 +1,68 @@
+{
+ "scenario": "6-10 Закрыл вкладку, сказка дописалась сама",
+ "file": "b3-1-p6",
+ "role": "система",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Вкладка закрыта: ждём расписание",
+   "status": "прошёл",
+   "ms": 248425,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "тик 200",
+    "writing {\"next\":\"text\",\"clean\":false,\"tries\":0,\"people\":{\"packs\":[\"g",
+    "тик 200",
+    "writing {\"next\":\"text\",\"clean\":false,\"tries\":0,\"people\":{\"packs\":[\"g",
+    "тик 200",
+    "writing {\"next\":\"text\",\"clean\":false,\"tries\":0,\"people\":{\"packs\":[\"g",
+    "тик 200",
+    "writing {\"next\":\"text\",\"clean\":false,\"tries\":0,\"people\":{\"packs\":[\"g",
+    "тик 200",
+    "writing {\"next\":\"text\",\"clean\":false,\"tries\":0,\"people\":{\"packs\":[\"g",
+    "тик 200",
+    "writing {\"next\":\"text\",\"clean\":false,\"tries\":0,\"people\":{\"packs\":[\"g",
+    "тик 200",
+    "writing {\"next\":\"text\",\"clean\":false,\"tries\":0,\"people\":{\"packs\":[\"g",
+    "тик 200",
+    "writing {\"next\":\"text\",\"clean\":false,\"tries\":0,\"people\":{\"packs\":[\"g",
+    "тик 200",
+    "writing {\"next\":\"text\",\"clean\":false,\"tries\":0,\"people\":{\"packs\":[\"g",
+    "тик 200",
+    "writing {\"next\":\"text\",\"clean\":false,\"tries\":0,\"people\":{\"packs\":[\"g",
+    "тик 200",
+    "writing {\"next\":\"text\",\"clean\":false,\"tries\":0,\"people\":{\"packs\":[\"g",
+    "тик 200",
+    "writing {\"next\":\"text\",\"clean\":false,\"tries\":0,\"people\":{\"packs\":[\"g",
+    "тик 200",
+    "writing {\"next\":\"text\",\"clean\":false,\"tries\":0,\"people\":{\"packs\":[\"g",
+    "тик 200",
+    "writing {\"next\":\"text\",\"clean\":false,\"tries\":0,\"people\":{\"packs\":[\"g",
+    "тик 200",
+    "writing {\"next\":\"text\",\"clean\":false,\"tries\":0,\"people\":{\"packs\":[\"g",
+    "тик 200",
+    "ready {}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Вернулся: сказка готова, начинать заново не нужно",
+   "status": "прошёл",
+   "ms": 3549,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "02-vernulsya-skazka-gotova-nachinat-zanovo.jpg",
+    "02-vernulsya-skazka-gotova-nachinat-zanovo-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

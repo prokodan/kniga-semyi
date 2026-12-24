@@ -1,0 +1,88 @@
+{
+ "scenario": "5-29 5-27 5-02 Подарок без входа; выключенные флаги промокода и версий",
+ "file": "b3-1-p5",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Подарок без входа: зовут войти",
+   "status": "прошёл",
+   "ms": 417,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "01-podarok-bez-vhoda-zovut-voyti.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Код без входа: подарок не активируется",
+   "status": "прошёл",
+   "ms": 2122,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "02-kod-bez-vhoda-podarok-ne-aktiviruetsya.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ Сохранить книгу КНИГА СЕМЬИ · ПОДАРОК Активировать подарок Введите код подарка — книга откроется без оплаты. Подарок будет для этой книги: «Б3-1 без входа desktop 51633496999». Подарки активируются после входа по почте. Войти → Код подарка Проверить Код не подошёл Активировать подарок ← К выбору книги"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Промокоды выключены: строки нет, оплата идёт",
+   "status": "прошёл",
+   "ms": 789,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "03-promokody-vyklyucheny-stroki-net-oplata.jpg",
+    "03-promokody-vyklyucheny-stroki-net-oplata-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Оплатил без промокода",
+   "status": "прошёл",
+   "ms": 2146,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "04-oplatil-bez-promokoda.jpg",
+    "04-oplatil-bez-promokoda-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Версии выключены: карточек нет",
+   "status": "прошёл",
+   "ms": 158,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "05-versii-vyklyucheny-kartochek-net.jpg",
+    "05-versii-vyklyucheny-kartochek-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Тариф без карточек версий",
+   "status": "прошёл",
+   "ms": 128,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "06-tarif-bez-kartochek-versiy.jpg",
+    "06-tarif-bez-kartochek-versiy-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+ ]
+}

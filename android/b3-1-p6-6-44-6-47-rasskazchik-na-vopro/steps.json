@@ -1,0 +1,80 @@
+{
+ "scenario": "6-44 6-47 Рассказчик: на вопрос внука ответил, другой пропустил, трудный не звучит",
+ "file": "b3-1-p6",
+ "role": "рассказчик",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран записи: вопрос с подписью, кто спрашивает",
+   "status": "прошёл",
+   "ms": 381,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-ekran-zapisi-vopros-s-podpis-yu-kto-spra.jpg",
+    "01-ekran-zapisi-vopros-s-podpis-yu-kto-spra-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Ответил голосом",
+   "status": "прошёл",
+   "ms": 15817,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-otvetil-golosom.jpg",
+    "02-otvetil-golosom-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Дальше: второй вопрос пропустил",
+   "status": "прошёл",
+   "ms": 2639,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-dal-she-vtoroy-vopros-propustil.jpg",
+    "03-dal-she-vtoroy-vopros-propustil-ves.jpg"
+   ],
+   "remarks": [
+    "второй вопрос родных: не прозвучал"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Семья: «Есть ответ» и «не стал отвечать»",
+   "status": "прошёл",
+   "ms": 127,
+   "page": "/f/<скрыто>/kin",
+   "shots": [
+    "04-sem-ya-est-otvet-i-ne-stal-otvechat.jpg",
+    "04-sem-ya-est-otvet-i-ne-stal-otvechat-ves.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ ← К книге КНИГА СЕМЬИ Внуки спрашивают Отправьте эту ссылку родным: внукам, детям, племянникам. Их вопросы прозвучат в разговоре ближе к концу, а ответы войдут в книгу. ССЫЛКА ДЛЯ ВОПРОСОВ Скопировать ссылку Сделать новую ссылку Старая ссылка перестанет работать, присланные вопросы останутся. ВОПРОСЫ «Кто из близких умер на войне и как это было?» спрашивает Дана, 9 Трудная тема — сам не прозвучит Убрать «Какую песню ты пела маме перед сном?» спрашивает Тимур, 9 Рассказчик не стал отвечать «Какая игрушка была у тебя любимой в детстве?» спрашивает Аня, 9 Есть ответ"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Ответ стал рассказом книги",
+   "status": "прошёл",
+   "ms": 163,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "05-otvet-stal-rasskazom-knigi.jpg",
+    "05-otvet-stal-rasskazom-knigi-ves.jpg"
+   ],
+   "remarks": [
+    "legacy: ready, youth: ready, childhood: ready, roots: ready"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

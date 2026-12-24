@@ -1,0 +1,88 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.233:3000
+[32m[1m✓[22m[39m Ready in 120ms
+[32m[1m✓[22m[39m Running next.config.ts took 41ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 24 стр., 215 КБ, 1037 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 849 мс
+[sql] область auth: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[mail] console login_code h:817789e2
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[mail] console owner_claimed h:817789e2
+[sql] область keys: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[cabinet] заявка на возврат: семья d62639c6, заказ № 1
+[sql] область staff: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[mail] console login_code h:f734a961
+[mail] console owner_claimed h:f734a961
+[mail] console lc_welcome h:817789e2
+[mail] console lc_welcome h:f734a961
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[tick] расписание: stories.stuck, chapters.due, chapters.queue, centers.night, centers.handover, centers.charge, centers.balance_check, tales.due, ai_cache.purge, payments.reconcile, families.deletion_due, keys.dek_rotate_sweep, mail.lifecycle, rod.notify, bot.alerts; выполнено 17/17 (stories.stuck×1, mail.lifecycle×3, chapters.queue×1, chapters.due×1, centers.night×1, tales.due×1, centers.balance_check×1, centers.charge×1, centers.handover×1, ai_cache.purge×1, families.deletion_due×1, payments.reconcile×1, keys.dek_rotate_sweep×1, rod.notify×1, bot.alerts×1); повтор 0, dead 0
+[mail] console login_code h:2b7acf24
+[mail] console owner_claimed h:2b7acf24
+[mail] console login_code h:0665dcdc
+[mail] console owner_claimed h:0665dcdc
+[sql] область pipeline: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[2m[sql] область analytics: Kysely (unknown)[22m[2m[22m
+[mail] console lc_welcome h:2b7acf24
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] сказка 2c632913: text → ready
+[tick] расписание: stories.stuck, chapters.due, chapters.queue, centers.charge, tales.due, payments.reconcile, audiobook.sweep, bot.alerts; выполнено 11/11 (stories.stuck×1, mail.lifecycle×2, chapters.queue×1, chapters.due×1, tales.due×1, centers.charge×1, bot.alerts×1, audiobook.sweep×1, payments.reconcile×1, tale.step×1); повтор 0, dead 0
+[promo] кампания bb2950fc: campaign, pct 20
+[promo] бронь: код f0aa3b44, кампания bb2950fc, скидка 1380 ₸
+[promo] активирован: код f0aa3b44, кампания bb2950fc, скидка 1380 ₸
