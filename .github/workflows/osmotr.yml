@@ -11,8 +11,6 @@ name: osmotr
 #   • репозиторий публичный: секретов здесь нет, снимки и тексты проверяет e2e/osmotr/finish.ts до выгрузки. Не проверено — не выложено.
 run-name: "Осмотр · ${{ inputs.place || 'mock' }} · ${{ inputs.scenarios || 'proba' }} · ${{ inputs.devices || 'основные' }}"
 on:
-  push: # ВРЕМЕННО: зарегистрировать workflow до слияния
-    branches: [z6/b1-stend]
   workflow_dispatch:
     inputs:
       scenarios:
@@ -281,7 +279,8 @@ jobs:
           node e2e/osmotr/svod.mjs snimki --readme
           export GIT_INDEX_FILE="$RUNNER_TEMP/osmotr.index" GIT_AUTHOR_NAME=osmotr GIT_AUTHOR_EMAIL=osmotr@users.noreply.github.com
           export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME" GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
-          git --work-tree=snimki add -A -f .
+          # Клон здесь частичный (sparse-checkout) — без этой настройки git add не берёт снимки.
+          git -c core.sparseCheckout=false --work-tree=snimki add -A -f .
           commit=$(git commit-tree "$(git write-tree)" -m "Осмотр ${REF#refs/osmotr/}: снимки и сводка")
           git push -q origin "$commit:$REF"
           echo "снимки: git fetch origin $REF && git worktree add --detach /tmp/osmotr FETCH_HEAD" | tee -a "$GITHUB_STEP_SUMMARY"

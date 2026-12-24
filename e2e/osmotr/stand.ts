@@ -245,6 +245,8 @@ export class Osm {
       const n = Math.floor(Math.random() * 60_000);
       await page.context().setExtraHTTPHeaders({ "x-forwarded-for": `198.18.${n >> 8}.${n & 255}` });
     }
+    // кнопка панели Vercel лежит поверх страниц staging — семьи её не видят, на снимках мешает
+    else await page.context().route("https://vercel.live/**", (route) => route.abort());
     if (PLACE === "staging-read") {
       // только смотреть: ничего не создаём, не меняем и не просим озвучку (она стоит денег)
       await page.context().route("**/*", (route) => {
