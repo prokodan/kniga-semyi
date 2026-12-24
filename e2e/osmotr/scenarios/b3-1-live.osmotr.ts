@@ -29,7 +29,7 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
 
   page.setDefaultTimeout(60_000); // ни одно нажатие не ждёт вечно
   const h1 = page.getByRole("heading", { level: 1 });
-  const paywall = page.getByRole("heading", { name: "Глава «Корни» записана" });
+  const paywall = page.getByRole("heading", { name: "Глава «Корни» записана", exact: true });
   const finished = page.getByText(/^Спасибо, .+!$/);
   const skip = page.getByRole("button", { name: "Пропустить", exact: true });
   const other: Page = await osm.person(); // второе окно семьи: смотрит, когда глава готова
