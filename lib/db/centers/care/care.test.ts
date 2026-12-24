@@ -44,7 +44,7 @@ interface Made {
   account(): Promise<string>;
   /** Готовый рассказ о части жизни */
   story(familyId: string, block: LifeBlock, at: string): Promise<void>;
-  set(bookId: string, v: { created_at?: string; handed_at?: string; origin?: string }): Promise<void>;
+  set(bookId: string, v: { created_at?: string; handed_at?: string; origin?: string; custody?: "family" | "detached" | "closed" }): Promise<void>;
   demo(familyId: string): Promise<void>;
   remove(familyId: string): Promise<void>;
   log(org: string): Promise<string[]>;
@@ -241,6 +241,16 @@ describe.each([
       expect(await m.care.teamPrint(id)).toMatchObject({ bookGone: true, orgName: `Центр ${org}`, bookNumber: book.number });
       expect(await m.care.movePrintTo(id, "cancelled", team)).toBe("ok");
       expect((await units(org))[1]).toBe(0);
+    });
+
+    it.each(["family", "detached", "closed"] as const)("заказали печать, потом книга ушла от центра (%s): печатать её новое содержимое нельзя, единицы вернулись", async (custody) => {
+      const { org, book } = await setup();
+      const { id } = await order(org, book.id);
+      await m.set(book.id, { custody });
+      expect(await m.care.movePrintTo(id, "printing", team)).toBe("no_book");
+      expect((await m.care.teamPrints("new", 1000)).find((p) => p.id === id)).toMatchObject({ bookGone: true });
+      expect(await m.care.movePrintTo(id, "cancelled", team)).toBe("ok");
+      expect(await units(org)).toEqual([5, 0]);
     });
 
     it("центр без баланса: заявка проходит, журнал баланса пуст", async () => {

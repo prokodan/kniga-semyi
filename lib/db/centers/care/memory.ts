@@ -163,7 +163,7 @@ export class MemoryCareStore implements CareStore {
       .slice(0, limit)
       .map((p) => {
         const org = this.center.orgs.get(p.org_id)!;
-        return { ...this.print(p), orgName: org.name, bookGone: this.center.rows.get(p.org_book_id)!.family_id === null, free: org.billing === "free" };
+        return { ...this.print(p), orgName: org.name, bookGone: !printable(this.center.rows.get(p.org_book_id)!), free: org.billing === "free" };
       });
   }
 
@@ -175,7 +175,7 @@ export class MemoryCareStore implements CareStore {
     const p = this.printMap.get(id);
     if (!p) return "gone" as const;
     if (!PRINT_NEXT[p.status].includes(to)) return "bad" as const;
-    if (to === "printing" && this.center.rows.get(p.org_book_id)!.family_id === null) return "no_book" as const;
+    if (to === "printing" && !printable(this.center.rows.get(p.org_book_id)!)) return "no_book" as const;
     const kind = to === "printing" ? "spend" : to === "cancelled" ? "release" : null;
     if (kind && this.center.ledger.log.some((m) => m.idem === `hold:print:${id}`)) {
       if (!(await movePrint(this.center.ledger, p.org_id, kind, { printId: id, bookId: p.org_book_id, n: p.copies }, actor))) throw new Error("печать: журнал и остаток разошлись");
