@@ -11,6 +11,9 @@ import "server-only";
 // К книгам аккаунта добавляем связанные с ними книги БЕЗ владельца: первую купили по ссылке без входа, вторую начали уже с аккаунтом —
 // скидка на вторую остаётся, а третья её не получит. Связанная книга с другим владельцем — чужая, не считаем.
 //
+// Ц9 (centers_v1, docs/v3/CENTERS.md §8.5): книга, которую подарил центр, — тоже «первая оплаченная», но только после списания с баланса
+// центра (первая глава), а у бесплатного центра — после передачи. Условие одно на цену и обещание: lib/centers/second-book.ts.
+//
 // Сбой чтения — исключение: цена без скидки, обещания нет (ловят вызывающие).
 import { unstable_rethrow } from "next/navigation";
 import { authService, currentAccount } from "@/lib/auth/server";
@@ -19,11 +22,11 @@ import { can, type FamilyRole } from "@/lib/authz";
 import { familyForAction } from "@/lib/authz/server";
 import { runInRegion } from "@/lib/db/region-scope";
 import { flag } from "@/lib/flags";
-import { distinctBooks } from "./books";
 import { isBookSku } from "./catalog";
 import { paidBooksByRegion, paymentsV2, serverPayments } from "./server";
 import type { OrderRow } from "./store";
 import { withoutCenterBooks } from "@/lib/centers/lock";
+import { centerBookCounts, countPaidBooks } from "@/lib/centers/second-book";
 
 /** Кто платит: аккаунт и чтение его книг (сервис входа). */
 export interface Buyer {
@@ -49,8 +52,8 @@ async function ownerOf(familyId: string): Promise<Buyer | null> {
 
 async function countPaid(families: readonly string[]): Promise<number> {
   const p = serverPayments();
-  const owned = await Promise.all(families.map((id) => p.ownedBooksOf(id)));
-  return owned.reduce((sum, books) => sum + distinctBooks(books), 0);
+  const counts = await Promise.all(families.map(async (id) => countPaidBooks(id, await p.ownedBooksOf(id))));
+  return counts.reduce((sum, n) => sum + n, 0);
 }
 
 /** Оплаченные книги аккаунта в других регионах (regions_v1), кроме `known`. */
@@ -124,8 +127,10 @@ export async function firstPaidBook(order: Pick<OrderRow, "id" | "family_id" | "
   const before = async (id: string) => {
     const [ents, legacy] = await Promise.all([store.entitlementsOf(id), store.legacyOrders(id)]);
     const at = Date.parse(order.paid_at ?? "");
-    const rights = ents.filter((e) => isBookSku(e.sku) && e.order_id !== order.id);
-    return rights.some((e) => !e.revoked_at && Date.parse(e.granted_at) <= at) || (!rights.length && legacy.some((o) => o.product === "digital" || o.product === "print"));
+    const all = ents.filter((e) => isBookSku(e.sku) && e.order_id !== order.id);
+    // Ц9: подарок центра без первой главы ещё не «первая оплаченная» — то же условие, что у «второй книги»
+    const rights = all.some((e) => e.source === "org") && !(await centerBookCounts(id)) ? all.filter((e) => e.source !== "org") : all;
+    return rights.some((e) => !e.revoked_at && Date.parse(e.granted_at) <= at) || (!all.length && legacy.some((o) => o.product === "digital" || o.product === "print"));
   };
   if (await before(familyId)) return false;
   const linked = await store.payerGroup(familyId);

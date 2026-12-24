@@ -118,6 +118,8 @@ export interface PaymentsDeps {
    * и первую возвращаем за её вычетом. Нет — возврат полный, как раньше.
    */
   buyerFamilies?(familyId: string): Promise<readonly string[]>;
+  /** Ц9 (centers_v1, CENTERS.md §8.5): сколько книг семьи уже «оплачены» для «второй книги» — подарок центра до первой главы нет. Нет — все */
+  countBooks?(familyId: string, owned: readonly OwnedBook[]): Promise<number>;
 }
 
 /** П2 (#1055): что вернём по этому заказу сейчас; second — номер заказа второй книги, чью скидку вычитаем. */
@@ -263,6 +265,7 @@ export function editionOfRights(rows: readonly EntitlementRow[], at: Date): Edit
 export function createPayments(deps: PaymentsDeps) {
   const { store } = deps;
   const now = deps.now ?? (() => new Date());
+  const countBooks = async (familyId: string, owned: readonly OwnedBook[]) => (deps.countBooks ? deps.countBooks(familyId, owned) : distinctBooks(owned));
 
   function provider(name: string): PaymentProvider {
     const p = deps.providers[name];
@@ -291,7 +294,7 @@ export function createPayments(deps: PaymentsDeps) {
         // Т7а (#1015 п. 2): перенесённый demo_orders (payments-backfill, price_version legacy) зачитывается так же, как до
         // переноса: не больше текущей цены тарифа (в сумме старого заказа могли быть допы) — зачёт не меняется от backfill.
         const capped = order?.price_version === "legacy" ? Math.min(paid, priceBook.amounts[e.sku] ?? paid) : paid;
-        return { sku: e.sku, paidKzt: capped, book: line?.meta?.storyteller ?? null };
+        return { sku: e.sku, paidKzt: capped, book: line?.meta?.storyteller ?? null, ...(e.source === "org" ? { fromCenter: true as const } : {}) };
       });
     }
     return legacy
@@ -340,7 +343,7 @@ export function createPayments(deps: PaymentsDeps) {
     const [book, ents, legacy] = await Promise.all([deps.priceBook(at), store.entitlementsOf(i.familyId), store.legacyOrders(i.familyId)]);
     const owned = await ownedBooks(i.familyId, ents, legacy, book);
     const org = i.orgRef ? { ref: i.orgRef, prices: await store.orgPrices(i.orgRef, at.toISOString()) } : null;
-    const input = { items: i.items, book, paidBooks: distinctBooks(owned) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null, ...(await rodOf(i, strict)) };
+    const input = { items: i.items, book, paidBooks: (await countBooks(i.familyId, owned)) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null, ...(await rodOf(i, strict)) };
     return { input, q: quote(input) };
   }
 
@@ -440,7 +443,7 @@ export function createPayments(deps: PaymentsDeps) {
       }
     }
     const org = i.orgRef ? { ref: i.orgRef, prices: await store.orgPrices(i.orgRef, at.toISOString()) } : null;
-    const input = { items: i.items, book, paidBooks: distinctBooks(owned) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null, ...(await rodOf(i)) };
+    const input = { items: i.items, book, paidBooks: (await countBooks(i.familyId, owned)) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null, ...(await rodOf(i)) };
     const q = quote(input);
     if (i.expectKzt !== undefined && i.expectKzt !== q.amountKzt) throw deps.priceRecheck ? changed(input, q, i.expectKzt) : PaymentError.of("not_sellable", "api.pay.busy");
     // Л1f: промокод (Р6а: или зачёт Рода) закрыл всю сумму — заказ на 0 ₸ без провайдера (режим promo); оплачивается сразу (createPayment)
