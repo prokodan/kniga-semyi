@@ -71,8 +71,10 @@ export interface KioskStore {
   getVolunteer(orgId: string, id: string): Promise<KioskVolunteer | null>;
   addVolunteer(orgId: string, name: string): Promise<KioskVolunteer>;
   createElder(orgId: string, input: NewElder): Promise<{ family: Family; storyteller: Storyteller }>;
-  /** Книга центра по id семьи (с токеном для ручек I1). Чужая — null. */
+  /** Книга, которую центр записывает, по id семьи (с токеном для ручек I1). Чужая и уже переданная семье — null. */
   getElder(orgId: string, familyId: string): Promise<FamilyView | null>;
+  /** То же «да или нет» без самой книги: спрашивает каждый запрос записи с планшета. */
+  records(orgId: string, familyId: string): Promise<boolean>;
   /** actor — кто поставил галочку; нет — вход по общему PIN */
   setArchiveConsent(orgId: string, familyId: string, consent: boolean, actor?: CenterActor): Promise<boolean>;
   /** Старейшины, у которых сегодня была карточка или сессия киоска; свежие сверху. */

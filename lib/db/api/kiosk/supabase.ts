@@ -66,12 +66,16 @@ export class SupabaseKioskStore implements KioskStore {
     return { family: { ...(data as Family), access_token: res.family.access_token }, storyteller: res.storyteller };
   }
 
-  async getElder(orgId: string, familyId: string) {
-    if (!assertOldCenter(orgId, this.on) || !isUuid(familyId)) return null;
+  async records(orgId: string, familyId: string) {
+    if (!assertOldCenter(orgId, this.on) || !isUuid(familyId)) return false;
     const { data, error } = await this.db.from("families").select("id").eq("id", familyId).eq("source", "kiosk").maybeSingle();
     if (error) fail("семья киоска", error);
+    return Boolean(data);
+  }
+
+  async getElder(orgId: string, familyId: string) {
     // А1б: ссылка семьи на экране сессии (QR) — ссылка киоска, выводимая из строки family_tokens; открытого токена в базе нет
-    return data ? familyViewForService(familyId) : null;
+    return (await this.records(orgId, familyId)) ? familyViewForService(familyId) : null;
   }
 
   async setArchiveConsent(orgId: string, familyId: string, consent: boolean) {

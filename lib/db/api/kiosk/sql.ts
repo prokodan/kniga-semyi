@@ -7,7 +7,7 @@ import { createBookIn } from "@/lib/centers/create";
 import { centersOn } from "@/lib/centers/on";
 import { SHOW_TEXT_VERSION } from "@/lib/centers/settings";
 import { familyViewForService } from "../../access";
-import { ofCenter, volunteersOf } from "../../centers/query";
+import { recordedIn, volunteersOf } from "../../centers/query";
 import { SqlCenterStore } from "../../centers/sql";
 import type { CenterActor } from "../../centers/types";
 import { FAMILY_COLS } from "../../family/sql";
@@ -96,11 +96,15 @@ export class SqlKioskStore implements KioskStore {
     return { family: view.family, storyteller: view.storyteller };
   }
 
+  async records(orgId: string, familyId: string) {
+    if (!isUuid(familyId)) return false;
+    const row = await step("семья киоска", () => this.db.selectFrom("families").select("families.id").where("families.id", "=", familyId).where((eb) => recordedIn(eb, orgId, this.on)).executeTakeFirst());
+    return Boolean(row);
+  }
+
   async getElder(orgId: string, familyId: string) {
-    if (!isUuid(familyId)) return null;
-    const row = await step("семья киоска", () => this.db.selectFrom("families").select("families.id").where("families.id", "=", familyId).where((eb) => ofCenter(eb, orgId, this.on)).executeTakeFirst());
     // А1б: ссылка семьи на экране сессии (QR) — ссылка киоска, выводимая из строки family_tokens; открытого токена в базе нет
-    return row ? familyViewForService(familyId) : null;
+    return (await this.records(orgId, familyId)) ? familyViewForService(familyId) : null;
   }
 
   async setArchiveConsent(orgId: string, familyId: string, consent: boolean, actor: CenterActor = { kind: "pin" }) {
@@ -148,7 +152,7 @@ export class SqlKioskStore implements KioskStore {
   async queue(orgId: string, since: Date) {
     const from = since.toISOString();
     const [created, todaySessions] = await Promise.all([
-      step("очередь: семьи", () => this.db.selectFrom("families").select("families.id").where((eb) => ofCenter(eb, orgId, this.on)).where("families.created_at", ">=", from).execute()),
+      step("очередь: семьи", () => this.db.selectFrom("families").select("families.id").where((eb) => recordedIn(eb, orgId, this.on)).where("families.created_at", ">=", from).execute()),
       step("очередь: сессии", () => this.db.selectFrom("sessions").select("family_id").where("mode", "=", "kiosk").where("started_at", ">=", from).execute()),
     ]);
     const seen = [...new Set([...created.map((r) => r.id), ...todaySessions.map((r) => r.family_id)])];
@@ -159,7 +163,7 @@ export class SqlKioskStore implements KioskStore {
         .selectFrom("families")
         .select(["families.id", "families.archive_consent", "families.created_at"])
         .where("families.id", "in", seen)
-        .where((eb) => ofCenter(eb, orgId, this.on))
+        .where((eb) => recordedIn(eb, orgId, this.on))
         .execute(),
     );
     const ids = fam.map((f) => f.id);
