@@ -46,7 +46,7 @@ export class SqlApplyStore implements ApplyStore {
   private async locked<R>(orgId: string, none: R, run: (tx: DbOrTx, org: Head) => Promise<R>): Promise<R> {
     if (!isOrgId(orgId)) return none;
     return withTx(this.db, async (tx) => {
-      const org = await tx.selectFrom("orgs").select(["status", "country", "setup_step"]).where("id", "=", orgId).forUpdate().executeTakeFirst();
+      const org = await tx.selectFrom("orgs").select(["status", "country", "setup_step"]).where("id", "=", orgId).forNoKeyUpdate().executeTakeFirst();
       return org ? run(tx, org as Head) : none;
     });
   }
