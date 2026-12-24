@@ -1,0 +1,44 @@
+{
+ "scenario": "10-103 Слова семьи в «Голосе»",
+ "file": "b33-a-golos",
+ "role": "лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-103: слова закрытой семьи скрыты",
+   "status": "прошёл",
+   "ms": 2800,
+   "page": "/admin/voice",
+   "shots": [],
+   "remarks": [
+    "ие шагом ИИ. На экране — исходное написание. Ударение — плюсом после гласной: «Уштобе+» → «Уштобе́». Выберите семью Ли Нина · пример (киоск АКНЦ) · слов: 18 Семья Ким · пример · слов: 14 fam-rixvyw · слов: 1 Показать Заполнить произношение (правило + ударение ИИ) Слова словаря этой семьи (имена людей и места) — скрыто — «Показать данные семьи» в «Семьи». Заполнить произношение можно и не открывая.",
+    "снимок не вышел: page.screenshot: Timeout 30000ms exceeded."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-103: слова открытой (демо) семьи: заполнить, исправить, послушать, сохранить",
+   "status": "упал",
+   "ms": 105518,
+   "page": "/admin/voice",
+   "shots": [],
+   "remarks": [
+    "заполнить: (плашки нет)",
+    "форма: Ёжанна",
+    "кнопки: ▶ послушать | Сохранить",
+    "после «послушать»: ▶ послушать Сохранить",
+    "снимок не вышел: page.screenshot: Timeout 30000ms exceeded."
+   ],
+   "error": "locator.click: Timeout 10000ms exceeded.\nCall log:\n  - waiting for getByLabel('Как произносить: Ёжанна').locator('xpath=ancestor::*[.//button[contains(., \\'послушать\\')]][1]').getByRole('button', { name: /Сохранить/ }).first()\n    - locator resolved to <button type=\"button\" class=\"press inline-flex items-center justify-center gap-2 rounded-button text-center disabled:opacity-50 min-h-12 py-2 text-base px-5 border bg-paper font-medium text-ink active:bg-paper-deep border-line\">Сохранить</button>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n    - element is visible, enabled and stable\n    - scrolling into view if needed"
+  }
+ ],
+ "books": [
+  "25d12eaf"
+ ],
+ "site": []
+}
