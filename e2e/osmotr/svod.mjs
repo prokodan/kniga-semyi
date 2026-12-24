@@ -8,16 +8,28 @@ const walk = (dir) => (existsSync(dir) ? readdirSync(dir, { withFileTypes: true 
 const cell = (s) => String(s ?? "").replace(/\|/g, "\\|").replace(/\s*\n\s*/g, " ");
 const MARK = { прошёл: "✅", упал: "❌", "не закончен": "⏱" };
 
+/** Снимки есть, отчёта нет: сценарий шёл, но чем кончилось — неизвестно. Молчать об этом нельзя, считаем упавшим. */
+function orphans(root) {
+  const files = walk(root);
+  const dirs = new Set(files.filter((f) => f.endsWith(".jpg")).map((f) => path.dirname(f)));
+  return [...dirs].filter((d) => !files.includes(path.join(d, "steps.json"))).map((d) => {
+    const dir = path.relative(root, d).split(path.sep).join("/");
+    const device = dir.split("/")[0];
+    return { dir, row: { scenario: path.basename(d), file: dir, role: "—", device, deviceTitle: device, place: "", attempt: 1, status: "упал", books: [], site: [], steps: [], lost: true } };
+  });
+}
+
 /** Сценарии из папки: { row, dir }. Шаг «идёт» значит, что время вышло или браузер закрылся. */
 export function collect(root) {
-  return walk(root)
+  const found = walk(root)
     .filter((f) => path.basename(f) === "steps.json")
     .map((f) => {
       const row = JSON.parse(readFileSync(f, "utf8"));
       if (row.status === "идёт") row.status = "не закончен";
       for (const s of row.steps) if (s.status === "идёт") s.status = "не закончен";
       return { row, dir: path.relative(root, path.dirname(f)).split(path.sep).join("/") };
-    })
+    });
+  return [...found, ...orphans(root)]
     .sort((a, b) => a.row.scenario.localeCompare(b.row.scenario, "ru") || a.row.device.localeCompare(b.row.device) || a.row.attempt - b.row.attempt);
 }
 
@@ -36,7 +48,8 @@ export function totals(all) {
 
 export function render(all, head = {}) {
   const t = totals(all);
-  const out = [`# Осмотр: ${t.failed.length ? "есть упавшие шаги" : t.items.length ? "всё прошло" : "ни один сценарий не шёл"}`, ""];
+  const lost = head["Не дошло до снимков"];
+  const out = [`# Осмотр: ${t.failed.length ? "есть упавшие шаги" : lost ? "часть устройств не дошла" : t.items.length ? "всё прошло" : "ни один сценарий не шёл"}`, ""];
   for (const [k, v] of Object.entries(head)) if (v) out.push(`- **${k}:** ${v}`);
   out.push(`- **Сценарий × устройство:** ${t.items.length}, прошло ${t.passed.length}, не прошло ${t.failed.length}${t.retried.length ? `, со второй попытки ${t.retried.length}` : ""}`);
   const books = [...new Set(all.flatMap((x) => x.row.books))];
@@ -45,7 +58,7 @@ export function render(all, head = {}) {
     out.push("", "## Не прошло", "", "| Сценарий | Устройство | Шаг | Что случилось | Снимок |", "| --- | --- | --- | --- | --- |");
     for (const { row, dir } of t.failed) {
       const bad = row.steps.filter((s) => s.status !== "прошёл");
-      if (!bad.length) out.push(`| ${cell(row.scenario)} | ${row.device} | — | упал до первого шага или между шагами | ${dir} |`);
+      if (!bad.length) out.push(`| ${cell(row.scenario)} | ${row.device} | — | ${row.lost ? "отчёт потерян, есть только снимки — смотрите лог задания" : "упал до первого шага или между шагами"} | ${dir} |`);
       for (const s of bad) out.push(`| ${cell(row.scenario)} | ${row.device} | ${s.n}. ${cell(s.title)} | ${cell(s.error ?? s.status).slice(0, 300)} | ${s.shots[0] ? `${dir}/${s.shots[0]}` : "нет"} |`);
     }
   }

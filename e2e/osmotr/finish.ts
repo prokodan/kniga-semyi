@@ -2,12 +2,12 @@
 //   1) PDF книг → картинки страниц (сам PDF наружу не уходит: в нём QR вектором);
 //   2) на каждом снимке ищем QR по точкам и закрашиваем, если маска экрана его пропустила;
 //   3) хвост лога сайта — без адресов и ключей;
-//   4) каждый текстовый файл сверяем с признаками секретов: нашли — файл не публикуется, задание красное.
+//   4) каждый текстовый файл сверяем с признаками секретов: нашли — задание красное; отчёт сценария чистим, остальное не публикуем.
 import { existsSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
 import { findQr } from "./qr";
-import { leaks, redact } from "./secrets";
+import { leaks, redact, redactDeep } from "./secrets";
 import type { ScenarioRow } from "./stand";
 
 const OUT = path.resolve(process.env.OSM_OUT || "osmotr-out");
@@ -74,8 +74,15 @@ function dropLeaks(): string[] {
     if (f.endsWith(".jpg")) continue;
     const found = /\.(json|md|txt)$/.test(f) ? leaks(readFileSync(f, "utf8")) : ["неизвестный вид файла"];
     if (!found.length) continue;
-    rmSync(f);
     bad.push(`${path.relative(OUT, f)}: ${found.join(", ")}`);
+    if (path.basename(f) === "steps.json") {
+      const clean = JSON.stringify(redactDeep(JSON.parse(readFileSync(f, "utf8"))), null, 1);
+      if (!leaks(clean).length) {
+        writeFileSync(f, clean);
+        continue;
+      }
+    }
+    rmSync(f); // без steps.json сводка напишет «отчёт потерян» и покажет папку красной
   }
   return bad;
 }
@@ -85,7 +92,7 @@ async function main() {
   for (const f of await coverQr()) console.log(`закрашен QR: ${f}`);
   siteLog();
   const bad = dropLeaks();
-  for (const b of bad) console.log(`::error::похоже на секрет, файл не публикуется — ${b}`);
+  for (const b of bad) console.log(`::error::похоже на секрет, вырезано до публикации — ${b}`);
   if (bad.length) process.exitCode = 1;
 }
 
