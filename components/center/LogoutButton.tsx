@@ -4,8 +4,8 @@ import { useState } from "react";
 import { btnGhostCls } from "./ui";
 import { CV3 } from "./v3";
 
-/** Д4a (флаг design_v3): v3 — та же кнопка, вторичная v3. */
-export function LogoutButton({ v3 = false }: { v3?: boolean }) {
+/** Д4a (флаг design_v3): v3 — та же кнопка, вторичная v3. back — где войти снова: у общего кода АКНЦ свой адрес (А2). */
+export function LogoutButton({ v3 = false, back = "/center" }: { v3?: boolean; back?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
@@ -16,7 +16,7 @@ export function LogoutButton({ v3 = false }: { v3?: boolean }) {
       onClick={async () => {
         setBusy(true);
         await fetch("/api/center/logout", { method: "POST" }).catch(() => undefined);
-        router.replace("/center");
+        router.replace(back);
         router.refresh();
       }}
     >

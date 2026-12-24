@@ -73,9 +73,12 @@ const ORG_MANAGER: ReadonlySet<OrgAction> = new Set<OrgAction>([
   "org_erase",
   "org_leave",
 ]);
-/** Админский режим команды: настроить центр; имён, книг, денег и обращений центра он не видит. */
+/**
+ * Админский режим команды: настроить центр; имён, книг, денег и обращений центра он не видит. org_people — только суперадмину со свежим
+ * кодом (А2, #1870; правило — в onOrg): иначе оператор позвал бы вторую свою почту и вошёл бы уже сотрудником.
+ */
 const ORG_SUPPORT: ReadonlySet<OrgAction> = new Set<OrgAction>(["org_view", "org_manage", "org_stats", "org_brand", "org_tablets", "org_people"]);
-/** Опасные действия руководителя — код не старше 10 минут, как опасные действия семьи (Р6). */
+/** Опасные действия руководителя и команды в админском режиме — код не старше 10 минут, как опасные действия семьи (Р6). */
 export const ORG_DANGEROUS: ReadonlySet<OrgAction> = new Set<OrgAction>(["org_people", "org_erase", "org_leave"]);
 
 /**
@@ -203,11 +206,11 @@ function onRelative(actor: Actor, _action: RelativeAction, family: FamilyRef): V
 function onOrg(actor: Actor, action: OrgAction, org: OrgNeed): Verdict {
   const id = typeof org === "string" ? org : org.id;
   if (actor.kind !== "center" || !id || actor.orgId !== id) return "forbidden";
-  if (!orgActions(actor).has(action)) return "forbidden";
+  if (!orgActions(actor).has(action) || (actor.role === "org_support" && action === "org_people" && !actor.superadmin)) return "forbidden";
   // состояние центра знать обязаны все, кроме прежних входов АКНЦ (PIN и staff center): без него — закрыто
   if (typeof org === "string") return actor.via === "pin" || actor.via === "staff" ? "ok" : "forbidden";
   if (!ORG_STATUS_ALLOWS[org.status]?.has(action)) return "org_not_active";
-  return actor.role === "org_manager" && ORG_DANGEROUS.has(action) && !actor.fresh ? "need_reauth" : "ok";
+  return (actor.role === "org_manager" || actor.role === "org_support") && ORG_DANGEROUS.has(action) && !actor.fresh ? "need_reauth" : "ok";
 }
 
 function onService(actor: Actor, action: ServiceAction): Verdict {

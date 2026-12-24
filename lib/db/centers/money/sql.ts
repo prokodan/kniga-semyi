@@ -2,10 +2,13 @@ import "server-only";
 // Ц7 (docs/v3/CENTERS.md §8): прайс, баланс, счета и ссылки центра на Kysely. Контракт — ./types.ts, двойник — ./memory.ts.
 // Порядок замков: orgs → org_links → org_books → org_balance. Остаток меняет только lib/centers/balance.ts.
 import { addPurchased, adjust, holdBook, holdGift, releaseBook, releaseGift, spendBook, sqlLedger, takeUnit } from "@/lib/centers/balance";
-import { isOrgId } from "@/lib/centers/ids";
+import { AKNC, isOrgId } from "@/lib/centers/ids";
+import type { BookLedger } from "@/lib/centers/print-add";
 import { CENTER } from "@/lib/centers/settings";
 import { unitsOf } from "@/lib/centers/units";
-import type { InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceRow, OrgPriceRow, OrgRow, OrgStatus } from "@/lib/types";
+import { CENTER_EXTRAS_FLAGS, CENTER_EXTRAS_LAB } from "@/lib/source-rules";
+import type { InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceLine, OrgInvoiceRow, OrgPriceRow, OrgRow, OrgStatus } from "@/lib/types";
+import { addKioskLab, hasLineForBook } from "../../sql/centers";
 import { json, withTx, type DbOrTx, type Tx } from "../../sql/core";
 import { writeEvent } from "../sql";
 import { firstChapter, JOB, now, revokeRight } from "./returns";
@@ -62,6 +65,17 @@ export class SqlMoneyStore implements MoneyStore {
     return rows.map((r) => ({ ...r, id: Number(r.id) })) as OrgBalanceMove[];
   }
 
+  async bookLedger(orgId: string, bookId: string): Promise<BookLedger> {
+    if (!isOrgId(orgId) || !UUID.test(bookId)) return { moves: [], links: [], invoices: {} };
+    const [moves, links] = await Promise.all([
+      this.db.selectFrom("org_balance_log").select(["kind", "d_available", "org_book_id", "link_id", "invoice_id"]).where("org_id", "=", orgId).where("unit", "=", "book").orderBy("id").execute(),
+      this.db.selectFrom("org_links").select("id").where("org_id", "=", orgId).where("org_book_id", "=", bookId).execute(),
+    ]);
+    const ids = [...new Set(moves.flatMap((m) => (m.invoice_id ? [m.invoice_id] : [])))];
+    const bills = ids.length ? await this.db.selectFrom("org_invoices").select(["id", "lines"]).where("org_id", "=", orgId).where("id", "in", ids).execute() : [];
+    return { moves: moves as BookLedger["moves"], links: links.map((l) => l.id), invoices: Object.fromEntries(bills.map((b) => [b.id, b.lines as unknown as OrgInvoiceLine[]])) };
+  }
+
   // ── счета ──
 
   async invoices(orgId: string) {
@@ -79,6 +93,18 @@ export class SqlMoneyStore implements MoneyStore {
     if (!isOrgId(orgId)) return null;
     return withTx(this.db, async (tx) => {
       if (!(await activeOrg(tx, orgId))) return null;
+      // А2: доплата к книге — одна. Строка центра под замком, поэтому второй руководитель увидит уже выписанный счёт
+      const forBook = i.lines.find((l) => l.bookId)?.bookId;
+      if (forBook) {
+        const has = await tx
+          .selectFrom("org_invoices")
+          .select(INVOICE_COLS)
+          .where("org_id", "=", orgId)
+          .where("status", "<>", "cancelled")
+          .where(hasLineForBook(forBook))
+          .executeTakeFirst();
+        if (has) return asInvoice(has);
+      }
       const made = await tx
         .insertInto("org_invoices")
         .values({ org_id: orgId, lines: json(i.lines), total_kzt: i.totalKzt, demo: i.demo, idem: i.idem, created_by: i.by })
@@ -159,7 +185,9 @@ export class SqlMoneyStore implements MoneyStore {
       if (link.status === "started") {
         // начатую можно вернуть, только если первой главы нет 90 дней (РД-10)
         if (!link.started_at || new Date(link.started_at).toISOString() > daysAgo(CENTER.releaseGiftDays)) return "started" as const;
-        const book = link.org_book_id ? await tx.selectFrom("org_books").select(["id", "family_id", "first_chapter_at"]).where("id", "=", link.org_book_id).forUpdate().executeTakeFirst() : undefined;
+        const book = link.org_book_id ? await tx.selectFrom("org_books").select(["id", "family_id", "charge_family_id", "first_chapter_at"]).where("id", "=", link.org_book_id).forUpdate().executeTakeFirst() : undefined;
+        // А2: семья отвязала подаренную книгу — «оплаченное останется у вас», отозвать её право отсюда уже нельзя
+        if (book?.charge_family_id) return "started" as const;
         // книга уехала в другой регион: право на неё там, и отсюда его не отозвать
         if (book?.family_id && (await tx.selectFrom("families").select("id").where("id", "=", book.family_id).where("moved_to", "is not", null).executeTakeFirst())) return "started" as const;
         if (book?.first_chapter_at || (book?.family_id && (await firstChapter(tx, book.family_id)))) return "started" as const;
@@ -244,6 +272,22 @@ export class SqlMoneyStore implements MoneyStore {
       if (org?.billing !== "balance" || !(await adjust(sqlLedger(tx), orgId, i, actor))) return false;
       await writeEvent(tx, orgId, actor, "balance_adjusted", null);
       return true;
+    });
+  }
+
+  async startBalance(orgId: string, i: { n: number; reason: string }, actor: CenterActor) {
+    if (orgId !== AKNC) return "gone" as const;
+    return withTx(this.db, async (tx) => {
+      // замок строки центра: второе нажатие ждёт первое и видит, что баланс уже включён; книга, которую создают сейчас, — до или после
+      const org = await activeOrg(tx, orgId);
+      if (!org) return "gone" as const;
+      if (org.billing === "balance") return "already" as const;
+      await tx.updateTable("orgs").set({ billing: "balance" }).where("id", "=", orgId).execute();
+      if (!(await adjust(sqlLedger(tx), orgId, { id: `start:${orgId}`, kind: "grant", unit: "book", ...i }, actor))) throw new Error("баланс центра: стартовые книги не записались");
+      // сказка и язык: метка в labs книг АКНЦ, прежние запреты киоска сняты (lib/source-rules.ts). Книгу в переезде не трогаем
+      await addKioskLab(tx, CENTER_EXTRAS_LAB, CENTER_EXTRAS_FLAGS.map((n) => `!${n}`));
+      await writeEvent(tx, orgId, actor, "balance_started", null);
+      return "ok" as const;
     });
   }
 
@@ -351,8 +395,16 @@ export class SqlMoneyStore implements MoneyStore {
       .where("org_books.first_chapter_at", "is", null)
       .where((eb) =>
         eb.or([
-          // семья отвязала книгу до первой главы: право осталось у неё, значит книга потрачена
-          eb.and([eb("org_books.family_id", "is", null), eb("org_books.paid", "=", "held")]),
+          // А2: семья отвязала книгу до первой главы — ждём главу по служебной ссылке. Ссылки уже нет (книга уехала в другой регион, и старую
+          // копию убрали) — главу отсюда не увидеть, а право осталось у семьи: книга потрачена
+          eb.and([
+            eb("org_books.family_id", "is", null),
+            eb("org_books.paid", "=", "held"),
+            eb.or([
+              eb("org_books.charge_family_id", "is", null),
+              eb.exists(eb.selectFrom("book_chapters").select("book_chapters.id").whereRef("book_chapters.family_id", "=", "org_books.charge_family_id").where("book_chapters.status", "=", "ready")),
+            ]),
+          ]),
           eb.and([
             eb.exists(eb.selectFrom("book_chapters").select("book_chapters.id").whereRef("book_chapters.family_id", "=", "org_books.family_id").where("book_chapters.status", "=", "ready")),
             // освобождённую книгу продолжили, а баланс пуст: ждёт пополнения и очередь не занимает
@@ -436,10 +488,11 @@ const stale = (db: DbOrTx, orgId: string, before: string) =>
 /** Одна книга: спишет её только один — под замком строки (ссылка, книга, остаток). null — менять было нечего или баланс пуст. */
 async function chargeOne(tx: Tx, bookId: string): Promise<"spent" | "again" | null> {
   const link = await tx.selectFrom("org_links").select("id").where("org_book_id", "=", bookId).where("kind", "=", "gift").where("status", "=", "started").forUpdate().executeTakeFirst();
-  const book = await tx.selectFrom("org_books").select(["id", "org_id", "family_id", "paid", "origin", "first_chapter_at"]).where("id", "=", bookId).forUpdate().executeTakeFirst();
+  const book = await tx.selectFrom("org_books").select(["id", "org_id", "family_id", "charge_family_id", "paid", "origin", "first_chapter_at"]).where("id", "=", bookId).forUpdate().executeTakeFirst();
   if (!book || book.first_chapter_at) return null;
-  const at = book.family_id ? await firstChapter(tx, book.family_id) : null;
-  if (book.family_id ? !at : book.paid !== "held") return null;
+  const familyId = book.family_id ?? book.charge_family_id;
+  const at = familyId ? await firstChapter(tx, familyId) : null;
+  if (familyId ? !at : book.paid !== "held") return null;
   const l = sqlLedger(tx);
   let paid = book.paid;
   let done: "spent" | "again" | null = null;
@@ -458,7 +511,7 @@ async function chargeOne(tx: Tx, bookId: string): Promise<"spent" | "again" | nu
     paid = "spent";
     if (link) await tx.updateTable("org_links").set({ status: "spent", spent_at: now() }).where("id", "=", link.id).execute();
   }
-  await tx.updateTable("org_books").set({ paid, first_chapter_at: at }).where("id", "=", bookId).execute();
+  await tx.updateTable("org_books").set({ paid, first_chapter_at: at, charge_family_id: null }).where("id", "=", bookId).execute();
   if (done) await writeEvent(tx, book.org_id, JOB, "book_spent", `book:${bookId}`);
   return done;
 }

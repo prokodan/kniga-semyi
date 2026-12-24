@@ -28,10 +28,10 @@
 import { createHash } from "node:crypto";
 import { AUDIOBOOK_SKU, audiobookBlock, audiobookRightsOf, isAudiobookSku } from "./audiobook";
 import { translate, type Key, type Vars } from "@/lib/i18n/translate";
-import { bookRelation, digitalRank, distinctBooks, upgradeRelation, type OwnedBook } from "./books";
+import { bookRelation, digitalRank, distinctBooks, isPrintSku, upgradeRelation, type OwnedBook } from "./books";
 import { editionOfSku, findSku, grantSkuOf, isBookLineSku, isBookSku, isUpgradeSku, planOfSku, rightsOf, sellable, skuTitle, type Edition, type PriceBook, type Right } from "./catalog";
 import type { PaymentProvider } from "./port";
-import { PricingError, quote, type Quote, type QuoteInput, type QuoteLine } from "./pricing";
+import { PricingError, quote, type CenterPrintOffer, type Quote, type QuoteInput, type QuoteLine } from "./pricing";
 import type { PromoOffer } from "./promo/rules";
 import type { RodHook } from "./rod/service";
 import { formatKzt } from "./plans";
@@ -111,6 +111,8 @@ export interface PaymentsDeps {
   onRefunded?(order: OrderRow): Promise<void>;
   /** Р6а (флаг rod_discount): скидка и зачёт Рода — сколько положено, занять, потратить, вернуть. Нет — цены как раньше. */
   rod?: RodHook;
+  /** А2 (centers_v1): печать семье центра −15 %. Нет — цены как раньше */
+  centerPrint?(familyId: string): Promise<CenterPrintOffer | null>;
   /** П2 (#1762, флаг price_recheck): сверять цену перед оплатой. Нет — заказ оплачивается по цене, с которой создан, как раньше */
   priceRecheck?: boolean;
   /**
@@ -323,6 +325,19 @@ export function createPayments(deps: PaymentsDeps) {
     }
   }
 
+  /** А2: скидка на печать семье центра; без печати в корзине в базу не ходим. Сбой — как у rodOf. */
+  async function centerPrintFor(i: Pick<CartInput, "familyId" | "items">, strict = false): Promise<{ centerPrint?: CenterPrintOffer }> {
+    if (!deps.centerPrint || !i.items.some((it) => isPrintSku(it.sku))) return {};
+    try {
+      const centerPrint = await deps.centerPrint(i.familyId);
+      return centerPrint ? { centerPrint } : {};
+    } catch (e) {
+      if (strict) throw e;
+      console.warn("[payments] скидка центра на печать:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+      return {};
+    }
+  }
+
   /**
    * Р6а: заказ с ценой Рода оплачивать можно, только пока место или зачёт за ним. Перехватили (две оплаты в один миг) — заказ закрываем:
    * экран обновится и покажет нынешнюю цену. Заказ без скидки Рода проходит как раньше.
@@ -345,7 +360,7 @@ export function createPayments(deps: PaymentsDeps) {
     const [book, ents, legacy] = await Promise.all([deps.priceBook(at), store.entitlementsOf(i.familyId), store.legacyOrders(i.familyId)]);
     const owned = await ownedBooks(i.familyId, ents, legacy, book);
     const org = i.orgRef ? { ref: i.orgRef, prices: await store.orgPrices(i.orgRef, at.toISOString()) } : null;
-    const input = { items: i.items, book, paidBooks: (await countBooks(i.familyId, owned)) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null, ...(await rodOf(i, strict)) };
+    const input = { items: i.items, book, paidBooks: (await countBooks(i.familyId, owned)) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null, ...(await rodOf(i, strict)), ...(await centerPrintFor(i, strict)) };
     return { input, q: quote(input) };
   }
 
@@ -449,7 +464,7 @@ export function createPayments(deps: PaymentsDeps) {
       }
     }
     const org = i.orgRef ? { ref: i.orgRef, prices: await store.orgPrices(i.orgRef, at.toISOString()) } : null;
-    const input = { items: i.items, book, paidBooks: (await countBooks(i.familyId, owned)) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null, ...(await rodOf(i)) };
+    const input = { items: i.items, book, paidBooks: (await countBooks(i.familyId, owned)) + (i.payerBooks ?? 0), owned, community: i.community ?? null, org, promo: i.promo ?? null, ...(await rodOf(i)), ...(await centerPrintFor(i)) };
     const q = quote(input);
     if (i.expectKzt !== undefined && i.expectKzt !== q.amountKzt) throw deps.priceRecheck ? changed(input, q, i.expectKzt) : PaymentError.of("not_sellable", "api.pay.busy");
     // Л1f: промокод (Р6а: или зачёт Рода) закрыл всю сумму — заказ на 0 ₸ без провайдера (режим promo); оплачивается сразу (createPayment)

@@ -14,7 +14,7 @@ import { COMMUNITY_PCT, skuOfPlan, type PriceBook } from "@/lib/payments/catalog
 import { editionItemFor, type OwnedBook } from "@/lib/payments/books";
 import { EditionCompare } from "@/components/edition/EditionCompare";
 import { selectable, RECOMMENDED, EDITION_PLAN, type EditionCard } from "@/components/edition/edition-view";
-import { quote } from "@/lib/payments/pricing";
+import { isCenterPrintRule, quote, type CenterPrintOffer } from "@/lib/payments/pricing";
 import { expects, rodInputs, type RodView } from "@/lib/payments/rod/view";
 import { useT } from "@/lib/i18n/client";
 import { phrase } from "@/lib/i18n/phrases";
@@ -77,6 +77,7 @@ export function CheckoutForm({
   promo,
   editions,
   rod = null,
+  centerPrint = null,
   recheck = false,
   refundNote = false,
   v3 = false,
@@ -115,6 +116,8 @@ export function CheckoutForm({
   editions?: { cards: EditionCard[] };
   /** Р6б (флаг rod_discount): скидка и зачёт Рода — в итог; сумма с экрана уходит с заказом. Нет — экран и запрос как раньше */
   rod?: RodView | null;
+  /** А2 (флаг centers_v1): семья центра — печать со скидкой, без кода. Нет — экран как раньше */
+  centerPrint?: CenterPrintOffer | null;
   /** П2 (#1762, флаг price_recheck): сумма с экрана уходит с заказом; цена изменилась — показываем новую и ждём согласия */
   recheck?: boolean;
   /** П2 (#1055, флаг refund_second_book): под скидкой второй книги — что будет при возврате первой */
@@ -174,6 +177,7 @@ export function CheckoutForm({
           ...(v2.ownedBooks ? { owned: v2.ownedBooks } : {}),
           community: community ? { ref: community.ref, pct: COMMUNITY_PCT } : null,
           ...rodInputs(rod),
+          centerPrint,
         })
       : null;
   // Л1f: промокод взял позицию — итог из расчёта сервера (тот же quote, с правилами кода)
@@ -538,7 +542,7 @@ export function CheckoutForm({
         )}
         {discount && restDiscount > 0 && (
           <p className="flex items-baseline justify-between text-sm">
-            <span className="text-ink-soft">{discount.rule === "second_book" ? t("pay.secondBook") : discount.rule === "rod" ? t("pay.rod.book") : t("pay.community.label")}</span>
+            <span className="text-ink-soft">{discount.rule === "second_book" ? t("pay.secondBook") : discount.rule === "rod" ? t("pay.rod.book") : isCenterPrintRule(discount.rule) || discount.centerPrint ? t("pay.centerPrint") : t("pay.community.label")}</span>
             <span className="text-jade">−{formatKzt(restDiscount)}</span>
           </p>
         )}

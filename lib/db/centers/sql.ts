@@ -3,8 +3,10 @@ import "server-only";
 import type { OrgBookRow, OrgBrandRow, OrgRow } from "@/lib/types";
 import { giftHeld, holdBook, sqlLedger } from "@/lib/centers/balance";
 import { archiveOf, nextShow } from "@/lib/centers/consent";
-import { AKNC, isOrgId } from "@/lib/centers/ids";
+import { isKioskSource } from "@/lib/centers/books";
+import { AKNC, isOrgId, orgIdOf } from "@/lib/centers/ids";
 import { CENTER, SHOW_TEXT_VERSION } from "@/lib/centers/settings";
+import { withCenterExtras } from "@/lib/source-rules";
 import { finishFamily, insertFamily } from "../family/sql";
 import { SqlTokenRows } from "../family/tokens-sql";
 import { routedRegion } from "../index";
@@ -14,6 +16,8 @@ import { tokenConfig, TokenService } from "../tokens";
 import { returnDeleted } from "./money/returns";
 import { livesHere, ofCenter } from "./query";
 import { BOOK_COLS, CenterBookError, type BookLock, type CenterActor, type CenterStore, type CreatedBook, type NewCenterBook, type ShowChange } from "./types";
+
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 export const ORG_COLS = [
   "id", "name", "kind", "country", "city", "status", "contact_enc", "data_region", "tz", "billing", "pin_login", "book_seq", "setup_step", "created_by",
@@ -108,6 +112,18 @@ export class SqlCenterStore implements CenterStore {
     return row ? { orgId: row.org_id, custody: row.custody as BookLock["custody"] } : null;
   }
 
+  async cameFrom(familyId: string) {
+    if (!UUID.test(familyId)) return null;
+    const f = await this.db
+      .selectFrom("families")
+      .leftJoin("org_books", "org_books.family_id", "families.id")
+      .leftJoin("org_families", "org_families.family_id", "families.id")
+      .select(["families.source", "org_books.org_id", "org_families.org_ref"])
+      .where("families.id", "=", familyId)
+      .executeTakeFirst();
+    return f ? (f.org_id ?? (isKioskSource(f.source) ? AKNC : orgIdOf(f.org_ref))) : null;
+  }
+
   // ---------------- запись ----------------
 
   async ensureRow(familyId: string) {
@@ -179,7 +195,9 @@ export class SqlCenterStore implements CenterStore {
       const show = input.show ?? { staff: false, screen: false };
       const kiosk = orgId === AKNC && !input.ownerId;
       const token = newToken();
-      const fam = await insertFamily(tx, input.family, {
+      // А2: АКНЦ уже на балансе — сказка и язык открыты и новой книге (lib/source-rules.ts)
+      const labs = kiosk && org.billing === "balance" ? { labs: withCenterExtras(input.family.labs) } : {};
+      const fam = await insertFamily(tx, { ...input.family, ...labs }, {
         token,
         dataRegion: routedRegion(org.data_region), // §3.8: книги центра живут там же, где центр
         source: kiosk ? "kiosk" : "family",
@@ -312,15 +330,16 @@ export async function bookClaimed(tx: DbOrTx, familyId: string, at: string): Pro
  * после — удаление, которое не состоялось, строку не трогает.
  */
 export async function bookOfDeleted(tx: DbOrTx, familyId: string): Promise<() => Promise<void>> {
-  const id = (await tx.selectFrom("org_books").select("id").where("family_id", "=", familyId).executeTakeFirst())?.id;
+  // charge_family_id: семья отвязала книгу до первой главы, а теперь удаляет — отложенная книга тоже вернётся на баланс (А2)
+  const id = (await tx.selectFrom("org_books").select("id").where((eb) => eb.or([eb("family_id", "=", familyId), eb("charge_family_id", "=", familyId)])).executeTakeFirst())?.id;
   const money = id ? await returnDeleted(tx, id) : null; // Ц7: первой главы не было — книга вернётся на баланс
-  const row = id ? await tx.selectFrom("org_books").select("id").where("id", "=", id).forUpdate().executeTakeFirst() : undefined;
+  const row = id ? await tx.selectFrom("org_books").select(["id", "detached_at"]).where("id", "=", id).forUpdate().executeTakeFirst() : undefined;
   return async () => {
     if (!row) return;
     await money?.();
     await tx
       .updateTable("org_books")
-      .set({ family_id: null, custody: "detached", link_open: false, show_staff: false, show_screen: false, detached_at: new Date().toISOString() })
+      .set({ family_id: null, custody: "detached", link_open: false, show_staff: false, show_screen: false, detached_at: row.detached_at ?? new Date().toISOString(), charge_family_id: null })
       .where("id", "=", row.id)
       .execute();
     // Ц5: от книги остаётся «Книга № N» — и в списке старейшин её имени и телефона быть не должно

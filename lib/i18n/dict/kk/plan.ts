@@ -23,6 +23,7 @@ export const plan: Partial<Record<keyof typeof RU, string>> = {
   "shop.print.ordered": "Баспа кітапқа тапсырыс берілді",
   "shop.print.credit": "{note}. Цифрлық кітапқа төленген {credit} есепке аламыз",
   "shop.print.cta": "«{title}» баспасына тапсырыс беру · {price}",
+  "shop.print.center": " · орталық отбасыларына −{pct} %",
   "shop.langs.current": "Кітабыңыздың тілдері",
   "shop.langs.change": "Кітап тілін ауыстыру",
   "shop.langs.changeNote": "Бірінші тарауға дейін кітап тілі тегін ауыстырылады — кітап бетінде",

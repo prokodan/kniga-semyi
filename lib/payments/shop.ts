@@ -7,7 +7,7 @@ import { bookRelation, editionItemFor, isDigitalSku, isPrintSku } from "./books"
 import { skuOfPlan, type PriceBook } from "./catalog";
 import type { AddLangOffer } from "./langs";
 import { formatKzt, type Plan } from "./plans";
-import { quote } from "./pricing";
+import { isCenterPrintRule, quote, type CenterPrintOffer } from "./pricing";
 import { rodInputs, type RodView } from "./rod/view";
 import type { Locale } from "@/lib/i18n/locales";
 import { phrase } from "@/lib/i18n/phrases";
@@ -39,6 +39,8 @@ export interface TariffInput {
   paidBooks: number;
   /** Р6б (флаг rod_discount): скидка и зачёт Рода; нет — цены как раньше */
   rod?: RodView | null;
+  /** А2 (флаг centers_v1): семья центра — печать со скидкой; нет — цены как раньше */
+  centerPrint?: CenterPrintOffer | null;
 }
 
 /** Р6б: цена строки уже с зачётом Рода — сказать, сколько он взял. */
@@ -47,10 +49,10 @@ export const withRodCredit = (t: T, note: string, kzt: number): string => (kzt >
 const checkoutHref = (token: string, planId: string) => `/checkout/${encodeURIComponent(token)}?plan=${encodeURIComponent(planId)}`;
 
 /** Цена строки тем же расчётом, что экран оплаты и сервер (зачёт, «вторая книга»). */
-function priced(i: TariffInput, sku: string): { total: number; credit: number; rule: string | null; rodCredit: number } {
-  const q = quote({ items: [{ sku }], book: i.book, paidBooks: i.paidBooks, owned: i.owned, ...rodInputs(i.rod) });
+function priced(i: TariffInput, sku: string): { total: number; credit: number; rule: string | null; rodCredit: number; byCenter: boolean } {
+  const q = quote({ items: [{ sku }], book: i.book, paidBooks: i.paidBooks, owned: i.owned, ...rodInputs(i.rod), centerPrint: i.centerPrint });
   const line = q.lines[0]!;
-  return { total: line.totalKzt, credit: line.creditKzt ?? 0, rule: line.rule, rodCredit: line.rodCreditKzt ?? 0 };
+  return { total: line.totalKzt, credit: line.creditKzt ?? 0, rule: line.rule, rodCredit: line.rodCreditKzt ?? 0, byCenter: isCenterPrintRule(line.rule) || Boolean(line.centerPrint) };
 }
 
 /**
@@ -118,9 +120,9 @@ export function printRows(i: TariffInput, locale: Locale = "ru"): ShopRow[] {
       if (rel.kind === "owned") {
         return isPrintSku(rel.sku) && rel.sku === sku ? [{ id: p.id, title: q(p.title), note: t("shop.print.ordered"), state: "owned", cta: null, href: null, priceKzt: null, creditKzt: 0 }] : [];
       }
-      const { total, credit, rodCredit } = priced(i, sku);
+      const { total, credit, rodCredit, byCenter } = priced(i, sku);
       const base = credit > 0 ? t("shop.print.credit", { note: phrase(locale, p.note), credit: formatKzt(credit) }) : phrase(locale, p.note);
-      const note = withRodCredit(t, base, rodCredit);
+      const note = withRodCredit(t, base, rodCredit) + (byCenter ? t("shop.print.center", { pct: i.centerPrint!.pct }) : "");
       return [{ id: p.id, title: q(p.title), note, state: "buy", cta: t("shop.print.cta", { title: phrase(locale, p.title), price: formatKzt(total) }), href: checkoutHref(i.token, p.id), priceKzt: total, creditKzt: credit }];
     });
 }

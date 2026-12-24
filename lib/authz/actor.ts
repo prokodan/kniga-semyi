@@ -65,5 +65,6 @@ export function tabletActor(s: TabletSession, now: Date = new Date()): Actor | n
 /** Админский режим: cookie выдана этому же сотруднику и право orgs_manage у него есть сейчас. */
 export function supportActor(pass: SupportPass | null, staff: Actor | null): Actor | null {
   if (!pass || !staff || !("staffId" in staff) || staff.staffId !== pass.staffId || can(staff, { action: "orgs_manage" }) !== "ok") return null;
-  return { kind: "center", orgId: pass.orgId, role: "org_support", via: "support", supportId: staff.staffId };
+  const actor = { kind: "center", orgId: pass.orgId, role: "org_support", via: "support", supportId: staff.staffId } as const;
+  return staff.kind === "superadmin" && staff.via === "staff" ? { ...actor, superadmin: true, fresh: staff.fresh === true } : actor;
 }

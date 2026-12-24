@@ -62,7 +62,7 @@
 | Семья входит по ссылке с токеном; в базе — хэш `HMAC-SHA256(TOKEN_PEPPER, токен)`, виды `family` и `kiosk`, отзыв и перевыпуск | `lib/db/token-core.ts`, `lib/db/token-service.ts`, миграция `20261209200000_family_tokens.sql` |
 | Токен приходит в пути (8 папок `[token]`) или в заголовке `x-family-token` (34 места); ручки зовут `requireFamily(token)` (21 вызов) | `app/api/_family/http.ts` |
 | Почта не собирается: на `/start` есть необязательное поле `contact` — свободный текст до 160 знаков | `app/api/families/route.ts` |
-| Админка — `ADMIN_PIN` (cookie `ks_admin`), центр — `CENTER_PIN` (cookie `ks_center`, 12 ч), киоск — `KIOSK_PIN` | `app/admin/ai/_lib/session.ts`, `app/api/center/_lib/session.ts`, `app/api/kiosk/_lib/pin.ts` |
+| Админка — `ADMIN_PIN` (cookie `ks_admin`), центр — `CENTER_PIN` (cookie `ks_center`, 12 ч; с флагом `centers_v1` вход только на `/center/aknc`), киоск — `KIOSK_PIN` | `app/admin/ai/_lib/session.ts`, `app/api/center/_lib/session.ts`, `app/api/kiosk/_lib/pin.ts` |
 | Лимит перебора: 5 неверных PIN за 10 минут с IP, таблица `pin_attempts` (хэш IP), чистая функция окна `limitFrom` | `app/admin/ai/_lib/attempts.ts` |
 | Журнал `access_log` (только добавление) и порт записи | миграция `20261209180000_access_log.sql`, `lib/db/access-log.ts` |
 | `Referrer-Policy: no-referrer` на маршрутах с токеном | `lib/security-headers.ts` |

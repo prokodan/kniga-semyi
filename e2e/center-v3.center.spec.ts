@@ -4,7 +4,7 @@
 // Снимки — e2e-screens/center-v3/<ширина>/. Флаг выключен (e2e «как в проде») — спек пропускается.
 import { mkdirSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
-import { centerLogin, E2E_ENV, openCenterPin } from "./support";
+import { centerLogin, E2E_ENV } from "./support";
 
 const ON = E2E_ENV.FLAGS_ON.split(",").includes("design_v3");
 const WALNUT_DEEP = "rgb(33, 27, 24)";
@@ -39,8 +39,7 @@ for (const width of [390] as const) {
     test("вход, сводка, семьи, архив, волонтёры", async ({ page }) => {
       test.setTimeout(120_000);
       n = 0;
-      await page.goto("/center");
-      await openCenterPin(page); // Ц2: PIN — под свёрнутой строкой, главный вход — почта и код
+      await page.goto("/center/aknc"); // А2: форма общего кода АКНЦ; флаг centers_v1 выключен — адрес ведёт на /center
       await expect(page.getByLabel("PIN центра")).toBeVisible();
       await expect(page.locator("[data-center-v3] img[alt='memoroots']")).toBeVisible();
       await expect(page.getByRole("heading", { level: 1, name: "Кабинет центра" })).toHaveCSS("font-family", /Cormorant/);

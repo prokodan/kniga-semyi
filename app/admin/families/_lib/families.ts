@@ -5,6 +5,7 @@
 // семей из этой сборки не выходят.
 // Чистая сборка из строк — без next/* и без базы, проверяется тестами. Загрузка строк — ./load.ts.
 import { EXTRA_OPTIONS, formatKzt, planOfOrder, PRODUCT_TITLES } from "@/lib/payments/plans";
+import { isCenterPrintRule } from "@/lib/payments/pricing";
 import { BLOCKS } from "@/content/questions/blocks";
 import { spineGaps, type SpineGap, type SpineState } from "@/lib/interview/spine";
 import { canSeeFamily, familyTitle } from "@/lib/privacy/label";
@@ -218,7 +219,7 @@ export function priceOfOrderV2(o: OrderV2Pick): FamilyPrice {
         : o.status === "refunded" && back > 0 && back < (Number(o.amount_kzt) || 0)
           ? `возврат ${formatKzt(back)}, удержана скидка второй книги` // П2 (#1055)
           : (ORDER_V2_STATUS[o.status] ?? o.status);
-  const discount = o.discount_kzt > 0 ? ` (−${formatKzt(o.discount_kzt)}${o.discount_rule ? `, ${RULE_RU[o.discount_rule] ?? o.discount_rule}` : ""})` : "";
+  const discount = o.discount_kzt > 0 ? ` (−${formatKzt(o.discount_kzt)}${o.discount_rule ? `, ${RULE_RU[o.discount_rule] ?? (isCenterPrintRule(o.discount_rule) ? "печать семье центра" : o.discount_rule)}` : ""})` : "";
   return {
     plan: `${main?.title ?? "заказ"}${discount}`,
     extras: rest,

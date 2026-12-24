@@ -4,6 +4,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryFamilyStore } from "@/lib/db/access";
 import type { Db } from "@/lib/db/sql/core";
+import { SqlFamilyDeleteRows } from "@/lib/db/family-delete/sql";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
 import { MemoryHandoverStore, SqlHandoverStore, type HandoverStore } from "../handover";
 import { MemoryCenterStore } from "../memory";
@@ -30,6 +31,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllEnvs());
 
 const manager = { kind: "manager" as const, ref: null };
+const longAgo = () => new Date(Date.now() - 100 * 86_400_000).toISOString();
 const now = () => new Date().toISOString();
 const book = (over: Partial<NewCenterBook> = {}): NewCenterBook => ({
   family: { name: "Книга", gift_date: null, contact: null, photo: null, storyteller: { name: "Рассказчик", name_ko: null, birth_year: 1941, birth_place: null } },
@@ -48,6 +50,9 @@ interface Made {
   org(): Promise<string>;
   account(): Promise<string>;
   chapter(familyId: string): Promise<void>;
+  remove(familyId: string): Promise<void>;
+  /** Подарок начали 100 дней назад */
+  old(linkId: string): Promise<void>;
 }
 
 function memory(): Made {
@@ -81,6 +86,8 @@ function memory(): Made {
     org: async () => center.addOrg({ id: orgId(), name: "Пример", billing: "balance" }).id,
     account: async () => randomUUID(),
     chapter: async (f) => void chapters.set(f, now()),
+    remove: (f) => center.detachDeleted(f, chapters.get(f) ?? null),
+    old: async (id) => void Object.assign(center.links.get(id)!, { started_at: longAgo() }),
   };
 }
 
@@ -97,6 +104,8 @@ function kysely(): Made {
     account: () => testAccount(pg),
     chapter: async (f) =>
       void (await pg.query("insert into book_chapters (family_id, storyteller_id, block, lang, status, source_hash) select $1, id, 'roots', 'ru', 'ready', 'x' from storytellers where family_id = $1", [f])),
+    remove: async (f) => void (await new SqlFamilyDeleteRows(db).deleteFamily(f, false)),
+    old: async (id) => void (await pg.query("update org_links set started_at = $2 where id = $1", [id, longAgo()])),
   };
 }
 
@@ -166,14 +175,61 @@ describe.each([
     expect(await rest(org)).toEqual([1, 0, 1]);
   });
 
-  it("отвязка до первой главы: книга остаётся у семьи оплаченной, поэтому списана один раз, а не возвращена", async () => {
+  // А2: решение Данила — отвязка сама по себе ничего не списывает
+  it("отвязка до первой главы: книга отложена, а списана один раз — после первой главы", async () => {
     const org = await fill(2);
     const { book: b } = await m.center.createBook(org, book());
     const owner = await hand(org, b.family_id!);
     expect(await m.store.detach(b.family_id!, owner)).toMatchObject({ number: b.number });
-    expect(await m.money.charge(100)).toMatchObject({ spent: 1 });
+    expect(await m.money.charge(100)).toMatchObject({ spent: 0, returned: 0 });
+    expect(await rest(org)).toEqual([1, 1, 0]);
+
+    await m.chapter(b.family_id!);
+    const both = await Promise.all([m.money.charge(100), m.money.charge(100)]);
+    expect(both.reduce((n, d) => n + d.spent, 0)).toBe(1);
     expect(await m.money.charge(100)).toMatchObject({ spent: 0 });
     expect(await rest(org)).toEqual([1, 0, 1]);
+  });
+
+  it("отвязка до первой главы: центр книгу не видит и вернуть её на баланс не может", async () => {
+    const org = await fill(1);
+    const { book: b } = await m.center.createBook(org, book());
+    const owner = await hand(org, b.family_id!);
+    await m.store.detach(b.family_id!, owner);
+    const later = new Date(Date.now() + 200 * 86_400_000).toISOString();
+    expect(await m.money.waiting(org, later)).toEqual([]);
+    expect(await m.money.releaseBook(org, b.id, later, manager)).toBe(false);
+    expect(await m.center.familyIds(org)).toEqual([]);
+    expect(JSON.stringify(await m.money.history(org, 100))).not.toContain(b.family_id!);
+    expect(await rest(org)).toEqual([0, 1, 0]);
+  });
+
+  it("отвязана, потом удалена семьёй до первой главы — книга вернулась на баланс, глава была — списана", async () => {
+    const org = await fill(2);
+    const [a, b] = [(await m.center.createBook(org, book())).book, (await m.center.createBook(org, book())).book];
+    for (const x of [a, b]) await m.store.detach(x.family_id!, await hand(org, x.family_id!));
+    await m.chapter(b.family_id!);
+    await m.remove(a.family_id!);
+    await m.remove(b.family_id!);
+    expect(await m.money.charge(100)).toMatchObject({ spent: 0, returned: 0 });
+    expect(await rest(org)).toEqual([1, 0, 1]);
+  });
+
+  it("подарок отвязан до первой главы: отозвать его нельзя и через 90 дней, списание — после главы", async () => {
+    const org = await fill(1);
+    const l = link();
+    await m.money.createGift(org, l, manager);
+    const me = await m.account();
+    const { book: b } = await m.center.createBook(org, book({ origin: "gift", pay: "gift", linkId: l.id, ownerId: me }));
+    expect(await m.store.detach(b.family_id!, me)).not.toBeNull();
+    await m.old(l.id);
+    expect(await m.money.charge(100)).toMatchObject({ spent: 0, returned: 0 });
+    expect(await m.money.revokeGift(org, l.id, manager)).toBe("started");
+    expect(await rest(org)).toEqual([0, 1, 0]);
+    await m.chapter(b.family_id!);
+    expect(await m.money.charge(100)).toMatchObject({ spent: 1 });
+    expect((await m.money.links(org))[0]!.status).toBe("spent");
+    expect(await rest(org)).toEqual([0, 0, 1]);
   });
 
   it("90-й день: остаток не сгорает и не уходит в минус", async () => {

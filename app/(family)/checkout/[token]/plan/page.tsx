@@ -20,6 +20,7 @@ import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { OwnerPaysPage } from "../../../_ui/OwnerPays";
 import { TaleBuy } from "../../../extras/[token]/TaleBuy";
 import { getT } from "@/lib/i18n/server";
+import { centerPrintScreen } from "@/lib/centers/print-price";
 import { orgCodeForFamily } from "@/lib/community/server";
 import { OrgCodeNote } from "@/components/community/OrgNote";
 import type { T } from "@/lib/i18n/translate";
@@ -69,7 +70,7 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
   // Л3 (#1185, флаг accounts_v1): книга по ссылке-приглашению центра — строка «код центра −15 % подставится при оплате»
   // А4 (флаг audiobook_v1, #1518): раздел «Аудиокнига» — при любой версии книги и без версии
   const abOn = audiobookOn(family);
-  const [book, owned, paidBooks, langPrice, tale, orgCode, ab, rodAll] = await Promise.all([
+  const [book, owned, paidBooks, langPrice, tale, orgCode, ab, rodAll, centerPrint] = await Promise.all([
     loadPriceBook(p.store),
     ownedBooks(family.id),
     paidBooksCount(family.id),
@@ -78,9 +79,10 @@ export default async function PlanPage({ params }: { params: Promise<{ token: st
     orgCodeForFamily(family.id),
     abOn ? audiobookShop(family).catch((e: unknown) => (console.warn(`[plan] аудиокнига: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`), null)) : Promise.resolve(null),
     rodScreenAll(family.id), // Р6б (флаг rod_discount): null — цены и строки как раньше
+    centerPrintScreen(family.id), // А2 (флаг centers_v1): null — печать по обычной цене
   ]);
   const rod = rodForItem(rodAll, BOOK_ITEM);
-  const tariff = { token, plans: plansFrom(book), book, owned, paidBooks, rod };
+  const tariff = { token, plans: plansFrom(book), book, owned, paidBooks, rod, centerPrint };
   const digital = digitalRows(tariff, locale);
   // Х3 (#1503, флаг book_editions): над строками тарифа — карточки версий (как стена и оплата), цена — тем же расчётом, что итог;
   // после печати карточек нет (цифра входит в печать), книга без версии — только прежние строки тарифа

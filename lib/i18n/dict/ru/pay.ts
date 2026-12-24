@@ -23,6 +23,7 @@ export const pay = {
   "pay.credit.upgrade": "Зачтён уже оплаченный тариф",
   "pay.credit.digital": "Зачтена оплаченная цифровая книга",
   "pay.secondBook": "Вторая книга",
+  "pay.centerPrint": "Печать для семей центра",
   "pay.secondBook.refund": "Если потом вернёте первую книгу, из возврата вычтем эту скидку.",
   // Р6б (флаг rod_discount, ROD.md §11): скидка и зачёт Рода
   "pay.rod.book": "Книга Рода",

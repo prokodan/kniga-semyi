@@ -9,6 +9,8 @@ export const isDigital = (sku: string): boolean => /^center\.book(?:\.\d+)?$/.te
 const GIVES: Readonly<Record<string, Units>> = {
   "center.print": { book: 1, print: 1 },
   "center.set": { book: 1, print: 1, audio: 1 },
+  // А2: доплата за печать уже записанной книги — цифровая у неё есть
+  "center.print.add": { print: 1 },
   "center.audio": { audio: 1 },
   "extra.tale2": { tale: 1 },
   "extra.lang": { lang: 1 },

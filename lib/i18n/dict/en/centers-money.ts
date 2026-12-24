@@ -194,4 +194,5 @@ export const centersMoney: Record<keyof typeof RU, string> = {
   "ce.log.a.book_released": "Book back on the balance",
   "ce.log.a.book_spent": "First chapter ready, book used",
   "ce.log.a.balance_adjusted": "The memoroots team changed the balance",
+  "ce.log.a.balance_started": "The centre moved to a balance",
 };

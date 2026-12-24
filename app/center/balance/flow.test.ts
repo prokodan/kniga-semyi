@@ -53,6 +53,7 @@ vi.mock("@/lib/centers/money-mail", () => ({ mailManagers: (org: unknown, kind: 
 const staff: { current: { row: Record<string, unknown>; fresh: boolean } | null } = { current: null };
 vi.mock("@/lib/staff/server", async (real) => ({ ...(await real<object>()), currentStaff: async () => staff.current, staffOn: () => true, staffGrants: async () => [], staffHasSuperadmin: async () => true, pinFallbackOn: () => true }));
 
+import { startBalanceAction } from "@/app/admin/centers/[id]/actions";
 import { adjustAction, paidAction } from "@/app/admin/centers/invoices/actions";
 import { ADMIN_COOKIE, makeSessionToken } from "@/app/admin/ai/_lib/pin";
 import { GET as invoicePdf } from "@/app/api/center/invoices/[id]/pdf/route";
@@ -109,11 +110,11 @@ const rest = async (org = A) => {
   return [b?.available ?? 0, b?.held ?? 0];
 };
 
-async function html(file: string, search: Record<string, string> = {}): Promise<string> {
+async function html(file: string, search: Record<string, string> = {}, params: Record<string, string> = {}): Promise<string> {
   const { default: Page } = (await import(/* @vite-ignore */ path.join(process.cwd(), file))) as { default: (p: unknown) => ReactElement };
   const errors: string[] = [];
   try {
-    const stream = await renderToReadableStream(createElement(Page as never, { params: Promise.resolve({}), searchParams: Promise.resolve(search) }), { onError: (e: unknown) => void errors.push(e instanceof Error ? e.message : "ошибка") });
+    const stream = await renderToReadableStream(createElement(Page as never, { params: Promise.resolve(params), searchParams: Promise.resolve(search) }), { onError: (e: unknown) => void errors.push(e instanceof Error ? e.message : "ошибка") });
     await stream.allReady;
     return errors[0] ?? (await new Response(stream).text());
   } catch (e) {
@@ -231,6 +232,28 @@ describe("«Купить книги» → счёт → «Оплачено»", ()
     expect(await change({ n: "-2", reason: "проверка" })).toContain("убавили 2 книги");
     expect(await change({ kind: "grant", n: "-1", reason: "проверка" })).toContain("только исправлением");
     expect(await rest()).toEqual([3, 0]);
+  });
+});
+
+describe("АКНЦ переходит на баланс (А2)", () => {
+  const press = (id = "aknc") => went(startBalanceAction(form({ id })));
+  const card = () => html("app/admin/centers/[id]/page.tsx", {}, { id: "aknc" });
+
+  it("кнопка — суперадмину со свежим кодом; второй раз книг не прибавит; чужому центру её нет", async () => {
+    jar.set(ADMIN_COOKIE, makeSessionToken(ENV.ADMIN_PIN));
+    expect(await card()).toContain('data-testid="admin-center-balance"');
+    expect(await press()).toContain("Нет прав");
+    superadmin(false);
+    expect(await press()).toContain("Подтвердите вход");
+    expect(center.orgs.get("aknc")!.billing).toBe("free");
+
+    superadmin(true);
+    expect(await press(A)).toContain("только для АКНЦ");
+    expect(await press()).toContain("10 книг");
+    expect(await rest("aknc")).toEqual([10, 0]);
+    expect(await press()).toContain("уже на балансе");
+    expect(await rest("aknc")).toEqual([10, 0]);
+    expect(await card()).not.toContain('data-testid="admin-center-balance"');
   });
 });
 

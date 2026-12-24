@@ -5,15 +5,13 @@ import { E2E_ENV, holdScripts } from "./support";
 
 const FORMS = [
   { name: "киоск", path: "/kiosk", label: "PIN волонтёра", pin: E2E_ENV.KIOSK_PIN },
-  { name: "кабинет центра", path: "/center", label: "PIN центра", pin: E2E_ENV.CENTER_PIN },
+  { name: "кабинет центра", path: "/center/aknc", label: "PIN центра", pin: E2E_ENV.CENTER_PIN },
 ] as const;
 
 for (const form of FORMS) {
   test(`${form.name}: PIN, набранный до гидрации, включает «Войти»`, async ({ page }) => {
     const release = await holdScripts(page);
     await page.goto(form.path, { waitUntil: "commit" });
-    // Ц2: в кабинете PIN — под свёрнутой строкой; раскрывается и без скриптов (<details>)
-    if (form.path === "/center") await page.getByTestId("center-pin-open").click();
     const field = page.getByLabel(form.label);
     const enter = page.getByRole("button", { name: "Войти", exact: true });
     await field.fill(form.pin);

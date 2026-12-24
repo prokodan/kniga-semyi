@@ -46,12 +46,15 @@ interface Made {
   consents(familyId: string): Promise<{ staff: boolean; screen: boolean; by: string }[]>;
   /** Ц7: ссылка «в подарок» — без неё книгу за счёт подарка не начать */
   gift(orgId: string): Promise<string>;
+  /** Книга начата по ссылке-приглашению центра (org_families) */
+  invite(familyId: string, ref: string): Promise<void>;
 }
 
 function memory(): Made {
   const families = new MemoryFamilyStore();
   const owners = new Map<string, string>();
   const grants: NewEntitlement[] = [];
+  const invited = new Map<string, string>();
   const store = new MemoryCenterStore({
     families: () => families.families,
     create: () => families,
@@ -59,6 +62,7 @@ function memory(): Made {
     setOwner: (f, a) => void owners.set(f, a),
     consents: () => ({ add: async () => undefined }) as never,
     grant: async (g) => void grants.push(g),
+    invitedBy: async (f) => invited.get(f) ?? null,
   });
   for (const id of [A, B]) store.addOrg({ id, name: id, billing: "free" });
   store.addOrg({ id: "cbalance000001", name: "С балансом" });
@@ -85,6 +89,7 @@ function memory(): Made {
       store.links.set(id, { id, org_id: orgId, kind: "gift", token_hmac: id, recipient_enc: null, status: "created", org_book_id: null, created_by: null, created_at: "", ...none });
       return id;
     },
+    invite: async (f, ref) => void invited.set(f, ref),
   };
 }
 
@@ -107,6 +112,7 @@ function kysely(): Made {
     consents: async (f) =>
       (await pg.query<{ staff: boolean; screen: boolean; by: string }>("select c.staff, c.screen, c.by from org_show_consents c join org_books b on b.id = c.org_book_id where b.family_id = $1 order by c.at", [f])).rows,
     gift: async (orgId) => (await pg.query<{ id: string }>("insert into org_links (org_id, kind, token_hmac) values ($1, 'gift', $2) returning id", [orgId, crypto.randomUUID()])).rows[0]!.id,
+    invite: async (f, ref) => void (await pg.query("insert into org_families (family_id, org_ref) values ($1, $2)", [f, ref])),
   };
 }
 
@@ -212,8 +218,21 @@ describe.each([
     expect(await m.store.setShow(A, id, { staff: true, screen: null, by: "owner", actor })).toMatchObject({ show_staff: true });
   });
 
+  it("А2: чья семья — книга центра, старая книга АКНЦ, ссылка-приглашение; обычная — ничья", async () => {
+    const made = await m.store.createBook(A, book());
+    expect(await m.store.cameFrom(made.book.family_id!)).toBe(A);
+    await m.own(made.book.family_id!, await m.account()); // передана семье — всё равно семья центра
+    expect(await m.store.cameFrom(made.book.family_id!)).toBe(A);
+    expect(await m.store.cameFrom(await m.kiosk(false))).toBe(AKNC);
+    const own = (await m.families.createFamily(elder)).family.id;
+    expect(await m.store.cameFrom(own)).toBeNull();
+    await m.invite(own, "akcc");
+    expect(await m.store.cameFrom(own)).toBe(AKNC);
+    expect(await m.store.cameFrom("не id")).toBeNull();
+  });
+
   it("по id книги отвечают только функции из CENTER_BY_FAMILY; бренд и центр по чужому коду — null", async () => {
-    expect([...CENTER_BY_FAMILY].sort()).toEqual(["ensureRow", "lockOf", "rowsOf"]);
+    expect([...CENTER_BY_FAMILY].sort()).toEqual(["cameFrom", "ensureRow", "lockOf", "rowsOf"]);
     expect(await m.store.org("cnobody0000001")).toBeNull();
     expect(await m.store.brand("cnobody0000001")).toBeNull();
     expect(await m.store.org(AKNC)).toMatchObject({ id: AKNC, name: "АКНЦ", status: "active", billing: "free", pin_login: true });

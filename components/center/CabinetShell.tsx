@@ -87,7 +87,7 @@ export async function CabinetShell({ title, section, signedIn, demo, children }:
           <header className={CV3.header}>
             <h1 className={`${CV3.h1} min-w-0 flex-1 basis-48 break-words`}>{title}</h1>
             {org && org.status !== "active" && <StatusChip status={STATUS.org[org.status]} t={t} />}
-            {signedIn && actor?.via === "pin" ? <LogoutButton v3 /> : null}
+            {signedIn && actor?.via === "pin" ? <LogoutButton v3 back="/center/aknc" /> : null}
           </header>
           {pills && (
             <nav className={CV3.tabs} aria-label={t("ce.nav.aria")}>

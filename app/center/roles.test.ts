@@ -55,6 +55,7 @@ import { makeSupportPass } from "@/lib/centers/support-token";
 import { memoryCenterStore, type MemoryCenterStore } from "@/lib/db/centers";
 import { memoryDeskStore, type MemoryDeskStore } from "@/lib/db/centers/desk";
 import { EXAMPLE_A as A, EXAMPLE_B as B } from "@/lib/db/centers/example";
+import { staffStore } from "@/lib/db/staff";
 import type { MemberRole } from "@/lib/types";
 
 const AUTH = "roles-test-auth-pepper-0123456789abcdef";
@@ -147,15 +148,16 @@ const PAGES: Record<string, string> = {
   "app/center/help/page.tsx": "ms",
   "app/center/settings/page.tsx": "mt",
   "app/center/settings/brand/page.tsx": "mt",
-  "app/center/settings/people/page.tsx": "mt",
-  "app/center/settings/log/page.tsx": "mt",
+  "app/center/settings/people/page.tsx": "m", // А2 (#1870): команде — только суперадмину, отдельный тест ниже
+  "app/center/settings/log/page.tsx": "m",
   "app/center/settings/leave/page.tsx": "m",
 };
 /** Прежний адрес раздела: эту роль он ведёт на новый. */
 const MOVED: Record<string, { who: string; to: string }> = { "app/center/families/page.tsx": { who: "ms", to: "/center/books" } };
 const EXTRAS = "app/center/books/[id]/extras/[kind]/page.tsx";
 /** Своя проверка: приглашение открывают по ссылке, древо и допы (Ц9) — отдельные тесты ниже, обращение — app/center/help/flow.test.ts (Ц8). */
-const OWN = ["app/center/join/[token]/page.tsx", "app/center/tree/[familyId]/page.tsx", "app/center/help/[id]/page.tsx", EXTRAS];
+const LOGIN = "app/center/aknc/page.tsx"; // А2: вход по общему коду АКНЦ — отдельный адрес, тест ниже
+const OWN = [LOGIN, "app/center/join/[token]/page.tsx", "app/center/tree/[familyId]/page.tsx", "app/center/help/[id]/page.tsx", EXTRAS];
 
 const files = (dir: string, name: string): string[] =>
   readdirSync(path.join(process.cwd(), dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${dir}/${e.name}`, name) : e.name === name ? [`${dir}/${e.name}`] : []));
@@ -234,6 +236,27 @@ describe("роль × страница", () => {
     }
   }, 30_000);
 
+  it("А2 (#1870): «Сотрудники» и журнал в админском режиме — суперадмину по коду с почты; почт центра он не видит", async () => {
+    vi.stubEnv("FLAGS_ON", `${ENV.FLAGS_ON},staff_v1`);
+    const people = await load("app/center/settings/people/page.tsx");
+    const log = await load("app/center/settings/log/page.tsx");
+    login([A, "manager"]);
+    const as = async (role: "superadmin" | "support", fresh: boolean) => {
+      const row = await staffStore()!.upsertStaff({ email_hmac: "h", email_enc: "enc", role, by: "test", at: new Date().toISOString() });
+      account.current = { accountId: randomUUID(), fresh, service };
+      jar.set(SUPPORT_COOKIE, makeSupportPass(AUTH, A, row.id));
+      return [await open(people), await open(log)] as const;
+    };
+    expect(await as("support", true)).toEqual(["404", "404"]);
+    const [stale, journal] = await as("superadmin", false);
+    expect(stale).toContain("people-reauth");
+    expect(stale).not.toContain("people-invite");
+    expect(journal).toContain("<h1");
+    const [fresh] = await as("superadmin", true);
+    expect(fresh).toContain("people-invite");
+    expect(fresh).not.toContain("@example.test");
+  }, 30_000);
+
   it("допы книги (Ц9): руководитель и сотрудник видят свою книгу, остальным — 404", async () => {
     vi.stubEnv("FLAGS_ON", `${ENV.FLAGS_ON},payments_v2,audiobook_v1,lang_kk,lang_change,tales_v2,book_any_lang`);
     const page = await load(EXTRAS);
@@ -261,6 +284,48 @@ describe("роль × страница", () => {
       else expect(html, file).toBe("404");
     }
   }, 30_000);
+});
+
+describe("А2: общий код АКНЦ — только по отдельному адресу", () => {
+  const home = () => load("app/center/page.tsx");
+  const byCode = () => load(LOGIN);
+
+  it("на /center про общий код и АКНЦ ни слова: ни гостю, ни вошедшему; вошедшему без центра — «Подключить центр»", async () => {
+    const guest = await open(await home());
+    expect(guest).toContain("auth-email");
+    account.current = { accountId: randomUUID(), fresh: true, service };
+    const mine = await open(await home());
+    for (const html of [guest, mine]) expect(html).not.toMatch(/center-pin|общему коду|АКНЦ|PIN центра/);
+    expect(mine).toContain('data-testid="center-none"');
+    expect(mine).toMatch(/<a[^>]*href="\/centers\/start"[^>]*>Подключить центр/);
+  });
+
+  it("по адресу АКНЦ — форма кода; вошли по коду или почтой — сразу кабинет", async () => {
+    const page = await byCode();
+    const html = await open(page);
+    expect(html).toContain("PIN центра");
+    expect(html).toMatch(/noindex|Войти/);
+    jar.set(CENTER_COOKIE, makeCenterToken(ENV.CENTER_PIN));
+    expect(await open(page)).toBe("→ /center");
+    expect(await open(await home())).toContain("<h1");
+    jar.clear();
+    login([A, "staff"]);
+    expect(await open(page)).toBe("→ /center");
+  });
+
+  it("код не задан или команда его выключила — обычный вход", async () => {
+    center.orgs.get(AKNC)!.pin_login = false;
+    expect(await open(await byCode())).toBe("→ /center");
+    center.orgs.get(AKNC)!.pin_login = true;
+    vi.stubEnv("CENTER_PIN", "");
+    expect(await open(await byCode())).toBe("→ /center");
+  });
+
+  it("флаг выключен: /center — прежняя форма кода, новый адрес ведёт на неё: его можно раздать заранее", async () => {
+    vi.stubEnv("FLAGS_ON", "none");
+    expect(await open(await home())).toContain("PIN центра");
+    expect(await open(await byCode())).toBe("→ /center");
+  });
 });
 
 describe("свой центр — только из входа", () => {

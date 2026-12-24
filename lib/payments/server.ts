@@ -21,6 +21,8 @@ import { env } from "@/lib/env";
 import { flag } from "@/lib/flags";
 import { listedLanguages } from "@/lib/i18n/languages";
 import { editionItemFor, usesEditions, type OwnedBook } from "./books";
+import { centersOn } from "@/lib/centers/on";
+import { centerPrintOf } from "@/lib/centers/print-price";
 import { countPaidBooks } from "@/lib/centers/second-book";
 import type { Locale } from "@/lib/i18n/locales";
 import { defaultPriceBook, findSku, isBookLineSku, lineTitle, PLAN_SKU, planOfSku, PRICE_VERSION, sellable, SKUS, type Edition, type PlanId, type PriceBook, type Right } from "./catalog";
@@ -152,6 +154,7 @@ export function serverPayments(o: ServerPaymentsOptions = {}): Payments & { stor
     },
     // Р6а (флаг rod_discount): скидка и зачёт Рода; флаг выключен — undefined, цены как раньше
     rod: rodHook(),
+    centerPrint: centersOn() ? centerPrintOf : undefined,
     priceRecheck: priceRecheckOn(),
     countBooks: countPaidBooks,
     buyerFamilies: refundSecondBookOn() ? async (familyId) => (await import("./second-book")).buyerFamilies(familyId) : undefined,

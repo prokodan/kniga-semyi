@@ -2,6 +2,8 @@ import "server-only";
 // Ц7: прайс, баланс, счета и ссылки в памяти процесса — запуск без базы, тесты и e2e. Контракт — ./types.ts, двойник — ./sql.ts.
 // Центры, книги, ссылки, счета и журнал — те же, что у MemoryCenterStore.
 import { addPurchased, adjust, giftHeld, holdBook, holdGift, releaseBook, releaseGift, spendBook, takeUnit } from "@/lib/centers/balance";
+import { AKNC } from "@/lib/centers/ids";
+import type { BookLedger } from "@/lib/centers/print-add";
 import { CENTER } from "@/lib/centers/settings";
 import { unitsOf } from "@/lib/centers/units";
 import type { InvoiceStatus, OrgBookRow, OrgInvoiceRow, OrgLinkRow } from "@/lib/types";
@@ -31,7 +33,7 @@ export class MemoryMoneyStore implements MoneyStore {
   community = new Map<string, string>();
 
   constructor(
-    private center: Pick<MemoryCenterStore, "orgs" | "events" | "rows" | "ledger" | "links" | "invoices" | "book">,
+    private center: Pick<MemoryCenterStore, "orgs" | "events" | "rows" | "ledger" | "links" | "invoices" | "book" | "chargeFamily" | "openExtras">,
     private deps: MemoryMoneyDeps,
   ) {}
 
@@ -60,6 +62,16 @@ export class MemoryMoneyStore implements MoneyStore {
     return structuredClone(this.center.ledger.log.filter((m) => m.org_id === orgId).reverse().slice(0, limit));
   }
 
+  async bookLedger(orgId: string, bookId: string): Promise<BookLedger> {
+    const moves = this.center.ledger.log.filter((m) => m.org_id === orgId && m.unit === "book");
+    const ids = new Set(moves.map((m) => m.invoice_id));
+    return structuredClone({
+      moves,
+      links: [...this.center.links.values()].filter((l) => l.org_id === orgId && l.org_book_id === bookId).map((l) => l.id),
+      invoices: Object.fromEntries([...this.center.invoices.values()].filter((i) => i.org_id === orgId && ids.has(i.id)).map((i) => [i.id, i.lines])),
+    });
+  }
+
   // ── счета ──
 
   private invoiceRow({ idem: _, ...row }: OrgInvoiceRow & { idem: string }): OrgInvoiceRow {
@@ -77,6 +89,9 @@ export class MemoryMoneyStore implements MoneyStore {
 
   async createInvoice(orgId: string, i: NewInvoice, actor: CenterActor) {
     if (!this.active(orgId)) return null;
+    const forBook = i.lines.find((l) => l.bookId)?.bookId;
+    const has = forBook && [...this.center.invoices.values()].find((x) => x.org_id === orgId && x.status !== "cancelled" && x.lines.some((l) => l.bookId === forBook));
+    if (has) return this.invoiceRow(has);
     const before = [...this.center.invoices.values()].find((x) => x.idem === i.idem);
     if (before) return before.org_id === orgId ? this.invoiceRow(before) : null;
     const row = {
@@ -145,6 +160,7 @@ export class MemoryMoneyStore implements MoneyStore {
     if (link.status === "started") {
       const book = this.center.rows.get(link.org_book_id ?? "");
       if (!link.started_at || link.started_at > daysAgo(CENTER.releaseGiftDays)) return "started" as const;
+      if (book && this.center.chargeFamily.has(book.id)) return "started" as const; // семья отвязала книгу: право у неё
       if (book?.first_chapter_at || (book?.family_id && (await this.deps.firstChapter(book.family_id)))) return "started" as const;
       if (book) book.paid = "none";
       if (book?.family_id) await this.deps.revoke(book.family_id);
@@ -208,6 +224,17 @@ export class MemoryMoneyStore implements MoneyStore {
     if (this.center.orgs.get(orgId)?.billing !== "balance" || !UUID.test(i.id) || !(await adjust(this.center.ledger, orgId, i, actor))) return false;
     this.write(orgId, actor, "balance_adjusted", null);
     return true;
+  }
+
+  async startBalance(orgId: string, i: { n: number; reason: string }, actor: CenterActor) {
+    const org = orgId === AKNC ? this.active(orgId) : null;
+    if (!org) return "gone" as const;
+    if (org.billing === "balance") return "already" as const;
+    org.billing = "balance"; // до первого await: второе нажатие уже видит баланс
+    await adjust(this.center.ledger, orgId, { id: `start:${orgId}`, kind: "grant", unit: "book", ...i }, actor);
+    this.center.openExtras();
+    this.write(orgId, actor, "balance_started", null);
+    return "ok" as const;
   }
 
   /** Два вызова сразу идут по одному, как под замком строки центра в базе. */
@@ -275,12 +302,21 @@ export class MemoryMoneyStore implements MoneyStore {
     return "ok" as const;
   }
 
-  async charge(limit: number): Promise<Charged> {
+  /** Два запуска сразу идут по одному, как под замком строки книги в базе. */
+  private charging: Promise<unknown> = Promise.resolve();
+  charge(limit: number): Promise<Charged> {
+    const done = this.charging.then(() => this.chargeAll(limit));
+    this.charging = done.catch(() => undefined);
+    return done;
+  }
+
+  private async chargeAll(limit: number): Promise<Charged> {
     const done: Charged = { spent: 0, again: 0, returned: 0, failed: 0 };
     const l = this.center.ledger;
     for (const book of [...this.center.rows.values()].filter((b) => !b.first_chapter_at).slice(0, limit)) {
-      const chapter = book.family_id ? await this.deps.firstChapter(book.family_id) : null;
-      if (book.family_id ? !chapter : book.paid !== "held") continue;
+      const familyId = book.family_id ?? this.center.chargeFamily.get(book.id);
+      const chapter = familyId ? await this.deps.firstChapter(familyId) : null;
+      if (familyId ? !chapter : book.paid !== "held") continue;
       let did: "spent" | "again" | null = book.paid === "held" ? "spent" : null;
       if (book.paid === "none" && book.origin !== "gift" && (await l.turns(book.org_id, { bookId: book.id })).releases > 0) {
         const again = await holdBook(l, this.center.orgs.get(book.org_id)!, book.id, JOB);
@@ -297,6 +333,7 @@ export class MemoryMoneyStore implements MoneyStore {
         done[did] += 1;
       }
       book.first_chapter_at = chapter;
+      this.center.chargeFamily.delete(book.id);
     }
     for (const g of [...this.center.links.values()].filter((x) => x.kind === "gift" && x.status === "revoked")) {
       if (!(await giftHeld(l, g.org_id, g.id))) continue;

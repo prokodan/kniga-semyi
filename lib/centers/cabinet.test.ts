@@ -48,6 +48,18 @@ vi.mock("@/lib/db/access-log", async (real) => ({
   },
 }));
 
+/** Письма руководителям: вид и кому. Почты тут выдуманные, расшифровывать нечего. */
+const told = vi.hoisted(() => [] as { kind: string; to: string }[]);
+const telling = vi.hoisted(() => ({ ok: true }));
+vi.mock("./mail-account", async (real) => ({
+  ...(await real<object>()),
+  mailManagers: async (org: { id: string }, p: { kind: string }) => {
+    const bosses = (await memoryDeskStore()!.members(org.id)).filter((m) => m.role === "manager" && !m.removed_at);
+    if (telling.ok) for (const m of bosses) told.push({ kind: p.kind, to: m.account_id });
+    return telling.ok ? bosses.length : 0;
+  },
+}));
+
 import EnterPage from "@/app/account/enter/page";
 import { openCabinetAction, setPinAction } from "@/app/admin/centers/[id]/actions";
 import { ADMIN_COOKIE, makeSessionToken } from "@/app/admin/ai/_lib/pin";
@@ -59,6 +71,7 @@ import { actorFor, requireOrg, requireOrgsStaff } from "@/lib/authz/server";
 import { memoryCenterStore, type MemoryCenterStore } from "@/lib/db/centers";
 import { memoryCareStore } from "@/lib/db/centers/care";
 import { memoryDeskStore, type MemoryDeskStore } from "@/lib/db/centers/desk";
+import { staffStore } from "@/lib/db/staff";
 import { EXAMPLE_A as A, EXAMPLE_B as B } from "@/lib/db/centers/example";
 import type { MemberRole } from "@/lib/types";
 import { ORG_COOKIE, SUPPORT_COOKIE } from "./cookies";
@@ -66,7 +79,7 @@ import { AKNC } from "./ids";
 import { inviteMember, joinCenter, MAX_INVITES, openInvite } from "./people";
 
 const ENV = { FLAGS_ON: "centers_v1", ADMIN_PIN: "admin-pin-1", CENTER_PIN: "center-pin-2", TOKEN_PEPPER: "cabinet-test-token-pepper-0123456789", AUTH_PEPPER: "cabinet-test-auth-pepper-0123456789abcdef", ACCOUNT_KEY: "ab".repeat(32), DATABASE_URL: "", SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_URL: "" };
-const g = globalThis as { __centerMemory?: unknown; __deskMemory?: unknown };
+const g = globalThis as { __centerMemory?: unknown; __deskMemory?: unknown; __staffMemory?: unknown };
 let center: MemoryCenterStore;
 let desk: MemoryDeskStore;
 const events = (org: string) => center.events.filter((e) => e.orgId === org).map((e) => `${e.actorKind}:${e.action}`);
@@ -80,6 +93,8 @@ beforeEach(() => {
   access.fail = false;
   delete g.__centerMemory;
   delete g.__deskMemory;
+  delete g.__staffMemory;
+  told.length = 0;
   for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v);
   center = memoryCenterStore()!;
   desk = memoryDeskStore()!;
@@ -98,6 +113,14 @@ function member(org_id: string, role: MemberRole, email = `${randomUUID()}@examp
 }
 const enter = (accountId: string, fresh = true) => void (account.current = { accountId, fresh, service });
 const team = () => void jar.set(ADMIN_COOKIE, makeSessionToken(ENV.ADMIN_PIN));
+/** Сотрудник команды, вошедший кодом на почту: роль и свежесть кода. */
+async function teamByMail(role: "superadmin" | "support", fresh = true): Promise<void> {
+  vi.stubEnv("FLAGS_ON", "centers_v1,staff_v1");
+  const id = randomUUID();
+  mails.set(id, `${id}@example.test`);
+  await staffStore()!.upsertStaff({ email_hmac: hmac(mails.get(id)!), email_enc: "enc", role, by: "test", at: new Date().toISOString() });
+  enter(id, fresh);
+}
 const form = (o: Record<string, string>) => {
   const fd = new FormData();
   for (const [k, v] of Object.entries(o)) fd.set(k, v);
@@ -251,6 +274,7 @@ describe("админский режим", () => {
     expect(await open()).toMatch(/err=/);
     expect(jar.has(SUPPORT_COOKIE)).toBe(false);
 
+    await teamByMail("superadmin");
     await open();
     member(A, "manager");
     const staff = member(A, "staff");
@@ -263,13 +287,62 @@ describe("админский режим", () => {
   });
 
   it("действие команды видно и руководителю, и нам", async () => {
-    team();
+    await teamByMail("superadmin");
     await open();
     member(A, "manager");
     const staff = member(A, "staff");
     expect(await went(removeAction(form({ id: staff })))).toMatch(/\?r=removed$/);
     expect(events(A)).toContain("support:member_removed");
     expect(access.rows.map((r) => r.action)).toContain("org_member_removed");
+  });
+
+  // А2 (#1870): иначе оператор позвал бы в центр вторую свою почту и вошёл бы уже сотрудником — к книгам и именам
+  it("сотрудников зовёт и меняет только суперадмин со свежим кодом: оператор и запасной PIN — нет", async () => {
+    const boss = member(A, "manager");
+    const invite = () => went(inviteAction(form({ email: "second@example.test", role: "staff" })));
+    team();
+    await open();
+    expect(await invite()).toBe("→ /center");
+    jar.clear();
+    await teamByMail("support");
+    await open();
+    expect(await actorFor("center")).toMatchObject({ role: "org_support" });
+    expect(await invite()).toBe("→ /center");
+    expect(await went(setRoleAction(form({ id: boss, role: "staff" })))).toBe("→ /center");
+    expect(await went(removeAction(form({ id: boss })))).toBe("→ /center");
+    await expect(requireOrg("org_people")).rejects.toMatchObject({ verdict: "forbidden" });
+    jar.clear();
+    await teamByMail("superadmin", false);
+    await open();
+    expect(await invite()).toBe("→ /center/settings/people"); // там форма кода
+    await expect(requireOrg("org_people")).rejects.toMatchObject({ verdict: "need_reauth" });
+    expect(await desk.invites(A)).toEqual([]);
+    expect(told).toEqual([]);
+  });
+
+  it("команда позвала человека — каждому руководителю письмо; руководитель зовёт сам — писем о себе нет", async () => {
+    const [one, two] = [member(A, "manager"), member(A, "manager")];
+    member(A, "staff");
+    enter(one);
+    expect(await went(inviteAction(form({ email: "a@example.test", role: "staff" })))).toMatch(/\?r=sent$/);
+    expect(told).toEqual([]);
+    await teamByMail("superadmin");
+    await open();
+    expect(await went(inviteAction(form({ email: "b@example.test", role: "manager" })))).toMatch(/\?r=sent$/);
+    expect(told.map((m) => m.kind)).toEqual(["team_invited", "team_invited"]);
+    expect(told.map((m) => m.to).sort()).toEqual([one, two].sort());
+    // письмо не ушло — приглашение есть, а команде сказано предупредить самой
+    telling.ok = false;
+    expect(await went(inviteAction(form({ email: "c@example.test", role: "staff" })))).toMatch(/\?r=untold$/);
+    telling.ok = true;
+    expect(await desk.invites(A)).toHaveLength(3);
+  });
+
+  it("руководителя ещё нет — писать некому, первого суперадмин зовёт без предупреждений", async () => {
+    await teamByMail("superadmin");
+    await open();
+    expect(await went(inviteAction(form({ email: "first@example.test", role: "manager" })))).toMatch(/\?r=sent$/);
+    expect(told).toEqual([]);
   });
 });
 

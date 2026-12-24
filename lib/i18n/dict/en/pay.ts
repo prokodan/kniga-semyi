@@ -22,6 +22,7 @@ export const pay: Record<keyof typeof RU, string> = {
   "pay.credit.upgrade": "Plan you already paid for is credited",
   "pay.credit.digital": "Digital book you paid for is credited",
   "pay.secondBook": "Second book",
+  "pay.centerPrint": "Printing for the center's families",
   "pay.secondBook.refund": "If you return the first book later, we'll deduct this discount from its refund.",
   // Р6б (флаг rod_discount, ROD.md §11): скидка и зачёт Рода
   "pay.rod.book": "Clan book",

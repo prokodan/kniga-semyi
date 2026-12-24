@@ -194,4 +194,5 @@ export const centersMoney: Record<keyof typeof RU, string> = {
   "ce.log.a.book_released": "Кітап балансқа қайтты",
   "ce.log.a.book_spent": "Бірінші тарау дайын, кітап есептен шықты",
   "ce.log.a.balance_adjusted": "memoroots командасы балансты өзгертті",
+  "ce.log.a.balance_started": "Орталық балансқа көшті",
 };

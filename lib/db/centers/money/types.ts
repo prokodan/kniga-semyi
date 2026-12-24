@@ -2,6 +2,7 @@
 // ПРАВИЛО: первый аргумент — orgId. Исключения — MONEY_BY_KEY: вопрос по ключу ссылки или книги, админка команды и задания.
 // Остаток меняет только lib/centers/balance.ts.
 import type { BalanceUnit, InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceLine, OrgInvoiceRow, OrgLinkRow, OrgPriceRow, OrgStatus } from "@/lib/types";
+import type { BookLedger } from "@/lib/centers/print-add";
 import type { CenterActor } from "../types";
 
 export interface NewInvoice {
@@ -76,10 +77,12 @@ export interface MoneyStore {
   /** Сколько книг списано за всё время. */
   spent(orgId: string): Promise<number>;
   history(orgId: string, limit: number): Promise<OrgBalanceMove[]>;
+  /** А2: из чего посчитать, сколько центр заплатил за книгу (lib/centers/print-add.ts). */
+  bookLedger(orgId: string, bookId: string): Promise<BookLedger>;
 
   invoices(orgId: string): Promise<OrgInvoiceRow[]>;
   invoice(orgId: string, id: string): Promise<OrgInvoiceRow | null>;
-  /** null — центр не работает или ключ занят чужим счётом. */
+  /** null — центр не работает или ключ занят чужим счётом. А2: по книге с доплатой (lines[].bookId) счёт уже есть — вернётся он. */
   createInvoice(orgId: string, i: NewInvoice, actor: CenterActor): Promise<OrgInvoiceRow | null>;
   /** Отменить можно только счёт, который ждёт оплаты. */
   cancelInvoice(orgId: string, id: string, actor: CenterActor): Promise<boolean>;
@@ -100,6 +103,11 @@ export interface MoneyStore {
   releaseBook(orgId: string, bookId: string, before: string, actor: CenterActor): Promise<boolean>;
   /** Команда: подарить или исправить. false — в минус нельзя или центра нет. */
   adjust(orgId: string, i: Adjust, actor: CenterActor): Promise<boolean>;
+  /**
+   * А2 (§18): АКНЦ переходит на баланс — с этой минуты книги откладываются с него, n книг приходят сразу, сказка и язык открыты всем книгам
+   * АКНЦ. Одна транзакция. already — центр уже на балансе, ничего не изменили; gone — это не АКНЦ или центр не работает.
+   */
+  startBalance(orgId: string, i: { n: number; reason: string }, actor: CenterActor): Promise<"ok" | "already" | "gone">;
   /**
    * Ц9: доп для книги у центра — единица баланса и право семьи одной транзакцией. repeated — право уже есть, вторая единица не тратится;
    * empty — единиц нет; closed — центр не работает или книга уже не у центра.

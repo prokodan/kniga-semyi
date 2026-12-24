@@ -77,7 +77,7 @@ export function linksText(cfg: BotConfig, x: LinksExtra = { demoCount: null, pre
     "",
     "<b>Админки</b> (PIN)",
     `• ${at("/admin")} · ${at("/admin/ai")} · ${at("/admin/families")}`,
-    `• АКНЦ: ${at("/center")} · ${at("/center/archive")}`,
+    `• АКНЦ: ${at("/center/aknc", "/center")} · ${at("/center/archive")}`,
     `• Киоск: ${at("/kiosk")} · ${at("/kiosk/archive")} · ${at("/kiosk/archive/show", "показ")}`,
     `• ${at("/api/health")}`,
     "",
