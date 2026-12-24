@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { ownBook } from "@/lib/tree/fixtures/two-books";
 import { E2E_ENV, skipWelcome } from "../../support";
-import { FEDOR, nashi, priglasit, prishla } from "../b32-rod";
+import { FEDOR, nashi, priglasit, prishla, zapros } from "../b32-rod";
 import { db, eshche, glava, must, poPromokodu, rows, ushlo, vidno, vladelec } from "../b32-support";
 import { expect, osmotr } from "../stand";
 
@@ -90,9 +90,7 @@ osmotr("Оплата без скидки Рода", { role: "приглашён�
   await skipWelcome(p, h.token);
   const g = await osm.step("Приглашённая семья", async () => prishla(osm, page, await priglasit(osm, p, h, FEDOR), { what: "гости", src: ownBook("grandmother"), who: "gost" }), { shot: false });
   await osm.step("4-49 «Да, это наши»: Род работает", async () => {
-    await page.goto("/account/rod");
-    await page.getByTestId("rod-ok").check().catch(() => undefined);
-    if (await page.getByTestId("rod-send").count()) await page.getByTestId("rod-send").click();
+    await zapros(page); // форма запроса открыта сразу после создания книги по ссылке
     await expect(page.getByTestId("rod-notice")).toBeVisible();
     await nashi(p);
   }, { page: p });
