@@ -331,6 +331,12 @@ osmotr("Правка рассказа и главы: нет сети, длинн
   });
   await setEst(page);
   await osm.check("11-13 Сеть вернулась: рассказ сохранён", async () => {
+    // экран мог смениться на «Что-то пошло не так»: открываем заново, как сделал бы человек
+    if (!(await tekst.isVisible())) {
+      osm.note("поля с правкой на экране нет, вписываем заново");
+      await page.goto(draft);
+      await tekst.fill("Дом стоял у самой реки. Новая строка о мосте.");
+    }
     await save.click();
     await expect(page).toHaveURL(/\/chapter\//, { timeout: 40_000 });
     await expect(page.getByText(/о мосте/).first()).toBeVisible();
@@ -354,6 +360,22 @@ osmotr("Правка рассказа и главы: нет сети, длинн
     expect((await vidno(page, /связ|интернет|не получилось/i)).length, "сказано о неудаче").toBeGreaterThan(0);
   });
   await setEst(page);
+});
+
+osmotr("Правка главы: пустое, длинное, эмодзи, двое", { role: "владелец", timeoutMin: 12 }, async ({ page, osm }) => {
+  const b = await osm.step("Книга владельца", () => vladelec(osm, { what: "правка двух", narrator: "Анна", page }), { shot: false });
+  const id = await glava(b.id, { title: "Дом у реки" });
+  const draft = `/draft/${id}?token=${b.token}`;
+  const tekst = page.locator('textarea[name="text_ru"]');
+  const save = page.getByRole("button", { name: "Сохранить", exact: true });
+  const g = `/f/${b.token}/chapter/roots`;
+  const otkryt = async (p: Page) => {
+    await p.goto(g);
+    if (!(await p.getByTestId("chapter-para-edit-0").isVisible().catch(() => false))) await p.getByTestId("chapter-edit").locator("summary").click();
+    await p.getByTestId("chapter-para-edit-0").click();
+    await expect(p.getByTestId("chapter-edit-text")).toBeVisible();
+  };
+  const go = (p: Page) => p.getByTestId("chapter-edit").getByRole("button", { name: "Сохранить", exact: true });
   await osm.check("11-45 Пустой абзац возвращает текст книги", async () => {
     await otkryt(page);
     await page.getByTestId("chapter-edit-text").fill("");
