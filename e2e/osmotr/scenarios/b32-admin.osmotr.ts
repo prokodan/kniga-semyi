@@ -15,7 +15,9 @@ osmotr("Суперадмин: деньги дважды и старый код",
     await f.locator('input[name="email"]').fill(sa);
     await f.locator('select[name="role"]').selectOption("superadmin");
     await f.getByRole("button", { name: "Сохранить" }).click();
-    await expect(page.getByText(/Сотрудник с ролью/)).toBeVisible();
+    // запасной PIN сразу теряет права, и слова «Сотрудник … сохранён» можно не увидеть — ждём строку в базе
+    await expect.poll(async () => (await rows<{ id: string }>("сотрудник", db().from("staff").select("id").eq("role", "superadmin"))).length, { timeout: 20_000 }).toBeGreaterThan(0);
+    osm.note(`после «Сохранить»: ${new URL(page.url()).pathname}`);
     await page.context().clearCookies();
     await osm.login(sa, page, "/admin");
   }, { shot: false });
