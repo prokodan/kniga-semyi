@@ -1,0 +1,25 @@
+{
+ "scenario": "без «да» книгу не создаёт и прямой запрос; без планшета — вход закрыт",
+ "file": "b33-g-k-start",
+ "role": "волонтёр",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/",
+   "shots": [
+    "01-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,136 @@
+{
+ "scenario": "киоск: PIN → старейшина → согласие → запись → очередь",
+ "file": "b33-g-k-old",
+ "role": "PIN-киоск",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByRole('link', { name: '+ Новый старейшина' })",
+   "status": "прошёл",
+   "ms": 4,
+   "page": "/kiosk/queue",
+   "shots": [
+    "02-ekran-pered-click-getbyrole-link-name-no.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «click» getByRole('button', { name: 'Дальше — согласие и запись' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/new",
+   "shots": [
+    "03-ekran-pered-click-getbyrole-button-name.jpg",
+    "03-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «check» getByRole('checkbox', { name: /передать записи в архив АКНЦ/",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/session/d0418f71…",
+   "shots": [
+    "04-ekran-pered-check-getbyrole-checkbox-nam.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByRole('button', { name: 'Дальше — к вопросам' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/session/d0418f71…",
+   "shots": [
+    "05-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «click» getByRole('button', { name: 'Начать запись' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/session/d0418f71…",
+   "shots": [
+    "06-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByRole('button', { name: 'Готово' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/session/d0418f71…",
+   "shots": [
+    "07-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» getByRole('button', { name: 'Сохранить рассказ' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/session/d0418f71…",
+   "shots": [
+    "08-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «click» getByRole('button', { name: 'Завершить' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/session/d0418f71…",
+   "shots": [
+    "09-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByRole('link', { name: 'Очередь дня' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/session/d0418f71…",
+   "shots": [
+    "10-ekran-pered-click-getbyrole-link-name-oc.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk/queue",
+   "shots": [
+    "11-konec-gotovogo-testa.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

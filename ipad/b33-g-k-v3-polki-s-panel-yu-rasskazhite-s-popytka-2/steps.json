@@ -1,0 +1,48 @@
+{
+ "scenario": "полки с панелью «Расскажите свою историю» → читалка → список → «Показ 2.0»",
+ "file": "b33-g-k-v3",
+ "role": "PIN-киоск",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/kiosk",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByRole('link', { name: 'Архив', exact: true })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/kiosk/queue",
+   "shots": [
+    "02-ekran-pered-click-getbyrole-link-name-ar.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 1,
+   "page": "/kiosk/archive",
+   "shots": [
+    "03-gotovyy-test-upal-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(received).toBeLessThanOrEqual(expected)\n\nExpected: <= 33\nReceived:    374.09375"
+  }
+ ],
+ "books": [],
+ "site": []
+}
