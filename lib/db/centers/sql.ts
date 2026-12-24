@@ -200,6 +200,15 @@ export class SqlCenterStore implements CenterStore {
           .execute();
       if (input.consent) await tx.insertInto("family_consents").values({ family_id: fam.family.id, storyteller_id: fam.storyteller.id, ...input.consent }).execute();
       if (input.pay !== "family") await tx.insertInto("entitlements").values({ family_id: fam.family.id, sku: CENTER.bookSku, source: "org" }).execute();
+      // Ц5: записали того, кого ждали, — его строка в списке старейшин больше не «ждём». Чужой или уже записанный id ничего не меняет
+      if (input.elderId)
+        await tx
+          .updateTable("org_elders")
+          .set({ status: "recorded", org_book_id: book.id })
+          .where("id", "=", input.elderId)
+          .where("org_id", "=", orgId)
+          .where("status", "<>", "recorded")
+          .execute();
       await logEvent(tx, orgId, input.actor, "book_created", book.id);
       return { repeated: false as const, book: asBook(book), fam };
     }).catch((e: unknown) => {
@@ -211,7 +220,7 @@ export class SqlCenterStore implements CenterStore {
   }
 }
 
-async function rowForUpdate(tx: DbOrTx, familyId: string): Promise<OrgBookRow | null> {
+export async function rowForUpdate(tx: DbOrTx, familyId: string): Promise<OrgBookRow | null> {
   const row = await tx.selectFrom("org_books").select(BOOK_COLS).where("family_id", "=", familyId).forUpdate().executeTakeFirst();
   return row ? asBook(row) : null;
 }
@@ -236,9 +245,10 @@ export const logEvent = (tx: DbOrTx, orgId: string, actor: CenterActor, action: 
 
 // ---------------- для других областей (внутри их транзакций) ----------------
 
-/** claimOwner: семья стала владельцем книги, которая была у центра, — строка (если есть) говорит то же. */
+/** claimOwner: семья стала владельцем книги, которая была у центра, — строка (если есть) говорит то же, телефон старейшины центру больше не нужен. */
 export async function bookClaimed(tx: DbOrTx, familyId: string, at: string): Promise<void> {
-  await tx.updateTable("org_books").set({ custody: "family", handed_at: at }).where("family_id", "=", familyId).where("custody", "=", "center").execute();
+  const rows = await tx.updateTable("org_books").set({ custody: "family", handed_at: at }).where("family_id", "=", familyId).where("custody", "=", "center").returning("id").execute();
+  for (const r of rows) await tx.updateTable("org_elders").set({ phone_enc: null }).where("org_book_id", "=", r.id).where("phone_enc", "is not", null).execute();
 }
 
 /**
@@ -254,5 +264,7 @@ export async function bookOfDeleted(tx: DbOrTx, familyId: string): Promise<() =>
       .set({ family_id: null, custody: "detached", link_open: false, show_staff: false, show_screen: false, detached_at: new Date().toISOString() })
       .where("id", "=", row.id)
       .execute();
+    // Ц5: от книги остаётся «Книга № N» — и в списке старейшин её имени и телефона быть не должно
+    await tx.deleteFrom("org_elders").where("org_book_id", "=", row.id).execute();
   };
 }

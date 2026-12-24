@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { CENTER_REGION, parseRegion } from "@/lib/family-region";
 import { flag } from "@/lib/flags";
+import { readAnswers, readIdem, tabletEntry } from "@/lib/centers/start";
+import { CenterBookError } from "@/lib/db/centers/types";
 import { translate } from "@/lib/i18n/translate";
 import { countryRefusal, refusalStatus } from "@/lib/regions/country-gate";
 import { countryGateOn } from "@/lib/regions/country-gate-server";
@@ -41,6 +43,8 @@ const Fields = z.object({
 // name, nameKo?, birthYear?, birthPlace?, photo? (image/*), volunteerId? | volunteerName? (новый волонтёр),
 // storytellerGender? (f | m — #728), region (страна рассказчика — обязательно с флагом country_gate_v1, без флага не читается).
 // Создаёт книгу центра этого планшета (KioskStore.createElder) и рассказчика. Ответ 201: { familyId, storytellerId, volunteerId, url }.
+// Ц5 (флаг centers_v1): планшет центра присылает и ответы рассказчика — consent (yes), plan (now | later | center), showStaff и showScreen
+// (yes | no), elderId?; волонтёр — тот, чей день открыт. Нет consent=yes — 403, книга не создаётся. Idempotency-Key: повтор — та же книга.
 // Чат 2C-7: labs новой семье не пишутся — флагов v2+ нет, языки киоска закрывает правило по источнику (lib/source-rules.ts).
 export async function POST(req: Request) {
   try {
@@ -70,8 +74,15 @@ export async function POST(req: Request) {
       storytellerGender: get("storytellerGender") || undefined,
     });
 
+    const tablet = await tabletEntry();
+    const answers = tablet ? readAnswers(tablet, get) : undefined;
+    if (answers === "consent_required") return ok({ error: answers, message: translate("ru", "cb.kiosk.needConsent") }, 403);
+    if (answers === "answers_required") return ok({ error: answers, message: translate("ru", "cb.kiosk.needAnswers") }, 400);
+
     const store = getKioskStore();
-    const volunteer = f.volunteerId
+    const volunteer = tablet
+      ? await store.getVolunteer(orgId, tablet.volunteerId)
+      : f.volunteerId
       ? await store.getVolunteer(orgId, f.volunteerId)
       : f.volunteerName && f.volunteerName.length >= 2
         ? await store.addVolunteer(orgId, f.volunteerName)
@@ -99,10 +110,12 @@ export async function POST(req: Request) {
       birth_year: f.birthYear,
       birth_place: f.birthPlace,
       photo,
+      ...(answers ? { answers, idem: readIdem(req.headers.get("idempotency-key")) } : {}),
     });
     await setCurrentVolunteer(volunteer.id);
     return ok({ familyId: family.id, storytellerId: storyteller.id, volunteerId: volunteer.id, url: `/kiosk/session/${family.id}` }, 201);
   } catch (e) {
+    if (e instanceof CenterBookError && e.code === "balance_empty") return ok({ error: e.code, message: translate("ru", "cb.kiosk.balance") }, 409);
     return kioskError(e);
   }
 }

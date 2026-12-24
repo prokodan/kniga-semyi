@@ -7,7 +7,7 @@ import { TreeView } from "@/components/book/TreeView";
 import { CenterShell } from "@/components/center/Shell";
 import { requireCenter } from "@/app/api/center/_lib/http";
 import { can } from "@/lib/authz";
-import { actorFor } from "@/lib/authz/server";
+import { actorFor, orgVisit } from "@/lib/authz/server";
 import { centerOf, inCenter } from "@/lib/centers/books";
 import { bookRowOf } from "@/lib/centers/row";
 import { capabilitiesFor } from "@/lib/book/view/capabilities";
@@ -72,11 +72,13 @@ export default async function CenterTreePage({
   for (const n of everyone) for (const id of n.storyIds) if (titles.has(id)) chapterTitles[id] = titles.get(id)!;
   const langs = uiLangs(effectiveBookLangs(family, bookLangFlags({ ...ctx, source: family.source }))); // Л8a (A-02): флаги книги целиком
   const token = family.access_token;
+  // Ц5: в новом кабинете назад — в карточку книги; у общего PIN её нет, ему — прежний архив
+  const back = (await orgVisit("center", "org_books")).verdict === "ok" ? `/center/books/${family.id}` : `/center/archive#f-${family.id}`;
 
   return (
     <CenterShell title="Древо семьи" tab="archive">
       <nav>
-        <Link href={`/center/archive#f-${family.id}`} className="inline-flex min-h-12 items-center text-ink-soft underline-offset-4 hover:underline">
+        <Link href={back} className="inline-flex min-h-12 items-center text-ink-soft underline-offset-4 hover:underline">
           ← {storytellers[0]?.name ?? family.name}
         </Link>
       </nav>

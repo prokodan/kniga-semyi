@@ -2,7 +2,7 @@ import "server-only";
 // Ц1: центры в памяти процесса — локальный запуск без базы, тесты и e2e. Контракт — ./types.ts, двойник — ./sql.ts: одни и те же
 // проверки гоняет lib/db/centers/store.test.ts. АКНЦ есть сразу, как после миграции.
 import { randomUUID } from "node:crypto";
-import type { Family, OrgBookRow, OrgBrandRow, OrgEvent, OrgRow } from "@/lib/types";
+import type { Family, OrgBookRow, OrgBrandRow, OrgElderRow, OrgEvent, OrgRow } from "@/lib/types";
 import { holdBook } from "@/lib/centers/balance";
 import { centerOf, inCenter, isKioskSource } from "@/lib/centers/books";
 import { archiveOf, nextShow } from "@/lib/centers/consent";
@@ -56,7 +56,14 @@ export class MemoryCenterStore implements CenterStore {
   consentLog: { org_book_id: string; staff: boolean; screen: boolean; by: string; text_version: string; at: string }[] = [];
   events: (OrgEvent & { at: string })[] = [];
 
+  /** Ц5: список старейшин — здесь, потому что его правят и создание книги, и передача семье */
+  elders = new Map<string, OrgElderRow>();
+
   constructor(private deps: MemoryCenterDeps) {}
+
+  private elderOf(bookId: string): OrgElderRow[] {
+    return [...this.elders.values()].filter((e) => e.org_book_id === bookId);
+  }
 
   /** Для тестов и e2e: ещё один центр. */
   addOrg(o: Partial<OrgRow> & Pick<OrgRow, "id" | "name">): OrgRow {
@@ -81,7 +88,9 @@ export class MemoryCenterStore implements CenterStore {
   private settle(): OrgBookRow[] {
     const all = [...this.rows.values()];
     for (const r of all) {
-      if (r.custody === "center" && r.family_id && this.deps.ownerOf(r.family_id)) Object.assign(r, { custody: "family", handed_at: new Date().toISOString() });
+      if (r.custody !== "center" || !r.family_id || !this.deps.ownerOf(r.family_id)) continue;
+      Object.assign(r, { custody: "family", handed_at: new Date().toISOString() });
+      for (const e of this.elderOf(r.id)) e.phone_enc = null;
     }
     return all;
   }
@@ -200,6 +209,8 @@ export class MemoryCenterStore implements CenterStore {
       volunteer_id: input.volunteerId ?? null,
     });
     if (idem) this.idem.set(idem, book.id);
+    const elder = input.elderId ? this.elders.get(input.elderId) : undefined;
+    if (elder && elder.org_id === orgId && elder.status !== "recorded") Object.assign(elder, { status: "recorded", org_book_id: book.id });
     if (input.show) this.consentLog.push({ org_book_id: book.id, ...show, by: input.ownerId ? "owner" : "narrator", text_version: SHOW_TEXT_VERSION, at: book.created_at });
     if (input.consent) await this.deps.consents().add({ family_id: f.id, storyteller_id: storyteller.id, ...input.consent });
     if (input.pay !== "family") await this.deps.grant({ family_id: f.id, sku: CENTER.bookSku, source: "org", order_id: null });
@@ -210,6 +221,8 @@ export class MemoryCenterStore implements CenterStore {
   /** Удаление семьи (в базе — bookOfDeleted): строка остаётся без книги. */
   detachDeleted(familyId: string): void {
     const r = this.rowOf(familyId);
-    if (r) Object.assign(r, { family_id: null, custody: "detached", link_open: false, show_staff: false, show_screen: false, detached_at: new Date().toISOString() });
+    if (!r) return;
+    for (const e of this.elderOf(r.id)) this.elders.delete(e.id);
+    Object.assign(r, { family_id: null, custody: "detached", link_open: false, show_staff: false, show_screen: false, detached_at: new Date().toISOString() });
   }
 }

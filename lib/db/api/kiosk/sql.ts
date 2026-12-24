@@ -9,10 +9,11 @@ import { SHOW_TEXT_VERSION } from "@/lib/centers/settings";
 import { familyViewForService } from "../../access";
 import { ofCenter, volunteersOf } from "../../centers/query";
 import { SqlCenterStore } from "../../centers/sql";
+import type { CenterActor } from "../../centers/types";
 import { FAMILY_COLS } from "../../family/sql";
 import type { FamilyStore } from "../../family/types";
 import { withTx, type DbOrTx } from "../../sql/core";
-import { buildQueue, isUuid, KioskError, oldKioskOf, toNewFamily, type ConsentRow, type KioskStore, type NewElder, type QueueStoryteller, type SessionRow, type StoryRow } from "./core";
+import { againAnswers, buildQueue, isUuid, KioskError, oldKioskOf, toCenterBook, toNewFamily, type ConsentRow, type KioskStore, type NewElder, type QueueStoryteller, type SessionRow, type StoryRow } from "./core";
 
 const VOLUNTEER_COLS = ["id", "name", "active", "created_at"] as const;
 
@@ -84,20 +85,15 @@ export class SqlKioskStore implements KioskStore {
     return { family: { ...(row as unknown as Family), access_token: res.family.access_token }, storyteller: res.storyteller };
   }
 
-  /**
-   * Ц1: книга центра — одной транзакцией со строкой org_books. Вход по общему PIN АКНЦ: ссылка семьи открыта, как у всех его книг
-   * (§5.6); у остальных центров книгу открывает планшет или сотрудник.
-   */
+  /** Ц1: книга центра — одной транзакцией со строкой org_books; правило ссылки — toCenterBook. Повтор ключа отдаёт ту же книгу. */
   private async createCenterElder(orgId: string, input: NewElder) {
-    const made = await createBookIn(new SqlCenterStore(this.db), orgId, {
-      family: toNewFamily(input),
-      origin: "kiosk",
-      linkOpen: orgId === AKNC,
-      volunteerId: input.volunteerId ?? null,
-      actor: { kind: "pin", ref: input.volunteerId ?? null },
-    });
-    if (made.repeated) return fail("новая книга", null); // без ключа повтора не бывает
-    return { family: made.family, storyteller: made.storyteller };
+    const centers = new SqlCenterStore(this.db);
+    const made = await createBookIn(centers, orgId, toCenterBook(orgId, input));
+    if (!made.repeated) return { family: made.family, storyteller: made.storyteller };
+    const view = made.book.family_id ? await this.getElder(orgId, made.book.family_id) : null;
+    if (!view?.storyteller) return fail("новая книга", null); // книгу успели удалить или отвязать
+    await againAnswers(centers, orgId, made.book, input);
+    return { family: view.family, storyteller: view.storyteller };
   }
 
   async getElder(orgId: string, familyId: string) {
@@ -107,12 +103,12 @@ export class SqlKioskStore implements KioskStore {
     return row ? familyViewForService(familyId) : null;
   }
 
-  async setArchiveConsent(orgId: string, familyId: string, consent: boolean) {
+  async setArchiveConsent(orgId: string, familyId: string, consent: boolean, actor: CenterActor = { kind: "pin" }) {
     if (!isUuid(familyId)) return false;
     if (this.on) {
       // одна галочка старого экрана — ответ на оба вопроса сразу; два отдельных вопроса задаёт планшет (Ц5)
       const row = await step("согласие на архив", () =>
-        new SqlCenterStore(this.db).setShow(orgId, familyId, { staff: consent, screen: consent, by: "narrator", actor: { kind: "pin" } }),
+        new SqlCenterStore(this.db).setShow(orgId, familyId, { staff: consent, screen: consent, by: "narrator", actor }),
       );
       return row !== null;
     }

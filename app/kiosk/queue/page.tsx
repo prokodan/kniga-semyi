@@ -9,9 +9,12 @@ import { getKioskStore, type QueueItem } from "@/app/api/kiosk/_lib/store";
 import { cardCls } from "@/components/ui/Card";
 import { groupListCls } from "@/components/ui/GroupList";
 import { cardCls as cardV3 } from "@/components/ui/v3/Card";
+import { TodayPeople } from "@/components/kiosk/start/TodayPeople";
 import { KioskBrandV3 } from "@/components/kiosk/BrandV3";
 import { DOT, KV3, type Tone } from "@/components/kiosk/v3";
 import { designV3 } from "@/lib/flags/preview";
+import { eldersForTablet } from "@/lib/centers/elders";
+import { tabletEntry } from "@/lib/centers/start";
 import { orgTitle } from "@/lib/centers/title";
 
 export const dynamic = "force-dynamic";
@@ -55,13 +58,20 @@ function StoriesBadgeV3({ s }: { s: QueueItem["stories"] }) {
 }
 
 // /kiosk/queue — очередь дня: старейшины за сегодня (Алматы), статусы историй. Обновляется сама.
+// Ц5 (флаг centers_v1): на планшете центра — «Кого записываем?»: кого ждём сегодня (только имена), кого продолжить и «Новый человек».
 export default async function KioskQueuePage() {
   const orgId = await requireKiosk();
   const org = await orgTitle(orgId);
   const store = getKioskStore();
-  const [items, volunteerId] = await Promise.all([store.queue(orgId, kioskDayStart()), currentVolunteerId()]);
+  const tablet = await tabletEntry();
+  const [items, volunteerId] = await Promise.all([store.queue(orgId, kioskDayStart()), tablet ? tablet.volunteerId : currentVolunteerId()]); // планшет: чей код открыл день
   const volunteer = volunteerId ? await store.getVolunteer(orgId, volunteerId) : null;
   const today = new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long", weekday: "long", timeZone: "Asia/Almaty" });
+
+  if (tablet) {
+    const elders = await eldersForTablet(orgId).catch(() => []);
+    return <TodayPeople center={org.name} now={new Date().toISOString()} volunteer={volunteer?.name ?? null} elders={elders} items={items} v3={await designV3()} />;
+  }
 
   // Д4a (флаг design_v3): тёмный экран v3 — те же вкладки, кнопки и порядок, строки очереди карточками на орехе
   if (await designV3()) {
