@@ -61,7 +61,7 @@ export class MemoryCenterBooksStore implements CenterBooksStore {
           archive: f.archive_consent,
           progress: progressOf(own, teller?.id ?? null),
           hasOwner: this.deps.ownerOf(id) !== null,
-          handoverWaiting: false, // передачи приносит Ц6 — вместе со своей памятью
+          handoverWaiting: Boolean(row && [...this.center.handovers.values()].some((h) => h.status === "waiting" && h.book_ids.includes(row.id))),
           asked: Boolean(row && this.requests.some((r) => r.org_book_id === row.id && !r.answer)),
           createdAt: row?.created_at ?? f.created_at,
           lastAt: own.reduce((last, s) => (s.created_at > last ? s.created_at : last), f.created_at),
