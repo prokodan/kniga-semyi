@@ -1,0 +1,231 @@
+{
+ "scenario": "Слабый планшет: цена бесконечных анимаций",
+ "file": "b7-planshet",
+ "role": "волонтёр",
+ "device": "tablet",
+ "deviceTitle": "Планшет Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Киоск: главный · обычно · раз 1",
+   "status": "прошёл",
+   "ms": 6796,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Киоск: главный\",\"rezhim\":\"обычно\",\"raz\":1,\"ms_v_sekundu\":{\"RunTask\":99.7,\"Display::DrawAndSwap\":62.4,\"DirectRenderer::DrawFrame\":57.7,\"SoftwareRenderer::DoDrawQuad\":54.7}}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Киоск: главный · обычно · раз 2",
+   "status": "прошёл",
+   "ms": 6661,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Киоск: главный\",\"rezhim\":\"обычно\",\"raz\":2,\"ms_v_sekundu\":{\"RunTask\":88,\"Display::DrawAndSwap\":57.1,\"DirectRenderer::DrawFrame\":53,\"SoftwareRenderer::DoDrawQuad\":49.9}}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Киоск: главный · меньше движения · раз 1",
+   "status": "прошёл",
+   "ms": 6124,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Киоск: главный\",\"rezhim\":\"меньше\",\"raz\":1,\"ms_v_sekundu\":{\"RunTask\":1.7}}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Киоск: главный · меньше движения · раз 2",
+   "status": "прошёл",
+   "ms": 6105,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Киоск: главный\",\"rezhim\":\"меньше\",\"raz\":2,\"ms_v_sekundu\":{\"RunTask\":2}}"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Киоск: заставка · обычно · раз 1",
+   "status": "прошёл",
+   "ms": 9038,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Киоск: заставка\",\"rezhim\":\"обычно\",\"raz\":1,\"ms_v_sekundu\":{\"RunTask\":231.9,\"Display::DrawAndSwap\":190.4,\"DirectRenderer::DrawFrame\":186.3,\"SoftwareRenderer::DoDrawQuad\":181.8}}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Киоск: заставка · обычно · раз 2",
+   "status": "прошёл",
+   "ms": 9026,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Киоск: заставка\",\"rezhim\":\"обычно\",\"raz\":2,\"ms_v_sekundu\":{\"RunTask\":217.4,\"Display::DrawAndSwap\":184.4,\"DirectRenderer::DrawFrame\":180.4,\"SoftwareRenderer::DoDrawQuad\":176.3}}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Киоск: заставка · меньше движения · раз 1",
+   "status": "прошёл",
+   "ms": 8449,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Киоск: заставка\",\"rezhim\":\"меньше\",\"raz\":1,\"ms_v_sekundu\":{\"RunTask\":1.2}}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Киоск: заставка · меньше движения · раз 2",
+   "status": "прошёл",
+   "ms": 8443,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Киоск: заставка\",\"rezhim\":\"меньше\",\"raz\":2,\"ms_v_sekundu\":{\"RunTask\":1.9}}"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Главная сайта · обычно · раз 1",
+   "status": "прошёл",
+   "ms": 7429,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Главная сайта\",\"rezhim\":\"обычно\",\"raz\":1,\"ms_v_sekundu\":{\"RunTask\":366.9,\"UpdateLayoutTree\":22.4,\"PrePaint\":7.1,\"Display::DrawAndSwap\":220.8,\"DirectRenderer::DrawFrame\":215.4,\"SoftwareRenderer::DoDrawQuad\":206.6,\"Paint\":0.6}}"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Главная сайта · обычно · раз 2",
+   "status": "прошёл",
+   "ms": 7294,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Главная сайта\",\"rezhim\":\"обычно\",\"raz\":2,\"ms_v_sekundu\":{\"RunTask\":375.4,\"Display::DrawAndSwap\":235.7,\"DirectRenderer::DrawFrame\":230.3,\"SoftwareRenderer::DoDrawQuad\":220.7,\"UpdateLayoutTree\":20.3,\"PrePaint\":6.7,\"Paint\":0.6}}"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Главная сайта · меньше движения · раз 1",
+   "status": "прошёл",
+   "ms": 6120,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Главная сайта\",\"rezhim\":\"меньше\",\"raz\":1,\"ms_v_sekundu\":{\"RunTask\":3,\"Display::DrawAndSwap\":0.6,\"DirectRenderer::DrawFrame\":0.6,\"SoftwareRenderer::DoDrawQuad\":0.6}}"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Главная сайта · меньше движения · раз 2",
+   "status": "прошёл",
+   "ms": 6137,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Главная сайта\",\"rezhim\":\"меньше\",\"raz\":2,\"ms_v_sekundu\":{\"RunTask\":2.8,\"Display::DrawAndSwap\":0.6,\"DirectRenderer::DrawFrame\":0.6,\"SoftwareRenderer::DoDrawQuad\":0.6}}"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "Для центров · обычно · раз 1",
+   "status": "прошёл",
+   "ms": 6651,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Для центров\",\"rezhim\":\"обычно\",\"raz\":1,\"ms_v_sekundu\":{\"RunTask\":101,\"Display::DrawAndSwap\":59.3,\"DirectRenderer::DrawFrame\":55,\"SoftwareRenderer::DoDrawQuad\":52}}"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "Для центров · обычно · раз 2",
+   "status": "прошёл",
+   "ms": 6620,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Для центров\",\"rezhim\":\"обычно\",\"raz\":2,\"ms_v_sekundu\":{\"RunTask\":101.4,\"Display::DrawAndSwap\":65.4,\"DirectRenderer::DrawFrame\":61.2,\"SoftwareRenderer::DoDrawQuad\":57.9}}"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "Для центров · меньше движения · раз 1",
+   "status": "прошёл",
+   "ms": 6144,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Для центров\",\"rezhim\":\"меньше\",\"raz\":1,\"ms_v_sekundu\":{\"RunTask\":2.6,\"Display::DrawAndSwap\":0.6,\"DirectRenderer::DrawFrame\":0.6,\"SoftwareRenderer::DoDrawQuad\":0.6}}"
+   ]
+  },
+  {
+   "n": 16,
+   "title": "Для центров · меньше движения · раз 2",
+   "status": "прошёл",
+   "ms": 6108,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Для центров\",\"rezhim\":\"меньше\",\"raz\":2,\"ms_v_sekundu\":{\"RunTask\":3.6,\"Display::DrawAndSwap\":0.6,\"DirectRenderer::DrawFrame\":0.6,\"SoftwareRenderer::DoDrawQuad\":0.6}}"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "Идёт запись · обычно · раз 1",
+   "status": "прошёл",
+   "ms": 7430,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЦЕНА {\"n\":\"Идёт запись\",\"rezhim\":\"обычно\",\"raz\":1,\"ms_v_sekundu\":{\"RunTask\":123.5,\"Display::DrawAndSwap\":50.4,\"DirectRenderer::DrawFrame\":45.3,\"SoftwareRenderer::DoDrawQuad\":41,\"UpdateLayoutTree\":8.2,\"PrePaint\":3.7}}"
+   ]
+  },
+  {
+   "n": 18,
+   "title": "Идёт запись · обычно · раз 2",
+   "status": "упал",
+   "ms": 40173,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 40000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Начать запись' })\n"
+  },
+  {
+   "n": 19,
+   "title": "Идёт запись · меньше движения · раз 1",
+   "status": "упал",
+   "ms": 40170,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 40000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Начать запись' })\n"
+  },
+  {
+   "n": 20,
+   "title": "Идёт запись · меньше движения · раз 2",
+   "status": "упал",
+   "ms": 40163,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 40000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Начать запись' })\n"
+  }
+ ],
+ "books": [],
+ "site": []
+}
