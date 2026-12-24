@@ -1,5 +1,5 @@
-// Б3-2: аккаунты есть, а меню кабинета, фоновых заданий, писем по пути семьи и скидки Рода нет (3-07, 4-49, 9-16, 9-38, 9-52).
-// Флаги books_nav, account_nav, jobs_heavy, jobs_v2, mail_lifecycle, rod_discount выключает playwright.config.ts.
+// Б3-2: аккаунты есть, а меню кабинета, фоновых заданий, писем по пути семьи и скидки Рода нет (3-07, 3-53, 4-49, 9-16, 9-38, 9-52).
+// Флаги books_nav, account_nav, jobs_heavy, jobs_v2, mail_lifecycle, rod_discount, family_names выключает playwright.config.ts.
 import type { Page } from "@playwright/test";
 import { ownBook } from "@/lib/tree/fixtures/two-books";
 import { skipWelcome } from "../../support";
@@ -120,4 +120,25 @@ osmotr("Оплата без скидки Рода", { role: "приглашён�
     const [o] = await rows<{ amount_kzt: number; discount_rule: string | null }>("заказ", db().from("orders").select("amount_kzt,discount_rule").eq("family_id", g.id).eq("status", "paid"));
     expect(o).toMatchObject({ amount_kzt: 14_900, discount_rule: null });
   });
+});
+
+osmotr("PDF без древа семьи: имена выключены", { role: "владелец", timeoutMin: 8 }, async ({ page, osm }) => {
+  const g = await osm.step("Две связанные книги", async () => {
+    const k = await vladelec(osm, { what: "бабушкина", narrator: "Зоя", page, src: ownBook("grandmother") });
+    await eshche(osm, { what: "дедушкина", narrator: "Фёдор", page, email: k.email, src: ownBook("grandfather") });
+    await glava(k.id);
+    return k;
+  }, { shot: false });
+  await osm.check("3-53 Страница PDF: галочки «Добавить древо семьи» нет", async () => {
+    await page.goto(`/book/${g.token}`);
+    await expect(page.getByRole("button", { name: /Собрать/ }).first()).toBeVisible();
+    await expect(page.getByTestId("family-tree-pdf")).toHaveCount(0);
+  });
+  await osm.check("3-53 Адрес файла с древом отказывает, обычная книга собирается", async () => {
+    const f = await page.request.get(`/api/books/${g.id}/family-pdf?token=${g.token}`);
+    osm.note(`ответ на адрес файла с древом: ${f.status()}`);
+    expect(f.status()).toBeGreaterThanOrEqual(400);
+    expect((await page.request.post(`/api/books/${g.id}/build?token=${g.token}`)).status()).toBe(200);
+    await osm.pdf(`/api/books/${g.id}/pdf?token=${g.token}`);
+  }, { shot: false });
 });

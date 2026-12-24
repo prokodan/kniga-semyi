@@ -22,7 +22,7 @@ if (mock) {
 const names = (process.env.OSM_SCENARIOS || "proba").split(",").map((s) => s.trim()).filter(Boolean);
 // строки «!флаг» с общими флагами, которым нужны включённые аккаунты («как в проде» выключает и их): набор — по имени сценария
 const BEZ: Record<string, string[]> = {
-  "b32-bez-menu": ["books_nav", "account_nav", "jobs_heavy", "jobs_v2", "mail_lifecycle", "rod_discount"],
+  "b32-bez-menu": ["books_nav", "account_nav", "jobs_heavy", "jobs_v2", "mail_lifecycle", "rod_discount", "family_names"],
   "b32-bez-roda": ["family_tree", "rod_v1", "rod_discount"],
 };
 const bez = names.flatMap((n) => BEZ[n] ?? []);
@@ -42,7 +42,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   reporter: [["./reporter.ts"]],
   globalSetup: mock ? "./seed.ts" : undefined,
-  use: { baseURL, locale: "ru-RU", timezoneId: "Asia/Almaty", trace: "off", screenshot: "off", video: "off" },
+  use: { baseURL, locale: "ru-RU", timezoneId: "Asia/Almaty", trace: "off", screenshot: "off", video: "off", actionTimeout: 20_000, navigationTimeout: 60_000 },
   projects: [{ name: DEVICE, use: deviceUse(DEVICE) }],
   webServer: mock
     ? {

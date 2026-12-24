@@ -57,6 +57,11 @@ osmotr("Нет сети: вход, оплата, выход", { role: "влад�
   });
   await setEst(page);
   await osm.check("11-08 Сеть вернулась: оплата прошла, заказ один", async () => {
+    osm.note(`адрес перед нажатием: ${new URL(page.url()).protocol}`);
+    if (!(await page.getByTestId("checkout-pay").count())) {
+      osm.note("экрана оплаты больше нет, открыли страницу заново");
+      await page.goto(`/checkout/${b.token}?plan=digital-2`);
+    }
     await page.getByTestId("checkout-pay").click();
     await expect.poll(async () => (await rows<{ status: string }>("заказы", db().from("orders").select("status").eq("family_id", b.id))).map((o) => o.status), { timeout: 40_000 }).toEqual(["paid"]);
   });

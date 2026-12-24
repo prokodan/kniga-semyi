@@ -3,7 +3,7 @@
 import type { Page } from "@playwright/test";
 import { brothersFamily } from "@/lib/tree/fixtures/brothers";
 import { ownBook } from "@/lib/tree/fixtures/two-books";
-import { db, eshche, flagi, glava, karta, type Kniga, list, must, peredat, rows, uchastnik, vladelec } from "../b32-support";
+import { db, eshche, glava, karta, type Kniga, list, must, peredat, rows, uchastnik, vladelec } from "../b32-support";
 import { expect, osmotr, type Osm } from "../stand";
 
 const HERE = "Лоскутов Игорь Фёдорович";
@@ -63,8 +63,10 @@ osmotr("Древо «Семья»: бабушка и дедушка", { role: "�
   });
   await osm.check("3-34 «Исправить в древе книги …» открывает то древо", async () => {
     await page.getByRole("dialog").getByTestId("family-fix").click();
-    await expect(page).toHaveURL(new RegExp(d.token));
-    await expect(page.getByRole("button", { name: "Добавить", exact: true })).toBeAttached();
+    await expect(page).toHaveURL(/\/tree\?open=all&focus=/);
+    expect(page.url().includes(g.token), "открылась не прежняя книга").toBe(false);
+    await expect(page.getByRole("dialog").getByRole("button", { name: "✎ Исправить", exact: true }).or(page.getByRole("button", { name: "Добавить", exact: true })).first()).toBeAttached();
+    await expect(karta(page, "Кузьма")).toHaveCount(1);
   });
   await osm.check("3-34 Другие написания и годы", async () => {
     await semya(page, g);
@@ -124,7 +126,7 @@ osmotr("Древо «Семья»: бабушка и дедушка", { role: "�
   await osm.check("3-39 «Как связаны»: «Разъединить» спрашивает", async () => {
     await page.goto("/account/links");
     await page.getByTestId("links-group").filter({ hasText: "Игорь" }).getByTestId("links-split").first().locator("summary").click();
-    await expect(page.getByTestId("links-split-yes").first()).toBeVisible();
+    await expect(page.getByTestId("links-group").filter({ hasText: "Игорь" }).getByTestId("links-split-yes").first()).toBeVisible();
   });
   await osm.check("3-39 «Да, это разные люди» на «Как связаны»", async () => {
     await page.getByTestId("links-group").filter({ hasText: "Игорь" }).getByTestId("links-split-yes").first().click();
@@ -262,19 +264,7 @@ osmotr("PDF с древом семьи", { role: "владелец", timeoutMin:
     await osm.check(`3-52 ${slovo}: ни галочки, ни файла`, () => nichego(p), { page: p });
     await osm.check(`3-52 ${slovo}: нет «Писать так…»`, () => net(p), { page: p });
   }
-  await flagi(g.id, ["!family_names"]);
-  await osm.check("3-53 family_names выключен: галочки и файла нет, книга собирается", async () => {
-    await page.goto(`/book/${g.token}`);
-    await expect(page.getByTestId("family-tree-pdf")).toHaveCount(0);
-    expect((await page.request.get(`/api/books/${g.id}/family-pdf?token=${g.token}`)).status()).not.toBe(200);
-    expect((await page.request.post(`/api/books/${g.id}/build?token=${g.token}`)).status()).toBe(200);
-  });
-  await flagi(g.id, ["!family_tree"]);
-  await osm.check("3-47 family_tree выключен: древо одной книги и по старому адресу", async () => {
-    await semya(page, g);
-    await expect(page.getByTestId("layer-family")).toHaveCount(0);
-    expect(await page.content()).not.toMatch(/Кузьма|Аким|Савва/);
-  });
+  // 3-53 и 3-47: оба флага решает окружение, а не семья — см. b32-bez-menu и b32-bez-roda
   void d;
 });
 
