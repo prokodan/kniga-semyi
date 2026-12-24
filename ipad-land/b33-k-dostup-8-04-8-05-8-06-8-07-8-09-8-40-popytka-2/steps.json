@@ -1,0 +1,190 @@
+{
+ "scenario": "8-04 8-05 8-06 8-07 8-09 8-40 Код волонтёра: пауза, смена кода, выключение, конец дня",
+ "file": "b33-k-dostup",
+ "role": "волонтёр, сотрудник",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Кабинет: волонтёр добавлен, код показан один раз",
+   "status": "прошёл",
+   "ms": 378,
+   "page": "/center/volunteers",
+   "shots": [
+    "01-kabinet-volonter-dobavlen-kod-pokazan-od.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Планшет: главный экран, три плитки, дня ещё нет",
+   "status": "прошёл",
+   "ms": 234,
+   "page": "/kiosk",
+   "shots": [
+    "02-planshet-glavnyy-ekran-tri-plitki-dnya-e.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Код с экранных кнопок: неверный, «Стереть цифру», верный, день открыт",
+   "status": "прошёл",
+   "ms": 1028,
+   "page": "/kiosk/queue",
+   "shots": [
+    "03-kod-s-ekrannyh-knopok-nevernyy-steret-ci.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "«Завершить день» → «Вернуться»: ничего не изменилось",
+   "status": "прошёл",
+   "ms": 389,
+   "page": "/kiosk",
+   "shots": [
+    "04-zavershit-den-vernut-sya-nichego-ne-izme.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Без сети «Завершить» говорит о связи, окно остаётся",
+   "status": "прошёл",
+   "ms": 94,
+   "page": "/kiosk",
+   "shots": [
+    "05-bez-seti-zavershit-govorit-o-svyazi-okno.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "«Вернуться», день открыт; потом «Завершить», код снова нужен",
+   "status": "прошёл",
+   "ms": 1108,
+   "page": "/kiosk/code",
+   "shots": [
+    "06-vernut-sya-den-otkryt-potom-zavershit-ko.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Пять ошибок: пауза, перезагрузка её не снимает",
+   "status": "прошёл",
+   "ms": 713,
+   "page": "/kiosk/code",
+   "shots": [
+    "07-pyat-oshibok-pauza-perezagruzka-ee-ne-sn.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Кабинет: у планшета видна пауза",
+   "status": "прошёл",
+   "ms": 209,
+   "page": "/center/tablets",
+   "shots": [
+    "08-kabinet-u-plansheta-vidna-pauza.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "П-15: пауза прошла, экран сам вернул ввод кода (ждём минуту)",
+   "status": "упал",
+   "ms": 65016,
+   "page": "/kiosk/code",
+   "shots": [
+    "09-p-15-pauza-proshla-ekran-sam-vernul-vvod-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByTestId('kiosk-code-input')\nExpected: visible\nTimeout: 65000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 10,
+   "title": "После перезагрузки верный код открывает день",
+   "status": "прошёл",
+   "ms": 529,
+   "page": "/kiosk/queue",
+   "shots": [
+    "10-posle-perezagruzki-vernyy-kod-otkryvaet.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Кабинет: «Сменить код», новый код показан",
+   "status": "прошёл",
+   "ms": 456,
+   "page": "/center/volunteers",
+   "shots": [
+    "11-kabinet-smenit-kod-novyy-kod-pokazan.jpg",
+    "11-kabinet-smenit-kod-novyy-kod-pokazan-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Планшет: прежний код не подходит, новый подходит",
+   "status": "прошёл",
+   "ms": 556,
+   "page": "/kiosk/queue",
+   "shots": [
+    "12-planshet-prezhniy-kod-ne-podhodit-novyy.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "Кабинет: «Выключить» → «Да, выключить»",
+   "status": "прошёл",
+   "ms": 622,
+   "page": "/center/volunteers",
+   "shots": [
+    "13-kabinet-vyklyuchit-da-vyklyuchit.jpg",
+    "13-kabinet-vyklyuchit-da-vyklyuchit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Планшет: код выключенного волонтёра не подходит",
+   "status": "прошёл",
+   "ms": 583,
+   "page": "/kiosk/code",
+   "shots": [
+    "14-planshet-kod-vyklyuchennogo-volontera-ne.jpg",
+    "14-planshet-kod-vyklyuchennogo-volontera-ne-ves.jpg"
+   ],
+   "remarks": [
+    "день выключенного волонтёра закрыт"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "Кабинет: «Включить и выдать код»",
+   "status": "прошёл",
+   "ms": 132,
+   "page": "/center/volunteers",
+   "shots": [
+    "15-kabinet-vklyuchit-i-vydat-kod.jpg",
+    "15-kabinet-vklyuchit-i-vydat-kod-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 422 (Unprocessable Entity)",
+  "консоль: Failed to load resource: WebKit encountered an internal error",
+  "консоль: Failed to load resource: the server responded with a status of 429 (Too Many Requests)"
+ ]
+}
