@@ -1,0 +1,385 @@
+{
+ "scenario": "Админка",
+ "file": "b7-vid",
+ "role": "команда",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Админка",
+   "status": "прошёл",
+   "ms": 1950,
+   "page": "/admin",
+   "shots": [
+    "01-adminka.jpg",
+    "01-adminka-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Админка\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Семьи",
+   "status": "прошёл",
+   "ms": 2199,
+   "page": "/admin/families",
+   "shots": [
+    "02-sem-i.jpg",
+    "02-sem-i-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Семьи\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[\"… «Ли Нина · пример (киоск АКНЦ)»\",\"… «Семья Ким · пример»\"],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "ИИ",
+   "status": "прошёл",
+   "ms": 2040,
+   "page": "/admin/ai",
+   "shots": [
+    "03-ii.jpg",
+    "03-ii-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"ИИ\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Центры",
+   "status": "прошёл",
+   "ms": 1949,
+   "page": "/admin/centers",
+   "shots": [
+    "04-centry.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Центры\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Заявки",
+   "status": "прошёл",
+   "ms": 1907,
+   "page": "/admin/centers/requests",
+   "shots": [
+    "05-zayavki.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Заявки\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Счета",
+   "status": "прошёл",
+   "ms": 1919,
+   "page": "/admin/centers/invoices",
+   "shots": [
+    "06-scheta.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Счета\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Голос",
+   "status": "прошёл",
+   "ms": 3057,
+   "page": "/admin/voice",
+   "shots": [
+    "07-golos.jpg",
+    "07-golos-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Голос\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[\"a «← Пульт» 358×24\"],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Качество",
+   "status": "прошёл",
+   "ms": 1984,
+   "page": "/admin/quality",
+   "shots": [
+    "08-kachestvo.jpg",
+    "08-kachestvo-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Качество\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main[quality-page] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Находки",
+   "status": "прошёл",
+   "ms": 1874,
+   "page": "/admin/quality/findings",
+   "shots": [
+    "09-nahodki.jpg",
+    "09-nahodki-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Находки\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main[quality-page] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Промокоды",
+   "status": "прошёл",
+   "ms": 1848,
+   "page": "/admin/promo",
+   "shots": [
+    "10-promokody.jpg",
+    "10-promokody-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Промокоды\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Проверка текстов",
+   "status": "прошёл",
+   "ms": 1855,
+   "page": "/admin/reviews",
+   "shots": [
+    "11-proverka-tekstov.jpg",
+    "11-proverka-tekstov-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Проверка текстов\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Команда",
+   "status": "прошёл",
+   "ms": 1848,
+   "page": "/admin/staff",
+   "shots": [
+    "12-komanda.jpg",
+    "12-komanda-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Команда\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "Доступ",
+   "status": "прошёл",
+   "ms": 1824,
+   "page": "/admin/access",
+   "shots": [
+    "13-dostup.jpg",
+    "13-dostup-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Доступ\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "Главы",
+   "status": "прошёл",
+   "ms": 2032,
+   "page": "/admin/chapters",
+   "shots": [
+    "14-glavy.jpg",
+    "14-glavy-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Главы\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "Отзывы",
+   "status": "прошёл",
+   "ms": 1823,
+   "page": "/admin/feedback",
+   "shots": [
+    "15-otzyvy.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Отзывы\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 16,
+   "title": "Админка · меньше движения",
+   "status": "прошёл",
+   "ms": 1800,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Админка\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "Семьи · меньше движения",
+   "status": "прошёл",
+   "ms": 2099,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Семьи\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 18,
+   "title": "ИИ · меньше движения",
+   "status": "прошёл",
+   "ms": 1908,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"ИИ\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 19,
+   "title": "Центры · меньше движения",
+   "status": "прошёл",
+   "ms": 1843,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Центры\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 20,
+   "title": "Заявки · меньше движения",
+   "status": "прошёл",
+   "ms": 1827,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Заявки\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 21,
+   "title": "Счета · меньше движения",
+   "status": "прошёл",
+   "ms": 1818,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Счета\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 22,
+   "title": "Голос · меньше движения",
+   "status": "прошёл",
+   "ms": 2965,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Голос\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 23,
+   "title": "Качество · меньше движения",
+   "status": "прошёл",
+   "ms": 1912,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Качество\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 24,
+   "title": "Находки · меньше движения",
+   "status": "прошёл",
+   "ms": 1856,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Находки\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 25,
+   "title": "Промокоды · меньше движения",
+   "status": "прошёл",
+   "ms": 1808,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Промокоды\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 26,
+   "title": "Проверка текстов · меньше движения",
+   "status": "прошёл",
+   "ms": 1824,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Проверка текстов\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 27,
+   "title": "Команда · меньше движения",
+   "status": "прошёл",
+   "ms": 1830,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Команда\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 28,
+   "title": "Доступ · меньше движения",
+   "status": "прошёл",
+   "ms": 1805,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Доступ\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 29,
+   "title": "Главы · меньше движения",
+   "status": "прошёл",
+   "ms": 2014,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Главы\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 30,
+   "title": "Отзывы · меньше движения",
+   "status": "прошёл",
+   "ms": 1793,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Отзывы\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

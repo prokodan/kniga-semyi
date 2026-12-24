@@ -1,0 +1,164 @@
+{
+ "scenario": "Планшет центра",
+ "file": "b7-vid",
+ "role": "волонтёр",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Планшет: главный",
+   "status": "прошёл",
+   "ms": 1915,
+   "page": "/kiosk",
+   "shots": [
+    "01-planshet-glavnyy.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: главный\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[\"sXDC3G_glow 10000 мс ∞ <div> 864×864\"],\"za_zagruzku\":[\"CSSAnimation:page-in@main[kiosk-home] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}",
+    "TAB Планшет: главный: остановок 4, без видимого выделения 0"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Планшет: заставка",
+   "status": "прошёл",
+   "ms": 1793,
+   "page": "/kiosk",
+   "shots": [
+    "02-planshet-zastavka.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: заставка\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[\"sXDC3G_glow 10000 мс ∞ <div> 864×864\"],\"za_zagruzku\":[\"CSSAnimation:page-in@main[kiosk-home] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}",
+    "TAB Планшет: заставка: остановок 4, без видимого выделения 0"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Планшет: кого записываем",
+   "status": "прошёл",
+   "ms": 1917,
+   "page": "/kiosk/queue",
+   "shots": [
+    "03-planshet-kogo-zapisyvaem.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: кого записываем\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[\"sXDC3G_glow 10000 мс ∞ <div> 864×864\"],\"za_zagruzku\":[\"CSSAnimation:page-in@main[kiosk-today] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}",
+    "TAB Планшет: кого записываем: остановок 6, без видимого выделения 0"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Планшет: новый человек",
+   "status": "прошёл",
+   "ms": 1846,
+   "page": "/kiosk/new",
+   "shots": [
+    "04-planshet-novyy-chelovek.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: новый человек\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[\"sXDC3G_glow 10000 мс ∞ <div> 864×864\"],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}",
+    "TAB Планшет: новый человек: остановок 3, без видимого выделения 0"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Планшет: Показ",
+   "status": "прошёл",
+   "ms": 1951,
+   "page": "/kiosk/show",
+   "shots": [
+    "05-planshet-pokaz.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: Показ\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[\"sXDC3G_glow 10000 мс ∞ <div> 864×864\"],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0.067,\"sdvigi\":[\"0.067 @201 div\"],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}",
+    "TAB Планшет: Показ: остановок 1, без видимого выделения 0"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Планшет: Чтение",
+   "status": "прошёл",
+   "ms": 1879,
+   "page": "/kiosk/read",
+   "shots": [
+    "06-planshet-chtenie.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: Чтение\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[\"sXDC3G_glow 10000 мс ∞ <div> 864×864\"],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\",\"CSSAnimation:page-in@main[kiosk-read] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}",
+    "TAB Планшет: Чтение: остановок 6, без видимого выделения 0"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Планшет: главный · меньше движения",
+   "status": "прошёл",
+   "ms": 1776,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: главный\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0.002}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Планшет: заставка · меньше движения",
+   "status": "прошёл",
+   "ms": 1773,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: заставка\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0.002}"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Планшет: кого записываем · меньше движения",
+   "status": "прошёл",
+   "ms": 1789,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: кого записываем\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0.002}"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Планшет: новый человек · меньше движения",
+   "status": "прошёл",
+   "ms": 1800,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: новый человек\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0.002}"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Планшет: Показ · меньше движения",
+   "status": "прошёл",
+   "ms": 1878,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: Показ\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Планшет: Чтение · меньше движения",
+   "status": "прошёл",
+   "ms": 1852,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: Чтение\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

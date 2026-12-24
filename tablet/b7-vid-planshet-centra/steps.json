@@ -1,0 +1,158 @@
+{
+ "scenario": "Планшет центра",
+ "file": "b7-vid",
+ "role": "волонтёр",
+ "device": "tablet",
+ "deviceTitle": "Планшет Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Планшет: главный",
+   "status": "прошёл",
+   "ms": 1834,
+   "page": "/kiosk",
+   "shots": [
+    "01-planshet-glavnyy.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: главный\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[\"sXDC3G_glow 10000 мс ∞ <div> 768×768\"],\"za_zagruzku\":[\"CSSAnimation:page-in@main[kiosk-home] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Планшет: заставка",
+   "status": "прошёл",
+   "ms": 1763,
+   "page": "/kiosk",
+   "shots": [
+    "02-planshet-zastavka.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: заставка\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[\"sXDC3G_glow 10000 мс ∞ <div> 768×768\"],\"za_zagruzku\":[\"CSSAnimation:page-in@main[kiosk-home] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Планшет: кого записываем",
+   "status": "прошёл",
+   "ms": 1915,
+   "page": "/kiosk/queue",
+   "shots": [
+    "03-planshet-kogo-zapisyvaem.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: кого записываем\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[\"sXDC3G_glow 10000 мс ∞ <div> 768×768\"],\"za_zagruzku\":[\"CSSAnimation:page-in@main[kiosk-today] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Планшет: новый человек",
+   "status": "прошёл",
+   "ms": 1809,
+   "page": "/kiosk/new",
+   "shots": [
+    "04-planshet-novyy-chelovek.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: новый человек\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[\"sXDC3G_glow 10000 мс ∞ <div> 768×768\"],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Планшет: Показ",
+   "status": "прошёл",
+   "ms": 1884,
+   "page": "/kiosk/show",
+   "shots": [
+    "05-planshet-pokaz.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: Показ\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[\"sXDC3G_glow 10000 мс ∞ <div> 768×768\"],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Планшет: Чтение",
+   "status": "прошёл",
+   "ms": 1805,
+   "page": "/kiosk/read",
+   "shots": [
+    "06-planshet-chtenie.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: Чтение\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[\"sXDC3G_glow 10000 мс ∞ <div> 768×768\"],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\",\"CSSTransition:<почта>-opacity 300 мс (opacity)\",\"CSSAnimation:page-in@main[kiosk-read] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Планшет: главный · меньше движения",
+   "status": "прошёл",
+   "ms": 1784,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: главный\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Планшет: заставка · меньше движения",
+   "status": "прошёл",
+   "ms": 1747,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: заставка\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Планшет: кого записываем · меньше движения",
+   "status": "прошёл",
+   "ms": 1746,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: кого записываем\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Планшет: новый человек · меньше движения",
+   "status": "прошёл",
+   "ms": 1767,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: новый человек\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Планшет: Показ · меньше движения",
+   "status": "прошёл",
+   "ms": 1900,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: Показ\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Планшет: Чтение · меньше движения",
+   "status": "прошёл",
+   "ms": 1823,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Планшет: Чтение\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSTransition:<почта>-opacity 300 мс (opacity)\"],\"cls\":0}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

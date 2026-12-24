@@ -1,0 +1,428 @@
+{
+ "scenario": "Семья: покупки и кабинет",
+ "file": "b7-vid",
+ "role": "владелец",
+ "device": "tablet",
+ "deviceTitle": "Планшет Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Рецепты",
+   "status": "прошёл",
+   "ms": 1944,
+   "page": "/f/<скрыто>/recipes",
+   "shots": [
+    "01-recepty.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Рецепты\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main[family-recipes] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Голоса родных",
+   "status": "прошёл",
+   "ms": 1806,
+   "page": "/f/<скрыто>/voices",
+   "shots": [
+    "02-golosa-rodnyh.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Голоса родных\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main[family-voices] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Решения",
+   "status": "прошёл",
+   "ms": 1886,
+   "page": "/f/<скрыто>/decisions",
+   "shots": [
+    "03-resheniya.jpg",
+    "03-resheniya-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Решения\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main[decisions-page] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Сказки",
+   "status": "прошёл",
+   "ms": 1929,
+   "page": "/f/<скрыто>/tales",
+   "shots": [
+    "04-skazki.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Сказки\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main[tales-page] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[\"a «К книге семьи» 44×44\"],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Аудиокнига",
+   "status": "прошёл",
+   "ms": 1866,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "05-audiokniga.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Аудиокнига\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Тарифы",
+   "status": "прошёл",
+   "ms": 1915,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "06-tarify.jpg",
+    "06-tarify-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Тарифы\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Оплата",
+   "status": "прошёл",
+   "ms": 1873,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "07-oplata.jpg",
+    "07-oplata-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Оплата\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Второй язык",
+   "status": "прошёл",
+   "ms": 1777,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "08-vtoroy-yazyk.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Второй язык\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Дополнения",
+   "status": "прошёл",
+   "ms": 1834,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "09-dopolneniya.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Дополнения\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Сказка: заказ",
+   "status": "прошёл",
+   "ms": 1812,
+   "page": "/extras/<скрыто>/tale2",
+   "shots": [
+    "10-skazka-zakaz.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Сказка: заказ\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Мои книги",
+   "status": "прошёл",
+   "ms": 1845,
+   "page": "/account",
+   "shots": [
+    "11-moi-knigi.jpg",
+    "11-moi-knigi-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Мои книги\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[\"div[sheet-site-lang].transition-[visibility].motion-reduce:transition-none: верх 0…309, встал на 0\"],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Настройки книги",
+   "status": "прошёл",
+   "ms": 1816,
+   "page": "/account/books/fdb3a909…",
+   "shots": [
+    "12-nastroyki-knigi.jpg",
+    "12-nastroyki-knigi-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Настройки книги\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main[book-cabinet] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "Заказы",
+   "status": "прошёл",
+   "ms": 1799,
+   "page": "/account/orders",
+   "shots": [
+    "13-zakazy.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Заказы\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main[account-orders] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "Настройки",
+   "status": "прошёл",
+   "ms": 1804,
+   "page": "/account/settings",
+   "shots": [
+    "14-nastroyki.jpg",
+    "14-nastroyki-ves.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Настройки\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main[account-settings] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[\"div[sheet-site-lang].transition-[visibility].motion-reduce:transition-none: верх 0…328, встал на 0\"],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "Безопасность",
+   "status": "прошёл",
+   "ms": 1775,
+   "page": "/account/security",
+   "shots": [
+    "15-bezopasnost.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Безопасность\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 16,
+   "title": "Ссылки",
+   "status": "прошёл",
+   "ms": 1887,
+   "page": "/account/links",
+   "shots": [
+    "16-ssylki.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Ссылки\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main[account-links] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "Род",
+   "status": "прошёл",
+   "ms": 1805,
+   "page": "/account/rod",
+   "shots": [
+    "17-rod.jpg"
+   ],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Род\",\"rezhim\":\"обычно\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[\"CSSAnimation:page-in@main[account-rod] 180 мс (transform+opacity)\"],\"cls\":0,\"sdvigi\":[],\"dolgie\":\"0 шт., 0 мс\",\"pryzhok\":[],\"melkie\":[],\"obrezano\":[],\"vbok\":0}"
+   ]
+  },
+  {
+   "n": 18,
+   "title": "Рецепты · меньше движения",
+   "status": "прошёл",
+   "ms": 1806,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Рецепты\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 19,
+   "title": "Голоса родных · меньше движения",
+   "status": "прошёл",
+   "ms": 1772,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Голоса родных\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 20,
+   "title": "Решения · меньше движения",
+   "status": "прошёл",
+   "ms": 1810,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Решения\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 21,
+   "title": "Сказки · меньше движения",
+   "status": "прошёл",
+   "ms": 1779,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Сказки\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 22,
+   "title": "Аудиокнига · меньше движения",
+   "status": "прошёл",
+   "ms": 1786,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Аудиокнига\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 23,
+   "title": "Тарифы · меньше движения",
+   "status": "прошёл",
+   "ms": 1815,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Тарифы\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 24,
+   "title": "Оплата · меньше движения",
+   "status": "прошёл",
+   "ms": 1862,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Оплата\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 25,
+   "title": "Второй язык · меньше движения",
+   "status": "прошёл",
+   "ms": 1779,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Второй язык\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 26,
+   "title": "Дополнения · меньше движения",
+   "status": "прошёл",
+   "ms": 1806,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Дополнения\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 27,
+   "title": "Сказка: заказ · меньше движения",
+   "status": "прошёл",
+   "ms": 1812,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Сказка: заказ\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 28,
+   "title": "Мои книги · меньше движения",
+   "status": "прошёл",
+   "ms": 1872,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Мои книги\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 29,
+   "title": "Настройки книги · меньше движения",
+   "status": "прошёл",
+   "ms": 1780,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Настройки книги\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 30,
+   "title": "Заказы · меньше движения",
+   "status": "прошёл",
+   "ms": 1786,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Заказы\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 31,
+   "title": "Настройки · меньше движения",
+   "status": "прошёл",
+   "ms": 1766,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Настройки\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 32,
+   "title": "Безопасность · меньше движения",
+   "status": "прошёл",
+   "ms": 1758,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Безопасность\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 33,
+   "title": "Ссылки · меньше движения",
+   "status": "прошёл",
+   "ms": 1783,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Ссылки\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  },
+  {
+   "n": 34,
+   "title": "Род · меньше движения",
+   "status": "прошёл",
+   "ms": 1855,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЗАМЕР {\"n\":\"Род\",\"rezhim\":\"меньше\",\"otvet\":200,\"idet\":[],\"za_zagruzku\":[],\"cls\":0}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
