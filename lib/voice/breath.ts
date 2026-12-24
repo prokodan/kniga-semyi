@@ -53,8 +53,12 @@ const quantile = (list: readonly number[], q: number): number => {
 const r1 = (x: number) => Math.round(x * 10) / 10;
 const db = (x: number) => 10 * Math.log10(Math.max(x, 1e-12));
 
-/** Пороги брака (калибровка — docs/status/А4-осмотр.md). */
-export const BREATH_LIMITS = { hnr: 4, mute: 50 } as const;
+/**
+ * Пороги (калибровка по 3 924 дублям staging — docs/status/А4-осмотр.md). Брак — только явный шёпот (hnr ниже `whisper`).
+ * Остальное — «на слух»: голос с воздухом (hnr ниже `airy`), половина речи без голоса, прошёптанное слово, выдох в конце. Такой
+ * дубль сам не играет, если есть чище, и сам не едет в прод, но и повторно не синтезируется.
+ */
+export const BREATH_LIMITS = { whisper: 4, airy: 6, mute: 50, run: 300, tail: 420 } as const;
 
 /** Быстрое преобразование Фурье на месте (длина — степень двойки). */
 function fft(re: Float64Array, im: Float64Array): void {
@@ -204,21 +208,38 @@ export function clipBreath(c: { audio?: Record<string, unknown> | null } | null 
   return typeof b.hnr === "number" ? (b as Breath) : null;
 }
 
-/**
- * Почему дубль — брак по дыханию; null — голос чистый или судить не по чему. Пороги осторожные: ниже них — шёпот всей фразы
- * (у обычного голоса чистота 10–14 дБ, у шёпота — около 1 дБ).
- */
-export function breathFault(b: Breath | null | undefined): string | null {
-  if (!b) return null;
-  if (b.hnr < BREATH_LIMITS.hnr || b.mute > BREATH_LIMITS.mute) return `дыхание: шёпот вместо голоса — чистота ${b.hnr} дБ, без голоса ${b.mute} % речи`;
-  return null;
+/** Вывод по дыханию: причина и сила — брак или «послушать». */
+export interface BreathVerdict {
+  text: string;
+  listen: boolean;
 }
 
-/** Дубль забракован по дыханию (по заметке проверки). */
-export const isBreathFault = (note: string | null | undefined): boolean => Boolean(note?.split(" · распознано: ")[0]?.includes("дыхание: "));
+/**
+ * Почему дубль шепчет или дышит; null — голос чистый или судить не по чему. У обычного голоса чистота 7–20 дБ, у шёпота —
+ * 0–4 дБ. Долгий шум после последнего звука голоса — выдох; фраза на глухую согласную тоже кончается шумом, поэтому решает человек.
+ */
+export function breathVerdict(b: Breath | null | undefined): BreathVerdict | null {
+  if (!b) return null;
+  const L = BREATH_LIMITS;
+  if (b.hnr < L.whisper) return { listen: false, text: `дыхание: шёпот вместо голоса — чистота ${b.hnr} дБ` };
+  const why = [
+    b.hnr < L.airy ? `голос с воздухом — чистота ${b.hnr} дБ` : "",
+    b.mute > L.mute ? `без голоса ${b.mute} % речи` : "",
+    b.run > L.run ? `шёпот в середине — ${b.run} мс` : "",
+    b.tail > L.tail ? `придыхание в конце — ${b.tail} мс` : "",
+  ].filter(Boolean);
+  return why.length ? { listen: true, text: `дыхание: ${why.join(", ")}` } : null;
+}
+
+const noteHead = (note: string | null | undefined) => note?.split(" · распознано: ")[0] ?? "";
+
+/** Дубль отмечен по дыханию — брак или «на слух» (по заметке проверки). */
+export const isBreathFault = (note: string | null | undefined): boolean => noteHead(note).includes("дыхание: ");
 
 /** Дыхание ещё не мерили (или прежним расчётом) либо порог сменился и вывод в заметке другой — проверить ещё раз. */
 export function breathStale(c: { audio?: Record<string, unknown> | null; check_note?: string | null }): boolean {
   const b = clipBreath(c);
-  return b === undefined || Boolean(breathFault(b)) !== isBreathFault(c.check_note);
+  if (b === undefined) return true;
+  const verdict = breathVerdict(b);
+  return verdict ? !noteHead(c.check_note).includes(verdict.text) : isBreathFault(c.check_note);
 }

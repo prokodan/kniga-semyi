@@ -13,8 +13,8 @@ import { ai, getAiMode } from "@/lib/ai";
 import { errorText } from "@/lib/ai/error-code";
 import type { PhraseLang } from "@/lib/interview/phrases/types";
 import { decodeWav } from "./audio";
-import { BREATH_V, breathFault, clipBreath, isBreathFault, measureBreath, type Breath } from "./breath";
-import { CHECK_RULES, checkError, checkHeard, checkOf, compareHeard, type ClipCheck } from "./check";
+import { BREATH_V, breathVerdict, clipBreath, isBreathFault, measureBreath, type Breath } from "./breath";
+import { CHECK_RULES, checkError, checkHeard, checkOf, compareHeard, soundCheck, type ClipCheck } from "./check";
 import { clipF0, medianF0, pitchFault } from "./pitch";
 import type { ClipRow, VoiceStore } from "./store-types";
 
@@ -81,14 +81,14 @@ const soundAudio = (clip: ClipRow, m: { f0: number | null; breath: Breath | null
 
 /**
  * [А4] Проверить дубль русской библиотеки: только придыхание и шёпот, без распознавания. Чистый дубль остаётся без отметки (как и
- * был), шёпот — не прошёл. Прежняя отметка о дыхании снимается, если порог сменился.
+ * был), шёпот — не прошёл, придыхание в конце — «на слух». Прежняя отметка о дыхании снимается, если порог сменился.
  */
 export async function checkSound(clip: ClipRow, store: VoiceStore): Promise<ClipCheck & Pick<ClipRow, "audio">> {
   const m = await measureSound(clip, store);
   const audio = soundAudio(clip, m);
-  const fault = breathFault(m.breath);
+  const verdict = breathVerdict(m.breath);
   const was: ClipCheck = { check_status: clip.check_status ?? null, check_score: clip.check_score ?? null, check_note: clip.check_note ?? null };
-  const result: ClipCheck = fault ? { check_status: "fail", check_score: null, check_note: fault } : isBreathFault(clip.check_note) ? { check_status: null, check_score: null, check_note: null } : was;
+  const result: ClipCheck = verdict ? soundCheck(verdict) : isBreathFault(clip.check_note) ? { check_status: null, check_score: null, check_note: null } : was;
   try {
     if (result !== was) await store.setCheck(clip.hash, result);
     await store.updateClip(clip.hash, { audio });
@@ -109,8 +109,9 @@ export async function checkClip(clip: ClipRow, o: CheckOptions, store: VoiceStor
     if (clip.status !== "ready" || !clip.path) throw new Error("дубль не готов");
     const heard = heardBefore(clip) ?? (await (o.hear ?? routerHear)(clip, await store.download(clip.public ? "public" : "private", clip.path), o.lang));
     const m = await measureSound(clip, store);
-    const sound = [pitchFault(m.f0, o.norm ?? null), breathFault(m.breath)].filter(Boolean).join("; ");
-    result = checkOf(compareHeard(o.text, heard.text, o.lang, o.style ?? ""), heard.text, null, sound || null);
+    const breath = breathVerdict(m.breath);
+    const sound = [pitchFault(m.f0, o.norm ?? null), breath?.listen ? null : breath?.text].filter(Boolean).join("; ");
+    result = checkOf(compareHeard(o.text, heard.text, o.lang, o.style ?? ""), heard.text, null, sound || null, breath?.listen ? breath.text : null);
     audio = { ...soundAudio(clip, m), check_v: CHECK_RULES };
   } catch (e) {
     result = checkError(errorText(e));

@@ -218,6 +218,9 @@ describe("[А4] придыхание и шёпот — по звуку, без �
     const r = await runCheckBatch({ hashes: [hash], hear }, store);
     expect(r).toMatchObject({ checked: 1, left: 0, byLang: { kk: { fail: 1, breath: 1 } } });
     expect(store.clips.get(hash)!.check_note).toMatch(/^дыхание: шёпот/);
+    await store.updateClip(hash, { audio: { ...audio, breath: { ...CLEAR, tail: 440 } } });
+    expect(await runCheckBatch({ hashes: [hash], hear }, store)).toMatchObject({ left: 0, byLang: { kk: { fail: 0, listen: 1, breath: 1 } } });
+    expect(store.clips.get(hash)!.check_note).toMatch(/^на слух: дыхание: придыхание в конце — 440 мс · распознано/);
     await store.updateClip(hash, { audio: { ...audio, breath: CLEAR } });
     expect(await runCheckBatch({ hashes: [hash], hear }, store)).toMatchObject({ left: 0, byLang: { kk: { ok: 1, fail: 0 } } });
     expect(hear).not.toHaveBeenCalled();
@@ -233,6 +236,8 @@ describe("[А4] придыхание и шёпот — по звуку, без �
     await store.updateClip(hash, { audio: { breath: WHISPER } });
     expect((await runCheckBatch({ hashes: [hash], hear }, store)).byLang.ru).toMatchObject({ fail: 1, breath: 1 });
     expect(store.clips.get(hash)!.check_status).toBe("fail");
+    await store.updateClip(hash, { audio: { breath: { ...CLEAR, tail: 440 } } });
+    expect((await runCheckBatch({ hashes: [hash], hear }, store)).byLang.ru).toMatchObject({ fail: 0, listen: 1, breath: 1 });
     await store.updateClip(hash, { audio: { breath: CLEAR } });
     expect((await runCheckBatch({ hashes: [hash], hear }, store)).byLang.ru).toMatchObject({ ok: 1, fail: 0 });
     expect(store.clips.get(hash)!.check_status).toBeNull();

@@ -355,18 +355,23 @@ function culturalGap(g: Gap, lang: PhraseLang): boolean {
 const LISTEN = "на слух: ";
 
 /**
- * Итог проверки для строки клипа. score — оценка носителя (1–5) или null; tone — причина, если голос съехал с нормы диктора.
+ * Итог проверки для строки клипа. score — оценка носителя (1–5) или null; tone — причина брака по звуку (голос съехал с нормы
+ * диктора, шёпот); hint — по звуку не брак, но послушать (придыхание в конце).
  * «На слух» — check_status fail с пометкой в начале заметки: в колонке (миграция Г2) отдельного значения нет, а в прод такой
  * дубль сам не едет (voice-promote берёт только ok), пока его не послушали.
  */
-export function checkOf(r: CompareResult, heard: string, score: number | null = null, tone: string | null = null): ClipCheck {
+export function checkOf(r: CompareResult, heard: string, score: number | null = null, tone: string | null = null, hint: string | null = null): ClipCheck {
   const scoreBad = score !== null && score < CHECK_MIN_SCORE;
-  const ok = r.ok && !scoreBad && !tone;
-  const bad = [r.listen ? "" : r.reason, tone ?? "", scoreBad ? `носитель: ${score} из 5` : ""].filter(Boolean).join("; ");
-  const head = ok ? `ok · совпадение ${Math.round(r.match * 100)} %` : r.listen && !bad ? `${LISTEN}${r.reason}` : bad;
+  const ok = r.ok && !scoreBad && !tone && !hint;
+  const bad = [r.listen ? "" : r.reason, tone ?? "", scoreBad ? `носитель: ${score} из 5` : ""].filter(Boolean);
+  const byEar = [r.listen && !bad.length ? r.reason : "", hint ?? ""].filter(Boolean);
+  const head = ok ? `ok · совпадение ${Math.round(r.match * 100)} %` : `${bad.length ? "" : LISTEN}${[...bad, ...byEar].join("; ")}`;
   const note = `${head} · распознано: «${heard.replace(/\s+/g, " ").trim()}»`;
   return { check_status: ok ? "ok" : "fail", check_score: score, check_note: note.length > NOTE_MAX ? `${note.slice(0, NOTE_MAX - 1)}…` : note };
 }
+
+/** [А4] Русский дубль без распознавания: отметка только по звуку. */
+export const soundCheck = (v: { text: string; listen: boolean }): ClipCheck => ({ check_status: "fail", check_score: null, check_note: `${v.listen ? LISTEN : ""}${v.text}` });
 
 /** [П3] Дубль не бракован, но его нужно послушать (культурное слово, междометие). */
 export const isListen = (c: { check_status?: string | null; check_note?: string | null } | null | undefined): boolean =>

@@ -999,6 +999,7 @@ export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceSt
     const b = (byLang[p.lang] ??= { takes: 0, ok: 0, fail: 0, error: 0, unchecked: 0 });
     b.takes++;
     const st = p.clip.check_status;
+    if (st === "fail" && isBreathFault(p.clip.check_note)) b.breath = (b.breath ?? 0) + 1;
     const row = () => ({ ref: p.ref, lang: p.lang, hash: p.clip.hash.slice(0, 12), reason: checkReason(p.clip.check_note) });
     if (st === "ok" || (p.lang === "ru" && !st && clipBreath(p.clip) !== undefined)) b.ok++;
     else if (isListen(p.clip)) {
@@ -1007,7 +1008,6 @@ export async function runCheckBatch(opts: CheckBatchOptions = {}, store: VoiceSt
     } else if (st === "fail") {
       b.fail++;
       if (isPitchFault(p.clip.check_note)) b.pitch = (b.pitch ?? 0) + 1;
-      if (isBreathFault(p.clip.check_note)) b.breath = (b.breath ?? 0) + 1;
       if (failed.length < 60) failed.push(row());
     } else if (st === "error") b.error++;
     else b.unchecked++;
