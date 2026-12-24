@@ -1,0 +1,42 @@
+{
+ "scenario": "10-92 «Принять все безопасные»: двое согласны",
+ "file": "b33-a-yazyki",
+ "role": "суперадмин",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Безопасная карточка первой",
+   "status": "прошёл",
+   "ms": 177,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "01-bezopasnaya-kartochka-pervoy.jpg",
+    "01-bezopasnaya-kartochka-pervoy-ves.jpg"
+   ],
+   "remarks": [
+    "Принять все безопасные (1); Казахский · Интерфейс Строка интерфейса безопасная 1 из 2 двое согласны БЫЛО Бұрынғы мәтін СТАЛО Жаңа мәтін двое согласны Б. З. Б. З. Подтверждений: 2 · eval: победы 8 · ничьи 0 · поражения 0 · по набору 85 % [76–93 %] П"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Принять все безопасные",
+   "status": "прошёл",
+   "ms": 652,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "02-prinyat-vse-bezopasnye.jpg",
+    "02-prinyat-vse-bezopasnye-ves.jpg"
+   ],
+   "remarks": [
+    "Принято безопасных правок: 1. | СТАЛО Жаңа мәтін согласен один; двое: accepted/accepted, один: new"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

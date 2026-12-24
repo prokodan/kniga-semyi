@@ -1,0 +1,101 @@
+{
+ "scenario": "10-92 Решения: все кнопки, безопасные, сессия, пусто",
+ "file": "b33-a-yazyki",
+ "role": "суперадмин",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Карточка решения",
+   "status": "прошёл",
+   "ms": 180,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "01-kartochka-resheniya.jpg",
+    "01-kartochka-resheniya-ves.jpg"
+   ],
+   "remarks": [
+    "Казахский · Интерфейс Строка интерфейса 1 из 4 позже БЫЛО Бұрынғы мәтін СТАЛО Жаңа мәтін позже Б. З. Подтверждений: 1 · eval: победы 8 · ничьи 0 · поражения 0 · по набору 85 % [76–93 %] Принять Отклонить Спросить второго Позже",
+    "безопасные: Принять все безопасные (0), активна false"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "«Позже» — в конец, без записи",
+   "status": "прошёл",
+   "ms": 2090,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "02-pozzhe-v-konec-bez-zapisi.jpg",
+    "02-pozzhe-v-konec-bez-zapisi-ves.jpg"
+   ],
+   "remarks": [
+    "Отложено — вернётся в конце. | СТАЛО Жаңа мәтін второй",
+    "отложенная: new"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "«Принять», «Отклонить», «Спросить второго»",
+   "status": "прошёл",
+   "ms": 1507,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "03-prinyat-otklonit-sprosit-vtorogo.jpg",
+    "03-prinyat-otklonit-sprosit-vtorogo-ves.jpg"
+   ],
+   "remarks": [
+    "accept: Принято. | СТАЛО Жаңа мәтін отклонить → accepted/accepted; осталось: 1",
+    "reject: Отклонено. | СТАЛО Жаңа мәтін принять → dismissed/rejected; осталось: 1",
+    "second: Спросим второго носителя. | СТАЛО Жаңа мәтін позже → new/second; осталось: 1"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Последняя карточка → «Карточек нет — всё решено.»",
+   "status": "прошёл",
+   "ms": 553,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "04-poslednyaya-kartochka-kartochek-net-vse.jpg"
+   ],
+   "remarks": [
+    "Отклонено. | Карточек нет — всё решено."
+   ]
+  },
+  {
+   "n": 5,
+   "title": "«Принять сессию» и письмо с наградой",
+   "status": "прошёл",
+   "ms": 8454,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "05-prinyat-sessiyu-i-pis-mo-s-nagradoy.jpg"
+   ],
+   "remarks": [
+    "сессий: 1"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "До «Принять сессию»",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "06-do-prinyat-sessiyu.jpg",
+    "06-do-prinyat-sessiyu-ves.jpg"
+   ],
+   "remarks": [
+    "принять: Сессия принята — код отправлен носителю письмом. | Карточек нет — всё решено.; письма: [mail] console reviewer_reward",
+    "сессий после: 0"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
