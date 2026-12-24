@@ -37,6 +37,8 @@ export interface AskFit {
 
 /** Зазор над вопросом, когда экран прокручен к нему. */
 const PAD = 8;
+/** На столько высота окна меняется от одних панелей браузера. */
+const BARS = 140;
 
 /**
  * Какая плотность подходит. boxes — замеры для уровней 0, 1, 2; h — высота окна.
@@ -114,7 +116,7 @@ function measure(root: HTMLElement, question: HTMLElement, dock: "sticky" | "flo
  */
 export function useAskFit(ask: string | null, live: boolean, dock: "sticky" | "flow" = "sticky"): RefObject<HTMLElement | null> {
   const rootRef = useRef<HTMLElement | null>(null);
-  const last = useRef<{ ask: string | null; width: number; small: boolean; sig: string; scroll: number }>({ ask: null, width: 0, small: false, sig: "", scroll: 0 });
+  const last = useRef<{ ask: string | null; width: number; height: number; small: boolean; sig: string; scroll: number }>({ ask: null, width: 0, height: 0, small: false, sig: "", scroll: 0 });
 
   const fit = useCallback(() => {
     const root = rootRef.current;
@@ -133,7 +135,8 @@ export function useAskFit(ask: string | null, live: boolean, dock: "sticky" | "f
     };
     if (last.current.sig === `${ask}|${sign()}`) return;
     // тот же вопрос на том же экране: один раз уменьшили кегль — обратно не растим, иначе текст прыгает при «Начать запись»
-    const same = last.current.ask === ask && last.current.width === window.innerWidth;
+    // (высота чуть меняется сама — панели Safari; повернули экран — считаем заново)
+    const same = last.current.ask === ask && last.current.width === window.innerWidth && Math.abs(last.current.height - window.innerHeight) <= BARS;
     const min = same && last.current.small ? 2 : 0;
 
     const y = window.scrollY;
@@ -153,7 +156,7 @@ export function useAskFit(ask: string | null, live: boolean, dock: "sticky" | "f
     root.toggleAttribute("data-ask-flow", !calm);
     // замеры меняли высоту страницы — вернуть прокрутку, если браузер её подвинул
     if (window.scrollY !== y) window.scrollTo({ top: y, behavior: "instant" });
-    last.current = { ask, width: window.innerWidth, small: f.level === 2, sig: `${ask}|${sign()}`, scroll: f.scroll };
+    last.current = { ask, width: window.innerWidth, height: window.innerHeight, small: f.level === 2, sig: `${ask}|${sign()}`, scroll: f.scroll };
   }, [ask, live, dock]);
 
   /** Вопрос за краем (новый вопрос, началась запись, повернули экран) — показать его целиком. */
