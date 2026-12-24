@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { giveConsent, isAgreed } from "@/lib/consent";
 import { getFamilyStore } from "@/lib/db/access";
+import type { NewFamily } from "@/lib/db/family/types";
+import type { Family, Storyteller } from "@/lib/types";
 import { env } from "@/lib/env";
 import { parseRegion } from "@/lib/family-region";
 import { countryRefusal, refusalStatus } from "@/lib/regions/country-gate";
@@ -18,6 +20,12 @@ import { currentAccount } from "@/lib/auth/server";
 import { reportServerError } from "@/lib/observability/server";
 import { apiT } from "@/app/api/_lib/t";
 import { linkNewBook } from "@/lib/tree/family-layer";
+import { createBookIn } from "@/lib/centers/create";
+import { entryLink, forgetLink, isLinkKind } from "@/lib/centers/entry";
+import { AKNC, AKNC_LEGACY_REF } from "@/lib/centers/ids";
+import { centersOn } from "@/lib/centers/on";
+import { CenterBookError, requireCenterStore } from "@/lib/db/centers";
+import { requireMoneyStore } from "@/lib/db/centers/money";
 
 export const dynamic = "force-dynamic";
 
@@ -74,6 +82,8 @@ const Fields = z.object({
 // Ф1 (accounts_v1): есть сессия аккаунта — создатель сразу владелец (owner: claimed | already | has_owner | reserved).
 // Р3а (family_tree): person — id человека древа, с карточки которого нажали «Записать историю …». Скрепка «человек древа =
 // рассказчик новой книги» — только если у обеих книг один владелец: сверяет сервер (linkNewBook), полю и from не верим.
+// Ц7 (centers_v1): link — gift | community: пришли по ссылке центра (сама ссылка — в cookie, полю верим только как виду). Подарок: книгу
+// платит центр, владелец — вошедший аккаунт, без входа 401. Община: обычная книга, скидка записана у книги. Ссылка не действует — 409.
 // Ответ 201: { familyId, storytellerId, token, url: "/f/<token>", consent?, owner? }.
 export async function POST(req: Request) {
   try {
@@ -102,6 +112,13 @@ export async function POST(req: Request) {
       storytellerGender: get("storytellerGender"),
     });
 
+    // Ц7: ссылка центра — до создания книги. Не действует — 409, обычную платную книгу вместо подарка не создаём
+    const linkKind = centersOn() && isLinkKind(get("link")) ? (get("link") as "gift" | "community") : null;
+    const link = linkKind ? await entryLink(linkKind) : null;
+    if (linkKind && !link) return ok({ error: "link_gone", message: (await apiT())("cm.api.gone") }, 409);
+    const giftTo = linkKind === "gift" ? await currentAccount() : null;
+    if (linkKind === "gift" && !giftTo) return ok({ error: "unauthorized", message: (await apiT())("cm.api.login") }, 401);
+
     // приглашение команды: флаги казахского и смены языков включены этой семье, даже если окружение их выключает (прод)
     const invited = isInviteTicket(get("invite"), env.teamInviteSecret());
     const on = (name: InviteFormFlag) => invited || flag(name);
@@ -128,13 +145,13 @@ export async function POST(req: Request) {
     // флаг family_region: страна рассказчика с /start; без флага поле игнорируется, region не пишем (колонки может ещё не быть)
     // Л3 (#1185, флаг accounts_v1): книга по ссылке-приглашению центра (org — код центра, /start?center=akcc) — страна центра,
     // если человек не выбрал другую (поле страны есть только с family_region); неизвестный код или флаг выключен — как без него
-    const org = flag("accounts_v1") ? await orgFor(get("org")) : null;
+    const org = flag("accounts_v1") && !linkKind ? await orgFor(get("org")) : null;
     const picked = flag("family_region") || gate ? parseRegion(get("region"), gate) : null;
     if (picked === "invalid") return ok({ error: "bad_request", message: (await apiT())("api.families.country") }, 400);
     const region = picked ?? (org ? org.country : null);
     // А2ж (#1071, regions_v1 + хост региона): книга страны другого региона здесь не создаётся — первичный сбор идёт сразу
     // в регионе (ADR 0001 §3.2). Обычно до этого не доходит: шаг 0 /start уже увёл на хост региона.
-    const there = region ? await startRegionUrl(region, new URLSearchParams()) : null;
+    const there = region && linkKind !== "gift" ? await startRegionUrl(region, new URLSearchParams()) : null;
     if (there) return ok({ error: "other_region", redirect: there, message: (await apiT())("api.families.otherRegion") }, 409);
 
     let photo: { bytes: Uint8Array; contentType: string } | null = null;
@@ -145,7 +162,7 @@ export async function POST(req: Request) {
       photo = { bytes: new Uint8Array(await file.arrayBuffer()), contentType: file.type };
     }
 
-    const { family, storyteller } = await getFamilyStore().createFamily({
+    const card: NewFamily = {
       name: f.name,
       gift_date: f.giftDate,
       contact: f.contact,
@@ -160,11 +177,32 @@ export async function POST(req: Request) {
       photo,
       ...(langs ? { langs } : {}),
       ...(region ? { region } : {}),
-    });
+    };
+    // Ц7: подарок — книга, право на неё и отметка у ссылки одной транзакцией; второй раз ту же ссылку не начать
+    let created: { family: Family; storyteller: Storyteller };
+    if (link && giftTo) {
+      const made = await createBookIn(requireCenterStore(), link.link.org_id, {
+        family: card,
+        origin: "gift",
+        plan: "now",
+        pay: "gift",
+        linkId: link.link.id,
+        ownerId: giftTo.accountId,
+        actor: { kind: "family" },
+      });
+      if (made.repeated) throw new Error("gift: book not created");
+      created = made;
+    } else created = await getFamilyStore().createFamily(card);
+    const { family, storyteller } = created;
+    // Ц7: скидка общины записана у книги — в оплате она подставится сама, даже если ссылку потом выключат
+    if (link && linkKind === "community") {
+      const ref = link.link.org_id === AKNC ? AKNC_LEGACY_REF : link.link.org_id;
+      await requireMoneyStore().joinCommunity(link.link.id, family.id, ref);
+    }
     // #997 (payments_v2): книга «для ещё одного родственника» — привязать к плательщику по его ссылке (/start?from=<ссылка>);
     // чужая / неверная ссылка и сбой книгу не мешают создать — просто без связи
     const payer = get("payer")?.trim();
-    if (payer && paymentsV2()) {
+    if (payer && !linkKind && paymentsV2()) {
       // А2г-2: ссылка плательщика ищется в своей области — регион запроса остаётся регионом новой семьи (связь пишется к ней)
       const payerView = await runInRegion(null, () => requireFamily(payer, "pay")).catch(() => null);
       if (payerView) await linkPayer(family.id, payerView.family.id).catch(() => false);
@@ -189,11 +227,16 @@ export async function POST(req: Request) {
         (e: unknown) => (console.error("[families] согласие:", e instanceof Error ? e.message : e), reportServerError(e, "families-consent", { route: "/api/families" }), false),
       );
     }
+    if (linkKind) await forgetLink();
     return ok(
       { familyId: family.id, storytellerId: storyteller.id, token: family.access_token, url: `/f/${family.access_token}`, ...(consent ? { consent } : {}), ...(owner ? { owner } : {}) },
       201,
     );
   } catch (e) {
+    if (e instanceof CenterBookError) {
+      const used = e.code === "link_used";
+      return ok({ error: used ? "link_used" : "link_gone", message: (await apiT())(used ? "cm.api.used" : "cm.api.gone") }, 409);
+    }
     return errorResponse(e);
   }
 }

@@ -184,11 +184,11 @@ export class MemoryHandoverStore implements HandoverStore {
     return { left: this.ofCenter(orgId).filter((r) => !r.link_open).length };
   }
 
-  /** Ссылок и счетов здесь нет: их память — у Ц7. */
   async leave(orgId: string, when: string, actor: CenterActor) {
     const org = this.center.orgs.get(orgId);
     if (org?.status !== "active") return "not_active" as const;
     Object.assign(org, { status: "leaving", leaving_at: when });
+    await this.center.closeMoney(orgId, actor);
     this.write(orgId, actor, "center_leaving", null);
     return "ok" as const;
   }
@@ -277,7 +277,7 @@ export class MemoryHandoverStore implements HandoverStore {
     await this.center.ensureRow(familyId);
     const row = await this.row(familyId);
     if (!row || (row.custody !== "family" && row.custody !== "center") || this.deps.ownerOf(familyId) !== accountId) return null;
-    this.center.detachDeleted(familyId);
+    this.center.detachRow(row);
     const f = this.deps.families().get(familyId);
     if (f && isKioskSource(f.source)) Object.assign(f, { source: "family", archive_consent: false });
     for (const t of this.deps.tablets()) if (t.org_id === row.org_id && t.family_id === familyId) t.family_id = null;

@@ -9,6 +9,7 @@ import { CENTER, SHOW_TEXT_VERSION } from "@/lib/centers/settings";
 import { SqlTokenRows } from "../../family/tokens-sql";
 import { withTx, type DbOrTx } from "../../sql/core";
 import { tokenConfig, TokenService } from "../../tokens";
+import { closeMoney } from "../money/returns";
 import { ORG_COLS, rowForUpdate, SqlCenterStore, writeEvent } from "../sql";
 import { BOOK_COLS, type CenterActor } from "../types";
 import type { Claimant, ClaimResult, ClosedCenter, ConfirmResult, HandedBook, HandoverBook, HandoverStore, HandoverView, LeaveCounts, NewHandover, OpenResult, StaleHandover, Swept } from "./types";
@@ -189,8 +190,8 @@ export class SqlHandoverStore implements HandoverStore {
       const org = await tx.updateTable("orgs").set({ status: "leaving", leaving_at: at }).where("id", "=", orgId).where("status", "=", "active").returning("id").executeTakeFirst();
       if (!org) return "not_active" as const;
       // §7.5: неиспользованные подарки и неоплаченные счета больше не действуют
-      await tx.updateTable("org_links").set({ status: "revoked", revoked_at: at }).where("org_id", "=", orgId).where("status", "in", ["created", "opened"]).execute();
-      await tx.updateTable("org_invoices").set({ status: "cancelled", cancelled_at: at }).where("org_id", "=", orgId).where("status", "=", "issued").execute();
+      // Ц7: книги, отложенные под такие подарки, вернулись на баланс
+      await closeMoney(tx, orgId, actor);
       await writeEvent(tx, orgId, actor, "center_leaving", null);
       return "ok" as const;
     });

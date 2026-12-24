@@ -29,6 +29,8 @@ export interface NewCenterBook {
    * family — платит семья сама (ссылка общины): права на книгу от центра нет.
    */
   pay?: "hold" | "gift" | "family";
+  /** Ц7: подарочная ссылка, по которой начинают: гасится той же транзакцией. Уже начата или отозвана — CenterBookError("link_used"). */
+  linkId?: string | null;
   /** Владелец с первого дня (подарок, община): книга сразу у семьи. Нет — книга у центра, владельца нет. */
   ownerId?: string | null;
   /** Ответы о показе; нет — «нет» и «нет» */
@@ -52,9 +54,9 @@ export type CreatedBook =
   /** Повтор запроса: книга уже есть. Ссылку даёт вызывающий (serviceLinkToken). */
   | { repeated: true; book: OrgBookRow };
 
-/** org_closed — центра нет или он не принимает новые книги; balance_empty — нечего отложить. */
+/** org_closed — центра нет или он не принимает новые книги; balance_empty — нечего отложить; link_used — подарок уже начат или отозван. */
 export class CenterBookError extends Error {
-  constructor(readonly code: "org_closed" | "balance_empty" | "bad_request") {
+  constructor(readonly code: "org_closed" | "balance_empty" | "bad_request" | "link_used") {
     super(`книга центра: ${code}`);
     this.name = "CenterBookError";
   }

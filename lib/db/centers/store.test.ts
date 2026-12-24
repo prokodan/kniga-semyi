@@ -44,6 +44,8 @@ interface Made {
   grants(familyId: string): Promise<string[]>;
   source(familyId: string): Promise<{ source: string; archive_consent: boolean }>;
   consents(familyId: string): Promise<{ staff: boolean; screen: boolean; by: string }[]>;
+  /** Ц7: ссылка «в подарок» — без неё книгу за счёт подарка не начать */
+  gift(orgId: string): Promise<string>;
 }
 
 function memory(): Made {
@@ -77,6 +79,12 @@ function memory(): Made {
       const row = [...store.rows.values()].find((r) => r.family_id === f)!;
       return store.consentLog.filter((c) => c.org_book_id === row.id).map(({ staff, screen, by }) => ({ staff, screen, by }));
     },
+    async gift(orgId) {
+      const id = crypto.randomUUID();
+      const none = { opened_at: null, started_at: null, spent_at: null, revoked_at: null };
+      store.links.set(id, { id, org_id: orgId, kind: "gift", token_hmac: id, recipient_enc: null, status: "created", org_book_id: null, created_by: null, created_at: "", ...none });
+      return id;
+    },
   };
 }
 
@@ -98,6 +106,7 @@ function kysely(): Made {
     source: async (f) => (await pg.query<{ source: string; archive_consent: boolean }>("select source, archive_consent from families where id = $1", [f])).rows[0]!,
     consents: async (f) =>
       (await pg.query<{ staff: boolean; screen: boolean; by: string }>("select c.staff, c.screen, c.by from org_show_consents c join org_books b on b.id = c.org_book_id where b.family_id = $1 order by c.at", [f])).rows,
+    gift: async (orgId) => (await pg.query<{ id: string }>("insert into org_links (org_id, kind, token_hmac) values ($1, 'gift', $2) returning id", [orgId, crypto.randomUUID()])).rows[0]!.id,
   };
 }
 
@@ -135,8 +144,8 @@ describe.each([
   });
 
   it("подарок с владельцем — сразу у семьи и не киоск; книга общины — без права за счёт центра", async () => {
-    const gift = await m.store.createBook(AKNC, book({ origin: "gift", pay: "gift", ownerId: await m.account() }));
-    expect(gift.book).toMatchObject({ custody: "family", paid: "held" });
+    const gift = await m.store.createBook(AKNC, book({ origin: "gift", pay: "gift", linkId: await m.gift(AKNC), ownerId: await m.account() }));
+    expect(gift.book).toMatchObject({ custody: "family", paid: "none" }); // у АКНЦ баланса нет (Ц7: деньги — ./money/money.test.ts)
     expect(await m.source(gift.book.family_id!)).toMatchObject({ source: "family" });
     expect(await m.store.lockOf(gift.book.family_id!)).toBeNull();
     const own = await m.store.createBook(A, book({ origin: "community", pay: "family", ownerId: await m.account() }));

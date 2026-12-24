@@ -193,6 +193,7 @@ export function StartFormV2({
   person,
   rod,
   org,
+  link,
   v3Start,
 }: {
   prefill?: StartPrefill;
@@ -218,6 +219,8 @@ export function StartFormV2({
   rod?: string | undefined;
   /** Л3 (#1185, флаг accounts_v1): код центра из ссылки-приглашения (/start?center=akcc) — уходит в POST /api/families как `org` */
   org?: string | undefined;
+  /** Ц7 (флаг centers_v1): пришли по ссылке центра — подарок или скидка общины; сама ссылка в cookie, сюда — только её вид */
+  link?: "gift" | "community" | undefined;
   /** Л1c (флаг start_v3): карточка «Как будет устроена книга»; нет — прежние три вопроса */
   v3Start?: StartV3Props | undefined;
 }) {
@@ -437,6 +440,7 @@ export function StartFormV2({
       {payer && <input type="hidden" name="payer" value={payer} />}
       {person && <input type="hidden" name="person" value={person} />}
       {org && <input type="hidden" name="org" value={org} />}
+      {link && <input type="hidden" name="link" value={link} />}
 
       <Step n={n.who} k={k} title={t("start.block.who")}>
         <label className={k.label}>

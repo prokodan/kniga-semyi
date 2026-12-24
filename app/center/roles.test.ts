@@ -86,6 +86,7 @@ beforeEach(() => {
   desk = memoryDeskStore()!;
   desk.memberRows.length = 0;
   for (const o of center.orgs.values()) o.status = "active";
+  center.orgs.get(A)!.billing = "free";
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 afterEach(() => {
@@ -137,6 +138,7 @@ const PAGES: Record<string, string> = {
   "app/center/volunteers/page.tsx": "mspt",
   "app/center/tablets/page.tsx": "mt",
   "app/center/links/page.tsx": "m",
+  "app/center/balance/buy/page.tsx": "m",
   "app/center/balance/page.tsx": "m",
   "app/center/print/page.tsx": "m",
   "app/center/stats/page.tsx": "mst",
@@ -183,6 +185,7 @@ describe("роль × страница", () => {
   };
   it.each(Object.entries(PAGES))("%s", async (file, roles) => {
     const page = await load(file);
+    if (file === "app/center/balance/buy/page.tsx") center.orgs.get(A)!.billing = "balance"; // Ц7: бесплатному центру покупать нечего
     // не вошёл: на /center — вход, остальное ведёт туда же
     const outside = await open(page, { id: ids[A]!.family });
     if (file === "app/center/page.tsx") expect(outside).toContain("auth-email");

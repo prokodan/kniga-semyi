@@ -25,6 +25,8 @@ const nextConfig: NextConfig = {
     "/api/books/**": ["./public/fonts/**/*"],
     // #466: шрифты сказок (public/fonts/tale) и NotoSerifKR.syllables.txt — PDF сказки
     "/api/extras/tale/pdf": ["./public/fonts/**/*"],
+    // Ц7: счёт центра в PDF — шрифты книги
+    "/api/center/invoices/**": ["./public/fonts/**/*"],
     // Ц6: карточка «Передать семье» (A6) — те же шрифты книги
     "/api/center/handover/**": ["./public/fonts/**/*"],
     // А4-4 (#1043): ffmpeg (пакет ffmpeg-static, ≈ 76 МБ) — копия зашифрованной записи для iPhone < 17 в функции: задание

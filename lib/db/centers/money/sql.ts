@@ -1,0 +1,445 @@
+import "server-only";
+// Ц7 (docs/v3/CENTERS.md §8): прайс, баланс, счета и ссылки центра на Kysely. Контракт — ./types.ts, двойник — ./memory.ts.
+// Порядок замков: orgs → org_links → org_books → org_balance. Остаток меняет только lib/centers/balance.ts.
+import { addPurchased, adjust, holdBook, holdGift, releaseBook, releaseGift, spendBook, sqlLedger } from "@/lib/centers/balance";
+import { isOrgId } from "@/lib/centers/ids";
+import { CENTER } from "@/lib/centers/settings";
+import { unitsOf } from "@/lib/centers/units";
+import type { InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceRow, OrgPriceRow, OrgRow, OrgStatus } from "@/lib/types";
+import { json, withTx, type DbOrTx, type Tx } from "../../sql/core";
+import { writeEvent } from "../sql";
+import { firstChapter, JOB, now, revokeRight } from "./returns";
+import { bestPrices, countMismatches } from "./sums";
+import type { CenterActor } from "../types";
+import {
+  daysAgo, INVOICE_COLS, LINK_COLS, PRICE_REF, UUID,
+  type Adjust, type CenterLink, type Charged, type MoneyStore, type NewInvoice, type NewLink, type OpenLink, type TeamInvoice,
+} from "./types";
+
+const asInvoice = (r: unknown): OrgInvoiceRow => {
+  const row = r as OrgInvoiceRow;
+  return { ...row, number: Number(row.number) };
+};
+const isUnique = (e: unknown) => (e as { code?: string } | null)?.code === "23505";
+
+export class SqlMoneyStore implements MoneyStore {
+  constructor(private db: DbOrTx) {}
+
+  async prices(orgId: string, at: string): Promise<OrgPriceRow[]> {
+    if (!isOrgId(orgId)) return [];
+    const rows = await this.db
+      .selectFrom("org_prices")
+      .select(["org_ref", "sku", "amount_kzt", "min_qty"])
+      .where("org_ref", "in", [PRICE_REF, orgId])
+      .where("valid_from", "<=", at)
+      .where((eb) => eb.or([eb("valid_to", "is", null), eb("valid_to", ">", at)]))
+      .orderBy("valid_from", "desc")
+      .limit(200)
+      .execute();
+    return bestPrices(rows, orgId);
+  }
+
+  async balance(orgId: string) {
+    if (!isOrgId(orgId)) return [];
+    return (await this.db.selectFrom("org_balance").select(["org_id", "unit", "available", "held", "warned_at"]).where("org_id", "=", orgId).execute()) as OrgBalanceRow[];
+  }
+
+  async spent(orgId: string) {
+    if (!isOrgId(orgId)) return 0;
+    const r = await this.db.selectFrom("org_balance_log").select((eb) => eb.fn.countAll<number>().as("n")).where("org_id", "=", orgId).where("unit", "=", "book").where("kind", "=", "spend").executeTakeFirst();
+    return Number(r?.n ?? 0);
+  }
+
+  async history(orgId: string, limit: number) {
+    if (!isOrgId(orgId)) return [];
+    const rows = await this.db
+      .selectFrom("org_balance_log")
+      .select(["id", "org_id", "unit", "kind", "d_available", "d_held", "after_available", "after_held", "idem", "org_book_id", "link_id", "invoice_id", "actor", "reason", "at"])
+      .where("org_id", "=", orgId)
+      .orderBy("id", "desc")
+      .limit(limit)
+      .execute();
+    return rows.map((r) => ({ ...r, id: Number(r.id) })) as OrgBalanceMove[];
+  }
+
+  // ── счета ──
+
+  async invoices(orgId: string) {
+    if (!isOrgId(orgId)) return [];
+    return (await this.db.selectFrom("org_invoices").select(INVOICE_COLS).where("org_id", "=", orgId).orderBy("number", "desc").limit(200).execute()).map(asInvoice);
+  }
+
+  async invoice(orgId: string, id: string) {
+    if (!isOrgId(orgId) || !UUID.test(id)) return null;
+    const row = await this.db.selectFrom("org_invoices").select(INVOICE_COLS).where("org_id", "=", orgId).where("id", "=", id).executeTakeFirst();
+    return row ? asInvoice(row) : null;
+  }
+
+  async createInvoice(orgId: string, i: NewInvoice, actor: CenterActor) {
+    if (!isOrgId(orgId)) return null;
+    return withTx(this.db, async (tx) => {
+      if (!(await activeOrg(tx, orgId))) return null;
+      const made = await tx
+        .insertInto("org_invoices")
+        .values({ org_id: orgId, lines: json(i.lines), total_kzt: i.totalKzt, demo: i.demo, idem: i.idem, created_by: i.by })
+        .onConflict((oc) => oc.column("idem").doNothing())
+        .returning(INVOICE_COLS)
+        .executeTakeFirst();
+      if (made) {
+        await writeEvent(tx, orgId, actor, "invoice_created", `invoice:${made.id}`);
+        return asInvoice(made);
+      }
+      const before = await tx.selectFrom("org_invoices").select(INVOICE_COLS).where("idem", "=", i.idem).where("org_id", "=", orgId).executeTakeFirst();
+      return before ? asInvoice(before) : null;
+    });
+  }
+
+  async cancelInvoice(orgId: string, id: string, actor: CenterActor) {
+    if (!isOrgId(orgId) || !UUID.test(id)) return false;
+    return withTx(this.db, async (tx) => {
+      const row = await tx
+        .updateTable("org_invoices")
+        .set({ status: "cancelled", cancelled_at: now() })
+        .where("org_id", "=", orgId)
+        .where("id", "=", id)
+        .where("status", "=", "issued")
+        .returning("id")
+        .executeTakeFirst();
+      if (row) await writeEvent(tx, orgId, actor, "invoice_cancelled", `invoice:${id}`);
+      return Boolean(row);
+    });
+  }
+
+  // ── ссылки ──
+
+  async links(orgId: string) {
+    if (!isOrgId(orgId)) return [];
+    const rows = await this.db
+      .selectFrom("org_links")
+      .leftJoin("org_books", "org_books.id", "org_links.org_book_id")
+      .select(LINK_COLS.map((c) => `org_links.${c}` as const))
+      .select("org_books.number as bookNumber")
+      .where("org_links.org_id", "=", orgId)
+      .orderBy("org_links.created_at", "desc")
+      .limit(500)
+      .execute();
+    return rows as CenterLink[];
+  }
+
+  async createGift(orgId: string, i: NewLink & { recipientEnc: string }, actor: CenterActor) {
+    if (!isOrgId(orgId) || !UUID.test(i.id)) return "closed" as const;
+    class Empty extends Error {}
+    try {
+      return await withTx(this.db, async (tx) => {
+        const org = await activeOrg(tx, orgId);
+        if (!org) return "closed" as const;
+        const made = await tx
+          .insertInto("org_links")
+          .values({ id: i.id, org_id: orgId, kind: "gift", token_hmac: i.tokenHmac, recipient_enc: i.recipientEnc, created_by: i.by })
+          .onConflict((oc) => oc.column("id").doNothing())
+          .returning("id")
+          .executeTakeFirst();
+        if (!made) return (await tx.selectFrom("org_links").select("id").where("id", "=", i.id).where("org_id", "=", orgId).executeTakeFirst()) ? ("ok" as const) : ("closed" as const);
+        if (!(await holdGift(sqlLedger(tx), org, i.id, actor))) throw new Empty();
+        await writeEvent(tx, orgId, actor, "gift_created", `link:${i.id}`);
+        return "ok" as const;
+      });
+    } catch (e) {
+      if (e instanceof Empty) return "empty" as const;
+      throw e;
+    }
+  }
+
+  async revokeGift(orgId: string, id: string, actor: CenterActor) {
+    if (!isOrgId(orgId) || !UUID.test(id)) return "gone" as const;
+    return withTx(this.db, async (tx) => {
+      const link = await tx.selectFrom("org_links").select(LINK_COLS).where("id", "=", id).where("org_id", "=", orgId).where("kind", "=", "gift").forUpdate().executeTakeFirst();
+      if (!link || link.status === "revoked") return "gone" as const;
+      if (link.status === "spent") return "started" as const;
+      if (link.status === "started") {
+        // начатую можно вернуть, только если первой главы нет 90 дней (РД-10)
+        if (!link.started_at || new Date(link.started_at).toISOString() > daysAgo(CENTER.releaseGiftDays)) return "started" as const;
+        const book = link.org_book_id ? await tx.selectFrom("org_books").select(["id", "family_id", "first_chapter_at"]).where("id", "=", link.org_book_id).forUpdate().executeTakeFirst() : undefined;
+        if (book?.first_chapter_at || (book?.family_id && (await firstChapter(tx, book.family_id)))) return "started" as const;
+        if (book) await tx.updateTable("org_books").set({ paid: "none" }).where("id", "=", book.id).execute();
+        if (book?.family_id) await revokeRight(tx, book.family_id);
+      }
+      await tx.updateTable("org_links").set({ status: "revoked", revoked_at: now() }).where("id", "=", id).execute();
+      await releaseGift(sqlLedger(tx), orgId, id, actor, link.org_book_id);
+      await writeEvent(tx, orgId, actor, "gift_revoked", `link:${id}`);
+      return "ok" as const;
+    });
+  }
+
+  async newCommunity(orgId: string, i: NewLink, actor: CenterActor) {
+    if (!isOrgId(orgId) || !UUID.test(i.id)) return "closed" as const;
+    return withTx(this.db, async (tx) => {
+      if (!(await activeOrg(tx, orgId))) return "closed" as const;
+      if (await tx.selectFrom("org_links").select("id").where("id", "=", i.id).where("org_id", "=", orgId).executeTakeFirst()) return "ok" as const;
+      await tx.updateTable("org_links").set({ status: "revoked", revoked_at: now() }).where("org_id", "=", orgId).where("kind", "=", "community").where("revoked_at", "is", null).execute();
+      await tx.insertInto("org_links").values({ id: i.id, org_id: orgId, kind: "community", token_hmac: i.tokenHmac, created_by: i.by }).execute();
+      await writeEvent(tx, orgId, actor, "community_created", `link:${i.id}`);
+      return "ok" as const;
+    }).catch((e: unknown) => {
+      if (isUnique(e)) return "closed" as const; // id чужой ссылки
+      throw e;
+    });
+  }
+
+  async closeCommunity(orgId: string, actor: CenterActor) {
+    if (!isOrgId(orgId)) return false;
+    return withTx(this.db, async (tx) => {
+      const row = await tx
+        .updateTable("org_links")
+        .set({ status: "revoked", revoked_at: now() })
+        .where("org_id", "=", orgId)
+        .where("kind", "=", "community")
+        .where("revoked_at", "is", null)
+        .returning("id")
+        .executeTakeFirst();
+      if (row) await writeEvent(tx, orgId, actor, "community_closed", `link:${row.id}`);
+      return Boolean(row);
+    });
+  }
+
+  async communityBooks(orgId: string) {
+    if (!isOrgId(orgId)) return 0;
+    const r = await this.db
+      .selectFrom("org_families")
+      .innerJoin("org_links", "org_links.id", "org_families.link_id")
+      .select((eb) => eb.fn.countAll<number>().as("n"))
+      .where("org_links.org_id", "=", orgId)
+      .executeTakeFirst();
+    return Number(r?.n ?? 0);
+  }
+
+  // ── отложенные книги ──
+
+  async waiting(orgId: string, before: string) {
+    if (!isOrgId(orgId)) return [];
+    const rows = await stale(this.db, orgId, before).select(["org_books.id", "org_books.number", "org_books.created_at"]).orderBy("org_books.number").limit(200).execute();
+    return rows;
+  }
+
+  async releaseBook(orgId: string, bookId: string, before: string, actor: CenterActor) {
+    if (!isOrgId(orgId) || !UUID.test(bookId)) return false;
+    return withTx(this.db, async (tx) => {
+      await tx.selectFrom("org_books").select("id").where("id", "=", bookId).forUpdate().executeTakeFirst();
+      const row = await stale(tx, orgId, before).select(["org_books.id", "org_books.family_id"]).where("org_books.id", "=", bookId).executeTakeFirst();
+      if (!row) return false;
+      await tx.updateTable("org_books").set({ paid: "none" }).where("id", "=", bookId).execute();
+      await releaseBook(sqlLedger(tx), orgId, bookId, actor);
+      await revokeRight(tx, row.family_id!);
+      await writeEvent(tx, orgId, actor, "book_released", `book:${bookId}`);
+      return true;
+    });
+  }
+
+  async adjust(orgId: string, i: Adjust, actor: CenterActor) {
+    if (!isOrgId(orgId) || !UUID.test(i.id)) return false;
+    return withTx(this.db, async (tx) => {
+      const org = await tx.selectFrom("orgs").select(["id", "billing"]).where("id", "=", orgId).executeTakeFirst();
+      if (org?.billing !== "balance" || !(await adjust(sqlLedger(tx), orgId, i, actor))) return false;
+      await writeEvent(tx, orgId, actor, "balance_adjusted", null);
+      return true;
+    });
+  }
+
+  // ── по ключу ссылки или книги ──
+
+  async linkByHash(tokenHmac: string) {
+    const row = await this.db
+      .selectFrom("org_links")
+      .innerJoin("orgs", "orgs.id", "org_links.org_id")
+      .select(LINK_COLS.map((c) => `org_links.${c}` as const))
+      .select(["orgs.name as orgName", "orgs.status as orgStatus"])
+      .where("org_links.token_hmac", "=", tokenHmac)
+      .executeTakeFirst();
+    return (row as OpenLink | undefined) ?? null;
+  }
+
+  async markOpened(linkId: string) {
+    if (!UUID.test(linkId)) return;
+    await this.db.updateTable("org_links").set({ status: "opened", opened_at: now() }).where("id", "=", linkId).where("status", "=", "created").execute();
+  }
+
+  async joinCommunity(linkId: string, familyId: string, orgRef: string) {
+    await this.db
+      .insertInto("org_families")
+      .values({ family_id: familyId, org_ref: orgRef, link_id: linkId })
+      .onConflict((oc) => oc.column("family_id").doNothing())
+      .execute();
+  }
+
+  async communityOf(familyId: string) {
+    if (!UUID.test(familyId)) return null;
+    const row = await this.db
+      .selectFrom("org_families")
+      .innerJoin("org_links", "org_links.id", "org_families.link_id")
+      .innerJoin("orgs", "orgs.id", "org_links.org_id")
+      .select(["orgs.id as orgId", "orgs.name as name"])
+      .where("org_families.family_id", "=", familyId)
+      .executeTakeFirst();
+    return row ?? null;
+  }
+
+  // ── команда и задания ──
+
+  private team() {
+    return this.db.selectFrom("org_invoices").innerJoin("orgs", "orgs.id", "org_invoices.org_id").select(INVOICE_COLS.map((c) => `org_invoices.${c}` as const)).select("orgs.name as orgName");
+  }
+
+  async teamInvoices(status: InvoiceStatus | null, limit: number) {
+    let q = this.team().orderBy("org_invoices.number", "desc").limit(limit);
+    if (status) q = q.where("org_invoices.status", "=", status);
+    return (await q.execute()).map((r) => ({ ...asInvoice(r), orgName: r.orgName }));
+  }
+
+  async teamInvoice(id: string): Promise<TeamInvoice | null> {
+    if (!UUID.test(id)) return null;
+    const r = await this.team().where("org_invoices.id", "=", id).executeTakeFirst();
+    return r ? { ...asInvoice(r), orgName: r.orgName } : null;
+  }
+
+  async payInvoice(id: string, staffId: string | null, actor: CenterActor) {
+    if (!UUID.test(id)) return "gone" as const;
+    return withTx(this.db, async (tx) => {
+      const paid = await tx
+        .updateTable("org_invoices")
+        .set({ status: "paid", paid_at: now(), paid_by: staffId && UUID.test(staffId) ? staffId : null })
+        .where("id", "=", id)
+        .where("status", "=", "issued")
+        .returning(INVOICE_COLS)
+        .executeTakeFirst();
+      if (!paid) {
+        const cur = await tx.selectFrom("org_invoices").select("status").where("id", "=", id).executeTakeFirst();
+        return cur ? (cur.status === "paid" ? ("already" as const) : ("cancelled" as const)) : ("gone" as const);
+      }
+      const inv = asInvoice(paid);
+      await addPurchased(sqlLedger(tx), inv.org_id, id, unitsOf(inv.lines), actor);
+      await writeEvent(tx, inv.org_id, actor, "invoice_paid", `invoice:${id}`);
+      return "ok" as const;
+    });
+  }
+
+  async charge(limit: number): Promise<Charged> {
+    const done: Charged = { spent: 0, again: 0, returned: 0, failed: 0 };
+    const books = await this.db
+      .selectFrom("org_books")
+      .innerJoin("orgs", "orgs.id", "org_books.org_id")
+      .leftJoin("org_balance", (j) => j.onRef("org_balance.org_id", "=", "org_books.org_id").on("org_balance.unit", "=", "book"))
+      .select("org_books.id")
+      .where("org_books.first_chapter_at", "is", null)
+      .where((eb) =>
+        eb.or([
+          // семья отвязала книгу до первой главы: право осталось у неё, значит книга потрачена
+          eb.and([eb("org_books.family_id", "is", null), eb("org_books.paid", "=", "held")]),
+          eb.and([
+            eb.exists(eb.selectFrom("book_chapters").select("book_chapters.id").whereRef("book_chapters.family_id", "=", "org_books.family_id").where("book_chapters.status", "=", "ready")),
+            // освобождённую книгу продолжили, а баланс пуст: ждёт пополнения и очередь не занимает
+            eb.or([eb("org_books.paid", "<>", "none"), eb("orgs.billing", "=", "free"), eb("org_balance.available", ">", 0), eb.not(eb.exists(eb.selectFrom("org_balance_log").select("org_balance_log.id").whereRef("org_balance_log.org_book_id", "=", "org_books.id").where("org_balance_log.kind", "=", "release")))]),
+          ]),
+        ]),
+      )
+      .orderBy("org_books.created_at")
+      .limit(limit)
+      .execute();
+    for (const b of books) {
+      try {
+        const r = await withTx(this.db, (tx) => chargeOne(tx, b.id));
+        if (r) done[r] += 1;
+      } catch (e) {
+        done.failed += 1;
+        console.error("[centers] списание:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+      }
+    }
+    // подарок отозван в обход revokeGift (уход центра, удаление книги): отложенная книга возвращается
+    const gifts = await this.db
+      .selectFrom("org_links")
+      .select(["id", "org_id", "org_book_id"])
+      .where("kind", "=", "gift")
+      .where("status", "=", "revoked")
+      .where((eb) => eb.exists(eb.selectFrom("org_balance_log").select("org_balance_log.id").whereRef("org_balance_log.link_id", "=", "org_links.id").where("kind", "=", "hold")))
+      .where((eb) => eb.not(eb.exists(eb.selectFrom("org_balance_log").select("org_balance_log.id").whereRef("org_balance_log.link_id", "=", "org_links.id").where("kind", "in", ["release", "spend"]))))
+      .limit(limit)
+      .execute();
+    for (const g of gifts) {
+      await withTx(this.db, (tx) => releaseGift(sqlLedger(tx), g.org_id, g.id, JOB, g.org_book_id));
+      done.returned += 1;
+    }
+    return done;
+  }
+
+  async lowBalances() {
+    const rows = await this.db
+      .updateTable("org_balance")
+      .set({ warned_at: now() })
+      .where("unit", "=", "book")
+      .where("available", "<=", CENTER.lowBalance)
+      .where("warned_at", "is", null)
+      .where("org_id", "in", (eb) => eb.selectFrom("orgs").select("orgs.id").where("orgs.billing", "=", "balance").where("orgs.status", "=", "active"))
+      .returning(["org_id", "available"])
+      .execute();
+    return rows.map((r) => ({ orgId: r.org_id, available: r.available }));
+  }
+
+  async mismatches() {
+    const [sums, rows] = await withTx(
+      this.db,
+      async (tx) => [
+        await tx.selectFrom("org_balance_log").select((eb) => ["org_id", "unit", eb.fn.sum<string>("d_available").as("a"), eb.fn.sum<string>("d_held").as("h")]).groupBy(["org_id", "unit"]).execute(),
+        await tx.selectFrom("org_balance").select(["org_id", "unit", "available", "held"]).execute(),
+      ] as const,
+      { isolation: "repeatable read" }, // обе выборки видят один и тот же момент
+    );
+    return countMismatches(rows, sums.map((s) => ({ org_id: s.org_id, unit: s.unit, available: Number(s.a), held: Number(s.h) })));
+  }
+}
+
+/** Центр под замком, если он работает. */
+async function activeOrg(tx: Tx, orgId: string): Promise<Pick<OrgRow, "id" | "billing"> | null> {
+  const org = await tx.selectFrom("orgs").select(["id", "billing", "status"]).where("id", "=", orgId).forUpdate().executeTakeFirst();
+  return (org?.status as OrgStatus | undefined) === "active" ? { id: org!.id, billing: org!.billing as OrgRow["billing"] } : null;
+}
+
+/** Книги, которые центр может вернуть на баланс: отложены, лежат у центра, первой главы нет, начаты давно. */
+const stale = (db: DbOrTx, orgId: string, before: string) =>
+  db
+    .selectFrom("org_books")
+    .where("org_books.org_id", "=", orgId)
+    .where("org_books.paid", "=", "held")
+    .where("org_books.custody", "=", "center")
+    .where("org_books.family_id", "is not", null)
+    .where("org_books.first_chapter_at", "is", null)
+    .where("org_books.created_at", "<", before)
+    .where((eb) => eb.not(eb.exists(eb.selectFrom("book_chapters").select("book_chapters.id").whereRef("book_chapters.family_id", "=", "org_books.family_id").where("book_chapters.status", "=", "ready"))));
+
+/** Одна книга: спишет её только один — под замком строки (ссылка, книга, остаток). null — менять было нечего или баланс пуст. */
+async function chargeOne(tx: Tx, bookId: string): Promise<"spent" | "again" | null> {
+  const link = await tx.selectFrom("org_links").select("id").where("org_book_id", "=", bookId).where("kind", "=", "gift").where("status", "=", "started").forUpdate().executeTakeFirst();
+  const book = await tx.selectFrom("org_books").select(["id", "org_id", "family_id", "paid", "origin", "first_chapter_at"]).where("id", "=", bookId).forUpdate().executeTakeFirst();
+  if (!book || book.first_chapter_at) return null;
+  const at = book.family_id ? await firstChapter(tx, book.family_id) : null;
+  if (book.family_id ? !at : book.paid !== "held") return null;
+  const l = sqlLedger(tx);
+  let paid = book.paid;
+  let done: "spent" | "again" | null = null;
+  if (paid === "held") {
+    done = "spent";
+  } else if (paid === "none" && book.origin !== "gift" && (await l.turns(book.org_id, { bookId })).releases > 0) {
+    // РД-10: освобождённую книгу продолжили — откладываем заново и сразу списываем; баланс пуст — ждём пополнения
+    const org = await tx.selectFrom("orgs").select(["id", "billing"]).where("id", "=", book.org_id).executeTakeFirstOrThrow();
+    const again = await holdBook(l, org as Pick<OrgRow, "id" | "billing">, bookId, JOB);
+    if (!again) return null;
+    if (again === "held") done = "again";
+    await tx.insertInto("entitlements").values({ family_id: book.family_id!, sku: CENTER.bookSku, source: "org" }).execute();
+  }
+  if (done) {
+    await spendBook(l, book.org_id, bookId, link?.id ?? null, JOB);
+    paid = "spent";
+    if (link) await tx.updateTable("org_links").set({ status: "spent", spent_at: now() }).where("id", "=", link.id).execute();
+  }
+  await tx.updateTable("org_books").set({ paid, first_chapter_at: at }).where("id", "=", bookId).execute();
+  if (done) await writeEvent(tx, book.org_id, JOB, "book_spent", `book:${bookId}`);
+  return done;
+}
