@@ -26,6 +26,11 @@ describe("поля запуска", () => {
     expect(p.scenarios).toEqual(KNOWN);
     expect(p.matrix.include).toHaveLength(10);
   });
+  it("«все» не берёт сценарии, которым нужен свой запуск; по имени они доступны", () => {
+    const known = ["proba", "b3-1-live", "b3-1-prod", "b32-bez-menu", "b32-strogo", "b33-g-prod-kiosk", "b33-a-promo"];
+    expect(plan({ scenarios: "все" }, known).scenarios).toEqual(["proba", "b33-a-promo"]);
+    expect(plan({ scenarios: "b3-1-prod" }, known).scenarios).toEqual(["b3-1-prod"]);
+  });
   it("живой ИИ — только со словом подтверждения", () => {
     expect(() => plan({ place: "staging-live" }, KNOWN)).toThrow(/деньги/);
     const live = { place: "staging-live", confirm: LIVE_WORD, devices: "iphone" };
