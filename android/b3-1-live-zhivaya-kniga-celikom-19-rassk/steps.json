@@ -1,0 +1,178 @@
+{
+ "scenario": "Живая книга целиком: 19 рассказов, уточнение, отказ, оплата, PDF",
+ "file": "b3-1-live",
+ "role": "рассказчик",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Создать книгу",
+   "status": "прошёл",
+   "ms": 1039,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-sozdat-knigu.jpg",
+    "01-sozdat-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Первый вопрос",
+   "status": "прошёл",
+   "ms": 414,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-pervyy-vopros.jpg",
+    "02-pervyy-vopros-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "1. Короткий ответ: должен прийти уточняющий вопрос",
+   "status": "прошёл",
+   "ms": 878,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-1-korotkiy-otvet-dolzhen-priyti-utochnya.jpg",
+    "03-1-korotkiy-otvet-dolzhen-priyti-utochnya-ves.jpg"
+   ],
+   "remarks": [
+    "Вопрос: «Где вы родились? Где тогда жила ваша семья?»",
+    "korotko: сохранён через 0.9 с"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "2. Уточнение: ответить",
+   "status": "прошёл",
+   "ms": 90,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-2-utochnenie-otvetit.jpg",
+    "04-2-utochnenie-otvetit-ves.jpg"
+   ],
+   "remarks": [
+    "Уточнение: «А сколько вам тогда было лет и где это было?»",
+    "utochnenie: сохранён через 0.1 с"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "3. Корни · 뿌리: roots-1",
+   "status": "прошёл",
+   "ms": 80,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-3-korni-roots-1.jpg",
+    "05-3-korni-roots-1-ves.jpg"
+   ],
+   "remarks": [
+    "Вопрос: «Были ли у вас братья и сёстры? Сколько вас было, как их звали?»",
+    "roots-1: сохранён через 0.1 с"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "4. Корни · 뿌리: roots-2",
+   "status": "прошёл",
+   "ms": 320,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "06-4-korni-roots-2.jpg",
+    "06-4-korni-roots-2-ves.jpg"
+   ],
+   "remarks": [
+    "Вопрос: «Расскажите о вашей маме. Какой она была?»",
+    "roots-2: сохранён через 0.1 с"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "5. Уточнение: пропустить",
+   "status": "прошёл",
+   "ms": 44,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "07-5-utochnenie-propustit.jpg",
+    "07-5-utochnenie-propustit-ves.jpg"
+   ],
+   "remarks": [
+    "Уточнение: «Вы называли её омани, а как её звали по имени?»"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "6. Корни · 뿌리: roots-3",
+   "status": "прошёл",
+   "ms": 880,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "08-6-korni-roots-3.jpg",
+    "08-6-korni-roots-3-ves.jpg"
+   ],
+   "remarks": [
+    "Вопрос: «А каким был ваш папа? Что вы о нём помните?»",
+    "roots-3: сохранён через 0.9 с"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "7. Уточнение: пропустить",
+   "status": "прошёл",
+   "ms": 38,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "09-7-utochnenie-propustit.jpg",
+    "09-7-utochnenie-propustit-ves.jpg"
+   ],
+   "remarks": [
+    "Уточнение: «Вы называли его аппади, а как его звали по имени?»"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "8. Пропустить: Что вы знаете о своих бабушках и дедушках?",
+   "status": "прошёл",
+   "ms": 39,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "Корни · 뿌리 · «Что вы знаете о своих бабушках и дедушках?»"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "9. Пропустить: Какие истории о прошлом вашей семьи рассказывали вам родител",
+   "status": "прошёл",
+   "ms": 31,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "Корни · 뿌리 · «Какие истории о прошлом вашей семьи рассказывали вам родители, бабушки и дедушки?»"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Оплата после «Корней» (демо)",
+   "status": "упал",
+   "ms": 60003,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "12-oplata-posle-korney-demo-upal.jpg",
+    "12-oplata-posle-korney-demo-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.click: Timeout 60000ms exceeded.\nCall log:\n  - waiting for getByRole('link', { name: 'Выбрать книгу' })\n"
+  }
+ ],
+ "books": [
+  "45c7f5e3"
+ ],
+ "site": []
+}
