@@ -4,7 +4,7 @@ import { promoHash } from "@/lib/payments/promo/core";
 import { ownBook } from "@/lib/tree/fixtures/two-books";
 import { E2E_ENV } from "../../env";
 import { skipWelcome } from "../../support";
-import { FEDOR, nashi, priglasit, prishla, zapros } from "../b32-rod";
+import { FEDOR, nashi, priglasit, prishla, put, zapros } from "../b32-rod";
 import { ANGL, admin, db, eshche, glava, must, rows, setEst, setiNet, skazano, ushlo, vidno, vladelec, type Kniga } from "../b32-support";
 import { expect, osmotr, type Osm } from "../stand";
 
@@ -82,7 +82,7 @@ osmotr("Нет сети и двойное нажатие: язык, аудиок
     if (dva) await k.dblclick();
     else await k.click();
   };
-  await bezSeti("11-27", "Книга", () => naOplatu(page, T), nazhat("checkout-pay"), () => page.waitForURL(/\/extras\/[^/?]+\?paid=1/), "book.digital")();
+  await bezSeti("11-27", "Книга", () => naOplatu(page, T), nazhat("checkout-pay"), () => page.waitForURL(/\/extras\/[^/?]+\?paid=1/), "")();
   await bezSeti("11-27", "Язык", async () => {
     await page.goto(`/checkout/${T}/lang?add=kk`);
     await page.getByRole("checkbox").last().check();
@@ -94,7 +94,7 @@ osmotr("Нет сети и двойное нажатие: язык, аудиок
     await page.locator("#gift-code").fill(code);
     await page.getByTestId("gift-check").click();
     await expect(page.getByTestId("gift-preview")).toBeVisible();
-  }, nazhat("gift-activate"), () => expect(page.getByTestId("gift-done")).toBeVisible(), "book.digital", podarochny.id)();
+  }, nazhat("gift-activate"), () => expect(page.getByTestId("gift-done")).toBeVisible(), "", podarochny.id)();
   await osm.check("11-29 Подарок: заказ на 0 ₸", async () => {
     expect((await oplachennye(podarochny.id)).map((o) => o.amount_kzt)).toEqual([0]);
   }, { shot: false });
@@ -282,8 +282,9 @@ const priglashenie = async (osm: Osm, page: Page, guest: Page, platit = true) =>
   const h = await osm.step("Пригласившая семья", () => vladelec(osm, { what: "хозяева", page, src: ownBook("grandmother"), who: "hozyain" }), { shot: false });
   await skipWelcome(page, h.token);
   if (platit) await kupit(page, h, 14_900);
-  const g = await osm.step("Приглашённая семья", async () => prishla(osm, guest, await priglasit(osm, page, h, FEDOR), { what: "гости", src: ownBook("grandmother"), who: "gost" }), { shot: false });
-  return { h, g };
+  const link = await osm.step("Приглашение", () => priglasit(osm, page, h, FEDOR), { shot: false });
+  const g = await osm.step("Приглашённая семья", () => prishla(osm, guest, link, { what: "гости", src: ownBook("grandmother"), who: "gost" }), { shot: false });
+  return { h, g, link };
 };
 const tikho = async (page: Page, h: Kniga) => {
   const html = await page.content();
@@ -292,7 +293,7 @@ const tikho = async (page: Page, h: Kniga) => {
 
 osmotr("Скидка Рода до и после «Да, это наши»", { role: "приглашённый", timeoutMin: 12 }, async ({ page, osm }) => {
   const p = await osm.person();
-  const { h, g } = await priglashenie(osm, p, page);
+  const { h, g, link } = await priglashenie(osm, p, page);
   await osm.check("4-45 До запроса: 14 900 ₸, о скидке ни слова", async () => {
     await naOplatu(page, g.token);
     await expect(page.getByTestId("checkout-total")).toHaveText(kzt(14_900));
@@ -300,9 +301,9 @@ osmotr("Скидка Рода до и после «Да, это наши»", { r
     await tikho(page, h);
   });
   await osm.check("4-45 Запрос ждёт: цена та же, сказано, что будет", async () => {
-    await page.goto("/account/rod");
-    await page.getByTestId("rod-ok").check().catch(() => undefined);
-    if (await page.getByTestId("rod-send").count()) await page.getByTestId("rod-send").click();
+    await page.goto(put(link));
+    await zapros(page);
+    await expect(page.getByTestId("rod-notice")).toBeVisible();
     await naOplatu(page, g.token);
     await expect(page.getByTestId("rod-discount")).toHaveAttribute("data-state", "waiting");
     await expect(page.getByTestId("checkout-total")).toHaveText(kzt(14_900));
