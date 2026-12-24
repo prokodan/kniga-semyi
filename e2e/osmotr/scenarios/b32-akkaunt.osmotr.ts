@@ -227,9 +227,9 @@ osmotr("Настройки: имя, язык, напоминания, меню",
   await osm.check("9-15 Язык интерфейса: қазақша", async () => {
     await page.goto("/account/settings");
     const l = page.getByTestId("settings-locale");
-    const s = l.locator("select");
-    if (await s.count()) await s.selectOption("kk");
-    else await l.getByRole("button", { name: /Қаз/i }).or(l.getByRole("link", { name: /Қаз/i })).first().click();
+    await l.getByTestId("locale-switcher").click();
+    const list = page.locator('[data-testid="sheet-site-lang"][data-open="true"]');
+    await list.getByTestId("sheet-site-lang-list-kk").click();
     await expect(page.locator("html")).toHaveAttribute("lang", /kk/);
   });
   await osm.check("9-15 Кабинет на казахском", async () => {
@@ -352,6 +352,8 @@ osmotr("Безопасность: сессии и смена почты", { role
     await expect(page.getByText(/Осталось попыток|не подош/).first()).toBeVisible();
   });
   await osm.check("9-21 «Не менять»", async () => {
+    await page.goto("/account/security");
+    await page.getByTestId("change-email-open").click();
     await page.getByRole("button", { name: /Не менять/ }).click();
     await expect(page.getByTestId("change-email-open")).toBeVisible();
   });
