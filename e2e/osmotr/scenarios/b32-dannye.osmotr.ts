@@ -2,6 +2,7 @@
 import type { Page } from "@playwright/test";
 import { chapterListenPath, legacyListenSecret, listenPath } from "@/lib/book/qr";
 import { ownBook } from "@/lib/tree/fixtures/two-books";
+import { FEDOR } from "../b32-rod";
 import { addMember, newCenter } from "../../centers-support";
 import { fastMicrophone } from "../../long-record.mic";
 import { ANGL, akk, db, eshche, glava, type Kniga, list, must, rows, setEst, setiNet, uchastnik, ushlo, vidno, vladelec } from "../b32-support";
@@ -19,7 +20,7 @@ const forma = async (page: Page) => {
 const soglasie = (page: Page) => page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
 const sozdat = (page: Page) => page.getByRole("button", { name: "Создать книгу" });
 const imennye = async (name: string) => (await rows("книги", db().from("families").select("id").eq("name", name))).length;
-const GONE = /устарела|не действует|не работает|не найдена|нет такой|закрыта|такой страницы нет|закончил/i;
+const GONE = /устарела|не подходит|не действует|не работает|не найдена|нет такой|закрыта|такой страницы нет|закончил/i;
 
 osmotr("Старт: пусто, вернулись, двойное нажатие", { role: "семья", timeoutMin: 12 }, async ({ page, osm }) => {
   osm.note("start_v3 на mock выключен: форма прежняя, блок языков без новой карточки");
@@ -216,13 +217,8 @@ osmotr("«Как связаны книги» без сети", { role: "влад
     await expect(page.getByTestId("links-notice")).toBeVisible();
   });
   await bezSeti("Род: «Получить ссылку»", async () => {
-    await page.goto(`/account/rod/invite?book=${g.id}&step=2`);
-    await page.waitForTimeout(800);
-    if (!(await page.getByTestId("rod-ok").count())) {
-      const r = page.getByRole("radio").first();
-      if (await r.count()) await r.check();
-      await page.getByRole("button", { name: /Дальше|Получить/ }).first().click();
-    }
+    await page.goto(`/account/rod/invite?book=${g.id}&person=${g.person(FEDOR)}&step=2`);
+    await expect(page.getByTestId("rod-step-2")).toBeVisible();
     const novy = page.getByTestId("rod-where").getByRole("radio");
     if ((await novy.count()) > 2) await novy.first().check();
     await page.getByTestId("rod-ok").check();
@@ -511,6 +507,7 @@ osmotr("Двойное нажатие в аккаунте, вход законч
     osm.note(`писем об удалении: ${pis}`);
     expect(pis).toBeLessThanOrEqual(1);
   }, { page: so });
+  await page.context().clearCookies(); // новая книга на другую почту — новым человеком
   const k = await osm.step("Своя книга для входа", () => vladelec(osm, { what: "вход", narrator: "Вера", page, email: osm.email("hozyain2") }), { shot: false });
   await osm.check("11-54 Вышли в соседней вкладке, действие в кабинете: просят войти, действие не прошло", async () => {
     await page.goto(`/account/books/${k.id}`);
