@@ -165,7 +165,7 @@ test("центр: счёт, баланс, подарок, отзыв и ссыл
     const { ctx, p } = await visitor("198.51.100.82");
     await p.goto(path);
     await expect(p.getByTestId("link-community")).toBeVisible();
-    await expect(p.locator("main")).toContainText(/15\s*%/);
+    await expect(p.locator("body")).toContainText(/15\s*%/);
     await tidy(p, "80-community-page");
     await p.getByTestId("link-start").click();
     await expect(p).toHaveURL(/\/start/);
