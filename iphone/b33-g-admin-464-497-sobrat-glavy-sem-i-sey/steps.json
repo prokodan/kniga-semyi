@@ -1,0 +1,73 @@
+{
+ "scenario": "#464 / #497 «Собрать главы семьи сейчас»: кнопка /admin/chapters запускает все разделы семьи тем же путём, что таймер",
+ "file": "b33-g-admin",
+ "role": "PIN-админки",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /admin/chapters",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "02-ekran-pered-goto-admin-chapters.jpg",
+    "02-ekran-pered-goto-admin-chapters-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «selectOption» 0de30000…",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/chapters",
+   "shots": [
+    "03-ekran-pered-selectoption-0de30000-0000-4.jpg",
+    "03-ekran-pered-selectoption-0de30000-0000-4-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «reload» [object Object]",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/chapters",
+   "shots": [
+    "04-ekran-pered-reload-object-object.jpg",
+    "04-ekran-pered-reload-object-object-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/chapters",
+   "shots": [
+    "05-konec-gotovogo-testa.jpg",
+    "05-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

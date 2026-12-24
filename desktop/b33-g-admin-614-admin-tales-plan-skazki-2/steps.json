@@ -1,0 +1,49 @@
+{
+ "scenario": "#614 /admin/tales: план «Сказки 2.0» и результат проверки кода — только команде",
+ "file": "b33-g-admin",
+ "role": "PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «click» getByRole('link', { name: 'Сказки 2.0: план и проверка →' })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin",
+   "shots": [
+    "02-ekran-pered-click-getbyrole-link-name-sk.jpg",
+    "02-ekran-pered-click-getbyrole-link-name-sk-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Готовый тест упал",
+   "status": "упал",
+   "ms": 1,
+   "page": "/admin/tales",
+   "shots": [
+    "03-gotovyy-test-upal-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "Error: expect(locator).toBeVisible() failed\n\nLocator: getByText(/Планов прошло проверку кода: \\d+ из \\d+/)\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}
