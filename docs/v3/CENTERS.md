@@ -136,7 +136,7 @@ or ($org = 'aknc' and f.source = 'kiosk' and not exists (select 1 from org_books
 
 ### 3.6. Создание книги центра — одна транзакция
 
-1. `select … from orgs where id = $org for update` — центр `active`.
+1. `select … from orgs where id = $org for no key update` — центр `active`.
 2. При `billing = 'balance'` — отложить книгу (§8.2). Нечего откладывать → ошибка `balance_empty`, ничего не создано.
 3. `families` + `storytellers` через общий `createFamily` (новая сигнатура принимает транзакцию), `owner` нет.
 4. `update orgs set book_seq = book_seq + 1 returning book_seq` → `number`.
@@ -310,7 +310,7 @@ type OrgRole = "org_admin" | "volunteer"                                  // е�
 | draft, review | `org_view` на вымышленных книгах, `org_brand`, `org_help`. Всё остальное — 403 `org_not_active` |
 | declined | `org_view` (причина), `org_help` |
 | active | всё по §5.3 |
-| leaving | смотреть, править, передавать, выгружать, обращаться; `kiosk_show` работает. Нельзя: новые книги, ссылки, счета, планшеты, старейшины |
+| leaving | смотреть, править, передавать, выгружать, обращаться; `kiosk_show` работает; отключать планшеты. Нельзя: новые книги, ссылки, счета, новые планшеты, старейшины |
 | closed | `org_view` (числа без имён), `org_help`; планшеты отключены |
 
 Таблица — в `lib/authz/can.ts` (`ORG_STATUS_ALLOWS`), `need` получает `{ action, org: { id, status } }`.

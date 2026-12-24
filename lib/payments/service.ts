@@ -552,6 +552,11 @@ export function createPayments(deps: PaymentsDeps) {
     return cur;
   }
 
+  /** Книги семьи, которые идут в счёт «второй», — по тому же правилу, что и цена: подарок центра без первой главы не в счёт (Ц9). */
+  async function countedBooks(familyId: string, owned: OwnedBook[]): Promise<OwnedBook[]> {
+    return (await countBooks(familyId, owned)) < distinctBooks(owned) ? owned.filter((b) => !b.fromCenter) : owned;
+  }
+
   /** П2 (#1055): книги и заказы покупателя; without — как будто этот заказ уже возвращён. */
   async function buyerNow(familyId: string, without?: OrderRow): Promise<{ families: BuyerFamily[]; held: { order: OrderRow; kzt: number }[] }> {
     const ids = [...new Set([familyId, ...(await deps.buyerFamilies!(familyId))])];
@@ -560,7 +565,7 @@ export function createPayments(deps: PaymentsDeps) {
       ids.map(async (id) => {
         const [ents, legacy, orders] = await Promise.all([store.entitlementsOf(id), store.legacyOrders(id), store.ordersOf(id)]);
         const rest = without ? ents.map((e) => (e.order_id === without.id ? { ...e, revoked_at: e.revoked_at ?? now().toISOString() } : e)) : ents;
-        return { owned: await ownedBooks(id, rest, legacy, book), orders: orders.filter((o) => o.id !== without?.id) };
+        return { owned: await countedBooks(id, await ownedBooks(id, rest, legacy, book)), orders: orders.filter((o) => o.id !== without?.id) };
       }),
     );
     const closed = families.flatMap((f) => f.orders).filter((o) => o.status === "refunded" && o.refunded_kzt < o.amount_kzt);
@@ -575,7 +580,7 @@ export function createPayments(deps: PaymentsDeps) {
   async function refundPlan(order: OrderRow): Promise<RefundPlan> {
     const left = netPaidKzt(order);
     if (!deps.buyerFamilies || !isPaidStatus(order.status) || !order.items.some((l) => isBookLineSku(l.sku))) return { returnKzt: left, withheldKzt: 0, second: null };
-    const [before, { families, held }] = await Promise.all([ownedBooksOf(order.family_id), buyerNow(order.family_id, order)]);
+    const [before, { families, held }] = await Promise.all([ownedBooksOf(order.family_id).then((o) => countedBooks(order.family_id, o)), buyerNow(order.family_id, order)]);
     // книга остаётся (вернули доплату за тариф) — «первую» не возвращают, вычитать нечего
     if (distinctBooks(families[0]!.owned) >= distinctBooks(before)) return { returnKzt: left, withheldKzt: 0, second: null };
     const need = secondBookDebt(families);

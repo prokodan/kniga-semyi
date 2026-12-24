@@ -16,6 +16,8 @@ export interface WorldBook {
   org: string | null;
   /** В списках центра */
   listed: boolean;
+  /** Её записывают на планшете центра: книга у него, а не у семьи (РД-07) */
+  recorded: boolean;
   staff: boolean;
   screen: boolean;
   /** Открывает ли её ссылка семьи без планшета и сотрудника */
@@ -26,7 +28,7 @@ export interface World {
   books: WorldBook[];
   /** центр → id волонтёров */
   volunteers: Record<string, string[]>;
-  of(org: string, what?: "listed" | "staff" | "screen"): string[];
+  of(org: string, what?: "listed" | "staff" | "screen" | "recorded"): string[];
 }
 
 /** Аккаунт для тестов: почта — только HMAC и шифртекст. */
@@ -71,9 +73,9 @@ export async function seedWorld(pg: PGlite, db: Db): Promise<World> {
   };
 
   // обычные семьи: одна согласилась «в архив» — это не делает её книгой центра
-  for (const archive of [true, false]) books.push({ id: await family("family", archive), org: null, listed: false, staff: false, screen: false, link: true });
+  for (const archive of [true, false]) books.push({ id: await family("family", archive), org: null, listed: false, recorded: false, staff: false, screen: false, link: true });
   // старые книги киоска без строки — АКНЦ
-  for (const shown of [true, false]) books.push({ id: await family("kiosk", shown), org: AKNC, listed: true, staff: shown, screen: shown, link: true });
+  for (const shown of [true, false]) books.push({ id: await family("kiosk", shown), org: AKNC, listed: true, recorded: true, staff: shown, screen: shown, link: true });
 
   for (const org of ORGS) {
     const source = org === AKNC ? "kiosk" : "family";
@@ -85,17 +87,17 @@ export async function seedWorld(pg: PGlite, db: Db): Promise<World> {
     ]) {
       const id = await family(source, show.staff && show.screen);
       await row(org, id, "center", show, org === AKNC);
-      books.push({ id, org, listed: true, ...show, link: org === AKNC });
+      books.push({ id, org, listed: true, recorded: true, ...show, link: org === AKNC });
     }
     const handed = await family("family", false);
     await row(org, handed, "family", { staff: true, screen: false });
-    books.push({ id: handed, org, listed: true, staff: true, screen: false, link: true });
+    books.push({ id: handed, org, listed: true, recorded: false, staff: true, screen: false, link: true });
     const gone = await family("family", false); // семья отвязалась
     await row(org, gone, "detached", { staff: false, screen: false });
-    books.push({ id: gone, org, listed: false, staff: false, screen: false, link: true });
+    books.push({ id: gone, org, listed: false, recorded: false, staff: false, screen: false, link: true });
     const closed = await family("family", true);
     await row(org, closed, "closed", { staff: false, screen: false });
-    books.push({ id: closed, org, listed: false, staff: false, screen: false, link: false });
+    books.push({ id: closed, org, listed: false, recorded: false, staff: false, screen: false, link: false });
 
     // org_id пуст — волонтёр АКНЦ до Ц1
     const names = org === AKNC ? [org, null] : [org];

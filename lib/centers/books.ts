@@ -40,3 +40,6 @@ export function centerOf(f: CenterFamily, row: CenterRow | null | undefined): Ce
 export function inCenter(orgId: string | null | undefined, ref: CenterRef | null): ref is CenterRef {
   return Boolean(orgId && ref && ref.orgId === orgId && (ref.custody === "center" || ref.custody === "family"));
 }
+
+/** Книгу сейчас записывают на планшете этого центра: она у него, а не у семьи (РД-07: после передачи правит только владелец). */
+export const recordedIn = (orgId: string | null | undefined, ref: CenterRef | null): ref is CenterRef => inCenter(orgId, ref) && ref.custody === "center";

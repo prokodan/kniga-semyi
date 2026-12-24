@@ -311,11 +311,11 @@ describe("Ц1: состояние центра (§5.5)", () => {
     expect(allowed("declined")).toEqual(["org_view", "org_help"]);
     expect(allowed("closed")).toEqual(["org_view", "org_help"]);
   });
-  it("центр закрывается: новых ссылок, счетов, планшетов и старейшин нет; книги, передача и выгрузка есть", () => {
-    const no = (["org_links", "org_money", "org_brand", "org_tablets", "org_elders"] satisfies OrgAction[]) as OrgAction[];
+  it("центр закрывается: новых ссылок, счетов и старейшин нет; книги, передача, выгрузка и отключение планшета есть", () => {
+    const no = (["org_links", "org_money", "org_brand", "org_elders"] satisfies OrgAction[]) as OrgAction[];
     const yes = allowed("leaving");
     for (const a of no) expect(yes).not.toContain(a);
-    expect(yes).toEqual(expect.arrayContaining(["org_view", "org_archive", "org_books", "org_stats", "org_help", "org_leave"]));
+    expect(yes).toEqual(expect.arrayContaining(["org_view", "org_archive", "org_books", "org_stats", "org_help", "org_tablets", "org_leave"]));
   });
   it("роль подходит, а состояние нет — org_not_active, а не «нельзя вашей роли»", () => {
     expect(can(manager(), { action: "org_links", org: { id: MINE, status: "review" } })).toBe("org_not_active");

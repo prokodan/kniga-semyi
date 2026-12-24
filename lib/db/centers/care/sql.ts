@@ -93,7 +93,7 @@ export class SqlCareStore implements CareStore {
     class Empty extends Error {}
     try {
       return await withTx(this.db, async (tx) => {
-        const org = await tx.selectFrom("orgs").select(["status", "billing"]).where("id", "=", orgId).forUpdate().executeTakeFirst();
+        const org = await tx.selectFrom("orgs").select(["status", "billing"]).where("id", "=", orgId).forNoKeyUpdate().executeTakeFirst();
         if (org?.status !== "active") return "closed" as const;
         const book = await tx.selectFrom("org_books").select(["id", "custody", "family_id"]).where("id", "=", p.bookId).where("org_id", "=", orgId).forUpdate().executeTakeFirst();
         const before = await tx.selectFrom("org_prints").select("org_id").where("id", "=", p.id).executeTakeFirst();
@@ -278,7 +278,7 @@ async function shut(tx: Tx, id: string, actor: CenterActor, own?: { orgId: strin
 async function step(tx: Tx, id: string, to: PrintStatus, actor: CenterActor, orgId?: string): Promise<"ok" | "bad" | "gone" | "no_book"> {
   const of = await tx.selectFrom("org_prints").select("org_id").where("id", "=", id).executeTakeFirst();
   if (!of || (orgId !== undefined && of.org_id !== orgId)) return "gone";
-  await tx.selectFrom("orgs").select("id").where("id", "=", of.org_id).forUpdate().executeTakeFirst();
+  await tx.selectFrom("orgs").select("id").where("id", "=", of.org_id).forNoKeyUpdate().executeTakeFirst();
   const p = await tx.selectFrom("org_prints").select(["status", "copies", "org_book_id"]).where("id", "=", id).forUpdate().executeTakeFirstOrThrow();
   if (!PRINT_NEXT[p.status as PrintStatus].includes(to)) return "bad";
   // передали семье, отвязали или закрыли в хранение — это уже не книга центра: печатать то, что семья дописала, ему нельзя (У3)
