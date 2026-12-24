@@ -1,0 +1,88 @@
+{
+ "scenario": "7-19 Общий PIN АКНЦ: новые разделы закрыты",
+ "file": "b33-c-lyudi",
+ "role": "PIN-центр",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Войти по общему PIN",
+   "status": "прошёл",
+   "ms": 593,
+   "page": "/center",
+   "shots": [
+    "01-voyti-po-obschemu-pin.jpg",
+    "01-voyti-po-obschemu-pin-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Прямые адреса новых разделов",
+   "status": "прошёл",
+   "ms": 1329,
+   "page": "/center/setup",
+   "shots": [
+    "02-pryamye-adresa-novyh-razdelov.jpg",
+    "02-pryamye-adresa-novyh-razdelov-ves.jpg"
+   ],
+   "remarks": [
+    "/center: 200; /center/books: 404; /center/elders: 404; /center/archive: 200; /center/volunteers: 200; /center/tablets: 404; /center/links: 404; /center/balance: 404; /center/print: 404; /center/stats: 404; /center/help: 404; /center/settings: 404; /center/settings/brand: 404; /center/settings/people: 404; /center/settings/log: 404; /center/settings/leave: 404; /center/families: 200; /center/setup: 200"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "PIN: Сводка",
+   "status": "прошёл",
+   "ms": 82,
+   "page": "/center",
+   "shots": [
+    "03-pin-svodka.jpg",
+    "03-pin-svodka-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "PIN: Семьи",
+   "status": "прошёл",
+   "ms": 66,
+   "page": "/center/families",
+   "shots": [
+    "04-pin-sem-i.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "PIN: Архив",
+   "status": "прошёл",
+   "ms": 78,
+   "page": "/center/archive",
+   "shots": [
+    "05-pin-arhiv.jpg",
+    "05-pin-arhiv-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "PIN: Волонтёры",
+   "status": "прошёл",
+   "ms": 72,
+   "page": "/center/volunteers",
+   "shots": [
+    "06-pin-volontery.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 404 (Not Found)"
+ ]
+}

@@ -1,0 +1,13 @@
+{
+ "scenario": "7-25, 7-26 Чужой центр и ручки без права",
+ "file": "b33-c-lyudi",
+ "role": "руководитель, сотрудник",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [],
+ "books": [],
+ "site": []
+}
