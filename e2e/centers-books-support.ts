@@ -13,6 +13,7 @@ export async function pairTablet(context: BrowserContext, baseURL: string, org: 
   const { id: volunteer } = await must<{ id: string }>("волонтёр", db().from("kiosk_volunteers").insert({ name, org_id: org }).select("id").single());
   const { id: tablet } = await must<{ id: string }>("планшет", db().from("org_tablets").insert({ org_id: org, name: "Зал", mode: "work", token_hash: hashToken(secret, E2E_ENV.TOKEN_PEPPER) }).select("id").single());
   const { id: day } = await must<{ id: string }>("день", db().from("org_days").insert({ org_id: org, tablet_id: tablet, volunteer_id: volunteer, closes_at: new Date(Date.now() + 3_600_000).toISOString() }).select("id").single());
+  await must("бесплатные книги", db().from("orgs").update({ billing: "free" }).eq("id", org)); // баланс центра — Ц7, здесь он не нужен
   await must("открыть день", db().from("org_tablets").update({ day_id: day }).eq("id", tablet));
   await context.addCookies([{ name: "ks_tablet", value: secret, url: baseURL, httpOnly: true }]);
   return { tablet, volunteer: name };

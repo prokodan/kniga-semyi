@@ -39,7 +39,7 @@ export function NewPerson({ region, initialName, elderId, v3 = false }: { region
         <StartFlow
           elderName={String(person.get("name") ?? "").trim()}
           create={create}
-          onReady={({ familyId }) => router.push(`/kiosk/session/${familyId}`)}
+          onReady={({ familyId }) => window.location.replace(`/kiosk/session/${familyId}`)} // целой страницей: «Назад» не вернёт к чужой карточке
           onCancel={(declined) => (declined ? router.replace("/kiosk/queue") : setPerson(null))}
           v3={v3}
         />

@@ -63,11 +63,12 @@ export default async function KioskQueuePage() {
   const orgId = await requireKiosk();
   const org = await orgTitle(orgId);
   const store = getKioskStore();
-  const [items, volunteerId] = await Promise.all([store.queue(orgId, kioskDayStart()), currentVolunteerId()]);
+  const tablet = await tabletEntry();
+  const [items, volunteerId] = await Promise.all([store.queue(orgId, kioskDayStart()), tablet ? tablet.volunteerId : currentVolunteerId()]); // планшет: чей код открыл день
   const volunteer = volunteerId ? await store.getVolunteer(orgId, volunteerId) : null;
   const today = new Date().toLocaleDateString("ru-RU", { day: "numeric", month: "long", weekday: "long", timeZone: "Asia/Almaty" });
 
-  if (await tabletEntry()) {
+  if (tablet) {
     const elders = await eldersForTablet(orgId).catch(() => []);
     return <TodayPeople center={org.name} now={new Date().toISOString()} volunteer={volunteer?.name ?? null} elders={elders} items={items} v3={await designV3()} />;
   }
