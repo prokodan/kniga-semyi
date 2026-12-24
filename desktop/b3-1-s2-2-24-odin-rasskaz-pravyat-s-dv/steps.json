@@ -1,0 +1,81 @@
+{
+ "scenario": "2-24 Один рассказ правят с двух устройств, без сети и уходят не сохранив",
+ "file": "b3-1-s2",
+ "role": "соавтор",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Открыли на двух устройствах, первое сохранило",
+   "status": "прошёл",
+   "ms": 756,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "01-otkryli-na-dvuh-ustroystvah-pervoe-sohra.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Второе сохраняет поверх: экран говорит, что текст изменился",
+   "status": "упал",
+   "ms": 201,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "02-vtoroe-sohranyaet-poverh-ekran-govorit-c-upal.jpg"
+   ],
+   "remarks": [
+    "в книге теперь «Правка второго»; экран второго: ушёл в рассказ без предупреждения"
+   ],
+   "error": "правка первого не стёрта молча\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: \"Правка первого\"\nReceived: \"Правка второго\""
+  },
+  {
+   "n": 3,
+   "title": "Без сети: понятная ошибка, правка на экране, потом сохраняется",
+   "status": "прошёл",
+   "ms": 521,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "03-bez-seti-ponyatnaya-oshibka-pravka-na-ek.jpg",
+    "03-bez-seti-ponyatnaya-oshibka-pravka-na-ek-ves.jpg"
+   ],
+   "remarks": [
+    "сообщение: «Нет связи. Правки не потерялись — нажмите «Сохранить» ещё раз.»"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Сеть вернулась: сохранилось",
+   "status": "прошёл",
+   "ms": 182,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "04-set-vernulas-sohranilos.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Ушёл с несохранённой правкой: спросили или правка сохранилась",
+   "status": "упал",
+   "ms": 568,
+   "page": "/draft/<ссылка>",
+   "shots": [
+    "05-ushel-s-nesohranennoy-pravkoy-sprosili-i-upal.jpg",
+    "05-ushel-s-nesohranennoy-pravkoy-sprosili-i-upal-ves.jpg"
+   ],
+   "remarks": [
+    "вопрос перед уходом: не было, экран просто ушёл; после возврата в поле «Правка без сети»"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+ ]
+}

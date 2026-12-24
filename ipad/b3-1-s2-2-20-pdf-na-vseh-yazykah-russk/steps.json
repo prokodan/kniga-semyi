@@ -1,0 +1,166 @@
+{
+ "scenario": "2-20 PDF на всех языках: русский, с корейским, с казахским, английский, украинский, турецкий",
+ "file": "b3-1-s2",
+ "role": "владелец",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "PDF ru",
+   "status": "прошёл",
+   "ms": 351,
+   "page": "/",
+   "shots": [
+    "01-pdf-ru.jpg",
+    "01-pdf-str-01.jpg",
+    "01-pdf-str-02.jpg",
+    "01-pdf-str-03.jpg",
+    "01-pdf-str-04.jpg",
+    "01-pdf-str-05.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 5, глав 1",
+    "PDF: страниц 5"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "ru: все буквы на месте",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "заголовок и абзацы главы нашлись все"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "PDF ru + ko",
+   "status": "прошёл",
+   "ms": 169,
+   "page": "/",
+   "shots": [
+    "03-pdf-ru-ko.jpg",
+    "03-pdf-str-01.jpg",
+    "03-pdf-str-02.jpg",
+    "03-pdf-str-03.jpg",
+    "03-pdf-str-04.jpg",
+    "03-pdf-str-05.jpg",
+    "03-pdf-str-06.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 6, глав 1",
+    "PDF: страниц 6"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "ru + ko: все буквы на месте",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "заголовок и абзацы главы нашлись все"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "PDF ru + kk",
+   "status": "прошёл",
+   "ms": 152,
+   "page": "/",
+   "shots": [
+    "05-pdf-ru-kk.jpg",
+    "05-pdf-str-01.jpg",
+    "05-pdf-str-02.jpg",
+    "05-pdf-str-03.jpg",
+    "05-pdf-str-04.jpg",
+    "05-pdf-str-05.jpg",
+    "05-pdf-str-06.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 6, глав 1",
+    "PDF: страниц 6"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "ru + kk: все буквы на месте",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "заголовок и абзацы главы нашлись все"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "PDF en",
+   "status": "прошёл",
+   "ms": 117,
+   "page": "/",
+   "shots": [
+    "07-pdf-en.jpg",
+    "07-pdf-str-01.jpg",
+    "07-pdf-str-02.jpg",
+    "07-pdf-str-03.jpg",
+    "07-pdf-str-04.jpg",
+    "07-pdf-str-05.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 5, глав 1",
+    "PDF: страниц 5"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "en: все буквы на месте",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "заголовок и абзацы главы нашлись все"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "PDF uk",
+   "status": "прошёл",
+   "ms": 122,
+   "page": "/",
+   "shots": [
+    "09-pdf-uk.jpg",
+    "09-pdf-str-01.jpg",
+    "09-pdf-str-02.jpg",
+    "09-pdf-str-03.jpg",
+    "09-pdf-str-04.jpg",
+    "09-pdf-str-05.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 5, глав 1",
+    "PDF: страниц 5"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "uk: все буквы на месте",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "заголовок и абзацы главы нашлись все"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

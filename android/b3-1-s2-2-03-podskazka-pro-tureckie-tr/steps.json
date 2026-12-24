@@ -1,0 +1,27 @@
+{
+ "scenario": "2-03 Подсказка про турецкие традиции: нажать и вернуть общие",
+ "file": "b3-1-s2",
+ "role": "гость",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Турция, рассказ по-турецки: подсказка видна, традиции общие",
+   "status": "упал",
+   "ms": 789,
+   "page": "/start",
+   "shots": [
+    "01-turciya-rasskaz-po-turecki-podskazka-vid-upal.jpg",
+    "01-turciya-rasskaz-po-turecki-podskazka-vid-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.check: Element is outside of the viewport\nCall log:\n  - waiting for getByTestId('sheet-spoken').locator('input[name=\"sheet-spoken\"][value=\"tr\"]')\n    - locator resolved to <input value=\"tr\" type=\"radio\" form=\"start-sheet\" name=\"sheet-spoken\" class=\"size-5 shrink-0 accent-copper\"/>\n  - attempting click action\n    - scrolling into view if needed\n    - done scrolling\n"
+  }
+ ],
+ "books": [],
+ "site": []
+}

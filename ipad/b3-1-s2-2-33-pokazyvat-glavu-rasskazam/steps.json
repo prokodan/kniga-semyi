@@ -1,0 +1,132 @@
+{
+ "scenario": "2-33 Показывать главу рассказами и обратно: глава, PDF, правка цела",
+ "file": "b3-1-s2",
+ "role": "соавтор",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Правка абзаца",
+   "status": "прошёл",
+   "ms": 3885,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "01-pravka-abzaca.jpg",
+    "01-pravka-abzaca-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "«Рассказами»: выбор принят",
+   "status": "прошёл",
+   "ms": 791,
+   "page": "/f/<скрыто>/decisions",
+   "shots": [
+    "02-rasskazami-vybor-prinyat.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Глава показана рассказами",
+   "status": "прошёл",
+   "ms": 472,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "03-glava-pokazana-rasskazami.jpg"
+   ],
+   "remarks": [
+    "состояние раздела: stories"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "PDF: рассказами",
+   "status": "прошёл",
+   "ms": 517,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-pdf-rasskazami.jpg",
+    "04-pdf-str-01.jpg",
+    "04-pdf-str-02.jpg",
+    "04-pdf-str-03.jpg",
+    "04-pdf-str-04.jpg",
+    "04-pdf-str-05.jpg",
+    "04-pdf-str-06.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 6, глав 1",
+    "PDF: страниц 6"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "В PDF рассказы, а не глава",
+   "status": "прошёл",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "рассказ «Лодка деда»: есть; абзац главы: нет"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "«Главой»: вернул",
+   "status": "прошёл",
+   "ms": 592,
+   "page": "/f/<скрыто>/decisions",
+   "shots": [
+    "06-glavoy-vernul.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Глава снова одним текстом, правка цела",
+   "status": "прошёл",
+   "ms": 207,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "07-glava-snova-odnim-tekstom-pravka-cela.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "PDF: главой",
+   "status": "прошёл",
+   "ms": 211,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "08-pdf-glavoy.jpg",
+    "08-pdf-str-01.jpg",
+    "08-pdf-str-02.jpg",
+    "08-pdf-str-03.jpg",
+    "08-pdf-str-04.jpg",
+    "08-pdf-str-05.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 5, глав 1",
+    "PDF: страниц 5"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "В PDF глава с правкой",
+   "status": "упал",
+   "ms": 7,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+  }
+ ],
+ "books": [],
+ "site": []
+}

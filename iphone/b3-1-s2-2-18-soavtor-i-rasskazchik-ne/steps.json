@@ -1,0 +1,53 @@
+{
+ "scenario": "2-18 Соавтор и рассказчик не могут докупить язык",
+ "file": "b3-1-s2",
+ "role": "соавтор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Соавтор: экран говорит, что платит владелец",
+   "status": "прошёл",
+   "ms": 253,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "01-soavtor-ekran-govorit-chto-platit-vladel.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ ← К книге КНИГА СЕМЬИ · 우리 이야기 Книгу оформляет владелец Б3-1 язык не владельцем iphone 51627949853 Оплату делает владелец книги — o•••@e•••.com. Вам ничего платить не нужно: всё, что он оформит, откроется и у вас. Войти как владелец Вернуться к книге"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Соавтор: на странице книги «Добавить язык» нет",
+   "status": "упал",
+   "ms": 20339,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-soavtor-na-stranice-knigi-dobavit-yazyk-upal.jpg",
+    "02-soavtor-na-stranice-knigi-dobavit-yazyk-upal-ves.jpg"
+   ],
+   "remarks": [
+    "предложений добавить язык: 5: Добавить английский 4 900 ₸ | Добавить казахский 4 900 ₸ | Добавить корейский 4 900 ₸ | Добавить украинский 4 900 ₸ | Добавить турецкий 4 900 ₸"
+   ],
+   "error": "expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('[data-testid=\"lang-add-open\"], a[href*=\"/lang?add=\"]')\nExpected: 0\nReceived: 5\nTimeout:  20000ms\n\nCall log:"
+  },
+  {
+   "n": 3,
+   "title": "Соавтор: прямой запрос на оплату — отказ",
+   "status": "прошёл",
+   "ms": 47,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ответ 403"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

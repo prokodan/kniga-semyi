@@ -1,0 +1,79 @@
+{
+ "scenario": "2-25 Поправить абзац главы: отмена, правка, пустой, длинный",
+ "file": "b3-1-s2",
+ "role": "соавтор",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«Отмена»: текст прежний",
+   "status": "прошёл",
+   "ms": 469,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "01-otmena-tekst-prezhniy.jpg",
+    "01-otmena-tekst-prezhniy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Поправил: «ваша правка», видно после перезагрузки",
+   "status": "прошёл",
+   "ms": 1054,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "02-popravil-vasha-pravka-vidno-posle-pereza.jpg",
+    "02-popravil-vasha-pravka-vidno-posle-pereza-ves.jpg"
+   ],
+   "remarks": [
+    "сообщение: «Ваша правка сохранена — проверьте»"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Вставил 4 200 знаков: сказали, что не поместилось",
+   "status": "упал",
+   "ms": 520,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "03-vstavil-4-200-znakov-skazali-chto-ne-pom-upal.jpg",
+    "03-vstavil-4-200-znakov-skazali-chto-ne-pom-upal-ves.jpg"
+   ],
+   "remarks": [
+    "в поле осталось знаков: 4000; сообщение: «Ваша правка сохранена — проверьте»"
+   ],
+   "error": "лишнее отрезали молча\n\nexpect(received).toMatch(expected)\n\nExpected pattern: /длинн/i\nReceived string:  \"Ваша правка сохранена — проверьте\""
+  },
+  {
+   "n": 4,
+   "title": "Больше 4000 знаков в запросе: понятный отказ",
+   "status": "упал",
+   "ms": 15434,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-bol-she-4000-znakov-v-zaprose-ponyatnyy-upal.jpg"
+   ],
+   "remarks": [
+    "прокрутка вбок на 35608 px: "
+   ],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: getByTestId('chapter-edit-result')\nExpected substring: \"Слишком длинный абзац\"\nReceived string:    \"Ваша правка сохранена — проверьте\"\nTimeout: 15000ms\n\nCall log:"
+  },
+  {
+   "n": 5,
+   "title": "Пустой абзац возвращает прежний текст",
+   "status": "упал",
+   "ms": 340596,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test timeout of 360000ms exceeded.\nCall log:\n  - waiting for getByTestId('chapter-para-edit-1')\n    - locator resolved to <button type=\"button\" data-testid=\"chapter-para-edit-1\" class=\"min-h-12 rounded-button px-3 text-base text-seal underline-offset-4 hover:underline\">Поправить</button>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n    - element is visible, enabled and stable\n    - scrolling into view if needed"
+  }
+ ],
+ "books": [],
+ "site": []
+}

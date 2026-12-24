@@ -1,0 +1,105 @@
+{
+ "scenario": "2-17 2-19 Третий язык с промокодом: заплатил, рассказ, глава и PDF",
+ "file": "b3-1-s2",
+ "role": "владелец",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«+ Добавить язык» → казахский → экран оплаты",
+   "status": "прошёл",
+   "ms": 2645,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "01-dobavit-yazyk-kazahskiy-ekran-oplaty.jpg",
+    "01-dobavit-yazyk-kazahskiy-ekran-oplaty-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Промокод −20 %: 3 920 ₸",
+   "status": "прошёл",
+   "ms": 159,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "02-promokod-20-3-920.jpg",
+    "02-promokod-20-3-920-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Согласен, оплатил (демо)",
+   "status": "прошёл",
+   "ms": 184,
+   "page": "/checkout/<скрыто>/lang",
+   "shots": [
+    "03-soglasen-oplatil-demo.jpg",
+    "03-soglasen-oplatil-demo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Заказ на 3 920 ₸, языков три",
+   "status": "прошёл",
+   "ms": 14,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "заказ: 3920 ₸, скидка 980 ₸; языки книги: ru, ko, kk"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Рассказ: казахский отдельной страницей",
+   "status": "прошёл",
+   "ms": 513,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "05-rasskaz-kazahskiy-otdel-noy-stranicey.jpg",
+    "05-rasskaz-kazahskiy-otdel-noy-stranicey-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Глава: третья вкладка «Қазақша»",
+   "status": "упал",
+   "ms": 532489,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "вкладки: "
+   ],
+   "error": "locator.click: Test timeout of 540000ms exceeded.\nCall log:\n  - waiting for getByTestId('chapter-langs').first().getByRole('tab').filter({ hasText: 'Қазақша' })\n"
+  },
+  {
+   "n": 7,
+   "title": "PDF на трёх языках",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "apiRequestContext.post: Test timeout of 540000ms exceeded."
+  },
+  {
+   "n": 8,
+   "title": "В PDF есть русский, корейский и казахский текст",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "PDF не собрался\n\nexpect(received).not.toBeNull()\n\nReceived: null"
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,81 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.166:3000
+[32m[1m✓[22m[39m Ready in 67ms
+[32m[1m✓[22m[39m Running next.config.ts took 43ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 24 стр., 215 КБ, 580 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 484 мс
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[decisions] 8b16cad2/roots: семья — stories
+[decisions] f19bf049: анкета birth_year — как в рассказе
+[sql] область audiobook: Kysely (unknown)
+[book] 8b16cad2…: 1 глав (рассказов 2), 6 стр., 63 КБ, 124 мс
+[sql] область pipeline: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[decisions] 8b16cad2/roots: семья — reset
+[book] 8b16cad2…: 1 глав (рассказов 2), 5 стр., 47 КБ, 138 мс
+[book] 9b530b62…: 2 глав (рассказов 2), 6 стр., 57 КБ, 94 мс
+[sql] область voice: Kysely (unknown)
+[mail] console login_code h:27d7813c
+[mail] console login_code h:f9317d4e
+[sql] область interview: Kysely (unknown)
+[book] 4e193d6a…: 1 глав (рассказов 1), 6 стр., 58 КБ, 154 мс
+[tick] расписание: —; выполнено 0/1; повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[book] 4e193d6a…: 1 глав (рассказов 1), 5 стр., 47 КБ, 87 мс
+[book] 4e193d6a…: 1 глав (рассказов 1), 6 стр., 58 КБ, 90 мс
+[tick] расписание: —; выполнено 0/1; повтор 0, dead 0; осталось — дальше
+[tick] звено 2 цепочки пришло
+[jobs] глава 8b16cad2/roots assemble → assembling (next)
+[jobs] глава 8b16cad2/roots retry → rejected (done)
+[tick] расписание: —; выполнено 2/2 (chapter.refresh×2); повтор 0, dead 0
+[mail] console login_code h:f9e61fef
+[mail] console owner_claimed h:f9e61fef

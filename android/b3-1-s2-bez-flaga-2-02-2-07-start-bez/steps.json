@@ -1,0 +1,29 @@
+{
+ "scenario": "Без флага 2-02 2-07 /start без языков рассказа и книги",
+ "file": "b3-1-s2",
+ "role": "гость",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Языки рассказа в листе",
+   "status": "прошёл",
+   "ms": 747,
+   "page": "/start",
+   "shots": [
+    "01-yazyki-rasskaza-v-liste.jpg",
+    "01-yazyki-rasskaza-v-liste-ves.jpg"
+   ],
+   "remarks": [
+    "включено всему сайту: spoken_kk, spoken_en, spoken_uk, spoken_ko, spoken_tr, book_any_lang, start_v3 — «выключено» проверяет прогон «как в проде»",
+    "в листе: ru,koryo | ru | ru,kk | kk | en | uk | ko | tr"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

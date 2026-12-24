@@ -1,0 +1,88 @@
+{
+ "scenario": "2-05 Пять книг с разными традициями: праздники только свои",
+ "file": "b3-1-s2",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "общие вопросы: вопросы о праздниках и еде",
+   "status": "прошёл",
+   "ms": 1183,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-obschie-voprosy-voprosy-o-prazdnikah-i-e.jpg",
+    "01-obschie-voprosy-voprosy-o-prazdnikah-i-e-ves.jpg"
+   ],
+   "remarks": [
+    "«Какие блюда готовили у вас дома?» · «Какие праздники отмечали в вашей семье?»"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "казахская: вопросы о праздниках и еде",
+   "status": "упал",
+   "ms": 413,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-kazahskaya-voprosy-o-prazdnikah-i-ede-upal.jpg",
+    "02-kazahskaya-voprosy-o-prazdnikah-i-ede-upal-ves.jpg"
+   ],
+   "remarks": [
+    "«Сейчас записываем: Вымышленная Мария. Верно?» · «Сейчас записываем: Вымышленная Мария. Верно?»"
+   ],
+   "error": "свой праздник назван\n\nexpect(received).toMatch(expected)\n\nExpected pattern: /Наурыз/i\nReceived string:  \"Сейчас записываем: Вымышленная Мария. Верно?\""
+  },
+  {
+   "n": 3,
+   "title": "корё-сарам: вопросы о праздниках и еде",
+   "status": "упал",
+   "ms": 457,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-kore-saram-voprosy-o-prazdnikah-i-ede-upal.jpg",
+    "03-kore-saram-voprosy-o-prazdnikah-i-ede-upal-ves.jpg"
+   ],
+   "remarks": [
+    "«Сейчас записываем: Вымышленная Мария. Верно?» · «Сейчас записываем: Вымышленная Мария. Верно?»"
+   ],
+   "error": "свой праздник назван\n\nexpect(received).toMatch(expected)\n\nExpected pattern: /асянди|хвангаб|Ханщи/i\nReceived string:  \"Сейчас записываем: Вымышленная Мария. Верно?\""
+  },
+  {
+   "n": 4,
+   "title": "украинская: вопросы о праздниках и еде",
+   "status": "упал",
+   "ms": 322,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-ukrainskaya-voprosy-o-prazdnikah-i-ede-upal.jpg",
+    "04-ukrainskaya-voprosy-o-prazdnikah-i-ede-upal-ves.jpg"
+   ],
+   "remarks": [
+    "«Сейчас записываем: Вымышленная Мария. Верно?» · «Сейчас записываем: Вымышленная Мария. Верно?»"
+   ],
+   "error": "свой праздник назван\n\nexpect(received).toMatch(expected)\n\nExpected pattern: /Святвеч|Святвечір|коляд/i\nReceived string:  \"Сейчас записываем: Вымышленная Мария. Верно?\""
+  },
+  {
+   "n": 5,
+   "title": "турецкая: вопросы о праздниках и еде",
+   "status": "упал",
+   "ms": 232,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-tureckaya-voprosy-o-prazdnikah-i-ede-upal.jpg",
+    "05-tureckaya-voprosy-o-prazdnikah-i-ede-upal-ves.jpg"
+   ],
+   "remarks": [
+    "«Сейчас записываем: Вымышленная Мария. Верно?» · «Сейчас записываем: Вымышленная Мария. Верно?»"
+   ],
+   "error": "свой праздник назван\n\nexpect(received).toMatch(expected)\n\nExpected pattern: /Рамазан|Курбан|Хыдреллез/i\nReceived string:  \"Сейчас записываем: Вымышленная Мария. Верно?\""
+  }
+ ],
+ "books": [],
+ "site": []
+}

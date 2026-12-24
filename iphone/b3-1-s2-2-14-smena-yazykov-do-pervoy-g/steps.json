@@ -1,0 +1,66 @@
+{
+ "scenario": "2-14 Смена языков до первой главы, закрыто после",
+ "file": "b3-1-s2",
+ "role": "ссылка",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Выбрал «Русский и казахский»: экран согласия, без галочки нельзя",
+   "status": "прошёл",
+   "ms": 428,
+   "page": "/consent/<скрыто>/langs",
+   "shots": [
+    "01-vybral-russkiy-i-kazahskiy-ekran-soglasi.jpg",
+    "01-vybral-russkiy-i-kazahskiy-ekran-soglasi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Галочка и «Сменить языки книги»: на странице книги новая пара",
+   "status": "прошёл",
+   "ms": 201,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-galochka-i-smenit-yazyki-knigi-na-strani.jpg",
+    "02-galochka-i-smenit-yazyki-knigi-na-strani-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Вопрос записи — с казахской строкой",
+   "status": "упал",
+   "ms": 10214,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-vopros-zapisi-s-kazahskoy-strokoy-upal.jpg",
+    "03-vopros-zapisi-s-kazahskoy-strokoy-upal-ves.jpg"
+   ],
+   "remarks": [
+    "вопрос: «Где вы родились? Где тогда жила ваша семья?»"
+   ],
+   "error": "строка по-казахски\n\nexpect(locator).toBeVisible() failed\n\nLocator: locator('main [lang=\"kk\"]').first()\nExpected: visible\nTimeout: 10000ms\nError: element(s) not found"
+  },
+  {
+   "n": 4,
+   "title": "После первой главы: выбора нет, глава на двух языках, запрос отклонён",
+   "status": "упал",
+   "ms": 20196,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-posle-pervoy-glavy-vybora-net-glava-na-d-upal.jpg",
+    "04-posle-pervoy-glavy-vybora-net-glava-na-d-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: getByRole('heading', { level: 1 }).first()\nExpected substring: \"Тамырлар\"\nReceived string:    \"Корни\"\nTimeout: 20000ms\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,74 @@
+{
+ "scenario": "2-27 Читатель: глава, имена, решения — читает, но не правит",
+ "file": "b3-1-s2",
+ "role": "читатель",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Глава: читается, кнопок правки нет",
+   "status": "прошёл",
+   "ms": 164,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "01-glava-chitaetsya-knopok-pravki-net.jpg"
+   ],
+   "remarks": [
+    "ответ 200",
+    "кнопки правки: нет"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Словарь имён: читается, кнопок правки нет",
+   "status": "прошёл",
+   "ms": 124,
+   "page": "/f/<скрыто>/names",
+   "shots": [
+    "02-slovar-imen-chitaetsya-knopok-pravki-net.jpg"
+   ],
+   "remarks": [
+    "ответ 200",
+    "кнопки правки: нет"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Решения: читается, кнопок правки нет",
+   "status": "упал",
+   "ms": 417843,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ответ 200"
+   ],
+   "error": "locator.allInnerTexts: Target page, context or browser has been closed"
+  },
+  {
+   "n": 4,
+   "title": "Рецепты: читается, кнопок правки нет",
+   "status": "упал",
+   "ms": 5,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 5,
+   "title": "Прямые запросы на правку — отказ",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "apiRequestContext.patch: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,158 @@
+{
+ "scenario": "2-36 2-27 Рецепт: послушать, не печатать, вернуть в книгу; читатель",
+ "file": "b3-1-s2",
+ "role": "рассказчик",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Записал рецепт голосом до конца",
+   "status": "прошёл",
+   "ms": 12865,
+   "page": "/record/<скрыто>/recipe",
+   "shots": [
+    "01-zapisal-recept-golosom-do-konca.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Страница рецептов",
+   "status": "прошёл",
+   "ms": 126,
+   "page": "/f/<скрыто>/recipes",
+   "shots": [
+    "02-stranica-receptov.jpg",
+    "02-stranica-receptov-ves.jpg"
+   ],
+   "remarks": [
+    "рецепт: «кукси»"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "PDF с рецептом",
+   "status": "прошёл",
+   "ms": 291,
+   "page": "/f/<скрыто>/recipes",
+   "shots": [
+    "03-pdf-s-receptom.jpg",
+    "03-pdf-s-receptom-ves.jpg",
+    "03-pdf-str-01.jpg",
+    "03-pdf-str-02.jpg",
+    "03-pdf-str-03.jpg",
+    "03-pdf-str-04.jpg",
+    "03-pdf-str-05.jpg",
+    "03-pdf-str-06.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 6, глав 1",
+    "PDF: страниц 6"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "«Послушать рецепт»: голос звучит",
+   "status": "прошёл",
+   "ms": 1565,
+   "page": "/listen/<ссылка>",
+   "shots": [
+    "04-poslushat-recept-golos-zvuchit.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "«Не печатать этот рецепт»",
+   "status": "прошёл",
+   "ms": 462,
+   "page": "/f/<скрыто>/recipes",
+   "shots": [
+    "05-ne-pechatat-etot-recept.jpg",
+    "05-ne-pechatat-etot-recept-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "PDF без рецепта",
+   "status": "прошёл",
+   "ms": 264,
+   "page": "/f/<скрыто>/recipes",
+   "shots": [
+    "06-pdf-bez-recepta.jpg",
+    "06-pdf-bez-recepta-ves.jpg",
+    "06-pdf-str-01.jpg",
+    "06-pdf-str-02.jpg",
+    "06-pdf-str-03.jpg",
+    "06-pdf-str-04.jpg",
+    "06-pdf-str-05.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 5, глав 1",
+    "PDF: страниц 5"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "«Печатать в книге»: вернул",
+   "status": "прошёл",
+   "ms": 488,
+   "page": "/f/<скрыто>/recipes",
+   "shots": [
+    "07-pechatat-v-knige-vernul.jpg",
+    "07-pechatat-v-knige-vernul-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "PDF: рецепт вернулся",
+   "status": "прошёл",
+   "ms": 194,
+   "page": "/f/<скрыто>/recipes",
+   "shots": [
+    "08-pdf-recept-vernulsya.jpg",
+    "08-pdf-recept-vernulsya-ves.jpg",
+    "08-pdf-str-01.jpg",
+    "08-pdf-str-02.jpg",
+    "08-pdf-str-03.jpg",
+    "08-pdf-str-04.jpg",
+    "08-pdf-str-05.jpg",
+    "08-pdf-str-06.jpg"
+   ],
+   "remarks": [
+    "сборка: ответ 200, страниц 6, глав 1",
+    "PDF: страниц 6"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Рецепт в PDF: был, пропал, вернулся",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "«кукси» в PDF: есть → нет → есть"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Читатель: рецепт читает, кнопок нет",
+   "status": "прошёл",
+   "ms": 108,
+   "page": "/f/<скрыто>/recipes",
+   "shots": [
+    "10-chitatel-recept-chitaet-knopok-net.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

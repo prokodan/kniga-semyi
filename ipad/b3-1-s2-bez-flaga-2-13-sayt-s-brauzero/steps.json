@@ -1,0 +1,29 @@
+{
+ "scenario": "Без флага 2-13 Сайт с браузером на английском",
+ "file": "b3-1-s2",
+ "role": "гость",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Главная с языком браузера en",
+   "status": "прошёл",
+   "ms": 825,
+   "page": "/",
+   "shots": [
+    "01-glavnaya-s-yazykom-brauzera-en.jpg",
+    "01-glavnaya-s-yazykom-brauzera-en-ves.jpg"
+   ],
+   "remarks": [
+    "включено всему сайту: i18n_v1, lang_tr, lang_live — «выключено» проверяет прогон «как в проде»",
+    "язык страницы: en; начало: Family Book Start Menu FAMILY STORIES, IN THEIR OWN VOICE Your elders' voices in a book to pass down Grandma or Grandpa tell their stories in their own language"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

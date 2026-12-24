@@ -1,0 +1,76 @@
+{
+ "scenario": "2-07 2-13 Книга без флагов языков: добавить язык и править абзац нельзя, чипа нет",
+ "file": "b3-1-s2",
+ "role": "ссылка",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "До главы: только русский, с корейским, с казахским",
+   "status": "прошёл",
+   "ms": 535,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-do-glavy-tol-ko-russkiy-s-koreyskim-s-ka.jpg",
+    "01-do-glavy-tol-ko-russkiy-s-koreyskim-s-ka-ves.jpg"
+   ],
+   "remarks": [
+    "варианты: Русский и корейский как сейчас: глава по-русски, рядом перевод на корейский | Русский и казахский глава по-русски, рядом перевод на казахский | ✓ Только русский без перевода"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Запись без lang_live: чипа «Вопросы: …» нет",
+   "status": "прошёл",
+   "ms": 340,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-zapis-bez-lang-live-chipa-voprosy-net.jpg",
+    "02-zapis-bez-lang-live-chipa-voprosy-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "После главы: листа «+ Добавить язык» нет",
+   "status": "упал",
+   "ms": 20189,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-posle-glavy-lista-dobavit-yazyk-net-upal.jpg",
+    "03-posle-glavy-lista-dobavit-yazyk-net-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByRole('heading', { name: 'Языки книги', exact: true })\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 4,
+   "title": "Глава: правки абзаца нет",
+   "status": "прошёл",
+   "ms": 164,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-glava-pravki-abzaca-net.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Прямой запрос на английский и турецкий — отказ",
+   "status": "прошёл",
+   "ms": 39,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "en: ответ 400",
+    "tr: ответ 400"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

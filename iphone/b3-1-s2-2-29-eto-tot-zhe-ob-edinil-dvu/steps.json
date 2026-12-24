@@ -1,0 +1,41 @@
+{
+ "scenario": "2-29 «Это тот же…»: объединил двух людей",
+ "file": "b3-1-s2",
+ "role": "соавтор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«Это тот же…» → «Кузьма Лоскутов» → «Объединить»",
+   "status": "прошёл",
+   "ms": 464,
+   "page": "/f/<скрыто>/names",
+   "shots": [
+    "01-eto-tot-zhe-kuz-ma-loskutov-ob-edinit.jpg",
+    "01-eto-tot-zhe-kuz-ma-loskutov-ob-edinit-ves.jpg"
+   ],
+   "remarks": [
+    "Козьма Лоскутов Откуда мы → «Козьма Лоскутов» — это то же, что… Во всех главах «Козьма Лоскутов» заменится на «Кузьма Лоскутов», останется одна запись. Объединить Отмена"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "«Да, объединить»: осталась одна запись",
+   "status": "упал",
+   "ms": 20015,
+   "page": "/f/<скрыто>/names",
+   "shots": [
+    "02-da-ob-edinit-ostalas-odna-zapis-upal.jpg",
+    "02-da-ob-edinit-ostalas-odna-zapis-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(received).toEqual(expected) // deep equality\n\n- Expected  - 0\n+ Received  + 1\n\n  Array [\n+   \"Козьма Лоскутов\",\n    \"Кузьма Лоскутов\","
+  }
+ ],
+ "books": [],
+ "site": []
+}
