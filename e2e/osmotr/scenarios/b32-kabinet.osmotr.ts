@@ -144,7 +144,7 @@ osmotr("Пригласить соавтора и читателя", { role: "в�
     await expect(p3.getByTestId("account-book")).toHaveCount(0);
     await prinyat(p3, k3);
   }, { page: p3 });
-  await osm.check("9-26 11-53 Код старше 7 дней: понятный отказ", async () => {
+  await osm.check("9-26 11-51 Код старше 7 дней: понятный отказ", async () => {
     await kabinet(page, b.id);
     await pozvat(page, m3, "editor");
     const c = await kodPriglasheniya(osm, page);
@@ -339,7 +339,7 @@ osmotr("Свежий код, новая ссылка, возврат", { role: "
     await page.waitForTimeout(500);
   });
   const g = await osm.person();
-  await osm.check("9-33 11-56 Старая ссылка: «Эта ссылка устарела»", async () => {
+  await osm.check("9-33 11-49 Старая ссылка: «Эта ссылка устарела»", async () => {
     await g.goto(`/f/${b.token}`);
     await expect(g.getByText("Эта ссылка устарела").first()).toBeVisible();
   }, { page: g });
@@ -375,7 +375,7 @@ osmotr("Свежий код, новая ссылка, возврат", { role: "
     await page.getByTestId("cabinet-log").scrollIntoViewIfNeeded();
     expect(await page.getByTestId("log-rows").innerText()).toMatch(/ссылк/i);
   });
-  await osm.check("11-37 Чек на почту: второй раз сразу нельзя", async () => {
+  await osm.check("9-51 Чек на почту: второй раз сразу нельзя", async () => {
     await page.goto("/account/orders");
     await page.getByTestId("orders-receipt").first().click();
     await expect(page.getByTestId("orders-receipt-sent")).toBeVisible();
@@ -452,7 +452,7 @@ osmotr("Архив книги", { role: "владелец", timeoutMin: 12 }, as
       await page.getByTestId("cabinet-export").scrollIntoViewIfNeeded();
     });
   }
-  await osm.check("11-37 Двойное нажатие «Собрать архив»: сборка одна", async () => {
+  await osm.check("11-24 Двойное нажатие «Собрать архив»: сборка одна", async () => {
     await kabinet(page, b.id);
     await page.getByTestId("export-request").dblclick();
     await expect(page.getByTestId("cabinet-ok").or(page.getByTestId("cabinet-err"))).toBeVisible();
@@ -493,7 +493,7 @@ osmotr("Передать книгу", { role: "владелец", timeoutMin: 10
     await novy.goto(l);
     await expect(novy.getByTestId("transfer-err")).toHaveAttribute("data-err", "gone");
   }, { page: novy });
-  await osm.check("9-40 11-54 Ссылка старше 7 дней: «Срок передачи истёк»", async () => {
+  await osm.check("9-40 11-51 Ссылка старше 7 дней: «Срок передачи истёк»", async () => {
     l = await nachat();
     await must("срок", db().from("owner_transfers").update({ expires_at: proshlo(1) }).eq("family_id", b.id).is("cancelled_at", null));
     await novy.goto(l);
@@ -547,7 +547,7 @@ osmotr("Удалить книгу", { role: "владелец", timeoutMin: 12 }
   });
   await osm.step("9-42 «Удалить книгу»: удаление назначено", udalit);
   const g = await osm.person();
-  await osm.check("9-42 11-55 По ссылке семьи: «Книга удаляется»", async () => {
+  await osm.check("9-42 По ссылке семьи: «Книга удаляется»", async () => {
     await g.goto(`/f/${b.token}`);
     await expect(g.getByText(/Книга удаляется/).first()).toBeVisible();
     await expect(g.getByRole("link", { name: /Я владелец/ })).toBeVisible();
