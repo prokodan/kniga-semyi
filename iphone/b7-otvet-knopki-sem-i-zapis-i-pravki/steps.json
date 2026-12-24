@@ -1,0 +1,170 @@
+{
+ "scenario": "Кнопки семьи: запись и правки",
+ "file": "b7-otvet",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Отправить рассказ: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 6344,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Отправить рассказ: нажали, ответа нет",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-otpravit-rasskaz-nazhali-otveta-net.jpg",
+    "02-otpravit-rasskaz-nazhali-otveta-net-ves.jpg"
+   ],
+   "remarks": [
+    "КНОПКА {\"n\":\"Отправить рассказ\",\"raz\":1,\"bylo\":{\"text\":\"Отправить рассказ\",\"disabled\":false,\"opacity\":\"1\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Отправляем… 0%\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Отправляем… 0%\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Отправляем… 0%» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":10}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Отправить рассказ: пока сервер думает, раз 2",
+   "status": "упал",
+   "ms": 40142,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 40000ms exceeded.\nCall log:\n  - waiting for locator('input[type=\"file\"]')\n"
+  },
+  {
+   "n": 4,
+   "title": "Рецепт: начать: пока сервер думает, раз 1",
+   "status": "упал",
+   "ms": 15630,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for getByTestId('recipe-begin').first() to be visible\n"
+  },
+  {
+   "n": 5,
+   "title": "Рецепт: начать: пока сервер думает, раз 2",
+   "status": "упал",
+   "ms": 15620,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for getByTestId('recipe-begin').first() to be visible\n"
+  },
+  {
+   "n": 6,
+   "title": "Имена: добавить: пока сервер думает, раз 1",
+   "status": "прошёл",
+   "ms": 4782,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Имена: добавить\",\"raz\":1,\"bylo\":{\"text\":\"Добавить\",\"disabled\":false,\"opacity\":\"0.770267\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Добавляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Добавляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Добавляем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Имена: добавить: пока сервер думает, раз 2",
+   "status": "прошёл",
+   "ms": 4754,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КНОПКА {\"n\":\"Имена: добавить\",\"raz\":2,\"bylo\":{\"text\":\"Добавить\",\"disabled\":false,\"opacity\":\"0.780423\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez150\":{\"text\":\"Добавляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"cherez1s\":{\"text\":\"Добавляем…\",\"disabled\":true,\"opacity\":\"0.5\",\"busy\":\"\",\"bg\":\"rgb(156, 85, 48)\"},\"novoe\":[\"«Добавляем…» [нет]\"],\"zaprosov\":1,\"posle_vtorogo\":1,\"vsego\":1}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Отправить рассказ: нет сети, раз 1",
+   "status": "упал",
+   "ms": 40097,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 40000ms exceeded.\nCall log:\n  - waiting for locator('input[type=\"file\"]')\n"
+  },
+  {
+   "n": 9,
+   "title": "Отправить рассказ: нет сети, раз 2",
+   "status": "упал",
+   "ms": 40130,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 40000ms exceeded.\nCall log:\n  - waiting for locator('input[type=\"file\"]')\n"
+  },
+  {
+   "n": 10,
+   "title": "Отправить рассказ: сервер ответил 500, раз 1",
+   "status": "упал",
+   "ms": 40127,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 40000ms exceeded.\nCall log:\n  - waiting for locator('input[type=\"file\"]')\n"
+  },
+  {
+   "n": 11,
+   "title": "Отправить рассказ: сервер ответил 500, раз 2",
+   "status": "упал",
+   "ms": 40134,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 40000ms exceeded.\nCall log:\n  - waiting for locator('input[type=\"file\"]')\n"
+  },
+  {
+   "n": 12,
+   "title": "Отправить рассказ: сервер молчит 25 с, раз 1",
+   "status": "упал",
+   "ms": 40161,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 40000ms exceeded.\nCall log:\n  - waiting for locator('input[type=\"file\"]')\n"
+  },
+  {
+   "n": 13,
+   "title": "Рецепт: начать: нет сети, раз 1",
+   "status": "упал",
+   "ms": 15655,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for getByTestId('recipe-begin').first() to be visible\n"
+  },
+  {
+   "n": 14,
+   "title": "Рецепт: начать: нет сети, раз 2",
+   "status": "упал",
+   "ms": 15613,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 15000ms exceeded.\nCall log:\n  - waiting for getByTestId('recipe-begin').first() to be visible\n"
+  },
+  {
+   "n": 15,
+   "title": "Рецепт: начать: сервер ответил 500, раз 1",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 409 (Conflict)"
+ ]
+}
