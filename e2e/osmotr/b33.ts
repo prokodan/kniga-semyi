@@ -75,7 +75,9 @@ const TEXT = Array.from({ length: 5 }, (_, i) => `Абзац ${i + 1}. Весн�
 /** Готовые главы книги (все темы или одна). */
 export async function ready(family: string, blocks: readonly string[] = LIFE_BLOCKS) {
   const teller = await tellerOf(family);
-  await must("главы", db().from("stories").insert(blocks.map((block) => ({ family_id: family, storyteller_id: teller, block, question_id: `${block}-01`, transcript: TEXT, text_ru: TEXT, title: "Дом у реки", status: "ready", duration_sec: 60 }))));
+  await must("рассказы", db().from("stories").insert(blocks.map((block) => ({ family_id: family, storyteller_id: teller, block, question_id: `${block}-01`, transcript: TEXT, text_ru: TEXT, title: "Дом у реки", status: "ready", duration_sec: 60 }))));
+  // готовая глава сборщика: по ней центр списывает книгу и считает скидку на следующую
+  await must("главы", db().from("book_chapters").insert(blocks.map((block) => ({ family_id: family, storyteller_id: teller, block, lang: "ru", title: "Дом у реки", text: TEXT, source_hash: "b33", status: "ready", checks: [], scores: {} }))));
 }
 
 /** Книга записана целиком: рассказ на каждую обязательную тему костяка. */
