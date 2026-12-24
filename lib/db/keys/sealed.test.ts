@@ -72,6 +72,26 @@ describe("пара ключей региона", () => {
     warn.mockRestore();
   });
 
+  it("#1748: KMS региона вернул не ту обёртку — запечатанный ключ остаётся, следующее чтение перевыпускает его верно", async () => {
+    const store = new MemoryKeyStore();
+    const own = new EnvKms(dek(), "kz1-1");
+    const d = dek();
+    await store.insert({ familyId: F, keyVersion: 1, wrappedDek: sealDek(a.publicKey, d, dekAad(F, 1)), kekId: sealId(a.publicKey) });
+    let broken = true;
+    const flaky = Object.assign(Object.create(own), { wrap: (x: Uint8Array, aad: string) => own.wrap(broken ? dek() : x, aad) }) as EnvKms;
+    const kms = new UnsealingKms(flaky, new EnvUnsealer(a.privateKey));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const first = await new FamilyKeys(store, kms).forRead(F, 1);
+    expect(isSealedId((await store.current(F))!.kekId)).toBe(true);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+    broken = false;
+    expect(await new FamilyKeys(store, kms).forRead(F, 1)).toEqual(first);
+    const row = (await store.current(F))!;
+    expect(row.kekId).toBe("kz1-1");
+    expect(await own.unwrap(row.wrappedDek, "kz1-1", dekAad(F, 1))).toEqual(d);
+  });
+
   it("настройка из окружения: своя пара должна совпасть с открытым ключом; чужому региону нужна база и открытый ключ", () => {
     const keysVar = `eu=${der(a.publicKey)};kz1=${der(b.publicKey)}`;
     const eu = { REGION_SEAL_KEYS: keysVar, FAMILY_SEAL_PRIVATE_KEY: pem(a.privateKey) };

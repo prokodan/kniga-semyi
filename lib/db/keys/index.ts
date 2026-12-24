@@ -6,7 +6,7 @@
 //                               └─ HKDF-SHA256(DEK, info "files") → ключ файлов (lib/db/storage/crypto.ts)
 //
 // В лог и в тексты ошибок — только короткий id семьи, ни ключей, ни обёрток.
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto";
 
 export const DEK_BYTES = 32;
 /** Кэш развёрнутого ключа (ADR 0002 §2: «кэш на 5 минут, затем обнуление»). */
@@ -74,6 +74,23 @@ export class EnvKms implements Kms {
 
 /** AAD обёртки DEK. */
 export const dekAad = (familyId: string, version: number) => `family-dek:${familyId.toLowerCase()}:${version}`;
+
+/**
+ * #1748: обернуть DEK и сразу открыть новую обёртку тем же Kms: в keystore попадает только то, что открывается в тот же ключ.
+ * Не сошлось — ошибка, прежняя обёртка остаётся. Обёртку открытым ключом чужого региона (seal.) здесь открыть нечем — её после
+ * записи проверяет сам регион (transferFamilyKey).
+ */
+export async function wrapChecked(kms: Kms, dek: Uint8Array, aad: string): Promise<Uint8Array> {
+  const wrapped = await kms.wrap(dek, aad);
+  if (kms.kekId.startsWith("seal.")) return wrapped;
+  const back = await kms.unwrap(wrapped, kms.kekId, aad);
+  try {
+    if (back.length !== dek.length || !timingSafeEqual(back, dek)) throw new Error("новая обёртка ключа открылась в другой ключ");
+  } finally {
+    back.fill(0);
+  }
+  return wrapped;
+}
 
 // ── KeyStore ──
 
@@ -205,7 +222,7 @@ export interface RewrapReport {
   pending: number;
   /** Перевыпущено этим проходом (dry run — 0). */
   rewrapped: number;
-  /** Не открылись прежним KEK (нет FAMILY_KEK_PREV с этим id, порча) — остались как были. */
+  /** Не открылись прежним KEK (нет FAMILY_KEK_PREV с этим id, порча) или новая обёртка не прошла проверку (#1748) — остались как были. */
   failed: number;
   /** Порция не кончилась — продолжить с этого места; null — пройдено всё. */
   next: { familyId: string; keyVersion: number } | null;
@@ -237,7 +254,7 @@ export async function rewrapKeys(
       let dek: Uint8Array | null = null;
       try {
         dek = await kms.unwrap(row.wrappedDek, row.kekId, aad);
-        const wrapped = await kms.wrap(dek, aad);
+        const wrapped = await wrapChecked(kms, dek, aad);
         if (await store.rewrap({ ...row, wrappedDek: wrapped, kekId: kms.kekId }, row.kekId)) rep.rewrapped++;
       } catch {
         rep.failed++;
@@ -299,7 +316,7 @@ export class FamilyKeys {
     if (!row) {
       const dek = new Uint8Array(randomBytes(DEK_BYTES));
       try {
-        const wrapped = await this.kms.wrap(dek, dekAad(id, 1));
+        const wrapped = await wrapChecked(this.kms, dek, dekAad(id, 1));
         row = await this.store.insert({ familyId: id, keyVersion: 1, wrappedDek: wrapped, kekId: this.kms.kekId, createdAt: this.now() });
       } finally {
         dek.fill(0);
@@ -324,7 +341,7 @@ export class FamilyKeys {
     const dek = new Uint8Array(randomBytes(DEK_BYTES));
     let won: KeyRow;
     try {
-      const wrapped = await this.kms.wrap(dek, dekAad(id, v));
+      const wrapped = await wrapChecked(this.kms, dek, dekAad(id, v));
       won = await this.store.insert({ familyId: id, keyVersion: v, wrappedDek: wrapped, kekId: this.kms.kekId, createdAt: this.now() });
     } finally {
       dek.fill(0);
@@ -416,10 +433,10 @@ export class FamilyKeys {
       throw new FamilyKeyError("unwrap", row.familyId);
     }
     // #1127: первое обращение в новом регионе — ключ приехал запечатанным открытым ключом региона; дальше он под своим KEK.
-    // Не вышло перевыпустить (сбой базы, гонка) — не беда: ключ открыт, перевыпуск повторится при следующем чтении или ротации KEK.
+    // Не вышло перевыпустить (сбой базы, гонка, новая обёртка не прошла проверку) — не беда: ключ открыт, перевыпуск повторится при следующем чтении или ротации KEK.
     if (row.kekId.startsWith("seal.") && !this.kms.kekId.startsWith("seal.")) {
       try {
-        await this.store.rewrap({ ...row, wrappedDek: await this.kms.wrap(dek, aad), kekId: this.kms.kekId }, row.kekId);
+        await this.store.rewrap({ ...row, wrappedDek: await wrapChecked(this.kms, dek, aad), kekId: this.kms.kekId }, row.kekId);
       } catch {
         console.warn(`[keys] ключ семьи ${short(row.familyId)}: перевыпуск под KEK региона не удался, повторится`);
       }

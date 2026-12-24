@@ -21,7 +21,7 @@ import { withRegionKeys } from "@/lib/db/storage/files-enc";
 import { objectStoreFor } from "@/lib/db/storage/server";
 import { jobStore } from "@/lib/jobs/client";
 import { toRow } from "@/lib/jobs/queue";
-import { askRegionKey } from "@/lib/regions/peer-server";
+import { askRegionKey, askRegionKeyCheck } from "@/lib/regions/peer-server";
 import { regionInfo } from "@/lib/regions/registry";
 import { rodService } from "@/lib/rod/service";
 import { MOVE_ALERT_WINDOWS, moveAlertStats, type MoveAlertStats } from "./alerts";
@@ -61,11 +61,12 @@ function regionSide(id: string): RegionSide {
   const ask = own || id === dataRegion() ? null : askRegionKey(id);
   const sealed = ask ? sealedKeystoreFor(id, ask) : null;
   const k = own ?? sealed;
+  const check = sealed ? askRegionKeyCheck(id) : null;
   // #1105: ключ почты аккаунтов региона (свой у региона: <ПРЕФИКС>ACCOUNT_KEY; регион выкладки — ACCOUNT_KEY)
   const info = regionInfo(id)!;
   const auth = regionAuthKeys(id, dataRegion(), info.envPrefix || null);
   const store = objectStoreFor(id);
-  return { db, store: sealed ? withRegionKeys(store, id, sealed.keys) : store, keys: k ? { store: k.store, kms: k.kms, keys: k.keys } : null, accountKey: auth?.key ?? null };
+  return { db, store: sealed ? withRegionKeys(store, id, sealed.keys) : store, keys: k ? { store: k.store, kms: k.kms, keys: k.keys, ...(check ? { check } : {}) } : null, accountKey: auth?.key ?? null };
 }
 
 /** #1114 п. 4: индекс плательщиков (глобальная часть) и HMAC группы на TOKEN_PEPPER; чего-то нет — null. */

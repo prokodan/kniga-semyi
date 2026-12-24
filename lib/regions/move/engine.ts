@@ -19,6 +19,7 @@ import {
   insertRows,
   linkedFamilies,
   markMoved,
+  movedTo,
   openAsPrimary,
   payeesOf,
   payerOf,
@@ -37,9 +38,9 @@ import type { DbOrTx } from "@/lib/db/sql/core";
 import type { ObjectStore } from "@/lib/db/storage/types";
 import { AccountMoveError, accountMerges, digestOpts, hasEmails, prepareRows, touchesAccounts, verifyEmails } from "./accounts";
 import { copyFile, familyManifest, fileKey, fileSha, folderCount, removeFiles } from "./files";
-import { destroyKey, KeyConflictError, transferFamilyKey, type RegionKeys } from "./keys";
+import { destroyKey, KeyConflictError, liveKeyProblem, transferFamilyKey, type RegionKeys } from "./keys";
 import { rodHere, rodLeft, rodPark } from "./rod";
-import { DRAIN_MAX_MS, GRACE_MS, MOVE_MAX_MS, short, VERIFY_ATTEMPTS, type MoveCursor, type MoveReport, type MoveState, type MoveStep } from "./types";
+import { DRAIN_MAX_MS, GRACE_MS, KEY_RECHECK_MS, MOVE_MAX_MS, short, VERIFY_ATTEMPTS, type MoveCursor, type MoveReport, type MoveState, type MoveStep } from "./types";
 
 /** Регион глазами переезда: база (Kysely), хранилище файлов (с шифрованием региона), ключи (null — не настроены). */
 export interface RegionSide {
@@ -208,8 +209,18 @@ async function cleanSide(side: RegionSide, familyId: string, keep: readonly stri
   return { rows: r.rows, files, accounts: r.accounts, keys };
 }
 
+/**
+ * #1748: в приёмнике плеча лежит старая копия книги (откат или переезд обратно) — может быть, единственная читаемая. Убирать её
+ * можно, только если ключ там, где книга живёт, открывается. null — можно; иначе — что не так с ключом.
+ */
+async function oldCopyNeeded(src: RegionSide, dst: RegionSide, familyId: string): Promise<string | null> {
+  if ((await movedTo(dst.db, familyId)) === null) return null;
+  return liveKeyProblem(dst.keys, src.keys, familyId);
+}
+
 async function cleanTarget(d: MoveDeps, m: MoveRow): Promise<StepResult> {
-  const { dst, dstId } = sides(d, m);
+  const { src, dst, dstId } = sides(d, m);
+  if (await oldCopyNeeded(src, dst, m.familyId)) throw new MoveFail("key");
   await cleanSide(dst, m.familyId, keepIn(m, dstId));
   return { row: await save(d, m, { step: "keys", cursor: { verifyFails: cursorOf(m).verifyFails ?? 0 } }) };
 }
@@ -437,7 +448,21 @@ async function waitPurge(d: MoveDeps, m: MoveRow): Promise<StepResult> {
 
 /** Старая копия (источник плеча): сначала ключ (crypto-shredding), затем файлы и строки. */
 async function purgeKey(d: MoveDeps, m: MoveRow): Promise<StepResult> {
-  const { src } = sides(d, m);
+  const { src, dst, srcId, dstId } = sides(d, m);
+  // #1748: последняя копия старого ключа уходит, только когда ключ книги в её регионе открылся и он тот же. Книгу удалила семья —
+  // проверять нечего, старая копия уничтожается в срок.
+  const bad = (await familyExists(dst.db, m.familyId)) ? await liveKeyProblem(src.keys, dst.keys, m.familyId) : null;
+  if (bad) {
+    const purgeAfter = new Date(d.now() + KEY_RECHECK_MS);
+    const row = await save(d, m, { step: "wait_purge", purgeAfter }, `key_check:${bad}`);
+    d.log?.(`[move] ${short(m.id)}: ключ в ${dstId} не прошёл проверку (${bad}) — старая копия остаётся`);
+    if (row) {
+      await d
+        .alert?.(`🚚🔴 Переезд ${short(m.id)}: ключ книги в ${dstId} не открывается (${bad}). Прежняя копия в ${srcId} не уничтожена, проверим снова через сутки. Нужен ручной разбор.`)
+        .catch(() => undefined);
+    }
+    return { row, next: { kind: "at", at: purgeAfter.getTime() } };
+  }
   const n = await destroyKey(src.keys, m.familyId);
   return { row: await save(d, m, { step: "purge_files", report: { ...reportOf(m), keysDestroyed: n } }, "key_destroyed") };
 }
@@ -465,6 +490,9 @@ async function abort(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   await rodHere(src.db, l.src, m.familyId);
   await rodBack(d, m.familyId, l.src);
   const dst = d.region(l.dst);
+  // #1748: там может лежать единственная читаемая копия — книга уже открыта, а уборка ждёт, пока ключ починят (повтор через 6 ч)
+  const bad = await oldCopyNeeded(src, dst, m.familyId);
+  if (bad) throw new Error(`move: ключ в ${l.src} не прошёл проверку (${bad}) — старая копия в ${l.dst} остаётся`);
   await cleanSide(dst, m.familyId, keepIn(m, l.dst));
   return { row: await save(d, m, { step: "done", finishedAt: new Date(d.now()) }, "aborted") };
 }

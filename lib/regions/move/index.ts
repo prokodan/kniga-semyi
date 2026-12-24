@@ -3,6 +3,7 @@
 // Флаг regions_v1: выключен — переезд не запрашивается и задание не берётся (маршрутизация читала бы eu).
 import { can, type Actor } from "@/lib/authz";
 import { familyCounts, familyExists } from "@/lib/db/move/rows";
+import { liveKeyProblem } from "./keys";
 import type { MoveRow } from "@/lib/db/move/store";
 import { MOVE_TABLES } from "@/lib/db/move/tables";
 import type { EnqueueSpec, JobDef } from "@/lib/jobs/types";
@@ -120,6 +121,13 @@ export async function requestRollback(d: StartDeps, familyId: string, actor: Act
   if (can(actor, { action: "move", family: { id: F } }) !== "ok") return refuse("preflight:actor");
   const m = await d.moves.active(F);
   if (!m || !toStatus(m, d.now()).canRollback) return refuse("rollback:not_possible");
+  // #1748: откат начинается с уборки прежней копии — если ключ в новом регионе не открывается, она единственная читаемая
+  try {
+    if (await liveKeyProblem(d.region(m.from).keys, d.region(m.to).keys, F)) return refuse("rollback:key");
+  } catch (e) {
+    d.log?.(`[move] ${short(m.id)}: откат не начат — ключ не проверен (${e instanceof Error ? e.message.slice(0, 80) : "ошибка"})`);
+    return refuse("rollback:no_answer");
+  }
   const next = await d.moves.update(
     m,
     { chain: "rb", rollback: true, state: "copying", step: "lock", cursor: {}, lockedAt: null },

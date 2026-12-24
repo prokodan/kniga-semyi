@@ -5,6 +5,7 @@ import "server-only";
 // (строка в лог без значений): «Мои книги» и цена показываются по тому, что ответило.
 import { regionsRouting } from "@/lib/db";
 import { parseRegionsSecret } from "@/lib/db/region-index";
+import type { KeyState } from "@/lib/db/keys/check";
 import { runInRegion } from "@/lib/db/region-scope";
 import { sqlFor } from "@/lib/db/sql";
 import * as hosting from "@/lib/hosting";
@@ -40,6 +41,13 @@ export function askRegionKey(region: string): ((aad: string) => Promise<Uint8Arr
     if (!m) throw new Error("peer: не ключ семьи");
     return c.familyKey(origin, { family: m[1]!, version: Number(m[2]), to: hosting.dataRegion() });
   };
+}
+
+/** #1748: спросить у региона, открывается ли там ключ семьи и тот ли он. Нет хоста региона или REGIONS_SECRET — null. */
+export function askRegionKeyCheck(region: string): ((familyId: string, version: number, proof: string) => Promise<KeyState>) | null {
+  const origin = regionHost(region);
+  const c = client();
+  return origin && c ? (family, version, proof) => c.familyKeyCheck(origin, { family: family.toLowerCase(), version, proof }) : null;
 }
 
 /** Книга другого региона для «Мои книги»: регион и хост (null — регион без хоста, книга открывается здесь). */

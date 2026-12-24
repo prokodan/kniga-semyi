@@ -5,6 +5,7 @@
 // запечатанным для нас. Поэтому и сверка ниже, и обратное плечо (откат) — те же строки кода.
 // Без server-only (тесты). В ошибки — только короткий id семьи.
 import { dekAad, type KeyStore, type Kms } from "@/lib/db/keys";
+import { checkFamilyKey, keyAlive, keyProof, type KeyState } from "@/lib/db/keys/check";
 import { short } from "./types";
 
 export interface RegionKeys {
@@ -12,6 +13,8 @@ export interface RegionKeys {
   kms: Kms;
   /** Сервис ключей процесса (его кэш чистится при уничтожении). */
   keys?: { destroy(familyId: string): Promise<number> };
+  /** #1748: KEK региона здесь нет — открыть ключ и сравнить отпечаток просим сам регион. Нет — проверяем здесь (store и kms). */
+  check?(familyId: string, version: number, proof: string): Promise<KeyState>;
 }
 
 export class KeyConflictError extends Error {
@@ -57,6 +60,29 @@ export async function transferFamilyKey(src: RegionKeys | null, dst: RegionKeys 
     }
   }
   return n;
+}
+
+/**
+ * #1748: можно ли расстаться с ключом старой копии: каждая его версия должна открываться там, где книга живёт (live), в тот же
+ * ключ — или быть там сменённой на более новую. null — можно (или в старой копии ключа нет), иначе — что не так. Старый ключ не
+ * открылся или регион не ответил — исключение: решать рано, шаг повторится.
+ */
+export async function liveKeyProblem(old: RegionKeys | null, live: RegionKeys | null, familyId: string): Promise<KeyState | null> {
+  if (!old) return null;
+  for (const v of await versions(old.store, familyId)) {
+    if (!live) return "none";
+    const row = (await old.store.version(familyId, v))!;
+    const dek = await old.kms.unwrap(row.wrappedDek, row.kekId, dekAad(familyId, v));
+    let proof: string;
+    try {
+      proof = keyProof(dek, familyId, v);
+    } finally {
+      dek.fill(0);
+    }
+    const state = await (live.check ? live.check(familyId, v, proof) : checkFamilyKey(live, familyId, v, proof));
+    if (!keyAlive(state)) return state;
+  }
+  return null;
 }
 
 /** Уничтожить ключ семьи в регионе (crypto-shredding): через сервис процесса (чистит кэш) или сам keystore. */
