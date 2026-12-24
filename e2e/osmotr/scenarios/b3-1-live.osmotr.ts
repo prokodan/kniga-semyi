@@ -27,6 +27,7 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 60_000 });
   });
 
+  page.setDefaultTimeout(60_000); // ни одно нажатие не ждёт вечно
   const h1 = page.getByRole("heading", { level: 1 });
   const paywall = page.getByRole("heading", { name: "Глава «Корни» записана" });
   const finished = page.getByText(/^Спасибо, .+!$/);
@@ -63,7 +64,13 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
       await osm.step("Оплата после «Корней» (демо)", async () => {
         await page.getByRole("link", { name: "Выбрать книгу" }).click();
         await page.getByRole("button", { name: "Оплатить (демо)" }).click();
-        await page.getByRole("link", { name: "Продолжить запись" }).click();
+        // после оплаты — «Спасибо!» или «Дополнения»; есть ли оттуда путь обратно к записи, пишем в отчёт
+        await expect(page.getByText(/Спасибо! Книга заказана/).or(page.getByRole("heading", { level: 1, name: "Дополнения" })).first()).toBeVisible();
+        const dalshe = page.getByRole("link", { name: "Продолжить запись" });
+        const est = await dalshe.first().isVisible();
+        osm.note(`После оплаты: ${new URL(page.url()).pathname.split("/")[1]}, «Продолжить запись» ${est ? "есть" : "нет"}`);
+        if (est) await dalshe.first().click();
+        else await page.goto(`/record/${f.token}`);
         await page.waitForURL(/\/record\//);
         await expect(h1).toBeVisible({ timeout: 60_000 });
       });
