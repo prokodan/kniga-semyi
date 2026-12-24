@@ -1,0 +1,13 @@
+{
+ "scenario": "1-43 Рассказчик у стены оплаты: платит владелец",
+ "file": "b3-1-s1x",
+ "role": "рассказчик",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [],
+ "books": [],
+ "site": []
+}

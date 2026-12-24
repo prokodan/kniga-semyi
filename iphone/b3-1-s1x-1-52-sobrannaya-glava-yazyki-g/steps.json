@@ -1,0 +1,116 @@
+{
+ "scenario": "1-52 Собранная глава: языки, голос, переходы, дозапись",
+ "file": "b3-1-s1x",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Открыл главу «Корни»",
+   "status": "прошёл",
+   "ms": 339,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "01-otkryl-glavu-korni.jpg",
+    "01-otkryl-glavu-korni-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Переключил язык на казахский",
+   "status": "прошёл",
+   "ms": 97,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "02-pereklyuchil-yazyk-na-kazahskiy.jpg",
+    "02-pereklyuchil-yazyk-na-kazahskiy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "«Послушать главу» открывает страницу голосов",
+   "status": "прошёл",
+   "ms": 213,
+   "page": "/listen/chapter/<ссылка>/roots",
+   "shots": [
+    "03-poslushat-glavu-otkryvaet-stranicu-golos.jpg",
+    "03-poslushat-glavu-otkryvaet-stranicu-golos-ves.jpg"
+   ],
+   "remarks": [
+    "открылось: КНИГА СЕМЬИ В Вымышленная Мария ГЛАВА «Корни» Дом у дороги Записи скоро появятся здесь. РАССКАЗЫ ГЛАВЫ ПО ПОРЯДКУ ЧТО РАССКАЗЫВАЛИ СТАРШИЕ Үлкендер айтқан әңгімелер 1. Откуда мы нет записи ЧТО РАССКАЗЫВАЛИ СТАРШИЕ Үлкендер айтқан әңгімелер "
+   ]
+  },
+  {
+   "n": 4,
+   "title": "«Следующая глава →» и «← Оглавление»",
+   "status": "прошёл",
+   "ms": 827,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-sleduyuschaya-glava-i-oglavlenie.jpg",
+    "04-sleduyuschaya-glava-i-oglavlenie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Дозаписал рассказ в «Корни»",
+   "status": "прошёл",
+   "ms": 1535,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-dozapisal-rasskaz-v-korni.jpg",
+    "05-dozapisal-rasskaz-v-korni-ves.jpg"
+   ],
+   "remarks": [
+    "новый рассказ попал в раздел «roots»"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Видно «Записано после сборки…» или ход новой сборки",
+   "status": "прошёл",
+   "ms": 17327,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "06-vidno-zapisano-posle-sborki-ili-hod-novo.jpg",
+    "06-vidno-zapisano-posle-sborki-ili-hod-novo-ves.jpg"
+   ],
+   "remarks": [
+    "«Записано после сборки»: 1; ход сборки: нет"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Та же глава: владелец",
+   "status": "прошёл",
+   "ms": 196,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "07-ta-zhe-glava-vladelec.jpg",
+    "07-ta-zhe-glava-vladelec-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Та же глава: соавтор",
+   "status": "прошёл",
+   "ms": 212,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "08-ta-zhe-glava-soavtor.jpg",
+    "08-ta-zhe-glava-soavtor-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

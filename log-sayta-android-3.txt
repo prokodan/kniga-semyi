@@ -1,0 +1,86 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.93:3000
+[32m[1m✓[22m[39m Ready in 93ms
+[32m[1m✓[22m[39m Running next.config.ts took 34ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 24 стр., 215 КБ, 817 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 722 мс
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[draft] translate Шаг «перевод» уже выполнен — для пересборки передайте from
+[sql] область move: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[interview] touch: 12 мс, полнота 10 мс, ожидание 0 мс из 700 — успел: записей 0
+[tick] расписание: stories.stuck, chapters.due, chapters.queue, centers.night, centers.handover, centers.charge, centers.balance_check, tales.due, ai_cache.purge, payments.reconcile, families.deletion_due, auth.cleanup, mail.lifecycle, rod.notify, bot.alerts, quality.digest; выполнено 15/15 (centers.night×1, stories.stuck×1, chapters.queue×1, chapters.due×1, centers.handover×1, tales.due×1, centers.balance_check×1, centers.charge×1, ai_cache.purge×1, payments.reconcile×1, families.deletion_due×1, mail.lifecycle×1, auth.cleanup×1, bot.alerts×1, rod.notify×1); повтор 0, dead 0; осталось — дальше
+[tick] расписание: —; выполнено 0/1; повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[tick] звено 1 цепочки пришло
+[jobs] глава d2b5a40b/childhood — → нет готовых историй (parked)
+[jobs] quality-digest idle: текстов 0/0, новых 0
+[tick] расписание: —; выполнено 2/2 (quality.digest×1, chapter.refresh×1); повтор 0, dead 0
+[mail] console login_code h:aad288dd
+[mail] console owner_claimed h:aad288dd
+[mail] console login_code h:8cd46174
+[mail] console owner_claimed h:8cd46174
+[book.pdf] 128402c2: вёрстка, 7 стр., 66 КБ
+[tick] расписание: —; выполнено 5/5 (mail.lifecycle×2, book.pdf×3); повтор 0, dead 0
+[book] 128402c2…: 2 глав (рассказов 3), 7 стр., 66 КБ, 263 мс
+[book] 128402c2…: 2 глав (рассказов 3), 7 стр., 66 КБ, 335 мс
+[tick] расписание: —; выполнено 0/1; повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[jobs] глава 128402c2/roots assemble → assembling (next)
+[jobs] глава 128402c2/roots retry → rejected (done)
+[tick] расписание: —; выполнено 2/2 (chapter.refresh×2); повтор 0, dead 0
+[book.pdf] 128402c2: вёрстка, 8 стр., 80 КБ
+[tick] расписание: —; выполнено 3/3 (book.pdf×3); повтор 0, dead 0
+[interview] touch: 8 мс, полнота 5 мс, ожидание 1 мс из 700 — успел: записей 0
+[book] 40cd7a60…: 1 глав (рассказов 1), 5 стр., 53 КБ, 116 мс

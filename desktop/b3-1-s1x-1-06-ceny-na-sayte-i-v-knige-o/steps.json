@@ -1,0 +1,23 @@
+{
+ "scenario": "1-06 Цены на сайте и в книге одинаковы",
+ "file": "b3-1-s1x",
+ "role": "гость",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Открыл «Цены», раскрыл вопросы",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

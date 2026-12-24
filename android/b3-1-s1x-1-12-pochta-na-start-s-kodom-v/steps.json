@@ -1,0 +1,64 @@
+{
+ "scenario": "1-12 Почта на /start: с кодом — владелец, без кода — книга всё равно есть",
+ "file": "b3-1-s1x",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«Позже», потом «Указать сейчас», почта, код",
+   "status": "прошёл",
+   "ms": 1124,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-pozzhe-potom-ukazat-seychas-pochta-kod.jpg",
+    "01-pozzhe-potom-ukazat-seychas-pochta-kod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Человек сразу владелец",
+   "status": "прошёл",
+   "ms": 50,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-chelovek-srazu-vladelec.jpg",
+    "02-chelovek-srazu-vladelec-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Второй раз: код запросил и пропустил",
+   "status": "прошёл",
+   "ms": 820,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-vtoroy-raz-kod-zaprosil-i-propustil.jpg",
+    "03-vtoroy-raz-kod-zaprosil-i-propustil-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Книга создана, владельца пока нет",
+   "status": "прошёл",
+   "ms": 13,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "04-kniga-sozdana-vladel-ca-poka-net.jpg",
+    "04-kniga-sozdana-vladel-ca-poka-net-ves.jpg"
+   ],
+   "remarks": [
+    "роли: нет; на экране: щение со ссылкой удалится. Сделать меня владельцем КНИГА СЕМЬИ Б3-1 почта без кода android 51627965111 Книга создана ✓ Это ваша ссылка на книгу — сохраните её и отправьте родным. По ней можно вернуться в любой момент, без пароля. Отправить семье Скопировать В "
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

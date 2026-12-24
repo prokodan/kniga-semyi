@@ -1,0 +1,76 @@
+{
+ "scenario": "1-27 «Записать заново»: уходит только вторая запись",
+ "file": "b3-1-s1x",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Записал 12 секунд, «Готово»",
+   "status": "прошёл",
+   "ms": 13187,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-zapisal-12-sekund-gotovo.jpg",
+    "01-zapisal-12-sekund-gotovo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "«Записать заново», записал 5 секунд",
+   "status": "прошёл",
+   "ms": 5175,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-zapisat-zanovo-zapisal-5-sekund.jpg",
+    "02-zapisat-zanovo-zapisal-5-sekund-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Отправил",
+   "status": "прошёл",
+   "ms": 361,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-otpravil.jpg",
+    "03-otpravil-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Отправлена одна запись — вторая",
+   "status": "прошёл",
+   "ms": 12,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-otpravlena-odna-zapis-vtoraya.jpg",
+    "04-otpravlena-odna-zapis-vtoraya-ves.jpg"
+   ],
+   "remarks": [
+    "запросов 1, длина в запросе 5; в книге: 5 с"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Первая запись не всплыла как черновик",
+   "status": "прошёл",
+   "ms": 3302,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-pervaya-zapis-ne-vsplyla-kak-chernovik.jpg",
+    "05-pervaya-zapis-ne-vsplyla-kak-chernovik-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

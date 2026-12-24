@@ -1,0 +1,54 @@
+{
+ "scenario": "1-46 Плашка «Тестовый запуск» выключена у книги",
+ "file": "b3-1-s1x",
+ "role": "семья",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Флаг как есть",
+   "status": "прошёл",
+   "ms": 791,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-flag-kak-est.jpg",
+    "01-flag-kak-est-ves.jpg"
+   ],
+   "remarks": [
+    "плашка: 1, «Сообщить о проблеме»: 1"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Флаг выключен: плашки нет",
+   "status": "прошёл",
+   "ms": 137,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-flag-vyklyuchen-plashki-net.jpg",
+    "02-flag-vyklyuchen-plashki-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Есть ли у семьи другой путь пожаловаться",
+   "status": "прошёл",
+   "ms": 9,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-est-li-u-sem-i-drugoy-put-pozhalovat-sya.jpg",
+    "03-est-li-u-sem-i-drugoy-put-pozhalovat-sya-ves.jpg"
+   ],
+   "remarks": [
+    "«Сообщить о проблеме»: осталась; другие пути: нет"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

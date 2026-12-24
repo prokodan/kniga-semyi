@@ -1,0 +1,66 @@
+{
+ "scenario": "1-33 Отправка без сети и повтор",
+ "file": "b3-1-s1x",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Записал ответ",
+   "status": "прошёл",
+   "ms": 7751,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-zapisal-otvet.jpg",
+    "01-zapisal-otvet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Выключил сеть, «Отправить рассказ»",
+   "status": "прошёл",
+   "ms": 82,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-vyklyuchil-set-otpravit-rasskaz.jpg",
+    "02-vyklyuchil-set-otpravit-rasskaz-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Понятное сообщение, запись не пропала",
+   "status": "упал",
+   "ms": 60004,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "03-ponyatnoe-soobschenie-zapis-ne-propala-upal.jpg",
+    "03-ponyatnoe-soobschenie-zapis-ne-propala-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText(/интернет|Нет связи|Не получилось отправить/i).first()\nExpected: visible\nTimeout: 60000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 4,
+   "title": "Сеть вернулась, нажал ещё раз: отправлено один раз",
+   "status": "прошёл",
+   "ms": 3862,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-set-vernulas-nazhal-esche-raz-otpravleno.jpg",
+    "04-set-vernulas-nazhal-esche-raz-otpravleno-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: WebKit encountered an internal error",
+  "ошибка страницы: ResizeObserver loop completed with undelivered notifications."
+ ]
+}
