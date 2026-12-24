@@ -1,6 +1,6 @@
 // Б3-3, область 7: книги центра, согласия, передача, удаление, уход — 7-28, 7-29, 7-57…7-75, 7-95, 7-98, 7-100, 7-101, 7-105, 10-67, 10-68.
 import type { Page } from "@playwright/test";
-import { accountId, ago, bookFromTablet, bookRow, center, confirm, DAY, db, enter, expect, grant, join, LATER, letterKinds, must, ready, runJob, stale, tablet, takeUrl, team, where, type Plan } from "../b33";
+import { accountId, ago, bookFromTablet, bookRow, center, confirm, DAY, db, enter, expect, grant, join, LATER, letterKinds, must, ready, runJob, stale, tablet, takeUrl, team, where, type Plan, settle } from "../b33";
 import { osmotr, type Osm } from "../stand";
 
 const CLOSED: Plan = { plan: "center", staff: false, screen: false };
@@ -43,20 +43,20 @@ osmotr("7-57…7-61 Список, фильтры, решение, показ", {
   for (const f of filters)
     await osm.check(`7-57 Фильтр ${f.replace("books-filter-", "")}`, async () => {
       await page.getByTestId(f).click();
-      await page.waitForLoadState("networkidle");
+      await settle(page);
       osm.note(`«${(await page.getByTestId(f).innerText()).trim()}»: ${(await page.getByTestId("book-row").allInnerTexts()).map((x) => x.replace(/\s+/g, " ")).join(" / ") || (await text(page))}`);
     });
   await osm.check("7-58 «Открыть книгу», пока книга у центра", async () => {
     await page.goto(`/center/books/${done}`);
     await page.getByTestId("book-open").click();
-    await page.waitForLoadState("networkidle");
+    await settle(page);
     osm.note(await text(page, "body"));
   });
   await osm.check("7-58 «Древо»", async () => {
     await page.goto(`/center/books/${done}`);
     await page.getByTestId("book-tree").click();
     await expect(page).toHaveURL(new RegExp(`/center/tree/${done}`));
-    await page.waitForLoadState("networkidle");
+    await settle(page);
   });
   await osm.check("7-59 Закрытая книга и её древо по адресу", async () => {
     await page.goto(`/center/books/${shut}`);
@@ -133,7 +133,7 @@ osmotr("7-62, 7-64, 7-65, 7-98 Просьба о доступе и показ в
     osm.note(await text(page, "[data-testid=book-ask]"));
   });
   await osm.check("7-62 Через 30 дней просят снова, владелец разрешает", async () => {
-    await must("давно", db().from("org_access_requests").update({ created_at: ago(31 * DAY), answered_at: ago(31 * DAY) }).eq("org_id", c.org));
+    await must("давно", db().from("org_access_requests").update({ asked_at: ago(31 * DAY), answered_at: ago(31 * DAY) }).eq("org_book_id", String((await bookRow(id))!.id)));
     await must("давно", db().from("org_books").update({ asked_at: ago(31 * DAY) }).eq("family_id", id));
     await page.goto(card);
     const b = page.getByTestId("book-ask");
@@ -151,14 +151,14 @@ osmotr("7-62, 7-64, 7-65, 7-98 Просьба о доступе и показ в
   });
   await osm.check("7-58 Книга семьи у центра: только читать", async () => {
     await page.getByTestId("book-open").click();
-    await page.waitForLoadState("networkidle");
+    await settle(page);
     osm.note(await text(page, "body"));
     osm.note(`кнопок правки: ${await page.getByRole("button", { name: /справить|равить|зменить/ }).count()}`);
   });
   const toggle = async (w: "staff" | "screen") => {
     const f = o.page.getByTestId(`center-show-${w}`);
     await f.getByRole("button").click();
-    await o.page.waitForLoadState("networkidle");
+    await settle(o.page);
   };
   await osm.check("7-64 Владелец включает экран и выключает сотрудникам", async () => {
     await o.page.goto(`/account/books/${id}`);
@@ -283,6 +283,8 @@ osmotr("7-66…7-73, 7-100, 7-105 Передача: карточка, ссылк
     await enter(osm, x, osm.email("nesemya"));
     await x.getByTestId("take-name").fill("Пример Незнакомец");
     await x.getByTestId("take-go").click();
+    await settle(x);
+    await osm.step("Что видит семья после заявки", async () => undefined, { page: x });
     await expect(x.getByTestId("take-waiting")).toBeVisible();
     await page.goto(`/center/books/${no}`);
     await page.getByTestId("hand-no").click();
@@ -307,7 +309,7 @@ osmotr("7-66…7-73, 7-100, 7-105 Передача: карточка, ссылк
       if (i === 4 && !(await f.locator("[name=email]").count())) return osm.note("формы письма больше нет");
       await f.locator("[name=email]").fill(osm.email(`pismo${i}`));
       await f.getByRole("button").click();
-      await page.waitForLoadState("networkidle");
+      await settle(page);
       await expect(page.getByTestId("hand-note")).toBeVisible();
       osm.note(`заметка ${await page.getByTestId("hand-note").getAttribute("data-note")}; писем: ${letterKinds(osm.email(`pismo${i}`)).length}`);
     }, { shot: i > 2 });
@@ -346,6 +348,8 @@ osmotr("7-66…7-73, 7-100, 7-105 Передача: карточка, ссылк
     await enter(osm, x, mail);
     await x.getByTestId("take-name").fill("Пример Ждущий внук");
     await x.getByTestId("take-go").click();
+    await settle(x);
+    await osm.step("Что видит семья после заявки", async () => undefined, { page: x });
     await expect(x.getByTestId("take-waiting")).toBeVisible();
     const before = letterKinds(c.mail).length;
     const q = () => db().from("org_handovers").update({ claimed_at: ago(8 * DAY), created_at: ago(9 * DAY) }).eq("org_id", c.org).eq("status", "waiting");
@@ -460,7 +464,7 @@ osmotr("7-74, 7-75 Удаление книги центра", { role: "руко�
     await page.goto(`/center/books/${book}/erase`);
     await page.getByTestId("erase").locator("[name=asked]").check();
     await page.getByTestId("erase-yes").click();
-    await page.waitForLoadState("networkidle");
+    await settle(page);
   };
   await osm.check("7-74 «Удалить книгу»: скрыта, видна дата", async () => {
     await erase(id);
@@ -486,11 +490,13 @@ osmotr("7-74, 7-75 Удаление книги центра", { role: "руко�
   await osm.check("7-75 Книга в печати: удалить нельзя, причина названа", async () => {
     await ready(printed);
     await page.goto(`/center/print/new?book=${printed}`);
+    osm.note((await text(page)).slice(0, 200));
     const f = page.getByTestId("print-form");
+    await expect(f).toBeVisible();
     await f.locator("[name=name]").fill("Пример Адресат");
     await f.locator("[name=address]").fill("Алматы, улица Примерная, 1");
     await f.getByRole("button").click();
-    await page.waitForLoadState("networkidle");
+    await settle(page);
     osm.note(`заявка: ${new URL(page.url()).search}`);
     await erase(printed);
     await expect(page.getByTestId("erase-note")).toHaveAttribute("data-note", "erase_print");
@@ -532,7 +538,7 @@ osmotr("7-28, 7-29, 7-95, 7-101, 7-105 Уход центра", { role: "руко
     await page.goto("/center/settings/leave");
     await page.getByTestId("leave-form").locator("[name=name]").fill(name);
     await page.getByTestId("leave-form").getByRole("button").click();
-    await page.waitForLoadState("networkidle");
+    await settle(page);
   };
   await osm.check("7-95 Неверное название: не начинается", async () => {
     await leave("Совсем другой центр");
@@ -616,7 +622,7 @@ osmotr("7-28, 7-29, 7-95, 7-101, 7-105 Уход центра", { role: "руко
   };
   const closedLink = async () => {
     await (await why("admin-closed-link")).getByRole("button").click();
-    await a.page.waitForLoadState("networkidle");
+    await settle(a.page);
     if (!(await a.page.getByTestId("admin-closed-url").count())) await a.page.goto(`/admin/centers/${c.org}/leave?book=${n}`);
     const url = new URL(await a.page.getByTestId("admin-closed-url").inputValue());
     osm.secret(url.pathname.split("/").pop()!);
@@ -629,10 +635,12 @@ osmotr("7-28, 7-29, 7-95, 7-101, 7-105 Уход центра", { role: "руко
     await enter(osm, x, osm.email("zakryt1"));
     await x.getByTestId("take-name").fill("Пример Не тот");
     await x.getByTestId("take-go").click();
+    await settle(x);
+    await osm.step("Что видит семья после заявки", async () => undefined, { page: x });
     await a.page.goto(`/admin/centers/${c.org}/leave?book=${n}`);
     await osm.step("Ответ команды: да или нет", async () => undefined, { page: a.page });
     await (await why("admin-closed-answer")).locator("button[value=no]").click();
-    await a.page.waitForLoadState("networkidle");
+    await settle(a.page);
     expect((await bookRow(id))!.custody).toBe("closed");
   }, { page: a.page });
   await osm.check("10-68 «Да, это семья»: книга у семьи", async () => {
@@ -643,9 +651,11 @@ osmotr("7-28, 7-29, 7-95, 7-101, 7-105 Уход центра", { role: "руко
     await enter(osm, x, osm.email("zakryt2"));
     await x.getByTestId("take-name").fill("Пример Тот самый");
     await x.getByTestId("take-go").click();
+    await settle(x);
+    await osm.step("Что видит семья после заявки", async () => undefined, { page: x });
     await a.page.goto(`/admin/centers/${c.org}/leave?book=${n}`);
     await (await why("admin-closed-answer")).locator("button[value=yes]").click();
-    await a.page.waitForLoadState("networkidle");
+    await settle(a.page);
     await x.goto(`/account/books/${id}`);
     await osm.step("Книга у семьи после закрытого центра", async () => osm.note(await text(x)), { page: x });
   }, { page: a.page });
@@ -661,7 +671,7 @@ osmotr("10-67 Закрытие центра командой", { role: "супе
     await f.locator("[name=ticket]").fill("CASE-2");
     await f.locator("[name=name]").fill(name);
     await f.getByRole("button").click();
-    await s.page.waitForLoadState("networkidle");
+    await settle(s.page);
   };
   await osm.check("Экран оператора", () => s.page.goto(`/admin/centers/${c.org}/leave`), { page: s.page });
   await osm.check("Неточное название не проходит", async () => {
@@ -687,7 +697,7 @@ osmotr("10-67 Закрытие центра командой", { role: "супе
     await f.locator("select[name=reason]").selectOption("support_request");
     await f.locator("[name=ticket]").fill("CASE-2");
     await f.getByRole("button").click();
-    await s.page.waitForLoadState("networkidle");
+    await settle(s.page);
     expect((await must<{ status: string }>("центр", db().from("orgs").select("status").eq("id", c.org).single())).status).toBe("active");
   }, { page: s.page });
 });

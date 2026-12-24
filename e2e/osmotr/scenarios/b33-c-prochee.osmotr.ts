@@ -1,6 +1,6 @@
 // Б3-3, область 7: вторая книга, старейшины, печать, помощь, планшеты, волонтёры, статистика, журнал, оформление — 7-30…7-33, 7-77, 7-78, 7-82…7-94, 7-102, 7-106, 10-72…10-74.
 import type { Page } from "@playwright/test";
-import { ago, bookFromTablet, center, DAY, db, E2E_ENV, expect, grant, join, LATER, letterKinds, must, ready, runJob, tablet, team, units, where } from "../b33";
+import { ago, bookFromTablet, center, DAY, db, E2E_ENV, expect, grant, join, LATER, letterKinds, must, ready, runJob, tablet, team, units, where, settle } from "../b33";
 import { osmotr } from "../stand";
 import { centerLogin } from "../../support";
 
@@ -197,7 +197,7 @@ osmotr("7-84…7-86, 7-102, 10-72, 10-73 Печать для центра", { ro
     await d.locator("summary").click();
     await osm.step("Вопрос оператору", async () => undefined, { page: a });
     await d.getByRole("button").click();
-    await a.waitForLoadState("networkidle");
+    await settle(a);
     osm.note(`баланс печати было ${was.join("/")}, стало ${(await units(c.org, "print")).join("/")}; письма: ${letterKinds(c.mail).join(" | ")}`);
     expect((await units(c.org, "print"))[0]).toBe(was[0]! + 3);
   }, { page: a });
@@ -220,7 +220,7 @@ osmotr("7-84…7-86, 7-102, 10-72, 10-73 Печать для центра", { ro
     const add = page.getByTestId("print-add");
     if (await add.count()) {
       await add.getByRole("button").dblclick();
-      await page.waitForLoadState("networkidle");
+      await settle(page);
       osm.note(`после «Получить счёт»: ${new URL(page.url()).pathname}${new URL(page.url()).search}`);
       osm.note(`счетов: ${(await must<unknown[]>("счета", db().from("org_invoices").select("id").eq("org_id", c.org))).length}`);
       await page.goto(`/center/print/new?book=${id}`);
@@ -261,13 +261,13 @@ osmotr("7-87, 7-102, 10-74 Помощь", { role: "руководитель, с�
     await osm.step("Ответ команды", async () => undefined);
     await page.getByTestId("ticket-reply").locator("[name=text]").fill("Спасибо, а код действует сколько?");
     await page.getByTestId("ticket-reply").getByRole("button").first().click();
-    await page.waitForLoadState("networkidle");
+    await settle(page);
     osm.note(`статус после «Дописать»: ${await page.getByTestId("ticket-status").getAttribute("data-status")}`);
     await expect(page.getByTestId("ticket-messages")).toContainText("код действует");
   });
   await osm.check("7-87 «Вопрос решён, закрыть»", async () => {
     await page.getByTestId("ticket-close").click();
-    await page.waitForLoadState("networkidle");
+    await settle(page);
     await page.goto(first);
     osm.note(`статус: ${await page.getByTestId("ticket-status").getAttribute("data-status")}`);
     await page.goto("/center/help");
@@ -283,7 +283,7 @@ osmotr("7-87, 7-102, 10-74 Помощь", { role: "руководитель, с�
     await li.getByRole("link").first().click();
     await osm.step("Обращение: «Закрыть без ответа»", async () => undefined, { page: a });
     await a.getByRole("button", { name: /Закрыть/ }).click();
-    await a.waitForLoadState("networkidle");
+    await settle(a);
     await a.goto("/admin/centers/help");
     await expect(a.getByTestId("tickets-done").locator("li", { hasText: c.name })).toHaveCount(2);
   }, { page: a });
@@ -524,7 +524,7 @@ osmotr("7-31, 7-32 Оформление и логотип", { role: "руков�
     const d = page.locator("details", { has: page.locator("button.text-danger") }).first();
     await d.locator("summary").click();
     await d.locator("button[type=submit]").click();
-    await page.waitForLoadState("networkidle");
+    await settle(page);
     await expect(page.getByTestId("center-brand-logo")).toHaveCount(0);
   });
 });
@@ -567,7 +567,7 @@ osmotr("7-90, 10-64, 10-66, 7-15 АКНЦ: общий код, волонтёры
       await box.locator("summary").click();
       await osm.step("Вопрос «Да, выключить»", async () => undefined, { page: a });
       await box.locator("button[type=submit]").click();
-      await a.waitForLoadState("networkidle");
+      await settle(a);
       osm.note(`ответ: ${decodeURIComponent(new URL(a.url()).search).slice(0, 200)}; pin_login=${String((await org()).pin_login)}`);
     }
   }, { page: a });
@@ -579,7 +579,7 @@ osmotr("7-90, 10-64, 10-66, 7-15 АКНЦ: общий код, волонтёры
     const box = a.locator("details", { hasText: "Выключить общий PIN" }).first();
     await box.locator("summary").click();
     await box.locator("button[type=submit]").click();
-    await a.waitForLoadState("networkidle");
+    await settle(a);
     osm.note(`ответ: ${decodeURIComponent(new URL(a.url()).search).slice(0, 200)}; pin_login=${String((await org()).pin_login)}`);
     expect((await org()).pin_login).toBe(false);
     await m.goto("/center");
@@ -603,7 +603,7 @@ osmotr("7-90, 10-64, 10-66, 7-15 АКНЦ: общий код, волонтёры
     const box = a.locator("details", { hasText: "Включить общий PIN" }).first();
     await box.locator("summary").click();
     await box.locator("button[type=submit]").click();
-    await a.waitForLoadState("networkidle");
+    await settle(a);
     expect((await org()).pin_login).toBe(true);
   }, { page: a });
   await osm.check("10-64 «Перевести АКНЦ на баланс»", async () => {
@@ -614,13 +614,13 @@ osmotr("7-90, 10-64, 10-66, 7-15 АКНЦ: общий код, волонтёры
       const box = p.locator("details", { hasText: "Перевести АКНЦ на баланс" }).first();
       await box.locator("summary").click();
       await box.locator("button[type=submit]").click();
-      await p.waitForLoadState("networkidle");
+      await settle(p);
     };
     const box = a.locator("details", { hasText: "Перевести АКНЦ на баланс" }).first();
     await box.locator("summary").click();
     await osm.step("Вопрос «Да, перевести и добавить 10 книг»", async () => undefined, { page: a });
     await box.locator("button[type=submit]").click();
-    await a.waitForLoadState("networkidle");
+    await settle(a);
     osm.note(`баланс: ${(await units("aknc")).join("/")}, billing=${String((await org()).billing)}`);
     await press(old);
     osm.note(`повтор со старой вкладки: ${(await units("aknc")).join("/")}; ${decodeURIComponent(new URL(old.url()).search).slice(0, 160)}`);

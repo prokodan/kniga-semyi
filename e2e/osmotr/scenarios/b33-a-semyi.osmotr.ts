@@ -1,7 +1,7 @@
 // Б3-3, область 10: «Семьи» и деньги — 10-28, 10-30…10-38, 10-43, А-7, П-23. Входим по запасному PIN: суперадмина в базе
 // этого задания быть не должно (иначе «Показать данные семьи» закрыто), поэтому файл идёт по порядку и без b33-a-super.
 import { test, type Page } from "@playwright/test";
-import { ago, byPin, DAY, db, expect, must, press, runJob, seen } from "../b33";
+import { ago, byPin, DAY, db, expect, must, press, runJob, seen, settle } from "../b33";
 import { osmotr, type Osm } from "../stand";
 
 test.describe.configure({ mode: "default" });
@@ -118,7 +118,7 @@ osmotr("10-30 Данные семьи на 15 минут", { role: "PIN-адми
       await open(p, a.id);
       const l = card(p, a.id).getByRole("link", { name }).first();
       const [tab] = (await l.getAttribute("target")) === "_blank" ? await Promise.all([p.context().waitForEvent("page"), l.click()]) : [p, await l.click()];
-      await tab.waitForLoadState("networkidle");
+      await settle(tab);
       osm.note(await seen(tab, "body", 160));
       if (tab !== p) await tab.close();
     }, { page: p });

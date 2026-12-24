@@ -185,3 +185,16 @@ export async function byPin(osm: Osm, path = "/admin"): Promise<Page> {
   await p.goto(path);
   return p;
 }
+
+/** После нажатия: ждём, пока экран перестанет меняться. `networkidle` здесь не помогает: он уже наступил до нажатия. */
+export async function settle(p: Page, quiet = 1_500, max = 15_000) {
+  let last = "";
+  let since = Date.now();
+  const end = Date.now() + max;
+  while (Date.now() < end) {
+    await p.waitForTimeout(250);
+    const now = `${p.url()} ${await p.evaluate(() => document.body.innerHTML.length + document.body.innerText).catch(() => String(Math.random()))}`;
+    if (now !== last) [last, since] = [now, Date.now()];
+    else if (Date.now() - since >= quiet) return;
+  }
+}

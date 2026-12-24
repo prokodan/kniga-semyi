@@ -1,7 +1,7 @@
 // Б3-3, область 7: люди и роли центра — 7-18, 7-19, 7-20…7-26, 7-34…7-37, 7-76, 7-96.
 import { randomUUID } from "node:crypto";
 import { adminLogin, centerLogin } from "../../support";
-import { ago, bookFromTablet, center, confirm, DAY, db, E2E_ENV, enter, expect, grant, join, LATER, letterKinds, must, ready, stale, tablet, team, where } from "../b33";
+import { ago, bookFromTablet, center, confirm, DAY, db, E2E_ENV, enter, expect, grant, join, LATER, letterKinds, must, ready, stale, tablet, team, where, settle } from "../b33";
 import { osmotr } from "../stand";
 
 const PAGES = ["/center", "/center/books", "/center/elders", "/center/archive", "/center/volunteers", "/center/tablets", "/center/links", "/center/balance", "/center/print", "/center/stats", "/center/help", "/center/settings", "/center/settings/brand", "/center/settings/people", "/center/settings/log", "/center/settings/leave"];
@@ -353,7 +353,7 @@ osmotr("10-65, 10-71 Оператор и PIN: деньги центра", { role
     osm.note(`блок перевода у оператора: ${await box.count()}`);
     if (await box.count()) {
       await confirm(op.page, "admin-center-balance");
-      await op.page.waitForLoadState("networkidle");
+      await settle(op.page);
       osm.note(`ответ: ${decodeURIComponent(new URL(op.page.url()).search).slice(0, 200)}`);
     }
     const [o] = await must<{ billing: string }[]>("центр", db().from("orgs").select("billing").eq("id", "aknc"));
@@ -369,7 +369,7 @@ osmotr("10-65, 10-71 Оператор и PIN: деньги центра", { role
     if (await pay.count()) {
       await pay.locator("summary").click();
       await pay.getByRole("button").click();
-      await pin.waitForLoadState("networkidle");
+      await settle(pin);
       osm.note(`ответ: ${decodeURIComponent(new URL(pin.url()).search).slice(0, 200)}`);
     }
     const [i] = await must<{ status: string }[]>("счёт", db().from("org_invoices").select("status").eq("org_id", c.org));

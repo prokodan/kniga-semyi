@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { test, type Page } from "@playwright/test";
 import { addMember, newCenter } from "../../centers-support";
-import { DAY, db, enter, expect, must, press, seen, team } from "../b33";
+import { DAY, db, enter, expect, must, press, seen, team, settle } from "../b33";
 import { osmotr } from "../stand";
 
 test.describe.configure({ mode: "default" });
@@ -127,7 +127,7 @@ osmotr("10-58 Центры: вкладки и счётчики", { role: "опе
     osm.note(`вкладки: ${names.join(" | ")}`);
     for (let i = 0; i < names.length; i++) {
       await tab(p).nth(i).click();
-      await p.waitForLoadState("networkidle");
+      await settle(p);
       await expect(tab(p).nth(i)).toHaveAttribute("aria-current", "page");
       await osm.step(`Вкладка «${names[i]}»`, async () => osm.note(await seen(p, "main", 260)), { page: p });
     }
@@ -180,7 +180,7 @@ osmotr("10-63 Открыть кабинет центра на час", { role: "
   await osm.check("Выйти из кабинета", async () => {
     await p.goto("/center");
     await p.getByTestId("center-support-exit").click();
-    await p.waitForLoadState("networkidle");
+    await settle(p);
     osm.note(`после выхода: ${new URL(p.url()).pathname}`);
     await p.goto("/center");
     await expect(p.getByTestId("center-support-band")).toHaveCount(0);

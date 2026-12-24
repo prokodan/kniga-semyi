@@ -2,13 +2,13 @@
 // «Сохранить стиль» не нажимаем (вся озвучка заново), перенос в прод — тоже.
 import { randomUUID } from "node:crypto";
 import { test, type Page } from "@playwright/test";
-import { db, expect, must, press, team } from "../b33";
+import { db, expect, must, press, team, settle } from "../b33";
 import { osmotr } from "../stand";
 
 test.describe.configure({ mode: "default" });
 
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
-const idle = (p: Page) => p.waitForLoadState("networkidle").catch(() => undefined);
+const idle = (p: Page) => settle(p);
 const progress = async (p: Page) => flat(await p.locator("[data-server-progress]").innerText());
 
 osmotr("10-96…10-104 Голос вопросов", { role: "лаборатория", timeoutMin: 20 }, async ({ page, osm }) => {

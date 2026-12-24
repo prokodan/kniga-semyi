@@ -1,6 +1,6 @@
 // Б3-3, область 7: заявка центра и первые шаги — 7-05…7-08, 7-12, 7-30, 7-97, 10-61.
 import type { Page } from "@playwright/test";
-import { center, db, enter, expect, join, letterKinds, must, team, where } from "../b33";
+import { center, db, enter, expect, join, letterKinds, must, team, where, settle } from "../b33";
 import { osmotr, type Osm } from "../stand";
 
 const text = async (p: Page, sel = "main", n = 350) => (await p.locator(sel).first().innerText()).replace(/\s+/g, " ").slice(0, n);
@@ -90,7 +90,7 @@ osmotr("7-08, 7-97, 10-61, 7-30 Отклонили, подтвердили, пя
     await expect(card).not.toContainText("Контактов");
     await osm.step("Заявка до показа контакта", async () => undefined, { page: a });
     await card.getByRole("button", { name: /Показать имя/ }).click();
-    await a.waitForLoadState("networkidle");
+    await settle(a);
     await expect(a.getByTestId("admin-center-contact")).toContainText("Контактов");
     osm.note(`записей в журнале центра: ${(await must<unknown[]>("журнал", db().from("org_events").select("action").eq("org_id", id))).length}`);
   }, { page: a });
@@ -100,7 +100,7 @@ osmotr("7-08, 7-97, 10-61, 7-30 Отклонили, подтвердили, пя
     await d.locator("summary").click();
     await d.locator("textarea, input:not([type=hidden])").first().fill("Проверка: не нашли адрес центра");
     await d.locator("button[type=submit]").click();
-    await a.waitForLoadState("networkidle");
+    await settle(a);
   }, { page: a });
   await osm.check("7-08 Кабинет: причина, «Написать нам», подать снова", async () => {
     await page.goto("/center");
@@ -128,7 +128,7 @@ osmotr("7-08, 7-97, 10-61, 7-30 Отклонили, подтвердили, пя
   await osm.check("10-61 «Подтвердить»: письмо и кабинет", async () => {
     await a.goto("/admin/centers/requests");
     await a.locator(`[data-org="${id2}"]`).getByRole("button", { name: "Подтвердить" }).click();
-    await a.waitForLoadState("networkidle");
+    await settle(a);
     await expect(a.getByText("Центр подтверждён")).toBeVisible();
     osm.note(`письма: ${letterKinds(mail).join(" | ")}`);
   }, { page: a });
@@ -162,7 +162,7 @@ osmotr("7-12 Куда ведёт вход", { role: "владелец, руко�
   const go = async (p: Page, mail: string) => {
     await p.context().clearCookies();
     await osm.login(mail, p);
-    await p.waitForLoadState("networkidle");
+    await settle(p);
     return new URL(p.url()).pathname;
   };
   await osm.check("Без центра", async () => osm.note(`после входа: ${await go(page, osm.email("odin"))}`));

@@ -2,13 +2,13 @@
 // «Принять озвучку», «Перенести озвучку языка в прод» и «Собрать моделью» НЕ нажимаем нигде.
 import { randomUUID } from "node:crypto";
 import { test, type Page } from "@playwright/test";
-import { db, expect, letterKinds, must, press, seen, team, where } from "../b33";
+import { db, expect, letterKinds, must, press, seen, team, where, settle } from "../b33";
 import { osmotr, type Osm } from "../stand";
 
 test.describe.configure({ mode: "default" });
 
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
-const idle = (p: Page) => p.waitForLoadState("networkidle").catch(() => undefined);
+const idle = (p: Page) => settle(p);
 const hide = (osm: Osm, url: string) => {
   osm.secret(url);
   osm.secret(url.split("/").pop()!);

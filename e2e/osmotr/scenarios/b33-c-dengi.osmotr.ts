@@ -1,7 +1,7 @@
 // Б3-3, область 7: деньги центра и ссылки — 7-38…7-56, 7-79, 7-80, 7-99, 7-103, 10-69, 10-70.
 import type { Page } from "@playwright/test";
 import { agreeConsent } from "../../support";
-import { ago, bookFromTablet, bookRow, center, confirm, DAY, db, enter, expect, grant, join, LATER, letterKinds, must, ready, runJob, tablet, takeUrl, team, units, where, whole } from "../b33";
+import { ago, bookFromTablet, bookRow, center, confirm, DAY, db, enter, expect, grant, join, LATER, letterKinds, must, ready, runJob, tablet, takeUrl, team, units, where, whole, settle } from "../b33";
 import { osmotr, type Osm } from "../stand";
 
 const num = (s: string) => Number(s.replace(/\D/g, ""));
@@ -23,7 +23,7 @@ async function gift(osm: Osm, page: Page, who: string): Promise<string> {
 async function begin(osm: Osm, p: Page, path: string, mail: string, narrator: string): Promise<string> {
   await p.goto(path);
   await p.getByTestId("link-start").click();
-  await p.waitForLoadState("networkidle");
+  await settle(p);
   if (await p.getByTestId("auth-email").count()) await enter(osm, p, mail);
   await expect(p).toHaveURL(/\/start/);
   await p.getByTestId("start-country-next").click();
@@ -120,7 +120,7 @@ osmotr("7-38…7-41, 10-69, 10-70 Счёт, отмена, оплата, испр
   });
   await osm.check("7-40 Отмена уже оплаченного счёта со старой вкладки", async () => {
     await confirm(old, "invoice-cancel");
-    await old.waitForLoadState("networkidle");
+    await settle(old);
     osm.note(`ответ: ${new URL(old.url()).search}`);
     expect(await units(c.org)).toEqual([5, 0]);
   }, { page: old });
@@ -147,7 +147,7 @@ osmotr("7-38…7-41, 10-69, 10-70 Счёт, отмена, оплата, испр
     await f.locator("[name=n]").fill("-50");
     await f.locator("[name=reason]").fill("Проверка нижней границы");
     await f.getByRole("button").click();
-    await a.waitForLoadState("networkidle");
+    await settle(a);
     osm.note(`ответ: ${decodeURIComponent(new URL(a.url()).search).slice(0, 200)}`);
     expect((await units(c.org))[0]).toBeGreaterThanOrEqual(0);
   }, { page: a });
@@ -338,8 +338,10 @@ osmotr("7-52, 7-53, 7-54 Ссылка общины и цены семьи", { ro
     await page.getByRole("button", { name: /опировать/ }).first().click();
     const qr = page.getByText("Скачать QR-код", { exact: true }).first();
     const [d] = await Promise.all([page.waitForEvent("download", { timeout: 15_000 }).catch(() => null), qr.click()]);
-    osm.note(`файл QR: ${d ? d.suggestedFilename() : "не скачался"}`);
-    expect(d).toBeTruthy();
+const link = page.locator('a[download="qr.svg"]').first();
+    const svg = decodeURIComponent((await link.getAttribute("href"))!.split(",").slice(1).join(","));
+    osm.note(`файл QR: ${d ? d.suggestedFilename() : "браузер стенда не сообщил о скачивании"}; в ссылке SVG ${svg.length} знаков, целый: ${svg.startsWith("<svg") && svg.trim().endsWith("</svg>")}`);
+    expect(svg).toContain("</svg>");
   });
   const p = await osm.person();
   await osm.step("Страница общины", () => p.goto(path), { page: p });

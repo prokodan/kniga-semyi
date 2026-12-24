@@ -1,6 +1,6 @@
 // Б3-3, область 10: промокоды — 10-47…10-50, А-6. Всё на выдуманных семьях; оплата демо.
 import { type Locator, type Page } from "@playwright/test";
-import { ago, DAY, db, expect, letterKinds, must, press, seen, team } from "../b33";
+import { ago, DAY, db, expect, letterKinds, must, press, seen, team, settle } from "../b33";
 import { osmotr, type Osm } from "../stand";
 
 type Fill = { kind?: "campaign" | "personal" | "gift"; title: string; dk?: "pct" | "kzt" | "free"; value?: string; gift?: string; days?: string; uses?: string; budget?: string; code?: string; count?: string; email?: string; first?: boolean; print?: boolean };
@@ -10,7 +10,7 @@ const code = (what: string) => `${what}${Math.random().toString(36).slice(2, 7)}
 async function create(p: Page, f: Fill): Promise<{ box: Locator; codes: string[] }> {
   await p.goto("/admin/promo");
   const form = p.getByTestId("promo-create");
-  await p.waitForLoadState("networkidle").catch(() => undefined);
+  await settle(p);
   await form.locator(`input[name=kind][value=${f.kind ?? "campaign"}]`).check();
   await form.locator("[name=title]").fill(f.title);
   if (f.kind === "gift") await form.locator("[name=giftSku]").selectOption(f.gift ?? { index: 0 });
@@ -156,7 +156,7 @@ osmotr("10-48 Личные коды и подарок 100 %", { role: "супе�
     const go = c.page.getByRole("link", { name: /Активировать подарок/ });
     if (await go.count()) {
       await go.first().click();
-      await c.page.waitForLoadState("networkidle");
+      await settle(c.page);
       osm.note(`экран подарка: ${new URL(c.page.url()).pathname}; ${await seen(c.page)}`);
       const field = c.page.locator("main input:visible").first();
       if (await field.count()) if (!(await field.inputValue())) await field.fill(r.codes[0]!);

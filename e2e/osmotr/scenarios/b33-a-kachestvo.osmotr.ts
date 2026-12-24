@@ -1,7 +1,7 @@
 // Б3-3, область 10: «Качество» — 10-75…10-84, А-2.
 import { randomUUID } from "node:crypto";
 import { test, type Page } from "@playwright/test";
-import { db, expect, must, press, seen, team, where } from "../b33";
+import { db, expect, must, press, seen, team, where, settle } from "../b33";
 import { osmotr } from "../stand";
 
 test.describe.configure({ mode: "default" });
@@ -27,7 +27,7 @@ const statusOf = async (id: string) => {
   return `${f.status}${f.decision?.verdict ? `/${f.decision.verdict}` : ""}`;
 };
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
-const idle = (p: Page) => p.waitForLoadState("networkidle").catch(() => undefined);
+const idle = (p: Page) => settle(p);
 
 osmotr("10-75 Качество «Сейчас»: готовые наборы и напоминание", { role: "лаборатория" }, async ({ osm }) => {
   const { page: p } = await team(osm, "lab", "/admin/quality");

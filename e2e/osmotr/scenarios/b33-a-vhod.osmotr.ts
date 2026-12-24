@@ -1,7 +1,7 @@
 // Б3-3, область 10: вход, меню, доступ, сотрудники, ИИ, провайдеры — 10-02…10-04, 10-08…10-11, 10-13…10-25, 10-27, А-1…А-5.
 // Сотрудники общие на базу задания, поэтому файл идёт по одному тесту и в своём прогоне.
 import { test, type Page } from "@playwright/test";
-import { ago, byPin, db, expect, must, press, says, seen, staffRow, stale, team, where } from "../b33";
+import { ago, byPin, db, expect, must, press, says, seen, staffRow, stale, team, where, settle } from "../b33";
 import { adminLogin } from "../../support";
 import { osmotr } from "../stand";
 
@@ -139,7 +139,7 @@ osmotr("10-11 Предпросмотр v3", { role: "оператор" }, async 
   });
   await osm.check("«Выключить» на плашке", async () => {
     await s.page.getByRole("button", { name: /^Выключить/ }).or(s.page.getByRole("link", { name: /^Выключить/ })).first().click();
-    await s.page.waitForLoadState("networkidle");
+    await settle(s.page);
     await expect(text()).toHaveCount(0);
   }, { page: s.page });
 });
@@ -260,7 +260,7 @@ osmotr("10-18…10-21 Сотрудники", { role: "суперадмин, PIN-
     const p = await osm.person();
     await osm.check(`10-18 Вход: ${role}`, async () => {
       await osm.login(mail, p, "/admin");
-      await p.waitForLoadState("networkidle");
+      await settle(p);
       osm.note(`после входа: ${new URL(p.url()).pathname}; /admin: ${await where(p, "/admin")}; ${await seen(p, "main", 250)}`);
       osm.note(`/center: ${await where(p, "/center")}`);
       await p.goto("/admin");
@@ -392,7 +392,7 @@ osmotr("10-22…10-25, 10-27 ИИ и провайдеры, А-5", { role: "ла�
   await osm.check("10-25 «Выйти» на странице ИИ после входа кодом", async () => {
     await s.goto("/admin/ai");
     await s.getByRole("button", { name: "Выйти" }).click();
-    await s.waitForLoadState("networkidle");
+    await settle(s);
     await s.waitForTimeout(800);
     const inside = await s.getByRole("button", { name: "Выйти" }).count();
     osm.note(`после «Выйти» человек всё ещё внутри: ${inside > 0}`);
