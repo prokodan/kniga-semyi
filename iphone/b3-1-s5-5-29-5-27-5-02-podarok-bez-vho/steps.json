@@ -1,0 +1,77 @@
+{
+ "scenario": "5-29 5-27 5-02 Подарок без входа; выключенные флаги промокода и версий",
+ "file": "b3-1-s5",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Подарок без входа: зовут войти",
+   "status": "упал",
+   "ms": 20396,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "01-podarok-bez-vhoda-zovut-voyti-upal.jpg",
+    "01-podarok-bez-vhoda-zovut-voyti-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toHaveCount(expected) failed\n\nLocator:  getByTestId('gift-activate')\nExpected: 0\nReceived: 1\nTimeout:  20000ms\n\nCall log:"
+  },
+  {
+   "n": 2,
+   "title": "Промокоды выключены: строки нет, оплата идёт",
+   "status": "прошёл",
+   "ms": 643,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "02-promokody-vyklyucheny-stroki-net-oplata.jpg",
+    "02-promokody-vyklyucheny-stroki-net-oplata-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Оплатил без промокода",
+   "status": "прошёл",
+   "ms": 1903,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "03-oplatil-bez-promokoda.jpg",
+    "03-oplatil-bez-promokoda-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Версии выключены: карточек нет",
+   "status": "прошёл",
+   "ms": 117,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "04-versii-vyklyucheny-kartochek-net.jpg",
+    "04-versii-vyklyucheny-kartochek-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Тариф без карточек версий",
+   "status": "прошёл",
+   "ms": 120,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "05-tarif-bez-kartochek-versiy.jpg",
+    "05-tarif-bez-kartochek-versiy-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+ ]
+}

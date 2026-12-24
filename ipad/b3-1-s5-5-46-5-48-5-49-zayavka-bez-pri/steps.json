@@ -1,0 +1,84 @@
+{
+ "scenario": "5-46 5-48 5-49 Заявка без причины, часть 5 000 ₸, возврат сказки",
+ "file": "b3-1-s5",
+ "role": "владелец",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«Покупки» до первой оплаты",
+   "status": "прошёл",
+   "ms": 172,
+   "page": "/account/orders",
+   "shots": [
+    "01-pokupki-do-pervoy-oplaty.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Без причины заявка не уходит",
+   "status": "прошёл",
+   "ms": 2148,
+   "page": "/account/books/aeb1e596…",
+   "shots": [
+    "02-bez-prichiny-zayavka-ne-uhodit.jpg",
+    "02-bez-prichiny-zayavka-ne-uhodit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "С причиной заявка ушла",
+   "status": "прошёл",
+   "ms": 274,
+   "page": "/account/books/aeb1e596…",
+   "shots": [
+    "03-s-prichinoy-zayavka-ushla.jpg",
+    "03-s-prichinoy-zayavka-ushla-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Команда вернула 5 000 ₸",
+   "status": "прошёл",
+   "ms": 1673,
+   "page": "/admin/families",
+   "shots": [
+    "04-komanda-vernula-5-000.jpg",
+    "04-komanda-vernula-5-000-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 2: возвращено 5000 ₸ из 14900 ₸, права остаются"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Больше остатка вернуть нельзя",
+   "status": "прошёл",
+   "ms": 471311,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "форма не пустила: page.waitForURL: Test ended.\n=========================== logs =================="
+   ]
+  },
+  {
+   "n": 6,
+   "title": "У семьи «возвращена часть», книга открыта",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": []
+}

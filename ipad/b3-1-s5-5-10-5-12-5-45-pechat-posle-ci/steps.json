@@ -1,0 +1,61 @@
+{
+ "scenario": "5-10 5-12 5-45 Печать после цифры: 25 000 и 45 000 ₸, чек",
+ "file": "b3-1-s5",
+ "role": "владелец",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Тариф: печать с зачётом",
+   "status": "прошёл",
+   "ms": 162,
+   "page": "/checkout/<скрыто>/plan",
+   "shots": [
+    "01-tarif-pechat-s-zachetom.jpg",
+    "01-tarif-pechat-s-zachetom-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Подарочная: к оплате 45 000 ₸",
+   "status": "прошёл",
+   "ms": 218,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "02-podarochnaya-k-oplate-45-000.jpg",
+    "02-podarochnaya-k-oplate-45-000-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Печать Стандарт: заплатил 25 000 ₸",
+   "status": "прошёл",
+   "ms": 1947,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "03-pechat-standart-zaplatil-25-000.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Чек в кабинете: номер, позиции, зачёт, итог",
+   "status": "прошёл",
+   "ms": 641,
+   "page": "/account/books/514d7940…",
+   "shots": [
+    "04-chek-v-kabinete-nomer-pozicii-zachet-ito.jpg",
+    "04-chek-v-kabinete-nomer-pozicii-zachet-ito-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

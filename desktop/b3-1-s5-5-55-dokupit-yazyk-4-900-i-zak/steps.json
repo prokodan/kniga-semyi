@@ -1,0 +1,27 @@
+{
+ "scenario": "5-55 Докупить язык: 4 900 ₸ и заказ в «Покупках»",
+ "file": "b3-1-s5",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран языка",
+   "status": "упал",
+   "ms": 20465,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-ekran-yazyka-upal.jpg",
+    "01-ekran-yazyka-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: getByTestId('lang-pay')\nExpected pattern: /4\\s900/\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

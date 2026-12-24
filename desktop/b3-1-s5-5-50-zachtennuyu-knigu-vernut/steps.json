@@ -1,0 +1,24 @@
+{
+ "scenario": "5-50 Зачтённую книгу вернуть нельзя",
+ "file": "b3-1-s5",
+ "role": "команда",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Возврат Стандарта: отказ с номером печати",
+   "status": "упал",
+   "ms": 299853,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.evaluate: Test ended.\nCall log:\n  - waiting for locator('details').filter({ has: locator('summary').filter({ hasText: /^\\s*Вернуть заказ № 3\\s*$/ }) }).last()\n"
+  }
+ ],
+ "books": [],
+ "site": []
+}

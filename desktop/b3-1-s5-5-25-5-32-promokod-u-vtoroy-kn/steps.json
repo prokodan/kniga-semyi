@@ -1,0 +1,41 @@
+{
+ "scenario": "5-25 5-32 Промокод у второй книги и подарочный код в обычном поле",
+ "file": "b3-1-s5",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Скидка второй книги больше: код не нужен",
+   "status": "прошёл",
+   "ms": 430,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "01-skidka-vtoroy-knigi-bol-she-kod-ne-nuzhe.jpg",
+    "01-skidka-vtoroy-knigi-bol-she-kod-ne-nuzhe-ves.jpg"
+   ],
+   "remarks": [
+    "У вас уже скидка больше — оставили её"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Подарочный код в поле промокода",
+   "status": "прошёл",
+   "ms": 558,
+   "page": "/checkout/<скрыто>/gift",
+   "shots": [
+    "02-podarochnyy-kod-v-pole-promokoda.jpg"
+   ],
+   "remarks": [
+    "Это подарочный код. Активировать подарок →"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

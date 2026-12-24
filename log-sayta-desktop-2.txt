@@ -1,0 +1,106 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.1.56:3000
+[32m[1m✓[22m[39m Ready in 90ms
+[32m[1m✓[22m[39m Running next.config.ts took 39ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 24 стр., 215 КБ, 902 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 731 мс
+[sql] область payments: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[promo] кампания 8c59bc80: campaign, pct 20
+[31m[1m⨯[22m[39m URIError: URI malformed
+    at decodeURIComponent (<anonymous>)
+    at s (.next/server/chunks/_0hrrxgq1o80bl._.js:1:163)
+[mail] console login_code h:2371e3ec
+[sql] область centers: Kysely (unknown)
+[mail] console owner_claimed h:2371e3ec
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[promo] бронь: код 85dcaf11, кампания 8c59bc80, скидка 2980 ₸
+[promo] активирован: код 85dcaf11, кампания 8c59bc80, скидка 2980 ₸
+[sql] область tale: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[mail] console owner_claimed h:2371e3ec
+[promo] кампания 9ccc57f5: campaign, pct 20
+[promo] кампания afca3252: gift, free 0
+[promo] выдан код 651b028f, кампания afca3252
+[mail] console login_code h:195a413d
+[mail] console owner_claimed h:195a413d
+[mail] console owner_claimed h:195a413d
+[promo] кампания a9527294: gift, free 0
+[promo] выдан код 26186e8c, кампания a9527294
+[promo] кампания 4b875f54: gift, free 0
+[promo] выдан код ed2cc055, кампания 4b875f54
+[mail] console login_code h:2fc1a5fc
+[mail] console owner_claimed h:2fc1a5fc
+[mail] console owner_claimed h:2fc1a5fc
+[promo] бронь: код 26186e8c, кампания a9527294, скидка 14900 ₸
+[promo] активирован: код 26186e8c, кампания a9527294, скидка 14900 ₸
+[mail] console receipt h:2fc1a5fc
+[payments] уведомление demo отклонено: bad_signature
+[payments] уведомление demo отклонено: amount_mismatch
+[mail] console lc_welcome h:2371e3ec
+[mail] console lc_welcome h:195a413d
+[mail] console lc_welcome h:2371e3ec
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:195a413d
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:2fc1a5fc
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_welcome h:2fc1a5fc
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] платежи: проверено 2, оплачено 1, отказ 0, истекло 1, права дописаны 0, ждут 0
+[tick] расписание: stories.stuck, chapters.due, chapters.queue, centers.night, centers.elders, centers.handover, centers.charge, centers.balance_check, tales.due, payments.reconcile, families.deletion_due, keys.dek_rotate_sweep, auth.cleanup, mail.lifecycle, rod.notify, bot.alerts, quality.digest; выполнено 22/22 (mail.lifecycle×7, chapters.queue×1, stories.stuck×1, chapters.due×1, centers.night×1, centers.handover×1, centers.elders×1, centers.charge×1, tales.due×1, centers.balance_check×1, families.deletion_due×1, keys.dek_rotate_sweep×1, payments.reconcile×1, auth.cleanup×1, bot.alerts×1, rod.notify×1); повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[jobs] quality-digest idle: текстов 0/0, новых 0
+[tick] расписание: —; выполнено 1/1 (quality.digest×1); повтор 0, dead 0
