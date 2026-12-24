@@ -310,7 +310,7 @@ type OrgRole = "org_admin" | "volunteer"                                  // е�
 | draft, review | `org_view` на вымышленных книгах, `org_brand`, `org_help`. Всё остальное — 403 `org_not_active` |
 | declined | `org_view` (причина), `org_help` |
 | active | всё по §5.3 |
-| leaving | смотреть, править, передавать, выгружать, обращаться; `kiosk_show` работает. Нельзя: новые книги, ссылки, счета, планшеты, старейшины |
+| leaving | смотреть, править, передавать, выгружать, обращаться; `kiosk_show` работает; отключать планшеты. Нельзя: новые книги, ссылки, счета, новые планшеты, старейшины |
 | closed | `org_view` (числа без имён), `org_help`; планшеты отключены |
 
 Таблица — в `lib/authz/can.ts` (`ORG_STATUS_ALLOWS`), `need` получает `{ action, org: { id, status } }`.

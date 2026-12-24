@@ -164,6 +164,32 @@ it("каждая страница кабинета — в таблице пра�
   expect(files("app/center", "page.tsx").sort()).toEqual([...Object.keys(PAGES), ...OWN].sort());
 });
 
+it("центр закрывается 90 дней: украденный планшет руководитель и команда отключают, новый не подключить (У4)", async () => {
+  const page = await load("app/center/tablets/page.tsx");
+  const { addTabletAction, revokeTabletAction } = await import("@/app/center/tablets/actions");
+  const { memoryTabletStore } = await import("@/lib/db/centers/kiosk");
+  const kiosk = memoryTabletStore()!;
+  const lost = async () => {
+    const hash = randomUUID();
+    await kiosk.addTabletCode(A, { codeHmac: hash, name: "Планшет у входа", createdBy: null, expiresAt: new Date(Date.now() + 60_000).toISOString(), actor: { kind: "manager", ref: null } });
+    return (await kiosk.pair(hash, randomUUID(), new Date()))!.tabletId;
+  };
+  const two = [await lost(), await lost()];
+  center.orgs.get(A)!.status = "leaving";
+  for (const [i, enter] of [() => login([A, "manager"]), () => support(A)].entries()) {
+    account.current = null;
+    enter();
+    const html = await open(page);
+    expect(html).toContain(`data-tablet="${two[i]}"`);
+    expect(html).not.toContain('name="name"');
+    expect(await addTabletAction({}, new FormData())).toEqual({ error: true });
+    const fd = new FormData();
+    fd.set("id", two[i]!);
+    await expect(revokeTabletAction(fd)).rejects.toThrow("→ /center/tablets");
+    expect((await kiosk.tablets(A)).find((x) => x.id === two[i])?.revokedAt).toBeTruthy();
+  }
+});
+
 it("меню и настройки ведут только туда, куда эту роль пускают", () => {
   const ACTORS: Record<string, Actor> = {
     m: { kind: "center", orgId: A, role: "org_manager", via: "account", accountId: "m", fresh: false },

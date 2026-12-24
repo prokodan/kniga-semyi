@@ -38,13 +38,13 @@ export default async function CenterTabletsPage({ searchParams }: { searchParams
 
   return (
     <CenterShell title={t("ce.nav.tablets")} tab="tablets" demoToggle={false}>
-      <p className="text-lg text-ink-soft">{t("ki.tab.lead")}</p>
+      {org.status === "active" && <p className="text-lg text-ink-soft">{t("ki.tab.lead")}</p>}
       {r === "err" && (
         <p role="alert" className={CV3.error}>
           {t("ki.err")}
         </p>
       )}
-      <AddTablet address={`${host || "memoroots"}/kiosk`} />
+      {org.status === "active" && <AddTablet address={`${host || "memoroots"}/kiosk`} />}
       {on.length === 0 ? (
         <p className={CV3.empty}>{t("ki.tab.empty")}</p>
       ) : (

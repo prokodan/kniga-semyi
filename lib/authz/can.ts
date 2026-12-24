@@ -87,7 +87,8 @@ export const ORG_STATUS_ALLOWS: Readonly<Record<OrgStatus, ReadonlySet<OrgAction
   review: new Set<OrgAction>(["org_view", "org_brand", "org_help"]),
   declined: new Set<OrgAction>(["org_view", "org_help"]),
   active: new Set<OrgAction>(ORG_ACTIONS),
-  leaving: new Set<OrgAction>(["org_view", "org_archive", "org_manage", "org_books", "org_stats", "org_help", "org_people", "org_erase", "org_leave", "kiosk", "kiosk_show"]),
+  // планшеты: отключить потерянный можно, пока он работает; новый не даёт завести хранилище (центр должен быть active)
+  leaving: new Set<OrgAction>(["org_view", "org_archive", "org_manage", "org_books", "org_stats", "org_help", "org_people", "org_tablets", "org_erase", "org_leave", "kiosk", "kiosk_show"]),
   closed: new Set<OrgAction>(["org_view", "org_help"]),
 };
 
