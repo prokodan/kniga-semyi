@@ -1,0 +1,70 @@
+{
+ "scenario": "10-93 / А-8 Лаборатория: решения и ступени — отказ",
+ "file": "b33-a-yazyki",
+ "role": "лаборатория",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Кнопки видны лаборатории",
+   "status": "прошёл",
+   "ms": 96,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "01-knopki-vidny-laboratorii.jpg",
+    "01-knopki-vidny-laboratorii-ves.jpg"
+   ],
+   "remarks": [
+    "кнопок решений: 4"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "«Принять» — отказ",
+   "status": "прошёл",
+   "ms": 1367,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "02-prinyat-otkaz.jpg",
+    "02-prinyat-otkaz-ves.jpg"
+   ],
+   "remarks": [
+    "Это решение принимает только суперадмин (Данил). | СТАЛО Жаңа мәтін лаборатория пробует → new"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "«Позже» — тоже отказ?",
+   "status": "прошёл",
+   "ms": 528,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "03-pozzhe-tozhe-otkaz.jpg",
+    "03-pozzhe-tozhe-otkaz-ves.jpg"
+   ],
+   "remarks": [
+    "Это решение принимает только суперадмин (Данил). | СТАЛО Жаңа мәтін лаборатория пробует"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Ступень языка — отказ",
+   "status": "прошёл",
+   "ms": 1637,
+   "page": "/admin/languages/ko/story_book",
+   "shots": [
+    "04-stupen-yazyka-otkaz.jpg",
+    "04-stupen-yazyka-otkaz-ves.jpg"
+   ],
+   "remarks": [
+    "Это решение принимает только суперадмин (Данил).; ступень eval → eval"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,106 @@
+{
+ "scenario": "10-94 Песочница: показать и отправить на сравнение",
+ "file": "b33-a-yazyki",
+ "role": "лаборатория",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Песочница · ko",
+   "status": "прошёл",
+   "ms": 485,
+   "page": "/admin/languages/sandbox",
+   "shots": [
+    "01-pesochnica-ko.jpg",
+    "01-pesochnica-ko-ves.jpg"
+   ],
+   "remarks": [
+    "персонажей 4",
+    "Заглушка ИИ на лету (не сохранена) — тексты из fixtures, только чтобы увидеть путь. · ступень языка для семей: eval; глав: 2"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Песочница · kk",
+   "status": "прошёл",
+   "ms": 475,
+   "page": "/admin/languages/sandbox",
+   "shots": [
+    "02-pesochnica-kk.jpg",
+    "02-pesochnica-kk-ves.jpg"
+   ],
+   "remarks": [
+    "персонажей 4",
+    "Заглушка ИИ на лету (не сохранена) — тексты из fixtures, только чтобы увидеть путь. · ступень языка для семей: on; глав: 2"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Песочница · uk",
+   "status": "прошёл",
+   "ms": 493,
+   "page": "/admin/languages/sandbox",
+   "shots": [
+    "03-pesochnica-uk.jpg",
+    "03-pesochnica-uk-ves.jpg"
+   ],
+   "remarks": [
+    "персонажей 4",
+    "Заглушка ИИ на лету (не сохранена) — тексты из fixtures, только чтобы увидеть путь. · ступень языка для семей: off; глав: 2"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Песочница · tr",
+   "status": "прошёл",
+   "ms": 466,
+   "page": "/admin/languages/sandbox",
+   "shots": [
+    "04-pesochnica-tr.jpg",
+    "04-pesochnica-tr-ves.jpg"
+   ],
+   "remarks": [
+    "персонажей 4",
+    "Заглушка ИИ на лету (не сохранена) — тексты из fixtures, только чтобы увидеть путь. · ступень языка для семей: off; глав: 2"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "«Отправить носителям на сравнение»",
+   "status": "прошёл",
+   "ms": 2566,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Сравнение у носителя",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "06-sravnenie-u-nositelya.jpg",
+    "06-sravnenie-u-nositelya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Итог у носителя",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "07-itog-u-nositelya.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

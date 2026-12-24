@@ -1,0 +1,180 @@
+{
+ "scenario": "10-90 Слой языка: каждое «Задание» даёт рабочую ссылку",
+ "file": "b33-a-yazyki",
+ "role": "лаборатория",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "en · phrases",
+   "status": "прошёл",
+   "ms": 2942,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "задания: new-task-phrases-en, new-task-dialog-en",
+    "new-task-phrases-en: 200 Help “Family Book” sound natural in your language: go through the cards and mark anything that sounds off. Only general product phrases and made-up texts here —"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Носитель: phrases-en",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "02-nositel-phrases-en.jpg"
+   ],
+   "remarks": [
+    "new-task-dialog-en: 200 This is a simulated conversation between the host and a fictional storyteller. Rate each of the host's lines: does it sound natural, clear and respectful? Only "
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Носитель: dialog-en",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "03-nositel-dialog-en.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "en · asr",
+   "status": "прошёл",
+   "ms": 1454,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "задания: new-task-asr-en",
+    "new-task-asr-en: 200 We're checking how well Family Book understands speech in your language. Answer 5 short questions out loud, then look at what we heard and correct it. Only gene"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Носитель: asr-en",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "05-nositel-asr-en.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "en · voice",
+   "status": "прошёл",
+   "ms": 1488,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "задания: new-task-phrases-en",
+    "new-task-phrases-en: 200 Help “Family Book” sound natural in your language: go through the cards and mark anything that sounds off. Only general product phrases and made-up texts here —"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Носитель: phrases-en",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "07-nositel-phrases-en.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "kk · ui",
+   "status": "прошёл",
+   "ms": 1501,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "задания: new-task-ui-kk",
+    "new-task-ui-kk: 200 «Отбасы кітабы» сіздің тіліңізде табиғи естілуіне көмектесіңіз: карточкаларды қарап, дұрыс естілмейтінін белгілеңіз. Мұнда тек сервистің жалпы сөз тіркестері ме"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Носитель: ui-kk",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "09-nositel-ui-kk.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "ko · story_book",
+   "status": "прошёл",
+   "ms": 1648,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "задания: new-task-book_compare-ko",
+    "new-task-book_compare-ko: 200 한 장(章)의 두 가지 버전이에요. 이야기하는 분은 가상의 인물이에요. 둘 다 읽어 보시고, 어느 쪽이 실제 사람의 말처럼 들리는지 골라 주세요. 틀린 곳이 보이면 표시해 주세요. 여기에는 서비스의 일반 문구와 지어낸 글만 있어요. 실제 가족의 이야기는 없어요. 시작하기"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Носитель: book_compare-ko",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "11-nositel-book-compare-ko.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "kk · story_book",
+   "status": "прошёл",
+   "ms": 1575,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "задания: new-task-book_compare-kk",
+    "new-task-book_compare-kk: 200 Алдыңызда бір тараудың екі нұсқасы. Әңгімелеуші — ойдан шығарылған кейіпкер. Екеуін де оқып, қайсысы тірі адамның сөзіндей естілетінін айтыңыз. Қате көрсеңіз — "
+   ]
+  },
+  {
+   "n": 13,
+   "title": "Носитель: book_compare-kk",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "13-nositel-book-compare-kk.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "«Решить по одной →»",
+   "status": "прошёл",
+   "ms": 370,
+   "page": "/admin/languages/decisions",
+   "shots": [
+    "14-reshit-po-odnoy.jpg",
+    "14-reshit-po-odnoy-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: TypeError: Load failed",
+  "консоль: [error]  Load failed"
+ ]
+}
