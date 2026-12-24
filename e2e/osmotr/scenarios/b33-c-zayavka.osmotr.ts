@@ -29,6 +29,7 @@ osmotr("7-05…7-07 Заявка: страна, ошибки, вторая за�
   const name = osm.bookName("Клуб");
   await osm.step("Вход перед заявкой", () => page.goto("/centers/start"));
   await enter(osm, page, osm.email("zayavka"));
+  await expect(page.getByTestId("center-start-country")).toBeVisible();
   await osm.check("7-05 Выбор страны", () => page.goto("/centers/start"));
   await osm.check("7-05 «Россия»: закрыто с объяснением", async () => {
     await country(page, "RU");
@@ -71,7 +72,7 @@ osmotr("7-05…7-07 Заявка: страна, ошибки, вторая за�
     await page.goto("/centers/start");
     await expect(page.getByTestId("center-start-have")).toBeVisible();
     await osm.step("«Заявка уже у нас»", async () => undefined);
-    await page.getByRole("link", { name: /Открыть кабинет/ }).first().click();
+    await page.getByTestId("center-start-have").getByRole("button").click();
     await expect(page).toHaveURL(/\/center$/);
     expect((await orgs(name)).length).toBe(1);
   });
@@ -89,7 +90,7 @@ osmotr("7-08, 7-97, 10-61, 7-30 Отклонили, подтвердили, пя
   await osm.check("10-61 Контакт скрыт, «Показать имя и телефон»", async () => {
     await expect(card).not.toContainText("Контактов");
     await osm.step("Заявка до показа контакта", async () => undefined, { page: a });
-    await card.getByRole("button", { name: /Показать имя/ }).click();
+    await card.getByRole("link", { name: /Показать имя/ }).click();
     await settle(a);
     await expect(a.getByTestId("admin-center-contact")).toContainText("Контактов");
     osm.note(`записей в журнале центра: ${(await must<unknown[]>("журнал", db().from("org_events").select("action").eq("org_id", id))).length}`);
@@ -166,11 +167,12 @@ osmotr("7-12 Куда ведёт вход", { role: "владелец, руко�
     return new URL(p.url()).pathname;
   };
   await osm.check("Без центра", async () => osm.note(`после входа: ${await go(page, osm.email("odin"))}`));
-  const c = await center(osm, page, "Вход");
+  const boss = await osm.person();
+  const c = await center(osm, boss, "Вход");
   await osm.check("Один центр, своих книг нет", async () => {
-    await page.goto("/account");
-    osm.note(`/account: ${new URL(page.url()).pathname}; после входа: ${await go(page, c.mail)}`);
-  });
+    await boss.goto("/account");
+    osm.note(`/account: ${new URL(boss.url()).pathname}; после входа: ${await go(boss, c.mail)}`);
+  }, { page: boss });
   const two = await osm.person();
   const both = osm.email("oba");
   await osm.check("Центр и свои книги", async () => {

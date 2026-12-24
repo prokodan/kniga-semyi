@@ -307,8 +307,10 @@ osmotr("7-66…7-73, 7-100, 7-105 Передача: карточка, ссылк
     await osm.check(`7-70 Письмо № ${i}`, async () => {
       const f = page.getByTestId("hand-mail");
       if (i === 4 && !(await f.locator("[name=email]").count())) return osm.note("формы письма больше нет");
+      await settle(page);
       await f.locator("[name=email]").fill(osm.email(`pismo${i}`));
       await f.getByRole("button").click();
+      if (i < 4) await expect.poll(() => letterKinds(osm.email(`pismo${i}`)).length).toBe(1);
       await settle(page);
       await expect(page.getByTestId("hand-note")).toBeVisible();
       osm.note(`заметка ${await page.getByTestId("hand-note").getAttribute("data-note")}; писем: ${letterKinds(osm.email(`pismo${i}`)).length}`);

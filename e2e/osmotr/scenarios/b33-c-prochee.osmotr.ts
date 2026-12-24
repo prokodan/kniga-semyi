@@ -1,6 +1,6 @@
 // Б3-3, область 7: вторая книга, старейшины, печать, помощь, планшеты, волонтёры, статистика, журнал, оформление — 7-30…7-33, 7-77, 7-78, 7-82…7-94, 7-102, 7-106, 10-72…10-74.
 import type { Page } from "@playwright/test";
-import { ago, bookFromTablet, center, DAY, db, E2E_ENV, expect, grant, join, LATER, letterKinds, must, ready, runJob, tablet, team, units, where, settle } from "../b33";
+import { ago, bookFromTablet, bookRow, center, DAY, db, E2E_ENV, expect, grant, join, LATER, letterKinds, must, ready, runJob, tablet, team, units, where, settle } from "../b33";
 import { osmotr } from "../stand";
 import { centerLogin } from "../../support";
 
@@ -123,7 +123,8 @@ osmotr("7-84…7-86, 7-102, 10-72, 10-73 Печать для центра", { ro
   const gone = await bookFromTablet(t.ctx.request, "Пример Исчезнувший", LATER);
   await ready(id);
   await ready(gone);
-  await osm.check("Печати на балансе нет", () => page.goto(`/center/print/new?book=${id}`));
+  const [row, goneRow] = [String((await bookRow(id))!.id), String((await bookRow(gone))!.id)];
+  await osm.check("Печати на балансе нет", () => page.goto(`/center/print/new?book=${row}`));
   await grant(c.org, "print", 30);
   const order = async (book: string, copies: string, address = "Алматы, улица Примерная, 1", name = "Пример Адресат") => {
     await page.goto(`/center/print/new?book=${book}`);
@@ -138,13 +139,13 @@ osmotr("7-84…7-86, 7-102, 10-72, 10-73 Печать для центра", { ro
   };
   for (const [what, n, addr] of [["0 экземпляров", "0", "Алматы, 1"], ["21 экземпляр", "21", "Алматы, 1"], ["без адреса", "1", ""]] as const)
     await osm.check(`7-84 ${what}: не принимают`, async () => {
-      const r = await order(id, n, addr);
+      const r = await order(row, n, addr);
       osm.note(`ответ ${r}`);
       expect(r).not.toBe("ordered");
       expect(await units(c.org, "print")).toEqual([30, 0]);
     });
   await osm.check("7-84 Заявка на 2 экземпляра", async () => {
-    expect(await order(id, "2")).toBe("ordered");
+    expect(await order(row, "2")).toBe("ordered");
     expect(await units(c.org, "print")).toEqual([28, 2]);
   });
   await osm.check("7-86 «Отменить заявку», пока «Новая»", async () => {
@@ -161,7 +162,7 @@ osmotr("7-84…7-86, 7-102, 10-72, 10-73 Печать для центра", { ro
   const a = s.page;
   const mine = (st: string) => a.locator(`[data-print=${st}]`, { hasText: c.name });
   await osm.check("10-72 «Отдать в печать»: старая вкладка центра отменить не может", async () => {
-    await order(id, "1");
+    await order(row, "1");
     const old = await page.context().newPage();
     await old.goto("/center/print");
     await a.goto("/admin/centers/print");
@@ -190,7 +191,7 @@ osmotr("7-84…7-86, 7-102, 10-72, 10-73 Печать для центра", { ro
     await expect(mine("handed")).not.toContainText("Примерная");
   }, { page: a });
   await osm.check("10-73 «Отменить заявку» оператором", async () => {
-    await order(id, "3");
+    await order(row, "3");
     const was = await units(c.org, "print");
     await a.goto("/admin/centers/print");
     const d = mine("new").locator("details");
@@ -202,7 +203,7 @@ osmotr("7-84…7-86, 7-102, 10-72, 10-73 Печать для центра", { ro
     expect((await units(c.org, "print"))[0]).toBe(was[0]! + 3);
   }, { page: a });
   await osm.check("10-73 Заявка, у которой книгу забрали: только отмена", async () => {
-    await order(gone, "1");
+    await order(goneRow, "1");
     await must("отвязана", db().from("org_books").update({ custody: "detached", detached_at: new Date().toISOString(), show_staff: false, show_screen: false, family_id: null }).eq("family_id", gone));
     await a.goto("/admin/centers/print");
     await expect(mine("new").getByRole("button", { name: "Отдать в печать" })).toHaveCount(0);
@@ -215,7 +216,7 @@ osmotr("7-84…7-86, 7-102, 10-72, 10-73 Печать для центра", { ro
   await osm.check("7-85 Доплата за печать: книга без печати", async () => {
     await must("печать кончилась", db().from("org_balance").update({ available: 0, held: 0 }).eq("org_id", c.org).eq("unit", "print"));
     await must("куплена", db().from("org_books").update({ paid: "spent" }).eq("family_id", id));
-    await page.goto(`/center/print/new?book=${id}`);
+    await page.goto(`/center/print/new?book=${row}`);
     osm.note(await text(page, "[data-testid=print-none]", 600));
     const add = page.getByTestId("print-add");
     if (await add.count()) {
@@ -223,7 +224,7 @@ osmotr("7-84…7-86, 7-102, 10-72, 10-73 Печать для центра", { ro
       await settle(page);
       osm.note(`после «Получить счёт»: ${new URL(page.url()).pathname}${new URL(page.url()).search}`);
       osm.note(`счетов: ${(await must<unknown[]>("счета", db().from("org_invoices").select("id").eq("org_id", c.org))).length}`);
-      await page.goto(`/center/print/new?book=${id}`);
+      await page.goto(`/center/print/new?book=${row}`);
       await expect(page.getByTestId("print-add-wait")).toBeVisible();
     }
   });
@@ -275,7 +276,7 @@ osmotr("7-87, 7-102, 10-74 Помощь", { role: "руководитель, с�
   await osm.check("10-74 Просрочено и «Закрыть без ответа»", async () => {
     await send(2, "Второй вопрос проверки");
     await must("давно", db().from("org_tickets").update({ created_at: ago(9 * DAY) }).eq("org_id", c.org));
-    await must("давно", db().from("org_ticket_messages").update({ created_at: ago(9 * DAY) }).eq("org_id", c.org)).catch(() => undefined);
+    await must("давно", db().from("org_ticket_messages").update({ at: ago(9 * DAY) }).in("ticket_id", (await must<{ id: string }[]>("обращения", db().from("org_tickets").select("id").eq("org_id", c.org))).map((x) => x.id)));
     await a.goto("/admin/centers/help");
     const li = a.getByTestId("tickets-waiting").locator("li", { hasText: c.name });
     osm.note(await text(a));
@@ -301,9 +302,9 @@ osmotr("7-88, 7-89, 7-106 Планшеты, волонтёры, ночь", { rol
   });
   const k = await osm.person();
   const pair = async (v: string) => {
-    await k.goto("/kiosk");
-    await k.getByTestId("kiosk-connect-input").fill(v.replace(/\D/g, ""));
-    if (await k.getByTestId("kiosk-connect").count()) await k.getByTestId("kiosk-connect").getByRole("button").last().click({ timeout: 5_000 }).catch(() => undefined);
+    await k.goto("/kiosk/connect");
+    await k.getByTestId("kiosk-connect-input").fill(v);
+    await k.getByRole("button", { name: "Подключить" }).click();
     await k.waitForTimeout(2500);
   };
   await osm.check("7-88 Код старше 10 минут не подходит", async () => {
@@ -446,7 +447,7 @@ osmotr("7-91, 7-92, 7-93, 7-94, 7-33 Статистика, пример, арх�
     await osm.check(`7-94 «Семьи» по старому адресу: ${role}`, async () => osm.note(await where(p, "/center/families")), { page: p, shot: false });
   }
   await osm.check("7-33 Журнал: 50 записей и «Показать раньше»", async () => {
-    await must("записи", db().from("org_events").insert(Array.from({ length: 70 }, (_, i) => ({ org_id: c.org, actor_kind: "member", action: "plan_changed", created_at: ago((i + 1) * 3_600_000) }))));
+    await must("записи", db().from("org_events").insert(Array.from({ length: 70 }, (_, i) => ({ org_id: c.org, actor_kind: "manager", action: "plan_changed", at: ago((i + 1) * 3_600_000) }))));
     await page.goto("/center/settings/log");
     osm.note(`строк: ${await page.getByTestId("center-log").locator("li").count()}; ${await text(page, "[data-testid=center-log]", 500)}`);
     await expect(page.locator("main")).not.toContainText(/Архивный|Экранный/);
@@ -547,6 +548,8 @@ osmotr("7-90, 10-64, 10-66, 7-15 АКНЦ: общий код, волонтёры
     await k.getByLabel("PIN волонтёра").fill(E2E_ENV.KIOSK_PIN);
     await k.keyboard.press("Enter");
     await k.waitForTimeout(3000);
+    await k.goto("/kiosk/new");
+    await settle(k);
     await osm.step("Киоск АКНЦ: список волонтёров", async () => osm.note(`есть имя: ${(await k.content()).includes(name)}`), { page: k });
     const row = page.locator("li", { hasText: name });
     await row.getByRole("button").first().click();
