@@ -13,7 +13,7 @@ osmotr("Суперадмин: деньги дважды и старый код",
     await page.goto("/admin/staff");
     const f = page.locator('form:has(input[name="email"])');
     await f.locator('input[name="email"]').fill(sa);
-    await f.locator('select[name="role"]').selectOption({ label: "Суперадмин" });
+    await f.locator('select[name="role"]').selectOption("superadmin");
     await f.getByRole("button", { name: "Сохранить" }).click();
     await expect(page.getByText(/Сотрудник с ролью/)).toBeVisible();
     await page.context().clearCookies();
@@ -22,8 +22,12 @@ osmotr("Суперадмин: деньги дважды и старый код",
   const bal = async () => (await rows<{ available: number }>("баланс", db().from("org_balance").select("available").eq("org_id", org).eq("unit", "book")))[0]?.available ?? 0;
   const kod = async () => {
     // экран попросил свежий код — вводим его
-    if (await page.getByTestId("auth-send").isVisible().catch(() => false)) await page.getByTestId("auth-send").click();
-    if (await page.getByTestId("auth-code").isVisible().catch(() => false)) await osm.code(page);
+    if (await page.getByTestId("auth-send").isVisible().catch(() => false)) {
+      const pochta = page.getByTestId("auth-email");
+      if ((await pochta.count()) && !(await pochta.inputValue())) await pochta.fill(sa);
+      await page.getByTestId("auth-send").click();
+      await osm.code(page);
+    } else if (await page.getByTestId("auth-code").isVisible().catch(() => false)) await osm.code(page);
   };
   await osm.check("11-36 Двойное «Оплачено»: книги пришли один раз", async () => {
     await page.goto("/admin/centers/invoices");

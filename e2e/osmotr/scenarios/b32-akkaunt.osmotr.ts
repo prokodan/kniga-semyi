@@ -424,6 +424,7 @@ osmotr("Удалить аккаунт", { role: "владелец", timeoutMin: 
     await expect(page.getByTestId("auth-send")).toBeVisible();
   });
   await osm.step("9-45 Аккаунт удалён", async () => {
+    await page.getByTestId("auth-email").fill(b.email); // почту просят ввести заново
     await page.getByTestId("auth-send").click();
     await osm.code(page);
     await page.waitForTimeout(1_500);

@@ -46,8 +46,9 @@ const zakaz = (id: string, o: Record<string, unknown> = {}) =>
     }),
   );
 /** Подтвердить «это вы» кодом из письма прямо в кабинете книги. */
-const podtverdit = async (osm: Osm, page: Page) => {
+const podtverdit = async (osm: Osm, page: Page, email: string) => {
   await expect(page.getByTestId("cabinet-reauth")).toBeVisible();
+  await page.getByTestId("cabinet-reauth").getByTestId("auth-email").fill(email); // почту просят ввести заново
   await page.getByTestId("cabinet-reauth").getByTestId("auth-send").click();
   await osm.code(page);
   await expect(page.getByTestId("cabinet-reauth")).toHaveCount(0);
@@ -82,7 +83,7 @@ osmotr("Пригласить соавтора и читателя", { role: "в�
   }, { page: p1 });
   await osm.step("9-25 Верный код: книга в «Мои книги»", async () => {
     await prinyat(p1, k1);
-    await expect(p1).toHaveURL(/\/account/);
+    await expect(p1).toHaveURL(/\/account\?joined=/);
     await p1.goto("/account");
     await expect(p1.getByTestId("account-book-role").first()).toHaveAttribute("data-role", "editor");
   }, { page: p1 });
@@ -100,7 +101,7 @@ osmotr("Пригласить соавтора и читателя", { role: "в�
   await osm.step("9-25 Читатель принял: сказано, что он только читает", async () => {
     await osm.login(m2, p2);
     await prinyat(p2, k2);
-    await expect(p2).toHaveURL(/joined=1|\/account$/);
+    await expect(p2).toHaveURL(/\/account\?joined=viewer/);
     await expect(p2.getByText(/чита(ть|ете|тель)/i).first()).toBeVisible();
   }, { page: p2 });
   await osm.check("9-23 Оба в «Участниках» с верной ролью", async () => {
@@ -263,7 +264,7 @@ osmotr("Права соавтора и читателя, выход", { role: "�
   await osm.check("9-28 «Выйти из книги»: книги в кабинете нет", async () => {
     await kabinet(inn, b.id);
     await inn.getByTestId("member-remove").click();
-    await inn.goto("/account");
+    await expect(inn).toHaveURL(/\/account$/);
     await expect(inn.getByTestId("account-book")).toHaveCount(0);
   }, { page: inn });
   await osm.check("9-28 Личная ссылка закрыта, книга владельца цела", async () => {
@@ -318,7 +319,7 @@ osmotr("Свежий код, новая ссылка, возврат", { role: "
     await expect(page.getByTestId("cabinet-reauth")).toBeVisible();
     await expect(page.getByTestId("owner-link-value")).toHaveCount(0);
   });
-  await osm.step("9-32 Код из письма, «Подтвердить»", () => podtverdit(osm, page));
+  await osm.step("9-32 Код из письма, «Подтвердить»", () => podtverdit(osm, page, b.email));
   await osm.check("9-33 Без галочки ссылка не меняется", async () => {
     await kabinet(page, b.id);
     await page.getByTestId("owner-link-reissue").click();

@@ -141,7 +141,7 @@ osmotr("Центр: старые и отозванные ссылки", { role: 
       await page.goto(path);
       await page.waitForTimeout(1_000);
       await slova(page, osm);
-      expect((await vidno(page, /не работает|не действует|не найдена|устарела|закрыта|отозва|больше не/i)).length).toBeGreaterThan(0);
+      expect((await vidno(page, /не работает|не действует|не найдена|неверная|устарела|закрыта|отозва|больше не|срок кода вышел/i)).length).toBeGreaterThan(0);
       expect(await page.getByRole("button", { name: /Создать книгу|Принять|Забрать/ }).count()).toBe(0);
     });
   await osm.step("Подарок, община, сотрудник, книга на передаче", async () => {
