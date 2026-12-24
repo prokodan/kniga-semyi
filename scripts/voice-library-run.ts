@@ -3,6 +3,7 @@
 // с места, упавший дубль повторяет до 2 раз; голос — только выбранный в /admin/voice. В лог — только числа.
 // Г2: после синтеза дубль фразы не по-русски проверяется (распознавание шагом transcribe), не прошёл — новый дубль, до
 // 5 попыток; в Summary — по языкам: прошло / не прошло. VOICE_LANGS=kk,tr — только фразы этих языков.
+// VOICE_REFS=-tr,tr:hardship-06 — только эти фразы (А5: озвучить новое, готовые дубли не трогать).
 // VOICE_MODE=check — только проверка готовых дублей (без синтеза); VOICE_PROD_LANGS=kk,tr — проверить дубли, которые
 // играет прод на этих языках (хэши читаются из прод-базы, только чтение; проверка идёт на staging — там те же файлы).
 // Г4: после проверки дубль оценивается «звучит как носитель» (шаг voice_judge) — в Summary по языкам: средняя, ≤ 3.
@@ -22,6 +23,8 @@ export interface DriveOptions {
   takes?: number;
   /** Г2: только фразы этих языков (kk, ko, en, uk, tr) */
   langs?: string[];
+  /** А5: только эти фразы — ref целиком или хвост «-tr» (слой на всех языках); готовые дубли прочих фраз не трогаются */
+  refs?: string[];
 }
 
 export interface DriveDeps {
@@ -101,7 +104,7 @@ export async function drive(o: DriveOptions, d: DriveDeps): Promise<DriveResult>
     if (d.now() > deadline) return { ok: false, reason: `не уложились в ${o.maxMinutes} мин — запустите ещё раз, продолжит с места`, job, calls };
     let r: { status: number; body: Reply };
     try {
-      r = await call(o, d, "POST", `?by=workflow${start ? `&start=1${o.takes ? `&takes=${o.takes}` : ""}` : ""}${o.langs?.length ? `&langs=${o.langs.join(",")}` : ""}`);
+      r = await call(o, d, "POST", `?by=workflow${start ? `&start=1${o.takes ? `&takes=${o.takes}` : ""}` : ""}${o.langs?.length ? `&langs=${o.langs.join(",")}` : ""}${o.refs?.length ? `&refs=${encodeURIComponent(o.refs.join(","))}` : ""}`);
     } catch (e) {
       r = { status: 0, body: { message: (e as Error).message } };
     }
@@ -326,6 +329,12 @@ async function main() {
   const split = (v: string | undefined) => (v ?? "").split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter((x) => ["ru", "kk", "ko", "en", "uk", "tr"].includes(x));
   // ru — только для mode check: русские дубли проверяются по звуку ([А4]); синтез и оценка — языки не по-русски, как раньше
   const langs = split(process.env.VOICE_LANGS).filter((l) => l !== "ru" || process.env.VOICE_MODE === "check");
+  // А5: refs — только для синтеза; с проверкой и оценкой запуск останавливаем, чтобы они не прошли по всей библиотеке
+  const refs = (process.env.VOICE_REFS ?? "").split(/[\s,]+/).filter(Boolean);
+  if (refs.length && (process.env.VOICE_MODE === "check" || process.env.VOICE_MODE === "judge")) {
+    console.error("::error::refs — только для mode generate");
+    process.exit(1);
+  }
   const maxMinutes = Math.max(1, Math.min(55, Number(process.env.VOICE_MAX_MINUTES) || 45));
   // список хэшей из файла репозитория — для judge и для check ([П3]: калибровка высоты голоса)
   const file = (process.env.VOICE_HASHES_FILE ?? "").trim();
@@ -361,7 +370,7 @@ async function main() {
     }
     return;
   }
-  const o: DriveOptions = { url, secret, target, maxMinutes, takes: Math.max(1, Math.min(3, takes)), ...(langs.length ? { langs } : {}) };
+  const o: DriveOptions = { url, secret, target, maxMinutes, takes: Math.max(1, Math.min(3, takes)), ...(langs.length ? { langs } : {}), ...(refs.length ? { refs } : {}) };
   const r = await drive(o, { fetch, sleep: (ms) => new Promise((res) => setTimeout(res, ms)), log: (l) => console.log(l), now: Date.now });
   const md = summary(o, r);
   console.log(`\n${md}`);

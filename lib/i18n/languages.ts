@@ -335,6 +335,7 @@ export const LANGUAGES = {
           "content/packs/koryo/pack.ts",
           "content/packs/kz/pack.ts",
           "content/packs/ua/pack.ts",
+          "content/packs/tr/pack.ts",
           "content/questions/recipe.ts",
           "lib/interview/phrases/catalog.ts",
           "lib/voice/library-texts.ts",
@@ -351,7 +352,14 @@ export const LANGUAGES = {
         native: { default: "off", ceiling: "pilot", note: "ТР3: промпт prompts/assemble.tr.md и проверки главы по языку (lang-rules tr: числа словами, родство и старшинство) есть; eval «Языки двумя путями» — 2 персонажа tr; сборка — маршрут assemble:tr (Flash первым, Х2, решение Данила 19.12); потолок pilot — включает Данил в /admin/languages по воротам (носители)" },
       },
       pdfFonts: { status: "beta", files: ["public/fonts/NotoSerif-Regular.ttf"], note: "ТР1: ç ğ ı İ ö ş ü — проверка шрифтов книги и сказки в PR 2" },
-      culture: { status: "off", files: [], note: "своего культурного пакета у турецкого нет (как у en): костяк general; родство tr — ТР2 / ТР3" },
+      culture: {
+        status: "beta",
+        pack: "tr",
+        flag: "spoken_tr",
+        files: ["content/packs/tr/pack.ts"],
+        issues: [1889],
+        note: "А5: слой tr — праздники, кухня, обряды (draft до вычитки носителем); на /start — с флагом spoken_tr, предлагаем при рассказе на турецком или стране TR, сами не добавляем",
+      },
     },
   },
 } as const satisfies Readonly<Record<string, LanguageDef>>;

@@ -7,6 +7,7 @@ import { familyViewForService } from "../../access";
 import { AKNC_VOLUNTEERS, assertOldCenter } from "../../centers/supabase-off";
 import type { FamilyStore } from "../../family/types";
 import {
+  AKNC_PACKS,
   buildQueue,
   isUuid,
   KioskError,
@@ -56,7 +57,7 @@ export class SupabaseKioskStore implements KioskStore {
 
   async createElder(orgId: string, input: NewElder) {
     if (!assertOldCenter(orgId, this.on)) throw new KioskError("not_found", "Центр не найден");
-    const res = await this.families.createFamily(toNewFamily(input));
+    const res = await this.families.createFamily(toNewFamily(input, AKNC_PACKS));
     const { data, error } = await this.db.from("families").update({ source: "kiosk" }).eq("id", res.family.id).select("*").single();
     if (error || !data) {
       await this.db.from("families").delete().eq("id", res.family.id); // не оставляем «семейную» карточку из киоска

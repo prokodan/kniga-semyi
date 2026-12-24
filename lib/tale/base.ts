@@ -235,24 +235,26 @@ export function dropFinale(text: string): string {
 
 // ---------------- внешность героев ----------------
 
-export type Looks = "east_asian" | "central_asian" | "eastern_european";
+export type Looks = "east_asian" | "central_asian" | "eastern_european" | "anatolian";
 
 const LOOKS_EN: Record<Looks, string> = {
   east_asian: "East Asian (Korean) appearance: straight black hair, dark brown almond-shaped eyes, light warm skin",
   central_asian: "Central Asian (Kazakh) appearance: black hair, dark brown eyes, warm tan skin",
+  anatolian: "Turkish (Anatolian) appearance: dark brown hair, brown eyes, light olive skin",
   eastern_european: "Eastern European (Slavic) appearance: light brown hair, grey-blue eyes, fair skin",
 };
 
 const KZ_NAME = /[әғқңөұүһі]|(?:бек|бай|жан|гүл|гуль|тай|ғали|али|хан|бол|нұр|нур)$/iu;
 
 /**
- * Внешность героев — из культурных пакетов семьи (TALES §4.5): koryo → корейская, kz → казахская; ua и general — по контексту
+ * Внешность героев — из культурных пакетов семьи (TALES §4.5): koryo → корейская, kz → казахская, tr → турецкая; ua и general — по контексту
  * семьи: корейская фамилия → корейская, казахское имя / отчество → казахская, иначе восточноевропейская.
  */
 export function looksFor(packs: readonly string[] | null | undefined, storytellerName: string | null | undefined): Looks {
   const p = packs ?? [];
   if (p.includes("koryo")) return "east_asian";
   if (p.includes("kz")) return "central_asian";
+  if (p.includes("tr")) return "anatolian"; // А5
   const words = (storytellerName ?? "").toLowerCase().split(/\s+/).filter(Boolean);
   if (!p.includes("ua") && words.some((w) => KOREAN_SURNAMES.has(w))) return "east_asian";
   if (!p.includes("ua") && words.some((w) => KZ_NAME.test(w) || /(?:ұлы|улы|қызы|кызы)$/.test(w))) return "central_asian";

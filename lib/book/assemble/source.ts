@@ -3,6 +3,7 @@
 // историй (#499: хронология по годам из facts, костяк — вторым ключом), вход шага ИИ assemble, хэш источников, слова
 // семьи, люди главы (#501: только названные по имени), пробелы (пустые must).
 // Их вызывают и сервер (lib/book/assemble/job.ts), и eval (eval/assembler.ts) — одна и та же сборка.
+import { PACK_SUFFIX } from "@/content/packs";
 import { KORYO_GLOSSARY } from "@/content/packs/koryo/glossary";
 import { KZ_GLOSSARY } from "@/content/packs/kz/glossary";
 import { BLOCKS } from "@/content/questions/blocks";
@@ -763,17 +764,17 @@ export function chapterGaps(
   /** #894 (флаг record_loop): вопросы, пропущенные рассказчиком (все сессии), — осознанный выбор, а не пробел */
   skipped: readonly string[] = [],
 ): ChapterGap[] {
-  const passed = new Set(skipped.map((q) => q.replace(/-(kz|koryo|ua)$/, "")));
+  const passed = new Set(skipped.map((q) => q.replace(PACK_SUFFIX, "")));
   // #677: чужой кусок закрывает пункт, только если задел его полностью; частичный — пробел остаётся (интервью углубит)
   const stories = src.stories.filter((s) => s.from?.level !== "partial");
-  const answered = new Set(stories.map((s) => (s.questionId ?? "").replace(/-(kz|koryo|ua)$/, "")).filter(Boolean));
+  const answered = new Set(stories.map((s) => (s.questionId ?? "").replace(PACK_SUFFIX, "")).filter(Boolean));
   const raw = new Set(stories.map((s) => s.questionId ?? ""));
   // В1b: у главы версии из нескольких разделов — пробелы всех её разделов
   return sourceBlocks(src)
     .flatMap((b) => spineFor(src.packs, b))
     .filter((i) => i.level === "must")
     .filter((i) => !i.when?.gender || i.when.gender === src.gender)
-    .filter((i) => !i.questions.some((q) => raw.has(q) || answered.has(q.replace(/-(kz|koryo|ua)$/, ""))))
-    .filter((i) => !passed.has(i.questions[0]!.replace(/-(kz|koryo|ua)$/, "")))
+    .filter((i) => !i.questions.some((q) => raw.has(q) || answered.has(q.replace(PACK_SUFFIX, ""))))
+    .filter((i) => !passed.has(i.questions[0]!.replace(PACK_SUFFIX, "")))
     .map((i) => ({ item: i.id, title: i.title, questions: [...i.questions] }));
 }

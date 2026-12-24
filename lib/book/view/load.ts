@@ -1,4 +1,5 @@
 import "server-only";
+import { recordedPacks } from "@/content/packs";
 import { trackBookRecorded } from "@/lib/analytics/track";
 // U1 (#770, флаг book_nav): loadBookView — модель книги семьи для любой аудитории одним вызовом на сервере.
 // Читает то же, что прежняя страница семьи (семья и рассказы, главы сборщика, уровень книги, решения), и ещё текст
@@ -21,7 +22,7 @@ import { paymentsV2 } from "@/lib/payments/server";
 import { familyShowLangs } from "@/lib/pipeline/book-langs";
 import { effectiveBookLangs, uiHasKorean } from "@/lib/pipeline/langs";
 import { showLangFlags } from "@/lib/book/show-langs";
-import { DEFAULT_CULTURE_PACKS, type BookChapter, type LifeBlock } from "@/lib/types";
+import { type BookChapter, type LifeBlock } from "@/lib/types";
 import { bookCompletion, completionLeftText } from "@/lib/book/complete";
 import { loadCompletionInput } from "@/lib/book/complete-db";
 import { bankForPacks } from "@/lib/interview/bank";
@@ -148,7 +149,7 @@ export async function recordLoopView(view: FamilyView, locale: Locale = "ru"): P
   const c = trackBookRecorded(family.id, bookCompletion(input)); // P1b, bot_v2
   // 1B: статусы глав — по тем же данным, что и веха (рассказы, пропуски и разметка всех сессий)
   const chapters = chapterRecords({ ...input, complete: c.complete });
-  const packs = family.culture_packs?.length ? family.culture_packs : [...DEFAULT_CULTURE_PACKS];
+  const packs = [...recordedPacks(family.culture_packs)];
   const bank = bankForPacks(packs, "ru", { bookAssembler: true });
   // Ф2 (#1649): вопросы петли — на языке интервью рассказчика (то же правило и те же флаги, что у движка); русский — ru, как было
   const lang = loopLang(view);

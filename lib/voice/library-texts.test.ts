@@ -9,7 +9,7 @@ import { GENDER_TEXTS, nameAskText } from "@/lib/interview/spine";
 import { LIFE_BLOCKS } from "@/lib/types";
 import { fixedTexts, phrase } from "@/lib/interview/phrases";
 import { RECIPE_CLARIFY, RECIPE_PHRASES, RECIPE_QUESTIONS } from "@/content/questions/recipe";
-import { ACKS, bankQuestionsIn, ENGINE_PHRASES, FILLERS, isKkLibraryText, isNativeLibraryText, isSyncFiller, libraryCounts, librarySynthText, libraryTexts, NEUTRAL_BRIDGES, SYNC_FILLERS, splitSyncFillers, voicedLangs } from "./library-texts";
+import { ACKS, bankQuestionsIn, ENGINE_PHRASES, FILLERS, isKkLibraryText, isNativeLibraryText, isSyncFiller, libraryCounts, librarySynthText, libraryTexts, NEUTRAL_BRIDGES, SYNC_FILLERS, splitSyncFillers, textsByRef, voicedLangs } from "./library-texts";
 import { segmentText, textKey } from "./text";
 
 describe("#572 студийная библиотека: что в неё входит", () => {
@@ -208,7 +208,11 @@ describe("ТР4: турецкий (tr) — голос, как у en / uk", () =>
   it("клипы tr — в самом конце библиотеки: порядок прежних клипов (ru, kk, ko, en, uk, заставки) не меняется", () => {
     const first = t.findIndex((x) => x.lang === "tr");
     expect(first).toBeGreaterThan(0);
-    expect(t.slice(first).every((x) => x.lang === "tr")).toBe(true);
+    // А5: за турецкой частью — только слой tr (вопросы турецких традиций на всех языках)
+    const own = t.findIndex((x) => x.ref.endsWith("-tr"));
+    expect(own).toBeGreaterThan(first);
+    expect(t.slice(first, own).every((x) => x.lang === "tr")).toBe(true);
+    expect(t.slice(own).every((x) => x.ref.endsWith("-tr"))).toBe(true);
     // заставки прежних языков — до турецкой части
     expect(t.findIndex((x) => x.ref === "uk:audiobook:ch:1")).toBeLessThan(first);
     expect(t.findIndex((x) => x.ref === "audiobook:ch:1")).toBeLessThan(first);
@@ -223,5 +227,23 @@ describe("ТР4: турецкий (tr) — голос, как у en / uk", () =>
     const ask = phrase("name:R3:home", "tr", { home: "Anneanne" });
     expect(isNativeLibraryText(ask)).toBe(true);
     expect(librarySynthText(ask)).toBe(ask);
+  });
+});
+
+describe("А5: турецкий слой в библиотеке", () => {
+  it("его фразы — в самом конце списка и на всех шести языках; порядок прежних клипов не сдвинулся", () => {
+    const refs = libraryTexts().map((t) => t.ref);
+    const late = refs.filter((r) => r.endsWith("-tr"));
+    expect(late).toHaveLength(42);
+    expect(refs.slice(-late.length)).toEqual(late);
+    for (const lang of [undefined, "kk", "ko", "en", "uk", "tr"]) expect(libraryTexts().filter((t) => t.ref.endsWith("-tr") && t.lang === lang), String(lang)).toHaveLength(7);
+  });
+
+  it("textsByRef: ref целиком или хвост слоя — и ничего лишнего", () => {
+    const got = textsByRef(["-tr", "en:hardship-06", "tr:hardship-06"]);
+    expect(got).toHaveLength(44);
+    expect(got.every((t) => t.ref.endsWith("-tr") || t.ref.endsWith(":hardship-06"))).toBe(true);
+    expect(textsByRef(["tr"])).toEqual([]); // «tr» — не хвост: по ошибке всю турецкую озвучку не захватит
+    expect(textsByRef([])).toEqual([]);
   });
 });

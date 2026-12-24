@@ -12,7 +12,7 @@ import { ensureFamilyKeyOnCreate } from "../keys/server";
 import { newToken } from "../token-core";
 import { tokenConfig, TokenService } from "../tokens";
 import { SqlTokenRows } from "./tokens-sql";
-import { isTokenShape, type FamilyStore, type NewFamily, type NewStory, type StorySummary } from "./types";
+import { isTokenShape, packsToWrite, type FamilyStore, type NewFamily, type NewStory, type StorySummary } from "./types";
 
 /** А2г: region_defaults (страна → регион); таблицы нет / ошибка — null (тогда eu), как readRegionDefaults на supabase-js. */
 export async function sqlRegionDefaults(db: DbOrTx): Promise<RegionDefaultRow[] | null> {
@@ -155,7 +155,8 @@ export async function insertFamily(
         contact: input.contact,
         source: o.source ?? "family",
         ...(o.archiveConsent ? { archive_consent: true } : {}),
-        ...(input.langs ? { culture_packs: input.langs.culture_packs, book_langs: input.langs.book_langs } : {}),
+        culture_packs: packsToWrite(input),
+        ...(input.langs ? { book_langs: input.langs.book_langs } : {}),
         ...(input.labs?.length ? { labs: input.labs } : {}),
         ...(input.region ? { region: input.region } : {}),
         ...(o.dataRegion !== DEFAULT_DATA_REGION ? { data_region: o.dataRegion } : {}),

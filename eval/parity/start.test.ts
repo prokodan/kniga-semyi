@@ -26,16 +26,15 @@ describe("матрица · /start: book_any_lang включён — книга 
       it.each(PACKS)(`рассказ ${lang}, книга ${bookLabel(langs)}, пакет %s`, (pack) => {
         const choice = { packs: packsIn(pack), spoken: SPOKEN_ID[lang], book: langs.join(",") };
         // ТР4 (#1547): книга с турецким — с lang_tr (вместе с book_any_lang), рассказ по-турецки — со spoken_tr
-        const r = parseStartChoices(choice, true, spokenFlagsFor(lang), true, hasTr(langs));
+        const r = parseStartChoices(choice, true, spokenFlagsFor(lang, pack), true, hasTr(langs));
         expect(r.book_langs).toEqual(langs);
         // без lang_tr книгу с турецким не создать — понятная ошибка, а не молчаливая замена языков; без spoken_tr — рассказ tr
-        if (hasTr(langs)) expect(() => parseStartChoices(choice, true, spokenFlagsFor(lang), true, false)).toThrow(StartChoiceError);
-        if (lang === "tr") expect(() => parseStartChoices(choice, true, { ...spokenFlagsFor(lang), tr: false }, true, hasTr(langs))).toThrow(StartChoiceError);
+        if (hasTr(langs)) expect(() => parseStartChoices(choice, true, spokenFlagsFor(lang, pack), true, false)).toThrow(StartChoiceError);
+        if (lang === "tr") expect(() => parseStartChoices(choice, true, { ...spokenFlagsFor(lang, pack), tr: false }, true, hasTr(langs))).toThrow(StartChoiceError);
         expect(r.spoken_langs).toEqual([lang]);
         expect(r.culture_packs[0]).toBe("general");
-        if (pack !== "general") expect(r.culture_packs).toContain(pack);
-        // решение Данила 16.12: рассказ по-украински — вместе с пакетом ua
-        if (lang === "uk") expect(r.culture_packs).toContain("ua");
+        // А5 (Данил 24.12): язык рассказа и традиции — разные выборы: записано ровно то, что выбрали
+        expect(r.culture_packs).toEqual(pack === "general" ? ["general"] : ["general", pack]);
         // язык вопросов интервью — язык рассказа
         expect(questionLangOf(r.spoken_langs)).toBe(lang);
       });
@@ -175,8 +174,8 @@ describe("start_v3: умолчания карточки «Как будет ус
 });
 
 describe("смена языка на лету и /start дают одно и то же состояние семьи", () => {
-  it("/start «По-украински» добавляет пакет ua", () => {
-    expect(parseStartChoices({ packs: ["koryo"], spoken: "uk", book: "ru" }, true, SPOKEN_ON, false).culture_packs).toEqual(expect.arrayContaining(["koryo", "ua"]));
+  it("/start «По-украински» традиции не добавляет (А5: язык рассказа и традиции — разные выборы)", () => {
+    expect(parseStartChoices({ packs: ["koryo"], spoken: "uk", book: "ru" }, true, SPOKEN_ON, false).culture_packs).toEqual(["general", "koryo"]);
   });
   // Л8d (решение Данила 18.12): смена языка на лету пакет традиций НЕ меняет — находка A-18 закрыта решением, а не кодом
   it(`лист «Вопросы: Українська» (lang_live) пакет традиций не трогает — меняется только язык рассказа · ${ISSUES.A18}`, () => {

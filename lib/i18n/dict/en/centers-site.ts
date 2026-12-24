@@ -89,6 +89,7 @@ export const centersSite: Record<keyof typeof RU, string> = {
   "cs.pack.koryo": "Koryo-saram",
   "cs.pack.kz": "Kazakh",
   "cs.pack.ua": "Ukrainian",
+  "cs.pack.tr": "Turkish",
   "cs.brand.save": "Save",
   "cs.brand.save.hint": "Tablets and the workspace will show the new look. Families' books do not change. It is free.",
   "cs.brand.preview": "How it looks on the tablet",

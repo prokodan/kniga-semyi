@@ -66,8 +66,9 @@ export interface CulturePack {
    */
   hidden?: true;
   /**
-   * Л2d (#1309): пакет на /start только при включённом флаге (ua — вместе с рассказом по-украински, флаг spoken_uk).
+   * Л2d (#1309): пакет на /start только при включённом флаге (ua — вместе с рассказом по-украински, флаг spoken_uk;
+   * А5: tr — с рассказом по-турецки, флаг spoken_tr).
    * Флаг выключен — как `hidden`. Не путать с `hidden`: тот прячет пакет всегда.
    */
-  startFlag?: "spoken_uk";
+  startFlag?: "spoken_uk" | "spoken_tr";
 }

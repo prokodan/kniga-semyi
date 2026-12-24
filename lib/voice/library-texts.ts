@@ -149,6 +149,9 @@ export function splitSyncFillers<T extends { kind: string; ref: string }>(items:
   return { main: items.filter((t) => !isSyncFiller(t)), sync: items.filter(isSyncFiller) };
 }
 
+/** А5: слои традиций, чьи вопросы озвучены после всего остального, — в конце списка, чтобы порядок прежних клипов не сдвинулся. */
+const LATE_PACKS: readonly string[] = ["tr"];
+
 export function libraryTexts(): LibraryText[] {
   if (cached) return cached;
   const out = new Map<string, LibraryText>();
@@ -158,7 +161,7 @@ export function libraryTexts(): LibraryText[] {
     const key = textKey(t);
     if (!out.has(key)) out.set(key, { key, text: t, kind, ref, ...(lang ? { lang } : {}) });
   };
-  const layers = Object.keys(CULTURE_PACKS);
+  const layers = Object.keys(CULTURE_PACKS).filter((l) => !LATE_PACKS.includes(l)); // порядок прежних клипов не меняется
   const combos: string[][] = [["general"], ...layers.map((l) => ["general", l])];
   for (const packs of combos) {
     for (const v2 of [true, false]) {
@@ -234,6 +237,15 @@ export function libraryTexts(): LibraryText[] {
     addLang(lang);
     for (const t of introTexts(lang)) add(t.text, "bridge", `${lang}:${t.ref}`, lang);
   }
+  // А5: слои после ТР4 (tr) — вопросы слоя на всех языках с голосом и по-русски, в самом конце
+  for (const pack of LATE_PACKS) {
+    const own = CULTURE_PACKS[pack]!.ops.flatMap((op) => (op.op === "add" ? [op.question.id] : op.op === "reword" ? [op.id] : []));
+    for (const id of own) {
+      const ru = packQuestionText([pack], id, "ru");
+      if (ru) add(ru, "question", `${id}-${pack}`);
+    }
+    for (const lang of voiced) for (const id of own) add(packQuestionText([pack], id, lang) ?? "", "question", `${lang}:${id}-${pack}`, lang);
+  }
   cached = [...out.values()];
   return cached;
 }
@@ -296,4 +308,12 @@ export function libraryCounts(): Record<PhraseLang, number> {
   const out: Record<PhraseLang, number> = { ru: 0, kk: 0, ko: 0, en: 0, uk: 0, tr: 0 };
   for (const t of libraryTexts()) out[t.lang ?? "ru"] += 1;
   return out;
+}
+
+/**
+ * А5: фразы библиотеки по ref — «озвучить только новое»: ref целиком (`tr:hardship-06`) или хвост с дефисом (`-tr` — вопросы
+ * слоя на всех языках, и по-русски). Остальные дубли запуск не видит: не перепроверяет и не переделывает.
+ */
+export function textsByRef(refs: readonly string[]): LibraryText[] {
+  return libraryTexts().filter((t) => refs.some((r) => (r.startsWith("-") ? t.ref.endsWith(r) : t.ref === r)));
 }

@@ -84,6 +84,8 @@ export const start: Record<keyof typeof RU, string> = {
   "start.v3.packs.row": "Traditions in the questions",
   "start.v3.packs.none": "none in particular",
   "start.v3.kzHint": "A Kazakh family? Add the traditions",
+  "start.v3.trHint": "A family from Türkiye? Add Turkish traditions",
+  "start.v3.uaHint": "A Ukrainian family? Add the traditions",
   "start.v3.play": "Listen to a voice sample",
   "start.v3.stop": "Stop the voice sample",
   "start.v3.voiceSoon": "voice coming soon",

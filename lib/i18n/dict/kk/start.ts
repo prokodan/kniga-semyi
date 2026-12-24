@@ -83,6 +83,8 @@ export const start: Partial<Record<keyof typeof RU, string>> = {
   "start.v3.packs.row": "Сұрақтардағы салт-дәстүрлер",
   "start.v3.packs.none": "ерекшесі жоқ",
   "start.v3.kzHint": "Қазақ отбасы ма? Салт-дәстүрді қосыңыз",
+  "start.v3.trHint": "Отбасыңыз Түркиядан ба? Түрік салт-дәстүрін қосыңыз",
+  "start.v3.uaHint": "Украин отбасы ма? Салт-дәстүрді қосыңыз",
   "start.v3.play": "Дауыс үлгісін тыңдау",
   "start.v3.stop": "Дауыс үлгісін тоқтату",
   "start.v3.voiceSoon": "дауыс жақында",

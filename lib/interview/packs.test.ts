@@ -74,10 +74,13 @@ describe("банк семьи по пакетам (#233)", () => {
     expect(s.question.id).toBe(QUESTIONS[0]!.id);
   });
 
-  it("familyPacks: флаг выключен — null; включён — пакеты семьи, пусто — general + koryo", () => {
+  it("familyPacks: флаг выключен — null; включён — пакеты семьи, не записаны — общие (А5)", () => {
     expect(familyPacks({ culture_packs: ["general", "kz"] }, false)).toBeNull();
     expect(familyPacks({ culture_packs: ["kz", "ua"] }, true)).toEqual(["general", "kz", "ua"]);
-    expect(familyPacks({ culture_packs: [] }, true)).toEqual(["general", "koryo"]);
+    expect(familyPacks({ culture_packs: [] }, true)).toEqual(["general"]);
+    expect(familyPacks({ culture_packs: null }, true)).toEqual(["general"]);
+    // записанные корейские и книга, у которой поле не прочитали, — без изменений
+    expect(familyPacks({ culture_packs: ["general", "koryo"] }, true)).toEqual(["general", "koryo"]);
     expect(familyPacks(null, true)).toEqual(["general", "koryo"]);
   });
 

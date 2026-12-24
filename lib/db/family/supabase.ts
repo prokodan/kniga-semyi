@@ -10,7 +10,7 @@ import { getObjectStore } from "../storage";
 import { ensureFamilyKeyOnCreate } from "../keys/server";
 import { newToken } from "../token-core";
 import { tokenConfig, tokenService } from "../tokens";
-import { isTokenShape, type FamilyStore, type NewFamily, type NewStory, type StorySummary } from "./types";
+import { isTokenShape, packsToWrite, type FamilyStore, type NewFamily, type NewStory, type StorySummary } from "./types";
 
 function fail(what: string, error: { message: string } | null): never {
   throw new Error(`${what}: ${error?.message ?? "нет данных"}`);
@@ -37,8 +37,9 @@ export class SupabaseFamilyStore implements FamilyStore {
         gift_date: input.gift_date,
         contact: input.contact,
         source: "family",
-        // #233: колонки миграции #230; без выбора не пишем — умолчания базы
-        ...(input.langs ? { culture_packs: input.langs.culture_packs, book_langs: input.langs.book_langs } : {}),
+        // А5: традиции пишем всегда (без выбора — общие); языки книги без выбора — умолчание базы
+        culture_packs: packsToWrite(input),
+        ...(input.langs ? { book_langs: input.langs.book_langs } : {}),
         // приглашение команды: флаги v2 (колонка #223); без приглашения не пишем — умолчание базы
         ...(input.labs?.length ? { labs: input.labs } : {}),
         // Чат 2C-1 (флаг family_region): страна рассказчика; без флага не пишем — колонки может ещё не быть

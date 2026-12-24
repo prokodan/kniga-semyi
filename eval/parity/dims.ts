@@ -48,7 +48,7 @@ export const TR_EXTRA_SETS: readonly (readonly BookLang[])[] = [
 /** ТР4: турецкие буквы — по ним видно, что текст или подпись написаны по-турецки, а не латиницей «как по-английски». */
 export const TR_LETTERS = /[çğıöşüİ]/u;
 
-export const PACKS = ["general", "koryo", "kz", "ua"] as const;
+export const PACKS = ["general", "koryo", "kz", "ua", "tr"] as const;
 export type Pack = (typeof PACKS)[number];
 
 export const FLAGS = ["book_any_lang", "interview_lang_full", "start_v3", "lang_live"] as const;
@@ -234,8 +234,8 @@ export const hasTr = (langs: readonly string[]): boolean => langs.includes("tr")
  */
 export const bookFlagsFor = (langs: readonly string[], any = true): { kk: true; any: boolean; tr: boolean } => ({ kk: true, any, tr: hasTr(langs) });
 
-/** ТР4 (#1547): флаги языков рассказа матрицы (spoken_kk / en / uk / ko включены, как раньше; spoken_tr — у рассказа по-турецки). */
-export const spokenFlagsFor = (lang: StoryLang): { kk: true; en: true; uk: true; ko: true; tr: boolean } => ({ kk: true, en: true, uk: true, ko: true, tr: lang === "tr" });
+/** ТР4 (#1547): флаги языков рассказа матрицы (spoken_kk / en / uk / ko включены, как раньше; spoken_tr — у рассказа по-турецки и у турецких традиций, А5). */
+export const spokenFlagsFor = (lang: StoryLang, pack?: Pack): { kk: true; en: true; uk: true; ko: true; tr: boolean } => ({ kk: true, en: true, uk: true, ko: true, tr: lang === "tr" || pack === "tr" });
 
 /** ТР4 (#1547): labs семьи матрицы — book_any_lang и, если в книге есть турецкий, lang_tr (как у семьи, выбравшей tr). */
 export const labsFor = (langs: readonly string[]): string[] => (hasTr(langs) ? ["book_any_lang", "lang_tr"] : ["book_any_lang"]);

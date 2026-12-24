@@ -8,13 +8,13 @@
 // — волна 2a, сборщик: порядок историй в главе = порядок пунктов; подписи-подзаголовки (§3.8 «Ритм»); пустой must → пробел;
 // — eval «Связность» (eval/assembler.ts): главы по блокам в порядке костяка.
 // Банк v1 у живых семей не меняется: новые вопросы и правки минимума — только в resolveBankV2 (ниже).
-import { applyPacks, CULTURE_PACKS, resolveBank } from "@/content/packs";
+import { applyPacks, CULTURE_PACKS, PACK_SUFFIX, resolveBank } from "@/content/packs";
 import { GENERAL_QUESTIONS_V2 } from "@/content/packs/general/questions";
 import { LIFE_BLOCKS, type LifeBlock, type Question, type SpokenLang } from "@/lib/types";
 
 export type SpineLevel = "must" | "nice";
 /** Слои культурных пакетов, которые меняют костяк (content/packs/<id>). */
-export type SpinePack = "kz" | "koryo" | "ua";
+export type SpinePack = "kz" | "koryo" | "ua" | "tr";
 /** Пол рассказчика (поле на /start — #415): для подписей и вопроса про армию. */
 export type StorytellerGender = "f" | "m";
 
@@ -395,11 +395,11 @@ export const SPINE: SpineItem[] = [
 ];
 
 /** Итого must в общем банке — 18 (5 + 2 + 2 + 2 + 2 + 1 + 2 + 2). У kz +2 (R6, T4), у koryo +1 (T4). */
-export const MUST_TOTAL = { general: 18, kz: 20, koryo: 19, ua: 18 } as const;
+export const MUST_TOTAL = { general: 18, kz: 20, koryo: 19, ua: 18, tr: 18 } as const;
 
 /** Пакеты семьи → id слоёв, которые меняют костяк. */
 function spinePacks(packs: readonly string[] | null | undefined): SpinePack[] {
-  return (packs ?? []).filter((p): p is SpinePack => p === "kz" || p === "koryo" || p === "ua");
+  return (packs ?? []).filter((p): p is SpinePack => p === "kz" || p === "koryo" || p === "ua" || p === "tr");
 }
 
 /** Уровень пункта для семьи: must, если must в общем банке или в любом её пакете. */
@@ -486,6 +486,8 @@ export interface HistoryWindow {
   questions: string[];
   /** Только у этих пакетов; нет — у всех. */
   packs?: SpinePack[];
+  /** А5: не для семей, у которых есть слои и все они отсюда (кореец в Турции с корейскими традициями — спрашиваем). */
+  notPacks?: SpinePack[];
   /** Своя память, если родился не позже (null — «практически никто»). */
   ownMaxYear: number | null;
   /** «Детство после войны» для родившихся в этом диапазоне (только война). */
@@ -494,6 +496,8 @@ export interface HistoryWindow {
   family: null | { ifHeard?: { cue: string; keywords?: string[]; block?: LifeBlock } };
   /** Как спрашивать про память семьи — формулировка из документа (смысл, а не реплика). */
   familyAsk?: string;
+  /** А5: своя формулировка для слоя — у его семей тема была другой. */
+  familyAskIn?: Partial<Record<SpinePack, string>>;
   note?: string;
 }
 
@@ -502,6 +506,8 @@ export const HISTORY_WINDOWS: HistoryWindow[] = [
     topic: "war", title: "Война 1941–1945", questions: ["hardship-02"], ownMaxYear: 1937, postwar: [1938, 1950],
     family: { ifHeard: { cue: "в рассказе уже был фронт, похоронка, трудармия", keywords: ["фронт", "похоронк", "трудармия", "трудармии", "қара қағаз"] } },
     familyAsk: "Кто из родных воевал или работал в тылу, что рассказывали?",
+    // Турция в войну почти не воевала: мобилизация и хлеб по карточкам с января 1942 (источник — docs/status/А5.md)
+    familyAskIn: { tr: "Как семья жила в годы войны, когда мужчин призывали в армию, а хлеб давали по карточкам, — что рассказывали?" },
   },
   {
     // Л2d (#1309, решение Данила 16.12): Голодомор слоя ua — по тому же окну: только «что рассказывали в семье» и только
@@ -517,7 +523,7 @@ export const HISTORY_WINDOWS: HistoryWindow[] = [
     note: "Всем koryo: не застал — «что рассказывали старшие», без условия «тема уже звучала»",
   },
   { topic: "zheltoksan", title: "Желтоқсан 1986", questions: ["hardship-kz-02"], packs: ["kz"], ownMaxYear: 1970, family: null },
-  { topic: "nineties", title: "Девяностые", questions: ["hardship-06"], ownMaxYear: 1975, family: null },
+  { topic: "nineties", title: "Девяностые", questions: ["hardship-06"], notPacks: ["tr"], ownMaxYear: 1975, family: null },
 ];
 
 /**
@@ -531,12 +537,21 @@ export function historyWindow(
   const w = HISTORY_WINDOWS.find((x) => x.topic === topic);
   if (!w) return "skip";
   if (w.packs && !w.packs.some((p) => (ctx.packs ?? []).includes(p))) return "skip";
+  const layers = (ctx.packs ?? []).filter((p) => p !== "general");
+  if (w.notPacks && layers.length > 0 && layers.every((p) => (w.notPacks as readonly string[]).includes(p))) return "skip";
   const y = ctx.birthYear ?? null;
   if (y !== null && w.ownMaxYear !== null && y <= w.ownMaxYear) return "own";
   if (y !== null && w.postwar && y >= w.postwar[0] && y <= w.postwar[1]) return "postwar_childhood";
   if (!w.family) return "skip";
   if (w.family.ifHeard && !ctx.topicHeard) return "skip";
   return "family";
+}
+
+/** Как спросить семью о том, чего рассказчик не застал: формулировка первого слоя семьи, у которого она своя, иначе общая. */
+export function familyAskFor(w: HistoryWindow, packs: readonly string[] | null | undefined): string {
+  const layers = (packs ?? []).filter((p) => p !== "general");
+  const own = layers.length === 1 ? w.familyAskIn?.[layers[0] as SpinePack] : undefined;
+  return own ?? w.familyAsk ?? "Что рассказывали старшие?";
 }
 
 /** Звучала ли тема в рассказе — по ключевым словам окна (для войны). Без ключевых слов — решает 2c (смысл, ИИ). */
@@ -584,7 +599,7 @@ export function bankFor(packs: readonly string[], spokenLang: SpokenLang, o: { b
 
 /** Пункты костяка, которые закрывает вопрос (у вопроса второго слоя «<id>-<слой>» — пункты исходного). */
 export function spineItemsForQuestion(questionId: string): SpineItem[] {
-  const base = questionId.replace(/-(kz|koryo|ua)$/, "");
+  const base = questionId.replace(PACK_SUFFIX, "");
   return SPINE.filter((i) => i.questions.includes(questionId) || i.questions.includes(base));
 }
 

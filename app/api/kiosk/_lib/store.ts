@@ -15,7 +15,7 @@ import { kioskDbStore } from "@/lib/db/api";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
 import { MemoryInterviewRepo } from "@/lib/interview/repo";
 import { familyConsents } from "@/lib/consent";
-import { againAnswers, buildQueue, KioskError, oldKioskOf, toCenterBook, toNewFamily, type KioskStore, type NewElder } from "@/lib/db/api/kiosk/core";
+import { AKNC_PACKS, againAnswers, buildQueue, KioskError, oldKioskOf, toCenterBook, toNewFamily, type KioskStore, type NewElder } from "@/lib/db/api/kiosk/core";
 
 export * from "@/lib/db/api/kiosk/core";
 
@@ -71,7 +71,7 @@ export class MemoryKioskStore implements KioskStore {
     } else {
       // centers_v1: off — прежний путь АКНЦ
       if (!oldKioskOf(orgId)) throw new KioskError("not_found", "Центр не найден");
-      res = await this.families.createFamily(toNewFamily(input));
+      res = await this.families.createFamily(toNewFamily(input, AKNC_PACKS));
       this.families.families.get(res.family.id)!.source = "kiosk";
     }
     const f = this.families.families.get(res.family.id)!;

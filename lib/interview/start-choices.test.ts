@@ -24,6 +24,7 @@ import {
   textOnlyQuestions,
   traditionChoices,
   traditionsShort,
+  packHint,
 } from "./start-choices";
 
 describe("анкета /start (#233)", () => {
@@ -216,13 +217,40 @@ describe("Л2d (#1309): рассказ по-английски и по-укра�
     expect(() => parseStartChoices({ packs: ["ua"], spoken: "uk", book: "ru" }, true, { kk: true, en: true })).toThrow(StartChoiceError);
   });
 
-  it("с флагами — варианты есть; uk добавляет пакет ua сам; ?pack=ua отмечается", () => {
+  it("с флагами — варианты есть; традиции — только выбранные (А5); ?pack=ua отмечается", () => {
     expect(spokenChoicesV3(ALL).map((c) => c.id)).toEqual(expect.arrayContaining(["en", "uk", "kk"]));
     expect(traditionChoices(ALL).map((c) => c.id)).toEqual(["general", "koryo", "kz", "ua"]);
     expect(parseStartChoices({ packs: [], spoken: "en", book: "ru" }, true, ALL)).toEqual({ culture_packs: ["general"], spoken_langs: ["en"], book_langs: ["ru"] });
-    expect(parseStartChoices({ packs: [], spoken: "uk", book: "ru" }, true, ALL).culture_packs).toEqual(["general", "ua"]);
+    expect(parseStartChoices({ packs: [], spoken: "uk", book: "ru" }, true, ALL).culture_packs).toEqual(["general"]);
+    expect(parseStartChoices({ packs: ["ua"], spoken: "uk", book: "ru" }, true, ALL).culture_packs).toEqual(["general", "ua"]);
     expect(startDefaultPacks("ua", ALL)).toEqual(["ua"]);
     expect(startDefaultPacks("ua")).toEqual([]);
+  });
+
+  it("А5: турецкие традиции — только со spoken_tr; язык рассказа и традиции — разные выборы", () => {
+    const TR = { kk: true, en: true, uk: true, tr: true };
+    expect(traditionChoices(TR).map((c) => c.id)).toEqual(["general", "koryo", "kz", "ua", "tr"]);
+    expect(startDefaultPacks("tr", TR)).toEqual(["tr"]);
+    expect(startDefaultPacks("tr", ALL)).toEqual([]);
+    expect(() => parseStartChoices({ packs: ["tr"], spoken: "ru", book: "ru" }, true, ALL)).toThrow(StartChoiceError);
+    // кореец в Турции: рассказ по-турецки, традиции корейские
+    expect(parseStartChoices({ packs: ["koryo"], spoken: "tr", book: "ru" }, true, TR)).toMatchObject({ culture_packs: ["general", "koryo"], spoken_langs: ["tr"] });
+    expect(parseStartChoices({ packs: ["tr"], spoken: "ru", book: "ru" }, true, TR)).toMatchObject({ culture_packs: ["general", "tr"], spoken_langs: ["ru"] });
+  });
+
+  it("А5: традиции предлагаем строкой — по языку рассказа или стране, и только пока ничего не выбрано", () => {
+    const TR = { kk: true, uk: true, tr: true };
+    const hint = (o: Partial<Parameters<typeof packHint>[0]>) => packHint({ packs: [], spoken: "ru", country: null, on: TR, suggestKz: false, ...o })?.pack ?? null;
+    expect(hint({ spoken: "tr" })).toBe("tr");
+    expect(hint({ country: "TR" })).toBe("tr");
+    expect(hint({ country: "tr" })).toBe("tr");
+    expect(hint({ spoken: "uk" })).toBe("ua");
+    expect(hint({ suggestKz: true })).toBe("kz");
+    expect(hint({ suggestKz: true, spoken: "tr" })).toBe("tr"); // турецкий рассказ в Казахстане
+    expect(hint({ country: "DE" })).toBeNull();
+    for (const packs of [["koryo"], ["general", "koryo"], ["tr"]]) expect(hint({ packs, spoken: "tr", country: "TR" })).toBeNull();
+    // без флага spoken_tr слоя на экране нет — и предлагать нечего
+    expect(hint({ spoken: "ru", country: "TR", on: { kk: true } })).toBeNull();
   });
 
   it("сайт по-украински — рассказ по-украински и традиции ua; вопросы en / uk — с голосом (Х2), без подписи «текстом»", () => {

@@ -1,5 +1,6 @@
 // Контракты доступа семьи (FamilyStore, FamilyView, NewFamily, AccessError…) — вынесены из access.ts (А3б), чтобы адаптеры
 // lib/db/family/{supabase,sql}.ts не импортировали access.ts (там память и точка входа) — без циклов. access.ts реэкспортирует всё.
+import { normalizePacks } from "@/content/packs";
 import type { BookLang, Family, LifeBlock, SpokenLang, Story, Storyteller } from "@/lib/types";
 
 /** Токен ссылки семьи: 64 hex (два uuid без дефисов, как default в миграции). */
@@ -28,13 +29,23 @@ export interface NewFamily {
   photo: { bytes: Uint8Array; contentType: string } | null;
   /**
    * #233 (флаг culture_packs): выбор на /start — культурные пакеты, язык рассказа, языки книги.
-   * Нет — умолчания базы (general + koryo, ru + корё мар, ru,ko) = сегодняшний продукт.
+   * Нет — языки по умолчанию базы (ru + корё мар; ru,ko), а традиции — `packs`.
    */
   langs?: { culture_packs: string[]; spoken_langs: SpokenLang[]; book_langs: BookLang[] };
+  /** А5: традиции книги без анкеты (киоск, центр). Нет ни их, ни `langs` — общие вопросы (packsToWrite). */
+  packs?: readonly string[];
   /** Приглашение команды (`/start?invite=`, решение Данила 01.12): флаги v2 семье сразу → `families.labs`. Пусто — не пишем. */
   labs?: string[];
   /** Чат 2C-1 (флаг family_region): страна рассказчика (lib/family-region.ts). Нет — колонку не пишем (до миграции база без неё). */
   region?: string;
+}
+
+/**
+ * А5 (Данил 24.12): традиции новой книги пишем всегда. Не выбрали — «general», общие вопросы: умолчание колонки
+ * (`{general,koryo}`) давало корейские вопросы любой книге без анкеты.
+ */
+export function packsToWrite(input: Pick<NewFamily, "langs" | "packs">): string[] {
+  return input.langs ? [...input.langs.culture_packs] : normalizePacks(input.packs);
 }
 
 export type AudioKind = "story" | "consent";

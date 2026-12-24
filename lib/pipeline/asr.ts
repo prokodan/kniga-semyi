@@ -63,7 +63,9 @@ export interface MixedInput {
  * Русские написания казахских слов («нагашы») из подсказок убираем — пишем казахскими буквами («нағашы»).
  */
 export function mixedInput(packs: readonly string[] | null | undefined, spoken: SpokenPart | null, hints: readonly string[] | undefined): MixedInput | null {
-  const words = packAsrWords(packs);
+  // А5: рассказ по-турецки и турецкие традиции — слова слоя tr (праздники, кухня, родство), без реалий соседей по СССР.
+  // Рассказ на другом языке или другие традиции — вход прежний.
+  const words = packAsrWords(packs).length || spoken?.languageHint !== "tr" || !normalizePacks(packs).includes("tr") ? packAsrWords(packs) : [...(CULTURE_PACKS.tr?.asr ?? [])];
   if (!words.length) return null;
   const ruSpellings = new Set(KZ_HINTS_RU_WORDS);
   const base = (spoken ? spoken.hints : (hints ?? []).filter((h) => !ruSpellings.has(h))).filter((h) => h.trim() && h.length <= MAX_HINT_LEN);

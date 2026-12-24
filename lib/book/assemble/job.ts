@@ -17,6 +17,7 @@ import "server-only";
 //   #529 — имена корейской главы по словарю семьи (translate.ts): расхождение — флажок name:dict и та же пометка;
 //   #548 — «Наказ внукам» на языках книги: фразы раздела «Слова внукам» переводятся переводом главы с теми же
 //          проверками (level/behest-run.ts), результат — в scores.behest главной строки.
+import { recordedPacks } from "@/content/packs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BLOCKS } from "@/content/questions/blocks";
 import { SPINE, resolveBankV2, spineFor } from "@/content/questions/spine";
@@ -42,7 +43,7 @@ import { ALL_BOOK_LANGS, effectiveBookLangs, extraBookLangs } from "@/lib/pipeli
 import { platformStore } from "@/lib/db/staff";
 import { requiredSpellings } from "@/lib/pipeline/names";
 import { audioPartsOf } from "@/lib/pipeline/parts";
-import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type BookChapter, type BookLang, type FamilyEntity, type LifeBlock, type Story } from "@/lib/types";
+import { LIFE_BLOCKS, type BookChapter, type BookLang, type FamilyEntity, type LifeBlock, type Story } from "@/lib/types";
 import { linkDueBlocks, type LinkRow } from "@/lib/book/level/link-due";
 import { backNote, backTranslateChapter, backWeight, readBack, storedBack, type StoredBack } from "./back";
 import { TRANSLATION_POLICY } from "./translate-policy";
@@ -222,7 +223,7 @@ async function loadSource(repo: BookRepo, key: ChapterKey): Promise<Loaded | nul
   const readyAll = top.filter((s) => s.status === "ready");
   const texts = await repo.storyTexts(readyAll.map((s) => s.id));
   const entities = (await repo.sourceEntities(key.familyId)).filter((e) => !e.same_as);
-  const packs = fam.culture_packs?.length ? fam.culture_packs : [...DEFAULT_CULTURE_PACKS];
+  const packs = [...recordedPacks(fam.culture_packs)];
   const bank = new Map(resolveBankV2(packs, "ru").map((q) => [q.id, q.ru]));
   // Л4e (#1323): история на языке рассказа — без русского текста; её текст — оригинал (строка is_original)
   const ownOf = new Map(readyAll.map((raw) => [raw.id, storyOriginal(withStoryTexts(raw, texts), texts)]));

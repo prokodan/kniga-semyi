@@ -8,8 +8,8 @@
 import type { AiRouter } from "@/lib/ai/router";
 import { AiUnavailableError, type AiInput, type AiOutput } from "@/lib/ai/types";
 import { GENERAL_MIXED_ASR } from "@/content/packs/general/asr";
-import { normalizePacks, packQuestionText } from "@/content/packs";
-import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type LifeBlock, type Question, type Session, type SessionMode, type Story, type StoryTouched } from "@/lib/types";
+import { normalizePacks, packQuestionText, recordedPacks } from "@/content/packs";
+import { LIFE_BLOCKS, type LifeBlock, type Question, type Session, type SessionMode, type Story, type StoryTouched } from "@/lib/types";
 import { addedByUpgrade, canUpgrade, chapterNumber, chapterOf, profileOf, upgradeNotice, type Edition } from "@/content/editions";
 import { bankForEdition, bankForPacks, type BlockTitle, type QuestionBank } from "./bank";
 import {
@@ -495,7 +495,7 @@ export function createInterview(deps: InterviewDeps) {
         const current = st.current_question_id ? full.get(st.current_question_id) : undefined;
         const at = current ? LIFE_BLOCKS.indexOf(current.block) : LIFE_BLOCKS.length;
         const started = (b: LifeBlock) => LIFE_BLOCKS.indexOf(b) < at || (st.covered_blocks ?? []).includes(b);
-        const added = addedByUpgrade(prev, got.edition, full.all(), st.packs?.length ? st.packs : DEFAULT_CULTURE_PACKS)
+        const added = addedByUpgrade(prev, got.edition, full.all(), recordedPacks(st.packs))
           .map((a) => ({ block: a.block, count: a.ids.filter((id) => !isClosed(st, id)).length }))
           .filter((a) => a.count > 0 && started(a.block));
         st.edition_added = added.length ? added : null;
@@ -531,7 +531,7 @@ export function createInterview(deps: InterviewDeps) {
       const stories = await toldStories(who.storytellerId);
       if (!stories) return;
       const confirmed = deps.repo.confirmedNames ? await deps.repo.confirmedNames(who.storytellerId) : [];
-      const sp = { packs: normalizePacks(spine.packs?.length ? spine.packs : DEFAULT_CULTURE_PACKS), spine };
+      const sp = { packs: normalizePacks(recordedPacks(spine.packs)), spine };
       const hadNone = spine.children === "none";
       recheckSpine(spine, stories, confirmed);
       const bank = coreBank(st.packs);
@@ -618,7 +618,7 @@ export function createInterview(deps: InterviewDeps) {
     };
     markHeard(told, heardBefore(answers ?? [], events ?? []));
     return {
-      packs: normalizePacks(own?.length ? own : DEFAULT_CULTURE_PACKS),
+      packs: normalizePacks(recordedPacks(own)),
       gender: card?.gender ?? last?.gender ?? null,
       birth_year: card?.birthYear ?? last?.birth_year ?? null,
       // QA-аудит 04.12, п. 1.3: место рождения из анкеты — известное, уточнение о нём не задаём

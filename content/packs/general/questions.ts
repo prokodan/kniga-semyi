@@ -331,9 +331,9 @@ export const V2_NEW_QUESTIONS: { after: string; question: PackQuestion }[] = [
         ru: "Как ваша семья пережила девяностые? Что тогда помогало?",
         ko: "1990년대를 가족이 어떻게 견디셨어요? 그때 무엇이 힘이 되었어요?",
         kk: "Тоқсаныншы жылдарды отбасыңыз қалай өткерді? Сол кезде не көмектесті?",
-        en: "How did your family get through the 1990s? What helped you then?",
+        en: "How did your family live in the 1990s? What helped you in those years?",
         uk: "Як ваша родина пережила дев’яності? Що тоді допомагало?",
-        tr: "Aileniz doksanlı yılları nasıl atlattı? O zaman size ne yardımcı oldu?",
+        tr: "Aileniz doksanlı yıllarda nasıl yaşadı? O yıllarda size neler destek oldu?",
       },
       // Минимума в документе нет — черновик по образцу hardship-01 / -05 (#425) утверждён Владом 01.12 без правок (#450):
       // пункты совпадают со слотами H6 в content/questions/spine.ts («как жила семья», «что или кто помогал»).

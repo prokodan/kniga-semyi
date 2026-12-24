@@ -23,11 +23,26 @@ import {
   spineItemsForQuestion,
   spineOrder,
   topicHeardByKeywords,
+  familyAskFor,
+  HISTORY_WINDOWS,
 } from "./spine";
 
-const PACK_SETS = [["general"], ["general", "kz"], ["general", "koryo"], ["general", "ua"], ["general", "kz", "ua"]] as const;
+const PACK_SETS = [["general"], ["general", "kz"], ["general", "koryo"], ["general", "ua"], ["general", "tr"], ["general", "kz", "ua"]] as const;
 const KK_INFORMAL = /(^|[^\p{L}])(сен|сенің|саған|сені|сенде|сенен|сенімен|сенсің|сендер)(?=[^\p{L}]|$)/iu;
 const mustCount = (packs: readonly string[]) => spineFor(packs).filter((i) => i.level === "must").length;
+
+describe("А5: исторические темы и турецкие традиции", () => {
+  const w = (topic: "war" | "nineties", packs: string[], birthYear = 1950) => historyWindow(topic, { birthYear, packs, topicHeard: true });
+  it("девяностые не спрашиваем семью, у которой только турецкие традиции; общие, корейские и смешанные — как было", () => {
+    expect(w("nineties", ["general", "tr"])).toBe("skip");
+    for (const packs of [["general"], ["general", "koryo"], ["general", "koryo", "tr"], ["general", "kz"], ["general", "ua"]]) expect(w("nineties", packs), packs.join("+")).toBe("own");
+  });
+  it("война: у турецкой семьи — мобилизация и карточки, у остальных — прежний вопрос", () => {
+    const war = HISTORY_WINDOWS.find((x) => x.topic === "war")!;
+    expect(familyAskFor(war, ["general", "tr"])).toMatch(/карточк/);
+    for (const packs of [null, ["general"], ["general", "koryo"], ["general", "koryo", "tr"]]) expect(familyAskFor(war, packs)).toBe(war.familyAsk);
+  });
+});
 
 describe("костяк: состав из документа", () => {
   it("8 глав, порядок блоков = карта жизни, пункты блока идут подряд", () => {

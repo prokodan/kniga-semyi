@@ -33,9 +33,9 @@ export function spokenOnFrom(on: (flag: "spoken_kk" | "spoken_en" | "spoken_uk" 
 
 /**
  * Пакет можно выбрать на /start: каркасы (`hidden`, Д7a) не предлагаем — они остаются в реестре для семей, где уже выбраны.
- * Л2d: пакет с `startFlag` (ua) — только при его флаге (spoken_uk).
+ * Л2d: пакет с `startFlag` — только при его флаге (ua — spoken_uk; А5: tr — spoken_tr).
  */
-export const isStartPack = (id: string, on?: SpokenOn): boolean => packOnStart(id, (f) => f === "spoken_uk" && onOf(on).uk);
+export const isStartPack = (id: string, on?: SpokenOn): boolean => packOnStart(id, (f) => (f === "spoken_uk" ? onOf(on).uk : onOf(on).tr));
 
 export function packChoices(on?: SpokenOn): Choice[] {
   return Object.values(CULTURE_PACKS)
@@ -50,15 +50,15 @@ export const SPOKEN_CHOICES = [
   // #300: только с флагом spoken_kk (spokenChoices); вопросы звучат и показываются по-казахски (#234), пока нет готового клипа — по-русски
   { id: "kk", langs: ["kk"], label: "По-казахски", pack: "kz" },
   // Л2d (#1309): только с флагами spoken_en / spoken_uk; вопросы — текстом на языке рассказа (голоса нет до Л3).
-  // По-английски — для диаспоры, с любыми традициями; по-украински — вместе с пакетом ua (parseStartChoices добавит его сам)
+  // По-английски и по-украински — с любыми традициями (А5: пакет ua предлагаем, но сами не добавляем)
   { id: "en", langs: ["en"], label: "По-английски" },
   { id: "uk", langs: ["uk"], label: "По-украински", pack: "ua" },
   // Л8d (#1201, решение Данила 18.12): только с флагом spoken_ko; рассказ целиком по-корейски, пакет традиций не добавляется.
   // `pack` — только для прежней формы /start (spokenChoices: вариант уместен корё-сарам, как «ru,koryo»); в карточке v3 и
   // листе «Вопросы» (spokenChoicesV3) — без привязки к традициям. Корё мар — по-прежнему «ru,koryo».
   { id: "ko", langs: ["ko"], label: "По-корейски", pack: "koryo" },
-  // ТР2 (#1540, решение Данила 19.12): только с флагом spoken_tr; рассказ целиком по-турецки, своего пакета традиций нет
-  // (как у en — с любыми традициями); вопросы — текстом на турецком (голос — ТР4)
+  // ТР2 (#1540, решение Данила 19.12): только с флагом spoken_tr; рассказ целиком по-турецки, с любыми
+  // традициями: турецкие (пакет tr, А5) карточка предлагает строкой, но не добавляет сама
   { id: "tr", langs: ["tr"], label: "По-турецки" },
 ] as const satisfies readonly { id: string; langs: readonly SpokenLang[]; label: string; hint?: string; pack?: string }[];
 
@@ -148,18 +148,18 @@ export function parseStartChoices(
   trOn = false,
 ): { culture_packs: string[]; spoken_langs: SpokenLang[]; book_langs: BookLang[] } {
   // Д7a: пакеты-каркасы (`hidden`) форма не шлёт — новой семье их не выдаём; у существующих семей они продолжают работать.
-  // Л2d: ua — только с флагом spoken_uk
+  // Л2d / А5: ua — только с флагом spoken_uk, tr — со spoken_tr
   const known = new Set(["general", ...Object.keys(CULTURE_PACKS).filter((id) => isStartPack(id, spokenKkOn))]);
   const bad = input.packs.find((p) => !known.has(p));
   if (bad) throw new StartChoiceError("Такого варианта «Кто ваша семья?» нет — обновите страницу");
-  let culture_packs = normalizePacks(input.packs);
+  // А5 (Данил 24.12: «Язык рассказа и традиции — разные выборы»): традиции — ровно те, что выбрала семья. Прежде рассказ
+  // по-украински добавлял пакет ua сам (решение 16.12), и корейская семья с украинским языком слышала чужие праздники.
+  const culture_packs = normalizePacks(input.packs);
   const defaults = defaultsFor(culture_packs, kkOn);
   const spokenId = input.spoken || defaults.spoken;
   // #300: «По-казахски» без флага spoken_kk не принимаем (на форме его нет); Л2d — так же en / uk без своих флагов
   const spoken = spokenFlagged(spokenId, spokenKkOn) ? undefined : SPOKEN_CHOICES.find((c) => c.id === spokenId);
   if (!spoken) throw new StartChoiceError("Выберите, на каком языке удобнее рассказывать");
-  // Л2d (решение Данила 16.12): рассказ по-украински — вместе с пакетом ua
-  if (spoken.id === "uk" && !culture_packs.includes("ua")) culture_packs = normalizePacks([...culture_packs, "ua"]);
   if (anyOn) return { culture_packs, spoken_langs: [...spoken.langs], book_langs: parseAnyBook(input.book || defaults.book, kkOn, trOn) };
   const book = bookChoices(kkOn).find((c) => c.id === (input.book || defaults.book));
   if (!book) throw new StartChoiceError("Выберите, на каких языках будет книга");
@@ -262,7 +262,7 @@ export function bookChoicesV3(kkOn: boolean, anyOn = false, trOn = false): Choic
   return bookChoices(kkOn, anyOn, trOn).filter((c) => c.id.split(",").every((l) => canBook(l)));
 }
 
-/** Традиции в листе: «без особых» (general) и слои реестра пакетов без каркасов; Л2d: ua — с флагом spoken_uk. */
+/** Традиции в листе: «без особых» (general) и слои реестра пакетов без каркасов; ua — с флагом spoken_uk, tr — со spoken_tr. */
 export function traditionChoices(on?: SpokenOn): Choice[] {
   return [
     {
@@ -272,6 +272,22 @@ export function traditionChoices(on?: SpokenOn): Choice[] {
     },
     ...packChoices(on),
   ];
+}
+
+/** А5: какие традиции предложить строкой под карточкой — слой и ключ словаря. */
+export type PackHint = { pack: "tr"; key: "start.v3.trHint" } | { pack: "ua"; key: "start.v3.uaHint" } | { pack: "kz"; key: "start.v3.kzHint" };
+
+/**
+ * А5: традиции только предлагаем — строкой «Семья из Турции? Добавьте традиции», пока семья ничего не выбрала. Сначала — по
+ * языку рассказа, затем по стране рассказчика; Казахстан — прежнее правило (`suggestKz`). Слой закрыт флагом — не предлагаем.
+ */
+export function packHint(o: { packs: readonly string[]; spoken: string; country: string | null | undefined; on: SpokenOn; suggestKz: boolean }): PackHint | null {
+  if (o.packs.some((p) => p !== "general")) return null;
+  const country = (o.country ?? "").toUpperCase();
+  if (o.spoken === "tr" && isStartPack("tr", o.on)) return { pack: "tr", key: "start.v3.trHint" };
+  if (o.spoken === "uk" && isStartPack("ua", o.on)) return { pack: "ua", key: "start.v3.uaHint" };
+  if (country === "TR" && isStartPack("tr", o.on)) return { pack: "tr", key: "start.v3.trHint" };
+  return o.suggestKz ? { pack: "kz", key: "start.v3.kzHint" } : null;
 }
 
 /** Первое разрешённое из списка (иначе — первое из вариантов). */

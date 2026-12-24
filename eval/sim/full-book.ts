@@ -3,7 +3,7 @@
 //   npm run sim -- --persona pak --full-book
 // «Собранная глава» в симуляторе — раздел, который интервью уже закрыло: пробелы считает та же функция, что у сборщика
 // (lib/book/assemble/source.ts chapterGaps), по рассказам на эту минуту. Сборщик настоящих глав здесь не вызывается.
-import { normalizePacks } from "@/content/packs";
+import { normalizePacks, PACK_SUFFIX } from "@/content/packs";
 import { chapterGaps } from "@/lib/book/assemble/source";
 import type { QuestionBank } from "@/lib/interview/bank";
 import { GAPS_PER_SESSION, gapKey, isHeavyItem, type ChapterGapsRow } from "@/lib/interview/gaps";
@@ -71,7 +71,7 @@ export function fullBookStats(o: {
   const packs = packsOf(o.packs);
   const spine = o.state.spine ?? {};
   const stories = [...o.repo.stories.values()].filter((s) => s.storyteller_id === o.storytellerId && live(s));
-  const base = (id: string) => id.replace(/-(kz|koryo|ua)$/, "");
+  const base = (id: string) => id.replace(PACK_SUFFIX, "");
   const told = (questions: readonly string[]) => stories.some((s) => s.question_id && (questions.includes(s.question_id) || questions.includes(base(s.question_id))));
   const skipped = new Set((o.state.skipped_question_ids ?? []).map(base));
 
