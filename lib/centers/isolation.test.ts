@@ -34,6 +34,7 @@ const RAW = /\bsource["'`]?\]?\)?\s*(?:[!=]==?|,\s*["'`]=["'`]\s*,|,)\s*["'`]kio
  */
 const ALLOWED = new Set([
   "lib/centers/books.ts",
+  "lib/source-rules.ts", // А2: правило по источнику открывает допы книге АКНЦ
   "lib/db/centers/query.ts",
   "lib/db/centers/sql.ts",
   "lib/db/centers/handover/sql.ts",
