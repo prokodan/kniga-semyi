@@ -30,6 +30,7 @@ osmotr("8-10 8-13 8-14 8-15 8-19 Новый человек: пустая оче�
   }, { page: k });
   await osm.check("Страна, где мы пока не работаем: объяснение без полей, книги нет", async () => {
     await k.getByTestId("kiosk-new-person").click();
+    await expect(k.getByTestId("kiosk-country")).toBeVisible();
     const list = await k.getByTestId("kiosk-country").locator("option").allTextContents();
     osm.note(`стран в списке: ${list.length}`);
     await k.getByTestId("kiosk-country").selectOption({ label: list.find((x) => /Россия/.test(x)) ?? list.at(-1)! });
@@ -43,7 +44,15 @@ osmotr("8-10 8-13 8-14 8-15 8-19 Новый человек: пустая оче�
     await card(k, "Б3-3 Ким Мария Петровна с очень длинной двойной фамилией Константинопольская-Преображенская");
     await k.locator('input[name="birthYear"]').fill("1941");
     await k.locator('input[name="birthPlace"]').fill("Выдуманный посёлок");
+    // испорченный снимок с верным расширением: что видит волонтёр
     await k.locator('input[name="photoFile"]').setInputFiles({ name: "ne-kartinka.png", mimeType: "image/png", buffer: Buffer.from("это не картинка") });
+    await k.waitForTimeout(1500);
+    osm.note(`испорченный png: «Снимок не открылся» ${await k.getByText("Снимок не открылся").count()}, картинка на карточке ${await k.getByAltText("Фото старейшины").count()}`);
+    await k.goto("/kiosk/new");
+    await card(k, "Б3-3 Ким Мария Петровна с очень длинной двойной фамилией Константинопольская-Преображенская");
+    await k.locator('input[name="birthYear"]').fill("1941");
+    await k.locator('input[name="birthPlace"]').fill("Выдуманный посёлок");
+    await k.locator('input[name="photoFile"]').setInputFiles({ name: "zametka.txt", mimeType: "text/plain", buffer: Buffer.from("это не картинка") });
     await expect(k.getByText("Снимок не открылся")).toBeVisible();
   }, { page: k });
   await osm.check("Фото: снимок на карточке, «Переснять»", async () => {
