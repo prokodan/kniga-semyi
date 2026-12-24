@@ -118,37 +118,44 @@ osmotr("Семья и рассказчик", { role: "семья", places: ["moc
     await page.waitForURL(/\/chapter\//);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   }, ["одобрить, поправить или оставить"]);
-  await osm.check("Семья: путь к оплате с книги", async () => {
-    await page.goto(`/f/${token}`);
+  await s.ekran("Снова раздел", async () => s.tap(page.locator('main a[href*="/chapter/"]').first(), "← Глава «Корни»"));
+  await s.ekran("Снова страница книги", async () => {
+    await s.tap(page.getByRole("link", { name: "← Оглавление" }).first());
+    await expect(page.getByTestId("toc")).toBeVisible();
     const pay = page.locator('main a[href*="/checkout/"]');
     osm.note(`ссылок на оплату на странице книги: ${await pay.count()}: ${(await pay.allInnerTexts()).join(" | ").replace(/\s+/g, " ").slice(0, 300)}`);
-  });
+  }, ["что делать дальше"]);
   await s.ekran("Тариф и покупки", async () => {
-    await page.goto(`/checkout/${token}/plan`);
+    await s.tap(page.locator('main a[href$="/plan"]').filter({ hasText: "Тариф и покупки" }));
     await expect(page.getByTestId("shop-row").first()).toBeVisible();
   }, ["версия книги", "цифра или печать", "что из дополнений"]);
   await s.ekran("Оплата", async () => {
-    await page.goto(`/checkout/${token}`);
+    await s.tap(page.locator("main").getByRole("link", { name: /Выбрать «Стандарт»/ }).first());
     await expect(page.getByTestId("checkout-pay")).toBeVisible();
-  }, ["версия книги", "дополнения", "есть ли код"]);
-  await s.ekran("После оплаты", async () => {
+  }, ["версия книги (ещё раз)", "печать", "есть ли код"]);
+  await s.ekran("После оплаты: дополнения", async () => {
     await s.tap(page.getByTestId("checkout-pay"));
-    await page.waitForURL(/\/extras\/|paid|pay/, { timeout: 60_000 });
-    await page.waitForLoadState("networkidle").catch(() => undefined);
+    await page.waitForURL(/\/extras\/|paid/, { timeout: 60_000 });
+    await expect(page.getByRole("link", { name: "← К книге" }).first()).toBeVisible();
   }, ["какие дополнения взять"]);
+  await s.ekran("Страница книги после оплаты", async () => {
+    await s.tap(page.getByRole("link", { name: "← К книге" }).first());
+    await expect(page.getByTestId("toc")).toBeVisible();
+  }, ["что делать дальше"]);
   await s.ekran("Книга и PDF", async () => {
-    await page.goto(`/book/${token}`);
+    await s.tap(page.locator('main a[href*="/book/"]').first(), "Книга PDF");
+    await page.waitForURL(/\/book\//);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   }, ["собирать сейчас или ждать"]);
   const open = page.getByRole("link", { name: "Открыть книгу (PDF)" });
-  await osm.check("Семья: собрать PDF", async () => {
-    const build = page.getByRole("button", { name: /^Собрать/ });
-    if (!(await open.isVisible())) await s.tap(build);
-    await expect(async () => {
-      if (!(await open.isVisible()) && (await build.isEnabled({ timeout: 1000 }).catch(() => false))) await build.click();
-      await expect(open).toBeVisible({ timeout: 20_000 });
-    }).toPass({ timeout: 120_000 });
-  });
+  const build = page.getByRole("button", { name: /^Собрать/ });
+  if (!(await open.isVisible())) await s.tap(build);
+  await expect(async () => {
+    if (!(await open.isVisible()) && (await build.isEnabled({ timeout: 1000 }).catch(() => false))) await build.click();
+    await expect(open).toBeVisible({ timeout: 20_000 });
+  }).toPass({ timeout: 120_000 });
+  await s.ekran("PDF готов", async () => undefined);
+  s.rows.at(-1)!.nazhatiya.push("Открыть книгу (PDF)");
   s.itog();
 
   // ── рассказчик вернулся на другой день
