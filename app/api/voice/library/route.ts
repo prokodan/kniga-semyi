@@ -4,6 +4,7 @@ import { env, isDatabaseConfigured, usageEnv } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { fireLibraryBatch, getLibraryJob, jobView, runCheckBatch, runJudgeBatch, runLibraryBatch } from "@/lib/voice/library-job";
 import { libraryTexts, type LibraryLang } from "@/lib/voice/library-texts";
+import type { PhraseLang } from "@/lib/interview/phrases/types";
 import { jsonResponse } from "@/lib/http/json";
 import { reportServerError } from "@/lib/observability/server";
 
@@ -35,7 +36,8 @@ function guard(req: Request): NextResponse | string {
 //   POST ?chain=1       — после пачки сама позвать следующую (кнопка «Запустить на сервере» в /admin/voice);
 //   POST ?langs=kk,tr   — Г2: только фразы этих языков (перегенерация языков, не трогая русскую библиотеку);
 //   POST ?mode=check    — Г2: только автопроверка готовых дублей, без синтеза; тело {"hashes": [...]} — эти дубли (например,
-//                         перенесённые в прод: те же хэши лежат в staging), иначе — библиотека текущего голоса (langs);
+//                         перенесённые в прод: те же хэши лежат в staging), иначе — библиотека текущего голоса (langs, в том
+//                         числе ru: [А4] русские дубли — только по звуку, придыхание и шёпот, без распознавания);
 //   POST ?mode=judge    — Г4: только оценка «звучит как носитель» (шаг voice_judge) готовых дублей без оценки; тело
 //                         {"hashes": [...]} — эти дубли (калибровка: любой язык библиотеки, в том числе ru), иначе —
 //                         библиотека текущего голоса (langs, по умолчанию — все языки не по-русски); "worst": N — худших в ответ;
@@ -50,6 +52,8 @@ function langsOf(url: URL): LibraryLang[] {
     .split(/[\s,]+/)
     .filter((l): l is LibraryLang => (LANGS as readonly string[]).includes(l));
 }
+/** [А4] mode=check: и русская библиотека (только по звуку — придыхание и шёпот). */
+const checkLangsOf = (url: URL): PhraseLang[] => [...langsOf(url), ...((url.searchParams.get("langs") ?? "").split(/[\s,]+/).includes("ru") ? (["ru"] as const) : [])];
 
 export async function POST(req: Request) {
   const secret = guard(req);
@@ -75,7 +79,8 @@ export async function POST(req: Request) {
     try {
       const body = (await req.json().catch(() => ({}))) as { hashes?: unknown };
       const hashes = Array.isArray(body.hashes) ? body.hashes.filter((h): h is string => typeof h === "string" && /^[0-9a-f]{64}$/.test(h)).slice(0, 2000) : undefined;
-      const r = await runCheckBatch({ ...(hashes?.length ? { hashes } : {}), ...(langs.length ? { langs } : {}) });
+      const only = checkLangsOf(url);
+      const r = await runCheckBatch({ ...(hashes?.length ? { hashes } : {}), ...(only.length ? { langs: only } : {}) });
       console.log(`[voice-check] проверено ${r.checked}, осталось ${r.left}, пропущено ${r.unknown}`);
       return json({ ok: true, env: usageEnv(), mode: getAiMode(), check: r, ms: Date.now() - started });
     } catch (e) {

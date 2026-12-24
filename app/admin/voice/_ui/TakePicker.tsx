@@ -1,6 +1,6 @@
 "use client";
 // «2. Библиотека»: дубли одной фразы. Нажали дубль — он выбран сразу и сохраняется в фоне (POST /api/voice/take), страница
-// не перезагружается; можно идти по фразам подряд. Что играет продукт: выбранный дубль, не выбран — первый.
+// не перезагружается; можно идти по фразам подряд. Что играет продукт: выбранный дубль, не выбран — лучший (lib/voice/best-take.ts).
 import { useEffect, useRef, useState } from "react";
 import { createTakeSaver, type TakeState } from "./take-saver";
 
@@ -22,7 +22,7 @@ async function send(key: string, take: number): Promise<{ ok: boolean; message?:
   return { ok: res.ok && j.ok === true, ...(j.message ? { message: j.message } : {}) };
 }
 
-export function TakePicker({ textKey, chosen: initial, takes }: { textKey: string; chosen: number | null; takes: TakeView[] }) {
+export function TakePicker({ textKey, chosen: initial, best, takes }: { textKey: string; chosen: number | null; best: number; takes: TakeView[] }) {
   const [chosen, setChosen] = useState<number | null>(initial);
   const [state, setState] = useState<TakeState>({ status: "idle" });
   // Очередь сохранения — одна на всё время жизни карточки. Страница может перерисоваться сама (закончилась генерация на
@@ -57,7 +57,7 @@ export function TakePicker({ textKey, chosen: initial, takes }: { textKey: strin
             type="radio"
             name={`take-${textKey}`}
             value={i}
-            checked={(chosen ?? 0) === i}
+            checked={(chosen ?? best) === i}
             onChange={() => {
               setChosen(i);
               saver.pick(i);
@@ -109,7 +109,7 @@ export function TakePicker({ textKey, chosen: initial, takes }: { textKey: strin
             : state.status === "error"
               ? state.message
               : chosen === null
-                ? "Дубль не выбран — играет первый. Нажмите на нужный: сохранится сам."
+                ? `Дубль не выбран — играет лучший: дубль ${best + 1}. Нажмите на нужный: сохранится сам.`
                 : `Играет дубль ${chosen + 1}. Нажмите на другой — сохранится сам.`}
       </p>
     </div>
