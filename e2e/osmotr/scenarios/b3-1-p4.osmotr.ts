@@ -1,6 +1,6 @@
 // Б3-1, четвёртый заход: строки области 1, где споткнулся тест или нужен второй взгляд.
 import type { Page } from "@playwright/test";
-import { agreeConsent, reloadUntil, SAVED_ANY, SAVED_WAIT } from "../../support";
+import { agreeConsent, SAVED_ANY, SAVED_WAIT } from "../../support";
 import { db, ENGLISH, mic, must, newBook, readyStories, seen } from "../b31";
 import { expect, osmotr } from "../stand";
 
@@ -13,7 +13,7 @@ async function openRecord(page: Page, token: string) {
   await page.locator('input[type="file"]').first().waitFor({ state: "attached", timeout: 40_000 });
 }
 
-osmotr("1-51 «Вписать руками»: дополнение вошло в правленую главу", { role: "рассказчик", timeoutMin: 5 }, async ({ page, osm }) => {
+osmotr("1-51 «Вписать руками»: дополнение вошло в правленую главу · повтор 2", { role: "рассказчик", timeoutMin: 5 }, async ({ page, osm }) => {
   const f = await newBook(osm, page, { what: "вписать руками" });
   const answer = "Самовар был медный, его привёз прадед.";
   const [s] = await readyStories(f, 1, { block: "childhood" });
@@ -44,7 +44,9 @@ osmotr("1-51 «Вписать руками»: дополнение вошло в
     await save();
   });
   await osm.check("Вписанное в главе, своя правка цела, плашка ушла", async () => {
-    await reloadUntil(page, async () => { await expect(page.getByRole("link", { name: /Исправить имена и даты/ })).toBeVisible({ timeout: 2_000 }); });
+    const from = Date.now();
+    await expect(page.getByRole("link", { name: /Исправить имена и даты/ })).toBeVisible({ timeout: 90_000 });
+    osm.note(`«Глава готовится» после правки: ${Math.round((Date.now() - from) / 1000)} с`);
     const now = await row();
     osm.note(`плашка после сохранения: ${now.addition_pending ? "осталась" : "ушла"}; заголовок: ${now.title}`);
     expect(now.text_ru ?? "").toContain(answer);
@@ -53,7 +55,7 @@ osmotr("1-51 «Вписать руками»: дополнение вошло в
   });
 });
 
-osmotr("1-58 Послушать рассказ при включённом files_enc: звук и перемотка", { role: "система", timeoutMin: 5 }, async ({ page, osm }) => {
+osmotr("1-58 Послушать рассказ при включённом files_enc: звук и перемотка · повтор 2", { role: "система", timeoutMin: 5 }, async ({ page, osm }) => {
   await mic(page, 8);
   await page.addInitScript(() => localStorage.setItem("ks:mic-hint-hidden", "1"));
   const f = await newBook(osm, page, { what: "звук" });
@@ -69,7 +71,8 @@ osmotr("1-58 Послушать рассказ при включённом files
   await osm.check("В главе звук отдаётся, перемотка работает", async () => {
     const [s] = await told(f.familyId);
     await page.goto(`/chapter/${s!.id}?token=${f.token}`);
-    await expect(page.getByRole("link", { name: /Исправить имена и даты/ })).toBeVisible({ timeout: 30_000 });
+    await page.getByRole("link", { name: "Открыть страницу голоса" }).click({ timeout: 30_000 });
+    await expect(page.locator("audio").first()).toBeAttached({ timeout: 30_000 });
     const src = await page.locator("audio, audio source").evaluateAll((l) => l.map((a) => a.getAttribute("src") ?? "").find(Boolean) ?? "");
     const link = src || (/\/api\/media\/[A-Za-z0-9._~%-]+/.exec(await page.content())?.[0] ?? "");
     expect(link, "ссылка на звук на странице").not.toBe("");

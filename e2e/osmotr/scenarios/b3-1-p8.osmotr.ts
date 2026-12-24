@@ -96,7 +96,7 @@ osmotr("1-26 Запись: пауза, продолжить, прослушат�
   });
 });
 
-osmotr("1-28 1-47 1-53 Файл из диктофона: рассказ в главе, голос по QR", { role: "рассказчик", timeoutMin: 6 }, async ({ page, osm }) => {
+osmotr("1-28 1-47 1-53 Файл из диктофона: рассказ в главе, голос по QR · повтор 2", { role: "рассказчик", timeoutMin: 6 }, async ({ page, osm }) => {
   const f = await newBook(osm, page, { what: "диктофон" });
   await osm.step("Выбрал запись из памяти, отправил", async () => {
     await openRecord(page, f.token);
@@ -114,7 +114,8 @@ osmotr("1-28 1-47 1-53 Файл из диктофона: рассказ в гл�
     const [s] = await told(f.familyId);
     await page.goto(`/chapter/${s!.id}?token=${f.token}`);
     await expect(page.getByRole("link", { name: /Исправить имена и даты/ })).toBeVisible({ timeout: 30_000 });
-    expect(await page.locator("audio, [aria-label*='лушать']").count()).toBeGreaterThan(0);
+    await page.getByRole("link", { name: "Открыть страницу голоса" }).click();
+    await expect(page.locator("audio, [aria-label*='лушать']").first()).toBeAttached({ timeout: 30_000 });
   });
 });
 

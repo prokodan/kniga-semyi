@@ -172,7 +172,7 @@ osmotr("6-05 6-17 Сказки из книги, старый адрес, вык�
   });
 });
 
-osmotr("6-19 6-32 Второй язык и переозвучка по 2 900 ₸, промокод на аудиокнигу · ещё раз", { role: "владелец", timeoutMin: 7 }, async ({ page, osm }) => {
+osmotr("6-19 6-32 Второй язык и переозвучка по 2 900 ₸, промокод на аудиокнигу · повтор 2", { role: "владелец", timeoutMin: 7 }, async ({ page, osm }) => {
   const f = await newBook(osm, page, { what: "второй язык", book: "ru,kk" });
   await readyStories(f, 4);
   await pay(page, f, "digital-2");
@@ -186,6 +186,7 @@ osmotr("6-19 6-32 Второй язык и переозвучка по 2 900 ₸
   await osm.check("Кнопки докупок на странице тарифа", async () => { await page.goto(`/checkout/${f.token}/plan#audiobook`); await page.waitForTimeout(1_000); await page.locator("#audiobook").scrollIntoViewIfNeeded(); osm.note((await page.locator("#audiobook").innerText()).replace(/\s+/g, " ").slice(0, 500)); });
   await osm.step("Второй язык и переозвучка оплачены", async () => {
     await buyAb(page, f, "lang", "kk");
+    await readyTrack(f, "A", "ru");
     await buyAb(page, f, "redo", "ru");
     expect((await orders(f)).filter((o) => o.status === "paid").slice(-2).map((o) => o.amount_kzt)).toEqual([2_900, 2_900]);
     await abPage(page, f);
@@ -232,6 +233,76 @@ osmotr("6-23 6-24 6-27 6-28 Плеер, продолжение, скачать, 
     await page.waitForTimeout(500);
     await page.goto(`/f/${f.token}`);
     await abPage(page, f);
+    osm.note(`после возврата: глава «${await page.getByTestId("ab-now").innerText()}», дорожка ${await page.locator('[data-testid^="ab-kind-"][aria-selected="true"]').innerText()}, язык ${await page.locator('[data-testid^="ab-lang-"][aria-pressed="true"]').innerText().catch(() => "один")}`);
+    await expect(page.getByTestId("ab-resume")).toBeVisible();
+  });
+  await osm.check("6-24 «Скачать»: zip со всеми главами по порядку, .m4b", async () => {
+    const zip = page.locator('[data-testid^="ab-zip-A-"]').first();
+    await zip.scrollIntoViewIfNeeded();
+    const z = await page.request.get((await zip.getAttribute("href"))!);
+    const names = [...(await z.body()).toString("latin1").matchAll(/PK\x03\x04[\s\S]{26}([\x20-\x7e\x80-\xff]{3,80}?\.mp3)/g)].map((m) => Buffer.from(m[1]!, "latin1").toString("utf8"));
+    osm.note(`zip ${z.status()}: ${names.join(", ")}`);
+    expect(z.status()).toBe(200);
+    osm.note(`блок «Скачать»: ${(await page.getByText("Скачать", { exact: true }).first().locator("xpath=..").innerText()).replace(/\s+/g, " ")}`);
+  });
+  const share = await page.getByTestId("ab-share-url").inputValue();
+  const path = new URL(share).pathname + new URL(share).search;
+  await osm.check("6-27 Блок «Поделиться с родными»", async () => { await page.getByTestId("ab-share").scrollIntoViewIfNeeded(); await page.getByTestId("ab-share-copy").click(); await page.waitForTimeout(500); osm.note((await page.getByTestId("ab-share").innerText()).replace(/\s+/g, " ")); });
+  const guest = await osm.person();
+  await osm.step("Гость по ссылке: только аудиокнига", async () => {
+    await guest.goto(path);
+    await expect(guest.getByTestId("ab-player")).toBeVisible();
+    const html = await guest.content();
+    expect(html, "ключ книги не у гостя").not.toContain(f.token);
+    await expect(guest.locator('a[href*="/checkout/"], a[href*="/f/"]')).toHaveCount(0);
+  }, { page: guest });
+  await osm.check("6-28 Испорченная подпись: такой страницы нет", async () => { const r = await guest.goto(path.replace(/s=(.)/, (_m, c: string) => `s=${c === "A" ? "B" : "A"}`)); expect(r!.status()).toBe(404); }, { page: guest });
+  await osm.step("Отозвал ссылку", async () => { await page.getByTestId("ab-share-revoke").click(); await expect.poll(async () => { await abPage(page, f); return page.getByTestId("ab-share-url").inputValue(); }, { timeout: 20_000 }).not.toBe(share); await page.getByTestId("ab-share").scrollIntoViewIfNeeded(); });
+  await osm.check("Старая ссылка не открывается, новая работает", async () => {
+    expect((await guest.goto(path))!.status()).toBe(404);
+    const next = new URL(await page.getByTestId("ab-share-url").inputValue());
+    expect((await guest.goto(next.pathname + next.search))!.status()).toBe(200);
+  }, { page: guest });
+});
+
+osmotr("6-23 6-24 6-27 6-28 Плеер, продолжение, скачать, ссылка родным, отзыв, один язык · повтор 2", { role: "владелец", timeoutMin: 7 }, async ({ page, osm }) => {
+  okDialogs(page);
+  const f = await newBook(osm, page, { what: "плеер" });
+  await readyStories(f, 3);
+  await pay(page, f, "digital-2");
+  await buyAb(page, f);
+  await readyTrack(f, "A", "en", 40);
+  await readyTrack(f, "B", "en", 40);
+  const audio = page.getByTestId("ab-player").locator("audio");
+  await osm.step("Плеер с двумя дорожками", async () => { await abPage(page, f); await expect(page.getByTestId("ab-player")).toBeVisible(); osm.note((await seen(page)).slice(0, 700)); });
+  await osm.step("Сменил дорожку, язык и скорость", async () => {
+    await page.getByTestId("ab-kind-B").click();
+    await page.getByTestId("ab-kind-A").click();
+    await page.getByTestId("ab-speed").click();
+    await expect.poll(() => audio.evaluate((e: HTMLAudioElement) => e.playbackRate)).toBe(1.25);
+  });
+  await osm.check("Следующая глава идёт сама", async () => {
+    const now = page.getByTestId("ab-now");
+    const first = await now.innerText();
+    await page.getByTestId("ab-play").click();
+    await page.waitForTimeout(3_000);
+    osm.note(`звук: ${await audio.evaluate((e: HTMLAudioElement) => `пауза ${e.paused}, место ${e.currentTime.toFixed(1)}, длина ${e.duration}, готов ${e.readyState}, ошибка ${e.error?.code ?? "нет"}`)}`);
+    // до конца главы — перемоткой, потом ждём, что следующая пойдёт сама
+    await audio.evaluate((e: HTMLAudioElement) => { e.currentTime = Math.max(0, (e.duration || 40) - 2); });
+    await expect.poll(() => now.innerText(), { timeout: 30_000 }).not.toBe(first);
+    osm.note(`было «${first}», стало «${await now.innerText()}»`);
+    await page.waitForTimeout(2_500);
+  });
+  await osm.check("Закрыл и вернулся: «Продолжаем с места»", async () => {
+    const at = page.getByTestId("ab-player").locator("audio");
+    await page.getByTestId("ab-play").click().catch(() => undefined);
+    await at.evaluate((e: HTMLAudioElement) => { e.currentTime = 20; });
+    await page.waitForTimeout(3_000);
+    await at.evaluate((e: HTMLAudioElement) => e.pause());
+    await page.waitForTimeout(500);
+    await page.goto(`/f/${f.token}`);
+    await abPage(page, f);
+    await page.waitForTimeout(1_500);
     osm.note(`после возврата: глава «${await page.getByTestId("ab-now").innerText()}», дорожка ${await page.locator('[data-testid^="ab-kind-"][aria-selected="true"]').innerText()}, язык ${await page.locator('[data-testid^="ab-lang-"][aria-pressed="true"]').innerText().catch(() => "один")}`);
     await expect(page.getByTestId("ab-resume")).toBeVisible();
   });

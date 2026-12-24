@@ -85,7 +85,8 @@ async function n2Task(osm: Osm, admin: Page, path: string, button: string) {
 async function begin(page: Page, path: string, id: "v2" | "n2") {
   await page.goto(path);
   const start = page.getByTestId(`${id}-start`);
-  await expect(start).toBeVisible();
+  // начатое задание открывается сразу с карточки, без «Начать»
+  await expect(start.or(page.getByTestId(`${id}-card`)).or(page.getByTestId(`${id}-finish`)).first()).toBeVisible();
   await settled(page);
   await expect(async () => {
     if (await start.isVisible()) await start.click();
@@ -138,7 +139,7 @@ osmotr("12-01 Старая ссылка носителя: правка, оцен
   }, { page: admin });
 });
 
-osmotr("12-03 12-04 12-09 Задание носителю: ответы, звук, диктовка, закрыл и продолжил, итог · ещё раз", { role: "носитель", timeoutMin: 8 }, async ({ page, osm }) => {
+osmotr("12-03 12-04 12-09 Задание носителю: ответы, звук, диктовка, закрыл и продолжил, итог · повтор 2", { role: "носитель", timeoutMin: 8 }, async ({ page, osm }) => {
   const admin = await team(osm);
   const t = await osm.step("Команда создала задание «Фразы», русский, S", () => task(osm, admin), { page: admin });
   const leaks: string[] = [];
