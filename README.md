@@ -1,0 +1,37 @@
+# Осмотр: всё прошло
+
+- **Прогон:** https://github.com/prokodan/kniga-semyi/actions/runs/51668463503
+- **Место:** mock
+- **Версия продукта:** 6a38482
+- **Сценарии с ветки:** z6/b3-3-centr
+- **Сценарий × устройство:** 2, прошло 2, не прошло 0
+
+## Все шаги
+
+### ✅ 10-07 Лаборатория: меню и нажатия в карточке семьи — Компьютер
+
+Роль: лаборатория · папка `desktop/b33-a-dop-10-07-laboratoriya-menyu-i-naz`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Меню лаборатории | ✅ прошёл | 0.0 с | [01-menyu-laboratorii](desktop/b33-a-dop-10-07-laboratoriya-menyu-i-naz/01-menyu-laboratorii.jpg) [01-menyu-laboratorii-ves](desktop/b33-a-dop-10-07-laboratoriya-menyu-i-naz/01-menyu-laboratorii-ves.jpg) | КНИГА СЕМЬИ · АДМИНКА Пульт питча Выйти Вы вошли кодом на почту · роль: лаборатория Фикстура: семья Ким Вымышленный рассказчик Ким Чер Су — подписан как пример. Сброс пересоздаёт главы, уточнения, сказку, историю киоска и книгу; ссылки и QR остаются прежними. Фикстура для превью (staging) и тестов — в проде её нет (2B). Из терминала: npm run seed:fixture на локальной базе, из GitHub: Actions → seed-fixture (staging). Семья: есть Готовых глав: 7 из 7, с голосом: 0 Книга: готова, 24 стр. История киоска: есть Сбросить фикстуру Ссылки фикстуры Открывать с телефона. Токен семьи фиксированный. Семья Ким — кабинет семьи Запись следующего ответа (интервью) Глава «Откуда мы» RU \| KR + QR Голос по QR (без токена) Словарь имён семьи Книга — экран Книга — PDF Сказка для внуков Допы Оплата (демо) История с киоска АКНЦ — глава Киоск «Ли Нина» — кабинет семьи Киоск «Ли Нина» — книга, экран Киоск «Ли Ни |
+| 2 | /admin/access | ✅ прошёл | 0.1 с | [02-admin-access](desktop/b33-a-dop-10-07-laboratoriya-menyu-i-naz/02-admin-access.jpg) [02-admin-access-ves](desktop/b33-a-dop-10-07-laboratoriya-menyu-i-naz/02-admin-access-ves.jpg) | /admin: КНИГА СЕМЬИ · АДМИНКА Пульт питча Выйти Вы вошли кодом на почту · роль: лаборатория Фикстура: семья Ким Вымышленный рассказчик Ким Чер Су — подписан как пример. Сброс пересоздаёт главы, уточнения, ска |
+| 3 | Карточка семьи | ✅ прошёл | 0.2 с | [03-kartochka-sem-i](desktop/b33-a-dop-10-07-laboratoriya-menyu-i-naz/03-kartochka-sem-i.jpg) [03-kartochka-sem-i-ves](desktop/b33-a-dop-10-07-laboratoriya-menyu-i-naz/03-kartochka-sem-i-ves.jpg) | /admin/families: 1 карточка; разделы: Вернуть заказ № 1 \| Вернуть часть заказа № 1 \| Показать данные семьи \| Перевыпустить ссылку \| Удалить по обращению \| Флаги семьи · включено 5 из 36 |
+| 4 | Возврат | ✅ прошёл | 1.6 с | [04-vozvrat](desktop/b33-a-dop-10-07-laboratoriya-menyu-i-naz/04-vozvrat.jpg) [04-vozvrat-ves](desktop/b33-a-dop-10-07-laboratoriya-menyu-i-naz/04-vozvrat-ves.jpg) | ответ: Сессия истекла — введите PIN ещё раз в /admin.; адрес /admin/families |
+| 5 | Перевыпуск ссылки | ✅ прошёл | 3.4 с | [05-perevypusk-ssylki](desktop/b33-a-dop-10-07-laboratoriya-menyu-i-naz/05-perevypusk-ssylki.jpg) [05-perevypusk-ssylki-ves](desktop/b33-a-dop-10-07-laboratoriya-menyu-i-naz/05-perevypusk-ssylki-ves.jpg) | ответ: щение семьи сбой или инцидент запрос по закону исправление данных Номер обращения или issue (необязательно; без имён и контактов) У вашей роли нет прав перевыпускать ссылки семей. Перевыпустить ссылку; адрес /admin/families |
+| 6 | Удаление | ✅ прошёл | 1.5 с | [06-udalenie](desktop/b33-a-dop-10-07-laboratoriya-menyu-i-naz/06-udalenie.jpg) [06-udalenie-ves](desktop/b33-a-dop-10-07-laboratoriya-menyu-i-naz/06-udalenie-ves.jpg) | ответ: Сессия истекла — введите PIN ещё раз в /admin.; адрес /admin/families |
+| 7 | Книга открывается как раньше | ✅ прошёл | 0.2 с | [07-kniga-otkryvaetsya-kak-ran-she](desktop/b33-a-dop-10-07-laboratoriya-menyu-i-naz/07-kniga-otkryvaetsya-kak-ran-she.jpg) [07-kniga-otkryvaetsya-kak-ran-she-ves](desktop/b33-a-dop-10-07-laboratoriya-menyu-i-naz/07-kniga-otkryvaetsya-kak-ran-she-ves.jpg) |  |
+
+### ✅ 10-07 Лаборатория: меню и нажатия в карточке семьи — iPhone, вертикально
+
+Роль: лаборатория · папка `iphone/b33-a-dop-10-07-laboratoriya-menyu-i-naz`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Меню лаборатории | ✅ прошёл | 0.0 с | [01-menyu-laboratorii](iphone/b33-a-dop-10-07-laboratoriya-menyu-i-naz/01-menyu-laboratorii.jpg) [01-menyu-laboratorii-ves](iphone/b33-a-dop-10-07-laboratoriya-menyu-i-naz/01-menyu-laboratorii-ves.jpg) | КНИГА СЕМЬИ · АДМИНКА Пульт питча Выйти Вы вошли кодом на почту · роль: лаборатория Фикстура: семья Ким Вымышленный рассказчик Ким Чер Су — подписан как пример. Сброс пересоздаёт главы, уточнения, сказку, историю киоска и книгу; ссылки и QR остаются прежними. Фикстура для превью (staging) и тестов — в проде её нет (2B). Из терминала: npm run seed:fixture на локальной базе, из GitHub: Actions → seed-fixture (staging). Семья: есть Готовых глав: 7 из 7, с голосом: 0 Книга: готова, 24 стр. История киоска: есть Сбросить фикстуру Ссылки фикстуры Открывать с телефона. Токен семьи фиксированный. Семья Ким — кабинет семьи Запись следующего ответа (интервью) Глава «Откуда мы» RU \| KR + QR Голос по QR (без токена) Словарь имён семьи Книга — экран Книга — PDF Сказка для внуков Допы Оплата (демо) История с киоска АКНЦ — глава Киоск «Ли Нина» — кабинет семьи Киоск «Ли Нина» — книга, экран Киоск «Ли Ни |
+| 2 | /admin/access | ✅ прошёл | 0.1 с | [02-admin-access](iphone/b33-a-dop-10-07-laboratoriya-menyu-i-naz/02-admin-access.jpg) [02-admin-access-ves](iphone/b33-a-dop-10-07-laboratoriya-menyu-i-naz/02-admin-access-ves.jpg) | /admin: КНИГА СЕМЬИ · АДМИНКА Пульт питча Выйти Вы вошли кодом на почту · роль: лаборатория Фикстура: семья Ким Вымышленный рассказчик Ким Чер Су — подписан как пример. Сброс пересоздаёт главы, уточнения, ска |
+| 3 | Карточка семьи | ✅ прошёл | 0.3 с | [03-kartochka-sem-i](iphone/b33-a-dop-10-07-laboratoriya-menyu-i-naz/03-kartochka-sem-i.jpg) [03-kartochka-sem-i-ves](iphone/b33-a-dop-10-07-laboratoriya-menyu-i-naz/03-kartochka-sem-i-ves.jpg) | /admin/families: 1 карточка; разделы: Вернуть заказ № 1 \| Вернуть часть заказа № 1 \| Показать данные семьи \| Перевыпустить ссылку \| Удалить по обращению \| Флаги семьи · включено 5 из 36 |
+| 4 | Возврат | ✅ прошёл | 1.6 с | [04-vozvrat](iphone/b33-a-dop-10-07-laboratoriya-menyu-i-naz/04-vozvrat.jpg) [04-vozvrat-ves](iphone/b33-a-dop-10-07-laboratoriya-menyu-i-naz/04-vozvrat-ves.jpg) | ответ: Сессия истекла — введите PIN ещё раз в /admin.; адрес /admin/families |
+| 5 | Перевыпуск ссылки | ✅ прошёл | 3.4 с | [05-perevypusk-ssylki](iphone/b33-a-dop-10-07-laboratoriya-menyu-i-naz/05-perevypusk-ssylki.jpg) [05-perevypusk-ssylki-ves](iphone/b33-a-dop-10-07-laboratoriya-menyu-i-naz/05-perevypusk-ssylki-ves.jpg) | ответ: га — сразу в бот. Для утечки ссылки или по просьбе семьи. Причина Номер обращения или issue (необязательно; без имён и контактов) У вашей роли нет прав перевыпускать ссылки семей. Перевыпустить ссылку; адрес /admin/families |
+| 6 | Удаление | ✅ прошёл | 1.4 с | [06-udalenie](iphone/b33-a-dop-10-07-laboratoriya-menyu-i-naz/06-udalenie.jpg) [06-udalenie-ves](iphone/b33-a-dop-10-07-laboratoriya-menyu-i-naz/06-udalenie-ves.jpg) | ответ: Сессия истекла — введите PIN ещё раз в /admin.; адрес /admin/families |
+| 7 | Книга открывается как раньше | ✅ прошёл | 0.2 с | [07-kniga-otkryvaetsya-kak-ran-she](iphone/b33-a-dop-10-07-laboratoriya-menyu-i-naz/07-kniga-otkryvaetsya-kak-ran-she.jpg) [07-kniga-otkryvaetsya-kak-ran-she-ves](iphone/b33-a-dop-10-07-laboratoriya-menyu-i-naz/07-kniga-otkryvaetsya-kak-ran-she-ves.jpg) |  |
