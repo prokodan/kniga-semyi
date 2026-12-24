@@ -204,4 +204,5 @@ export const centersMoney = {
   "ce.log.a.book_released": "Книга вернулась на баланс",
   "ce.log.a.book_spent": "Первая глава готова, книга списана",
   "ce.log.a.balance_adjusted": "Команда memoroots изменила баланс",
+  "ce.log.a.balance_started": "Центр перешёл на баланс",
 } as const;

@@ -2,10 +2,12 @@ import "server-only";
 // Ц7 (docs/v3/CENTERS.md §8): прайс, баланс, счета и ссылки центра на Kysely. Контракт — ./types.ts, двойник — ./memory.ts.
 // Порядок замков: orgs → org_links → org_books → org_balance. Остаток меняет только lib/centers/balance.ts.
 import { addPurchased, adjust, holdBook, holdGift, releaseBook, releaseGift, spendBook, sqlLedger, takeUnit } from "@/lib/centers/balance";
-import { isOrgId } from "@/lib/centers/ids";
+import { AKNC, isOrgId } from "@/lib/centers/ids";
 import { CENTER } from "@/lib/centers/settings";
 import { unitsOf } from "@/lib/centers/units";
+import { CENTER_EXTRAS_FLAGS, CENTER_EXTRAS_LAB } from "@/lib/source-rules";
 import type { InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceRow, OrgPriceRow, OrgRow, OrgStatus } from "@/lib/types";
+import { sql } from "kysely";
 import { json, withTx, type DbOrTx, type Tx } from "../../sql/core";
 import { writeEvent } from "../sql";
 import { firstChapter, JOB, now, revokeRight } from "./returns";
@@ -246,6 +248,26 @@ export class SqlMoneyStore implements MoneyStore {
       if (org?.billing !== "balance" || !(await adjust(sqlLedger(tx), orgId, i, actor))) return false;
       await writeEvent(tx, orgId, actor, "balance_adjusted", null);
       return true;
+    });
+  }
+
+  async startBalance(orgId: string, i: { n: number; reason: string }, actor: CenterActor) {
+    if (orgId !== AKNC) return "gone" as const;
+    return withTx(this.db, async (tx) => {
+      // замок строки центра: второе нажатие ждёт первое и видит, что баланс уже включён; книга, которую создают сейчас, — до или после
+      const org = await activeOrg(tx, orgId);
+      if (!org) return "gone" as const;
+      if (org.billing === "balance") return "already" as const;
+      await tx.updateTable("orgs").set({ billing: "balance" }).where("id", "=", orgId).execute();
+      if (!(await adjust(sqlLedger(tx), orgId, { id: `start:${orgId}`, kind: "grant", unit: "book", ...i }, actor))) throw new Error("баланс центра: стартовые книги не записались");
+      // сказка и язык: метка в labs книг АКНЦ, прежние запреты киоска сняты (lib/source-rules.ts). Книгу в переезде не трогаем
+      const off = CENTER_EXTRAS_FLAGS.map((n) => `!${n}`);
+      await sql`
+        update public.families
+        set labs = (select array_agg(distinct l order by l) from unnest(labs || ${CENTER_EXTRAS_LAB}::text) as l where l <> all (${off}::text[]))
+        where source = 'kiosk' and write_locked_at is null`.execute(tx);
+      await writeEvent(tx, orgId, actor, "balance_started", null);
+      return "ok" as const;
     });
   }
 

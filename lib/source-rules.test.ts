@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 
 import { flagFor } from "./source-flag";
-import { availableBySource, SOURCE_GATED_FLAGS, sourceAllows } from "./source-rules";
+import { availableBySource, SOURCE_GATED_FLAGS, sourceAllows, withCenterExtras } from "./source-rules";
 
 const ENV = { ...process.env };
 function withEnv(flagsOn: string, fn: () => void) {
@@ -43,6 +43,16 @@ describe("правило по источнику", () => {
         expect(flagFor(n, { familyId: "f", labs: [], source: "family" })).toBe(true);
       }
     });
+  });
+
+  it("А2: книга АКНЦ после перехода на баланс — сказка и язык открыты, распознавание речи нет; без centers_v1 закрыто всё", () => {
+    const ctx = { familyId: "k", labs: withCenterExtras(["!lang_kk", "!tales_v2", "third_lang"]), source: "kiosk" as const };
+    const on = () => SOURCE_GATED_FLAGS.filter((n) => flagFor(n, ctx));
+    withEnv("*", () => expect(on()).toEqual(["lang_kk", "lang_change", "tales_v2"]));
+    withEnv("centers_v1", () => expect(on()).toEqual(["lang_kk", "lang_change", "tales_v2"]));
+    withEnv("lang_kk,lang_change", () => expect(on()).toEqual([]));
+    withEnv("*", () => expect(flagFor("lang_kk", { ...ctx, labs: [...ctx.labs, "!lang_kk"] })).toBe(false)); // команда закрыла этой семье
+    withEnv("*", () => expect(flagFor("spoken_kk", { ...ctx, source: "center" })).toBe(false));
   });
 
   it("запись «!имя» у обычной семьи по-прежнему выключает флаг", () => {

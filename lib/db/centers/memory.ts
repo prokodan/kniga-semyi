@@ -10,6 +10,7 @@ import { AKNC, isOrgId } from "@/lib/centers/ids";
 import { CENTER, SHOW_TEXT_VERSION } from "@/lib/centers/settings";
 import type { ConsentStore } from "@/lib/consent/store";
 import type { NewEntitlement } from "@/lib/payments/store";
+import { withCenterExtras } from "@/lib/source-rules";
 import type { FamilyStore } from "../family/types";
 import { MemoryLedger } from "./money/ledger";
 import { CenterBookError, type BookLock, type CenterActor, type CenterStore, type CreatedBook, type NewCenterBook, type ShowChange } from "./types";
@@ -219,6 +220,7 @@ export class MemoryCenterStore implements CenterStore {
     const f = this.deps.families().get(family.id)!;
     f.source = kiosk ? "kiosk" : "family";
     f.archive_consent = kiosk && archiveOf(show);
+    if (kiosk && org.billing === "balance") f.labs = withCenterExtras(f.labs);
     if (input.ownerId) this.deps.setOwner(f.id, input.ownerId);
     const book = this.add(orgId, {
       id,
@@ -242,6 +244,11 @@ export class MemoryCenterStore implements CenterStore {
     if (input.pay !== "family") await this.deps.grant({ family_id: f.id, sku: CENTER.bookSku, source: "org", order_id: null });
     this.log(orgId, input.actor, "book_created", book.id);
     return { repeated: false, book: structuredClone(book), family: structuredClone(f), storyteller };
+  }
+
+  /** А2: сказка и язык — всем книгам АКНЦ (MoneyStore.startBalance). */
+  openExtras(): void {
+    for (const f of this.deps.families().values()) if (isKioskSource(f.source)) f.labs = withCenterExtras(f.labs);
   }
 
   /** Ц9 (§10.2): из древа этой книги центр может записать ещё одного человека. */

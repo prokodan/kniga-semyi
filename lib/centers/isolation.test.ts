@@ -37,6 +37,7 @@ const ALLOWED = new Set([
   "lib/db/centers/query.ts",
   "lib/db/centers/sql.ts",
   "lib/db/centers/handover/sql.ts",
+  "lib/db/centers/money/sql.ts",
   "lib/db/api/kiosk/sql.ts",
   "lib/db/api/kiosk/supabase.ts",
   "lib/db/api/center/supabase.ts",

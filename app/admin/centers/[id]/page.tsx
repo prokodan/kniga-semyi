@@ -7,6 +7,7 @@ import { Notice, Section, btnCls, btnGhostCls, inputCls } from "@/components/adm
 import { StatusChip } from "@/components/center/StatusChip";
 import { dayIn } from "@/components/center/desk/Home";
 import { AKNC, isOrgId } from "@/lib/centers/ids";
+import { CENTER } from "@/lib/centers/settings";
 import { STATUS } from "@/lib/centers/status";
 import { requireCenterStore } from "@/lib/db/centers";
 import { requireDeskStore } from "@/lib/db/centers/desk";
@@ -15,7 +16,7 @@ import { REASON_CODES, REASON_RU, type ReasonCode } from "@/lib/privacy/config";
 import { one, type Search } from "../../_ui/SuperShell";
 import { centersPage } from "../_lib/gate";
 import { CentersShell } from "../_ui/CentersShell";
-import { openCabinetAction, setPinAction } from "./actions";
+import { openCabinetAction, setPinAction, startBalanceAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Центр · Книга семьи", robots: { index: false, follow: false } };
@@ -81,6 +82,28 @@ export default async function CenterAdminPage({ params, searchParams }: { params
         </form>
         {counts.managers === 0 ? <p className="pt-3 text-sm text-ink-soft">Руководителя ещё нет. Первого приглашает суперадмин со свежим кодом: в кабинете «Настройки» → «Сотрудники».</p> : null}
       </Section>
+
+      {id === AKNC && org.billing === "free" && org.status === "active" ? (
+        <Section title="Баланс" hint="Сейчас книги для АКНЦ бесплатны. Перевести на баланс может суперадмин со свежим кодом, один раз.">
+          <details data-testid="admin-center-balance">
+            <summary className="flex min-h-12 cursor-pointer items-center underline underline-offset-4">Перевести АКНЦ на баланс</summary>
+            <form action={startBalanceAction} className="flex flex-col gap-3 pt-2">
+              <input type="hidden" name="id" value={id} />
+              <ul className="list-disc pl-5 text-ink-soft">
+                <li>На балансе сразу появятся {CENTER.startBooks} книг.</li>
+                <li>Каждая новая книга возьмёт одну с баланса: в начале записи отложим, после первой главы спишем.</li>
+                <li>Когда книги кончатся, новую запись не начать, пока центр не купит ещё. Начатые книги допишут.</li>
+                <li>За прежние книги АКНЦ ничего не спишем.</li>
+                <li>Сказка и язык откроются всем книгам АКНЦ: центр покупает их себе на баланс.</li>
+              </ul>
+              <p className="text-ink-soft">Вернуть «бесплатно» кнопкой нельзя.</p>
+              <button type="submit" className={btnGhostCls}>
+                Да, перевести и добавить {CENTER.startBooks} книг
+              </button>
+            </form>
+          </details>
+        </Section>
+      ) : null}
 
       {id === AKNC ? (
         <Section title="Общий PIN" hint="Прежний вход АКНЦ по общему коду — в кабинет и на планшет. Ссылки, QR и книги от него не зависят.">

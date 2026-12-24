@@ -39,6 +39,8 @@ export const CENTER = {
   supportMs: HOUR,
   /** Осталось книг — плашка и письмо руководителям */
   lowBalance: 3,
+  /** АКНЦ при переходе на баланс получает столько книг (А2, §18) */
+  startBooks: 10,
   /** Состав книги центра (§9) */
   bookSku: "book.standard",
 } as const;

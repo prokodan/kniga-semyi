@@ -37,5 +37,23 @@ export function sourceAllows(name: FlagName, source: FamilySource): boolean {
   return !(CLOSED[source] as readonly FlagName[]).includes(name);
 }
 
+/**
+ * А2 (docs/v3/CENTERS.md §18): метка в families.labs книг АКНЦ после перехода центра на баланс. Она открывает «Сказку» и язык — их оплачивает
+ * центр (§9) или семья. Распознавание казахской речи по-прежнему закрыто. Метку ставит только MoneyStore.startBalance и создание книги
+ * АКНЦ; действует она, пока включён centers_v1 (lib/source-flag.ts): выключили — у киоска всё закрыто, как раньше.
+ */
+export const CENTER_EXTRAS_LAB = "center_extras";
+export const CENTER_EXTRAS_FLAGS = ["lang_kk", "lang_change", "tales_v2"] as const satisfies readonly SourceGatedFlag[];
+
+/** labs книги с меткой. Старые запреты киоска («!lang_kk» …) снимаем: с ними флаг остался бы выключен. */
+export function withCenterExtras(labs: readonly string[] | null | undefined): string[] {
+  const off = new Set<string>(CENTER_EXTRAS_FLAGS.map((n) => `!${n}`));
+  return [...new Set([...(labs ?? []).filter((l) => !off.has(l)), CENTER_EXTRAS_LAB])].sort();
+}
+
+/** Открыто ли книге киоска меткой то, что закрывает источник. */
+export const openedByCenter = (name: FlagName, ctx: SourceCtx): boolean =>
+  ctx.source === "kiosk" && (CENTER_EXTRAS_FLAGS as readonly FlagName[]).includes(name) && Boolean(ctx.labs?.includes(CENTER_EXTRAS_LAB));
+
 /** Контекст флага семьи: как `FlagCtx`, плюс источник (обязателен). */
 export type SourceCtx = FlagCtx & { source: FamilySource };

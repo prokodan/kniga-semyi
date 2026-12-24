@@ -194,4 +194,5 @@ export const centersMoney: Record<keyof typeof RU, string> = {
   "ce.log.a.book_released": "책이 잔액으로 돌아옴",
   "ce.log.a.book_spent": "첫 장 완성, 책 한 권 사용함",
   "ce.log.a.balance_adjusted": "memoroots 팀이 잔액을 바꿈",
+  "ce.log.a.balance_started": "센터가 잔액 방식으로 바뀜",
 };

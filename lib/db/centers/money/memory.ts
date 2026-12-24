@@ -2,6 +2,7 @@ import "server-only";
 // Ц7: прайс, баланс, счета и ссылки в памяти процесса — запуск без базы, тесты и e2e. Контракт — ./types.ts, двойник — ./sql.ts.
 // Центры, книги, ссылки, счета и журнал — те же, что у MemoryCenterStore.
 import { addPurchased, adjust, giftHeld, holdBook, holdGift, releaseBook, releaseGift, spendBook, takeUnit } from "@/lib/centers/balance";
+import { AKNC } from "@/lib/centers/ids";
 import { CENTER } from "@/lib/centers/settings";
 import { unitsOf } from "@/lib/centers/units";
 import type { InvoiceStatus, OrgBookRow, OrgInvoiceRow, OrgLinkRow } from "@/lib/types";
@@ -31,7 +32,7 @@ export class MemoryMoneyStore implements MoneyStore {
   community = new Map<string, string>();
 
   constructor(
-    private center: Pick<MemoryCenterStore, "orgs" | "events" | "rows" | "ledger" | "links" | "invoices" | "book" | "chargeFamily">,
+    private center: Pick<MemoryCenterStore, "orgs" | "events" | "rows" | "ledger" | "links" | "invoices" | "book" | "chargeFamily" | "openExtras">,
     private deps: MemoryMoneyDeps,
   ) {}
 
@@ -209,6 +210,17 @@ export class MemoryMoneyStore implements MoneyStore {
     if (this.center.orgs.get(orgId)?.billing !== "balance" || !UUID.test(i.id) || !(await adjust(this.center.ledger, orgId, i, actor))) return false;
     this.write(orgId, actor, "balance_adjusted", null);
     return true;
+  }
+
+  async startBalance(orgId: string, i: { n: number; reason: string }, actor: CenterActor) {
+    const org = orgId === AKNC ? this.active(orgId) : null;
+    if (!org) return "gone" as const;
+    if (org.billing === "balance") return "already" as const;
+    org.billing = "balance"; // до первого await: второе нажатие уже видит баланс
+    await adjust(this.center.ledger, orgId, { id: `start:${orgId}`, kind: "grant", unit: "book", ...i }, actor);
+    this.center.openExtras();
+    this.write(orgId, actor, "balance_started", null);
+    return "ok" as const;
   }
 
   /** Два вызова сразу идут по одному, как под замком строки центра в базе. */

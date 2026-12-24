@@ -5,6 +5,7 @@ import { giftHeld, holdBook, sqlLedger } from "@/lib/centers/balance";
 import { archiveOf, nextShow } from "@/lib/centers/consent";
 import { AKNC, isOrgId } from "@/lib/centers/ids";
 import { CENTER, SHOW_TEXT_VERSION } from "@/lib/centers/settings";
+import { withCenterExtras } from "@/lib/source-rules";
 import { finishFamily, insertFamily } from "../family/sql";
 import { SqlTokenRows } from "../family/tokens-sql";
 import { routedRegion } from "../index";
@@ -179,7 +180,9 @@ export class SqlCenterStore implements CenterStore {
       const show = input.show ?? { staff: false, screen: false };
       const kiosk = orgId === AKNC && !input.ownerId;
       const token = newToken();
-      const fam = await insertFamily(tx, input.family, {
+      // А2: АКНЦ уже на балансе — сказка и язык открыты и новой книге (lib/source-rules.ts)
+      const labs = kiosk && org.billing === "balance" ? { labs: withCenterExtras(input.family.labs) } : {};
+      const fam = await insertFamily(tx, { ...input.family, ...labs }, {
         token,
         dataRegion: routedRegion(org.data_region), // §3.8: книги центра живут там же, где центр
         source: kiosk ? "kiosk" : "family",
