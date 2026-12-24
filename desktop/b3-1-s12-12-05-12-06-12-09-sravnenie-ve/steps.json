@@ -1,0 +1,146 @@
+{
+ "scenario": "12-05 12-06 12-09 Сравнение версий, «Живой диалог», «Нас понимают?»",
+ "file": "b3-1-s12",
+ "role": "носитель",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Команда отправила сравнение",
+   "status": "прошёл",
+   "ms": 905,
+   "page": "/admin/languages/sandbox",
+   "shots": [
+    "01-komanda-otpravila-sravnenie.jpg",
+    "01-komanda-otpravila-sravnenie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "12-05 Две версии вслепую, выбрал «Б»",
+   "status": "прошёл",
+   "ms": 749,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "02-12-05-dve-versii-vslepuyu-vybral-b.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "12-05 Повторить завершённое нельзя",
+   "status": "прошёл",
+   "ms": 588,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "03-12-05-povtorit-zavershennoe-nel-zya.jpg"
+   ],
+   "remarks": [
+    "снова по ссылке: MEMOROOTS · КНИГА СЕМЬИ Which version sounds more alive? Thank you! Your answers help the book sound natural in your language. Email — so we can say thank you (optional) Stored encrypted only; we'll write nothing but a thank-you. Send"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "12-05 Ответ виден команде в «Языках»",
+   "status": "прошёл",
+   "ms": 162,
+   "page": "/admin/languages/en/story_book",
+   "shots": [
+    "04-12-05-otvet-viden-komande-v-yazykah.jpg",
+    "04-12-05-otvet-viden-komande-v-yazykah-ves.jpg"
+   ],
+   "remarks": [
+    "книга: сравнение Н. готово ответов 1 из 1 · 24.12, 22:57 · id 9f18cdb8 Принять сессию"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Команда отправила «Живой диалог»",
+   "status": "прошёл",
+   "ms": 683,
+   "page": "/admin/languages/en/phrases",
+   "shots": [
+    "05-komanda-otpravila-zhivoy-dialog.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "12-05 Оценил все реплики ведущего",
+   "status": "прошёл",
+   "ms": 2369,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "06-12-05-ocenil-vse-repliki-veduschego.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Команда отправила «Нас понимают?»",
+   "status": "прошёл",
+   "ms": 720,
+   "page": "/admin/languages/en/asr",
+   "shots": [
+    "07-komanda-otpravila-nas-ponimayut.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "12-06 Без согласия записи нет",
+   "status": "прошёл",
+   "ms": 619,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "08-12-06-bez-soglasiya-zapisi-net.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "12-06 Согласился, записал: видно, что услышала модель",
+   "status": "прошёл",
+   "ms": 3181,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "09-12-06-soglasilsya-zapisal-vidno-chto-usl.jpg"
+   ],
+   "remarks": [
+    "1 of 5 You may use my voice to check speech recognition. The recording isn't kept — only the text. What year were you born? Make up a short answer — the way an older person might reply. Please don't give your real personal details. 🎙 Answer by voice Here's what we heard. Correct it if it's wrong: N"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "12-06 Поправил услышанное и сохранил",
+   "status": "упал",
+   "ms": 19940,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "10-12-06-popravil-uslyshannoe-i-sohranil-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.getAttribute: Timeout 1000ms exceeded.\nCall log:\n  - waiting for getByTestId('n2-card')\n\n\nCall Log:\n- Timeout 20000ms exceeded while waiting on the predicate"
+  },
+  {
+   "n": 11,
+   "title": "12-06 Снял согласие: запись снова закрыта",
+   "status": "упал",
+   "ms": 506408,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.uncheck: Test timeout of 540000ms exceeded.\nCall log:\n  - waiting for getByTestId('n2-consent')\n"
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: TypeError: Cannot read properties of undefined (reading 'getTracks')\n    at http://localhost:3000/_next/static/chunks/25fsrvo78axi_.js:1:28420\n    at iE (http://localhost:3000/_next/static/chunks/2_h6-84uopitn.js:31:103630)\n    at uT (http://localhost:3000/_next/static/chunks/2_h6-84uopitn.",
+  "консоль: [error]  Cannot read properties of undefined (reading 'getTracks')"
+ ]
+}

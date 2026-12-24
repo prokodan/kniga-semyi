@@ -1,0 +1,57 @@
+{
+ "scenario": "12-03 12-04 12-09 Задание носителю: ответы, звук, диктовка, закрыл и продолжил, итог",
+ "file": "b3-1-s12",
+ "role": "носитель",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Команда создала задание «Фразы», русский, S",
+   "status": "прошёл",
+   "ms": 1254,
+   "page": "/admin/reviews",
+   "shots": [
+    "01-komanda-sozdala-zadanie-frazy-russkiy-s.jpg",
+    "01-komanda-sozdala-zadanie-frazy-russkiy-s-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Открыл задание, «Начать»",
+   "status": "прошёл",
+   "ms": 1039,
+   "page": "/review/<скрыто>",
+   "shots": [
+    "02-otkryl-zadanie-nachat.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "12-04 «Послушать»: звук или честное «Голоса пока нет»",
+   "status": "упал",
+   "ms": 474309,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.innerText: Test timeout of 480000ms exceeded.\nCall log:\n  - waiting for getByTestId('v2-play')\n"
+  },
+  {
+   "n": 4,
+   "title": "«Звучит нормально»",
+   "status": "упал",
+   "ms": 14,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.getAttribute: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": []
+}

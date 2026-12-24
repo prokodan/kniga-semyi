@@ -1,0 +1,134 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.177:3000
+[32m[1m✓[22m[39m Ready in 120ms
+[32m[1m✓[22m[39m Running next.config.ts took 50ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 24 стр., 215 КБ, 1013 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 850 мс
+[sql] область staff: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[languages] задание book_compare · en: сборка заглушкой ИИ — для носителей соберите моделью в песочнице
+[languages] задание dialog · en: симуляция заглушкой ИИ (бесплатно)
+[sql] область ai: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[voice] metric: [
+  {
+    "expected": "string",
+    "code": "invalid_type",
+    "path": [
+      "token"
+    ],
+    "message": "Invalid input: expected string, received undefined"
+  },
+  {
+    "code": "invalid_value",
+    "values": [
+      "synth",
+      "browser"
+    ],
+    "path": [
+      "outcome"
+    ],
+    "message": "Invalid option: expected one of \"synth\"|\"browser\""
+  },
+  {
+    "code": "invalid_value",
+    "values": [
+      "library",
+      "live",
+      "mixed"
+    ],
+    "path": [
+      "kind"
+    ],
+    "message": "Invalid option: expected one of \"library\"|\"live\"|\"mixed\""
+  }
+]
+[voice] metric: [
+  {
+    "expected": "string",
+    "code": "invalid_type",
+    "path": [
+      "token"
+    ],
+    "message": "Invalid input: expected string, received undefined"
+  },
+  {
+    "code": "invalid_value",
+    "values": [
+      "synth",
+      "browser"
+    ],
+    "path": [
+      "outcome"
+    ],
+    "message": "Invalid option: expected one of \"synth\"|\"browser\""
+  },
+  {
+    "code": "invalid_value",
+    "values": [
+      "library",
+      "live",
+      "mixed"
+    ],
+    "path": [
+      "kind"
+    ],
+    "message": "Invalid option: expected one of \"library\"|\"live\"|\"mixed\""
+  }
+]
+[tick] расписание: stories.stuck, chapters.due, chapters.queue, centers.handover, centers.charge, centers.balance_check, tales.due, payments.reconcile, families.deletion_due, keys.dek_rotate_sweep, auth.cleanup, mail.lifecycle, rod.notify, bot.alerts, quality.digest; выполнено 14/14 (chapters.queue×1, stories.stuck×1, chapters.due×1, centers.handover×1, centers.charge×1, tales.due×1, centers.balance_check×1, families.deletion_due×1, keys.dek_rotate_sweep×1, payments.reconcile×1, mail.lifecycle×1, auth.cleanup×1, bot.alerts×1, rod.notify×1); повтор 0, dead 0; осталось — дальше
+[tick] звено 1 цепочки пришло
+[tick] звено 2 цепочки пришло
+[quality-digest] ru-ko: текстов 1 → новых находок 1, слито 0
+[jobs] quality-digest ok: текстов 1/8, новых 1
+[tick] расписание: —; выполнено 1/1 (quality.digest×1); повтор 0, dead 0
+[ops] audio-compat dry: семей 0, записей 0, нужно 0, сделано 0, уже 0, открытых 0, ошибок 0
+[ops] files-reencrypt dry: семей 0, файлов 0, открытых 0, зашифровано 0, ошибок 0
+[ops] dek-rotate dry: семей 0, ротировать 0, ротировано 0, в ротации 0, заданий 0, ошибок 0
+[ops] kek-rotate eu dry: всего 3, под действующим 3, перевыпущено 0, ошибок 0, неизвестный KEK 0
+[ops] family-move plan 74b2caa7 → kz: preflight:target_unknown, файлов 0

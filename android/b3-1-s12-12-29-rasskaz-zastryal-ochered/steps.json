@@ -1,0 +1,69 @@
+{
+ "scenario": "12-29 Рассказ застрял: очередь доделала сама, безнадёжный — с понятным статусом",
+ "file": "b3-1-s12",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Семья видит, что глава ещё собирается",
+   "status": "прошёл",
+   "ms": 483,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-sem-ya-vidit-chto-glava-esche-sobiraetsy.jpg",
+    "01-sem-ya-vidit-chto-glava-esche-sobiraetsy-ves.jpg"
+   ],
+   "remarks": [
+    "В Книга: Вымышленная Мария ▾ Сохранить книгу Тестовый запуск: оплата демо, деньги не списываются. Если что-то не так — кнопка «Сообщить о проблеме» внизу страницы. Сохраните книгу в аккаунт — тогда она не потеряется, даже если сообщение со ссылкой удалится. Сделать меня владельцем КНИГА СЕМЬИ Б3-1 з"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Без открытой вкладки рассказ доделан",
+   "status": "прошёл",
+   "ms": 10,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "статус ready, перезапусков 0, ошибка нет"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "После трёх неудач — понятный статус, рассказ цел",
+   "status": "упал",
+   "ms": 8,
+   "page": "/",
+   "shots": [
+    "03-posle-treh-neudach-ponyatnyy-status-rass-upal.jpg"
+   ],
+   "remarks": [
+    "статус ready: без причины"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: \"failed\"\nReceived: \"ready\""
+  },
+  {
+   "n": 4,
+   "title": "Глава раздела обновилась сама",
+   "status": "упал",
+   "ms": 20356,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "04-glava-razdela-obnovilas-sama-upal.jpg"
+   ],
+   "remarks": [
+    "chapters.queue: done, попыток 1, итог {\"empty\":true} | chapters.due: done, попыток 1, итог {\"due\":0,\"queued\":0}",
+    "главы: нет",
+    "В Книга: Вымышленная Мария ▾ Сохранить книгу ← Оглавление ГЛАВА 1 · РАССКАЗАМИ Корни Рассказы раздела — каждый можно открыть, послушать и поправить имена и даты: Кукси у печки читать → ← Оглавление Следующая глава →"
+   ],
+   "error": "глава «Корни» готова\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: true\nReceived: false"
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,56 @@
+{
+ "scenario": "12-35 Служебные задания очереди проходят без ошибок, очередь не растёт",
+ "file": "b3-1-s12",
+ "role": "система",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Каждое задание выполнено с первого раза",
+   "status": "прошёл",
+   "ms": 51,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "audio.compat: done, попыток 1, итог {\"skipped\":\"payload\"}",
+    "region_index.write: done, попыток 1, итог {\"skipped\":\"payload\"}",
+    "ai_cache.purge: done, попыток 1, итог {\"rows\":0,\"files\":0}",
+    "chapter.refresh: done, попыток 1, итог {\"skipped\":\"payload\"}",
+    "auth.cleanup: done, попыток 1, итог {\"mail\":0,\"rate\":0,\"codes\":0,\"batches\":1,\"changes\":0,\"partial\":false,\"sessions\":0,\"transfers\":0}",
+    "jobs.cleanup: done, попыток 1, итог {\"removed\":0}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Тик по расписанию: упавших нет, очередь не копится",
+   "status": "упал",
+   "ms": 140,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "тик 200 {\"ok\":true,\"done\":14,\"scheduled\":[\"stories.stuck\",\"chapters.due\",\"chapters.queue\",\"centers.night\",\"centers.handover\",\"centers.charge\",\"centers.balance_check\",\"tales.due\",\"payments.reconcile\",\"families.deletion_due\",\"keys.dek_rotate_sweep\",\"auth.cleanup\",\"mail.lifecycle\",\"rod.notify\",\"bot.alerts\",\"quality.digest\"],\"ran\":15,\"retried\":0,\"deferred\":0,\"dead\":1,\"lost\":0,\"forwarded\":0,\"waiting\":0,\"kinds\"",
+    "пульс 200 {\"ok\":false,\"issues\":[{\"key\":\"digest_late\",\"text\":\"Сводка 09:00 не ушла к 09:15 (pg_cron bot-digest)\"}],\"kick_age_min\":1,\"kick_scheduled\":true,\"digest_scheduled\":true,\"digest_late\":true,\"env\":\"development\",\"tick_age_min\":0,\"jobs_ready\":1,\"jobs_dead_day\":1,\"ms\":9}",
+    "в очереди было 0, стало 1; упавших было 0, стало 1",
+    "упавшие: payments.reconcile: dead, попыток 1, итог null, ошибка internal: Error"
+   ],
+   "error": "expect(received).toBeLessThanOrEqual(expected)\n\nExpected: <= 0\nReceived:    1"
+  },
+  {
+   "n": 3,
+   "title": "Упавшее задание видно в пульсе",
+   "status": "прошёл",
+   "ms": 18,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "упавших за сутки 2, замечания [{\"key\":\"digest_late\",\"text\":\"Сводка 09:00 не ушла к 09:15 (pg_cron bot-digest)\"}]"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

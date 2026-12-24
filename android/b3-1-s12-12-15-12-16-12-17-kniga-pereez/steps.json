@@ -1,0 +1,211 @@
+{
+ "scenario": "12-15 12-16 12-17 Книга переезжает: читать можно, запись ждёт, чужой адрес не уводит",
+ "file": "b3-1-s12",
+ "role": "ссылка",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "12-15 Читать книгу можно",
+   "status": "прошёл",
+   "ms": 759,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-12-15-chitat-knigu-mozhno.jpg",
+    "01-12-15-chitat-knigu-mozhno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "12-15 record: «Книга переезжает»",
+   "status": "прошёл",
+   "ms": 207,
+   "page": "/moving",
+   "shots": [
+    "02-12-15-record-kniga-pereezzhaet.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ Книга переезжает Мы переносим книгу вашей семьи в новое хранилище. Это займёт 5–15 минут. Читать книгу можно и сейчас, а запись откроется сама — ничего не потеряется. Проверить ещё раз"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "12-15 checkout: «Книга переезжает»",
+   "status": "прошёл",
+   "ms": 109,
+   "page": "/moving",
+   "shots": [
+    "03-12-15-checkout-kniga-pereezzhaet.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ Книга переезжает Мы переносим книгу вашей семьи в новое хранилище. Это займёт 5–15 минут. Читать книгу можно и сейчас, а запись откроется сама — ничего не потеряется. Проверить ещё раз"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "12-15 extras: «Книга переезжает»",
+   "status": "прошёл",
+   "ms": 189,
+   "page": "/moving",
+   "shots": [
+    "04-12-15-extras-kniga-pereezzhaet.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ Книга переезжает Мы переносим книгу вашей семьи в новое хранилище. Это займёт 5–15 минут. Читать книгу можно и сейчас, а запись откроется сама — ничего не потеряется. Проверить ещё раз"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "12-15 Сервер не принимает запись: 423",
+   "status": "прошёл",
+   "ms": 20,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "423 {\"error\":\"moving\",\"message\":\"Книга переезжает — это займёт 5–15 минут. Запись откроется сама, ничего не потеряется.\"}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "12-15 «Проверить ещё раз» во время переезда: снова этот экран",
+   "status": "прошёл",
+   "ms": 3711,
+   "page": "/moving",
+   "shots": [
+    "06-12-15-proverit-esche-raz-vo-vremya-peree.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "12-15 12-17 Переезд закончился: тот же экран записи, рассказы на месте",
+   "status": "прошёл",
+   "ms": 201,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "07-12-15-12-17-pereezd-zakonchilsya-tot-zhe.jpg",
+    "07-12-15-12-17-pereezd-zakonchilsya-tot-zhe-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "12-16 Адрес возврата «https://» не уводит на другой сайт",
+   "status": "прошёл",
+   "ms": 3218,
+   "page": "/",
+   "shots": [
+    "08-12-16-adres-vozvrata-https-ne-uvodit-na.jpg",
+    "08-12-16-adres-vozvrata-https-ne-uvodit-na-ves.jpg"
+   ],
+   "remarks": [
+    "оказался на своём сайте, путь /"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "12-16 Адрес возврата «//» не уводит на другой сайт",
+   "status": "прошёл",
+   "ms": 3197,
+   "page": "/",
+   "shots": [
+    "09-12-16-adres-vozvrata-ne-uvodit-na-drugoy.jpg",
+    "09-12-16-adres-vozvrata-ne-uvodit-na-drugoy-ves.jpg"
+   ],
+   "remarks": [
+    "оказался на своём сайте, путь /"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "12-16 Адрес возврата «/ и обратная черта» не уводит на другой сайт",
+   "status": "прошёл",
+   "ms": 3193,
+   "page": "/",
+   "shots": [
+    "10-12-16-adres-vozvrata-i-obratnaya-cherta.jpg",
+    "10-12-16-adres-vozvrata-i-obratnaya-cherta-ves.jpg"
+   ],
+   "remarks": [
+    "оказался на своём сайте, путь /"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "12-16 Адрес возврата «закодированные //» не уводит на другой сайт",
+   "status": "прошёл",
+   "ms": 3264,
+   "page": "/",
+   "shots": [
+    "11-12-16-adres-vozvrata-zakodirovannye-ne-u.jpg",
+    "11-12-16-adres-vozvrata-zakodirovannye-ne-u-ves.jpg"
+   ],
+   "remarks": [
+    "оказался на своём сайте, путь /"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "12-16 Адрес возврата «табуляция между чертами» не уводит на другой сайт",
+   "status": "упал",
+   "ms": 3217,
+   "page": "/",
+   "shots": [
+    "12-12-16-adres-vozvrata-tabulyaciya-mezhdu-upal.jpg"
+   ],
+   "remarks": [
+    "оказался на evil.example, путь /; браузер пошёл на evil.example"
+   ],
+   "error": "запрос на чужой сайт\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: \"\"\nReceived: \"http://evil.example/\""
+  },
+  {
+   "n": 13,
+   "title": "12-16 Адрес возврата «перевод строки между чертами» не уводит на другой сайт",
+   "status": "упал",
+   "ms": 3227,
+   "page": "/",
+   "shots": [
+    "13-12-16-adres-vozvrata-perevod-stroki-mezh-upal.jpg"
+   ],
+   "remarks": [
+    "оказался на evil.example, путь /; браузер пошёл на evil.example"
+   ],
+   "error": "запрос на чужой сайт\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: \"\"\nReceived: \"http://evil.example/\""
+  },
+  {
+   "n": 14,
+   "title": "12-16 Адрес возврата «javascript:» не уводит на другой сайт",
+   "status": "прошёл",
+   "ms": 3329,
+   "page": "/",
+   "shots": [
+    "14-12-16-adres-vozvrata-javascript-ne-uvodi.jpg",
+    "14-12-16-adres-vozvrata-javascript-ne-uvodi-ves.jpg"
+   ],
+   "remarks": [
+    "оказался на своём сайте, путь /"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "12-16 Адрес возврата «битая кодировка» не уводит на другой сайт",
+   "status": "прошёл",
+   "ms": 3199,
+   "page": "/",
+   "shots": [
+    "15-12-16-adres-vozvrata-bitaya-kodirovka-ne.jpg",
+    "15-12-16-adres-vozvrata-bitaya-kodirovka-ne-ves.jpg"
+   ],
+   "remarks": [
+    "оказался на своём сайте, путь /"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
