@@ -1,0 +1,163 @@
+{
+ "scenario": "7-42, 7-43, 7-45, 7-46, 7-99, 7-103 Книга отложена и списана",
+ "file": "b33-c-dengi",
+ "role": "руководитель, система",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга с планшета: отложена, не списана",
+   "status": "прошёл",
+   "ms": 177,
+   "page": "/center/balance",
+   "shots": [
+    "01-kniga-s-plansheta-otlozhena-ne-spisana.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "7-103 Задание без первой главы ничего не списывает",
+   "status": "прошёл",
+   "ms": 71,
+   "page": "/center/balance",
+   "shots": [
+    "02-7-103-zadanie-bez-pervoy-glavy-nichego-n.jpg"
+   ],
+   "remarks": [
+    "{\"low\":0,\"again\":0,\"mails\":0,\"spent\":0,\"failed\":0,\"returned\":0}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "7-42 Первая глава готова: списана ровно одна, даже дважды",
+   "status": "прошёл",
+   "ms": 168,
+   "page": "/center/balance",
+   "shots": [
+    "03-7-42-pervaya-glava-gotova-spisana-rovno.jpg",
+    "03-7-42-pervaya-glava-gotova-spisana-rovno-ves.jpg"
+   ],
+   "remarks": [
+    "история: Списано Книги · 25 декабря −1 стало 4 Отложено для новой книги Книги · 25 декабря −1 стало 4 Подарила команда memoroots Книги · 25 декабря +5 стало 5"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "7-43 Отвязана до первой главы",
+   "status": "прошёл",
+   "ms": 1819,
+   "page": "/center/balance",
+   "shots": [
+    "04-7-43-otvyazana-do-pervoy-glavy.jpg",
+    "04-7-43-otvyazana-do-pervoy-glavy-ves.jpg"
+   ],
+   "remarks": [
+    "сразу после отвязки баланс 3/1",
+    "после первой главы 3/0",
+    "история: Списано Книги · 25 декабря −1 стало 3 Отложено для новой книги Книги · 25 декабря −1 стало 3 Списано Книги · 25 декабря −1 стало 4 Отложено для новой книги Книги · 25 декабря −1 стало 4 Подарила команда memoroots Книги · 25 декабря +5 стало 5; номер книги 2"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "7-46 Осталось 3: предупреждение и одно письмо",
+   "status": "прошёл",
+   "ms": 124,
+   "page": "/center/balance",
+   "shots": [
+    "05-7-46-ostalos-3-preduprezhdenie-i-odno-pi.jpg",
+    "05-7-46-ostalos-3-preduprezhdenie-i-odno-pi-ves.jpg"
+   ],
+   "remarks": [
+    "письма руководителю: [mail] console login_code | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Сводка с малым балансом",
+   "status": "прошёл",
+   "ms": 57,
+   "page": "/center",
+   "shots": [
+    "06-svodka-s-malym-balansom.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "7-103 Ночная сверка: сходится",
+   "status": "прошёл",
+   "ms": 35,
+   "page": "/center",
+   "shots": [
+    "07-7-103-nochnaya-sverka-shoditsya.jpg"
+   ],
+   "remarks": [
+    "{\"mismatches\":0}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "7-103 Ночная сверка: баланс испорчен",
+   "status": "прошёл",
+   "ms": 49,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "{\"mismatches\":1}"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "7-45 На балансе 0: подарок",
+   "status": "прошёл",
+   "ms": 81,
+   "page": "/center/links",
+   "shots": [
+    "09-7-45-na-balanse-0-podarok.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "7-45 На балансе 0: вторая книга",
+   "status": "прошёл",
+   "ms": 103,
+   "page": "/center/books/378a1c0b…/second",
+   "shots": [
+    "10-7-45-na-balanse-0-vtoraya-kniga.jpg"
+   ],
+   "remarks": [
+    "Записать ещё одного из этой семьи ← К карточке книги Книга: Пример Первоглавов Кого из древа этой книги записать следующим? Пример Братов 1938 г. р. Записать его историю"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "7-45 На балансе 0: доп «аудиокнига»",
+   "status": "прошёл",
+   "ms": 84,
+   "page": "/center/books/378a1c0b…/extras/audio",
+   "shots": [
+    "11-7-45-na-balanse-0-dop-audiokniga.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "7-45 На балансе 0: новая книга с планшета",
+   "status": "прошёл",
+   "ms": 26,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ответ 409: {\"error\":\"balance_empty\",\"message\":\"Новые книги пока нельзя начать. Скажите сотруднику центра\"}"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
