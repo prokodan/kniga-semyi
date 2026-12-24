@@ -3,6 +3,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { BookCard } from "@/components/center/books/BookCard";
+import { SetupNext } from "@/components/center/setup/SetupNext";
 import { CenterShell } from "@/components/center/Shell";
 import { CV3 } from "@/components/center/v3";
 import { centerPage } from "@/lib/centers/gate";
@@ -91,6 +92,7 @@ export default async function CenterBooksPage({ searchParams }: { searchParams: 
           </ul>
         </section>
       ) : null}
+      <SetupNext on={sp.setup} t={t} />
     </CenterShell>
   );
 }
