@@ -124,3 +124,21 @@ export async function dopisana(id: string) {
   const ids = spineFor(f!.culture_packs?.length ? f!.culture_packs : DEFAULT_CULTURE_PACKS).filter((i) => i.level === "must" && !i.newQuestion).map((i) => i.questions[0]!);
   await must("беседа", d.from("sessions").insert({ family_id: id, storyteller_id: st!.id, state: { skipped_question_ids: ids } }));
 }
+
+/** Передача книги целиком: владелец отправляет, новый владелец принимает по письму. */
+export async function peredat(osm: Osm, page: Page, b: { id: string }, novy: Page, email: string) {
+  await page.goto(`/account/books/${b.id}`);
+  await expect(page.getByTestId("transfer-form")).toBeVisible();
+  const to = page.getByTestId("transfer-to");
+  if ((await to.locator("option").count()) > 1) await to.selectOption(await akk(email));
+  await page.getByTestId("transfer-confirm").check();
+  await page.getByTestId("transfer-submit").click();
+  const l = page.getByTestId("dev-transfer-link");
+  await expect(l).toBeVisible();
+  const link = new URL((await l.getAttribute("href"))!, "http://x").pathname;
+  osm.secret(link.split("/").pop()!);
+  await novy.goto(link);
+  await expect(novy.getByTestId("transfer-lead")).toBeVisible();
+  await novy.getByTestId("transfer-accept").click();
+  await expect(novy.getByTestId("transfer-accept")).toHaveCount(0, { timeout: 30_000 });
+}
