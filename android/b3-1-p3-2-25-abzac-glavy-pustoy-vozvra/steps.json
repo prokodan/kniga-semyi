@@ -1,0 +1,57 @@
+{
+ "scenario": "2-25 Абзац главы: пустой возвращает прежний, длинный обрезан",
+ "file": "b3-1-p3",
+ "role": "соавтор",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Поправил абзац",
+   "status": "прошёл",
+   "ms": 577,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "01-popravil-abzac.jpg",
+    "01-popravil-abzac-ves.jpg"
+   ],
+   "remarks": [
+    "в поле 21 знаков; сообщение: «Ваша правка сохранена — проверьте»"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Пустой абзац возвращает прежний текст",
+   "status": "прошёл",
+   "ms": 718,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "02-pustoy-abzac-vozvraschaet-prezhniy-tekst.jpg",
+    "02-pustoy-abzac-vozvraschaet-prezhniy-tekst-ves.jpg"
+   ],
+   "remarks": [
+    "в поле 0 знаков; сообщение: «Ваша правка сохранена — проверьте»"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "4 200 знаков обычными словами: сказано, что лишнее не поместилось",
+   "status": "упал",
+   "ms": 2560,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "03-4-200-znakov-obychnymi-slovami-skazano-c-upal.jpg",
+    "03-4-200-znakov-obychnymi-slovami-skazano-c-upal-ves.jpg"
+   ],
+   "remarks": [
+    "в поле 4000 знаков; сообщение: «Ваша правка сохранена — проверьте»"
+   ],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: getByTestId('chapter-edit-result')\nExpected pattern: /длинн|4000|4 000/i\nReceived string:  \"Ваша правка сохранена — проверьте\"\nTimeout: 2000ms\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,51 @@
+{
+ "scenario": "2-27 Читатель: решения, рецепты и прямые запросы",
+ "file": "b3-1-p3",
+ "role": "читатель",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Решения: читается, кнопок правки нет",
+   "status": "прошёл",
+   "ms": 86,
+   "page": "/f/<скрыто>/decisions",
+   "shots": [
+    "01-resheniya-chitaetsya-knopok-pravki-net.jpg"
+   ],
+   "remarks": [
+    "ответ 200; кнопки и ссылки: ← Оглавление"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Рецепты: читается, кнопок правки нет",
+   "status": "прошёл",
+   "ms": 108,
+   "page": "/f/<скрыто>/recipes",
+   "shots": [
+    "02-recepty-chitaetsya-knopok-pravki-net.jpg"
+   ],
+   "remarks": [
+    "ответ 200; кнопки и ссылки: ← Б3-1 читатель решения android 51637450100"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Прямые запросы на правку — отказ",
+   "status": "прошёл",
+   "ms": 78,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "имя: 403, новое имя: 403, решение: 403, рассказ: 403"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

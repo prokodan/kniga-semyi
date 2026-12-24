@@ -1,0 +1,64 @@
+{
+ "scenario": "2-29 «Это тот же…»: в словаре, главе и на древе остался один",
+ "file": "b3-1-p3",
+ "role": "соавтор",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "«Это тот же…» → «Объединить» → «Да, объединить»",
+   "status": "прошёл",
+   "ms": 1035,
+   "page": "/f/<скрыто>/names",
+   "shots": [
+    "01-eto-tot-zhe-ob-edinit-da-ob-edinit.jpg",
+    "01-eto-tot-zhe-ob-edinit-da-ob-edinit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "После перезагрузки в словаре одна запись",
+   "status": "прошёл",
+   "ms": 168,
+   "page": "/f/<скрыто>/names",
+   "shots": [
+    "02-posle-perezagruzki-v-slovare-odna-zapis.jpg",
+    "02-posle-perezagruzki-v-slovare-odna-zapis-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "В главе одно имя, оба рассказа целы",
+   "status": "прошёл",
+   "ms": 198,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "03-v-glave-odno-imya-oba-rasskaza-cely.jpg",
+    "03-v-glave-odno-imya-oba-rasskaza-cely-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: ← Оглавление ГЛАВА 1 Корни Два соседа Кузьма Лоскутов чинил лодки. Кузьма Лоскутов играл на гармони. Поправить главу › Рассказы главы — каждый можно открыть, послушать и поправить имена и даты: Откуда мы читать → Откуда мы читать → ▶ Послушайте эту главу голосом рассказчика Все голоса главы по поряд"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Древо: второго имени нет",
+   "status": "прошёл",
+   "ms": 1725,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "04-drevo-vtorogo-imeni-net.jpg",
+    "04-drevo-vtorogo-imeni-net-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
