@@ -101,7 +101,7 @@ export const centersHandover: Record<keyof typeof RU, string> = {
   "ch.hand.wa.text": "책이 준비됐어요. 이제 가져가실 수 있어요. 링크를 열고 이메일로 로그인해 주세요: {url}",
   "ch.hand.mail": "가족 이메일",
   "ch.hand.mail.btn": "이메일 보내기",
-  "ch.hand.mail.text": "주소는 저장하지 않아요. 링크 하나로 이메일을 {n}통까지 보낼 수 있어요",
+  "ch.hand.mail.text": "주소는 저장하지 않아요. 링크 하나로 이메일을 {n}번까지 보낼 수 있어요",
   "ch.hand.revoke": "거두기",
   "ch.hand.revoke.text": "코드와 링크를 바로 쓸 수 없게 돼요. 책은 센터에 남아요.",
   "ch.hand.revoke.yes": "네, 거둘게요",
