@@ -1,0 +1,235 @@
+{
+ "scenario": "Находки: правка носителя → разбор → находка по промпту → «Предложить правку»",
+ "file": "b33-g-qfi",
+ "role": "лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Экран перед «click» getByRole('button', { name: 'Войти' })",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "01-ekran-pered-click-getbyrole-button-name.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран перед «goto» /admin/quality/checks",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin",
+   "shots": [
+    "02-ekran-pered-goto-admin-quality-checks.jpg",
+    "02-ekran-pered-goto-admin-quality-checks-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Экран перед «check» locator('input[name=pair][value=\"ru-kk\"]')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/quality/checks",
+   "shots": [
+    "03-ekran-pered-check-locator-input-name-pai.jpg",
+    "03-ekran-pered-check-locator-input-name-pai-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Экран перед «check» locator('input[name=kind][value=\"text\"]')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/quality/checks",
+   "shots": [
+    "04-ekran-pered-check-locator-input-name-kin.jpg",
+    "04-ekran-pered-check-locator-input-name-kin-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Экран перед «click» getByRole('button', { name: /Создать ссылку/ })",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/quality/checks",
+   "shots": [
+    "05-ekran-pered-click-getbyrole-button-name.jpg",
+    "05-ekran-pered-click-getbyrole-button-name-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Экран перед «goto» /review/<ссылка>",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/quality/checks",
+   "shots": [
+    "06-ekran-pered-goto-review-k0ppou-exd60ga5m.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Экран перед «click» getByTestId('review2-start')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "07-ekran-pered-click-getbytestid-review2-st.jpg",
+    "07-ekran-pered-click-getbytestid-review2-st-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Экран перед «click» getByTestId('para-error-0')",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "08-ekran-pered-click-getbytestid-para-error.jpg",
+    "08-ekran-pered-click-getbytestid-para-error-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Экран перед «click» locator('[data-paragraph=\"0\"] [data-word]').first()",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "09-ekran-pered-click-locator-data-paragraph.jpg",
+    "09-ekran-pered-click-locator-data-paragraph-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки ниже 48 px (63): «1948» 21, «жылы» 21, «жоқ» 21, «1947» 21, «жылы» 21"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Экран перед «click» getByTestId('reason-natural')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "10-ekran-pered-click-getbytestid-reason-nat.jpg",
+    "10-ekran-pered-click-getbytestid-reason-nat-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки ниже 48 px (63): «1948» 21, «жылы» 21, «жоқ» 21, «1947» 21, «жылы» 21"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Экран перед «click» getByTestId('fix-add')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "11-ekran-pered-click-getbytestid-fix-add.jpg",
+    "11-ekran-pered-click-getbytestid-fix-add-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки ниже 48 px (63): «1948» 21, «жылы» 21, «жоқ» 21, «1947» 21, «жылы» 21"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Экран перед «click» getByTestId('review2-finish')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "12-ekran-pered-click-getbytestid-review2-fi.jpg",
+    "12-ekran-pered-click-getbytestid-review2-fi-ves.jpg"
+   ],
+   "remarks": [
+    "кнопки ниже 48 px (63): «1948» 21, «жылы» 21, «жоқ» 21, «1947» 21, «жылы» 21"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "Экран перед «goto» /admin/quality/findings?pair=ru-kk",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/review/<ссылка>",
+   "shots": [
+    "13-ekran-pered-goto-admin-quality-findings.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "Экран перед «click» getByTestId('digest-now')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/quality/findings",
+   "shots": [
+    "14-ekran-pered-click-getbytestid-digest-now.jpg",
+    "14-ekran-pered-click-getbytestid-digest-now-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "Экран перед «goto» /admin/quality",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/quality/findings",
+   "shots": [
+    "15-ekran-pered-goto-admin-quality.jpg",
+    "15-ekran-pered-goto-admin-quality-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "Экран перед «click» locator('[data-finding-card]').filter({ hasText: 'түзету-iph",
+   "status": "прошёл",
+   "ms": 2,
+   "page": "/admin/quality",
+   "shots": [
+    "16-ekran-pered-click-locator-data-finding-c.jpg",
+    "16-ekran-pered-click-locator-data-finding-c-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 17,
+   "title": "Экран перед «click» getByTestId('propose-ru-kk')",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/quality",
+   "shots": [
+    "17-ekran-pered-click-getbytestid-propose-ru.jpg",
+    "17-ekran-pered-click-getbytestid-propose-ru-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "Конец готового теста",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/quality",
+   "shots": [
+    "18-konec-gotovogo-testa.jpg",
+    "18-konec-gotovogo-testa-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
