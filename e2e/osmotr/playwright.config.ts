@@ -25,6 +25,8 @@ const BEZ: Record<string, string[]> = {
   "b32-bez-menu": ["books_nav", "account_nav", "jobs_heavy", "jobs_v2", "mail_lifecycle", "rod_discount", "family_names"],
   "b32-bez-roda": ["family_tree", "rod_v1", "rod_discount"],
 };
+// 4-19: правила показа живых и детей не заданы, как в проде, — у стенда они самые открытые
+const STROGO = names.includes("b32-strogo") ? { ROD_SHOW_LIVING: "", ROD_SHOW_CHILDREN: "" } : {};
 const bez = names.flatMap((n) => BEZ[n] ?? []);
 const FLAGS_ON = E2E_PROD_MODE ? "none" : FLAG_NAMES.filter((n) => !bez.includes(n)).join(",");
 
@@ -52,7 +54,7 @@ export default defineConfig({
         url: `${baseURL}/api/health`,
         reuseExistingServer: false,
         timeout: 120_000,
-        env: { ...E2E_ENV, ...E2E_KEYS_ENV, FLAGS_ON, NEXT_TELEMETRY_DISABLED: "1" },
+        env: { ...E2E_ENV, ...E2E_KEYS_ENV, ...STROGO, FLAGS_ON, NEXT_TELEMETRY_DISABLED: "1" },
         stdout: "ignore",
         stderr: "ignore",
       }
