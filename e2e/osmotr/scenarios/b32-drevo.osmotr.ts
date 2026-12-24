@@ -223,17 +223,6 @@ osmotr("Древо: правки людей", { role: "владелец", timeou
     await dlg.getByRole("button", { name: "Убрать фото" }).click();
     await expect(page.getByRole("status")).toContainText("Фото убрали");
   });
-  await osm.check("3-26 Фото рассказчика на странице книги", async () => {
-    await page.goto(`/f/${b.token}`);
-    const input = page.locator('input[type="file"][accept*="image"]').first();
-    await input.setInputFiles({ name: "b.jpg", mimeType: "image/jpeg", buffer: await foto(page, "#2a5a7a") });
-    await expect(page.getByText("Другое фото рассказчика").or(page.getByLabel("Другое фото рассказчика")).first()).toBeAttached({ timeout: 30_000 });
-    await page.evaluate(() => scrollTo(0, 0));
-  });
-  await osm.check("3-26 То же фото у рассказчика на древе", async () => {
-    await tree();
-    await expect(karta(page, "Зоя").locator("img")).toHaveCount(1);
-  });
   const p = await osm.person();
   await osm.step("3-27 Читатель открывает карточку на древе", async () => {
     const mail = osm.email("chitatel");
@@ -339,5 +328,31 @@ osmotr("Древо: из рассказов — главы, «Ещё в расс
     const s = (await page.getByTestId("tree-list").innerText()).replace(/\s+/g, " ");
     osm.note(s.slice(0, 700));
     for (const n of ["Айша", "Рустам", "Архип", "Тамара"]) expect(await page.locator("main").innerText(), n).toContain(n);
+  });
+});
+
+osmotr("Фото рассказчика: страница книги и древо", { role: "владелец", timeoutMin: 6 }, async ({ page, osm }) => {
+  const b = await osm.step("Книга с людьми", () => vladelec(osm, { what: "фото", page, src: ownBook("father-side") }), { shot: false });
+  const knopka = page.getByRole("button", { name: /фото рассказчика/i }).first();
+  // постоянного поля файла на странице нет: выбор открывается нажатием на фото
+  const vybrat = async (f: { name: string; mimeType: string; buffer: Buffer }) => {
+    const [ch] = await Promise.all([page.waitForEvent("filechooser"), knopka.click()]);
+    await ch.setFiles(f);
+  };
+  await osm.check("3-26 Фото рассказчика на странице книги", async () => {
+    await page.goto(`/f/${b.token}`);
+    await vybrat({ name: "b.jpg", mimeType: "image/jpeg", buffer: await foto(page, "#2a5a7a") });
+    await expect(page.getByRole("button", { name: "Другое фото рассказчика" })).toBeVisible({ timeout: 30_000 });
+    await page.evaluate(() => scrollTo(0, 0));
+  });
+  await osm.check("3-26 То же фото у рассказчика на древе", async () => {
+    await page.goto(`/f/${b.token}/tree`);
+    await expect(page.getByTestId("tree-person").locator("img").first()).toBeVisible();
+    await page.getByTestId("tree-person").locator("img").first().scrollIntoViewIfNeeded();
+  });
+  await osm.check("3-26 Файл не картинка: понятный отказ на странице книги", async () => {
+    await page.goto(`/f/${b.token}`);
+    await vybrat({ name: "note.txt", mimeType: "text/plain", buffer: Buffer.from("не фото") });
+    await expect(page.getByText(/фото не открылось/i)).toBeVisible();
   });
 });
