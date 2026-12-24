@@ -1,0 +1,68 @@
+{
+ "scenario": "10-80 Находки: скрыть, вернуть, показать все · 10-81",
+ "file": "b33-a-kachestvo",
+ "role": "лаборатория",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Находки по компонентам",
+   "status": "прошёл",
+   "ms": 210,
+   "page": "/admin/quality/findings",
+   "shots": [
+    "01-nahodki-po-komponentam.jpg",
+    "01-nahodki-po-komponentam-ves.jpg"
+   ],
+   "remarks": [
+    "Новых 5 · в предложениях 0 · скрытых 1 · на разбор за сутки $0 из $3.00",
+    "кнопки: Разобрать сейчас | Предложить правку | Скрыть | Завести issue"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "«Скрыть» → «Показать все, со скрытыми» → «Вернуть»",
+   "status": "прошёл",
+   "ms": 2615,
+   "page": "/admin/quality/findings",
+   "shots": [
+    "02-skryt-pokazat-vse-so-skrytymi-vernut.jpg",
+    "02-skryt-pokazat-vse-so-skrytymi-vernut-ves.jpg"
+   ],
+   "remarks": [
+    "скрыть: Находка скрыта — в предложения не попадёт. → dismissed",
+    "видна после скрытия: 0",
+    "со скрытыми: 1; вернуть: Находка возвращена в новые. → new"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "«Разобрать сейчас» и «Завести issue» без ключа GitHub",
+   "status": "упал",
+   "ms": 20626,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "разбор: Разобрано текстов: 2 из 2. Новых находок: 0, слито с прежними: 0.",
+    "кнопок «Завести issue»: 1"
+   ],
+   "error": "locator.click: Test ended.\nCall log:\n  - waiting for getByRole('button', { name: /Завести issue/ }).first()\n    - locator resolved to <button disabled type=\"submit\" data-testid=\"propose-model_route\" class=\"press inline-flex items-center justify-center gap-2 rounded-button text-center disabled:opacity-50 min-h-12 py-2 text-base px-5 bg-seal font-semibold text-paper active:bg-seal-dark\">Завести issue</button>\n  - attempting click action\n    2 × waiting for element to be visible, enabled and stable\n      - element is not enabled\n    - retrying click action"
+  },
+  {
+   "n": 4,
+   "title": "10-81: где видна «Принять озвучку» (не нажимаем)",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": []
+}

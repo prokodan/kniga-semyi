@@ -1,0 +1,63 @@
+{
+ "scenario": "10-77 Банк: личность, текст, архив, непонятный оригинал",
+ "file": "b33-a-kachestvo",
+ "role": "лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Банк открыт",
+   "status": "упал",
+   "ms": 479424,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.innerText: Test ended.\nCall log:\n  - waiting for getByTestId('quality-counters').first()\n"
+  },
+  {
+   "n": 2,
+   "title": "«Добавить личность»",
+   "status": "упал",
+   "ms": 6,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.isVisible: Target page, context or browser has been closed"
+  },
+  {
+   "n": 3,
+   "title": "«Добавить текст»",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.isVisible: Target page, context or browser has been closed"
+  },
+  {
+   "n": 4,
+   "title": "«В архив» и «Вернуть из архива»",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.count: Target page, context or browser has been closed"
+  },
+  {
+   "n": 5,
+   "title": "«Непонятен оригинал»: «Текст в архив» и «Оставить»",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

@@ -1,0 +1,54 @@
+{
+ "scenario": "10-80 Находки: скрыть, вернуть, показать все · 10-81",
+ "file": "b33-a-kachestvo",
+ "role": "лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Находки по компонентам",
+   "status": "прошёл",
+   "ms": 175,
+   "page": "/admin/quality/findings",
+   "shots": [
+    "01-nahodki-po-komponentam.jpg",
+    "01-nahodki-po-komponentam-ves.jpg"
+   ],
+   "remarks": [
+    "Новых 8 · в предложениях 0 · скрытых 1 · на разбор за сутки $0 из $3.00 · последний разбор 24.12, 23:17 — нечего разбирать",
+    "кнопки: Разобрать сейчас | Предложить правку | Скрыть | Завести issue"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "«Скрыть» → «Показать все, со скрытыми» → «Вернуть»",
+   "status": "упал",
+   "ms": 26,
+   "page": "/admin/quality/findings",
+   "shots": [
+    "02-skryt-pokazat-vse-so-skrytymi-vernut-upal.jpg",
+    "02-skryt-pokazat-vse-so-skrytymi-vernut-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.click: Error: strict mode violation: locator('[data-finding]').filter({ hasText: 'скрываемая находка' }).getByRole('button', { name: 'Скрыть' }) resolved to 2 elements:\n    1) <button type=\"submit\" class=\"press inline-flex items-center justify-center gap-2 rounded-button text-center disabled:opacity-50 min-h-12 py-2 text-base px-5 border bg-paper font-medium text-ink active:bg-paper-deep border-line\">Скрыть</button> aka getByRole('listitem').filter({ hasText: 'мелочь×124.12, 23:18скрываемая находкаПравка: выдумкаабз. 1' }).getByRole('button')\n    2) <button type=\"submit\" class=\"press inline-flex items-center justify-center gap-2 rounded-button text-center disabled:opacity-50 min-h-12 py-2 text-base px-5 border bg-paper font-medium text-ink active:bg-paper-deep border-line\">Скрыть</button> aka getByRole('listitem').filter({ hasText: 'мелочь×124.12, 23:17скрываемая находкаПравка: в"
+  },
+  {
+   "n": 3,
+   "title": "«Разобрать сейчас» и «Завести issue» без ключа GitHub",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "разбор: Новых отзывов нет — всё уже разобрано.",
+    "кнопок «Завести issue»: 1"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

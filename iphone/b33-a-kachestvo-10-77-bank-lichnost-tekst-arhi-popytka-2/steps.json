@@ -1,0 +1,53 @@
+{
+ "scenario": "10-77 Банк: личность, текст, архив, непонятный оригинал",
+ "file": "b33-a-kachestvo",
+ "role": "лаборатория",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Банк открыт",
+   "status": "упал",
+   "ms": 478892,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.innerText: Test ended.\nCall log:\n  - waiting for getByTestId('quality-counters').first()\n"
+  },
+  {
+   "n": 2,
+   "title": "«Добавить личность»",
+   "status": "упал",
+   "ms": 5,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.isVisible: Target page, context or browser has been closed"
+  },
+  {
+   "n": 3,
+   "title": "«Добавить текст»",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.isVisible: Target page, context or browser has been closed"
+  },
+  {
+   "n": 4,
+   "title": "«В архив» и «Вернуть из архива»",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

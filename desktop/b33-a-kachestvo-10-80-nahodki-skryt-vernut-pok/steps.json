@@ -1,0 +1,57 @@
+{
+ "scenario": "10-80 Находки: скрыть, вернуть, показать все · 10-81",
+ "file": "b33-a-kachestvo",
+ "role": "лаборатория",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Находки по компонентам",
+   "status": "прошёл",
+   "ms": 177,
+   "page": "/admin/quality/findings",
+   "shots": [
+    "01-nahodki-po-komponentam.jpg",
+    "01-nahodki-po-komponentam-ves.jpg"
+   ],
+   "remarks": [
+    "Новых 5 · в предложениях 0 · скрытых 1 · на разбор за сутки $0 из $3.00",
+    "кнопки: Разобрать сейчас | Предложить правку | Скрыть | Завести issue"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "«Скрыть» → «Показать все, со скрытыми» → «Вернуть»",
+   "status": "прошёл",
+   "ms": 2679,
+   "page": "/admin/quality/findings",
+   "shots": [
+    "02-skryt-pokazat-vse-so-skrytymi-vernut.jpg",
+    "02-skryt-pokazat-vse-so-skrytymi-vernut-ves.jpg"
+   ],
+   "remarks": [
+    "скрыть: Находка скрыта — в предложения не попадёт. → dismissed",
+    "видна после скрытия: 0",
+    "со скрытыми: 1; вернуть: Находка возвращена в новые. → new"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "«Разобрать сейчас» и «Завести issue» без ключа GitHub",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "разбор: Новых отзывов нет — всё уже разобрано.",
+    "кнопок «Завести issue»: 1"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
