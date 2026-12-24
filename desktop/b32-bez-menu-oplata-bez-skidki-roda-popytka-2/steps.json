@@ -1,0 +1,47 @@
+{
+ "scenario": "Оплата без скидки Рода",
+ "file": "b32-bez-menu",
+ "role": "приглашённый",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Пригласившая семья",
+   "status": "прошёл",
+   "ms": 995,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Приглашённая семья",
+   "status": "прошёл",
+   "ms": 1131,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "4-49 «Да, это наши»: Род работает",
+   "status": "упал",
+   "ms": 40094,
+   "page": "/account/rod/invite",
+   "shots": [
+    "03-4-49-da-eto-nashi-rod-rabotaet-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByTestId('rod-notice')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [
+  "881fb3a4",
+  "20a0fab6"
+ ],
+ "site": []
+}
