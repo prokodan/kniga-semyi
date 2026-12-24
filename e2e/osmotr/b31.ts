@@ -170,3 +170,56 @@ export async function mic(page: Page, seconds = 10) {
 /** Видимый текст главной части экрана — для сверок и заметок. */
 export const seen = async (page: Page) => (await page.locator("body").innerText()).replace(/\s+/g, " ").trim();
 export const ENGLISH = /Failed to fetch|Load failed|NetworkError|network connection was lost|TypeError|Internal Server Error/i;
+
+/** Свой человек со входом по почте: книги, созданные через его окно, — его книги. */
+export async function signedIn(osm: Osm, who = "owner"): Promise<Page> {
+  const page = await osm.person();
+  await osm.login(osm.email(who), page, "/account");
+  return page;
+}
+
+export type Order = { id: string; number: number; status: string; amount_kzt: number; discount_kzt: number; refunded_kzt?: number };
+export const orders = (f: Family) => must<Order[]>("заказы", db().from("orders").select("*").eq("family_id", f.familyId).order("created_at"));
+/** Сумма на экране: пробелы между тысячами неразрывные. */
+export const kzt = (n: number) => new RegExp(`(^|[^\\d])${String(n).replace(/(\d)(?=(\d{3})+$)/g, "$1\\s")}\\s₸`);
+
+/** Промокод или подарок кампанией в админке, все поля по желанию. */
+export async function campaign(osm: Osm, o: { gift?: string; pct?: number; maxUses?: number } = {}): Promise<string> {
+  const p = await osm.person();
+  const code = `B31${Math.random().toString(36).slice(2, 9)}`.toUpperCase();
+  await adminLogin(p, "/admin");
+  await p.goto("/admin/promo");
+  const form = p.getByTestId("promo-create");
+  if (o.gift) {
+    await form.locator('input[name="kind"][value="gift"]').check();
+    await form.locator('select[name="giftSku"]').selectOption(o.gift);
+  } else await form.locator('input[name="value"]').fill(String(o.pct ?? 20));
+  await form.locator('input[name="title"]').fill(`${CHAT} ${code}`);
+  if (await form.locator('input[name="maxUses"]').isVisible().catch(() => false)) await form.locator('input[name="maxUses"]').fill(String(o.maxUses ?? 50));
+  if (!o.gift && (await form.locator('input[name="code"]').isVisible().catch(() => false))) await form.locator('input[name="code"]').fill(code);
+  await form.getByRole("button", { name: "Создать" }).click();
+  const made = p.getByTestId("promo-created");
+  await expect(made).toBeVisible({ timeout: 20_000 });
+  const real = o.gift ? ((await p.getByTestId("promo-codes").locator("li").first().textContent().catch(() => "")) ?? "").trim() : code;
+  await p.context().close();
+  return real || code;
+}
+
+/** Команда: возврат заказа из /admin/families. amount — часть, net — «вычет проверил». Возвращает строку-итог. */
+export async function refund(p: Page, order: Order, o: { amount?: number; net?: boolean; reason?: string } = {}): Promise<string> {
+  await adminLogin(p, "/admin");
+  await p.goto("/admin/families?n=all");
+  const box = p.locator("details").filter({ has: p.locator("summary", { hasText: o.amount ? `Вернуть часть заказа № ${order.number}` : new RegExp(`^\\s*Вернуть заказ № ${order.number}\\s*$`) }) }).last();
+  // карточка семьи может быть свёрнута
+  await box.evaluate((e) => {
+    for (let x: Element | null = e; x; x = x.parentElement) if (x instanceof HTMLDetailsElement) x.open = true;
+  });
+  const form = box.locator("form");
+  if (o.amount) await form.locator('input[name="amount"]').fill(String(o.amount));
+  const reason = form.locator('select[name="reason"]');
+  await reason.selectOption(o.reason ?? "family_request");
+  if (o.net) await form.locator('input[name="net"]').check();
+  await Promise.all([p.waitForURL(/[?&](ok|err)=/), form.locator('button[type="submit"]').click()]);
+  const u = new URL(p.url());
+  return u.searchParams.get("ok") ?? `отказ: ${u.searchParams.get("err")}`;
+}
