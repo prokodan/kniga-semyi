@@ -51,7 +51,7 @@ export async function setCenterShowAction(fd: FormData): Promise<void> {
     if (!ref) return null;
     return requireCenterStore().setShow(ref.orgId, id, { staff: what === "staff" ? on : null, screen: what === "screen" ? on : null, by: "owner", actor: FAMILY });
   };
-  const done = await save().catch(failed("показ книги"));
+  const done = await save().catch(failed("show"));
   back(id, done ? "ok" : "err", t(done ? (on ? "cb.family.ok.on" : "cb.family.ok.off") : "cb.family.err"));
 }
 
@@ -61,7 +61,7 @@ export async function answerAccessAction(fd: FormData): Promise<void> {
   const yes = str(fd, "yes") === "yes";
   const done = await requireCenterBooksStore()
     .answer(id, str(fd, "request"), { yes, by: "owner", accountId, actor: FAMILY })
-    .catch(failed("ответ на просьбу"));
+    .catch(failed("access answer"));
   if (done === null) back(id, "err", t("cb.family.err"));
   back(id, done ? "ok" : "err", t(done ? (yes ? "cb.family.ask.ok.yes" : "cb.family.ask.ok.no") : "cb.family.ask.gone"));
 }

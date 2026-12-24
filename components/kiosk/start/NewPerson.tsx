@@ -24,8 +24,8 @@ export function NewPerson({ region, initialName, elderId, v3 = false }: { region
     if (elderId) body.set("elderId", elderId);
     const res = await fetch("/api/kiosk/families", { method: "POST", body, headers: { "idempotency-key": a.idem } }).catch(() => null);
     if (res?.status === 401) router.replace("/kiosk");
-    const data = ((await res?.json().catch(() => null)) ?? {}) as { familyId?: string; message?: string };
-    if (!res?.ok || !data.familyId) throw new Error(data.message ?? t("cb.start.err"));
+    const data = ((await res?.json().catch(() => null)) ?? {}) as { familyId?: string; error?: string; message?: string };
+    if (!res?.ok || !data.familyId) throw new Error(data.error === "balance_empty" ? t("cb.kiosk.balance") : (data.message ?? t("cb.start.err")));
     return { familyId: data.familyId };
   }
 
