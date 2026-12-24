@@ -1,0 +1,42 @@
+{
+ "scenario": "8-42 П-11 Очередь дня в Нью-Йорке: дата и начатая утром книга",
+ "file": "b33-k-kniga",
+ "role": "волонтёр",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Дата в очереди — местная",
+   "status": "упал",
+   "ms": 20147,
+   "page": "/kiosk/queue",
+   "shots": [
+    "01-data-v-ocheredi-mestnaya-upal.jpg"
+   ],
+   "remarks": [
+    "Нью-Йорк: четверг, 24 декабря; Алматы: пятница, 25 декабря; книга начата в 2026-12-24T18:30:00.000Z"
+   ],
+   "error": "expect(locator).toContainText(expected) failed\n\nLocator: getByTestId('kiosk-today')\nExpected substring: \"четверг, 24 декабря\"\nReceived string:    \"· Книга семьи · Б3-3 Другой пояс android 51662168243Кого записываем?пятница, 25 декабря · волонтёр: Волонтёр 5594aГлавнаяЗавершить деньНовый человекСегодня пока никого. Пришёл рассказчик — нажмите «Новый человек».\"\nTimeout: 20000ms\n\nCall log:"
+  },
+  {
+   "n": 2,
+   "title": "Книга, начатая сегодня по местным часам, есть в «Продолжить книгу»",
+   "status": "упал",
+   "ms": 20003,
+   "page": "/kiosk/queue",
+   "shots": [
+    "02-kniga-nachataya-segodnya-po-mestnym-chas-upal.jpg"
+   ],
+   "remarks": [
+    "книга начата сегодня по часам Нью-Йорка"
+   ],
+   "error": "expect(locator).toHaveCount(expected) failed\n\nLocator:  getByTestId('kiosk-continue')\nExpected: 1\nReceived: 0\nTimeout:  20000ms\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}
