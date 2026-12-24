@@ -1,0 +1,119 @@
+{
+ "scenario": "10-09, 10-10 Фикстура и голос",
+ "file": "b33-a-vhod",
+ "role": "PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-09 «Сбросить фикстуру»",
+   "status": "прошёл",
+   "ms": 2471,
+   "page": "/admin",
+   "shots": [
+    "01-10-09-sbrosit-fiksturu.jpg",
+    "01-10-09-sbrosit-fiksturu-ves.jpg"
+   ],
+   "remarks": [
+    "Фикстура сброшена за 2.0 с: 7 глав, сказка, история киоска, книга 24 стр.. Голосов 1 из 8."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-09 Ссылки фикстуры открываются",
+   "status": "упал",
+   "ms": 815,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "Семья Ким — кабинет семьи: 200",
+    "Запись следующего ответа (интервью): 200",
+    "Глава «Откуда мы» RU | KR + QR: 200",
+    "Голос по QR (без токена): 200",
+    "Словарь имён семьи: 200",
+    "Книга — экран: 200"
+   ],
+   "error": "page.goto: Download is starting\nCall log:\n  - navigating to \"http://localhost:3000/api/books/<ссылка>/pdf?token=<скрыто>\", waiting until \"load\"\n"
+  },
+  {
+   "n": 3,
+   "title": "10-10 Без галочки согласия",
+   "status": "прошёл",
+   "ms": 1336,
+   "page": "/admin",
+   "shots": [
+    "03-10-10-bez-galochki-soglasiya.jpg",
+    "03-10-10-bez-galochki-soglasiya-ves.jpg"
+   ],
+   "remarks": [
+    "Без согласия человека, чей это голос, загружать нельзя."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "10-10 Без файла",
+   "status": "прошёл",
+   "ms": 1354,
+   "page": "/admin",
+   "shots": [
+    "04-10-10-bez-fayla.jpg",
+    "04-10-10-bez-fayla-ves.jpg"
+   ],
+   "remarks": [
+    "Выберите файл с записью."
+   ]
+  },
+  {
+   "n": 5,
+   "title": "10-10 Файл больше 1 МБ",
+   "status": "прошёл",
+   "ms": 1278,
+   "page": "/admin",
+   "shots": [
+    "05-10-10-fayl-bol-she-1-mb.jpg",
+    "05-10-10-fayl-bol-she-1-mb-ves.jpg"
+   ],
+   "remarks": [
+    "Файл больше 1 МБ — запишите покороче (до минуты)."
+   ]
+  },
+  {
+   "n": 6,
+   "title": "10-10 Файл больше 2 МБ",
+   "status": "прошёл",
+   "ms": 77511,
+   "page": "/admin",
+   "shots": [
+    "06-10-10-fayl-bol-she-2-mb.jpg"
+   ],
+   "remarks": [
+    "(плашки нет)"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "10-10 Голос загружен",
+   "status": "прошёл",
+   "ms": 1426,
+   "page": "/admin",
+   "shots": [
+    "07-10-10-golos-zagruzhen.jpg",
+    "07-10-10-golos-zagruzhen-ves.jpg"
+   ],
+   "remarks": [
+    "Голос «Ким · «Откуда мы»» загружен и привязан к фикстуре."
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "ответ 500: POST /admin",
+  "консоль: Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+  "консоль: Error: Minified React error #441; visit https://react.dev/errors/441 for the full message or use the non-minified dev environment for full errors and additional helpful warnings.",
+  "консоль: [error] 3602877411 Minified React error #441; visit https://react.dev/errors/441 for the full message or use the non-minified dev environment for full errors and additional helpful warnings."
+ ]
+}

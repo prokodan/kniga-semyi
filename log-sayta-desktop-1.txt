@@ -1,0 +1,118 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.125:3000
+[32m[1m✓[22m[39m Ready in 122ms
+[32m[1m✓[22m[39m Running next.config.ts took 45ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 24 стр., 215 КБ, 1142 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 917 мс
+[sql] область staff: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[mail] console login_code h:b593907c
+[sql] область quality: Kysely (unknown)
+[mail] console login_code h:6210cd53
+[sql] область centers: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[mail] console login_code h:74f55d3e
+[sql] область family: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[mail] console login_code h:2e7833b1
+[mail] console login_code h:5ff3b1f3
+демо очищено: файлов 6
+[sql] область keys: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 24 стр., 215 КБ, 745 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 927 мс
+демо готово за 1.9 с: глав 7, уточнений 8, словарь 10, голосов 0/8, сказка 4 стр. (bundled), книга ready, 24 стр.; киоск: глав 14, книга ready, 37 стр.
+[sql] область pipeline: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[recipe] 0de30000: Кукси → ko: перевод другой формы: абзацев 3 вместо 3 или продуктов не столько же · Хлеб → ko: перевод другой формы: абзацев 3 вместо 3 или продуктов не столько же
+[sql] область entities: Kysely (unknown)
+[31m[1m⨯[22m[39m Error: Body exceeded 2mb limit.
+To configure the body size limit for Server Actions, see: https://nextjs.org/docs/app/api-reference/next-config-js/serverActions#bodysizelimit
+    at [3mignore-listed frames[23m {
+  statusCode: [33m413[39m,
+  digest: [32m'3602877411'[39m
+}
+демо очищено: файлов 6
+[book] 0de30000…: 7 глав (рассказов 7), 24 стр., 215 КБ, 802 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 974 мс
+демо готово за 2.0 с: глав 7, уточнений 8, словарь 10, голосов 1/8, сказка 4 стр. (bundled), книга ready, 24 стр.; киоск: глав 14, книга ready, 37 стр.
+[recipe] 0de30000: Кукси → ko: перевод другой формы: абзацев 3 вместо 3 или продуктов не столько же · Хлеб → ko: перевод другой формы: абзацев 3 вместо 3 или продуктов не столько же
+[31m[1m⨯[22m[39m Error: Body exceeded 2mb limit.
+To configure the body size limit for Server Actions, see: https://nextjs.org/docs/app/api-reference/next-config-js/serverActions#bodysizelimit
+    at [3mignore-listed frames[23m {
+  statusCode: [33m413[39m,
+  digest: [32m'3602877411'[39m
+}
+[mail] console login_code h:90125f2c
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[mail] console login_code h:ac6d9358
+[mail] console login_code h:8af7e5d0
+[mail] console login_code h:5b13c1d0
+[mail] console login_code h:04a74ee3
+[mail] console login_code h:fb6dd29b
+[mail] console login_code h:6cda1041
+[mail] console login_code h:79e03e08
+[mail] console login_code h:1f34245a
+[mail] console login_code h:fb83d5f0
+[sql] область api: Kysely (unknown)
+[mail] console login_code h:fed67f79
+[mail] console login_code h:a3d73c1c
+[mail] console login_code h:8cb0f062
+[mail] console login_code h:d3136087
+[mail] console login_code h:b9473ba4
+[mail] console login_code h:f0d8dac7
+[mail] console login_code h:21e56cb7
+[mail] console login_code h:5b9a2760
+[mail] console login_code h:41135fe1

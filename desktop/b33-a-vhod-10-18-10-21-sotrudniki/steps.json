@@ -1,0 +1,254 @@
+{
+ "scenario": "10-18…10-21 Сотрудники",
+ "file": "b33-a-vhod",
+ "role": "суперадмин, PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-18 Добавить: support",
+   "status": "прошёл",
+   "ms": 1592,
+   "page": "/admin/staff",
+   "shots": [
+    "01-10-18-dobavit-support.jpg",
+    "01-10-18-dobavit-support-ves.jpg"
+   ],
+   "remarks": [
+    "Сотрудник с ролью «поддержка» сохранён. Он входит в /admin кодом на эту почту (/login?next=/admin)."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-18 Вход: support",
+   "status": "прошёл",
+   "ms": 1176,
+   "page": "/admin",
+   "shots": [
+    "02-10-18-vhod-support.jpg",
+    "02-10-18-vhod-support-ves.jpg"
+   ],
+   "remarks": [
+    "после входа: /admin; /admin: 200; КНИГА СЕМЬИ · АДМИНКА Пульт питча Выйти Вы вошли кодом на почту · роль: поддержка Фикстура: семья Ким Вымышленный рассказчик Ким Чер Су — подписан как пример. Сброс пересоздаёт главы, уточнения, сказку, историю киоска и книгу; ссылки и QR остаются пр",
+    "/center: 200"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "10-19 «Сменить роль», пока он в админке",
+   "status": "прошёл",
+   "ms": 1855,
+   "page": "/admin/staff",
+   "shots": [
+    "03-10-19-smenit-rol-poka-on-v-adminke.jpg",
+    "03-10-19-smenit-rol-poka-on-v-adminke-ves.jpg"
+   ],
+   "remarks": [
+    "Роль изменена: «лаборатория».",
+    "у него: /admin/centers → 200 → /admin, /admin/quality → 200"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "10-19 «Выключить»: больше ничего не открывает",
+   "status": "прошёл",
+   "ms": 598,
+   "page": "/admin",
+   "shots": [
+    "04-10-19-vyklyuchit-bol-she-nichego-ne-otkr.jpg"
+   ],
+   "remarks": [
+    "Сотрудник выключен: вход в админку закрыт, открытые им доступы к семьям не действуют.",
+    "у него: 200 → /admin"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "10-19 «Включить» возвращает вход",
+   "status": "прошёл",
+   "ms": 495,
+   "page": "/admin/quality",
+   "shots": [
+    "05-10-19-vklyuchit-vozvraschaet-vhod.jpg",
+    "05-10-19-vklyuchit-vozvraschaet-vhod-ves.jpg"
+   ],
+   "remarks": [
+    "Сотрудник снова может входить.",
+    "у него: 200"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "10-18 Добавить: lab",
+   "status": "прошёл",
+   "ms": 1581,
+   "page": "/admin/staff",
+   "shots": [
+    "06-10-18-dobavit-lab.jpg",
+    "06-10-18-dobavit-lab-ves.jpg"
+   ],
+   "remarks": [
+    "Сотрудник с ролью «лаборатория» сохранён. Он входит в /admin кодом на эту почту (/login?next=/admin)."
+   ]
+  },
+  {
+   "n": 7,
+   "title": "10-18 Вход: lab",
+   "status": "прошёл",
+   "ms": 1162,
+   "page": "/admin",
+   "shots": [
+    "07-10-18-vhod-lab.jpg",
+    "07-10-18-vhod-lab-ves.jpg"
+   ],
+   "remarks": [
+    "после входа: /admin; /admin: 200; КНИГА СЕМЬИ · АДМИНКА Пульт питча Выйти Вы вошли кодом на почту · роль: лаборатория Фикстура: семья Ким Вымышленный рассказчик Ким Чер Су — подписан как пример. Сброс пересоздаёт главы, уточнения, сказку, историю киоска и книгу; ссылки и QR остаются ",
+    "/center: 200"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "10-18 Добавить: superadmin",
+   "status": "прошёл",
+   "ms": 1581,
+   "page": "/admin/staff",
+   "shots": [
+    "08-10-18-dobavit-superadmin.jpg",
+    "08-10-18-dobavit-superadmin-ves.jpg"
+   ],
+   "remarks": [
+    "Сотрудник с ролью «суперадмин» сохранён. Он входит в /admin кодом на эту почту (/login?next=/admin)."
+   ]
+  },
+  {
+   "n": 9,
+   "title": "10-18 Вход: superadmin",
+   "status": "прошёл",
+   "ms": 1164,
+   "page": "/admin",
+   "shots": [
+    "09-10-18-vhod-superadmin.jpg",
+    "09-10-18-vhod-superadmin-ves.jpg"
+   ],
+   "remarks": [
+    "после входа: /admin; /admin: 200; КНИГА СЕМЬИ · АДМИНКА Пульт питча Выйти Вы вошли кодом на почту · роль: суперадмин Фикстура: семья Ким Вымышленный рассказчик Ким Чер Су — подписан как пример. Сброс пересоздаёт главы, уточнения, сказку, историю киоска и книгу; ссылки и QR остаются п",
+    "/center: 200"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "10-18 Добавить: center",
+   "status": "прошёл",
+   "ms": 1582,
+   "page": "/admin/staff",
+   "shots": [
+    "10-10-18-dobavit-center.jpg",
+    "10-10-18-dobavit-center-ves.jpg"
+   ],
+   "remarks": [
+    "Сотрудник с ролью «центр (администратор)» сохранён. Он входит в /admin кодом на эту почту (/login?next=/admin)."
+   ]
+  },
+  {
+   "n": 11,
+   "title": "10-18 Вход: center",
+   "status": "прошёл",
+   "ms": 1227,
+   "page": "/admin",
+   "shots": [
+    "11-10-18-vhod-center.jpg"
+   ],
+   "remarks": [
+    "после входа: /admin; /admin: 200; КНИГА СЕМЬИ · АДМИНКА Пульт питча Войти кодом на почту Запасной вход: PIN администратора Войти",
+    "/center: 200"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "10-20 Выключить последнего суперадмина",
+   "status": "прошёл",
+   "ms": 1280,
+   "page": "/admin/staff",
+   "shots": [
+    "12-10-20-vyklyuchit-poslednego-superadmina.jpg",
+    "12-10-20-vyklyuchit-poslednego-superadmina-ves.jpg"
+   ],
+   "remarks": [
+    "Это последний суперадмин — сначала добавьте другого."
+   ]
+  },
+  {
+   "n": 13,
+   "title": "10-20 Сменить ему роль",
+   "status": "прошёл",
+   "ms": 484,
+   "page": "/admin/staff",
+   "shots": [
+    "13-10-20-smenit-emu-rol.jpg",
+    "13-10-20-smenit-emu-rol-ves.jpg"
+   ],
+   "remarks": [
+    "Это последний суперадмин — сначала добавьте другого."
+   ]
+  },
+  {
+   "n": 14,
+   "title": "10-20 Добавить свою же почту с ролью ниже",
+   "status": "упал",
+   "ms": 1385,
+   "page": "/admin",
+   "shots": [
+    "14-10-20-dobavit-svoyu-zhe-pochtu-s-rol-yu-upal.jpg",
+    "14-10-20-dobavit-svoyu-zhe-pochtu-s-rol-yu-upal-ves.jpg"
+   ],
+   "remarks": [
+    "добавил себя как «поддержка»: (плашки нет)",
+    "роль в базе теперь: support; меню: 0"
+   ],
+   "error": "последний суперадмин сам себя понизил через «Добавить»\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: \"superadmin\"\nReceived: \"support\""
+  },
+  {
+   "n": 15,
+   "title": "10-21 Код старше 10 минут",
+   "status": "прошёл",
+   "ms": 1352,
+   "page": "/admin/staff",
+   "shots": [
+    "15-10-21-kod-starshe-10-minut.jpg",
+    "15-10-21-kod-starshe-10-minut-ves.jpg"
+   ],
+   "remarks": [
+    "Подтвердите вход: войдите кодом ещё раз (/login?next=/admin/staff) — код действует 10 минут."
+   ]
+  },
+  {
+   "n": 16,
+   "title": "10-21 По PIN, когда суперадмин есть",
+   "status": "прошёл",
+   "ms": 2120,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "Это действие — только для сотрудника, вошедшего кодом на почту (не по PIN)."
+   ]
+  },
+  {
+   "n": 17,
+   "title": "Список по PIN",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "/admin/staff",
+   "shots": [
+    "17-spisok-po-pin.jpg",
+    "17-spisok-po-pin-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

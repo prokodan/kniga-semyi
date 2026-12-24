@@ -1,0 +1,214 @@
+{
+ "scenario": "10-13…10-17 Доступ к семье",
+ "file": "b33-a-vhod",
+ "role": "суперадмин ×2, PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-13 Запрос с причиной",
+   "status": "прошёл",
+   "ms": 1288,
+   "page": "/admin/access",
+   "shots": [
+    "01-10-13-zapros-s-prichinoy.jpg",
+    "01-10-13-zapros-s-prichinoy-ves.jpg"
+   ],
+   "remarks": [
+    "Запрос записан в журнал семьи. Подтвердить сам можно с 22:42 (Алматы), если других суперадминов нет · тревога в бот НЕ ушла: бот не настроен (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-13 Свой запрос подтвердить нельзя",
+   "status": "прошёл",
+   "ms": 462,
+   "page": "/admin/access",
+   "shots": [
+    "02-10-13-svoy-zapros-podtverdit-nel-zya.jpg",
+    "02-10-13-svoy-zapros-podtverdit-nel-zya-ves.jpg"
+   ],
+   "remarks": [
+    "Свой запрос подтверждает другой суперадмин."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "10-14 «Отменить запрос»",
+   "status": "прошёл",
+   "ms": 463,
+   "page": "/admin/access",
+   "shots": [
+    "03-10-14-otmenit-zapros.jpg",
+    "03-10-14-otmenit-zapros-ves.jpg"
+   ],
+   "remarks": [
+    "Запрос отменён · запись в журнале семьи."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "10-14 Чужой запрос «Отклонить»",
+   "status": "прошёл",
+   "ms": 2875,
+   "page": "/admin/access",
+   "shots": [
+    "04-10-14-chuzhoy-zapros-otklonit.jpg",
+    "04-10-14-chuzhoy-zapros-otklonit-ves.jpg"
+   ],
+   "remarks": [
+    "Запрос отклонён · запись в журнале семьи."
+   ]
+  },
+  {
+   "n": 5,
+   "title": "10-13 Второй подтвердил",
+   "status": "прошёл",
+   "ms": 2565,
+   "page": "/admin/access",
+   "shots": [
+    "05-10-13-vtoroy-podtverdil.jpg",
+    "05-10-13-vtoroy-podtverdil-ves.jpg"
+   ],
+   "remarks": [
+    "Доступ открыт автору запроса до 23:42 (Алматы): имя, ссылки и тексты семьи в админке · запись в журнале семьи · тревога в бот НЕ ушла: бот не настроен (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)."
+   ]
+  },
+  {
+   "n": 6,
+   "title": "10-17 «Открыть в «Семьи» →»: видна только эта семья",
+   "status": "прошёл",
+   "ms": 585,
+   "page": "/admin/families",
+   "shots": [
+    "06-10-17-otkryt-v-sem-i-vidna-tol-ko-eta-se.jpg",
+    "06-10-17-otkryt-v-sem-i-vidna-tol-ko-eta-se-ves.jpg"
+   ],
+   "remarks": [
+    "карточка: Б3-3 Доступ desktop 51629104325 книга: нет книги сами (/start) 🔓 данные открыты (журнал доступа) fam-b7ttgb 8ab1ffd8 создана 24.12, 22:42 главы: 0 готово / 0 всего Цена книги: не выбран Семья и главы Книга Словарь имён Перевезти семью Перевыпустить ссылку Удалить по обращению Флаги семьи · включено"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "10-17 «Скрыть сейчас»",
+   "status": "упал",
+   "ms": 20625,
+   "page": "/admin/families",
+   "shots": [
+    "07-10-17-skryt-seychas-upal.jpg",
+    "07-10-17-skryt-seychas-upal-ves.jpg"
+   ],
+   "remarks": [
+    "Данные семей снова скрыты.",
+    "после «Скрыть сейчас» и обновления карточка открыта: 1",
+    "доступ закрыт в базе: false"
+   ],
+   "error": "expect(locator).toHaveAttribute(expected) failed\n\nLocator:  locator('[data-family=\"8ab1ffd8…\"]')\nExpected: \"0\"\nReceived: \"1\"\nTimeout:  20000ms\n\nCall log:"
+  },
+  {
+   "n": 8,
+   "title": "10-14 «Закрыть сейчас» и «Недавно закрытые»",
+   "status": "прошёл",
+   "ms": 1590,
+   "page": "/admin/access",
+   "shots": [
+    "08-10-14-zakryt-seychas-i-nedavno-zakrytye.jpg",
+    "08-10-14-zakryt-seychas-i-nedavno-zakrytye-ves.jpg"
+   ],
+   "remarks": [
+    "Доступ закрыт · запись в журнале семьи.",
+    "недавно закрытых: 3"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "10-17 Срок 60 минут вышел",
+   "status": "прошёл",
+   "ms": 2701,
+   "page": "/admin/families",
+   "shots": [
+    "09-10-17-srok-60-minut-vyshel.jpg",
+    "09-10-17-srok-60-minut-vyshel-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "10-15 Суперадмин один: раньше 10 минут нельзя",
+   "status": "прошёл",
+   "ms": 1719,
+   "page": "/admin/access",
+   "shots": [
+    "10-10-15-superadmin-odin-ran-she-10-minut-n.jpg",
+    "10-10-15-superadmin-odin-ran-she-10-minut-n-ves.jpg"
+   ],
+   "remarks": [
+    "Запрос записан в журнал семьи. Подтвердить сам можно с 22:52 (Алматы), если других суперадминов нет · тревога в бот НЕ ушла: бот не настроен (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID).",
+    "Суперадмин один: свой запрос можно подтвердить не раньше чем через 10 мин после него. Можно с 22:52 (Алматы)."
+   ]
+  },
+  {
+   "n": 11,
+   "title": "10-15 Через 10 минут сам",
+   "status": "прошёл",
+   "ms": 1573,
+   "page": "/admin/access",
+   "shots": [
+    "11-10-15-cherez-10-minut-sam.jpg",
+    "11-10-15-cherez-10-minut-sam-ves.jpg"
+   ],
+   "remarks": [
+    "Доступ открыт автору запроса до 23:42 (Алматы): имя, ссылки и тексты семьи в админке · запись в журнале семьи · тревога в бот НЕ ушла: бот не настроен (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID)."
+   ]
+  },
+  {
+   "n": 12,
+   "title": "10-19 Выключенный сотрудник: его доступ не действует",
+   "status": "прошёл",
+   "ms": 45,
+   "page": "/admin",
+   "shots": [
+    "12-10-19-vyklyuchennyy-sotrudnik-ego-dostup.jpg"
+   ],
+   "remarks": [
+    "вошедший выключенный: /admin/families → 200 → /admin"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "10-16 По запасному PIN кнопки неактивны",
+   "status": "прошёл",
+   "ms": 40,
+   "page": "/admin/access",
+   "shots": [
+    "13-10-16-po-zapasnomu-pin-knopki-neaktivny.jpg",
+    "13-10-16-po-zapasnomu-pin-knopki-neaktivny-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "10-16 PIN и данные семей",
+   "status": "прошёл",
+   "ms": 160,
+   "page": "/admin/families",
+   "shots": [
+    "14-10-16-pin-i-dannye-semey.jpg",
+    "14-10-16-pin-i-dannye-semey-ves.jpg"
+   ],
+   "remarks": [
+    "«Показать данные семьи»: 0, break-glass: 1"
+   ]
+  }
+ ],
+ "books": [
+  "8ab1ffd8"
+ ],
+ "site": [
+  "консоль: Pattern attribute value [0-9a-fA-F-]{36} is not a valid regular expression: Uncaught SyntaxError: Invalid regular expression: /[0-9a-fA-F-]{36}/v: Invalid character class"
+ ]
+}

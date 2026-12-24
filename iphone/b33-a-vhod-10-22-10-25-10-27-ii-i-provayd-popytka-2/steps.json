@@ -1,0 +1,220 @@
+{
+ "scenario": "10-22…10-25, 10-27 ИИ и провайдеры, А-5",
+ "file": "b33-a-vhod",
+ "role": "лаборатория, PIN-админки, суперадмин",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-22 Расход",
+   "status": "прошёл",
+   "ms": 119,
+   "page": "/admin/ai",
+   "shots": [
+    "01-10-22-rashod.jpg",
+    "01-10-22-rashod-ves.jpg"
+   ],
+   "remarks": [
+    "КНИГА СЕМЬИ · АДМИНКА ИИ: расход и провайдеры Выйти AI_MODE=mock — все шаги отвечает заглушка, маршруты ниже не используются. Обновлено 24.12, 23:00 (Алматы). Расход Книга Квоты Ошибки Провайдеры Маршруты Расход Оценка по ценам из lib/ai/config.ts. Сутки и месяц — по UTC, как бюджеты в роутере. Сегодня $0 Месяц $0 Прогноз месяца $0 По окружениям Прод: сегодня $0 · месяц $0 8 выз. Превью (staging): сегодня $0 · месяц $0 0 выз. Итог, бюджеты, квоты и остывание — только прод. Превью — для информации: у него свои ключи ИИ и свой бюджет. gemini бесплатный Сегодня: $0 · без бюджета 0 выз. Месяц: $0 · без бюджета 0 выз. Прогноз на месяц при текущем темпе: $0 mock бесплатный Сегодня: $0 · без бюджета 8 выз. Месяц: $0 · без бюджета 8 выз. Прогноз на месяц при текущем темпе: $0 openai платный Сегодня: $0 из $1.50 0 выз. Месяц: $0 из $20.00 0 выз. Прогноз на месяц при текущем темпе: $0 vertex платный Сегодня: $0 из $2.00 0 выз. Месяц: $0 из $10.00 0 выз. Прогноз на месяц при текущем темпе: $0 Себестоимость книги На семью с ≥ 1 готовой главой (без демо), за всё время. Запрос — обращение к модели (ответ из кэша не считается). Семья строки — ai_usage.family_id, иначе через историю. Прод семей: 0",
+    "сводка: 200; гостю: 401"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-23 Поставщик: выключить и включить",
+   "status": "прошёл",
+   "ms": 973,
+   "page": "/admin/ai",
+   "shots": [
+    "02-10-23-postavschik-vyklyuchit-i-vklyuchit.jpg",
+    "02-10-23-postavschik-vyklyuchit-i-vklyuchit-ves.jpg"
+   ],
+   "remarks": [
+    "openai выключен — роутер его пропускает.",
+    "openai включён."
+   ]
+  },
+  {
+   "n": 3,
+   "title": "10-23 Платный и бесплатный",
+   "status": "прошёл",
+   "ms": 956,
+   "page": "/admin/ai",
+   "shots": [
+    "03-10-23-platnyy-i-besplatnyy.jpg",
+    "03-10-23-platnyy-i-besplatnyy-ves.jpg"
+   ],
+   "remarks": [
+    "openai: бесплатный — расход $0, бюджеты не действуют.",
+    "openai: платный — расход считается в $, действуют бюджеты."
+   ]
+  },
+  {
+   "n": 4,
+   "title": "10-23 Бюджеты сохранены",
+   "status": "прошёл",
+   "ms": 786,
+   "page": "/admin/ai",
+   "shots": [
+    "04-10-23-byudzhety-sohraneny.jpg",
+    "04-10-23-byudzhety-sohraneny-ves.jpg"
+   ],
+   "remarks": [
+    "Лимиты openai сохранены."
+   ]
+  },
+  {
+   "n": 5,
+   "title": "10-24 Шаг: выключить и включить",
+   "status": "прошёл",
+   "ms": 1047,
+   "page": "/admin/ai",
+   "shots": [
+    "05-10-24-shag-vyklyuchit-i-vklyuchit.jpg",
+    "05-10-24-shag-vyklyuchit-i-vklyuchit-ves.jpg"
+   ],
+   "remarks": [
+    "Шаг transcribe выключен — вызовы получат «ИИ недоступен».",
+    "Шаг transcribe включён."
+   ]
+  },
+  {
+   "n": 6,
+   "title": "10-24 Закрепить, порядок, квота",
+   "status": "прошёл",
+   "ms": 2360,
+   "page": "/admin/ai",
+   "shots": [
+    "06-10-24-zakrepit-poryadok-kvota.jpg",
+    "06-10-24-zakrepit-poryadok-kvota-ves.jpg"
+   ],
+   "remarks": [
+    "Шаг transcribe закреплён за gemini.",
+    "Закрепление шага transcribe снято.",
+    "Порядок шага transcribe обновлён.",
+    "Порядок шага transcribe обновлён.",
+    "Квота gemini-2.5-flash-lite в шаге transcribe сохранена."
+   ]
+  },
+  {
+   "n": 7,
+   "title": "10-24 Плохие числа",
+   "status": "прошёл",
+   "ms": 487,
+   "page": "/admin/ai",
+   "shots": [
+    "07-10-24-plohie-chisla.jpg",
+    "07-10-24-plohie-chisla-ves.jpg"
+   ],
+   "remarks": [
+    "Порог: нужно число от 10 до 100."
+   ]
+  },
+  {
+   "n": 8,
+   "title": "10-25 «Выйти» на странице ИИ после входа кодом",
+   "status": "упал",
+   "ms": 1698,
+   "page": "/admin/ai",
+   "shots": [
+    "08-10-25-vyyti-na-stranice-ii-posle-vhoda-k-upal.jpg",
+    "08-10-25-vyyti-na-stranice-ii-posle-vhoda-k-upal-ves.jpg"
+   ],
+   "remarks": [
+    "после «Выйти» человек всё ещё внутри: true"
+   ],
+   "error": "«Выйти» не выводит вошедшего кодом на почту\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: 0\nReceived: 1"
+  },
+  {
+   "n": 9,
+   "title": "10-25 Своя форма PIN и «Выйти»",
+   "status": "прошёл",
+   "ms": 3132,
+   "page": "/admin/ai",
+   "shots": [
+    "09-10-25-svoya-forma-pin-i-vyyti.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Форма PIN на странице ИИ",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/ai",
+   "shots": [
+    "10-forma-pin-na-stranice-ii.jpg"
+   ],
+   "remarks": [
+    "Неверный PIN."
+   ]
+  },
+  {
+   "n": 11,
+   "title": "10-27 Шаг ИИ в «Провайдерах»",
+   "status": "прошёл",
+   "ms": 2452,
+   "page": "/admin/providers",
+   "shots": [
+    "11-10-27-shag-ii-v-provayderah.jpg",
+    "11-10-27-shag-ii-v-provayderah-ves.jpg"
+   ],
+   "remarks": [
+    "Шаг transcribe выключен — вызовы получат «ИИ недоступен».",
+    "Шаг transcribe включён.",
+    "Шаг transcribe: закреплён за gemini.",
+    "Шаг transcribe: по порядку маршрута."
+   ]
+  },
+  {
+   "n": 12,
+   "title": "10-27 Оплата: что можно выбрать",
+   "status": "прошёл",
+   "ms": 488,
+   "page": "/admin/providers",
+   "shots": [
+    "12-10-27-oplata-chto-mozhno-vybrat.jpg",
+    "12-10-27-oplata-chto-mozhno-vybrat-ves.jpg"
+   ],
+   "remarks": [
+    "demo: «подключён», выбрать нельзя: false",
+    "halyk: «не настроен», выбрать нельзя: true",
+    "freedom: «ещё не подключён», выбрать нельзя: true",
+    "Новые заказы оплачиваются через «Демо (денег нет)»."
+   ]
+  },
+  {
+   "n": 13,
+   "title": "10-27 Почта",
+   "status": "прошёл",
+   "ms": 1015,
+   "page": "/admin/providers",
+   "shots": [
+    "13-10-27-pochta.jpg",
+    "13-10-27-pochta-ves.jpg"
+   ],
+   "remarks": [
+    "smtp без ключей: Почта: smtp. Другие экземпляры сервера подхватят в течение минуты; не хватает секретов — письма идут через console. | Не хватает в окружении: MAIL_FROM, SMTP_URL — письма идут через console.; Почта Сейчас письма идут: console (выбрано здесь: smtp). Не хватает в окружении: MAIL_FROM, SMTP_URL — письма идут через console. SMTP_URL не задано MAIL_FROM не задано MAIL_REPLY_TO не задано console — в лог (на staging — код на экране) smtp — настоящая отправка (docs/MAIL.md) Провайдеров по HTTP API пока нет — подключаются одним файлом lib/mail/providers. Сохранить почту",
+    "Почта: console. Другие экземпляры сервера подхватят в течение минуты; не хватает секретов — письма идут через console."
+   ]
+  },
+  {
+   "n": 14,
+   "title": "10-27 Ссылка на порядок моделей",
+   "status": "прошёл",
+   "ms": 210,
+   "page": "/admin/ai",
+   "shots": [
+    "14-10-27-ssylka-na-poryadok-modeley.jpg",
+    "14-10-27-ssylka-na-poryadok-modeley-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
