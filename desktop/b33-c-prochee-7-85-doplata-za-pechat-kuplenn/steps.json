@@ -1,0 +1,13 @@
+{
+ "scenario": "7-85 Доплата за печать: купленная книга без печати",
+ "file": "b33-c-prochee",
+ "role": "руководитель",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [],
+ "books": [],
+ "site": []
+}
