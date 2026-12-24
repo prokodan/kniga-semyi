@@ -2,6 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { test, type Page } from "@playwright/test";
 import { byPin, DAY, db, expect, must, press, seen, settle, team } from "../b33";
+import { agreeConsent } from "../../support";
 import { osmotr } from "../stand";
 
 test.describe.configure({ mode: "default" });
@@ -123,7 +124,7 @@ osmotr("7-56 Ссылка АКНЦ: вопросы и сумма со скидк
     osm.note(await seen(page, "main", 1200));
     await page.getByLabel("Как назовём книгу?").fill(osm.bookName("По ссылке"));
     await page.getByLabel("Имя, как зовут в семье").fill("Б3-3 Вымышленная Анна");
-    await page.getByRole("checkbox", { name: /рассказ записывается/ }).check();
+    await agreeConsent(page);
     await page.getByRole("button", { name: "Создать книгу" }).click();
     await page.waitForURL(/\/f\/[0-9a-f]+/);
   });
