@@ -171,6 +171,7 @@ export const EXCLUDED: Readonly<Record<string, { why: string; purge: boolean }>>
  */
 export const KEPT_LINKS: readonly { table: string; column: string }[] = [
   { table: "org_books", column: "family_id" },
+  { table: "org_books", column: "charge_family_id" }, // А2: отвязана до первой главы — списание ждёт главу
   { table: "org_tablets", column: "family_id" },
 ];
 

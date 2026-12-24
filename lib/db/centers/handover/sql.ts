@@ -343,9 +343,10 @@ export class SqlHandoverStore implements HandoverStore {
       if (!row || (row.custody !== "family" && row.custody !== "center")) return null;
       if ((await ownerOf(tx, familyId)) !== accountId) return null;
       const at = now();
+      // А2: первой главы ещё нет — книга остаётся отложенной, а списание узнаёт главу по charge_family_id. Центр этой колонки не видит.
       await tx
         .updateTable("org_books")
-        .set({ family_id: null, custody: "detached", link_open: false, show_staff: false, show_screen: false, detached_at: at })
+        .set({ family_id: null, custody: "detached", link_open: false, show_staff: false, show_screen: false, detached_at: at, charge_family_id: row.paid === "held" ? familyId : null })
         .where("id", "=", row.id)
         .execute();
       // §7.5: пометка киоска ушла — старый архив АКНЦ книгу не покажет и с выключенным флагом

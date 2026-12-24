@@ -50,8 +50,9 @@ export async function closeMoney(tx: Tx, orgId: string, actor: CenterActor): Pro
  */
 export async function returnDeleted(tx: DbOrTx, bookId: string): Promise<() => Promise<void>> {
   const link = await tx.selectFrom("org_links").select("id").where("org_book_id", "=", bookId).where("kind", "=", "gift").where("status", "=", "started").forUpdate().executeTakeFirst();
-  const book = await tx.selectFrom("org_books").select(["org_id", "family_id"]).where("id", "=", bookId).where("paid", "=", "held").forUpdate().executeTakeFirst();
-  const at = book?.family_id ? await firstChapter(tx, book.family_id) : null;
+  const book = await tx.selectFrom("org_books").select(["org_id", "family_id", "charge_family_id"]).where("id", "=", bookId).where("paid", "=", "held").forUpdate().executeTakeFirst();
+  const familyId = book?.family_id ?? book?.charge_family_id;
+  const at = familyId ? await firstChapter(tx, familyId) : null;
   return async () => {
     if (!book) return;
     const l = sqlLedger(tx);

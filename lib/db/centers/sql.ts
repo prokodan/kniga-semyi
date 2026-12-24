@@ -312,15 +312,16 @@ export async function bookClaimed(tx: DbOrTx, familyId: string, at: string): Pro
  * после — удаление, которое не состоялось, строку не трогает.
  */
 export async function bookOfDeleted(tx: DbOrTx, familyId: string): Promise<() => Promise<void>> {
-  const id = (await tx.selectFrom("org_books").select("id").where("family_id", "=", familyId).executeTakeFirst())?.id;
+  // charge_family_id: семья отвязала книгу до первой главы, а теперь удаляет — отложенная книга тоже вернётся на баланс (А2)
+  const id = (await tx.selectFrom("org_books").select("id").where((eb) => eb.or([eb("family_id", "=", familyId), eb("charge_family_id", "=", familyId)])).executeTakeFirst())?.id;
   const money = id ? await returnDeleted(tx, id) : null; // Ц7: первой главы не было — книга вернётся на баланс
-  const row = id ? await tx.selectFrom("org_books").select("id").where("id", "=", id).forUpdate().executeTakeFirst() : undefined;
+  const row = id ? await tx.selectFrom("org_books").select(["id", "detached_at"]).where("id", "=", id).forUpdate().executeTakeFirst() : undefined;
   return async () => {
     if (!row) return;
     await money?.();
     await tx
       .updateTable("org_books")
-      .set({ family_id: null, custody: "detached", link_open: false, show_staff: false, show_screen: false, detached_at: new Date().toISOString() })
+      .set({ family_id: null, custody: "detached", link_open: false, show_staff: false, show_screen: false, detached_at: row.detached_at ?? new Date().toISOString(), charge_family_id: null })
       .where("id", "=", row.id)
       .execute();
     // Ц5: от книги остаётся «Книга № N» — и в списке старейшин её имени и телефона быть не должно

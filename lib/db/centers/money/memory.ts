@@ -31,7 +31,7 @@ export class MemoryMoneyStore implements MoneyStore {
   community = new Map<string, string>();
 
   constructor(
-    private center: Pick<MemoryCenterStore, "orgs" | "events" | "rows" | "ledger" | "links" | "invoices" | "book">,
+    private center: Pick<MemoryCenterStore, "orgs" | "events" | "rows" | "ledger" | "links" | "invoices" | "book" | "chargeFamily">,
     private deps: MemoryMoneyDeps,
   ) {}
 
@@ -145,6 +145,7 @@ export class MemoryMoneyStore implements MoneyStore {
     if (link.status === "started") {
       const book = this.center.rows.get(link.org_book_id ?? "");
       if (!link.started_at || link.started_at > daysAgo(CENTER.releaseGiftDays)) return "started" as const;
+      if (book && this.center.chargeFamily.has(book.id)) return "started" as const; // семья отвязала книгу: право у неё
       if (book?.first_chapter_at || (book?.family_id && (await this.deps.firstChapter(book.family_id)))) return "started" as const;
       if (book) book.paid = "none";
       if (book?.family_id) await this.deps.revoke(book.family_id);
@@ -275,12 +276,21 @@ export class MemoryMoneyStore implements MoneyStore {
     return "ok" as const;
   }
 
-  async charge(limit: number): Promise<Charged> {
+  /** Два запуска сразу идут по одному, как под замком строки книги в базе. */
+  private charging: Promise<unknown> = Promise.resolve();
+  charge(limit: number): Promise<Charged> {
+    const done = this.charging.then(() => this.chargeAll(limit));
+    this.charging = done.catch(() => undefined);
+    return done;
+  }
+
+  private async chargeAll(limit: number): Promise<Charged> {
     const done: Charged = { spent: 0, again: 0, returned: 0, failed: 0 };
     const l = this.center.ledger;
     for (const book of [...this.center.rows.values()].filter((b) => !b.first_chapter_at).slice(0, limit)) {
-      const chapter = book.family_id ? await this.deps.firstChapter(book.family_id) : null;
-      if (book.family_id ? !chapter : book.paid !== "held") continue;
+      const familyId = book.family_id ?? this.center.chargeFamily.get(book.id);
+      const chapter = familyId ? await this.deps.firstChapter(familyId) : null;
+      if (familyId ? !chapter : book.paid !== "held") continue;
       let did: "spent" | "again" | null = book.paid === "held" ? "spent" : null;
       if (book.paid === "none" && book.origin !== "gift" && (await l.turns(book.org_id, { bookId: book.id })).releases > 0) {
         const again = await holdBook(l, this.center.orgs.get(book.org_id)!, book.id, JOB);
@@ -297,6 +307,7 @@ export class MemoryMoneyStore implements MoneyStore {
         done[did] += 1;
       }
       book.first_chapter_at = chapter;
+      this.center.chargeFamily.delete(book.id);
     }
     for (const g of [...this.center.links.values()].filter((x) => x.kind === "gift" && x.status === "revoked")) {
       if (!(await giftHeld(l, g.org_id, g.id))) continue;

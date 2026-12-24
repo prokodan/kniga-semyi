@@ -3,7 +3,7 @@ import "server-only";
 // проверки гоняет lib/db/centers/store.test.ts. АКНЦ есть сразу, как после миграции.
 import { randomUUID } from "node:crypto";
 import type { Family, OrgBookRow, OrgBrandRow, OrgElderRow, OrgEvent, OrgHandoverRow, OrgInvoiceRow, OrgLinkRow, OrgRow } from "@/lib/types";
-import { giftHeld, holdBook, releaseBook, releaseGift } from "@/lib/centers/balance";
+import { giftHeld, holdBook, releaseBook, releaseGift, spendBook } from "@/lib/centers/balance";
 import { centerOf, inCenter, isKioskSource } from "@/lib/centers/books";
 import { archiveOf, nextShow } from "@/lib/centers/consent";
 import { AKNC, isOrgId } from "@/lib/centers/ids";
@@ -69,6 +69,8 @@ export class MemoryCenterStore implements CenterStore {
   ledger = new MemoryLedger();
   links = new Map<string, OrgLinkRow & { token_hmac: string }>();
   invoices = new Map<string, OrgInvoiceRow & { idem: string }>();
+  /** А2 (в базе — org_books.charge_family_id): книга, отвязанная до первой главы → семья, чью первую главу ждёт списание */
+  chargeFamily = new Map<string, string>();
 
   constructor(private deps: MemoryCenterDeps) {}
 
@@ -255,24 +257,31 @@ export class MemoryCenterStore implements CenterStore {
   }
 
   /** Удаление семьи (в базе — bookOfDeleted): строка остаётся без книги, отложенная книга возвращается на баланс. */
-  async detachDeleted(familyId: string): Promise<void> {
-    const r = this.rowOf(familyId);
+  async detachDeleted(familyId: string, chapterAt: string | null = null): Promise<void> {
+    const owed = [...this.chargeFamily].find(([, f]) => f === familyId)?.[0];
+    const r = this.rowOf(familyId) ?? this.rows.get(owed ?? "");
     if (!r) return;
+    this.chargeFamily.delete(r.id);
     if (r.paid === "held") {
       const link = [...this.links.values()].find((l) => l.org_book_id === r.id && l.status === "started");
-      if (link) {
+      if (chapterAt) {
+        await spendBook(this.ledger, r.org_id, r.id, link?.id ?? null, { kind: "job", ref: null });
+        Object.assign(r, { paid: "spent", first_chapter_at: chapterAt });
+        if (link) Object.assign(link, { status: "spent", spent_at: new Date().toISOString() });
+      } else if (link) {
         await releaseGift(this.ledger, r.org_id, link.id, { kind: "job", ref: null }, r.id);
         Object.assign(link, { status: "revoked", revoked_at: new Date().toISOString() });
       } else await releaseBook(this.ledger, r.org_id, r.id, { kind: "job", ref: null });
-      r.paid = "none";
+      if (!chapterAt) r.paid = "none";
     }
     this.detachRow(r);
   }
 
   /** Книги у центра больше нет, в списке остаётся её номер. Деньги не трогает: отвязанная семьёй книга остаётся оплаченной (Ц6). */
   detachRow(r: OrgBookRow): void {
+    if (r.paid === "held" && r.family_id) this.chargeFamily.set(r.id, r.family_id);
     for (const e of this.elderOf(r.id)) this.elders.delete(e.id);
-    Object.assign(r, { family_id: null, custody: "detached", link_open: false, show_staff: false, show_screen: false, detached_at: new Date().toISOString() });
+    Object.assign(r, { family_id: null, custody: "detached", link_open: false, show_staff: false, show_screen: false, detached_at: r.detached_at ?? new Date().toISOString() });
   }
 
   /** Уход центра (в базе — closeMoney): неиспользованные подарки вернулись на баланс, ссылка общины выключена, счета отменены. */

@@ -159,7 +159,9 @@ export class SqlMoneyStore implements MoneyStore {
       if (link.status === "started") {
         // начатую можно вернуть, только если первой главы нет 90 дней (РД-10)
         if (!link.started_at || new Date(link.started_at).toISOString() > daysAgo(CENTER.releaseGiftDays)) return "started" as const;
-        const book = link.org_book_id ? await tx.selectFrom("org_books").select(["id", "family_id", "first_chapter_at"]).where("id", "=", link.org_book_id).forUpdate().executeTakeFirst() : undefined;
+        const book = link.org_book_id ? await tx.selectFrom("org_books").select(["id", "family_id", "charge_family_id", "first_chapter_at"]).where("id", "=", link.org_book_id).forUpdate().executeTakeFirst() : undefined;
+        // А2: семья отвязала подаренную книгу — «оплаченное останется у вас», отозвать её право отсюда уже нельзя
+        if (book?.charge_family_id) return "started" as const;
         // книга уехала в другой регион: право на неё там, и отсюда его не отозвать
         if (book?.family_id && (await tx.selectFrom("families").select("id").where("id", "=", book.family_id).where("moved_to", "is not", null).executeTakeFirst())) return "started" as const;
         if (book?.first_chapter_at || (book?.family_id && (await firstChapter(tx, book.family_id)))) return "started" as const;
@@ -351,8 +353,16 @@ export class SqlMoneyStore implements MoneyStore {
       .where("org_books.first_chapter_at", "is", null)
       .where((eb) =>
         eb.or([
-          // семья отвязала книгу до первой главы: право осталось у неё, значит книга потрачена
-          eb.and([eb("org_books.family_id", "is", null), eb("org_books.paid", "=", "held")]),
+          // А2: семья отвязала книгу до первой главы — ждём главу по служебной ссылке. Ссылки уже нет (книга уехала в другой регион, и старую
+          // копию убрали) — главу отсюда не увидеть, а право осталось у семьи: книга потрачена
+          eb.and([
+            eb("org_books.family_id", "is", null),
+            eb("org_books.paid", "=", "held"),
+            eb.or([
+              eb("org_books.charge_family_id", "is", null),
+              eb.exists(eb.selectFrom("book_chapters").select("book_chapters.id").whereRef("book_chapters.family_id", "=", "org_books.charge_family_id").where("book_chapters.status", "=", "ready")),
+            ]),
+          ]),
           eb.and([
             eb.exists(eb.selectFrom("book_chapters").select("book_chapters.id").whereRef("book_chapters.family_id", "=", "org_books.family_id").where("book_chapters.status", "=", "ready")),
             // освобождённую книгу продолжили, а баланс пуст: ждёт пополнения и очередь не занимает
@@ -436,10 +446,11 @@ const stale = (db: DbOrTx, orgId: string, before: string) =>
 /** Одна книга: спишет её только один — под замком строки (ссылка, книга, остаток). null — менять было нечего или баланс пуст. */
 async function chargeOne(tx: Tx, bookId: string): Promise<"spent" | "again" | null> {
   const link = await tx.selectFrom("org_links").select("id").where("org_book_id", "=", bookId).where("kind", "=", "gift").where("status", "=", "started").forUpdate().executeTakeFirst();
-  const book = await tx.selectFrom("org_books").select(["id", "org_id", "family_id", "paid", "origin", "first_chapter_at"]).where("id", "=", bookId).forUpdate().executeTakeFirst();
+  const book = await tx.selectFrom("org_books").select(["id", "org_id", "family_id", "charge_family_id", "paid", "origin", "first_chapter_at"]).where("id", "=", bookId).forUpdate().executeTakeFirst();
   if (!book || book.first_chapter_at) return null;
-  const at = book.family_id ? await firstChapter(tx, book.family_id) : null;
-  if (book.family_id ? !at : book.paid !== "held") return null;
+  const familyId = book.family_id ?? book.charge_family_id;
+  const at = familyId ? await firstChapter(tx, familyId) : null;
+  if (familyId ? !at : book.paid !== "held") return null;
   const l = sqlLedger(tx);
   let paid = book.paid;
   let done: "spent" | "again" | null = null;
@@ -458,7 +469,7 @@ async function chargeOne(tx: Tx, bookId: string): Promise<"spent" | "again" | nu
     paid = "spent";
     if (link) await tx.updateTable("org_links").set({ status: "spent", spent_at: now() }).where("id", "=", link.id).execute();
   }
-  await tx.updateTable("org_books").set({ paid, first_chapter_at: at }).where("id", "=", bookId).execute();
+  await tx.updateTable("org_books").set({ paid, first_chapter_at: at, charge_family_id: null }).where("id", "=", bookId).execute();
   if (done) await writeEvent(tx, book.org_id, JOB, "book_spent", `book:${bookId}`);
   return done;
 }

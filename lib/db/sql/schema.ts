@@ -707,6 +707,7 @@ export interface OrgBooks {
   handed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   detached_at: ColumnType<string | null, string | Date | null, string | Date | null>;
   closed_at: ColumnType<string | null, string | Date | null, string | Date | null>;
+  charge_family_id: string | null;
 }
 
 export interface OrgBrand {
