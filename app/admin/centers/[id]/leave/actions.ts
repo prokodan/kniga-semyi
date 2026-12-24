@@ -80,7 +80,7 @@ export async function closedLinkAction(fd: FormData): Promise<void> {
   const n = Number(str(fd, "book"));
   const r = await run(async () => {
     if (org.status !== "closed") return "open" as const;
-    const row = (await requireCenterStore().books(org.id)).find((b) => b.number === n);
+    const row = await requireCenterStore().closedBook(org.id, n);
     if (!row?.family_id) return "gone" as const;
     await logTeamAction(staff, org.id, "handover", { ...note, ref: `family:${row.family_id}` });
     const made = await createHandover({ orgId: org.id, kind: "link", familyIds: [row.family_id], by: null, actor, team: true });
@@ -94,7 +94,7 @@ export async function closedAnswerAction(fd: FormData): Promise<void> {
   const { org, path, staff, actor, note } = await team(fd);
   const yes = { yes: true, no: false }[str(fd, "yes")];
   const r = await run(async () => {
-    const familyId = (await requireCenterStore().books(org.id)).find((b) => b.number === Number(str(fd, "book")))?.family_id;
+    const familyId = (await requireCenterStore().closedBook(org.id, Number(str(fd, "book"))))?.family_id;
     const view = familyId ? await requireHandoverStore().latest(org.id, familyId) : null;
     if (org.status !== "closed" || yes === undefined || !view || view.row.id !== str(fd, "handover") || !isLive(view.row) || view.row.status !== "waiting") return "gone" as const;
     await logTeamAction(staff, org.id, yes ? "book_handed" : "handover_refused", { ...note, ref: `family:${familyId}` });
