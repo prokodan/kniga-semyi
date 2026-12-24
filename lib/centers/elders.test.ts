@@ -93,7 +93,7 @@ describe("список старейшин", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const run = async (at: string) => {
       vi.setSystemTime(new Date(at));
-      return (await job!.run({} as never)) as { note: Record<string, number> };
+      return (await job!.run({} as never, {} as never)) as { note: Record<string, number> };
     };
     expect((await run("2027-03-23T21:11:00Z")).note.elders).toBe(0);
     expect((await run("2027-03-24T21:11:00Z")).note.elders).toBe(1);

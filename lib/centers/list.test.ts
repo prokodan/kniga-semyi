@@ -53,7 +53,7 @@ describe("книги без имени", () => {
   });
 
   it("отвязанная — номер и оплата; «ждут семью» — начатые книги, которые решено отдать", () => {
-    const gone = [{ id: "g", number: 7, origin: "kiosk" as const, paid: "spent" as const }];
+    const gone = [{ id: "g", number: 7, origin: "kiosk" as const, paid: "spent" as const, detachedAt: "2026-12-23T00:00:00Z" }];
     const page = booksPage([listed(), listed({ row: row({ plan: "center" }) }), listed({ progress: { stories: 0, ready: 0, total: 8 } }), listed({ hasOwner: true, row: row({ custody: "family" }) })], gone, { hidden: false, now });
     expect(page.gone).toEqual(gone);
     expect(page.toFamily).toBe(1);

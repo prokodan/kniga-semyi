@@ -2,7 +2,7 @@
 // Ц5 (docs/v3/CENTERS.md §4.3–§4.4, §12.3): на планшете — «Кому книга» → «Можно записать?» → «Можно сотрудникам?» → «Можно на экране?».
 // По одному вопросу на экран, ответы одинаковые по размеру, ничего не выбрано заранее: старейшина решает сам. Книга появляется только
 // после последнего ответа, одним запросом (create); на «Нет» о записи не создаётся ничего.
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { legalHref } from "@/components/legal/PolicyLink";
 import { useT } from "@/lib/i18n/client";
 import type { Key } from "@/lib/i18n/dict/ru";
@@ -44,7 +44,7 @@ export function StartFlow({ elderName, create, onReady, onCancel, v3 = false }: 
   const [screen, setScreen] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const idem = useRef<string | null>(null);
+  const [idem] = useState(newKey);
 
   const c = {
     h: v3 ? KV3.h1Sm : "font-serif text-4xl leading-tight",
@@ -62,9 +62,8 @@ export function StartFlow({ elderName, create, onReady, onCancel, v3 = false }: 
     setScreen(showScreen);
     setBusy(true);
     setError(null);
-    idem.current ??= newKey();
     try {
-      const { familyId } = await create({ plan, showStaff: staff, showScreen, idem: idem.current });
+      const { familyId } = await create({ plan, showStaff: staff, showScreen, idem });
       onReady({ familyId, plan }); // busy не снимаем: сразу открывается экран записи, второе нажатие не нужно
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : t("cb.start.err"));
