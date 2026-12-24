@@ -100,7 +100,7 @@ osmotr("10-77 Банк: личность, текст, архив, непонят
   await osm.check("Банк открыт", async () => {
     await p.goto("/admin/quality/bank?pair=ru-kk");
     await expect(p.getByTestId("quality-bank")).toBeVisible();
-    osm.note(flat(await p.getByTestId("quality-counters").first().innerText()));
+    osm.note(`счётчики: ${await p.getByTestId("quality-counters").count()}; ${await seen(p, "main", 400)}`);
   }, { page: p });
   await osm.check("«Добавить личность»", async () => {
     await idle(p);
@@ -121,7 +121,7 @@ osmotr("10-77 Банк: личность, текст, архив, непонят
     await f.locator("input[name=event]").fill("Школа Б3-3");
     await f.locator("textarea[name=text_src]").fill("В 1972 году я пришла работать в школу. Детей в классе было тридцать, и всех я помню по именам. Осенью мы вместе сажали яблони.");
     osm.note(await press(p, f.locator("button[type=submit]")));
-    osm.note(`текст виден: ${await p.getByText("Школа Б3-3").count()}; ${flat(await p.getByTestId("quality-counters").first().innerText())}`);
+    osm.note(`текст виден: ${await p.getByText("Школа Б3-3").count()}; ${flat((await p.getByTestId("quality-counters").allInnerTexts()).join(" | "))}`);
   }, { page: p });
   await osm.check("«В архив» и «Вернуть из архива»", async () => {
     const arch = p.getByRole("button", { name: "В архив", exact: true });
@@ -210,6 +210,7 @@ osmotr("10-80 Находки: скрыть, вернуть, показать в�
   const a = await finding("скрываемая находка");
   await finding("озвучка вопроса", { component: "voice", fix: { kind: "none", wrong: "ударение", right: "" } });
   await finding("правило проверки", { component: "check_rule" });
+  await finding("слабая модель", { component: "model_route" });
   await osm.check("Находки по компонентам", async () => {
     await p.goto("/admin/quality/findings?pair=ru-kk");
     await expect(p.getByTestId("quality-findings")).toBeVisible();
@@ -217,7 +218,7 @@ osmotr("10-80 Находки: скрыть, вернуть, показать в�
     osm.note(`кнопки: ${flat([...new Set(await p.locator("main button").allInnerTexts())].join(" | "))}`);
   }, { page: p });
   await osm.check("«Скрыть» → «Показать все, со скрытыми» → «Вернуть»", async () => {
-    const row = p.locator("[data-finding]").filter({ hasText: "скрываемая находка" });
+    const row = p.locator("[data-finding]").filter({ hasText: "скрываемая находка" }).first();
     osm.note(`скрыть: ${await press(p, row.getByRole("button", { name: "Скрыть" }))} → ${await statusOf(a)}`);
     await p.goto("/admin/quality/findings?pair=ru-kk");
     osm.note(`видна после скрытия: ${await row.count()}`);
@@ -229,7 +230,8 @@ osmotr("10-80 Находки: скрыть, вернуть, показать в�
     osm.note(`разбор: ${await press(p, p.getByTestId("digest-now"))}`);
     const issue = p.getByRole("button", { name: /Завести issue/ });
     osm.note(`кнопок «Завести issue»: ${await issue.count()}`);
-    if (await issue.count()) osm.note(await press(p, issue.first()));
+    if (await issue.first().isEnabled()) osm.note(await press(p, issue.first()));
+    else osm.note("кнопка неактивна");
   }, { page: p });
   await osm.check("10-81: где видна «Принять озвучку» (не нажимаем)", async () => {
     await p.goto("/admin/quality/findings?pair=ru-kk");
@@ -291,7 +293,8 @@ osmotr("10-82 / 10-83 / 10-84 Изменения и История", { role: "л
     osm.note(`строк: ${await p.getByTestId("history-row").count()}; ${flat(await p.getByTestId("history-pairs").innerText().catch(() => ""))}`);
     const more = p.getByText(/Было \/ стало подробно/).first();
     if (await more.count()) await more.click();
-    await expect(p.getByTestId("history-row").first()).toContainText("выдуманная причина");
+    osm.note(flat(await p.getByTestId("history-row").first().innerText()));
+    await expect(p.getByTestId("history-row").filter({ hasText: "выдуманная причина" }).first()).toBeVisible();
   }, { page: p });
   await osm.check("10-84: чужая вкладка", async () => {
     osm.note(`вкладки: ${flat((await p.locator("main nav a, header nav a").allInnerTexts()).join(" | "))}`);
