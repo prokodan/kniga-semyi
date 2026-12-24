@@ -277,6 +277,7 @@ osmotr("7-66…7-73, 7-100, 7-105 Передача: карточка, ссылк
   await osm.check("7-69 «Нет, это не семья»", async () => {
     await page.goto(`/center/books/${no}/handover`);
     await page.getByTestId("hand-make-card").click();
+    await expect(page.getByTestId("hand-live")).toBeVisible();
     const u = await takeUrl(osm, c.org);
     const x = await osm.person();
     await x.goto(u);
@@ -343,6 +344,7 @@ osmotr("7-66…7-73, 7-100, 7-105 Передача: карточка, ссылк
   await osm.check("7-105, 7-100 Центр молчит: напоминание через 7 дней, отмена через 30", async () => {
     await page.goto(`/center/books/${silent}/handover`);
     await page.getByTestId("hand-make-card").click();
+    await expect(page.getByTestId("hand-live")).toBeVisible();
     const u = await takeUrl(osm, c.org);
     const x = await osm.person();
     const mail = osm.email("zhdet");
@@ -491,7 +493,7 @@ osmotr("7-74, 7-75 Удаление книги центра", { role: "руко�
   });
   await osm.check("7-75 Книга в печати: удалить нельзя, причина названа", async () => {
     await ready(printed);
-    await page.goto(`/center/print/new?book=${printed}`);
+    await page.goto(`/center/print/new?book=${String((await bookRow(printed))!.id)}`);
     osm.note((await text(page)).slice(0, 200));
     const f = page.getByTestId("print-form");
     await expect(f).toBeVisible();
@@ -512,7 +514,7 @@ osmotr("7-74, 7-75 Удаление книги центра", { role: "руко�
   await osm.check("7-75 Через 7 дней книга стёрта совсем", async () => {
     await erase(id);
     const cols = await must<Record<string, unknown>>("семья", db().from("families").select("*").eq("id", id).single());
-    const due = Object.keys(cols).filter((k) => /delet/.test(k) && cols[k]);
+    const due = Object.keys(cols).filter((k) => /delet/.test(k) && !Number.isNaN(Date.parse(String(cols[k]))) && /^\d{4}-/.test(String(cols[k])));
     osm.note(`поля удаления: ${due.join(", ")}`);
     await must("7 дней прошло", db().from("families").update(Object.fromEntries(due.map((k) => [k, ago(8 * DAY)]))).eq("id", id));
     osm.note(JSON.stringify(await runJob(page, "families.deletion_due")).slice(0, 200));

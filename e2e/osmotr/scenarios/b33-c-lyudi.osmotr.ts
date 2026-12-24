@@ -245,6 +245,7 @@ osmotr("7-25, 7-26 Чужой центр и ручки без права", { rol
   await ready(book, ["childhood"]);
   const ticket = await osm.step("В центре Б: вопрос, счёт и карточка", async () => {
     await p.goto("/center/help");
+    await p.getByTestId("help-form").locator("[name=topic]").selectOption({ index: 1 });
     await p.getByTestId("help-form").locator("[name=text]").fill("Проверка чужого вопроса.");
     await p.getByTestId("help-form").locator("button[type=submit]").click();
     await expect(p.getByTestId("ticket-status")).toBeVisible();

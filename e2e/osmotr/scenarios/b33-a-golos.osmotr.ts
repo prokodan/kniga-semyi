@@ -11,7 +11,7 @@ const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 const idle = (p: Page) => settle(p);
 const progress = async (p: Page) => flat(await p.locator("[data-server-progress]").innerText());
 
-osmotr("10-96…10-104 Голос вопросов", { role: "лаборатория", timeoutMin: 20 }, async ({ page, osm }) => {
+osmotr("10-96…10-104 Голос вопросов", { role: "лаборатория", timeoutMin: 20 }, async ({ osm }) => {
   const { page: p } = await team(osm, "lab", "/admin/voice");
   const pickers = p.locator("[data-take-picker]");
   await osm.check("10-96: экран «Голос вопросов»", async () => {
@@ -164,6 +164,10 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     await p.waitForTimeout(1_000);
     osm.note(`фраза на экране: ${await p.evaluate((x) => { const e = document.getElementById(x); if (!e) return "нет такой карточки"; const r = e.getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0 ? "да" : `нет, ${Math.round(r.top)} px`; }, id)}`);
   }, { page: p });
+});
+
+osmotr("10-103 Слова семьи в «Голосе»", { role: "лаборатория" }, async ({ page, osm }) => {
+  const { page: p } = await team(osm, "lab", "/admin/voice");
   await osm.check("10-103: слова закрытой семьи скрыты", async () => {
     const s = await osm.start({ what: "Слова", page });
     await must("слово", db().from("family_entities").insert({ family_id: s.id, kind: "person", name_ru: "Скрытоимя", source: "auto" }));
@@ -182,11 +186,13 @@ osmotr("10-96…10-104 Голос вопросов", { role: "лаборатор
     await expect(say).toBeVisible();
     osm.note(`форма: ${await say.inputValue()}`);
     await say.fill("ёжа+нна");
-    const after = (name: string) => say.locator(`xpath=following::button[contains(normalize-space(), '${name}')][1]`);
-    await after("послушать").click();
+    const row = say.locator("xpath=ancestor::*[.//button[contains(., 'послушать')]][1]");
+    osm.note(`кнопки: ${flat((await row.getByRole("button").allInnerTexts()).join(" | "))}`);
+    await row.getByRole("button", { name: /послушать/ }).first().click({ timeout: 10_000 });
     await p.waitForTimeout(2_500);
-    await after("Сохранить").click();
-    await p.waitForTimeout(1_500);
+    osm.note(`после «послушать»: ${flat(await row.innerText()).slice(0, 200)}`);
+    await row.getByRole("button", { name: /Сохранить/ }).first().click({ timeout: 10_000 });
+    await p.waitForTimeout(2_000);
     osm.note(flat(await p.locator("#words").innerText()).slice(-300));
     const w = await must<{ say: string; source: string }[]>("слова", db().from("family_word_voice").select("say, source").eq("family_id", id));
     osm.note(`в базе: ${w.map((x) => `${x.say}/${x.source}`).join(", ")}`);

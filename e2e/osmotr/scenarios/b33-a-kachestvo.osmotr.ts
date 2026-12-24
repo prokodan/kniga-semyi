@@ -107,7 +107,7 @@ osmotr("10-77 Банк: личность, текст, архив, непонят
     const f = p.locator("form").filter({ has: p.locator("input[name=name]") });
     if (!(await f.isVisible())) await p.locator("details").filter({ has: p.locator("input[name=name]") }).locator("summary").first().click();
     await f.locator("input[name=name]").fill("Выдуманная Б3-3");
-    await f.locator("textarea[name=bio]").fill("Выдуманный человек для осмотра. Родилась в 1950 году, работала учителем в школе.");
+    await f.locator("textarea[name=bio]").fill("Выдуманный человек для осмотра. Родилась в 1950 году, работала учителем в сельской школе, вырастила двоих детей, любила сад и яблони, пела в хоре и вела дневник.");
     await f.locator("textarea[name=speech_style]").fill("Говорит коротко.");
     osm.note(await press(p, f.locator("button[type=submit]")));
     await expect(p.locator("main")).toContainText("Выдуманная Б3-3");

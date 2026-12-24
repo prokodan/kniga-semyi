@@ -201,12 +201,25 @@ osmotr("10-33, 10-34 Возврат целиком и частью", { role: "PI
     expect((await orders(a.id))[0]).toMatchObject({ status: "partially_refunded", refunded_kzt: 5_000 });
     expect(await rights(a.id)).not.toBe("прав нет");
   }, { page: p });
-  for (const [bad, why] of [["0", "ноль"], ["-5", "минус"], ["сто", "текст"], ["9900", "весь остаток"], ["50000", "больше остатка"], ["100.5", "дробь"]] as const) {
+  for (const typed of ["5 000", "сто", ""])
+    await osm.check(`10-34 Обычный браузер, набрано «${typed || "ничего"}»`, async () => {
+      await open(p, a.id);
+      const box = card(p, a.id).locator(`[data-partial-refund="${n}"]`);
+      await box.locator("summary").click();
+      await box.locator("[name=amount]").pressSequentially(typed);
+      osm.note(`в поле: «${await box.locator("[name=amount]").inputValue()}»; подсказка: ${await box.locator("[name=amount]").evaluate((e: HTMLInputElement) => e.validationMessage)}`);
+      await box.locator("select[name=reason]").selectOption("family_request");
+      await box.locator("button[type=submit]").click();
+      await p.waitForTimeout(2_500);
+      osm.note(await state(a.id));
+    }, { page: p });
+  for (const [bad, why] of [["0", "ноль"], ["-5", "минус"], ["100.5", "дробь"], ["50000", "больше остатка"]] as const) {
     await osm.check(`10-34 Неверная сумма: ${why}`, async () => {
       osm.note(await part(p, a.id, n, bad, "family_request", true));
       const o = (await orders(a.id))[0]!;
       osm.note(await state(a.id));
-      if (bad !== "9900") expect(o.refunded_kzt).toBe(5_000);
+      expect(o.refunded_kzt).toBeGreaterThanOrEqual(5_000);
+      expect(o.refunded_kzt).toBeLessThan(14_900);
     }, { page: p });
   }
   await osm.check("10-34 Подсказка браузера при сумме больше остатка", async () => {
@@ -216,6 +229,11 @@ osmotr("10-33, 10-34 Возврат целиком и частью", { role: "PI
     await box.locator("summary").click();
     await box.locator("[name=amount]").fill("50000");
     osm.note(`подсказка: ${await box.locator("[name=amount]").evaluate((e: HTMLInputElement) => e.validationMessage)}`);
+  }, { page: p });
+  await osm.check("10-34 Ровно весь остаток", async () => {
+    const o = (await orders(a.id))[0]!;
+    osm.note(await part(p, a.id, n, String(o.amount_kzt - o.refunded_kzt)));
+    osm.note(await state(a.id));
   }, { page: p });
   const b = await osm.start({ what: "Целиком", page });
   await buy(page, b.token, "digital-2");

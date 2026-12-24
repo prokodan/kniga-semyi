@@ -1,6 +1,6 @@
 // Б3-3, область 7: заявка центра и первые шаги — 7-05…7-08, 7-12, 7-30, 7-97, 10-61.
 import type { Page } from "@playwright/test";
-import { center, db, enter, expect, join, letterKinds, must, team, where, settle } from "../b33";
+import { center, db, enter, expect, letterKinds, must, team, where, settle } from "../b33";
 import { osmotr, type Osm } from "../stand";
 
 const text = async (p: Page, sel = "main", n = 350) => (await p.locator(sel).first().innerText()).replace(/\s+/g, " ").slice(0, n);
@@ -145,6 +145,10 @@ osmotr("7-08, 7-97, 10-61, 7-30 Отклонили, подтвердили, пя
     await page.goto("/center/settings/brand?setup=1");
     await page.getByTestId("center-brand-save").click();
     await expect(page).toHaveURL(/\/center\/setup/);
+    osm.note(`после сохранения названия без логотипа: ${await page.locator("[data-step=look]").getAttribute("data-state")}`);
+    const l = page.locator("[data-step=look]").getByRole("button");
+    if (await l.count()) await l.first().click();
+    await expect(page.locator("[data-step=look]")).not.toHaveAttribute("data-state", "todo");
     const p = page.locator("[data-step=people]").getByRole("button");
     if (await p.count()) await p.first().click();
     await expect(page.locator("[data-step=people]")).toHaveAttribute("data-state", "skipped");
@@ -177,10 +181,8 @@ osmotr("7-12 Куда ведёт вход", { role: "владелец, руко�
   const both = osm.email("oba");
   await osm.check("Центр и свои книги", async () => {
     await osm.start({ what: "Своя", narrator: "Пример Свой", email: both, page: two });
-    await join(osm, two, c.org, "staff", "oba").catch(async () => {
-      const { accountId } = await import("../b33");
-      await must("роль", db().from("org_members").insert({ org_id: c.org, account_id: await accountId(both), role: "staff" }));
-    });
+    const { accountId } = await import("../b33");
+    await must("роль", db().from("org_members").insert({ org_id: c.org, account_id: await accountId(both), role: "staff" }));
     osm.note(`после входа: ${await go(two, both)}`);
   }, { page: two });
 });

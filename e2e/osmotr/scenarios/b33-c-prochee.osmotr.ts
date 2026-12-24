@@ -276,7 +276,6 @@ osmotr("7-87, 7-102, 10-74 Помощь", { role: "руководитель, с�
   await osm.check("10-74 Просрочено и «Закрыть без ответа»", async () => {
     await send(2, "Второй вопрос проверки");
     await must("давно", db().from("org_tickets").update({ created_at: ago(9 * DAY) }).eq("org_id", c.org));
-    await must("давно", db().from("org_ticket_messages").update({ at: ago(9 * DAY) }).in("ticket_id", (await must<{ id: string }[]>("обращения", db().from("org_tickets").select("id").eq("org_id", c.org))).map((x) => x.id)));
     await a.goto("/admin/centers/help");
     const li = a.getByTestId("tickets-waiting").locator("li", { hasText: c.name });
     osm.note(await text(a));
@@ -377,8 +376,9 @@ osmotr("7-88, 7-89, 7-106 Планшеты, волонтёры, ночь", { rol
     await row().getByRole("button").first().click();
     await expect(row()).toHaveAttribute("data-active", "true");
   }, { page: s });
+  const who = (await must<{ volunteer_id: string }[]>("волонтёр", db().from("org_days").select("volunteer_id").eq("tablet_id", t.id).not("volunteer_id", "is", null).limit(1)))[0]!.volunteer_id;
   await osm.check("7-106 Ночь: забытый день закрыт", async () => {
-    const [d] = await must<{ id: string }[]>("день", db().from("org_days").insert({ org_id: c.org, tablet_id: t.id, volunteer_id: t.volunteer, closes_at: ago(60_000) }).select("id"));
+    const [d] = await must<{ id: string }[]>("день", db().from("org_days").insert({ org_id: c.org, tablet_id: t.id, volunteer_id: who, closes_at: ago(60_000) }).select("id"));
     await must("день на планшете", db().from("org_tablets").update({ day_id: d!.id, family_id: null, last_seen_at: ago(3 * 3_600_000) }).eq("id", t.id));
     osm.note(JSON.stringify(await runJob(page, "centers.night")));
     const [x] = await must<{ closed_at: string | null; closed_by: string | null }[]>("день", db().from("org_days").select("closed_at, closed_by").eq("id", d!.id));
@@ -387,7 +387,7 @@ osmotr("7-88, 7-89, 7-106 Планшеты, волонтёры, ночь", { rol
   }, { shot: false });
   await osm.check("7-106 Ночью идёт запись: день не прерван", async () => {
     const id = await bookFromTablet(t.ctx.request, "Пример Ночной", LATER).catch(() => "");
-    const [d] = await must<{ id: string }[]>("день", db().from("org_days").insert({ org_id: c.org, tablet_id: t.id, volunteer_id: t.volunteer, closes_at: ago(60_000) }).select("id"));
+    const [d] = await must<{ id: string }[]>("день", db().from("org_days").insert({ org_id: c.org, tablet_id: t.id, volunteer_id: who, closes_at: ago(60_000) }).select("id"));
     await must("запись идёт", db().from("org_tablets").update({ day_id: d!.id, mode: "record", family_id: id || null, last_seen_at: new Date().toISOString() }).eq("id", t.id));
     osm.note(JSON.stringify(await runJob(page, "centers.night")));
     const [x] = await must<{ closed_at: string | null }[]>("день", db().from("org_days").select("closed_at").eq("id", d!.id));
