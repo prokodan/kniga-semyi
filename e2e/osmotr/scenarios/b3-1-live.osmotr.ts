@@ -28,6 +28,7 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
   });
 
   page.setDefaultTimeout(60_000); // ни одно нажатие не ждёт вечно
+  const ZHDEM = osm.live ? 8 * 60_000 : 60_000;
   const h1 = page.getByRole("heading", { level: 1 });
   const paywall = page.getByRole("heading", { name: "Глава «Корни» записана", exact: true });
   const finished = page.getByText(/^Спасибо, .+!$/);
@@ -36,6 +37,7 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
   const gotovo: Promise<void>[] = [];
   const itogi: string[] = [];
   const used = new Set<string>();
+  let vidno = ""; // что второе окно видело последним
   let short = false;
   let refused = false;
   let paid = false;
@@ -43,8 +45,12 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
 
   /** Сколько глав раздела уже можно читать */
   const ready = async (block: string) => {
-    await other.goto(`/f/${f.token}/chapter/${block}`, { waitUntil: "domcontentloaded" });
-    return other.getByText(/читать →/).count();
+    await other.goto(`/f/${f.token}/chapter/${block}`);
+    const list = other.locator('main a[href^="/chapter/"]');
+    await list.first().waitFor({ timeout: 3000 }).catch(() => {});
+    const all = await list.allInnerTexts();
+    vidno = `${all.length} рассказов: ${all.map((x) => x.replace(/\s+/g, " ")).join(" | ")}`.slice(0, 300);
+    return all.filter((x) => x.includes("читать")).length;
   };
 
   const send = async (name: string) => {
@@ -125,11 +131,11 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
         const t0 = await send(story);
         gotovo.push(
           (async () => {
-            while (Date.now() - t0 < 8 * 60_000) {
+            while (Date.now() - t0 < ZHDEM) {
               if ((await ready(r[1]).catch(() => before)) > before) return void itogi.push(`${story}: глава готова через ${Math.round((Date.now() - t0) / 1000)} с`);
               await other.waitForTimeout(3000);
             }
-            itogi.push(`${story}: за 8 минут глава не появилась`);
+            itogi.push(`${story}: за ${ZHDEM / 60_000} мин глава не появилась (${vidno})`);
           })(),
         );
       });
@@ -152,11 +158,11 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
     osm.note(`Отправлено рассказов: ${sent}`);
   });
 
-  await osm.step("Сколько ждали главу", async () => {
+  await osm.check("Сколько ждали главу", async () => {
     await Promise.all(gotovo);
     for (const x of itogi) osm.note(x);
     expect(itogi.filter((x) => x.includes("готова")).length).toBe(ZASECH.size);
-  });
+  }, { page: other });
 
   const stories: string[] = [];
   const razdely = await osm.step("Оглавление книги", async () => {
@@ -172,7 +178,7 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
         await expect(page.getByTestId("section-page")).toBeVisible();
         expect(await page.locator("main").innerText()).not.toMatch(/готовится…|Глава собирается|Собираем главу/i);
         expect(await page.locator('main a[href^="/chapter/"]').count()).toBeGreaterThan(0);
-      }).toPass({ timeout: 300_000, intervals: [5000] });
+      }).toPass({ timeout: osm.live ? 300_000 : 60_000, intervals: [5000] });
       stories.push(...(await page.locator('main a[href^="/chapter/"]').evaluateAll((a) => a.map((x) => x.getAttribute("href") ?? ""))));
       const t = (await page.locator("main").innerText()).replace(/[ \t]+/g, " ");
       for (let k = 0; k < Math.min(t.length, 8400); k += 1400) osm.note(t.slice(k, k + 1400));
@@ -222,7 +228,7 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
       await page.goto(`/f/${f.token}/chapter/roots`);
       await page.getByTestId("chapter-langs").first().getByRole("tab").filter({ hasText: "Қазақша" }).click({ timeout: 3000 });
       await expect(page.getByTestId("chapter-text-kk")).toBeVisible({ timeout: 3000 });
-    }).toPass({ timeout: 420_000, intervals: [10_000] });
+    }).toPass({ timeout: osm.live ? 420_000 : 90_000, intervals: [10_000] });
     osm.note(`казахская глава через ${Math.round((Date.now() - t0) / 1000)} с`);
     osm.note((await page.getByTestId("chapter-text-kk").innerText()).replace(/\s+/g, " ").slice(0, 1400));
   });
@@ -236,11 +242,11 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
     osm.note((await page.locator("main").innerText()).replace(/\s+/g, " ").slice(0, 700));
     const t0 = Date.now();
     await page.getByRole("button", { name: "Написать сказку", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Следующая страница" })).toBeVisible({ timeout: 480_000 });
+    await expect(page.getByRole("button", { name: "Следующая страница" })).toBeVisible({ timeout: osm.live ? 480_000 : 120_000 });
     osm.note(`сказка открылась через ${Math.round((Date.now() - t0) / 1000)} с`);
   });
   await osm.check("Сказка: ждём все картинки", async () => {
-    await page.waitForTimeout(150_000);
+    await page.waitForTimeout(osm.live ? 150_000 : 5_000);
     await page.reload();
     await expect(page.getByRole("button", { name: "Следующая страница" })).toBeVisible({ timeout: 60_000 });
   });
