@@ -1,6 +1,8 @@
 // Б3-2: общее для осмотра родни, аккаунта и плохих условий. Всё — в базе своего задания, семьи выдуманные.
 import type { Page } from "@playwright/test";
+import { spineFor } from "@/content/questions/spine";
 import type { TreeSource } from "@/lib/tree/build";
+import { DEFAULT_CULTURE_PACKS } from "@/lib/types";
 import { db, fill, must } from "../rod-support";
 import { emailHmac } from "../../lib/auth/core";
 import { E2E_ENV, skipWelcome } from "../support";
@@ -38,7 +40,7 @@ export async function eshche(osm: Osm, o: { what: string; narrator: string; page
 
 const akk = async (email: string) => (await rows<{ id: string }>("аккаунт", db().from("accounts").select("id").eq("email_hmac", emailHmac(E2E_ENV.AUTH_PEPPER, email))))[0]!.id;
 /** Участник книги напрямую в базе (приглашение кодом проверяет своя строка). Человек уже хотя бы раз вошёл. */
-export const uchastnik = async (email: string, familyId: string, role: "co_owner" | "reader") =>
+export const uchastnik = async (email: string, familyId: string, role: "editor" | "viewer") =>
   must("участник", db().from("family_members").insert({ family_id: familyId, account_id: await akk(email), role }));
 /** Вход был давно: действия со свежим кодом должны попросить его снова. */
 export const davno = async (email: string) => must("старый вход", db().from("auth_sessions").update({ reauth_at: new Date(Date.now() - 11 * 60_000).toISOString() }).eq("account_id", await akk(email)));
@@ -83,4 +85,42 @@ export async function skazano(page: Page, osm: Osm) {
   osm.note(`на экране: ${[...eng, ...ru].slice(0, 3).join(" / ") || "ни слова о связи"}`);
   expect(eng, "английская ошибка браузера на экране").toEqual([]);
   expect(ru.length, "слова о связи видны в окне").toBeGreaterThan(0);
+}
+
+/** Готовый рассказ с главой прямо в базе (как в family-names.family): для экранов главы, PDF и «Вспоминают в главах». */
+export async function glava(id: string, o: { title?: string; text?: string; people?: string[]; facts?: unknown[]; question?: string; block?: string } = {}): Promise<string> {
+  const d = db();
+  const [st] = await rows<{ id: string }>("рассказчик", d.from("storytellers").select("id").eq("family_id", id));
+  const story = crypto.randomUUID();
+  const text = o.text ?? "Дом стоял у самой реки. Весной вода подходила к калитке, и мы ходили в школу по доскам.";
+  const title = o.title ?? "Дом у реки";
+  const block = o.block ?? "roots";
+  await must("рассказ", d.from("stories").insert({ id: story, family_id: id, storyteller_id: st!.id, block, question_id: o.question ?? "roots-01", transcript: text, text_ru: text, title, status: "ready", duration_sec: 40, facts: o.facts ?? [] }));
+  await must("глава", d.from("book_chapters").insert({ family_id: id, storyteller_id: st!.id, block, lang: "ru", status: "ready", title, epigraph: null, text, story_order: [story], captions: [], source_hash: "e2e-b32", scores: {}, checks: [], gaps: [], attempts: 1, error: null }));
+  for (const p of o.people ?? []) await must("кто в главе", d.from("family_entities").update({ story_ids: [story] }).eq("id", p));
+  return story;
+}
+
+export const oplacheno = (id: string) => must("оплачено", db().from("entitlements").insert({ family_id: id, sku: "book.digital.standard", source: "demo" }));
+
+export const karta = (page: Page, name: string | RegExp) => page.getByTestId("tree-person").filter({ hasText: name });
+
+/** Лист человека из вида «Списком»: на полотне карточка может стоять за краем экрана. */
+export async function list(page: Page, name: RegExp) {
+  await page.getByRole("tab", { name: "Списком" }).click();
+  await page.getByTestId("tree-list").getByRole("button", { name }).first().click();
+  const d = page.getByRole("dialog");
+  await expect(d).toBeVisible();
+  await page.waitForTimeout(400);
+  return d;
+}
+
+/** Книга дописана: один рассказ собран, остальные обязательные темы пропущены. */
+export async function dopisana(id: string) {
+  const d = db();
+  await glava(id);
+  const [st] = await rows<{ id: string }>("рассказчик", d.from("storytellers").select("id").eq("family_id", id));
+  const [f] = await rows<{ culture_packs: string[] | null }>("наборы", d.from("families").select("culture_packs").eq("id", id));
+  const ids = spineFor(f!.culture_packs?.length ? f!.culture_packs : DEFAULT_CULTURE_PACKS).filter((i) => i.level === "must" && !i.newQuestion).map((i) => i.questions[0]!);
+  await must("беседа", d.from("sessions").insert({ family_id: id, storyteller_id: st!.id, state: { skipped_question_ids: ids } }));
 }

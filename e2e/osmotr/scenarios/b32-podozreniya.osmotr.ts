@@ -84,7 +84,7 @@ osmotr("Передача: открыл не тот человек", { role: "с�
   const to = osm.email("poluchatel");
   const p2 = await osm.person();
   await osm.step("Получатель входит", () => osm.login(to, p2), { page: p2 });
-  await uchastnik(to, b.id, "co_owner");
+  await uchastnik(to, b.id, "editor");
   const link = await osm.step("Владелец передаёт книгу", async () => {
     await page.goto(`/account/books/${b.id}`);
     await page.getByTestId("transfer-confirm").check();
@@ -213,12 +213,14 @@ osmotr("Род: двойные нажатия", { role: "владелец" }, as
   await osm.step("Вторая семья", () => vladelec(osm, { what: "Род-2", page: p2, who: "rod2", src: brothersFamily("brother", "family") }), { page: p2 });
   await osm.step("Вторая семья просится в Род", async () => {
     await p2.goto(new URL(link).pathname);
+    await p2.getByTestId("rod-ok").check();
     await p2.getByTestId("rod-send").click();
     await expect(p2.getByTestId("rod-waiting")).toBeVisible();
   }, { page: p2 });
   await osm.step("Первая семья видит просьбу", async () => {
     await page.goto("/account/rod");
     await expect(page.getByTestId("rod-yes")).toBeVisible();
+    await page.getByTestId("rod-ask").getByTestId("rod-ok").check({ timeout: 3_000 }).catch(() => undefined);
   });
   await osm.check("11-31 П-14 Двойное «Да, это наши»: ответ не пугает", async () => {
     await page.getByTestId("rod-yes").dblclick();
