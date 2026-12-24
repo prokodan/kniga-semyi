@@ -14,6 +14,7 @@ import type { Db } from "@/lib/db/sql/core";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
 import { centerRows, ofCenter, shownIn } from "./query";
 import { SqlCenterBooksStore } from "./books";
+import { SqlCareStore } from "./care/sql";
 import { SqlHandoverStore } from "./handover/sql";
 import { SqlCenterStore } from "./sql";
 import { A, B, ORGS, seedWorld, type World } from "./testing/world";
@@ -133,6 +134,32 @@ describe("три центра: каждый видит только свои к�
       for (const id of ALL.filter((x) => w.books.find((b) => b.id === x)!.org !== org)) {
         expect((await make(org, id)).r).toBe("not_found");
         expect(await store.linked(org, id)).toEqual([]);
+      }
+    }
+  });
+
+  it("Ц8: числа — только свои книги; чужое обращение и чужая заявка на печать не находятся", async () => {
+    const store = new SqlCareStore(db);
+    // 4 у центра, 1 передана, 1 отвязана, 1 закрыта; у АКНЦ ещё две старые книги киоска без строки
+    for (const org of ORGS) {
+      const marks = await store.bookMarks(org);
+      expect([marks.length, marks.filter((b) => b.gone).length], org).toEqual([org === AKNC ? 9 : 7, 1]);
+    }
+    for (const org of ["", "nobody", "akcc'--"]) expect([await store.bookMarks(org), await store.giftMarks(org), await store.prints(org), await store.tickets(org, true)]).toEqual([[], [], [], []]);
+    await pg.query("update orgs set billing = 'free' where id = any($1)", [ORGS]);
+    for (const org of ORGS) {
+      const [ticket, print] = [crypto.randomUUID(), crypto.randomUUID()];
+      expect((await store.createTicket(org, { id: ticket, topic: "other", bookNumber: 1, by: null, message: { id: ticket, bodyEnc: "v1.x" } }, actor))?.made).toBe(true);
+      const own = (await new SqlCenterStore(db).books(org)).find((b) => b.custody === "center")!.id;
+      expect(await store.createPrint(org, { id: print, bookId: own, copies: 1, deliveryEnc: "v1.x", by: null }, actor)).toBe("ok");
+      for (const other of ORGS.filter((o) => o !== org)) {
+        expect(await store.ticket(other, ticket, true)).toBeNull();
+        expect((await store.tickets(other, true)).map((t) => t.id)).not.toContain(ticket);
+        expect(await store.reply(other, ticket, { id: crypto.randomUUID(), bodyEnc: "v1.x" }, true, actor)).toBeNull();
+        expect(await store.close(other, ticket, true, actor)).toBe(false);
+        expect((await store.prints(other)).map((p) => p.id)).not.toContain(print);
+        expect(await store.cancelPrint(other, print, actor)).toBe("gone");
+        expect(await store.createPrint(other, { id: crypto.randomUUID(), bookId: own, copies: 1, deliveryEnc: "v1.x", by: null }, actor)).toBe("gone");
       }
     }
   });

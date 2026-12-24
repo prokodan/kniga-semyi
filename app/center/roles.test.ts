@@ -141,6 +141,7 @@ const PAGES: Record<string, string> = {
   "app/center/balance/buy/page.tsx": "m",
   "app/center/balance/page.tsx": "m",
   "app/center/print/page.tsx": "m",
+  "app/center/print/new/page.tsx": "m",
   "app/center/stats/page.tsx": "mst",
   "app/center/help/page.tsx": "ms",
   "app/center/settings/page.tsx": "mt",
@@ -151,8 +152,8 @@ const PAGES: Record<string, string> = {
 };
 /** Прежний адрес раздела: эту роль он ведёт на новый. */
 const MOVED: Record<string, { who: string; to: string }> = { "app/center/families/page.tsx": { who: "ms", to: "/center/books" } };
-/** Своя проверка: приглашение открывают по ссылке, древо — отдельный тест ниже. */
-const OWN = ["app/center/join/[token]/page.tsx", "app/center/tree/[familyId]/page.tsx"];
+/** Своя проверка: приглашение открывают по ссылке, древо — отдельный тест ниже, обращение — app/center/help/flow.test.ts (Ц8). */
+const OWN = ["app/center/join/[token]/page.tsx", "app/center/tree/[familyId]/page.tsx", "app/center/help/[id]/page.tsx"];
 
 const files = (dir: string, name: string): string[] =>
   readdirSync(path.join(process.cwd(), dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${dir}/${e.name}`, name) : e.name === name ? [`${dir}/${e.name}`] : []));

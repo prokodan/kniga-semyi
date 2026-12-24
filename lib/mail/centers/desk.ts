@@ -1,5 +1,148 @@
 // Письма центров: ответ на обращение, статус печати. Файл ведёт Ц8 (docs/v3/CENTERS.md §14.1), Ц2 положил его пустым.
-// Новое письмо — ключ и тексты на 6 языках, как в ./team.ts. Порт, превью в админке и проверки подхватят его сами.
+// Текста обращения, адреса доставки и имён в письмах нет: {n} — номер обращения или номер книги, остальное — в кабинете по кнопке.
 import type { CenterText } from "./types";
 
-export const DESK = {} as const satisfies Record<string, CenterText>;
+export const DESK = {
+  /** Копия тому, кто написал; {n} — номер обращения */
+  ticket_sent: {
+    subject: {
+      ru: "Обращение № {n}: мы его получили",
+      en: "Request no. {n}: we have received it",
+      kk: "№ {n} өтініш: біз оны алдық",
+      ko: "문의 {n}번을 받았습니다",
+      uk: "Звернення № {n}: ми його отримали",
+      tr: "{n} numaralı talebinizi aldık",
+    },
+    lead: {
+      ru: "Мы получили ваше обращение № {n} и ответим за один рабочий день.",
+      en: "We have received your request no. {n} and will reply within one working day.",
+      kk: "№ {n} өтінішіңізді алдық, бір жұмыс күні ішінде жауап береміз.",
+      ko: "문의 {n}번을 받았습니다. 영업일 하루 안에 답변드리겠습니다.",
+      uk: "Ми отримали ваше звернення № {n} і відповімо за один робочий день.",
+      tr: "{n} numaralı talebinizi aldık ve bir iş günü içinde yanıtlayacağız.",
+    },
+    next: {
+      ru: "Переписка лежит в кабинете центра. Там же можно дописать, если что-то забыли.",
+      en: "The conversation is kept in the centre's workspace. You can add to it there if you forgot something.",
+      kk: "Хат алмасу орталық кабинетінде сақталады. Бірдеңе ұмытсаңыз, сол жерде толықтыра аласыз.",
+      ko: "대화는 센터 관리 페이지에 보관됩니다. 빠뜨린 내용이 있으면 그곳에서 덧붙일 수 있습니다.",
+      uk: "Листування лежить у кабінеті центру. Там само можна дописати, якщо щось забули.",
+      tr: "Yazışma merkezin sayfasında durur. Unuttuğunuz bir şey varsa oradan ekleyebilirsiniz.",
+    },
+    note: {
+      ru: "Ответ придёт сюда письмом. Платить за него не нужно.",
+      en: "We will email you here when there is a reply. It costs nothing.",
+      kk: "Жауап болғанда осы поштаға хат келеді. Ол үшін төлемейсіз.",
+      ko: "답변이 준비되면 이 주소로 메일을 보내 드립니다. 비용은 없습니다.",
+      uk: "Коли буде відповідь, сюди прийде лист. Платити за неї не потрібно.",
+      tr: "Yanıt geldiğinde bu adrese e-posta göndeririz. Bunun için ödeme gerekmez.",
+    },
+    button: { ru: "Открыть обращение", en: "Open the request", kk: "Өтінішті ашу", ko: "문의 보기", uk: "Відкрити звернення", tr: "Talebi aç" },
+  },
+  ticket_answered: {
+    subject: {
+      ru: "Обращение № {n}: есть ответ",
+      en: "Request no. {n}: we have replied",
+      kk: "№ {n} өтініш: жауап бар",
+      ko: "문의 {n}번에 답변드렸습니다",
+      uk: "Звернення № {n}: є відповідь",
+      tr: "{n} numaralı talebiniz yanıtlandı",
+    },
+    lead: {
+      ru: "Мы ответили на ваше обращение № {n}.",
+      en: "We have replied to your request no. {n}.",
+      kk: "№ {n} өтінішіңізге жауап бердік.",
+      ko: "문의 {n}번에 답변을 남겼습니다.",
+      uk: "Ми відповіли на ваше звернення № {n}.",
+      tr: "{n} numaralı talebinizi yanıtladık.",
+    },
+    next: {
+      ru: "Откройте кабинет центра и прочитайте ответ.",
+      en: "Open the centre's workspace to read the reply.",
+      kk: "Орталық кабинетін ашып, жауапты оқыңыз.",
+      ko: "센터 관리 페이지를 열어 답변을 확인해 주세요.",
+      uk: "Відкрийте кабінет центру й прочитайте відповідь.",
+      tr: "Merkezin sayfasını açıp yanıtı okuyun.",
+    },
+    note: {
+      ru: "Если вопрос остался, допишите там же. Платить за это не нужно.",
+      en: "If something is still unclear, add to the same conversation. It costs nothing.",
+      kk: "Сұрақ қалса, сол жерде жазыңыз. Ол үшін төлемейсіз.",
+      ko: "더 궁금한 점이 있으면 같은 곳에 이어서 적어 주세요. 비용은 없습니다.",
+      uk: "Якщо питання лишилося, допишіть там само. Платити за це не потрібно.",
+      tr: "Hâlâ sorunuz varsa aynı yere yazın. Bunun için ödeme gerekmez.",
+    },
+    button: { ru: "Прочитать ответ", en: "Read the reply", kk: "Жауапты оқу", ko: "답변 읽기", uk: "Прочитати відповідь", tr: "Yanıtı oku" },
+  },
+  /** Руководителям; {n} — номер книги */
+  print_sent: {
+    subject: {
+      ru: "Напечатанная книга № {n} в пути",
+      en: "Printed book no. {n} is on its way",
+      kk: "Басылған № {n} кітап жолда",
+      ko: "인쇄한 책 {n}번을 보냈습니다",
+      uk: "Надрукована книга № {n} у дорозі",
+      tr: "Basılan {n} numaralı kitap yolda",
+    },
+    lead: {
+      ru: "Мы напечатали книгу № {n} и отправили её по адресу из заявки.",
+      en: "We have printed book no. {n} and sent it to the address in your order.",
+      kk: "№ {n} кітапты басып шығарып, өтінімдегі мекенжайға жібердік.",
+      ko: "책 {n}번을 인쇄해 주문서의 주소로 보냈습니다.",
+      uk: "Ми надрукували книгу № {n} і надіслали її за адресою із заявки.",
+      tr: "{n} numaralı kitabı bastık ve siparişteki adrese gönderdik.",
+    },
+    next: {
+      ru: "Предупредите того, кто её получит. Статус виден в кабинете, в разделе «Печать».",
+      en: "Let the person who will receive it know. The status is in the workspace, under Printing.",
+      kk: "Оны алатын адамға ескертіңіз. Мәртебесі кабинеттің «Басып шығару» бөлімінде көрінеді.",
+      ko: "받으실 분께 미리 알려 주세요. 상태는 관리 페이지의 「인쇄」에서 볼 수 있습니다.",
+      uk: "Попередьте того, хто її отримає. Статус видно в кабінеті, у розділі «Друк».",
+      tr: "Teslim alacak kişiye haber verin. Durumu sayfanızın “Baskı” bölümünde görebilirsiniz.",
+    },
+    note: {
+      ru: "Доплачивать при получении не нужно. Если книга не придёт, напишите нам в «Помощь».",
+      en: "There is nothing to pay on delivery. If the book does not arrive, write to us under Help.",
+      kk: "Алған кезде қосымша төлемейсіз. Кітап келмесе, «Көмек» бөлімінде бізге жазыңыз.",
+      ko: "받으실 때 추가로 낼 비용은 없습니다. 책이 도착하지 않으면 「도움말」에서 알려 주세요.",
+      uk: "Доплачувати при отриманні не потрібно. Якщо книга не надійде, напишіть нам у «Допомогу».",
+      tr: "Teslimatta ek ödeme gerekmez. Kitap gelmezse “Yardım” bölümünden bize yazın.",
+    },
+    button: { ru: "Открыть «Печать»", en: "Open Printing", kk: "«Басып шығару» бөлімін ашу", ko: "「인쇄」 열기", uk: "Відкрити «Друк»", tr: "“Baskı”yı aç" },
+  },
+  print_cancelled: {
+    subject: {
+      ru: "Печать книги № {n} отменена",
+      en: "Printing of book no. {n} is cancelled",
+      kk: "№ {n} кітапты басып шығару тоқтатылды",
+      ko: "책 {n}번의 인쇄가 취소되었습니다",
+      uk: "Друк книги № {n} скасовано",
+      tr: "{n} numaralı kitabın baskısı iptal edildi",
+    },
+    lead: {
+      ru: "Мы отменили заявку на печать книги № {n}.",
+      en: "We have cancelled the print order for book no. {n}.",
+      kk: "№ {n} кітапты басып шығару өтінімінің күшін жойдық.",
+      ko: "책 {n}번의 인쇄 주문을 취소했습니다.",
+      uk: "Ми скасували заявку на друк книги № {n}.",
+      tr: "{n} numaralı kitabın baskı siparişini iptal ettik.",
+    },
+    next: {
+      ru: "Если книга всё ещё нужна, закажите печать заново или напишите нам в «Помощь».",
+      en: "If you still need the book, order printing again or write to us under Help.",
+      kk: "Кітап әлі керек болса, қайта тапсырыс беріңіз немесе «Көмек» бөлімінде бізге жазыңыз.",
+      ko: "책이 아직 필요하시면 인쇄를 다시 주문하거나 「도움말」에서 알려 주세요.",
+      uk: "Якщо книга все ще потрібна, замовте друк знову або напишіть нам у «Допомогу».",
+      tr: "Kitap hâlâ gerekliyse baskıyı yeniden sipariş edin veya “Yardım” bölümünden bize yazın.",
+    },
+    note: {
+      ru: "Платить не нужно. Если под заявку отложили печатные книги, они снова на балансе центра.",
+      en: "There is nothing to pay. Any printed books set aside for the order are back on the centre's balance.",
+      kk: "Төлеудің қажеті жоқ. Өтінімге басылған кітаптар бөлінген болса, олар орталық балансына қайтты.",
+      ko: "내실 비용은 없습니다. 주문에 따로 둔 인쇄본이 있으면 센터 잔액으로 돌아왔습니다.",
+      uk: "Платити не потрібно. Якщо під заявку відклали друковані книги, вони знову на балансі центру.",
+      tr: "Ödeme gerekmez. Sipariş için basılı kitap ayrıldıysa merkezin bakiyesine döndü.",
+    },
+    button: { ru: "Открыть «Печать»", en: "Open Printing", kk: "«Басып шығару» бөлімін ашу", ko: "「인쇄」 열기", uk: "Відкрити «Друк»", tr: "“Baskı”yı aç" },
+  },
+} as const satisfies Record<string, CenterText>;

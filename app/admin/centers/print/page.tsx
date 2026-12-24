@@ -1,16 +1,129 @@
-// Заготовка Ц2 (флаг centers_v1). Страницу ведёт Ц8 — docs/v3/CENTERS.md §14.3.
+// Ц8 (флаг centers_v1, docs/v3/CENTERS.md §8.6, §12.5): заявки центров на печать и следующий шаг у каждой. Адрес виден, пока заявка в работе.
+// Ниже — прежний список печати семей (S3d): те же заказы и отметки, что в /admin/families, правила их не меняются.
 import type { Metadata } from "next";
+import { btnCls, Notice, Section } from "@/components/admin/ui";
+import { StatusChip } from "@/components/center/StatusChip";
+import { deliveryOf } from "@/lib/centers/print";
+import { STATUS } from "@/lib/centers/status";
+import { countRu } from "@/lib/centers/units-ru";
+import { requireCareStore, type TeamPrint } from "@/lib/db/centers/care";
+import { PRINT_NEXT } from "@/lib/db/centers/care/rules";
+import { makeT } from "@/lib/i18n/translate";
+import { paymentsV2, serverPayments } from "@/lib/payments/server";
+import type { PrintStatus } from "@/lib/types";
+import { PrintQueue } from "../../families/_ui/PrintQueue";
+import { printStageAction } from "../../families/print-action";
+import { one, type Search } from "../../_ui/SuperShell";
 import { centersPage } from "../_lib/gate";
-import { CentersShell, SoonAdmin } from "../_ui/CentersShell";
+import { CentersShell } from "../_ui/CentersShell";
+import { printStatusAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Печать для центров · центры · Книга семьи", robots: { index: false, follow: false } };
 
-export default async function Page() {
-  await centersPage("orgs_view");
+const day = (at: string) => new Intl.DateTimeFormat("ru", { day: "numeric", month: "long", timeZone: "Asia/Almaty" }).format(new Date(at));
+const t = makeT("ru");
+
+const NEXT: Partial<Record<PrintStatus, string>> = { printing: "Отдать в печать", sent: "Отметить «Отправлена»", handed: "Отметить «Вручена»" };
+
+function after(p: TeamPrint, to: PrintStatus): string {
+  const units = countRu("print", p.copies);
+  if (to === "printing") return p.free ? "У центра нет баланса: о стоимости договоритесь до печати. Отменить заявку после этого нельзя." : `С баланса центра спишется: ${units}. Отменить заявку после этого нельзя.`;
+  if (to === "sent") return "Руководителю уйдёт письмо, что книга в пути.";
+  return "Заявка закончится, адрес доставки сотрётся.";
+}
+
+function Order({ p }: { p: TeamPrint }) {
+  const to = deliveryOf(p);
+  const next = PRINT_NEXT[p.status].find((s) => s !== "cancelled");
+  const label = next && NEXT[next];
   return (
-    <CentersShell title="Печать для центров" tab="print">
-      <SoonAdmin text="Здесь будут заказы на печать книг центров." />
+    <li className="flex flex-col gap-2 rounded-card border border-line bg-paper p-4" data-print={p.status}>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h3 className="text-lg font-semibold">
+          {p.orgName} · книга № {p.bookNumber}
+        </h3>
+        <span>
+          {countRu("print", p.copies)} · от {day(p.created_at)}
+        </span>
+      </div>
+      <StatusChip status={STATUS.print[p.status]} t={t} />
+      {to ? (
+        <p className="wrap-anywhere">
+          {to.name}
+          {to.phone ? `, ${to.phone}` : ""}
+          <span className="block text-ink-soft">{to.address}</span>
+        </p>
+      ) : (
+        <p className="text-ink-soft">{p.delivery_enc === "" ? "Адрес удалён: заявка закончена." : "Адрес не читается: нет ключа шифрования этого региона."}</p>
+      )}
+      {p.bookGone && p.status === "new" ? <Notice tone="err">Книги у центра больше нет: её забрала семья. Печатать нечего, отмените заявку.</Notice> : null}
+      {next && label && !(p.bookGone && next === "printing") ? (
+        <form action={printStatusAction} className="flex flex-col gap-1">
+          <input type="hidden" name="id" value={p.id} />
+          <input type="hidden" name="to" value={next} />
+          <button type="submit" className={`${btnCls} self-start`}>
+            {label}
+          </button>
+          <p className="text-sm text-ink-soft">{after(p, next)}</p>
+        </form>
+      ) : null}
+      {p.status === "new" ? (
+        <details>
+          <summary className="flex min-h-12 cursor-pointer items-center text-danger underline underline-offset-4">Отменить заявку</summary>
+          <form action={printStatusAction} className="flex flex-col gap-3 pt-2">
+            <input type="hidden" name="id" value={p.id} />
+            <input type="hidden" name="to" value="cancelled" />
+            <p>{p.free ? "Печатать не будем." : `Печатать не будем. На баланс центра вернётся: ${countRu("print", p.copies)}.`} Руководителю уйдёт письмо, адрес сотрётся.</p>
+            <button type="submit" className="min-h-12 self-start rounded-button border border-danger px-5 font-semibold text-danger">
+              Отменить заявку
+            </button>
+          </form>
+        </details>
+      ) : null}
+    </li>
+  );
+}
+
+const List = ({ items, id }: { items: TeamPrint[]; id: string }) => (
+  <ul className="flex flex-col gap-3" data-testid={id}>
+    {items.map((p) => (
+      <Order key={p.id} p={p} />
+    ))}
+  </ul>
+);
+
+export default async function Page({ searchParams }: { searchParams: Search }) {
+  await centersPage("orgs_help");
+  const store = requireCareStore();
+  const [sp, fresh, printing, sent, all, families] = await Promise.all([
+    searchParams,
+    store.teamPrints("new", 200),
+    store.teamPrints("printing", 200),
+    store.teamPrints("sent", 200),
+    store.teamPrints(null, 100),
+    paymentsV2()
+      ? serverPayments()
+          .store.printQueue(50)
+          .catch((e: unknown) => {
+            console.error("[centers] печать семей:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+            return null;
+          })
+      : null,
+  ]);
+  const open = [...fresh, ...printing, ...sent];
+  const rest = all.filter((p) => PRINT_NEXT[p.status].length === 0);
+  return (
+    <CentersShell title="Печать для центров" tab="print" ok={one(sp.ok)} err={one(sp.err)}>
+      <Section title="В работе" hint="Новая → в печати → отправлена → вручена. Назад вернуть нельзя.">
+        {open.length ? <List items={open} id="prints-open" /> : <Notice tone="info">Заявок в работе нет. Заявку отправляет руководитель центра из карточки готовой книги.</Notice>}
+      </Section>
+      {rest.length > 0 ? (
+        <Section title="Законченные">
+          <List items={rest} id="prints-done" />
+        </Section>
+      ) : null}
+      {families ? <PrintQueue orders={families} returnTo="/admin/families" stageAction={printStageAction} /> : null}
     </CentersShell>
   );
 }
