@@ -1,0 +1,26 @@
+{
+ "scenario": "Живая книга целиком: 19 рассказов, уточнение, отказ, оплата, PDF",
+ "file": "b3-1-live",
+ "role": "рассказчик",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "staging-live",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Создать книгу",
+   "status": "упал",
+   "ms": 21776,
+   "page": "/start",
+   "shots": [
+    "01-sozdat-knigu-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('form[data-ready]')\nExpected: 1\nReceived: 0\nTimeout:  20000ms\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}
