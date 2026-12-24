@@ -1,0 +1,111 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.230:3000
+[32m[1m✓[22m[39m Ready in 90ms
+[32m[1m✓[22m[39m Running next.config.ts took 34ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 24 стр., 215 КБ, 783 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 707 мс
+[sql] область auth: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[mail] console login_code h:6e370521
+[mail] console login_code h:cd5ba351
+[mail] console owner_claimed h:cd5ba351
+[mail] console owner_claimed h:6e370521
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[sql] область links: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[mail] console invite h:8e84b5ae
+[mail] console login_code h:3f39c443
+[mail] console login_code h:97da7834
+[mail] console login_code h:8e84b5ae
+[sql] область decisions: Kysely (unknown)
+[mail] console login_code h:<код>
+[mail] console owner_claimed h:07774703
+[mail] console invite h:d2fa143d
+[mail] console login_code h:d2fa143d
+[mail] console login_code h:0242466c
+[mail] console owner_claimed h:0242466c
+[mail] console login_code h:9a58d3c6
+[mail] console owner_claimed h:9a58d3c6
+[mail] console login_code h:6fb24152
+[mail] console lc_first_chapter h:6e370521
+[mail] console lc_welcome h:cd5ba351
+[mail] console lc_welcome h:07774703
+[mail] console lc_welcome h:0242466c
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console lc_first_chapter h:9a58d3c6
+[jobs] письма по пути семьи: отправлено 1, отказ 0, позже 0
+[mail] console export_ready h:9a58d3c6
+[cabinet] экспорт 47956468: файлов 3, 1 КБ
+[tick] расписание: —; выполнено 6/6 (mail.lifecycle×5, family.export×1); повтор 0, dead 0
+[mail] console login_code h:0242466c
+[mail] console link_reissued h:0242466c
+[cabinet] ссылка f25afb28 перевыпущена владельцем (старых отозвано: 1)
+[mail] console export_ready h:9a58d3c6
+[cabinet] экспорт 47956468: файлов 3, 1 КБ
+[tick] расписание: —; выполнено 1/1 (family.export×1); повтор 0, dead 0
+[mail] console export_ready h:9a58d3c6
+[cabinet] экспорт 47956468: файлов 3, 1 КБ
+[tick] расписание: —; выполнено 1/1 (family.export×1); повтор 0, dead 0
+[cabinet] заявка на возврат: семья f25afb28, заказ № 1
+[mail] console receipt h:0242466c
+[mail] console login_code h:5491e024
+[mail] console owner_claimed h:5491e024
+[mail] console login_code h:5491e024
+[mail] console link_reissued h:5491e024
+[cabinet] ссылка 28dee1e4 перевыпущена владельцем (старых отозвано: 1)
+[cabinet] заявка на возврат: семья 28dee1e4, заказ № 2
+[mail] console receipt h:5491e024

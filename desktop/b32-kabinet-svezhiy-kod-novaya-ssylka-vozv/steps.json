@@ -1,0 +1,203 @@
+{
+ "scenario": "Свежий код, новая ссылка, возврат",
+ "file": "b32-kabinet",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 855,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-32 Удалить через 10 минут после входа: «Подтвердите, что это вы»",
+   "status": "прошёл",
+   "ms": 496,
+   "page": "/account/books/068d6d4e…",
+   "shots": [
+    "02-9-32-udalit-cherez-10-minut-posle-vhoda.jpg",
+    "02-9-32-udalit-cherez-10-minut-posle-vhoda-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-32 Архив без свежего кода не собирается",
+   "status": "прошёл",
+   "ms": 493,
+   "page": "/account/books/068d6d4e…",
+   "shots": [
+    "03-9-32-arhiv-bez-svezhego-koda-ne-sobiraet.jpg",
+    "03-9-32-arhiv-bez-svezhego-koda-ne-sobiraet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-32 Новая ссылка без свежего кода не выпускается",
+   "status": "прошёл",
+   "ms": 565,
+   "page": "/account/books/068d6d4e…",
+   "shots": [
+    "04-9-32-novaya-ssylka-bez-svezhego-koda-ne.jpg",
+    "04-9-32-novaya-ssylka-bez-svezhego-koda-ne-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-32 Код из письма, «Подтвердить»",
+   "status": "прошёл",
+   "ms": 269,
+   "page": "/account/books/068d6d4e…",
+   "shots": [
+    "05-9-32-kod-iz-pis-ma-podtverdit.jpg",
+    "05-9-32-kod-iz-pis-ma-podtverdit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-33 Без галочки ссылка не меняется",
+   "status": "прошёл",
+   "ms": 1834,
+   "page": "/account/books/068d6d4e…",
+   "shots": [
+    "06-9-33-bez-galochki-ssylka-ne-menyaetsya.jpg",
+    "06-9-33-bez-galochki-ssylka-ne-menyaetsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "9-33 «Выпустить новую ссылку»",
+   "status": "прошёл",
+   "ms": 113,
+   "page": "/account/books/068d6d4e…",
+   "shots": [
+    "07-9-33-vypustit-novuyu-ssylku.jpg",
+    "07-9-33-vypustit-novuyu-ssylku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "9-33 «Скопировать ссылку»",
+   "status": "прошёл",
+   "ms": 533,
+   "page": "/account/books/068d6d4e…",
+   "shots": [
+    "08-9-33-skopirovat-ssylku.jpg",
+    "08-9-33-skopirovat-ssylku-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "9-33 11-49 Старая ссылка: «Эта ссылка устарела»",
+   "status": "прошёл",
+   "ms": 273,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "09-9-33-11-49-staraya-ssylka-eta-ssylka-ust.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "9-33 Новая открывает книгу",
+   "status": "прошёл",
+   "ms": 169,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "10-9-33-novaya-otkryvaet-knigu.jpg",
+    "10-9-33-novaya-otkryvaet-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "9-33 Владельцу ушло письмо о новой ссылке",
+   "status": "прошёл",
+   "ms": 1503,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "9-34 Заказ: «Запросить возврат», правило 14 дней",
+   "status": "прошёл",
+   "ms": 328,
+   "page": "/account/books/068d6d4e…",
+   "shots": [
+    "12-9-34-zakaz-zaprosit-vozvrat-pravilo-14-d.jpg",
+    "12-9-34-zakaz-zaprosit-vozvrat-pravilo-14-d-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "9-34 Без причины: понятный отказ",
+   "status": "прошёл",
+   "ms": 93,
+   "page": "/account/books/068d6d4e…",
+   "shots": [
+    "13-9-34-bez-prichiny-ponyatnyy-otkaz.jpg",
+    "13-9-34-bez-prichiny-ponyatnyy-otkaz-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "9-34 Заявка отправлена, у заказа пометка",
+   "status": "прошёл",
+   "ms": 490,
+   "page": "/account/books/068d6d4e…",
+   "shots": [
+    "14-9-34-zayavka-otpravlena-u-zakaza-pometka.jpg",
+    "14-9-34-zayavka-otpravlena-u-zakaza-pometka-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "9-47 В журнале есть новая ссылка",
+   "status": "упал",
+   "ms": 20035,
+   "page": "/account/books/068d6d4e…",
+   "shots": [
+    "15-9-47-v-zhurnale-est-novaya-ssylka-upal.jpg",
+    "15-9-47-v-zhurnale-est-novaya-ssylka-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.innerText: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByTestId('log-rows')\n"
+  },
+  {
+   "n": 16,
+   "title": "9-51 Чек на почту: второй раз сразу нельзя",
+   "status": "прошёл",
+   "ms": 781,
+   "page": "/account/orders",
+   "shots": [
+    "16-9-51-chek-na-pochtu-vtoroy-raz-srazu-nel.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "068d6d4e"
+ ],
+ "site": [
+  "ошибка страницы: Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+ ]
+}
