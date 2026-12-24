@@ -142,3 +142,29 @@ export async function peredat(osm: Osm, page: Page, b: { id: string }, novy: Pag
   await novy.getByTestId("transfer-accept").click();
   await expect(novy.getByTestId("transfer-accept")).toHaveCount(0, { timeout: 30_000 });
 }
+
+/** Задание очереди сразу, не дожидаясь расписания. Возвращает его итог. */
+export async function zadanie(page: Page, kind: string, payload: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+  const key = `osm-b32:${crypto.randomUUID()}`;
+  await must(`задание ${kind}`, db().from("jobs").insert({ kind, key, payload, max_attempts: 1 }));
+  for (let i = 0; i < 12; i++) {
+    await page.request.post("/api/cron/tick?nudge=1", { headers: { authorization: `Bearer ${E2E_ENV.CRON_SECRET}` }, timeout: 60_000 });
+    const { data } = await db().from("jobs").select("status,result,last_error").eq("key", key).single();
+    if (data?.status === "dead") throw new Error(`${kind}: ${data.last_error}`);
+    if (data?.status === "done") return (data.result ?? {}) as Record<string, unknown>;
+    await page.waitForTimeout(2_000);
+  }
+  throw new Error(`${kind} не закончилось`);
+}
+
+/** Какие письма ушли на почту (журнал писем: шаблон, без адреса и текста). */
+export const ushlo = async (email: string): Promise<string[]> =>
+  (await rows<{ template: string }>("журнал писем", db().from("mail_log").select("template").eq("to_hmac", emailHmac(E2E_ENV.AUTH_PEPPER, email)).order("id"))).map((r) => r.template);
+
+/** Вошёл в суперадминку по PIN. */
+export async function admin(page: Page) {
+  await page.goto("/admin");
+  await page.locator('input[type="password"], input[name="pin"]').first().fill(E2E_ENV.ADMIN_PIN);
+  await page.keyboard.press("Enter");
+  await page.waitForLoadState("networkidle");
+}

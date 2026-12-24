@@ -2,8 +2,8 @@
 import type { Page } from "@playwright/test";
 import type { TreeSource } from "@/lib/tree/build";
 import { coupleBook, inlawBook, uncleBook } from "@/lib/tree/fixtures/rod-books";
-import { E2E_ENV, skipWelcome } from "../support";
-import { db, fill, type Kniga, must, vladelec } from "./b32-support";
+import { skipWelcome } from "../support";
+import { fill, type Kniga, vladelec, zadanie } from "./b32-support";
 import { expect, type Osm } from "./stand";
 
 export { coupleBook, inlawBook, uncleBook };
@@ -104,15 +104,4 @@ export const rodId = async (page: Page) => {
 };
 
 /** Задание rod.notify, как его ставит расписание: письма, напоминания, погасшие запросы. Возвращает счётчики задания. */
-export async function pisma(page: Page): Promise<Record<string, unknown>> {
-  const key = `osm-b32:${crypto.randomUUID()}`;
-  await must("задание писем", db().from("jobs").insert({ kind: "rod.notify", key, max_attempts: 1 }));
-  for (let i = 0; i < 12; i++) {
-    await page.request.post("/api/cron/tick?nudge=1", { headers: { authorization: `Bearer ${E2E_ENV.CRON_SECRET}` }, timeout: 60_000 });
-    const { data } = await db().from("jobs").select("status,result,last_error").eq("key", key).single();
-    if (data?.status === "dead") throw new Error(`rod.notify: ${data.last_error}`);
-    if (data?.status === "done") return (data.result ?? {}) as Record<string, unknown>;
-    await page.waitForTimeout(2_000);
-  }
-  throw new Error("rod.notify не закончилось");
-}
+export const pisma = (page: Page) => zadanie(page, "rod.notify");
