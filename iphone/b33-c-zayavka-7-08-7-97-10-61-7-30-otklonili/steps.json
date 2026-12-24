@@ -1,0 +1,163 @@
+{
+ "scenario": "7-08, 7-97, 10-61, 7-30 Отклонили, подтвердили, пять шагов",
+ "file": "b33-c-zayavka",
+ "role": "руководитель, оператор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-61 Контакт скрыт, «Показать имя и телефон»",
+   "status": "прошёл",
+   "ms": 2265,
+   "page": "/admin/centers/requests",
+   "shots": [
+    "01-10-61-kontakt-skryt-pokazat-imya-i-telef.jpg",
+    "01-10-61-kontakt-skryt-pokazat-imya-i-telef-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Заявка до показа контакта",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/admin/centers/requests",
+   "shots": [
+    "02-zayavka-do-pokaza-kontakta.jpg",
+    "02-zayavka-do-pokaza-kontakta-ves.jpg"
+   ],
+   "remarks": [
+    "записей в журнале центра: 1"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "7-08 Отклонить с причиной",
+   "status": "прошёл",
+   "ms": 2392,
+   "page": "/admin/centers/requests",
+   "shots": [
+    "03-7-08-otklonit-s-prichinoy.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "7-08 Кабинет: причина, «Написать нам», подать снова",
+   "status": "прошёл",
+   "ms": 132,
+   "page": "/center",
+   "shots": [
+    "04-7-08-kabinet-prichina-napisat-nam-podat.jpg",
+    "04-7-08-kabinet-prichina-napisat-nam-podat-ves.jpg"
+   ],
+   "remarks": [
+    "Сводка Не подтверждён Мы не подтвердили центр Причина: Проверка: не нашли адрес центра Написать нам Книги центра Записано 0 Готово 0 Передано 0 На балансе 0; письма: [mail] console login_code | [mail] console center_mail | [mail] console center_mail",
+    "«Написать нам»: /center/help"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "7-08 Новая заявка после отказа",
+   "status": "прошёл",
+   "ms": 697,
+   "page": "/center",
+   "shots": [
+    "05-7-08-novaya-zayavka-posle-otkaza.jpg",
+    "05-7-08-novaya-zayavka-posle-otkaza-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "7-09 Разделы до подтверждения",
+   "status": "прошёл",
+   "ms": 1736,
+   "page": "/center",
+   "shots": [
+    "06-7-09-razdely-do-podtverzhdeniya.jpg",
+    "06-7-09-razdely-do-podtverzhdeniya-ves.jpg"
+   ],
+   "remarks": [
+    "/center/tablets: 200 → /center, форм 0, «Откроется после подтверждения»: true",
+    "/center/settings/people: 200 → /center, форм 0, «Откроется после подтверждения»: true",
+    "/center/books: 200 → /center, форм 0, «Откроется после подтверждения»: true",
+    "/center/links: 200 → /center, форм 0, «Откроется после подтверждения»: true",
+    "/center/balance: 200 → /center, форм 0, «Откроется после подтверждения»: true",
+    "/center/print: 200 → /center, форм 0, «Откроется после подтверждения»: true",
+    "/center/elders: 200 → /center, форм 0, «Откроется после подтверждения»: true",
+    "/center/volunteers: 200 → /center, форм 0, «Откроется после подтверждения»: true",
+    "/center/help: 200, форм 1, «Откроется после подтверждения»: false",
+    "/center/settings/brand: 200, форм 2, «Откроется после подтверждения»: false",
+    "/center/example: 200, форм 0, «Откроется после подтверждения»: false",
+    "/center/stats: 200 → /center, форм 0, «Откроется после подтверждения»: true"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "10-61 «Подтвердить»: письмо и кабинет",
+   "status": "прошёл",
+   "ms": 2121,
+   "page": "/admin/centers/requests",
+   "shots": [
+    "07-10-61-podtverdit-pis-mo-i-kabinet.jpg"
+   ],
+   "remarks": [
+    "письма: [mail] console login_code | [mail] console center_mail | [mail] console center_mail | [mail] console center_mail | [mail] console center_mail"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "7-30 Пять первых шагов",
+   "status": "прошёл",
+   "ms": 145,
+   "page": "/center/setup",
+   "shots": [
+    "08-7-30-pyat-pervyh-shagov.jpg",
+    "08-7-30-pyat-pervyh-shagov-ves.jpg"
+   ],
+   "remarks": [
+    "Первые шаги Пять коротких шагов до первой книги. Прерваться можно на любом: готовое сохранится. Готово 0 из 5 1 Название и логотип Ещё не сделано Проверьте название и загрузите логотип. Нет логотипа — шаг можно пропустить. Начать шаг Пропустить Это бесплатно. Вернуться к шагу можно в любой день. 2 Языки Ещё не сделано На каких языках планшет встретит гостей. Там же — приветствие и цвет. 3 Сотрудники Ещё не сделано Пригласите по почте тех, кто будет помогать гостям. Работаете одни — пропустите. 4 Планшет Ещё не сделано Откройте сайт на планшете и введите код из кабинета. Хватит одной минуты. 5 Первая книга Ещё не сделано Книг на балансе нет. Начатые можно дописать, новые пока начать нельзя.",
+    "look: todo, пропустить можно: 1",
+    "langs: todo, пропустить можно: 0",
+    "people: todo, пропустить можно: 0",
+    "tablet: todo, пропустить можно: 0",
+    "book: todo, пропустить можно: 0"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "7-30 Шаг оформления пройден, сотрудники пропущены",
+   "status": "прошёл",
+   "ms": 746,
+   "page": "/center/setup",
+   "shots": [
+    "09-7-30-shag-oformleniya-proyden-sotrudniki.jpg",
+    "09-7-30-shag-oformleniya-proyden-sotrudniki-ves.jpg"
+   ],
+   "remarks": [
+    "после сохранения названия без логотипа: todo"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "7-30 «Центр готов к работе»",
+   "status": "прошёл",
+   "ms": 391,
+   "page": "/center/setup",
+   "shots": [
+    "10-7-30-centr-gotov-k-rabote.jpg",
+    "10-7-30-centr-gotov-k-rabote-ves.jpg"
+   ],
+   "remarks": [
+    "Первые шаги Пять коротких шагов до первой книги. Прерваться можно на любом: готовое сохранится. Готово 3 из 5 Центр готов к работе Все пять шагов пройдены. Изменить можно любой, в том числе в «Настройках». К сводке 1 Название и логотип Пропустили Изменить ✓ Языки Готово Изменить 3 Сотрудники Пропустили Изменить ✓ Планшет Готово Изменить ✓ Первая книга Готово Изменить"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
