@@ -375,7 +375,7 @@ osmotr("Безопасность: сессии и смена почты", { role
   await osm.check("9-20 По старой почте книг не видно", async () => {
     await must("код давно", db().from("auth_codes").update({ created_at: proshlo(2) }).eq("email_hmac", emailHmac(E2E_ENV.AUTH_PEPPER, b.email)));
     await osm.login(b.email, p4);
-    await p4.goto("/account");
+    await expect(p4).toHaveURL(/\/account/);
     await expect(p4.getByTestId("account-book")).toHaveCount(0);
   }, { page: p4 });
   await osm.check("9-21 Почта вернула письмо: «смените адрес»", async () => {
@@ -390,7 +390,7 @@ osmotr("Безопасность: сессии и смена почты", { role
   });
   await osm.check("9-20 Вход по новой почте: книги на месте", async () => {
     await osm.login(nova, page);
-    await page.goto("/account");
+    await expect(page).toHaveURL(/\/account/);
     await expect(page.getByTestId("account-book")).toHaveCount(1);
   });
 });
@@ -444,7 +444,7 @@ osmotr("Удалить аккаунт", { role: "владелец", timeoutMin: 
   await osm.check("9-46 Вход той же почтой: пустой аккаунт", async () => {
     await must("код давно", db().from("auth_codes").update({ created_at: proshlo(2) }).eq("email_hmac", emailHmac(E2E_ENV.AUTH_PEPPER, b.email)));
     await osm.login(b.email, page);
-    await page.goto("/account");
+    await expect(page).toHaveURL(/\/account/);
     await expect(page.getByTestId("account-book")).toHaveCount(0);
   });
 });
