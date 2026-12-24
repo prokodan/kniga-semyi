@@ -1,0 +1,42 @@
+{
+ "scenario": "10-33, 10-34 Возврат целиком и частью",
+ "file": "b33-a-semyi",
+ "role": "PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-34 Часть: 5 000 ₸",
+   "status": "прошёл",
+   "ms": 1534,
+   "page": "/admin/families",
+   "shots": [
+    "01-10-34-chast-5-000.jpg",
+    "01-10-34-chast-5-000-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 1: возвращено 5000 ₸ из 14900 ₸, права остаются",
+    "№ 1 partially_refunded 5000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-34 Обычный браузер, набрано «5 000»",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "в поле: «»; подсказка: Please fill out this field."
+   ]
+  }
+ ],
+ "books": [
+  "8ded3905"
+ ],
+ "site": []
+}
