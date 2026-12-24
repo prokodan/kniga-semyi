@@ -1,0 +1,24 @@
+{
+ "scenario": "Суперадмин: деньги дважды и старый код",
+ "file": "b32-admin",
+ "role": "суперадмин",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Суперадмин заведён и вошёл",
+   "status": "упал",
+   "ms": 21150,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText(/Сотрудник с ролью/)\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}
