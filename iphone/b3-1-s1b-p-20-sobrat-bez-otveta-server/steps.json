@@ -1,0 +1,56 @@
+{
+ "scenario": "П-20 «Собрать без ответа»: сервер отказал",
+ "file": "b3-1-s1b",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Короткий ответ, пришло уточнение",
+   "status": "прошёл",
+   "ms": 4110,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-korotkiy-otvet-prishlo-utochnenie.jpg",
+    "01-korotkiy-otvet-prishlo-utochnenie-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Экран главы ждёт ответа",
+   "status": "прошёл",
+   "ms": 469,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "02-ekran-glavy-zhdet-otveta.jpg",
+    "02-ekran-glavy-zhdet-otveta-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Отказ сервера: на экране об этом сказано",
+   "status": "упал",
+   "ms": 6574,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "03-otkaz-servera-na-ekrane-ob-etom-skazano-upal.jpg",
+    "03-otkaz-servera-na-ekrane-ob-etom-skazano-upal-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Д Книга: Дедушка Борис ▾ Сохранить книгу ← Глава «Корни» Д Дедушка Борис Глава готовится Собираем главу без ответа на уточнение. Ответите позже — глава дополнится. ✓ Запись получена ✓ Слушаем и записываем 3 Собираем главу Обычно это 1–3 минуты. Страницу можно закрыть — глава соберётся сама."
+   ],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText(/не получилось|попробуйте|ошибк|не удалось/i).first()\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": [
+  "ответ 500: POST /api/stories/bec8c39e…/followup",
+  "консоль: Failed to load resource: the server responded with a status of 500 (Internal Server Error)"
+ ]
+}
