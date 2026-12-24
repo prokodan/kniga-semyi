@@ -154,6 +154,7 @@ export const centersCommon: Record<keyof typeof RU, string> = {
   "ce.people.revoke": "Відкликати",
   "ce.people.reauth": "Підтвердьте, що це ви: надішлемо код на вашу пошту.",
   "ce.people.r.sent": "Запрошення надіслано.",
+  "ce.people.r.untold": "Запрошення надіслано, але лист керівнику не пішов. Повідомте йому самі.",
   "ce.people.r.role": "Роль змінено.",
   "ce.people.r.removed": "Доступ закрито.",
   "ce.people.r.revoked": "Запрошення відкликано. Посилання з листа більше не працює.",

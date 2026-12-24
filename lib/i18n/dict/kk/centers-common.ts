@@ -154,6 +154,7 @@ export const centersCommon: Record<keyof typeof RU, string> = {
   "ce.people.revoke": "Қайтарып алу",
   "ce.people.reauth": "Бұл сіз екеніңізді растаңыз: поштаңызға код жібереміз.",
   "ce.people.r.sent": "Шақыру жіберілді.",
+  "ce.people.r.untold": "Шақыру жіберілді, бірақ жетекшіге хат кетпеді. Оған өзіңіз хабарлаңыз.",
   "ce.people.r.role": "Рөл өзгертілді.",
   "ce.people.r.removed": "Кіру жабылды.",
   "ce.people.r.revoked": "Шақыру қайтарылды. Хаттағы сілтеме енді жұмыс істемейді.",

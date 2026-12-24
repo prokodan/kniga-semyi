@@ -55,6 +55,7 @@ import { makeSupportPass } from "@/lib/centers/support-token";
 import { memoryCenterStore, type MemoryCenterStore } from "@/lib/db/centers";
 import { memoryDeskStore, type MemoryDeskStore } from "@/lib/db/centers/desk";
 import { EXAMPLE_A as A, EXAMPLE_B as B } from "@/lib/db/centers/example";
+import { staffStore } from "@/lib/db/staff";
 import type { MemberRole } from "@/lib/types";
 
 const AUTH = "roles-test-auth-pepper-0123456789abcdef";
@@ -147,8 +148,8 @@ const PAGES: Record<string, string> = {
   "app/center/help/page.tsx": "ms",
   "app/center/settings/page.tsx": "mt",
   "app/center/settings/brand/page.tsx": "mt",
-  "app/center/settings/people/page.tsx": "mt",
-  "app/center/settings/log/page.tsx": "mt",
+  "app/center/settings/people/page.tsx": "m", // А2 (#1870): команде — только суперадмину, отдельный тест ниже
+  "app/center/settings/log/page.tsx": "m",
   "app/center/settings/leave/page.tsx": "m",
 };
 /** Прежний адрес раздела: эту роль он ведёт на новый. */
@@ -232,6 +233,27 @@ describe("роль × страница", () => {
       for (const name of NAMES[B]!) expect(html, `${who}: ${name}`).not.toContain(name);
       if (who === "t" || who === "p") for (const name of NAMES[A]!) expect(html, `${who}: ${name}`).not.toContain(name);
     }
+  }, 30_000);
+
+  it("А2 (#1870): «Сотрудники» и журнал в админском режиме — суперадмину по коду с почты; почт центра он не видит", async () => {
+    vi.stubEnv("FLAGS_ON", `${ENV.FLAGS_ON},staff_v1`);
+    const people = await load("app/center/settings/people/page.tsx");
+    const log = await load("app/center/settings/log/page.tsx");
+    login([A, "manager"]);
+    const as = async (role: "superadmin" | "support", fresh: boolean) => {
+      const row = await staffStore()!.upsertStaff({ email_hmac: "h", email_enc: "enc", role, by: "test", at: new Date().toISOString() });
+      account.current = { accountId: randomUUID(), fresh, service };
+      jar.set(SUPPORT_COOKIE, makeSupportPass(AUTH, A, row.id));
+      return [await open(people), await open(log)] as const;
+    };
+    expect(await as("support", true)).toEqual(["404", "404"]);
+    const [stale, journal] = await as("superadmin", false);
+    expect(stale).toContain("people-reauth");
+    expect(stale).not.toContain("people-invite");
+    expect(journal).toContain("<h1");
+    const [fresh] = await as("superadmin", true);
+    expect(fresh).toContain("people-invite");
+    expect(fresh).not.toContain("@example.test");
   }, 30_000);
 
   it("допы книги (Ц9): руководитель и сотрудник видят свою книгу, остальным — 404", async () => {

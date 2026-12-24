@@ -154,6 +154,7 @@ export const centersCommon: Record<keyof typeof RU, string> = {
   "ce.people.revoke": "Cancel invitation",
   "ce.people.reauth": "Confirm it is you: we will email you a code.",
   "ce.people.r.sent": "The invitation has been sent.",
+  "ce.people.r.untold": "The invitation has been sent, but the email to the manager was not. Please tell them yourself.",
   "ce.people.r.role": "The role has been changed.",
   "ce.people.r.removed": "Access has been removed.",
   "ce.people.r.revoked": "The invitation has been cancelled. The link no longer works.",

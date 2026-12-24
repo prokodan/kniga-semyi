@@ -154,6 +154,7 @@ export const centersCommon: Record<keyof typeof RU, string> = {
   "ce.people.revoke": "초대 취소",
   "ce.people.reauth": "본인 확인을 위해 이메일로 코드를 보내 드려요.",
   "ce.people.r.sent": "초대를 보냈어요.",
+  "ce.people.r.untold": "초대는 보냈지만 관리자에게 메일이 가지 않았어요. 직접 알려 주세요.",
   "ce.people.r.role": "역할을 바꿨어요.",
   "ce.people.r.removed": "접근 권한을 없앴어요.",
   "ce.people.r.revoked": "초대를 취소했어요. 이메일의 링크는 더 이상 작동하지 않아요.",

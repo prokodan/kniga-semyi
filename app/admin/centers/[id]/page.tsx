@@ -79,7 +79,7 @@ export default async function CenterAdminPage({ params, searchParams }: { params
             Открыть кабинет центра
           </button>
         </form>
-        {counts.managers === 0 ? <p className="pt-3 text-sm text-ink-soft">Руководителя ещё нет. Пригласите первого в кабинете: «Настройки» → «Сотрудники».</p> : null}
+        {counts.managers === 0 ? <p className="pt-3 text-sm text-ink-soft">Руководителя ещё нет. Первого приглашает суперадмин со свежим кодом: в кабинете «Настройки» → «Сотрудники».</p> : null}
       </Section>
 
       {id === AKNC ? (

@@ -225,6 +225,7 @@ const THEIRS = "c0000000000000000000b";
 const manager = (fresh = true): Actor => ({ kind: "center", orgId: MINE, role: "org_manager", via: "account", accountId: "acc-9", fresh });
 const staff: Actor = { kind: "center", orgId: MINE, role: "org_staff", via: "account", accountId: "acc-8", fresh: true };
 const support: Actor = { kind: "center", orgId: MINE, role: "org_support", via: "support", supportId: "staff-1" };
+const supportSuper = (fresh: boolean): Actor => ({ ...support, superadmin: true, fresh }) as Actor;
 const tablet: Actor = { kind: "center", orgId: MINE, role: "org_tablet", via: "tablet", tabletId: "t-1" };
 const recorder = (bookId: string | null): Actor => ({ kind: "center", orgId: MINE, role: "volunteer", via: "tablet", tabletId: "t-1", volunteerId: "v-9", bookId });
 const mine = (over: Partial<CenterRef> = {}) => bookOf(MINE, { linkOpen: false, paid: "held", ...over });
@@ -277,7 +278,10 @@ const ORG_ROLES: [string, Actor, string][] = [
   ["руководитель, код свежий", manager(), "+ + + F F + + + + + + + + + + +"],
   ["руководитель, код старше 10 мин", manager(false), "+ + + F F + + + + + + + + R R R"],
   ["сотрудник", staff, "+ + + F F + + + + F F F F F F F"],
-  ["админский режим", support, "+ F + F F F F + F F F + + + F F"],
+  // А2 (#1870): людей в центре команда меняет только суперадмином со свежим кодом
+  ["админский режим: оператор или запасной PIN", support, "+ F + F F F F + F F F + + F F F"],
+  ["админский режим: суперадмин, код свежий", supportSuper(true), "+ F + F F F F + F F F + + + F F"],
+  ["админский режим: суперадмин, код старше 10 мин", supportSuper(false), "+ F + F F F F + F F F + + R F F"],
   ["волонтёр на планшете", recorder(null), "F F F + + F F F F F F F F F F F"],
   ["планшет без кода", tablet, "F F F F + F F F F F F F F F F F"],
 ];

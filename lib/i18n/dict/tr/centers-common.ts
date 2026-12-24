@@ -154,6 +154,7 @@ export const centersCommon: Record<keyof typeof RU, string> = {
   "ce.people.revoke": "Daveti iptal et",
   "ce.people.reauth": "Siz olduğunuzu doğrulayın: e-postanıza bir kod göndereceğiz.",
   "ce.people.r.sent": "Davet gönderildi.",
+  "ce.people.r.untold": "Davet gönderildi, ancak yöneticiye e-posta gitmedi. Lütfen kendiniz haber verin.",
   "ce.people.r.role": "Rol değiştirildi.",
   "ce.people.r.removed": "Erişim kaldırıldı.",
   "ce.people.r.revoked": "Davet iptal edildi. E-postadaki bağlantı artık çalışmıyor.",

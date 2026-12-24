@@ -49,6 +49,8 @@ export type Actor =
       bookId?: string | null;
       /** Сотрудник команды в админском режиме. Не staffId: по полю staffId админка узнаёт своих сотрудников */
       supportId?: string;
+      /** А2 (#1870): в админском режиме — суперадмин, вошедший кодом на почту; fresh — код не старше 10 минут */
+      superadmin?: boolean;
     }
   | { kind: "operator"; staffId: string; via: "pin" | "staff" }
   | { kind: "lab"; staffId: string; via: "staff" }
