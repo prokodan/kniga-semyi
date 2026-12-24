@@ -1,0 +1,86 @@
+{
+ "scenario": "10-36, 10-37 Печать: отметки и возврат",
+ "file": "b33-a-semyi",
+ "role": "владелец, PIN-админки",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-36 Книга, зачтённая в печати",
+   "status": "упал",
+   "ms": 835711,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test ended.\nBrowser logs:\n\n<launching> /ms-playwright/webkit-2388/pw_run.sh --inspector-pipe --headless --no-startup-window\n<launched> pid=422\n[pid=422][err] \n[pid=422][err] ** (MiniBrowser:428): CRITICAL **: 20:42:34.001: WebKitWebView is-controlled-by-automation set but automation is not allowed in the context, falling back to default session.\n[pid=422][err] "
+  },
+  {
+   "n": 2,
+   "title": "10-37 «Передано в типографию» одним нажатием",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 3,
+   "title": "10-37 Семья видит «в типографии», возврата нет",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 4,
+   "title": "10-36 Возврат печати из типографии: просьба семьи",
+   "status": "упал",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "test.step() can only be called from a test"
+  },
+  {
+   "n": 5,
+   "title": "10-37 «Отправлено семье»",
+   "status": "упал",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "test.step() can only be called from a test"
+  },
+  {
+   "n": 6,
+   "title": "10-37 Кабинет семьи: отправлено",
+   "status": "упал",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "test.step() can only be called from a test"
+  },
+  {
+   "n": 7,
+   "title": "10-36 Возврат печати: брак",
+   "status": "упал",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "test.step() can only be called from a test"
+  }
+ ],
+ "books": [
+  "290d4f7e"
+ ],
+ "site": []
+}

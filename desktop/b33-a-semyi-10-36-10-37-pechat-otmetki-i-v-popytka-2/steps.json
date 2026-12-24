@@ -1,0 +1,86 @@
+{
+ "scenario": "10-36, 10-37 Печать: отметки и возврат",
+ "file": "b33-a-semyi",
+ "role": "владелец, PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-36 Книга, зачтённая в печати",
+   "status": "упал",
+   "ms": 836969,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test ended.\nCall log:\n  - waiting for locator('[data-family=\"8a3474cc…\"]').locator('details').filter({ has: locator('summary').filter({ hasText: 'Вернуть заказ № 3' }) }).locator('summary')\n"
+  },
+  {
+   "n": 2,
+   "title": "10-37 «Передано в типографию» одним нажатием",
+   "status": "упал",
+   "ms": 5,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 3,
+   "title": "10-37 Семья видит «в типографии», возврата нет",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 4,
+   "title": "10-36 Возврат печати из типографии: просьба семьи",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 5,
+   "title": "10-37 «Отправлено семье»",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 6,
+   "title": "10-37 Кабинет семьи: отправлено",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 7,
+   "title": "10-36 Возврат печати: брак",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [
+  "8a3474cc"
+ ],
+ "site": []
+}
