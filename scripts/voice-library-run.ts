@@ -167,7 +167,7 @@ export function checksMd(checks: Partial<Record<string, LangCheck>> | undefined)
     "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
   for (const [l, c] of langs) out.push(`| ${l} | ${c.phrases} | ${c.okFirst} | ${c.okRetry} | ${c.failed ? `**${c.failed}**` : 0} | ${c.listen ?? 0} | ${c.unverified ?? 0} | ${c.pending} | ${c.takesOk} / ${c.takesFailed} / ${c.takesListen ?? 0} |`);
-  out.push("", "По фразе — играющий дубль (выбранный, без выбора — первый). Не прошедшие — /admin/voice, фильтр «не прошли проверку»; «на слух» — не совпало только культурное слово или междометие, фильтр «проверить на слух».", "");
+  out.push("", "По фразе — играющий дубль (выбранный, без выбора — лучший). Не прошедшие — /admin/voice, фильтр «не прошли проверку»; «на слух» — не совпало только культурное слово или междометие, фильтр «проверить на слух».", "");
   return out;
 }
 
@@ -260,6 +260,7 @@ export async function driveCheck(o: CheckDriveOptions, d: DriveDeps): Promise<Ch
           acc.unchecked += b.unchecked;
           acc.listen = (acc.listen ?? 0) + (b.listen ?? 0);
           acc.pitch = (acc.pitch ?? 0) + (b.pitch ?? 0);
+          acc.breath = (acc.breath ?? 0) + (b.breath ?? 0);
         }
         res.failed.push(...c.failed);
         (res.listen ??= []).push(...(c.listen ?? []));
@@ -276,8 +277,8 @@ export function checkSummary(o: Pick<CheckDriveOptions, "target"> & { source: st
   const out = [`## voice-library · проверка · ${o.target} — ${r.ok ? "🟢 проверено" : `🔴 ${r.reason}`}`, "", `Что проверяли: ${o.source}. Проверено этим запуском: ${r.checked}.`, ""];
   const langs = Object.entries(r.byLang).filter((e) => Boolean(e[1]));
   if (langs.length) {
-    out.push("| Язык | Дублей | Прошли | Не прошли | из них тембр | На слух | Ошибка проверки | Не проверено |", "| --- | --- | --- | --- | --- | --- | --- | --- |");
-    for (const [l, b] of langs) out.push(`| ${l} | ${b!.takes} | ${b!.ok} | ${b!.fail ? `**${b!.fail}**` : 0} | ${b!.pitch ?? 0} | ${b!.listen ?? 0} | ${b!.error} | ${b!.unchecked} |`);
+    out.push("| Язык | Дублей | Прошли | Не прошли | из них тембр | из них дыхание | На слух | Ошибка проверки | Не проверено |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- |");
+    for (const [l, b] of langs) out.push(`| ${l} | ${b!.takes} | ${b!.ok} | ${b!.fail ? `**${b!.fail}**` : 0} | ${b!.pitch ?? 0} | ${b!.breath ?? 0} | ${b!.listen ?? 0} | ${b!.error} | ${b!.unchecked} |`);
     out.push("");
   }
   if (r.norm) out.push(`Норма высоты голоса диктора: ${r.norm} Гц.`, "");
@@ -322,8 +323,9 @@ async function main() {
     process.exit(1);
   }
   const takes = Number(process.env.VOICE_TAKES) || 3;
-  const split = (v: string | undefined) => (v ?? "").split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter((x) => ["kk", "ko", "en", "uk", "tr"].includes(x));
-  const langs = split(process.env.VOICE_LANGS);
+  const split = (v: string | undefined) => (v ?? "").split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter((x) => ["ru", "kk", "ko", "en", "uk", "tr"].includes(x));
+  // ru — только для mode check: русские дубли проверяются по звуку ([А4]); синтез и оценка — языки не по-русски, как раньше
+  const langs = split(process.env.VOICE_LANGS).filter((l) => l !== "ru" || process.env.VOICE_MODE === "check");
   const maxMinutes = Math.max(1, Math.min(55, Number(process.env.VOICE_MAX_MINUTES) || 45));
   // список хэшей из файла репозитория — для judge и для check ([П3]: калибровка высоты голоса)
   const file = (process.env.VOICE_HASHES_FILE ?? "").trim();

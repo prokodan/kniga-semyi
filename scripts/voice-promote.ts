@@ -127,13 +127,13 @@ async function main() {
 
     // 4. проверка: прод читает то же, что играет staging, — строка → играющий дубль → файл байт в байт
     const prodRows = new Map((await prodDb.library(plan.specKey, " (прод, проверка)")).map((r) => [r.text_key, r]));
-    const prodClips = await prodDb.clipsOf(plan.rows.map((r) => playingHash(r)!).filter(Boolean));
+    const prodClips = await prodDb.clipsOf(plan.rows.flatMap((r) => r.takes));
     let ok = 0;
     await pool(plan.rows, 6, async (r) => {
-      const h = playingHash(r)!;
+      const h = playingHash(r, clips)!;
       const pr = prodRows.get(r.text_key);
       const pc = prodClips.get(h);
-      if (!pr || playingHash(pr) !== h || pc?.status !== "ready" || !pc.path || !pc.public) return;
+      if (!pr || playingHash(pr, prodClips) !== h || pc?.status !== "ready" || !pc.path || !pc.public) return;
       const file = await download(prod, pc.path);
       if (file && sha(file) === stagingSha.get(h)) ok++;
     });

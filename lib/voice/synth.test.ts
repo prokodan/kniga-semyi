@@ -7,7 +7,7 @@ import { pcmToWav, wavDurationSec } from "@/lib/ai/providers/wav";
 import { AUDIO_VERSION } from "./audio";
 import { libraryTexts } from "./library-texts";
 import { STRESS } from "./pronounce";
-import { clipHash } from "./settings";
+import { clipHash, specKey } from "./settings";
 import { MemoryVoiceStore } from "./store";
 import {
   chooseTake,
@@ -16,9 +16,7 @@ import {
   fillPronunciations,
   generateLibraryBatch,
   libraryLinks,
-  measureCandidate,
   planSpeech,
-  speedResults,
   upgradeClip,
   upgradeStaleBatch,
   regenerateLibraryText,
@@ -325,28 +323,15 @@ describe("#572 студия: старые файлы и предзагрузка
   });
 });
 
-describe("#593 кандидаты голоса: скорость — критерий выбора", () => {
-  it("7 кандидатов: Gemini Flash и Flash-Lite (с Gacrux), без OpenAI (модель снимают 06.01.2027); у кандидата 5 фраз; замер — медиана по впервые синтезированным", async () => {
-    const { CANDIDATES, SAMPLE_QUESTIONS } = await import("./settings");
-    expect([...new Set(CANDIDATES.map((c) => c.model))]).toEqual(["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]);
+describe("[А4] выбора моделей в админке нет — сохранённый голос звучит как раньше", () => {
+  it("каждый голос, который можно было выбрать до 24.12, читается из настройки тем же голосом и той же моделью", async () => {
+    const { CANDIDATES, parseChoice, specKey } = await import("./settings");
     expect(CANDIDATES).toHaveLength(7);
-    expect(CANDIDATES.some((c) => c.key === "gemini-3.8-flash-lite-tts/Gacrux")).toBe(true);
-    // 03.12: голоса OpenAI убраны из выбора — снимаемых моделей среди кандидатов нет
-    expect(CANDIDATES.some((c) => c.provider === "openai" || c.model.startsWith("gpt-") || c.shutdown)).toBe(false);
-    expect(SAMPLE_QUESTIONS).toHaveLength(5);
-    const key = CANDIDATES.find((c) => c.model === "gemini-3.8-flash-lite-tts")!.key;
-    const before = ttsCalls();
-    const r = (await measureCandidate(key, {}, store))!;
-    expect(ttsCalls()).toBe(before + 5);
-    expect(r.samples).toHaveLength(5);
-    expect(r.median).not.toBeNull();
-    expect((await speedResults(store))[key]!.samples).toHaveLength(5);
-    // повтор без fresh — пробы из кэша, без синтеза; fresh — пять новых
-    await measureCandidate(key, {}, store);
-    expect(ttsCalls()).toBe(before + 5);
-    const fresh = (await measureCandidate(key, { fresh: true }, store))!;
-    expect(ttsCalls()).toBe(before + 10);
-    expect(fresh.samples).toHaveLength(5);
+    for (const c of CANDIDATES) {
+      const saved = { model: c.model, voice: c.voice, style: "тепло" };
+      expect(parseChoice(saved)).toEqual(saved);
+      expect(specKey(parseChoice(saved))).toBe(specKey(saved)); // ключ библиотеки тот же — дубли на месте
+    }
   });
 
   it("выбор голоса — модель + голос; разные модели с одним голосом — разные файлы", async () => {
@@ -380,5 +365,44 @@ describe("#593 кандидаты голоса: скорость — крите�
     expect(libraryTexts().filter((t) => t.kind === "ack" && !t.lang).map((t) => t.text)).toEqual([...ACKS]);
     expect(libraryTexts().filter((t) => t.kind === "neutral" && !t.lang).map((t) => t.text)).toEqual([...NEUTRAL_BRIDGES]);
     expect(NEUTRAL_BRIDGES).not.toContain("Спасибо, это очень ценно."); // мостик заглушки ИИ — живой (e2e)
+  });
+});
+
+describe("[А4] дубль не выбран — играет лучший", () => {
+  const t = libraryTexts().find((x) => x.text === "Хорошо, давайте о другом.")!;
+  const lib = async () => {
+    for (let i = 0; i < 6; i++) await generateLibraryBatch({ only: t.key }, store);
+    const spec = await currentSpec(store, true);
+    return (await store.listLibrary(specKey(spec))).find((r) => r.text_key === t.key)!;
+  };
+  const mark = (hash: string, status: "ok" | "fail") => store.setCheck(hash, { check_status: status, check_score: null, check_note: null });
+  const url = async () => (await libraryLinks([t.text], store))[0]?.url;
+  const fileOf = async (hash: string) => {
+    const c = store.clips.get(hash)!;
+    return (await store.urls([{ bucket: "public", path: c.path! }])).get(c.path!);
+  };
+
+  it("первый не прошёл проверку — звучит следующий; выбор человека главнее отметок", async () => {
+    const row = await lib();
+    expect(row.takes.every((h) => store.clips.get(h)?.status === "ready")).toBe(true);
+    // звук заглушки одинаков у всех дублей — различаем файлы
+    for (const [i, h] of row.takes.entries()) store.files.set(`public:${store.clips.get(h)!.path}`, { bytes: Buffer.from(`дубль ${i + 1}`), mime: "audio/mpeg" });
+    expect(await url()).toBe(await fileOf(row.takes[0]!)); // отметок нет — первый, как раньше
+    await mark(row.takes[0]!, "fail");
+    expect(await url()).toBe(await fileOf(row.takes[1]!));
+    const plan = await planSpeech(t.text, { familyId: null }, store);
+    expect(plan).toMatchObject({ urls: [await fileOf(row.takes[1]!)] }); // интервью играет тот же дубль
+    await chooseTake(t.key, 0, store);
+    expect(await url()).toBe(await fileOf(row.takes[0]!));
+  });
+
+  it("отметки не прочитались — звук не пропадает: играет первый", async () => {
+    const row = await lib();
+    await mark(row.takes[0]!, "fail");
+    vi.spyOn(store, "getChecks").mockRejectedValue(new Error("база недоступна"));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await url()).toBeTruthy();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

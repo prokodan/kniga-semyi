@@ -6,12 +6,12 @@ import "server-only";
 import { ai, getAiMode, getAiStore } from "@/lib/ai";
 import { errorText } from "@/lib/ai/error-code";
 import { AUDIO_VERSION, processVoice } from "./audio";
+import { marksNeeded, playingTake } from "./best-take";
 import { CHECK_ATTEMPTS, retakeNumber } from "./check";
 import { isKkLibraryText, libraryKeySet, librarySynthText, libraryTexts, nativeLangOf, type LibraryLang, type LibraryText } from "./library-texts";
 import { acceptSay, pronounceText, ruRule, wordKey, wordsInText, type WordSay } from "./pronounce";
 import { filesEncActive, familyOfPath } from "@/lib/db/storage";
-import { CANDIDATES, clipHash, familyClipHash, langCodeOf, parseChoice, SAMPLE_QUESTIONS, specForLang, specKey, takeNumbers, type Candidate, type StyleLang, type VoiceChoice, type VoiceSpec } from "./settings";
-import { percentile } from "./metrics";
+import { clipHash, familyClipHash, langCodeOf, parseChoice, specForLang, specKey, takeNumbers, type StyleLang, type VoiceChoice, type VoiceSpec } from "./settings";
 import { mockLiveDelay, mockLiveTake } from "./testing";
 import { getVoiceStore, type ClipKind, type ClipRow, type LibraryRow, type VoiceStore, type WordRow } from "./store";
 import { segmentText } from "./text";
@@ -151,10 +151,10 @@ export async function upgradeClip(clip: ClipRow, store: VoiceStore = getVoiceSto
     const wav = await store.download("private", src);
     // клип семьи остаётся в папке семьи; старые клипы (`clips/…`) — где были
     const processed = await storeProcessed(store, clip.hash, clip.kind, wav, familyOfPath(src));
-    // замер синтеза, провайдер (#632), высота голоса и версия проверки ([П3]) — сведения об оригинале, а не об обработке:
+    // замер синтеза, провайдер (#632), высота и чистота голоса, версия проверки ([П3], [А4]) — сведения об оригинале, а не об обработке:
     // переобработка их не стирает
     const was = (clip.audio ?? {}) as Record<string, unknown>;
-    const kept = Object.fromEntries(["synthMs", "provider", "f0", "check_v"].filter((k) => was[k] !== undefined).map((k) => [k, was[k]]));
+    const kept = Object.fromEntries(["synthMs", "provider", "f0", "breath", "check_v"].filter((k) => was[k] !== undefined).map((k) => [k, was[k]]));
     const patch = { ...processed, audio: { ...processed.audio, ...kept }, orig_path: src };
     await store.updateClip(clip.hash, patch);
     return { ...clip, ...patch };
@@ -400,9 +400,26 @@ export function freshLibraryRow<R extends Pick<LibraryRow, "takes" | "round">>(t
   return row.takes.length === base.length && row.takes.every(ok) ? row : null;
 }
 
-/** Какой дубль играет продукт: выбранный, иначе первый. */
-export function playingTake(row: Pick<LibraryRow, "takes" | "chosen">): string | null {
-  return row.takes[row.chosen ?? 0] ?? row.takes[0] ?? null;
+/**
+ * [А4] Дубли строк библиотеки с отметками — чтобы узнать играющий (lib/voice/best-take.ts → playingTake). Выбран человеком —
+ * читаем один дубль, как раньше; не выбран — все дубли фразы, их проверку и оценку. Отметки не прочитались — не повод молчать.
+ */
+export async function takeClips(rows: readonly Pick<LibraryRow, "takes" | "chosen">[], store: VoiceStore = getVoiceStore()): Promise<Map<string, ClipRow>> {
+  const hashes = [...new Set(rows.flatMap(marksNeeded))];
+  if (!hashes.length) return new Map();
+  const auto = [...new Set(rows.filter((r) => marksNeeded(r).length > 1).flatMap((r) => r.takes))];
+  const marks = <T,>(p: Promise<Map<string, T>>) =>
+    p.catch((e: unknown) => {
+      console.warn("[voice] отметки дублей:", errorText(e));
+      return new Map<string, T>();
+    });
+  const [clips, checks, judges] = await Promise.all([
+    store.getClips(hashes),
+    auto.length ? marks(store.getChecks(auto)) : new Map<string, never>(),
+    auto.length ? marks(store.getJudges(auto)) : new Map<string, never>(),
+  ]);
+  for (const [h, c] of clips) clips.set(h, { ...c, ...checks.get(h), ...judges.get(h) });
+  return clips;
 }
 
 // ---------------- озвучка для клиента ----------------
@@ -441,16 +458,15 @@ export async function planSpeech(
   const says = await familySays(opts.familyId, store);
   const waitMs = Math.max(0, Math.min(opts.waitMs ?? SERVER_WAIT_MS, MAX_SERVER_WAIT_MS));
 
-  // готовность дублей библиотеки — одним запросом
-  const libHashes = segments.flatMap((s) => (s.kind === "library" ? [playingTake(lib.get(s.key)!)].filter((h): h is string => Boolean(h)) : []));
-  const libClips = libHashes.length ? await store.getClips(libHashes) : new Map<string, ClipRow>();
+  // дубли библиотеки (готовность и отметки) — одним заходом
+  const libClips = await takeClips(segments.flatMap((s) => (s.kind === "library" ? [lib.get(s.key)!] : [])), store);
 
   const background: Promise<unknown>[] = [];
   const liveTake = await mockLiveTake(opts.familyId); // 0; только e2e «медленная семья» (mock) — свой дубль
   const resolved = await Promise.all(
     segments.map(async (s): Promise<{ kind: "library" | "live"; text: string; clip: ClipRow | null; failed: boolean }> => {
       if (s.kind === "library") {
-        const h = playingTake(lib.get(s.key)!);
+        const h = playingTake(lib.get(s.key)!, libClips);
         const clip = h ? libClips.get(h) : undefined;
         if (clip?.status === "ready") return { kind: "library", text: s.text, clip: await upgradeClip(clip, store), failed: false };
       }
@@ -487,18 +503,18 @@ export async function libraryLinks(texts: readonly string[], store: VoiceStore =
   const spec = await currentSpec(store);
   const lib = await libraryRows(spec, store);
   const known = libraryKeySet();
-  const pieces = new Map<string, string>(); // text → hash играющего дубля
+  const pieces = new Map<string, LibraryRow>(); // text → строка библиотеки
   for (const t of texts) {
     for (const s of segmentText(t, (k) => known.has(k) && lib.has(k))) {
       if (s.kind !== "library") continue;
-      const h = playingTake(lib.get(s.key)!);
-      if (h) pieces.set(s.text, h);
+      pieces.set(s.text, lib.get(s.key)!);
     }
   }
   if (!pieces.size) return [];
-  const clips = await store.getClips([...pieces.values()]);
-  const ready = [...pieces].flatMap(([text, h]) => {
-    const c = clips.get(h);
+  const clips = await takeClips([...pieces.values()], store);
+  const ready = [...pieces].flatMap(([text, row]) => {
+    const h = playingTake(row, clips);
+    const c = h ? clips.get(h) : undefined;
     return c?.status === "ready" && (c.audio_version ?? 0) >= AUDIO_VERSION && c.path ? [{ text, c }] : [];
   });
   const links = await store.urls(ready.map((r) => fileOf(r.c)!));
@@ -666,116 +682,6 @@ export async function chooseTake(key: string, take: number, store: VoiceStore = 
   await store.upsertLibrary([{ ...row, chosen: take }]);
   libCache.delete(specKey(spec));
   return true;
-}
-
-/** Пробы голосов (#593): каждый кандидат (модель + голос) × пять фраз разной длины, текущий стиль. */
-export async function auditionRequests(store: VoiceStore = getVoiceStore()): Promise<(Candidate & { items: ClipRequest[] })[]> {
-  const base = await currentSpec(store, true);
-  return CANDIDATES.map((c) => ({
-    ...c,
-    items: SAMPLE_QUESTIONS.map((q) => ({
-      kind: "audition" as const,
-      text: q,
-      synthText: q,
-      spec: { model: hashModel(c.model), voice: c.voice, style: base.style },
-      take: 0,
-    })),
-  }));
-}
-
-/** Замер скорости кандидата: сколько провайдер синтезировал каждую из пяти фраз (мс), медиана, когда. */
-export interface SpeedResult {
-  samples: number[];
-  median: number | null;
-  failed: number;
-  at: string;
-}
-
-export async function speedResults(store: VoiceStore = getVoiceStore()): Promise<Record<string, SpeedResult>> {
-  const v = await store.getSetting("speed");
-  return v && typeof v === "object" ? (v as Record<string, SpeedResult>) : {};
-}
-
-/**
- * Синтезировать пробы кандидата и замерить скорость (#593): пять фраз по очереди (не параллельно — как в интервью),
- * время провайдера на каждую. fresh — новые дубли (замер заново, без кэша); иначе готовые пробы не синтезируются
- * повторно, а в замер идут только новые. Пять фраз по ~5 с укладываются в 60 с функции.
- */
-export async function measureCandidate(key: string, opts: { fresh?: boolean } = {}, store: VoiceStore = getVoiceStore()): Promise<SpeedResult | null> {
-  const group = (await auditionRequests(store)).find((g) => g.key === key);
-  if (!group) return null;
-  const take = opts.fresh ? 1000 + (Math.floor(Date.now() / 1000) % 1_000_000) : 0;
-  const samples: number[] = [];
-  let failed = 0;
-  for (const req of group.items) {
-    const r = await ensureClip({ ...req, take }, 55_000, store);
-    if (r.clip?.status !== "ready") {
-      failed++;
-      continue;
-    }
-    const ms = r.background ? (r.clip.audio as { synthMs?: number } | null)?.synthMs : undefined; // только что синтезирована
-    if (typeof ms === "number") samples.push(ms);
-  }
-  const all = await speedResults(store);
-  const prev = all[key];
-  const merged = opts.fresh || !prev ? samples : [...prev.samples, ...samples].slice(-10);
-  const result: SpeedResult = { samples: merged, median: percentile(merged, 0.5), failed, at: new Date().toISOString() };
-  if (merged.length || failed) await store.setSetting("speed", { ...all, [key]: result });
-  return result;
-}
-
-export interface AuditionItem {
-  text: string;
-  status: ClipRow["status"] | null;
-  /** Итоговый MP3 */
-  url: string | null;
-  /** Оригинал провайдера (WAV) — для сравнения «оригинал → итог» */
-  origUrl: string | null;
-  audio: Record<string, unknown> | null;
-  bytes: number | null;
-  error: string | null;
-}
-
-export async function auditionView(store: VoiceStore = getVoiceStore()): Promise<(Candidate & { items: AuditionItem[]; speed: SpeedResult | null })[]> {
-  const groups = await auditionRequests(store);
-  const speed = await speedResults(store);
-  const hashes = groups.flatMap((g) => g.items.map((i) => clipHash(i.synthText, i.spec, 0)));
-  const clips = await store.getClips(hashes);
-  // старые пробы (сырой WAV) — та же обработка, что у новых, без нового синтеза
-  for (const [h, c] of clips) if (c.status === "ready" && (c.audio_version ?? 0) < AUDIO_VERSION) clips.set(h, await upgradeClip(c, store));
-  const ready = [...clips.values()].filter((c) => c.status === "ready");
-  const urls = await store.urls([
-    ...ready.map((c) => fileOf(c)).filter((f): f is NonNullable<typeof f> => f !== null),
-    ...ready.filter((c) => c.orig_path).map((c) => ({ bucket: "private" as const, path: c.orig_path! })),
-  ]);
-  return groups.map((g) => ({
-    key: g.key,
-    provider: g.provider,
-    model: g.model,
-    voice: g.voice,
-    note: g.note,
-    ...(g.shutdown ? { shutdown: g.shutdown } : {}),
-    speed: speed[g.key] ?? null,
-    items: g.items.map((i) => {
-      const c = clips.get(clipHash(i.synthText, i.spec, 0)) ?? null;
-      return {
-        text: i.text,
-        status: c?.status ?? null,
-        url: c?.status === "ready" && c.path ? (urls.get(c.path) ?? null) : null,
-        origUrl: c?.orig_path ? (urls.get(c.orig_path) ?? null) : null,
-        audio: (c?.audio as Record<string, unknown> | null) ?? null,
-        bytes: c?.bytes ?? null,
-        error: c?.error ?? null,
-      };
-    }),
-  }));
-}
-
-/** Пробы всех кандидатов (тест, локально): по очереди, как measureCandidate. В админке — по кандидату за вызов. */
-export async function generateAuditions(key?: string, store: VoiceStore = getVoiceStore()): Promise<{ failed: number }> {
-  let failed = 0;
-  for (const g of (await auditionRequests(store)).filter((x) => !key || x.key === key)) failed += (await measureCandidate(g.key, {}, store))?.failed ?? 0;
-  return { failed };
 }
 
 /** «Послушать» слово семьи: синтез его формы произношения тем же голосом (kind word). */

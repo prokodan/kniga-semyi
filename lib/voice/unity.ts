@@ -3,14 +3,14 @@
 // Живой синтез всегда идёт по текущему выбору и маршруту, а дубли библиотеки могли быть сделаны раньше — другим путём
 // (прежний ключ Gemini API) или запасной моделью. Здесь — проверка играющего дубля каждой фразы. Чистые функции:
 // страница /admin/voice, действие «Пересинтезировать только их» и тесты.
+import { playingIndex, type TakeMarks } from "./best-take";
 import { clipProvider } from "./compare";
 import { styleFor } from "./settings";
 
 const PROVIDER_NAMES: Record<string, string> = { vertex: "Vertex", gemini: "ключ Gemini API", openai: "OpenAI", mock: "заглушка" };
 const nameOf = (p: string) => PROVIDER_NAMES[p] ?? p;
 
-interface ClipLike {
-  status?: string | null;
+interface ClipLike extends TakeMarks {
   voice?: string | null;
   style?: string | null;
   model?: string | null;
@@ -49,7 +49,7 @@ export interface VoiceUnity {
 }
 
 /**
- * Проверка играющих дублей (выбранный, не выбран — первый). `spec.model` — модель хэша (в режиме заглушки «mock:<модель>»),
+ * Проверка играющих дублей (выбранный, не выбран — лучший, lib/voice/best-take.ts). `spec.model` — модель хэша (в режиме заглушки «mock:<модель>»),
  * `provider` — первый рабочий провайдер маршрута tts для этой модели. У дублей старше 03.12 провайдер не записан — все они
  * сделаны через ключ Gemini API (lib/voice/compare.ts).
  */
@@ -60,8 +60,8 @@ export function voiceUnity(items: readonly ItemLike[], spec: { model: string; vo
   let checked = 0;
   let missing = 0;
   for (const it of items) {
-    const i = it.row?.chosen ?? 0;
-    const [clip, take] = it.takes[i] ? [it.takes[i], i] : [it.takes[0], 0];
+    const take = playingIndex(it.row?.chosen, it.takes);
+    const clip = it.takes[take];
     if (clip?.status !== "ready") {
       missing++;
       continue;

@@ -13,7 +13,7 @@ describe("#762 «Единый голос»", () => {
     expect(u).toMatchObject({ ok: true, checked: 2, missing: 0, mismatched: [], providerName: "Vertex" });
   });
 
-  it("смотрим только играющий дубль: выбранный, а не выбран — первый", () => {
+  it("смотрим только играющий дубль: выбранный, а не выбран — лучший (отметок нет — первый)", () => {
     const u = voiceUnity([item("first-old", [OLD, clip(), clip()]), item("chosen-old", [clip(), clip(), OLD], 2), item("other-old", [clip(), OLD, OLD], 0)], SPEC, "vertex");
     expect(u.ok).toBe(false);
     expect(u.mismatched).toEqual([
@@ -42,7 +42,7 @@ describe("#762 «Единый голос»", () => {
   });
 
   it("фразы без готового играющего дубля — не нарушение: они звучат живым синтезом тем же голосом", () => {
-    const u = voiceUnity([item("none", []), item("pending", [clip({ status: "pending" }), clip(), clip()]), item("ok", [clip()])], SPEC, "vertex");
+    const u = voiceUnity([item("none", []), item("pending", [clip({ status: "pending" }), clip(), clip()], 0), item("ok", [clip()])], SPEC, "vertex");
     expect(u).toMatchObject({ ok: true, checked: 1, missing: 2 });
   });
 
