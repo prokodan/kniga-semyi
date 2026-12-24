@@ -1,0 +1,37 @@
+# Осмотр: всё прошло
+
+- **Прогон:** https://github.com/prokodan/kniga-semyi/actions/runs/51662832193
+- **Место:** mock
+- **Версия продукта:** 6a38482
+- **Сценарии с ветки:** z6/b3-3-centr
+- **Сценарий × устройство:** 2, прошло 2, не прошло 0
+
+## Все шаги
+
+### ✅ 10-77 Банк: личность, текст, архив, непонятный оригинал — Компьютер
+
+Роль: лаборатория · папка `desktop/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Банк открыт | ✅ прошёл | 0.2 с | [01-bank-otkryt](desktop/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/01-bank-otkryt.jpg) [01-bank-otkryt-ves](desktop/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/01-bank-otkryt-ves.jpg) | счётчики: 0; КНИГА СЕМЬИ · АДМИНКА Контур качества Пульт Носители Сейчас Банк Проверки Находки Изменения История RU → KR RU → KZ KZ → RU Банк RU → KZ Только вымышленные люди и тексты. Главы живых семей сюда не попадают никогда. Личностей 0 · текстов 0 · прогонов 0 · потрачено на прогоны сегодня $0 Все 0 Новые 0 В проверке 0 Проверены 0 Архив 0 Что прогнать на staging Всё активное в паре Только тексты Только ли |
+| 2 | «Добавить личность» | ✅ прошёл | 2.6 с | [02-dobavit-lichnost](desktop/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/02-dobavit-lichnost.jpg) [02-dobavit-lichnost-ves](desktop/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/02-dobavit-lichnost-ves.jpg) | Личность «Выдуманная Б3-3» добавлена в «Новые». |
+| 3 | «Добавить текст» | ✅ прошёл | 0.8 с | [03-dobavit-tekst](desktop/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/03-dobavit-tekst.jpg) [03-dobavit-tekst-ves](desktop/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/03-dobavit-tekst-ves.jpg) | Текст слишком короткий (24 слов) — нужно 100–250.; текст виден: 0; прогонов 0 · ссылок 0 · проверено 0 · средняя — |
+| 4 | «В архив» и «Вернуть из архива» | ✅ прошёл | 1.8 с | [04-v-arhiv-i-vernut-iz-arhiva](desktop/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/04-v-arhiv-i-vernut-iz-arhiva.jpg) [04-v-arhiv-i-vernut-iz-arhiva-ves](desktop/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/04-v-arhiv-i-vernut-iz-arhiva-ves.jpg) | кнопок «В архив»: 1; Убрано в архив — в прогоны больше не попадёт. |
+| 5 | После «В архив» | ✅ прошёл | 0.0 с | [05-posle-v-arhiv](desktop/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/05-posle-v-arhiv.jpg) [05-posle-v-arhiv-ves](desktop/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/05-posle-v-arhiv-ves.jpg) | кнопок «Вернуть из архива»: 1; Возвращено из архива. |
+| 6 | «Непонятен оригинал»: «Текст в архив» и «Оставить» | ✅ прошёл | 0.1 с | [06-neponyaten-original-tekst-v-arhiv-i-osta](desktop/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/06-neponyaten-original-tekst-v-arhiv-i-osta.jpg) [06-neponyaten-original-tekst-v-arhiv-i-osta-ves](desktop/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/06-neponyaten-original-tekst-v-arhiv-i-osta-ves.jpg) | карточек банка: 0; отзывы: 5 · Банк: «непонятен оригинал» (0) Это находка про текст банка, а не про перевод: плохой оригинал — в архив, носителям больше не выдаём. Носители не отмечали непонятный оригинал. |
+| 7 | 10-78: цена до нажатия, не нажимаем | ✅ прошёл | 0.1 с | [07-10-78-cena-do-nazhatiya-ne-nazhimaem](desktop/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/07-10-78-cena-do-nazhatiya-ne-nazhimaem.jpg) [07-10-78-cena-do-nazhatiya-ne-nazhimaem-ves](desktop/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/07-10-78-cena-do-nazhatiya-ne-nazhimaem-ves.jpg) | Прогнать: Прогнать; вокруг: Что прогнать на staging Всё активное в паре Только тексты Только личности Прогнать Actions → quality-run; Сгенерировать: Тексты Личности Сколько (N) Теги нюансов родство обращение к внукам даты и числа советские реалии диалектные слова идиомы эмоции имена и топонимы Теги не выбраны — возьмём те, текстов на которые в банке меньше всего. Чей рассказ (для текстов) По очереди все личности пары Выдуманная Б3-3 Сгенерироват |
+
+### ✅ 10-77 Банк: личность, текст, архив, непонятный оригинал — iPhone, вертикально
+
+Роль: лаборатория · папка `iphone/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi`
+
+| № | Шаг | Итог | Время | Снимки | Замечания |
+| --- | --- | --- | --- | --- | --- |
+| 1 | Банк открыт | ✅ прошёл | 0.2 с | [01-bank-otkryt](iphone/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/01-bank-otkryt.jpg) [01-bank-otkryt-ves](iphone/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/01-bank-otkryt-ves.jpg) | счётчики: 0; КНИГА СЕМЬИ · АДМИНКА Контур качества Пульт Носители Сейчас Банк Проверки Находки Изменения История RU → KR RU → KZ KZ → RU Банк RU → KZ Только вымышленные люди и тексты. Главы живых семей сюда не попадают никогда. Личностей 0 · текстов 0 · прогонов 0 · потрачено на прогоны сегодня $0 Все 0 Новые 0 В проверке 0 Проверены 0 Архив 0 Что прогнать на staging Прогнать Actions → quality-run Боевые промп |
+| 2 | «Добавить личность» | ✅ прошёл | 2.6 с | [02-dobavit-lichnost](iphone/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/02-dobavit-lichnost.jpg) [02-dobavit-lichnost-ves](iphone/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/02-dobavit-lichnost-ves.jpg) | Личность «Выдуманная Б3-3» добавлена в «Новые». |
+| 3 | «Добавить текст» | ✅ прошёл | 0.8 с | [03-dobavit-tekst](iphone/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/03-dobavit-tekst.jpg) [03-dobavit-tekst-ves](iphone/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/03-dobavit-tekst-ves.jpg) | Текст слишком короткий (24 слов) — нужно 100–250.; текст виден: 0; прогонов 0 · ссылок 0 · проверено 0 · средняя — |
+| 4 | «В архив» и «Вернуть из архива» | ✅ прошёл | 1.8 с | [04-v-arhiv-i-vernut-iz-arhiva](iphone/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/04-v-arhiv-i-vernut-iz-arhiva.jpg) [04-v-arhiv-i-vernut-iz-arhiva-ves](iphone/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/04-v-arhiv-i-vernut-iz-arhiva-ves.jpg) | кнопок «В архив»: 1; Убрано в архив — в прогоны больше не попадёт. |
+| 5 | После «В архив» | ✅ прошёл | 0.0 с | [05-posle-v-arhiv](iphone/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/05-posle-v-arhiv.jpg) [05-posle-v-arhiv-ves](iphone/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/05-posle-v-arhiv-ves.jpg) | кнопок «Вернуть из архива»: 1; Возвращено из архива. |
+| 6 | «Непонятен оригинал»: «Текст в архив» и «Оставить» | ✅ прошёл | 0.1 с | [06-neponyaten-original-tekst-v-arhiv-i-osta](iphone/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/06-neponyaten-original-tekst-v-arhiv-i-osta.jpg) [06-neponyaten-original-tekst-v-arhiv-i-osta-ves](iphone/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/06-neponyaten-original-tekst-v-arhiv-i-osta-ves.jpg) | карточек банка: 0; отзывы: 5 · Банк: «непонятен оригинал» (0) Это находка про текст банка, а не про перевод: плохой оригинал — в архив, носителям больше не выдаём. Носители не отмечали непонятный оригинал. |
+| 7 | 10-78: цена до нажатия, не нажимаем | ✅ прошёл | 0.1 с | [07-10-78-cena-do-nazhatiya-ne-nazhimaem](iphone/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/07-10-78-cena-do-nazhatiya-ne-nazhimaem.jpg) [07-10-78-cena-do-nazhatiya-ne-nazhimaem-ves](iphone/b33-a-kachestvo-10-77-bank-lichnost-tekst-arhi/07-10-78-cena-do-nazhatiya-ne-nazhimaem-ves.jpg) | Прогнать: Прогнать; вокруг: Что прогнать на staging Прогнать Actions → quality-run; Сгенерировать: Тексты Личности Сколько (N) Теги нюансов родство обращение к внукам даты и числа советские реалии диалектные слова идиомы эмоции имена и топонимы Теги не выбраны — возьмём те, текстов на которые в банке меньше всего. Чей рассказ (для текстов) Сгенерировать |
