@@ -1,0 +1,163 @@
+{
+ "scenario": "8-45 8-46 8-47 8-52 Киоск АКНЦ по PIN: вход, запись, очередь, архив, выход",
+ "file": "b33-k-pin",
+ "role": "PIN-киоск",
+ "device": "ipad-land",
+ "deviceTitle": "iPad, горизонтально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Флаг centers_v1 выключен: экран PIN",
+   "status": "прошёл",
+   "ms": 402,
+   "page": "/kiosk",
+   "shots": [
+    "01-flag-centers-v1-vyklyuchen-ekran-pin.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Новых экранов центра нет: код, подключение, «Чтение», «Показ» — 404",
+   "status": "прошёл",
+   "ms": 144,
+   "page": "/kiosk",
+   "shots": [
+    "02-novyh-ekranov-centra-net-kod-podklyuchen.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Неверный PIN: «PIN не подошёл»",
+   "status": "прошёл",
+   "ms": 1223,
+   "page": "/kiosk",
+   "shots": [
+    "03-nevernyy-pin-pin-ne-podoshel.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Верный PIN: «Очередь дня»",
+   "status": "прошёл",
+   "ms": 190,
+   "page": "/kiosk/queue",
+   "shots": [
+    "04-vernyy-pin-ochered-dnya.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Новый старейшина: без согласия дальше нельзя",
+   "status": "прошёл",
+   "ms": 1697,
+   "page": "/kiosk/session/786fa0cf…",
+   "shots": [
+    "05-novyy-stareyshina-bez-soglasiya-dal-she.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Согласие и архив: рассказ записан",
+   "status": "прошёл",
+   "ms": 1990,
+   "page": "/kiosk/session/786fa0cf…",
+   "shots": [
+    "06-soglasie-i-arhiv-rasskaz-zapisan.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "«Завершить»: «Спасибо», код книги для семьи",
+   "status": "прошёл",
+   "ms": 35,
+   "page": "/kiosk/session/786fa0cf…",
+   "shots": [
+    "07-zavershit-spasibo-kod-knigi-dlya-sem-i.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Очередь: согласие, архив, рассказ, волонтёр",
+   "status": "прошёл",
+   "ms": 132,
+   "page": "/kiosk/queue",
+   "shots": [
+    "08-ochered-soglasie-arhiv-rasskaz-volonter.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "«Продолжить»: запись той же книги",
+   "status": "прошёл",
+   "ms": 93,
+   "page": "/kiosk/session/786fa0cf…",
+   "shots": [
+    "09-prodolzhit-zapis-toy-zhe-knigi.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Архив: книга видна",
+   "status": "прошёл",
+   "ms": 165,
+   "page": "/kiosk/archive",
+   "shots": [
+    "10-arhiv-kniga-vidna.jpg",
+    "10-arhiv-kniga-vidna-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Показ архива: «Пауза», стрелки, «1 из N», выход в архив",
+   "status": "прошёл",
+   "ms": 476,
+   "page": "/kiosk/archive/show",
+   "shots": [
+    "11-pokaz-arhiva-pauza-strelki-1-iz-n-vyhod.jpg"
+   ],
+   "remarks": [
+    "счётчик: 1 из 16"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "«✕ Выйти» возвращает в архив",
+   "status": "прошёл",
+   "ms": 69,
+   "page": "/kiosk/archive",
+   "shots": [
+    "12-vyyti-vozvraschaet-v-arhiv.jpg",
+    "12-vyyti-vozvraschaet-v-arhiv-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "«Выйти» из очереди: снова PIN",
+   "status": "прошёл",
+   "ms": 468,
+   "page": "/kiosk",
+   "shots": [
+    "13-vyyti-iz-ocheredi-snova-pin.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 401 (Unauthorized)"
+ ]
+}

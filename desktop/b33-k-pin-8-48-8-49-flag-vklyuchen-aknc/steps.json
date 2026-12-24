@@ -1,0 +1,23 @@
+{
+ "scenario": "8-48 8-49 Флаг включён, АКНЦ по PIN: «Показ» закрывает запись; PIN выключили",
+ "file": "b33-k-pin",
+ "role": "PIN-киоск",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Сценарий только для включённого centers_v1",
+   "status": "прошёл",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
