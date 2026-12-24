@@ -122,8 +122,8 @@ test("допы за счёт баланса и вторая книга из др
     const { id: person } = await must<{ id: string }>("человек", db().from("family_entities").insert({ family_id: id, kind: "person", name_ru: `Пример Братов ${run}`, story_ids: [], source: "family", birth_year: 1938, gender: "m" }).select("id").single());
     // та же дверь из древа: карточка человека → «Записать его историю»
     await page.goto(`/center/tree/${id}`);
-    await page.getByRole("tab", { name: "Списком" }).click();
-    await page.getByTestId("tree-list").getByRole("button", { name: /Братов/ }).first().click();
+    // связи с рассказчиком ещё нет — человек под древом, в «пока без места»
+    await page.getByRole("button", { name: /^Пример Братов/ }).first().click();
     await tidy(page, "98-tree-record");
     await page.getByTestId("center-record").click();
     await expect(page.getByTestId("second-form")).toBeVisible();
