@@ -1,0 +1,77 @@
+{
+ "scenario": "6-23 6-24 6-27 6-28 Плеер, продолжение, скачать, ссылка родным, отзыв, один язык · повтор 2",
+ "file": "b3-1-p6",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Плеер с двумя дорожками",
+   "status": "прошёл",
+   "ms": 312,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "01-pleer-s-dvumya-dorozhkami.jpg",
+    "01-pleer-s-dvumya-dorozhkami-ves.jpg"
+   ],
+   "remarks": [
+    "Язык сайта: Русский ▾ Сохранить книгу ← К книге АУДИОКНИГА Аудиокнига Живой голос рассказчика и книга, прочитанная вслух, — по главам. Голос рассказчика · русский В очереди — скоро начнём Книга вслух · русский Ждёт вашей проверки Проверить и начать озвучку Страницу можно закрыть: главы появятся здесь по мере готовности. Голос рассказчика Книга вслух 1 0:00 0:40 Скорость 1× Главы 1 0:40 2 0:40 Скачать Голос рассказчика · английский MP3 по главам, .zip Книга вслух · английский MP3 по главам, .zip Поделиться с родными По этой ссылке можно только слушать: без скачивания, правок и покупок. Наведите камеру телефона — откроется аудиокнига. Скопировать ссылку Отозвать ссылку"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Сменил дорожку, язык и скорость",
+   "status": "прошёл",
+   "ms": 102,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "02-smenil-dorozhku-yazyk-i-skorost.jpg",
+    "02-smenil-dorozhku-yazyk-i-skorost-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Следующая глава идёт сама",
+   "status": "прошёл",
+   "ms": 7403,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "03-sleduyuschaya-glava-idet-sama.jpg",
+    "03-sleduyuschaya-glava-idet-sama-ves.jpg"
+   ],
+   "remarks": [
+    "звук: пауза false, место 3.6, длина 40, готов 4, ошибка нет",
+    "было «1», стало «2»"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Закрыл и вернулся: «Продолжаем с места»",
+   "status": "упал",
+   "ms": 410650,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "после возврата: глава «1», дорожка Голос рассказчика, язык один"
+   ],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator:  getByTestId('ab-resume')\nExpected: visible\nReceived: undefined\n"
+  },
+  {
+   "n": 5,
+   "title": "6-24 «Скачать»: zip со всеми главами по порядку, .m4b",
+   "status": "упал",
+   "ms": 6,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.scrollIntoViewIfNeeded: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": []
+}

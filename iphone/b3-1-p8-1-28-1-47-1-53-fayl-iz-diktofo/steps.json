@@ -1,0 +1,51 @@
+{
+ "scenario": "1-28 1-47 1-53 Файл из диктофона: рассказ в главе, голос по QR · повтор 2",
+ "file": "b3-1-p8",
+ "role": "рассказчик",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Выбрал запись из памяти, отправил",
+   "status": "прошёл",
+   "ms": 1549,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "01-vybral-zapis-iz-pamyati-otpravil.jpg",
+    "01-vybral-zapis-iz-pamyati-otpravil-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Открыл главу: этапы сборки",
+   "status": "прошёл",
+   "ms": 318,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "02-otkryl-glavu-etapy-sborki.jpg",
+    "02-otkryl-glavu-etapy-sborki-ves.jpg"
+   ],
+   "remarks": [
+    "сразу: В Книга: Вымышленная Мария ▾ Сохранить книгу ← Глава «Корни» В Вымышленная Мария КОРНИ Кукси у печки «Это я помню так ясно, будто это было вчера.» Я родился в сороковом году в Уштобе. Отец — аппади — работал в колхозе, м"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Глава собралась, звук отдаётся",
+   "status": "прошёл",
+   "ms": 368,
+   "page": "/listen/<ссылка>",
+   "shots": [
+    "03-glava-sobralas-zvuk-otdaetsya.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}
