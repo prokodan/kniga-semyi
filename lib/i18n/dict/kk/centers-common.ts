@@ -96,6 +96,7 @@ export const centersCommon: Record<keyof typeof RU, string> = {
   "ce.login.title": "Орталық кабинеті",
   "ce.login.lead": "Орталықтың шақыруы келген поштамен кіріңіз.",
   "ce.login.pin": "{center} ортақ кодымен кіру",
+  "ce.login.byMail": "Пошта арқылы кіру",
   "ce.login.unavailable": "Пошта арқылы кіру қазір жұмыс істемейді. Кейінірек көріңіз.",
   "ce.none.title": "Бұл пошта ешбір орталыққа қосылмаған",
   "ce.none.text": "Сіз {email} ретінде кірдіңіз. Орталық жетекшісінен осы поштаға шақыру жіберуін сұраңыз.",

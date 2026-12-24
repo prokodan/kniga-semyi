@@ -2,7 +2,7 @@
 // #201: в кабинете только семьи киоска — семья /start (демо «Семья Ким») здесь не видна.
 import { expect, test } from "@playwright/test";
 import { FIXTURE_FAMILY, FIXTURE_KIOSK_FAMILY, FIXTURE_KIOSK_STORYTELLER } from "@/fixtures/sample/family";
-import { centerLogin, E2E_ENV, openCenterPin } from "./support";
+import { centerLogin, E2E_ENV } from "./support";
 
 test("кабинет АКНЦ: счётчики, семьи, архив", async ({ page }) => {
   await centerLogin(page);
@@ -42,8 +42,7 @@ test("витрина «Архив АКНЦ»: книга, главы, голос
 
 test("А1е: роли разведены — ADMIN_PIN не открывает кабинет центра, cookie центра не открывает /admin", async ({ page }) => {
   await page.context().clearCookies();
-  await page.goto("/center");
-  await openCenterPin(page);
+  await page.goto("/center/aknc"); // А2: форма общего кода АКНЦ; флаг centers_v1 выключен — адрес ведёт на /center
   await page.getByLabel("PIN центра").fill(E2E_ENV.ADMIN_PIN);
   await page.getByRole("button", { name: "Войти", exact: true }).click();
   await expect(page.getByText("PIN не подошёл", { exact: true })).toBeVisible();

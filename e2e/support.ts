@@ -124,26 +124,19 @@ export async function adminLogin(page: Page, path: string) {
   }
 }
 
-/** Ц2 (флаг centers_v1): главный вход на /center — почта и код, общий PIN — под свёрнутой строкой. Флаг выключен — строки нет, PIN на виду. */
-export async function openCenterPin(page: Page) {
-  const fold = page.getByTestId("center-pin-open");
-  const pin = page.getByLabel("PIN центра");
-  if ((await fold.count()) === 0 || (await pin.isVisible())) return;
-  await fold.click();
-  await expect(pin).toBeVisible(); // раскрывается 240 мс (app/globals.css): до конца поле «невидимо», и вход молча пропустился бы
-}
-
-/** А1е: вход в кабинет центра (/center, /center/…) по CENTER_PIN (если ещё не вошли). */
+/**
+ * А1е: вход в кабинет центра (/center, /center/…) по CENTER_PIN (если ещё не вошли). А2: форма кода — на /center/aknc (флаг centers_v1);
+ * флаг выключен — этот адрес ведёт на /center, форма там.
+ */
 export async function centerLogin(page: Page, path = "/center") {
-  await page.goto(path);
-  await openCenterPin(page);
+  await page.goto("/center/aknc");
   const pin = page.getByLabel("PIN центра");
   if (await pin.isVisible().catch(() => false)) {
     await pin.fill(E2E_ENV.CENTER_PIN);
     await page.getByRole("button", { name: "Войти", exact: true }).click();
     await expect(pin).toBeHidden();
-    if (path !== "/center") await page.goto(path);
   }
+  await page.goto(path);
 }
 
 /**

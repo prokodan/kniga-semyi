@@ -96,6 +96,7 @@ export const centersCommon: Record<keyof typeof RU, string> = {
   "ce.login.title": "센터 관리",
   "ce.login.lead": "센터 초대를 받은 이메일로 로그인하세요.",
   "ce.login.pin": "{center} 공용 코드로 로그인",
+  "ce.login.byMail": "이메일로 로그인",
   "ce.login.unavailable": "지금은 이메일 로그인을 쓸 수 없어요. 나중에 다시 시도해 주세요.",
   "ce.none.title": "이 이메일은 연결된 센터가 없어요",
   "ce.none.text": "{email}(으)로 로그인하셨어요. 센터 관리자에게 이 이메일로 초대를 보내 달라고 요청하세요.",

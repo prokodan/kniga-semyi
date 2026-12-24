@@ -96,6 +96,7 @@ export const centersCommon: Record<keyof typeof RU, string> = {
   "ce.login.title": "Кабінет центру",
   "ce.login.lead": "Увійдіть за поштою, на яку надійшло запрошення центру.",
   "ce.login.pin": "Увійти за спільним кодом {center}",
+  "ce.login.byMail": "Увійти поштою",
   "ce.login.unavailable": "Вхід за поштою зараз не працює. Спробуйте пізніше.",
   "ce.none.title": "Ця пошта не підключена до жодного центру",
   "ce.none.text": "Ви увійшли як {email}. Попросіть керівника центру надіслати запрошення на цю пошту.",

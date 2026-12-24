@@ -96,6 +96,7 @@ export const centersCommon: Record<keyof typeof RU, string> = {
   "ce.login.title": "Center workspace",
   "ce.login.lead": "Sign in with the email address your invitation was sent to.",
   "ce.login.pin": "Use the shared code of {center}",
+  "ce.login.byMail": "Sign in by email",
   "ce.login.unavailable": "Email sign-in is not available right now. Please try later.",
   "ce.none.title": "This email is not linked to any center",
   "ce.none.text": "You are signed in as {email}. Ask the center's manager to send an invitation to this address.",

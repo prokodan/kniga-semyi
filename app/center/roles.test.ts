@@ -156,7 +156,8 @@ const PAGES: Record<string, string> = {
 const MOVED: Record<string, { who: string; to: string }> = { "app/center/families/page.tsx": { who: "ms", to: "/center/books" } };
 const EXTRAS = "app/center/books/[id]/extras/[kind]/page.tsx";
 /** Своя проверка: приглашение открывают по ссылке, древо и допы (Ц9) — отдельные тесты ниже, обращение — app/center/help/flow.test.ts (Ц8). */
-const OWN = ["app/center/join/[token]/page.tsx", "app/center/tree/[familyId]/page.tsx", "app/center/help/[id]/page.tsx", EXTRAS];
+const LOGIN = "app/center/aknc/page.tsx"; // А2: вход по общему коду АКНЦ — отдельный адрес, тест ниже
+const OWN = [LOGIN, "app/center/join/[token]/page.tsx", "app/center/tree/[familyId]/page.tsx", "app/center/help/[id]/page.tsx", EXTRAS];
 
 const files = (dir: string, name: string): string[] =>
   readdirSync(path.join(process.cwd(), dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(`${dir}/${e.name}`, name) : e.name === name ? [`${dir}/${e.name}`] : []));
@@ -283,6 +284,48 @@ describe("роль × страница", () => {
       else expect(html, file).toBe("404");
     }
   }, 30_000);
+});
+
+describe("А2: общий код АКНЦ — только по отдельному адресу", () => {
+  const home = () => load("app/center/page.tsx");
+  const byCode = () => load(LOGIN);
+
+  it("на /center про общий код и АКНЦ ни слова: ни гостю, ни вошедшему; вошедшему без центра — «Подключить центр»", async () => {
+    const guest = await open(await home());
+    expect(guest).toContain("auth-email");
+    account.current = { accountId: randomUUID(), fresh: true, service };
+    const mine = await open(await home());
+    for (const html of [guest, mine]) expect(html).not.toMatch(/center-pin|общему коду|АКНЦ|PIN центра/);
+    expect(mine).toContain('data-testid="center-none"');
+    expect(mine).toMatch(/<a[^>]*href="\/centers\/start"[^>]*>Подключить центр/);
+  });
+
+  it("по адресу АКНЦ — форма кода; вошли по коду или почтой — сразу кабинет", async () => {
+    const page = await byCode();
+    const html = await open(page);
+    expect(html).toContain("PIN центра");
+    expect(html).toMatch(/noindex|Войти/);
+    jar.set(CENTER_COOKIE, makeCenterToken(ENV.CENTER_PIN));
+    expect(await open(page)).toBe("→ /center");
+    expect(await open(await home())).toContain("<h1");
+    jar.clear();
+    login([A, "staff"]);
+    expect(await open(page)).toBe("→ /center");
+  });
+
+  it("код не задан или команда его выключила — обычный вход", async () => {
+    center.orgs.get(AKNC)!.pin_login = false;
+    expect(await open(await byCode())).toBe("→ /center");
+    center.orgs.get(AKNC)!.pin_login = true;
+    vi.stubEnv("CENTER_PIN", "");
+    expect(await open(await byCode())).toBe("→ /center");
+  });
+
+  it("флаг выключен: /center — прежняя форма кода, новый адрес ведёт на неё: его можно раздать заранее", async () => {
+    vi.stubEnv("FLAGS_ON", "none");
+    expect(await open(await home())).toContain("PIN центра");
+    expect(await open(await byCode())).toBe("→ /center");
+  });
 });
 
 describe("свой центр — только из входа", () => {

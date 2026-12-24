@@ -31,10 +31,12 @@ test("личный вход, приглашение, снятый сотрудн
   await test.step("руководитель: почта и код — главный вход, меню целиком", async () => {
     await page.goto("/center");
     await expect(page.getByTestId("center-email-login")).toBeVisible();
-    await expect(page.getByLabel("PIN центра")).toBeHidden(); // общий код — свёрнут
+    await expect(page.getByLabel("PIN центра")).toHaveCount(0); // А2: общий код АКНЦ — только на /center/aknc
+    await expect(page.getByText("АКНЦ")).toHaveCount(0);
     await tidy(page, "01-login");
     await enterByEmail(page, mail.boss);
     await expect(page.getByTestId("center-none")).toBeVisible(); // почта пока ни в одном центре
+    await expect(page.getByTestId("center-none").getByRole("link", { name: "Подключить центр" })).toHaveAttribute("href", "/centers/start");
     await tidy(page, "02-no-center");
     await addMember(org, mail.boss, "manager");
     await page.goto("/center");
