@@ -1,8 +1,9 @@
 import "server-only";
 // Сборка книги (I5): готовые главы семьи → PDF A5 → bucket books → books.status building → ready | failed.
 // Supabase (service-ключ) — прод; без него — память процесса (локальный запуск, mock), PDF отдаётся из памяти.
+import { recordedPacks } from "@/content/packs";
 import { env } from "@/lib/env";
-import { DEFAULT_CULTURE_PACKS, type Book, type BookChapter, type BookStatus, type Family, type FamilyEntity, type Story, type Storyteller } from "@/lib/types";
+import { type Book, type BookChapter, type BookStatus, type Family, type FamilyEntity, type Story, type Storyteller } from "@/lib/types";
 import { BUCKETS } from "@/lib/db";
 import { bookRepoOrNull, type BookRepo } from "@/lib/db/book";
 import { getFamilyStore, MemoryFamilyStore } from "@/lib/db/access";
@@ -271,7 +272,7 @@ export async function chapterFamilyWords(family: Pick<Family, "id" | "culture_pa
   if (!texts.some((t) => t.trim())) return [];
   try {
     const entities = await loadEntities(family.id);
-    const packs = family.culture_packs?.length ? family.culture_packs : [...DEFAULT_CULTURE_PACKS];
+    const packs = [...recordedPacks(family.culture_packs)];
     return familyWords({ texts, packs, entities }).words;
   } catch (e) {
     console.warn(`[book] ${family.id.slice(0, 8)}: слова семьи главы — ${e instanceof Error ? e.message : e}`);
@@ -450,7 +451,7 @@ export async function getBookLevel(familyId: string, opts: { admin?: boolean } =
     const full = bookLevel({
       stories: src.stories,
       ...levelLangs(src, rows, st.id, readyChapters(rows, st.id)),
-      packs: src.family.culture_packs?.length ? src.family.culture_packs : [...DEFAULT_CULTURE_PACKS],
+      packs: [...recordedPacks(src.family.culture_packs)],
       entities,
       behestStored: storedBehestOf(rows, st.id),
       recipes: flag("family_recipe", { familyId: src.family.id, labs: src.family.labs }),
@@ -709,7 +710,7 @@ export async function composeInput(
         const full = bookLevel({
           stories: src.stories,
           ...levelLangs(src, rows, st.id, ready),
-          packs: src.family.culture_packs?.length ? src.family.culture_packs : [...DEFAULT_CULTURE_PACKS],
+          packs: [...recordedPacks(src.family.culture_packs)],
           entities: await loadEntities(familyId),
           behestStored: storedBehestOf(rows, st.id),
           recipes: flag("family_recipe", { familyId: src.family.id, labs: src.family.labs }),

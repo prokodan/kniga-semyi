@@ -168,6 +168,21 @@ describe("Г2 voice-library: проверка по языкам", () => {
   });
 });
 
+describe("А5 voice-library: refs — озвучить только названные фразы", () => {
+  it("каждый вызов пачки несёт refs: ни одна пачка не уходит по всей библиотеке", async () => {
+    const { d, calls } = deps([
+      status({ status: "none" }),
+      status({ remaining: 1 }, { more: true, busy: false, backoff_ms: 0, batch: { synthesized: 15, failed: 0, limited: 0, ms: 41000 } }),
+      status({ remaining: 0, status: "done" }, { more: false, busy: false, backoff_ms: 0, batch: { synthesized: 1, failed: 0, limited: 0, ms: 9000 } }),
+    ]);
+    const r = await drive({ ...O, refs: ["-tr", "tr:hardship-06"] }, d);
+    expect(r.ok).toBe(true);
+    const posts = calls.slice(1).filter((c) => /by=workflow/.test(c.url));
+    expect(posts.length).toBeGreaterThanOrEqual(2);
+    for (const c of posts) expect(new URL(c.url).searchParams.get("refs")).toBe("-tr,tr:hardship-06");
+  });
+});
+
 describe("Г4 voice-library: только оценка «звучит как носитель»", () => {
   const lj = (p: object) => ({ takes: 2, judged: 2, sum: 5, low: 1, error: 0, unjudged: 0, ...p });
   const reply = (p: object) => () => ({

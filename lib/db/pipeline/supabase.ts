@@ -1,6 +1,7 @@
 import "server-only";
 // А3-3: SupabasePipelineRepo — прежний код доступа конвейера (было lib/pipeline/repo.ts) без изменений, только импорты.
 // Прод (service-ключ, только сервер). Новый путь — sql.ts; выбор — index.ts. PipelineOps (kick / heal / языки книги) — внизу.
+import { recordedPacks } from "@/content/packs";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { nameHints } from "@/lib/interview/names";
 import { familyPacks } from "@/lib/interview/bank";
@@ -49,7 +50,7 @@ export class SupabasePipelineRepo implements PipelineRepo {
     if (error || !data) return null;
     const family = data as Pick<Family, "id" | "labs" | "source" | "culture_packs">;
     if (!this.mixed(family)) return null;
-    return family.culture_packs?.length ? [...family.culture_packs] : ["general", "koryo"];
+    return [...recordedPacks(family.culture_packs)];
   }
 
   async spokenLangs(story: Story) {

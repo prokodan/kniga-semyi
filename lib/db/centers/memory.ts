@@ -12,6 +12,7 @@ import type { ConsentStore } from "@/lib/consent/store";
 import type { NewEntitlement } from "@/lib/payments/store";
 import { withCenterExtras } from "@/lib/source-rules";
 import type { FamilyStore } from "../family/types";
+import { withCenterPacks } from "./book-packs";
 import { MemoryLedger } from "./money/ledger";
 import { CenterBookError, type BookLock, type CenterActor, type CenterStore, type CreatedBook, type NewCenterBook, type ShowChange } from "./types";
 
@@ -224,7 +225,7 @@ export class MemoryCenterStore implements CenterStore {
     if (paid === null) throw new CenterBookError("balance_empty");
     const show = input.show ?? { staff: false, screen: false };
     const kiosk = orgId === AKNC && !input.ownerId;
-    const { family, storyteller } = await this.deps.create().createFamily(input.family);
+    const { family, storyteller } = await this.deps.create().createFamily(withCenterPacks(orgId, input.family, this.brands.get(orgId)?.packs));
     const f = this.deps.families().get(family.id)!;
     f.source = kiosk ? "kiosk" : "family";
     f.archive_consent = kiosk && archiveOf(show);

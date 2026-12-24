@@ -63,8 +63,8 @@ describe("реестр = старые enum (значения до Д1c)", () => 
     expect(Object.keys(LOCALE_NAMES)).toEqual(["ru", "en", "kk", "ko", "uk", "tr"]);
   });
 
-  it("/start: пакет второго языка книги — { ko: koryo, kk: kz, uk: ua } (uk — Л2b-1; варианты /start его не предлагают)", () => {
-    expect(BOOK_LANG_PACK).toEqual({ ko: "koryo", kk: "kz", uk: "ua" });
+  it("/start: пакет второго языка книги — { ko: koryo, kk: kz, uk: ua, tr: tr } (uk — Л2b-1; tr — А5; варианты /start его не предлагают)", () => {
+    expect(BOOK_LANG_PACK).toEqual({ ko: "koryo", kk: "kz", uk: "ua", tr: "tr" });
   });
 
   it("/start: варианты рассказа и книги — только языки из списков реестра", () => {
@@ -147,11 +147,11 @@ describe("функции реестра", () => {
     for (const l of LAYERS) expect(layerStatus("uk", l)).toBe(l === "pdfFonts" ? "on" : "beta");
   });
 
-  it("tr (ТР1, ТР2) — интерфейс, рассказ, вопросы, книга, шрифты beta за lang_tr / spoken_tr; культура off (своего пакета нет)", () => {
+  it("tr (ТР1, ТР2) — интерфейс, рассказ, вопросы, книга, шрифты beta за lang_tr / spoken_tr; культура — слой tr за spoken_tr (А5)", () => {
     expect(Object.fromEntries(LAYERS.map((l) => [l, layerStatus("tr", l)]))).toEqual({
-      ui: "beta", spoken: "beta", questions: "beta", book: "beta", pdfFonts: "beta", culture: "off",
+      ui: "beta", spoken: "beta", questions: "beta", book: "beta", pdfFonts: "beta", culture: "beta",
     });
-    expect([layerOf("tr", "ui").flag, layerOf("tr", "spoken").flag, layerOf("tr", "questions").flag, layerOf("tr", "book").flag]).toEqual(["lang_tr", "spoken_tr", "spoken_tr", "lang_tr"]);
+    expect([layerOf("tr", "ui").flag, layerOf("tr", "spoken").flag, layerOf("tr", "questions").flag, layerOf("tr", "book").flag, layerOf("tr", "culture").flag]).toEqual(["lang_tr", "spoken_tr", "spoken_tr", "lang_tr", "spoken_tr"]);
   });
 
   it("ТР4: голос вопросов — ru всегда; у остальных — слой «вопросы» ссылается на lib/voice/* (tr — с ТР4); корё мар и незнакомый код — нет", () => {

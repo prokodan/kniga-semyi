@@ -12,6 +12,7 @@
 //                                           n — вопросы главы в банке семьи, k — рассказанные (своим рассказом или монологом);
 //  • not_started «ещё не начато»          — только до вехи: в главе нет своих рассказов и пропусков.
 // До вехи у начатой, но не записанной главы статуса записи нет (null) — оглавление показывает, как сейчас.
+import { recordedPacks } from "@/content/packs";
 import { BLOCKS } from "@/content/questions/blocks";
 import { SPINE } from "@/content/questions/spine";
 import type { BookCompletionInput, CompletionStory } from "@/lib/book/complete";
@@ -19,7 +20,7 @@ import { bankForPacks } from "@/lib/interview/bank";
 import { baseQuestionId, mustItems, spineGaps } from "@/lib/interview/spine";
 import { translate, translatePlural } from "@/lib/i18n/translate";
 import type { Locale } from "@/lib/i18n/locales";
-import { DEFAULT_CULTURE_PACKS, type LifeBlock } from "@/lib/types";
+import { type LifeBlock } from "@/lib/types";
 
 export type ChapterRecordStatus = "recorded" | "skipped" | "adding" | "not_started";
 
@@ -52,7 +53,7 @@ function blockOfQuestion(id: string | null | undefined): LifeBlock | null {
 
 /** Статусы всех восьми глав карты жизни — в порядке книги. */
 export function chapterRecords(input: ChapterRecordsInput): ChapterRecord[] {
-  const packs = input.packs?.length ? input.packs : DEFAULT_CULTURE_PACKS;
+  const packs = recordedPacks(input.packs);
   const spine = input.spine ?? null;
   const bank = bankForPacks(packs, "ru", { bookAssembler: Boolean(spine) });
   const counted = (item: string) => Boolean(spine) || !V2_ONLY.has(item);

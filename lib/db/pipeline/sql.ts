@@ -4,6 +4,7 @@ import "server-only";
 // время приходит как «…123Z», stories.duration_sec — numeric (строка → Number), нет строки → undefined (→ null),
 // ошибки — «<что>: <текст>» (текст базы без данных семьи), jsonb пишется только через json(), в том числе SQL NULL ≠ JSON null.
 // Колонки перечислены явно (§2 п. 7). Логика шагов конвейера не здесь: только запросы.
+import { recordedPacks } from "@/content/packs";
 import { familyPacks } from "@/lib/interview/bank";
 import { nameHints } from "@/lib/interview/names";
 import { mergeEntities, type EntityDraft } from "@/lib/pipeline/entities";
@@ -145,7 +146,7 @@ export class SqlPipelineRepo implements PipelineRepo {
     // ошибка / нет семьи / флаг выключен — как до #418
     const family = await this.family(story.family_id).catch(() => undefined);
     if (!family || !this.mixed(family)) return null;
-    return family.culture_packs?.length ? [...family.culture_packs] : ["general", "koryo"];
+    return [...recordedPacks(family.culture_packs)];
   }
 
   async spokenLangs(story: Story) {

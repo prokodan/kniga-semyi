@@ -101,6 +101,18 @@ function familyContract(name: string, make: () => Promise<Made>) {
       expect(storyteller.gender).toBe("m");
     });
 
+    it("А5: традиции не выбраны — записаны общие, а не корейские; без анкеты — те, что назвал вызывающий", async () => {
+      const { store } = m;
+      const none = (await store.createFamily(input())).family;
+      expect(none.culture_packs).toEqual(["general"]);
+      expect((await store.getFamilyById(none.id))?.family.culture_packs).toEqual(["general"]);
+      expect((await store.createFamily(input({ packs: ["koryo"] }))).family.culture_packs).toEqual(["general", "koryo"]);
+      expect((await store.createFamily(input({ packs: ["tr", "нет такого"] }))).family.culture_packs).toEqual(["general", "tr"]);
+      // выбор на /start главнее
+      const langs = { culture_packs: ["general", "kz"], spoken_langs: ["ru" as const], book_langs: ["ru" as const] };
+      expect((await store.createFamily(input({ langs, packs: ["koryo"] }))).family.culture_packs).toEqual(["general", "kz"]);
+    });
+
     it("согласие рассказчика: путь и время записываются", async () => {
       const { store } = m;
       const { storyteller } = await store.createFamily(input());

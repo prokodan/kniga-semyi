@@ -91,6 +91,19 @@ describe("смешанная речь (#418, флаг spoken_mixed)", () => {
     expect(dictionaryWords(["general", "koryo"])).toEqual([]);
   });
 
+  it("А5: слова турецкого слоя — только рассказу по-турецки у семьи с турецкими традициями", () => {
+    const tr = { languageHint: "tr" as const, spokenLangs: ["tr" as const], hints: ["Ayşe"], reconcile: ["Ayşe"] };
+    const got = mixedInput(["general", "tr"], tr, undefined);
+    expect(got).toMatchObject({ languageHint: "tr", spokenLangs: ["tr"], reconcile: ["Ayşe"] });
+    expect(got!.hints[0]).toBe("Ayşe");
+    expect(got!.hints).toEqual(expect.arrayContaining(["bayram", "kına gecesi", "sarma"]));
+    // реалий соседей по СССР у турецкой семьи нет
+    expect(got!.hints.some((h) => /[а-яё]/i.test(h))).toBe(false);
+    // кореец в Турции: рассказ по-турецки, традиции корейские — без турецких слов; турецкие традиции с рассказом по-русски — вход прежний
+    expect(mixedInput(["general", "koryo"], tr, undefined)).toBeNull();
+    expect(mixedInput(["general", "tr"], null, ["Анна"])).toBeNull();
+  });
+
   it("флаг выключен у семьи с kz / ua — вход как до #418", async () => {
     const off = await runTranscribe({ packs: ["general", "kz", "ua"], mixedOn: false });
     expect(off.input.languageHint).toBe("ru");

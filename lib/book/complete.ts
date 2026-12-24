@@ -3,10 +3,11 @@
 // Одна функция на весь продукт: подарок «История для самых маленьких» открывается по ней, «Сказка 2.0» по ней советует
 // подождать. Правила пункта — те же, что у интервью и «пробелов» админки (lib/interview/spine.ts → spineGaps): пол,
 // ветка «детей нет», слоты имён. Чистая функция без базы и ИИ (загрузка — lib/book/complete-db.ts).
+import { recordedPacks } from "@/content/packs";
 import { BLOCKS } from "@/content/questions/blocks";
 import { SPINE } from "@/content/questions/spine";
 import { baseQuestionId, mustItems, spineGaps, type SpineState } from "@/lib/interview/spine";
-import { DEFAULT_CULTURE_PACKS, type LifeBlock, type Story } from "@/lib/types";
+import { type LifeBlock, type Story } from "@/lib/types";
 import type { Locale } from "@/lib/i18n/locales";
 import { translate, translatePlural } from "@/lib/i18n/translate";
 
@@ -52,7 +53,7 @@ export function bookCompletion(input: BookCompletionInput): BookCompletion {
   const answered = [...main.filter((s) => s.status !== "skipped").map((s) => s.question_id!), ...(input.covered ?? [])];
   const skippedRaw = [...main.filter((s) => s.status === "skipped").map((s) => s.question_id!), ...(input.skipped ?? [])];
   const skipped = skippedRaw.map(baseQuestionId);
-  const packs = input.packs?.length ? input.packs : DEFAULT_CULTURE_PACKS;
+  const packs = recordedPacks(input.packs);
   const counted = (g: { item: string }) => Boolean(input.spine) || !V2_ONLY.has(g.item);
   const all = spineGaps({ packs, spine: input.spine ?? null, answered, skipped });
   const gaps = all.filter((g) => g.reason === "нет рассказа" && counted(g));

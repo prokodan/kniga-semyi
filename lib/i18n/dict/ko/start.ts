@@ -83,6 +83,8 @@ export const start: Partial<Record<keyof typeof RU, string>> = {
   "start.v3.packs.row": "질문 속 전통",
   "start.v3.packs.none": "특별한 것 없음",
   "start.v3.kzHint": "카자흐 가정이신가요? 전통을 추가해 보세요",
+  "start.v3.trHint": "튀르키예 가정이신가요? 튀르키예 전통을 추가해 보세요",
+  "start.v3.uaHint": "우크라이나 가정이신가요? 전통을 추가해 보세요",
   "start.v3.play": "음성 샘플 듣기",
   "start.v3.stop": "음성 샘플 멈추기",
   "start.v3.voiceSoon": "음성은 곧 나와요",

@@ -89,6 +89,7 @@ export const centersSite: Record<keyof typeof RU, string> = {
   "cs.pack.koryo": "고려사람",
   "cs.pack.kz": "카자흐",
   "cs.pack.ua": "우크라이나",
+  "cs.pack.tr": "튀르키예",
   "cs.brand.save": "저장하기",
   "cs.brand.save.hint": "태블릿과 센터 관리에 새 모습이 보여요. 가족의 책은 바뀌지 않아요. 무료예요.",
   "cs.brand.preview": "태블릿에서 이렇게 보여요",

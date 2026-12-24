@@ -175,6 +175,8 @@ describe("карточка внешности", () => {
     expect(looksFor(["kz"], "Гүлнар")).toBe("central_asian");
     expect(looksFor(["general"], "Пак Ольга")).toBe("east_asian");
     expect(looksFor(["general"], "Серік Жақыпұлы")).toBe("central_asian");
+    expect(looksFor(["general", "tr"], "Ali Gül")).toBe("anatolian"); // А5
+    expect(looksFor(["koryo", "tr"], "Ким Ольга")).toBe("east_asian");
     expect(looksFor(["ua"], "Оксана Петренко")).toBe("eastern_european");
     expect(looksFor(null, "Иванова Анна")).toBe("eastern_european");
   });

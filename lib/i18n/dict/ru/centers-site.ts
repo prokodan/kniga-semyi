@@ -88,6 +88,7 @@ export const centersSite = {
   "cs.pack.koryo": "Корё-сарам",
   "cs.pack.kz": "Казахские",
   "cs.pack.ua": "Украинские",
+  "cs.pack.tr": "Турецкие",
   "cs.brand.save": "Сохранить",
   "cs.brand.save.hint": "Новое оформление увидят на планшетах и в кабинете. Книги семей не изменятся. Бесплатно.",
   "cs.brand.preview": "Как это увидят на планшете",

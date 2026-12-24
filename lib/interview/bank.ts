@@ -5,11 +5,11 @@
 // (8 блоков × 5 вопросов) — здесь и в остальном lib/interview ничего править не нужно.
 // Для тестов и симулятора (I15) банк можно передать свой: createQuestionBank(questions).
 import { profileOf, questionInEdition, type Edition } from "@/content/editions";
-import { isDefaultPacks, normalizePacks, resolveBank } from "@/content/packs";
+import { isDefaultPacks, normalizePacks, resolveBank, recordedPacks } from "@/content/packs";
 import { BLOCKS, DEFAULT_MINIMUM } from "@/content/questions/blocks";
 import { QUESTIONS } from "@/content/questions/bank";
 import { bankFor } from "@/content/questions/spine";
-import { DEFAULT_CULTURE_PACKS, LIFE_BLOCKS, type LifeBlock, type Question, type SpokenLang } from "@/lib/types";
+import { LIFE_BLOCKS, type LifeBlock, type Question, type SpokenLang } from "@/lib/types";
 
 /**
  * Название раздела карты жизни. Л3b (#1327): кроме ru / ko — kk, en, uk (content/questions/blocks.ts), чтобы экран записи
@@ -74,12 +74,11 @@ export function getQuestionBank(): QuestionBank {
 
 /**
  * Пакеты семьи, по которым строить банк и подсказки. null — флаг выключен: всё как сейчас (банк V0, подсказки корё).
- * Флаг включён — families.culture_packs (нет колонки / пусто — умолчание general + koryo).
+ * Флаг включён — families.culture_packs (пусто — общие вопросы, А5; нет самого поля — прежнее умолчание).
  */
 export function familyPacks(family: { culture_packs?: readonly string[] | null } | null | undefined, flagOn: boolean): string[] | null {
   if (!flagOn) return null;
-  const packs = family?.culture_packs?.length ? family.culture_packs : DEFAULT_CULTURE_PACKS;
-  return normalizePacks(packs);
+  return normalizePacks(family?.culture_packs === null ? [] : recordedPacks(family?.culture_packs));
 }
 
 const packBanks = new Map<string, QuestionBank>();
@@ -98,7 +97,7 @@ export function bankForPacks(
 ): QuestionBank {
   const v2 = Boolean(o.bookAssembler);
   if (!v2 && (!packs || (isDefaultPacks(packs) && lang !== "kk"))) return getQuestionBank();
-  const layers = normalizePacks(packs?.length ? packs : DEFAULT_CULTURE_PACKS);
+  const layers = normalizePacks(recordedPacks(packs));
   const key = `${layers.join("+")}:${lang}${v2 ? ":v2" : ""}`;
   let bank = packBanks.get(key);
   if (!bank) {
@@ -123,7 +122,7 @@ const editionBanks = new WeakMap<QuestionBank, Map<string, QuestionBank>>();
 export function bankForEdition(bank: QuestionBank, edition: Edition | null | undefined, packs: readonly string[] | null | undefined): QuestionBank {
   const profile = profileOf(edition);
   if (!profile || profile.depth === "all") return bank;
-  const layers = normalizePacks(packs?.length ? packs : DEFAULT_CULTURE_PACKS);
+  const layers = normalizePacks(recordedPacks(packs));
   const key = `${profile.edition}:${layers.join("+")}`;
   let byKey = editionBanks.get(bank);
   if (!byKey) editionBanks.set(bank, (byKey = new Map()));

@@ -10,7 +10,7 @@ import { ORG_COLORS, ORG_IDLES, type OrgColor, type OrgIdle } from "@/lib/types"
 import { BrandPreview } from "./BrandPreview";
 import { useKept } from "./useKept";
 
-export const PACKS = ["koryo", "kz", "ua"] as const;
+export const PACKS = ["koryo", "kz", "ua", "tr"] as const;
 
 export interface BrandValues {
   name: string;

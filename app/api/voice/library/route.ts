@@ -3,7 +3,7 @@ import { getAiMode } from "@/lib/ai";
 import { env, isDatabaseConfigured, usageEnv } from "@/lib/env";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
 import { fireLibraryBatch, getLibraryJob, jobView, runCheckBatch, runJudgeBatch, runLibraryBatch } from "@/lib/voice/library-job";
-import { libraryTexts, type LibraryLang } from "@/lib/voice/library-texts";
+import { libraryTexts, textsByRef, type LibraryLang } from "@/lib/voice/library-texts";
 import type { PhraseLang } from "@/lib/interview/phrases/types";
 import { jsonResponse } from "@/lib/http/json";
 import { reportServerError } from "@/lib/observability/server";
@@ -35,6 +35,8 @@ function guard(req: Request): NextResponse | string {
 //        &takes=1|2|3   — сколько дублей на фразу делает этот запуск (по умолчанию 3; сначала первые у всех фраз);
 //   POST ?chain=1       — после пачки сама позвать следующую (кнопка «Запустить на сервере» в /admin/voice);
 //   POST ?langs=kk,tr   — Г2: только фразы этих языков (перегенерация языков, не трогая русскую библиотеку);
+//   POST ?refs=-tr,tr:hardship-06 — А5: только эти фразы (ref целиком или хвост «-слой» на всех языках): озвучить новое и не
+//                         трогать готовые дубли; таких ref нет — 400, а не вся библиотека;
 //   POST ?mode=check    — Г2: только автопроверка готовых дублей, без синтеза; тело {"hashes": [...]} — эти дубли (например,
 //                         перенесённые в прод: те же хэши лежат в staging), иначе — библиотека текущего голоса (langs, в том
 //                         числе ru: [А4] русские дубли — только по звуку, придыхание и шёпот, без распознавания);
@@ -91,7 +93,10 @@ export async function POST(req: Request) {
   }
   try {
     const depth = Number(req.headers.get("x-voice-chain") ?? 0) || 0;
-    const only = langs.length ? libraryTexts().filter((t) => t.lang && langs.includes(t.lang)).map((t) => t.key) : undefined;
+    const refs = (url.searchParams.get("refs") ?? "").split(/[\s,]+/).filter(Boolean);
+    const byRef = refs.length ? textsByRef(refs).map((t) => t.key) : null;
+    if (byRef && !byRef.length) return json({ error: "bad_request", message: "refs: таких фраз в библиотеке нет" }, 400);
+    const only = byRef ?? (langs.length ? libraryTexts().filter((t) => t.lang && langs.includes(t.lang)).map((t) => t.key) : undefined);
     const r = await runLibraryBatch({
       ...(only ? { only } : {}),
       start: url.searchParams.get("start") === "1",

@@ -163,6 +163,8 @@ function anyBookOk(id: string, langs: readonly BookLang[]): boolean {
 export interface StartV3Props {
   /** умолчания по точке входа (startDefaultsFor) */
   defaults: StartPicks;
+  /** А5: страна входа (центр, регион или заголовок хостинга) — если поля страны в форме нет */
+  country?: string | null;
   voice: VoiceSamples;
   /** «Ещё язык можно добавить позже — 4 900 ₸» — цена, уже форматированная */
   addLangPrice: string;
@@ -534,6 +536,7 @@ export function StartFormV2({
             voice={v3Start.voice}
             picked
             suggestKz={v3Start.defaults.suggestKz}
+            country={regionField ? region : (v3Start.country ?? null)}
             addLangPrice={v3Start.addLangPrice}
             {...(v3Start.anyLangs ? { anyLangs: v3Start.anyLangs } : {})}
           />

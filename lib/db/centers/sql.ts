@@ -13,6 +13,7 @@ import { routedRegion } from "../index";
 import { withTx, type DbOrTx } from "../sql/core";
 import { newToken } from "../token-core";
 import { tokenConfig, TokenService } from "../tokens";
+import { withCenterPacks } from "./book-packs";
 import { returnDeleted } from "./money/returns";
 import { livesHere, ofCenter } from "./query";
 import { BOOK_COLS, CenterBookError, type BookLock, type CenterActor, type CenterStore, type CreatedBook, type NewCenterBook, type ShowChange } from "./types";
@@ -197,7 +198,8 @@ export class SqlCenterStore implements CenterStore {
       const token = newToken();
       // А2: АКНЦ уже на балансе — сказка и язык открыты и новой книге (lib/source-rules.ts)
       const labs = kiosk && org.billing === "balance" ? { labs: withCenterExtras(input.family.labs) } : {};
-      const fam = await insertFamily(tx, { ...input.family, ...labs }, {
+      const brand = await tx.selectFrom("org_brand").select("packs").where("org_id", "=", orgId).executeTakeFirst();
+      const fam = await insertFamily(tx, { ...withCenterPacks(orgId, input.family, brand?.packs), ...labs }, {
         token,
         dataRegion: routedRegion(org.data_region), // §3.8: книги центра живут там же, где центр
         source: kiosk ? "kiosk" : "family",

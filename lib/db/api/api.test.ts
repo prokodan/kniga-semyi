@@ -69,6 +69,7 @@ function kioskContract(name: string, make: () => Promise<{ store: KioskStore }>)
 
     it("очередь: свежая карточка в очереди, старая нет", async () => {
       const { family } = await store.createElder(AKNC, elder());
+      expect(family.culture_packs).toEqual(["general", "koryo"]); // А5: у АКНЦ традиции прежние — корейские
       const q = await store.queue(AKNC, new Date(Date.now() - 3_600_000));
       expect(q.map((i) => i.familyId)).toContain(family.id);
       const item = q.find((i) => i.familyId === family.id)!;

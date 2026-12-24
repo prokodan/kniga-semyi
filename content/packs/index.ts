@@ -6,6 +6,7 @@ import { DEFAULT_CULTURE_PACKS, type Question, type SpokenLang } from "@/lib/typ
 import { GENERAL_QUESTIONS, GENERAL_QUESTIONS_V2 } from "./general/questions";
 import { KORYO_PACK } from "./koryo/pack";
 import { KZ_PACK } from "./kz/pack";
+import { TR_PACK } from "./tr/pack";
 import { UA_PACK } from "./ua/pack";
 import type { CulturePack, PackLang, PackQuestion } from "./types";
 
@@ -19,7 +20,12 @@ export const CULTURE_PACKS: Readonly<Record<string, CulturePack>> = {
   kz: KZ_PACK,
   // #233: каркас (контент Влада, #281); Л2d (#1309): заполнен, на /start — с флагом spoken_uk
   ua: UA_PACK,
+  // А5: праздники, кухня и обряды семей Турции (черновик, #1889); на /start — с флагом spoken_tr
+  tr: TR_PACK,
 };
+
+/** Второй слой, который меняет тот же вопрос, даёт вопрос «<id>-<слой>» (applyPacks): хвост id → вопрос костяка. */
+export const PACK_SUFFIX = /-(kz|koryo|ua|tr)$/;
 
 /**
  * Пакеты семьи в каноническом виде: general первым, дальше известные слои без повторов в порядке семьи.
@@ -29,6 +35,16 @@ export function normalizePacks(packs: readonly string[] | null | undefined, regi
   const out = ["general"];
   for (const id of packs ?? []) if (id !== "general" && registry[id] && !out.includes(id)) out.push(id);
   return out;
+}
+
+/**
+ * А5 (Данил 24.12: «у книги не записаны традиции — общие вопросы, а не корейские»): традиции книги, как они записаны. Пустой
+ * список — общие вопросы. Не список (сессия, начатая до пакетов; поле не прочитали) — прежнее умолчание: начатые книги не
+ * меняются. В базе колонка всегда заполнена, поэтому у начатых книг здесь ровно то, что записано.
+ */
+export function recordedPacks(packs: readonly string[] | null | undefined): readonly string[] {
+  if (!packs) return DEFAULT_CULTURE_PACKS;
+  return packs.length ? packs : ["general"];
 }
 
 /** Пакеты = сегодняшний продукт (general + koryo): банк V0, подсказки корё, корейская строка вопроса. */

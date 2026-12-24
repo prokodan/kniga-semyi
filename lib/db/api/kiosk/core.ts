@@ -163,8 +163,13 @@ export function buildQueue(input: {
     .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
 }
 
-export function toNewFamily(input: NewElder): NewFamily {
+/** А5: традиции АКНЦ — корейские, как и были; у остальных центров — из оформления центра (lib/db/centers/book-packs.ts). */
+export const AKNC_PACKS: readonly string[] = ["general", "koryo"];
+
+/** `packs` — традиции книги; старый путь киоска (один АКНЦ) передаёт AKNC_PACKS, книга центра узнаёт их при создании. */
+export function toNewFamily(input: NewElder, packs?: readonly string[]): NewFamily {
   return {
+    ...(packs ? { packs } : {}),
     name: familyNameFor(input.name),
     gift_date: null,
     contact: null,

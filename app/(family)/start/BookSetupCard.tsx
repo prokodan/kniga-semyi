@@ -21,6 +21,7 @@ import {
   startAskLine,
   startSummaryParts,
   startVoiceNote,
+  packHint,
   traditionChoices,
   traditionsShort,
   ASK_LANG_KEY,
@@ -46,6 +47,8 @@ export interface BookSetupProps {
   picked: boolean;
   /** общая ссылка из Казахстана на русском: строка «Казахская семья? Добавьте традиции» */
   suggestKz: boolean;
+  /** А5: страна рассказчика — Турция: строка «Семья из Турции? Добавьте традиции» (и при рассказе по-турецки) */
+  country: string | null;
   /** цена «Ещё язык можно добавить позже», уже форматированная */
   addLangPrice: string;
   /** Л2c (флаг book_any_lang): лист «Книга для внуков» — любые 1–2 языка из реестра; нет — прежние варианты */
@@ -73,6 +76,7 @@ export function BookSetupCard(p: BookSetupProps) {
   const packsText = p.packs.length ? phrase(locale, traditionsShort(p.packs)) : t("start.v3.packs.none");
   const sample = sampleFor(p.spoken);
   const voiceNote = startVoiceNote(p.spoken);
+  const hint = packHint({ packs: p.packs, spoken: p.spoken, country: p.country, on: p.spokenKkOn, suggestKz: p.suggestKz });
 
   const play = (url: string, testId: string) => {
     const on = player.isOn(testId);
@@ -164,9 +168,9 @@ export function BookSetupCard(p: BookSetupProps) {
           {row({ label: t("start.v3.packs.row"), value: packsText, what: "packs", testId: "start-row-packs" })}
         </ul>
       </section>
-      {p.suggestKz && p.packs.length === 0 && (
-        <button type="button" onClick={() => setSheet("packs")} className={`${ENTRY_V3.link} self-start`} data-testid="start-kz-hint">
-          {t("start.v3.kzHint")}
+      {hint && (
+        <button type="button" onClick={() => setSheet("packs")} className={`${ENTRY_V3.link} self-start`} data-testid={`start-${hint.pack}-hint`}>
+          {t(hint.key)}
         </button>
       )}
 

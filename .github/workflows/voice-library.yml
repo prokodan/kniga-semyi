@@ -41,6 +41,10 @@ on:
         description: "Только фразы этих языков (через запятую: kk,ko,en,uk,tr); пусто — вся библиотека"
         type: string
         default: ""
+      refs:
+        description: "mode generate: только эти фразы — ref целиком или хвост слоя на всех языках (-tr,tr:hardship-06); готовые дубли прочих фраз не трогаются. Пусто — по langs"
+        type: string
+        default: ""
       prod_langs:
         description: "mode check: проверить дубли, которые играет прод на этих языках (kk,tr); пусто — библиотеку текущего голоса"
         type: string
@@ -73,6 +77,7 @@ jobs:
       VOICE_TAKES: ${{ inputs.takes }}
       VOICE_MODE: ${{ inputs.mode }}
       VOICE_LANGS: ${{ inputs.langs }}
+      VOICE_REFS: ${{ inputs.refs }}
       VOICE_PROD_LANGS: ${{ inputs.prod_langs }}
       VOICE_HASHES_FILE: ${{ inputs.hashes_file }}
     steps:

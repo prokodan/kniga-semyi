@@ -85,6 +85,8 @@ export const start: Partial<Record<keyof typeof RU, string>> = {
   "start.v3.packs.row": "Sorulardaki gelenekler",
   "start.v3.packs.none": "özel bir şey yok",
   "start.v3.kzHint": "Kazak bir aile misiniz? Gelenekleri ekleyin",
+  "start.v3.trHint": "Aileniz Türkiye'den mi? Türk geleneklerini ekleyin",
+  "start.v3.uaHint": "Ukraynalı bir aile misiniz? Gelenekleri ekleyin",
   "start.v3.play": "Örnek sesi dinleyin",
   "start.v3.stop": "Örnek sesi durdurun",
   "start.v3.voiceSoon": "ses yakında",

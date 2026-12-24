@@ -19,6 +19,7 @@ import {
   upgradeNotice,
   type Edition,
 } from "@/content/editions";
+import { PACK_SUFFIX } from "@/content/packs";
 import { spineFor } from "@/content/questions/spine";
 import { createRouter } from "@/lib/ai/router";
 import { MemoryStore } from "@/lib/ai/store";
@@ -121,7 +122,7 @@ describe("В1a · банк версии × пакет × язык рассказ
         const packs = packsOf(pack);
         const legacy = bankForPacks(packs, spoken as never, { bookAssembler: true });
         const items = spineFor(packs);
-        const itemOf = (id: string) => items.find((i) => i.questions[0] === id || i.questions[0] === id.replace(/-(kz|koryo|ua)$/, ""));
+        const itemOf = (id: string) => items.find((i) => i.questions[0] === id || i.questions[0] === id.replace(PACK_SUFFIX, ""));
         const roots = legacy.inBlock("roots").map((q) => q.id);
         expect(bankForEdition(legacy, null, packs)).toBe(legacy);
         expect(bankForEdition(legacy, "full", packs)).toBe(legacy);

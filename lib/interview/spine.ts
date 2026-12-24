@@ -8,6 +8,7 @@ import {
   CHILDREN_BRANCH,
   HISTORY_WINDOWS,
   SPINE,
+  familyAskFor,
   historyWindow,
   isHomeWordOnly,
   itemSkippedWithoutChildren,
@@ -20,6 +21,7 @@ import {
   type StorytellerGender,
   type WindowMode,
 } from "@/content/questions/spine";
+import { PACK_SUFFIX, recordedPacks } from "@/content/packs";
 import { DEFAULT_CULTURE_PACKS, type LifeBlock, type Question } from "@/lib/types";
 import type { QuestionBank } from "./bank";
 import { CONFIRM_TAIL, GLOSSARY_PLACES } from "./names";
@@ -156,13 +158,13 @@ export interface SpineCtx {
 /** Костяк сессии или null — сессия идёт как до #446. Возвращает сам объект состояния (его правит движок). */
 export function spineOf(state: SessionState): SpineCtx | null {
   if (!state.spine) return null;
-  return { packs: state.spine.packs?.length ? state.spine.packs : DEFAULT_CULTURE_PACKS, spine: state.spine };
+  return { packs: recordedPacks(state.spine.packs), spine: state.spine };
 }
 
 // ---------------- Пункт костяка вопроса ----------------
 
 /** «traditions-01-koryo» (вопрос второго слоя) → «traditions-01»; «roots-kz-01» — как есть. */
-export const baseQuestionId = (id: string) => id.replace(/-(kz|koryo|ua)$/, "");
+export const baseQuestionId = (id: string) => id.replace(PACK_SUFFIX, "");
 
 export type FamilyItem = SpineItem & { level: SpineLevel };
 
@@ -281,7 +283,7 @@ export function askable(q: Question, ctx: SpineCtx, answeredInBlock = 0): Ask | 
     if (mode === "skip") return null;
     window = mode;
     if (mode === "postwar_childhood") notes.push("детство после войны: спросите о послевоенном детстве семьи, а не о самой войне");
-    if (mode === "family") notes.push(`память семьи: сам рассказчик этого не застал — спросите только, что рассказывали старшие («${w.familyAsk ?? "Что рассказывали старшие?"}»); отказ — без уточнений`);
+    if (mode === "family") notes.push(`память семьи: сам рассказчик этого не застал — спросите только, что рассказывали старшие («${familyAskFor(w, packs)}»); отказ — без уточнений`);
     // #486: тема уже прозвучала — вопрос заново не задаём, а уточняем сказанное
     if (heard(spine, w.topic)) {
       const cue = spine.heard_cue?.[w.topic] ?? null;

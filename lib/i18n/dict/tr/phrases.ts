@@ -53,6 +53,7 @@ export const PHRASES_TR: Readonly<Record<string, string>> = {
   "Казахская": "Kazak",
   "Корё-сарам": "Koryo-saram",
   "Украинская": "Ukraynalı",
+  "Турецкая": "Türk",
   "Просто общие вопросы": "Yalnızca genel sorular",
   "без национальных тем": "ulusal konular olmadan",
   "По-русски, иногда на корё мар": "Rusça, bazen Koryo mar dilinde",

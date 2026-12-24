@@ -10,6 +10,7 @@
 // «Корни» бесплатны и одинаковы для всех версий (до оплаты версии ещё нет): профиль на них не действует. Версия действует
 // после оплаты — из права на заказ (entitlements). Семья без версии (создана до флага или ещё не платила) — legacy: null,
 // всё как до В1 байт в байт. Апгрейд — в любой момент и после готовой книги; понижения нет.
+import { PACK_SUFFIX } from "@/content/packs";
 import { BLOCKS } from "@/content/questions/blocks";
 import { spineFor, type SpineItem, type SpineLevel } from "@/content/questions/spine";
 import { LIFE_BLOCKS, type LifeBlock } from "@/lib/types";
@@ -221,7 +222,7 @@ export function itemInEdition(profile: EditionProfile, item: Pick<SpineItem, "bl
   return profile.depth === "must+top" && Boolean(item.standardPick);
 }
 
-const baseId = (id: string) => id.replace(/-(kz|koryo|ua)$/, "");
+const baseId = (id: string) => id.replace(PACK_SUFFIX, "");
 
 /**
  * Задаём ли вопрос банка в этой версии: по его главному пункту костяка (как lib/interview/spine.ts primaryItem) с уровнем

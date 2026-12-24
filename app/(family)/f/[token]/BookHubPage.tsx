@@ -2,6 +2,7 @@
 // прогресс и «Продолжить запись», оглавление со статусами, плитки (components/book/BookHub). Текстов глав здесь нет —
 // глава открывается своей страницей. Модель — loadBookView(familyId, { audience: "family" }). Чат 2C-7 (#922): прежней
 // страницы без хаба больше нет.
+import { recordedPacks } from "@/content/packs";
 import { getT } from "@/lib/i18n/server";
 import Link from "next/link";
 import { after } from "next/server";
@@ -34,7 +35,6 @@ import { BlockProgress } from "../../_ui/BlockProgress";
 import { EditionProgress } from "../../_ui/EditionProgress";
 import { familyEditionState } from "../../_ui/edition-server";
 import { addedLeft } from "@/components/edition/edition-view";
-import { DEFAULT_CULTURE_PACKS } from "@/lib/types";
 import { ShareLink } from "../../_ui/ShareLink";
 import { WelcomeLink } from "../../_ui/WelcomeLink";
 import { BookLangs } from "./BookLangs";
@@ -183,7 +183,7 @@ export async function BookHubPage({
             state={editions}
             readOnly={readOnly}
             v3={v3}
-            added={addedLeft(editions.from, editions.current, family.culture_packs?.length ? family.culture_packs : DEFAULT_CULTURE_PACKS, new Set(fv.stories.flatMap((s) => (s.question_id ? [s.question_id] : []))))}
+            added={addedLeft(editions.from, editions.current, recordedPacks(family.culture_packs), new Set(fv.stories.flatMap((s) => (s.question_id ? [s.question_id] : []))))}
           />
         ) : (
           <BlockProgress covered={progress.covered} />

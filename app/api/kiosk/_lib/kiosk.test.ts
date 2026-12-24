@@ -45,6 +45,7 @@ describe("карточка и очередь киоска (память)", () =>
   it("создаёт семью с source = 'kiosk' и рассказчика, архив — выключен по умолчанию", async () => {
     const { kiosk, repo } = setup();
     const { family, storyteller } = await kiosk.createElder(AKNC, elder);
+    expect(family.culture_packs).toEqual(["general", "koryo"]); // А5: у АКНЦ традиции прежние — корейские
     expect(family.source).toBe("kiosk");
     expect(family.archive_consent).toBe(false);
     expect(family.name).toContain("Ким Мария");

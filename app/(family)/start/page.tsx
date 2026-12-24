@@ -206,14 +206,16 @@ export default async function StartPage({ searchParams }: { searchParams: Promis
   // S1г: «Войти через Google» — только при заданных GOOGLE_CLIENT_ID и GOOGLE_CLIENT_SECRET
   const google = account && !signedIn && googleOn();
   const v3 = await designV3();
+  const entryCountry = center?.country ?? region?.initial ?? geoCountry(await headers());
   const v3Start =
     v3 && flag("start_v3")
       ? {
           defaults: startDefaultsFor(
-            { packs: initialPacks, locale, country: center?.country ?? region?.initial ?? geoCountry(await headers()) },
+            { packs: initialPacks, locale, country: entryCountry },
             // #1288 (решение Данила 18.12): с book_any_lang — книга на языке интерфейса (kk, uk, en, ko)
             { kkOn: choices.kkOn, spokenKkOn: choices.spokenKkOn, anyOn: flag("book_any_lang"), trOn: flag("lang_tr") },
           ),
+          country: entryCountry,
           voice: await startVoiceSamples(),
           addLangPrice: formatKzt(LANG_EXTRA_KZT),
           // Л2c (флаг book_any_lang): лист «Книга для внуков» — любые 1–2 языка из реестра (слой book ≥ beta)
