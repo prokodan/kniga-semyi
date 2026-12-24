@@ -502,6 +502,8 @@ osmotr("7-74, 7-75 Удаление книги центра", { role: "руко�
     await f.getByRole("button").click();
     await settle(page);
     osm.note(`заявка: ${new URL(page.url()).search}`);
+    await must("в печати", db().from("org_prints").update({ status: "printing" }).eq("org_book_id", String((await bookRow(printed))!.id)));
+    await osm.step("Заявка центра: «В печати»", () => page.goto("/center/print"));
     await erase(printed);
     await expect(page.getByTestId("erase-note")).toHaveAttribute("data-note", "erase_print");
   });

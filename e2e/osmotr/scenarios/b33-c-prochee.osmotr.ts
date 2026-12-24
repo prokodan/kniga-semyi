@@ -388,7 +388,7 @@ osmotr("7-88, 7-89, 7-106 Планшеты, волонтёры, ночь", { rol
   await osm.check("7-106 Ночью идёт запись: день не прерван", async () => {
     const id = await bookFromTablet(t.ctx.request, "Пример Ночной", LATER).catch(() => "");
     const [d] = await must<{ id: string }[]>("день", db().from("org_days").insert({ org_id: c.org, tablet_id: t.id, volunteer_id: who, closes_at: ago(60_000) }).select("id"));
-    await must("запись идёт", db().from("org_tablets").update({ day_id: d!.id, mode: "record", family_id: id || null, last_seen_at: new Date().toISOString() }).eq("id", t.id));
+    await must("запись идёт", db().from("org_tablets").update({ day_id: d!.id, mode: "work", family_id: id || null, last_seen_at: new Date().toISOString() }).eq("id", t.id));
     osm.note(JSON.stringify(await runJob(page, "centers.night")));
     const [x] = await must<{ closed_at: string | null }[]>("день", db().from("org_days").select("closed_at").eq("id", d!.id));
     osm.note(`день закрыт: ${Boolean(x!.closed_at)}`);
@@ -631,4 +631,40 @@ osmotr("7-90, 10-64, 10-66, 7-15 АКНЦ: общий код, волонтёры
     await a.goto("/admin/centers/aknc");
     await expect(a.getByText("Перевести АКНЦ на баланс")).toHaveCount(0);
   }, { page: a });
+});
+
+osmotr("7-85 Доплата за печать: купленная книга без печати", { role: "руководитель" }, async ({ page, osm }) => {
+  const c = await center(osm, page, "Доплата");
+  await grant(c.org, "book", 1);
+  const t = await tablet(osm, c.org, "balance");
+  const id = await bookFromTablet(t.ctx.request, "Пример Доплатин", LATER);
+  await ready(id);
+  const row = String((await bookRow(id))!.id);
+  // покупку и списание проверяет 7-41/7-42; здесь журнал пишется прямо, чтобы книга была куплена за 11 920
+  await must("потрачена", db().from("org_books").update({ paid: "spent" }).eq("id", row));
+  await must("баланс пуст", db().from("org_balance").update({ available: 0, held: 0 }).eq("org_id", c.org));
+  await must("журнал заново", db().from("org_balance_log").delete().eq("org_id", c.org));
+  const bill = await must<{ id: string }>("счёт", db().from("org_invoices").insert({ org_id: c.org, lines: [{ sku: "center.book", title: "Книга", qty: 1, unitKzt: 11_920, totalKzt: 11_920 }], total_kzt: 11_920, status: "paid", paid_at: new Date().toISOString(), idem: `b33:bill:${c.org}` }).select("id").single());
+  const move = { org_id: c.org, unit: "book", actor: "e2e", after_available: 0, after_held: 0 };
+  await must("покупка", db().from("org_balance_log").insert({ ...move, kind: "purchase", d_available: 1, d_held: 0, after_available: 1, invoice_id: bill.id, idem: `b33:buy:${c.org}` }));
+  await must("отложили", db().from("org_balance_log").insert({ ...move, kind: "hold", d_available: -1, d_held: 1, after_held: 1, org_book_id: row, idem: `b33:hold:${c.org}` }));
+  await must("списали", db().from("org_balance_log").insert({ ...move, kind: "spend", d_available: 0, d_held: -1, org_book_id: row, idem: `b33:spend:${c.org}` }));
+  const bills = async () => must<{ total_kzt: number; status: string }[]>("счета", db().from("org_invoices").select("total_kzt, status").eq("org_id", c.org).eq("status", "issued"));
+  await osm.check("7-85 Доплата 15 980 ₸ и откуда она", async () => {
+    await page.goto(`/center/print/new?book=${row}`);
+    await expect(page.getByTestId("print-add")).toBeVisible();
+    osm.note(await text(page, "[data-testid=print-add]", 600));
+  });
+  await osm.check("7-85 «Получить счёт» дважды быстро: счёт один", async () => {
+    await page.getByTestId("print-add").getByRole("button").dblclick();
+    await settle(page);
+    await page.waitForTimeout(1500);
+    osm.note(`адрес: ${new URL(page.url()).pathname}${new URL(page.url()).search}; счета: ${JSON.stringify(await bills())}`);
+    expect(await bills()).toEqual([{ total_kzt: 15_980, status: "issued" }]);
+  });
+  await osm.check("7-85 Повторно: счёт уже ждёт оплаты", async () => {
+    await page.goto(`/center/print/new?book=${row}`);
+    await expect(page.getByTestId("print-add-wait")).toBeVisible();
+    osm.note(await text(page, "[data-testid=print-none]", 600));
+  });
 });
