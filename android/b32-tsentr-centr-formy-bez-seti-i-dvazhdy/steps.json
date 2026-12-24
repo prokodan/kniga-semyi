@@ -1,0 +1,123 @@
+{
+ "scenario": "Центр: формы без сети и дважды",
+ "file": "b32-tsentr",
+ "role": "руководитель центра",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Руководитель входит",
+   "status": "прошёл",
+   "ms": 755,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "11-12 Подарок: без сети понятно, что не прошло",
+   "status": "упал",
+   "ms": 4466,
+   "page": "/center/links",
+   "shots": [
+    "02-11-12-podarok-bez-seti-ponyatno-chto-ne-upal.jpg"
+   ],
+   "remarks": [
+    "адрес: /center/links",
+    "КНИГА СЕМЬИ Что-то пошло не так Страница не открылась — это сбой на нашей стороне, не ваш. Записи и главы сохранены. Попробуйте ещё раз через минуту. Если не получится — откройте книгу заново по ссылке. Попробовать ещё раз На главную"
+   ],
+   "error": "сказано, что не прошло\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  },
+  {
+   "n": 3,
+   "title": "11-12 11-33 Подарок: сеть вернулась, двойное нажатие — запись одна",
+   "status": "прошёл",
+   "ms": 4289,
+   "page": "/center/links",
+   "shots": [
+    "03-11-12-11-33-podarok-set-vernulas-dvoynoe.jpg",
+    "03-11-12-11-33-podarok-set-vernulas-dvoynoe-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "11-12 Старейшина: без сети понятно, что не прошло",
+   "status": "упал",
+   "ms": 4414,
+   "page": "/center/elders",
+   "shots": [
+    "04-11-12-stareyshina-bez-seti-ponyatno-chto-upal.jpg"
+   ],
+   "remarks": [
+    "адрес: /center/elders",
+    "КНИГА СЕМЬИ Что-то пошло не так Страница не открылась — это сбой на нашей стороне, не ваш. Записи и главы сохранены. Попробуйте ещё раз через минуту. Если не получится — откройте книгу заново по ссылке. Попробовать ещё раз На главную"
+   ],
+   "error": "сказано, что не прошло\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  },
+  {
+   "n": 5,
+   "title": "11-12 11-33 Старейшина: сеть вернулась, двойное нажатие — запись одна",
+   "status": "упал",
+   "ms": 4346,
+   "page": "/center/elders",
+   "shots": [
+    "05-11-12-11-33-stareyshina-set-vernulas-dvo-upal.jpg",
+    "05-11-12-11-33-stareyshina-set-vernulas-dvo-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: 1\nReceived: 2"
+  },
+  {
+   "n": 6,
+   "title": "11-12 Счёт: без сети понятно, что не прошло",
+   "status": "упал",
+   "ms": 4347,
+   "page": "/center/balance/buy",
+   "shots": [
+    "06-11-12-schet-bez-seti-ponyatno-chto-ne-pr-upal.jpg"
+   ],
+   "remarks": [
+    "адрес: /center/balance/buy",
+    "КНИГА СЕМЬИ Что-то пошло не так Страница не открылась — это сбой на нашей стороне, не ваш. Записи и главы сохранены. Попробуйте ещё раз через минуту. Если не получится — откройте книгу заново по ссылке. Попробовать ещё раз На главную"
+   ],
+   "error": "сказано, что не прошло\n\nexpect(received).toBeGreaterThan(expected)\n\nExpected: > 0\nReceived:   0"
+  },
+  {
+   "n": 7,
+   "title": "11-12 11-33 Счёт: сеть вернулась, двойное нажатие — запись одна",
+   "status": "прошёл",
+   "ms": 4354,
+   "page": "/center/balance",
+   "shots": [
+    "07-11-12-11-33-schet-set-vernulas-dvoynoe-n.jpg",
+    "07-11-12-11-33-schet-set-vernulas-dvoynoe-n-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "11-48 Подарок: пустое и очень длинное имя",
+   "status": "прошёл",
+   "ms": 4853,
+   "page": "/center/links",
+   "shots": [
+    "08-11-48-podarok-pustoe-i-ochen-dlinnoe-imy.jpg",
+    "08-11-48-podarok-pustoe-i-ochen-dlinnoe-imy-ves.jpg"
+   ],
+   "remarks": [
+    "в поле имени осталось 80 знаков"
+   ]
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to load resource: net::ERR_INTERNET_DISCONNECTED",
+  "консоль: TypeError: Failed to fetch\n    at n (http://localhost:3000/_next/static/chunks/00t6zuez0hszv.js:2:36420)\n    at w (http://localhost:3000/_next/static/chunks/00t6zuez0hszv.js:1:39488)",
+  "консоль: [error]  Failed to fetch"
+ ]
+}
