@@ -3,6 +3,7 @@
 // До применения миграции 20261210120000 таблицы и колонки нет — функции отдают null / пустое, вызывающий живёт на eu.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { REGIONS, type RegionDefaultRow } from "@/lib/regions";
+import { plainSql } from "./plain";
 
 const TTL_MS = 60_000;
 let cache: { rows: RegionDefaultRow[] | null; at: number; db: SupabaseClient } | null = null;
@@ -13,8 +14,13 @@ export async function readRegionDefaults(db: SupabaseClient, o: { fresh?: boolea
   if (!o.fresh && cache && cache.db === db && now - cache.at < TTL_MS) return cache.rows;
   let rows: RegionDefaultRow[] | null = null;
   try {
-    const { data, error } = await db.from("region_defaults").select("country, region_id").order("country");
-    rows = error ? null : ((data ?? []) as RegionDefaultRow[]);
+    const sql = await plainSql(db); // С2: обычный Postgres без Supabase
+    if (sql) {
+      rows = await sql.selectFrom("region_defaults").select(["country", "region_id"]).orderBy("country").execute();
+    } else {
+      const { data, error } = await db.from("region_defaults").select("country, region_id").order("country");
+      rows = error ? null : ((data ?? []) as RegionDefaultRow[]);
+    }
   } catch {
     rows = null;
   }
@@ -39,6 +45,17 @@ export interface RegionFamilyCount {
  */
 export async function countFamiliesByRegion(db: SupabaseClient): Promise<RegionFamilyCount[] | null> {
   const out: RegionFamilyCount[] = [];
+  const sql = await plainSql(db); // С2: обычный Postgres без Supabase
+  if (sql) {
+    const rows = await sql
+      .selectFrom("families")
+      .select((eb) => ["data_region", eb.fn.countAll<string>().as("n")])
+      .where("is_demo", "=", false)
+      .groupBy("data_region")
+      .execute();
+    const n = new Map(rows.map((r) => [r.data_region, Number(r.n)]));
+    return REGIONS.map((r) => ({ region_id: r.id, families: n.get(r.id) ?? 0 }));
+  }
   for (const r of REGIONS) {
     const { count, error } = await db
       .from("families")

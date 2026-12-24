@@ -3,6 +3,8 @@
 // Без `import "server-only"`: модуль берут скрипты (tsx) и тесты без Next.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { StoryTextRow } from "@/lib/book/texts";
+import { plainSql } from "../plain";
+import { loadStoryTextsSql } from "../sql/story-texts";
 
 const BASE = "story_id, lang, title, text, quote";
 /** Л4e: + оригинал на языке рассказа и правки (миграция 20261217180000); до migrate — прежний набор. */
@@ -14,6 +16,8 @@ const missing = () => Date.now() - missingAt < 10 * 60_000;
 /** story_texts для глав. Нет таблицы (до migrate) / ошибка — пусто: читаем старые колонки, книга не падает. */
 export async function loadStoryTexts(db: SupabaseClient, storyIds: readonly string[]): Promise<StoryTextRow[]> {
   if (storyIds.length === 0) return [];
+  const sql = await plainSql(db); // С2: обычный Postgres без Supabase
+  if (sql) return loadStoryTextsSql(sql, storyIds);
   const rows: StoryTextRow[] = [];
   for (let i = 0; i < storyIds.length; i += 200) {
     const part = storyIds.slice(i, i + 200);

@@ -1,0 +1,19 @@
+# С2: https для kz1. Страну клиента машина не знает — заголовки страны, присланные клиентом, стираем (docs/HOSTING.md: это
+# подсказка для /start; без неё форма предзаполняет KZ). X-Forwarded-For caddy ставит сам и чужому не верит.
+{
+	admin off
+}
+
+{$APP_ORIGIN} {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:{$APP_PORT:3000} {
+		header_up -X-Vercel-Ip-Country
+		header_up -Cf-Ipcountry
+		header_up -X-Geo-Country
+		header_up -X-Country-Code
+		header_up -X-Lb-Country
+		transport http {
+			response_header_timeout 180s
+		}
+	}
+}

@@ -22,6 +22,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { FIXTURE_STORY_SEEDS } from "@/fixtures/sample/family";
 import { adminLogin, audioFile, continueAfterChapter, E2E_ENV, familyIdByToken, reloadUntil, SAVED_ANY, SAVED_WAIT, skipOwnerEmail, startFirstStory } from "./support";
+import { pgInsertStories, pgQuery, plainDb } from "./plain-db";
 
 const DIR = "e2e-screens/saas";
 /** Сумма как на экране (formatKzt: неразрывные пробелы), не часть большей: 6 900 ₸ не находится в «16 900 ₸». */
@@ -111,6 +112,14 @@ async function freshAction(page: Page, me: string, act: () => Promise<void>) {
     await act();
     await expect(page.getByTestId("cabinet-ok")).toBeVisible();
   }
+}
+
+/** Локальная база e2e (supabase start) — service-ключ. */
+function supabaseDb() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  expect(url && key, "нужна локальная база e2e (supabase start)").toBeTruthy();
+  return createClient(url!, key!, { auth: { persistSession: false } });
 }
 
 test("путь платящей семьи: книга → интервью → глава → оплаты и допы → вторая книга → кабинет → админка", async ({ page, browser }) => {
@@ -215,12 +224,11 @@ test("путь платящей семьи: книга → интервью → 
   await test.step("«Сказка» 6 900 ₸ (порог сказки — готовые истории в базе e2e)", async () => {
     // Порог «Сказки» — 12 готовых историй из 4 разделов; интервью дало три в «Корнях». Остальные — истории демо в других
     // разделах прямо в локальной базе (как tales.family.spec), чтобы не диктовать ещё 9 ответов.
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    expect(url && key, "нужна локальная база e2e (supabase start)").toBeTruthy();
-    const db = createClient(url!, key!, { auth: { persistSession: false } });
     const familyId = await familyIdByToken(token);
-    const { data: teller, error: e1 } = await db.from("storytellers").select("id").eq("family_id", familyId).limit(1).single();
+    const db = plainDb() ? null : supabaseDb(); // С2: в workflow kz1 Supabase нет — обычный Postgres
+    const { data: teller, error: e1 } = db
+      ? await db.from("storytellers").select("id").eq("family_id", familyId).limit(1).single()
+      : { data: (await pgQuery("select id from public.storytellers where family_id = $1 limit 1", [familyId]))[0] ?? null, error: null };
     expect(e1?.message ?? null).toBeNull();
     const seeds = FIXTURE_STORY_SEEDS.filter((s) => s.block !== "roots");
     const rows = Array.from({ length: 12 }, (_, i) => {
@@ -239,8 +247,12 @@ test("путь платящей семьи: книга → интервью → 
         created_at: new Date(Date.now() - (30 - i) * 60_000).toISOString(),
       };
     });
-    const { error: e2 } = await db.from("stories").insert(rows);
-    expect(e2?.message ?? null).toBeNull();
+    if (db) {
+      const { error: e2 } = await db.from("stories").insert(rows);
+      expect(e2?.message ?? null).toBeNull();
+    } else {
+      await pgInsertStories(rows);
+    }
 
     // Ф2: сказку оформляют на экране «Тариф и покупки»; купленное — в «Дополнениях»
     // без «#tale»: страница уже открыта на этом адресе — переход по якорю не перечитал бы её (порог сказки пройден только что)

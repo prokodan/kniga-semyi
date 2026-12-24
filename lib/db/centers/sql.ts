@@ -12,7 +12,7 @@ import { withTx, type DbOrTx } from "../sql/core";
 import { newToken } from "../token-core";
 import { tokenConfig, TokenService } from "../tokens";
 import { returnDeleted } from "./money/returns";
-import { ofCenter } from "./query";
+import { livesHere, ofCenter } from "./query";
 import { BOOK_COLS, CenterBookError, type BookLock, type CenterActor, type CenterStore, type CreatedBook, type NewCenterBook, type ShowChange } from "./types";
 
 export const ORG_COLS = [
@@ -47,7 +47,7 @@ export class SqlCenterStore implements CenterStore {
       .selectFrom("org_books")
       .select(BOOK_COLS)
       .where("org_id", "=", orgId)
-      .where("family_id", "is not", null)
+      .where(livesHere) // отвязанная (family_id пуст) и уехавшая в другой регион сюда не попадают
       .where("custody", "in", ["center", "family"])
       .orderBy("created_at", "desc")
       .orderBy("number", "desc")
@@ -81,6 +81,7 @@ export class SqlCenterStore implements CenterStore {
       .select(BOOK_COLS)
       .where("org_id", "=", orgId)
       .where("family_id", "=", familyId)
+      .where(livesHere)
       .where("custody", "in", ["center", "family"])
       .executeTakeFirst();
     return row ? asBook(row) : null;

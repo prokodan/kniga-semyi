@@ -1,4 +1,4 @@
-import { env, isSupabaseConfigured } from "@/lib/env";
+import { env, isDatabaseConfigured } from "@/lib/env";
 import { jobStore, jobsOn, TICK_CHAIN_HEADER } from "@/lib/jobs/client";
 import { tickOnce } from "@/lib/jobs/tick-run";
 import { cronAuthorized } from "@/lib/pipeline/kick-rule";
@@ -27,7 +27,7 @@ async function handle(req: Request) {
   if (!secret) return json({ error: "not_configured", message: "CRON_SECRET не задан" }, 503);
   if (!cronAuthorized(req.headers.get("authorization"), secret)) return json({ error: "forbidden" }, 401);
   if (!jobsOn()) return json({ ok: true, skipped: "flag jobs_v2 off" });
-  if (!isSupabaseConfigured()) return json({ error: "not_configured", message: "Supabase не настроен" }, 503);
+  if (!isDatabaseConfigured()) return json({ error: "not_configured", message: "база не настроена" }, 503);
   const url = new URL(req.url);
   const store = jobStore();
   try {

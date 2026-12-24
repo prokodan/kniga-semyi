@@ -63,7 +63,7 @@ import { enqueueWith, JobRegistry, runTick } from "@/lib/jobs/queue";
 import { sqlJobStore } from "@/lib/jobs/sql-store";
 import type { JobDef } from "@/lib/jobs/types";
 import { LIFE_BLOCKS } from "@/lib/types";
-import { indexAccount, ReadOnlyRegionIndex, regionForToken, regionIndexStore, setRegionIndexForTests, SqlRegionIndex } from "@/lib/db/region-index";
+import { CopiedRegionIndex, indexAccount, ReadOnlyRegionIndex, regionForToken, regionIndexStore, setRegionIndexForTests, SqlRegionIndex } from "@/lib/db/region-index";
 import { jobRoute, setRegionQueueForTests } from "./background";
 import { regionHostsInfo } from "./hosts";
 import { startRegionUrl } from "./redirect";
@@ -216,9 +216,12 @@ describe("#1068: выкладка региона читает глобальну
     expect(regionsHealth({ DATA_REGION: "kz1", GLOBAL_INDEX_DATABASE_URL: "postgres://x" }).index).toBe("global_url");
   });
 
-  it("с GLOBAL_INDEX_DATABASE_URL — тот же адаптер только на чтение (пул без подключения до запроса)", () => {
+  it("с GLOBAL_INDEX_DATABASE_URL, но без своего Postgres — глобальная база только на чтение; со своим — копия (С2, #1093)", () => {
     process.env.DATA_REGION = "kz1";
     process.env.GLOBAL_INDEX_DATABASE_URL = "postgres://reader@global.invalid/db";
+    expect(regionIndexStore()).toBeInstanceOf(CopiedRegionIndex);
+    setRegionSqlForTests("eu", null);
+    delete process.env.DATABASE_URL;
     expect(regionIndexStore()).toBeInstanceOf(ReadOnlyRegionIndex);
   });
 

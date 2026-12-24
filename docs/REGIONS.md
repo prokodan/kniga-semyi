@@ -70,12 +70,16 @@
 
 ## 3. Как добавить kz1 (пошагово)
 
-1. **Инфраструктура** (А2в, Terraform): проект Postgres + PostgREST (Supabase-совместимый) или Supabase в регионе,
-   бакеты шести имён (`BUCKETS`) в S3 региона, контейнер приложения (`docs/HOSTING.md`), тик фона (`docs/JOBS.md` §4).
-2. **Миграции** — те же файлы: `migrate` с целью kz1 (или `supabase db push` на базу kz1). `npm run db:check` уже прогоняет их в PGlite.
+> Готовый путь на Yandex Cloud, регион Казахстан (С2): пошаговая инструкция для Данила — `docs/KZ1_RUNBOOK.md`, файлы
+> развёртывания — `deploy/kz1/README.md`. Ниже — что именно требуется приложению.
+
+1. **Инфраструктура:** обычный Postgres (Supabase и PostgREST не нужны, С2), бакеты (`BUCKETS`) в S3 региона, контейнер
+   приложения (`docs/HOSTING.md`), тик фона (`docs/JOBS.md` §4).
+2. **Миграции** — те же файлы: `deploy/kz1/ops/migrate.sh` (psql, та же таблица учёта, что у Supabase). `npm run db:check` прогоняет их в PGlite.
 3. **Окружение региона** — в Vercel Env (если eu-сайт будет ходить в kz1 при `regions_v1`) и в окружении контейнера kz1:
-   - `KZ1_SUPABASE_URL`, `KZ1_SUPABASE_SERVICE_ROLE_KEY` — обязательны (без них регион «не настроен», `/api/health` → `configured: false`);
-   - `KZ1_DATABASE_URL` (+ `KZ1_DATABASE_POOL_MAX`, `KZ1_DATABASE_CA_CERT`) — Kysely и очередь `jobs` на прямом Postgres;
+   - `KZ1_DATABASE_URL` (+ `KZ1_DATABASE_POOL_MAX`, `KZ1_DATABASE_CA_CERT`) — обязателен: база региона, очередь `jobs`. Без
+     `KZ1_SUPABASE_URL` регион работает на обычном Postgres (С2): все области идут через Kysely, supabase-js не создаётся;
+   - `KZ1_SUPABASE_URL`, `KZ1_SUPABASE_SERVICE_ROLE_KEY` — только если регион всё же на Supabase;
    - `KZ1_STORAGE_DRIVER=s3`, `KZ1_S3_ENDPOINT`, `KZ1_S3_ACCESS_KEY_ID`, `KZ1_S3_SECRET_ACCESS_KEY`, `KZ1_S3_REGION`, `KZ1_S3_BUCKET_PREFIX`, `KZ1_S3_PUBLIC_BASE_URL`;
    - `KZ1_CRON_SECRET`; хост региона — строкой в `REGION_HOSTS` (`kz1=https://kz.<домен>`, §4а). `KZ1_APP_ORIGIN` читается
      только как запасной хост (предупреждение в `/api/health`, решение по #1069) — новый регион его не задаёт;
@@ -85,7 +89,10 @@
    - в контейнере kz1 — `GLOBAL_ORIGIN` (адрес глобального хоста) и `REGIONS_SECRET` (общий секрет регионов, тот же, что на
      eu-сайте): без них kz1 не пишет глобальный индекс (§4в);
    - `KZ1_ACCOUNT_KEY` — **свой** ключ почты аккаунтов kz1 (не `ACCOUNT_KEY` eu): на eu-сайте — для входа через базу kz1,
-     в контейнере kz1 — то же значение как `ACCOUNT_KEY` без префикса (§4в).
+     в контейнере kz1 — то же значение как `ACCOUNT_KEY` без префикса (§4в);
+   - `LISTEN_SECRET` — **тот же**, что на eu-сайте: им подписаны QR в напечатанных книгах;
+   - `KZ1_AI_CROSS_BORDER=consent-v3` — разрешить зарубежный ИИ, только когда согласие v3 опубликовано и подписывается (С2,
+     `lib/ai/region-policy.ts`); не задано — в kz1 доступен только `AI_MODE=mock`, `/api/health` → `regions.ai_policy: "closed"`.
 4. **Реестр:** PR «kz1 → active» — `status: "active"` в `lib/regions/registry.ts`. До этого регион нельзя выбрать даже
    строкой в `region_defaults` (правило «planned → eu»).
 5. **Проверка:** `/api/health` → `regions.registry` — у kz1 `status: active`, `configured: true`; превью с
@@ -157,6 +164,8 @@
 | **Отменить переезд** (#1115) | кнопка в карточке семьи суперадминки, пока `canRollback`: причина, свежий код, `access_log` `move_rollback`, тревога в бот; в кабинете книги владельцу — «Где хранится книга: напишите нам» | `app/admin/families/move-action.ts`, `lib/regions/move-bridge.ts` |
 | **Тревоги бота** (#1116) | только числа: failed за сутки, неудачный откат за неделю (критично), уничтожение старой копии опоздало > 48 ч, шаг после переключения повторяется > суток | `move/alerts.ts`, `lib/bot/alerts.ts` |
 | **308** (#1117) | старая копия по ссылке (кэш индекса ещё ведёт сюда) → 308 на хост `families.moved_to` | `lib/regions/redirect.ts` → `movedFamilyUrl` |
+| **Книга, у которой есть центр** (К1, флаг `centers_v1`) | у центра или в закрытом хранении — отказ `preflight:center`; у семьи — едет, а таблицы центра остаются на месте и помнят её до уничтожения старой копии, поэтому откат возвращает её центру. Центр целиком пока не перевозится — #1819 | `move/center.ts`, `lib/db/move/center.ts`, `lib/db/sql/move.ts` → `clearForCopy`, `docs/v3/CENTERS.md` §3.9 |
+| **Ключ без чужого KEK** (#1127, С2) | `REGION_SEAL_KEYS` + закрытый ключ своей пары → KEK kz1 в окружении eu не нужен; без `REGION_SEAL_KEYS` — как раньше, KEK обоих регионов. #1748: ключ, который здесь уже не читается, старую копию не уничтожает — ни при откате, ни при отмене: переезд встаёт с причиной `key`. Нужен хост kz1 в `REGION_HOSTS` и `REGIONS_SECRET`. Подробно — ADR 0002 §7; `/api/health` → `regions.seal` | `lib/db/keys/sealed.ts`, `move/keys.ts`, `peer.ts` |
 
 Миграция `20261213090000_move_tails.sql`: `family_members.merge_pending_at`, `family_moves.merged_accounts`, `orders.number_region`
 (+ уникальный индекс), `payer_index` (+ `select` роли `region_index_reader`).
@@ -213,6 +222,11 @@
   `alter role region_index_reader login password '<пароль>';` → адрес `postgres://region_index_reader:<пароль>@<хост>:5432/postgres`
   в окружение контейнера региона. Адреса нет — индекса нет (всё eu), `/api/health` → `regions.index: "missing"` и предупреждение.
   Запись индекса из региона этой ролью невозможна — она идёт подписанной ручкой глобального хоста (§4в, решение по #1095).
+- **Копия индекса в базе региона (#1093, С2).** Адрес глобальной базы задан — запрос к странице её больше не ждёт: регион читает
+  копию таблиц индекса в своей базе (`lib/db/region-index/copy.ts`). Задание `region_index.copy` (раз в минуту, только в выкладке
+  региона) докачивает изменения с перекрытием 5 мин, раз в час — сверка целиком (уходят удалённые строки; строки своего региона
+  сверка не трогает). Глобальная база недоступна — вход и ссылки работают по копии. `/api/health` → `regions.index: "copy"` и
+  `regions.index_copy { age_s, stale }`; старше 10 мин — `stale: true`.
 - **Фон семьи другого региона (#1070).** Обслуживает её ручки eu-сайт без хоста региона — её фон в базу eu не идёт:
   - тик (`/api/cron/tick`, `runTick({ route })`): задание с `payload.family` семьи другого региона (по `family_index`) —
     в очередь jobs её региона (тот же kind / key / payload; строка здесь — `done` с `forwarded: <регион>`); очередь региона
@@ -247,8 +261,7 @@
 ## 5. Не сделано / потом
 
 - Сам переезд — сделан (А6-1, §4.1), решения по #1114 и хвосты #1105, #1106, #1115–#1117 — А6-2 (§4.2). Проверка на
-  staging — #1118; ключ через облачный KMS kz1 — #1127; счётчик недосланных записей индекса в `/api/health` — #1128.
-- Копия индекса в базе региона (ADR §3.3) — вместе с запуском kz1 (#1093); до того — прямое чтение (§4б).
+  staging — #1118; счётчик недосланных записей индекса в `/api/health` — #1128.
 - Снять запасной `<ПРЕФИКС>APP_ORIGIN` как хост региона — #1094.
 - Тик фона по регионам: сейчас один тик eu; у kz1 — свой cron контейнера (`docs/JOBS.md` §4).
 - Изменение `region_defaults` и перевоз — только суперадминка (А5 / А6), в `/admin/regions` — только чтение.

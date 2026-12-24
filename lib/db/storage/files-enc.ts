@@ -15,8 +15,10 @@
 // шифртекстом, а даёт понятную ошибку «ключи не настроены» и тревогу; новые файлы не шифруются. Секрета нет — всё как раньше.
 import { parseAccountKey } from "@/lib/auth/crypto";
 import { envFlags, isOn } from "@/lib/flags/core";
-import { appEnv } from "@/lib/hosting";
+import { appEnv, dataRegion } from "@/lib/hosting";
 import { DEFAULT_DATA_REGION, regionEnvName, regionInfo } from "@/lib/regions/registry";
+import type { FamilyKeys } from "../keys";
+import { parseKmsKeyId } from "../keys/yandex";
 import { EncryptedObjectStore } from "./encrypted";
 import { parseMediaSecret } from "./media";
 import type { ObjectStore } from "./types";
@@ -46,7 +48,9 @@ export function regionVar(region: string | null | undefined, name: string): stri
 export function filesEncState(e: Env = process.env, region?: string | null): FilesEncState {
   const missing: FilesEncVar[] = [];
   const kek = regionVar(region, "FAMILY_KEK");
-  if (!parseAccountKey(e[kek])) missing.push(kek);
+  // #1127: KEK этой выкладки может лежать в KMS облака (FAMILY_KEK_KMS_KEY_ID)
+  const inKms = (region || DEFAULT_DATA_REGION) === dataRegion(e) && parseKmsKeyId(e.FAMILY_KEK_KMS_KEY_ID) !== null;
+  if (!inKms && !parseAccountKey(e[kek])) missing.push(kek);
   if (!parseMediaSecret(e.MEDIA_URL_SECRET)) missing.push("MEDIA_URL_SECRET");
   const db = regionVar(region, "DATABASE_URL");
   if (!e[db]?.trim() && !(db === "DATABASE_URL" && e.KEYSTORE_DATABASE_URL?.trim())) missing.push(db);
@@ -69,6 +73,18 @@ function alarmNoKeys(): void {
   void import("@/lib/observability/server")
     .then((m) => m.reportServerError(new Error("files_enc: файл зашифрован, а ключи семей не настроены"), "files-enc", { route: "storage" }))
     .catch(() => undefined);
+}
+
+/**
+ * #1127: хранилище чужого региона для воркера переезда — ключи семьи даёт сам регион (sealedKeystoreFor), KEK его здесь нет.
+ * Нет MEDIA_URL_SECRET — как withFileEncryption: шифрование в окружении не начато, хранилище без обёртки.
+ */
+export function withRegionKeys(store: ObjectStore, region: string, keys: FamilyKeys, e: Env = process.env): ObjectStore {
+  const raw = store instanceof EncryptedObjectStore ? store.inner : store;
+  const secret = parseMediaSecret(e.MEDIA_URL_SECRET);
+  if (!secret) return store;
+  const active = isOn("files_enc", envFlags(appEnv(e), e.FLAGS_ON));
+  return new EncryptedObjectStore(raw, { keys: async () => keys, mediaSecret: secret, active, alarm: alarmNoKeys, region });
 }
 
 /** Обёртка шифрования над хранилищем, если шифрование настроено (или есть сторож, #1146); иначе само хранилище. */

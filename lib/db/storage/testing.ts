@@ -164,6 +164,7 @@ export async function startS3Stub(
       if (o.minPartBytes && nums.slice(0, -1).some((n) => (up.parts.get(n)?.length ?? 0) < o.minPartBytes!)) {
         return xml(res, 400, "<Error><Code>EntityTooSmall</Code><Message>Your proposed upload is smaller than the minimum allowed size</Message></Error>");
       }
+      if (req.headers["if-match"] && !objects.has(`${bucket}/${key}`)) return noKey(res); // как настоящий S3
       if (ifMatchFails(req, `${bucket}/${key}`)) return xml(res, 412, "<Error><Code>PreconditionFailed</Code><Message>At least one of the pre-conditions you specified did not hold</Message></Error>");
       objects.set(`${bucket}/${key}`, { bytes: Buffer.concat(nums.map((n) => up.parts.get(n)!)), type: up.type, at: new Date(), etag: `e${++gen}` });
       uploads.delete(id);
@@ -207,6 +208,7 @@ export async function startS3Stub(
         return xml(res, 200, `<CopyObjectResult><ETag>"x"</ETag></CopyObjectResult>`);
       }
       if (req.headers["if-none-match"] === "*" && objects.has(`${bucket}/${key}`)) return xml(res, 412, "<Error><Code>PreconditionFailed</Code><Message>exists</Message></Error>");
+      if (req.headers["if-match"] && !objects.has(`${bucket}/${key}`)) return noKey(res); // как настоящий S3
       if (ifMatchFails(req, `${bucket}/${key}`)) return xml(res, 412, "<Error><Code>PreconditionFailed</Code><Message>At least one of the pre-conditions you specified did not hold</Message></Error>");
       objects.set(`${bucket}/${key}`, { bytes: data, type: String(req.headers["content-type"] ?? "application/octet-stream"), cache: req.headers["cache-control"] as string | undefined, at: new Date(), etag: `e${++gen}` });
       return void res.writeHead(200, { etag: etagOf(`${bucket}/${key}`) }).end();

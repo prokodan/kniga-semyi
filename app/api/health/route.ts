@@ -5,6 +5,7 @@ import { getDbOrNull } from "@/lib/db";
 import { aiConfigRowsFor } from "@/lib/db/ai/config-rows";
 import { cronKickStatus } from "@/lib/db/cron-status";
 import { pingDb } from "@/lib/db/ping";
+import { plainRegion } from "@/lib/db/plain";
 import { sqlHealth, type SqlHealth } from "@/lib/db/sql/health";
 import { tokenHealth, type TokenHealth } from "@/lib/db/tokens";
 import { env, getAiMode, isAiUsageSinkEnabled } from "@/lib/env";
@@ -13,7 +14,7 @@ import { launchReadiness } from "@/lib/launch";
 import { mailDriver, mailMode } from "@/lib/mail";
 import { pseudoSalt } from "@/lib/privacy/pseudo";
 import * as hosting from "@/lib/hosting";
-import { indexRetryStats } from "@/lib/db/region-index";
+import { indexCopyHealth, indexRetryStats } from "@/lib/db/region-index";
 import { regionsHealth } from "@/lib/regions/server";
 import { filesEncState } from "@/lib/db/storage";
 import { keystoreIsolation, type KeystoreIsolation } from "@/lib/db/keys/isolation";
@@ -63,8 +64,9 @@ export async function GET(req: Request) {
 
   // #171: таймер подстраховки (Supabase pg_cron → /api/cron/kick) — есть ли задание, секреты в Vault, последний ответ
   // А1г: ответ кэшируется на 60 с (lib/db/cron-status.ts); ?deep=1 — «глубокая» проверка без кэша
+  // С2: база без Supabase — pg_cron-подстраховки нет, фон ведёт внешний тик (docs/JOBS.md §4)
   let cronKick: unknown = null;
-  if (db && dbStatus === "ok") {
+  if (db && dbStatus === "ok" && !plainRegion(db)) {
     cronKick = await cronKickStatus(db, { fresh: new URL(req.url).searchParams.get("deep") === "1" });
   }
 
@@ -95,6 +97,9 @@ export async function GET(req: Request) {
   // Т12 (#1128): сколько записей глобального индекса не дослано (задание region_index.write) — только числа; тревога бота — lib/bot/alerts.ts
   const indexRetry = db && dbStatus === "ok" ? await indexRetryStats() : null;
 
+  // С2 (#1093): возраст копии индекса в базе региона; у eu копии нет — поля нет
+  const indexCopy = dbStatus === "ok" ? await indexCopyHealth().catch(() => null) : null;
+
   const ok = dbStatus !== "error";
   // #211: окружение и куда смотрит база — чтобы с телефона отличить прод от превью (staging).
   const vercelEnv = env.vercelEnv();
@@ -105,6 +110,8 @@ export async function GET(req: Request) {
     {
       status: ok ? "ok" : "degraded",
       db: dbStatus,
+      // С2: чем открывается база — supabase | postgres (обычный Postgres и S3, без Supabase)
+      ...(plainRegion(db) ? { db_kind: "postgres" } : {}),
       ...(dbError ? { db_error: dbError } : {}),
       // production | preview | development (локально и в CI)
       env: vercelEnv,
@@ -142,7 +149,7 @@ export async function GET(req: Request) {
       commit: hosting.commit(),
       region: hosting.region(),
       // А2г: регион данных этой выкладки и реестр (id, статус, окружение задано / нет) — без имён и значений переменных
-      regions: { ...regionsHealth(), index_retry: indexRetry },
+      regions: { ...regionsHealth(), index_retry: indexRetry, ...(indexCopy ? { index_copy: indexCopy } : {}) },
       // А4-1: шифрование файлов семьи — флаг, настроено ли, имена недостающих переменных (без значений)
       files_enc: await filesEncHealth(new URL(req.url).searchParams.get("deep") === "1"),
       // Л1 (docs/LAUNCH.md): готовность к запуску на домене — каждому флагу из FLAGS_ON (кроме языков v2+, они у всех)

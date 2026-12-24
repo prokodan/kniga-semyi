@@ -134,3 +134,16 @@ export function isAiUsageSinkEnabled(): boolean {
 export function isSupabaseConfigured(): boolean {
   return Boolean(env.supabaseUrl() && env.supabaseServiceRoleKey());
 }
+
+/**
+ * С2 (kz1): стек без Supabase — обычный Postgres (`DATABASE_URL`) и файлы в S3 (`STORAGE_DRIVER=s3`). Нужны оба: один
+ * DATABASE_URL бывает и локально без базы файлов — там всё как раньше (память процесса).
+ */
+export function isPlainPostgres(): boolean {
+  return !isSupabaseConfigured() && Boolean(read("DATABASE_URL")) && read("STORAGE_DRIVER")?.toLowerCase() === "s3";
+}
+
+/** База есть: Supabase (eu) или обычный Postgres (С2). */
+export function isDatabaseConfigured(): boolean {
+  return isSupabaseConfigured() || isPlainPostgres();
+}

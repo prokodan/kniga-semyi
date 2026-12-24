@@ -2,7 +2,7 @@
 // хранилищах в памяти с шифрованием файлов семьи (у каждого региона свой KEK и свой keystore в своей базе). Задание
 // family.move гоняет настоящий тик очереди (память) с подменённым временем: 14 дней — сдвигом часов.
 // Флаги в тестах включены все (FLAGS_ON не задан) — regions_v1 и repo_sql тоже.
-import { randomBytes, randomUUID } from "node:crypto";
+import { generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -31,9 +31,10 @@ vi.mock("@/lib/regions/registry", async (orig) => {
 
 import { emailAad, encryptField, decryptField } from "@/lib/auth/crypto";
 import { getFamilyStore, type NewFamily } from "@/lib/db/access";
-import { EnvKms, FamilyKeys } from "@/lib/db/keys";
+import { dekAad, EnvKms, FamilyKeys } from "@/lib/db/keys";
+import { EnvUnsealer, isSealedId, SealingKms, UnsealingKms } from "@/lib/db/keys/sealed";
 import { SqlKeyStore } from "@/lib/db/keys/sql";
-import { countRows } from "@/lib/db/move/rows";
+import { countRows, deleteFamilyRows } from "@/lib/db/move/rows";
 import { SqlMoveStore } from "@/lib/db/move/store";
 import { MOVE_TABLES } from "@/lib/db/move/tables";
 import { MemoryRegionIndex, payerHmac, SqlPayerIndex, SqlRegionIndex, setRegionIndexForTests, tokenHmac } from "@/lib/db/region-index";
@@ -48,6 +49,8 @@ import { memoryJobStore } from "@/lib/jobs/memory-store";
 import { enqueueWith, JobRegistry, runTick } from "@/lib/jobs/queue";
 import type { Actor } from "@/lib/authz";
 import { familyMoveStatus, moveJobDef, MOVE_JOB, requestFamilyMove, requestRollback, type MoveStep, type RegionSide, type StartDeps } from "./index";
+import { checkPeerSignature, familyKeyAnswer, familyKeyCheckAnswer, parsePeerOp, PeerClient } from "../peer";
+import { INDEX_SIGNATURE_HEADER, INDEX_TIMESTAMP_HEADER } from "@/lib/db/region-index/signing";
 import { toFamilyRegion } from "../redirect";
 import { assertFamilyWritable, FamilyMovingError } from "./lock";
 
@@ -125,6 +128,8 @@ let indexMove: ((m: Parameters<SqlRegionIndex["move"]>[0]) => Promise<boolean>) 
 const alerts: string[] = [];
 /** Регион без ACCOUNT_KEY (#1105: переезд не начинается). */
 let noAccountKey: string | null = null;
+/** #1127: kz1 глазами воркера, у которого нет KEK kz1 (ключ — запечатанный). null — обычный воркер с ключами обоих регионов. */
+let sealedKz: (() => Pick<RegionSide, "store" | "keys">) | null = null;
 
 function deps(): StartDeps {
   const index = new SqlRegionIndex(eu);
@@ -134,7 +139,7 @@ function deps(): StartDeps {
     region: (id): RegionSide => {
       const r = regions[id];
       if (!r) throw new Error(`нет региона ${id}`);
-      return { db: r.db(), store: r.store, keys: { store: r.ks, kms: r.kms, keys: r.keys }, accountKey: id === noAccountKey ? null : r.accountKey };
+      return { db: r.db(), store: r.store, keys: { store: r.ks, kms: r.kms, keys: r.keys }, accountKey: id === noAccountKey ? null : r.accountKey, ...(id === "kz1" ? sealedKz?.() : {}) };
     },
     now: clock,
     log: (l) => logs.push(l),
@@ -656,4 +661,249 @@ describe("переезд семьи eu → kz1 (А6-1)", () => {
     const rows = await new SqlMoveStore(eu).forAlerts(Date.now(), DAY); // updated_at — часы базы, finished_at — часы машины (T)
     expect(moveAlertStats(rows, T).rollbackFailed).toBeGreaterThanOrEqual(1);
   }, 90_000);
+});
+
+/** Испортить обёртку ключа семьи в регионе: открывается без ошибки, но внутри чужой DEK (так ответил бы сбойный KMS). Вернуть — как было. */
+async function spoilKey(r: Region, F: string): Promise<() => Promise<void>> {
+  const row = (await r.ks.current(F))!;
+  const wrong = await r.kms.wrap(new Uint8Array(randomBytes(32)), dekAad(F, row.keyVersion));
+  expect(await r.ks.rewrap({ ...row, wrappedDek: wrong, kekId: r.kms.kekId }, row.kekId)).toBe(true);
+  r.keys.clear();
+  return async () => {
+    expect(await r.ks.rewrap(row, r.kms.kekId)).toBe(true);
+    r.keys.clear();
+  };
+}
+
+/** Старая копия в eu цела: ключ открывается, строки и все файлы на месте. */
+async function euIntact(s: Seeded): Promise<void> {
+  expect(await regions.eu!.ks.current(s.id)).not.toBeNull();
+  expect(await familyRowCount(eu, s.id)).toBeGreaterThan(10);
+  for (const f of s.files) expect((await getBytes(regions.eu!.store, f.bucket, f.path))!.bytes, f.path).toEqual(f.body);
+}
+
+describe("#1748: прежний ключ не уничтожается, пока ключ в новом регионе не открылся", () => {
+  it("срок старой копии вышел, а ключ в kz1 не тот — старая копия цела, тревога, повтор через сутки; ключ исправили — уничтожена", async () => {
+    const s = await seed();
+    await moveToKz(s);
+    const fix = await spoilKey(regions.kz1!, s.id);
+    alerts.length = 0;
+    T += 14 * DAY + 60_000;
+    await drive(T + 60_000);
+    await euIntact(s);
+    expect(await status(s.id)).toMatchObject({ state: "old_readonly", step: "wait_purge" });
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0]).toContain("ключ");
+    expect(alerts[0]).not.toContain(s.id);
+    // на следующий день то же самое: копия по-прежнему цела
+    await drive(T + DAY + 60_000);
+    await euIntact(s);
+    expect(alerts.length).toBeGreaterThanOrEqual(2);
+    await fix();
+    await drive(T + 2 * DAY);
+    expect((await status(s.id)).state).toBe("destroyed");
+    expect(await regions.eu!.ks.current(s.id)).toBeNull();
+    for (const f of s.files) expect((await getBytes(regions.kz1!.store, f.bucket, f.path))!.bytes, f.path).toEqual(f.body);
+  }, 90_000);
+
+  it("ключа в kz1 нет вовсе, а книга там живая — старая копия цела", async () => {
+    const s = await seed();
+    await moveToKz(s);
+    await regions.kz1!.keys.destroy(s.id);
+    T += 14 * DAY + 60_000;
+    await drive(T + 60_000);
+    await euIntact(s);
+  }, 60_000);
+
+  it("ключ в kz1 сменили по плану (новая версия, старая удалена) — это не поломка: старая копия уничтожается в срок", async () => {
+    const s = await seed();
+    await moveToKz(s);
+    await regions.kz1!.keys.rotate(s.id);
+    await regions.kz1!.keys.dropBelow(s.id, 2);
+    T += 14 * DAY + 60_000;
+    await drive(T + 60_000);
+    expect((await status(s.id)).state).toBe("destroyed");
+    expect(await regions.eu!.ks.current(s.id)).toBeNull();
+  }, 60_000);
+
+  it("семья удалила книгу в kz1 — прежняя копия в eu всё равно уничтожается в срок", async () => {
+    const s = await seed();
+    await moveToKz(s);
+    await regions.kz1!.keys.destroy(s.id);
+    await deleteFamilyRows(kz, s.id);
+    T += 14 * DAY + 60_000;
+    await drive(T + 60_000);
+    expect((await status(s.id)).state).toBe("destroyed");
+    expect(await regions.eu!.ks.current(s.id)).toBeNull();
+    expect(await familyRowCount(eu, s.id)).toBe(0);
+  }, 60_000);
+
+  it("откат, когда ключ в kz1 не открывается: отказ с понятным текстом, единственная читаемая копия в eu цела", async () => {
+    const s = await seed();
+    await moveToKz(s);
+    await spoilKey(regions.kz1!, s.id);
+    const r = await requestRollback(deps(), s.id, SYSTEM, "test");
+    await drive();
+    await euIntact(s);
+    expect(r).toMatchObject({ ok: false, reason: "rollback:key" });
+    expect(!r.ok && r.message).toContain("прежняя копия цела");
+  }, 60_000);
+
+  it("ключ в kz1 испортился уже во время отката — уборка не трогает eu; исправили — откат убирает за собой", async () => {
+    const s = await seed();
+    await moveToKz(s);
+    expect((await requestRollback(deps(), s.id, SYSTEM, "test")).ok).toBe(true);
+    let fix: (() => Promise<void>) | null = null;
+    hook = async (step) => {
+      if (step === "clean_target" && !fix) fix = await spoilKey(regions.kz1!, s.id);
+    };
+    await drive(T + 3 * 3600_000);
+    hook = null;
+    await euIntact(s);
+    expect((await status(s.id)).state).toBe("failed");
+    // книга в kz1 открыта: текст читается и пишется, пока команда чинит ключ
+    expect((await q1(pgKz, "select write_locked_at from families where id = $1", [s.id]))!.write_locked_at).toBeNull();
+    await fix!();
+    await drive();
+    expect((await status(s.id)).step).toBe("done");
+    expect(await regions.eu!.ks.current(s.id)).toBeNull();
+    for (const f of s.files) expect((await getBytes(regions.kz1!.store, f.bucket, f.path))!.bytes, f.path).toEqual(f.body);
+  }, 60_000);
+});
+
+describe("#1127: переезд без KEK приёмника у воркера", () => {
+  const pair = () => generateKeyPairSync("rsa", { modulusLength: 3072 });
+  const SECRET = "regions-secret-0123456789abcdef-0123456789abcdef";
+  let asked: { status: number; body: string }[] = [];
+  let checks: string[] = [];
+  let peerDown = false;
+
+  /**
+   * Воркер eu: своя закрытая часть и открытый ключ kz1. KEK kz1 и закрытый ключ kz1 — только в «выкладке kz1» (kzKeys), до неё —
+   * подписанный запрос, как у ручки /api/regions/peer.
+   */
+  function setup() {
+    const euPair = pair();
+    const kzPair = pair();
+    const kz1 = regions.kz1!;
+    const kzKms = new UnsealingKms(kz1.kms, new EnvUnsealer(kzPair.privateKey));
+    const kzKeys = new FamilyKeys(kz1.ks, kzKms);
+    const kzStore = new EncryptedObjectStore(kz1.raw, { keys: kzKeys, mediaSecret: MEDIA, active: true, region: "kz1" });
+    const client = new PeerClient(SECRET, async (_url, init) => {
+      if (peerDown) throw new Error("сеть");
+      const sig = checkPeerSignature({ secret: SECRET, body: init.body, ts: init.headers[INDEX_TIMESTAMP_HEADER]!, signature: init.headers[INDEX_SIGNATURE_HEADER]!, now: Date.now() });
+      expect(sig.ok).toBe(true);
+      const op = parsePeerOp(JSON.parse(init.body));
+      if (op?.op === "family_key_check") {
+        const a = await familyKeyCheckAnswer({ store: kz1.ks, kms: kzKms }, op);
+        checks.push(`${op.family}:${a.state}`);
+        return { ok: true, status: 200, json: async () => a };
+      }
+      if (op?.op !== "family_key" || op.to !== "eu") throw new Error("не тот запрос");
+      const a = await familyKeyAnswer(kz, kzKeys, euPair.publicKey, op);
+      const status = "sealed" in a ? 200 : 409;
+      asked.push({ status, body: JSON.stringify(a) });
+      return { ok: status === 200, status, json: async () => a };
+    });
+    const ask = async (aad: string) => {
+      const [, family, v] = aad.split(":");
+      return client.familyKey("https://kz.example.test", { family: family!, version: Number(v), to: "eu" });
+    };
+    sealedKz = () => {
+      const kms = new SealingKms(kzPair.publicKey, new EnvUnsealer(euPair.privateKey), ask);
+      const keys = new FamilyKeys(kz1.ks, kms);
+      return { store: new EncryptedObjectStore(kz1.raw, { keys, mediaSecret: MEDIA, active: true, region: "kz1" }), keys: { store: kz1.ks, kms, keys, check: (family, version, proof) => client.familyKeyCheck("https://kz.example.test", { family, version, proof }) } };
+    };
+    return { kzKeys, kzStore, client, kz1 };
+  }
+
+  beforeEach(() => {
+    asked = [];
+    checks = [];
+    peerDown = false;
+  });
+  afterEach(() => {
+    sealedKz = null;
+  });
+
+  it("туда и обратно: файлы читаются в обоих регионах, ключ в kz1 перевыпущен под KEK kz1, ни ключей, ни обёрток в журнале", async () => {
+    const { kzStore, kz1 } = setup();
+    const s = await seed();
+    let sealedFirst = false;
+    hook = async (step) => {
+      if (step === "rows") sealedFirst ||= (await kz1.ks.current(s.id)) !== null;
+    };
+    await moveToKz(s);
+    hook = null;
+    expect(sealedFirst).toBe(true);
+    // приёмник открыл запечатанный ключ своим закрытым и перевыпустил под свой KEK
+    expect((await kz1.ks.current(s.id))!.kekId).toBe("kz1-1");
+    for (const f of s.files) expect((await getBytes(kzStore, f.bucket, f.path))!.bytes, f.path).toEqual(f.body);
+
+    // книга открыта на запись в kz1 — её ключ больше никому не отдаётся
+    const before = asked.length;
+    await expect(sealedKz!().keys!.kms.unwrap(new Uint8Array(0), "x", `family-dek:${s.id}:1`)).rejects.toThrow("peer: регион ответил 409");
+    expect(asked.length).toBe(before + 1);
+
+    // новая запись уже в kz1, затем откат: ключ kz1 открывает сам kz1 и отдаёт запечатанным открытым ключом eu
+    const added = new Uint8Array(randomBytes(70_000));
+    await kzStore.put("audio", `${s.id}/a2.webm`, added, { contentType: "audio/webm" });
+    expect((await requestRollback(deps(), s.id, SYSTEM, "test")).ok).toBe(true);
+    await drive();
+    expect(await new SqlRegionIndex(eu).family(s.id)).toMatchObject({ region: "eu" });
+    for (const f of [...s.files, { bucket: "audio", path: `${s.id}/a2.webm`, body: added }]) expect((await getBytes(regions.eu!.store, f.bucket, f.path))!.bytes, f.path).toEqual(f.body);
+    expect((await regions.eu!.ks.current(s.id))!.kekId).toBe("eu-1");
+
+    const sealedParts = asked.filter((a) => a.status === 200).map((a) => (JSON.parse(a.body) as { sealed: string }).sealed);
+    expect(sealedParts.length).toBeGreaterThan(0);
+    const journal = JSON.stringify(await new SqlMoveStore(eu).events((await new SqlMoveStore(eu).latest(s.id))!.id)) + JSON.stringify(logs);
+    for (const p of sealedParts) expect(journal).not.toContain(p.slice(0, 24));
+    expect(journal).not.toMatch(/seal\.|PRIVATE|kek/i);
+  }, 60_000);
+
+  it("регион не отвечает — переезд ждёт и доделывается повтором; ключ всё это время запечатан", async () => {
+    const { kz1 } = setup();
+    const s = await seed();
+    let seen: string | null = null;
+    hook = async (step) => {
+      if (step === "keys") {
+        const row = await kz1.ks.current(s.id);
+        if (row) {
+          seen = row.kekId; // прошлая попытка записала запечатанный ключ и не дождалась ответа
+          peerDown = false;
+        } else peerDown = true;
+      }
+    };
+    await requestFamilyMove(deps(), s.id, "kz1", SYSTEM, "test");
+    await drive();
+    hook = null;
+    expect(seen && isSealedId(seen)).toBe(true);
+    expect((await status(s.id)).state).toBe("old_readonly");
+    expect((await kz1.ks.current(s.id))!.kekId).toBe("kz1-1");
+  }, 60_000);
+
+  it("#1748: перед уничтожением старой копии ключ проверяет сам kz1; не отвечает или ключ не тот — старая копия цела", async () => {
+    const { kz1 } = setup();
+    const s = await seed();
+    await moveToKz(s);
+    // регион молчит: ключ eu не тронут, откат тоже не начинается
+    peerDown = true;
+    expect(await requestRollback(deps(), s.id, SYSTEM, "test")).toMatchObject({ ok: false, reason: "rollback:no_answer" });
+    T += 14 * DAY + 60_000;
+    await drive(T + 3 * 3600_000);
+    await euIntact(s);
+    // ответил, но ключ у него не открывается
+    peerDown = false;
+    const fix = await spoilKey(kz1, s.id);
+    await drive(T + 12 * 3600_000);
+    await euIntact(s);
+    expect(checks).toContain(`${s.id}:differs`);
+    await fix();
+    await drive(T + 2 * DAY);
+    expect(checks).toContain(`${s.id}:same`);
+    expect((await status(s.id)).state).toBe("destroyed");
+    expect(await regions.eu!.ks.current(s.id)).toBeNull();
+    // сам ключ живой семьи kz1 при этом не отдавал
+    expect(asked.filter((a) => a.status === 409)).toHaveLength(0);
+  }, 60_000);
 });

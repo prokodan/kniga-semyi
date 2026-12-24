@@ -108,6 +108,25 @@ function rotationSuite(name: string, make: () => Promise<KeyStore>) {
       expect((await back.forRead(A, 1)).length).toBe(32);
     });
 
+    it("#1748: KMS вернул не ту обёртку — в keystore остаётся прежняя (failed), ключ открывается прежним KEK; повтор доделывает", async () => {
+      const store = await make();
+      const oldKek = kek();
+      const before = new FamilyKeys(store, new EnvKms(oldKek, "env-1"));
+      const was = await before.forWrite(A);
+      await before.ensure(B);
+      const good = new EnvKms(kek(), "env-2", { "env-1": oldKek });
+      // обёртка другого ключа: открывается без ошибки, но внутри не тот DEK; и просто мусор
+      for (const spoil of [async (aad: string) => good.wrap(new Uint8Array(randomBytes(32)), aad), async () => new Uint8Array(randomBytes(60))]) {
+        const bad = Object.assign(Object.create(good), { wrap: (dek: Uint8Array, aad: string) => (aad.includes(A) ? spoil(aad) : good.wrap(dek, aad)) }) as EnvKms;
+        const r = await rewrapKeys(store, bad, { apply: true });
+        expect(r.failed).toBe(1);
+        expect((await store.current(A))!.kekId).toBe("env-1");
+      }
+      expect(same(await new FamilyKeys(store, new EnvKms(oldKek, "env-1")).forRead(A, 1), was.key)).toBe(true);
+      expect(await rewrapKeys(store, good, { apply: true })).toMatchObject({ rewrapped: 1, failed: 0 });
+      expect(same(await new FamilyKeys(store, good).forRead(A, 1), was.key)).toBe(true);
+    });
+
     it("порция по времени — курсор, продолжение доделывает", async () => {
       const store = await make();
       const oldKek = kek();
@@ -166,5 +185,23 @@ describe("ключ при создании семьи", () => {
     const w = await store.current(A);
     expect(await keys.ensure(A)).toBe(1);
     expect(same((await store.current(A))!.wrappedDek, w!.wrappedDek)).toBe(true);
+  });
+});
+
+describe("#1748: новый ключ, обёртка которого не открывается, в keystore не попадает", () => {
+  it("создание и ротация ключа с испорченной обёрткой — ошибка, строки нет, прежний ключ действует", async () => {
+    const good = new EnvKms(kek());
+    let broken = true;
+    const kms = Object.assign(Object.create(good), {
+      wrap: async (dek: Uint8Array, aad: string) => (broken ? good.wrap(new Uint8Array(randomBytes(32)), aad) : good.wrap(dek, aad)),
+    }) as EnvKms;
+    const store = new MemoryKeyStore();
+    await expect(new FamilyKeys(store, kms).ensure(A)).rejects.toThrow();
+    expect(await store.current(A)).toBeNull();
+    broken = false;
+    expect(await new FamilyKeys(store, kms).ensure(A)).toBe(1);
+    broken = true;
+    await expect(new FamilyKeys(store, kms).rotate(A)).rejects.toThrow();
+    expect((await store.current(A))!.keyVersion).toBe(1);
   });
 });

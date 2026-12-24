@@ -4,10 +4,10 @@ import "server-only";
 // индекса созданы без маршрутизации и физически лежат в eu, дозаливка не нужна.
 //
 // Где живёт индекс: глобальная часть = стек eu (область regionIndex, prod: true: Kysely на DATABASE_URL, иначе supabase-js).
-// Решение Данила по #1068 (11.12): выкладка другого региона (DATA_REGION ≠ eu) до запуска kz1 читает глобальный индекс
-// НАПРЯМУЮ — `GLOBAL_INDEX_DATABASE_URL` (глобальная база, роль region_index_reader только на select трёх таблиц индекса),
-// кэш 60 с; не задан — индекса нет (всё eu, предупреждение в /api/health). Копия индекса в базе региона (ADR §3.3) —
-// вместе с запуском kz1 (#1093).
+// С2 (#1093): выкладка другого региона (DATA_REGION ≠ eu) читает КОПИЮ индекса в своей базе (copy.ts); глобальную базу
+// (`GLOBAL_INDEX_DATABASE_URL`, роль region_index_reader только на select) читает лишь задание region_index.copy раз в
+// минуту. Адреса глобальной базы нет — индекса нет (всё eu, предупреждение в /api/health). У региона нет прямого Postgres
+// (DATABASE_URL) — как до С2 (решение по #1068): глобальная база напрямую, кэш 60 с.
 //
 // Ключи — те же HMAC, что в регионе (без новых секретов): ссылка — hashToken(TOKEN_PEPPER) = family_tokens.token_hash;
 // аккаунт — emailHmac(AUTH_PEPPER) = accounts.email_hmac. Поэтому перцы должны совпадать во всех регионах (иначе
@@ -27,8 +27,11 @@ import { tokenConfig } from "../token-service";
 import { parseRegionsSecret, SignedIndexWriter, type IndexWriteOp } from "./signing";
 import { MemoryRegionIndex, ReadOnlyRegionIndex, SqlRegionIndex, SupabaseRegionIndex, type IndexMove, type RegionIndexStore } from "./store";
 
+import { CopiedRegionIndex, copyHealth, refreshIndexCopy, type CopyHealth, type CopyResult } from "./copy";
 import { SqlPayerIndex } from "./payers";
+import type { Db } from "../sql";
 
+export * from "./copy";
 export * from "./payers";
 export * from "./signing";
 export * from "./store";
@@ -41,6 +44,7 @@ const g = globalThis as {
   __regionIndexForTests?: RegionIndexStore | null;
   __regionIndexFetchForTests?: ConstructorParameters<typeof SignedIndexWriter>[2] | null;
   __payerIndexForTests?: SqlPayerIndex | null;
+  __globalIndexDbForTests?: Db | null;
 };
 
 /** Только тесты: подменить fetch подписанной записи индекса из региона (null — обычный fetch). */
@@ -61,9 +65,47 @@ const env = (name: string): string | undefined => process.env[name]?.trim() || u
  * `GLOBAL_INDEX_DATABASE_CA_CERT` — PEM, необязательно). Адреса нет — чтение пустое (всё eu). Адрес никуда не пишется.
  */
 function globalIndexForRegion(): RegionIndexStore {
+  const copy = copyDb();
+  if (copy) return new CopiedRegionIndex(new SqlRegionIndex(copy), signedWriter());
+  const global = globalDb();
+  return new ReadOnlyRegionIndex(global ? new SqlRegionIndex(global) : null, signedWriter());
+}
+
+/** Глобальная база под ролью только на чтение; адреса нет — null. */
+function globalDb(): Db | null {
+  if (g.__globalIndexDbForTests) return g.__globalIndexDbForTests;
   const url = env("GLOBAL_INDEX_DATABASE_URL");
-  const read = url ? new SqlRegionIndex(sqlAt(url, { poolMax: "2", caCert: env("GLOBAL_INDEX_DATABASE_CA_CERT") })) : null;
-  return new ReadOnlyRegionIndex(read, signedWriter());
+  return url ? sqlAt(url, { poolMax: "2", caCert: env("GLOBAL_INDEX_DATABASE_CA_CERT") }) : null;
+}
+
+/** Только тесты: глобальная база индекса (PGlite) вместо GLOBAL_INDEX_DATABASE_URL. null — из окружения. */
+export function setGlobalIndexDbForTests(db: Db | null): void {
+  g.__globalIndexDbForTests = db;
+}
+
+/** С2 (#1093): база региона, где лежит копия индекса. null — выкладка eu, адреса глобальной базы нет или нет своего Postgres. */
+function copyDb(): Db | null {
+  if (hosting.dataRegion() === DEFAULT_DATA_REGION) return null;
+  if (!g.__globalIndexDbForTests && !env("GLOBAL_INDEX_DATABASE_URL")) return null;
+  return sqlFor("regionIndex"); // без региона — своя база выкладки
+}
+
+/** Эта выкладка ведёт копию индекса (задание region_index.copy). */
+export const indexCopyOn = (): boolean => regionIndexOn() && copyDb() !== null;
+
+/** Проход копии (задание region_index.copy). Копии здесь нет — null. */
+export async function runIndexCopy(now?: number): Promise<CopyResult | null> {
+  const [global, local] = [globalDb(), copyDb()];
+  if (!global || !local) return null;
+  const r = await refreshIndexCopy(global, local, { own: hosting.dataRegion(), now });
+  if (r.rows || r.removed) regionCache.clear();
+  return r;
+}
+
+/** Возраст копии для /api/health; выкладка читает не копию — null. */
+export async function indexCopyHealth(now?: number): Promise<CopyHealth | null> {
+  const local = copyDb();
+  return local ? copyHealth(local, now) : null;
 }
 
 /**
@@ -108,13 +150,13 @@ export function regionIndexStore(): RegionIndexStore {
 
 /**
  * А6-2 (#1114 п. 4): глобальный индекс плательщиков. Глобальная часть (eu) — Kysely на DATABASE_URL (запись — переезд);
- * выкладка региона — только чтение через GLOBAL_INDEX_DATABASE_URL (роль region_index_reader). Нет базы — null.
+ * выкладка региона — только чтение: копия (#1093) или GLOBAL_INDEX_DATABASE_URL (роль region_index_reader). Нет базы — null.
  */
 export function payerIndex(): SqlPayerIndex | null {
   if (g.__payerIndexForTests !== undefined && g.__payerIndexForTests !== null) return g.__payerIndexForTests;
   if (hosting.dataRegion() !== DEFAULT_DATA_REGION) {
-    const url = env("GLOBAL_INDEX_DATABASE_URL");
-    return url ? new SqlPayerIndex(sqlAt(url, { poolMax: "2", caCert: env("GLOBAL_INDEX_DATABASE_CA_CERT") })) : null;
+    const db = copyDb() ?? globalDb(); // С2: у региона — из копии
+    return db ? new SqlPayerIndex(db) : null;
   }
   const sql = sqlFor("regionIndex");
   return sql ? new SqlPayerIndex(sql) : null;

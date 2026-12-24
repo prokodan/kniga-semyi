@@ -160,6 +160,8 @@ export class SqlMoneyStore implements MoneyStore {
         // начатую можно вернуть, только если первой главы нет 90 дней (РД-10)
         if (!link.started_at || new Date(link.started_at).toISOString() > daysAgo(CENTER.releaseGiftDays)) return "started" as const;
         const book = link.org_book_id ? await tx.selectFrom("org_books").select(["id", "family_id", "first_chapter_at"]).where("id", "=", link.org_book_id).forUpdate().executeTakeFirst() : undefined;
+        // книга уехала в другой регион: право на неё там, и отсюда его не отозвать
+        if (book?.family_id && (await tx.selectFrom("families").select("id").where("id", "=", book.family_id).where("moved_to", "is not", null).executeTakeFirst())) return "started" as const;
         if (book?.first_chapter_at || (book?.family_id && (await firstChapter(tx, book.family_id)))) return "started" as const;
         if (book) await tx.updateTable("org_books").set({ paid: "none" }).where("id", "=", book.id).execute();
         if (book?.family_id) await revokeRight(tx, book.family_id);

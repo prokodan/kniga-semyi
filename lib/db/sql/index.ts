@@ -8,6 +8,7 @@ import "server-only";
 //
 // Окружение (секреты — только Vercel Env): DATABASE_URL (пулер Supabase, transaction mode, порт 6543),
 // DATABASE_POOL_MAX (по умолчанию 3), DATABASE_CA_CERT (PEM, необязательно). Пояснения — config.ts.
+import { CompiledQuery } from "kysely";
 import { Pool } from "pg";
 import { flag } from "@/lib/flags";
 import { DEFAULT_DATA_REGION, regionEnv } from "@/lib/regions";
@@ -66,6 +67,26 @@ export function sqlAt(url: string, o: { poolMax?: string; caCert?: string } = {}
   let db = map.get(url);
   if (!db) map.set(url, (db = makeDb(url, o.poolMax ?? "2", o.caCert)));
   return db;
+}
+
+/**
+ * С2: Db базы региона для портов, которым передали заглушку вместо supabase-js (lib/db/plain.ts). Области нет: все области
+ * семьи — prod: true. eu — база выкладки (`DATABASE_URL`), другой регион — `<ПРЕФИКС>DATABASE_URL`.
+ */
+export function sqlForRegion(region: string): Db {
+  const db = sqlFor("family", region);
+  if (!db) throw new Error(`Нет прямого подключения к базе региона ${region} (DATABASE_URL)`);
+  return db;
+}
+
+/** С2: `query(text, params)` поверх Kysely — интерфейс очереди jobs на прямом Postgres (lib/jobs/sql-store.ts). */
+export function rawQuery(db: Db): { query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<{ rows: T[] }> } {
+  return {
+    async query<T>(text: string, params: unknown[] = []) {
+      const r = await db.executeQuery<T>(CompiledQuery.raw(text, params));
+      return { rows: r.rows };
+    },
+  };
 }
 
 const logged = new Set<string>();

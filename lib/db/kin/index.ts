@@ -7,6 +7,8 @@ import "server-only";
 //   • Без базы — память процесса (тесты, локальный запуск).
 import { randomUUID } from "node:crypto";
 import { getDbOrNullFor } from "../index";
+import { plainRegion } from "../plain";
+import { sqlForRegion } from "../sql";
 import { familyRegion, openRegionScope, setFamilyRegion } from "../region-scope";
 import { indexTokenHash, regionForToken, regionIndexOn, tokenHmac } from "../region-index";
 import { DEFAULT_DATA_REGION } from "@/lib/regions";
@@ -20,6 +22,7 @@ import { filesEncState } from "../storage/files-enc";
 import { deletionScheduledAt } from "../cabinet";
 import { kinAad, openWith, parseSealed, sealPlain, sealWith, type KinField } from "./fields";
 import { MemoryKinStore, SupabaseKinStore, KinTableMissing, type KinQuestionRow, type KinStore } from "./store";
+import { SqlKinStore } from "./sql";
 import { KIN_MAX_ACTIVE, kinCheckInput, kinVerdict, type KinAsk, type KinInputError } from "@/lib/interview/kin";
 
 export { KinTableMissing, MemoryKinStore };
@@ -41,6 +44,8 @@ export function setKinStoreForTests(s: KinStore | null): void {
 export function kinStore(): KinStore {
   if (g.__kinStoreForTests) return g.__kinStoreForTests;
   const db = getDbOrNullFor(familyRegion());
+  const plain = plainRegion(db); // С2: обычный Postgres без Supabase — Kysely
+  if (plain) return new SqlKinStore(sqlForRegion(plain));
   if (db) return new SupabaseKinStore(db);
   g.__kinMemory ??= new MemoryKinStore();
   return g.__kinMemory;

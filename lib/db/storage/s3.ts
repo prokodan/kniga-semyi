@@ -106,8 +106,10 @@ const isMissing = (e: unknown): boolean => status(e) === 404 || ["NoSuchKey", "N
 const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 /** А4-4 (#1138): If-Match не совпал — 412 PreconditionFailed (409 ConditionalRequestConflict — параллельная условная запись). */
 const isChanged = (e: unknown): boolean => status(e) === 412 || ["PreconditionFailed", "ConditionalRequestConflict"].includes((e as { name?: string })?.name ?? "");
-const fail = (op: string, e: unknown): never => {
-  if (isChanged(e)) throw new ObjectChangedError(op);
+/** Условная запись поверх файла, которого уже нет: настоящий S3 отвечает 404 NoSuchKey, а не 412 (найдено на versitygw, workflow kz1). */
+const isGone = (e: unknown, o?: PutOptions): boolean => o?.ifMatch !== undefined && (e as { name?: string })?.name === "NoSuchKey";
+const fail = (op: string, e: unknown, o?: PutOptions): never => {
+  if (isChanged(e) || isGone(e, o)) throw new ObjectChangedError(op);
   throw new ObjectStoreError(msg(e), op);
 };
 /** Заголовок If-Match: etag в кавычках, как его отдаёт S3 (head их снимает). */
@@ -156,7 +158,7 @@ export class S3ObjectStore implements ObjectStore {
         }),
       );
     } catch (e) {
-      fail("put", e);
+      fail("put", e, o);
     }
   }
 
@@ -203,7 +205,7 @@ export class S3ObjectStore implements ObjectStore {
     } catch (e) {
       await src.cancel(e);
       if (uploadId) await client.send(new sdk.AbortMultipartUploadCommand({ Bucket: this.name(bucket), Key: path, UploadId: uploadId })).catch(() => undefined);
-      fail("put", e);
+      fail("put", e, o);
     }
   }
 

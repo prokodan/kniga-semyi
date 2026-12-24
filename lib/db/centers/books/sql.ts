@@ -3,7 +3,7 @@ import "server-only";
 import { AKNC, isOrgId } from "@/lib/centers/ids";
 import type { BookPlan, OrgBookRow, OrgElderRow } from "@/lib/types";
 import { withTx, type DbOrTx } from "../../sql/core";
-import { ofCenter, volunteersOf } from "../query";
+import { livesHere, ofCenter, volunteersOf } from "../query";
 import { canRecordFrom, logEvent, rowForUpdate, SqlCenterStore, writeEvent } from "../sql";
 import { BOOK_COLS, type CenterActor } from "../types";
 import { answeredBy, canAsk, progressOf, retryAt, type StoryMark } from "./rules";
@@ -84,7 +84,7 @@ export class SqlCenterBooksStore implements CenterBooksStore {
       .selectFrom("org_books")
       .select(["id", "number", "origin", "paid", "detached_at"])
       .where("org_id", "=", orgId)
-      .where((eb) => eb.or([eb("custody", "=", "detached"), eb.and([eb("family_id", "is", null), eb("custody", "<>", "closed")])]))
+      .where((eb) => eb.or([eb("custody", "=", "detached"), eb.and([eb.not(livesHere(eb)), eb("custody", "<>", "closed")])]))
       .orderBy("number", "desc")
       .execute();
     return rows.map((r) => ({ id: r.id, number: r.number, origin: r.origin as GoneBook["origin"], paid: r.paid as GoneBook["paid"], detachedAt: r.detached_at }));
@@ -111,7 +111,7 @@ export class SqlCenterBooksStore implements CenterBooksStore {
   async ask(orgId: string, familyId: string, wants: Wants, by: string | null, actor: CenterActor): Promise<AskResult | null> {
     if (!isOrgId(orgId) || !UUID.test(familyId) || (!wants.staff && !wants.screen)) return null;
     return withTx(this.db, async (tx) => {
-      const f = await tx.selectFrom("families").select("archive_consent").where("id", "=", familyId).executeTakeFirst();
+      const f = await tx.selectFrom("families").select("archive_consent").where("id", "=", familyId).where("moved_to", "is", null).executeTakeFirst();
       // показ у старой книги уже разрешён — просить не о чем, и строку ради отказа не заводим
       if (!f || (f.archive_consent && !(await rowForUpdate(tx, familyId)))) return null;
       const row = await this.actOn(tx, orgId, familyId);
@@ -203,10 +203,10 @@ export class SqlCenterBooksStore implements CenterBooksStore {
     if (!parent) return out;
     const [waiting, books] = await Promise.all([
       this.db.selectFrom("org_elders").select(["id", "parent_person"]).where("org_id", "=", orgId).where("parent_id", "=", parent).where("status", "=", "waiting").execute(),
-      this.db.selectFrom("org_books").select(["id", "family_id", "number", "parent_person"]).where("org_id", "=", orgId).where("parent_id", "=", parent).where("family_id", "is not", null).execute(),
+      this.db.selectFrom("org_books").select(["id", "family_id", "number", "parent_person"]).select((eb) => livesHere(eb).as("here")).where("org_id", "=", orgId).where("parent_id", "=", parent).where("family_id", "is not", null).execute(),
     ]);
     for (const w of waiting) if (w.parent_person) out.set(w.parent_person, { waiting: w.id, bookId: null, familyId: null, number: null });
-    for (const b of books) if (b.parent_person) out.set(b.parent_person, { waiting: null, bookId: b.id, familyId: b.family_id, number: b.number });
+    for (const b of books) if (b.parent_person) out.set(b.parent_person, { waiting: null, bookId: b.id, familyId: b.here ? b.family_id : null, number: b.number });
     return out;
   }
 

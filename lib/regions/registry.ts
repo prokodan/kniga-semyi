@@ -68,6 +68,7 @@ export function activeRegions(): RegionInfo[] {
  */
 export const ADAPTER_ENV: Record<AdapterKind, { keys: readonly string[]; required: readonly string[] }> = {
   // База: PostgREST (Supabase-совместимый) + прямой Postgres для Kysely (А3в) и очереди jobs (А2б).
+  // С2: можно и без PostgREST — DATABASE_URL и STORAGE_DRIVER=s3 вместо SUPABASE_* (isPlainRegion).
   database: { keys: ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "DATABASE_URL", "DATABASE_POOL_MAX", "DATABASE_CA_CERT"], required: ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"] },
   // Файлы: порт ObjectStore (А3а); STORAGE_DRIVER=supabase — тот же проект, s3 — S3_*.
   storage: {
@@ -116,8 +117,18 @@ export function regionEnvSource(region: RegionInfo, src: Source): Source {
   return out;
 }
 
+/**
+ * С2: регион без Supabase — обычный Postgres (`<ПРЕФИКС>DATABASE_URL`) и файлы в S3 (`<ПРЕФИКС>STORAGE_DRIVER=s3`), пары
+ * `SUPABASE_*` нет. Такой регион настроен: все области lib/db идут Kysely (lib/db/plain.ts).
+ */
+export function isPlainRegion(region: RegionInfo, src: Source): boolean {
+  const supabase = regionEnv(region, "SUPABASE_URL", src) && regionEnv(region, "SUPABASE_SERVICE_ROLE_KEY", src);
+  return !supabase && Boolean(regionEnv(region, "DATABASE_URL", src)) && regionEnv(region, "STORAGE_DRIVER", src)?.toLowerCase() === "s3";
+}
+
 /** Каких обязательных переменных не хватает региону (имена, без значений). Пусто — регион настроен. */
 export function missingRegionEnv(region: RegionInfo, src: Source): string[] {
+  if (isPlainRegion(region, src)) return []; // С2: вместо SUPABASE_* — DATABASE_URL и S3
   const missing: string[] = [];
   for (const { required } of Object.values(ADAPTER_ENV)) {
     for (const key of required) if (!regionEnv(region, key, src)) missing.push(regionEnvName(region, key));

@@ -12,6 +12,7 @@
 //            до появления переменной в Vercel закрыло бы вход всем семьям.
 import { randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { plainSql } from "./plain";
 import { env } from "@/lib/env";
 import {
   derivedLinkToken,
@@ -429,7 +430,13 @@ export async function tokenHealth(db: SupabaseClient | null): Promise<TokenHealt
   const pepper = parsePepper(raw);
   let table: TokenHealth["table"] = "not_configured";
   if (db) {
-    const { error } = await db.from("family_tokens").select("id").limit(1);
+    const sql = await plainSql(db); // С2: обычный Postgres без Supabase
+    const { error } = sql
+      ? await sql.selectFrom("family_tokens").select("id").limit(1).execute().then(
+          () => ({ error: null }),
+          (e: { code?: string }) => ({ error: { code: e.code } }),
+        )
+      : await db.from("family_tokens").select("id").limit(1);
     table = !error ? "ok" : error.code === "PGRST205" || error.code === "42P01" ? "missing" : "error";
   }
   const out: TokenHealth = {

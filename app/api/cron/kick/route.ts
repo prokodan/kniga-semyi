@@ -1,5 +1,5 @@
 import { fireAlerts } from "@/lib/bot/fire";
-import { env, isSupabaseConfigured } from "@/lib/env";
+import { env, isDatabaseConfigured } from "@/lib/env";
 import { jobsOn, LEGACY_SILENT } from "@/lib/jobs/client";
 import { dueChapters } from "@/lib/book/assemble/job";
 import { getDb } from "@/lib/db";
@@ -32,7 +32,7 @@ async function handle(req: Request) {
   // audiobook.sweep, payments.reconcile…), без сводок и тревог бота (они дублировались бы с продом) и без писем.
   // В проде — как раньше: молчит, работу ведёт /api/cron/tick.
   if (legacySilent && appEnv() !== "preview") return json(LEGACY_SILENT);
-  if (!isSupabaseConfigured()) return json({ error: "not_configured", message: "Supabase не настроен" }, 503);
+  if (!isDatabaseConfigured()) return json({ error: "not_configured", message: "база не настроена" }, 503);
   if (legacySilent) {
     try {
       const { ok: done, ...rest } = await tickOnce({ origin: new URL(req.url).origin, depth: 0, schedule: PREVIEW_SCHEDULE, source: "kick→tick" });

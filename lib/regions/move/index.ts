@@ -3,6 +3,8 @@
 // Флаг regions_v1: выключен — переезд не запрашивается и задание не берётся (маршрутизация читала бы eu).
 import { can, type Actor } from "@/lib/authz";
 import { familyCounts, familyExists } from "@/lib/db/move/rows";
+import { centerKeeps } from "./center";
+import { liveKeyProblem } from "./keys";
 import type { MoveRow } from "@/lib/db/move/store";
 import { MOVE_TABLES } from "@/lib/db/move/tables";
 import type { EnqueueSpec, JobDef } from "@/lib/jobs/types";
@@ -73,6 +75,17 @@ export function toStatus(m: MoveRow, now: number): MoveStatus {
   };
 }
 
+/** К1 (#1819): книга у центра. Её регион сейчас недоступен — ответит preflight (там же своя причина). */
+async function centerHolds(d: MoveDeps, familyId: string, from: string): Promise<boolean> {
+  let db;
+  try {
+    db = d.region(from).db;
+  } catch {
+    return false;
+  }
+  return centerKeeps(d, db, familyId);
+}
+
 /** Где семья сейчас: family_index, строки нет — eu (всё созданное до индекса физически в eu). */
 async function currentRegion(d: MoveDeps, familyId: string): Promise<string> {
   return (await d.index.family(familyId))?.region ?? "eu";
@@ -96,6 +109,7 @@ export async function requestFamilyMove(d: StartDeps, familyId: string, toRegion
   if (active) return { ok: true, status: toStatus(active, d.now()), created: false };
   const from = await currentRegion(d, F);
   if (from === toRegion) return refuse("preflight:same_region");
+  if (await centerHolds(d, F, from)) return refuse("preflight:center");
   const last = await d.moves.lastSwitchedAt(F);
   if (last && d.now() - Date.parse(last) < MOVE_COOLDOWN_MS) return refuse("preflight:cooldown");
   const row = await d.moves.create({ familyId: F, from, to: toRegion, actorKind: actor.kind, requestCode });
@@ -120,6 +134,13 @@ export async function requestRollback(d: StartDeps, familyId: string, actor: Act
   if (can(actor, { action: "move", family: { id: F } }) !== "ok") return refuse("preflight:actor");
   const m = await d.moves.active(F);
   if (!m || !toStatus(m, d.now()).canRollback) return refuse("rollback:not_possible");
+  // #1748: откат начинается с уборки прежней копии — если ключ в новом регионе не открывается, она единственная читаемая
+  try {
+    if (await liveKeyProblem(d.region(m.from).keys, d.region(m.to).keys, F)) return refuse("rollback:key");
+  } catch (e) {
+    d.log?.(`[move] ${short(m.id)}: откат не начат — ключ не проверен (${e instanceof Error ? e.message.slice(0, 80) : "ошибка"})`);
+    return refuse("rollback:no_answer");
+  }
   const next = await d.moves.update(
     m,
     { chain: "rb", rollback: true, state: "copying", step: "lock", cursor: {}, lockedAt: null },
@@ -165,6 +186,7 @@ export async function planFamilyMove(d: StartDeps, familyId: string, toRegion: s
     return { ...base, verdict: `preflight:${e instanceof RegionUnavailable ? e.code : "target_unavailable"}` };
   }
   if (!(await familyExists(src.db, F))) return { ...base, verdict: "preflight:no_family" };
+  if (await centerKeeps(d, src.db, F)) return { ...base, verdict: "preflight:center" };
   const active = await d.moves.active(F);
   return {
     ...base,

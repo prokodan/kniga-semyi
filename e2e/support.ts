@@ -1,6 +1,7 @@
 // Помощники e2e (I13): тестовые аудио, заглушка микрофона, вход по PIN.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { E2E_ENV } from "./env";
+import { pgQuery, plainDb } from "./plain-db";
 
 export { E2E_ENV };
 
@@ -170,8 +171,14 @@ export async function familyIdByName(name: string): Promise<string> {
  * families.access_token (семьи, вставленные тестом напрямую). Открытого токена у семей с /start в базе нет.
  */
 export async function familyIdByToken(token: string): Promise<string> {
-  const { createClient } = await import("@supabase/supabase-js");
   const { hashToken } = await import("../lib/db/token-core");
+  // С2: сайт на обычном Postgres (workflow kz1)
+  if (plainDb()) {
+    const [row] = await pgQuery<{ family_id: string }>("select family_id from public.family_tokens where token_hash = $1", [hashToken(token, E2E_ENV.TOKEN_PEPPER)]);
+    if (!row) throw new Error("e2e: семья по ссылке не найдена");
+    return row.family_id;
+  }
+  const { createClient } = await import("@supabase/supabase-js");
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) throw new Error("e2e: нужны NEXT_PUBLIC_SUPABASE_URL и SUPABASE_SERVICE_ROLE_KEY (локальный supabase)");
