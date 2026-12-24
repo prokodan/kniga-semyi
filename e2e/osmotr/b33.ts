@@ -2,13 +2,13 @@
 // поэтому центры, книги, баланс и сдвиг сроков заводятся прямо в ней. Имена, почты и центры выдуманы, код чата — в названии.
 import { existsSync, readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { test, type BrowserContext, type Page } from "@playwright/test";
+import { test, type BrowserContext, type Locator, type Page } from "@playwright/test";
 import { emailHmac } from "../../lib/auth/core";
 import { centerLinkToken } from "../../lib/db/token-core";
 import { LIFE_BLOCKS } from "../../lib/types";
 import { bookFromTablet, pairTablet } from "../centers-books-support";
 import { addMember, db, must, newCenter } from "../centers-support";
-import { E2E_ENV } from "../support";
+import { adminLogin, E2E_ENV } from "../support";
 import { expect, type Osm } from "./stand";
 
 export { bookFromTablet, db, E2E_ENV, expect, must, pairTablet };
@@ -151,4 +151,27 @@ export async function where(page: Page, path: string): Promise<string> {
   const res = await page.goto(path);
   const at = new URL(page.url()).pathname;
   return `${res?.status() ?? 0}${at === path.split("?")[0] ? "" : ` → ${at}`}`;
+}
+
+/** Нажать кнопку серверного действия и дождаться ответа. Отдаёт плашки «ок» и «ошибка», которые видит человек. */
+export async function press(page: Page, button: Locator): Promise<string> {
+  const post = page.waitForResponse((r) => r.request().method() === "POST" && r.url().startsWith(base()), { timeout: 20_000 });
+  await button.click();
+  await post;
+  await page.waitForLoadState("networkidle").catch(() => undefined);
+  await page.waitForTimeout(400);
+  return says(page);
+}
+export async function says(page: Page): Promise<string> {
+  const all = await page.locator("main .border-success, main .border-danger, main [role=alert]").allInnerTexts();
+  return [...new Set(all.map((t) => t.replace(/\s+/g, " ").trim()).filter(Boolean))].join(" | ").slice(0, 400) || "(плашки нет)";
+}
+export const seen = async (p: Page, sel = "main", n = 400) => (await p.locator(sel).first().innerText()).replace(/\s+/g, " ").slice(0, n);
+export const staffRow = async (mail: string) => (await must<{ id: string; role: string; active: boolean }[]>("сотрудник", db().from("staff").select("id, role, active").eq("email_hmac", emailHmac(E2E_ENV.AUTH_PEPPER, mail))))[0];
+/** Вход по запасному PIN в своём окне. */
+export async function byPin(osm: Osm, path = "/admin"): Promise<Page> {
+  const p = await osm.person();
+  await adminLogin(p, "/admin");
+  await p.goto(path);
+  return p;
 }
