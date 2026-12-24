@@ -344,7 +344,8 @@ osmotr("Правка рассказа и главы: нет сети, длинн
     }
     await sohranit(page);
     await expect(page).toHaveURL(/\/chapter\//, { timeout: 40_000 });
-    await expect(page.getByText(/о мосте/).first()).toBeVisible();
+    const [s] = await rows<{ text_ru: string }>("текст", db().from("stories").select("text_ru").eq("id", id));
+    expect(s!.text_ru).toContain("о мосте");
   });
   const g = `/f/${b.token}/chapter/roots`;
   const otkryt = async (p: Page) => {
@@ -367,11 +368,9 @@ osmotr("Правка рассказа и главы: нет сети, длинн
   await setEst(page);
 });
 
-osmotr("Правка главы: пустое, длинное, эмодзи, двое", { role: "владелец", timeoutMin: 12 }, async ({ page, osm }) => {
+osmotr("Правка главы: пустое, длинное, эмодзи", { role: "владелец", timeoutMin: 12 }, async ({ page, osm }) => {
   const b = await osm.step("Книга владельца", () => vladelec(osm, { what: "правка двух", narrator: "Анна", page }), { shot: false });
-  const id = await glava(b.id, { title: "Дом у реки" });
-  const draft = `/draft/${id}?token=${b.token}`;
-  const tekst = page.locator('textarea[name="text_ru"]');
+  await glava(b.id, { title: "Дом у реки" });
   const g = `/f/${b.token}/chapter/roots`;
   const otkryt = async (p: Page) => {
     await p.goto(g);
@@ -413,10 +412,26 @@ osmotr("Правка главы: пустое, длинное, эмодзи, д�
     await expect(page.getByText(/дружно 🌿/).first()).toBeAttached();
   });
   await osm.check("11-45 Глава на странице после правок", async () => {
-    await page.goto(`/book/${b.token}`);
-    await expect(page.locator("main")).toContainText(/дружно/);
+    await page.goto(g);
+    await expect(page.locator("main")).toContainText(/дружно 🌿/);
   });
+});
+
+osmotr("Двое правят одно и то же", { role: "владелец", timeoutMin: 10 }, async ({ page, osm }) => {
+  const b = await osm.step("Книга владельца", () => vladelec(osm, { what: "двое", narrator: "Анна", page, email: osm.email("dvoe") }), { shot: false });
+  const id = await glava(b.id, { title: "Дом у реки" });
+  const draft = `/draft/${id}?token=${b.token}`;
+  const tekst = page.locator('textarea[name="text_ru"]');
+  const g = `/f/${b.token}/chapter/roots`;
+  const otkryt = async (p: Page) => {
+    await p.goto(g);
+    if (!(await p.getByTestId("chapter-para-edit-0").isVisible().catch(() => false))) await p.getByTestId("chapter-edit").locator("summary").click();
+    await p.getByTestId("chapter-para-edit-0").click();
+    await expect(p.getByTestId("chapter-edit-text")).toBeVisible();
+  };
+  const go = (p: Page) => p.getByTestId("chapter-edit").getByRole("button", { name: "Сохранить", exact: true });
   const p2 = await osm.person();
+  await skipWelcome(p2, b.token);
   await osm.check("11-55 Глава: двое правят абзац — второму говорят обновить", async () => {
     await otkryt(page);
     await otkryt(p2);

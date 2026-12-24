@@ -6,8 +6,10 @@ import { expect, osmotr } from "../stand";
 
 osmotr("Суперадмин: деньги дважды и старый код", { role: "суперадмин", timeoutMin: 14 }, async ({ page, osm }) => {
   const sa = osm.email("sa");
+  // вторая попытка: суперадмин первой остался бы в базе, и запасной PIN не пустил бы его завести
+  await must("прежние суперадмины", db().from("staff").delete().eq("role", "superadmin"));
   const org = await newCenter(`Б3-2 Центр ${osm.device}`);
-  await must("счёт", db().from("org_invoices").insert({ org_id: org, lines: [{ unit: "book", n: 3, price: 11_920, sum: 35_760 }], total_kzt: 35_760, demo: true, idem: crypto.randomUUID() }));
+  await must("счёт", db().from("org_invoices").insert({ org_id: org, lines: [{ sku: "center.book", title: "Книга", qty: 3, unitKzt: 11_920, totalKzt: 35_760 }], total_kzt: 35_760, demo: true, idem: crypto.randomUUID() }));
   await osm.step("Суперадмин заведён и вошёл", async () => {
     await admin(page);
     await page.goto("/admin/staff");

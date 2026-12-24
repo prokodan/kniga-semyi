@@ -85,6 +85,25 @@ osmotr("Нет сети и двойное нажатие: язык, аудиок
   await bezSeti("11-27", "Книга", () => naOplatu(page, T), nazhat("checkout-pay"), () => page.waitForURL(/\/extras\/[^/?]+\?paid=1/), "")();
   // до языка: пока главы переводятся, сказка закрыта (#1944)
   await bezSeti("11-28", "Сказка", async () => void (await page.goto(`/checkout/${T}/plan`)), nazhat("tale-buy"), () => page.waitForURL(/tale=ok/), "extra.tale")();
+  await osm.check("11-28 Сказка написана", async () => {
+    await page.goto(`/extras/${T}/tale2`);
+    await page.getByRole("button", { name: "Написать сказку" }).click();
+    await expect(page.getByAltText("Обложка сказки")).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByText(/Рисуем картинки/)).toHaveCount(0, { timeout: 90_000 });
+  });
+  await osm.check("11-28 «Написать заново» дважды: лимит потрачен один раз", async () => {
+    let n = 0;
+    page.on("request", (r) => {
+      if (r.method() === "POST" && r.url().includes("/api/extras/tale")) n++;
+    });
+    await page.getByRole("button", { name: "Написать заново" }).click();
+    await page.getByRole("button", { name: "Да, написать заново" }).dblclick();
+    await page.waitForTimeout(3_000);
+    await expect(page.getByAltText("Обложка сказки")).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByText(/окончательн/i).first()).toBeVisible({ timeout: 90_000 });
+    osm.note(`запросов: ${n}`);
+    expect((await vidno(page, ANGL)).length).toBe(0);
+  });
   await bezSeti("11-27", "Язык", async () => {
     await page.goto(`/checkout/${T}/lang?add=kk`);
     await page.getByRole("checkbox").last().check();
@@ -109,26 +128,6 @@ osmotr("Нет сети и двойное нажатие: язык, аудиок
   await osm.check("11-08 «Мои заказы»: по одной строке на покупку", async () => {
     await page.goto("/account/orders");
     osm.note(`оплачено заказов: ${(await oplachennye(b.id)).length}`);
-  });
-
-  await osm.step("11-28 Сказка написана", async () => {
-    await page.goto(`/extras/${T}/tale2`);
-    await page.getByRole("button", { name: "Написать сказку" }).click();
-    await expect(page.getByAltText("Обложка сказки")).toBeVisible({ timeout: 90_000 });
-    await expect(page.getByText(/Рисуем картинки/)).toHaveCount(0, { timeout: 90_000 });
-  });
-  await osm.check("11-28 «Написать заново» дважды: лимит потрачен один раз", async () => {
-    let n = 0;
-    page.on("request", (r) => {
-      if (r.method() === "POST" && r.url().includes("/api/extras/tale")) n++;
-    });
-    await page.getByRole("button", { name: "Написать заново" }).click();
-    await page.getByRole("button", { name: "Да, написать заново" }).dblclick();
-    await page.waitForTimeout(3_000);
-    await expect(page.getByAltText("Обложка сказки")).toBeVisible({ timeout: 90_000 });
-    await expect(page.getByText(/окончательн/i).first()).toBeVisible({ timeout: 90_000 });
-    osm.note(`запросов: ${n}`);
-    expect((await vidno(page, ANGL)).length).toBe(0);
   });
 });
 

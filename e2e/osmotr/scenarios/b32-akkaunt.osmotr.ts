@@ -357,11 +357,27 @@ osmotr("Безопасность: сессии и смена почты", { role
     await page.getByRole("button", { name: /Не менять/ }).click();
     await expect(page.getByTestId("change-email-open")).toBeVisible();
   });
+});
+
+osmotr("Смена почты: верные коды", { role: "владелец", timeoutMin: 10 }, async ({ page, osm }) => {
+  const b = await osm.step("Книга владельца", () => vladelec(osm, { what: "новая почта", narrator: "Анна", page, email: osm.email("staraya") }), { shot: false });
+  const nova = osm.email("novaya2");
+  const idA = await akk(b.email);
+  const kody = async () => {
+    const dev = page.getByTestId("dev-change-codes");
+    await expect(dev).toBeVisible();
+    const [a, c] = (await dev.locator("strong").allTextContents()).map((x) => x.trim());
+    osm.secret(a!);
+    osm.secret(c!);
+    return [a!, c!] as const;
+  };
   const p4 = await osm.person();
   await osm.login(b.email, p4);
   await osm.step("9-20 Оба кода верные: почта новая", async () => {
-    await zhdat();
-    await smena(nova);
+    await page.goto("/account/security");
+    await page.getByTestId("change-email-open").click();
+    await page.getByTestId("change-email-input").fill(nova);
+    await page.getByTestId("change-email-send").click();
     const [a, c] = await kody();
     await page.getByTestId("change-email-old-code").fill(a);
     await page.getByTestId("change-email-new-code").fill(c);

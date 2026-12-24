@@ -79,8 +79,8 @@ osmotr("Мои книги: пусто, одна, две, чужая", { role: "�
     }, { page: p });
   }
   await uchastnik(osm.email("editor"), b.id, "viewer");
+  const other = await osm.person();
   await osm.check("3-01 Карточки двух книг в разных ролях", async () => {
-    const other = await osm.person();
     const mail = osm.email("dve");
     await osm.login(mail, other);
     const own = await eshche(osm, { what: "Своя", narrator: "Своя Вымышленная", page: other, email: mail });
@@ -91,8 +91,10 @@ osmotr("Мои книги: пусто, одна, две, чужая", { role: "�
     expect(roles.sort()).toEqual(["editor", "owner"]);
     await other.waitForTimeout(500);
     await other.locator(`[data-family="${own.id}"]`).getByTestId("account-book-open").click();
-    await expect(other).toHaveURL(new RegExp(own.token));
-  });
+    // кабинет ведёт по личной ссылке владельца, она не та, что в /start: сверяем саму книгу
+    await expect(other).toHaveURL(/\/f\//);
+    await expect(other.getByText(/Своя/).first()).toBeAttached();
+  }, { page: other });
   await osm.check("3-01 Две свои книги: имя, фото, название, роль, главы", async () => {
     await page.goto("/account");
     await expect(page.getByTestId("account-book")).toHaveCount(2);
