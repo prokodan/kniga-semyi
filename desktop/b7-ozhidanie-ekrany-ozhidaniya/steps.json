@@ -1,0 +1,108 @@
+{
+ "scenario": "Экраны ожидания",
+ "file": "b7-ozhidanie",
+ "role": "семья",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Рассказ готовится · обычно · раз 1",
+   "status": "прошёл",
+   "ms": 2636,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "01-rasskaz-gotovitsya-obychno-raz-1.jpg"
+   ],
+   "remarks": [
+    "ЖДЁМ {\"n\":\"Рассказ готовится\",\"rezhim\":\"обычно\",\"raz\":1,\"idet\":[\"pulse 2000 мс ∞ <span> 28×28\"]}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Рассказ отправлен, ждём вопрос · обычно · раз 1",
+   "status": "упал",
+   "ms": 40288,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "02-rasskaz-otpravlen-zhdem-vopros-obychno-r-upal.jpg",
+    "02-rasskaz-otpravlen-zhdem-vopros-obychno-r-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 40000ms exceeded.\nCall log:\n  - waiting for locator('input[type=\"file\"]')\n"
+  },
+  {
+   "n": 3,
+   "title": "Рассказ готовится · обычно · раз 2",
+   "status": "прошёл",
+   "ms": 2124,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЖДЁМ {\"n\":\"Рассказ готовится\",\"rezhim\":\"обычно\",\"raz\":2,\"idet\":[\"pulse 2000 мс ∞ <span> 28×28\"]}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Рассказ отправлен, ждём вопрос · обычно · раз 2",
+   "status": "упал",
+   "ms": 40119,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 40000ms exceeded.\nCall log:\n  - waiting for locator('input[type=\"file\"]')\n"
+  },
+  {
+   "n": 5,
+   "title": "Рассказ готовится · меньше движения · раз 1",
+   "status": "прошёл",
+   "ms": 2120,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "05-rasskaz-gotovitsya-men-she-dvizheniya-ra.jpg"
+   ],
+   "remarks": [
+    "ЖДЁМ {\"n\":\"Рассказ готовится\",\"rezhim\":\"меньше движения\",\"raz\":1,\"idet\":[\"pulse 2000 мс ∞ <span> 28×28\"]}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Рассказ отправлен, ждём вопрос · меньше движения · раз 1",
+   "status": "упал",
+   "ms": 40113,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "06-rasskaz-otpravlen-zhdem-vopros-men-she-d-upal.jpg",
+    "06-rasskaz-otpravlen-zhdem-vopros-men-she-d-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 40000ms exceeded.\nCall log:\n  - waiting for locator('input[type=\"file\"]')\n"
+  },
+  {
+   "n": 7,
+   "title": "Рассказ готовится · меньше движения · раз 2",
+   "status": "прошёл",
+   "ms": 2113,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ЖДЁМ {\"n\":\"Рассказ готовится\",\"rezhim\":\"меньше движения\",\"raz\":2,\"idet\":[\"pulse 2000 мс ∞ <span> 28×28\"]}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Рассказ отправлен, ждём вопрос · меньше движения · раз 2",
+   "status": "упал",
+   "ms": 40109,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.waitFor: Timeout 40000ms exceeded.\nCall log:\n  - waiting for locator('input[type=\"file\"]')\n"
+  }
+ ],
+ "books": [],
+ "site": []
+}
