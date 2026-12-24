@@ -1,0 +1,28 @@
+{
+ "scenario": "10-50 Промокоды глазами лаборатории",
+ "file": "b33-a-promo",
+ "role": "лаборатория",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Список виден, создать нельзя",
+   "status": "прошёл",
+   "ms": 830,
+   "page": "/admin/promo",
+   "shots": [
+    "01-spisok-viden-sozdat-nel-zya.jpg",
+    "01-spisok-viden-sozdat-nel-zya-ves.jpg"
+   ],
+   "remarks": [
+    "Нет прав или сессия истекла — войдите в /admin ещё раз."
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}

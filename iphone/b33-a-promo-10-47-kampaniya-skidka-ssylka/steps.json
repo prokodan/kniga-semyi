@@ -1,0 +1,165 @@
+{
+ "scenario": "10-47 Кампания: скидка, ссылка, лимит, срок, бюджет, первая покупка",
+ "file": "b33-a-promo",
+ "role": "оператор",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Пустой раздел или список",
+   "status": "прошёл",
+   "ms": 109,
+   "page": "/admin/promo",
+   "shots": [
+    "01-pustoy-razdel-ili-spisok.jpg",
+    "01-pustoy-razdel-ili-spisok-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Создать кампанию −20 %, лимит 1",
+   "status": "прошёл",
+   "ms": 1101,
+   "page": "/admin/promo",
+   "shots": [
+    "02-sozdat-kampaniyu-20-limit-1.jpg",
+    "02-sozdat-kampaniyu-20-limit-1-ves.jpg"
+   ],
+   "remarks": [
+    "после «Скопировать ссылку»: Кампания «Б3-3 лимит» создана. Код: B33AU64MY Ссылка скопирована ✓"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Ссылка кампании ставит код на оплате",
+   "status": "прошёл",
+   "ms": 1657,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "03-ssylka-kampanii-stavit-kod-na-oplate.jpg",
+    "03-ssylka-kampanii-stavit-kod-na-oplate-ves.jpg"
+   ],
+   "remarks": [
+    "адрес после ссылки: /; Начать Меню СЕМЕЙНЫЕ ИСТОРИИ ГОЛОСОМ Голос старших — в книге, которую передают дальше Бабушка или дедушка рассказывают на своём языке — так, как привыкли говорить дома. Мы собираем главы от первого ли"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Экран по ссылке кампании",
+   "status": "прошёл",
+   "ms": 1,
+   "page": "/",
+   "shots": [
+    "04-ekran-po-ssylke-kampanii.jpg",
+    "04-ekran-po-ssylke-kampanii-ves.jpg"
+   ],
+   "remarks": [
+    "Промокод −20 %\n−2 580 ₸ → 10 320 ₸"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Оплата с кодом, счётчик вырос",
+   "status": "прошёл",
+   "ms": 306,
+   "page": "/admin/promo",
+   "shots": [
+    "05-oplata-s-kodom-schetchik-vyros.jpg",
+    "05-oplata-s-kodom-schetchik-vyros-ves.jpg"
+   ],
+   "remarks": [
+    "Б3-3 личные действует личные · −3 000 ₸ · все покупки Использовано: 0 из 2 · кодов: 2 · без срока Выключить"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Лимит 1: вторая семья",
+   "status": "прошёл",
+   "ms": 1305,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "06-limit-1-vtoraya-sem-ya.jpg",
+    "06-limit-1-vtoraya-sem-ya-ves.jpg"
+   ],
+   "remarks": [
+    "«Код не подошёл»; итог 12 900 ₸; кнопка «Оплатить (демо)»"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Срок вышел",
+   "status": "прошёл",
+   "ms": 3578,
+   "page": "/admin/promo",
+   "shots": [
+    "07-srok-vyshel.jpg",
+    "07-srok-vyshel-ves.jpg"
+   ],
+   "remarks": [
+    "пока действует: «Промокод −20 % → −2 580 ₸»; итог 10 320 ₸; кнопка «Оплатить (демо)»",
+    "срок вышел: «Код не подошёл»; итог 12 900 ₸; кнопка «Оплатить (демо)»",
+    "Б3-3 срок срок вышел кампания · −20 % · все покупки Использовано: 0 из 50 · кодов: 1 · до 23.12.26, 22:41 B33DM2R4C Скопировать ссылку Выключить"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Бюджет исчерпан",
+   "status": "упал",
+   "ms": 2183,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "08-byudzhet-ischerpan-upal.jpg",
+    "08-byudzhet-ischerpan-upal-ves.jpg"
+   ],
+   "remarks": [
+    "бюджет 100 ₸, скидка больше: «Промокод −20 % → −2 580 ₸»; итог 10 320 ₸; кнопка «Оплатить (демо)»"
+   ],
+   "error": "expect(received).toContain(expected) // indexOf\n\nExpected substring: \"не подошёл\"\nReceived string:    \"«Промокод −20 % → −2 580 ₸»; итог 10 320 ₸; кнопка «Оплатить (демо)»\""
+  },
+  {
+   "n": 9,
+   "title": "Только первая покупка семьи",
+   "status": "прошёл",
+   "ms": 3372,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "09-tol-ko-pervaya-pokupka-sem-i.jpg",
+    "09-tol-ko-pervaya-pokupka-sem-i-ves.jpg"
+   ],
+   "remarks": [
+    "семья без покупок: «Промокод −20 % → −2 580 ₸»; итог 10 320 ₸; кнопка «Оплатить (демо)»",
+    "семья с покупкой, что продаётся: digital-2, digital-3, print-1, print-2, langs-current, langs-change, audiobook-base-ru, tale2",
+    "семья с покупкой: «Код не подошёл»; итог 29 580 ₸; кнопка «Оплатить (демо)»"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Неверные поля формы",
+   "status": "прошёл",
+   "ms": 2413,
+   "page": "/admin/promo",
+   "shots": [
+    "10-nevernye-polya-formy.jpg",
+    "10-nevernye-polya-formy-ves.jpg"
+   ],
+   "remarks": [
+    "скидка 150 %: Процент — от 1 до 100",
+    "скидка словами: Скидка — целое число.",
+    "занятый код: Такой код уже есть — придумайте другой",
+    "остались кампании: Б3-3 дубль, Б3-3 сто процентов нельзя, Б3-3 печать можно, Б3-3 первая, Б3-3 бюджет, Б3-3 подарок, Б3-3 письмо, Б3-3 срок, Б3-3 личные, Б3-3 лимит"
+   ]
+  }
+ ],
+ "books": [
+  "df9c3456",
+  "b8894d45"
+ ],
+ "site": [
+  "консоль: Failed to load resource: the server responded with a status of 400 (Bad Request)"
+ ]
+}
