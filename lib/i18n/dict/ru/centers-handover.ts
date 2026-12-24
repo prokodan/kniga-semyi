@@ -101,7 +101,6 @@ export const centersHandover = {
   "ch.hand.link": "Ссылка для семьи",
   "ch.hand.copy": "Скопировать",
   "ch.hand.copied": "Скопировано ✓",
-  "ch.hand.wa": "WhatsApp",
   "ch.hand.wa.text": "Книга готова, её можно забрать. Откройте ссылку и войдите почтой: {url}",
   "ch.hand.mail": "Почта семьи",
   "ch.hand.mail.btn": "Отправить письмо",

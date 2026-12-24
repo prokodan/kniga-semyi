@@ -14,6 +14,7 @@ import type { Db } from "@/lib/db/sql/core";
 import { migratedPglite, pgliteDb } from "@/lib/db/sql/testing/pglite";
 import { centerRows, ofCenter, shownIn } from "./query";
 import { SqlCenterBooksStore } from "./books";
+import { SqlHandoverStore } from "./handover/sql";
 import { SqlCenterStore } from "./sql";
 import { A, B, ORGS, seedWorld, type World } from "./testing/world";
 
@@ -112,6 +113,28 @@ describe("три центра: каждый видит только свои к�
         }
     }
     expect((await pg.query("select 1 from kiosk_volunteers where not active")).rows).toEqual([]);
+  });
+
+  it("Ц6: передать, отозвать, подтвердить и увидеть передачу чужой книги нельзя", async () => {
+    const store = new SqlHandoverStore(db);
+    const make = (org: string, f: string) =>
+      store.open(org, { id: crypto.randomUUID(), kind: "card", tokenHmac: crypto.randomUUID().replaceAll("-", "").repeat(2), familyIds: [f], by: null, expiresAt: new Date(Date.now() + 60_000).toISOString(), actor });
+    for (const org of ORGS) {
+      const made = await make(org, w.of(org)[0]!);
+      if (made.r !== "ok") throw new Error(made.r);
+      const h = made.view.row.id;
+      for (const other of ORGS.filter((o) => o !== org)) {
+        expect(await store.latest(other, w.of(org)[0]!)).toBeNull();
+        expect(await store.revoke(other, h, actor)).toBe(false);
+        expect(await store.refuse(other, h, null, actor)).toBeNull();
+        expect((await store.confirm(other, h, null, actor)).r).not.toBe("done");
+      }
+      expect(await store.revoke(org, h, actor)).toBe(true);
+      for (const id of ALL.filter((x) => w.books.find((b) => b.id === x)!.org !== org)) {
+        expect((await make(org, id)).r).toBe("not_found");
+        expect(await store.linked(org, id)).toEqual([]);
+      }
+    }
   });
 
   it("чужую карточку не открыть и чужое согласие не сменить", async () => {

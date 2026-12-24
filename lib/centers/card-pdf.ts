@@ -14,6 +14,7 @@ const MM = 72 / 25.4;
 /** Размер A6 в пунктах */
 export const CARD_SIZE = [105 * MM, 148 * MM] as const;
 const QR = 52 * MM;
+const PAD = 9 * MM;
 // Печать: те же оттенки, что в книге v3 (токены walnut, ink-soft и line из app/globals.css)
 const INK = "#2b1b12";
 const SOFT = "#5c4a3d";
@@ -47,10 +48,17 @@ export function qrPath(text: string): { d: string; size: number } {
   return { d, size: n + 8 };
 }
 
+/** Самый крупный кегль, при котором самое длинное слово имени помещается в строку: фамилии через дефис не вылезают за край. */
+export function nameSize(names: readonly string[], max: number): number {
+  const longest = Math.max(1, ...names.flatMap((n) => n.split(/\s+/).map((w) => [...w].length)));
+  return Math.min(max, (CARD_SIZE[0] - 2 * PAD) / (longest * 0.62));
+}
+
 const sheet = (ko: boolean) =>
   StyleSheet.create({
-    page: { fontFamily: ko ? FAMILY_V3_KO : FAMILY_V3, color: INK, paddingHorizontal: 9 * MM, paddingVertical: 8 * MM, alignItems: "center", justifyContent: "space-between" },
+    page: { fontFamily: ko ? FAMILY_V3_KO : FAMILY_V3, color: INK, paddingHorizontal: PAD, paddingVertical: 8 * MM, alignItems: "center", justifyContent: "space-between" },
     frame: { position: "absolute", top: 4 * MM, left: 4 * MM, right: 4 * MM, bottom: 4 * MM, borderWidth: 0.7, borderColor: LINE },
+    block: { width: "100%", alignItems: "center" },
     title: { fontSize: 14, textAlign: "center", color: SOFT },
     name: { fontSize: 21, fontWeight: 700, textAlign: "center", lineHeight: 1.15, marginTop: 3 },
     more: { fontSize: 15, fontWeight: 700, textAlign: "center", lineHeight: 1.2 },
@@ -72,11 +80,17 @@ export async function cardPdf(c: TakeCard): Promise<Buffer> {
         Page,
         { size: [...CARD_SIZE], style: s.page },
         h(View, { style: s.frame, fixed: true }),
-        h(View, null, h(Text, { style: s.title }, c.t("ch.card.book")), h(Text, { style: s.name }, first), ...rest.map((n, i) => h(Text, { key: i, style: s.more }, n))),
+        h(
+          View,
+          { style: s.block },
+          h(Text, { style: s.title }, c.t("ch.card.book")),
+          h(Text, { style: [s.name, { fontSize: nameSize([first], 21) }] }, first),
+          ...rest.map((n, i) => h(Text, { key: i, style: [s.more, { fontSize: nameSize([n], 15) }] }, n)),
+        ),
         h(Svg, { width: QR, height: QR, viewBox: `0 0 ${qr.size} ${qr.size}` }, h(Path, { d: qr.d, fill: INK })),
         h(
           View,
-          null,
+          { style: s.block },
           h(Text, { style: s.step }, c.t("ch.card.scan")),
           h(Text, { style: s.small }, c.t("ch.card.until", { date: c.until })),
           h(Text, { style: s.small }, c.t("ch.card.from", { center: c.center })),

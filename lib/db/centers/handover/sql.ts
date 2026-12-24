@@ -3,7 +3,6 @@ import "server-only";
 //
 // Смена владельца — одна транзакция: владелец, строка книги, новая ссылка семьи, согласия, право на книгу, журналы. Замки: книги по
 // порядку id, потом строка передачи. Кто бы ни нажал первым — второй увидит уже изменённую строку.
-import { sql } from "kysely";
 import type { Custody, OrgBookRow, OrgHandoverRow, OrgRow } from "@/lib/types";
 import { AKNC, isOrgId } from "@/lib/centers/ids";
 import { CENTER, SHOW_TEXT_VERSION } from "@/lib/centers/settings";
@@ -371,24 +370,10 @@ export class SqlHandoverStore implements HandoverStore {
         .returning(["id", "org_id", "claimed_account"])
         .execute();
       for (const e of ended) await writeEvent(tx, e.org_id, JOB, "handover_expired", `handover:${e.id}`);
-      const remind = await tx
-        .selectFrom("org_handovers as h")
-        .select(["h.id", "h.org_id", "h.claimed_account"])
-        .where("h.status", "=", "waiting")
-        .where("h.claimed_at", "<=", remindBefore)
-        .where((eb) =>
-          eb.not(
-            eb.exists(
-              eb
-                .selectFrom("org_events as e")
-                .select("e.id")
-                .whereRef("e.org_id", "=", "h.org_id")
-                .where("e.action", "=", "handover_reminded")
-                .where("e.ref", "=", sql<string>`'handover:' || h.id::text`),
-            ),
-          ),
-        )
-        .execute();
+      const late = await tx.selectFrom("org_handovers").select(["id", "org_id", "claimed_account"]).where("status", "=", "waiting").where("claimed_at", "<=", remindBefore).execute();
+      const refs = late.map((h) => `handover:${h.id}`);
+      const told = refs.length ? await tx.selectFrom("org_events").select("ref").where("action", "=", "handover_reminded").where("ref", "in", refs).execute() : [];
+      const remind = late.filter((h) => !told.some((e) => e.ref === `handover:${h.id}`));
       for (const r of remind) await writeEvent(tx, r.org_id, JOB, "handover_reminded", `handover:${r.id}`);
       return { expired: expired.length, ended: ended.map(stale), remind: remind.map(stale) };
     });

@@ -437,3 +437,20 @@ it("уход: неиспользованные подарки отозваны, 
   await m.store.leave(org, new Date().toISOString(), staff);
   expect((await db.selectFrom("org_links").select("status").where("org_id", "=", org).orderBy("status").execute()).map((r) => r.status)).toEqual(["revoked", "spent"]);
 });
+
+it("старая ссылка: погасла при передаче — узнаём; живая, отозванная семьёй позже и чужая — нет", async () => {
+  const m = kysely();
+  const id = await m.legacy(true);
+  const link = (await m.now(id)).link!;
+  const at = () => new Date().toISOString();
+  expect(await m.store.oldLink(link)).toBe(false);
+  const code = "3".repeat(64);
+  await m.store.open(AKNC, { id: randomUUID(), tokenHmac: code, kind: "tablet", familyIds: [id], expiresAt: new Date(Date.now() + DAY).toISOString(), by: null, actor: staff });
+  expect((await m.store.claim(code, { accountId: await m.account(), nameEnc: null }, at())).r).toBe("done");
+  expect(await m.store.oldLink(link)).toBe(true);
+  const fresh = (await m.now(id)).link!;
+  expect(await m.store.oldLink(fresh)).toBe(false);
+  await pg.query("update family_tokens set revoked_at = now() + interval '2 days' where token_hash = $1", [fresh]);
+  expect(await m.store.oldLink(fresh)).toBe(false);
+  expect(await m.store.oldLink("4".repeat(64))).toBe(false);
+});

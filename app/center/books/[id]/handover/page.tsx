@@ -35,7 +35,7 @@ export default async function HandoverPage({ params, searchParams }: { params: P
   const b = UUID.test(id) ? await loadBook(entry.org.id, id) : null;
   if (!b) notFound();
   const { r } = await searchParams;
-  const { t, locale } = await getT();
+  const { t } = await getT();
   const card = `/center/books/${b.familyId}`;
   const store = requireHandoverStore();
   const atCenter = b.status !== "family" && b.status !== "closed" && !b.hasOwner;
@@ -140,7 +140,7 @@ async function Live({ familyId, row, tz }: { familyId: string; row: OrgHandoverR
         <>
           <div className="flex flex-col gap-3 sm:max-w-xl">
             <a href={`https://wa.me/?text=${encodeURIComponent(t("ch.hand.wa.text", { url }))}`} target="_blank" rel="noopener noreferrer" className={CV3.btn} data-testid="hand-wa">
-              {t("ch.hand.wa")}
+              WhatsApp
             </a>
             <CopyLink url={url} />
           </div>
