@@ -43,6 +43,11 @@ export async function requireKiosk(action: OrgAction = "kiosk", book?: string): 
   redirect(r.to);
 }
 
+/** Ц4: у планшета центра вместо прежнего архива — «Показ» и «Чтение»: там каждую книгу перепроверяет сервер. Общий PIN — архив как был. */
+export async function tabletTo(to: "/kiosk/show" | "/kiosk/read"): Promise<void> {
+  if (centersOn() && (await kioskNow()).kind === "tablet") redirect(to);
+}
+
 /** Secure — только для HTTPS (Vercel всегда https). На http://localhost (next start, e2e, телефон по Wi-Fi) Safari
  *  не сохраняет Secure-cookie, и вход по PIN «не держится». */
 async function secureCookie(): Promise<boolean> {

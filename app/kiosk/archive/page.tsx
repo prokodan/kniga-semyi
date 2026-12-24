@@ -5,7 +5,7 @@ import { kDark, kPrimary } from "@/components/kiosk/ui";
 import { loadShow } from "@/app/api/kiosk/_lib/archive";
 import { loadShow2 } from "@/app/api/kiosk/_lib/show2";
 import { ArchiveBooks } from "@/components/kiosk/archive2/ArchiveBooks";
-import { requireKiosk } from "@/app/api/kiosk/_lib/session";
+import { requireKiosk, tabletTo } from "@/app/api/kiosk/_lib/session";
 import { kGhost } from "@/components/kiosk/ui";
 import { cardCls } from "@/components/ui/Card";
 import { flag } from "@/lib/flags";
@@ -169,6 +169,7 @@ async function ArchiveV3({ orgId, v2, classic, tempo }: { orgId: string; v2: boo
 }
 
 export default async function KioskArchivePage({ searchParams }: { searchParams: Promise<{ classic?: string; tempo?: string }> }) {
+  await tabletTo("/kiosk/read");
   const orgId = await requireKiosk("org_archive");
   const org = await orgTitle(orgId);
   const { classic, tempo } = await searchParams;
