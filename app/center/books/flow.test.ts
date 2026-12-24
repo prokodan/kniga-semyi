@@ -196,7 +196,7 @@ describe("планшет: ручка", () => {
     expect(await addElder(A, { name: "Ждём Сегодня", phone: "+7 700 000 11 22", visitOn: today, volunteerId: "", agreed: true }, null, { kind: "staff", ref: null })).toBe("added");
     const queue = await open("app/kiosk/queue/page.tsx");
     expect(queue).toContain("Ждём Сегодня");
-    expect(queue).not.toMatch(/700|11 22/);
+    expect(queue).not.toMatch(/700 000|000 11|11 22|7000001122/); // не просто 700: эти цифры бывают в случайном id
     const [elder] = [...center.elders.values()];
     const made = await start({ ...YES, elderId: elder!.id });
     expect(elder).toMatchObject({ status: "recorded", org_book_id: rowOf(made.body.familyId!).id });
