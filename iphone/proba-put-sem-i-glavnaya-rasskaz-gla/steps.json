@@ -1,0 +1,142 @@
+{
+ "scenario": "Путь семьи: главная, рассказ, глава, оплата, PDF",
+ "file": "proba",
+ "role": "семья",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Открыть главную",
+   "status": "прошёл",
+   "ms": 756,
+   "page": "/",
+   "shots": [
+    "01-otkryt-glavnuyu.jpg",
+    "01-otkryt-glavnuyu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Создать книгу",
+   "status": "прошёл",
+   "ms": 879,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "02-sozdat-knigu.jpg",
+    "02-sozdat-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Открыть первый вопрос",
+   "status": "прошёл",
+   "ms": 441,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "03-otkryt-pervyy-vopros.jpg",
+    "03-otkryt-pervyy-vopros-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Отправить рассказ",
+   "status": "прошёл",
+   "ms": 1172,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "04-otpravit-rasskaz.jpg",
+    "04-otpravit-rasskaz-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Дождаться следующего вопроса",
+   "status": "прошёл",
+   "ms": 15,
+   "page": "/record/<скрыто>",
+   "shots": [
+    "05-dozhdat-sya-sleduyuschego-voprosa.jpg",
+    "05-dozhdat-sya-sleduyuschego-voprosa-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "Открыть раздел с рассказом",
+   "status": "прошёл",
+   "ms": 602,
+   "page": "/f/<скрыто>/chapter/roots",
+   "shots": [
+    "06-otkryt-razdel-s-rasskazom.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "Прочитать рассказ, рядом QR голоса",
+   "status": "прошёл",
+   "ms": 488,
+   "page": "/chapter/<ссылка>",
+   "shots": [
+    "07-prochitat-rasskaz-ryadom-qr-golosa.jpg",
+    "07-prochitat-rasskaz-ryadom-qr-golosa-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Выбрать тариф",
+   "status": "прошёл",
+   "ms": 139,
+   "page": "/checkout/<скрыто>",
+   "shots": [
+    "08-vybrat-tarif.jpg",
+    "08-vybrat-tarif-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Оплатить (демо)",
+   "status": "прошёл",
+   "ms": 159,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "09-oplatit-demo.jpg",
+    "09-oplatit-demo-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Собрать и открыть PDF",
+   "status": "прошёл",
+   "ms": 3654,
+   "page": "/book/<скрыто>",
+   "shots": [
+    "10-sobrat-i-otkryt-pdf.jpg",
+    "10-sobrat-i-otkryt-pdf-ves.jpg",
+    "10-pdf-str-01.jpg",
+    "10-pdf-str-02.jpg",
+    "10-pdf-str-03.jpg",
+    "10-pdf-str-04.jpg",
+    "10-pdf-str-05.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 5"
+   ]
+  }
+ ],
+ "books": [
+  "c9e95981"
+ ],
+ "site": []
+}
