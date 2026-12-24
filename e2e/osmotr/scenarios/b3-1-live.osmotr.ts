@@ -1,5 +1,5 @@
 // Б3-1, самый последний прогон: одна вымышленная книга целиком на staging с настоящим ИИ. Тратит деньги (≈ $1), на моках
-// не идёт. Рассказы — e2e/osmotr/golos/*.txt, всё в них придумано. Закрывает живую часть строк 1-37, 1-38, 1-40, 1-50,
+// идёт как репетиция за 0 $. Рассказы — e2e/osmotr/golos/*.txt, всё в них придумано. Закрывает живую часть строк 1-37, 1-38, 1-40, 1-50,
 // 2-08 и даёт два числа: сколько ждать главу после «Отправить рассказ» и сколько стоит книга (номер книги — в отчёте).
 import type { Page } from "@playwright/test";
 import { continueAfterChapter, SAVED_ANY, SAVED_WAIT, startFirstStory } from "../../support";
@@ -19,7 +19,7 @@ const RAZDELY: [RegExp, string, string[]][] = [
 /** Эти рассказы засекаем: от «Отправить рассказ» до «читать →» на странице раздела */
 const ZASECH = new Set(["roots-2", "childhood-1", "legacy-1"]);
 
-osmotr("Живая книга целиком: 19 рассказов, уточнение, отказ, оплата, PDF", { role: "рассказчик", places: ["staging-live"], timeoutMin: 75 }, async ({ page, osm }) => {
+osmotr("Живая книга целиком: 19 рассказов, уточнение, отказ, оплата, PDF", { role: "рассказчик", places: ["mock", "staging-live"], timeoutMin: 95 }, async ({ page, osm }) => {
   // первая строка семейной связи — в анкете нет, поэтому родных называет сам рассказ (roots-1, roots-3)
   const f = await osm.step("Создать книгу", () => osm.start({ what: "живая книга", query: "country=KZ&pack=koryo", narrator: "Б3-1 Вымышленная Вера" }));
   await osm.step("Первый вопрос", async () => {
@@ -47,7 +47,7 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
   };
 
   const send = async (name: string) => {
-    await page.locator('input[type="file"]').setInputFiles(osm.voice(8, name));
+    await page.locator('input[type="file"]').setInputFiles(osm.voice(name === "korotko" ? 2 : 8, name));
     const t0 = Date.now();
     await page.getByRole("button", { name: "Отправить рассказ" }).click();
     await expect(page.getByText(SAVED_ANY)).toBeVisible(SAVED_WAIT);
@@ -198,4 +198,47 @@ osmotr("Живая книга целиком: 19 рассказов, уточн�
     }).toPass({ timeout: 240_000 });
     await osm.pdf((await open.getAttribute("href"))!);
   });
+
+  // 2-17, 2-19: третий язык на настоящих главах (демо-оплата)
+  await osm.check("Купить третий язык: казахский", async () => {
+    await page.goto(`/checkout/${f.token}/lang?add=kk`);
+    await page.getByRole("checkbox", { name: "Согласен" }).check();
+    await page.getByTestId("lang-pay").click();
+    await expect(page.getByText("Оплачено (демо) ✓")).toBeVisible({ timeout: 30_000 });
+  });
+  await osm.check("Казахская вкладка в главе «Корни»", async () => {
+    const t0 = Date.now();
+    await expect(async () => {
+      await page.goto(`/f/${f.token}/chapter/roots`);
+      await page.getByTestId("chapter-langs").first().getByRole("tab").filter({ hasText: "Қазақша" }).click({ timeout: 3000 });
+      await expect(page.getByTestId("chapter-text-kk")).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 420_000, intervals: [10_000] });
+    osm.note(`казахская глава через ${Math.round((Date.now() - t0) / 1000)} с`);
+    osm.note((await page.getByTestId("chapter-text-kk").innerText()).replace(/\s+/g, " ").slice(0, 1400));
+  });
+
+  // 6-03: Сказка по этой же книге, последней — она дороже всего
+  await osm.check("Сказка: оформил и написал", async () => {
+    await page.goto(`/checkout/${f.token}/plan#tale`);
+    await page.locator("#tale").getByRole("button", { name: /Оформить сказку/ }).click();
+    await page.waitForURL(/\/extras\//, { timeout: 30_000 });
+    await page.goto(`/extras/${f.token}/tale2`);
+    osm.note((await page.locator("main").innerText()).replace(/\s+/g, " ").slice(0, 700));
+    const t0 = Date.now();
+    await page.getByRole("button", { name: "Написать сказку", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Следующая страница" })).toBeVisible({ timeout: 480_000 });
+    osm.note(`сказка открылась через ${Math.round((Date.now() - t0) / 1000)} с`);
+  });
+  await osm.check("Сказка: ждём все картинки", async () => {
+    await page.waitForTimeout(150_000);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Следующая страница" })).toBeVisible({ timeout: 60_000 });
+  });
+  for (let k = 1; k <= 10; k++) {
+    await osm.check(`Сказка, страница ${k}`, async () => {
+      await page.getByRole("button", { name: "Следующая страница" }).click({ timeout: 10_000 });
+      await page.waitForTimeout(1500);
+      osm.note((await page.locator("main").innerText()).replace(/\s+/g, " ").slice(0, 1200));
+    });
+  }
 });
