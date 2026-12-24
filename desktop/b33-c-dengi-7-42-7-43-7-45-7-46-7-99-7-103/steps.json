@@ -1,0 +1,156 @@
+{
+ "scenario": "7-42, 7-43, 7-45, 7-46, 7-99, 7-103 Книга отложена и списана",
+ "file": "b33-c-dengi",
+ "role": "руководитель, система",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга с планшета: отложена, не списана",
+   "status": "прошёл",
+   "ms": 279,
+   "page": "/center/balance",
+   "shots": [
+    "01-kniga-s-plansheta-otlozhena-ne-spisana.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "7-103 Задание без первой главы ничего не списывает",
+   "status": "упал",
+   "ms": 88604,
+   "page": "/center/balance",
+   "shots": [
+    "02-7-103-zadanie-bez-pervoy-glavy-nichego-n-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "centers.charge\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: \"done\"\nReceived: undefined\n\nCall Log:"
+  },
+  {
+   "n": 3,
+   "title": "7-42 Первая глава готова: списана ровно одна, даже дважды",
+   "status": "упал",
+   "ms": 88486,
+   "page": "/center/balance",
+   "shots": [
+    "03-7-42-pervaya-glava-gotova-spisana-rovno-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "centers.charge\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: \"done\"\nReceived: undefined\n\nCall Log:"
+  },
+  {
+   "n": 4,
+   "title": "7-43 Отвязана до первой главы",
+   "status": "упал",
+   "ms": 90094,
+   "page": "/center/books/c976cdb9…/handover",
+   "shots": [
+    "04-7-43-otvyazana-do-pervoy-glavy-upal.jpg"
+   ],
+   "remarks": [
+    "сразу после отвязки баланс 3/2"
+   ],
+   "error": "centers.charge\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: \"done\"\nReceived: undefined\n\nCall Log:"
+  },
+  {
+   "n": 5,
+   "title": "7-46 Осталось 3: предупреждение и одно письмо",
+   "status": "упал",
+   "ms": 88396,
+   "page": "/center/books/c976cdb9…/handover",
+   "shots": [
+    "05-7-46-ostalos-3-preduprezhdenie-i-odno-pi-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "centers.charge\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: \"done\"\nReceived: undefined\n\nCall Log:"
+  },
+  {
+   "n": 6,
+   "title": "Сводка с малым балансом",
+   "status": "прошёл",
+   "ms": 129,
+   "page": "/center",
+   "shots": [
+    "06-svodka-s-malym-balansom.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "7-103 Ночная сверка: сходится",
+   "status": "упал",
+   "ms": 88313,
+   "page": "/center",
+   "shots": [
+    "07-7-103-nochnaya-sverka-shoditsya-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "centers.balance_check\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: \"done\"\nReceived: undefined\n\nCall Log:"
+  },
+  {
+   "n": 8,
+   "title": "7-103 Ночная сверка: баланс испорчен",
+   "status": "упал",
+   "ms": 88353,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "centers.balance_check\n\nexpect(received).toBe(expected) // Object.is equality\n\nExpected: \"done\"\nReceived: undefined\n\nCall Log:"
+  },
+  {
+   "n": 9,
+   "title": "7-45 На балансе 0: подарок",
+   "status": "упал",
+   "ms": 20124,
+   "page": "/center/links",
+   "shots": [
+    "09-7-45-na-balanse-0-podarok-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByTestId('gift-empty')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  },
+  {
+   "n": 10,
+   "title": "7-45 На балансе 0: вторая книга",
+   "status": "прошёл",
+   "ms": 132,
+   "page": "/center/books/45c2d75e…/second",
+   "shots": [
+    "10-7-45-na-balanse-0-vtoraya-kniga.jpg"
+   ],
+   "remarks": [
+    "Записать ещё одного из этой семьи ← К карточке книги Книга: Пример Первоглавов Кого из древа этой книги записать следующим? Пример Братов 1938 г. р. Записать его историю"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "7-45 На балансе 0: доп «аудиокнига»",
+   "status": "прошёл",
+   "ms": 69,
+   "page": "/center/books/45c2d75e…/extras/audio",
+   "shots": [
+    "11-7-45-na-balanse-0-dop-audiokniga.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "7-45 На балансе 0: новая книга с планшета",
+   "status": "упал",
+   "ms": 37,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "ответ 201: {\"familyId\":\"6714152e…\",\"storytellerId\":\"830bfa28…\",\"volunteerId\":\"c9f432d0…\",\"url\":\"/kiosk/session/6714152e-5cd9-4e76-"
+   ],
+   "error": "expect(received).not.toBe(expected) // Object.is equality\n\nExpected: not 201"
+  }
+ ],
+ "books": [],
+ "site": []
+}

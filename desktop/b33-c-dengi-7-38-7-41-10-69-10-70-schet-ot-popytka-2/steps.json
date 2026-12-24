@@ -1,0 +1,181 @@
+{
+ "scenario": "7-38…7-41, 10-69, 10-70 Счёт, отмена, оплата, исправление",
+ "file": "b33-c-dengi",
+ "role": "руководитель, суперадмин",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Пустой баланс",
+   "status": "прошёл",
+   "ms": 90,
+   "page": "/center/balance",
+   "shots": [
+    "01-pustoy-balans.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "7-38 29 и 30 книг: сумма до нажатия",
+   "status": "прошёл",
+   "ms": 199,
+   "page": "/center/balance/buy",
+   "shots": [
+    "02-7-38-29-i-30-knig-summa-do-nazhatiya.jpg",
+    "02-7-38-29-i-30-knig-summa-do-nazhatiya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "7-39 Все виды товаров сразу",
+   "status": "прошёл",
+   "ms": 56,
+   "page": "/center/balance/buy",
+   "shots": [
+    "03-7-39-vse-vidy-tovarov-srazu.jpg",
+    "03-7-39-vse-vidy-tovarov-srazu-ves.jpg"
+   ],
+   "remarks": [
+    "товары: book, print, set, audio, tale, lang; итог на экране: 180080"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "7-39 Итог экрана равен счёту",
+   "status": "прошёл",
+   "ms": 165,
+   "page": "/center/balance",
+   "shots": [
+    "04-7-39-itog-ekrana-raven-schetu.jpg",
+    "04-7-39-itog-ekrana-raven-schetu-ves.jpg"
+   ],
+   "remarks": [
+    "в счёте 180080, демо true"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "7-38 PDF счёта: пометка «Демо-счёт, не для оплаты»",
+   "status": "прошёл",
+   "ms": 66,
+   "page": "/center/balance",
+   "shots": [
+    "05-7-38-pdf-scheta-pometka-demo-schet-ne-dl.jpg",
+    "05-7-38-pdf-scheta-pometka-demo-schet-ne-dl-ves.jpg",
+    "05-pdf-str-01.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 1"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "7-39 Количество: 0",
+   "status": "прошёл",
+   "ms": 535,
+   "page": "/center/balance/buy",
+   "shots": [
+    "06-7-39-kolichestvo-0.jpg",
+    "06-7-39-kolichestvo-0-ves.jpg"
+   ],
+   "remarks": [
+    "в поле «0», итог «0 ₸», кнопка неактивна"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "7-39 Количество: дробь",
+   "status": "упал",
+   "ms": 2063,
+   "page": "/center/balance",
+   "shots": [
+    "07-7-39-kolichestvo-drob-upal.jpg",
+    "07-7-39-kolichestvo-drob-upal-ves.jpg"
+   ],
+   "remarks": [
+    "в поле «1», итог «11 920 ₸», кнопка активна",
+    "после нажатия: ?r=issued"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: 1\nReceived: 2"
+  },
+  {
+   "n": 8,
+   "title": "7-39 Количество: слишком много",
+   "status": "упал",
+   "ms": 2052,
+   "page": "/center/balance",
+   "shots": [
+    "08-7-39-kolichestvo-slishkom-mnogo-upal.jpg",
+    "08-7-39-kolichestvo-slishkom-mnogo-upal-ves.jpg"
+   ],
+   "remarks": [
+    "в поле «500», итог «5 215 000 ₸», кнопка активна",
+    "после нажатия: ?r=issued"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: 1\nReceived: 3"
+  },
+  {
+   "n": 9,
+   "title": "7-39 Количество: минус",
+   "status": "упал",
+   "ms": 513,
+   "page": "/center/balance/buy",
+   "shots": [
+    "09-7-39-kolichestvo-minus-upal.jpg",
+    "09-7-39-kolichestvo-minus-upal-ves.jpg"
+   ],
+   "remarks": [
+    "в поле «0», итог «0 ₸», кнопка неактивна"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: 1\nReceived: 3"
+  },
+  {
+   "n": 10,
+   "title": "7-39 Количество: буквы",
+   "status": "упал",
+   "ms": 516,
+   "page": "/center/balance/buy",
+   "shots": [
+    "10-7-39-kolichestvo-bukvy-upal.jpg",
+    "10-7-39-kolichestvo-bukvy-upal-ves.jpg"
+   ],
+   "remarks": [
+    "в поле «0», итог «0 ₸», кнопка неактивна"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: 1\nReceived: 3"
+  },
+  {
+   "n": 11,
+   "title": "7-40 «Отменить счёт»",
+   "status": "прошёл",
+   "ms": 671,
+   "page": "/center/balance",
+   "shots": [
+    "11-7-40-otmenit-schet.jpg",
+    "11-7-40-otmenit-schet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "Новый счёт на 5 книг и 1 печать",
+   "status": "упал",
+   "ms": 20340,
+   "page": "/center/balance",
+   "shots": [
+    "12-novyy-schet-na-5-knig-i-1-pechat-upal.jpg",
+    "12-novyy-schet-na-5-knig-i-1-pechat-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toHaveCount(expected) failed\n\nLocator:  locator('[data-invoice=issued]')\nExpected: 1\nReceived: 3\nTimeout:  20000ms\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}

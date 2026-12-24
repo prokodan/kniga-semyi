@@ -1,0 +1,87 @@
+{
+ "scenario": "7-79, 7-80, 7-81 Допы книги центра",
+ "file": "b33-c-dengi",
+ "role": "руководитель, сотрудник",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга без глав: доп недоступен",
+   "status": "прошёл",
+   "ms": 116,
+   "page": "/center/books/2feab255…/extras/audio",
+   "shots": [
+    "01-kniga-bez-glav-dop-nedostupen.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Карточка готовой книги",
+   "status": "прошёл",
+   "ms": 83,
+   "page": "/center/books/d5dfcc65…",
+   "shots": [
+    "02-kartochka-gotovoy-knigi.jpg",
+    "02-kartochka-gotovoy-knigi-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Аудиокнига: добавить один раз",
+   "status": "упал",
+   "ms": 478223,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.dblclick: Test timeout of 480000ms exceeded.\nCall log:\n  - waiting for getByTestId('extra-go')\n"
+  },
+  {
+   "n": 4,
+   "title": "7-81 Аудиокнига: проверки перед озвучкой",
+   "status": "упал",
+   "ms": 4,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 5,
+   "title": "Сказка: добавить",
+   "status": "упал",
+   "ms": 7,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 6,
+   "title": "Язык: список и согласие",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 7,
+   "title": "Язык: без галочки согласия",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [],
+ "site": []
+}
