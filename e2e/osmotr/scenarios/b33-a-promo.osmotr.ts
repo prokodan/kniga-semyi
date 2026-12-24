@@ -100,6 +100,13 @@ osmotr("10-47 Кампания: скидка, ссылка, лимит, срок
     await create(p, { title: "Б3-3 бюджет", budget: "100", code: c });
     const said = await apply(b.page, b.token, c);
     osm.note(`бюджет 100 ₸, скидка больше: ${said}`);
+    const pay = b.page.getByRole("button", { name: /^Оплатить/ }).first();
+    if (await pay.isVisible()) {
+      await pay.click();
+      await b.page.waitForTimeout(4000);
+      await osm.step("Бюджета не хватает: после «Оплатить»", async () => undefined, { page: b.page });
+      osm.note(`после «Оплатить»: ${await seen(b.page, "main", 900)}`);
+    }
     expect(said).toContain("не подошёл");
   }, { page: b.page });
   await osm.check("Только первая покупка семьи", async () => {
