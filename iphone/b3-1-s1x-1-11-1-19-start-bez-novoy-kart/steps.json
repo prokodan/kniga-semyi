@@ -1,0 +1,89 @@
+{
+ "scenario": "1-11 1-19 /start без новой карточки и без шага «Страна»",
+ "file": "b3-1-s1x",
+ "role": "гость",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Какие флаги включены",
+   "status": "прошёл",
+   "ms": 73,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "start_v3 выкл, country_gate_v1 выкл, family_region выкл"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Открыл /start",
+   "status": "прошёл",
+   "ms": 561,
+   "page": "/start",
+   "shots": [
+    "02-otkryl-start.jpg",
+    "02-otkryl-start-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "1-19 Отдельного шага «Страна» нет",
+   "status": "прошёл",
+   "ms": 10,
+   "page": "/start",
+   "shots": [
+    "03-1-19-otdel-nogo-shaga-strana-net.jpg",
+    "03-1-19-otdel-nogo-shaga-strana-net-ves.jpg"
+   ],
+   "remarks": [
+    "поле страны в форме: 0"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "1-11 Списки языков и традиций, строка итога",
+   "status": "прошёл",
+   "ms": 59,
+   "page": "/start",
+   "shots": [
+    "04-1-11-spiski-yazykov-i-tradiciy-stroka-it.jpg",
+    "04-1-11-spiski-yazykov-i-tradiciy-stroka-it-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Создал книгу",
+   "status": "прошёл",
+   "ms": 492,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "05-sozdal-knigu.jpg",
+    "05-sozdal-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "1-11 У книги выбранные языки и традиции",
+   "status": "прошёл",
+   "ms": 53,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "06-1-11-u-knigi-vybrannye-yazyki-i-tradicii.jpg",
+    "06-1-11-u-knigi-vybrannye-yazyki-i-tradicii-ves.jpg"
+   ],
+   "remarks": [
+    "книга: ru, kk; традиции: general, kz; рассказ: ru"
+   ]
+  }
+ ],
+ "books": [],
+ "site": []
+}
