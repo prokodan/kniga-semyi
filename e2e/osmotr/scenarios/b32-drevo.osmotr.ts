@@ -191,7 +191,8 @@ osmotr("Древо: правки людей", { role: "владелец", timeou
     await tree();
     await list(page, /Остап(?!ович)/);
     await dlg.getByRole("button", { name: /Это тот же человек/ }).click();
-    await dlg.locator("select").first().selectOption({ label: "Мельник Тарас Остапович" }).catch(async () => dlg.locator("select").first().selectOption({ index: 1 }));
+    const kto = dlg.locator("select").first();
+    await kto.selectOption((await kto.locator("option").filter({ hasText: "Мельник Тарас Остапович" }).first().getAttribute("value"))!);
   });
   await osm.check("3-22 «Объединить» → «Да, это один человек»", async () => {
     await dlg.getByRole("button", { name: "Объединить" }).click();
@@ -281,7 +282,8 @@ osmotr("Древо: из рассказов — главы, «Ещё в расс
     await expect(d).toBeVisible();
     if (await d.getByRole("button", { name: "Поставить на древо" }).isVisible()) await d.getByRole("button", { name: "Поставить на древо" }).click();
     await d.getByLabel("Кем приходится").selectOption({ index: 1 });
-    await d.getByLabel("Для кого").selectOption({ label: "Орлов Пётр Назарович" });
+    const komu = d.getByLabel("Для кого"); // у имени в списке в скобках ещё и родство
+    await komu.selectOption((await komu.locator("option").filter({ hasText: "Орлов Пётр Назарович" }).first().getAttribute("value"))!);
     osm.note(`роль: ${await d.getByLabel("Кем приходится").evaluate((e: HTMLSelectElement) => e.selectedOptions[0]!.text)}`);
   });
   await osm.check("3-23 «Поставить»", async () => {
@@ -293,7 +295,8 @@ osmotr("Древо: из рассказов — главы, «Ещё в расс
     const d = await list(page, /Архип/);
     await d.getByRole("button", { name: "Поставить на место" }).click();
     await d.getByLabel("Кем приходится").selectOption({ index: 5 });
-    await d.getByLabel("Для кого").selectOption({ label: "Орлов Пётр Назарович" });
+    const komu = d.getByLabel("Для кого");
+    await komu.selectOption((await komu.locator("option").filter({ hasText: "Орлов Пётр Назарович" }).first().getAttribute("value"))!);
     await page.waitForTimeout(300);
     await d.getByRole("button", { name: "Поставить", exact: true }).click();
     await expect(page.getByRole("status")).toContainText("Поставили на место");

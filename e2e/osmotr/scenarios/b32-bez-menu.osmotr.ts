@@ -2,9 +2,9 @@
 // Флаги books_nav, account_nav, jobs_heavy, jobs_v2, mail_lifecycle, rod_discount, family_names выключает playwright.config.ts.
 import type { Page } from "@playwright/test";
 import { ownBook } from "@/lib/tree/fixtures/two-books";
-import { skipWelcome } from "../../support";
+import { E2E_ENV, skipWelcome } from "../../support";
 import { FEDOR, nashi, priglasit, prishla } from "../b32-rod";
-import { db, eshche, glava, must, rows, ushlo, vidno, vladelec } from "../b32-support";
+import { db, eshche, glava, must, poPromokodu, rows, ushlo, vidno, vladelec } from "../b32-support";
 import { expect, osmotr } from "../stand";
 
 const kzt = (n: number) => new RegExp(`(^|[^\\d])${String(n).replace(/(\d)(?=(\d{3})+$)/g, "$1\\s")}\\s₸`);
@@ -49,10 +49,8 @@ osmotr("Прежний кабинет: книги, настройки, архи�
   });
   await osm.check("9-52 Неделя без записи: напоминаний нет, код и чек приходят", async () => {
     await must("8 дней", db().from("families").update({ created_at: new Date(Date.now() - 8 * 86_400_000).toISOString() }).eq("id", a.id));
-    await page.request.post("/api/cron/tick?nudge=1", { headers: { authorization: `Bearer ${process.env.CRON_SECRET}` }, timeout: 60_000 });
-    await page.goto(`/checkout/${a.token}?plan=digital-2`);
-    await page.getByTestId("checkout-pay").click();
-    await expect(page).toHaveURL(/paid=1/, { timeout: 60_000 });
+    await page.request.post("/api/cron/tick?nudge=1", { headers: { authorization: `Bearer ${E2E_ENV.CRON_SECRET}` }, timeout: 60_000 });
+    await poPromokodu(page, osm, a.token);
     await page.waitForTimeout(5_000);
     const p = await ushlo(a.email);
     osm.note(`письма: ${p.join(", ")}`);

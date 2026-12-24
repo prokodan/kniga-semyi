@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { Page } from "@playwright/test";
 import { emailHmac } from "../../../lib/auth/core";
 import { E2E_ENV } from "../../support";
-import { admin, akk, davno, db, glava, type Kniga, must, oplacheno, peredat, rows, uchastnik, ushlo, vladelec, zadanie } from "../b32-support";
+import { admin, akk, davno, db, glava, type Kniga, must, oplacheno, peredat, poPromokodu, rows, uchastnik, ushlo, vladelec, zadanie } from "../b32-support";
 import { expect, osmotr, type Osm } from "../stand";
 
 const proshlo = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
@@ -657,12 +657,12 @@ osmotr("Письма по пути семьи", { role: "владелец", time
     await pisma(b);
     expect((await pisma(b)).filter((t) => t === "lc_book_ready")).toHaveLength(1);
   }, { shot: false });
-  await osm.step("9-51 Оплата: письмо с чеком сразу", async () => {
-    await page.goto(`/checkout/${b.token}?plan=print-1`);
-    await page.getByTestId("checkout-pay").click();
-    await expect(page).toHaveURL(/paid=1/, { timeout: 60_000 });
-    await expect.poll(() => ushlo(b.email), { timeout: 20_000 }).toContain("receipt");
-  });
+  const page3 = await osm.person();
+  const d = await osm.step("Ещё одна книга, не оплачена", () => vladelec(osm, { what: "чек", narrator: "Мария", page: page3, who: "chek" }), { shot: false });
+  await osm.step("9-51 Оплата по промокоду: письмо с чеком сразу", async () => {
+    await poPromokodu(page3, osm, d.token);
+    await expect.poll(() => ushlo(d.email), { timeout: 20_000 }).toContain("receipt");
+  }, { page: page3 });
 });
 
 osmotr("Все письма на шести языках", { role: "сотрудник", timeoutMin: 14 }, async ({ page, osm }) => {

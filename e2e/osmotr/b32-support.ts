@@ -1,10 +1,13 @@
 // Б3-2: общее для осмотра родни, аккаунта и плохих условий. Всё — в базе своего задания, семьи выдуманные.
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import type { Page } from "@playwright/test";
 import { spineFor } from "@/content/questions/spine";
 import type { TreeSource } from "@/lib/tree/build";
 import { DEFAULT_CULTURE_PACKS } from "@/lib/types";
 import { db, fill, must } from "../rod-support";
 import { emailHmac } from "../../lib/auth/core";
+import { promoHash } from "../../lib/payments/promo/core";
 import { E2E_ENV, skipWelcome } from "../support";
 import { expect, type Osm } from "./stand";
 
@@ -145,11 +148,11 @@ export async function peredat(osm: Osm, page: Page, b: { id: string }, novy: Pag
 
 /** Задание очереди сразу, не дожидаясь расписания. Возвращает его итог. */
 export async function zadanie(page: Page, kind: string, payload: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-  const key = `osm-b32:${crypto.randomUUID()}`;
-  await must(`задание ${kind}`, db().from("jobs").insert({ kind, key, payload, max_attempts: 1 }));
+  const id = crypto.randomUUID(); // по id: у сделанного задания ключ освобождают (key#id)
+  await must(`задание ${kind}`, db().from("jobs").insert({ id, kind, key: `osm-b32:${id}`, payload, max_attempts: 1 }));
   for (let i = 0; i < 12; i++) {
     await page.request.post("/api/cron/tick?nudge=1", { headers: { authorization: `Bearer ${E2E_ENV.CRON_SECRET}` }, timeout: 60_000 });
-    const { data } = await db().from("jobs").select("status,result,last_error").eq("key", key).single();
+    const { data } = await db().from("jobs").select("status,result,last_error").eq("id", id).single();
     if (data?.status === "dead") throw new Error(`${kind}: ${data.last_error}`);
     if (data?.status === "done") return (data.result ?? {}) as Record<string, unknown>;
     await page.waitForTimeout(2_000);
@@ -157,9 +160,13 @@ export async function zadanie(page: Page, kind: string, payload: Record<string, 
   throw new Error(`${kind} не закончилось`);
 }
 
-/** Какие письма ушли на почту (журнал писем: шаблон, без адреса и текста). */
-export const ushlo = async (email: string): Promise<string[]> =>
-  (await rows<{ template: string }>("журнал писем", db().from("mail_log").select("template").eq("to_hmac", emailHmac(E2E_ENV.AUTH_PEPPER, email)).order("id"))).map((r) => r.template);
+/** Какие письма ушли на почту: журнал mail_log пишет только SMTP, на моках письмо видно в логе сайта (шаблон и метка адреса). */
+export const ushlo = async (email: string): Promise<string[]> => {
+  await new Promise((r) => setTimeout(r, 1_500)); // письма уходят после ответа страницы
+  const tag = `h:${emailHmac(E2E_ENV.AUTH_PEPPER, email)!.slice(0, 8)}`;
+  const log = await readFile(path.join(process.cwd(), "test-results/osmotr-site.log"), "utf8");
+  return [...log.matchAll(/\[mail\] console (\S+) (h:[0-9a-f]{8})/g)].filter((m) => m[2] === tag).map((m) => m[1]!);
+};
 
 /** Вошёл в суперадминку по PIN. */
 export async function admin(page: Page) {
@@ -167,4 +174,19 @@ export async function admin(page: Page) {
   await page.locator('input[type="password"], input[name="pin"]').first().fill(E2E_ENV.ADMIN_PIN);
   await page.keyboard.press("Enter");
   await page.waitForLoadState("networkidle");
+}
+
+/** Электронная книга по промокоду на 100 %: чек по почте приходит сам только у живых денег и промокода, у демо — по кнопке в «Заказах». */
+export async function poPromokodu(page: Page, osm: Osm, token: string) {
+  const [c] = await rows<{ id: string }>("промокампания", db().from("promo_campaigns").insert({ kind: "campaign", title: "Б3-2 чек", discount_kind: "pct", discount_value: 100, max_uses: 1, created_by: "e2e" }).select("id"));
+  const code = `B32C${crypto.randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase()}`;
+  osm.secret(code);
+  await must("промокод", db().from("promo_codes").insert({ campaign_id: c!.id, code_hash: promoHash(E2E_ENV.AUTH_PEPPER, code), max_uses: 1 }));
+  await page.goto(`/checkout/${token}?plan=digital-2`);
+  await page.getByTestId("promo-open").click();
+  await page.locator("#promo-code").fill(code);
+  await page.getByTestId("promo-apply").click();
+  await expect(page.getByTestId("promo-status")).toBeVisible();
+  await page.getByTestId("checkout-pay").click();
+  await expect(page).toHaveURL(/paid=1/, { timeout: 60_000 });
 }
