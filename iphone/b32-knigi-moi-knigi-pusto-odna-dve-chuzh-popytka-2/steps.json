@@ -1,0 +1,29 @@
+{
+ "scenario": "Мои книги: пусто, одна, две, чужая",
+ "file": "b32-knigi",
+ "role": "владелец",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "3-03 Новая почта: книг нет",
+   "status": "упал",
+   "ms": 505,
+   "page": "/account",
+   "shots": [
+    "01-3-03-novaya-pochta-knig-net-upal.jpg",
+    "01-3-03-novaya-pochta-knig-net-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "page.goto: Navigation to \"http://localhost:3000/account\" is interrupted by another navigation to \"http://localhost:3000/account\"\nCall log:\n  - navigating to \"http://localhost:3000/account\", waiting until \"load\"\n"
+  }
+ ],
+ "books": [],
+ "site": [
+  "консоль: Failed to fetch RSC payload for http://localhost:3000/account. Falling back to browser navigation. TypeError: Load failed"
+ ]
+}
