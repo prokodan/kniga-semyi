@@ -57,6 +57,7 @@ import { joinAction } from "@/app/center/join/[token]/actions";
 import { inviteAction, removeAction, setRoleAction } from "@/app/center/settings/people/actions";
 import { actorFor, requireOrg, requireOrgsStaff } from "@/lib/authz/server";
 import { memoryCenterStore, type MemoryCenterStore } from "@/lib/db/centers";
+import { memoryCareStore } from "@/lib/db/centers/care";
 import { memoryDeskStore, type MemoryDeskStore } from "@/lib/db/centers/desk";
 import { EXAMPLE_A as A, EXAMPLE_B as B } from "@/lib/db/centers/example";
 import type { MemberRole } from "@/lib/types";
@@ -305,11 +306,14 @@ describe("общий код АКНЦ", () => {
 
 describe("админка центров", () => {
   const dir = "app/admin/centers";
+  const TICKET = randomUUID();
   const pages = (d: string): string[] => readdirSync(path.join(process.cwd(), d), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? pages(`${d}/${e.name}`) : e.name === "page.tsx" ? [`${d}/${e.name}`] : []));
   const render = async (file: string) => {
+    // Ц8: обращению нужен свой id; номер один и тот же, поэтому второй раз строка не добавится
+    if (file.includes("/help/[id]/")) await memoryCareStore()!.createTicket(A, { id: TICKET, topic: "other", bookNumber: null, by: null, message: { id: TICKET, bodyEnc: "" } }, { kind: "manager" });
     const page = ((await import(/* @vite-ignore */ path.join(process.cwd(), file))) as { default: (p: object) => Promise<unknown> }).default;
     return Promise.resolve()
-      .then(() => page({ params: Promise.resolve({ id: A }), searchParams: Promise.resolve({}) }))
+      .then(() => page({ params: Promise.resolve({ id: file.includes("/help/") ? TICKET : A }), searchParams: Promise.resolve({}) }))
       .then(() => "открыта", (e: Error) => e.message);
   };
 
