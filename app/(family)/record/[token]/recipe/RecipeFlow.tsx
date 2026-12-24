@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Recorder, UploadError, uploadAudio, usePostJson, type Take } from "@/components/recorder";
 import { MicHint } from "@/components/recorder/MicHint";
 import { REC_V3 } from "@/components/recorder/record-v3";
+import { ASK_FIT, useAskFit } from "@/components/recorder/ask-fit";
 import { RecipeCard } from "@/components/book/RecipeCard";
 import { AppHeader } from "@/components/ui/AppHeader";
 import { buttonCls, MAIN } from "@/components/ui/Button";
@@ -176,6 +177,11 @@ export function RecipeFlow({
   const last = state?.recipes.filter((r) => r.done).at(-1) ?? null;
   const step = ask ? ORDER.indexOf(ask.item) + 1 : 0;
 
+  // А3 (#1876): вопрос и «Прослушать вопрос» видны целиком при любом размере экрана — как на экране записи
+  const asking = Boolean(state && ask && !waiting);
+  const fitRef = useAskFit(asking && ask ? `${ask.questionId}|${take}` : null, recording, v3 ? "sticky" : "flow");
+  const fitCls = `${ASK_FIT.root} ${v3 ? ASK_FIT.record3 : ASK_FIT.record} ${asking || waiting ? ASK_FIT.wide : ""}`;
+
   const C = v3
     ? {
         page: REC_V3.page,
@@ -236,15 +242,16 @@ export function RecipeFlow({
       )}
 
       {waiting && (
-        <div className={C.card} aria-live="polite">
+        <div className={`${C.card} ${ASK_FIT.narrow}`} aria-live="polite">
           <p className={C.text}>{t("rcp.listening")}</p>
         </div>
       )}
 
       {/* вопрос или уточнение */}
       {state && ask && !waiting && (
-        <>
-          <section data-testid="recipe-question" data-item={ask.item} data-more={ask.more ? "" : undefined} className="flex flex-col gap-3">
+        <div className={ASK_FIT.body}>
+          <div className={ASK_FIT.left}>
+          <section data-testid="recipe-question" data-ask="question" data-item={ask.item} data-more={ask.more ? "" : undefined} className="flex flex-col gap-3">
             <p className={C.eyebrow}>
               {state.recipes.length > 1
                 ? t("rcp.eyebrowN", { n: ask.n, item: t(`rcp.item.${ask.item}`), step, of: ORDER.length })
@@ -270,14 +277,19 @@ export function RecipeFlow({
               </button>
             )}
           </section>
-          <div className={v3 ? REC_V3.bottom : "flex flex-col gap-4"}>
-            {!v3 && <MicHint />}
+          </div>
+          {!v3 && (
+            <div className={ASK_FIT.notes} data-ask="notes">
+              <MicHint />
+            </div>
+          )}
+          <div className={v3 ? REC_V3.bottom : "flex flex-col gap-4"} data-ask="dock">
             <Recorder v3={v3} key={`${ask.questionId}-${take}`} onSend={onSend} sendLabel={t("rcp.send")} />
             <button type="button" data-testid="recipe-skip" disabled={busy || recording} onClick={() => void act({ action: "skip", n: ask.n, item: ask.item })} className={C.quiet}>
               {t("rcp.skip")}
             </button>
           </div>
-        </>
+        </div>
       )}
 
       {/* рецепт записан */}
@@ -314,7 +326,7 @@ export function RecipeFlow({
     return (
       <div className={C.page} data-testid="recipe-flow" data-design="v3">
         <SiteHeaderV3 variant="family" tone="dark" locale={false} />
-        <main className={C.main}>
+        <main ref={fitRef} className={`${C.main} ${fitCls}`}>
           <Link href={`/f/${token}`} className={REC_V3.back}>
             {t("rcp.back")}
           </Link>
@@ -324,7 +336,7 @@ export function RecipeFlow({
     );
   }
   return (
-    <main className={C.main} data-testid="recipe-flow">
+    <main ref={fitRef} className={`${C.main} ${fitCls}`} data-testid="recipe-flow">
       <AppHeader back={{ href: `/f/${token}`, label: t("rcp.back") }} />
       {body}
     </main>

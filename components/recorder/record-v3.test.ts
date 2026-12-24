@@ -28,7 +28,7 @@ function v3Branch(file: string, cond: string, legacyStart: string): string {
 }
 
 const BRANCHES = {
-  RecordFlow: v3Branch("app/(family)/record/[token]/RecordFlow.tsx", "props.v3", '<main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 px-5 py-6">'),
+  RecordFlow: v3Branch("app/(family)/record/[token]/RecordFlow.tsx", "props.v3", '<main ref={fitRef} className={`mx-auto flex min-h-dvh max-w-xl flex-col gap-5 px-5 py-6 '),
   Recorder: v3Branch("components/recorder/Recorder.tsx", "v3", '<div className="flex flex-col gap-4">\n      {(r.state === "idle"'),
   InterviewProgress: strip(read("app/(family)/_ui/InterviewProgress.tsx").split("function InterviewProgressV3")[1] ?? ""),
   MicHint: v3Branch("components/recorder/MicHint.tsx", "v3", "return (\n    <div className={cardCls("),
@@ -49,7 +49,7 @@ describe("Recorder: флаг design_v3", () => {
   it("с флагом — та же кнопка «Начать запись» (data-testid, подпись), но большой медный круг", () => {
     const html = render(true);
     expect(html).toContain('data-testid="recorder-v3"');
-    expect(html).toMatch(/<button data-testid="record-start" type="button" class="[^"]*">.*Начать запись<\/span><\/button>/);
+    expect(html).toMatch(/<button data-testid="record-start" type="button" class="[^"]*"[^>]*>.*Начать запись<\/span><\/button>/);
     expect(html).toContain("data-rec-circle");
     expect(html).toContain('data-testid="record-upload"');
     // порядок действий тот же: запись, затем «загрузить запись из диктофона»

@@ -118,7 +118,7 @@ const WAVE = [10, 18, 28, 16, 34, 22, 12, 26, 38, 20, 14, 30, 24, 36, 18, 10, 22
 
 function Wave({ paused }: { paused: boolean }) {
   return (
-    <div aria-hidden className="rec-wave flex h-10 items-center gap-1" data-paused={paused ? "true" : "false"}>
+    <div aria-hidden data-rec-wave className="rec-wave flex h-10 items-center gap-1" data-paused={paused ? "true" : "false"}>
       {WAVE.map((h, i) => (
         <span key={i} className={`w-1 rounded-full ${paused ? "bg-line" : i % 3 === 0 ? "bg-seal" : "bg-seal/50"}`} style={{ height: h, animationDelay: `${(i % 6) * 110}ms` }} />
       ))}
@@ -132,7 +132,7 @@ const WAVE_V3 = [0, -0.3, -0.6, -0.9, -0.2, -0.5, -0.8, -0.1, -0.4, -0.7, -1, -0
 
 function WaveV3({ paused }: { paused: boolean }) {
   return (
-    <div aria-hidden className={styles.wave} data-paused={paused ? "true" : "false"} data-testid="rec-wave-v3">
+    <div aria-hidden data-rec-wave className={styles.wave} data-paused={paused ? "true" : "false"} data-testid="rec-wave-v3">
       {WAVE_V3.map((d, i) => (
         <span key={i} className={styles.bar} style={{ animationDelay: `${d}s` }} />
       ))}
@@ -227,7 +227,7 @@ export function Recorder({
     return (
       <div className="flex flex-col gap-4" data-testid="recorder-v3" data-state={r.state}>
         {(r.state === "idle" || r.state === "error" || r.state === "requesting") && (
-          <button data-testid="record-start" type="button" onClick={() => void r.start()} disabled={r.state === "requesting"} className={REC_V3.round}>
+          <button data-testid="record-start" type="button" onClick={() => void r.start()} disabled={r.state === "requesting"} className={REC_V3.round} data-rec-main="start">
             <span aria-hidden className={REC_V3.circle} data-rec-circle>
               <span className="size-8 rounded-full bg-paper" />
             </span>
@@ -236,7 +236,7 @@ export function Recorder({
         )}
 
         {(recording || paused) && (
-          <div className="flex flex-col items-center gap-4">
+          <div className="flex flex-col items-center gap-4" data-rec-main="live">
             <div className="flex items-baseline gap-3" aria-live="polite">
               <span aria-hidden className={`inline-block size-4 self-center rounded-full ${recording ? "bg-copper-light motion-safe:animate-pulse" : "bg-on-dark-muted"}`} />
               <span
@@ -274,7 +274,7 @@ export function Recorder({
             <WaveV3 paused={!recording} />
             {/* главное действие — «Готово» большой круглой кнопкой с пульсом; «Пауза» / «Продолжить» — второй уровень */}
             <button data-testid="record-done" type="button" onClick={r.stop} className={REC_V3.round}>
-              <span aria-hidden className={REC_V3.circleBox}>
+              <span aria-hidden className={REC_V3.circleBox} data-rec-circle-box>
                 <span className={styles.ring} data-on={recording ? "true" : "false"} />
                 <span className={REC_V3.circle} data-rec-circle>
                   <span className="size-9 rounded-lg bg-paper" />
@@ -295,7 +295,7 @@ export function Recorder({
         )}
 
         {r.state === "stopped" && r.take && (
-          <div className={REC_V3.card}>
+          <div className={REC_V3.card} data-rec-main="take">
             <p className={REC_V3.text}>
               {r.take.source === "file" ? t("rec.fileChosen") : t("rec.takeReady")}
               {r.take.durationSec > 0 ? ` · ${formatTime(r.take.durationSec)}` : ""}. {t("rec.listenFirst")}
@@ -338,6 +338,7 @@ export function Recorder({
           onClick={() => void r.start()}
           disabled={r.state === "requesting"}
           className={buttonCls("primary", "lg", `gap-3 py-5 text-elder ${MAIN}`)}
+          data-rec-main="start"
         >
           <span aria-hidden className="inline-block size-4 rounded-full bg-paper" />
           {r.state === "requesting" ? t("rec.micOn") : startLabel}
@@ -345,7 +346,7 @@ export function Recorder({
       )}
 
       {(recording || paused) && (
-        <div className={cardCls("paper", "md", "flex flex-col items-center gap-4")}>
+        <div className={cardCls("paper", "md", "flex flex-col items-center gap-4")} data-rec-main="live">
           <div className="flex items-center gap-3" aria-live="polite">
             <span aria-hidden className={`inline-block size-4 rounded-full ${recording ? "animate-pulse bg-seal" : "bg-muted"}`} />
             <span
@@ -403,7 +404,7 @@ export function Recorder({
       )}
 
       {r.state === "stopped" && r.take && (
-        <div className={cardCls("paper", "md", "flex flex-col gap-3")}>
+        <div className={cardCls("paper", "md", "flex flex-col gap-3")} data-rec-main="take">
           <p className="text-ink-soft">
             {r.take.source === "file" ? t("rec.fileChosen") : t("rec.takeReady")}
             {r.take.durationSec > 0 ? ` · ${formatTime(r.take.durationSec)}` : ""}. {t("rec.listenFirst")}
