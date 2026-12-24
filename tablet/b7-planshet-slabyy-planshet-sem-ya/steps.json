@@ -1,0 +1,271 @@
+{
+ "scenario": "Слабый планшет: семья",
+ "file": "b7-planshet",
+ "role": "семья",
+ "device": "tablet",
+ "deviceTitle": "Планшет Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Главная сайта, прокрутка · ×1 · раз 1",
+   "status": "прошёл",
+   "ms": 5255,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Главная сайта, прокрутка\",\"medlennee\":1,\"rezhim\":\"обычно\",\"raz\":1,\"otkrylsya_ms\":410,\"dolgie_pri_zagruzke\":\"2 шт., 130 мс\",\"kadry\":\"60 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 17 мс\",\"dolgie_vsego\":\"2 шт., 130 мс\",\"idet\":[\"qaomhW_glow 8000 мс ∞ <div> 800×902 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×23 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×16 вне экрана ×2\",\"qaomhW_bar 1300 мс ∞ <span> 44×41 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×17 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×61 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×24 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×62 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×53 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×35 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×64 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×18 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×47 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×19 вне экрана\",\"qaomhW_quote 12000 мс ∞ <blockquote> 670×101 вне экрана ×3\",\"qaomhW_scene1 9000 мс ∞ <div> 734×550 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×52 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×46 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×121 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×37 вне экрана ×2\",\"qaomhW_bar 1300 мс ∞ <span> 58×147 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×80 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×143 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×140 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×55 вне экрана\",\"qaomhW_scene2 9000 мс ∞ <div> 734×550 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 117×50 вне экрана ×2\",\"qaomhW_word 9000 мс ∞ <span> 44×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 134×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 16×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 81×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 112×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 83×50 вне экрана ×2\",\"qaomhW_word 9000 мс ∞ <span> 131×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 33×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 93×50 вне экрана\",\"qaomhW_spread 9000 мс ∞ <div> 673×900 вне экрана\",\"qaomhW_qr 9000 мс ∞ <span> 51×29 вне экрана\",\"qaomhW_step1 9000 мс ∞ <li> 736×106 вне экрана\",\"qaomhW_mark1 9000 мс ∞ <span> 2×106 вне экрана\",\"qaomhW_step2 9000 мс ∞ <li> 736×106 вне экрана\",\"qaomhW_mark2 9000 мс ∞ <span> 2×106 вне экрана\",\"qaomhW_step3 9000 мс ∞ <li> 736×79 вне экрана\",\"qaomhW_mark3 9000 мс ∞ <span> 2×79 вне экрана\",\"qaomhW_rise NaN мс <div> 360×532 ×2\",\"qaomhW_rise NaN мс <div> 736×38 вне экрана\",\"qaomhW_rise NaN мс <h2> 388×38 вне экрана\"]}"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Главная сайта, прокрутка · ×1 · раз 2",
+   "status": "прошёл",
+   "ms": 4978,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Главная сайта, прокрутка\",\"medlennee\":1,\"rezhim\":\"обычно\",\"raz\":2,\"otkrylsya_ms\":134,\"dolgie_pri_zagruzke\":\"0 шт., 0 мс\",\"kadry\":\"60 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 17 мс\",\"dolgie_vsego\":\"0 шт., 0 мс\",\"idet\":[\"qaomhW_glow 8000 мс ∞ <div> 800×902 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×41 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×20 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×23 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×29 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×45 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×16 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×62 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×24 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×33 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×19 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×56 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×18 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×27 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×35 вне экрана\",\"qaomhW_quote 12000 мс ∞ <blockquote> 670×101 вне экрана ×3\",\"qaomhW_scene1 9000 мс ∞ <div> 734×550 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×94 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×37 вне экрана ×2\",\"qaomhW_bar 1300 мс ∞ <span> 58×75 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×55 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×129 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×44 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×143 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×46 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×104 вне экрана\",\"qaomhW_scene2 9000 мс ∞ <div> 734×550 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 117×50 вне экрана ×2\",\"qaomhW_word 9000 мс ∞ <span> 44×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 134×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 16×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 81×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 112×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 83×50 вне экрана ×2\",\"qaomhW_word 9000 мс ∞ <span> 131×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 33×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 93×50 вне экрана\",\"qaomhW_spread 9000 мс ∞ <div> 673×900 вне экрана\",\"qaomhW_qr 9000 мс ∞ <span> 51×29 вне экрана\",\"qaomhW_step1 9000 мс ∞ <li> 736×106 вне экрана\",\"qaomhW_mark1 9000 мс ∞ <span> 2×106 вне экрана\",\"qaomhW_step2 9000 мс ∞ <li> 736×106 вне экрана\",\"qaomhW_mark2 9000 мс ∞ <span> 2×106 вне экрана\",\"qaomhW_step3 9000 мс ∞ <li> 736×79 вне экрана\",\"qaomhW_mark3 9000 мс ∞ <span> 2×79 вне экрана\",\"qaomhW_rise NaN мс <div> 360×532 ×2\",\"qaomhW_rise NaN мс <div> 736×38 вне экрана\",\"qaomhW_rise NaN мс <h2> 388×38 вне экрана\"]}"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Главная сайта, прокрутка · ×4 · раз 1",
+   "status": "прошёл",
+   "ms": 5171,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Главная сайта, прокрутка\",\"medlennee\":4,\"rezhim\":\"обычно\",\"raz\":1,\"otkrylsya_ms\":295,\"dolgie_pri_zagruzke\":\"0 шт., 0 мс\",\"kadry\":\"60 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 17 мс\",\"dolgie_vsego\":\"0 шт., 0 мс\",\"idet\":[\"qaomhW_glow 8000 мс ∞ <div> 800×902 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×33 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×17 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×29 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×23 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×53 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×18 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×64 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×19 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×41 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×24 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×61 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×16 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×35 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×27 вне экрана\",\"qaomhW_quote 12000 мс ∞ <blockquote> 670×101 вне экрана ×3\",\"qaomhW_scene1 9000 мс ∞ <div> 734×550 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×75 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×37 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×94 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×44 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×140 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×55 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×147 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×39 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×121 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×40 вне экрана\",\"qaomhW_scene2 9000 мс ∞ <div> 734×550 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 117×50 вне экрана ×2\",\"qaomhW_word 9000 мс ∞ <span> 44×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 134×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 16×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 81×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 112×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 83×50 вне экрана ×2\",\"qaomhW_word 9000 мс ∞ <span> 131×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 33×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 93×50 вне экрана\",\"qaomhW_spread 9000 мс ∞ <div> 673×900 вне экрана\",\"qaomhW_qr 9000 мс ∞ <span> 51×29 вне экрана\",\"qaomhW_step1 9000 мс ∞ <li> 736×106 вне экрана\",\"qaomhW_mark1 9000 мс ∞ <span> 2×106 вне экрана\",\"qaomhW_step2 9000 мс ∞ <li> 736×106 вне экрана\",\"qaomhW_mark2 9000 мс ∞ <span> 2×106 вне экрана\",\"qaomhW_step3 9000 мс ∞ <li> 736×79 вне экрана\",\"qaomhW_mark3 9000 мс ∞ <span> 2×79 вне экрана\",\"qaomhW_rise NaN мс <div> 360×532 ×2\",\"qaomhW_rise NaN мс <div> 736×38 вне экрана\",\"qaomhW_rise NaN мс <h2> 388×38 вне экрана\"]}"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Главная сайта, прокрутка · ×4 · раз 2",
+   "status": "прошёл",
+   "ms": 5193,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Главная сайта, прокрутка\",\"medlennee\":4,\"rezhim\":\"обычно\",\"raz\":2,\"otkrylsya_ms\":325,\"dolgie_pri_zagruzke\":\"1 шт., 60 мс\",\"kadry\":\"60 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 17 мс\",\"dolgie_vsego\":\"1 шт., 60 мс\",\"idet\":[\"qaomhW_glow 8000 мс ∞ <div> 800×902 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×31 вне экрана ×2\",\"qaomhW_bar 1300 мс ∞ <span> 44×17 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×21 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×55 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×18 вне экрана ×2\",\"qaomhW_bar 1300 мс ∞ <span> 44×64 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×43 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×25 вне экрана ×2\",\"qaomhW_bar 1300 мс ∞ <span> 44×62 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×16 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×37 вне экрана\",\"qaomhW_quote 12000 мс ∞ <blockquote> 670×101 вне экрана ×3\",\"qaomhW_scene1 9000 мс ∞ <div> 734×550 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×71 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×38 вне экрана ×2\",\"qaomhW_bar 1300 мс ∞ <span> 58×99 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×42 вне экрана ×2\",\"qaomhW_bar 1300 мс ∞ <span> 58×142 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×58 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×147 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×125 вне экрана\",\"qaomhW_scene2 9000 мс ∞ <div> 734×550 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 117×50 вне экрана ×2\",\"qaomhW_word 9000 мс ∞ <span> 44×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 134×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 16×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 81×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 112×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 83×50 вне экрана ×2\",\"qaomhW_word 9000 мс ∞ <span> 131×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 33×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 93×50 вне экрана\",\"qaomhW_spread 9000 мс ∞ <div> 673×900 вне экрана\",\"qaomhW_qr 9000 мс ∞ <span> 51×29 вне экрана\",\"qaomhW_step1 9000 мс ∞ <li> 736×106 вне экрана\",\"qaomhW_mark1 9000 мс ∞ <span> 2×106 вне экрана\",\"qaomhW_step2 9000 мс ∞ <li> 736×106 вне экрана\",\"qaomhW_mark2 9000 мс ∞ <span> 2×106 вне экрана\",\"qaomhW_step3 9000 мс ∞ <li> 736×79 вне экрана\",\"qaomhW_mark3 9000 мс ∞ <span> 2×79 вне экрана\",\"qaomhW_rise NaN мс <div> 360×532 ×2\",\"qaomhW_rise NaN мс <div> 736×38 вне экрана\",\"qaomhW_rise NaN мс <h2> 388×38 вне экрана\"]}"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Главная сайта, прокрутка · ×6 · раз 1",
+   "status": "прошёл",
+   "ms": 5389,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Главная сайта, прокрутка\",\"medlennee\":6,\"rezhim\":\"обычно\",\"raz\":1,\"otkrylsya_ms\":464,\"dolgie_pri_zagruzke\":\"1 шт., 92 мс\",\"kadry\":\"59 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 33 мс\",\"dolgie_vsego\":\"1 шт., 92 мс\",\"idet\":[\"qaomhW_glow 8000 мс ∞ <div> 800×902 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×19 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×18 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×47 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×16 вне экрана ×2\",\"qaomhW_bar 1300 мс ∞ <span> 44×63 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×29 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×60 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×57 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×41 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×64 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×20 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×53 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×17 вне экрана\",\"qaomhW_quote 12000 мс ∞ <blockquote> 670×101 вне экрана ×3\",\"qaomhW_scene1 9000 мс ∞ <div> 734×550 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×44 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×55 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×132 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×37 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×147 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×94 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×138 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×40 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×145 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×66 вне экрана\",\"qaomhW_scene2 9000 мс ∞ <div> 734×550 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 117×50 вне экрана ×2\",\"qaomhW_word 9000 мс ∞ <span> 44×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 134×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 16×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 81×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 112×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 83×50 вне экрана ×2\",\"qaomhW_word 9000 мс ∞ <span> 131×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 33×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 93×50 вне экрана\",\"qaomhW_spread 9000 мс ∞ <div> 673×900 вне экрана\",\"qaomhW_qr 9000 мс ∞ <span> 51×29 вне экрана\",\"qaomhW_step1 9000 мс ∞ <li> 736×106 вне экрана\",\"qaomhW_mark1 9000 мс ∞ <span> 2×106 вне экрана\",\"qaomhW_step2 9000 мс ∞ <li> 736×106 вне экрана\",\"qaomhW_mark2 9000 мс ∞ <span> 2×106 вне экрана\",\"qaomhW_step3 9000 мс ∞ <li> 736×79 вне экрана\",\"qaomhW_mark3 9000 мс ∞ <span> 2×79 вне экрана\",\"qaomhW_rise NaN мс <div> 360×532 ×2\",\"qaomhW_rise NaN мс <div> 736×38 вне экрана\",\"qaomhW_rise NaN мс <h2> 388×38 вне экрана\"]}"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Главная сайта, прокрутка · ×6 · раз 2",
+   "status": "прошёл",
+   "ms": 5362,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Главная сайта, прокрутка\",\"medlennee\":6,\"rezhim\":\"обычно\",\"raz\":2,\"otkrylsya_ms\":438,\"dolgie_pri_zagruzke\":\"1 шт., 71 мс\",\"kadry\":\"59 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 33 мс\",\"dolgie_vsego\":\"1 шт., 71 мс\",\"idet\":[\"qaomhW_glow 8000 мс ∞ <div> 800×902 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×20 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×17 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×45 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×16 вне экрана ×2\",\"qaomhW_bar 1300 мс ∞ <span> 44×62 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×27 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×61 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×56 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×39 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×64 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×19 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×51 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 44×18 вне экрана\",\"qaomhW_quote 12000 мс ∞ <blockquote> 670×101 вне экрана ×3\",\"qaomhW_scene1 9000 мс ∞ <div> 734×550 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×46 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×52 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×129 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×37 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×147 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×89 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×140 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×39 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×143 вне экрана\",\"qaomhW_bar 1300 мс ∞ <span> 58×62 вне экрана\",\"qaomhW_scene2 9000 мс ∞ <div> 734×550 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 117×50 вне экрана ×2\",\"qaomhW_word 9000 мс ∞ <span> 44×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 134×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 16×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 81×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 112×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 83×50 вне экрана ×2\",\"qaomhW_word 9000 мс ∞ <span> 131×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 33×50 вне экрана\",\"qaomhW_word 9000 мс ∞ <span> 93×50 вне экрана\",\"qaomhW_spread 9000 мс ∞ <div> 673×900 вне экрана\",\"qaomhW_qr 9000 мс ∞ <span> 51×29 вне экрана\",\"qaomhW_step1 9000 мс ∞ <li> 736×106 вне экрана\",\"qaomhW_mark1 9000 мс ∞ <span> 2×106 вне экрана\",\"qaomhW_step2 9000 мс ∞ <li> 736×106 вне экрана\",\"qaomhW_mark2 9000 мс ∞ <span> 2×106 вне экрана\",\"qaomhW_step3 9000 мс ∞ <li> 736×79 вне экрана\",\"qaomhW_mark3 9000 мс ∞ <span> 2×79 вне экрана\",\"qaomhW_rise NaN мс <div> 360×532 ×2\",\"qaomhW_rise NaN мс <div> 736×38 вне экрана\",\"qaomhW_rise NaN мс <h2> 388×38 вне экрана\"]}"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Главная сайта, прокрутка · ×6 · меньше движения · раз 1",
+   "status": "прошёл",
+   "ms": 5364,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Главная сайта, прокрутка\",\"medlennee\":6,\"rezhim\":\"меньше\",\"raz\":1,\"otkrylsya_ms\":491,\"dolgie_pri_zagruzke\":\"0 шт., 0 мс\",\"kadry\":\"60 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 17 мс\",\"dolgie_vsego\":\"0 шт., 0 мс\",\"idet\":[]}"
+   ]
+  },
+  {
+   "n": 8,
+   "title": "Главная сайта, прокрутка · ×6 · меньше движения · раз 2",
+   "status": "прошёл",
+   "ms": 5233,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Главная сайта, прокрутка\",\"medlennee\":6,\"rezhim\":\"меньше\",\"raz\":2,\"otkrylsya_ms\":359,\"dolgie_pri_zagruzke\":\"1 шт., 51 мс\",\"kadry\":\"60 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 33 мс\",\"dolgie_vsego\":\"1 шт., 51 мс\",\"idet\":[]}"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "Книга, прокрутка · ×1 · раз 1",
+   "status": "прошёл",
+   "ms": 5031,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Книга, прокрутка\",\"medlennee\":1,\"rezhim\":\"обычно\",\"raz\":1,\"otkrylsya_ms\":198,\"dolgie_pri_zagruzke\":\"0 шт., 0 мс\",\"kadry\":\"60 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 17 мс\",\"dolgie_vsego\":\"0 шт., 0 мс\",\"idet\":[]}"
+   ]
+  },
+  {
+   "n": 10,
+   "title": "Книга, прокрутка · ×1 · раз 2",
+   "status": "прошёл",
+   "ms": 4949,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Книга, прокрутка\",\"medlennee\":1,\"rezhim\":\"обычно\",\"raz\":2,\"otkrylsya_ms\":129,\"dolgie_pri_zagruzke\":\"0 шт., 0 мс\",\"kadry\":\"60 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 17 мс\",\"dolgie_vsego\":\"0 шт., 0 мс\",\"idet\":[]}"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "Книга, прокрутка · ×4 · раз 1",
+   "status": "прошёл",
+   "ms": 5111,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Книга, прокрутка\",\"medlennee\":4,\"rezhim\":\"обычно\",\"raz\":1,\"otkrylsya_ms\":261,\"dolgie_pri_zagruzke\":\"0 шт., 0 мс\",\"kadry\":\"60 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 17 мс\",\"dolgie_vsego\":\"0 шт., 0 мс\",\"idet\":[]}"
+   ]
+  },
+  {
+   "n": 12,
+   "title": "Книга, прокрутка · ×4 · раз 2",
+   "status": "прошёл",
+   "ms": 5132,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Книга, прокрутка\",\"medlennee\":4,\"rezhim\":\"обычно\",\"raz\":2,\"otkrylsya_ms\":285,\"dolgie_pri_zagruzke\":\"0 шт., 0 мс\",\"kadry\":\"60 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 17 мс\",\"dolgie_vsego\":\"0 шт., 0 мс\",\"idet\":[]}"
+   ]
+  },
+  {
+   "n": 13,
+   "title": "Книга, прокрутка · ×6 · раз 1",
+   "status": "прошёл",
+   "ms": 5234,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Книга, прокрутка\",\"medlennee\":6,\"rezhim\":\"обычно\",\"raz\":1,\"otkrylsya_ms\":392,\"dolgie_pri_zagruzke\":\"0 шт., 0 мс\",\"kadry\":\"60 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 17 мс\",\"dolgie_vsego\":\"0 шт., 0 мс\",\"idet\":[]}"
+   ]
+  },
+  {
+   "n": 14,
+   "title": "Книга, прокрутка · ×6 · раз 2",
+   "status": "прошёл",
+   "ms": 5249,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Книга, прокрутка\",\"medlennee\":6,\"rezhim\":\"обычно\",\"raz\":2,\"otkrylsya_ms\":395,\"dolgie_pri_zagruzke\":\"0 шт., 0 мс\",\"kadry\":\"60 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 17 мс\",\"dolgie_vsego\":\"0 шт., 0 мс\",\"idet\":[]}"
+   ]
+  },
+  {
+   "n": 15,
+   "title": "Книга, прокрутка · ×6 · меньше движения · раз 1",
+   "status": "прошёл",
+   "ms": 5235,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Книга, прокрутка\",\"medlennee\":6,\"rezhim\":\"меньше\",\"raz\":1,\"otkrylsya_ms\":374,\"dolgie_pri_zagruzke\":\"0 шт., 0 мс\",\"kadry\":\"60 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 17 мс\",\"dolgie_vsego\":\"0 шт., 0 мс\",\"idet\":[]}"
+   ]
+  },
+  {
+   "n": 16,
+   "title": "Книга, прокрутка · ×6 · меньше движения · раз 2",
+   "status": "прошёл",
+   "ms": 5300,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Книга, прокрутка\",\"medlennee\":6,\"rezhim\":\"меньше\",\"raz\":2,\"otkrylsya_ms\":442,\"dolgie_pri_zagruzke\":\"0 шт., 0 мс\",\"kadry\":\"60 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 17 мс\",\"dolgie_vsego\":\"0 шт., 0 мс\",\"idet\":[]}"
+   ]
+  },
+  {
+   "n": 17,
+   "title": "Идёт запись · ×1 · раз 1",
+   "status": "прошёл",
+   "ms": 5252,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "КАДРЫ {\"n\":\"Идёт запись\",\"medlennee\":1,\"rezhim\":\"обычно\",\"raz\":1,\"otkrylsya_ms\":420,\"dolgie_pri_zagruzke\":\"0 шт., 0 мс\",\"kadry\":\"60 к/с, дольше 50 мс 0%, 95-й 17 мс, худший 17 мс\",\"dolgie_vsego\":\"0 шт., 0 мс\",\"idet\":[\"pulse 2000 мс ∞ <span> 16×16\",\"rsm8CW_bar 1200 мс ∞ <span> 37×15\",\"rsm8CW_bar 1200 мс ∞ <span> 37×36 ×2\",\"rsm8CW_bar 1200 мс ∞ <span> 37×48 ×2\",\"rsm8CW_bar 1200 мс ∞ <span> 37×26 ×2\",\"rsm8CW_bar 1200 мс ∞ <span> 37×19 ×2\",\"rsm8CW_bar 1200 мс ∞ <span> 37×44 ×2\",\"rsm8CW_bar 1200 мс ∞ <span> 37×22\",\"rsm8CW_ring 1800 мс ∞ <span> 170×170\"]}"
+   ]
+  },
+  {
+   "n": 18,
+   "title": "Идёт запись · ×1 · раз 2",
+   "status": "упал",
+   "ms": 60089,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 60000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Начать запись' })\n"
+  },
+  {
+   "n": 19,
+   "title": "Идёт запись · ×4 · раз 1",
+   "status": "упал",
+   "ms": 60165,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 60000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Начать запись' })\n"
+  },
+  {
+   "n": 20,
+   "title": "Идёт запись · ×4 · раз 2",
+   "status": "упал",
+   "ms": 60163,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 60000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Начать запись' })\n    - locator resolved to <button type=\"button\" data-rec-main=\"start\" data-testid=\"record-start\" class=\"group flex flex-col items-center gap-2 self-center rounded-card-v3 px-6 pt-2 pb-1 text-xl font-semibold text-paper focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-copper-light disabled:opacity-60\">…</button>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n  - element was detached from the DOM, retrying\n"
+  },
+  {
+   "n": 21,
+   "title": "Идёт запись · ×6 · раз 1",
+   "status": "упал",
+   "ms": 60238,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 60000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Начать запись' })\n    - locator resolved to <button type=\"button\" data-rec-main=\"start\" data-testid=\"record-start\" class=\"group flex flex-col items-center gap-2 self-center rounded-card-v3 px-6 pt-2 pb-1 text-xl font-semibold text-paper focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-copper-light disabled:opacity-60\">…</button>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n    - element is not stable\n  - retrying click action"
+  },
+  {
+   "n": 22,
+   "title": "Идёт запись · ×6 · раз 2",
+   "status": "упал",
+   "ms": 60227,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 60000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Начать запись' })\n    - locator resolved to <button type=\"button\" data-rec-main=\"start\" data-testid=\"record-start\" class=\"group flex flex-col items-center gap-2 self-center rounded-card-v3 px-6 pt-2 pb-1 text-xl font-semibold text-paper focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-copper-light disabled:opacity-60\">…</button>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n    - element is not stable\n  - retrying click action"
+  },
+  {
+   "n": 23,
+   "title": "Идёт запись · ×6 · меньше движения · раз 1",
+   "status": "упал",
+   "ms": 60244,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 60000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Начать запись' })\n    - locator resolved to <button type=\"button\" data-rec-main=\"start\" data-testid=\"record-start\" class=\"group flex flex-col items-center gap-2 self-center rounded-card-v3 px-6 pt-2 pb-1 text-xl font-semibold text-paper focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-copper-light disabled:opacity-60\">…</button>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n  - element was detached from the DOM, retrying\n"
+  },
+  {
+   "n": 24,
+   "title": "Идёт запись · ×6 · меньше движения · раз 2",
+   "status": "упал",
+   "ms": 60230,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Timeout 60000ms exceeded.\nCall log:\n  - waiting for getByRole('button', { name: 'Начать запись' })\n    - locator resolved to <button type=\"button\" data-rec-main=\"start\" data-testid=\"record-start\" class=\"group flex flex-col items-center gap-2 self-center rounded-card-v3 px-6 pt-2 pb-1 text-xl font-semibold text-paper focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-copper-light disabled:opacity-60\">…</button>\n  - attempting click action\n    - waiting for element to be visible, enabled and stable\n  - element was detached from the DOM, retrying\n"
+  }
+ ],
+ "books": [],
+ "site": []
+}
