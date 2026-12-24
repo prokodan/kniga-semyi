@@ -172,7 +172,7 @@ osmotr("6-05 6-17 Сказки из книги, старый адрес, вык�
   });
 });
 
-osmotr("6-19 6-32 Второй язык и переозвучка по 2 900 ₸, промокод на аудиокнигу", { role: "владелец", timeoutMin: 7 }, async ({ page, osm }) => {
+osmotr("6-19 6-32 Второй язык и переозвучка по 2 900 ₸, промокод на аудиокнигу · ещё раз", { role: "владелец", timeoutMin: 7 }, async ({ page, osm }) => {
   const f = await newBook(osm, page, { what: "второй язык", book: "ru,kk" });
   await readyStories(f, 4);
   await pay(page, f, "digital-2");
@@ -181,6 +181,7 @@ osmotr("6-19 6-32 Второй язык и переозвучка по 2 900 ₸
   await osm.step("Код −20 %: 5 520 ₸", async () => { await page.getByTestId("promo-row").locator("input").fill(code); await page.getByTestId("promo-apply").click(); await expect(page.getByTestId("audiobook-pay")).toContainText(/5\s520/, { timeout: 20_000 }); });
   await osm.step("Оплатил 5 520 ₸", async () => { await page.getByTestId("audiobook-pay").click(); await expect.poll(async () => (await orders(f)).filter((o) => o.status === "paid").at(-1)?.amount_kzt, { timeout: 30_000 }).toBe(5_520); await page.waitForTimeout(1_500); });
   await readyTrack(f, "A", "ru");
+  await readyTrack(f, "B", "ru");
   await osm.step("Готовая аудиокнига: что докупить", async () => { await page.goto(`/checkout/${f.token}/audiobook`); osm.note((await seen(page)).slice(0, 700)); });
   await osm.check("Кнопки докупок на странице тарифа", async () => { await page.goto(`/checkout/${f.token}/plan#audiobook`); await page.waitForTimeout(1_000); await page.locator("#audiobook").scrollIntoViewIfNeeded(); osm.note((await page.locator("#audiobook").innerText()).replace(/\s+/g, " ").slice(0, 500)); });
   await osm.step("Второй язык и переозвучка оплачены", async () => {
@@ -189,10 +190,10 @@ osmotr("6-19 6-32 Второй язык и переозвучка по 2 900 ₸
     expect((await orders(f)).filter((o) => o.status === "paid").slice(-2).map((o) => o.amount_kzt)).toEqual([2_900, 2_900]);
     await abPage(page, f);
   });
-  await osm.check("Пока новая собирается, прежняя слушается", async () => { await expect(page.getByTestId("ab-player")).toBeVisible(); await expect(page.getByTestId("ab-prev-A-ru")).toBeVisible(); await page.getByTestId("ab-prev-A-ru").scrollIntoViewIfNeeded(); });
+  await osm.check("Пока новая собирается, прежняя слушается", async () => { await expect(page.getByTestId("ab-player")).toBeVisible(); await expect(page.getByTestId(/^ab-prev-[AB]-ru$/).first()).toBeVisible(); await page.getByTestId(/^ab-prev-[AB]-ru$/).first().scrollIntoViewIfNeeded(); });
 });
 
-osmotr("6-23 6-24 6-27 6-28 Плеер, продолжение, скачать, ссылка родным, отзыв", { role: "владелец", timeoutMin: 7 }, async ({ page, osm }) => {
+osmotr("6-23 6-24 6-27 6-28 Плеер, продолжение, скачать, ссылка родным, отзыв · ещё раз", { role: "владелец", timeoutMin: 7 }, async ({ page, osm }) => {
   okDialogs(page);
   const f = await newBook(osm, page, { what: "плеер" });
   await readyStories(f, 3);
@@ -214,7 +215,11 @@ osmotr("6-23 6-24 6-27 6-28 Плеер, продолжение, скачать, 
     const now = page.getByTestId("ab-now");
     const first = await now.innerText();
     await page.getByTestId("ab-play").click();
-    await expect.poll(() => now.innerText(), { timeout: 60_000 }).not.toBe(first);
+    await page.waitForTimeout(3_000);
+    osm.note(`звук: ${await audio.evaluate((e: HTMLAudioElement) => `пауза ${e.paused}, место ${e.currentTime.toFixed(1)}, длина ${e.duration}, готов ${e.readyState}, ошибка ${e.error?.code ?? "нет"}`)}`);
+    // до конца главы — перемоткой, потом ждём, что следующая пойдёт сама
+    await audio.evaluate((e: HTMLAudioElement) => { e.currentTime = Math.max(0, (e.duration || 40) - 2); });
+    await expect.poll(() => now.innerText(), { timeout: 30_000 }).not.toBe(first);
     osm.note(`было «${first}», стало «${await now.innerText()}»`);
     await page.waitForTimeout(2_500);
   });
@@ -227,7 +232,7 @@ osmotr("6-23 6-24 6-27 6-28 Плеер, продолжение, скачать, 
     await page.waitForTimeout(500);
     await page.goto(`/f/${f.token}`);
     await abPage(page, f);
-    osm.note(`после возврата: ${await page.getByTestId("ab-now").innerText()}`);
+    osm.note(`после возврата: глава «${await page.getByTestId("ab-now").innerText()}», дорожка ${await page.locator('[data-testid^="ab-kind-"][aria-selected="true"]').innerText()}, язык ${await page.locator('[data-testid^="ab-lang-"][aria-pressed="true"]').innerText().catch(() => "один")}`);
     await expect(page.getByTestId("ab-resume")).toBeVisible();
   });
   await osm.check("6-24 «Скачать»: zip со всеми главами по порядку, .m4b", async () => {
@@ -428,7 +433,7 @@ osmotr("6-44 6-47 Рассказчик: на вопрос внука ответ�
   });
 });
 
-osmotr("6-11 Картинка из набора: «Нарисовать свою»", { role: "владелец", timeoutMin: 7 }, async ({ page, osm }) => {
+osmotr("6-11 Картинка из набора: «Нарисовать свою» · ещё раз", { role: "владелец", timeoutMin: 7 }, async ({ page, osm }) => {
   const { f } = await taleBook(osm, page, "сказка", { buy: false });
   await osm.step("Тариф: сказку можно оформить", async () => { await page.goto(`/checkout/${f.token}/plan#tale`); await page.locator("#tale").scrollIntoViewIfNeeded(); });
   await osm.step("Нажал «Оформить» дважды подряд: одно списание 6 900 ₸", async () => {
@@ -459,8 +464,13 @@ osmotr("6-11 Картинка из набора: «Нарисовать свою
   await osm.check("6-11 Картинка из набора: «Нарисовать свою»", async () => {
     const texts = JSON.stringify(((await extra(f))!.data.pages as { text: string }[]).map((x) => x.text));
     const row = (await extra(f))!;
-    const pages = (row.data.pages as Record<string, unknown>[]).map((x, i) => (i === 2 ? { ...x, fallback: true } : x));
-    await must("картинка из набора", db().from("extras").update({ data: { ...row.data, pages } }).eq("id", row.id));
+    const dir = `${f.familyId}/${row.id}`;
+    const files = (await db().storage.from("illustrations").list(dir, { limit: 200 })).data ?? [];
+    const src = files.find((x) => /^p2-\d+\./.test(x.name)) ?? files.find((x) => /^p\d+-\d+\./.test(x.name))!;
+    osm.note(`картинок в хранилище: ${files.length}`);
+    const [, ext] = /\.([a-z]+)$/.exec(src.name)!;
+    const copy = await db().storage.from("illustrations").copy(`${dir}/${src.name}`, `${dir}/p2-${Date.now()}-set.${ext}`);
+    if (copy.error) throw new Error(copy.error.message);
     await page.reload();
     const own = page.getByRole("button", { name: "Нарисовать свою" }).first();
     await expect(own).toBeVisible({ timeout: 20_000 });

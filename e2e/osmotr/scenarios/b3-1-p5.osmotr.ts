@@ -36,7 +36,7 @@ osmotr("5-29 5-27 5-02 Подарок без входа; выключенные 
   await osm.check("Тариф без карточек версий", async () => { await plan(page, g); await expect(page.getByTestId("shop-editions")).toHaveCount(0); });
 });
 
-osmotr("5-46 5-48 5-49 Заявка без причины, часть 5 000 ₸, возврат сказки", { role: "владелец", timeoutMin: 8 }, async ({ osm }) => {
+osmotr("5-46 5-48 5-49 Заявка без причины, часть 5 000 ₸, возврат сказки · ещё раз", { role: "владелец", timeoutMin: 8 }, async ({ osm }) => {
   const own = await signedIn(osm);
   const f = await newBook(osm, own, { what: "возвраты" });
   await osm.step("«Покупки» до первой оплаты", async () => { await own.goto("/account/orders"); await expect(own.getByTestId("orders-empty")).toBeVisible(); }, { page: own });
@@ -49,6 +49,7 @@ osmotr("5-46 5-48 5-49 Заявка без причины, часть 5 000 ₸,
   await osm.step("Команда вернула 5 000 ₸", async () => { const r = await refund(team, book!, { amount: 5_000 }); osm.note(r); expect(r).toContain("5000 ₸ из 14900 ₸"); }, { page: team });
   await osm.check("Больше остатка вернуть нельзя", async () => { const r = await refund(team, book!, { amount: 9_900 }).catch((e: Error) => `форма не пустила: ${e.message.slice(0, 80)}`); osm.note(r); const [now] = await orders(f); expect(now!.status).toBe("partially_refunded"); expect(now!.refunded_kzt).toBe(5_000); }, { page: team });
   await osm.check("У семьи «возвращена часть», книга открыта", async () => { await cabinet(); await expect(own.getByTestId("order").first()).toContainText(/част/i); await plan(own, f); osm.note((await seen(own)).slice(0, 400)); await expect(own.getByTestId("edition-choose-standard")).toHaveCount(0); }, { page: own });
+  await readyStories(f, 14); // сказка открывается с 12 историй
   const buyTale = await own.request.post("/api/extras/tale", { headers: { "x-family-token": f.token }, data: { action: "buy", kind: "tale2" } });
   osm.note(`покупка сказки: ${buyTale.status()} ${(await buyTale.text()).slice(0, 160)}`);
   const tale = (await orders(f)).at(-1)!;
