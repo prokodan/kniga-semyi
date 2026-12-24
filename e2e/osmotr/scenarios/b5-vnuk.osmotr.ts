@@ -109,7 +109,7 @@ osmotr("Внук", { role: "внук", places: ["mock"], timeoutMin: 10 }, async
   const start = kid.getByRole("button", { name: "Начать запись" });
   await k3.ekran("Запись", async () => expect(start).toBeVisible({ timeout: 20_000 }));
   await k3.tap(start);
-  await kid.waitForTimeout(4200);
+  await kid.waitForTimeout(6500); // голос короче 5 секунд сервер не берёт
   await k3.tap(kid.getByRole("button", { name: "Готово" }));
   await k3.ekran("Проверить и отправить", async () => expect(kid.getByRole("button", { name: /Отправить/ })).toBeVisible(), ["отправить, послушать или заново"]);
   await k3.tap(kid.getByRole("button", { name: /Отправить/ }));
