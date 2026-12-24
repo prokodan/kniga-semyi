@@ -1,0 +1,27 @@
+{
+ "scenario": "7-25, 7-26 Чужой центр и ручки без права",
+ "file": "b33-c-lyudi",
+ "role": "руководитель, сотрудник",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "В центре Б: вопрос, счёт и карточка",
+   "status": "упал",
+   "ms": 20286,
+   "page": "/center/help",
+   "shots": [
+    "01-v-centre-b-vopros-schet-i-kartochka-upal.jpg",
+    "01-v-centre-b-vopros-schet-i-kartochka-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByTestId('ticket-status')\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [],
+ "site": []
+}
