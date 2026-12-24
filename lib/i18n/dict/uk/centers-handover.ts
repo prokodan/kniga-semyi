@@ -67,7 +67,7 @@ export const centersHandover: Record<keyof typeof RU, string> = {
   "ch.hand.again": "Передати ще раз",
   "ch.hand.back": "← Картка книги",
   "ch.hand.live.tablet": "Код показано. Діє до {time}",
-  "ch.hand.live.card": "Картку надруковано для родини. Код діє до {date}",
+  "ch.hand.live.card": "Картка для родини готова. Код діє до {date}",
   "ch.hand.live.link": "Посилання готове. Діє до {date}",
   "ch.hand.seen": "Родина вже відкривала сторінку, але книгу поки не забрала",
   "ch.hand.expired": "Попередній код більше не діє: термін минув",

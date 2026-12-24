@@ -70,7 +70,7 @@ export const centersHandover = {
   "ch.hand.again": "Передать ещё раз",
   "ch.hand.back": "← Карточка книги",
   "ch.hand.live.tablet": "Код показан. Действует до {time}",
-  "ch.hand.live.card": "Карточка напечатана для семьи. Код действует до {date}",
+  "ch.hand.live.card": "Карточка для семьи готова. Код действует до {date}",
   "ch.hand.live.link": "Ссылка готова. Действует до {date}",
   "ch.hand.seen": "Семья уже открывала страницу, но книгу пока не забрала",
   "ch.hand.expired": "Прошлый код больше не действует: срок вышел",
