@@ -16,7 +16,7 @@ osmotr("7-02 / 7-03 / 7-107 / 7-108 Центры с выключенным фл�
     osm.note(`${await where(page, "/centers")}: ${await seen(page, "main", 600)}`);
   });
   await osm.check("Адреса центров закрыты, /center — как раньше", async () => {
-    for (const path of ["/centers/start", "/center/example", "/center/setup", "/center/books", "/center/elders", "/center/links", "/center/balance", "/center/settings/people", "/center/settings/tablets", "/center/log", "/center/leave", "/center/help"]) osm.note(`${path}: ${await where(page, path)}`);
+    for (const path of ["/centers/start", "/center/example", "/center/setup", "/center/books", "/center/elders", "/center/links", "/center/balance", "/center/settings/people", "/center/settings/tablets", "/center/log", "/center/leave", "/center/help", "/gift/b33-net", "/community/b33-net", "/take/b33-net", "/center/join/b33-net"]) osm.note(`${path}: ${await where(page, path)}`);
   });
   await osm.check("/center: вход", async () => {
     osm.note(`${await where(page, "/center")}: ${await seen(page, "main", 300)}`);
@@ -39,8 +39,10 @@ osmotr("10-05 / 10-12 Админка без личных аккаунтов", { 
       return page.evaluate(() => `${document.documentElement.className}|${JSON.stringify(document.documentElement.dataset)}|${document.body.className}|${getComputedStyle(document.body).backgroundColor}`);
     };
     const was = await look();
+    // верный вид, чужая подпись
+    const forged = `v1.${Buffer.from(JSON.stringify({ f: ["design_v3", "landing_v3"], s: "b33", e: Date.now() + 86_400_000 })).toString("base64url")}.${"A".repeat(43)}`;
     const u = new URL(page.url());
-    for (const name of ["ks_preview", "ks_design", "preview", "design_v3", "design_preview"]) for (const value of ["1", "design_v3"]) await page.context().addCookies([{ name, value, domain: u.hostname, path: "/" }]);
+    for (const name of ["ks_preview", "ks_design", "preview", "design_v3", "design_preview"]) for (const value of ["1", "design_v3", forged]) await page.context().addCookies([{ name, value, domain: u.hostname, path: "/" }]);
     expect(await look()).toBe(was);
     osm.note("вид не изменился");
   });
