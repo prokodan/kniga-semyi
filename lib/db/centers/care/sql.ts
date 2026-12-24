@@ -17,7 +17,7 @@ import {
 const now = () => new Date().toISOString();
 const LIST = 300;
 
-const teamPrintOf = ({ billing, family_id, ...r }: { billing: string; family_id: string | null }): TeamPrint => ({ ...(r as unknown as TeamPrint), bookGone: family_id === null, free: billing === "free" });
+const teamPrintOf = ({ billing, family_id, custody, ...r }: { billing: string; family_id: string | null; custody: string }): TeamPrint => ({ ...(r as unknown as TeamPrint), bookGone: !printable({ custody, family_id }), free: billing === "free" });
 
 export class SqlCareStore implements CareStore {
   constructor(private db: DbOrTx) {}
@@ -93,7 +93,7 @@ export class SqlCareStore implements CareStore {
     class Empty extends Error {}
     try {
       return await withTx(this.db, async (tx) => {
-        const org = await tx.selectFrom("orgs").select(["status", "billing"]).where("id", "=", orgId).forUpdate().executeTakeFirst();
+        const org = await tx.selectFrom("orgs").select(["status", "billing"]).where("id", "=", orgId).forNoKeyUpdate().executeTakeFirst();
         if (org?.status !== "active") return "closed" as const;
         const book = await tx.selectFrom("org_books").select(["id", "custody", "family_id"]).where("id", "=", p.bookId).where("org_id", "=", orgId).forUpdate().executeTakeFirst();
         const before = await tx.selectFrom("org_prints").select("org_id").where("id", "=", p.id).executeTakeFirst();
@@ -202,7 +202,7 @@ export class SqlCareStore implements CareStore {
   private teamPrintRows() {
     return this.printRows()
       .innerJoin("orgs", "orgs.id", "org_prints.org_id")
-      .select(["orgs.name as orgName", "orgs.billing", "org_books.family_id"]);
+      .select(["orgs.name as orgName", "orgs.billing", "org_books.family_id", "org_books.custody"]);
   }
 
   async teamPrints(status: PrintStatus | null, limit: number) {
@@ -278,10 +278,11 @@ async function shut(tx: Tx, id: string, actor: CenterActor, own?: { orgId: strin
 async function step(tx: Tx, id: string, to: PrintStatus, actor: CenterActor, orgId?: string): Promise<"ok" | "bad" | "gone" | "no_book"> {
   const of = await tx.selectFrom("org_prints").select("org_id").where("id", "=", id).executeTakeFirst();
   if (!of || (orgId !== undefined && of.org_id !== orgId)) return "gone";
-  await tx.selectFrom("orgs").select("id").where("id", "=", of.org_id).forUpdate().executeTakeFirst();
+  await tx.selectFrom("orgs").select("id").where("id", "=", of.org_id).forNoKeyUpdate().executeTakeFirst();
   const p = await tx.selectFrom("org_prints").select(["status", "copies", "org_book_id"]).where("id", "=", id).forUpdate().executeTakeFirstOrThrow();
   if (!PRINT_NEXT[p.status as PrintStatus].includes(to)) return "bad";
-  if (to === "printing" && !(await tx.selectFrom("org_books").select("id").where("id", "=", p.org_book_id).where("family_id", "is not", null).executeTakeFirst())) return "no_book";
+  // передали семье, отвязали или закрыли в хранение — это уже не книга центра: печатать то, что семья дописала, ему нельзя (У3)
+  if (to === "printing" && !printable(await tx.selectFrom("org_books").select(["custody", "family_id"]).where("id", "=", p.org_book_id).executeTakeFirstOrThrow())) return "no_book";
   const kind = to === "printing" ? "spend" : to === "cancelled" ? "release" : null;
   if (kind && (await tx.selectFrom("org_balance_log").select("id").where("idem", "=", `hold:print:${id}`).executeTakeFirst())) {
     const done = await movePrint(sqlLedger(tx), of.org_id, kind, { printId: id, bookId: p.org_book_id, n: p.copies }, actor);

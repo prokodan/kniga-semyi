@@ -44,7 +44,7 @@ export class SqlTabletStore implements TabletStore {
   async addTabletCode(orgId: string, c: NewTabletCode) {
     if (!isOrgId(orgId)) return false;
     return withTx(this.db, async (tx) => {
-      const org = await tx.selectFrom("orgs").select("status").where("id", "=", orgId).forUpdate().executeTakeFirst();
+      const org = await tx.selectFrom("orgs").select("status").where("id", "=", orgId).forNoKeyUpdate().executeTakeFirst();
       if (org?.status !== "active") return false;
       const row = await tx
         .insertInto("org_tablet_codes")

@@ -162,7 +162,7 @@ export class SqlCenterStore implements CenterStore {
     const idem = input.idem ? `${orgId}:${input.idem}` : null;
     const made = await withTx(this.db, async (tx) => {
       // 1) замок центра: номера книг и повтор того же запроса идут по одному
-      const org = await tx.selectFrom("orgs").select(["id", "status", "billing", "data_region"]).where("id", "=", orgId).forUpdate().executeTakeFirst();
+      const org = await tx.selectFrom("orgs").select(["id", "status", "billing", "data_region"]).where("id", "=", orgId).forNoKeyUpdate().executeTakeFirst();
       if (idem) {
         const before = await tx.selectFrom("org_books").select(BOOK_COLS).where("idem", "=", idem).executeTakeFirst();
         if (before) return { repeated: true as const, book: asBook(before) };

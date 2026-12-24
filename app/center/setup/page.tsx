@@ -6,6 +6,7 @@ import { CenterShell } from "@/components/center/Shell";
 import { CV3 } from "@/components/center/v3";
 import { can } from "@/lib/authz/can";
 import { centerPage } from "@/lib/centers/gate";
+import { bookLeft } from "@/lib/centers/second";
 import { currentStep, setupSteps } from "@/lib/centers/setup";
 import { requireCenterStore } from "@/lib/db/centers";
 import { requireDeskStore } from "@/lib/db/centers/desk";
@@ -26,7 +27,7 @@ export default async function CenterSetupPage({ searchParams }: { searchParams: 
   const { r } = await searchParams;
   const center = requireCenterStore();
   const desk = requireDeskStore();
-  const [brand, books, members, invites, counts] = await Promise.all([center.brand(org.id), center.books(org.id), desk.members(org.id), desk.invites(org.id), desk.counts(org.id)]);
+  const [brand, books, members, invites, counts, left] = await Promise.all([center.brand(org.id), center.books(org.id), desk.members(org.id), desk.invites(org.id), desk.counts(org.id), bookLeft(org)]);
   const steps = setupSteps({
     setupStep: org.setup_step,
     logo: Boolean(brand?.logo_path),
@@ -35,6 +36,7 @@ export default async function CenterSetupPage({ searchParams }: { searchParams: 
     invites: invites.length,
     tablets: counts.tablets,
     books: books.length,
+    left,
   });
   const now = currentStep(steps);
   const ready = steps.filter((s) => s.done).length;
@@ -76,13 +78,13 @@ export default async function CenterSetupPage({ searchParams }: { searchParams: 
                   <p className={`text-body-v3 font-semibold ${s.done ? "text-jade" : "text-ink-soft"}`}>{t(`cs.setup.${state}`)}</p>
                 </div>
               </div>
-              {(here || (!s.done && !s.skipped)) && <p className="text-lg text-walnut">{t(`cs.setup.s.${s.id}.text`)}</p>}
+              {(here || (!s.done && !s.skipped)) && <p className="text-lg text-walnut">{t(s.empty ? "cm.b.none" : `cs.setup.s.${s.id}.text`)}</p>}
               {open ? (
                 here ? (
                   <>
                     <div className="flex flex-wrap items-center gap-3">
                       <Link href={s.href} className={CV3.btn} data-testid="setup-open">
-                        {t("cs.setup.open")}
+                        {t(s.empty ? "ce.nav.balance" : "cs.setup.open")}
                       </Link>
                       {s.skip && can(actor, { action: "org_brand", org }) === "ok" && (
                         <form action={skipStepAction}>
@@ -93,7 +95,7 @@ export default async function CenterSetupPage({ searchParams }: { searchParams: 
                         </form>
                       )}
                     </div>
-                    <p className={SMALL}>{t("cs.setup.free")}</p>
+                    <p className={SMALL}>{t(s.empty ? "cm.b.lead" : "cs.setup.free")}</p>
                   </>
                 ) : (
                   (s.done || s.skipped) && (

@@ -11,10 +11,18 @@ import { designV3 } from "@/lib/flags/preview";
 import { COUNTRY_PARAMS, countryStep } from "@/lib/regions/country-gate";
 import { countClosedCountry, countryGateOn } from "@/lib/regions/country-gate-server";
 import { eldersForTablet } from "@/lib/centers/elders";
+import { bookLeft } from "@/lib/centers/second";
 import { tabletEntry } from "@/lib/centers/start";
 import { orgTitle } from "@/lib/centers/title";
+import { requireCenterStore } from "@/lib/db/centers";
 
 export const dynamic = "force-dynamic";
+
+/** Баланс центра пуст: говорим до первого вопроса, а не после того, как человек ответил на все. Решает всё равно сервер. */
+async function noBooks(orgId: string): Promise<boolean> {
+  const row = await requireCenterStore().org(orgId);
+  return row !== null && (await bookLeft(row)) === 0;
+}
 
 // /kiosk/new — карточка старейшины: имя, годы, фото с камеры планшета, волонтёр из kiosk_volunteers.
 // С1 (флаг country_gate_v1): сначала «Где живёт рассказчик?», потом карточка; страна закрыта — экран без полей.
@@ -38,7 +46,13 @@ export default async function KioskNewPage({ searchParams }: { searchParams: Pro
   const title = tablet ? <Word k="cb.new.title" /> : "Новый старейшина";
   const back = tablet ? <Word k="cb.new.back" /> : "← Очередь дня";
   let body = form();
-  if (countryGateOn()) {
+  if (tablet && (await noBooks(orgId).catch(() => false))) {
+    body = (
+      <p role="status" data-testid="kiosk-no-books" className={KV3.empty}>
+        <Word k="cb.kiosk.balance" />
+      </p>
+    );
+  } else if (countryGateOn()) {
     const keep = Object.entries(q).flatMap(([k, v]) =>
       COUNTRY_PARAMS.includes(k) ? [] : [v].flat().filter((x): x is string => typeof x === "string").map((x) => [k, x] as [string, string]),
     );

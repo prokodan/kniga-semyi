@@ -24,7 +24,18 @@ export function ofCenter(eb: Eb, orgId: string | null | undefined, on: boolean):
   return orgId === AKNC ? eb.or([own, eb.and([kiosk(eb), eb.not(eb.exists(rowOf(eb)))])]) : own;
 }
 
-/** То же, но только книги, которые рассказчик или владелец разрешил показать: screen — на общем экране, staff — сотрудникам. */
+/**
+ * Книги, которые центр записывает на планшете: его и ещё не у семьи (РД-07). Двойник — recordedIn в lib/centers/books.ts.
+ * Владелец главнее строки: старую книгу АКНЦ без строки семья могла забрать по своей ссылке. on = false — как ofCenter.
+ */
+export function recordedIn(eb: Eb, orgId: string | null | undefined, on: boolean): Expression<SqlBool> {
+  const own = ofCenter(eb, orgId, on);
+  if (!on || !orgId) return own;
+  const owner = eb.selectFrom("family_members").select("family_members.account_id").whereRef("family_members.family_id", "=", "families.id").where("family_members.role", "=", "owner");
+  return eb.and([own, eb.not(eb.exists(rowOf(eb).where("org_books.custody", "<>", "center"))), eb.not(eb.exists(owner))]);
+}
+
+/** То же, что ofCenter, но только книги, которые рассказчик или владелец разрешил показать: screen — на общем экране, staff — сотрудникам. */
 export function shownIn(eb: Eb, orgId: string | null | undefined, to: "screen" | "staff", on: boolean): Expression<SqlBool> {
   if (!orgId) return never(eb);
   const legacy = eb.and([kiosk(eb), eb("families.archive_consent", "=", true)]);

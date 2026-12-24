@@ -6,6 +6,7 @@ import { serviceLinkToken } from "@/lib/db/access";
 import { systemToken } from "@/lib/db/token-core";
 import { env } from "@/lib/env";
 import { chainWith } from "@/lib/pipeline/chain";
+import { getKioskStore } from "../../../_lib/store";
 import { kioskError, ok, readJson } from "../../../_lib/http";
 
 export const dynamic = "force-dynamic";
@@ -23,6 +24,8 @@ async function relay(req: Request, ctx: { params: Promise<{ path: string[] }> })
     const to = relayFor(req.method, path);
     if (!to) return ok({ error: "not_found", message: "Такой страницы нет." }, 404);
     if (actor.via !== "tablet" || !actor.tabletId || !familyId || actor.bookId !== familyId) return ok({ error: "forbidden", message: "Нужен код волонтёра" }, 401);
+    // РД-07: семья забрала книгу, пока планшет её держал, — дальше пишет только она
+    if (!(await getKioskStore().records(org.id, familyId))) return ok({ error: "forbidden", message: "Книга уже у семьи. Продолжить можно с телефона семьи." }, 401);
 
     const link = await serviceLinkToken(familyId);
     const cron = env.cronSecret();

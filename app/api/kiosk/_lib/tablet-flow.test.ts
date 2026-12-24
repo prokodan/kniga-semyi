@@ -31,6 +31,7 @@ vi.mock("@/app/api/sessions/route", () => ({
   },
 }));
 
+import KioskNewPage from "@/app/kiosk/new/page";
 import KioskSessionPage from "@/app/kiosk/session/[id]/page";
 import KioskShowPage from "@/app/kiosk/show/page";
 import KioskArchivePage from "@/app/kiosk/archive/page";
@@ -43,7 +44,9 @@ import { tabletPass } from "@/lib/centers/kiosk/pass";
 import { kioskNow } from "@/lib/centers/kiosk/tablet";
 import { memoryCenterStore } from "@/lib/db/centers";
 import { EXAMPLE_A as A, EXAMPLE_B as B } from "@/lib/db/centers/example";
+import { requireHandoverStore } from "@/lib/db/centers/handover";
 import { memoryTabletStore } from "@/lib/db/centers/kiosk";
+import { memoryMoneyStore } from "@/lib/db/centers/money";
 import { DELETE as endDay, POST as openDay } from "../day/route";
 import { POST as login } from "../login/route";
 import { POST as setMode } from "../mode/route";
@@ -52,6 +55,7 @@ import { POST as relay } from "../tablet/do/[...path]/route";
 import { POST as pair } from "../tablet/pair/route";
 import { DELETE as dropBook, GET as ping, POST as takeBook } from "../tablet/route";
 import { kioskEntry } from "./session";
+import { getKioskStore } from "./store";
 
 const ENV = { FLAGS_ON: "centers_v1,design_v3,i18n_v1", KIOSK_PIN: "4321", TOKEN_PEPPER: "flow-test-token-pepper-0123456789abcdef", AUTH_PEPPER: "flow-test-auth-pepper-0123456789abcdef", ACCOUNT_KEY: "ab".repeat(32), DATABASE_URL: "", SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_URL: "", CRON_SECRET: "" };
 const boss = { kind: "manager" as const, ref: "acc" };
@@ -244,6 +248,43 @@ describe("запись без ссылки семьи", () => {
   });
 });
 
+describe("РД-07: книга уже у семьи — центр её не записывает и её ссылку не получает", () => {
+  /** Книгу забрал владелец: та же дорога, что у QR на планшете (кто забирает — выдуманный аккаунт). */
+  async function handed(org: string, familyId: string) {
+    const [id, tokenHmac] = [randomUUID(), randomUUID().replaceAll("-", "").repeat(2)];
+    const store = requireHandoverStore();
+    expect((await store.open(org, { id, tokenHmac, kind: "tablet", familyIds: [familyId], expiresAt: new Date(Date.now() + 600_000).toISOString(), by: null, actor: boss })).r).toBe("ok");
+    expect((await store.claim(tokenHmac, { accountId: randomUUID(), nameEnc: null }, new Date().toISOString())).r).toBe("done");
+  }
+  const session = async (id: string) => JSON.stringify(await KioskSessionPage({ params: Promise.resolve({ id }) }), (k, v: unknown) => (k === "type" ? undefined : v));
+  const record = (id: string) => relay(req({}, { "x-family-token": tabletPass(id) }, "kiosk/tablet/do/sessions"), { params: Promise.resolve({ path: ["sessions"] }) });
+
+  it("планшет держал книгу, когда её забрали: следующий запрос записи закрыт, взять её снова нельзя", async () => {
+    await volunteer(A, "Йота", "3907");
+    const mine = await book(A);
+    await connect(A);
+    await enter("3907");
+    await takeBook(req({ book: mine.family.id }));
+    expect((await record(mine.family.id)).status).toBe(200);
+    await handed(A, mine.family.id);
+    expect((await record(mine.family.id)).status).toBe(401);
+    expect((await takeBook(req({ book: mine.family.id }))).status).toBe(404);
+    expect((await record(mine.family.id)).status).toBe(401);
+    expect(await session(mine.family.id)).toContain("Карточка не найдена");
+    expect((await getKioskStore().queue(A, new Date(0))).map((q) => q.familyId)).not.toContain(mine.family.id);
+  });
+
+  it("общий PIN АКНЦ: новой ссылки семьи на экране нет", async () => {
+    const mine = await book(AKNC);
+    await login(req({ pin: "4321" }));
+    expect(await session(mine.family.id)).toContain("/f/");
+    await handed(AKNC, mine.family.id);
+    const after = await session(mine.family.id);
+    expect(after).toContain("Карточка не найдена");
+    expect(after).not.toContain("/f/");
+  });
+});
+
 it("отключили в кабинете — следующий запрос закрыт, имени центра на экране нет", async () => {
   await volunteer(A, "Тета", "8462");
   const mine = await book(A);
@@ -268,3 +309,20 @@ it("флаг выключен: новых ручек и страниц нет, �
   expect(await kioskEntry("kiosk")).toEqual({ orgId: AKNC });
   expect((await ping()).status).toBe(401);
 });
+
+it("на балансе пусто: планшет говорит об этом до первого вопроса, а не после всех ответов", async () => {
+  await connect(A);
+  await volunteer(A, "Баланс", "8642");
+  expect((await enter("8642")).status).toBe(200);
+  const org = memoryCenterStore()!.orgs.get(A)!;
+  const page = async () => JSON.stringify(await KioskNewPage({ searchParams: Promise.resolve({}) }), (k, v: unknown) => (k === "type" ? undefined : v));
+  try {
+    org.billing = "balance";
+    expect(await page()).toContain("kiosk-no-books");
+    await memoryMoneyStore()!.adjust(A, { id: randomUUID(), kind: "grant", unit: "book", n: 1, reason: "тест" }, { kind: "support", ref: null });
+    expect(await page()).not.toContain("kiosk-no-books");
+  } finally {
+    org.billing = "free";
+  }
+  expect(await page()).not.toContain("kiosk-no-books"); // АКНЦ и бесплатные центры: баланса нет, запись как обычно
+}, 20_000);

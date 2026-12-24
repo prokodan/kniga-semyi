@@ -430,6 +430,21 @@ describe("Ц9: книга, подаренная центром, — первая
     expect(await buy(await start())).toBe(LESS);
   });
 
+  // Ц-контроль: стык с П2 — «сколько книг осталось» для возврата считает то же правило, что и цену
+  it.each([
+    ["только открыт: в счёт не идёт — возврат за вычетом скидки второй", false, LESS],
+    ["с готовой главой: первая книга и есть подарок — возврат полный", true, FULL],
+  ] as const)("возврат первой книги, когда рядом подарок центра, %s", async (_name, chapter, back) => {
+    vi.stubEnv("FLAGS_ON", `${ON},centers_v1,refund_second_book,price_recheck`);
+    const g = await gift(await center("balance"), "me");
+    const [a, b] = [await start(), await start()];
+    expect([await buy(a), await buy(b)]).toEqual([FULL, LESS]); // подарок ещё не в счёт
+    if (chapter) g.spend();
+    expect((await refundOf(a)).back).toBe(back);
+    expect((await refundOf(b)).back).toBe(LESS);
+    expect(await backTotal(a)).toBe(FULL);
+  });
+
   it("сама подаренная книга от этого дешевле не становится, а семья без центра платит как раньше", async () => {
     const g = await gift(await center("balance"), "me");
     g.spend();

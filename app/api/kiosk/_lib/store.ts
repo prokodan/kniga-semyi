@@ -6,7 +6,7 @@ import "server-only";
 // здесь остались память (локально без базы) и точка входа.
 import { randomUUID } from "node:crypto";
 import type { Family, KioskVolunteer, Session, Storyteller } from "@/lib/types";
-import { centerOf, inCenter } from "@/lib/centers/books";
+import { centerOf, inCenter, recordedIn } from "@/lib/centers/books";
 import { createBookIn } from "@/lib/centers/create";
 import { AKNC } from "@/lib/centers/ids";
 import { centersOn } from "@/lib/centers/on";
@@ -86,9 +86,19 @@ export class MemoryKioskStore implements KioskStore {
     return list.filter((f) => inCenter(orgId, centerOf(f, rows?.get(f.id))));
   }
 
+  /** Из них — те, что записывают здесь: книга, которую забрала семья, планшету уже не открывается (recordedIn). */
+  private async recorded(orgId: string, ids: Iterable<string>): Promise<Family[]> {
+    const list = await this.own(orgId, ids);
+    const rows = await this.centers()?.rowsOf(list.map((f) => f.id));
+    return list.filter((f) => recordedIn(orgId, centerOf(f, rows?.get(f.id))));
+  }
+
+  async records(orgId: string, familyId: string) {
+    return (await this.recorded(orgId, [familyId])).length > 0;
+  }
+
   async getElder(orgId: string, familyId: string) {
-    const [f] = await this.own(orgId, [familyId]);
-    return f ? this.families.getFamilyById(f.id) : null;
+    return (await this.records(orgId, familyId)) ? this.families.getFamilyById(familyId) : null;
   }
 
   async setArchiveConsent(orgId: string, familyId: string, consent: boolean, actor: CenterActor = { kind: "pin" }) {
@@ -107,7 +117,7 @@ export class MemoryKioskStore implements KioskStore {
     const seen = new Set<string>();
     for (const f of this.families.families.values()) if (f.created_at >= from) seen.add(f.id);
     for (const s of sessions) if (s.started_at >= from) seen.add(s.family_id);
-    const families = await this.own(orgId, seen);
+    const families = await this.recorded(orgId, seen);
     const ids = new Set(families.map((f) => f.id));
     return buildQueue({
       families,
