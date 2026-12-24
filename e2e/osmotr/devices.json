@@ -1,0 +1,19 @@
+{
+  "devices": {
+    "iphone": { "title": "iPhone, вертикально", "pw": "iPhone 13", "scale": 2 },
+    "iphone-land": { "title": "iPhone, горизонтально", "pw": "iPhone 13 landscape", "scale": 2 },
+    "ipad": { "title": "iPad, вертикально", "pw": "iPad (gen 7)", "scale": 1.5 },
+    "ipad-land": { "title": "iPad, горизонтально", "pw": "iPad (gen 7) landscape", "scale": 1.5 },
+    "android": { "title": "Телефон Android, вертикально", "pw": "Pixel 7", "scale": 2 },
+    "android-land": { "title": "Телефон Android, горизонтально", "pw": "Pixel 7 landscape", "scale": 2 },
+    "tablet": { "title": "Планшет Android, вертикально", "pw": "Galaxy Tab S4", "scale": 1.5, "width": 800, "height": 1280 },
+    "tablet-land": { "title": "Планшет Android, горизонтально", "pw": "Galaxy Tab S4 landscape", "scale": 1.5, "width": 1280, "height": 800 },
+    "desktop": { "title": "Компьютер", "pw": "Desktop Chrome", "scale": 1, "width": 1440, "height": 900 }
+  },
+  "groups": {
+    "основные": ["iphone", "ipad", "android", "desktop"],
+    "телефоны": ["iphone", "iphone-land", "android", "android-land"],
+    "планшеты": ["ipad", "ipad-land", "tablet", "tablet-land"],
+    "все": ["iphone", "iphone-land", "ipad", "ipad-land", "android", "android-land", "tablet", "tablet-land", "desktop"]
+  }
+}

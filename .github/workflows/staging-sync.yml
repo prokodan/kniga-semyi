@@ -6,11 +6,18 @@ name: staging-sync
 # (force: своих коммитов в staging не делаем). Vercel собирает превью сам по push в ветку.
 # #222: после этого настройки ИИ staging = прод (ai_routes, ai_providers; бюджеты staging — свои,
 #   переменная репозитория STAGING_AI_BUDGETS, см. scripts/ai-config-sync.mjs). Нет секретов баз — шаг пропускается.
+# Б1 (#1877): пока идёт осмотр на staging (workflow osmotr, место staging-…), ветку не двигаем — версия под тестами не меняется.
+#   Закончится — osmotr сам запустит этот workflow с after_osmotr. Не смогли узнать, идёт ли осмотр, — обновляем как обычно.
 # Вручную: Actions → staging-sync → Run workflow.
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      after_osmotr:
+        description: "Обновить, даже если идёт осмотр на staging"
+        type: boolean
+        default: false
 
 concurrency:
   group: staging-sync
@@ -18,6 +25,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: read # узнать, идёт ли осмотр
 
 jobs:
   sync:
@@ -27,7 +35,24 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 1
+      - name: Не идёт ли осмотр на staging (#1877)
+        id: osmotr
+        if: ${{ !inputs.after_osmotr }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for s in in_progress queued; do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/osmotr.yml/runs?status=$s&per_page=50" \
+              --jq '[.workflow_runs[] | select(.display_title | contains("staging"))] | length' 2>/dev/null) || n=0
+            if [ "${n:-0}" -gt 0 ]; then
+              echo "hold=yes" >> "$GITHUB_OUTPUT"
+              echo "::notice::идёт осмотр на staging — ветку staging не двигаю, осмотр обновит её сам"
+              break
+            fi
+          done
       - name: main → staging
+        if: steps.osmotr.outputs.hold != 'yes'
         run: |
           before=$(git ls-remote origin refs/heads/staging | cut -c1-7)
           git push --force origin "HEAD:refs/heads/staging"
