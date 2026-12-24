@@ -313,6 +313,8 @@ osmotr("7-88, 7-89, 7-106 Планшеты, волонтёры, ночь", { rol
     await expect(k.getByTestId("kiosk-connected")).toHaveCount(0);
   }, { page: k });
   const t = await tablet(osm, c.org);
+  const night = await bookFromTablet(t.ctx.request, "Пример Ночной", LATER);
+  await must("планшет свободен", db().from("org_tablets").update({ family_id: null }).eq("id", t.id));
   await osm.check("7-88 Планшет подключён", async () => {
     await page.goto("/center/tablets");
     await expect(page.getByTestId("tablet-list")).toBeVisible();
@@ -386,12 +388,12 @@ osmotr("7-88, 7-89, 7-106 Планшеты, волонтёры, ночь", { rol
     osm.note(`закрыл: ${x!.closed_by}`);
   }, { shot: false });
   await osm.check("7-106 Ночью идёт запись: день не прерван", async () => {
-    const id = await bookFromTablet(t.ctx.request, "Пример Ночной", LATER).catch(() => "");
     const [d] = await must<{ id: string }[]>("день", db().from("org_days").insert({ org_id: c.org, tablet_id: t.id, volunteer_id: who, closes_at: ago(60_000) }).select("id"));
-    await must("запись идёт", db().from("org_tablets").update({ day_id: d!.id, mode: "work", family_id: id || null, last_seen_at: new Date().toISOString() }).eq("id", t.id));
+    await must("запись идёт", db().from("org_tablets").update({ day_id: d!.id, mode: "work", family_id: night, last_seen_at: new Date().toISOString() }).eq("id", t.id));
     osm.note(JSON.stringify(await runJob(page, "centers.night")));
     const [x] = await must<{ closed_at: string | null }[]>("день", db().from("org_days").select("closed_at").eq("id", d!.id));
     osm.note(`день закрыт: ${Boolean(x!.closed_at)}`);
+    expect(x!.closed_at).toBeNull();
   }, { shot: false });
   await osm.check("7-88 «Отключить» → «Да, отключить»", async () => {
     await page.goto("/center/tablets");
