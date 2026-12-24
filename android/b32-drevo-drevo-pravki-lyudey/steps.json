@@ -1,0 +1,219 @@
+{
+ "scenario": "Древо: правки людей",
+ "file": "b32-drevo",
+ "role": "владелец",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга бабушки с людьми",
+   "status": "прошёл",
+   "ms": 1072,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-20 Карточка человека",
+   "status": "прошёл",
+   "ms": 928,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "02-3-20-kartochka-cheloveka.jpg",
+    "02-3-20-kartochka-cheloveka-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "3-20 «Исправить»: поля, «Отмена» ничего не меняет",
+   "status": "прошёл",
+   "ms": 385,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "03-3-20-ispravit-polya-otmena-nichego-ne-me.jpg",
+    "03-3-20-ispravit-polya-otmena-nichego-ne-me-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "3-20 Заполнить все поля",
+   "status": "упал",
+   "ms": 836736,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.fill: Test timeout of 840000ms exceeded.\nCall log:\n  - waiting for getByRole('dialog').getByLabel('По-корейски')\n"
+  },
+  {
+   "n": 5,
+   "title": "3-20 «Сохранить»: видно на карточке и древе",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Target page, context or browser has been closed"
+  },
+  {
+   "n": 6,
+   "title": "3-21 Год 1700",
+   "status": "упал",
+   "ms": 5,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 7,
+   "title": "3-21 Умер раньше, чем родился",
+   "status": "упал",
+   "ms": 8,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 8,
+   "title": "3-21 Пустое имя",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 9,
+   "title": "3-21 Место длиннее 80 знаков",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 10,
+   "title": "3-24 «Добавить» спит, пока нет имени, роли и «для кого»",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 11,
+   "title": "3-24 Добавить сына: на древе, поля пусты",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.fill: Target page, context or browser has been closed"
+  },
+  {
+   "n": 12,
+   "title": "3-24 Такой уже есть: отказ",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.fill: Target page, context or browser has been closed"
+  },
+  {
+   "n": 13,
+   "title": "3-22 «Это тот же человек…»: выбрать второго",
+   "status": "упал",
+   "ms": 1,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 14,
+   "title": "3-22 «Объединить» → «Да, это один человек»",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Target page, context or browser has been closed"
+  },
+  {
+   "n": 15,
+   "title": "3-25 Добавить фото",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 16,
+   "title": "3-25 «Другое фото» и «Убрать фото» на карточке",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.isVisible: Target page, context or browser has been closed"
+  },
+  {
+   "n": 17,
+   "title": "3-25 Файл не картинка: понятный отказ",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.setInputFiles: Target page, context or browser has been closed"
+  },
+  {
+   "n": 18,
+   "title": "3-25 «Убрать фото»",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.isVisible: Target page, context or browser has been closed"
+  },
+  {
+   "n": 19,
+   "title": "3-26 Фото рассказчика на странице книги",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 20,
+   "title": "3-26 То же фото у рассказчика на древе",
+   "status": "упал",
+   "ms": 3,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [
+  "f5acd38a"
+ ],
+ "site": []
+}

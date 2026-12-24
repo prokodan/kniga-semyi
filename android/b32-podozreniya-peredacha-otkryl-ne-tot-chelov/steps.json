@@ -1,0 +1,87 @@
+{
+ "scenario": "Передача: открыл не тот человек",
+ "file": "b32-podozreniya",
+ "role": "соавтор",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 667,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "01-kniga-vladel-ca.jpg",
+    "01-kniga-vladel-ca-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Получатель входит",
+   "status": "прошёл",
+   "ms": 394,
+   "page": "/account",
+   "shots": [
+    "02-poluchatel-vhodit.jpg",
+    "02-poluchatel-vhodit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "Владелец передаёт книгу",
+   "status": "прошёл",
+   "ms": 417,
+   "page": "/account/books/36e25464…",
+   "shots": [
+    "03-vladelec-peredaet-knigu.jpg",
+    "03-vladelec-peredaet-knigu-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Третий человек вошёл своей почтой",
+   "status": "прошёл",
+   "ms": 404,
+   "page": "/account",
+   "shots": [
+    "04-tretiy-chelovek-voshel-svoey-pochtoy.jpg",
+    "04-tretiy-chelovek-voshel-svoey-pochtoy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "Открыл письмо передачи: «не тот аккаунт»",
+   "status": "прошёл",
+   "ms": 77,
+   "page": "/account/transfer/<скрыто>",
+   "shots": [
+    "05-otkryl-pis-mo-peredachi-ne-tot-akkaunt.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-41 П-09 «Войти другой почтой» ведёт на вход",
+   "status": "упал",
+   "ms": 8040,
+   "page": "/account/transfer/<скрыто>",
+   "shots": [
+    "06-9-41-p-09-voyti-drugoy-pochtoy-vedet-na-upal.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByTestId('auth-email')\nExpected: visible\nTimeout: 5000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [
+  "36e25464"
+ ],
+ "site": []
+}

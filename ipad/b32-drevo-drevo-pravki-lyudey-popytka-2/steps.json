@@ -1,0 +1,58 @@
+{
+ "scenario": "Древо: правки людей",
+ "file": "b32-drevo",
+ "role": "владелец",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга бабушки с людьми",
+   "status": "прошёл",
+   "ms": 1486,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-20 Карточка человека",
+   "status": "прошёл",
+   "ms": 859,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "02-3-20-kartochka-cheloveka.jpg",
+    "02-3-20-kartochka-cheloveka-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "3-20 «Исправить»: поля, «Отмена» ничего не меняет",
+   "status": "прошёл",
+   "ms": 499,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "03-3-20-ispravit-polya-otmena-nichego-ne-me.jpg",
+    "03-3-20-ispravit-polya-otmena-nichego-ne-me-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "3-20 Заполнить все поля",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "a83d268a"
+ ],
+ "site": []
+}

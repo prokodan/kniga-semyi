@@ -1,0 +1,38 @@
+{
+ "scenario": "Древо: пустое и первая глава",
+ "file": "b32-drevo",
+ "role": "рассказчик",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Новая книга",
+   "status": "прошёл",
+   "ms": 1316,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-17 Древо без глав",
+   "status": "упал",
+   "ms": 20198,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "02-3-17-drevo-bez-glav-upal.jpg",
+    "02-3-17-drevo-bez-glav-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(locator).toBeVisible() failed\n\nLocator: getByText(/Древо появится, когда соберётся первая глава\\. А пока можно добавить/)\nExpected: visible\nTimeout: 20000ms\nError: element(s) not found\n\nCall log:"
+  }
+ ],
+ "books": [
+  "29601c3b"
+ ],
+ "site": []
+}
