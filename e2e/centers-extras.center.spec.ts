@@ -30,7 +30,7 @@ async function fill(org: string, unit: string, n: number) {
 const left = async (org: string, unit: string) => (await must<{ available: number }[]>("остаток", db().from("org_balance").select("available").eq("org_id", org).eq("unit", unit)))[0]?.available;
 
 test("допы за счёт баланса и вторая книга из древа", async ({ page, browser, baseURL }) => {
-  test.setTimeout(300_000);
+  test.setTimeout(180_000);
   const run = Date.now().toString(36);
   const org = await newCenter(`Дом книги ${run}`);
   const boss = `extras-${run}@e2e.test`;
@@ -79,6 +79,19 @@ test("допы за счёт баланса и вторая книга из др
     expect(right).toBeTruthy();
   });
 
+  await test.step("сказка: единица с баланса; сотрудник не тратит", async () => {
+    await must("роль", db().from("org_members").update({ role: "staff" }).eq("org_id", org));
+    await page.goto(extra("tale"));
+    await expect(page.getByTestId("extra-say")).toBeVisible();
+    await expect(page.getByTestId("extra-go")).toHaveCount(0);
+    await must("роль", db().from("org_members").update({ role: "manager" }).eq("org_id", org));
+    await page.reload();
+    await tidy(page, "97-tale");
+    await page.getByTestId("extra-go").click();
+    await expect(page.getByTestId("extra-tale")).toBeVisible();
+    expect(await left(org, "tale")).toBe(0);
+  });
+
   await test.step("язык: сначала согласие рассказчика", async () => {
     await page.goto(extra("lang"));
     await tidy(page, "94-lang");
@@ -91,23 +104,13 @@ test("допы за счёт баланса и вторая книга из др
     expect(await left(org, "lang")).toBe(0);
     const { book_langs } = await must<{ book_langs: string[] }>("языки", db().from("families").select("book_langs").eq("id", id).single());
     expect(book_langs).toContain("en");
+    // готовые главы ушли на перевод: сначала «переводим», потом список языков. Мок переводит не всё — готовность возвращает база
+    await must("перевели", db().from("stories").update({ status: "ready" }).eq("family_id", id));
+    await page.goto(extra("lang"));
     // единицы кончились — следующий язык ведёт в «Баланс»
     await page.locator("[data-testid=extra-lang-list] a").first().click();
     await expect(page.getByTestId("extra-buy")).toBeVisible();
     await tidy(page, "96-lang-empty");
-  });
-
-  await test.step("сказка: единица с баланса; сотрудник не тратит", async () => {
-    await must("роль", db().from("org_members").update({ role: "staff" }).eq("org_id", org));
-    await page.goto(extra("tale"));
-    await expect(page.getByTestId("extra-say")).toBeVisible();
-    await expect(page.getByTestId("extra-go")).toHaveCount(0);
-    await must("роль", db().from("org_members").update({ role: "manager" }).eq("org_id", org));
-    await page.reload();
-    await tidy(page, "97-tale");
-    await page.getByTestId("extra-go").click();
-    await expect(page.getByTestId("extra-tale")).toBeVisible();
-    expect(await left(org, "tale")).toBe(0);
   });
 
   await test.step("вторая книга: человек из древа → список → планшет", async () => {

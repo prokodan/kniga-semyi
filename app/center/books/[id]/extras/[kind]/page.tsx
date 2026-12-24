@@ -60,6 +60,7 @@ export default async function ExtraPage({ params, searchParams }: { params: Prom
   if (!x || !state) body = <Closed text={t(b.demo ? "cx.e.why.other" : "cx.e.why.family")} />;
   else if (state === "family") body = <Closed text={t("cx.e.why.staff")} />;
   else if (kind === "little" || kind === "tale") body = <Tale kind={kind} familyId={b.familyId} x={x} state={state} entry={entry} t={t} />;
+  else if (state === "busy") body = <Closed text={t("cx.e.early.busy")} />;
   else if (state === "early") body = <Closed text={t(`cx.e.early.${kind}`)} />;
   else if (kind === "lang") body = <Lang familyId={b.familyId} x={x} picked={x.addable.find((l) => l === lang) ?? null} entry={entry} t={t} locale={locale} />;
   else if (state === "open") body = <Audio familyId={b.familyId} x={x} manager={isManager(entry)} t={t} locale={locale} />;
@@ -141,7 +142,7 @@ async function Tale({ kind, familyId, x, state, entry, t }: { kind: "little" | "
   const set = kind === "tale" ? "tale2" : "little";
   const view = await getTaleView(familyId, set, { token: x.token });
   const need = view.threshold;
-  const early = need && !need.open ? <Closed text={t("cx.e.early.tale", { needStories: need.needStories, needSections: need.needSections, stories: need.stories, sections: need.sections })} /> : null;
+  const early = need && !need.open ? x.busy ? <Closed text={t("cx.e.early.busy")} /> : <Closed text={t("cx.e.early.tale", { needStories: need.needStories, needSections: need.needSections, stories: need.stories, sections: need.sections })} /> : null;
   if (kind === "tale" && state !== "open") return early && state !== "paid" ? early : <Pay familyId={familyId} kind="tale" state={state} entry={entry} t={t} />;
   if (kind === "little" && (state === "early" || !view.access?.open)) return <Closed text={t("cx.e.early.little", { left: view.access?.book.leftText || "…" })} />;
   if (early) return early;

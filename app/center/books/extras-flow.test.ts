@@ -189,6 +189,16 @@ describe("допы за счёт баланса", () => {
     expect(await left("lang")).toBe(1);
     expect(family(id).book_langs).toContain("en");
     expect(await rights(id)).toContain("extra.lang.en");
+    // согласие не обещает того, чего нет: книгу в центре видит не только семья
+    const said = (g.__langConsents as { family_id: string; text: string }[]).find((c) => c.family_id === id)!.text;
+    expect(said).toMatch(/на корейский и английский\. Пока книга в центре, её видят только те, кому я это разрешил/);
+    expect(said).not.toContain("только наша семья");
+    // главы ушли на перевод: это не «мало рассказов»
+    for (const s of stories().values()) if (s.family_id === id) (s as { status: string }).status = "translating";
+    expect(await html(EXTRA, { id, kind: "lang" })).toContain("Сейчас переводим готовые главы");
+    expect(await html(CARD, { id })).toMatch(/extra-link-lang" data-state="busy"/);
+    expect(await take(id, "lang", { lang: "uk", agreed: "on" })).toBe(extra(id, "lang", "busy"));
+    expect(await left("lang")).toBe(1);
     // семья после передачи: этот язык уже оплачен
     expect(await buyLang({ familyId: id, lang: "en", payer: { kind: "account", id: randomUUID() } } as never)).toMatchObject({ amountKzt: 0, repeated: true });
   });

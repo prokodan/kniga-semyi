@@ -33,10 +33,11 @@ const langSku = (lang: string) => `extra.lang.${lang}`;
  *   off    — у книги такого допа нет (флаг семьи);
  *   family — рассказчик не разрешил сотрудникам читать книгу: такой доп сделает семья, когда книга будет у неё;
  *   early  — книга ещё не готова к нему;
+ *   busy   — готовые главы переводим на язык, который центр только что взял: рассказы снова станут готовыми сами;
  *   offer  — можно взять; paid — единица списана, а сам доп ещё не открылся (нажать ещё раз, второй раз не спишется);
  *   open   — есть.
  */
-export type ExtraState = "off" | "family" | "early" | "offer" | "paid" | "open";
+export type ExtraState = "off" | "family" | "early" | "busy" | "offer" | "paid" | "open";
 
 export interface BookExtras {
   view: FamilyView;
@@ -47,6 +48,8 @@ export interface BookExtras {
   addable: BookLang[];
   /** Языки, за которые уже списали */
   paidLangs: BookLang[];
+  /** Переводим главы на взятый язык: «готовых рассказов мало» сейчас неправда */
+  busy: boolean;
 }
 
 /** Книга ещё у центра: допы за ним. Передана, отвязана или закрыта — за семьёй. */
@@ -68,6 +71,7 @@ export async function loadExtras(familyId: string, staffOn: boolean): Promise<Bo
   const langs = effectiveBookLangs(family, flags);
   const addable = addableLangs(langs, flags);
   const paidLangs = addable.filter((l) => has(langSku(l)));
+  const busy = !langsLocked(stories) && ents.some((e) => e.sku.startsWith(langSku("")) && !e.revoked_at) && stories.some((s) => s.status === "translating" && !s.parent_story_id);
   const langOn = paymentsV2() && flagFor("lang_kk", ctx) && flagFor("lang_change", ctx);
 
   const audioRows = has(AUDIOBOOK_SKU) ? await import("@/lib/audiobook").then((ab) => ab.status(familyId)).catch(() => []) : [];
@@ -80,11 +84,12 @@ export async function loadExtras(familyId: string, staffOn: boolean): Promise<Bo
     langs,
     addable,
     paidLangs,
+    busy,
     states: {
       little: forStaff(!taleBaseOn(ctx, "little") ? "off" : book.complete ? "open" : "early"),
       tale: forStaff(!paymentsV2() || !taleBaseOn(ctx, "tale2") ? "off" : has(TALE_SKU) ? (taleRow ? "open" : "paid") : "offer"),
       audio: forStaff(!paymentsV2() || !audiobookOn(family) ? "off" : has(AUDIOBOOK_SKU) ? (audioRows.some((r) => r.status !== "awaiting_payment") ? "open" : "paid") : book.complete ? "offer" : "early"),
-      lang: !langOn || addable.length === 0 ? (langs.length > 1 && langOn ? "open" : "off") : !langsLocked(stories) ? "early" : paidLangs.length ? "paid" : "offer",
+      lang: !langOn || addable.length === 0 ? (langs.length > 1 && langOn ? "open" : "off") : busy ? "busy" : !langsLocked(stories) ? "early" : paidLangs.length ? "paid" : "offer",
     },
   };
 }
@@ -110,12 +115,12 @@ export async function takeExtra(orgId: string, book: Pick<BookItem, "familyId" |
   const x = await loadExtras(book.familyId, book.staffOn);
   const state = x?.states[i.kind];
   if (!x || state === "off" || state === "family") return "closed";
-  if (state === "early") return "early";
+  if (state === "early" || state === "busy") return state;
   if (state === "open" && i.kind !== "lang") return "ok";
 
   if (i.kind === "tale") {
     const tale = await getTaleView(book.familyId, "tale2", { token: x.token });
-    if (state === "offer" && !tale.threshold?.open) return "early";
+    if (state === "offer" && !tale.threshold?.open) return x.busy ? "busy" : "early";
     return spend(orgId, { familyId: book.familyId, unit: "tale", sku: TALE_SKU }, actor, async () => void (await grantTaleAccess(book.familyId, "tale2", "purchase", null)));
   }
   if (i.kind === "audio") {
@@ -153,8 +158,14 @@ async function addLang(x: BookExtras, lang: BookLang, origin: string): Promise<v
   if (origin) kickTranslations(new Request(origin), x.token, queued);
 }
 
-/** Текст согласия — тот же, что у семьи (#306): его показываем и его же пишем в журнал. */
-export const langConsent = (x: Pick<BookExtras, "view" | "langs">, lang: BookLang): string => consentText(x.view.storyteller?.name ?? "рассказчик", withAddedLang(x.langs, lang)); // i18n-ok: юридический текст согласия — русский (#939, #584)
+/**
+ * Текст согласия на новый язык: его показываем и его же пишем в журнал. Слова — как у семьи (#306), кроме последней фразы: пока книга
+ * в центре, «видит только наша семья» — неправда, её видят те, кому рассказчик разрешил на планшете.
+ */
+export function langConsent(x: Pick<BookExtras, "view" | "langs">, lang: BookLang): string {
+  const text = consentText(x.view.storyteller?.name ?? "рассказчик", withAddedLang(x.langs, lang)); // i18n-ok: юридический текст согласия — русский (#939, #584)
+  return `${text.slice(0, text.lastIndexOf(". ") + 1)} Пока книга в центре, её видят только те, кому я это разрешил (разрешила).`; // i18n-ok: юридический текст согласия — русский (#939, #584)
+}
 
 /** «Всё верно — начать озвучку»: проверку перед озвучкой делает центр, пока книга у него. */
 export async function startNarration(book: Pick<BookItem, "familyId" | "status" | "hasOwner" | "demo" | "staffOn">, id: string, origin: string): Promise<ExtraNote> {
