@@ -1,0 +1,25 @@
+{
+ "scenario": "10-36, 10-37 Печать: отметки и возврат",
+ "file": "b33-a-semyi",
+ "role": "владелец, PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-36 Книга, зачтённая в печати",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "06ce7c7a"
+ ],
+ "site": []
+}

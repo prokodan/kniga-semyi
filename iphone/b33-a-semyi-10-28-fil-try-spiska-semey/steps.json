@@ -1,0 +1,108 @@
+{
+ "scenario": "10-28 Фильтры списка семей",
+ "file": "b33-a-semyi",
+ "role": "PIN-админки",
+ "device": "iphone",
+ "deviceTitle": "iPhone, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Все семьи",
+   "status": "прошёл",
+   "ms": 637,
+   "page": "/admin/families",
+   "shots": [
+    "01-vse-sem-i.jpg",
+    "01-vse-sem-i-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Фильтр «Сами (/start)»",
+   "status": "прошёл",
+   "ms": 915,
+   "page": "/admin/families",
+   "shots": [
+    "02-fil-tr-sami-start.jpg",
+    "02-fil-tr-sami-start-ves.jpg"
+   ],
+   "remarks": [
+    "адрес ?source=family; карточек 31, после обновления 31; Семей: 47 (сами 47 · киоск 0) · готовых глав: 7 С выбранным тарифом: 0 · сумма заказов: 0 ₸ (демо, денег нет)"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Фильтр «Центры»",
+   "status": "прошёл",
+   "ms": 470,
+   "page": "/admin/families",
+   "shots": [
+    "03-fil-tr-centry.jpg",
+    "03-fil-tr-centry-ves.jpg"
+   ],
+   "remarks": [
+    "адрес ?source=kiosk; карточек 1, после обновления 1; Семей: 1 (сами 0 · киоск 1) · готовых глав: 14 С выбранным тарифом: 0 · сумма заказов: 0 ₸ (демо, денег нет)"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Фильтр «Все»",
+   "status": "прошёл",
+   "ms": 948,
+   "page": "/admin/families",
+   "shots": [
+    "04-fil-tr-vse.jpg",
+    "04-fil-tr-vse-ves.jpg"
+   ],
+   "remarks": [
+    "адрес без фильтра; карточек 32, после обновления 32; Семей: 48 (сами 47 · киоск 1) · готовых глав: 21 С выбранным тарифом: 0 · сумма заказов: 0 ₸ (демо, денег нет)"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "«Скрыть демо»",
+   "status": "прошёл",
+   "ms": 305,
+   "page": "/admin/families",
+   "shots": [
+    "05-skryt-demo.jpg",
+    "05-skryt-demo-ves.jpg"
+   ],
+   "remarks": [
+    "имена демо на странице: 0"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "«Показать ещё» и «Показать все»",
+   "status": "прошёл",
+   "ms": 447,
+   "page": "/admin/families",
+   "shots": [
+    "06-pokazat-esche-i-pokazat-vse.jpg",
+    "06-pokazat-esche-i-pokazat-vse-ves.jpg"
+   ],
+   "remarks": [
+    "Показано 30 из 46 Показать ещё 16 Показать все 46",
+    "30 → 46 → 46"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Имён и ссылок в списке нет",
+   "status": "прошёл",
+   "ms": 54,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "c795cdf8"
+ ],
+ "site": []
+}

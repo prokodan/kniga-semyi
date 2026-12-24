@@ -1,0 +1,94 @@
+{
+ "scenario": "10-35 П-23 Вторая книга со скидкой: вычет",
+ "file": "b33-a-semyi",
+ "role": "владелец, PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Вторая книга за 11 920 ₸",
+   "status": "прошёл",
+   "ms": 766,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "01-vtoraya-kniga-za-11-920.jpg",
+    "01-vtoraya-kniga-za-11-920-ves.jpg"
+   ],
+   "remarks": [
+    "№ 6 paid 0/11920; права: book.standard"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "П-23 Возврат из заявки",
+   "status": "упал",
+   "ms": 4515,
+   "page": "/admin/families",
+   "shots": [
+    "02-p-23-vozvrat-iz-zayavki-upal.jpg",
+    "02-p-23-vozvrat-iz-zayavki-upal-ves.jpg"
+   ],
+   "remarks": [
+    "галочек вычета в форме заявки: 0",
+    "Заказ № 5 пока не возвращён. Вернём 11920 ₸, удержим 2980 ₸: на столько дешевле куплена вторая книга (заказ № 6). Согласны — отметьте «Вычет проверил» и нажмите ещё раз. | Вернуть и снять права",
+    "№ 5 paid 0/14900; права: book.standard"
+   ],
+   "error": "заявка ушла из очереди\n\nexpect(locator).toHaveCount(expected) failed\n\nLocator:  locator('[data-refund-request=\"5\"]')\nExpected: 0\nReceived: 1\nTimeout:  3000ms"
+  },
+  {
+   "n": 3,
+   "title": "П-23 Возврат из заявки ещё раз",
+   "status": "упал",
+   "ms": 4541,
+   "page": "/admin/families",
+   "shots": [
+    "03-p-23-vozvrat-iz-zayavki-esche-raz-upal.jpg",
+    "03-p-23-vozvrat-iz-zayavki-esche-raz-upal-ves.jpg"
+   ],
+   "remarks": [
+    "галочек вычета в форме заявки: 0",
+    "Заказ № 5 пока не возвращён. Вернём 11920 ₸, удержим 2980 ₸: на столько дешевле куплена вторая книга (заказ № 6). Согласны — отметьте «Вычет проверил» и нажмите ещё раз. | Вернуть и снять права",
+    "№ 5 paid 0/14900; права: book.standard"
+   ],
+   "error": "заявка ушла из очереди\n\nexpect(locator).toHaveCount(expected) failed\n\nLocator:  locator('[data-refund-request=\"5\"]')\nExpected: 0\nReceived: 1\nTimeout:  3000ms"
+  },
+  {
+   "n": 4,
+   "title": "10-35 Из карточки без галочки",
+   "status": "прошёл",
+   "ms": 1580,
+   "page": "/admin/families",
+   "shots": [
+    "04-10-35-iz-kartochki-bez-galochki.jpg",
+    "04-10-35-iz-kartochki-bez-galochki-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 5 пока не возвращён. Вернём 11920 ₸, удержим 2980 ₸: на столько дешевле куплена вторая книга (заказ № 6). Согласны — отметьте «Вычет проверил» и нажмите ещё раз. | Вернуть и снять права"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "10-35 Из карточки с галочкой",
+   "status": "прошёл",
+   "ms": 1877,
+   "page": "/admin/families",
+   "shots": [
+    "05-10-35-iz-kartochki-s-galochkoy.jpg",
+    "05-10-35-iz-kartochki-s-galochkoy-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 5: возвращено 11920 ₸ из 14900 ₸, удержана скидка второй книги, права сняты",
+    "первая: № 5 refunded 11920/14900; права: прав нет; вторая: № 6 paid 0/11920; права: book.standard"
+   ]
+  }
+ ],
+ "books": [
+  "eb40f42e",
+  "ab6d5160"
+ ],
+ "site": []
+}

@@ -1,0 +1,117 @@
+{
+ "scenario": "10-33, 10-34 Возврат целиком и частью",
+ "file": "b33-a-semyi",
+ "role": "PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-34 Часть: 5 000 ₸",
+   "status": "прошёл",
+   "ms": 1617,
+   "page": "/admin/families",
+   "shots": [
+    "01-10-34-chast-5-000.jpg",
+    "01-10-34-chast-5-000-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 3: возвращено 5000 ₸ из 14900 ₸, права остаются",
+    "№ 3 partially_refunded 5000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-34 Неверная сумма: ноль",
+   "status": "прошёл",
+   "ms": 1609,
+   "page": "/admin/families",
+   "shots": [
+    "02-10-34-nevernaya-summa-nol.jpg",
+    "02-10-34-nevernaya-summa-nol-ves.jpg"
+   ],
+   "remarks": [
+    "Сумма возврата — целое число тенге больше нуля.",
+    "№ 3 partially_refunded 5000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "10-34 Неверная сумма: минус",
+   "status": "прошёл",
+   "ms": 1542,
+   "page": "/admin/families",
+   "shots": [
+    "03-10-34-nevernaya-summa-minus.jpg",
+    "03-10-34-nevernaya-summa-minus-ves.jpg"
+   ],
+   "remarks": [
+    "Сумма возврата — целое число тенге больше нуля.",
+    "№ 3 partially_refunded 5000/14900; права: book.standard"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "10-34 Неверная сумма: текст",
+   "status": "упал",
+   "ms": 1694,
+   "page": "/admin/families",
+   "shots": [
+    "04-10-34-nevernaya-summa-tekst-upal.jpg",
+    "04-10-34-nevernaya-summa-tekst-upal-ves.jpg"
+   ],
+   "remarks": [
+    "Заказ № 3: возврат проведён, права сняты",
+    "№ 3 refunded 14900/14900; права: прав нет"
+   ],
+   "error": "expect(received).toBe(expected) // Object.is equality\n\nExpected: 5000\nReceived: 14900"
+  },
+  {
+   "n": 5,
+   "title": "10-34 Неверная сумма: весь остаток",
+   "status": "упал",
+   "ms": 708590,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "locator.click: Test ended.\nCall log:\n  - waiting for locator('[data-family=\"03aaf8ff…\"]').locator('[data-partial-refund=\"3\"]').locator('summary')\n"
+  },
+  {
+   "n": 6,
+   "title": "10-34 Неверная сумма: больше остатка",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 7,
+   "title": "10-34 Неверная сумма: дробь",
+   "status": "упал",
+   "ms": 6,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  },
+  {
+   "n": 8,
+   "title": "10-34 Подсказка браузера при сумме больше остатка",
+   "status": "упал",
+   "ms": 2,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "page.goto: Target page, context or browser has been closed"
+  }
+ ],
+ "books": [
+  "03aaf8ff"
+ ],
+ "site": []
+}
