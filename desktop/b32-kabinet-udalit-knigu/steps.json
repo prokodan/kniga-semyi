@@ -1,0 +1,156 @@
+{
+ "scenario": "Удалить книгу",
+ "file": "b32-kabinet",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 863,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Соседняя книга",
+   "status": "прошёл",
+   "ms": 770,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-42 Без галочки не удаляет",
+   "status": "прошёл",
+   "ms": 1269,
+   "page": "/account/books/322c8424…",
+   "shots": [
+    "03-9-42-bez-galochki-ne-udalyaet.jpg",
+    "03-9-42-bez-galochki-ne-udalyaet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-42 «Удалить книгу»: удаление назначено",
+   "status": "прошёл",
+   "ms": 552,
+   "page": "/account/books/322c8424…",
+   "shots": [
+    "04-9-42-udalit-knigu-udalenie-naznacheno.jpg",
+    "04-9-42-udalit-knigu-udalenie-naznacheno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-42 11-55 По ссылке семьи: «Книга удаляется»",
+   "status": "прошёл",
+   "ms": 276,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "05-9-42-11-55-po-ssylke-sem-i-kniga-udalyae.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-42 «Я владелец — войти и отменить»",
+   "status": "прошёл",
+   "ms": 88,
+   "page": "/login",
+   "shots": [
+    "06-9-42-ya-vladelec-voyti-i-otmenit.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "9-43 Письмо «Книга будет удалена»",
+   "status": "упал",
+   "ms": 33,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "expect(received).toContain(expected) // indexOf\n\nExpected value: \"deletion_scheduled\"\nReceived array: []"
+  },
+  {
+   "n": 8,
+   "title": "9-42 «Отменить удаление»: книга открывается",
+   "status": "прошёл",
+   "ms": 609,
+   "page": "/f/<скрыто>",
+   "shots": [
+    "08-9-42-otmenit-udalenie-kniga-otkryvaetsya.jpg",
+    "08-9-42-otmenit-udalenie-kniga-otkryvaetsya-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "9-44 Книга в типографии: удалить нельзя, сказано почему",
+   "status": "прошёл",
+   "ms": 370,
+   "page": "/account/books/322c8424…",
+   "shots": [
+    "09-9-44-kniga-v-tipografii-udalit-nel-zya-s.jpg",
+    "09-9-44-kniga-v-tipografii-udalit-nel-zya-s-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "9-34 Книга в типографии: возврат закрыт, сказано почему",
+   "status": "прошёл",
+   "ms": 8,
+   "page": "/account/books/322c8424…",
+   "shots": [
+    "10-9-34-kniga-v-tipografii-vozvrat-zakryt-s.jpg",
+    "10-9-34-kniga-v-tipografii-vozvrat-zakryt-s-ves.jpg"
+   ],
+   "remarks": [
+    "Эта книга уже в типографии, поэтому вернуть деньги за печать нельзя. Если книга придёт с браком — напишите нам: перепечатаем или вернём деньги."
+   ]
+  },
+  {
+   "n": 11,
+   "title": "9-44 Демо-книга: удаление недоступно, сказано почему",
+   "status": "прошёл",
+   "ms": 381,
+   "page": "/account/books/ced938ca…",
+   "shots": [
+    "11-9-44-demo-kniga-udalenie-nedostupno-skaz.jpg",
+    "11-9-44-demo-kniga-udalenie-nedostupno-skaz-ves.jpg"
+   ],
+   "remarks": [
+    "Удаление книги\n\nЭто демонстрационная книга — её удалить нельзя."
+   ]
+  },
+  {
+   "n": 12,
+   "title": "9-43 Через 7 дней книга стёрта, соседняя цела",
+   "status": "упал",
+   "ms": 24886,
+   "page": "/account/books/322c8424…",
+   "shots": [
+    "12-9-43-cherez-7-dney-kniga-sterta-sosednya-upal.jpg",
+    "12-9-43-cherez-7-dney-kniga-sterta-sosednya-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "families.deletion_due не закончилось"
+  }
+ ],
+ "books": [
+  "322c8424",
+  "ced938ca"
+ ],
+ "site": []
+}

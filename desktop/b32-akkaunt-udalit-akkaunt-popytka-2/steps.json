@@ -1,0 +1,94 @@
+{
+ "scenario": "Удалить аккаунт",
+ "file": "b32-akkaunt",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 2,
+ "status": "идёт",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 853,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-45 Владельцу: сначала передать или удалить книгу",
+   "status": "прошёл",
+   "ms": 274,
+   "page": "/account/settings",
+   "shots": [
+    "02-9-45-vladel-cu-snachala-peredat-ili-udal.jpg",
+    "02-9-45-vladel-cu-snachala-peredat-ili-udal-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "9-45 Ссылка «передать» ведёт к передаче книги",
+   "status": "прошёл",
+   "ms": 83,
+   "page": "/account/books/25ac1065…",
+   "shots": [
+    "03-9-45-ssylka-peredat-vedet-k-peredache-kn.jpg",
+    "03-9-45-ssylka-peredat-vedet-k-peredache-kn-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "9-39 Книга передана соавтору",
+   "status": "прошёл",
+   "ms": 860,
+   "page": "/account/books/25ac1065…",
+   "shots": [
+    "04-9-39-kniga-peredana-soavtoru.jpg",
+    "04-9-39-kniga-peredana-soavtoru-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-45 Без галочки не удаляет",
+   "status": "прошёл",
+   "ms": 1327,
+   "page": "/account/settings",
+   "shots": [
+    "05-9-45-bez-galochki-ne-udalyaet.jpg",
+    "05-9-45-bez-galochki-ne-udalyaet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "9-45 Вход давно: сначала код",
+   "status": "прошёл",
+   "ms": 122,
+   "page": "/account/settings",
+   "shots": [
+    "06-9-45-vhod-davno-snachala-kod.jpg",
+    "06-9-45-vhod-davno-snachala-kod-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "9-45 Аккаунт удалён",
+   "status": "идёт",
+   "ms": 0,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "25ac1065"
+ ],
+ "site": []
+}

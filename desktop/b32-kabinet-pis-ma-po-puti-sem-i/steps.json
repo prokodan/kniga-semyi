@@ -1,0 +1,120 @@
+{
+ "scenario": "Письма по пути семьи",
+ "file": "b32-kabinet",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "упал",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга владельца",
+   "status": "прошёл",
+   "ms": 869,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "9-49 «Ваша книга создана» — один раз",
+   "status": "упал",
+   "ms": 24371,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "mail.lifecycle не закончилось"
+  },
+  {
+   "n": 3,
+   "title": "9-49 «Первая глава готова» — один раз",
+   "status": "упал",
+   "ms": 24421,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "mail.lifecycle не закончилось"
+  },
+  {
+   "n": 4,
+   "title": "Книга без записи дольше двух суток",
+   "status": "прошёл",
+   "ms": 928,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "9-49 Старше 48 часов: «Ваша книга создана» не приходит",
+   "status": "упал",
+   "ms": 24274,
+   "page": "",
+   "shots": [],
+   "remarks": [
+    "до задания: "
+   ],
+   "error": "mail.lifecycle не закончилось"
+  },
+  {
+   "n": 6,
+   "title": "9-50 Семь дней без записи: «Вернёмся к книге?» только днём",
+   "status": "упал",
+   "ms": 24277,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "mail.lifecycle не закончилось"
+  },
+  {
+   "n": 7,
+   "title": "9-50 Не чаще раза в 14 дней и не больше трёх",
+   "status": "упал",
+   "ms": 24272,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "mail.lifecycle не закончилось"
+  },
+  {
+   "n": 8,
+   "title": "9-17 Отписавшемуся напоминание не приходит",
+   "status": "упал",
+   "ms": 24296,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "mail.lifecycle не закончилось"
+  },
+  {
+   "n": 9,
+   "title": "9-51 «Книга собрана» — один раз",
+   "status": "упал",
+   "ms": 24287,
+   "page": "",
+   "shots": [],
+   "remarks": [],
+   "error": "mail.lifecycle не закончилось"
+  },
+  {
+   "n": 10,
+   "title": "9-51 Оплата: письмо с чеком сразу",
+   "status": "упал",
+   "ms": 20548,
+   "page": "/extras/<скрыто>",
+   "shots": [
+    "10-9-51-oplata-pis-mo-s-chekom-srazu-upal.jpg",
+    "10-9-51-oplata-pis-mo-s-chekom-srazu-upal-ves.jpg"
+   ],
+   "remarks": [],
+   "error": "expect(received).toContain(expected) // indexOf\n\nExpected value: \"receipt\"\nReceived array: []\n\nCall Log:\n- Timeout 20000ms exceeded while waiting on the predicate"
+  }
+ ],
+ "books": [
+  "177b07b2",
+  "0fc29951"
+ ],
+ "site": []
+}
