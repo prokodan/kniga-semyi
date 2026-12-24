@@ -135,6 +135,11 @@ osmotr("10-89 / 10-91 Слой языка: ступени, откат, журн�
     osm.note(`с причиной: ${await press(p, next)}`);
     osm.note(flat(await p.getByTestId("stage-ladder").innerText()));
   }, { page: p });
+  await osm.check("«Пилот» с воротами не зелёными: без причины и с причиной", async () => {
+    const next = p.getByTestId("stage-next");
+    osm.note(`кнопка «${flat(await next.innerText())}»; без причины: ${await press(p, next)}`);
+    osm.note(flat(await p.getByTestId("gate-card").innerText()).slice(0, 200));
+  }, { page: p });
   await osm.check("«Откатить» и журнал", async () => {
     const back = p.getByTestId("stage-back");
     osm.note(`кнопок «Откатить»: ${await back.count()}`);
@@ -246,6 +251,22 @@ osmotr("10-92 Решения: все кнопки, безопасные, сес�
     osm.note(`принять: ${await press(p, accept.first())}; письма: ${letterKinds(mail).join(", ") || "нет"}`);
     osm.note(`сессий после: ${await accept.count()}`);
     if (await accept.count()) osm.note(`ещё раз: ${await press(p, accept.first())}`);
+  }, { page: p });
+});
+
+osmotr("10-92 «Принять все безопасные»: двое согласны", { role: "суперадмин" }, async ({ osm }) => {
+  const { page: p } = await team(osm, "superadmin", "/admin/languages/decisions");
+  const e = () => ({ kind: "edit", before: "Бұрынғы мәтін", after: "Жаңа мәтін екеуі", paragraph: 0, item_id: randomUUID(), feedback_id: randomUUID(), link_id: randomUUID(), reviewer: "Б. З.", reviewed_at: new Date().toISOString(), title: "Выдумка" });
+  const two = await finding("двое согласны", { evidence: [e(), e()] });
+  const one = await finding("согласен один");
+  await osm.check("Безопасная карточка первой", async () => {
+    await p.goto("/admin/languages/decisions?lang=kk");
+    osm.note(`${flat(await p.getByTestId("accept-safe").innerText())}; ${flat(await p.getByTestId("decision-card").innerText()).slice(0, 220)}`);
+  }, { page: p });
+  await osm.check("Принять все безопасные", async () => {
+    osm.note(`${await press(p, p.getByTestId("accept-safe"))}; двое: ${await statusOf(two)}, один: ${await statusOf(one)}`);
+    expect(await statusOf(two)).toContain("accepted");
+    expect(await statusOf(one)).toBe("new");
   }, { page: p });
 });
 
