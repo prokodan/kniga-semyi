@@ -1,0 +1,86 @@
+{
+ "scenario": "10-36, 10-43, А-7 Аудиокнига: возврат и повтор сборки",
+ "file": "b33-a-semyi",
+ "role": "PIN-админки",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "10-43 А-7 Короткий номер, который видно на карточке",
+   "status": "прошёл",
+   "ms": 1452,
+   "page": "/admin/families",
+   "shots": [
+    "01-10-43-a-7-korotkiy-nomer-kotoryy-vidno-n.jpg",
+    "01-10-43-a-7-korotkiy-nomer-kotoryy-vidno-n-ves.jpg"
+   ],
+   "remarks": [
+    "полный номер на карточке: нет",
+    "Нужен полный id семьи."
+   ]
+  },
+  {
+   "n": 2,
+   "title": "10-43 Остановившихся сборок нет",
+   "status": "прошёл",
+   "ms": 1332,
+   "page": "/admin/families",
+   "shots": [
+    "02-10-43-ostanovivshihsya-sborok-net.jpg",
+    "02-10-43-ostanovivshihsya-sborok-net-ves.jpg"
+   ],
+   "remarks": [
+    "Аудиокнига 979b2f2d: остановившихся сборок нет.; A:awaiting_confirm, B:queued"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "10-43 Сборка упала, повтор",
+   "status": "прошёл",
+   "ms": 1410,
+   "page": "/admin/families",
+   "shots": [
+    "03-10-43-sborka-upala-povtor.jpg",
+    "03-10-43-sborka-upala-povtor-ves.jpg"
+   ],
+   "remarks": [
+    "семья видит: Голос рассказчика · русский В очереди — скоро начнём Книга вслух · русский Не получилось собрать. Мы уже разбираемся и напишем вам. Повторить Страницу можно закрыть: главы появятся здесь по мере готовности. Скачать Скачать можно, когда все главы будут готовы.",
+    "Аудиокнига 979b2f2d: сборка снова в очереди (1).; A:queued, B:queued"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Аудиокнига у семьи после повтора",
+   "status": "прошёл",
+   "ms": 43,
+   "page": "/f/<скрыто>/audiobook",
+   "shots": [
+    "04-audiokniga-u-sem-i-posle-povtora.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "10-36 Возврат, когда диктор уже пишет",
+   "status": "прошёл",
+   "ms": 1376,
+   "page": "/admin/families",
+   "shots": [
+    "05-10-36-vozvrat-kogda-diktor-uzhe-pishet.jpg",
+    "05-10-36-vozvrat-kogda-diktor-uzhe-pishet-ves.jpg"
+   ],
+   "remarks": [
+    "Диктор уже начал читать «Книгу вслух» — после подтверждения голоса деньги за аудиокнигу не возвращаются. Если ошибка наша — поддержка выдаст промокод.",
+    "№ 1 paid 0/6900; права: extra.audiobook"
+   ]
+  }
+ ],
+ "books": [
+  "979b2f2d"
+ ],
+ "site": []
+}
