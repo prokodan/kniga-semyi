@@ -1,0 +1,49 @@
+{
+ "scenario": "Старая книга без владельца",
+ "file": "b32-semya",
+ "role": "рассказчик",
+ "device": "android",
+ "deviceTitle": "Телефон Android, вертикально",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга без почты",
+   "status": "прошёл",
+   "ms": 460,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-46 Древо работает, переключателя нет",
+   "status": "прошёл",
+   "ms": 99,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "02-3-46-drevo-rabotaet-pereklyuchatelya-net.jpg",
+    "02-3-46-drevo-rabotaet-pereklyuchatelya-net-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "3-46 Правится как раньше: добавить человека",
+   "status": "прошёл",
+   "ms": 138,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "03-3-46-pravitsya-kak-ran-she-dobavit-chelo.jpg",
+    "03-3-46-pravitsya-kak-ran-she-dobavit-chelo-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "68bbaf69"
+ ],
+ "site": []
+}

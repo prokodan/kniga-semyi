@@ -1,0 +1,161 @@
+{
+ "scenario": "Древо: из рассказов — главы, «Ещё в рассказах», родство",
+ "file": "b32-drevo",
+ "role": "владелец",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Книга с людьми",
+   "status": "прошёл",
+   "ms": 815,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "3-29 Составное родство на древе",
+   "status": "прошёл",
+   "ms": 281,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "02-3-29-sostavnoe-rodstvo-na-dreve.jpg",
+    "02-3-29-sostavnoe-rodstvo-na-dreve-ves.jpg"
+   ],
+   "remarks": [
+    "Айша: А Айша ПЛЕМЯННИЦА; Рустам: Р Рустам ВНУЧАТЫЙ ПЛЕМЯННИК; Эдуард: Э Эдуард БРАТ СУПРУГА",
+    "ниже: раздела «Ещё в рассказах» нет"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "3-29 Списком: кто кем приходится",
+   "status": "прошёл",
+   "ms": 49,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "03-3-29-spiskom-kto-kem-prihoditsya.jpg",
+    "03-3-29-spiskom-kto-kem-prihoditsya-ves.jpg"
+   ],
+   "remarks": [
+    "РАССКАЗЧИК И СЕМЬЯ Б Белова Нонна сестра · 1937 С Семён брат О Орлов Пётр Назарович 📖 книга · 1940 О Орлова Тамара жена · 1943 Э Эдуард брат супруга ДЕТИ Б Белова Юлия племянница · 1965 А Айша племянница О Орлов Денис Петрович сын · 1968 К Ксения Орлова невестка · 1970 О Орлова Лидия дочь · 1973 ВНУКИ Р Рустам внучатый племянник М Марк Орлов внук · 1998 Г Гусев Ян внук · 2001"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "3-23 Человек из «Ещё в рассказах»: «Поставить на древо»",
+   "status": "прошёл",
+   "ms": 156,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "04-3-23-chelovek-iz-esche-v-rasskazah-posta.jpg",
+    "04-3-23-chelovek-iz-esche-v-rasskazah-posta-ves.jpg"
+   ],
+   "remarks": [
+    "роль: мама"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "3-23 «Поставить»",
+   "status": "прошёл",
+   "ms": 172,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "05-3-23-postavit.jpg",
+    "05-3-23-postavit-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "3-23 «Поставить на место» у стоящего",
+   "status": "прошёл",
+   "ms": 969,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "06-3-23-postavit-na-mesto-u-stoyaschego.jpg",
+    "06-3-23-postavit-na-mesto-u-stoyaschego-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "3-28 «Вспоминают в главах»: глава и человек в ней",
+   "status": "прошёл",
+   "ms": 860,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "07-3-28-vspominayut-v-glavah-glava-i-chelov.jpg",
+    "07-3-28-vspominayut-v-glavah-glava-i-chelov-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "3-28 «Записать историю …»: старт с именем",
+   "status": "прошёл",
+   "ms": 21873,
+   "page": "/start",
+   "shots": [
+    "08-3-28-zapisat-istoriyu-start-s-imenem.jpg"
+   ],
+   "remarks": [
+    "кнопка: Записать историю жены\n→",
+    "имя в старте: поле ещё не показано"
+   ]
+  },
+  {
+   "n": 9,
+   "title": "3-31 Порядок в ряду постоянный",
+   "status": "прошёл",
+   "ms": 478,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "09-3-31-poryadok-v-ryadu-postoyannyy.jpg",
+    "09-3-31-poryadok-v-ryadu-postoyannyy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "3-31 3-32 PDF с древом",
+   "status": "прошёл",
+   "ms": 321,
+   "page": "",
+   "shots": [
+    "10-pdf-str-01.jpg",
+    "10-pdf-str-02.jpg",
+    "10-pdf-str-03.jpg",
+    "10-pdf-str-04.jpg",
+    "10-pdf-str-05.jpg"
+   ],
+   "remarks": [
+    "PDF: страниц 5"
+   ]
+  },
+  {
+   "n": 11,
+   "title": "3-30 kin_phrases и tree_order выключены",
+   "status": "прошёл",
+   "ms": 382,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "11-3-30-kin-phrases-i-tree-order-vyklyuchen.jpg",
+    "11-3-30-kin-phrases-i-tree-order-vyklyuchen-ves.jpg"
+   ],
+   "remarks": [
+    "РАССКАЗЧИК И СЕМЬЯ Б Белова Нонна сестра · 1937 С Семён брат Э Эдуард брат О Орлов Пётр Назарович 📖 книга · 1940 О Орлова Тамара жена · 1943 ДЕТИ Б Белова Юлия племянница · 1965 А Айша дочь О Орлов Денис Петрович сын · 1968 К Ксения Орлова невестка · 1970 О Орлова Лидия дочь · 1973 А Архип дочь ВНУКИ Р Рустам внук М Марк Орлов внук · 1998 Г Гусев Ян внук · 2001"
+   ]
+  }
+ ],
+ "books": [
+  "790461ba"
+ ],
+ "site": []
+}

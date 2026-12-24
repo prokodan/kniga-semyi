@@ -1,0 +1,369 @@
+{
+ "scenario": "Древо «Семья»: бабушка и дедушка",
+ "file": "b32-semya",
+ "role": "владелец",
+ "device": "ipad",
+ "deviceTitle": "iPad, вертикально",
+ "place": "mock",
+ "attempt": 2,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "3-35 «Как связаны» без своих книг",
+   "status": "прошёл",
+   "ms": 856,
+   "page": "/account/links",
+   "shots": [
+    "01-3-35-kak-svyazany-bez-svoih-knig.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 2,
+   "title": "Бабушкина книга",
+   "status": "прошёл",
+   "ms": 1343,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 3,
+   "title": "3-35 Одна своя книга",
+   "status": "прошёл",
+   "ms": 137,
+   "page": "/account/links",
+   "shots": [
+    "03-3-35-odna-svoya-kniga.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 4,
+   "title": "Дедушкина книга",
+   "status": "прошёл",
+   "ms": 113,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 5,
+   "title": "3-33 «Как связаны»: книги связались сами",
+   "status": "прошёл",
+   "ms": 122,
+   "page": "/account/links",
+   "shots": [
+    "05-3-33-kak-svyazany-knigi-svyazalis-sami.jpg",
+    "05-3-33-kak-svyazany-knigi-svyazalis-sami-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 6,
+   "title": "3-33 Слой «Книга»: переключатель",
+   "status": "прошёл",
+   "ms": 259,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "06-3-33-sloy-kniga-pereklyuchatel.jpg",
+    "06-3-33-sloy-kniga-pereklyuchatel-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 7,
+   "title": "3-33 Слой «Семья»: родня числом",
+   "status": "прошёл",
+   "ms": 213,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "07-3-33-sloy-sem-ya-rodnya-chislom.jpg",
+    "07-3-33-sloy-sem-ya-rodnya-chislom-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "3-33 «Открыть ветвь»",
+   "status": "прошёл",
+   "ms": 266,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "08-3-33-otkryt-vetv.jpg",
+    "08-3-33-otkryt-vetv-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "3-34 Человек из другой книги: «из книги …», править нельзя",
+   "status": "прошёл",
+   "ms": 584,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "09-3-34-chelovek-iz-drugoy-knigi-iz-knigi-p.jpg",
+    "09-3-34-chelovek-iz-drugoy-knigi-iz-knigi-p-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "3-34 «Исправить в древе книги …» открывает то древо",
+   "status": "прошёл",
+   "ms": 298,
+   "page": "/f/<ссылка>/tree",
+   "shots": [
+    "10-3-34-ispravit-v-dreve-knigi-otkryvaet-to.jpg",
+    "10-3-34-ispravit-v-dreve-knigi-otkryvaet-to-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "3-34 Другие написания и годы",
+   "status": "прошёл",
+   "ms": 992,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "11-3-34-drugie-napisaniya-i-gody.jpg",
+    "11-3-34-drugie-napisaniya-i-gody-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 12,
+   "title": "3-33 «Свернуть ветвь»",
+   "status": "прошёл",
+   "ms": 793,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "12-3-33-svernut-vetv.jpg",
+    "12-3-33-svernut-vetv-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 13,
+   "title": "3-48 «Писать так во всех моих книгах»: вопрос",
+   "status": "прошёл",
+   "ms": 927,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "13-3-48-pisat-tak-vo-vseh-moih-knigah-vopro.jpg",
+    "13-3-48-pisat-tak-vo-vseh-moih-knigah-vopro-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 14,
+   "title": "3-48 «Отмена»: ничего не поменялось",
+   "status": "прошёл",
+   "ms": 300,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "14-3-48-otmena-nichego-ne-pomenyalos.jpg",
+    "14-3-48-otmena-nichego-ne-pomenyalos-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 15,
+   "title": "3-49 Имя в другой книге занято: названа книга и причина",
+   "status": "прошёл",
+   "ms": 1170,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "15-3-49-imya-v-drugoy-knige-zanyato-nazvana.jpg",
+    "15-3-49-imya-v-drugoy-knige-zanyato-nazvana-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 16,
+   "title": "3-49 Книгу успели поправить: «обновите страницу»",
+   "status": "прошёл",
+   "ms": 3061,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "16-3-49-knigu-uspeli-popravit-obnovite-stra.jpg",
+    "16-3-49-knigu-uspeli-popravit-obnovite-stra-ves.jpg"
+   ],
+   "remarks": [
+    "на экране: Имя в книгах уже изменилось. Обновите страницу и посмотрите ещё раз. / "
+   ]
+  },
+  {
+   "n": 17,
+   "title": "3-48 «Да, писать так»",
+   "status": "прошёл",
+   "ms": 917,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "17-3-48-da-pisat-tak.jpg",
+    "17-3-48-da-pisat-tak-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 18,
+   "title": "3-39 «Как связаны»: «Разъединить» спрашивает",
+   "status": "прошёл",
+   "ms": 414,
+   "page": "/account/links",
+   "shots": [
+    "18-3-39-kak-svyazany-raz-edinit-sprashivaet.jpg",
+    "18-3-39-kak-svyazany-raz-edinit-sprashivaet-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 19,
+   "title": "3-39 «Да, это разные люди» на «Как связаны»",
+   "status": "прошёл",
+   "ms": 290,
+   "page": "/account/links",
+   "shots": [
+    "19-3-39-da-eto-raznye-lyudi-na-kak-svyazany.jpg",
+    "19-3-39-da-eto-raznye-lyudi-na-kak-svyazany-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 20,
+   "title": "3-39 Связать руками обратно",
+   "status": "прошёл",
+   "ms": 232,
+   "page": "/account/links",
+   "shots": [
+    "20-3-39-svyazat-rukami-obratno.jpg",
+    "20-3-39-svyazat-rukami-obratno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 21,
+   "title": "3-39 «Разъединить» на карточке древа",
+   "status": "прошёл",
+   "ms": 1090,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "21-3-39-raz-edinit-na-kartochke-dreva.jpg",
+    "21-3-39-raz-edinit-na-kartochke-dreva-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 22,
+   "title": "3-39 Снова два человека",
+   "status": "прошёл",
+   "ms": 494,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "22-3-39-snova-dva-cheloveka.jpg",
+    "22-3-39-snova-dva-cheloveka-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 23,
+   "title": "Третья книга",
+   "status": "прошёл",
+   "ms": 88,
+   "page": "",
+   "shots": [],
+   "remarks": []
+  },
+  {
+   "n": 24,
+   "title": "3-38 Три книги: сначала «Какие две книги связать?»",
+   "status": "прошёл",
+   "ms": 85,
+   "page": "/account/links",
+   "shots": [
+    "24-3-38-tri-knigi-snachala-kakie-dve-knigi.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 25,
+   "title": "3-38 Одна и та же книга дважды: просьба выбрать разные",
+   "status": "прошёл",
+   "ms": 128,
+   "page": "/account/links",
+   "shots": [
+    "25-3-38-odna-i-ta-zhe-kniga-dvazhdy-pros-ba.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 26,
+   "title": "3-38 Две разные книги и люди: связали",
+   "status": "прошёл",
+   "ms": 683,
+   "page": "/account/links",
+   "shots": [
+    "26-3-38-dve-raznye-knigi-i-lyudi-svyazali.jpg",
+    "26-3-38-dve-raznye-knigi-i-lyudi-svyazali-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 27,
+   "title": "3-38 Два человека одной книги через третью: «Так связать нельзя…»",
+   "status": "прошёл",
+   "ms": 639,
+   "page": "/account/links",
+   "shots": [
+    "27-3-38-dva-cheloveka-odnoy-knigi-cherez-tr.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 28,
+   "title": "3-38 Древо не испорчено",
+   "status": "прошёл",
+   "ms": 217,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "28-3-38-drevo-ne-isporcheno.jpg",
+    "28-3-38-drevo-ne-isporcheno-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 29,
+   "title": "3-40 Больше двадцати книг: плашка называет не вошедшие",
+   "status": "прошёл",
+   "ms": 561,
+   "page": "/f/<скрыто>/tree",
+   "shots": [
+    "29-3-40-bol-she-dvadcati-knig-plashka-nazyv.jpg",
+    "29-3-40-bol-she-dvadcati-knig-plashka-nazyv-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 30,
+   "title": "3-40 «Как связаны» с не вошедшей книгой",
+   "status": "прошёл",
+   "ms": 409,
+   "page": "/account/links",
+   "shots": [
+    "30-3-40-kak-svyazany-s-ne-voshedshey-knigoy.jpg",
+    "30-3-40-kak-svyazany-s-ne-voshedshey-knigoy-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [
+  "de9a7761",
+  "0c382d40",
+  "b02d41ed"
+ ],
+ "site": [
+  "консоль: TypeError: Load failed",
+  "консоль: [global-error]  Load failed"
+ ]
+}
