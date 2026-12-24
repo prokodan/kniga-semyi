@@ -278,7 +278,7 @@ export function traditionChoices(on?: SpokenOn): Choice[] {
 export type PackHint = { pack: "tr"; key: "start.v3.trHint" } | { pack: "ua"; key: "start.v3.uaHint" } | { pack: "kz"; key: "start.v3.kzHint" };
 
 /**
- * А5: традиции только предлагаем — строкой «Семья из Турции? Добавьте традиции», пока семья ничего не выбрала. Сначала — по
+ * А5: традиции только предлагаем — строкой «Семья из Турции? Добавьте турецкие традиции», пока семья ничего не выбрала. Сначала — по
  * языку рассказа, затем по стране рассказчика; Казахстан — прежнее правило (`suggestKz`). Слой закрыт флагом — не предлагаем.
  */
 export function packHint(o: { packs: readonly string[]; spoken: string; country: string | null | undefined; on: SpokenOn; suggestKz: boolean }): PackHint | null {

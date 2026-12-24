@@ -1,5 +1,5 @@
 // А5: традиции на /start (start_v3, второй сайт e2e). Язык рассказа и традиции — разные выборы: рассказ по-турецки или страна
-// Турция — строка «Семья из Турции? Добавьте традиции», рассказ по-украински — такая же строка про украинские; сами по себе
+// Турция — строка «Семья из Турции? Добавьте турецкие традиции», рассказ по-украински — такая же строка про украинские; сами по себе
 // традиции не включаются. Снимки телефона и планшета — e2e-screens/start-traditions/.
 import { expect, test, type Page } from "@playwright/test";
 
@@ -12,10 +12,11 @@ async function shot(page: Page, name: string) {
   await page.screenshot({ path: `e2e-screens/start-traditions/a5-after-${name}.jpg`, type: "jpeg", quality: 70, fullPage: false });
 }
 
-test("А5: традиции предлагаем по языку рассказа и стране, но не включаем сами", async ({ page }) => {
-  const h = (await (await page.request.get("/api/health")).json()) as { flags_on?: string[] };
-  test.skip(!(h.flags_on?.includes("start_v3") && h.flags_on.includes("design_v3")), "start_v3 выключен на этом сайте — путь гоняет второй сайт");
-  for (const s of SIZES) {
+// каждый размер — своим тестом с чистой вкладкой: форма помнит выбранные традиции (черновик в sessionStorage)
+for (const s of SIZES)
+  test(`А5: традиции предлагаем по языку рассказа и стране, но не включаем сами · ${s.name}`, async ({ page }) => {
+    const h = (await (await page.request.get("/api/health")).json()) as { flags_on?: string[] };
+    test.skip(!(h.flags_on?.includes("start_v3") && h.flags_on.includes("design_v3")), "start_v3 выключен на этом сайте — путь гоняет второй сайт");
     await page.setViewportSize(s);
     for (const [name, url] of [["tr-country", "/start?country=TR"], ["tr-story", "/start?country=KZ&spoken=tr"], ["uk-story", "/start?country=KZ&spoken=uk"]] as const) {
       await page.goto(url);
@@ -39,5 +40,4 @@ test("А5: традиции предлагаем по языку рассказ�
     await expect(page.getByTestId("start-row-packs-value")).toHaveText("Турецкая");
     await expect(page.locator('form input[type=hidden][name="packs"]')).toHaveValue("tr");
     await expect(page.getByTestId("start-tr-hint")).toHaveCount(0);
-  }
-});
+  });
