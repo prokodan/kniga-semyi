@@ -6,6 +6,8 @@ import type { CenterActor } from "@/lib/db/centers";
 import { env } from "@/lib/env";
 import { loadPriceBook, serverPayments } from "@/lib/payments/server";
 import type { OrgInvoiceRow, OrgRow } from "@/lib/types";
+import { printableBook } from "./print";
+import { PRINT_ADD_SKU, paidForBook, printAddOf, type PrintAdd } from "./print-add";
 import { EXTRA_SKUS, orderLines, priceList, totalOf, type ItemKey, type Order, type PriceItem } from "./prices";
 
 /** Реквизиты для счёта (CENTER_INVOICE_LEGAL). Их нет, пока нет юрлица, — тогда счёт демонстрационный. */
@@ -45,4 +47,41 @@ export async function issueInvoice(
   if (i.seen !== null && i.seen !== totalKzt) return { r: "changed" };
   const invoice = await store.createInvoice(org.id, { lines, totalKzt, demo: !invoiceLegal(), idem: `${org.id}:${i.key}`, by: i.by }, actor);
   return invoice ? { r: "issued", invoice } : { r: "closed" };
+}
+
+/** А2 (§8.6): чем закрыть печать книги, когда печатных на балансе нет. wait — счёт на доплату выписан и ждёт оплаты. */
+export type PrintOffer = { kind: "add"; add: PrintAdd } | { kind: "wait"; invoice: OrgInvoiceRow };
+
+/** null — доплаты нет: за книгу не платили (подарок команды), доплату уже оплатили или прайс не прочитался. Остаётся обычная покупка. */
+export async function printOffer(orgId: string, bookId: string, d: { store?: MoneyStore } = {}): Promise<PrintOffer | null> {
+  const store = d.store ?? requireMoneyStore();
+  const invoice = (await store.invoices(orgId)).find((i) => i.status !== "cancelled" && i.lines.some((l) => l.bookId === bookId));
+  if (invoice) return invoice.status === "issued" ? { kind: "wait", invoice } : null;
+  const [items, ledger] = await Promise.all([centerPrices(orgId, { store }), store.bookLedger(orgId, bookId)]);
+  const add = items && printAddOf(items, paidForBook(ledger, bookId, items));
+  return add ? { kind: "add", add } : null;
+}
+
+/**
+ * Счёт на доплату за печать этой книги. seen — сумма с экрана: изменилась — счёта нет. Второй счёт к той же книге не появится: хранилище
+ * вернёт первый. made — счёт новый, о нём пишем руководителям.
+ */
+export async function issuePrintAdd(
+  org: Pick<OrgRow, "id" | "billing">,
+  i: { bookId: string; seen: number; key: string; by: string | null; title: (bookNumber: number) => string },
+  actor: CenterActor,
+  d: { store?: MoneyStore } = {},
+): Promise<{ r: IssueNote | "gone"; invoice?: OrgInvoiceRow; made?: boolean }> {
+  if (org.billing === "free") return { r: "free" };
+  const store = d.store ?? requireMoneyStore();
+  const book = await printableBook(org.id, i.bookId);
+  if (!book) return { r: "gone" };
+  const offer = await printOffer(org.id, book.id, { store });
+  if (!offer) return { r: "changed" };
+  if (offer.kind === "wait") return { r: "issued", invoice: offer.invoice };
+  const kzt = offer.add.addKzt;
+  if (i.seen !== kzt) return { r: "changed" };
+  const lines = [{ sku: PRINT_ADD_SKU, title: i.title(book.number), qty: 1, unitKzt: kzt, totalKzt: kzt, bookId: book.id }];
+  const invoice = await store.createInvoice(org.id, { lines, totalKzt: kzt, demo: !invoiceLegal(), idem: `${org.id}:${i.key}`, by: i.by }, actor);
+  return invoice ? { r: "issued", invoice, made: true } : { r: "closed" };
 }

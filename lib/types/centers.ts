@@ -251,6 +251,8 @@ export interface OrgInvoiceLine {
   qty: number;
   unitKzt: number;
   totalKzt: number;
+  /** А2: строка доплаты за печать — к какой книге (org_books.id). Доплата к одной книге — одна. */
+  bookId?: Uuid;
 }
 
 export interface OrgInvoiceRow {

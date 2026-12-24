@@ -49,6 +49,8 @@ vi.mock("@/lib/auth/server", () => ({
   authService: () => ({ ok: true, service }),
 }));
 const { mail } = vi.hoisted(() => ({ mail: vi.fn<(who: unknown, p: { kind: string }) => Promise<number>>(async () => 1) }));
+const { bill } = vi.hoisted(() => ({ bill: vi.fn(async (..._: unknown[]) => 1) }));
+vi.mock("@/lib/centers/money-mail", () => ({ mailManagers: bill }));
 vi.mock("@/lib/centers/mail-account", () => ({ mailManagers: mail, mailTo: mail }));
 const staff: { current: { row: Record<string, unknown>; fresh: boolean } | null } = { current: null };
 vi.mock("@/lib/staff/server", async (real) => ({ ...(await real<object>()), currentStaff: async () => staff.current, staffOn: () => true, staffGrants: async () => [], staffHasSuperadmin: async () => true, pinFallbackOn: () => true }));
@@ -65,7 +67,7 @@ import { memoryDeskStore, type MemoryDeskStore } from "@/lib/db/centers/desk";
 import { EXAMPLE_A as A, EXAMPLE_B as B } from "@/lib/db/centers/example";
 import { memoryMoneyStore, type MemoryMoneyStore } from "@/lib/db/centers/money";
 import { LIFE_BLOCKS, type MemberRole, type Story } from "@/lib/types";
-import { cancelPrintAction, orderPrintAction } from "../print/actions";
+import { cancelPrintAction, orderPrintAction, printAddAction } from "../print/actions";
 import { closeTicketAction, replyTicketAction, sendTicketAction } from "./actions";
 
 const ENV = { FLAGS_ON: "centers_v1,design_v3,i18n_v1,staff_v1", ADMIN_PIN: "admin-pin-1", CENTER_PIN: "", KIOSK_PIN: "", TOKEN_PEPPER: "desk-test-token-pepper-0123456789abcd", AUTH_PEPPER: "desk-test-auth-pepper-0123456789abcde", ACCOUNT_KEY: "ab".repeat(32), DATABASE_URL: "", SUPABASE_URL: "", NEXT_PUBLIC_SUPABASE_URL: "", TELEGRAM_BOT_TOKEN: "", TELEGRAM_CHAT_ID: "" };
@@ -87,6 +89,7 @@ beforeEach(() => {
   care = memoryCareStore()!;
   for (const id of [A, B]) center.orgs.get(id)!.billing = "balance";
   mail.mockClear();
+  bill.mockClear();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 afterEach(() => {
@@ -233,6 +236,39 @@ describe("«Заказать печать»", () => {
     return went(orderPrintAction(form({ id, book: bookId, copies: "2", ...WHERE, ...over }))).then((to) => ({ id, to }));
   };
   const status = (id: string, to: string) => went(printStatusAction(form({ id, to })));
+
+  it("А2: печать к записанной книге — доплата разницы: счёт, повтор, оплата, заявка", async () => {
+    login(A);
+    const buy = async (qty: number) => {
+      const inv = (await money.createInvoice(A, { lines: [{ sku: "center.book", title: "Книга", qty, unitKzt: 11_920, totalKzt: 11_920 * qty }], totalKzt: 11_920 * qty, demo: true, idem: randomUUID(), by: null }, byTeam))!;
+      await money.payInvoice(inv.id, null, byTeam);
+    };
+    await buy(1);
+    const b = await book(A);
+    const page = async () => (await html(PAGES.order, { book: b.id })).replace(/&nbsp;|\s/g, " ").replace(/<!-- -->/g, "");
+    const shown = await page();
+    for (const s of ['data-testid="print-add"', "15 980 ₸", "27 900 ₸", "11 920 ₸", "Семья не платит"]) expect(shown, s).toContain(s);
+    const go = (over: Record<string, string> = {}) => went(printAddAction(form({ key: randomUUID(), book: b.id, seen: "15980", ...over })));
+    expect(await go({ seen: "1" })).toBe(`→ /center/print/new?book=${b.id}&r=changed`);
+    expect(await html(PAGES.order, { book: b.id, r: "changed" })).toContain("Сумма изменилась");
+    expect(await go()).toBe("→ /center/balance?r=issued");
+    expect(await go()).toBe("→ /center/balance?r=issued");
+    const mine = (await money.invoices(A)).filter((i) => i.status === "issued");
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ total_kzt: 15_980, lines: [{ title: `Печать к книге № ${b.number}`, qty: 1 }] });
+    expect(bill.mock.calls.map((c) => c[1])).toEqual(["invoice_ready"]); // письмо о счёте — одно
+    expect(await page()).toContain('data-testid="print-add-wait"');
+    login(B); // чужая книга: доплатить нельзя
+    expect(await go()).toBe("→ /center/print?r=gone");
+    login(A, "staff");
+    expect(await go()).toBe("→ /center");
+    login(A);
+    await money.payInvoice(mine[0]!.id, null, byTeam);
+    expect(await units()).toEqual([1, 0]);
+    expect((await order(b.id, { copies: "1" })).to).toBe("→ /center/print?r=ordered");
+    // доплата к книге одна: второй экземпляр — обычная покупка
+    expect(await page()).toMatch(/data-testid="print-none"(?!.*print-add)/);
+  });
 
   it("заявка → в печати → отправлена → вручена; единицы, письма и стирание адреса", async () => {
     login(A);

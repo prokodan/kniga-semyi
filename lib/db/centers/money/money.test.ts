@@ -335,6 +335,37 @@ describe.each([
     expect(await m.money.payInvoice(uuid(), null, team)).toBe("gone");
   });
 
+  it("А2: доплата за печать к книге — один счёт на книгу, даже если нажали два руководителя сразу; отменили — можно новый", async () => {
+    const org = await fill(2);
+    const [a, b] = [(await m.center.createBook(org, book())).book.id, (await m.center.createBook(org, book())).book.id];
+    const add = (bookId: string) => m.money.createInvoice(org, { lines: [{ sku: "center.print.add", title: "Печать", qty: 1, unitKzt: 7, totalKzt: 7, bookId }], totalKzt: 7, demo: true, idem: uuid(), by: null }, manager);
+    const two = await Promise.all([add(a), add(a)]);
+    expect(two[0]!.id).toBe(two[1]!.id);
+    expect((await add(b))!.id).not.toBe(two[0]!.id);
+    expect(await m.money.invoices(org)).toHaveLength(2);
+    expect(await m.money.cancelInvoice(org, two[0]!.id, manager)).toBe(true);
+    const again = (await add(a))!;
+    expect(again.id).not.toBe(two[0]!.id);
+    expect((await Promise.all([m.money.payInvoice(again.id, null, team), m.money.payInvoice(again.id, null, team)])).sort()).toEqual(["already", "ok"]);
+    expect((await add(a))!).toMatchObject({ id: again.id, status: "paid" }); // за одну книгу второй раз не доплачивают
+    expect(Object.fromEntries((await m.money.balance(org)).map((r) => [r.unit, r.available + r.held]))).toEqual({ book: 2, print: 1 });
+  });
+
+  it("А2: журнал книги — свои движения, счета и ссылки; чужой центр не видит ничего", async () => {
+    const [org, other] = [await m.org(), await m.org()];
+    const lines = [{ sku: "center.book", title: "Книга", qty: 2, unitKzt: 5, totalKzt: 10 }];
+    const inv = (await m.money.createInvoice(org, { lines, totalKzt: 10, demo: true, idem: uuid(), by: null }, manager))!;
+    await m.money.payInvoice(inv.id, null, team);
+    const l = link();
+    await m.money.createGift(org, l, manager);
+    const gift = await start(org, l.id);
+    const got = await m.money.bookLedger(org, gift.id);
+    expect(got.moves.map((x) => [x.kind, x.d_available, x.link_id])).toEqual([["purchase", 2, null], ["hold", -1, l.id]]);
+    expect(got.links).toEqual([l.id]);
+    expect(got.invoices).toEqual({ [inv.id]: lines });
+    expect(await m.money.bookLedger(other, gift.id)).toEqual({ moves: [], links: [], invoices: {} });
+  });
+
   it("неоплаченный счёт отменяет свой центр; отменённый не оплатить", async () => {
     const [org, other] = [await m.org(), await m.org()];
     const inv = (await m.money.createInvoice(org, { lines: [{ sku: "center.book", title: "Книга", qty: 1, unitKzt: 1, totalKzt: 1 }], totalKzt: 1, demo: true, idem: uuid(), by: null }, manager))!;

@@ -7,11 +7,13 @@ import { DeskNote } from "@/components/center/help/Note";
 import { CenterShell } from "@/components/center/Shell";
 import { CV3 } from "@/components/center/v3";
 import { centerPage } from "@/lib/centers/gate";
+import { printOffer } from "@/lib/centers/invoices";
 import { COPIES_MAX, printableBook } from "@/lib/centers/print";
 import { UUID } from "@/lib/db/centers/care";
 import { requireMoneyStore } from "@/lib/db/centers/money";
 import { getT } from "@/lib/i18n/server";
-import { orderPrintAction } from "../actions";
+import { formatKzt } from "@/lib/payments/plans";
+import { orderPrintAction, printAddAction } from "../actions";
 import { isGood, isPrintNote } from "../notes";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +29,8 @@ export default async function PrintNewPage({ searchParams }: { searchParams: Pro
   const free = org.billing === "free";
   const [book, balance] = await Promise.all([raw && UUID.test(raw) ? printableBook(org.id, raw) : null, free ? null : requireMoneyStore().balance(org.id)]);
   const left = free ? COPIES_MAX : (balance?.find((b) => b.unit === "print")?.available ?? 0);
+  // А2: печатных на балансе нет — за уже записанную книгу центр доплачивает разницу
+  const offer = book && left === 0 ? await printOffer(org.id, book.id) : null;
 
   return (
     <CenterShell title={t("cd.p.title")} tab="print" demoToggle={false}>
@@ -43,11 +47,36 @@ export default async function PrintNewPage({ searchParams }: { searchParams: Pro
       ) : left === 0 ? (
         <section className={CV3.card} data-testid="print-none">
           <h2 className={CV3.h2}>{t("cd.p.book", { n: book.number })}</h2>
-          <p className="text-lg text-walnut">{t("cd.p.none")}</p>
-          <Link href="/center/balance/buy" className={`${CV3.btn} self-start`}>
-            {t("cd.p.buy")}
-          </Link>
-          <p className={SMALL}>{t("cm.b.buy.hint")}</p>
+          {offer?.kind === "add" ? (
+            <form action={printAddAction} className="flex flex-col gap-3" data-testid="print-add">
+              <p className="text-lg text-walnut">{t("cd.p.add", { add: formatKzt(offer.add.addKzt) })}</p>
+              <p className="text-walnut">{t("cd.p.add.why", { print: formatKzt(offer.add.printKzt), paid: formatKzt(offer.add.paidKzt) })}</p>
+              <input type="hidden" name="key" value={randomUUID()} />
+              <input type="hidden" name="book" value={book.id} />
+              <input type="hidden" name="seen" value={offer.add.addKzt} />
+              <button type="submit" className={`${CV3.btn} self-start`}>
+                {t("cd.p.add.go")}
+              </button>
+              <p className={SMALL}>{t("cd.p.add.what")}</p>
+            </form>
+          ) : offer?.kind === "wait" ? (
+            <>
+              <p className="text-lg text-walnut" data-testid="print-add-wait">
+                {t("cd.p.add.wait", { n: offer.invoice.number, sum: formatKzt(offer.invoice.total_kzt) })}
+              </p>
+              <Link href="/center/balance" className={`${CV3.btn} self-start`}>
+                {t("cd.p.add.open")}
+              </Link>
+            </>
+          ) : (
+            <>
+              <p className="text-lg text-walnut">{t("cd.p.none")}</p>
+              <Link href="/center/balance/buy" className={`${CV3.btn} self-start`}>
+                {t("cd.p.buy")}
+              </Link>
+              <p className={SMALL}>{t("cm.b.buy.hint")}</p>
+            </>
+          )}
         </section>
       ) : (
         <form action={orderPrintAction} className={CV3.card} data-testid="print-form">

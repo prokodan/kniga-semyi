@@ -2,6 +2,7 @@
 // ПРАВИЛО: первый аргумент — orgId. Исключения — MONEY_BY_KEY: вопрос по ключу ссылки или книги, админка команды и задания.
 // Остаток меняет только lib/centers/balance.ts.
 import type { BalanceUnit, InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceLine, OrgInvoiceRow, OrgLinkRow, OrgPriceRow, OrgStatus } from "@/lib/types";
+import type { BookLedger } from "@/lib/centers/print-add";
 import type { CenterActor } from "../types";
 
 export interface NewInvoice {
@@ -76,10 +77,12 @@ export interface MoneyStore {
   /** Сколько книг списано за всё время. */
   spent(orgId: string): Promise<number>;
   history(orgId: string, limit: number): Promise<OrgBalanceMove[]>;
+  /** А2: из чего посчитать, сколько центр заплатил за книгу (lib/centers/print-add.ts). */
+  bookLedger(orgId: string, bookId: string): Promise<BookLedger>;
 
   invoices(orgId: string): Promise<OrgInvoiceRow[]>;
   invoice(orgId: string, id: string): Promise<OrgInvoiceRow | null>;
-  /** null — центр не работает или ключ занят чужим счётом. */
+  /** null — центр не работает или ключ занят чужим счётом. А2: по книге с доплатой (lines[].bookId) счёт уже есть — вернётся он. */
   createInvoice(orgId: string, i: NewInvoice, actor: CenterActor): Promise<OrgInvoiceRow | null>;
   /** Отменить можно только счёт, который ждёт оплаты. */
   cancelInvoice(orgId: string, id: string, actor: CenterActor): Promise<boolean>;

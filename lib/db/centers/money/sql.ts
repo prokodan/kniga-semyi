@@ -3,10 +3,11 @@ import "server-only";
 // Порядок замков: orgs → org_links → org_books → org_balance. Остаток меняет только lib/centers/balance.ts.
 import { addPurchased, adjust, holdBook, holdGift, releaseBook, releaseGift, spendBook, sqlLedger, takeUnit } from "@/lib/centers/balance";
 import { AKNC, isOrgId } from "@/lib/centers/ids";
+import type { BookLedger } from "@/lib/centers/print-add";
 import { CENTER } from "@/lib/centers/settings";
 import { unitsOf } from "@/lib/centers/units";
 import { CENTER_EXTRAS_FLAGS, CENTER_EXTRAS_LAB } from "@/lib/source-rules";
-import type { InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceRow, OrgPriceRow, OrgRow, OrgStatus } from "@/lib/types";
+import type { InvoiceStatus, OrgBalanceMove, OrgBalanceRow, OrgInvoiceLine, OrgInvoiceRow, OrgPriceRow, OrgRow, OrgStatus } from "@/lib/types";
 import { sql } from "kysely";
 import { json, withTx, type DbOrTx, type Tx } from "../../sql/core";
 import { writeEvent } from "../sql";
@@ -64,6 +65,17 @@ export class SqlMoneyStore implements MoneyStore {
     return rows.map((r) => ({ ...r, id: Number(r.id) })) as OrgBalanceMove[];
   }
 
+  async bookLedger(orgId: string, bookId: string): Promise<BookLedger> {
+    if (!isOrgId(orgId) || !UUID.test(bookId)) return { moves: [], links: [], invoices: {} };
+    const [moves, links] = await Promise.all([
+      this.db.selectFrom("org_balance_log").select(["kind", "d_available", "org_book_id", "link_id", "invoice_id"]).where("org_id", "=", orgId).where("unit", "=", "book").orderBy("id").execute(),
+      this.db.selectFrom("org_links").select("id").where("org_id", "=", orgId).where("org_book_id", "=", bookId).execute(),
+    ]);
+    const ids = [...new Set(moves.flatMap((m) => (m.invoice_id ? [m.invoice_id] : [])))];
+    const bills = ids.length ? await this.db.selectFrom("org_invoices").select(["id", "lines"]).where("org_id", "=", orgId).where("id", "in", ids).execute() : [];
+    return { moves: moves as BookLedger["moves"], links: links.map((l) => l.id), invoices: Object.fromEntries(bills.map((b) => [b.id, b.lines as unknown as OrgInvoiceLine[]])) };
+  }
+
   // ── счета ──
 
   async invoices(orgId: string) {
@@ -81,6 +93,18 @@ export class SqlMoneyStore implements MoneyStore {
     if (!isOrgId(orgId)) return null;
     return withTx(this.db, async (tx) => {
       if (!(await activeOrg(tx, orgId))) return null;
+      // А2: доплата к книге — одна. Строка центра под замком, поэтому второй руководитель увидит уже выписанный счёт
+      const forBook = i.lines.find((l) => l.bookId)?.bookId;
+      if (forBook) {
+        const has = await tx
+          .selectFrom("org_invoices")
+          .select(INVOICE_COLS)
+          .where("org_id", "=", orgId)
+          .where("status", "<>", "cancelled")
+          .where(sql<boolean>`lines @> ${JSON.stringify([{ bookId: forBook }])}::jsonb`)
+          .executeTakeFirst();
+        if (has) return asInvoice(has);
+      }
       const made = await tx
         .insertInto("org_invoices")
         .values({ org_id: orgId, lines: json(i.lines), total_kzt: i.totalKzt, demo: i.demo, idem: i.idem, created_by: i.by })

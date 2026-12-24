@@ -3,6 +3,7 @@ import "server-only";
 // Центры, книги, ссылки, счета и журнал — те же, что у MemoryCenterStore.
 import { addPurchased, adjust, giftHeld, holdBook, holdGift, releaseBook, releaseGift, spendBook, takeUnit } from "@/lib/centers/balance";
 import { AKNC } from "@/lib/centers/ids";
+import type { BookLedger } from "@/lib/centers/print-add";
 import { CENTER } from "@/lib/centers/settings";
 import { unitsOf } from "@/lib/centers/units";
 import type { InvoiceStatus, OrgBookRow, OrgInvoiceRow, OrgLinkRow } from "@/lib/types";
@@ -61,6 +62,16 @@ export class MemoryMoneyStore implements MoneyStore {
     return structuredClone(this.center.ledger.log.filter((m) => m.org_id === orgId).reverse().slice(0, limit));
   }
 
+  async bookLedger(orgId: string, bookId: string): Promise<BookLedger> {
+    const moves = this.center.ledger.log.filter((m) => m.org_id === orgId && m.unit === "book");
+    const ids = new Set(moves.map((m) => m.invoice_id));
+    return structuredClone({
+      moves,
+      links: [...this.center.links.values()].filter((l) => l.org_id === orgId && l.org_book_id === bookId).map((l) => l.id),
+      invoices: Object.fromEntries([...this.center.invoices.values()].filter((i) => i.org_id === orgId && ids.has(i.id)).map((i) => [i.id, i.lines])),
+    });
+  }
+
   // ── счета ──
 
   private invoiceRow({ idem: _, ...row }: OrgInvoiceRow & { idem: string }): OrgInvoiceRow {
@@ -78,6 +89,9 @@ export class MemoryMoneyStore implements MoneyStore {
 
   async createInvoice(orgId: string, i: NewInvoice, actor: CenterActor) {
     if (!this.active(orgId)) return null;
+    const forBook = i.lines.find((l) => l.bookId)?.bookId;
+    const has = forBook && [...this.center.invoices.values()].find((x) => x.org_id === orgId && x.status !== "cancelled" && x.lines.some((l) => l.bookId === forBook));
+    if (has) return this.invoiceRow(has);
     const before = [...this.center.invoices.values()].find((x) => x.idem === i.idem);
     if (before) return before.org_id === orgId ? this.invoiceRow(before) : null;
     const row = {
