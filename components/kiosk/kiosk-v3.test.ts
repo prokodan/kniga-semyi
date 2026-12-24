@@ -73,7 +73,7 @@ describe("киоск и кабинет v3: только токены", () => {
   });
 
   it("ветки v3 экранов — без hex и без светлых цветов прежнего вида на тёмном", () => {
-    const session = split("components/kiosk/KioskSession.tsx", "props.v3", '<main className="mx-auto flex min-h-dvh max-w-7xl flex-col gap-5 px-5 py-4 sm:px-8 lg:h-dvh lg:overflow-hidden lg:py-5">');
+    const session = split("components/kiosk/KioskSession.tsx", "props.v3", '<main ref={fitRef} className={`mx-auto flex min-h-dvh max-w-7xl flex-col gap-5 px-5 py-4 sm:px-8 lg:h-dvh lg:overflow-hidden lg:py-5 ');
     expect(session.v3).not.toMatch(HEX);
     // на тёмном прежние text-ink / text-muted / text-ink-soft не читаются (кроме светлых карточек — их в ветке нет)
     expect(session.v3).not.toMatch(/(?<![\w:-])text-(?:ink|ink-soft|muted)(?![\w-])/);
@@ -84,7 +84,7 @@ describe("«ни одна кнопка не пропадает»: сессия �
   const { v3, legacy } = split(
     "components/kiosk/KioskSession.tsx",
     "props.v3",
-    '<main className="mx-auto flex min-h-dvh max-w-7xl flex-col gap-5 px-5 py-4 sm:px-8 lg:h-dvh lg:overflow-hidden lg:py-5">',
+    '<main ref={fitRef} className={`mx-auto flex min-h-dvh max-w-7xl flex-col gap-5 px-5 py-4 sm:px-8 lg:h-dvh lg:overflow-hidden lg:py-5 ',
   );
 
   it("те же data-testid", () => {

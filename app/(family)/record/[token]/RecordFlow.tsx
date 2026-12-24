@@ -15,6 +15,7 @@ import { clearDraft, Recorder, UploadError, useLongRecord, usePostJson, type Dra
 import { dropMic } from "@/components/recorder/mic";
 import { MicHint } from "@/components/recorder/MicHint";
 import { REC_V3 } from "@/components/recorder/record-v3";
+import { ASK_FIT, intoView, useAskFit } from "@/components/recorder/ask-fit";
 import { buttonCls as v3Button } from "@/components/ui/v3/Button";
 import { SiteHeaderV3 } from "@/components/ui/v3/SiteHeaderV3";
 import type { LifeBlock } from "@/lib/types";
@@ -669,6 +670,10 @@ export function RecordFlow(props: {
     }
   }
 
+  // А3 (#1876): вопрос и «Прослушать вопрос» видны целиком при любом размере экрана и длине вопроса
+  const fitRef = useAskFit(phase === "ask" && current ? `${take}|${current.prompt}` : null, recording);
+  const wide = phase === "ask" || phase === "loading" || phase === "waiting"; // лёжа — две колонки: вопрос и запись
+
   function listen() {
     if (!current || recording || props.textOnly) return;
     speak([current.bridge, voiced].filter(Boolean).join(" "), { bridge: current.bridge });
@@ -690,7 +695,7 @@ export function RecordFlow(props: {
       <div className={REC_V3.page} data-testid="record-v3" data-design="v3">
         {/* без переключателя языка: экран рассказчика — без лишних действий во время записи (его не было и раньше) */}
         <SiteHeaderV3 variant="family" tone="dark" locale={false} />
-        <main className={REC_V3.main}>
+        <main ref={fitRef} className={`${REC_V3.main} ${ASK_FIT.root} ${ASK_FIT.record3} ${wide ? ASK_FIT.wide : ""}`}>
           <div className={REC_V3.top}>
             {/* З1 (#3, флаг lang_live): чип «Вопросы: <язык> ▾» — в строке «← К книге», справа; без чипа — как было */}
             {props.langChip ? (
@@ -724,7 +729,7 @@ export function RecordFlow(props: {
           {phase === "loading" && <p className={REC_V3.soft}>{tr("record.loading")}</p>}
 
           {phase === "waiting" && (
-            <div className={REC_V3.card}>
+            <div className={`${REC_V3.card} ${ASK_FIT.narrow}`}>
               <p className={REC_V3.text}>{tr("record.thinking")}</p>
               {listening && (
                 <p data-voice-listening className={`text-center ${REC_V3.soft}`} aria-live="polite">
@@ -768,7 +773,8 @@ export function RecordFlow(props: {
           )}
 
           {phase === "ask" && current && (
-            <>
+            <div className={ASK_FIT.body}>
+              <div className={ASK_FIT.left}>
               {current.offer && current.kind === "question" && (
                 <aside className={REC_V3.card} aria-label={tr("record.offer.aria")}>
                   <p className={REC_V3.text}>{current.offer}</p>
@@ -777,7 +783,7 @@ export function RecordFlow(props: {
                   </Link>
                 </aside>
               )}
-              <section className={REC_V3.question}>
+              <section className={REC_V3.question} data-ask="question">
                 <p className={REC_V3.blockTitle} data-block-title>
                   {blockName(current.question.blockTitle)}
                   {koTail(current.question.blockTitle) && <span lang="ko"> · {current.question.blockTitle.ko}</span>}
@@ -803,19 +809,22 @@ export function RecordFlow(props: {
                 )}
                 {canSpeak() && speechBlocked && <p className={`-mt-1 ${REC_V3.soft}`}>{tr("record.tapToHear")}</p>}
               </section>
+              </div>
 
+              <div className={ASK_FIT.notes} data-ask="notes">
               {pending?.restored && !sameQuestion(pending.restored, current) && typeof pending.restored.prompt === "string" && (
                 <p className={REC_V3.info}>{tr("record.restored", { prompt: pending.restored.prompt })}</p>
               )}
 
               <MicHint v3 />
+              </div>
 
               {/* З1 (#2): запись — закреплена внизу экрана над панелью Safari (safe-area): кнопка видна без прокрутки */}
-              <div className={REC_V3.bottom} data-testid="record-dock">
+              <div className={REC_V3.bottom} data-testid="record-dock" data-ask="dock">
                 <Recorder v3 key={take} {...long.recorder} onSend={onSend} sendLabel={tr("record.sendStory")} draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} />
 
                 {confirmSkip ? (
-                  <div className={REC_V3.confirm} role="alertdialog" aria-label={tr("record.notSent")}>
+                  <div ref={intoView} className={REC_V3.confirm} role="alertdialog" aria-label={tr("record.notSent")}>
                     <p className={REC_V3.text}>{confirmSkip === "later" ? tr("record.confirm.later") : tr("record.confirm.skip")}</p>
                     <div className="grid grid-cols-2 gap-3">
                       <button data-testid="record-skip-cancel" type="button" onClick={() => setConfirmSkip(null)} className={REC_V3.primary}>
@@ -839,7 +848,7 @@ export function RecordFlow(props: {
                   </div>
                 )}
               </div>
-            </>
+            </div>
           )}
         </main>
       </div>
@@ -847,7 +856,7 @@ export function RecordFlow(props: {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-xl flex-col gap-5 px-5 py-6">
+    <main ref={fitRef} className={`mx-auto flex min-h-dvh max-w-xl flex-col gap-5 px-5 py-6 ${ASK_FIT.root} ${ASK_FIT.record} ${wide ? ASK_FIT.wide : ""}`}>
       <AppHeader back={{ href: `/f/${token}`, label: tr("nav.backToBook") }}>
         <InterviewProgress
           current={current && phase !== "finished" ? { block: current.question.block, title: blockName(current.question.blockTitle) } : null}
@@ -870,7 +879,7 @@ export function RecordFlow(props: {
       {phase === "loading" && <p className="text-elder text-muted">{tr("record.loading")}</p>}
 
       {phase === "waiting" && (
-        <div className={cardCls("deep", "md", "flex flex-col gap-4")}>
+        <div className={cardCls("deep", "md", `flex flex-col gap-4 ${ASK_FIT.narrow}`)}>
           <p className="text-elder">{tr("record.thinking")}</p>
           {/* U2: фразы-ожидания кончились — тишина и тихий индикатор */}
           {listening && (
@@ -916,7 +925,8 @@ export function RecordFlow(props: {
       )}
 
       {phase === "ask" && current && (
-        <>
+        <div className={ASK_FIT.body}>
+          <div className={ASK_FIT.left}>
           {current.offer && current.kind === "question" && (
             <aside className={cardCls("paper", "md", "flex flex-col gap-3")} aria-label={tr("record.offer.aria")}>
               <p className="text-ink">{current.offer}</p>
@@ -925,7 +935,7 @@ export function RecordFlow(props: {
               </Link>
             </aside>
           )}
-          <section className="flex flex-col gap-3">
+          <section className="flex flex-col gap-3" data-ask="question">
             <p className="text-sm text-muted">
               {blockName(current.question.blockTitle)}
               {koTail(current.question.blockTitle) && <span lang="ko"> · {current.question.blockTitle.ko}</span>}
@@ -961,19 +971,22 @@ export function RecordFlow(props: {
             )}
             {canSpeak() && speechBlocked && <p className="-mt-1 text-sm text-muted">{tr("record.tapToHear")}</p>}
           </section>
+          </div>
 
+          <div className={ASK_FIT.notes} data-ask="notes">
           {pending?.restored && !sameQuestion(pending.restored, current) && typeof pending.restored.prompt === "string" && (
             <p className={cardCls("deep", "md", "text-ink-soft")}>{tr("record.restored", { prompt: pending.restored.prompt })}</p>
           )}
 
           <MicHint />
+          </div>
 
           {/* З1 (#2): запись — закреплена внизу экрана над панелью Safari (safe-area): кнопка видна без прокрутки */}
-          <div className={RECORD_DOCK} data-testid="record-dock">
+          <div className={RECORD_DOCK} data-testid="record-dock" data-ask="dock">
           <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel={tr("record.sendStory")} draftKey={draftKey} draftMeta={draftMetaOf(current)} onTakeChange={setPending} />
 
           {confirmSkip ? (
-            <div className={cardCls("paper", "md", "mt-2 flex flex-col gap-3", "border-warning/40")} role="alertdialog" aria-label={tr("record.notSent")}>
+            <div className={cardCls("paper", "md", "mt-2 flex flex-col gap-3", "border-warning/40")} ref={intoView} role="alertdialog" aria-label={tr("record.notSent")}>
               <p className="text-ink">{confirmSkip === "later" ? tr("record.confirm.later") : tr("record.confirm.skip")}</p>
               <div className="grid grid-cols-2 gap-3">
                 <button data-testid="record-skip-cancel" type="button" onClick={() => setConfirmSkip(null)} className={buttonCls("primary")}>
@@ -1008,7 +1021,7 @@ export function RecordFlow(props: {
             </div>
           )}
           </div>
-        </>
+        </div>
       )}
     </main>
   );

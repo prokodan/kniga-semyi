@@ -41,6 +41,7 @@ import { DOT, KV3, KV3_CONSENT, KV3_RECORDER, KV3_TEXT } from "./v3";
 import { cardCls as cardV3 } from "@/components/ui/v3/Card";
 import { useCenterName } from "@/components/center/CenterName";
 import { clearDraft } from "@/components/recorder/draft";
+import { ASK_FIT, useAskFit } from "@/components/recorder/ask-fit";
 import { tabletDraft } from "@/lib/centers/kiosk/pass";
 import { useT } from "@/lib/i18n/client";
 import type { Key, Vars } from "@/lib/i18n/translate";
@@ -471,11 +472,14 @@ export function KioskSession(props: KioskSessionProps) {
     setPhase("finished");
   }
 
+  // А3 (#1876): вопрос и «Озвучить» видны целиком; не помещается всё — страница прокручивается, а не обрезает кнопки
+  const fitRef = useAskFit(phase === "ask" && current ? `${take}|${current.prompt}` : null, recording, "flow");
+
   // Д4a (флаг design_v3): вид v3. Ветка отдельная — прежняя разметка ниже не тронута (без флага HTML тот же).
   // Меняете шаги или кнопки — меняйте в обеих ветках.
   if (props.v3) {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-7xl flex-col gap-5 px-5 py-4 sm:px-8 lg:h-dvh lg:overflow-hidden lg:py-6" data-kiosk-session-v3>
+      <main ref={fitRef} className={`mx-auto flex min-h-dvh max-w-7xl flex-col gap-5 px-5 py-4 sm:px-8 lg:h-dvh lg:overflow-hidden lg:py-6 ${ASK_FIT.root} ${ASK_FIT.kiosk3}`} data-kiosk-session-v3>
         <header className="flex shrink-0 flex-col gap-3 border-b border-line-dark pb-4">
           <div className="flex min-h-18 flex-wrap items-center gap-4 sm:gap-6">
             <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
@@ -576,8 +580,8 @@ export function KioskSession(props: KioskSessionProps) {
         )}
 
         {phase === "ask" && current && (
-          <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[1.25fr_1fr] lg:grid-rows-[1fr_auto] lg:gap-x-10 lg:gap-y-4">
-            <section className="flex min-h-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
+          <div className={`grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[1.25fr_1fr] lg:grid-rows-[1fr_auto] lg:gap-x-10 lg:gap-y-4 ${ASK_FIT.kiosk}`}>
+            <section className="flex min-h-0 flex-col gap-4 lg:col-start-1 lg:row-start-1" data-ask="question">
               <p className={KV3.eyebrow}>
                 {current.question.blockTitle.ru}
                 {current.question.blockTitle.ko && <span lang="ko"> · {current.question.blockTitle.ko}</span>}
@@ -586,24 +590,24 @@ export function KioskSession(props: KioskSessionProps) {
               <h1 className="font-display text-4xl leading-tight font-bold break-words text-paper">{current.prompt}</h1>
               {/* #553: вопрос звучит формулировкой — сначала «≈» и вопрос банка, потом перевод самой формулировки */}
               {current.kind === "question" && <QuestionLines question={current.question} line={line} langs={KIOSK_LINE_LANGS} className="text-elder text-on-dark-muted" />}
-              {current.pause && <p className="text-elder text-copper-light">{say("Можно передохнуть. Тема тяжёлая — нажмите «Вернуться позже».", "ki.rec.pause")}</p>}
-              {error && <p className={KV3.error}>{error}</p>}
-            </section>
-            <section className={`flex min-h-0 flex-col justify-center lg:col-start-2 lg:row-span-2 lg:row-start-1 ${KV3_RECORDER}`}>
-              <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel={say("Сохранить рассказ", "ki.rec.send")} allowFile={false} draftKey={draftKey} v3 />
-            </section>
-            <div className="flex flex-col gap-3 self-end sm:flex-row sm:flex-wrap lg:col-start-1 lg:row-start-2 lg:self-auto [&>button]:whitespace-nowrap sm:[&>button]:flex-auto">
               {canSpeak() && (
                 <button
                   data-testid="kiosk-listen"
                   type="button"
                   onClick={listen}
                   disabled={recording}
-                  className={`${speechBlocked ? KV3.primary : KV3.secondary} disabled:opacity-50`}
+                  className={`${speechBlocked ? KV3.primary : KV3.secondary} self-start disabled:opacity-50`}
                 >
                   <ListenLabel speech={speech} text={questionText} blocked={say("▶ Прослушать", "ki.rec.play")} idle={say("🔊 Озвучить", "ki.rec.voice")} v3 />
                 </button>
               )}
+              {current.pause && <p className="text-elder text-copper-light">{say("Можно передохнуть. Тема тяжёлая — нажмите «Вернуться позже».", "ki.rec.pause")}</p>}
+              {error && <p className={KV3.error}>{error}</p>}
+            </section>
+            <section className={`flex min-h-0 flex-col justify-center lg:col-start-2 lg:row-span-2 lg:row-start-1 ${KV3_RECORDER}`} data-ask="dock">
+              <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel={say("Сохранить рассказ", "ki.rec.send")} allowFile={false} draftKey={draftKey} v3 />
+            </section>
+            <div data-ask="more" className="flex flex-col gap-3 self-end sm:flex-row sm:flex-wrap lg:col-start-1 lg:row-start-2 lg:self-auto [&>button]:whitespace-nowrap sm:[&>button]:flex-auto">
               <button data-testid="kiosk-skip" type="button" onClick={() => void skip("skip")} className={KV3.quiet}>
                 {say("Пропустить", "ki.rec.skip")}
               </button>
@@ -669,7 +673,7 @@ export function KioskSession(props: KioskSessionProps) {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-7xl flex-col gap-5 px-5 py-4 sm:px-8 lg:h-dvh lg:overflow-hidden lg:py-5">
+    <main ref={fitRef} className={`mx-auto flex min-h-dvh max-w-7xl flex-col gap-5 px-5 py-4 sm:px-8 lg:h-dvh lg:overflow-hidden lg:py-5 ${ASK_FIT.root} ${ASK_FIT.kiosk1}`}>
       <AppHeader
         size="kiosk"
         className="shrink-0"
@@ -759,8 +763,8 @@ export function KioskSession(props: KioskSessionProps) {
       )}
 
       {phase === "ask" && current && (
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[1.25fr_1fr] lg:grid-rows-[1fr_auto] lg:gap-x-8 lg:gap-y-4">
-          <section className="flex min-h-0 flex-col gap-4 lg:col-start-1 lg:row-start-1">
+        <div className={`grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[1.25fr_1fr] lg:grid-rows-[1fr_auto] lg:gap-x-8 lg:gap-y-4 ${ASK_FIT.kiosk}`}>
+          <section className="flex min-h-0 flex-col gap-4 lg:col-start-1 lg:row-start-1" data-ask="question">
             <p className="text-elder text-muted">
               {current.question.blockTitle.ru}
               {current.question.blockTitle.ko && <span lang="ko"> · {current.question.blockTitle.ko}</span>}
@@ -769,25 +773,25 @@ export function KioskSession(props: KioskSessionProps) {
             <h1 className="font-serif text-kiosk leading-snug break-words lg:text-4xl lg:leading-snug">{current.prompt}</h1>
             {/* #553: вопрос звучит формулировкой — сначала «≈» и вопрос банка, потом перевод самой формулировки */}
             {current.kind === "question" && <QuestionLines question={current.question} line={line} langs={KIOSK_LINE_LANGS} className="text-elder text-ink-soft" />}
-            {current.pause && <p className="text-elder text-jade">Можно передохнуть. Тема тяжёлая — нажмите «Вернуться позже».</p>}
-            {error && <p className="text-elder text-danger">{error}</p>}
-          </section>
-          <section className={`flex min-h-0 flex-col justify-center lg:col-start-2 lg:row-span-2 lg:row-start-1 ${kRecorderWrap}`}>
-            <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel="Сохранить рассказ" allowFile={false} />
-          </section>
-          {/* self-end: на планшете стоя строка кнопок иначе растягивается на всю свободную высоту («Озвучить» — огромный овал) */}
-          <div className="grid grid-cols-1 gap-3 self-end sm:grid-cols-3 lg:col-start-1 lg:row-start-2 lg:self-auto">
             {canSpeak() && (
               <button
                 data-testid="kiosk-listen"
                 type="button"
                 onClick={listen}
                 disabled={recording}
-                className={`${speechBlocked ? kPrimary : kGhost} disabled:opacity-50`}
+                className={`${speechBlocked ? kPrimary : kGhost} self-start disabled:opacity-50`}
               >
                 <ListenLabel speech={speech} text={questionText} blocked="▶ Прослушать" idle="🔊 Озвучить" />
               </button>
             )}
+            {current.pause && <p className="text-elder text-jade">Можно передохнуть. Тема тяжёлая — нажмите «Вернуться позже».</p>}
+            {error && <p className="text-elder text-danger">{error}</p>}
+          </section>
+          <section className={`flex min-h-0 flex-col justify-center lg:col-start-2 lg:row-span-2 lg:row-start-1 ${kRecorderWrap}`} data-ask="dock">
+            <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel="Сохранить рассказ" allowFile={false} />
+          </section>
+          {/* self-end: на планшете стоя строка кнопок иначе растягивается на всю свободную высоту (кнопки — огромные овалы) */}
+          <div data-ask="more" className="grid grid-cols-1 gap-3 self-end sm:grid-cols-2 lg:col-start-1 lg:row-start-2 lg:self-auto">
             <button data-testid="kiosk-skip" type="button" onClick={() => void skip("skip")} className={kQuiet}>
               Пропустить
             </button>
