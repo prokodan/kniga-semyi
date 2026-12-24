@@ -138,9 +138,9 @@ describe("#578 voice-library: цикл генерации", () => {
 
 describe("Г2 voice-library: проверка по языкам", () => {
   it("Summary генерации — таблица по языкам: с 1-го раза / после повтора / не прошли", () => {
-    const md = summary(O, { ok: true, reason: null, calls: 3, job: job({ status: "done", checks: { en: { phrases: 228, okFirst: 220, okRetry: 6, failed: 2, pending: 0, takesOk: 680, takesFailed: 4 } } }) });
+    const md = summary(O, { ok: true, reason: null, calls: 3, job: job({ status: "done", checks: { en: { phrases: 228, okFirst: 220, okRetry: 6, failed: 2, listen: 3, pending: 0, takesOk: 680, takesFailed: 4, takesListen: 5 } } }) });
     expect(md).toMatch(/Автопроверка дублей/);
-    expect(md).toMatch(/\| en \| 228 \| 220 \| 6 \| \*\*2\*\* \| 0 \| 0 \| 680 \/ 4 \|/);
+    expect(md).toMatch(/\| en \| 228 \| 220 \| 6 \| \*\*2\*\* \| 3 \| 0 \| 0 \| 680 \/ 4 \/ 5 \|/);
     expect(checksMd(undefined)).toEqual([]);
   });
 

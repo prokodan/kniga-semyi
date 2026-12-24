@@ -2,6 +2,7 @@
 // А4 (флаг audiobook_v1, #1518): «Оплатить (демо)» → POST /api/families/<токен>/audiobook/buy { kind, lang, promo? }.
 // Строка «Есть промокод?» (флаг promo_v1) — расчёт делает сервер ({ …, promo, preview: true }), как у языка книги (AddLangForm).
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
@@ -9,6 +10,7 @@ import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { useT } from "@/lib/i18n/client";
 import { formatKzt } from "@/lib/payments/plans";
 import type { AudiobookKind } from "@/lib/payments/audiobook";
+import { PriceChanged, priceChangeOf, type PriceChange } from "@/components/pay/PriceChanged";
 import { PromoRow, type PromoRowCls, type PromoView } from "../PromoRow";
 
 type PromoState = PromoView & { input: string; amountKzt: number };
@@ -25,6 +27,7 @@ export function AudiobookForm({
   name,
   price,
   promo,
+  expectKzt,
   v3 = false,
 }: {
   token: string;
@@ -35,8 +38,11 @@ export function AudiobookForm({
   price: string;
   v3?: boolean;
   promo?: { initial?: string; giftHref: string };
+  /** Сумма с экрана (флаги rod_discount, price_recheck): сервер возьмёт ровно её, попросит обновить страницу или ответит новой ценой */
+  expectKzt?: number;
 }) {
   const { t } = useT();
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -45,6 +51,8 @@ export function AudiobookForm({
   const [promoState, setPromoState] = useState<PromoState | null>(null);
   const [promoMsg, setPromoMsg] = useState<string | null>(null);
   const [promoBusy, setPromoBusy] = useState(false);
+  // П2 (#1762): цена изменилась — «было, стало»; платим только после согласия (той же кнопкой с новой суммой)
+  const [change, setChange] = useState<PriceChange | null>(null);
   const enc = encodeURIComponent(token);
   const url = `/api/families/${enc}/audiobook/buy`;
   const applied = promoState?.applied ? promoState : null;
@@ -74,6 +82,7 @@ export function AudiobookForm({
     const v = value.trim();
     setPromoState(null);
     setPromoMsg(null);
+    setChange(null);
     if (!v || promoBusy) return;
     setPromoBusy(true);
     showPromo(await fetchPromo(v));
@@ -100,13 +109,21 @@ export function AudiobookForm({
       const res = await fetch(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind, lang, ...(applied ? { promo: applied.input } : {}) }),
+        body: JSON.stringify({ kind, lang, ...(applied ? { promo: applied.input } : {}), ...(expectKzt !== undefined ? { expectKzt: change ? change.nowKzt : applied ? applied.amountKzt : expectKzt } : {}) }),
       });
       const data = (await res.json().catch(() => ({}))) as { message?: string };
+      const changed = priceChangeOf(res.status, data);
+      if (changed) {
+        if (applied) showPromo(await fetchPromo(applied.input)); // код мог проиграть новой скидке — итог с ним считает сервер
+        setChange(changed);
+        router.refresh();
+        return;
+      }
       if (!res.ok) throw new Error(data.message ?? t("pay.err.retry"));
       setDone(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("pay.err.net"));
+      if (expectKzt !== undefined) router.refresh(); // цена могла измениться — показать новую
     } finally {
       setBusy(false);
     }
@@ -138,6 +155,7 @@ export function AudiobookForm({
             setPromoCode(v);
             setPromoState(null);
             setPromoMsg(null);
+            setChange(null);
           }}
           busy={promoBusy}
           onApply={() => void applyPromo(promoCode)}
@@ -152,6 +170,7 @@ export function AudiobookForm({
           <span className="text-jade">−{formatKzt(applied.discountKzt)}</span>
         </p>
       )}
+      {change && <PriceChanged change={change} t={t} v3={v3} />}
       {error && <p className={cardCls("paper", "md", "text-danger", "border-danger/40")}>{error}</p>}
       <button
         data-testid="audiobook-pay"
@@ -160,7 +179,7 @@ export function AudiobookForm({
         disabled={busy || promoBusy}
         className={v3 ? SHOP_V3.primary : buttonCls("primary", "lg", `w-full ${MAIN}`)}
       >
-        {busy ? t("pay.processing") : t("ab.pay.pay", { price: applied ? formatKzt(applied.amountKzt) : price })}
+        {busy ? t("pay.processing") : t("ab.pay.pay", { price: change ? formatKzt(change.nowKzt) : applied ? formatKzt(applied.amountKzt) : price })}
       </button>
     </div>
   );

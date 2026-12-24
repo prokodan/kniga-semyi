@@ -25,6 +25,8 @@ import type { QuestionBank } from "./bank";
 import { CONFIRM_TAIL, GLOSSARY_PLACES } from "./names";
 import { placePrepOther } from "./lang-kin";
 import { noChildrenOther } from "./lang-children";
+import { ownChildren, type OwnChildren } from "./own-children";
+import { personOf } from "./own-kin";
 import { parseYearOther } from "./lang-years";
 import { BLOCK_ORDER, detectSignal, griefPause, isClosed, saysDeath, type SessionState } from "./policy";
 import { hasPermission, RECALL_FOREIGN } from "./phrases/recall";
@@ -54,6 +56,16 @@ export interface SpineState {
   birth_place?: string;
   /** Дети: нет поля — ещё не знаем */
   children?: ChildrenKnown;
+  /**
+   * [И1] #1697 (флаг interview_kin): родство в ответах — только своё: «отец мужа Иван» — не муж, «у сестры детей не было» — не
+   * о рассказчике. Ставит движок на каждом ходу; число — версия правил, по которым перепроверены факты прошлых ответов.
+   * Флаг выключен — поля нет, правила прежние.
+   */
+  own_kin?: number;
+  /** [И1] #1697: факты прошлых ответов уже перечитаны по этим правилам — один раз за беседу. */
+  kin_checked?: boolean;
+  /** [И1] #1697: вопросы, закрытые по чужому родству («детей нет» — о сестре), — снова открыты, пока о них не рассказали. */
+  kin_open?: string[];
   /** Слоты «R3.name» → значение; заполняются из любого ответа и уточнения */
   slots?: Record<string, SlotValue>;
   /** Пункты, по которым имя уже спросили явно («Вы называли её апа, а как её звали по имени?») — один раз */
@@ -547,6 +559,18 @@ export function childrenFrom(text: string, own: boolean): ChildrenKnown | null {
   return null;
 }
 
+/** [И1] #1697 (флаг interview_kin): то же, но только о самом рассказчике — разбор по кускам предложения, own-children.ts. */
+export function ownChildrenFrom(text: string, own: boolean): OwnChildren {
+  return ownChildren(text, own, {
+    none: (c) => CHILDREN_NONE.test(c) || noChildrenOther(c, true),
+    one: (c) => CHILDREN_ONE.test(c),
+    who: personOf,
+  });
+}
+
+/** Вопрос о своих детях или внуках: «детей не было» в ответе на него — о себе, если речь не о другом человеке. */
+export const asksOwnChildren = (questionId: string): boolean => CHILDREN_QUESTIONS.includes(baseQuestionId(questionId));
+
 const TENS: [RegExp, number][] = [
   [/двадцат/, 20], [/тридцат/, 30], [/сорок|сороков/, 40], [/пят[ьи]десят/, 50], [/шест[ьи]десят/, 60],
   [/сем[ьи]десят/, 70], [/вос[ье]м[ьи]десят/, 80], [/девяност/, 90],
@@ -576,13 +600,21 @@ export function parseYear(text: string): number | null {
   return parseYearOther(text);
 }
 
+/** [И1] #1697: «детей нет» — о рассказчике; заговорил о своих детях — прежнее «детей нет» снято, вопросы о них снова звучат. */
+export function absorbChildren(spine: SpineState, kids: OwnChildren): void {
+  if (kids.one) spine.children = "one";
+  else if (kids.has && spine.children === "none") delete spine.children;
+  else if (kids.none && spine.children === undefined) spine.children = "none";
+}
+
 /** Учесть ответ: исторические темы, армия, дети, год рождения (из ответа на R1, если на /start не указан). */
 export function absorbAnswer(spine: SpineState, text: string, question: Pick<Question, "id" | "block">): void {
   // #486: темы по словарю смысла (а не по трём ключевым словам), с цитатой — чтобы уточнять, а не спрашивать заново.
   // Ответ на вопрос самой темы — не «звучала раньше»: его вопрос уже закрыт.
   markHeard(spine, topicCues(text, question.block));
   const base = baseQuestionId(question.id);
-  const kids = childrenFrom(text, CHILDREN_QUESTIONS.includes(base));
+  if (spine.own_kin) absorbChildren(spine, ownChildrenFrom(text, asksOwnChildren(base)));
+  const kids = spine.own_kin ? null : childrenFrom(text, CHILDREN_QUESTIONS.includes(base));
   if (kids && (spine.children === undefined || kids === "none" || spine.children !== "none")) spine.children = kids;
   if (spine.birth_year == null && base === "roots-01") {
     const y = parseYear(text);

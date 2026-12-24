@@ -6,7 +6,8 @@
 //   • kin    — «Амани» / «омони» → слово семьи «омани» (добавить, переименовать или дописать главы); в facts
 //     «Амани Пак Ён Сук» → «Пак Ён Сук» (relation «мама»);
 //   • merge  — человек без имени + названный с той же ролью у того же рассказчика → один человек: безымянный становится
-//     скрытым прежним написанием названного (same_as, как «Это тот же…» в словаре, но без замены в текстах);
+//     скрытым прежним написанием названного (same_as, как «Это тот же…» в словаре, но без замены в текстах). Родство —
+//     как в древе этой семьи (флаг kin_phrases, #1702); флаги сайта не прочитались — правило пропускается;
 //   • ko     — корейское написание места автоматики пересчитать (глоссарий → прежнее, если похоже → транслитерация),
 //     прежнее написание заменить в корейском тексте глав;
 //   • text   — слово, убранное из мест как бытовое, с заглавной посреди фразы в готовом русском тексте — со строчной
@@ -23,6 +24,7 @@ import { CLEANUP_RULES, cleanupIsEmpty, planDictionaryCleanup, type CleanupChapt
 import { attachChildren, fullSource } from "@/lib/pipeline/sources";
 import type { TreeEdge, TreeStoryteller } from "@/lib/tree/build";
 import type { Story } from "@/lib/types";
+import { loadSiteFlags, type FlagFamily } from "./site-flags";
 import { notSeededFixtureFilter } from "@/lib/fixture"; // 2B: без фикстуры; демо v2+ (is_demo) — со всеми
 
 const SB = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
@@ -30,6 +32,8 @@ const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
 const SEL = (process.env.CLEANUP_FAMILIES ?? "").trim();
 const APPLY = process.env.CLEANUP_APPLY === "1";
 const TARGET = process.env.CLEANUP_TARGET ?? "staging";
+/** #1702: сайт той же цели — по его флагам склейка читает родство, как древо */
+const SITE = (process.env.CLEANUP_SITE_URL ?? "").trim();
 const SHOW_WORDS = process.env.CLEANUP_SHOW_WORDS === "1";
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, "content-type": "application/json" };
 const MINIMAL = { Prefer: "return=minimal" };
@@ -85,16 +89,21 @@ function noteLine(n: CleanupNote): string {
 
 async function main() {
   if (!SB || !KEY || !SEL) throw new Error("Нужны NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY и CLEANUP_FAMILIES (короткие id или all)");
-  const rules = rulesFromEnv();
+  // #1702: склейка пишется в базу и флагом не откатывается. Не узнали, как древо читает родство, — не склеиваем
+  const flags = await loadSiteFlags(SITE);
+  const wanted = rulesFromEnv();
+  const rules = flags ? wanted : wanted.filter((r) => r !== "merge");
   const out: string[] = [];
   const log = (l = "") => {
     out.push(l);
     console.log(l);
   };
-  const all = await rest<{ id: string }[]>(`families?select=id&${notSeededFixtureFilter()}&limit=1000`);
+  const all = await rest<({ id: string } & FlagFamily)[]>(`families?select=id,labs,source&${notSeededFixtureFilter()}&limit=1000`);
   const want = SEL === "all" ? null : SEL.split(",").map((s) => s.trim()).filter(Boolean);
   const families = want ? all.filter((f) => want.some((w) => f.id.startsWith(w))) : all;
   log(`# entities-cleanup (#778) · ${TARGET} · ${new Date().toISOString()} · ${APPLY ? "ЗАПИСЬ" : "dry run"} · семей: ${families.length} · правила: ${rules.join(", ")}`);
+  if (rules.length < wanted.length) log("⚠️ Флаги сайта не прочитаны (/api/health) — правило merge пропущено: без них не понять, как древо читает родство.");
+  if (!rules.length) return;
   log("");
   log("| семья | глав | места убрать | facts глав | слова семьи | склеить людей | корейское мест (глав) | тексты глав | человеку |");
   log("|---|---|---|---|---|---|---|---|---|");
@@ -147,7 +156,7 @@ async function main() {
         textLocked,
       };
     });
-    const plan = planDictionaryCleanup({ familyId: fam.id, entities, chapters, storytellers, relations, rules });
+    const plan = planDictionaryCleanup({ familyId: fam.id, entities, chapters, storytellers, relations, rules, kin: flags?.("kin_phrases", fam) ?? false });
     if (cleanupIsEmpty(plan) && !plan.notes.length) continue;
 
     const koChapters = new Set(plan.respell.flatMap((r) => r.chapters));

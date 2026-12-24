@@ -8,7 +8,8 @@ import { cardCls } from "@/components/ui/Card";
 
 // Вход волонтёра по PIN. Проверка — на сервере (/api/kiosk/login), неверный PIN — без подсказок.
 // Д4a (флаг design_v3): v3 — те же поле, ошибка и кнопка, вид тёмного киоска (поле на орехе, медная кнопка).
-export function PinForm({ v3 = false }: { v3?: boolean }) {
+// Ц4: to — куда после входа (из «Показа» — на главный экран).
+export function PinForm({ v3 = false, to = "/kiosk/queue" }: { v3?: boolean; to?: string }) {
   const router = useRouter();
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
@@ -23,6 +24,7 @@ export function PinForm({ v3 = false }: { v3?: boolean }) {
     setError(null);
     try {
       await kioskPost("/api/kiosk/login", { pin });
+      if (to !== "/kiosk/queue") return window.location.assign(to);
       router.replace("/kiosk/queue");
       router.refresh();
     } catch (err) {

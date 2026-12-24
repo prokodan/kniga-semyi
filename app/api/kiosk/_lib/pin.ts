@@ -43,6 +43,27 @@ export function makeKioskToken(pin: string, now: Date = new Date()): string {
   return `${exp}.${sign(pin, exp)}`;
 }
 
+// Ц4 (centers_v1, docs/v3/CENTERS.md §6): общий PIN, но только «Показ» и «Чтение». Записи такая cookie не открывает — verifyKioskToken её не
+// признаёт (срок начинается с буквы, текст подписи другой); вернуться к записи — ввести PIN ещё раз.
+const SHOW_MARK = "s";
+const signShow = (pin: string, exp: number) => createHmac("sha256", pin).update(`kiosk-show|${exp}`).digest("base64url");
+
+/** «Показ» оставляют на ночь, поэтому срок — конец следующих суток; пока показ идёт, его продлевает /api/kiosk/show/alive. */
+export const kioskShowEnd = (now: Date = new Date()): Date => new Date(kioskDayEnd(now).getTime() + DAY_MS);
+
+export function makeKioskShowToken(pin: string, now: Date = new Date()): string {
+  const exp = kioskShowEnd(now).getTime();
+  return `${SHOW_MARK}${exp}.${signShow(pin, exp)}`;
+}
+
+export function verifyKioskShowToken(pin: string | undefined, token: string | undefined, now: Date = new Date()): boolean {
+  if (!pin || !token?.startsWith(SHOW_MARK)) return false;
+  const [expRaw, sig] = token.slice(SHOW_MARK.length).split(".");
+  const exp = Number(expRaw);
+  if (!expRaw || !Number.isFinite(exp) || !sig || exp <= now.getTime()) return false;
+  return safeEqual(sig, signShow(pin, exp));
+}
+
 export function verifyKioskToken(pin: string | undefined, token: string | undefined, now: Date = new Date()): boolean {
   if (!pin || !token) return false;
   const [expRaw, sig] = token.split(".");

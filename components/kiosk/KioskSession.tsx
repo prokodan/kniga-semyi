@@ -10,7 +10,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Recorder, useLongRecord, usePostJson, type Take } from "@/components/recorder";
-import type { LifeBlock } from "@/lib/types";
+import type { BookPlan, LifeBlock } from "@/lib/types";
 import { InterviewProgress } from "@/app/(family)/_ui/InterviewProgress";
 import type { InterviewProgressView } from "@/app/(family)/_ui/progress-line";
 import { ListenLabel } from "@/app/(family)/_ui/ListenLabel";
@@ -39,6 +39,12 @@ import { cardCls } from "@/components/ui/Card";
 import { kDark, kGhost, kioskPost, kPrimary, kQuiet, kRecorderWrap } from "./ui";
 import { DOT, KV3, KV3_CONSENT, KV3_RECORDER, KV3_TEXT } from "./v3";
 import { cardCls as cardV3 } from "@/components/ui/v3/Card";
+import { useCenterName } from "@/components/center/CenterName";
+import { clearDraft } from "@/components/recorder/draft";
+import { tabletDraft } from "@/lib/centers/kiosk/pass";
+import { useT } from "@/lib/i18n/client";
+import type { Key, Vars } from "@/lib/i18n/translate";
+import { Done } from "./center/Done";
 
 interface QuestionView {
   id: string;
@@ -102,9 +108,19 @@ export interface KioskSessionProps {
   familyQrSvg: string;
   /** Д4a (флаг design_v3): тёмный киоск v3 — те же шаги, кнопки, тексты, data-testid и порядок; меняется только вид */
   v3?: boolean;
+  /**
+   * Ц4 (флаг centers_v1): планшет центра. Ссылки семьи здесь нет (token — «tablet:<книга>»), слова — на языке старейшины, согласия спрошены
+   * при начале книги, недоговорённая запись остаётся на планшете, экран «Готово» — свой.
+   */
+  center?: { orgId: string; plan: BookPlan };
 }
 
 export function KioskSession(props: KioskSessionProps) {
+  const org = useCenterName();
+  const { t: tr } = useT();
+  const { center } = props;
+  /** Слова: общий PIN — прежние русские, планшет центра — на языке, который выбрал старейшина. */
+  const say = (ru: string, key: Key, vars?: Vars) => (center ? tr(key, vars) : ru);
   const { token, familyId, storyteller } = props;
   const postJson = usePostJson(); // Л11c (#1459): ошибки загрузки — на языке киоска (провайдер ru), не браузера планшета
   useQuestionVoice(true, token); // #572: вопрос звучит хорошим голосом (аудио с сервера)
@@ -126,10 +142,19 @@ export function KioskSession(props: KioskSessionProps) {
   const [agreed, setAgreed] = useState(false);
   const [agreeBusy, setAgreeBusy] = useState(false);
 
+  // Ц4: на планшете центра запись не пропадает, если его отключили посреди рассказа; всплывёт она только в этой же книге на этом же вопросе
+  const draftKey = center && current ? tabletDraft(center.orgId, familyId, `${current.question.id}:${current.kind}`) : undefined;
+
   const session = useRef<string | null>(null);
   const local = useRef<{ done: Set<string> }>({ done: new Set(props.answeredQuestionIds) });
   const dontWait = useRef(false);
   const started = useRef(false);
+  // Ц4: нажали «Завершить», пока сервер подбирал следующий вопрос, — его ответ уже не возвращает экран к вопросам (только киоск центра)
+  const era = useRef(0);
+  const lateCheck = useCallback(() => {
+    const at = era.current;
+    return () => Boolean(center) && era.current !== at;
+  }, [center]);
 
   const persist = useCallback(
     (c: Current | null) => {
@@ -195,6 +220,7 @@ export function KioskSession(props: KioskSessionProps) {
   );
 
   const startInterview = useCallback(async () => {
+    const late = lateCheck();
     setPhase("loading");
     try {
       const raw = localStorage.getItem(storageKey);
@@ -215,22 +241,25 @@ export function KioskSession(props: KioskSessionProps) {
         mode: "kiosk",
         volunteerId: props.volunteerId,
       });
+      if (late()) return;
       session.current = res.sessionId;
       let c = asQuestion(res.question, { progress: res.progress });
       // Повторный приход: пролистываем вопросы, на которые уже есть рассказы
       for (let i = 0; i < MAX_SKIP_ON_RESUME && local.current.done.has(c.question.id); i++) {
         const r = await sessionCall("skip", { action: "skip" });
+        if (late()) return;
         if (r.type === "nextQuestion") c = asQuestion(r.question, { progress: r.progress });
         else if (r.type === "blockDone" && r.nextQuestion) c = asQuestion(r.nextQuestion, { progress: r.progress });
         else return apply(r, c);
       }
       show(c);
     } catch (e) {
+      if (late()) return;
       console.warn("[kiosk] интервью-агент недоступен:", e instanceof Error ? e.message : e);
       session.current = null;
       agentDown();
     }
-  }, [agentDown, apply, familyId, postJson, props.volunteerId, sessionCall, show, storageKey, storyteller.id, token]);
+  }, [agentDown, apply, familyId, lateCheck, postJson, props.volunteerId, sessionCall, show, storageKey, storyteller.id, token]);
 
   useEffect(() => {
     if (phase !== "loading" || started.current) return;
@@ -280,7 +309,7 @@ export function KioskSession(props: KioskSessionProps) {
       await postJson("/api/consent/agree", token, { storytellerId: storyteller.id, agree: true });
       setPhase("loading");
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Не сохранилось. Нажмите ещё раз.");
+      setError(e instanceof Error ? e.message : say("Не сохранилось. Нажмите ещё раз.", "ki.err"));
     } finally {
       setAgreeBusy(false);
     }
@@ -328,11 +357,11 @@ export function KioskSession(props: KioskSessionProps) {
     setPhase("loading");
   }
 
-  async function advanceAfter(storyId: string, prev: Current) {
+  async function advanceAfter(storyId: string, prev: Current, late: () => boolean) {
     void drive(storyId);
     if (!session.current) {
       local.current.done.add(prev.question.id);
-      return agentDown();
+      return late() ? undefined : agentDown();
     }
     dontWait.current = false;
     try {
@@ -344,7 +373,9 @@ export function KioskSession(props: KioskSessionProps) {
           voiceStage("text"); // замер: ответ интервью пришёл; фразы-ожидания «до текста» больше не нужны
           rebuildIfFollowups(prev, r);
           const spoken = spokenOfAnswer(r); // U2: экран — под голос
+          if (late()) return;
           if (spoken) await voiceSyncGate(spoken.text, spoken.bridge);
+          if (late()) return;
           return apply(r, prev);
         } catch (e) {
           if ((e as { code?: string }).code !== "not_ready") throw e;
@@ -354,9 +385,12 @@ export function KioskSession(props: KioskSessionProps) {
       const skipped = await sessionCall("skip", { action: "skip", storyId }); // расшифровки нет — рассказ засчитан ответом (#107), идём дальше
       voiceStage("text");
       const spokenSkip = spokenOfAnswer(skipped); // U2
+      if (late()) return;
       if (spokenSkip) await voiceSyncGate(spokenSkip.text, spokenSkip.bridge);
+      if (late()) return;
       apply(skipped, prev);
     } catch (e) {
+      if (late()) return;
       if (isGone(e)) return restart(prev);
       console.warn("[kiosk] агент не ответил:", e instanceof Error ? e.message : e);
       session.current = null;
@@ -367,6 +401,7 @@ export function KioskSession(props: KioskSessionProps) {
 
   async function onSend(t: Take, onProgress: (p: number) => void) {
     if (!current) return;
+    const late = lateCheck();
     stopSpeaking();
     speakAck(); // #593: сразу короткий отклик («Спасибо.»), пока идут расшифровка и выбор следующего вопроса
     setError(null);
@@ -391,9 +426,9 @@ export function KioskSession(props: KioskSessionProps) {
       throw e;
     });
     if (prev.kind === "question") setCount((n) => n + 1);
-    setSaved(prev.kind === "followup" ? "Дополнение сохранено ✓" : "Рассказ сохранён ✓");
-    setPhase("waiting");
-    void advanceAfter(storyId, prev);
+    setSaved(prev.kind === "followup" ? say("Дополнение сохранено ✓", "ki.rec.saved.more") : say("Рассказ сохранён ✓", "ki.rec.saved"));
+    if (!late()) setPhase("waiting");
+    void advanceAfter(storyId, prev, late);
   }
 
   async function skip(action: "skip" | "later") {
@@ -402,18 +437,22 @@ export function KioskSession(props: KioskSessionProps) {
     setSaved(null);
     setError(null);
     const prev = current;
+    if (draftKey && action === "skip") void clearDraft(draftKey);
     if (!session.current) {
       if (action === "skip") local.current.done.add(prev.question.id);
       return agentDown();
     }
     setPhase("loading");
+    const late = lateCheck();
     try {
       const r = await sessionCall("skip", { action });
       rebuildIfFollowups(prev, r);
+      if (late()) return;
       apply(r, prev);
     } catch (e) {
+      if (late()) return;
       if (isGone(e)) return restart(prev);
-      setError("Не получилось перейти к другому вопросу. Попробуйте ещё раз.");
+      setError(say("Не получилось перейти к другому вопросу. Попробуйте ещё раз.", "ki.rec.err.next"));
       setPhase("ask");
     }
   }
@@ -424,6 +463,7 @@ export function KioskSession(props: KioskSessionProps) {
   }
 
   function finish() {
+    era.current += 1;
     stopSpeaking();
     persist(null);
     setCurrent(null);
@@ -440,13 +480,13 @@ export function KioskSession(props: KioskSessionProps) {
           <div className="flex min-h-18 flex-wrap items-center gap-4 sm:gap-6">
             <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1">
               <p className="font-display text-3xl leading-tight font-bold break-words text-paper sm:text-4xl lg:truncate">{storyteller.name}</p>
-              <p className={KV3.soft}>{phase === "consent" ? "Шаг 1 · согласие" : `Записано рассказов сегодня: ${count}`}</p>
+              <p className={KV3.soft}>{phase === "consent" ? say("Шаг 1 · согласие", "ki.rec.step") : say(`Записано рассказов сегодня: ${count}`, "ki.rec.count", { n: count })}</p>
             </div>
             {phase !== "finished" ? (
               <button data-testid="kiosk-finish" type="button" onClick={finish} className={KV3.secondary}>
-                Завершить
+                {say("Завершить", "ki.rec.finish")}
               </button>
-            ) : (
+            ) : center ? null : (
               <Link data-testid="kiosk-queue" href="/kiosk/queue" className={KV3.secondary}>
                 Очередь дня
               </Link>
@@ -470,9 +510,15 @@ export function KioskSession(props: KioskSessionProps) {
         {phase === "consent" && (
           <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 lg:grid-cols-[1.15fr_1fr] lg:gap-10">
             <section className="flex min-h-0 flex-col gap-5">
-              <h1 className={KV3.h1Sm}>Согласие на запись</h1>
+              <h1 className={KV3.h1Sm}>{say("Согласие на запись", "ki.rec.consent")}</h1>
               <p className={KV3.lead}>
-                Расскажите, что рассказ запишется для книги семьи, и спросите, {agreesWord(storyteller.gender)} ли {storyteller.name}. Если да — поставьте галочку.
+                {center ? (
+                  tr("ki.rec.consent.text", { name: storyteller.name })
+                ) : (
+                  <>
+                    Расскажите, что рассказ запишется для книги семьи, и спросите, {agreesWord(storyteller.gender)} ли {storyteller.name}. Если да — поставьте галочку.
+                  </>
+                )}
               </p>
               <div className={`${KV3.paper} ${KV3_CONSENT}`}>
                 <ConsentCheck checked={agreed} onChange={setAgreed} from={`/kiosk/session/${familyId}`} screen gender={storyteller.gender} />
@@ -480,17 +526,20 @@ export function KioskSession(props: KioskSessionProps) {
             </section>
             <section className="flex min-h-0 flex-col justify-center gap-6">
               <button data-testid="kiosk-consent-next" type="button" onClick={() => void agreeConsent()} disabled={!agreed || agreeBusy} className={KV3.primary}>
-                {agreeBusy ? "Сохраняем…" : "Дальше — к вопросам"}
+                {agreeBusy ? say("Сохраняем…", "ki.rec.saving") : say("Дальше — к вопросам", "ki.rec.next")}
               </button>
-              {!agreed && <p className={`${KV3.soft} text-center`}>Поставьте галочку согласия — тогда можно начать запись.</p>}
+              {!agreed && <p className={`${KV3.soft} text-center`}>{say("Поставьте галочку согласия — тогда можно начать запись.", "ki.rec.consent.need")}</p>}
               {error && <p className={KV3.error}>{error}</p>}
-              <label className={cardV3("dark", "md", "flex min-h-16 cursor-pointer items-center gap-4 text-elder")}>
-                <input type="checkbox" checked={archive} onChange={(e) => void toggleArchive(e.target.checked)} className="size-8 shrink-0 accent-copper" />
-                <span>
-                  Семья согласна передать записи в архив АКНЦ
-                  <span className="block text-elder text-on-dark-muted">Отдельная галочка, по желанию. Можно изменить позже.</span>
-                </span>
-              </label>
+              {/* Ц4: на планшете центра показ сотрудникам и общий экран спрашивают при начале книги (§4.4) */}
+              {!center && (
+                <label className={cardV3("dark", "md", "flex min-h-16 cursor-pointer items-center gap-4 text-elder")}>
+                  <input type="checkbox" checked={archive} onChange={(e) => void toggleArchive(e.target.checked)} className="size-8 shrink-0 accent-copper" />
+                  <span>
+                    Семья согласна передать записи в архив {org.of}
+                    <span className="block text-elder text-on-dark-muted">Отдельная галочка, по желанию. Можно изменить позже.</span>
+                  </span>
+                </label>
+              )}
               {archiveError && <p className={KV3.error}>{archiveError}</p>}
             </section>
           </div>
@@ -498,10 +547,10 @@ export function KioskSession(props: KioskSessionProps) {
 
         {phase === "offline" && (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 text-center">
-            <p className="text-kiosk text-paper">Не получилось получить следующий вопрос. Рассказы сохранены.</p>
-            <p className={KV3.soft}>Проверьте интернет и попробуйте ещё раз.</p>
+            <p className="text-kiosk text-paper">{say("Не получилось получить следующий вопрос. Рассказы сохранены.", "ki.rec.offline")}</p>
+            <p className={KV3.soft}>{say("Проверьте интернет и попробуйте ещё раз.", "ki.rec.offline.text")}</p>
             <button data-testid="kiosk-retry" type="button" onClick={retry} className={KV3.primary}>
-              Попробовать ещё раз
+              {say("Попробовать ещё раз", "ki.again")}
             </button>
           </div>
         )}
@@ -514,11 +563,11 @@ export function KioskSession(props: KioskSessionProps) {
                 {saved}
               </p>
             )}
-            <p className="text-kiosk text-on-dark">{phase === "waiting" ? "Слушаем рассказ и готовим следующий вопрос…" : "Готовим вопрос…"}</p>
+            <p className="text-kiosk text-on-dark">{phase === "waiting" ? say("Слушаем рассказ и готовим следующий вопрос…", "ki.rec.waiting") : say("Готовим вопрос…", "ki.rec.loading")}</p>
             {/* #775: после двух фраз-ожиданий — тишина и тихий индикатор, крупным кеглем киоска */}
             {phase === "waiting" && listening && (
               <p data-voice-listening className="text-kiosk text-on-dark-muted" aria-live="polite">
-                Слушаю…
+                {say("Слушаю…", "ki.rec.listening")}
               </p>
             )}
             {/* #630 (б): кнопка появляется через ≈ 10 с ожидания, до этого — индикатор */}
@@ -537,11 +586,11 @@ export function KioskSession(props: KioskSessionProps) {
               <h1 className="font-display text-4xl leading-tight font-bold break-words text-paper">{current.prompt}</h1>
               {/* #553: вопрос звучит формулировкой — сначала «≈» и вопрос банка, потом перевод самой формулировки */}
               {current.kind === "question" && <QuestionLines question={current.question} line={line} langs={KIOSK_LINE_LANGS} className="text-elder text-on-dark-muted" />}
-              {current.pause && <p className="text-elder text-copper-light">Можно передохнуть. Тема тяжёлая — нажмите «Вернуться позже».</p>}
+              {current.pause && <p className="text-elder text-copper-light">{say("Можно передохнуть. Тема тяжёлая — нажмите «Вернуться позже».", "ki.rec.pause")}</p>}
               {error && <p className={KV3.error}>{error}</p>}
             </section>
             <section className={`flex min-h-0 flex-col justify-center lg:col-start-2 lg:row-span-2 lg:row-start-1 ${KV3_RECORDER}`}>
-              <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel="Сохранить рассказ" allowFile={false} v3 />
+              <Recorder key={take} {...long.recorder} onSend={onSend} sendLabel={say("Сохранить рассказ", "ki.rec.send")} allowFile={false} draftKey={draftKey} v3 />
             </section>
             <div className="flex flex-col gap-3 self-end sm:flex-row sm:flex-wrap lg:col-start-1 lg:row-start-2 lg:self-auto [&>button]:whitespace-nowrap sm:[&>button]:flex-auto">
               {canSpeak() && (
@@ -552,20 +601,33 @@ export function KioskSession(props: KioskSessionProps) {
                   disabled={recording}
                   className={`${speechBlocked ? KV3.primary : KV3.secondary} disabled:opacity-50`}
                 >
-                  <ListenLabel speech={speech} text={questionText} blocked="▶ Прослушать" idle="🔊 Озвучить" v3 />
+                  <ListenLabel speech={speech} text={questionText} blocked={say("▶ Прослушать", "ki.rec.play")} idle={say("🔊 Озвучить", "ki.rec.voice")} v3 />
                 </button>
               )}
               <button data-testid="kiosk-skip" type="button" onClick={() => void skip("skip")} className={KV3.quiet}>
-                Пропустить
+                {say("Пропустить", "ki.rec.skip")}
               </button>
               <button data-testid="kiosk-later" type="button" onClick={() => void skip("later")} className={KV3.quiet}>
-                Вернуться позже
+                {say("Вернуться позже", "ki.rec.later")}
               </button>
             </div>
           </div>
         )}
 
-        {phase === "finished" && (
+        {phase === "finished" && center && (
+          <Done
+            familyId={familyId}
+            plan={center.plan}
+            saved={count > 0}
+            message={message}
+            onMore={() => {
+              started.current = false;
+              setPhase("loading");
+            }}
+          />
+        )}
+
+        {phase === "finished" && !center && (
           <div className="grid min-h-0 flex-1 grid-cols-1 items-center gap-8 lg:grid-cols-[1fr_auto] lg:gap-12">
             <section className="flex flex-col gap-5">
               <h1 className="font-display text-5xl leading-tight font-bold break-words text-paper sm:text-6xl">Спасибо, {storyteller.name}!</h1>
@@ -662,7 +724,7 @@ export function KioskSession(props: KioskSessionProps) {
             <label className={cardCls("paper", "md", "flex min-h-16 cursor-pointer items-center gap-4 text-elder")}>
               <input type="checkbox" checked={archive} onChange={(e) => void toggleArchive(e.target.checked)} className="size-8 shrink-0 accent-jade" />
               <span>
-                Семья согласна передать записи в архив АКНЦ
+                Семья согласна передать записи в архив {org.of}
                 <span className="block text-base text-muted">Отдельная галочка, по желанию. Можно изменить позже.</span>
               </span>
             </label>

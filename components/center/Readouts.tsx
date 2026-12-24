@@ -1,8 +1,9 @@
-// Счётчики и карточки семей кабинета АКНЦ. Серверные компоненты, только токены из globals.css.
+// Счётчики и карточки семей кабинета центра. Серверные компоненты, только токены из globals.css.
 import { Badge } from "@/components/admin/ui";
 import type { ReactNode } from "react";
 import { BOOK_LABEL, BOOK_STATUSES, type CenterCounters, type CenterFamily, type Counter, type FamilyBookStatus } from "@/app/api/center/_lib/stats";
 import { buttonCls } from "@/components/ui/Button";
+import { centerTitle } from "@/lib/centers/title";
 import { CV3 } from "./v3";
 
 const fmt = (n: number) => n.toLocaleString("ru-RU", { maximumFractionDigits: 1 });
@@ -41,7 +42,8 @@ export const BOOK_TONE: Record<FamilyBookStatus, "ok" | "near" | "over" | "off" 
   failed: "over",
 };
 
-export function CountersGrid({ c, v3 = false }: { c: CenterCounters; v3?: boolean }) {
+export async function CountersGrid({ c, v3 = false }: { c: CenterCounters; v3?: boolean }) {
+  const org = await centerTitle("center");
   const card = v3 ? CV3.card : "rounded-card border border-line bg-paper p-4";
   const h2 = v3 ? CV3.h2 : "font-serif text-xl";
   return (
@@ -58,7 +60,7 @@ export function CountersGrid({ c, v3 = false }: { c: CenterCounters; v3?: boolea
         </div>
         <p className="mt-3 text-sm text-ink-soft">
           {/* #587: есть согласия галочкой — подпись шире; без них текст прежний */}
-          {c.checkConsented ? <>Согласие (голосом или галочкой): {c.consented}</> : <>Голосовое согласие: {c.consented}</>} из {c.elders.total} · в архив АКНЦ согласились {c.archive} {c.archive === 1 ? "семья" : "семей"}
+          {c.checkConsented ? <>Согласие (голосом или галочкой): {c.consented}</> : <>Голосовое согласие: {c.consented}</>} из {c.elders.total} · в архив {org.of} согласились {c.archive} {c.archive === 1 ? "семья" : "семей"}
         </p>
       </section>
       <section className={card}>
@@ -82,7 +84,8 @@ const date = (iso: string) =>
   new Intl.DateTimeFormat("ru-RU", { timeZone: "Asia/Almaty", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
 
 /** U5: семья на книжном модуле — строка книги из модели (components/book BookSummaryLine) слотом; v1 — без неё, как раньше. */
-export function FamilyCard({ f, bookHref, book, v3 = false }: { f: CenterFamily; bookHref?: string; book?: ReactNode; v3?: boolean }) {
+export async function FamilyCard({ f, bookHref, book, v3 = false }: { f: CenterFamily; bookHref?: string; book?: ReactNode; v3?: boolean }) {
+  const org = await centerTitle("center");
   const s = f.stories;
   return (
     <li className={v3 ? CV3.card : "flex flex-col gap-2 rounded-card border border-line bg-paper p-3"}>
@@ -91,8 +94,8 @@ export function FamilyCard({ f, bookHref, book, v3 = false }: { f: CenterFamily;
         <Badge tone={BOOK_TONE[f.book]}>книга: {BOOK_LABEL[f.book]}</Badge>
       </div>
       <p className="flex flex-wrap gap-x-3 text-sm text-ink-soft">
-        <span>{f.source === "kiosk" ? "киоск АКНЦ" : "семья сама"}</span>
-        {f.archive ? <span className="text-jade">✓ архив АКНЦ</span> : null}
+        <span>{f.atCenter ? `киоск ${org.of}` : "семья сама"}</span>
+        {f.archive ? <span className="text-jade">✓ архив {org.of}</span> : null}
         {f.isDemo ? <span className="text-warning">демо</span> : null}
         <span className="text-muted">{date(f.lastAt)}</span>
       </p>

@@ -414,7 +414,9 @@ export function RecordFlow(props: {
         // #894: выбор отработал один раз — перезагрузка и повтор после сбоя продолжают эту сессию, а не начинают заново
         targetOnce.current = undefined;
         try {
-          window.history.replaceState(null, "", `/record/${encodeURIComponent(token)}?resume=1`);
+          // Р2б: пока сервер отвечал, человек мог уйти (например, в другую книгу) — чужой адрес не переписываем
+          const here = `/record/${encodeURIComponent(token)}`;
+          if (window.location.pathname === here) window.history.replaceState(null, "", `${here}?resume=1`);
         } catch {
           /* старый браузер — адрес остаётся */
         }

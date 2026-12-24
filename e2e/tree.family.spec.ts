@@ -28,7 +28,7 @@ test("демо: древо семьи — само из глав, правка, 
   const people = page.getByTestId("tree-person");
   await expect(people.first()).toBeVisible();
   expect(await people.count()).toBeGreaterThanOrEqual(5); // Ким, жена, папа, мама, брат
-  await expect(page.getByRole("button", { name: /Ким Чер Су/ })).toBeVisible();
+  await expect(people.filter({ hasText: "Ким Чер Су" })).toBeVisible(); // карточка древа, а не полоска «Книга: …» (Р2б)
   const wife = page.getByRole("button", { name: /Валентина, жена/ });
   await expect(wife).toBeVisible();
   await expect(page.getByRole("button", { name: /, папа/ })).toBeVisible();
@@ -85,12 +85,18 @@ test("демо: древо семьи — само из глав, правка, 
   await expect(page.getByRole("button", { name: new RegExp(`${son}, сын`) })).toBeVisible();
   await shot(page, p, "04-after-edit");
 
+  // И2 (books_nav): демо-семью тем временем могли оплатить соседние тесты — обещание на /start такое же, как на странице книги:
+  // оплачена ровно одна — «со скидкой», иначе — ничего
+  await page.goto(`/f/${T}`);
+  await expect(page.getByTestId("tile-tree")).toBeVisible();
+  const promised = await page.locator('[data-testid="second-book"][data-offer="discount"]').count();
+
   // вторая книга: /start с предзаполнением
   await page.goto(`${href}&country=KZ`); // С1: шаг страны проверяет start-region.family.spec.ts
   await expect(page.locator('input[name="storytellerName"]')).toHaveValue("Валентина");
   // #415 / #416: пол с древа — «Женщина» отмечено заранее (флаг storyteller_gender; в e2e все флаги включены)
   await expect(page.locator('input[name="storytellerGender"][value="f"]')).toBeChecked();
-  await expect(page.getByText(/Вторая книга в семье/)).toBeVisible();
+  await expect(page.getByText(/Вторая книга в семье/)).toHaveCount(promised);
   // #341: анкета не пустая — корё-сарам, корё мар и RU + KR отмечены, поле «Имя по-корейски» на месте
   await expect(page.locator('input[name="packs"][value="koryo"]')).toBeChecked();
   await expect(page.locator('input[name="spoken"][value="ru,koryo"]')).toBeChecked();

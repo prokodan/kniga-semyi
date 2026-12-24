@@ -95,6 +95,7 @@ export function EditionCompare(props: LinkMode | RadioMode) {
             </span>
             {price && <span className={c.price}>{price}</span>}
             {card.secondBook && card.state === "buy" && <span className={c.state(on)} data-testid="edition-second">{t("ed.card.second")}</span>}
+            {card.rodPct !== undefined && card.state === "buy" && <span className={c.state(on)} data-testid="edition-rod">{t("pay.rod.on", { pct: card.rodPct })}</span>}
             {stateLine && <span className={c.state(on)}>{stateLine}</span>}
             <ul className={`flex flex-col gap-1 ${c.soft(on)}`}>
               <li data-testid="edition-chapters">

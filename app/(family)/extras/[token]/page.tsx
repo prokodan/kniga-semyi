@@ -9,7 +9,7 @@ import type { T } from "@/lib/i18n/translate";
 import { flagFor } from "@/lib/source-flag";
 import { TALE2_EXTRA_KZT } from "@/lib/payments";
 import { formatKzt, planOfOrder, soonExtrasFor } from "@/lib/payments/plans";
-import { loadPriceBook, paidBookView, paymentsV2, serverPayments, soonFrom } from "@/lib/payments/server";
+import { loadPriceBook, paidBookView, paymentsV2, priceRecheckOn, serverPayments, soonFrom } from "@/lib/payments/server";
 import { getTaleView, type TaleView } from "@/lib/tale";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { OwnerPaysNote } from "../../_ui/OwnerPays";
@@ -23,7 +23,9 @@ import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
 import { AccountNav } from "@/components/account-nav/AccountNav";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { designV3For } from "@/lib/flags/preview";
-import { audiobookHref, audiobookLangName } from "@/lib/payments/audiobook";
+import { AUDIOBOOK_SKU, audiobookHref, audiobookLangName } from "@/lib/payments/audiobook";
+import { rodScreen } from "@/lib/payments/rod/server";
+import { expects, extraPrice } from "@/lib/payments/rod/view";
 import { audiobookOn, audiobookShop } from "@/lib/payments/audiobook-server";
 
 export const dynamic = "force-dynamic";
@@ -77,6 +79,8 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
       ? await audiobookShop(view.family).catch((e: unknown) => (console.warn(`[extras] аудиокнига: ${e instanceof Error ? e.message.slice(0, 120) : "ошибка"}`), null))
       : null;
     const abBase = ab?.offers.find((o) => o.kind === "base");
+    // Р6б (флаг rod_discount): с зачётом Рода — та же цена, что на экране покупки и в заказе
+    const abPrice = ab && abBase && priceBook ? extraPrice(priceBook, AUDIOBOOK_SKU, abBase.priceKzt, ab.rights.main || ownerPays ? null : await rodScreen(view.family.id, { sku: AUDIOBOOK_SKU })).kzt : (abBase?.priceKzt ?? 0);
     const audiobook: AudiobookItem | null = !ab || !abBase
       ? null
       : ab.rights.main
@@ -87,7 +91,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
               buy: {
                 href: audiobookHref(token, "base", abBase.lang),
                 note: t("ab.sale.base.note", { lang: audiobookLangName(locale, abBase.lang) }),
-                cta: t("ab.sale.base.cta", { price: formatKzt(abBase.priceKzt) }),
+                cta: t("ab.sale.base.cta", { price: formatKzt(abPrice) }),
               },
             };
     return (
@@ -188,7 +192,7 @@ export default async function ExtrasPage({ params, searchParams }: { params: Pro
                 {ownerPays ? (
                   <OwnerPaysNote token={token} masked={ownerPays.masked} next={`/extras/${token}`} />
                 ) : t2 && t2Threshold?.open !== false ? (
-                  <TaleBuy v3={v3} token={token} price={t2.access?.priceKzt ?? tale2Price} doneHref={`/extras/${token}?tale=ok`} />
+                  <TaleBuy v3={v3} token={token} price={t2.access?.priceKzt ?? tale2Price} doneHref={`/extras/${token}?tale=ok`} {...expects(priceRecheckOn(), t2.access?.priceKzt ?? tale2Price)} />
                 ) : null}
                 {t2Threshold && !t2Threshold.open ? (
                   <p className="text-ink-soft">

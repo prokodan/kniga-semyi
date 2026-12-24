@@ -23,6 +23,7 @@ const AUTHZ: [string, RegExp][] = [
   ["центр: requireCenterApi", /\brequireCenterApi\(/],
   ["киоск: requireKioskApi", /\brequireKioskApi\(/],
   ["родной: requireVoiceLink (В2b, только «записать свой голос»)", /\brequireVoiceLink\(/],
+  ["центр и планшет: requireOrg / requireTablet, команда: requireOrgsStaff (Ц2)", /\brequire(Org|Tablet|OrgsStaff)\(/],
   ["сотрудник: isAdmin / isLab / requireActor", /\b(isAdmin|isLab|requireActor)\(/],
 ];
 
@@ -68,6 +69,7 @@ const PUBLIC: Record<string, string> = {
   "app/api/mail/unsubscribe/route.ts": "S4 (#1167): «Отписаться от напоминаний» из письма — ссылка подписана HMAC (AUTH_PEPPER) и подходит только к своему аккаунту; меняет лишь флаг напоминаний, в ответе ни адреса, ни id",
   "app/api/center/login/route.ts": "вход по CENTER_PIN (лимит перебора)",
   "app/api/center/logout/route.ts": "выход",
+  "app/api/kiosk/tablet/pair/route.ts": "Ц4: подключить планшет — он ещё ничей; одноразовый код из кабинета на 10 минут, 5 неверных с адреса — пауза; секрет уходит только в HttpOnly-cookie",
   "app/api/kiosk/login/route.ts": "вход по KIOSK_PIN (лимит перебора)",
   "app/api/kiosk/logout/route.ts": "выход",
 };
@@ -146,11 +148,62 @@ describe("сторож S3a: server actions семьи — через lib/authz",
     expect(files.length).toBeGreaterThan(0);
   });
 
+  // rodActor (Р5б) строже familyForAction: ссылки мало, нужен вошедший владелец или соавтор
   it("ни одна не читает семью по ссылке мимо authz", () => {
     const bad = files.filter((f) => {
       const src = readFileSync(join(ROOT, f), "utf8");
-      return /\bgetFamilyByToken\(/.test(src) || !/\b(familyForAction|requireFamily(Actor|Danger)?)\(/.test(src);
+      return /\bgetFamilyByToken\(/.test(src) || !/\b(familyForAction|requireFamily(Actor|Danger)?|rodActor)\(/.test(src);
     });
     expect(bad).toEqual([]);
+  });
+});
+
+/** Р3б (ROD.md §4, §15.4): имена из книги без доступа не должны уйти на экран — страницы и ручки берут слой только из family-layer. */
+function sources(dir: string): string[] {
+  return readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) return name === "node_modules" ? [] : sources(p);
+    return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [relative(ROOT, p).split("\\").join("/")] : [];
+  });
+}
+/** Значения (не типы) из сборки слоя и хранилища скрепок */
+const RAW_LAYER = /import\s+(?!type\b)[^;]*from\s+["'](@\/lib\/(tree\/(layers|project|rod-tree)|db\/links)(\/[\w-]+)?|[./]+\/(tree\/(layers|project|rod-tree)|db\/links)(\/[\w-]+)?)["']/;
+
+// «Как связаны книги» (Р3в): скрепки своих книг владельца — пометка «связано само» / «вы связали»
+const OWNER_ONLY = new Set(["app/account/links/page.tsx"]);
+const ASSEMBLY = /^import (?!type\b)[^;]*from "@\/lib\/tree\/layers"/m;
+
+describe("сторож Р3б: слой «семья» — только через lib/tree/family-layer (там права)", () => {
+  it("app и components не собирают древо семьи и не читают скрепки сами", () => {
+    const files = [...sources(join(ROOT, "app")), ...sources(join(ROOT, "components"))];
+    expect(files.length).toBeGreaterThan(100);
+    expect(files.filter((f) => !OWNER_ONLY.has(f) && RAW_LAYER.test(readFileSync(join(ROOT, f), "utf8")))).toEqual([]);
+    for (const f of OWNER_ONLY) {
+      const src = readFileSync(join(ROOT, f), "utf8");
+      expect(src, f).not.toMatch(ASSEMBLY); // сборку не берёт и он
+      expect(src.match(/linkStore\(\)/g), f).toHaveLength(1);
+      expect(src, f).toContain("linkStore()!.among(books.map("); // книги — из familyLinks: только свои
+    }
+  });
+
+  it("сторож ловит прямой импорт сборки и пропускает импорт типов", () => {
+    expect(RAW_LAYER.test('import { assembleFamily } from "@/lib/tree/layers";')).toBe(true);
+    expect(RAW_LAYER.test('import { linkStore } from "@/lib/db/links";')).toBe(true);
+    expect(RAW_LAYER.test('import type { FamilyCard } from "@/lib/tree/layers";')).toBe(false);
+    expect(RAW_LAYER.test('import { familyLayer } from "@/lib/tree/family-layer";')).toBe(false);
+  });
+
+  it("Р5б: слой «Род» — только через lib/tree/rod-layer (там rod_read и правила показа): сборку и проекцию экран не берёт", () => {
+    expect(RAW_LAYER.test('import { assembleRod } from "@/lib/tree/rod-tree";')).toBe(true);
+    expect(RAW_LAYER.test('import { projectBook } from "@/lib/tree/project";')).toBe(true);
+    expect(RAW_LAYER.test('import type { RodBranch } from "@/lib/tree/rod-tree";')).toBe(false);
+    expect(RAW_LAYER.test('import { rodLayerByLink } from "@/lib/tree/rod-layer";')).toBe(false);
+  });
+
+  it("переключатель «показывать рассказчику древо семьи» — действие кабинета с правом владельца (settings)", () => {
+    const src = readFileSync(join(ROOT, "app/account/books/[id]/actions.ts"), "utf8");
+    const body = src.slice(src.indexOf("export async function narratorTreeAction"));
+    expect(body.indexOf('gate(t, fd, "settings"')).toBeGreaterThan(0);
+    expect(body.indexOf('gate(t, fd, "settings"')).toBeLessThan(body.indexOf("setNarratorTree("));
   });
 });

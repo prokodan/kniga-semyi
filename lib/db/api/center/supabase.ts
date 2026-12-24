@@ -3,7 +3,9 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { KioskVolunteer } from "@/lib/types";
 import type { BookRow, CenterRows, ConsentRow, SessionRow } from "@/app/api/center/_lib/stats";
-import { isUuid } from "../kiosk/core";
+import { centersOn } from "@/lib/centers/on";
+import { AKNC_VOLUNTEERS, assertOldCenter } from "../../centers/supabase-off";
+import { isUuid, VOLUNTEER_COLS } from "../kiosk/core";
 import { CenterError, type CenterSource } from "./core";
 
 /** PostgREST по умолчанию отдаёт до 1000 строк — для MLP с запасом берём до 10 000. */
@@ -15,9 +17,13 @@ function fail(what: string, error: { message: string } | null): never {
 
 export class SupabaseCenterSource implements CenterSource {
   readonly kind = "supabase" as const;
-  constructor(private db: SupabaseClient) {}
+  constructor(
+    private db: SupabaseClient,
+    private on: boolean = centersOn(),
+  ) {}
 
-  async rows(): Promise<CenterRows> {
+  async rows(orgId: string): Promise<CenterRows> {
+    if (!assertOldCenter(orgId, this.on)) return { consents: [], families: [], storytellers: [], stories: [], books: [], sessions: [], volunteers: [] };
     const [families, storytellers, stories, books, sessions, volunteers] = await Promise.all([
       // #201: кабинет центра — только семьи киоска (то же ещё раз проверяет applyFilter)
       this.db.from("families").select("id, name, source, archive_consent, is_demo, created_at").eq("source", "kiosk").range(0, MAX),
@@ -25,7 +31,7 @@ export class SupabaseCenterSource implements CenterSource {
       this.db.from("stories").select("family_id, status, parent_story_id, duration_sec, created_at").range(0, MAX),
       this.db.from("books").select("family_id, status, built_at, created_at").range(0, MAX),
       this.db.from("sessions").select("family_id, volunteer_id, mode, started_at").range(0, MAX),
-      this.db.from("kiosk_volunteers").select("*").order("name"),
+      this.db.from("kiosk_volunteers").select(VOLUNTEER_COLS).or(AKNC_VOLUNTEERS).order("name"),
     ]);
     for (const [what, r] of [
       ["семьи", families],
@@ -50,19 +56,20 @@ export class SupabaseCenterSource implements CenterSource {
     };
   }
 
-  async addVolunteer(name: string) {
-    const { data: found, error: findError } = await this.db.from("kiosk_volunteers").select("*").ilike("name", name).limit(1);
+  async addVolunteer(orgId: string, name: string) {
+    if (!assertOldCenter(orgId, this.on)) throw new CenterError("not_found", "Центр не найден");
+    const { data: found, error: findError } = await this.db.from("kiosk_volunteers").select(VOLUNTEER_COLS).or(AKNC_VOLUNTEERS).ilike("name", name).limit(1);
     if (findError) fail("волонтёр", findError);
     const existing = found?.[0] as KioskVolunteer | undefined;
-    if (existing) return existing.active ? existing : this.setVolunteerActive(existing.id, true);
-    const { data, error } = await this.db.from("kiosk_volunteers").insert({ name }).select("*").single();
+    if (existing) return existing.active ? existing : this.setVolunteerActive(orgId, existing.id, true);
+    const { data, error } = await this.db.from("kiosk_volunteers").insert({ name }).select(VOLUNTEER_COLS).single();
     if (error || !data) fail("новый волонтёр", error);
     return data as KioskVolunteer;
   }
 
-  async setVolunteerActive(id: string, active: boolean) {
-    if (!isUuid(id)) throw new CenterError("not_found", "Такого волонтёра нет в списке");
-    const { data, error } = await this.db.from("kiosk_volunteers").update({ active }).eq("id", id).select("*").maybeSingle();
+  async setVolunteerActive(orgId: string, id: string, active: boolean) {
+    if (!assertOldCenter(orgId, this.on) || !isUuid(id)) throw new CenterError("not_found", "Такого волонтёра нет в списке");
+    const { data, error } = await this.db.from("kiosk_volunteers").update({ active }).eq("id", id).or(AKNC_VOLUNTEERS).select(VOLUNTEER_COLS).maybeSingle();
     if (error) fail("волонтёр", error);
     if (!data) throw new CenterError("not_found", "Такого волонтёра нет в списке");
     return data as KioskVolunteer;

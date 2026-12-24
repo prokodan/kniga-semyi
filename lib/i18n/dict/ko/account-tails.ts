@@ -23,6 +23,7 @@ export const accountTails: Record<keyof typeof RU, string> = {
   "at.trp.lead": "{email} 님이 가족 책 「{name}」을 넘겨주려고 해요.",
   "at.trp.leadNoName": "소유자가 가족 책 「{name}」을 넘겨주려고 해요.",
   "at.trp.what": "소유자가 되면 결제, 초대, 책 삭제 권한이 생겨요. 이전 소유자는 공동 작성자로 남아요.",
+  "at.trp.rod": "이 책은 가문에 속해 있어요. 다른 가족들이 이 책 가계도에 있는 분들의 이름, 생몰 연도, 가족 관계를 보며 살아 계신 분도 포함돼요. 이야기, 목소리, 장은 보이지 않아요. 소유자가 되면 가문에서 나올 수 있어요.",
   "at.trp.until": "{date}까지 확인해 주세요. 그 뒤에는 넘겨주기가 취소돼요.",
   "at.trp.accept": "책 받기",
   "at.trp.done": "완료: 이제 책의 소유자예요.",

@@ -31,7 +31,7 @@ for (const [name, path] of PAGES) {
     // одна строка: кнопка ≥ 48 px и поля py-3
     expect((await header.boundingBox())!.height).toBeLessThanOrEqual(80);
     await expect(header.getByRole("link", { name: "Начать" })).toHaveAttribute("href", "/start");
-    await expect(page.getByRole("link", { name: "Войти" })).toHaveCount(0); // закрытое меню
+    await expect(header.getByRole("link", { name: "Войти" })).toHaveCount(0); // закрытое меню; на самой странице есть «Войти» центров (Ц3)
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     await shot(page, `${name}-390`);
 

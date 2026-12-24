@@ -19,6 +19,7 @@ import { objectStoreOrNull } from "@/lib/db/storage/server";
 import { PROD_DEMO } from "@/lib/demo";
 import { seedFixtureBlocked } from "@/lib/fixture";
 import { env, getVercelEnv } from "@/lib/env";
+import { centersOn } from "@/lib/centers/on";
 import { flag } from "@/lib/flags";
 import { currentPreview } from "@/lib/flags/preview";
 import { PREVIEW_DAYS, previewSecret } from "@/lib/flags/preview-cookie";
@@ -33,7 +34,7 @@ import { allowed } from "@/lib/authz/server";
 import { authService, clearSessionCookie, sessionToken } from "@/lib/auth/server";
 import { accountWithoutStaff, currentStaff, pinFallbackOn, staffLoginOn, staffOn } from "@/lib/staff/server";
 import { STAFF_ROLE_RU } from "@/lib/staff/types";
-import { labLinks, labOnSite, labVisible, OPERATIONS, superLinks, type MenuLink } from "./_lib/menu";
+import { labLinks, labOnSite, labVisible, operationsLinks, superLinks, type MenuLink } from "./_lib/menu";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -386,7 +387,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       {/* Ф2 (флаг accounts_v1): меню — «Операции» и «Лаборатория» (по праву lab и по умолчанию вне Production); адреса прежние */}
       {split ? (
         <>
-          <MenuSection title="Операции" hint="Семьи, заявки, печать, оплаты, удаление, журнал доступа, сообщения о проблемах." links={OPERATIONS} testId="admin-ops" />
+          <MenuSection title="Операции" hint="Семьи, заявки, печать, оплаты, удаление, журнал доступа, сообщения о проблемах." links={operationsLinks({ rod: flag("rod_v1"), centers: centersOn() })} testId="admin-ops" />
           {supers.length ? (
             <MenuSection title="Суперадминка" hint="Сотрудники и роли, доступ к семье (break-glass), провайдеры, регион по стране." links={supers} testId="admin-super" />
           ) : null}

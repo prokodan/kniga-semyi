@@ -1,6 +1,8 @@
-// Контракты и чистая логика киоска АКНЦ (I4) — вынесены из app/api/kiosk/_lib/store.ts (А3б), чтобы адаптеры
+// Контракты и чистая логика киоска центра (I4) — вынесены из app/api/kiosk/_lib/store.ts (А3б), чтобы адаптеры
 // lib/db/api/kiosk/{supabase,sql}.ts не импортировали app/**. store.ts реэкспортирует всё отсюда.
-import type { Family, KioskVolunteer, StoryStatus, Storyteller } from "@/lib/types";
+import type { BookPlan, Family, KioskVolunteer, OrgBookRow, StoryStatus, Storyteller } from "@/lib/types";
+import { AKNC } from "@/lib/centers/ids";
+import type { CenterActor, CenterStore, NewCenterBook, ShowChoice } from "@/lib/db/centers/types";
 import type { FamilyView, NewFamily } from "@/lib/db/family/types";
 import { hasRecordingConsent, type FamilyConsent } from "@/lib/consent/rules";
 
@@ -14,6 +16,34 @@ export interface NewElder {
   region?: string;
   /** #728: пол рассказчика с карточки; нет — колонку не пишем, как раньше */
   gender?: "f" | "m";
+  /** Ц1 (centers_v1): кто из волонтёров завёл карточку — в строку книги центра */
+  volunteerId?: string | null;
+  /** Ц5: ответы рассказчика на планшете центра. Нет — вход по общему PIN АКНЦ: согласие спросит экран записи, как раньше */
+  answers?: ElderAnswers;
+  /** Ц5: Idempotency-Key — второе нажатие отдаёт ту же книгу */
+  idem?: string | null;
+}
+
+/** Ц5 (docs/v3/CENTERS.md §4.3–§4.4): что сказал рассказчик до записи. Без согласия на запись сюда не доходят. */
+export interface ElderAnswers {
+  plan: BookPlan;
+  show: ShowChoice;
+  consent: NonNullable<NewCenterBook["consent"]>;
+  /** Кого из списка старейшин записывают; нет — новый человек */
+  elderId: string | null;
+  actor: CenterActor;
+}
+
+/** Книга центра из карточки планшета. По общему PIN АКНЦ ссылка семьи открыта, как у всех его книг (§5.6); на планшете центра — нет. */
+export function toCenterBook(orgId: string, input: NewElder): NewCenterBook {
+  const { answers: a, volunteerId = null } = input;
+  return {
+    family: toNewFamily(input),
+    origin: "kiosk",
+    volunteerId,
+    idem: input.idem ?? null,
+    ...(a ? { ...a, linkOpen: false } : { linkOpen: orgId === AKNC, actor: { kind: "pin" as const, ref: volunteerId } }),
+  };
 }
 
 export interface QueueItem {
@@ -32,16 +62,23 @@ export interface QueueItem {
   stories: { total: number; ready: number; working: number; failed: number; skipped: number };
 }
 
+/**
+ * Ц1 (docs/v3/CENTERS.md §3.4): первым — центр, без значения по умолчанию. Чужая книга, чужой волонтёр, неизвестный центр — null,
+ * false или пусто, как «нет такой». С выключенным флагом centers_v1 центр один — АКНЦ.
+ */
 export interface KioskStore {
-  listVolunteers(): Promise<KioskVolunteer[]>;
-  getVolunteer(id: string): Promise<KioskVolunteer | null>;
-  addVolunteer(name: string): Promise<KioskVolunteer>;
-  createElder(input: NewElder): Promise<{ family: Family; storyteller: Storyteller }>;
-  /** Семья киоска по id (с токеном для ручек I1). Чужая (не kiosk) — null. */
-  getElder(familyId: string): Promise<FamilyView | null>;
-  setArchiveConsent(familyId: string, consent: boolean): Promise<boolean>;
+  listVolunteers(orgId: string): Promise<KioskVolunteer[]>;
+  getVolunteer(orgId: string, id: string): Promise<KioskVolunteer | null>;
+  addVolunteer(orgId: string, name: string): Promise<KioskVolunteer>;
+  createElder(orgId: string, input: NewElder): Promise<{ family: Family; storyteller: Storyteller }>;
+  /** Книга, которую центр записывает, по id семьи (с токеном для ручек I1). Чужая и уже переданная семье — null. */
+  getElder(orgId: string, familyId: string): Promise<FamilyView | null>;
+  /** То же «да или нет» без самой книги: спрашивает каждый запрос записи с планшета. */
+  records(orgId: string, familyId: string): Promise<boolean>;
+  /** actor — кто поставил галочку; нет — вход по общему PIN */
+  setArchiveConsent(orgId: string, familyId: string, consent: boolean, actor?: CenterActor): Promise<boolean>;
   /** Старейшины, у которых сегодня была карточка или сессия киоска; свежие сверху. */
-  queue(since: Date): Promise<QueueItem[]>;
+  queue(orgId: string, since: Date): Promise<QueueItem[]>;
 }
 
 export class KioskError extends Error {
@@ -54,10 +91,16 @@ export class KioskError extends Error {
   }
 }
 
+/** Ц1: с выключенным флагом центр один — АКНЦ; остальные получают «нет такой», а не его книги. */
+export const oldKioskOf = (orgId: string): boolean => orgId === AKNC;
+
 export const familyNameFor = (elder: string) => `Книга семьи · ${elder}`;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isUuid = (v: string) => UUID_RE.test(v);
+
+/** Ц1: колонки волонтёра, которые выходят из базы. Не «*»: хэш кода (code_hmac) наружу не отдаём. */
+export const VOLUNTEER_COLS = "id, name, active, created_at";
 
 // ---------------- общие правила ----------------
 
@@ -139,3 +182,13 @@ export function toNewFamily(input: NewElder): NewFamily {
 
 type QueueStoryteller = Pick<Storyteller, "id" | "family_id" | "name" | "birth_year" | "photo_url" | "consent_at" | "created_at">;
 export type { QueueStoryteller };
+
+/**
+ * Ц5: ответ сервера потерялся, рассказчик нажал ещё раз — и мог ответить о показе иначе. Книга та же, а верен последний ответ:
+ * прошлое «да» не должно пережить нынешнее «нет».
+ */
+export async function againAnswers(store: Pick<CenterStore, "setShow">, orgId: string, book: OrgBookRow, input: NewElder): Promise<void> {
+  const a = input.answers;
+  if (!a || !book.family_id || (book.show_staff === a.show.staff && book.show_screen === a.show.screen)) return;
+  await store.setShow(orgId, book.family_id, { ...a.show, by: "narrator", actor: a.actor });
+}

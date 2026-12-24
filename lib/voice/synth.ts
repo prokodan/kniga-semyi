@@ -151,9 +151,10 @@ export async function upgradeClip(clip: ClipRow, store: VoiceStore = getVoiceSto
     const wav = await store.download("private", src);
     // клип семьи остаётся в папке семьи; старые клипы (`clips/…`) — где были
     const processed = await storeProcessed(store, clip.hash, clip.kind, wav, familyOfPath(src));
-    // замер синтеза и провайдер (#632) — сведения о синтезе, а не об обработке: переобработка их не стирает
+    // замер синтеза, провайдер (#632), высота голоса и версия проверки ([П3]) — сведения об оригинале, а не об обработке:
+    // переобработка их не стирает
     const was = (clip.audio ?? {}) as Record<string, unknown>;
-    const kept = Object.fromEntries(["synthMs", "provider"].filter((k) => was[k] !== undefined).map((k) => [k, was[k]]));
+    const kept = Object.fromEntries(["synthMs", "provider", "f0", "check_v"].filter((k) => was[k] !== undefined).map((k) => [k, was[k]]));
     const patch = { ...processed, audio: { ...processed.audio, ...kept }, orig_path: src };
     await store.updateClip(clip.hash, patch);
     return { ...clip, ...patch };
@@ -430,7 +431,7 @@ export interface SpeechPlan {
 export async function planSpeech(
   text: string,
   /** Л4c (#1352): `lang` — язык вопросов рассказчика не ru: живой синтез текста как есть (без русских форм произношения) */
-  opts: { familyId?: string | null; waitMs?: number; lang?: "ko" | "en" | "uk" | "tr" } = {},
+  opts: { familyId?: string | null; waitMs?: number; lang?: LibraryLang } = {},
   store: VoiceStore = getVoiceStore(),
 ): Promise<SpeechPlan> {
   const spec = await currentSpec(store);
@@ -517,7 +518,7 @@ export async function prepareSpeech(
   familyId: string | null,
   store: VoiceStore = getVoiceStore(),
   /** Л4c: язык вопросов не ru — синтез текста как есть (тот же хэш, что спросит экран с `lang`) */
-  lang?: "ko" | "en" | "uk" | "tr",
+  lang?: LibraryLang,
 ): Promise<void> {
   try {
     if (familyId && !lang) await fillPronunciations(familyId, { onlyIn: text, ai: false }, store); // правило букв — до синтеза

@@ -6,6 +6,7 @@ import { useT } from "@/lib/i18n/client";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { formatKzt } from "@/lib/payments/plans";
+import { PriceChanged, priceChangeOf, type PriceChange } from "@/components/pay/PriceChanged";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
 
 export function TaleBuy({
@@ -13,6 +14,7 @@ export function TaleBuy({
   price,
   doneHref,
   label,
+  expectKzt,
   v3 = false,
 }: {
   token: string;
@@ -20,6 +22,8 @@ export function TaleBuy({
   doneHref: string;
   /** Ф2: подпись кнопки на экране «Тариф и покупки» */
   label?: string;
+  /** Сумма с экрана (флаги rod_discount, price_recheck): сервер возьмёт ровно её, попросит обновить страницу или ответит новой ценой */
+  expectKzt?: number;
   /** Д3c: флаг design_v3 — медная кнопка; покупка та же */
   v3?: boolean;
 }) {
@@ -27,6 +31,8 @@ export function TaleBuy({
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // П2 (#1762): цена изменилась — «было, стало» и оплата только после согласия
+  const [change, setChange] = useState<PriceChange | null>(null);
 
   async function buy() {
     setBusy(true);
@@ -35,29 +41,38 @@ export function TaleBuy({
       const res = await fetch("/api/extras/tale", {
         method: "POST",
         headers: { "content-type": "application/json", "x-family-token": token },
-        body: JSON.stringify({ action: "buy", kind: "tale2" }),
+        body: JSON.stringify({ action: "buy", kind: "tale2", ...(expectKzt !== undefined ? { expectKzt: change ? change.nowKzt : expectKzt } : {}) }),
       });
       if (!res.ok) {
         const data = (await res.json().catch(() => null)) as { message?: string } | null;
+        const changed = priceChangeOf(res.status, data);
+        if (changed) {
+          setChange(changed);
+          router.refresh();
+          setBusy(false);
+          return;
+        }
         throw new Error(data?.message ?? t("tale.err.buy"));
       }
       router.replace(doneHref);
       router.refresh();
     } catch (e) {
       setError(e instanceof Error && e.message !== "Failed to fetch" ? e.message : t("tale.err.net"));
+      if (expectKzt !== undefined) router.refresh(); // цена могла измениться — показать новую
       setBusy(false);
     }
   }
 
   return (
     <div className="flex flex-col gap-2">
+      {change ? <PriceChanged change={change} t={t} v3={v3} /> : null}
       <button data-testid="tale-buy"
         type="button"
         onClick={() => void buy()}
         disabled={busy}
         className={v3 ? SHOP_V3.primary : "button flex min-h-12 items-center justify-center rounded-button bg-seal px-6 py-4 text-elder font-semibold text-paper active:bg-seal-dark disabled:opacity-60"}
       >
-        {busy ? t("tale.buying") : (label ?? t("tale.buy", { price: formatKzt(price) }))}
+        {busy ? t("tale.buying") : change ? t("tale.buy", { price: formatKzt(change.nowKzt) }) : (label ?? t("tale.buy", { price: formatKzt(price) }))}
       </button>
       <p className="text-sm text-muted">{t("tale.demo")}</p>
       {error ? (

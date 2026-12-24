@@ -8,6 +8,8 @@ import { accountsOn, requireAccount } from "@/lib/auth/server";
 import { flag } from "@/lib/flags";
 import { designV3 } from "@/lib/flags/preview";
 import { getT } from "@/lib/i18n/server";
+import { rodService } from "@/lib/rod/service";
+import { enterFamilyRegion } from "@/lib/voices/server";
 import { dayText } from "../../_lib/labels";
 import { confirmTransferAction } from "./actions";
 
@@ -32,6 +34,14 @@ const ERR_KEY = {
 } as const;
 type Err = keyof typeof ERR_KEY;
 const isErr = (s: string | undefined): s is Err => Boolean(s && s in ERR_KEY);
+
+/** Книга в Роде (§8.6 ROD.md, флаг rod_v1): другие семьи видят людей её древа — новый владелец узнаёт об этом до «Принять». */
+async function inRod(familyId: string): Promise<boolean> {
+  const rod = rodService();
+  if (!rod) return false;
+  await enterFamilyRegion(familyId);
+  return (await rod.forBook(familyId)).length > 0;
+}
 
 const LEGACY = {
   note: "rounded-card border border-line bg-paper-deep p-4 text-ink",
@@ -61,6 +71,7 @@ export default async function TransferPage({ params, searchParams }: { params: P
   const { t, locale } = await getT();
   const view = await me.service.transferForToken(me, token).catch(() => ({ ok: false as const, error: "gone" as const }));
   const name = view.ok ? ((await me.service.myFamilies(me.accountId).catch(() => [])).find((b) => b.family_id === view.familyId)?.name ?? t("at.trp.book")) : null;
+  const rod = view.ok && (await inRod(view.familyId).catch(() => false));
   const err: Err | null = !view.ok ? view.error : isErr(sp.err) ? sp.err : null;
   const v3 = await designV3();
   const c = v3 ? V3 : LEGACY;
@@ -78,6 +89,11 @@ export default async function TransferPage({ params, searchParams }: { params: P
             {view.fromMasked ? t("at.trp.lead", { email: view.fromMasked, name: name! }) : t("at.trp.leadNoName", { name: name! })}
           </p>
           <p className={c.soft}>{t("at.trp.what")}</p>
+          {rod && (
+            <p className={c.note} data-testid="transfer-rod">
+              {t("at.trp.rod")}
+            </p>
+          )}
           <p className={c.note}>{t("at.trp.until", { date: dayText(view.expiresAt, locale) })}</p>
           <form action={confirmTransferAction}>
             <input type="hidden" name="token" value={token} />

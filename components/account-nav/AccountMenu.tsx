@@ -5,6 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { buttonCls } from "@/components/ui/v3/Button";
+import { openCenterAction } from "@/app/center/actions";
+import type { CenterChoice } from "@/lib/centers/members";
 import { useT } from "@/lib/i18n/client";
 
 const PANEL =
@@ -22,8 +24,30 @@ function closeOnNavigate(e: MouseEvent<HTMLDivElement>) {
   if ((e.target as Element).closest("a")) e.currentTarget.closest("details")?.removeAttribute("open");
 }
 
-/** Вошёл: кружок с инициалом (фото — если есть) → «Мои книги», «Покупки», «Настройки», «Выйти». */
-export function AccountMenu({ initial, photo = null }: { initial: string; photo?: string | null }) {
+/** Ц2 (centers_v1): «Центр: …» — переход в кабинет своего центра. Форма, а не ссылка: выбор центра меняет cookie. */
+export function CenterLinks({ centers, current = null, className }: { centers: readonly CenterChoice[]; current?: string | null; className: string }) {
+  const { t } = useT();
+  return centers.map((c) => (
+    <form key={c.id} action={openCenterAction}>
+      <input type="hidden" name="org" value={c.id} />
+      <button type="submit" aria-current={c.id === current ? "true" : undefined} className={className} data-testid="account-nav-center">
+        <span className="min-w-0 break-words">{t("ce.where", { name: c.name })}</span>
+      </button>
+    </form>
+  ));
+}
+
+interface MenuProps {
+  initial: string;
+  photo?: string | null;
+  /** Ц2: центры, где человек сотрудник (lib/centers/members.ts); нет — меню как раньше */
+  centers?: readonly CenterChoice[];
+  /** Открытый сейчас центр */
+  current?: string | null;
+}
+
+/** Вошёл: кружок с инициалом (фото — если есть) → «Мои книги», «Центр: …», «Покупки», «Настройки», «Выйти». */
+export function AccountMenu({ initial, photo = null, centers = [], current = null }: MenuProps) {
   const { t } = useT();
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -46,6 +70,7 @@ export function AccountMenu({ initial, photo = null }: { initial: string; photo?
           <Link href="/account" className={ITEM} data-testid="account-nav-books">
             {t("an.menu.books")}
           </Link>
+          <CenterLinks centers={centers} current={current} className={`${ITEM} aria-[current]:font-semibold aria-[current]:text-copper`} />
           <Link href="/account/orders" className={ITEM} data-testid="account-nav-orders">
             {t("an.menu.orders")}
           </Link>

@@ -3,7 +3,7 @@
 // сравнением-и-заменой, затем upsert прав с ignoreDuplicates; повтор вызова доводит оборванный шаг.
 // Ошибки — «<таблица>: <текст>», без данных семьи.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { linesOf, OPEN_STATUSES, PAID_STATUSES } from "@/lib/payments/store";
+import { linesOf, NET_REFUND, OPEN_STATUSES, PAID_STATUSES } from "@/lib/payments/store";
 import type {
   EntitlementRow,
   LegacyOrder,
@@ -229,12 +229,23 @@ export class SupabasePaymentsStore implements PaymentsStore {
     if (e1) fail("refunds", e1);
     // пересчёт по сумме всех done — идемпотентен; обновление только «вверх» (refunded_kzt ≤ новой суммы), чтобы запоздавший
     // параллельный вызов не откатил счётчик назад
-    const { data: done, error: e2 } = await this.db.from("refunds").select("amount_kzt").eq("order_id", orderId).eq("status", "done").limit(500);
+    const { data: done, error: e2 } = await this.db.from("refunds").select("amount_kzt, reason_code").eq("order_id", orderId).eq("status", "done").limit(500);
     if (e2) fail("refunds", e2);
     const order = await this.getOrder(orderId);
+    const rows = (done ?? []) as { amount_kzt: number; reason_code: string }[];
+    const sum = rows.reduce((a, x) => a + (Number(x.amount_kzt) || 0), 0);
+    // П2 (#1055): возврат «за вычетом скидки второй книги» закрывает заказ; позже по закрытому может вернуться удержанное
+    const net = rows.some((x) => x.reason_code === NET_REFUND);
+    if (order?.status === "refunded" && net) {
+      const back = Math.min(sum, order.amount_kzt);
+      if (back <= order.refunded_kzt) return null;
+      const { data, error } = await this.db.from("orders").update({ refunded_kzt: back, updated_at: new Date().toISOString() }).eq("id", orderId).lt("refunded_kzt", back).select(ORDER_COLS);
+      if (error) fail("orders", error);
+      return data && data.length > 0 ? asOrder(data[0]) : this.getOrder(orderId);
+    }
     if (!order || (order.status !== "paid" && order.status !== "partially_refunded")) return null;
-    const total = Math.min(((done ?? []) as { amount_kzt: number }[]).reduce((a, x) => a + (Number(x.amount_kzt) || 0), 0), order.amount_kzt);
-    const full = total >= order.amount_kzt;
+    const total = Math.min(sum, order.amount_kzt);
+    const full = net || total >= order.amount_kzt;
     const { data, error } = await this.db
       .from("orders")
       .update({

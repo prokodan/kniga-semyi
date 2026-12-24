@@ -38,6 +38,7 @@ import type { ObjectStore } from "@/lib/db/storage/types";
 import { AccountMoveError, accountMerges, digestOpts, hasEmails, prepareRows, touchesAccounts, verifyEmails } from "./accounts";
 import { copyFile, familyManifest, fileKey, fileSha, folderCount, removeFiles } from "./files";
 import { destroyKey, KeyConflictError, transferFamilyKey, type RegionKeys } from "./keys";
+import { rodHere, rodLeft, rodPark } from "./rod";
 import { DRAIN_MAX_MS, GRACE_MS, MOVE_MAX_MS, short, VERIFY_ATTEMPTS, type MoveCursor, type MoveReport, type MoveState, type MoveStep } from "./types";
 
 /** Регион глазами переезда: база (Kysely), хранилище файлов (с шифрованием региона), ключи (null — не настроены). */
@@ -81,6 +82,8 @@ export interface MoveDeps {
   payers?: PayerIndexPort | null;
   /** А6-2 (#1114 п. 6, #1116): тревога в бот — обезличенно (короткий id, регионы, код). Сбой отправки не мешает переезду. */
   alert?(text: string): Promise<void>;
+  /** Р5е: книга снова в этом регионе — открыть показ её Роду (флаг rod_v1; выключен — книга ждёт на паузе). */
+  rodBack?(familyId: string, region: string): Promise<void>;
   /** Только тесты: вызывается перед каждым шагом (бросить — «сбой на шаге»). */
   beforeStep?(step: MoveStep, move: MoveRow): void | Promise<void>;
 }
@@ -357,6 +360,7 @@ async function doSwitch(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   // Х3 (#1532): и ссылки родных — иначе после переезда индекс ведёт их в старый регион, где строк уже нет
   const tokenHmacs = [...(await tokenHashes(src.db, F)), ...(await relativeLinkHmacs(src.db, F, tokenConfig().pepper))];
   await linkPayers(d, m, src, dst, srcId, dstId);
+  await rodPark(src.db, F); // Р5е: Род ждёт книгу здесь; не вышло — переезд не переключается, abort вернёт всё как было
   let cur = await d.index.family(F);
   if (!cur) {
     await d.index.putFamily(F, srcId); // семья до индекса — физически в источнике
@@ -378,8 +382,24 @@ async function doSwitch(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   const at = new Date(d.now());
   await markMoved(src.db, F, dstId, at);
   d.log?.(`[move] ${short(m.id)}: указатель ${srcId} → ${dstId}`);
+  await rodLeft({ src: src.db, dst: dst.db, srcId, family: F, merged: m.rollback ? {} : (m.merged ?? {}) });
+  await rodHere(dst.db, dstId, F, m.merged ?? {});
+  await rodBack(d, F, dstId);
   if (m.rollback) return { row: await save(d, m, { state: "rolled_back", step: "purge_key", cursor: {} }, "switched_back") };
   return { row: await save(d, m, { state: "switched", step: "mark_old", switchedAt: at, cursor: {} }, "switched") };
+}
+
+/** Р5е: открыть показ Роду. Сбой переезду не помеха: книга остаётся на паузе, доделает задача rod.notify. */
+async function rodBack(d: MoveDeps, familyId: string, region: string): Promise<void> {
+  await d.rodBack?.(familyId, region).catch((e: unknown) => d.log?.(`[move] семья ${short(familyId)}: Род пока на паузе (${e instanceof Error ? e.name : "ошибка"})`));
+}
+
+/**
+ * Указатель уже переключён, а шаг switch не дошёл до конца (упал после него). Точка фиксации пройдена: уборка приёмника (abort) стёрла бы
+ * живую книгу, поэтому такой переезд только повторяем.
+ */
+export async function pointerMoved(d: MoveDeps, m: MoveRow): Promise<boolean> {
+  return m.step === "switch" && (await d.index.family(m.familyId))?.region === leg(m).dst;
 }
 
 /**
@@ -442,6 +462,8 @@ async function abort(d: MoveDeps, m: MoveRow): Promise<StepResult> {
   const l = leg(m);
   const src = d.region(l.src);
   await setWriteLock(src.db, m.familyId, null);
+  await rodHere(src.db, l.src, m.familyId);
+  await rodBack(d, m.familyId, l.src);
   const dst = d.region(l.dst);
   await cleanSide(dst, m.familyId, keepIn(m, l.dst));
   return { row: await save(d, m, { step: "done", finishedAt: new Date(d.now()) }, "aborted") };
@@ -477,7 +499,7 @@ export async function advanceMove(d: MoveDeps, moveId: string, chain: "fwd" | "r
     const step = m.step as MoveStep;
     const fn = STEPS[step];
     if (!fn) return { kind: "stop" };
-    if (beforeSwitch(m) && m.lockedAt && d.now() - Date.parse(m.lockedAt) > MOVE_MAX_MS) {
+    if (beforeSwitch(m) && m.lockedAt && d.now() - Date.parse(m.lockedAt) > MOVE_MAX_MS && !(await pointerMoved(d, m))) {
       if (!(await failMove(d, m, "timeout"))) return { kind: "stop" };
       continue;
     }
@@ -487,7 +509,7 @@ export async function advanceMove(d: MoveDeps, moveId: string, chain: "fwd" | "r
       await d.beforeStep?.(step, m);
       r = await fn(d, m, deadline);
     } catch (e) {
-      if (e instanceof MoveFail && beforeSwitch(m)) {
+      if (e instanceof MoveFail && beforeSwitch(m) && !(await pointerMoved(d, m))) {
         if (!(await failMove(d, m, e.code))) return { kind: "stop" };
         continue;
       }

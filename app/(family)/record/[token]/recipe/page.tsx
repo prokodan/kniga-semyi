@@ -14,11 +14,13 @@ import { designV3For } from "@/lib/flags/preview";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { shortFamilyId } from "@/lib/observability/scrub";
 import { ClientFamily } from "@/app/_ui/ClientFamily";
+import { RecordBook } from "@/components/account-nav/BookFrame";
 import { LinkNotFound } from "../../../_ui/LinkNotFound";
 import { RecipeFlow } from "./RecipeFlow";
 import { kkRecipeVoice, tellsInKkOnly } from "@/lib/voice/kk";
 import { recipeVoiceIn, recordAskLang } from "@/lib/voice/lang-voice";
 import { isRecipeAskLang } from "@/lib/interview/recipe-lang";
+import { atCenter } from "@/lib/centers/row";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -32,7 +34,7 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
   const view = await getFamilyByToken(token);
   if (!view || !view.storyteller) return <LinkNotFound token={token} />;
   const ctx = { familyId: view.family.id, labs: view.family.labs ?? null, source: view.family.source };
-  if (!flagFor("family_recipe_v2", ctx) || view.family.source === "kiosk") notFound();
+  if (!flagFor("family_recipe_v2", ctx) || (await atCenter(view.family))) notFound();
   // читатель книги не записывает — его место на странице книги
   if (!(await canWriteHere(token, view.family.id))) redirect(`/f/${token}`);
   const st = view.storyteller;
@@ -53,17 +55,19 @@ export default async function RecipePage({ params, searchParams }: { params: Pro
   return (
     <>
       <ClientFamily id={shortFamilyId(view.family.id)} />
-      <RecipeFlow
-        token={token}
-        storyteller={{ id: st.id, name: st.name }}
-        v3={v3}
-        showKo={familyShowLangs(view.family).includes("ko")}
-        showKk={showKk}
-        {...(kkVoice ? { kkVoice } : {})}
-        {...(nativeAsk ? { askLang: nativeAsk } : {})}
-        {...(askKo ? { headKo: true } : {})}
-        autoStart={sp.start === "1"}
-      />
+      <RecordBook token={token}>
+        <RecipeFlow
+          token={token}
+          storyteller={{ id: st.id, name: st.name }}
+          v3={v3}
+          showKo={familyShowLangs(view.family).includes("ko")}
+          showKk={showKk}
+          {...(kkVoice ? { kkVoice } : {})}
+          {...(nativeAsk ? { askLang: nativeAsk } : {})}
+          {...(askKo ? { headKo: true } : {})}
+          autoStart={sp.start === "1"}
+        />
+      </RecordBook>
     </>
   );
 }

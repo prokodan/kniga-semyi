@@ -1,15 +1,19 @@
 import { z } from "zod";
-import { setCurrentVolunteer } from "../_lib/session";
+import { kioskNow } from "@/lib/centers/kiosk/tablet";
+import { currentVolunteerId, setCurrentVolunteer } from "../_lib/session";
 import { getKioskStore, KioskError } from "../_lib/store";
-import { kioskError, ok, readJson, requireKioskApi } from "../_lib/http";
+import { kioskError, KioskAuthError, ok, readJson, requireKioskApi } from "../_lib/http";
 
 export const dynamic = "force-dynamic";
 
 // GET /api/kiosk/volunteers — активные волонтёры из kiosk_volunteers.
 export async function GET() {
   try {
-    await requireKioskApi();
-    return ok({ volunteers: await getKioskStore().listVolunteers() });
+    const orgId = await requireKioskApi();
+    const list = await getKioskStore().listVolunteers(orgId);
+    // Ц4: на планшете центра волонтёр известен по коду — остальные имена ему не нужны
+    const me = (await kioskNow()).kind === "tablet" ? await currentVolunteerId() : null;
+    return ok({ volunteers: me ? list.filter((v) => v.id === me) : list });
   } catch (e) {
     return kioskError(e);
   }
@@ -21,10 +25,11 @@ const Body = z.union([z.object({ id: z.string().min(1).max(80) }), z.object({ na
 // Ответ: { volunteer }. Выбор запоминается в cookie до конца дня.
 export async function POST(req: Request) {
   try {
-    await requireKioskApi();
+    const orgId = await requireKioskApi();
+    if ((await kioskNow()).kind === "tablet") throw new KioskAuthError("Волонтёра на этом планшете меняет код");
     const body = Body.parse((await readJson(req)) ?? {});
     const store = getKioskStore();
-    const volunteer = "id" in body ? await store.getVolunteer(body.id) : await store.addVolunteer(body.name);
+    const volunteer = "id" in body ? await store.getVolunteer(orgId, body.id) : await store.addVolunteer(orgId, body.name);
     if (!volunteer) throw new KioskError("not_found", "Такого волонтёра нет в списке");
     await setCurrentVolunteer(volunteer.id);
     return ok({ volunteer });

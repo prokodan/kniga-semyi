@@ -12,6 +12,13 @@ import { envLabel } from "@/lib/privacy/server";
 import { appEnvRaw, siteUrl } from "@/lib/hosting";
 import { trackNow } from "@/lib/analytics/track";
 import { feedbackBotText, familyShort, type FeedbackInput } from "./feedback";
+import { centerStore } from "@/lib/db/centers";
+import { moneyStore } from "@/lib/db/centers/money";
+import { AKNC, AKNC_LEGACY_REF, orgIdOf } from "@/lib/centers/ids";
+import { centersOn } from "@/lib/centers/on";
+import { COMMUNITY_PCT } from "@/lib/payments/catalog";
+import { regionFromCountry } from "@/lib/family-region";
+import { countryGateOn } from "@/lib/regions/country-gate-server";
 import { orgByRef, orgCommunityCode, orgInviteUrl, type Org } from "./orgs";
 import type { FeedbackRow } from "./store";
 
@@ -22,9 +29,30 @@ export function communityOn(): boolean {
 
 const warn = (what: string, e: unknown) => console.warn(`[community] ${what}:`, e instanceof Error ? e.message.slice(0, 120) : "ошибка");
 
+/**
+ * Центр по коду ссылки ?center=…: Ц1 (centers_v1) — из таблиц orgs + org_brands, поэтому ссылка есть у каждого центра. Ссылка АКНЦ
+ * (?center=akcc) — та же. Центр закрыт или приостановлен, код чужой — null: страница как обычная /start. Флаг выключен или таблицы
+ * не прочитались — прежний справочник (в нём только АКНЦ).
+ */
+export async function orgFor(ref: string | null | undefined): Promise<Org | null> {
+  const store = centersOn() ? centerStore() : null;
+  if (!store) return orgByRef(ref);
+  const id = orgIdOf(ref);
+  if (!id) return null;
+  try {
+    const [org, brand] = await Promise.all([store.org(id), store.brand(id)]);
+    if (!org || org.status !== "active") return null;
+    const country = regionFromCountry(org.country, countryGateOn());
+    return { ref: id === AKNC ? AKNC_LEGACY_REF : id, title: org.name, country, pack: brand?.packs[0] ?? "" };
+  } catch (e) {
+    warn("центр ссылки", e);
+    return orgByRef(ref);
+  }
+}
+
 /** Книга создана по ссылке центра — запомнить связь. Неизвестный центр, флаг выключен, нет базы — false. */
 export async function linkFamilyToOrg(familyId: string, ref: string | null | undefined): Promise<boolean> {
-  const org = orgByRef(ref);
+  const org = await orgFor(ref);
   const store = communityOn() && org ? communityStore() : null;
   if (!org || !store) return false;
   try {
@@ -40,7 +68,7 @@ export async function linkFamilyToOrg(familyId: string, ref: string | null | und
 export async function orgOfFamily(familyId: string): Promise<Org | null> {
   const store = communityOn() ? communityStore() : null;
   if (!store) return null;
-  return orgByRef(await store.orgOf(familyId).catch((e: unknown) => (warn("центр книги", e), null)));
+  return orgFor(await store.orgOf(familyId).catch((e: unknown) => (warn("центр книги", e), null)));
 }
 
 /**
@@ -48,10 +76,33 @@ export async function orgOfFamily(familyId: string): Promise<Org | null> {
  * Код сверяется тем же communityDiscount(), что и сервер при оплате. Нет — null (поле пустое, как раньше).
  */
 export async function orgCodeForFamily(familyId: string): Promise<{ ref: string; code: string; title: string } | null> {
+  const byLink = await linkCommunity(familyId);
+  if (byLink) return byLink;
   const org = await orgOfFamily(familyId);
   if (!org) return null;
   const found = activeOrgCode(org);
   return found ? { ref: found.ref, code: found.code, title: org.title } : null;
+}
+
+/**
+ * Ц7 (centers_v1): книга начата по ссылке центра «со скидкой общины» — скидка записана у книги, общего кода нет. В поле кода подставлено
+ * имя центра: оно действует только для этой книги, чужой семье не поможет.
+ */
+async function linkCommunity(familyId: string): Promise<{ ref: string; code: string; title: string } | null> {
+  const store = centersOn() ? moneyStore() : null;
+  if (!store) return null;
+  const c = await store.communityOf(familyId).catch((e: unknown) => (warn("скидка общины", e), null));
+  return c ? { ref: c.orgId === AKNC ? AKNC_LEGACY_REF : c.orgId, code: [...c.name].slice(0, 40).join("").trim(), title: c.name } : null;
+}
+
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** Код из формы оплаты → скидка: общий код общины или скидка этой книги по ссылке центра. Не подошёл — null. */
+export async function communityForCheckout(familyId: string, code: string): Promise<{ ref: string; pct: number } | null> {
+  const common = communityDiscount(code);
+  if (common) return common;
+  const own = await linkCommunity(familyId);
+  return own && same(own.code, code) ? { ref: own.ref, pct: COMMUNITY_PCT } : null;
 }
 
 /** Действующий код общины центра (COMMUNITY_CODES, вне Production по умолчанию «akcc:АКНЦ») и его скидка из каталога. */
@@ -70,7 +121,7 @@ export function orgDiscountPct(ref: string): number | null {
 
 /** Кабинет центра: ссылка-приглашение и сколько книг создано по ней (всего и за сутки). Нет базы — счётчик null. */
 export async function orgInviteSummary(ref: string): Promise<{ url: string; total: number | null; today: number | null } | null> {
-  const org = orgByRef(ref);
+  const org = await orgFor(ref);
   if (!org || !communityOn()) return null;
   const url = orgInviteUrl(siteUrl() ?? "", org);
   const store = communityStore();

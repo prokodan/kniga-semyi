@@ -150,6 +150,25 @@ test.describe("заставка простоя v3", () => {
     expect(new URL(page.url()).pathname).toBe("/kiosk/queue");
   });
 
+  // #1699: клавиша в тот же миг, как заставка появилась. Наблюдатель за DOM срабатывает сразу после отрисовки — раньше эффектов
+  // React, поэтому слушатель, повешенный после показа, её не слышал: на медленном раннере так падал соседний тест.
+  test("клавиша в самый миг появления заставки не теряется", async ({ page }) => {
+    await login(page);
+    await page.goto("/kiosk/archive?idle=3");
+    await page.evaluate(() => {
+      const w = window as unknown as { __idlePressed?: number };
+      const seen = new MutationObserver(() => {
+        if (!document.querySelector('[data-testid="kiosk-idle"]')) return;
+        seen.disconnect();
+        w.__idlePressed = 1;
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: " ", code: "Space", bubbles: true }));
+      });
+      seen.observe(document.body, { childList: true, subtree: true });
+    });
+    await page.waitForFunction(() => (window as unknown as { __idlePressed?: number }).__idlePressed === 1);
+    await expect(page.getByTestId("kiosk-idle")).toHaveCount(0, { timeout: 2_000 });
+  });
+
   test("в архиве — есть; на карточке старейшины и в «Показе 2.0» — нет", async ({ page }) => {
     await login(page);
     await page.goto("/kiosk/archive?idle=1");

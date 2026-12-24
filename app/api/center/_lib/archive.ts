@@ -1,6 +1,6 @@
 import "server-only";
-// Витрина «Архив АКНЦ» (кабинет центра): книги и главы рассказчиков, чьи семьи дали archive_consent.
-// #201: только семьи киоска (source = 'kiosk'); семьи /start в кабинет центра не попадают.
+// Витрина архива (кабинет центра): книги и главы рассказчиков, разрешивших показывать их сотрудникам (у книг АКНЦ до Ц1 — archive_consent).
+// #201, Ц1: только книги этого центра (centerOf); семьи /start в кабинет не попадают.
 // Ссылки: книга /book/<токен>, глава /chapter/<id>?token=…, голос /listen/<id>?s=<подпись> (как QR в книге).
 // Кабинет закрыт PIN — ссылки с токеном семьи видит только центр.
 import { BLOCKS } from "@/content/questions/blocks";
@@ -10,6 +10,9 @@ import { listenPath } from "@/lib/book/qr";
 import { getDbOrNull } from "@/lib/db";
 import { archiveDbSource } from "@/lib/db/api";
 import { getFamilyStore, serviceLinkToken, type MemoryFamilyStore } from "@/lib/db/access";
+import { centerOf, inCenter, type CenterRow } from "@/lib/centers/books";
+import { memoryRowsOf } from "@/lib/centers/memory-rows";
+import { namesHidden } from "@/lib/centers/support";
 import type { Book, BookStatus, Family, LifeBlock, Story, Storyteller } from "@/lib/types";
 
 export interface ArchiveChapter {
@@ -36,7 +39,7 @@ export interface ArchiveFamily {
   chapters: ArchiveChapter[];
 }
 
-type FamilyPick = Pick<Family, "id" | "name" | "source" | "access_token" | "is_demo" | "created_at">;
+type FamilyPick = Pick<Family, "id" | "name" | "source" | "access_token" | "is_demo" | "created_at"> & { archive_consent?: boolean; row?: CenterRow | null };
 type StPick = Pick<Storyteller, "family_id" | "name" | "name_ko" | "birth_year" | "birth_place" | "created_at">;
 type StoryPick = Pick<Story, "id" | "family_id" | "block" | "title" | "title_ko" | "quote" | "duration_sec" | "audio_url" | "created_at">;
 type BookPick = Pick<Book, "family_id" | "status" | "page_count" | "created_at">;
@@ -48,12 +51,19 @@ interface ArchiveRows {
   books: BookPick[];
 }
 
-async function rows(): Promise<ArchiveRows> {
+async function rows(orgId: string): Promise<ArchiveRows> {
   const src = archiveDbSource(); // А3б: Kysely или supabase-js; null — базы нет
   if (!src) {
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
     const g = globalThis as { __bookMemory?: Map<string, { book: Book }> };
-    const families = [...(store.families?.values() ?? [])].filter((f) => f.archive_consent && f.source === "kiosk");
+    const all = [...(store.families?.values() ?? [])];
+    const marks = await memoryRowsOf(all.map((f) => f.id));
+    const families = all
+      .map((f) => ({ ...f, ...(marks ? { row: marks.get(f.id) ?? null } : {}) }))
+      .filter((f) => {
+        const ref = centerOf(f, f.row);
+        return inCenter(orgId, ref) && ref.showStaff;
+      });
     const ids = new Set(families.map((f) => f.id));
     return structuredClone({
       families,
@@ -63,10 +73,10 @@ async function rows(): Promise<ArchiveRows> {
     });
   }
   // А1б: открытого токена в базе нет — ссылки архива идут по ссылке киоска / центра (serviceLinkToken)
-  const families = await Promise.all((await src.centerFamilies()).map(async (f) => ({ ...f, access_token: (await serviceLinkToken(f.id)) ?? "" })));
+  const families = await Promise.all((await src.centerFamilies(orgId)).map(async (f) => ({ ...f, access_token: (await serviceLinkToken(f.id)) ?? "" })));
   const ids = families.map((f) => f.id);
   if (ids.length === 0) return { families, storytellers: [], stories: [], books: [] };
-  const { storytellers, stories: list, books } = await src.centerContent(ids);
+  const { storytellers, stories: list, books } = await src.centerContent(orgId, ids);
   // #245: название и цитата — story_texts, если строка есть, иначе колонки (одна загрузка на запрос; таблица — область lib/book)
   const db = getDbOrNull();
   const texts = db ? await loadStoryTexts(db, list.map((s) => s.id)) : [];
@@ -85,10 +95,10 @@ async function rows(): Promise<ArchiveRows> {
 }
 
 /** Чистая сборка витрины из строк (тестируется без базы). */
-export function buildArchive(r: ArchiveRows, opts: { hideDemo?: boolean } = {}): ArchiveFamily[] {
+export function buildArchive(orgId: string, r: ArchiveRows, opts: { hideDemo?: boolean } = {}): ArchiveFamily[] {
   const byCreated = <T extends { created_at: string }>(xs: T[]) => [...xs].sort((a, b) => a.created_at.localeCompare(b.created_at));
   return byCreated(r.families)
-    .filter((f) => f.source === "kiosk" && !(opts.hideDemo && f.is_demo))
+    .filter((f) => inCenter(orgId, centerOf(f, f.row)) && !(opts.hideDemo && f.is_demo))
     .map((f) => {
       const token = encodeURIComponent(f.access_token);
       const st = byCreated(r.storytellers.filter((s) => s.family_id === f.id))[0] ?? null;
@@ -120,6 +130,8 @@ export function buildArchive(r: ArchiveRows, opts: { hideDemo?: boolean } = {}):
     });
 }
 
-export async function loadArchive(opts: { hideDemo?: boolean } = {}): Promise<ArchiveFamily[]> {
-  return buildArchive(await rows(), opts);
+export async function loadArchive(orgId: string, opts: { hideDemo?: boolean } = {}): Promise<ArchiveFamily[]> {
+  // Ц2 (§5.7): в архиве имена, тексты и ссылки книг — в админский режим и закрытому центру он не отдаётся, кто бы его ни позвал
+  if (await namesHidden(orgId)) return [];
+  return buildArchive(orgId, await rows(orgId), opts);
 }

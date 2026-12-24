@@ -1,7 +1,9 @@
 // S2d: строки удаления семьи на Kysely (область cabinet) — для задания families.deletion_due. Тот же контракт, что у
 // PostgREST-реализации в scripts/delete-families.ts. Узкие select: тексты и содержимое кэша не читаются.
 import { SqlKeyStore } from "../keys/sql";
-import { jsonPathText, type DbOrTx } from "../sql/core";
+import { centersOn } from "@/lib/centers/on";
+import { bookOfDeleted } from "../centers/sql";
+import { jsonPathText, withTx, type DbOrTx } from "../sql/core";
 import type { FamilyDeleteRows } from "./core";
 import { PROTECTED_IDS } from "./plan";
 
@@ -70,7 +72,16 @@ export class SqlFamilyDeleteRows implements FamilyDeleteRows {
   }
 
   async deleteFamily(familyId: string, includeDemo: boolean) {
-    let q = this.db.deleteFrom("families").where("id", "=", familyId).where("id", "not in", [...PROTECTED_IDS]);
+    return withTx(this.db, async (tx) => {
+      const detach = centersOn() ? await bookOfDeleted(tx, familyId) : null; // Ц1: центру остаётся «Книга № N» без книги
+      const n = await this.removeFamily(tx, familyId, includeDemo);
+      if (n) await detach?.();
+      return n;
+    });
+  }
+
+  private async removeFamily(tx: DbOrTx, familyId: string, includeDemo: boolean) {
+    let q = tx.deleteFrom("families").where("id", "=", familyId).where("id", "not in", [...PROTECTED_IDS]);
     if (!includeDemo) q = q.where("is_demo", "=", false);
     const r = await q.executeTakeFirst();
     return Number(r.numDeletedRows);

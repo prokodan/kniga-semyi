@@ -1,6 +1,8 @@
 // S1б: хранилище входа на Kysely (новая область — сразу на обычном Postgres, без supabase-js; docs/REPOSITORY.md).
 // Контракт — AuthStore (lib/auth/store.ts), тот же, что у MemoryAuthStore; контрактный тест — store.test.ts (PGlite).
 // Ошибки — «<таблица>: <текст>», без почт и кодов (в базе их и нет — только HMAC и шифртекст).
+import { centersOn } from "@/lib/centers/on";
+import { bookClaimed } from "../centers/sql";
 import {
   shortId,
   type AcceptOutcome,
@@ -435,6 +437,7 @@ export class SqlAuthStore implements AuthStore {
           .onConflict((oc) => oc.columns(["family_id", "account_id"]).doUpdateSet({ role: "owner" }))
           .execute();
         await tx.updateTable("families").set({ owner_claimed_at: at }).where("id", "=", familyId).execute();
+        if (centersOn()) await bookClaimed(tx, familyId, at); // Ц1: книга центра теперь у семьи
         // AUTH.md §6: привязка — в журнал доступа (actor — id аккаунта, без почты)
         await tx
           .insertInto("access_log")

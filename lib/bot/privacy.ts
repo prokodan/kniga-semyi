@@ -24,7 +24,7 @@ export function kCount(n: number, k = K_MIN): string {
 }
 
 /** Маршруты, где следующий сегмент пути — токен семьи. */
-const TOKEN_ROUTES = ["f", "record", "book", "chapter", "draft", "checkout", "consent", "extras", "listen", "tale", "invite"];
+const TOKEN_ROUTES = ["f", "record", "book", "chapter", "draft", "checkout", "consent", "extras", "listen", "tale", "invite", "rod", "take", "gift", "community", "join"];
 const ROUTE_RE = new RegExp(`/(${TOKEN_ROUTES.join("|")})/[A-Za-z0-9_%.-]{6,}`, "g");
 const UUID_RE = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 /** access_token — 64 hex. Длиннее 40 (git SHA) — токен или ключ. */

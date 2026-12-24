@@ -1,5 +1,6 @@
 // Л3 (12.12, флаг accounts_v1): центры, у которых есть ссылка-приглашение для семей. Чистый модуль (страница /start, ручка
-// /api/families, «Тариф и покупки», кабинет центра, тесты). Таблицы orgs ещё нет (волна А5) — код центра короткий ref,
+// /api/families, «Тариф и покупки», кабинет центра, тесты). Ц1: с флагом centers_v1 центры берутся из таблиц
+// (orgFor в ./server.ts), этот справочник — запасной и для выключенного флага. Код центра — короткий ref,
 // как org_prices.org_ref и коды общины (COMMUNITY_CODES «akcc:КОД»).
 
 import type { FamilyRegion } from "@/lib/family-region";
@@ -11,7 +12,7 @@ export interface Org {
   title: string;
   /** Страна книги по умолчанию (families.region). */
   country: FamilyRegion;
-  /** Культурный пакет вопросов по умолчанию: от него — язык рассказа и языки книги (lib/interview/start-choices). */
+  /** Культурный пакет вопросов по умолчанию: от него — язык рассказа и языки книги (lib/interview/start-choices). Пусто — без пакета. */
   pack: string;
 }
 

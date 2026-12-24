@@ -44,6 +44,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { isAppleWebKit } from "@/components/recorder/mime";
 import { isSpeechBlocked, onSpeechBlocked, setVoiceAudio } from "@/components/recorder/silence";
+import { viaTablet } from "@/lib/centers/kiosk/pass";
 import { normalizeText, segmentWith } from "@/lib/voice/segment";
 import {
   canStartFiller,
@@ -307,7 +308,7 @@ async function askServer(text: string, token: string, waitMs: number): Promise<S
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), LIBRARY_WAIT_MS);
   try {
-    const res = await fetch("/api/voice/speak", {
+    const res = await fetch(viaTablet("/api/voice/speak", token), {
       method: "POST",
       headers: { "content-type": "application/json", "x-family-token": token },
       body: JSON.stringify({ text, waitMs, ...(speechLang !== "ru" ? { lang: speechLang } : {}) }),
@@ -858,7 +859,7 @@ function storageOrigin(): string | null {
 export async function preloadVoice(token: string, session: string | null): Promise<number> {
   try {
     const q = session ? `?session=${encodeURIComponent(session)}` : "";
-    const res = await fetch(`/api/voice/upcoming${q}`, { headers: { "x-family-token": token }, cache: "no-store" });
+    const res = await fetch(viaTablet(`/api/voice/upcoming${q}`, token), { headers: { "x-family-token": token }, cache: "no-store" });
     if (!res.ok) return 0;
     const j = (await res.json()) as { items?: { text: string; url: string; role?: "ack" | "filler" | "neutral" | "wait" }[]; lang?: string };
     const items = Array.isArray(j.items) ? j.items : [];

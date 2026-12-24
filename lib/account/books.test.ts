@@ -1,6 +1,7 @@
 // Р2а (флаг books_nav): данные «Мои книги» — роли, прогресс, оплаченные книги аккаунта, плательщик новой книги и честная скидка.
-// Главное — цены: вторая и третья книга стоят одинаково с флагом и без него. Сервер без базы (память процесса), тот же путь,
-// что у людей: POST /api/families (payer) и расчёт цены заказа.
+// Цены: без флага — прежние (сторож ниже); с флагом скидка — на вторую оплаченную книгу аккаунта (И2, решение Данила 22.12, #1705,
+// #1687, #1684), таблица «было → стало» — lib/payments/second-book.test.ts. Сервер без базы (память процесса), тот же путь, что у
+// людей: POST /api/families (payer) и расчёт цены заказа.
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -14,14 +15,34 @@ vi.mock("@/lib/regions/peer-server", async (orig) => ({
   otherRegionBooks: async () => remote.books,
   remotePaidBooks: async (_region: string, ids: string[]) => (remote.asked.push(ids), remote.paid),
 }));
+// Вход подменный: владельцы книг — по списку; кто вошёл, решает signIn (null — без входа, как было до И2)
+const auth = vi.hoisted(() => ({ me: null as string | null, owners: new Map<string, string>() }));
+vi.mock("@/lib/auth/server", async (orig) => {
+  const service = {
+    role: async (family: string, account: string) => (auth.owners.get(family) === account ? "owner" : null),
+    bookOwner: async (family: string) => auth.owners.get(family) ?? null,
+    hasOwner: async (family: string) => auth.owners.has(family),
+    myFamilies: async (account: string) =>
+      [...auth.owners].filter(([, a]) => a === account).map(([family_id], i) => ({ family_id, name: "Книга", role: "owner", created_at: new Date(1_700_000_000_000 + i * 1000).toISOString() })).reverse(),
+    emailHmacOf: async () => null,
+    claimForSession: async (me: { accountId: string }, family: string) => (auth.owners.set(family, me.accountId), "claimed"),
+  };
+  return {
+    ...(await orig<typeof import("@/lib/auth/server")>()),
+    accountsOn: () => auth.me !== null,
+    authService: () => ({ ok: true, service }),
+    currentAccount: async () => (auth.me ? { accountId: auth.me, fresh: true, service } : null),
+  };
+});
 
 import { POST as createFamily } from "@/app/api/families/route";
+import { currentAccount } from "@/lib/auth/server";
 import type { MyFamily } from "@/lib/auth/store";
 import type { FamilyRole } from "@/lib/authz";
 import { getFamilyStore } from "@/lib/db/access";
 import { memoryPaymentsStore } from "@/lib/db/payments";
 import type { LifeBlock } from "@/lib/types";
-import { payerBooksOf, secondBookDiscountFor, serverPayments } from "@/lib/payments/server";
+import { payerBooksOf, serverPayments } from "@/lib/payments/server";
 import { accountBookList, accountBookProgress, accountBooks, newBookPayer, type AccountViewer } from "./books";
 
 const OFF = "payments_v2,book_editions";
@@ -31,6 +52,8 @@ beforeEach(() => {
   remote.books = [];
   remote.paid = 0;
   remote.asked = [];
+  auth.me = null;
+  auth.owners.clear();
 });
 
 interface Book {
@@ -165,12 +188,13 @@ describe("книги в других регионах", () => {
   });
 });
 
-describe("цены второй и третьей книги: флаг books_nav их не меняет", () => {
+describe("цены второй и третьей книги", () => {
   /** Как у «Создать ещё книгу» в кабинете сейчас: самая новая своя книга */
   const cabinetHref = (books: Book[]) => `/start?from=${books.at(-1)!.token}`;
 
   async function story(flags: string) {
     vi.stubEnv("FLAGS_ON", flags);
+    auth.owners.clear();
     const mine: Book[] = [];
     const paid: number[] = [];
     // три книги подряд со страницы ПЕРВОЙ, затем четвёртая из кабинета (плательщик — самая новая)
@@ -183,7 +207,15 @@ describe("цены второй и третьей книги: флаг books_nav
     return [...paid, await priceOf(fourth)];
   }
 
-  it("первая 14 900, вторая 11 920, третья 14 900; начатая из кабинета — как сейчас (#1687)", async () => {
+  // «Было» — [14 900, 11 920, 14 900, 11 920] и с флагом, и без (Р2а). Решение Данила 22.12 (И2) меняет только последнее число
+  // и только с флагом у аккаунта: четвёртая книга, начатая из кабинета, скидку больше не получает.
+  it("с аккаунтом: без флага — как было (#1687), с флагом −20 % только на вторую", async () => {
+    auth.me = "me";
+    expect(await story(OFF)).toEqual([14_900, 11_920, 14_900, 11_920]);
+    expect(await story(ON)).toEqual([14_900, 11_920, 14_900, 14_900]);
+  });
+
+  it("без аккаунта флаг цен не меняет", async () => {
     const off = await story(OFF);
     expect(off).toEqual([14_900, 11_920, 14_900, 11_920]);
     expect(await story(ON)).toEqual(off);
@@ -198,34 +230,33 @@ describe("цены второй и третьей книги: флаг books_nav
   });
 
   it("скидку обещаем ровно тогда, когда она будет: обещание сходится с ценой только что созданной книги", async () => {
+    auth.me = "me";
     const first = await newBook();
-    const mine: Book[] = [first];
     const check = async () => {
-      const { newBook: start } = (await accountBooks(viewer(mine.map((b) => [b, "owner"]))))!;
+      const { newBook: start } = (await accountBooks((await currentAccount())!))!;
       const probe = await newBook("Проба", start.href.split("from=")[1]);
       expect(start.discount).toBe((await priceOf(probe)) === 11_920);
+      auth.owners.delete(probe.familyId);
       return start.discount;
     };
     expect(await check()).toBe(false); // первая не оплачена
     await buy(first);
     expect(await check()).toBe(true); // оплачена одна
     const second = await newBook("Рассказчик", first.token);
-    mine.push(second);
-    expect(await check()).toBe(false); // самая новая ещё не оплачена, от неё скидки нет
+    expect(await check()).toBe(true); // вторая начата, но не оплачена: оплаченная по-прежнему одна (было — false)
     await buy(second);
-    expect(await check()).toBe(true); // как сейчас: счёт идёт от второй книги (#1687)
-    await buy(await newBook("Рассказчик", second.token));
-    expect(await check()).toBe(false); // за плательщиком уже две оплаченные
+    expect(await check()).toBe(false); // оплачены две — третья по полной цене (было — true, #1687)
   });
 
   it("покупки не прочитались — скидку не обещаем; без payments_v2 — тоже", async () => {
-    const a = await newBook();
-    await buy(a);
-    expect(await secondBookDiscountFor(a.familyId)).toBe(true);
+    auth.me = "me";
+    await buy(await newBook());
+    const discount = async () => (await accountBooks((await currentAccount())!))!.newBook.discount;
+    expect(await discount()).toBe(true);
     const broken = vi.spyOn(memoryPaymentsStore(), "payerFamilies").mockRejectedValue(new Error("нет базы"));
-    expect(await secondBookDiscountFor(a.familyId)).toBe(false);
+    expect(await discount()).toBe(false);
     broken.mockRestore();
     vi.stubEnv("FLAGS_ON", "books_nav");
-    expect(await secondBookDiscountFor(a.familyId)).toBe(false);
+    expect(await discount()).toBe(false);
   });
 });

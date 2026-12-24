@@ -93,7 +93,8 @@ test("#572: вопрос звучит хорошим голосом; без же
     expect(log.spoken).toBe(0);
     // #556: кнопка крупная — для пожилого человека (≥ 56 px) и во всю ширину
     const box = (await listen.boundingBox())!;
-    expect(box.height).toBeGreaterThanOrEqual(56);
+    // #1728: 56 px кнопки браузер отдаёт дробью (55,99997 — координаты в 1/64 px), поэтому порог с допуском, как в соседних спеках
+    expect(box.height).toBeGreaterThanOrEqual(55.5);
     expect(box.width).toBeGreaterThan(300);
     await shot(page, "01-blocked");
   });

@@ -54,6 +54,8 @@ import { familyEdition } from "./assemble/edition-db";
 export const BOOK_MIN_CHAPTERS = 5;
 /** Если сборка «висит» дольше — считаем её упавшей и разрешаем новую. */
 const BUILDING_STALE_MS = 2 * 60 * 1000;
+/** Обычная книга собирается прямо сейчас: вторую сборку не начинаем */
+export const isBuilding = (book: Book | null): boolean => book?.status === "building" && Date.now() - Date.parse(book.updated_at) < BUILDING_STALE_MS;
 
 export type BookView = Pick<Book, "status" | "page_count" | "built_at" | "error" | "title"> & {
   /** Есть ли PDF для скачивания (последняя удачная сборка) */
@@ -629,7 +631,13 @@ export async function composeInput(
   given: BookSource,
   spell: Spell,
   familyId: string,
-  o: { origin: string; title: string; elder: Elder | undefined },
+  o: {
+    origin: string;
+    title: string;
+    elder: Elder | undefined;
+    /** Р4б (флаг family_names, lib/book/family-pdf.ts): древо вместо древа этой книги. Сбой — исключение: книга без древа тут не нужна */
+    tree?: (ctx: { langs: string[]; viewer: string | null }) => Promise<BookTree>;
+  },
 ): Promise<{ input: BookInput; assembled: string | null }> {
   const { title, elder } = o;
     // В1b (флаг book_editions): книга версии — главы из нескольких разделов (рассказы вошедших разделов — в главе «головы»),
@@ -646,7 +654,8 @@ export async function composeInput(
     const extraLangs = flagFor("lang_change", { familyId: src.family.id, labs: src.family.labs, source: src.family.source }) ? langs.slice(2) : [];
     // #235: страница древа; сбой древа книгу не роняет
     let tree: BookTree | null = null;
-    if (extras.tree) try {
+    if (o.tree) tree = await o.tree({ langs, viewer: st?.id ?? null });
+    else if (extras.tree) try {
       // #415: вариант 4 «ядро + ветви + лесенка» — печатные карточки без фото
       const { model, source } = await loadTree(familyId, { write: true, viewer: st?.id ?? null });
       tree = treeForBook(model, langs, { source });
@@ -785,7 +794,7 @@ export async function buildBook(familyId: string, opts: { origin: string }): Pro
   const { src, spell } = await spelled(raw);
 
   let book = await latestBook(familyId);
-  if (book?.status === "building" && Date.now() - Date.parse(book.updated_at) < BUILDING_STALE_MS) throw new BookBusyError();
+  if (isBuilding(book)) throw new BookBusyError();
 
   const { title, elder } = bookHead(src, book);
   book = await saveBook(familyId, book, { status: "building", error: null, title });

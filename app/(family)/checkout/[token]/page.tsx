@@ -6,12 +6,13 @@ import { getFamilyByToken } from "@/lib/db/access";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { OwnerPaysPage } from "../../_ui/OwnerPays";
 import { CheckoutForm } from "./CheckoutForm";
+import { RodNote } from "./RodNote";
 import { ContinueRecording } from "./ContinueRecording";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { EXTRA_OPTIONS, formatKzt, PLANS, planOfOrder, SOON_EXTRAS } from "@/lib/payments/plans";
 import { flagFor } from "@/lib/source-flag";
-import { loadPriceBook, ownedBooks, paidBooksCount, paidBookView, paymentsV2, plansFrom, serverPayments, soonFrom } from "@/lib/payments/server";
+import { loadPriceBook, ownedBooks, paidBooksCount, paidBookView, paymentsV2, plansFrom, priceRecheckOn, refundSecondBookOn, serverPayments, soonFrom } from "@/lib/payments/server";
 import { toFamilyRegion } from "@/lib/regions/redirect";
 import { orgCodeForFamily } from "@/lib/community/server";
 import { FamilyScreen } from "@/components/ui/v3/FamilyScreen";
@@ -23,6 +24,7 @@ import { getT } from "@/lib/i18n/server";
 import { familyEditionState } from "../../_ui/edition-server";
 import { editionCards } from "@/components/edition/edition-view";
 import { pricedEditionCards } from "@/lib/payments/shop";
+import { BOOK_ITEM, rodScreen } from "@/lib/payments/rod/server";
 import type { Locale } from "@/lib/i18n/locales";
 import type { T } from "@/lib/i18n/translate";
 
@@ -67,7 +69,7 @@ export default async function CheckoutPage({
   // В1d (флаг book_editions): цифровые тарифы — карточками версий книги; книга без версии или флаг выключен — как сейчас
   const editionState = offer ? await familyEditionState(view.family, offer.ownedBooks) : null;
   // Х3 (#1503): «к оплате» на карточках — тем же расчётом, что итог (вторая книга, зачёт)
-  const editions = editionState && offer ? { cards: pricedEditionCards(editionCards(editionState, view.family.culture_packs ?? []), { book: offer.priceBook, owned: offer.ownedBooks, paidBooks: offer.paidBooks }) } : null;
+  const editions = editionState && offer ? { cards: pricedEditionCards(editionCards(editionState, view.family.culture_packs ?? []), { book: offer.priceBook, owned: offer.ownedBooks, paidBooks: offer.paidBooks, rod: offer.rod }) } : null;
   const paid = offer
     ? offer.paid && { title: offer.paid.title, amountKzt: offer.paid.amountKzt }
     : legacyPaid && { title: planOfOrder(legacyPaid)?.fullTitle ?? t("pay.fallbackBook"), amountKzt: legacyPaid.amount_kzt };
@@ -112,6 +114,8 @@ export default async function CheckoutPage({
         </section>
       )}
 
+      {offer?.rod ? <RodNote rod={offer.rod} t={t} locale={locale} v3={v3} /> : null}
+
       {offer ? (
         <CheckoutForm
           v3={v3}
@@ -123,6 +127,9 @@ export default async function CheckoutPage({
           {...(initialPlan ? { initialPlan } : {})}
           {...(orgCode ? { initialCommunity: orgCode } : {})}
           {...(editions ? { editions } : {})}
+          {...(offer.rod ? { rod: offer.rod } : {})}
+          {...(priceRecheckOn() ? { recheck: true } : {})}
+          {...(refundSecondBookOn() ? { refundNote: true } : {})}
           {...(promo ? { promo: promo.initial ? promo : { giftHref: promo.giftHref } } : {})}
           {...(recordHref ? { recordHref, voice: true } : {})}
           {...(returnHref && editions ? { returnHref } : {})}
@@ -166,12 +173,14 @@ export default async function CheckoutPage({
 /** S1а: витрина по прайсу (prices или зеркало миграции), сколько книг уже оплачено, оплаченная книга. */
 async function checkoutOfferV2(familyId: string, t: T, locale: Locale, has: { kk: boolean }) {
   const p = serverPayments();
-  const [priceBook, paidBooks, paid, owned] = await Promise.all([loadPriceBook(p.store), paidBooksCount(familyId), paidBookView(familyId, locale), ownedBooks(familyId)]);
+  const [priceBook, paidBooks, paid, owned, rod] = await Promise.all([loadPriceBook(p.store), paidBooksCount(familyId), paidBookView(familyId, locale), ownedBooks(familyId), rodScreen(familyId, BOOK_ITEM)]);
   return {
     priceBook,
     paidBooks,
     owned: [...new Set(owned.map((b) => b.sku))],
     ownedBooks: owned,
+    /** Р6б (флаг rod_discount): null — Рода нет, экран как раньше */
+    rod,
     paid,
     plans: plansFrom(priceBook),
     soon: soonFrom(priceBook, { tree: true, kk: has.kk }),

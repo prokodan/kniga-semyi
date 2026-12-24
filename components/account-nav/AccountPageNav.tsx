@@ -4,6 +4,7 @@
 import { initialOf } from "@/lib/account/profile";
 import { accountLoginHref, accountPageNav, type NavState } from "@/lib/account/nav";
 import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
+import { centerChoices } from "@/lib/centers/members";
 import { flag } from "@/lib/flags";
 import { AccountMenu, LoginLink } from "./AccountMenu";
 
@@ -26,6 +27,6 @@ async function stateFor(): Promise<NavState> {
 export async function AccountPageNav({ next }: { next: string }) {
   const s = await stateFor();
   if (!s) return null;
-  if (s.kind === "menu") return <AccountMenu initial={s.initial} photo={s.photo} />;
+  if (s.kind === "menu") return <AccountMenu initial={s.initial} photo={s.photo} centers={await centerChoices()} />;
   return <LoginLink href={accountLoginHref(next)} />;
 }

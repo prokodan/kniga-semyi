@@ -7,6 +7,8 @@ import { addLangOffers } from "./langs";
 import { plansFrom } from "./server";
 import { digitalRows, hasBook, langRows, pricedEditionCards, printRows, taleRow } from "./shop";
 import { quote } from "./pricing";
+import type { RodView } from "./rod/view";
+import { audiobookRows } from "./audiobook";
 import { editionCards, editionPrices } from "@/components/edition/edition-view";
 
 const book = defaultPriceBook();
@@ -126,5 +128,45 @@ describe("Х3 #1503: карточки версий — цена тем же ра
     expect(cards[1]!.payKzt).toBe(totalOf("upgrade.short.standard", owned, 1));
     expect(cards[2]!.payKzt).toBe(totalOf("upgrade.short.full", owned, 1));
     expect(cards[1]!.secondBook).toBe(false); // на апгрейде «второй книги» нет
+  });
+});
+
+describe("Р6б: скидка и зачёт Рода в «Тариф и покупки»", () => {
+  const rod: RodView = { rod: { pct: 20 }, credit: null, waiting: null, note: null, heldBy: null };
+  const credit: RodView = { rod: null, credit: { kzt: 2_980 }, waiting: null, note: null, heldBy: null };
+  const owned: OwnedBook[] = [{ sku: "book.digital.standard", paidKzt: 14_900, book: null }];
+  const all = (v?: RodView | null) => [...digitalRows({ ...tariff(), rod: v }), ...printRows({ ...tariff(owned, 1), rod: v })];
+
+  it("скидка на книгу: цена и слова в строке и на карточке — те же, что у расчёта заказа", () => {
+    const std = digitalRows({ ...tariff(), rod }).find((r) => r.id === "digital-2")!;
+    expect(std.priceKzt).toBe(11_920);
+    expect(flat(std.cta)).toContain("11 920 ₸");
+    expect(std.cta).not.toContain("вторую книгу");
+    const cards = pricedEditionCards([{ planId: "digital-2", state: "buy", payKzt: 14_900 }, { planId: "digital-3", state: "soon", payKzt: 16_900 }], { book, owned: [], paidBooks: 0, rod });
+    expect(cards).toEqual([{ planId: "digital-2", state: "buy", payKzt: 11_920, secondBook: false, rodPct: 20 }, { planId: "digital-3", state: "soon", payKzt: 16_900 }]);
+  });
+
+  it("зачёт на печать и допы: цена меньше, в подписи — сколько взял; без зачёта подпись прежняя", () => {
+    const print = printRows({ ...tariff(owned, 1), rod: credit }).find((r) => r.id === "print-1")!;
+    expect(print.priceKzt).toBe(amount("book.print.standard") - 14_900 - 2_980);
+    expect(flat(print.note)).toMatch(/Зачтём 14 900 ₸.*2 980 ₸/);
+    const langs = (rodCreditKzt?: number) => langRows({ token: T, current: ["русский"], locked: true, offers: addLangOffers(["ru"], 4_900).map((o) => ({ ...o, rodCreditKzt })) }).filter((r) => r.state === "buy");
+    expect(langs(2_980).every((r) => flat(r.note).includes("2 980 ₸"))).toBe(true);
+    expect(langs(0)).toEqual(langs());
+    const tale = (rodCreditKzt?: number) => taleRow({ token: T, priceKzt: 3_920, open: false, threshold: null, rodCreditKzt });
+    expect(flat(tale(2_980).note)).toContain("2 980 ₸");
+    expect(tale(2_980).note).not.toMatch(/\. ·/);
+    const ab = (rodCreditKzt?: number) => audiobookRows(T, [{ kind: "base", lang: "ru", state: "buy", priceKzt: 3_920, rodCreditKzt }], () => "русском")[0]!;
+    expect(flat(ab(2_980).note)).toContain("2 980 ₸");
+    expect(ab(0)).toEqual(ab());
+  });
+
+  it("Рода нет или скидки не положено — строки и карточки ровно прежние", () => {
+    const empty: RodView = { rod: null, credit: null, waiting: null, note: null, heldBy: null };
+    const before = [...digitalRows(tariff()), ...printRows(tariff(owned, 1))];
+    for (const v of [undefined, null, empty]) expect(all(v)).toEqual(before);
+    const cards = [{ planId: "digital-2", state: "buy", payKzt: 14_900 }];
+    expect(pricedEditionCards(cards, { book, owned: [], paidBooks: 0, rod: null })).toEqual(pricedEditionCards(cards, { book, owned: [], paidBooks: 0 }));
+    expect(pricedEditionCards(cards, { book, owned: [], paidBooks: 0 })[0]).not.toHaveProperty("rodPct");
   });
 });

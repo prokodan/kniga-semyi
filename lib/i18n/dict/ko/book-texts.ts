@@ -64,6 +64,7 @@ export const bookTexts: Record<keyof typeof RU, string> = {
   "api.families.otherRegion": "이 나라의 책은 그 지역 사이트에서 만들어요. 그 사이트를 열고 있어요.",
   "api.families.photoType": "사진은 이미지 파일이어야 해요",
   "api.families.photoSize": "사진이 너무 커요. 다른 사진을 골라 주세요",
+  "api.families.badForm": "입력하신 내용을 읽지 못했어요. 페이지를 새로고침하고 다시 시도해 주세요.",
   "api.decisions.checked": "표시했어요: 가족이 확인함",
   "api.book.notBuilt": "책이 아직 엮이지 않았어요",
   "api.tale.noPdf": "동화 PDF는 아직 준비되지 않았어요",

@@ -8,6 +8,7 @@ import { pickShow2, SHOW2_DEMO_IDS, toShowBooks, type Show2Kind } from "./show2-
 import { loadStoryTexts, withStoryTexts } from "@/lib/book/texts";
 import { loadViews } from "@/lib/book/view/audience";
 import type { BookView } from "@/lib/book/view/types";
+import { memoryRowsOf } from "@/lib/centers/memory-rows";
 import { getDbOrNull } from "@/lib/db";
 import { archiveDbSource } from "@/lib/db/api";
 import { getFamilyStore, type MemoryFamilyStore } from "@/lib/db/access";
@@ -15,12 +16,25 @@ import type { ShowBook } from "@/components/kiosk/show2/types";
 
 const pick = <T extends object, K extends keyof T>(o: T, keys: K[]) => Object.fromEntries(keys.map((k) => [k, o[k]])) as Pick<T, K>;
 
-async function rows(): Promise<{ rows: ShowRows; kinds: Map<string, Show2Kind> }> {
+/** Ц4 (centers_v1): какие книги сейчас можно показывать залу — тот же отбор, что у показа, без глав. */
+export async function loadShowIds(orgId: string): Promise<string[]> {
+  const src = archiveDbSource();
+  return src ? pickShow2(orgId, await src.show2Families(orgId, SHOW2_DEMO_IDS)).map((f) => f.id) : (await memoryShow(orgId)).map((f) => f.id);
+}
+
+/** Отбор без базы: npm run dev без ключей и тесты. */
+async function memoryShow(orgId: string) {
+  const all = [...((getFamilyStore() as Partial<MemoryFamilyStore>).families?.values() ?? [])];
+  const marks = await memoryRowsOf(all.map((f) => f.id));
+  return pickShow2(orgId, marks ? all.map((f) => ({ ...f, row: marks.get(f.id) ?? null })) : all);
+}
+
+async function rows(orgId: string): Promise<{ rows: ShowRows; kinds: Map<string, Show2Kind> }> {
   const src = archiveDbSource();
   if (!src) {
     // локальный режим без базы (npm run dev без ключей, тесты)
     const store = getFamilyStore() as Partial<MemoryFamilyStore>;
-    const fams = pickShow2([...(store.families?.values() ?? [])]);
+    const fams = await memoryShow(orgId);
     const ids = new Set(fams.map((f) => f.id));
     return {
       kinds: new Map(fams.map((f) => [f.id, f.kind])),
@@ -35,19 +49,19 @@ async function rows(): Promise<{ rows: ShowRows; kinds: Map<string, Show2Kind> }
       },
     };
   }
-  const fams = pickShow2(await src.show2Families(SHOW2_DEMO_IDS)); // вторая проверка — сторож
+  const fams = pickShow2(orgId, await src.show2Families(orgId, SHOW2_DEMO_IDS)); // вторая проверка — сторож
   const kinds = new Map(fams.map((f) => [f.id, f.kind]));
   const families = fams.map((f) => pick(f, ["id", "name", "is_demo", "created_at"]));
   if (families.length === 0) return { kinds, rows: { families, storytellers: [], stories: [] } };
-  const { storytellers, stories } = await src.showContent(families.map((f) => f.id));
+  const { storytellers, stories } = await src.showContent(orgId, families.map((f) => f.id));
   const db = getDbOrNull();
   const texts = db ? await loadStoryTexts(db, stories.map((s) => s.id)) : [];
   // Л6b (#1382): строки story_texts — и сырыми: у истории на языке рассказа текст только в них (buildShow)
   return { kinds, rows: { families, storytellers, stories: stories.map((s) => withStoryTexts(s, texts)), ...(texts.length ? { texts } : {}) } };
 }
 
-export async function loadShow2(): Promise<ShowBook[]> {
-  const { rows: r, kinds } = await rows();
+export async function loadShow2(orgId: string): Promise<ShowBook[]> {
+  const { rows: r, kinds } = await rows(orgId);
   if (r.families.length === 0) return [];
   // модель книги киоска (связные главы, RU | KR / RU | KZ); не прочиталась — семья показывается рассказами
   const views = await loadViews(

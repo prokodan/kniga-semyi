@@ -64,6 +64,7 @@ export const bookTexts: Record<keyof typeof RU, string> = {
   "api.families.otherRegion": "Книги цієї країни створюються на сайті її регіону — відкриваємо його.",
   "api.families.photoType": "Фото має бути зображенням",
   "api.families.photoSize": "Фото завелике — виберіть інше",
+  "api.families.badForm": "Не вдалося прочитати форму. Оновіть сторінку та спробуйте ще раз.",
   "api.decisions.checked": "Позначили: перевірено родиною",
   "api.book.notBuilt": "Книгу ще не зібрано",
   "api.tale.noPdf": "PDF казки поки недоступний",

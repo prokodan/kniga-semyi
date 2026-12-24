@@ -72,7 +72,7 @@ export type TaleFontSet = "little" | "tale2";
 /** #466: общая база сказок v2 на экране (только с флагами little_story / tales_v2) */
 export interface TaleBaseView {
   /** Внуки из древа (только имена); checked — к ним обращается сказка; nameKo — имя хангылем из древа (#474) */
-  grandchildren: { id: string; name: string; checked: boolean; nameKo?: string | null }[];
+  grandchildren: { id: string; name: string; checked: boolean; nameKo?: string | null; /** Р4а: назван только в других книгах семьи */ elsewhere?: true }[];
   /** Финал «эта девочка — твоя бабушка» */
   finale: boolean;
   /** «бабушка» / «дедушка» по полу рассказчика; не знаем — null */
@@ -145,6 +145,8 @@ export interface TaleView {
   updatedAt: string | null;
   /** #466: только с флагами little_story / tales_v2 */
   base?: TaleBaseView;
+  /** Р4а, И4 (флаг family_names или tale_names): кому посвящена готовая сказка — как в PDF; от нынешнего древа не зависит */
+  dedication?: { name: string; nameKo: string | null }[];
   /** Чат U (флаг name_spelling): после написания состав внуков в древе изменился — подсказка «написать заново» */
   grandchildrenChanged?: boolean;
 }

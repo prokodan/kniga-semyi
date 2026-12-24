@@ -32,7 +32,7 @@ test("/admin/families: все семьи, главы, книга, цена; де
   await expect(kim).toContainText("Цена книги:");
   await expect(kim.getByRole("link", { name: "Словарь имён" })).toHaveAttribute("href", /^\/f\/[^/]+\/names$/);
   await expect(page.locator(`[data-family="${FIXTURE_KIOSK_FAMILY.id}"]`)).toContainText("киоск АКНЦ");
-  await page.getByRole("link", { name: "Киоск АКНЦ" }).click();
+  await page.getByRole("link", { name: "Центры", exact: true }).click(); // centers_v1 (в e2e включён): было «Киоск АКНЦ», адрес тот же
   await expect(kim).toHaveCount(0);
 });
 

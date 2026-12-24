@@ -11,9 +11,14 @@ import { canSeeFamily, familyTitle } from "@/lib/privacy/label";
 import { pseudo } from "@/lib/privacy/pseudo";
 import type { BookStatus, DemoOrder, Family, LifeBlock, Story } from "@/lib/types";
 import { orderNumberLabel, type OrderRow } from "@/lib/payments/store";
+import { isKioskSource } from "@/lib/centers/books";
 
 /** А1б: access_token — ссылка для показа (serviceLinkToken), только у демо и раскрытых; иначе null. */
-export type FamilyPick = Pick<Family, "id" | "name" | "source" | "is_demo" | "created_at" | "labs"> & { access_token: string | null };
+export type FamilyPick = Pick<Family, "id" | "name" | "source" | "is_demo" | "created_at" | "labs"> & {
+  access_token: string | null;
+  /** Ц1 (centers_v1): где книга — «киоск АКНЦ», «центр «…»»; null — сами (/start); поля нет — флаг выключен, решает source */
+  place?: string | null;
+};
 export type StoryPick = Pick<Story, "id" | "family_id" | "status" | "parent_story_id"> & { question_id?: string | null; block?: LifeBlock | null };
 /** #446: костяк последней сессии семьи с флагом book_assembler (sessions.state.spine) — для «пробелов» */
 export type SpinePick = { family_id: string; spine: SpineState; started_at: string };
@@ -62,6 +67,8 @@ export interface FamilyPrice {
    * Т12 (#1126): remainingKzt — остаток, который ещё можно вернуть (форма «Вернуть часть»).
    */
   order?: { id: string; number: number; refundable: boolean; paid: boolean; remainingKzt: number };
+  /** Р6а: за эту книгу дали зачёт Рода, и семья его уже потратила — оператор видит это рядом с суммой возврата */
+  rodCredit?: { kzt: number; number: number };
 }
 
 export interface AdminFamily {
@@ -75,7 +82,8 @@ export interface AdminFamily {
   open: boolean;
   /** Раскрыта действием «Показать данные семьи» (не демо). */
   revealed: boolean;
-  source: Family["source"];
+  /** Книга центра: где она («киоск АКНЦ», «центр «…»»); null — семья сама (/start) */
+  place: string | null;
   isDemo: boolean;
   createdAt: string;
   /** Главы: основные истории без пропущенных (skipped); готово — status = ready */
@@ -192,7 +200,7 @@ export const ORDER_V2_STATUS: Record<string, string> = {
   partially_refunded: "возвращено частично",
 };
 
-const RULE_RU: Record<string, string> = { second_book: "вторая книга", upgrade: "доплата за повышение тарифа", print_credit: "зачёт цифровой книги", "community:akcc": "код АКНЦ", "org:akcc": "цена АКНЦ" };
+const RULE_RU: Record<string, string> = { second_book: "вторая книга", upgrade: "доплата за повышение тарифа", print_credit: "зачёт цифровой книги", rod: "книга Рода", rod_credit: "зачёт Рода", "community:akcc": "код АКНЦ", "org:akcc": "цена АКНЦ" };
 
 const isBookLine = (sku: string) => sku.startsWith("book.");
 
@@ -207,7 +215,9 @@ export function priceOfOrderV2(o: OrderV2Pick): FamilyPrice {
       ? "оплачено (демо)"
       : o.status === "partially_refunded"
         ? `возвращено частично: ${formatKzt(back)}${o.mode === "demo" ? " (демо)" : ""}`
-        : (ORDER_V2_STATUS[o.status] ?? o.status);
+        : o.status === "refunded" && back > 0 && back < (Number(o.amount_kzt) || 0)
+          ? `возврат ${formatKzt(back)}, удержана скидка второй книги` // П2 (#1055)
+          : (ORDER_V2_STATUS[o.status] ?? o.status);
   const discount = o.discount_kzt > 0 ? ` (−${formatKzt(o.discount_kzt)}${o.discount_rule ? `, ${RULE_RU[o.discount_rule] ?? o.discount_rule}` : ""})` : "";
   return {
     plan: `${main?.title ?? "заказ"}${discount}`,
@@ -223,6 +233,16 @@ export function priceOfOrderV2(o: OrderV2Pick): FamilyPrice {
       remainingKzt: Math.max(0, (Number(o.amount_kzt) || 0) - back),
     },
   };
+}
+
+/** Р6а: потраченный зачёт Рода — у заказа книги, за которую он дан (неизрасходованный при возврате сгорает сам). */
+function withRodCredit(price: FamilyPrice, familyId: string, orders: readonly OrderV2Pick[]): FamilyPrice {
+  if (!price.order?.paid) return price;
+  for (const o of orders) {
+    const kzt = o.family_id === familyId && (o.status === "paid" || o.status === "partially_refunded") ? (o.items ?? []).reduce((s, l) => s + (l.rodCreditKzt ?? 0), 0) : 0;
+    if (kzt > 0) return { ...price, rodCredit: { kzt, number: o.number } };
+  }
+  return price;
 }
 
 const V2_RANK: Record<string, number> = { paid: 3, partially_refunded: 3, pending: 2, created: 2, refunded: 1 };
@@ -308,12 +328,12 @@ export function buildAdminFamilies(r: AdminFamilyRows, privacy: AdminPrivacyView
         pseudo: pseudo(f.id, privacy.salt),
         open,
         revealed: open && !f.is_demo,
-        source: f.source,
+        place: f.place !== undefined ? f.place : isKioskSource(f.source) ? "киоск АКНЦ" : null,
         isDemo: f.is_demo,
         createdAt: f.created_at,
         chapters: chapters.get(f.id) ?? { ready: 0, total: 0, failed: 0 },
         book: { status: b?.status ?? "none", pages: b?.page_count ?? null },
-        price: o2 ? priceOfOrderV2(o2) : o ? priceOfOrder(o) : null,
+        price: o2 ? withRodCredit(priceOfOrderV2(o2), f.id, r.ordersV2 ?? []) : o ? priceOfOrder(o) : null,
         addons: [...(addons.get(f.id) ?? []), ...(addonsV2.get(f.id) ?? [])],
         aiUsd: Math.round((ai.get(f.id) ?? 0) * 10_000) / 10_000,
         links: t ? { family: `/f/${t}`, book: `/book/${t}`, names: `/f/${t}/names` } : null,
@@ -326,7 +346,7 @@ export function buildAdminFamilies(r: AdminFamilyRows, privacy: AdminPrivacyView
 export type SourceView = "all" | "family" | "kiosk";
 
 export function filterAdminFamilies(list: AdminFamily[], view: SourceView, hideDemo: boolean): AdminFamily[] {
-  return list.filter((f) => (view === "all" || f.source === view) && !(hideDemo && f.isDemo));
+  return list.filter((f) => (view === "all" || (f.place ? "kiosk" : "family") === view) && !(hideDemo && f.isDemo));
 }
 
 /** Т12 (#1064): сколько карточек показываем сразу; «Показать ещё» добавляет столько же. */
@@ -360,13 +380,14 @@ export interface AdminFamiliesTotals {
   aiUsd: number;
 }
 
-const counted = (p: FamilyPrice | null) => (!p ? 0 : p.order && !p.order.paid ? 0 : p.amountKzt - (p.refundedKzt ?? 0));
+// П2 (#1055): заказ закрыт возвратом «за вычетом» — удержанное осталось у нас
+const counted = (p: FamilyPrice | null) => (!p ? 0 : p.order && !p.order.paid && !p.refundedKzt ? 0 : p.amountKzt - (p.refundedKzt ?? 0));
 
 export function totals(list: AdminFamily[]): AdminFamiliesTotals {
   return {
     families: list.length,
-    family: list.filter((f) => f.source === "family").length,
-    kiosk: list.filter((f) => f.source === "kiosk").length,
+    family: list.filter((f) => !f.place).length,
+    kiosk: list.filter((f) => f.place).length,
     withOrder: list.filter((f) => f.price).length,
     // S1а: у заказов orders в сумму идут только оплаченные (не возврат и не «ждёт оплаты»)
     ordersKzt: list.reduce((s, f) => s + counted(f.price) + f.addons.reduce((a, x) => a + counted(x), 0), 0),

@@ -347,7 +347,8 @@ export function TaleBook({ token, initial, buyHref, shop = false, v3 = false }: 
   const moral = shown?.moral ?? tale.moral ?? null;
   const total = tale.pages.length + 1 + (moral ? 1 : 0); // обложка + страницы (+ мораль «Сказки 2.0»)
   const portrait = Boolean(tale.portrait);
-  const checked = base?.grandchildren.filter((g) => g.checked) ?? [];
+  // Р4а, И4 (флаг family_names или tale_names): готовая сказка называет тех, кому её написали; без флага — отмеченных в древе сейчас, как раньше
+  const checked = tale.dedication ?? base?.grandchildren.filter((g) => g.checked) ?? [];
   /** Обложка: своя картинка («Сказка 2.0») или картинка первой страницы («для самых маленьких») */
   const coverImage = portrait ? (tale.cover ? tale.cover.image : (tale.pages[0]?.image ?? null)) : null;
   // #532: у двух новых продуктов отдельного «Перерисовать» нет — только своя картинка вместо картинки из набора

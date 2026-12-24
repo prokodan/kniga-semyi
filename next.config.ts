@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   // А2а (ADR 0001 §2.5): один и тот же код — на Vercel и в контейнере. Контейнер собирается из .next/standalone (Dockerfile).
   // На Vercel (там задана VERCEL) вывод не меняем: сборку и упаковку функций ведёт сам Vercel.
   ...(process.env.VERCEL ? {} : { output: "standalone" as const }),
+  // Ц3: логотип центра до 1 МБ уходит серверным действием, а вместе с полями формы запрос чуть больше прежнего предела в 1 МБ.
+  experimental: { serverActions: { bodySizeLimit: "2mb" } },
   headers: securityHeaders,
   // Л1: страницы с *.vercel.app → домен (APP_ORIGIN), только Production и только если APP_ORIGIN задан; /api/* не трогаем.
   // Читается при сборке — смена APP_ORIGIN вступает в силу после Redeploy (docs/LAUNCH.md).
@@ -23,6 +25,10 @@ const nextConfig: NextConfig = {
     "/api/books/**": ["./public/fonts/**/*"],
     // #466: шрифты сказок (public/fonts/tale) и NotoSerifKR.syllables.txt — PDF сказки
     "/api/extras/tale/pdf": ["./public/fonts/**/*"],
+    // Ц7: счёт центра в PDF — шрифты книги
+    "/api/center/invoices/**": ["./public/fonts/**/*"],
+    // Ц6: карточка «Передать семье» (A6) — те же шрифты книги
+    "/api/center/handover/**": ["./public/fonts/**/*"],
     // А4-4 (#1043): ffmpeg (пакет ffmpeg-static, ≈ 76 МБ) — копия зашифрованной записи для iPhone < 17 в функции: задание
     // audio.compat (тик); без очереди и для старых записей — /api/ops/audio-compat (её зовёт загрузка записи и workflow).
     // Только в этих двух функциях (≈ +76 МБ к каждой; предел функции Vercel — 250 МБ); путь в функции —

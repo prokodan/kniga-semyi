@@ -46,12 +46,13 @@ import RecordPage from "./page";
 import { RecordFlow } from "./RecordFlow";
 import { Welcome } from "./Welcome";
 import { StoryLocale } from "./StoryLocale";
+import { RecordBook } from "@/components/account-nav/BookFrame";
 import { PAYWALL } from "@/lib/interview/spine";
 
-/** З1: экраны рассказчика обёрнуты в StoryLocale (язык рассказа) — сравниваем с самим экраном. */
+/** З1: экраны рассказчика обёрнуты в StoryLocale (язык рассказа), Р2б: и в RecordBook (в ту ли книгу) — сравниваем с самим экраном. */
 const unwrap = (el: unknown): unknown => {
   const e = el as { type?: unknown; props?: { children?: unknown } } | null;
-  return e?.type === StoryLocale ? unwrap(e.props?.children) : el;
+  return e?.type === StoryLocale || e?.type === RecordBook ? unwrap(e.props?.children) : el;
 };
 
 const view = (stories: unknown[] = []) => ({
@@ -95,6 +96,18 @@ describe("/record: согласие раньше приветствия (#951)",
     getFamilyByToken.mockResolvedValue(view());
     recordingAllowed.mockResolvedValue(true);
     expect(await render({ welcome: "done" })).toBe(RecordFlow);
+  });
+
+  it("Р2б: приветствие и запись стоят внутри вопроса «Сейчас записываем: …» и знают ссылку своей книги", async () => {
+    getFamilyByToken.mockResolvedValue(view());
+    recordingAllowed.mockResolvedValue(true);
+    type El = { type?: unknown; props?: { token?: string; children?: unknown } } | null;
+    const open = async (sp: Record<string, string>) => (await RecordPage({ params: Promise.resolve({ token: "tok" }), searchParams: Promise.resolve(sp) })) as El;
+    const welcome = await open({});
+    expect([welcome?.type, welcome?.props?.token]).toEqual([RecordBook, "tok"]);
+    const gate = ((await open({ welcome: "done" }))!.props!.children as El[]).find((c) => c?.type === RecordBook);
+    expect(gate?.props?.token).toBe("tok");
+    expect((unwrap(gate) as El)?.type).toBe(RecordFlow);
   });
 
   /** Свойства экрана записи со страницы. */

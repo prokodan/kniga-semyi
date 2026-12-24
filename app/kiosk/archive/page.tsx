@@ -5,7 +5,7 @@ import { kDark, kPrimary } from "@/components/kiosk/ui";
 import { loadShow } from "@/app/api/kiosk/_lib/archive";
 import { loadShow2 } from "@/app/api/kiosk/_lib/show2";
 import { ArchiveBooks } from "@/components/kiosk/archive2/ArchiveBooks";
-import { requireKiosk } from "@/app/api/kiosk/_lib/session";
+import { requireKiosk, tabletTo } from "@/app/api/kiosk/_lib/session";
 import { kGhost } from "@/components/kiosk/ui";
 import { cardCls } from "@/components/ui/Card";
 import { flag } from "@/lib/flags";
@@ -14,6 +14,7 @@ import { cardCls as cardV3 } from "@/components/ui/v3/Card";
 import { KioskBrandV3 } from "@/components/kiosk/BrandV3";
 import { KV3 } from "@/components/kiosk/v3";
 import { designV3 } from "@/lib/flags/preview";
+import { orgTitle } from "@/lib/centers/title";
 
 export const dynamic = "force-dynamic";
 
@@ -50,19 +51,20 @@ function StoryPanelV3() {
   );
 }
 
-async function ArchiveV3({ v2, classic, tempo }: { v2: boolean; classic: boolean; tempo: number }) {
+async function ArchiveV3({ orgId, v2, classic, tempo }: { orgId: string; v2: boolean; classic: boolean; tempo: number }) {
+  const org = await orgTitle(orgId);
   const show2 = flag("kiosk_show_v2");
   if (v2 && !classic) {
-    const books = await loadShow2();
+    const books = await loadShow2(orgId);
     return (
       <main className={KV3.mainWide} data-archive-v2>
-        <KioskBrandV3 sub="Архив АКНЦ" />
+        <KioskBrandV3 sub={`Архив ${org.of}`} />
         <header className={KV3.header}>
           <div className={KV3.titleBox}>
             <h1 className={KV3.h1}>Архив</h1>
             <p className="font-display text-3xl font-bold text-paper sm:text-4xl">Истории нашей общины</p>
             <p className={KV3.lead}>
-              <span lang="ko">구술 기록 보관소</span> · книги семей, которые согласились передать записи в архив АКНЦ. Коснитесь обложки, чтобы открыть
+              <span lang="ko">구술 기록 보관소</span> · книги семей, которые согласились передать записи в архив {org.of}. Коснитесь обложки, чтобы открыть
             </p>
           </div>
           <KioskTabs current="/kiosk/archive" v3 />
@@ -89,16 +91,16 @@ async function ArchiveV3({ v2, classic, tempo }: { v2: boolean; classic: boolean
       </main>
     );
   }
-  const families = await loadShow();
+  const families = await loadShow(orgId);
   const chapters = families.reduce((n, f) => n + f.chapters.length, 0);
   return (
     <main className={KV3.main}>
-      <KioskBrandV3 sub="Архив АКНЦ" />
+      <KioskBrandV3 sub={`Архив ${org.of}`} />
       <header className={KV3.header}>
         <div className={KV3.titleBox}>
           <h1 className={KV3.h1}>Архив</h1>
           <p className={KV3.lead}>
-            <span lang="ko">구술 기록 보관소</span> · семьи, которые согласились передать записи в архив АКНЦ
+            <span lang="ko">구술 기록 보관소</span> · семьи, которые согласились передать записи в архив {org.of}
           </p>
         </div>
         <KioskTabs current="/kiosk/archive" v3 />
@@ -120,7 +122,7 @@ async function ArchiveV3({ v2, classic, tempo }: { v2: boolean; classic: boolean
       </header>
 
       {families.length === 0 ? (
-        <p className={KV3.empty}>В архиве пока нет готовых глав. Они появятся здесь, когда семья отметит «в архив АКНЦ» и главы соберутся.</p>
+        <p className={KV3.empty}>В архиве пока нет готовых глав. Они появятся здесь, когда семья отметит «в архив {org.of}» и главы соберутся.</p>
       ) : (
         <ul className="flex flex-col gap-4">
           {families.map((f) => (
@@ -167,15 +169,17 @@ async function ArchiveV3({ v2, classic, tempo }: { v2: boolean; classic: boolean
 }
 
 export default async function KioskArchivePage({ searchParams }: { searchParams: Promise<{ classic?: string; tempo?: string }> }) {
-  await requireKiosk("org_archive");
+  await tabletTo("/kiosk/read");
+  const orgId = await requireKiosk("org_archive");
+  const org = await orgTitle(orgId);
   const { classic, tempo } = await searchParams;
   const v2 = flag("kiosk_archive_v2");
   if (await designV3()) {
     const t = Number(tempo);
-    return ArchiveV3({ v2, classic: classic === "1", tempo: Number.isFinite(t) && t > 0 ? Math.min(1, Math.max(0.02, t)) : 1 });
+    return ArchiveV3({ orgId, v2, classic: classic === "1", tempo: Number.isFinite(t) && t > 0 ? Math.min(1, Math.max(0.02, t)) : 1 });
   }
   if (v2 && classic !== "1") {
-    const books = await loadShow2();
+    const books = await loadShow2(orgId);
     const t = Number(tempo);
     return (
       <main className="mx-auto flex max-w-7xl flex-col gap-6 px-4 py-6 sm:px-8" data-archive-v2>
@@ -183,7 +187,7 @@ export default async function KioskArchivePage({ searchParams }: { searchParams:
           <div className="min-w-0 flex-1 basis-full lg:basis-60">
             <h1 className="font-serif text-4xl">Архив</h1>
             <p className="text-muted">
-              <span lang="ko">구술 기록 보관소</span> · книги семей, которые согласились передать записи в архив АКНЦ. Коснитесь обложки, чтобы открыть
+              <span lang="ko">구술 기록 보관소</span> · книги семей, которые согласились передать записи в архив {org.of}. Коснитесь обложки, чтобы открыть
             </p>
           </div>
           <KioskTabs current="/kiosk/archive" />
@@ -205,7 +209,7 @@ export default async function KioskArchivePage({ searchParams }: { searchParams:
       </main>
     );
   }
-  const families = await loadShow();
+  const families = await loadShow(orgId);
   const chapters = families.reduce((n, f) => n + f.chapters.length, 0);
 
   return (
@@ -214,7 +218,7 @@ export default async function KioskArchivePage({ searchParams }: { searchParams:
         <div className="min-w-0 flex-1 basis-full lg:basis-60">
           <h1 className="font-serif text-4xl">Архив</h1>
           <p className="text-muted">
-            <span lang="ko">구술 기록 보관소</span> · семьи, которые согласились передать записи в архив АКНЦ
+            <span lang="ko">구술 기록 보관소</span> · семьи, которые согласились передать записи в архив {org.of}
           </p>
         </div>
         <KioskTabs current="/kiosk/archive" />
@@ -238,7 +242,7 @@ export default async function KioskArchivePage({ searchParams }: { searchParams:
 
       {families.length === 0 ? (
         <p className={cardCls("deep", "none", "p-8 text-center text-ink-soft")}>
-          В архиве пока нет готовых глав. Они появятся здесь, когда семья отметит «в архив АКНЦ» и главы соберутся.
+          В архиве пока нет готовых глав. Они появятся здесь, когда семья отметит «в архив {org.of}» и главы соберутся.
         </p>
       ) : (
         <ul className="flex flex-col gap-4">

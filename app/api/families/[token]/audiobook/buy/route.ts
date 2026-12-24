@@ -14,7 +14,8 @@ import { audiobookOn, buyAudiobook, previewAudiobook } from "@/lib/payments/audi
 import { startPromo } from "@/lib/payments/promo/checkout";
 import { serverPayments } from "@/lib/payments/server";
 import { PaymentError } from "@/lib/payments/service";
-import { apiT, paymentText } from "@/app/api/_lib/t";
+import { apiT } from "@/app/api/_lib/t";
+import { paymentErrorResponse } from "@/app/api/_lib/pay-error";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +25,8 @@ const Body = z.object({
   lang: z.string().refine(isLangCodeShape),
   promo: z.string().max(40).optional(),
   preview: z.boolean().optional(),
+  /** Сумма с экрана (rod_discount, price_recheck); другая — заказ не создаём: «обновите страницу» или 409 price_changed */
+  expectKzt: z.number().int().min(0).optional(),
 });
 
 // двойной тап: второй запрос ждёт первый и получает тот же заказ (повтор в ту же минуту / уже куплено)
@@ -35,7 +38,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     const { token } = await ctx.params;
     const { family } = await requireFamily(token, "pay");
     if (!audiobookOn(family)) return ok({ error: "forbidden", message: t("api.ab.off") }, 403);
-    const { kind, lang, promo: code, preview } = Body.parse(await readJson(req));
+    const { kind, lang, promo: code, preview, expectKzt } = Body.parse(await readJson(req));
     const promo = code?.trim() ? await startPromo(family, code, serverPayments().store) : null;
     if (preview) {
       if (!promo) throw new AccessError("bad_request", t("api.promo.notValid"));
@@ -47,7 +50,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     const key = `${family.id}:${kind}:${lang}`;
     const prev = inFlight.get(key);
     if (prev) await prev.catch(() => undefined);
-    const run = buyAudiobook({ family, token, kind, lang, origin: new URL(req.url).origin, promo });
+    const run = buyAudiobook({ family, token, kind, lang, origin: new URL(req.url).origin, promo, expectKzt });
     inFlight.set(key, run);
     try {
       return ok(await run, 201);
@@ -55,7 +58,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
       if (inFlight.get(key) === run) inFlight.delete(key);
     }
   } catch (e) {
-    if (e instanceof PaymentError) return errorResponse(new AccessError("bad_request", paymentText(t, e)));
+    if (e instanceof PaymentError) return paymentErrorResponse(t, e);
     return errorResponse(e);
   }
 }

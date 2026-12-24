@@ -10,6 +10,7 @@ import { taleDb } from "@/lib/db/tale";
 import { isSeededFixture } from "@/lib/fixture";
 import { checkoutTale2Demo, type SaveTaleOrder } from "@/lib/payments";
 import { hasRight, paymentsV2, serverPayments } from "@/lib/payments/server";
+import { sumKey } from "@/lib/payments/rod/view";
 import type { TaleAccess } from "@/lib/types";
 import type { TaleKind } from "./types";
 
@@ -105,7 +106,7 @@ const saveTaleOrder: SaveTaleOrder = async (row) => {
  * Купить «Сказку 2.0» (демо): заказ + доступ. Уже куплена — тот же доступ без второго заказа. Двойной тап — второй вызов
  * получает тот же промис (в одном процессе); на разных серверах повтор упрётся в unique (family_id, kind) доступа.
  */
-export function buyTale2(familyId: string): Promise<Row> {
+export function buyTale2(familyId: string, expectKzt?: number): Promise<Row> {
   const prev = buying.get(familyId);
   if (prev) return prev;
   const run = (async () => {
@@ -113,8 +114,10 @@ export function buyTale2(familyId: string): Promise<Row> {
     if (paymentsV2()) {
       // S1а: право «сказка» — entitlements; доступ (счётчик «Написать заново») — tale_access, как раньше
       if (have && (await tale2Paid(familyId, true))) return have;
+      // Ц9: право уже есть (его купил центр с баланса), а строки доступа нет — открываем без второй оплаты
+      if (!have && (await tale2Paid(familyId, false))) return grantTaleAccess(familyId, "tale2", "purchase", null);
       // tale_access.order_id ссылается на demo_orders — заказ orders связан с правом через entitlements, здесь null
-      await buyTale2V2(familyId);
+      await buyTale2V2(familyId, expectKzt);
       return grantTaleAccess(familyId, "tale2", "purchase", null);
     }
     if (have) return have;
@@ -148,9 +151,9 @@ export function tale2OrderKey(familyId: string, now: Date = new Date()): string 
 }
 
 /** S1а: покупка «Сказки» — заказ в orders → платёж провайдера (демо: уведомление тем же путём) → право. id заказа. */
-async function buyTale2V2(familyId: string): Promise<string> {
+async function buyTale2V2(familyId: string, expectKzt?: number): Promise<string> {
   const p = serverPayments();
-  const r = await p.createOrder({ familyId, items: [{ sku: "extra.tale2" }], idempotencyKey: tale2OrderKey(familyId) });
+  const r = await p.createOrder({ familyId, items: [{ sku: "extra.tale2" }], idempotencyKey: `${tale2OrderKey(familyId)}${sumKey(expectKzt)}`, ...(expectKzt !== undefined ? { expectKzt } : {}) });
   let order = r.order;
   if (order.status === "created" || order.status === "pending") {
     const start = await p.createPayment(order, { returnUrl: "/", failUrl: "/", resultUrl: `/api/payments/webhook/${order.provider}` });

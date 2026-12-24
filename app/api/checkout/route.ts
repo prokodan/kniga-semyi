@@ -3,13 +3,15 @@ import { findPlan, planExtras } from "@/lib/payments/plans";
 import { AccessError } from "@/lib/db/access";
 import { createDemoPayments, EXTRAS_KZT } from "@/lib/payments";
 import { findSku, skuOfPlan } from "@/lib/payments/catalog";
-import { communityDiscount, editionBookSku, payerBooksOf, paymentsV2, serverPayments } from "@/lib/payments/server";
+import { editionBookSku, payerBooksOf, paymentsV2, serverPayments } from "@/lib/payments/server";
+import { communityForCheckout } from "@/lib/community/server";
 import { PaymentError } from "@/lib/payments/service";
 import { PricingError } from "@/lib/payments/pricing";
 import { errorResponse, familyToken, ok, readJson, requireFamily } from "../_family/http";
 import { getDemoOrderStore, normalizeExtras } from "./orders";
 import { orderWithPromo, promoView, startPromo, type PromoView } from "@/lib/payments/promo/checkout";
-import { apiT, paymentText } from "@/app/api/_lib/t";
+import { apiT } from "@/app/api/_lib/t";
+import { paymentErrorResponse } from "@/app/api/_lib/pay-error";
 import type { T } from "@/lib/i18n/translate";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +39,8 @@ const Body = z.object({
   from: z.enum(["record"]).optional(),
   /** Л1f (флаг promo_v1): промокод — проверяет только сервер; не складывается с другими скидками */
   promo: z.string().max(40).optional(),
+  /** Сумма с экрана (Р6б — rod_discount, П2 — price_recheck). Другая — заказ не создаём: «обновите страницу» или 409 price_changed */
+  expectKzt: z.number().int().min(0).optional(),
 });
 
 // POST /api/checkout — оплата книги по ссылке семьи: { token, plan: "digital-2", extras: [...] }.
@@ -83,7 +87,7 @@ export async function POST(req: Request) {
       if (inFlight.get(key) === run) inFlight.delete(key);
     }
   } catch (e) {
-    if (e instanceof PaymentError) return errorResponse(new AccessError("bad_request", paymentText(t, e)));
+    if (e instanceof PaymentError) return paymentErrorResponse(t, e);
     if (e instanceof PricingError) return errorResponse(new AccessError("bad_request", t("api.pay.noVariant")));
     return errorResponse(e);
   }
@@ -101,7 +105,7 @@ async function checkoutV2(req: Request, token: string, family: { id: string; lab
   // В1c (флаг book_editions): цифровой тариф — версия книги (book.short…), у книги версия ниже — апгрейд upgrade.<сейчас>.<до>
   // (разница цен каталога). Книга без версии (оплачена до флага) — тариф как сейчас, байт в байт.
   const items = [{ sku: await editionBookSku(family, sku, p) }, ...extras.map((e) => ({ sku: e }))];
-  const community = body.code?.trim() ? communityDiscount(body.code) : null;
+  const community = body.code?.trim() ? await communityForCheckout(familyId, body.code) : null;
   if (body.code?.trim() && !community) throw new AccessError("bad_request", t("pay.community.bad"));
 
   // #997: книги плательщика (семья, ссылкой которой создана эта) входят в «вторую книгу −20 %»
@@ -115,7 +119,7 @@ async function checkoutV2(req: Request, token: string, family: { id: string; lab
   }
   if (promo?.campaign.kind === "gift") throw new AccessError("bad_request", t("api.promo.isGift"));
 
-  const cart = { familyId, items, community, payerBooks, idempotencyKey: body.idempotencyKey ?? autoKey(familyId, items, `${body.code ?? ""}${body.promo ?? ""}`) };
+  const cart = { familyId, items, community, payerBooks, idempotencyKey: body.idempotencyKey ?? autoKey(familyId, items, `${body.code ?? ""}${body.promo ?? ""}`), ...(body.expectKzt !== undefined ? { expectKzt: body.expectKzt } : {}) };
   const r = promo ? await orderWithPromo(p, promo, cart) : await p.createOrder(cart);
   if (r.legacy) {
     // Книга этого тарифа уже оплачена по старому пути (demo_orders) — второй заказ не создаём.

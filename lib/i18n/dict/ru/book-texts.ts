@@ -64,6 +64,7 @@ export const bookTexts = {
   "api.families.otherRegion": "Книги этой страны создаются на сайте её региона — открываем его.",
   "api.families.photoType": "Фото должно быть картинкой",
   "api.families.photoSize": "Фото слишком большое — выберите другое",
+  "api.families.badForm": "Не получилось прочитать форму. Обновите страницу и попробуйте ещё раз.",
   "api.decisions.checked": "Отметили: проверено семьёй",
   "api.book.notBuilt": "Книга ещё не собрана",
   "api.tale.noPdf": "PDF сказки пока недоступен",

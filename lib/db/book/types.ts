@@ -9,6 +9,7 @@ import type { RefreshKey, RefreshStore } from "@/lib/book/assemble/refresh-core"
 import type { LinkRow } from "@/lib/book/level/link-due";
 import type { StoryTextRow } from "@/lib/book/texts";
 import type { FamilySource } from "@/lib/source-rules";
+import type { CenterRow } from "@/lib/centers/books";
 import type { Book, BookChapter, BookLang, Family, FamilyEntity, LifeBlock, Story, Storyteller } from "@/lib/types";
 
 export type { StoryTextRow };
@@ -37,7 +38,8 @@ export type VoiceChild = Pick<Story, "audio_url" | "duration_sec" | "created_at"
 export type ParentEntity = { name_ru: string; gender?: string | null; source: string };
 
 /** Семья модуля книги (центр, киоск). */
-export type ModuleFamilyRow = { id: string; source?: string | null; labs?: string[] | null };
+/** row — строка книги центра (Ц1, centers_v1); поля нет — флаг выключен */
+export type ModuleFamilyRow = { id: string; source?: string | null; labs?: string[] | null; row?: CenterRow | null };
 
 /** Поля правки черновика (I6). */
 export type DraftPatch = Pick<Story, "title" | "quote" | "text_ru" | "title_ko" | "quote_ko" | "text_ko" | "status" | "error">;
@@ -126,8 +128,8 @@ export interface BookRepo {
   parentEntities(familyId: string, entityId: string): Promise<ParentEntity[]>;
   /** Русский текст рассказов семьи из списка (куски на странице книги). Пустой список — пусто. Ошибка — исключение. */
   storyRuTexts(familyId: string, ids: readonly string[]): Promise<{ id: string; text_ru: string | null }[]>;
-  /** Семьи киоска (не больше 2000); ids — только среди них. Ошибка — «книжный модуль: семьи — …». */
-  kioskFamilies(ids: readonly string[] | null): Promise<ModuleFamilyRow[]>;
+  /** Ц1: книги этого центра среди ids (не больше 2000). Чужие и неизвестный центр — мимо. Ошибка — «книжный модуль: семьи — …». */
+  centerFamilies(orgId: string, ids: readonly string[]): Promise<ModuleFamilyRow[]>;
   /** Правка черновика семьёй: поля истории и updated_at; story_texts.origin = family в той же записи. Ошибка — «сохранение правки: …». */
   saveDraft(storyId: string, patch: DraftPatch, at: string): Promise<void>;
 

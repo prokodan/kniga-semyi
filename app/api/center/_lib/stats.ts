@@ -1,9 +1,13 @@
-// Кабинет АКНЦ (I9): чистая сводка из строк базы — счётчики, список семей, архив, волонтёры.
+// Кабинет центра (I9): чистая сводка из строк базы — счётчики, список семей, архив, волонтёры.
 // Без next/* и без базы — проверяется тестами. Источник строк — ./source.ts (Supabase или память).
 import type { BookStatus, Family, KioskVolunteer, SessionMode, Story, Storyteller } from "@/lib/types";
+import { centerOf, inCenter, recordedAtCenter, type CenterRow } from "@/lib/centers/books";
 import { hasRecordingConsent, type FamilyConsent } from "@/lib/consent/rules";
 
-export type FamilyRow = Pick<Family, "id" | "name" | "source" | "archive_consent" | "is_demo" | "created_at">;
+export type FamilyRow = Pick<Family, "id" | "name" | "source" | "archive_consent" | "is_demo" | "created_at"> & {
+  /** Ц1 (centers_v1): строка org_books книги; поля нет — флаг выключен */
+  row?: CenterRow | null;
+};
 export type StorytellerRow = Pick<Storyteller, "id" | "family_id" | "name" | "birth_year" | "consent_at" | "created_at">;
 export type StoryRow = Pick<Story, "family_id" | "status" | "parent_story_id" | "duration_sec" | "created_at">;
 export type BookRow = { family_id: string; status: BookStatus; built_at: string | null; created_at: string };
@@ -51,6 +55,8 @@ export interface CenterFamily {
   id: string;
   name: string;
   source: SessionMode;
+  /** Записана в центре, а не семьёй самой */
+  atCenter: boolean;
   isDemo: boolean;
   archive: boolean;
   createdAt: string;
@@ -72,15 +78,18 @@ export interface CenterFilter {
   hideDemo?: boolean;
 }
 
+/** Можно ли сотрудникам открыть книгу: у книг АКНЦ до Ц1 — прежняя галочка «в архив» */
+const shownToStaff = (f: FamilyRow) => centerOf(f, f.row)?.showStaff === true;
+
 const minutes = (sec: number) => Math.round((sec / 60) * 10) / 10;
 
 /**
- * #201: кабинет АКНЦ видит только семьи киоска (`source = 'kiosk'`). Семьи, пришедшие сами по ссылке /start
- * (`source = 'family'`), в кабинет центра не попадают — они в нашей админке /admin/families.
+ * #201, Ц1: кабинет видит только книги своего центра (centerOf, lib/centers/books.ts) — вторая проверка поверх выборки. Семьи,
+ * пришедшие сами по ссылке /start (`source = 'family'`), в кабинет не попадают — они в нашей админке /admin/families.
  * Плюс фильтр «скрыть демо» (`is_demo`).
  */
-export function applyFilter(rows: CenterRows, filter: CenterFilter = {}): CenterRows {
-  const keep = new Set(rows.families.filter((f) => f.source === "kiosk" && !(filter.hideDemo && f.is_demo)).map((f) => f.id));
+export function applyFilter(orgId: string, rows: CenterRows, filter: CenterFilter = {}): CenterRows {
+  const keep = new Set(rows.families.filter((f) => inCenter(orgId, centerOf(f, f.row)) && !(filter.hideDemo && f.is_demo)).map((f) => f.id));
   const own = <T extends { family_id: string }>(xs: T[]) => xs.filter((x) => keep.has(x.family_id));
   return {
     families: rows.families.filter((f) => keep.has(f.id)),
@@ -124,7 +133,7 @@ export function buildCounters(rows: CenterRows, since: Date): CenterCounters {
   return {
     families: count(rows.families, (f) => f.created_at),
     kioskFamilies: count(
-      rows.families.filter((f) => f.source === "kiosk"),
+      rows.families.filter((f) => centerOf(f, f.row) !== null),
       (f) => f.created_at,
     ),
     elders: count(rows.storytellers, (s) => s.created_at),
@@ -135,7 +144,7 @@ export function buildCounters(rows: CenterRows, since: Date): CenterCounters {
     minutes: { total: minutes(sec(rows.stories)), today: minutes(sec(rows.stories.filter((s) => isToday(s.created_at)))) },
     books,
     booksBuiltToday: [...latest.values()].filter((b) => b.status === "ready" && isToday(b.built_at)).length,
-    archive: rows.families.filter((f) => f.archive_consent).length,
+    archive: rows.families.filter((f) => shownToStaff(f)).length,
   };
 }
 
@@ -163,8 +172,9 @@ export function buildFamilies(rows: CenterRows): CenterFamily[] {
         id: f.id,
         name: f.name,
         source: f.source,
+        atCenter: recordedAtCenter(f, f.row),
         isDemo: f.is_demo,
-        archive: f.archive_consent,
+        archive: shownToStaff(f),
         createdAt: f.created_at,
         storytellers: st.map((s) => ({ name: s.name, birthYear: s.birth_year, consent: consentOf(rows, s) })),
         stories: c,

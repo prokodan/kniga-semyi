@@ -15,13 +15,15 @@
 // Д4a (флаг design_v3): вид v3 — тёмный орех вокруг полки и книги, заголовок Cormorant, «‹» «›» и «✕ Выйти» ≥ 64 px
 // (geometry SIZES_V3), подписи ≥ 22 px. Режиссёр, фазы, касание-выход и порядок — те же.
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { BookSpread, toneOf, type Leaf } from "@/components/kiosk/books/Book";
 import { showPageSize, showShelf, SIZES, SIZES_V3 } from "@/components/kiosk/books/geometry";
 import { Ctl, EASE, flipFrom, fontsReady, IDENTITY, STOP } from "@/components/kiosk/books/motion";
 import { Shelves, toRows } from "@/components/kiosk/books/Shelves";
 import { chapterMs, chapterUnits, nextIndex, shuffled } from "./pages";
 import type { ShowBook } from "./types";
+import { useCenterName } from "@/components/center/CenterName";
+import { useT } from "@/lib/i18n/client";
 
 type Phase = "shelf" | "zoom" | "open" | "fade-in" | "read" | "flip" | "fade" | "close";
 
@@ -72,6 +74,7 @@ export function ShowV2({
   first = null,
   exitHref,
   v3 = false,
+  center,
 }: {
   books: ShowBook[];
   tempo?: number;
@@ -79,7 +82,15 @@ export function ShowV2({
   exitHref: string;
   /** Д4a (флаг design_v3): вид v3 */
   v3?: boolean;
+  /**
+   * Ц4 (флаг centers_v1), «Показ» планшета центра: guard — перед каждой книгой сервер ещё раз отвечает, можно ли её показывать; exit — своя
+   * кнопка выхода. Касание экрана и клавиши показ не закрывают: он идёт весь день.
+   */
+  center?: { guard: (id: string) => Promise<boolean>; exit: ReactNode };
 }) {
+  const { t } = useT();
+  const guard = center?.guard;
+  const org = useCenterName();
   const c = v3 ? V3 : LEGACY;
   const S = v3 ? SIZES_V3 : SIZES;
   const router = useRouter();
@@ -95,11 +106,12 @@ export function ShowV2({
   /** ручное листание: направление, которого ждёт режиссёр; poke — разбудить его паузу */
   const manual = useRef<{ dir: number; poke: () => void }>({ dir: 0, poke: () => undefined });
 
+  const stays = Boolean(center);
   const exit = useCallback(() => {
-    if (exiting.current) return;
+    if (exiting.current || stays) return;
     exiting.current = true;
     router.replace(exitHref);
-  }, [router, exitHref]);
+  }, [router, exitHref, stays]);
 
   const turn = useCallback((dir: -1 | 1) => {
     manual.current.dir = dir;
@@ -204,6 +216,7 @@ export function ShowV2({
       at("shelf");
       await ctl.frame();
       await ctl.wait(ms(SHELF_MS));
+      if (guard && !(await guard(book.id))) return;
 
       // 2. книга снимается с полки (FLIP в финальном размере) и раскрывается
       if (!reduced) {
@@ -319,7 +332,7 @@ export function ShowV2({
       ctl.kill();
       manual.current = { dir: 0, poke: () => undefined };
     };
-  }, [motion, books, tempo, first]);
+  }, [motion, books, tempo, first, guard]);
 
   const cur = stage.book >= 0 ? books[stage.book] : undefined;
   const ch = cur?.chapters[stage.chapter];
@@ -354,15 +367,21 @@ export function ShowV2({
       {books.length === 0 ? (
         <div className="flex h-full flex-col items-center justify-center gap-6 px-6 text-center">
           <p className={c.emptyTitle}>В показе пока нет книг</p>
-          <p className={c.emptyText}>Они появятся, когда семья отметит «в архив АКНЦ» и главы соберутся.</p>
+          <p className={c.emptyText}>Они появятся, когда семья отметит «в архив {org.of}» и главы соберутся.</p>
         </div>
       ) : (
         <>
           <Shelves rows={rows} layout={shelf} shelfRef={shelfRef} className={c.shelves} v3={v3}>
             <header className="text-center">
-              <p className={c.title}>Книги семей</p>
+              <p className={c.title}>{center ? t("ki.show.title") : "Книги семей"}</p>
               <p className={c.sub}>
-                Архив АКНЦ · <span lang="ko">고려인 가족 이야기</span>
+                {center ? (
+                  org.name
+                ) : (
+                  <>
+                    Архив {org.of} · <span lang="ko">고려인 가족 이야기</span>
+                  </>
+                )}
               </p>
             </header>
           </Shelves>
@@ -394,7 +413,7 @@ export function ShowV2({
             <>
               <button
                 type="button"
-                aria-label="Предыдущая страница"
+                aria-label={center ? t("ki.page.prev") : "Предыдущая страница"}
                 data-ctrl="prev"
                 disabled={spread <= 0}
                 onPointerDown={stop}
@@ -406,7 +425,7 @@ export function ShowV2({
               </button>
               <button
                 type="button"
-                aria-label="Следующая страница"
+                aria-label={center ? t("ki.page.next") : "Следующая страница"}
                 data-ctrl="next"
                 disabled={spread >= units.length - 1}
                 onPointerDown={stop}
@@ -419,14 +438,20 @@ export function ShowV2({
             </>
           )}
 
+          {!center && (
           <p className={c.hint}>
             Коснитесь экрана, чтобы выйти · <span lang="ko">화면을 누르면 나갑니다</span>
           </p>
+          )}
         </>
       )}
-      <button type="button" onClick={exit} className={c.exit}>
-        ✕ Выйти
-      </button>
+      {center ? (
+        center.exit
+      ) : (
+        <button type="button" onClick={exit} className={c.exit}>
+          ✕ Выйти
+        </button>
+      )}
     </div>
   );
 }

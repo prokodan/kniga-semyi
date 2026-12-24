@@ -18,8 +18,13 @@ export const TOKEN_ROUTES = [
   "/kiosk/:path*",
   "/center/:path*",
   "/admin/:path*",
+  "/rod/:path*",
   "/review/:path*",
   "/listen/:path*",
+  // Ц2 (docs/v3/CENTERS.md §15): передача книги, подарок и ссылка общины; приглашение сотрудника (/center/join) уже закрыто «/center»
+  "/take/:path*",
+  "/gift/:path*",
+  "/community/:path*",
 ] as const;
 
 /**

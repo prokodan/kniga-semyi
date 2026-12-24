@@ -11,6 +11,7 @@ import { flagFor } from "@/lib/source-flag";
 import { familyBookLangsById, familyShowLangs } from "@/lib/pipeline/book-langs";
 import { langUi, shownBookLangs } from "@/lib/pipeline/langs";
 import { retranslateNoticeIn } from "@/lib/i18n/tails";
+import { BookTop } from "@/components/account-nav/BookFrame";
 import { LinkNotFound } from "../../_ui/LinkNotFound";
 import { isNativeStory, storyLang, storyTextFor, storyTextIn } from "@/lib/book/texts";
 import type { BookLang } from "@/lib/types";
@@ -62,6 +63,8 @@ export default async function DraftPage({
   const hint = draftHintOf(sp);
 
   return (
+    <>
+    <BookTop token={token} />
     <main className="mx-auto flex max-w-3xl flex-col gap-6 px-4 py-6 md:px-8 md:py-10">
       <nav className="flex items-center justify-between gap-4">
         <Link href={chapterUrl} className="inline-flex min-h-12 items-center text-ink-soft underline-offset-4 hover:underline">
@@ -107,6 +110,7 @@ export default async function DraftPage({
         </section>
       )}
     </main>
+    </>
   );
 }
 

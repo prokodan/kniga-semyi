@@ -2,7 +2,9 @@
 // S4 (#1167, флаги accounts_v1 и mail_lifecycle): переключатель «Напоминания о книге» в кабинете — то же, что отписка из письма.
 // Касается только напоминаний («Давно не записывали», «Корни готовы»); служебные письма отписки не имеют.
 import { redirect } from "next/navigation";
+import { accountBookList, type AccountBookBrief } from "@/lib/account/books";
 import { accountsOn, currentAccount } from "@/lib/auth/server";
+import { centerChoices, type CenterChoice } from "@/lib/centers/members";
 import { lifecycleStore } from "@/lib/db/cabinet";
 
 export async function setRemindersAction(fd: FormData) {
@@ -19,4 +21,23 @@ export async function setRemindersAction(fd: FormData) {
   // А-шапка (#1663, флаг account_nav): переключатель переехал в «Настройки» — туда и возвращаемся
   const back = String(fd.get("back") ?? "") === "settings" ? "/account/settings" : "/account";
   redirect(`${back}?reminders=${ok ? (off ? "off" : "on") : "err"}${back === "/account" ? "" : "#reminders"}`);
+}
+
+export type MyBooks = { state: "ok"; books: AccountBookBrief[]; centers: CenterChoice[] } | { state: "login" } | { state: "off" } | { state: "error" };
+
+/**
+ * Р2б (флаг books_nav): книги для листа «Книга: … ▾» — читаем, только когда лист открыли. Отдаём книги вошедшего аккаунта и
+ * никого больше (права — lib/account/books.ts); не вошёл — «login», аккаунты выключены — «off». Ничего не меняет.
+ */
+export async function myBooksAction(): Promise<MyBooks> {
+  if (!accountsOn()) return { state: "off" };
+  try {
+    const me = await currentAccount();
+    if (!me) return { state: "login" };
+    const books = await accountBookList(me);
+    return books ? { state: "ok", books, centers: await centerChoices() } : { state: "off" };
+  } catch (e) {
+    console.error("[my-books] лист книг:", e instanceof Error ? e.message.slice(0, 120) : "ошибка");
+    return { state: "error" };
+  }
 }

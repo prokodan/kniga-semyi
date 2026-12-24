@@ -214,6 +214,7 @@ test("приветствия нет у семьи с историей; у сем
   const plain = await seedFamily(5, { labs: [] });
   await page.goto(`/f/${plain.token}`);
   await page.getByRole("link", { name: "Записать первый рассказ" }).click();
+  await page.getByTestId("record-ask-yes").click(); // Р2б (books_nav): вторая книга в этой вкладке — сначала «в ту ли книгу»
   await expect(page.getByRole("heading", { name: /^Здравствуйте/ })).toBeVisible({ timeout: 30_000 });
   const r = await page.request.post("/api/welcome", { headers: { "x-family-token": plain.token }, data: { action: "done" } });
   expect(r.status()).toBe(200);

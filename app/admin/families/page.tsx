@@ -10,7 +10,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { Badge, fmtUsd, Notice } from "@/components/admin/ui";
 import { env } from "@/lib/env";
-import { currentEnvFlags, FLAG_NAMES, FLAGS, isFlagName, type FlagName } from "@/lib/flags";
+import { currentEnvFlags, FLAG_NAMES, FLAGS, isFlagName, isLegalHold, type FlagName } from "@/lib/flags";
 import { formatKzt } from "@/lib/payments/plans";
 import { isAdmin, isAdminConfigured } from "../ai/_lib/session";
 import { REVEAL_MINUTES } from "@/lib/privacy/config";
@@ -26,7 +26,7 @@ import { CabinetQueue } from "./_ui/CabinetQueue";
 import { PrintQueue } from "./_ui/PrintQueue";
 import { printStageAction } from "./print-action";
 import { audiobookRetryAction } from "./audiobook-action";
-import { paymentsV2, serverPayments } from "@/lib/payments/server";
+import { paymentsV2, refundSecondBookOn, serverPayments } from "@/lib/payments/server";
 import { cabinetStore } from "@/lib/db/cabinet";
 import { flag } from "@/lib/flags";
 import { allowed } from "@/lib/authz/server";
@@ -34,16 +34,17 @@ import { currentStaff, staffHasSuperadmin, staffOn } from "@/lib/staff/server";
 import { activeRegions } from "@/lib/regions";
 import { moveFamilyService, moveStatusLine } from "@/lib/regions/move-bridge";
 import { moveFamilyAction, rollbackMoveAction } from "./move-action";
+import { centersOn } from "@/lib/centers/on";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Семьи · админка · Книга семьи", robots: { index: false, follow: false } };
 
 type Search = Promise<Record<string, string | string[] | undefined>>;
 
-const VIEWS: { view: SourceView; label: string }[] = [
+const views = (): { view: SourceView; label: string }[] => [
   { view: "all", label: "Все" },
   { view: "family", label: "Сами (/start)" },
-  { view: "kiosk", label: "Киоск АКНЦ" },
+  { view: "kiosk", label: centersOn() ? "Центры" : "Киоск АКНЦ" },
 ];
 
 const link = "flex min-h-12 items-center rounded-button border border-line bg-paper px-4 text-sm";
@@ -112,6 +113,7 @@ async function labAction(fd: FormData) {
 
 function envLabel(name: FlagName): { text: string; tone: "ok" | "off" } {
   const e = currentEnvFlags();
+  if (isLegalHold(name, e)) return { text: "закрыт до письменного ответа юриста (нет ROD_LEGAL_OK): FLAGS_ON и labs не включают", tone: "off" };
   if (FLAGS[name].everyone) return { text: "включён всем (everyone)", tone: "ok" };
   if (FLAGS[name].v2plus) return { text: "включён всем по умолчанию («!имя» выключает семье; киоск и центр — по источнику)", tone: "ok" };
   if (e.all || e.names.has(name)) return { text: e.source === "FLAGS_ON" ? "включён окружением (FLAGS_ON)" : "включён окружением (по умолчанию не в проде)", tone: "ok" };
@@ -156,7 +158,7 @@ function FlagsSection({ counts }: { counts: Map<string, number> }) {
 export default async function AdminFamiliesPage({ searchParams }: { searchParams: Search }) {
   if (!isAdminConfigured() || !(await isAdmin())) redirect("/admin");
   const sp = await searchParams;
-  const view = (VIEWS.find((v) => v.view === sp.source)?.view ?? "all") as SourceView;
+  const view = (views().find((v) => v.view === sp.source)?.view ?? "all") as SourceView;
   const hideDemo = sp.demo === "hide";
 
   let all: AdminFamily[] | null = null;
@@ -222,7 +224,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
       </header>
 
       <nav className="flex flex-wrap items-center gap-2 text-sm" aria-label="Источник семьи">
-        {VIEWS.map((v) => (
+        {views().map((v) => (
           <Link
             key={v.view}
             href={href(v.view, hideDemo)}
@@ -300,6 +302,7 @@ export default async function AdminFamiliesPage({ searchParams }: { searchParams
           {shown.map((f) => (
             <FamilyCard key={f.id} f={f} returnTo={returnTo} labsOpen={typeof sp.lab === "string" && sp.lab.length === 8 && f.id.startsWith(sp.lab)} labAction={labAction} revealAction={revealFamilyAction} reissueAction={reissueFamilyAction}
               refundAction={refundOrderAction}
+              secondBook={refundSecondBookOn()}
               deleteAction={cabinet ? deleteFamilyByRequestAction : undefined}
               breakGlass={breakGlass}
               move={

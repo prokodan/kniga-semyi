@@ -50,6 +50,8 @@ export interface CleanupInput {
   relations: TreeEdge[];
   /** Какие правила применять; нет — все */
   rules?: readonly CleanupRule[];
+  /** #1702: у семьи включён kin_phrases — родство читаем так же, как древо («дочь брата» — не дочь) */
+  kin?: boolean;
 }
 
 export type WordAction =
@@ -241,6 +243,7 @@ export function planCleanup(input: CleanupInput): CleanupPlan {
         entities: people,
         chapters: input.chapters.map((c) => ({ id: c.id, storyteller_id: c.storyteller_id, facts: factsOf.get(c.id) ?? c.facts ?? [], question_id: c.question_id ?? null, text_ru: c.text_ru })),
         relations: input.relations,
+        kin: input.kin ?? false,
       },
       () => `cleanup-new-${++n}`,
     );

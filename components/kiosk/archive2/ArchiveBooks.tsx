@@ -16,6 +16,10 @@ import { Ctl, EASE, EASE_OUT, flipFrom, fontsReady, IDENTITY, STOP } from "@/com
 import { Shelves, toRows } from "@/components/kiosk/books/Shelves";
 import { bookUnits } from "@/components/kiosk/show2/pages";
 import type { ShowBook } from "@/components/kiosk/show2/types";
+import { useCenterName } from "@/components/center/CenterName";
+import { useT } from "@/lib/i18n/client";
+import { LOCALE_NAMES } from "@/lib/i18n/locales";
+import type { Key, Vars } from "@/lib/i18n/translate";
 
 const LIFT_MS = 650;
 const OPEN_MS = 850;
@@ -81,6 +85,7 @@ export function ArchiveBooks({
   v3 = false,
   aside = 0,
   maxWidth = 0,
+  center,
 }: {
   books: ShowBook[];
   tempo?: number;
@@ -90,7 +95,16 @@ export function ArchiveBooks({
   aside?: number;
   /** Д4a: наибольшая ширина страницы (max-w), чтобы полки не заходили под панель на широком экране */
   maxWidth?: number;
+  /**
+   * Ц4 (флаг centers_v1), «Чтение» планшета центра. gone — книги, которые больше нельзя показывать: их нет на полке, а открытая закрывается
+   * сразу; closing — сменился номер: читателя нет, книга возвращается на полку; allowed — спросить сервер перед тем, как открыть.
+   */
+  center?: { gone: ReadonlySet<string>; closing: number; allowed: (id: string) => Promise<boolean>; onOpen: (open: boolean) => void };
 }) {
+  const { t } = useT();
+  /** Слова: у архива — прежние русские, на планшете центра — на языке, который выбрал старейшина. */
+  const say = (ru: string, key: Key, vars?: Vars) => (center ? t(key, vars) : ru);
+  const org = useCenterName();
   const c = v3 ? V3 : LEGACY;
   const S = v3 ? SIZES_V3 : SIZES;
   const [view, setView] = useState<{ w: number; h: number } | null>(null);
@@ -107,11 +121,14 @@ export function ArchiveBooks({
   const leafRef = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const openRef = useRef<Open | null>(null);
+  const onOpen = center?.onOpen;
+  const allowed = center?.allowed;
   /** Состояние читалки и его копия для обработчиков и анимаций (ref обновляется сразу, state — к следующему кадру). */
   const put = useCallback((o: Open | null) => {
+    if (Boolean(openRef.current) !== Boolean(o)) onOpen?.(Boolean(o));
     openRef.current = o;
     setOpen(o);
-  }, []);
+  }, [onOpen]);
 
   const k = Math.min(1, Math.max(0.02, tempo));
   const ms = useCallback((n: number) => Math.max(40, Math.round(n * k)), [k]);
@@ -202,6 +219,7 @@ export function ArchiveBooks({
       run(async (ctl) => {
         await fontsReady(800);
         const id = books[i]?.id ?? null;
+        if (allowed && !(id && (await allowed(id)))) return;
         const from = el.getBoundingClientRect();
         setAbout(false);
         if (reduced) {
@@ -244,7 +262,7 @@ export function ArchiveBooks({
         );
         put({ book: i, index: 0, leaf: null, phase: "read" });
       }),
-    [run, reduced, ms, put, books],
+    [run, reduced, ms, put, books, allowed],
   );
 
   const closeBook = useCallback(
@@ -323,6 +341,24 @@ export function ArchiveBooks({
       }),
     [run, reduced, ms, put],
   );
+
+  // Ц4: книгу убрали из показа — закрываем без анимации, что бы сейчас ни двигалось
+  const gone = center?.gone;
+  useEffect(() => {
+    const id = openRef.current ? books[openRef.current.book]?.id : null;
+    if (!id || !gone?.has(id)) return;
+    ctlRef.current?.kill();
+    ctlRef.current = new Ctl();
+    busy.current = false;
+    drag.current = null;
+    setLifted(null);
+    setAbout(false);
+    put(null);
+  }, [gone, books, put]);
+  const closing = center?.closing ?? 0;
+  useEffect(() => {
+    if (closing > 0 && openRef.current) void closeBook();
+  }, [closing, closeBook]);
 
   // клавиатура: ← → листают, Esc — закрыть карточку или книгу
   useEffect(() => {
@@ -409,7 +445,7 @@ export function ArchiveBooks({
   if (books.length === 0) {
     return (
       <p className={c.empty}>
-        В архиве пока нет книг. Они появятся здесь, когда семья отметит «в архив АКНЦ» и главы соберутся.
+        В архиве пока нет книг. Они появятся здесь, когда семья отметит «в архив {org.of}» и главы соберутся.
       </p>
     );
   }
@@ -417,7 +453,7 @@ export function ArchiveBooks({
   // Д4a: панель справа от полок (от 1024 px) — полки считаются по ширине страницы без панели
   const shelfW = view && aside > 0 && view.w >= 1024 ? Math.min(view.w, maxWidth || view.w) - aside : (view?.w ?? 0);
   const shelf = view ? browseShelf(shelfW, view.h) : null;
-  const rows = shelf ? toRows(books, shelf.perRow) : [];
+  const rows = shelf ? toRows(books, shelf.perRow, 0, books.length, gone) : [];
 
   // где книга и кнопки (без наложений: geometry.readerLayout)
   let geo: { left: number; top: number; width: number; prev: { left: number; top: number }; next: { left: number; top: number } } | null = null;
@@ -440,20 +476,22 @@ export function ArchiveBooks({
 
   const second = cur?.lang2 ? SECOND_LANG[cur.lang2] : null;
   const at = open ? units[Math.min(open.index, units.length - 1)] : undefined;
-  const pageLabel = at ? (at.r ? `Стр. ${at.l.num}–${at.r.num} из ${units.length * 2}` : `Стр. ${at.l.num} из ${units[units.length - 1]?.l.num ?? 1}`) : "";
+  const pageLabel = at ? (at.r
+      ? say(`Стр. ${at.l.num}–${at.r.num} из ${units.length * 2}`, "ki.page", { n: `${at.l.num}–${at.r.num}`, all: units.length * 2 })
+      : say(`Стр. ${at.l.num} из ${units[units.length - 1]?.l.num ?? 1}`, "ki.page", { n: at.l.num, all: units[units.length - 1]?.l.num ?? 1 })) : "";
   const ctrlCls = c.ctrl;
 
   return (
     <>
       <div data-archive2 data-ready={view ? "1" : "0"} className={`transition-opacity duration-300 ${view ? "opacity-100" : "opacity-0"}`}>
-        {shelf && <Shelves rows={rows} layout={shelf} lifted={lifted} onOpen={(i, el) => void openBook(i, el)} className="flex flex-col gap-8 pb-8" v3={v3} />}
+        {shelf && <Shelves rows={rows} layout={shelf} lifted={lifted} onOpen={(i, el) => void openBook(i, el)} className="flex flex-col gap-8 pb-8" v3={v3} openLabel={(name) => say(`Открыть книгу: ${name}`, "ki.read.open", { name })} />}
       </div>
 
       {open && cur && layout && geo && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`Книга: ${cur.name}`}
+          aria-label={say(`Книга: ${cur.name}`, "ki.read.book", { name: cur.name })}
           data-reader
           data-phase={open.phase}
           data-index={open.index}
@@ -464,7 +502,7 @@ export function ArchiveBooks({
           <div ref={chromeRef} className={c.chrome} style={{ opacity: open.phase === "lift" ? 0 : undefined }}>
             <div className="absolute inset-x-0 top-0 flex items-center gap-3 px-3" style={{ height: layout.bar }}>
               <button type="button" onClick={() => void closeBook()} className={c.btn} data-reader-back>
-                ‹ Назад к полкам
+                {say("‹ Назад к полкам", "ki.read.back")}
               </button>
               <div className="min-w-0 flex-1 text-center">
                 <p className={c.name}>{cur.name}</p>
@@ -475,7 +513,7 @@ export function ArchiveBooks({
                 )}
               </div>
               <button type="button" onClick={() => setAbout((v) => !v)} className={c.btn} aria-expanded={about} data-reader-about>
-                О рассказчике
+                {say("О рассказчике", "ki.read.about")}
               </button>
             </div>
             {layout.ctrl === "below" && (
@@ -485,7 +523,7 @@ export function ArchiveBooks({
             )}
             <button
               type="button"
-              aria-label="Предыдущая страница"
+              aria-label={say("Предыдущая страница", "ki.page.prev")}
               data-ctrl="prev"
               disabled={open.index <= 0 || open.phase !== "read"}
               onClick={() => void turn(-1)}
@@ -496,7 +534,7 @@ export function ArchiveBooks({
             </button>
             <button
               type="button"
-              aria-label="Следующая страница"
+              aria-label={say("Следующая страница", "ki.page.next")}
               data-ctrl="next"
               disabled={open.index >= units.length - 1 || open.phase !== "read"}
               onClick={() => void turn(1)}
@@ -536,13 +574,13 @@ export function ArchiveBooks({
             <div className={c.shade} onClick={() => setAbout(false)}>
               <section
                 role="dialog"
-                aria-label="О рассказчике"
+                aria-label={say("О рассказчике", "ki.read.about")}
                 data-about
                 onClick={(e) => e.stopPropagation()}
                 className={c.about}
               >
                 <header>
-                  <p className={c.aboutLabel}>О рассказчике</p>
+                  <p className={c.aboutLabel}>{say("О рассказчике", "ki.read.about")}</p>
                   <h2 className={c.aboutName}>{cur.name}</h2>
                   {cur.nameKo && (
                     <p className={c.aboutKo} lang="ko">
@@ -553,15 +591,15 @@ export function ArchiveBooks({
                 <dl className={c.dl}>
                   {cur.meta && (
                     <>
-                      <dt className="text-muted">Год и место</dt>
+                      <dt className="text-muted">{say("Год и место", "ki.read.born")}</dt>
                       <dd>{cur.meta}</dd>
                     </>
                   )}
-                  <dt className="text-muted">Глав</dt>
+                  <dt className="text-muted">{say("Глав", "ki.read.chapters")}</dt>
                   <dd>{cur.chapters.length}</dd>
-                  <dt className="text-muted">Языки</dt>
+                  <dt className="text-muted">{say("Языки", "ki.read.langs")}</dt>
                   <dd>
-                    русский
+                    {center ? <span lang="ru">{LOCALE_NAMES.ru.toLocaleLowerCase("ru")}</span> : "русский"}
                     {second && (
                       <>
                         {" · "}
@@ -571,13 +609,13 @@ export function ArchiveBooks({
                   </dd>
                   {(cur.kind === "demo" || cur.example) && (
                     <>
-                      <dt className="text-muted">Книга</dt>
-                      <dd>пример</dd>
+                      <dt className="text-muted">{say("Книга", "ki.read.kind")}</dt>
+                      <dd>{say("пример", "ki.read.example")}</dd>
                     </>
                   )}
                 </dl>
                 <button type="button" onClick={() => setAbout(false)} className={`${c.close} self-end`}>
-                  Закрыть
+                  {say("Закрыть", "ki.close")}
                 </button>
               </section>
             </div>

@@ -17,6 +17,8 @@ export interface OwnedBook {
   paidKzt: number;
   /** Ключ книги: id рассказчика; null — основная книга семьи */
   book: string | null;
+  /** Ц9 (centers_v1): книгу подарил центр (право source = org) — «первой оплаченной» она считается не сразу (lib/centers/second-book.ts) */
+  fromCenter?: true;
 }
 
 export type BookRelation =

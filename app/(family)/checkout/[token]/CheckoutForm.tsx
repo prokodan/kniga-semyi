@@ -15,8 +15,10 @@ import { editionItemFor, type OwnedBook } from "@/lib/payments/books";
 import { EditionCompare } from "@/components/edition/EditionCompare";
 import { selectable, RECOMMENDED, EDITION_PLAN, type EditionCard } from "@/components/edition/edition-view";
 import { quote } from "@/lib/payments/pricing";
+import { expects, rodInputs, type RodView } from "@/lib/payments/rod/view";
 import { useT } from "@/lib/i18n/client";
 import { phrase } from "@/lib/i18n/phrases";
+import { PriceChanged, priceChangeOf, type PriceChange } from "@/components/pay/PriceChanged";
 import { PromoRow, type PromoView } from "./PromoRow";
 
 const GROUPS = (["digital", "print"] as const).map((product) => ({ product, ...PRODUCT_TITLES[product] }));
@@ -74,6 +76,9 @@ export function CheckoutForm({
   initialCommunity,
   promo,
   editions,
+  rod = null,
+  recheck = false,
+  refundNote = false,
   v3 = false,
 }: {
   /** Д3c: флаг design_v3 — вид v3; поля, кнопки и поток оплаты те же */
@@ -108,6 +113,12 @@ export function CheckoutForm({
    * Нет — экран как сейчас.
    */
   editions?: { cards: EditionCard[] };
+  /** Р6б (флаг rod_discount): скидка и зачёт Рода — в итог; сумма с экрана уходит с заказом. Нет — экран и запрос как раньше */
+  rod?: RodView | null;
+  /** П2 (#1762, флаг price_recheck): сумма с экрана уходит с заказом; цена изменилась — показываем новую и ждём согласия */
+  recheck?: boolean;
+  /** П2 (#1055, флаг refund_second_book): под скидкой второй книги — что будет при возврате первой */
+  refundNote?: boolean;
 }) {
   const c = v3 ? V3 : LEGACY;
   const { t, locale } = useT();
@@ -139,6 +150,7 @@ export function CheckoutForm({
   // какой код сейчас «включён» (применён или из ссылки) и для какой корзины он уже не подошёл — без повторных запросов
   const [promoActive, setPromoActive] = useState<string | null>(promo?.initial ?? null);
   const [promoFailedFor, setPromoFailedFor] = useState<string | null>(null);
+  const [priceChange, setPriceChange] = useState<(PriceChange & { key: string }) | null>(null);
   const sending = useRef(false);
   // S1а: ключ идемпотентности заказа — один на открытие страницы (двойной тап и повтор запроса → тот же заказ)
   const idemKey = useRef<string | null>(null);
@@ -161,16 +173,22 @@ export function CheckoutForm({
           paidBooks: v2.ownedBooks ? v2.paidBooks : v2.owned?.includes(sku) ? 0 : v2.paidBooks,
           ...(v2.ownedBooks ? { owned: v2.ownedBooks } : {}),
           community: community ? { ref: community.ref, pct: COMMUNITY_PCT } : null,
+          ...rodInputs(rod),
         })
       : null;
   // Л1f: промокод взял позицию — итог из расчёта сервера (тот же quote, с правилами кода)
   const promoNow = promoState && promoState.plan === planId && promoState.community === (community?.code ?? null) ? promoState : null;
   const promoApplied = promoNow?.applied ? promoNow : null;
-  const total = promoApplied ? promoApplied.amountKzt : q ? q.amountKzt : (plan?.priceKzt ?? 0) + extras.filter((e) => chosen.includes(e.id)).reduce((s, e) => s + e.priceKzt, 0);
+  // П2: новая цена от сервера — пока выбор тот же; другой тариф или код считаются заново
+  const changeKey = `${planId}|${community?.code ?? ""}|${promoActive ?? ""}`;
+  const change = priceChange?.key === changeKey ? priceChange : null;
+  const quoted = promoApplied ? promoApplied.amountKzt : q ? q.amountKzt : (plan?.priceKzt ?? 0) + extras.filter((e) => chosen.includes(e.id)).reduce((s, e) => s + e.priceKzt, 0);
+  const total = change ? change.nowKzt : quoted;
   const discount = !promoApplied && q?.lines[0]?.discountKzt ? q.lines[0] : null;
   // Т3: зачёт (повышение тарифа / печать после цифры) — отдельной строкой, код общины на остаток — своей
   const credit = discount?.creditKzt ?? 0;
-  const restDiscount = discount ? discount.discountKzt - credit : 0;
+  const rodCredit = discount?.rodCreditKzt ?? 0;
+  const restDiscount = discount ? discount.discountKzt - credit - rodCredit : 0;
   const creditLabel = discount?.rule === "upgrade" ? t("pay.credit.upgrade") : t("pay.credit.digital");
 
   async function applyCode() {
@@ -285,11 +303,23 @@ export function CheckoutForm({
                 ...(community ? { code: community.code } : {}),
                 ...(promoState?.applied && promoState.plan === plan.id ? { promo: promoState.input } : {}),
                 ...(recordHref ? { from: "record" } : {}),
+                ...expects(rod || recheck, total),
               }
             : { plan: plan.id, extras: chosen },
         ),
       });
       const data = (await res.json().catch(() => ({}))) as { orderId?: string; message?: string; redirectUrl?: string | null };
+      const changed = priceChangeOf(res.status, data);
+      if (changed) {
+        // П2: оплаты не было — показать новую цену; строки скидок и промокод пересчитать, новая попытка — новый заказ
+        setPriceChange({ ...changed, key: changeKey });
+        if (promoState) setPromoState(null);
+        idemKey.current = null;
+        router.refresh();
+        sending.current = false;
+        setBusy(false);
+        return;
+      }
       if (!res.ok || !data.orderId) throw new Error(data.message ?? t("pay.err.order"));
       if (data.redirectUrl) {
         // S1а: страница оплаты провайдера (демо в режиме redirect) — туда и обратно
@@ -308,6 +338,11 @@ export function CheckoutForm({
       router.push(`/extras/${token}?paid=1`);
     } catch (e) {
       setError(e instanceof Error ? e.message : t("pay.err.order"));
+      if (rod) {
+        // Р6б: скидку или зачёт могли занять в другой вкладке — показать новую цену, а новая попытка — новый заказ
+        idemKey.current = null;
+        router.refresh();
+      }
       sending.current = false;
       setBusy(false);
     }
@@ -503,8 +538,19 @@ export function CheckoutForm({
         )}
         {discount && restDiscount > 0 && (
           <p className="flex items-baseline justify-between text-sm">
-            <span className="text-ink-soft">{discount.rule === "second_book" ? t("pay.secondBook") : t("pay.community.label")}</span>
+            <span className="text-ink-soft">{discount.rule === "second_book" ? t("pay.secondBook") : discount.rule === "rod" ? t("pay.rod.book") : t("pay.community.label")}</span>
             <span className="text-jade">−{formatKzt(restDiscount)}</span>
+          </p>
+        )}
+        {refundNote && discount?.rule === "second_book" && restDiscount > 0 && (
+          <p className="text-sm text-ink-soft" data-testid="second-book-refund">
+            {t("pay.secondBook.refund")}
+          </p>
+        )}
+        {rodCredit > 0 && (
+          <p className="flex items-baseline justify-between text-sm" data-testid="rod-credit-line">
+            <span className="text-ink-soft">{t("pay.rod.credit")}</span>
+            <span className="text-jade">−{formatKzt(rodCredit)}</span>
           </p>
         )}
         {promoApplied && promoApplied.discountKzt > 0 && (
@@ -513,17 +559,18 @@ export function CheckoutForm({
             <span className="text-jade">−{formatKzt(promoApplied.discountKzt)}</span>
           </p>
         )}
+        {change && <PriceChanged change={change} t={t} v3={v3} />}
         <p className="flex items-baseline justify-between">
           <span className="text-ink-soft">{t("pay.total")}</span>
-          <span className={c.total}>{formatKzt(total)}</span>
+          <span className={c.total} data-testid="checkout-total">{formatKzt(total)}</span>
         </p>
         <button data-testid="checkout-pay"
           type="button"
           onClick={pay}
-          disabled={busy || !plan}
+          disabled={busy || !plan || (change !== null && promoStale)}
           className={c.primary}
         >
-          {busy ? t("pay.processing") : t("pay.payDemo")}
+          {busy ? t("pay.processing") : change ? t("pay.price.pay", { price: formatKzt(change.nowKzt) }) : t("pay.payDemo")}
         </button>
         <p className="text-center text-sm text-muted">{t("pay.demoShort")}</p>
         {error && (

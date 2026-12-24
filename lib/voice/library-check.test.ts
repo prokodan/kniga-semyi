@@ -1,11 +1,11 @@
-// Г2: voice-library — после синтеза дубль фразы не по-русски проверяется; не прошёл — новый дубль в тот же слот, до 3
+// Г2: voice-library — после синтеза дубль фразы не по-русски проверяется; не прошёл — новый дубль в тот же слот, до 5
 // попыток; итог по языкам; «только проверка» без синтеза. Слух проверки подменён (в mock файлы тихие).
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({})); // в тестах нет сборки Next с условием react-server
 
 import { getAiStore } from "@/lib/ai";
 import type { MemoryStore } from "@/lib/ai/store";
-import { RETAKE_STRIDE } from "./check";
+import { CHECK_ATTEMPTS, CHECK_RULES, RETAKE_STRIDE } from "./check";
 import type { HearFn } from "./check-run";
 import { runCheckBatch, runLibraryBatch, type BatchResult } from "./library-job";
 import { libraryTexts } from "./library-texts";
@@ -68,17 +68,17 @@ describe("Г2 voice-library: проверка и повтор", () => {
     expect(old.check_note).toMatch(/язык: ru вместо en/);
   });
 
-  it("не прошёл все 3 попытки — фраза «не прошла», запуск заканчивается, синтезов ровно 3", async () => {
+  it("не прошёл все попытки — фраза «не прошла», запуск заканчивается, синтезов ровно CHECK_ATTEMPTS", async () => {
     const hear: HearFn = async () => ({ text: "Speak warmly and slowly. " });
     const before = ttsCalls();
     const r = await runAll([EN.key], hear);
     expect(r.job.status).toBe("done");
     expect(r.job.message).toMatch(/Не прошли автопроверку/);
     expect(r.job.checks?.en).toMatchObject({ phrases: 1, okFirst: 0, okRetry: 0, failed: 1, takesFailed: 1 });
-    expect(ttsCalls() - before).toBe(3);
+    expect(ttsCalls() - before).toBe(CHECK_ATTEMPTS);
     // следующий запуск не синтезирует слот заново (попытки слота исчерпаны), только «Синтезировать заново» — новый раунд
     const again = await runAll([EN.key], hear);
-    expect(ttsCalls() - before).toBe(3);
+    expect(ttsCalls() - before).toBe(CHECK_ATTEMPTS);
     expect(again.job.checks?.en?.failed).toBe(1);
   });
 
@@ -135,5 +135,69 @@ describe("Г2 voice-library: проверка и повтор", () => {
     // в пачке — не больше одной неудачной проверки (дальше пачка не тратит время на распознавание)
     expect(hear.mock.calls.length).toBeLessThanOrEqual(6);
     expect(r.job.message).toMatch(/Не проверено \(распознавание недоступно\): 6/);
+  });
+});
+
+describe("[П3] на слух, тембр, прежние правила", () => {
+  const LOVE = TEXTS.find((t) => t.ref === "en:love-03" && t.text.includes("toi"))!; // «…your wedding like — your toi?»
+
+  /** Дубль, проверенный прежними правилами: итог и заметка есть, версии правил нет. */
+  const asBefore = async (hash: string, note: string, f0?: number) => {
+    await store.setCheck(hash, { check_status: "fail", check_score: null, check_note: note });
+    await store.updateClip(hash, { audio: f0 ? { f0 } : {} });
+  };
+
+  it("не совпало только культурное слово — «на слух»: не брак, повтора нет, в прод сам не едет", async () => {
+    const before = ttsCalls();
+    const r = await runAll([LOVE.key], async (c) => ({ text: c.synth_text.replace("toi", "twiila") }));
+    expect(ttsCalls() - before).toBe(1);
+    expect(r.job.status).toBe("done");
+    expect(r.job.checks?.en).toMatchObject({ phrases: 1, listen: 1, takesListen: 1, failed: 0, pending: 0 });
+    expect(r.job.message).toMatch(/Проверить на слух \(культурные слова\): 1/);
+    const clip = store.clips.get((await row(LOVE.key)).takes[0]!)!;
+    expect(clip.check_status).toBe("fail"); // voice-promote берёт только ok
+    expect(clip.check_note).toMatch(/^на слух: культурное слово: toi → twiila · распознано: /);
+    const only = await runCheckBatch({ hashes: [clip.hash] }, store);
+    expect(only).toMatchObject({ checked: 0, left: 0, byLang: { en: { takes: 1, fail: 0, listen: 1 } } });
+    expect(only.listen).toMatchObject([{ ref: "en:love-03" }]);
+  });
+
+  it("брак по прежним правилам перепроверяется по заметке — без распознавания и без синтеза", async () => {
+    await runAll([KK.key], async (c) => ({ text: c.synth_text }));
+    const hash = (await row(KK.key)).takes[0]!;
+    await asBefore(hash, `совпадение 60 % · распознано: «${KK.text}»`);
+    const hear = vi.fn<HearFn>(async () => ({ text: "" }));
+    const before = ttsCalls();
+    const r = await runAll([KK.key], hear);
+    expect(hear).not.toHaveBeenCalled();
+    expect(ttsCalls()).toBe(before);
+    expect(r.job.checks?.kk).toMatchObject({ okFirst: 1, failed: 0 });
+    expect(store.clips.get(hash)!.audio).toMatchObject({ check_v: CHECK_RULES });
+  });
+
+  it("слот ушёл на повтор зря: первая попытка по нынешним правилам прошла — слот возвращается к ней", async () => {
+    await runAll([EN.key], async (c) => ({ text: c.take < RETAKE_STRIDE ? "Привет" : c.synth_text }));
+    const second = (await row(EN.key)).takes[0]!;
+    const first = [...store.clips.values()].find((c) => c.text === EN.text && c.take === 0)!.hash;
+    await asBefore(first, `совпадение 70 % · распознано: «${EN.text}»`);
+    await asBefore(second, "совпадение 40 % · распознано: «Something else entirely»");
+    const before = ttsCalls();
+    const r = await runAll([EN.key], async () => ({ text: "" }));
+    expect(ttsCalls()).toBe(before);
+    expect((await row(EN.key)).takes[0]).toBe(first);
+    expect(r.job.checks?.en).toMatchObject({ okFirst: 1, failed: 0 });
+  });
+
+  it("голос съехал в мужской: слова верные, но дубль — брак; норма уточнилась — вывод пересматривается", async () => {
+    await runAll([EN.key, KK.key], async (c) => ({ text: c.synth_text }));
+    const [low, fine] = [(await row(KK.key)).takes[0]!, (await row(EN.key)).takes[0]!];
+    await store.updateClip(low, { voice: "Gacrux", audio: { f0: 112, check_v: CHECK_RULES } });
+    await store.updateClip(fine, { voice: "Gacrux", audio: { f0: 188, check_v: CHECK_RULES } });
+    const r = await runCheckBatch({ hashes: [low, fine] }, store);
+    expect(r).toMatchObject({ checked: 1, left: 0, norm: 141, byLang: { kk: { fail: 1, pitch: 1 }, en: { ok: 1 } } });
+    expect(store.clips.get(low)!.check_note).toMatch(/^тембр: 112 Гц при норме диктора 141 Гц/);
+    // тон в норме — брак снимается без распознавания
+    await store.updateClip(low, { audio: { f0: 180, check_v: CHECK_RULES } });
+    expect((await runCheckBatch({ hashes: [low, fine] }, store)).byLang.kk).toMatchObject({ ok: 1, fail: 0 });
   });
 });

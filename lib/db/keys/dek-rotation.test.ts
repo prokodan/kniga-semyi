@@ -211,6 +211,30 @@ describe("#1045 задание keys.dek_rotate", () => {
     expect(isDekRotatePayload(r3.then![0]!.payload!)).toBe(true);
   });
 
+  it("Р5д: тексты под ключом семьи (подсказки Рода) перешифровываются до удаления старой версии; остались под старой — версия жива, повтор позже", async () => {
+    const { files, keys, keyStore, c } = setup();
+    await keys.forWrite(A);
+    await keys.rotate(A);
+    c.add(DEK_GRACE_MS + 1);
+    const seen: { family: string; version: number; alive: number }[] = [];
+    let left = 1;
+    const deps = {
+      store: files,
+      keyStore,
+      keys,
+      texts: async (family: string, version: number) => (seen.push({ family, version, alive: (await keyStore.versions(family)).length }), left),
+    };
+    const busy = await runDekRotate(deps, { family: A, phase: "final" }, ctx(c));
+    expect(busy.note).toMatchObject({ texts: 1 });
+    expect(busy.note).not.toHaveProperty("done");
+    expect(busy.then![0]).toMatchObject({ payload: { family: A, phase: "final" }, runAt: c.now() + DEK_RETRY_MS });
+    expect((await keyStore.versions(A)).length).toBe(2);
+
+    left = 0;
+    expect((await runDekRotate(deps, { family: A, phase: "final" }, ctx(c))).note).toMatchObject({ done: 1, dropped: 1 });
+    expect(seen).toEqual([{ family: A, version: 2, alive: 2 }, { family: A, version: 2, alive: 2 }]);
+  });
+
   it("страховка: семьи посреди ротации получают задание (bulk до окна, final после); дубль не считается", async () => {
     const { keys, keyStore, c } = setup();
     await keys.ensure(A);

@@ -20,7 +20,8 @@ import { addableLangs, langsLocked, withAddedLang } from "@/lib/payments/langs";
 import { BOOK_LANGS } from "@/lib/ai/types";
 import { effectiveBookLangs } from "@/lib/pipeline/langs";
 import { kickTranslations, saveLangConsent, saveLangOrder, writeBookLangs } from "../change";
-import { apiT, paymentText } from "@/app/api/_lib/t";
+import { apiT } from "@/app/api/_lib/t";
+import { paymentErrorResponse } from "@/app/api/_lib/pay-error";
 
 export const dynamic = "force-dynamic";
 
@@ -32,6 +33,8 @@ const Body = z.object({
   promo: z.string().max(40).optional(),
   /** Л8e: только расчёт с промокодом (итог на экране), заказ не создаётся */
   preview: z.boolean().optional(),
+  /** Сумма с экрана (rod_discount, price_recheck); другая — заказ не создаём: «обновите страницу» или 409 price_changed */
+  expectKzt: z.number().int().min(0).optional(),
 });
 
 const inFlight = new Map<string, Promise<unknown>>();
@@ -46,7 +49,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     if (!flagFor("lang_kk", fctx) || !flagFor("lang_change", fctx)) {
       return ok({ error: "forbidden", message: t("api.langs.addOff") }, 403);
     }
-    const { lang, agree, promo: code, preview } = Body.parse(await readJson(req));
+    const { lang, agree, promo: code, preview, expectKzt } = Body.parse(await readJson(req));
     const flags = { kk: true, any: flagFor("book_any_lang", fctx), tr: flagFor("lang_tr", fctx) };
     const before = effectiveBookLangs(family, flags);
     if (before.includes(lang) && !preview) return ok({ langs: before, queued: 0, repeated: true });
@@ -77,7 +80,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
     const run = (async () => {
       const langs = withAddedLang(before, lang);
       const pay = paymentsV2()
-        ? await buyLang({ familyId: family.id, token, lang, origin: new URL(req.url).origin, promo })
+        ? await buyLang({ familyId: family.id, token, lang, origin: new URL(req.url).origin, promo, expectKzt })
         : await checkoutLangDemo(saveLangOrder, { familyId: family.id, lang });
       const st = view.storyteller;
       await saveLangConsent({
@@ -100,7 +103,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ token: string 
       if (inFlight.get(key) === run) inFlight.delete(key);
     }
   } catch (e) {
-    if (e instanceof PaymentError) return errorResponse(new AccessError("bad_request", paymentText(t, e)));
+    if (e instanceof PaymentError) return paymentErrorResponse(t, e);
     return errorResponse(e);
   }
 }

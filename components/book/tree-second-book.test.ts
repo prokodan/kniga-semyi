@@ -43,9 +43,26 @@ describe("#1680 древо: скидку на вторую книгу обеща
     }
   });
 
+  it("И2 (books_nav): право оплаты есть, а скидки не будет — плательщик в адресе остаётся, обещания нет; скидка без права — наоборот", () => {
+    const full = sheet({ secondBookOffer: false, recordPayer: true });
+    expect(href(full)).toBe(`/start?from=family-link&${REST}`);
+    expect(full).not.toContain(PROMISE);
+    const own = sheet({ secondBookOffer: true, recordPayer: false }); // открыл чужую книгу, а вторая оплаченная будет у него самого
+    expect(href(own)).toBe(`/start?${REST}`);
+    expect(own).toContain(PROMISE);
+  });
+
   it("читатель (записывать нельзя) — ни кнопки, ни строки", () => {
     const html = sheet({ recordFrom: null, secondBookOffer: true });
     expect(html).not.toContain('data-testid="record-story"');
     expect(html).not.toContain(PROMISE);
+  });
+});
+
+describe("Р3а (family_tree): id человека в адресе /start", () => {
+  it("с флагом — person отдельно от from: есть и у того, кому скидки не дадут; без флага адрес прежний", () => {
+    expect(href(sheet({ recordPerson: true }))).toBe(`/start?${REST}&person=n1`);
+    expect(href(sheet({ recordPerson: true, secondBookOffer: true }))).toBe(`/start?from=family-link&${REST}&person=n1`);
+    expect(href(sheet({ recordPerson: false }))).toBe(`/start?${REST}`);
   });
 });

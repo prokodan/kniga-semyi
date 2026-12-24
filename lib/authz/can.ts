@@ -11,10 +11,12 @@ import {
   type FamilyRole,
   type Need,
   type OrgAction,
+  type OrgNeed,
   type RelativeAction,
   type ServiceAction,
   type Verdict,
 } from "./types";
+import type { OrgStatus } from "@/lib/types";
 
 /** Опасные действия (Р6): только владелец-аккаунт и код не старше 10 минут; оператор — по обращению. */
 export const DANGEROUS: ReadonlySet<FamilyAction> = new Set<FamilyAction>([
@@ -24,6 +26,7 @@ export const DANGEROUS: ReadonlySet<FamilyAction> = new Set<FamilyAction>([
   "export",
   "delete",
   "move",
+  "rod_manage",
 ]);
 
 /** Ссылка семьи у книги без владельца — переходный период (Р7): права как раньше, включая оплату. */
@@ -33,25 +36,78 @@ const LINK_LEGACY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "r
  * написания имён. Оплата, приглашения, новая ссылка, удаление, экспорт — аккаунт (владелец; соавтор — без оплаты и удаления).
  */
 const NARRATOR: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit"]);
-/** Соавтор (family_members.role = editor): всё рассказчика + опасные приглашения, новая ссылка, экспорт (со свежим кодом). */
-const COAUTHOR: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit", "manage_links", "manage_members", "export"]);
-const VIEWER: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read"]);
+/** Соавтор (family_members.role = editor): всё рассказчика + опасные приглашения, новая ссылка, экспорт (со свежим кодом); видит Род этой книги. */
+const COAUTHOR: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit", "manage_links", "manage_members", "export", "tree_family", "rod_read"]);
+/** Читатель: книга и древо семьи — из тех книг, куда он приглашён (Р3б). Рода читатель не видит (решение Данила 22.12). */
+const VIEWER: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "tree_family"]);
 /** Что может только владелец (без опасных): решает «войдите как владелец», а не «роли не хватает». */
 const OWNER_ONLY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["settings", "view_access_log", "kin_manage", ...DANGEROUS]);
 
 /** Оператор поддержки: действия без содержимого (ADR 0003 §2, AUTH.md §6–§7). */
 const OPERATOR_FAMILY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["manage_links", "transfer_owner", "delete"]);
-const OPERATOR_SERVICE: ReadonlySet<ServiceAction> = new Set<ServiceAction>(["service_view", "service_manage", "refund"]);
+const OPERATOR_SERVICE: ReadonlySet<ServiceAction> = new Set<ServiceAction>(["service_view", "service_manage", "refund", "orgs_view", "orgs_manage", "orgs_help"]);
 /** А5-1: сотрудник «Лаборатории» — обезличенные панели и инструменты команды; семей, денег и break-glass нет. */
 const LAB_SERVICE: ReadonlySet<ServiceAction> = new Set<ServiceAction>(["service_view", "lab"]);
 
 /** Фоновые задачи: конвейер, сборщик, удаление, переезд. */
 const SYSTEM_FAMILY: ReadonlySet<FamilyAction> = new Set<FamilyAction>(["read", "record", "edit", "delete", "move"]);
 
+type CenterActor = Extract<Actor, { kind: "center" }>;
+
+/** Прежний администратор АКНЦ (CENTER_PIN, staff center): ровно то, что у него было, — новые разделы только у аккаунтов. */
 const ORG_ADMIN: ReadonlySet<OrgAction> = new Set<OrgAction>(["org_view", "org_archive", "org_manage"]);
-// Волонтёр с KIOSK_PIN сегодня открывает и архив киоска (/kiosk/archive). ADR 0003 §2 говорит «архив — нет»;
-// поведение не меняем в рефакторинге — сужение в А5 за флагом (docs/AUTHZ.md §6).
-const VOLUNTEER: ReadonlySet<OrgAction> = new Set<OrgAction>(["kiosk", "org_archive"]);
+// Волонтёр с KIOSK_PIN сегодня открывает и архив киоска (/kiosk/archive): для АКНЦ так и остаётся (docs/v3/CENTERS.md §5.3).
+const PIN_VOLUNTEER: ReadonlySet<OrgAction> = new Set<OrgAction>(["kiosk", "org_archive", "kiosk_show"]);
+/** Ц1: волонтёр на планшете — запись и общий экран; архива с текстами нет. */
+const TABLET_VOLUNTEER: ReadonlySet<OrgAction> = new Set<OrgAction>(["kiosk", "kiosk_show"]);
+const TABLET: ReadonlySet<OrgAction> = new Set<OrgAction>(["kiosk_show"]);
+const ORG_STAFF: ReadonlySet<OrgAction> = new Set<OrgAction>(["org_view", "org_archive", "org_manage", "org_books", "org_elders", "org_stats", "org_help"]);
+/** РД-05, РД-14: деньги, ссылки, оформление, планшеты и люди — руководитель. Записывать может только планшет (kiosk — нет). */
+const ORG_MANAGER: ReadonlySet<OrgAction> = new Set<OrgAction>([
+  ...ORG_STAFF,
+  "org_links",
+  "org_money",
+  "org_brand",
+  "org_tablets",
+  "org_people",
+  "org_erase",
+  "org_leave",
+]);
+/** Админский режим команды: настроить центр; имён, книг, денег и обращений центра он не видит. */
+const ORG_SUPPORT: ReadonlySet<OrgAction> = new Set<OrgAction>(["org_view", "org_manage", "org_stats", "org_brand", "org_tablets", "org_people"]);
+/** Опасные действия руководителя — код не старше 10 минут, как опасные действия семьи (Р6). */
+export const ORG_DANGEROUS: ReadonlySet<OrgAction> = new Set<OrgAction>(["org_people", "org_erase", "org_leave"]);
+
+/**
+ * Ц1 (§5.5): что можно в центре по его состоянию — сверх роли. leaving: смотреть, править, передавать, выгружать, обращаться и
+ * дописывать начатое; новые книги (lib/centers/create.ts требует active), ссылки, счета, планшеты и старейшины закрыты.
+ */
+export const ORG_STATUS_ALLOWS: Readonly<Record<OrgStatus, ReadonlySet<OrgAction>>> = {
+  draft: new Set<OrgAction>(["org_view", "org_brand", "org_help"]),
+  review: new Set<OrgAction>(["org_view", "org_brand", "org_help"]),
+  declined: new Set<OrgAction>(["org_view", "org_help"]),
+  active: new Set<OrgAction>(ORG_ACTIONS),
+  // планшеты: отключить потерянный можно, пока он работает; новый не даёт завести хранилище (центр должен быть active)
+  leaving: new Set<OrgAction>(["org_view", "org_archive", "org_manage", "org_books", "org_stats", "org_help", "org_people", "org_tablets", "org_erase", "org_leave", "kiosk", "kiosk_show"]),
+  closed: new Set<OrgAction>(["org_view", "org_help"]),
+};
+
+function orgActions(actor: CenterActor): ReadonlySet<OrgAction> {
+  switch (actor.role) {
+    case "org_admin":
+      return ORG_ADMIN;
+    case "volunteer":
+      return actor.via === "tablet" ? TABLET_VOLUNTEER : PIN_VOLUNTEER;
+    case "org_tablet":
+      return TABLET;
+    case "org_staff":
+      return ORG_STAFF;
+    case "org_manager":
+      return ORG_MANAGER;
+    case "org_support":
+      return ORG_SUPPORT;
+  }
+}
 
 const isFamilyAction = (a: string): a is FamilyAction => (FAMILY_ACTIONS as readonly string[]).includes(a);
 const isOrgAction = (a: string): a is OrgAction => (ORG_ACTIONS as readonly string[]).includes(a);
@@ -60,12 +116,15 @@ const isServiceAction = (a: string): a is ServiceAction => (SERVICE_ACTIONS as r
 
 /**
  * Права внутри семьи — для ссылки и участника (то же, что can() S1б в lib/auth/roles.ts). narrator — у книги есть владелец
- * (флаг accounts_v1): ссылка = рассказчик; без него — переходный период, ссылка = прежние права редактора.
+ * (флаг accounts_v1): ссылка = рассказчик; без него — переходный период, ссылка = прежние права редактора. tree — владелец
+ * включил «показывать рассказчику древо семьи» (Р3б).
  */
-export type FamilyAccess = { via: "link"; narrator?: boolean } | { via: "account"; role: FamilyRole; fresh: boolean };
+export type FamilyAccess = { via: "link"; narrator?: boolean; tree?: boolean } | { via: "account"; role: FamilyRole; fresh: boolean };
 
 export function familyVerdict(a: FamilyAccess, action: FamilyAction): Verdict {
   if (action === "kin_ask") return "forbidden"; // В2a: вопрос родных — только по ссылке родных (actor kin)
+  // Р3б: древо семьи по ссылке — только у книги с владельцем и только если он включил; книги без владельца семьёй не бывают
+  if (a.via === "link" && action === "tree_family") return a.narrator && a.tree ? "ok" : "need_owner";
   if (a.via === "link") return (a.narrator ? NARRATOR : LINK_LEGACY).has(action) ? "ok" : "need_owner";
   if (a.role === "owner") return DANGEROUS.has(action) && !a.fresh ? "need_reauth" : "ok";
   const allowed = a.role === "editor" ? COAUTHOR : VIEWER;
@@ -74,18 +133,46 @@ export function familyVerdict(a: FamilyAccess, action: FamilyAction): Verdict {
   return OWNER_ONLY.has(action) || action === "pay" ? "need_owner" : "forbidden";
 }
 
+/** Книга у центра (или в его закрытом хранении): владельца-аккаунта нет. Владелец главнее строки центра (§3.4). */
+const heldByCenter = (f: FamilyRef): boolean => !f.ownerId && (f.center?.custody === "center" || f.center?.custody === "closed");
+const linkLocked = (f: FamilyRef): boolean => heldByCenter(f) && (f.center!.custody === "closed" || !f.center!.linkOpen);
+
+/**
+ * Ц1 (§5.2): роль центра × книга. Чужой центр, отвязанная и закрытая книга — нет. Род, родня, участники, древо, выгрузка, перенос и
+ * удаление книги — только семье: сюда они не попадают ни у одной роли.
+ */
+function onCenterBook(actor: CenterActor, action: FamilyAction, family: FamilyRef): Verdict {
+  const c = family.center;
+  if (!c || c.orgId !== actor.orgId) return "forbidden";
+  const custody = family.ownerId ? "family" : c.custody;
+  if (custody !== "center" && custody !== "family") return "forbidden";
+  const yes = (v: boolean): Verdict => (v ? "ok" : "forbidden");
+  switch (actor.role) {
+    case "org_admin":
+      return yes(action === "read" && c.showStaff);
+    case "org_manager":
+    case "org_staff":
+      // у центра — читать и править, у семьи — только читать; и то и другое — пока разрешён показ сотрудникам
+      return yes(c.showStaff && (action === "read" || (action === "edit" && custody === "center")));
+    case "volunteer":
+      if (custody !== "center" || (action !== "read" && action !== "record")) return "forbidden"; // РД-07
+      return yes(actor.via !== "tablet" || (Boolean(actor.bookId) && actor.bookId === family.id));
+    case "org_tablet": // общий экран идёт своим путём (kiosk_show)
+    case "org_support":
+      return "forbidden";
+  }
+}
+
 function onFamily(actor: Actor, action: FamilyAction, family: FamilyRef): Verdict {
   switch (actor.kind) {
     case "link":
-      return actor.familyId === family.id ? familyVerdict({ via: "link", narrator: actor.narrator === true }, action) : "forbidden";
+      // Ц1 (§5.6): книга у центра с закрытой ссылкой и книга в закрытом хранении по ссылке семьи не открываются
+      if (family.center && linkLocked(family)) return "forbidden";
+      return actor.familyId === family.id ? familyVerdict({ via: "link", narrator: actor.narrator === true, tree: family.narratorTree === true }, action) : "forbidden";
     case "member":
       return actor.familyId === family.id ? familyVerdict({ via: "account", role: actor.role, fresh: actor.fresh }, action) : "forbidden";
-    case "center": {
-      const own = Boolean(family.orgId) && family.orgId === actor.orgId;
-      if (!own) return "forbidden";
-      if (actor.role === "org_admin") return action === "read" && family.archiveConsent === true ? "ok" : "forbidden";
-      return action === "read" || action === "record" ? "ok" : "forbidden";
-    }
+    case "center":
+      return onCenterBook(actor, action, family);
     case "operator":
       return OPERATOR_FAMILY.has(action) ? "ok" : "forbidden";
     case "lab":
@@ -93,12 +180,14 @@ function onFamily(actor: Actor, action: FamilyAction, family: FamilyRef): Verdic
     case "superadmin":
       if (OPERATOR_FAMILY.has(action)) return "ok";
       // А5-1: «Перевезти семью» — суперадмин с причиной (содержимого не открывает; копирует задача system, А6)
-      if (action === "move") return "ok";
+      // Ц1 (§3.9): книга центра живёт в регионе центра — по одной её не возим
+      if (action === "move") return heldByCenter(family) ? "forbidden" : "ok";
       if (action === "read") return actor.grants.includes(family.id.toLowerCase()) ? "ok" : "need_grant";
       return "forbidden";
     case "relative":
       return "forbidden"; // В2b: родной по ссылке «Расскажите о…» — ни одного действия семьи
     case "system":
+      if (action === "move" && heldByCenter(family)) return "forbidden";
       return SYSTEM_FAMILY.has(action) ? "ok" : "forbidden";
     case "kin":
       // В2a: ссылка родных — одно право своей семьи; рассказов, книги, оплаты нет
@@ -111,12 +200,22 @@ function onRelative(actor: Actor, _action: RelativeAction, family: FamilyRef): V
   return actor.kind === "relative" && actor.familyId === family.id ? "ok" : "forbidden";
 }
 
-function onOrg(actor: Actor, action: OrgAction, org: string): Verdict {
-  if (actor.kind !== "center" || actor.orgId !== org) return "forbidden";
-  return (actor.role === "org_admin" ? ORG_ADMIN : VOLUNTEER).has(action) ? "ok" : "forbidden";
+function onOrg(actor: Actor, action: OrgAction, org: OrgNeed): Verdict {
+  const id = typeof org === "string" ? org : org.id;
+  if (actor.kind !== "center" || !id || actor.orgId !== id) return "forbidden";
+  if (!orgActions(actor).has(action)) return "forbidden";
+  // состояние центра знать обязаны все, кроме прежних входов АКНЦ (PIN и staff center): без него — закрыто
+  if (typeof org === "string") return actor.via === "pin" || actor.via === "staff" ? "ok" : "forbidden";
+  if (!ORG_STATUS_ALLOWS[org.status]?.has(action)) return "org_not_active";
+  return actor.role === "org_manager" && ORG_DANGEROUS.has(action) && !actor.fresh ? "need_reauth" : "ok";
 }
 
 function onService(actor: Actor, action: ServiceAction): Verdict {
+  // Ц1 (§5.4): «Оплачено» — только сотрудник, вошедший кодом; запасной PIN не подходит
+  if (action === "orgs_paid") {
+    if (actor.kind !== "superadmin" || actor.via !== "staff") return "forbidden";
+    return actor.fresh ? "ok" : "need_reauth";
+  }
   if (actor.kind === "superadmin") return "ok";
   if (actor.kind === "operator") return OPERATOR_SERVICE.has(action) ? "ok" : "forbidden";
   if (actor.kind === "lab") return LAB_SERVICE.has(action) ? "ok" : "forbidden";
@@ -138,5 +237,6 @@ export const VERDICT_MESSAGE: Record<Exclude<Verdict, "ok">, string> = {
   need_owner: "Это может сделать только владелец книги. Войдите в аккаунт владельца.",
   need_reauth: "Для этого действия подтвердите вход: мы отправим код ещё раз.",
   need_grant: "Данные семьи скрыты. Откройте доступ с причиной — запись попадёт в журнал.",
+  org_not_active: "Сейчас это действие для центра закрыто: центр ещё не подтверждён или закрывается.",
   forbidden: "У вашей роли нет прав на это действие.",
 };

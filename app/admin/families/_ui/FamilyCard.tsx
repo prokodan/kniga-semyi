@@ -84,7 +84,7 @@ function LabToggles({ f, returnTo, labAction, open }: { f: AdminFamily; returnTo
 
 /** А1е: раскрытие до суперадминки (А5) — причина обязательна, номер обращения без ПД. */
 /** S1а (флаг payments_v2): «Вернуть» оплаченный заказ orders — причина обязательна, права заказа снимаются. */
-function RefundForm({ p, returnTo, refundAction }: { p: FamilyPrice; returnTo: string; refundAction?: Action }) {
+function RefundForm({ p, returnTo, refundAction, secondBook }: { p: FamilyPrice; returnTo: string; refundAction?: Action; secondBook?: boolean }) {
   if (!refundAction || !p.order?.refundable) return null;
   return (
     <details className="disclosure text-sm">
@@ -105,8 +105,24 @@ function RefundForm({ p, returnTo, refundAction }: { p: FamilyPrice; returnTo: s
         <button type="submit" className="min-h-12 rounded-button border border-danger px-4 text-danger">
           {p.order.remainingKzt < p.amountKzt ? `Вернуть остаток ${formatKzt(p.order.remainingKzt)} и снять права` : "Вернуть и снять права"}
         </button>
+        {secondBook ? (
+          <label className="flex min-h-12 w-full items-center gap-2 text-ink-soft">
+            <input type="checkbox" name="net" value="yes" className="size-6 shrink-0" />
+            Вычет за скидку второй книги проверил. Без отметки сначала покажем сумму
+          </label>
+        ) : null}
       </form>
     </details>
+  );
+}
+
+/** Р6а: книгу возвращают, а зачёт за неё уже потрачен — сумму возврата решает оператор */
+function RodCreditNote({ p }: { p: FamilyPrice }) {
+  if (!p.rodCredit || !p.order?.refundable) return null;
+  return (
+    <p className="text-sm text-ink-soft">
+      Зачёт Рода {formatKzt(p.rodCredit.kzt)} уже потрачен в заказе № {p.rodCredit.number} — учтите это в сумме возврата за книгу.
+    </p>
   );
 }
 
@@ -321,6 +337,7 @@ export function FamilyCard({
   revealAction,
   reissueAction,
   refundAction,
+  secondBook,
   deleteAction,
   labsOpen = false,
   breakGlass = false,
@@ -334,6 +351,8 @@ export function FamilyCard({
   reissueAction?: ReissueAction;
   /** S1а: возврат заказа orders (флаг payments_v2) */
   refundAction?: Action;
+  /** П2 (#1055, флаг refund_second_book): первую книгу возвращаем за вычетом скидки второй — оператор подтверждает сумму */
+  secondBook?: boolean;
   /** S2d: удаление по обращению (флаг accounts_v1) */
   deleteAction?: Action;
   /** #871: блок «Флаги семьи» раскрыт (после действия с флагом этой семьи) */
@@ -359,7 +378,7 @@ export function FamilyCard({
         </Badge>
       </div>
       <p className="flex flex-wrap gap-x-3 text-sm text-ink-soft">
-        <span>{f.source === "kiosk" ? "киоск АКНЦ" : "сами (/start)"}</span>
+        <span>{f.place ?? "сами (/start)"}</span>
         {f.isDemo ? <span className="text-warning">демо</span> : null}
         {f.revealed ? <span className="text-warning">🔓 данные открыты (журнал доступа)</span> : null}
         {f.open && f.pseudo ? <span className="font-mono text-muted">{f.pseudo}</span> : null}
@@ -390,7 +409,8 @@ export function FamilyCard({
           <span className="text-muted">не выбран</span>
         )}
       </p>
-      {f.price ? <RefundForm p={f.price} returnTo={returnTo} refundAction={refundAction} /> : null}
+      {f.price ? <RodCreditNote p={f.price} /> : null}
+      {f.price ? <RefundForm p={f.price} returnTo={returnTo} refundAction={refundAction} secondBook={secondBook} /> : null}
       {f.price ? <PartialRefundForm p={f.price} returnTo={returnTo} refundAction={refundAction} /> : null}
       {f.addons.length > 0 ? (
         <p className="text-sm">
@@ -405,7 +425,7 @@ export function FamilyCard({
       ) : null}
       {f.addons.map((a, i) => (
         <Fragment key={i}>
-          <RefundForm p={a} returnTo={returnTo} refundAction={refundAction} />
+          <RefundForm p={a} returnTo={returnTo} refundAction={refundAction} secondBook={secondBook} />
           <PartialRefundForm p={a} returnTo={returnTo} refundAction={refundAction} />
         </Fragment>
       ))}

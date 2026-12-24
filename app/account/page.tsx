@@ -14,6 +14,10 @@ import { EntryShellV3 } from "@/app/_ui/EntryShellV3";
 import { AccountPageNav } from "@/components/account-nav/AccountPageNav";
 import { ENTRY_V3 } from "@/app/_ui/entry-v3";
 import { designV3 } from "@/lib/flags/preview";
+import { accountBooks, booksNavOn } from "@/lib/account/books";
+import { MyBooks } from "./_ui/MyBooks";
+import { ownBooks } from "@/lib/account/rod-books";
+import { familyTreeBooks } from "@/lib/account/family-tree";
 
 export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
@@ -99,16 +103,22 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
   const me = await requireAccount("/account");
   const sp = await searchParams;
   const { t } = await getT();
-  const [masked, books, bouncedAt, remote] = await Promise.all([
+  // Р2б (флаг books_nav): книги, прогресс и «Начать новую книгу» — готовым ответом lib/account/books.ts; без флага — как было
+  const booksNav = booksNavOn();
+  const [masked, mine, books, bouncedAt, elsewhere] = await Promise.all([
     me.service.maskedEmail(me.accountId),
-    me.service.myFamilies(me.accountId),
+    accountBooks(me),
+    booksNav ? [] : me.service.myFamilies(me.accountId),
     me.service.emailBouncedAt(me.accountId).catch(() => null),
     // А6-2 (#1114 п. 1, флаг regions_v1): книги этой почты в других регионах — подписанным запросом, без содержимого
-    me.service
-      .emailHmacOf(me.accountId)
-      .then((h) => (h ? otherRegionBooks(h) : []))
-      .catch((): RemoteBook[] => []),
+    booksNav
+      ? []
+      : me.service
+          .emailHmacOf(me.accountId)
+          .then((h) => (h ? otherRegionBooks(h) : []))
+          .catch((): RemoteBook[] => []),
   ]);
+  const remote = mine?.elsewhere ?? elsewhere;
   const links = await Promise.all(books.map((b) => memberLinkToken(b.family_id, me.accountId).catch(() => null)));
   // А-шапка (#1663, флаг account_nav): «Покупки» и «Настройки» — свои страницы; напоминания переехали в «Настройки»
   const nav = flag("account_nav");
@@ -118,6 +128,10 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
   // #1079: скидка на ещё одну книгу — от книги, где вы владелец (плательщик); список — новыми сверху
   const ownIdx = books.findIndex((b) => b.role === "owner");
   const moreHref = ownIdx >= 0 && links[ownIdx] ? `/start?from=${links[ownIdx]}` : "/start";
+  // Р3в (флаг family_tree): «Как связаны книги» — когда своих книг две и больше
+  // Р5в (rod_v1): «Ваш Род: позвать родню» — у владельца хотя бы одной книги
+  const rodShown = flag("rod_v1") && (await ownBooks(me).catch(() => [])).length > 0;
+  const linksShown = (await familyTreeBooks(me).catch(() => [])).length > 1;
   const v3 = await designV3();
   const c = v3 ? V3 : LEGACY;
   const body = (
@@ -155,7 +169,9 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
         {t("account.inviteCode")}
       </Link>
 
-      {books.length === 0 ? (
+      {mine && mine.books.length > 0 ? (
+        <MyBooks data={mine} c={c} />
+      ) : books.length === 0 ? (
         <section className={c.card}>
           <p className={c.text}>{t("account.empty")}</p>
           <p className={c.soft}>
@@ -199,6 +215,18 @@ export default async function AccountPage({ searchParams }: { searchParams: Sear
             </Link>
           </li>
         </ul>
+      )}
+
+      {linksShown && (
+        <Link href="/account/links" className={c.secondary} data-testid="account-links-link">
+          {t("fl.link")}
+        </Link>
+      )}
+
+      {rodShown && (
+        <Link href="/account/rod" className={c.secondary} data-testid="account-rod-link">
+          {t("rod.link")}
+        </Link>
       )}
 
       {remote.length > 0 && (

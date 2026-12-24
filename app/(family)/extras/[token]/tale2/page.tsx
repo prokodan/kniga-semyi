@@ -33,7 +33,7 @@ export default async function Tale2Page({ params }: { params: Promise<{ token: s
   const ctx = { familyId: view.family.id, labs: view.family.labs, source: view.family.source };
   if (!flagFor("tales_v2", ctx)) redirect(`/extras/${token}`);
   // D1: покупка — только в допах («Оформить в допах →»), «назад» — к «Сказкам и историям»
-  const tale = await getTaleView(view.family.id, "tale2");
+  const tale = await getTaleView(view.family.id, "tale2", { token });
   const ko = uiHasKorean(familyShowLangs(view.family));
   const v3 = await designV3For(view.family);
   const { t } = await getT();

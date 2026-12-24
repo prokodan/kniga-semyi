@@ -8,6 +8,7 @@
 // Л3c: библиотека — на пяти языках (ru, kk, ko, en, uk). Раздел 2 — страница прослушивания: фильтр по языку и слою
 // (?lang=ko&layer=question), «▶ подряд» по показанным фразам и «👎 плохо» → карточка в «Решениях» (/admin/languages/decisions).
 // Окружение — то, где открыта страница: прод — база прода, превью / staging — база staging (у каждой своя библиотека).
+import { Suspense, type ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -26,9 +27,9 @@ import { getVoiceStore } from "@/lib/voice/store";
 import { auditionView, fileOf, libraryView } from "@/lib/voice/synth";
 import { isLab, isAdminConfigured } from "../ai/_lib/session";
 import { familiesWithWords, familyWordsView, voiceCost, type FamilyWithWords, type VoiceCost, type WordView } from "./_lib/data";
-import { checkHeard, checkReason } from "@/lib/voice/check";
+import { checkHeard, checkReason, isListen } from "@/lib/voice/check";
 import { issueLabels, JUDGE_LOW } from "@/lib/voice/judge";
-import { BAD_MARKS, filterItems, filterQuery, hasFailedCheck, hasLowJudge, LISTEN_LANG_NAMES, LISTEN_LAYERS, listenCounts, listenFilter } from "./_lib/listen";
+import { BAD_MARKS, filterItems, filterQuery, hasByEar, hasFailedCheck, hasLowJudge, LISTEN_LANG_NAMES, LISTEN_LAYERS, listenCounts, listenFilter } from "./_lib/listen";
 import { chooseVoiceAction, fillWordsAction, markBadAction, regenerateAction, saveStyleAction, upgradeAudioAction } from "./actions";
 import { CandidateRunner, MeasureButton } from "./_ui/CandidateRunner";
 import { LibraryRunner } from "./_ui/LibraryRunner";
@@ -56,6 +57,21 @@ const KIND: Record<string, string> = {
 const KIND_EVENT: Record<string, string> = { library: "из библиотеки", live: "живой синтез", mixed: "библиотека + живое" };
 const REASON: Record<string, string> = { timeout: "синтез не готов за 8 с", failed: "синтез упал", network: "файл не скачался", error: "ошибка" };
 
+/**
+ * #1728: фраз библиотеки больше 1300 (шесть языков), у каждой две формы, список и три дубля. Данные страницы для React шли одним
+ * куском после всей разметки: пока браузер не нарисует последнюю карточку, не работала ни одна кнопка («Сохранить» у слова семьи).
+ * Карточки отдаём кусками и после остальной страницы: она приходит и оживает, не дожидаясь библиотеки.
+ */
+const CARDS_AT_ONCE = 20;
+
+/** Пауза перед куском, мс: первый ждёт, пока уйдёт остальная страница, дальше куски идут по очереди (вся библиотека — ≈ 0,8 с) */
+const CARDS_WAIT = { first: 100, step: 10 };
+
+async function LaterCards<T>({ list, turn, card }: { list: readonly T[]; turn: number; card: (item: T) => ReactNode }) {
+  await new Promise((next) => setTimeout(next, CARDS_WAIT.first + turn * CARDS_WAIT.step));
+  return <>{list.map(card)}</>;
+}
+
 /** Перцентиль отсортированного массива */
 const pct = (sorted: readonly number[], q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]!;
 
@@ -75,7 +91,7 @@ function AudioFacts({ audio, bytes }: { audio: Record<string, unknown> | null; b
   );
 }
 
-export default async function VoicePage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; family?: string; lang?: string; layer?: string; check?: string; judge?: string; sort?: string }> }) {
+export default async function VoicePage({ searchParams }: { searchParams: Promise<{ ok?: string; err?: string; family?: string; lang?: string; layer?: string; check?: string; ear?: string; judge?: string; sort?: string }> }) {
   if (!isAdminConfigured() || !(await isLab())) redirect("/admin");
   const sp = await searchParams;
   const store = getVoiceStore();
@@ -139,10 +155,11 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
 
   // Л3c: фильтр «язык × слой» — только что показано в разделе 2 (счётчики, «единый голос», сравнение — по всей библиотеке)
   const filter = listenFilter(sp);
-  const filtered = Boolean(filter.lang || filter.layer || filter.failedCheck || filter.lowJudge || filter.worstFirst);
+  const filtered = Boolean(filter.lang || filter.layer || filter.failedCheck || filter.byEar || filter.lowJudge || filter.worstFirst);
   const shown = filterItems(items, filter);
   const counts = listenCounts(items);
   const failedChecks = items.filter(hasFailedCheck).length;
+  const byEar = items.filter(hasByEar).length;
   const lowJudges = items.filter(hasLowJudge).length; // Г4
   const query = filterQuery(filter);
   /** Файл дубля, который играет продукт: выбранный, не выбран — первый */
@@ -168,7 +185,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
             url: c?.status === "ready" && c.path ? (takeUrls.get(c.path) ?? null) : null,
             via: c?.status === "ready" ? providerLabel(c) : null,
             viaKey: clipProvider(c),
-            check: c?.check_status ? { status: c.check_status, reason: checkReason(c.check_note), heard: checkHeard(c.check_note) } : null,
+            check: c?.check_status ? { status: isListen(c) ? ("listen" as const) : c.check_status, reason: checkReason(c.check_note), heard: checkHeard(c.check_note) } : null,
             // Г4: оценка «звучит как носитель» и значки проблем (пояснения судьи — во всплывающей подсказке)
             judge:
               typeof c?.judge_native === "number"
@@ -204,6 +221,16 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
       </form>
     </Card>
   );
+
+  const cards = (list: typeof items) =>
+    Array.from({ length: Math.ceil(list.length / CARDS_AT_ONCE) }, (_, i) => {
+      const part = list.slice(i * CARDS_AT_ONCE, (i + 1) * CARDS_AT_ONCE);
+      return (
+        <Suspense key={part[0]!.key} fallback={null}>
+          <LaterCards list={part} turn={i} card={itemCard} />
+        </Suspense>
+      );
+    });
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-4 px-4 py-6">
@@ -440,6 +467,11 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
               <input type="checkbox" name="check" value="fail" defaultChecked={Boolean(filter.failedCheck)} className="size-5" />
               не прошли проверку · {failedChecks}
             </label>
+            {/* [П3]: брака нет, не совпало только культурное слово (Nauryz, toi, asyandi…) — решает ухо */}
+            <label className="flex min-h-12 items-center gap-2 text-sm">
+              <input type="checkbox" name="ear" value="1" defaultChecked={Boolean(filter.byEar)} className="size-5" />
+              проверить на слух · {byEar}
+            </label>
             {/* Г4: оценка модели «звучит как носитель» — только подсказка, решение за вашим ухом */}
             <label className="flex min-h-12 items-center gap-2 text-sm">
               <input type="checkbox" name="judge" value="low" defaultChecked={Boolean(filter.lowJudge)} className="size-5" />
@@ -460,7 +492,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
           </form>
           <p className="mt-2 text-sm text-muted" data-listen-shown={shown.length}>
             Показано фраз: <b>{shown.length}</b> из {items.length}
-            {filtered ? ` · ${filter.lang ? LISTEN_LANG_NAMES[filter.lang] : "все языки"} · ${filter.layer ? (KIND[filter.layer] ?? filter.layer) : "все слои"}${filter.failedCheck ? " · не прошли проверку" : ""}${filter.lowJudge ? ` · оценка ≤ ${JUDGE_LOW}` : ""}${filter.worstFirst ? " · худшие сверху" : ""}` : ""}. «👎 Плохо» у фразы
+            {filtered ? ` · ${filter.lang ? LISTEN_LANG_NAMES[filter.lang] : "все языки"} · ${filter.layer ? (KIND[filter.layer] ?? filter.layer) : "все слои"}${filter.failedCheck ? " · не прошли проверку" : ""}${filter.byEar ? " · проверить на слух" : ""}${filter.lowJudge ? ` · оценка ≤ ${JUDGE_LOW}` : ""}${filter.worstFirst ? " · худшие сверху" : ""}` : ""}. «👎 Плохо» у фразы
             заводит карточку в{" "}
             <Link href="/admin/languages/decisions" className="underline underline-offset-4">
               «Решениях»
@@ -472,7 +504,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
           </div>
         </Card>
         <div className="flex flex-col gap-2" data-library-group="main">
-          {groups.main.map(itemCard)}
+          {cards(groups.main)}
         </div>
         {groups.sync.length ? (
           <div className="flex flex-col gap-2" data-library-group="sync">
@@ -481,7 +513,7 @@ export default async function VoicePage({ searchParams }: { searchParams: Promis
               Короткие фразы очереди звука (флаг voice_sync, #776): звучат, пока готовится ответ, — не больше двух за ожидание. Отдельно от прежних
               фраз-ожиданий выше, чтобы выбирать дубли осознанно. Цель — не длиннее ≈ 1,5 с: проверьте на слух.
             </p>
-            {groups.sync.map(itemCard)}
+            {cards(groups.sync)}
           </div>
         ) : null}
       </Section>

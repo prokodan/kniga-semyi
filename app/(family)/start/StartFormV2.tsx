@@ -190,7 +190,10 @@ export function StartFormV2({
   signedIn = false,
   google = false,
   payer,
+  person,
+  rod,
   org,
+  link,
   v3Start,
 }: {
   prefill?: StartPrefill;
@@ -210,8 +213,14 @@ export function StartFormV2({
   google?: boolean;
   /** #997 (payments_v2): ссылка семьи-плательщика («Записать книгу для ещё одного родственника») — уходит в POST /api/families как `payer` */
   payer?: string | undefined;
+  /** Р3а (флаг family_tree): id человека древа с кнопки «Записать историю …» — уходит в POST /api/families как `person` */
+  person?: string | undefined;
+  /** Р5в (флаг rod_v1): токен ссылки-приглашения в Род: книга привязана к почте — дальше /rod/<токен>, отправить запрос */
+  rod?: string | undefined;
   /** Л3 (#1185, флаг accounts_v1): код центра из ссылки-приглашения (/start?center=akcc) — уходит в POST /api/families как `org` */
   org?: string | undefined;
+  /** Ц7 (флаг centers_v1): пришли по ссылке центра — подарок или скидка общины; сама ссылка в cookie, сюда — только её вид */
+  link?: "gift" | "community" | undefined;
   /** Л1c (флаг start_v3): карточка «Как будет устроена книга»; нет — прежние три вопроса */
   v3Start?: StartV3Props | undefined;
 }) {
@@ -395,7 +404,7 @@ export function StartFormV2({
       draft.clear();
       // S1б: с почтой — сразу код (ввёл — владелец); без почты — к книге, как раньше
       if (ownerEmail && data.token) return setCreated({ url: data.url, token: data.token });
-      router.push(`${data.url}?new=1`);
+      router.push(rod && signedIn ? `/rod/${rod}` : `${data.url}?new=1`);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("start.err.create"));
       setBusy(false);
@@ -412,13 +421,13 @@ export function StartFormV2({
           token={created.token}
           initialEmail={email.trim()}
           autoSend
-          next={`${created.url}?new=1`}
+          next={rod ? `/rod/${rod}` : `${created.url}?new=1`}
           skip={{ href: `${created.url}?new=1`, label: t("start.created.skip") }}
         />
         {google && (
           <div className="flex flex-col gap-3">
             <p className={k.or}>{t("google.or")}</p>
-            <GoogleButton purpose="claim" token={created.token} next={`${created.url}?new=1`} label={t("google.confirm")} testId="start-owner-google" />
+            <GoogleButton purpose="claim" token={created.token} next={rod ? `/rod/${rod}` : `${created.url}?new=1`} label={t("google.confirm")} testId="start-owner-google" />
           </div>
         )}
       </section>
@@ -429,7 +438,9 @@ export function StartFormV2({
     <form ref={formRef} onSubmit={(e) => void onSubmit(e)} onChange={draft.save} className="flex flex-col gap-6" data-start="v2">
       {invite && <input type="hidden" name="invite" value={invite} />}
       {payer && <input type="hidden" name="payer" value={payer} />}
+      {person && <input type="hidden" name="person" value={person} />}
       {org && <input type="hidden" name="org" value={org} />}
+      {link && <input type="hidden" name="link" value={link} />}
 
       <Step n={n.who} k={k} title={t("start.block.who")}>
         <label className={k.label}>

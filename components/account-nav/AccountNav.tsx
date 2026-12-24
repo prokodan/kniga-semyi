@@ -4,6 +4,7 @@
 import { initialOf } from "@/lib/account/profile";
 import { navHrefs, navState, type NavState } from "@/lib/account/nav";
 import { accountsOn, authService, currentAccount } from "@/lib/auth/server";
+import { centerChoices } from "@/lib/centers/members";
 import { flag } from "@/lib/flags";
 import { AccountMenu, LoginLink, SaveBook } from "./AccountMenu";
 
@@ -39,7 +40,7 @@ export async function AccountNav({ family, token }: Props) {
   const s = await stateFor(family);
   if (!s) return null;
   const href = navHrefs(token);
-  if (s.kind === "menu") return <AccountMenu initial={s.initial} photo={s.photo} />;
+  if (s.kind === "menu") return <AccountMenu initial={s.initial} photo={s.photo} centers={await centerChoices()} />;
   if (s.kind === "save") return <SaveBook href={href.save} />;
   return <LoginLink href={href.login} />;
 }

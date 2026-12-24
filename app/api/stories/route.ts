@@ -2,6 +2,8 @@ import { z } from "zod";
 import { LIFE_BLOCKS } from "@/lib/types";
 import { recordingAllowed } from "@/lib/consent";
 import { AccessError, findStoryteller, getFamilyStore, isOwnAudioPath } from "@/lib/db/access";
+import { interviewRepo } from "@/lib/db/interview";
+import type { InterviewRepo } from "@/lib/interview/repo";
 import { saveAudioParts } from "@/lib/pipeline";
 import { playableCopyInBackground } from "@/lib/pipeline/audio-copy-run";
 import { continueInBackground } from "@/lib/pipeline/chain";
@@ -26,6 +28,15 @@ const Body = z.object({
   parts: AudioPartsSchema.nullish(),
 });
 
+/** #1745: разговор с этим номером есть, и он этой книги и этого рассказчика. Без базы — память движка интервью (как components/draft/save.ts). */
+async function ownSession(id: string, familyId: string, storytellerId: string): Promise<boolean> {
+  const db = interviewRepo();
+  if (db && !z.guid().safeParse(id).success) return false; // в базе номер — uuid: другое не ищем, иначе ошибка запроса (500)
+  const repo = db ?? (globalThis as { __interviewMemoryRepo?: InterviewRepo }).__interviewMemoryRepo;
+  const s = (await repo?.getSession(id)) ?? null;
+  return s?.family_id === familyId && s.storyteller_id === storytellerId;
+}
+
 // POST /api/stories — аудио уже в Storage → строка stories со status 'uploaded'.
 // Тело: { token, storytellerId, path, questionId?, block?, durationSec?, sessionId?, parentStoryId?, parts? }. Ответ 201: { storyId, status }.
 // #677 D (флаг long_record): parts — запись частями по 5 минут ([{ path, durationSec }], path = parts[0].path); части
@@ -49,6 +60,8 @@ export async function POST(req: Request) {
     }
     const parent = body.parentStoryId ? view.stories.find((s) => s.id === body.parentStoryId) : null;
     if (body.parentStoryId && (!parent || parent.storyteller_id !== st.id)) throw new AccessError("bad_request", (await apiT())("api.story.noParent"));
+    // #1745: разговор — только этого рассказчика этой книги (как запись и основная история)
+    if (body.sessionId && !(await ownSession(body.sessionId, view.family.id, st.id))) throw new AccessError("bad_request", (await apiT())("api.story.badSession"));
 
     const story = await getFamilyStore().createStory(view.family.id, {
       storyteller_id: st.id,
@@ -56,7 +69,7 @@ export async function POST(req: Request) {
       question_id: body.questionId ?? null,
       block: body.block ?? null,
       duration_sec: parts ? partsDurationSec(parts) : body.durationSec != null ? Math.round(body.durationSec * 100) / 100 : null,
-      session_id: body.sessionId ?? null,
+      session_id: body.sessionId || null,
       parent_story_id: parent?.id ?? null,
     });
 

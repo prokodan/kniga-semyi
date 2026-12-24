@@ -95,6 +95,13 @@ export const TRANSLATED = [
   "app/(family)/consent/[token]/langs/LangConsentForm.tsx",
   // кабинет
   "app/account/page.tsx",
+  // Р2б (флаг books_nav): «Мои книги», полоска «Книга: … ▾», лист и вопрос перед записью
+  "app/account/_ui/MyBooks.tsx",
+  "components/account-nav/BookFrame.tsx",
+  "components/account-nav/BookPhoto.tsx",
+  "components/account-nav/BookSwitch.tsx",
+  "components/account-nav/NextBook.tsx",
+  "components/account-nav/RecordGate.tsx",
   "app/account/_ui/OwnerBanner.tsx",
   "app/account/_ui/LogoutButton.tsx",
   // Л9d (#1177): древо, страница сборки PDF, сказки и допы, плеер /listen без v3
@@ -114,6 +121,31 @@ export const TRANSLATED = [
   "components/chapter/VoicePlayer.tsx",
   "components/chapter/ChapterVoices.tsx",
   "app/(family)/checkout/[token]/pay/page.tsx",
+  "app/account/links/page.tsx",
+  "app/account/links/actions.ts",
+  "app/account/rod/page.tsx",
+  "app/account/rod/invite/page.tsx",
+  "app/account/rod/actions.ts",
+  "app/account/rod/_lib/server.ts",
+  "app/account/rod/_ui/InviteCard.tsx",
+  "app/account/rod/_ui/shell.tsx",
+  "app/rod/[token]/page.tsx",
+  "app/rod/[token]/actions.ts",
+  // Р5г: слой «Род» на древе и кабинет Рода
+  "app/(family)/f/[token]/tree/rod.ts",
+  "app/(family)/f/[token]/tree/rod-actions.ts",
+  "app/(family)/f/[token]/tree/_ui/RodHead.tsx",
+  "components/book/RodCard.tsx",
+  "app/account/rod/anchor/page.tsx",
+  "app/account/rod/manage/page.tsx",
+  "app/account/rod/confirm/page.tsx",
+  "app/account/rod/add/page.tsx",
+  "app/account/rod/tree-actions.ts",
+  "app/account/rod/_lib/act.ts",
+  "app/account/rod/_lib/desk.ts",
+  "app/account/rod/_ui/BookRod.tsx",
+  "app/account/rod/_ui/parts.tsx",
+  "lib/account/rod-view.ts",
 ] as const;
 
 /** Строки кода с кириллицей вне комментариев, console.* и помеченных `i18n-ok`. */

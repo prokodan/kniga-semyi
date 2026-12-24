@@ -4,6 +4,7 @@ import "server-only";
 // Тяжёлые модули (сказки, бот, контур качества) грузятся внутри run — функция тика не тянет их при старте.
 // Таблица заданий с расписанием и происхождением — docs/JOBS.md (держать в одном PR с этим файлом).
 import { chapterJobs } from "@/lib/book/assemble/refresh-jobs";
+import { centerJobs } from "@/lib/centers/jobs";
 import { getDb } from "@/lib/db";
 import { authEnv } from "@/lib/auth/config";
 import { flag } from "@/lib/flags";
@@ -44,6 +45,7 @@ export function jobDefs(store: () => JobStore): JobDef[] {
       },
     },
     ...chapterJobs(),
+    ...centerJobs(), // Ц2 (флаг centers_v1): задания центров — lib/centers/jobs/*
     {
       name: "tales.due",
       description: "«Сказки 2.0», остановившиеся между шагами (вкладку закрыли), — по заданию tale.step на семью",
@@ -328,7 +330,8 @@ export function jobDefs(store: () => JobStore): JobDef[] {
         const { isEncryptedStore } = await import("@/lib/db/storage/encrypted");
         const store = objectStoreFor(region);
         if (!isEncryptedStore(store)) return { note: { skipped: "files_enc" } };
-        const r = await runDekRotate({ store, keyStore: ks.store, keys: ks.keys }, p, ctx);
+        const { hintRekey } = await import("@/lib/db/rod/hints-server");
+        const r = await runDekRotate({ store, keyStore: ks.store, keys: ks.keys, texts: hintRekey(region, ks.keys) }, p, ctx);
         const n = r.note ?? {};
         console.log(`[jobs] ротация ключа ${p.family.slice(0, 8)} (${p.phase}): файлов ${n.files ?? 0}, переписано ${n.rewritten ?? 0}, занято ${n.busy ?? 0}, ошибок ${n.failed ?? 0}${n.dropped !== undefined ? `, старых версий удалено ${n.dropped}` : ""}`);
         return r;
@@ -425,6 +428,61 @@ export function jobDefs(store: () => JobStore): JobDef[] {
         const sent = Object.values(r.sent).reduce((a, b) => a + b, 0);
         if (sent || r.failed || r.retryLater) console.log(`[jobs] письма по пути семьи: отправлено ${sent}, отказ ${r.failed}, позже ${r.retryLater}${r.cutOff ? ", не всё — остальное в следующий запуск" : ""}`);
         return { note: { books: r.books, sent, skipped: r.skipped, failed: r.failed, retryLater: r.retryLater, cutOff: r.cutOff } };
+      },
+    },
+    {
+      name: "rod.notify",
+      description:
+        "Р5д (флаг rod_v1): письма владельцам о Роде — запрос, ответ, новая семья, выход, раскол, «это один человек?», подсказка; напоминания " +
+        "пригласившему через 24 и 72 часа; запросы старше 14 дней гаснут. Р5е: письмо о просьбе «уберите меня», напоминание на 5-й день, через неделю — оператору; " +
+        "книги, вернувшиеся из другого региона, снова видны Роду. По каждому региону. Идемпотентно: событие rod_events занимается " +
+        "до отправки; без почты в Production ничего не отправляет",
+      schedule: "*/15 * * * *",
+      catchUpMs: 30 * 60_000,
+      timeoutMs: 45_000, // ≤ бюджета тика /api/cron/tick, как у mail.lifecycle
+      maxAttempts: 1,
+      enabled: () => flag("rod_v1"),
+      async run(_p, ctx) {
+        const { mailDriver } = await import("@/lib/mail");
+        const { appEnv } = await import("@/lib/hosting");
+        if (appEnv() === "production" && mailDriver() === "console") return { note: { skipped: "driver" } };
+        const { REGION_IDS } = await import("@/lib/regions/registry");
+        const { RegionUnavailableError, routedRegion } = await import("@/lib/db");
+        const { runInRegion } = await import("@/lib/db/region-scope");
+        const { personRequestDeps, rodNoticeDeps } = await import("@/lib/mail/rod/server");
+        const { runRodNotices } = await import("@/lib/mail/rod/run");
+        const { runPersonRequests } = await import("@/lib/mail/rod/requests");
+        const { healRodsHere } = await import("@/lib/regions/move/server");
+        const note = { regions: 0, reminders: 0, sent: 0, closed: 0, skipped: 0, retryLater: 0, failed: 0, cutOff: false, requests: 0, overdue: 0, resumed: 0 };
+        let broken = 0;
+        for (const region of new Set(REGION_IDS.map((r) => routedRegion(r)))) {
+          try {
+            await runInRegion(region, async () => {
+              const d = rodNoticeDeps(ctx.origin);
+              if (!d) return;
+              // Р5е: книга вернулась из другого региона, а показ Роду открыть не успели; ошибка здесь письмам не помеха
+              const healed = await healRodsHere(region).catch(() => null);
+              note.resumed += healed?.resumed ?? 0;
+              // просьбы «уберите меня» — раньше новостей: у них срок
+              const p = personRequestDeps(d);
+              const asked = p && (await runPersonRequests(p, { maxSend: 30 - note.sent, readLimit: 1000, deadline: ctx.deadline - 8_000 }));
+              if (asked) {
+                for (const k of ["requests", "overdue", "sent", "skipped", "retryLater", "failed"] as const) note[k] += asked[k];
+                note.cutOff ||= asked.cutOff;
+              }
+              const r = await runRodNotices(d, { maxSend: 30 - note.sent, readLimit: 1000, deadline: ctx.deadline - 8_000 });
+              note.regions++;
+              for (const k of ["reminders", "sent", "closed", "skipped", "retryLater", "failed"] as const) note[k] += r[k];
+              note.cutOff ||= r.cutOff;
+            });
+          } catch (e) {
+            if (e instanceof RegionUnavailableError) continue; // регион ещё не открыт
+            broken++; // база одного региона не ответила — письма остальных уходят
+            console.error(`[jobs] письма Рода, регион ${region}:`, e instanceof Error ? e.name : "ошибка");
+          }
+        }
+        if (note.sent || note.failed || note.retryLater) console.log(`[jobs] письма Рода: отправлено ${note.sent}, отказ ${note.failed}, позже ${note.retryLater}`);
+        return { note: { ...note, ...(broken ? { broken } : {}) } };
       },
     },
     {

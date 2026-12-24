@@ -51,6 +51,9 @@ jobs:
       PROD_SB_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       STG_SB_URL: ${{ secrets.STAGING_SUPABASE_URL }}
       STG_SB_KEY: ${{ secrets.STAGING_SUPABASE_SERVICE_ROLE_KEY }}
+      # #1702: адрес сайта — прочитать его флаги (/api/health), как repair-chapters
+      PROD_SITE: ${{ secrets.PROD_URL }}
+      STG_SITE: ${{ secrets.STAGING_URL }}
       CLEANUP_TARGET: ${{ inputs.target || 'staging' }}
       CLEANUP_FAMILIES: ${{ inputs.families }}
       CLEANUP_APPLY: ${{ inputs.apply && '1' || '0' }}
@@ -60,9 +63,9 @@ jobs:
       - uses: actions/checkout@v7
       - name: Выбор базы
         run: |
-          if [ "$TARGET" = "staging" ]; then url="$STG_SB_URL"; key="$STG_SB_KEY"; else url="$PROD_SB_URL"; key="$PROD_SB_KEY"; fi
+          if [ "$TARGET" = "staging" ]; then url="$STG_SB_URL"; key="$STG_SB_KEY"; site="$STG_SITE"; else url="$PROD_SB_URL"; key="$PROD_SB_KEY"; site="$PROD_SITE"; fi
           if [ -z "$url" ] || [ -z "$key" ]; then echo "::error::Нет секретов Supabase для $TARGET"; exit 1; fi
-          { echo "NEXT_PUBLIC_SUPABASE_URL=$url"; echo "SUPABASE_SERVICE_ROLE_KEY=$key"; } >> "$GITHUB_ENV"
+          { echo "NEXT_PUBLIC_SUPABASE_URL=$url"; echo "SUPABASE_SERVICE_ROLE_KEY=$key"; echo "CLEANUP_SITE_URL=$site"; } >> "$GITHUB_ENV"
           echo "### entities-cleanup: $TARGET" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v7
         with:

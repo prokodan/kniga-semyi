@@ -13,8 +13,9 @@
 import { spineFor } from "@/content/questions/spine";
 import type { LifeBlock, Question, StoryTouched } from "@/lib/types";
 import { isHeavyItem } from "./gaps";
-import { koKinNames, koNamed, kinItemOther, notNameOther, otherKinWord, placePrepOther, trBareName, trPlaceWord } from "./lang-kin";
+import { koKinNames, koName, koNamed, kinItemOther, notNameOther, otherKinWord, placePrepOther, trBareName, trPlaceWord } from "./lang-kin";
 import { textLang, wordsFor } from "./lang-words";
+import { claimedByOther, claimsOf, foreignPiece, type KinClaims, type KinWords } from "./own-kin";
 import { GLOSSARY_KORYO, GLOSSARY_PLACES, GLOSSARY_SURNAMES } from "./names";
 import { addUnique, detectSignal, griefPause, isClosed, kkTopicRefusal, removeValue, saysDeath, wordCount, type SessionState } from "./policy";
 import { NAME_ITEMS, NAME_NEED, NO_CHILDREN_ALSO_SKIP, askable, baseQuestionId, cueOf, isNameNeed, noFollowups, primaryItem, type Ask, type FamilyItem, type SpineCtx, type SpineState } from "./spine";
@@ -451,6 +452,55 @@ export function kinNames(text: string): Record<string, string[]> {
   return out;
 }
 
+/** [И1] #1697: правила слов kinNames — для разбора «чьё это имя» (own-kin.ts): одни на оба пути. */
+const KIN_WORDS: KinWords = {
+  item: (w, lang) => kinItem(w) ?? (lang === "ru" ? null : kinItemOther(apos(w), lang)),
+  kin: (w, lang) => KIN_WORD.test(w) || (lang !== "ru" && otherKinWord(apos(w), lang)),
+  name: (word, before, lang) => !PRONOUN.test(lowYo(word)) && nameWord(word, before, lang !== "ru", lang),
+  bare: (word, lang) => (lang === "tr" ? trBareName(word) : lang === "en" ? word.replace(/['’ʼ]s$/u, "") : word),
+};
+/** [И1] #1697 (флаг interview_kin): имена своих родных — по пунктам, имена чужих («отец мужа Иван», «сестра мамы Галя») — отдельно. */
+export const kinClaims = (text: string): KinClaims => claimsOf(text, KIN_WORDS, { item: (w) => kinItemOther(w), name: koName });
+
+/**
+ * [И1] #1697: разметка «об этом уже рассказано» по чужому человеку — «отец мужа был сапожник» модель отнесла к папе. Такая
+ * запись не в счёт: вопрос о папе прозвучит.
+ */
+export const foreignTouch = (t: { item: string; cue: string }): boolean =>
+  Object.values(PERSON_SLOT).includes(t.item) && foreignPiece(t.item, t.cue, KIN_WORDS, (w) => kinItemOther(w));
+
+/** Мама, папа, супруг(а): один человек на пункт. */
+const PARTNERS = ["R3", "R4", "L1"];
+/** Слоты костяка, где записаны имена людей: чужое имя туда не пишем. */
+export const PERSON_SLOT: Record<string, string> = { "R3.name": "R3", "R4.name": "R4", "R5.names": "R5", "L1.name": "L1", "L2.names": "L2", "G1.grandchildren": "G1" };
+/**
+ * [И1] #1697: значение слота-имени без чужих имён; null — имя целиком чужое («Отец мужа Иван» → в «имя мужа» не идёт).
+ * Списки (бабушки и дедушки, дети, внуки) чистим по одному имени. Слот не про имя — как есть.
+ */
+export function ownSlotValue(id: string, value: string, claims: KinClaims): string | null {
+  const item = PERSON_SLOT[id];
+  if (!item || !claims.others.length) return value;
+  const list = value.split(/\s*[,;]\s*|\s+(?:и|та|және|and|ve)\s+/u).filter(Boolean);
+  const kept = list.filter((name) => !claimedByOther(name, item, claims));
+  return kept.length === list.length ? value : kept.length ? kept.join(", ") : null;
+}
+
+/**
+ * [И1] #1697: слоты из ответа модели — без имён чужих родственников. Флаг выключен — тот же массив.
+ * [И-контроль]: и без чужой жизни — «отец мужа был сапожник» не даёт профессию папы. `about` — пункт вопроса: на вопрос о папе
+ * отвечают о папе, поэтому его слоты не трогаем.
+ */
+export function ownSlots<T extends { id: string; value: string }>(spine: SpineState, slots: readonly T[] | undefined, answer: string, about?: string): readonly T[] | undefined {
+  if (!spine.own_kin || !slots?.length) return slots;
+  const claims = kinClaims(answer);
+  const foreign = new Set(PARTNERS.filter((item) => item !== about && foreignPiece(item, answer, KIN_WORDS, (w) => kinItemOther(w))));
+  return slots.flatMap((s) => {
+    if (s.value && !PERSON_SLOT[s.id] && foreign.has(s.id.split(".")[0]!)) return [];
+    const value = s.value ? ownSlotValue(s.id, s.value, claims) : s.value;
+    return value === null ? [] : [value === s.value ? s : { ...s, value }];
+  });
+}
+
 /** Слот имени пункта: у бабушек и дедушек — список имён, у мамы, папы, супруга — одно имя. */
 const nameSlotOf = (itemId: string) => (itemId === "R5" ? "R5.names" : `${itemId}.name`);
 
@@ -462,7 +512,7 @@ const nameSlotOf = (itemId: string) => (itemId === "R5" ? "R5.names" : `${itemId
 export function namesFromWords(spine: SpineState, texts: readonly string[], only?: readonly string[]): string[] {
   const done: string[] = [];
   for (const text of texts) {
-    const found = kinNames(text);
+    const found = spine.own_kin ? kinClaims(text).own : kinNames(text);
     for (const [item, names] of Object.entries(found)) {
       if (!NAME_ITEMS.includes(item) || (only && !only.includes(item)) || nameKnown(item, spine) || names.length === 0) continue;
       const value = (item === "R5" ? names.slice(0, 4).join(", ") : names[0]!).slice(0, 200);

@@ -81,7 +81,9 @@ import {
   type SpineState,
 } from "./spine";
 import { GAPS_PER_SESSION, GAP_PHRASES, gapNote, gapQueue, yearFromAnswer, type GapAsk, type GapKind } from "./gaps";
-import { applyTouched, countExcursion, followupTopic, guardNames, keepUnnamed, kinNames, mergeTouched, nameKnown, reconcileSlots, slotsTold, namesFromWords, withTopic, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
+import { applyTouched, countExcursion, followupTopic, foreignTouch, guardNames, keepUnnamed, kinClaims, kinNames, mergeTouched, nameKnown, reconcileSlots, slotsTold, namesFromWords, ownSlots, withTopic, needKinds, normalizeTouch, pickExcursion, spineAllInput, storyDigest, touchItems, touchWorthy, withStoryIds, type Excursion, type TouchMark } from "./multi";
+import { claimedByOther } from "./own-kin";
+import { recheckSpine, reopen, reopenChildren, reopenForeign, settleReopened, type ToldStory } from "./kin-check";
 import { translateLine, type LineLang, type NamePair, type QuestionLine } from "./question-line";
 import { koAnswerName } from "./lang-kin";
 import { nativeOwn, settledChapter } from "./edited";
@@ -289,6 +291,11 @@ export interface InterviewDeps {
    * ближе к концу интервью (перед «Словами внукам» и перед завершением). Нет зависимости / пусто / ошибка — как до В2a.
    */
   kinAsks?: (familyId: string, storytellerId: string) => Promise<KinAsk[]>;
+  /**
+   * [И1] #1697 (флаг interview_kin): имена и «детей нет» — только о самом рассказчике, на каждом ходу заново. Нет зависимости /
+   * флаг выключен — разбор как до И1.
+   */
+  ownKin?: (familyId: string) => Promise<boolean>;
   /** В2a: вопрос родных прозвучал — запись ответа (stories.id) к вопросу; null — отказ или пропуск. Ошибка не мешает интервью. */
   kinAnswered?: (familyId: string, kinId: string, storyId: string | null) => Promise<void>;
 }
@@ -504,6 +511,59 @@ export function createInterview(deps: InterviewDeps) {
     session.state = st;
   }
 
+  /**
+   * [И1] #1697 (флаг interview_kin): чужое родство не принимаем за своё — флаг читаем на каждом ходу. Включён — один раз за беседу
+   * перечитываем рассказы новыми правилами: следующий вопрос не опирается на неверные факты, записанные до флага. Выключен —
+   * поля снимаются, разбор прежний. Рассказы не прочитались — правила уже новые, перепроверим на следующем ходу.
+   */
+  async function refreshKin(st: SessionState, who: { familyId: string; storytellerId: string }): Promise<void> {
+    const spine = st.spine;
+    if (!spine) return;
+    try {
+      if (!deps.ownKin || !(await deps.ownKin(who.familyId))) {
+        delete spine.own_kin;
+        delete spine.kin_checked;
+        delete spine.kin_open;
+        return;
+      }
+      spine.own_kin = 1;
+      if (spine.kin_checked) return;
+      const stories = await toldStories(who.storytellerId);
+      if (!stories) return;
+      const confirmed = deps.repo.confirmedNames ? await deps.repo.confirmedNames(who.storytellerId) : [];
+      const sp = { packs: normalizePacks(spine.packs?.length ? spine.packs : DEFAULT_CULTURE_PACKS), spine };
+      const hadNone = spine.children === "none";
+      recheckSpine(spine, stories, confirmed);
+      const bank = coreBank(st.packs);
+      const ids = [...(hadNone && spine.children !== "none" ? reopenChildren(bank.all().map((q) => q.id), bank, sp) : []), ...reopenForeign(stories, sp)];
+      if (ids.length) {
+        reopen(st, spine, ids);
+        const now = bankForEdition(bank, st.edition ?? null, st.packs);
+        st.covered_blocks = (st.covered_blocks ?? []).filter((b) => isBlockDone(now, st, b));
+      }
+      spine.kin_checked = true;
+    } catch (e) {
+      console.warn("[interview] родство в прошлых ответах:", (e as Error).message);
+    }
+  }
+
+  /** [И1]: рассказы рассказчика с вопросами и разметкой. null — прочитать нечем. */
+  async function toldStories(storytellerId: string): Promise<ToldStory[] | null> {
+    const { repo } = deps;
+    const list: ToldStory[] | null = repo.gapSource
+      ? (await repo.gapSource(storytellerId)).stories.filter((s) => s.status !== "skipped" && s.answer.trim())
+      : repo.earlierAnswers
+        ? (await repo.earlierAnswers(storytellerId)).map((answer) => ({ questionId: null, answer }))
+        : null;
+    if (!list || !repo.earlierStories) return list;
+    try {
+      const marked = new Map((await repo.earlierStories(storytellerId)).map((s) => [s.answer, s.touched]));
+      return list.map((s) => ({ ...s, touched: marked.get(s.answer) ?? null }));
+    } catch {
+      return list; // колонки touched ещё нет — без разметки
+    }
+  }
+
   /** В1a: заметка об апгрейде — к ответу движка, один раз (сессия сохранит её снятой). */
   function takeUpgrade(session: Session | null): EditionUpgradeNote | null {
     const st = session?.state as SessionState | undefined;
@@ -517,6 +577,7 @@ export function createInterview(deps: InterviewDeps) {
     const session = await deps.repo.getSession(sessionId);
     await refreshLang(session); // Л1d
     await refreshEdition(session); // В1a
+    if (session?.state) await refreshKin(session.state as SessionState, { familyId: session.family_id, storytellerId: session.storyteller_id }); // И1
     const state = session?.state as SessionState | undefined;
     return run(coreFor(state?.packs, state?.edition), session);
   }
@@ -572,6 +633,8 @@ export function createInterview(deps: InterviewDeps) {
       ...(last?.offer_shown ? { offer_shown: true } : {}),
       // #492: о каких пробелах уже спрашивали — во всех сессиях рассказчика (счётчик сессии и текущий пробел — нет)
       ...(last?.asked?.length ? { asked: last.asked } : {}),
+      // [И1] #1697: вопросы, закрытые по неверному родству, — открыты, пока о них не рассказали
+      ...(last?.kin_open?.length ? { kin_open: last.kin_open } : {}),
     };
   }
 
@@ -723,6 +786,7 @@ export function createInterview(deps: InterviewDeps) {
       } else if (open) {
         await refreshLang(open); // Л1d: продолжаем на актуальном языке вопросов
         await refreshEdition(open); // В1a: версия книги на сейчас (оплатили, апгрейд)
+        if (open.state) await refreshKin(open.state as SessionState, input); // И1: родство — о самом рассказчике
         const st = open.state as SessionState | undefined;
         // 2C-2: открытая сессия без костяка (интервью v1, до 07.12) не продолжается — закрываем её и начинаем новую
         const resumed = st?.spine ? await coreFor(st.packs, st.edition).resume(open, input) : await closeLegacy(open);
@@ -732,6 +796,7 @@ export function createInterview(deps: InterviewDeps) {
       const packs = await familyPacks(input.familyId);
       // #446: костяк сессии — в sessions.state.spine
       const spine = await initialSpine(input, packs);
+      await refreshKin({ spine, ...(packs?.length ? { packs: [...packs] } : {}) }, input); // И1: факты прошлых бесед — о самом рассказчике
       // В1a: версия книги (флаг book_editions) — банк и уточнения новой сессии по профилю
       const ed = await editionNow(input.familyId);
       const edition = ed?.on ? ed.edition : null;
@@ -773,6 +838,11 @@ type Core = ReturnType<typeof createCore>;
 function createCore(deps: InterviewDeps, bank: QuestionBank) {
   const { ai, repo } = deps;
   const now = deps.now ?? Date.now;
+  /** [И1] #1697: перед записью беседы — рассказанные вопросы больше не ждут (spine.kin_open; нет поля — запись как раньше). */
+  const save: InterviewRepo["saveState"] = (id, state, ended) => {
+    settleReopened(state as SessionState);
+    return ended === undefined ? repo.saveState(id, state) : repo.saveState(id, state, ended);
+  };
   /** Вопрос по id: банк сессии, а вопрос по пробелу (#492) — ещё и из deps.gapBank (в продукте это один и тот же банк). */
   const lookup = (id: string): Question | undefined => bank.get(id) ?? deps.gapBank?.get(id);
   /** В2a: текущий вопрос сессии — из банка или вопрос родных, который звучит сейчас (state.kin_q). */
@@ -983,7 +1053,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       if (source.chapters.length === 0) return null;
       const freeOnly = Boolean(s.paywall && !s.paid && repo.bookPaid);
       return (
-        gapQueue({ source, state, ctx: sp, find: byItemQuestion, inSession: (id) => Boolean(bank.get(id)) }).find(
+        gapQueue({ source, state, ctx: sp, find: byItemQuestion, inSession: (id) => Boolean(bank.get(id)), ...(sp.spine.own_kin ? { named: (a: string, item: string) => ownKinName(a, item, sp.spine) !== null } : {}) }).find(
           (g) => !freeOnly || g.item.block === FREE_BLOCK,
         ) ?? null
       );
@@ -1401,7 +1471,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           sp.spine.offer_shown = true;
           sp.spine.question_text = nextText;
           state.covered_blocks = coveredBlocks(bank, state);
-          await repo.saveState(sessionId, state);
+          await save(sessionId, state);
           return paywallResult(state, storyId);
         }
         // must-пункты «Корней» позади — один раз предложить книгу; желательные вопросы «Корней» остаются бесплатными
@@ -1419,13 +1489,13 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     if (!next || !nextView) {
       state.finished = true;
       delete state.current_question_id;
-      await repo.saveState(sessionId, state, true);
+      await save(sessionId, state, true);
       return { type: "finished", message: PHRASES.finished, storyId, progress: progress(state) };
     }
 
     state.current_question_id = next.id;
     state.covered_blocks = coveredBlocks(bank, state);
-    await repo.saveState(sessionId, state);
+    await save(sessionId, state);
     if (blockJustDone) {
       const title = bank.blockTitle(prev.block);
       return {
@@ -1510,8 +1580,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       // [Л11a] #1444: в ответе на вопрос об имени место («…в Уштобе») — не имя: словарь мест семьи и предлоги места
       const places = nameAnswer ? familyPlaces(sp.spine, sp.packs) : [];
       const ko = nameAnswer ? koAnswerName(latest) : null;
-      const found = nameAnswer ? (detectName(latest, true, places) ?? (ko && !isPlaceWord(ko, "", places) ? ko : null)) : ownKinName(answer, item.id);
-      if (found) slots[nameSlot] = { value: found, sure: true };
+      const found = nameAnswer ? (detectName(latest, true, places) ?? (ko && !isPlaceWord(ko, "", places) ? ko : null)) : ownKinName(answer, item.id, sp.spine);
+      if (found && !(nameAnswer && sp.spine.own_kin && claimedByOther(found, item.id, kinClaims(latest)))) slots[nameSlot] = { value: found, sure: true };
     }
     sp.spine.slots = slots;
     if (nameAnswer) sp.spine.asking = null;
@@ -1524,7 +1594,15 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
    * ответе о маме — имя отца, не мамы. Явное «звали X» без родства (detectName) берём, только если это имя не досталось
    * другому родственнику: так «Её звали Анна» по-прежнему даёт имя мамы, а мама без имени потом спрашивается.
    */
-  function ownKinName(answer: string, itemId: string): string | null {
+  function ownKinName(answer: string, itemId: string, spine: SpineState): string | null {
+    if (spine.own_kin) {
+      // [И1] #1697: «отец мужа Иван» — не муж; чьё имя, не ясно — ничьё
+      const claims = kinClaims(answer);
+      const mine = claims.own[itemId]?.[0];
+      if (mine) return mine;
+      const said = detectName(answer, false);
+      return said && !claimedByOther(said, itemId, claims) ? said : null;
+    }
     const kin = kinNames(answer);
     const own = kin[itemId]?.[0];
     if (own) return own;
@@ -1679,7 +1757,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
 
       {
         // Слоты: из ответа модели, а имя близкого — ещё и запасным путём без ИИ (модель недоступна или промолчала).
-        applySlots(sp.spine, res.slots, sp.packs, answer);
+        applySlots(sp.spine, ownSlots(sp.spine, res.slots, answer, primaryItem(question.id, sp.packs)?.id), sp.packs, answer);
         fillPersonSlots(sp, ask, answer, ctx.latest ?? answer, Boolean(ctx.nameAnswer));
         const canAsk = (state.followups_asked ?? 0) < maxFollowupsOf(state, question.block) && !state.emotional_pause && !wantsNext;
 
@@ -1737,7 +1815,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         }
         state.emotional_pause = false;
         markFollowup(state);
-        await repo.saveState(sessionId, state);
+        await save(sessionId, state);
         return {
           type: "followup",
           questionId: question.id,
@@ -1759,7 +1837,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           state.pending_followup = decision.returnText;
           state.emotional_pause = false;
           markFollowup(state);
-          await repo.saveState(sessionId, state);
+          await save(sessionId, state);
           return {
             type: "followup",
             questionId: question.id,
@@ -1811,7 +1889,9 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     o: { answer: string; latest: string; latestId?: string; except?: readonly string[] },
   ): Promise<NonNullable<Story["touched"]>> {
     // #851: мама, папа, бабушки и дедушки, супруг без имени в куске — не full
-    const marks = touched?.length ? guardNames(touched, sp.spine, o.answer) : touched;
+    // [И1] #1697: «отец мужа был сапожник» — не рассказ о папе
+    const mine = sp.spine.own_kin ? touched?.filter((t) => !foreignTouch(t)) : touched;
+    const marks = mine?.length ? guardNames(mine, sp.spine, o.answer) : mine;
     // #892: full у мамы, папы, бабушек и дедушек, супруга с именем в словах — слот имени из них же, в том же шаге
     // (иначе «без имени» держал бы пункт: keepUnnamed, reconcileSlots — и вопрос звучал заново)
     if (marks?.length) {
@@ -2036,7 +2116,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
         },
         { storyId: main.id, familyId: main.family_id },
       );
-      applySlots(sp.spine, res.slots, sp.packs, answer);
+      applySlots(sp.spine, ownSlots(sp.spine, res.slots, answer, primaryItem(question.id, sp.packs)?.id), sp.packs, answer);
       const marks = await marksNow(state, sp, touchRun, res.touched, { storyId: main.id, questionId: question.id, ...(o.latestId ? { latestId: o.latestId } : {}), checkMs: Math.round(performance.now() - checkStarted) });
       await markTouched(state, sp, question, main, marks, { answer, latest: text, latestId: o.latestId });
       return prePick && res.next ? { ids: prePick.ids, pick: res.next } : undefined;
@@ -2082,7 +2162,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
     state.asked_followups = pushAsked(state, text);
     state.emotional_pause = false;
     markFollowup(state);
-    await repo.saveState(sessionId, state);
+    await save(sessionId, state);
     return { type: "followup", questionId: home.id, text, followupsLeft: maxFollowupsOf(state, home.block) - (state.followups_asked ?? 0), storyId: main.id, progress: progress(state) };
   }
 
@@ -2120,7 +2200,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           },
           { storyId: main.id, familyId: main.family_id },
         );
-        applySlots(sp.spine, res.slots, sp.packs, answer);
+        applySlots(sp.spine, ownSlots(sp.spine, res.slots, answer, primaryItem(eq.id, sp.packs)?.id), sp.packs, answer);
         const marks = await marksNow(state, sp, touchRun, res.touched, { storyId: main.id, questionId: eq.id, ...(o.latestId ? { latestId: o.latestId } : {}), checkMs: Math.round(performance.now() - checkStarted) });
         await markTouched(state, sp, eq, main, marks, { answer, latest: text, latestId: o.latestId });
         const key = baseQuestionId(eq.id);
@@ -2217,7 +2297,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       if (state.spine?.locked) {
         const st = structuredClone(state);
         if (await stillLocked(st, session.family_id)) return { ...base, paywall: { kind: "book", message: PAYWALL.locked } };
-        await repo.saveState(session.id, st);
+        await save(session.id, st);
         return { ...base, bridge: blockTransition(question.block) };
       }
       const text = state.pending_followup?.trim();
@@ -2252,7 +2332,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       }
       // #894: пропущенное и рассказанное монологами — из ВСЕХ прошлых сессий рассказчика (как
       // lib/book/complete-db.ts собирает skipped)
-      const past = await pastOf(input.storytellerId, target);
+      const all = await pastOf(input.storytellerId, target);
+      const past = all && spine.kin_open?.length ? { ...all, covered: all.covered.filter((id) => !spine.kin_open!.includes(id)) } : all; // [И1] #1697
       const state: SessionState = {
         current_question_id: undefined,
         followups_asked: 0,
@@ -2300,7 +2381,8 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       const firstText = firstAsk ? bankText(firstAsk) : first.ru;
       state.current_question_id = first.id;
       state.covered_blocks = coveredBlocks(bank, state);
-      if (past) for (const b of past.blocks) if (bank.inBlock(b as LifeBlock).length > 0) state.covered_blocks = addUnique(state.covered_blocks, b as LifeBlock);
+      const waiting = new Set(spine.kin_open ?? []); // [И1]: раздел, где вопрос снова открыт, — не закрыт
+      if (past) for (const b of past.blocks) if (bank.inBlock(b as LifeBlock).length > 0 && !bank.inBlock(b as LifeBlock).some((q) => waiting.has(q.id) && !isClosed(state, q.id))) state.covered_blocks = addUnique(state.covered_blocks, b as LifeBlock);
       let paywall: BookOffer | undefined;
       sp.spine.question_text = firstText;
       // бесплатная глава уже записана в прошлых сессиях, книга не оплачена — сразу экран оплаты
@@ -2467,7 +2549,10 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       }
       // #446: что прозвучало — исторические темы (окна «память семьи»), армия, дети, год рождения из R1
       const nameAnswer = Boolean(sp.spine.asking && answeringFollowup);
+      const hadNone = sp.spine.own_kin && sp.spine.children === "none";
       absorbAnswer(sp.spine, text, question);
+      // [И1] #1697: заговорил о своих детях — «детей нет» было не о нём, вопросы о них снова открыты
+      if (hadNone && sp.spine.children !== "none") reopen(state, sp.spine, reopenChildren(bank.all().map((q) => q.id), bank, sp));
       // #492: ответ на вопрос о годе по пробелу — год в слот пункта (и год рождения, если спрашивали о нём)
       if (sp.spine.gap?.key.endsWith(":year") && answeringFollowup) {
         const itemId = sp.spine.gap.key.split(":")[0]!;
@@ -2515,7 +2600,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
           state.pending_followup = confirmText(text, hit);
           state.emotional_pause = false;
           markFollowup(state);
-          await repo.saveState(sessionId, state);
+          await save(sessionId, state);
           return {
             type: "followup",
             questionId: question.id,
@@ -2605,7 +2690,7 @@ function createCore(deps: InterviewDeps, bank: QuestionBank) {
       if (session.ended_at || state.finished || !state.pending_followup || !storyId) return { storyId: null };
       if (state.followup_at !== LEFT_AT) {
         state.followup_at = LEFT_AT;
-        await repo.saveState(sessionId, state);
+        await save(sessionId, state);
       }
       return { storyId };
     },

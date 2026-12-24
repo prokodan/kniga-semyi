@@ -27,7 +27,7 @@ export default async function LittleStoryPage({ params }: { params: Promise<{ to
   await toFamilyRegion(token, `/extras/${token}/little-story`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
-  const tale = await getTaleView(view.family.id, "little");
+  const tale = await getTaleView(view.family.id, "little", { token });
   const ko = uiHasKorean(familyShowLangs(view.family));
   const { t } = await getT();
   const kicker = t("tale.kicker.little");

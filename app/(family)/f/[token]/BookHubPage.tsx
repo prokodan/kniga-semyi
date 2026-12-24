@@ -6,11 +6,14 @@ import { getT } from "@/lib/i18n/server";
 import Link from "next/link";
 import { after } from "next/server";
 import { PolicyFooter } from "@/components/legal/PolicyLink";
+import { NextBook, UnlessNextBook } from "@/components/account-nav/NextBook";
 import { BookHub } from "@/components/book/BookHub";
 import { BookHubV3 } from "@/components/book/v3/BookHubV3";
 import { BOOK_V3 } from "@/components/book/v3/classes";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
+import { bookNavFamily } from "@/lib/account/books";
+import { bookReady } from "@/lib/account/next-book";
 import { requestOrigin } from "@/lib/book/chapter";
 import { completionLeftText } from "@/lib/book/complete";
 import { loadBookCompletion } from "@/lib/book/complete-db";
@@ -22,6 +25,7 @@ import { photoUrls } from "@/lib/db/photos";
 import { flagFor } from "@/lib/source-flag";
 import { addLangOffers, baseChoiceOf, langsLocked } from "@/lib/payments/langs";
 import { SECOND_BOOK_PCT } from "@/lib/payments/catalog";
+import { newBookOffer } from "@/lib/payments/second-book";
 import { langPriceKzt, ownedBooks, paymentsV2 } from "@/lib/payments/server";
 import { familyBookLangs, familyLangFlags, familyShowLangs } from "@/lib/pipeline/book-langs";
 import { choiceOf, extraBookLangs, LANG_UI } from "@/lib/pipeline/langs";
@@ -122,9 +126,13 @@ export async function BookHubPage({
     audiobookFlag ? audiobookRows(family.id).then(hubState) : null,
   ]);
   const hasPaidBook = owned.length > 0;
+  // И6 (#1709, books_nav): книга готова — «Кого запишем следующим?»; флаг выключен — false без единого запроса
+  const askNext = v3 && !readOnly && !isNew && bookReady(view?.loop?.complete, fv.stories, storyteller?.id) && Boolean(await bookNavFamily(token));
   // #1680: скидку на вторую книгу обещаем только тому, кому её дадут: связь с плательщиком пишется по праву «pay» (та же проверка,
   // что у POST /api/families). Рассказчик по ссылке и соавтор могут начать новую книгу, но без обещания; сбой проверки — тоже без него.
-  const secondBookOffer = hasPaidBook && !readOnly && Boolean(await familyForAction(token, "pay").catch(() => null));
+  const secondBookPayer = (hasPaidBook || askNext) && !readOnly && Boolean(await familyForAction(token, "pay").catch(() => null));
+  // И2 (books_nav, #1684): обещание — тем же счётом, что цена; связь с плательщиком остаётся и без скидки. Флаг выключен — null, как раньше
+  const secondBookOffer = (hasPaidBook || askNext) && !readOnly ? ((await newBookOffer(token))?.discount ?? secondBookPayer) : false;
   // В1d (флаг book_editions): режим версий — «Глава «Корни» бесплатно…» до оплаты, «Глава 2 из 5» и строка апгрейда после;
   // флаг выключен или книга куплена без версии — null, прежняя «Глав начато: N из 8»
   const editions = await familyEditionState(family, owned);
@@ -136,6 +144,7 @@ export async function BookHubPage({
   }
   const st = view.storyteller;
   const { progress } = view;
+  const secondBookHref = secondBookPayer ? `/start?from=${encodeURIComponent(token)}` : "/start";
 
   const top = (
     <>
@@ -151,6 +160,7 @@ export async function BookHubPage({
           <ShareLink token={token} title={family.name} />
         </section>
       )}
+      {askNext && <NextBook familyId={family.id} name={storyteller?.name ?? family.name} href={secondBookHref} discountPct={secondBookOffer ? SECOND_BOOK_PCT : null} />}
       {st && storyteller ? (
         <section className="flex items-center gap-4">
           <StorytellerPhoto token={token} name={st.name} photo={photo} editable={!readOnly} />
@@ -203,6 +213,15 @@ export async function BookHubPage({
     </>
   );
 
+  const secondBook = hasPaidBook && !readOnly && (
+    <Link href={secondBookHref} data-testid="second-book" data-offer={secondBookOffer ? "discount" : "none"} className={c.second}>
+      <span className="flex flex-col">
+        <span className="font-semibold">{t("book.second.title")}</span>
+        {secondBookOffer && <span className={c.cardNote}>{t("book.second.note", { pct: SECOND_BOOK_PCT })}</span>}
+      </span>
+      <span className="text-seal">→</span>
+    </Link>
+  );
   const bottom = (
     <>
       {audiobook ? (
@@ -244,20 +263,7 @@ export async function BookHubPage({
       ) : (
         langKk && <BookLangs token={token} current={choiceOf(familyShowLangs(family))} />
       )}
-      {hasPaidBook && !readOnly && (
-        <Link
-          href={secondBookOffer ? `/start?from=${encodeURIComponent(token)}` : "/start"}
-          data-testid="second-book"
-          data-offer={secondBookOffer ? "discount" : "none"}
-          className={c.second}
-        >
-          <span className="flex flex-col">
-            <span className="font-semibold">{t("book.second.title")}</span>
-            {secondBookOffer && <span className={c.cardNote}>{t("book.second.note", { pct: SECOND_BOOK_PCT })}</span>}
-          </span>
-          <span className="text-seal">→</span>
-        </Link>
-      )}
+      {secondBook && (askNext ? <UnlessNextBook familyId={family.id}>{secondBook}</UnlessNextBook> : secondBook)}
       {!isNew && !readOnly && (
         <section id="invite" className={c.invite}>
           <p className={c.soft}>{t("book.invite")}</p>

@@ -713,7 +713,7 @@
   "admin-families@390": [
     "link «Все» → /admin/families",
     "link «ИИ» → /admin/ai",
-    "link «Киоск АКНЦ» → /admin/families?source=kiosk",
+    "link «Центры» → /admin/families?source=kiosk",
     "link «Пульт» → /admin",
     "link «Сами (/start)» → /admin/families?source=family",
     "link «☐ скрыть демо» → /admin/families?demo=hide"
@@ -721,7 +721,7 @@
   "admin-families@1280": [
     "link «Все» → /admin/families",
     "link «ИИ» → /admin/ai",
-    "link «Киоск АКНЦ» → /admin/families?source=kiosk",
+    "link «Центры» → /admin/families?source=kiosk",
     "link «Пульт» → /admin",
     "link «Сами (/start)» → /admin/families?source=family",
     "link «☐ скрыть демо» → /admin/families?demo=hide"

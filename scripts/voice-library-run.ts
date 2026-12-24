@@ -2,7 +2,7 @@
 // (секрет таймеров CRON_SECRET) пачку за пачкой, пока не останется 0: каждая пачка укладывается в 60 с функции, продолжает
 // с места, упавший дубль повторяет до 2 раз; голос — только выбранный в /admin/voice. В лог — только числа.
 // Г2: после синтеза дубль фразы не по-русски проверяется (распознавание шагом transcribe), не прошёл — новый дубль, до
-// 3 попыток; в Summary — по языкам: прошло / не прошло. VOICE_LANGS=kk,tr — только фразы этих языков.
+// 5 попыток; в Summary — по языкам: прошло / не прошло. VOICE_LANGS=kk,tr — только фразы этих языков.
 // VOICE_MODE=check — только проверка готовых дублей (без синтеза); VOICE_PROD_LANGS=kk,tr — проверить дубли, которые
 // играет прод на этих языках (хэши читаются из прод-базы, только чтение; проверка идёт на staging — там те же файлы).
 // Г4: после проверки дубль оценивается «звучит как носитель» (шаг voice_judge) — в Summary по языкам: средняя, ≤ 3.
@@ -163,11 +163,11 @@ export function checksMd(checks: Partial<Record<string, LangCheck>> | undefined)
   const out = [
     "### Автопроверка дублей (распознавание) — по языкам",
     "",
-    "| Язык | Фраз | Прошли с 1-го раза | После повтора | Не прошли | Не проверено (распознавание недоступно) | Ждут проверки | Дублей ok / не прошли |",
-    "| --- | --- | --- | --- | --- | --- | --- | --- |",
+    "| Язык | Фраз | Прошли с 1-го раза | После повтора | Не прошли | На слух | Не проверено (распознавание недоступно) | Ждут проверки | Дублей ok / не прошли / на слух |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- | --- |",
   ];
-  for (const [l, c] of langs) out.push(`| ${l} | ${c.phrases} | ${c.okFirst} | ${c.okRetry} | ${c.failed ? `**${c.failed}**` : 0} | ${c.unverified ?? 0} | ${c.pending} | ${c.takesOk} / ${c.takesFailed} |`);
-  out.push("", "По фразе — играющий дубль (выбранный, без выбора — первый). Не прошедшие — /admin/voice, фильтр «не прошли проверку».", "");
+  for (const [l, c] of langs) out.push(`| ${l} | ${c.phrases} | ${c.okFirst} | ${c.okRetry} | ${c.failed ? `**${c.failed}**` : 0} | ${c.listen ?? 0} | ${c.unverified ?? 0} | ${c.pending} | ${c.takesOk} / ${c.takesFailed} / ${c.takesListen ?? 0} |`);
+  out.push("", "По фразе — играющий дубль (выбранный, без выбора — первый). Не прошедшие — /admin/voice, фильтр «не прошли проверку»; «на слух» — не совпало только культурное слово или междометие, фильтр «проверить на слух».", "");
   return out;
 }
 
@@ -199,6 +199,10 @@ export interface CheckDriveResult {
   checked: number;
   byLang: CheckBatchResult["byLang"];
   failed: CheckBatchResult["failed"];
+  /** [П3] Проверить на слух */
+  listen?: NonNullable<CheckBatchResult["listen"]>;
+  /** [П3] Норма высоты голоса диктора, Гц */
+  norm?: number | null;
   unknown: number;
 }
 
@@ -254,8 +258,12 @@ export async function driveCheck(o: CheckDriveOptions, d: DriveDeps): Promise<Ch
           acc.fail += b.fail;
           acc.error += b.error;
           acc.unchecked += b.unchecked;
+          acc.listen = (acc.listen ?? 0) + (b.listen ?? 0);
+          acc.pitch = (acc.pitch ?? 0) + (b.pitch ?? 0);
         }
         res.failed.push(...c.failed);
+        (res.listen ??= []).push(...(c.listen ?? []));
+        res.norm = c.norm ?? res.norm ?? null;
         res.unknown += c.unknown;
         break;
       }
@@ -268,14 +276,20 @@ export function checkSummary(o: Pick<CheckDriveOptions, "target"> & { source: st
   const out = [`## voice-library · проверка · ${o.target} — ${r.ok ? "🟢 проверено" : `🔴 ${r.reason}`}`, "", `Что проверяли: ${o.source}. Проверено этим запуском: ${r.checked}.`, ""];
   const langs = Object.entries(r.byLang).filter((e) => Boolean(e[1]));
   if (langs.length) {
-    out.push("| Язык | Дублей | Прошли | Не прошли | Ошибка проверки | Не проверено |", "| --- | --- | --- | --- | --- | --- |");
-    for (const [l, b] of langs) out.push(`| ${l} | ${b!.takes} | ${b!.ok} | ${b!.fail ? `**${b!.fail}**` : 0} | ${b!.error} | ${b!.unchecked} |`);
+    out.push("| Язык | Дублей | Прошли | Не прошли | из них тембр | На слух | Ошибка проверки | Не проверено |", "| --- | --- | --- | --- | --- | --- | --- | --- |");
+    for (const [l, b] of langs) out.push(`| ${l} | ${b!.takes} | ${b!.ok} | ${b!.fail ? `**${b!.fail}**` : 0} | ${b!.pitch ?? 0} | ${b!.listen ?? 0} | ${b!.error} | ${b!.unchecked} |`);
     out.push("");
   }
+  if (r.norm) out.push(`Норма высоты голоса диктора: ${r.norm} Гц.`, "");
   if (r.unknown) out.push(`Пропущено (нет строки дубля или фразы в библиотеке кода): ${r.unknown}.`, "");
   if (r.failed.length) {
     out.push("Не прошли (первые):", "", "| Фраза | Язык | Дубль | Причина |", "| --- | --- | --- | --- |");
     for (const f of r.failed.slice(0, 40)) out.push(`| ${f.ref} | ${f.lang} | ${f.hash} | ${f.reason.replace(/\|/g, "/")} |`);
+    out.push("");
+  }
+  if (r.listen?.length) {
+    out.push("Проверить на слух (первые):", "", "| Фраза | Язык | Дубль | Почему |", "| --- | --- | --- | --- |");
+    for (const f of r.listen.slice(0, 60)) out.push(`| ${f.ref} | ${f.lang} | ${f.hash} | ${f.reason.replace(/\|/g, "/")} |`);
     out.push("");
   }
   return out.join("\n");
@@ -311,13 +325,15 @@ async function main() {
   const split = (v: string | undefined) => (v ?? "").split(/[\s,]+/).map((x) => x.trim().toLowerCase()).filter((x) => ["kk", "ko", "en", "uk", "tr"].includes(x));
   const langs = split(process.env.VOICE_LANGS);
   const maxMinutes = Math.max(1, Math.min(55, Number(process.env.VOICE_MAX_MINUTES) || 45));
+  // список хэшей из файла репозитория — для judge и для check ([П3]: калибровка высоты голоса)
+  const file = (process.env.VOICE_HASHES_FILE ?? "").trim();
+  if (file && (file.includes("..") || file.startsWith("/"))) {
+    console.error("::error::hashes_file — путь в репозитории, без .. и /");
+    process.exit(1);
+  }
+  const fromFile = file ? readHashes(readFileSync(file, "utf8")) : undefined;
   if (process.env.VOICE_MODE === "judge") {
-    const file = (process.env.VOICE_HASHES_FILE ?? "").trim();
-    if (file && (file.includes("..") || file.startsWith("/"))) {
-      console.error("::error::hashes_file — путь в репозитории, без .. и /");
-      process.exit(1);
-    }
-    const hashes = file ? readHashes(readFileSync(file, "utf8")) : undefined;
+    const hashes = fromFile;
     const source = hashes ? `дубли из ${file}: ${hashes.length}` : `библиотека текущего голоса${langs.length ? ` (${langs.join(", ")})` : " (все языки не по-русски)"}`;
     const jr = await driveJudge({ url, secret, target, maxMinutes, ...(langs.length ? { langs } : {}), ...(hashes ? { hashes } : {}) }, { fetch, sleep: (ms) => new Promise((res) => setTimeout(res, ms)), log: (l) => console.log(l), now: Date.now });
     const jmd = judgeSummary({ target, source }, jr);
@@ -331,8 +347,8 @@ async function main() {
   }
   if (process.env.VOICE_MODE === "check") {
     const prodLangs = split(process.env.VOICE_PROD_LANGS);
-    const hashes = prodLangs.length ? await prodHashes(prodLangs) : undefined;
-    const source = prodLangs.length ? `дубли, которые играет прод (${prodLangs.join(", ")}): ${hashes!.length}` : `библиотека текущего голоса${langs.length ? ` (${langs.join(", ")})` : ""}`;
+    const hashes = prodLangs.length ? await prodHashes(prodLangs) : fromFile;
+    const source = prodLangs.length ? `дубли, которые играет прод (${prodLangs.join(", ")}): ${hashes!.length}` : hashes ? `дубли из ${file}: ${hashes.length}` : `библиотека текущего голоса${langs.length ? ` (${langs.join(", ")})` : ""}`;
     const cr = await driveCheck({ url, secret, target, maxMinutes, ...(langs.length ? { langs } : {}), ...(hashes ? { hashes } : {}) }, { fetch, sleep: (ms) => new Promise((res) => setTimeout(res, ms)), log: (l) => console.log(l), now: Date.now });
     const cmd = checkSummary({ target, source }, cr);
     console.log(`\n${cmd}`);

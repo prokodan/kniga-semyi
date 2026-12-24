@@ -16,9 +16,11 @@ export class CenterError extends Error {
 export interface CenterSource {
   /** supabase — база (путь Kysely или supabase-js: наружу видно одно и то же); memory — память сервера */
   readonly kind: "supabase" | "memory";
-  rows(): Promise<CenterRows>;
-  addVolunteer(name: string): Promise<KioskVolunteer>;
-  setVolunteerActive(id: string, active: boolean): Promise<KioskVolunteer>;
+  /** Ц1: только книги этого центра и его волонтёры; неизвестный центр — пусто */
+  rows(orgId: string): Promise<CenterRows>;
+  addVolunteer(orgId: string, name: string): Promise<KioskVolunteer>;
+  /** Чужой волонтёр — not_found, как несуществующий */
+  setVolunteerActive(orgId: string, id: string, active: boolean): Promise<KioskVolunteer>;
 }
 
 /** PostgREST по умолчанию отдаёт до 1000 строк — для MLP с запасом берём до 10 000. */

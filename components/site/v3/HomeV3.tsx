@@ -10,7 +10,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Accent, ButtonLink, cardCls, Eyebrow, LangStatusChip, SectionHeading, SiteFooterV3, SiteHeaderV3 } from "@/components/ui/v3";
+import { Accent, buttonCls, ButtonLink, cardCls, Eyebrow, LangStatusChip, SectionHeading, SiteFooterV3, SiteHeaderV3 } from "@/components/ui/v3";
 import { formatKzt } from "@/lib/payments/plans";
 import { getT } from "@/lib/i18n/server";
 import type { Key } from "@/lib/i18n/translate";
@@ -40,6 +40,8 @@ interface Props {
   loginHref: string | null;
   /** Шифрование файлов семьи действует (files_enc + ключи) — только тогда карточка «Шифрование ключом семьи» */
   encrypted: boolean;
+  /** Ц3 (флаг centers_v1): блок центров ведёт к «Подключить центр» и «Войти»; без флага — прежний блок со ссылкой */
+  connect?: boolean;
 }
 
 function Bars({ delays, tone }: { delays: readonly number[]; tone: "hero" | "stage" }) {
@@ -78,7 +80,7 @@ function DarkCard({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted }: Props) {
+export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted, connect = false }: Props) {
   const { t } = await getT();
   const faq = faqItems(t);
   const rows = langRows();
@@ -325,8 +327,18 @@ export async function HomeV3({ demoListen, bookFromKzt, loginHref, encrypted }: 
             </div>
             <div className={cardCls("dark", "lg", `${s.reveal} flex flex-col gap-3`)}>
               <Eyebrow tone="dark">{t("v3home.centers.eyebrow")}</Eyebrow>
-              <h2 className="font-display text-3xl leading-tight font-bold sm:text-4xl">{t("v3home.centers.title")}</h2>
-              <p className="text-body-v3 text-on-dark">{t("v3home.centers.text")}</p>
+              <h2 className="font-display text-3xl leading-tight font-bold sm:text-4xl">{t(connect ? "cs.home.title" : "v3home.centers.title")}</h2>
+              <p className="text-body-v3 text-on-dark">{t(connect ? "cs.home.text" : "v3home.centers.text")}</p>
+              {connect && (
+                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap" data-testid="home-v3-centers">
+                  <Link href="/centers/start" className={buttonCls("primary", "md", "dark")}>
+                    {t("cs.connect")}
+                  </Link>
+                  <Link href="/center" className={buttonCls("secondary", "md", "dark")}>
+                    {t("cs.login")}
+                  </Link>
+                </div>
+              )}
               <Link href="/centers" className={LINK_DARK}>
                 {t("v3home.centers.link")} <span aria-hidden="true">→</span>
               </Link>

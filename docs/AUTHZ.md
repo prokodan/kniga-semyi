@@ -9,7 +9,7 @@
 | --- | --- |
 | `lib/authz/types.ts` | `Actor`, `Need`, списки действий `FAMILY_ACTIONS` / `ORG_ACTIONS` / `SERVICE_ACTIONS`, `Verdict`, `CENTER_ORG` |
 | `lib/authz/can.ts` | `can(actor, need)` — одна чистая функция прав; `familyVerdict` (права внутри семьи), `DANGEROUS`, `VERDICT_MESSAGE` |
-| `lib/authz/actor.ts` | сборка `Actor` из cookie по PIN и гранта break-glass — чистые функции под тесты; `orgOfSource` |
+| `lib/authz/actor.ts` | сборка `Actor` из cookie по PIN и гранта break-glass — чистые функции под тесты. Чья книга — `centerOf` (`lib/centers/books.ts`, Ц1) |
 | `lib/authz/server.ts` | вход в ручку: `actorFor`, `requireActor`, `authorize`, `allowed`; семья — `requireFamilyActor` (семья целиком), `requireFamilyLink` (Т9: только id — лёгкие ручки интервью, конвейера, голоса), `requireFamilyDanger`, `requireMemberAction`; `AuthzError` |
 | `lib/authz/index.ts` | чистая часть для импорта (`@/lib/authz`); сервер — `@/lib/authz/server` |
 | `lib/auth/roles.ts` | `can()` S1б — теперь делегат `familyVerdict` (одна таблица правды); имена S1б оставлены для `lib/auth` и экранов |
@@ -26,23 +26,23 @@
 | --- | --- | --- |
 | `link` — ссылка семьи | токен ссылки семьи (`x-family-token`, путь, тело). Т9 (флаг `accounts_v1`): у книги с владельцем — **рассказчик** (`narrator: true`: чтение, запись, правки); без владельца — переходный период, прежние права (Р7) | `familyId`, `narrator?` |
 | `member` — участник семьи | аккаунт S1б (флаг `accounts_v1`), `family_members`: по cookie сессии или по **личной ссылке участника** (Т9, `family_tokens` вида `member`) | `familyId`, `role` owner / editor (соавтор) / viewer, `accountId`, `fresh` (код ≤ 10 мин; по личной ссылке — только если вошёл тот же аккаунт) |
-| `center` — центр | `CENTER_PIN` → `org_admin`; `KIOSK_PIN` → `volunteer` | `orgId` (`aknc`), `role`, `volunteerId` |
+| `center` — центр | `CENTER_PIN` → `org_admin`; `KIOSK_PIN` → `volunteer` (только `aknc`). Ц1, флаг `centers_v1`: аккаунт → `org_manager` / `org_staff`, планшет → `org_tablet` / `volunteer`, админский режим → `org_support` (входы — Ц2: см. «Входы центра» в §3) | `orgId`, `role`, `via` (pin / staff / account / tablet / support), `accountId`, `fresh`, `tabletId`, `bookId` (книга, которую планшет пишет сейчас), `volunteerId`, `supportId` |
 | `operator` | ни один вход пока не даёт — заготовка под `staff` (§5) | `staffId` |
 | `superadmin` | `ADMIN_PIN` (cookie `ks_admin`) | `staffId` = `admin:<12 hex>` (как в `access_log`), `grants` — семьи из cookie `ks_reveal` |
 | `system` | в таблице; ручки фона пока сами сверяют `CRON_SECRET` / служебный токен | `job` |
 
 **Need — что он хочет:** действие + ресурс.
 
-- семья `{ action, family: { id, orgId?, archiveConsent? } }` — `read`, `record`, `edit`, `pay`, `settings`, `manage_links`,
-  `manage_members`, `transfer_owner`, `export`, `delete`, `move`, `view_access_log`;
-- организация `{ action, org }` — `org_view`, `org_archive`, `org_manage`, `kiosk`;
+- семья `{ action, family: { id, center? } }` (`center` — итог `centerOf`: центр, у кого книга, показ, замок ссылки) — `read`, `record`, `edit`, `pay`, `settings`, `manage_links`,
+  `manage_members`, `transfer_owner`, `export`, `delete`, `move`, `view_access_log`, `kin_ask`, `kin_manage` (В2a), `tree_family` (Р3б; у семьи ещё `narratorTree?`), `rod_read`, `rod_manage` (Р5б);
+- организация `{ action, org }`, где `org` — `{ id, status }` (строка-id годится только входам по PIN и роли `center` в `staff`) — `org_view`, `org_archive`, `org_manage`, `kiosk` и новые Ц1 (ниже);
 - сервис `{ action }` — `service_view`, `service_manage`, `refund`, `open_grant`, `lab` (Ф2: «Лаборатория» админки).
 
-**Verdict:** `ok` · `need_owner` (войдите как владелец) · `need_reauth` (владелец, нужен код ещё раз) · `need_grant` (суперадмину нужен
+**Verdict:** `ok` · `org_not_active` (Ц1: центр не в том состоянии — `ORG_STATUS_ALLOWS`) · `need_owner` (войдите как владелец) · `need_reauth` (владелец, нужен код ещё раз) · `need_grant` (суперадмину нужен
 break-glass) · `forbidden`. Неизвестное действие или действие не того ресурса — `forbidden` (закрыто по умолчанию).
 HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, остальное — 403 (`authzStatus`).
 
-**Опасные действия** (`DANGEROUS`): `manage_links`, `manage_members`, `transfer_owner`, `export`, `delete`, `move` — только
+**Опасные действия** (`DANGEROUS`): `manage_links`, `manage_members`, `transfer_owner`, `export`, `delete`, `move`, `rod_manage` (Р5б) — только
 аккаунт с кодом не старше 10 минут: владелец — все; соавтор (Т9) — `manage_links`, `manage_members`, `export`; со стороны сервиса —
 оператор по обращению (перевыпуск ссылки, смена владельца, удаление).
 
@@ -70,7 +70,7 @@ HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, ос
 | **соавтор** (editor, Т9), код свежий | ✓ | ✓ | ✓ | O | O | ✓ | ✓ | O | ✓ | O | O | O |
 | соавтор, код старше 10 мин | ✓ | ✓ | ✓ | O | O | R | R | O | R | O | O | O |
 | **читатель** (viewer, Т10: видит и слушает книгу; экраны оплаты — текст «оплачивает владелец») | ✓ | — | — | O | O | O | O | O | O | O | O | O |
-| центр: администратор (своя семья с `archive_consent`) | ✓ | — | — | — | — | — | — | — | — | — | — | — |
+| центр: администратор по PIN (своя книга с `show_staff`; у старых книг АКНЦ это `archive_consent`) | ✓ | — | — | — | — | — | — | — | — | — | — | — |
 | центр: волонтёр (своя семья) | ✓ | ✓ | — | — | — | — | — | — | — | — | — | — |
 | оператор (staff support) | — | — | — | — | — | ✓ | — | ✓ | — | ✓ | — | — |
 | лаборатория (staff lab, А5-1) | — | — | — | — | — | — | — | — | — | — | — | — |
@@ -83,6 +83,37 @@ HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, ос
 владелец книги, в т. ч. с несвежим кодом; у книги без владельца — ссылка семьи, как правки) и `kin_ask` (прислать вопрос). `kin_ask` есть только у
 актора `kin` — **ссылки родных** (`kin_links`, своя таблица: токен родных никогда не открывает книгу; в базе — HMAC токена). Ссылка родных не даёт ни
 `read`, ни `record`, ни других действий; ссылка семьи и любая роль семьи не дают `kin_ask`. Вход — `requireKinLink(token)` (`lib/authz/server`).
+
+**Р3б (`docs/v3/ROD.md` §4, флаг `family_tree`): древо семьи — `tree_family`.** Семья — все книги одного владельца. Право говорит, показывать ли слой «семья» вообще; какие книги в нём с
+именами, решает `lib/tree/family-layer.ts` по членству — и только он: `app` и `components` сборку и скрепки напрямую не берут (сторож в `routes.test.ts`).
+
+| Роль | `tree_family` | Что видит |
+| --- | --- | --- |
+| владелец (и с несвежим кодом) | ✓ | все свои книги; связывать и разъединять людей может только он |
+| соавтор, читатель | ✓ | людей тех книг этого владельца, куда приглашены; остальные — одним числом `elsewhere`, без имён, id и названий книг |
+| рассказчик по ссылке семьи | O; ✓ — владелец включил переключатель у этой книги | древо из всех книг владельца, без «Кто он» и без историй из других книг |
+| ссылка книги без владельца | O (и с переключателем) | ничего: такой семьи нет |
+| личная ссылка участника без его входа, ссылка центра (kiosk) | — (`treeFamilyActor` → `null`) | ничего |
+| центр, оператор, суперадмин (и с грантом), лаборатория, `system`, ссылка родных, ссылка «Расскажите о…», чужая семья | — | ничего |
+
+Вход: участник — `familyLayer(me, familyId)`; страница по ссылке — `familyLayerByLink(token)` → `treeFamilyActor(token)` (`lib/authz/server`). Вошедшему участнику переключатель ничего не прибавляет; сбой — закрыто.
+Переключатель — `families.narrator_tree_by`: не «да / нет», а **кто включил**; действует, пока это нынешний владелец, поэтому после передачи книги снова выключен. Меняет его владелец в кабинете книги (`settings`, без нового
+кода). Книга, которую начал соавтор или рассказчик по ссылке, — у другого владельца: в эту семью она не входит, и наоборот.
+
+**Р5б (`docs/v3/ROD.md` §4, флаг `rod_v1`): Род — `rod_read` и `rod_manage`.** Род — книги других семей, которые владельцы сами связали. `rod_read` — видеть слой «Род» **этой** книги и список её семей; `rod_manage` — пригласить,
+подтвердить, исключить, выйти, сменить режим показа. Что именно видно о каждом человеке, решает только `personView` (`lib/rod/rules.ts`), а отдаёт только `lib/tree/rod-layer.ts`: `app` и `components` сборку (`tree/layers`, `tree/project`, `tree/rod-tree`) напрямую не берут — сторож в `routes.test.ts`.
+
+| Роль | `rod_read` | `rod_manage` |
+| --- | --- | --- |
+| владелец, код свежий | ✓ | ✓ |
+| владелец, код старше 10 мин | ✓ | R |
+| соавтор | ✓ — Род этой книги; другие книги этого владельца в том же Роде видит как любую чужую: имя, пол, годы, родство | O |
+| читатель | — | O |
+| ссылка семьи, рассказчик (и с переключателем «показывать древо семьи»), книга без владельца, личная ссылка без входа, ссылка центра | O; `rodActor` → `null` | O |
+| центр, оператор, суперадмин (и с грантом), лаборатория, `system`, ссылка родных, чужая семья | — | — |
+
+Кому нельзя — слой отвечает `null`: ни имён, ни числа людей, ни того, что книга вообще в Роде. Вход: участник — `rodLayer(me, familyId)`; страница по ссылке — `rodLayerByLink(token)` → `rodActor(token)` (`lib/authz/server`), без входа аккаунта ссылка Рода не открывает никакая. Управление — `requireFamilyDanger(token, "rod_manage")` или
+`requireMemberAction(familyId, "rod_manage")`. Просьба открыть ветвь понимает только id видимых сейчас карточек: скрытый, свёрнутый, чужой и выдуманный id отвечают одинаково. `rodShown(книга, человек)` отвечает только «видно / не видно» и прав смотрящего не проверяет — это делает тот, кто спрашивает (`hintService`).
 
 **Участники (Т10, #1099).** Снимает участника **только владелец** (`manage_members`; владельца снять нельзя), выйти из книги может сам любой участник (`read`). Новая ссылка семьи личные ссылки участников **не отзывает** — они стоят на членстве, отзывает их только снятие участника. Приглашение с ролью «читатель» — `family_invites.role = viewer`. Приглашения, принятие, отмена, снятие и выход пишутся в `access_log` (`invite`, `invite_accept`, `invite_revoke`, `member_remove`, `member_leave`; роль — в `resource`, адресов и кодов нет). Экраны оплаты и покупок (`/checkout`, `/plan`, `/lang`, допы) для ролей без `pay` показывает `payGate` (`lib/authz/server.ts`): текст «оплату делает владелец книги», без кнопок.
 
@@ -111,6 +142,35 @@ HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, ос
 **Организация** (своя): администратор — `org_view`, `org_archive`, `org_manage`; волонтёр — `kiosk`, `org_archive`. Остальные — нет
 (`ADMIN_PIN` не открывает центр, `CENTER_PIN` не открывает киоск — как после А1е).
 
+**Центры (Ц1, `docs/v3/CENTERS.md` §5, флаг `centers_v1`).** Все комбинации — `can.test.ts`. С — только при показе сотрудникам (`show_staff`), Т — только книга, которую этот планшет пишет сейчас, R — свежий код.
+
+| Роль | Книга у центра | Книга у семьи | Действия центра |
+| --- | --- | --- | --- |
+| руководитель `org_manager` | read С, edit С | read С | все, кроме `kiosk` и `kiosk_show`; `org_people`, `org_erase`, `org_leave` — R |
+| сотрудник `org_staff` | read С, edit С | read С | `org_view`, `org_archive`, `org_manage`, `org_books`, `org_elders`, `org_stats`, `org_help` |
+| админский режим `org_support` | — | — | `org_view`, `org_manage`, `org_stats`, `org_brand`, `org_tablets`, `org_people`; имён и текстов ему не отдаём |
+| волонтёр на планшете | read Т, record Т | — | `kiosk`, `kiosk_show` |
+| планшет без кода `org_tablet` | — | — | `kiosk_show` |
+| ссылка семьи, книга у центра, `link_open = false` | — | — | — |
+
+Оплата, участники, ссылки, Род, «Внуки спрашивают», «Голоса семьи», перенос и удаление книги центру закрыты всегда. Состояние центра (draft, review, active, leaving, closed, declined) сужает список действий — `ORG_STATUS_ALLOWS`; отказ — `org_not_active` (403).
+Команда: `orgs_view`, `orgs_manage`, `orgs_help` — суперадмин и оператор; `orgs_paid` — только суперадмин, вошедший кодом (R), запасной PIN не подходит.
+
+**Входы центра (Ц2, флаг `centers_v1`, `lib/authz/{center-actor,server}.ts`).** Кто пришёл, решается заново на каждом запросе, из базы:
+
+| Порядок | Чем вошёл | Кто это | Когда перестаёт действовать |
+| --- | --- | --- | --- |
+| 1 | cookie `ks_org_support` + живой вход команды (`orgs_help`) | `org_support` одного центра, 60 минут | срок, «Выйти», сотрудника убрали из команды |
+| 2 | обычный аккаунт (`ks_session`) + строка `org_members` | `org_manager` / `org_staff`; центров несколько — выбирает `ks_org`, но только из своих | `removed_at` — со следующего запроса |
+| 3 | общий PIN (`ks_center`, `ks_kiosk`) | `org_admin` / `volunteer` центра `aknc` | `orgs.pin_login = false` — со следующего запроса, старая cookie тоже |
+| 4 | cookie `ks_tablet` (в базе — хэш) | `org_tablet` / `volunteer` | планшет отключён, волонтёр выключен, день закончился |
+
+- В коде: страница — `centerPage(action)` (`lib/centers/gate.ts`; нет входа — на `/center`, нет права — 404), ручка и действие — `requireOrg(action)`, планшет — `requireTablet(action)`,
+  команда — `requireOrgsStaff("orgs_…")`. Все отдают `{ actor, org }`; `orgId` берётся только отсюда, никогда из запроса.
+- **Сначала журнал, потом действие:** `orgAudit(entry, action, …)` пишет `org_events`, а в админском режиме ещё и `access_log`. Не записалось — исключение, действия нет.
+- Книга центра по ссылке семьи: дверь `lib/authz/center-door.ts` (сотрудник — при «да» на показ сотрудникам, планшет — только своя книга, общий PIN — пока включён).
+- Флаг выключен — таблицы `org_*` не читаются, вход только по общему PIN, как раньше.
+
 **Сервис:** суперадмин — всё (А5-1: ещё `approve_grant` — подтвердить break-glass, `staff_manage` — сотрудники, `platform_manage` —
 провайдеры и регион по стране); оператор — `service_view`, `service_manage`, `refund` (без `lab` — «Лаборатория» админки, Ф2);
 лаборатория (А5-1) — `service_view`, `lab`; остальные — нет. Центр через staff (роль `center`) — как администратор центра по `CENTER_PIN`.
@@ -138,7 +198,7 @@ HTTP: `need_reauth` и «никто не вошёл» (`no_actor`) — 401, ос
 | 2 | Вход сотрудника: код на почту через `AuthService` с `realm = staff` + TOTP; сессия `ks_staff` (как `ks_session`, 12 ч, без скольжения) | `staff_login` |
 | 3 | `actorFor("staff")`: сессия `ks_staff` → `{ kind: staff.role, staffId, via: "staff" }`; `ADMIN_PIN` остаётся запасным входом суперадмина | `staff_login` |
 | 4 | Гранты break-glass — из `break_glass_grants` (срок ≤ 60 мин, `access_log`), а не из cookie `ks_reveal`; `superadmin.grants` — оттуда | `staff_login` |
-| 5 | Центр: `orgs`, `org_members` (код на почту, `realm = org`); `actorFor("center")` — по сессии организации, `orgId` из `org_members`; `orgOfSource` → `families.org_id` | `orgs_v1` |
+| 5 | Центр: `orgs`, `org_members` (код на почту, `realm = org`); `actorFor("center")` — по сессии организации, `orgId` из `org_members`. **Сделано** Ц1 и Ц2 иначе: отдельного realm нет, сотрудник центра входит обычным аккаунтом, как и команда (А5-1); см. «Входы центра» в §3. Экраны планшета — Ц4 | `centers_v1` |
 | 6 | Снять `ADMIN_PIN` / `CENTER_PIN` (киоск — PIN остаётся быстрым входом планшета) | отдельный PR «включить» |
 
 **А5-1 (11.12, флаг `staff_v1`, в Production выключен) — сделано:** шаги 1–4 иначе, чем в таблице выше: отдельного realm `staff` и TOTP
@@ -177,5 +237,11 @@ HMAC почты аккаунта в `staff` (миграция `20261212140000`; 
 | `lib/authz/server.test.ts` | ссылка: нет / неверная / верная — прежние коды и тексты; ссылка — права редактора; опасное по ссылке — 403; `requireFamilyDanger`: владелец свежий / старый код (401) / редактор / не участник; cookie центра, киоска и админки не смешиваются |
 | `lib/authz/actor.test.ts` | PIN-cookie → роль; поддельная подпись и срок; гранты `ks_reveal`; одинаковые PIN не открывают чужой раздел |
 | `lib/authz/routes.test.ts` | у каждой ручки `app/api` есть проверка (AUTH.md §10 п. 1); ручки с `[token]` / `[familyId]` и все, что читают токен семьи, — через authz (Т9: `DOMAIN` пуст); `requireFamily` / `requireFamilyLink` / `requireFamilyActor` всегда с действием |
+| `lib/tree/rod-tree.test.ts`, `lib/tree/rod-layer.test.ts` (Р5б) | «что не утекает» из Рода: описание, фото, место, главы, год ребёнка, скрытые — на всех сочетаниях настроек показа; Род — владельцу и соавтору, не читателю и не по ссылке; после выхода и исключения чужих карточек нет; прямой запрос даёт не больше страницы |
+| `app/account/rod/rod-tree.test.ts` (Р5г) | страницы и действия целиком: слой «Род» — владельцу и соавтору, читатель и ссылка без входа получают ровно то же, что без Рода; управлять может только владелец этой книги; чужие id; число «что исчезнет» равно исчезнувшему; второй Род не видит родню первого |
+| `lib/tree/rod-requests.test.ts`, `lib/rod/requests.test.ts` (Р5е) | «уберите меня»: просит только владелец открытой книги (`rod_manage`, #1798), отвечает только владелец книги; скрытый, чужой и несуществующий — один ответ. Экран операций — `service_view`, кнопки — `service_manage` |
 | `lib/authz/server.test.ts` (Т9) | флаг выключен — ссылка как раньше; книга без владельца — оплата по ссылке есть; с владельцем — рассказчик (оплата 403 `need_owner`); вошёл владелец / соавтор / чужой; личная ссылка участника — роль, свежесть кода только у того же аккаунта, снятый участник — 403 |
+| `app/center/roles.test.ts` (Ц2) | каждая страница `app/center/**` × каждая роль × чужой центр: 404 или вход; подмена `ks_org`; снятый сотрудник; админский режим не отдаёт имён; ручка центра, которая что-то меняет, пишет журнал. **Новая страница кабинета — строка в этой таблице** |
+| `lib/centers/cabinet.test.ts` (Ц2) | приглашения, последний руководитель, переключатель, админский режим при сломанном журнале, общий код, `/admin/centers/**` |
+| `lib/authz/center-actor.test.ts`, `lib/db/centers/desk/desk.test.ts` (Ц2) | порядок входов; сотрудники, планшеты и приглашения в базе и в памяти |
 | `app/api/_family/family-api.test.ts`, `app/api/center/_lib/*.test.ts`, `app/api/kiosk/_lib/*.test.ts` | прежние сценарии без правок |

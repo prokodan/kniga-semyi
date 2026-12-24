@@ -210,6 +210,8 @@ export interface HalykProvider extends PaymentProvider {
   readonly invoiceIdOf: (orderId: string) => string;
   /** HTML нашей страницы оплаты по запечатанной ссылке; null — ссылка неверна или истекла. */
   formPage(sealed: string, origin: string): Promise<{ html: string } | null>;
+  /** П2 (#1762): чей это заказ и куда вернуться к нему (только свой сайт) — сверить цену до формы банка; null — ссылка неверна. */
+  formOrder(sealed: string, origin: string): { orderId: string; failUrl: string | null } | null;
   /** Куда вернуть человека после страницы банка (только свой сайт); null — ссылка неверна. */
   backTarget(sealed: string, origin: string): string | null;
   /** Статус транзакции у банка по № счёта (null — счёт не найден). Для sandbox-проверки и сверки. */
@@ -358,6 +360,17 @@ document.getElementById("msg").hidden=true;document.getElementById("fail").hidde
 </script>
 </body></html>`;
       return { html };
+    },
+
+    formOrder(sealed: string, site: string) {
+      const ref = openRef<HalykFormRef>(cfg.clientSecret, sealed);
+      if (!ref || typeof ref.o !== "string" || typeof ref.exp !== "number" || ref.exp < now().getTime()) return null;
+      try {
+        const u = new URL(ref.fail, site);
+        return { orderId: ref.o, failUrl: u.origin === new URL(site).origin ? u.toString() : null };
+      } catch {
+        return { orderId: ref.o, failUrl: null };
+      }
     },
 
     backTarget(sealed: string, site: string) {

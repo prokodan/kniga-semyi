@@ -3,7 +3,8 @@
 // вкладку, ушли со страницы, браузер выгрузил её в фоне — при следующем открытии записи предлагаем прослушать и
 // отправить то, что успели (теряется не больше последней секунды). Отправили / «Записать заново» / пропустили
 // вопрос — черновик удаляется. Только на этом устройстве, на сервер ничего не уходит. Киоск черновики не ведёт
-// (общий планшет — чужая запись не должна всплыть у следующего старейшины).
+// (общий планшет — чужая запись не должна всплыть у следующего старейшины). Ц4: планшет центра ведёт — ключ с книгой и вопросом,
+// поэтому запись всплывёт только в той же книге.
 // #677 D (флаг long_record): длинная запись — несколько файлов-частей; кусок помнит номер своей части, черновик
 // возвращает части отдельными файлами (`parts`), как их записал телефон. Запись одним файлом — как раньше.
 // Нет IndexedDB (старый приватный режим Safari) или ошибка — молча работаем как раньше, запись это не ломает.
@@ -207,3 +208,14 @@ export function startDraft(key: string, mime: string, meta: DraftMeta) {
 }
 
 export type DraftWriter = ReturnType<typeof startDraft>;
+
+/** Ц4: есть ли на устройстве черновик с таким началом ключа (планшет центра); просроченные по дороге удаляются. */
+export function hasDraft(prefix: string): Promise<boolean> {
+  return enqueue(async (db) => {
+    const all = (await request(db.transaction(META, "readonly").objectStore(META).getAll())) as MetaRow[];
+    const mine = all.filter((m) => m.key.startsWith(prefix));
+    const old = mine.filter((m) => Date.now() - m.updatedAt > MAX_AGE_MS);
+    for (const m of old) await wipe(db, m.key);
+    return mine.some((m) => m.durationSec > 0 && !old.includes(m));
+  }).then(Boolean);
+}

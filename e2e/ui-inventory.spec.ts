@@ -17,7 +17,7 @@
 // Семья здесь своя и вымышленная: общую демо-семью меняют другие спеки, эталон от них зависеть не должен.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { expect, test, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import { adminLogin, audioFile, centerLogin, E2E_ENV, firstStoryLink, reloadUntil, SAVED_ANY, SAVED_WAIT, skipWelcome } from "./support";
+import { adminLogin, audioFile, centerLogin, E2E_ENV, firstStoryLink, openCenterPin, reloadUntil, SAVED_ANY, SAVED_WAIT, skipWelcome } from "./support";
 import { AUDIT, auditScreen, writeAuditReport } from "./ui-audit";
 
 const BASELINE = "e2e/ui-inventory.baseline.json";
@@ -391,6 +391,7 @@ test("опись действий: ни одна кнопка и ссылка н
 
   await test.step("кабинет центра: вход и главная", async () => {
     await anon.goto("/center");
+    await openCenterPin(anon);
     await expect(anon.getByLabel("PIN центра")).toBeVisible();
     await snapshot(actual, anon, "center-pin");
     await centerLogin(anon);

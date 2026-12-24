@@ -55,6 +55,14 @@ export function memberLinkToken(pepper: string, rowId: string): string {
   return createHmac("sha256", pepper).update(`member-link:${rowId}`, "utf8").digest("hex");
 }
 
+/** Ц1 (docs/v3/CENTERS.md §2): ссылки центров. В базе — только hashToken(токен), сама ссылка выводится из id строки и показывается снова. */
+export const CENTER_LINKS = ["center-take", "center-gift", "center-community", "center-invite"] as const;
+export type CenterLinkKind = (typeof CENTER_LINKS)[number];
+
+export function centerLinkToken(pepper: string, kind: CenterLinkKind, rowId: string): string {
+  return createHmac("sha256", pepper).update(`${kind}:${rowId}`, "utf8").digest("hex");
+}
+
 /** Служебный токен для вызовов сервера к /api/stories/:id/process (kick, repair-chapters). В базе не хранится. */
 export function systemToken(cronSecret: string, familyId: string): string {
   return createHmac("sha256", cronSecret).update(`system:${familyId.toLowerCase()}`, "utf8").digest("hex");
@@ -86,4 +94,9 @@ export function kinLinkTokenOf(rowId: string, pepper: string): string {
 
 export function voiceLinkTokenOf(rowId: string, pepper: string): string {
   return createHmac("sha256", pepper).update(`voice-link:${rowId}`, "utf8").digest("hex");
+}
+
+/** Р5а (ROD.md §8.1): ссылка-приглашение в Род (rod_invites) — rod-invite:<id>. Семью и книгу такой токен не открывает. */
+export function rodInviteTokenOf(rowId: string, pepper: string): string {
+  return createHmac("sha256", pepper).update(`rod-invite:${rowId.toLowerCase()}`, "utf8").digest("hex");
 }

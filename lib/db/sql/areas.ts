@@ -119,6 +119,21 @@ export const SQL_AREAS = {
    * Новая область без прежнего пути — сразу prod: true; сама функция закрыта флагом country_gate_v1.
    */
   countryGate: { prod: true, chat: "С1" },
+  /**
+   * Р3а (22.12): скрепки «это один человек» между книгами одного владельца — person_links (только id, без имён) (lib/db/links).
+   * Новая область без прежнего пути — сразу prod: true; сама функция закрыта флагом family_tree.
+   */
+  links: { prod: true, chat: "Р3а" },
+  /**
+   * Р5а (23.12): Род — книги разных владельцев: участие, приглашения, скрепки rod_links, скрытые люди, согласия, журнал без имён
+   * (только id) — lib/db/rod. Новая область без прежнего пути — сразу prod: true; сама функция закрыта флагом rod_v1.
+   */
+  rod: { prod: true, chat: "Р5а" },
+  /**
+   * Ц1 (24.12): центры — orgs и таблицы org_* (docs/v3/CENTERS.md §3): книги центров, согласия на показ, журнал. Имена и контакты —
+   * только шифртекст. Новая область без прежнего пути — сразу prod: true; сама функция закрыта флагом centers_v1.
+   */
+  centers: { prod: true, chat: "Ц1" },
 } as const satisfies Record<string, { prod: boolean; chat: string }>;
 
 export type SqlChoice = "sql" | "supabase";

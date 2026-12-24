@@ -15,6 +15,9 @@ import { effectiveBookLangs, uiHasKorean } from "@/lib/pipeline/langs";
 import { anyView, bookDisplay, langOwnName, spreadLangs } from "@/lib/book/display";
 import { showLangFlags } from "@/lib/book/show-langs";
 import { heavyOn } from "@/lib/jobs/client";
+import { currentAccount } from "@/lib/auth/server";
+import { familyPdfState } from "@/lib/book/family-pdf";
+import { flag } from "@/lib/flags";
 import { BookActions } from "./BookActions";
 import { BackLink } from "@/components/ui/AppHeader";
 import { buttonCls } from "@/components/ui/Button";
@@ -97,9 +100,10 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
     flagFor("audiobook_v1", { familyId: family.id, labs: family.labs ?? [], source: family.source }) && (await audiobookRows(family.id)).length
       ? await qrSvg(audiobookListenUrl(env.prodUrl() ?? (await requestOrigin()), family.id, undefined, await (await import("@/lib/audiobook")).shareRev(family.id)), t("abu.qr.alt"))
       : null;
-  const builtAt = book.built_at
-    ? new Date(book.built_at).toLocaleString(locale === "ru" ? "ru-RU" : locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Almaty" })
-    : null;
+  const when = (iso: string) => new Date(iso).toLocaleString(locale === "ru" ? "ru-RU" : locale, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Almaty" });
+  const builtAt = book.built_at ? when(book.built_at) : null;
+  // Р4б (флаг family_names): «Добавить древо семьи» — только владельцу, у которого есть и другие книги; остальным экран прежний
+  const familyTree = flag("family_names") ? await familyPdfState(await currentAccount(), family.id) : null;
   // Ф2 (#1614, флаг book_editions): книга нескольких рассказчиков — на мини-обложке все имена, как в PDF; годы — в книге
   const narrators = flagFor("book_editions", { familyId: family.id, labs: family.labs ?? null, source: family.source }) ? bookNarrators(storyteller, view.storytellers, view.stories) : [];
   const coverName = narrators.length > 1 ? narratorNames(narrators.map((n) => n.name), locale) : null;
@@ -211,7 +215,7 @@ export default async function BookPage({ params }: { params: Promise<{ token: st
         </p>
       </section>
 
-      <BookActions familyId={family.id} token={token} hasPdf={book.has_pdf} building={book.status === "building"} canBuild={ready > 0} heavy={heavyOn()} progress={book.progress} />
+      <BookActions familyId={family.id} token={token} hasPdf={book.has_pdf} building={book.status === "building"} canBuild={ready > 0} heavy={heavyOn()} progress={book.progress} familyTree={familyTree && { file: familyTree.file && { at: when(familyTree.file.at), pages: familyTree.file.pages } }} />
 
       {/* волна 3a: противоречия между главами — сами не правим, просим семью посмотреть обе истории */}
       {level && conflicts.length > 0 && (

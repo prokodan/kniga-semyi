@@ -33,5 +33,17 @@ import { audiobookUi } from "./en/audiobook-ui";
 import { tails } from "./en/tails";
 import { accountNav } from "./en/account-nav";
 import { accountTails } from "./en/account-tails";
+import { booksNav } from "./en/books-nav";
+import { familyTree } from "./en/family-tree";
+import { rod } from "./en/rod";
+import { rodTree } from "./en/rod-tree";
+import { centersCommon } from "./en/centers-common";
+import { centersSite } from "./en/centers-site";
+import { centersKiosk } from "./en/centers-kiosk";
+import { centersBooks } from "./en/centers-books";
+import { centersHandover } from "./en/centers-handover";
+import { centersMoney } from "./en/centers-money";
+import { centersDesk } from "./en/centers-desk";
+import { centersExtras } from "./en/centers-extras";
 
-export const en: Record<Key, string> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...acc, ...interview, ...chapter, ...draft, ...decisions, ...names, ...voices, ...kin, ...edition, ...audiobookSale, ...audiobookUi, ...tails, ...accountNav, ...accountTails };
+export const en: Record<Key, string> = { ...common, ...site, ...start, ...auth, ...record, ...book, ...plan, ...account, ...v3, ...homeV3, ...langLive, ...bookStatus, ...bookAny, ...bookTexts, ...pay, ...listen, ...tree, ...pdfpage, ...tale, ...acc, ...interview, ...chapter, ...draft, ...decisions, ...names, ...voices, ...kin, ...edition, ...audiobookSale, ...audiobookUi, ...tails, ...accountNav, ...accountTails, ...booksNav, ...familyTree, ...rod, ...rodTree, ...centersCommon, ...centersSite, ...centersKiosk, ...centersBooks, ...centersHandover, ...centersMoney, ...centersDesk, ...centersExtras };

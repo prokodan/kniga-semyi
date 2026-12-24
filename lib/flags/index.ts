@@ -11,11 +11,11 @@ import { envFlags, flagsOnEnv, isOn, valuesFor, type EnvFlags, type FlagCtx } fr
 import type { FlagName } from "./registry";
 
 export { FLAGS, FLAG_NAMES, isFlagName, type FlagName } from "./registry";
-export { cleanLabs, toggleLab, isLabOff, offLab, type FlagCtx } from "./core";
+export { cleanLabs, isLegalHold, toggleLab, isLabOff, offLab, type FlagCtx } from "./core";
 
 /** Окружение читаем при каждом вызове — дёшево, и тесты могут менять process.env. */
 export function currentEnvFlags(): EnvFlags {
-  return envFlags(env.vercelEnv(), process.env.FLAGS_ON);
+  return envFlags(env.vercelEnv(), process.env.FLAGS_ON, env.rodLegalOk());
 }
 
 /** Включён ли флаг. Без ctx — только окружение; с `labs` семьи — ещё и выкатка по семьям. */

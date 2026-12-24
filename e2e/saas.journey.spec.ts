@@ -275,6 +275,7 @@ test("путь платящей семьи: книга → интервью → 
     await page.getByTestId("second-book").click();
     await expect(page).toHaveURL(new RegExp(`/start\\?from=${token}`));
     await page.getByTestId("start-country-next").click(); // С1 (country_gate_v1): страна — и для второй книги
+    await expect(page.getByText(/Вторая книга в семье/)).toBeVisible(); // И2: оплачена одна — обещаем, и ниже цена та же
     await page.getByLabel("Имя, как зовут в семье").fill("Дедушка Пётр");
     await page.getByLabel("Как назовём книгу?").fill(`Вторая книга S3b ${run}`);
     await page.getByRole("checkbox", { name: /знает, что (его|её|его \(её\)) рассказ записывается/ }).check();
@@ -288,6 +289,20 @@ test("путь платящей семьи: книга → интервью → 
       total: 11_920,
       line: { label: "Вторая книга", kzt: 2_980 },
     });
+  });
+
+  await test.step("И2 (#1705, #1687, #1684): оплачены две — третью со скидкой не обещают ни первая книга, ни вторая, ни «Мои книги», ни /start", async () => {
+    for (const t of [token, token2]) {
+      await page.goto(`/f/${t}`);
+      await expect(page.getByTestId("second-book")).toHaveAttribute("href", `/start?from=${t}`);
+      await expect(page.getByTestId("second-book")).toHaveAttribute("data-offer", "none");
+      await expect(page.getByTestId("second-book")).not.toContainText("%");
+    }
+    await page.goto("/account");
+    await expect(page.getByTestId("account-new-book")).toHaveAttribute("data-offer", "none");
+    await page.goto(`/start?country=KZ&from=${token2}`);
+    await expect(page.getByLabel("Имя, как зовут в семье")).toBeVisible();
+    await expect(page.getByText(/Вторая книга в семье/)).toHaveCount(0);
   });
 
   let taleOrder = "";
@@ -452,7 +467,8 @@ test("путь платящей семьи: книга → интервью → 
     await g.getByTestId("start-country-next").click(); // С1 (country_gate_v1): страна — до имён
     await expect(g.getByLabel("Имя, как зовут в семье")).toBeVisible();
     await expect(g.getByText(/Вторая книга в семье/)).toHaveCount(0);
-    // то же на древе: «Записать историю …» есть у обоих, строка про скидку — только у владельца
+    // то же на древе: «Записать историю …» есть у обоих, плательщик в адресе — только у владельца; строки про скидку нет ни у кого:
+    // у владельца оплачены уже две книги (И2)
     const kin = "Ким Олег Т10";
     await g.goto(`/f/${token}/tree`);
     const add = g.locator("section").filter({ has: g.getByRole("heading", { name: "Добавить человека" }) });
@@ -463,11 +479,11 @@ test("путь платящей семьи: книга → интервью → 
     await expect(g.getByRole("button", { name: new RegExp(kin) }).first()).toBeVisible();
     const own = await page.context().newPage();
     await own.goto(`/f/${token}/tree`);
-    for (const [who, lines] of [[g, 0], [own, 1]] as const) {
+    for (const [who, pays] of [[g, false], [own, true]] as const) {
       await who.getByRole("button", { name: new RegExp(kin) }).first().click();
       const sheet = who.getByRole("dialog");
-      await expect(sheet.getByTestId("record-story")).toHaveAttribute("href", lines ? new RegExp(`^/start\\?from=${token}&`) : /^\/start\?(?!.*from=)/);
-      await expect(sheet.getByText(/Вторая книга в семье/)).toHaveCount(lines);
+      await expect(sheet.getByTestId("record-story")).toHaveAttribute("href", pays ? new RegExp(`^/start\\?from=${token}&`) : /^\/start\?(?!.*from=)/);
+      await expect(sheet.getByText(/Вторая книга в семье/)).toHaveCount(0);
     }
     await own.close();
     await guest.close();

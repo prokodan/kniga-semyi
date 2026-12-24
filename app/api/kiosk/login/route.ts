@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { env } from "@/lib/env";
+import { pinLoginOpen } from "@/lib/authz/center-actor";
+import { centersOn } from "@/lib/centers/on";
 import { kioskPinMatches } from "../_lib/pin";
 import { startKioskSession } from "../_lib/session";
 import { kioskError, ok, readJson } from "../_lib/http";
@@ -14,6 +16,8 @@ export async function POST(req: Request) {
   try {
     const { pin } = Body.parse((await readJson(req)) ?? {});
     if (!env.kioskPin()) return ok({ error: "disabled", message: "Киоск выключен. Обратитесь к администратору." }, 503);
+    // Ц2 (§6): общий PIN выключен командой — вход только с подключённого планшета
+    if (centersOn() && !(await pinLoginOpen())) return ok({ error: "disabled", message: "Общий PIN выключен. Подключите планшет в кабинете центра." }, 403);
     if (!kioskPinMatches(env.kioskPin(), pin)) {
       await new Promise((r) => setTimeout(r, 700));
       return ok({ error: "forbidden", message: "PIN не подошёл" }, 401);

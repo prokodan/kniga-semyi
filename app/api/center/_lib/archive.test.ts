@@ -1,4 +1,5 @@
 // Витрина «Архив АКНЦ»: только семьи с archive_consent, порядок глав по карте жизни, ссылки на книгу, главу и голос.
+import { AKNC } from "@/lib/centers/ids";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -43,7 +44,7 @@ describe("buildArchive", () => {
   };
 
   it("главы по разделам, ссылки на книгу, главу и подписанный голос", () => {
-    const [b] = buildArchive(rows, { hideDemo: true });
+    const [b] = buildArchive(AKNC, rows, { hideDemo: true });
     expect(b!.bookHref).toBe("/book/tok-b");
     expect(b!.book).toEqual({ status: "ready", pages: 24 });
     expect(b!.storyteller?.name).toBe("Ли Нина");
@@ -58,11 +59,11 @@ describe("buildArchive", () => {
   });
 
   it("#201: семьи /start (source=family) в витрину центра не попадают", () => {
-    expect(buildArchive(rows).some((f) => f.id === "home")).toBe(false);
+    expect(buildArchive(AKNC, rows).some((f) => f.id === "home")).toBe(false);
   });
 
   it("демо-семьи скрываются фильтром", () => {
-    expect(buildArchive(rows).map((f) => f.id)).toEqual(["demo", "b"]);
-    expect(buildArchive(rows, { hideDemo: true }).map((f) => f.id)).toEqual(["b"]);
+    expect(buildArchive(AKNC, rows).map((f) => f.id)).toEqual(["demo", "b"]);
+    expect(buildArchive(AKNC, rows, { hideDemo: true }).map((f) => f.id)).toEqual(["b"]);
   });
 });
