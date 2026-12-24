@@ -333,7 +333,7 @@ osmotr("Скидка Рода до и после «Да, это наши»", { r
     await naOplatu(p, v.token);
     osm.note(`итог: ${await p.getByTestId("checkout-total").innerText()}`);
     await expect(p.getByTestId("rod-discount")).toHaveCount(0);
-    expect(await vidno(p, /Род[ауе]?\b/)).toEqual([]);
+    expect(await vidno(p, /(^|[^а-яё])род[ауе]?([^а-яё]|$)/)).toEqual([]);
   }, { page: p });
 });
 

@@ -19,9 +19,15 @@ if (mock) {
   for (const [k, v] of Object.entries(E2E_ENV)) process.env[k] = v; // seed:fixture и помощники e2e видят те же значения, что сайт
 }
 // как staging — все флаги реестра (в обычном e2e два выключены ради старых спеков); «как в проде» — E2E_MODE=prod
-const FLAGS_ON = E2E_PROD_MODE ? "none" : FLAG_NAMES.join(",");
-
 const names = (process.env.OSM_SCENARIOS || "proba").split(",").map((s) => s.trim()).filter(Boolean);
+// строки «!флаг» с общими флагами, которым нужны включённые аккаунты («как в проде» выключает и их): набор — по имени сценария
+const BEZ: Record<string, string[]> = {
+  "b32-bez-menu": ["books_nav", "account_nav", "jobs_heavy", "jobs_v2", "mail_lifecycle", "rod_discount"],
+  "b32-bez-roda": ["family_tree", "rod_v1", "rod_discount"],
+};
+const bez = names.flatMap((n) => BEZ[n] ?? []);
+const FLAGS_ON = E2E_PROD_MODE ? "none" : FLAG_NAMES.filter((n) => !bez.includes(n)).join(",");
+
 if (names.some((n) => !/^[a-z0-9-]+$/.test(n))) throw new Error("осмотр: имя сценария — латинские буквы, цифры и дефис");
 
 export default defineConfig({
