@@ -133,3 +133,22 @@ export async function confirm(page: Page, testId: string) {
   await box.locator("summary").click();
   await box.locator("form button[type=submit]").click();
 }
+
+export type TeamRole = "superadmin" | "support" | "lab" | "center";
+/** Сотрудник команды вошёл кодом на почту: строка staff — прямо в базе стенда. Своё окно. */
+export async function team(osm: Osm, role: TeamRole, next = "/admin", who = role as string): Promise<{ page: Page; mail: string }> {
+  const page = await osm.person();
+  const mail = osm.email(who);
+  await osm.login(mail, page);
+  const a = await must<{ email_hmac: string; email_enc: string }>("аккаунт", db().from("accounts").select("email_hmac, email_enc").eq("id", await accountId(mail)).single());
+  await must("сотрудник команды", db().from("staff").insert({ ...a, role, created_by: "b33", updated_by: "b33" }));
+  await page.goto(next);
+  return { page, mail };
+}
+
+/** Код ответа страницы без снимка: 200, 404 или куда увело. */
+export async function where(page: Page, path: string): Promise<string> {
+  const res = await page.goto(path);
+  const at = new URL(page.url()).pathname;
+  return `${res?.status() ?? 0}${at === path.split("?")[0] ? "" : ` → ${at}`}`;
+}
