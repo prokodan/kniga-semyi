@@ -213,7 +213,7 @@ jobs:
           docker run --rm --init --ipc=host --network host --user "$(id -u):$(id -g)" -e HOME=/tmp \
             -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" -w "$GITHUB_WORKSPACE" \
             -e CI -e AI_MODE -e NEXT_TELEMETRY_DISABLED -e NEXT_PUBLIC_SUPABASE_URL -e SUPABASE_SERVICE_ROLE_KEY -e ADMIN_PIN -e KIOSK_PIN -e LISTEN_SECRET \
-            -e E2E_MODE -e FLAGS_ON -e OSM_URL -e OSM_PLACE -e OSM_SCENARIOS -e OSM_DEVICE -e OSM_RETRIES -e OSM_CHAT -e OSM_RUN \
+            -e E2E_MODE -e FLAGS_ON -e OSM_URL -e OSM_PLACE -e OSM_SCENARIOS -e OSM_DEVICE -e OSM_RETRIES -e OSM_CHAT -e OSM_RUN -e GITHUB_RUN_ATTEMPT \
             "$PW_IMAGE" npx playwright test -c e2e/osmotr/playwright.config.ts "${args[@]}"
       - name: Снимки без секретов
         id: finish

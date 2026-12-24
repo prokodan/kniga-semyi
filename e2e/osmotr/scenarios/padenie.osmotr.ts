@@ -4,10 +4,10 @@ import { expect, osmotr } from "../stand";
 osmotr("Нарочно упавший", { role: "проверка стенда", places: ["mock"] }, async ({ page, osm }) => {
   const token = "aBcDeFgHiJkLmNoPqRsTuVwX12345678";
   await osm.step("Плохая вёрстка", async () => {
-    await page.goto("/contacts");
+    await page.goto("/contacts"); await page.waitForTimeout(1500);
     await page.evaluate((t) => {
       document.querySelector("h1")!.insertAdjacentHTML("afterend",
-        `<button style="width:20px;height:20px;padding:0">x</button><div style="width:3000px;height:10px;background:red"></div>` +
+        `<button style="width:20px;height:20px;min-height:0;padding:0">x</button><div style="width:3000px;height:10px;background:red"></div>` +
         `<div style="width:60px;overflow:hidden;white-space:nowrap">Очень длинный обрезанный текст</div><p>http://127.0.0.1:3000/f/${t}</p>`);
       console.error("ссылка семьи http://127.0.0.1:3000/f/" + t);
     }, token);
