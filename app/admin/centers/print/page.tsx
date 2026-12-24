@@ -57,7 +57,7 @@ function Order({ p }: { p: TeamPrint }) {
       ) : (
         <p className="text-ink-soft">{p.delivery_enc === "" ? "Адрес удалён: заявка закончена." : "Адрес не читается: нет ключа шифрования этого региона."}</p>
       )}
-      {p.bookGone && p.status === "new" ? <Notice tone="err">Книги у центра больше нет: её забрала семья. Печатать нечего, отмените заявку.</Notice> : null}
+      {p.bookGone && p.status === "new" ? <Notice tone="err">Книги у центра больше нет: её забрала семья, её отвязали или центр закрылся. Печатать нельзя, отмените заявку.</Notice> : null}
       {next && label && !(p.bookGone && next === "printing") ? (
         <form action={printStatusAction} className="flex flex-col gap-1">
           <input type="hidden" name="id" value={p.id} />

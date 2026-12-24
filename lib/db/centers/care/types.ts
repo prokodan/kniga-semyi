@@ -40,7 +40,7 @@ export interface CenterPrint extends OrgPrintRow {
 
 export interface TeamPrint extends CenterPrint {
   orgName: string;
-  /** Книги больше нет у центра и у семьи по этой строке: печатать нечего */
+  /** Книга уже не у центра (передана, отвязана, закрыта, удалена): печатать нельзя, остаётся отменить */
   bookGone: boolean;
   /** У центра нет баланса: единицы не откладывали */
   free: boolean;
