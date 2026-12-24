@@ -85,6 +85,8 @@ export interface CenterStore {
   familyIds(orgId: string): Promise<string[]>;
   /** Книга этого центра по id семьи. Чужая, отвязанная, закрытая, без строки — null. */
   book(orgId: string, familyId: string): Promise<OrgBookRow | null>;
+  /** Книга закрытого хранения по номеру в центре (§13, случай 20): в списках центра таких нет, поднимает их только команда. */
+  closedBook(orgId: string, number: number): Promise<OrgBookRow | null>;
   /** Одна транзакция (§3.6). Ошибки — CenterBookError. */
   createBook(orgId: string, input: NewCenterBook): Promise<CreatedBook>;
   /** Ответ о показе. Правила — lib/centers/consent.ts. Не книга этого центра — null. */

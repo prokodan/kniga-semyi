@@ -61,6 +61,19 @@ export class SqlCenterStore implements CenterStore {
     return rows.map((r) => r.id);
   }
 
+  async closedBook(orgId: string, number: number) {
+    if (!isOrgId(orgId) || !Number.isSafeInteger(number)) return null;
+    const row = await this.db
+      .selectFrom("org_books")
+      .select(BOOK_COLS)
+      .where("org_id", "=", orgId)
+      .where("number", "=", number)
+      .where("family_id", "is not", null)
+      .where("custody", "=", "closed")
+      .executeTakeFirst();
+    return row ? asBook(row) : null;
+  }
+
   async book(orgId: string, familyId: string) {
     if (!isOrgId(orgId)) return null;
     const row = await this.db

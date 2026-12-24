@@ -405,6 +405,9 @@ describe.each([
     expect((await m.store.byHash(live.tokenHmac))!.row.status).toBe("expired");
     expect(await m.center.lockOf(stays.family_id)).toEqual({ orgId: A, custody: "closed" });
     expect(await m.center.lockOf(linked.family_id)).toBeNull();
+    expect(await m.center.closedBook(A, stays.number)).toMatchObject({ id: stays.id, custody: "closed" }); // в списках центра её нет, по номеру — есть
+    expect(await m.center.closedBook(A, handed.number)).toBeNull();
+    expect((await m.center.books(A)).map((b) => b.id)).not.toContain(stays.id);
     // §15, случай 20: семья нашлась позже — книгу поднимает только команда
     expect((await open(A, [stays.family_id])).made).toEqual({ r: "org_closed" });
     const team = await open(A, [stays.family_id], { team: true });

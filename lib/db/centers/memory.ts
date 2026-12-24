@@ -118,6 +118,10 @@ export class MemoryCenterStore implements CenterStore {
     return [...this.deps.families().values()].filter((f) => inCenter(orgId, centerOf(f, this.rowOf(f.id)))).map((f) => f.id);
   }
 
+  async closedBook(orgId: string, number: number) {
+    return structuredClone(this.settle().find((r) => r.org_id === orgId && r.number === number && r.family_id && r.custody === "closed") ?? null);
+  }
+
   async book(orgId: string, familyId: string) {
     return structuredClone(this.live(orgId).find((r) => r.family_id === familyId) ?? null);
   }

@@ -105,8 +105,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
 
 async function Closed({ id, n }: { id: string; n?: string }) {
   const number = n && /^\d{1,6}$/.test(n) ? Number(n) : null;
-  const book = number ? (await requireCenterStore().books(id)).find((b) => b.number === number) : undefined;
-  const view = book?.family_id && book.custody === "closed" ? await requireHandoverStore().latest(id, book.family_id) : null;
+  const book = number ? await requireCenterStore().closedBook(id, number) : null;
+  const view = book?.family_id ? await requireHandoverStore().latest(id, book.family_id) : null;
   const live = view && isLive(view.row) ? view.row : null;
   const auth = authService();
   const who = live?.status === "waiting" ? await claimantOf(live, auth.ok ? auth.service : null) : null;
@@ -122,7 +122,7 @@ async function Closed({ id, n }: { id: string; n?: string }) {
           Найти книгу
         </button>
       </form>
-      {!number ? null : !book?.family_id || book.custody !== "closed" ? (
+      {!number ? null : !book?.family_id ? (
         <Notice tone="info">Книги № {number} в закрытом хранении нет.</Notice>
       ) : who && live ? (
         <form action={closedAnswerAction} className="flex flex-col gap-3" data-testid="admin-closed-answer">
