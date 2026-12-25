@@ -1,0 +1,161 @@
+{
+ "scenario": "10-56 Письма: языки, темы, текст",
+ "file": "b33-a-raznoe",
+ "role": "оператор",
+ "device": "desktop",
+ "deviceTitle": "Компьютер",
+ "place": "mock",
+ "attempt": 1,
+ "status": "прошёл",
+ "steps": [
+  {
+   "n": 1,
+   "title": "Язык ru",
+   "status": "прошёл",
+   "ms": 331,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "01-yazyk-ru.jpg",
+    "01-yazyk-ru-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46"
+   ]
+  },
+  {
+   "n": 2,
+   "title": "Язык en",
+   "status": "прошёл",
+   "ms": 428,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "02-yazyk-en.jpg",
+    "02-yazyk-en-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46",
+    "receipt: кириллица: Пример позиции"
+   ]
+  },
+  {
+   "n": 3,
+   "title": "Язык kk",
+   "status": "прошёл",
+   "ms": 316,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "03-yazyk-kk.jpg",
+    "03-yazyk-kk-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46"
+   ]
+  },
+  {
+   "n": 4,
+   "title": "Язык ko",
+   "status": "прошёл",
+   "ms": 331,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "04-yazyk-ko.jpg",
+    "04-yazyk-ko-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46",
+    "receipt: кириллица: Пример позиции"
+   ]
+  },
+  {
+   "n": 5,
+   "title": "Язык uk",
+   "status": "прошёл",
+   "ms": 288,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "05-yazyk-uk.jpg",
+    "05-yazyk-uk-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46"
+   ]
+  },
+  {
+   "n": 6,
+   "title": "Язык tr",
+   "status": "прошёл",
+   "ms": 482,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "06-yazyk-tr.jpg",
+    "06-yazyk-tr-ves.jpg"
+   ],
+   "remarks": [
+    "писем 46",
+    "receipt: кириллица: Пример позиции"
+   ]
+  },
+  {
+   "n": 7,
+   "title": "Кнопки «Тёмная», «Қазақша», «Текстовая версия»",
+   "status": "прошёл",
+   "ms": 1155,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "07-knopki-temnaya-aza-sha-tekstovaya-versiy.jpg",
+    "07-knopki-temnaya-aza-sha-tekstovaya-versiy-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 8,
+   "title": "Письмо 1",
+   "status": "прошёл",
+   "ms": 35,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "08-pis-mo-1.jpg",
+    "08-pis-mo-1-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 9,
+   "title": "Письмо 4",
+   "status": "прошёл",
+   "ms": 23,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "09-pis-mo-4.jpg",
+    "09-pis-mo-4-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 10,
+   "title": "Письмо 7",
+   "status": "прошёл",
+   "ms": 25,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "10-pis-mo-7.jpg",
+    "10-pis-mo-7-ves.jpg"
+   ],
+   "remarks": []
+  },
+  {
+   "n": 11,
+   "title": "Письмо 10",
+   "status": "прошёл",
+   "ms": 28,
+   "page": "/admin/mail-preview",
+   "shots": [
+    "11-pis-mo-10.jpg",
+    "11-pis-mo-10-ves.jpg"
+   ],
+   "remarks": []
+  }
+ ],
+ "books": [],
+ "site": []
+}

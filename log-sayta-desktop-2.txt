@@ -1,0 +1,103 @@
+
+> kniga-semyi@0.1.0 start
+> next start -p 3000 --keepAliveTimeout 75000
+
+[1m[38;2;173;127;168m▲ Next.js 16.4.6[39m[22m
+- Local:         http://localhost:3000
+- Network:       http://10.1.0.64:3000
+[32m[1m✓[22m[39m Ready in 98ms
+[32m[1m✓[22m[39m Running next.config.ts took 39ms
+[33m[1m⚠[22m[39m "next start" does not work with "output: standalone" configuration. Use "node .next/standalone/server.js" instead.
+[sql] область ai: Kysely (unknown)
+[sql] область bot: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[sql] область interview: Kysely (unknown)
+[sql] область auth: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область botops: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tree: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область analytics: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область keys: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область move: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область promo: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[sql] область voices: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область countryGate: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 775 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 687 мс
+[sql] область auth: Kysely (unknown)
+[sql] область payments: Kysely (unknown)
+[sql] область rod: Kysely (unknown)
+[sql] область centers: Kysely (unknown)
+[sql] область voice: Kysely (unknown)
+[sql] область staff: Kysely (unknown)
+[sql] область admin: Kysely (unknown)
+[sql] область regionIndex: Kysely (unknown)
+[sql] область family: Kysely (unknown)
+[sql] область cabinet: Kysely (unknown)
+[sql] область tails: Kysely (unknown)
+[sql] область pipeline: Kysely (unknown)
+[sql] область book: Kysely (unknown)
+[sql] область audiobook: Kysely (unknown)
+[sql] область api: Kysely (unknown)
+[2m[sql] область ai: Kysely (unknown)[22m[2m[22m
+[2m[sql] область keys: Kysely (unknown)[22m[2m[22m
+[mail] console login_code h:72322c47
+[sql] область move: Kysely (unknown)
+[sql] область community: Kysely (unknown)
+[sql] область quality: Kysely (unknown)
+[sql] область langs: Kysely (unknown)
+[mail] console login_code h:4c500f5f
+[mail] console login_code h:893ac688
+[mail] console login_code h:daaf6829
+[mail] console login_code h:3d50ff9d
+[sql] область promo: Kysely (unknown)
+[sql] область tale: Kysely (unknown)
+[mail] console login_code h:3ff091b4
+[sql] область countryGate: Kysely (unknown)
+[mail] console login_code h:e42c0916
+[mail] console login_code h:8ac5f702
+[mail] console login_code h:4e9014ec
+[mail] console login_code h:faeb8a8f
+демо очищено: файлов 6
+[book] 0de30000…: 7 глав (рассказов 7), 22 стр., 212 КБ, 538 мс
+[book] 0de30000…: 8 глав (рассказов 14), 37 стр., 307 КБ, 729 мс
+демо готово за 1.5 с: глав 7, уточнений 8, словарь 10, голосов 0/8, сказка 4 стр. (bundled), книга ready, 22 стр.; киоск: глав 14, книга ready, 37 стр.
+[sql] область tree: Kysely (unknown)
+[sql] область decisions: Kysely (unknown)
+[sql] область entities: Kysely (unknown)
+[sql] область links: Kysely (unknown)
+[recipe] 0de30000: Чимчи → ko: перевод другой формы: абзацев 4 вместо 4 или продуктов не столько же
+[31m[1m⨯[22m[39m Error: Body exceeded 2mb limit.
+To configure the body size limit for Server Actions, see: https://nextjs.org/docs/app/api-reference/next-config-js/serverActions#bodysizelimit
+    at [3mignore-listed frames[23m {
+  statusCode: [33m413[39m,
+  digest: [32m'3602877411'[39m
+}
+[mail] console login_code h:5b44a220
+[mail] console login_code h:e4676b45
+[mail] console login_code h:6b3a412b
+[mail] console login_code h:70996a12
+[mail] console login_code h:2e10bee1
+[mail] console login_code h:057407a0
+[mail] console login_code h:5e28c106
+[mail] console login_code h:ee3bc800
+[mail] console login_code h:e168061c
