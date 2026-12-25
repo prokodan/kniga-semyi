@@ -66,6 +66,7 @@ export const tale: Record<keyof typeof RU, string> = {
   "tale.extras.done": "purchased",
   "tale.extras.tale2Blurb": "For children aged 4–5: its own animal heroes and its own world, with the storyteller's path guessable in the plot. 10 pages, a cover and a moral.",
   "tale.extras.needMore": "You can get it once the book has {need} stories from {sections} sections (now — {have}).",
+  "tale.extras.paidLater": "The fairy tale is paid for together with the book.",
   "tale.extras.more": "More about the fairy tale",
   "tale.extras.bookFallback": "Book",
   "tale.extras.title": "Additions",

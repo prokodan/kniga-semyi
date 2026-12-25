@@ -7,6 +7,7 @@ import { SHOP_V3 } from "@/components/ui/v3/shop";
 import { PriceChanged, priceChangeOf, type PriceChange } from "@/components/pay/PriceChanged";
 import { useT } from "@/lib/i18n/client";
 import { formatKzt } from "@/lib/payments/plans";
+import { payErrorText } from "@/lib/payments/screen";
 
 export function PayDemo({
   token,
@@ -63,7 +64,7 @@ export function PayDemo({
       }
       router.replace(data.status === "paid" ? doneHref : failHref);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("pay.err.retryDash"));
+      setError(payErrorText(e, t, "pay.err.retryDash"));
       setBusy(false);
     }
   }

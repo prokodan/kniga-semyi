@@ -17,6 +17,7 @@ import { flag } from "@/lib/flags";
 import { paymentsV2, refundPlanOf, refundSecondBookOn } from "@/lib/payments/server";
 import { TEMPLATE_OF } from "@/lib/mail/lifecycle/rules";
 import { formatKzt } from "@/lib/payments/plans";
+import { receiptOf } from "@/lib/payments/receipt";
 import { DeliveryFieldsForm } from "@/components/pay/DeliveryFields";
 import { hasDelivery } from "@/lib/payments/delivery-server";
 import { printStatusOf } from "@/lib/payments/print";
@@ -583,6 +584,7 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
   const wantsAddress = owner && paymentsV2() && (print === "paid" || print === "sent_to_print") && (o.status === "paid" || o.status === "partially_refunded");
   const hasAddress = wantsAddress ? await hasDelivery({ id: o.id, family_id: id }) : false;
   const v3 = wantsAddress ? await designV3() : false;
+  const receipt = receiptOf(o);
   const netRefund = o.status === "refunded" && o.refunded_kzt > 0 && o.refunded_kzt < o.amount_kzt;
   return (
     <li className={c.order} data-testid="order" data-order={o.number}>
@@ -625,13 +627,13 @@ async function OrderItem({ o, id, owner }: { o: CabinetOrder; id: string; owner:
           <div className={c.receipt}>
             {demo && <p className={c.mutedPlain}>{t("acc.book.receipt.demoNote")}</p>}
             <p>{t("acc.book.receipt.no", { n: o.number })}</p>
-            {o.items.map((it, i) => (
+            {receipt.lines.map((it, i) => (
               <p key={i}>
-                • {it.title ?? t("acc.book.receipt.item")}
-                {typeof it.totalKzt === "number" ? ` — ${formatKzt(it.totalKzt)}` : ""}
+                • {it.title || t("acc.book.receipt.item")}
+                {it.priceKzt !== null ? ` — ${formatKzt(it.priceKzt)}` : ""}
               </p>
             ))}
-            {o.discount_kzt > 0 && <p>{t("acc.book.receipt.discount", { amount: formatKzt(o.discount_kzt) })}</p>}
+            {receipt.discountKzt > 0 && <p>{t("acc.book.receipt.discount", { amount: formatKzt(receipt.discountKzt) })}</p>}
             <p className="font-semibold">{t("acc.book.receipt.total", { amount: formatKzt(o.amount_kzt) })}</p>
             {o.status === "partially_refunded" && o.refunded_kzt > 0 && <p>{t("acc.book.receipt.partRefund", { amount: formatKzt(o.refunded_kzt) })}</p>}
             {netRefund && <p>{t("acc.book.receipt.netRefund", { amount: formatKzt(o.refunded_kzt) })}</p>}

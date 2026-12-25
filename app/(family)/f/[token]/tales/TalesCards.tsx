@@ -8,7 +8,7 @@ import { useId, useState, type ReactNode } from "react";
 import { TaleFontFaces, taleFontFamily } from "@/components/tale/TaleBase";
 import { useT } from "@/lib/i18n/client";
 import { formatKzt } from "@/lib/payments/plans";
-import type { TaleThreshold } from "@/lib/tale/types";
+import { thresholdVars, type TaleThreshold } from "@/lib/tale/types";
 
 export interface LittleCard {
   /** Подарок открыт (книга целиком / доп с книгой) или сказка 1.0 без флага little_story */
@@ -28,6 +28,8 @@ export interface Tale2Card {
   price: number;
   threshold: TaleThreshold | null;
   href: string;
+  /** #1901: оплачена вместе с книгой, материала пока мало */
+  paid?: boolean;
   /** Карточка «Сказка» в допах — покупка только там */
   buyHref: string;
   /** Ф2 (флаг payments_v2): покупка — на экране «Тариф и покупки» */
@@ -217,6 +219,10 @@ export function TalesCards({ familyName, hubHref, ko, little, tale2 }: { familyN
                   {tt("tale.openTale")}
                 </Link>
               </div>
+            ) : tale2.paid && th ? (
+              <p data-testid="tale-paid-later" className="px-5 pb-4 text-ink">
+                {tt("tale.extras.paidLater")} {tt("api.tale.threshold", thresholdVars(th))}
+              </p>
             ) : (
               <div className="flex flex-col gap-2 px-5 pb-4">
                 <p className="text-sm text-ink-soft">

@@ -66,6 +66,7 @@ export const tale: Partial<Record<keyof typeof RU, string>> = {
   "tale.extras.done": "оформлено",
   "tale.extras.tale2Blurb": "Дітям від 4–5 років: свої герої-звірята й свій світ, а в сюжеті вгадується шлях оповідача. 10 сторінок, обкладинка й мораль.",
   "tale.extras.needMore": "Оформити можна, коли в книзі буде {need} історій із {sections} розділів (зараз — {have}).",
+  "tale.extras.paidLater": "Казку оплачено разом із книгою.",
   "tale.extras.more": "Докладніше про казку",
   "tale.extras.bookFallback": "Книга",
   "tale.extras.title": "Доповнення",

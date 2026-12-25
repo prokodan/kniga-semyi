@@ -1,6 +1,7 @@
 // А-шапка (#1663, флаг account_nav): «Покупки» (/account/orders) — заказы всех книг аккаунта одной лентой. Чистые функции:
 // какие заказы показываем, порядок, можно ли отправить чек повторно. Какие книги сюда попадают (право pay) решает lib/authz
 // на странице; здесь — только уже разрешённые книги.
+import { receiptOf } from "@/lib/payments/receipt";
 import { orderNumberLabel, type OrderRow } from "@/lib/payments/store";
 
 /** Показываем только деньги, которые прошли: оплачено, частично или целиком возвращено. Открытые и неудачные — нет. */
@@ -17,7 +18,8 @@ export interface PurchaseRow {
   at: string;
   paid: boolean;
   status: ShownStatus;
-  items: { title: string | null; totalKzt: number | null }[];
+  /** Позиции по полной цене — минус discountKzt равно amountKzt (#1960) */
+  items: { title: string | null; priceKzt: number | null }[];
   amountKzt: number;
   discountKzt: number;
   refundedKzt: number;
@@ -34,6 +36,7 @@ export function purchaseRows(books: readonly { family_id: string; name: string }
   for (const b of books) {
     for (const o of ordersOf.get(b.family_id) ?? []) {
       if (!isShown(o.status)) continue;
+      const receipt = receiptOf(o);
       rows.push({
         familyId: b.family_id,
         bookName: b.name,
@@ -42,9 +45,9 @@ export function purchaseRows(books: readonly { family_id: string; name: string }
         at: o.paid_at ?? o.created_at,
         paid: Boolean(o.paid_at),
         status: o.status,
-        items: (o.items ?? []).map((l) => ({ title: l.title?.trim() || null, totalKzt: typeof l.totalKzt === "number" ? l.totalKzt : null })),
+        items: receipt.lines.map((l) => ({ title: l.title || null, priceKzt: l.priceKzt })),
         amountKzt: o.amount_kzt,
-        discountKzt: o.discount_kzt,
+        discountKzt: receipt.discountKzt,
         refundedKzt: o.refunded_kzt ?? 0,
         demo: o.mode === "demo",
       });

@@ -9,13 +9,16 @@ import { ContinueRecording } from "./ContinueRecording";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
 import { SHOP_V3 } from "@/components/ui/v3/shop";
-import { DEFAULT_PLAN_ID, formatKzt, PRODUCT_TITLES, type ExtraOption, type Plan, type SoonExtra } from "@/lib/payments/plans";
-import { COMMUNITY_PCT, skuOfPlan, type PriceBook } from "@/lib/payments/catalog";
-import { editionItemFor, type OwnedBook } from "@/lib/payments/books";
+import { formatKzt, PRODUCT_TITLES, type ExtraOption, type Plan, type SoonExtra } from "@/lib/payments/plans";
+import { COMMUNITY_PCT, type PriceBook } from "@/lib/payments/catalog";
+import type { OwnedBook } from "@/lib/payments/books";
 import { EditionCompare } from "@/components/edition/EditionCompare";
-import { selectable, RECOMMENDED, EDITION_PLAN, type EditionCard } from "@/components/edition/edition-view";
-import { isCenterPrintRule, quote, type CenterPrintOffer } from "@/lib/payments/pricing";
-import { expects, rodInputs, type RodView } from "@/lib/payments/rod/view";
+import { choosable, RECOMMENDED, EDITION_PLAN, type EditionCard } from "@/components/edition/edition-view";
+import type { CenterPrintOffer } from "@/lib/payments/pricing";
+import { expects, type RodView } from "@/lib/payments/rod/view";
+import { communityKept, creditLabel, discountLabel, payErrorText, planLine, planPrice, planSku, startPlan, type PlanPrice, type PlanPriceInput } from "@/lib/payments/screen";
+import { pricedEditionCards } from "@/lib/payments/shop";
+import { isNetError } from "@/lib/net-error";
 import { useT } from "@/lib/i18n/client";
 import { phrase } from "@/lib/i18n/phrases";
 import { PriceChanged, priceChangeOf, type PriceChange } from "@/components/pay/PriceChanged";
@@ -71,7 +74,6 @@ export function CheckoutForm({
   extras,
   soon = [],
   recordHref,
-  returnHref,
   voice = false,
   v2,
   initialPlan,
@@ -82,6 +84,7 @@ export function CheckoutForm({
   centerPrint = null,
   recheck = false,
   refundNote = false,
+  korean = true,
   v3 = false,
 }: {
   /** Д3c: флаг design_v3 — вид v3; поля, кнопки и поток оплаты те же */
@@ -96,8 +99,6 @@ export function CheckoutForm({
   soon?: SoonExtra[];
   /** #488: оплату начали из интервью — после оплаты кнопка «Продолжить запись» (по жесту: iPhone озвучит вопрос) */
   recordHref?: string;
-  /** В3a (флаг book_editions): доплата со строки апгрейда на хабе — после оплаты назад на хаб (/f/<токен>), а не в «Покупки» */
-  returnHref?: string;
   /** #556: флаг question_voice — нажатие «Продолжить запись» разблокирует звук первого вопроса */
   voice?: boolean;
   /**
@@ -124,13 +125,16 @@ export function CheckoutForm({
   recheck?: boolean;
   /** П2 (#1055, флаг refund_second_book): под скидкой второй книги — что будет при возврате первой */
   refundNote?: boolean;
+  /** #1918: корейские подписи — только у книги с корейским (как страница семьи, #304) */
+  korean?: boolean;
 }) {
   const c = v3 ? V3 : LEGACY;
   const { t, locale } = useT();
   const router = useRouter();
-  const [planId, setPlanId] = useState(() => (editions ? editionStartPlan(editions.cards, plans, initialPlan) : null) ??
-    (initialPlan && plans.some((p) => p.id === initialPlan) ? initialPlan : plans.some((p) => p.id === DEFAULT_PLAN_ID) ? DEFAULT_PLAN_ID : (plans[0]?.id ?? "")),
-  );
+  const [planId, setPlanId] = useState(() => {
+    const at = v2 ? priceInput(v2, { editions: Boolean(editions) }) : null;
+    return (editions ? editionStartPlan(editions.cards, plans, initialPlan) : null) ?? startPlan(plans, (id) => Boolean(at && planPrice(id, at)?.owned), initialPlan);
+  });
   // Допы платные — по умолчанию не отмечены: итог = выбранная книга.
   const [chosen, setChosen] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -170,36 +174,34 @@ export function CheckoutForm({
 
   const plan = plans.find((p) => p.id === planId);
   // В1d: версия книги или апгрейд по тарифу (как на сервере, lib/payments/books.ts editionItemFor)
-  const sku = plan ? ((editions && v2?.ownedBooks ? editionItemFor(plan.id, v2.ownedBooks) : null) ?? skuOfPlan(plan.id)) : undefined;
+  const at = v2 ? priceInput(v2, { editions: Boolean(editions), community: community ? { ref: community.ref, pct: COMMUNITY_PCT } : null, rod, centerPrint }) : null;
+  const sku = plan ? planSku(plan.id, at ?? { editions: false }) : undefined;
   const printed = Boolean(v2) && needsDelivery(sku);
-  const q =
-    v2 && sku
-      ? // Т3: что куплено — по нему повышение тарифа считается доплатой, печать после цифры — зачётом, а не «второй книгой»
-        // (уже купленная книга второй раз не продаётся — сервер вернёт ту покупку, строка «owned» без скидок)
-        quote({
-          items: [{ sku }],
-          book: v2.priceBook,
-          paidBooks: v2.ownedBooks ? v2.paidBooks : v2.owned?.includes(sku) ? 0 : v2.paidBooks,
-          ...(v2.ownedBooks ? { owned: v2.ownedBooks } : {}),
-          community: community ? { ref: community.ref, pct: COMMUNITY_PCT } : null,
-          ...rodInputs(rod),
-          centerPrint,
-        })
-      : null;
+  // Т3: что куплено — по нему повышение тарифа считается доплатой, печать после цифры — зачётом, а не «второй книгой»
+  // (уже купленная книга второй раз не продаётся — строка «owned» без скидок). #1904: карточки считает тот же planLine
+  const line = at && plan ? planLine(plan.id, at) : null;
+  // #1943: эта версия уже у книги — ни итога, ни «Оплатить»
+  const owned = line?.rule === "owned";
   // Л1f: промокод взял позицию — итог из расчёта сервера (тот же quote, с правилами кода)
   const promoNow = promoState && promoState.plan === planId && promoState.community === (community?.code ?? null) ? promoState : null;
   const promoApplied = promoNow?.applied ? promoNow : null;
   // П2: новая цена от сервера — пока выбор тот же; другой тариф или код считаются заново
   const changeKey = `${planId}|${community?.code ?? ""}|${promoActive ?? ""}`;
   const change = priceChange?.key === changeKey ? priceChange : null;
-  const quoted = promoApplied ? promoApplied.amountKzt : q ? q.amountKzt : (plan?.priceKzt ?? 0) + extras.filter((e) => chosen.includes(e.id)).reduce((s, e) => s + e.priceKzt, 0);
+  const quoted = promoApplied ? promoApplied.amountKzt : line ? line.totalKzt : (plan?.priceKzt ?? 0) + extras.filter((e) => chosen.includes(e.id)).reduce((s, e) => s + e.priceKzt, 0);
   const total = change ? change.nowKzt : quoted;
-  const discount = !promoApplied && q?.lines[0]?.discountKzt ? q.lines[0] : null;
+  const discount = !promoApplied && line?.discountKzt ? line : null;
   // Т3: зачёт (повышение тарифа / печать после цифры) — отдельной строкой, код общины на остаток — своей
   const credit = discount?.creditKzt ?? 0;
   const rodCredit = discount?.rodCreditKzt ?? 0;
   const restDiscount = discount ? discount.discountKzt - credit - rodCredit : 0;
-  const creditLabel = discount?.rule === "upgrade" ? t("pay.credit.upgrade") : t("pay.credit.digital");
+  // #1961: код общины принят, но на этой книге осталась другая скидка — сказать прямо, как у промокода
+  const kept = Boolean(community && line && (promoApplied || communityKept(line, COMMUNITY_PCT)));
+
+  /** #1961: ответ на код — посреди экрана: внизу на телефоне его закрывает полоса с итогом. Только по нажатию человека. */
+  const codeRow = useRef<HTMLDivElement>(null);
+  const promoRow = useRef<HTMLDivElement>(null);
+  const show = (row: React.RefObject<HTMLDivElement | null>) => requestAnimationFrame(() => row.current?.scrollIntoView({ block: "center" }));
 
   async function applyCode() {
     if (!plan || codeBusy) return;
@@ -225,10 +227,11 @@ export function CheckoutForm({
         setCommunity({ ref: data.preview.community, code: value });
         setCodeMsg(t("pay.community.ok", { pct: COMMUNITY_PCT }));
       }
-    } catch {
-      setCodeMsg(t("pay.err.server"));
+    } catch (e) {
+      setCodeMsg(payErrorText(e, t, "pay.err.server"));
     } finally {
       setCodeBusy(false);
+      show(codeRow);
     }
   }
 
@@ -239,13 +242,15 @@ export function CheckoutForm({
         method: "POST",
         headers: { "content-type": "application/json", "x-family-token": token },
         body: JSON.stringify({ plan: forPlan, promo: value, preview: true, ...(communityCode ? { code: communityCode } : {}) }),
+        // #1911: кнопка оплаты ждёт проверку кода — вечно ждать нельзя
+        signal: AbortSignal.timeout?.(PROMO_WAIT_MS),
       });
       const data = (await res.json().catch(() => ({}))) as { preview?: { amountKzt: number; promo: PromoView | null }; message?: string };
       const pv = data.preview?.promo;
       if (!res.ok || !pv) return { message: data.message ?? t("api.promo.notValid") };
       return { state: { ...pv, input: value, plan: forPlan, community: communityCode, amountKzt: data.preview!.amountKzt } };
-    } catch {
-      return { message: t("pay.err.server") };
+    } catch (e) {
+      return { message: payErrorText(e, t, "pay.err.server") };
     }
   }
 
@@ -274,6 +279,7 @@ export function CheckoutForm({
     setPromoActive(v);
     showPromo(await fetchPromo(v, forPlan, community?.code ?? null), `${v}|${forPlan}|${community?.code ?? ""}`);
     setPromoBusy(false);
+    show(promoRow);
   }
 
   // код из ссылки — проверить при открытии; другой тариф или код общины — пересчитать на сервере
@@ -283,6 +289,8 @@ export function CheckoutForm({
   const promoStale = Boolean(
     promo && promoInput && planId && !promoBusy && promoFailedFor !== promoKey && !(promoState && promoState.input === promoInput && promoState.plan === planId && promoState.community === communityCode),
   );
+  // #1911: пока код проверяется, цена на кнопке ещё не та — ждём ответа
+  const promoWait = promoBusy || promoStale;
   useEffect(() => {
     if (!promoStale || !promoInput) return;
     let alive = true;
@@ -295,8 +303,11 @@ export function CheckoutForm({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [promoStale, promoKey]);
 
+  // Решение 25.12: после оплаты — сразу в книгу, дополнения предлагает она; без payments_v2 — как раньше
+  const doneHref = v2 ? `/f/${token}?paid=1` : `/extras/${token}?paid=1`;
+
   async function pay() {
-    if (sending.current || !plan) return;
+    if (sending.current || !plan || owned || promoWait) return;
     const to = printed ? checkDelivery(delivery) : null;
     setBadDelivery(to?.bad ?? []);
     if (to?.bad.length) {
@@ -349,17 +360,21 @@ export function CheckoutForm({
         setBusy(false);
         return;
       }
-      if (returnHref) {
-        router.push(returnHref);
-        return;
-      }
-      router.push(`/extras/${token}?paid=1`);
+      router.push(doneHref);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("pay.err.order"));
-      if (rod) {
-        // Р6б: скидку или зачёт могли занять в другой вкладке — показать новую цену, а новая попытка — новый заказ
-        idemKey.current = null;
-        router.refresh();
+      setError(payErrorText(e, t, "pay.err.order"));
+      // #1909: без сети обновлять страницу нельзя (Chrome уводит с неё), а повтор — тот же заказ
+      if (!isNetError(e)) {
+        if (promoApplied) {
+          // #1990: код больше не действует (кончился бюджет, срок) — пересчитать: полная цена и причина рядом с кодом
+          setPromoState(null);
+          idemKey.current = null;
+        }
+        if (rod) {
+          // Р6б: скидку или зачёт могли занять в другой вкладке — показать новую цену, а новая попытка — новый заказ
+          idemKey.current = null;
+          router.refresh();
+        }
       }
       sending.current = false;
       setBusy(false);
@@ -378,8 +393,8 @@ export function CheckoutForm({
           voice={voice}
           className={c.primary}
         />
-        <Link href={`/extras/${token}?paid=1`} className={c.secondary}>
-          {v2 ? t("pay.toExtras") : t("pay.toExtrasOld")}
+        <Link href={doneHref} className={c.secondary}>
+          {v2 ? t("nav.toBook") : t("pay.toExtrasOld")}
         </Link>
       </section>
     );
@@ -396,15 +411,17 @@ export function CheckoutForm({
         return (
           <fieldset key={g.product} className="flex flex-col gap-3">
             <legend className={c.legend}>
-              {phrase(locale, g.title)} <span className={c.legendKo} lang="ko">{g.titleKo}</span>
+              {phrase(locale, g.title)}
+              {korean && <span className={c.legendKo} lang="ko">{` ${g.titleKo}`}</span>}
             </legend>
             {editions && g.product === "digital" ? (
-              <EditionCompare mode="radio" v3={v3} cards={editions.cards} selected={planId} onSelect={choose} />
+              <EditionCompare mode="radio" v3={v3} cards={at ? pricedEditionCards(editions.cards, { book: at.book, owned: at.owned ?? [], paidBooks: at.paidBooks, rod, community: at.community }) : editions.cards} selected={planId} onSelect={choose} />
             ) : v3 ? (
-              <PlanCardsV3 product={g.product} plans={list} planId={planId} onChoose={choose} />
+              <PlanCardsV3 product={g.product} plans={list} planId={planId} onChoose={choose} price={(p) => (at ? planPrice(p.id, at) : null)} korean={korean} />
             ) : (
               list.map((p) => {
                 const active = p.id === planId;
+                const price = at ? planPrice(p.id, at) : null;
                 return (
                   <label
                     key={p.id}
@@ -416,11 +433,14 @@ export function CheckoutForm({
                     <span className="flex flex-1 flex-col gap-1">
                       <span className="flex items-baseline justify-between gap-3">
                         <span className="font-semibold">{phrase(locale, p.title)}</span>
-                        <span className="font-serif text-xl whitespace-nowrap">{formatKzt(p.priceKzt)}</span>
+                        <CardPrice plan={p} price={price} className="font-serif text-xl whitespace-nowrap" soft="text-ink-soft" />
                       </span>
-                      <span className="text-sm text-muted" lang="ko">
-                        {p.titleKo}
-                      </span>
+                      <PriceNote price={price} className="text-sm text-jade" />
+                      {korean && (
+                        <span className="text-sm text-muted" lang="ko">
+                          {p.titleKo}
+                        </span>
+                      )}
                       <span className="text-sm text-ink-soft">{phrase(locale, p.note)}</span>
                     </span>
                   </label>
@@ -449,10 +469,17 @@ export function CheckoutForm({
                   <span className="font-semibold">{phrase(locale, e.title)}</span>
                   <span className="whitespace-nowrap text-jade">{e.priceKzt > 0 ? formatKzt(e.priceKzt) : t("pay.free")}</span>
                 </span>
-                <span className="text-sm text-muted" lang="ko">
-                  {e.titleKo}
-                </span>
+                {korean && (
+                  <span className="text-sm text-muted" lang="ko">
+                    {e.titleKo}
+                  </span>
+                )}
                 <span className="text-sm text-ink-soft">{phrase(locale, e.note)}</span>
+                {e.later && (
+                  <span data-testid="extra-later" className="text-sm font-semibold text-ink">
+                    {e.later}
+                  </span>
+                )}
               </span>
             </label>
           ))}
@@ -470,7 +497,7 @@ export function CheckoutForm({
       )}
 
       {v2 && (
-        <div className="flex flex-col gap-2">
+        <div ref={codeRow} className="flex flex-col gap-2">
           <label id="code-title" htmlFor="community-code" className={c.codeLabel}>
             {t("pay.community.label")} <span className="text-sm font-normal text-muted">{t("pay.community.ifAny")}</span>
           </label>
@@ -494,14 +521,15 @@ export function CheckoutForm({
             </button>
           </div>
           {codeMsg && (
-            <p role="status" className={community ? "text-sm text-jade" : "text-sm text-danger"}>
-              {codeMsg}
+            <p role="status" data-testid="community-status" className={kept ? "text-sm text-ink-soft" : community ? "text-sm text-jade" : "text-sm text-danger"}>
+              {kept ? t("api.promo.kept") : codeMsg}
             </p>
           )}
         </div>
       )}
 
       {v2 && promo && (
+        <div ref={promoRow}>
         <PromoRow
           c={c}
           open={promoOpen}
@@ -520,27 +548,39 @@ export function CheckoutForm({
           message={promoMsg}
           giftHref={promo.giftHref}
         />
+        </div>
       )}
 
       {soon.length > 0 && (
         <section aria-labelledby="soon-title" className="flex flex-col gap-3">
           <h2 id="soon-title" className={c.h2}>
-            {t("pay.soon")} <span className="text-base text-muted" lang="ko">곧 출시</span>
+            {t("pay.soon")}
+            {korean && <span className="text-base text-muted" lang="ko">{" 곧 출시"}</span>}
           </h2>
           <ul className={c.soonList}>
             {soon.map((s) => (
-              <li key={s.id} className={c.item}>
-                <span className="flex items-baseline justify-between gap-3">
+              // #1918: две цены в одну строку растягивали карточку шире экрана — теперь переносятся
+              <li key={s.id} className={`min-w-0 ${c.item}`}>
+                <span className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span className="font-semibold">{phrase(locale, s.title)}</span>
-                  <span className="whitespace-nowrap text-ink-soft">
-                    {formatKzt(s.priceKzt)}
-                    {phrase(locale, s.per) ?? ""}
-                    {s.alt ? ` · ${formatKzt(s.alt.priceKzt)}${phrase(locale, s.alt.per)}` : ""}
+                  <span className="text-ink-soft">
+                    <span className="whitespace-nowrap">
+                      {formatKzt(s.priceKzt)}
+                      {phrase(locale, s.per) ?? ""}
+                    </span>
+                    {s.alt ? (
+                      <>
+                        {" · "}
+                        <span className="whitespace-nowrap">{`${formatKzt(s.alt.priceKzt)}${phrase(locale, s.alt.per)}`}</span>
+                      </>
+                    ) : null}
                   </span>
                 </span>
-                <span className="text-sm text-muted" lang="ko">
-                  {s.titleKo}
-                </span>
+                {korean && (
+                  <span className="text-sm text-muted" lang="ko">
+                    {s.titleKo}
+                  </span>
+                )}
                 <span className="text-sm text-ink-soft">{phrase(locale, s.note)}</span>
                 <span className="self-start rounded-button bg-paper-deep px-3 py-1 text-sm text-muted">{t("pay.soon.badge")}</span>
               </li>
@@ -552,13 +592,13 @@ export function CheckoutForm({
       <div className={c.bar}>
         {credit > 0 && (
           <p className="flex items-baseline justify-between text-sm">
-            <span className="text-ink-soft">{creditLabel}</span>
+            <span className="text-ink-soft">{t(creditLabel(discount?.rule ?? null))}</span>
             <span className="text-jade">−{formatKzt(credit)}</span>
           </p>
         )}
         {discount && restDiscount > 0 && (
           <p className="flex items-baseline justify-between text-sm">
-            <span className="text-ink-soft">{discount.rule === "second_book" ? t("pay.secondBook") : discount.rule === "rod" ? t("pay.rod.book") : isCenterPrintRule(discount.rule) || discount.centerPrint ? t("pay.centerPrint") : t("pay.community.label")}</span>
+            <span className="text-ink-soft">{t(discountLabel(discount))}</span>
             <span className="text-jade">−{formatKzt(restDiscount)}</span>
           </p>
         )}
@@ -580,23 +620,37 @@ export function CheckoutForm({
           </p>
         )}
         {change && <PriceChanged change={change} t={t} v3={v3} />}
-        <p className="flex items-baseline justify-between">
-          <span className="text-ink-soft">{t("pay.total")}</span>
-          <span className={c.total} data-testid="checkout-total">{formatKzt(total)}</span>
-        </p>
-        <button data-testid="checkout-pay"
-          type="button"
-          onClick={pay}
-          disabled={busy || !plan || (change !== null && promoStale)}
-          className={c.primary}
-        >
-          {busy ? t("pay.processing") : change ? t("pay.price.pay", { price: formatKzt(change.nowKzt) }) : t("pay.payDemo")}
-        </button>
-        <p className="text-center text-sm text-muted">{t("pay.demoShort")}</p>
-        {error && (
-          <p role="alert" className="text-center text-danger">
-            {error}
-          </p>
+        {owned ? (
+          <>
+            <p className={c.total} data-testid="checkout-owned">
+              {t("pay.owned")}
+            </p>
+            <Link href={`/f/${token}`} className={c.primary}>
+              {t("nav.toBook")}
+            </Link>
+          </>
+        ) : (
+          <>
+            <p className="flex items-baseline justify-between">
+              <span className="text-ink-soft">{t("pay.total")}</span>
+              <span className={c.total} data-testid="checkout-total">{formatKzt(total)}</span>
+            </p>
+            {/* #2006: причина отказа — над кнопкой: ниже неё на компьютере уже край экрана */}
+            {error && (
+              <p role="alert" className="text-center text-danger">
+                {error}
+              </p>
+            )}
+            <button data-testid="checkout-pay"
+              type="button"
+              onClick={pay}
+              disabled={busy || !plan || promoWait}
+              className={c.primary}
+            >
+              {busy ? t("pay.processing") : promoWait ? t("pay.checking") : change ? t("pay.price.pay", { price: formatKzt(change.nowKzt) }) : t("pay.payDemo")}
+            </button>
+            <p className="text-center text-sm text-muted">{t("pay.demoShort")}</p>
+          </>
         )}
       </div>
     </div>
@@ -608,11 +662,41 @@ export function CheckoutForm({
  * печать); иначе рекомендуемая версия (Стандарт), если её можно выбрать, затем первая доступная, затем печать.
  */
 function editionStartPlan(cards: EditionCard[], plans: Plan[], initial?: string): string | null {
-  const open = cards.filter((c) => selectable(c) && plans.some((p) => p.id === c.planId)).map((c) => c.planId);
+  const open = cards.filter((c) => choosable(c) && plans.some((p) => p.id === c.planId)).map((c) => c.planId);
   const isEdition = (id: string) => cards.some((c) => c.planId === id);
-  if (initial && plans.some((p) => p.id === initial) && (!isEdition(initial) || open.includes(initial))) return initial;
+  // своя версия по ссылке остаётся выбранной («Эта версия уже ваша»), сама — не выбирается (#1943)
+  const mine = cards.some((c) => c.planId === initial && c.state === "owned");
+  if (initial && plans.some((p) => p.id === initial) && (!isEdition(initial) || mine || open.includes(initial))) return initial;
   if (open.includes(EDITION_PLAN[RECOMMENDED])) return EDITION_PLAN[RECOMMENDED];
   return open[0] ?? plans.find((p) => p.product === "print")?.id ?? null;
+}
+
+const PROMO_WAIT_MS = 15_000;
+
+/** Входы расчёта: одни у начального выбора, карточек и итога. */
+const priceInput = (v2: { priceBook: PriceBook; paidBooks: number; owned?: string[]; ownedBooks?: OwnedBook[] }, o: Omit<PlanPriceInput, "book" | "paidBooks" | "owned" | "paidSkus">): PlanPriceInput => ({
+  book: v2.priceBook,
+  paidBooks: v2.paidBooks,
+  ...(v2.ownedBooks ? { owned: v2.ownedBooks } : { paidSkus: v2.owned ?? [] }),
+  ...o,
+});
+
+/** #1904: на карточке — сколько заплатить сейчас; цена прайса рядом зачёркнута, когда она другая. */
+function CardPrice({ plan, price, className, soft }: { plan: Plan; price: PlanPrice | null; className: string; soft: string }) {
+  if (!price || price.owned || price.payKzt === price.fullKzt) return <span className={className}>{formatKzt(price?.fullKzt ?? plan.priceKzt)}</span>;
+  return (
+    <span className="flex flex-wrap items-baseline justify-end gap-x-2" data-testid="card-price">
+      <s className={`text-base font-normal whitespace-nowrap ${soft}`}>{formatKzt(price.fullKzt)}</s>
+      <span className={className}>{formatKzt(price.payKzt)}</span>
+    </span>
+  );
+}
+
+/** За что скидка — или «Эта версия уже ваша». */
+function PriceNote({ price, className }: { price: PlanPrice | null; className: string }) {
+  const { t } = useT();
+  const text = price?.owned ? t("pay.owned") : price?.label ? t(price.label) : null;
+  return text ? <span className={className}>{text}</span> : null;
 }
 
 type PromoState = PromoView & { input: string; plan: string; community: string | null; amountKzt: number };
@@ -621,7 +705,7 @@ type PromoState = PromoView & { input: string; plan: string; community: string |
  * Д3c (флаг design_v3): тарифы карточками, как на /pricing v3: цифра — тремя в ряд, печать — фото книги и строки.
  * Выбранная карточка тёмная. Те же радиокнопки в том же порядке.
  */
-function PlanCardsV3({ product, plans, planId, onChoose }: { product: Plan["product"]; plans: Plan[]; planId: string; onChoose: (id: string) => void }) {
+function PlanCardsV3({ product, plans, planId, onChoose, price, korean }: { product: Plan["product"]; plans: Plan[]; planId: string; onChoose: (id: string) => void; price: (p: Plan) => PlanPrice | null; korean: boolean }) {
   const { locale } = useT();
   const radio = (p: Plan) => (
     <input type="radio" name="plan" value={p.id} checked={p.id === planId} onChange={() => onChoose(p.id)} className={SHOP_V3.radio(p.id === planId)} />
@@ -637,11 +721,16 @@ function PlanCardsV3({ product, plans, planId, onChoose }: { product: Plan["prod
                 <span className="font-display text-3xl font-bold">{phrase(locale, p.title)}</span>
                 {radio(p)}
               </span>
-              <span className={`text-4xl ${SHOP_V3.price}`}>{formatKzt(p.priceKzt)}</span>
-              <span className={`grow text-base ${SHOP_V3.choiceSoft(active)}`}>{phrase(locale, p.note)}</span>
-              <span className={`text-sm ${SHOP_V3.choiceSoft(active)}`} lang="ko">
-                {p.titleKo}
+              <span className="flex flex-wrap items-baseline justify-start">
+                <CardPrice plan={p} price={price(p)} className={`text-4xl ${SHOP_V3.price}`} soft={SHOP_V3.choiceSoft(active)} />
               </span>
+              <PriceNote price={price(p)} className={`text-base font-semibold ${active ? "text-on-dark" : "text-jade"}`} />
+              <span className={`grow text-base ${SHOP_V3.choiceSoft(active)}`}>{phrase(locale, p.note)}</span>
+              {korean && (
+                <span className={`text-sm ${SHOP_V3.choiceSoft(active)}`} lang="ko">
+                  {p.titleKo}
+                </span>
+              )}
             </label>
           );
         })}
@@ -662,12 +751,15 @@ function PlanCardsV3({ product, plans, planId, onChoose }: { product: Plan["prod
               <span className="flex min-w-0 flex-1 flex-col gap-1">
                 <span className="flex flex-wrap items-baseline justify-between gap-x-3">
                   <span className="font-display text-2xl font-bold">{phrase(locale, p.title)}</span>
-                  <span className={`text-3xl ${SHOP_V3.price}`}>{formatKzt(p.priceKzt)}</span>
+                  <CardPrice plan={p} price={price(p)} className={`text-3xl ${SHOP_V3.price}`} soft={SHOP_V3.choiceSoft(active)} />
                 </span>
+                <PriceNote price={price(p)} className={`text-base font-semibold ${active ? "text-on-dark" : "text-jade"}`} />
                 <span className={`text-base ${SHOP_V3.choiceSoft(active)}`}>{phrase(locale, p.note)}</span>
-                <span className={`text-sm ${SHOP_V3.choiceSoft(active)}`} lang="ko">
-                  {p.titleKo}
-                </span>
+                {korean && (
+                  <span className={`text-sm ${SHOP_V3.choiceSoft(active)}`} lang="ko">
+                    {p.titleKo}
+                  </span>
+                )}
               </span>
             </label>
           );

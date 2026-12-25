@@ -4,6 +4,7 @@
 import { formatKzt } from "@/lib/payments/plans";
 import { Confirm } from "@/components/admin/Confirm";
 import type { RefundQueueRow } from "../_lib/refund-queue";
+import { FAMILY_DELETED } from "@/lib/payments/store";
 import { deleteOnFor } from "@/lib/jobs/cabinet/service";
 import { REFUND_REQUEST_RU } from "@/app/account/_lib/labels";
 
@@ -50,7 +51,7 @@ export function CabinetQueue({
                   )}{" "}
                   ·{" "}
                   {formatKzt(r.amount_kzt)} {r.mode === "demo" ? <span className="text-muted">(демо)</span> : null} · заявка {date(r.requested_at)}
-                  {r.reason ? ` · ${REFUND_REQUEST_RU[r.reason as keyof typeof REFUND_REQUEST_RU] ?? r.reason}` : ""}
+                  {r.reason ? ` · ${REFUND_REQUEST_RU[r.reason as keyof typeof REFUND_REQUEST_RU] ?? (r.reason === FAMILY_DELETED ? "оплата пришла, когда семья уже удалена" : r.reason)}` : ""}
                 </p>
                 {r.refundedKzt > 0 ? (
                   <p>
@@ -70,7 +71,7 @@ export function CabinetQueue({
                         {r.net
                           ? `Вернём ${formatKzt(r.net.returnKzt)}, удержим ${formatKzt(r.net.withheldKzt)}: на столько дешевле куплена вторая книга${r.net.second ? ` (заказ № ${r.net.second})` : ""}. `
                           : `Вернём семье ${formatKzt(r.leftKzt)}. `}
-                        То, что куплено в заказе № {r.number}, у семьи закроется. Отменить возврат нельзя.
+                        {r.family_id ? `То, что куплено в заказе № ${r.number}, у семьи закроется. ` : ""}Отменить возврат нельзя.
                       </p>
                     }
                     yes="Да, вернуть деньги"

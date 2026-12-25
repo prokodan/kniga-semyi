@@ -214,7 +214,7 @@ describe("допы за счёт баланса", () => {
     expect(await left("tale")).toBe(0);
     const access = await getTaleAccess(id, "tale2");
     expect(access).toBeTruthy();
-    expect((await buyTale2(id)).id).toBe(access!.id);
+    expect((await buyTale2(id)).access!.id).toBe(access!.id);
     expect(await memoryPaymentsStore().ordersOf(id)).toEqual([]);
     expect(await html(EXTRA, { id, kind: "tale" })).toContain('data-testid="extra-tale"');
   });

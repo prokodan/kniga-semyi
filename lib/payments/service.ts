@@ -38,7 +38,7 @@ import { formatKzt } from "./plans";
 import { cartOfLines, whyChanged, type PriceChange } from "./recheck";
 import { IN_PRINT_REFUND_RU, isPrintLine, printStatusOf } from "./print";
 import { secondBookDebt, withheldOf, type BuyerFamily } from "./second-refund";
-import { HELD_REFUND, isPaidStatus, NET_REFUND, netPaidKzt, OPEN_STATUSES, orderNumberLabel, type EntitlementRow, type EntitlementSource, type LegacyOrder, type OrderRow, type OrderStatus, type PaymentsStore, type PrintStage, type StatusPatch } from "./store";
+import { FAMILY_DELETED, HELD_REFUND, isPaidStatus, NET_REFUND, netPaidKzt, OPEN_STATUSES, orderNumberLabel, type EntitlementRow, type EntitlementSource, type LegacyOrder, type OrderRow, type OrderStatus, type PaymentsStore, type PrintStage, type StatusPatch } from "./store";
 
 export type RightState = "active" | "revoked" | "none";
 
@@ -97,7 +97,7 @@ export interface PaymentsDeps {
    */
   onPaid?(order: OrderRow): Promise<void>;
   /** S3d: тревога в бот — только № заказа, сумма и коды (без id семьи и имён). */
-  alert?(key: "payments_duplicate" | "payments_held_refund", text: string): Promise<void>;
+  alert?(key: "payments_duplicate" | "payments_held_refund" | "payments_family_deleted", text: string): Promise<void>;
   /**
    * Х1 (#1526): правила возврата аудиокниги. blocked — диктор уже начал (семья подтвердила «Книгу вслух»): возврата нет
    * (наша ошибка — промокод через поддержку); stopped — возврат прошёл: незаконченная сборка останавливается. Ошибка stopped
@@ -267,6 +267,9 @@ export function editionOfRights(rows: readonly EntitlementRow[], at: Date): Edit
     .reduce<string | null>((a, e) => (a === null || digitalRank(e.sku) > digitalRank(a) ? e.sku : a), null);
   return best ? editionOfSku(best) : null;
 }
+
+/** 2А: заказ закрыт, и денег по нему нет — повтор покупки его не возвращает. */
+const CLOSED_UNPAID: ReadonlySet<OrderStatus> = new Set(["failed", "cancelled", "expired"]);
 
 export function createPayments(deps: PaymentsDeps) {
   const { store } = deps;
@@ -476,7 +479,8 @@ export function createPayments(deps: PaymentsDeps) {
     // та же корзина → тот же заказ. Другая корзина на тот же товар (другой тариф, гонка повышений) → прежний открытый заказ
     // закрываем (cancelled) и считаем заново: если его всё же оплатят, settlePaid увидит «двойную оплату» и вернёт деньги.
     const openKey = openKeyOf(i.items);
-    for (let attempt = 0; attempt < 3; attempt++) {
+    let idemKey = i.idempotencyKey;
+    for (let attempt = 0; attempt < 5; attempt++) {
       const open = await store.openOrder(i.familyId, openKey);
       if (open) {
         if (open.idempotency_key === i.idempotencyKey || sameCart(open, q)) return holdRod({ order: open, created: false }, i);
@@ -491,15 +495,20 @@ export function createPayments(deps: PaymentsDeps) {
         price_version: q.version,
         discount_rule: q.rule,
         provider: p.name,
-        idempotency_key: i.idempotencyKey,
+        idempotency_key: idemKey,
         open_key: openKey,
         // время заказа — по часам сервиса, как paid_at: «перекрыт ли заказ» сравнивает их (часы базы могут расходиться)
         created_at: at.toISOString(),
         ...(i.orgRef ? { org_ref: i.orgRef } : {}),
       });
+      // 2А (#1978): тот же ключ, а заказ уже закрыт отказом банка — семья пробует снова: новый заказ, а не «оплата не прошла» ещё минуту
+      if (!r.created && r.order.idempotency_key === idemKey && CLOSED_UNPAID.has(r.order.status)) {
+        idemKey = `${i.idempotencyKey}:r${attempt + 1}`.slice(-120);
+        continue;
+      }
       // вставили, тот же ключ идемпотентности, или параллельный вызов успел с той же корзиной — готово;
       // параллельный вызов успел с ДРУГОЙ корзиной — ещё круг (его заказ закроется, последняя корзина побеждает)
-      if (r.created || r.order.idempotency_key === i.idempotencyKey || sameCart(r.order, q) || r.order.open_key !== openKey) return holdRod(r, i);
+      if (r.created || r.order.idempotency_key === idemKey || sameCart(r.order, q) || r.order.open_key !== openKey) return holdRod(r, i);
     }
     throw PaymentError.of("not_sellable", "api.pay.busy");
   }
@@ -656,21 +665,30 @@ export function createPayments(deps: PaymentsDeps) {
    * Оплата пришла (уведомление, сверка, бесплатный заказ): заказ → paid + права. Повтор доводит оборванный шаг (права).
    * S3d: заказ уже перекрыт другой оплатой того же товара — «двойная оплата»: paid без прав, заявка на возврат «duplicate»,
    * возврат у провайдера, тревога. Переход в paid (один раз) → onPaid: событие order_paid и письмо-чек.
+   * #2035: семью удалили, пока заказ ждал оплаты, — права записать некому: paid без прав, заявка на возврат «family_deleted» и
+   * тревога; возвращает оператор по № заказа. Повтор уведомления по уже оплаченному заказу удалённой семьи ничего не меняет.
    * Т7а (#1041): «проверка перекрытия → оплачено» — под замком «семья + товар» (Kysely: advisory xact lock), а после оплаты —
    * повторная проверка гонки (raceLoser) для пути без транзакций (supabase-js): лишний заказ становится «двойной оплатой».
    */
   async function settlePaid(order: OrderRow, from: readonly OrderStatus[], patch: StatusPatch): Promise<void> {
     const t = now().toISOString();
-    const decide = async (s: PaymentsStore): Promise<{ row: OrderRow | null; by: OrderRow | null }> => {
+    const decide = async (s: PaymentsStore): Promise<{ row: OrderRow | null; by: OrderRow | null; gone?: boolean }> => {
       if (order.status !== "paid" && order.status !== "refunded" && order.status !== "partially_refunded") {
         const by = await supersededBy(order, s);
         if (by) return { by, row: await s.markPaid(order.id, from, { ...patch, refund_requested_at: t, refund_request_reason: "duplicate" }, []) };
       }
+      if (!(await s.familyExists(order.family_id))) {
+        return { by: null, gone: true, row: await s.markPaid(order.id, from, { ...patch, refund_requested_at: t, refund_request_reason: FAMILY_DELETED }, []) };
+      }
       return { by: null, row: await s.markPaid(order.id, from, patch, grantsOf(order)) };
     };
-    const { row, by } = store.serialize ? await store.serialize(payLockKey(order), decide) : await decide(store);
+    const { row, by, gone } = store.serialize ? await store.serialize(payLockKey(order), decide) : await decide(store);
     if (by) {
       if (row) await refundDuplicate(row, by);
+      return;
+    }
+    if (gone) {
+      if (row) await deps.alert?.("payments_family_deleted", `💳 Оплата пришла, когда семья уже удалена: заказ № ${row.number} (${row.amount_kzt} ₸, ${row.mode}) — вернуть деньги вручную (заявка в «Заявках из кабинета»)`).catch(() => undefined);
       return;
     }
     if (row?.status !== "paid") return;

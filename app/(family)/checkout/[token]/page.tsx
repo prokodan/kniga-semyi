@@ -10,7 +10,9 @@ import { RodNote } from "./RodNote";
 import { ContinueRecording } from "./ContinueRecording";
 import { buttonCls, MAIN } from "@/components/ui/Button";
 import { cardCls } from "@/components/ui/Card";
-import { EXTRA_OPTIONS, formatKzt, PLANS, planOfOrder, SOON_EXTRAS } from "@/lib/payments/plans";
+import { EXTRA_OPTIONS, formatKzt, PLANS, planOfOrder, plansForLangs, SOON_EXTRAS } from "@/lib/payments/plans";
+import { payFailed } from "@/lib/payments/paths";
+import { familyBookLangs, familyShowLangs } from "@/lib/pipeline/book-langs";
 import { flagFor } from "@/lib/source-flag";
 import { loadPriceBook, ownedBooks, paidBooksCount, paidBookView, paymentsV2, plansFrom, priceRecheckOn, refundSecondBookOn, serverPayments, soonFrom } from "@/lib/payments/server";
 import { toFamilyRegion } from "@/lib/regions/redirect";
@@ -26,6 +28,8 @@ import { familyEditionState } from "../../_ui/edition-server";
 import { editionCards } from "@/components/edition/edition-view";
 import { pricedEditionCards } from "@/lib/payments/shop";
 import { BOOK_ITEM, rodScreen } from "@/lib/payments/rod/server";
+import { getTaleView } from "@/lib/tale";
+import { thresholdVars } from "@/lib/tale/types";
 import type { Locale } from "@/lib/i18n/locales";
 import type { T } from "@/lib/i18n/translate";
 
@@ -41,7 +45,7 @@ export default async function CheckoutPage({
   searchParams,
 }: {
   params: Promise<{ token: string }>;
-  searchParams: Promise<{ from?: string | string[]; plan?: string | string[]; promo?: string | string[] }>;
+  searchParams: Promise<{ from?: string | string[]; plan?: string | string[]; promo?: string | string[]; pay?: string | string[] }>;
 }) {
   const { token } = await params;
   await toFamilyRegion(token, `/checkout/${token}`); // А2г-2: семья другого региона — 307 на его хост (REGION_HOSTS)
@@ -51,8 +55,7 @@ export default async function CheckoutPage({
   // Ф2: тариф выбран на экране «Тариф и покупки» — открываем оплату уже с ним
   const initialPlan = typeof sp.plan === "string" ? sp.plan : undefined;
   const recordHref = fromRecord ? `/record/${token}` : undefined;
-  // В3a: доплату начали со строки апгрейда на хабе (флаг book_editions) — после оплаты назад на хаб, а не в «Покупки»
-  const returnHref = !fromRecord && sp.from === "hub" ? `/f/${token}` : undefined;
+  const failed = payFailed(sp.pay);
   const view = await getFamilyByToken(token);
   if (!view) return <LinkNotFound token={token} />;
   // Т10 (#1098): оплачивает владелец — рассказчику, читателю и соавтору вместо кнопок тёплый текст
@@ -75,6 +78,12 @@ export default async function CheckoutPage({
     ? offer.paid && { title: offer.paid.title, amountKzt: offer.paid.amountKzt }
     : legacyPaid && { title: planOfOrder(legacyPaid)?.fullTitle ?? t("pay.fallbackBook"), amountKzt: legacyPaid.amount_kzt };
 
+  // #1901 (старый путь): «Сказка для внуков» — та же «Сказка»: уже есть — не предлагаем, материала мало — говорим до оплаты, когда откроется
+  const tale = !v2 && flagFor("tales_v2", { familyId: view.family.id, labs: view.family.labs, source: view.family.source }) ? await getTaleView(view.family.id, "tale2").catch(() => null) : null;
+  const extras = EXTRA_OPTIONS.filter((e) => !(e.id === "tale" && (tale?.access?.open || tale?.access?.paid))).map((e) =>
+    e.id === "tale" && tale?.threshold && !tale.threshold.open ? { ...e, later: t("api.tale.threshold", thresholdVars(tale.threshold)) } : e,
+  );
+
   // Л1f (флаг promo_v1): «Есть промокод?»; код из ?promo= или ссылки /checkout/promo/<код> подставлен (проверяет сервер)
   const promo = offer && promoOn({ familyId: view.family.id, labs: view.family.labs }) ? { initial: promoFromInput(sp.promo) ?? (await promoFromCookie()) ?? undefined, giftHref: `/checkout/${token}/gift` } : null;
 
@@ -82,8 +91,17 @@ export default async function CheckoutPage({
   const v3 = await designV3For(view.family);
   const back = offer && !recordHref ? { href: `/checkout/${token}/plan`, label: t("pay.backToPlan") } : null;
 
+  // #1918: корейские подписи — только у книги с корейским (как страница семьи, #304)
+  const korean = familyShowLangs(view.family).includes("ko");
+  const eyebrow = korean || locale === "ko" ? t("pay.eyebrow") : t("brand");
+
   const body = (
     <>
+      {failed ? (
+        <p role="alert" data-testid="pay-failed" className={v3 ? SHOP_V3.note : cardCls("deep", "md", "text-ink", "border-gold/50")}>
+          {t("pay.failed")}
+        </p>
+      ) : null}
       <p role="note" className={v3 ? SHOP_V3.note : cardCls("deep", "md", "text-ink-soft", "border-gold/50")}>
         <strong className={v3 ? "text-walnut" : "text-ink"}>{t("pay.demoNote.strong")}</strong> {t("pay.demoNote.text")}
       </p>
@@ -101,7 +119,7 @@ export default async function CheckoutPage({
             />
           )}
           <Link
-            href={`/extras/${token}`}
+            href={offer ? `/f/${token}` : `/extras/${token}`}
             className={
               v3
                 ? SHOP_V3.secondary
@@ -110,7 +128,7 @@ export default async function CheckoutPage({
                   : buttonCls("secondary", "lg", "button w-full", "border-jade/60")
             }
           >
-            {offer ? t("pay.toExtras") : t("pay.toExtrasOld")}
+            {offer ? t("nav.toBook") : t("pay.toExtrasOld")}
           </Link>
         </section>
       )}
@@ -121,7 +139,7 @@ export default async function CheckoutPage({
         <CheckoutForm
           v3={v3}
           token={token}
-          plans={offer.plans}
+          plans={plansForLangs(offer.plans, familyBookLangs(view.family).length)}
           extras={[]}
           soon={offer.soon}
           v2={{ priceBook: offer.priceBook, paidBooks: offer.paidBooks, owned: offer.owned, ownedBooks: offer.ownedBooks, gift: offer.gift }}
@@ -134,10 +152,10 @@ export default async function CheckoutPage({
           {...(refundSecondBookOn() ? { refundNote: true } : {})}
           {...(promo ? { promo: promo.initial ? promo : { giftHref: promo.giftHref } } : {})}
           {...(recordHref ? { recordHref, voice: true } : {})}
-          {...(returnHref && editions ? { returnHref } : {})}
+          {...(korean ? {} : { korean })}
         />
       ) : (
-        <CheckoutForm v3={v3} token={token} plans={PLANS} extras={EXTRA_OPTIONS} soon={SOON_EXTRAS} {...(recordHref ? { recordHref, voice: true } : {})} />
+        <CheckoutForm v3={v3} token={token} plans={plansForLangs(PLANS, familyBookLangs(view.family).length)} extras={extras} soon={SOON_EXTRAS} {...(korean ? {} : { korean })} {...(recordHref ? { recordHref, voice: true } : {})} />
       )}
 
       {/* S3a: цена центра (B2B) — только org_prices по договору, на странице семьи не показывается */}
@@ -146,7 +164,7 @@ export default async function CheckoutPage({
 
   if (v3) {
     return (
-      <FamilyScreen nav={<AccountNav family={view.family} token={token} />} eyebrow={t("pay.eyebrow")} title={t("pay.title")} lead={view.family.name} {...(back ? { back } : {})}>
+      <FamilyScreen nav={<AccountNav family={view.family} token={token} />} eyebrow={eyebrow} title={t("pay.title")} lead={view.family.name} {...(back ? { back } : {})}>
         {body}
       </FamilyScreen>
     );
@@ -161,7 +179,7 @@ export default async function CheckoutPage({
           </Link>
         </nav>
       ) : null}
-      <p className="text-sm tracking-widest text-muted uppercase">{t("pay.eyebrow")}</p>
+      <p className="text-sm tracking-widest text-muted uppercase">{eyebrow}</p>
       <div className="flex flex-col gap-2">
         <h1 className="font-serif text-3xl leading-tight">{t("pay.title")}</h1>
         <p className="text-ink-soft">{view.family.name}</p>

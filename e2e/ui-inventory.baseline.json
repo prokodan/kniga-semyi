@@ -625,11 +625,11 @@
     "testid:center-volunteer-toggle"
   ],
   "checkout-done@390": [
-    "link «К дополнениям →» → /extras/:token?paid=1",
+    "link «К книге» → /f/:token?paid=1",
     "link «Продолжить запись» → /record/:token"
   ],
   "checkout-done@1280": [
-    "link «К дополнениям →» → /extras/:token?paid=1",
+    "link «К книге» → /f/:token?paid=1",
     "link «Продолжить запись» → /record/:token"
   ],
   "extras-paid@390": [
@@ -644,13 +644,13 @@
   ],
   "checkout-paid@390": [
     "button «Применить»",
-    "link «К дополнениям →» → /extras/:token",
+    "link «К книге» → /f/:token",
     "link «← Тариф и покупки» → /checkout/:token/plan",
     "testid:checkout-pay"
   ],
   "checkout-paid@1280": [
     "button «Применить»",
-    "link «К дополнениям →» → /extras/:token",
+    "link «К книге» → /f/:token",
     "link «← Тариф и покупки» → /checkout/:token/plan",
     "testid:checkout-pay"
   ],

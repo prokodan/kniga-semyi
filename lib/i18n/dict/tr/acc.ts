@@ -224,7 +224,7 @@ export const acc: Partial<Record<keyof typeof RU, string>> = {
   "acc.book.reauthHint": "Bu işlemden önce girişinizi e-postadaki bir kodla onaylamanızı isteyeceğiz — böylece kitabı yalnızca sizin e-postanız korur.",
   "acc.book.pay.title": "Ödeme",
   "acc.book.pay.none": "Henüz ödeme yapılmadı. Bir şey satın aldığınızda siparişler ve fişler burada görünecek.",
-  "acc.book.pay.refundRule": "İade: kitap henüz derlenmediyse ödemeden sonraki 14 gün içinde paranın tamamını iade ederiz; baskı ücretini ise sipariş matbaaya teslim edilene kadar. Bu kuralın taslağıdır — kesin koşullar sözleşmede yer alacak.",
+  "acc.book.pay.refundRule": "İade: kitap henüz derlenmediyse ödemeden sonraki 14 gün içinde paranın tamamını iade ederiz; baskı ücretini ise sipariş matbaaya teslim edilene kadar.",
   "acc.book.pay.refundSecond": "İkinci kitabı indirimli aldınız ve ilkini mi iade ediyorsunuz? Bu indirimi iadeden düşeriz. İkisini de iade ederseniz tamamını geri öderiz.",
   "acc.book.export.title": "Kitabı dışa aktarın",
   "acc.book.export.text": "Bir arşiv hazırlayacağız: PDF kitap (derlendiyse), bölümlerin tüm dillerdeki metinleri, hikâye kayıtları ve soy ağacı. İndirme bağlantısı {days} gün burada kalacak; arşiv hazır olunca e-posta göndereceğiz.",

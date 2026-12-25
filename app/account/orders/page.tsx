@@ -119,7 +119,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Searc
                   {r.items.map((it, i) => (
                     <p key={i}>
                       • {it.title ?? t("acc.book.receipt.item")}
-                      {it.totalKzt !== null ? ` — ${formatKzt(it.totalKzt)}` : ""}
+                      {it.priceKzt !== null ? ` — ${formatKzt(it.priceKzt)}` : ""}
                     </p>
                   ))}
                   {r.discountKzt > 0 && <p>{t("an.orders.discount", { amount: `−${formatKzt(r.discountKzt)}` })}</p>}

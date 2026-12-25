@@ -68,6 +68,7 @@ export const tale: Partial<Record<keyof typeof RU, string>> = {
   "tale.extras.done": "alındı",
   "tale.extras.tale2Blurb": "4–5 yaşından itibaren çocuklar için: kendi hayvan kahramanları ve kendi dünyası var, olay örgüsünde ise anlatıcının yolu seziliyor. 10 sayfa, kapak ve kıssadan hisse.",
   "tale.extras.needMore": "Kitapta {sections} kısımdan {need} hikâye olduğunda alabilirsiniz (şu an — {have}).",
+  "tale.extras.paidLater": "Masalın ücreti kitapla birlikte ödendi.",
   "tale.extras.more": "Masal hakkında daha fazlası",
   "tale.extras.bookFallback": "Kitap",
   "tale.extras.title": "Ekler",
